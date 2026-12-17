@@ -379,6 +379,41 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('reminders 2 and 3 of an aba
       expect(await result(kept.id)).toEqual([[2, 'scheduled', null]]);
     });
 
+    it.each([1, 2])('Shopify uninstalled while message %i is being sent and ends unclear: "Send again" sends nothing', async (step) => {
+      const event = await checkout(), key = step === 1 ? `commerce:${event.id}` : followupKey(event.id, step);
+      if (step === 2) await run(event.id);
+      meta.send.mockImplementationOnce(async () => { await uninstall(); throw new Error('socket hang up'); });
+      await expect(run(event.id, step === 1 ? undefined : step)).rejects.toThrow(UncertainDispatchError);
+      await owner.query("UPDATE jobs SET status='failed' WHERE dedupe_key=$1", [key]);
+      expect(await result(event.id)).toEqual([[2, step === 1 ? 'skipped' : 'scheduled', 'store_disconnected']]);
+      const intent = (await owner.query('SELECT id FROM outbound_intents WHERE idempotency_key=$1', [`${accountA}:${key}`])).rows[0].id as string;
+      meta.send.mockClear();
+      await resolveNeedsReview(admin, intent, 'send_again');
+      await reviewed(intent);
+      expect(meta.send).not.toHaveBeenCalled();
+      expect(await result(event.id)).toEqual([[2, 'skipped', 'store_disconnected']]);
+    });
+
+    it.each(['while it is being sent', 'once it is unclear'])('an order message: Shopify uninstalled %s, "Send again" sends nothing', async (when) => {
+      const during = when === 'while it is being sent';
+      await owner.query("INSERT INTO commerce_event_rules(account_id,source,event,enabled,template_name,template_language) VALUES($1,'shopify','order_created',true,'cart_1','en') ON CONFLICT DO NOTHING", [accountA]);
+      const { eventId: id } = await withTenant(asWorker(), (tx) => recordCommerceEvent(tx, {
+        accountId: accountA, source: 'shopify', event: 'order_created', dedupeKey: `order:${randomUUID()}`, phone: `+9196${seed}${n++}`.padEnd(13, '0'), marketingConsent: true, payload: {},
+      }), getWorkerPrisma());
+      meta.send.mockImplementationOnce(async () => { if (during) await uninstall(); throw new Error('socket hang up'); });
+      await expect(run(id)).rejects.toThrow(UncertainDispatchError);
+      if (!during) await uninstall();
+      await owner.query("UPDATE commerce_event_rules SET enabled=true WHERE account_id=$1 AND event='order_created'", [accountA]);
+      await owner.query("UPDATE jobs SET status='failed' WHERE dedupe_key=$1", [`commerce:${id}`]);
+      const intent = (await owner.query('SELECT id FROM outbound_intents WHERE idempotency_key=$1', [`${accountA}:commerce:${id}`])).rows[0].id as string;
+      meta.send.mockClear();
+      await resolveNeedsReview(admin, intent, 'send_again');
+      await reviewed(intent);
+      expect(meta.send).not.toHaveBeenCalled();
+      expect((await owner.query('SELECT status,reason FROM commerce_events WHERE id=$1', [id])).rows).toEqual([{ status: 'skipped', reason: 'store_disconnected' }]);
+      await owner.query("DELETE FROM commerce_event_rules WHERE account_id=$1 AND event='order_created'", [accountA]);
+    });
+
     it('a stop and the settling of "It was sent" at the same moment wait for each other', async () => {
       const other = new pg.Client({ connectionString: ownerUrl });
       await other.connect();

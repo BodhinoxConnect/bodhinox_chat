@@ -277,16 +277,27 @@ type RuleRow = {
   delay_minutes: number; followups: unknown;
 };
 
-/** Records a step's result: step 1 on the event, steps 2 and 3 on their own row. Returns the rows changed. */
-function settleTx(tx: TenantTransaction, accountId: string, eventId: string, step: number, status: CommerceEventStatus, reason: CommerceEventReason | null) {
-  // An admin's resolution is final; the job never overwrites it. Nor does it overwrite a stop kept on an unclear row (stopSeriesTx).
-  return step === 1
-    ? tx.$executeRaw`
-    UPDATE commerce_events SET status=${status},reason=${reason}
-    WHERE id=${eventId}::uuid AND account_id=${accountId}::uuid AND resolved_at IS NULL`
-    : tx.$executeRaw`
+/**
+ * Records a step's result: step 1 on the event, steps 2 and 3 on their own row. Returns the rows changed.
+ * An admin's resolution is final. A stop that arrived during the send made the step 'skipped' and is never lost: a message that went
+ * out is still recorded as sent, an unclear one is open for review with the stop kept as stopSeriesTx keeps it, anything else leaves the stop.
+ */
+async function settleTx(tx: TenantTransaction, accountId: string, eventId: string, step: number, status: CommerceEventStatus, reason: CommerceEventReason | null): Promise<number> {
+  const from = status === 'sent' || status === 'scheduled' ? ['scheduled', 'skipped'] : ['scheduled'];
+  if (step > 1) return tx.$executeRaw`
     UPDATE commerce_event_followups SET status=${status},reason=${status === 'scheduled' ? Prisma.sql`COALESCE(reason,${reason})` : reason},settled_at=${status === 'scheduled' ? null : new Date()}
-    WHERE event_id=${eventId}::uuid AND account_id=${accountId}::uuid AND step=${step}::smallint AND status='scheduled'`;
+    WHERE event_id=${eventId}::uuid AND account_id=${accountId}::uuid AND step=${step}::smallint AND status=ANY(${from}::text[])`;
+  if (status === 'scheduled') {
+    // Locked first: a stop is either seen here, or waits and then finds the event unclear.
+    await tx.$queryRaw`SELECT id FROM commerce_events WHERE id=${eventId}::uuid AND account_id=${accountId}::uuid FOR UPDATE`;
+    await tx.$executeRaw`INSERT INTO commerce_event_followups(account_id,event_id,step,status,reason,scheduled_for,settled_at)
+      SELECT account_id,id,2,'skipped',reason,now(),now() FROM commerce_events
+      WHERE id=${eventId}::uuid AND account_id=${accountId}::uuid AND status='skipped' AND resolved_at IS NULL
+      ON CONFLICT DO NOTHING`;
+  }
+  return tx.$executeRaw`
+    UPDATE commerce_events SET status=${status},reason=${reason}
+    WHERE id=${eventId}::uuid AND account_id=${accountId}::uuid AND resolved_at IS NULL AND status=ANY(${from}::text[])`;
 }
 
 const followupRows = (tx: TenantTransaction, accountId: string, eventId: string) => tx.$queryRaw<{ step: number; status: string; reason: string | null }[]>`
@@ -311,7 +322,8 @@ async function settleSentAndQueueNext(accountId: string, eventId: string, step: 
     // A stop takes the same lock on the event, so it is either seen here or finds the row added here.
     const [event] = series ? await tx.$queryRaw<{ status: string }[]>`
       SELECT status FROM commerce_events WHERE id=${eventId}::uuid AND account_id=${accountId}::uuid FOR UPDATE` : [];
-    const stopped = event?.status === 'skipped' || (series && stoppedWhileUnclear(await followupRows(tx, accountId, eventId), step) !== null);
+    const rows = series ? await followupRows(tx, accountId, eventId) : [];
+    const stopped = event?.status === 'skipped' || rows.some((r) => r.step === step && r.status === 'skipped') || stoppedWhileUnclear(rows, step) !== null;
     const updated = await settleTx(tx, accountId, eventId, step, 'sent', null);
     // One series per contact: the newest checkout has its own.
     if (!updated || !rule || stopped || rule.newer) return;
@@ -355,7 +367,8 @@ async function checkoutCompleted(tx: TenantTransaction, accountId: string, event
 /**
  * Handler for COMMERCE_EVENT_JOB (payload { eventId, step? }; no step = 1). Runs
  * inside the job's tenant scope (withJobScope). Only a 'scheduled' event (or
- * reminder row, steps 2 and 3) is sent; everything else is a no-op, so a
+ * reminder row, steps 2 and 3) is sent. A 'skipped' one is never sent, only settled
+ * when an attempt had already claimed it. Everything else is a no-op, so a
  * redelivered job never sends twice.
  */
 export async function handleCommerceEventJob(accountId: string, payload: Record<string, unknown>): Promise<void> {
@@ -376,17 +389,19 @@ export async function handleCommerceEventJob(accountId: string, payload: Record<
     const [event] = await tx.$queryRaw<EventRow[]>`
       SELECT id,source,event,status,payload,contact_id,created_at,marketing_consent,created_contact_id FROM commerce_events
       WHERE id=${eventId}::uuid AND account_id=${accountId}::uuid AND resolved_at IS NULL`;
-    if (!event || event.status !== (step === 1 ? 'scheduled' : 'sent')) return { kind: 'noop' };
-    const rows = event.event === 'checkout_abandoned' ? await followupRows(tx, accountId, eventId) : [];
-    if (step > 1) {
-      const statusOf = (n: number) => rows.find((r) => r.step === n)?.status;
-      if (statusOf(step) !== 'scheduled' || (step === 3 && statusOf(2) !== 'sent')) return { kind: 'noop' };
-    }
+    if (!event || (step > 1 && event.status !== 'sent')) return { kind: 'noop' };
+    // An order message has no reminders, but a stop kept for it is a row here too.
+    const rows = await followupRows(tx, accountId, eventId);
+    const statusOf = (n: number) => (n === 1 ? event.status : rows.find((r) => r.step === n)?.status);
+    const status = statusOf(step);
+    if ((status !== 'scheduled' && status !== 'skipped') || (step === 3 && statusOf(2) !== 'sent')) return { kind: 'noop' };
     // A previous attempt already claimed the send (e.g. the worker crashed mid-send):
     // its intent decides the outcome, never a fresh plan that could mark it skipped.
     const [intent] = await tx.$queryRaw<{ status: string }[]>`
       SELECT status FROM outbound_intents WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:${intentKey}`}`;
     if (intent?.status === 'accepted') return { kind: 'settled', status: 'sent', reason: null };
+    // Skipped: only a stop that arrived after a lost attempt had claimed the send leaves something to settle.
+    if (status === 'skipped' && (!intent || intent.status === 'failed')) return { kind: 'noop' };
     if (intent?.status === 'failed') return { kind: 'settled', status: 'failed', reason: 'provider_rejected' };
     if (intent) return { kind: 'settled', status: 'scheduled', reason: 'outcome_unknown' };
     // An admin chose "Send again" for an unclear reminder, but the series was stopped meanwhile.

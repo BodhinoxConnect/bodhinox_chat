@@ -5,10 +5,11 @@ import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { engineSendTemplate } from '@/lib/automations/meta-send';
 import { handleCommerceEventJob } from '@/lib/commerce/event-rules';
-import { resolveNeedsReview } from '@/lib/needs-review/review';
+import { listNeedsReview, resolveNeedsReview } from '@/lib/needs-review/review';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { encrypt } from '@/lib/whatsapp/encryption';
+import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { processWooCart } from './cart-process';
 import { processWooWebhook } from './process';
 import { createWooStore, deleteWooStore, stopWooStore } from './stores';
@@ -50,6 +51,56 @@ const contactsOf = async (phone: string) => (await owner.query('SELECT count(*):
 /** The last snapshot moved far enough back for the reminder to be due. */
 const quiet = (eventId: string) => owner.query(
   "UPDATE commerce_events SET payload=jsonb_set(payload,'{cart_seen_at}',to_jsonb(($2)::bigint)) WHERE id=$1", [eventId, now() - 3600]);
+
+const admin = { accountId: accountA, userId: adminA, role: 'admin' as const };
+const STOPS = [
+  ['ordered', 'checkout_completed'], ['emptied', 'cart_emptied'], ['unticked', 'no_marketing_consent'], ['newer cart', 'newer_cart'], ['disconnected', 'store_disconnected'],
+] as const;
+type Cart = { token: string; phone: string };
+/** Stops these carts as the plugin or the admin does. It is over again afterwards, so only the remembered stop can end the series. */
+async function stopCarts(stop: (typeof STOPS)[number][0], carts: Cart[]) {
+  for (const { token, phone } of carts) {
+    if (stop === 'ordered' || stop === 'emptied') await send(snapshot(token, phone, { type: stop }));
+    if (stop === 'unticked') await send(snapshot(token, phone, { marketing_consent: false }));
+    if (stop === 'newer cart') {
+      const newer = newToken();
+      await send(snapshot(newer, phone));
+      await send(snapshot(newer, phone, { type: 'emptied' }));
+    }
+  }
+  if (stop === 'disconnected') {
+    await withTenant(admin, (tx) => deleteWooStore(tx, accountA, storeId));
+    await withTenant({ accountId: accountA, role: 'owner' }, (tx) => stopWooStore(tx, accountA, storeId), getWorkerPrisma());
+    const created = await withTenant(admin, (tx) => createWooStore(tx, accountA, { storeUrl: `https://${host}` }));
+    [storeId, secret] = [created.store.id, created.webhookSecret];
+    await owner.query("UPDATE commerce_event_rules SET enabled=true WHERE account_id=$1 AND event='checkout_abandoned'", [accountA]);
+  }
+}
+/** Reminders 2 and 3 switched on and saved. */
+async function withSeries() {
+  vi.stubEnv('COMMERCE_FOLLOWUPS_ENABLED', 'true');
+  const reminder = { template_name: 'cart_1', template_language: 'en', delay_minutes: 60, variable_map: { '1': 'checkout_url' } };
+  await owner.query("UPDATE commerce_event_rules SET followups=$2 WHERE account_id=$1 AND event='checkout_abandoned'", [accountA, JSON.stringify([reminder, reminder])]);
+}
+const keyOf = (id: string, step: number) => (step === 1 ? `commerce:${id}` : `commerce:${id}:step:${step}`);
+const runStep = (id: string, step: number) => handleCommerceEventJob(accountA, step === 1 ? { eventId: id } : { eventId: id, step });
+const intentOf = async (id: string, step: number) => (await owner.query('SELECT id FROM outbound_intents WHERE idempotency_key=$1', [`${accountA}:${keyOf(id, step)}`])).rows[0].id as string;
+const reviewJob = async (intent: string) => (await owner.query('SELECT payload FROM jobs WHERE dedupe_key=$1', [`needs-review:${intent}`])).rows[0]?.payload;
+/** A cart whose reminder `step` is due. */
+async function dueCart(step: number) {
+  const token = newToken(), phone = newPhone();
+  await send(snapshot(token, phone));
+  const { id } = await eventOf(token);
+  await quiet(id);
+  for (let s = 1; s < step; s++) await runStep(id, s);
+  return { token, phone, id };
+}
+/** What is recorded for a step and everything after it: [step, status, reason]. */
+const recorded = async (id: string, step: number) => {
+  const event = (await owner.query('SELECT status,reason FROM commerce_events WHERE id=$1', [id])).rows[0];
+  const rows = (await owner.query('SELECT step,status,reason FROM commerce_event_followups WHERE event_id=$1 AND step>=$2 ORDER BY step', [id, step])).rows;
+  return [...(step === 1 ? [[1, event.status, event.reason]] : []), ...rows.map((r) => [r.step, r.status, r.reason])];
+};
 
 describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WooCommerce carts from the WordPress plugin', { timeout: 120_000 }, () => {
   beforeAll(async () => {
@@ -252,53 +303,101 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WooCommerce carts from the 
     expect((await owner.query('SELECT 1 FROM commerce_events WHERE external_id=$1', [token])).rows).toEqual([]);
   });
 
-  it.each([
-    ['ordered', 'checkout_completed'], ['emptied', 'cart_emptied'], ['unticked', 'no_marketing_consent'], ['newer cart', 'newer_cart'], ['disconnected', 'store_disconnected'],
-  ])('%s while a reminder is unclear: "It was sent" queues nothing more and "Send again" sends nothing', async (stop, reason) => {
-    vi.stubEnv('COMMERCE_FOLLOWUPS_ENABLED', 'true');
-    const admin = { accountId: accountA, userId: adminA, role: 'admin' as const };
-    const reminder = { template_name: 'cart_1', template_language: 'en', delay_minutes: 60, variable_map: { '1': 'checkout_url' } };
-    await owner.query("UPDATE commerce_event_rules SET followups=$2 WHERE account_id=$1 AND event='checkout_abandoned'", [accountA, JSON.stringify([reminder, reminder])]);
-    const intentOf = async (key: string) => (await owner.query('SELECT id FROM outbound_intents WHERE idempotency_key=$1', [`${accountA}:${key}`])).rows[0].id as string;
+  it.each(STOPS)('%s while a reminder is unclear: "It was sent" queues nothing more and "Send again" sends nothing', async (stop, reason) => {
+    await withSeries();
     /** A cart whose reminder `step` has an unclear outcome. */
     const unclear = async (step: 1 | 2) => {
-      const token = newToken(), phone = newPhone();
-      await send(snapshot(token, phone));
-      const { id } = await eventOf(token);
-      await quiet(id);
-      if (step === 2) await handleCommerceEventJob(accountA, { eventId: id });
+      const cart = await dueCart(step);
       vi.mocked(engineSendTemplate).mockRejectedValueOnce(new Error('socket hang up'));
-      await expect(handleCommerceEventJob(accountA, step === 2 ? { eventId: id, step } : { eventId: id })).rejects.toThrow();
-      const key = step === 2 ? `commerce:${id}:step:2` : `commerce:${id}`;
-      await owner.query("UPDATE jobs SET status='failed' WHERE dedupe_key=$1", [key]);
-      return { token, phone, id, intent: await intentOf(key) };
+      await expect(runStep(cart.id, step)).rejects.toThrow();
+      await owner.query("UPDATE jobs SET status='failed' WHERE dedupe_key=$1", [keyOf(cart.id, step)]);
+      return { ...cart, intent: await intentOf(cart.id, step) };
     };
     const sent = await unclear(2), again = await unclear(2), first = await unclear(1);
-    for (const { token, phone } of [sent, again, first]) {
-      if (stop === 'ordered' || stop === 'emptied') await send(snapshot(token, phone, { type: stop }));
-      if (stop === 'unticked') await send(snapshot(token, phone, { marketing_consent: false }));
-      if (stop === 'newer cart') {
-        const newer = newToken();
-        await send(snapshot(newer, phone));
-        await send(snapshot(newer, phone, { type: 'emptied' }));
-      }
-    }
-    if (stop === 'disconnected') {
-      await withTenant(admin, (tx) => deleteWooStore(tx, accountA, storeId));
-      await withTenant({ accountId: accountA, role: 'owner' }, (tx) => stopWooStore(tx, accountA, storeId), getWorkerPrisma());
-      const created = await withTenant(admin, (tx) => createWooStore(tx, accountA, { storeUrl: `https://${host}` }));
-      [storeId, secret] = [created.store.id, created.webhookSecret];
-      await owner.query("UPDATE commerce_event_rules SET enabled=true WHERE account_id=$1 AND event='checkout_abandoned'", [accountA]);
-    }
+    await stopCarts(stop, [sent, again, first]);
     await resolveNeedsReview(admin, sent.intent, 'was_sent');
     for (const { intent } of [again, first]) await resolveNeedsReview(admin, intent, 'send_again');
     vi.mocked(engineSendTemplate).mockClear();
-    for (const { intent } of [sent, again, first])
-      await handleCommerceEventJob(accountA, (await owner.query('SELECT payload FROM jobs WHERE dedupe_key=$1', [`needs-review:${intent}`])).rows[0].payload);
-    const row = async (id: string) => (await owner.query('SELECT step,status,reason FROM commerce_event_followups WHERE event_id=$1 ORDER BY step', [id])).rows;
-    expect(await row(sent.id)).toEqual([{ step: 2, status: 'sent', reason: null }]);
-    expect(await row(again.id)).toEqual([{ step: 2, status: 'skipped', reason }]);
+    for (const { intent } of [sent, again, first]) await handleCommerceEventJob(accountA, await reviewJob(intent));
+    expect(await recorded(sent.id, 2)).toEqual([[2, 'sent', null]]);
+    expect(await recorded(again.id, 2)).toEqual([[2, 'skipped', reason]]);
     expect(await eventOf(first.token)).toMatchObject({ status: 'skipped', reason });
+    expect(engineSendTemplate).not.toHaveBeenCalled();
+  });
+
+  describe.each(STOPS)('%s while a message is being sent', (stop, reason) => {
+    /** Reminder `step` is sent, the stop arrives during it, and then it ends as `outcome` says. */
+    const stoppedDuring = async (step: number, outcome: 'delivered' | 'unclear' | 'refused') => {
+      await withSeries();
+      const cart = await dueCart(step);
+      vi.mocked(engineSendTemplate).mockImplementationOnce(async () => {
+        await stopCarts(stop, [cart]);
+        if (outcome === 'unclear') throw new Error('socket hang up');
+        if (outcome === 'refused') throw new MetaApiError('refused', { httpStatus: 400 } as never);
+        return { whatsapp_message_id: 'wamid.cart' };
+      });
+      if (outcome === 'unclear') await expect(runStep(cart.id, step)).rejects.toThrow('reconciliation');
+      else await runStep(cart.id, step);
+      await owner.query("UPDATE jobs SET status='failed' WHERE dedupe_key=$1", [keyOf(cart.id, step)]);
+      vi.mocked(engineSendTemplate).mockClear();
+      return cart;
+    };
+    /** An unclear first message keeps its stop as a skipped step 2, reminders 2 and 3 keep it on their own row. */
+    const unclearRows = (step: number) => (step === 1 ? [[1, 'scheduled', 'outcome_unknown'], [2, 'skipped', reason]] : [[step, 'scheduled', reason]]);
+    const nothingMore = async (id: string, step: number) => {
+      for (const s of [1, 2, 3]) await runStep(id, s);
+      expect(engineSendTemplate).not.toHaveBeenCalled();
+      expect((await jobsOf(id)).filter((j) => (j.payload.step ?? 1) > step)).toEqual([]);
+    };
+
+    it.each([1, 2, 3])('message %i unclear: it is open for review, and neither answer sends or queues anything', async (step) => {
+      for (const answer of ['was_sent', 'send_again'] as const) {
+        const { id } = await stoppedDuring(step, 'unclear'), intent = await intentOf(id, step);
+        expect(await recorded(id, step)).toEqual(unclearRows(step));
+        // The same job delivered once more keeps the stop.
+        await expect(runStep(id, step)).rejects.toThrow('reconciliation');
+        expect(await recorded(id, step)).toEqual(unclearRows(step));
+        expect((await listNeedsReview(admin, { kind: 'store_event' })).items.map((i) => i.id)).toContain(intent);
+        await resolveNeedsReview(admin, intent, answer);
+        const job = await reviewJob(intent);
+        // "It was sent" settles the first message at once, without a job.
+        expect(job === undefined).toBe(step === 1 && answer === 'was_sent');
+        if (job) await handleCommerceEventJob(accountA, job);
+        const marker = step === 1 ? [[2, 'skipped', reason]] : [];
+        expect(await recorded(id, step)).toEqual([answer === 'was_sent' ? [step, 'sent', step === 1 ? 'outcome_unknown' : null] : [step, 'skipped', reason], ...marker]);
+        await nothingMore(id, step);
+      }
+    });
+
+    it.each([1, 2, 3])('message %i delivered: it is recorded as sent and queues nothing; refused: the stop stays', async (step) => {
+      const delivered = await stoppedDuring(step, 'delivered');
+      expect(await recorded(delivered.id, step)).toEqual([[step, 'sent', null]]);
+      await nothingMore(delivered.id, step);
+      const refused = await stoppedDuring(step, 'refused');
+      expect(await recorded(refused.id, step)).toEqual([[step, 'skipped', reason]]);
+      await nothingMore(refused.id, step);
+    });
+  });
+
+  it.each([1, 2, 3])('a stop after the worker died while sending message %i is kept, and the next delivery settles the message', async (step) => {
+    await withSeries();
+    const lost = async (status: string) => {
+      const cart = await dueCart(step);
+      await owner.query('INSERT INTO outbound_intents(account_id,idempotency_key,status) VALUES($1,$2,$3)', [accountA, `${accountA}:${keyOf(cart.id, step)}`, status]);
+      await stopCarts('emptied', [cart]);
+      expect(await recorded(cart.id, step)).toEqual([[step, 'skipped', 'cart_emptied']]);
+      vi.mocked(engineSendTemplate).mockClear();
+      return cart.id;
+    };
+    const unclear = await lost('dispatching');
+    await expect(runStep(unclear, step)).rejects.toThrow('reconciliation');
+    expect(await recorded(unclear, step)).toEqual(step === 1 ? [[1, 'scheduled', 'outcome_unknown'], [2, 'skipped', 'cart_emptied']] : [[step, 'scheduled', 'cart_emptied']]);
+    const accepted = await lost('accepted');
+    await runStep(accepted, step);
+    expect(await recorded(accepted, step)).toEqual([[step, 'sent', null]]);
+    const failed = await lost('failed');
+    await runStep(failed, step);
+    expect(await recorded(failed, step)).toEqual([[step, 'skipped', 'cart_emptied']]);
     expect(engineSendTemplate).not.toHaveBeenCalled();
   });
 

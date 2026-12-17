@@ -128,6 +128,7 @@ export async function queueConfirmedFollowupTx(tx: TenantTransaction, accountId:
  * - An unclear step may have gone out, so it stays 'scheduled' for review, and its reason becomes the stop instead of
  *   'outcome_unknown'. "It was sent" then settles it and queues nothing; "Send again" skips it.
  * - An unclear first message (`first`) has its reason on the event, where the review needs it: the stop is kept as a skipped step 2.
+ *   So is the stop of an unclear order message when its store is disconnected.
  */
 export async function stopSeriesTx(tx: TenantTransaction, accountId: string, which: Prisma.Sql, reason: CommerceEventReason, first: boolean): Promise<void> {
   // settleSentAndQueueNext holds the event while it adds the next step. Wait for it here, so the statements below see that row.
@@ -142,7 +143,7 @@ export async function stopSeriesTx(tx: TenantTransaction, accountId: string, whi
       AND e.account_id=f.account_id AND e.id=f.event_id AND ${which}`;
   if (first) await tx.$executeRaw`INSERT INTO commerce_event_followups(account_id,event_id,step,status,reason,scheduled_for,settled_at)
     SELECT e.account_id,e.id,2,'skipped',${reason},now(),now() FROM commerce_events e
-    WHERE e.account_id=${accountId}::uuid AND e.event='checkout_abandoned' AND ${which}
+    WHERE e.account_id=${accountId}::uuid AND ${which}
       AND e.status='scheduled' AND e.reason='outcome_unknown' AND e.resolved_at IS NULL
     ON CONFLICT DO NOTHING`;
 }
