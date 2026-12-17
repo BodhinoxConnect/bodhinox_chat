@@ -116,6 +116,8 @@ export function CustomerPaymentsTable({ orderId, restockByDefault = false }: { o
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                     {paymentBadge(p)}
                     <span>{date(p.captured_at ?? p.created_at)}</span>
+                    {!orderId && (p.order_id ? <Link href={`/commerce/orders/${p.order_id}`} className="inline-flex min-h-11 items-center text-primary hover:underline">{t("order")}</Link>
+                      : p.appointment_id ? <Link href={`/appointments?id=${p.appointment_id}`} className="inline-flex min-h-11 items-center text-primary hover:underline">{t("appointment")}</Link> : null)}
                   </div>
                 </div>
                 {refundButton(p)}
