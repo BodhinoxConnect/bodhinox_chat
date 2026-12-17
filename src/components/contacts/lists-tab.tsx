@@ -146,7 +146,7 @@ export function ListRow({ list, canEdit, canExport, onView, onExport, onDelete }
         <span className="sr-only">, {t('segmentsTab.view')}</span>
       </Link>
       <p className="shrink-0 text-right text-[13px] text-muted-foreground">
-        <strong className="text-[15px] font-semibold tabular-nums text-foreground">{list.member_count.toLocaleString(locale)}</strong>{' '}
+        <strong className="text-[26px] leading-none font-bold tracking-tight tabular-nums text-foreground">{list.member_count.toLocaleString(locale)}</strong>{' '}
         <span className="hidden sm:inline">{t('segmentsTab.people', { count: list.member_count })}</span>
       </p>
       {(canEdit || canExport) && (

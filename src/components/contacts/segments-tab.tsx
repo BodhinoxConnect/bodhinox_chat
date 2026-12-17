@@ -243,7 +243,7 @@ export function SegmentsTab() {
                 </div>
                 {card.total !== null && (
                   <p className="shrink-0 text-right text-[13px] text-muted-foreground">
-                    <strong className="text-[15px] font-semibold tabular-nums text-foreground">{card.total.toLocaleString(locale)}</strong>{' '}
+                    <strong className="text-[26px] leading-none font-bold tracking-tight tabular-nums text-foreground">{card.total.toLocaleString(locale)}</strong>{' '}
                     <span className="hidden sm:inline">{t('segmentsTab.people', { count: card.total })}</span>
                   </p>
                 )}
