@@ -1,16 +1,6 @@
-import { EventsAttention } from "@/components/commerce/events-attention";
+import { OrderBanners } from "@/components/commerce/orders/order-banners";
 import { OrdersList } from "@/components/commerce/orders/orders-list";
-import { ShipmentExceptions } from "@/components/commerce/orders/shipment-exceptions";
 
 export default function OrdersPage() {
-  return (
-    <OrdersList
-      banners={
-        <>
-          <EventsAttention />
-          <ShipmentExceptions />
-        </>
-      }
-    />
-  );
+  return <OrdersList banners={<OrderBanners />} />;
 }

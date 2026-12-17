@@ -11259,8 +11259,8 @@
       "loading": "주문을 불러오는 중",
       "loadError": "주문을 불러오지 못했습니다",
       "searchPlaceholder": "고객, 전화번호 또는 주문으로 검색",
-      "filterStatus": "상태로 필터",
-      "filterSource": "출처로 필터",
+      "filterStatus": "상태",
+      "filterSource": "출처",
       "allStatuses": "모든 상태",
       "allSources": "모든 출처",
       "noMatches": "이 필터와 일치하는 주문이 없습니다",
@@ -11480,7 +11480,7 @@
           "declined": "착불: 거절됨"
         }
       },
-      "filterCodConfirmation": "착불 확인 상태로 필터",
+      "filterCodConfirmation": "착불 확인",
       "allCodConfirmations": "모든 착불 확인",
       "risk": {
         "label": "위험도",
@@ -11506,12 +11506,12 @@
         "add": "태그 추가",
         "remove": "태그 {tag} 삭제",
         "invalid": "태그는 글자, 숫자, 공백, -, _ 로 1~24자이며 주문당 10개까지 가능합니다.",
-        "filter": "태그로 필터링",
+        "filter": "태그",
         "saveError": "태그를 저장하지 못했습니다. 다시 시도하세요."
       },
       "exportCsv": "CSV 내보내기",
       "quote": {
-        "open": "새 견적",
+        "open": "견적 추가",
         "title": "새 견적",
         "description": "장바구니를 미리 채워 WhatsApp으로 링크를 보냅니다. 고객이 상점에서 결제하며 가격은 그때 다시 계산됩니다.",
         "expires": "링크 유효 기간",
@@ -11707,13 +11707,13 @@
         "pageNext": "다음 페이지",
         "pageNumber": "{n}페이지",
         "bulk": {
-          "create": "배송 생성",
+          "create": "배송 추가",
           "labels": "라벨 인쇄",
-          "createTitle": "배송 생성",
+          "createTitle": "배송 추가",
           "labelsTitle": "배송 라벨",
           "createBody": "주문 {count}건마다 기본 포장 크기로 택배 배송을 만들고, 무게는 상품 기준으로 계산합니다. 택배사가 운송장 번호를 배정할 때 잔액에서 요금이 차감됩니다. 이미 택배사에 넘긴 주문은 건너뜁니다.",
           "labelsBody": "주문 {count}건의 배송 라벨을 가져옵니다. 택배사가 운송장 번호를 배정하면 라벨이 준비됩니다.",
-          "createGo": "배송 {count}건 생성",
+          "createGo": "배송 {count}건 추가",
           "labelsGo": "라벨 {count}건 가져오기",
           "summary": "{count}건 중 {ok}건 완료",
           "created": "배송 요청됨",
@@ -11815,7 +11815,7 @@
         "products": "상품",
         "categories": "카테고리",
         "inventory": "재고",
-        "meta": "Meta 카탈로그 연결",
+        "meta": "Meta 카탈로그",
         "collections": "컬렉션",
         "locations": "재고 위치",
         "purchaseOrders": "발주서",
@@ -11920,7 +11920,8 @@
         "import": "{count}개를 초안으로 가져오기",
         "importHint": "Meta 가격은 스토어 통화와 같을 때만 복사됩니다. 게시 전에 모든 초안을 검토하세요.",
         "notImportable": "콘텐츠 ID가 올바른 SKU가 아닙니다",
-        "imported": "초안 {count}개 생성, {skipped}개 건너뜀"
+        "imported": "초안 {count}개 생성, {skipped}개 건너뜀",
+        "close": "닫기"
       },
       "metaSync": {
         "title": "Meta 카탈로그 전체 동기화",
@@ -12964,7 +12965,7 @@
       "open": "반품 접수",
       "chooseItems": "품목별 반품 수량을 입력하세요.",
       "notePlaceholder": "사유(내부용)",
-      "create": "반품 생성",
+      "create": "반품 추가",
       "created": "반품이 접수되었습니다",
       "cancel": "취소",
       "none": "반품이 없습니다.",
@@ -13053,8 +13054,8 @@
     },
     "shipments": {
       "title": "택배 배송",
-      "create": "배송 만들기",
-      "createConfirm": "배송 만들기",
+      "create": "배송 추가",
+      "createConfirm": "배송 추가",
       "close": "닫기",
       "walletWarning": "배송을 만들면 택배사가 배정되고 Shiprocket 지갑에서 요금이 차감됩니다.",
       "confirm": "이 배송을 만들고 Shiprocket 지갑에서 요금을 차감할까요?",
@@ -13112,7 +13113,7 @@
       "parcels": "소포 {count}개",
       "parcel": "소포 {number}",
       "unknownItem": "상품",
-      "createAnother": "배송 추가 생성",
+      "createAnother": "배송 하나 더 추가",
       "pickLines": "이 소포에 담을 상품",
       "lineLeft": "({count}개 남음)",
       "weightFromItems": "무게를 비워 두면 카탈로그에 있는 이 상품들의 무게를 사용합니다."
@@ -15609,7 +15610,7 @@
     "reviews": {
       "title": "리뷰",
       "subtitle": "배송 후 고객이 WhatsApp에서 남긴 평점입니다. 상품 페이지에 게시할 리뷰를 선택하세요.",
-      "filter": "상태별 필터",
+      "filter": "상태",
       "filters": {
         "all": "전체",
         "pending": "승인 대기",
@@ -15625,14 +15626,15 @@
       "loading": "리뷰 불러오는 중",
       "empty": "아직 리뷰가 없습니다.",
       "noText": "글 없이 평점만 있습니다.",
-      "customer": "고객",
+      "customer": "구매자",
       "stars": "5점 만점에 {rating}점",
       "publish": "게시",
       "hide": "숨기기",
       "published": "리뷰를 게시했습니다.",
       "hidden": "리뷰를 숨겼습니다.",
       "saveError": "리뷰를 변경하지 못했습니다.",
-      "loadMore": "더 보기"
+      "loadMore": "더 보기",
+      "actions": "리뷰 작업"
     },
     "locations": {
       "defaultName": "기본 위치",
@@ -16247,6 +16249,16 @@
         "c": "세트",
         "d": "작은 물건"
       }
+    },
+    "filters": {
+      "title": "필터",
+      "clear": "필터 지우기",
+      "remove": "{name} 지우기",
+      "view": "주문 보기"
+    },
+    "banners": {
+      "more": "{count}개 더",
+      "fewer": "접기"
     }
   },
   "Payments": {
@@ -16300,8 +16312,8 @@
     "list": {
       "title": "결제",
       "description": "받은 편지함, 플로우, 주문에서 보낸 결제 링크입니다.",
-      "new": "새 링크",
-      "statusFilter": "상태로 필터",
+      "new": "링크 추가",
+      "statusFilter": "상태",
       "allStatuses": "모든 상태",
       "empty": "아직 결제 링크가 없습니다.",
       "emptyHelp": "대화에서 보내거나 플로우에 결제 링크 단계를 추가하세요.",
@@ -16341,10 +16353,11 @@
       "copyFailed": "복사하지 못했습니다."
     },
     "tabs": {
-      "links": "링크",
-      "payments": "고객 결제",
+      "links": "결제 링크",
+      "payments": "받은 결제",
       "exceptions": "예외",
-      "reconciliation": "정산 대조"
+      "reconciliation": "정산 대조",
+      "view": "결제 보기"
     },
     "customer": {
       "loadFailed": "결제를 불러오지 못했습니다.",
@@ -23582,7 +23595,7 @@
         "source": "출처"
       },
       "new": {
-        "title": "새 주문",
+        "title": "주문 추가",
         "totalHelp": "가격은 카탈로그에서 가져옵니다. 세금은 주문을 만들 때 더해집니다.",
         "customer": "고객",
         "customerSearch": "이름 또는 전화번호로 고객 검색",
@@ -23598,7 +23611,7 @@
         "total": "합계",
         "note": "내부 메모(선택)",
         "sendLink": "고객에게 결제 링크 보내기",
-        "create": "주문 만들기",
+        "create": "주문 추가",
         "created": "주문 {ref}을(를) 만들었습니다",
         "needCustomer": "고객을 선택하세요",
         "needItems": "상품을 하나 이상 추가하세요",

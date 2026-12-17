@@ -11259,8 +11259,8 @@
       "loading": "Loading orders",
       "loadError": "Couldn’t load orders",
       "searchPlaceholder": "Search by customer, phone or order",
-      "filterStatus": "Filter by status",
-      "filterSource": "Filter by source",
+      "filterStatus": "Status",
+      "filterSource": "Source",
       "allStatuses": "All statuses",
       "allSources": "All sources",
       "noMatches": "No orders match these filters",
@@ -11480,7 +11480,7 @@
           "declined": "COD: declined"
         }
       },
-      "filterCodConfirmation": "Filter by COD confirmation",
+      "filterCodConfirmation": "COD confirmation",
       "allCodConfirmations": "All COD confirmations",
       "risk": {
         "label": "Risk",
@@ -11506,7 +11506,7 @@
         "add": "Add tag",
         "remove": "Remove tag {tag}",
         "invalid": "A tag is 1 to 24 letters, numbers, spaces, - or _, and an order can have 10.",
-        "filter": "Filter by tag",
+        "filter": "Tag",
         "saveError": "The tags could not be saved. Try again."
       },
       "exportCsv": "Export CSV",
@@ -11707,13 +11707,13 @@
         "pageNext": "Next page",
         "pageNumber": "Page {n}",
         "bulk": {
-          "create": "Create shipments",
+          "create": "Add shipments",
           "labels": "Print labels",
-          "createTitle": "Create shipments",
+          "createTitle": "Add shipments",
           "labelsTitle": "Shipping labels",
           "createBody": "Each of the {count} orders gets a courier shipment with your default parcel size, weighed from its items. The courier charges your wallet when it assigns a tracking number. Orders already with a courier are skipped.",
           "labelsBody": "Get the shipping label for each of the {count} orders. A label is ready once the courier has assigned a tracking number.",
-          "createGo": "Create {count, plural, one {# shipment} other {# shipments}}",
+          "createGo": "Add {count, plural, one {# shipment} other {# shipments}}",
           "labelsGo": "Get {count, plural, one {# label} other {# labels}}",
           "summary": "{ok} of {count} done.",
           "created": "Shipment requested",
@@ -11815,7 +11815,7 @@
         "products": "Products",
         "categories": "Categories",
         "inventory": "Inventory",
-        "meta": "Meta catalogue link",
+        "meta": "Meta catalogue",
         "collections": "Collections",
         "locations": "Locations",
         "purchaseOrders": "Purchase orders",
@@ -11920,7 +11920,8 @@
         "import": "Import {count} as drafts",
         "importHint": "A Meta price is copied only when it is in the store currency. Review every draft before publishing.",
         "notImportable": "Content ID is not a valid SKU",
-        "imported": "{count} drafts created, {skipped} skipped"
+        "imported": "{count} drafts created, {skipped} skipped",
+        "close": "Close"
       },
       "metaSync": {
         "title": "Full Meta catalogue sync",
@@ -12964,7 +12965,7 @@
       "open": "Open a return",
       "chooseItems": "Enter how many of each item are coming back.",
       "notePlaceholder": "Reason (internal)",
-      "create": "Create return",
+      "create": "Add return",
       "created": "Return opened",
       "cancel": "Cancel",
       "none": "No returns.",
@@ -13053,8 +13054,8 @@
     },
     "shipments": {
       "title": "Courier shipment",
-      "create": "Create shipment",
-      "createConfirm": "Create shipment",
+      "create": "Add shipment",
+      "createConfirm": "Add shipment",
       "close": "Close",
       "walletWarning": "Creating the shipment assigns a courier and charges your Shiprocket wallet.",
       "confirm": "Create this shipment and charge the Shiprocket wallet?",
@@ -13112,7 +13113,7 @@
       "parcels": "{count} parcels",
       "parcel": "Parcel {number}",
       "unknownItem": "Item",
-      "createAnother": "Create another shipment",
+      "createAnother": "Add another shipment",
       "pickLines": "Items in this parcel",
       "lineLeft": "({count} left)",
       "weightFromItems": "Leave the weight empty to use the weight of these items from the catalogue."
@@ -15609,7 +15610,7 @@
     "reviews": {
       "title": "Reviews",
       "subtitle": "Ratings your customers gave on WhatsApp after delivery. Publish the ones you want on the product page.",
-      "filter": "Filter by status",
+      "filter": "Status",
       "filters": {
         "all": "All",
         "pending": "Awaiting approval",
@@ -15625,14 +15626,15 @@
       "loading": "Loading reviews",
       "empty": "No reviews here yet.",
       "noText": "No text, only a rating.",
-      "customer": "Customer",
+      "customer": "Buyer",
       "stars": "{rating} out of 5 stars",
       "publish": "Publish",
       "hide": "Hide",
       "published": "Review published.",
       "hidden": "Review hidden.",
       "saveError": "Could not change the review.",
-      "loadMore": "Load more"
+      "loadMore": "Load more",
+      "actions": "Review actions"
     },
     "locations": {
       "defaultName": "Main location",
@@ -16247,6 +16249,16 @@
         "c": "Sets",
         "d": "Small things"
       }
+    },
+    "filters": {
+      "title": "Filters",
+      "clear": "Clear filters",
+      "remove": "Remove {name}",
+      "view": "Orders view"
+    },
+    "banners": {
+      "more": "{count} more",
+      "fewer": "Show less"
     }
   },
   "Payments": {
@@ -16301,7 +16313,7 @@
       "title": "Payments",
       "description": "Payment links sent from the inbox, from flows and for orders.",
       "new": "Add link",
-      "statusFilter": "Filter by status",
+      "statusFilter": "Status",
       "allStatuses": "All statuses",
       "empty": "No payment links yet.",
       "emptyHelp": "Send one from a conversation, or add a Payment link step to a flow.",
@@ -16341,10 +16353,11 @@
       "copyFailed": "Could not copy."
     },
     "tabs": {
-      "links": "Links",
-      "payments": "Customer payments",
+      "links": "Payment links",
+      "payments": "Received payments",
       "exceptions": "Exceptions",
-      "reconciliation": "Reconciliation"
+      "reconciliation": "Reconciliation",
+      "view": "Payments view"
     },
     "customer": {
       "loadFailed": "Could not load payments.",
@@ -23582,7 +23595,7 @@
         "source": "Source"
       },
       "new": {
-        "title": "New order",
+        "title": "Add order",
         "totalHelp": "Prices come from your catalogue. Tax is added when the order is created.",
         "customer": "Customer",
         "customerSearch": "Search customers by name or phone",
@@ -23598,7 +23611,7 @@
         "total": "Total",
         "note": "Internal note (optional)",
         "sendLink": "Send a payment link to the customer",
-        "create": "Create order",
+        "create": "Add order",
         "created": "Order {ref} created",
         "needCustomer": "Choose a customer",
         "needItems": "Add at least one product",

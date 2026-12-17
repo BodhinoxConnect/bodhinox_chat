@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -15,9 +15,10 @@ import type { AttentionEvent, CommerceEventResolution } from "@/lib/commerce/eve
  * Store messages that need an admin: failed sends and sends whose outcome is
  * unknown. The admin checks the chat, then records whether the customer got
  * it. Nothing here sends or re-sends a message. Hidden when there is nothing
- * to do, and for agents and viewers.
+ * to do, and for agents and viewers. `onCount` reports how many are open; `hidden` keeps it loaded but
+ * off screen (one banner at a time on Orders), and `trailing` sits at the end of its title row.
  */
-export function EventsAttention() {
+export function EventsAttention({ onCount, hidden = false, trailing }: { onCount?: (count: number) => void; hidden?: boolean; trailing?: ReactNode } = {}) {
   const t = useTranslations("Commerce.attention");
   const tReason = useTranslations("Commerce.events.reasons");
   const tSource = useTranslations("Commerce.orders.sources");
@@ -40,7 +41,10 @@ export function EventsAttention() {
     };
   }, [isAdmin]);
 
-  if (!isAdmin || events.length === 0) return null;
+  const open = isAdmin ? events.length : 0;
+  useEffect(() => { onCount?.(open); }, [open, onCount]);
+
+  if (!isAdmin || events.length === 0 || hidden) return null;
 
   const resolve = async (event: AttentionEvent, resolution: CommerceEventResolution) => {
     setBusy(event.id);
@@ -68,10 +72,11 @@ export function EventsAttention() {
     <section className="mb-4 rounded-xl border border-amber-500/40 bg-amber-500/5 p-4" aria-labelledby="events-attention-title" data-support-area="commerce.orders.attention">
       <div className="flex items-start gap-2">
         <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden />
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <h2 id="events-attention-title" className="text-sm font-semibold">{t("title", { count: events.length })}</h2>
           <p className="text-muted-foreground text-xs">{t("description")}</p>
         </div>
+        {trailing}
       </div>
       <ul className="mt-3 divide-y">
         {events.map((event) => (

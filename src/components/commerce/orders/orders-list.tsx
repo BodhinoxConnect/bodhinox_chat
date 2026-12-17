@@ -6,7 +6,6 @@ import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import {
   Banknote, Download, Eye, FileText, Link2, Loader2, MoreHorizontal, Plus, Printer, Search, Send, Settings2, ShoppingBag, Truck, Undo2, X,
-  SlidersHorizontal,
 } from "lucide-react";
 
 import { useCan } from "@/hooks/use-can";
@@ -18,9 +17,10 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { OptionSelect } from "@/components/ui/option-select";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { FilterChips, FilterField, FiltersPanel, type FilterChip } from "@/components/commerce/filter-panel";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatMoney } from "@/lib/format/money";
 import { ORDER_SOURCES, ORDER_STATUSES, type OrderSource, type OrderStatus } from "@/lib/commerce/order-format";
 import type { OrderListItem } from "./order-api";
@@ -44,10 +44,10 @@ import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { GroupedList, GroupedListRow } from "@/components/ui/grouped-list";
 
-const ALL = "all";
 const CASH_DUE = "cash_due";
 const EMPTY: ReadonlySet<string> = new Set();
-type Tab = "orders" | "returns" | "quotes";
+const TABS = ["orders", "returns", "quotes"] as const;
+type Tab = (typeof TABS)[number];
 
 /** The step a list row can offer without the order's detail (the drawer re-checks it with the full order). */
 function listStep(o: OrderListItem): "ship" | "deliver" | "confirm" | null {
@@ -60,8 +60,8 @@ function listStep(o: OrderListItem): "ship" | "deliver" | "confirm" | null {
 }
 
 /**
- * Sales → Orders: the order list (filters run on the server, with a count and the matching CSV export), the
- * returns queue and the quotes sent. Admins can select orders to create courier shipments or print labels in bulk.
+ * Orders: one switch between the order list (search and one Filters panel run on the server, with a count and the
+ * matching CSV export), the returns queue and the quotes sent. Admins can select orders to create courier shipments or print labels in bulk.
  */
 export function OrdersList({ banners }: { banners?: ReactNode } = {}) {
   const t = useTranslations("Commerce.orders");
@@ -115,13 +115,8 @@ export function OrdersList({ banners }: { banners?: ReactNode } = {}) {
 
       {banners}
 
-      <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
-        <TabsList className="h-11 max-w-full justify-start overflow-x-auto [scrollbar-width:none] sm:h-9 *:flex-none">
-          <TabsTrigger value="orders" className="px-4">{tl("tabs.orders")}</TabsTrigger>
-          <TabsTrigger value="returns" className="px-4">{tl("tabs.returns")}</TabsTrigger>
-          <TabsTrigger value="quotes" className="px-4">{tl("tabs.quotes")}</TabsTrigger>
-        </TabsList>
-      </Tabs>
+      <SegmentedControl aria-label={t("title")} value={tab} onValueChange={setTab}
+        options={TABS.map((key) => ({ value: key, label: tl(`tabs.${key}`) }))} />
 
       {tab === "orders" && (
         <OrdersTab reloadKey={reloadKey} onOpenOrder={openOrder} onNewOrder={() => setCreating("order")} onQueryChange={setExportQuery} />
@@ -162,8 +157,7 @@ function OrdersTab({ reloadKey, onOpenOrder, onNewOrder, onQueryChange }: {
   const [source, setSource] = useState<OrderSource | "">("");
   const [payment, setPayment] = useState<PaymentFilter | typeof CASH_DUE | "">("");
   const [datePreset, setDatePreset] = useState<DatePreset>("any");
-  // UI simplification: search stays; status, payment, date, source, COD and tag open under the one "Filters" button.
-  const [moreFilters, setMoreFilters] = useState(false);
+  // Search stays in the bar; status, payment, date, source, COD and tag live in the one Filters panel.
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
   const [codConfirmation, setCodConfirmation] = useState<"pending" | "declined" | "">("");
@@ -233,8 +227,16 @@ function OrdersTab({ reloadKey, onOpenOrder, onNewOrder, onQueryChange }: {
   };
 
   const filtered = Boolean(q || status || source || tag || codConfirmation || payment || range.from || range.to);
-  const advancedActive = [datePreset !== "any", status, payment, source, codConfirmation, tag].filter(Boolean).length;
-  const showMore = moreFilters || advancedActive > 0;
+  // What the Filters panel picked, each one a removable chip under the bar.
+  const chips: FilterChip[] = [
+    ...(status ? [{ key: "status", label: tStatus(status), clear: () => setStatus("") }] : []),
+    ...(payment ? [{ key: "payment", label: tl(`payment.${payment}`), clear: () => setPayment("") }] : []),
+    ...(datePreset !== "any" ? [{ key: "date", label: tl(`date.${datePreset}`), clear: () => { setDatePreset("any"); setCustomFrom(""); setCustomTo(""); } }] : []),
+    ...(source ? [{ key: "source", label: tSource(source), clear: () => setSource("") }] : []),
+    ...(codConfirmation ? [{ key: "cod", label: t(`cod.confirmation.${codConfirmation}`), clear: () => setCodConfirmation("") }] : []),
+    ...(tag ? [{ key: "tag", label: `#${tag}`, clear: () => setTag("") }] : []),
+  ];
+  const clearAll = () => chips.forEach((chip) => chip.clear());
   const selectable = canAdmin;
   const allSelected = orders.length > 0 && orders.every((o) => selected.has(o.id));
   const toggle = (id: string, on: boolean) => setSelected((prev) => {
@@ -250,83 +252,53 @@ function OrdersTab({ reloadKey, onOpenOrder, onNewOrder, onQueryChange }: {
   return (
     <div className="space-y-4" data-support-area="commerce.orders.list">
       <form
-        className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center"
+        className="flex flex-wrap items-center gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           setQ(draft.trim());
         }}
       >
-        <div className="relative col-span-2 min-w-0 sm:flex-1 sm:basis-48 sm:max-w-xs">
+        <div className="relative min-w-0 flex-1 basis-48 sm:max-w-xs">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => setQ(draft.trim())}
             placeholder={t("searchPlaceholder")} aria-label={t("searchPlaceholder")} className="min-h-11 pl-8 sm:min-h-9" maxLength={100} />
         </div>
-        <Button type="button" variant="outline" className="min-h-11 rounded-full sm:min-h-9" aria-expanded={showMore} onClick={() => setMoreFilters(!moreFilters)}>
-          <SlidersHorizontal className="h-4 w-4" aria-hidden /> {tl("moreFilters")}
-          {advancedActive > 0 && <span className="ml-1 rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground">{advancedActive}</span>}
-        </Button>
-        {showMore && (
-          <>
-          <Select value={status || ALL} onValueChange={(v) => setStatus(v === ALL ? "" : (v as OrderStatus))}>
-            <SelectTrigger className="min-h-11 w-full sm:min-h-9 sm:w-44" aria-label={t("filterStatus")}>
-              <SelectValue>{(v: string) => (v === ALL ? t("allStatuses") : tStatus(v as OrderStatus))}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>{t("allStatuses")}</SelectItem>
-              {ORDER_STATUSES.map((s) => <SelectItem key={s} value={s}>{tStatus(s)}</SelectItem>)}
-            </SelectContent>
-          </Select>
-          <Select value={payment || ALL} onValueChange={(v) => setPayment(v === ALL ? "" : (v as PaymentFilter | typeof CASH_DUE))}>
-            <SelectTrigger className="min-h-11 w-full sm:min-h-9 sm:w-48" aria-label={tl("filterPayment")}>
-              <SelectValue>{(v: string) => (v === ALL ? tl("allPayments") : tl(`payment.${v as PaymentFilter | typeof CASH_DUE}`))}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>{tl("allPayments")}</SelectItem>
-              {PAYMENT_FILTERS.map((p) => <SelectItem key={p} value={p}>{tl(`payment.${p}`)}</SelectItem>)}
-              <SelectSeparator />
-              <SelectItem value={CASH_DUE}>{tl("payment.cash_due")}</SelectItem>
-            </SelectContent>
-          </Select>
-          <Select value={datePreset} onValueChange={(v) => setDatePreset(v as DatePreset)}>
-            <SelectTrigger className="min-h-11 w-full sm:min-h-9 sm:w-40" aria-label={tl("filterDate")}>
-              <SelectValue>{(v: string) => tl(`date.${v as DatePreset}`)}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {DATE_PRESETS.map((p) => <SelectItem key={p} value={p}>{tl(`date.${p}`)}</SelectItem>)}
-            </SelectContent>
-          </Select>
-          {datePreset === "custom" && (
-            <>
-              <Input type="date" value={customFrom} max={customTo || undefined} onChange={(e) => setCustomFrom(e.target.value)}
-                aria-label={tl("dateFrom")} className="min-h-11 w-full sm:min-h-9 sm:w-40" />
-              <Input type="date" value={customTo} min={customFrom || undefined} onChange={(e) => setCustomTo(e.target.value)}
-                aria-label={tl("dateTo")} className="min-h-11 w-full sm:min-h-9 sm:w-40" />
-            </>
-          )}
-          <Select value={source || ALL} onValueChange={(v) => setSource(v === ALL ? "" : (v as OrderSource))}>
-            <SelectTrigger className="min-h-11 w-full sm:min-h-9 sm:w-40" aria-label={t("filterSource")}>
-              <SelectValue>{(v: string) => (v === ALL ? t("allSources") : tSource(v as OrderSource))}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>{t("allSources")}</SelectItem>
-              {ORDER_SOURCES.map((s) => <SelectItem key={s} value={s}>{tSource(s)}</SelectItem>)}
-            </SelectContent>
-          </Select>
-          <Select value={codConfirmation || ALL} onValueChange={(v) => setCodConfirmation(v === ALL ? "" : (v as "pending" | "declined"))}>
-            <SelectTrigger className="min-h-11 w-full sm:min-h-9 sm:w-48" aria-label={t("filterCodConfirmation")}>
-              <SelectValue>{(v: string) => (v === ALL ? t("allCodConfirmations") : t(`cod.confirmation.${v as "pending" | "declined"}`))}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>{t("allCodConfirmations")}</SelectItem>
-              <SelectItem value="pending">{t("cod.confirmation.pending")}</SelectItem>
-              <SelectItem value="declined">{t("cod.confirmation.declined")}</SelectItem>
-            </SelectContent>
-          </Select>
-          <Input value={tag} onChange={(e) => setTag(e.target.value.slice(0, 24))} placeholder={t("tags.filter")} aria-label={t("tags.filter")}
-            className="min-h-11 w-full sm:min-h-9 sm:w-36" maxLength={24} />
-          </>
-        )}
+        {/* One Filters button: every filter in one panel; what is picked shows as chips under the bar. */}
+        <FiltersPanel count={chips.length} onClear={clearAll}>
+            <FilterField label={t("filterStatus")}>
+              <OptionSelect aria-label={t("filterStatus")} value={status} onValueChange={(v) => setStatus(v as OrderStatus | "")}
+                options={[{ value: "", label: t("allStatuses") }, ...ORDER_STATUSES.map((s) => ({ value: s, label: tStatus(s) }))]} />
+            </FilterField>
+            <FilterField label={tl("filterPayment")}>
+              <OptionSelect aria-label={tl("filterPayment")} value={payment} onValueChange={(v) => setPayment(v as PaymentFilter | typeof CASH_DUE | "")}
+                options={[{ value: "", label: tl("allPayments") }, ...[...PAYMENT_FILTERS, CASH_DUE].map((p) => ({ value: p, label: tl(`payment.${p}`) }))]} />
+            </FilterField>
+            <FilterField label={tl("filterDate")}>
+              <OptionSelect aria-label={tl("filterDate")} value={datePreset} onValueChange={(v) => setDatePreset(v as DatePreset)}
+                options={DATE_PRESETS.map((p) => ({ value: p, label: tl(`date.${p}`) }))} />
+              {datePreset === "custom" && (
+                <div className="grid grid-cols-2 gap-2">
+                  <Input type="date" value={customFrom} max={customTo || undefined} onChange={(e) => setCustomFrom(e.target.value)}
+                    aria-label={tl("dateFrom")} className="min-h-11 sm:min-h-9" />
+                  <Input type="date" value={customTo} min={customFrom || undefined} onChange={(e) => setCustomTo(e.target.value)}
+                    aria-label={tl("dateTo")} className="min-h-11 sm:min-h-9" />
+                </div>
+              )}
+            </FilterField>
+            <FilterField label={t("filterSource")}>
+              <OptionSelect aria-label={t("filterSource")} value={source} onValueChange={(v) => setSource(v as OrderSource | "")}
+                options={[{ value: "", label: t("allSources") }, ...ORDER_SOURCES.map((s) => ({ value: s, label: tSource(s) }))]} />
+            </FilterField>
+            <FilterField label={t("filterCodConfirmation")}>
+              <OptionSelect aria-label={t("filterCodConfirmation")} value={codConfirmation} onValueChange={(v) => setCodConfirmation(v as "pending" | "declined" | "")}
+                options={[{ value: "", label: t("allCodConfirmations") }, ...(["pending", "declined"] as const).map((c) => ({ value: c, label: t(`cod.confirmation.${c}`) }))]} />
+            </FilterField>
+            <FilterField label={t("tags.filter")}>
+              <Input value={tag} onChange={(e) => setTag(e.target.value.slice(0, 24))} aria-label={t("tags.filter")} className="min-h-11 sm:min-h-9" maxLength={24} />
+            </FilterField>
+        </FiltersPanel>
       </form>
+      <FilterChips chips={chips} onClearAll={clearAll} />
       {payment === CASH_DUE && <p className="text-xs text-muted-foreground">{tl("cashDueHelp")}</p>}
 
       {selectable && selected.size > 0 && (

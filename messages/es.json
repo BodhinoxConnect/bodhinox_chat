@@ -11259,8 +11259,8 @@
       "loading": "Cargando pedidos",
       "loadError": "No se pudieron cargar los pedidos",
       "searchPlaceholder": "Buscar por cliente, teléfono o pedido",
-      "filterStatus": "Filtrar por estado",
-      "filterSource": "Filtrar por origen",
+      "filterStatus": "Estado",
+      "filterSource": "Origen",
       "allStatuses": "Todos los estados",
       "allSources": "Todos los orígenes",
       "noMatches": "Ningún pedido coincide con estos filtros",
@@ -11480,7 +11480,7 @@
           "declined": "Contra reembolso: rechazado"
         }
       },
-      "filterCodConfirmation": "Filtrar por confirmación contra reembolso",
+      "filterCodConfirmation": "Confirmación de contra reembolso",
       "allCodConfirmations": "Todas las confirmaciones",
       "risk": {
         "label": "Riesgo",
@@ -11506,12 +11506,12 @@
         "add": "Añadir etiqueta",
         "remove": "Quitar etiqueta {tag}",
         "invalid": "Una etiqueta tiene de 1 a 24 letras, números, espacios, - o _, y un pedido puede tener 10.",
-        "filter": "Filtrar por etiqueta",
+        "filter": "Etiqueta",
         "saveError": "No se pudieron guardar las etiquetas. Inténtalo de nuevo."
       },
       "exportCsv": "Exportar CSV",
       "quote": {
-        "open": "Nueva cotización",
+        "open": "Añadir cotización",
         "title": "Nueva cotización",
         "description": "Prepara un carrito y envía su enlace por WhatsApp. El cliente paga en tu tienda y los precios se calculan de nuevo en ese momento.",
         "expires": "Enlace válido durante",
@@ -11707,13 +11707,13 @@
         "pageNext": "Página siguiente",
         "pageNumber": "Página {n}",
         "bulk": {
-          "create": "Crear envíos",
+          "create": "Añadir envíos",
           "labels": "Imprimir etiquetas",
-          "createTitle": "Crear envíos",
+          "createTitle": "Añadir envíos",
           "labelsTitle": "Etiquetas de envío",
           "createBody": "Cada uno de los {count} pedidos recibe un envío con el tamaño de paquete predeterminado, pesado según sus artículos. La empresa de mensajería cobra de tu saldo cuando asigna un número de seguimiento. Los pedidos que ya tienen mensajería se omiten.",
           "labelsBody": "Obtén la etiqueta de envío de cada uno de los {count} pedidos. La etiqueta está lista cuando la mensajería asigna un número de seguimiento.",
-          "createGo": "Crear {count, plural, one {# envío} other {# envíos}}",
+          "createGo": "Añadir {count, plural, one {# envío} other {# envíos}}",
           "labelsGo": "Obtener {count, plural, one {# etiqueta} other {# etiquetas}}",
           "summary": "{ok} de {count} listos.",
           "created": "Envío solicitado",
@@ -11815,7 +11815,7 @@
         "products": "Productos",
         "categories": "Categorías",
         "inventory": "Inventario",
-        "meta": "Vínculo con el catálogo de Meta",
+        "meta": "Catálogo de Meta",
         "collections": "Colecciones",
         "locations": "Ubicaciones",
         "purchaseOrders": "Órdenes de compra",
@@ -11920,7 +11920,8 @@
         "import": "Importar {count} como borradores",
         "importHint": "El precio de Meta solo se copia si está en la moneda de la tienda. Revisa cada borrador antes de publicarlo.",
         "notImportable": "El ID de contenido no es un SKU válido",
-        "imported": "{count} borradores creados, {skipped} omitidos"
+        "imported": "{count} borradores creados, {skipped} omitidos",
+        "close": "Cerrar"
       },
       "metaSync": {
         "title": "Sincronización completa del catálogo de Meta",
@@ -12964,7 +12965,7 @@
       "open": "Abrir devolución",
       "chooseItems": "Indica cuántas unidades de cada artículo se devuelven.",
       "notePlaceholder": "Motivo (interno)",
-      "create": "Crear devolución",
+      "create": "Añadir devolución",
       "created": "Devolución abierta",
       "cancel": "Cancelar",
       "none": "Sin devoluciones.",
@@ -13053,8 +13054,8 @@
     },
     "shipments": {
       "title": "Envío por mensajería",
-      "create": "Crear envío",
-      "createConfirm": "Crear envío",
+      "create": "Añadir envío",
+      "createConfirm": "Añadir envío",
       "close": "Cerrar",
       "walletWarning": "Crear el envío asigna un mensajero y cobra de tu saldo de Shiprocket.",
       "confirm": "¿Crear este envío y cobrarlo del saldo de Shiprocket?",
@@ -13112,7 +13113,7 @@
       "parcels": "{count} paquetes",
       "parcel": "Paquete {number}",
       "unknownItem": "Artículo",
-      "createAnother": "Crear otro envío",
+      "createAnother": "Añadir otro envío",
       "pickLines": "Artículos de este paquete",
       "lineLeft": "(quedan {count})",
       "weightFromItems": "Deja el peso vacío para usar el peso de estos artículos del catálogo."
@@ -15609,7 +15610,7 @@
     "reviews": {
       "title": "Reseñas",
       "subtitle": "Las valoraciones que tus clientes dieron por WhatsApp tras la entrega. Publica las que quieras en la página del producto.",
-      "filter": "Filtrar por estado",
+      "filter": "Estado",
       "filters": {
         "all": "Todas",
         "pending": "Pendiente de aprobación",
@@ -15625,14 +15626,15 @@
       "loading": "Cargando reseñas",
       "empty": "Aún no hay reseñas aquí.",
       "noText": "Sin texto, solo una valoración.",
-      "customer": "Cliente",
+      "customer": "Comprador",
       "stars": "{rating} de 5 estrellas",
       "publish": "Publicar",
       "hide": "Ocultar",
       "published": "Reseña publicada.",
       "hidden": "Reseña oculta.",
       "saveError": "No se pudo cambiar la reseña.",
-      "loadMore": "Cargar más"
+      "loadMore": "Cargar más",
+      "actions": "Acciones de la reseña"
     },
     "locations": {
       "defaultName": "Ubicación principal",
@@ -16247,6 +16249,16 @@
         "c": "Conjuntos",
         "d": "Cosas pequeñas"
       }
+    },
+    "filters": {
+      "title": "Filtros",
+      "clear": "Quitar filtros",
+      "remove": "Quitar {name}",
+      "view": "Vista de pedidos"
+    },
+    "banners": {
+      "more": "{count} más",
+      "fewer": "Ver menos"
     }
   },
   "Payments": {
@@ -16300,8 +16312,8 @@
     "list": {
       "title": "Pagos",
       "description": "Enlaces de pago enviados desde la bandeja de entrada, desde flujos y para pedidos.",
-      "new": "Nuevo enlace",
-      "statusFilter": "Filtrar por estado",
+      "new": "Añadir enlace",
+      "statusFilter": "Estado",
       "allStatuses": "Todos los estados",
       "empty": "Todavía no hay enlaces de pago.",
       "emptyHelp": "Envía uno desde una conversación o añade un paso de enlace de pago a un flujo.",
@@ -16341,10 +16353,11 @@
       "copyFailed": "No se pudo copiar."
     },
     "tabs": {
-      "links": "Enlaces",
-      "payments": "Pagos de clientes",
+      "links": "Enlaces de pago",
+      "payments": "Pagos recibidos",
       "exceptions": "Excepciones",
-      "reconciliation": "Conciliación"
+      "reconciliation": "Conciliación",
+      "view": "Vista de pagos"
     },
     "customer": {
       "loadFailed": "No se pudieron cargar los pagos.",
@@ -23582,7 +23595,7 @@
         "source": "Origen"
       },
       "new": {
-        "title": "Nuevo pedido",
+        "title": "Añadir pedido",
         "totalHelp": "Los precios salen de tu catálogo. Los impuestos se añaden al crear el pedido.",
         "customer": "Cliente",
         "customerSearch": "Buscar clientes por nombre o teléfono",
@@ -23598,7 +23611,7 @@
         "total": "Total",
         "note": "Nota interna (opcional)",
         "sendLink": "Enviar un enlace de pago al cliente",
-        "create": "Crear pedido",
+        "create": "Añadir pedido",
         "created": "Pedido {ref} creado",
         "needCustomer": "Elige un cliente",
         "needItems": "Añade al menos un producto",

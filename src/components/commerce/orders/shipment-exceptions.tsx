@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -17,9 +17,10 @@ import { listShipmentExceptions, resolveShipmentException, type ShipmentExceptio
  * after a final state, return to origin, lost or damaged, a courier claim the
  * order disagrees with, an ambiguous create or AWB, stale tracking. Accepting a
  * correction changes the shipment only, never the order (use Returns). Hidden
- * when there is nothing to do, and for members without commerce.shipments.
+ * when there is nothing to do, and for members without commerce.shipments. `onCount`, `hidden` and
+ * `trailing` work as in EventsAttention (one banner at a time on Orders).
  */
-export function ShipmentExceptions() {
+export function ShipmentExceptions({ onCount, hidden = false, trailing }: { onCount?: (count: number) => void; hidden?: boolean; trailing?: ReactNode } = {}) {
   const t = useTranslations("Commerce.shipmentExceptions");
   const format = useFormatter();
   const isAdmin = useCan("edit-settings");
@@ -37,7 +38,10 @@ export function ShipmentExceptions() {
     };
   }, [isAdmin]);
 
-  if (!isAdmin || items.length === 0) return null;
+  const open = isAdmin ? items.length : 0;
+  useEffect(() => { onCount?.(open); }, [open, onCount]);
+
+  if (!isAdmin || items.length === 0 || hidden) return null;
 
   const statusText = (s: string | null) => (s && t.has(`statuses.${s}`) ? t(`statuses.${s}`) : null);
 
@@ -61,10 +65,11 @@ export function ShipmentExceptions() {
     <section className="mb-4 rounded-xl border border-amber-500/40 bg-amber-500/5 p-4" aria-labelledby="shipment-exceptions-title" data-support-area="commerce.orders.shipment-exceptions">
       <div className="flex items-start gap-2">
         <PackageX className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden />
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <h2 id="shipment-exceptions-title" className="text-sm font-semibold">{t("title", { count: items.length })}</h2>
           <p className="text-muted-foreground text-xs">{t("description")}</p>
         </div>
+        {trailing}
       </div>
       <ul className="mt-3 divide-y">
         {items.map((item) => {
