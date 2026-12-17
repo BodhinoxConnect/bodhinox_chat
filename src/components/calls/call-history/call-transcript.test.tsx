@@ -88,13 +88,13 @@ describe('requests', () => {
     }
   });
 
-  it('polls while it is pending and the tab is visible, and stops when it is done or after ten minutes', async () => {
+  it('polls while it is pending and the tab is visible, less often after ten minutes, and stops when it is done', async () => {
     vi.useFakeTimers();
     const tab = { visibilityState: 'hidden' };
     vi.stubGlobal('document', tab);
     const seen: string[] = [];
     pollTranscript('c1', (a) => seen.push(a.status));
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(660_000);
     expect(h.fetch).not.toHaveBeenCalled();
     tab.visibilityState = 'visible';
     h.fetch.mockResolvedValueOnce(answer('pending')).mockResolvedValueOnce(new Response(null, { status: 500 })).mockResolvedValueOnce(answer('ready'));
@@ -102,9 +102,16 @@ describe('requests', () => {
     expect(seen).toEqual(['pending', 'ready']);
     expect(h.fetch).toHaveBeenCalledTimes(3);
     h.fetch.mockReset().mockImplementation(async () => answer('pending'));
-    pollTranscript('c1', () => undefined);
-    await vi.advanceTimersByTimeAsync(1_200_000);
-    expect(h.fetch.mock.calls.length).toBeLessThanOrEqual(120);
     expect(vi.getTimerCount()).toBe(0);
+    const stop = pollTranscript('c1', (a) => seen.push(a.status));
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(h.fetch).toHaveBeenCalledTimes(120);
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(h.fetch).toHaveBeenCalledTimes(130);
+    h.fetch.mockImplementation(async () => answer('failed'));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(seen.at(-1)).toBe('failed');
+    expect(vi.getTimerCount()).toBe(0);
+    stop();
   });
 });

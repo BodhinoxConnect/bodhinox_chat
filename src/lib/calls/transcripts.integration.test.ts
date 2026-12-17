@@ -59,7 +59,7 @@ const transcribe = vi.fn<NonNullable<FakeTransport['transcribe']>>();
 const all = async (sql: string, params: unknown[] = []) => (await db.query(sql, params)).rows;
 const one = async (sql: string, params: unknown[] = []) => (await all(sql, params))[0];
 const rowOf = (recordingId: string) => one('SELECT * FROM whatsapp_call_transcripts WHERE recording_id=$1', [recordingId]);
-const jobsOf = (recordingId: string) => all("SELECT id, payload, dedupe_key, max_attempts FROM jobs WHERE type='whatsapp.call_transcribe' AND payload->>'recordingId'=$1 ORDER BY created_at", [recordingId]);
+const jobsOf = (recordingId: string) => all("SELECT id, payload, dedupe_key, max_attempts, lane_key FROM jobs WHERE type='whatsapp.call_transcribe' AND payload->>'recordingId'=$1 ORDER BY created_at", [recordingId]);
 const audits = (action: string) => all('SELECT user_id, resource_id, metadata FROM audit_logs WHERE account_id=$1 AND action=$2', [A, action]);
 const codeOf = (promise: Promise<unknown>) => promise.then(() => 'ok', (error) => (error instanceof CallError ? error.code : String(error)));
 const settings = (on: boolean) => saveRecordingSettings(owner, { mode: 'all', retention_days: 90, consent_confirmed: true, notice_enabled: false, notice_text: null, transcripts_enabled: on });
@@ -137,7 +137,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('call transcripts on Postgre
       expect(await rowOf(r.id)).toMatchObject({ status: 'pending', requests: 1, call_id: r.call, requested_by: null });
       store.deleteFails = false;
       for (let i = 0; i < 2; i++) await finalizeRecording(A, r.id);
-      expect(await jobsOf(r.id)).toMatchObject([{ payload: { recordingId: r.id, request: 1 }, dedupe_key: `call-transcribe:${r.id}:1`, max_attempts: 3 }]);
+      expect(await jobsOf(r.id)).toMatchObject([{ payload: { recordingId: r.id, request: 1 }, dedupe_key: `call-transcribe:${r.id}:1`, max_attempts: 3, lane_key: 'call-transcribe' }]);
       expect(await audits('calls.transcript.requested')).toEqual([]);
     });
 
@@ -169,8 +169,15 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('call transcripts on Postgre
       const r = await ready();
       const fail = (code: string) => db.query("UPDATE whatsapp_call_transcripts SET status='failed', error_code=$2 WHERE recording_id=$1", [r.id, code]);
       expect(await ask(r.id)).toBe('exists');
-      await db.query("UPDATE whatsapp_call_transcripts SET updated_at=now() - interval '31 minutes' WHERE recording_id=$1", [r.id]);
+      const stale = () => db.query("UPDATE whatsapp_call_transcripts SET updated_at=now() - interval '121 minutes' WHERE recording_id=$1", [r.id]);
+      await stale();
       expect(await readTranscript(agent, r.call)).toMatchObject({ status: 'failed', error: 'timeout', can_request: true });
+      // Its job still waits in the queue: no second one, and no request spent.
+      expect(await ask(r.id)).toBe('exists');
+      expect(await readTranscript(agent, r.call)).toMatchObject({ status: 'pending' });
+      expect(await rowOf(r.id)).toMatchObject({ requests: 1 });
+      await stale();
+      await db.query("UPDATE jobs SET status='failed' WHERE type='whatsapp.call_transcribe' AND payload->>'recordingId'=$1", [r.id]);
       expect(await ask(r.id)).toBe('queued');
       await fail('too_long');
       expect(await ask(r.id)).toBe('exists');
@@ -196,13 +203,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('call transcripts on Postgre
       expect(await usage()).toEqual([{ mode: 'transcribe', total_tokens: expect.any(Number), conversation: r.conversation }]);
       expect((await usage())[0].total_tokens).toBeGreaterThanOrEqual(8 * 32);
       expect(await quarters()).toBe(1);
-      // Run again: done already. The worker died before storing it, or staff asked again: no second charge.
+      // Run again: done already. The worker died before storing it and the job runs again: no second charge.
       await run(r.id);
       expect(transcribe).toHaveBeenCalledOnce();
-      await db.query("UPDATE whatsapp_call_transcripts SET status='pending', text=NULL, requests=2 WHERE recording_id=$1", [r.id]);
-      await run(r.id);
-      expect(transcribe).toHaveBeenCalledOnce();
+      await db.query("UPDATE whatsapp_call_transcripts SET status='pending', text=NULL WHERE recording_id=$1", [r.id]);
       await run(r.id, 2);
+      expect(transcribe).toHaveBeenCalledOnce();
+      await run(r.id);
       expect(await rowOf(r.id)).toMatchObject({ status: 'ready' });
       expect([await quarters(), (await usage()).length]).toEqual([1, 1]);
       const written = JSON.stringify([vi.mocked(console.info).mock.calls, vi.mocked(console.error).mock.calls, await all('SELECT payload, last_error FROM jobs WHERE tenant_id=$1', [A]),
@@ -227,6 +234,35 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('call transcripts on Postgre
       expect(await rowOf(later.id)).toMatchObject({ status: 'failed', error_code: 'switched_off' });
       expect(transcribe).not.toHaveBeenCalled();
       expect(await quarters()).toBe(0);
+    });
+
+    it('counts each request against the AI budget, also after one that timed out', async () => {
+      const r = await ready();
+      transcribe.mockRejectedValue(new TranscribeError('timeout'));
+      for (const attempt of [1, 2]) await expect(run(r.id, 1, attempt)).rejects.toThrow(/timeout/);
+      await run(r.id, 1, 3);
+      expect(await rowOf(r.id)).toMatchObject({ status: 'failed', error_code: 'timeout' });
+      expect(await ask(r.id)).toBe('queued');
+      await db.query('INSERT INTO ai_workspace_settings(account_id,monthly_token_cap) VALUES($1,1000)', [A]);
+      transcribe.mockClear();
+      await run(r.id, 2);
+      expect(await rowOf(r.id)).toMatchObject({ status: 'failed', error_code: 'quota', requests: 2 });
+      expect(transcribe).not.toHaveBeenCalled();
+      // With room again, the next request is written out and costs one credit.
+      await db.query('UPDATE ai_workspace_settings SET monthly_token_cap=NULL WHERE account_id=$1', [A]);
+      transcribe.mockResolvedValue({ text: SPOKEN, language: 'en', usage: null, seconds: null });
+      expect(await ask(r.id)).toBe('queued');
+      await run(r.id, 3);
+      expect(await rowOf(r.id)).toMatchObject({ status: 'ready' });
+      expect(await quarters()).toBe(1);
+    });
+
+    it('counts the stale time from when the job starts', async () => {
+      const r = await ready();
+      await db.query("UPDATE whatsapp_call_transcripts SET updated_at=now() - interval '3 hours' WHERE recording_id=$1", [r.id]);
+      transcribe.mockRejectedValueOnce(new TranscribeError('timeout'));
+      await expect(run(r.id)).rejects.toThrow(/timeout/);
+      expect(await readTranscript(agent, r.call)).toMatchObject({ status: 'pending' });
     });
 
     it('refuses a recording that is too long or too large before reading it, and says when the audio is gone', async () => {
@@ -323,6 +359,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('call transcripts on Postgre
       expect((await recordingOf())?.transcript).toEqual({ status: 'failed', error: 'quota', can_request: true });
       await db.query('DELETE FROM whatsapp_call_transcripts WHERE recording_id=$1', [r.id]);
       expect((await recordingOf())?.transcript).toEqual({ status: 'none', error: null, can_request: true });
+      expect(await readTranscript(agent, r.call)).toMatchObject({ status: 'none', can_request: true });
+      // Without ai.assist there is nothing to press.
+      await db.query("INSERT INTO role_permission_restrictions(account_id,role,permission) VALUES($1,'agent','ai.assist')", [A]);
+      expect(await recordingOf()).toEqual({ status: 'ready', duration_seconds: 8, partial: false });
+      expect(await readTranscript(agent, r.call)).toMatchObject({ status: 'none', can_request: false });
+      expect(await readTranscript(owner, r.call)).toMatchObject({ status: 'none', can_request: true });
+      await db.query('DELETE FROM role_permission_restrictions WHERE account_id=$1', [A]);
       await settings(false);
       expect(await recordingOf()).toEqual({ status: 'ready', duration_seconds: 8, partial: false });
       vi.stubEnv('WHATSAPP_CALL_RECORDING_ENABLED', '');

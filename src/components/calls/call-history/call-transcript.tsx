@@ -16,7 +16,9 @@ import { callRecordingPublicEnabled } from '@/lib/calls/recording-flag';
 import type { CallTranscriptState } from '@/lib/calls/transcript-limits';
 
 const POLL_MS = 5_000;
-const POLL_LIMIT_MS = 600_000;
+/** After 10 minutes of reading every POLL_MS, once a minute. */
+const FAST_POLLS = 120;
+const SLOW_EVERY = 12;
 
 type Answer = CallTranscriptState & { text: string | null };
 type Problem = 'limit' | 'notAvailable' | 'requestFailed' | 'loadFailed';
@@ -46,13 +48,13 @@ export async function requestTranscript(callId: string): Promise<Problem | null>
   }
 }
 
-/** Reads every 5 seconds while the tab is visible, until it is no longer pending or 10 minutes passed. Returns the stop. */
+/** Reads every 5 seconds, later once a minute, until it is no longer pending. Waits while the tab is hidden. Returns the stop. */
 export function pollTranscript(callId: string, onAnswer: (answer: Answer) => void): () => void {
-  const startedAt = Date.now();
+  let polls = 0;
   let reading = false;
   const timer = setInterval(async () => {
-    if (Date.now() - startedAt > POLL_LIMIT_MS) return stop();
     if (reading || document.visibilityState !== 'visible') return;
+    if (++polls > FAST_POLLS && polls % SLOW_EVERY) return;
     reading = true;
     const answer = await loadTranscript(callId, false);
     reading = false;
@@ -75,8 +77,14 @@ export function CallTranscript({ call }: { call: Pick<CallListItem, 'id' | 'reco
 export function CallTranscriptView({ callId, initial }: { callId: string; initial: CallTranscriptState }) {
   const t = useTranslations('Calls.transcript');
   const textId = useId();
-  // What this line learned itself, until then what the list said.
+  // What this line learned itself, until the list says something new.
   const [own, setOwn] = useState<CallTranscriptState | null>(null);
+  const listed = `${initial.status}:${initial.error}:${initial.can_request}`;
+  const [seen, setSeen] = useState(listed);
+  if (seen !== listed) {
+    setSeen(listed);
+    setOwn(null);
+  }
   const [text, setText] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);

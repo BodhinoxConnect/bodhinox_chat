@@ -18,7 +18,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { callRecordingKey } from '@/lib/storage/policy';
 import { getPrivateObject, isMissingObject, storageConfigured } from '@/lib/storage/server';
-import { callVisibleSql } from './call-list';
+import { callVisibleSql, mayAskForTranscript } from './call-list';
 import { CallError } from './errors';
 import { callTranscriptsConfigured } from './transcript-flag';
 import {
@@ -28,6 +28,8 @@ import {
 
 export const TRANSCRIBE_JOB = 'whatsapp.call_transcribe';
 const MAX_ATTEMPTS = 3;
+/** One transcript at a time, in all workspaces: one can take minutes, and campaigns share the few bulk slots. */
+const LANE_KEY = 'call-transcribe';
 
 const worker = <T>(accountId: string, fn: (tx: TenantTransaction) => Promise<T>): Promise<T> =>
   withTenant({ accountId, role: 'owner' }, fn, getWorkerPrisma());
@@ -52,6 +54,10 @@ export async function enqueueCallTranscript(input: { accountId: string; recordin
       WHERE r.account_id = ${accountId}::uuid AND r.id = ${recordingId}::uuid AND r.status = 'ready' AND r.call_id IS NOT NULL
       FOR SHARE OF r`;
     if (!recording) return 'not_available';
+    // Still in the queue, only slow: waits on, and costs no request.
+    await tx.$executeRaw`UPDATE whatsapp_call_transcripts tr SET updated_at = now()
+      WHERE tr.account_id = ${accountId}::uuid AND tr.recording_id = ${recordingId}::uuid AND tr.status = 'pending' AND ${retryable}
+        AND EXISTS (SELECT 1 FROM jobs j WHERE j.dedupe_key = 'call-transcribe:' || tr.recording_id || ':' || tr.requests AND j.status IN ('pending', 'running'))`;
     const onConflict = requestedBy === null ? Prisma.sql`DO NOTHING` : Prisma.sql`DO UPDATE SET status = 'pending', requests = tr.requests + 1,
       error_code = NULL, requested_by = EXCLUDED.requested_by, updated_at = now()
       WHERE tr.requests < ${CALL_TRANSCRIPT_MAX_REQUESTS}::int AND ${retryable}`;
@@ -65,9 +71,9 @@ export async function enqueueCallTranscript(input: { accountId: string; recordin
         WHERE tr.account_id = ${accountId}::uuid AND tr.recording_id = ${recordingId}::uuid`;
       return row?.retryable ? 'limit' : 'exists';
     }
-    await tx.$executeRaw`INSERT INTO jobs(type, tenant_id, payload, dedupe_key, max_attempts)
+    await tx.$executeRaw`INSERT INTO jobs(type, tenant_id, payload, dedupe_key, max_attempts, lane_key)
       VALUES(${TRANSCRIBE_JOB}, ${accountId}::uuid, ${JSON.stringify({ recordingId, request: queued.requests })}::jsonb,
-        ${`call-transcribe:${recordingId}:${queued.requests}`}, ${MAX_ATTEMPTS}) ON CONFLICT (dedupe_key) DO NOTHING`;
+        ${`call-transcribe:${recordingId}:${queued.requests}`}, ${MAX_ATTEMPTS}, ${LANE_KEY}) ON CONFLICT (dedupe_key) DO NOTHING`;
     if (requestedBy !== null) {
       await tx.$executeRaw`INSERT INTO audit_logs(account_id, user_id, action, resource_id, metadata)
         VALUES(${accountId}::uuid, ${requestedBy}::uuid, 'calls.transcript.requested', ${recording.call_id},
@@ -92,19 +98,22 @@ export interface CallTranscriptView extends CallTranscriptState { recording_id: 
 
 const VISIBLE = Prisma.raw(callVisibleSql('c'));
 
-/** The transcript of a call this member may see. Not found without a finished recording. */
+/** The transcript of a call this member may see; asking for one also needs `ai.assist`. Not found without a finished recording. */
 export async function readTranscript(ctx: TenantContext, callId: string): Promise<CallTranscriptView> {
-  const [row] = await withTenant(ctx, (tx) => tx.$queryRaw<(TranscriptStateRow & {
-    recording_id: string; text: string | null; language: string | null; enabled: boolean;
-  })[]>`
+  const { row, mayAsk } = await withTenant(ctx, async (tx) => {
+    const [row] = await tx.$queryRaw<(TranscriptStateRow & {
+      recording_id: string; text: string | null; language: string | null; enabled: boolean;
+    })[]>`
     SELECT r.id::text AS recording_id, tr.status, tr.error_code, tr.requests::int AS requests, tr.text, tr.language,
       tr.updated_at < now() - make_interval(mins => ${CALL_TRANSCRIPT_STALE_MINUTES}::int) AS stale, COALESCE(s.transcripts_enabled, false) AS enabled
     FROM whatsapp_call_recordings r JOIN whatsapp_calls c ON c.account_id = r.account_id AND c.id = r.call_id
     LEFT JOIN whatsapp_call_transcripts tr ON tr.account_id = r.account_id AND tr.recording_id = r.id
     LEFT JOIN whatsapp_call_recording_settings s ON s.account_id = r.account_id
-    WHERE r.account_id = ${ctx.accountId}::uuid AND r.call_id = ${callId}::uuid AND r.status = 'ready' AND ${VISIBLE}`);
+    WHERE r.account_id = ${ctx.accountId}::uuid AND r.call_id = ${callId}::uuid AND r.status = 'ready' AND ${VISIBLE}`;
+    return { row, mayAsk: await mayAskForTranscript(tx, ctx) };
+  });
   if (!row) throw new CallError('not_found', 404);
-  return { recording_id: row.recording_id, ...transcriptState(row, row.enabled && callTranscriptsConfigured()), text: row.text, language: row.language };
+  return { recording_id: row.recording_id, ...transcriptState(row, row.enabled && mayAsk && callTranscriptsConfigured()), text: row.text, language: row.language };
 }
 
 // ---- job -------------------------------------------------------------------------------------------------------
@@ -144,16 +153,23 @@ export async function handleCallTranscribeJob(accountId: string, payload: { reco
   if (!Number.isInteger(request) || request < 1 || request > CALL_TRANSCRIPT_MAX_REQUESTS) {
     return logAiEvent({ feature: 'call_transcribe', reason: 'invalid_payload', accountId });
   }
-  const [row] = await worker(accountId, (tx) => tx.$queryRaw<{
-    seconds: number | null; byte_size: number; conversation_id: string | null; enabled: boolean;
-  }[]>`
+  const row = await worker(accountId, async (tx) => {
+    // Its wait is over: the stale limit counts from here.
+    const waiting = await tx.$executeRaw`UPDATE whatsapp_call_transcripts SET updated_at = now()
+      WHERE account_id = ${accountId}::uuid AND recording_id = ${recordingId}::uuid AND status = 'pending' AND requests = ${request}::int`;
+    if (!waiting) return undefined;
+    const [found] = await tx.$queryRaw<{
+      seconds: number | null; byte_size: number; conversation_id: string | null; enabled: boolean;
+    }[]>`
     SELECT r.duration_seconds AS seconds, r.byte_size::int AS byte_size, c.conversation_id::text AS conversation_id,
       COALESCE(s.transcripts_enabled, false) AS enabled
     FROM whatsapp_call_transcripts tr
     JOIN whatsapp_call_recordings r ON r.account_id = tr.account_id AND r.id = tr.recording_id AND r.status = 'ready'
     JOIN whatsapp_calls c ON c.account_id = tr.account_id AND c.id = tr.call_id
     LEFT JOIN whatsapp_call_recording_settings s ON s.account_id = tr.account_id
-    WHERE tr.account_id = ${accountId}::uuid AND tr.recording_id = ${recordingId}::uuid AND tr.status = 'pending' AND tr.requests = ${request}::int`);
+    WHERE tr.account_id = ${accountId}::uuid AND tr.recording_id = ${recordingId}::uuid AND tr.status = 'pending' AND tr.requests = ${request}::int`;
+    return found;
+  });
   if (!row) return;
 
   const store = async (outcome: Outcome) => {
@@ -176,8 +192,8 @@ export async function handleCallTranscribeJob(accountId: string, payload: { reco
   try {
     result = await transcribeAudio({
       accountId, bytes: await loadRecordingAudio(accountId, recordingId), conversationId: row.conversation_id,
-      // The recording, not the job: however often it is asked for, one transcript costs its credit once.
-      sourceKey: `task:call-transcript:${recordingId}`,
+      // Once per request, whatever its attempts: asking again is checked against the AI budget again.
+      sourceKey: `task:call-transcript:${recordingId}:${request}`,
       maxSeconds: CALL_TRANSCRIPT_MAX_SECONDS, durationSeconds: row.seconds ?? undefined,
       timeoutMs: CALL_TRANSCRIPT_TIMEOUT_MS, maxChars: CALL_TRANSCRIPT_MAX_CHARS, cutOffIsFinal: true,
     });

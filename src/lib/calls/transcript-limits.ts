@@ -5,8 +5,11 @@ export const CALL_TRANSCRIPT_MAX_SECONDS = 1_200;
 /** The CHECK on whatsapp_call_transcripts.text; 20 minutes of fast speech is less than half. */
 export const CALL_TRANSCRIPT_MAX_CHARS = 60_000;
 export const CALL_TRANSCRIPT_TIMEOUT_MS = 180_000;
-/** One still pending after this long is shown as failed and may be asked for again (its worker is gone). */
-export const CALL_TRANSCRIPT_STALE_MINUTES = 30;
+/**
+ * One still pending this long after it was asked for, or after its job last started, is shown as failed and may be asked
+ * for again. Generous, because transcripts are written one at a time and may wait in the queue.
+ */
+export const CALL_TRANSCRIPT_STALE_MINUTES = 120;
 /** How often one recording may be asked for (requests CHECK). */
 export const CALL_TRANSCRIPT_MAX_REQUESTS = 5;
 /** Reasons a second try cannot change. */
