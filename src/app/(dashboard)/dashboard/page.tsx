@@ -68,9 +68,11 @@ function Home({ accountId }: { accountId: string | null }) {
         <div className="min-w-0 space-y-5 lg:col-span-2">
           <ChannelPickerCard />
           {!known && <div aria-hidden className="bg-muted h-96 animate-pulse rounded-xl" />}
+          {/* Once set up, the shortcuts come first so the channel status shows without scrolling. */}
+          {known && !setup && <QuickActions campaignShown={promos.includes('campaign')} />}
           {known && !setup && <PromoCards promos={promos} lead />}
           <HomeChecklist progress={progress} canCreate={canCreate}>
-            <QuickActions />
+            {(!known || setup) && <QuickActions campaignShown={promos.includes('campaign')} />}
             {setup ? <PromoCards promos={promos} lead={false} /> : (whatsapp || instagram) && (
               <section aria-label={t('channels')} className="border-border bg-card divide-border divide-y overflow-hidden rounded-xl border">
                 {whatsapp && <WhatsAppHealthStripView health={health} failed={failed} canEdit={canEdit} />}
@@ -80,7 +82,7 @@ function Home({ accountId }: { accountId: string | null }) {
           </HomeChecklist>
         </div>
         <aside aria-label={t('workspace')} className="grid min-w-0 gap-5 sm:max-lg:grid-cols-2">
-          <BusinessCard number={number} whatsapp={whatsapp} plan={plan} />
+          <BusinessCard number={number} whatsapp={whatsapp} />
           <PlanUsageCard plan={plan} onRetry={reload} />
           <ToolCards plan={plan ?? null} whatsapp={whatsapp} number={number} />
         </aside>

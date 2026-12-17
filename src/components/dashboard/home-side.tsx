@@ -27,7 +27,8 @@ const TITLE = 'text-foreground text-[15px] font-semibold tracking-tight';
 const PLAN_PATH = '/settings?tab=plan';
 
 /** The workspace: its name, WhatsApp number and plan. `plan` is undefined while loading and null when unreadable. */
-export function BusinessCard({ number, whatsapp, plan }: { number: string | null; whatsapp: boolean; plan: PlanView | null | undefined }) {
+/** The business, its number and its profile. Its plan is in Home's top line. */
+export function BusinessCard({ number, whatsapp }: { number: string | null; whatsapp: boolean }) {
   const t = useTranslations('Dashboard.business');
   const { account } = useAuth();
   const canEdit = useCan('edit-settings');
@@ -43,12 +44,6 @@ export function BusinessCard({ number, whatsapp, plan }: { number: string | null
           {number && <p className="text-muted-foreground mt-0.5 text-[13px] tabular-nums">{number}</p>}
         </div>
       </div>
-      {plan !== null && (
-        <div className="border-border flex min-h-12 items-center justify-between gap-3 border-t px-4 py-2 text-sm sm:px-5">
-          <span className="text-muted-foreground">{t('plan')}</span>
-          {plan ? <span className="text-foreground min-w-0 truncate font-semibold">{plan.planName}</span> : <Skeleton className="h-4 w-20" />}
-        </div>
-      )}
       {canEdit && (
         <Link href={whatsapp ? channelSettingsPath('whatsapp') : '/settings'}
           className="border-border text-foreground hover:bg-muted/60 focus-visible:ring-ring/50 flex min-h-12 items-center justify-between gap-3 rounded-b-xl border-t px-4 py-2 text-sm font-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-inset sm:px-5">

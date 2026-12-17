@@ -103,7 +103,7 @@ function PromoCard({ title, sub, href, action, filled, children }: {
   const t = useTranslations('Dashboard.promos');
   const [paused, setPaused] = useState(false);
   return (
-    <article data-paused={paused || undefined} className="group border-border bg-card flex min-w-0 flex-col overflow-hidden rounded-xl border @xl:flex-row">
+    <article data-paused={paused || undefined} className="group border-border bg-card flex min-w-0 flex-col overflow-hidden rounded-xl border max-sm:w-[85%] max-sm:shrink-0 max-sm:snap-start max-sm:only:w-full @xl:flex-row">
       <div className="border-border relative h-52 overflow-hidden border-b @xl:order-last @xl:h-auto @xl:min-h-52 @xl:flex-1 @xl:border-b-0 @xl:border-l">
         <div aria-hidden className="h-full">{children}</div>
         {/* There for a mouse over the card, the keyboard and touch, out of the way otherwise. */}
@@ -141,7 +141,8 @@ export function PromoCards({ promos, lead }: { promos: ('campaign' | 'ads')[]; l
   if (!promos.length) return null;
   return (
     <div className="@container" data-support-area="home.promos">
-      <div className="grid gap-5">
+      {/* On phones the banners sit side by side to swipe; elsewhere one above the other. */}
+      <div className="grid gap-5 max-sm:-mx-4 max-sm:flex max-sm:snap-x max-sm:snap-mandatory max-sm:scroll-px-4 max-sm:gap-3 max-sm:overflow-x-auto max-sm:overscroll-x-contain max-sm:px-4 max-sm:pb-1 max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden">
         {promos.map((key, i) => {
           const { href, Picture } = PROMO[key];
           return (

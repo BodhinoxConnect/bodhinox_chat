@@ -1,7 +1,7 @@
 "use client"
 
 import Link from 'next/link'
-import { UserPlus, Briefcase, Radio, Zap } from 'lucide-react'
+import { UserPlus, Briefcase, Radio, Zap, Inbox } from 'lucide-react'
 import type { ComponentType } from 'react'
 
 import { useTranslations } from 'next-intl'
@@ -26,12 +26,16 @@ const ACTIONS: Action[] = [
   { labelKey: 'newAutomation', href: '/automations/new', icon: Zap, tint: 'bg-violet-600 text-white' },
 ]
 
-export function QuickActions() {
+/** Where Home already shows the campaign banner, its shortcut gives way to the inbox. */
+const INBOX: Action = { labelKey: 'openInbox', href: '/inbox', icon: Inbox, tint: 'bg-teal-600 text-white' }
+
+export function QuickActions({ campaignShown = false }: { campaignShown?: boolean }) {
   const t = useTranslations('Dashboard.quickActions')
+  const tPage = useTranslations('Dashboard.page')
   // Broadcasts are WhatsApp-only: no shortcut once the channel state says WhatsApp is not used.
   const { data: channels } = useWorkspaceChannels()
   const whatsapp = channels ? channels.enabled.includes('whatsapp') : true
-  const actions = whatsapp ? ACTIONS : ACTIONS.filter((a) => a.labelKey !== 'newBroadcast')
+  const actions = whatsapp && !campaignShown ? ACTIONS : ACTIONS.map((a) => (a.labelKey === 'newBroadcast' ? (whatsapp ? INBOX : null) : a)).filter((a): a is Action => a !== null)
 
   return (
     <div className="@container" data-support-area="home.quick-actions">
@@ -47,7 +51,7 @@ export function QuickActions() {
               <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] ${a.tint}`}>
                 <Icon className="h-4 w-4" />
               </div>
-              <span className="min-w-0 flex-1 line-clamp-2 text-[13px] leading-tight font-medium text-foreground">{t(a.labelKey as string)}</span>
+              <span className="min-w-0 flex-1 line-clamp-2 text-[13px] leading-tight font-medium text-foreground">{a === INBOX ? tPage('openInbox') : t(a.labelKey as string)}</span>
             </Link>
           )
         })}
