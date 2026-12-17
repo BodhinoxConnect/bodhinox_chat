@@ -193,7 +193,8 @@
     "leads": "Leads",
     "allCampaigns": "Todas as campanhas",
     "allProducts": "Todos os produtos",
-    "alwaysOn": "Respostas sempre ativas"
+    "alwaysOn": "Respostas sempre ativas",
+    "companies": "Empresas"
   },
   "Header": {
     "notificationsUnread": "{count, plural, =1 {Notificações, 1 não lida} other {Notificações, # não lidas}}",
@@ -4491,7 +4492,13 @@
       "versionHistory": "Histórico de versões",
       "convertToInstagram": "Copiar para o Instagram",
       "convertToWhatsapp": "Copiar para o WhatsApp",
-      "converted": "Copiado como \"{name}\""
+      "converted": "Copiado como \"{name}\"",
+      "menuGroup": {
+        "test": "Testar",
+        "flow": "Fluxo",
+        "danger": "Perigo"
+      },
+      "deleteForever": "Excluir para sempre"
     },
     "gallery": {
       "searchLabel": "Buscar modelos",
@@ -4583,7 +4590,8 @@
       "revertBody": "O gatilho e as etapas voltam para a versão ativa. Desfazer traz suas alterações de volta.",
       "revertTitle": "Reverter o rascunho para v{version}?",
       "revertMenu": "Reverter para v{version}",
-      "revert": "Reverter"
+      "revert": "Reverter",
+      "moveToDeleted": "Mover para Excluídos"
     },
     "dryRun": {
       "open": "Teste a seco",

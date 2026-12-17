@@ -22,6 +22,7 @@
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { paletteBlock, useWorkspaceCapabilities } from './palette';
+import type { EditorMenuParts } from './editor-menu-group';
 import {
   ArrowDown,
   ArrowUp,
@@ -419,9 +420,9 @@ function StepPhone({ node, nodes, instagram }: { node: BuilderNode | null; nodes
  * What is live, unpublished changes, and Publish / Pause / Resume / Archive
  * with the versions drawer. The dry run opens from the editor header's ⋮ menu.
  */
-/** The version bar: Set live and the ⋮ menu; `menuTop` / `menuBottom` are the header's ⋮ items (Dry run among them). */
-export function FlowVersionBar({ menuTop, menuBottom, statusEl }: { menuTop?: ReactNode; menuBottom?: ReactNode; statusEl?: HTMLElement | null } = {}) {
-  return <VersionBar menuTop={menuTop} menuBottom={menuBottom} statusEl={statusEl} />;
+/** The version bar: Set live and the ⋮ menu; `menu` is the header's ⋮ items by group (Dry run among them). */
+export function FlowVersionBar({ menu, statusEl }: { menu?: EditorMenuParts; statusEl?: HTMLElement | null } = {}) {
+  return <VersionBar menu={menu} statusEl={statusEl} />;
 }
 
 // ============================================================

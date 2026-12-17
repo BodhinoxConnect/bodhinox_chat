@@ -34,7 +34,6 @@ export function SectionTabs({ placement }: { placement: 'toolbar' | 'page' }) {
     ? { ...found, tabs: found.tabs.filter((tab) => tab.href !== AUTOMATION_RULES_PATH) }
     : found;
   if (!section || section.tabs.length < 2) return null;
-  if (section.railTabs && placement === 'toolbar') return null;
   const current = activeTab(pathname, section);
   const label = (tab: (typeof section.tabs)[number]) =>
     tab.channel ? `${t(tab.labelKey)} · ${t(`groups.${tab.channel}`)}` : t(tab.labelKey);
@@ -46,7 +45,7 @@ export function SectionTabs({ placement }: { placement: 'toolbar' | 'page' }) {
     active ? 'bg-card text-foreground shadow-[0_1px_3px_rgb(0_0_0/0.12)] dark:bg-[#3a3a3e]' : 'text-muted-foreground hover:text-foreground',
   );
   return (
-    <nav ref={fadeRef} aria-label={t(section.labelKey)} data-testid="section-tabs" className={cn('studio-section-tabs edge-fade-x overflow-x-auto [scrollbar-width:none]', placement === 'toolbar' ? 'hidden min-w-0 lg:block' : section.railTabs ? 'mb-0 px-3 pt-3 lg:hidden' : '-mx-1 mb-5 px-1 lg:hidden')}>
+    <nav ref={fadeRef} aria-label={t(section.labelKey)} data-testid="section-tabs" className={cn('studio-section-tabs edge-fade-x overflow-x-auto [scrollbar-width:none]', placement === 'toolbar' ? 'hidden min-w-0 lg:block' : section.framed ? 'mb-0 px-3 pt-3 lg:hidden' : '-mx-1 mb-5 px-1 lg:hidden')}>
       <ul className="bg-muted inline-flex min-w-max gap-0.5 rounded-xl p-[3px]">
         {row.map((tab) => {
           const active = current?.href === tab.href;

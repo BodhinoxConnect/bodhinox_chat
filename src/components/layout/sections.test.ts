@@ -102,13 +102,14 @@ describe('sections', () => {
     expect(tab('/automation/keywords')).toBe('/automation/keywords');
     expect(tab('/commerce/products/9')).toBe('/commerce/products');
     // Contacts: People, Segments, Lists, Tags, Custom fields in the shared tab bar.
-    expect(both.find((s) => s.id === 'contacts')!.tabs.map((t) => t.labelKey)).toEqual(['people', 'segments', 'lists', 'tags', 'customFields']);
+    expect(both.find((s) => s.id === 'contacts')!.tabs.map((t) => t.labelKey)).toEqual(['people', 'segments', 'lists', 'tags', 'customFields', 'companies']);
     expect(tab('/contacts')).toBe('/contacts');
     expect(tab('/contacts/123')).toBe('/contacts');
     expect(tab('/contacts/segments')).toBe('/contacts/segments');
     expect(tab('/contacts/fields')).toBe('/contacts/fields');
     expect(tab('/contacts/lists')).toBe('/contacts/lists');
     expect(tab('/contacts/tags')).toBe('/contacts/tags');
+    expect(tab('/contacts/companies')).toBe('/contacts/companies');
     expect(tab('/analytics')).toBe('/analytics');
     expect(tab('/analytics/campaigns')).toBe('/analytics/campaigns');
     expect(tab('/commerce/orders/counter')).toBe('/commerce/orders');

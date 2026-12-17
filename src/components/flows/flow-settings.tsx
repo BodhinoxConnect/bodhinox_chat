@@ -32,7 +32,7 @@ import { FLOW_MEDIA_BUCKET, MEDIA_ACCEPT } from "./forms/node-config-form";
 
 const label = "mb-1.5 block text-xs font-medium text-muted-foreground";
 const help = "mt-1.5 text-xs leading-snug text-muted-foreground";
-const section = "text-[11px] font-semibold tracking-wide text-muted-foreground/80 uppercase";
+const section = "text-[13px] font-semibold text-foreground";
 const field = "rounded-xl border-transparent bg-muted! text-[13px] shadow-none";
 /** Help for the off-script reply option picked (AI uses the general help). */
 const FALLBACK_HELP: Partial<Record<string, "helpReprompt" | "helpHandoff" | "helpIgnore">> = { reprompt: "helpReprompt", handoff: "helpHandoff", ignore: "helpIgnore" };

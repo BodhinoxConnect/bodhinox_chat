@@ -7,9 +7,10 @@
  * (Automations › inline-editable name) and the autosave state (Saving… /
  * Saved / Not saved with the reason). Right: Undo, Redo, Preview, then the
  * version bar: Set live (the one filled button) and one ⋮ menu holding
- * everything else (Dry run, the Canvas / Simple builder switch, Settings as a
- * side panel, Save now, Duplicate, Convert, Runs, Test mode on a draft,
- * Versions, Revert, Pause, Archive, Delete). Labels fold into icons as the
+ * everything else in headed groups: Test (Dry run, Test mode on a draft), the
+ * Canvas / Simple builder switch, Flow (Settings as a side panel, Save now,
+ * Duplicate, Convert, Runs, Versions, Revert, Pause), Danger (Move to Deleted,
+ * Delete forever). Labels fold into icons as the
  * editor narrows (container queries). The description lives in Flow settings.
  *
  * Autosave saves 1.5 s after the last edit (use-autosave.ts); when someone
@@ -66,6 +67,7 @@ import { channelPath } from "@/lib/channels/routes";
 import { useFlowEditor } from "./flow-editor-state";
 import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
 import { ChannelStatusBanner } from "@/components/channels/channel-gate";
+import { EditorMenuGroup, type EditorMenuParts } from "./editor-menu-group";
 import { navChannels } from "@/components/layout/page-search-navigation";
 import { flowNodesFor, triggerAvailableOn } from "@/lib/channels/capabilities";
 import { stackTriggers } from "./triggers/trigger-stack";
@@ -110,7 +112,7 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
    * The version bar (status, dry run, Set live and the ⋮ menu), given this
    * header's menu items to put in that menu. Absent: the header shows its own ⋮.
    */
-  lifecycle?: (menu: { top: ReactNode; bottom: ReactNode; statusEl: HTMLElement | null }) => ReactNode;
+  lifecycle?: (menu: EditorMenuParts & { statusEl: HTMLElement | null }) => ReactNode;
 } = {}) {
   const router = useRouter();
   const t = useTranslations("Flows.header");
@@ -204,15 +206,22 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
   };
   const saveView = saveStateView(saveStatus, dirty);
   const backHref = channelPath(section, "flows");
-  // The ⋮ menu's items from here; the version bar adds Versions, Revert, Pause and Archive between them.
-  const menuTop = (
+  // The ⋮ menu's items from here, by group; the version bar adds Versions, Revert and Pause to Flow and Move to Deleted to Danger.
+  const menuTest = (
     <>
       <DropdownMenuItem onClick={() => setDryRunOpen(true)} data-testid="dry-run-open">
         <FlaskConical className="h-4 w-4" />{tDryRun("open")}
       </DropdownMenuItem>
-      {view && onViewChange && (
-        <>
-          <DropdownMenuSeparator />
+      {/* AU10: a draft runs only for its test numbers before it goes live. */}
+      {state.status === "draft" && (
+        <DropdownMenuItem onClick={() => setTestOpen(true)}>
+          <FlaskConical className="h-4 w-4" />{tTest("menu")}
+          {testers > 0 && <span className="ml-auto font-mono text-xs text-muted-foreground">{testers}</span>}
+        </DropdownMenuItem>
+      )}
+    </>
+  );
+  const menuView = view && onViewChange ? (
           <DropdownMenuRadioGroup aria-label={tBuilder("editorView")} value={view} onValueChange={(v) => onViewChange(v as EditorView)}>
             <DropdownMenuRadioItem value="canvas" closeOnClick>
               <GitFork className="h-4 w-4" />{tCanvas("canvasBuilder")}
@@ -221,9 +230,9 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
               <List className="h-4 w-4" />{tCanvas("simpleBuilder")}
             </DropdownMenuRadioItem>
           </DropdownMenuRadioGroup>
-          <DropdownMenuSeparator />
-        </>
-      )}
+  ) : null;
+  const menuFlow = (
+    <>
       {settingsPanel && (
         <DropdownMenuItem onClick={() => setSettingsOpen(true)} data-testid="flow-settings-open">
           <Settings2 className="h-4 w-4" />{tBuilder("studioSettings")}
@@ -243,22 +252,16 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
       )}
       <DropdownMenuItem onClick={() => void openRuns()}>
         <History className="h-4 w-4" />{t("runs")}
-        <span className="ml-auto font-mono text-[11px] text-muted-foreground">{flow.execution_count}</span>
+        <span className="ml-auto font-mono text-xs text-muted-foreground">{flow.execution_count}</span>
       </DropdownMenuItem>
-      {/* AU10: a draft runs only for its test numbers before it goes live. */}
-      {state.status === "draft" && (
-        <DropdownMenuItem onClick={() => setTestOpen(true)}>
-          <FlaskConical className="h-4 w-4" />{tTest("menu")}
-          {testers > 0 && <span className="ml-auto font-mono text-[11px] text-muted-foreground">{testers}</span>}
-        </DropdownMenuItem>
-      )}
     </>
   );
   const menuBottom = (
     <DropdownMenuItem variant="destructive" onClick={() => void deleteFlow()}>
-      <Trash2 className="h-4 w-4" />{t("delete")}
+      <Trash2 className="h-4 w-4" />{t("deleteForever")}
     </DropdownMenuItem>
   );
+  const menu: EditorMenuParts = { test: menuTest, view: menuView, flow: menuFlow, bottom: menuBottom };
 
   return (
     // One row (a size container, so labels fold into icons as the editor narrows):
@@ -349,19 +352,24 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
           </Button>
         )}
         <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-border" />
-        {lifecycle ? lifecycle({ top: menuTop, bottom: menuBottom, statusEl }) : (
+        {lifecycle ? lifecycle({ ...menu, statusEl }) : (
           <DropdownMenu>
             <DropdownMenuTrigger aria-label={tCanvas("more")} title={tCanvas("more")}
               className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary">
               <MoreHorizontal className="h-4 w-4" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-48">
-              {menuTop}
-              <DropdownMenuItem onClick={() => window.dispatchEvent(new Event(OPEN_VERSIONS_EVENT))}>
-                <GitBranch className="h-4 w-4" />{t("versionHistory")}
-              </DropdownMenuItem>
+              <EditorMenuGroup group="test">{menuTest}</EditorMenuGroup>
+              {menuView && <><DropdownMenuSeparator />{menuView}</>}
               <DropdownMenuSeparator />
-              {menuBottom}
+              <EditorMenuGroup group="flow">
+                {menuFlow}
+                <DropdownMenuItem onClick={() => window.dispatchEvent(new Event(OPEN_VERSIONS_EVENT))}>
+                  <GitBranch className="h-4 w-4" />{t("versionHistory")}
+                </DropdownMenuItem>
+              </EditorMenuGroup>
+              <DropdownMenuSeparator />
+              <EditorMenuGroup group="danger">{menuBottom}</EditorMenuGroup>
             </DropdownMenuContent>
           </DropdownMenu>
         )}
@@ -376,6 +384,20 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
           <SheetContent side="right" size="md" className="slim-scroll flex w-full flex-col gap-0 overflow-y-auto p-0" data-testid="flow-settings-panel">
             <SheetHeader className="border-border border-b px-4 py-3.5 pr-12">
               <SheetTitle>{tBuilder("studioSettings")}</SheetTitle>
+              {/* The panel autosaves with the draft: the same Saving / Saved state as the top bar. */}
+              {saveView && (
+                <p data-settings-save-state={saveView.key}
+                  className={cn("flex min-w-0 items-center gap-1 text-[13px]",
+                    saveView.key === "saved" || saveView.key === "saving" ? "text-muted-foreground" : "text-amber-700 dark:text-amber-400")}>
+                  {saveView.key === "saving" ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden />
+                    : saveView.key === "saved" ? <Check className="h-3.5 w-3.5 shrink-0" aria-hidden /> : <CircleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden />}
+                  <span className="truncate">
+                    {saveView.key === "notSavedReason"
+                      ? tAuto("notSavedReason", { reason: saveView.message ?? tAuto(saveView.reason ?? "failed") })
+                      : tAuto(saveView.key)}
+                  </span>
+                </p>
+              )}
             </SheetHeader>
             {/* The form brings its own padding. */}
             <div>{settingsPanel}</div>

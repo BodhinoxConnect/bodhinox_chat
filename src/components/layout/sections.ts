@@ -26,8 +26,8 @@ export interface Section {
   /** Key in the Sidebar namespace. */
   labelKey: string;
   tabs: SectionTab[];
-  /** From lg the tabs are a left list inside the page (Contacts), so the header shows no tab row. */
-  railTabs?: boolean;
+  /** The page is a full-bleed frame (Contacts): below lg the tab row above it brings its own padding. */
+  framed?: boolean;
   /** The unread badge: one channel's conversations, or every channel's. */
   unread?: Channel | 'all';
 }
@@ -63,13 +63,15 @@ export function buildSections(enabled: readonly Channel[] | null | undefined): S
       ? { id: 'inbox', href: ALL_INBOXES_PATH, labelKey: 'inbox', tabs: [], unread: 'all' }
       : { id: 'inbox', href: channelPath(channels[0], 'inbox'), labelKey: 'inbox', tabs: [], unread: channels[0] },
     {
-      id: 'contacts', href: '/contacts', labelKey: 'contacts', railTabs: true,
+      // Four tabs and More, like every section; Find duplicates (admins) is in All contacts' menu.
+      id: 'contacts', href: '/contacts', labelKey: 'contacts', framed: true,
       tabs: [
         { href: '/contacts', labelKey: 'people' },
         { href: '/contacts/segments', labelKey: 'segments' },
         { href: '/contacts/lists', labelKey: 'lists' },
         { href: '/contacts/tags', labelKey: 'tags' },
         { href: '/contacts/fields', labelKey: 'customFields', more: true },
+        { href: '/contacts/companies', labelKey: 'companies', more: true, preview: true },
       ],
     },
     {

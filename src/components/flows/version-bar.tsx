@@ -35,6 +35,7 @@ import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { EditorMenuGroup, type EditorMenuParts } from './editor-menu-group';
 import { resolveFallbackPolicy } from '@/lib/flows/fallback';
 import type { FlowChannelScope } from '@/lib/flows/types';
 import { authFetch } from '@/lib/auth/client';
@@ -141,14 +142,12 @@ async function errorOf(res: Response, fallback: string): Promise<string> {
   return typeof json?.error === 'string' ? json.error : fallback;
 }
 
-export function VersionBar({ toolbarExtra, menuTop, menuBottom, statusEl = null }: {
+export function VersionBar({ toolbarExtra, menu: header, statusEl = null }: {
   toolbarExtra?: ReactNode;
   /** The header's status line under the flow's name: Live / Draft and unpublished changes show there instead of as pills here. */
   statusEl?: HTMLElement | null;
-  /** The header's items for the ⋮ menu (Save now, Duplicate, Runs), above this bar's own. */
-  menuTop?: ReactNode;
-  /** Items at the foot of the ⋮ menu (Delete). */
-  menuBottom?: ReactNode;
+  /** The header's ⋮ items by group (Test, the builder switch, Flow, Delete forever); this bar's own join Flow and Danger. */
+  menu?: EditorMenuParts;
 }) {
   const t = useTranslations('Flows.versions');
   const tCanvas = useTranslations('Flows.canvas');
@@ -330,15 +329,22 @@ export function VersionBar({ toolbarExtra, menuTop, menuBottom, statusEl = null 
       <div className="flex items-center gap-1">
         {toolbarExtra}
         {setLiveButton}
-        {/* ⋮ after Set live: the header's actions, then versions, revert, pause and archive, then delete. */}
+        {/* ⋮ after Set live, in headed groups: Test, the builder switch, Flow (with versions, revert, pause), Danger (Move to Deleted, Delete forever). */}
         <DropdownMenu>
           <DropdownMenuTrigger aria-label={tCanvas('more')} title={tCanvas('more')} data-testid="editor-more"
             className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary">
             <MoreHorizontal className="h-4 w-4" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="min-w-52">
-            {menuTop}
-            {menuTop && <DropdownMenuSeparator />}
+            {header && (
+              <>
+                <EditorMenuGroup group="test">{header.test}</EditorMenuGroup>
+                <DropdownMenuSeparator />
+                {header.view && <>{header.view}<DropdownMenuSeparator /></>}
+              </>
+            )}
+            <EditorMenuGroup group="flow">
+            {header?.flow}
             <DropdownMenuItem disabled={menu.versions.disabled} onClick={() => setDrawerOpen(true)}>
               <History className="h-4 w-4" />{t('versionsButton', { count: versionCount })}
             </DropdownMenuItem>
@@ -352,13 +358,20 @@ export function VersionBar({ toolbarExtra, menuTop, menuBottom, statusEl = null 
                 <PauseCircle className="h-4 w-4" />{t('pause')}
               </DropdownMenuItem>
             )}
-            {menu.archive.shown && (
-              <DropdownMenuItem disabled={menu.archive.disabled} title={lifecycleTitle} onClick={() => setConfirm({ kind: 'archive', cancel: false })}>
-                <Archive className="h-4 w-4" />{t('archive')}
-              </DropdownMenuItem>
+            </EditorMenuGroup>
+            {(menu.archive.shown || header?.bottom) && (
+              <>
+                <DropdownMenuSeparator />
+                <EditorMenuGroup group="danger">
+                  {menu.archive.shown && (
+                    <DropdownMenuItem disabled={menu.archive.disabled} title={lifecycleTitle} onClick={() => setConfirm({ kind: 'archive', cancel: false })}>
+                      <Archive className="h-4 w-4" />{t('moveToDeleted')}
+                    </DropdownMenuItem>
+                  )}
+                  {header?.bottom}
+                </EditorMenuGroup>
+              </>
             )}
-            {menuBottom && <DropdownMenuSeparator />}
-            {menuBottom}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
@@ -394,7 +407,7 @@ export function VersionBar({ toolbarExtra, menuTop, menuBottom, statusEl = null 
                 void changeStatus(next, cancel ? { cancel_active: true } : {});
               }}
             >
-              {confirm?.kind === 'archive' ? t('archive') : t('pause')}
+              {confirm?.kind === 'archive' ? t('moveToDeleted') : t('pause')}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -1278,12 +1278,12 @@ function FlowCanvasInner() {
             maskStrokeWidth={1.5}
             className={cn('!border-border !bg-card !overflow-hidden !rounded-xl !border !shadow-sm !bottom-16 transition-[margin]', panelOpen && '!mr-[392px]')}
           />}
-          {/* Top right: the one primary action, "+ Add step" (left of the step panel when it is open). */}
+          {/* Top right: "+ Add step" as an outline button (Set live is the one filled button), left of the step panel when it is open. */}
           <Panel position="top-right" className={cn('!top-4 transition-[right] duration-200', panelOpen ? '!right-[404px]' : '!right-4')}>
             <div className="flex flex-col items-center gap-2">
               <Popover open={addMenuOpen && !locked} onOpenChange={setAddMenuOpen}>
                 <PopoverTrigger aria-label={tc('addStep')} title={tc('addStep')} disabled={locked} data-testid="add-step-button"
-                  className="inline-flex size-11 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-md transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50">
+                  className="inline-flex size-11 items-center justify-center rounded-full border border-primary/40 bg-card text-primary shadow-md transition-[transform,background-color] hover:scale-105 hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50 dark:bg-card">
                   <Plus className="size-5" />
                 </PopoverTrigger>
                 <PopoverContent side="left" align="start" className="flex max-h-[75vh] w-[420px] max-w-[calc(100vw-5rem)] flex-col overflow-hidden p-0">

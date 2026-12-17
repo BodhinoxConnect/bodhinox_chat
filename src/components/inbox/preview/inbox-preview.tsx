@@ -98,7 +98,7 @@ export function SameChatWarning({ conversationId }: { conversationId: string }) 
   }, [conversationId]);
   if (!teammate) return null;
   return (
-    <div role="status" className="mb-2 flex items-center gap-2 rounded-xl bg-amber-500/10 px-3.5 py-2.5 text-[13px] text-amber-800 dark:text-amber-300">
+    <div role="status" data-same-chat className="mb-1.5 flex items-center gap-1.5 px-1 text-[13px] text-muted-foreground">
       <Eye className="size-4 shrink-0" aria-hidden />
       <span className="min-w-0">{t("sameChat", { name: teammate })}</span>
     </div>

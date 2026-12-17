@@ -119,7 +119,7 @@ export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = 
           previewOpen={previewOpen}
           onTogglePreview={() => { setPreviewFrom(null); setPreviewOpen((open) => !open); }}
           settingsPanel={<FlowSettings />}
-          lifecycle={(menu) => <FlowVersionBar menuTop={menu.top} menuBottom={menu.bottom} statusEl={menu.statusEl} />}
+          lifecycle={({ statusEl, ...menu }) => <FlowVersionBar menu={menu} statusEl={statusEl} />}
         />
           );
           return inHeader && editorSlot ? createPortal(bar, editorSlot) : bar;

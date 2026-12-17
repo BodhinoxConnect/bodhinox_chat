@@ -193,7 +193,8 @@
     "leads": "리드",
     "allCampaigns": "모든 캠페인",
     "allProducts": "모든 상품",
-    "alwaysOn": "상시 응답"
+    "alwaysOn": "상시 응답",
+    "companies": "회사"
   },
   "Header": {
     "notificationsUnread": "알림, 읽지 않음 {count}개",
@@ -4491,7 +4492,13 @@
       "versionHistory": "버전 기록",
       "convertToInstagram": "Instagram으로 복사",
       "convertToWhatsapp": "WhatsApp으로 복사",
-      "converted": "\"{name}\"(으)로 복사됨"
+      "converted": "\"{name}\"(으)로 복사됨",
+      "menuGroup": {
+        "test": "테스트",
+        "flow": "플로우",
+        "danger": "위험"
+      },
+      "deleteForever": "영구 삭제"
     },
     "gallery": {
       "searchLabel": "템플릿 검색",
@@ -4583,7 +4590,8 @@
       "revertBody": "트리거와 단계가 라이브 버전으로 돌아갑니다. 실행 취소로 변경 사항을 되살릴 수 있습니다.",
       "revertTitle": "초안을 v{version}(으)로 되돌릴까요?",
       "revertMenu": "v{version}(으)로 되돌리기",
-      "revert": "되돌리기"
+      "revert": "되돌리기",
+      "moveToDeleted": "삭제됨으로 이동"
     },
     "dryRun": {
       "open": "시험 실행",

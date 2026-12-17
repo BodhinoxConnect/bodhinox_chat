@@ -193,7 +193,8 @@
     "leads": "Leads",
     "allCampaigns": "All campaigns",
     "allProducts": "All products",
-    "alwaysOn": "Always-on replies"
+    "alwaysOn": "Always-on replies",
+    "companies": "Companies"
   },
   "Header": {
     "notificationsUnread": "{count, plural, =1 {Notifications, 1 unread} other {Notifications, # unread}}",
@@ -4491,7 +4492,13 @@
       "versionHistory": "Version history",
       "convertToInstagram": "Copy to Instagram",
       "convertToWhatsapp": "Copy to WhatsApp",
-      "converted": "Copied as \"{name}\""
+      "converted": "Copied as \"{name}\"",
+      "menuGroup": {
+        "test": "Test",
+        "flow": "Flow",
+        "danger": "Danger"
+      },
+      "deleteForever": "Delete forever"
     },
     "gallery": {
       "searchLabel": "Search templates",
@@ -4583,7 +4590,8 @@
       "revertBody": "The trigger and steps go back to the live version. Undo brings your changes back.",
       "revertTitle": "Revert the draft to v{version}?",
       "revertMenu": "Revert to v{version}",
-      "revert": "Revert"
+      "revert": "Revert",
+      "moveToDeleted": "Move to Deleted"
     },
     "dryRun": {
       "open": "Dry run",

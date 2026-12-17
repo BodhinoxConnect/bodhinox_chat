@@ -56,7 +56,8 @@ export function StatRow({ stats, loading }: { stats: Stat[]; loading?: boolean }
       {stats.map((s, i) => {
         // Five tiles: 3 + 2 filling the row (not a lone gap) from tablet width; one row on wide screens; the odd last tile spans the phone row.
         const span = stats.length === 5 ? (i < 3 ? 'min-[761px]:col-span-2 min-[1281px]:col-span-1' : 'min-[761px]:col-span-3 min-[1281px]:col-span-1') : '';
-        const odd = stats.length % 2 === 1 && i === stats.length - 1 ? 'col-span-2' : '';
+        // A lone tile (Messages sent behind More metrics) is one column of four from tablet width.
+        const odd = stats.length % 2 === 1 && i === stats.length - 1 ? cn('col-span-2', stats.length === 1 && 'min-[761px]:col-span-1') : '';
         const body = (
           <>
             <small className="truncate text-xs font-medium text-muted-foreground">{s.label}</small>

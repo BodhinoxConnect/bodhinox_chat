@@ -5,7 +5,7 @@
  * open the tab explaining them, new and resolved conversations over time,
  * what needs attention now, the channel split (pick a channel to filter every
  * tab) and the busiest hours, then the open pipeline and recent activity; "More
- * metrics" adds today's tiles. The workspace's commerce and AI sections follow
+ * metrics" adds messages sent (the row keeps four tiles) and today's tiles. The workspace's commerce and AI sections follow
  * for members who can see them.
  */
 
@@ -77,8 +77,9 @@ export function OverviewTab() {
     { label: t('stats.resolved'), value: o ? n(o.current.resolution.resolved) : '–', delta: o && delta(o.current.resolution.resolved, o.previous.resolution.resolved), href: '/inbox?filter=closed' },
     { label: t('stats.firstResponse'), value: o ? duration(o.current.firstResponse.medianSeconds) : '–', delta: o && delta(o.current.firstResponse.medianSeconds, o.previous.firstResponse.medianSeconds, true), href: '/inbox?filter=waiting' },
     { label: t('stats.resolution'), value: o ? duration(o.current.resolution.medianSeconds) : '–', delta: o && delta(o.current.resolution.medianSeconds, o.previous.resolution.medianSeconds, true), href: '/analytics/conversations' },
-    { label: t('stats.messages'), value: tr ? n(tr.trend.totals.msgs) : '–', delta: tr && delta(tr.trend.totals.msgs, tr.previousMessages.msgs), href: '/analytics/campaigns' },
   ];
+  // The fifth headline figure waits behind "More metrics" so the row stays at four.
+  const messages = { label: t('stats.messages'), value: tr ? n(tr.trend.totals.msgs) : '–', delta: tr && delta(tr.trend.totals.msgs, tr.previousMessages.msgs), href: '/analytics/campaigns' };
 
   const series = useMemo(() => tr ? [
     { key: 'new', name: t('series.new'), color: CHART_COLORS.primary, area: true, values: tr.trend.points.map((p) => p.newC) },
@@ -96,7 +97,7 @@ export function OverviewTab() {
   return (
     <div className="space-y-4" data-support-area="analytics.overview">
       <StatRow stats={stats} loading={overview.loading} />
-      <MoreMetrics />
+      <MoreMetrics extra={<StatRow stats={[messages]} loading={trends.loading} />} />
       <Grid>
         <InsightCard span={8} title={t('trendTitle')} sub={t('trendSub', { bucket: labels.word(bucket).toLowerCase() })}
           tools={series.length > 0 && <Legend series={series} hidden={hidden} onToggle={(k) => setHidden((h) => { const next = new Set(h); if (next.has(k)) next.delete(k); else next.add(k); return next; })} />}>

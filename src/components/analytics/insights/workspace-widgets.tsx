@@ -8,7 +8,7 @@
  * days up to today that are closest to the range picked in the header.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { DollarSign, MessageSquare, Send, UserPlus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
@@ -77,8 +77,8 @@ function deltaLabel(delta: number, suffix: string, noChange: string): string {
   return delta === 0 ? noChange : `${delta > 0 ? '+' : ''}${delta.toLocaleString()} ${suffix}`;
 }
 
-/** "More metrics": today's activity tiles, then revenue, bookings, ad spend and AI handled. */
-export function MoreMetrics() {
+/** "More metrics": the page's extra headline tiles (`extra`), today's activity tiles, then revenue, bookings, ad spend and AI handled. */
+export function MoreMetrics({ extra }: { extra?: ReactNode } = {}) {
   const tMore = useTranslations('Ads.overview');
   const [open, setOpen] = useState(false);
   const { defaultCurrency } = useAuth();
@@ -86,6 +86,7 @@ export function MoreMetrics() {
     <div className="space-y-3">
       {open && (
         <>
+          {extra}
           <TodayTiles />
           <BusinessCards currency={defaultCurrency} />
         </>

@@ -193,7 +193,8 @@
     "leads": "Leads",
     "allCampaigns": "Todas las campañas",
     "allProducts": "Todos los productos",
-    "alwaysOn": "Respuestas siempre activas"
+    "alwaysOn": "Respuestas siempre activas",
+    "companies": "Empresas"
   },
   "Header": {
     "notificationsUnread": "{count, plural, =1 {Notificaciones, 1 sin leer} other {Notificaciones, # sin leer}}",
@@ -4491,7 +4492,13 @@
       "versionHistory": "Historial de versiones",
       "convertToInstagram": "Copiar a Instagram",
       "convertToWhatsapp": "Copiar a WhatsApp",
-      "converted": "Copiado como \"{name}\""
+      "converted": "Copiado como \"{name}\"",
+      "menuGroup": {
+        "test": "Probar",
+        "flow": "Flujo",
+        "danger": "Peligro"
+      },
+      "deleteForever": "Eliminar para siempre"
     },
     "gallery": {
       "searchLabel": "Buscar plantillas",
@@ -4583,7 +4590,8 @@
       "revertBody": "El disparador y los pasos vuelven a la versión activa. Deshacer recupera tus cambios.",
       "revertTitle": "¿Revertir el borrador a v{version}?",
       "revertMenu": "Revertir a v{version}",
-      "revert": "Revertir"
+      "revert": "Revertir",
+      "moveToDeleted": "Mover a Eliminados"
     },
     "dryRun": {
       "open": "Prueba en seco",

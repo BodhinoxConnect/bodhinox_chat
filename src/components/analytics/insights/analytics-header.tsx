@@ -3,19 +3,19 @@
 /**
  * Heading and filters of the analytics tabs: the tab's title, the range
  * (Today, 7, 30 or 90 days as one switch, then one menu for a calendar period
- * or custom dates picked in a validated dialog), the channel menu and the
+ * or custom dates picked in a validated popover under that menu), the channel menu and the
  * WhatsApp number filter, then a caption naming the range shown and what it
  * is compared with.
  */
 
-import { useState } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 import { usePathname } from 'next/navigation';
 import { useFormatter, useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/ui/page-header';
+import { Popover, PopoverContent } from '@/components/ui/popover';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { NONE, NumberFilter, filterTrigger, type Preset } from '@/components/analytics/range-picker';
@@ -24,7 +24,7 @@ import { useAnalyticsFilters } from './context';
 
 const QUICK: Exclude<Preset, 'custom'>[] = ['today', '7d', '30d', '90d'];
 const CALENDAR: Exclude<Preset, 'custom'>[] = ['this_week', 'last_week', 'this_month', 'last_month'];
-/** The period menu's item that opens the custom dates dialog (it never becomes the menu's value). */
+/** The period menu's item that opens the custom dates popover (it never becomes the menu's value). */
 const PICK_DATES = '__pick_dates';
 /** Presets whose range ends today (so the shown end day is the workspace's today). */
 const ENDS_TODAY = new Set(['today', '7d', '30d', '90d', 'this_week', 'this_month']);
@@ -41,7 +41,9 @@ function browserToday(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-export function CustomRangeDialog({ open, onOpenChange, initial, today, onApply }: {
+/** Custom dates, in a popover anchored to the period menu (no page-dimming dialog). */
+export function CustomRangePopover({ anchor, open, onOpenChange, initial, today, onApply }: {
+  anchor: RefObject<HTMLElement | null>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initial: { from?: string; to?: string };
@@ -64,13 +66,14 @@ export function CustomRangeDialog({ open, onOpenChange, initial, today, onApply 
     onOpenChange(false);
   };
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <PopoverContent anchor={anchor} align="end" finalFocus={anchor} aria-labelledby="analytics-custom-title"
+        className="w-[min(24rem,calc(100vw-2rem))] gap-0 p-4">
         <form onSubmit={apply} noValidate className="grid gap-4">
-          <DialogHeader>
-            <DialogTitle>{t('title')}</DialogTitle>
-            <DialogDescription>{t('description')}</DialogDescription>
-          </DialogHeader>
+          <div className="grid gap-1">
+            <h2 id="analytics-custom-title" className="text-[15px] font-semibold text-foreground">{t('title')}</h2>
+            <p className="text-[13px] text-muted-foreground">{t('description')}</p>
+          </div>
           <div className="grid gap-3 min-[480px]:grid-cols-2">
             <label className="grid gap-1 text-xs font-medium text-muted-foreground">
               {tr('from')}
@@ -82,13 +85,13 @@ export function CustomRangeDialog({ open, onOpenChange, initial, today, onApply 
             </label>
           </div>
           {error && <p role="alert" className="text-xs font-medium text-destructive">{error}</p>}
-          <DialogFooter>
+          <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>{t('cancel')}</Button>
             <Button type="submit">{tr('apply')}</Button>
-          </DialogFooter>
+          </div>
         </form>
-      </DialogContent>
-    </Dialog>
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -100,12 +103,13 @@ export function AnalyticsHeader() {
   const tab = tabOf(usePathname());
   const { range, setRange, channel, setChannel, number, setNumber, numbers, shown } = useAnalyticsFilters();
   const [customOpen, setCustomOpen] = useState(false);
+  const periodRef = useRef<HTMLButtonElement>(null);
   const custom = range.preset === 'custom';
   const day = (d: string) => format.dateTime(new Date(`${d}T00:00:00Z`), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
   const customLabel = custom && range.from && range.to ? (range.from === range.to ? day(range.from) : `${day(range.from)} – ${day(range.to)}`) : tr('custom');
   const today = shown?.range.endDay && ENDS_TODAY.has(shown.range.preset ?? '') ? shown.range.endDay : browserToday();
 
-  // One menu for the longer periods: a calendar period, or custom dates (the dialog). Custom dates show as the
+  // One menu for the longer periods: a calendar period, or custom dates (the popover). Custom dates show as the
   // menu's value; "Custom dates" stays in the list so they can be changed again.
   const periodPick = custom ? 'custom' : CALENDAR.includes(range.preset as (typeof CALENDAR)[number]) ? range.preset : NONE;
 
@@ -124,7 +128,7 @@ export function AnalyticsHeader() {
           const preset = v as (typeof CALENDAR)[number];
           if (CALENDAR.includes(preset)) setRange({ preset });
         }}>
-          <SelectTrigger aria-label={tr('calendarLabel')} className={`${filterTrigger} ${custom ? 'border-primary text-foreground' : ''}`}>
+          <SelectTrigger ref={periodRef} aria-label={tr('calendarLabel')} className={`${filterTrigger} ${custom ? 'border-primary text-foreground' : ''}`}>
             <SelectValue>{(v: string) => (v === NONE ? tr('calendar') : v === 'custom' ? customLabel : tr(v as (typeof CALENDAR)[number]))}</SelectValue>
           </SelectTrigger>
           <SelectContent>
@@ -157,7 +161,8 @@ export function AnalyticsHeader() {
         </p>
       )}
       {customOpen && (
-        <CustomRangeDialog
+        <CustomRangePopover
+          anchor={periodRef}
           open={customOpen}
           onOpenChange={setCustomOpen}
           initial={{ from: range.from ?? shown?.range.startDay, to: range.to ?? shown?.range.endDay }}

@@ -162,13 +162,17 @@ export function ChannelStatusBanner({ state, compact = false, inline = false }: 
       </span>
     );
   }
+  const short = setup ? t(instagram ? 'setupShortInstagram' : 'setupShortWhatsapp') : t(instagram ? 'attentionShortInstagram' : 'attentionShortWhatsapp');
   return (
     <div
       data-channel-banner={state.state}
+      title={message}
       className="mb-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-lg border border-amber-500/20 bg-amber-500/10 px-4 py-2 text-xs text-amber-700 dark:text-amber-400"
     >
       <Icon className="h-4 w-4 shrink-0" aria-hidden />
-      <p>{message}</p>
+      {/* Phones: one line (the short sentence, then Fix it); the full sentence from sm up and for screen readers. */}
+      <p className="sr-only sm:not-sr-only">{message}</p>
+      <p aria-hidden className="sm:hidden">{short}</p>
       {setup && instagram && <p className="basis-full text-center">{t('instagramRoutingHint')}</p>}
       {canEdit ? (
         <Link href={channelSettingsPath(state.channel)} className="font-medium text-amber-800 underline-offset-2 hover:underline dark:text-amber-300">

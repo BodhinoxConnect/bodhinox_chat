@@ -36,7 +36,7 @@ export function AiSkillsPreview() {
         <div className="flex flex-wrap gap-2">
           {ACTIONS.map((key) => (
             <button key={key} type="button" aria-pressed={actions[key]} onClick={() => setActions({ ...actions, [key]: !actions[key] })}
-              className={`rounded-full px-3 py-1.5 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring ${actions[key] ? "bg-primary text-primary-foreground" : "bg-muted text-foreground hover:bg-accent"}`}>
+              className={`rounded-full px-3 py-1.5 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring ${actions[key] ? "bg-primary/10 text-primary ring-1 ring-primary/30 hover:bg-primary/15" : "bg-muted text-foreground hover:bg-accent"}`}>
               {t(`action.${key}`)}
             </button>
           ))}
