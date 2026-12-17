@@ -13,6 +13,7 @@ import { cookieNames } from '@/lib/auth/cookies';
 import { shopCustomDomainEnabled } from '@/lib/commerce/shop-domain-config';
 import { platformDatabaseConfigured } from '@/lib/db/prisma';
 import { getPlatformPageAccess } from '@/lib/platform/auth';
+import { statusPageMode } from '@/lib/status/config';
 import { platformCan, type PlatformPermission } from '@/lib/platform/permissions';
 import { ConsoleShell, type ConsoleNavKey } from './_components/console-shell';
 import { PlatformGate } from './_components/platform-gate';
@@ -43,6 +44,7 @@ const NAV: [ConsoleNavKey, PlatformPermission][] = [
   ['audit', 'read'],
   ['team', 'team'],
   ['announcements', 'announcements'],
+  ['status', 'announcements'],
   ['ai', 'ai_settings'],
   ['demo', 'demo'],
 ];
@@ -58,7 +60,9 @@ export default async function PlatformLayout({ children }: { children: React.Rea
   if (access.kind !== 'ok') return <PlatformGate kind={access.kind} />;
   const allowed = NAV.filter(([, permission]) => platformCan(access.admin.role, permission)).map(([key]) => key)
     // v1.4-f: hidden while shops cannot have their own web address.
-    .filter((key) => key !== 'shopDomains' || shopCustomDomainEnabled());
+    .filter((key) => key !== 'shopDomains' || shopCustomDomainEnabled())
+    // v1.4-n: hidden unless the status page is served in the app.
+    .filter((key) => key !== 'status' || statusPageMode() === 'in_app');
   return (
     <ConsoleShell allowed={allowed} email={access.admin.email} role={access.admin.role}>
       <PlatformRoleProvider role={access.admin.role}>{children}</PlatformRoleProvider>

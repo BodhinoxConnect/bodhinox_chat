@@ -280,6 +280,10 @@ export const RATE_LIMITS = {
   webchatDetailsIp: { limit: 20, windowMs: 60_000 },
   webchatDetailsVisitor: { limit: 10, windowMs: 3_600_000 },
   webchatDetailsWidget: { limit: 600, windowMs: 3_600_000 },
+  /** v1.4-n: the status page's subscribe form (shared): per caller, per inbox (mailboxKey) and over everyone. */
+  statusSubscribeIp: { limit: 30, windowMs: 600_000 },
+  statusSubscribeEmail: { limit: 3, windowMs: 86_400_000 },
+  statusSubscribeAll: { limit: 300, windowMs: 3_600_000 },
 } as const;
 
 /**

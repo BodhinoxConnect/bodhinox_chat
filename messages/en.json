@@ -19603,7 +19603,8 @@
       "aiPrices": "AI prices",
       "tickets": "Customer tickets",
       "whatsapp": "WhatsApp accounts",
-      "shopDomains": "Shop web addresses"
+      "shopDomains": "Shop web addresses",
+      "status": "Status page"
     },
     "overview": {
       "intro": "Every action here is recorded in the platform audit trail and in the affected workspace's audit log.",
@@ -20898,6 +20899,63 @@
         "rate_limited": "Too many requests. Wait a moment.",
         "failed": "Something went wrong. Try again."
       }
+    },
+    "status": {
+      "title": "Status page",
+      "intro": "Tell everyone about an outage on the public status page and at the top of the app. Every change is recorded in the platform audit.",
+      "loadFailed": "Could not load the incidents.",
+      "empty": "No incidents yet",
+      "emptyBody": "Write a draft first. Nothing is public until you publish it.",
+      "noSmtp": "Email is not set up, so nobody can subscribe and no incident emails are sent.",
+      "hint": "Automatic checks see slow processing. The status page says so while no incident is open.",
+      "columns": {
+        "incident": "Incident",
+        "phase": "Status",
+        "emails": "Emails for the last update",
+        "actions": "Actions"
+      },
+      "started": "Started {start}",
+      "draft": "Draft",
+      "emails": "{sent} sent, {queued} waiting, {unclear} unclear, {failed} failed, {skipped} skipped",
+      "noEmails": "Not emailed",
+      "newTitle": "New incident",
+      "editTitle": "Edit draft",
+      "newHelp": "Use plain words. Do not name customers or internal systems: everyone can read this.",
+      "fields": {
+        "title": "Title",
+        "components": "What is affected",
+        "impact": "How bad it is",
+        "startedAt": "Started",
+        "body": "Message",
+        "phase": "Status"
+      },
+      "startedHelp": "Your local time. At most 7 days ago.",
+      "bodyHelp": "Plain text, shown as typed. It is not translated.",
+      "saveDraft": "Save draft",
+      "draftSaved": "Draft saved.",
+      "edit": "Edit",
+      "discard": "Discard",
+      "discarded": "Draft discarded.",
+      "cancel": "Cancel",
+      "publish": "Publish",
+      "published": "Incident published.",
+      "publishTitle": "Publish this incident?",
+      "publishBody": "It shows on the public status page and at the top of every workspace. You cannot edit it afterwards, only post updates.",
+      "postUpdate": "Post update",
+      "post": "Post",
+      "updatePosted": "Update posted.",
+      "resolveHelp": "This closes the incident. It cannot be opened again.",
+      "notify": "{count, plural, one {Email # subscriber} other {Email # subscribers}}",
+      "notifyWarning": "{count, plural, one {# person gets an email with this message. It cannot be taken back.} other {# people get an email with this message. It cannot be taken back.}}",
+      "errors": {
+        "invalid": "Check the fields, then try again.",
+        "invalid_incident": "Check the title, message and start time, then try again.",
+        "unknown_incident": "That incident no longer exists.",
+        "incident_not_draft": "This incident is already published. Reload the page.",
+        "incident_not_open": "This incident is already resolved. Reload the page.",
+        "stale_version": "Someone changed this incident in the meantime. Reload the page.",
+        "failed": "Something went wrong. Try again."
+      }
     }
   },
   "Marketing": {
@@ -20910,7 +20968,8 @@
       "terms": "Terms",
       "contact": "Contact",
       "dataDeletion": "Data deletion",
-      "acceptableUse": "Acceptable use"
+      "acceptableUse": "Acceptable use",
+      "status": "Status"
     },
     "landing": {
       "headline": "Every customer conversation in one place",
@@ -24259,7 +24318,13 @@
     "label": "Announcement from Bodhinox",
     "learnMore": "Learn more",
     "newTab": "(opens in a new tab)",
-    "dismiss": "Dismiss announcement"
+    "dismiss": "Dismiss announcement",
+    "incident": {
+      "degraded": "Some features are slow",
+      "partial_outage": "Some features are not working",
+      "major_outage": "A major outage is affecting the app",
+      "link": "See the status page"
+    }
   },
   "AiUsage": {
     "title": "Usage this month",
@@ -25989,5 +26054,85 @@
       "message_content": "Remove placeholders like '{{'name'}}' and unusual characters.",
       "person_missing": "Choose a person."
     }
+  },
+  "StatusPage": {
+    "title": "System status",
+    "overall": {
+      "operational": "No known problems",
+      "degraded": "Some features are slow",
+      "partial_outage": "Some features are not working",
+      "major_outage": "Major outage"
+    },
+    "states": {
+      "operational": "Working",
+      "degraded": "Slow",
+      "partial_outage": "Partly down",
+      "major_outage": "Down"
+    },
+    "phases": {
+      "investigating": "Investigating",
+      "identified": "Cause found",
+      "monitoring": "Watching the fix",
+      "resolved": "Resolved"
+    },
+    "components": {
+      "app": "App and sign-in",
+      "whatsapp": "WhatsApp messages",
+      "instagram": "Instagram messages",
+      "web_chat": "Website chat",
+      "automations": "Automations and AI",
+      "shop": "Online shop",
+      "api": "API and webhooks"
+    },
+    "hint": "Our automatic checks see slower processing. We are looking into it.",
+    "stale": "We could not refresh this page just now. This is the last status we have.",
+    "unavailable": "We cannot read our status right now. Some parts may be down.",
+    "openTitle": "Happening now",
+    "componentsTitle": "Parts of the service",
+    "historyHelp": "The last 90 days, oldest first. A coloured day had an incident posted here. It is not a measured uptime.",
+    "historyDays": "{count, plural, =0 {No incidents posted in 90 days} one {# day with an incident in 90 days} other {# days with an incident in 90 days}}",
+    "noIncident": "No incident posted",
+    "pastTitle": "Past incidents",
+    "noPast": "No incidents in the last 90 days.",
+    "since": "Since {start}",
+    "period": "{start} to {end}",
+    "subscribe": {
+      "title": "Get incident emails",
+      "help": "We email you when an incident starts, changes or ends. You can stop at any time.",
+      "email": "Email address",
+      "button": "Subscribe",
+      "done": "Check your inbox. If this address is not subscribed yet, we sent it a link to confirm.",
+      "invalid": "Enter a valid email address.",
+      "tooMany": "Too many requests. Try again later.",
+      "error": "Something went wrong. Try again."
+    },
+    "confirm": {
+      "title": "Confirm your subscription",
+      "help": "Press the button to get an email when there is an incident.",
+      "button": "Confirm",
+      "done": "Done. We will email you when there is an incident.",
+      "invalid": "This link has expired or is not valid. Subscribe again on the status page.",
+      "error": "Something went wrong. Try again."
+    },
+    "unsubscribe": {
+      "title": "Stop incident emails",
+      "help": "Press the button and we will delete your address from the status page list.",
+      "button": "Unsubscribe",
+      "done": "Done. You will not get any more incident emails.",
+      "invalid": "This link is not valid.",
+      "error": "Something went wrong. Try again."
+    }
+  },
+  "StatusEmails": {
+    "confirmSubject": "Confirm Bodhinox Connect status emails",
+    "confirmIntro": "Someone asked us to email this address when Bodhinox Connect has an incident.",
+    "confirmLink": "To confirm, open this link within 48 hours and press the button: {link}",
+    "confirmIgnore": "If this was not you, ignore this email. You will not get any incident emails.",
+    "incidentSubject": "Bodhinox Connect status: {phase}: {title}",
+    "phase": "Status: {phase}",
+    "impact": "Impact: {impact}",
+    "components": "Affected: {components}",
+    "seeStatus": "See the status page: {link}",
+    "unsubscribe": "Stop these emails: {link}"
   }
 }

@@ -53,6 +53,8 @@ export const BULK_JOB_TYPES = [
   'ai.transcribe_audio',
   // The demo workspace's sample data (seed or reset).
   'platform.demo_seed',
+  // v1.4-n: one incident email per status page subscriber, about 30 s per pass.
+  'status.notify',
 ] as const;
 
 export const TIMER_JOB_TYPES = [

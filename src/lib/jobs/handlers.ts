@@ -226,6 +226,13 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     await (await import('@/lib/jobs/data-retention')).runDataRetentionSweep();
     return;
   }
+  if (job.type === 'status.confirm_email')
+    // v1.4-n: the status page belongs to no workspace; the row is claimed before its one email is sent.
+    return (await import('@/lib/status/jobs')).sendStatusConfirmEmail(job.payload);
+  if (job.type === 'status.notify') {
+    await (await import('@/lib/status/jobs')).runStatusNotify(job.payload, assertLease, { jobId: job.id });
+    return;
+  }
   if (job.type === 'support.link_deliver') {
     // One support-link event to the SOP app; the event row names its workspace (no job tenant, so a purge keeps it).
     await (await import('@/lib/support/link/deliver')).deliverOutboxJob(job);

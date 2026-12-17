@@ -19603,7 +19603,8 @@
       "aiPrices": "Preços de IA",
       "tickets": "Tickets de clientes",
       "whatsapp": "Contas do WhatsApp",
-      "shopDomains": "Endereços das lojas"
+      "shopDomains": "Endereços das lojas",
+      "status": "Página de status"
     },
     "overview": {
       "intro": "Cada ação aqui é registrada na auditoria da plataforma e no registro de auditoria do espaço de trabalho afetado.",
@@ -20898,6 +20899,63 @@
         "rate_limited": "Muitas solicitações. Aguarde um momento.",
         "failed": "Algo deu errado. Tente novamente."
       }
+    },
+    "status": {
+      "title": "Página de status",
+      "intro": "Avise a todos sobre uma interrupção na página pública de status e no topo do aplicativo. Cada alteração fica registrada na auditoria da plataforma.",
+      "loadFailed": "Não foi possível carregar os incidentes.",
+      "empty": "Nenhum incidente ainda",
+      "emptyBody": "Escreva primeiro um rascunho. Nada é público até você publicar.",
+      "noSmtp": "O e-mail não está configurado: ninguém pode se inscrever e nenhum e-mail de incidente é enviado.",
+      "hint": "As verificações automáticas mostram processamento lento. A página de status informa isso enquanto não há incidente aberto.",
+      "columns": {
+        "incident": "Incidente",
+        "phase": "Status",
+        "emails": "E-mails da última atualização",
+        "actions": "Ações"
+      },
+      "started": "Começou em {start}",
+      "draft": "Rascunho",
+      "emails": "{sent} enviados, {queued} aguardando, {unclear} incertos, {failed} com falha, {skipped} ignorados",
+      "noEmails": "Sem e-mail",
+      "newTitle": "Novo incidente",
+      "editTitle": "Editar rascunho",
+      "newHelp": "Use palavras simples. Não cite clientes nem sistemas internos: todos podem ler.",
+      "fields": {
+        "title": "Título",
+        "components": "O que foi afetado",
+        "impact": "Gravidade",
+        "startedAt": "Começou",
+        "body": "Mensagem",
+        "phase": "Status"
+      },
+      "startedHelp": "Seu horário local. No máximo 7 dias atrás.",
+      "bodyHelp": "Texto simples, mostrado como digitado. Não é traduzido.",
+      "saveDraft": "Salvar rascunho",
+      "draftSaved": "Rascunho salvo.",
+      "edit": "Editar",
+      "discard": "Descartar",
+      "discarded": "Rascunho descartado.",
+      "cancel": "Cancelar",
+      "publish": "Publicar",
+      "published": "Incidente publicado.",
+      "publishTitle": "Publicar este incidente?",
+      "publishBody": "Ele aparece na página pública de status e no topo de todos os espaços de trabalho. Depois não é possível editar, só publicar atualizações.",
+      "postUpdate": "Publicar atualização",
+      "post": "Publicar",
+      "updatePosted": "Atualização publicada.",
+      "resolveHelp": "Isto encerra o incidente. Ele não pode ser reaberto.",
+      "notify": "{count, plural, one {Enviar e-mail a # inscrito} other {Enviar e-mail a # inscritos}}",
+      "notifyWarning": "{count, plural, one {# pessoa recebe um e-mail com esta mensagem. Não é possível desfazer.} other {# pessoas recebem um e-mail com esta mensagem. Não é possível desfazer.}}",
+      "errors": {
+        "invalid": "Verifique os campos e tente novamente.",
+        "invalid_incident": "Verifique o título, a mensagem e o horário de início e tente novamente.",
+        "unknown_incident": "Esse incidente não existe mais.",
+        "incident_not_draft": "Este incidente já foi publicado. Recarregue a página.",
+        "incident_not_open": "Este incidente já foi resolvido. Recarregue a página.",
+        "stale_version": "Alguém alterou este incidente nesse meio-tempo. Recarregue a página.",
+        "failed": "Algo deu errado. Tente novamente."
+      }
     }
   },
   "Marketing": {
@@ -20910,7 +20968,8 @@
       "terms": "Termos",
       "contact": "Contato",
       "dataDeletion": "Exclusão de dados",
-      "acceptableUse": "Uso aceitável"
+      "acceptableUse": "Uso aceitável",
+      "status": "Status"
     },
     "landing": {
       "headline": "Todas as conversas com clientes em um só lugar",
@@ -24259,7 +24318,13 @@
     "label": "Anúncio da Bodhinox",
     "learnMore": "Saiba mais",
     "newTab": "(abre em uma nova aba)",
-    "dismiss": "Fechar anúncio"
+    "dismiss": "Fechar anúncio",
+    "incident": {
+      "degraded": "Alguns recursos estão lentos",
+      "partial_outage": "Alguns recursos não estão funcionando",
+      "major_outage": "Uma interrupção grave afeta o aplicativo",
+      "link": "Ver a página de status"
+    }
   },
   "AiUsage": {
     "title": "Uso deste mês",
@@ -25989,5 +26054,85 @@
       "message_content": "Remova marcadores como '{{'name'}}' e caracteres incomuns.",
       "person_missing": "Escolha uma pessoa."
     }
+  },
+  "StatusPage": {
+    "title": "Status do serviço",
+    "overall": {
+      "operational": "Nenhum problema conhecido",
+      "degraded": "Alguns recursos estão lentos",
+      "partial_outage": "Alguns recursos não estão funcionando",
+      "major_outage": "Interrupção grave"
+    },
+    "states": {
+      "operational": "Funcionando",
+      "degraded": "Lento",
+      "partial_outage": "Fora do ar em parte",
+      "major_outage": "Fora do ar"
+    },
+    "phases": {
+      "investigating": "Investigando",
+      "identified": "Causa encontrada",
+      "monitoring": "Acompanhando a correção",
+      "resolved": "Resolvido"
+    },
+    "components": {
+      "app": "Aplicativo e login",
+      "whatsapp": "Mensagens do WhatsApp",
+      "instagram": "Mensagens do Instagram",
+      "web_chat": "Chat do site",
+      "automations": "Automações e IA",
+      "shop": "Loja online",
+      "api": "API e webhooks"
+    },
+    "hint": "Nossas verificações automáticas mostram um processamento mais lento. Estamos analisando.",
+    "stale": "Não foi possível atualizar esta página agora. Este é o último status que temos.",
+    "unavailable": "Não conseguimos ler nosso status agora. Algumas partes podem estar fora do ar.",
+    "openTitle": "Acontecendo agora",
+    "componentsTitle": "Partes do serviço",
+    "historyHelp": "Os últimos 90 dias, do mais antigo ao mais recente. Um dia colorido teve um incidente publicado aqui. Não é um tempo de atividade medido.",
+    "historyDays": "{count, plural, =0 {Nenhum incidente publicado em 90 dias} one {# dia com incidente em 90 dias} other {# dias com incidente em 90 dias}}",
+    "noIncident": "Nenhum incidente publicado",
+    "pastTitle": "Incidentes anteriores",
+    "noPast": "Nenhum incidente nos últimos 90 dias.",
+    "since": "Desde {start}",
+    "period": "De {start} a {end}",
+    "subscribe": {
+      "title": "Receber e-mails de incidentes",
+      "help": "Enviamos um e-mail quando um incidente começa, muda ou termina. Você pode parar quando quiser.",
+      "email": "Endereço de e-mail",
+      "button": "Assinar",
+      "done": "Verifique sua caixa de entrada. Se este endereço ainda não está inscrito, enviamos um link para confirmar.",
+      "invalid": "Digite um endereço de e-mail válido.",
+      "tooMany": "Muitas solicitações. Tente mais tarde.",
+      "error": "Algo deu errado. Tente novamente."
+    },
+    "confirm": {
+      "title": "Confirme sua inscrição",
+      "help": "Pressione o botão para receber um e-mail quando houver um incidente.",
+      "button": "Confirmar",
+      "done": "Pronto. Enviaremos um e-mail quando houver um incidente.",
+      "invalid": "Este link expirou ou não é válido. Inscreva-se novamente na página de status.",
+      "error": "Algo deu errado. Tente novamente."
+    },
+    "unsubscribe": {
+      "title": "Parar de receber e-mails de incidentes",
+      "help": "Pressione o botão e apagaremos seu endereço da lista da página de status.",
+      "button": "Cancelar inscrição",
+      "done": "Pronto. Você não receberá mais e-mails de incidentes.",
+      "invalid": "Este link não é válido.",
+      "error": "Algo deu errado. Tente novamente."
+    }
+  },
+  "StatusEmails": {
+    "confirmSubject": "Confirme os e-mails de status do Bodhinox Connect",
+    "confirmIntro": "Alguém nos pediu para avisar este endereço quando o Bodhinox Connect tiver um incidente.",
+    "confirmLink": "Para confirmar, abra este link em até 48 horas e pressione o botão: {link}",
+    "confirmIgnore": "Se não foi você, ignore este e-mail. Você não receberá e-mails de incidentes.",
+    "incidentSubject": "Status do Bodhinox Connect: {phase}: {title}",
+    "phase": "Status: {phase}",
+    "impact": "Impacto: {impact}",
+    "components": "Afetado: {components}",
+    "seeStatus": "Ver a página de status: {link}",
+    "unsubscribe": "Parar de receber estes e-mails: {link}"
   }
 }
