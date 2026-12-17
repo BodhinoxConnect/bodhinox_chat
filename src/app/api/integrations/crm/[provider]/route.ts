@@ -1,0 +1,34 @@
+// /api/integrations/crm/<provider> (v2.1-d), admin with Origin and CSRF proof.
+//   PATCH   { push_new_contacts?, field_map? }
+//   DELETE  removes the connection with its credentials, links and log. Works while the switch is off.
+import { NextResponse } from 'next/server';
+import { disconnectCrm, updateCrmSettings } from '@/lib/integrations/crm/connection';
+import { crmAdminMutation, crmErrorResponse, crmJson, crmNotFound, crmProviderOf } from '@/lib/integrations/crm/routes';
+
+export const runtime = 'nodejs';
+type Context = { params: Promise<{ provider: string }> };
+
+export async function PATCH(request: Request, { params }: Context) {
+  try {
+    const actor = await crmAdminMutation(request);
+    if (actor instanceof NextResponse) return actor;
+    const provider = await crmProviderOf(params);
+    if (!provider) return crmNotFound();
+    return crmJson(await updateCrmSettings(actor, provider, await request.json().catch(() => null)));
+  } catch (error) {
+    return crmErrorResponse(error);
+  }
+}
+
+export async function DELETE(request: Request, { params }: Context) {
+  try {
+    const actor = await crmAdminMutation(request);
+    if (actor instanceof NextResponse) return actor;
+    const provider = await crmProviderOf(params);
+    if (!provider) return crmNotFound();
+    await disconnectCrm(actor, provider);
+    return crmJson({ disconnected: true });
+  } catch (error) {
+    return crmErrorResponse(error);
+  }
+}
