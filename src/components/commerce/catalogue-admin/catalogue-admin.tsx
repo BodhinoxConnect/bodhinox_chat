@@ -62,8 +62,8 @@ const PAGE = 50;
 // the Meta catalogue link is a panel on Products.
 const TABS = ["products", "categories", "collections", "stock"] as const;
 type Tab = (typeof TABS)[number];
-const STOCK_SECTIONS = ["inventory", "locations", "purchaseOrders"] as const;
-type StockSection = (typeof STOCK_SECTIONS)[number];
+/** Stock opens on the inventory list; Locations and Purchase orders open from its toolbar with a way back. */
+type StockSection = "inventory" | "locations" | "purchaseOrders";
 
 /** The translated message for a failed call (Commerce.catalogue.errors.<code>, else by HTTP status). */
 export function useCatalogueError() {
@@ -122,13 +122,22 @@ export function CatalogueAdmin() {
         {tab === "categories" && <CategoriesPanel canManage={canManage} />}
         {tab === "collections" && <CollectionsPanel canManage={canManage} />}
         {tab === "stock" && (
-          <div className="space-y-4">
-            <SegmentedControl aria-label={t("tabs.stock")} value={stockSection} onValueChange={setStockSection}
-              options={STOCK_SECTIONS.map((key) => ({ value: key, label: t(`tabs.${key}`) }))} />
-            {stockSection === "inventory" && <InventoryPanel canManage={canManage} />}
-            {stockSection === "locations" && <LocationsPanel canManage={canManage} />}
-            {stockSection === "purchaseOrders" && <PurchaseOrdersPanel canManage={canManage} />}
-          </div>
+          stockSection === "inventory" ? (
+            <InventoryPanel canManage={canManage} extra={(["locations", "purchaseOrders"] as const).map((key) => (
+              <Button key={key} type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={() => setStockSection(key)}>{t(`tabs.${key}`)}</Button>
+            ))} />
+          ) : (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <Button type="button" variant="ghost" className="-ml-2 min-h-11 sm:min-h-9" onClick={() => setStockSection("inventory")}>
+                  <ChevronLeft className="h-4 w-4" aria-hidden /> {t("tabs.inventory")}
+                </Button>
+                <h2 className="text-lg font-semibold tracking-tight text-foreground">{t(`tabs.${stockSection}`)}</h2>
+              </div>
+              {stockSection === "locations" && <LocationsPanel canManage={canManage} />}
+              {stockSection === "purchaseOrders" && <PurchaseOrdersPanel canManage={canManage} />}
+            </div>
+          )
         )}
       </div>
     </div>
@@ -321,8 +330,6 @@ function ProductsTab({ canManage, onOpenCategories }: { canManage: boolean; onOp
     </span>
   ) : <StockState p={p} />);
 
-  const chip = (active: boolean) => `inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary ${
-    active ? "border-primary bg-primary/10 font-medium text-foreground" : "border-border bg-card text-foreground hover:bg-muted"}`;
   const open = (e: React.MouseEvent, p: ShopProductSummary) => {
     // A plain click opens the sheet; Ctrl/Cmd-click still opens the product page in a new tab.
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
@@ -385,8 +392,14 @@ function ProductsTab({ canManage, onOpenCategories }: { canManage: boolean; onOp
     { value: "low", label: t("stock.low") },
     { value: "out", label: t("stock.out") },
   ];
-  // What the Filters panel picked (status other than the default, a stock level), each one removable.
+  const categoryOptions = [
+    { value: "", label: allTotal !== null ? `${ts("all")} (${allTotal})` : ts("all") },
+    ...categories.map((c) => ({ value: c.id, label: `${c.parent_id ? `— ${c.name}` : c.name} (${c.product_count})` })),
+  ];
+  const clearFilters = () => update({ categoryId: undefined, status: undefined, stock: undefined });
+  // What the Filters panel picked (a category, status other than the default, a stock level), each one removable.
   const chips: FilterChip[] = [
+    ...(filter.categoryId ? [{ key: "category", label: categories.find((c) => c.id === filter.categoryId)?.name ?? t("categoryFilter"), clear: () => update({ categoryId: undefined }) }] : []),
     ...(filter.status ? [{ key: "status", label: statusOptions.find((o) => o.value === filter.status)?.label ?? "", clear: () => update({ status: undefined }) }] : []),
     ...(filter.stock ? [{ key: "stock", label: stockOptions.find((o) => o.value === filter.stock)?.label ?? "", clear: () => update({ stock: undefined }) }] : []),
   ];
@@ -395,21 +408,7 @@ function ProductsTab({ canManage, onOpenCategories }: { canManage: boolean; onOp
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5" role="group" aria-label={t("categoryFilter")}>
-          <button type="button" className={chip(!filter.categoryId)} aria-pressed={!filter.categoryId} onClick={() => update({ categoryId: undefined })}>
-            {ts("all")}{allTotal !== null && <b className="text-xs font-semibold tabular-nums opacity-70">{allTotal}</b>}
-          </button>
-          {categories.map((c) => (
-            <button key={c.id} type="button" className={chip(filter.categoryId === c.id)} aria-pressed={filter.categoryId === c.id}
-              onClick={() => update({ categoryId: c.id })}>
-              <span className="max-w-[10rem] truncate">{c.parent_id ? `— ${c.name}` : c.name}</span>
-              <b className="text-xs font-semibold tabular-nums opacity-70">{c.product_count}</b>
-            </button>
-          ))}
-          <button type="button" className={chip(false)} onClick={onOpenCategories}>
-            <Pencil className="h-3.5 w-3.5" /> {ts("categories")}
-          </button>
-        </div>
+        <span className="flex-1" />
         <DropdownMenu>
           <DropdownMenuTrigger aria-label={tl("moreActions")}
             className="inline-flex size-11 items-center justify-center rounded-lg border border-border text-muted-foreground hover:bg-muted sm:size-9">
@@ -424,6 +423,7 @@ function ProductsTab({ canManage, onOpenCategories }: { canManage: boolean; onOp
                 <DropdownMenuSeparator />
               </>
             )}
+            <DropdownMenuItem onClick={onOpenCategories}><Tag className="h-4 w-4" /> {ts("categories")}</DropdownMenuItem>
             <DropdownMenuItem onClick={() => setMetaOpen(true)}><Store className="h-4 w-4" /> {tTabs("meta")}</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -434,7 +434,11 @@ function ProductsTab({ canManage, onOpenCategories }: { canManage: boolean; onOp
           <Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input type="search" value={filter.q ?? ""} onChange={(e) => update({ q: e.target.value })} placeholder={t("search")} aria-label={t("search")} className="min-h-11 pl-8 sm:min-h-9" />
         </div>
-        <FiltersPanel count={chips.length} onClear={() => update({ status: undefined, stock: undefined })}>
+        <FiltersPanel count={chips.length} onClear={clearFilters}>
+          <FilterField label={t("categoryFilter")}>
+            <OptionSelect aria-label={t("categoryFilter")} value={filter.categoryId ?? ""}
+              onValueChange={(v) => update({ categoryId: v || undefined })} options={categoryOptions} />
+          </FilterField>
           <FilterField label={t("statusFilter")}>
             <OptionSelect aria-label={t("statusFilter")} value={filter.status ?? ""}
               onValueChange={(v) => update({ status: (v || undefined) as ProductListFilter["status"] })} options={statusOptions} />
@@ -455,7 +459,7 @@ function ProductsTab({ canManage, onOpenCategories }: { canManage: boolean; onOp
           }))}
         />
       </div>
-      <FilterChips chips={chips} onClearAll={() => update({ status: undefined, stock: undefined })} />
+      <FilterChips chips={chips} onClearAll={clearFilters} />
 
       {metaOpen && (
         <section className="space-y-4 border-y border-border py-4" aria-labelledby="meta-catalogue-title">

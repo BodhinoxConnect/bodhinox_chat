@@ -21,6 +21,7 @@ import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Switch } from '@/components/ui/switch';
+import { FilterChips, FilterField, FiltersPanel, type FilterChip } from '@/components/commerce/filter-panel';
 import { AppointmentStatusBadge } from './appointment-status-badge';
 import {
   apiRequest, canBook, FILTER_STATUSES, formatDateTime, formatDay, formatTime, groupByLocalDate, scheduleWindow,
@@ -251,6 +252,15 @@ export function ScheduleView({
   );
 
   const listed = view !== 'week' || filters.needsOutcome;
+  const serviceName = new Map(config.services.map((s) => [s.id, s.name]));
+  const chips: FilterChip[] = [
+    filters.status && { key: 'status', label: t(`status.${filters.status}`), clear: () => set('status')('') },
+    filters.serviceId && { key: 'service', label: serviceName.get(filters.serviceId) ?? t('schedule.filterService'), clear: () => set('serviceId')('') },
+    filters.staffId && { key: 'staff', label: staffName.get(filters.staffId) ?? t('schedule.filterStaff'), clear: () => set('staffId')('') },
+    filters.locationId && { key: 'location', label: locationName.get(filters.locationId) ?? t('schedule.filterLocation'), clear: () => set('locationId')('') },
+    filters.needsOutcome && { key: 'outcome', label: t('schedule.needsOutcome'), clear: () => set('needsOutcome')(false) },
+  ].filter((c): c is FilterChip => !!c);
+  const clearFilters = () => setFilters(NO_FILTERS);
 
   return (
     <div data-support-area="appointments.schedule" className="space-y-4">
@@ -267,22 +277,32 @@ export function ScheduleView({
         <span className="min-w-0 text-subhead font-semibold tabular-nums">
           {formatDay(range.days[0], locale)}{view !== 'today' ? ` – ${formatDay(range.days[range.days.length - 1], locale)}` : ''}
         </span>
+        <div className="sm:ml-auto">
+          <FiltersPanel count={chips.length} onClear={clearFilters}>
+            <FilterField label={t('schedule.filterStatus')}>
+              <OptionSelect aria-label={t('schedule.filterStatus')} value={filters.status} onValueChange={set('status')}
+                options={[{ value: '', label: t('schedule.all') }, ...FILTER_STATUSES.map((s) => ({ value: s, label: t(`status.${s}`) }))]} />
+            </FilterField>
+            <FilterField label={t('schedule.filterService')}>
+              <OptionSelect aria-label={t('schedule.filterService')} value={filters.serviceId} onValueChange={set('serviceId')}
+                options={[{ value: '', label: t('schedule.all') }, ...config.services.map((s) => ({ value: s.id, label: s.name }))]} />
+            </FilterField>
+            <FilterField label={t('schedule.filterStaff')}>
+              <OptionSelect aria-label={t('schedule.filterStaff')} value={filters.staffId} onValueChange={set('staffId')}
+                options={[{ value: '', label: t('schedule.all') }, ...config.staff.map((s) => ({ value: s.id, label: s.display_name }))]} />
+            </FilterField>
+            <FilterField label={t('schedule.filterLocation')}>
+              <OptionSelect aria-label={t('schedule.filterLocation')} value={filters.locationId} onValueChange={set('locationId')}
+                options={[{ value: '', label: t('schedule.all') }, ...config.locations.map((l) => ({ value: l.id, label: l.name }))]} />
+            </FilterField>
+            <label className="flex min-h-11 items-center gap-2 text-sm">
+              <Switch checked={filters.needsOutcome} onCheckedChange={(v) => set('needsOutcome')(v)} aria-label={t('schedule.needsOutcome')} />
+              {t('schedule.needsOutcome')}
+            </label>
+          </FiltersPanel>
+        </div>
       </div>
-
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
-        <OptionSelect aria-label={t('schedule.filterStatus')} value={filters.status} onValueChange={set('status')}
-          options={[{ value: '', label: `${t('schedule.filterStatus')}: ${t('schedule.all')}` }, ...FILTER_STATUSES.map((s) => ({ value: s, label: t(`status.${s}`) }))]} />
-        <OptionSelect aria-label={t('schedule.filterService')} value={filters.serviceId} onValueChange={set('serviceId')}
-          options={[{ value: '', label: `${t('schedule.filterService')}: ${t('schedule.all')}` }, ...config.services.map((s) => ({ value: s.id, label: s.name }))]} />
-        <OptionSelect aria-label={t('schedule.filterStaff')} value={filters.staffId} onValueChange={set('staffId')}
-          options={[{ value: '', label: `${t('schedule.filterStaff')}: ${t('schedule.all')}` }, ...config.staff.map((s) => ({ value: s.id, label: s.display_name }))]} />
-        <OptionSelect aria-label={t('schedule.filterLocation')} value={filters.locationId} onValueChange={set('locationId')}
-          options={[{ value: '', label: `${t('schedule.filterLocation')}: ${t('schedule.all')}` }, ...config.locations.map((l) => ({ value: l.id, label: l.name }))]} />
-        <label className="flex min-h-11 items-center gap-2 text-sm">
-          <Switch checked={filters.needsOutcome} onCheckedChange={(v) => set('needsOutcome')(v)} aria-label={t('schedule.needsOutcome')} />
-          {t('schedule.needsOutcome')}
-        </label>
-      </div>
+      <FilterChips chips={chips} onClearAll={clearFilters} />
 
       {totals && (
         <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 xl:grid-cols-6" data-testid="appointment-stats">
@@ -319,7 +339,7 @@ export function ScheduleView({
       )}
       {rows && !failed && listed && rows.length === 0 && (
         <EmptyState icon={CalendarDays} title={view === 'today' ? t('screen.noBookingsToday') : t('screen.noBookings')}
-          action={canBook(abilities) ? <Button type="button" onClick={onNew}>{t('screen.newBooking')}</Button> : undefined} />
+          action={canBook(abilities) ? <Button type="button" variant="outline" onClick={onNew}>{t('screen.newBooking')}</Button> : undefined} />
       )}
       {rows && !failed && listed && (view === 'today' && !filters.needsOutcome
         ? rows.length > 0 && <GroupedList>{rows.map((a) => row(a, true))}</GroupedList>

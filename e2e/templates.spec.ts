@@ -22,7 +22,11 @@ test('an admin starts a template from the library, saves it as a draft, duplicat
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
 
-  await page.getByRole('radio', { name: /Drafts/ }).click();
+  // Status is in the Filters panel.
+  await page.getByRole('button', { name: 'Filters', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Filter templates by status' }).click();
+  await page.getByRole('option', { name: /Drafts/ }).click();
+  await page.keyboard.press('Escape');
   await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
 
   // Duplicating opens the copy in the editor; wait for it before closing it.

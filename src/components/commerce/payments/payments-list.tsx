@@ -251,6 +251,57 @@ export function PaymentLinksList() {
   const count = (s: string) => (s === "" ? Object.values(stats?.by_status ?? {}).reduce((a, b) => a + (b ?? 0), 0) : stats?.by_status[s as PaymentLinkStatus] ?? 0);
   const segLabel = (s: string) => (s === "" ? ts("all") : s === "created" ? ts("pending") : tStatus(s));
 
+  // A link's copy button and "..." menu, the same on a phone row and in the table.
+  const rowActions = (link: (typeof links)[number]) => {
+    const live = LIVE_LINK.has(link.status);
+    const closedUnpaid = link.status === "expired" || link.status === "cancelled" || link.status === "failed";
+    return (
+      <div className="flex justify-end gap-1">
+        {link.short_url && !closedUnpaid && (
+          <Button variant="ghost" size="icon-sm" className="max-sm:size-11" onClick={() => void copy(link.short_url!)} title={t("copy")} aria-label={t("copy")}>
+            <Copy className="h-4 w-4" />
+          </Button>
+        )}
+        <DropdownMenu>
+          <DropdownMenuTrigger aria-label={ts("linkActions")} disabled={working === link.id}
+            className="inline-flex size-11 items-center sm:size-7 justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50">
+            {working === link.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreHorizontal className="h-4 w-4" />}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-52">
+            {link.short_url && live && <DropdownMenuItem onClick={() => void copy(link.short_url!)}><Copy className="h-4 w-4" /> {t("copy")}</DropdownMenuItem>}
+            {canAct && live && link.conversation_id && (
+              <DropdownMenuItem onClick={() => void remind(link)}><Bell className="h-4 w-4" /> {ts("sendReminder")}</DropdownMenuItem>
+            )}
+            {canAdmin && live && link.order_id && (
+              <DropdownMenuItem onClick={() => void recordPayment(link)}><Banknote className="h-4 w-4" /> {ts("recordPayment")}</DropdownMenuItem>
+            )}
+            {canAct && RECONCILABLE.has(link.status) && (
+              <DropdownMenuItem onClick={() => void act(link, "reconcile")}><RefreshCw className="h-4 w-4" /> {t("reconcile")}</DropdownMenuItem>
+            )}
+            {canAct && closedUnpaid && (
+              <DropdownMenuItem onClick={() => void sendAgain(link)}><Send className="h-4 w-4" /> {ts("sendAgain")}</DropdownMenuItem>
+            )}
+            {link.order_id && (
+              <DropdownMenuItem render={<Link href={`/commerce/orders/${link.order_id}`} />}><ShoppingBag className="h-4 w-4" /> {ts("openOrder")}</DropdownMenuItem>
+            )}
+            {link.conversation_id && (
+              <DropdownMenuItem render={<Link href={`/inbox?c=${link.conversation_id}`} />}><MessageSquare className="h-4 w-4" /> {ts("openChat")}</DropdownMenuItem>
+            )}
+            {link.contact_id && (
+              <DropdownMenuItem render={<Link href={`/contacts?contact=${link.contact_id}`} />}><User className="h-4 w-4" /> {ts("openContact")}</DropdownMenuItem>
+            )}
+            {canAct && live && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem variant="destructive" onClick={() => void act(link, "cancel")}><Ban className="h-4 w-4" /> {ts("expireNow")}</DropdownMenuItem>
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    );
+  };
+
   return (
     <div className="space-y-4">
       {stats && <LinkStatsCards stats={stats.stats} />}
@@ -287,6 +338,26 @@ export function PaymentLinksList() {
             action={status || q ? <Button variant="outline" className="min-h-11 sm:min-h-9" onClick={() => { setStatus(""); setDraft(""); }}>{ts("clearFilters")}</Button> : undefined}
           />
         ) : (
+          <>
+          {/* Phones: one row per link, the amount and what it is for, then its state and date. */}
+          <ul className="divide-y divide-border sm:hidden" data-support-redact="">
+            {links.map((link) => (
+              <li key={link.id} className="flex items-center gap-2 py-2.5 pl-3.5 pr-1.5">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <p className="truncate text-sm">
+                    <span className="font-semibold tabular-nums text-foreground">{formatMoney(link.amount_minor, link.currency, { locale })}</span>
+                    {link.description && <span className="text-muted-foreground"> · {link.description}</span>}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                    <PaymentStatusBadge status={link.status} />
+                    <span>{format.dateTime(new Date(link.created_at), { dateStyle: "medium" })}</span>
+                  </div>
+                </div>
+                {rowActions(link)}
+              </li>
+            ))}
+          </ul>
+          <div className="hidden sm:block">
           <Table className="[&_td]:px-3.5 [&_td]:py-2.5">
             <TableHeader className="bg-muted [&_th]:h-9 [&_th]:px-3.5 [&_th]:text-xs [&_th]:font-semibold [&_th]:text-muted-foreground">
               <TableRow>
@@ -301,7 +372,6 @@ export function PaymentLinksList() {
             <TableBody data-support-redact="">
               {links.map((link) => {
                 const live = LIVE_LINK.has(link.status);
-                const closedUnpaid = link.status === "expired" || link.status === "cancelled" || link.status === "failed";
                 return (
                   <TableRow key={link.id}>
                     <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
@@ -323,55 +393,15 @@ export function PaymentLinksList() {
                       )}
                     </TableCell>
                     <TableCell className="text-right">
-                      <div className="flex justify-end gap-1">
-                        {link.short_url && !closedUnpaid && (
-                          <Button variant="ghost" size="icon-sm" onClick={() => void copy(link.short_url!)} title={t("copy")} aria-label={t("copy")}>
-                            <Copy className="h-4 w-4" />
-                          </Button>
-                        )}
-                        <DropdownMenu>
-                          <DropdownMenuTrigger aria-label={ts("linkActions")} disabled={working === link.id}
-                            className="inline-flex size-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50">
-                            {working === link.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreHorizontal className="h-4 w-4" />}
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end" className="w-52">
-                            {link.short_url && live && <DropdownMenuItem onClick={() => void copy(link.short_url!)}><Copy className="h-4 w-4" /> {t("copy")}</DropdownMenuItem>}
-                            {canAct && live && link.conversation_id && (
-                              <DropdownMenuItem onClick={() => void remind(link)}><Bell className="h-4 w-4" /> {ts("sendReminder")}</DropdownMenuItem>
-                            )}
-                            {canAdmin && live && link.order_id && (
-                              <DropdownMenuItem onClick={() => void recordPayment(link)}><Banknote className="h-4 w-4" /> {ts("recordPayment")}</DropdownMenuItem>
-                            )}
-                            {canAct && RECONCILABLE.has(link.status) && (
-                              <DropdownMenuItem onClick={() => void act(link, "reconcile")}><RefreshCw className="h-4 w-4" /> {t("reconcile")}</DropdownMenuItem>
-                            )}
-                            {canAct && closedUnpaid && (
-                              <DropdownMenuItem onClick={() => void sendAgain(link)}><Send className="h-4 w-4" /> {ts("sendAgain")}</DropdownMenuItem>
-                            )}
-                            {link.order_id && (
-                              <DropdownMenuItem render={<Link href={`/commerce/orders/${link.order_id}`} />}><ShoppingBag className="h-4 w-4" /> {ts("openOrder")}</DropdownMenuItem>
-                            )}
-                            {link.conversation_id && (
-                              <DropdownMenuItem render={<Link href={`/inbox?c=${link.conversation_id}`} />}><MessageSquare className="h-4 w-4" /> {ts("openChat")}</DropdownMenuItem>
-                            )}
-                            {link.contact_id && (
-                              <DropdownMenuItem render={<Link href={`/contacts?contact=${link.contact_id}`} />}><User className="h-4 w-4" /> {ts("openContact")}</DropdownMenuItem>
-                            )}
-                            {canAct && live && (
-                              <>
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem variant="destructive" onClick={() => void act(link, "cancel")}><Ban className="h-4 w-4" /> {ts("expireNow")}</DropdownMenuItem>
-                              </>
-                            )}
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </div>
+                      {rowActions(link)}
                     </TableCell>
                   </TableRow>
                 );
               })}
             </TableBody>
           </Table>
+          </div>
+          </>
         )}
       </div>
       {more && !loading && (

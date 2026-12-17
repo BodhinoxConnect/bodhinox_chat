@@ -41,7 +41,6 @@ import { useTranslations } from 'next-intl';
 import { Card, CardContent } from '@/components/ui/card';
 import { InlineError } from '@/components/ui/inline-error';
 import { SettingsPanelHead } from './settings-panel-head';
-import { PillTabs } from '@/components/broadcasts/campaign-ui';
 import { TemplatePreview } from '@/components/templates/template-preview';
 import {
   Dialog,
@@ -54,7 +53,8 @@ import {
 import type { MessageTemplate, TemplateKind } from '@/types';
 import { templateStatusConfig } from '@/lib/template-status';
 import { templateLanguageForAppLocale } from '@/lib/whatsapp/template-languages';
-import { NumberSelect, pickableNumbers } from '@/components/settings/numbers/number-select';
+import { NumberSelect, numberOptionLabel, pickableNumbers } from '@/components/settings/numbers/number-select';
+import { FilterChips, FilterField, FiltersPanel, type FilterChip } from '@/components/commerce/filter-panel';
 import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { TemplateEditorDialog } from '@/components/templates/template-editor-dialog';
 import { TemplateTimeline } from '@/components/templates/template-timeline';
@@ -363,6 +363,53 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
     drafts: t('tabs.drafts'),
     paused: t('tabs.paused'),
   };
+  // Status, category and (with two or more numbers) the number sit in one Filters panel; each pick shows as a chip.
+  const defaultNumberId = pickable.find((n) => n.is_default)?.id ?? null;
+  const pickedRow = pickable.find((n) => n.id === numberId);
+  const filterChips: FilterChip[] = [
+    tab !== 'all' && { key: 'status', label: tabLabel[tab], clear: () => setTab('all') },
+    category !== 'all' && { key: 'category', label: categoryLabel(category), clear: () => setCategory('all') },
+    pickable.length > 1 && pickedNumber !== undefined && pickedNumber !== defaultNumberId && {
+      key: 'number',
+      label: numberId === null ? tn('picker.allNumbers') : pickedRow ? numberOptionLabel(pickedRow, (key, values) => tn(key, values)) : tn('picker.disconnectedNumber'),
+      clear: () => setPickedNumber(undefined),
+    },
+  ].filter((c): c is FilterChip => !!c);
+  const clearFilters = () => { setTab('all'); setCategory('all'); setPickedNumber(undefined); };
+  const toolbar = (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-0 flex-1 basis-48 sm:max-w-xs">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            type="search"
+            aria-label={t('searchPlaceholder')}
+            placeholder={t('searchPlaceholder')}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="min-h-11 pl-8 sm:min-h-9"
+          />
+        </div>
+        <FiltersPanel count={filterChips.length} onClear={clearFilters}>
+          <FilterField label={t('statusFilter')}>
+            <OptionSelect aria-label={t('tabsLabel')} value={tab} onValueChange={(v) => setTab(v as TemplateTab)}
+              options={TEMPLATE_TABS.map((key) => ({ value: key, label: `${tabLabel[key]} (${counts[key]})` }))} />
+          </FilterField>
+          <FilterField label={tc('templates.category')}>
+            <OptionSelect aria-label={tc('templates.category')} value={category} onValueChange={(v) => setCategory(v as CategoryFilter)}
+              options={CATEGORIES.map((c) => ({ value: c, label: c === 'all' ? tc('templates.allCategories') : categoryLabel(c) }))} />
+          </FilterField>
+          {pickable.length > 1 && (
+            <FilterField label={tn('picker.inboxFilter')}>
+              <NumberSelect id="template-number" numbers={pickable} value={numberId} onChange={setPickedNumber}
+                emptyLabel={tn('picker.allNumbers')} />
+            </FilterField>
+          )}
+        </FiltersPanel>
+      </div>
+      <FilterChips chips={filterChips} onClearAll={clearFilters} />
+    </div>
+  );
   const healthLabel: Record<TemplateHealth, string> = {
     green: t('health.green'),
     yellow: t('health.yellow'),
@@ -409,20 +456,15 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
         ] : undefined}
       />
 
-      {pickable.length > 1 && (
-        <div className="flex flex-col gap-1.5 text-xs font-medium sm:max-w-xs">
-          <label htmlFor="template-number">{tn('picker.inboxFilter')}</label>
-          <NumberSelect id="template-number" numbers={pickable} value={numberId} onChange={setPickedNumber}
-            emptyLabel={tn('picker.allNumbers')} />
-        </div>
-      )}
-
       {loadFailed ? (
         <InlineError
           message={t('toastLoadFailed')}
           onRetry={() => { setLoading(true); void fetchTemplates(); }}
         />
       ) : onNumber.length === 0 ? (
+        <>
+        {/* Another number may have templates: keep the number filter reachable. */}
+        {pickable.length > 1 && toolbar}
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-12 text-center">
             <p className="text-muted-foreground text-sm">{t('noTemplates')}</p>
@@ -437,36 +479,10 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
             )}
           </CardContent>
         </Card>
+        </>
       ) : (
         <>
-          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-            <PillTabs<TemplateTab>
-              aria-label={t('tabsLabel')}
-              value={tab}
-              onValueChange={setTab}
-              options={TEMPLATE_TABS.map((key) => ({ value: key, label: tabLabel[key], count: counts[key] }))}
-            />
-            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
-            <OptionSelect
-              aria-label={tc('templates.category')}
-              className="h-9 bg-muted sm:w-44"
-              value={category}
-              onValueChange={(value) => setCategory(value as CategoryFilter)}
-              options={CATEGORIES.map((c) => ({ value: c, label: c === 'all' ? tc('templates.allCategories') : categoryLabel(c) }))}
-            />
-            <div className="relative sm:w-64">
-              <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                type="search"
-                aria-label={t('searchPlaceholder')}
-                placeholder={t('searchPlaceholder')}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                className="pl-8 bg-muted border-border text-foreground placeholder:text-muted-foreground"
-              />
-            </div>
-            </div>
-          </div>
+          {toolbar}
 
           {visible.length === 0 ? (
             <Card>

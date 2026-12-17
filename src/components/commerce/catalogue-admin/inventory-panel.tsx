@@ -8,7 +8,7 @@
  * refused (stock_changed) instead of applied twice.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Loader2, Search } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
@@ -37,7 +37,8 @@ export interface AdjustTarget {
 
 const optionsText = (o: Record<string, string>) => Object.entries(o).map(([k, v]) => `${k}: ${v}`).join(", ");
 
-export function InventoryPanel({ canManage }: { canManage: boolean }) {
+/** `extra`: buttons at the end of the toolbar (Locations, Purchase orders). */
+export function InventoryPanel({ canManage, extra }: { canManage: boolean; extra?: ReactNode }) {
   const t = useTranslations("Commerce.inventory");
   const errorText = useCatalogueError();
   const [q, setQ] = useState("");
@@ -76,13 +77,39 @@ export function InventoryPanel({ canManage }: { canManage: boolean }) {
             { value: "out", label: t("filter.out") },
           ]}
         />
+        {extra}
       </div>
       {data === null ? (
         <PageLoading rows={3} />
       ) : data.items.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">{t("empty")}</p>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-border bg-card">
+        <>
+        {/* Phones: one row per variant, the name, then what is available and its state. */}
+        <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card sm:hidden">
+          {data.items.map((row) => {
+            const label = [row.product_name, optionsText(row.option_values)].filter(Boolean).join(" · ");
+            return (
+              <li key={row.variant_id} className="space-y-2 px-3.5 py-3">
+                <p className="truncate text-sm font-medium text-foreground" title={label}>{label}</p>
+                <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                  <span className="tabular-nums">{t("colAvailable")} <b className="font-semibold text-foreground">{row.available}</b></span>
+                  {row.low && <Badge variant="destructive">{row.available === 0 ? t("out") : t("low")}</Badge>}
+                  <span className="ml-auto flex items-center gap-1">
+                    <Button size="sm" variant="ghost" className="min-h-11" onClick={() => setHistory({ variantId: row.variant_id, label })}>{t("history")}</Button>
+                    {canManage && (
+                      <Button size="sm" variant="outline" className="min-h-11" onClick={() =>
+                        setAdjusting({ variantId: row.variant_id, label, onHand: row.on_hand, reserved: row.reserved })}>
+                        {t("adjust")}
+                      </Button>
+                    )}
+                  </span>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="hidden overflow-x-auto rounded-xl border border-border bg-card sm:block">
           <Table className="[&_td]:px-3.5 [&_td]:py-2.5">
             <TableHeader className="bg-muted [&_th]:h-9 [&_th]:px-3.5 [&_th]:text-xs [&_th]:font-semibold [&_th]:text-muted-foreground">
               <TableRow>
@@ -122,6 +149,7 @@ export function InventoryPanel({ canManage }: { canManage: boolean }) {
             </TableBody>
           </Table>
         </div>
+        </>
       )}
       <MovementsList variantId={history.variantId} label={history.label} reload={reload} onClear={() => setHistory({})} />
       <AdjustStockDialog target={adjusting} onClose={() => setAdjusting(null)} onDone={() => { setAdjusting(null); setReload((n) => n + 1); }} />

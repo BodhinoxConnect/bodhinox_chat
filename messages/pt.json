@@ -5790,6 +5790,7 @@
         "body": "Texto do cartão {n}"
       },
       "tabsLabel": "Filtrar modelos por status",
+      "statusFilter": "Status",
       "tabs": {
         "all": "Todos",
         "approved": "Aprovados",
@@ -11817,7 +11818,7 @@
     },
     "catalogue": {
       "title": "Produtos",
-      "description": "Os produtos que você vende por links de loja e checkout. Preços, impostos e estoque daqui são o que o cliente paga; o preço e o estoque de cada produto vinculado ao catálogo da Meta (mesmo SKU) são enviados para lá em poucos minutos enquanto o checkout está ativado.",
+      "description": "O que você vende. Os preços e o estoque daqui são o que os clientes pagam e veem.",
       "tabs": {
         "products": "Produtos",
         "categories": "Categorias",

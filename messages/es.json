@@ -5790,6 +5790,7 @@
         "body": "Texto de la tarjeta {n}"
       },
       "tabsLabel": "Filtrar plantillas por estado",
+      "statusFilter": "Estado",
       "tabs": {
         "all": "Todas",
         "approved": "Aprobadas",
@@ -11817,7 +11818,7 @@
     },
     "catalogue": {
       "title": "Productos",
-      "description": "Los productos que vendes con enlaces de tienda y pago. Los precios, impuestos y existencias de aquí son lo que se cobra; el precio y las existencias de cada producto vinculado al catálogo de Meta (mismo SKU) se envían allí en pocos minutos mientras el pago está activado.",
+      "description": "Lo que vendes. Los precios y existencias de aquí son lo que los clientes pagan y ven.",
       "tabs": {
         "products": "Productos",
         "categories": "Categorías",

@@ -5790,6 +5790,7 @@
         "body": "Text for card {n}"
       },
       "tabsLabel": "Filter templates by status",
+      "statusFilter": "Status",
       "tabs": {
         "all": "All",
         "approved": "Approved",
@@ -11817,7 +11818,7 @@
     },
     "catalogue": {
       "title": "Products",
-      "description": "The products you sell through storefront links and checkout. Prices, tax and stock here are what customers are charged; the price and stock of each product linked to the Meta catalogue (same SKU) are sent there within a few minutes while checkout is on.",
+      "description": "What you sell. Prices and stock here are what customers pay and see.",
       "tabs": {
         "products": "Products",
         "categories": "Categories",

@@ -18,6 +18,7 @@ import { useConfirm } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { InlineError } from '@/components/ui/inline-error';
 import { OptionSelect } from '@/components/ui/option-select';
+import { FilterChips, FilterField, FiltersPanel, type FilterChip } from '@/components/commerce/filter-panel';
 import { GroupedList, GroupedListRow } from '@/components/ui/grouped-list';
 import { RowMoreMenu } from './ads-ui';
 import { PageLoading } from '@/components/ui/page-loading';
@@ -189,28 +190,36 @@ export function LeadsTable({ canManage, initialFormId }: LeadsTableProps) {
   }
 
   const set = (key: keyof Filters) => (value: string) => setFilters((prev) => ({ ...prev, [key]: value }));
+  // Form, ad and dates sit in one Filters panel; each pick shows as a removable chip.
+  const chips: FilterChip[] = [
+    filters.formId && { key: 'form', label: forms.find((f) => f.id === filters.formId)?.name || filters.formId, clear: () => set('formId')('') },
+    filters.adId && { key: 'ad', label: `${t('leads.ad')} ${filters.adId}`, clear: () => set('adId')('') },
+    filters.from && { key: 'from', label: `${t('leads.from')} ${filters.from}`, clear: () => set('from')('') },
+    filters.to && { key: 'to', label: `${t('leads.to')} ${filters.to}`, clear: () => set('to')('') },
+  ].filter((c): c is FilterChip => !!c);
+  const clearFilters = () => setFilters(EMPTY);
 
   return (
     <div data-support-area="ads.leads" className="space-y-3">
-      <div className="flex flex-wrap items-end gap-2">
-        <div className="flex flex-col gap-1 text-xs text-muted-foreground">
-          <span aria-hidden>{t('leads.form')}</span>
-          <OptionSelect aria-label={t('leads.form')} className="min-w-44" value={filters.formId} onValueChange={set('formId')}
-            options={[{ value: '', label: t('leads.allForms') }, ...forms.map((f) => ({ value: f.id, label: f.name || f.id }))]} />
-        </div>
-        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-          {t('leads.ad')}
-          <Input aria-label={t('leads.ad')} className="w-44" inputMode="numeric" maxLength={32} placeholder={t('leads.allAds')}
-            value={filters.adId} onChange={(e) => set('adId')(e.target.value.replace(/\D/g, ''))} />
-        </label>
-        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-          {t('leads.from')}
-          <Input aria-label={t('leads.from')} type="date" className="w-40" value={filters.from} onChange={(e) => set('from')(e.target.value)} />
-        </label>
-        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-          {t('leads.to')}
-          <Input aria-label={t('leads.to')} type="date" className="w-40" value={filters.to} onChange={(e) => set('to')(e.target.value)} />
-        </label>
+      <div className="flex flex-wrap items-center gap-2">
+        <FiltersPanel count={chips.length} onClear={clearFilters}>
+          <FilterField label={t('leads.form')}>
+            <OptionSelect aria-label={t('leads.form')} value={filters.formId} onValueChange={set('formId')}
+              options={[{ value: '', label: t('leads.allForms') }, ...forms.map((f) => ({ value: f.id, label: f.name || f.id }))]} />
+          </FilterField>
+          <FilterField label={t('leads.ad')}>
+            <Input aria-label={t('leads.ad')} inputMode="numeric" maxLength={32} placeholder={t('leads.allAds')}
+              value={filters.adId} onChange={(e) => set('adId')(e.target.value.replace(/\D/g, ''))} />
+          </FilterField>
+          <div className="grid gap-2 min-[360px]:grid-cols-2">
+            <FilterField label={t('leads.from')}>
+              <Input aria-label={t('leads.from')} type="date" value={filters.from} onChange={(e) => set('from')(e.target.value)} />
+            </FilterField>
+            <FilterField label={t('leads.to')}>
+              <Input aria-label={t('leads.to')} type="date" value={filters.to} onChange={(e) => set('to')(e.target.value)} />
+            </FilterField>
+          </div>
+        </FiltersPanel>
         <div className="ml-auto flex flex-wrap gap-2">
           {canSegment && (
             <Button type="button" variant="outline" size="sm" disabled={busy !== null} onClick={broadcastToLeads}>
@@ -226,6 +235,8 @@ export function LeadsTable({ canManage, initialFormId }: LeadsTableProps) {
           )}
         </div>
       </div>
+
+      <FilterChips chips={chips} onClearAll={clearFilters} />
 
       <p className="text-xs text-muted-foreground">{t('leads.notOptedIn')}</p>
 
