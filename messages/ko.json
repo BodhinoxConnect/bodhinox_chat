@@ -5905,12 +5905,12 @@
       "templates": "템플릿",
       "quick-replies": "빠른 답장",
       "fields": "필드 & 태그",
-      "deals": "리드 및 통화",
-      "members": "팀원",
+      "deals": "통화",
+      "members": "팀",
       "api": "API 및 웹훅",
       "inbox": "운영 시간",
       "plan": "요금제 및 사용량",
-      "payments": "결제",
+      "payments": "결제 제공업체",
       "notifications": "알림",
       "media": "미디어 라이브러리",
       "ads": "광고",
@@ -5923,7 +5923,11 @@
       "audit-log": "감사 로그",
       "assignment": "채팅 배정",
       "invoices": "청구서",
-      "billing-details": "청구 정보"
+      "billing-details": "청구 정보",
+      "shop-store": "스토어",
+      "shop-selling": "판매",
+      "shop-customers": "고객",
+      "shop-other": "기타"
     },
     "groups": {
       "account": "계정",
@@ -5933,7 +5937,9 @@
       "inbox": "받은 편지함",
       "channels": "채널",
       "automation": "자동화",
-      "extensions": "확장"
+      "extensions": "확장",
+      "shop": "쇼핑몰",
+      "connections": "연결"
     },
     "profile": {
       "title": "내 프로필",
@@ -7495,7 +7501,8 @@
       "copyFailed": "모델 ID를 복사하지 못했습니다.",
       "noMatches": "일치하는 모델이 없습니다.",
       "showing": "{total}개 중 {shown}개 표시. 검색해서 목록을 좁히세요."
-    }
+    },
+    "paymentsDescription": "제공업체를 연결해 채팅과 스토어에서 결제를 받으세요."
   },
   "SignupPage": {
     "passwordsMismatch": "비밀번호가 일치하지 않습니다",
@@ -15809,7 +15816,7 @@
       "addGroup": "그룹 추가"
     },
     "insights": {
-      "title": "쇼핑몰 리포트",
+      "title": "스토어",
       "description": "온라인 스토어의 매출, GST, 재고 가치입니다. 금액은 환불을 뺀 순액입니다.",
       "adminOnly": "워크스페이스 관리자만 쇼핑몰 리포트를 볼 수 있습니다.",
       "range": {
@@ -17459,7 +17466,7 @@
       "custom": "직접 선택",
       "from": "시작일",
       "to": "종료일",
-      "apply": "적용",
+      "apply": "완료",
       "maxDays": "최대 366일까지 선택할 수 있습니다. 날짜는 워크스페이스 시간대를 따릅니다.",
       "this_week": "이번 주",
       "last_week": "지난주",
@@ -18210,6 +18217,10 @@
         "adminsOnly": "소유자와 관리자만 보고서를 받을 수 있습니다. 보고서를 보낼 때 다시 확인합니다.",
         "stopSending": "발송 중지",
         "saveSchedule": "일정 저장"
+      },
+      "empty": {
+        "title": "이 기간에 대화가 없습니다",
+        "text": "더 긴 기간이나 다른 채널을 선택하세요. 새 채팅이 여기에 표시됩니다."
       }
     },
     "openRecords": "{name} 열기",
@@ -25281,13 +25292,13 @@
       "notifications": "알림",
       "quiet-hours": "방해 금지 시간",
       "privacy": "개인정보 및 접근",
-      "workspace": "워크스페이스",
+      "workspace": "일반",
       "workspace-language": "기본 언어",
       "time-zone": "시간대",
       "whatsapp": "WhatsApp",
       "whatsapp-numbers": "전화번호",
       "instagram": "Instagram",
-      "members": "팀원",
+      "members": "팀",
       "invite": "팀원 초대",
       "inbox": "운영 시간",
       "away-message": "부재 메시지",
@@ -25299,9 +25310,9 @@
       "media": "미디어 라이브러리",
       "templates": "템플릿",
       "quick-replies": "빠른 답장",
-      "fields": "필드 및 태그",
+      "fields": "태그",
       "conversion-events": "전환 이벤트",
-      "deals": "리드 및 통화",
+      "deals": "통화",
       "ai": "AI 어시스턴트",
       "ai-setup": "AI 제공업체 및 모델",
       "ai-knowledge": "AI 지식",
@@ -25309,9 +25320,9 @@
       "ai-activity": "AI 활동",
       "ai-usage": "AI 사용량",
       "integrations": "연동",
-      "payments": "결제",
+      "payments": "결제 제공업체",
       "connections": "미팅 및 배송",
-      "ads": "광고",
+      "ads": "Meta 광고",
       "api": "API 및 웹훅",
       "webhooks": "웹훅",
       "plan": "요금제 및 사용량",
@@ -25324,7 +25335,12 @@
       "assignment-mode": "배정 방식",
       "accent-color": "강조 색상",
       "invoices": "청구서",
-      "billing-details": "청구 정보"
+      "billing-details": "청구 정보",
+      "shop-store": "스토어",
+      "shop-selling": "판매",
+      "shop-customers": "고객",
+      "shop-other": "기타",
+      "workspace-attributes": "워크스페이스 속성"
     }
   },
   "Workspaces": {

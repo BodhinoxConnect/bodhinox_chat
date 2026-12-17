@@ -5905,12 +5905,12 @@
       "templates": "Templates",
       "quick-replies": "Quick replies",
       "fields": "Fields & tags",
-      "deals": "Leads & currency",
-      "members": "Team members",
+      "deals": "Currency",
+      "members": "Team",
       "api": "API & webhooks",
       "inbox": "Working hours",
       "plan": "Plan & usage",
-      "payments": "Payments",
+      "payments": "Payment providers",
       "notifications": "Notifications",
       "media": "Media library",
       "ads": "Ads",
@@ -5923,7 +5923,11 @@
       "audit-log": "Audit log",
       "assignment": "Chat assignment",
       "invoices": "Invoices",
-      "billing-details": "Billing details"
+      "billing-details": "Billing details",
+      "shop-store": "Store",
+      "shop-selling": "Selling",
+      "shop-customers": "Customers",
+      "shop-other": "Other"
     },
     "groups": {
       "account": "Account",
@@ -5933,7 +5937,9 @@
       "inbox": "Inbox",
       "channels": "Channels",
       "automation": "Automation",
-      "extensions": "Extensions"
+      "extensions": "Extensions",
+      "shop": "Shop",
+      "connections": "Connections"
     },
     "profile": {
       "title": "Your profile",
@@ -7495,7 +7501,8 @@
       "copyFailed": "Could not copy the model ID.",
       "noMatches": "No models match.",
       "showing": "Showing {shown} of {total}. Search to narrow the list."
-    }
+    },
+    "paymentsDescription": "Connect a provider to take payments in chats and in your store."
   },
   "SignupPage": {
     "passwordsMismatch": "Passwords do not match",
@@ -15809,7 +15816,7 @@
       "addGroup": "Add group"
     },
     "insights": {
-      "title": "Shop reports",
+      "title": "Store",
       "description": "Sales, GST and stock value for your online store. Amounts are net of refunds.",
       "adminOnly": "Only workspace admins can see shop reports.",
       "range": {
@@ -17459,7 +17466,7 @@
       "custom": "Custom",
       "from": "From",
       "to": "To",
-      "apply": "Apply",
+      "apply": "Done",
       "maxDays": "Up to 366 days. Dates use your workspace time zone.",
       "this_week": "This week",
       "last_week": "Last week",
@@ -18210,6 +18217,10 @@
         "adminsOnly": "Only owners and admins can receive reports. Each one is checked again when the report is sent.",
         "stopSending": "Stop sending",
         "saveSchedule": "Save schedule"
+      },
+      "empty": {
+        "title": "No conversations in this period",
+        "text": "Pick a longer period or another channel. New chats show up here."
       }
     },
     "openRecords": "Open {name}",
@@ -25281,13 +25292,13 @@
       "notifications": "Notifications",
       "quiet-hours": "Quiet hours",
       "privacy": "Privacy & access",
-      "workspace": "Workspace",
+      "workspace": "General",
       "workspace-language": "Default language",
       "time-zone": "Time zone",
       "whatsapp": "WhatsApp",
       "whatsapp-numbers": "Phone numbers",
       "instagram": "Instagram",
-      "members": "Team members",
+      "members": "Team",
       "invite": "Invite a teammate",
       "inbox": "Working hours",
       "away-message": "Away message",
@@ -25299,9 +25310,9 @@
       "media": "Media library",
       "templates": "Templates",
       "quick-replies": "Quick replies",
-      "fields": "Fields & tags",
+      "fields": "Tags",
       "conversion-events": "Conversion events",
-      "deals": "Leads & currency",
+      "deals": "Currency",
       "ai": "AI assistant",
       "ai-setup": "AI provider and model",
       "ai-knowledge": "AI knowledge",
@@ -25309,9 +25320,9 @@
       "ai-activity": "AI activity",
       "ai-usage": "AI usage",
       "integrations": "Integrations",
-      "payments": "Payments",
+      "payments": "Payment providers",
       "connections": "Meetings & shipping",
-      "ads": "Ads",
+      "ads": "Meta ads",
       "api": "API & webhooks",
       "webhooks": "Webhooks",
       "plan": "Plan & usage",
@@ -25324,7 +25335,12 @@
       "assignment-mode": "Assignment mode",
       "accent-color": "Accent color",
       "invoices": "Invoices",
-      "billing-details": "Billing details"
+      "billing-details": "Billing details",
+      "shop-store": "Store",
+      "shop-selling": "Selling",
+      "shop-customers": "Customers",
+      "shop-other": "Other",
+      "workspace-attributes": "Workspace attributes"
     }
   },
   "Workspaces": {

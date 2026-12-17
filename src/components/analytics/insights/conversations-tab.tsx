@@ -21,7 +21,7 @@ import { downloadCsv } from './csv';
 import { useBucketLabels, useDelta } from './format';
 import { useConversationReports } from './overview-tab';
 import { LiveOperations } from './workspace-widgets';
-import { Grid, InsightCard, Loadable, SortableTable, StatRow, type Column } from './parts';
+import { Empty, Grid, InsightCard, Loadable, SortableTable, StatRow, type Column } from './parts';
 import type { GroupRow } from '@/lib/analytics/insights';
 
 const LABEL_COLORS: Record<string, string> = {
@@ -31,6 +31,7 @@ const LABEL_COLORS: Record<string, string> = {
 
 export function ConversationsTab() {
   const t = useTranslations('Analytics.insights.conversations');
+  const te = useTranslations('Analytics.insights.empty');
   const tc = useTranslations('Analytics.channel');
   const format = useFormatter();
   const duration = useDuration();
@@ -45,6 +46,9 @@ export function ConversationsTab() {
   const minutes = (s: number | null) => (s == null ? 0 : Math.round((s / 60) * 10) / 10);
   const rate = (g: GroupRow | undefined) => (g && g.newC ? (g.closed / g.newC) * 100 : null);
   const bucket = tr?.trend.bucket ?? 'day';
+  // No conversations started in the period: the charts and the table show one plain empty state each.
+  const quiet = !!tr && tr.trend.totals.newC === 0;
+  const empty = <Empty title={te('title')} text={te('text')} />;
 
   const stats = [
     { label: t('stats.firstResponse'), value: o ? duration(o.current.firstResponse.medianSeconds) : '–', delta: o && delta(o.current.firstResponse.medianSeconds, o.previous.firstResponse.medianSeconds, true) },
@@ -88,7 +92,7 @@ export function ConversationsTab() {
         <InsightCard span={8} title={t('responseTitle')} sub={t('responseSub')}
           tools={response.length > 0 && <Legend series={response} hidden={hidden} onToggle={(k) => setHidden((h) => { const next = new Set(h); if (next.has(k)) next.delete(k); else next.add(k); return next; })} />}>
           <Loadable loading={trends.loading} error={trends.error} onRetry={trends.retry} height="h-[220px]">
-            {tr && (
+            {quiet ? empty : tr && (
               <XYChart label={t('responseTitle')} labels={tr.trend.points.map((p) => labels.short(p.key, bucket))}
                 long={tr.trend.points.map((p) => labels.long(p.key, bucket))} series={response.filter((s) => !hidden.has(s.key))}
                 integer={false} format={(v) => t('minutesValue', { value: format.number(v ?? 0, { maximumFractionDigits: 1 }) })}
@@ -98,24 +102,24 @@ export function ConversationsTab() {
         </InsightCard>
         <InsightCard span={4} title={t('openTitle')} sub={t('openSub')}>
           <Loadable loading={trends.loading} error={trends.error} onRetry={trends.retry} height="h-40">
-            <DonutWithKey donut={
+            {quiet ? empty : <DonutWithKey donut={
               <Donut label={t('openTitle')} format={n} centre={rate(totals) == null ? '–' : `${Math.round(rate(totals)!)}%`} sub={t('closedWord')}
                 segments={[{ key: 'closed', name: t('closed'), color: CHART_COLORS.primary, value: closed }, { key: 'open', name: t('open'), color: CHART_COLORS.secondary, value: Math.max(0, open) }]} />
             }>
               <KeyRow color={CHART_COLORS.primary} name={t('closed')} value={n(closed)} />
               <KeyRow color={CHART_COLORS.secondary} name={t('open')} value={n(Math.max(0, open))} />
-            </DonutWithKey>
+            </DonutWithKey>}
           </Loadable>
         </InsightCard>
         <InsightCard span={6} title={t('spreadTitle')} sub={t('spreadSub')}>
           <Loadable loading={trends.loading} error={trends.error} onRetry={trends.retry} height="h-[200px]">
-            {tr && <XYChart type="bars" height={200} label={t('spreadTitle')} labels={spreadLabels}
+            {quiet ? empty : tr && <XYChart type="bars" height={200} label={t('spreadTitle')} labels={spreadLabels}
               series={[{ key: 'n', name: t('conversations'), color: CHART_COLORS.primary, values: tr.trend.resolutionSpread }]} format={(v) => n(v ?? 0)} />}
           </Loadable>
         </InsightCard>
         <InsightCard span={6} title={t('channelTitle')} sub={t('channelSub')}>
           <Loadable loading={trends.loading} error={trends.error} onRetry={trends.retry} height="h-[200px]">
-            {tr && <XYChart type="bars" height={200} label={t('channelTitle')} labels={perChannel.map((c) => tc(c.key as 'whatsapp' | 'instagram'))}
+            {quiet ? empty : tr && <XYChart type="bars" height={200} label={t('channelTitle')} labels={perChannel.map((c) => tc(c.key as 'whatsapp' | 'instagram'))}
               series={[
                 { key: 'new', name: t('cols.new'), color: CHART_COLORS.primary, values: perChannel.map((c) => c.newC) },
                 { key: 'resolved', name: t('cols.resolved'), color: CHART_COLORS.secondary, values: perChannel.map((c) => c.resolved) },
@@ -124,14 +128,14 @@ export function ConversationsTab() {
         </InsightCard>
         <InsightCard title={t('labelTitle')} sub={t('labelSub')}>
           <Loadable loading={trends.loading} error={trends.error} onRetry={trends.retry} height="h-24">
-            <BarList label={t('labelTitle')} rows={labelRows} />
+            {quiet || !labelRows.length ? empty : <BarList label={t('labelTitle')} rows={labelRows} />}
           </Loadable>
         </InsightCard>
         <InsightCard title={t('breakdownTitle', { bucket: word.toLowerCase() })} sub={t('breakdownSub')}
           tools={<Button size="sm" variant="outline" onClick={exportRows} disabled={!rows.length}><Download aria-hidden />{t('exportCsv')}</Button>}>
           <Loadable loading={trends.loading} error={trends.error} onRetry={trends.retry}>
-            <SortableTable caption={t('breakdownTitle', { bucket: word.toLowerCase() })} columns={columns} rows={rows} rowKey={(r) => r.key}
-              initial={{ key: 'index', dir: 1 }} limit={all ? undefined : 10} />
+            {quiet ? empty : <SortableTable caption={t('breakdownTitle', { bucket: word.toLowerCase() })} columns={columns} rows={rows} rowKey={(r) => r.key}
+              initial={{ key: 'index', dir: 1 }} limit={all ? undefined : 10} />}
             {rows.length > 10 && (
               <div className="mt-3 flex justify-center">
                 <Button size="sm" variant="ghost" onClick={() => setAll((v) => !v)} aria-expanded={all}>

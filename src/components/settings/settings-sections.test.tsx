@@ -53,17 +53,20 @@ describe('settings sections per channel', () => {
 describe('SettingsRail', () => {
   it('lists the groups and one entry per channel (ManyChat\'s rail), with no Overview entry', () => {
     const html = render();
-    for (const group of ['you', 'workspace', 'billing', 'inbox', 'channels', 'automation', 'extensions']) expect(html).toContain(`Settings.groups.${group}`);
+    for (const group of ['you', 'workspace', 'channels', 'inbox', 'shop', 'connections']) expect(html).toContain(`Settings.groups.${group}`);
+    for (const group of ['billing', 'automation', 'extensions']) expect(html).not.toContain(`Settings.groups.${group}`);
     // Templates is one screen under Campaigns; Settings no longer lists a copy.
     expect(html).not.toContain('Settings.sections.templates');
     expect(html).not.toContain('Settings.sections.overview');
-    for (const section of ['whatsapp', 'instagram', 'workspace', 'integrations', 'audit-log', 'inbox', 'assignment', 'quick-replies']) expect(html).toContain(`Settings.sections.${section}`);
+    for (const section of ['whatsapp', 'instagram', 'workspace', 'integrations', 'payments', 'audit-log', 'inbox', 'assignment', 'quick-replies', 'media', 'deals',
+      'conversion-events', 'shop-store', 'shop-selling', 'shop-customers', 'shop-other']) expect(html).toContain(`Settings.sections.${section}`);
     // No Appearance or "All channels" page any more.
     expect(html).not.toContain('Settings.sections.appearance');
     expect(html).not.toContain('Settings.sections.channels');
-    // Payments and Meetings & shipping are cards in Integrations now.
-    expect(html).not.toContain('Settings.sections.payments');
+    // Meetings & shipping and the Meta ad account are cards in Integrations; Fields & tags lives in Contacts.
     expect(html).not.toContain('Settings.sections.connections');
+    expect(html).not.toContain('Settings.sections.ads');
+    expect(html).not.toContain('Settings.sections.fields');
   });
 
   it('keeps both channel pages in the rail when one is off, so it can be switched back on', () => {
@@ -86,7 +89,7 @@ describe('SettingsRail', () => {
   it('marks the active entry, and sections with unsaved changes', () => {
     const html = renderToStaticMarkup(
       <NextIntlClientProvider locale="en" messages={{}} onError={() => {}} getMessageFallback={({ namespace, key }) => `${namespace}.${key}`}>
-        <SettingsRail active={railSection('payments')} onSelect={() => {}} unsaved={new Set(['workspace'])} />
+        <SettingsRail active={railSection('ads')} onSelect={() => {}} unsaved={new Set(['workspace'])} />
       </NextIntlClientProvider>,
     );
     const current = html.split('<button').find((button) => button.includes('aria-current="page"')) ?? '';
@@ -99,11 +102,24 @@ describe('redesign sections', () => {
   it('opens old links inside their new home and keeps every old tab value valid', () => {
     expect(railSection('whatsapp')).toBe('whatsapp');
     expect(railSection('instagram')).toBe('instagram');
-    expect(railSection('payments')).toBe('integrations');
+    expect(railSection('payments')).toBe('payments');
     expect(railSection('connections')).toBe('integrations');
+    expect(railSection('ads')).toBe('integrations');
     expect(railSection('api')).toBe('api');
-    for (const tab of ['payments', 'connections', 'api', 'members', 'workspace', 'integrations', 'audit-log', 'inbox', 'assignment'])
+    for (const tab of ['payments', 'connections', 'ads', 'deals', 'media', 'api', 'members', 'workspace', 'integrations', 'audit-log', 'inbox', 'assignment', 'shop-store'])
       expect(resolveSection(tab)).toBe(tab);
+  });
+
+  it('sends Fields & tags (and the old Tags and Custom fields tabs) to Contacts', () => {
+    for (const tab of ['fields', 'tags', 'custom-fields']) expect(resolveSection(tab)).toBe('fields');
+    expect(SECTION_META.fields.href).toBe('/contacts/tags');
+    expect(isRailSection('fields')).toBe(false);
+  });
+
+  it('names Deals & currency Currency and Payments Payment providers', () => {
+    expect(SECTION_META.deals.label).toBe('Currency');
+    expect(SECTION_META.payments.label).toBe('Payment providers');
+    expect(SECTION_META.media.group).toBe('workspace');
   });
 
   it('sends Templates to the one Campaigns screen instead of a Settings copy', () => {

@@ -8,8 +8,8 @@
  * `section` is the settings `?tab=` the entry opens ('ai' is the admin-only AI
  * assistant section); `anchor` is the element id scrolled to inside it. An
  * entry with no section links to a settings screen outside Settings (`href`):
- * the AI page's setup, store settings, booking settings, custom fields. A
- * section that lives on its own page (Templates) links there.
+ * the AI page's setup, booking settings, custom fields. A section that lives
+ * on its own page (Templates, Fields & tags) links there.
  */
 import { SECTION_META, type SettingsSection } from '@/components/settings/settings-sections';
 
@@ -61,11 +61,12 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   section('workspace', 'General', ['workspace', 'name', 'time zone', 'timezone', 'default language', 'business', 'leave workspace', 'delete workspace', 'clone', 'template']),
   setting('workspace-language', 'Default language', 'workspace', ['locale', 'language', 'team language']),
   setting('time-zone', 'Time zone', 'workspace', ['timezone', 'clock', 'region']),
+  setting('workspace-attributes', 'Workspace attributes', 'api', ['variables', 'workspace key', 'secret', 'automation text', 'attributes'], 'workspace-attributes'),
   section('whatsapp', 'WhatsApp', ['phone number', 'waba', 'meta', 'business account', 'cloud api', 'channels', 'turn on', 'turn off']),
   setting('whatsapp-numbers', 'Phone numbers', 'whatsapp', ['number', 'sender', 'phone', 'display name']),
   setting('consent-keywords', 'Opt-out keywords', 'whatsapp', ['stop', 'start', 'unsubscribe', 'opt out', 'opt in'], 'consent-keywords'),
   section('instagram', 'Instagram', ['dm', 'comments', 'meta', 'ig', 'channels', 'turn on', 'turn off']),
-  section('members', 'Team members', ['users', 'invite', 'roles', 'admin', 'agent', 'seats', 'teams']),
+  section('members', 'Team', ['team members', 'users', 'invite', 'roles', 'admin', 'agent', 'seats', 'teams']),
   setting('invite', 'Invite a teammate', 'members', ['add user', 'invite link', 'staff']),
   // Inbox › Working hours is the 'inbox' section (?tab=inbox); its entry is the section itself.
   section('inbox', 'Working hours', ['business hours', 'office hours', 'schedule', 'open', 'closed', 'inbox', 'conversations', 'auto resolve']),
@@ -79,9 +80,9 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   section('media', 'Media library', ['images', 'files', 'uploads', 'pictures', 'video']),
   section('templates', 'Templates', ['message templates', 'hsm', 'approval', 'whatsapp templates']),
   section('quick-replies', 'Quick replies', ['canned responses', 'saved replies', 'shortcuts', 'snippets']),
-  section('fields', 'Fields & tags', ['custom fields', 'tags', 'labels', 'attributes']),
+  section('fields', 'Tags', ['custom fields', 'tags', 'labels', 'fields & tags']),
   section('conversion-events', 'Conversion events', ['goals', 'tracking', 'flows', 'purchase']),
-  section('deals', 'Deals & currency', ['pipeline', 'currency', 'money', 'sales']),
+  section('deals', 'Currency', ['pipeline', 'currency', 'money', 'leads', 'deals']),
   screen('contact-fields', 'Contact fields', '/contacts/fields', ['custom fields', 'contacts', 'attributes', 'properties']),
   section('ai', 'AI assistant', ['ai', 'bot', 'gpt', 'claude', 'gemini', 'auto reply', 'provider', 'api key'], 'edit-settings'),
   screen('ai-setup', 'AI provider and model', '/agents?tab=setup', ['openai', 'anthropic', 'gemini', 'api key', 'model', 'test connection'], 'edit-settings'),
@@ -89,12 +90,16 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   screen('ai-channels', 'Where the AI answers', '/agents?tab=channels', ['auto reply', 'whatsapp numbers', 'instagram accounts', 'agents', 'channels'], 'edit-settings'),
   screen('ai-usage', 'AI usage', '/agents?tab=usage', ['tokens', 'credits', 'budget', 'usage', 'csv'], 'edit-settings'),
   screen('ai-activity', 'AI activity', '/agents?tab=activity', ['activity', 'learnings', 'quality', 'log'], 'edit-settings'),
-  screen('store-settings', 'Store settings', '/commerce/settings', ['shop', 'store', 'checkout', 'shipping', 'delivery', 'tax', 'commerce']),
+  screen('store-settings', 'Store settings', tab('shop-store'), ['shop', 'store', 'checkout', 'shipping', 'delivery', 'tax', 'commerce']),
+  section('shop-store', 'Store', ['shop', 'store name', 'currency', 'tax', 'invoices', 'gst']),
+  section('shop-selling', 'Selling', ['checkout', 'payments', 'cash on delivery', 'cod', 'shipping', 'delivery', 'discounts', 'coupons', 'price rules']),
+  section('shop-customers', 'Customers', ['buyers', 'accounts', 'order messages', 'notifications', 'marketing', 'cart recovery', 'referrals']),
+  section('shop-other', 'Other', ['advanced', 'store', 'shop']),
   screen('booking-settings', 'Booking settings', '/appointments?tab=settings', ['appointments', 'booking link', 'calendar', 'reminders', 'availability']),
   section('integrations', 'Integrations', ['apps', 'connect', 'shopify', 'woocommerce', 'zoom', 'google']),
-  section('payments', 'Payments', ['razorpay', 'stripe', 'upi', 'payment links']),
+  section('payments', 'Payment providers', ['razorpay', 'stripe', 'upi', 'payment links', 'payments']),
   section('connections', 'Meetings & shipping', ['zoom', 'google meet', 'shiprocket', 'delivery', 'courier']),
-  section('ads', 'Ads', ['meta ads', 'facebook ads', 'ad account', 'click to whatsapp']),
+  section('ads', 'Meta ads', ['meta ads', 'facebook ads', 'ad account', 'click to whatsapp', 'conversions api', 'capi']),
   section('api', 'API & webhooks', ['api keys', 'developer', 'webhook', 'integration', 'token']),
   setting('webhooks', 'Webhooks', 'api', ['callback', 'events', 'endpoint'], 'webhooks'),
   section('plan', 'Plan & usage', ['billing', 'subscription', 'upgrade', 'limits', 'usage', 'rate card']),
@@ -112,10 +117,14 @@ export const RELATED_SETTINGS: Partial<Record<SettingsIndexSection, readonly str
   overview: ['workspace', 'whatsapp', 'members'],
   instagram: ['whatsapp', 'quick-replies'],
   media: ['templates', 'quick-replies'],
-  'conversion-events': ['fields', 'deals'],
-  payments: ['integrations', 'store-settings', 'plan'],
+  'conversion-events': ['ads', 'integrations'],
+  payments: ['integrations', 'shop-selling', 'plan'],
   connections: ['integrations', 'booking-settings'],
   ads: ['integrations', 'conversion-events'],
+  'shop-store': ['shop-selling', 'payments', 'deals'],
+  'shop-selling': ['payments', 'shop-store', 'connections'],
+  'shop-customers': ['shop-selling', 'whatsapp'],
+  'shop-other': ['shop-store', 'api'],
   'audit-log': ['members', 'security', 'needs-review'],
   'needs-review': ['audit-log', 'inbox'],
   inbox: ['away-message', 'reply-target', 'assignment', 'quick-replies'],
@@ -129,12 +138,12 @@ export const RELATED_SETTINGS: Partial<Record<SettingsIndexSection, readonly str
   profile: ['language', 'accent-color', 'security'],
   workspace: ['inbox', 'members', 'deals'],
   integrations: ['payments', 'connections', 'api'],
-  api: ['webhooks', 'integrations', 'audit-log'],
+  api: ['webhooks', 'workspace-attributes', 'integrations', 'audit-log'],
   plan: ['invoices', 'billing-details', 'members'],
   invoices: ['billing-details', 'plan'],
   'billing-details': ['invoices', 'plan'],
   fields: ['contact-fields', 'conversion-events', 'deals'],
-  deals: ['fields', 'payments'],
+  deals: ['workspace', 'payments'],
   security: ['privacy', 'audit-log'],
   privacy: ['security', 'members'],
 };

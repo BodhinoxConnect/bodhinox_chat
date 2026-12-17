@@ -2,14 +2,14 @@
 
 /**
  * Heading and filters of the analytics tabs: the tab's title, the range
- * (Today, 7, 30 or 90 days, a calendar period, or custom dates picked in a
- * validated dialog), the channel menu and the WhatsApp number filter, then a
- * caption naming the range shown and what it is compared with.
+ * (Today, 7, 30 or 90 days as one switch, then one menu for a calendar period
+ * or custom dates picked in a validated dialog), the channel menu and the
+ * WhatsApp number filter, then a caption naming the range shown and what it
+ * is compared with.
  */
 
 import { useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { CalendarDays } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
@@ -24,6 +24,8 @@ import { useAnalyticsFilters } from './context';
 
 const QUICK: Exclude<Preset, 'custom'>[] = ['today', '7d', '30d', '90d'];
 const CALENDAR: Exclude<Preset, 'custom'>[] = ['this_week', 'last_week', 'this_month', 'last_month'];
+/** The period menu's item that opens the custom dates dialog (it never becomes the menu's value). */
+const PICK_DATES = '__pick_dates';
 /** Presets whose range ends today (so the shown end day is the workspace's today). */
 const ENDS_TODAY = new Set(['today', '7d', '30d', '90d', 'this_week', 'this_month']);
 export type AnalyticsTab = 'overview' | 'conversations' | 'team' | 'campaigns';
@@ -103,7 +105,9 @@ export function AnalyticsHeader() {
   const customLabel = custom && range.from && range.to ? (range.from === range.to ? day(range.from) : `${day(range.from)} – ${day(range.to)}`) : tr('custom');
   const today = shown?.range.endDay && ENDS_TODAY.has(shown.range.preset ?? '') ? shown.range.endDay : browserToday();
 
-  const calendarPick = CALENDAR.includes(range.preset as (typeof CALENDAR)[number]) ? range.preset : NONE;
+  // One menu for the longer periods: a calendar period, or custom dates (the dialog). Custom dates show as the
+  // menu's value; "Custom dates" stays in the list so they can be changed again.
+  const periodPick = custom ? 'custom' : CALENDAR.includes(range.preset as (typeof CALENDAR)[number]) ? range.preset : NONE;
 
   return (
     <div className="space-y-3" data-support-area="analytics.header">
@@ -115,21 +119,19 @@ export function AnalyticsHeader() {
           options={QUICK.map((preset) => ({ value: preset, label: tr(preset) }))}
           className="w-full min-[761px]:w-auto"
         />
-        <Button type="button" variant="outline" aria-pressed={custom} aria-haspopup="dialog" onClick={() => setCustomOpen(true)}
-          className={`min-h-11 sm:min-h-9 ${custom ? 'border-primary text-foreground' : ''}`}>
-          <CalendarDays aria-hidden />
-          {customLabel}
-        </Button>
-        <Select value={calendarPick} onValueChange={(v) => {
+        <Select value={periodPick} onValueChange={(v) => {
+          if (v === PICK_DATES) { setCustomOpen(true); return; }
           const preset = v as (typeof CALENDAR)[number];
           if (CALENDAR.includes(preset)) setRange({ preset });
         }}>
-          <SelectTrigger aria-label={tr('calendarLabel')} className={filterTrigger}>
-            <SelectValue>{(v: string) => (v === NONE ? tr('calendar') : tr(v as (typeof CALENDAR)[number]))}</SelectValue>
+          <SelectTrigger aria-label={tr('calendarLabel')} className={`${filterTrigger} ${custom ? 'border-primary text-foreground' : ''}`}>
+            <SelectValue>{(v: string) => (v === NONE ? tr('calendar') : v === 'custom' ? customLabel : tr(v as (typeof CALENDAR)[number]))}</SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={NONE}>{tr('calendar')}</SelectItem>
             {CALENDAR.map((preset) => <SelectItem key={preset} value={preset}>{tr(preset)}</SelectItem>)}
+            {custom && <SelectItem value="custom">{customLabel}</SelectItem>}
+            <SelectItem value={PICK_DATES}>{t('custom.title')}</SelectItem>
           </SelectContent>
         </Select>
         <Select value={channel || NONE} onValueChange={(v) => setChannel(!v || v === NONE ? '' : (v as typeof channel))}>

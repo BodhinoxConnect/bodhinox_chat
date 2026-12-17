@@ -47,7 +47,8 @@ test.describe('static lists, tag categories and workspace attributes', () => {
   test('an admin saves a secret workspace attribute that is never shown again', async ({ page }) => {
     const key = `e2e_${fixtures().runId.replace(/[^a-z0-9]/gi, '').toLowerCase()}`.slice(0, 40);
     await login(page, fixtures().users.admin);
-    await page.goto('/settings?tab=fields');
+    // Workspace attributes moved from Fields & tags to Settings › API & webhooks.
+    await page.goto('/settings?tab=api');
 
     await page.getByRole('button', { name: 'Add attribute' }).click();
     await page.getByLabel('Key', { exact: true }).fill(key);
@@ -67,7 +68,7 @@ test.describe('static lists, tag categories and workspace attributes', () => {
 
   test('an agent does not see the workspace attributes card', async ({ page }) => {
     await login(page, fixtures().users.agent);
-    await page.goto('/settings?tab=fields');
+    await page.goto('/settings?tab=api');
     await expect(page.getByText('Workspace attributes')).toHaveCount(0);
   });
 });

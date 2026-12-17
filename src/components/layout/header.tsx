@@ -89,9 +89,10 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
       {hasHeaderSlot(pathname) ? <HeaderSlot /> : !showMenuToggle && !tabsLeft && <SectionTabs placement="toolbar" />}
 
       <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
-        {/* Inbox pages have their own search in the list toolbar; Cmd/Ctrl+K still opens this one. */}
         {withActions && <HeaderActions />}
-        <PageSearch hideTrigger={hasHeaderSlot(pathname) || withActions ? true : showMenuToggle ? 'desktop' : false} />
+        {/* Search sits just left of the bell on every desktop page. On phones the Inbox and the Automation lists
+            keep the room for their own search box; Cmd/Ctrl+K opens this one everywhere. */}
+        <PageSearch hideTrigger={showMenuToggle ? 'desktop' : hasHeaderSlot(pathname) || withActions ? 'mobile' : false} />
         <NotificationsBell
           ariaLabel={unreadNotifications ? t('notificationsUnread', { count: unreadNotifications }) : t('notifications')}
           title={t('notifications')}

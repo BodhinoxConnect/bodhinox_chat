@@ -5905,12 +5905,12 @@
       "templates": "Plantillas",
       "quick-replies": "Respuestas rápidas",
       "fields": "Campos y etiquetas",
-      "deals": "Leads y moneda",
-      "members": "Miembros del equipo",
+      "deals": "Moneda",
+      "members": "Equipo",
       "api": "API y webhooks",
       "inbox": "Horario de atención",
       "plan": "Plan y uso",
-      "payments": "Pagos",
+      "payments": "Proveedores de pago",
       "notifications": "Notificaciones",
       "media": "Biblioteca de medios",
       "ads": "Anuncios",
@@ -5923,7 +5923,11 @@
       "audit-log": "Registro de auditoría",
       "assignment": "Asignación de chats",
       "invoices": "Facturas",
-      "billing-details": "Datos de facturación"
+      "billing-details": "Datos de facturación",
+      "shop-store": "Tienda",
+      "shop-selling": "Ventas",
+      "shop-customers": "Clientes",
+      "shop-other": "Otros"
     },
     "groups": {
       "account": "Cuenta",
@@ -5933,7 +5937,9 @@
       "inbox": "Bandeja de entrada",
       "channels": "Canales",
       "automation": "Automatización",
-      "extensions": "Extensiones"
+      "extensions": "Extensiones",
+      "shop": "Tienda",
+      "connections": "Conexiones"
     },
     "profile": {
       "title": "Tu perfil",
@@ -7495,7 +7501,8 @@
       "copyFailed": "No se pudo copiar el ID del modelo.",
       "noMatches": "Ningún modelo coincide.",
       "showing": "Se muestran {shown} de {total}. Busca para acotar la lista."
-    }
+    },
+    "paymentsDescription": "Conecta un proveedor para cobrar en los chats y en tu tienda."
   },
   "SignupPage": {
     "passwordsMismatch": "Las contraseñas no coinciden",
@@ -15809,7 +15816,7 @@
       "addGroup": "Añadir grupo"
     },
     "insights": {
-      "title": "Informes de la tienda",
+      "title": "Tienda",
       "description": "Ventas, GST y valor del inventario de tu tienda en línea. Los importes son netos de reembolsos.",
       "adminOnly": "Solo los administradores del espacio de trabajo pueden ver los informes de la tienda.",
       "range": {
@@ -17459,7 +17466,7 @@
       "custom": "Personalizado",
       "from": "Desde",
       "to": "Hasta",
-      "apply": "Aplicar",
+      "apply": "Listo",
       "maxDays": "Hasta 366 días. Las fechas usan la zona horaria de tu espacio de trabajo.",
       "this_week": "Esta semana",
       "last_week": "Semana pasada",
@@ -18210,6 +18217,10 @@
         "adminsOnly": "Solo propietarios y administradores pueden recibir informes. Cada uno se vuelve a comprobar al enviar el informe.",
         "stopSending": "Dejar de enviar",
         "saveSchedule": "Guardar programación"
+      },
+      "empty": {
+        "title": "No hay conversaciones en este periodo",
+        "text": "Elige un periodo más largo u otro canal. Los chats nuevos aparecen aquí."
       }
     },
     "openRecords": "Abrir {name}",
@@ -25281,13 +25292,13 @@
       "notifications": "Notificaciones",
       "quiet-hours": "Horas de silencio",
       "privacy": "Privacidad y acceso",
-      "workspace": "Espacio de trabajo",
+      "workspace": "General",
       "workspace-language": "Idioma predeterminado",
       "time-zone": "Zona horaria",
       "whatsapp": "WhatsApp",
       "whatsapp-numbers": "Números de teléfono",
       "instagram": "Instagram",
-      "members": "Miembros del equipo",
+      "members": "Equipo",
       "invite": "Invitar a un compañero",
       "inbox": "Horario de atención",
       "away-message": "Mensaje de ausencia",
@@ -25299,9 +25310,9 @@
       "media": "Biblioteca de medios",
       "templates": "Plantillas",
       "quick-replies": "Respuestas rápidas",
-      "fields": "Campos y etiquetas",
+      "fields": "Etiquetas",
       "conversion-events": "Eventos de conversión",
-      "deals": "Leads y moneda",
+      "deals": "Moneda",
       "ai": "Asistente de IA",
       "ai-setup": "Proveedor y modelo de IA",
       "ai-knowledge": "Conocimiento de la IA",
@@ -25309,22 +25320,27 @@
       "ai-activity": "Actividad de la IA",
       "ai-usage": "Uso de la IA",
       "integrations": "Integraciones",
-      "payments": "Pagos",
+      "payments": "Proveedores de pago",
       "connections": "Reuniones y envíos",
-      "ads": "Anuncios",
+      "ads": "Anuncios de Meta",
       "api": "API y webhooks",
       "webhooks": "Webhooks",
       "plan": "Plan y uso",
       "audit-log": "Registro de auditoría",
       "contact-fields": "Campos de contacto",
-      "store-settings": "Ajustes de la tienda",
+      "store-settings": "Configuración de la tienda",
       "booking-settings": "Ajustes de reservas",
       "needs-review": "Por revisar",
       "consent-keywords": "Palabras de baja",
       "assignment-mode": "Modo de asignación",
       "accent-color": "Color de acento",
       "invoices": "Facturas",
-      "billing-details": "Datos de facturación"
+      "billing-details": "Datos de facturación",
+      "shop-store": "Tienda",
+      "shop-selling": "Ventas",
+      "shop-customers": "Clientes",
+      "shop-other": "Otros",
+      "workspace-attributes": "Atributos del espacio de trabajo"
     }
   },
   "Workspaces": {

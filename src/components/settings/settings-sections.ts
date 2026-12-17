@@ -25,6 +25,10 @@ import {
   Plug,
   ScrollText,
   Receipt,
+  Store,
+  ShoppingCart,
+  Users,
+  SlidersHorizontal,
 } from 'lucide-react';
 import type { Channel } from '@/types';
 
@@ -68,6 +72,11 @@ export const SETTINGS_SECTIONS = [
   'ads',
   'api',
   'audit-log',
+  // Settings › Shop: the store settings groups (Store, Selling, Customers, Other), mounted from /commerce/settings.
+  'shop-store',
+  'shop-selling',
+  'shop-customers',
+  'shop-other',
 ] as const;
 
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
@@ -76,15 +85,17 @@ export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 export const DEFAULT_SECTION: SettingsSection = 'workspace';
 
 /**
- * Rail grouping, ManyChat's way: `you` is the signed-in member's own settings, `workspace` the
- * shared setup (General, Notifications, Team members, Audit log), then Billing, Inbox (Working hours,
- * Chat assignment, Quick replies), Channels (one entry per channel), Automation and Extensions. `top` is the Overview, which the rail no longer lists.
+ * Rail grouping (redesign plan, section 9): `you` is the signed-in member's own settings, `workspace` the
+ * shared setup (General, Team, Notifications, Currency, billing, Audit log, Media library), then Channels
+ * (one entry per channel), Inbox (Working hours, Chat assignment, Quick replies), Shop (the store settings
+ * groups) and Connections (Integrations, Payment providers, API and webhooks, Conversion events). `top` is
+ * the Overview, which the rail no longer lists.
  */
 export interface SectionMeta {
   id: SettingsSection;
   label: string;
   icon: LucideIcon;
-  group: 'top' | 'you' | 'workspace' | 'billing' | 'inbox' | 'channels' | 'automation' | 'extensions';
+  group: 'top' | 'you' | 'workspace' | 'channels' | 'inbox' | 'shop' | 'connections';
   /**
    * Shown inside another section rather than as its own rail entry (the
    * redesign's one Channels and one Integrations section). Its `?tab=` still
@@ -134,13 +145,13 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
   instagram: { id: 'instagram', label: 'Instagram', icon: AtSign, group: 'channels' },
   inbox: { id: 'inbox', label: 'Working hours', icon: Inbox, group: 'inbox' },
   assignment: { id: 'assignment', label: 'Chat assignment', icon: Route, group: 'inbox' },
-  media: { id: 'media', label: 'Media library', icon: Images, group: 'automation' },
+  media: { id: 'media', label: 'Media library', icon: Images, group: 'workspace' },
   // One Templates screen: Campaigns > Templates (/templates).
   templates: {
     id: 'templates',
     label: 'Templates',
     icon: FileText,
-    group: 'automation',
+    group: 'channels',
     href: '/templates',
   },
   'quick-replies': {
@@ -149,35 +160,55 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
     icon: Zap,
     group: 'inbox',
   },
+  // Tags and custom fields live in Contacts; an old ?tab=fields (or tags) link opens Contacts › Tags.
   fields: {
     id: 'fields',
     label: 'Fields & tags',
     icon: Tags,
-    group: 'automation',
+    group: 'workspace',
+    href: '/contacts/tags',
   },
-  'conversion-events': { id: 'conversion-events', label: 'Conversion events', icon: Target, group: 'automation' },
+  'conversion-events': { id: 'conversion-events', label: 'Conversion events', icon: Target, group: 'connections' },
+  // The id stays 'deals' so old links work; the rail calls it Currency.
   deals: {
     id: 'deals',
-    label: 'Deals & currency',
+    label: 'Currency',
     icon: Coins,
-    group: 'automation',
+    group: 'workspace',
   },
   members: {
     id: 'members',
-    label: 'Team members',
+    label: 'Team',
     icon: UsersRound,
     group: 'workspace',
   },
-  integrations: { id: 'integrations', label: 'Integrations', icon: Plug, group: 'extensions' },
-  payments: { id: 'payments', label: 'Payments', icon: CreditCard, group: 'extensions', parent: 'integrations' },
-  connections: { id: 'connections', label: 'Meetings & shipping', icon: Truck, group: 'extensions', parent: 'integrations' },
-  ads: { id: 'ads', label: 'Ads', icon: Megaphone, group: 'extensions' },
-  api: { id: 'api', label: 'API & webhooks', icon: KeyRound, group: 'extensions' },
-  plan: { id: 'plan', label: 'Plan & usage', icon: Gauge, group: 'billing' },
-  invoices: { id: 'invoices', label: 'Invoices', icon: Receipt, group: 'billing' },
-  'billing-details': { id: 'billing-details', label: 'Billing details', icon: Building2, group: 'billing' },
+  integrations: { id: 'integrations', label: 'Integrations', icon: Plug, group: 'connections' },
+  payments: { id: 'payments', label: 'Payment providers', icon: CreditCard, group: 'connections' },
+  connections: { id: 'connections', label: 'Meetings & shipping', icon: Truck, group: 'connections', parent: 'integrations' },
+  // The Meta ad account card is one of the Integrations (its connect flow lives only here); ?tab=ads opens it there.
+  ads: { id: 'ads', label: 'Ads', icon: Megaphone, group: 'connections', parent: 'integrations' },
+  api: { id: 'api', label: 'API & webhooks', icon: KeyRound, group: 'connections' },
+  plan: { id: 'plan', label: 'Plan & usage', icon: Gauge, group: 'workspace' },
+  invoices: { id: 'invoices', label: 'Invoices', icon: Receipt, group: 'workspace' },
+  'billing-details': { id: 'billing-details', label: 'Billing details', icon: Building2, group: 'workspace' },
   'audit-log': { id: 'audit-log', label: 'Audit log', icon: ScrollText, group: 'workspace' },
+  'shop-store': { id: 'shop-store', label: 'Store', icon: Store, group: 'shop' },
+  'shop-selling': { id: 'shop-selling', label: 'Selling', icon: ShoppingCart, group: 'shop' },
+  'shop-customers': { id: 'shop-customers', label: 'Customers', icon: Users, group: 'shop' },
+  'shop-other': { id: 'shop-other', label: 'Other', icon: SlidersHorizontal, group: 'shop' },
 };
+
+/** The Shop rail entries and the store settings group each one shows. */
+export const SHOP_SECTIONS = {
+  'shop-store': 'store',
+  'shop-selling': 'selling',
+  'shop-customers': 'customers',
+  'shop-other': 'other',
+} as const satisfies Partial<Record<SettingsSection, string>>;
+export type ShopSection = keyof typeof SHOP_SECTIONS;
+export function isShopSection(section: string): section is ShopSection {
+  return section in SHOP_SECTIONS;
+}
 
 /** The rail, top to bottom: each group's heading (`Settings.groups.<group>`) and its entries in order. */
 export const RAIL_GROUPS: {
@@ -185,12 +216,11 @@ export const RAIL_GROUPS: {
   sections: readonly SettingsSection[];
 }[] = [
   { group: 'you', sections: ['profile', 'security', 'privacy'] },
-  { group: 'workspace', sections: ['workspace', 'notifications', 'members', 'audit-log'] },
-  { group: 'billing', sections: ['plan', 'invoices', 'billing-details'] },
-  { group: 'inbox', sections: ['inbox', 'assignment', 'quick-replies'] },
+  { group: 'workspace', sections: ['workspace', 'members', 'notifications', 'deals', 'plan', 'invoices', 'billing-details', 'audit-log', 'media'] },
   { group: 'channels', sections: ['whatsapp', 'instagram'] },
-  { group: 'automation', sections: ['fields', 'conversion-events', 'deals', 'media'] },
-  { group: 'extensions', sections: ['integrations', 'ads', 'api'] },
+  { group: 'inbox', sections: ['inbox', 'assignment', 'quick-replies'] },
+  { group: 'shop', sections: ['shop-store', 'shop-selling', 'shop-customers', 'shop-other'] },
+  { group: 'connections', sections: ['integrations', 'payments', 'api', 'conversion-events'] },
 ];
 
 /** The rail entry that shows a section: its parent, or itself. */

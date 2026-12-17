@@ -28,7 +28,7 @@ import { cn } from '@/lib/utils';
 import { CHART_COLORS, Donut, DonutWithKey, Heatmap, KeyRow, Legend, XYChart } from './charts';
 import { useAnalyticsFilters } from './context';
 import { useBucketLabels, useDelta, useHourLabel } from './format';
-import { Grid, InsightCard, Loadable, StatRow } from './parts';
+import { Empty, Grid, InsightCard, Loadable, StatRow } from './parts';
 import { MoreMetrics, PipelineAndActivity } from './workspace-widgets';
 
 export interface TrendsResponse {
@@ -55,6 +55,7 @@ export function useConversationReports() {
 
 export function OverviewTab() {
   const t = useTranslations('Analytics.insights.overview');
+  const te = useTranslations('Analytics.insights.empty');
   const tc = useTranslations('Analytics.channel');
   const format = useFormatter();
   const duration = useDuration();
@@ -88,6 +89,8 @@ export function OverviewTab() {
   const splitSum = split.reduce((a, s) => a + s.value, 0);
   const hours = tr?.trend.hours ?? [];
   const busiest = hours.length ? hours.indexOf(Math.max(...hours)) : 0;
+  // A period with no conversations and no messages: the charts say so instead of drawing flat lines.
+  const quiet = !!tr && tr.trend.totals.newC === 0 && tr.trend.totals.msgs === 0;
   const pick = (key: string) => setChannel(channel === key ? '' : (key as 'whatsapp' | 'instagram'));
 
   return (
@@ -98,7 +101,7 @@ export function OverviewTab() {
         <InsightCard span={8} title={t('trendTitle')} sub={t('trendSub', { bucket: labels.word(bucket).toLowerCase() })}
           tools={series.length > 0 && <Legend series={series} hidden={hidden} onToggle={(k) => setHidden((h) => { const next = new Set(h); if (next.has(k)) next.delete(k); else next.add(k); return next; })} />}>
           <Loadable loading={trends.loading} error={trends.error} onRetry={trends.retry} height="h-[250px]">
-            {tr && (
+            {quiet ? <Empty title={te('title')} text={te('text')} /> : tr && (
               <XYChart label={t('trendTitle')} height={250} labels={tr.trend.points.map((p) => labels.short(p.key, bucket))}
                 long={tr.trend.points.map((p) => labels.long(p.key, bucket))} series={series.filter((s) => !hidden.has(s.key))}
                 format={(v) => n(v ?? 0)} />
@@ -112,12 +115,12 @@ export function OverviewTab() {
         </InsightCard>
         <InsightCard span={4} title={t('splitTitle')} sub={t('splitSub')}>
           <Loadable loading={trends.loading} error={trends.error} onRetry={trends.retry} height="h-40">
-            <DonutWithKey donut={<Donut label={t('splitTitle')} segments={split} centre={n(splitSum)} sub={t('conversations')} format={n} onPick={pick} />}>
+            {splitSum === 0 && tr ? <Empty title={te('title')} text={te('text')} /> : <DonutWithKey donut={<Donut label={t('splitTitle')} segments={split} centre={n(splitSum)} sub={t('conversations')} format={n} onPick={pick} />}>
               {split.map((s) => (
                 <KeyRow key={s.key} color={s.color} name={s.name} value={n(s.value)} share={splitSum ? `${Math.round((s.value / splitSum) * 100)}%` : '0%'}
                   pressed={channel === s.key} onClick={() => pick(s.key)} />
               ))}
-            </DonutWithKey>
+            </DonutWithKey>}
           </Loadable>
         </InsightCard>
         <InsightCard span={8} title={t('busiestTitle')}

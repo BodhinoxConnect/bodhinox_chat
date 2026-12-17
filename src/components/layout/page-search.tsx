@@ -90,9 +90,9 @@ function Group({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** `hideTrigger`: the page has its own search box (the inbox), or "desktop" where its bar needs the
- *  room (the flow editor); Cmd/Ctrl+K still opens this one. */
-export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean | 'desktop' } = {}) {
+/** `hideTrigger`: "mobile" on phones where the page has its own search box (the inbox, the Automation lists),
+ *  "desktop" where its bar needs the room (the flow editor); Cmd/Ctrl+K still opens this one. */
+export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean | 'desktop' | 'mobile' } = {}) {
   const t = useTranslations('PageSearch');
   const plan = usePlan();
   const locked = (href: string) => {
@@ -148,13 +148,13 @@ export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean | 'd
       <DialogTrigger
         className={cn(
           'border-border bg-muted/70 text-muted-foreground hover:bg-muted flex h-9 pointer-coarse:h-11 items-center gap-2 rounded-[10px] border px-3 text-xs transition-colors',
-          hideTrigger === 'desktop' ? 'lg:hidden' : hideTrigger && 'hidden'
+          hideTrigger === 'desktop' ? 'lg:hidden' : hideTrigger === 'mobile' ? 'max-lg:hidden' : hideTrigger && 'hidden'
         )}
         aria-label={t('trigger')}
       >
         <Search className="size-3.5" />
         <span className="hidden 2xl:inline">{t('trigger')}</span>
-        <kbd className="border-border ml-5 hidden rounded border px-1.5 py-0.5 text-[9px] font-medium 2xl:inline">
+        <kbd className="border-border ml-5 hidden rounded border px-1.5 py-0.5 text-xs font-medium 2xl:inline">
           ⌘ / Ctrl K
         </kbd>
       </DialogTrigger>

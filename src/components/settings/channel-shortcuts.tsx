@@ -17,7 +17,8 @@ import { SettingsGroup } from './settings-row';
 type Shortcut = { id: string; href: string; icon: ComponentType<{ className?: string }>; label: (t: Labels) => string };
 type Labels = { nav: (key: string) => string; section: (key: string) => string };
 
-const FIELDS: Shortcut = { id: 'fields', href: '/settings?tab=fields', icon: Tags, label: (t) => t.section('fields') };
+// Custom fields live in Contacts (Settings no longer has a Fields & tags page).
+const FIELDS: Shortcut = { id: 'fields', href: '/contacts/fields', icon: Tags, label: (t) => t.nav('customFields') };
 
 /** Each channel's shortcuts, in order (pure data: the links the page shows). */
 export const CHANNEL_SHORTCUTS: Record<Channel, readonly Shortcut[]> = {

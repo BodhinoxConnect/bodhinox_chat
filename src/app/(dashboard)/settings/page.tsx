@@ -14,7 +14,6 @@ import { SettingsOverview } from '@/components/settings/settings-overview';
 import { ProfileForm } from '@/components/settings/profile-form';
 import { SecurityPanel } from '@/components/settings/security-panel';
 import { QuickRepliesManager } from '@/components/settings/quick-replies-manager';
-import { FieldsAndTagsPanel } from '@/components/settings/fields-and-tags-panel';
 import { DealsSettings } from '@/components/settings/deals-settings';
 import { InboxAssignmentPanel, InboxHoursPanel } from '@/components/settings/inbox-settings';
 import { ConversionEventsSettings } from '@/components/settings/conversion-events-settings';
@@ -30,13 +29,15 @@ import { ApiKeysSettings } from '@/components/settings/api-keys-settings';
 import { WebhooksSettings } from '@/components/settings/webhooks-settings';
 import { PlanPanel } from '@/components/settings/plan-panel';
 import { BillingSection } from '@/components/settings/billing/billing-section';
-import { MetaAdsCard } from '@/components/settings/meta-ads-card';
 import { FeatureLocked } from '@/components/billing/feature-locked';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { RateCardEditor } from '@/components/settings/rate-card-editor';
 import { AiAssistantSettings } from '@/components/settings/ai-assistant-settings';
 import { AiQuality } from '@/components/settings/ai-quality';
 import { PrivacySection } from '@/components/settings/privacy/privacy-section';
+import { PaymentsCard } from '@/components/settings/payments-card';
+import { WorkspaceAttributesSettings } from '@/components/settings/workspace-attributes-settings';
+import { StoreSettingsPanel } from '@/components/commerce/settings/store-settings-panel';
 import { NeedsReviewPanel } from '@/components/settings/needs-review-panel';
 import { authFetch } from '@/lib/auth/client';
 import { HelpLink } from '@/components/help/help-link';
@@ -45,6 +46,7 @@ import { SETTINGS_INDEX, type SettingsIndexEntry } from '@/lib/settings/settings
 import {
   hiddenSections,
   railSection,
+  SHOP_SECTIONS,
   resolveSection,
   SECTION_META,
   visibleSection,
@@ -127,6 +129,14 @@ function SettingsPageInner() {
     return set as ReadonlySet<SettingsSection>;
   }, [channels?.enabled, canManageMembers]);
   const section = visibleSection(resolveSection(rawTab), hidden);
+  // Sections that moved out of Settings (Templates, Fields & tags) open their own page; an old
+  // ?tab=custom-fields link opens Contacts › Custom fields.
+  const movedTo = rawTab === 'custom-fields' ? '/contacts/fields' : SECTION_META[section].href;
+  useEffect(() => {
+    if (movedTo) router.replace(movedTo);
+  }, [movedTo, router]);
+  // Settings › Shop: the store's own forms report unsaved edits here, so the rail can ask before leaving.
+  const [shopDirty, setShopDirty] = useState(false);
   // An old link to a chat-assignment card (?tab=inbox#automation-pause) opens Chat assignment,
   // which holds those cards now; the hash is kept so the card scrolls into view.
   useEffect(() => {
@@ -142,7 +152,7 @@ function SettingsPageInner() {
   // state; reload it when leaving a section so the nav and banners agree.
   useEffect(() => () => { void refreshChannels(); }, [section, refreshChannels]);
   const extraItems: RailExtraItem[] = [
-    ...(canEditSettings ? [{ id: AI_SECTION, label: tAi('railLabel'), group: 'automation' as const }] : []),
+    ...(canEditSettings ? [{ id: AI_SECTION, label: tAi('railLabel'), group: 'connections' as const }] : []),
     ...(canManageMembers ? [{ id: REVIEW_SECTION, label: tReview('railLabel'), group: 'inbox' as const,
       badge: reviewCount ? reviewCount : undefined }] : []),
   ];
@@ -152,13 +162,15 @@ function SettingsPageInner() {
   const go = async (next: SettingsSection | ExtraSection): Promise<boolean> => {
     // Leaving a section with unsaved changes drops them; ask first.
     const current = extra ?? section;
-    if (next !== current && unsaved.size > 0
+    if (next !== current && (unsaved.size > 0 || shopDirty)
       && !(await confirm({ title: tLeave('leaveConfirm'), confirmLabel: tLeave('leave'), destructive: true }))) return false;
     // A section that lives on its own page (Templates) opens that page.
     const href = next === AI_SECTION || next === REVIEW_SECTION ? undefined : SECTION_META[next].href;
     if (href) { router.push(href); return true; }
     const params = new URLSearchParams(searchParams.toString());
     params.set('tab', next);
+    // A store section picked in one Shop group does not carry over to another page.
+    params.delete('section');
     router.replace(`/settings?${params.toString()}`, { scroll: false });
     return true;
   };
@@ -218,7 +230,8 @@ function SettingsPageInner() {
     // Campaigns > Templates is the one templates screen (next.config.ts redirects ?tab=templates).
     templates: null,
     'quick-replies': <QuickRepliesManager />,
-    fields: <FieldsAndTagsPanel />,
+    // Fields & tags moved to Contacts; the effect above opens it there.
+    fields: null,
     deals: <DealsSettings />,
     // Inbox › Working hours: hours, the away reply and the reply-time target.
     inbox: <InboxHoursPanel key={accountId} />,
@@ -236,20 +249,23 @@ function SettingsPageInner() {
         {!planAllows(plan, 'api_access') && <FeatureLocked feature="api_access" />}
         <ApiKeysSettings />
         <div id="webhooks" className="scroll-mt-4" data-support-area="settings.api.webhooks"><WebhooksSettings /></div>
+        {/* Workspace attributes ({{workspace.key}} in automation text and webhooks), which lived in Fields & tags. */}
+        {canEditSettings ? <div id="workspace-attributes" className="scroll-mt-4"><WorkspaceAttributesSettings /></div> : null}
       </div>
     ),
     // One Integrations card grid; old Payments and Meetings & shipping links land on their card.
     integrations: <IntegrationsSection onOpenApi={openWebhooks} onOpenSection={select} />,
-    payments: <IntegrationsSection focus="payments" onOpenApi={openWebhooks} onOpenSection={select} />,
-    connections: <IntegrationsSection focus="connections" onOpenApi={openWebhooks} onOpenSection={select} />,
-    'audit-log': planAllows(plan, 'audit_log') ? <AuditLogTable key={accountId} canView={canManageMembers} /> : <FeatureLocked feature="audit_log" />,
-    ads: (
-      <div data-support-area="settings.ads" className="space-y-10">
-        <SettingsPanelHead title={t('sections.ads')} />
-        {!planAllows(plan, 'meta_ads') && <FeatureLocked feature="meta_ads" />}
-        <MetaAdsCard key={accountId} />
+    // Connections › Payment providers: Razorpay and the other payment links providers.
+    payments: (
+      <div data-support-area="settings.payments" key={accountId}>
+        <SettingsPanelHead title={t('sections.payments')} description={t('paymentsDescription')} />
+        <PaymentsCard />
       </div>
     ),
+    connections: <IntegrationsSection focus="connections" onOpenApi={openWebhooks} onOpenSection={select} />,
+    'audit-log': planAllows(plan, 'audit_log') ? <AuditLogTable key={accountId} canView={canManageMembers} /> : <FeatureLocked feature="audit_log" />,
+    // The Meta ad account is one of the Integrations; ?tab=ads opens Integrations at its card.
+    ads: <IntegrationsSection focus="ads" onOpenApi={openWebhooks} onOpenSection={select} />,
     // Billing, like ManyChat's: Plan & usage (Your plan, usage, what's included), Invoices, Billing details.
     plan: (
       <div data-support-area="settings.plan" className="space-y-10" key={accountId}>
@@ -278,7 +294,18 @@ function SettingsPageInner() {
         }} />
       </div>
     ),
+    ...shopPanels(),
   };
+
+  function shopPanels(): Record<keyof typeof SHOP_SECTIONS, ReactNode> {
+    const panel = (id: keyof typeof SHOP_SECTIONS) => (
+      <div key={`${accountId}-${id}`} data-support-area="settings.shop">
+        <SettingsPanelHead title={t(`sections.${id}`)} />
+        <StoreSettingsPanel embedded={{ group: SHOP_SECTIONS[id], onDirtyChange: setShopDirty, onOpenGeneral: () => select('shop-store') }} />
+      </div>
+    );
+    return { 'shop-store': panel('shop-store'), 'shop-selling': panel('shop-selling'), 'shop-customers': panel('shop-customers'), 'shop-other': panel('shop-other') };
+  }
 
   return (
     <div>
