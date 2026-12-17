@@ -28,7 +28,7 @@ async function html(node: React.ReactNode): Promise<string> {
   return new Response(await renderToReadableStream(node)).text();
 }
 const incident = { id: 'i', title: '<b>Slow</b> sends', components: ['whatsapp'], impact: 'degraded', worstImpact: 'degraded', phase: 'investigating',
-  startedAt: '2027-03-10T10:00:00Z', resolvedAt: null, updates: [{ id: 'u', phase: 'investigating', body: '<script>x</script>', createdAt: '2027-03-10T10:05:00Z' }] };
+  startedAt: '2027-03-10T10:00:00Z', resolvedAt: null, updates: [{ id: 'u', phase: 'investigating', impact: 'degraded', components: ['whatsapp'], body: '<script>x</script>', createdAt: '2027-03-10T10:05:00Z' }] };
 const query = { searchParams: Promise.resolve({ t: 'x' }) };
 
 beforeEach(() => {

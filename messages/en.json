@@ -20941,6 +20941,7 @@
       "published": "Incident published.",
       "publishTitle": "Publish this incident?",
       "publishBody": "It shows on the public status page and at the top of every workspace. You cannot edit it afterwards, only post updates.",
+      "saveFirst": "Save or cancel your edits first.",
       "postUpdate": "Post update",
       "post": "Post",
       "updatePosted": "Update posted.",

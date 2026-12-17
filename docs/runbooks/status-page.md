@@ -26,10 +26,10 @@ The console shows the counts for the last update of each incident.
 
 | Count | Meaning | What to do |
 |---|---|---|
-| waiting | Not sent yet | Check the worker ([delayed-jobs.md](delayed-jobs.md)) and the mail server ([provider-outage.md](provider-outage.md)). The send is retried 8 times, further apart each time. If the number still does not go down, the mail server was away too long: post another update, which tries again. |
-| unclear | The mail server did not answer clearly, so the email may have arrived | Nothing. It is never sent again. Post another update if it matters. |
-| failed | Refused three times | Nothing. The other addresses were not held up. |
-| skipped | The page was off, email was not set up, or the post was older than 24 hours | Fix the setting. Later posts are sent; this one is not. |
+| waiting | Not sent yet | Check the worker ([delayed-jobs.md](delayed-jobs.md)) and the mail server ([provider-outage.md](provider-outage.md)). Nothing is sent or used up while the mail server is away or slows us down. The job is tried 8 times, further apart each time. If the number still does not go down, the mail server was away too long: post another update, which tries again. |
+| unclear | The line to the mail server broke during that send, so the email may have arrived | Nothing. It is never sent again. The run stops after one such email and the others wait for the retry. Post another update if it matters. |
+| failed | The mail server refused that address three times | Nothing. The other addresses were not held up. |
+| skipped | The page was off, email was not set up, the post was older than 24 hours, or a newer update of the same incident was emailed and replaced it | For a newer update: nothing, the subscriber gets that one. Otherwise fix the setting. Later posts are sent; this one is not. |
 
 Someone who never got the confirmation email can ask again after ten minutes. The form answers the same for every address, so it never says whether an address is subscribed.
 

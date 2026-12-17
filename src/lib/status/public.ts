@@ -42,7 +42,8 @@ function shared<T>(ttlMs: number, name: string, read: () => Promise<T>) {
 
 interface Row {
   id: string; title: string; components: StatusComponent[]; impact: Impact; worst_impact: Impact | null; phase: Phase;
-  started_at: string; resolved_at: string | null; updates: { id: string; phase: Phase; body: string; created_at: string }[] | null;
+  started_at: string; resolved_at: string | null;
+  updates: { id: string; phase: Phase; impact: Impact; components: StatusComponent[]; body: string; created_at: string }[] | null;
 }
 
 const incidents = shared(15_000, 'incidents', async (): Promise<PublicIncident[]> => {
@@ -50,7 +51,7 @@ const incidents = shared(15_000, 'incidents', async (): Promise<PublicIncident[]
   return row.list.map((r) => ({
     id: r.id, title: r.title, components: r.components, impact: r.impact, worstImpact: r.worst_impact ?? r.impact, phase: r.phase,
     startedAt: r.started_at, resolvedAt: r.resolved_at,
-    updates: (r.updates ?? []).map((u) => ({ id: u.id, phase: u.phase, body: u.body, createdAt: u.created_at })),
+    updates: (r.updates ?? []).map((u) => ({ id: u.id, phase: u.phase, impact: u.impact, components: u.components, body: u.body, createdAt: u.created_at })),
   }));
 });
 const hint = shared(60_000, 'hint', async (): Promise<boolean> => {

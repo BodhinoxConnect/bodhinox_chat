@@ -3,6 +3,7 @@
 // versioned and audited, only the named roles reach anything, subscribing is double opt-in and cannot be repeated quickly, and
 // each incident email goes out once whatever fails on the way.
 import { randomUUID } from 'node:crypto';
+import net from 'node:net';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { disconnectDatabases } from '@/lib/db/prisma';
@@ -14,6 +15,7 @@ import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fi
 import type { PlatformAdmin } from '@/types/platform';
 import type { StatusMail } from './emails';
 import { runStatusNotify, sendStatusConfirmEmail, StatusEmailDeferredError } from './jobs';
+import { componentHistory } from './model';
 import { bannerIncident, healthHint, loadPublicStatus, resetPublicStatusForTests } from './public';
 import { confirm, subscribe, unsubscribe } from './subscribers';
 
@@ -27,7 +29,38 @@ const draft = (over: Partial<IncidentDraft> = {}): IncidentDraft => ({
 });
 const follow = (version: number, over = {}) => ({ version, phase: 'monitoring' as const, impact: 'degraded' as const, components: ['whatsapp' as const], body: 'A fix is in place.', notify: false, ...over });
 const address = (name: string) => `${name}-${tag}@example.test`;
-const smtpError = (code: string) => Object.assign(new Error('smtp said something'), { code });
+const smtpError = (code: string, command = 'CONN', responseCode?: number) => Object.assign(new Error('smtp said something'), { code, command, responseCode });
+
+/** A mail server on a local port that counts the messages handed to it. `drop`: closes the line after the whole message, without a reply. */
+async function smtpServer(mode: 'silent' | 'drop') {
+  let messages = 0;
+  const sockets = new Set<net.Socket>();
+  const server = net.createServer((socket) => {
+    sockets.add(socket);
+    socket.on('error', () => undefined);
+    if (mode === 'silent') return;
+    let data = false, buffer = '';
+    socket.write('220 test\r\n');
+    socket.on('data', (chunk) => {
+      buffer += chunk.toString('latin1');
+      for (;;) {
+        const end = buffer.indexOf(data ? '\r\n.\r\n' : '\r\n');
+        if (end < 0) return;
+        const line = buffer.slice(0, end);
+        buffer = buffer.slice(end + (data ? 5 : 2));
+        if (data) { messages += 1; socket.destroy(); return; }
+        data = /^DATA/i.test(line);
+        socket.write(data ? '354 go\r\n' : /^QUIT/i.test(line) ? '221 bye\r\n' : '250 ok\r\n');
+      }
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return {
+    url: `smtp://127.0.0.1:${(server.address() as net.AddressInfo).port}`,
+    messages: () => messages,
+    close: async () => { for (const s of sockets) s.destroy(); await new Promise((resolve) => server.close(resolve)); },
+  };
+}
 
 const visible = async () => {
   resetPublicStatusForTests();
@@ -57,7 +90,7 @@ describe.skipIf(!databases || !platformUrl)('status page on PostgreSQL', { timeo
   const mails: StatusMail[] = [];
   const send = async (mail: StatusMail) => { mails.push(mail); };
   const notify = (updateId: string, options: Partial<Parameters<typeof runStatusNotify>[2]> = {}) =>
-    runStatusNotify({ updateId }, () => undefined, { jobId: randomUUID(), send, ...options });
+    runStatusNotify({ updateId }, () => undefined, { jobId: randomUUID(), mailer: { send }, ...options });
 
   async function clean() {
     await pool().query("DELETE FROM jobs WHERE type IN ('status.notify','status.confirm_email')");
@@ -96,6 +129,9 @@ describe.skipIf(!databases || !platformUrl)('status page on PostgreSQL', { timeo
     expect(shown).toMatchObject({ phase: 'resolved', impact: 'degraded', worstImpact: 'major_outage', components: ['whatsapp'] });
     expect(shown.updates.map((u) => u.body)).toEqual(['Fixed.', 'A fix is in place.', 'We are looking into it.\nMore soon.']);
     const audit = (await pool().query('SELECT action, target_ref, reason, detail FROM platform_audit_log WHERE admin_email=$1 ORDER BY created_at OFFSET $2', [ops.email, before])).rows;
+    // The part dropped by the second update keeps its outage in the history.
+    expect(componentHistory('api', [shown]).filter((d) => d.impact).map((d) => d.impact)).toContain('major_outage');
+    expect(shown.updates.map((u) => [u.impact, u.components])).toEqual([['degraded', ['whatsapp']], ['degraded', ['whatsapp']], ['major_outage', ['api', 'whatsapp']]]);
     expect(audit.map((r) => r.action)).toEqual(['status_incident.drafted', 'status_incident.edited', 'status_incident.published', 'status_incident.updated', 'status_incident.updated']);
     expect(audit.every((r) => r.target_ref === i.id)).toBe(true);
     expect(JSON.stringify(audit.map((r) => r.detail))).not.toContain('Fixed.');
@@ -201,8 +237,8 @@ describe.skipIf(!databases || !platformUrl)('status page on PostgreSQL', { timeo
     const first = await announce();
     expect(await deliveries(first)).toEqual({});
     expect(await jobsFor('status.notify', 'updateId', first)).toEqual([]);
-    await sendStatusConfirmEmail({ subscriberId: row.id }, { send });
-    await sendStatusConfirmEmail({ subscriberId: row.id }, { send });
+    await sendStatusConfirmEmail({ subscriberId: row.id }, { mailer: { send } });
+    await sendStatusConfirmEmail({ subscriberId: row.id }, { mailer: { send } });
     expect(mails).toHaveLength(1);
     await pool().query("UPDATE status_subscribers SET confirm_requested_at=now()-interval '11 minutes', confirm_claimed_at=now()-interval '11 minutes' WHERE id=$1", [row.id]);
     // The job key carries the second of the request, so a later request needs a later second.
@@ -227,9 +263,9 @@ describe.skipIf(!databases || !platformUrl)('status page on PostgreSQL', { timeo
   it('a confirmation that was surely not delivered is tried again, an unclear one never', async () => {
     await subscribe({ email: address('ben'), locale: 'en' });
     const { id } = await subscriber(address('ben'));
-    await expect(sendStatusConfirmEmail({ subscriberId: id }, { send: async () => { throw smtpError('ECONNECTION'); } })).rejects.toBeInstanceOf(StatusEmailDeferredError);
-    await sendStatusConfirmEmail({ subscriberId: id }, { send: async (m) => { mails.push(m); throw smtpError('ETIMEDOUT'); } });
-    await sendStatusConfirmEmail({ subscriberId: id }, { send });
+    await expect(sendStatusConfirmEmail({ subscriberId: id }, { mailer: { send: async () => { throw smtpError('EAUTH'); } } })).rejects.toBeInstanceOf(StatusEmailDeferredError);
+    await sendStatusConfirmEmail({ subscriberId: id }, { mailer: { send: async (m) => { mails.push(m); throw smtpError('ECONNECTION'); } } });
+    await sendStatusConfirmEmail({ subscriberId: id }, { mailer: { send } });
     expect(mails).toHaveLength(1);
     expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toMatch(/example\.test|smtp said/);
   });
@@ -261,25 +297,108 @@ describe.skipIf(!databases || !platformUrl)('status page on PostgreSQL', { timeo
     expect(Object.values(await deliveries(updateId))).toEqual(Array(5).fill('sent'));
   });
 
-  it('retries a server that is down, gives up on one address after three tries and never repeats an unclear send', async () => {
+  it('a mail server that is down or silent costs nobody anything: every row stays queued, the confirmation too', async () => {
+    await confirmed('a', 'b', 'c');
+    await subscribe({ email: address('new'), locale: 'en' });
+    const { id } = await subscriber(address('new'));
+    const updateId = await announce();
+    const silent = await smtpServer('silent'), closed = await smtpServer('silent');
+    await closed.close();
+    try {
+      // The real transport: nodemailer reports these as ESOCKET and ETIMEDOUT.
+      for (const url of [closed.url, silent.url]) {
+        vi.stubEnv('SMTP_URL', url);
+        await expect(notify(updateId, { mailer: undefined })).rejects.toBeInstanceOf(StatusEmailDeferredError);
+        await expect(sendStatusConfirmEmail({ subscriberId: id })).rejects.toBeInstanceOf(StatusEmailDeferredError);
+        expect(await deliveries(updateId)).toEqual({ a: 'queued', b: 'queued', c: 'queued' });
+        expect((await subscriber(address('new'))).confirm_claimed_at).toBeNull();
+      }
+    } finally { await silent.close(); }
+    await notify(updateId);
+    expect(await deliveries(updateId)).toEqual({ a: 'sent', b: 'sent', c: 'sent' });
+  });
+
+  it('a server that drops the line after the whole message gets that message once, and the run stops there', async () => {
     await confirmed('a');
-    const down = await announce();
-    const failing = { send: async () => { throw smtpError('ECONNECTION'); } };
-    await expect(notify(down, failing)).rejects.toBeInstanceOf(StatusEmailDeferredError);
-    expect(await deliveries(down)).toEqual({ a: 'queued' });
-    await notify(down);
-    expect(await deliveries(down)).toEqual({ a: 'sent' });
+    const one = await announce();
+    const server = await smtpServer('drop');
+    try {
+      vi.stubEnv('SMTP_URL', server.url);
+      await notify(one, { mailer: undefined });
+      expect(await deliveries(one)).toEqual({ a: 'unclear' });
+      await notify(one, { mailer: undefined });
+      expect(server.messages()).toBe(1);
+      await subscribe({ email: address('new'), locale: 'en' });
+      const { id } = await subscriber(address('new'));
+      await sendStatusConfirmEmail({ subscriberId: id });
+      await sendStatusConfirmEmail({ subscriberId: id });
+      expect(server.messages()).toBe(2);
+      await confirmed('b', 'c');
+      const two = await announce();
+      await expect(notify(two, { mailer: undefined })).rejects.toBeInstanceOf(StatusEmailDeferredError);
+      expect(server.messages()).toBe(3);
+      expect(Object.values(await deliveries(two)).sort()).toEqual(['queued', 'queued', 'unclear']);
+    } finally { await server.close(); }
+  });
 
-    const gone = await announce();
-    for (let n = 0; n < 3; n++) await notify(gone, failing).catch(() => undefined);
-    expect(await deliveries(gone)).toEqual({ a: 'failed' });
+  it('a throttled sender or sign-in problem stops the run after one try and never uses up an address', async () => {
+    await confirmed('a', 'b', 'c');
+    const updateId = await announce();
+    const tries: string[] = [];
+    const refuse = (error: Error) => ({ mailer: { send: async (m: StatusMail) => { tries.push(m.to); throw error; } } });
+    const reasons = [smtpError('EENVELOPE', 'MAIL FROM', 454), smtpError('EENVELOPE', 'DATA', 451), smtpError('EENVELOPE', 'RCPT TO', 450), smtpError('EAUTH', 'AUTH PLAIN', 535)];
+    for (const [n, reason] of reasons.entries()) {
+      await expect(notify(updateId, refuse(reason))).rejects.toBeInstanceOf(StatusEmailDeferredError);
+      expect(tries).toHaveLength(n + 1);
+    }
+    // The row put back goes to the end, so each run tried another address.
+    expect(new Set(tries.slice(0, 3)).size).toBe(3);
+    expect((await pool().query('SELECT DISTINCT status, attempts FROM status_deliveries WHERE update_id=$1', [updateId])).rows).toEqual([{ status: 'queued', attempts: 0 }]);
+    await notify(updateId);
+    expect(mails).toHaveLength(3);
+  });
 
-    const unclear = await announce();
-    await notify(unclear, { send: async () => { throw smtpError('ETIMEDOUT'); } });
-    expect(await deliveries(unclear)).toEqual({ a: 'unclear' });
+  it('an update replaced by a newer emailed one is not sent any more, also in the middle of its list', async () => {
+    await confirmed('a', 'b', 'c');
+    const first = await saveIncident(ops, draft());
+    let i = await publishIncident(ops, first.id, { version: first.version, notify: true });
+    const older = i.updates[0].id;
+    i = await postIncidentUpdate(ops, i.id, follow(i.version)); // not emailed: replaces nothing
+    let posted = false;
+    const result = await notify(older, { mailer: { send: async (m) => {
+      mails.push(m);
+      if (!posted) { posted = true; i = await postIncidentUpdate(ops, i.id, follow(i.version, { phase: 'resolved', body: 'Fixed.', notify: true })); }
+    } } });
+    expect(result).toMatchObject({ sent: 1, skipped: 2, more: false });
+    await notify(i.updates[0].id);
+    expect(mails).toHaveLength(4);
+    expect(mails.slice(1).every((m) => m.text.includes('Fixed.'))).toBe(true);
+
+    const other = await saveIncident(ops, draft());
+    let j = await publishIncident(ops, other.id, { version: other.version, notify: true });
+    const stale = j.updates[0].id;
+    j = await postIncidentUpdate(ops, j.id, follow(j.version, { notify: true }));
+    await notify(j.updates[0].id);
     mails.length = 0;
-    await notify(unclear);
+    await notify(stale);
     expect(mails).toEqual([]);
+    expect(new Set(Object.values(await deliveries(stale)))).toEqual(new Set(['skipped']));
+  });
+
+  it('gives up on one refused address after three tries and emails the parts of that update, not of a later one', async () => {
+    await confirmed('a');
+    const updateId = await announce();
+    const gone = { mailer: { send: async () => { throw smtpError('EENVELOPE', 'RCPT TO', 550); } } };
+    for (let n = 0; n < 2; n++) await expect(notify(updateId, gone)).rejects.toBeInstanceOf(StatusEmailDeferredError);
+    expect(await notify(updateId, gone)).toMatchObject({ failed: 1, more: false });
+    expect(await deliveries(updateId)).toEqual({ a: 'failed' });
+
+    const saved = await saveIncident(ops, draft());
+    const i = await publishIncident(ops, saved.id, { version: saved.version, notify: true });
+    await postIncidentUpdate(ops, i.id, follow(i.version, { components: ['shop'] }));
+    await notify(i.updates[0].id);
+    expect(mails[0].text).toContain('WhatsApp');
+    expect(mails[0].text).not.toContain('Shop');
   });
 
   it('leaves a row a crash left "sending" alone and shows it as unclear', async () => {
@@ -295,7 +414,7 @@ describe.skipIf(!databases || !platformUrl)('status page on PostgreSQL', { timeo
   it('one refused address does not hold up the others', async () => {
     await confirmed('a', 'bad', 'c');
     const updateId = await announce();
-    const picky = { send: async (m: StatusMail) => { if (m.to === address('bad')) throw smtpError('EENVELOPE'); mails.push(m); } };
+    const picky = { mailer: { send: async (m: StatusMail) => { if (m.to === address('bad')) throw smtpError('EENVELOPE', 'RCPT TO', 550); mails.push(m); } } };
     await expect(notify(updateId, picky)).rejects.toBeInstanceOf(StatusEmailDeferredError);
     expect(await deliveries(updateId)).toEqual({ a: 'sent', bad: 'queued', c: 'sent' });
     expect(mails).toHaveLength(2);
@@ -322,7 +441,7 @@ describe.skipIf(!databases || !platformUrl)('status page on PostgreSQL', { timeo
       vi.stubEnv(name, value);
       const job = { id: randomUUID(), type: 'status.notify', tenant_id: null, payload: { updateId }, attempts: 1, max_attempts: 8, lease_token: randomUUID() } as Job;
       await handleJob(job);
-      await sendStatusConfirmEmail({ subscriberId: id }, { send });
+      await sendStatusConfirmEmail({ subscriberId: id }, { mailer: { send } });
       vi.stubEnv(name, was);
       expect(await deliveries(updateId), name).toEqual({ a: 'skipped' });
       await notify(updateId);

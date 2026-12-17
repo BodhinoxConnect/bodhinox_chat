@@ -4,7 +4,7 @@ vi.mock('@/lib/db/prisma', () => ({ getPrisma: () => ({ $queryRaw: h.query }) })
 import { bannerIncident, forgetPublicStatus, healthHint, loadPublicStatus, resetPublicStatusForTests } from './public';
 
 const row = (over = {}) => ({ id: 'i', title: 'Slow sends', components: ['whatsapp'], impact: 'degraded', worst_impact: 'major_outage', phase: 'monitoring',
-  started_at: '2027-03-10T10:00:00Z', resolved_at: null, updates: [{ id: 'u', phase: 'monitoring', body: 'Fix in place', created_at: '2027-03-10T11:00:00Z' }], ...over });
+  started_at: '2027-03-10T10:00:00Z', resolved_at: null, updates: [{ id: 'u', phase: 'monitoring', impact: 'degraded', components: ['whatsapp'], body: 'Fix in place', created_at: '2027-03-10T11:00:00Z' }], ...over });
 
 beforeEach(() => { vi.useFakeTimers(); resetPublicStatusForTests(); h.query.mockReset(); vi.spyOn(console, 'error').mockImplementation(() => undefined); });
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });

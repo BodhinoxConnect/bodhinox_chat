@@ -20941,6 +20941,7 @@
       "published": "Incidente publicado.",
       "publishTitle": "Publicar este incidente?",
       "publishBody": "Ele aparece na página pública de status e no topo de todos os espaços de trabalho. Depois não é possível editar, só publicar atualizações.",
+      "saveFirst": "Primeiro salve ou cancele suas alterações.",
       "postUpdate": "Publicar atualização",
       "post": "Publicar",
       "updatePosted": "Atualização publicada.",

@@ -95,12 +95,12 @@ BEGIN
     IF p_id IS NULL THEN
       INSERT INTO status_incidents(title, components, impact, phase, started_at, created_by_email)
         VALUES (trim(p_title), parts, p_impact, 'investigating', starts, email) RETURNING * INTO rec;
-      INSERT INTO status_incident_updates(incident_id, phase, impact, body, created_by_email)
-        VALUES (rec.id, 'investigating', p_impact, trim(p_body), email);
+      INSERT INTO status_incident_updates(incident_id, phase, impact, components, body, created_by_email)
+        VALUES (rec.id, 'investigating', p_impact, parts, trim(p_body), email);
     ELSE
       UPDATE status_incidents SET title = trim(p_title), components = parts, impact = p_impact, started_at = starts,
         version = version + 1, updated_at = now() WHERE id = p_id RETURNING * INTO rec;
-      UPDATE status_incident_updates SET impact = p_impact, body = trim(p_body), created_by_email = email WHERE incident_id = p_id;
+      UPDATE status_incident_updates SET impact = p_impact, components = parts, body = trim(p_body), created_by_email = email WHERE incident_id = p_id;
     END IF;
   EXCEPTION WHEN check_violation OR not_null_violation THEN
     RAISE EXCEPTION 'invalid_incident' USING ERRCODE = '22023';
@@ -146,8 +146,8 @@ BEGIN
       resolved_at = CASE WHEN p_phase = 'resolved' THEN now() END, version = version + 1, updated_at = now()
       WHERE id = p_id RETURNING * INTO rec;
     -- clock_timestamp: two updates of one transaction (tests) still have an order.
-    INSERT INTO status_incident_updates(incident_id, phase, impact, body, notify, created_by_email, created_at)
-      VALUES (p_id, p_phase, p_impact, trim(p_body), COALESCE(p_notify, false), email, clock_timestamp()) RETURNING id INTO v_update;
+    INSERT INTO status_incident_updates(incident_id, phase, impact, components, body, notify, created_by_email, created_at)
+      VALUES (p_id, p_phase, p_impact, parts, trim(p_body), COALESCE(p_notify, false), email, clock_timestamp()) RETURNING id INTO v_update;
   EXCEPTION WHEN check_violation OR not_null_violation THEN
     RAISE EXCEPTION 'invalid_incident' USING ERRCODE = '22023';
   END;
@@ -181,7 +181,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public,pg_temp AS $$
   SELECT COALESCE(jsonb_agg(jsonb_build_object('id', i.id, 'title', i.title, 'components', to_jsonb(i.components), 'impact', i.impact,
       'worst_impact', (SELECT u.impact FROM status_incident_updates u WHERE u.incident_id = i.id ORDER BY crm_status_impact_rank(u.impact) DESC LIMIT 1),
       'phase', i.phase, 'started_at', i.started_at, 'resolved_at', i.resolved_at,
-      'updates', (SELECT jsonb_agg(jsonb_build_object('id', u.id, 'phase', u.phase, 'body', u.body, 'created_at', u.created_at) ORDER BY u.created_at DESC, u.id DESC)
+      'updates', (SELECT jsonb_agg(jsonb_build_object('id', u.id, 'phase', u.phase, 'impact', u.impact,
+        'components', to_jsonb(u.components), 'body', u.body, 'created_at', u.created_at) ORDER BY u.created_at DESC, u.id DESC)
         FROM status_incident_updates u WHERE u.incident_id = i.id)) ORDER BY i.started_at DESC, i.id DESC), '[]'::jsonb)
   FROM (SELECT * FROM status_incidents x WHERE x.published_at IS NOT NULL
       AND (x.resolved_at IS NULL OR x.resolved_at > now() - interval '90 days')

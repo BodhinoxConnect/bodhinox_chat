@@ -202,8 +202,10 @@ function StatusContent() {
                           <>
                             <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => discard(i)}>{t('discard')}</Button>
                             <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => edit(i)}>{t('edit')}</Button>
-                            <Button type="button" size="sm" disabled={busy}
+                            {/* What is saved gets published, not what is in the form: an incident open in the form is saved or cancelled first. */}
+                            <Button type="button" size="sm" disabled={busy || draft.id === i.id}
                               onClick={() => { setMessage(null); setDialogMessage(null); setPublishing({ incident: i, notify: false }); }}>{t('publish')}</Button>
+                            {draft.id === i.id && <p className="text-muted-foreground w-full text-xs whitespace-normal">{t('saveFirst')}</p>}
                           </>
                         )}
                         {i.publishedAt && !i.resolvedAt && (
@@ -254,6 +256,7 @@ function StatusContent() {
             <DialogDescription>{publishing?.incident.title}</DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-4">
+            <p className="bg-muted max-h-48 overflow-y-auto rounded-lg p-3 text-sm break-words whitespace-pre-line">{publishing?.incident.updates[0]?.body}</p>
             <p className="text-callout">{t('publishBody')}</p>
             {publishing && notifyBox(publishing.notify, (notify) => setPublishing({ ...publishing, notify }))}
             <NoticeMessage notice={dialogMessage} />

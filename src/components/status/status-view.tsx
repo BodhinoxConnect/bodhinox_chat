@@ -3,7 +3,7 @@
 
 import { getFormatter, getTranslations } from 'next-intl/server';
 import {
-  componentHistory, componentState, openIncidents, overallState, STATUS_COMPONENTS, type ComponentState, type PublicIncident,
+  affectedComponents, componentHistory, componentState, openIncidents, overallState, STATUS_COMPONENTS, type ComponentState, type PublicIncident,
 } from '@/lib/status/model';
 import type { PublicStatus } from '@/lib/status/public';
 import { cn } from '@/lib/utils';
@@ -24,7 +24,7 @@ async function Incident({ incident }: { incident: PublicIncident }) {
     <article className="border-border bg-card rounded-xl border p-5" data-testid="status-incident">
       <h3 className="font-semibold break-words">{incident.title}</h3>
       <p className="text-muted-foreground mt-1 text-sm">
-        {t(`states.${incident.resolvedAt ? incident.worstImpact : incident.impact}`)} · {incident.components.map((c) => t(`components.${c}`)).join(', ')}
+        {t(`states.${incident.resolvedAt ? incident.worstImpact : incident.impact}`)} · {(incident.resolvedAt ? affectedComponents(incident) : incident.components).map((c) => t(`components.${c}`)).join(', ')}
       </p>
       <p className="text-muted-foreground mt-1 text-sm">
         {incident.resolvedAt ? t('period', { start: when(incident.startedAt), end: when(incident.resolvedAt) }) : t('since', { start: when(incident.startedAt) })}

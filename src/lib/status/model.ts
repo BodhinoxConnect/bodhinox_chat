@@ -17,6 +17,7 @@ const DAY_MS = 86_400_000;
 export interface PublicIncident {
   id: string;
   title: string;
+  /** The parts affected now (the last update's). */
   components: StatusComponent[];
   /** The impact now (the last update's). */
   impact: Impact;
@@ -25,8 +26,8 @@ export interface PublicIncident {
   phase: Phase;
   startedAt: string;
   resolvedAt: string | null;
-  /** Newest first. */
-  updates: { id: string; phase: Phase; body: string; createdAt: string }[];
+  /** Newest first. impact and components: what was affected from that update on. */
+  updates: { id: string; phase: Phase; impact: Impact; components: StatusComponent[]; body: string; createdAt: string }[];
 }
 
 export const worstImpact = (impacts: readonly Impact[]): Impact | null =>
@@ -43,12 +44,25 @@ export function overallState(incidents: readonly PublicIncident[]): ComponentSta
   return worstImpact(openIncidents(incidents).map((i) => i.impact)) ?? 'operational';
 }
 
+/** Every part the incident named at any time. */
+export const affectedComponents = (incident: PublicIncident): StatusComponent[] =>
+  STATUS_COMPONENTS.filter((key) => incident.components.includes(key) || incident.updates.some((u) => u.components.includes(key)));
+
+/**
+ * What an incident did to one part: each update counts from its own time (the first from the incident's start) to the next one, with
+ * its own parts and impact. So a part that recovered early keeps its days, and one added late is not marked from the start.
+ */
+function spans(key: StatusComponent, incident: PublicIncident): { from: string; to: string | null; impact: Impact }[] {
+  const updates = [...incident.updates].reverse();
+  return updates.map((u, n) => ({ u, from: n ? u.createdAt : incident.startedAt, to: updates[n + 1]?.createdAt ?? incident.resolvedAt }))
+    .filter(({ u }) => u.components.includes(key)).map(({ u, from, to }) => ({ from, to, impact: u.impact }));
+}
+
 /** 90 UTC days, oldest first; null = no incident posted for that day. */
 export function componentHistory(key: StatusComponent, incidents: readonly PublicIncident[], now: Date = new Date()): { day: string; impact: Impact | null }[] {
   const today = Math.floor(now.getTime() / DAY_MS);
   const dayOf = (iso: string) => Math.floor(new Date(iso).getTime() / DAY_MS);
-  const mine = incidents.filter((i) => i.components.includes(key))
-    .map((i) => ({ from: dayOf(i.startedAt), to: i.resolvedAt ? dayOf(i.resolvedAt) : today, impact: i.worstImpact }));
+  const mine = incidents.flatMap((i) => spans(key, i)).map((s) => ({ from: dayOf(s.from), to: s.to ? dayOf(s.to) : today, impact: s.impact }));
   return Array.from({ length: HISTORY_DAYS }, (_, n) => {
     const day = today - (HISTORY_DAYS - 1) + n;
     return {
