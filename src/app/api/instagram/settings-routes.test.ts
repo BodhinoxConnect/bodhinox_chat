@@ -48,6 +48,7 @@ beforeEach(() => {
   vi.stubEnv('APP_URL', 'https://app.example.test');
   vi.stubEnv('INSTAGRAM_IGNORE_THREAD_REPLIES_ENABLED', 'true');
   vi.stubEnv('INSTAGRAM_OWNER_LIMITS_ENABLED', '');
+  vi.stubEnv('INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED', '');
   Object.assign(h, { role: 'admin', signedIn: true, mutationOk: true, sessions: 0, calls: [], fail: null });
   __resetRateLimitForTests();
 });
@@ -69,6 +70,27 @@ it('opens with only the owner limits on (igp-b)', async () => {
   const body = { dm_hourly_limit: 2, public_reply_hourly_limit: 700, public_reply_post_limit: 1000, public_reply_every_n: null };
   expect((await PATCH(req('PATCH', body), ctx())).status).toBe(200);
   expect(h.calls[1]).toEqual(['update', ACCOUNT, IG, { dmHourlyLimit: 2, publicReplyHourlyLimit: 700, publicReplyPostLimit: 1000, publicReplyEveryN: null }]);
+});
+
+it('opens with only the hiding rules on, and they need comment moderation (igp-e)', async () => {
+  vi.stubEnv('INSTAGRAM_IGNORE_THREAD_REPLIES_ENABLED', '');
+  vi.stubEnv('INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED', 'true');
+  const body = { auto_hide_links: true, auto_hide_words: ['spam'], auto_hide_ai_spam: false };
+  vi.stubEnv('INSTAGRAM_COMMENT_MODERATION_ENABLED', '');
+  expect((await PATCH(req('PATCH', body), ctx())).status).toBe(503);
+  vi.stubEnv('INSTAGRAM_COMMENT_MODERATION_ENABLED', 'true');
+  expect((await GET(req(), ctx())).status).toBe(200);
+  expect((await PATCH(req('PATCH', body), ctx())).status).toBe(200);
+  expect(h.calls[1]).toEqual(['update', ACCOUNT, IG, { autoHideLinks: true, autoHideWords: ['spam'], autoHideAiSpam: false }]);
+  h.calls = [];
+  for (const bad of [{ auto_hide_links: 'true' }, { auto_hide_words: 'spam' }, { auto_hide_words: [1] }, { auto_hide_words: ['x'.repeat(201)] },
+    { auto_hide_words: Array(101).fill('spam') }, { auto_hide_ai_spam: null }]) expect((await PATCH(req('PATCH', bad), ctx())).status).toBe(400);
+  h.role = 'agent';
+  expect((await PATCH(req('PATCH', body), ctx())).status).toBe(403);
+  h.role = 'admin';
+  h.mutationOk = false;
+  expect((await PATCH(req('PATCH', body), ctx())).status).toBe(403);
+  expect(h.calls).toEqual([]);
 });
 
 it.each([['dm_hourly_limit', 701], ['public_reply_hourly_limit', 701], ['public_reply_post_limit', 1001], ['public_reply_every_n', 101]])(

@@ -3664,7 +3664,19 @@
       "sentLastHour": "{count, plural, one {# in der letzten Stunde gesendet} other {# in der letzten Stunde gesendet}}",
       "saveLimits": "Limits speichern",
       "limitsSaved": "Limits gespeichert.",
-      "invalidLimit": "Geben Sie eine ganze Zahl von {min} bis {max} ein oder lassen Sie das Feld für kein Limit leer."
+      "invalidLimit": "Geben Sie eine ganze Zahl von {min} bis {max} ein oder lassen Sie das Feld für kein Limit leer.",
+      "autoHideTitle": "Kommentare automatisch verbergen",
+      "autoHideLinks": "Kommentare mit Link verbergen",
+      "autoHideLinksHelp": "Webadressen wie example.com. Erwähnungen und Hashtags zählen nicht.",
+      "autoHideAiSpam": "Kommentare verbergen, die die KI als Spam einstuft",
+      "autoHideAiSpamHelp": "Funktioniert, solange KI-Antworten auf Kommentare eingeschaltet sind.",
+      "autoHideWords": "Gesperrte Wörter",
+      "autoHideWordsHelp": "Ein Wort oder Ausdruck pro Zeile, höchstens {max}. Groß- und Kleinschreibung spielt keine Rolle, und nur ganze Wörter zählen.",
+      "autoHideWordsInvalid": "Verwenden Sie {min} bis {max} Zeichen pro Zeile und höchstens {count} Zeilen.",
+      "autoHideSave": "Regeln speichern",
+      "autoHideSaved": "Regeln gespeichert.",
+      "autoHiddenLastDay": "{count, plural, one {# Kommentar in den letzten 24 Stunden automatisch verborgen} other {# Kommentare in den letzten 24 Stunden automatisch verborgen}}",
+      "autoHideFooter": "Ein verborgener Kommentar startet keine Automatisierung. Unter „Moderate“ können Sie ihn wieder anzeigen. In einem Live-Video werden Kommentare nicht wegen Links oder Wörtern verborgen."
     }
   },
   "FailureReasons": {

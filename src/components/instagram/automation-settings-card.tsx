@@ -3,12 +3,14 @@
 // Instagram › Comments: one account's automation settings, grouped lists inside the account's section.
 //   - Ignore replies under comments (igp-a): one switch, shown while INSTAGRAM_IGNORE_THREAD_REPLIES_ENABLED is on.
 //   - Sending limits (igp-b): four optional numbers and a Save button, shown while INSTAGRAM_OWNER_LIMITS_ENABLED is on.
+//   - Hide comments automatically (igp-e): auto-hide-settings.tsx, shown while INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED is on.
 // The route sends only the parts that are on. Members see them read-only.
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 
+import { AutoHideSettings, type AutoHideView } from '@/components/instagram/auto-hide-settings';
 import { instagramCall, jsonInit } from '@/components/instagram/comment-rules-editor';
 import { Button } from '@/components/ui/button';
 import { GroupedList } from '@/components/ui/grouped-list';
@@ -23,6 +25,7 @@ export interface AutomationSettings {
   ignoreThreadReplies?: boolean;
   ownerLimits?: OwnerLimits;
   usage?: { dmsLastHour: number; publicRepliesLastHour: number };
+  autoHide?: AutoHideView;
 }
 
 /** What the limit fields hold: text as typed, empty for no limit. */
@@ -228,6 +231,8 @@ export function AutomationSettingsCard({ accountId, canEdit }: { accountId: stri
               {settings.ignoreThreadReplies !== undefined
                 && <AutomationSettingsList accountId={accountId} settings={settings} disabled={!canEdit || saving} onToggle={(next) => void toggle(next)} />}
               {settings.ownerLimits && <SendingLimits accountId={accountId} limits={settings.ownerLimits} usage={settings.usage} canEdit={canEdit}
+                onSaved={(saved) => setSettings((current) => ({ ...current, ...saved }))} />}
+              {settings.autoHide && <AutoHideSettings accountId={accountId} autoHide={settings.autoHide} canEdit={canEdit}
                 onSaved={(saved) => setSettings((current) => ({ ...current, ...saved }))} />}
             </>
           )}

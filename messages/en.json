@@ -21340,6 +21340,11 @@
         "invalid": "Instagram can’t accept this request.",
         "staging_refused": "The test site may not change comments on Instagram.",
         "generic": "Something went wrong. Try again."
+      },
+      "autoHidden": {
+        "link": "Hidden automatically: link",
+        "word": "Hidden automatically: blocked word",
+        "ai_spam": "Hidden automatically: AI spam"
       }
     },
     "automationSettings": {
@@ -21360,7 +21365,19 @@
       "sentLastHour": "{count, plural, one {# sent in the last hour} other {# sent in the last hour}}",
       "saveLimits": "Save limits",
       "limitsSaved": "Limits saved.",
-      "invalidLimit": "Enter a whole number from {min} to {max}, or leave it empty for no limit."
+      "invalidLimit": "Enter a whole number from {min} to {max}, or leave it empty for no limit.",
+      "autoHideTitle": "Hide comments automatically",
+      "autoHideLinks": "Hide comments with a link",
+      "autoHideLinksHelp": "Web addresses such as example.com. Mentions and hashtags don’t count.",
+      "autoHideAiSpam": "Hide comments the AI calls spam",
+      "autoHideAiSpamHelp": "Works while AI comment replies are on.",
+      "autoHideWords": "Blocked words",
+      "autoHideWordsHelp": "One word or phrase per line, up to {max}. Capital letters don’t matter, and only whole words match.",
+      "autoHideWordsInvalid": "Use {min} to {max} characters per line, and at most {count} lines.",
+      "autoHideSave": "Save hiding rules",
+      "autoHideSaved": "Hiding rules saved.",
+      "autoHiddenLastDay": "{count, plural, one {# comment hidden automatically in the last 24 hours} other {# comments hidden automatically in the last 24 hours}}",
+      "autoHideFooter": "A hidden comment starts no automation. Find it under Moderate to show it again. Comments on a Live are not hidden by links or words."
     }
   },
   "AutomationList": {

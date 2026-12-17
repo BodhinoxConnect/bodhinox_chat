@@ -3161,6 +3161,10 @@ model instagram_accounts {
   public_reply_hourly_limit Int?
   public_reply_post_limit Int?
   public_reply_every_n Int?
+  /// 20270220200000 (igp-e): hide comments with a link, a blocked word, or AI spam (worker writes; app role reads).
+  auto_hide_links Boolean @default(false)
+  auto_hide_words String[] @default([])
+  auto_hide_ai_spam Boolean @default(false)
   // 20261109100000_instagram_accounts: the partial unique index instagram_accounts_live_ig_user, the column grants that
   // hide the token from the app role, and the crm_* definer lookups are owned by the SQL.
   @@unique([account_id, id])
@@ -3294,7 +3298,8 @@ model instagram_ai_comment_queue {
 /// igp-d (20270215600000_instagram_comment_actions): one moderation action an admin asked for on an Instagram comment
 /// or post. No customer comment text is stored; reply_text is the workspace's own. Members read, admins insert queued
 /// rows, the worker settles them once. SQL only: the partial unique index instagram_comment_actions_one_queued_idx
-/// (one queued action per comment or post) and the guard trigger.
+/// (one queued action per comment or post) and the guard trigger; 20270220200200 (igp-e): the partial unique index
+/// instagram_comment_actions_auto_idx (a comment is hidden automatically at most once).
 model instagram_comment_actions {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
@@ -3311,6 +3316,10 @@ model instagram_comment_actions {
   requested_by String? @db.Uuid
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
+  /// 20270220200010 (igp-e): 'manual' | 'auto'
+  source String @default("manual")
+  /// 'link' | 'word' | 'ai_spam', only for source 'auto'
+  reason String?
 
   @@unique([account_id, id])
   @@index([account_id, instagram_account_id, media_id, created_at(sort: Desc)], map: "instagram_comment_actions_media_idx")

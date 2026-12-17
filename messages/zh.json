@@ -3664,7 +3664,19 @@
       "sentLastHour": "{count, plural, other {过去一小时已发送 # 条}}",
       "saveLimits": "保存上限",
       "limitsSaved": "上限已保存。",
-      "invalidLimit": "请输入 {min} 到 {max} 之间的整数，留空表示无上限。"
+      "invalidLimit": "请输入 {min} 到 {max} 之间的整数，留空表示无上限。",
+      "autoHideTitle": "自动隐藏评论",
+      "autoHideLinks": "隐藏带链接的评论",
+      "autoHideLinksHelp": "例如 example.com 这样的网址。提及和话题标签不算。",
+      "autoHideAiSpam": "隐藏 AI 判定为垃圾信息的评论",
+      "autoHideAiSpamHelp": "仅在 AI 评论回复开启时有效。",
+      "autoHideWords": "屏蔽词",
+      "autoHideWordsHelp": "每行一个词或短语，最多 {max} 个。不区分大小写，仅匹配完整的词。",
+      "autoHideWordsInvalid": "每行 {min} 到 {max} 个字符，最多 {count} 行。",
+      "autoHideSave": "保存隐藏规则",
+      "autoHideSaved": "隐藏规则已保存。",
+      "autoHiddenLastDay": "{count, plural, other {过去 24 小时自动隐藏了 # 条评论}}",
+      "autoHideFooter": "被隐藏的评论不会启动任何自动化。可在“Moderate”中找到并重新显示。直播中的评论不会因链接或屏蔽词而隐藏。"
     }
   },
   "FailureReasons": {

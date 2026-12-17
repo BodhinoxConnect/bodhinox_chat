@@ -12,6 +12,8 @@
 //            guard-blocked and over-long drafts are recorded as expired with an
 //            error_code (so they are never read again), not as drafts. A reply
 //            under a comment is skipped while its account ignores them (igp-a).
+//            A comment hidden automatically is never read. One the model calls
+//            spam is hidden too when the account asks for it (igp-e).
 //   post     approved rows, one public reply each
 //
 // Nothing is posted in public on the model's say-so alone:
@@ -49,7 +51,8 @@ import { redactForProvider } from '@/lib/ai/safety/redact';
 import { delimitUntrusted } from '@/lib/ai/safety/untrusted';
 import { logAiEvent } from '@/lib/ai/log';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
-import { instagramConfig, instagramIgnoreThreadRepliesEnabled, missingScopes } from './config';
+import { queueAutoHide } from './comment-auto-hide';
+import { instagramCommentAutoHideEnabled, instagramConfig, instagramIgnoreThreadRepliesEnabled, missingScopes } from './config';
 import { recordHealthTx } from './health';
 import { isMetaThrottle, isMetaTokenInvalid, getComment, metaErrorCode, onConnection, validCommentReply } from './graph';
 import { postCommentPublicReply } from './private-reply';
@@ -184,6 +187,7 @@ interface Candidate {
   access_token_enc: string;
   scopes: string[] | null;
   connection_kind: string | null;
+  auto_hide_ai_spam: boolean;
 }
 
 async function insertRow(tx: TenantTransaction, accountId: string, c: Candidate, row: {
@@ -284,7 +288,16 @@ async function draftOne(accountId: string, c: Candidate, settings: SettingsRow, 
     // Recorded as skipped: an unparseable answer would otherwise be asked for again every run until the comment is a day old.
     return skip('reply_invalid');
   }
-  if (draft.intent === 'spam') return skip('spam', draft.sentiment, 'spam');
+  if (draft.intent === 'spam') {
+    const mediaId = c.auto_hide_ai_spam && instagramCommentAutoHideEnabled() ? c.media_id : null;
+    if (!mediaId) return skip('spam', draft.sentiment, 'spam');
+    // One transaction: the skip row keeps the comment from being read again, so the hide must not be lost after it.
+    await worker(accountId, async (tx) => {
+      await insertRow(tx, accountId, c, { sentiment: draft.sentiment, intent: 'spam', reply: '-', auto: false, skip: 'spam' });
+      await queueAutoHide(tx, { accountId, instagramAccountId: c.instagram_account_id, mediaId, commentId: c.comment_id, reason: 'ai_spam' });
+    });
+    return 'skipped';
+  }
   if (!draft.reply) return skip('no_reply', draft.sentiment, draft.intent);
   // The same output guards as every customer-facing AI text: no medical or status claims, only listed links.
   const guarded = guardCustomerText(draft.reply, { allow: urlAllowlist({ profile }), healthWorkspace: healthy });
@@ -304,7 +317,7 @@ async function draftOne(accountId: string, c: Candidate, settings: SettingsRow, 
 async function findCandidates(accountId: string, limit: number): Promise<Candidate[]> {
   return worker(accountId, (tx) => tx.$queryRaw<Candidate[]>(Prisma.sql`
     SELECT e.id::text AS event_id, e.comment_id, e.media_id, e.instagram_account_id::text AS instagram_account_id,
-      a.ig_user_id, a.access_token_enc, a.scopes, a.connection_kind
+      a.ig_user_id, a.access_token_enc, a.scopes, a.connection_kind, a.auto_hide_ai_spam
     FROM instagram_comment_events e
     JOIN instagram_accounts a ON a.account_id=e.account_id AND a.id=e.instagram_account_id
     LEFT JOIN instagram_ai_comment_queue q ON q.account_id=e.account_id AND q.comment_event_id=e.id
@@ -318,6 +331,8 @@ async function findCandidates(accountId: string, limit: number): Promise<Candida
       AND e.received_at > now() - make_interval(hours => ${COMMENT_MAX_AGE_HOURS})
       AND ct.blocked_at IS NULL
       AND NOT (${instagramIgnoreThreadRepliesEnabled()}::boolean AND a.ignore_thread_replies AND e.parent_comment_id IS NOT NULL)
+      AND NOT EXISTS (SELECT 1 FROM instagram_comment_actions x WHERE x.account_id=e.account_id
+        AND x.instagram_account_id=e.instagram_account_id AND x.comment_id=e.comment_id AND x.source='auto')
     ORDER BY e.received_at ASC
     LIMIT ${limit}`));
 }

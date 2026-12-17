@@ -3664,7 +3664,19 @@
       "sentLastHour": "{count, plural, one {# envoi au cours de la dernière heure} other {# envois au cours de la dernière heure}}",
       "saveLimits": "Enregistrer les limites",
       "limitsSaved": "Limites enregistrées.",
-      "invalidLimit": "Saisissez un nombre entier de {min} à {max}, ou laissez vide pour ne pas fixer de limite."
+      "invalidLimit": "Saisissez un nombre entier de {min} à {max}, ou laissez vide pour ne pas fixer de limite.",
+      "autoHideTitle": "Masquer les commentaires automatiquement",
+      "autoHideLinks": "Masquer les commentaires avec un lien",
+      "autoHideLinksHelp": "Adresses web comme example.com. Les mentions et les hashtags ne comptent pas.",
+      "autoHideAiSpam": "Masquer les commentaires que l’IA juge être du spam",
+      "autoHideAiSpamHelp": "Fonctionne tant que les réponses de l’IA aux commentaires sont activées.",
+      "autoHideWords": "Mots bloqués",
+      "autoHideWordsHelp": "Un mot ou une expression par ligne, {max} au maximum. Les majuscules ne comptent pas et seuls les mots entiers correspondent.",
+      "autoHideWordsInvalid": "Utilisez de {min} à {max} caractères par ligne et {count} lignes au maximum.",
+      "autoHideSave": "Enregistrer les règles",
+      "autoHideSaved": "Règles enregistrées.",
+      "autoHiddenLastDay": "{count, plural, one {# commentaire masqué automatiquement ces dernières 24 heures} other {# commentaires masqués automatiquement ces dernières 24 heures}}",
+      "autoHideFooter": "Un commentaire masqué ne lance aucune automatisation. Retrouvez-le dans « Moderate » pour l’afficher à nouveau. Pendant un live, les commentaires ne sont pas masqués à cause d’un lien ou d’un mot."
     }
   },
   "FailureReasons": {

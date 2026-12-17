@@ -1,19 +1,23 @@
-// /api/instagram/accounts/{id}/settings — an Instagram account's automation settings (igp-a, igp-b).
-//   GET -> { settings: { instagramAccountId, ignoreThreadReplies?, ownerLimits?, usage? } }   any member.
+// /api/instagram/accounts/{id}/settings — an Instagram account's automation settings (igp-a, igp-b, igp-e).
+//   GET -> { settings: { instagramAccountId, ignoreThreadReplies?, ownerLimits?, usage?, autoHide? } }   any member.
 //   PATCH { ignore_thread_replies?: boolean, dm_hourly_limit?, public_reply_hourly_limit?, public_reply_post_limit?,
-//        public_reply_every_n?: whole number in OWNER_LIMIT_RANGES, or null for no limit } (at least one key)
+//        public_reply_every_n?: whole number in OWNER_LIMIT_RANGES, or null for no limit, auto_hide_links?: boolean,
+//        auto_hide_words?: at most 100 words or phrases of 2 to 40 characters, auto_hide_ai_spam?: boolean } (at least one key)
 //        -> { settings }   admin, Origin + CSRF, rate limited.
 // A part whose switch is off is left out of the answer, and changing it answers 503.
 // 400 invalid_request; 401 signed out; 403 below admin or no Origin/CSRF proof; 404 not_found (also another
 // workspace's id); 409 disconnected; 429 rate limited; 503 while Instagram is off, or
-// INSTAGRAM_IGNORE_THREAD_REPLIES_ENABLED and INSTAGRAM_OWNER_LIMITS_ENABLED both are.
+// INSTAGRAM_IGNORE_THREAD_REPLIES_ENABLED, INSTAGRAM_OWNER_LIMITS_ENABLED and INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED all are.
 
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireSession } from '@/lib/auth/session';
 import { getAutomationSettings, updateAutomationSettings } from '@/lib/instagram/automation-settings';
-import { instagramConfig, instagramIgnoreThreadRepliesEnabled, instagramOwnerLimitsEnabled } from '@/lib/instagram/config';
+import {
+  instagramCommentAutoHideEnabled, instagramConfig, instagramIgnoreThreadRepliesEnabled, instagramOwnerLimitsEnabled,
+} from '@/lib/instagram/config';
 import { instagramErrorResponse, notEnabledResponse } from '@/lib/instagram/http';
+import { BLOCKED_WORDS_MAX } from '@/lib/moderation/text-match';
 import { OWNER_LIMIT_RANGES, type OwnerLimitKey } from '@/lib/instagram/owner-limits';
 import { actorOf, adminMutation, isUuid, NO_STORE, readJson, routeError } from '../../../_lib/route';
 
@@ -27,9 +31,13 @@ const Body = z.object({
   public_reply_hourly_limit: limit('publicReplyHourlyLimit'),
   public_reply_post_limit: limit('publicReplyPostLimit'),
   public_reply_every_n: limit('publicReplyEveryN'),
+  auto_hide_links: z.boolean().optional(),
+  // The exact length rule applies after normalising (normalizeBlockedWords).
+  auto_hide_words: z.array(z.string().max(200)).max(BLOCKED_WORDS_MAX).optional(),
+  auto_hide_ai_spam: z.boolean().optional(),
 }).strict().refine((value) => Object.keys(value).length > 0);
 
-const off = () => !instagramConfig() || (!instagramIgnoreThreadRepliesEnabled() && !instagramOwnerLimitsEnabled());
+const off = () => !instagramConfig() || (!instagramIgnoreThreadRepliesEnabled() && !instagramOwnerLimitsEnabled() && !instagramCommentAutoHideEnabled());
 
 export async function GET(request: Request, context: Context) {
   try {
@@ -58,6 +66,9 @@ export async function PATCH(request: Request, context: Context) {
       publicReplyHourlyLimit: parsed.data.public_reply_hourly_limit,
       publicReplyPostLimit: parsed.data.public_reply_post_limit,
       publicReplyEveryN: parsed.data.public_reply_every_n,
+      autoHideLinks: parsed.data.auto_hide_links,
+      autoHideWords: parsed.data.auto_hide_words,
+      autoHideAiSpam: parsed.data.auto_hide_ai_spam,
     });
     return NextResponse.json({ settings }, { headers: NO_STORE });
   } catch (error) {

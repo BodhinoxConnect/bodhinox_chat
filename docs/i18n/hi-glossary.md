@@ -34,6 +34,7 @@ Status: **pending native review** (v1.1-m, part 1: the daily screens; v1.1-n, pa
 | Automation | ऑटोमेशन |
 | Available / Away | उपलब्ध / अनुपलब्ध |
 | Block / Unblock | ब्लॉक करें / अनब्लॉक करें |
+| Blocked word | ब्लॉक किया गया शब्द |
 | Booking | बुकिंग |
 | Broadcast | ब्रॉडकास्ट |
 | Button | बटन |
