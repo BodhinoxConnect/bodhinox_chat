@@ -1,10 +1,11 @@
 'use client';
 
-// Contacts > Lists: the static lists as cards with their size, a way to open
+// Contacts > Lists: the static lists as rows with their size, a way to open
 // the people in each, export them and delete the list (the contacts stay).
 // Same endpoints as the People table's list picker (GET/POST /api/lists,
 // DELETE /api/lists/[id]).
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { Download, List, MoreHorizontal, Plus, Trash2, Users } from 'lucide-react';
@@ -103,9 +104,9 @@ export function ListsTab() {
           action={newButton('outline')}
         />
       ) : (
-        <div className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr))]">
+        <ul className="divide-y divide-border overflow-hidden rounded-group border border-border bg-card" data-list-list>
           {lists.map((list) => (
-            <ListCard
+            <ListRow
               key={list.id}
               list={list}
               canEdit={canEdit}
@@ -115,7 +116,7 @@ export function ListsTab() {
               onDelete={() => void remove(list)}
             />
           ))}
-        </div>
+        </ul>
       )}
 
       <NewListDialog open={newOpen} onOpenChange={setNewOpen} onCreated={() => load()} />
@@ -123,8 +124,8 @@ export function ListsTab() {
   );
 }
 
-/** One list as a card: its size, View, and a menu with Export (admins) and Delete (agents and up). */
-export function ListCard({ list, canEdit, canExport, onView, onExport, onDelete }: {
+/** One list as a row: its name (opens the people in it), its size and one "..." menu (View people, Export for admins, Delete for agents and up). */
+export function ListRow({ list, canEdit, canExport, onView, onExport, onDelete }: {
   list: ListSummary;
   canEdit: boolean;
   canExport: boolean;
@@ -135,44 +136,49 @@ export function ListCard({ list, canEdit, canExport, onView, onExport, onDelete 
   const t = useTranslations('Contacts.redesign');
   const locale = useLocale();
   return (
-    <article className="flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-card p-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
-      <div className="flex min-w-0 items-start justify-between gap-2">
-        <h2 className="min-w-0 truncate text-[15px] font-semibold text-foreground" title={list.name}>{list.name}</h2>
-        {(canEdit || canExport) && (
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={<Button variant="ghost" size="icon-sm" className="-mr-1 -mt-1 shrink-0 text-muted-foreground" aria-label={t('segmentsTab.actionsFor', { name: list.name })} />}
-            >
-              <MoreHorizontal className="size-4" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="bg-popover border-border">
-              {canExport && (
-                <DropdownMenuItem onClick={onExport}>
-                  <Download className="size-4" />
-                  {t('segmentsTab.export')}
-                </DropdownMenuItem>
-              )}
-              {canExport && canEdit && <DropdownMenuSeparator className="bg-border" />}
-              {canEdit && (
+    <li data-list-row className="flex min-w-0 items-center gap-3 px-4 py-3 transition-colors duration-150 hover:bg-muted/40">
+      <Link
+        href={`/contacts?list=${list.id}`}
+        title={list.name}
+        className="min-w-0 flex-1 truncate rounded-sm text-[15px] font-semibold text-foreground underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+      >
+        {list.name}
+        <span className="sr-only">, {t('segmentsTab.view')}</span>
+      </Link>
+      <p className="shrink-0 text-right text-[13px] text-muted-foreground">
+        <strong className="text-[15px] font-semibold tabular-nums text-foreground">{list.member_count.toLocaleString(locale)}</strong>{' '}
+        <span className="hidden sm:inline">{t('segmentsTab.people', { count: list.member_count })}</span>
+      </p>
+      {(canEdit || canExport) && (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={<Button variant="ghost" size="icon-sm" className="-mr-1 shrink-0 text-muted-foreground" aria-label={t('segmentsTab.actionsFor', { name: list.name })} />}
+          >
+            <MoreHorizontal className="size-4" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="bg-popover border-border min-w-48">
+            <DropdownMenuItem onClick={onView}>
+              <Users className="size-4" />
+              {t('segmentsTab.view')}
+            </DropdownMenuItem>
+            {canExport && (
+              <DropdownMenuItem onClick={onExport}>
+                <Download className="size-4" />
+                {t('segmentsTab.export')}
+              </DropdownMenuItem>
+            )}
+            {canEdit && (
+              <>
+                <DropdownMenuSeparator className="bg-border" />
                 <DropdownMenuItem variant="destructive" onClick={onDelete}>
                   <Trash2 className="size-4" />
                   {t('segmentsTab.delete')}
                 </DropdownMenuItem>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
-      </div>
-      <div className="flex min-w-0 items-baseline gap-2">
-        <strong className="text-[26px] leading-none font-bold tracking-tight tabular-nums text-foreground">{list.member_count.toLocaleString(locale)}</strong>
-        <span className="text-[13px] text-muted-foreground">{t('segmentsTab.people', { count: list.member_count })}</span>
-      </div>
-      <div>
-        <Button variant="outline" size="sm" onClick={onView}>
-          <Users className="size-3.5" />
-          {t('segmentsTab.view')}
-        </Button>
-      </div>
-    </article>
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+    </li>
   );
 }

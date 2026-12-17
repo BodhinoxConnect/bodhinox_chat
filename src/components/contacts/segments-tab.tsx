@@ -1,10 +1,10 @@
 'use client';
 
-// Contacts > Segments: every saved segment as a card with its live count, a
-// few member faces and its conditions in plain words, with View people, Use
-// in campaign and a menu (Edit, Duplicate, Export people, Delete). Counts come
-// from GET /api/segments/overview; writes go through the segment routes.
+// Contacts > Segments: every saved segment as one row: its name (opens the people in it), its conditions
+// in plain words, its live count and one "..." menu (View people, Use in campaign, Edit, Duplicate,
+// Export people, Delete). Counts come from GET /api/segments/overview; writes go through the segment routes.
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { useLocale, useTranslations } from 'next-intl';
@@ -21,8 +21,6 @@ import { createClient } from '@/lib/data/client';
 import { fetchLists, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
 import type { AudienceCondition } from '@/lib/audience/filter';
 import { planAllows, usePlan } from '@/lib/billing/client';
-import { avatarTone, initials } from '@/lib/ui/avatar-tone';
-import { cn } from '@/lib/utils';
 import { useCan } from '@/hooks/use-can';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import type { Tag } from '@/types';
@@ -224,95 +222,81 @@ export function SegmentsTab() {
           )}
         />
       ) : (
-        <>
-          <div className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr))]">
-            {cards.map((card) => (
-              <article key={card.id} className="flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-card p-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
-                <div className="flex min-w-0 items-start justify-between gap-2">
-                  <h2 className="min-w-0 truncate text-[15px] font-semibold text-foreground" title={card.name}>{card.name}</h2>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger
-                      render={<Button variant="ghost" size="icon-sm" className="-mr-1 -mt-1 shrink-0 text-muted-foreground" aria-label={t('segmentsTab.actionsFor', { name: card.name })} />}
-                    >
-                      <MoreHorizontal className="size-4" />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="bg-popover border-border">
-                      {canEdit && (
-                        <DropdownMenuItem onClick={() => { setEditing(card); setBuilderOpen(true); }}>
-                          <Pencil className="size-4" />
-                          {t('segmentsTab.edit')}
-                        </DropdownMenuItem>
-                      )}
-                      {canEdit && (
-                        <DropdownMenuItem disabled={busy} onClick={() => void duplicate(card)}>
-                          <Copy className="size-4" />
-                          {t('segmentsTab.duplicate')}
-                        </DropdownMenuItem>
-                      )}
-                      {canExport && (
-                        <DropdownMenuItem onClick={() => void exportPeople(card)}>
-                          <Download className="size-4" />
-                          {t('segmentsTab.export')}
-                        </DropdownMenuItem>
-                      )}
-                      {canEdit && (
-                        <>
-                          <DropdownMenuSeparator className="bg-border" />
-                          <DropdownMenuItem variant="destructive" onClick={() => setDeleting(card)}>
-                            <Trash2 className="size-4" />
-                            {t('segmentsTab.delete')}
-                          </DropdownMenuItem>
-                        </>
-                      )}
-                      {!canEdit && !canExport && (
-                        <DropdownMenuItem onClick={() => router.push(`/contacts?segment=${card.id}`)}>
-                          <Users className="size-4" />
-                          {t('segmentsTab.view')}
-                        </DropdownMenuItem>
-                      )}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-
-                {card.total === null ? (
-                  <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">{t('segmentsTab.broken')}</p>
-                ) : (
-                  <div className="flex min-w-0 items-center gap-2">
-                    <strong className="text-[26px] leading-none font-bold tracking-tight tabular-nums text-foreground">{card.total.toLocaleString(locale)}</strong>
-                    <span className="min-w-0 text-[13px] text-muted-foreground">{t('segmentsTab.people', { count: card.total })}</span>
-                    <span className="ml-auto flex shrink-0 pl-1.5" aria-hidden>
-                      {card.sample.map((c) => (
-                        <span key={c.id} className={cn('-ml-1.5 flex size-6 items-center justify-center rounded-full text-[10px] font-semibold ring-2 ring-card', avatarTone(c.name || c.id))}>
-                          {initials(c.name)}
-                        </span>
-                      ))}
-                    </span>
-                  </div>
-                )}
-
-                <ul className="flex flex-1 flex-col gap-1 text-[13px] text-foreground">
-                  <li className="text-xs text-muted-foreground">{card.filter.match === 'any' ? t('segmentsTab.matchesAny') : t('segmentsTab.matchesAll')}</li>
-                  {card.filter.conditions.map((c, i) => (
-                    <li key={i} className="break-words">{describe(c)}</li>
-                  ))}
-                </ul>
-
-                <div className="flex flex-wrap gap-2">
-                  <Button variant="outline" size="sm" onClick={() => router.push(`/contacts?segment=${card.id}`)}>
-                    <Users className="size-3.5" />
-                    {t('segmentsTab.view')}
-                  </Button>
-                  {canEdit && whatsappOn && (
-                    <Button variant="outline" size="sm" disabled={card.total === null} onClick={() => startCampaign(card)}>
-                      <Megaphone className="size-3.5" />
-                      {t('segmentsTab.useInCampaign')}
-                    </Button>
+        <ul className="divide-y divide-border overflow-hidden rounded-group border border-border bg-card" data-segment-list>
+          {cards.map((card) => {
+            const summary = `${card.filter.match === 'any' ? t('segmentsTab.matchesAny') : t('segmentsTab.matchesAll')} ${card.filter.conditions.map(describe).join(' · ')}`;
+            return (
+              <li key={card.id} data-segment-row className="flex min-w-0 items-center gap-3 px-4 py-3 transition-colors duration-150 hover:bg-muted/40">
+                <div className="min-w-0 flex-1">
+                  <Link
+                    href={`/contacts?segment=${card.id}`}
+                    title={card.name}
+                    className="block truncate rounded-sm text-[15px] font-semibold text-foreground underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+                  >
+                    {card.name}
+                  </Link>
+                  {card.total === null ? (
+                    <p className="mt-0.5 text-[13px] text-amber-700 dark:text-amber-300">{t('segmentsTab.broken')}</p>
+                  ) : (
+                    <p className="mt-0.5 truncate text-[13px] text-muted-foreground" title={summary}>{summary}</p>
                   )}
                 </div>
-              </article>
-            ))}
-          </div>
-        </>
+                {card.total !== null && (
+                  <p className="shrink-0 text-right text-[13px] text-muted-foreground">
+                    <strong className="text-[15px] font-semibold tabular-nums text-foreground">{card.total.toLocaleString(locale)}</strong>{' '}
+                    <span className="hidden sm:inline">{t('segmentsTab.people', { count: card.total })}</span>
+                  </p>
+                )}
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    render={<Button variant="ghost" size="icon-sm" className="-mr-1 shrink-0 text-muted-foreground" aria-label={t('segmentsTab.actionsFor', { name: card.name })} />}
+                  >
+                    <MoreHorizontal className="size-4" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="bg-popover border-border min-w-48">
+                    <DropdownMenuItem onClick={() => router.push(`/contacts?segment=${card.id}`)}>
+                      <Users className="size-4" />
+                      {t('segmentsTab.view')}
+                    </DropdownMenuItem>
+                    {canEdit && whatsappOn && (
+                      <DropdownMenuItem disabled={card.total === null} onClick={() => startCampaign(card)}>
+                        <Megaphone className="size-4" />
+                        {t('segmentsTab.useInCampaign')}
+                      </DropdownMenuItem>
+                    )}
+                    {canEdit && (
+                      <DropdownMenuItem onClick={() => { setEditing(card); setBuilderOpen(true); }}>
+                        <Pencil className="size-4" />
+                        {t('segmentsTab.edit')}
+                      </DropdownMenuItem>
+                    )}
+                    {canEdit && (
+                      <DropdownMenuItem disabled={busy} onClick={() => void duplicate(card)}>
+                        <Copy className="size-4" />
+                        {t('segmentsTab.duplicate')}
+                      </DropdownMenuItem>
+                    )}
+                    {canExport && (
+                      <DropdownMenuItem onClick={() => void exportPeople(card)}>
+                        <Download className="size-4" />
+                        {t('segmentsTab.export')}
+                      </DropdownMenuItem>
+                    )}
+                    {canEdit && (
+                      <>
+                        <DropdownMenuSeparator className="bg-border" />
+                        <DropdownMenuItem variant="destructive" onClick={() => setDeleting(card)}>
+                          <Trash2 className="size-4" />
+                          {t('segmentsTab.delete')}
+                        </DropdownMenuItem>
+                      </>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </li>
+            );
+          })}
+        </ul>
       )}
 
       <SegmentBuilderDialog

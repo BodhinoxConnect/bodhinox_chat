@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { fixtures, login, settled } from './fixtures';
 import { confirmInApp } from './ui';
 
-// V1 Contacts screens: the Lists tab (cards, View opens the People table on ?list=, delete),
+// V1 Contacts screens: the Lists tab (rows, the name opens the People table on ?list=, delete),
 // a bulk action from the More menu, and the column picker saved per member on the server.
 
 test.describe('V1 Contacts', () => {
@@ -12,17 +12,17 @@ test.describe('V1 Contacts', () => {
     await login(page, fixtures().users.agent);
     await page.goto('/contacts/lists');
 
-    await page.getByRole('button', { name: 'New list' }).first().click();
+    await page.getByRole('button', { name: 'Add list' }).first().click();
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel('Name', { exact: true }).fill(name);
-    await dialog.getByRole('button', { name: 'Create list' }).click();
+    await dialog.getByRole('button', { name: 'Add list' }).click();
     await expect(dialog).toBeHidden();
 
-    const card = page.locator('article').filter({ hasText: name });
+    const card = page.locator('[data-list-row]').filter({ hasText: name });
     await expect(card).toContainText('0');
-    await card.getByRole('button', { name: 'View people' }).click();
+    await card.getByRole('link', { name: new RegExp(name) }).click();
     await expect(page).toHaveURL(/\/contacts\?list=[0-9a-f-]{36}$/);
-    await expect(page.getByLabel('List', { exact: true })).toContainText(`${name} (0)`);
+    await expect(page.locator('[data-active-filters]')).toContainText(`List: ${name}`);
 
     // Clear the list view, tick the seeded contact and put it in the list from the bulk bar.
     await page.goto('/contacts');
@@ -47,13 +47,13 @@ test.describe('V1 Contacts', () => {
     await expect(card).toHaveCount(0);
   });
 
-  test('a viewer sees list cards without an actions menu', async ({ page }) => {
+  test('a viewer sees list rows without an actions menu', async ({ page }) => {
     await login(page, fixtures().users.viewer);
     await page.goto('/contacts/lists');
     await settled(page);
     await expect(page.getByRole('link', { name: 'Lists' }).first()).toBeVisible();
     await expect(page.getByRole('button', { name: /^Actions for / })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'New list' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Add list' })).toHaveCount(0);
   });
 
   test('the column choice is saved for the member on the server, not for the browser', async ({ page, browser }) => {
