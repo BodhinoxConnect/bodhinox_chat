@@ -328,6 +328,22 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('browse reminders on Postgre
       expect(await rowsOf(b.contactId)).toEqual([{ status: 'sent', reason: null }]);
     });
 
+    it('"It was sent" closes the row as sent through the job, without sending, also with the switch off by then', async () => {
+      const b = await viewer();
+      sends.template.mockRejectedValueOnce(new Error('socket hang up'));
+      expect(await run(b.contactId)).toBe('uncertain');
+      const [{ id }] = await q<{ id: string }>('SELECT id FROM outbound_intents WHERE idempotency_key=$1', [`${account}:${browseIntentKey(keyOf(b.contactId))}`]);
+      await resolveNeedsReview(asAdmin, id, 'was_sent');
+      expect(await q('SELECT type, payload FROM jobs WHERE dedupe_key=$1', [`needs-review:${id}`]))
+        .toEqual([{ type: 'commerce.browse_reminder', payload: { contactId: b.contactId, key: keyOf(b.contactId) } }]);
+      vi.stubEnv('BROWSE_REMINDER_ENABLED', '');
+      expect(await run(b.contactId)).toBe('sent');
+      vi.stubEnv('BROWSE_REMINDER_ENABLED', 'true');
+      expect(await run(b.contactId)).toBeNull();
+      expect(sends.template).toHaveBeenCalledTimes(1);
+      expect(await rowsOf(b.contactId)).toEqual([{ status: 'sent', reason: null }]);
+    });
+
     it('records a refusal by WhatsApp as failed and does not retry it', async () => {
       const b = await viewer();
       sends.template.mockRejectedValueOnce(new MetaApiError('limit', { httpStatus: 400, code: 131049 } as never));

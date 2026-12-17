@@ -122,7 +122,8 @@ export async function processInboundActions(input: InboundActionsPayload, assert
       return;
     }
     // spam-a: a chat in Spam now, or when this message arrived, starts nothing: no bot, routing, alert, webhook or AI.
-    // STOP/START (with its one confirmation) and a submitted form are still recorded.
+    // STOP/START (with its one confirmation), a submitted form and the customer's own order (its confirmation, and the Yes or
+    // Cancel on the cash-on-delivery question) are still recorded and answered.
     const spam=spamProtectionEnabled()&&(stored.spam||input.spam===true);
     if(input.wasConversationCreated&&!spam) await stage("conversation_webhook",()=>dispatchWebhookEvent(db,input.accountId,"conversation.created",{
       conversation_id:input.conversationId,contact_id:input.contactId,
@@ -164,6 +165,13 @@ export async function processInboundActions(input: InboundActionsPayload, assert
       .eq("id",input.contactId).eq("account_id",input.accountId).maybeSingle();
     if(contactError) throw new Error("Contact consent lookup failed");
     const order=form ? null : await cartOrder(db,input);
+    if(!keyword&&!contact?.blocked_at&&spam) {
+      if(input.interactiveReplyId&&parseCodConfirmReply(input.interactiveReplyId))
+        await handleCodConfirmReply({accountId:input.accountId,contactId:input.contactId,conversationId:input.conversationId,
+          replyId:input.interactiveReplyId},send=>stage("cod_confirm_reply",send));
+      if(order) await stage("order_confirmation",()=>sendOrderConfirmation({accountId:input.accountId,userId:input.userId,
+        conversationId:input.conversationId,contactId:input.contactId,order}));
+    }
     if(!keyword&&!contact?.blocked_at&&!spam) {
       // "BOOK <CODE>" confirms a public booking hold for this sender. Local and
       // transactional (customer messages go out as queued jobs), so it needs no

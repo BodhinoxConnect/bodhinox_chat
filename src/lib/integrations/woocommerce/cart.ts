@@ -9,7 +9,8 @@ import { wooPhoneToInternational, wooTotalMinor } from './mapping';
  */
 
 export interface WooCart {
-  type: 'cart' | 'emptied';
+  /** 'emptied' and 'ordered' carry the token only and end the cart. */
+  type: 'cart' | 'emptied' | 'ordered';
   sentAt: number;
   token: string;
   phone: string;
@@ -30,13 +31,13 @@ const text = (v: unknown, max: number): string | null => (typeof v === 'string' 
 export function parseWooCart(body: unknown): WooCartMessage | { error: WooCartError } {
   const b = body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
   if (b.v !== 1) return { error: 'version_invalid' };
-  if (b.type !== 'cart' && b.type !== 'emptied' && b.type !== 'ping') return { error: 'type_invalid' };
+  if (b.type !== 'cart' && b.type !== 'emptied' && b.type !== 'ordered' && b.type !== 'ping') return { error: 'type_invalid' };
   const sentAt = b.sent_at;
   if (typeof sentAt !== 'number' || !Number.isSafeInteger(sentAt) || sentAt <= 0) return { error: 'sent_at_invalid' };
   if (b.type === 'ping') return { type: 'ping', sentAt };
   if (typeof b.cart_token !== 'string' || !CART_TOKEN.test(b.cart_token)) return { error: 'token_invalid' };
-  if (b.type === 'emptied')
-    return { type: 'emptied', sentAt, token: b.cart_token, phone: '', country: '', name: null, consent: false, currency: '', total: '', itemCount: 0, firstItem: '', recoveryUrl: '' };
+  if (b.type === 'emptied' || b.type === 'ordered')
+    return { type: b.type, sentAt, token: b.cart_token, phone: '', country: '', name: null, consent: false, currency: '', total: '', itemCount: 0, firstItem: '', recoveryUrl: '' };
   const phone = text(b.phone, 40), country = text(b.country, 2), first = text(b.first_name, 100), last = text(b.last_name, 100);
   const currency = text(b.currency, 3), total = text(b.total, 40), firstItem = text(b.first_item, 200), recoveryUrl = text(b.recovery_url, 2000);
   const items = b.item_count;
@@ -80,6 +81,7 @@ export function wooCartDedupeKey(storeId: string, token: string): string {
 
 /** Why this snapshot ends the cart's reminders instead of starting them. */
 export function wooCartStopReason(cart: WooCart): CommerceEventReason | null {
+  if (cart.type === 'ordered') return 'checkout_completed';
   if (cart.type === 'emptied' || cart.itemCount === 0) return 'cart_emptied';
   if (!cart.consent) return 'no_marketing_consent';
   return wooPhoneToInternational(cart.phone, cart.country) ? null : 'no_phone';

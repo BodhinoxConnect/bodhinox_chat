@@ -151,7 +151,7 @@ class Bodhinox_Connect_Settings {
 	}
 
 	/**
-	 * Saves the connection and (re)creates the two order webhooks when it changed.
+	 * Saves the connection, (re)creates the two order webhooks when it changed and switches them on again otherwise.
 	 */
 	public static function save() {
 		self::guard( 'bodhinox_connect_save' );
@@ -175,6 +175,8 @@ class Bodhinox_Connect_Settings {
 		if ( $url !== $old['url'] || $secret !== $old['secret'] || ! self::webhooks_exist( $webhooks ) ) {
 			self::delete_webhooks( $webhooks );
 			$webhooks = self::create_webhooks( $url, $secret );
+		} else {
+			self::enable_webhooks( $webhooks );
 		}
 		update_option(
 			self::OPTION,
@@ -259,6 +261,22 @@ class Bodhinox_Connect_Settings {
 	}
 
 	/**
+	 * Switches the webhooks on again: WooCommerce disables one after repeated failed deliveries.
+	 *
+	 * @param int[] $ids Their ids.
+	 */
+	private static function enable_webhooks( array $ids ) {
+		foreach ( $ids as $id ) {
+			$webhook = wc_get_webhook( $id );
+			if ( $webhook && 'active' !== $webhook->get_status() ) {
+				$webhook->set_status( 'active' );
+				$webhook->set_failure_count( 0 );
+				$webhook->save();
+			}
+		}
+	}
+
+	/**
 	 * Deletes the webhooks this plugin made.
 	 *
 	 * @param int[] $ids Their ids.
@@ -333,7 +351,7 @@ class Bodhinox_Connect_Settings {
 						<th scope="row"><label for="bodhinox_label"><?php esc_html_e( 'Checkout box text', 'bodhinox-connect' ); ?></label></th>
 						<td>
 							<input type="text" class="large-text" id="bodhinox_label" name="bodhinox_label" maxlength="200" value="<?php echo esc_attr( '' !== $label ? $label : self::default_label() ); ?>" />
-							<p class="description"><?php esc_html_e( 'Shoppers tick this box to agree to WhatsApp messages. It is never ticked for them.', 'bodhinox-connect' ); ?></p>
+							<p class="description"><?php esc_html_e( 'Shoppers tick this box to agree to WhatsApp messages. This plugin never ticks it. The block checkout can open with a returning customer\'s own earlier choice; a cart reminder is sent only when the box is ticked in this visit.', 'bodhinox-connect' ); ?></p>
 						</td>
 					</tr>
 				</table>

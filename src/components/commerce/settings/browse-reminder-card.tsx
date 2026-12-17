@@ -108,7 +108,7 @@ export function BrowseReminderForm({ view, draft, options, canEdit, busy, onChan
             <Label htmlFor="br-template">{t("template")}</Label>
             <OptionSelect id="br-template" value={draft.template} disabled={!canEdit} onValueChange={(v) => onChange({ ...draft, template: v })} placeholder={t("template")}
               options={[{ value: NO_TEMPLATE, label: t("noTemplate") },
-                ...(listed ? [] : [{ value: draft.template, label: draft.template.replace("|", " · ") }]),
+                ...(listed ? [] : [{ value: draft.template, label: draft.template.replaceAll("|", " · ") }]),
                 ...options.map((o) => ({ value: `${o.name}|${o.language}`, label: `${o.name} (${o.language})` }))]} />
           </div>
         </div>

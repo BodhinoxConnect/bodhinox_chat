@@ -1,7 +1,9 @@
 import { Prisma } from '@prisma/client';
 
 import { COMMERCE_EVENTS, COMMERCE_SOURCES, isVariableMap, type CommerceEventName, type CommerceSource } from '@/lib/commerce/event-rules';
-import type { TenantTransaction } from '@/lib/db/tenant';
+import { stopSourceFollowupsTx } from '@/lib/commerce/event-followups';
+import { getWorkerPrisma } from '@/lib/db/prisma';
+import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { WOO_CART_LIMITS, wooCartEnabled } from '@/lib/integrations/woocommerce/cart-config';
 
 /**
@@ -127,4 +129,13 @@ export async function saveCommerceRule(tx: TenantTransaction, accountId: string,
 export async function deleteCommerceRule(tx: TenantTransaction, accountId: string, source: CommerceSource, event: CommerceEventName): Promise<boolean> {
   const { count } = await tx.commerce_event_rules.deleteMany({ where: { account_id: accountId, source, event } });
   return count > 0;
+}
+
+/**
+ * After the admin switched a rule off or deleted it: its waiting reminders 2 and 3 are skipped for good, so none goes out
+ * when the rule is switched on again. Runs as the worker, the only role that writes them.
+ */
+export async function stopRemindersOfRule(accountId: string, source: CommerceSource, event: CommerceEventName): Promise<void> {
+  if (event !== 'checkout_abandoned') return;
+  await withTenant({ accountId, role: 'owner' }, (tx) => stopSourceFollowupsTx(tx, accountId, source, 'rule_disabled'), getWorkerPrisma());
 }

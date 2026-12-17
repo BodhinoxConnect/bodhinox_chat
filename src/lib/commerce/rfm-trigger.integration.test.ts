@@ -8,11 +8,6 @@ import { withTenant } from '@/lib/db/tenant';
 import { runRfmRefresh } from './rfm';
 import { clearJobs, configured, contact, ctx, jobs, ORDER, order, orderValues, ownerUrl, q, setup, teardown, workerUrl, workspace } from './rfm-test-helpers';
 
-/** Waits out the end of a minute, so changes a few statements apart share the trigger's minute. */
-const steadyMinute = async () => {
-  const left = 60_000 - (Date.now() % 60_000);
-  if (left < 8_000) await new Promise((resolve) => setTimeout(resolve, left + 500));
-};
 const connect = async (connectionString: string | undefined) => {
   const client = new pg.Client({ connectionString });
   await client.connect();
@@ -36,7 +31,7 @@ describe.skipIf(!configured)('the best-customer trigger on orders (v1.4-i)', { t
     expect(await jobs(account)).toEqual([]);
   });
 
-  it('queues one job per contact and minute for each kind of change, in the transaction of the change', async () => {
+  it('queues one job per contact for each kind of change, in the transaction of the change', async () => {
     const account = await workspace();
     const person = await contact(account), other = await contact(account);
     const id = await order(account, person), open = await order(account, person, { paid: false, status: 'awaiting_payment' });
@@ -55,8 +50,8 @@ describe.skipIf(!configured)('the best-customer trigger on orders (v1.4-i)', { t
     }
 
     await clearJobs(account);
-    await steadyMinute();
-    for (const refunded of [200, 300, 400]) await q('UPDATE orders SET amount_refunded_minor=$2 WHERE id=$1', [open, refunded]);
+    // Two paid orders of one buyer in one statement: one job.
+    await q("UPDATE orders SET amount_refunded_minor=200 WHERE contact_id=$1 AND paid_at IS NOT NULL", [person]);
     const queued = await jobs(account);
     expect(queued).toHaveLength(1);
     expect(queued[0].run_at.getTime() % 60_000).toBe(0);
@@ -129,8 +124,18 @@ describe.skipIf(!configured)('the best-customer trigger on orders (v1.4-i)', { t
       await other.end();
     });
 
+    it('a change that commits after that minute\'s job has run still has a job of its own', async () => {
+      // Both transactions change the buyer in the same minute; the slow one commits last.
+      await other.query('BEGIN');
+      await promptly(() => refund(second, 200));
+      await refund(first, 100, other);
+      await q("UPDATE jobs SET status='done' WHERE tenant_id=$1 AND type='commerce.rfm_refresh_contact'", [account]);
+      await other.query('COMMIT');
+      expect(await q("SELECT payload->>'contactId' AS contact FROM jobs WHERE tenant_id=$1 AND type='commerce.rfm_refresh_contact' AND status='pending'", [account]))
+        .toEqual([{ contact: person }]);
+    });
+
     it('two open transactions change orders of one contact', async () => {
-      await steadyMinute();
       await other.query('BEGIN');
       await refund(first, 100, other);
       // The second cannot know whether the first will commit, so it queues a job of its own.
@@ -198,11 +203,9 @@ describe.skipIf(!configured)('the best-customer trigger on orders (v1.4-i)', { t
       await clearJobs(account);
       await q('BEGIN');
       await q('UPDATE orders SET amount_refunded_minor=1 WHERE account_id=$1 AND amount_refunded_minor=0', [account]);
-      // Every contact is queued, and the lock table holds at most 256 slots for it, whatever their number.
-      expect(new Set((await jobs(account)).map((j) => j.contact)).size).toBe(601);
-      const [locks] = await q<{ n: number }>("SELECT count(*)::int AS n FROM pg_locks WHERE locktype='advisory' AND pid=pg_backend_pid()");
-      expect(locks.n).toBeGreaterThan(0);
-      expect(locks.n).toBeLessThanOrEqual(256);
+      // Every contact is queued once, whatever the number of orders.
+      const queued = (await jobs(account)).map((j) => j.contact);
+      expect([queued.length, new Set(queued).size]).toEqual([601, 601]);
       await q('COMMIT');
     });
   });

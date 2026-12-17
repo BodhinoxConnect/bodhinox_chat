@@ -18,7 +18,7 @@ import { resolveTemplateRow } from '@/lib/whatsapp/template-body';
 import { templateSendRefusal } from '@/lib/whatsapp/template-send-params';
 import { wooCartEnabled } from '@/lib/integrations/woocommerce/cart-config';
 import { formatMoney } from '@/lib/format/money';
-import { commerceFollowupsEnabled, followupKey, parseFollowups, queueFollowupTx } from './event-followups';
+import { commerceFollowupsEnabled, followupKey, keepNewestSeriesTx, lockSeriesTx, parseFollowups, queueFollowupTx } from './event-followups';
 import { isCurrencyCode } from './money';
 import { isVariableMap, PAYLOAD_FIELD as FIELD } from './variable-map';
 
@@ -47,8 +47,8 @@ export { isVariableMap };
  *
  * Series (v1.4-c, COMMERCE_FOLLOWUPS_ENABLED): an abandoned checkout may have reminders 2 and 3 (event-followups.ts). The
  * same job carries `step`; each step has its own intent and is queued only in the transaction that records the step
- * before it as sent. An order, opt-out, block, agent takeover or a rule switched off stops the rest; a failed or unclear
- * step ends the series and is never re-sent by itself.
+ * before it as sent. An order, opt-out, block, agent takeover, a newer checkout of the same contact or a rule switched off
+ * stops the rest; a failed or unclear step ends the series and is never re-sent by itself.
  *
  * WooCommerce carts (v1.4-c) carry `cart_seen_at`: the first reminder waits the rule's delay from the last snapshot.
  */
@@ -258,7 +258,11 @@ export async function recordCommerceEvent(tx: TenantTransaction, input: RecordCo
   await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,run_at)
     VALUES(${COMMERCE_EVENT_JOB},${input.accountId}::uuid,${JSON.stringify({ eventId })}::jsonb,${`commerce:${eventId}`},${scheduledFor})
     ON CONFLICT(dedupe_key) DO NOTHING`;
-  return finish('scheduled', null, scheduledFor);
+  const result = await finish('scheduled', null, scheduledFor);
+  // WooCommerce carts do this, and more, in cart-process.ts (keepNewestCart).
+  if (input.source === 'shopify' && input.event === 'checkout_abandoned' && contactId && commerceFollowupsEnabled())
+    await keepNewestSeriesTx(tx, input.accountId, input.source, contactId, eventId);
+  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -289,16 +293,24 @@ function settleTx(tx: TenantTransaction, accountId: string, eventId: string, ste
 async function settleSentAndQueueNext(accountId: string, eventId: string, step: number): Promise<void> {
   await withTenant({ accountId, role: 'owner' }, async (tx) => {
     const series = commerceFollowupsEnabled();
+    // Locks in this order: the contact's series, the rule (so a switch-off waits and then finds the row added here), the event.
+    const [of] = series ? await tx.$queryRaw<{ contact_id: string | null }[]>`
+      SELECT contact_id FROM commerce_events WHERE id=${eventId}::uuid AND account_id=${accountId}::uuid` : [];
+    if (of?.contact_id) await lockSeriesTx(tx, accountId, of.contact_id);
+    const [rule] = series ? await tx.$queryRaw<{ followups: unknown; newer: boolean }[]>`
+      SELECT r.followups, EXISTS (SELECT 1 FROM commerce_events n WHERE n.account_id=e.account_id AND n.contact_id=e.contact_id AND n.source=e.source
+          AND n.event=e.event AND n.status IN ('scheduled','sent') AND (n.created_at,n.id)>(e.created_at,e.id)) AS newer
+      FROM commerce_events e
+      JOIN commerce_event_rules r ON r.account_id=e.account_id AND r.source=e.source AND r.event=e.event
+      WHERE e.id=${eventId}::uuid AND e.account_id=${accountId}::uuid AND e.event='checkout_abandoned' AND r.enabled
+      FOR SHARE OF r` : [];
     // Skipped while the first message was on its way (the cart was emptied, the store disconnected): no more reminders.
     const stopped = series && step === 1 && (await tx.$queryRaw<{ status: string }[]>`
       SELECT status FROM commerce_events WHERE id=${eventId}::uuid AND account_id=${accountId}::uuid FOR UPDATE`)[0]?.status === 'skipped';
     const updated = await settleTx(tx, accountId, eventId, step, 'sent', null);
-    if (!updated || !series || stopped) return;
-    const [rule] = await tx.$queryRaw<{ followups: unknown }[]>`
-      SELECT r.followups FROM commerce_events e
-      JOIN commerce_event_rules r ON r.account_id=e.account_id AND r.source=e.source AND r.event=e.event
-      WHERE e.id=${eventId}::uuid AND e.account_id=${accountId}::uuid AND e.event='checkout_abandoned' AND r.enabled`;
-    const next = parseFollowups(rule?.followups)[step - 1];
+    // One series per contact: the newest checkout has its own.
+    if (!updated || !rule || stopped || rule.newer) return;
+    const next = parseFollowups(rule.followups)[step - 1];
     if (next) await queueFollowupTx(tx, { accountId, eventId, step: step + 1, delayMinutes: next.delay_minutes, jobType: COMMERCE_EVENT_JOB });
   }, getWorkerPrisma());
 }
@@ -449,7 +461,9 @@ export async function handleCommerceEventJob(accountId: string, payload: Record<
     return settle('failed', 'template_refused');
   }
   const { conversationId, contactId } = await resolveConversationByPhone(db, accountId, plan.contactPhone, null, { whatsappConfigId: plan.configId });
-  if (await botRepliesPaused(accountId, conversationId)) return settle('skipped', 'bot_paused');
+  // A notice about an order still goes to a chat in Spam; a reminder or a marketing template does not.
+  const orderNotice = !isMarketingSend(event.event, (template.row as { category?: string | null }).category);
+  if (await botRepliesPaused(accountId, conversationId, orderNotice)) return settle('skipped', 'bot_paused');
   const userId = await resolveAuditUserId(db, accountId);
 
   try {
@@ -462,6 +476,7 @@ export async function handleCommerceEventJob(accountId: string, payload: Record<
       language: template.language,
       params: resolveTemplateVariables(rule.variable_map, event.payload ?? {}),
       bodyValuesOnly: true,
+      ...(orderNotice ? { orderNotice: true as const } : {}),
     }));
   } catch (error) {
     if (error instanceof UncertainDispatchError) {

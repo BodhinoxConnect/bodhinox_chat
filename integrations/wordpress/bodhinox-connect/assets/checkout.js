@@ -6,7 +6,11 @@
 		return;
 	}
 	var timer = null;
-	var ticked = false;
+	// Ticked by the shopper on this page. WooCommerce's block checkout may open with a returning customer's saved choice
+	// already ticked: that is no consent given now, so it is not reported.
+	var chosen = false;
+	var running = 0;
+	var withdrawn = false;
 
 	function box() {
 		return document.querySelector( 'input[type="checkbox"]#bodhinox_whatsapp_optin, input[type="checkbox"][id$="bodhinox-whatsapp-optin"]' );
@@ -24,27 +28,40 @@
 		return '';
 	}
 
-	function post() {
-		timer = null;
-		var input = box();
-		var on = !! ( input && input.checked );
-		// An unticked box is reported only when it was ticked before.
-		if ( ! on && ! ticked ) {
-			return;
-		}
-		if ( on && ! read( 'phone' ) ) {
-			return;
-		}
-		ticked = on;
+	function send( fields, done ) {
 		var data = new FormData();
 		data.append( 'nonce', config.nonce );
-		data.append( 'optin', on ? '1' : '0' );
-		if ( on ) {
-			[ 'phone', 'country', 'first_name', 'last_name' ].forEach( function ( name ) {
-				data.append( name, read( name ) );
-			} );
+		Object.keys( fields ).forEach( function ( name ) {
+			data.append( name, fields[ name ] );
+		} );
+		window.fetch( config.url, { method: 'POST', body: data, credentials: 'same-origin', keepalive: true } ).then( done, done );
+	}
+
+	function post() {
+		window.clearTimeout( timer );
+		timer = null;
+		var input = box();
+		if ( ! chosen || ! input || ! input.checked || ! read( 'phone' ) ) {
+			return;
 		}
-		window.fetch( config.url, { method: 'POST', body: data, credentials: 'same-origin', keepalive: true } ).catch( function () {} );
+		running++;
+		send(
+			{ optin: '1', phone: read( 'phone' ), country: read( 'country' ), first_name: read( 'first_name' ), last_name: read( 'last_name' ) },
+			function () {
+				running--;
+				if ( withdrawn ) {
+					withdraw();
+				}
+			}
+		);
+	}
+
+	// At once, except behind a report still on its way: two requests at the same time overwrite each other's session.
+	function withdraw() {
+		withdrawn = running > 0;
+		if ( ! withdrawn ) {
+			send( { optin: '0' }, function () {} );
+		}
 	}
 
 	function plan() {
@@ -55,8 +72,27 @@
 	// "change", not "input": a number is sent once it is finished, never half typed.
 	document.addEventListener( 'change', function ( event ) {
 		var id = ( event.target && event.target.id ) || '';
-		if ( /bodhinox[-_]whatsapp[-_]optin$/.test( id ) || /^(billing|shipping)[-_](phone|country|first_name|last_name)$/.test( id ) ) {
+		if ( /bodhinox[-_]whatsapp[-_]optin$/.test( id ) ) {
+			chosen = !! event.target.checked;
+			if ( chosen ) {
+				withdrawn = false;
+				plan();
+			} else {
+				window.clearTimeout( timer );
+				timer = null;
+				withdraw();
+			}
+		} else if ( /^(billing|shipping)[-_](phone|country|first_name|last_name)$/.test( id ) ) {
 			plan();
+		}
+	} );
+	// The shopper leaves: what is still waiting goes now.
+	window.addEventListener( 'pagehide', function () {
+		if ( withdrawn ) {
+			withdrawn = false;
+			send( { optin: '0' }, function () {} );
+		} else if ( timer ) {
+			post();
 		}
 	} );
 	// The classic country list (selectWoo) reports a choice through jQuery only. plan() waits, so hearing it twice is harmless.
@@ -70,6 +106,4 @@
 	} else {
 		listen();
 	}
-	// The box may already be ticked from the shopper's account when the checkout opens.
-	window.setTimeout( plan, 2000 );
 }() );

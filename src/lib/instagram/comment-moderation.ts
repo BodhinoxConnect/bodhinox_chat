@@ -123,17 +123,17 @@ export async function listModerationComments(actor: InstagramActor, instagramAcc
     if (isMetaThrottle(error)) throw new InstagramError('rate_limited');
     throw new InstagramError('meta_error');
   }
-  // Only what is on screen, and one row per comment, action and "failed or not": strangers decide how many automatic hides a
-  // post has, so a "newest 50" would push out an older action that still needs a look. Both readers in the panel
-  // (uncheckedTargets, autoHideReasons) need no more than these.
+  // Only what is on screen, and one row per comment, action and kind (not failed, failed by hand, failed automatically):
+  // strangers decide how many automatic hides a post has, so a "newest 50" would push out an older action that still needs a
+  // look. The readers in the panel (uncheckedTargets, autoHideReasons, failedAutoHides) need no more than these.
   const shown = page.comments.flatMap((row) => [row.id, ...row.replies.map((reply) => reply.id)]);
   const actions = await withTenant(actor, (tx) => tx.$queryRaw<{ id: string; comment_id: string | null; action: ModerationAction;
     status: ModerationActionStatus; error_code: string | null; created_at: Date; source: 'manual' | 'auto'; reason: AutoHideReason | null }[]>`
     SELECT id::text AS id, comment_id, action, status, error_code, created_at, source, reason FROM (
-      SELECT DISTINCT ON (comment_id, action, status='failed') * FROM instagram_comment_actions
+      SELECT DISTINCT ON (comment_id, action, status='failed', status='failed' AND source='auto') * FROM instagram_comment_actions
       WHERE account_id=${actor.accountId}::uuid AND instagram_account_id=${instagramAccountId}::uuid AND media_id=${mediaId}
         AND (comment_id IS NULL OR comment_id = ANY(${shown}::text[]))
-      ORDER BY comment_id, action, status='failed', created_at DESC, id DESC) newest
+      ORDER BY comment_id, action, status='failed', status='failed' AND source='auto', created_at DESC, id DESC) newest
     ORDER BY created_at DESC, id DESC`);
   const username = secret.username?.toLowerCase();
   const view = (row: ModerationReply): ModerationReplyView => ({

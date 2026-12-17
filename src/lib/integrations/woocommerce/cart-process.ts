@@ -17,7 +17,7 @@ import { resolveWooStore, wooStoreExists } from './stores';
  *      "bodhinox-cart-v1\n" + the raw body with the store's webhook secret; or sent_at is over an hour away (code 'stale')
  *  404 unknown store, or a store disconnected while this ran (everything rolls back, as in process.ts)
  *  400 a body we cannot read, or a recovery link that is not on the store's own host (code 'recovery_url_invalid')
- *  200 { status }: 'ok' (ping, nothing stored), 'duplicate' (same body again), 'stopped' (emptied, box unticked or no
+ *  200 { status }: 'ok' (ping, nothing stored), 'duplicate' (same body again), 'stopped' (emptied, ordered, box unticked or no
  *      usable phone: a waiting reminder is skipped, no contact is made), 'skipped' (no reminder set up: nothing is
  *      stored), 'received' (event and its job recorded) or 'updated' (a still waiting event got the newer cart)
  * One person gets one series at a time: a new cart replaces the same contact's older ones ('newer_cart'), and from the

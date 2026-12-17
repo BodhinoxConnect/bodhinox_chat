@@ -138,6 +138,11 @@ export async function wooStoreExists(tx: TenantTransaction, accountId: string, i
 export async function stopWooStore(tx: TenantTransaction, accountId: string, id: string): Promise<number> {
   if (!UUID.test(id) || (await wooStoreExists(tx, accountId, id))) return 0;
   const prefix = `woocommerce:${id.toLowerCase()}:%`;
+  // The rule first: the same lock order as the job that queues the next reminder (settleSentAndQueueNext).
+  await tx.$executeRaw`
+    UPDATE commerce_event_rules SET enabled=false
+    WHERE account_id=${accountId}::uuid AND source='woocommerce' AND enabled
+      AND NOT EXISTS (SELECT 1 FROM woocommerce_stores WHERE account_id=${accountId}::uuid)`;
   const skipped = await tx.$executeRaw`
     UPDATE commerce_events SET status='skipped', reason='store_disconnected'
     WHERE account_id=${accountId}::uuid AND source='woocommerce' AND status='scheduled' AND reason IS NULL
@@ -147,10 +152,6 @@ export async function stopWooStore(tx: TenantTransaction, accountId: string, id:
     FROM commerce_events e
     WHERE f.account_id=${accountId}::uuid AND f.status='scheduled' AND f.reason IS NULL
       AND e.account_id=f.account_id AND e.id=f.event_id AND e.source='woocommerce' AND e.dedupe_key ILIKE ${prefix}`;
-  await tx.$executeRaw`
-    UPDATE commerce_event_rules SET enabled=false
-    WHERE account_id=${accountId}::uuid AND source='woocommerce' AND enabled
-      AND NOT EXISTS (SELECT 1 FROM woocommerce_stores WHERE account_id=${accountId}::uuid)`;
   return skipped;
 }
 

@@ -102,10 +102,55 @@ export async function queueFollowupTx(tx: TenantTransaction, input: {
     ON CONFLICT(dedupe_key) DO NOTHING`;
 }
 
+const FOLLOWUP_KEY = /^commerce:([0-9a-f-]{36}):step:([23])$/i;
+
+/**
+ * An admin confirmed that an unclear reminder 2 or 3 did go out (Settings > Needs review): run its job once more, so the worker
+ * records the step as sent and queues the next one. It sends nothing itself: the intent is accepted in the same transaction.
+ * Returns false for any other key.
+ */
+export async function queueConfirmedFollowupTx(tx: TenantTransaction, accountId: string, intentKey: string, intentId: string, jobType: string): Promise<boolean> {
+  const match = FOLLOWUP_KEY.exec(intentKey);
+  if (!match) return false;
+  const eventId = match[1], step = Number(match[2]);
+  await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key)
+    SELECT ${jobType},${accountId}::uuid,${JSON.stringify({ eventId, step })}::jsonb,${`needs-review:${intentId}`}
+    WHERE EXISTS (SELECT 1 FROM commerce_event_followups WHERE account_id=${accountId}::uuid AND event_id=${eventId}::uuid
+      AND step=${step}::smallint AND status='scheduled')
+    ON CONFLICT(dedupe_key) DO NOTHING`;
+  return true;
+}
+
 /** Skips the event's waiting step. An unclear send keeps its reason for review. `tx` must be a worker transaction. */
 export async function stopFollowupsTx(tx: TenantTransaction, accountId: string, eventId: string, reason: CommerceEventReason): Promise<void> {
   await tx.$executeRaw`UPDATE commerce_event_followups SET status='skipped',reason=${reason},settled_at=now()
     WHERE account_id=${accountId}::uuid AND event_id=${eventId}::uuid AND status='scheduled' AND reason IS NULL`;
+}
+
+/**
+ * Skips every waiting step of the source, so none goes out if the message is switched on again later. Call after the rule
+ * is off: settleSentAndQueueNext holds the rule while it adds a row. `tx` must be a worker transaction.
+ */
+export async function stopSourceFollowupsTx(tx: TenantTransaction, accountId: string, source: CommerceSource, reason: CommerceEventReason): Promise<void> {
+  await tx.$executeRaw`UPDATE commerce_event_followups f SET status='skipped',reason=${reason},settled_at=now() FROM commerce_events e
+    WHERE f.account_id=${accountId}::uuid AND f.status='scheduled' AND f.reason IS NULL
+      AND e.account_id=f.account_id AND e.id=f.event_id AND e.source=${source}`;
+}
+
+/**
+ * One series per contact, for a source that does not stop older carts itself: a newer checkout ends the waiting reminders
+ * 2 and 3 of the older ones. `tx` is the worker transaction that records the newer one.
+ */
+export async function keepNewestSeriesTx(tx: TenantTransaction, accountId: string, source: CommerceSource, contactId: string, eventId: string): Promise<void> {
+  await lockSeriesTx(tx, accountId, contactId);
+  await tx.$executeRaw`UPDATE commerce_event_followups f SET status='skipped',reason='newer_cart',settled_at=now() FROM commerce_events e
+    WHERE f.account_id=${accountId}::uuid AND f.status='scheduled' AND f.reason IS NULL AND e.account_id=f.account_id AND e.id=f.event_id
+      AND e.contact_id=${contactId}::uuid AND e.source=${source} AND e.id<>${eventId}::uuid`;
+}
+
+/** A newer checkout and the next step of an older one wait for each other here. Take it before any row lock. */
+export async function lockSeriesTx(tx: TenantTransaction, accountId: string, contactId: string): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`commerce-series:${accountId}:${contactId}`}, 0))`;
 }
 
 /** The steps saved on the source's checkout_abandoned rule. */

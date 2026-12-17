@@ -8,10 +8,9 @@
 --   * Any error is caught: the order change stands and the nightly job picks the buyer up. Only the SQLSTATE is logged.
 --   * The job's key to accounts needs a key-share lock on the workspace row. SKIP LOCKED takes it only when it is free
 --     (it is held during a workspace purge, and gone during a workspace delete); otherwise nothing is queued.
---   * One job per contact and minute. Inserting a key another open transaction has just inserted would wait for that
---     transaction, so the shared key is used only under an advisory lock that is tried, never waited for; without it the
---     key is this transaction's own. 256 lock slots, so an update of many orders cannot fill the lock table; two contacts
---     sharing a slot cost at most one extra job.
+--   * One job per contact, minute and transaction. The transaction id in the key makes it this transaction's own, so the
+--     insert never waits for another one, and a change that commits late always has a job that runs after it: with a
+--     shared key its job could be one that had already run.
 --   * lock_timeout 50 ms bounds what is left (a table lock held by a migration).
 -- The job carries the contact id only. To stop it after the switch was on: DELETE FROM commerce_rfm_state.
 -- orders is the only existing table this file locks. If it aborts on lock_timeout:
@@ -32,10 +31,8 @@ BEGIN
   FOR v_contact IN
     SELECT DISTINCT c FROM unnest(ARRAY[NEW.contact_id, CASE WHEN TG_OP = 'UPDATE' THEN OLD.contact_id END]) c WHERE c IS NOT NULL
   LOOP
-    v_key := 'rfm-contact:' || NEW.account_id || ':' || v_contact || ':' || floor(extract(epoch FROM v_now) / 60)::bigint;
-    IF NOT pg_try_advisory_xact_lock(hashtext('rfm-contact-refresh'), hashtext(v_contact::text) & 255) THEN
-      v_key := v_key || ':' || pg_current_xact_id();
-    END IF;
+    v_key := 'rfm-contact:' || NEW.account_id || ':' || v_contact || ':' || floor(extract(epoch FROM v_now) / 60)::bigint
+      || ':' || pg_current_xact_id();
     INSERT INTO jobs (type, tenant_id, payload, dedupe_key, run_at, max_attempts)
     VALUES ('commerce.rfm_refresh_contact', NEW.account_id, jsonb_build_object('contactId', v_contact), v_key,
       date_trunc('minute', v_now) + interval '1 minute', 3)

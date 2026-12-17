@@ -1,4 +1,5 @@
--- v1.4-e: validates the checks added NOT VALID in 20270221400000 (reads the tables, writes do not wait).
+-- v1.4-e: validates the checks added NOT VALID in 20270221400000, 20270221400010 and 20270221400020. VALIDATE reads the tables
+-- under a lock that no row write waits for, so three tables in one transaction cannot deadlock with the app.
 -- If it aborts on lock_timeout: prisma migrate resolve --rolled-back 20270221400100_marketing_messages_route_validate.
 BEGIN;
 SET LOCAL lock_timeout = '5s';

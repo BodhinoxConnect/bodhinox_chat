@@ -299,12 +299,12 @@ export function CommerceRulesEditor({
                     onValueChange={(v) => patch(open, { templateKey: !v || v === NONE ? '' : String(v) })}
                   >
                     <SelectTrigger id={`${id}-template`} className="min-h-11 w-full bg-card sm:min-h-9">
-                      <SelectValue>{(v: string) => (v === NONE ? t('chooseTemplate') : v.replace('|', ' · '))}</SelectValue>
+                      <SelectValue>{(v: string) => (v === NONE ? t('chooseTemplate') : v.replaceAll('|', ' · '))}</SelectValue>
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value={NONE}>{t('chooseTemplate')}</SelectItem>
                       {draft.templateKey && !template && (
-                        <SelectItem value={draft.templateKey}>{draft.templateKey.replace('|', ' · ')}</SelectItem>
+                        <SelectItem value={draft.templateKey}>{draft.templateKey.replaceAll('|', ' · ')}</SelectItem>
                       )}
                       {templates.map((tpl) => (
                         <SelectItem key={tpl.id} value={keyOf(tpl.name, tpl.language)}>

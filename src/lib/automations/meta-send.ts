@@ -67,6 +67,8 @@ interface SendTextArgs {
    * taking over the conversation does not hold it back (INB-02).
    */
   serviceMessage?: true
+  /** A message about an order: it still goes to a chat in Spam, and waits only for an agent's pause. Never for marketing. */
+  orderNotice?: true
 }
 
 interface SendTemplateArgs {
@@ -81,8 +83,9 @@ interface SendTemplateArgs {
   messageParams?: SendTimeParams
   /** Automations send body values only; refuse templates that need more. */
   bodyValuesOnly?: boolean
-  /** See SendTextArgs.serviceMessage. */
+  /** See SendTextArgs. */
   serviceMessage?: true
+  orderNotice?: true
 }
 
 export async function engineSendText(args: SendTextArgs): Promise<{ whatsapp_message_id: string }> {
@@ -154,7 +157,7 @@ type SendInput =
  */
 async function assertMaySend(input: SendInput): Promise<void> {
   if (input.serviceMessage) await assertOutboundAllowed(input.accountId)
-  else await assertBotRepliesEnabled(input.accountId, input.conversationId)
+  else await assertBotRepliesEnabled(input.accountId, input.conversationId, input.orderNotice)
   if (input.kind === 'template' && await automatedConsentRefusal(input.accountId, { contactId: input.contactId }, 'utility'))
     throw new ConsentSuppressedError()
 }

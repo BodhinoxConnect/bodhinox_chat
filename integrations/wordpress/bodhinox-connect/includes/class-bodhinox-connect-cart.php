@@ -3,7 +3,8 @@
  * The WhatsApp box on the checkout, the cart snapshots, the recovery link and the marks on the order.
  *
  * A cart has a token from the moment its checkout opens. The order always carries that token, so Bodhinox Connect stops
- * the cart's reminder even when a snapshot and the order cross. A snapshot leaves the shop only while the box is ticked.
+ * the cart's reminder even when a snapshot and the order cross. A snapshot leaves the shop only after the shopper ticked the
+ * box in this visit. An order also ends the cart by a message of its own: WooCommerce can disable the order webhooks.
  * Session key bodhinox_cart: { token, phone, hash, posted, ordered }.
  *
  * @package BodhinoxConnect
@@ -29,7 +30,7 @@ class Bodhinox_Connect_Cart {
 		if ( '' === Bodhinox_Connect_Settings::label() ) {
 			return;
 		}
-		add_action( self::STOP, array( __CLASS__, 'confirm_stop' ), 10, 2 );
+		add_action( self::STOP, array( __CLASS__, 'confirm_stop' ), 10, 3 );
 		add_action( 'woocommerce_init', array( __CLASS__, 'register_block_field' ) );
 		add_action( 'woocommerce_after_checkout_billing_form', array( __CLASS__, 'classic_field' ) );
 		add_action( 'wp_enqueue_scripts', array( __CLASS__, 'enqueue' ) );
@@ -44,7 +45,8 @@ class Bodhinox_Connect_Cart {
 	}
 
 	/**
-	 * The box in the block checkout.
+	 * The box in the block checkout. WooCommerce keeps a customer's choice and may open it ticked; assets/checkout.js reports
+	 * only a tick of this visit.
 	 */
 	public static function register_block_field() {
 		if ( ! function_exists( 'woocommerce_register_additional_checkout_field' ) ) {
@@ -61,7 +63,7 @@ class Bodhinox_Connect_Cart {
 	}
 
 	/**
-	 * The box in the classic checkout. Never ticked for the shopper.
+	 * The box in the classic checkout. Always opens unticked.
 	 */
 	public static function classic_field() {
 		woocommerce_form_field(
@@ -127,14 +129,15 @@ class Bodhinox_Connect_Cart {
 	/**
 	 * Tells Bodhinox Connect to stop this cart's reminder, when it knows the cart.
 	 *
-	 * @param array $state The cart's state.
+	 * @param array  $state The cart's state.
+	 * @param string $type  Why: 'emptied' (or the consent was withdrawn) or 'ordered'.
 	 */
-	private static function stop( array $state ) {
+	private static function stop( array $state, $type = 'emptied' ) {
 		if ( $state['posted'] && ! $state['ordered'] ) {
-			Bodhinox_Connect_Settings::send( self::stop_message( $state['token'] ) );
-			// That call does not wait for an answer. A withdrawn consent must not get lost, so it is sent again and checked.
+			Bodhinox_Connect_Settings::send( self::stop_message( $state['token'], $type ) );
+			// That call does not wait for an answer. A stop must not get lost, so it is sent again and checked.
 			if ( function_exists( 'as_enqueue_async_action' ) ) {
-				as_enqueue_async_action( self::STOP, array( $state['token'], 1 ), 'bodhinox-connect' );
+				as_enqueue_async_action( self::STOP, array( $state['token'], 1, $type ), 'bodhinox-connect' );
 			}
 		}
 		delete_transient( 'bodhinox_cart_' . $state['token'] );
@@ -144,11 +147,12 @@ class Bodhinox_Connect_Cart {
 	 * The message that ends a cart.
 	 *
 	 * @param string $token The cart's token.
+	 * @param string $type  'emptied' or 'ordered'.
 	 * @return array{type:string,cart_token:string}
 	 */
-	private static function stop_message( $token ) {
+	private static function stop_message( $token, $type ) {
 		return array(
-			'type'       => 'emptied',
+			'type'       => $type,
 			'cart_token' => $token,
 		);
 	}
@@ -158,16 +162,17 @@ class Bodhinox_Connect_Cart {
 	 *
 	 * @param string $token   The cart's token.
 	 * @param int    $attempt Which try this is.
+	 * @param string $type    'emptied' or 'ordered'.
 	 */
-	public static function confirm_stop( $token, $attempt = 1 ) {
-		$response = Bodhinox_Connect_Settings::send( self::stop_message( (string) $token ), true );
+	public static function confirm_stop( $token, $attempt = 1, $type = 'emptied' ) {
+		$response = Bodhinox_Connect_Settings::send( self::stop_message( (string) $token, (string) $type ), true );
 		if ( null === $response ) {
 			return; // Disconnected.
 		}
 		$status  = is_wp_error( $response ) ? 0 : (int) wp_remote_retrieve_response_code( $response );
 		$attempt = (int) $attempt;
 		if ( ( 0 === $status || 429 === $status || $status >= 500 ) && $attempt < 5 ) {
-			as_schedule_single_action( time() + $attempt * $attempt * MINUTE_IN_SECONDS, self::STOP, array( (string) $token, $attempt + 1 ), 'bodhinox-connect' );
+			as_schedule_single_action( time() + $attempt * $attempt * MINUTE_IN_SECONDS, self::STOP, array( (string) $token, $attempt + 1, (string) $type ), 'bodhinox-connect' );
 		}
 	}
 
@@ -421,14 +426,14 @@ class Bodhinox_Connect_Cart {
 	}
 
 	/**
-	 * This cart is an order now: no more snapshots, also when the payment has to be tried again.
+	 * This cart is an order now: its reminders end, and no more snapshots, also when the payment has to be tried again.
 	 */
 	public static function mark_ordered() {
 		$state = WC()->session ? WC()->session->get( self::SESSION ) : null;
 		if ( is_array( $state ) && ! empty( $state['token'] ) ) {
+			self::stop( $state, 'ordered' );
 			$state['ordered'] = true;
 			WC()->session->set( self::SESSION, $state );
-			delete_transient( 'bodhinox_cart_' . $state['token'] );
 		}
 	}
 }

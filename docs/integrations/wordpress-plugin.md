@@ -16,4 +16,5 @@ Optional: list the plugin on WordPress.org. That needs a WordPress.org account o
 
 What a customer does: connect the store in Bodhinox Connect, install the zip, paste the delivery URL and the secret, press
 **Test connection**, then switch on the **Checkout abandoned** message. A customer who added the two order webhooks by
-hand before deletes them, because the plugin makes its own.
+hand before deletes them, because the plugin makes its own. If WooCommerce disabled the plugin's webhooks (it does after
+repeated failed deliveries), saving the plugin's settings switches them on again.

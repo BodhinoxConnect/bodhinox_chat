@@ -9,6 +9,8 @@ import { UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { listNeedsReview, resolveNeedsReview } from '@/lib/needs-review/review';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
+import { stopRemindersOfRule } from '@/lib/integrations/commerce-rules';
+import { stopShopifyStore } from '@/lib/integrations/shopify/store';
 import { followupKey, getFollowups, saveFollowups, type CommerceFollowupStep } from './event-followups';
 import { handleCommerceEventJob, recordCommerceEvent } from './event-rules';
 
@@ -36,14 +38,14 @@ const STEPS: CommerceFollowupStep[] = [
   { template_name: 'cart_3', template_language: null, delay_minutes: 1440, variable_map: {} },
 ];
 /** A recorded abandoned checkout of a new customer. */
-async function checkout(source: 'shopify' | 'woocommerce' = 'shopify') {
+async function checkout(source: 'shopify' | 'woocommerce' = 'shopify', phone = `+9197${seed}${n++}`.padEnd(13, '0')) {
   const token = randomUUID();
   const result = await withTenant(asWorker(), (tx) => recordCommerceEvent(tx, {
-    accountId: accountA, source, event: 'checkout_abandoned', dedupeKey: `${source}:x:${token}`, externalId: token, phone: `+9197${seed}${n++}`.padEnd(13, '0'), name: 'Asha',
+    accountId: accountA, source, event: 'checkout_abandoned', dedupeKey: `${source}:x:${token}`, externalId: token, phone, name: 'Asha',
     marketingConsent: true, payload: { checkout_token: token, checkout_url: `https://s.example/${token}` },
   }), getWorkerPrisma());
   expect(result.status).toBe('scheduled');
-  return { id: result.eventId, token, contactId: result.contactId! };
+  return { id: result.eventId, token, phone, contactId: result.contactId! };
 }
 const run = (eventId: string, step?: number) => handleCommerceEventJob(accountA, step ? { eventId, step } : { eventId });
 const rows = async (eventId: string) => (await owner.query(
@@ -155,6 +157,69 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('reminders 2 and 3 of an aba
     expect(sentTemplates()).toEqual(['cart_1', 'cart_2']);
   });
 
+  it('Shopify: a newer checkout of the same customer ends the older one’s reminders; both first messages still go', async () => {
+    // Reminder 2 of the older one is waiting when the newer checkout arrives.
+    const first = await checkout();
+    await run(first.id);
+    const second = await checkout('shopify', first.phone);
+    expect(second.contactId).toBe(first.contactId);
+    expect(await result(first.id)).toEqual([[2, 'skipped', 'newer_cart']]);
+    // The older one's first message goes out after a newer checkout arrived: it starts no series.
+    const third = await checkout('shopify', first.phone);
+    await run(second.id);
+    expect(await result(second.id)).toEqual([]);
+    await run(third.id);
+    for (const step of [2, 3]) { await run(first.id, step); await run(second.id, step); await run(third.id, step); }
+    expect(sentTemplates()).toEqual(['cart_1', 'cart_1', 'cart_1', 'cart_2', 'cart_3']);
+    expect(await result(third.id)).toEqual([[2, 'sent', null], [3, 'sent', null]]);
+    // Another customer's reminder is not touched, and with the switch off nothing is.
+    const other = await checkout();
+    await run(other.id);
+    vi.stubEnv('COMMERCE_FOLLOWUPS_ENABLED', '');
+    await checkout('shopify', other.phone);
+    expect(await result(other.id)).toEqual([[2, 'scheduled', null]]);
+  });
+
+  it('a newer checkout that arrives while the older one’s message is being sent waits, and one series is left', async () => {
+    const first = await checkout();
+    let newer: Promise<{ id: string }> | undefined;
+    meta.send.mockImplementationOnce(async () => { newer = checkout('shopify', first.phone); await newer; return { whatsapp_message_id: 'wamid.x' }; });
+    await run(first.id);
+    expect(await result(first.id)).toEqual([]);
+    await run((await newer!).id);
+    expect(await result((await newer!).id)).toEqual([[2, 'scheduled', null]]);
+  });
+
+  it.each(['shopify', 'woocommerce'] as const)('%s: switching the message off ends the waiting reminders for good', async (source) => {
+    const { id } = await checkout(source), other = await checkout(source === 'shopify' ? 'woocommerce' : 'shopify');
+    for (const event of [id, other.id]) await run(event);
+    const unclear = await checkout(source);
+    await run(unclear.id);
+    await owner.query("UPDATE commerce_event_followups SET reason='outcome_unknown' WHERE event_id=$1", [unclear.id]);
+    await owner.query("UPDATE commerce_event_rules SET enabled=false WHERE account_id=$1 AND source=$2", [accountA, source]);
+    await stopRemindersOfRule(accountA, source, 'order_paid');
+    expect(await result(id)).toEqual([[2, 'scheduled', null]]);
+    await stopRemindersOfRule(accountA, source, 'checkout_abandoned');
+    await owner.query('UPDATE commerce_event_rules SET enabled=true WHERE account_id=$1', [accountA]);
+    meta.send.mockClear();
+    await run(id, 2);
+    expect(meta.send).not.toHaveBeenCalled();
+    expect(await result(id)).toEqual([[2, 'skipped', 'rule_disabled']]);
+    expect(await result(unclear.id)).toEqual([[2, 'scheduled', 'outcome_unknown']]);
+    expect(await result(other.id)).toEqual([[2, 'scheduled', null]]);
+  });
+
+  it('uninstalling Shopify ends the waiting reminders, also when a later install switches the message on again', async () => {
+    await owner.query("INSERT INTO shopify_stores(account_id,shop_domain,access_token_enc,scopes) VALUES($1,$2,'x','read_orders')", [accountA, `series-${seed}.myshopify.com`]);
+    const { id } = await checkout();
+    await run(id);
+    expect(await withTenant(asWorker(), (tx) => stopShopifyStore(tx, accountA), getWorkerPrisma())).toBe(true);
+    expect(await result(id)).toEqual([[2, 'skipped', 'store_disconnected']]);
+    await owner.query('UPDATE commerce_event_rules SET enabled=true WHERE account_id=$1', [accountA]);
+    await run(id, 2);
+    expect(sentTemplates()).toEqual(['cart_1']);
+  });
+
   it('keeps Shopify’s first message as it was: only an order of the same checkout stops it', async () => {
     const { id, contactId } = await checkout();
     await owner.query("INSERT INTO commerce_events(account_id,source,event,external_id,dedupe_key,contact_id) VALUES($1,'shopify','order_created',$2,$2,$3)", [accountA, randomUUID(), contactId]);
@@ -200,8 +265,14 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('reminders 2 and 3 of an aba
     meta.send.mockClear();
     const was = await unclear();
     expect(await resolveNeedsReview(admin, was.intentId, 'was_sent')).toMatchObject({ requeued: false });
+    // The step is settled by its job, which sends nothing and queues the next one; the event itself stays as it was.
+    const [confirmed] = (await owner.query('SELECT payload FROM jobs WHERE dedupe_key=$1', [`needs-review:${was.intentId}`])).rows;
+    expect(confirmed.payload).toEqual({ eventId: was.id, step: 2 });
+    await handleCommerceEventJob(accountA, confirmed.payload);
+    await handleCommerceEventJob(accountA, confirmed.payload);
     expect(meta.send).toHaveBeenCalledTimes(2);
-    expect(await result(was.id)).toEqual([[2, 'scheduled', 'outcome_unknown']]);
+    expect(await result(was.id)).toEqual([[2, 'sent', null], [3, 'scheduled', null]]);
+    expect((await owner.query('SELECT status,resolved_at FROM commerce_events WHERE id=$1', [was.id])).rows[0]).toEqual({ status: 'sent', resolved_at: null });
   });
 
   it('adds no more reminders when the first message was stopped while it was being sent', async () => {

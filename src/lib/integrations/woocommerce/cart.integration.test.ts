@@ -202,6 +202,29 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WooCommerce carts from the 
     expect(states).toEqual([['sent', null], ['skipped', 'newer_cart'], ['scheduled', null], ['skipped', 'cart_limit']]);
   });
 
+  it('ends the reminders when the plugin says the cart was ordered, without any order webhook', async () => {
+    const ordered = async (token: string) => (await send(snapshot(token, '', { type: 'ordered' }))).body;
+    // Before the first reminder.
+    const early = newToken(), phone = newPhone();
+    await send(snapshot(early, phone));
+    expect(await ordered(early)).toEqual({ status: 'stopped' });
+    expect(await eventOf(early)).toMatchObject({ status: 'skipped', reason: 'checkout_completed' });
+    // After it, with reminder 2 waiting.
+    const late = newToken();
+    await send(snapshot(late, newPhone()));
+    const { id } = await eventOf(late);
+    await owner.query("UPDATE commerce_events SET status='sent' WHERE id=$1", [id]);
+    await owner.query('INSERT INTO commerce_event_followups(account_id,event_id,step,scheduled_for) VALUES($1,$2,2,now())', [accountA, id]);
+    expect(await ordered(late)).toEqual({ status: 'stopped' });
+    expect((await eventOf(late)).status).toBe('sent');
+    expect((await owner.query('SELECT status,reason FROM commerce_event_followups WHERE event_id=$1', [id])).rows).toEqual([{ status: 'skipped', reason: 'checkout_completed' }]);
+    // A snapshot that arrives after the order starts nothing.
+    const crossed = newToken();
+    expect(await ordered(crossed)).toEqual({ status: 'stopped' });
+    expect((await send(snapshot(crossed, phone, { sent_at: now() - 5 }))).body).toEqual({ status: 'stopped' });
+    expect(await eventOf(crossed)).toBeUndefined();
+  });
+
   it('remembers a stop that arrives before its cart', async () => {
     const token = newToken(), phone = newPhone(), late = snapshot(token, phone, { sent_at: now() - 5 });
     expect((await send(snapshot(token, '', { type: 'emptied' }))).body).toEqual({ status: 'stopped' });

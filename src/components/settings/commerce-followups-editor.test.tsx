@@ -17,6 +17,11 @@ const step = { template_name: 'cart_2', template_language: 'en', delay_minutes: 
 const list = (view: Partial<FollowupsView>, canEdit = true, locale = 'en') =>
   render(<FollowupsList view={{ enabled: true, rule_exists: true, steps: [], ...view }} canEdit={canEdit} onOpen={() => {}} />, locale);
 
+it('template labels replace every "|", not only the first', () => {
+  for (const file of ['settings/commerce-followups-editor', 'settings/commerce-rules-editor', 'commerce/settings/browse-reminder-card', 'appointments/settings-panel'])
+    expect(readFileSync(`src/components/${file}.tsx`, 'utf8'), file).not.toMatch(/\.replace\(['"]\|['"]/);
+});
+
 describe('reminders 2 and 3 editor', () => {
   it('renders nothing until the server says it is on', () => {
     expect(render(<CommerceFollowupsEditor source="shopify" fields={[]} fieldLabel={(f) => f} />)).toBe('');

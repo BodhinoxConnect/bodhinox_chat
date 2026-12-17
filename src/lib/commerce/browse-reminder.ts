@@ -52,6 +52,21 @@ export async function queueBrowseReminderTx(tx: TenantTransaction, accountId: st
     ON CONFLICT(dedupe_key) DO NOTHING`;
 }
 
+const INTENT_KEY = /^browse_reminder:(([0-9a-f-]{36}):\d{8})$/i;
+
+/**
+ * An admin confirmed that an unclear reminder did go out (Settings > Needs review): run its job once more, so the worker records it
+ * as sent. It sends nothing itself: the intent is accepted in the same transaction. A no-op for any other key.
+ */
+export async function queueConfirmedBrowseReminderTx(tx: TenantTransaction, accountId: string, intentKey: string, intentId: string): Promise<void> {
+  const match = INTENT_KEY.exec(intentKey);
+  if (!match) return;
+  const [, key, contactId] = match;
+  const open = await tx.$queryRaw<unknown[]>`SELECT 1 FROM contact_nudges WHERE account_id=${accountId}::uuid AND kind=${BROWSE_NUDGE_KIND}
+    AND subject_key=${key} AND status IN ('pending','outcome_unknown')`;
+  if (open.length) await queueBrowseReminderTx(tx, accountId, { contactId, key }, `needs-review:${intentId}`, new Date());
+}
+
 /** How far back views, carts and orders count. */
 export const browseLookback = (delayMinutes: number, now: Date) =>
   new Date(now.getTime() - BROWSE_LIMITS.windowHours * 3_600_000 - delayMinutes * 60_000);

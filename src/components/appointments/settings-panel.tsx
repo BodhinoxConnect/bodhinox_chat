@@ -179,7 +179,7 @@ export function SettingsPanel({ canEdit }: { canEdit: boolean }) {
               <OptionSelect id={`tpl-${slot}`} value={value} disabled={disabled} onValueChange={(v) => setTemplate(slot, v)}
                 options={[
                   { value: '', label: t('noTemplate') },
-                  ...(value && !current ? [{ value, label: `${value.replace('|', ' (')})` }] : []),
+                  ...(value && !current ? [{ value, label: `${value.replaceAll('|', ' (')})` }] : []),
                   ...choices.map((c) => ({
                     value: c.key,
                     label: `${c.label}${c.refusal ? ` — ${t(`templateErrors.${c.refusal}`)}` : ''}`,

@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { failedAutoHides } from '@/components/instagram/comment-moderation-panel';
 import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { encrypt } from '@/lib/whatsapp/encryption';
@@ -300,6 +301,17 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Hiding Instagram comments a
       const { actions } = await listModerationComments(asA, igA, media);
       expect(actions.map((row) => [row.commentId, row.action, row.status])).toEqual([[reply, 'unhide', 'failed'], [reply, 'hide', 'done'], [old, 'delete', 'unknown']]);
     });
+  });
+
+  it('the Moderate page keeps the failed automatic hide beside a newer hide by hand that failed too', async () => {
+    const media = id('17'), comment = id();
+    for (const [source, reason, minutes] of [['auto', 'link', 3], ['manual', null, 2], ['manual', null, 1]]) await db.query(
+      `INSERT INTO instagram_comment_actions(account_id,instagram_account_id,media_id,comment_id,action,status,error_code,source,reason,created_at)
+       VALUES($1,$2,$3,$4,'hide','failed','rate_limited',$5,$6,now() - make_interval(mins => $7))`, [A, igA, media, comment, source, reason, minutes]);
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify({ data: [{ id: comment, text: 'x', hidden: false }] })));
+    const { actions } = await listModerationComments(asA, igA, media);
+    expect(actions.map((row) => [row.source, row.reason])).toEqual([['manual', null], ['auto', 'link']]);
+    expect([...failedAutoHides(actions)]).toEqual([[comment, { reason: 'link', errorCode: 'rate_limited' }]]);
   });
 
   describe('settings', () => {

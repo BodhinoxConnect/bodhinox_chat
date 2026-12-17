@@ -63,6 +63,7 @@ describe('cart rules', () => {
 
   it('says why a cart ends', () => {
     expect(wooCartStopReason(parseWooCart({ v: 1, type: 'emptied', sent_at: 5, cart_token: TOKEN }) as WooCart)).toBe('cart_emptied');
+    expect(wooCartStopReason(parseWooCart({ v: 1, type: 'ordered', sent_at: 5, cart_token: TOKEN }) as WooCart)).toBe('checkout_completed');
     expect(wooCartStopReason(cart({ item_count: 0 }))).toBe('cart_emptied');
     expect(wooCartStopReason(cart({ marketing_consent: false }))).toBe('no_marketing_consent');
     expect(wooCartStopReason(cart({ country: '' }))).toBe('no_phone');

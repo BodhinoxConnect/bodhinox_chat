@@ -137,7 +137,7 @@ export function CommerceFollowupsEditor({ source, fields, fieldLabel }: {
                     onValueChange={(template) => setDraft((d) => ({ ...d, template }))}
                     options={[
                       ...(draft.template && !templates.some((x) => keyOf(x.name, x.language) === draft.template)
-                        ? [{ value: draft.template, label: draft.template.replace('|', ' · ') }] : []),
+                        ? [{ value: draft.template, label: draft.template.replaceAll('|', ' · ') }] : []),
                       ...templates.map((x) => ({ value: keyOf(x.name, x.language), label: x.language ? `${x.name} · ${x.language}` : x.name })),
                     ]}
                   />

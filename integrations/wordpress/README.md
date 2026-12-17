@@ -12,13 +12,15 @@ the order webhooks, adds the WhatsApp box to the checkout, and sends signed cart
 ## How a cart travels
 
 1. The checkout opens: the cart gets a random token in the WooCommerce session.
-2. The shopper ticks the box and fills in the phone: the shop's server posts a snapshot to
+2. The shopper ticks the box on this page and fills in the phone (a box that WooCommerce opened ticked from an earlier order
+   does not count): the shop's server posts a snapshot to
    `/api/integrations/woocommerce/cart/<store id>`, signed as `base64(HMAC-SHA256("bodhinox-cart-v1\n" + body, secret))` in
    `X-Bodhinox-Signature`. A changed cart posts again; a corrected phone number starts a new cart.
 3. The box is unticked or the cart is emptied: it posts `emptied`, which stops the reminder. Action Scheduler sends it
    again and checks the answer (five tries), and Bodhinox remembers the stop, so a snapshot that arrives later starts nothing.
-4. An order is placed: it carries `bodhinox_cart_token` and `bodhinox_whatsapp_optin`. WooCommerce's order webhook brings
-   both to us, which stops the cart's reminders.
+4. An order is placed: it posts `ordered`, with the same five tries, which stops the cart's reminders. The order carries
+   `bodhinox_cart_token` and `bodhinox_whatsapp_optin`, and WooCommerce's order webhook brings both to us, which stops them
+   too. WooCommerce disables a webhook after repeated failed deliveries; saving the plugin's settings switches it on again.
 5. The link in a reminder (`/?bodhinox_cart=<token>`) puts the products back, with the same token. It fills in no phone, name or address.
 
 Limits: five carts per shopper session and 60 snapshots an hour per address (filter `bodhinox_connect_snapshots_per_hour`,
@@ -36,7 +38,8 @@ with the **classic** checkout (`[woocommerce_checkout]`) and once with the **blo
 
 - [ ] Install the zip, paste the delivery URL and secret, save: two active webhooks appear under WooCommerce > Settings >
       Advanced > Webhooks. **Test connection** says connected; with a wrong secret it says so.
-- [ ] **Must pass:** the WhatsApp box is on the checkout and not ticked.
+- [ ] **Must pass:** the WhatsApp box is on the checkout and not ticked for a new customer. (Block checkout: a signed-in customer who
+      ticked it on an earlier order may find it ticked. Without touching it, no `wc-ajax=bodhinox_cart` request goes out.)
 - [ ] **Must pass:** tick it, enter a phone, wait two seconds: a `wc-ajax=bodhinox_cart` request goes out and one
       `checkout_abandoned` event is scheduled in Bodhinox. (Block checkout: the script looks for a box whose id ends in
       `bodhinox-whatsapp-optin`; not yet confirmed on a live site.)
@@ -45,6 +48,9 @@ with the **classic** checkout (`[woocommerce_checkout]`) and once with the **blo
       Also with cash on delivery, and after a payment that failed first. (Block checkout: this also proves the hook
       `woocommerce_store_api_checkout_order_processed` and the reading of the box; not yet confirmed on a live site.)
 - [ ] **Must pass:** without the tick nothing is sent. Tick, then untick: the event ends as "no marketing consent" or "emptied the cart".
+- [ ] **Must pass:** disable both order webhooks, tick, place an order: the event still ends as "completed the order". Save the
+      plugin's settings: both webhooks are active again.
+- [ ] Untick and leave the page at once: the event still ends.
 - [ ] Empty the cart, and in another try remove the last product: the event ends as "emptied the cart".
 - [ ] Correct the phone number after ticking: only the new number gets a reminder.
 - [ ] **Must pass (classic checkout):** change the country after ticking, with a number in national form: only the new number gets a reminder.

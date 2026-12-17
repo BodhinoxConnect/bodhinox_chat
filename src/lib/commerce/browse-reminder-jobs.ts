@@ -52,9 +52,6 @@ async function closeTx(tx: TenantTransaction, accountId: string, key: string, st
 function planBrowse(accountId: string, { contactId, key }: BrowseReminderPayload, now: Date): Promise<Plan> {
   return worker(accountId, async (tx): Promise<Plan> => {
     const none: Plan = { kind: 'done', result: null };
-    if (!browseReminderEnabled()) return none;
-    const settings = await loadBrowseSettingsTx(tx, accountId);
-    if (!settings.enabled) return none;
     // One contact's jobs follow each other, so two of them cannot both pass the 7-day cap.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`contact_nudge:${accountId}:${contactId}`},0))`;
 
@@ -64,10 +61,14 @@ function planBrowse(accountId: string, { contactId, key }: BrowseReminderPayload
     const intentKey = `${accountId}:${browseIntentKey(key)}`;
     const [intent] = await tx.$queryRaw<{ status: string }[]>`
       SELECT status FROM outbound_intents WHERE account_id=${accountId}::uuid AND idempotency_key=${intentKey}`;
+    // It went out (also when an admin said so in Needs review): record it, whatever the switch and the settings say now.
+    if (intent?.status === 'accepted') return { kind: 'done', result: await closeTx(tx, accountId, key, 'sent', null) };
+    if (!browseReminderEnabled()) return none;
+    const settings = await loadBrowseSettingsTx(tx, accountId);
+    if (!settings.enabled) return none;
     const close = async (status: Settled, reason: string | null): Promise<Plan> =>
       ({ kind: 'done', result: await closeTx(tx, accountId, key, status, reason) });
     // An earlier attempt already claimed the send: its intent decides, never a fresh plan.
-    if (intent?.status === 'accepted') return close('sent', null);
     if (row?.status === 'outcome_unknown') {
       if (intent) return none;
       const cleared = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM outbound_intents

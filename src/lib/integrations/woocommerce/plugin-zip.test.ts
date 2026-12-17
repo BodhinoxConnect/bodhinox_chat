@@ -57,26 +57,103 @@ describe('the WordPress plugin', () => {
     expect(source('cart.php')).not.toContain('get_base_country');
   });
 
-  it('hears a country that the classic checkout changes through jQuery only', () => {
+  /** Runs the checkout script on a page with the box and the fields, with timers and requests in our hands. */
+  function checkout({ checked = false } = {}) {
     const bound: { events: string; selector: string; handler: () => void }[] = [];
-    const timers: (() => void)[] = [], posts: FormData[] = [];
+    const timers = new Map<number, () => void>(), posts: FormData[] = [], answers: (() => void)[] = [];
+    const heard: Record<string, (event?: unknown) => void> = {};
     const values: Record<string, string> = { billing_phone: '9876543210', billing_country: 'IN' };
+    const box = { id: 'bodhinox_whatsapp_optin', checked };
     const document = {
-      readyState: 'complete', body: {}, addEventListener: () => {}, querySelector: () => ({ checked: true }),
+      readyState: 'complete', body: {}, addEventListener: (name: string, fn: () => void) => { heard[name] = fn; }, querySelector: () => box,
       getElementById: (id: string) => (values[id] ? { value: values[id] } : null),
     };
+    let next = 1;
     const window = {
-      bodhinoxConnect: { url: '/?wc-ajax=bodhinox_cart', nonce: 'n' }, FormData, clearTimeout: () => {}, setTimeout: (fn: () => void) => timers.push(fn),
-      fetch: (_url: string, init: { body: FormData }) => { posts.push(init.body); return Promise.resolve(); },
+      bodhinoxConnect: { url: '/?wc-ajax=bodhinox_cart', nonce: 'n' }, FormData, clearTimeout: (id: number) => timers.delete(id),
+      setTimeout: (fn: () => void) => { timers.set(next, fn); return next++; }, addEventListener: (name: string, fn: () => void) => { heard[name] = fn; },
+      fetch: (_url: string, init: { body: FormData }) => {
+        posts.push(init.body);
+        return { then: (done: () => void) => { answers.push(done); } };
+      },
       jQuery: () => ({ on: (events: string, selector: string, handler: () => void) => bound.push({ events, selector, handler }) }),
     };
     new Function('window', 'document', 'FormData', source('checkout.js'))(window, document, FormData);
-    expect(bound).toMatchObject([{ events: 'change', selector: '#billing_country, #shipping_country' }]);
-    timers.length = 0;
-    values.billing_country = 'AE';
-    bound[0].handler();
-    timers[0]();
-    expect(posts.map((p) => [p.get('optin'), p.get('country'), p.get('phone')])).toEqual([['1', 'AE', '9876543210']]);
+    return {
+      bound, values, timers, sent: () => posts.map((p) => p.get('optin')), posts,
+      tick: (on: boolean) => { box.checked = on; heard.change({ target: box }); },
+      change: (id: string) => heard.change({ target: { id } }),
+      leave: () => heard.pagehide(),
+      wait: () => { const due = [...timers.values()]; timers.clear(); due.forEach((fn) => fn()); },
+      answer: () => answers.shift()!(),
+    };
+  }
+
+  it('hears a country that the classic checkout changes through jQuery only', () => {
+    const page = checkout();
+    expect(page.bound).toMatchObject([{ events: 'change', selector: '#billing_country, #shipping_country' }]);
+    page.tick(true);
+    page.values.billing_country = 'AE';
+    page.bound[0].handler();
+    page.wait();
+    expect(page.posts.map((p) => [p.get('optin'), p.get('country'), p.get('phone')])).toEqual([['1', 'AE', '9876543210']]);
+  });
+
+  it('reports no consent for a box that opened ticked, until the shopper ticks it', () => {
+    const page = checkout({ checked: true });
+    page.wait();
+    page.change('billing_phone');
+    page.wait();
+    page.leave();
+    expect(page.sent()).toEqual([]);
+    page.tick(false);
+    page.tick(true);
+    page.wait();
+    expect(page.sent()).toEqual(['0', '1']);
+  });
+
+  it('sends an untick at once, and one behind a running report as soon as that has an answer', () => {
+    const page = checkout();
+    page.tick(true);
+    page.tick(false);
+    expect([page.sent(), page.timers.size]).toEqual([['0'], 0]);
+    page.tick(true);
+    page.wait();
+    page.tick(false);
+    expect(page.sent()).toEqual(['0', '1']);
+    page.answer(); // the first untick
+    page.answer(); // the report
+    expect(page.sent()).toEqual(['0', '1', '0']);
+  });
+
+  it('sends what is still waiting when the shopper leaves the page', () => {
+    const ticked = checkout();
+    ticked.tick(true);
+    ticked.leave();
+    expect([ticked.sent(), ticked.timers.size]).toEqual([['1'], 0]);
+    ticked.tick(false);
+    ticked.leave();
+    expect(ticked.sent()).toEqual(['1', '0']);
+    ticked.answer();
+    expect(ticked.sent()).toEqual(['1', '0']);
+  });
+
+  // There is no PHP on the test machines, so these read the source.
+  it('tells the server that a cart was ordered, with the same retry as a stop, and switches a disabled order webhook on again', () => {
+    const cart = source('cart.php'), settings = source('settings.php');
+    expect(cart.slice(cart.indexOf('function mark_ordered'))).toMatch(/self::stop\( \$state, 'ordered' \);\s+\$state\['ordered'\] = true;/);
+    expect(cart).toContain("add_action( self::STOP, array( __CLASS__, 'confirm_stop' ), 10, 3 )");
+    expect(cart).toContain("as_enqueue_async_action( self::STOP, array( $state['token'], 1, $type )");
+    expect(cart).toContain("self::STOP, array( (string) $token, $attempt + 1, (string) $type )");
+    expect(settings.slice(settings.indexOf('function save'), settings.indexOf('function disconnect'))).toContain('self::enable_webhooks( $webhooks );');
+    expect(settings).toMatch(/set_status\( 'active' \);\s+\$webhook->set_failure_count\( 0 \);\s+\$webhook->save\(\);/);
+  });
+
+  it('does not promise that the box is never ticked: WooCommerce may show a saved choice', () => {
+    for (const name of ['settings.php', 'readme.txt']) {
+      expect(source(name)).not.toMatch(/never ticked for/);
+      expect(source(name)).toMatch(/in this visit|in the current visit/);
+    }
   });
 
   it('checks a nonce on every form and on the checkout call', () => {
