@@ -82,6 +82,20 @@ may be reworded.
 | 404    | `not_found`    | No such resource                                 |
 | 500    | `internal`     | Server error                                     |
 
+## Request ids and the request log
+
+While the installation has `API_LOGS_ENABLED=true`, every response
+carries an `X-Request-Id` header. It is always made by the server (one
+you send is ignored); quote it when you ask for support.
+
+Admins then see the past 30 days of calls in **Settings → API keys**, at
+most the newest 100,000 per workspace: time, key, method, route template
+(`/api/v1/contacts/:id`, never the real id), status, duration and request
+id. Request and response content, query strings, IP addresses and phone
+numbers are not stored. A call with an unknown key gets the header but no
+log entry, repeated `429` answers to one key are logged about once a
+minute, and in a busy moment some calls may be left out of the log.
+
 ## Rate limits
 
 Requests are limited **per key**: **120 requests per minute**. On a
@@ -661,15 +675,29 @@ covers messages wacrm stores (inbox + API sends), not broadcast-only
 sends, and — because providers re-send and re-order status callbacks —
 the same status may arrive more than once or out of order; **dedupe on
 `id` and don't assume ordering**. A failed delivery is retried with
-backoff (10 attempts over about 13 minutes). Each failed attempt
+backoff (10 attempts over about 15 hours). Each failed attempt
 increments `failure_count` and any success resets it. The endpoint is
 auto-disabled (`is_active: false`, with `disabled_at` and
 `disabled_reason: "sustained_failure"`) only after at least 15 failed
 attempts in a row spanning 24 hours; workspace owners and admins are
 notified (in-app, or by email digest if they opt in) and see a delivery log in Settings. Re-enable it with
 `PATCH` (which resets the counter and clears the reason). Events that
-exhaust their retries are not replayed, so reconcile with the read
+exhaust their retries are not replayed automatically, so reconcile with the read
 endpoints when it matters.
+
+**Sending a failed event again.** While the installation has
+`API_LOGS_ENABLED=true`, the payload of a delivery whose last attempt
+failed is kept, encrypted, for 7 days (the newest 200 per endpoint,
+payloads up to 256,000 characters). So is one still being retried when a
+day of failures switches its endpoint off. An admin can press **Resend** on it
+in the endpoint's delivery log. The receiver gets the same body with the
+same `id` and a fresh signature, so keep deduping on `id`; it is tried up
+to 5 times over about 26 minutes. One click queues one delivery, and the
+endpoint must be switched on. A stored payload is never shown or
+downloadable, and erasing any contact removes all of the workspace's
+stored payloads. Settings also shows how many recent deliveries got
+through (from the same log: newest 100 attempts, 30 days); one that is
+still being retried counts as not delivered.
 
 **Unsubscribing with 410.** An endpoint that answers `410 Gone` is
 switched off at once, after that one attempt: `is_active: false` with

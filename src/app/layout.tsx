@@ -4,13 +4,14 @@ import { BrowserMessages } from '@/i18n/browser-messages-bridge';
 import { StagingRibbon } from '@/components/layout/staging-ribbon';
 import { isStaging } from '@/lib/runtime/app-env';
 import { getLocale, getMessages, getTranslations } from 'next-intl/server';
-import { Inter, Noto_Sans_Devanagari } from "next/font/google";
+import { Inter, Noto_Sans_Arabic, Noto_Sans_Devanagari } from "next/font/google";
 import Script from "next/script";
 import { headers } from "next/headers";
 import "./globals.css";
 import { ThemeProvider } from "@/hooks/use-theme";
-import { LOCALE_META, type AppLocale } from "@/lib/i18n/locales";
+import { LOCALE_META, localeDir, type AppLocale } from "@/lib/i18n/locales";
 import { publicBaseUrl } from "@/lib/public-base-url";
+import { AppDirection } from "@/components/app-direction";
 import { ThemedToaster } from "@/components/themed-toaster";
 import { clientMessages } from "@/lib/webchat/frame-messages";
 import {
@@ -31,6 +32,14 @@ const inter = Inter({
 const devanagari = Noto_Sans_Devanagari({
   variable: "--font-devanagari",
   subsets: ["devanagari"],
+  preload: false,
+  display: "swap",
+});
+
+// The same for Arabic (:lang(ar)).
+const arabic = Noto_Sans_Arabic({
+  variable: "--font-arabic",
+  subsets: ["arabic"],
   preload: false,
   display: "swap",
 });
@@ -103,7 +112,9 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const locale = await getLocale();
-  const scriptFont = LOCALE_META[locale as AppLocale]?.font === "devanagari" ? `${devanagari.variable} ` : "";
+  const dir = localeDir(locale);
+  const font = LOCALE_META[locale as AppLocale]?.font;
+  const scriptFont = font === "devanagari" ? `${devanagari.variable} ` : font === "arabic" ? `${arabic.variable} ` : "";
   const messages = await getMessages();
   // The website chat frame (v1.2-w4) gets only its own small catalogue; see src/lib/webchat/frame-messages.ts.
   const clientCatalogue = await clientMessages(messages, async () => (await headers()).get("x-webchat-frame"));
@@ -111,6 +122,7 @@ export default async function RootLayout({
   return (
     <html
       lang={locale}
+      dir={dir}
       data-theme={DEFAULT_THEME}
       data-mode={DEFAULT_MODE}
       className={`${inter.variable} ${scriptFont}h-full antialiased`}
@@ -134,10 +146,12 @@ export default async function RootLayout({
         <NextIntlClientProvider messages={clientCatalogue} locale={locale}>
           {isStaging() ? <StagingRibbon /> : null}
           <BrowserMessages>
-            <ThemeProvider>
-              {children}
-              <ThemedToaster />
-            </ThemeProvider>
+            <AppDirection dir={dir}>
+              <ThemeProvider>
+                {children}
+                <ThemedToaster />
+              </ThemeProvider>
+            </AppDirection>
           </BrowserMessages>
         </NextIntlClientProvider>
       </body>

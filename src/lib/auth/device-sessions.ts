@@ -1,4 +1,5 @@
 import { getAuthPrisma } from '@/lib/db/prisma';
+import { auditAfterCommit } from './audit-after-commit';
 import { AuthError } from './errors';
 import type { AuthContext } from './session';
 import { forgetCachedSessions } from './session-cache';
@@ -9,7 +10,7 @@ export interface DeviceSession extends DeviceInfo {
   current: boolean;
   createdAt: string;
   lastUsedAt: string;
-  /** Not collected: no IP address or location is stored for sessions. */
+  /** Not collected: no IP address or location is stored on sessions (sign-ins are in the audit log with one). */
   location: null;
 }
 type Row = { id: string; user_agent: string | null; created_at: Date; last_used_at: Date };
@@ -47,10 +48,18 @@ export async function listDeviceSessions(
   }));
 }
 
+type ActingSession = Pick<AuthContext, 'userId' | 'accountId' | 'sessionId'>;
+/** One audit row for the sessions this call ended, after they are ended: it never brings one back. */
+async function auditRevoked(context: ActingSession, count: number, ip: string | null | undefined): Promise<void> {
+  if (!count) return;
+  await auditAfterCommit('auth.sessions_revoked', ip, (tx) => tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
+    VALUES(${context.accountId}::uuid,${context.userId}::uuid,'auth.sessions_revoked',${context.sessionId},${JSON.stringify({ count })}::jsonb)`);
+}
 /** Revokes one of the user's other sessions. The current one is ended with sign-out instead. */
 export async function revokeDeviceSession(
-  context: Pick<AuthContext, 'userId' | 'sessionId'>,
-  sessionId: string
+  context: ActingSession,
+  sessionId: string,
+  ip?: string | null
 ): Promise<boolean> {
   if (sessionId === context.sessionId)
     throw new AuthError('Use sign out to end this session', 400, 'current_session');
@@ -58,15 +67,15 @@ export async function revokeDeviceSession(
     UPDATE auth_sessions SET revoked_at=NOW()
     WHERE id=${sessionId}::uuid AND user_id=${context.userId}::uuid AND revoked_at IS NULL`;
   forgetCachedSessions({ userId: context.userId, sessionId });
+  await auditRevoked(context, count, ip);
   return count > 0;
 }
 
-export async function revokeOtherDeviceSessions(
-  context: Pick<AuthContext, 'userId' | 'sessionId'>
-): Promise<number> {
+export async function revokeOtherDeviceSessions(context: ActingSession, ip?: string | null): Promise<number> {
   const count = await getAuthPrisma().$executeRaw`
     UPDATE auth_sessions SET revoked_at=NOW()
     WHERE user_id=${context.userId}::uuid AND id<>${context.sessionId}::uuid AND revoked_at IS NULL`;
   forgetCachedSessions({ userId: context.userId });
+  await auditRevoked(context, count, ip);
   return count;
 }

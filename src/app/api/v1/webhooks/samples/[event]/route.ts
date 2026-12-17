@@ -1,11 +1,12 @@
 // GET /api/v1/webhooks/samples/{event}: an example delivery with fake data, in the real envelope (scope: webhooks:manage).
 // Nothing is read, sent or queued. A CRM event is a 404 while it cannot be subscribed to, like an unknown one.
 import { fail, ok, toApiErrorResponse } from '@/lib/api/v1/respond';
+import { withApiLog } from '@/lib/api/request-log';
 import { requireApiKey } from '@/lib/auth/api-context';
 import { normalizeEvents, webhookCrmEventsEnabled } from '@/lib/webhooks/events';
 import { buildSampleEnvelope } from '@/lib/webhooks/samples';
 
-export async function GET(request: Request, { params }: { params: Promise<{ event: string }> }) {
+export const GET = withApiLog('/api/v1/webhooks/samples/:event', async function GET(request: Request, { params }: { params: Promise<{ event: string }> }) {
   try {
     const ctx = await requireApiKey(request, 'webhooks:manage');
     const events = normalizeEvents([(await params).event], { crmEvents: webhookCrmEventsEnabled() });
@@ -14,4 +15,4 @@ export async function GET(request: Request, { params }: { params: Promise<{ even
   } catch (err) {
     return toApiErrorResponse(err);
   }
-}
+});

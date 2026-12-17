@@ -119,14 +119,14 @@ export function InstagramFacts({ contactId, refreshToken, className }: { contact
                 </span>
               )}
             </div>
-            <ul className="flex flex-wrap gap-1.5 pl-11">
+            <ul className="flex flex-wrap gap-1.5 ps-11">
               {fact(t('followsYou'), row?.follows_business ?? null)}
               {fact(t('youFollow'), row?.business_follows ?? null)}
             </ul>
           </div>
         );
       })}
-      <dl className="text-muted-foreground grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 pl-11 text-[12px] leading-4">
+      <dl className="text-muted-foreground grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 ps-11 text-[12px] leading-4">
         <dt className="sr-only">{t('window')}</dt>
         <dd className="col-span-2 flex items-center gap-1.5">
           <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', facts.window_open_until ? 'bg-emerald-500' : 'bg-muted-foreground/50')} />

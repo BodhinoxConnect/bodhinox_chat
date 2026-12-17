@@ -163,13 +163,17 @@ html[data-mode='dark'] .studio-inbox {
 
 .studio-inbox .studio-sec-summary::after {
   content: '';
-  margin-left: auto;
+  margin-inline-start: auto;
   width: 7px;
   height: 7px;
   border-right: 1.7px solid var(--muted-foreground);
   border-bottom: 1.7px solid var(--muted-foreground);
   transform: rotate(-45deg);
   transition: transform 150ms var(--studio-ease, ease);
+}
+
+[dir="rtl"] .studio-inbox details:not([open]) > .studio-sec-summary::after {
+  transform: rotate(135deg);
 }
 
 .studio-inbox details[open] > .studio-sec-summary::after {

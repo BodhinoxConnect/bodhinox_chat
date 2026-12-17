@@ -13,6 +13,10 @@ vi.mock('@/components/instagram/comment-rules-editor', () => ({
   CommentRulesEditor: ({ accountId }: { accountId: string }) => <div data-rules-editor={accountId} />,
 }));
 
+vi.mock('@/components/instagram/automation-settings-card', () => ({
+  AutomationSettingsCard: ({ accountId, canEdit }: { accountId: string; canEdit: boolean }) => <div data-settings-card={accountId} data-can-edit={String(canEdit)} />,
+}));
+
 import { InstagramCommentAccounts, type InstagramStatus } from './comment-accounts';
 
 const account = (over: Partial<InstagramAccountView> = {}): InstagramAccountView => ({
@@ -48,6 +52,15 @@ describe('Instagram › Comments', () => {
     expect(html).not.toContain('data-rules-editor');
     expect(html).toContain('Settings.instagram.memberReadOnly');
     expect(html).not.toContain('href="/settings?tab=instagram"');
+  });
+
+  it('shows the automation settings (igp-a) only while their switch is on and for accounts with the comments permission', () => {
+    const accounts = [account(), account({ id: 'acc-2', missingScopes: { dm: [], comments: ['instagram_business_manage_comments'] } })];
+    expect(render({ enabled: true, accounts }, true)).not.toContain('data-settings-card');
+    const html = render({ enabled: true, accounts, threadReplySettingsEnabled: true }, true);
+    expect(html).toContain('data-settings-card="acc-1" data-can-edit="true"');
+    expect(html).not.toContain('data-settings-card="acc-2"');
+    expect(render({ enabled: true, accounts, threadReplySettingsEnabled: true }, false)).toContain('data-can-edit="false"');
   });
 
   it('links admins to connect when no account is live, and explains a platform that is off', () => {

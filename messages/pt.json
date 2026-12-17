@@ -6170,7 +6170,25 @@
       "newKeyTitle": "Nova chave de API",
       "newKeyDesc": "Nomeie-a conforme a integração que vai usá-la e conceda apenas os escopos necessários.",
       "done": "Concluído",
-      "networkError": "Não foi possível conectar ao servidor"
+      "networkError": "Não foi possível conectar ao servidor",
+      "requestLog": {
+        "title": "Registro de solicitações da API",
+        "description": "Chamadas à API pública nos últimos 30 dias. O conteúdo das solicitações nunca é armazenado.",
+        "allKeys": "Todas as chaves",
+        "deletedKey": "Chave excluída",
+        "filterAll": "Todas",
+        "filterErrors": "Erros",
+        "key": "Chave",
+        "status": "Status",
+        "duration": "{ms} ms",
+        "requestId": "Id da solicitação",
+        "copyId": "Copiar id da solicitação",
+        "copied": "Id da solicitação copiado",
+        "copyFailed": "Não foi possível copiar",
+        "empty": "Nenhuma chamada à API ainda.",
+        "loadMore": "Carregar mais",
+        "loadFailed": "Não foi possível carregar o registro de solicitações."
+      }
     },
     "deals": {
       "title": "Leads e moeda",
@@ -6398,6 +6416,19 @@
         "instagramNote": "Os eventos do Instagram trazem o canal e os IDs do Instagram, nunca um número de telefone.",
         "webchat": "Chat do site",
         "webchatNote": "Os eventos do chat do site trazem o canal e os ids do chat, nunca um número de telefone."
+      },
+      "successRate": "{percent}% entregue ({delivered} de {total} recentes)",
+      "resend": {
+        "button": "Reenviar",
+        "queued": "Na fila",
+        "success": "Na fila. Será enviado em breve.",
+        "alreadyQueued": "Esta entrega já está na fila.",
+        "endpointOff": "Este webhook está pausado. Ative-o e reenvie.",
+        "blockedTarget": "Esta URL não pode receber webhooks. Verifique se ela é pública.",
+        "failed": "Não foi possível reenviar. A entrega pode não estar mais armazenada.",
+        "hint": "Envia o mesmo evento com o mesmo id, para que o destinatário possa ignorar uma duplicata.",
+        "storedTitle": "Entregas com falha mais antigas",
+        "storedHint": "Não estão mais entre as últimas tentativas acima. Podem ser reenviadas por 7 dias após a falha."
       }
     },
     "workspaceAttributes": {
@@ -15518,7 +15549,8 @@
         "commerce_daily": "Recebimentos por dia",
         "ads_summary": "Resumo de anúncios da Meta",
         "call_summary": "Chamadas do WhatsApp por dia",
-        "saved_report": "Relatório salvo"
+        "saved_report": "Relatório salvo",
+        "message_log": "Registro de mensagens"
       },
       "range": "Período",
       "presets": {
@@ -15639,7 +15671,8 @@
         "failed": "Não foi possível baixar o relatório. Tente novamente.",
         "privacy": "Cada download é registrado. Relatórios compartilhados contêm apenas contagens e nomes, nunca o conteúdo das mensagens.",
         "details": "{kind} ({format}). Pode ser aberto até {expires}."
-      }
+      },
+      "truncatedLog": "cortado pelo limite de tamanho ou de tempo"
     },
     "templates": {
       "action": "Análises",
@@ -15825,6 +15858,10 @@
         "webchat": {
           "title": "Chat do site",
           "description": "Visitas, conversas e leads do chat no seu site."
+        },
+        "messageLog": {
+          "title": "Registro de mensagens",
+          "description": "Cada mensagem enviada aos seus clientes, uma a uma."
         }
       },
       "overview": {
@@ -15879,7 +15916,8 @@
           "sub": "Elas rodaram antes e agora estão desligadas"
         },
         "failureReportLink": "Ver por que as mensagens falharam",
-        "callReportLink": "Ver relatórios de chamadas"
+        "callReportLink": "Ver relatórios de chamadas",
+        "messageLogLink": "Abrir o registro de mensagens"
       },
       "conversations": {
         "stats": {
@@ -16325,6 +16363,94 @@
         "visits": "Visitas",
         "chats": "Conversas iniciadas",
         "leads": "Leads"
+      }
+    },
+    "messageLog": {
+      "title": "Mensagens enviadas",
+      "cols": {
+        "time": "Hora",
+        "customer": "Cliente",
+        "channel": "Canal",
+        "number": "Número",
+        "source": "Enviado por",
+        "type": "Tipo",
+        "status": "Status",
+        "reason": "Motivo da falha",
+        "price": "Categoria de preço"
+      },
+      "sources": {
+        "campaign": "Campanha",
+        "ai": "IA",
+        "automation": "Automação",
+        "api": "API",
+        "team": "Membro da equipe",
+        "phone_app": "App do celular",
+        "system": "Outro"
+      },
+      "statuses": {
+        "sending": "Enviando",
+        "sent": "Enviada",
+        "delivered": "Entregue",
+        "read": "Lida",
+        "failed": "Falhou",
+        "unknown": "Não confirmada"
+      },
+      "types": {
+        "text": "Texto",
+        "image": "Imagem",
+        "document": "Documento",
+        "audio": "Áudio",
+        "video": "Vídeo",
+        "location": "Localização",
+        "template": "Modelo",
+        "interactive": "Botões ou lista",
+        "other": "Outro"
+      },
+      "price": {
+        "marketing": "Marketing",
+        "utility": "Utilidade",
+        "authentication": "Autenticação",
+        "service": "Serviço",
+        "free": "grátis",
+        "none": "–"
+      },
+      "filters": {
+        "source": "Enviado por",
+        "allSources": "Enviado por qualquer um",
+        "status": "Status",
+        "allStatuses": "Qualquer status",
+        "phone": "Telefone do cliente",
+        "phoneHint": "Digite o número completo com o código do país.",
+        "search": "Buscar"
+      },
+      "openChat": "Abrir conversa",
+      "loadMore": "Carregar mais",
+      "empty": "Nenhuma mensagem encontrada",
+      "emptyHint": "Tente um período maior ou remova um filtro.",
+      "loadFailed": "Não foi possível carregar mais mensagens. Tente de novo.",
+      "rangeTooLong": "O registro de mensagens cobre até 90 dias. Escolha um período mais curto.",
+      "emptySoFar": "Nenhuma mensagem encontrada até agora",
+      "emptySoFarHint": "Ainda há mensagens mais antigas para pesquisar. Carregue mais para continuar.",
+      "campaignNote": "As mensagens que a Meta recusou na hora não aparecem aqui: as de uma campanha estão no relatório dela, e as enviadas pela caixa de entrada ou pela API foram recusadas lá mesmo.",
+      "export": {
+        "button": "Exportar CSV",
+        "title": "Exportar o registro de mensagens",
+        "description": "O arquivo traz as mensagens do período e dos filtros mostrados, com nomes e telefones de clientes, até 500.000 linhas.",
+        "includeText": "Incluir o texto das mensagens",
+        "includeTextHint": "Quem tiver o arquivo poderá ler o que foi escrito. Deixe desmarcado se não precisar.",
+        "start": "Criar arquivo",
+        "startFailed": "Não foi possível iniciar a exportação. Tente de novo.",
+        "cancel": "Cancelar",
+        "yourExports": "Exportações de mensagens",
+        "none": "Nenhuma exportação ainda. Os arquivos ficam disponíveis por 7 dias.",
+        "download": "Baixar",
+        "preparing": "Preparando",
+        "failed": "Falhou",
+        "expired": "Expirado",
+        "rows": "{count, plural, one {# linha} other {# linhas}}",
+        "truncated": "nem todas as mensagens couberam",
+        "withText": "com o texto das mensagens",
+        "expires": "Disponível até {date}"
       }
     }
   },
@@ -21165,6 +21291,14 @@
         "staging_refused": "O site de testes não pode alterar comentários no Instagram.",
         "generic": "Algo deu errado. Tente novamente."
       }
+    },
+    "automationSettings": {
+      "title": "Configurações de automação",
+      "ignoreReplies": "Ignorar respostas a comentários",
+      "ignoreRepliesHelp": "Uma resposta a outro comentário não inicia fluxo, regra nem rascunho de IA. Os comentários que você mesmo escreve são sempre ignorados.",
+      "saved": "Configuração salva.",
+      "saveFailed": "Não foi possível salvar a configuração. Tente novamente.",
+      "loadFailed": "Não foi possível carregar as configurações. Tente novamente."
     }
   },
   "AutomationList": {
@@ -22563,6 +22697,8 @@
       "exportedTruncated": "Os primeiros {count} eventos foram exportados. Refine os filtros para exportar o restante.",
       "exportFailed": "Não foi possível exportar o registro de auditoria.",
       "search": "Buscar eventos",
+      "ip": "Endereço IP",
+      "ipIncomplete": "Digite o endereço completo para filtrar por ele.",
       "person": "Filtrar por pessoa",
       "everyone": "Todos",
       "categories": "Categorias",

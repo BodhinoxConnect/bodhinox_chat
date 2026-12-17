@@ -2,7 +2,7 @@
 //   npm run i18n:coverage -- <locale> [--check]
 // Prints the count per top-level namespace and for the daily screens (PART1_HI in src/lib/i18n/coverage.ts).
 // --check exits 1 when the file has a key English does not, or a string is missing: for Hindi any string outside
-// HI_KEEP_ENGLISH (and none may be translated under it), for German, French and Chinese one of the daily screens.
+// HI_KEEP_ENGLISH (and none may be translated under it), for German, French, Chinese and Arabic one of the daily screens.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 

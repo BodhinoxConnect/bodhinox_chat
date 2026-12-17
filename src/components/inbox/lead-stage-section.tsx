@@ -89,7 +89,7 @@ export function LeadStageSection({ contactId, embedded = false }: { contactId: s
         const face = (
           <>
             <span className="flex w-full items-center gap-2">
-              <span className="min-w-0 flex-1 text-left">
+              <span className="min-w-0 flex-1 text-start">
                 {deals.length > 1 && <span className="text-muted-foreground block truncate text-[11px] font-normal">{deal.title}</span>}
                 <span className="block truncate text-[13px] font-semibold">{current?.name ?? '—'}</span>
               </span>

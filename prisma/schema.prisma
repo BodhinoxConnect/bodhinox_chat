@@ -228,6 +228,7 @@ model messages {
   /// 20270212500000: deleted by the customer, or by the business in the WhatsApp Business app; the content is cleared.
   deleted_by_customer_at DateTime? @db.Timestamptz(6)
   deleted_in_phone_app_at DateTime? @db.Timestamptz(6)
+  // 20270217500200: the partial index messages_outbound_log_idx (WHERE sender_type <> 'customer') is owned by the SQL.
   @@unique([account_id, id])
 }
 
@@ -803,6 +804,41 @@ model webhook_deliveries {
   @@index([account_id, endpoint_id, created_at(sort: Desc)], map: "webhook_deliveries_endpoint_idx")
 }
 
+/// 20270217300000 (v1.3-o): one row per /api/v1 call made with a known key (id = its X-Request-Id). Written by the worker
+/// role, read by admins; no body, query, IP, phone number or token. 30 days and 100,000 rows per workspace.
+model api_request_log {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  /// No foreign key: a deleted key never makes a log write fail.
+  api_key_id String @db.Uuid
+  method String
+  /// The route template, e.g. /api/v1/contacts/:id.
+  route String
+  status Int @db.SmallInt
+  duration_ms Int
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@index([account_id, created_at(sort: Desc), id(sort: Desc)], map: "api_request_log_account_created_idx")
+}
+
+/// 20270217300000 (v1.3-o): the encrypted body of a webhook delivery whose last attempt failed, kept for Resend. Written
+/// and decrypted by the worker role only; admins read every column but payload_encrypted. 7 days, newest 200 per endpoint.
+model webhook_failed_payloads {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  endpoint_id String @db.Uuid
+  delivery_id String
+  event String
+  payload_encrypted String
+  /// Set while a Resend is queued.
+  resend_requested_at DateTime? @db.Timestamptz(6)
+  resend_count Int @default(0)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@unique([account_id, endpoint_id, delivery_id])
+  @@index([account_id, endpoint_id, created_at(sort: Desc)], map: "webhook_failed_payloads_endpoint_idx")
+}
+
 model ai_configs {
   id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
@@ -1090,9 +1126,13 @@ model audit_logs {
   resource_id String?
   metadata Json @db.JsonB @default("{}")
   created_at DateTime @db.Timestamptz(6) @default(now())
+  // Filled from the transaction-local app.client_ip; cleared after 180 days (20270217600000_audit_log_ip).
+  ip String? @db.Inet @default(dbgenerated("app_client_ip()"))
   @@unique([account_id, id])
   // 20261102132100_audit_logs_created_index (built CONCURRENTLY by the SQL).
   @@index([account_id, created_at(sort: Desc), id(sort: Desc)], map: "audit_logs_account_created_idx")
+  // 20270217600100_audit_logs_account_ip_idx (built CONCURRENTLY by the SQL, WHERE ip IS NOT NULL).
+  @@index([account_id, ip, created_at(sort: Desc), id(sort: Desc)], map: "audit_logs_account_ip_idx")
 }
 
 model media_objects {
@@ -1921,6 +1961,7 @@ model rate_cards {
 }
 
 model report_runs {
+  // v1.3-n: kind 'message_log' is a message log export (params.log holds its filters); it expires after 7 days.
   id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
   kind String
@@ -3092,6 +3133,8 @@ model instagram_accounts {
   client_business_id String?
   /// 20261214000000: 'unified' connections only: the Facebook Login for Business configuration used.
   config_id String?
+  /// 20270217400000 (igp-a): replies under comments start no flow, rule or AI draft (worker writes; app role reads).
+  ignore_thread_replies Boolean @default(true)
   // 20261109100000_instagram_accounts: the partial unique index instagram_accounts_live_ig_user, the column grants that
   // hide the token from the app role, and the crm_* definer lookups are owned by the SQL.
   @@unique([account_id, id])
@@ -3181,6 +3224,8 @@ model instagram_comment_events {
   followed_at DateTime? @db.Timestamptz(6)
   /// 20261215000000: the commenter's DM IGSID when it differs from from_igsid (Unified Login); learned from the private reply.
   dm_igsid String?
+  /// 20270217400000 (igp-a): the comment this one replies to (Meta's parent_id); null for a top-level comment.
+  parent_comment_id String?
   // instagram_comment_events_dm_idx (partial), instagram_comment_events_rate_idx (partial), _first_idx, _run_idx (partial) and _received_idx are owned by the SQL.
   @@unique([account_id, id])
   @@unique([instagram_account_id, comment_id])

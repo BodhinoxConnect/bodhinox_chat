@@ -221,16 +221,16 @@ export function useFollowUps({ conversationId, channel, draftText, readOnly, sch
             {s.status === "pending" && (
               <Button type="button" variant="ghost" size="sm" className="h-6 px-2 text-xs"
                 onClick={() => void patchScheduled(s.id, { status: "cancelled" })}>
-                <X className="mr-1 h-3 w-3" aria-hidden />
+                <X className="me-1 h-3 w-3" aria-hidden />
                 {ts("cancel")}
               </Button>
             )}
           </div>
           {(s.status === "skipped" || s.status === "failed") && s.reason_code && (
-            <p className="text-muted-foreground mt-0.5 pl-5">{ts(`reason.${s.reason_code}` as never)}</p>
+            <p className="text-muted-foreground mt-0.5 ps-5">{ts(`reason.${s.reason_code}` as never)}</p>
           )}
           {s.status === "unknown" && (
-            <div className="mt-1 pl-5">
+            <div className="mt-1 ps-5">
               <p className="font-medium">{ts("reconcile.title")}</p>
               <p className="text-muted-foreground">{ts("reconcile.body")}</p>
               <div className="mt-1 flex gap-1">
@@ -254,7 +254,7 @@ export function useFollowUps({ conversationId, channel, draftText, readOnly, sch
         <DialogContent className="sm:max-w-md">
           <DialogHeader><DialogTitle>{ts("schedule")}</DialogTitle></DialogHeader>
           <div className="space-y-3">
-            <p className="bg-muted/50 max-h-32 overflow-y-auto rounded-md p-2 text-sm whitespace-pre-wrap">{draftText}</p>
+            <p className="customer-text bg-muted/50 max-h-32 overflow-y-auto rounded-md p-2 text-sm whitespace-pre-wrap">{draftText}</p>
             <label className="block text-xs font-medium">
               {ts("sendAt")}
               <Input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} className="mt-1" />
@@ -264,7 +264,7 @@ export function useFollowUps({ conversationId, channel, draftText, readOnly, sch
           </div>
           <DialogFooter>
             <Button type="button" disabled={busy || !when || !draftText.trim()} onClick={() => void saveSchedule()}>
-              {busy && <Loader2 className="mr-1 h-4 w-4 animate-spin" aria-hidden />}
+              {busy && <Loader2 className="me-1 h-4 w-4 animate-spin" aria-hidden />}
               {ts("confirm")}
             </Button>
           </DialogFooter>
@@ -376,7 +376,7 @@ export function ReminderDialog({ conversationId, open, onOpenChange, reminder = 
                   aria-pressed={on}
                   onClick={() => setWhen(toLocalInput(at, timeZone))}
                   className={cn(
-                    "rounded-xl px-3 py-1.5 text-left ring-1 transition-colors duration-150 outline-none ring-inset focus-visible:ring-2 focus-visible:ring-ring/50",
+                    "rounded-xl px-3 py-1.5 text-start ring-1 transition-colors duration-150 outline-none ring-inset focus-visible:ring-2 focus-visible:ring-ring/50",
                     on ? "bg-primary/8 ring-primary/40" : "bg-card ring-border hover:bg-muted/60"
                   )}
                 >

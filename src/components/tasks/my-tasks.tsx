@@ -25,6 +25,7 @@ import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { TASK_STATUSES, type TaskStatus } from '@/lib/appointments/types';
 import { hasMinRole } from '@/lib/auth/roles';
 import { cn } from '@/lib/utils';
+import { safeName } from '@/lib/ui/bidi';
 import { dueDay, groupTasks } from './grouping';
 import { TaskForm, taskFailureKey, type LeadTaskDto } from './task-form';
 
@@ -92,7 +93,7 @@ export function MyTasks() {
     const links = [
       task.conversation_id && { href: `/inbox?c=${task.conversation_id}`, label: t('links.chat') },
       task.deal_id && { href: `/pipelines?deal=${task.deal_id}`, label: task.deal_title ?? t('links.deal') },
-      task.contact_id && { href: `/contacts?contact=${task.contact_id}`, label: task.contact_name ?? t('links.contact') },
+      task.contact_id && { href: `/contacts?contact=${task.contact_id}`, label: safeName(task.contact_name) || t('links.contact') },
       task.appointment_id && { href: `/appointments?id=${task.appointment_id}`, label: t('links.appointment') },
     ].filter((link) => !!link);
     const linked = task.id === linkedId;
@@ -102,7 +103,7 @@ export function MyTasks() {
         className={cn('flex flex-wrap items-start gap-x-3 gap-y-2 p-3', linked && 'bg-primary/10')}>
         <div className="min-w-0 flex-1 basis-60 space-y-1">
           <p className="text-sm font-medium break-words">
-            {task.kind !== 'manual' && <span className="mr-1.5 rounded bg-muted px-1.5 py-0.5 text-[10px] font-normal">{t(`kinds.${task.kind}`)}</span>}
+            {task.kind !== 'manual' && <span className="me-1.5 rounded bg-muted px-1.5 py-0.5 text-[10px] font-normal">{t(`kinds.${task.kind}`)}</span>}
             {task.title}
           </p>
           {task.note && <p className="line-clamp-2 text-sm break-words whitespace-pre-line text-muted-foreground">{task.note}</p>}

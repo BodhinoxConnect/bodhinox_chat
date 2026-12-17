@@ -121,7 +121,7 @@ export function WebsiteVisitFacts({ visit, onLink, className }: {
         </div>
       </div>
       {rows.length > 0 && (
-        <dl className="text-muted-foreground grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 pl-11 text-[12px] leading-4">
+        <dl className="text-muted-foreground grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 ps-11 text-[12px] leading-4">
           {rows.map((row) => (
             <div key={row.key} className="contents" data-visit-fact={row.key}>
               <dt>{row.label}</dt>
@@ -131,7 +131,7 @@ export function WebsiteVisitFacts({ visit, onLink, className }: {
         </dl>
       )}
       {match && (
-        <div className="space-y-1.5 pl-11 text-[12px] leading-4" data-testid="visit-phone-match">
+        <div className="space-y-1.5 ps-11 text-[12px] leading-4" data-testid="visit-phone-match">
           <p>{match.name ? t('phoneMatch', { name: match.name }) : t('phoneMatchUnnamed')}</p>
           {onLink && <Button type="button" size="sm" variant="outline" onClick={onLink} data-testid="visit-link-contact">{t('link')}</Button>}
         </div>

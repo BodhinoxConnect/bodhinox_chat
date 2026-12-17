@@ -5,6 +5,7 @@ const h = vi.hoisted(() => ({ cookie: undefined as string | undefined }));
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => (h.cookie === undefined ? undefined : { value: h.cookie }) }) }));
 vi.mock('next-intl/server', () => ({ getRequestConfig: (fn: unknown) => fn }));
 
+import ar from '../../messages/ar.json';
 import en from '../../messages/en.json';
 import es from '../../messages/es.json';
 import hi from '../../messages/hi.json';
@@ -51,7 +52,19 @@ describe('request messages', () => {
     expect(await load()).toEqual({ locale: 'es', messages: es });
   });
 
-  it.each(['../../package', 'xx', 'ar', ''])('never imports for the cookie %j', async (cookie) => {
+  it('serves Arabic with English for the screens it does not cover, only while the switch lists it', async () => {
+    h.cookie = 'ar';
+    expect(await load()).toEqual({ locale: 'en', messages: en });
+    vi.stubEnv('APP_EXTRA_LOCALES', 'ar');
+    const { locale, messages } = await load();
+    expect(locale).toBe('ar');
+    expect(messages.Sidebar.inbox).toBe(ar.Sidebar.inbox);
+    expect(messages.Sidebar.inbox).not.toBe(en.Sidebar.inbox);
+    expect(messages.Commerce.orders.title).toBe(en.Commerce.orders.title);
+    expect(messages.Inbox.sendPaymentLink.defaultMessage).toBe(en.Inbox.sendPaymentLink.defaultMessage);
+  });
+
+  it.each(['../../package', 'xx', ''])('never imports for the cookie %j', async (cookie) => {
     vi.stubEnv('APP_EXTRA_LOCALES', 'hi,ar');
     h.cookie = cookie;
     expect(await load()).toEqual({ locale: 'en', messages: en });

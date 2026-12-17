@@ -9,7 +9,8 @@ import {
   HOOK_LIMIT_PER_IP, HOOK_LIMIT_PER_MINUTE, HOUR_MS, incomingHooksEnabled, MAX_BODY_BYTES, TOKEN_RE,
 } from '@/lib/integrations/incoming-hooks/config';
 import { receiveHookPost, resolveHookByToken } from '@/lib/integrations/incoming-hooks/receive';
-import { checkLocalRateLimit, checkRateLimit, clientIpOf, rateLimitResponse } from '@/lib/rate-limit';
+import { checkLocalRateLimit, checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
+import { requestIpKey } from '@/lib/auth/request-ip';
 
 export const runtime = 'nodejs';
 
@@ -55,7 +56,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
   if (!incomingHooksEnabled()) return notFound();
   const { token } = await params;
   if (!TOKEN_RE.test(token)) return notFound();
-  const perIp = checkLocalRateLimit(`hookIp:${clientIpOf(request)}`, HOOK_LIMIT_PER_IP);
+  const perIp = checkLocalRateLimit(`hookIp:${requestIpKey(request)}`, HOOK_LIMIT_PER_IP);
   if (!perIp.success) return rateLimitResponse(perIp);
   if (Number(request.headers.get('content-length')) > MAX_BODY_BYTES) return tooLarge();
   try {

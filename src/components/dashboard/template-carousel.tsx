@@ -56,7 +56,7 @@ export function TemplateCarousel({ channel }: { channel: Channel }) {
                   <Icon className="size-4" />
                 </span>
                 <span className="text-foreground min-w-0 flex-1 truncate text-[13px] font-medium">{tStarter(`${slug}.name`)}</span>
-                <ChevronRight aria-hidden className="text-muted-foreground size-4 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5" />
+                <ChevronRight aria-hidden className="text-muted-foreground size-4 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5" />
               </Link>
             </li>
           );

@@ -74,9 +74,9 @@ export function GroupedListRow({
   const interactive = !!href || !!onClick
   const classes = cn(
     // Hairline above every row but the first, indented past the leading icon like iOS.
-    "relative flex min-h-11 w-full items-center gap-3 px-4 py-2.5 text-left text-body",
-    "not-first:before:absolute not-first:before:top-0 not-first:before:right-0 not-first:before:left-4 not-first:before:h-px not-first:before:bg-separator",
-    leading && "not-first:before:left-14",
+    "relative flex min-h-11 w-full items-center gap-3 px-4 py-2.5 text-start text-body",
+    "not-first:before:absolute not-first:before:top-0 not-first:before:end-0 not-first:before:start-4 not-first:before:h-px not-first:before:bg-separator",
+    leading && "not-first:before:start-14",
     interactive && "transition-colors duration-(--motion-fast) outline-none hover:bg-muted/60 focus-visible:bg-muted active:bg-muted",
     destructive ? "text-destructive" : "text-foreground",
     className

@@ -24,6 +24,7 @@ vi.mock('@/hooks/use-workspace-channels', () => ({
   useWorkspaceChannels: () => ({ data: h.data, loading: false, error: false, refresh: vi.fn(), save: vi.fn() }),
 }));
 
+import { AppDirection } from '@/components/app-direction';
 import { Sidebar } from './sidebar';
 
 const channel = (over: Partial<WorkspaceChannel> & Pick<WorkspaceChannel, 'channel'>): WorkspaceChannel => ({
@@ -53,6 +54,24 @@ beforeEach(() => {
   h.unread = { all: 0, whatsapp: 0, instagram: 0 };
   h.data = null;
   h.support = { enabled: true, open: false, unread: 0, drafts: 0, annotating: false };
+});
+
+describe('Sidebar in a right-to-left language', () => {
+  it('is anchored to the leading edge and flips its arrow, with the same classes in both directions', () => {
+    h.data = workspace({}, {});
+    const html = (dir: 'ltr' | 'rtl') => renderToStaticMarkup(
+      <NextIntlClientProvider locale={dir === 'rtl' ? 'ar' : 'en'} messages={{}} onError={() => {}} getMessageFallback={({ key }) => key}>
+        <AppDirection dir={dir}><Sidebar onToggleCompact={() => {}} /></AppDirection>
+      </NextIntlClientProvider>,
+    );
+    const root = (markup: string) => /<aside class="([^"]*)"/.exec(markup)![1].split(' ');
+    expect(root(html('rtl'))).toEqual(root(html('ltr')));
+    expect(root(html('rtl'))).toContain('start-0');
+    expect(root(html('rtl'))).not.toContain('left-0');
+    // Closed on a phone it leaves to the right; from 1024px the sidebar never moves.
+    expect(root(html('rtl'))).toEqual(expect.arrayContaining(['-translate-x-full', 'max-lg:rtl:translate-x-full', 'lg:translate-x-0']));
+    expect(html('rtl')).toMatch(/lucide-panel-left[^"]*rtl:-scale-x-100/);
+  });
 });
 
 describe('Sidebar per channel set', () => {

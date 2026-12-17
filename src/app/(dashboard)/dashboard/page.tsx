@@ -199,7 +199,7 @@ export default function DashboardPage() {
         subtitle={firstName ? t('greeting', { name: firstName }) : undefined}
         primaryAction={
           <Link href="/inbox" className={buttonVariants({ size: 'lg' })}>
-            {t('openInbox')} <ArrowUpRight aria-hidden />
+            {t('openInbox')} <ArrowUpRight className="rtl:-scale-x-100" aria-hidden />
           </Link>
         }
       />

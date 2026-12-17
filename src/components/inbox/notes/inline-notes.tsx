@@ -107,12 +107,12 @@ export function InlineNote({
   return (
     <div data-inline-note={note.id} className="group/note flex w-full justify-end">
       <div className="relative min-w-0 max-w-[85%] @xl:max-w-[min(65%,40rem)]">
-        <div className="studio-note rounded-[18px] rounded-br-md px-3 py-2 text-sm leading-relaxed">
+        <div className="studio-note rounded-[18px] rounded-ee-md px-3 py-2 text-sm leading-relaxed">
           <p className="mb-0.5 flex items-center gap-1 text-[11px] font-semibold opacity-80">
             <StickyNote className="size-3" aria-hidden />
             {t("internalNote")}
           </p>
-          <p className="break-words whitespace-pre-wrap">
+          <p className="customer-text break-words whitespace-pre-wrap">
             {splitMentions(note.body, memberNames).map((part, i) =>
               part.mention ? (
                 <span key={i} className="font-semibold">{part.text}</span>

@@ -47,7 +47,7 @@ export function PipelineDonut({ data, loading, currency }: PipelineDonutProps) {
                   <span className="text-xs text-muted-foreground tabular-nums">
                     {t('dealCount', { count: s.dealCount })}
                   </span>
-                  <span className="w-20 text-right font-semibold text-foreground tabular-nums">
+                  <span className="w-20 text-end font-semibold text-foreground tabular-nums">
                     {formatCurrencyShort(s.totalValue, currency)}
                   </span>
                 </li>

@@ -12,7 +12,9 @@
 // workspaces end, every session and refresh token is revoked, the MFA factor
 // and Google links are removed, the user's API keys are revoked, and the
 // auth_users row is anonymised and disabled. user_id stays the historical
-// audit identity everywhere; nothing tenant-side is deleted.
+// audit identity everywhere; nothing tenant-side is deleted. Their IP addresses
+// on audit rows are cleared by the next hourly clean-up (data-retention.ts): this
+// role cannot change an audit row. The rows written here carry no address.
 
 import { getAuthPrisma } from '@/lib/db/prisma';
 import { AuthError } from './errors';

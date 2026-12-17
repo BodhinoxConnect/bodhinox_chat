@@ -7,6 +7,7 @@ import { BodyTooLargeError, readBoundedBody } from '@/lib/api/bounded-body';
 import { requestCallPermissionViaApi } from '@/lib/api/v1/call-permissions';
 import { fail, ok, rateLimited, toApiErrorResponse } from '@/lib/api/v1/respond';
 import { idempotencyKeyOf } from '@/lib/api/v1/start-flow';
+import { withApiLog } from '@/lib/api/request-log';
 import { requireApiKey } from '@/lib/auth/api-context';
 import { CALL_PERMISSION_REQUEST_LIMIT } from '@/lib/calls/limits';
 import { manualReplyBlock } from '@/lib/platform/lifecycle';
@@ -17,7 +18,7 @@ import { REQUEST_BODY_MAX } from '@/lib/whatsapp/calling/permissions';
 const BODY_LIMIT = 16 * 1024;
 const schema = z.object({ conversation_id: z.uuid(), body: z.string().trim().min(1).max(REQUEST_BODY_MAX).optional() }).strict();
 
-export async function POST(request: Request) {
+export const POST = withApiLog('/api/v1/calls/permissions/request', async function POST(request: Request) {
   if (!callingOutboundEnabled()) return fail('not_found', 'Not found', 404);
   try {
     const ctx = await requireApiKey(request, 'calls:write');
@@ -50,4 +51,4 @@ export async function POST(request: Request) {
   } catch (err) {
     return toApiErrorResponse(err);
   }
-}
+});

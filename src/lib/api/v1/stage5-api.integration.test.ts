@@ -11,6 +11,8 @@ import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { generateApiKey } from '@/lib/api-keys/keys';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { handleApiStartFlowJob } from '@/lib/api/v1/start-flow';
+import { persistInstagramWebhook } from '@/lib/instagram/webhook';
+import { processInstagramWebhookJob } from '@/lib/instagram/process-webhook';
 import { withJobScope } from '@/lib/jobs/scope';
 import { POST as sendMessage } from '@/app/api/v1/conversations/[id]/messages/route';
 import { POST as startFlow } from '@/app/api/v1/contacts/[id]/flows/route';
@@ -100,6 +102,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Stage 5 public API (real da
   });
 
   it('a repeated Idempotency-Key sends once and answers the same message; reusing it for other text is refused', async () => {
+    vi.stubEnv('MESSAGE_LOG_ENABLED', 'true');
     const mid = `mid.api.${randomUUID()}`;
     const fetcher = vi.fn(async () => json(200, { recipient_id: `971${seed}`, message_id: mid }));
     vi.stubGlobal('fetch', fetcher);
@@ -112,6 +115,18 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Stage 5 public API (real da
     expect(a).toMatchObject({ provider_message_id: mid, channel: 'instagram', conversation_id: conversation });
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(await count("SELECT count(*)::int AS n FROM messages WHERE conversation_id=$1 AND message_id=$2 AND status='sent'", [conversation, mid])).toBe(1);
+    // Marked as an API send for the message log (v1.3-n), and the marker is not sent to Instagram.
+    const viaApi = "SELECT count(*)::int AS n FROM messages WHERE conversation_id=$1 AND message_id=$2 AND interactive_payload->>'sent_via'='api'";
+    expect(await count(viaApi, [conversation, mid])).toBe(1);
+    expect(JSON.stringify(fetcher.mock.calls)).not.toContain('sent_via');
+    // Instagram's echo of this send arrives later: the row and its marker stay.
+    const echo = { object: 'instagram', entry: [{ id: `83${seed}`, time: Date.now(), messaging: [{ sender: { id: `83${seed}` }, recipient: { id: `971${seed}` },
+      timestamp: Date.now(), message: { mid, text: 'Your order shipped', is_echo: true } }] }] };
+    const receiptId = await persistInstagramWebhook(JSON.stringify(echo), echo);
+    await processInstagramWebhookJob({ receiptId });
+    await owner.query("DELETE FROM jobs WHERE type='instagram.webhook' AND payload->>'receiptId'=$1", [receiptId]);
+    await owner.query('DELETE FROM webhook_receipts WHERE id=$1', [receiptId]);
+    expect(await count(viaApi, [conversation, mid])).toBe(1);
     expect(await count("SELECT count(*)::int AS n FROM outbound_intents WHERE account_id=$1 AND idempotency_key LIKE $2 AND status='accepted'",
       [account, `${account}:api_msg:%`])).toBeGreaterThanOrEqual(1);
     const other = await sendMessage(request('POST', `/api/v1/conversations/${conversation}/messages`, { text: 'Something else' }, idem), params(conversation));

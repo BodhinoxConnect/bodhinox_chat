@@ -2,6 +2,7 @@
 
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Bdi } from "@/components/ui/bdi";
 import type { Message } from "@/types";
 import { useTranslations } from "next-intl";
 import { isDeletedMessage } from "@/lib/inbox/deleted-message";
@@ -33,7 +34,7 @@ export function ReplyQuote({
   return (
     <div
       className={cn(
-        "flex items-start gap-2 border-l-2 px-2 py-1",
+        "flex items-start gap-2 border-s-2 px-2 py-1",
         onPrimary ? "border-primary-foreground/50" : "border-primary",
         isChip
           ? "rounded-md bg-muted/80"
@@ -49,7 +50,7 @@ export function ReplyQuote({
             onPrimary ? "text-primary-foreground" : "text-primary",
           )}
         >
-          {authorLabel}
+          <Bdi>{authorLabel}</Bdi>
         </div>
         {/* Wrap the preview instead of truncating to a single line.
          *  `truncate` (white-space: nowrap) forced the quote onto one
@@ -58,7 +59,7 @@ export function ReplyQuote({
          *  layout wider, shoving the contact sidebar off-screen.
          *  `break-words` also wraps long URLs that have no whitespace
          *  to break on. Issue #165. */}
-        <div className="whitespace-pre-wrap break-words text-xs text-foreground/80">
+        <div className="customer-text whitespace-pre-wrap break-words text-xs text-foreground/80">
           {preview}
         </div>
       </div>

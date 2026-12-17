@@ -26,7 +26,7 @@ import { PageLoading } from "@/components/ui/page-loading";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { authFetch } from "@/lib/auth/client";
-import { REPORT_FORMATS, REPORT_KINDS, requestableKinds, type ReportFormat, type RunKind } from "@/lib/analytics/report-kinds";
+import { REPORT_FORMATS, REPORT_KINDS, requestableKinds, isShareableKind, type ReportFormat, type RunKind } from "@/lib/analytics/report-kinds";
 import { callingPublicEnabled } from "@/lib/whatsapp/calling/flag";
 import { SchedulesPanel } from "./schedules-panel";
 import { SharePanel } from "./share-panel";
@@ -250,7 +250,7 @@ export function ReportsTab({ canManage }: { canManage: boolean }) {
                         </span>
                         {r.status === "ready" && r.rowCount !== null && (
                           <span className="block text-xs text-muted-foreground">
-                            {t("rows", { count: r.rowCount })}{r.truncated ? ` · ${r.format === "pdf" ? t("truncatedPdf") : t("truncated")}` : ""}
+                            {t("rows", { count: r.rowCount })}{r.truncated ? ` · ${r.kind === "message_log" ? t("truncatedLog") : r.format === "pdf" ? t("truncatedPdf") : t("truncated")}` : ""}
                           </span>
                         )}
                         {r.status === "ready" && (
@@ -267,11 +267,13 @@ export function ReportsTab({ canManage }: { canManage: boolean }) {
                               <Download className="size-4" />
                               {t("download")}
                             </a>
-                            <Button type="button" size="sm" variant="ghost" aria-expanded={sharing === r.id}
-                              onClick={() => setSharing((id) => (id === r.id ? null : r.id))}>
-                              <Share2 className="size-4" />
-                              {t("share.open")}
-                            </Button>
+                            {isShareableKind(r.kind) && (
+                              <Button type="button" size="sm" variant="ghost" aria-expanded={sharing === r.id}
+                                onClick={() => setSharing((id) => (id === r.id ? null : r.id))}>
+                                <Share2 className="size-4" />
+                                {t("share.open")}
+                              </Button>
+                            )}
                           </span>
                         ) : (r.status === "queued" || r.status === "running") ? (
                           <Loader2 className="ml-auto size-4 animate-spin text-primary" aria-label={t("status.running")} />

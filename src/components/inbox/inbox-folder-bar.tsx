@@ -84,7 +84,7 @@ export function InboxFolderBar({
       data-inbox-folders
       data-support-area="inbox.folder-bar"
       // Scrolls sideways; the right edge fades so a chip cut by the edge reads as "more this way".
-      className="-mx-1 flex min-w-0 items-center gap-1 overflow-x-auto px-1 pr-6 [mask-image:linear-gradient(to_right,black_calc(100%-28px),transparent)] [scrollbar-width:none]"
+      className="-mx-1 flex min-w-0 items-center gap-1 overflow-x-auto px-1 pe-6 [mask-image:linear-gradient(to_right,black_calc(100%-28px),transparent)] [scrollbar-width:none]"
     >
       {entries.map((entry) => {
         const on = entry.value === active;

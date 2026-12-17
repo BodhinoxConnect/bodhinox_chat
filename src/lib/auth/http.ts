@@ -34,6 +34,7 @@ import {
   verifyMfaEnrollment,
 } from './mfa';
 import { deleteMyAccount } from './account-deletion';
+import { requestIp, requestIpKey } from './request-ip';
 import {
   enforceAuthRateLimit,
   isRecoveryTokenValid,
@@ -72,17 +73,9 @@ export const AUTH_IP_LIMITS: Record<string, { action: string; maximum: number; w
   'reset-request': { action: 'email-request-ip', maximum: 10, windowSeconds: 3600 },
   'verify-request': { action: 'email-request-ip', maximum: 10, windowSeconds: 3600 },
 };
-/**
- * Rightmost x-forwarded-for hop (appended by the edge; client-sent hops to its left are ignored),
- * the same rule as the public booking and shop APIs' clientIp.
- */
-function clientIp(request: Request): string {
-  const forwarded = request.headers.get('x-forwarded-for')?.split(',').map((hop) => hop.trim()).filter(Boolean).at(-1);
-  return (forwarded || request.headers.get('x-real-ip')?.trim() || 'unknown').slice(0, 64);
-}
 async function enforceIpLimit(request: Request, action: string): Promise<void> {
   const limit = AUTH_IP_LIMITS[action];
-  if (limit) await enforceAuthRateLimit(limit.action, clientIp(request), limit.maximum, limit.windowSeconds);
+  if (limit) await enforceAuthRateLimit(limit.action, requestIpKey(request), limit.maximum, limit.windowSeconds);
 }
 export function authError(error: unknown): NextResponse {
   if (error instanceof AuthError)
@@ -236,6 +229,7 @@ export async function handleAuthPost(
   action: string
 ): Promise<NextResponse> {
   try {
+    const ip = requestIp(request); // For the audit log; null when unknown.
     if (action === 'token-login' || action === 'token-refresh') {
       assertTokenClient(request);
       await enforceAuthRateLimit(`global-${action}`, 'application', 1000, 900);
@@ -253,7 +247,7 @@ export async function handleAuthPost(
           .strict()
           .parse(input);
         return tokenResponse(
-          await login(parsed, { userAgent: request.headers.get('user-agent') })
+          await login(parsed, { userAgent: request.headers.get('user-agent'), ip })
         );
       }
       const parsed = z
@@ -316,7 +310,7 @@ export async function handleAuthPost(
         // Record the device at sign-in, as Google sign-in does.
         setSessionCookies(
           response,
-          await login(parsed, { userAgent: request.headers.get('user-agent') })
+          await login(parsed, { userAgent: request.headers.get('user-agent'), ip })
         );
         return response;
       }
@@ -358,7 +352,7 @@ export async function handleAuthPost(
           throw new AuthError('This link is invalid or expired', 400, 'link_invalid');
         // Each guess costs a password check; cap them per link like reset links.
         await enforceAuthRateLimit('verify-token', hashToken(token));
-        await verifyEmailToken(token, parsed.password);
+        await verifyEmailToken(token, parsed.password, ip);
         const response = json({ ok: true });
         clearVerifyCookie(response);
         return response;
@@ -371,7 +365,7 @@ export async function handleAuthPost(
       if (!token)
         throw new UnauthorizedError('Request a new password reset link');
       await enforceAuthRateLimit('reset-token', hashToken(token));
-      await resetPassword(token, parsed.password, parsed.mfaCode);
+      await resetPassword(token, parsed.password, parsed.mfaCode, ip);
       const response = json({ ok: true });
       clearSessionCookies(response);
       return response;
@@ -386,7 +380,7 @@ export async function handleAuthPost(
     if (!context) throw new UnauthorizedError();
     await assertMutation(request, context);
     if (action === 'logout' || action === 'logout-all') {
-      await revokeSessions(context, action === 'logout-all');
+      await revokeSessions(context, action === 'logout-all', ip);
       const response = json({ ok: true });
       clearSessionCookies(response);
       return response;
@@ -414,7 +408,7 @@ export async function handleAuthPost(
       if (parsed.clientMode) assertTokenClient(request);
       else if (request.headers.has('authorization'))
         throw new AuthError('Declare token client mode', 400);
-      const switched = await switchTenant(context, parsed.accountId);
+      const switched = await switchTenant(context, parsed.accountId, ip);
       if (parsed.clientMode)
         return json({
           access_token: switched.accessToken,

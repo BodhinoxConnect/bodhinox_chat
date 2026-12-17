@@ -29,6 +29,7 @@ import { agentSenderId } from '../agent-attribution';
 import { decrypt } from '../encryption';
 import { MetaApiError } from '../meta-api';
 import { getNumberConfig, isNumberDisconnected, NoNumberError } from '../numbers';
+import { apiSendMarker } from '@/lib/reports/message-log-config';
 import { isRecipientNotAllowedError, phoneVariants } from '../phone-utils';
 import { resolveContactSendTarget } from '../wa-identity';
 import { getCallPermission, metaOutcome, sendCallPermissionRequest, sendCallPermissionTemplate, type CallRecipient } from './meta-calls';
@@ -292,7 +293,7 @@ export async function requestCallPermission(
     const rows = await tx.$queryRaw<{ id: string }[]>`
       INSERT INTO messages (account_id, conversation_id, sender_type, sender_id, content_type, content_text, interactive_payload, message_id, status)
       VALUES (${accountId}::uuid, ${conversationId}::uuid, ${sender}, ${agentSenderId(sender, args.userId)}::uuid, 'interactive', ${text},
-        ${JSON.stringify({ kind: 'call_permission_request', via })}::jsonb, ${wamid}, 'sent')
+        ${JSON.stringify({ kind: 'call_permission_request', via, ...apiSendMarker(args.source) })}::jsonb, ${wamid}, 'sent')
       ON CONFLICT (conversation_id, message_id) DO NOTHING RETURNING id::text AS id`;
     // An agent stepping in pauses the bot, as every inbox send does.
     await tx.$executeRaw`

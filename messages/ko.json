@@ -6170,7 +6170,25 @@
       "newKeyTitle": "새 API 키",
       "newKeyDesc": "이 키를 사용할 연동 서비스의 이름을 붙이고, 필요한 권한 범위만 부여하세요.",
       "done": "완료",
-      "networkError": "서버에 연결할 수 없습니다"
+      "networkError": "서버에 연결할 수 없습니다",
+      "requestLog": {
+        "title": "API 요청 기록",
+        "description": "최근 30일간의 공개 API 호출입니다. 요청 내용은 저장되지 않습니다.",
+        "allKeys": "모든 키",
+        "deletedKey": "삭제된 키",
+        "filterAll": "전체",
+        "filterErrors": "오류",
+        "key": "키",
+        "status": "상태",
+        "duration": "{ms}ms",
+        "requestId": "요청 ID",
+        "copyId": "요청 ID 복사",
+        "copied": "요청 ID를 복사했습니다",
+        "copyFailed": "복사하지 못했습니다",
+        "empty": "아직 API 호출이 없습니다.",
+        "loadMore": "더 보기",
+        "loadFailed": "요청 기록을 불러오지 못했습니다."
+      }
     },
     "deals": {
       "title": "리드 및 통화",
@@ -6398,6 +6416,19 @@
         "instagramNote": "Instagram 이벤트에는 채널과 Instagram ID가 담기며 전화번호는 담기지 않습니다.",
         "webchat": "웹사이트 채팅",
         "webchatNote": "웹사이트 채팅 이벤트에는 채널과 채팅 ID만 담기며 전화번호는 절대 포함되지 않습니다."
+      },
+      "successRate": "{percent}% 전송됨(최근 {total}건 중 {delivered}건)",
+      "resend": {
+        "button": "다시 보내기",
+        "queued": "대기 중",
+        "success": "대기열에 추가했습니다. 곧 전송됩니다.",
+        "alreadyQueued": "이 전송은 이미 대기 중입니다.",
+        "endpointOff": "이 웹훅은 일시중지되었습니다. 켠 다음 다시 보내세요.",
+        "blockedTarget": "이 URL은 웹훅을 받을 수 없습니다. 공개 주소인지 확인하세요.",
+        "failed": "다시 보내지 못했습니다. 전송 내용이 더 이상 저장되어 있지 않을 수 있습니다.",
+        "hint": "같은 이벤트를 같은 이벤트 ID로 다시 보내므로 수신자가 중복을 무시할 수 있습니다.",
+        "storedTitle": "이전에 실패한 전송",
+        "storedHint": "위의 최근 시도 목록에는 더 이상 없습니다. 실패 후 7일 동안 다시 보낼 수 있습니다."
       }
     },
     "workspaceAttributes": {
@@ -15518,7 +15549,8 @@
         "commerce_daily": "일별 수금",
         "ads_summary": "Meta 광고 요약",
         "call_summary": "일별 WhatsApp 통화",
-        "saved_report": "저장된 보고서"
+        "saved_report": "저장된 보고서",
+        "message_log": "메시지 기록"
       },
       "range": "기간",
       "presets": {
@@ -15639,7 +15671,8 @@
         "failed": "보고서를 다운로드하지 못했습니다. 다시 시도하세요.",
         "privacy": "모든 다운로드는 기록됩니다. 공유 보고서에는 메시지 내용 없이 집계와 이름만 들어 있습니다.",
         "details": "{kind} ({format}). {expires}까지 열 수 있습니다."
-      }
+      },
+      "truncatedLog": "크기 또는 시간 제한으로 일부만 포함"
     },
     "templates": {
       "action": "분석",
@@ -15825,6 +15858,10 @@
         "webchat": {
           "title": "웹사이트 채팅",
           "description": "웹사이트 채팅의 방문, 채팅, 잠재 고객입니다."
+        },
+        "messageLog": {
+          "title": "메시지 기록",
+          "description": "고객에게 보낸 모든 메시지를 하나씩 확인합니다."
         }
       },
       "overview": {
@@ -15879,7 +15916,8 @@
           "sub": "이전에 실행되었지만 지금은 꺼져 있습니다"
         },
         "failureReportLink": "메시지가 실패한 이유 보기",
-        "callReportLink": "통화 보고서 보기"
+        "callReportLink": "통화 보고서 보기",
+        "messageLogLink": "메시지 기록 열기"
       },
       "conversations": {
         "stats": {
@@ -16325,6 +16363,94 @@
         "visits": "방문",
         "chats": "시작된 채팅",
         "leads": "잠재 고객"
+      }
+    },
+    "messageLog": {
+      "title": "보낸 메시지",
+      "cols": {
+        "time": "시간",
+        "customer": "고객",
+        "channel": "채널",
+        "number": "번호",
+        "source": "보낸 주체",
+        "type": "유형",
+        "status": "상태",
+        "reason": "실패 이유",
+        "price": "요금 카테고리"
+      },
+      "sources": {
+        "campaign": "캠페인",
+        "ai": "AI",
+        "automation": "자동화",
+        "api": "API",
+        "team": "팀원",
+        "phone_app": "휴대폰 앱",
+        "system": "기타"
+      },
+      "statuses": {
+        "sending": "보내는 중",
+        "sent": "보냄",
+        "delivered": "전달됨",
+        "read": "읽음",
+        "failed": "실패",
+        "unknown": "확인되지 않음"
+      },
+      "types": {
+        "text": "텍스트",
+        "image": "이미지",
+        "document": "문서",
+        "audio": "오디오",
+        "video": "동영상",
+        "location": "위치",
+        "template": "템플릿",
+        "interactive": "버튼 또는 목록",
+        "other": "기타"
+      },
+      "price": {
+        "marketing": "마케팅",
+        "utility": "유틸리티",
+        "authentication": "인증",
+        "service": "서비스",
+        "free": "무료",
+        "none": "–"
+      },
+      "filters": {
+        "source": "보낸 주체",
+        "allSources": "모든 주체",
+        "status": "상태",
+        "allStatuses": "모든 상태",
+        "phone": "고객 전화번호",
+        "phoneHint": "국가 코드를 포함한 전체 번호를 입력하세요.",
+        "search": "검색"
+      },
+      "openChat": "채팅 열기",
+      "loadMore": "더 보기",
+      "empty": "메시지가 없습니다",
+      "emptyHint": "기간을 늘리거나 필터를 해제해 보세요.",
+      "loadFailed": "메시지를 더 불러오지 못했습니다. 다시 시도하세요.",
+      "rangeTooLong": "메시지 기록은 최대 90일까지 다룹니다. 더 짧은 기간을 선택하세요.",
+      "emptySoFar": "아직 일치하는 메시지가 없습니다",
+      "emptySoFarHint": "검색할 이전 메시지가 남아 있습니다. 계속 찾으려면 더 불러오세요.",
+      "campaignNote": "Meta가 바로 거부한 메시지는 여기에 표시되지 않습니다. 캠페인 메시지는 해당 캠페인 보고서에 있고, 받은편지함이나 API에서 보낸 메시지는 보낼 때 바로 거부가 표시됩니다.",
+      "export": {
+        "button": "CSV 내보내기",
+        "title": "메시지 기록 내보내기",
+        "description": "파일에는 표시된 기간과 필터의 메시지가 고객 이름과 전화번호와 함께 최대 500,000행까지 담깁니다.",
+        "includeText": "메시지 내용 포함",
+        "includeTextHint": "파일을 가진 사람은 누구나 내용을 읽을 수 있습니다. 필요하지 않으면 꺼 두세요.",
+        "start": "파일 만들기",
+        "startFailed": "내보내기를 시작하지 못했습니다. 다시 시도하세요.",
+        "cancel": "취소",
+        "yourExports": "메시지 내보내기",
+        "none": "아직 내보낸 파일이 없습니다. 파일은 7일 동안 보관됩니다.",
+        "download": "다운로드",
+        "preparing": "준비 중",
+        "failed": "실패",
+        "expired": "만료됨",
+        "rows": "{count, plural, other {#행}}",
+        "truncated": "일부 메시지는 포함되지 않음",
+        "withText": "메시지 내용 포함",
+        "expires": "{date}까지 이용 가능"
       }
     }
   },
@@ -21165,6 +21291,14 @@
         "staging_refused": "테스트 사이트에서는 Instagram 댓글을 변경할 수 없습니다.",
         "generic": "문제가 발생했습니다. 다시 시도하세요."
       }
+    },
+    "automationSettings": {
+      "title": "자동화 설정",
+      "ignoreReplies": "댓글에 달린 답글 무시",
+      "ignoreRepliesHelp": "다른 댓글에 달린 답글은 플로우, 규칙, AI 초안을 시작하지 않습니다. 직접 작성한 댓글은 항상 무시됩니다.",
+      "saved": "설정을 저장했습니다.",
+      "saveFailed": "설정을 저장하지 못했습니다. 다시 시도하세요.",
+      "loadFailed": "설정을 불러오지 못했습니다. 다시 시도하세요."
     }
   },
   "AutomationList": {
@@ -22563,6 +22697,8 @@
       "exportedTruncated": "처음 {count}개 이벤트를 내보냈습니다. 나머지를 내보내려면 필터를 좁히세요.",
       "exportFailed": "감사 로그를 내보내지 못했습니다.",
       "search": "이벤트 검색",
+      "ip": "IP 주소",
+      "ipIncomplete": "필터를 적용하려면 주소를 끝까지 입력하세요.",
       "person": "사람별 필터",
       "everyone": "모든 사람",
       "categories": "카테고리",

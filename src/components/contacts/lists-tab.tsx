@@ -142,7 +142,7 @@ export function ListCard({ list, canEdit, canExport, onView, onExport, onDelete 
         {(canEdit || canExport) && (
           <DropdownMenu>
             <DropdownMenuTrigger
-              render={<Button variant="ghost" size="icon-sm" className="-mr-1 -mt-1 shrink-0 text-muted-foreground" aria-label={t('segmentsTab.actionsFor', { name: list.name })} />}
+              render={<Button variant="ghost" size="icon-sm" className="-me-1 -mt-1 shrink-0 text-muted-foreground" aria-label={t('segmentsTab.actionsFor', { name: list.name })} />}
             >
               <MoreHorizontal className="size-4" />
             </DropdownMenuTrigger>

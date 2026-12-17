@@ -150,7 +150,7 @@ export function InboxFolderRail({
         aria-label={label}
         data-inbox-rail="collapsed"
         data-support-area="inbox.folder-rail"
-        className="border-border bg-card flex h-full w-11 shrink-0 flex-col items-center border-r py-2"
+        className="border-border bg-card flex h-full w-11 shrink-0 flex-col items-center border-e py-2"
       >
         {/* Folded: the main folders stay one click away as icons, the label in the tooltip. */}
         <ul className="flex w-full shrink-0 flex-col items-center gap-1">
@@ -181,7 +181,7 @@ export function InboxFolderRail({
                       <Icon className="size-4" aria-hidden />
                       {item.dot && (
                         <span
-                          className="ring-card absolute top-1 right-1 size-1.5 rounded-full bg-blue-500 ring-2"
+                          className="ring-card absolute top-1 end-1 size-1.5 rounded-full bg-blue-500 ring-2"
                           aria-hidden
                         />
                       )}
@@ -238,7 +238,7 @@ export function InboxFolderRail({
             aria-label={expandLabel}
             className={toggle}
           >
-            <ChevronsRight className="size-4" aria-hidden />
+            <ChevronsRight className="size-4 rtl:-scale-x-100" aria-hidden />
           </button>
         </RailTip>
       </nav>
@@ -250,7 +250,7 @@ export function InboxFolderRail({
       aria-label={label}
       data-inbox-rail
       data-support-area="inbox.folder-rail"
-      className="border-border bg-card flex h-full w-[200px] shrink-0 flex-col border-r"
+      className="border-border bg-card flex h-full w-[200px] shrink-0 flex-col border-e"
     >
       <div className="min-h-0 flex-1 slim-scroll overflow-y-auto px-2 py-2">
         {/* The main folders, then Labels, Tags, Views and Team grouped on one soft card. */}
@@ -285,7 +285,7 @@ export function InboxFolderRail({
                       onClick={() => setFold(section.key, open)}
                       className={cn(
                         'hover:bg-card flex h-9 w-full items-center gap-2 rounded-lg px-1.5 text-[13px] font-medium transition-colors duration-150 focus-visible:outline-2',
-                        section.add && 'pr-8',
+                        section.add && 'pe-8',
                         !open && section.items.some((item) => item.selected)
                           ? 'text-primary font-semibold'
                           : 'text-foreground/85'
@@ -297,7 +297,7 @@ export function InboxFolderRail({
                           tone={section.tone ?? 'slate'}
                         />
                       )}
-                      <span className="min-w-0 flex-1 truncate text-left">
+                      <span className="min-w-0 flex-1 truncate text-start">
                         {section.title}
                       </span>
                       <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
@@ -321,7 +321,7 @@ export function InboxFolderRail({
                           }}
                           aria-label={section.add.label}
                           data-rail-add={section.key}
-                          className="text-muted-foreground hover:bg-muted hover:text-foreground absolute top-1/2 right-1 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-md transition-colors duration-150 focus-visible:outline-2"
+                          className="text-muted-foreground hover:bg-muted hover:text-foreground absolute top-1/2 end-1 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-md transition-colors duration-150 focus-visible:outline-2"
                         >
                           <Plus className="size-3.5" aria-hidden />
                         </button>
@@ -331,7 +331,7 @@ export function InboxFolderRail({
                   )}
                   {open && (
                     <ul
-                      className={cn('space-y-px', section.title && 'pb-1 pl-2')}
+                      className={cn('space-y-px', section.title && 'pb-1 ps-2')}
                     >
                       {section.items.map((item) => (
                         <li key={item.key} className="group/item relative">
@@ -342,7 +342,7 @@ export function InboxFolderRail({
                             title={item.title ?? item.label}
                             data-rail-item={item.key}
                             className={cn(
-                              'flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-left text-[13px] transition-colors duration-150 focus-visible:outline-2',
+                              'flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-start text-[13px] transition-colors duration-150 focus-visible:outline-2',
                               item.selected
                                 ? 'bg-muted text-foreground [[data-rail-group]_&]:bg-card font-semibold [[data-rail-group]_&]:shadow-sm'
                                 : 'text-foreground/85 hover:bg-muted/60 [[data-rail-group]_&]:hover:bg-card/70'
@@ -383,7 +383,7 @@ export function InboxFolderRail({
                               aria-label={item.deleteLabel}
                               title={item.deleteLabel}
                               data-rail-delete={item.key}
-                              className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive absolute top-1/2 right-1 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-md opacity-0 transition-[opacity,color,background-color] duration-150 group-hover/item:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 pointer-coarse:opacity-100"
+                              className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive absolute top-1/2 end-1 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-md opacity-0 transition-[opacity,color,background-color] duration-150 group-hover/item:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 pointer-coarse:opacity-100"
                             >
                               <Trash2 className="size-3.5" aria-hidden />
                             </button>
@@ -406,7 +406,7 @@ export function InboxFolderRail({
           title={collapseLabel}
           className={toggle}
         >
-          <ChevronsLeft className="size-4" aria-hidden />
+          <ChevronsLeft className="size-4 rtl:-scale-x-100" aria-hidden />
         </button>
       </div>
     </nav>

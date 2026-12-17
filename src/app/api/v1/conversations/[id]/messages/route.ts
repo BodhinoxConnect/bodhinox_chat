@@ -14,6 +14,7 @@
 // any message is returned or sent — a foreign or unknown id → 404.
 // ============================================================
 
+import { withApiLog } from '@/lib/api/request-log';
 import { requireApiKey } from '@/lib/auth/api-context';
 import { ok, okList, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
 import {
@@ -29,7 +30,7 @@ import type { Message } from '@/types';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export async function GET(
+export const GET = withApiLog('/api/v1/conversations/:id/messages', async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -75,9 +76,9 @@ export async function GET(
   } catch (err) {
     return toApiErrorResponse(err);
   }
-}
+});
 
-export async function POST(
+export const POST = withApiLog('/api/v1/conversations/:id/messages', async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -107,4 +108,4 @@ export async function POST(
   } catch (err) {
     return toApiErrorResponse(err);
   }
-}
+});

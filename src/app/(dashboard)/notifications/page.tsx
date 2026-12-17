@@ -12,6 +12,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageLoading } from "@/components/ui/page-loading";
 import { cn } from "@/lib/utils";
+import { stripBidi } from "@/lib/ui/bidi";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { useFormatter } from "@/lib/format/use-formatter";
@@ -218,21 +219,21 @@ export default function NotificationsPage() {
                         type="button"
                         onClick={() => handleClick(n)}
                         data-unread={isUnread ? "true" : undefined}
-                        className="hover:bg-muted/50 focus-visible:bg-muted/50 flex w-full items-start gap-3 px-4 py-3.5 text-left transition-colors duration-150 outline-none"
+                        className="hover:bg-muted/50 focus-visible:bg-muted/50 flex w-full items-start gap-3 px-4 py-3.5 text-start transition-colors duration-150 outline-none"
                       >
                         <span aria-hidden className={cn("grid size-9 shrink-0 place-items-center rounded-xl", TYPE_TONE[n.type] ?? "bg-muted text-muted-foreground", !isUnread && "opacity-70")}>
                           <Icon className="size-[18px]" />
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="flex items-baseline gap-2">
-                            <span className={cn("min-w-0 flex-1 truncate text-[14px]", isUnread ? "text-foreground font-semibold" : "text-foreground/80 font-medium")}>
-                              {n.title}
+                            <span className={cn("customer-text min-w-0 flex-1 truncate text-[14px]", isUnread ? "text-foreground font-semibold" : "text-foreground/80 font-medium")}>
+                              {stripBidi(n.title)}
                             </span>
                             <span className="text-muted-foreground shrink-0 text-[12px] tabular-nums">
                               {group.day === "earlier" ? format.dateTime(new Date(n.created_at), { month: "short", day: "numeric" }) : format.dateTime(new Date(n.created_at), { hour: "numeric", minute: "2-digit" })}
                             </span>
                           </span>
-                          {n.body && <span className="text-muted-foreground mt-0.5 block truncate text-[13px]">{n.body}</span>}
+                          {n.body && <span className="customer-text text-muted-foreground mt-0.5 block truncate text-[13px]">{stripBidi(n.body)}</span>}
                           {typeLabel && (
                             <span data-notification-type={n.type} className="text-muted-foreground/80 mt-1 block text-[11px] font-medium">
                               {typeLabel}
