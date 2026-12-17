@@ -15,6 +15,7 @@ import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { UpgradePill } from '@/components/ui/upgrade-badge';
+import { PreviewPill } from '@/components/preview/preview-kit';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { rulesTabHidden, useRulesIntoFlows } from '@/hooks/use-rules-into-flows';
@@ -58,6 +59,7 @@ export function SectionTabs({ placement }: { placement: 'toolbar' | 'page' }) {
                 className={pill(active)}
               >
                 {label(tab)}
+                {tab.preview && <PreviewPill className="ml-1.5" />}
                 {feature && !planAllows(plan, feature) && <span className="ml-1.5"><UpgradePill /></span>}
               </Link>
             </li>

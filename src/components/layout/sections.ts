@@ -16,6 +16,8 @@ export interface SectionTab {
   channel?: Channel;
   /** Shown under the "More" tab instead of in the row, so a section shows four tabs plus More (the UI pattern). */
   more?: boolean;
+  /** A page that shows sample data until it is real: the tab carries the Preview pill. */
+  preview?: boolean;
 }
 
 export interface Section {
@@ -104,7 +106,7 @@ export function buildSections(enabled: readonly Channel[] | null | undefined): S
         { href: '/pipelines', labelKey: 'pipelines' },
         { href: '/appointments', labelKey: 'appointments' },
         // P4 UI preview: follow-up tasks (sample data until System A adds the tasks routes).
-        { href: '/tasks', labelKey: 'tasks' },
+        { href: '/tasks', labelKey: 'tasks', preview: true },
       ],
     },
     {
