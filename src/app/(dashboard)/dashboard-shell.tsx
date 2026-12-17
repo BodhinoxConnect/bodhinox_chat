@@ -10,6 +10,7 @@ import { Header } from '@/components/layout/header';
 import { SectionTabs } from '@/components/layout/section-tabs';
 import { AccountAccessAlert } from '@/components/layout/account-access-alert';
 import { TermsBanner } from '@/components/settings/privacy/terms-banner';
+import { TwoStepDueBanner } from '@/components/settings/two-step-due-banner';
 import { DemoBanner } from '@/components/layout/demo-banner';
 import { AnnouncementBanner } from '@/components/layout/announcement-banner';
 import { TrialBanner } from '@/components/settings/billing/trial-notice';
@@ -101,6 +102,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
           <AccountAccessAlert />
           {/* Nothing unless TERMS_VERSION is set and this user has not accepted it. */}
           <TermsBanner />
+          <TwoStepDueBanner />
           {/* Nothing unless this is the demo workspace, which never sends. */}
           <DemoBanner />
           <AnnouncementBanner />

@@ -240,9 +240,12 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   // v1.4-p: browsers not seen for 180 days count as new again. Sessions live 7 days, so none points at one.
   const knownDevices = await step('auth_known_devices', failed, () => inBatches(() => getAuthPrisma().$executeRaw`DELETE FROM auth_known_devices WHERE id IN (
     SELECT id FROM auth_known_devices WHERE last_seen_at < now() - make_interval(days => ${KNOWN_DEVICE_RETENTION_DAYS}::int) LIMIT ${batchSize})`));
+  // v1.4-q: emailed sign-in codes, a day after they stopped working.
+  const mfaChallenges = await step('auth_mfa_challenges', failed, () => inBatches(() => getAuthPrisma().$executeRaw`DELETE FROM auth_mfa_challenges WHERE id IN (
+    SELECT id FROM auth_mfa_challenges WHERE expires_at < now() - interval '1 day' LIMIT ${batchSize})`));
   const result = { doneJobs, scheduleJobs, failedJobs, webhookReceipts, outboxEvents, outboundIntents, domainEvents,
     supportFiles, supportDrafts, supportReceipts, authSessions, rateLimits, webchatOrphans, callRecordings, revokedMedia, incomingHookReceipts, instagramCommentActions,
-    apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks, knownDevices };
+    apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks, knownDevices, mfaChallenges };
   console.info('[data-retention] sweep', JSON.stringify(result));
   if (failed.length) throw new RetentionStepsFailedError([...new Set(failed)]);
   return result;

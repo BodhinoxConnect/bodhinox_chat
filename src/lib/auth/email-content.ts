@@ -54,6 +54,12 @@ export function deliveryTestEmail(locale?: AppLocale): AuthEmailContent {
   return { subject: t('deliveryTestSubject'), text: t('deliveryTestBody') };
 }
 
+/** v1.4-q. The code stays out of the subject, which shows on a locked phone. */
+export function mfaCodeEmail(code: string, locale?: AppLocale): AuthEmailContent {
+  const t = translator(locale);
+  return { subject: t('mfaCodeSubject'), text: t('mfaCodeBody', { code }) };
+}
+
 /** Where a sign-in came from, as the two device emails show it (v1.4-p). */
 export interface SignInDetails {
   userAgent: string | null;

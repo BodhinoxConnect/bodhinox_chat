@@ -45,6 +45,8 @@ import {
   type IssueSessionOptions,
   type NewSession,
 } from './service';
+import { startEmailChallenge } from './mfa';
+import { verifiedMethod, type MfaMethod } from './mfa-policy';
 import type { SignInClient } from './device-trust';
 import type { AuthContext } from './session';
 
@@ -364,11 +366,6 @@ function issueGoogleSession(
     refuseWorkspace: () => new GoogleOidcError('google_no_workspace'),
   });
 }
-async function hasMfa(userId: string): Promise<boolean> {
-  const rows = await getAuthPrisma().$queryRaw<{ id: string }[]>`
-    SELECT id FROM auth_mfa_factors WHERE user_id=${userId}::uuid AND verified_at IS NOT NULL`;
-  return !!rows[0];
-}
 async function createGoogleUser(identity: GoogleIdentity, invite: string | null, termsVersion: string | null = null, ip: string | null = null): Promise<string> {
   // Only while TERMS_VERSION is set: a new identity must have accepted it on the sign-up page.
   let terms: string | null;
@@ -439,7 +436,8 @@ async function createGoogleUser(identity: GoogleIdentity, invite: string | null,
 
 export type GoogleSignInResult =
   | { kind: 'session'; session: NewSession; created: boolean; joinedInvite: boolean }
-  | { kind: 'mfa'; userId: string };
+  /** `sent`: for a second step by email, whether the code is on its way. */
+  | { kind: 'mfa'; userId: string; method: MfaMethod; sent?: boolean };
 export async function signInWithGoogle(
   identity: GoogleIdentity,
   userAgent: string | null,
@@ -470,7 +468,9 @@ export async function signInWithGoogle(
     userId = await createGoogleUser(identity, invite, options.termsVersion ?? null, options.ip ?? null);
     created = true;
   }
-  if (await hasMfa(userId)) return { kind: 'mfa', userId };
+  const method = await verifiedMethod(userId);
+  if (method === 'email') return { kind: 'mfa', userId, method, sent: await startEmailChallenge(userId) };
+  if (method) return { kind: 'mfa', userId, method };
   return {
     kind: 'session',
     session: await issueGoogleSession(userId, { userAgent, ip: options.ip, client: options.client }),
@@ -495,11 +495,24 @@ export async function completeGooglePendingMfa(
   ip?: string | null,
   client?: SignInClient
 ): Promise<NewSession> {
+  const { userId, jti } = pendingUser(pending);
+  await enforceAuthRateLimit('google-mfa', jti, 5, MFA_TTL_SECONDS);
+  await enforceAuthRateLimit('login', userId);
+  return issueGoogleSession(userId, { mfaCode, userAgent, ip, client });
+}
+function pendingUser(pending: (PendingMfa & { jti?: unknown }) | null): { userId: string; jti: string } {
   if (!pending || typeof pending.userId !== 'string' || typeof pending.jti !== 'string')
     throw new AuthError('Sign in with Google again', 401, 'google_expired');
-  await enforceAuthRateLimit('google-mfa', pending.jti, 5, MFA_TTL_SECONDS);
-  await enforceAuthRateLimit('login', pending.userId);
-  return issueGoogleSession(pending.userId, { mfaCode, userAgent, ip, client });
+  return { userId: pending.userId, jti: pending.jti };
+}
+/**
+ * "Send a new code" on that second step (v1.4-q); false for someone whose second step is not email. Its own limit:
+ * asking for a code does not use up the tries to enter one.
+ */
+export async function resendGooglePendingCode(pending: (PendingMfa & { jti?: unknown }) | null): Promise<boolean> {
+  const { userId, jti } = pendingUser(pending);
+  await enforceAuthRateLimit('google-mfa-resend', jti, 5, MFA_TTL_SECONDS);
+  return startEmailChallenge(userId);
 }
 
 export async function linkGoogleIdentity(

@@ -47,7 +47,10 @@
       }
     },
     "continueTo": "Melden Sie sich an, um zu <b>{slug}</b> zu gelangen",
-    "deviceApprovalRequired": "Dieser Arbeitsbereich genehmigt neue Geräte. Öffnen Sie den Link, den wir Ihnen per E-Mail gesendet haben, und melden Sie sich dann hier erneut an. Der Link gilt 10 Minuten."
+    "deviceApprovalRequired": "Dieser Arbeitsbereich genehmigt neue Geräte. Öffnen Sie den Link, den wir Ihnen per E-Mail gesendet haben, und melden Sie sich dann hier erneut an. Der Link gilt 10 Minuten.",
+    "emailCodeSent": "Wir haben Ihnen einen sechsstelligen Code per E-Mail gesendet. Er gilt 10 Minuten. Sie können auch einen Wiederherstellungscode verwenden.",
+    "emailCodeNotSent": "Wir konnten Ihnen keinen Code senden. Warten Sie eine Minute und senden Sie einen neuen, oder verwenden Sie einen Wiederherstellungscode.",
+    "sendNewCode": "Neuen Code senden"
   },
   "Sidebar": {
     "availability": {
@@ -2676,6 +2679,39 @@
         "revokeFailed": "Diese Sitzung konnte nicht abgemeldet werden. Versuchen Sie es erneut.",
         "signOut": "Abmelden",
         "signOutNamed": "{name} abmelden"
+      },
+      "manageTwoStep": "Bestätigung in zwei Schritten und Wiederherstellungscodes verwalten",
+      "teamTwoStep": {
+        "title": "Anmeldung in zwei Schritten für das Team",
+        "require": "Anmeldung in zwei Schritten für alle verlangen",
+        "description": "Alle brauchen einen zweiten Schritt zum Anmelden: eine Authenticator-App oder einen Code per E-Mail. Zum Einrichten bleiben 7 Tage. Danach lässt sich nur noch die Einrichtungsseite öffnen, bis es erledigt ist.",
+        "readOnly": "Nur der Inhaber kann dies ändern.",
+        "graceUntil": "Alle haben bis zum {date} Zeit, sie einzurichten.",
+        "inForceSince": "In Kraft seit {date}.",
+        "appOnly": "Nur Authenticator-App",
+        "appOnlyHint": "Codes per E-Mail zählen nicht; wer sie nutzt, muss zu einer App wechseln. Beim Einschalten innerhalb der ersten 7 Tage beginnen neue 7 Tage.",
+        "enrolFirst": "Richten Sie zuerst Ihre eigene Anmeldung in zwei Schritten ein, auf eine Weise, die diese Regel akzeptiert.",
+        "setUp": "Einrichten",
+        "codeLabel": "Ihr Authenticator-, E-Mail- oder Wiederherstellungscode",
+        "confirm": "Bestätigen",
+        "cancel": "Abbrechen",
+        "codeInvalid": "Dieser Code ist falsch oder wurde schon verwendet.",
+        "tooMany": "Zu viele Versuche. Warten Sie einige Minuten und versuchen Sie es erneut.",
+        "saved": "Gespeichert.",
+        "failed": "Das konnte nicht gespeichert werden. Versuchen Sie es erneut.",
+        "methodApp": "Authenticator-App",
+        "methodEmail": "Codes per E-Mail",
+        "methodNone": "Nicht eingerichtet"
+      },
+      "emailCode": {
+        "send": "Code per E-Mail senden",
+        "sent": "Wir haben Ihnen einen Code per E-Mail gesendet. Er gilt 10 Minuten.",
+        "failed": "Der Code konnte nicht gesendet werden. Warten Sie eine Minute und versuchen Sie es erneut."
+      },
+      "twoStepDue": {
+        "banner": "Ihr Arbeitsbereich verlangt die Anmeldung in zwei Schritten. Richten Sie sie bis zum {date} ein. Dann werden Sie abgemeldet.",
+        "setUp": "Einrichten",
+        "later": "Später"
       }
     },
     "browserNotifications": {
@@ -3615,7 +3651,9 @@
     "openNamed": "{name} öffnen",
     "opening": "Wird geöffnet…",
     "settings": "Workspace-Einstellungen",
-    "deviceApprovalRequired": "Dieser Arbeitsbereich genehmigt neue Geräte. Öffnen Sie den Link, den wir Ihnen per E-Mail gesendet haben, und versuchen Sie es erneut. Wenn keine E-Mail ankommt, melden Sie sich auf diesem Gerät ab und wieder an."
+    "deviceApprovalRequired": "Dieser Arbeitsbereich genehmigt neue Geräte. Öffnen Sie den Link, den wir Ihnen per E-Mail gesendet haben, und versuchen Sie es erneut. Wenn keine E-Mail ankommt, melden Sie sich auf diesem Gerät ab und wieder an.",
+    "mfaEnrollmentRequired": "Dieser Arbeitsbereich verlangt die Anmeldung in zwei Schritten. Richten Sie sie ein und wechseln Sie dann.",
+    "setUpTwoStep": "Einrichten"
   },
   "WorkspaceLink": {
     "checking": "Ihr Workspace wird geöffnet…",
@@ -3846,6 +3884,45 @@
     "newDeviceBody": "Bei Ihrem Bodhinox-Konto gab es eine Anmeldung auf einem neuen Gerät.\nGerät: {device}\nZeit: {time}\nIP-Adresse: {ip}\nLand: {country}\nArbeitsbereich: {workspace}\nWenn Sie das waren, müssen Sie nichts tun.\nWenn nicht, öffnen Sie innerhalb von 24 Stunden diesen Link, um sich überall abzumelden und ein neues Passwort zu wählen: {blockLink}",
     "approveDeviceSubject": "Neues Gerät für Bodhinox genehmigen",
     "approveDeviceBody": "Jemand hat sich auf einem neuen Gerät mit dem richtigen Passwort bei Ihrem Bodhinox-Konto angemeldet. In diesem Arbeitsbereich müssen Sie das Gerät zuerst genehmigen.\nGerät: {device}\nZeit: {time}\nIP-Adresse: {ip}\nLand: {country}\nArbeitsbereich: {workspace}\nWenn Sie das waren, genehmigen Sie das Gerät innerhalb von 10 Minuten und melden Sie sich dann erneut an: {approveLink}\nWenn nicht, öffnen Sie diesen Link, um sich überall abzumelden und ein neues Passwort zu wählen: {blockLink}",
-    "unknownDetail": "Unbekannt"
+    "unknownDetail": "Unbekannt",
+    "mfaCodeSubject": "Ihr Bodhinox-Anmeldecode",
+    "mfaCodeBody": "Ihr Bodhinox-Anmeldecode lautet {code}.\nEr funktioniert einmal und gilt 10 Minuten. Geben Sie ihn niemandem weiter, auch nicht unserem Team.\nWenn Sie ihn nicht angefordert haben, kennt vielleicht jemand Ihr Passwort: Ändern Sie es jetzt."
+  },
+  "MfaPage": {
+    "title": "Kontosicherheit",
+    "status": "Multi-Faktor-Authentifizierung:",
+    "statusLoading": "Wird geladen",
+    "statusOn": "Aktiviert",
+    "statusOff": "Deaktiviert",
+    "statusEmail": "Aktiviert (Codes per E-Mail)",
+    "required": "Ihr Arbeitsbereich verlangt die Anmeldung in zwei Schritten. Richten Sie sie ein, um fortzufahren.",
+    "requiredApp": "Ihr Arbeitsbereich verlangt eine Authenticator-App. Wechseln Sie zu einer, um fortzufahren.",
+    "loadFailed": "Ihre Sicherheitseinstellungen konnten nicht geladen werden",
+    "requestFailed": "Anfrage fehlgeschlagen",
+    "addSecret": "Fügen Sie dieses Geheimnis Ihrer Authenticator-App hinzu und geben Sie dann den sechsstelligen Code ein.",
+    "secretTitle": "Geheimnis zum Einrichten der Authenticator-App",
+    "googleHint": "Ihr Konto meldet sich mit Google an. Ihre Google-Anmeldung in den letzten 10 Minuten bestätigt daher diese Einrichtung.",
+    "googleAgain": "Erneut mit Google anmelden",
+    "recoveryIntro": "Bewahren Sie diese Wiederherstellungscodes an einem privaten Ort auf. Jeder funktioniert einmal. Sie werden nur hier angezeigt.",
+    "recoverySaved": "Ich habe meine Codes gespeichert",
+    "currentPassword": "Aktuelles Passwort",
+    "codeApp": "Sechsstelliger Authenticator-Code",
+    "codeEmail": "Sechsstelliger Code aus der E-Mail",
+    "codeAppOrRecovery": "Authenticator- oder Wiederherstellungscode",
+    "codeEmailOrRecovery": "Code aus der E-Mail oder Wiederherstellungscode",
+    "setUpApp": "Authenticator einrichten",
+    "setUpEmail": "Codes per E-Mail verwenden",
+    "emailWeaker": "Codes per E-Mail sind schwächer als eine Authenticator-App: Wer Ihr Postfach öffnen kann, kann sie lesen.",
+    "codeSent": "Wir haben Ihnen einen sechsstelligen Code per E-Mail gesendet. Er gilt 10 Minuten.",
+    "codeNotSent": "Wir konnten Ihnen keinen Code senden. Warten Sie eine Minute und fordern Sie einen neuen an.",
+    "verify": "Prüfen und aktivieren",
+    "sendNewCode": "Neuen Code senden",
+    "emailMeACode": "Code per E-Mail senden",
+    "switchToApp": "Zu einer Authenticator-App wechseln",
+    "disable": "MFA deaktivieren und alle Sitzungen abmelden",
+    "signOut": "Abmelden",
+    "signOutAll": "Alle Geräte abmelden",
+    "continue": "Weiter",
+    "backToSettings": "Zurück zu den Einstellungen"
   }
 }

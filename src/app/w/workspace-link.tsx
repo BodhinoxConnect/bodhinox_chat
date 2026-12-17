@@ -10,11 +10,11 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { Building2, Loader2, MailX } from 'lucide-react';
-import { toast } from 'sonner';
 
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { authFetch } from '@/lib/auth/client';
+import { toastSwitchFailure } from '@/components/workspaces/workspaces';
 import { createClient } from '@/lib/data/client';
 import { cn } from '@/lib/utils';
 
@@ -75,7 +75,7 @@ export function WorkspaceLink({ slug }: { slug: string | null }) {
     setSwitching(true);
     const switched = await createClient().auth.switchAccount(target.accountId);
     if (switched.error) {
-      toast.error(switched.error.code === 'device_approval_required' ? tWorkspaces('deviceApprovalRequired') : t('switchFailed'));
+      toastSwitchFailure(tWorkspaces, switched.error.code, t('switchFailed'));
       setSwitching(false);
       return;
     }

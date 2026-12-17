@@ -15,7 +15,7 @@ const h = vi.hoisted(() => ({
 
 const KINDS: [string, string][] = [['chat_link_clicks', 'chatLinkClicks'], ['UPDATE audit_logs', 'auditIps'], ['(created_at, id) <=', 'apiLogCap'], ['api_request_log', 'apiLog'], ['webhook_failed_payloads', 'failedPayloads'], ['instagram_comment_actions', 'commentActions'], ['DELETE FROM incoming_hook_receipts', 'hookReceipts'], ['incoming_hook_receipts', 'hookFields'], ['web_chat_sessions', 'webchatSessions'], ['web_visitors', 'webchatVisitors'], ['support_attachments', 'supportFiles'], ['support_drafts', 'supportDrafts'],
   ['support_link_receipts', 'supportReceipts'], ['outbox_events', 'outbox'], ['outbound_intents', 'intents'], ['domain_events', 'events'],
-  ['auth_sessions', 'sessions'], ['auth_known_devices', 'knownDevices'], ['auth_rate_limits', 'rateLimits'], ['webhook_receipts', 'receipts'], ['type = ANY', 'scheduleJobs'],
+  ['auth_sessions', 'sessions'], ['auth_known_devices', 'knownDevices'], ['auth_mfa_challenges', 'mfaChallenges'], ['auth_rate_limits', 'rateLimits'], ['webhook_receipts', 'receipts'], ['type = ANY', 'scheduleJobs'],
   ["status='failed'", 'failed'], ["status='done'", 'done']];
 const kind = (sql: string) => KINDS.find(([needle]) => sql.includes(needle))?.[1] ?? 'schedule';
 const exec = async (s: TemplateStringsArray, ...values: unknown[]) => {
@@ -104,7 +104,7 @@ describe('[SEC-01] data retention sweep', () => {
     expect(result).toEqual({ doneJobs: DATA_RETENTION.batchSize + 7, scheduleJobs: 0, failedJobs: 3, webhookReceipts: 2 * DATA_RETENTION.batchSize,
       outboxEvents: 14, outboundIntents: 0, domainEvents: 0, supportFiles: 0, supportDrafts: 0, supportReceipts: 0,
       authSessions: 0, rateLimits: 0, webchatOrphans: 0, callRecordings: 0, revokedMedia: 0, incomingHookReceipts: 0, instagramCommentActions: 0,
-      apiRequestLogs: 0, webhookFailedPayloads: 0, auditIps: 0, chatLinkClicks: 0, knownDevices: 0 });
+      apiRequestLogs: 0, webhookFailedPayloads: 0, auditIps: 0, chatLinkClicks: 0, knownDevices: 0, mfaChallenges: 0 });
     const sql = h.statements.map((s) => s.sql);
     expect(sql.filter((q) => q.includes('FROM jobs')).every((q) => /status='(done|failed)'/.test(q))).toBe(true);
     expect(sql.some((q) => /pending|running/.test(q))).toBe(false);
@@ -125,9 +125,10 @@ describe('[SEC-01] data retention sweep', () => {
     h.results.set('sessions', [6]);
     h.results.set('rateLimits', [8]);
     h.results.set('knownDevices', [9]);
+    h.results.set('mfaChallenges', [3]);
     h.accounts = [{ account_id: A }, { account_id: B }];
     const result = await runDataRetentionSweep();
-    expect(result).toMatchObject({ scheduleJobs: 40, outboundIntents: 5, domainEvents: 4, authSessions: 6, rateLimits: 8, knownDevices: 9 });
+    expect(result).toMatchObject({ scheduleJobs: 40, outboundIntents: 5, domainEvents: 4, authSessions: 6, rateLimits: 8, knownDevices: 9, mfaChallenges: 3 });
     const of = (k: string) => h.statements.filter((s) => kind(s.sql) === k);
     // Send records: per workspace, final states only, 30 days.
     expect(of('intents').map((s) => s.values[0])).toEqual([A, B]);
@@ -146,6 +147,7 @@ describe('[SEC-01] data retention sweep', () => {
     // v1.4-p: browsers not used to sign in for 180 days.
     expect(of('knownDevices')[0].sql).toContain('last_seen_at < now()');
     expect(of('knownDevices')[0].values).toEqual([180, DATA_RETENTION.batchSize]);
+    expect(of('mfaChallenges')[0].sql).toContain("expires_at < now() - interval '1 day'");
   });
 
   it('removes Khaga Support files (objects before rows), old drafts and old link receipts', async () => {

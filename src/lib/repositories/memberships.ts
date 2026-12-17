@@ -4,6 +4,7 @@ import type { AccountRole } from '@/lib/auth/roles';
 import { currentRequestIp, setAuditIp } from '@/lib/auth/request-ip';
 import { forgetCachedSessions } from '@/lib/auth/session-cache';
 import { unapprovedDevice } from '@/lib/auth/device-trust';
+import { applyPolicyToMovedSession } from '@/lib/auth/mfa-policy';
 import type {
   QueryResult,
   Row,
@@ -89,6 +90,7 @@ export async function leaveAccount(context: {
       context.accountId
     );
     if (moved !== 1) throw new ContractError('Authentication required', '42501', 401);
+    await applyPolicyToMovedSession(tx, context.sessionId, context.userId, next);
     await tx.$executeRawUnsafe(
       'INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata) VALUES($1::uuid,$2::uuid,$3,$4::uuid,$5::jsonb)',
       context.accountId,

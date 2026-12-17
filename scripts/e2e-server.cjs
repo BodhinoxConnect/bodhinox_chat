@@ -22,6 +22,10 @@ process.env.APP_URL = `http://localhost:${port}`;
 // secret the specs share (e2e/journeys.ts). Never a real SMTP server or app secret.
 process.env.SMTP_URL = `smtp://127.0.0.1:${process.env.E2E_SMTP_PORT || '3125'}`;
 process.env.AUTH_EMAIL_FROM = 'e2e@example.invalid';
+// v1.4-q two-step login for the team (e2e/mfa-required.spec.ts). The key is a test-only placeholder, for local runs.
+process.env.MFA_TEAM_ENFORCEMENT_ENABLED = 'true';
+process.env.NEXT_PUBLIC_MFA_TEAM_ENFORCEMENT_ENABLED = 'true';
+process.env.AUTH_MFA_ENCRYPTION_KEY ||= 'e2'.repeat(32);
 process.env.META_APP_SECRET = 'e2e-only-meta-app-secret';
 delete process.env.META_APP_SECRET_PRIMARY;
 // Bodhinox AI (managed chat) runs on a local OpenAI-compatible stub on 127.0.0.1, never a real

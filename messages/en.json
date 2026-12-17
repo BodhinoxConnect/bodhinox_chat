@@ -47,7 +47,10 @@
       }
     },
     "continueTo": "Sign in to continue to <b>{slug}</b>",
-    "deviceApprovalRequired": "This workspace approves new devices. Open the link we emailed you, then sign in again here. The link works for 10 minutes."
+    "deviceApprovalRequired": "This workspace approves new devices. Open the link we emailed you, then sign in again here. The link works for 10 minutes.",
+    "emailCodeSent": "We emailed you a six-digit code. It works for 10 minutes. You can also use a recovery code.",
+    "emailCodeNotSent": "We couldn’t email you a code. Wait a minute and send a new one, or use a recovery code.",
+    "sendNewCode": "Send a new code"
   },
   "Sidebar": {
     "availability": {
@@ -6224,6 +6227,39 @@
         "revokeFailed": "Couldn’t sign out that session. Try again.",
         "signOut": "Sign out",
         "signOutNamed": "Sign out {name}"
+      },
+      "manageTwoStep": "Manage two-step verification and recovery codes",
+      "teamTwoStep": {
+        "title": "Two-step login for the team",
+        "require": "Require two-step login for everyone",
+        "description": "Everyone needs a second step to sign in: an authenticator app or a code by email. People get 7 days to set it up. After that, they can only open the setup page until it’s done.",
+        "readOnly": "Only the owner can change this.",
+        "graceUntil": "Everyone has until {date} to set it up.",
+        "inForceSince": "In force since {date}.",
+        "appOnly": "Authenticator app only",
+        "appOnlyHint": "Codes by email don’t count: people who use them must switch to an app. Turning this on during the first 7 days starts a new 7 days.",
+        "enrolFirst": "Set up two-step login for yourself first, in a way this rule accepts.",
+        "setUp": "Set it up",
+        "codeLabel": "Your authenticator, emailed or recovery code",
+        "confirm": "Confirm",
+        "cancel": "Cancel",
+        "codeInvalid": "That code is wrong or already used.",
+        "tooMany": "Too many tries. Wait a few minutes and try again.",
+        "saved": "Saved.",
+        "failed": "Couldn’t save this. Try again.",
+        "methodApp": "Authenticator app",
+        "methodEmail": "Email codes",
+        "methodNone": "Not set up"
+      },
+      "emailCode": {
+        "send": "Email me a code",
+        "sent": "We emailed you a code. It works for 10 minutes.",
+        "failed": "Couldn’t email a code. Wait a minute and try again."
+      },
+      "twoStepDue": {
+        "banner": "Your workspace requires two-step login. Set it up by {date}. You’ll be signed out then.",
+        "setUp": "Set up",
+        "later": "Later"
       }
     },
     "browserNotifications": {
@@ -7831,7 +7867,9 @@
     "newDeviceBody": "Your Bodhinox account was signed in to on a new device.\nDevice: {device}\nTime: {time}\nIP address: {ip}\nCountry: {country}\nWorkspace: {workspace}\nIf this was you, there is nothing to do.\nIf it wasn’t you, open this link within 24 hours to sign out everywhere and choose a new password: {blockLink}",
     "approveDeviceSubject": "Approve a new device for Bodhinox",
     "approveDeviceBody": "Someone signed in to your Bodhinox account with the right password on a new device. This workspace needs you to approve it first.\nDevice: {device}\nTime: {time}\nIP address: {ip}\nCountry: {country}\nWorkspace: {workspace}\nIf this was you, approve the device within 10 minutes, then sign in again: {approveLink}\nIf it wasn’t you, open this link to sign out everywhere and choose a new password: {blockLink}",
-    "unknownDetail": "Unknown"
+    "unknownDetail": "Unknown",
+    "mfaCodeSubject": "Your Bodhinox sign-in code",
+    "mfaCodeBody": "Your Bodhinox sign-in code is {code}.\nIt works once, for 10 minutes. Never share it with anyone, not even our team.\nIf you didn’t ask for it, someone may know your password: change it now."
   },
   "Notifications": {
     "unreadCount": "{count} unread",
@@ -19042,7 +19080,22 @@
         },
         "never": "Never",
         "someChannels": "Some channels",
-        "allChannels": "All channels"
+        "allChannels": "All channels",
+        "resetTwoStep": {
+          "button": "Reset two-step login",
+          "buttonNamed": "Reset two-step login for {name}",
+          "title": "Reset two-step login for {name}?",
+          "body": "Use this only when the person lost their authenticator or mailbox and you checked who they are. It removes their two-step login and recovery codes and signs them out everywhere. The workspace sees it in its audit log.",
+          "reason": "Reason (at least 10 characters)",
+          "cancel": "Cancel",
+          "done": "Two-step login was reset. They are signed out everywhere.",
+          "none": "This person has no two-step login. Nothing changed.",
+          "errors": {
+            "invalid": "Give a reason of 10 to 500 characters.",
+            "not_member": "This person is no longer in the workspace.",
+            "rate_limited": "Too many tries. Wait a minute and try again."
+          }
+        }
       },
       "expiredEnded": "The previous override ended on {date}. It no longer applies; the workspace follows its plan. Choose features or limits below to set a new one.",
       "ended": "ended",
@@ -23685,7 +23738,9 @@
     "openNamed": "Open {name}",
     "opening": "Opening…",
     "settings": "Workspace settings",
-    "deviceApprovalRequired": "This workspace approves new devices. Open the link we emailed you, then try again. If no email arrives, sign out and sign in again on this device."
+    "deviceApprovalRequired": "This workspace approves new devices. Open the link we emailed you, then try again. If no email arrives, sign out and sign in again on this device.",
+    "mfaEnrollmentRequired": "This workspace requires two-step login. Set it up, then switch.",
+    "setUpTwoStep": "Set up"
   },
   "WorkspaceLink": {
     "checking": "Opening your workspace…",
@@ -25374,5 +25429,42 @@
     "backToSignIn": "Back to sign in",
     "rateLimited": "Too many attempts. Try again later.",
     "failed": "That didn’t work. Try again."
+  },
+  "MfaPage": {
+    "title": "Account security",
+    "status": "Multi-factor authentication:",
+    "statusLoading": "Loading",
+    "statusOn": "Enabled",
+    "statusOff": "Disabled",
+    "statusEmail": "Enabled (codes by email)",
+    "required": "Your workspace requires two-step login. Set it up to continue.",
+    "requiredApp": "Your workspace requires an authenticator app. Switch to one to continue.",
+    "loadFailed": "Unable to load your security settings",
+    "requestFailed": "Request failed",
+    "addSecret": "Add this secret to your authenticator, then enter its six-digit code.",
+    "secretTitle": "Authenticator setup secret",
+    "googleHint": "Your account signs in with Google, so your Google sign-in in the last 10 minutes confirms this setup.",
+    "googleAgain": "Sign in with Google again",
+    "recoveryIntro": "Save these recovery codes somewhere private. Each works once. They will be shown only here.",
+    "recoverySaved": "I saved my recovery codes",
+    "currentPassword": "Current password",
+    "codeApp": "Six-digit authenticator code",
+    "codeEmail": "Six-digit code from the email",
+    "codeAppOrRecovery": "Authenticator or recovery code",
+    "codeEmailOrRecovery": "Emailed code or recovery code",
+    "setUpApp": "Set up authenticator",
+    "setUpEmail": "Use codes by email",
+    "emailWeaker": "Email codes are weaker than an authenticator app: anyone who can open your mailbox can read them.",
+    "codeSent": "We emailed you a six-digit code. It works for 10 minutes.",
+    "codeNotSent": "We couldn’t email you a code. Wait a minute, then ask for a new one.",
+    "verify": "Verify and enable",
+    "sendNewCode": "Send a new code",
+    "emailMeACode": "Email me a code",
+    "switchToApp": "Switch to an authenticator app",
+    "disable": "Disable MFA and sign out all sessions",
+    "signOut": "Sign out",
+    "signOutAll": "Sign out all devices",
+    "continue": "Continue",
+    "backToSettings": "Back to settings"
   }
 }

@@ -47,7 +47,10 @@
       }
     },
     "continueTo": "Inicia sesión para continuar a <b>{slug}</b>",
-    "deviceApprovalRequired": "Este espacio de trabajo aprueba los dispositivos nuevos. Abre el enlace que te enviamos por correo y vuelve a iniciar sesión aquí. El enlace funciona durante 10 minutos."
+    "deviceApprovalRequired": "Este espacio de trabajo aprueba los dispositivos nuevos. Abre el enlace que te enviamos por correo y vuelve a iniciar sesión aquí. El enlace funciona durante 10 minutos.",
+    "emailCodeSent": "Te enviamos un código de seis dígitos por correo. Funciona durante 10 minutos. También puedes usar un código de recuperación.",
+    "emailCodeNotSent": "No pudimos enviarte un código. Espera un minuto y pide otro, o usa un código de recuperación.",
+    "sendNewCode": "Enviar un código nuevo"
   },
   "Sidebar": {
     "availability": {
@@ -6224,6 +6227,39 @@
         "revokeFailed": "No se pudo cerrar esa sesión. Inténtalo de nuevo.",
         "signOut": "Cerrar sesión",
         "signOutNamed": "Cerrar la sesión de {name}"
+      },
+      "manageTwoStep": "Gestionar la verificación en dos pasos y los códigos de recuperación",
+      "teamTwoStep": {
+        "title": "Inicio de sesión en dos pasos para el equipo",
+        "require": "Exigir el inicio de sesión en dos pasos a todos",
+        "description": "Todos necesitan un segundo paso para iniciar sesión: una app de autenticación o un código por correo. Tienen 7 días para configurarlo. Después solo podrán abrir la página de configuración hasta terminarla.",
+        "readOnly": "Solo el propietario puede cambiarlo.",
+        "graceUntil": "Todos tienen hasta el {date} para configurarlo.",
+        "inForceSince": "En vigor desde el {date}.",
+        "appOnly": "Solo app de autenticación",
+        "appOnlyHint": "Los códigos por correo no cuentan: quienes los usan deben cambiar a una app. Si lo activas durante los primeros 7 días, empiezan otros 7 días.",
+        "enrolFirst": "Primero configura tu propio inicio de sesión en dos pasos, de una forma que esta regla acepte.",
+        "setUp": "Configurarlo",
+        "codeLabel": "Tu código del autenticador, del correo o de recuperación",
+        "confirm": "Confirmar",
+        "cancel": "Cancelar",
+        "codeInvalid": "Ese código es incorrecto o ya se usó.",
+        "tooMany": "Demasiados intentos. Espera unos minutos e inténtalo de nuevo.",
+        "saved": "Guardado.",
+        "failed": "No se pudo guardar. Inténtalo de nuevo.",
+        "methodApp": "App de autenticación",
+        "methodEmail": "Códigos por correo",
+        "methodNone": "Sin configurar"
+      },
+      "emailCode": {
+        "send": "Enviarme un código",
+        "sent": "Te enviamos un código por correo. Funciona durante 10 minutos.",
+        "failed": "No se pudo enviar el código. Espera un minuto e inténtalo de nuevo."
+      },
+      "twoStepDue": {
+        "banner": "Tu espacio de trabajo exige el inicio de sesión en dos pasos. Configúralo antes del {date}. Ese día se cerrará tu sesión.",
+        "setUp": "Configurar",
+        "later": "Más tarde"
       }
     },
     "browserNotifications": {
@@ -7831,7 +7867,9 @@
     "newDeviceBody": "Se inició sesión en tu cuenta de Bodhinox desde un dispositivo nuevo.\nDispositivo: {device}\nHora: {time}\nDirección IP: {ip}\nPaís: {country}\nEspacio de trabajo: {workspace}\nSi fuiste tú, no tienes que hacer nada.\nSi no fuiste tú, abre este enlace en las próximas 24 horas para cerrar la sesión en todas partes y elegir una contraseña nueva: {blockLink}",
     "approveDeviceSubject": "Aprueba un dispositivo nuevo para Bodhinox",
     "approveDeviceBody": "Alguien inició sesión en tu cuenta de Bodhinox con la contraseña correcta desde un dispositivo nuevo. Este espacio de trabajo necesita que lo apruebes primero.\nDispositivo: {device}\nHora: {time}\nDirección IP: {ip}\nPaís: {country}\nEspacio de trabajo: {workspace}\nSi fuiste tú, aprueba el dispositivo en 10 minutos y vuelve a iniciar sesión: {approveLink}\nSi no fuiste tú, abre este enlace para cerrar la sesión en todas partes y elegir una contraseña nueva: {blockLink}",
-    "unknownDetail": "Desconocido"
+    "unknownDetail": "Desconocido",
+    "mfaCodeSubject": "Tu código de inicio de sesión de Bodhinox",
+    "mfaCodeBody": "Tu código de inicio de sesión de Bodhinox es {code}.\nFunciona una sola vez, durante 10 minutos. No lo compartas con nadie, ni siquiera con nuestro equipo.\nSi no lo pediste, es posible que alguien conozca tu contraseña: cámbiala ahora."
   },
   "Notifications": {
     "unreadCount": "{count} sin leer",
@@ -19042,7 +19080,22 @@
         },
         "never": "Nunca",
         "someChannels": "Algunos canales",
-        "allChannels": "Todos los canales"
+        "allChannels": "Todos los canales",
+        "resetTwoStep": {
+          "button": "Restablecer inicio en dos pasos",
+          "buttonNamed": "Restablecer el inicio de sesión en dos pasos de {name}",
+          "title": "¿Restablecer el inicio de sesión en dos pasos de {name}?",
+          "body": "Úsalo solo cuando la persona haya perdido su autenticador o su buzón y hayas comprobado quién es. Elimina su inicio de sesión en dos pasos y sus códigos de recuperación, y cierra todas sus sesiones. El espacio de trabajo lo ve en su registro de auditoría.",
+          "reason": "Motivo (al menos 10 caracteres)",
+          "cancel": "Cancelar",
+          "done": "Se restableció el inicio de sesión en dos pasos. Se cerraron todas sus sesiones.",
+          "none": "Esta persona no tiene inicio de sesión en dos pasos. No cambió nada.",
+          "errors": {
+            "invalid": "Escribe un motivo de entre 10 y 500 caracteres.",
+            "not_member": "Esta persona ya no está en el espacio de trabajo.",
+            "rate_limited": "Demasiados intentos. Espera un minuto e inténtalo de nuevo."
+          }
+        }
       },
       "expiredEnded": "El ajuste anterior terminó el {date}. Ya no se aplica; el espacio de trabajo sigue su plan. Elige funciones o límites abajo para crear uno nuevo.",
       "ended": "terminó",
@@ -23685,7 +23738,9 @@
     "openNamed": "Abrir {name}",
     "opening": "Abriendo…",
     "settings": "Ajustes del espacio de trabajo",
-    "deviceApprovalRequired": "Este espacio de trabajo aprueba los dispositivos nuevos. Abre el enlace que te enviamos por correo e inténtalo de nuevo. Si no llega ningún correo, cierra la sesión y vuelve a iniciarla en este dispositivo."
+    "deviceApprovalRequired": "Este espacio de trabajo aprueba los dispositivos nuevos. Abre el enlace que te enviamos por correo e inténtalo de nuevo. Si no llega ningún correo, cierra la sesión y vuelve a iniciarla en este dispositivo.",
+    "mfaEnrollmentRequired": "Este espacio de trabajo exige el inicio de sesión en dos pasos. Configúralo y luego cambia.",
+    "setUpTwoStep": "Configurar"
   },
   "WorkspaceLink": {
     "checking": "Abriendo tu espacio de trabajo…",
@@ -25374,5 +25429,42 @@
     "backToSignIn": "Volver a iniciar sesión",
     "rateLimited": "Demasiados intentos. Inténtalo más tarde.",
     "failed": "No funcionó. Inténtalo de nuevo."
+  },
+  "MfaPage": {
+    "title": "Seguridad de la cuenta",
+    "status": "Autenticación multifactor:",
+    "statusLoading": "Cargando",
+    "statusOn": "Activada",
+    "statusOff": "Desactivada",
+    "statusEmail": "Activada (códigos por correo)",
+    "required": "Tu espacio de trabajo exige el inicio de sesión en dos pasos. Configúralo para continuar.",
+    "requiredApp": "Tu espacio de trabajo exige una app de autenticación. Cambia a una para continuar.",
+    "loadFailed": "No se pudo cargar tu configuración de seguridad",
+    "requestFailed": "La solicitud falló",
+    "addSecret": "Añade este secreto a tu app de autenticación y escribe su código de seis dígitos.",
+    "secretTitle": "Secreto para configurar la app de autenticación",
+    "googleHint": "Tu cuenta inicia sesión con Google, así que tu inicio de sesión con Google de los últimos 10 minutos confirma esta configuración.",
+    "googleAgain": "Iniciar sesión con Google de nuevo",
+    "recoveryIntro": "Guarda estos códigos de recuperación en un lugar privado. Cada uno funciona una vez. Solo se mostrarán aquí.",
+    "recoverySaved": "Guardé mis códigos de recuperación",
+    "currentPassword": "Contraseña actual",
+    "codeApp": "Código de seis dígitos de la app",
+    "codeEmail": "Código de seis dígitos del correo",
+    "codeAppOrRecovery": "Código del autenticador o de recuperación",
+    "codeEmailOrRecovery": "Código del correo o de recuperación",
+    "setUpApp": "Configurar app de autenticación",
+    "setUpEmail": "Usar códigos por correo",
+    "emailWeaker": "Los códigos por correo son menos seguros que una app de autenticación: cualquiera que pueda abrir tu buzón puede leerlos.",
+    "codeSent": "Te enviamos un código de seis dígitos por correo. Funciona durante 10 minutos.",
+    "codeNotSent": "No pudimos enviarte un código. Espera un minuto y pide otro.",
+    "verify": "Verificar y activar",
+    "sendNewCode": "Enviar un código nuevo",
+    "emailMeACode": "Enviarme un código",
+    "switchToApp": "Cambiar a una app de autenticación",
+    "disable": "Desactivar la autenticación y cerrar todas las sesiones",
+    "signOut": "Cerrar sesión",
+    "signOutAll": "Cerrar sesión en todos los dispositivos",
+    "continue": "Continuar",
+    "backToSettings": "Volver a la configuración"
   }
 }
