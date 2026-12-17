@@ -128,6 +128,9 @@ export async function scheduleWork() {
   // v1.4-i: best-customer groups, once a night per workspace with a buyer (returns 0 without a query while its switch is off).
   await import('@/lib/commerce/rfm').then((m) => m.scheduleRfmRefresh())
     .catch(() => console.error('[worker] rfm refresh scheduling failed'));
+  // v1.4-j: win-back messages, one scan a day per workspace that turned them on (returns 0 without a query while its switch is off).
+  await import('@/lib/commerce/winback').then((m) => m.scheduleWinbackScans())
+    .catch(() => console.error('[worker] win-back scheduling failed'));
   // Notification email digests every 30 minutes per workspace; nothing while SMTP is not configured.
   await scheduleNotificationDigests().catch(() => console.error('[worker] notification digest scheduling failed'));
   // Browser push wake-ups every 30 seconds per workspace; nothing while VAPID keys are not configured.
@@ -698,6 +701,12 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       if (typeof key !== 'string' || !/^[0-9a-f-]{36}:\d{8}$/.test(key) || !key.startsWith(`${contactId}:`)) throw new Error('Invalid browse reminder');
       await (await import('@/lib/commerce/browse-reminder-jobs')).handleBrowseReminderJob(accountId, { contactId, key });
     }
+    else if (job.type === 'commerce.winback_scan')
+      // Buyers whose last order just became N days old: queues one win-back each (v1.4-j).
+      await (await import('@/lib/commerce/winback')).runWinbackScan(accountId);
+    else if (job.type === 'commerce.winback')
+      // One win-back message, if every check still allows it; once per last order, an uncertain send is recorded, never repeated.
+      await (await import('@/lib/commerce/winback')).handleWinbackJob(accountId, { orderId: uuid(job.payload.orderId) });
     else if (job.type === 'shop.email_send')
       // One recipient of a shop email campaign: consent re-checked, sent once through an outbound intent; an uncertain send is shown, never repeated.
       await (await import('@/lib/commerce/email-jobs')).handleEmailSendJob(accountId, { campaignId: uuid(job.payload.campaignId), contactId: uuid(job.payload.contactId) });

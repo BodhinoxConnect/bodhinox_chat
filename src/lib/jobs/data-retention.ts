@@ -82,6 +82,7 @@ export const SCHEDULE_JOB_TYPES = [
   'automations.failure_summary',
   'tasks.reminders_due',
   'deals.closing_reminders',
+  'commerce.winback_scan',
 ];
 
 const SCHEDULE_INTERVAL_MS = 60 * 60_000;
