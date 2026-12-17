@@ -1,16 +1,20 @@
 // The campaign failure tag (v1.3-p, behind CAMPAIGN_FAILURE_TAG_ENABLED): a recipient that finally fails gets
 // the campaign's tag in the transaction that records the failure, and a later delivery (after "Retry failed")
-// removes it only if this campaign added it. broadcast_failed_tags owns that fact: one row per contact_tags row
-// created here.
+// removes it only if a campaign added it and no other campaign's failure still stands for that contact and tag.
+// broadcast_failed_tags owns that fact: one row per contact_tags row created here. Every recipient counted as
+// Failed is tagged, skipped ones (opted out, blocked, no number) included, so the tag matches the campaign page.
 //
-// Tagging never changes a send: it runs in a savepoint, so a tagging error is logged (ids only) and the status
-// update commits without it. Uncertain outcomes are never tagged; they wait for a member to reconcile them.
+// Tagging never changes a send: it runs in a savepoint, so after a tagging error (logged with ids and the error
+// code only) the status update commits without it and a job tries the tag again. Uncertain outcomes are never tagged; they wait for a member to reconcile them.
 
+import { randomUUID } from 'node:crypto';
+import { Prisma } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { queueContactEvent } from '@/lib/contacts/tag-write';
 import { defaultMaxAttempts } from '@/lib/jobs/retry';
 import { CANNOT_RECEIVE_CODE } from '@/lib/whatsapp/send-refusal-codes';
+import { campaignFailureTagEnabled } from './failure-tag-flag';
 
 /**
  * The codes of "Only numbers that cannot receive WhatsApp messages". Meta uses 131026 for a number that is not on
@@ -19,7 +23,20 @@ import { CANNOT_RECEIVE_CODE } from '@/lib/whatsapp/send-refusal-codes';
 export const NOT_ON_WHATSAPP_CODES = [CANNOT_RECEIVE_CODE];
 
 const JOB = 'campaign.failed_tag';
+const SYNC_JOB = 'campaign.failed_tag_sync';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * One tag change at a time per contact, until the transaction ends: campaigns sharing a tag would otherwise miss
+ * each other's uncommitted outcome. The statements after it see what the previous holder committed.
+ */
+async function lockContacts(tx: TenantTransaction, accountId: string, recipientIds: string[]): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(k) FROM (
+    SELECT DISTINCT hashtextextended('campaign-failed-tag:' || r.contact_id::text, 0) AS k
+    FROM broadcast_recipients r JOIN broadcasts b ON b.account_id=r.account_id AND b.id=r.broadcast_id
+    WHERE r.account_id=${accountId}::uuid AND r.id = ANY(${recipientIds}::uuid[])
+      AND r.contact_id IS NOT NULL AND b.failed_tag_id IS NOT NULL ORDER BY k) s`;
+}
 
 /**
  * Adds each campaign's failure tag to the contacts of these failed recipients, and queues one tag_added event
@@ -27,6 +44,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  */
 export async function applyFailedTag(tx: TenantTransaction, accountId: string, recipientIds: string[]): Promise<number> {
   if (!recipientIds.length) return 0;
+  await lockContacts(tx, accountId, recipientIds);
   const added = await tx.$queryRaw<{ contact_tag_id: string }[]>`
     WITH target AS (
       SELECT r.contact_id, b.failed_tag_id AS tag_id, b.id AS broadcast_id
@@ -53,27 +71,59 @@ export async function applyFailedTag(tx: TenantTransaction, accountId: string, r
   return added.length;
 }
 
+/** The campaigns whose final failure still justifies contact_tags row ct (same contact, same tag). */
+const standingFailure = Prisma.sql`SELECT r2.broadcast_id FROM broadcast_recipients r2
+  JOIN broadcasts b2 ON b2.account_id=r2.account_id AND b2.id=r2.broadcast_id
+  WHERE r2.account_id=ct.account_id AND r2.contact_id=ct.contact_id AND b2.failed_tag_id=ct.tag_id
+    AND r2.status='failed' AND r2.outcome_uncertain_at IS NULL
+    AND (NOT b2.failed_tag_invalid_only OR r2.error_code = ANY(${NOT_ON_WHATSAPP_CODES}::int[]))`;
+
 /**
- * Removes the failure tag from the contacts of these recipients, only where their own campaign added it, and
- * queues the tag_removed event as any tag removal does. Returns how many tags were removed.
+ * Removes the failure tag from the contacts of these recipients once their message was delivered, only where
+ * their own campaign added it, and queues the tag_removed event as any tag removal does. While another failure
+ * with the same tag stands, the tag stays and that campaign becomes its owner, so its own delivery can remove
+ * it. Returns how many tags were removed.
  */
 export async function clearFailedTag(tx: TenantTransaction, accountId: string, recipientIds: string[]): Promise<number> {
   if (!recipientIds.length) return 0;
+  await lockContacts(tx, accountId, recipientIds);
+  const owned = Prisma.sql`ct.account_id=${accountId}::uuid AND f.account_id=${accountId}::uuid AND r.account_id=${accountId}::uuid
+      AND f.contact_tag_id=ct.id AND r.id = ANY(${recipientIds}::uuid[])
+      AND r.broadcast_id=f.broadcast_id AND r.contact_id=ct.contact_id AND r.status IN ('delivered','read','replied')`;
+  await tx.$executeRaw`UPDATE broadcast_failed_tags f
+    SET broadcast_id=(${standingFailure} ORDER BY r2.broadcast_id LIMIT 1)
+    FROM contact_tags ct, broadcast_recipients r WHERE ${owned} AND EXISTS(${standingFailure})`;
   const removed = await tx.$queryRaw<{ contact_id: string; tag_id: string }[]>`
     DELETE FROM contact_tags ct USING broadcast_failed_tags f, broadcast_recipients r
-    WHERE ct.account_id=${accountId}::uuid AND f.account_id=${accountId}::uuid AND r.account_id=${accountId}::uuid
-      AND f.contact_tag_id=ct.id AND r.id = ANY(${recipientIds}::uuid[])
-      AND r.broadcast_id=f.broadcast_id AND r.contact_id=ct.contact_id
+    WHERE ${owned} AND NOT EXISTS(${standingFailure})
     RETURNING ct.contact_id::text AS contact_id, ct.tag_id::text AS tag_id`;
   for (const { contact_id, tag_id } of removed)
     await queueContactEvent(tx, { accountId, contactId: contact_id, event: { type: 'tag_removed', tagId: tag_id } });
   return removed.length;
 }
 
+/** Only the SQLSTATE (or Prisma code): the driver message can carry query values. */
+function errorCode(error: unknown): string {
+  const e = error as { code?: unknown; meta?: { code?: unknown; driverAdapterError?: { cause?: { originalCode?: unknown } } } } | null;
+  const code = e?.meta?.driverAdapterError?.cause?.originalCode ?? e?.meta?.code ?? e?.code;
+  return typeof code === 'string' && /^[A-Z0-9]{5}$/.test(code) ? code : 'unknown';
+}
+
+/**
+ * Queues the tag change for a worker, in the transaction that recorded these outcomes. For a member's request
+ * (their role only reads broadcast_failed_tags) and as the second try after a tagging error. The job re-reads
+ * each recipient, so a late or repeated one never acts on an old outcome.
+ */
+export async function queueFailedTagSync(tx: TenantTransaction, accountId: string, recipientIds: string[], outcome: 'failed' | 'delivered'): Promise<void> {
+  await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts)
+    VALUES(${SYNC_JOB},${accountId}::uuid,${JSON.stringify({ accountId, recipientIds, outcome })}::jsonb,
+      ${`campaign-failed-tag-sync:${randomUUID()}`},${defaultMaxAttempts(SYNC_JOB)})`;
+}
+
 /**
  * The status path's entry point, the last step of the transaction that moved these recipients to `status`:
  * failed adds the tag, delivered or read removes it. In a savepoint with a short lock wait, so a tagging error
- * never undoes or repeats the status update.
+ * never undoes or repeats the status update; a job then tries the tag again.
  */
 export async function syncFailedTag(tx: TenantTransaction, accountId: string, recipientIds: string[], status: string): Promise<void> {
   const operation = status === 'failed' ? applyFailedTag : status === 'delivered' || status === 'read' ? clearFailedTag : null;
@@ -83,10 +133,10 @@ export async function syncFailedTag(tx: TenantTransaction, accountId: string, re
     await tx.$queryRaw`SELECT set_config('lock_timeout','2000',true)`;
     await operation(tx, accountId, recipientIds);
     await tx.$executeRaw`RELEASE SAVEPOINT campaign_failed_tag`;
-  } catch {
+  } catch (error) {
     await tx.$executeRaw`ROLLBACK TO SAVEPOINT campaign_failed_tag`;
-    // Ids only: the driver message can carry query values.
-    console.error('[campaign-failed-tag] tag not updated', { accountId, recipientIds, status });
+    console.error('[campaign-failed-tag] tag not updated, retry queued', { accountId, recipientIds, status, code: errorCode(error) });
+    await queueFailedTagSync(tx, accountId, recipientIds, status === 'failed' ? 'failed' : 'delivered');
   }
 }
 
@@ -104,6 +154,28 @@ export async function recordFailedRecipient(input: {
       WHERE account_id=${accountId}::uuid AND id=${input.recipientId}::uuid AND status<>'sent' RETURNING id::text AS id`;
     await syncFailedTag(tx, accountId, rows.map((r) => r.id), 'failed');
   }, getWorkerPrisma());
+}
+
+/**
+ * Marks recipients a send pass skipped (opted out, blocked, no usable number) failed and tags their contacts in
+ * one transaction. Same values as the plain update it stands in for.
+ */
+export async function recordSkippedRecipients(accountId: string, recipientIds: string[], reason: string): Promise<void> {
+  await withTenant({ accountId, role: 'owner' }, async (tx) => {
+    await tx.$executeRaw`UPDATE broadcast_recipients SET status='failed', error_message=${reason}
+      WHERE account_id=${accountId}::uuid AND id = ANY(${recipientIds}::uuid[])`;
+    await syncFailedTag(tx, accountId, recipientIds, 'failed');
+  }, getWorkerPrisma());
+}
+
+/** Job campaign.failed_tag_sync: the tag change queueFailedTagSync asked for; nothing while the switch is off. */
+export async function handleFailedTagSyncJob(accountId: string, payload: Record<string, unknown>): Promise<void> {
+  const { recipientIds, outcome } = payload;
+  if (payload.accountId !== accountId || !Array.isArray(recipientIds) || !recipientIds.every((id) => typeof id === 'string' && UUID.test(id))
+    || (outcome !== 'failed' && outcome !== 'delivered')) throw new Error('Invalid campaign failed tag sync job');
+  if (!campaignFailureTagEnabled()) return;
+  await withTenant({ accountId, role: 'owner' },
+    (tx) => (outcome === 'failed' ? applyFailedTag : clearFailedTag)(tx, accountId, recipientIds as string[]), getWorkerPrisma());
 }
 
 /**

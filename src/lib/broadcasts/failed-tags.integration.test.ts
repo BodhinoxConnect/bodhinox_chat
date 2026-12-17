@@ -12,7 +12,10 @@ import { encrypt } from '@/lib/whatsapp/encryption';
 import { deliverBroadcast, type BroadcastPlan } from '@/lib/whatsapp/broadcast-core';
 import { applyProviderStatus } from '@/lib/whatsapp/ingest';
 import { combinedReport, type CombinedScope } from './combined-report';
-import { applyFailedTag, clearFailedTag, handleFailedTagJob } from './failed-tags';
+import { planBroadcastResume } from '@/lib/whatsapp/broadcast-resume';
+import { applyFailedTag, clearFailedTag, handleFailedTagJob, handleFailedTagSyncJob } from './failed-tags';
+import { loadCampaignDraft, saveCampaignDraft } from './drafts';
+import { reconcileBroadcastRecipients } from './reconcile';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -31,7 +34,12 @@ const q = async (sql: string, params: unknown[] = []) => (await db.query(sql, pa
 
 const worker = <T,>(fn: (tx: TenantTransaction) => Promise<T>, accountId = A) => withTenant({ accountId, role: 'owner' }, fn, getWorkerPrisma());
 const apply = (ids: string[], accountId = A) => worker((tx) => applyFailedTag(tx, accountId, ids), accountId);
-const clear = (ids: string[]) => worker((tx) => clearFailedTag(tx, A, ids));
+/** The recipients' messages are delivered: what the status path writes before it clears the tag. */
+const clear = async (ids: string[]) => {
+  await q("UPDATE broadcast_recipients SET status='delivered' WHERE id=ANY($1::uuid[])", [ids]);
+  return worker((tx) => clearFailedTag(tx, A, ids));
+};
+const syncJobs = (recipientId: string) => q("SELECT payload FROM jobs WHERE type='campaign.failed_tag_sync' AND payload->'recipientIds' ? $1", [recipientId]);
 
 async function contact(account = A): Promise<string> {
   const user = account === A ? owner : ownerB;
@@ -139,6 +147,100 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('campaign failure tag on Pos
     expect(await tagged(c, t)).toHaveLength(1);
   });
 
+  it('keeps a shared tag while another campaign still has a failure, and lets that campaign remove it', async () => {
+    const t = await tag(), c = await contact(), first = await campaign(t), second = await campaign(t);
+    const r1 = await recipient(first, c), r2 = await recipient(second, c);
+    await apply([r1]);
+    await apply([r2]);
+    const ids = await tagged(c, t);
+    expect(await clear([r1])).toBe(0);
+    expect(await tagged(c, t)).toEqual(ids);
+    expect(await owned(first)).toEqual([]);
+    expect(await owned(second)).toEqual(ids);
+    expect(await clear([r2])).toBe(1);
+    expect(await tagged(c, t)).toEqual([]);
+  });
+
+  it('does not keep a shared tag for a failure that would not be tagged, or is not final', async () => {
+    const t = await tag(), c = await contact(), first = await campaign(t), r1 = await recipient(first, c);
+    await recipient(await campaign(t, { invalidOnly: true }), c, { code: 131049 });
+    await recipient(await campaign(t), c, { uncertain: true });
+    await recipient(await campaign(await tag()), c);
+    await apply([r1]);
+    expect(await clear([r1])).toBe(1);
+  });
+
+  it('removes a shared tag when both campaigns deliver at the same time', async () => {
+    const t = await tag(), c = await contact(), wamid = `wamid.both-${randomUUID()}`;
+    const r1 = await recipient(await campaign(t), c, { wamid: `${wamid}-1` }), r2 = await recipient(await campaign(t), c, { wamid: `${wamid}-2` });
+    await apply([r1, r2]);
+    await q("UPDATE broadcast_recipients SET status='sent' WHERE id=ANY($1::uuid[])", [[r1, r2]]);
+    await Promise.all([status(`${wamid}-1`, 'delivered'), status(`${wamid}-2`, 'delivered')]);
+    expect(await tagged(c, t)).toEqual([]);
+  });
+
+  it.each([['on', 'true'], ['off', '']])('recipients skipped by a pass (opted out, blocked, no number), switch %s: failed as before, tagged only while on', async (_name, value) => {
+    vi.stubEnv('CAMPAIGN_FAILURE_TAG_ENABLED', value);
+    const t = await tag(), b = await campaign(t), people = [await contact(), await contact(), await contact()];
+    await q('UPDATE contacts SET opted_out_at=now() WHERE id=$1', [people[0]]);
+    await q('UPDATE contacts SET blocked_at=now() WHERE id=$1', [people[1]]);
+    await q("UPDATE contacts SET phone=$2 WHERE id=$1", [people[2], value ? '12' : '13']);
+    for (const p of people) await recipient(b, p, { status: 'pending', code: null });
+    await expect(planBroadcastResume(createAdminClient({ accountId: A, role: 'owner' }), A, b, 'pending')).rejects.toThrow('no recipients left to send');
+    expect(await q('SELECT status,error_message FROM broadcast_recipients WHERE broadcast_id=$1 ORDER BY array_position($2::uuid[], contact_id)', [b, people])).toEqual([
+      { status: 'failed', error_message: 'Contact opted out' },
+      { status: 'failed', error_message: 'Contact is blocked' },
+      { status: 'failed', error_message: 'No valid phone number or WhatsApp user ID on contact' },
+    ]);
+    for (const p of people) expect(await tagged(p, t)).toHaveLength(value ? 1 : 0);
+  });
+
+  it('tags a recipient staff mark not sent, through a job; nothing with the switch off or for another workspace', async () => {
+    const t = await tag(), b = await campaign(t);
+    const reconcile = (id: string) => withTenant({ accountId: A, userId: owner, role: 'owner' },
+      (tx) => reconcileBroadcastRecipients(tx, { accountId: A, userId: owner, broadcastId: b, recipientIds: [id], resolution: 'not_sent' }));
+    const c = await contact(), r = await recipient(b, c, { uncertain: true, code: null });
+    expect(await reconcile(r)).toEqual({ resolved: 1 });
+    const [job, ...rest] = await syncJobs(r);
+    expect(rest).toEqual([]);
+    await expect(handleFailedTagSyncJob(B, job.payload)).rejects.toThrow('Invalid campaign failed tag sync job');
+    vi.stubEnv('CAMPAIGN_FAILURE_TAG_ENABLED', '');
+    await handleFailedTagSyncJob(A, job.payload);
+    expect(await tagged(c, t)).toEqual([]);
+    const off = await recipient(b, await contact(), { uncertain: true, code: null });
+    await reconcile(off);
+    expect(await syncJobs(off)).toEqual([]);
+    vi.stubEnv('CAMPAIGN_FAILURE_TAG_ENABLED', 'true');
+    await handleFailedTagSyncJob(A, job.payload);
+    expect(await owned(b)).toEqual(await tagged(c, t));
+    expect(await tagged(c, t)).toHaveLength(1);
+    // The same job run late, after a delivered retry, adds nothing back.
+    await clear([r]);
+    await handleFailedTagSyncJob(A, job.payload);
+    expect(await tagged(c, t)).toEqual([]);
+  });
+
+  it('removes the tag when the reply was handled before the delivered status', async () => {
+    const t = await tag(), c = await contact(), b = await campaign(t), wamid = `wamid.reply-${randomUUID()}`;
+    const r = await recipient(b, c, { wamid });
+    await apply([r]);
+    await q("UPDATE broadcast_recipients SET status='replied' WHERE id=$1", [r]);
+    await status(wamid, 'delivered');
+    expect(await tagged(c, t)).toEqual([]);
+    expect(await q('SELECT status FROM broadcast_recipients WHERE id=$1', [r])).toEqual([{ status: 'replied' }]);
+  });
+
+  it('stores the failure tag in a draft only while the switch is on', async () => {
+    const scope = { accountId: A, userId: owner, role: 'owner' as const };
+    const draft = { name: 'D', channel: 'whatsapp', audience: { type: 'all' }, failedTag: { tagId: await tag() } };
+    const on = await saveCampaignDraft(scope, draft);
+    expect((await loadCampaignDraft(scope, on.id))?.failedTag).toEqual(draft.failedTag);
+    vi.stubEnv('CAMPAIGN_FAILURE_TAG_ENABLED', '');
+    expect(await loadCampaignDraft(scope, on.id)).not.toHaveProperty('failedTag');
+    const off = await saveCampaignDraft(scope, draft);
+    expect(JSON.stringify(await q('SELECT * FROM broadcasts WHERE id=$1', [off.id]))).not.toContain('failedTag');
+  });
+
   it('tags only "cannot receive" failures when asked, and never an uncertain one, an archived tag or a deleted one', async () => {
     const t = await tag(), c = await contact(), only = await campaign(t, { invalidOnly: true }), any = await campaign(t);
     expect(await apply([await recipient(only, c, { code: 131049 }), await recipient(only, c, { code: null }), await recipient(any, c, { uncertain: true }), await recipient(any, c, { status: 'sent' })])).toBe(0);
@@ -232,7 +334,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('campaign failure tag on Pos
     expect(await tagged(c, t)).toEqual([]);
   });
 
-  it('keeps the status when tagging fails', async () => {
+  it('keeps the status when tagging fails, logs the code only and tags on the retry', async () => {
     const t = await tag(), c = await contact(), b = await campaign(t), wamid = `wamid.err-${randomUUID()}`;
     const r = await recipient(b, c, { status: 'sent', code: null, wamid });
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -244,6 +346,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('campaign failure tag on Pos
     expect(await tagged(c, t)).toEqual([]);
     expect(JSON.stringify(log.mock.calls)).toContain('[campaign-failed-tag]');
     expect(JSON.stringify(log.mock.calls)).not.toContain('SECRET-DETAIL');
+    expect(JSON.stringify(log.mock.calls)).toContain('"code":"P0001"');
+    const [job] = await syncJobs(r);
+    await handleFailedTagSyncJob(A, job.payload);
+    expect(await tagged(c, t)).toHaveLength(1);
   });
 
   it.each([['on', 'true'], ['off', '']])('send pass with the switch %s: one Meta call each, refused, unclear and already-sent rows as before', async (_name, value) => {

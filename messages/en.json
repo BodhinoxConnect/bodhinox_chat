@@ -21687,10 +21687,10 @@
       },
       "toastSegmentCreated": "Segment \"{name}\" created",
       "failedTag": "Tag contacts whose message fails",
-      "failedTagHint": "Adds the tag when a message finally fails, so you can find these people later. A contact that already has the tag is left as it is.",
+      "failedTagHint": "Adds the tag when a message finally fails, so you can find these people later. People skipped because they opted out, are blocked or have no usable number count as failed too. A contact that already has the tag is left as it is.",
       "failedTagPick": "Choose a tag",
       "failedTagOnlyInvalid": "Only numbers that cannot receive WhatsApp messages",
-      "failedTagAutomationNote": "Adding this tag can start automations and flows that begin on it, and stops sequences set to end on it. The tag is removed if a later retry is delivered.",
+      "failedTagAutomationNote": "Adding this tag can start automations and flows that begin on it, and stops sequences set to end on it. The tag is removed if a later retry is delivered, unless another campaign with this tag also failed for them.",
       "confirmFailedTag": "Contacts whose message fails get the tag {name}."
     },
     "combined": {

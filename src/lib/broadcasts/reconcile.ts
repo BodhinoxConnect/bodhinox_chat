@@ -21,6 +21,8 @@
 import { Prisma } from '@prisma/client';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { likePrefix } from '@/lib/flows/replay';
+import { queueFailedTagSync } from './failed-tags';
+import { campaignFailureTagEnabled } from './failure-tag-flag';
 import { UNCERTAIN_SEND_MESSAGE } from '@/lib/whatsapp/broadcast-core';
 
 export type ReconcileResolution = 'sent' | 'not_sent';
@@ -114,6 +116,8 @@ export async function reconcileBroadcastRecipients(tx: TenantTransaction, args: 
     await tx.$executeRaw(Prisma.sql`UPDATE broadcast_recipients
       SET error_message=${RECONCILED_NOT_SENT_MESSAGE}, outcome_uncertain_at=NULL
       WHERE account_id=${accountId}::uuid AND broadcast_id=${broadcastId}::uuid AND id IN (${idList})`);
+    // Now a final failure: the worker adds the campaign's failure tag, if it has one (v1.3-p).
+    if (campaignFailureTagEnabled()) await queueFailedTagSync(tx, accountId, resolvedIds, 'failed');
   }
 
   await tx.$executeRaw(Prisma.sql`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)

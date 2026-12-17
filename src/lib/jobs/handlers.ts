@@ -773,6 +773,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'webhooks.record_event')
       // One contact, tag, chat or deal change sent once to the subscribed webhooks (v1.2-c); returns early while off.
       await (await import('@/lib/webhooks/record-event')).handleWebhookRecordEventJob(accountId, job.payload);
+    else if (job.type === 'campaign.failed_tag_sync')
+      // Adds or removes the failure tag for outcomes recorded elsewhere, or after a tagging error (v1.3-p).
+      await (await import('@/lib/broadcasts/failed-tags')).handleFailedTagSyncJob(accountId, job.payload);
     else if (job.type === 'campaign.failed_tag')
       // Automations, flows and sequence exits for a tag a failed campaign message added (v1.3-p), once.
       await (await import('@/lib/broadcasts/failed-tags')).handleFailedTagJob(accountId, job.payload);

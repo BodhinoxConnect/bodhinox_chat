@@ -21687,10 +21687,10 @@
       },
       "toastSegmentCreated": "Segmento \"{name}\" creado",
       "failedTag": "Etiquetar los contactos cuyo mensaje falla",
-      "failedTagHint": "Añade la etiqueta cuando un mensaje falla definitivamente, para que encuentres a estas personas después. Un contacto que ya tiene la etiqueta queda como está.",
+      "failedTagHint": "Añade la etiqueta cuando un mensaje falla definitivamente, para que encuentres a estas personas después. También cuentan como fallidas las personas omitidas porque se dieron de baja, están bloqueadas o no tienen un número válido. Un contacto que ya tiene la etiqueta queda como está.",
       "failedTagPick": "Elige una etiqueta",
       "failedTagOnlyInvalid": "Solo los números que no pueden recibir mensajes de WhatsApp",
-      "failedTagAutomationNote": "Añadir esta etiqueta puede iniciar automatizaciones y flujos que empiezan con ella, y detiene las secuencias configuradas para terminar con ella. La etiqueta se quita si un reintento posterior se entrega.",
+      "failedTagAutomationNote": "Añadir esta etiqueta puede iniciar automatizaciones y flujos que empiezan con ella, y detiene las secuencias configuradas para terminar con ella. La etiqueta se quita si un reintento posterior se entrega, salvo que otra campaña con esta etiqueta también haya fallado para esa persona.",
       "confirmFailedTag": "Los contactos cuyo mensaje falle recibirán la etiqueta {name}."
     },
     "combined": {

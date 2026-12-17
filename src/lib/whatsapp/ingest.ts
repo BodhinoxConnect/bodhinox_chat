@@ -248,7 +248,13 @@ export async function applyProviderStatus(accountId: string, event: ProviderStat
     }
     // The campaign's failure tag (v1.3-p) follows the recipient in this transaction; last, so its short lock
     // wait covers nothing else.
-    if (campaignFailureTagEnabled()) await syncFailedTag(tx, accountId, recipients.map((r) => r.id), event.status);
+    if (campaignFailureTagEnabled()) {
+      // A reply handled before this status already moved the row to replied, so the update above changed nothing.
+      const reached = recipients.length || (event.status !== "delivered" && event.status !== "read") ? recipients
+        : await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM broadcast_recipients
+            WHERE account_id=${accountId}::uuid AND whatsapp_message_id=${event.id} AND status='replied'`;
+      await syncFailedTag(tx, accountId, reached.map((r) => r.id), event.status);
+    }
   }, getWorkerPrisma());
 }
 

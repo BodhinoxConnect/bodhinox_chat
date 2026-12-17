@@ -48,7 +48,9 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   // v1.1-r: a delete notice handled before its message was stored, tried again.
   'whatsapp.message_revoke_retry',
   // v1.3-p: starts what listens to a tag a failed campaign message added (inserted directly by failed-tags.ts).
-  'campaign.failed_tag']);
+  'campaign.failed_tag',
+  // v1.3-p: the tag change itself, for a reconciled recipient or after a tagging error (same file).
+  'campaign.failed_tag_sync']);
 export async function enqueueJob(type: string, payload: Record<string, unknown>, options: JobOptions = {}): Promise<string> {
   assertLiveEffects('job');
   if (!types.has(type) || JSON.stringify(payload).length > 2 * 1024 * 1024) throw new Error('Invalid job contract');

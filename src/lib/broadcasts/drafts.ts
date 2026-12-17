@@ -15,6 +15,7 @@ import { hasMinRole } from '@/lib/auth/roles';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { CAMPAIGN_SEND_EXTRAS_KEY } from '@/lib/whatsapp/template-send-params';
 import { audienceBaseSchema, failedTagSchema, sendWindowSchema, variableMapping, CAMPAIGN_LIMITS } from './create-campaign';
+import { campaignFailureTagEnabled } from './failure-tag-flag';
 
 const draftAudience = audienceBaseSchema.extend({
   /** The CSV file's name, shown again when the draft reopens. */
@@ -53,7 +54,7 @@ function stateOf(draft: CampaignDraft) {
     scheduledAt: draft.scheduledAt ?? '',
     whatsappConfigId: draft.whatsappConfigId ?? null,
     sendWindow: draft.sendWindow ?? null,
-    ...(draft.failedTag ? { failedTag: draft.failedTag } : {}),
+    ...(draft.failedTag && campaignFailureTagEnabled() ? { failedTag: draft.failedTag } : {}),
     audience,
   };
 }
@@ -143,7 +144,7 @@ export async function loadCampaignDraft(scope: TenantContext, draftId: string): 
       scheduledAt: (state.scheduledAt as string | undefined) ?? '',
       whatsappConfigId: (state.whatsappConfigId as string | null | undefined) ?? null,
       sendWindow: (state.sendWindow as { start: number; end: number } | null | undefined) ?? null,
-      ...(state.failedTag ? { failedTag: state.failedTag as { tagId: string; onlyNotOnWhatsapp?: boolean } } : {}),
+      ...(state.failedTag && campaignFailureTagEnabled() ? { failedTag: state.failedTag as { tagId: string; onlyNotOnWhatsapp?: boolean } } : {}),
       audience,
     };
     // Rows saved before this module (or edited since) are read leniently: unknown fields are dropped, not fatal.
