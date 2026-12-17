@@ -44,6 +44,17 @@ describe('failure-reason catalogue', () => {
     for (const a of ACTIONS) expect(filled(m.actions[a]), `${lang} action ${a}`).toBe(true);
   });
 
+  // These titles replace text the route already translated, so an English fallback would be a step back.
+  it.each(['de', 'fr', 'zh', 'ar'])("translates the reasons for Bodhinox's own refusals in %s", (lang) => {
+    const read = (l: string) => JSON.parse(fs.readFileSync(path.join(process.cwd(), 'messages', `${l}.json`), 'utf8')).FailureReasons.reasons;
+    const own = read(lang);
+    for (const id of new Set([...Object.values(OWN_REFUSAL_REASON), 'outcome_unclear', 'connection_lost', 'no_code'] as const))
+      for (const part of ['title', 'advice']) {
+        expect(own[id]?.[part]?.trim(), `${lang} ${id}.${part}`).toBeTruthy();
+        expect(own[id][part]).not.toBe(read('en')[id][part]);
+      }
+  });
+
   it('resolves missing, unlisted, permission-range and uncertain codes', () => {
     expect(failureReasonFor(null).id).toBe('no_code');
     expect(failureReasonFor(undefined).id).toBe('no_code');
@@ -72,7 +83,8 @@ describe('failure-reason catalogue', () => {
       expect(FAILURE_REASONS[id], code).toBeDefined();
       expect(ownRefusalReasonFor(code)).toBe(FAILURE_REASONS[id]);
     }
-    for (const other of ['nope', '', 5, null, undefined, {}, '__proto__', 'constructor']) expect(ownRefusalReasonFor(other)).toBeNull();
+    // Also an Instagram and website-chat answer ("not this kind of message"): the route's own text explains it.
+    for (const other of ['channel_not_supported', 'nope', '', 5, null, undefined, {}, '__proto__', 'constructor']) expect(ownRefusalReasonFor(other)).toBeNull();
     expect(ownRefusalReasonFor('window_closed')?.action).toBe('send_template');
     expect(ownRefusalReasonFor('workspace_manual_blocked')?.id).toBe('workspace_suspended');
     expect(ownRefusalReasonFor('limit_reached')?.id).toBe('plan_limit');

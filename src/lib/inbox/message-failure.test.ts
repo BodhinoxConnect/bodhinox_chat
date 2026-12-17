@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import { FAILURE_ACTION_URLS, FAILURE_REASONS, failureReasonFor, type FailureReasonId } from '@/lib/whatsapp/failure-reasons';
 import type { Message } from '@/types';
+import { newTempMessageId } from './optimistic-messages';
 import {
-  canRetryFailedSend, claimSendAgain, FAILURE_ACTION_PATHS, failureActionFor, isUnclearFailure, messageFailureReason, sendFailureFields,
-  wasSentAgain,
+  canRetryFailedSend, claimSendAgain, FAILURE_ACTION_PATHS, failureActionFor, isUnclearFailure, messageFailureReason, refusalText,
+  sendAgainOnce, sendFailureFields, wasSentAgain,
 } from './message-failure';
 
 const REASONS = Object.values(FAILURE_REASONS);
@@ -15,18 +16,39 @@ const failed = (patch: Partial<Message> = {}): Message => ({
 
 describe('sendFailureFields', () => {
   it('reads a definite Meta code, then our own refusal code', () => {
-    expect(sendFailureFields({ code: 'meta_error', meta_code: 131047 })).toEqual({ error_code: 131047 });
-    expect(sendFailureFields({ code: 'window_closed' })).toEqual({ failure_reason: 'window_closed' });
-    expect(sendFailureFields({ error: 'instagram_window_closed' })).toEqual({ failure_reason: 'instagram_window_closed' });
+    expect(sendFailureFields({ code: 'meta_error', error: 'Meta API error: x', meta_code: 131047 }, 502)).toEqual({ error_code: 131047, error_title: 'Meta API error: x' });
+    expect(sendFailureFields({ code: 'window_closed', error: 'x' }, 409)).toEqual({ failure_reason: 'window_closed' });
+    expect(sendFailureFields({ error: 'instagram_window_closed', message: 'x' }, 409)).toEqual({ failure_reason: 'instagram_window_closed' });
   });
   it('treats a Meta error without a code, and a sent but unsaved message, as unclear', () => {
-    expect(sendFailureFields({ code: 'meta_error', error: 'x' })).toEqual({ failure_reason: 'outcome_unclear' });
-    expect(sendFailureFields({ code: 'db_error', error: 'x' })).toEqual({ failure_reason: 'outcome_unclear' });
+    expect(sendFailureFields({ code: 'meta_error', error: 'x' }, 502)).toEqual({ failure_reason: 'outcome_unclear' });
+    expect(sendFailureFields({ code: 'db_error', error: 'x' }, 500)).toEqual({ failure_reason: 'outcome_unclear' });
+  });
+  it.each([
+    [500, { error: 'Internal server error' }], [504, {}], [502, null], [503, 'x'], [500, { error: 'x', code: 'constructor' }],
+  ])('treats any other %i answer as unclear: %j', (status, body) => {
+    expect(sendFailureFields(body, status)).toEqual({ failure_reason: 'outcome_unclear' });
+  });
+  it.each([
+    [503, { code: 'internal', error: 'x' }], [500, { code: 'template_malformed', error: 'x' }],
+    [503, { error: 'instagram_not_enabled', message: 'x' }],
+    // Instagram's definite rejection carries no code.
+    [502, { error: 'meta_error', message: 'x', message_id: 'm' }],
+    // Every channel's "not this kind of message", and a rate limit: the route's own words stay.
+    [409, { error: 'channel_not_supported', message: 'x' }], [409, { code: 'channel_not_supported', error: 'x' }], [429, { error: 'x' }],
+  ])('keeps the words of a %i that was not sent: %j', (status, body) => {
+    expect(sendFailureFields(body, status)).toEqual({ error_title: 'x' });
   });
   it.each([[null], [undefined], ['x'], [{}], [{ code: 'bad_request' }], [{ meta_code: '131047' }], [{ meta_code: 1.5 }], [{ code: 'constructor' }],
-    // Instagram's definite rejection carries no code.
-    [{ error: 'meta_error', message_id: 'm' }]])('gives nothing for %j', (body) => {
-    expect(sendFailureFields(body)).toEqual({});
+  ])('gives nothing for a 400 with %j', (body) => {
+    expect(sendFailureFields(body, 400)).toEqual({});
+  });
+  it('shows those words only on a message refused just now, never in place of a catalogue reason', () => {
+    const message = failed({ id: newTempMessageId(), error_code: undefined, error_title: 'Too many requests' });
+    expect(refusalText(message, FAILURE_REASONS.no_code)).toBe('Too many requests');
+    expect(refusalText(message, FAILURE_REASONS.unlisted_code)).toBeNull();
+    expect(refusalText({ ...message, id: 'stored' }, FAILURE_REASONS.no_code)).toBeNull();
+    expect(refusalText({ ...message, error_title: undefined }, FAILURE_REASONS.no_code)).toBeNull();
   });
 });
 
@@ -73,6 +95,18 @@ describe('canRetryFailedSend', () => {
     }
     expect(isUnclearFailure(FAILURE_REASONS.outcome_unclear)).toBe(true);
     expect(isUnclearFailure(FAILURE_REASONS.connection_lost)).toBe(true);
+  });
+  it('sends once for two presses, with the same message, and never when it may not be offered', () => {
+    const sent: Message[] = [];
+    const retry = (message: Message) => void sent.push(message);
+    const message = failed({ id: 'pressed', reply_to_message_id: 'quoted' });
+    expect(sendAgainOnce(message, FAILURE_REASONS.throughput_limit, 'whatsapp', retry)).toBe(true);
+    expect(sendAgainOnce(message, FAILURE_REASONS.throughput_limit, 'whatsapp', retry)).toBe(false);
+    expect(sent).toEqual([message]);
+    const unclear = failed({ id: 'unclear', error_code: undefined, failure_reason: 'outcome_unclear' });
+    expect(sendAgainOnce(unclear, FAILURE_REASONS.outcome_unclear, 'whatsapp', retry)).toBe(false);
+    expect(sent).toHaveLength(1);
+    expect(wasSentAgain('unclear')).toBe(false);
   });
   it('is claimed once per message', () => {
     expect(wasSentAgain('once')).toBe(false);

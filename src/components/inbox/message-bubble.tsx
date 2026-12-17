@@ -25,7 +25,7 @@ import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { ReplyQuote } from './reply-quote';
 import { KhagaIcon } from '@/components/agents/khaga-icon';
 import { MessageFailure } from './message-failure';
-import { messageFailureReason } from '@/lib/inbox/message-failure';
+import { messageFailureReason, refusalText } from '@/lib/inbox/message-failure';
 import { MessageReactions } from './message-reactions';
 import {
   MediaAudioBubble,
@@ -669,7 +669,7 @@ export function MessageBubble({
             {state && <span className="text-muted-foreground text-[11px]" data-receipt={state}>{t(`igReceipt.${state}`)}</span>}
           </div>
         )}
-        {isAgent && <MessageFailure message={message} channel={channel} className="px-2" />}
+        {failure && <MessageFailure message={message} channel={channel} className="px-2" />}
         {isAgent && message.status === 'unknown' && (
           <p data-delivery-uncertain className="mt-0.5 px-2 text-[10px] leading-tight text-amber-700 dark:text-amber-400">{tc('deliveryUncertain')}</p>
         )}
@@ -724,7 +724,7 @@ export function MessageBubble({
       <div data-message-time className={cn('relative flex items-center gap-1 px-1 pt-1', isAgent ? 'justify-end' : 'justify-start')}>
         <span aria-hidden className="text-muted-foreground text-[11px] tabular-nums">{time}</span>
         {isAgent && (
-          <StatusIcon status={message.status} title={failure && tReason(`${failure.id}.title`)} uncertainTitle={tc('deliveryUncertain')} />
+          <StatusIcon status={message.status} title={failure && (refusalText(message, failure) ?? tReason(`${failure.id}.title`))} uncertainTitle={tc('deliveryUncertain')} />
         )}
         <div
           data-message-info

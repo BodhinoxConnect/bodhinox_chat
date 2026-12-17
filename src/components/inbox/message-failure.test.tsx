@@ -3,6 +3,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { expect, it, vi } from 'vitest';
 import type { Message } from '@/types';
 import { claimSendAgain } from '@/lib/inbox/message-failure';
+import { newTempMessageId } from '@/lib/inbox/optimistic-messages';
 import en from '../../../messages/en.json';
 import { MessageBubble } from './message-bubble';
 import { MessageFailure } from './message-failure';
@@ -61,6 +62,13 @@ it('hides the advice without a code, and renders nothing for a delivered message
   expect(html).not.toContain('<details');
   expect(render({ status: 'delivered' })).toBe('');
   expect(render({ error_code: 130429 }, 'instagram')).not.toContain('<button');
+});
+
+it("shows the route's own words on a send refused just now without a catalogue reason", () => {
+  const html = render({ id: newTempMessageId(), error_title: 'Too many requests' });
+  expect(html).toContain('Not delivered: Too many requests');
+  expect(html).not.toContain('No reason recorded');
+  expect(html).not.toContain('<details');
 });
 
 it('both bubble layouts show the reason for our failed message only, and keep the uncertain line', () => {

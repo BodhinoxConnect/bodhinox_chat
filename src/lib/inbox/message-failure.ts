@@ -12,20 +12,41 @@ import {
   type FailureReason,
 } from '@/lib/whatsapp/failure-reasons';
 import { isDeletedMessage } from './deleted-message';
+import { isTempMessage } from './optimistic-messages';
 
 /** Codes of POST /api/whatsapp/send where the message may have reached the customer (db_error: sent, not saved). */
 const UNCLEAR_CODES: ReadonlySet<unknown> = new Set(['meta_error', 'db_error']);
 
 /**
- * The bubble fields of a refused send, from the route's error body. A Meta code is only sent for a definite
- * refusal, so `meta_error` without one is unclear. Nothing known: {}.
+ * The only 5xx answers that mean "not sent": two refusals made before the Meta call, Instagram switched off,
+ * and Instagram's definite rejection (it sends `error: 'meta_error'` and no `code`; its unclear outcome is a 409).
  */
-export function sendFailureFields(body: unknown): Pick<Message, 'error_code' | 'failure_reason'> {
-  const { code, error, meta_code } = (body ?? {}) as { code?: unknown; error?: unknown; meta_code?: unknown };
-  if (typeof meta_code === 'number' && Number.isSafeInteger(meta_code)) return { error_code: meta_code };
+const NOT_SENT_5XX: ReadonlySet<unknown> = new Set(['internal', 'template_malformed', 'instagram_not_enabled', 'meta_error']);
+
+/**
+ * The bubble fields of a refused send, from the route's error body and HTTP status. A Meta code is only sent
+ * for a definite refusal, so `meta_error` without one is unclear, and so is any other 5xx (a crash after the
+ * send, a proxy timeout). `error_title` keeps the route's own words when the catalogue cannot replace them.
+ */
+export function sendFailureFields(body: unknown, status: number): Pick<Message, 'error_code' | 'failure_reason' | 'error_title'> {
+  const { code, error, message, meta_code } =
+    (body ?? {}) as { code?: unknown; error?: unknown; message?: unknown; meta_code?: unknown };
+  const text = [message, error].find((v): v is string => typeof v === 'string' && v.trim().length > 0);
+  const words = text ? { error_title: text } : {};
+  if (typeof meta_code === 'number' && Number.isSafeInteger(meta_code)) return { error_code: meta_code, ...words };
   if (UNCLEAR_CODES.has(code)) return { failure_reason: 'outcome_unclear' };
   const own = ownRefusalReasonFor(code ?? error);
-  return own ? { failure_reason: own.id } : {};
+  if (own) return { failure_reason: own.id };
+  if (status >= 500 && !NOT_SENT_5XX.has(code ?? error)) return { failure_reason: 'outcome_unclear' };
+  return words;
+}
+
+/**
+ * The route's own words for a send refused just now without a catalogue reason (rate limit, wrong kind of
+ * message...), shown in place of "No reason recorded". Null for stored messages.
+ */
+export function refusalText(message: Message, reason: FailureReason): string | null {
+  return reason.id === 'no_code' && isTempMessage(message) ? message.error_title || null : null;
 }
 
 /** Why a failed message failed; null for any other status. Only WhatsApp rows carry Meta's code. */
@@ -94,5 +115,14 @@ export const wasSentAgain = (messageId: string): boolean => sentAgain.has(messag
 export function claimSendAgain(messageId: string): boolean {
   if (sentAgain.has(messageId)) return false;
   sentAgain.add(messageId);
+  return true;
+}
+
+/** A press on "Send again": calls `retry` once per message, and only when it may be offered. True when it was called. */
+export function sendAgainOnce(
+  message: Message, reason: FailureReason, channel: ConversationChannel, retry: (message: Message) => void,
+): boolean {
+  if (!canRetryFailedSend(message, reason, channel) || !claimSendAgain(message.id)) return false;
+  retry(message);
   return true;
 }

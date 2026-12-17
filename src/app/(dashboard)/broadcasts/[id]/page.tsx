@@ -102,11 +102,13 @@ export default function BroadcastDetailPage() {
   const tReason = useTranslations('FailureReasons.reasons');
   const { formatDate } = useWorkspaceTime();
   // A failure with a Meta code (or an unclear outcome) reads from the failure catalogue; our own skip reasons keep their stored text.
-  const recipientReason = (r: BroadcastRecipient): string | null => {
+  // `full` adds Meta's own text, for the CSV and the cell's tooltip.
+  const recipientReason = (r: BroadcastRecipient, full = false): string | null => {
     const failure = recipientFailure(r);
     if (!failure || 'text' in failure) return failure?.text ?? null;
     const text = `${tReason(`${failure.reason.id}.title`)}. ${tReason(`${failure.reason.id}.advice`)}`;
-    return failure.code === null ? text : `${text} (${failure.code})`;
+    const coded = failure.code === null ? text : `${text} (${failure.code})`;
+    return full && failure.metaText ? `${coded}: ${failure.metaText}` : coded;
   };
   const canSend = useCan('send-messages');
   const plan = usePlan();
@@ -246,7 +248,7 @@ export default function BroadcastDetailPage() {
       r.sent_at ?? '',
       r.delivered_at ?? '',
       r.read_at ?? '',
-      recipientReason(r) ?? '',
+      recipientReason(r, true) ?? '',
     ]);
     const csv = toCsv([header, ...rows]);
     const safeName = broadcast.name.replace(/[^a-z0-9-_]+/gi, '-').toLowerCase();
@@ -800,7 +802,7 @@ export default function BroadcastDetailPage() {
                       <TableCell className="text-muted-foreground">
                         {recipient.read_at ? formatDate(recipient.read_at) : '-'}
                       </TableCell>
-                      <TableCell className="max-w-xs truncate text-xs text-red-600 dark:text-red-400">
+                      <TableCell className="max-w-xs truncate text-xs text-red-600 dark:text-red-400" title={recipientReason(recipient, true) ?? undefined}>
                         {recipientReason(recipient) ?? '-'}
                       </TableCell>
                     </TableRow>

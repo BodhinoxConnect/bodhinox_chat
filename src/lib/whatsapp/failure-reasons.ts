@@ -164,7 +164,10 @@ export const FAILURE_CODE_REASON: Readonly<Record<number, FailureReasonId>> = {
   2494100: 'account_maintenance',
 };
 
-/** Bodhinox's own refusal codes (what the send route answers) -> reason. */
+/**
+ * Bodhinox's own refusal codes (what the send route answers) -> reason. `channel_not_supported` is left
+ * out on purpose: on Instagram and website chat it means "not this kind of message", which the route's own text says.
+ */
 export const OWN_REFUSAL_REASON: Readonly<Record<string, FailureReasonId>> = {
   window_closed: 'window_closed',
   instagram_window_closed: 'instagram_window_closed',
@@ -178,7 +181,6 @@ export const OWN_REFUSAL_REASON: Readonly<Record<string, FailureReasonId>> = {
   whatsapp_not_configured: 'number_disconnected',
   whatsapp_number_unavailable: 'number_disconnected',
   whatsapp_number_none: 'number_disconnected',
-  channel_not_supported: 'number_disconnected',
   instagram_token_invalid: 'instagram_disconnected',
   instagram_permission_missing: 'instagram_disconnected',
   instagram_account_disconnected: 'instagram_disconnected',

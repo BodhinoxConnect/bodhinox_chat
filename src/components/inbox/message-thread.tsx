@@ -930,11 +930,11 @@ export function MessageThread({
     }
   }, [messages, conversationId]);
 
-  // The catalogue's title for a refused send, for its toast; null keeps the server's own text (v1.3-l).
-  const plainReason = useCallback((payload: unknown): string | null => {
-    const fields = sendFailureFields(payload);
-    const reason = messageFailureReason({ status: 'failed', ...fields }, threadChannel);
-    return reason && Object.keys(fields).length > 0 ? tFailure(`${reason.id}.title`) : null;
+  // The catalogue's title for a refused send, for its toast; null keeps the server's own text when the
+  // catalogue has nothing better to say (v1.3-l).
+  const plainReason = useCallback((payload: unknown, status: number): string | null => {
+    const reason = messageFailureReason({ status: 'failed', ...sendFailureFields(payload, status) }, threadChannel);
+    return reason && reason.id !== 'no_code' && reason.id !== 'unlisted_code' ? tFailure(`${reason.id}.title`) : null;
   }, [tFailure, threadChannel]);
 
   const handleSend = useCallback(
@@ -974,13 +974,13 @@ export function MessageThread({
         const payload = await res.json().catch(() => ({}));
 
         if (!res.ok) {
-          const reason = plainReason(payload) ?? (payload?.message || payload?.error || `HTTP ${res.status}`);
+          const reason = plainReason(payload, res.status) ?? (payload?.message || payload?.error || `HTTP ${res.status}`);
           console.error('Failed to send message:', res.status);
           toast.error(t('sendFailed', { reason }));
           // Mark the optimistic bubble as failed so the user sees what happened.
           // An Instagram send whose outcome is unknown is never shown as failed:
           // it may have been delivered (check Instagram before resending).
-          onUpdateMessage(tempId, failedSendUpdate(payload));
+          onUpdateMessage(tempId, failedSendUpdate(payload, res.status));
           return;
         }
 
@@ -1042,11 +1042,11 @@ export function MessageThread({
         const data = await res.json().catch(() => ({}));
 
         if (!res.ok) {
-          const reason = plainReason(data) ?? (data?.message || data?.error || `HTTP ${res.status}`);
+          const reason = plainReason(data, res.status) ?? (data?.message || data?.error || `HTTP ${res.status}`);
           console.error('Failed to send media:', res.status);
           toast.error(t('sendFailed', { reason }));
           const uncertain = uncertainSendUpdate(data);
-          onUpdateMessage(tempId, failedSendUpdate(data));
+          onUpdateMessage(tempId, failedSendUpdate(data, res.status));
           // An uncertain Instagram send may have delivered the file: keep it.
           if (uncertain) return;
           // The upload never reached the recipient — GC the orphaned
@@ -1108,10 +1108,10 @@ export function MessageThread({
         const data = await res.json().catch(() => ({}));
 
         if (!res.ok) {
-          const reason = plainReason(data) ?? (data?.error || `HTTP ${res.status}`);
+          const reason = plainReason(data, res.status) ?? (data?.error || `HTTP ${res.status}`);
           console.error('Failed to send interactive message:', res.status);
           toast.error(t('sendFailed', { reason }));
-          onUpdateMessage(tempId, failedSendUpdate(data));
+          onUpdateMessage(tempId, failedSendUpdate(data, res.status));
           return;
         }
 
@@ -1187,10 +1187,10 @@ export function MessageThread({
         });
         const payload = await res.json().catch(() => ({}));
         if (!res.ok) {
-          const reason = plainReason(payload) ?? (payload?.message || payload?.error || `HTTP ${res.status}`);
+          const reason = plainReason(payload, res.status) ?? (payload?.message || payload?.error || `HTTP ${res.status}`);
           toast.error(t('sendFailed', { reason }));
           // An outcome Meta left unclear is never shown as failed: check Instagram before resending.
-          onUpdateMessage(tempId, failedSendUpdate(payload));
+          onUpdateMessage(tempId, failedSendUpdate(payload, res.status));
           return;
         }
         onUpdateMessage(tempId, confirmedSendUpdate(payload));
@@ -1249,10 +1249,10 @@ export function MessageThread({
         const payload = await res.json().catch(() => ({}));
 
         if (!res.ok) {
-          const reason = plainReason(payload) ?? (payload?.error || `HTTP ${res.status}`);
+          const reason = plainReason(payload, res.status) ?? (payload?.error || `HTTP ${res.status}`);
           console.error('Failed to send template:', res.status);
           toast.error(t('sendTemplateFailed', { reason }));
-          onUpdateMessage(tempId, failedSendUpdate(payload));
+          onUpdateMessage(tempId, failedSendUpdate(payload, res.status));
           return;
         }
 
@@ -1426,8 +1426,8 @@ export function MessageThread({
         });
         const payload = await res.json().catch(() => ({}));
         if (!res.ok) {
-          toast.error(t('sendFailed', { reason: plainReason(payload) ?? (payload?.error || `HTTP ${res.status}`) }));
-          onUpdateMessage(tempId, failedSendUpdate(payload));
+          toast.error(t('sendFailed', { reason: plainReason(payload, res.status) ?? (payload?.error || `HTTP ${res.status}`) }));
+          onUpdateMessage(tempId, failedSendUpdate(payload, res.status));
           return;
         }
         onUpdateMessage(tempId, confirmedSendUpdate(payload));
@@ -2409,6 +2409,6 @@ function uncertainSendUpdate(response: unknown): Partial<Message> | null {
 }
 
 /** The bubble of a refused send: uncertain, or failed with the reason the route gave (v1.3-l). */
-function failedSendUpdate(response: unknown): Partial<Message> {
-  return uncertainSendUpdate(response) ?? { status: 'failed', ...sendFailureFields(response) };
+function failedSendUpdate(response: unknown, status: number): Partial<Message> {
+  return uncertainSendUpdate(response) ?? { status: 'failed', ...sendFailureFields(response, status) };
 }

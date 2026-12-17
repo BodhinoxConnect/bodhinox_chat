@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { useCan } from '@/hooks/use-can';
-import { canRetryFailedSend, claimSendAgain, failureActionFor, isUnclearFailure, messageFailureReason, wasSentAgain } from '@/lib/inbox/message-failure';
+import { canRetryFailedSend, failureActionFor, isUnclearFailure, messageFailureReason, refusalText, sendAgainOnce, wasSentAgain } from '@/lib/inbox/message-failure';
 import { cn } from '@/lib/utils';
 import type { ConversationChannel, Message } from '@/types';
 
@@ -28,20 +28,19 @@ export function MessageFailure({ message, channel, className, onSendTemplate, on
   const reason = messageFailureReason(message, channel);
   if (!reason) return null;
 
-  const title = tReason(`${reason.id}.title`);
+  const ownWords = refusalText(message, reason);
+  const title = ownWords ?? tReason(`${reason.id}.title`);
   // The catalogue's texts for these two send the reader to the campaign or to this chat.
   const advice = reason.id === 'no_code' ? null
     : reason.id === 'outcome_unclear' ? t('failure.unclearAdvice') : tReason(`${reason.id}.advice`);
   const step = failureActionFor(reason, { channel, canSendTemplate: !!onSendTemplate, canManage });
   const retry = !step && onRetry && canRetryFailedSend(message, reason, channel) ? onRetry : null;
   const code = channel === 'whatsapp' && Number.isInteger(message.error_code) ? String(message.error_code) : null;
-  const metaText = [message.error_title, message.error_details].filter(Boolean).join(' — ');
+  const metaText = ownWords ? '' : [message.error_title, message.error_details].filter(Boolean).join(' — ');
 
   const sendAgain = () => {
-    // Checked here too: two clicks can arrive before the button is redrawn as disabled.
-    if (!retry || !claimSendAgain(message.id)) return;
-    setDone(true);
-    retry(message);
+    // Once per message: two clicks can arrive before the button is redrawn as disabled.
+    if (retry && sendAgainOnce(message, reason, channel, retry)) setDone(true);
   };
 
   return (
