@@ -19,6 +19,8 @@ export const contactPushIntent = (connectionId: string, contactId: string) => `c
 const REFUSALS: Record<string, CrmLogCode> = {
   already_exists: 'already_exists', not_allowed: 'not_allowed', rate_limited: 'rate_limited', blocked: 'blocked',
   unreachable: 'unreachable', bad_answer: 'unreachable', token_unavailable: 'unreachable',
+  missing_required_field: 'missing_required_field', invalid_value: 'invalid_value', api_disabled: 'api_disabled', validation_rule: 'validation_rule',
+  field_not_found: 'field_not_found',
 };
 function logCode(error: CrmError): CrmLogCode {
   return error.kind === 'auth' ? 'reconnect_needed' : REFUSALS[error.code] ?? 'rejected';

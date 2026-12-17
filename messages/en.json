@@ -26369,6 +26369,19 @@
     }
   },
   "Crm": {
+    "salesforce": {
+      "where": "Where do you sign in?",
+      "production": "Production",
+      "productionText": "login.salesforce.com",
+      "sandbox": "Sandbox",
+      "sandboxText": "test.salesforce.com, for trying things out",
+      "addAs": "Add new people as",
+      "leads": "Leads",
+      "contacts": "Contacts",
+      "contactsText": "Contacts are created without an account, so only their owner and Salesforce admins may see them. The company is not sent.",
+      "adminHint": "A Salesforce admin may need to allow the Bodhinox Connect app first.",
+      "change": "Change sign-in choices"
+    },
     "card": {
       "connect": "Connect",
       "reconnect": "Reconnect",
@@ -26409,6 +26422,11 @@
       "reconnect_needed": "Reconnect the CRM first.",
       "invalid_request": "Some of these choices are not valid. Reload the page and try again.",
       "not_retryable": "This one cannot be sent again now.",
+      "api_disabled": "This CRM edition has no API access. Ask the CRM to turn it on, or use an edition that includes it.",
+      "missing_permission": "The person who signed in may not add these records in the CRM. Ask the CRM admin for permission, then connect again.",
+      "no_refresh_token": "The CRM did not allow lasting access. Ask the owner of this server to check the app's settings.",
+      "host_not_allowed": "The CRM sent an address we do not accept, so nothing was connected.",
+      "too_many_fields": "The CRM has too many fields to list them here.",
       "generic": "Something went wrong. Try again."
     },
     "fields": {
@@ -26468,6 +26486,11 @@
       "unreachable": "The CRM did not answer",
       "blocked": "The address was blocked",
       "outcome_unknown": "Not sure it arrived",
+      "missing_required_field": "The CRM requires a field we do not send. Make it optional there, or add it under Choose fields",
+      "invalid_value": "The CRM did not accept one of the values",
+      "api_disabled": "This CRM edition has no API access",
+      "validation_rule": "A validation rule in the CRM refused it",
+      "field_not_found": "The CRM does not have one of the chosen fields, or hides it. Check Choose fields",
       "other": "Unknown reason"
     },
     "alert": {

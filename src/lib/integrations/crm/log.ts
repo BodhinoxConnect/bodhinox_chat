@@ -66,7 +66,7 @@ export async function listCrmLog(actor: CrmActor, provider: CrmProvider, page: n
         id: row.id, kind: row.kind, status: row.status, code: row.code,
         contact: row.contact_id ? { id: row.contact_id, name: row.contact_name } : null,
         record_url: row.external_id && row.external_object
-          ? adapter.recordUrl({ externalAccountId: connection.external_account_id }, row.external_object, row.external_id) : null,
+          ? adapter.recordUrl({ externalAccountId: connection.external_account_id, externalLabel: connection.external_label }, row.external_object, row.external_id) : null,
         created_at: row.created_at.toISOString(), updated_at: row.updated_at.toISOString(), can_retry: canRetry(row),
       })),
       total: rows[0]?.total ?? 0, page: safePage, page_size: CRM_LOG_PAGE_SIZE,

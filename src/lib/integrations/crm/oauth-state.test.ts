@@ -25,6 +25,14 @@ describe('CRM sign-in state', () => {
     expect(check({ returned: '' })).toBeNull();
     expect(check({ now: NOW + CRM_STATE_TTL_MS + 1 })).toBeNull();
   });
+  it('carries the choices made before signing in, and refuses changed ones', () => {
+    const chosen = { ...state, options: { environment: 'sandbox', create_as: 'lead' } }, signed = signCrmState('secret', chosen);
+    expect(check({ cookie: signed })).toEqual(chosen);
+    const [body, mac] = signed.split('.');
+    const forged = Buffer.from(Buffer.from(body, 'base64url').toString().replace('sandbox', 'production')).toString('base64url');
+    expect(check({ cookie: `${forged}.${mac}` })).toBeNull();
+    expect(check()).not.toHaveProperty('options');
+  });
   it('makes an S256 challenge', () => {
     expect(pkceChallenge(state.verifier)).toBe(createHash('sha256').update(state.verifier).digest('base64url'));
     expect(state.verifier.length).toBeGreaterThanOrEqual(43);

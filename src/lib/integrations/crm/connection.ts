@@ -49,6 +49,7 @@ const lock = (tx: TenantTransaction, key: string) => tx.$executeRaw`SELECT pg_ad
 interface PublicRow {
   id: string; provider: CrmProvider; status: CrmConnectionStatus; external_account_id: string; external_label: string;
   push_new_contacts: boolean; field_map: CrmFieldMapEntry[]; last_error_code: string | null; last_synced_at: Date | null; connected_at: Date;
+  provider_options: Record<string, string>;
 }
 
 function toDto(row: PublicRow, admin: boolean): CrmConnectionDto {
@@ -58,13 +59,14 @@ function toDto(row: PublicRow, admin: boolean): CrmConnectionDto {
     settings: admin ? {
       external_label: row.external_label, push_new_contacts: row.push_new_contacts, field_map: row.field_map,
       last_error_code: row.last_error_code, last_synced_at: row.last_synced_at?.toISOString() ?? null,
+      ...(Object.keys(row.provider_options).length ? { provider_options: row.provider_options } : {}),
     } : null,
   };
 }
 
 const publicRows = (tx: TenantTransaction, accountId: string) => tx.$queryRaw<PublicRow[]>`
   SELECT id::text AS id, provider, status, external_account_id, external_label, push_new_contacts, field_map, last_error_code,
-    last_synced_at, connected_at
+    last_synced_at, connected_at, provider_options
   FROM crm_connections WHERE account_id=${accountId}::uuid`;
 
 export async function crmConnectionRow(tx: TenantTransaction, accountId: string, provider: CrmProvider): Promise<PublicRow | null> {
@@ -91,20 +93,28 @@ function availableAdapter(provider: CrmProvider): CrmAdapter {
   return adapter;
 }
 
-/** The provider's sign-in address and the signed cookie its answer is checked against. */
-export function startCrmConnect(actor: CrmActor, provider: CrmProvider, options: Record<string, string> = {}): { url: string; cookie: string } {
+/** The provider's sign-in address and the signed cookie its answer is checked against. `input`: the choices made before signing in, unchecked. */
+export function startCrmConnect(actor: CrmActor, provider: CrmProvider, input?: unknown): { url: string; cookie: string } {
   const adapter = availableAdapter(provider);
   if (!adapter.authorizeUrl || !adapter.redirectUri) throw new CrmRequestError('not_enabled');
-  const state = newCrmState({ accountId: actor.accountId, userId: actor.userId, sessionId: actor.sessionId, provider });
+  let options: Record<string, string> | undefined;
+  try { options = adapter.parseConnectOptions?.(input); } catch (error) { throw connectError(error); }
+  const state = { ...newCrmState({ accountId: actor.accountId, userId: actor.userId, sessionId: actor.sessionId, provider }), ...(options ? { options } : {}) };
   return {
-    url: adapter.authorizeUrl({ state: state.nonce, codeChallenge: pkceChallenge(state.verifier), redirectUri: adapter.redirectUri(), options }),
+    url: adapter.authorizeUrl({ state: state.nonce, codeChallenge: pkceChallenge(state.verifier), redirectUri: adapter.redirectUri(), options: options ?? {} }),
     cookie: signCrmState(adapter.stateSecret(), state),
   };
 }
 
+/** Adapter codes an admin is told about as they are. */
+const SHOWN = ['missing_scopes', 'api_disabled', 'missing_permission', 'no_refresh_token', 'host_not_allowed', 'too_many_fields'] as const;
+const shownCode = (error: CrmError): CrmErrorCode | undefined => SHOWN.find((code) => code === error.code);
+
 const connectError = (error: unknown): unknown => {
   if (!(error instanceof CrmError)) return error;
-  if (error.code === 'missing_scopes') return new CrmRequestError('missing_scopes');
+  const shown = shownCode(error);
+  if (shown) return new CrmRequestError(shown);
+  if (error.code === 'invalid_options') return new CrmRequestError('invalid_request');
   if (error.code === 'not_available') return new CrmRequestError('not_enabled');
   return new CrmRequestError(error.kind === 'auth' || error.kind === 'rejected' ? 'auth' : 'provider_unreachable');
 };
@@ -120,7 +130,8 @@ export async function finishCrmConnect(actor: CrmActor, provider: CrmProvider, i
   if (!(await claimCrmState(state.nonce))) throw new CrmRequestError('invalid_state');
   let grant: CrmGrant;
   try {
-    grant = await adapter.exchangeCode({ code, verifier: state.verifier, redirectUri: adapter.redirectUri(), params: input.params });
+    grant = await adapter.exchangeCode({ code, verifier: state.verifier, redirectUri: adapter.redirectUri(), params: input.params,
+      ...(state.options ? { options: state.options } : {}) });
   } catch (error) { throw connectError(error); }
   await saveGrant(actor, adapter, grant);
 }
@@ -138,6 +149,7 @@ async function saveGrant(actor: CrmActor, adapter: CrmAdapter, grant: CrmGrant):
   const { accountId, userId } = actor;
   if (!grant.externalAccountId || (grant.apiBase !== null && !crmUrlAllowed(adapter, grant.apiBase))) throw new CrmRequestError('provider_unreachable');
   const sealed = encrypt(JSON.stringify(grant.credentials));
+  const options = grant.providerOptions ? JSON.stringify(grant.providerOptions) : null;
   await crmWorkerTx(accountId, async (tx) => {
     await lock(tx, `crm-conn:${accountId}:${adapter.provider}`);
     const current = await crmConnectionRow(tx, accountId, adapter.provider);
@@ -145,7 +157,8 @@ async function saveGrant(actor: CrmActor, adapter: CrmAdapter, grant: CrmGrant):
     if (current) await lock(tx, `crm-token:${current.id}`);
     if (current?.external_account_id === grant.externalAccountId) {
       await tx.$executeRaw`UPDATE crm_connections SET credentials_enc=${sealed}, token_expires_at=${grant.expiresAt}, external_label=${grant.externalLabel},
-          api_base=${grant.apiBase}, scopes=${grant.scopes}::text[], status='active', last_error_code=NULL, connected_by=${userId}::uuid, connected_at=now()
+          api_base=${grant.apiBase}, scopes=${grant.scopes}::text[], status='active', last_error_code=NULL, connected_by=${userId}::uuid, connected_at=now(),
+          provider_options=COALESCE(${options}::jsonb, provider_options)
         WHERE account_id=${accountId}::uuid AND id=${current.id}::uuid`;
       await auditTx(tx, accountId, userId, 'integrations.crm_reconnect', current.id, { provider: adapter.provider });
       return;
@@ -154,9 +167,9 @@ async function saveGrant(actor: CrmActor, adapter: CrmAdapter, grant: CrmGrant):
     if (current) await tx.$executeRaw`DELETE FROM crm_connections WHERE account_id=${accountId}::uuid AND id=${current.id}::uuid`;
     else await requireIntegrationRoom(tx, accountId);
     const [row] = await tx.$queryRaw<{ id: string }[]>`
-      INSERT INTO crm_connections(account_id, provider, credentials_enc, token_expires_at, external_account_id, external_label, api_base, scopes, connected_by)
+      INSERT INTO crm_connections(account_id, provider, credentials_enc, token_expires_at, external_account_id, external_label, api_base, scopes, connected_by, provider_options)
       VALUES(${accountId}::uuid, ${adapter.provider}, ${sealed}, ${grant.expiresAt}, ${grant.externalAccountId}, ${grant.externalLabel}, ${grant.apiBase},
-        ${grant.scopes}::text[], ${userId}::uuid) RETURNING id::text AS id`;
+        ${grant.scopes}::text[], ${userId}::uuid, COALESCE(${options}::jsonb, '{}'::jsonb)) RETURNING id::text AS id`;
     await auditTx(tx, accountId, userId, 'integrations.crm_connect', row.id, { provider: adapter.provider });
   });
 }
@@ -192,7 +205,8 @@ export async function listCrmFields(actor: CrmActor, provider: CrmProvider): Pro
     return fields.filter((field) => !core.has(field.name));
   } catch (error) {
     if (!(error instanceof CrmError)) throw error;
-    throw new CrmRequestError(error.kind === 'auth' ? 'reconnect_needed' : error.code === 'not_allowed' ? 'missing_scopes' : 'provider_unreachable');
+    throw new CrmRequestError(shownCode(error)
+      ?? (error.kind === 'auth' ? 'reconnect_needed' : error.code === 'not_allowed' ? 'missing_scopes' : 'provider_unreachable'));
   }
 }
 
@@ -229,7 +243,7 @@ const EXPIRY_MARGIN_MS = 60_000;
 
 interface TokenRow {
   provider: CrmProvider; status: CrmConnectionStatus; credentials_enc: string; token_expires_at: Date | null; external_account_id: string;
-  api_base: string | null; connected_at: Date;
+  api_base: string | null; connected_at: Date; provider_options: Record<string, string>;
 }
 
 function open(sealed: string): Record<string, string> {
@@ -257,13 +271,15 @@ async function markInvalidTx(tx: TenantTransaction, accountId: string, connectio
 async function sessionTx(accountId: string, connectionId: string, rejected?: Record<string, string>): Promise<CrmSession> {
   const outcome = await crmWorkerTx(accountId, async (tx): Promise<CrmSession | CrmError> => {
     await lock(tx, `crm-token:${connectionId}`);
-    const [row] = await tx.$queryRaw<TokenRow[]>`SELECT provider, status, credentials_enc, token_expires_at, external_account_id, api_base, connected_at
+    const [row] = await tx.$queryRaw<TokenRow[]>`SELECT provider, status, credentials_enc, token_expires_at, external_account_id, api_base, connected_at,
+        provider_options
       FROM crm_connections WHERE account_id=${accountId}::uuid AND id=${connectionId}::uuid`;
     if (!row || row.status !== 'active') return new CrmError('auth', 'reconnect_needed');
     const adapter = crmAdapter(row.provider);
     if (!adapter.status().enabled) return new CrmError('rejected', 'not_available');
     const stored = open(row.credentials_enc);
-    const session: CrmSession = { connectionId, credentials: stored, externalAccountId: row.external_account_id, apiBase: row.api_base };
+    const session: CrmSession = { connectionId, credentials: stored, externalAccountId: row.external_account_id, apiBase: row.api_base,
+      providerOptions: row.provider_options };
     const fresh = row.token_expires_at === null || row.token_expires_at.getTime() > Date.now() + EXPIRY_MARGIN_MS;
     if (rejected ? !sameCredentials(stored, rejected) : fresh) return session;
     const invalid = async (code: string) => {
@@ -281,11 +297,15 @@ async function sessionTx(accountId: string, connectionId: string, rejected?: Rec
     }
     // Never carry on with a token for another account of the CRM: contacts would land there.
     if (grant.externalAccountId && grant.externalAccountId !== row.external_account_id) return invalid('account_changed');
+    // A CRM account can move to another address (Salesforce). The adapter has checked it; it is checked again here.
+    const moved = grant.apiBase !== null && grant.apiBase !== row.api_base ? grant.apiBase : null;
+    if (moved && !crmUrlAllowed(adapter, moved)) return new CrmError('unavailable', TOKEN_UNAVAILABLE);
     const credentials = { ...stored, ...grant.credentials };
     const kept = await tx.$executeRaw`UPDATE crm_connections SET credentials_enc=${encrypt(JSON.stringify(credentials))}, token_expires_at=${grant.expiresAt},
-        last_error_code=NULL WHERE account_id=${accountId}::uuid AND id=${connectionId}::uuid`;
+        last_error_code=NULL, api_base=COALESCE(${moved}, api_base), external_label=COALESCE(${moved ? grant.externalLabel : null}, external_label)
+      WHERE account_id=${accountId}::uuid AND id=${connectionId}::uuid`;
     // Disconnected while the CRM answered: nothing more is sent.
-    return kept ? { ...session, credentials } : new CrmError('auth', 'reconnect_needed');
+    return kept ? { ...session, credentials, apiBase: moved ?? session.apiBase } : new CrmError('auth', 'reconnect_needed');
   });
   if (outcome instanceof CrmError) throw outcome;
   return outcome;
@@ -295,7 +315,8 @@ async function sessionTx(accountId: string, connectionId: string, rejected?: Rec
 async function markRejected(accountId: string, connectionId: string, refused: Record<string, string>): Promise<void> {
   await crmWorkerTx(accountId, async (tx) => {
     await lock(tx, `crm-token:${connectionId}`);
-    const [row] = await tx.$queryRaw<TokenRow[]>`SELECT provider, status, credentials_enc, token_expires_at, external_account_id, api_base, connected_at
+    const [row] = await tx.$queryRaw<TokenRow[]>`SELECT provider, status, credentials_enc, token_expires_at, external_account_id, api_base, connected_at,
+        provider_options
       FROM crm_connections WHERE account_id=${accountId}::uuid AND id=${connectionId}::uuid AND status='active'`;
     if (row && sameCredentials(open(row.credentials_enc), refused)) await markInvalidTx(tx, accountId, connectionId, row, 'api_unauthorized');
   });

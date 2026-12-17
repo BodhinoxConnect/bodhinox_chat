@@ -26369,6 +26369,19 @@
     }
   },
   "Crm": {
+    "salesforce": {
+      "where": "Onde você entra?",
+      "production": "Produção",
+      "productionText": "login.salesforce.com",
+      "sandbox": "Sandbox",
+      "sandboxText": "test.salesforce.com, para fazer testes",
+      "addAs": "Adicionar novas pessoas como",
+      "leads": "Leads",
+      "contacts": "Contatos",
+      "contactsText": "Os contatos são criados sem conta, por isso talvez só o proprietário deles e os administradores do Salesforce possam vê-los. A empresa não é enviada.",
+      "adminHint": "Um administrador do Salesforce talvez precise permitir o app Bodhinox Connect antes.",
+      "change": "Alterar opções de acesso"
+    },
     "card": {
       "connect": "Conectar",
       "reconnect": "Reconectar",
@@ -26409,6 +26422,11 @@
       "reconnect_needed": "Reconecte o CRM primeiro.",
       "invalid_request": "Algumas escolhas não são válidas. Recarregue a página e tente novamente.",
       "not_retryable": "Este não pode ser enviado de novo agora.",
+      "api_disabled": "Esta edição do CRM não tem acesso por API. Peça ao CRM para ativá-lo ou use uma edição que o inclua.",
+      "missing_permission": "A pessoa que entrou não pode adicionar estes registros no CRM. Peça permissão ao administrador do CRM e conecte de novo.",
+      "no_refresh_token": "O CRM não permitiu acesso duradouro. Peça ao proprietário deste servidor para conferir as configurações do app.",
+      "host_not_allowed": "O CRM enviou um endereço que não aceitamos, por isso nada foi conectado.",
+      "too_many_fields": "O CRM tem campos demais para listá-los aqui.",
       "generic": "Algo deu errado. Tente novamente."
     },
     "fields": {
@@ -26468,6 +26486,11 @@
       "unreachable": "O CRM não respondeu",
       "blocked": "O endereço foi bloqueado",
       "outcome_unknown": "Não há certeza de que chegou",
+      "missing_required_field": "O CRM exige um campo que não enviamos. Torne-o opcional lá ou adicione-o em Escolher campos",
+      "invalid_value": "O CRM não aceitou um dos valores",
+      "api_disabled": "Esta edição do CRM não tem acesso por API",
+      "validation_rule": "Uma regra de validação do CRM recusou",
+      "field_not_found": "O CRM não tem um dos campos escolhidos ou o oculta. Confira Escolher campos",
       "other": "Motivo desconhecido"
     },
     "alert": {

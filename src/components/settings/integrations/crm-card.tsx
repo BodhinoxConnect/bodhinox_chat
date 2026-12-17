@@ -5,7 +5,7 @@
 // and read the log. No token ever reaches the browser.
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { Contact, Loader2, Unplug } from 'lucide-react';
+import { Contact, Loader2, Settings2, Unplug } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
@@ -23,6 +23,7 @@ import {
 import { SettingsBlock, SettingsGroup, SettingsSwitchRow } from '../settings-row';
 import { CrmFieldMapSheet } from './crm-field-map';
 import { CrmKeyForm } from './crm-key-form';
+import { CrmSalesforceOptions, salesforceOptionsOf } from './crm-salesforce-options';
 import { CrmSyncLogSheet } from './crm-sync-log';
 
 /** The CRMs to show, or null: switched off with nothing stored (404), or any error. */
@@ -70,6 +71,7 @@ export function CrmCard({ providers, canEdit, onChanged }: { providers: CrmProvi
 
 function CrmProviderGroup({ entry, canEdit, onChanged }: { entry: CrmProviderDto; canEdit: boolean; onChanged: () => void }) {
   const t = useTranslations('Crm.card');
+  const ts = useTranslations('Crm.salesforce');
   const locale = useLocale();
   const { timeZone } = useWorkspaceTime();
   const confirm = useConfirm();
@@ -82,6 +84,8 @@ function CrmProviderGroup({ entry, canEdit, onChanged }: { entry: CrmProviderDto
   const settings = connection?.settings ?? null;
   const invalid = connection?.status === 'token_invalid';
   const withKeys = CRM_PROVIDER_AUTH[entry.provider] === 'keys';
+  const salesforce = entry.provider === 'salesforce';
+  const chosen = salesforceOptionsOf(settings?.provider_options);
 
   /** Runs one change; the answer's body, or null after showing what went wrong. */
   const send = async (path: string, init: RequestInit): Promise<Record<string, unknown> | null> => {
@@ -100,8 +104,12 @@ function CrmProviderGroup({ entry, canEdit, onChanged }: { entry: CrmProviderDto
   };
 
   const connect = async () => {
-    if (!(await confirm({ title: t('connectTitle', { provider }), body: t('connectText', { provider }), confirmLabel: t('connect') }))) return;
-    const answer = await send(`${url}/connect`, { method: 'POST' });
+    let options = chosen;
+    const text = t('connectText', { provider });
+    const body = salesforce ? <>{text}<CrmSalesforceOptions initial={chosen} onChange={(next) => { options = next; }} /></> : text;
+    if (!(await confirm({ title: t('connectTitle', { provider }), body, confirmLabel: t('connect') }))) return;
+    const answer = await send(`${url}/connect`, { method: 'POST',
+      ...(salesforce ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ options }) } : {}) });
     if (typeof answer?.url === 'string') window.location.assign(answer.url);
   };
   const disconnect = async () => {
@@ -127,11 +135,17 @@ function CrmProviderGroup({ entry, canEdit, onChanged }: { entry: CrmProviderDto
           {connection ? t('reconnect') : t('connect')}
         </Button>
       ) : undefined}
-      more={[{ label: t('disconnect'), icon: Unplug, destructive: true, disabled: busy, hidden: !canEdit || !connection, onSelect: () => void disconnect() }]}
+      more={[
+        // Signing in again to the same organisation keeps the links, so that is how the choices are changed.
+        ...(salesforce ? [{ label: ts('change'), icon: Settings2, disabled: busy, hidden: !canEdit || !available || !connection || invalid, onSelect: () => void connect() }] : []),
+        { label: t('disconnect'), icon: Unplug, destructive: true, disabled: busy, hidden: !canEdit || !connection, onSelect: () => void disconnect() },
+      ]}
     >
       {connection && (
         <GroupedListRow
           title={settings?.external_label ? t('connectedAs', { account: settings.external_label }) : provider}
+          trailing={salesforce && settings?.provider_options
+            ? <>{chosen.environment === 'sandbox' && <Badge variant="outline">{ts('sandbox')}</Badge>} <Badge variant="secondary">{ts(`${chosen.create_as}s`)}</Badge></> : undefined}
           subtitle={!available ? t('off', { provider }) : invalid ? <span className="text-destructive">{t('reconnectText', { provider })}</span>
             : settings?.last_synced_at ? t('lastSent', { when: formatDate(settings.last_synced_at, { style: 'datetime', locale, timeZone }) }) : undefined}
         />

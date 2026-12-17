@@ -1,5 +1,5 @@
 // The contract every CRM adapter fills in (v2.1-d). Frozen here: v2.1-e (Zoho), f (Salesforce) and g (LeadSquared) each edit only their
-// own folder.
+// own folder. v2.1-f added the optional sign-in choices: parseConnectOptions and providerOptions.
 import type { CrmCoreSource, CrmField, CrmProvider } from './providers';
 
 /**
@@ -31,12 +31,15 @@ export interface CrmGrant {
   externalLabel: string;
   apiBase: string | null;
   scopes: string[];
+  /** Choices made at sign-in, kept in crm_connections.provider_options. The app role can read them, so never a secret. Left out: kept as stored. */
+  providerOptions?: Record<string, string>;
 }
 export interface CrmSession {
   connectionId: string;
   credentials: Record<string, string>;
   externalAccountId: string;
   apiBase: string | null;
+  providerOptions?: Record<string, string>;
 }
 export interface CrmRecord {
   object: string;
@@ -67,8 +70,10 @@ export interface CrmAdapter {
   hostAllowed(host: string): boolean;
   coreFields: Record<CrmCoreSource, string>;
   redirectUri?(): string;
+  /** Checks the choices an admin makes before signing in; they travel in the signed state. Throws 'invalid_options' on anything unexpected. */
+  parseConnectOptions?(input: unknown): Record<string, string>;
   authorizeUrl?(input: { state: string; codeChallenge: string; redirectUri: string; options: Record<string, string> }): string;
-  exchangeCode?(input: { code: string; verifier: string; redirectUri: string; params: URLSearchParams }): Promise<CrmGrant>;
+  exchangeCode?(input: { code: string; verifier: string; redirectUri: string; params: URLSearchParams; options?: Record<string, string> }): Promise<CrmGrant>;
   /** auth = the sign-in is no longer valid. Any other error = try again later. */
   refresh?(credentials: Record<string, string>): Promise<CrmGrant>;
   connectWithKeys?(input: unknown): Promise<CrmGrant>;
@@ -83,5 +88,5 @@ export interface CrmAdapter {
   addNote(session: CrmSession, object: string, id: string, note: { text: string; at: Date }): Promise<{ id: string }>;
   /** v2.1-j. */
   logCall(session: CrmSession, object: string, id: string, call: CrmCall): Promise<{ id: string }>;
-  recordUrl(connection: { externalAccountId: string }, object: string, id: string): string | null;
+  recordUrl(connection: { externalAccountId: string; externalLabel?: string }, object: string, id: string): string | null;
 }
