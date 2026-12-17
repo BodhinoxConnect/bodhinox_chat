@@ -1682,7 +1682,7 @@
       "dupExact": "이 전화번호를 가진 연락처가 이미 있습니다.",
       "dupSimilar": "매우 유사한 번호를 가진 연락처가 이미 있습니다.",
       "loadingTags": "태그를 불러오는 중...",
-      "noTagsAvailable": "아직 태그가 없습니다. 연락처의 태그에서 추가하세요.",
+      "noTagsAvailable": "사용 가능한 태그가 없습니다. 설정에서 태그를 만드세요.",
       "phoneRequired": "전화번호는 필수입니다",
       "phoneNeedsCountryCode": "국가 코드를 포함하세요. 번호는 +로 시작해야 합니다 (예: +14155550123)",
       "notAuthenticated": "인증되지 않았습니다",
@@ -1716,7 +1716,7 @@
       "company": "회사",
       "createdAt": "생성일",
       "customFields": "커스텀 필드",
-      "noCustomFields": "아직 커스텀 필드가 없습니다. 연락처의 사용자 지정 필드에서 추가하세요.",
+      "noCustomFields": "정의된 커스텀 필드가 없습니다. 설정에서 만드세요.",
       "manageFields": "필드 관리",
       "enterCustomField": "{name} 입력...",
       "activityTab": {
@@ -1734,7 +1734,7 @@
       },
       "tagsTab": {
         "clickTagDesc": "태그를 클릭해 이 연락처에 추가하거나 제거하세요.",
-        "noTagsAvailable": "아직 태그가 없습니다. 연락처의 태그에서 추가하세요."
+        "noTagsAvailable": "사용 가능한 태그가 없습니다. 설정에서 태그를 만드세요."
       },
       "sendTemplateBtn": "템플릿 보내기",
       "saveChangesBtn": "변경 사항 저장",
@@ -1828,7 +1828,7 @@
       "title": "커스텀 필드",
       "desc": "추가 연락처 필드를 정의하세요 (예: 우편번호, 리드 출처). 모든 연락처와 \"연락처 필드 업데이트\" 자동화 액션에 표시됩니다.",
       "addField": "추가",
-      "fieldName": "필드 이름",
+      "fieldName": "새 필드 이름…",
       "loading": "불러오는 중…",
       "empty": "아직 커스텀 필드가 없습니다.",
       "renameAria": "{name} 이름 변경",
@@ -2020,7 +2020,7 @@
       "field": "사용자 지정 필드",
       "chooseField": "필드 선택",
       "value": "값",
-      "apply": "완료"
+      "apply": "적용"
     },
     "instagramFacts": {
       "title": "Instagram",
@@ -2087,10 +2087,7 @@
         "clear": "지우기",
         "clearAll": "검색어와 필터 지우기",
         "title": "필터",
-        "saveSegment": "세그먼트로 저장",
-        "done": "완료",
-        "openSegments": "세그먼트 페이지에서 편집",
-        "openLists": "리스트 페이지 열기"
+        "saveSegment": "세그먼트로 저장"
       },
       "sort": {
         "label": "정렬: {order}",
@@ -5592,7 +5589,7 @@
       "tagDeleted": "태그가 삭제되었습니다",
       "failedToDeleteTag": "태그를 삭제하지 못했습니다",
       "deleteAria": "{name} 삭제",
-      "noTags": "아직 태그가 없습니다. 첫 태그를 추가하세요.",
+      "noTags": "아직 태그가 없습니다 — 아래에서 첫 태그를 만들어보세요.",
       "placeholder": "예: 뉴스레터",
       "useColor": "{color} 사용",
       "addTag": "태그 추가",
@@ -5619,9 +5616,7 @@
       "save": "저장",
       "tagUpdated": "태그가 업데이트되었습니다",
       "failedToUpdateTag": "태그를 업데이트할 수 없습니다",
-      "tagNameLabel": "태그 이름",
-      "noTagsTitle": "아직 태그가 없습니다",
-      "actionsFor": "{name} 작업"
+      "tagNameLabel": "태그 이름"
     },
     "templates": {
       "title": "메시지 템플릿",
