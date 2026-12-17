@@ -228,6 +228,13 @@ describe('website chat state (V1.2, WEBCHAT_ENABLED)', () => {
     }
   });
 
+  it('adds automationHealth: true only while AI_AUTOMATION_DOCTOR_ENABLED is exactly "true" (v1.5-k)', async () => {
+    const off = await getWorkspaceChannels(fakeTx().tx, ACCOUNT, {});
+    for (const value of ['1', 'TRUE', ''])
+      expect(JSON.stringify(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { AI_AUTOMATION_DOCTOR_ENABLED: value }))).toBe(JSON.stringify(off));
+    expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { AI_AUTOMATION_DOCTOR_ENABLED: 'true' })).toEqual({ ...off, automationHealth: true });
+  });
+
   it('adds tasks: true only while TASKS_ON_LEADS_ENABLED is exactly "true" (v1.3-h)', async () => {
     expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { TASKS_ON_LEADS_ENABLED: '1' })).not.toHaveProperty('tasks');
     const on = await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { TASKS_ON_LEADS_ENABLED: 'true' });

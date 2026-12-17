@@ -357,6 +357,16 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
       { name: "shop_product_views", forced: true, app_reads: false, app_writes: false }]);
   });
 
+  it("[TEN-01] covers the automation health runs (v1.5-k): forced RLS, members read, only the worker writes", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid ORDER BY 1) AS policies,
+        (SELECT bool_and(pg_get_expr(p.polqual, p.polrelid) LIKE '%app_account_id()%') FROM pg_policy p WHERE p.polrelid = c.oid) AS scoped,
+        has_table_privilege('bodhinox_app', c.oid, 'SELECT') AS app_reads, has_table_privilege('bodhinox_app', c.oid, 'INSERT,UPDATE,DELETE,TRUNCATE') AS app_writes
+      FROM pg_class c WHERE c.oid = 'automation_health_runs'::regclass`);
+    expect(rows).toEqual([{ forced: true, policies: ["tenant_read", "worker_all"], scoped: true, app_reads: true, app_writes: false }]);
+  });
+
   it("[TEN-01] covers the store reminder steps (v1.4-c): forced RLS, members read, only the worker writes and it never deletes", async () => {
     const { rows } = await pool.query(`
       SELECT c.relrowsecurity AND c.relforcerowsecurity AS forced,

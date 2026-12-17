@@ -70,6 +70,7 @@ export const DATA_RETENTION = {
   contactNudgeDays: 400,
   statusUnconfirmedDays: 7,
   statusDeliveryDays: 90,
+  automationHealthRunDays: 90,
   batchSize: 5000,
   maxBatches: 20,
   // The API request log grows with the callers' traffic: its sweep must always catch up, so this is only a safety stop.
@@ -83,6 +84,7 @@ export const SCHEDULE_JOB_TYPES = [
   'payments.reconcile_sweep', 'analytics.report_schedules', 'whatsapp.health_sync', 'whatsapp.template_sync',
   'whatsapp.message_cost_sync', 'whatsapp.calls_sweep', 'whatsapp.phone_app_inactivity', DATA_RETENTION_JOB,
   'automations.failure_summary',
+  'automations.health_scan',
   'tasks.reminders_due',
   'deals.closing_reminders',
   'commerce.winback_scan',
@@ -124,7 +126,7 @@ export interface RetentionResult {
   authSessions: number; rateLimits: number; webchatOrphans: number; callRecordings: number; revokedMedia: number;
   incomingHookReceipts: number; instagramCommentActions: number;
   apiRequestLogs: number; webhookFailedPayloads: number; auditIps: number; chatLinkClicks: number;
-  productViews: number; contactNudges: number;
+  productViews: number; contactNudges: number; automationHealthRuns: number;
 }
 
 /** A clean-up step that failed: its name and the PostgreSQL error code only (never row content). */
@@ -178,6 +180,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   let chatLinkClicks = 0;
   let productViews = 0;
   let contactNudges = 0;
+  let automationHealthRuns = 0;
   // Only the auth role reads identities. Older deletions need no look-up: every address from then is past its 180 days.
   let deletedUsers: string[] = [];
   await step('deleted_users', failed, async () => {
@@ -243,6 +246,9 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     contactNudges += await step('contact_nudges', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM contact_nudges WHERE id IN (
       SELECT id FROM contact_nudges WHERE account_id=${accountId}::uuid AND status IN ('sent','skipped','failed','outcome_unknown')
         AND created_at < now() - make_interval(days => ${DATA_RETENTION.contactNudgeDays}::int) LIMIT ${batchSize})`, db)));
+    automationHealthRuns += await step('automation_health_runs', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM automation_health_runs WHERE id IN (
+      SELECT id FROM automation_health_runs WHERE account_id=${accountId}::uuid
+        AND created_at < now() - make_interval(days => ${DATA_RETENTION.automationHealthRunDays}::int) LIMIT ${batchSize})`, db)));
   }
   const supportReceipts = await step('support_receipts', failed, () => inBatches(() => db.$executeRaw`DELETE FROM support_link_receipts
     WHERE event_id IN (SELECT event_id FROM support_link_receipts
@@ -268,7 +274,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     SELECT id FROM auth_mfa_challenges WHERE expires_at < now() - interval '1 day' LIMIT ${batchSize})`));
   const result = { doneJobs, scheduleJobs, failedJobs, webhookReceipts, outboxEvents, outboundIntents, domainEvents,
     supportFiles, supportDrafts, supportReceipts, authSessions, rateLimits, webchatOrphans, callRecordings, revokedMedia, incomingHookReceipts, instagramCommentActions,
-    apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks, productViews, contactNudges, knownDevices, mfaChallenges, statusSubscribers, statusDeliveries };
+    apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks, productViews, contactNudges, automationHealthRuns, knownDevices, mfaChallenges, statusSubscribers, statusDeliveries };
   console.info('[data-retention] sweep', JSON.stringify(result));
   if (failed.length) throw new RetentionStepsFailedError([...new Set(failed)]);
   return result;

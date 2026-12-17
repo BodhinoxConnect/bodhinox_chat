@@ -26165,5 +26165,148 @@
     "components": "Affected: {components}",
     "seeStatus": "See the status page: {link}",
     "unsubscribe": "Stop these emails: {link}"
+  },
+  "AutomationHealth": {
+    "title": "Automation health",
+    "open": "Health",
+    "checkedAt": "Checked {time}. Covers the last 7 days.",
+    "checkAgain": "Check again",
+    "checking": "Checking…",
+    "stillChecking": "Still checking. Open this page again in a few minutes.",
+    "checkFailed": "Couldn't start the check. Try again in a minute.",
+    "incomplete": "Couldn't check everything. Missing: {checks}.",
+    "truncated": "Only the most important problems are shown. Fix these, then check again.",
+    "step": "Step: {step}",
+    "related": "Also involves: {names}",
+    "lastFailed": "Last failure: {time}",
+    "reasonCode": "Reason code: {code}",
+    "whyFailing": "Why is this failing?",
+    "sheetNote": "Covers the last 7 days and the live version, not unsaved edits. Failures count only while it is on, and for a flow only since its live version was published.",
+    "notChecked": {
+      "title": "Not checked yet",
+      "body": "A check runs once a day while something is live. You can also start one now."
+    },
+    "empty": {
+      "title": "No problems found",
+      "itemTitle": "No problems found here",
+      "body": "The last check found nothing to fix."
+    },
+    "severity": {
+      "critical": "Fix now",
+      "warning": "Needs a look",
+      "info": "Good to know"
+    },
+    "kinds": {
+      "flow": "Unnamed flow",
+      "automation": "Unnamed rule",
+      "sequence": "Unnamed sequence",
+      "number": "WhatsApp number",
+      "instagram": "Instagram account",
+      "ai": "Khaga"
+    },
+    "signals": {
+      "flow_failures": "failed flows",
+      "rule_failures": "failed rules and sequences",
+      "stuck": "stuck runs",
+      "drop_off": "steps where people stop",
+      "publish_checks": "setup problems",
+      "keyword_clash": "keywords used twice",
+      "templates": "templates",
+      "numbers": "connected accounts",
+      "ai_skips": "AI replies"
+    },
+    "rules": {
+      "flow_step_failing": {
+        "title": "Runs stop with an error",
+        "body": "{failed, plural, one {# run} other {# runs}} failed. Runs started: {started, number}."
+      },
+      "rule_step_failing": {
+        "title": "Rule runs fail",
+        "body": "{failed, plural, one {# run} other {# runs}} failed. Runs started: {started, number}."
+      },
+      "sequence_failing": {
+        "title": "Sequence messages fail",
+        "body": "{failed, plural, one {# message} other {# messages}} couldn't be sent."
+      },
+      "flow_runs_stuck": {
+        "title": "Runs are stuck",
+        "body": "{stuck, plural, one {# run has} other {# runs have}} waited longer than the flow allows."
+      },
+      "rule_runs_stuck": {
+        "title": "Waiting runs did not continue",
+        "body": "{stuck, plural, one {# run is} other {# runs are}} more than an hour late."
+      },
+      "step_drop_off": {
+        "title": "People stop at this step",
+        "body": "{percent, number}% of the people who reached this step never answered ({timed_out, number} of {entered, number})."
+      },
+      "publish_check_failed": {
+        "title": "Live with a setup problem",
+        "body": "{problems, plural, one {# problem} other {# problems}} would stop it from going live today. Open it to see what to fix."
+      },
+      "keyword_clash": {
+        "title": "Keyword used twice"
+      },
+      "template_unsendable": {
+        "title": "Template can't be sent",
+        "body": "WhatsApp blocked the template “{template}”. Fix it or choose another."
+      },
+      "template_missing": {
+        "title": "Template not found",
+        "body": "This workspace has no template named “{template}”. Choose another or sync your templates."
+      },
+      "number_disconnected": {
+        "title": "WhatsApp number not connected",
+        "body": "Automations can't send from this number until you reconnect it."
+      },
+      "number_problem": {
+        "title": "Meta reported a problem with this number",
+        "body": "Messages may not be delivered. Open the number to see what Meta says."
+      },
+      "instagram_disconnected": {
+        "title": "Instagram account not connected",
+        "body": "Automations can't answer on this account until you reconnect it."
+      },
+      "ai_not_replying": {
+        "title": "The AI didn't reply",
+        "body": "This happened {events, plural, one {# time} other {# times}}."
+      }
+    },
+    "sequenceTemplate": {
+      "other_language": "The template “{template}” exists, but not in the language this sequence asks for. The message is skipped.",
+      "not_approved": "The template “{template}” is not approved yet. The sequence skips this message until it is."
+    },
+    "clash": {
+      "flow_first": "{keywords, plural, one {# keyword also starts} other {# keywords also start}} an older flow. Only the older one may run.",
+      "flow_blocks_rule": "{keywords, plural, one {# keyword also starts} other {# keywords also start}} a flow. The flow answers first, so this rule may not run.",
+      "both_run": "{keywords, plural, one {# keyword also starts} other {# keywords also start}} another rule. The customer may get both answers."
+    },
+    "reasons": {
+      "token": "Meta no longer accepts the saved access. Reconnect to renew it.",
+      "paused": "WhatsApp paused it after customers reacted badly.",
+      "disabled": "WhatsApp turned it off.",
+      "rejected": "WhatsApp did not approve it.",
+      "permission_missing": "A permission is missing."
+    },
+    "fix": {
+      "open_step": "Open the step",
+      "open_runs": "See the runs",
+      "open_item": "Open it",
+      "change_keyword": "Change the keyword",
+      "open_templates": "Open templates",
+      "reconnect_number": "Open number settings",
+      "reconnect_instagram": "Reconnect Instagram",
+      "open_ai_settings": "Open AI settings",
+      "open_billing": "Open your plan",
+      "add_knowledge": "Add knowledge"
+    },
+    "ai": {
+      "explain": "Explain with Khaga",
+      "working": "Khaga is thinking…",
+      "hint": "Explains up to 5 problems at a time. It sees counts only, never messages or names.",
+      "label": "Khaga’s explanation. It can be wrong.",
+      "open": "Open AI settings",
+      "failed": "Couldn't get an explanation. Try again in a moment."
+    }
   }
 }

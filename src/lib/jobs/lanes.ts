@@ -51,6 +51,8 @@ export const BULK_JOB_TYPES = [
   'shop.domain_verify',
   // v1.5-a: one voice note written out: a download (up to 30 s) and a provider call (up to 60 s).
   'ai.transcribe_audio',
+  // v1.5-k: the daily automation health check per workspace (read-only, up to 5 s a check).
+  'automations.health_scan',
   // The demo workspace's sample data (seed or reset).
   'platform.demo_seed',
   // v1.4-n: one incident email per status page subscriber, about 30 s per pass.
