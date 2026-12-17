@@ -224,7 +224,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('A/B hold-out on PostgreSQL'
   });
 
   it('releases once: two clicks together, and a click racing the timer', async () => {
-    for (const rivals of [(id: string) => [chooseAbWinner(scope, id, 'A'), chooseAbWinner(scope, id, 'B')], (id: string) => [chooseAbWinner(scope, id, 'A'), decideAbWinner(A, id)]]) {
+    for (const rivals of [(id: string) => [chooseAbWinner(scope, id, 'A'), chooseAbWinner(scope, id, 'B')], (id: string) => [chooseAbWinner(scope, id, 'A'), decideAbWinner(A, id, randomUUID())]]) {
       const id = await create();
       await sample(id);
       await outcome(id, [0, 3]);
@@ -363,6 +363,39 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('A/B hold-out on PostgreSQL'
     expect(await heldRows(id)).toHaveLength(7);
   });
 
+  it('retries the failed people of the winner without those of a lost version Meta paused, so nothing pauses', async () => {
+    const id = await create();
+    await sample(id);
+    await outcome(id, [0, 3]);
+    await run(id, 'ab_decide');
+    await releasePass(id);
+    const rows = await recipients(id);
+    const lost = rows.filter((r) => r.position === 0), won = rows.filter((r) => r.position === 1).slice(0, 2);
+    // Failed by Meta after it accepted them: a retry sends them again under a new intent. The lost ones are the oldest.
+    await owner.query("UPDATE broadcast_recipients SET status='failed', error_code=131000 WHERE id=ANY($1::uuid[])", [[...lost, ...won].map((r) => r.id)]);
+    await owner.query("UPDATE broadcast_recipients SET created_at=created_at - interval '1 hour' WHERE id=ANY($1::uuid[])", [lost.map((r) => r.id)]);
+    const retry = async () => {
+      fetchMock.mockClear();
+      const retryId = randomUUID();
+      await owner.query("INSERT INTO jobs(type,tenant_id,payload,dedupe_key) VALUES('broadcast.dispatch',$1,$2,$3)", [A, JSON.stringify({ broadcastId: id, scope: 'failed', retryId }), `broadcast:${id}:retry:${retryId}`]);
+      await run(id, `retry:${retryId}`);
+      return sent();
+    };
+    const rowsOfLost = () => all('SELECT status, whatsapp_message_id IS NOT NULL AS kept, retry_generation FROM broadcast_recipients WHERE id=ANY($1::uuid[])', [lost.map((r) => r.id)]);
+    await owner.query("UPDATE message_templates SET status='PAUSED' WHERE id=$1", [tpl.a]);
+    try {
+      expect((await retry()).sort((a, b) => a.to.localeCompare(b.to)))
+        .toEqual(won.map((r) => ({ to: r.phone, template: 'ho_b' })).sort((a, b) => a.to!.localeCompare(b.to!)));
+      expect((await campaign(id)).status).toBe('sent');
+      expect(await rowsOfLost()).toEqual(lost.map(() => ({ status: 'failed', kept: true, retry_generation: 0 })));
+      // Only the lost version is left: nothing is sent and nothing pauses.
+      expect(await retry()).toEqual([]);
+      expect((await campaign(id)).status).toBe('sent');
+    } finally { await owner.query("UPDATE message_templates SET status='APPROVED' WHERE id=$1", [tpl.a]); }
+    // Approved again: they can be retried, with their own version.
+    expect((await retry()).map((r) => r.template)).toEqual(lost.map(() => 'ho_a'));
+  });
+
   it('keeps held people out of "Retry failed" and an unclear sample send under review', async () => {
     const id = await create();
     fetchMock.mockImplementationOnce(() => Promise.reject(new DOMException('timed out', 'TimeoutError')));
@@ -388,7 +421,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('A/B hold-out on PostgreSQL'
     expect(await committed()).toBe(before);
   });
 
-  it('releases nothing while the workspace is suspended, by timer or by hand', async () => {
+  it('releases nothing while the workspace is suspended, by timer or by hand, and the timer asks again later', async () => {
     const id = await create();
     await sample(id);
     await outcome(id, [0, 2]);
@@ -399,6 +432,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('A/B hold-out on PostgreSQL'
       await expect(chooseAbWinner(scope, id, 'A')).rejects.toMatchObject({ status: 402 });
     } finally { await owner.query('DELETE FROM account_lifecycle WHERE account_id=$1', [A]); }
     expect(await heldRows(id)).toHaveLength(7);
+    const again = `ab_decide:${(await job(id, 'ab_decide'))!.id}`;
+    const minutes = ((await job(id, again))!.run_at.getTime() - Date.now()) / 60_000;
+    expect(minutes).toBeGreaterThan(55);
+    expect(minutes).toBeLessThan(65);
+    await run(id, again);
+    expect(await state(id)).toMatchObject({ state: 'released', decided_by: 'auto' });
+    expect(await heldRows(id)).toEqual([]);
   });
 
   it('stays inside the workspace: members read their own, only the worker writes, a foreign winner is refused', async () => {

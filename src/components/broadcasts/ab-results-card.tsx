@@ -83,7 +83,7 @@ function HoldoutSection({ holdout, campaign, canSend, onChanged }: HoldoutProps 
   const rate = (v: AbCounts) => `${v.delivered > 0 ? Math.min(100, Math.round((v.hits / v.delivered) * 1000) / 10) : 0}%`;
   const metric = t(`metrics.${holdout.metric}`);
   let text: string;
-  if (state === 'released') text = t(holdout.decided_by === 'auto' ? 'releasedAuto' : 'releasedManual', { version: tAb('versionLabel', { label: holdout.winner ?? 'A' }) });
+  if (state === 'released') text = t(holdout.decided_by !== 'auto' ? 'releasedManual' : result?.tie ? 'releasedTie' : 'releasedAuto', { version: tAb('versionLabel', { label: holdout.winner ?? 'A' }) });
   else if (campaign.status === 'scheduled') text = t('summary', { held: held.toLocaleString(), hours: holdout.wait_hours });
   else if (!running) text = t('stopped');
   else if (state === 'sampling') text = t('sampling', { count: held, hours: holdout.wait_hours });
@@ -98,7 +98,6 @@ function HoldoutSection({ holdout, campaign, canSend, onChanged }: HoldoutProps 
       {state === 'released' && result && (
         <p className="text-xs text-muted-foreground">
           {t('decidedOn', { metric, a: rate(result.a), b: rate(result.b) })}
-          {holdout.decided_by === 'auto' && result.tie && ` ${t('tie')}`}
         </p>
       )}
       {choosing && canSend && (

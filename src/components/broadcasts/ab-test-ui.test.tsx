@@ -155,7 +155,9 @@ describe('holding people back', () => {
       [{ decide_at: new Date(Date.now() - 600_000).toISOString() }, {}, 'overdue', 2],
       [{}, { campaign: { id: 'c1', status: 'paused' } }, 'pausedNote', 2],
       [{ state: 'needs_choice', choice_reason: 'offer_ended' }, {}, 'reasons.offer_ended', 2],
-      [{ state: 'released', winner: 'A', decided_by: 'auto', result: figures, held: 0 }, {}, 'tie', 0],
+      [{ state: 'released', winner: 'A', decided_by: 'auto', result: figures, held: 0 }, {}, 'releasedTie', 0],
+      [{ state: 'released', winner: 'A', decided_by: 'auto', result: { ...figures, tie: false }, held: 0 }, {}, 'releasedAuto', 0],
+      [{ state: 'released', winner: 'B', decided_by: 'manual', result: figures, held: 0 }, {}, 'releasedManual', 0],
       [{ state: 'released', winner: 'B', decided_by: 'manual', held: 0 }, {}, 'releasedManual', 0],
       [{ held: 0 }, { campaign: { id: 'c1', status: 'cancelled' } }, 'stopped', 0],
     ] as const) {

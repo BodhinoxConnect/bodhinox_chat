@@ -15,6 +15,7 @@ import { assertFeature, getEntitlements } from '@/lib/billing/entitlements';
 import { requireSendingAllowed } from '@/lib/billing/suspension';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { enqueueJob } from '@/lib/jobs/queue';
 import { notifyAbChoiceNeeded } from '@/lib/notifications/emit';
 import { CAMPAIGN_SEND_EXTRAS_KEY, parseCampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 import { abResults, type AbVersionResult } from './ab-results';
@@ -38,6 +39,8 @@ export interface AbHoldout {
   decided_by: 'auto' | 'manual' | null;
   result: AbDecision | null;
 }
+
+const HELD_RETRY_MS = 60 * 60_000;
 
 const HITS: Record<AbMetric, (v: Pick<AbVersionResult, 'read' | 'replied' | 'clicks'>) => number> = {
   read: (v) => v.read, reply: (v) => v.replied, click: (v) => v.clicks ?? 0,
@@ -150,11 +153,24 @@ async function releaseHeld(tx: TenantTransaction, scope: TenantContext, broadcas
 }
 
 /**
- * The 'broadcast.ab_decide' job: release the held people to the better version, or ask a person to choose. Safe to run
- * twice. A paused or suspended campaign releases nothing (Resume queues the timer again).
+ * A suspended workspace, or a plan without campaigns: nothing else would ask again after reactivation, so the timer does.
+ * A paused or cancelled campaign is not 'sending' and gets no new timer here.
  */
-export async function decideAbWinner(accountId: string, broadcastId: string): Promise<void> {
-  if (!(await broadcastDispatchable(accountId, broadcastId))) return;
+async function retryWhileHeld(accountId: string, broadcastId: string, jobId: string): Promise<void> {
+  const waiting = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<unknown[]>`
+    SELECT 1 FROM broadcasts b JOIN broadcast_ab_holdouts h ON h.account_id=b.account_id AND h.broadcast_id=b.id
+    WHERE b.account_id=${accountId}::uuid AND b.id=${broadcastId}::uuid AND b.status='sending' AND h.state='waiting'`, getWorkerPrisma());
+  if (waiting.length) await enqueueJob('broadcast.ab_decide', { broadcastId }, {
+    tenantId: accountId, runAt: new Date(Date.now() + HELD_RETRY_MS), dedupeKey: `broadcast:${broadcastId}:ab_decide:${jobId}`,
+  });
+}
+
+/**
+ * The 'broadcast.ab_decide' job: release the held people to the better version, or ask a person to choose. Safe to run
+ * twice. A paused campaign releases nothing (Resume queues the timer again); a held workspace is looked at again in an hour.
+ */
+export async function decideAbWinner(accountId: string, broadcastId: string, jobId: string): Promise<void> {
+  if (!(await broadcastDispatchable(accountId, broadcastId))) return retryWhileHeld(accountId, broadcastId, jobId);
   const ask = await withTenant({ accountId, role: 'owner' }, async (tx) => {
     const row = await lock(tx, accountId, broadcastId);
     if (!row || row.status !== 'sending') return false;
