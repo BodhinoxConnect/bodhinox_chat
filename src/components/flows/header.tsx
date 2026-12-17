@@ -1,14 +1,14 @@
 "use client";
 
 /**
- * Editor top bar (Stage 5 layout, AU9).
+ * Editor top bar (Stage 5 layout, AU9; ManyChat's, December 2026 redesign).
  *
  * One row, so the canvas gets everything below it. Left: back, breadcrumb
  * (Automations › inline-editable name) and the autosave state (Saving… /
- * Saved / Not saved with the reason). Right: Undo, Redo, Preview, the Canvas /
- * Simple builder switch, Settings, then the version bar: the Draft / Live
- * pill, Dry run, Set live and one ⋮ menu (Save now, Duplicate, Runs, Test mode
- * on a draft,
+ * Saved / Not saved with the reason). Right: Undo, Redo, Preview, then the
+ * version bar: Set live (the one filled button) and one ⋮ menu holding
+ * everything else (Dry run, the Canvas / Simple builder switch, Settings as a
+ * side panel, Save now, Duplicate, Convert, Runs, Test mode on a draft,
  * Versions, Revert, Pause, Archive, Delete). Labels fold into icons as the
  * editor narrows (container queries). The description lives in Flow settings.
  *
@@ -41,6 +41,7 @@ import {
   MoreHorizontal,
   Redo2,
   Save,
+  Settings2,
   Smartphone,
   Trash2,
   Undo2,
@@ -53,9 +54,13 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { DryRunPanel } from "./dry-run-panel";
 import { cn } from "@/lib/utils";
 import { channelPath } from "@/lib/channels/routes";
 import { useFlowEditor } from "./flow-editor-state";
@@ -91,7 +96,7 @@ export function saveStateView(status: AutosaveStatus, dirty: boolean): { key: "s
 
 export type EditorView = "canvas" | "list";
 
-export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview, settings, lifecycle, inHeader = false }: {
+export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview, settingsPanel, lifecycle, inHeader = false }: {
   /** Shown inside the app header (desktop): one row that never wraps. */
   inHeader?: boolean;
   /** Canvas or the simple (list) builder; omitted on phones, where only the list exists. */
@@ -99,8 +104,8 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
   onViewChange?: (view: EditorView) => void;
   previewOpen?: boolean;
   onTogglePreview?: () => void;
-  /** The Settings popover (FlowEditorShell owns it). */
-  settings?: ReactNode;
+  /** The Flow settings form (FlowEditorShell gives it); ⋮ › Settings opens it as a side panel. */
+  settingsPanel?: ReactNode;
   /**
    * The version bar (status, dry run, Set live and the ⋮ menu), given this
    * header's menu items to put in that menu. Absent: the header shows its own ⋮.
@@ -143,7 +148,11 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
     if (saved || (await confirm({ title: tAuto("leaveWarning"), confirmLabel: tAuto("leave"), destructive: true }))) router.push(`/flows/${flow.id}/runs`);
   };
   const tTest = useTranslations("Flows.testMode");
+  const tDryRun = useTranslations("Flows.dryRun");
   const [testOpen, setTestOpen] = useState(false);
+  // Opened from the ⋮ menu, so they live out here: the menu's content unmounts when it closes.
+  const [dryRunOpen, setDryRunOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const testers = (state.test_numbers ?? []).length + (state.test_usernames ?? []).length;
   const [duplicating, setDuplicating] = useState(false);
   // The copy is made from the saved draft, so save what is pending first.
@@ -198,6 +207,28 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
   // The ⋮ menu's items from here; the version bar adds Versions, Revert, Pause and Archive between them.
   const menuTop = (
     <>
+      <DropdownMenuItem onClick={() => setDryRunOpen(true)} data-testid="dry-run-open">
+        <FlaskConical className="h-4 w-4" />{tDryRun("open")}
+      </DropdownMenuItem>
+      {view && onViewChange && (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuRadioGroup aria-label={tBuilder("editorView")} value={view} onValueChange={(v) => onViewChange(v as EditorView)}>
+            <DropdownMenuRadioItem value="canvas" closeOnClick>
+              <GitFork className="h-4 w-4" />{tCanvas("canvasBuilder")}
+            </DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="list" closeOnClick>
+              <List className="h-4 w-4" />{tCanvas("simpleBuilder")}
+            </DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+          <DropdownMenuSeparator />
+        </>
+      )}
+      {settingsPanel && (
+        <DropdownMenuItem onClick={() => setSettingsOpen(true)} data-testid="flow-settings-open">
+          <Settings2 className="h-4 w-4" />{tBuilder("studioSettings")}
+        </DropdownMenuItem>
+      )}
       {/* Autosave does the saving; "Save now" stays for anyone who wants it at once. */}
       <DropdownMenuItem onClick={() => void save()} disabled={conflict}>
         <Save className="h-4 w-4" />{tAuto("saveNow")}
@@ -299,7 +330,7 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
         </div>
       </div>
 
-      {/* ---- right: undo · redo | view · preview · settings | dry run · ⋯ · Update live ---- */}
+      {/* ---- right: undo · redo | preview | Set live · ⋯ (everything else) ---- */}
       <div className={cn("flex max-w-full items-center gap-1", inHeader ? "shrink-0 flex-nowrap" : "flex-wrap")}>
         <Button variant="ghost" size="icon-sm" onClick={history.undo} disabled={!history.canUndo}
           aria-label={tHistory("undo")} title={history.canUndo ? tHistory("undoShortcut") : tHistory("nothingToUndo")}>
@@ -310,22 +341,6 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
           <Redo2 className="h-4 w-4" />
         </Button>
         <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-border" />
-        {view && onViewChange && (
-          <div role="group" aria-label={tBuilder("editorView")} className="inline-flex gap-0.5 rounded-full bg-muted p-0.5">
-            {(["canvas", "list"] as const).map((v) => {
-              const label = v === "canvas" ? tCanvas("canvasBuilder") : tCanvas("simpleBuilder");
-              return (
-                <button key={v} type="button" onClick={() => onViewChange(v)} aria-pressed={view === v}
-                  aria-label={label} title={label}
-                  className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary",
-                    view === v ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
-                  {v === "canvas" ? <GitFork className="h-3.5 w-3.5" /> : <List className="h-3.5 w-3.5" />}
-                  <span className="hidden @5xl:inline">{label}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
         {onTogglePreview && (
           <Button variant="ghost" size="sm" onClick={onTogglePreview} aria-pressed={!!previewOpen}
             aria-label={tCanvas("preview")} title={tCanvas("preview")}
@@ -333,7 +348,6 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
             <Smartphone className="h-3.5 w-3.5" /><span className="hidden @4xl:inline">{tCanvas("preview")}</span>
           </Button>
         )}
-        {settings}
         <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-border" />
         {lifecycle ? lifecycle({ top: menuTop, bottom: menuBottom, statusEl }) : (
           <DropdownMenu>
@@ -352,6 +366,22 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
           </DropdownMenu>
         )}
       </div>
+
+      {/* ⋮ › Dry run: walks the saved draft in a side panel; nothing is sent. */}
+      <DryRunPanel open={dryRunOpen} onOpenChange={setDryRunOpen} />
+
+      {/* ⋮ › Settings: the flow's settings as a side panel. */}
+      {settingsPanel && (
+        <Sheet open={settingsOpen} onOpenChange={setSettingsOpen}>
+          <SheetContent side="right" size="md" className="slim-scroll flex w-full flex-col gap-0 overflow-y-auto p-0" data-testid="flow-settings-panel">
+            <SheetHeader className="border-border border-b px-4 py-3.5 pr-12">
+              <SheetTitle>{tBuilder("studioSettings")}</SheetTitle>
+            </SheetHeader>
+            {/* The form brings its own padding. */}
+            <div>{settingsPanel}</div>
+          </SheetContent>
+        </Sheet>
+      )}
 
       {/* Test mode: the test numbers (Instagram: usernames), saved with the draft. */}
       <Dialog open={testOpen} onOpenChange={setTestOpen}>

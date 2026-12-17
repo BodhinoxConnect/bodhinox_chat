@@ -22,7 +22,9 @@ const saved = (page: Page) => expect(page.locator('[data-save-state="saved"]')).
 test('an agent builds a flow in the Simple builder: steps list, editor and phone preview', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });  await login(page, fixtures().users.agent);
   await newBlankFlow(page, `Simple ${fixtures().runId}`);
-  await page.getByRole('group', { name: 'Editor view' }).getByRole('button', { name: 'Simple builder' }).click();
+  await page.getByTestId('editor-more').click();
+
+  await page.getByRole('menuitemradio', { name: 'Simple builder' }).click();
 
   const builder = page.getByTestId('basic-builder');
   const steps = builder.getByRole('navigation', { name: 'Steps' });
@@ -70,10 +72,14 @@ test('an agent builds a flow in the Simple builder: steps list, editor and phone
   await saved(page);
 
   // The canvas shows the same draft, and so does a reload.
-  await page.getByRole('group', { name: 'Editor view' }).getByRole('button', { name: 'Canvas' }).click();
+  await page.getByTestId('editor-more').click();
+
+  await page.getByRole('menuitemradio', { name: 'Canvas' }).click();
   await expect(page.locator('.react-flow__node-flow').filter({ hasText: 'Hello from the simple builder' })).toHaveCount(1);
   await page.reload();
-  await page.getByRole('group', { name: 'Editor view' }).getByRole('button', { name: 'Simple builder' }).click();
+  await page.getByTestId('editor-more').click();
+
+  await page.getByRole('menuitemradio', { name: 'Simple builder' }).click();
   await steps.getByText('Hello from the simple builder').click();
   await expect(page.getByTestId('step-editor').getByLabel('Text sent to the customer')).toHaveValue('Hello from the simple builder');
 });

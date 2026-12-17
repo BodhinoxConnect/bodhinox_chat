@@ -314,13 +314,23 @@ export function VersionBar({ toolbarExtra, menuTop, menuBottom, statusEl = null 
   // Pause and Archive reload the editor afterwards, which would drop unsaved edits.
   const lifecycleTitle = dirty ? t('saveFirst') : undefined;
 
+  // A live flow says "Update live", never "Set live" beside its Live pill; with nothing new to publish it is a quiet outline button.
+  const setLiveButton = (
+    <Button size="sm" disabled={busy} title={publishTitle} data-ready={canActivate || undefined} onClick={() => void publish()}
+      variant={status === 'active' && !dirty && info && !info.has_unpublished_changes ? 'outline' : 'default'}>
+      {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : status === 'paused' ? <PlayCircle className="h-3.5 w-3.5" /> : <Rocket className="h-3.5 w-3.5" />}
+      {status === 'paused' ? t('resume') : live || status === 'active' ? t('publishNew') : t('publish')}
+    </Button>
+  );
+
   return (
     <div data-support-area="automation.flow-builder.header.versions" className="flex items-center gap-1" data-testid="flow-version-bar">
       {statusView}
 
       <div className="flex items-center gap-1">
         {toolbarExtra}
-        {/* ⋮: the header's actions, then versions, revert, pause and archive, then delete. */}
+        {setLiveButton}
+        {/* ⋮ after Set live: the header's actions, then versions, revert, pause and archive, then delete. */}
         <DropdownMenu>
           <DropdownMenuTrigger aria-label={tCanvas('more')} title={tCanvas('more')} data-testid="editor-more"
             className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary">
@@ -351,12 +361,6 @@ export function VersionBar({ toolbarExtra, menuTop, menuBottom, statusEl = null 
             {menuBottom}
           </DropdownMenuContent>
         </DropdownMenu>
-        {/* A live flow says "Update live", never "Set live" beside its Live pill; with nothing new to publish it is a quiet outline button. */}
-        <Button size="sm" disabled={busy} title={publishTitle} data-ready={canActivate || undefined} onClick={() => void publish()}
-          variant={status === 'active' && !dirty && info && !info.has_unpublished_changes ? 'outline' : 'default'}>
-          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : status === 'paused' ? <PlayCircle className="h-3.5 w-3.5" /> : <Rocket className="h-3.5 w-3.5" />}
-          {status === 'paused' ? t('resume') : live || status === 'active' ? t('publishNew') : t('publish')}
-        </Button>
       </div>
 
       <Dialog open={confirm !== null} onOpenChange={(open) => { if (!open) setConfirm(null); }}>

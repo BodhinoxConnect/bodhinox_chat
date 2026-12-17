@@ -50,7 +50,9 @@ test('an agent builds on the canvas with "+", edits in the side panel, undoes a 
   // Reload: the draft (with the restored step) is still there.
   await page.reload();
   await expect(page.locator('.react-flow__node-flow').filter({ hasText: 'Hello from the canvas' })).toHaveCount(1);
-  await page.getByRole('group', { name: 'Editor view' }).getByRole('button', { name: 'Simple builder' }).click();
+  await page.getByTestId('editor-more').click();
+
+  await page.getByRole('menuitemradio', { name: 'Simple builder' }).click();
   await expect(page.getByText('Hello from the canvas').first()).toBeVisible();
 });
 

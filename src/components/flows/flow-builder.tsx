@@ -88,7 +88,6 @@ import { IssueLine, shownInPlace } from './validation-panel';
 import { commentTriggerOf, uniqueNodeKey, useFlowEditor, type BuilderState } from './flow-editor-state';
 import { VersionBar } from './version-bar';
 import { splitFlow } from './split-flow';
-import { DryRunPanel } from './dry-run-panel';
 import { duplicateStep, groupSteps, moveStepDown, moveStepUp, stepMoves } from './basic-steps';
 import { PHONE_H, PHONE_W, PhoneThread, useFitScale } from './flow-preview';
 import { PHONE_SKIN, PhoneFrame } from './phone-frame';
@@ -418,12 +417,11 @@ function StepPhone({ node, nodes, instagram }: { node: BuilderNode | null; nodes
 
 /**
  * What is live, unpublished changes, and Publish / Pause / Resume / Archive
- * with the versions drawer. `toolbarExtra` is the slot for tools that sit
- * beside those actions (the dry-run panel mounts there).
+ * with the versions drawer. The dry run opens from the editor header's ⋮ menu.
  */
-/** The version bar with the dry run beside Set live; `menuTop` / `menuBottom` are the header's ⋮ items. */
+/** The version bar: Set live and the ⋮ menu; `menuTop` / `menuBottom` are the header's ⋮ items (Dry run among them). */
 export function FlowVersionBar({ menuTop, menuBottom, statusEl }: { menuTop?: ReactNode; menuBottom?: ReactNode; statusEl?: HTMLElement | null } = {}) {
-  return <VersionBar toolbarExtra={<DryRunPanel />} menuTop={menuTop} menuBottom={menuBottom} statusEl={statusEl} />;
+  return <VersionBar menuTop={menuTop} menuBottom={menuBottom} statusEl={statusEl} />;
 }
 
 // ============================================================

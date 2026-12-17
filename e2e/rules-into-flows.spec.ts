@@ -36,7 +36,8 @@ test.describe('Rules into Flows in the flow builder with AUTOMATION_RULES_INTO_F
     await dialog.getByRole('button', { name: 'Create blank flow' }).click();
     await expect(page).toHaveURL(/\/flows\/[0-9a-f-]{36}/);
     // The simple builder's trigger menu lists every offered trigger.
-    await page.getByRole('group', { name: 'Editor view' }).getByRole('button', { name: 'Simple builder' }).click();
+    await page.getByTestId('editor-more').click();
+    await page.getByRole('menuitemradio', { name: 'Simple builder' }).click();
     await page.getByRole('combobox').filter({ hasText: /keyword/i }).first().click();
     await expect(page.getByRole('option', { name: 'Tag is added' })).toHaveCount(1);
     for (const title of ['Tag is removed', 'Contact field changes', 'Chat is assigned', 'Date in a contact field',

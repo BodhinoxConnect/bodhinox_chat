@@ -47,7 +47,9 @@ test.describe('ads with META_ADS_ENABLED unset', () => {
     await dialog.getByRole('button', { name: 'Use this: Welcome menu', exact: true }).click();
     await expect(page).toHaveURL(/\/flows\/[0-9a-f-]{36}/);
     // The trigger panel lives in the list view; the editor opens on the canvas.
-    await page.getByRole('group', { name: 'Editor view' }).getByRole('button', { name: 'Simple builder' }).click();
+    await page.getByTestId('editor-more').click();
+
+    await page.getByRole('menuitemradio', { name: 'Simple builder' }).click();
 
     await page.getByRole('combobox').filter({ hasText: 'A message contains a keyword' }).click();
     await page.getByRole('option', { name: 'Click-to-WhatsApp ad' }).click();
@@ -66,7 +68,9 @@ test.describe('ads with META_ADS_ENABLED unset', () => {
     await page.keyboard.press('Escape');
 
     await page.reload();
-    await page.getByRole('group', { name: 'Editor view' }).getByRole('button', { name: 'Simple builder' }).click();
+    await page.getByTestId('editor-more').click();
+
+    await page.getByRole('menuitemradio', { name: 'Simple builder' }).click();
     await expect(page.getByRole('combobox').filter({ hasText: 'Click-to-WhatsApp ad' })).toBeVisible();
     await expect(page.getByText('1234567890', { exact: true })).toBeVisible();
   });

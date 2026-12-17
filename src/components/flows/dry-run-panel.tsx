@@ -57,14 +57,21 @@ const WOULD_LOOK: Record<string, { icon: LucideIcon; tone: string }> = {
   default: { icon: Workflow, tone: 'bg-muted text-foreground' },
 };
 
-export function DryRunPanel() {
+/**
+ * The dry run side panel. Uncontrolled it brings its own button; given `open` the editor's ⋯ menu opens it
+ * (header.tsx) and no button shows.
+ */
+export function DryRunPanel({ open: openProp, onOpenChange }: { open?: boolean; onOpenChange?: (open: boolean) => void } = {}) {
   const t = useTranslations('Flows.dryRun');
   const tPreview = useTranslations('Flows.builder.preview');
   const { flow, state, dirty, channelScope } = useFlowEditor();
   const { account } = useAuth();
   const phone: PhoneChannel = channelScope === 'instagram' ? 'instagram' : 'whatsapp';
   const skin = PHONE_SKIN[phone];
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const controlled = openProp !== undefined;
+  const open = controlled ? openProp : ownOpen;
+  const setOpen = (next: boolean) => (controlled ? onOpenChange?.(next) : setOwnOpen(next));
   const [source, setSource] = useState('draft');
   const [versions, setVersions] = useState<VersionOption[]>([]);
   const [contact, setContact] = useState<PickedContact | null>(null);
@@ -153,10 +160,12 @@ export function DryRunPanel() {
 
   return (
     <>
-      <Button variant="ghost" size="sm" onClick={() => setOpen(true)} data-testid="dry-run-open" aria-label={t('open')} title={t('open')}>
-        <FlaskConical className="h-3.5 w-3.5" />
-        <span className="hidden @[96rem]:inline">{t('open')}</span>
-      </Button>
+      {!controlled && (
+        <Button variant="ghost" size="sm" onClick={() => setOpen(true)} data-testid="dry-run-open" aria-label={t('open')} title={t('open')}>
+          <FlaskConical className="h-3.5 w-3.5" />
+          <span className="hidden @[96rem]:inline">{t('open')}</span>
+        </Button>
+      )}
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent data-support-area="automation.flow-builder.test-run" side="right" size="xl" className="slim-scroll flex w-full flex-col gap-0 overflow-y-auto p-0 sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:grid-rows-[auto_auto_minmax(0,1fr)] sm:overflow-hidden" data-testid="dry-run-panel">
           <SheetHeader className={cn('border-border flex-row gap-3 border-b px-4 pr-12 sm:col-start-1 sm:row-start-1 sm:pr-4', result ? 'items-center py-3' : 'items-start py-3.5')}>

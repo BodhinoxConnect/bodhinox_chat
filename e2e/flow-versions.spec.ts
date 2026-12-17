@@ -32,8 +32,8 @@ test('a flow is published as v1, edited, dry-run without a run, and published as
 
   await publish(page, flowId);
   await page.reload();
-  await page.getByRole('group', { name: 'Editor view' }).getByRole('button', { name: 'Simple builder' }).click();
-  const bar = page.getByTestId('flow-version-bar');
+  await page.getByTestId('editor-more').click();
+  await page.getByRole('menuitemradio', { name: 'Simple builder' }).click();
   await expect(page.getByTestId('flow-status').getByText('Live v1')).toBeVisible();
 
   // Edit the saved draft: rename the first message step's text through the API, as the editor's save does.
@@ -52,11 +52,14 @@ test('a flow is published as v1, edited, dry-run without a run, and published as
   });
   expect(saved.status(), await saved.text()).toBe(200);
   await page.reload();
-  await page.getByRole('group', { name: 'Editor view' }).getByRole('button', { name: 'Simple builder' }).click();
+  await page.getByTestId('editor-more').click();
+  await page.getByRole('menuitemradio', { name: 'Simple builder' }).click();
   await expect(page.getByTestId('flow-status').getByText('Unpublished changes')).toBeVisible();
 
   // Dry run: walks the saved draft and shows what would be sent; nothing runs.
-  await bar.getByTestId('dry-run-open').click();
+  // Dry run sits in the editor's ⋮ menu.
+  await page.getByTestId('editor-more').click();
+  await page.getByTestId('dry-run-open').click();
   const panel = page.getByTestId('dry-run-panel');
   await panel.getByTestId('dry-run-start').click();
   await expect(panel.getByTestId('dry-run-would').first()).toBeVisible();
@@ -69,7 +72,8 @@ test('a flow is published as v1, edited, dry-run without a run, and published as
   const versions = await (await page.request.get(`/api/flows/${flowId}/versions`)).json();
   expect(versions.versions).toHaveLength(2);
   await page.reload();
-  await page.getByRole('group', { name: 'Editor view' }).getByRole('button', { name: 'Simple builder' }).click();
+  await page.getByTestId('editor-more').click();
+  await page.getByRole('menuitemradio', { name: 'Simple builder' }).click();
   await expect(page.getByTestId('flow-status').getByText('Live v2')).toBeVisible();
   // Versions sit in the editor's ⋮ menu.
   await page.getByTestId('editor-more').click();
