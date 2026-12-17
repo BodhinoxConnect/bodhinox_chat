@@ -18,6 +18,8 @@ import type { AiAssistFeature, AiFallbackReason } from './types';
 import type { AiGoal } from '@/lib/flows/types';
 import { autoReplyGoalsProblem, parseGoals } from './goal-rules';
 import { parseHoldingMessage } from './holding-message-rules';
+import { aiRewriteEnabled } from './assist/rewrite-flag';
+import { parseBrandTone } from './assist/rewrite-rules';
 
 export interface AiWorkspaceSettings {
   summaries_enabled: boolean;
@@ -40,13 +42,17 @@ export interface AiWorkspaceSettings {
   pause_at_cap: boolean;
   /** The workspace's holding message (V1 batch A); null = the standard message in the workspace language. */
   holding_message: string | null;
+  /** Polish the typed message in the inbox (v1.3-g); does nothing while AI_REWRITE_ENABLED is off. */
+  rewrite_enabled: boolean;
+  /** The writing style of Polish > Brand tone (1-300 characters); null = not offered. */
+  rewrite_brand_tone: string | null;
   updated_at: string | null;
 }
 
 export type AiToggleKey = 'summaries_enabled' | 'suggestions_enabled' | 'assessment_enabled' | 'insights_enabled'
-  | 'labelling_enabled' | 'translation_enabled' | 'route_to_staff_enabled' | 'pause_at_cap';
+  | 'labelling_enabled' | 'translation_enabled' | 'route_to_staff_enabled' | 'pause_at_cap' | 'rewrite_enabled';
 export const AI_TOGGLE_KEYS: readonly AiToggleKey[] = ['summaries_enabled', 'suggestions_enabled', 'assessment_enabled', 'insights_enabled',
-  'labelling_enabled', 'translation_enabled', 'route_to_staff_enabled', 'pause_at_cap'];
+  'labelling_enabled', 'translation_enabled', 'route_to_staff_enabled', 'pause_at_cap', 'rewrite_enabled'];
 
 /** Team languages for translation (DB CHECK ai_workspace_settings_translation_language_check). */
 export const TRANSLATION_LANGUAGES = ['en', 'hi', 'te', 'ta', 'mr', 'kn', 'ml', 'bn', 'gu', 'pa', 'es', 'pt', 'ko', 'fr', 'de', 'ar'] as const;
@@ -70,6 +76,8 @@ export const DEFAULT_AI_SETTINGS: AiWorkspaceSettings = {
   route_to_staff_enabled: false,
   pause_at_cap: true,
   holding_message: null,
+  rewrite_enabled: false,
+  rewrite_brand_tone: null,
   updated_at: null,
 };
 
@@ -81,6 +89,7 @@ export const FEATURE_TOGGLE: Record<AiAssistFeature, AiToggleKey> = {
   insights: 'insights_enabled',
   label: 'labelling_enabled',
   translate: 'translation_enabled',
+  rewrite: 'rewrite_enabled',
 };
 
 /** The permission each feature needs (role ceiling plus workspace restrictions). */
@@ -91,6 +100,7 @@ export const FEATURE_PERMISSION: Record<AiAssistFeature, FeaturePermission> = {
   insights: 'ai.insights',
   label: 'ai.assist',
   translate: 'ai.assist',
+  rewrite: 'ai.assist',
 };
 
 /** Largest workspace token cap accepted (fits bigint and a JS safe integer). */
@@ -109,6 +119,8 @@ interface SettingsRow {
   route_to_staff_enabled: boolean;
   pause_at_cap: boolean;
   holding_message: string | null;
+  rewrite_enabled: boolean;
+  rewrite_brand_tone: string | null;
   updated_at: Date | null;
 }
 
@@ -127,6 +139,8 @@ const toSettings = (row: SettingsRow | undefined): AiWorkspaceSettings => row
     route_to_staff_enabled: row.route_to_staff_enabled === true,
     pause_at_cap: row.pause_at_cap !== false,
     holding_message: row.holding_message ?? null,
+    rewrite_enabled: row.rewrite_enabled === true,
+    rewrite_brand_tone: row.rewrite_brand_tone ?? null,
     updated_at: row.updated_at ? row.updated_at.toISOString() : null,
   }
   : { ...DEFAULT_AI_SETTINGS, instagram_goals: [] };
@@ -135,11 +149,11 @@ const toSettings = (row: SettingsRow | undefined): AiWorkspaceSettings => row
 export async function readAiSettings(tx: TenantTransaction, accountId: string): Promise<AiWorkspaceSettings> {
   const rows = await tx.$queryRaw<SettingsRow[]>`SELECT summaries_enabled, suggestions_enabled, assessment_enabled, insights_enabled,
     monthly_token_cap, instagram_goals, labelling_enabled, translation_enabled, translation_language, route_to_staff_enabled,
-    pause_at_cap, holding_message, updated_at FROM ai_workspace_settings WHERE account_id=${accountId}::uuid`;
+    pause_at_cap, holding_message, rewrite_enabled, rewrite_brand_tone, updated_at FROM ai_workspace_settings WHERE account_id=${accountId}::uuid`;
   return toSettings(rows[0]);
 }
 
-export type AiSettingsPatch = Partial<Pick<AiWorkspaceSettings, AiToggleKey | 'monthly_token_cap' | 'instagram_goals' | 'translation_language' | 'holding_message'>>;
+export type AiSettingsPatch = Partial<Pick<AiWorkspaceSettings, AiToggleKey | 'monthly_token_cap' | 'instagram_goals' | 'translation_language' | 'holding_message' | 'rewrite_brand_tone'>>;
 
 /**
  * Upserts the given switches as `ctx.userId` and audits 'ai.settings_updated'
@@ -156,24 +170,25 @@ export async function writeAiSettings(
   const cap = next.monthly_token_cap === null ? null : BigInt(next.monthly_token_cap);
   await tx.$executeRaw`INSERT INTO ai_workspace_settings(account_id, summaries_enabled, suggestions_enabled, assessment_enabled,
       insights_enabled, monthly_token_cap, instagram_goals, labelling_enabled, translation_enabled, translation_language,
-      route_to_staff_enabled, pause_at_cap, holding_message, updated_by)
+      route_to_staff_enabled, pause_at_cap, holding_message, rewrite_enabled, rewrite_brand_tone, updated_by)
     VALUES(${ctx.accountId}::uuid, ${next.summaries_enabled}, ${next.suggestions_enabled}, ${next.assessment_enabled},
       ${next.insights_enabled}, ${cap}::bigint, ${JSON.stringify(next.instagram_goals)}::jsonb, ${next.labelling_enabled},
       ${next.translation_enabled}, ${next.translation_language}, ${next.route_to_staff_enabled}, ${next.pause_at_cap},
-      ${next.holding_message}, ${ctx.userId}::uuid)
+      ${next.holding_message}, ${next.rewrite_enabled}, ${next.rewrite_brand_tone}, ${ctx.userId}::uuid)
     ON CONFLICT (account_id) DO UPDATE SET summaries_enabled=EXCLUDED.summaries_enabled,
       suggestions_enabled=EXCLUDED.suggestions_enabled, assessment_enabled=EXCLUDED.assessment_enabled,
       insights_enabled=EXCLUDED.insights_enabled, monthly_token_cap=EXCLUDED.monthly_token_cap,
       instagram_goals=EXCLUDED.instagram_goals, labelling_enabled=EXCLUDED.labelling_enabled,
       translation_enabled=EXCLUDED.translation_enabled, translation_language=EXCLUDED.translation_language,
       route_to_staff_enabled=EXCLUDED.route_to_staff_enabled, pause_at_cap=EXCLUDED.pause_at_cap,
-      holding_message=EXCLUDED.holding_message, updated_by=EXCLUDED.updated_by`;
+      holding_message=EXCLUDED.holding_message, rewrite_enabled=EXCLUDED.rewrite_enabled,
+      rewrite_brand_tone=EXCLUDED.rewrite_brand_tone, updated_by=EXCLUDED.updated_by`;
   // Audited by key and value; goals by their types only (a link is the author's, but kept out of the log),
-  // the holding message as 'set' or 'cleared' (never its text).
+  // the holding message and the brand tone as 'set' or 'cleared' (never their text).
   const changed = Object.fromEntries(Object.entries(patch)
     .filter(([k, v]) => JSON.stringify(current[k as keyof AiWorkspaceSettings]) !== JSON.stringify(v))
     .map(([k, v]) => [k, k === 'instagram_goals' ? (v as AiGoal[]).map((g) => g.type)
-      : k === 'holding_message' ? (v === null ? 'cleared' : 'set') : v]));
+      : k === 'holding_message' || k === 'rewrite_brand_tone' ? (v === null ? 'cleared' : 'set') : v]));
   if (Object.keys(changed).length)
     await tx.$executeRaw`INSERT INTO audit_logs(account_id, user_id, action, resource_id, metadata)
       VALUES(${ctx.accountId}::uuid, ${ctx.userId}::uuid, 'ai.settings_updated', ${ctx.accountId}, ${JSON.stringify(changed)}::jsonb)`;
@@ -204,6 +219,11 @@ export function parseSettingsPatch(body: unknown): AiSettingsPatch | null {
     const parsed = parseHoldingMessage(input.holding_message);
     if (!parsed.ok) return null;
     patch.holding_message = parsed.value;
+  }
+  if ('rewrite_brand_tone' in input) {
+    const parsed = parseBrandTone(input.rewrite_brand_tone);
+    if (!parsed.ok) return null;
+    patch.rewrite_brand_tone = parsed.value;
   }
   if ('instagram_goals' in input) {
     if (autoReplyGoalsProblem(input.instagram_goals) !== null) return null;
@@ -255,6 +275,7 @@ export async function isAiFeatureAvailable(
   feature: AiAssistFeature,
 ): Promise<AiAvailability> {
   if (!aiDeploymentEnabled()) return { ok: false, reason: 'deployment_off' };
+  if (feature === 'rewrite' && !aiRewriteEnabled()) return { ok: false, reason: 'deployment_off' };
   if (!ctx.role || !(await can(tx, { accountId: ctx.accountId, role: ctx.role }, FEATURE_PERMISSION[feature])))
     return { ok: false, reason: 'no_permission' };
   const settings = await readAiSettings(tx, ctx.accountId);

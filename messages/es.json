@@ -22334,6 +22334,10 @@
           "name": "Traducción",
           "desc": "Muestra los mensajes de los clientes en el idioma de tu equipo y traduce tus respuestas, cuando lo pides en la bandeja."
         },
+        "rewrite": {
+          "name": "Pulir mi mensaje",
+          "desc": "Corrige o reescribe el mensaje que escribiste, cuando lo pides en la bandeja: gramática, longitud, tono o tus propias instrucciones. Tú lo revisas y lo envías."
+        },
         "route": {
           "name": "Pasar al personal",
           "desc": "Envía las preguntas de salud y otros temas delicados a una persona en lugar de responderlas, en todas las conversaciones."
@@ -22411,6 +22415,7 @@
         "insights": "Información del negocio",
         "label": "Etiquetado automático",
         "translate": "Traducción",
+        "rewrite": "Pulir mi mensaje",
         "other": "Pruebas y otros"
       }
     },
@@ -22520,6 +22525,62 @@
       "needText": "Escribe primero una respuesta.",
       "replaced": "Respuesta traducida. Revísala y luego envíala.",
       "failed": "La traducción no funcionó. Inténtalo de nuevo."
+    },
+    "rewrite": {
+      "button": "Pulir texto",
+      "actions": {
+        "grammar": "Corregir gramática",
+        "shorter": "Más corto",
+        "simpler": "Más sencillo",
+        "friendlier": "Más cercano",
+        "formal": "Más formal",
+        "brand": "Tono de marca"
+      },
+      "undo": "Deshacer",
+      "undoItem": "Deshacer el pulido",
+      "undoChanged": "Cambiaste el texto después, así que se dejó como está.",
+      "replaced": "Mensaje pulido. Revísalo y envíalo.",
+      "changed": "Cambiaste el texto, así que no se usó la versión pulida.",
+      "needText": "Escribe primero un mensaje.",
+      "tooLong": "Se pueden pulir hasta {max} caracteres.",
+      "blocked": "No se pudo pulir de forma segura. Tu texto no cambió.",
+      "failed": "No se pudo pulir el texto. Inténtalo de nuevo.",
+      "dictate": "Dictar",
+      "dictateStop": "Dejar de dictar",
+      "dictateHint": "Dictar. Tu navegador puede enviar el audio a su servicio de voz.",
+      "dictateDenied": "Permite el acceso al micrófono en tu navegador para dictar.",
+      "dictateFailed": "El dictado se detuvo. Inténtalo de nuevo.",
+      "settings": {
+        "brandToneLabel": "Tono de marca",
+        "brandTonePlaceholder": "Cercano y directo. Frases cortas. Sin jerga.",
+        "brandToneHelp": "Cómo escribe tu empresa. Añade Tono de marca al menú para pulir.",
+        "clear": "Borrar",
+        "toneSaved": "Tono de marca guardado",
+        "toneCleared": "Tono de marca borrado",
+        "promptsTitle": "Tus instrucciones",
+        "promptsHelp": "Todos los que responden chats las ven en el menú para pulir.",
+        "promptsCount": "{n} de {max}",
+        "add": "Añadir instrucción",
+        "labelField": "Nombre en el menú",
+        "instructionField": "Qué debe hacer la IA",
+        "instructionPlaceholder": "Reescribe como un recordatorio de pago breve y amable.",
+        "save": "Guardar",
+        "editPrompt": "Editar {label}",
+        "deletePrompt": "Eliminar {label}",
+        "deleteBody": "Desaparece del menú para todos. Esto no se puede deshacer.",
+        "deleteConfirm": "Eliminar instrucción",
+        "limitReached": "Ya tienes el máximo de instrucciones. Elimina una para añadir otra.",
+        "saved": "Instrucción guardada",
+        "deleted": "Instrucción eliminada",
+        "loadFailed": "No se pudieron cargar tus instrucciones.",
+        "errors": {
+          "invalid": "Quita las llaves dobles y los caracteres extraños, y deja el nombre en una sola línea.",
+          "limit": "Ya tienes el máximo de instrucciones.",
+          "conflict": "Otra persona acaba de añadir una instrucción. Inténtalo de nuevo.",
+          "not_found": "Esta instrucción ya se eliminó.",
+          "failed": "No funcionó. Inténtalo de nuevo."
+        }
+      }
     },
     "activityLog": "Registro de actividad",
     "where": {

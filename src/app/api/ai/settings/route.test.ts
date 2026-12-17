@@ -48,8 +48,15 @@ describe('GET /api/ai/settings', () => {
     expect(h.requireRole).toHaveBeenCalledWith('admin')
     expect(h.requirePermission).toHaveBeenCalledWith({ accountId: ctx.accountId, userId: ctx.userId, role: 'admin' }, 'ai.settings')
     expect(await response.json()).toEqual({ settings: DEFAULT_AI_SETTINGS, deployment_enabled: true, configured: false,
-      holding_message_default: 'Standard holding text' })
+      holding_message_default: 'Standard holding text', rewrite_available: false })
     expect(h.holdingMessageDefaultFor).toHaveBeenCalledWith({}, ctx.accountId)
+  })
+
+  it('offers Polish only while AI_REWRITE_ENABLED is exactly true', async () => {
+    vi.stubEnv('AI_REWRITE_ENABLED', 'true')
+    expect((await (await GET()).json()).rewrite_available).toBe(true)
+    expect(await (await put({ rewrite_enabled: true, rewrite_brand_tone: ' Warm ' })).json()).toMatchObject({
+      rewrite_available: true, settings: { rewrite_enabled: true, rewrite_brand_tone: 'Warm' } })
   })
 
   it('refuses a member below admin and a restricted admin', async () => {

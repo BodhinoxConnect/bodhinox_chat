@@ -24,6 +24,8 @@ export const FEATURE_BUDGETS: Record<AiAssistFeature, Omit<FeatureBudget, 'timeo
   label: { maxInputChars: 4_000, maxOutputTokens: 80, contextMessages: 6 },
   // Translation of the latest customer messages, or of one staff draft.
   translate: { maxInputChars: 6_000, maxOutputTokens: 700, contextMessages: 6 },
+  // Polish rewrites one staff draft (at most 2,000 characters); no conversation text is sent.
+  rewrite: { maxInputChars: 4_500, maxOutputTokens: 1_500, contextMessages: 0 },
 };
 
 export const FEATURE_TIMEOUT_CAP_MS = 20_000;

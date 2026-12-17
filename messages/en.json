@@ -22334,6 +22334,10 @@
           "name": "Translation",
           "desc": "Shows customer messages in your team language and translates your replies back, when you ask in the inbox."
         },
+        "rewrite": {
+          "name": "Polish my message",
+          "desc": "Fixes or rewrites the message you typed, when you ask in the inbox: grammar, length, tone or your own prompts. You check it and send it."
+        },
         "route": {
           "name": "Route to staff",
           "desc": "Sends health and other sensitive questions to a person instead of answering, in every conversation."
@@ -22411,6 +22415,7 @@
         "insights": "Business insights",
         "label": "Auto-labelling",
         "translate": "Translation",
+        "rewrite": "Polish my message",
         "other": "Tests and other"
       }
     },
@@ -22520,6 +22525,62 @@
       "needText": "Write a reply first.",
       "replaced": "Reply translated. Check it, then send.",
       "failed": "The translation did not work. Try again."
+    },
+    "rewrite": {
+      "button": "Polish",
+      "actions": {
+        "grammar": "Fix grammar",
+        "shorter": "Shorter",
+        "simpler": "Simpler",
+        "friendlier": "Friendlier",
+        "formal": "More formal",
+        "brand": "Brand tone"
+      },
+      "undo": "Undo",
+      "undoItem": "Undo polish",
+      "undoChanged": "You changed the text since, so it was left as it is.",
+      "replaced": "Message polished. Check it, then send.",
+      "changed": "You changed the text, so the polished version was not used.",
+      "needText": "Write a message first.",
+      "tooLong": "Polish works with up to {max} characters.",
+      "blocked": "This could not be polished safely. Your text was not changed.",
+      "failed": "Polish did not work. Try again.",
+      "dictate": "Dictate",
+      "dictateStop": "Stop dictating",
+      "dictateHint": "Dictate. Your browser may send the audio to its speech service.",
+      "dictateDenied": "Allow microphone access in your browser to dictate.",
+      "dictateFailed": "Dictation stopped. Try again.",
+      "settings": {
+        "brandToneLabel": "Brand tone",
+        "brandTonePlaceholder": "Warm and direct. Short sentences. No slang.",
+        "brandToneHelp": "How your business writes. Adds Brand tone to the Polish menu.",
+        "clear": "Clear",
+        "toneSaved": "Brand tone saved",
+        "toneCleared": "Brand tone cleared",
+        "promptsTitle": "Your prompts",
+        "promptsHelp": "Everyone who replies to chats sees these in the Polish menu.",
+        "promptsCount": "{n} of {max}",
+        "add": "Add prompt",
+        "labelField": "Name in the menu",
+        "instructionField": "What the AI should do",
+        "instructionPlaceholder": "Rewrite as a short, polite payment reminder.",
+        "save": "Save",
+        "editPrompt": "Edit {label}",
+        "deletePrompt": "Delete {label}",
+        "deleteBody": "It leaves the Polish menu for everyone. This cannot be undone.",
+        "deleteConfirm": "Delete prompt",
+        "limitReached": "You have the most prompts allowed. Delete one to add another.",
+        "saved": "Prompt saved",
+        "deleted": "Prompt deleted",
+        "loadFailed": "Your prompts could not be loaded.",
+        "errors": {
+          "invalid": "Remove double curly brackets and unusual characters, and keep the name on one line.",
+          "limit": "You already have the most prompts allowed.",
+          "conflict": "Someone else just added a prompt. Try again.",
+          "not_found": "This prompt was already deleted.",
+          "failed": "That did not work. Try again."
+        }
+      }
     },
     "activityLog": "Activity log",
     "where": {
