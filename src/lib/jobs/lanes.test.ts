@@ -8,7 +8,7 @@ describe('worker lanes', () => {
   it('puts each job type in exactly one lane; unknown types run inbound', () => {
     expect(BULK_JOB_TYPES.filter((t) => (TIMER_JOB_TYPES as readonly string[]).includes(t))).toEqual([]);
     for (const type of ['whatsapp.webhook', 'inbound.actions', 'instagram.webhook', 'instagram.private_reply', 'meta.page_webhook',
-      'events.dispatch', 'webhooks.record_event', 'webhook.delivery', 'ai.auto_reply_retry', 'ai.assess_conversation', 'api.start_flow', 'flow.replay',
+      'events.dispatch', 'webhooks.record_event', 'webhook.delivery', 'ai.auto_reply_retry', 'ai.voice_followup', 'ai.assess_conversation', 'api.start_flow', 'flow.replay',
       'payments.razorpay_event', 'payments.whatsapp_pay_event', 'payments.whatsapp_pay_order_status',
       'payments.whatsapp_pay_cancel', 'whatsapp.call_recording_notice', 'a.type_added_later']) expect(jobLane(type)).toBe('inbound');
     for (const type of ['flow.timer', 'flow.sweep', 'automation.schedule', 'automation.resume', 'inbox.sla_check', 'data.retention_sweep',

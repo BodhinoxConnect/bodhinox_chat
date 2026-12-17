@@ -22,6 +22,8 @@ import { latestUserMessage, recentCustomerText } from './query'
 import { recordDailySkip, recordReplyEvent, type ReplyEventInput } from './reply-events'
 import type { ConfidenceReason } from './confidence'
 import type { DailySkipReason, ReplyEventOutcome, ReplyEventReason } from './reply-event-codes'
+import { voiceRepliesEnabled } from './voice-flag'
+import { newestVoiceForAi } from './voice-transcripts'
 import { getSessionWindow } from '@/lib/inbox/session'
 import { spamProtectionEnabled } from '@/lib/inbox/spam/config'
 import {
@@ -53,7 +55,8 @@ export const AI_AUTO_REPLY_RETRY_JOB = 'ai.auto_reply_retry'
 /** Deferred retries per inbound before it is left for a person, as before. */
 export const MAX_RATE_LIMIT_RETRIES = 5
 /**
- * Customer message types the agent can read; media and locations after a text never supersede it.
+ * Customer message types the agent can read; media and locations after a text never supersede it. The one exception is a
+ * written-out voice note handed to the AI reply (v1.5-b, newestVoiceForAi), which counts like a text.
  * story_reply (Instagram): only a typed reply counts; an emoji reaction to a story never supersedes a text.
  */
 const AI_READABLE_TYPES = ['text', 'interactive', 'template', 'story_reply']
@@ -131,6 +134,9 @@ export async function dispatchInboundToAiReply(
   } = args
   // v1.1-c: read once; off keeps the blanket phone-app rule and never reads the per-chat pause.
   const phoneAppAi = aiOnPhoneAppNumbersEnabled()
+  // v1.5-b: read once; off never looks for voice notes.
+  const voiceOn = voiceRepliesEnabled()
+  let voiceInbound = false
 
   let db: ReturnType<typeof databaseAdmin>
   try {
@@ -161,7 +167,19 @@ export async function dispatchInboundToAiReply(
         error = recent.error
         latest = (recent.data ?? []).find(readableRow) ?? null
       }
-      if (error || latest?.message_id !== inboundMessageId) return null
+      if (error) return null
+      if (voiceOn && (!latest || latest.message_id)) {
+        // A voice note handed to the AI reply is newest when nothing typed came after it. A failed read: not eligible.
+        try {
+          const voice = await newestVoiceForAi(accountId, conversationId, latest?.message_id ?? null)
+          if (voice) latest = { message_id: voice }
+          voiceInbound = voice === inboundMessageId
+        } catch (voiceError) {
+          logAiEvent({ feature: 'auto_reply', reason: 'voice_lookup_failed', accountId, error: voiceError })
+          return null
+        }
+      }
+      if (latest?.message_id !== inboundMessageId) return null
     }
     return conversation
   }
@@ -355,7 +373,10 @@ export async function dispatchInboundToAiReply(
     // last reply. A failed enqueue answers now, as before.
     if (args.waitForBurst && retryAttempt === 0 && await deferForBurst(args)) return AI_REPLY_DEFERRED
 
-    const messages = await buildConversationContext(db, conversationId)
+    const readsVoice = voiceOn && (voiceInbound || (pick.kind === 'agent' && pick.agent.answer_voice_notes === true))
+    const messages = readsVoice
+      ? await buildConversationContext(db, conversationId, undefined, { voiceAccountId: accountId, claimedOnly: true })
+      : await buildConversationContext(db, conversationId)
     if (messages.length === 0) { await unavailable(); await record('skipped', 'no_messages'); return }
 
     // The workspace's agent profile (setup wizard). Missing or unreadable
@@ -762,11 +783,12 @@ export const autoReplyOn = (config: AiConfig, channel: unknown): boolean =>
 /**
  * A photo, voice note, video, document or location the agent cannot read,
  * in a conversation it would otherwise answer: one 'skipped / media_only'
- * activity-log row, so the owner can see why the AI stayed quiet. Nothing is
+ * ('voice_unreadable' for a voice note without clear words, v1.5-b) activity-log row, so the owner can see why the AI stayed quiet. Nothing is
  * sent and nothing is handed off (the inbox lifecycle already queues the
  * conversation for a person). Best-effort: never throws, logs reason codes only.
  */
-export async function recordUnreadableInbound(args: Pick<DispatchArgs, 'accountId' | 'conversationId' | 'contactId' | 'configOwnerUserId' | 'inboundMessageId'>): Promise<void> {
+export async function recordUnreadableInbound(args: Pick<DispatchArgs, 'accountId' | 'conversationId' | 'contactId' | 'configOwnerUserId' | 'inboundMessageId'>,
+  reason: 'media_only' | 'voice_unreadable' = 'media_only'): Promise<void> {
   const { accountId, conversationId, contactId, configOwnerUserId, inboundMessageId } = args
   try {
     const db = databaseAdmin({ accountId, userId: configOwnerUserId, role: 'owner' })
@@ -774,7 +796,7 @@ export async function recordUnreadableInbound(args: Pick<DispatchArgs, 'accountI
     if (!config || (!config.autoReplyEnabled && !config.instagramAutoReplyEnabled)) return
     const conversation = await aiOwnedConversation(db, accountId, conversationId, contactId)
     if (!conversation || !autoReplyOn(config, conversation.channel)) return
-    await recordReplyEvent({ accountId, conversationId, contactId, inboundMessageId: inboundMessageId ?? null, outcome: 'skipped', reason: 'media_only' })
+    await recordReplyEvent({ accountId, conversationId, contactId, inboundMessageId: inboundMessageId ?? null, outcome: 'skipped', reason })
   } catch (error) {
     logAiEvent({ feature: 'auto_reply', reason: 'media_only_record_failed', accountId, error })
   }

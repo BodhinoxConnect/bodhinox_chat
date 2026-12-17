@@ -51,13 +51,15 @@ export interface InboundLifecycleInput {
   /** The customer's text (keywords for routing); never stored or logged here. */
   text: string;
   /**
-   * Only for a chat whose tracked link lets the bots go first (v1.3-k); ignored for every other chat:
+   *   transcribing  a voice note is being written out (v1.5-b): nobody gets an unassigned chat yet. Its follow-up comes back
+   *                 without this, at the latest after three minutes.
+   * The other two only for a chat whose tracked link lets the bots go first (v1.3-k); ignored for every other chat:
    *   deferred  the AI answers this message later, in its burst job: nobody gets the chat yet
    *   ended     that job ended and the AI did not answer: the link, then the rules, decide now. Any other chat, and one
    *             with a newer customer message (its own run decides; STOP and START have none), is left as it is. `text`
    *             is read from the message.
    */
-  aiTurn?: 'deferred' | 'ended';
+  aiTurn?: 'deferred' | 'ended' | 'transcribing';
 }
 
 export interface InboundLifecycleResult {
@@ -182,6 +184,8 @@ export async function applyInboundLifecycle(input: InboundLifecycleInput, now: D
     if (row.lifecycle_state === 'bot')
       await tx.$executeRaw`UPDATE conversations SET lifecycle_state='requesting'
         WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid`;
+    // Assigning now would silence the bots before they could read the voice note.
+    if (aiTurn === 'transcribing') return { ...result, state: 'requesting' };
     // Assigning now would silence the AI before it answered. Its job comes back with aiTurn 'ended' when it does not.
     if (aiTurn === 'deferred' && fromLink && await linkLetsBotsFirst(tx, input)) return { ...result, state: 'requesting' };
 

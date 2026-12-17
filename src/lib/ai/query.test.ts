@@ -38,3 +38,9 @@ describe('recentCustomerText', () => {
     expect(recentCustomerText([{ role: 'user', content: 'q' }, { role: 'assistant', content: 'a' }])).toBe('q')
   })
 })
+
+it('leaves the voice note label out, so it matches no keyword or page (v1.5-b)', () => {
+  const messages = [{ role: 'user' as const, content: '[Voice note] hello' }, { role: 'user' as const, content: '[Voice note] price' }]
+  expect(latestUserMessage(messages)).toBe('price')
+  expect(recentCustomerText(messages)).toBe('hello\nprice')
+})

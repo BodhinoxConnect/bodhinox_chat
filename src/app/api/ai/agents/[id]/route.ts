@@ -1,6 +1,6 @@
 // GET    /api/ai/agents/:id — one agent (any member). 200 { agent }; 404 (also for another workspace's id).
 // PATCH  /api/ai/agents/:id — edit any of { name, role, instructions, tone, channels, hours, handoff_rules,
-//   enabled } and/or move it in the answering order { move: 'up' | 'down' } (admin, rate limited, audited
+//   answer_voice_notes (ignored while AI_VOICE_REPLIES_ENABLED is off), enabled } and/or move it in the answering order { move: 'up' | 'down' } (admin, rate limited, audited
 //   'ai.agent_updated'). The default agent's instructions, tone and handoff rules are the workspace profile.
 //   200 { agent }; 400; 404; 409 name taken.
 // DELETE /api/ai/agents/:id — delete an agent (admin, audited 'ai.agent_deleted'). 200 { success }; 404;

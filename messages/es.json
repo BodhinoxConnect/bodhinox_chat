@@ -8115,7 +8115,8 @@
         "channel_off": "Las respuestas con IA están desactivadas en este canal",
         "not_configured": "La IA aún no está configurada (sin modelo ni clave)",
         "phone_app_number": "Las respuestas con IA están desactivadas en los números que también se usan en la app WhatsApp Business del teléfono",
-        "phone_app_reply": "Omitido: respondiste este chat desde la app WhatsApp Business del teléfono"
+        "phone_app_reply": "Omitido: respondiste este chat desde la app WhatsApp Business del teléfono",
+        "voice_unreadable": "La nota de voz no tenía palabras claras, así que se dejó para una persona"
       },
       "unknownReason": "Otro ({code})",
       "detailTitle": "Detalles de la actividad",
@@ -22896,6 +22897,11 @@
         "filled": "Listo. Revísalo y créalo.",
         "name": "Asistente de {role, select, sales {Ventas} support {Soporte} bookings {Reservas} orders {Pedidos} other {General}}",
         "instructions": "{goal}\n\nResponde con la base de conocimiento en mensajes breves y amables. Nunca inventes precios, fechas ni políticas. Si no estás seguro, pasa la conversación a un compañero."
+      },
+      "voiceNotes": {
+        "label": "Responder notas de voz",
+        "hint": "Primero se transcribe la nota de voz. La respuesta llega como mensaje de texto.",
+        "transcriptsOff": "Las notas de voz aún no se transcriben. Activa «Notas de voz como texto» en Funciones del asistente."
       },
       "igQuickReplies": {
         "legend": "Respuestas rápidas en Instagram",

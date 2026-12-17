@@ -986,7 +986,8 @@ export async function closeActiveRun(
 // ============================================================
 
 export async function dispatchInboundToFlows(
-  input: DispatchInboundInput & { isFirstInboundMessage: boolean; /** This message created the contact. */ isNewContact?: boolean },
+  input: DispatchInboundInput & { isFirstInboundMessage: boolean; /** This message created the contact. */ isNewContact?: boolean;
+    /** The text of a voice note whose audio was dispatched before (v1.5-b): it may start a keyword flow and nothing else. */ spoken?: true },
 ): Promise<DispatchInboundResult> {
   const db = databaseAdmin();
   // The contact's number is needed only when a draft flow is being tested; read it at most once.
@@ -1008,7 +1009,7 @@ export async function dispatchInboundToFlows(
     }
     // P3 row 10 (Rules into Flows): message_received flows get every message as an event run, next to
     // whatever chat run takes it; queued before the message is handled (nothing while the flag is off).
-    await queueFlowMessageEvent({ accountId: input.accountId, contactId: input.contactId, conversationId: input.conversationId,
+    if (!input.spoken) await queueFlowMessageEvent({ accountId: input.accountId, contactId: input.contactId, conversationId: input.conversationId,
       messageId: input.message.meta_message_id });
     const activeRun = await loadActiveRunForConversation(
       db,
@@ -1016,6 +1017,9 @@ export async function dispatchInboundToFlows(
       input.contactId,
       input.conversationId,
     );
+
+    // A run that started after the voice note is never fed this older answer.
+    if (input.spoken && activeRun) return { consumed: !isLimitWait(activeRun), flow_run_id: activeRun.id, outcome: "no_match" };
 
     // Idempotency — only matters if there's already a run on this
     // conversation. For new runs, the partial unique index catches duplicate
@@ -1071,6 +1075,7 @@ export async function dispatchInboundToFlows(
       contactDigits,
       contactUsername,
       input.isNewContact === true,
+      input.spoken === true,
     );
     if (!entry || !entry.flow.entry_node_id) {
       return { consumed: false, outcome: "no_match" };

@@ -8115,7 +8115,8 @@
         "channel_off": "AI replies are off for this channel",
         "not_configured": "AI is not set up yet (no model or key)",
         "phone_app_number": "AI replies are off on numbers also used in the WhatsApp Business phone app",
-        "phone_app_reply": "Skipped: you answered this chat from the WhatsApp Business phone app"
+        "phone_app_reply": "Skipped: you answered this chat from the WhatsApp Business phone app",
+        "voice_unreadable": "Voice note had no clear words, so it was left for a person"
       },
       "unknownReason": "Other ({code})",
       "detailTitle": "Activity details",
@@ -22896,6 +22897,11 @@
         "filled": "Filled in. Review and create.",
         "name": "{role, select, sales {Sales} support {Support} bookings {Bookings} orders {Orders} other {General}} assistant",
         "instructions": "{goal}\n\nAnswer from the knowledge base in short, friendly messages. Never make up prices, dates or policies. When unsure, hand over to a teammate."
+      },
+      "voiceNotes": {
+        "label": "Answer voice notes",
+        "hint": "A voice note is written out first. The answer follows as a text message.",
+        "transcriptsOff": "Voice notes are not written out yet. Turn on “Voice notes as text” in Assistant features."
       },
       "igQuickReplies": {
         "legend": "Quick replies on Instagram",
