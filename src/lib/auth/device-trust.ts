@@ -57,6 +57,17 @@ async function approvalRequired(tx: AuthTransaction, accountId: string): Promise
   return rows[0]?.approve_new_devices === true;
 }
 
+/** At most this many alert emails per person in 24 hours, and this many unapproved devices without a session. */
+const MAX_ALERTS_PER_DAY = 5;
+const MAX_IDLE_DEVICES = 50;
+/** With the user row locked. A client that never sends its device token back is a new device at every sign-in. */
+async function pruneDevices(tx: AuthTransaction, userId: string): Promise<void> {
+  await tx.$executeRaw`DELETE FROM auth_known_devices WHERE id IN (
+    SELECT d.id FROM auth_known_devices d WHERE d.user_id=${userId}::uuid AND d.approved_at IS NULL
+      AND NOT EXISTS(SELECT 1 FROM auth_sessions s WHERE s.user_id=d.user_id AND s.device_id=d.id)
+    ORDER BY d.last_seen_at DESC OFFSET ${MAX_IDLE_DEVICES})`;
+}
+
 type DeviceRow = { id: string; approved_at: Date | null; alert_claimed_at: Date | null; blocked_at: Date | null };
 export type DeviceDecision = { deviceId: string; deviceToken: string; alert: boolean };
 /**
@@ -90,6 +101,7 @@ export async function decideDevice(
     ON CONFLICT(user_id,device_hash) DO UPDATE SET user_agent=EXCLUDED.user_agent,last_seen_at=NOW(),
       approved_at=NULL,blocked_at=NULL,alert_claimed_at=NULL
     RETURNING id`;
+  await pruneDevices(tx, userId);
   return { deviceId: row.id, deviceToken, alert: !fresh };
 }
 
@@ -126,7 +138,7 @@ async function insertLink(
   tx: AuthTransaction,
   userId: string,
   purpose: LinkPurpose,
-  metadata: { deviceId: string; accountId: string; country: string | null }
+  metadata: { deviceId: string; accountId: string; country: string | null; alert?: true }
 ): Promise<{ id: string; link: string }> {
   const id = randomUUID(), token = randomToken();
   const expires = new Date(Date.now() + (purpose === 'device_approve' ? APPROVE_TTL_MS : BLOCK_TTL_MS));
@@ -172,6 +184,7 @@ export async function startDeviceApproval(input: {
             UPDATE auth_known_devices SET last_seen_at=NOW() WHERE id=${device.id}::uuid AND user_id=${userId}::uuid AND blocked_at IS NULL
             RETURNING id,user_agent`;
       if (!row) return null;
+      await pruneDevices(tx, userId);
       await tx.$executeRaw`UPDATE auth_verifications SET consumed_at=NOW() WHERE user_id=${userId}::uuid AND purpose='device_approve'
         AND consumed_at IS NULL AND metadata->>'deviceId'=${row.id}`;
       const metadata = { deviceId: row.id, accountId, country: client.country };
@@ -221,7 +234,8 @@ export class DeviceAlertDeferredError extends Error {
 export type AlertSender = (message: { to: string; subject: string; text: string }) => Promise<void>;
 /**
  * The auth.device_alert_email job. The device is claimed (alert_claimed_at) and committed before the email goes
- * out; only a send that provably failed releases the claim. An unclear result is never sent again.
+ * out; only a send that provably failed releases the claim. An unclear result is never sent again. Over the
+ * daily limit the device stays unclaimed, so its alert is still owed at a later sign-in.
  */
 export async function sendDeviceAlertEmail(
   accountId: string,
@@ -233,6 +247,8 @@ export async function sendDeviceAlertEmail(
     throw new Error('Invalid device alert job');
   // Left unclaimed while off or without SMTP: a later sign-in from this device queues it again.
   if (!loginDeviceAlertsEnabled() || !process.env.SMTP_URL || !process.env.AUTH_EMAIL_FROM) return 'skipped';
+  // Read before the claim: a database error here must not cost the alert.
+  const workspace = await workspaceName(accountId);
   const claimedAt = new Date();
   const claim = await getAuthPrisma().$transaction(async (tx) => {
     // The user row first, as in sign-in, so the two cannot deadlock.
@@ -240,13 +256,17 @@ export async function sendDeviceAlertEmail(
       SELECT u.id,u.email FROM auth_known_devices d JOIN auth_users u ON u.id=d.user_id
       WHERE d.id=${deviceId}::uuid AND u.disabled_at IS NULL FOR UPDATE OF u`;
     if (!user) return null;
+    // Alerts of the last 24 hours are the live block links: one that did not go out was consumed.
+    const [recent] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM auth_verifications WHERE user_id=${user.id}::uuid
+      AND purpose='device_block' AND metadata->>'alert'='true' AND consumed_at IS NULL AND expires_at>NOW()`;
+    if (recent.n >= MAX_ALERTS_PER_DAY) return null;
     const [device] = await tx.$queryRaw<{ user_agent: string | null }[]>`
       UPDATE auth_known_devices SET alert_claimed_at=${claimedAt}
       WHERE id=${deviceId}::uuid AND alert_claimed_at IS NULL AND blocked_at IS NULL RETURNING user_agent`;
     if (!device) return null;
     const [session] = await tx.$queryRaw<{ ip: string | null; country: string | null; created_at: Date }[]>`
       SELECT host(ip) AS ip,country,created_at FROM auth_sessions WHERE id=${sessionId}::uuid AND user_id=${user.id}::uuid`;
-    const block = await insertLink(tx, user.id, 'device_block', { deviceId, accountId, country: session?.country ?? null });
+    const block = await insertLink(tx, user.id, 'device_block', { deviceId, accountId, country: session?.country ?? null, alert: true });
     return { user, device, session, block };
   });
   if (!claim) return 'skipped';
@@ -259,12 +279,13 @@ export async function sendDeviceAlertEmail(
       transport.close();
     }
   });
+  const details: SignInDetails = {
+    userAgent: device.user_agent, at: session?.created_at ?? claimedAt, ip: session?.ip ?? null, country: session?.country ?? null, workspace,
+  };
+  // userEmailLocale never throws. Only the send itself is judged below.
+  const message = { to: user.email, ...newDeviceEmail(details, block.link, await userEmailLocale(user.id, accountId)) };
   try {
-    const details: SignInDetails = {
-      userAgent: device.user_agent, at: session?.created_at ?? claimedAt, ip: session?.ip ?? null,
-      country: session?.country ?? null, workspace: await workspaceName(accountId),
-    };
-    await send({ to: user.email, ...newDeviceEmail(details, block.link, await userEmailLocale(user.id, accountId)) });
+    await send(message);
     return 'sent';
   } catch (error) {
     const { isUndelivered } = await import('@/lib/notifications/digest');

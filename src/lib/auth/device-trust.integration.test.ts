@@ -150,6 +150,54 @@ describe.skipIf(!fixtureDatabaseUrls())('[v1.4-p] device trust on a real databas
     expect(JSON.stringify(errors.mock.calls)).not.toMatch(/example\.invalid|203\.0\.113/);
   });
 
+  it('sends at most five alerts a day to one person; the next one stays owed', async () => {
+    const p = await person();
+    const send = vi.fn<AlertSender>(async () => undefined);
+    const alertFor = async (session: { sessionId: string; deviceToken?: string }) => {
+      const device = (await devices(p.id)).find((row) => row.device_hash === hashToken(session.deviceToken!));
+      return sendDeviceAlertEmail(t.a.accountId, { deviceId: device.id, sessionId: session.sessionId }, { send });
+    };
+    // A send that provably failed does not use up the limit.
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const first = await signIn(p);
+    send.mockRejectedValueOnce(Object.assign(new Error('refused'), { code: 'ECONNECTION' }));
+    await expect(alertFor(first)).rejects.toMatchObject({ name: 'DeviceAlertDeferredError' });
+    expect(await alertFor(first)).toBe('sent');
+    for (let i = 0; i < 4; i++) expect(await alertFor(await signIn(p))).toBe('sent');
+    const sixth = await signIn(p);
+    expect(await alertFor(sixth)).toBe('skipped');
+    expect(send).toHaveBeenCalledTimes(6); // five sent, one refused
+    await query("UPDATE auth_verifications SET expires_at=now()-interval '1 second' WHERE user_id=$1", [p.id]);
+    expect(await alertFor(await signIn(p, sixth.deviceToken))).toBe('sent');
+  });
+
+  it('a database error before the send leaves the alert owed', async () => {
+    const p = await person();
+    const { sessionId } = await signIn(p);
+    const [device] = await devices(p.id);
+    const payload = { deviceId: device.id, sessionId };
+    const send = vi.fn<AlertSender>(async () => undefined);
+    const { getAuthPrisma } = await import('@/lib/db/prisma');
+    const down = vi.spyOn(getAuthPrisma(), '$queryRaw').mockRejectedValueOnce(new Error('connection lost'));
+    await expect(sendDeviceAlertEmail(t.a.accountId, payload, { send })).rejects.toThrow('connection lost');
+    down.mockRestore();
+    expect(send).not.toHaveBeenCalled();
+    expect(await sendDeviceAlertEmail(t.a.accountId, payload, { send })).toBe('sent');
+  });
+
+  it('keeps 50 unapproved devices without a session; approved ones and ones in use stay', async () => {
+    const p = await person();
+    const inUse = await signIn(p);
+    await query(`INSERT INTO auth_known_devices(user_id,device_hash,last_seen_at,approved_at)
+      SELECT $1,repeat('0',40)||n,now()-n*interval '1 hour',CASE WHEN n=60 THEN now() END FROM generate_series(1,60) n`, [p.id]);
+    await query("UPDATE auth_known_devices SET last_seen_at=now()-interval '100 days' WHERE user_id=$1 AND device_hash=$2", [p.id, hashToken(inUse.deviceToken!)]);
+    await signIn(p);
+    const hashes = (await devices(p.id)).map((row) => row.device_hash);
+    expect(hashes).toHaveLength(52); // 49 idle and the new one, the approved one, the one in use
+    expect(hashes).toEqual(expect.arrayContaining([hashToken(inUse.deviceToken!), `${'0'.repeat(40)}60`, `${'0'.repeat(40)}49`]));
+    expect(hashes).not.toContain(`${'0'.repeat(40)}50`);
+  });
+
   it('with approval on, no session exists until the emailed link is confirmed; then the same browser signs in', async () => {
     const p = await person();
     await approval(t.a.accountId, true);

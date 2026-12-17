@@ -1,4 +1,4 @@
--- v1.4-p: validates the constraints added NOT VALID in 20270220400000.
+-- v1.4-p: validates the constraints added NOT VALID in 20270220400020 and 20270220400030.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 
