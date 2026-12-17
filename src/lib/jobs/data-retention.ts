@@ -25,6 +25,7 @@
 //     stored failed webhook payloads older than 7 days;
 //   - files of messages the customer deleted (v1.1-r, WHATSAPP_MESSAGE_DELETE_ENABLED on), per workspace, that their own
 //     job did not remove (src/lib/whatsapp/message-revoke.ts);
+//   - the IP address on audit rows (v1.4-o), per workspace: cleared after 180 days; the row itself stays;
 //   - on the auth role (the only one with those grants): expired sign-in sessions (their
 //     refresh tokens cascade) and request rate-limit rows past their window.
 // Pending and running jobs are never deleted. A job's dedupe key is freed with its row;
@@ -57,6 +58,7 @@ export const DATA_RETENTION = {
   apiRequestLogDays: 30,
   apiRequestLogMaxRows: 100_000,
   webhookFailedPayloadDays: FAILED_PAYLOAD_DAYS,
+  auditIpDays: 180,
   batchSize: 5000,
   maxBatches: 20,
   // The API request log grows with the callers' traffic: its sweep must always catch up, so this is only a safety stop.
@@ -108,7 +110,7 @@ export interface RetentionResult {
   outboundIntents: number; domainEvents: number; supportFiles: number; supportDrafts: number; supportReceipts: number;
   authSessions: number; rateLimits: number; webchatOrphans: number; callRecordings: number; revokedMedia: number;
   incomingHookReceipts: number; instagramCommentActions: number;
-  apiRequestLogs: number; webhookFailedPayloads: number;
+  apiRequestLogs: number; webhookFailedPayloads: number; auditIps: number;
 }
 
 /** A clean-up step that failed: its name and the PostgreSQL error code only (never row content). */
@@ -158,6 +160,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   let instagramCommentActions = 0;
   let apiRequestLogs = 0;
   let webhookFailedPayloads = 0;
+  let auditIps = 0;
   const accounts = await db.$queryRaw<{ account_id: string }[]>`SELECT account_id::text AS account_id FROM crm_accounts_for_retention()`;
   for (const { account_id: accountId } of accounts) {
     if (!UUID.test(accountId)) continue;
@@ -204,6 +207,9 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     webhookFailedPayloads += await step('webhook_failed_payloads', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM webhook_failed_payloads WHERE id IN (
       SELECT id FROM webhook_failed_payloads WHERE account_id=${accountId}::uuid
         AND created_at < now() - make_interval(days => ${DATA_RETENTION.webhookFailedPayloadDays}::int) LIMIT ${batchSize})`, db)));
+    auditIps += await step('audit_ips', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`UPDATE audit_logs SET ip=NULL WHERE id IN (
+      SELECT id FROM audit_logs WHERE account_id=${accountId}::uuid AND ip IS NOT NULL
+        AND created_at < now() - make_interval(days => ${DATA_RETENTION.auditIpDays}::int) LIMIT ${batchSize})`, db)));
   }
   const supportReceipts = await step('support_receipts', failed, () => inBatches(() => db.$executeRaw`DELETE FROM support_link_receipts
     WHERE event_id IN (SELECT event_id FROM support_link_receipts
@@ -216,7 +222,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     SELECT key FROM auth_rate_limits WHERE reset_at < now() LIMIT ${batchSize})`));
   const result = { doneJobs, scheduleJobs, failedJobs, webhookReceipts, outboxEvents, outboundIntents, domainEvents,
     supportFiles, supportDrafts, supportReceipts, authSessions, rateLimits, webchatOrphans, callRecordings, revokedMedia, incomingHookReceipts, instagramCommentActions,
-    apiRequestLogs, webhookFailedPayloads };
+    apiRequestLogs, webhookFailedPayloads, auditIps };
   console.info('[data-retention] sweep', JSON.stringify(result));
   if (failed.length) throw new RetentionStepsFailedError([...new Set(failed)]);
   return result;

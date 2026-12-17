@@ -22,6 +22,7 @@
  */
 
 import { createHash } from 'node:crypto';
+import { requestIpKey } from '@/lib/auth/request-ip';
 import { getAuthPrisma } from '@/lib/db/prisma';
 import { NextResponse } from 'next/server';
 import { getT } from '@/lib/i18n/translate';
@@ -282,14 +283,8 @@ export const RATE_LIMITS = {
   webchatDetailsWidget: { limit: 600, windowMs: 3_600_000 },
 } as const;
 
-/**
- * Client IP for per-IP limits: the rightmost x-forwarded-for hop (Railway's edge appends the address
- * it saw; entries to its left are client-supplied and ignored), else x-real-ip, else 'unknown'.
- */
-export function clientIpOf(request: Request): string {
-  const forwarded = request.headers.get('x-forwarded-for')?.split(',').map((hop) => hop.trim()).filter(Boolean).at(-1);
-  return (forwarded || request.headers.get('x-real-ip')?.trim() || 'unknown').slice(0, 64);
-}
+/** Client IP for per-IP limits (src/lib/auth/request-ip.ts), or 'unknown'. */
+export const clientIpOf = (request: Request): string => requestIpKey(request);
 
 /** Test-only helper. Clears the in-memory state so unit tests don't
  *  leak buckets across files. Not wired up in production code. */

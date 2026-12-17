@@ -7,6 +7,7 @@
 
 import { randomUUID } from 'node:crypto';
 
+import { currentRequestIp, setAuditIp } from '@/lib/auth/request-ip';
 import { getAuthPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import type { AuthContext } from '@/lib/auth/session';
@@ -49,7 +50,9 @@ export async function createWorkspace(
   const name = normalizeWorkspaceName(rawName);
   if (!name) throw new AccountActionError('invalid_name', 400);
   const chosenSlug = parseChosenSlug(rawSlug);
+  const ip = await currentRequestIp();
   const created = await getAuthPrisma().$transaction(async (tx) => {
+    await setAuditIp(tx, ip);
     // Serialises this user's creations so the cap holds under concurrent requests.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`create-workspace:${context.userId}`}, 0))`;
     const users = await tx.$queryRaw<{ full_name: string; email: string }[]>`

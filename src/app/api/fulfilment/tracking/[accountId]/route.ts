@@ -18,6 +18,7 @@
 // refuses it): this path has none and a UUID is hex; the hostname must not either.
 // Bodies, tokens and AWBs are never logged.
 
+import { requestIpKey } from '@/lib/auth/request-ip';
 import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
 
@@ -58,12 +59,6 @@ async function readBody(request: Request): Promise<string | null> {
 
 const unauthorized = () => new Response('Unauthorized', { status: 401, headers: NO_STORE });
 
-/** The rightmost x-forwarded-for hop (appended by the edge; client-sent hops to its left are ignored). */
-function clientIp(request: Request): string {
-  const forwarded = request.headers.get('x-forwarded-for')?.split(',').map((hop) => hop.trim()).filter(Boolean).at(-1);
-  return (forwarded || request.headers.get('x-real-ip')?.trim() || 'unknown').slice(0, 64);
-}
-
 /** IPs whose failed-auth budget is spent, until the window resets (checked before the token lookup). */
 const blockedUntil = new Map<string, number>();
 
@@ -92,7 +87,7 @@ export async function POST(request: Request, context: { params: Promise<{ accoun
   const { accountId } = await context.params;
   // An unknown account looks exactly like a wrong token.
   // Authentication first: the per-workspace budget is charged only for pushes carrying that workspace's token.
-  const ip = clientIp(request);
+  const ip = requestIpKey(request);
   const blocked = authBlocked(ip);
   if (blocked) return rateLimitResponse({ success: false, remaining: 0, reset: blocked.reset, limit: AUTH_FAIL_LIMIT.limit });
   const token = request.headers.get('x-api-key')?.trim() ?? '';

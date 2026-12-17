@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { authError } from '@/lib/auth/http';
+import { requestIp } from '@/lib/auth/request-ip';
 import { assertMutation, requireSession } from '@/lib/auth/session';
 import { enforceAuthRateLimit } from '@/lib/auth/service';
 import {
@@ -39,7 +40,7 @@ export async function DELETE(request: Request) {
       ])
       .parse(Object.fromEntries(params));
     if ('id' in query) {
-      const revoked = await revokeDeviceSession(context, query.id);
+      const revoked = await revokeDeviceSession(context, query.id, requestIp(request));
       if (!revoked)
         return NextResponse.json(
           { error: { message: 'Session not found', code: 'not_found' } },
@@ -47,7 +48,7 @@ export async function DELETE(request: Request) {
         );
       return NextResponse.json({ revoked: 1 }, { headers: noStore });
     }
-    return NextResponse.json({ revoked: await revokeOtherDeviceSessions(context) }, { headers: noStore });
+    return NextResponse.json({ revoked: await revokeOtherDeviceSessions(context, requestIp(request)) }, { headers: noStore });
   } catch (error) {
     return authError(error);
   }

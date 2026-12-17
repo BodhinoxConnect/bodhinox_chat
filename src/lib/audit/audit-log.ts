@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 
+import { normalizeIp } from '@/lib/auth/request-ip';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { workspaceTimezone } from '@/lib/analytics/range';
 import { toZonedIso } from '@/lib/time/workspace-time';
@@ -12,6 +13,8 @@ import { toZonedIso } from '@/lib/time/workspace-time';
  * leaves: metadata is reduced to flat key/value pairs whose values are
  * numbers, booleans or short identifier-like strings, so free text, e-mail
  * addresses, message bodies or nested payloads never reach the browser.
+ * The caller's IP address is shown on member actions and sign-ins until it is
+ * cleared after 180 days (src/lib/jobs/data-retention.ts).
  * The same projection backs the CSV export, which is itself audited.
  */
 
@@ -54,6 +57,8 @@ export interface AuditEntry {
   resource_id: string | null;
   metadata: Record<string, string | number | boolean | null>;
   created_at: string;
+  /** Where a member's action came from; null for system rows, unknown addresses and after 180 days. */
+  ip: string | null;
 }
 
 export interface AuditQuery {
@@ -63,6 +68,8 @@ export interface AuditQuery {
   actor?: string;
   /** Exact action, or a prefix when it ends with '.' (e.g. "team."). */
   action?: string;
+  /** One exact address. */
+  ip?: string;
   from?: Date;
   to?: Date;
   /** at: the row's created_at as PostgreSQL text (microsecond precision). */
@@ -129,6 +136,9 @@ export function parseAuditQuery(params: URLSearchParams): AuditQuery {
   if (actor && !UUID.test(actor)) throw new AuditQueryError();
   const action = params.get('action') || undefined;
   if (action && !ACTION.test(action)) throw new AuditQueryError();
+  const ipRaw = params.get('ip') || undefined;
+  const ip = normalizeIp(ipRaw) ?? undefined;
+  if (ipRaw && !ip) throw new AuditQueryError();
   const from = parseDate(params.get('from'));
   const to = parseDate(params.get('to'));
   if (from && to && from > to) throw new AuditQueryError();
@@ -137,7 +147,7 @@ export function parseAuditQuery(params: URLSearchParams): AuditQuery {
   const limitRaw = params.get('limit');
   const limit = limitRaw === null ? AUDIT_PAGE_DEFAULT : Number(limitRaw);
   if (!Number.isInteger(limit) || limit < 1 || limit > AUDIT_PAGE_MAX) throw new AuditQueryError();
-  return { q, category, actor: actor?.toLowerCase(), action, from, to, cursor: cursorRaw ? decodeCursor(cursorRaw) : undefined, limit };
+  return { q, category, actor: actor?.toLowerCase(), action, ip, from, to, cursor: cursorRaw ? decodeCursor(cursorRaw) : undefined, limit };
 }
 
 /** A LIKE pattern matching `text` anywhere, with \, % and _ escaped. */
@@ -145,7 +155,7 @@ export function containsPattern(text: string): string {
   return `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 }
 
-type Row = { id: string; at_key: string; action: string; user_id: string | null; name: string | null; resource_id: string | null; metadata: unknown; created_at: Date };
+type Row = { id: string; at_key: string; action: string; user_id: string | null; name: string | null; resource_id: string | null; metadata: unknown; created_at: Date; ip: string | null };
 
 /** The filtered rows, newest first; every value is a bound parameter. */
 function auditRowsSql(tenant: TenantContext, query: AuditQuery, limit: number): Prisma.Sql {
@@ -155,7 +165,7 @@ function auditRowsSql(tenant: TenantContext, query: AuditQuery, limit: number): 
   const patterns = query.category ? AUDIT_CATEGORIES[query.category].map((p) => p.replace(/_/g, '\\_')) : null;
   // A category leaves actions to a more specific one, as categoryOf does (settings.billing is Billing).
   const excludes = query.category === 'settings' ? ['settings.billing%'] : null;
-  return Prisma.sql`SELECT a.id::text AS id,a.created_at::text AS at_key,a.action,a.user_id::text AS user_id,a.resource_id,a.metadata,a.created_at,
+  return Prisma.sql`SELECT a.id::text AS id,a.created_at::text AS at_key,a.action,a.user_id::text AS user_id,a.resource_id,a.metadata,a.created_at,host(a.ip) AS ip,
         pn.name
       FROM audit_logs a
       LEFT JOIN LATERAL (SELECT p.full_name AS name FROM profiles p WHERE p.user_id=a.user_id LIMIT 1) pn ON true
@@ -166,6 +176,7 @@ function auditRowsSql(tenant: TenantContext, query: AuditQuery, limit: number): 
         AND (${query.actor ?? null}::uuid IS NULL OR a.user_id=${query.actor ?? null}::uuid)
         AND (${exact}::text IS NULL OR a.action=${exact})
         AND (${prefix}::text IS NULL OR a.action LIKE ${prefix})
+        AND (${query.ip ?? null}::inet IS NULL OR a.ip=${query.ip ?? null}::inet)
         AND (${query.from ?? null}::timestamptz IS NULL OR a.created_at>=${query.from ?? null})
         AND (${query.to ?? null}::timestamptz IS NULL OR a.created_at<=${query.to ?? null})
         AND (${query.cursor?.at ?? null}::text IS NULL
@@ -180,6 +191,7 @@ const toEntry = (row: Row): AuditEntry => ({
   resource_id: safeResourceId(row.resource_id),
   metadata: safeMetadata(row.metadata),
   created_at: row.created_at.toISOString(),
+  ip: row.ip,
 });
 
 export async function listAuditLog(
@@ -223,7 +235,7 @@ export async function exportAuditLogCsv(
     const entries = rows.slice(0, AUDIT_EXPORT_MAX).map(toEntry);
     const tz = await workspaceTimezone(tx, tenant.accountId);
     const lines = [
-      ['time', 'member', 'action', 'category', 'resource', 'details'].map(csvCell).join(','),
+      ['time', 'member', 'action', 'category', 'resource', 'details', 'ip'].map(csvCell).join(','),
       ...entries.map((e) => [
         toZonedIso(e.created_at, tz),
         e.actor ? e.actor.name ?? e.actor.user_id : 'system',
@@ -231,11 +243,12 @@ export async function exportAuditLogCsv(
         categoryOf(e.action) ?? '',
         e.resource_id ?? '',
         Object.entries(e.metadata).map(([k, v]) => `${k}=${v === null ? '' : String(v)}`).join('; '),
+        e.ip ?? '',
       ].map(csvCell).join(',')),
     ];
     await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
       VALUES(${tenant.accountId}::uuid,${tenant.userId ?? null}::uuid,'audit_log.exported',${tenant.accountId},
-        ${JSON.stringify({ rows: entries.length, truncated, category: query.category ?? null, searched: Boolean(query.q) })}::jsonb)`;
+        ${JSON.stringify({ rows: entries.length, truncated, category: query.category ?? null, searched: Boolean(query.q), ip_filter: Boolean(query.ip) })}::jsonb)`;
     return { csv: `${lines.join('\r\n')}\r\n`, rows: entries.length, truncated };
   });
 }

@@ -3193,6 +3193,7 @@
       "exportedTruncated": "Les {count} premiers événements ont été exportés. Affinez les filtres pour exporter le reste.",
       "exportFailed": "Impossible d’exporter le journal d’audit.",
       "search": "Rechercher des événements",
+      "ip": "Adresse IP",
       "person": "Filtrer par personne",
       "everyone": "Tout le monde",
       "categories": "Catégories",

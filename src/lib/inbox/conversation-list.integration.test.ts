@@ -21,7 +21,7 @@ if (appUrl) process.env.DATABASE_URL = appUrl;
 const accountA = randomUUID(), accountB = randomUUID();
 const ownerA = randomUUID(), agentA = randomUUID(), viewerA = randomUUID(), ownerB = randomUUID();
 const users = [ownerA, agentA, viewerA, ownerB];
-type Actor = Required<TenantContext>;
+type Actor = Required<Omit<TenantContext, 'clientIp'>>;
 const asOwner: Actor = { accountId: accountA, userId: ownerA, role: 'owner' };
 const asAgent: Actor = { accountId: accountA, userId: agentA, role: 'agent' };
 const asB: Actor = { accountId: accountB, userId: ownerB, role: 'owner' };

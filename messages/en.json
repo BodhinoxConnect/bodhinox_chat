@@ -22695,6 +22695,7 @@
       "exportedTruncated": "The first {count} events were exported. Narrow the filters to export the rest.",
       "exportFailed": "Could not export the audit log.",
       "search": "Search events",
+      "ip": "IP address",
       "person": "Filter by person",
       "everyone": "Everyone",
       "categories": "Categories",

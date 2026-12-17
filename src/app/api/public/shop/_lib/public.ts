@@ -15,6 +15,7 @@
  * - Responses are code-only and never cached; logs carry no token, address or
  *   customer input.
  */
+import { requestIpKey } from '@/lib/auth/request-ip';
 import { NextResponse } from 'next/server';
 import { assertOrigin } from '@/lib/auth/csrf';
 import { AuthError } from '@/lib/auth/errors';
@@ -62,11 +63,8 @@ export function tooMany(): NextResponse {
   return json({ code: 'too_many' }, 429);
 }
 
-/** Rightmost x-forwarded-for hop (the edge's view of the client), as the booking pages do. */
-export function clientIp(request: Request): string {
-  const forwarded = request.headers.get('x-forwarded-for')?.split(',').map((hop) => hop.trim()).filter(Boolean).at(-1);
-  return (forwarded || request.headers.get('x-real-ip')?.trim() || 'unknown').slice(0, 64);
-}
+/** Client IP for the per-IP limits (src/lib/auth/request-ip.ts), or 'unknown'. */
+export const clientIp = (request: Request): string => requestIpKey(request);
 
 export async function burstAllowed(scope: keyof typeof SHOP_BURST, request: Request): Promise<boolean> {
   return (await checkRateLimit(`shop:${scope}:${clientIp(request)}`, SHOP_BURST[scope])).success;

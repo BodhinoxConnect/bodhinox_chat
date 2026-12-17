@@ -32,16 +32,28 @@ interface Entry {
   resource_id: string | null;
   metadata: Record<string, string | number | boolean | null>;
   created_at: string;
+  ip: string | null;
 }
 interface Page { entries: Entry[]; next_cursor: string | null; actions?: string[] }
 interface Member { user_id: string; full_name: string; email: string | null }
-export interface AuditFilters { q: string; category: string; actor: string; action: string; from: string; to: string }
+export interface AuditFilters { q: string; category: string; actor: string; action: string; ip: string; from: string; to: string }
 
 /** The category chips, in the prototype's order; '' is All. Ids match the server's AUDIT_CATEGORIES. */
 export const AUDIT_CHIPS = ["", "team", "channels", "billing", "security", "integrations", "settings"] as const;
-const EMPTY: AuditFilters = { q: "", category: "", actor: "", action: "", from: "", to: "" };
+const EMPTY: AuditFilters = { q: "", category: "", actor: "", action: "", ip: "", from: "", to: "" };
 /** The "any" choice of a filter menu (an empty filter). */
 const ANY = "__any__";
+
+/** A complete IPv4 or IPv6 address (pure): a half-typed one is not sent, so it never causes a refusal. */
+export function isIpText(value: string): boolean {
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(value)) return value.split(".").every((n) => Number(n) <= 255 && String(Number(n)) === n);
+  if (!/^[0-9a-f:.]*:[0-9a-f:.]*:[0-9a-f:.]*$/i.test(value)) return false;
+  try {
+    return Boolean(new URL(`http://[${value}]`));
+  } catch {
+    return false;
+  }
+}
 
 /** Query string for the list or the export (pure). */
 export function auditQuery(filters: AuditFilters, cursor: string | null): string {
@@ -50,6 +62,7 @@ export function auditQuery(filters: AuditFilters, cursor: string | null): string
   if (filters.category) params.set("category", filters.category);
   if (filters.actor) params.set("actor", filters.actor);
   if (filters.action) params.set("action", filters.action);
+  if (isIpText(filters.ip.trim())) params.set("ip", filters.ip.trim());
   // Date inputs are local calendar days; send the whole day.
   if (filters.from) params.set("from", new Date(`${filters.from}T00:00:00`).toISOString());
   if (filters.to) params.set("to", new Date(`${filters.to}T23:59:59.999`).toISOString());
@@ -73,9 +86,9 @@ export function AuditLogTable({ canView }: { canView: boolean }) {
 
   // Typing filters after a short pause; chips and selects apply at once.
   useEffect(() => {
-    const id = window.setTimeout(() => setQuery(filters), filters.q === query.q ? 0 : 300);
+    const id = window.setTimeout(() => setQuery(filters), filters.q === query.q && filters.ip === query.ip ? 0 : 300);
     return () => window.clearTimeout(id);
-  }, [filters, query.q]);
+  }, [filters, query.q, query.ip]);
 
   // Only the latest request may update the list (a slower answer for an older search is dropped).
   const latest = useRef(0);
@@ -164,7 +177,7 @@ export function AuditLogTable({ canView }: { canView: boolean }) {
         <div className="shrink-0">{exportButton}</div>
       </div>
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)]">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)_minmax(0,12rem)]">
         <label className="relative block min-w-0">
           <span className="sr-only">{tr("search")}</span>
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
@@ -179,6 +192,8 @@ export function AuditLogTable({ canView }: { canView: boolean }) {
             {members.map((m) => <SelectItem key={m.user_id} value={m.user_id}>{m.full_name || m.email || m.user_id}</SelectItem>)}
           </SelectContent>
         </Select>
+        <Input inputMode="text" value={filters.ip} maxLength={45} placeholder={tr("ip")} aria-label={tr("ip")} autoComplete="off" spellCheck={false}
+          onChange={(e) => set("ip", e.target.value)} className="bg-card font-mono" />
       </div>
 
       <div className="flex flex-wrap gap-1.5" role="group" aria-label={tr("categories")}>
@@ -240,6 +255,7 @@ export function AuditLogTable({ canView }: { canView: boolean }) {
                 <div className="min-w-0 text-xs sm:text-right">
                   <p className="truncate text-foreground">{entry.actor ? entry.actor.name || t("formerMember") : t("system")}</p>
                   <p className="text-muted-foreground">{format.dateTime(new Date(entry.created_at), { dateStyle: "medium", timeStyle: "short" })}</p>
+                  {entry.ip && <p className="font-mono break-all text-muted-foreground" dir="ltr">{entry.ip}</p>}
                 </div>
               </li>
             ))}

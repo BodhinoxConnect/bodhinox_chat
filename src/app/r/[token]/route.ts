@@ -5,6 +5,7 @@
 // get a plain 404. Nothing about the token, the URL or the visitor is logged.
 
 import { NextResponse } from 'next/server';
+import { requestIp, requestIpKey } from '@/lib/auth/request-ip';
 import { clickDestination, recordClick } from '@/lib/broadcasts/clicks';
 import { flowClickDestination, recordFlowClick } from '@/lib/flows/link-tracking';
 import { checkRateLimit } from '@/lib/rate-limit';
@@ -18,10 +19,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ toke
   const { token } = await params;
   if (token === TEST_CLICK_TOKEN)
     return new NextResponse('This is a test message link. Real recipients are taken to the campaign page and their clicks are counted.', { status: 200, headers: { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain; charset=utf-8' } });
-  const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || null;
+  const ip = requestIp(request);
   try {
     // Repeated hits still redirect, but only a bounded number are recorded.
-    const record = (await checkRateLimit(`click:${token}:${ip ?? 'unknown'}`, CLICK_RECORD_LIMIT)).success;
+    const record = (await checkRateLimit(`click:${token}:${requestIpKey(request, 'first')}`, CLICK_RECORD_LIMIT)).success;
     const destination = (record ? await recordClick(token, ip) : await clickDestination(token))
       ?? (record ? await recordFlowClick(token) : await flowClickDestination(token));
     if (!destination) return new NextResponse('Link not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });

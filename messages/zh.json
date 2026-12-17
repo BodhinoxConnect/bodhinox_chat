@@ -3193,6 +3193,7 @@
       "exportedTruncated": "已导出前 {count} 个事件。请缩小筛选范围以导出其余部分。",
       "exportFailed": "无法导出审计日志。",
       "search": "搜索事件",
+      "ip": "IP 地址",
       "person": "按人员筛选",
       "everyone": "所有人",
       "categories": "类别",

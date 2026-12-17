@@ -6,6 +6,7 @@ import {
 } from '@/lib/auth/session';
 import { cookieNames } from '@/lib/auth/cookies';
 import { AuthError } from '@/lib/auth/errors';
+import { requestIpKey } from '@/lib/auth/request-ip';
 import { postLoginPath } from '@/lib/auth/callback';
 import { checkLocalRateLimit } from '@/lib/rate-limit';
 import { webchatEnabled } from '@/lib/webchat/config';
@@ -16,11 +17,6 @@ import { isStaging } from '@/lib/runtime/app-env';
 /** Public shop page views per client IP per minute (in memory, best effort). */
 const STORE_PAGE_BURST = { limit: 240, windowMs: 60_000 };
 
-/** Rightmost x-forwarded-for hop (the edge's view of the client), as the public APIs do. */
-function proxyClientIp(request: NextRequest): string {
-  const forwarded = request.headers.get('x-forwarded-for')?.split(',').map((hop) => hop.trim()).filter(Boolean).at(-1);
-  return (forwarded || request.headers.get('x-real-ip')?.trim() || 'unknown').slice(0, 64);
-}
 const protectedPaths = [
   '/dashboard',
   '/analytics',
@@ -112,7 +108,7 @@ export async function proxy(request: NextRequest) {
   // budget per client IP keeps one visitor from hammering the catalogue (per process:
   // a database write per anonymous page view is not worth it for a best-effort burst).
   if (pathname.startsWith('/s/')) {
-    if (!checkLocalRateLimit(`store:page:${proxyClientIp(request)}`, STORE_PAGE_BURST).success)
+    if (!checkLocalRateLimit(`store:page:${requestIpKey(request)}`, STORE_PAGE_BURST).success)
       return new NextResponse('Too many requests', { status: 429, headers: { 'Retry-After': '60', 'Cache-Control': 'no-store' } });
     return response;
   }

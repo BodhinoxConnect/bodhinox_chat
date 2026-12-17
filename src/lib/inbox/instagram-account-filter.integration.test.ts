@@ -25,8 +25,8 @@ if (appUrl) process.env.DATABASE_URL = appUrl;
 
 const accountA = randomUUID(), accountB = randomUUID();
 const ownerA = randomUUID(), ownerB = randomUUID();
-const asA: Required<TenantContext> = { accountId: accountA, userId: ownerA, role: 'owner' };
-const asB: Required<TenantContext> = { accountId: accountB, userId: ownerB, role: 'owner' };
+const asA: Required<Omit<TenantContext, 'clientIp'>> = { accountId: accountA, userId: ownerA, role: 'owner' };
+const asB: Required<Omit<TenantContext, 'clientIp'>> = { accountId: accountB, userId: ownerB, role: 'owner' };
 const seed = String(Date.now()).slice(-9);
 
 let owner: pg.Client;
@@ -35,7 +35,7 @@ let onA1 = '', onA2 = '', waA = '', onB = '';
 
 /** The query of a URL, as the browser sends it (so the ?ig_account= parsing is part of the test). */
 const query = (params: Record<string, string>): InboxListQuery => parseListQuery(new URLSearchParams(params));
-const ids = async (actor: Required<TenantContext>, q: InboxListQuery) =>
+const ids = async (actor: Required<Omit<TenantContext, 'clientIp'>>, q: InboxListQuery) =>
   (await listInboxConversations(actor, q, { limit: 100 })).conversations.map((row) => row.id).sort();
 
 describe.skipIf(!ownerUrl || !appUrl)('Instagram account filter on PostgreSQL', { timeout: 120_000 }, () => {
@@ -109,7 +109,7 @@ describe.skipIf(!ownerUrl || !appUrl)('Instagram account filter on PostgreSQL', 
   });
 
   it('message search narrows by account inside the workspace only', async () => {
-    const search = (actor: Required<TenantContext>, instagramAccountId: string) => withTenant(actor, (tx) =>
+    const search = (actor: Required<Omit<TenantContext, 'clientIp'>>, instagramAccountId: string) => withTenant(actor, (tx) =>
       searchInboxMessages(tx, actor, { query: 'refund', filters: { instagramAccountId }, limit: 20 }));
     expect((await search(asA, igA1)).results.map((r) => r.conversation_id)).toEqual([onA1]);
     expect((await search(asA, igB)).results).toEqual([]);
