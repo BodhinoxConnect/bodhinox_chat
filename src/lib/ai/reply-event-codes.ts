@@ -20,6 +20,8 @@ export const REPLY_EVENT_REASONS = {
     'phone_app_reply',
     // v1.5-b: a voice note with no clear words, or whose text did not arrive in time (AI_VOICE_REPLIES_ENABLED).
     'voice_unreadable',
+    // v1.5-b: the customer typed something before the voice note was written out, so only that message got a turn.
+    'voice_superseded',
   ],
   error: ['dispatch_failed'],
 } as const satisfies Record<ReplyEventOutcome, readonly string[]>

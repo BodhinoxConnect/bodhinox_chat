@@ -4,6 +4,7 @@
 import { Prisma } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { pauseActive } from '@/lib/inbox/pause-state';
 import { conversationLaneKey } from '@/lib/jobs/lanes';
 import { logAiEvent } from '../log';
 import {
@@ -74,7 +75,7 @@ export async function enqueueTranscriptionForInbound(accountId: string, messageI
 /**
  * The inbound 'voice_followup' stage (v1.5-b): queues the transcript and, in the same transaction, the job that lets the
  * keyword rules and the AI answer it. True when the follow-up will decide this note; false leaves it as an unreadable one:
- * transcripts are off, there is no audio, or a person already has the chat (no bot would answer). The follow-up runs as soon
+ * transcripts are off, there is no audio, a person already has the chat, or its bot is paused (no bot would answer). The follow-up runs as soon
  * as the transcript is finished, and at the deadline in any case. Never throws; a failure is logged by code.
  */
 export async function enqueueVoiceFollowUp(input: VoiceFollowUpPayload & { accountId: string }): Promise<boolean> {
@@ -84,9 +85,10 @@ export async function enqueueVoiceFollowUp(input: VoiceFollowUpPayload & { accou
     if (!transcribeOffered()) return false;
     return await withTenant({ accountId, role: 'owner' }, async (tx) => {
       if (!await transcriptsAvailable(tx, accountId)) return false;
-      const taken = await tx.$queryRaw<unknown[]>`SELECT 1 FROM conversations
-        WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid AND assigned_agent_id IS NOT NULL`;
-      if (taken.length) return false;
+      const [chat] = await tx.$queryRaw<{ assigned: boolean; bot_paused: boolean; bot_paused_until: Date | null }[]>`
+        SELECT assigned_agent_id IS NOT NULL AS assigned, bot_paused, bot_paused_until FROM conversations
+        WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid`;
+      if (chat?.assigned || pauseActive(chat)) return false;
       const queued = await enqueueTranscriptionTx(tx, { accountId, messageId, requestedBy: null });
       if (queued !== 'queued' && queued !== 'exists') return false;
       // The lock serialises this with finishTranscript, so a transcript finishing right now is never missed.

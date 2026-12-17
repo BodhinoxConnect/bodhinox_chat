@@ -8116,7 +8116,8 @@
         "not_configured": "A IA ainda não está configurada (sem modelo ou chave)",
         "phone_app_number": "As respostas com IA estão desligadas nos números também usados no app WhatsApp Business do celular",
         "phone_app_reply": "Ignorado: você respondeu este chat pelo app WhatsApp Business do celular",
-        "voice_unreadable": "A mensagem de voz não tinha palavras claras, então ficou para uma pessoa"
+        "voice_unreadable": "A mensagem de voz não tinha palavras claras, então ficou para uma pessoa",
+        "voice_superseded": "A mensagem de voz não foi respondida separadamente: o cliente escreveu algo antes de ela ser transcrita"
       },
       "unknownReason": "Outro ({code})",
       "detailTitle": "Detalhes da atividade",

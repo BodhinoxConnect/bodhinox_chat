@@ -149,6 +149,9 @@ describe.skipIf(!fixtureDatabaseUrls())('voice notes answered by the bots (real 
       const taken = await chat()
       await assign(taken)
       expect(await followUpOf(await receive(taken))).toBeUndefined()
+      const paused = await chat()
+      await q('UPDATE conversations SET bot_paused=true WHERE id=$1', [paused.conversationId])
+      expect(await followUpOf(await receive(paused))).toBeUndefined()
     })
   })
 
@@ -247,6 +250,7 @@ describe.skipIf(!fixtureDatabaseUrls())('voice notes answered by the bots (real 
       await bursts(c)
       expect(await runsOf(c)).toEqual([])
       expect(sends).toHaveLength(1)
+      expect(await reasons(c)).toContain('voice_superseded')
     })
   })
 
@@ -309,6 +313,42 @@ describe.skipIf(!fixtureDatabaseUrls())('voice notes answered by the bots (real 
       expect((await state(note)).assigned_agent_id).toBe(t.a.users.agent.userId)
     })
 
+    it.each<[string, string, boolean, object]>([['has no words', '...', true, {}], ['reaches an agent without the choice', 'I need a refund.', false, { keywords_any: ['refund'] }]])(
+      'a note that %s goes to a person, also when the AI answered an earlier text meanwhile', async (_name, text, choice, conditions) => {
+        await updateAgent(admin(), agentId, { answer_voice_notes: choice })
+        const c = await chat()
+        await receive(c, 'Do you ship to Iceland?')
+        const note = await receive(c)
+        await bursts(c)
+        expect(sends).toHaveLength(1)
+        expect((await state(c)).lifecycle_state).toBe('bot')
+        await rule(conditions)
+        await closed()
+        await speak(note, text)
+        expect((await state(c))).toEqual({ assigned_agent_id: t.a.users.agent.userId, lifecycle_state: 'assigned' })
+        expect(sends.slice(1)).toEqual(['We are away.'])
+      })
+
+    it('a sensitive question goes to staff as if typed, also when no agent answers voice notes', async () => {
+      await updateAgent(admin(), agentId, { answer_voice_notes: false })
+      await q('UPDATE ai_workspace_settings SET route_to_staff_enabled=true WHERE account_id=$1', [t.a.accountId])
+      const note = await receive(await chat())
+      await speak(note, 'Can I take this medicine while pregnant?')
+      await followUp(note)
+      expect((await q('SELECT bot_paused FROM conversations WHERE id=$1', [note.conversationId]))[0].bot_paused).toBe(true)
+      expect(await q("SELECT 1 FROM ai_suggestions WHERE conversation_id=$1 AND kind='route_to_staff'", [note.conversationId])).toHaveLength(1)
+      expect(sends).toEqual([])
+    })
+
+    it('a left-over log checkpoint of an unreadable note does not keep the chat from being routed', async () => {
+      const note = await receive(await chat())
+      await rule({})
+      await finish(note, '...')
+      await q("INSERT INTO inbound_action_steps(account_id,message_id,stage) VALUES($1,$2,'ai_media_skip')", [t.a.accountId, note.messageId])
+      await expect(followUp(note)).rejects.toMatchObject({ name: 'UncertainDispatchError' })
+      expect((await state(note)).assigned_agent_id).toBe(t.a.users.agent.userId)
+    })
+
     it('without a text at the deadline the chat goes to a person and the away message goes once', async () => {
       await closed()
       const note = await receive(await chat())
@@ -360,13 +400,15 @@ describe.skipIf(!fixtureDatabaseUrls())('voice notes answered by the bots (real 
       await expect(withTenant(t.a.users.owner.context, (tx) => tx.$executeRaw(Prisma.sql`UPDATE message_transcripts SET for_ai_reply=true`), getPrisma())).rejects.toThrow(/permission denied/)
     })
 
-    it('a note the customer deleted is not answered', async () => {
+    it('a note the customer deleted is not answered, and its chat is still routed', async () => {
+      await q(`INSERT INTO routing_rules(account_id,name,assign_to) VALUES($1,'All',$2)`, [t.a.accountId, JSON.stringify({ mode: 'member', user_id: t.a.users.agent.userId })])
       const note = await receive(await chat())
       await finish(note, 'zebra')
       await q('UPDATE messages SET deleted_by_customer_at=now() WHERE id=$1', [note.messageId])
       await followUp(note)
       await untouched(note)
       expect(await reasons(note)).toEqual([])
+      expect((await state(note)).assigned_agent_id).toBe(t.a.users.agent.userId)
     })
   })
 })

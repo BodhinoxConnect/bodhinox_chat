@@ -8116,7 +8116,8 @@
         "not_configured": "AI가 아직 설정되지 않음(모델 또는 키 없음)",
         "phone_app_number": "WhatsApp Business 휴대폰 앱에서도 사용하는 번호에서는 AI 답장이 꺼져 있음",
         "phone_app_reply": "건너뜀: WhatsApp Business 휴대폰 앱에서 이 채팅에 답장했습니다",
-        "voice_unreadable": "음성 메시지에 알아들을 수 있는 말이 없어 담당자에게 남겼습니다"
+        "voice_unreadable": "음성 메시지에 알아들을 수 있는 말이 없어 담당자에게 남겼습니다",
+        "voice_superseded": "음성 메시지에 따로 답하지 않았습니다: 텍스트로 옮겨지기 전에 고객이 다른 메시지를 입력했습니다"
       },
       "unknownReason": "기타({code})",
       "detailTitle": "활동 세부 정보",

@@ -300,6 +300,19 @@ describe.skipIf(!fixtureDatabaseUrls())('chat links that assign on PostgreSQL', 
         await asked.finish();
         expect(await owner(c)).toEqual(given('admin'));
         expect(await mark(asked.messageId)).toEqual(UNTOUCHED);
+
+        // A voice note counts by its spoken words, only with the switch of v1.5-b on.
+        const spoken = await chat();
+        await say(spoken, 'hello', link.code);
+        const [{ id: messageId }] = await q<{ id: string }>(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,message_id)
+          VALUES($1,$2,'customer','audio',$3) RETURNING id`, [a.accountId, spoken.conversationId, `wamid.${randomUUID()}`]);
+        await q("INSERT INTO message_transcripts(account_id,message_id,status,text) VALUES($1,$2,'ready','Your wholesale prices, please.')", [a.accountId, messageId]);
+        const ended = () => applyInboundLifecycle({ accountId: a.accountId, ...spoken, messageId, text: '', aiTurn: 'ended' });
+        vi.stubEnv('AI_VOICE_REPLIES_ENABLED', 'true');
+        expect(await ended()).toMatchObject({ routedTo: id('admin'), ruleId: words.id });
+        await q('UPDATE conversations SET assigned_agent_id=NULL WHERE id=$1', [spoken.conversationId]);
+        vi.stubEnv('AI_VOICE_REPLIES_ENABLED', '');
+        expect(await ended()).toMatchObject({ ruleId });
       } finally {
         await q('DELETE FROM member_presence WHERE account_id=$1 AND user_id=$2', [a.accountId, id('agent')]);
         await deleteRoutingRule(a.users.admin.context, words.id);

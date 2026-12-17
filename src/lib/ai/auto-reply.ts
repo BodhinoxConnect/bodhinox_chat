@@ -783,12 +783,12 @@ export const autoReplyOn = (config: AiConfig, channel: unknown): boolean =>
 /**
  * A photo, voice note, video, document or location the agent cannot read,
  * in a conversation it would otherwise answer: one 'skipped / media_only'
- * ('voice_unreadable' for a voice note without clear words, v1.5-b) activity-log row, so the owner can see why the AI stayed quiet. Nothing is
+ * ('voice_unreadable' for a voice note without clear words, 'voice_superseded' for one a newer text replaced, v1.5-b) activity-log row, so the owner can see why the AI stayed quiet. Nothing is
  * sent and nothing is handed off (the inbox lifecycle already queues the
  * conversation for a person). Best-effort: never throws, logs reason codes only.
  */
 export async function recordUnreadableInbound(args: Pick<DispatchArgs, 'accountId' | 'conversationId' | 'contactId' | 'configOwnerUserId' | 'inboundMessageId'>,
-  reason: 'media_only' | 'voice_unreadable' = 'media_only'): Promise<void> {
+  reason: 'media_only' | 'voice_unreadable' | 'voice_superseded' = 'media_only'): Promise<void> {
   const { accountId, conversationId, contactId, configOwnerUserId, inboundMessageId } = args
   try {
     const db = databaseAdmin({ accountId, userId: configOwnerUserId, role: 'owner' })

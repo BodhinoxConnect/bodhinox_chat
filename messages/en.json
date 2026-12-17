@@ -8116,7 +8116,8 @@
         "not_configured": "AI is not set up yet (no model or key)",
         "phone_app_number": "AI replies are off on numbers also used in the WhatsApp Business phone app",
         "phone_app_reply": "Skipped: you answered this chat from the WhatsApp Business phone app",
-        "voice_unreadable": "Voice note had no clear words, so it was left for a person"
+        "voice_unreadable": "Voice note had no clear words, so it was left for a person",
+        "voice_superseded": "Voice note was not answered by itself: the customer typed something before it was written out"
       },
       "unknownReason": "Other ({code})",
       "detailTitle": "Activity details",
