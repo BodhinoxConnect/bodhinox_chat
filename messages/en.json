@@ -2443,6 +2443,17 @@
         "lists": "Lists",
         "tasks": "Tasks"
       }
+    },
+    "shopStats": {
+      "paidOrders": "Paid orders",
+      "netSpend": "Net spend",
+      "averageOrder": "Average order",
+      "firstOrder": "First order",
+      "lastOrder": "Last order",
+      "betweenOrders": "Time between orders",
+      "aboutDays": "{days, plural, =0 {Less than a day} one {About # day} other {About # days}}",
+      "topCategories": "Top categories",
+      "capped": "Figures cover the newest {count, number} paid orders."
     }
   },
   "Pipelines": {

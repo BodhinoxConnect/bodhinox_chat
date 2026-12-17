@@ -2443,6 +2443,17 @@
         "lists": "목록",
         "tasks": "작업"
       }
+    },
+    "shopStats": {
+      "paidOrders": "결제된 주문",
+      "netSpend": "순 지출",
+      "averageOrder": "평균 주문 금액",
+      "firstOrder": "첫 주문",
+      "lastOrder": "마지막 주문",
+      "betweenOrders": "주문 간격",
+      "aboutDays": "{days, plural, =0 {하루 미만} other {약 #일}}",
+      "topCategories": "주요 카테고리",
+      "capped": "최근 결제된 주문 {count, number}건 기준입니다."
     }
   },
   "Pipelines": {

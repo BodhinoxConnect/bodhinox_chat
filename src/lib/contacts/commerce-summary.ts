@@ -7,12 +7,16 @@
 // a viewer gets deals only, and orders/payments come back null so the UI hides
 // those blocks instead of showing a misleading zero.
 //
+// shop_stats (v1.4-h) adds the contact's shop figures behind
+// CONTACT_SHOP_STATS_ENABLED; null for a viewer and while the switch is off.
+//
 // A payment belongs to the contact through its order, its payment link or its
 // appointment (customer_payments has no contact column).
 import { Prisma } from '@prisma/client';
 
 import { hasMinRole } from '@/lib/auth/roles';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { contactShopStatsEnabled, SHOP_STATS_MAX_ORDERS, SHOP_STATS_TOP_CATEGORIES } from './shop-stats-config';
 
 export const SUMMARY_LIMIT = 3;
 export const PAYMENTS_PAGE_SIZE = 10;
@@ -50,10 +54,38 @@ export interface Block<T> {
   count: number;
   items: T[];
 }
+export interface ShopStatsSpend {
+  currency: string;
+  orders: number;
+  /** Paid minus refunded. */
+  net_minor: number;
+  avg_minor: number;
+}
+export interface ShopStatsCategory {
+  id: string;
+  name: string;
+  units: number;
+}
+export interface ShopStats {
+  /** Counted paid orders, at most SHOP_STATS_MAX_ORDERS. */
+  orders: number;
+  /** The contact has more paid orders; every figure then covers the newest SHOP_STATS_MAX_ORDERS. */
+  capped: boolean;
+  first_order_at: string | null;
+  last_order_at: string | null;
+  /** Null with fewer than two orders. */
+  avg_days_between: number | null;
+  /** One row per currency, never summed across them. */
+  spend: ShopStatsSpend[];
+  /** Most bought by units; our own shop products only (other items have no category). */
+  categories: ShopStatsCategory[];
+}
 export interface ContactCommerceSummary {
   orders: Block<SummaryOrder> | null;
   payments: Block<SummaryPayment> | null;
   deals: Block<SummaryDeal>;
+  /** Null for a viewer and while CONTACT_SHOP_STATS_ENABLED is off. */
+  shop_stats: ShopStats | null;
 }
 
 const canSeeCommerce = (ctx: TenantContext) => !!ctx.role && hasMinRole(ctx.role, 'agent');
@@ -83,7 +115,61 @@ async function contactExists(tx: TenantTransaction, accountId: string, contactId
   return rows.length > 0;
 }
 
-/** Newest few orders, payments and deals with their counts, in one statement. Null when the contact is not in this workspace. */
+interface ShopStatsRow {
+  scanned: number; orders: number; first_at: Date | null; last_at: Date | null;
+  spend: { currency: string; orders: number; net_minor: string }[]; categories: ShopStatsCategory[];
+}
+
+/** The statement's row as the API answers it. */
+export function shapeShopStats(row: ShopStatsRow): ShopStats {
+  const days = row.first_at && row.last_at ? (row.last_at.getTime() - row.first_at.getTime()) / 86_400_000 : 0;
+  return {
+    orders: row.orders,
+    capped: row.scanned > SHOP_STATS_MAX_ORDERS,
+    first_order_at: row.first_at ? iso(row.first_at) : null,
+    last_order_at: row.last_at ? iso(row.last_at) : null,
+    avg_days_between: row.orders >= 2 ? Math.round(days / (row.orders - 1)) : null,
+    spend: row.spend.map((s) => {
+      const net = Number(s.net_minor);
+      return { currency: s.currency, orders: s.orders, net_minor: net, avg_minor: Math.round(net / s.orders) };
+    }),
+    categories: row.categories,
+  };
+}
+
+// Which orders count, and their net amount, must stay the same as countedOrders and shop_spend in
+// src/lib/audience/filter.ts, so a contact's figures agree with the audience filters.
+async function shopStatsTx(tx: TenantTransaction, a: string, contactId: string): Promise<ShopStats> {
+  const [row] = await tx.$queryRaw<ShopStatsRow[]>`
+    WITH counted AS MATERIALIZED (
+      SELECT o.id, o.currency, o.created_at,
+        GREATEST(COALESCE(o.total_minor, o.subtotal_minor) - o.amount_refunded_minor, 0) AS net
+      FROM orders o
+      WHERE o.account_id=${a}::uuid AND o.contact_id=${contactId}::uuid
+        AND o.paid_at IS NOT NULL AND o.status NOT IN ('cancelled','expired')
+      ORDER BY o.created_at DESC, o.id DESC LIMIT ${SHOP_STATS_MAX_ORDERS + 1}),
+    kept AS MATERIALIZED (
+      SELECT * FROM counted ORDER BY created_at DESC, id DESC LIMIT ${SHOP_STATS_MAX_ORDERS})
+    SELECT (SELECT count(*) FROM counted)::int AS scanned,
+      (SELECT count(*) FROM kept)::int AS orders,
+      (SELECT min(created_at) FROM kept) AS first_at,
+      (SELECT max(created_at) FROM kept) AS last_at,
+      (SELECT COALESCE(json_agg(x), '[]'::json) FROM (
+        SELECT currency, count(*)::int AS orders, sum(net)::text AS net_minor
+        FROM kept GROUP BY currency ORDER BY count(*) DESC, currency) x) AS spend,
+      (SELECT COALESCE(json_agg(x), '[]'::json) FROM (
+        SELECT cat.id::text AS id, cat.name, sum(i.quantity)::int AS units
+        FROM kept k
+        JOIN order_items i ON i.account_id=${a}::uuid AND i.order_id=k.id AND NOT i.is_gift
+        JOIN shop_variants v ON v.account_id=i.account_id AND v.id=i.variant_id
+        JOIN shop_products p ON p.account_id=v.account_id AND p.id=v.product_id
+        JOIN shop_categories cat ON cat.account_id=p.account_id AND cat.id=p.category_id
+        GROUP BY cat.id, cat.name
+        ORDER BY sum(i.quantity) DESC, cat.name, cat.id LIMIT ${SHOP_STATS_TOP_CATEGORIES}) x) AS categories`;
+  return shapeShopStats(row);
+}
+
+/** Newest few orders, payments and deals with their counts, in one statement; the shop figures add a second when switched on. Null when the contact is not in this workspace. */
 export async function contactCommerceSummary(ctx: TenantContext, contactId: string): Promise<ContactCommerceSummary | null> {
   const commerce = canSeeCommerce(ctx);
   const a = ctx.accountId;
@@ -121,6 +207,7 @@ export async function contactCommerceSummary(ctx: TenantContext, contactId: stri
         : null,
       payments: commerce ? { count: Number(row.payment_count), items: (row.payments ?? []).map(toPayment) } : null,
       deals: { count: Number(row.deal_count), items: row.deals.map((d) => ({ ...d, value: Number(d.value) })) },
+      shop_stats: commerce && contactShopStatsEnabled() ? await shopStatsTx(tx, a, contactId) : null,
     };
   });
 }

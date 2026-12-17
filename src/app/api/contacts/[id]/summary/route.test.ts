@@ -31,7 +31,7 @@ beforeEach(() => {
 describe('GET /api/contacts/[id]/summary', () => {
   it('answers any member with the tenant-scoped summary', async () => {
     mocks.getCurrentAccount.mockResolvedValue(ctx('viewer'));
-    mocks.summary.mockResolvedValue({ orders: null, payments: null, deals: { count: 0, items: [] } });
+    mocks.summary.mockResolvedValue({ orders: null, payments: null, deals: { count: 0, items: [] }, shop_stats: null });
     const res = await summaryGET(new Request('http://localhost/x'), params());
     expect(res.status).toBe(200);
     expect(mocks.summary).toHaveBeenCalledWith(

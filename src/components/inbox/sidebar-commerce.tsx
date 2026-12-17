@@ -8,6 +8,7 @@ import { orderRef } from '@/lib/commerce/order-state';
 import { isStoreOrderSource } from '@/lib/commerce/store-order';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import { CreditCard, Handshake, ShoppingBag, type LucideIcon } from 'lucide-react';
+import { ShopStatsBlock } from '@/components/contacts/shop-stats';
 import { PanelIcon } from '@/components/inbox/panel-icon';
 import type { PanelTone } from '@/components/inbox/panel-icon';
 import { PanelCard, PanelRow, PanelSeeAll, StatusPill, tidyMoney, type PillTone } from '@/components/inbox/panel-records';
@@ -27,7 +28,7 @@ const COUNT = 'bg-muted text-muted-foreground rounded-full px-1.5 text-[11px] fo
 
 function Section({ title, count, empty, seeAll, icon, tone, lead, children }: {
   title: string; count: number; empty: string; seeAll: string; icon: LucideIcon; tone: PanelTone;
-  /** Above the list (Deals: the lead stage picker). */
+  /** Above the list (Orders: the shop figures; Deals: the lead stage picker). */
   lead?: React.ReactNode;
   children: React.ReactNode;
 }) {
@@ -85,7 +86,7 @@ export function SidebarCommerce({ contactId, summary, stagePicker }: { contactId
   return (
     <>
       {summary.orders && (
-        <Section icon={ShoppingBag} tone="orange" title={t('orders')} count={summary.orders.count} empty={t('emptyOrders')} seeAll={`${profile}#ct-orders`}>
+        <Section icon={ShoppingBag} tone="orange" lead={<ShopStatsBlock stats={summary.shop_stats} />} title={t('orders')} count={summary.orders.count} empty={t('emptyOrders')} seeAll={`${profile}#ct-orders`}>
           {summary.orders.items.map((o) => (
             <PanelRow
               key={o.id}

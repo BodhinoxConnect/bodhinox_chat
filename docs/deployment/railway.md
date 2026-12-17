@@ -1583,3 +1583,9 @@ Sending limits per Instagram account (igp-b, `feat/igp-b`): six additive migrati
 - **Check after turning it on:** on a test account set public replies per post to 1 and comment twice from two accounts on one post of a flow with a public reply: the first comment gets the public reply and a DM, the second only the DM, and its run shows **Sending limit reached**. Clear the field afterwards.
 - **Very low DM limits:** waiting DMs try again every 10 minutes and expire when the comment is 7 days old, so a limit far below the number of comments means some people never get their DM.
 - **Rollback:** unset the variable on both services (saved limits stay and are ignored), or redeploy the previous release. Leave the migrations in place.
+
+Shop figures on the contact (v1.4-h, `feat/v1-4-h`): no migration, job, dependency or Meta permission. One new variable, `CONTACT_SHOP_STATS_ENABLED` (off).
+- **Behaviour change with the variable unset:** none a person can see. Opening a contact's profile makes one extra `GET /api/contacts/<id>/summary` request, which answers `shop_stats: null`.
+- **Variable:** `CONTACT_SHOP_STATS_ENABLED=true` (exactly) on Bodhinox-Web only; the worker does not read it. Read at run time: a restart is enough.
+- **Check after turning it on:** open a contact with paid orders as an agent. The inbox panel's **Orders** section and the profile's Orders card show the same paid orders and net spend, one amount per currency. A viewer sees neither.
+- **Rollback:** unset the variable.

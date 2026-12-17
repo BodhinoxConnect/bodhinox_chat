@@ -2443,6 +2443,17 @@
         "lists": "Listes",
         "tasks": "Tâches"
       }
+    },
+    "shopStats": {
+      "paidOrders": "Commandes payées",
+      "netSpend": "Dépenses nettes",
+      "averageOrder": "Commande moyenne",
+      "firstOrder": "Première commande",
+      "lastOrder": "Dernière commande",
+      "betweenOrders": "Délai entre les commandes",
+      "aboutDays": "{days, plural, =0 {Moins d’un jour} one {Environ # jour} other {Environ # jours}}",
+      "topCategories": "Catégories principales",
+      "capped": "Les chiffres portent sur les {count, number} commandes payées les plus récentes."
     }
   },
   "Settings": {
