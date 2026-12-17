@@ -9,6 +9,9 @@ describe('status webhook pricing', () => {
       .toEqual({ category: 'marketing', type: 'regular', billable: true });
     expect(statusPricing({ billable: false, pricing_model: 'PMP', type: 'FREE_ENTRY_POINT', category: 'Service' }))
       .toEqual({ category: 'service', type: 'free_entry_point', billable: false });
+    // Optimised marketing delivery (v1.4-e).
+    expect(statusPricing({ billable: true, pricing_model: 'PMP', type: 'regular', category: 'marketing_lite' }))
+      .toEqual({ category: 'marketing_lite', type: 'regular', billable: true });
   });
 
   it('stores nothing without a valid category, and drops odd values', () => {

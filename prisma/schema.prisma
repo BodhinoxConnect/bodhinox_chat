@@ -234,6 +234,8 @@ model messages {
   /// 20270212500000: deleted by the customer, or by the business in the WhatsApp Business app; the content is cleared.
   deleted_by_customer_at DateTime? @db.Timestamptz(6)
   deleted_in_phone_app_at DateTime? @db.Timestamptz(6)
+  /// 20270221400000: 'marketing_api' when sent through Meta's Marketing Messages endpoint; NULL otherwise.
+  send_route String?
   // 20270217500200: the partial index messages_outbound_log_idx (WHERE sender_type <> 'customer') is owned by the SQL.
   @@unique([account_id, id])
 }
@@ -297,6 +299,13 @@ model whatsapp_config {
   coexistence_sync_updated_at DateTime? @db.Timestamptz(6)
   /// 20270205000000: newest phone-app echo time on this number.
   phone_app_last_seen_at DateTime? @db.Timestamptz(6)
+  /// 20270221400000: Meta's optimised marketing delivery: the admin's choice, the account's onboarding state (Meta enum, NULL = not known) and the last refusal.
+  marketing_api_enabled Boolean  @default(false)
+  marketing_activity_sharing Boolean  @default(false)
+  marketing_api_status String?
+  marketing_api_status_at DateTime? @db.Timestamptz(6)
+  marketing_api_refused_at DateTime? @db.Timestamptz(6)
+  marketing_api_refused_code Int?
   @@unique([account_id, phone_number_id])
   @@unique([account_id, id])
 }
@@ -445,6 +454,8 @@ model broadcasts {
   awaiting_header_media_url String?
   /// 20270215700000: the template's header type at that time ('none' without one); cleared on release.
   awaiting_header_type String?
+  /// 20270221400000: 'marketing_api' once a message went through Meta's Marketing Messages endpoint; NULL otherwise.
+  send_route String?
   @@unique([account_id, id])
   @@unique([account_id, client_request_id], map: "broadcasts_account_client_request_id_key")
 }

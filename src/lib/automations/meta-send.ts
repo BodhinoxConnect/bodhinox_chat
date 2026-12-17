@@ -2,7 +2,8 @@ import { assertBotRepliesEnabled } from '@/lib/whatsapp/bot-pause'
 import { ConsentSuppressedError } from '@/lib/whatsapp/bot-pause-error'
 import { automatedConsentRefusal } from '@/lib/contacts/send-suppression'
 import { assertOutboundAllowed } from '@/lib/billing/suspension'
-import { sendTextMessage, sendTemplateMessage } from '@/lib/whatsapp/meta-api'
+import { markMessageRoute, sendTemplateRouted } from '@/lib/whatsapp/marketing-route'
+import { sendTextMessage, type MetaSendResult } from '@/lib/whatsapp/meta-api'
 import type { InteractiveMessagePayload } from '@/lib/whatsapp/interactive'
 import type { SendTimeParams } from '@/lib/whatsapp/template-send-builder'
 import { assertTemplateSendable, TemplateSendRefusedError } from '@/lib/whatsapp/template-send-params'
@@ -243,13 +244,13 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
       ? await resolveTemplateMediaParams(input.accountId, templateRow, input.messageParams)
       : undefined
 
-  const attempt = async (phone: string): Promise<string> => {
+  const attempt = async (phone: string): Promise<MetaSendResult> => {
     await assertMaySend(input)
     if (input.kind === 'template') {
       // A business-initiated template from a rule or flow can run for a whole audience: it shares the
       // number's bulk rate with campaigns (lib/whatsapp/send-pacing). Free-text replies are not paced.
       await paceBulkSend(input.accountId, config.phone_number_id)
-      const r = await sendTemplateMessage({
+      return sendTemplateRouted({
         phoneNumberId: config.phone_number_id,
         accessToken,
         to: phone,
@@ -258,16 +259,14 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
         params: input.params,
         template: templateRow ?? undefined,
         messageParams,
-      })
-      return r.messageId
+      }, { accountId: input.accountId, category: templateRow?.category })
     }
-    const r = await sendTextMessage({
+    return sendTextMessage({
       phoneNumberId: config.phone_number_id,
       accessToken,
       to: phone,
       text: input.text,
     })
-    return r.messageId
   }
 
   // Same phone-variant retry as /api/whatsapp/send — Meta sandbox and
@@ -276,10 +275,13 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
   const variants = sendTarget.isPhone ? phoneVariants(sanitized) : [sanitized]
   let workingPhone = sanitized
   let waMessageId = ''
+  let route: MetaSendResult['route']
   let lastError: unknown = null
   for (const v of variants) {
     try {
-      waMessageId = await attempt(v)
+      const sent = await attempt(v)
+      waMessageId = sent.messageId
+      route = sent.route
       workingPhone = v
       lastError = null
       break
@@ -326,6 +328,7 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
     // the send failed. The engine wraps this in a log line.
     throw new Error(t('send.dbInsertFailed', { message: msgErr.message }))
   }
+  if (route) await markMessageRoute(input.accountId, waMessageId)
 
   await db
     .from('conversations')

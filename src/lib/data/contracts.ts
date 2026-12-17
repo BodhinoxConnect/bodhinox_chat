@@ -170,6 +170,14 @@ const immutable = new Set([
   'pricing_category',
   'pricing_type',
   'pricing_billable',
+  // Written only by lib/whatsapp/marketing-route and the health sync (v1.4-e); readable, never set through the data client.
+  'send_route',
+  'marketing_api_enabled',
+  'marketing_activity_sharing',
+  'marketing_api_status',
+  'marketing_api_status_at',
+  'marketing_api_refused_at',
+  'marketing_api_refused_code',
   // Set only by crm_platform_demo_create; a demo workspace must never turn itself into a sending one.
   'is_demo',
   // Written only by the coexistence webhook worker (v1.1-c phone-app replies); readable, never set through the data client.

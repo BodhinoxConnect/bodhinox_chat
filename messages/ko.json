@@ -2785,7 +2785,9 @@
         "template_changed": "발송되지 않음: 검토 중에 이 템플릿이 변경되었거나 혜택 기간이 끝나 캠페인과 더 이상 맞지 않습니다. 현재 템플릿으로 보내려면 캠페인을 복제하세요."
       },
       "failedTagNote": "실패한 연락처에 {name} 태그가 추가됩니다",
-      "failedTagNoteInvalidOnly": "WhatsApp 메시지를 받을 수 없는 연락처에 {name} 태그가 추가됩니다"
+      "failedTagNoteInvalidOnly": "WhatsApp 메시지를 받을 수 없는 연락처에 {name} 태그가 추가됩니다",
+      "optimisedDelivery": "최적화된 전송",
+      "optimisedDeliveryHint": "이 캠페인의 메시지가 하나 이상 Meta의 최적화된 마케팅 전송으로 발송되었습니다."
     },
     "new": {
       "title": "새 브로드캐스트",
@@ -11400,6 +11402,26 @@
         "uncertain": "Meta가 변경을 확인하지 않았습니다. 다시 시도하기 전에 확인을 눌러 통화가 켜져 있는지 보세요.",
         "checkFailed": "이 번호를 확인하기 위해 Meta에 연결하지 못했습니다. 잠시 후 다시 시도하세요.",
         "invalid": "통화를 켤지 끌지 선택하세요."
+      }
+    },
+    "marketingRoute": {
+      "title": "최적화된 마케팅 전송",
+      "description": "캠페인, 자동화, 플로우의 마케팅 템플릿을 전송 방식을 알아서 선택하는 Meta의 Marketing Messages 서비스로 보냅니다.",
+      "activitySharing": "메시지 활동을 Meta와 공유",
+      "activitySharingHelp": "켜면 이 메시지의 전달, 읽음, 클릭 이벤트가 전송 개선을 위해 Meta와 공유됩니다. 끄면 WhatsApp 계정이 기본으로 공유하더라도 공유되지 않습니다.",
+      "status": {
+        "onboarded": "WhatsApp 계정이 최적화된 전송을 사용할 준비가 되었습니다.",
+        "eligible": "사용하려면 WhatsApp 관리자 > 개요에서 Marketing Messages 약관에 동의한 다음 확인을 누르세요. 그때까지 메시지는 일반 전송을 사용합니다.",
+        "unknown": "Meta가 이 번호의 사용 가능 여부를 아직 확인하지 않았습니다. 그때까지 메시지는 일반 전송을 사용합니다.",
+        "refused": "일시 중지됨: Meta가 최적화된 전송을 거부했습니다. 24시간 동안 메시지는 일반 전송을 사용합니다. 더 빨리 다시 시도하려면 껐다가 다시 켜세요."
+      },
+      "check": "확인",
+      "checked": "상태가 업데이트되었습니다",
+      "saved": "마케팅 전송 설정이 업데이트되었습니다",
+      "saveFailed": "마케팅 전송 설정을 업데이트하지 못했습니다.",
+      "errors": {
+        "invalid": "설정을 켤지 끌지 선택하세요.",
+        "checkFailed": "Meta가 이 번호의 상태를 알려주지 않았습니다. 잠시 후 다시 시도하세요."
       }
     }
   },

@@ -1286,6 +1286,14 @@
         "default": null,
         "reference": null,
         "definition": "deleted_in_phone_app_at timestamptz"
+      },
+      {
+        "name": "send_route",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "send_route text"
       }
     ],
     "whatsapp_config": [
@@ -1520,6 +1528,54 @@
         "default": null,
         "reference": null,
         "definition": "health_error_at TIMESTAMPTZ"
+      },
+      {
+        "name": "marketing_api_enabled",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "marketing_api_enabled boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "marketing_activity_sharing",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "marketing_activity_sharing boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "marketing_api_status",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "marketing_api_status text"
+      },
+      {
+        "name": "marketing_api_status_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "marketing_api_status_at timestamptz"
+      },
+      {
+        "name": "marketing_api_refused_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "marketing_api_refused_at timestamptz"
+      },
+      {
+        "name": "marketing_api_refused_code",
+        "type": "integer",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "marketing_api_refused_code integer"
       }
     ],
     "message_templates": [
@@ -2386,6 +2442,14 @@
         "default": "false",
         "reference": null,
         "definition": "failed_tag_invalid_only boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "send_route",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "send_route text"
       }
     ],
     "broadcast_recipients": [
