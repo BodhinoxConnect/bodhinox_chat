@@ -21,8 +21,12 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   'ai.auto_reply_burst',
   // Auto-labelling of a new conversation (one job per conversation).
   'ai.auto_label',
+  // v1.5-k: "Check again" on the automation health page (lib/automations/doctor/scan).
+  'automations.health_scan',
   // v1.5-a: writes out one voice note (inserted directly with its message_transcripts row by lib/ai/transcribe/enqueue.ts).
   'ai.transcribe_audio',
+  // v1.5-b: the bots' turn for a written-out voice note (inserted directly with its transcript by lib/ai/transcribe/enqueue.ts).
+  'ai.voice_followup',
   // Stage 5: public API flow starts and due sequence messages (both also inserted directly with their own dedupe keys).
   'api.start_flow', 'sequences.due',
   // Store plan Phase 4: a queued product CSV import.
@@ -45,6 +49,8 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   'whatsapp.call_orphan_terminate',
   // v2.0-e: joins a call recording's chunks, and the optional "this call is recorded" text (payloads hold ids only).
   'whatsapp.call_recording_finalize', 'whatsapp.call_recording_notice',
+  // v2.0-e2: writes out one call recording (inserted directly with its row by lib/calls/transcripts.ts).
+  'whatsapp.call_transcribe',
   // v1.1-r: deletes the stored file of a message the customer deleted (queued in SQL by message-revoke.ts).
   'whatsapp.revoked_media_delete',
   // v1.1-r: a delete notice handled before its message was stored, tried again.
@@ -64,7 +70,9 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   // v1.4-m: picks the better version of an A/B campaign (also inserted directly by lib/broadcasts/ab-winner).
   'broadcast.ab_decide',
   // v1.4-f: looks for a shop address's TXT record (queued by the claim, "Check now", itself until it is found, and daily once it is proven).
-  'shop.domain_verify']);
+  'shop.domain_verify',
+  // v1.4-n: status page emails (both first inserted by the database functions that cause them).
+  'status.confirm_email', 'status.notify']);
 export async function enqueueJob(type: string, payload: Record<string, unknown>, options: JobOptions = {}): Promise<string> {
   assertLiveEffects('job');
   if (!types.has(type) || JSON.stringify(payload).length > 2 * 1024 * 1024) throw new Error('Invalid job contract');

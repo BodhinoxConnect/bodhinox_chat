@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({
   calls: [] as string[],
   flow: vi.fn(), resume: vi.fn(), automations: vi.fn(), ai: vi.fn(), mediaSkip: vi.fn(), lifecycle: vi.fn(), alerts: vi.fn(), away: vi.fn(), webhook: vi.fn(),
-  routeStaff: vi.fn(), autoLabel: vi.fn(), transcribe: vi.fn(),
+  routeStaff: vi.fn(), autoLabel: vi.fn(), transcribe: vi.fn(), followUp: vi.fn(),
   stages: new Map<string, unknown>(),
   contact: { blocked_at: null as string | null, instagram_opted_out_at: null as string | null },
   consent: [] as Record<string, unknown>[],
@@ -48,7 +48,7 @@ vi.mock('@/lib/flows/engine', () => ({ dispatchInboundToFlows: h.flow, startFlow
 vi.mock('@/lib/ai/auto-reply', () => ({ dispatchInboundToAiReply: h.ai, recordUnreadableInbound: h.mediaSkip }));
 vi.mock('@/lib/ai/route-to-staff', () => ({ routeSensitiveInbound: h.routeStaff }));
 vi.mock('@/lib/ai/auto-label', () => ({ enqueueAutoLabelForInbound: h.autoLabel }));
-vi.mock('@/lib/ai/transcribe/enqueue', () => ({ enqueueTranscriptionForInbound: h.transcribe }));
+vi.mock('@/lib/ai/transcribe/enqueue', () => ({ enqueueTranscriptionForInbound: h.transcribe, enqueueVoiceFollowUp: h.followUp }));
 vi.mock('@/lib/webhooks/deliver', () => ({ dispatchWebhookEvent: h.webhook }));
 vi.mock('@/lib/inbox/lifecycle', () => ({ applyInboundLifecycle: h.lifecycle }));
 vi.mock('@/lib/notifications/emit', () => ({ notifyInboundAlerts: h.alerts }));
@@ -304,5 +304,37 @@ describe('voice notes (v1.5-a)', () => {
     await processInboundActions(voice());
     await processInboundActions(voice());
     expect(h.transcribe).toHaveBeenCalledExactlyOnceWith(ID, ID);
+  });
+});
+
+describe('bots answer voice notes (v1.5-b)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const voice = () => message({ contentType: 'audio', contentText: null });
+
+  it('hands an unanswered Instagram voice note to its follow-up; without one, or with the switch off, it stays unreadable', async () => {
+    vi.stubEnv('AI_VOICE_REPLIES_ENABLED', 'true');
+    h.followUp.mockResolvedValue(true);
+    await processInboundActions(voice());
+    expect(h.followUp).toHaveBeenCalledExactlyOnceWith({ accountId: ID, conversationId: ID, messageId: ID, inboundMessageId: 'mid.in-1', configOwnerUserId: ID, requireHandoffOnUnavailable: false });
+    expect(h.lifecycle).toHaveBeenLastCalledWith(expect.objectContaining({ aiTurn: 'transcribing' }));
+    expect(h.calls).not.toContain('away_message');
+    expect(h.calls).not.toContain('ai_media_skip');
+    h.stages.clear(); h.calls = [];
+    h.followUp.mockResolvedValue(false);
+    await processInboundActions(voice());
+    expect(h.calls).toEqual(expect.arrayContaining(['voice_followup', 'ai_media_skip', 'away_message']));
+    expect(h.lifecycle.mock.lastCall![0]).not.toHaveProperty('aiTurn');
+    h.stages.clear(); h.calls = [];
+    vi.stubEnv('AI_VOICE_REPLIES_ENABLED', '');
+    await processInboundActions(voice());
+    expect(h.calls).not.toContain('voice_followup');
+    expect(h.calls).toEqual(expect.arrayContaining(['ai_media_skip', 'away_message']));
+  });
+
+  it('queues nothing when a flow took the audio', async () => {
+    vi.stubEnv('AI_VOICE_REPLIES_ENABLED', 'true');
+    h.flow.mockResolvedValue({ consumed: true });
+    await processInboundActions(voice());
+    expect(h.followUp).not.toHaveBeenCalled();
   });
 });

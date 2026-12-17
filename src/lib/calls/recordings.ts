@@ -31,6 +31,7 @@ import { sendMessageToConversation, SendMessageError } from '@/lib/whatsapp/send
 import type { Member } from './call-actions';
 import { callVisibleSql } from './call-list';
 import { callRecordingEnabled } from './recording-flag';
+import { enqueueForReadyRecording } from './transcripts';
 import {
   DEFAULT_RETENTION_DAYS, FAILED_AFTER_HOURS, MAX_CHUNKS, MAX_RECORDING_BYTES, MAX_RETENTION_DAYS, MIN_RETENTION_DAYS,
   NOTICE_TEXT_MAX, PLAY_AUDIT_MINUTES, RECORDING_BITRATE, RECORDING_CHUNK_MS, RECORDING_MODES, RECORDING_SWEEP_BATCH,
@@ -68,6 +69,8 @@ export interface RecordingSettings {
   consent_confirmed_at: string | null;
   notice_enabled: boolean;
   notice_text: string | null;
+  /** v2.0-e2: recorded calls are written out. */
+  transcripts_enabled: boolean;
 }
 
 export interface RecordingSettingsInput {
@@ -77,17 +80,21 @@ export interface RecordingSettingsInput {
   consent_confirmed: boolean;
   notice_enabled: boolean;
   notice_text: string | null;
+  /** Left out: the stored value stays. */
+  transcripts_enabled?: boolean;
 }
 
 interface SettingsRow {
   mode: RecordingMode; retention_days: number; consent_confirmed_at: Date | null; notice_enabled: boolean; notice_text: string | null;
+  transcripts_enabled: boolean;
 }
 
 async function readSettings(tx: TenantTransaction, accountId: string): Promise<RecordingSettings> {
-  const [row] = await tx.$queryRaw<SettingsRow[]>`SELECT mode, retention_days, consent_confirmed_at, notice_enabled, notice_text
+  const [row] = await tx.$queryRaw<SettingsRow[]>`SELECT mode, retention_days, consent_confirmed_at, notice_enabled, notice_text, transcripts_enabled
     FROM whatsapp_call_recording_settings WHERE account_id = ${accountId}::uuid`;
   return row ? { ...row, consent_confirmed_at: row.consent_confirmed_at?.toISOString() ?? null }
-    : { mode: 'off', retention_days: DEFAULT_RETENTION_DAYS, consent_confirmed_at: null, notice_enabled: false, notice_text: null };
+    : { mode: 'off', retention_days: DEFAULT_RETENTION_DAYS, consent_confirmed_at: null, notice_enabled: false, notice_text: null,
+      transcripts_enabled: false };
 }
 
 export const getRecordingSettings = (ctx: TenantContext): Promise<RecordingSettings> =>
@@ -102,18 +109,19 @@ export async function saveRecordingSettings(ctx: TenantContext & { userId: strin
   return withTenant(ctx, async (tx) => {
     const stored = await readSettings(tx, ctx.accountId);
     if (mode !== 'off' && !confirmed && !stored.consent_confirmed_at) throw new RecordingError('consent_required', 400);
+    const transcripts = input.transcripts_enabled ?? stored.transcripts_enabled;
     await tx.$executeRaw`INSERT INTO whatsapp_call_recording_settings AS s
-        (account_id, mode, retention_days, consent_confirmed_at, consent_confirmed_by, notice_enabled, notice_text, updated_by)
+        (account_id, mode, retention_days, consent_confirmed_at, consent_confirmed_by, notice_enabled, notice_text, transcripts_enabled, updated_by)
       VALUES(${ctx.accountId}::uuid, ${mode}, ${days}::int,
         COALESCE(CASE WHEN ${confirmed}::boolean THEN now() END, ${stored.consent_confirmed_at}::timestamptz),
-        CASE WHEN ${confirmed}::boolean THEN ${ctx.userId}::uuid END, ${notice}, ${text}, ${ctx.userId}::uuid)
+        CASE WHEN ${confirmed}::boolean THEN ${ctx.userId}::uuid END, ${notice}, ${text}, ${transcripts}::boolean, ${ctx.userId}::uuid)
       ON CONFLICT (account_id) DO UPDATE SET mode = EXCLUDED.mode, retention_days = EXCLUDED.retention_days,
         consent_confirmed_at = CASE WHEN ${confirmed}::boolean THEN EXCLUDED.consent_confirmed_at ELSE s.consent_confirmed_at END,
         consent_confirmed_by = COALESCE(EXCLUDED.consent_confirmed_by, s.consent_confirmed_by),
         notice_enabled = EXCLUDED.notice_enabled, notice_text = EXCLUDED.notice_text,
-        updated_by = EXCLUDED.updated_by, updated_at = now()`;
+        transcripts_enabled = EXCLUDED.transcripts_enabled, updated_by = EXCLUDED.updated_by, updated_at = now()`;
     await audit(tx, ctx.accountId, ctx.userId, 'calls.recording.settings_updated', null,
-      { mode, retention_days: days, notice_enabled: notice, consent_confirmed: confirmed });
+      { mode, retention_days: days, notice_enabled: notice, consent_confirmed: confirmed, transcripts_enabled: transcripts });
     return readSettings(tx, ctx.accountId);
   });
 }
@@ -303,6 +311,8 @@ export async function finalizeRecording(accountId: string, recordingId: string):
     console.info('[call-recording] finalized', { recordingId, status: row?.status ?? 'gone', chunks: count });
   }
   if (row?.status === 'ready' && !row.chunks_purged) {
+    // First, so that a crash before the purge runs it again (one recording is queued once, ever).
+    await enqueueForReadyRecording(accountId, recordingId);
     await deleteKeys(chunkKeys(accountId, row));
     await worker(accountId, (tx) => tx.$executeRaw`UPDATE whatsapp_call_recordings SET chunks_purged_at = now(), updated_at = now()
       WHERE account_id = ${accountId}::uuid AND id = ${recordingId}::uuid`);
@@ -435,15 +445,16 @@ export async function openRecording(ctx: TenantContext, callId: string): Promise
 }
 
 /**
- * Audits a play once per member and call in PLAY_AUDIT_MINUTES. Through the worker role, because row level security
+ * Audits a play (or the reading of a transcript) once per member and call in PLAY_AUDIT_MINUTES. Through the worker role, because row level security
  * shows audit rows to admins only: an agent's own check would never find the earlier one.
  */
-export async function auditPlayback(ctx: TenantContext & { userId: string }, callId: string): Promise<void> {
+export async function auditPlayback(ctx: TenantContext & { userId: string }, callId: string,
+  action: 'calls.recording.played' | 'calls.transcript.viewed' = 'calls.recording.played'): Promise<void> {
   await worker(ctx.accountId, async (tx) => {
     const seen = await tx.$queryRaw<unknown[]>`SELECT 1 FROM audit_logs WHERE account_id = ${ctx.accountId}::uuid
-      AND created_at > now() - make_interval(mins => ${PLAY_AUDIT_MINUTES}::int) AND action = 'calls.recording.played'
+      AND created_at > now() - make_interval(mins => ${PLAY_AUDIT_MINUTES}::int) AND action = ${action}
       AND user_id = ${ctx.userId}::uuid AND resource_id = ${callId} LIMIT 1`;
-    if (!seen.length) await audit(tx, ctx.accountId, ctx.userId, 'calls.recording.played', callId);
+    if (!seen.length) await audit(tx, ctx.accountId, ctx.userId, action, callId);
   });
 }
 

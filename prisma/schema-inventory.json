@@ -20170,6 +20170,14 @@
         "default": "'[]'::jsonb",
         "reference": null,
         "definition": "instagram_quick_replies jsonb NOT NULL DEFAULT '[]'::jsonb CONSTRAINT ai_agents_instagram_quick_replies_check CHECK (jsonb_typeof(instagram_quick_replies) = 'array' AND jsonb_array_length(instagram_quick_replies) <= 3 AND pg_column_size(instagram_quick_replies) <= 1024)"
+      },
+      {
+        "name": "answer_voice_notes",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "answer_voice_notes boolean NOT NULL DEFAULT false"
       }
     ],
     "ai_reply_ratings": [
@@ -23304,6 +23312,14 @@
         "default": "now()",
         "reference": null,
         "definition": "updated_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "transcripts_enabled",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "transcripts_enabled boolean NOT NULL DEFAULT false"
       }
     ],
     "whatsapp_call_recordings": [
@@ -24592,6 +24608,226 @@
         "default": null,
         "reference": null,
         "definition": "duration_seconds integer CHECK (duration_seconds IS NULL OR duration_seconds BETWEEN 0 AND 36000)"
+      },
+      {
+        "name": "requested_by",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "requested_by uuid"
+      },
+      {
+        "name": "requests",
+        "type": "smallint",
+        "nullable": false,
+        "default": "1",
+        "reference": null,
+        "definition": "requests smallint NOT NULL DEFAULT 1 CHECK (requests BETWEEN 1 AND 5)"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "updated_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "for_ai_reply",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "for_ai_reply boolean NOT NULL DEFAULT false"
+      }
+    ],
+    "automation_health_runs": [
+      {
+        "name": "id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "gen_random_uuid()",
+        "reference": null,
+        "definition": "id uuid PRIMARY KEY DEFAULT gen_random_uuid()"
+      },
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "day",
+        "type": "date",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "day date NOT NULL"
+      },
+      {
+        "name": "findings",
+        "type": "jsonb",
+        "nullable": false,
+        "default": "'[]'::jsonb",
+        "reference": null,
+        "definition": "findings jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(findings) = 'array' AND pg_column_size(findings) <= 65536)"
+      },
+      {
+        "name": "findings_hash",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "findings_hash text NOT NULL CHECK (findings_hash ~ '^[0-9a-f]{64}$')"
+      },
+      {
+        "name": "truncated",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "truncated boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "failed_signals",
+        "type": "text[]",
+        "nullable": false,
+        "default": "'{}'",
+        "reference": null,
+        "definition": "failed_signals text[] NOT NULL DEFAULT '{}' CHECK (cardinality(failed_signals) <= 16)"
+      },
+      {
+        "name": "explanations",
+        "type": "jsonb",
+        "nullable": false,
+        "default": "'{}'::jsonb",
+        "reference": null,
+        "definition": "explanations jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(explanations) = 'object' AND pg_column_size(explanations) <= 65536)"
+      },
+      {
+        "name": "explain_claimed_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "explain_claimed_at timestamptz"
+      },
+      {
+        "name": "scanned_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "scanned_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      }
+    ],
+    "whatsapp_call_transcripts": [
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "recording_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "recording_id uuid NOT NULL"
+      },
+      {
+        "name": "call_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "call_id uuid NOT NULL"
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "nullable": false,
+        "default": "'pending'",
+        "reference": null,
+        "definition": "status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'ready', 'empty', 'failed'))"
+      },
+      {
+        "name": "text",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "text text CHECK (text IS NULL OR char_length(text) BETWEEN 1 AND 60000)"
+      },
+      {
+        "name": "language",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "language text CHECK (language IS NULL OR language ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$')"
+      },
+      {
+        "name": "error_code",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "error_code text CHECK (error_code IS NULL OR error_code ~ '^[a-z_]{1,40}$')"
+      },
+      {
+        "name": "provider",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "provider text CHECK (provider IS NULL OR char_length(provider) <= 40)"
+      },
+      {
+        "name": "model",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "model text CHECK (model IS NULL OR char_length(model) <= 200)"
+      },
+      {
+        "name": "duration_seconds",
+        "type": "integer",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "duration_seconds integer CHECK (duration_seconds IS NULL OR duration_seconds BETWEEN 0 AND 86400)"
       },
       {
         "name": "requested_by",

@@ -5,6 +5,7 @@ Operational procedures for the pilot and the release. Each runbook names its det
 | Runbook | Use when | Detection | Requirement ids |
 |---|---|---|---|
 | [incident-response.md](incident-response.md) | Anything SEV1–SEV3; start here | any alert | OPS-01, SEC-03 |
+| [status-page.md](status-page.md) | Telling customers about an outage; incident emails not arriving | any SEV1 or SEV2; console Status page | OPS-01 |
 | [alerts.md](alerts.md) | Setting up or reading monitors | `/api/health`, deep check, `OPS_ALERT_WEBHOOK_URL` | OPS-01 |
 | [delayed-jobs.md](delayed-jobs.md) | Worker not beating, backlog, stuck leases, reminder lag | deep `worker.ok`, `queue.*`, `webhooks.unprocessed15m`; console Health | OPS-01, OPS-02 |
 | [provider-outage.md](provider-outage.md) | Meta, Razorpay, Zoom, Shiprocket, SMTP or S3 is down | deep `webhooks.unprocessed15m`, `intents.unknown`; console Integration health | OPS-01, WA-01, PAY-02 |

@@ -40,7 +40,7 @@ type Extra = Record<'task' | 'list' | 'segment' | 'team' | 'paymentLink' | 'medi
   | 'platformImport' | 'metaSyncVariant'
   | 'variant' | 'customerGroup' | 'priceList' | 'discountRule' | 'giftRule' | 'emailCampaign' | 'purchaseOrder' | 'purchaseOrderLine'
   | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent' | 'supportConversation' | 'supportDraft' | 'supportAttachment' | 'webWidget'
-  | 'webConversation' | 'whatsappPayRequest' | 'call' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite' | 'incomingHook' | 'chatLink', string>;
+  | 'webConversation' | 'whatsappPayRequest' | 'call' | 'recordedCall' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite' | 'incomingHook' | 'chatLink', string>;
 type Ids = TenantFixture & { extra: Extra };
 
 type Case = {
@@ -406,6 +406,9 @@ export const CASES: Case[] = [
   { route: 'calls/[id]/recording', method: 'POST', params: extra('call'), body: () => ({ mime_type: 'audio/webm' }), env: RECORDING_ON, as: 'agent' },
   { route: 'calls/[id]/recording', method: 'DELETE', params: extra('call'), env: RECORDING_ON },
   { route: 'calls/[id]/recording/complete', method: 'POST', params: extra('call'), body: () => ({}), env: RECORDING_ON, as: 'agent' },
+  // v2.0-e2: the written text of a recorded call.
+  { route: 'calls/[id]/transcript', method: 'GET', params: extra('recordedCall'), env: RECORDING_ON, as: 'agent' },
+  { route: 'calls/[id]/transcript', method: 'POST', params: extra('recordedCall'), env: RECORDING_ON, as: 'agent' },
   // v2.0-h: send a ringing call to a teammate (calling switch); a teammate joins a live call (bridge switch). No Meta call.
   { route: 'calls/[id]/redirect', method: 'POST', params: extra('call'), body: () => ({ take: true }), env: CALLING_ON },
   { route: 'calls/[id]/targets', method: 'GET', params: extra('call'), env: CALLING_ON, as: 'agent' },
@@ -743,6 +746,13 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
         VALUES($1,$2,true,'applied') ON CONFLICT (account_id,whatsapp_config_id) DO UPDATE SET calling_enabled=true`, [a, t.whatsappConfigId]);
       return one(`INSERT INTO whatsapp_calls(account_id,whatsapp_config_id,meta_call_id,direction,status,started_at,last_event_at,sdp_offer)
         VALUES($1,$2,$3,'inbound','ringing',now(),now(),'v=0')`, [a, t.whatsappConfigId, `wacid.p15.${tag}.${randomUUID()}`]);
+    })(),
+    // An ended call the agent answered, with a finished recording.
+    recordedCall: await (async () => {
+      const id = await one(`INSERT INTO whatsapp_calls(account_id,whatsapp_config_id,meta_call_id,direction,status,answered_by,started_at,accepted_at,ended_at,last_event_at)
+        VALUES($1,$2,$3,'inbound','completed',$4,now(),now(),now(),now())`, [a, t.whatsappConfigId, `wacid.p15.rec.${tag}.${randomUUID()}`, t.users.agent.userId]);
+      await pool.query("INSERT INTO whatsapp_call_recordings(account_id,call_id,recorded_by,status,mime_type) VALUES($1,$2,$3,'ready','audio/webm')", [a, id, t.users.agent.userId]);
+      return id;
     })(),
     // A call the owner placed that Meta has not answered yet.
     outboundCall: await one(`INSERT INTO whatsapp_calls(account_id,whatsapp_config_id,meta_call_id,direction,status,answered_by,started_at,last_event_at)

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   AgentError, AGENT_NAME_MAX, parseQuickReplies, toAgent, agentProfileFor, chooseAgent, copyName, isAgentId, legacyAgent, LEGACY_AGENT_ID, localMinutes, parseAgentInput, withinHours,
   type AgentChoice,
@@ -174,5 +174,15 @@ describe('Instagram quick replies (agent input)', () => {
     }
     expect(toAgent(row, null).instagram_quick_replies).toEqual([])
     expect(toAgent({ ...row, instagram_quick_replies: ['Prices'] }, null).instagram_quick_replies).toEqual(['Prices'])
+  })
+})
+
+describe('answer voice notes (v1.5-b)', () => {
+  afterEach(() => { vi.unstubAllEnvs() })
+  it('is an option of the agent only while the switch is on', () => {
+    expect(parseAgentInput({ answer_voice_notes: true }, false)).toEqual({})
+    vi.stubEnv('AI_VOICE_REPLIES_ENABLED', 'true')
+    expect(parseAgentInput({ answer_voice_notes: true }, false)).toEqual({ answer_voice_notes: true })
+    expect(() => parseAgentInput({ answer_voice_notes: 'yes' }, false)).toThrow(AgentError)
   })
 })

@@ -32,7 +32,7 @@ describe('whatsapp_pay.paid', () => {
 describe('call events (v2.0-g)', () => {
   it('are WhatsApp events an endpoint can subscribe to', () => {
     expect(CALL_WEBHOOK_EVENTS).toEqual([
-      'call.ringing', 'call.answered', 'call.ended', 'call.missed', 'call.permission_updated', 'call.recording_ready',
+      'call.ringing', 'call.answered', 'call.ended', 'call.missed', 'call.permission_updated', 'call.recording_ready', 'call.transcript_ready',
     ]);
     expect(normalizeEvents([...CALL_EVENT_TYPES])).toEqual(CALL_WEBHOOK_EVENTS);
     for (const event of CALL_WEBHOOK_EVENTS) expect(WEBHOOK_EVENT_SCOPE[event]).toBe('whatsapp');

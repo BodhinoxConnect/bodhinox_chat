@@ -35,6 +35,7 @@ import {
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import { useCan } from "@/hooks/use-can";
 import { Button } from "@/components/ui/button";
+import { HealthLink } from "@/components/automation/health/health-link";
 import { GatedButton } from "@/components/ui/gated-button";
 import { InlineError } from "@/components/ui/inline-error";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -921,6 +922,7 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
             ))}
           </div>
         )}
+        {(kind === "flow" || kind === "rule") && <HealthLink />}
         {moreActions.length > 0 && (
           <DropdownMenu>
             <DropdownMenuTrigger aria-label={tUi("more")}

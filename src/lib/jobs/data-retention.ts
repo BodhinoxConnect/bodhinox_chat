@@ -29,6 +29,7 @@
 //   - shop product views (v1.4-b), per workspace: older than 30 days; contact nudges older than 400 days (never 'pending');
 //   - the IP address on audit rows (v1.4-o), per workspace: cleared after 180 days, or at the next run once the
 //     person has deleted their account; the row itself stays;
+//   - status page (v1.4-n), no workspace: subscribers who never confirmed after 7 days; email send records after 90 days;
 //   - on the auth role (the only one with those grants): expired sign-in sessions (their
 //     refresh tokens cascade) and request rate-limit rows past their window.
 // Pending and running jobs are never deleted. A job's dedupe key is freed with its row;
@@ -67,6 +68,9 @@ export const DATA_RETENTION = {
   auditIpDays: 180,
   productViewDays: 30,
   contactNudgeDays: 400,
+  statusUnconfirmedDays: 7,
+  statusDeliveryDays: 90,
+  automationHealthRunDays: 90,
   batchSize: 5000,
   maxBatches: 20,
   // The API request log grows with the callers' traffic: its sweep must always catch up, so this is only a safety stop.
@@ -80,6 +84,7 @@ export const SCHEDULE_JOB_TYPES = [
   'payments.reconcile_sweep', 'analytics.report_schedules', 'whatsapp.health_sync', 'whatsapp.template_sync',
   'whatsapp.message_cost_sync', 'whatsapp.calls_sweep', 'whatsapp.phone_app_inactivity', DATA_RETENTION_JOB,
   'automations.failure_summary',
+  'automations.health_scan',
   'tasks.reminders_due',
   'deals.closing_reminders',
   'commerce.winback_scan',
@@ -121,7 +126,7 @@ export interface RetentionResult {
   authSessions: number; rateLimits: number; webchatOrphans: number; callRecordings: number; revokedMedia: number;
   incomingHookReceipts: number; instagramCommentActions: number;
   apiRequestLogs: number; webhookFailedPayloads: number; auditIps: number; chatLinkClicks: number;
-  productViews: number; contactNudges: number;
+  productViews: number; contactNudges: number; automationHealthRuns: number;
 }
 
 /** A clean-up step that failed: its name and the PostgreSQL error code only (never row content). */
@@ -175,6 +180,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   let chatLinkClicks = 0;
   let productViews = 0;
   let contactNudges = 0;
+  let automationHealthRuns = 0;
   // Only the auth role reads identities. Older deletions need no look-up: every address from then is past its 180 days.
   let deletedUsers: string[] = [];
   await step('deleted_users', failed, async () => {
@@ -240,10 +246,20 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     contactNudges += await step('contact_nudges', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM contact_nudges WHERE id IN (
       SELECT id FROM contact_nudges WHERE account_id=${accountId}::uuid AND status IN ('sent','skipped','failed','outcome_unknown')
         AND created_at < now() - make_interval(days => ${DATA_RETENTION.contactNudgeDays}::int) LIMIT ${batchSize})`, db)));
+    automationHealthRuns += await step('automation_health_runs', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM automation_health_runs WHERE id IN (
+      SELECT id FROM automation_health_runs WHERE account_id=${accountId}::uuid
+        AND created_at < now() - make_interval(days => ${DATA_RETENTION.automationHealthRunDays}::int) LIMIT ${batchSize})`, db)));
   }
   const supportReceipts = await step('support_receipts', failed, () => inBatches(() => db.$executeRaw`DELETE FROM support_link_receipts
     WHERE event_id IN (SELECT event_id FROM support_link_receipts
       WHERE received_at < now() - make_interval(days => ${DATA_RETENTION.supportReceiptDays}::int) LIMIT ${batchSize})`));
+  // v1.4-n: whatever the switch says, so turning the status page off never keeps addresses longer.
+  const statusSubscribers = await step('status_subscribers', failed, () => inBatches(() => db.$executeRaw`DELETE FROM status_subscribers WHERE id IN (
+    SELECT id FROM status_subscribers WHERE confirmed_at IS NULL
+      AND confirm_requested_at < now() - make_interval(days => ${DATA_RETENTION.statusUnconfirmedDays}::int) LIMIT ${batchSize})`));
+  const statusDeliveries = await step('status_deliveries', failed, () => inBatches(() => db.$executeRaw`DELETE FROM status_deliveries
+    WHERE (update_id, subscriber_id) IN (SELECT update_id, subscriber_id FROM status_deliveries
+      WHERE created_at < now() - make_interval(days => ${DATA_RETENTION.statusDeliveryDays}::int) LIMIT ${batchSize})`));
   // Identity tables: the auth role. A session past expires_at can never be used or refreshed again.
   const authSessions = await step('auth_sessions', failed, () => inBatches(() => getAuthPrisma().$executeRaw`DELETE FROM auth_sessions WHERE id IN (
     SELECT id FROM auth_sessions WHERE expires_at < now() LIMIT ${batchSize})`));
@@ -258,7 +274,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     SELECT id FROM auth_mfa_challenges WHERE expires_at < now() - interval '1 day' LIMIT ${batchSize})`));
   const result = { doneJobs, scheduleJobs, failedJobs, webhookReceipts, outboxEvents, outboundIntents, domainEvents,
     supportFiles, supportDrafts, supportReceipts, authSessions, rateLimits, webchatOrphans, callRecordings, revokedMedia, incomingHookReceipts, instagramCommentActions,
-    apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks, productViews, contactNudges, knownDevices, mfaChallenges };
+    apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks, productViews, contactNudges, automationHealthRuns, knownDevices, mfaChallenges, statusSubscribers, statusDeliveries };
   console.info('[data-retention] sweep', JSON.stringify(result));
   if (failed.length) throw new RetentionStepsFailedError([...new Set(failed)]);
   return result;

@@ -10,6 +10,7 @@ import { appOrigin } from '@/lib/auth/csrf';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { isUniqueViolation } from './returns';
 import { shopBaseUrlTx } from './shop-base-url';
+import { shopBrandingSettingTx, type ShopBrandingSetting } from './shop-branding';
 import { shopCustomDomainEnabled } from './shop-domain-config';
 import { forgetShopDomain } from './shop-domain-lookup';
 import {
@@ -44,6 +45,8 @@ export interface ShopSiteView {
   otpTemplates: Array<{ id: string; name: string; language: string | null; wabaId: string | null }>;
   /** Store Batch 6: the shop's own caps it has reached (each a cheap count with LIMIT cap+1), shown as a notice to the seller. */
   limits: ShopLimitHit[];
+  /** v1.4-g: the "Remove Bodhinox branding" setting. Absent while SHOP_WHITE_LABEL_ENABLED is off. */
+  branding?: ShopBrandingSetting;
 }
 
 /** A cap of the public shop that this shop has passed: what it is and the number. */
@@ -127,11 +130,13 @@ export async function getShopSite(ctx: TenantContext): Promise<ShopSiteView> {
       SELECT id::text AS id, name, language, waba_id FROM message_templates
       WHERE account_id=${ctx.accountId}::uuid AND template_kind='authentication' AND upper(coalesce(status,''))='APPROVED'
       ORDER BY name, language LIMIT 100`;
+    const branding = await shopBrandingSettingTx(tx, ctx.accountId);
     return {
       site, checklist: await checklistOf(tx, ctx.accountId, site),
       numbers: numbers.map((n) => ({ id: n.id, name: n.display_name, wabaId: n.waba_id, connected: n.status !== 'disconnected' })),
       otpTemplates: templates.map((t) => ({ id: t.id, name: t.name, language: t.language, wabaId: t.waba_id })),
       limits: await limitsOf(tx, ctx.accountId),
+      ...(branding ? { branding } : {}),
     };
   });
 }

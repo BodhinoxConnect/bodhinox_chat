@@ -28,6 +28,7 @@ import { dataError } from '@/lib/data/errors'
 import { requireItemRoom } from '@/lib/billing/limits'
 import { requireFeature } from '@/lib/billing/entitlements'
 import { aiFallbackMessageEnabled } from './fallback-flag'
+import { voiceRepliesEnabled } from './voice-flag'
 import { withoutFallbackKeys } from './handoff-options'
 import {
   AGENT_TONES, DEFAULT_HANDOFF_RULES, assertHandoffPersonTx, assertHandoffRulesFit, handoffRulesSchema, loadAgentProfileTx, parseHandoffRules, saveAgentProfileTx,
@@ -71,6 +72,8 @@ export interface AiAgent {
   handoff_rules: HandoffRules
   /** Up to 3 button titles sent under this agent's Instagram answers; [] for none. Never written by the model. */
   instagram_quick_replies: string[]
+  /** The agent answers voice notes (v1.5-b). Present only while AI_VOICE_REPLIES_ENABLED is on. */
+  answer_voice_notes?: boolean
   enabled: boolean
   is_default: boolean
   position: number
@@ -97,6 +100,7 @@ export function legacyAgent(profile: AgentProfile | null, now: Date = new Date()
     instructions: profile?.instructions ?? null, tone: profile?.tone ?? null,
     handoff_rules: profile?.handoff_rules ?? { ...DEFAULT_HANDOFF_RULES },
     channels: [...AGENT_CHANNELS], hours: { mode: 'always', from: null, to: null }, instagram_quick_replies: [],
+    ...(voiceRepliesEnabled() ? { answer_voice_notes: false } : {}),
     enabled: true, is_default: true, position: 0, created_at: at, updated_at: at, synthetic: true,
   }
 }
@@ -159,19 +163,23 @@ export const agentInputSchema = z.object({
   hours: hoursSchema,
   handoff_rules: handoffRulesSchema,
   instagram_quick_replies: quickRepliesSchema,
+  answer_voice_notes: z.boolean(),
   enabled: z.boolean(),
 }).partial().strict()
 
 export type AgentInput = z.infer<typeof agentInputSchema>
 
-/** A create or edit body; throws invalid_input. A new agent needs a name and instructions. The hand-over choices are dropped while their switch is off. */
+/** A create or edit body; throws invalid_input. A new agent needs a name and instructions. The hand-over choices and
+ * "Answer voice notes" are dropped while their switch is off; an edit of only that choice then changes nothing. */
 export function parseAgentInput(body: unknown, creating: boolean): AgentInput {
   const parsed = agentInputSchema.safeParse(body)
   if (!parsed.success) throw new AgentError('invalid_input')
   if (creating && (!parsed.data.name || !parsed.data.instructions)) throw new AgentError('invalid_input')
   if (!creating && Object.keys(parsed.data).length === 0) throw new AgentError('invalid_input')
-  const rules = parsed.data.handoff_rules
-  return rules && !aiFallbackMessageEnabled() ? { ...parsed.data, handoff_rules: withoutFallbackKeys(rules) } : parsed.data
+  const input = { ...parsed.data }
+  if (!voiceRepliesEnabled()) delete input.answer_voice_notes
+  const rules = input.handoff_rules
+  return rules && !aiFallbackMessageEnabled() ? { ...input, handoff_rules: withoutFallbackKeys(rules) } : input
 }
 
 // ------------------------------------------------------------ hours and selection (pure)
@@ -233,13 +241,14 @@ export function agentProfileFor(profile: AgentProfile | null, agent: Pick<AiAgen
 // ------------------------------------------------------------ rows
 
 const COLUMNS = `id::text, name, role, instructions, tone, channels, hours_mode, to_char(hours_from, 'HH24:MI') AS hours_from,
-  to_char(hours_to, 'HH24:MI') AS hours_to, handoff_rules, instagram_quick_replies, enabled, is_default, position, created_at, updated_at`
+  to_char(hours_to, 'HH24:MI') AS hours_to, handoff_rules, instagram_quick_replies, answer_voice_notes, enabled, is_default, position, created_at, updated_at`
 
 export interface AgentRow {
   id: string; name: string; role: string; instructions: string | null; tone: string | null; channels: string[]
   hours_mode: string; hours_from: string | null; hours_to: string | null; handoff_rules: unknown
   /** Absent on rows read before the column existed (tests, old fixtures): no quick replies. */
   instagram_quick_replies?: unknown
+  answer_voice_notes?: boolean
   enabled: boolean; is_default: boolean; position: number; created_at: Date; updated_at: Date
 }
 
@@ -261,6 +270,7 @@ export function toAgent(r: AgentRow, profile: AgentProfile | null): AiAgent {
     channels: AGENT_CHANNELS.filter((c) => (r.channels ?? []).includes(c)),
     hours: mode === 'always' ? { mode, from: null, to: null } : { mode, from: r.hours_from, to: r.hours_to },
     instagram_quick_replies: parseQuickReplies(r.instagram_quick_replies),
+    ...(voiceRepliesEnabled() ? { answer_voice_notes: r.answer_voice_notes === true } : {}),
     enabled: r.enabled, is_default: r.is_default, position: r.position,
     created_at: r.created_at.toISOString(), updated_at: r.updated_at.toISOString(),
   }
@@ -393,12 +403,12 @@ export async function createAgent(ctx: TenantContext, input: AgentInput, opts: {
       await assertHandoffPersonTx(tx, ctx.accountId, rules, opts.storedHandoffUserId)
       const rows = await tx.$queryRawUnsafe<AgentRow[]>(
         `INSERT INTO ai_agents(account_id, name, role, instructions, tone, channels, hours_mode, hours_from, hours_to,
-           handoff_rules, enabled, is_default, position, created_by, instagram_quick_replies)
-         VALUES ($1::uuid, $2, $3, $4, $5, $6::text[], $7, $8::time, $9::time, $10::jsonb, $11, false, $12, $13::uuid, $14::jsonb)
+           handoff_rules, enabled, is_default, position, created_by, instagram_quick_replies, answer_voice_notes)
+         VALUES ($1::uuid, $2, $3, $4, $5, $6::text[], $7, $8::time, $9::time, $10::jsonb, $11, false, $12, $13::uuid, $14::jsonb, $15)
          RETURNING ${COLUMNS}`,
         ctx.accountId, name, input.role ?? 'general', input.instructions, input.tone ?? null,
         input.channels ?? [...AGENT_CHANNELS], hours.mode, hours.from, hours.to, JSON.stringify(rules),
-        input.enabled ?? false, Math.min(1000, next), ctx.userId ?? null, JSON.stringify(input.instagram_quick_replies ?? []),
+        input.enabled ?? false, Math.min(1000, next), ctx.userId ?? null, JSON.stringify(input.instagram_quick_replies ?? []), input.answer_voice_notes ?? false,
       )
       await audit(tx, ctx, 'ai.agent_created', rows[0].id, { role: rows[0].role, channels: rows[0].channels, enabled: rows[0].enabled })
       return toAgent(rows[0], null)
@@ -420,6 +430,8 @@ export async function updateAgent(ctx: TenantContext, id: string, input: AgentIn
     return await withTenant(ctx, async (tx) => {
       const current = await selectAgent(tx, ctx.accountId, id, true)
       if (!current) throw new AgentError('not_found')
+      // Only a choice whose switch is off was sent: nothing to change.
+      if (!Object.keys(input).length) return toAgent(current, await loadAgentProfileTx(tx, ctx.accountId))
       await requireFeature(tx, ctx.accountId, 'ai_assistant')
       if (input.name !== undefined) await assertNameFree(tx, ctx.accountId, input.name, id)
       if (input.move) await moveAgent(tx, ctx.accountId, current, input.move)
@@ -454,7 +466,8 @@ export async function updateAgent(ctx: TenantContext, id: string, input: AgentIn
            hours_to=CASE WHEN $10::text IS NULL THEN hours_to ELSE $12::time END,
            handoff_rules=COALESCE($13::jsonb, handoff_rules),
            enabled=COALESCE($14, enabled),
-           instagram_quick_replies=COALESCE($15::jsonb, instagram_quick_replies)
+           instagram_quick_replies=COALESCE($15::jsonb, instagram_quick_replies),
+           answer_voice_notes=COALESCE($16::boolean, answer_voice_notes)
          WHERE account_id=$1::uuid AND id=$2::uuid RETURNING ${COLUMNS}`,
         ctx.accountId, id, input.name ?? null, input.role ?? null,
         own && input.instructions !== undefined, input.instructions ?? null,
@@ -462,6 +475,7 @@ export async function updateAgent(ctx: TenantContext, id: string, input: AgentIn
         input.channels ?? null, hours?.mode ?? null, hours?.from ?? null, hours?.to ?? null,
         rules ? JSON.stringify(rules) : null, input.enabled ?? null,
         input.instagram_quick_replies ? JSON.stringify(input.instagram_quick_replies) : null,
+        input.answer_voice_notes ?? null,
       )
       const changed = Object.keys(input).filter((k) => k !== 'instructions' && k !== 'name')
       await audit(tx, ctx, 'ai.agent_updated', id, {
@@ -533,7 +547,8 @@ export async function duplicateAgent(ctx: TenantContext, id: string): Promise<Ai
   const a = source.agent
   return createAgent(ctx, {
     name: source.name, role: a.role, instructions: a.instructions, tone: a.tone, channels: a.channels,
-    hours: a.hours, handoff_rules: a.handoff_rules, instagram_quick_replies: a.instagram_quick_replies, enabled: false,
+    hours: a.hours, handoff_rules: a.handoff_rules, instagram_quick_replies: a.instagram_quick_replies,
+    ...(a.answer_voice_notes !== undefined ? { answer_voice_notes: a.answer_voice_notes } : {}), enabled: false,
   }, { storedHandoffUserId: a.handoff_rules.handoff_user_id })
 }
 

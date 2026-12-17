@@ -37,6 +37,10 @@ const ALLOWLIST: Record<string, { reason: string; appAccess: AppAccess }> = {
   platform_ai_cost_alert: { reason: "platform daily AI cost alert threshold (one row or none), owner policy only, crm_platform_ai_cost_alert* definers", appAccess: "none" },
   platform_ai_model_prices: { reason: "AI model list prices (money, platform-only): owner policy, read-only worker policy for settleAi", appAccess: "none" },
   platform_ai_settings: { reason: "platform AI provider, model and encrypted key per kind (chat, embedding), owner policy only, crm_platform_ai_settings* and platform_ai_runtime definers", appAccess: "none" },
+  status_incidents: { reason: "public status page posts (no tenant data): owner policy, read-only worker policy, crm_platform_status_* (console) and status_public (published ones) definers; refusals in status-page.integration.test.ts", appAccess: "none" },
+  status_incident_updates: { reason: "the messages of status_incidents, same access", appAccess: "none" },
+  status_subscribers: { reason: "email addresses that asked for status emails (no tenant data): owner and worker policies only; the app role can only call status_subscribe, status_confirm and status_unsubscribe", appAccess: "none" },
+  status_deliveries: { reason: "send-once record of status emails: owner and worker policies only", appAccess: "none" },
   platform_announcements: { reason: "Bodhinox's own announcements to workspaces (no tenant data), owner policy only, crm_platform_announcement* (console) and crm_workspace_announcements (live ones for the caller's plan) definers; app, worker and platform roles refused in announcements.integration.test.ts", appAccess: "none" },
   platform_audit_log: { reason: "platform console audit, owner policy only, append-only", appAccess: "none" },
   platform_job_dismissals: { reason: "platform admins' acknowledgements of failed jobs (job id, who, why), owner policy only, crm_platform_dismiss_job and crm_platform_failed_jobs definers; every role refused in console-insights.integration.test.ts", appAccess: "none" },
@@ -351,6 +355,16 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
       FROM pg_class c WHERE c.oid = ANY(ARRAY['contact_nudges','shop_product_views']::regclass[]) ORDER BY 1`);
     expect(rows).toEqual([{ name: "contact_nudges", forced: true, app_reads: true, app_writes: false },
       { name: "shop_product_views", forced: true, app_reads: false, app_writes: false }]);
+  });
+
+  it("[TEN-01] covers the automation health runs (v1.5-k): forced RLS, members read, only the worker writes", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid ORDER BY 1) AS policies,
+        (SELECT bool_and(pg_get_expr(p.polqual, p.polrelid) LIKE '%app_account_id()%') FROM pg_policy p WHERE p.polrelid = c.oid) AS scoped,
+        has_table_privilege('bodhinox_app', c.oid, 'SELECT') AS app_reads, has_table_privilege('bodhinox_app', c.oid, 'INSERT,UPDATE,DELETE,TRUNCATE') AS app_writes
+      FROM pg_class c WHERE c.oid = 'automation_health_runs'::regclass`);
+    expect(rows).toEqual([{ forced: true, policies: ["tenant_read", "worker_all"], scoped: true, app_reads: true, app_writes: false }]);
   });
 
   it("[TEN-01] covers the store reminder steps (v1.4-c): forced RLS, members read, only the worker writes and it never deletes", async () => {

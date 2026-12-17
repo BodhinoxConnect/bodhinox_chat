@@ -206,6 +206,26 @@ describe('incoming webhook link exemption (v1.2-d)', () => {
   });
 });
 
+describe('public status page exemption (v1.4-n)', () => {
+  const post = (url: string) => proxy(new NextRequest(`https://crm.test${url}`, { method: 'POST', headers: { cookie: 'bnx_access=stale' } }));
+  afterEach(() => vi.unstubAllEnvs());
+  it('passes one-click unsubscribe with a stale staff cookie to the route while the page is served in the app', async () => {
+    vi.stubEnv('STATUS_PAGE_ENABLED', 'true');
+    expect((await post('/api/public/status/unsubscribe?t=x')).status).toBe(200);
+    expect(mocks.resolve).not.toHaveBeenCalled();
+    // Look-alikes and the console API keep the session checks.
+    expect((await post('/api/public/statusx')).status).toBe(401);
+    expect((await post('/api/platform/status/incidents')).status).toBe(401);
+  });
+  it('handles the same request exactly as before while the switch is off or an outside page is used', async () => {
+    vi.stubEnv('STATUS_PAGE_ENABLED', '');
+    expect((await post('/api/public/status/unsubscribe?t=x')).status).toBe(401);
+    vi.stubEnv('STATUS_PAGE_ENABLED', 'true');
+    vi.stubEnv('STATUS_PAGE_URL', 'https://status.example.test');
+    expect((await post('/api/public/status/unsubscribe?t=x')).status).toBe(401);
+  });
+});
+
 describe('tracked chat links (v1.3-j)', () => {
   const get = (ip = '203.0.113.50') => proxy(new NextRequest('https://crm.test/c/ABC2345', { headers: { 'x-forwarded-for': ip, cookie: 'bnx_access=jwt' } }));
   afterEach(() => vi.unstubAllEnvs());

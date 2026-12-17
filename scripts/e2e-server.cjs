@@ -57,6 +57,9 @@ process.env.PWA_INSTALL_ENABLED = 'true';
 process.env.APP_EXTRA_LOCALES = 'hi,de,fr,zh,ar';
 // v1.1-q region formats are off by default; e2e/region-format.spec.ts needs them on. Without a chosen region nothing changes.
 process.env.REGION_FORMAT_ENABLED = 'true';
+// v1.4-n: the public status page (e2e/status-page.spec.ts).
+process.env.STATUS_PAGE_ENABLED = 'true';
+process.env.STATUS_PAGE_URL = '';
 // v1.3-h tasks on leads is off by default; e2e/tasks.spec.ts needs it on.
 process.env.TASKS_ON_LEADS_ENABLED = 'true';
 // v1.4-l A/B test of campaign messages is off by default; e2e/campaign-ab-test.spec.ts needs it on.
@@ -89,6 +92,8 @@ process.env.WHATSAPP_CALL_TURN_SECRET = 'e2e-only-turn-secret';
 // v1.4-f a shop's own web address is off by default; e2e/shop-custom-domain.spec.ts opens one on http://shop-e2e-<id>.localhost.
 process.env.SHOP_CUSTOM_DOMAIN_ENABLED = 'true';
 delete process.env.SHOP_APP_HOSTS;
+// v1.4-g hiding the Bodhinox name on the shop is off by default; e2e/shop-white-label.spec.ts needs it on.
+process.env.SHOP_WHITE_LABEL_ENABLED = 'true';
 // Test case ids on bug notes: one made-up testing workspace (e2e/khaga-support.spec.ts seeds it) is on the
 // allow-list, and the support app's lookup is a local stub on 127.0.0.1 that knows two made-up test cases.
 // The link secret is a test-only placeholder; nothing here reaches the real support app.

@@ -191,6 +191,33 @@ beforeEach(() => {
   engineSendText.mockClear();
 });
 
+describe("the text of a voice note (v1.5-b)", () => {
+  const say = (text: string, over: { spoken?: true; isFirstInboundMessage?: boolean } = { spoken: true }) => dispatchInboundToFlows({
+    accountId: "acct-1", userId: "u-1", contactId: "ct-1", conversationId: "cv-1", isFirstInboundMessage: false, ...over,
+    message: { kind: "text", text, meta_message_id: "m-voice" },
+  });
+  it("starts a keyword flow", async () => {
+    h.state.flows = [KEYWORD_FLOW];
+    expect((await say("Order status")).consumed).toBe(true);
+    expect(startedRuns()).toHaveLength(1);
+  });
+  it("starts no flow of another kind, which a typed text still does", async () => {
+    for (const trigger_type of ["default_reply", "first_inbound_message"]) {
+      h.state.flows = [{ ...KEYWORD_FLOW, trigger_type, trigger_config: {} }];
+      expect((await say("hello", { spoken: true, isFirstInboundMessage: true })).consumed).toBe(false);
+    }
+    expect(startedRuns()).toHaveLength(0);
+    expect((await say("hello", { isFirstInboundMessage: true })).consumed).toBe(true);
+  });
+  it("never moves a run that is already there", async () => {
+    h.state.flows = [KEYWORD_FLOW];
+    h.state.activeRuns = [{ id: "run-9", flow_id: "flow-1", account_id: "acct-1", contact_id: "ct-1", conversation_id: "cv-1", status: "active", current_node_key: "greet", vars: {}, reprompt_count: 0 }];
+    expect(await say("order status")).toEqual({ consumed: true, flow_run_id: "run-9", outcome: "no_match" });
+    expect(h.state.inserted).toEqual([]);
+    expect(engineSendText).not.toHaveBeenCalled();
+  });
+});
+
 describe("entryTriggerTexts", () => {
   it("offers the typed text for a text message", () => {
     expect(

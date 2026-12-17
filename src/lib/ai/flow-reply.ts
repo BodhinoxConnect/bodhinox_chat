@@ -35,6 +35,7 @@ import { databaseAdmin } from './admin-client'
 import { aiStepGuidance, STEP_GUIDANCE_MAX } from './goal-rules'
 import { loadAiConfig } from './config'
 import { buildConversationContext } from './context'
+import { voiceRepliesEnabled } from './voice-flag'
 import { generateReply } from './generate'
 import { latestUserMessage, recentCustomerText } from './query'
 import { promptCharsOf, usageLog } from './usage'
@@ -210,10 +211,14 @@ export async function runFlowAiReply(args: RunFlowAiReplyArgs): Promise<FlowAiOu
     // handoff port leads to afterwards, nothing answers the thread
     // automatically until a person resumes it.
     let transcript: ChatMessage[] | null = null
+    // Earlier voice notes as text (v1.5-b, switch on). The one that just arrived is not waited for.
+    const readHistory = () => voiceRepliesEnabled()
+      ? buildConversationContext(db, conversationId, undefined, { voiceAccountId: accountId })
+      : buildConversationContext(db, conversationId)
     const routeToStaff = async (reason: HandoffGuardReason, knownReplyCount?: number) => {
       const row = knownReplyCount === undefined ? await readConversation() : null
       const replyCount = knownReplyCount ?? (row && typeof row !== 'string' ? row.ai_reply_count ?? 0 : 0)
-      const messages = transcript ?? await buildConversationContext(db, conversationId).catch(() => [] as ChatMessage[])
+      const messages = transcript ?? await readHistory().catch(() => [] as ChatMessage[])
       await pauseConversationForStaff(db, {
         accountId, conversationId, contactId, handoffAgentId: config.handoffAgentId,
         summary: buildHandoffSummary({ messages, replyCount, reason }),
@@ -235,7 +240,7 @@ export async function runFlowAiReply(args: RunFlowAiReplyArgs): Promise<FlowAiOu
 
       // Instagram shows no formatting: the model is told so and the reply is cleaned below.
       const instagram = conversation.channel === 'instagram'
-      const messages = await buildConversationContext(db, conversationId)
+      const messages = await readHistory()
       transcript = messages
       const question = latestUserMessage(messages)
       if (!messages.length || !question.trim()) return unavailable('no_question')
