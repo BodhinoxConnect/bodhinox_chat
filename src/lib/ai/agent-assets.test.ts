@@ -49,6 +49,12 @@ describe('assetProblem', () => {
     ['a body value', template({ body_text: 'Hi {{1}}' }), 'needs_values'],
     ['a header value', template({ header_type: 'text', header_content: 'Hi {{1}}' }), 'needs_values'],
     ['a link value', template({ buttons: [{ type: 'URL', text: 'Open', url: 'https://x.test/{{1}}' }] }), 'needs_values'],
+    ['a named value in the body', template({ body_text: 'Hi {{customer_name}}' }), 'needs_values'],
+    ['a named value with spaces', template({ body_text: 'Hi {{ customer_name }}' }), 'needs_values'],
+    ['a named value in the header', template({ header_type: 'text', header_content: 'Hi {{customer_name}}' }), 'needs_values'],
+    ['a named value in a link', template({ buttons: [{ type: 'URL', text: 'Open', url: 'https://x.test/{{order_id}}' }] }), 'needs_values'],
+    ['a named value in a button label', template({ buttons: [{ type: 'QUICK_REPLY', text: 'For {{customer_name}}' }] }), 'needs_values'],
+    ['a saved message with a value', saved({ body: 'Hi {{first_name|there}}' }), 'needs_values'],
     ['a template picture without a link', template({ header_type: 'image' }), 'needs_media'],
     ['a form button', template({ buttons: [{ type: 'FLOW', text: 'Open', flow_id: '1' }] }), 'unavailable'],
     ['no language', template({ language: null }), 'unavailable'],
@@ -139,6 +145,15 @@ describe('planReply', () => {
     expect((await run({ type: 'asset', id: 'A1' })).result).toBeNull()
     expect(assetText({ type: 'asset', id: 'A1' }, context)).toBe(payload.body)
     expect(assetText({ type: 'asset', id: 'A2' }, context)).toBe('')
+  })
+  it('does not send a template that got a named value after the prompt was built, and never its raw text', async () => {
+    const offered: RichContext = { channel: 'whatsapp', agentId: REF, assets: [{ ...template(), id: 'A1' }] }
+    h.rows = [template({ body_text: 'Hi {{customer_name}}' })]
+    const action: ReplyAction = { type: 'asset', id: 'A1' }
+    expect(await planReply(ctx, { action, context: offered, text: 'Here', allow, healthWorkspace: async () => false })).toBeNull()
+    const context = await loadRichContext(ctx, { id: REF, rich_replies: true }, 'whatsapp')
+    expect(context?.assets).toEqual([])
+    expect(assetText(action, context)).toBe('')
   })
   it('makes no query for an id that was never offered, and never throws', async () => {
     expect((await run({ type: 'asset', id: 'A2' })).result).toBeNull()

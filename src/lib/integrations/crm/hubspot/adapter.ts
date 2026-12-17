@@ -1,5 +1,5 @@
 // HubSpot (v2.1-d). Adds and links contacts; a contact already there is never changed.
-import { samePhone } from '../phone-match';
+import { phoneMatch } from '../phone-match';
 import type { CrmField } from '../providers';
 import { CrmError, type CrmAdapter, type CrmSession } from '../types';
 import { CONTACTS, host, hubspotAuthorizeUrl, hubspotCall, hubspotToken, isId, OBJECTS, PROPERTIES, requireConfig } from './api';
@@ -73,18 +73,21 @@ export const hubspotAdapter: CrmAdapter = {
   async findByPhone(session, e164) {
     const exact = (propertyName: string) => ({ filters: [{ propertyName, operator: 'EQ', value: e164 }] });
     const digits = e164.replace(/\D/g, '');
-    // HubSpot's searchable fields hold no country code, so the last digits only find candidates; samePhone decides.
+    // HubSpot's searchable fields hold no country code, so the last digits only find candidates; phoneMatch decides.
     const ending = (propertyName: string) => ({ filters: [{ propertyName, operator: 'CONTAINS_TOKEN', value: `*${digits.slice(-SUFFIX_DIGITS)}` }] });
     const groups = PHONES.map(exact);
     if (digits.length >= SUFFIX_DIGITS) groups.push(ending('hs_searchable_calculated_phone_number'), ending('hs_searchable_calculated_mobile_number'));
     let answer = await searchPhone(session, groups, [400]);
     // An account without one of these fields refuses the whole search.
     if (answer.status === 400) answer = await searchPhone(session, [exact('phone'), exact('mobilephone')]);
-    const matches = rowsOf(answer.json).filter((row) => isId(row.id) && PHONES.some((name) => {
+    const rows = rowsOf(answer.json).filter((row) => isId(row.id));
+    const having = (wanted: 'same' | 'possible') => rows.filter((row) => PHONES.some((name) => {
       const stored = row.properties?.[name];
-      return typeof stored === 'string' && samePhone(e164, stored);
+      return typeof stored === 'string' && phoneMatch(e164, stored) === wanted;
     }));
-    return matches.length ? { object: OBJECT, id: matches[0].id as string, ...(matches.length > 1 ? { several: true } : {}) } : null;
+    const matches = having('same');
+    if (!matches.length) return having('possible').length ? 'possible' : null;
+    return { object: OBJECT, id: matches[0].id as string, ...(matches.length > 1 ? { several: true } : {}) };
   },
 
   async findByEmail(session, email) {

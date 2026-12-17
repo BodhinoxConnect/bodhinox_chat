@@ -83,11 +83,18 @@ const optionTitles = (payload: InteractiveMessagePayload): string[] => payload.k
 
 const blockedWording = (parts: readonly (string | null | undefined)[]) => checkOutputClaims(parts.filter(Boolean).join('\n')).blocked
 
+/**
+ * Any {{...}} in the message: {{1}}, but also Meta's named {{customer_name}}, which templateSendNeeds does not report. Nothing fills these in here,
+ * so the customer would read them as written.
+ */
+const hasPlaceholder = (parts: unknown): boolean => JSON.stringify(parts ?? null).includes('{{')
+
 /** Why the AI may not send this message, or null. Used when listing, when adding and right before a send. */
 export function assetProblem(asset: Pick<StoredAsset, 'kind' | 'data'>): AssetProblem | null {
   if (asset.kind === 'saved_message') {
     const payload = savedPayload(asset)
     if (!payload) return 'unavailable'
+    if (hasPlaceholder(payload)) return 'needs_values'
     // WhatsApp gets these as a message of their own before the buttons, and one AI reply is one message.
     if (payload.media && (payload.media.type === 'location' || payload.kind === 'list')) return 'separate_media'
     const rows = payload.kind === 'list' ? [payload.button_label, ...payload.sections.flatMap((s) => [s.title, ...s.rows.map((r) => r.description)])] : []
@@ -101,7 +108,8 @@ export function assetProblem(asset: Pick<StoredAsset, 'kind' | 'data'>): AssetPr
   if ((template.buttons ?? []).some((b) => b.type === 'FLOW')) return 'unavailable'
   const needs = templateSendNeeds(template)
   if (needs.kind !== 'standard' || needs.location) return 'unavailable'
-  if (needs.bodyVars.length || needs.headerVarCount || needs.urlButtons.length || needs.couponButtons.length) return 'needs_values'
+  if (needs.bodyVars.length || needs.headerVarCount || needs.urlButtons.length || needs.couponButtons.length
+    || hasPlaceholder([template.header_content, template.body_text, template.footer_text, template.buttons])) return 'needs_values'
   if (automationTemplateRefusal(template)) return 'unavailable'
   if (['image', 'video', 'document'].includes(template.header_type ?? '') && !template.header_media_url) return 'needs_media'
   return blockedWording([template.header_type === 'text' ? template.header_content : null, template.body_text, template.footer_text,

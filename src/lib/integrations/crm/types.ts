@@ -74,7 +74,8 @@ export interface CrmAdapter {
   connectWithKeys?(input: unknown): Promise<CrmGrant>;
   /** Fields an admin may fill: writable text and number ones. */
   listFields(session: CrmSession): Promise<CrmField[]>;
-  findByPhone(session: CrmSession, e164: string): Promise<CrmRecord | null>;
+  /** 'possible': only numbers without a country code fit (phoneMatch), so it may be somebody else. The caller links nobody on that. */
+  findByPhone(session: CrmSession, e164: string): Promise<CrmRecord | 'possible' | null>;
   findByEmail(session: CrmSession, email: string): Promise<CrmRecord | null>;
   createRecord(session: CrmSession, values: Record<string, string>): Promise<CrmRecord>;
   /** v2.1-h. Null when the record is gone. */

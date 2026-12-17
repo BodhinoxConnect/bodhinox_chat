@@ -42,9 +42,9 @@ type Row = {
   external_object: string | null; created_at: Date; updated_at: Date; stuck: boolean; total: number;
 };
 
-/** Skipped while the workspace was paused counts too: nothing else would ever send that contact. The job checks every condition again. */
+/** Skipped while the workspace was paused, or over a possible match, counts too: nothing else would ever send that contact. The job checks every condition again. */
 const canRetry = (row: { status: CrmLogStatus; code: string | null; stuck: boolean }) => row.status === 'failed' || row.status === 'unknown'
-  || (row.status === 'working' && row.stuck) || (row.status === 'skipped' && row.code === 'workspace_paused');
+  || (row.status === 'working' && row.stuck) || (row.status === 'skipped' && (row.code === 'workspace_paused' || row.code === 'possible_match'));
 
 /** One page, newest first. The route has checked the admin role; the table's own policy asks for it too. */
 export async function listCrmLog(actor: CrmActor, provider: CrmProvider, page: number): Promise<CrmLogPage> {

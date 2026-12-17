@@ -64,12 +64,16 @@ describe('HubSpot sign-in', () => {
 describe('HubSpot contacts', () => {
   const PHONE = '+919876543210';
   it('finds by phone, oldest first, and only the same number', async () => {
-    answer(200, { results: [{ id: '1', properties: { phone: '+449876543210' } }, { id: '2', properties: { phone: '098765 43210' } }, { id: '3', properties: { mobilephone: PHONE } }] });
-    expect(await hub.findByPhone(SESSION, PHONE)).toEqual({ object: 'contact', id: '2', several: true });
+    answer(200, { results: [{ id: '1', properties: { phone: '+449876543210' } }, { id: '2', properties: { phone: '098765 43210' } }, { id: '3', properties: { mobilephone: PHONE } }, { id: '4', properties: { phone: '+91 98765 43210' } }] });
+    expect(await hub.findByPhone(SESSION, PHONE)).toEqual({ object: 'contact', id: '3', several: true });
     expect(call().url).toBe('https://api.hubapi.com/crm/objects/2026-09/contacts/search');
     expect(call().init.headers.Authorization).toBe('Bearer tok-ACCESS');
     expect(call().json().filterGroups).toHaveLength(5);
     expect(call().json().sorts).toEqual([{ propertyName: 'createdate', direction: 'ASCENDING' }]);
+  });
+  it('names nobody when the only number that fits has no country code', async () => {
+    answer(200, { results: [{ id: '2', properties: { phone: '9876543210' } }] });
+    expect(await hub.findByPhone(SESSION, PHONE)).toBe('possible');
   });
   it('searches with fewer fields after a 400', async () => {
     answer(400, {}); answer(200, { results: [] });

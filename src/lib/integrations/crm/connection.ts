@@ -109,11 +109,18 @@ const connectError = (error: unknown): unknown => {
   return new CrmRequestError(error.kind === 'auth' || error.kind === 'rejected' ? 'auth' : 'provider_unreachable');
 };
 
-export async function finishCrmConnect(actor: CrmActor, provider: CrmProvider, input: { params: URLSearchParams; cookie: string | null | undefined }): Promise<void> {
+interface CrmAnswer { params: URLSearchParams; cookie: string | null | undefined }
+const pendingState = (actor: CrmActor, adapter: CrmAdapter, input: CrmAnswer) => checkCrmState(adapter.stateSecret(), input.cookie, input.params.get('state') ?? '',
+  { accountId: actor.accountId, userId: actor.userId, sessionId: actor.sessionId, provider: adapter.provider });
+
+/** Whether an answer belongs to the sign-in this person started. Any site can open the callback address with made-up values. */
+export const isOwnCrmAnswer = (actor: CrmActor, provider: CrmProvider, input: CrmAnswer): boolean =>
+  pendingState(actor, availableAdapter(provider), input) !== null;
+
+export async function finishCrmConnect(actor: CrmActor, provider: CrmProvider, input: CrmAnswer): Promise<void> {
   const adapter = availableAdapter(provider);
   if (!adapter.exchangeCode || !adapter.redirectUri) throw new CrmRequestError('not_enabled');
-  const state = checkCrmState(adapter.stateSecret(), input.cookie, input.params.get('state') ?? '',
-    { accountId: actor.accountId, userId: actor.userId, sessionId: actor.sessionId, provider });
+  const state = pendingState(actor, adapter, input);
   const code = input.params.get('code') ?? '';
   if (!state || !/^[\x21-\x7e]{1,2000}$/.test(code)) throw new CrmRequestError('invalid_state');
   // Before the exchange: a second use of the same state never reaches the provider.

@@ -23549,7 +23549,7 @@
       "saveFailed": "A alteração não foi salva. Tente de novo.",
       "problems": {
         "not_approved": "Não é enviada: a Meta não aprovou este modelo.",
-        "needs_values": "Não é enviada: este modelo precisa de valores preenchidos.",
+        "needs_values": "Não é enviada: esta mensagem precisa de valores preenchidos.",
         "needs_media": "Não é enviada: este modelo precisa do link de uma imagem, vídeo ou arquivo.",
         "separate_media": "Não é enviada: a imagem, o vídeo, o arquivo ou a localização sai como uma mensagem separada.",
         "blocked_wording": "Não é enviada: o texto tem uma afirmação que a IA não pode enviar.",
@@ -26459,6 +26459,7 @@
       "no_phone": "Sem número de telefone",
       "turned_off": "O envio estava desativado",
       "workspace_paused": "O espaço de trabalho estava pausado",
+      "possible_match": "Possível correspondência sem código do país. Verifique o número no CRM e tente novamente",
       "contact_gone": "O contato foi excluído ou mesclado",
       "reconnect_needed": "O CRM precisa de um novo acesso",
       "already_exists": "Já estava lá, mas não foi possível vincular",

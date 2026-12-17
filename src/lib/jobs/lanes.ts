@@ -96,6 +96,13 @@ export const TIMER_JOB_TYPES = [
   'broadcast.ab_decide',
 ] as const;
 
+/**
+ * The key whose advisory lock a run holds, null for none. The lock pins a second connection for the whole run, which workerConnections counts for
+ * the inbound slots only. A crm.sync job waits on someone else's server, so it runs without one: the claim still takes one job per connection at a
+ * time, and should a run outlive its lease, its create goes through dispatchOnce and its token renewal holds its own lock.
+ */
+export const runLockKey = (job: { type: string; lane_key?: string | null }): string | null => (job.type === 'crm.sync' ? null : job.lane_key ?? null);
+
 /** 'all': any due job (one-lane worker and tests); otherwise the lane's own types. */
 export type JobLane = 'all' | 'inbound' | 'timers' | 'bulk';
 

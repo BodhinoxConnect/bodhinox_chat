@@ -3,6 +3,8 @@
 // The order matters. The send intent is read before any lookup: while an earlier create has an unclear outcome nothing is sent, because the
 // record may already be there. A create runs through dispatchOnce, so it can never run twice by itself: every definite refusal leaves the
 // intent 'failed' (the job may try again), and a timeout, a 5xx or an unreadable answer leaves it 'unknown' for an admin to decide.
+// A person in the CRM whose number has no country code may be somebody else: unless the email finds them, nobody is linked or created and the
+// log says so (possible_match).
 // Logs hold the provider, the connection id and a code; never a name, number, email, address or token.
 import { suspensionReason } from '@/lib/billing/suspension';
 import { dispatchOnce, NotDispatchedError, UncertainDispatchError } from '@/lib/jobs/dispatch';
@@ -78,11 +80,15 @@ export async function pushContact(input: {
   if (typeof saved?.id === 'string' && typeof saved.object === 'string') return link({ object: saved.object, id: saved.id }, 'created', 'created');
 
   try {
-    const existing = await withCrmSession(accountId, connectionId, async (adapter, session) =>
-      await adapter.findByPhone(session, phone) ?? (email ? await adapter.findByEmail(session, email) : null));
-    if (existing) return await link(existing, 'found', existing.several ? 'several_matches' : 'linked');
+    const existing = await withCrmSession(accountId, connectionId, async (adapter, session) => {
+      const byPhone = await adapter.findByPhone(session, phone);
+      if (byPhone && byPhone !== 'possible') return byPhone;
+      return (email ? await adapter.findByEmail(session, email) : null) ?? byPhone;
+    });
+    if (existing && existing !== 'possible') return await link(existing, 'found', existing.several ? 'several_matches' : 'linked');
     // An admin said the unclear create did arrive, but the CRM does not show the person: never create on that.
     if (intent?.status === 'accepted') return await writeCrmLog(ref, 'done', 'marked_sent');
+    if (existing === 'possible') return await writeCrmLog(ref, 'skipped', 'possible_match');
 
     const custom = new Map(found.custom.filter((c): c is { id: string; value: string } => c.value !== null).map((c) => [c.id, c.value]));
     const refused: { error?: CrmError } = {};

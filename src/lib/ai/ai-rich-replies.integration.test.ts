@@ -123,7 +123,7 @@ describe.skipIf(!fixtureDatabaseUrls())('AI rich replies on PostgreSQL', { timeo
     })
 
     it('saves all or nothing, refuses a new message the AI cannot send, keeps a listed one, and audits counts only', async () => {
-      for (const bad of [entry('template', await template(t.a, { body: 'Hi {{1}}' })), entry('template', await template(t.a, { status: 'PAUSED' })), entry('saved_message', await savedMessage(t.a, null))]) {
+      for (const bad of [entry('template', await template(t.a, { body: 'Hi {{1}}' })), entry('template', await template(t.a, { body: 'Hi {{customer_name}}' })), entry('template', await template(t.a, { status: 'PAUSED' })), entry('saved_message', await savedMessage(t.a, null))]) {
         await expect(replaceAgentAssets(admin(), agentId, { assets: [entry('template', templateId), bad] })).rejects.toMatchObject({ code: 'asset_unavailable', status: 400 })
       }
       expect(await listed()).toEqual([savedId, templateId])

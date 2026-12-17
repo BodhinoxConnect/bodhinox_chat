@@ -16,6 +16,7 @@ HubSpot shows a warning on the sign-in page, and limits how many accounts can in
 - Each **new contact with a phone number**, about a minute after it is created: name, phone, email, company, city, and up to 20 custom fields the admin chose.
 - We look for the person by phone, then by email. Someone already in HubSpot is **linked and never changed**. Otherwise one contact is created.
 - When several match, the oldest is linked.
+- **Possible match:** a number in HubSpot without its country code (`98765 43210`) may belong to a person in another country, so a phone match like that is never linked. The same email still links. Otherwise nobody is linked or added, and the log says **Skipped**, "Possible match without a country code". Find the number in HubSpot, write it with its country code (`+91 98765 43210`), then press **Try again**: the same number is linked, another one is left alone and the contact is added. The same goes for a number of 11 digits or fewer that has its country code but no `+`.
 
 ## What is not sent
 
@@ -27,7 +28,7 @@ HubSpot shows a warning on the sign-in page, and limits how many accounts can in
 
 ## The log
 
-**View log** shows what was sent in the last 90 days. A failed row has **Try again**. A row that says **Not sure** means HubSpot did not answer while we were creating the contact: nothing is sent again by itself. Check HubSpot, then press **Try again** (it looks the person up first), or choose **It was sent** under **Settings > Needs review**. Such rows are kept after 90 days.
+**View log** shows what was sent in the last 90 days. A failed row, and one skipped over a possible match, has **Try again**. A row that says **Not sure** means HubSpot did not answer while we were creating the contact: nothing is sent again by itself. Check HubSpot, then press **Try again** (it looks the person up first), or choose **It was sent** under **Settings > Needs review**. Such rows are kept after 90 days.
 
 ## Signing in again
 

@@ -176,6 +176,27 @@ describe.skipIf(!fixtureDatabaseUrls())('CRM connections (real database)', { tim
       expect(await connected(pair.a)).toBeUndefined();
     });
 
+    it('an answer without our state never ends a sign-in under way; one with it does', async () => {
+      const s = await start(pair.a);
+      const callback = async (query: string, role: FixtureRole = 'admin') => {
+        const base = await request(pair.a, role, 'GET', `/hubspot/callback?${query}`);
+        const headers = new Headers(base.headers);
+        headers.set('cookie', `${base.headers.get('cookie')}; ${s.cookie}`);
+        const response = await CALLBACK(new Request(base.url, { headers }), ctx(P));
+        return { result: new URL(response.headers.get('location')!).searchParams.get('crm_result'), setCookie: response.headers.get('set-cookie') };
+      };
+      expect(await callback('error=access_denied')).toEqual({ result: 'denied', setCookie: null });
+      expect(await callback('error=access_denied&state=made-up')).toEqual({ result: 'denied', setCookie: null });
+      expect(await callback('code=abc&state=made-up')).toEqual({ result: 'invalid_state', setCookie: null });
+      expect((await callback(`error=access_denied&state=${s.state}`, 'owner')).setCookie).toBeNull();
+      const denied = await callback(`error=access_denied&state=${s.state}`);
+      expect(denied.result).toBe('denied');
+      expect(denied.setCookie).toMatch(/bx_crm_hubspot=;.*Max-Age=0/i);
+      const done = await callback(`code=abc&state=${s.state}`);
+      expect(done.result).toBe('connected');
+      expect(done.setCookie).toMatch(/bx_crm_hubspot=;.*Max-Age=0/i);
+    });
+
     it('keeps the row and its links for the same HubSpot account and replaces them for another', async () => {
       const id = await connection(pair.a, { status: 'token_invalid' });
       const contact = await newContact(pair.a);
@@ -346,6 +367,30 @@ describe.skipIf(!fixtureDatabaseUrls())('CRM connections (real database)', { tim
       hub.people.push({ id: '12', email: 'known@shop.example' });
       await run(pair.a, byEmail.job);
       expect(await links(byEmail.contact.id)).toEqual([{ external_id: '12', origin: 'found' }]);
+      expect(hub.creates).toBe(0);
+    });
+
+    it('a number without a country code links nobody and adds nobody until it is corrected; the same email still links', async () => {
+      await connection(pair.a);
+      const { contact, job } = await queued();
+      let stored = contact.phone.slice(3);
+      hub.onSearch = () => reply(200, { results: [{ id: '21', properties: { phone: stored } }] });
+      await run(pair.a, job);
+      expect(await links(contact.id)).toEqual([]);
+      const row = await log(contact.id);
+      expect(row).toMatchObject({ status: 'skipped', code: 'possible_match', external_id: null });
+      const same = await queued({ email: 'same@shop.example' });
+      const national = same.contact.phone.slice(3);
+      hub.people.push({ id: '22', email: 'same@shop.example' });
+      hub.onSearch = () => reply(200, { results: [{ id: '22', properties: { phone: national } }] });
+      await run(pair.a, same.job);
+      expect(await links(same.contact.id)).toEqual([{ external_id: '22', origin: 'found' }]);
+      // The admin writes the number out in HubSpot and presses Try again.
+      stored = contact.phone;
+      hub.onSearch = () => reply(200, { results: [{ id: '21', properties: { phone: stored } }] });
+      expect((await retry(pair.a, row.id)).status).toBeLessThan(300);
+      await run(pair.a, (await jobs(pair.a)).filter((j) => j.payload.subjectId === contact.id).at(-1)!);
+      expect(await links(contact.id)).toEqual([{ external_id: '21', origin: 'found' }]);
       expect(hub.creates).toBe(0);
     });
 

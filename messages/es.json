@@ -23549,7 +23549,7 @@
       "saveFailed": "El cambio no se guardó. Inténtalo de nuevo.",
       "problems": {
         "not_approved": "No se envía: Meta no ha aprobado esta plantilla.",
-        "needs_values": "No se envía: esta plantilla necesita valores.",
+        "needs_values": "No se envía: este mensaje necesita valores.",
         "needs_media": "No se envía: esta plantilla necesita el enlace de una imagen, un video o un archivo.",
         "separate_media": "No se envía: su imagen, video, archivo o ubicación sale como un mensaje aparte.",
         "blocked_wording": "No se envía: su texto tiene una afirmación que la IA no puede enviar.",
@@ -26459,6 +26459,7 @@
       "no_phone": "Sin número de teléfono",
       "turned_off": "El envío estaba desactivado",
       "workspace_paused": "El espacio de trabajo estaba en pausa",
+      "possible_match": "Posible coincidencia sin código de país. Revisa el número en el CRM y reintenta",
       "contact_gone": "El contacto se eliminó o se combinó",
       "reconnect_needed": "El CRM necesita un nuevo acceso",
       "already_exists": "Ya estaba allí, pero no se pudo enlazar",
