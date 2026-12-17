@@ -13,13 +13,20 @@ beforeEach(() => {
   h.query.mockReset();
   clearIpAllowlistForTests();
   vi.stubEnv('IP_ALLOWLIST_ENABLED', 'true');
+  vi.stubEnv('RATE_LIMIT_REAL_IP_ENABLED', 'true');
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
 
 describe('allowed addresses', () => {
-  it('is on only for exactly "true"; off, nothing is read and everyone passes', async () => {
-    for (const value of [undefined, '', 'false', '1', 'TRUE']) expect(ipAllowlistEnabled({ IP_ALLOWLIST_ENABLED: value })).toBe(false);
-    vi.stubEnv('IP_ALLOWLIST_ENABLED', '');
+  it('needs both switches, exactly "true": its own and the one that records the X-Real-IP check', () => {
+    expect(ipAllowlistEnabled({ IP_ALLOWLIST_ENABLED: 'true', RATE_LIMIT_REAL_IP_ENABLED: 'true' })).toBe(true);
+    for (const value of [undefined, '', 'false', '1', 'TRUE']) {
+      expect(ipAllowlistEnabled({ IP_ALLOWLIST_ENABLED: value, RATE_LIMIT_REAL_IP_ENABLED: 'true' })).toBe(false);
+      expect(ipAllowlistEnabled({ IP_ALLOWLIST_ENABLED: 'true', RATE_LIMIT_REAL_IP_ENABLED: value })).toBe(false);
+    }
+  });
+  it.each(['IP_ALLOWLIST_ENABLED', 'RATE_LIMIT_REAL_IP_ENABLED'])('without %s nothing is read and everyone passes', async (name) => {
+    vi.stubEnv(name, '');
     const tx = { $queryRaw: h.query };
     expect(await ipAllowedForSession('a', null)).toBe(true);
     expect(await ipAllowedForApiKey('a', null)).toBe(true);

@@ -355,16 +355,19 @@ export interface IssueSessionOptions {
  * Best effort: one row per action, person and workspace every 15 minutes, so guessing cannot flood the log.
  * Never replaces the caller's error.
  */
-const REFUSED_SIGN_IN_LIMITS = { 'auth.mfa_failed': 'mfa-failed-audit', 'auth.ip_refused': 'ip-refused-audit' } as const;
+const REFUSED_SIGN_INS = {
+  'auth.mfa_failed': { limit: 'mfa-failed-audit', what: 'failed second step' },
+  'auth.ip_refused': { limit: 'ip-refused-audit', what: 'refused address' },
+} as const;
 async function recordRefusedSignIn(
-  action: keyof typeof REFUSED_SIGN_IN_LIMITS,
+  action: keyof typeof REFUSED_SIGN_INS,
   userId: string,
   accountId: string,
   ip: string | null | undefined
 ): Promise<void> {
   try {
     // The identity role cannot read audit_logs, so the durable limiter is the throttle (it throws past 1).
-    await enforceAuthRateLimit(REFUSED_SIGN_IN_LIMITS[action], `${userId}:${accountId}`, 1, 900);
+    await enforceAuthRateLimit(REFUSED_SIGN_INS[action].limit, `${userId}:${accountId}`, 1, 900);
     await getAuthPrisma().$transaction(async (tx) => {
       await setAuditIp(tx, ip);
       await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
@@ -372,7 +375,7 @@ async function recordRefusedSignIn(
     });
   } catch (error) {
     if (!(error instanceof AuthError))
-      console.error('[auth] refused sign-in not recorded', error instanceof Error ? error.name : 'unknown');
+      console.error(`[auth] ${REFUSED_SIGN_INS[action].what} not recorded`, error instanceof Error ? error.name : 'unknown');
   }
 }
 /** Locks the user, picks the membership, enforces MFA and creates the session (password and Google sign-in). */
@@ -388,7 +391,7 @@ export async function issueSession(
   let chosenAccountId: string | undefined;
   const client = loginDeviceAlertsEnabled() ? options.client : undefined;
   let device = undefined as DeviceDecision | undefined;
-  const accountId = await mfaTransaction(async (tx) => {
+  const accountId = await mfaTransaction(async (tx): Promise<string | null> => {
     const locked = await tx.$queryRaw<
       Identity[]
     >`SELECT * FROM auth_users WHERE id=${userId}::uuid FOR UPDATE`;
@@ -427,7 +430,8 @@ export async function issueSession(
       throw options.refuseWorkspace?.() ?? new AuthError('No workspace membership', 403);
     chosenAccountId = membership.account_id;
     const mfaVerified = await checkMfa(tx, userId, options.mfaCode);
-    if (refused.has(membership.account_id)) throw new IpNotAllowedError();
+    // Commits, so the code that was right is used up; nothing else is written before this. Thrown below.
+    if (refused.has(membership.account_id)) return null;
     // Two-step login required here but not set up: the session ends with the grace, or may only set it up.
     const policy = await mfaPolicyFor(tx, userId, membership.account_id);
     enrollmentOnly = policy.enrollmentOnly;
@@ -445,6 +449,9 @@ export async function issueSession(
         VALUES(${membership.account_id}::uuid,${userId}::uuid,${options.auditAction},${sessionId},'{}'::jsonb)`;
     }
     return membership.account_id;
+  }).then((id) => {
+    if (!id) throw new IpNotAllowedError();
+    return id;
   }).catch(async (error: unknown) => {
     if (chosenAccountId && error instanceof AuthError && error.code === 'mfa_invalid')
       await recordRefusedSignIn('auth.mfa_failed', userId, chosenAccountId, options.ip);

@@ -99,10 +99,12 @@ describe.skipIf(!ready)('incoming webhook links on PostgreSQL', { timeout: 120_0
     const hook = await makeHook();
     await q(`INSERT INTO account_ip_allowlist(account_id,enabled,apply_to_api_keys,entries) VALUES($1,true,true,'[{"range":"203.0.113.0/24","label":""}]')`, [a.accountId]);
     vi.stubEnv('IP_ALLOWLIST_ENABLED', 'true');
+    vi.stubEnv('RATE_LIMIT_REAL_IP_ENABLED', 'true');
     try {
       expect((await post(hook.token, { phone: phone(), name: 'Asha', ok: true, lead_id: 'ip-1' }, { 'x-real-ip': '198.51.100.9' })).status).toBe(202);
     } finally {
       vi.stubEnv('IP_ALLOWLIST_ENABLED', '');
+      vi.stubEnv('RATE_LIMIT_REAL_IP_ENABLED', '');
       await q('DELETE FROM account_ip_allowlist WHERE account_id=$1', [a.accountId]);
       await q('DELETE FROM incoming_hooks WHERE id=$1', [hook.id]);
     }

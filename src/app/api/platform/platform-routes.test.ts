@@ -188,6 +188,7 @@ beforeEach(() => {
   vi.stubEnv('PLATFORM_ADMIN_EMAILS', ADMIN);
   vi.stubEnv('MFA_TEAM_ENFORCEMENT_ENABLED', 'true');
   vi.stubEnv('IP_ALLOWLIST_ENABLED', 'true');
+  vi.stubEnv('RATE_LIMIT_REAL_IP_ENABLED', 'true');
   h.configured = true;
   h.session = { userId: 'u1', sessionId: 's1', accountId: SESSION_ACCOUNT, user: { email: 'Ops@Bodhinox.test' } };
   h.mfa = { factor: true, mfa_verified_at: new Date() };

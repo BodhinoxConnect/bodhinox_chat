@@ -19,6 +19,7 @@ const tenant = { accountId: 'a', userId: 'u', role: 'owner' };
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubEnv('IP_ALLOWLIST_ENABLED', 'true');
+  vi.stubEnv('RATE_LIMIT_REAL_IP_ENABLED', 'true');
   h.role = 'owner';
   h.session.mockImplementation(async () => ({ userId: 'u', accountId: 'a', sessionId: 's', role: h.role }));
   h.mutation.mockResolvedValue(undefined);

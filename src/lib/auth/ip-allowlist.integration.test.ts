@@ -1,10 +1,11 @@
 // v1.4-s on PostgreSQL with the constrained roles: a workspace that can only be opened from chosen addresses. Sign-in,
 // live sessions, refresh, workspace switch, API keys, tenancy and the console's break-glass.
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { generate, generateSecret } from 'otplib';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { GET as listGET, PUT as listPUT } from '@/app/api/account/ip-allowlist/route';
+import { POST as metaWebhookPOST } from '@/app/api/whatsapp/webhook/route';
 import { POST as breakGlassPOST } from '@/app/api/platform/tenants/[id]/ip-allowlist/disable/route';
 import { generateApiKey } from '@/lib/api-keys/keys';
 import { disconnectDatabases, getAuthPrisma, getPrisma } from '@/lib/db/prisma';
@@ -16,6 +17,7 @@ import { handleAuthPost } from './http';
 import { clearIpAllowlistForTests, loadIpAllowlist, saveIpAllowlist } from './ip-allowlist';
 import { encryptMfaSecret } from './mfa';
 import { hashPassword } from './password';
+import { hashToken } from './csrf';
 import { login, rotateRefreshToken, switchTenant, type NewSession } from './service';
 import { resolveEnrollmentSession, resolveSession } from './session';
 
@@ -61,6 +63,7 @@ describe.skipIf(!fixtureDatabaseUrls())('[v1.4-s] a workspace opened only from a
   }, 120_000);
   beforeEach(async () => {
     vi.stubEnv('IP_ALLOWLIST_ENABLED', 'true');
+    vi.stubEnv('RATE_LIMIT_REAL_IP_ENABLED', 'true');
     vi.stubEnv('AUTH_MFA_ENCRYPTION_KEY', randomBytes(32).toString('hex'));
     await query('DELETE FROM account_ip_allowlist WHERE account_id = ANY($1::uuid[])', [[t.a.accountId, t.b.accountId]]);
     clearIpAllowlistForTests();
@@ -93,6 +96,18 @@ describe.skipIf(!fixtureDatabaseUrls())('[v1.4-s] a workspace opened only from a
     await expect(signIn(p, OUT)).rejects.toMatchObject({ code: 'mfa_required' });
     await expect(signIn(p, OUT, undefined, '000000')).rejects.toMatchObject({ code: 'mfa_invalid' });
     await expect(signIn(p, OUT, undefined, await generate({ secret }))).rejects.toMatchObject({ code: 'ip_not_allowed' });
+  });
+
+  it('a right second step from a refused address is used up, so it opens nothing later', async () => {
+    await allow(t.a);
+    const p = await person(), secret = generateSecret(), recovery = 'AAAA-BBBB-CCCC';
+    await query("INSERT INTO auth_mfa_factors(user_id,kind,secret_encrypted,verified_at,recovery_hashes) VALUES($1,'totp',$2,now(),$3)", [p.id, encryptMfaSecret(secret), [hashToken(recovery)]]);
+    for (const code of [await generate({ secret }), recovery]) {
+      await expect(signIn(p, OUT, undefined, code)).rejects.toMatchObject({ code: 'ip_not_allowed' });
+      await expect(signIn(p, IN, undefined, code)).rejects.toMatchObject({ code: 'mfa_invalid' });
+    }
+    expect(await sessions(p.id)).toEqual([]);
+    expect(await refusals(p.id)).toHaveLength(1);
   });
 
   it('someone in two workspaces lands in the one that allows the address, also when the other was used last', async () => {
@@ -144,6 +159,38 @@ describe.skipIf(!fixtureDatabaseUrls())('[v1.4-s] a workspace opened only from a
     expect((await refresh(s.refreshToken, s, IN)).refreshToken).not.toBe(s.refreshToken);
     await expect(refresh(s.refreshToken, s, OUT)).rejects.toMatchObject({ code: 'unauthorized' });
     expect((await sessions(p.id))[0].revoked_at).not.toBeNull();
+  });
+
+  it('the refresh route answers 403 with the reason, sets no cookie and leaves the token usable', async () => {
+    const p = await person();
+    const s = await signIn(p, IN);
+    await allow(t.a);
+    const names = cookieNames();
+    const call = (ip: string) => handleAuthPost(new Request(new URL('/api/auth/refresh', process.env.APP_URL), {
+      method: 'POST',
+      headers: { origin: new URL(process.env.APP_URL!).origin, 'sec-fetch-site': 'same-origin', 'x-csrf-token': s.csrfToken,
+        cookie: `${names.csrf}=${s.csrfToken}; ${names.refresh}=${s.refreshToken}`, ...address(ip) },
+    }), 'refresh');
+    const refused = await call(OUT);
+    expect(refused.status).toBe(403);
+    expect((await refused.json()).error.code).toBe('ip_not_allowed');
+    expect(refused.headers.getSetCookie()).toEqual([]);
+    expect(await query('SELECT consumed_at FROM auth_refresh_tokens WHERE session_id=$1', [s.sessionId])).toEqual([{ consumed_at: null }]);
+    const allowed = await call(IN);
+    expect(allowed.status).toBe(200);
+    expect(allowed.cookies.get(names.refresh)?.value).toBeTruthy();
+  });
+
+  it('a Meta webhook is accepted from any address', async () => {
+    await allow(t.a, ['203.0.113.0/24'], true);
+    vi.stubEnv('META_APP_SECRET', 'test-only-app-secret');
+    const raw = JSON.stringify({ object: 'whatsapp_business_account', entry: [{ id: randomUUID(), changes: [] }] });
+    const response = await metaWebhookPOST(new Request(new URL('/api/whatsapp/webhook', process.env.APP_URL), {
+      method: 'POST', body: raw, headers: { ...address(OUT), 'x-hub-signature-256': `sha256=${createHmac('sha256', 'test-only-app-secret').update(raw).digest('hex')}` } }));
+    expect(response.status).toBe(200);
+    const { receipt_id: receipt } = await response.json();
+    await query("DELETE FROM jobs WHERE dedupe_key=$1", [`webhook:${receipt}`]);
+    expect(await query('DELETE FROM webhook_receipts WHERE id=$1 RETURNING id', [receipt])).toHaveLength(1);
   });
 
   it('switching into a workspace that refuses the address leaves the session where it was', async () => {
@@ -206,7 +253,8 @@ describe.skipIf(!fixtureDatabaseUrls())('[v1.4-s] a workspace opened only from a
     expect(await query('SELECT enabled FROM account_ip_allowlist WHERE account_id=$1', [t.b.accountId])).toEqual([{ enabled: true }]);
   });
 
-  it.skipIf(!process.env.TEST_PLATFORM_DATABASE_URL)('the console turns a list off, keeps its entries and leaves a trail on both sides', async () => {
+  // In CI a missing address fails here instead of skipping.
+  it.skipIf(!process.env.TEST_PLATFORM_DATABASE_URL && !process.env.CI)('the console turns a list off, keeps its entries and leaves a trail on both sides', async () => {
     await allow(t.a);
     const p = await person();
     const off = (accountId: string, reason = 'Owner called back, locked out') => platformDisableIpAllowlist({ accountId, adminEmail: 'Ops@bodhinox.test', reason });

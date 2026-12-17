@@ -4,9 +4,13 @@
  */
 type Env = Record<string, string | undefined>;
 
-/** Exactly `true`, web only. Off: no list is read, saved lists are ignored and the routes answer 404. */
+/**
+ * Both exactly `true`, web only. RATE_LIMIT_REAL_IP_ENABLED is the record that the edge overwrites a client's own
+ * X-Real-IP (docs/deployment/railway.md, v1.4-o): without that, anyone could claim an allowed address.
+ * Off: no list is read, saved lists are ignored and the routes answer 404.
+ */
 export function ipAllowlistEnabled(env: Env = process.env): boolean {
-  return env.IP_ALLOWLIST_ENABLED === 'true';
+  return env.IP_ALLOWLIST_ENABLED === 'true' && env.RATE_LIMIT_REAL_IP_ENABLED === 'true';
 }
 /** Build-time mirror for the browser; the routes still answer 404 unless the server switch is on. */
 export function ipAllowlistUiEnabled(): boolean {
