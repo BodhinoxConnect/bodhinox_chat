@@ -1,4 +1,4 @@
--- igp-b: validates the checks added NOT VALID in 20270218500000_instagram_owner_limits (reads the tables, writes do not wait).
+-- igp-b: validates the checks added NOT VALID in 20270218500000 and 20270218500020 (reads the tables, writes do not wait).
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 

@@ -463,7 +463,7 @@ model broadcast_drafts {
   @@id([account_id, broadcast_id])
 }
 
-/// 20270218400000: one row per contact_tags row a campaign's failure tag created; dispatched_at claims its one tag_added event.
+/// 20270218400010: one row per contact_tags row a campaign's failure tag created; dispatched_at claims its one tag_added event.
 /// Goes with the tag row, the contact or the campaign (cascade). Written by the worker only.
 model broadcast_failed_tags {
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
@@ -3250,7 +3250,7 @@ model instagram_comment_events {
   dm_igsid String?
   /// 20270217400000 (igp-a): the comment this one replies to (Meta's parent_id); null for a top-level comment.
   parent_comment_id String?
-  /// 20270218500000 (igp-b): when a public reply was reserved or sent; counted per hour and per post.
+  /// 20270218500010 (igp-b): when a public reply was reserved or sent; counted per hour and per post.
   public_reply_at DateTime? @db.Timestamptz(6)
   // instagram_comment_events_dm_idx (partial), instagram_comment_events_rate_idx (partial), _public_reply_hour_idx (partial), _public_reply_post_idx (partial), _first_idx, _run_idx (partial) and _received_idx are owned by the SQL.
   @@unique([account_id, id])
@@ -3383,12 +3383,12 @@ model ai_workspace_settings {
   pause_at_cap Boolean @default(true)
   /// 20270202100000_nothing_fails_silently: the workspace's holding message (1-300 chars); NULL = the standard one.
   holding_message String?
-  /// 20270218700000_ai_rewrite: Polish in the composer, and its brand tone (1-300 chars); NULL = none.
+  /// 20270218100000_ai_rewrite: Polish in the composer, and its brand tone (1-300 chars); NULL = none.
   rewrite_enabled Boolean @default(false)
   rewrite_brand_tone String?
 }
 
-/// 20270218700000_ai_rewrite: saved Polish prompts, at most ten per workspace (position 0-9, unique).
+/// 20270218100020_ai_rewrite_prompts: saved Polish prompts, at most ten per workspace (position 0-9, unique).
 model ai_rewrite_prompts {
   id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))

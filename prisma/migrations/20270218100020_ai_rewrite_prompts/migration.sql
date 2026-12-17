@@ -1,17 +1,7 @@
--- v1.3-g: Polish (AI rewrite of the typed message). The workspace switch and the brand tone, up to ten
--- saved prompts per workspace, and one more ai_usage_log mode. Used only while AI_REWRITE_ENABLED is on.
+-- v1.3-g: up to ten saved Polish prompts per workspace. The key on updated_by comes in the next file, so that this one
+-- locks a single parent table (accounts).
 BEGIN;
 SET LOCAL lock_timeout = '5s';
-
-ALTER TABLE ai_workspace_settings ADD COLUMN rewrite_enabled boolean NOT NULL DEFAULT false;
-ALTER TABLE ai_workspace_settings ADD COLUMN rewrite_brand_tone text;
-ALTER TABLE ai_workspace_settings ADD CONSTRAINT ai_workspace_settings_rewrite_brand_tone_check
-  CHECK (rewrite_brand_tone IS NULL OR char_length(rewrite_brand_tone) BETWEEN 1 AND 300) NOT VALID;
-
--- The nine modes of 20270107000000_ai_usage_cost plus rewrite. Both checks are validated in 20270218700100.
-ALTER TABLE ai_usage_log DROP CONSTRAINT ai_usage_log_mode_check; -- additive-exception: widened to allow rewrite; re-added below
-ALTER TABLE ai_usage_log ADD CONSTRAINT ai_usage_log_mode_check
-  CHECK (mode IN ('auto_reply','draft','summary','suggest','assess','insights','label','translate','embedding','rewrite')) NOT VALID;
 
 -- position 0..9, unique per workspace: the database itself caps the list at ten.
 CREATE TABLE ai_rewrite_prompts (
@@ -20,7 +10,7 @@ CREATE TABLE ai_rewrite_prompts (
   position smallint NOT NULL CHECK (position BETWEEN 0 AND 9),
   label text NOT NULL CHECK (char_length(label) BETWEEN 1 AND 40),
   instruction text NOT NULL CHECK (char_length(instruction) BETWEEN 1 AND 300),
-  updated_by uuid REFERENCES auth_users(id) ON DELETE SET NULL,
+  updated_by uuid,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (account_id, position)
