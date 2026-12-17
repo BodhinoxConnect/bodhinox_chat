@@ -24,6 +24,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { ReplyQuote } from './reply-quote';
 import { KhagaIcon } from '@/components/agents/khaga-icon';
+import { MessageFailure } from './message-failure';
+import { messageFailureReason, refusalText } from '@/lib/inbox/message-failure';
 import { MessageReactions } from './message-reactions';
 import {
   MediaAudioBubble,
@@ -92,6 +94,10 @@ interface MessageBubbleProps {
   wrapped?: boolean;
   /** Automatic retries of this send after a rate limit, when there were any. */
   retry?: MessageRetry;
+  /** Opens the template picker from a failed message whose reply window closed. */
+  onSendTemplate?: () => void;
+  /** Sends a definitely refused text again, on a person's click (v1.3-l). */
+  onRetry?: (message: Message) => void;
 }
 
 /** Instagram's words for a sent message's state (it shows no ticks); null where it shows nothing. */
@@ -141,20 +147,13 @@ function LocalizedInteractivePreview({
   );
 }
 
-function failureReason(message: Message): string | null {
-  if (message.status !== 'failed' || !message.error_title) return null;
-  return message.error_details
-    ? `${message.error_title} — ${message.error_details}`
-    : message.error_title;
-}
-
 function StatusIcon({
   status,
   title,
   uncertainTitle,
 }: {
   status: Message['status'];
-  /** Tooltip for the failed state — Meta's reason, when we have one. */
+  /** Tooltip for the failed state: the plain reason. */
   title?: string | null;
   /** Tooltip for an Instagram send whose outcome is unknown. */
   uncertainTitle?: string;
@@ -559,15 +558,18 @@ export function MessageBubble({
   receipt,
   wrapped = false,
   retry,
+  onSendTemplate,
+  onRetry,
 }: MessageBubbleProps) {
   const t = useTranslations('Inbox.bubble');
+  const tReason = useTranslations('FailureReasons.reasons');
   const tc = useTranslations('Inbox.channel');
 
   const isAgent =
     message.sender_type === 'agent' || message.sender_type === 'bot';
   const { formatWith } = useWorkspaceTime();
   const time = formatWith(message.created_at, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-  const failure = isAgent ? failureReason(message) : null;
+  const failure = isAgent ? messageFailureReason(message, channel ?? 'whatsapp') : null;
   const formatter = useFormatter();
   // Tap the bubble for a small card with its delivery state and full date
   // (AiSensy's message info); a tap elsewhere or Escape closes it.
@@ -667,9 +669,7 @@ export function MessageBubble({
             {state && <span className="text-muted-foreground text-[11px]" data-receipt={state}>{t(`igReceipt.${state}`)}</span>}
           </div>
         )}
-        {failure && (
-          <p className="text-muted-foreground mt-0.5 px-2 text-[10px] leading-tight" title={failure}>{t('notDelivered')}: {failure}</p>
-        )}
+        {failure && <MessageFailure message={message} channel={channel} className="px-2" />}
         {isAgent && message.status === 'unknown' && (
           <p data-delivery-uncertain className="mt-0.5 px-2 text-[10px] leading-tight text-amber-700 dark:text-amber-400">{tc('deliveryUncertain')}</p>
         )}
@@ -724,7 +724,7 @@ export function MessageBubble({
       <div data-message-time className={cn('relative flex items-center gap-1 px-1 pt-1', isAgent ? 'justify-end' : 'justify-start')}>
         <span aria-hidden className="text-muted-foreground text-[11px] tabular-nums">{time}</span>
         {isAgent && (
-          <StatusIcon status={message.status} title={failure} uncertainTitle={tc('deliveryUncertain')} />
+          <StatusIcon status={message.status} title={failure && (refusalText(message, failure) ?? tReason(`${failure.id}.title`))} uncertainTitle={tc('deliveryUncertain')} />
         )}
         <div
           data-message-info
@@ -747,13 +747,8 @@ export function MessageBubble({
           </ul>
         </div>
       </div>
-      {failure && (
-        <p
-          className="text-muted-foreground mt-0.5 px-1 text-[10px] leading-tight"
-          title={failure}
-        >
-          {t('notDelivered')}: {failure}
-        </p>
+      {isAgent && (
+        <MessageFailure message={message} channel={channel ?? 'whatsapp'} className="px-1" onSendTemplate={onSendTemplate} onRetry={onRetry} />
       )}
       {isAgent && message.status === 'unknown' && (
         <p

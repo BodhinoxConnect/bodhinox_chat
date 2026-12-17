@@ -212,12 +212,14 @@ vi.mock('@/lib/inbox/automation-pause', async (importOriginal) => ({
 const { sendTemplateMessage } = vi.hoisted(() => ({
   sendTemplateMessage: vi.fn(async () => ({ messageId: 'wamid-1' })),
 }))
-vi.mock('@/lib/whatsapp/meta-api', () => ({
+vi.mock('@/lib/whatsapp/meta-api', async (importOriginal) => ({
+  MetaApiError: (await importOriginal<typeof import('@/lib/whatsapp/meta-api')>()).MetaApiError,
   sendTemplateMessage,
   sendTextMessage: vi.fn(),
   sendMediaMessage: vi.fn(),
 }))
 
+import { MetaApiError } from '@/lib/whatsapp/meta-api'
 import { POST } from './route'
 
 function postContactTemplate(overrides: Record<string, unknown> = {}) {
@@ -410,6 +412,26 @@ describe('POST /api/whatsapp/send — role enforcement', () => {
 
     expect(res.status).toBe(200)
     expect(error).toHaveBeenCalledWith('[send] conversation claim failed')
+    error.mockRestore()
+  })
+
+  it('answers our code on a refusal, and a Meta code only when Meta definitely refused (v1.3-l)', async () => {
+    callerRole = 'agent'
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const bad = await postContactTemplate({ template_name: undefined })
+    expect(bad.status).toBe(400)
+    expect(await bad.json()).toEqual({ error: expect.any(String), code: 'bad_request' })
+
+    sendTemplateMessage.mockRejectedValueOnce(new MetaApiError('refused', { code: 131042, httpStatus: 400, details: 'private detail' }))
+    const refused = await postContactTemplate()
+    expect(refused.status).toBe(502)
+    expect(await refused.json()).toEqual({ error: 'Meta API error: refused', code: 'meta_error', meta_code: 131042 })
+
+    sendTemplateMessage.mockRejectedValueOnce(new MetaApiError('broken', { code: 2, httpStatus: 503 }))
+    const unclear = await postContactTemplate()
+    expect(unclear.status).toBe(502)
+    expect(await unclear.json()).toEqual({ error: 'Meta API error: broken', code: 'meta_error' })
+    expect(messageInserts).toHaveLength(0)
     error.mockRestore()
   })
 

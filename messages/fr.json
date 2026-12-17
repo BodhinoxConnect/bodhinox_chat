@@ -744,6 +744,13 @@
       "aiBadge": "Khaga",
       "aiBadgeTitle": "Envoyé automatiquement par Khaga AI",
       "notDelivered": "Non distribué",
+      "failure": {
+        "details": "Détails",
+        "metaCode": "Code Meta {code}",
+        "retry": "Renvoyer",
+        "retried": "Renvoyé",
+        "unclearAdvice": "Ce message a peut-être été envoyé. Vérifiez auprès du client avant de l’écrire à nouveau."
+      },
       "download": "Télécharger",
       "downloadFailed": "Impossible de télécharger la pièce jointe",
       "viewImage": "Voir l’image",
@@ -3620,6 +3627,58 @@
       "saved": "Paramètre enregistré.",
       "saveFailed": "Impossible d’enregistrer le paramètre. Réessayez.",
       "loadFailed": "Impossible de charger les paramètres. Réessayez."
+    }
+  },
+  "FailureReasons": {
+    "reasons": {
+      "window_closed": {
+        "title": "Fenêtre de réponse de 24 heures fermée",
+        "advice": "Le dernier message du client date de plus de 24 heures. Envoyez un modèle approuvé ou attendez sa réponse."
+      },
+      "blocked_by_business": {
+        "title": "Numéro bloqué par vous",
+        "advice": "Votre entreprise a bloqué ce numéro. Débloquez-le d’abord si vous voulez lui écrire."
+      },
+      "outcome_unclear": {
+        "title": "Résultat incertain",
+        "advice": "Nous n’avons pas pu confirmer si ce message de campagne a été envoyé. Vérifiez-le dans la campagne avant de le renvoyer."
+      },
+      "template_syncing": {
+        "title": "Modèle en cours de synchronisation",
+        "advice": "Meta synchronise encore ce modèle. Attendez environ 10 minutes, puis renvoyez."
+      },
+      "instagram_window_closed": {
+        "title": "Fenêtre de réponse Instagram fermée",
+        "advice": "Instagram ne permet de répondre que pendant un temps limité après le dernier message de la personne. Vous pourrez écrire à nouveau quand elle vous écrira."
+      },
+      "workspace_suspended": {
+        "title": "L’envoi est désactivé pour cet espace de travail",
+        "advice": "Aucun message ne peut être envoyé depuis cet espace de travail pour le moment. Contactez son propriétaire ou l’assistance."
+      },
+      "plan_limit": {
+        "title": "Limite du forfait atteinte",
+        "advice": "Votre forfait ne permet pas cet envoi. Demandez au propriétaire de l’espace de travail de vérifier la facturation."
+      },
+      "bot_paused": {
+        "title": "Les réponses automatiques sont en pause",
+        "advice": "Les réponses automatiques sont en pause dans cette discussion, ce message n’a donc pas été envoyé. Réactivez-les ou répondez vous-même."
+      },
+      "number_disconnected": {
+        "title": "Numéro WhatsApp non connecté",
+        "advice": "Le numéro WhatsApp de cette discussion est déconnecté ou n’est pas configuré. Reconnectez-le dans les paramètres."
+      },
+      "instagram_disconnected": {
+        "title": "Compte Instagram non connecté",
+        "advice": "Le compte Instagram doit être reconnecté dans les paramètres avant de pouvoir envoyer."
+      },
+      "connection_lost": {
+        "title": "Bodhinox est injoignable",
+        "advice": "Vérifiez votre connexion Internet. Actualisez la discussion pour voir si le message est parti avant de l’écrire à nouveau."
+      },
+      "no_code": {
+        "title": "Aucune raison enregistrée",
+        "advice": "Aucune raison n’a été enregistrée pour cet échec. Ouvrez la discussion pour vérifier le message."
+      }
     }
   }
 }

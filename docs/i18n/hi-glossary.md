@@ -108,6 +108,7 @@ Status: **pending native review** (v1.1-m, part 1: the daily screens; v1.1-n, pa
 | Search | खोजें |
 | Segment | सेगमेंट |
 | Send | भेजें |
+| Send again | दोबारा भेजें |
 | Sequence | सीक्वेंस |
 | Settings | सेटिंग्स |
 | Sign in / Sign out / Sign up | साइन इन / साइन आउट / साइन अप करें |

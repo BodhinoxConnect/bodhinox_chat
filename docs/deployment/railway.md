@@ -1561,3 +1561,8 @@ Tasks on leads, part 2 (v1.3-i, `feat/v1-3-i`): three additive migrations, appli
 - **Behaviour change:** none while the variable is unset. Where it is already on, the deal card, deal panel, contact panel, chat header and messages show tasks as soon as this deploys; no closing-date task is made until an admin sets **Close date reminder** on a pipeline.
 - **Check after deploy:** as the worker role, `SELECT count(*) FROM crm_deal_closing_reminder_accounts();` is 0. After setting a pipeline's reminder to "On the day" with an open deal closing today, within about 10 minutes (after 09:00 workspace time) Sales > Tasks shows a "Deal closing" task and its owner gets one "Task reminder". A failure is logged as `[worker] deal closing scheduling failed` with no content.
 - **Rollback:** set the pipelines' reminder to Off, or unset the variable, or redeploy the previous release. Leave the migrations in place; tasks already made stay.
+
+Plain reason under a failed chat message (v1.3-l, `feat/v1-3-l`): no migration, variable, job or dependency. Live as soon as the web service deploys (the worker is unaffected).
+- **Behaviour change at deploy:** failed messages in the inbox and failed campaign recipients show a plain reason and advice instead of Meta's English text; some offer one next step or **Send again** (one click, one new message; never after an unclear outcome). `POST /api/whatsapp/send` adds `code` and `meta_code` to its error body.
+- **Owner check:** signed in to Meta, open https://business.facebook.com/latest/billing_hub/ and https://business.facebook.com/latest/whatsapp_manager/ once; both are fixed links behind the next step.
+- **Rollback:** redeploy the previous release.

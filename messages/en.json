@@ -744,6 +744,13 @@
       "aiBadge": "Khaga",
       "aiBadgeTitle": "Sent automatically by Khaga AI",
       "notDelivered": "Not delivered",
+      "failure": {
+        "details": "Details",
+        "metaCode": "Meta code {code}",
+        "retry": "Send again",
+        "retried": "Sent again",
+        "unclearAdvice": "This message may have been sent. Check with the customer before writing it again."
+      },
       "download": "Download",
       "downloadFailed": "Couldn't download the attachment",
       "viewImage": "View image",
@@ -2712,12 +2719,6 @@
         "awaiting_template": "Waiting for Meta to approve this campaign's template. It starts sending by itself as soon as the template is approved. If Meta rejects the template, fix and resubmit it, or cancel this campaign.",
         "awaiting_template_manual": "Waiting for Meta to approve this campaign's template. Once it is approved, press Resume to send. If Meta rejects the template, fix and resubmit it, or cancel this campaign.",
         "template_changed": "Not sent: this template changed during review, or its offer has ended, so the campaign no longer matches it. Duplicate the campaign to send it with the template as it is now."
-      },
-      "recipientReason": {
-        "131026": "Not delivered: this number cannot receive WhatsApp messages (not on WhatsApp or an outdated app).",
-        "131042": "Refused because of a payment problem on the WhatsApp Business Account; the campaign was paused.",
-        "131048": "Refused by Meta's spam rate limit for this number; the campaign was paused.",
-        "131049": "Not delivered: Meta's marketing message limit for this person was reached. Not retried in this campaign."
       }
     },
     "new": {
@@ -24275,6 +24276,38 @@
       "outcome_unclear": {
         "title": "Result unclear",
         "advice": "We could not confirm whether this campaign message was sent. Review it on the campaign before sending again."
+      },
+      "template_syncing": {
+        "title": "Template still syncing",
+        "advice": "Meta is still syncing this template. Wait about 10 minutes and send again."
+      },
+      "instagram_window_closed": {
+        "title": "Instagram reply window closed",
+        "advice": "Instagram lets you reply only for a limited time after the person's last message. You can write again after they message you."
+      },
+      "workspace_suspended": {
+        "title": "Sending is switched off for this workspace",
+        "advice": "Messages cannot be sent from this workspace right now. Ask your workspace owner or contact support."
+      },
+      "plan_limit": {
+        "title": "Plan limit reached",
+        "advice": "Your plan does not allow this send. Ask your workspace owner to check billing."
+      },
+      "bot_paused": {
+        "title": "Automatic replies are paused",
+        "advice": "Automatic replies are paused in this chat, so this message was not sent. Resume them or reply yourself."
+      },
+      "number_disconnected": {
+        "title": "WhatsApp number not connected",
+        "advice": "This chat's WhatsApp number is disconnected or not set up. Reconnect it in Settings."
+      },
+      "instagram_disconnected": {
+        "title": "Instagram account not connected",
+        "advice": "The Instagram account needs to be reconnected in Settings before you can send."
+      },
+      "connection_lost": {
+        "title": "Could not reach Bodhinox",
+        "advice": "Check your internet connection. Refresh the chat to see whether the message went out before writing it again."
       },
       "no_code": {
         "title": "No reason recorded",

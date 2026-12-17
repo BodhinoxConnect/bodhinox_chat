@@ -744,6 +744,13 @@
       "aiBadge": "Khaga",
       "aiBadgeTitle": "由 Khaga AI 自动发送",
       "notDelivered": "未送达",
+      "failure": {
+        "details": "详情",
+        "metaCode": "Meta 代码 {code}",
+        "retry": "重新发送",
+        "retried": "已重新发送",
+        "unclearAdvice": "此消息可能已经发出。再次编写前，请先向客户确认。"
+      },
       "download": "下载",
       "downloadFailed": "无法下载附件",
       "viewImage": "查看图片",
@@ -3620,6 +3627,58 @@
       "saved": "设置已保存。",
       "saveFailed": "无法保存设置，请重试。",
       "loadFailed": "无法加载设置，请重试。"
+    }
+  },
+  "FailureReasons": {
+    "reasons": {
+      "window_closed": {
+        "title": "24 小时回复窗口已关闭",
+        "advice": "客户上次发消息已超过 24 小时。请发送已批准的模板，或等待客户回复。"
+      },
+      "blocked_by_business": {
+        "title": "号码已被您屏蔽",
+        "advice": "您的企业屏蔽了此号码。如需发送消息，请先取消屏蔽。"
+      },
+      "outcome_unclear": {
+        "title": "结果不明确",
+        "advice": "我们无法确认此群发消息是否已发出。再次发送前，请先在群发活动中核对。"
+      },
+      "template_syncing": {
+        "title": "模板仍在同步",
+        "advice": "Meta 仍在同步此模板。请等待约 10 分钟后再发送。"
+      },
+      "instagram_window_closed": {
+        "title": "Instagram 回复窗口已关闭",
+        "advice": "Instagram 仅允许在对方最后一条消息后的有限时间内回复。对方再次给您发消息后，您即可回复。"
+      },
+      "workspace_suspended": {
+        "title": "此工作区已关闭发送功能",
+        "advice": "目前无法从此工作区发送消息。请联系工作区所有者或客服支持。"
+      },
+      "plan_limit": {
+        "title": "已达到套餐上限",
+        "advice": "您的套餐不支持此次发送。请让工作区所有者查看账单。"
+      },
+      "bot_paused": {
+        "title": "自动回复已暂停",
+        "advice": "此聊天的自动回复已暂停，因此这条消息未发送。请恢复自动回复，或自行回复。"
+      },
+      "number_disconnected": {
+        "title": "WhatsApp 号码未连接",
+        "advice": "此聊天的 WhatsApp 号码已断开或尚未设置。请在设置中重新连接。"
+      },
+      "instagram_disconnected": {
+        "title": "Instagram 账户未连接",
+        "advice": "需要先在设置中重新连接 Instagram 账户，然后才能发送。"
+      },
+      "connection_lost": {
+        "title": "无法连接 Bodhinox",
+        "advice": "请检查网络连接。再次编写前，请刷新聊天，查看消息是否已发出。"
+      },
+      "no_code": {
+        "title": "未记录原因",
+        "advice": "此次失败没有记录原因。请打开聊天查看该消息。"
+      }
     }
   }
 }

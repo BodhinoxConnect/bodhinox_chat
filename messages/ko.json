@@ -744,6 +744,13 @@
       "aiBadge": "Khaga",
       "aiBadgeTitle": "Khaga AI가 자동으로 보냄",
       "notDelivered": "전송 실패",
+      "failure": {
+        "details": "세부정보",
+        "metaCode": "Meta 코드 {code}",
+        "retry": "다시 보내기",
+        "retried": "다시 보냄",
+        "unclearAdvice": "이 메시지는 이미 전송되었을 수 있습니다. 다시 쓰기 전에 고객에게 확인하세요."
+      },
       "download": "다운로드",
       "downloadFailed": "첨부파일을 다운로드할 수 없습니다",
       "viewImage": "이미지 보기",
@@ -2712,12 +2719,6 @@
         "awaiting_template": "Meta가 이 캠페인의 템플릿을 승인하기를 기다리는 중입니다. 승인되는 즉시 자동으로 발송을 시작합니다. Meta가 템플릿을 거부하면 수정해 다시 제출하거나 이 캠페인을 취소하세요.",
         "awaiting_template_manual": "Meta가 이 캠페인의 템플릿을 승인하기를 기다리는 중입니다. 승인되면 재개를 눌러 발송하세요. Meta가 템플릿을 거부하면 수정해 다시 제출하거나 이 캠페인을 취소하세요.",
         "template_changed": "발송되지 않음: 검토 중에 이 템플릿이 변경되었거나 혜택 기간이 끝나 캠페인과 더 이상 맞지 않습니다. 현재 템플릿으로 보내려면 캠페인을 복제하세요."
-      },
-      "recipientReason": {
-        "131026": "전송되지 않음: 이 번호는 WhatsApp 메시지를 받을 수 없습니다(WhatsApp 미사용 또는 오래된 앱).",
-        "131042": "WhatsApp Business 계정의 결제 문제로 거부됨. 캠페인이 일시중지되었습니다.",
-        "131048": "이 번호에 대한 Meta 스팸 한도로 거부됨. 캠페인이 일시중지되었습니다.",
-        "131049": "전송되지 않음: 이 사람에 대한 Meta의 마케팅 메시지 한도에 도달했습니다. 이 캠페인에서는 다시 시도하지 않습니다."
       }
     },
     "new": {
@@ -24275,6 +24276,38 @@
       "outcome_unclear": {
         "title": "결과 불분명",
         "advice": "이 캠페인 메시지가 전송되었는지 확인하지 못했습니다. 다시 보내기 전에 캠페인에서 검토하세요."
+      },
+      "template_syncing": {
+        "title": "템플릿 동기화 중",
+        "advice": "Meta에서 아직 이 템플릿을 동기화하고 있습니다. 10분 정도 기다린 후 다시 보내세요."
+      },
+      "instagram_window_closed": {
+        "title": "Instagram 답장 가능 시간 종료",
+        "advice": "Instagram에서는 상대방의 마지막 메시지 이후 제한된 시간 동안만 답장할 수 있습니다. 상대방이 메시지를 보내면 다시 쓸 수 있습니다."
+      },
+      "workspace_suspended": {
+        "title": "이 워크스페이스의 전송이 꺼져 있음",
+        "advice": "지금은 이 워크스페이스에서 메시지를 보낼 수 없습니다. 워크스페이스 소유자나 고객 지원에 문의하세요."
+      },
+      "plan_limit": {
+        "title": "요금제 한도 도달",
+        "advice": "현재 요금제에서는 이 메시지를 보낼 수 없습니다. 워크스페이스 소유자에게 결제 확인을 요청하세요."
+      },
+      "bot_paused": {
+        "title": "자동 답장이 일시중지됨",
+        "advice": "이 채팅의 자동 답장이 일시중지되어 이 메시지는 전송되지 않았습니다. 다시 시작하거나 직접 답장하세요."
+      },
+      "number_disconnected": {
+        "title": "WhatsApp 번호가 연결되지 않음",
+        "advice": "이 채팅의 WhatsApp 번호가 연결 해제되었거나 설정되지 않았습니다. 설정에서 다시 연결하세요."
+      },
+      "instagram_disconnected": {
+        "title": "Instagram 계정이 연결되지 않음",
+        "advice": "메시지를 보내려면 설정에서 Instagram 계정을 다시 연결해야 합니다."
+      },
+      "connection_lost": {
+        "title": "Bodhinox에 연결할 수 없음",
+        "advice": "인터넷 연결을 확인하세요. 메시지를 다시 쓰기 전에 채팅을 새로고침해 전송되었는지 확인하세요."
       },
       "no_code": {
         "title": "기록된 이유 없음",

@@ -546,6 +546,8 @@ export interface Message {
   error_code?: number | null;
   error_title?: string | null;
   error_details?: string | null;
+  /** Browser only: why a send was refused before it was stored (v1.3-l). Never saved or sent to the server. */
+  failure_reason?: import('@/lib/whatsapp/failure-reasons').FailureReasonId;
   /** WhatsApp Business app coexistence: 'history' (imported) or 'echo' (sent from the phone app). */
   coexistence_origin?: 'history' | 'echo' | null;
   /** v1.1-r: deleted by the customer, or by the business in the WhatsApp Business app; the content is cleared. */

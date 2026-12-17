@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  EXPLAINED_RECIPIENT_CODES,
   finalRecipientMessage,
   FINAL_RECIPIENT_CODES,
   haltReasonForCode,
@@ -39,11 +38,11 @@ describe('Meta send refusals', () => {
     expect(templateUnavailable(null)).toBe(false);
   });
 
-  it('has every pause reason, recipient reason and warning in all four languages', () => {
+  it('has every pause reason and warning in all four languages', () => {
     for (const messages of [en, es, ko, pt]) {
       const detail = messages.Broadcasts.detail as unknown as Record<string, Record<string, string>>;
       for (const reason of ['spam_limit', 'payment_issue', 'template_unavailable']) expect(detail.pauseReason[reason]).toBeTruthy();
-      for (const code of EXPLAINED_RECIPIENT_CODES) expect(detail.recipientReason[String(code)]).toBeTruthy();
+      expect(detail.recipientReason).toBeUndefined(); // v1.3-l: the failure catalogue explains the codes
       expect(messages.Broadcasts.wizard.scheduleSend.dailyLimitWarning).toMatch(/\{reach\}[^]*\{room\}[^]*\{limit\}/);
       expect((messages.whatsappNumbers.settings.metaIssue as Record<string, string>).PAYMENT_ISSUE).toBeTruthy();
     }
