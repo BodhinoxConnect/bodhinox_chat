@@ -99,9 +99,11 @@ export async function processWooCart(input: { storeId: string; rawBody: string; 
           await tx.$executeRaw`UPDATE commerce_events SET status='skipped',reason=${stopReason}
             WHERE id=${known.id}::uuid AND account_id=${accountId}::uuid AND status='scheduled' AND reason IS NULL`;
           await stopFollowupsTx(tx, accountId, [known.id], stopReason!);
-          // The box was unticked: the yes of this cart is over for every marketing message, from the moment of the snapshot.
-          if (type === 'cart' && !cart.consent) await tx.$executeRaw`UPDATE commerce_events SET marketing_consent=false,
-              payload=payload || jsonb_build_object('consent_at', ${earliestStoreTime(new Date(sentAt * 1000))}::text)
+          // The yes of this cart is over for every marketing message. The plugin reports an unticked box as 'emptied', the same
+          // as an emptied cart, so both end it, from the moment the message came. An order ('ordered') leaves the yes alone.
+          const endedAt = type === 'emptied' ? new Date() : type === 'cart' && !cart.consent ? new Date(sentAt * 1000) : null;
+          if (endedAt) await tx.$executeRaw`UPDATE commerce_events SET marketing_consent=false,
+              payload=payload || jsonb_build_object('consent_at', ${earliestStoreTime(endedAt)}::text)
             WHERE id=${known.id}::uuid AND account_id=${accountId}::uuid AND marketing_consent`;
         }
         // Kept longer than a snapshot stays fresh. A missing phone is no withdrawal, so it is not remembered.

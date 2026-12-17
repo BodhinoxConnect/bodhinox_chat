@@ -154,7 +154,8 @@ describe('buildWooCommerceInputs', () => {
     const build = (meta_data: unknown, pluginMeta: boolean | undefined, consentMetaKey: string | null = null) => buildWooCommerceInputs({
       accountId: ACCOUNT, storeId: STORE, storeUrl: 'https://s.example', consentMetaKey, topic: 'order.updated', order: parseWooOrder(orderBody({ meta_data }))!, pluginMeta })[0];
     expect(build(meta(token, 'yes'), true)).toMatchObject({ marketingConsent: true, payload: { checkout_token: token } });
-    expect(build(meta(token, 'no'), true).marketingConsent).toBe(false);
+    expect(build(meta(token, 'no'), true)).toMatchObject({ marketingConsent: false, marketingDeclined: true });
+    expect(build([], true)).toMatchObject({ marketingConsent: null, marketingDeclined: false });
     expect(build(meta(token, 'yes'), true, '_wa').marketingConsent).toBe(false);
     for (const bad of ['short', 5, null, 'x y'.repeat(8)]) expect(build(meta(bad, 'yes'), true).payload).not.toHaveProperty('checkout_token');
     // Off: the same output as an order without the plugin.

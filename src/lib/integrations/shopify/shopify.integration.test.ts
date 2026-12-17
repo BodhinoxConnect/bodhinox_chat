@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { engineSendTemplate } from '@/lib/automations/meta-send';
+import { handleCommerceEventJob } from '@/lib/commerce/event-rules';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { encrypt } from '@/lib/whatsapp/encryption';
@@ -142,6 +144,28 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Shopify store on PostgreSQL
     await deliver('checkouts/create', { token: `tok2-${seed}`, phone: `+9196${seed}2` });
     const second = (await events()).find((e) => e.external_id === `tok2-${seed}`);
     expect(second).toMatchObject({ status: 'skipped', reason: 'no_marketing_consent' });
+  });
+
+  it('a repeated checkout ends its yes only when the buyer said no, not when it says nothing (opt-in-only store)', async () => {
+    const never = { sms_marketing_consent: { state: 'not_subscribed' }, email_marketing_consent: { state: 'not_subscribed' } };
+    const cases = [
+      ['no', { buyer_accepts_marketing: false }, false],
+      ['nothing', {}, true],
+      // The customer record was never subscribed, and the box of this checkout is still ticked.
+      ['never', { buyer_accepts_marketing: true, customer: never }, true],
+    ] as const;
+    for (const [i, [name, repeat, sent]] of cases.entries()) {
+      vi.mocked(engineSendTemplate).mockClear();
+      const checkout = { token: `rep-${name}-${seed}`, abandoned_checkout_url: 'https://x.myshopify.com/r', phone: `+9195${seed}${i}` };
+      const event = async () => (await owner.query('SELECT * FROM commerce_events WHERE account_id=$1 AND external_id=$2', [accountA, checkout.token])).rows[0];
+      expect(await deliver('checkouts/create', { ...checkout, buyer_accepts_marketing: true })).toBe('recorded');
+      expect(await event()).toMatchObject({ status: 'scheduled', marketing_consent: true });
+      expect(await deliver('checkouts/update', { ...checkout, ...repeat })).toBe('recorded');
+      expect((await event()).marketing_consent).toBe(sent);
+      await handleCommerceEventJob(accountA, { eventId: (await event()).id });
+      expect(await event()).toMatchObject(sent ? { status: 'sent', reason: null } : { status: 'skipped', reason: 'no_marketing_consent' });
+      expect(engineSendTemplate).toHaveBeenCalledTimes(sent ? 1 : 0);
+    }
   });
 
   it('emits order.created for orders/create and marks only contacts it created', async () => {

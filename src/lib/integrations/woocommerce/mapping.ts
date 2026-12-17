@@ -248,5 +248,7 @@ export function buildWooCommerceInputs(input: {
     name,
     email: order.billing.email || null,
     marketingConsent,
+    // process.ts may turn an unknown consent into false; this stays the buyer's own no.
+    marketingDeclined: marketingConsent === false,
   }));
 }

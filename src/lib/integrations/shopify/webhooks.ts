@@ -108,17 +108,22 @@ function consentState(value: unknown): boolean | null {
  */
 export const shopifyMarketingConsent = (body: Json): boolean | null => shopifyMarketingAnswer(body).yes;
 
-/** The same answer with the date Shopify keeps for it (`at`), when it sends one. */
-function shopifyMarketingAnswer(body: Json): { yes: boolean | null; at: Date | null } {
+/**
+ * The same answer with the date Shopify keeps for it (`at`), when it sends one. `declined`: the buyer said no. The state
+ * "not_subscribed" and a customer's accepts_marketing false are also what somebody who was never asked has, so there the box
+ * of this checkout or order must say no too.
+ */
+function shopifyMarketingAnswer(body: Json): { yes: boolean | null; at: Date | null; declined: boolean } {
   const customer = obj(body.customer);
+  const box = [body.buyer_accepts_marketing, body.accepts_marketing].find((flag) => typeof flag === 'boolean');
   for (const consent of [customer?.sms_marketing_consent ?? body.sms_marketing_consent, customer?.email_marketing_consent ?? body.email_marketing_consent]) {
     const yes = consentState(consent);
-    if (yes !== null) return { yes, at: storeDate(obj(consent)?.consent_updated_at) };
+    if (yes !== null) return { yes, at: storeDate(obj(consent)?.consent_updated_at),
+      declined: !yes && (box === false || str(obj(consent)?.state)?.toLowerCase() !== 'not_subscribed') };
   }
-  if (typeof customer?.accepts_marketing === 'boolean') return { yes: customer.accepts_marketing, at: storeDate(customer.accepts_marketing_updated_at) };
-  for (const flag of [body.buyer_accepts_marketing, body.accepts_marketing])
-    if (typeof flag === 'boolean') return { yes: flag, at: null };
-  return { yes: null, at: null };
+  if (typeof customer?.accepts_marketing === 'boolean') return { yes: customer.accepts_marketing, at: storeDate(customer.accepts_marketing_updated_at),
+    declined: !customer.accepts_marketing && box === false };
+  return { yes: typeof box === 'boolean' ? box : null, at: null, declined: box === false };
 }
 
 function firstPhone(body: Json): string | null {
@@ -243,6 +248,7 @@ export function mapShopifyEvent(topic: string, body: Json, shop: string, opts: {
     name,
     email,
     marketingConsent: consent,
+    marketingDeclined: answer.declined,
   };
 }
 

@@ -16,9 +16,10 @@ the order webhooks, adds the WhatsApp box to the checkout, and sends signed cart
    does not count): the shop's server posts a snapshot to
    `/api/integrations/woocommerce/cart/<store id>`, signed as `base64(HMAC-SHA256("bodhinox-cart-v1\n" + body, secret))` in
    `X-Bodhinox-Signature`. A changed cart posts again; a corrected phone number starts a new cart.
-3. The box is unticked or the cart is emptied: it posts `emptied`, which stops the reminder. Action Scheduler sends it
+3. The box is unticked or the cart is emptied: it posts `emptied`, which stops the reminder and ends the marketing consent
+   of this cart (Bodhinox cannot tell the two apart, so both count as a no). Action Scheduler sends it
    again and checks the answer (five tries), and Bodhinox remembers the stop, so a snapshot that arrives later starts nothing.
-4. An order is placed: it posts `ordered`, with the same five tries, which stops the cart's reminders. The order carries
+4. An order is placed: it posts `ordered`, with the same five tries, which stops the cart's reminders and leaves its consent. The order carries
    `bodhinox_cart_token` and `bodhinox_whatsapp_optin`, and WooCommerce's order webhook brings both to us, which stops them
    too. WooCommerce disables a webhook after repeated failed deliveries; saving the plugin's settings switches it on again.
 5. The link in a reminder (`/?bodhinox_cart=<token>`) puts the products back, with the same token. It fills in no phone, name or address.
@@ -60,7 +61,7 @@ with the **classic** checkout (`[woocommerce_checkout]`) and once with the **blo
       `bodhinox_cart_token` and `bodhinox_whatsapp_optin` in `meta_data`, and the event ends as "completed the order".
       Also with cash on delivery, and after a payment that failed first. (Block checkout: this also proves the hook
       `woocommerce_store_api_checkout_order_processed` and the reading of the box; not yet confirmed on a live site.)
-- [ ] **Must pass:** without the tick nothing is sent. Tick, then untick: the event ends as "no marketing consent" or "emptied the cart".
+- [ ] **Must pass:** without the tick nothing is sent. Tick, then untick: the event ends as "emptied the cart".
 - [ ] **Must pass:** disable both order webhooks, tick, place an order: the event still ends as "completed the order". Save the
       plugin's settings: both webhooks are active again.
 - [ ] Untick and leave the page at once: the event still ends.
