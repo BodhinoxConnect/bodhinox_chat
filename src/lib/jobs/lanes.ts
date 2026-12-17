@@ -49,6 +49,8 @@ export const BULK_JOB_TYPES = [
   'commerce.winback_scan', 'commerce.winback',
   // v1.4-f: one DNS question about a shop's own address; a slow DNS server can take seconds to answer.
   'shop.domain_verify',
+  // v1.5-a: one voice note written out: a download (up to 30 s) and a provider call (up to 60 s).
+  'ai.transcribe_audio',
   // The demo workspace's sample data (seed or reset).
   'platform.demo_seed',
 ] as const;

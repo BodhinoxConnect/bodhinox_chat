@@ -4,6 +4,7 @@
 //             staff in the team language (ai_workspace_settings.translation_language).
 //   outgoing: the member's draft, rewritten in the language the customer
 //             writes in, put back into the composer; the member still presses Send.
+//   transcript: the written text of one voice note (v1.5-a), in the team language.
 //
 // Nothing is sent or stored. Each call is one runAiTask: the deployment
 // switch, the member's permission ('ai.assist'), the workspace switch, a
@@ -17,12 +18,14 @@ import { z } from 'zod'
 import { withTenant } from '@/lib/db/tenant'
 import { featureBudget } from '../feature-budgets'
 import { isAiFeatureAvailable, readAiSettings, TRANSLATION_LANGUAGE_NAMES, type TranslationLanguage } from '../settings'
-import { runAiTask } from '../task'
+import { runAiTask, type RunAiTaskArgs } from '../task'
 import { latestCustomerText, loadTranscript, recentCustomerTextOf } from '../context-providers/conversation'
+import { readVisibleTranscript } from '../transcribe/repo'
 import type { AssistFailure, AssistMember } from './assist'
 
 export const TRANSLATE_PROMPT_VERSION = 'translate.v1'
 export const DRAFT_MAX_CHARS = 4000
+const TRANSCRIPT_TIMEOUT_MS = 45_000
 export const translationSchema = z.object({ translation: z.string().min(1).max(8000) })
 
 export interface TranslationResult {
@@ -62,6 +65,23 @@ export async function translateIncoming(member: AssistMember, conversationId: st
   if (!transcript) return fail('not_found')
   const text = recentCustomerTextOf(transcript)
   if (!text.trim()) return fail('no_messages')
+  return toTeamLanguage(member, conversationId, { text, label: 'customer messages to translate', schema: translationSchema })
+}
+
+/** The written text of one voice note in the team language; not_found unless the member can see its chat. */
+export async function translateTranscript(member: AssistMember, conversationId: string, messageId: string): Promise<TranslationResult | AssistFailure> {
+  const text = await readVisibleTranscript(member, conversationId, messageId)
+  if (!text?.trim()) return fail('not_found')
+  return toTeamLanguage(member, conversationId, {
+    text, label: 'voice note transcript to translate', schema: z.object({ translation: z.string().min(1).max(40_000) }),
+    // A transcript has up to 20,000 characters: far more than the few messages the feature's budget is for.
+    limits: { maxInputChars: 20_000, maxOutputTokens: Math.min(8_000, 700 + text.length), timeoutMs: TRANSCRIPT_TIMEOUT_MS },
+  })
+}
+
+/** Customer text for staff: availability, the team language and the one metered, guarded call. */
+async function toTeamLanguage(member: AssistMember, conversationId: string,
+  input: { text: string; label: string; schema: typeof translationSchema; limits?: RunAiTaskArgs<unknown>['limits'] }): Promise<TranslationResult | AssistFailure> {
   const prep = await withTenant(member, async (tx) => ({
     availability: await isAiFeatureAvailable(tx, member, 'translate'),
     language: (await readAiSettings(tx, member.accountId)).translation_language,
@@ -70,8 +90,9 @@ export async function translateIncoming(member: AssistMember, conversationId: st
   const result = await runAiTask({
     accountId: member.accountId, userId: member.userId, role: member.role, feature: 'translate',
     promptVersion: TRANSLATE_PROMPT_VERSION, system: incomingPrompt(TRANSLATION_LANGUAGE_NAMES[prep.language]),
-    schema: translationSchema, audience: 'staff', conversationId,
-    untrusted: [{ source: 'customer', text, label: 'customer messages to translate' }],
+    schema: input.schema, audience: 'staff', conversationId,
+    untrusted: [{ source: 'customer', text: input.text, label: input.label }],
+    ...(input.limits ? { limits: input.limits } : {}),
   })
   if (!result.ok) return fail(result.reason, result.guardFlags)
   return { ok: true, text: (result.value as z.infer<typeof translationSchema>).translation.trim(), language: prep.language, guardFlags: result.guardFlags }

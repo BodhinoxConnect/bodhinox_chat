@@ -29,6 +29,8 @@ export const AI_CALL_CREDIT = {
   intent_match: 'helper',
   /** Template, flow, campaign, product and ad writers (one per request; a corrective retry is the same request). */
   writer: 'helper',
+  /** A voice note written out as text (v1.5-a); always on Bodhinox's key. */
+  transcription: 'helper',
 } as const satisfies Record<string, AiCreditKind>;
 export type AiCallSite = keyof typeof AI_CALL_CREDIT;
 

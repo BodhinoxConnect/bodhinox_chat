@@ -15353,6 +15353,35 @@
     "customRange": "Período personalizado",
     "jumpNotFound": "Essa mensagem está muito atrás no histórico para ser exibida aqui."
   },
+  "InboxTranscripts": {
+    "transcribe": "Transcrever",
+    "pending": "Transcrevendo esta nota de voz…",
+    "label": "Transcrição",
+    "empty": "Nenhuma fala encontrada nesta nota de voz.",
+    "showMore": "Mostrar mais",
+    "showLess": "Mostrar menos",
+    "translate": "Traduzir",
+    "translating": "Traduzindo…",
+    "translation": "Tradução",
+    "tryAgain": "Tentar de novo",
+    "limit": "Esta nota de voz já foi tentada vezes demais.",
+    "notAvailable": "As transcrições de notas de voz não estão disponíveis agora.",
+    "requestFailed": "Não foi possível enviar a nota de voz para transcrição. Tente de novo.",
+    "translateFailed": "Não foi possível traduzir a transcrição. Tente de novo.",
+    "reasons": {
+      "too_large": "Esta nota de voz é grande demais para transcrever.",
+      "too_long": "Esta nota de voz é longa demais para transcrever.",
+      "unsupported": "Este formato de áudio não pode ser transcrito.",
+      "media_missing": "O arquivo de áudio não foi encontrado.",
+      "media_expired": "O arquivo de áudio não está mais disponível.",
+      "not_configured": "A transcrição não está configurada.",
+      "switched_off": "As transcrições de notas de voz estão desativadas.",
+      "quota": "O limite de IA deste mês acabou.",
+      "timeout": "A transcrição demorou demais.",
+      "unavailable": "O serviço de transcrição está ocupado.",
+      "provider_error": "Não foi possível transcrever a nota de voz."
+    }
+  },
   "Billing": {
     "title": "Faturamento",
     "notConfigured": "O faturamento online ainda não está disponível. Para alterar seu plano, fale com o suporte da Bodhinox.",
@@ -23082,6 +23111,10 @@
           "name": "Aprimorar minha mensagem",
           "desc": "Corrige ou reescreve a mensagem que você digitou, quando você pede na caixa de entrada: gramática, tamanho, tom ou suas próprias instruções. Você confere e envia."
         },
+        "transcribe": {
+          "name": "Notas de voz em texto",
+          "desc": "Escreve as notas de voz dos clientes abaixo do áudio na caixa de entrada, para sua equipe ler e pesquisar. As notas de voz são enviadas ao provedor de IA para serem transcritas."
+        },
         "route": {
           "name": "Encaminhar para a equipe",
           "desc": "Envia perguntas de saúde e outros assuntos delicados para uma pessoa em vez de respondê-las, em todas as conversas."
@@ -23160,6 +23193,7 @@
         "label": "Etiquetas automáticas",
         "translate": "Tradução",
         "rewrite": "Aprimorar minha mensagem",
+        "transcribe": "Notas de voz em texto",
         "other": "Testes e outros"
       }
     },
