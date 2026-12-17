@@ -33,7 +33,7 @@
 import { Prisma } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
-import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { dispatchOnce, refusedBeforeProvider, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { FLOW_TRIGGER_LIMITS, type IgCommentTriggerConfig } from '@/lib/flows/types';
@@ -460,7 +460,7 @@ async function publicReplyCap(tx: TenantTransaction, accountId: string, row: Pub
  * 'capped_*': one of the account's own limits stopped it before an intent
  * existed; it is skipped, not retried here. `sample: false` leaves out the "1 in N
  * comments" limit. public_reply_at is reserved before the send (switch on or
- * off), kept when the outcome is unknown and freed when Meta refuses. Once a
+ * off), kept when the outcome is unknown and freed when Meta refuses or nothing was sent. Once a
  * comment has a reservation or an intent the limits no longer apply to it:
  * dispatchOnce alone decides, so an unclear outcome stays 'unknown'.
  */
@@ -504,13 +504,14 @@ export async function postCommentPublicReply(accountId: string, eventId: string,
       console.error('[instagram] comment reply outcome unknown');
       return 'unknown';
     }
+    // Nothing was posted: the slot is free again.
+    const freeSlot = (tx: TenantTransaction) => tx.$executeRaw`UPDATE instagram_comment_events SET public_reply_at=NULL
+      WHERE account_id=${accountId}::uuid AND id=${eventId}::uuid AND public_reply_id IS NULL`;
     if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) {
       const code = metaErrorCode(error);
       console.error('[instagram] comment reply rejected', { code });
       await worker(accountId, async (tx) => {
-        // Nothing was posted: the slot is free again.
-        await tx.$executeRaw`UPDATE instagram_comment_events SET public_reply_at=NULL
-          WHERE account_id=${accountId}::uuid AND id=${eventId}::uuid AND public_reply_id IS NULL`;
+        await freeSlot(tx);
         if (isMetaTokenInvalid(error)) {
           await recordHealthTx(tx, accountId, target.instagram_account_id, tokenEnc, 'token_invalid',
             code && /^[0-9:]{1,32}$/.test(code) ? code : null);
@@ -518,6 +519,8 @@ export async function postCommentPublicReply(accountId: string, eventId: string,
       });
       return 'rejected';
     }
+    // Only these are certain: another error (the database failing after the send) may follow a posted reply.
+    if (refusedBeforeProvider(error)) await worker(accountId, freeSlot);
     throw error;
   }
   if (/^\d{1,32}$/.test(replyId)) {

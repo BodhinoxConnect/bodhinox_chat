@@ -10,6 +10,7 @@ import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { getAutomationSettings, updateAutomationSettings } from './automation-settings';
+import { InstagramGraphInputError } from './graph';
 import { sampledIn } from './owner-limits';
 import { postCommentPublicReply } from './private-reply';
 
@@ -164,6 +165,36 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram owner limits on P
       expect(meta).toHaveBeenCalledTimes(1);
       graph();
       expect(await post((await addEvent()).id)).toBe('posted');
+    });
+
+    it('a send refused before Meta frees the slot for the next comment', async () => {
+      const meta = graph(async () => { throw new InstagramGraphInputError('Invalid Instagram object id'); });
+      await limits('public_reply_hourly_limit=1, public_reply_post_limit=1');
+      const media = next('17');
+      const refused = await addEvent({ media });
+      await expect(post(refused.id)).rejects.toThrow(InstagramGraphInputError);
+      expect(meta).toHaveBeenCalledTimes(1);
+      expect(await intent(refused.commentId)).toBe('failed');
+      expect(await at(refused.id)).toBeNull();
+      graph();
+      expect(await post((await addEvent({ media })).id)).toBe('posted');
+    });
+
+    it('a posted reply whose outcome the database could not record keeps its slot', async () => {
+      const meta = graph();
+      await limits('public_reply_hourly_limit=1');
+      const sent = await addEvent();
+      await owner.query(`CREATE FUNCTION owner_limits_test_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test only'; END $$;
+        CREATE TRIGGER owner_limits_test_fail BEFORE UPDATE ON outbound_intents FOR EACH ROW
+          WHEN (NEW.idempotency_key = '${accountA}:ig-comment-reply:${sent.commentId}') EXECUTE FUNCTION owner_limits_test_fail()`);
+      try {
+        await expect(post(sent.id)).rejects.toThrow();
+      } finally {
+        await owner.query('DROP TRIGGER owner_limits_test_fail ON outbound_intents; DROP FUNCTION owner_limits_test_fail()');
+      }
+      expect(await at(sent.id)).toBeInstanceOf(Date);
+      expect(await post((await addEvent()).id)).toBe('capped_hour');
+      expect(meta).toHaveBeenCalledTimes(1);
     });
 
     it('an unclear outcome keeps its slot and is never sent again, also once the limit is full or gone', async () => {
