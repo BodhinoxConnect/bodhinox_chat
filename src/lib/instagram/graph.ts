@@ -955,5 +955,5 @@ export function scopesFromUnifiedPermissions(granted: readonly string[]): string
 }
 
 // Error classification shared with Phase 10 (same MetaApiError shape).
-import { isMetaThrottle, isMetaTokenInvalid, metaErrorCode } from '@/lib/meta-ads/graph';
-export { isMetaThrottle, isMetaTokenInvalid, metaErrorCode };
+import { isMetaDmRefusal, isMetaThrottle, isMetaTokenInvalid, metaErrorCode } from '@/lib/meta-ads/graph';
+export { isMetaDmRefusal, isMetaThrottle, isMetaTokenInvalid, metaErrorCode };

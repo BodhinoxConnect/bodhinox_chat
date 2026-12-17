@@ -88,6 +88,8 @@ export type InstagramStatus =
     threadReplySettingsEnabled?: true;
     /** Each account has its owner's sending limits (igp-b); absent while the switch is off. */
     ownerLimitsEnabled?: true;
+    /** A comment trigger can keep its public reply for a refused DM (igp-c); absent while the switch is off. */
+    backupPublicReplyEnabled?: true;
   }
   | { enabled: false; reason: InstagramDisabledReason };
 
@@ -170,6 +172,16 @@ export function instagramIgnoreThreadRepliesEnabled(env: Env = process.env): boo
  */
 export function instagramOwnerLimitsEnabled(env: Env = process.env): boolean {
   return instagramEnabled(env) && env.INSTAGRAM_OWNER_LIMITS_ENABLED?.trim() === 'true';
+}
+
+/**
+ * igp-c: a comment trigger set to "Only if Instagram refuses the DM" (public_reply_when 'dm_refused') posts one of its
+ * public replies when Meta refuses the private reply. Off by default: no send reports 'refused', the choice is hidden in
+ * the flow builder and a trigger already set to it posts no public reply at all, until
+ * INSTAGRAM_BACKUP_PUBLIC_REPLY_ENABLED=true (and INSTAGRAM_ENABLED). Set it on web and worker.
+ */
+export function instagramBackupPublicReplyEnabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.INSTAGRAM_BACKUP_PUBLIC_REPLY_ENABLED?.trim() === 'true';
 }
 
 const CONFIG_ID = /^\d{1,32}$/;
@@ -290,6 +302,7 @@ export function instagramStatus(env: Env = process.env): InstagramStatus {
     ...(instagramCommentModerationEnabled(env) ? { commentModerationEnabled: true as const } : {}),
     ...(instagramIgnoreThreadRepliesEnabled(env) ? { threadReplySettingsEnabled: true as const } : {}),
     ...(instagramOwnerLimitsEnabled(env) ? { ownerLimitsEnabled: true as const } : {}),
+    ...(instagramBackupPublicReplyEnabled(env) ? { backupPublicReplyEnabled: true as const } : {}),
   };
 }
 

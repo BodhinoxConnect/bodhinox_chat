@@ -8,6 +8,7 @@ import {
   getGrantedScopes,
   getInsights,
   getOrCreateDataset,
+  isMetaDmRefusal,
   isMetaThrottle,
   isMetaTokenInvalid,
   listAdAccounts,
@@ -143,6 +144,15 @@ describe('graph client errors', () => {
     expect(JSON.stringify({ ...metaError, message: metaError.message, stack: metaError.stack })).not.toContain(TOKEN);
     expect(metaErrorCode(metaError)).toBe('190:463');
     expect(isMetaTokenInvalid(metaError)).toBe(true);
+  });
+
+  it('counts only the listed codes as a person refusing a DM (igp-c)', () => {
+    const error = (code: number | undefined, subcode?: number, httpStatus = 400) => new MetaApiError('x', { httpStatus, code, subcode });
+    for (const [code, subcode] of [[551], [551, 1545041], [200, 1545041], [10, 2018108], [10903]])
+      expect(isMetaDmRefusal(error(code, subcode)), `${code}:${subcode}`).toBe(true);
+    for (const e of [error(551, undefined, 429), error(551, undefined, 401), error(551, undefined, 500), error(4), error(17), error(613),
+      error(190), error(100), error(10), error(200), error(10, 2534022), error(undefined), new Error('x'), null])
+      expect(isMetaDmRefusal(e)).toBe(false);
   });
 
   it('classifies throttling', () => {
