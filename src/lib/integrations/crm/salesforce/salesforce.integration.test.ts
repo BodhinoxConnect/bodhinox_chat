@@ -209,6 +209,26 @@ describe.skipIf(!fixtureDatabaseUrls())('Salesforce connection (real database)',
       expect(await count()).toBe(used);
     });
 
+    it('changing leads to contacts clears the chosen fields; signing in with the same choice keeps them', async () => {
+      expect(await finish(pair.a, await start(pair.a))).toBe('connected');
+      const [{ id: field }] = await q<{ id: string }>("INSERT INTO custom_fields(account_id,user_id,field_name,field_type) VALUES($1,$2,$3,'text') RETURNING id::text AS id",
+        [pair.a.accountId, pair.a.users.owner.userId, `sf ${Date.now()} ${++serial}`]);
+      const map = [{ custom_field_id: field, target: 'Industry', type: 'text' }];
+      await q("UPDATE crm_connections SET field_map=$2::jsonb WHERE account_id=$1 AND provider='salesforce'", [pair.a.accountId, JSON.stringify(map)]);
+      const fieldMap = async () => (await q<{ field_map: unknown }>("SELECT field_map FROM crm_connections WHERE account_id=$1 AND provider='salesforce'", [pair.a.accountId]))[0].field_map;
+      expect(await finish(pair.a, await start(pair.a))).toBe('connected');
+      expect(await fieldMap()).toEqual(map);
+      expect(await finish(pair.a, await start(pair.a, { create_as: 'contact' }))).toBe('connected');
+      expect(await fieldMap()).toEqual([]);
+      const { contact, job } = await queued();
+      await q('INSERT INTO contact_custom_values(account_id,contact_id,custom_field_id,value) VALUES($1,$2,$3,$4)', [pair.a.accountId, contact.id, field, 'Retail']);
+      await run(pair.a, job);
+      expect(org.created).toEqual(['Contact']);
+      const body = h.safeFetch.mock.calls.map(([, init]) => (init as { body?: string }).body ?? '').find((b) => b.includes('MobilePhone') && !b.includes('"q"'));
+      expect(JSON.parse(body!)).not.toHaveProperty('Industry');
+      expect(await log(contact.id)).toMatchObject({ status: 'done' });
+    });
+
     it('stores nothing when the edition has no API, adding is not allowed, or the address is not Salesforce', async () => {
       org.onCheck = () => refusal(403, 'API_DISABLED_FOR_ORG');
       expect(await finish(pair.a, await start(pair.a))).toBe('api_disabled');

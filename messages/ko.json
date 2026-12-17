@@ -26380,6 +26380,8 @@
       "contacts": "연락처",
       "contactsText": "연락처는 계정 없이 생성되므로 소유자와 Salesforce 관리자만 볼 수 있습니다. 회사는 보내지 않습니다.",
       "adminHint": "먼저 Salesforce 관리자가 Bodhinox Connect 앱을 허용해야 할 수 있습니다.",
+      "otherOrgWarning": "샌드박스를 포함해 다른 조직에 로그인하면 현재 레코드 연결, 기록, 선택한 필드가 삭제됩니다.",
+      "fieldsClearWarning": "리드와 연락처 사이에서 바꾸면 선택한 필드가 지워집니다.",
       "change": "로그인 선택 사항 변경"
     },
     "card": {

@@ -106,7 +106,7 @@ function CrmProviderGroup({ entry, canEdit, onChanged }: { entry: CrmProviderDto
   const connect = async () => {
     let options = chosen;
     const text = t('connectText', { provider });
-    const body = salesforce ? <>{text}<CrmSalesforceOptions initial={chosen} onChange={(next) => { options = next; }} /></> : text;
+    const body = salesforce ? <>{text}<CrmSalesforceOptions initial={chosen} connected={Boolean(connection)} onChange={(next) => { options = next; }} /></> : text;
     if (!(await confirm({ title: t('connectTitle', { provider }), body, confirmLabel: t('connect') }))) return;
     const answer = await send(`${url}/connect`, { method: 'POST',
       ...(salesforce ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ options }) } : {}) });

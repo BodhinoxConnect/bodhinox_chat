@@ -13,7 +13,9 @@ export const salesforceOptionsOf = (stored?: Record<string, string>): Salesforce
   environment: stored?.environment === 'sandbox' ? 'sandbox' : 'production', create_as: stored?.create_as === 'contact' ? 'contact' : 'lead',
 });
 
-export function CrmSalesforceOptions({ initial, onChange }: { initial: SalesforceOptions; onChange: (options: SalesforceOptions) => void }) {
+export function CrmSalesforceOptions({ initial, connected = false, onChange }: {
+  initial: SalesforceOptions; connected?: boolean; onChange: (options: SalesforceOptions) => void;
+}) {
   const t = useTranslations('Crm.salesforce');
   const [options, setOptions] = useState(initial);
   const choose = (change: Partial<SalesforceOptions>) => {
@@ -40,6 +42,12 @@ export function CrmSalesforceOptions({ initial, onChange }: { initial: Salesforc
             onChoose={() => choose({ create_as: 'contact' })} />
         </ChoiceList>
       </div>
+      {connected && (
+        <div className="text-destructive space-y-1 text-xs">
+          <p>{t('otherOrgWarning')}</p>
+          <p>{t('fieldsClearWarning')}</p>
+        </div>
+      )}
       <p className="text-xs">{t('adminHint')}</p>
     </div>
   );

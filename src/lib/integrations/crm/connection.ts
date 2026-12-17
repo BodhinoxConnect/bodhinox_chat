@@ -158,7 +158,10 @@ async function saveGrant(actor: CrmActor, adapter: CrmAdapter, grant: CrmGrant):
     if (current?.external_account_id === grant.externalAccountId) {
       await tx.$executeRaw`UPDATE crm_connections SET credentials_enc=${sealed}, token_expires_at=${grant.expiresAt}, external_label=${grant.externalLabel},
           api_base=${grant.apiBase}, scopes=${grant.scopes}::text[], status='active', last_error_code=NULL, connected_by=${userId}::uuid, connected_at=now(),
-          provider_options=COALESCE(${options}::jsonb, provider_options)
+          provider_options=COALESCE(${options}::jsonb, provider_options),
+          -- The chosen fields belong to one object (a Salesforce lead or contact): a new choice there clears them. Reads the old provider_options.
+          field_map=CASE WHEN ${options}::jsonb IS NOT NULL AND provider_options->>'create_as' IS DISTINCT FROM ${options}::jsonb->>'create_as'
+            THEN '[]'::jsonb ELSE field_map END
         WHERE account_id=${accountId}::uuid AND id=${current.id}::uuid`;
       await auditTx(tx, accountId, userId, 'integrations.crm_reconnect', current.id, { provider: adapter.provider });
       return;

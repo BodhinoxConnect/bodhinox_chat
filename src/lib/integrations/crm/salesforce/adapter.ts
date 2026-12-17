@@ -19,8 +19,11 @@ const NO_COMPANY = '[not provided]';
 const NATIONAL_MIN = 8;
 const PHONES = ['Phone', 'MobilePhone', 'HomePhone', 'OtherPhone'] as const;
 const CONVERTED = ['IsConverted', 'ConvertedContactId'] as const;
-/** Number fields are left out: the framework sends text, and a refusal would hold back the whole person. */
-const TEXT_TYPES: readonly unknown[] = ['string', 'textarea', 'phone', 'email', 'url'];
+/**
+ * Number and email fields are left out: the framework sends free text, and a refusal would hold back the whole person. Values go at up to the
+ * framework's own limit, so a longer answer than the Salesforce field holds is refused (docs/integrations/salesforce.md, "What is sent").
+ */
+const TEXT_TYPES: readonly unknown[] = ['string', 'textarea', 'phone', 'url'];
 /** An organisation with many fields answers with several megabytes. */
 const DESCRIBE_MAX_BYTES = 4 * 1024 * 1024;
 const CONVERTED_MAX = 5;
@@ -43,7 +46,7 @@ const cut = (value: string, max: number) => value.slice(0, max).replace(/[\uD800
 // Finding a person
 
 /** Salesforce's reserved search characters, each with a backslash in front, so that an address is only ever text. */
-const escapeSearch = (value: string) => value.replace(/[?&|!{}[\]()^~*:\\"'+]/g, '\\$&');
+const escapeSearch = (value: string) => value.replace(/[?&|!{}[\]()^~*:\\"'+-]/g, '\\$&');
 
 type Wanted = { name: string; fields: string[] }[];
 /**
@@ -124,7 +127,10 @@ async function livePerson(session: CrmSession, object: string, id: string): Prom
   return { path: recordPath('contact', lead.ConvertedContactId), id: lead.ConvertedContactId };
 }
 
-/** Notes and calls are completed tasks. */
+/**
+ * Notes and calls are completed tasks. ActivityDate is the UTC day of `at`: a chat at 02:00 in India lands on the day before. v2.1-i and
+ * v2.1-j should pass the workspace's local day when they start calling this.
+ */
 async function addTask(session: CrmSession, object: string, id: string, input: { subject: string; text: string; at: Date }, extra: Json = {}): Promise<{ id: string }> {
   const person = await livePerson(session, object, id);
   return { id: await insert(session, 'Task', 'task', {

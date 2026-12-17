@@ -109,6 +109,7 @@ describe('CRM card', () => {
       expect(await start(sf(null), 'Connect')).toEqual({ path: '/api/integrations/crm/salesforce/connect', body: { options: { environment: 'production', create_as: 'lead' } } });
       const html = render(h.confirm.mock.calls[0][0].body);
       for (const text of ['Where do you sign in?', 'Sandbox', 'Add new people as', 'created without an account', 'may need to allow the Bodhinox Connect app']) expect(html).toContain(text);
+      expect(html).not.toContain('another organisation');
       h.buttons = [];
       h.confirm.mockImplementationOnce(async (question: Question) => {
         question.body.props.children[1].props.onChange({ environment: 'sandbox', create_as: 'contact' });
@@ -124,6 +125,15 @@ describe('CRM card', () => {
       expect(salesforceOptionsOf(provider_options)).toEqual(provider_options);
       const options = render(<CrmSalesforceOptions initial={salesforceOptionsOf(provider_options)} onChange={() => {}} />);
       expect([...options.matchAll(/<input[^>]*checked=""[^>]*>/g)].map(([tag]) => /value="(\w+)"/.exec(tag)![1])).toEqual(['sandbox', 'contact']);
+    });
+
+    it('warns on a connected workspace that another organisation or object loses what is stored', async () => {
+      h.confirm.mockResolvedValueOnce(false);
+      card(sf({ status: 'token_invalid' }));
+      h.buttons.find((b) => [b.children].flat().includes('Reconnect'))!.onClick!();
+      await vi.waitFor(() => expect(h.confirm).toHaveBeenCalledTimes(1));
+      const html = render(h.confirm.mock.calls[0][0].body);
+      for (const text of ['another organisation, including a sandbox, removes the current record links', 'clears the chosen fields']) expect(html).toContain(text);
     });
 
     it('HubSpot asks nothing more', async () => {

@@ -180,6 +180,9 @@ describe('Salesforce search', () => {
     found();
     await sf.findByEmail(SESSION, "a+b'{x}*?|&!~^\\@shop.example");
     expect(call(1).json().q).toBe("a\\+b\\'\\{x\\}\\*\\?\\|\\&\\!\\~\\^\\\\@shop.example");
+    found();
+    await sf.findByEmail(SESSION, 'a-b@my-shop.example');
+    expect(call(2).json().q).toBe('a\\-b@my\\-shop.example');
     h.safeFetch.mockClear();
     expect(await sf.findByEmail(SESSION, '"a" OR b@shop.example')).toBeNull();
     expect(h.safeFetch).not.toHaveBeenCalled();
@@ -258,7 +261,7 @@ describe('Salesforce records', () => {
   it('lists only fields we can fill, and says when there are too many', async () => {
     const field = (name: string, over = {}) => ({ name, label: name.toUpperCase(), type: 'string', createable: true, calculated: false, deprecatedAndHidden: false, ...over });
     answer(200, { fields: [field('b__c', { type: 'url' }), field('a__c'), field('City'), field('MailingCity'), field('c__c', { createable: false }), field('d__c', { calculated: true }),
-      field('e__c', { type: 'picklist' }), field('f__c', { type: 'double' }), field('g__c', { deprecatedAndHidden: true }), field('bad name'), field('OwnerId', { type: 'reference' })] });
+      field('e__c', { type: 'picklist' }), field('f__c', { type: 'double' }), field('g__c', { deprecatedAndHidden: true }), field('h__c', { type: 'email' }), field('bad name'), field('OwnerId', { type: 'reference' })] });
     expect(await sf.listFields(AS_CONTACT)).toEqual([{ name: 'a__c', label: 'A__C', type: 'text' }, { name: 'b__c', label: 'B__C', type: 'text' }]);
     expect(call().url).toBe(`${API}/sobjects/Contact/describe`);
     expect(h.safeFetch.mock.calls[0][2].maxBytes).toBe(4 * 1024 * 1024);

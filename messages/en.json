@@ -26380,6 +26380,8 @@
       "contacts": "Contacts",
       "contactsText": "Contacts are created without an account, so only their owner and Salesforce admins may see them. The company is not sent.",
       "adminHint": "A Salesforce admin may need to allow the Bodhinox Connect app first.",
+      "otherOrgWarning": "Signing in to another organisation, including a sandbox, removes the current record links, the log and the chosen fields.",
+      "fieldsClearWarning": "Changing between leads and contacts clears the chosen fields.",
       "change": "Change sign-in choices"
     },
     "card": {

@@ -22,14 +22,16 @@ Off by default (`CRM_SALESFORCE_ENABLED`). An admin connects one Salesforce orga
 - **Production or Sandbox:** where the admin signs in.
 - **Leads or Contacts:** what a new person becomes. Contacts are created without an account, so only their owner and Salesforce admins may see them, and the company is not sent.
 
-To change them later, choose **Change sign-in choices** in the card's menu and sign in to the same organisation. The links and settings stay. Check **Choose fields** afterwards: leads and contacts do not have the same fields.
+To change them later, choose **Change sign-in choices** in the card's menu and sign in to the same organisation. The links and settings stay, except that switching between leads and contacts clears **Choose fields** (leads and contacts do not have the same fields): choose them again afterwards. Signing in to another organisation, including a sandbox, starts again empty.
 
 ## What is sent
 
 - Each **new contact with a phone number**, about a minute after it is created: name, phone (as Mobile), email, company (leads), city, and up to 20 custom fields the admin chose. Only text fields can be chosen.
 - We look for the person by phone, then by email, among contacts and leads. Someone already there is **linked and never changed**. A contact wins over a lead, and the oldest wins when several match. A **converted lead** is linked as the contact it became.
 - Otherwise one lead or contact is created. Salesforce requires a last name, and a company on a lead: without them we send the first name or number, and `[not provided]`.
-- Long names, companies and cities are cut to Salesforce's limits.
+- Long names, companies and cities are cut to Salesforce's limits. **Chosen custom fields are not cut**: a value longer than the Salesforce field holds (often 255 characters) makes Salesforce refuse the whole person, and "Try again" will not help until the value is shorter or the field is mapped elsewhere. Map long answers to a Long Text Area field. Email and number fields cannot be chosen, because free text would be refused there.
+- Choosing **Leads** or **Contacts** again with a different answer clears the chosen fields, because they belong to one object. Signing in to another organisation, including a sandbox, removes the links, the log and the chosen fields; the dialog says so before sign-in.
+- Notes and calls (from v2.1-i and v2.1-j) are dated by their UTC day, since a Salesforce task has a date and no time. Those batches should pass the workspace's local day.
 
 Salesforce's search can lag a few seconds behind. A person added in Salesforce moments before they write to you can still be added a second time.
 
