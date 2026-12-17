@@ -2788,7 +2788,9 @@
         "template_changed": "Não enviada: este modelo mudou durante a análise ou a oferta já terminou, então a campanha não corresponde mais a ele. Duplique a campanha para enviá-la com o modelo atual."
       },
       "failedTagNote": "Contatos com falha recebem a etiqueta {name}",
-      "failedTagNoteInvalidOnly": "Contatos que não podem receber mensagens do WhatsApp recebem a etiqueta {name}"
+      "failedTagNoteInvalidOnly": "Contatos que não podem receber mensagens do WhatsApp recebem a etiqueta {name}",
+      "optimisedDelivery": "Entrega otimizada",
+      "optimisedDeliveryHint": "Pelo menos uma mensagem desta campanha foi enviada pela entrega de marketing otimizada da Meta."
     },
     "new": {
       "title": "Novo disparo",
@@ -11438,6 +11440,26 @@
         "uncertain": "A Meta não confirmou a alteração. Toque em Verificar para ver se as chamadas estão ativadas antes de tentar de novo.",
         "checkFailed": "Não foi possível falar com a Meta para verificar este número. Tente novamente em um minuto.",
         "invalid": "Escolha se as chamadas ficam ativadas ou desativadas."
+      }
+    },
+    "marketingRoute": {
+      "title": "Entrega de marketing otimizada",
+      "description": "Envie os modelos de marketing de campanhas, automações e fluxos pelo serviço Marketing Messages da Meta, que escolhe como entregá-los.",
+      "activitySharing": "Compartilhar a atividade das mensagens com a Meta",
+      "activitySharingHelp": "Quando ativado, os eventos de entrega, leitura e clique destas mensagens são compartilhados com a Meta para melhorar a entrega. Quando desativado, não são compartilhados, mesmo que sua conta do WhatsApp os compartilhe por padrão.",
+      "status": {
+        "onboarded": "Sua conta do WhatsApp está pronta para a entrega otimizada.",
+        "eligible": "Para usar, aceite os termos do Marketing Messages no Gerenciador do WhatsApp > Visão geral e toque em Verificar. Até lá, as mensagens usam a entrega normal.",
+        "unknown": "A Meta ainda não confirmou se este número pode usar. Até lá, as mensagens usam a entrega normal.",
+        "refused": "Em pausa: a Meta recusou a entrega otimizada. As mensagens usam a entrega normal por 24 horas. Para tentar antes, desative e ative novamente."
+      },
+      "check": "Verificar",
+      "checked": "Status atualizado",
+      "saved": "Configurações de entrega de marketing atualizadas",
+      "saveFailed": "Não foi possível atualizar as configurações de entrega de marketing.",
+      "errors": {
+        "invalid": "Escolha se a configuração está ativada ou desativada.",
+        "checkFailed": "A Meta não informou um status para este número. Tente novamente em um minuto."
       }
     }
   },

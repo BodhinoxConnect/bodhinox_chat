@@ -2788,7 +2788,9 @@
         "template_changed": "Not sent: this template changed during review, or its offer has ended, so the campaign no longer matches it. Duplicate the campaign to send it with the template as it is now."
       },
       "failedTagNote": "Failed contacts get the tag {name}",
-      "failedTagNoteInvalidOnly": "Contacts who cannot receive WhatsApp messages get the tag {name}"
+      "failedTagNoteInvalidOnly": "Contacts who cannot receive WhatsApp messages get the tag {name}",
+      "optimisedDelivery": "Optimised delivery",
+      "optimisedDeliveryHint": "At least one message of this campaign was sent through Meta's optimised marketing delivery."
     },
     "new": {
       "title": "New Broadcast",
@@ -11438,6 +11440,26 @@
         "uncertain": "Meta did not confirm the change. Press Check to see whether calling is on before trying again.",
         "checkFailed": "Could not reach Meta to check this number. Try again in a minute.",
         "invalid": "Choose whether calling is on or off."
+      }
+    },
+    "marketingRoute": {
+      "title": "Optimised marketing delivery",
+      "description": "Send marketing templates from campaigns, automations and flows through Meta's Marketing Messages service, which chooses how to deliver them.",
+      "activitySharing": "Share message activity with Meta",
+      "activitySharingHelp": "When this is on, delivered, read and click events of these messages are shared with Meta to improve delivery. When it is off, they are not shared, even if your WhatsApp account shares them by default.",
+      "status": {
+        "onboarded": "Your WhatsApp account is ready for optimised delivery.",
+        "eligible": "To use it, accept the Marketing Messages terms in WhatsApp Manager > Overview, then press Check. Until then messages use normal delivery.",
+        "unknown": "Meta has not confirmed yet whether this number can use it. Until then messages use normal delivery.",
+        "refused": "Paused: Meta refused optimised delivery. Messages use normal delivery for 24 hours. To try sooner, turn it off and on again."
+      },
+      "check": "Check",
+      "checked": "Status updated",
+      "saved": "Marketing delivery settings updated",
+      "saveFailed": "Could not update the marketing delivery settings.",
+      "errors": {
+        "invalid": "Choose whether the setting is on or off.",
+        "checkFailed": "Meta did not answer with a status for this number. Try again in a minute."
       }
     }
   },

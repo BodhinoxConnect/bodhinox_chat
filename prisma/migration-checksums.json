@@ -527,5 +527,7 @@
   "20270221350000_commerce_rule_followups": "1ba78d61871fb9615dbd26f51bcf281a9c8489cb33b2f6544fe2b94240834ec4",
   "20270221350010_commerce_event_followups": "1bdeed83e208b8f2ad46cb9fd1ceba66f23d13ea85f9ce0440a72123dd2ac61c",
   "20270221350020_commerce_event_followups_event_fkey": "fc73c37f91b5931b3ef9523e02cd7cd4139a5d4117b4ba3a2074787a9ae4b1f4",
-  "20270221350100_commerce_followups_validate": "a738118c84cc06fcb543fccf9e632bb6163c6eafab47367d9c3b8c2126c8e8f7"
+  "20270221350100_commerce_followups_validate": "a738118c84cc06fcb543fccf9e632bb6163c6eafab47367d9c3b8c2126c8e8f7",
+  "20270221400000_marketing_messages_route": "797e4d42e3c3a642644578af1895255a5e5c5b907da53ddff25d4ece9b55f23c",
+  "20270221400100_marketing_messages_route_validate": "a8973b35dd22dc2556afb49ad093eb58fe09ee0a08925cae6d601f35c9879be8"
 }

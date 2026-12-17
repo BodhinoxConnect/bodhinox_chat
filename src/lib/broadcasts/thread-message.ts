@@ -28,6 +28,8 @@ export interface BroadcastThreadMessage {
   contentText: string | null;
   /** The header media the send used (same value the automation path stores). */
   mediaUrl: string | null;
+  /** 'marketing_api' when it went through Meta's Marketing Messages endpoint (v1.4-e). */
+  sendRoute?: 'marketing_api' | null;
 }
 
 /** True when a new message row was stored; false when it already existed. Throws on a database error. */
@@ -37,9 +39,9 @@ export async function recordBroadcastThreadMessage(m: BroadcastThreadMessage): P
     if (!conversationId) return false;
     const payload = JSON.stringify(broadcastMessagePayload(m.broadcastId, m.broadcastName));
     const inserted = await tx.$queryRaw<{ id: string }[]>`INSERT INTO messages(account_id,conversation_id,sender_type,
-        content_type,content_text,template_name,media_url,interactive_payload,message_id,status)
+        content_type,content_text,template_name,media_url,interactive_payload,message_id,status,send_route)
       VALUES(${m.accountId}::uuid,${conversationId}::uuid,'bot','template',${m.contentText},${m.templateName},
-        ${m.mediaUrl},${payload}::jsonb,${m.messageId},'sent')
+        ${m.mediaUrl},${payload}::jsonb,${m.messageId},'sent',${m.sendRoute ?? null})
       ON CONFLICT(conversation_id,message_id) DO NOTHING RETURNING id::text`;
     if (!inserted.length) return false;
     // Preview and ordering only, as automation sends do: status and unread_count are left alone,

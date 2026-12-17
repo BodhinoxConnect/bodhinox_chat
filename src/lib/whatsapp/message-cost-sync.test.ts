@@ -69,8 +69,10 @@ describe('pricing analytics parsing', () => {
       point({ pricing_type: 'FREE_CUSTOMER_SERVICE', pricing_category: 'SERVICE', volume: 3, cost: 0, country: undefined }),
       point({ pricing_category: 'DROP TABLE', volume: 1 }), point({ volume: -1 }), point({ volume: 1.5 }),
       point({ pricing_category: 'UTILITY', cost: undefined, volume: 2 }),
+      point({ pricing_category: 'MARKETING_LITE', volume: 4, cost: 2 }),
     ] }] }]);
     expect(rows).toEqual([
+      { day: '2026-12-13', category: 'marketing_lite', pricingType: 'regular', country: 'IN', volume: 4, cost: 2 },
       { day: '2026-12-13', category: 'marketing', pricingType: 'regular', country: 'IN', volume: 15, cost: 10 },
       { day: '2026-12-13', category: 'service', pricingType: 'free_customer_service', country: 'ZZ', volume: 3, cost: 0 },
       { day: '2026-12-13', category: 'utility', pricingType: 'regular', country: 'IN', volume: 2, cost: null },
