@@ -2772,7 +2772,7 @@
         "title": "Escolha um modelo",
         "subtitle": "Selecione um modelo de mensagem aprovado para o seu disparo.",
         "noTemplates": "Nenhum modelo disponível.",
-        "createFirst": "Criar um modelo",
+        "createFirst": "Adicionar um modelo",
         "errorLoad": "Falha ao carregar os modelos",
         "authNotForCampaigns": "Modelos de autenticação não podem ser usados em campanhas. Envie-os pela caixa de entrada ou pela API.",
         "newTemplate": "Adicionar modelo",
@@ -2974,7 +2974,7 @@
       "template": "Modelo",
       "chooseTemplate": "Escolha um modelo aprovado",
       "cancel": "Cancelar",
-      "create": "Criar",
+      "create": "Adicionar",
       "createFailed": "Não foi possível criar a campanha"
     }
   },
@@ -5620,7 +5620,7 @@
     },
     "templates": {
       "title": "Modelos de mensagem",
-      "description": "Crie modelos e envie-os à Meta para aprovação. Use \"Sincronizar da Meta\" para importar modelos aprovados em outro lugar.",
+      "description": "Adicione modelos e envie-os à Meta para revisão. Use \"Sincronizar da Meta\" para importar modelos aprovados em outro lugar.",
       "syncFromMeta": "Sincronizar da Meta",
       "qualityScoreTitle": "Pontuação de qualidade da Meta",
       "headerTextLabel": "Texto do cabeçalho",
@@ -5636,7 +5636,7 @@
       "edit": "Editar",
       "resubmitTitle": "Edite o modelo e reenvie à Meta para análise.",
       "resubmitLabel": "Editar e reenviar modelo",
-      "resubmit": "Reenviar",
+      "resubmit": "Enviar para revisão",
       "deleteMetaLocallyAria": "Excluir modelo da Meta e localmente",
       "deleteLocallyAria": "Excluir modelo localmente",
       "deleteMetaLocallyTitle": "Excluir da Meta e localmente",
@@ -5698,7 +5698,7 @@
       "saving": "Salvando…",
       "submitting": "Enviando…",
       "saveResubmit": "Salvar e reenviar",
-      "submitApproval": "Enviar para aprovação",
+      "submitApproval": "Enviar para revisão",
       "deleteDialogTitle": "Excluir modelo?",
       "deleteMetaDesc": "\"{name}\" será excluído da Meta e do Bodhinox Connect. Disparos ativos que usam este modelo começarão a falhar no próximo envio. Não é possível desfazer.",
       "deleteLocalDesc": "\"{name}\" será excluído do Bodhinox Connect. Ele nunca foi enviado à Meta, então não há limpeza remota necessária.",
@@ -5823,10 +5823,10 @@
       "flowFormHelp": "O botão abre este formulário. Cada envio tem seu próprio vínculo com as respostas.",
       "flowFormNone": "Ainda não há formulários publicados. Crie e publique um em Formulários.",
       "flowFormUnavailable": "Este formulário ainda não está publicado no WhatsApp.",
-      "discardTitle": "Descartar alterações?",
+      "discardTitle": "Sair sem salvar?",
       "discardBody": "Este modelo tem alterações não salvas. Ao fechar, elas serão perdidas.",
       "keepEditing": "Continuar editando",
-      "discardChanges": "Descartar",
+      "discardChanges": "Não salvar",
       "browseLibrary": "Ver modelos prontos"
     },
     "roles": {
@@ -10705,7 +10705,10 @@
       "deleteDesc": "\"{name}\" será excluído. As respostas já recebidas são mantidas.",
       "deleteConfirm": "Excluir formulário",
       "deleteSuccess": "Formulário excluído.",
-      "deleteError": "Não foi possível excluir o formulário."
+      "deleteError": "Não foi possível excluir o formulário.",
+      "open": "Abrir",
+      "duplicate": "Duplicar",
+      "delete": "Excluir"
     },
     "edit": {
       "loading": "Carregando formulário",
@@ -18222,7 +18225,7 @@
   "Ads": {
     "title": "Anúncios",
     "description": "Anúncios de clique para o WhatsApp, anúncios de cadastro e conversões enviadas à Meta.",
-    "createInAdsManager": "Criar um anúncio de clique para o WhatsApp no Gerenciador de Anúncios",
+    "createInAdsManager": "Adicionar um anúncio de clique para o WhatsApp no Gerenciador de Anúncios",
     "retarget": "Remarketing",
     "broadcastLeads": "Enviar transmissão para estes leads",
     "exportCsv": "Exportar CSV",
@@ -18240,7 +18243,8 @@
       "audiences": "Públicos",
       "rules": "Regras",
       "automation": "Automação",
-      "forms": "Formulários"
+      "forms": "Formulários",
+      "results": "Resultados"
     },
     "table": {
       "level": "Mostrar",
@@ -18620,9 +18624,9 @@
       "schedule": "Programação",
       "noEnd": "sem data de término",
       "audience": "Público",
-      "reviewNote": "“Publicar” envia o anúncio para a revisão da Meta e ele é veiculado após a aprovação, gastando até o orçamento diário. “Criar pausado” cria sem gastar; ative depois em Campanhas.",
+      "reviewNote": "“Publicar” envia o anúncio para a revisão da Meta e ele é veiculado após a aprovação, gastando até o orçamento diário. “Salvar pausado” salva sem gastar; ative depois em Campanhas.",
       "next": "Avançar",
-      "createPaused": "Criar pausado",
+      "createPaused": "Salvar pausado",
       "publish": "Publicar",
       "publishedToast": "Seu anúncio está sendo criado e enviado para revisão.",
       "createdToast": "Seu anúncio está sendo criado (pausado).",
@@ -18759,7 +18763,8 @@
         "whatsapp": "Conversas no WhatsApp",
         "instagram_direct": "Mensagens no Instagram",
         "lead_form": "Leads",
-        "website": "Visitas ao site"
+        "website": "Visitas ao site",
+        "messenger": "Conversas no Messenger"
       },
       "perDay": "{amount} por dia",
       "making": "Criando: {step}",
@@ -18778,12 +18783,12 @@
         "created": "Criado",
         "failed": "Falhou",
         "unknown": "Verificar",
-        "discarded": "Descartado"
+        "discarded": "Removido"
       },
       "openInAdsManager": "Gerenciador de Anúncios",
       "recheck": "Verificar de novo",
-      "discard": "Descartar",
-      "unknownHelp": "A resposta da Meta não foi clara, então o Bodhinox não tentou de novo (isso poderia duplicar). Verifique de novo, ou confira no Gerenciador de Anúncios e descarte.",
+      "discard": "Remover",
+      "unknownHelp": "A resposta da Meta não foi clara, então o Bodhinox não tentou de novo (isso poderia duplicar). Verifique de novo, ou confira no Gerenciador de Anúncios e remova.",
       "duplicate": "Duplicar",
       "duplicated": "Cópia na fila (pausada).",
       "variant": "Variante A/B",
@@ -19123,7 +19128,7 @@
       }
     },
     "leadForm": {
-      "title": "Novo formulário de leads",
+      "title": "Adicionar formulário de leads",
       "description": "Um formulário instantâneo na sua Página. As pessoas preenchem sem sair do Facebook ou Instagram.",
       "name": "Nome do formulário",
       "namePlaceholder": "Formulário da oferta",
@@ -19147,7 +19152,7 @@
       "thankYou": "Mensagem de agradecimento",
       "thankYouPlaceholder": "Entraremos em contato em breve.",
       "cancel": "Cancelar",
-      "create": "Criar formulário",
+      "create": "Adicionar formulário",
       "created": "Formulário criado.",
       "errors": {
         "name_taken": "Sua Página já tem um formulário com esse nome.",
@@ -19157,13 +19162,14 @@
       }
     },
     "forms": {
-      "new": "Novo formulário",
+      "new": "Adicionar formulário",
       "loadFailed": "Não foi possível carregar os formulários.",
       "empty": "Ainda não há formulários instantâneos.",
       "unnamed": "Formulário sem nome",
       "viewLeads": "Ver leads",
       "viewLeadsNamed": "Ver leads de {form}"
-    }
+    },
+    "tabsLabel": "Visualizações de anúncios"
   },
   "Appointments": {
     "title": "Agendamentos",
@@ -23374,7 +23380,7 @@
       "cancelRemainingBody": "Nenhuma outra mensagem de \"{name}\" será enviada. Quem já recebeu continua igual. Isso não pode ser desfeito.",
       "toastCancelled": "Campanha cancelada",
       "heldForReview": "{count, plural, one {# mensagem tem resultado desconhecido e fica para revisão} other {# mensagens têm resultado desconhecido e ficam para revisão}}",
-      "createSegment": "Criar segmento",
+      "createSegment": "Adicionar segmento",
       "createSegmentHint": "Salve as pessoas com um resultado como segmento. Ele se atualiza quando os resultados mudam.",
       "segmentResults": {
         "read_not_replied": "Lida, sem resposta",

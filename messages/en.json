@@ -2772,7 +2772,7 @@
         "title": "Choose a Template",
         "subtitle": "Select an approved message template for your campaign.",
         "noTemplates": "No templates available.",
-        "createFirst": "Create a template",
+        "createFirst": "Add a template",
         "errorLoad": "Failed to load templates",
         "authNotForCampaigns": "Authentication templates can't be used in campaigns. Send them from the inbox or the API.",
         "newTemplate": "Add template",
@@ -2974,7 +2974,7 @@
       "template": "Template",
       "chooseTemplate": "Choose an approved template",
       "cancel": "Cancel",
-      "create": "Create",
+      "create": "Add",
       "createFailed": "Could not create the campaign"
     }
   },
@@ -5620,7 +5620,7 @@
     },
     "templates": {
       "title": "Message templates",
-      "description": "Create templates and submit them to Meta for approval. Use \"Sync from Meta\" to pull templates approved elsewhere.",
+      "description": "Add templates and send them to Meta for review. Use \"Sync from Meta\" to pull templates approved elsewhere.",
       "syncFromMeta": "Sync from Meta",
       "qualityScoreTitle": "Meta quality score",
       "headerTextLabel": "Header text",
@@ -5636,7 +5636,7 @@
       "edit": "Edit",
       "resubmitTitle": "Edit the template and resubmit to Meta for review.",
       "resubmitLabel": "Edit and resubmit template",
-      "resubmit": "Resubmit",
+      "resubmit": "Send for review",
       "deleteMetaLocallyAria": "Delete template from Meta and locally",
       "deleteLocallyAria": "Delete template locally",
       "deleteMetaLocallyTitle": "Delete from Meta and locally",
@@ -5698,7 +5698,7 @@
       "saving": "Saving…",
       "submitting": "Submitting…",
       "saveResubmit": "Save & Resubmit",
-      "submitApproval": "Submit for Approval",
+      "submitApproval": "Send for review",
       "deleteDialogTitle": "Delete template?",
       "deleteMetaDesc": "\"{name}\" will be deleted from Meta and from Bodhinox Connect. Active campaigns using this template will start failing on their next send. This can't be undone.",
       "deleteLocalDesc": "\"{name}\" will be deleted from Bodhinox Connect. It was never submitted to Meta, so no remote cleanup is needed.",
@@ -5823,10 +5823,10 @@
       "flowFormHelp": "The button opens this form. Each send gets its own link to the answers.",
       "flowFormNone": "No published forms yet. Create and publish one under Forms.",
       "flowFormUnavailable": "This form isn't published on WhatsApp yet.",
-      "discardTitle": "Discard changes?",
+      "discardTitle": "Leave without saving?",
       "discardBody": "This template has changes you haven't saved. Closing it loses them.",
       "keepEditing": "Keep editing",
-      "discardChanges": "Discard",
+      "discardChanges": "Don't save",
       "browseLibrary": "Browse ready-made templates"
     },
     "roles": {
@@ -10705,7 +10705,10 @@
       "deleteDesc": "\"{name}\" will be deleted. Responses already collected are kept.",
       "deleteConfirm": "Delete form",
       "deleteSuccess": "Form deleted.",
-      "deleteError": "Couldn't delete the form."
+      "deleteError": "Couldn't delete the form.",
+      "open": "Open",
+      "duplicate": "Duplicate",
+      "delete": "Delete"
     },
     "edit": {
       "loading": "Loading form",
@@ -18222,7 +18225,7 @@
   "Ads": {
     "title": "Ads",
     "description": "Click-to-WhatsApp ads, lead ads and conversions reported to Meta.",
-    "createInAdsManager": "Create a click-to-WhatsApp ad in Ads Manager",
+    "createInAdsManager": "Add a click-to-WhatsApp ad in Ads Manager",
     "retarget": "Retarget",
     "broadcastLeads": "Campaign to these leads",
     "exportCsv": "Export CSV",
@@ -18240,7 +18243,8 @@
       "audiences": "Audiences",
       "rules": "Rules",
       "automation": "Automation",
-      "forms": "Forms"
+      "forms": "Forms",
+      "results": "Results"
     },
     "table": {
       "level": "Show",
@@ -18620,9 +18624,9 @@
       "schedule": "Schedule",
       "noEnd": "no end date",
       "audience": "Audience",
-      "reviewNote": "“Publish” sends the ad to Meta for review and it runs once approved, spending up to the daily budget. “Create paused” makes it without spending; turn it on later in Campaigns.",
+      "reviewNote": "“Publish” sends the ad to Meta for review and it runs once approved, spending up to the daily budget. “Save paused” saves it without spending; turn it on later in Campaigns.",
       "next": "Next",
-      "createPaused": "Create paused",
+      "createPaused": "Save paused",
       "publish": "Publish",
       "publishedToast": "Your ad is being created and sent for review.",
       "createdToast": "Your ad is being created (paused).",
@@ -18759,7 +18763,8 @@
         "whatsapp": "WhatsApp chats",
         "instagram_direct": "Instagram messages",
         "lead_form": "Leads",
-        "website": "Website visits"
+        "website": "Website visits",
+        "messenger": "Messenger chats"
       },
       "perDay": "{amount} a day",
       "making": "Creating: {step}",
@@ -18778,12 +18783,12 @@
         "created": "Created",
         "failed": "Failed",
         "unknown": "Needs a check",
-        "discarded": "Discarded"
+        "discarded": "Removed"
       },
       "openInAdsManager": "Ads Manager",
       "recheck": "Re-check",
-      "discard": "Discard",
-      "unknownHelp": "Meta’s answer was unclear, so Bodhinox did not try again (that could make a duplicate). Re-check, or look in Ads Manager and discard it.",
+      "discard": "Remove",
+      "unknownHelp": "Meta’s answer was unclear, so Bodhinox did not try again (that could make a duplicate). Re-check, or look in Ads Manager and remove it.",
       "duplicate": "Duplicate",
       "duplicated": "Copy queued (paused).",
       "variant": "A/B variant",
@@ -19123,7 +19128,7 @@
       }
     },
     "leadForm": {
-      "title": "New lead form",
+      "title": "Add lead form",
       "description": "An instant form on your Facebook Page. People fill it in without leaving Facebook or Instagram.",
       "name": "Form name",
       "namePlaceholder": "Diwali offer form",
@@ -19147,7 +19152,7 @@
       "thankYou": "Thank-you message",
       "thankYouPlaceholder": "We will contact you soon.",
       "cancel": "Cancel",
-      "create": "Create form",
+      "create": "Add form",
       "created": "Form created.",
       "errors": {
         "name_taken": "Your Page already has a form with that name.",
@@ -19157,13 +19162,14 @@
       }
     },
     "forms": {
-      "new": "New form",
+      "new": "Add form",
       "loadFailed": "Could not load forms.",
       "empty": "No instant forms yet.",
       "unnamed": "Untitled form",
       "viewLeads": "View leads",
       "viewLeadsNamed": "View leads from {form}"
-    }
+    },
+    "tabsLabel": "Ads views"
   },
   "Appointments": {
     "title": "Appointments",
@@ -23374,7 +23380,7 @@
       "cancelRemainingBody": "No more messages from \"{name}\" will be sent. People already sent stay as they are. This cannot be undone.",
       "toastCancelled": "Campaign cancelled",
       "heldForReview": "{count, plural, one {# message has an unknown outcome and is left for review} other {# messages have an unknown outcome and are left for review}}",
-      "createSegment": "Create segment",
+      "createSegment": "Add segment",
       "createSegmentHint": "Save the people with one result as a segment. It stays up to date as results change.",
       "segmentResults": {
         "read_not_replied": "Read, no reply",

@@ -2772,7 +2772,7 @@
         "title": "Elige una plantilla",
         "subtitle": "Selecciona una plantilla de mensaje aprobada para tu difusión.",
         "noTemplates": "No hay plantillas disponibles.",
-        "createFirst": "Crear una plantilla",
+        "createFirst": "Añadir una plantilla",
         "errorLoad": "Error al cargar las plantillas",
         "authNotForCampaigns": "Las plantillas de autenticación no se pueden usar en campañas. Envíalas desde la bandeja de entrada o la API.",
         "newTemplate": "Añadir plantilla",
@@ -2974,7 +2974,7 @@
       "template": "Plantilla",
       "chooseTemplate": "Elige una plantilla aprobada",
       "cancel": "Cancelar",
-      "create": "Crear",
+      "create": "Añadir",
       "createFailed": "No se pudo crear la campaña"
     }
   },
@@ -5620,7 +5620,7 @@
     },
     "templates": {
       "title": "Plantillas de mensaje",
-      "description": "Crea plantillas y envíalas a Meta para su aprobación. Usa \"Sincronizar desde Meta\" para traer plantillas aprobadas en otro lugar.",
+      "description": "Añade plantillas y envíalas a Meta para revisión. Usa \"Sincronizar desde Meta\" para traer plantillas aprobadas en otro lugar.",
       "syncFromMeta": "Sincronizar desde Meta",
       "qualityScoreTitle": "Puntuación de calidad de Meta",
       "headerTextLabel": "Texto del encabezado",
@@ -5636,7 +5636,7 @@
       "edit": "Editar",
       "resubmitTitle": "Edita la plantilla y reenvíala a Meta para su revisión.",
       "resubmitLabel": "Editar y reenviar plantilla",
-      "resubmit": "Reenviar",
+      "resubmit": "Enviar a revisión",
       "deleteMetaLocallyAria": "Eliminar plantilla de Meta y localmente",
       "deleteLocallyAria": "Eliminar plantilla localmente",
       "deleteMetaLocallyTitle": "Eliminar de Meta y localmente",
@@ -5698,7 +5698,7 @@
       "saving": "Guardando…",
       "submitting": "Enviando…",
       "saveResubmit": "Guardar y reenviar",
-      "submitApproval": "Enviar para aprobación",
+      "submitApproval": "Enviar a revisión",
       "deleteDialogTitle": "¿Eliminar plantilla?",
       "deleteMetaDesc": "\"{name}\" se eliminará de Meta y de Bodhinox Connect. Las difusiones activas que usen esta plantilla empezarán a fallar en su próximo envío. No se puede deshacer.",
       "deleteLocalDesc": "\"{name}\" se eliminará de Bodhinox Connect. Nunca se envió a Meta, así que no hace falta limpieza remota.",
@@ -5823,10 +5823,10 @@
       "flowFormHelp": "El botón abre este formulario. Cada envío tiene su propio vínculo con las respuestas.",
       "flowFormNone": "Aún no hay formularios publicados. Crea y publica uno en Formularios.",
       "flowFormUnavailable": "Este formulario aún no está publicado en WhatsApp.",
-      "discardTitle": "¿Descartar cambios?",
+      "discardTitle": "¿Salir sin guardar?",
       "discardBody": "Esta plantilla tiene cambios sin guardar. Si la cierras, se perderán.",
       "keepEditing": "Seguir editando",
-      "discardChanges": "Descartar",
+      "discardChanges": "No guardar",
       "browseLibrary": "Ver plantillas listas para usar"
     },
     "roles": {
@@ -10705,7 +10705,10 @@
       "deleteDesc": "Se eliminará \"{name}\". Las respuestas ya recibidas se conservan.",
       "deleteConfirm": "Eliminar formulario",
       "deleteSuccess": "Formulario eliminado.",
-      "deleteError": "No se pudo eliminar el formulario."
+      "deleteError": "No se pudo eliminar el formulario.",
+      "open": "Abrir",
+      "duplicate": "Duplicar",
+      "delete": "Eliminar"
     },
     "edit": {
       "loading": "Cargando formulario",
@@ -18222,7 +18225,7 @@
   "Ads": {
     "title": "Anuncios",
     "description": "Anuncios que abren WhatsApp, anuncios de clientes potenciales y conversiones enviadas a Meta.",
-    "createInAdsManager": "Crear un anuncio que abre WhatsApp en el Administrador de anuncios",
+    "createInAdsManager": "Añadir un anuncio que abre WhatsApp en el Administrador de anuncios",
     "retarget": "Volver a impactar",
     "broadcastLeads": "Enviar difusión a estos clientes potenciales",
     "exportCsv": "Exportar CSV",
@@ -18240,7 +18243,8 @@
       "audiences": "Audiencias",
       "rules": "Reglas",
       "automation": "Automatización",
-      "forms": "Formularios"
+      "forms": "Formularios",
+      "results": "Resultados"
     },
     "table": {
       "level": "Mostrar",
@@ -18620,9 +18624,9 @@
       "schedule": "Calendario",
       "noEnd": "sin fecha de fin",
       "audience": "Público",
-      "reviewNote": "«Publicar» envía el anuncio a Meta para su revisión y se muestra cuando se aprueba, gastando hasta el presupuesto diario. «Crear en pausa» lo crea sin gastar; actívalo luego en Campañas.",
+      "reviewNote": "«Publicar» envía el anuncio a Meta para su revisión y se muestra cuando se aprueba, gastando hasta el presupuesto diario. «Guardar en pausa» lo guarda sin gastar; actívalo luego en Campañas.",
       "next": "Siguiente",
-      "createPaused": "Crear en pausa",
+      "createPaused": "Guardar en pausa",
       "publish": "Publicar",
       "publishedToast": "Tu anuncio se está creando y enviando a revisión.",
       "createdToast": "Tu anuncio se está creando (en pausa).",
@@ -18759,7 +18763,8 @@
         "whatsapp": "Chats de WhatsApp",
         "instagram_direct": "Mensajes de Instagram",
         "lead_form": "Clientes potenciales",
-        "website": "Visitas al sitio web"
+        "website": "Visitas al sitio web",
+        "messenger": "Chats de Messenger"
       },
       "perDay": "{amount} al día",
       "making": "Creando: {step}",
@@ -18778,12 +18783,12 @@
         "created": "Creado",
         "failed": "Error",
         "unknown": "Revisar",
-        "discarded": "Descartado"
+        "discarded": "Quitado"
       },
       "openInAdsManager": "Administrador de anuncios",
       "recheck": "Volver a comprobar",
-      "discard": "Descartar",
-      "unknownHelp": "La respuesta de Meta no fue clara, así que Bodhinox no lo reintentó (podría duplicarse). Vuelve a comprobar, o míralo en el Administrador de anuncios y descártalo.",
+      "discard": "Quitar",
+      "unknownHelp": "La respuesta de Meta no fue clara, así que Bodhinox no lo reintentó (podría duplicarse). Vuelve a comprobar, o míralo en el Administrador de anuncios y quítalo.",
       "duplicate": "Duplicar",
       "duplicated": "Copia en cola (en pausa).",
       "variant": "Variante A/B",
@@ -19123,7 +19128,7 @@
       }
     },
     "leadForm": {
-      "title": "Nuevo formulario de leads",
+      "title": "Añadir formulario de leads",
       "description": "Un formulario instantáneo en tu página. Las personas lo llenan sin salir de Facebook o Instagram.",
       "name": "Nombre del formulario",
       "namePlaceholder": "Formulario de oferta",
@@ -19147,7 +19152,7 @@
       "thankYou": "Mensaje de agradecimiento",
       "thankYouPlaceholder": "Te contactaremos pronto.",
       "cancel": "Cancelar",
-      "create": "Crear formulario",
+      "create": "Añadir formulario",
       "created": "Formulario creado.",
       "errors": {
         "name_taken": "Tu página ya tiene un formulario con ese nombre.",
@@ -19157,13 +19162,14 @@
       }
     },
     "forms": {
-      "new": "Nuevo formulario",
+      "new": "Añadir formulario",
       "loadFailed": "No se pudieron cargar los formularios.",
       "empty": "Aún no hay formularios instantáneos.",
       "unnamed": "Formulario sin nombre",
       "viewLeads": "Ver clientes potenciales",
       "viewLeadsNamed": "Ver clientes potenciales de {form}"
-    }
+    },
+    "tabsLabel": "Vistas de anuncios"
   },
   "Appointments": {
     "title": "Citas",
@@ -23374,7 +23380,7 @@
       "cancelRemainingBody": "No se enviarán más mensajes de \"{name}\". Quienes ya lo recibieron no cambian. No se puede deshacer.",
       "toastCancelled": "Campaña cancelada",
       "heldForReview": "{count, plural, one {# mensaje tiene un resultado desconocido y queda para revisión} other {# mensajes tienen un resultado desconocido y quedan para revisión}}",
-      "createSegment": "Crear segmento",
+      "createSegment": "Añadir segmento",
       "createSegmentHint": "Guarda a las personas con un resultado como segmento. Se actualiza cuando cambian los resultados.",
       "segmentResults": {
         "read_not_replied": "Leído, sin respuesta",

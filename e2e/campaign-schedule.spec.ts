@@ -33,9 +33,9 @@ test('an agent schedules a campaign, sees when it will start and cancels it', as
 test('the campaign list filters by status tab and name search', async ({ page }) => {
   await login(page, fixtures().users.agent);
   await page.goto('/broadcasts');
-  // Failed and Cancelled live in the More statuses menu.
-  await page.getByLabel('More statuses').click();
-  await page.getByRole('option', { name: /^Cancelled/ }).click();
+  // Failed and Cancelled live under "More" in the one status row.
+  await page.getByRole('radiogroup', { name: 'Filter by status' }).getByRole('button', { name: 'More' }).click();
+  await page.getByRole('menuitem', { name: /^Cancelled/ }).click();
   await page.getByLabel('Search campaigns').fill(`Scheduled ${fixtures().runId}`);
   // A retried scheduling test can leave an extra matching campaign; any one proves the filter works.
   await expect(page.getByRole('link', { name: new RegExp(`^Scheduled ${fixtures().runId}`) }).first()).toBeVisible();
@@ -54,7 +54,7 @@ test('an agent creates an API campaign and sees how to add recipients', async ({
   await dialog.getByLabel('Name', { exact: true }).fill(name);
   await dialog.getByLabel('Template').click();
   await page.getByRole('option', { name: 'e2e_template (en_US)' }).click();
-  await dialog.getByRole('button', { name: 'Create' }).click();
+  await dialog.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(page).toHaveURL(/\/broadcasts\/[0-9a-f-]{36}$/);
   await expect(page.getByText('Add recipients through the API')).toBeVisible();
   await expect(page.getByText(/\/api\/v1\/broadcasts\/[0-9a-f-]{36}\/recipients/)).toBeVisible();

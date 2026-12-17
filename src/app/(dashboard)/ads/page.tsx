@@ -6,11 +6,11 @@
 // a button to where it is done, plus the count of conversations started from
 // ads (needs no Meta approval). Once ads report it shows the checklist above
 // the tabs (admins, until every step is done), the shared controls (ad
-// account, date range) and six tabs: Overview, Campaigns (Performance
-// numbers, or Manage: the ads created here and the campaign tree), Leads
-// (with the conversions sent to Meta), Forms (instant forms, each opening its
-// leads), Audiences and Automation (rules). The last tab, date range and ad
-// account are kept in this browser. Admins create ads from "Create ad" once
+// account, date range) and four tabs plus More: Ads (each ad's numbers and the
+// ads created here), Leads (with the conversions sent to Meta), Audiences and
+// Results; under More: Campaigns (the campaign tree), Rules and Forms (instant
+// forms, each opening its leads). The last tab, date range and ad account are
+// kept in this browser. Admins create ads from "Create ad" once
 // ad management is on and the grant has the permissions. No Facebook code
 // loads on this page.
 
@@ -24,9 +24,8 @@ import { InfoHint } from '@/components/ui/info-hint';
 import { InlineError } from '@/components/ui/inline-error';
 import { PageHeader } from '@/components/ui/page-header';
 import { PageLoading } from '@/components/ui/page-loading';
-import { SegmentedControl } from '@/components/ui/segmented-control';
 import { AdsSetupChecklist, setupSteps } from '@/components/ads/ads-setup-checklist';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { PillTabs } from '@/components/broadcasts/campaign-ui';
 import { AdsReferralCount } from '@/components/ads/ads-referral-count';
 import { AdsOverview } from '@/components/ads/ads-overview';
 import { AdsTable } from '@/components/ads/ads-table';
@@ -51,20 +50,32 @@ type Status =
   | { enabled: false; reason: 'flag_off' | 'not_configured' }
   | { enabled: true; connection: MetaAdConnectionDto | null; manageEnabled?: boolean };
 
-const TABS = ['overview', 'campaigns', 'leads', 'forms', 'audiences', 'automation'] as const;
+// Four tabs in the row, the rest under More (at most four tabs a page).
+const MAIN_TABS = ['ads', 'leads', 'audiences', 'results'] as const;
+const MORE_TABS = ['campaigns', 'rules', 'forms'] as const;
+const TABS = [...MAIN_TABS, ...MORE_TABS] as const;
 type Tab = (typeof TABS)[number];
-type CampaignView = 'performance' | 'manage';
 const PREFS_KEY = 'bodhinox.ads.prefs';
 
-interface Prefs { tab?: Tab; view?: CampaignView; range?: AdsRange; account?: string | null }
+interface Prefs { tab?: Tab; range?: AdsRange; account?: string | null }
+
+/** A tab saved before the four-tab row, as today's tab. */
+function savedTab(tab: unknown, view: unknown): Tab | undefined {
+  if (TABS.includes(tab as Tab)) return tab as Tab;
+  if (tab === 'overview') return 'results';
+  if (tab === 'automation') return 'rules';
+  // The old Campaigns tab had a Performance / Manage switch inside it.
+  if (tab === 'campaigns') return view === 'manage' ? 'campaigns' : 'ads';
+  return undefined;
+}
 
 /** The saved choices, checked field by field (storage can hold anything). */
 function readPrefs(): Prefs {
   try {
     const raw = JSON.parse(window.localStorage.getItem(PREFS_KEY) ?? '{}') as Record<string, unknown>;
     const prefs: Prefs = {};
-    if (TABS.includes(raw.tab as Tab)) prefs.tab = raw.tab as Tab;
-    if (raw.view === 'performance' || raw.view === 'manage') prefs.view = raw.view;
+    const tab = savedTab(raw.tab, raw.view);
+    if (tab) prefs.tab = tab;
     const range = raw.range as Partial<AdsRange> | undefined;
     if (range && (range.preset === 'last_7d' || range.preset === 'last_30d' || range.preset === 'last_90d')) prefs.range = presetRange(range.preset);
     else if (range?.preset === 'custom' && typeof range.from === 'string' && typeof range.to === 'string') prefs.range = customRange(range.from, range.to);
@@ -96,8 +107,7 @@ export default function AdsPage() {
   const [prefs] = useState<Prefs>(() => (typeof window === 'undefined' ? {} : readPrefs()));
   const [adAccountId, setAdAccountId] = useState<string | null>(prefs.account ?? null);
   const [range, setRange] = useState<AdsRange>(() => prefs.range ?? presetRange('last_30d'));
-  const [tab, setTab] = useState<Tab>(prefs.tab ?? 'overview');
-  const [view, setView] = useState<CampaignView>(prefs.view ?? 'performance');
+  const [tab, setTab] = useState<Tab>(prefs.tab ?? 'results');
   const [create, setCreate] = useState<CreateState | null>(null);
   const [creating, setCreating] = useState(false);
   const [draftsKey, setDraftsKey] = useState(0);
@@ -143,8 +153,8 @@ export default function AdsPage() {
 
   // Keep the choices; drop a saved ad account that is no longer linked.
   useEffect(() => {
-    writePrefs({ tab, view, range, account: adAccountId });
-  }, [tab, view, range, adAccountId]);
+    writePrefs({ tab, range, account: adAccountId });
+  }, [tab, range, adAccountId]);
   useEffect(() => {
     if (adAccountId && accounts.length > 0 && !accounts.some((a) => a.adAccountId === adAccountId)) setAdAccountId(null);
   }, [accounts, adAccountId]);
@@ -163,6 +173,21 @@ export default function AdsPage() {
   });
   // Nothing to report on yet: the checklist is the page.
   const settingUp = !!status && (!status.enabled || (!active && connection?.status !== 'token_invalid'));
+  // One checklist: the whole page while setting up (it cannot be hidden), else above the tabs for admins.
+  const checklist = settingUp
+    ? (numbersLoading ? null : (
+      <AdsSetupChecklist
+        steps={steps}
+        canFix={isAdmin}
+        dismissible={false}
+        disabledReason={status && !status.enabled ? status.reason : undefined}
+        footer={<AdsReferralCount />}
+      />
+    ))
+    : isAdmin && active && create !== null && !numbersLoading
+      ? <AdsSetupChecklist steps={steps} canFix />
+      : null;
+  const tabLabel = (key: Tab) => ({ value: key, label: t(`tabs.${key}`) });
 
   return (
     <div data-support-area="ads" className="space-y-6">
@@ -187,19 +212,10 @@ export default function AdsPage() {
           onSelect: () => { window.open(adsManagerUrl(managerAccount), '_blank', 'noopener,noreferrer'); },
         }] : undefined}
       />
-      {isAdmin && active && create !== null && !numbersLoading && <AdsSetupChecklist steps={steps} canFix />}
+      {checklist}
 
       {(!status || (settingUp && numbersLoading)) && !failed && <PageLoading />}
       {failed && <InlineError message={t('loadFailed')} onRetry={() => void load()} />}
-      {settingUp && !numbersLoading && (
-        <AdsSetupChecklist
-          steps={steps}
-          canFix={isAdmin}
-          dismissible={false}
-          disabledReason={status && !status.enabled ? status.reason : undefined}
-          footer={<AdsReferralCount />}
-        />
-      )}
       {reporting && (
         <>
           {connection?.status === 'token_invalid' && (
@@ -209,52 +225,43 @@ export default function AdsPage() {
             </div>
           )}
           <AdsToolbar accounts={accounts} adAccountId={adAccountId} onAccount={setAdAccountId} range={range} onRange={setRange} />
-          <Tabs value={tab} onValueChange={(next) => setTab(next as Tab)}>
-            <TabsList className="max-w-full overflow-x-auto">
-              {TABS.map((key) => <TabsTrigger key={key} value={key}>{t(`tabs.${key}`)}</TabsTrigger>)}
-            </TabsList>
-            <TabsContent value="overview" className="pt-4">
-              <AdsOverview range={range} adAccountId={adAccountId} />
-            </TabsContent>
-            <TabsContent value="campaigns" className="space-y-4 pt-4">
-              <SegmentedControl
-                aria-label={t('campaignView.label')}
-                value={view}
-                onValueChange={setView}
-                options={(['performance', 'manage'] as const).map((key) => ({ value: key, label: t(`campaignView.${key}`) }))}
-              />
-              {view === 'performance'
-                ? <AdsTable canManage={isAdmin && active} canSegment={isAgent} range={range} adAccountId={adAccountId} />
-                : (
-                  <>
-                    <AdDrafts canManage={isAdmin && active} refreshKey={draftsKey} />
-                    <CampaignsPanel canManage={isAdmin && active} adAccountId={adAccountId} />
-                  </>
-                )}
-            </TabsContent>
-            <TabsContent value="leads" className="space-y-8 pt-4">
-              <LeadsTable key={leadsForm ?? ''} canManage={isAdmin} initialFormId={leadsForm} />
-              <section data-support-area="ads.leads.conversions" className="space-y-3" aria-labelledby="ads-conversions-title">
-                <div className="flex items-center gap-0.5">
-                  <h2 id="ads-conversions-title" className="text-sm font-semibold text-foreground">{t('conversionsTitle')}</h2>
-                  <InfoHint text={t('conversionsBlurb')} />
-                </div>
-                <ConversionsPanel canResolve={isAdmin} />
-              </section>
-            </TabsContent>
-            <TabsContent value="forms" className="pt-4">
+          <div className="flex flex-col gap-4">
+            <PillTabs<Tab>
+              aria-label={t('tabsLabel')}
+              value={tab}
+              onValueChange={setTab}
+              options={MAIN_TABS.map(tabLabel)}
+              more={MORE_TABS.map(tabLabel)}
+            />
+            {tab === 'ads' && (
+              <div className="space-y-4">
+                <AdsTable canManage={isAdmin && active} canSegment={isAgent} range={range} adAccountId={adAccountId} />
+                <AdDrafts canManage={isAdmin && active} refreshKey={draftsKey} />
+              </div>
+            )}
+            {tab === 'leads' && (
+              <div className="space-y-8">
+                <LeadsTable key={leadsForm ?? ''} canManage={isAdmin} initialFormId={leadsForm} />
+                <section data-support-area="ads.leads.conversions" className="space-y-3" aria-labelledby="ads-conversions-title">
+                  <div className="flex items-center gap-0.5">
+                    <h2 id="ads-conversions-title" className="text-sm font-semibold text-foreground">{t('conversionsTitle')}</h2>
+                    <InfoHint text={t('conversionsBlurb')} />
+                  </div>
+                  <ConversionsPanel canResolve={isAdmin} />
+                </section>
+              </div>
+            )}
+            {tab === 'audiences' && <AudiencesPanel canManage={isAdmin && active && !!create?.manageEnabled} accounts={accounts} />}
+            {tab === 'results' && <AdsOverview range={range} adAccountId={adAccountId} />}
+            {tab === 'campaigns' && <CampaignsPanel canManage={isAdmin && active} adAccountId={adAccountId} />}
+            {tab === 'rules' && <RulesPanel canManage={isAdmin && active} canPause={!!create?.manageEnabled} />}
+            {tab === 'forms' && (
               <LeadFormsPanel
                 canCreate={isAdmin && active && !!create?.manageEnabled}
                 onViewLeads={(formId) => { setLeadsForm(formId); setTab('leads'); }}
               />
-            </TabsContent>
-            <TabsContent value="audiences" className="pt-4">
-              <AudiencesPanel canManage={isAdmin && active && !!create?.manageEnabled} accounts={accounts} />
-            </TabsContent>
-            <TabsContent value="automation" className="pt-4">
-              <RulesPanel canManage={isAdmin && active} canPause={!!create?.manageEnabled} />
-            </TabsContent>
-          </Tabs>
+            )}
+          </div>
         </>
       )}
       {canCreate && (

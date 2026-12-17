@@ -17,6 +17,8 @@ import {
   BookOpen,
   Sparkles,
   Send,
+  BarChart3,
+  MoreHorizontal,
 } from 'lucide-react';
 import Link from 'next/link';
 import { createClient } from '@/lib/data/client';
@@ -25,13 +27,21 @@ import { useCan } from '@/hooks/use-can';
 import { Button } from '@/components/ui/button';
 import { PageLoading } from '@/components/ui/page-loading';
 import { Input } from '@/components/ui/input';
-import { SegmentedControl } from '@/components/ui/segmented-control';
+import { OptionSelect } from '@/components/ui/option-select';
+import { MoreMenu, PageHeader, type PageHeaderAction } from '@/components/ui/page-header';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Badge } from '@/components/ui/badge';
 import { useTranslations } from 'next-intl';
 import { Card, CardContent } from '@/components/ui/card';
 import { InlineError } from '@/components/ui/inline-error';
 import { SettingsPanelHead } from './settings-panel-head';
-import { CampaignHeader } from '@/components/broadcasts/campaign-ui';
+import { PillTabs } from '@/components/broadcasts/campaign-ui';
 import { TemplatePreview } from '@/components/templates/template-preview';
 import {
   Dialog,
@@ -44,12 +54,11 @@ import {
 import type { MessageTemplate, TemplateKind } from '@/types';
 import { templateStatusConfig } from '@/lib/template-status';
 import { templateLanguageForAppLocale } from '@/lib/whatsapp/template-languages';
-import { cn } from '@/lib/utils';
 import { NumberSelect, pickableNumbers } from '@/components/settings/numbers/number-select';
 import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { TemplateEditorDialog } from '@/components/templates/template-editor-dialog';
 import { TemplateTimeline } from '@/components/templates/template-timeline';
-import { TemplateAnalyticsAction } from '@/components/analytics/templates/template-analytics-dialog';
+import { TemplateAnalyticsDialog } from '@/components/analytics/templates/template-analytics-dialog';
 import { TemplateLibraryDialog } from '@/components/templates/template-library-dialog';
 import { TemplateAiDialog } from '@/components/templates/template-ai-dialog';
 import type { TemplateDraftInput } from '@/components/templates/types';
@@ -96,13 +105,28 @@ interface EditorState {
   draftId: string | null;
 }
 
-/** The Campaigns header on the Templates tab; the Settings panel header elsewhere. */
-function HeaderFor({ variant, title, description, action }: {
-  variant: 'settings' | 'campaigns'; title: string; description: string; action?: React.ReactNode;
+/**
+ * The shared page header on the Campaigns > Templates tab, the Settings panel header elsewhere.
+ * Both have one filled button (Add template) and a "..." menu for everything else.
+ */
+function HeaderFor({ variant, title, description, action, more }: {
+  variant: 'settings' | 'campaigns'; title: string; description: string; action?: React.ReactNode; more?: PageHeaderAction[];
 }) {
-  return variant === 'campaigns'
-    ? <CampaignHeader title={title} description={description} actions={action} />
-    : <SettingsPanelHead title={title} description={description} action={action} />;
+  if (variant === 'campaigns') {
+    return <PageHeader className="mb-0" title={title} subtitle={description} primaryAction={action} moreActions={more} />;
+  }
+  return (
+    <SettingsPanelHead
+      title={title}
+      description={description}
+      action={action || more?.length ? (
+        <div className="flex items-center gap-2">
+          {more?.length ? <MoreMenu actions={more} /> : null}
+          {action}
+        </div>
+      ) : undefined}
+    />
+  );
 }
 
 /** Categories a template list can be narrowed to (Meta's ids, stored as-is). */
@@ -146,6 +170,8 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
   const [templateToDelete, setTemplateToDelete] =
     useState<MessageTemplate | null>(null);
   const [historyFor, setHistoryFor] = useState<MessageTemplate | null>(null);
+  const [analyticsFor, setAnalyticsFor] = useState<MessageTemplate | null>(null);
+  const tAnalytics = useTranslations('Analytics.templates');
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
   const [aiKey, setAiKey] = useState(0);
@@ -349,8 +375,6 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
     authentication: t('kinds.authentication'),
     limited_time_offer: t('kinds.limited_time_offer'),
   };
-  const rowAction =
-    'text-muted-foreground hover:text-primary hover:bg-primary/10 h-8 px-2';
 
   return (
     <section data-support-area="campaigns.templates" className="animate-in fade-in-50 space-y-4 duration-200">
@@ -360,37 +384,29 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
         description={variant === 'campaigns' ? tc('blurbs.templates') : t('description')}
         action={
           canEdit ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                variant="outline"
-                onClick={handleSyncFromMeta}
-                disabled={syncing}
-                title={t('syncTitle')}
-              >
-                <RefreshCw className={`size-4 ${syncing ? 'animate-spin' : ''}`} />
-                {syncing ? t('syncing') : t('syncFromMeta')}
-              </Button>
-              <Button variant="outline" onClick={() => setLibraryOpen(true)}>
-                <BookOpen className="size-4" />
-                {t('fromLibrary')}
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setAiKey((k) => k + 1);
-                  setAiOpen(true);
-                }}
-              >
-                <Sparkles className="size-4" />
-                {t('writeWithAi')}
-              </Button>
-              <Button onClick={openCreate}>
-                <Plus className="size-4" />
-                {t('newTemplate')}
-              </Button>
-            </div>
+            <Button onClick={openCreate}>
+              <Plus className="size-4" />
+              {t('newTemplate')}
+            </Button>
           ) : undefined
         }
+        more={canEdit ? [
+          {
+            label: syncing ? t('syncing') : t('syncFromMeta'),
+            icon: RefreshCw,
+            onSelect: () => void handleSyncFromMeta(),
+            disabled: syncing,
+          },
+          { label: t('fromLibrary'), icon: BookOpen, onSelect: () => setLibraryOpen(true) },
+          {
+            label: t('writeWithAi'),
+            icon: Sparkles,
+            onSelect: () => {
+              setAiKey((k) => k + 1);
+              setAiOpen(true);
+            },
+          },
+        ] : undefined}
       />
 
       {pickable.length > 1 && (
@@ -414,7 +430,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
               {t('createFirst')}
             </p>
             {canEdit && (
-              <Button className="mt-4" onClick={() => setLibraryOpen(true)} data-testid="templates-empty-library">
+              <Button variant="outline" className="mt-4" onClick={() => setLibraryOpen(true)} data-testid="templates-empty-library">
                 <BookOpen className="size-4" />
                 {t('browseLibrary')}
               </Button>
@@ -424,35 +440,18 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
       ) : (
         <>
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-            <div className="flex flex-wrap gap-1.5" role="tablist" aria-label={t('tabsLabel')}>
-              {TEMPLATE_TABS.map((key) => (
-                <Button
-                  key={key}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === key}
-                  size="sm"
-                  variant={tab === key ? 'secondary' : 'outline'}
-                  onClick={() => setTab(key)}
-                  className="h-8 text-xs"
-                >
-                  {tabLabel[key]}
-                  <span
-                    className={cn(
-                      'ml-1 rounded-full px-1.5 text-xs tabular-nums',
-                      tab === key ? 'bg-foreground/10' : 'bg-muted',
-                    )}
-                  >
-                    {counts[key]}
-                  </span>
-                </Button>
-              ))}
-            </div>
+            <PillTabs<TemplateTab>
+              aria-label={t('tabsLabel')}
+              value={tab}
+              onValueChange={setTab}
+              options={TEMPLATE_TABS.map((key) => ({ value: key, label: tabLabel[key], count: counts[key] }))}
+            />
             <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
-            <SegmentedControl<CategoryFilter>
+            <OptionSelect
               aria-label={tc('templates.category')}
+              className="h-9 bg-muted sm:w-44"
               value={category}
-              onValueChange={setCategory}
+              onValueChange={(value) => setCategory(value as CategoryFilter)}
               options={CATEGORIES.map((c) => ({ value: c, label: c === 'all' ? tc('templates.allCategories') : categoryLabel(c) }))}
             />
             <div className="relative sm:w-64">
@@ -490,88 +489,66 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
                 const issue = template.rejection_reason || template.submission_error;
                 const local = isLocalDraft(template);
                 const rowTab = templateTabOf(template.status);
-                const rowActions = (
-                <div className="flex shrink-0 flex-wrap items-center justify-end gap-0.5">
-                        {canEdit && !local && statusKey === 'APPROVED' && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => openRow(template)}
-                            title={t('editTitle')}
-                            aria-label={t('editLabel')}
-                            className={rowAction}
-                          >
-                            <Pencil className="size-3.5" />
-                            {t('edit')}
-                          </Button>
-                        )}
-                        {canEdit && !local && (rowTab === 'rejected' || statusKey === 'PAUSED') && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => openRow(template)}
-                            title={t('resubmitTitle')}
-                            aria-label={t('resubmitLabel')}
-                            className={rowAction}
-                          >
-                            <RotateCcw className="size-3.5" />
-                            {t('resubmit')}
-                          </Button>
-                        )}
+                const canResend = canEdit && !local && (rowTab === 'rejected' || statusKey === 'PAUSED');
+                const busy = duplicatingId === template.id || deletingId === template.id;
+                // One "..." per card instead of a row of small buttons.
+                const rowMenu = (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      render={
                         <Button
                           variant="ghost"
-                          size="icon"
-                          onClick={() => setHistoryFor(template)}
-                          title={t('history')}
-                          aria-label={t('historyAria', { name: template.name })}
-                          className="text-muted-foreground hover:text-primary hover:bg-primary/10 h-8 w-8"
-                        >
-                          <History className="size-4" />
-                        </Button>
-                        <TemplateAnalyticsAction template={template} />
-                        {canEdit && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => void handleDuplicate(template)}
-                            disabled={duplicatingId !== null}
-                            title={t('duplicate')}
-                            aria-label={t('duplicateAria', { name: template.name })}
-                            className="text-muted-foreground hover:text-primary hover:bg-primary/10 h-8 w-8"
-                          >
-                            {duplicatingId === template.id ? (
-                              <Loader2 className="size-4 animate-spin" />
-                            ) : (
-                              <Copy className="size-4" />
-                            )}
-                          </Button>
-                        )}
-                        {canEdit && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
+                          size="icon-sm"
+                          aria-label={tc('actions.moreFor', { name: template.name })}
+                          disabled={busy}
+                        />
+                      }
+                    >
+                      {busy ? <Loader2 className="animate-spin" /> : <MoreHorizontal />}
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-52">
+                      {canEdit && !local && statusKey === 'APPROVED' && (
+                        <DropdownMenuItem onClick={() => openRow(template)} title={t('editTitle')}>
+                          <Pencil />
+                          {t('edit')}
+                        </DropdownMenuItem>
+                      )}
+                      {canResend && (
+                        <DropdownMenuItem onClick={() => openRow(template)} title={t('resubmitTitle')}>
+                          <RotateCcw />
+                          {t('resubmit')}
+                        </DropdownMenuItem>
+                      )}
+                      {canEdit && (
+                        <DropdownMenuItem onClick={() => void handleDuplicate(template)} disabled={duplicatingId !== null}>
+                          <Copy />
+                          {t('duplicate')}
+                        </DropdownMenuItem>
+                      )}
+                      <DropdownMenuItem onClick={() => setHistoryFor(template)}>
+                        <History />
+                        {t('history')}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => setAnalyticsFor(template)}>
+                        <BarChart3 />
+                        {tAnalytics('action')}
+                      </DropdownMenuItem>
+                      {canEdit && (
+                        <>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            variant="destructive"
                             onClick={() => setTemplateToDelete(template)}
                             disabled={deletingId === template.id}
-                            aria-label={
-                              template.meta_template_id
-                                ? t('deleteMetaLocallyAria')
-                                : t('deleteLocallyAria')
-                            }
-                            title={
-                              template.meta_template_id
-                                ? t('deleteMetaLocallyTitle')
-                                : t('deleteLocallyTitle')
-                            }
-                            className="text-muted-foreground hover:text-red-400 hover:bg-red-950/30 h-8 w-8"
+                            title={template.meta_template_id ? t('deleteMetaLocallyTitle') : t('deleteLocallyTitle')}
                           >
-                            {deletingId === template.id ? (
-                              <Loader2 className="size-4 animate-spin" />
-                            ) : (
-                              <Trash2 className="size-4" />
-                            )}
-                          </Button>
-                        )}
-                      </div>
+                            <Trash2 />
+                            {t('delete')}
+                          </DropdownMenuItem>
+                        </>
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 );
                 return (
                   <Card key={template.id} className="transition-shadow duration-150 hover:shadow-md">
@@ -630,9 +607,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
                           </div>
                         )}
                       </div>
-                      <div className="mt-auto flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
-                        <div className="flex flex-wrap items-center justify-end gap-1">
-                        {rowActions}
+                      <div className="mt-auto flex items-center justify-end gap-2 border-t border-border pt-3">
                         {statusKey === 'APPROVED' && canSend ? (
                           <Button size="sm" variant="outline" render={<Link href={`/broadcasts/new?templateId=${template.id}`} />} nativeButton={false}>
                             <Send />
@@ -644,7 +619,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
                             {t('editDraft')}
                           </Button>
                         ) : null}
-                        </div>
+                        {rowMenu}
                       </div>
                     </CardContent>
                   </Card>
@@ -681,6 +656,16 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
         defaultLanguage={defaultLanguage}
         onUse={openPrefilled}
       />
+
+      {analyticsFor && (
+        <TemplateAnalyticsDialog
+          template={analyticsFor}
+          open
+          onOpenChange={(open) => {
+            if (!open) setAnalyticsFor(null);
+          }}
+        />
+      )}
 
       <Dialog
         open={historyFor !== null}

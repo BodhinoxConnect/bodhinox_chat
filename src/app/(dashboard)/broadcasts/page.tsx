@@ -10,6 +10,7 @@ import { ChevronLeft, ChevronRight, Plus, Radio, Search } from 'lucide-react';
 import {
   CampaignEmpty,
   IconTile,
+  PillTabs,
   SearchField,
   StatusPill,
   BROADCAST_STATUS_TONE as STATUS_TONE,
@@ -32,8 +33,6 @@ import { InlineError } from '@/components/ui/inline-error';
 import { GroupedList } from '@/components/ui/grouped-list';
 import { PageHeader } from '@/components/ui/page-header';
 import { PageLoading } from '@/components/ui/page-loading';
-import { SegmentedControl } from '@/components/ui/segmented-control';
-import { OptionSelect } from '@/components/ui/option-select';
 
 /**
  * Poll cadence while any broadcast is sending. Kept modest so we don't
@@ -44,7 +43,7 @@ const POLL_INTERVAL_MS = 5_000;
 const PAGE_SIZE = 20;
 type Tab = 'all' | BroadcastStatus;
 // The prototype's tabs (All, Draft, Scheduled, Sending, Sent, Paused); the rarer end states
-// (Failed, Cancelled) are one status menu beside them, so the row of tabs stays short.
+// (Failed, Cancelled) sit under "More" in the same row, so there is one status control.
 const MAIN_TABS: Tab[] = ['all', 'draft', 'scheduled', 'sending', 'sent', 'paused'];
 const MORE_STATUSES: Tab[] = ['failed', 'cancelled'];
 const TABS: Tab[] = [...MAIN_TABS, ...MORE_STATUSES];
@@ -192,17 +191,7 @@ export default function BroadcastsPage() {
     };
   }, [anySending, fetchBroadcasts]);
 
-  if (loading) {
-    return <PageLoading />;
-  }
-
-  if (error && broadcasts.length === 0) {
-    return <InlineError message={t('errorLoad')} onRetry={() => { setLoading(true); void fetchBroadcasts(); }} />;
-  }
-
-  // Each row shows its own real sent progress; there is no page-wide bar.
-  return (
-    <div data-support-area="campaigns.broadcasts" className="space-y-6">
+  const header = (
       <PageHeader
         className="mb-0"
         title={tSection('broadcasts')}
@@ -224,37 +213,41 @@ export default function BroadcastsPage() {
           )
         }
       />
+  );
+
+  if (loading) {
+    // The page's own shape while it loads: its header, then list rows.
+    return (
+      <div className="space-y-6">
+        {header}
+        <PageLoading />
+      </div>
+    );
+  }
+
+  if (error && broadcasts.length === 0) {
+    return <InlineError message={t('errorLoad')} onRetry={() => { setLoading(true); void fetchBroadcasts(); }} />;
+  }
+
+  // Each row shows its own real sent progress; there is no page-wide bar.
+  return (
+    <div data-support-area="campaigns.broadcasts" className="space-y-6">
+      {header}
 
       <NumberHealthBar />
 
       <ApiCampaignDialog open={apiOpen} onOpenChange={setApiOpen} onCreated={(id) => router.push(`/broadcasts/${id}`)} />
 
-      {/* Status filter (segmented, plus a menu for the end states) + name search */}
+      {/* One status control (the end states under its "More") + name search */}
       <div data-support-area="campaigns.broadcasts.filters" className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 items-center gap-2">
-          <SegmentedControl
-            // Six tabs can be wider than a tablet row: shrink and scroll instead of pushing the search off-screen.
-            className="min-w-0"
-            aria-label={t('tabsLabel')}
-            value={tab}
-            onValueChange={(key) => { setTab(key); setPage(0); }}
-            options={MAIN_TABS.map((key) => ({ value: key, label: key === 'all' ? t('tabAll') : tStatus(key), count: counts[key] }))}
-          />
-          <OptionSelect
-            aria-label={t('moreStatuses')}
-            placeholder={t('moreStatuses')}
-            value={MORE_STATUSES.includes(tab) ? tab : ''}
-            onValueChange={(value) => { setTab((value || 'all') as Tab); setPage(0); }}
-            className={`h-9 w-auto shrink-0 ${MORE_STATUSES.includes(tab) ? 'border-primary bg-primary/5 text-foreground' : 'bg-muted text-muted-foreground'}`}
-            options={[
-              { value: '', label: t('moreStatuses') },
-              ...MORE_STATUSES.map((key) => ({
-                value: key,
-                label: `${tStatus(key)}${counts[key] != null ? ` (${counts[key]!.toLocaleString()})` : ''}`,
-              })),
-            ]}
-          />
-        </div>
+        <PillTabs
+          // Six pills and More can be wider than a tablet row: it scrolls instead of pushing the search off-screen.
+          aria-label={t('tabsLabel')}
+          value={tab}
+          onValueChange={(key) => { setTab(key); setPage(0); }}
+          options={MAIN_TABS.map((key) => ({ value: key, label: key === 'all' ? t('tabAll') : tStatus(key), count: counts[key] }))}
+          more={MORE_STATUSES.map((key) => ({ value: key, label: tStatus(key), count: counts[key] }))}
+        />
         <SearchField
           ariaLabel={t('searchLabel')}
           value={search}

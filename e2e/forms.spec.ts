@@ -8,7 +8,7 @@ test('an admin creates and saves a WhatsApp form; publishing needs a connected n
   await page.getByRole('button', { name: /Add form|Add your first form/ }).first().click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Form name').fill(name);
-  await dialog.getByRole('button', { name: 'Create form' }).click();
+  await dialog.getByRole('button', { name: 'Add form' }).click();
   await expect(page).toHaveURL(/\/forms\/[0-9a-f-]{36}/);
 
   await page.getByLabel('Screen title').first().fill('Book a demo');
