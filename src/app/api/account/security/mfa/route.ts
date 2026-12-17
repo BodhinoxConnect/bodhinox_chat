@@ -8,13 +8,12 @@ import { z } from 'zod';
 
 import { AuthError, ForbiddenError } from '@/lib/auth/errors';
 import { authError } from '@/lib/auth/http';
-import { checkMfa, sendCodeForError } from '@/lib/auth/mfa';
+import { checkMfa, mfaTransaction, sendCodeForError } from '@/lib/auth/mfa';
 import { emailCodesAvailable, mfaTeamEnforcementEnabled } from '@/lib/auth/mfa-config';
 import { listMemberMfa, loadMfaRule, loosensMfa, saveMfaRule, verifiedMethod, type SavedMfaRule } from '@/lib/auth/mfa-policy';
 import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
 import { enforceAuthRateLimit } from '@/lib/auth/service';
 import { assertMutation, requireSession, type AuthContext } from '@/lib/auth/session';
-import { getAuthPrisma } from '@/lib/db/prisma';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
@@ -63,7 +62,7 @@ export async function PUT(request: Request) {
       // Guesses count against the same limit as every other use of the owner's code.
       if (mfaCode) await enforceAuthRateLimit('mfa', session.userId);
       try {
-        await getAuthPrisma().$transaction((tx) => checkMfa(tx, session.userId, mfaCode));
+        await mfaTransaction((tx) => checkMfa(tx, session.userId, mfaCode));
       } catch (error) {
         await sendCodeForError(error, session.accountId);
         throw error;

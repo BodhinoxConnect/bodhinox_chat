@@ -16,7 +16,7 @@ import { leaveAccount } from '@/lib/repositories/memberships';
 import { cleanupTenants, closeFixture, createTenantPair, ensureFixtureAuthEnv, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type TenantFixture, type TenantPair } from '@/test/tenancy/fixtures';
 import { cookieNames } from './cookies';
 import { hashToken } from './csrf';
-import { signInWithGoogle } from './google-oidc';
+import { completeGooglePendingMfa, resendGooglePendingCode, signInWithGoogle } from './google-oidc';
 import { handleAuthGet, handleAuthPost } from './http';
 import { encryptMfaSecret, enrollMfa, getMfaInfo, verifyMfaEnrollment } from './mfa';
 import { hashPassword } from './password';
@@ -177,9 +177,14 @@ describe.skipIf(!fixtureDatabaseUrls())('[v1.4-q] two-step login required for th
     expect(await signInWithGoogle(identity, null)).toEqual({ kind: 'mfa', userId: p.id, method: 'email', sent: true });
     expect(await query('SELECT channel,attempts FROM auth_mfa_challenges WHERE user_id=$1', [p.id])).toEqual([{ channel: 'email', attempts: 0 }]);
     expect(mail.sent.map((m) => m.to)).toEqual([p.email]);
+    // Asking for a new code has its own limit: five requests leave the tries to enter one.
+    const pending = { userId: p.id, next: '/', invite: null, jti: randomUUID() };
+    for (let i = 0; i < 5; i += 1) expect(await resendGooglePendingCode(pending)).toBe(true);
+    await expect(resendGooglePendingCode(pending)).rejects.toMatchObject({ status: 429 });
+    expect((await completeGooglePendingMfa(pending, codeIn(mail.sent[0].text), null)).accessToken).toBeTruthy();
   });
 
-  it('the owner sets the rule: own second step first, a code to loosen it, a new grace when it gets stricter', async () => {
+  it('the owner sets the rule: own second step first, a code to loosen it, a new grace when it gets stricter during one', async () => {
     const owner = t.a.users.owner;
     const url = '/api/account/security/mfa';
     const put = async (body: unknown, user = owner, options = {}) => {
@@ -199,12 +204,19 @@ describe.skipIf(!fixtureDatabaseUrls())('[v1.4-q] two-step login required for th
     expect((await put({ ...OFF, mfaCode: 'WRONG-CODE' })).body.error.code).toBe('mfa_invalid');
     const recovery = ['OWNER-ONE', 'OWNER-TWO', 'OWNER-THREE'];
     await factor(owner.userId, 'totp', recovery);
-    await query("UPDATE account_security_settings SET require_mfa_from=now()-interval '1 day' WHERE account_id=$1", [t.a.accountId]);
+    const graceIn = (days: number) => query("UPDATE account_security_settings SET require_mfa_from=now()+$2::int*interval '1 day' WHERE account_id=$1", [t.a.accountId, days]);
+    await graceIn(2);
+    const extended = await put({ requireMfa: true, allowEmail: false });
+    expect(Date.parse(extended.body.graceEndsAt)).toBeGreaterThan(Date.now() + 6 * DAY);
+    expect((await put({ ...ON, mfaCode: recovery[2] })).status).toBe(200);
+    await graceIn(-1);
     // A member is waiting to enrol under the rule now in force.
     const waiting = await signIn(await person());
     expect(waiting.enrollmentOnly).toBe(true);
     const strict = await put({ requireMfa: true, allowEmail: false });
-    expect(Date.parse(strict.body.graceEndsAt)).toBeGreaterThan(Date.now() + 6 * DAY);
+    // The grace is over and stays over: someone held on the setup page is not let in for another week.
+    expect(Date.parse(strict.body.graceEndsAt)).toBeLessThan(Date.now());
+    expect((await signIn(await person())).enrollmentOnly).toBe(true);
     expect((await put(ON)).body.error).toEqual({ message: expect.any(String), code: 'mfa_required' });
     expect((await put({ ...ON, mfaCode: recovery[0] })).status).toBe(200);
     expect((await row(waiting)).enrollment_only).toBe(true);
@@ -213,7 +225,8 @@ describe.skipIf(!fixtureDatabaseUrls())('[v1.4-q] two-step login required for th
 
     const audit = await query("SELECT metadata FROM audit_logs WHERE account_id=$1 AND action='account.mfa_requirement_updated' ORDER BY created_at", [t.a.accountId]);
     expect(audit.map((a) => a.metadata)).toEqual([
-      { require_mfa: true, allow_email: true }, { require_mfa: true, allow_email: false }, { require_mfa: true, allow_email: true }, { require_mfa: false, allow_email: true },
+      { require_mfa: true, allow_email: true }, { require_mfa: true, allow_email: false }, { require_mfa: true, allow_email: true },
+      { require_mfa: true, allow_email: false }, { require_mfa: true, allow_email: true }, { require_mfa: false, allow_email: true },
     ]);
   });
 

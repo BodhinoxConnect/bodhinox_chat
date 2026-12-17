@@ -495,19 +495,24 @@ export async function completeGooglePendingMfa(
   ip?: string | null,
   client?: SignInClient
 ): Promise<NewSession> {
-  const userId = await pendingUser(pending);
+  const { userId, jti } = pendingUser(pending);
+  await enforceAuthRateLimit('google-mfa', jti, 5, MFA_TTL_SECONDS);
   await enforceAuthRateLimit('login', userId);
   return issueGoogleSession(userId, { mfaCode, userAgent, ip, client });
 }
-async function pendingUser(pending: (PendingMfa & { jti?: unknown }) | null): Promise<string> {
+function pendingUser(pending: (PendingMfa & { jti?: unknown }) | null): { userId: string; jti: string } {
   if (!pending || typeof pending.userId !== 'string' || typeof pending.jti !== 'string')
     throw new AuthError('Sign in with Google again', 401, 'google_expired');
-  await enforceAuthRateLimit('google-mfa', pending.jti, 5, MFA_TTL_SECONDS);
-  return pending.userId;
+  return { userId: pending.userId, jti: pending.jti };
 }
-/** "Send a new code" on that second step (v1.4-q); false for someone whose second step is not email. */
+/**
+ * "Send a new code" on that second step (v1.4-q); false for someone whose second step is not email. Its own limit:
+ * asking for a code does not use up the tries to enter one.
+ */
 export async function resendGooglePendingCode(pending: (PendingMfa & { jti?: unknown }) | null): Promise<boolean> {
-  return startEmailChallenge(await pendingUser(pending));
+  const { userId, jti } = pendingUser(pending);
+  await enforceAuthRateLimit('google-mfa-resend', jti, 5, MFA_TTL_SECONDS);
+  return startEmailChallenge(userId);
 }
 
 export async function linkGoogleIdentity(

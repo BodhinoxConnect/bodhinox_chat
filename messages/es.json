@@ -6236,7 +6236,7 @@
         "graceUntil": "Todos tienen hasta el {date} para configurarlo.",
         "inForceSince": "En vigor desde el {date}.",
         "appOnly": "Solo app de autenticación",
-        "appOnlyHint": "Los códigos por correo no cuentan. Al activarlo, todos tienen otros 7 días.",
+        "appOnlyHint": "Los códigos por correo no cuentan: quienes los usan deben cambiar a una app. Si lo activas durante los primeros 7 días, empiezan otros 7 días.",
         "enrolFirst": "Primero configura tu propio inicio de sesión en dos pasos, de una forma que esta regla acepte.",
         "setUp": "Configurarlo",
         "codeLabel": "Tu código del autenticador, del correo o de recuperación",

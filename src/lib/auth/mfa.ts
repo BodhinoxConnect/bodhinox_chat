@@ -85,6 +85,33 @@ const invalidCode = () =>
     401,
     'mfa_invalid'
   );
+/** A wrong emailed code whose try must be stored: mfaTransaction commits for this refusal only. */
+class CountedTryError extends AuthError {
+  constructor() {
+    super('Invalid or already used authentication code', 401, 'mfa_invalid');
+  }
+}
+declare const countsTries: unique symbol;
+/** A transaction from mfaTransaction, the only kind a code may be checked in. */
+export type MfaTransaction = AuthTransaction & { readonly [countsTries]: true };
+/**
+ * An identity transaction that may check a code. It rolls back on any error, except that a wrong emailed code
+ * commits, so the try stays counted. The count is made under the caller's row locks, on the same connection: tries
+ * at once cannot pass five, and a sign-in never waits for a second connection. Only locks and writes that may
+ * stand after a wrong code belong before checkMfa.
+ */
+export async function mfaTransaction<T>(work: (tx: MfaTransaction) => Promise<T>): Promise<T> {
+  const result = await getAuthPrisma().$transaction(async (tx) => {
+    try {
+      return { value: await work(tx as unknown as MfaTransaction) };
+    } catch (error) {
+      if (error instanceof CountedTryError) return { error };
+      throw error;
+    }
+  });
+  if ('error' in result) throw result.error;
+  return result.value;
+}
 /** The time step of a right code, null for a wrong or already used one. */
 async function totpStep(
   encrypted: string,
@@ -100,7 +127,7 @@ async function totpStep(
   return result.valid && 'timeStep' in result ? BigInt(result.timeStep!) : null;
 }
 async function consumeCode(
-  tx: AuthTransaction,
+  tx: MfaTransaction,
   factor: Factor,
   code: string
 ): Promise<void> {
@@ -126,26 +153,24 @@ async function consumeCode(
 const emailCodeHash = (challengeId: string, code: string): Buffer =>
   createHmac('sha256', key()).update(`${challengeId}:${code}`).digest();
 /**
- * The try is counted on its own connection, so it stands when the caller's transaction rolls back; the code is
- * used up with the caller's transaction, so a sign-in refused for another reason does not cost it. The caller
- * holds the factor row, so two requests cannot use one code.
+ * Counts the try and uses the code up with the caller's transaction. A wrong code commits (mfaTransaction), so the
+ * try stands; a sign-in refused for another reason rolls back and does not cost the code. The caller holds the
+ * factor row, so two requests cannot use one code.
  */
 async function consumeEmailCode(
-  tx: AuthTransaction,
+  tx: MfaTransaction,
   userId: string,
   code: string
 ): Promise<void> {
-  const [challenge] = await getAuthPrisma().$queryRaw<
+  const [challenge] = await tx.$queryRaw<
     { id: string; code_hash: string }[]
   >`UPDATE auth_mfa_challenges SET attempts=attempts+1 WHERE attempts<${EMAIL_CODE_MAX_ATTEMPTS} AND id=(
       SELECT id FROM auth_mfa_challenges WHERE user_id=${userId}::uuid AND channel='email' AND consumed_at IS NULL AND expires_at>NOW()
       ORDER BY created_at DESC LIMIT 1)
     RETURNING id,code_hash`;
-  if (
-    !challenge ||
-    !timingSafeEqual(emailCodeHash(challenge.id, code), Buffer.from(challenge.code_hash, 'hex'))
-  )
-    throw invalidCode();
+  if (!challenge) throw invalidCode();
+  if (!timingSafeEqual(emailCodeHash(challenge.id, code), Buffer.from(challenge.code_hash, 'hex')))
+    throw new CountedTryError();
   const used = await tx.$executeRaw`UPDATE auth_mfa_challenges SET consumed_at=NOW() WHERE id=${challenge.id}::uuid AND consumed_at IS NULL`;
   if (!used) throw invalidCode();
 }
@@ -219,7 +244,7 @@ export async function sendEmailCodeForSession(context: AuthContext): Promise<boo
 }
 
 export async function checkMfa(
-  tx: AuthTransaction,
+  tx: MfaTransaction,
   userId: string,
   code?: string,
   /** emailProven: the caller just proved the mailbox (a reset link), which is all an emailed code would prove. */
@@ -348,7 +373,7 @@ export async function verifyMfaEnrollment(
   code: string
 ): Promise<string[]> {
   const codes = recoveryCodes();
-  await getAuthPrisma().$transaction(async (tx) => {
+  await mfaTransaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM auth_users WHERE id=${context.userId}::uuid FOR UPDATE`;
     const rows = await tx.$queryRaw<
       Factor[]
@@ -378,7 +403,7 @@ export async function disableMfa(
   password: string,
   code: string
 ): Promise<void> {
-  await getAuthPrisma().$transaction(async (tx) => {
+  await mfaTransaction(async (tx) => {
     await confirmPassword(tx, context, password);
     if (!(await checkMfa(tx, context.userId, code)))
       throw new AuthError('MFA is not enabled', 400);
@@ -426,7 +451,7 @@ export async function getMfaInfo(context: AuthContext): Promise<MfaInfo> {
  * are untouched. Platform administration requires this within PLATFORM_ADMIN_MFA_MAX_AGE.
  */
 export async function stepUpMfa(context: AuthContext, code: string): Promise<Date> {
-  return getAuthPrisma().$transaction(async (tx) => {
+  return mfaTransaction(async (tx) => {
     if (!(await checkMfa(tx, context.userId, code)))
       throw new AuthError('Two-step verification is not enabled', 400, 'mfa_not_enabled');
     const rows = await tx.$queryRaw<{ mfa_verified_at: Date }[]>`

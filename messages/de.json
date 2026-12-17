@@ -2688,7 +2688,7 @@
         "graceUntil": "Alle haben bis zum {date} Zeit, sie einzurichten.",
         "inForceSince": "In Kraft seit {date}.",
         "appOnly": "Nur Authenticator-App",
-        "appOnlyHint": "Codes per E-Mail zählen nicht. Beim Einschalten erhalten alle neue 7 Tage.",
+        "appOnlyHint": "Codes per E-Mail zählen nicht; wer sie nutzt, muss zu einer App wechseln. Beim Einschalten innerhalb der ersten 7 Tage beginnen neue 7 Tage.",
         "enrolFirst": "Richten Sie zuerst Ihre eigene Anmeldung in zwei Schritten ein, auf eine Weise, die diese Regel akzeptiert.",
         "setUp": "Einrichten",
         "codeLabel": "Ihr Authenticator-, E-Mail- oder Wiederherstellungscode",

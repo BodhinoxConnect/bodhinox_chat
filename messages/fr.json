@@ -2688,7 +2688,7 @@
         "graceUntil": "Chacun a jusqu’au {date} pour la configurer.",
         "inForceSince": "En vigueur depuis le {date}.",
         "appOnly": "Application d’authentification uniquement",
-        "appOnlyHint": "Les codes par e-mail ne comptent pas. L’activer donne à tous 7 nouveaux jours.",
+        "appOnlyHint": "Les codes par e-mail ne comptent pas : ceux qui les utilisent doivent passer à une application. L’activer pendant les 7 premiers jours relance 7 jours.",
         "enrolFirst": "Configurez d’abord votre propre connexion en deux étapes, d’une façon que cette règle accepte.",
         "setUp": "La configurer",
         "codeLabel": "Votre code d’authentification, reçu par e-mail ou de récupération",

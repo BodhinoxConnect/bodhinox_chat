@@ -1,9 +1,9 @@
 import { randomBytes } from 'node:crypto';
 import { generate, generateSecret } from 'otplib';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-const mocks = vi.hoisted(() => ({ query: vi.fn(), execute: vi.fn(), direct: vi.fn() }));
-vi.mock('@/lib/db/prisma', () => ({ getAuthPrisma: () => ({ $queryRaw: mocks.direct }) }));
-import { checkMfa, decryptMfaSecret, encryptMfaSecret } from './mfa';
+const mocks = vi.hoisted(() => ({ query: vi.fn(), execute: vi.fn(), transaction: vi.fn() }));
+vi.mock('@/lib/db/prisma', () => ({ getAuthPrisma: () => ({ $transaction: mocks.transaction }) }));
+import { checkMfa, decryptMfaSecret, encryptMfaSecret, mfaTransaction } from './mfa';
 import { hashToken } from './csrf';
 beforeEach(() => {
   vi.clearAllMocks();
@@ -86,11 +86,31 @@ describe('MFA factor protection', () => {
   it('checks six digits of an email factor against its emailed code, never as an authenticator; recovery codes still work', async () => {
     const recovery = 'ABCDEF0123456789ABCDE';
     factor('email', [hashToken(recovery)]);
-    mocks.direct.mockResolvedValue([]);
+    const [stored] = await mocks.query();
+    mocks.query.mockResolvedValueOnce([stored]).mockResolvedValueOnce([]);
     // An empty secret would throw if it were ever decrypted.
     await expect(checkMfa(tx, 'user', '123456')).rejects.toMatchObject({ code: 'mfa_invalid' });
-    expect(mocks.direct).toHaveBeenCalledTimes(1);
     expect(await checkMfa(tx, 'user', recovery)).toBe(true);
-    expect(mocks.direct).toHaveBeenCalledTimes(1);
+  });
+  it('commits only for a wrong emailed code, so its try stays counted; every other refusal rolls back', async () => {
+    const outcome: string[] = [];
+    mocks.transaction.mockImplementation(async (work: (t: unknown) => Promise<unknown>) => {
+      try {
+        const value = await work(tx);
+        outcome.push('commit');
+        return value;
+      } catch (error) {
+        outcome.push('rollback');
+        throw error;
+      }
+    });
+    factor('email');
+    const [stored] = await mocks.query();
+    mocks.query.mockResolvedValueOnce([stored]).mockResolvedValueOnce([{ id: 'c', code_hash: '0'.repeat(64) }]);
+    await expect(mfaTransaction((t) => checkMfa(t, 'user', '123456'))).rejects.toMatchObject({ code: 'mfa_invalid', status: 401 });
+    await expect(mfaTransaction((t) => checkMfa(t, 'user', 'WRONG-RECOVERY'))).rejects.toMatchObject({ code: 'mfa_invalid' });
+    await expect(mfaTransaction((t) => checkMfa(t, 'user'))).rejects.toMatchObject({ code: 'mfa_required' });
+    expect(await mfaTransaction(async () => 'done')).toBe('done');
+    expect(outcome).toEqual(['commit', 'rollback', 'rollback', 'commit']);
   });
 });

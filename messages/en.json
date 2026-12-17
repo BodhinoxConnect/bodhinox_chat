@@ -6236,7 +6236,7 @@
         "graceUntil": "Everyone has until {date} to set it up.",
         "inForceSince": "In force since {date}.",
         "appOnly": "Authenticator app only",
-        "appOnlyHint": "Codes by email don’t count. Turning this on gives everyone a new 7 days.",
+        "appOnlyHint": "Codes by email don’t count: people who use them must switch to an app. Turning this on during the first 7 days starts a new 7 days.",
         "enrolFirst": "Set up two-step login for yourself first, in a way this rule accepts.",
         "setUp": "Set it up",
         "codeLabel": "Your authenticator, emailed or recovery code",

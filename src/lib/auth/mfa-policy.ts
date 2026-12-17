@@ -11,7 +11,8 @@ import { forgetCachedSessions } from './session-cache';
  *
  * During the 7-day grace a member who does not meet the rule gets a session that ends with the grace; after it, one
  * that may only set up two-step login (auth_sessions.enrollment_only). Sessions older than the rule live 7 days at
- * most, so none outlives the grace and no request needs an extra check.
+ * most, so none outlives the grace and no request needs an extra check. After a change to "Authenticator app only" once
+ * the grace is over, people with email codes keep the sessions they have (7 days at most).
  */
 export type MfaMethod = 'totp' | 'email';
 export interface MfaPolicy {
@@ -118,8 +119,10 @@ export async function saveMfaRule(tenant: TenantContext & { userId: string }, ne
     if (!confirmed && loosensMfa(before, next))
       throw new AuthError('Enter your authenticator or recovery code', 401, 'mfa_required');
     if (before.requireMfa === requireMfa && before.allowEmail === allowEmail) return before;
-    // A full grace whenever someone who met the rule may not meet it any more.
-    const restart = requireMfa && (!before.requireMfa || (before.allowEmail && !allowEmail));
+    // Stricter during the grace: a full new one. Once the grace is over it stays over, or people held on the setup
+    // page would get in again; those with email codes then switch to an app in place at their next sign-in.
+    const inGrace = !!current?.require_mfa_from && current.require_mfa_from.getTime() > Date.now();
+    const restart = requireMfa && (!before.requireMfa || (before.allowEmail && !allowEmail && inGrace));
     const [row] = await tx.$queryRaw<SettingsRow[]>`
       INSERT INTO account_security_settings AS s(account_id,require_mfa,require_mfa_from,mfa_allow_email,updated_by)
       VALUES(${tenant.accountId}::uuid,${requireMfa},CASE WHEN ${requireMfa}::boolean THEN NOW()+make_interval(days => ${MFA_GRACE_DAYS}::int) END,

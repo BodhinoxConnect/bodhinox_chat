@@ -22,8 +22,10 @@ CREATE INDEX auth_mfa_challenges_expires_idx ON auth_mfa_challenges(expires_at);
 ALTER TABLE auth_mfa_challenges ENABLE ROW LEVEL SECURITY;
 ALTER TABLE auth_mfa_challenges FORCE ROW LEVEL SECURITY;
 CREATE POLICY identity_auth ON auth_mfa_challenges FOR ALL TO bodhinox_auth USING (true) WITH CHECK (true);
--- crm_platform_reset_member_mfa runs as the table owner, which forced row level security covers too.
-DO $$ BEGIN
+-- crm_platform_reset_member_mfa runs as the table owner, which forced row level security covers too; a superuser or
+-- BYPASSRLS owner needs no policy.
+DO $$ BEGIN -- additive-exception: owner-only policy on a table created in this file; skipped for a superuser owner
+  IF (SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user) THEN RETURN; END IF;
   EXECUTE format('CREATE POLICY auth_mfa_challenges_owner ON auth_mfa_challenges FOR ALL TO %I USING (true) WITH CHECK (true)', current_user);
 END $$;
 REVOKE ALL ON auth_mfa_challenges FROM PUBLIC, bodhinox_app, bodhinox_worker;

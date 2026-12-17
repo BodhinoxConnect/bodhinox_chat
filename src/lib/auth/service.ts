@@ -20,7 +20,7 @@ import { hashPassword, verifyPassword } from './password';
 import { AuthError, UnauthorizedError } from './errors';
 import { type AuthContext } from './session';
 import { forgetCachedSessions } from './session-cache';
-import { checkMfa, sendCodeForError } from './mfa';
+import { checkMfa, mfaTransaction, sendCodeForError } from './mfa';
 import { mfaPolicyFor } from './mfa-policy';
 import { safeNextPath } from './callback';
 import { storableUserAgent } from './user-agent';
@@ -381,7 +381,7 @@ export async function issueSession(
   let chosenAccountId: string | undefined;
   const client = loginDeviceAlertsEnabled() ? options.client : undefined;
   let device = undefined as DeviceDecision | undefined;
-  const accountId = await getAuthPrisma().$transaction(async (tx) => {
+  const accountId = await mfaTransaction(async (tx) => {
     const locked = await tx.$queryRaw<
       Identity[]
     >`SELECT * FROM auth_users WHERE id=${userId}::uuid FOR UPDATE`;
@@ -617,7 +617,7 @@ export async function requestEmailChange(
   await enforceAuthRateLimit('email-change', context.userId, 5, 3600);
   emailTransport();
   const token = randomToken();
-  const oldEmail = await getAuthPrisma().$transaction(async (tx) => {
+  const oldEmail = await mfaTransaction(async (tx) => {
     const users = await tx.$queryRaw<
       Identity[]
     >`SELECT * FROM auth_users WHERE id=${context.userId}::uuid AND disabled_at IS NULL FOR UPDATE`;
@@ -820,7 +820,7 @@ export async function resetPassword(
   ip?: string | null
 ): Promise<void> {
   const passwordHash = await hashPassword(password);
-  const userId = await getAuthPrisma().$transaction(async (tx) => {
+  const userId = await mfaTransaction(async (tx) => {
     const rows = await tx.$queryRaw<{ user_id: string; id: string }[]>`
       SELECT v.id,v.user_id FROM auth_verifications v JOIN auth_users u ON u.id=v.user_id
       WHERE v.token_hash=${hashToken(token)} AND v.purpose='reset' AND v.consumed_at IS NULL AND v.expires_at>NOW() AND u.disabled_at IS NULL FOR UPDATE OF u,v`;
@@ -846,7 +846,7 @@ export async function updatePassword(
   mfaCode?: string
 ): Promise<void> {
   const passwordHash = await hashPassword(password);
-  await getAuthPrisma().$transaction(async (tx) => {
+  await mfaTransaction(async (tx) => {
     const users = await tx.$queryRaw<
       Identity[]
     >`SELECT * FROM auth_users WHERE id=${context.userId}::uuid FOR UPDATE`;

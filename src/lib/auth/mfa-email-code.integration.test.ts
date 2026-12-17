@@ -156,6 +156,26 @@ describe.skipIf(!fixtureDatabaseUrls())('[v1.4-q] sign-in codes by email', { tim
     expect(await sessions(p.id)).toBe(1);
   });
 
+  it('a burst of wrong codes on a small pool finishes, and counts every try up to five', async () => {
+    const guessed = await person(), others = await Promise.all([person(), person(), person(), person()]);
+    for (const p of [guessed, ...others]) await expect(signIn(p)).rejects.toMatchObject(asks(true));
+    const codeOf = (p: { email: string }) => mail.sent.find((m) => m.to === p.email)!.text.match(/\b\d{6}\b/)![0];
+    // A new client with two connections: a sign-in that needed a second one would wait for itself.
+    await disconnectDatabases();
+    vi.stubEnv('DB_POOL_SIZE', '2');
+    try {
+      const tries = [...Array.from({ length: 8 }, () => guessed), ...others];
+      const results = await Promise.allSettled(tries.map((p) => signIn(p, wrong(codeOf(p)))));
+      expect(results.map((r) => r.status === 'rejected' && r.reason.code)).toEqual(tries.map(() => 'mfa_invalid'));
+      expect(await challenges(guessed.id)).toMatchObject([{ attempts: 5, used: false }]);
+      for (const p of others) expect(await challenges(p.id)).toMatchObject([{ attempts: 1, used: false }]);
+      await expect(signIn(guessed, codeOf(guessed))).rejects.toMatchObject({ code: 'mfa_invalid' });
+      expect((await signIn(others[0], codeOf(others[0]))).accessToken).toBeTruthy();
+    } finally {
+      await disconnectDatabases();
+    }
+  });
+
   it('sets up codes by email from a signed-in session', async () => {
     const p = await person(null);
     const s = await signIn(p);

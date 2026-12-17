@@ -6236,7 +6236,7 @@
         "graceUntil": "Todos têm até {date} para configurar.",
         "inForceSince": "Em vigor desde {date}.",
         "appOnly": "Somente app autenticador",
-        "appOnlyHint": "Códigos por e-mail não contam. Ao ativar, todos ganham mais 7 dias.",
+        "appOnlyHint": "Códigos por e-mail não contam: quem os usa precisa mudar para um app. Ativar durante os primeiros 7 dias inicia outros 7 dias.",
         "enrolFirst": "Primeiro configure o seu próprio login em duas etapas, de um jeito que esta regra aceite.",
         "setUp": "Configurar",
         "codeLabel": "Seu código do autenticador, do e-mail ou de recuperação",
