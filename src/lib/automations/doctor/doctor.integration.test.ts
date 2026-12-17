@@ -10,8 +10,8 @@ import { runDataRetentionSweep } from '@/lib/jobs/data-retention';
 import { handleJob } from '@/lib/jobs/handlers';
 import type { Job } from '@/lib/jobs/queue';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantFixture, type TenantPair } from '@/test/tenancy/fixtures';
-import { explainFindings } from './explain';
-import { findingsHash } from './rules';
+import { explainFindings, mergeExplanations } from './explain';
+import { findingsHash, finishList, keywordClashes, type KeywordItem } from './rules';
 import { HEALTH_SCAN_JOB, requestHealthScan, resetHealthScheduleForTests, runHealthScan, scanWorkspace, scheduleHealthScans, storeRun } from './scan';
 import { loadStepTemplate, stepTemplateRefusal } from '@/lib/sequences/templates';
 import { HEALTH_SIGNALS } from './signals';
@@ -261,6 +261,30 @@ describe.skipIf(!fixtureDatabaseUrls())('automation health on PostgreSQL (v1.5-k
     expect(same.scanned_at.getTime()).toBeGreaterThan(first.scanned_at.getTime());
     await storeRun(t.a.accountId, { findings: first.findings.slice(1), truncated: false, failedSignals: [] });
     expect((await runs(t.a.accountId))[0]).toMatchObject({ id: first.id, explanations: {} });
+  });
+
+  it('saves a long list with Hindi names and many facts, and says when it was shortened', async () => {
+    const size = async (column: string) => (await sql(`SELECT pg_column_size(${column}::text::jsonb) AS bytes, jsonb_array_length(findings) AS n, truncated FROM automation_health_runs WHERE account_id=$1`, [t.a.accountId]))[0];
+    const clashing = (count: number, name: string): KeywordItem[] => Array.from({ length: count }, (_, i) => ({ kind: 'flow', id: randomUUID(), name: `${name}${i}`, scope: 'whatsapp',
+      numberId: null, createdAt: new Date(1_800_000_000_000 + i), triggers: [{ match_type: 'exact', keywords: ['price'] }] }));
+    let largest = 0;
+    for (const [name, count, shortened] of [['Orders ', 80, false], ['Offer and price enquiries for the summer sale, branch ', 120, true],
+      ['\u0911\u0930\u094d\u0921\u0930 \u0914\u0930 \u0915\u0940\u092e\u0924 \u0915\u0940 \u091c\u093e\u0928\u0915\u093e\u0930\u0940 \u0936\u093e\u0916\u093e ', 120, true]] as const) {
+      const found = finishList(keywordClashes(clashing(count, name)));
+      await storeRun(t.a.accountId, { ...found, failedSignals: [] });
+      const row = await size('findings');
+      expect(row).toMatchObject({ n: found.findings.length, truncated: shortened });
+      expect(row.n).toBeGreaterThan(50);
+      largest = Math.max(largest, row.bytes);
+    }
+    // The size that used to fail the CHECK, with room to spare under the present one.
+    expect(largest).toBeGreaterThan(65_536);
+    expect(largest).toBeLessThan(131_072 * 0.75);
+
+    const words = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [String(i).padStart(16, '0'), { why: 'a', next: 'b' }]));
+    const stored = mergeExplanations(Object.fromEntries(['en', 'es', 'ko', 'pt', 'hi'].map((locale) => [locale, words(240)])), 'en', {});
+    expect(JSON.stringify(stored).length).toBeGreaterThan(50_000);
+    await sql('UPDATE automation_health_runs SET explanations=$2 WHERE account_id=$1', [t.a.accountId, JSON.stringify(stored)]);
   });
 
   it('runs "Check again" once a minute while it waits, and again after it ended', async () => {

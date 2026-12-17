@@ -57,13 +57,15 @@ export interface InboundLifecycleInput {
    *                 without this, at the latest after three minutes.
    *   unanswered    no bot answered this voice note (v1.5-b). An AI message sent since then answered another message, so it
    *                 neither makes the chat the bot's nor counts as a reply. A running flow still does.
+   *   superseded    a newer customer message has a turn of its own (v1.5-b, a voice note written out late): as without this, but a
+   *                 chat whose tracked link lets the bots go first is left to that turn.
    * The other two only for a chat whose tracked link lets the bots go first (v1.3-k); ignored for every other chat:
    *   deferred  the AI answers this message later, in its burst job: nobody gets the chat yet
    *   ended     that job ended and the AI did not answer: the link, then the rules, decide now. Any other chat, and one
    *             with a newer customer message (its own run decides; STOP and START have none), is left as it is. `text`
    *             is read from the message, or from its transcript for a voice note.
    */
-  aiTurn?: 'deferred' | 'ended' | 'transcribing' | 'unanswered';
+  aiTurn?: 'deferred' | 'ended' | 'transcribing' | 'unanswered' | 'superseded';
 }
 
 export interface InboundLifecycleResult {
@@ -193,7 +195,8 @@ export async function applyInboundLifecycle(input: InboundLifecycleInput, now: D
     // Assigning now would silence the bots before they could read the voice note.
     if (aiTurn === 'transcribing') return { ...result, state: 'requesting' };
     // Assigning now would silence the AI before it answered. Its job comes back with aiTurn 'ended' when it does not.
-    if (aiTurn === 'deferred' && fromLink && await linkLetsBotsFirst(tx, input)) return { ...result, state: 'requesting' };
+    // Nor for a late voice note while a newer message waits for its answer (a STOP or START gets none, so it does not count).
+    if ((aiTurn === 'deferred' || (aiTurn === 'superseded' && await supersededByCustomer(tx, input))) && fromLink && await linkLetsBotsFirst(tx, input)) return { ...result, state: 'requesting' };
 
     const settings = await readInboxSettings(tx, accountId);
     const tags = await tx.$queryRaw<{ tag_id: string }[]>`SELECT tag_id::text AS tag_id FROM contact_tags

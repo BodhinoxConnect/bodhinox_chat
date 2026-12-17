@@ -12,7 +12,7 @@ import type { CallListItem } from '@/lib/calls/call-list';
 import type { CallTranscriptState } from '@/lib/calls/transcript-limits';
 import en from '../../../../messages/en.json';
 import { CallLine } from './call-line';
-import { CallTranscript, loadTranscript, pollTranscript, requestTranscript } from './call-transcript';
+import { CallTranscript, loadTranscript, pollTranscript, requestTranscript, watchOnScreen } from './call-transcript';
 
 const t = en.Calls.transcript;
 const render = (node: React.ReactNode) =>
@@ -88,7 +88,7 @@ describe('requests', () => {
     }
   });
 
-  it('polls while it is pending and the tab is visible, less often after ten minutes, and stops when it is done', async () => {
+  it('polls while it is pending and the tab is visible, less and less often, and stops when it is done', async () => {
     vi.useFakeTimers();
     const tab = { visibilityState: 'hidden' };
     vi.stubGlobal('document', tab);
@@ -104,14 +104,47 @@ describe('requests', () => {
     h.fetch.mockReset().mockImplementation(async () => answer('pending'));
     expect(vi.getTimerCount()).toBe(0);
     const stop = pollTranscript('c1', (a) => seen.push(a.status));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(h.fetch).toHaveBeenCalledTimes(4);
     await vi.advanceTimersByTimeAsync(600_000);
-    expect(h.fetch).toHaveBeenCalledTimes(120);
+    expect(h.fetch.mock.calls.length).toBeLessThanOrEqual(15);
+    h.fetch.mockClear();
     await vi.advanceTimersByTimeAsync(600_000);
-    expect(h.fetch).toHaveBeenCalledTimes(130);
+    expect(h.fetch).toHaveBeenCalledTimes(10);
     h.fetch.mockImplementation(async () => answer('failed'));
     await vi.advanceTimersByTimeAsync(60_000);
     expect(seen.at(-1)).toBe('failed');
     expect(vi.getTimerCount()).toBe(0);
     stop();
+  });
+
+  it('waits a minute after a 429, and reads nothing for a row that is not on screen', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('document', { visibilityState: 'visible' });
+    h.fetch.mockImplementation(async () => new Response('{}', { status: 429 }));
+    const stop = pollTranscript('c1', () => {});
+    await vi.advanceTimersByTimeAsync(64_000);
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+    stop();
+    expect(vi.getTimerCount()).toBe(0);
+
+    let report: (entries: { isIntersecting: boolean }[]) => void = () => {};
+    const disconnect = vi.fn();
+    vi.stubGlobal('IntersectionObserver', class { observe = vi.fn(); disconnect = disconnect; constructor(cb: typeof report) { report = cb; } });
+    h.fetch.mockClear();
+    const row = watchOnScreen({} as Element);
+    const stopRow = pollTranscript('c1', () => {}, row.onScreen);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(h.fetch).not.toHaveBeenCalled();
+    report([{ isIntersecting: true }]);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+    stopRow();
+    row.stop();
+    expect(disconnect).toHaveBeenCalledOnce();
+    vi.stubGlobal('IntersectionObserver', undefined);
+    expect(watchOnScreen({} as Element).onScreen()).toBe(true);
   });
 });

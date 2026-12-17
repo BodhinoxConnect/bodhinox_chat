@@ -34,7 +34,7 @@ const SECRET = 'my card is 4111 1111'
 const payload = { conversationId: ID, messageId: ID, inboundMessageId: 'wamid.v', configOwnerUserId: ID, requireHandoffOnUnavailable: false }
 const row = (over: Record<string, unknown> = {}) => ({
   created_at: new Date(), deleted: false, channel: 'whatsapp', contact_id: ID, status: 'open', spam_at: null, blocked_at: null, instagram_opted_out_at: null,
-  assigned: false, bot_paused: false, bot_paused_until: null, newer_typed: false, newer_team: false, newer_any: false,
+  assigned: false, bot_paused: false, bot_paused_until: null, newer_typed: false, newer_voice: false, newer_stories: null, newer_team: false, newer_any: false,
   transcript_status: 'ready', text: `${SECRET}.`, ...over,
 })
 const run = () => handleVoiceFollowUpJob(ID, payload)
@@ -63,7 +63,7 @@ describe('voiceOutcome', () => {
   const now = new Date('2026-12-17T12:00:00Z')
   const state = (over: Partial<VoiceState> = {}): VoiceState => ({
     receivedAt: new Date('2026-12-17T11:59:00Z'), deleted: false, channel: 'whatsapp', contactId: ID, status: 'open', spam: false, blocked: false, instagramOptedOut: false,
-    assigned: false, paused: false, available: true, newerTyped: false, newerTeam: false, newerAny: false, transcriptStatus: 'ready', spoken: 'price', ...over,
+    assigned: false, paused: false, available: true, newerTyped: false, newerVoice: false, newerTeam: false, newerAny: false, transcriptStatus: 'ready', spoken: 'price', ...over,
   })
   it('is gone for a missing, blocked, spam, closed or day-old note', () => {
     expect(voiceOutcome(null, now)).toBe('gone')
@@ -102,12 +102,15 @@ describe('the follow-up job', () => {
     h.flow.mockResolvedValueOnce({ consumed: true })
     await run()
     expect(h.stages).toEqual(['voice_flow', 'away_message', 'ai_route_staff'])
+    // Taken like a typed message: an AI answer waiting for an earlier text stands down.
+    expect(h.mark).toHaveBeenCalledExactlyOnceWith(ID, ID, { answered: true })
     h.stages = []
     h.keyword.mockResolvedValueOnce(true)
     await run()
     expect(h.stages).toEqual(['voice_flow', 'voice_keyword', 'away_message', 'ai_route_staff'])
     expect(h.ai).not.toHaveBeenCalled()
-    expect(h.mark).not.toHaveBeenCalled()
+    expect(h.mark).toHaveBeenCalledTimes(2)
+    expect(h.mark).toHaveBeenLastCalledWith(ID, ID, { answered: true })
   })
 
   it.each([
@@ -164,6 +167,29 @@ describe('the follow-up job', () => {
     if ('newer_typed' in over) expect(h.unreadable).toHaveBeenCalledWith(expect.anything(), 'voice_superseded')
   })
 
+  it.each([
+    ['without words', { text: null, newer_voice: true }, []],
+    ['with words the AI reads in its answer to the newer one', { newer_voice: true }, [undefined]],
+  ])('a late note %s leaves the chat to the turn of a newer voice note', async (_name, over, ai) => {
+    h.ai.mockResolvedValue(undefined)
+    h.row = row({ newer_any: true, ...over })
+    await run()
+    expect(h.lifecycle).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ aiTurn: 'superseded' }))
+    expect(h.away).not.toHaveBeenCalled()
+    expect(h.ai).toHaveBeenCalledTimes(ai.length)
+  })
+
+  it('an emoji reaction to a story is not a newer message; words typed into a story reply are', async () => {
+    h.row = row({ channel: 'instagram', newer_any: true, newer_stories: ['\u{1F525}\u{1F525}', null] })
+    await run()
+    expect(h.stages).toEqual(['voice_flow', 'voice_keyword', 'voice_ai', 'ai_route_staff'])
+    h.stages = []
+    h.row = row({ channel: 'instagram', newer_any: true, newer_stories: ['\u{1F525}', 'price?'] })
+    await run()
+    expect(h.stages).toEqual(['ai_media_skip', 'ai_route_staff'])
+    expect(h.lifecycle).toHaveBeenLastCalledWith(expect.objectContaining({ aiTurn: 'superseded' }))
+  })
+
   it('still routes after the switch went off, and no away message follows a bot reply', async () => {
     vi.stubEnv('AI_VOICE_REPLIES_ENABLED', '')
     h.lifecycle.mockResolvedValueOnce({ botOwned: false, botReplied: true })
@@ -185,6 +211,7 @@ describe('the follow-up job', () => {
     await expect(run()).rejects.toBeInstanceOf(UncertainDispatchError)
     expect(h.lifecycle).toHaveBeenCalledOnce()
     expect(h.ai).not.toHaveBeenCalled()
+    expect(h.mark).toHaveBeenCalledExactlyOnceWith(ID, ID, { answered: true })
     h.uncertain = 'ai_media_skip'
     h.row = row({ text: null })
     await expect(run()).rejects.toBeInstanceOf(UncertainDispatchError)

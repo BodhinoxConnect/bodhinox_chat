@@ -3,7 +3,7 @@
 // v2.0-e2: the written text of one recorded call, under the call in the chat and in the call history: Transcribe, being
 // written out, the text (folded, and only read when it is opened), no speech, or why it failed. The same members as the
 // recording. What was said is customer content: it is only ever rendered as plain text.
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { FileText, Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
@@ -15,10 +15,9 @@ import type { CallListItem } from '@/lib/calls/call-list';
 import { callRecordingPublicEnabled } from '@/lib/calls/recording-flag';
 import type { CallTranscriptState } from '@/lib/calls/transcript-limits';
 
+/** The first wait; each next one is half as long again, up to a minute, which is also the server's rate limit window. */
 const POLL_MS = 5_000;
-/** After 10 minutes of reading every POLL_MS, once a minute. */
-const FAST_POLLS = 120;
-const SLOW_EVERY = 12;
+const POLL_MAX_MS = 60_000;
 
 type Answer = CallTranscriptState & { text: string | null };
 type Problem = 'limit' | 'notAvailable' | 'requestFailed' | 'loadFailed';
@@ -27,10 +26,11 @@ const REASONS: Record<string, 'tooLong' | 'tooLarge' | 'unsupported' | 'missing'
   too_long: 'tooLong', too_large: 'tooLarge', unsupported: 'unsupported', media_missing: 'missing', quota: 'quota',
 };
 
-/** `withText` false while waiting: only serving the text counts as reading it. Null when the read failed. */
-export async function loadTranscript(callId: string, withText: boolean): Promise<Answer | null> {
+/** `withText` false while waiting: only serving the text counts as reading it. Null when the read failed; `onBusy` on a 429. */
+export async function loadTranscript(callId: string, withText: boolean, onBusy?: () => void): Promise<Answer | null> {
   try {
     const response = await authFetch(`/api/calls/${callId}/transcript${withText ? '' : '?state=1'}`, { cache: 'no-store' });
+    if (response.status === 429) onBusy?.();
     return response.ok ? ((await response.json()) as Answer) : null;
   } catch {
     return null;
@@ -48,23 +48,36 @@ export async function requestTranscript(callId: string): Promise<Problem | null>
   }
 }
 
-/** Reads every 5 seconds, later once a minute, until it is no longer pending. Waits while the tab is hidden. Returns the stop. */
-export function pollTranscript(callId: string, onAnswer: (answer: Answer) => void): () => void {
-  let polls = 0;
-  let reading = false;
-  const timer = setInterval(async () => {
-    if (reading || document.visibilityState !== 'visible') return;
-    if (++polls > FAST_POLLS && polls % SLOW_EVERY) return;
-    reading = true;
-    const answer = await loadTranscript(callId, false);
-    reading = false;
-    if (!answer || stopped) return;
-    if (answer.status !== 'pending') stop();
-    onAnswer(answer);
-  }, POLL_MS);
+/**
+ * Reads after 5 seconds, then less and less often, until it is no longer pending; after a 429 once a minute. Waits while the tab
+ * is hidden or the row is not on screen. Returns the stop.
+ */
+export function pollTranscript(callId: string, onAnswer: (answer: Answer) => void, onScreen: () => boolean = () => true): () => void {
+  let delay = POLL_MS;
   let stopped = false;
-  const stop = () => { stopped = true; clearInterval(timer); };
-  return stop;
+  let timer: ReturnType<typeof setTimeout>;
+  const tick = async () => {
+    if (document.visibilityState !== 'visible' || !onScreen()) {
+      timer = setTimeout(tick, POLL_MS);
+      return;
+    }
+    delay = Math.min(delay * 1.5, POLL_MAX_MS);
+    const answer = await loadTranscript(callId, false, () => { delay = POLL_MAX_MS; });
+    if (stopped) return;
+    if (!answer || answer.status === 'pending') timer = setTimeout(tick, delay);
+    if (answer) onAnswer(answer);
+  };
+  timer = setTimeout(tick, delay);
+  return () => { stopped = true; clearTimeout(timer); };
+}
+
+/** Whether an element is on screen; always true where the browser cannot tell. */
+export function watchOnScreen(element: Element | null): { onScreen: () => boolean; stop: () => void } {
+  if (!element || typeof IntersectionObserver === 'undefined') return { onScreen: () => true, stop: () => {} };
+  let shown = false;
+  const observer = new IntersectionObserver((entries) => { shown = entries.at(-1)?.isIntersecting ?? shown; });
+  observer.observe(element);
+  return { onScreen: () => shown, stop: () => observer.disconnect() };
 }
 
 export function CallTranscript({ call }: { call: Pick<CallListItem, 'id' | 'recording'> }) {
@@ -92,7 +105,13 @@ export function CallTranscriptView({ callId, initial }: { callId: string; initia
   const state = own ?? initial;
   const pending = state.status === 'pending';
 
-  useEffect(() => (pending ? pollTranscript(callId, setOwn) : undefined), [callId, pending]);
+  const waiting = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!pending) return;
+    const row = watchOnScreen(waiting.current);
+    const stop = pollTranscript(callId, setOwn, row.onScreen);
+    return () => { stop(); row.stop(); };
+  }, [callId, pending]);
 
   async function ask() {
     setBusy(true);
@@ -125,7 +144,7 @@ export function CallTranscriptView({ callId, initial }: { callId: string; initia
     <span className="text-muted-foreground mt-1 flex min-w-0 flex-col items-start gap-1 text-xs whitespace-normal" data-call-transcript={state.status}>
       {state.status === 'none' && state.can_request && askButton('transcribe')}
       {pending && (
-        <span role="status" className="flex items-center gap-1.5">
+        <span ref={waiting} role="status" className="flex items-center gap-1.5">
           <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />{t('pending')}
         </span>
       )}

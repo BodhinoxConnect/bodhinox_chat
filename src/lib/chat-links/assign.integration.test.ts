@@ -313,6 +313,20 @@ describe.skipIf(!fixtureDatabaseUrls())('chat links that assign on PostgreSQL', 
         await q('UPDATE conversations SET assigned_agent_id=NULL WHERE id=$1', [spoken.conversationId]);
         vi.stubEnv('AI_VOICE_REPLIES_ENABLED', '');
         expect(await ended()).toMatchObject({ ruleId });
+
+        // A voice note written out late leaves the chat to a newer message that waits for its answer, not to a newer STOP.
+        for (const [type, text, kept] of [['audio', null, true], ['text', 'Are you open?', true], ['text', 'STOP', false]] as const) {
+          const late = await chat();
+          await say(late, 'hello', link.code);
+          const add = async (contentType: string, contentText: string | null) => (await q<{ id: string }>(`INSERT INTO messages(account_id,conversation_id,
+            sender_type,content_type,content_text,message_id) VALUES($1,$2,'customer',$3,$4,$5) RETURNING id`,
+          [a.accountId, late.conversationId, contentType, contentText, `wamid.${randomUUID()}`]))[0].id;
+          const voice = await add('audio', null);
+          await add(type, text);
+          const routed = await applyInboundLifecycle({ accountId: a.accountId, ...late, messageId: voice, text: '', aiTurn: 'superseded' });
+          if (kept) expect(routed, type).toMatchObject({ state: 'requesting', routedTo: null });
+          else expect(routed.routedTo, type).not.toBeNull();
+        }
       } finally {
         await q('DELETE FROM member_presence WHERE account_id=$1 AND user_id=$2', [a.accountId, id('agent')]);
         await deleteRoutingRule(a.users.admin.context, words.id);

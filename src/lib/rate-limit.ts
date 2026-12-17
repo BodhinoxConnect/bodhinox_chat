@@ -280,8 +280,13 @@ export const RATE_LIMITS = {
   webchatDetailsIp: { limit: 20, windowMs: 60_000 },
   webchatDetailsVisitor: { limit: 10, windowMs: 3_600_000 },
   webchatDetailsWidget: { limit: 600, windowMs: 3_600_000 },
-  /** v1.4-n: the status page's subscribe form (shared): per caller, per inbox (mailboxKey) and over everyone. */
+  /**
+   * v1.4-n: the status page's subscribe form (shared). Ip: every request of a caller. CallerHour and CallerDay: its requests that
+   * may send an email. Then per inbox (mailboxKey) and over everyone.
+   */
   statusSubscribeIp: { limit: 30, windowMs: 600_000 },
+  statusSubscribeCallerHour: { limit: 5, windowMs: 3_600_000 },
+  statusSubscribeCallerDay: { limit: 10, windowMs: 86_400_000 },
   statusSubscribeEmail: { limit: 3, windowMs: 86_400_000 },
   statusSubscribeAll: { limit: 300, windowMs: 3_600_000 },
 } as const;

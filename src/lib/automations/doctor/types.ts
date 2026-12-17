@@ -64,6 +64,7 @@ export interface HealthRun {
 
 export const WINDOW_DAYS = 7;
 export const MAX_FINDINGS = 80;
+/** Of JSON text. As jsonb it can be larger; the column's CHECK leaves room for that (131072). */
 export const MAX_FINDINGS_BYTES = 60_000;
 export const MAX_NAME_CHARS = 60;
 export const MAX_RELATED = 3;

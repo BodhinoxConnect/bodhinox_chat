@@ -83,6 +83,8 @@ it('needs the role, the permissions, the rate limits and, to ask, a same-origin 
   h.mutationOk = true;
   h.blocked = `calls:transcript:${USER}`;
   expect((await get()).status).toBe(429);
+  h.blocked = `calls:transcript-state:${USER}`;
+  expect((await get('?state=1')).status).toBe(429);
   for (h.blocked of [`calls:action:${USER}`, `ai-assist:${USER}`, `ai-assist-acct:${ACCOUNT}`]) expect((await post()).status).toBe(429);
   expect(h.read).not.toHaveBeenCalled();
   expect(h.enqueue).not.toHaveBeenCalled();
@@ -102,6 +104,14 @@ it('leaves the text out, and audits nothing, for a page that only waits', async 
   h.read.mockResolvedValue({ ...ready, status: 'pending', text: null });
   expect((await (await get()).json()).status).toBe('pending');
   expect(h.audit).not.toHaveBeenCalled();
+});
+
+it('counts a page that waits apart from a member who reads', async () => {
+  h.blocked = `calls:transcript-state:${USER}`;
+  expect((await get()).status).toBe(200);
+  h.blocked = `calls:transcript:${USER}`;
+  expect((await get('?state=1')).status).toBe(200);
+  expect(h.limits).toEqual([`calls:transcript:${USER}`, `calls:transcript-state:${USER}`]);
 });
 
 it('asks for a transcript of a call the member can see', async () => {

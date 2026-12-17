@@ -2,10 +2,15 @@
 // address and is limited per caller, per inbox and overall; unsubscribe works as mail providers post it.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ refuse: new Set<string>(), keys: [] as string[], subscribe: vi.fn(), confirm: vi.fn(), unsubscribe: vi.fn() }));
+const h = vi.hoisted(() => ({ refuse: new Set<string>(), keys: [] as string[], counts: null as Map<string, number> | null, subscribe: vi.fn(), confirm: vi.fn(), unsubscribe: vi.fn() }));
 vi.mock('@/lib/rate-limit', async (orig) => ({
   ...(await orig<object>()),
-  checkRateLimit: async (key: string) => { h.keys.push(key); return { success: ![...h.refuse].some((x) => key.startsWith(x)) }; },
+  checkRateLimit: async (key: string, { limit }: { limit: number }) => {
+    h.keys.push(key);
+    const used = (h.counts?.get(key) ?? 0) + 1;
+    h.counts?.set(key, used);
+    return { success: ![...h.refuse].some((x) => key.startsWith(x)) && (!h.counts || used <= limit) };
+  },
 }));
 vi.mock('@/lib/status/subscribers', async (orig) => ({ ...(await orig<object>()), subscribe: h.subscribe, confirm: h.confirm, unsubscribe: h.unsubscribe }));
 
@@ -21,7 +26,7 @@ const request = (path: string, body: unknown, headers: Record<string, string> = 
 beforeEach(() => {
   vi.stubEnv('APP_URL', APP); vi.stubEnv('STATUS_PAGE_ENABLED', 'true');
   vi.stubEnv('SMTP_URL', 'smtp://127.0.0.1:1'); vi.stubEnv('AUTH_EMAIL_FROM', 'status@example.test');
-  h.refuse.clear(); h.keys.length = 0; h.confirm.mockResolvedValue(true);
+  h.refuse.clear(); h.keys.length = 0; h.counts = null; h.confirm.mockResolvedValue(true);
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
@@ -63,7 +68,7 @@ describe('public status routes', () => {
   it('400 for a bad address, 429 over the caller and overall limits, and no internals in an error', async () => {
     expect((await SUBSCRIBE(request('subscribe', { email: 'nope' }))).status).toBe(400);
     expect((await SUBSCRIBE(request('subscribe', 'not json'))).status).toBe(400);
-    for (const limit of ['status-subscribe:ip:', 'status-subscribe:all']) {
+    for (const limit of ['status-subscribe:ip:', 'status-subscribe:hour:', 'status-subscribe:day:', 'status-subscribe:all']) {
       h.refuse.clear(); h.refuse.add(limit);
       expect((await SUBSCRIBE(request('subscribe', { email: 'a@example.test' }))).status, limit).toBe(429);
     }
@@ -74,6 +79,34 @@ describe('public status routes', () => {
     expect(failed.status).toBe(500);
     expect(await failed.json()).toEqual({ code: 'error' });
     expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toMatch(/db\.internal|a@example/);
+  });
+
+  it('one caller gets 5 emails sent an hour and 10 a day, uses no more of the shared limit, and learns nothing from the refusal', async () => {
+    const counts = h.counts = new Map<string, number>();
+    const ask = async (i: number | string, from: string) =>
+      (await SUBSCRIBE(request('subscribe', { email: `p${i}@example.test` }, { origin: APP, 'x-forwarded-for': from }))).status;
+    const hour = async (start: number, from: string) => {
+      for (const key of counts.keys()) if (/:(ip|hour):/.test(key)) counts.delete(key);
+      return Promise.all(Array.from({ length: 12 }, (_, i) => ask(start + i, from)));
+    };
+    const sent = (statuses: number[]) => statuses.filter((status) => status === 202).length;
+    expect(sent(await hour(0, '203.0.113.1'))).toBe(5);
+    // The same refusal for an address whose own limit others used up.
+    counts.set('status-subscribe:inbox:taken@example.test', 3);
+    expect([await ask('x', '203.0.113.1'), (await SUBSCRIBE(request('subscribe', { email: 'taken@example.test' }, { origin: APP, 'x-forwarded-for': '203.0.113.1' }))).status]).toEqual([429, 429]);
+    expect([sent(await hour(100, '203.0.113.1')), sent(await hour(200, '203.0.113.1'))]).toEqual([5, 0]);
+    expect([h.subscribe.mock.calls.length, counts.get('status-subscribe:all')]).toEqual([10, 10]);
+    expect(await ask('office', '203.0.113.2')).toBe(202);
+  });
+
+  it('counts the visitor, not the edge they came through, and an IPv6 network as one', async () => {
+    const counts = h.counts = new Map<string, number>();
+    const ask = (i: number, ip: string) => SUBSCRIBE(request('subscribe', { email: `p${i}@example.test` }, { origin: APP, 'x-forwarded-for': '10.0.0.1', 'x-real-ip': ip }));
+    const statuses: number[] = [];
+    for (let i = 0; i < 6; i++) statuses.push((await ask(i, `2001:db8:1:2::${i + 1}`)).status);
+    expect(statuses).toEqual([202, 202, 202, 202, 202, 429]);
+    expect((await ask(7, '203.0.113.9')).status).toBe(202);
+    expect(counts.get('status-subscribe:ip:10.0.0.1')).toBe(7);
   });
 
   it('confirm needs our own unexpired token of a subscription that still exists', async () => {

@@ -21,7 +21,7 @@ import { chooseFindings, MAX_EXPLAINED, WINDOW_DAYS, type Explanation, type Expl
 /** Room for five findings in a script that needs about one token per character. */
 const DOCTOR_LIMITS = { maxInputChars: 6_000, maxOutputTokens: 1_800 };
 const PROMPT_VERSION = 'automation-doctor.v1';
-/** Stored explanations stay below the column's 64 KB limit. */
+/** Of JSON text. As jsonb it can be larger; the column's CHECK leaves room for that (131072). */
 const MAX_STORED_BYTES = 60_000;
 
 const STEP_TYPES = new Set<string>([...IMPLEMENTED_NODE_TYPES, ...AUTOMATION_STEPS_BY_CHANNEL.whatsapp]);

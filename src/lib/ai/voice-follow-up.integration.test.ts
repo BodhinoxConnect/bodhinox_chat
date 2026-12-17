@@ -266,6 +266,31 @@ describe.skipIf(!fixtureDatabaseUrls())('voice notes answered by the bots (real 
       expect(read).toContain('[Voice note] Do you ship to Iceland?')
     })
 
+    it.each([['keyword flow', 'zebra', 'Flow answer'], ['keyword automation', 'a giraffe please', 'Rule answer']])(
+      'a note a %s took replaces the waiting answer to the text before it, and stands before its answer in the history', async (_name, words, answer) => {
+        const c = await chat()
+        await receive(c, 'Do you ship to Iceland?')
+        const note = await receive(c)
+        await speak(note, words)
+        await bursts(c)
+        expect(sends).toEqual([answer])
+        const [times] = await q(`SELECT tr.updated_at < (SELECT min(created_at) FROM messages WHERE conversation_id=$2 AND sender_type='bot') AS before
+          FROM message_transcripts tr WHERE tr.message_id=$1 AND tr.for_ai_reply`, [note.messageId, c.conversationId])
+        expect(times).toEqual({ before: true })
+      })
+
+    it('a newer emoji reaction to a story leaves the note its turn, typed words into one do not', async () => {
+      for (const [text, flow] of [['\u{1F525}', true], ['price?', false]] as const) {
+        sends = []
+        const c = await chat()
+        const note = await receive(c)
+        await q(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,message_id) VALUES($1,$2,'customer','story_reply',$3,$4)`,
+          [t.a.accountId, c.conversationId, text, `wamid.in-${randomUUID()}`])
+        await speak(note, 'zebra')
+        expect(sends).toEqual(flow ? ['Flow answer'] : [])
+      }
+    })
+
     it('two voice notes get one answer that read both', async () => {
       const c = await chat()
       const [first, second] = [await receive(c), await receive(c)]
@@ -328,6 +353,21 @@ describe.skipIf(!fixtureDatabaseUrls())('voice notes answered by the bots (real 
         expect((await state(c))).toEqual({ assigned_agent_id: t.a.users.agent.userId, lifecycle_state: 'assigned' })
         expect(sends.slice(1)).toEqual(['We are away.'])
       })
+
+    it.each([['without words', '...'], ['with words', 'And to Norway?']])('a late note %s changes nothing when the AI answered a newer voice note', async (_name, words) => {
+      const c = await chat()
+      const [late, newer] = [await receive(c), await receive(c)]
+      await speak(newer, 'Do you ship to Iceland?')
+      await bursts(c)
+      expect(sends).toHaveLength(1)
+      await followUpOf(newer)
+      await q("UPDATE conversations SET lifecycle_state='bot' WHERE id=$1", [c.conversationId])
+      await rule({})
+      await closed()
+      await speak(late, words)
+      expect(await state(c)).toEqual({ assigned_agent_id: null, lifecycle_state: 'bot' })
+      expect(sends).toHaveLength(1)
+    })
 
     it('a sensitive question goes to staff as if typed, also when no agent answers voice notes', async () => {
       await updateAgent(admin(), agentId, { answer_voice_notes: false })

@@ -6,12 +6,12 @@ import { withTenant } from '@/lib/db/tenant'
 
 export interface ReadyTranscript {
   text: string
-  /** When the note was handed to the AI reply; null when it was not. */
+  /** When the note was handed to the bots (markForAiReply); null when it was not. */
   claimedAt: Date | null
 }
 
 /**
- * The provider id of the newest voice note handed to the AI reply, when it is newer than the message `newerThanMetaId` (null:
+ * The provider id of the newest voice note handed to the bots (markForAiReply), when it is newer than the message `newerThanMetaId` (null:
  * any) and no team member wrote after it; otherwise null. A pending, unreadable or unclaimed note never counts.
  */
 export async function newestVoiceForAi(accountId: string, conversationId: string, newerThanMetaId: string | null): Promise<string | null> {
@@ -41,9 +41,12 @@ export async function readyTranscripts(accountId: string, messageIds: readonly s
   return new Map(rows.map((r) => [r.id, { text: r.text, claimedAt: r.claimed_at }]))
 }
 
-/** Hands a ready voice note to the AI reply. updated_at keeps the time of the first call. */
-export async function markForAiReply(accountId: string, messageId: string): Promise<void> {
+/**
+ * A ready voice note now counts as a customer message the AI can read. updated_at, its place in the history, keeps the time of the
+ * first call; `answered`: a flow or automation took it already, so it keeps its own time and stands before that answer.
+ */
+export async function markForAiReply(accountId: string, messageId: string, { answered = false } = {}): Promise<void> {
   await withTenant({ accountId, role: 'owner' }, (tx) => tx.$executeRaw`
-    UPDATE message_transcripts SET for_ai_reply=true, updated_at=now()
+    UPDATE message_transcripts SET for_ai_reply=true, updated_at=CASE WHEN ${answered}::boolean THEN updated_at ELSE now() END
     WHERE account_id=${accountId}::uuid AND message_id=${messageId}::uuid AND status='ready' AND NOT for_ai_reply`, getWorkerPrisma())
 }

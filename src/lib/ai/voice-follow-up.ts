@@ -10,6 +10,7 @@ import type { CustomConsentKeywords } from '@/lib/contacts/consent'
 import { whatsappConsentSettingsEnabled, workerWhatsAppConsentSettings } from '@/lib/contacts/consent-settings'
 import { getWorkerPrisma } from '@/lib/db/prisma'
 import { withTenant } from '@/lib/db/tenant'
+import { isTypedStoryReply } from '@/lib/instagram/ai-readable'
 import { pauseActive } from '@/lib/inbox/pause-state'
 import { spamProtectionEnabled } from '@/lib/inbox/spam/config'
 import { UncertainDispatchError } from '@/lib/jobs/dispatch'
@@ -38,8 +39,10 @@ export interface VoiceState {
   paused: boolean
   /** The switches and the workspace still allow it. */
   available: boolean
-  /** The customer typed or tapped something after the note: that message is answered instead. */
+  /** The customer typed or tapped something after the note: that message is answered instead. An emoji reaction to a story is not. */
   newerTyped: boolean
+  /** A newer voice note was written out first and handed to the bots: its own turn decides who gets the chat. */
+  newerVoice: boolean
   /** A team member wrote after the note. */
   newerTeam: boolean
   /** Anything newer from the customer or the team. */
@@ -63,7 +66,8 @@ export function voiceOutcome(state: VoiceState | null, now: Date = new Date()): 
 interface Row {
   created_at: Date; deleted: boolean; channel: string | null; contact_id: string; status: string; spam_at: Date | null
   blocked_at: Date | null; instagram_opted_out_at: Date | null; assigned: boolean
-  bot_paused: boolean; bot_paused_until: Date | null; newer_typed: boolean; newer_team: boolean; newer_any: boolean
+  bot_paused: boolean; bot_paused_until: Date | null; newer_typed: boolean; newer_voice: boolean; newer_team: boolean; newer_any: boolean
+  newer_stories: (string | null)[] | null
   transcript_status: string | null; text: string | null
 }
 
@@ -73,15 +77,19 @@ async function readState(accountId: string, { conversationId, messageId }: Voice
     const [row] = await tx.$queryRaw<Row[]>`
       SELECT m.created_at, (m.deleted_by_customer_at IS NOT NULL OR m.deleted_in_phone_app_at IS NOT NULL) AS deleted, c.channel, c.contact_id::text AS contact_id, c.status, c.spam_at, ct.blocked_at, ct.instagram_opted_out_at,
         c.assigned_agent_id IS NOT NULL AS assigned, c.bot_paused, c.bot_paused_until, tr.status AS transcript_status, tr.text,
-        COALESCE(n.typed, false) AS newer_typed, COALESCE(n.team, false) AS newer_team, COALESCE(n.any_message, false) AS newer_any
+        COALESCE(n.typed, false) AS newer_typed, COALESCE(n.voice, false) AS newer_voice, n.stories AS newer_stories, COALESCE(n.team, false) AS newer_team, COALESCE(n.any_message, false) AS newer_any
       FROM messages m
       JOIN conversations c ON c.account_id=m.account_id AND c.id=m.conversation_id
       JOIN contacts ct ON ct.account_id=c.account_id AND ct.id=c.contact_id
       LEFT JOIN message_transcripts tr ON tr.account_id=m.account_id AND tr.message_id=m.id
       LEFT JOIN LATERAL (
-        SELECT bool_or(x.sender_type='customer' AND x.content_type IN ('text','interactive','interactive_reply','template','story_reply')) AS typed,
+        SELECT bool_or(x.sender_type='customer' AND x.content_type IN ('text','interactive','interactive_reply','template')) AS typed,
+          array_agg(x.content_text) FILTER (WHERE x.sender_type='customer' AND x.content_type='story_reply') AS stories,
+          bool_or(x.sender_type='customer' AND x.content_type='audio' AND x.deleted_by_customer_at IS NULL AND x.deleted_in_phone_app_at IS NULL
+            AND COALESCE(xt.for_ai_reply AND xt.status='ready', false)) AS voice,
           bool_or(x.sender_type='agent') AS team, true AS any_message
-        FROM messages x WHERE x.account_id=m.account_id AND x.conversation_id=m.conversation_id AND x.sender_type IN ('customer','agent')
+        FROM messages x LEFT JOIN message_transcripts xt ON xt.account_id=x.account_id AND xt.message_id=x.id
+        WHERE x.account_id=m.account_id AND x.conversation_id=m.conversation_id AND x.sender_type IN ('customer','agent')
           AND x.content_type<>'system' AND (x.created_at,x.arrival_sequence) > (m.created_at,m.arrival_sequence)
         HAVING count(*) > 0) n ON true
       WHERE m.account_id=${accountId}::uuid AND m.id=${messageId}::uuid AND m.conversation_id=${conversationId}::uuid
@@ -95,7 +103,7 @@ async function readState(accountId: string, { conversationId, messageId }: Voice
     receivedAt: row.created_at, deleted: row.deleted, channel, contactId: row.contact_id, status: row.status,
     spam: spamProtectionEnabled() && row.spam_at !== null, blocked: row.blocked_at !== null,
     instagramOptedOut: row.instagram_opted_out_at !== null, assigned: row.assigned, paused: pauseActive(row), available,
-    newerTyped: row.newer_typed, newerTeam: row.newer_team, newerAny: row.newer_any, transcriptStatus: row.transcript_status,
+    newerTyped: row.newer_typed || (row.newer_stories ?? []).some((text) => isTypedStoryReply('story_reply', text)), newerVoice: row.newer_voice, newerTeam: row.newer_team, newerAny: row.newer_any, transcriptStatus: row.transcript_status,
     spoken: row.transcript_status === 'ready' && !row.deleted ? usableTranscript(row.text, await ownConsentWords(accountId, channel)) : null,
   }
 }
@@ -117,23 +125,38 @@ type Stage = <T>(name: string, action: () => Promise<T>) => Promise<T>
  */
 type Turn = 'deferred' | 'answered' | 'failed' | 'unanswered'
 
-/** Keyword flows, keyword automations, then the AI: the first that takes the text ends it. */
+/**
+ * Keyword flows, keyword automations, then the AI: the first that takes the text ends it. A note any of them took counts as a
+ * message the AI can read (markForAiReply), so an AI answer still waiting for an earlier text stands down, as after a typed message.
+ */
 async function runBots(accountId: string, input: VoiceFollowUpPayload, state: VoiceState, spoken: string, stage: Stage): Promise<Turn> {
   const { conversationId, messageId, inboundMessageId, configOwnerUserId } = input
   const { contactId } = state
   const channel = state.channel === 'instagram' ? 'instagram' as const : 'whatsapp' as const
+  const taken = () => markForAiReply(accountId, messageId, { answered: true })
+  // An unclear send may have reached the customer, so the note counts as taken then too.
+  const ask: Stage = (name, action) => stage(name, action).catch(async (error: unknown) => {
+    if (error instanceof UncertainDispatchError) await taken()
+    throw error
+  })
   const { dispatchInboundToFlows } = await import('@/lib/flows/engine')
-  const flow = await stage('voice_flow', () => dispatchInboundToFlows({
+  const flow = await ask('voice_flow', () => dispatchInboundToFlows({
     accountId, userId: configOwnerUserId, contactId, conversationId,
     message: { kind: 'text', text: spoken, meta_message_id: inboundMessageId },
     isFirstInboundMessage: false, isNewContact: false, spoken: true,
   }))
-  if (flow?.consumed) return 'answered'
+  if (flow?.consumed) {
+    await taken()
+    return 'answered'
+  }
   const { runAutomationsForTrigger } = await import('@/lib/automations/engine')
-  const matched = await stage('voice_keyword', () => runAutomationsForTrigger({
+  const matched = await ask('voice_keyword', () => runAutomationsForTrigger({
     accountId, channel, triggerType: 'keyword_match', contactId, context: { message_text: spoken, conversation_id: conversationId },
   }))
-  if (matched !== false) return 'unanswered'
+  if (matched !== false) {
+    await taken()
+    return 'unanswered'
+  }
 
   const { dispatchInboundToAiReply, recordUnreadableInbound } = await import('./auto-reply')
   const { pickAgent } = await import('./agents')
@@ -143,7 +166,7 @@ async function runBots(accountId: string, input: VoiceFollowUpPayload, state: Vo
     await stage('ai_media_skip', () => recordUnreadableInbound(ids))
     return 'unanswered'
   }
-  // From here the note counts as a message the AI can read: it replaces an earlier text, and a newer message replaces it.
+  // From here the note replaces an earlier text, and a newer message replaces it.
   await markForAiReply(accountId, messageId)
   return stage('voice_ai', async (): Promise<Turn> => {
     let ended: ReplyEventOutcome | undefined
@@ -169,10 +192,11 @@ export async function handleVoiceFollowUpJob(accountId: string, payload: Record<
   const { runInboundStage } = await import('@/lib/whatsapp/ingest')
   const { applyInboundLifecycle } = await import('@/lib/inbox/lifecycle')
   const stage: Stage = (name, action) => runInboundStage(accountId, messageId, name, action, assertLease)
-  // Routing rules may match the spoken words. With a newer typed message an AI answer may be the one to that message.
+  // Routing rules may match the spoken words. A newer message with a turn of its own: that turn decides who gets the chat, and an
+  // AI answer may be the one to it.
   const route = (turn: Turn) => applyInboundLifecycle({
     accountId, conversationId, contactId, messageId, text: state.spoken ?? '',
-    ...(turn === 'deferred' ? { aiTurn: 'deferred' as const } : turn === 'answered' || state.newerTyped ? {} : { aiTurn: 'unanswered' as const }),
+    ...(turn === 'deferred' ? { aiTurn: 'deferred' as const } : state.newerTyped || state.newerVoice ? { aiTurn: 'superseded' as const } : turn === 'answered' ? {} : { aiTurn: 'unanswered' as const }),
   })
   // Only a row in the AI activity log.
   const logSkip = async (reason: 'voice_unreadable' | 'voice_superseded') => {

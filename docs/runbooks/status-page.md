@@ -33,6 +33,8 @@ The console shows the counts for the last update of each incident.
 
 Someone who never got the confirmation email can ask again after ten minutes. The form answers the same for every address, so it never says whether an address is subscribed.
 
+One network address can send the form 5 times an hour and 10 times a day, whatever the email address. "Too many requests" in a large office means that: the others subscribe from another network, or the next day.
+
 ## Remove a subscriber
 
 Every email has an unsubscribe link that deletes the address. For a deletion request without the email, as the database owner: `DELETE FROM status_subscribers WHERE email = lower('<address>');`
