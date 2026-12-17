@@ -1,6 +1,6 @@
 # Whole-app redesign plan (December 2026)
 
-Status: **draft, waiting for the owner's approval.** Nothing in this plan is built yet.
+Status: **approved 2026-12-17.** The owner approved the sidebar (1), every rename (10), every move (10b), and sample-data pages stay with a "Preview" label. Built step by step (11).
 
 Goal: every section easy to find and easy to use, looking like one product. The best of three apps:
 **AiSensy** for chat and marketing (WhatsApp first, simple words), **ManyChat** for automation (one list, one editor, clear triggers),
