@@ -5,12 +5,15 @@ import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { MessageSquare } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
+import { statusPageHref } from '@/lib/status/config';
 
 /** The acceptable use policy lives on the marketing website; the app has no page of its own. */
 const ACCEPTABLE_USE_URL = 'https://www.bodhinoxconnect.in/acceptable-use';
 
 export async function MarketingShell({ children }: { children: ReactNode }) {
   const t = await getTranslations('Marketing.nav');
+  // v1.4-n: null while STATUS_PAGE_ENABLED is off.
+  const status = statusPageHref();
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
       <header className="border-b border-border">
@@ -44,6 +47,7 @@ export async function MarketingShell({ children }: { children: ReactNode }) {
           <a href={ACCEPTABLE_USE_URL} className="hover:text-foreground">{t('acceptableUse')}</a>
           <Link href="/data-deletion" className="hover:text-foreground">{t('dataDeletion')}</Link>
           <Link href="/contact" className="hover:text-foreground">{t('contact')}</Link>
+          {status && <a href={status} className="hover:text-foreground">{t('status')}</a>}
         </div>
       </footer>
     </div>

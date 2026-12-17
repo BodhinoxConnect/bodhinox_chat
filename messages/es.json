@@ -19607,7 +19607,8 @@
       "aiPrices": "Precios de IA",
       "tickets": "Tickets de clientes",
       "whatsapp": "Cuentas de WhatsApp",
-      "shopDomains": "Direcciones web de tiendas"
+      "shopDomains": "Direcciones web de tiendas",
+      "status": "Página de estado"
     },
     "overview": {
       "intro": "Cada acción aquí queda registrada en la auditoría de la plataforma y en el registro de auditoría del espacio de trabajo afectado.",
@@ -20910,6 +20911,64 @@
         "rate_limited": "Demasiadas solicitudes. Espera un momento.",
         "failed": "Algo salió mal. Inténtalo de nuevo."
       }
+    },
+    "status": {
+      "title": "Página de estado",
+      "intro": "Avise a todos de una interrupción en la página pública de estado y en la parte superior de la aplicación. Cada cambio queda en la auditoría de la plataforma.",
+      "loadFailed": "No se pudieron cargar los incidentes.",
+      "empty": "Aún no hay incidentes",
+      "emptyBody": "Escriba primero un borrador. Nada es público hasta que lo publique.",
+      "noSmtp": "El correo no está configurado: nadie puede suscribirse y no se envían correos de incidentes.",
+      "hint": "Las comprobaciones automáticas detectan un procesamiento lento. La página de estado lo indica mientras no haya un incidente abierto.",
+      "columns": {
+        "incident": "Incidente",
+        "phase": "Estado",
+        "emails": "Correos de la última actualización",
+        "actions": "Acciones"
+      },
+      "started": "Empezó: {start}",
+      "draft": "Borrador",
+      "emails": "{sent} enviados, {queued} en espera, {unclear} sin confirmar, {failed} fallidos, {skipped} omitidos",
+      "noEmails": "Sin correo",
+      "newTitle": "Nuevo incidente",
+      "editTitle": "Editar borrador",
+      "newHelp": "Use palabras sencillas. No nombre clientes ni sistemas internos: todos pueden leerlo.",
+      "fields": {
+        "title": "Título",
+        "components": "Qué está afectado",
+        "impact": "Gravedad",
+        "startedAt": "Empezó",
+        "body": "Mensaje",
+        "phase": "Estado"
+      },
+      "startedHelp": "Su hora local. Como máximo, hace 7 días.",
+      "bodyHelp": "Texto sin formato, se muestra tal como se escribe. No se traduce.",
+      "saveDraft": "Guardar borrador",
+      "draftSaved": "Borrador guardado.",
+      "edit": "Editar",
+      "discard": "Descartar",
+      "discarded": "Borrador descartado.",
+      "cancel": "Cancelar",
+      "publish": "Publicar",
+      "published": "Incidente publicado.",
+      "publishTitle": "¿Publicar este incidente?",
+      "publishBody": "Aparece en la página pública de estado y en la parte superior de todos los espacios de trabajo. Después no se puede editar, solo publicar actualizaciones.",
+      "saveFirst": "Primero guarda o cancela tus cambios.",
+      "postUpdate": "Publicar actualización",
+      "post": "Publicar",
+      "updatePosted": "Actualización publicada.",
+      "resolveHelp": "Esto cierra el incidente. No se puede volver a abrir.",
+      "notify": "{count, plural, one {Enviar correo a # suscriptor} other {Enviar correo a # suscriptores}}",
+      "notifyWarning": "{count, plural, one {# persona recibe un correo con este mensaje. No se puede deshacer.} other {# personas reciben un correo con este mensaje. No se puede deshacer.}}",
+      "errors": {
+        "invalid": "Revise los campos e inténtelo de nuevo.",
+        "invalid_incident": "Revise el título, el mensaje y la hora de inicio e inténtelo de nuevo.",
+        "unknown_incident": "Ese incidente ya no existe.",
+        "incident_not_draft": "Este incidente ya está publicado. Recargue la página.",
+        "incident_not_open": "Este incidente ya está resuelto. Recargue la página.",
+        "stale_version": "Alguien cambió este incidente mientras tanto. Recargue la página.",
+        "failed": "Algo salió mal. Inténtelo de nuevo."
+      }
     }
   },
   "Marketing": {
@@ -20922,7 +20981,8 @@
       "terms": "Términos",
       "contact": "Contacto",
       "dataDeletion": "Eliminación de datos",
-      "acceptableUse": "Uso aceptable"
+      "acceptableUse": "Uso aceptable",
+      "status": "Estado"
     },
     "landing": {
       "headline": "Todas las conversaciones con clientes en un solo lugar",
@@ -24271,7 +24331,13 @@
     "label": "Anuncio de Bodhinox",
     "learnMore": "Más información",
     "newTab": "(se abre en una pestaña nueva)",
-    "dismiss": "Cerrar anuncio"
+    "dismiss": "Cerrar anuncio",
+    "incident": {
+      "degraded": "Algunas funciones van lentas",
+      "partial_outage": "Algunas funciones no están disponibles",
+      "major_outage": "Una interrupción grave afecta a la aplicación",
+      "link": "Ver la página de estado"
+    }
   },
   "AiUsage": {
     "title": "Uso de este mes",
@@ -26001,5 +26067,85 @@
       "message_content": "Quita los marcadores como '{{'name'}}' y los caracteres inusuales.",
       "person_missing": "Elige una persona."
     }
+  },
+  "StatusPage": {
+    "title": "Estado del servicio",
+    "overall": {
+      "operational": "Sin problemas conocidos",
+      "degraded": "Algunas funciones van lentas",
+      "partial_outage": "Algunas funciones no están disponibles",
+      "major_outage": "Interrupción grave"
+    },
+    "states": {
+      "operational": "Funciona",
+      "degraded": "Lento",
+      "partial_outage": "Caído en parte",
+      "major_outage": "Caído"
+    },
+    "phases": {
+      "investigating": "En investigación",
+      "identified": "Causa encontrada",
+      "monitoring": "Vigilando la solución",
+      "resolved": "Resuelto"
+    },
+    "components": {
+      "app": "Aplicación e inicio de sesión",
+      "whatsapp": "Mensajes de WhatsApp",
+      "instagram": "Mensajes de Instagram",
+      "web_chat": "Chat del sitio web",
+      "automations": "Automatizaciones e IA",
+      "shop": "Tienda en línea",
+      "api": "API y webhooks"
+    },
+    "hint": "Nuestras comprobaciones automáticas detectan un procesamiento más lento. Lo estamos revisando.",
+    "stale": "No pudimos actualizar esta página ahora. Este es el último estado que tenemos.",
+    "unavailable": "No podemos leer nuestro estado en este momento. Algunas partes pueden estar caídas.",
+    "openTitle": "Ahora mismo",
+    "componentsTitle": "Partes del servicio",
+    "historyHelp": "Los últimos 90 días, del más antiguo al más reciente. Un día con color tuvo un incidente publicado aquí. No es un tiempo de actividad medido.",
+    "historyDays": "{count, plural, =0 {Ningún incidente publicado en 90 días} one {# día con un incidente en 90 días} other {# días con un incidente en 90 días}}",
+    "noIncident": "Ningún incidente publicado",
+    "pastTitle": "Incidentes anteriores",
+    "noPast": "No hubo incidentes en los últimos 90 días.",
+    "since": "Desde {start}",
+    "period": "De {start} a {end}",
+    "subscribe": {
+      "title": "Recibir correos de incidentes",
+      "help": "Le escribimos cuando un incidente empieza, cambia o termina. Puede dejar de recibirlos cuando quiera.",
+      "email": "Correo electrónico",
+      "button": "Suscribirse",
+      "done": "Revise su bandeja de entrada. Si esta dirección aún no está suscrita, le enviamos un enlace para confirmar.",
+      "invalid": "Escriba una dirección de correo válida.",
+      "tooMany": "Demasiadas solicitudes. Inténtelo más tarde.",
+      "error": "Algo salió mal. Inténtelo de nuevo."
+    },
+    "confirm": {
+      "title": "Confirme su suscripción",
+      "help": "Pulse el botón para recibir un correo cuando haya un incidente.",
+      "button": "Confirmar",
+      "done": "Listo. Le escribiremos cuando haya un incidente.",
+      "invalid": "Este enlace ha caducado o no es válido. Suscríbase de nuevo en la página de estado.",
+      "error": "Algo salió mal. Inténtelo de nuevo."
+    },
+    "unsubscribe": {
+      "title": "Dejar de recibir correos de incidentes",
+      "help": "Pulse el botón y borraremos su dirección de la lista de la página de estado.",
+      "button": "Cancelar la suscripción",
+      "done": "Listo. No recibirá más correos de incidentes.",
+      "invalid": "Este enlace no es válido.",
+      "error": "Algo salió mal. Inténtelo de nuevo."
+    }
+  },
+  "StatusEmails": {
+    "confirmSubject": "Confirme los correos de estado de Bodhinox Connect",
+    "confirmIntro": "Alguien nos pidió escribir a esta dirección cuando Bodhinox Connect tenga un incidente.",
+    "confirmLink": "Para confirmar, abra este enlace en las próximas 48 horas y pulse el botón: {link}",
+    "confirmIgnore": "Si no fue usted, ignore este correo. No recibirá correos de incidentes.",
+    "incidentSubject": "Estado de Bodhinox Connect: {phase}: {title}",
+    "phase": "Estado: {phase}",
+    "impact": "Impacto: {impact}",
+    "components": "Afectado: {components}",
+    "seeStatus": "Ver la página de estado: {link}",
+    "unsubscribe": "Dejar de recibir estos correos: {link}"
   }
 }

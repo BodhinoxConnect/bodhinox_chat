@@ -403,6 +403,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "platform.support": { crumbs: ["Support access"], files: ["src/app/(platform)/platform/support/page.tsx"] },
   "platform.whatsapp": { crumbs: ["WhatsApp accounts"], files: ["src/app/(platform)/platform/whatsapp/page.tsx"] },
   "platform.shop-domains": { crumbs: ["Shop web addresses"], files: ["src/app/(platform)/platform/shop-domains/page.tsx"] },
+  "platform.status": { crumbs: ["Status page"], files: ["src/app/(platform)/platform/status/page.tsx"] },
   "platform.team": { crumbs: ["Team"], files: ["src/app/(platform)/platform/team/page.tsx"] },
   "platform.tickets": { crumbs: ["Tickets"], files: ["src/app/(platform)/platform/tickets/page.tsx", "src/app/(platform)/_components/support-tickets-summary.tsx"] },
 };

@@ -16,6 +16,7 @@ import { DENY, frameGuard } from '@/lib/webchat/frame-headers';
 import { isStaging } from '@/lib/runtime/app-env';
 import { shopCustomDomainEnabled } from '@/lib/commerce/shop-domain-config';
 import { customShopResponse, STORE_PAGE_BURST } from '@/lib/commerce/shop-host-proxy';
+import { statusPageMode } from '@/lib/status/config';
 import { AUTOMATION_RULES_PATH, AUTOMATION_SEQUENCES_PATH } from '@/components/layout/sections';
 
 const protectedPaths = [
@@ -117,6 +118,9 @@ export async function proxy(request: NextRequest) {
     // Incoming webhook links (v1.2-d, only while INCOMING_HOOKS_ENABLED is on): server to server, the token in the
     // path is the only credential, so a stray staff cookie must neither 401 nor demand the CSRF header.
     (incomingHooksEnabled() && pathname.startsWith('/api/hooks/in/')) ||
+    // The public status page (v1.4-n, only while it is served in the app): anonymous. Subscribe and confirm check their own Origin;
+    // one-click unsubscribe is posted by mail providers, and its signed token can only unsubscribe.
+    (pathname.startsWith('/api/public/status/') && statusPageMode() === 'in_app') ||
     // The SOP support app (server to server): the HMAC signature is the only authentication, checked by the route.
     pathname.startsWith('/api/support-link/'))
     return response;

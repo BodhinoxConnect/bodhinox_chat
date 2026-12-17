@@ -57,6 +57,9 @@ process.env.PWA_INSTALL_ENABLED = 'true';
 process.env.APP_EXTRA_LOCALES = 'hi,de,fr,zh,ar';
 // v1.1-q region formats are off by default; e2e/region-format.spec.ts needs them on. Without a chosen region nothing changes.
 process.env.REGION_FORMAT_ENABLED = 'true';
+// v1.4-n: the public status page (e2e/status-page.spec.ts).
+process.env.STATUS_PAGE_ENABLED = 'true';
+process.env.STATUS_PAGE_URL = '';
 // v1.3-h tasks on leads is off by default; e2e/tasks.spec.ts needs it on.
 process.env.TASKS_ON_LEADS_ENABLED = 'true';
 // v1.4-l A/B test of campaign messages is off by default; e2e/campaign-ab-test.spec.ts needs it on.

@@ -19607,7 +19607,8 @@
       "aiPrices": "AI 가격",
       "tickets": "고객 티켓",
       "whatsapp": "WhatsApp 계정",
-      "shopDomains": "상점 웹 주소"
+      "shopDomains": "상점 웹 주소",
+      "status": "상태 페이지"
     },
     "overview": {
       "intro": "여기서 한 모든 작업은 플랫폼 감사 기록과 해당 워크스페이스의 감사 로그에 기록됩니다.",
@@ -20910,6 +20911,64 @@
         "rate_limited": "요청이 너무 많습니다. 잠시 기다리세요.",
         "failed": "문제가 발생했습니다. 다시 시도하세요."
       }
+    },
+    "status": {
+      "title": "상태 페이지",
+      "intro": "공개 상태 페이지와 앱 상단에서 모두에게 장애를 알립니다. 모든 변경은 플랫폼 감사 기록에 남습니다.",
+      "loadFailed": "장애 목록을 불러오지 못했습니다.",
+      "empty": "아직 장애가 없습니다",
+      "emptyBody": "먼저 초안을 작성하세요. 게시하기 전에는 공개되지 않습니다.",
+      "noSmtp": "이메일이 설정되지 않아 아무도 구독할 수 없고 장애 이메일도 발송되지 않습니다.",
+      "hint": "자동 점검에서 처리가 느린 것이 확인되었습니다. 진행 중인 장애가 없는 동안 상태 페이지에 표시됩니다.",
+      "columns": {
+        "incident": "장애",
+        "phase": "상태",
+        "emails": "마지막 업데이트 이메일",
+        "actions": "작업"
+      },
+      "started": "시작: {start}",
+      "draft": "초안",
+      "emails": "발송 {sent}, 대기 {queued}, 불확실 {unclear}, 실패 {failed}, 건너뜀 {skipped}",
+      "noEmails": "이메일 없음",
+      "newTitle": "새 장애",
+      "editTitle": "초안 편집",
+      "newHelp": "쉬운 말로 쓰세요. 고객이나 내부 시스템 이름은 쓰지 마세요. 누구나 읽을 수 있습니다.",
+      "fields": {
+        "title": "제목",
+        "components": "영향받는 기능",
+        "impact": "심각도",
+        "startedAt": "시작 시각",
+        "body": "메시지",
+        "phase": "상태"
+      },
+      "startedHelp": "현지 시각입니다. 최대 7일 전까지 가능합니다.",
+      "bodyHelp": "일반 텍스트이며 입력한 그대로 표시됩니다. 번역되지 않습니다.",
+      "saveDraft": "초안 저장",
+      "draftSaved": "초안을 저장했습니다.",
+      "edit": "편집",
+      "discard": "삭제",
+      "discarded": "초안을 삭제했습니다.",
+      "cancel": "취소",
+      "publish": "게시",
+      "published": "장애를 게시했습니다.",
+      "publishTitle": "이 장애를 게시할까요?",
+      "publishBody": "공개 상태 페이지와 모든 워크스페이스 상단에 표시됩니다. 게시한 뒤에는 편집할 수 없고 업데이트만 올릴 수 있습니다.",
+      "saveFirst": "먼저 편집 내용을 저장하거나 취소하세요.",
+      "postUpdate": "업데이트 올리기",
+      "post": "올리기",
+      "updatePosted": "업데이트를 올렸습니다.",
+      "resolveHelp": "장애를 종료합니다. 다시 열 수 없습니다.",
+      "notify": "{count, plural, other {구독자 #명에게 이메일 보내기}}",
+      "notifyWarning": "{count, plural, other {#명이 이 메시지를 이메일로 받습니다. 취소할 수 없습니다.}}",
+      "errors": {
+        "invalid": "입력란을 확인한 뒤 다시 시도하세요.",
+        "invalid_incident": "제목, 메시지, 시작 시각을 확인한 뒤 다시 시도하세요.",
+        "unknown_incident": "해당 장애가 더 이상 없습니다.",
+        "incident_not_draft": "이미 게시된 장애입니다. 페이지를 새로 고치세요.",
+        "incident_not_open": "이미 해결된 장애입니다. 페이지를 새로 고치세요.",
+        "stale_version": "그 사이 다른 사람이 이 장애를 변경했습니다. 페이지를 새로 고치세요.",
+        "failed": "문제가 발생했습니다. 다시 시도하세요."
+      }
     }
   },
   "Marketing": {
@@ -20922,7 +20981,8 @@
       "terms": "약관",
       "contact": "문의",
       "dataDeletion": "데이터 삭제",
-      "acceptableUse": "허용되는 사용"
+      "acceptableUse": "허용되는 사용",
+      "status": "서비스 상태"
     },
     "landing": {
       "headline": "모든 고객 대화를 한곳에서",
@@ -24271,7 +24331,13 @@
     "label": "Bodhinox 공지",
     "learnMore": "자세히 보기",
     "newTab": "(새 탭에서 열림)",
-    "dismiss": "공지 닫기"
+    "dismiss": "공지 닫기",
+    "incident": {
+      "degraded": "일부 기능이 느립니다",
+      "partial_outage": "일부 기능이 작동하지 않습니다",
+      "major_outage": "심각한 장애가 앱에 영향을 주고 있습니다",
+      "link": "상태 페이지 보기"
+    }
   },
   "AiUsage": {
     "title": "이번 달 사용량",
@@ -26001,5 +26067,85 @@
       "message_content": "'{{'name'}}' 같은 자리표시자와 특수 문자를 제거하세요.",
       "person_missing": "담당자를 선택하세요."
     }
+  },
+  "StatusPage": {
+    "title": "서비스 상태",
+    "overall": {
+      "operational": "알려진 문제가 없습니다",
+      "degraded": "일부 기능이 느립니다",
+      "partial_outage": "일부 기능이 작동하지 않습니다",
+      "major_outage": "심각한 장애"
+    },
+    "states": {
+      "operational": "정상",
+      "degraded": "느림",
+      "partial_outage": "일부 중단",
+      "major_outage": "중단"
+    },
+    "phases": {
+      "investigating": "조사 중",
+      "identified": "원인 확인",
+      "monitoring": "조치 후 확인 중",
+      "resolved": "해결됨"
+    },
+    "components": {
+      "app": "앱 및 로그인",
+      "whatsapp": "WhatsApp 메시지",
+      "instagram": "Instagram 메시지",
+      "web_chat": "웹사이트 채팅",
+      "automations": "자동화 및 AI",
+      "shop": "온라인 쇼핑몰",
+      "api": "API 및 웹훅"
+    },
+    "hint": "자동 점검에서 처리 속도가 느린 것이 확인되었습니다. 확인하고 있습니다.",
+    "stale": "지금 이 페이지를 새로 고치지 못했습니다. 마지막으로 확인된 상태입니다.",
+    "unavailable": "지금 상태를 읽을 수 없습니다. 일부 기능이 중단되었을 수 있습니다.",
+    "openTitle": "현재 진행 중",
+    "componentsTitle": "서비스 구성",
+    "historyHelp": "최근 90일이며 오래된 날부터 표시됩니다. 색이 있는 날은 여기에 장애가 게시된 날입니다. 측정된 가동 시간이 아닙니다.",
+    "historyDays": "{count, plural, =0 {90일 동안 게시된 장애 없음} other {90일 중 장애가 있었던 날 #일}}",
+    "noIncident": "게시된 장애 없음",
+    "pastTitle": "지난 장애",
+    "noPast": "최근 90일 동안 장애가 없었습니다.",
+    "since": "{start}부터",
+    "period": "{start} ~ {end}",
+    "subscribe": {
+      "title": "장애 이메일 받기",
+      "help": "장애가 시작되거나 바뀌거나 끝나면 이메일을 보내 드립니다. 언제든지 그만 받을 수 있습니다.",
+      "email": "이메일 주소",
+      "button": "구독",
+      "done": "받은 편지함을 확인하세요. 아직 구독하지 않은 주소라면 확인 링크를 보냈습니다.",
+      "invalid": "올바른 이메일 주소를 입력하세요.",
+      "tooMany": "요청이 너무 많습니다. 나중에 다시 시도하세요.",
+      "error": "문제가 발생했습니다. 다시 시도하세요."
+    },
+    "confirm": {
+      "title": "구독 확인",
+      "help": "버튼을 누르면 장애가 있을 때 이메일을 받습니다.",
+      "button": "확인",
+      "done": "완료되었습니다. 장애가 있으면 이메일을 보내 드립니다.",
+      "invalid": "만료되었거나 올바르지 않은 링크입니다. 상태 페이지에서 다시 구독하세요.",
+      "error": "문제가 발생했습니다. 다시 시도하세요."
+    },
+    "unsubscribe": {
+      "title": "장애 이메일 그만 받기",
+      "help": "버튼을 누르면 상태 페이지 목록에서 주소를 삭제합니다.",
+      "button": "구독 취소",
+      "done": "완료되었습니다. 더 이상 장애 이메일을 받지 않습니다.",
+      "invalid": "올바르지 않은 링크입니다.",
+      "error": "문제가 발생했습니다. 다시 시도하세요."
+    }
+  },
+  "StatusEmails": {
+    "confirmSubject": "Bodhinox Connect 상태 이메일 구독 확인",
+    "confirmIntro": "Bodhinox Connect에 장애가 있을 때 이 주소로 이메일을 보내 달라는 요청을 받았습니다.",
+    "confirmLink": "확인하려면 48시간 안에 이 링크를 열고 버튼을 누르세요: {link}",
+    "confirmIgnore": "직접 요청하지 않았다면 이 이메일을 무시하세요. 장애 이메일은 발송되지 않습니다.",
+    "incidentSubject": "Bodhinox Connect 상태: {phase}: {title}",
+    "phase": "상태: {phase}",
+    "impact": "영향: {impact}",
+    "components": "영향받는 기능: {components}",
+    "seeStatus": "상태 페이지 보기: {link}",
+    "unsubscribe": "이 이메일 그만 받기: {link}"
   }
 }
