@@ -1,0 +1,20 @@
+// The one way to queue work for a CRM (v2.1-d; v2.1-h, i and j use it too). Ids only, never text.
+import type { TenantTransaction } from '@/lib/db/tenant';
+import { assertLiveEffects } from '@/lib/runtime/dry-run-guard';
+import type { CrmSyncKind } from './providers';
+
+export const CRM_SYNC_JOB = 'crm.sync';
+/** Which attempt of the job this is. */
+export interface JobTurn { attempts: number; maxAttempts: number }
+
+/** One lane per connection: its jobs run one at a time, which also keeps us under the CRM's request limits. False: already queued. */
+export async function queueCrmSyncTx(tx: TenantTransaction, input: {
+  accountId: string; connectionId: string; kind: CrmSyncKind; subjectId: string; dedupeKey: string; runAt?: Date;
+}): Promise<boolean> {
+  assertLiveEffects('job');
+  const payload = { connectionId: input.connectionId, kind: input.kind, subjectId: input.subjectId };
+  return (await tx.$executeRaw`INSERT INTO jobs(type, tenant_id, payload, dedupe_key, lane_key, run_at, max_attempts)
+    VALUES(${CRM_SYNC_JOB}, ${input.accountId}::uuid, ${JSON.stringify(payload)}::jsonb, ${input.dedupeKey}, ${`crm:${input.connectionId}`},
+      ${input.runAt ?? new Date()}, 5)
+    ON CONFLICT (dedupe_key) DO NOTHING`) > 0;
+}

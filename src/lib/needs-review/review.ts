@@ -13,7 +13,7 @@
 // An admin checks the chat (or WhatsApp Manager) and picks one:
 //   - was_sent: the intent becomes 'accepted', so nothing sends it again, and the module's own
 //     record is resolved through the module's function (order and appointment messages, store
-//     event messages, campaign recipients). A step of an abandoned cart series, reminder 2 or 3 of a store checkout and
+//     event messages, campaign recipients, a contact sent to a CRM). A step of an abandoned cart series, reminder 2 or 3 of a store checkout and
 //     a browse reminder are settled by their job, queued once more. So are a win-back and the one cart reminder, only while
 //     SHOP_AUTOMATION_RESULTS_ENABLED is on.
 //   - send_again: the uncertain intent is retired (its key gets a '#reviewed:<id>' suffix and it
@@ -40,7 +40,7 @@ import { COMMERCE_EVENT_JOB } from '@/lib/commerce/event-rules';
 import { queueConfirmedWinbackTx } from '@/lib/commerce/winback';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 
-export const NEEDS_REVIEW_KINDS = ['order', 'appointment', 'store_event', 'flow', 'rule', 'campaign', 'scheduled_reply', 'instagram_comment', 'other'] as const;
+export const NEEDS_REVIEW_KINDS = ['order', 'appointment', 'store_event', 'flow', 'rule', 'campaign', 'scheduled_reply', 'instagram_comment', 'crm', 'other'] as const;
 export type NeedsReviewKind = (typeof NEEDS_REVIEW_KINDS)[number];
 export const NEEDS_REVIEW_ACTIONS = ['was_sent', 'send_again'] as const;
 export type NeedsReviewAction = (typeof NEEDS_REVIEW_ACTIONS)[number];
@@ -121,6 +121,8 @@ export function parseReviewKey(key: string): ParsedReviewKey {
   if (head === 'broadcast') return { ...base, kind: 'campaign' };
   if (head === 'scheduled-reply') return { ...base, kind: 'scheduled_reply' };
   if (head === 'ig-comment-action') return { ...base, kind: 'instagram_comment' };
+  // crm:<connection>:<contact>:<sync kind> (v2.1-d)
+  if (head === 'crm') return { ...base, kind: 'crm', subKind: parts[3] ?? null };
   return { ...base, kind: 'other' };
 }
 
@@ -133,6 +135,7 @@ const KIND_SQL = Prisma.sql`CASE
     WHEN t.head = 'broadcast' THEN 'campaign'
     WHEN t.head = 'scheduled-reply' THEN 'scheduled_reply'
     WHEN t.head = 'ig-comment-action' THEN 'instagram_comment'
+    WHEN t.head = 'crm' THEN 'crm'
     ELSE 'other' END`;
 
 /** The intent alias i is open for review, in this workspace. */
@@ -173,7 +176,7 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null): Prisma.Sql
       WHERE r.head = 'ai-handoff' AND hm.account_id = ${accountId}::uuid AND hm.message_id = substr(r.k, 12)
         AND hm.sender_type = 'customer' LIMIT 1) h ON true
     LEFT JOIN contacts c ON c.account_id = ${accountId}::uuid AND c.id = COALESCE(o.contact_id, a.contact_id, e.contact_id,
-      f.contact_id, br.contact_id, h.contact_id, CASE WHEN r.head = 'contact-event' THEN r.ref2 END)
+      f.contact_id, br.contact_id, h.contact_id, CASE WHEN r.head IN ('contact-event','crm') THEN r.ref2 END)
     WHERE (${kind}::text IS NULL OR r.kind = ${kind}::text)
       AND NOT (r.kind = 'store_event' AND e.resolved_at IS NOT NULL)
       AND NOT (r.kind = 'order' AND EXISTS (SELECT 1 FROM order_messages m WHERE m.account_id = ${accountId}::uuid
@@ -255,6 +258,10 @@ async function resolveModuleRecord(tx: TenantTransaction, ctx: TenantContext & {
       if (message) await resolveMessage(tx, accountId, userId, message.id);
     } else if (key.kind === 'store_event' && key.ref1) {
       await resolveCommerceEventTx(tx, ctx, key.ref1, 'sent');
+    } else if (key.kind === 'crm' && key.ref1 && key.ref2 && key.subKind) {
+      await tx.$executeRaw`UPDATE crm_sync_log SET status = 'done', code = 'marked_sent', settled_at = now()
+        WHERE account_id = ${accountId}::uuid AND connection_id = ${key.ref1}::uuid AND subject_id = ${key.ref2}::uuid
+          AND kind = ${key.subKind} AND status <> 'done'`;
     } else if (key.kind === 'campaign' && key.ref1 && key.ref2) {
       await reconcileBroadcastRecipients(tx, { accountId, userId, broadcastId: key.ref1, recipientIds: [key.ref2], resolution: 'sent' });
     }

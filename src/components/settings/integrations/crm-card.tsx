@@ -1,0 +1,153 @@
+'use client';
+
+// Settings > Integrations > CRM (v2.1-d): one group per CRM that can be connected here or still is. GET /api/integrations/crm is 404 while no
+// CRM is switched on and none is stored; then the tile and the card stay hidden. Members see the status; admins connect, choose what is sent
+// and read the log. No token ever reaches the browser.
+import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { Contact, Loader2, Unplug } from 'lucide-react';
+import { useLocale, useTranslations } from 'next-intl';
+import { toast } from 'sonner';
+
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { useConfirm } from '@/components/ui/confirm-dialog';
+import { GroupedListRow } from '@/components/ui/grouped-list';
+import { Switch } from '@/components/ui/switch';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
+import { authFetch } from '@/lib/auth/client';
+import { formatDate } from '@/lib/format/date';
+import {
+  CRM_ERROR_CODES, CRM_PROVIDER_AUTH, CRM_PROVIDER_NAMES, isCrmProvider, type CrmErrorCode, type CrmProviderDto,
+} from '@/lib/integrations/crm/providers';
+import { SettingsBlock, SettingsGroup, SettingsSwitchRow } from '../settings-row';
+import { CrmFieldMapSheet } from './crm-field-map';
+import { CrmKeyForm } from './crm-key-form';
+import { CrmSyncLogSheet } from './crm-sync-log';
+
+/** The CRMs to show, or null: switched off with nothing stored (404), or any error. */
+export const loadCrmConnections = (): Promise<CrmProviderDto[] | null> =>
+  authFetch('/api/integrations/crm', { cache: 'no-store' })
+    .then(async (r) => (r.ok ? ((await r.json()) as { providers: CrmProviderDto[] }).providers : null))
+    .catch(() => null);
+
+/** The same for Settings: null until it arrives, so the tile and the card stay hidden. */
+export function useCrmConnections(): { providers: CrmProviderDto[] | null; reload: () => void } {
+  const [providers, setProviders] = useState<CrmProviderDto[] | null>(null);
+  const [turn, setTurn] = useState(0);
+  useEffect(() => {
+    let live = true;
+    void loadCrmConnections().then((next) => { if (live) setProviders(next); });
+    return () => { live = false; };
+  }, [turn]);
+  const reload = useCallback(() => setTurn((n) => n + 1), []);
+  return { providers, reload };
+}
+
+/** A route's refusal in the reader's language. */
+export function useCrmErrorText(): (code: unknown) => string {
+  const t = useTranslations('Crm.errors');
+  return useCallback((code: unknown) =>
+    (CRM_ERROR_CODES as readonly unknown[]).includes(code) ? t(code as CrmErrorCode) : t(code === 'plan_limit_reached' ? 'plan_limit' : 'generic'), [t]);
+}
+
+export function CrmCard({ providers, canEdit, onChanged }: { providers: CrmProviderDto[]; canEdit: boolean; onChanged: () => void }) {
+  const t = useTranslations('Crm.card');
+  const errorText = useCrmErrorText();
+  const searchParams = useSearchParams();
+  const provider = searchParams.get('crm'), result = searchParams.get('crm_result');
+  useEffect(() => {
+    if (!isCrmProvider(provider) || !result) return;
+    if (result === 'connected') toast.success(t('connectedToast', { provider: CRM_PROVIDER_NAMES[provider] }));
+    else toast.error(errorText(result));
+  }, [provider, result, t, errorText]);
+  return (
+    <div className="space-y-6">
+      {providers.map((entry) => <CrmProviderGroup key={entry.provider} entry={entry} canEdit={canEdit} onChanged={onChanged} />)}
+    </div>
+  );
+}
+
+function CrmProviderGroup({ entry, canEdit, onChanged }: { entry: CrmProviderDto; canEdit: boolean; onChanged: () => void }) {
+  const t = useTranslations('Crm.card');
+  const locale = useLocale();
+  const { timeZone } = useWorkspaceTime();
+  const confirm = useConfirm();
+  const errorText = useCrmErrorText();
+  const [busy, setBusy] = useState(false);
+  const [sheet, setSheet] = useState<'fields' | 'log' | null>(null);
+  const { connection, available } = entry;
+  const provider = CRM_PROVIDER_NAMES[entry.provider];
+  const url = `/api/integrations/crm/${entry.provider}`;
+  const settings = connection?.settings ?? null;
+  const invalid = connection?.status === 'token_invalid';
+  const withKeys = CRM_PROVIDER_AUTH[entry.provider] === 'keys';
+
+  /** Runs one change; the answer's body, or null after showing what went wrong. */
+  const send = async (path: string, init: RequestInit): Promise<Record<string, unknown> | null> => {
+    setBusy(true);
+    try {
+      const res = await authFetch(path, init);
+      const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (res.ok) return json;
+      toast.error(errorText(json.code));
+    } catch {
+      toast.error(errorText(null));
+    } finally {
+      setBusy(false);
+    }
+    return null;
+  };
+
+  const connect = async () => {
+    if (!(await confirm({ title: t('connectTitle', { provider }), body: t('connectText', { provider }), confirmLabel: t('connect') }))) return;
+    const answer = await send(`${url}/connect`, { method: 'POST' });
+    if (typeof answer?.url === 'string') window.location.assign(answer.url);
+  };
+  const disconnect = async () => {
+    const yes = await confirm({ title: t('disconnectTitle', { provider }), body: t('disconnectText', { provider }), confirmLabel: t('disconnect'), destructive: true });
+    if (!yes || !(await send(url, { method: 'DELETE' }))) return;
+    toast.success(t('disconnectedToast', { provider }));
+    onChanged();
+  };
+  const setPush = async (on: boolean) => {
+    const answer = await send(url, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ push_new_contacts: on }) });
+    if (answer) onChanged();
+  };
+
+  return (
+    <SettingsGroup
+      title={<><Contact className="size-4" aria-hidden="true" /> {provider}
+        {connection && !invalid && <Badge variant="secondary">{t('connected')}</Badge>}
+        {invalid && <Badge variant="outline">{t('attention')}</Badge>}</>}
+      footer={canEdit ? t('description', { provider }) : <>{t('description', { provider })} {t('readOnly')}</>}
+      action={available && canEdit && !withKeys && (!connection || invalid) ? (
+        <Button type="button" size="sm" className="min-h-11 sm:min-h-8" onClick={() => void connect()} disabled={busy}>
+          {busy && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
+          {connection ? t('reconnect') : t('connect')}
+        </Button>
+      ) : undefined}
+      more={[{ label: t('disconnect'), icon: Unplug, destructive: true, disabled: busy, hidden: !canEdit || !connection, onSelect: () => void disconnect() }]}
+    >
+      {connection && (
+        <GroupedListRow
+          title={settings?.external_label ? t('connectedAs', { account: settings.external_label }) : provider}
+          subtitle={!available ? t('off', { provider }) : invalid ? <span className="text-destructive">{t('reconnectText', { provider })}</span>
+            : settings?.last_synced_at ? t('lastSent', { when: formatDate(settings.last_synced_at, { style: 'datetime', locale, timeZone }) }) : undefined}
+        />
+      )}
+      {available && canEdit && withKeys && (!connection || invalid) && <SettingsBlock><CrmKeyForm provider={entry.provider} onConnected={onChanged} /></SettingsBlock>}
+      {canEdit && settings && (
+        <>
+          <SettingsSwitchRow title={t('push')} description={t('pushText')}
+            control={<Switch checked={settings.push_new_contacts} disabled={busy} onCheckedChange={(on) => void setPush(on)} aria-label={t('push')} />} />
+          {available && !invalid && <GroupedListRow title={t('chooseFields')} subtitle={t('fieldsCount', { count: settings.field_map.length })} chevron onClick={() => setSheet('fields')} />}
+          <GroupedListRow title={t('viewLog')} chevron onClick={() => setSheet('log')} />
+          <CrmFieldMapSheet provider={entry.provider} saved={settings.field_map} open={sheet === 'fields'} onClose={() => setSheet(null)}
+            onSaved={() => { setSheet(null); onChanged(); }} />
+          <CrmSyncLogSheet provider={entry.provider} open={sheet === 'log'} onClose={() => setSheet(null)} />
+        </>
+      )}
+    </SettingsGroup>
+  );
+}

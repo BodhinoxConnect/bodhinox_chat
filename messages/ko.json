@@ -7555,7 +7555,8 @@
         "woocommerce": "WooCommerce",
         "meetings": "회의",
         "courier": "배송",
-        "razorpay": "Razorpay 결제"
+        "razorpay": "Razorpay 결제",
+        "crm": "CRM"
       },
       "states": {
         "ok": "정상",
@@ -23714,6 +23715,10 @@
         "apiKeys": {
           "name": "API 키",
           "text": "내 앱에서 메시지를 보내고 데이터를 읽게 합니다."
+        },
+        "crm": {
+          "name": "CRM",
+          "text": "새 연락처를 CRM으로 보냅니다."
         }
       },
       "connect": "연결"
@@ -24210,6 +24215,7 @@
       "campaign": "캠페인 메시지",
       "scheduled_reply": "예약된 답장",
       "instagram_comment": "Instagram 댓글 작업",
+      "crm": "CRM으로 보낸 연락처",
       "other": "메시지"
     },
     "reasons": {
@@ -26329,6 +26335,113 @@
       "label": "Khaga의 설명이에요. 틀릴 수 있어요.",
       "open": "AI 설정 열기",
       "failed": "설명을 받지 못했어요. 잠시 후 다시 시도하세요."
+    }
+  },
+  "Crm": {
+    "card": {
+      "connect": "연결",
+      "reconnect": "다시 연결",
+      "disconnect": "연결 해제",
+      "connected": "연결됨",
+      "attention": "확인 필요",
+      "description": "새 연락처를 {provider}에 한 번씩 보냅니다. 이후 변경 사항은 보내지 않습니다.",
+      "readOnly": "관리자만 변경할 수 있습니다.",
+      "connectedAs": "{account}에 연결됨",
+      "reconnectText": "{provider}에서 이 로그인을 더 이상 허용하지 않습니다. 연락처를 다시 보내려면 다시 연결하세요.",
+      "off": "이 서버에서 {provider}이(가) 꺼져 있습니다. 아무것도 보내지 않으며, 연결 해제는 할 수 있습니다.",
+      "push": "새 연락처 보내기",
+      "pushText": "전화번호가 있는 새 연락처만 보냅니다. 가져오기와 일괄 추가는 보내지 않습니다.",
+      "chooseFields": "필드 선택",
+      "fieldsCount": "{count, plural, =0 {추가 필드 없음} other {추가 필드 #개}}",
+      "viewLog": "기록 보기",
+      "lastSent": "마지막 전송: {when}",
+      "connectedToast": "{provider}이(가) 연결되었습니다.",
+      "disconnectedToast": "{provider} 연결이 해제되었습니다.",
+      "loadFailed": "CRM 연결을 불러오지 못했습니다.",
+      "connectTitle": "{provider}을(를) 연결할까요?",
+      "connectText": "새 연락처마다 이름, 전화번호, 이메일, 회사, 도시와 선택한 필드를 {provider}(으)로 보냅니다. 이후 변경 사항은 보내지 않습니다.",
+      "disconnectTitle": "{provider} 연결을 해제할까요?",
+      "disconnectText": "로그인 정보, {provider} 레코드와의 연결, 기록을 삭제합니다. 이미 {provider}에 있는 사람은 그대로 남습니다."
+    },
+    "errors": {
+      "not_enabled": "이 서버에서는 이 CRM을 사용할 수 없습니다.",
+      "signed_out": "Bodhinox에 다시 로그인한 후 연결하세요.",
+      "forbidden": "관리자만 CRM을 연결할 수 있습니다.",
+      "denied": "액세스를 허용하지 않아 CRM이 연결되지 않았습니다.",
+      "invalid_state": "이 로그인은 만료되었거나 이미 사용되었습니다. 다시 시작하세요.",
+      "auth": "CRM에서 로그인을 허용하지 않았습니다. 다시 시도하세요.",
+      "missing_scopes": "필요한 권한을 모두 받지 못했습니다. 다시 연결하고 모든 항목을 허용하세요.",
+      "plan_limit": "현재 요금제에서는 통합을 더 추가할 수 없습니다.",
+      "provider_unreachable": "CRM이 응답하지 않았습니다. 몇 분 후 다시 시도하세요.",
+      "save_failed": "연결을 저장하지 못했습니다. 다시 시도하세요.",
+      "not_connected": "이 CRM은 연결되어 있지 않습니다.",
+      "reconnect_needed": "먼저 CRM을 다시 연결하세요.",
+      "invalid_request": "잘못된 선택 항목이 있습니다. 페이지를 새로 고친 후 다시 시도하세요.",
+      "not_retryable": "지금은 다시 보낼 수 없습니다.",
+      "generic": "문제가 발생했습니다. 다시 시도하세요."
+    },
+    "fields": {
+      "title": "필드 선택",
+      "text": "이름, 전화번호, 이메일, 회사, 도시는 항상 보냅니다. 맞춤 필드를 최대 {max}개까지 추가하세요.",
+      "custom": "맞춤 필드",
+      "target": "{provider} 필드",
+      "choose": "선택",
+      "add": "필드 추가",
+      "remove": "필드 제거",
+      "save": "저장",
+      "saved": "필드를 저장했습니다.",
+      "noCustom": "이 워크스페이스에는 아직 맞춤 필드가 없습니다.",
+      "missing": "더 이상 사용할 수 없는 필드"
+    },
+    "log": {
+      "title": "{provider}(으)로 보낸 항목",
+      "text": "최근 90일, 최신순입니다.",
+      "empty": "아직 보낸 항목이 없습니다.",
+      "retry": "다시 시도",
+      "retried": "다시 시도하는 중입니다.",
+      "open": "{provider}에서 열기",
+      "deleted": "삭제된 연락처",
+      "unnamed": "이름 없는 연락처",
+      "summary": "{count, plural, other {항목 #개}}",
+      "unknownHint": "도착했는지 확실하지 않습니다. 다시 시도하기 전에 {provider}을(를) 확인하세요."
+    },
+    "kinds": {
+      "contact_push": "새 연락처",
+      "record_refresh": "레코드 새로 고침",
+      "chat_log": "채팅",
+      "ai_summary": "채팅 요약",
+      "call_log": "통화",
+      "chat_link": "채팅 링크"
+    },
+    "statuses": {
+      "working": "보내는 중",
+      "done": "완료",
+      "skipped": "건너뜀",
+      "failed": "보내지 못함",
+      "unknown": "확실하지 않음"
+    },
+    "codes": {
+      "linked": "이미 있어 연결함",
+      "several_matches": "여러 명이 일치해 가장 오래된 항목에 연결함",
+      "created": "추가됨",
+      "marked_sent": "보낸 것으로 표시함",
+      "no_phone": "전화번호 없음",
+      "turned_off": "보내기가 꺼져 있었음",
+      "workspace_paused": "워크스페이스가 일시 중지됨",
+      "contact_gone": "연락처가 삭제되었거나 병합됨",
+      "reconnect_needed": "CRM에 다시 로그인해야 함",
+      "already_exists": "이미 있지만 연결하지 못함",
+      "rejected": "CRM에서 거부함",
+      "not_allowed": "이 작업에 대한 권한이 없음",
+      "rate_limited": "CRM에 요청이 너무 많음",
+      "unreachable": "CRM이 응답하지 않음",
+      "blocked": "주소가 차단됨",
+      "outcome_unknown": "도착했는지 확실하지 않음",
+      "other": "알 수 없는 이유"
+    },
+    "alert": {
+      "title": "{provider} 다시 연결",
+      "text": "{provider}에서 로그인을 더 이상 허용하지 않아 새 연락처를 보내지 못합니다. 설정에서 다시 연결하세요."
     }
   }
 }

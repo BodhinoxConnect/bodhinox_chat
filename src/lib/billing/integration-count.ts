@@ -1,8 +1,9 @@
 // Connected integrations for the plan's 'integrations' limit. Counts exactly
 // what crm_platform_usage_value(account, 'integrations') counts
-// (20261112100100_plan_versions): payment_providers rows, shopify_stores not
+// (20270225200030_crm_plan_usage): payment_providers rows, shopify_stores not
 // uninstalled, woocommerce_stores rows, and meeting_connections /
-// courier_connections / meta_ad_connections whose status is not 'disconnected'.
+// courier_connections / meta_ad_connections whose status is not 'disconnected',
+// and crm_connections rows.
 // Only account_id, status and uninstalled_at are read, which both the app and
 // worker roles may select.
 //
@@ -20,6 +21,7 @@ export async function countIntegrations(tx: TenantTransaction, accountId: string
     + (SELECT count(*) FROM meeting_connections x WHERE x.account_id=${accountId}::uuid AND x.status<>'disconnected')
     + (SELECT count(*) FROM courier_connections x WHERE x.account_id=${accountId}::uuid AND x.status<>'disconnected')
     + (SELECT count(*) FROM meta_ad_connections x WHERE x.account_id=${accountId}::uuid AND x.status<>'disconnected')
+    + (SELECT count(*) FROM crm_connections x WHERE x.account_id=${accountId}::uuid)
     )::int AS n`;
   return row?.n ?? 0;
 }

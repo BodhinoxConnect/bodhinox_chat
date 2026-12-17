@@ -1,0 +1,110 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+const h = vi.hoisted(() => ({ safeFetch: vi.fn() }));
+vi.mock('@/lib/webhooks/safe-fetch', async (original) => ({ ...(await original<typeof import('@/lib/webhooks/safe-fetch')>()), safeFetch: h.safeFetch }));
+import { hubspotAdapter as hub } from './adapter';
+
+const SESSION = { connectionId: 'c', credentials: { access_token: 'tok-ACCESS', refresh_token: 'tok-REFRESH' }, externalAccountId: '4242', apiBase: null };
+const answer = (status: number, body: unknown) => h.safeFetch.mockResolvedValueOnce({ ok: true, status, body: typeof body === 'string' ? body : JSON.stringify(body) });
+const call = (n = 0) => { const [url, init] = h.safeFetch.mock.calls[n]; return { url: url as string, init, json: () => JSON.parse(init.body) }; };
+const SCOPES = ['crm.objects.contacts.read', 'crm.objects.contacts.write', 'crm.objects.owners.read'];
+const TOKEN = { access_token: 'a', refresh_token: 'r', expires_in: 1800, hub_id: 4242, scopes: SCOPES };
+
+beforeEach(() => {
+  h.safeFetch.mockReset();
+  for (const [k, v] of Object.entries({ CRM_HUBSPOT_ENABLED: 'true', CRM_HUBSPOT_CLIENT_ID: 'cid', CRM_HUBSPOT_CLIENT_SECRET: 'SECRET', APP_URL: 'https://app.test', CRM_HUBSPOT_REDIRECT_URI: '' }))
+    vi.stubEnv(k, v);
+});
+afterEach(() => {
+  for (const [url] of h.safeFetch.mock.calls) {
+    expect(url).not.toMatch(/SECRET|tok-|@|9876543210/);
+    expect(['api.hubapi.com', 'api.hubspot.com']).toContain(new URL(url).hostname);
+  }
+  vi.unstubAllEnvs();
+});
+
+describe('HubSpot sign-in', () => {
+  it('sends the admin to HubSpot without the secret', () => {
+    const url = new URL(hub.authorizeUrl!({ state: 'st', codeChallenge: 'c', redirectUri: hub.redirectUri!(), options: {} }));
+    expect(`${url.origin}${url.pathname}`).toBe('https://app.hubspot.com/oauth/authorize');
+    expect(Object.fromEntries(url.searchParams)).toEqual({ client_id: 'cid', redirect_uri: 'https://app.test/api/integrations/crm/hubspot/callback', scope: SCOPES.join(' '), state: 'st' });
+  });
+  it('exchanges the code in the body', async () => {
+    answer(200, TOKEN);
+    const grant = await hub.exchangeCode!({ code: 'code1', verifier: 'v', redirectUri: 'https://app.test/cb', params: new URLSearchParams() });
+    expect(grant).toMatchObject({ credentials: { access_token: 'a', refresh_token: 'r' }, externalAccountId: '4242' });
+    expect(call().url).toBe('https://api.hubspot.com/oauth/v3/token');
+    expect(Object.fromEntries(new URLSearchParams(call().init.body))).toEqual({ grant_type: 'authorization_code', code: 'code1', redirect_uri: 'https://app.test/cb', client_id: 'cid', client_secret: 'SECRET' });
+  });
+  it('refuses missing access and an account id that is not a number', async () => {
+    const run = () => hub.exchangeCode!({ code: 'c', verifier: 'v', redirectUri: 'https://app.test/cb', params: new URLSearchParams() });
+    answer(200, { ...TOKEN, scopes: SCOPES.slice(0, 1) });
+    await expect(run()).rejects.toMatchObject({ code: 'missing_scopes' });
+    answer(200, { ...TOKEN, hub_id: '42/../1' });
+    await expect(run()).rejects.toMatchObject({ code: 'bad_answer' });
+  });
+  it('tells a withdrawn sign-in from a passing problem', async () => {
+    const run = () => hub.refresh!(SESSION.credentials);
+    answer(400, { error: 'invalid_grant' });
+    await expect(run()).rejects.toMatchObject({ kind: 'auth' });
+    answer(400, { error: 'invalid_client' });
+    await expect(run()).rejects.toMatchObject({ kind: 'unavailable' });
+    answer(500, {});
+    await expect(run()).rejects.toMatchObject({ kind: 'unavailable' });
+    answer(429, {});
+    await expect(run()).rejects.toMatchObject({ kind: 'rate_limited' });
+    answer(200, { access_token: 'new', expires_in: 1800 });
+    expect((await run()).credentials).toEqual({ access_token: 'new', refresh_token: 'tok-REFRESH' });
+  });
+});
+
+describe('HubSpot contacts', () => {
+  const PHONE = '+919876543210';
+  it('finds by phone, oldest first, and only the same number', async () => {
+    answer(200, { results: [{ id: '1', properties: { phone: '+449876543210' } }, { id: '2', properties: { phone: '098765 43210' } }, { id: '3', properties: { mobilephone: PHONE } }] });
+    expect(await hub.findByPhone(SESSION, PHONE)).toEqual({ object: 'contact', id: '2', several: true });
+    expect(call().url).toBe('https://api.hubapi.com/crm/objects/2026-09/contacts/search');
+    expect(call().init.headers.Authorization).toBe('Bearer tok-ACCESS');
+    expect(call().json().filterGroups).toHaveLength(5);
+    expect(call().json().sorts).toEqual([{ propertyName: 'createdate', direction: 'ASCENDING' }]);
+  });
+  it('searches with fewer fields after a 400', async () => {
+    answer(400, {}); answer(200, { results: [] });
+    expect(await hub.findByPhone(SESSION, PHONE)).toBeNull();
+    expect(call(1).json().filterGroups).toHaveLength(2);
+  });
+  it('finds by email without putting it in the address', async () => {
+    answer(207, { results: [], errors: [{}] });
+    expect(await hub.findByEmail(SESSION, 'a@b.example')).toBeNull();
+    answer(200, { results: [{ id: '7' }] });
+    expect(await hub.findByEmail(SESSION, 'a@b.example')).toEqual({ object: 'contact', id: '7' });
+    expect(call().json()).toEqual({ idProperty: 'email', properties: ['email'], inputs: [{ id: 'a@b.example' }] });
+  });
+  it('creates with the values in the body', async () => {
+    answer(201, { id: '99' });
+    expect(await hub.createRecord(SESSION, { firstname: 'A' })).toEqual({ object: 'contact', id: '99' });
+    expect(call()).toMatchObject({ url: 'https://api.hubapi.com/crm/objects/2026-09/contacts', init: { method: 'POST' } });
+    expect(call().json()).toEqual({ properties: { firstname: 'A' } });
+  });
+  it.each([[401, {}, 'auth', 'unauthorized'], [403, {}, 'rejected', 'not_allowed'], [409, {}, 'rejected', 'already_exists'], [400, {}, 'rejected', 'rejected'],
+    [429, {}, 'rate_limited', 'rate_limited'], [502, {}, 'unavailable', 'unreachable'], [201, '<html>', 'unavailable', 'bad_answer'], [201, { id: 'x/1' }, 'unavailable', 'bad_answer']] as const)(
+    'maps %s %j to %s', async (status, body, kind, code) => {
+      answer(status, body);
+      await expect(hub.createRecord(SESSION, {})).rejects.toMatchObject({ kind, code });
+    });
+  it('treats a timeout as unclear', async () => {
+    h.safeFetch.mockResolvedValueOnce({ ok: false, error: 'timeout' });
+    await expect(hub.createRecord(SESSION, {})).rejects.toMatchObject({ kind: 'unavailable', code: 'unreachable' });
+  });
+  it('lists only writable text and number fields', async () => {
+    const row = (name: string, over = {}) => ({ name, label: name.toUpperCase(), type: 'string', modificationMetadata: { readOnlyValue: false }, ...over });
+    answer(200, { results: [row('b'), row('a', { type: 'number' }), row('c', { hidden: true }), row('d', { calculated: true }), row('e', { modificationMetadata: { readOnlyValue: true } }), row('f', { type: 'enumeration' })] });
+    expect(await hub.listFields(SESSION)).toEqual([{ name: 'a', label: 'A', type: 'number' }, { name: 'b', label: 'B', type: 'text' }]);
+  });
+  it('refuses a record id that is not a number and links to the record', async () => {
+    await expect(hub.getRecord(SESSION, 'contact', '../1', [])).rejects.toMatchObject({ code: 'bad_record' });
+    await expect(hub.addNote(SESSION, 'contact', 'x', { text: 't', at: new Date() })).rejects.toMatchObject({ code: 'bad_record' });
+    expect(h.safeFetch).not.toHaveBeenCalled();
+    expect(hub.recordUrl({ externalAccountId: '4242' }, 'contact', '9')).toBe('https://app.hubspot.com/contacts/4242/record/0-1/9');
+    expect(hub.recordUrl({ externalAccountId: '4242' }, 'contact', 'javascript:1')).toBeNull();
+  });
+});
