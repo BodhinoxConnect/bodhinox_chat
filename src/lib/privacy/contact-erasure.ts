@@ -14,6 +14,7 @@
 //      automation step logs and pending-step context; tombstones ad leads; deletes
 //      unanswered AI questions, tasks on its chats, WhatsApp form sessions and answers and its notifications;
 //      deletes the contact (conversations, messages with their message_transcripts, notes, tags, identities cascade);
+//      the link to the person's CRM record goes with the contact, and the CRM fields copied into it (v2.1-h); the CRM itself is not touched;
 //      deletes the realtime outbox copies of those rows; writes an audit row (counts only);
 //   5. expires the workspace's message log exports (best effort).
 // Orders, payments, payment links, appointments and coupon redemptions are kept as

@@ -2,7 +2,7 @@
 import { phoneMatch } from '../phone-match';
 import type { CrmField } from '../providers';
 import { CrmError, type CrmAdapter, type CrmSession } from '../types';
-import { CONTACTS, host, hubspotAuthorizeUrl, hubspotCall, hubspotToken, isId, OBJECTS, PROPERTIES, requireConfig } from './api';
+import { CONTACTS, host, hubspotAuthorizeUrl, hubspotCall, hubspotToken, isId, OBJECTS, OWNERS, PROPERTIES, requireConfig } from './api';
 import { hubspotStatus } from './config';
 
 const OBJECT = 'contact';
@@ -41,6 +41,16 @@ async function activity(session: CrmSession, object: string, id: string, kind: '
   return { id: createdId(json) };
 }
 
+/** One read whose refusal (no access, not there) only hides that part. */
+async function readable(session: CrmSession, path: string): Promise<Record<string, unknown> | null> {
+  try {
+    return (await hubspotCall(session, 'GET', path)).json;
+  } catch (error) {
+    if (error instanceof CrmError && error.kind === 'rejected') return null;
+    throw error;
+  }
+}
+
 export const hubspotAdapter: CrmAdapter = {
   provider: 'hubspot',
   auth: 'oauth',
@@ -56,18 +66,20 @@ export const hubspotAdapter: CrmAdapter = {
   exchangeCode: ({ code, redirectUri }) => hubspotToken({ grant_type: 'authorization_code', code, redirect_uri: redirectUri }),
   refresh: (credentials) => hubspotToken({ grant_type: 'refresh_token', refresh_token: credentials.refresh_token }),
 
-  async listFields(session) {
+  async listFields(session, purpose = 'map') {
+    const display = purpose === 'display';
     // Every property with its options: far larger than other answers.
     const { json } = await hubspotCall(session, 'GET', PROPERTIES, undefined, { maxBytes: 1024 * 1024 });
     const fields: CrmField[] = [];
     for (const raw of rowsOf(json) as Record<string, unknown>[]) {
       const meta = (raw.modificationMetadata ?? {}) as Record<string, unknown>;
-      const type = raw.type === 'number' ? 'number' : raw.type === 'string' ? 'text' : null;
-      if (!type || raw.hidden === true || raw.calculated === true || raw.archived === true || meta.readOnlyValue === true) continue;
+      const type = raw.type === 'number' ? 'number' : raw.type === 'string' || display ? 'text' : null;
+      if (!type || raw.hidden === true || raw.archived === true) continue;
+      if (display ? raw.dataSensitivity !== undefined && raw.dataSensitivity !== 'non_sensitive' : raw.calculated === true || meta.readOnlyValue === true) continue;
       if (typeof raw.name !== 'string' || !/^[A-Za-z][A-Za-z0-9_]{0,99}$/.test(raw.name)) continue;
       fields.push({ name: raw.name, label: typeof raw.label === 'string' && raw.label ? raw.label.slice(0, 200) : raw.name, type });
     }
-    return fields.sort((a, b) => a.label.localeCompare(b.label)).slice(0, 500);
+    return fields.sort((a, b) => a.label.localeCompare(b.label)).slice(0, display ? 1000 : 500);
   },
 
   async findByPhone(session, e164) {
@@ -108,6 +120,15 @@ export const hubspotAdapter: CrmAdapter = {
     if (status === 404) return null;
     const found = (json?.properties ?? {}) as Record<string, unknown>;
     return Object.fromEntries(fields.map((name) => [name, typeof found[name] === 'string' ? (found[name] as string) : null]));
+  },
+
+  async describeRecord(session, _object, values) {
+    const owner = values.hubspot_owner_id, stage = values.lifecyclestage;
+    const person = isId(owner) ? await readable(session, `${OWNERS}/${owner}?idProperty=id`) : null;
+    const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+    const property = stage ? await readable(session, `${PROPERTIES}/lifecyclestage`) : null;
+    const option = (Array.isArray(property?.options) ? property.options : []).find((o): o is { label?: unknown } => !!o && typeof o === 'object' && o.value === stage);
+    return { owner: [text(person?.firstName), text(person?.lastName)].filter(Boolean).join(' ') || text(person?.email) || null, stage: text(option?.label) || null };
   },
 
   addNote: (session, object, id, note) => activity(session, object, id, 'notes', { hs_timestamp: note.at.toISOString(), hs_note_body: note.text }),

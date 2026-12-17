@@ -2,6 +2,7 @@
 import { crmWorkerTx } from './connection';
 import { isCrmProvider, type CrmConnectionStatus } from './providers';
 import { pushContact } from './push-contact';
+import { refreshRecord } from './record-refresh';
 import { crmAvailable } from './registry';
 import type { JobTurn } from './sync-queue';
 
@@ -17,6 +18,7 @@ export async function handleCrmSyncJob(accountId: string, payload: Record<string
   // Disconnected, or the provider is switched off: nothing is called and nothing is logged.
   if (!row || !isCrmProvider(row.provider) || !crmAvailable(row.provider)) return;
   if (kind === 'contact_push')
-    await pushContact({ accountId, connectionId, contactId: subjectId, provider: row.provider, status: row.status, push: row.push_new_contacts,
+    await pushContact({ accountId, connectionId, contactId: subjectId, provider: row.provider, status: row.status, push: row.push_new_contacts || payload.manual === true,
       fieldMap: row.field_map, turn });
+  else if (kind === 'record_refresh') await refreshRecord({ accountId, connectionId, linkId: subjectId, provider: row.provider, turn });
 }

@@ -25752,7 +25752,7 @@
       "flow_unavailable": "O fluxo está desativado ou foi excluído.",
       "flow_busy": "Outro fluxo já está em andamento nesta conversa.",
       "provider_rejected": "O WhatsApp recusou a mensagem.",
-      "outcome_unknown": "Não está claro se a mensagem foi enviada. Verifique em Precisa de revisão.",
+      "outcome_unknown": "Não está claro se a mensagem foi enviada. Verifique em Para revisar.",
       "hook_disabled": "O link estava desativado.",
       "plan_locked": "Seu plano não inclui este recurso.",
       "switched_off": "Os links de entrada estão desativados.",
@@ -26409,6 +26409,9 @@
       "reconnect_needed": "Reconecte o CRM primeiro.",
       "invalid_request": "Algumas escolhas não são válidas. Recarregue a página e tente novamente.",
       "not_retryable": "Este não pode ser enviado de novo agora.",
+      "not_linked": "Este contato ainda não está vinculado a um registro no CRM.",
+      "no_phone": "Este contato não tem número de telefone, então não pode ser adicionado.",
+      "needs_review": "Uma tentativa anterior pode ter chegado. Um administrador precisa verificar primeiro em Para revisar.",
       "generic": "Algo deu errado. Tente novamente."
     },
     "fields": {
@@ -26474,6 +26477,45 @@
     "alert": {
       "title": "Reconecte o {provider}",
       "text": "O {provider} não aceita mais o acesso, então os novos contatos não são enviados. Abra as Configurações para reconectar."
+    },
+    "panel": {
+      "linkedRecord": "Registro vinculado",
+      "owner": "Proprietário",
+      "stage": "Etapa",
+      "company": "Empresa",
+      "lastActivity": "Última atividade",
+      "open": "Abrir no {provider}",
+      "refresh": "Atualizar",
+      "updated": "Atualizado {when}",
+      "notRead": "Ainda não lido",
+      "missing": "Este registro não está mais no {provider}. Estes são os últimos dados que lemos.",
+      "refused": "Alguns campos escolhidos não puderam ser lidos.",
+      "unreachable": "O {provider} não respondeu. Estes são os últimos dados que lemos.",
+      "slow": "Isso está demorando mais que o normal. Atualize mais tarde.",
+      "notLinked": "Não vinculado a um registro no {provider}.",
+      "add": "Adicionar ao {provider}",
+      "addHint": "Primeiro procuramos esta pessoa e só a adicionamos se ela não estiver lá.",
+      "adding": "Adicionando…",
+      "noPhone": "Só contatos com número de telefone podem ser adicionados.",
+      "failed": "Não adicionado: {reason}",
+      "notFound": "Marcado como enviado, mas esta pessoa não foi encontrada no {provider}.",
+      "tryAgain": "Tentar de novo",
+      "unknown": "Não há certeza de que chegou. Um administrador precisa verificar em Para revisar.",
+      "attention": "O {provider} precisa de um novo login. Peça a um administrador para reconectar.",
+      "failedToast": "Não funcionou. Tente de novo."
+    },
+    "display": {
+      "row": "Campos ao lado do chat",
+      "rowCount": "{count, plural, =0 {Só os dados padrão} one {# campo extra} other {# campos extras}}",
+      "title": "Campos ao lado do chat",
+      "text": "Escolha até {max} campos do {provider} para mostrar ao lado do chat e na página do contato. Todos neste espaço de trabalho podem vê-los.",
+      "search": "Buscar campos",
+      "count": "{count} de {max}",
+      "noMatch": "Nenhum campo corresponde.",
+      "missing": "Campo não está mais disponível",
+      "save": "Salvar",
+      "saved": "Campos salvos.",
+      "choiceNote": "Campos de escolha mostram o valor salvo no {provider}, que pode ser diferente do texto exibido lá."
     }
   }
 }

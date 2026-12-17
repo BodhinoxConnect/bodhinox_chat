@@ -26409,6 +26409,9 @@
       "reconnect_needed": "Reconnect the CRM first.",
       "invalid_request": "Some of these choices are not valid. Reload the page and try again.",
       "not_retryable": "This one cannot be sent again now.",
+      "not_linked": "This contact is not linked to a record in the CRM yet.",
+      "no_phone": "This contact has no phone number, so it cannot be added.",
+      "needs_review": "An earlier try may have arrived. An admin must check it under Needs review first.",
       "generic": "Something went wrong. Try again."
     },
     "fields": {
@@ -26474,6 +26477,45 @@
     "alert": {
       "title": "Reconnect {provider}",
       "text": "{provider} no longer accepts the sign-in, so new contacts are not sent. Open Settings to reconnect."
+    },
+    "panel": {
+      "linkedRecord": "Linked record",
+      "owner": "Owner",
+      "stage": "Stage",
+      "company": "Company",
+      "lastActivity": "Last activity",
+      "open": "Open in {provider}",
+      "refresh": "Refresh",
+      "updated": "Updated {when}",
+      "notRead": "Not read yet",
+      "missing": "This record is no longer in {provider}. These are the last details we read.",
+      "refused": "Some chosen fields could not be read.",
+      "unreachable": "{provider} did not answer. These are the last details we read.",
+      "slow": "This is taking longer than usual. Refresh later.",
+      "notLinked": "Not linked to a record in {provider}.",
+      "add": "Add to {provider}",
+      "addHint": "We look for this person first and only add them if they are not there.",
+      "adding": "Adding…",
+      "noPhone": "Only contacts with a phone number can be added.",
+      "failed": "Not added: {reason}",
+      "notFound": "Marked as sent, but this person was not found in {provider}.",
+      "tryAgain": "Try again",
+      "unknown": "Not sure it arrived. An admin must check it under Needs review.",
+      "attention": "{provider} needs a new sign-in. Ask an admin to reconnect.",
+      "failedToast": "That did not work. Try again."
+    },
+    "display": {
+      "row": "Fields beside the chat",
+      "rowCount": "{count, plural, =0 {Only the standard details} one {# extra field} other {# extra fields}}",
+      "title": "Fields beside the chat",
+      "text": "Choose up to {max} {provider} fields to show beside the chat and on the contact page. Everyone in this workspace can see them.",
+      "search": "Search fields",
+      "count": "{count} of {max}",
+      "noMatch": "No field matches.",
+      "missing": "Field no longer available",
+      "save": "Save",
+      "saved": "Fields saved.",
+      "choiceNote": "Choice fields show the value stored in {provider}, which can differ from the text people see there."
     }
   }
 }

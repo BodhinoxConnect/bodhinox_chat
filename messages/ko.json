@@ -26409,6 +26409,9 @@
       "reconnect_needed": "먼저 CRM을 다시 연결하세요.",
       "invalid_request": "잘못된 선택 항목이 있습니다. 페이지를 새로 고친 후 다시 시도하세요.",
       "not_retryable": "지금은 다시 보낼 수 없습니다.",
+      "not_linked": "이 연락처는 아직 CRM 레코드와 연결되지 않았습니다.",
+      "no_phone": "이 연락처에는 전화번호가 없어 추가할 수 없습니다.",
+      "needs_review": "이전 시도가 전달되었을 수 있습니다. 관리자가 먼저 검토 필요에서 확인해야 합니다.",
       "generic": "문제가 발생했습니다. 다시 시도하세요."
     },
     "fields": {
@@ -26474,6 +26477,45 @@
     "alert": {
       "title": "{provider} 다시 연결",
       "text": "{provider}에서 로그인을 더 이상 허용하지 않아 새 연락처를 보내지 못합니다. 설정에서 다시 연결하세요."
+    },
+    "panel": {
+      "linkedRecord": "연결된 레코드",
+      "owner": "담당자",
+      "stage": "단계",
+      "company": "회사",
+      "lastActivity": "마지막 활동",
+      "open": "{provider}에서 열기",
+      "refresh": "새로고침",
+      "updated": "{when} 업데이트됨",
+      "notRead": "아직 읽지 않음",
+      "missing": "이 레코드는 더 이상 {provider}에 없습니다. 마지막으로 읽은 정보입니다.",
+      "refused": "선택한 일부 필드를 읽을 수 없습니다.",
+      "unreachable": "{provider}가 응답하지 않았습니다. 마지막으로 읽은 정보입니다.",
+      "slow": "평소보다 오래 걸리고 있습니다. 나중에 새로고침하세요.",
+      "notLinked": "{provider} 레코드와 연결되지 않았습니다.",
+      "add": "{provider}에 추가",
+      "addHint": "먼저 이 사람을 찾아보고, 없을 때만 추가합니다.",
+      "adding": "추가하는 중…",
+      "noPhone": "전화번호가 있는 연락처만 추가할 수 있습니다.",
+      "failed": "추가되지 않음: {reason}",
+      "notFound": "보낸 것으로 표시되었지만 {provider}에서 이 사람을 찾지 못했습니다.",
+      "tryAgain": "다시 시도",
+      "unknown": "전달되었는지 확실하지 않습니다. 관리자가 검토 필요에서 확인해야 합니다.",
+      "attention": "{provider}에 다시 로그인해야 합니다. 관리자에게 다시 연결을 요청하세요.",
+      "failedToast": "실패했습니다. 다시 시도하세요."
+    },
+    "display": {
+      "row": "채팅 옆 필드",
+      "rowCount": "{count, plural, =0 {기본 정보만} other {추가 필드 #개}}",
+      "title": "채팅 옆 필드",
+      "text": "채팅 옆과 연락처 페이지에 표시할 {provider} 필드를 최대 {max}개까지 선택하세요. 이 워크스페이스의 모든 사람이 볼 수 있습니다.",
+      "search": "필드 검색",
+      "count": "{count} / {max}",
+      "noMatch": "일치하는 필드가 없습니다.",
+      "missing": "더 이상 사용할 수 없는 필드",
+      "save": "저장",
+      "saved": "필드를 저장했습니다.",
+      "choiceNote": "선택 필드는 {provider}에 저장된 값을 표시하며, 그곳에서 보이는 텍스트와 다를 수 있습니다."
     }
   }
 }

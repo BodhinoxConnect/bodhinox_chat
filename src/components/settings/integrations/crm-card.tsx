@@ -21,6 +21,7 @@ import {
   CRM_ERROR_CODES, CRM_PROVIDER_AUTH, CRM_PROVIDER_NAMES, isCrmProvider, type CrmErrorCode, type CrmProviderDto,
 } from '@/lib/integrations/crm/providers';
 import { SettingsBlock, SettingsGroup, SettingsSwitchRow } from '../settings-row';
+import { CrmDisplayFieldsSheet } from './crm-display-fields';
 import { CrmFieldMapSheet } from './crm-field-map';
 import { CrmKeyForm } from './crm-key-form';
 import { CrmSyncLogSheet } from './crm-sync-log';
@@ -70,12 +71,13 @@ export function CrmCard({ providers, canEdit, onChanged }: { providers: CrmProvi
 
 function CrmProviderGroup({ entry, canEdit, onChanged }: { entry: CrmProviderDto; canEdit: boolean; onChanged: () => void }) {
   const t = useTranslations('Crm.card');
+  const tDisplay = useTranslations('Crm.display');
   const locale = useLocale();
   const { timeZone } = useWorkspaceTime();
   const confirm = useConfirm();
   const errorText = useCrmErrorText();
   const [busy, setBusy] = useState(false);
-  const [sheet, setSheet] = useState<'fields' | 'log' | null>(null);
+  const [sheet, setSheet] = useState<'fields' | 'display' | 'log' | null>(null);
   const { connection, available } = entry;
   const provider = CRM_PROVIDER_NAMES[entry.provider];
   const url = `/api/integrations/crm/${entry.provider}`;
@@ -142,8 +144,12 @@ function CrmProviderGroup({ entry, canEdit, onChanged }: { entry: CrmProviderDto
           <SettingsSwitchRow title={t('push')} description={t('pushText')}
             control={<Switch checked={settings.push_new_contacts} disabled={busy} onCheckedChange={(on) => void setPush(on)} aria-label={t('push')} />} />
           {available && !invalid && <GroupedListRow title={t('chooseFields')} subtitle={t('fieldsCount', { count: settings.field_map.length })} chevron onClick={() => setSheet('fields')} />}
+          {available && !invalid && <GroupedListRow title={tDisplay('row')} subtitle={tDisplay('rowCount', { count: settings.display_fields.length })} chevron
+            onClick={() => setSheet('display')} />}
           <GroupedListRow title={t('viewLog')} chevron onClick={() => setSheet('log')} />
           <CrmFieldMapSheet provider={entry.provider} saved={settings.field_map} open={sheet === 'fields'} onClose={() => setSheet(null)}
+            onSaved={() => { setSheet(null); onChanged(); }} />
+          <CrmDisplayFieldsSheet provider={entry.provider} saved={settings.display_fields} open={sheet === 'display'} onClose={() => setSheet(null)}
             onSaved={() => { setSheet(null); onChanged(); }} />
           <CrmSyncLogSheet provider={entry.provider} open={sheet === 'log'} onClose={() => setSheet(null)} />
         </>

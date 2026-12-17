@@ -75,6 +75,8 @@ export const EXPORT_DOMAINS = [
   { file: 'web_widgets', table: 'web_widgets', key: ['id'] },
   { file: 'web_visitors', table: 'web_visitors', key: ['id'] },
   { file: 'web_chat_sessions', table: 'web_chat_sessions', key: ['id'] },
+  // v2.1-h: which CRM record is which contact, with the copied fields. The connection itself holds credentials and stays out.
+  { file: 'crm_record_links', table: 'crm_record_links', key: ['id'] },
 ] as const satisfies readonly { file: string; table: string; key: readonly string[] }[];
 
 /**

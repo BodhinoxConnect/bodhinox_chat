@@ -72,14 +72,16 @@ export interface CrmAdapter {
   /** auth = the sign-in is no longer valid. Any other error = try again later. */
   refresh?(credentials: Record<string, string>): Promise<CrmGrant>;
   connectWithKeys?(input: unknown): Promise<CrmGrant>;
-  /** Fields an admin may fill: writable text and number ones. */
-  listFields(session: CrmSession): Promise<CrmField[]>;
+  /** 'map' (the default): fields an admin may fill, writable text and number ones. 'display': every field that may be shown beside the chat (v2.1-h). */
+  listFields(session: CrmSession, purpose?: 'map' | 'display'): Promise<CrmField[]>;
   /** 'possible': only numbers without a country code fit (phoneMatch), so it may be somebody else. The caller links nobody on that. */
   findByPhone(session: CrmSession, e164: string): Promise<CrmRecord | 'possible' | null>;
   findByEmail(session: CrmSession, email: string): Promise<CrmRecord | null>;
   createRecord(session: CrmSession, values: Record<string, string>): Promise<CrmRecord>;
   /** v2.1-h. Null when the record is gone. */
   getRecord(session: CrmSession, object: string, id: string, fields: string[]): Promise<Record<string, string | null> | null>;
+  /** v2.1-h. Turns the ids of a record's owner and stage into names. A part that is refused is null; every other problem is thrown. */
+  describeRecord?(session: CrmSession, object: string, values: Record<string, string | null>): Promise<{ owner?: string | null; stage?: string | null }>;
   /** v2.1-i. */
   addNote(session: CrmSession, object: string, id: string, note: { text: string; at: Date }): Promise<{ id: string }>;
   /** v2.1-j. */
