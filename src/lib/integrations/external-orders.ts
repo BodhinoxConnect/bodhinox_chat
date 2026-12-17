@@ -3,6 +3,7 @@ import { isCurrencyCode, parseMoney } from '@/lib/commerce/money';
 import { queueExternalReorderTx } from '@/lib/commerce/external-reorder';
 import type { OrderStatus } from '@/lib/commerce/order-format';
 import { emitDomainEvent } from '@/lib/events/emit';
+import { storeDate as date } from './store-date';
 import type { WooOrder } from './woocommerce/mapping';
 
 /**
@@ -113,14 +114,6 @@ function amount(value: unknown, currency: string): number | null {
 }
 
 const isNegative = (value: unknown) => str(value, 40)?.startsWith('-') ?? false;
-
-/** A store timestamp. `utc`: WooCommerce's *_gmt fields are UTC without saying so. */
-function date(value: unknown, utc = false): Date | null {
-  const text = str(value, 40);
-  if (!text) return null;
-  const at = new Date(utc && !/(Z|[+-]\d{2}:?\d{2})$/i.test(text) ? `${text.replace(' ', 'T')}Z` : text);
-  return Number.isNaN(at.getTime()) ? null : at;
-}
 
 const storeWord = (value: unknown): string | null => {
   const word = str(value, 41)?.toLowerCase() ?? '';

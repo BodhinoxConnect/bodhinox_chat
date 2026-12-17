@@ -12,7 +12,6 @@
  */
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { BROWSE_LIMITS, browseReminderEnabled } from './browse-reminder-config';
-import { marketingConsentRefusal } from './marketing-consent';
 import { enforceShopLimit } from './public-shop';
 import type { Customer } from './shop-customer';
 import { isUuid, StoreError } from './store-settings';
@@ -26,11 +25,6 @@ export const browseDay = (now: Date) => now.toISOString().slice(0, 10).replaceAl
 export const browseSubjectKey = (contactId: string, day: string) => `${contactId}:${day}`;
 export const browseJobKey = (subjectKey: string) => `browse:${subjectKey}`;
 export const browseIntentKey = (subjectKey: string) => `browse_reminder:${subjectKey}`;
-
-/** Why this contact may not get marketing, or null. Consent: an explicit WhatsApp opt-in, or an order placed with the offers box ticked. */
-export function browseConsentRefusal(contact: { blocked_at: Date | null; opted_out_at: Date | null; opted_in_at: Date | null }, orderOptIn: boolean): string | null {
-  return marketingConsentRefusal({ marketing_opt_in: contact.opted_in_at || orderOptIn ? true : null }, contact);
-}
 
 export const inBrowseCooldown = (lastAt: Date | null, now: Date) =>
   lastAt !== null && now.getTime() - lastAt.getTime() < BROWSE_LIMITS.cooldownDays * 86_400_000;

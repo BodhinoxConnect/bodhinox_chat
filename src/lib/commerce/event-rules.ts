@@ -84,6 +84,8 @@ export interface RecordCommerceEventInput {
    * Keys are snake_case, values scalars; nested values and extra keys are
    * dropped. For checkout_abandoned include `checkout_token`, and include the
    * same `checkout_token` on the order events of a completed checkout.
+   * `order_created_at` and `consent_at` (ISO, when known) date the marketing
+   * answer: the order's own time, and the store's date of the answer itself.
    */
   payload: Record<string, unknown>;
   /** International format with a leading +. */
@@ -229,6 +231,10 @@ export async function recordCommerceEvent(tx: TenantTransaction, input: RecordCo
     const [existing] = await tx.$queryRaw<{ id: string; status: CommerceEventStatus; reason: string | null; contact_id: string | null; scheduled_for: Date | null }[]>`
       SELECT id,status,reason,contact_id,scheduled_for FROM commerce_events WHERE account_id=${input.accountId}::uuid AND dedupe_key=${dedupeKey}`;
     if (!existing) throw new Error('Commerce event could not be recorded');
+    // The buyer took the yes back (say, unticked the box of a checkout already recorded). A later yes changes nothing.
+    if (input.marketingConsent === false) await tx.$executeRaw`UPDATE commerce_events SET marketing_consent=false,
+        payload=payload || jsonb_build_object('consent_at', ${payload.consent_at ?? new Date().toISOString()}::text)
+      WHERE id=${existing.id}::uuid AND account_id=${input.accountId}::uuid AND marketing_consent`;
     return { eventId: existing.id, duplicate: true, status: existing.status, reason: existing.reason, contactId: existing.contact_id, scheduledFor: existing.scheduled_for };
   }
   const eventId = inserted[0].id;

@@ -1,6 +1,7 @@
 import type { CommerceEventName, RecordCommerceEventInput } from '@/lib/commerce/event-rules';
 import { isCurrencyCode, parseMoney } from '@/lib/commerce/money';
 import { parseInternationalPhone } from '@/lib/whatsapp/phone-utils';
+import { earliestStoreTime, storeDate } from '../store-date';
 import { CART_TOKEN, WOO_PLUGIN_META } from './cart-config';
 
 /**
@@ -200,6 +201,9 @@ export function wooEventPayload(order: WooOrder, storeUrl: string, pluginMeta = 
     const total = wooTotalMinor(order.total, order.currency);
     if (total !== undefined) payload.total_minor = total;
   }
+  // When the buyer answered the marketing question, for contact-marketing-consent.ts.
+  const orderedAt = earliestStoreTime(storeDate(order.dateCreated, true));
+  if (orderedAt) payload.order_created_at = orderedAt;
   if (order.paymentMethodTitle) payload.payment_method = order.paymentMethodTitle;
   if (order.paymentUrl) payload.payment_url = order.paymentUrl;
   // A draft (the block checkout was only opened) is not an order yet, so it must not close the cart.

@@ -22,11 +22,12 @@ import { assertWhatsAppConversation, getNumberConfig, isNumberDisconnected, NoNu
 import { extractVariableIndices } from '@/lib/whatsapp/template-validators';
 import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity';
 import {
-  browseConsentRefusal, browseDay, browseIntentKey, browseJobKey, browseLookback, browseSubjectKey, BROWSE_NUDGE_KIND, inBrowseCooldown,
+  browseDay, browseIntentKey, browseJobKey, browseLookback, browseSubjectKey, BROWSE_NUDGE_KIND, inBrowseCooldown,
   loadBrowseSettingsTx, queueBrowseReminderTx,
 } from './browse-reminder';
 import { browseReminderEnabled, type NudgeStatus } from './browse-reminder-config';
 import { pickConversation, rejectedByProvider, windowOpen, type ContactRow } from './cart-followup-jobs';
+import { contactMarketingRefusalTx } from './contact-marketing-consent';
 import { followupBodyValues, loadTemplate, orderTemplateOutcome, worker, type TemplateRow } from './order-followup';
 import { PUBLIC_SHOP_PATH } from './shop-templates';
 import { linkMessageText } from './storefront';
@@ -80,9 +81,8 @@ function planBrowse(accountId: string, { contactId, key }: BrowseReminderPayload
     if (intent?.status === 'failed') return close('failed', 'provider_rejected');
     if (intent) return close('outcome_unknown', 'uncertain');
 
-    const [contact] = await tx.$queryRaw<(ContactRow & { opted_in_at: Date | null; order_opt_in: boolean })[]>`
-      SELECT c.id::text AS id, c.name, c.phone, c.wa_user_id, c.blocked_at, c.opted_out_at, c.opted_in_at,
-        EXISTS (SELECT 1 FROM orders o WHERE o.account_id=c.account_id AND o.contact_id=c.id AND o.marketing_opt_in) AS order_opt_in
+    const [contact] = await tx.$queryRaw<ContactRow[]>`
+      SELECT c.id::text AS id, c.name, c.phone, c.wa_user_id, c.blocked_at, c.opted_out_at
       FROM contacts c WHERE c.account_id=${accountId}::uuid AND c.id=${contactId}::uuid`;
     if (!contact) return none;
     const skip = async (reason: string): Promise<Plan> => {
@@ -124,7 +124,8 @@ function planBrowse(accountId: string, { contactId, key }: BrowseReminderPayload
     if (buying.ordered) return skip('order_placed');
     if (views.cart || buying.cart) return skip('has_cart');
 
-    const consent = browseConsentRefusal(contact, contact.order_opt_in);
+    // A yes must be a WhatsApp opt-in or the offers box of an order here; a newer no ends it, also one given to the store.
+    const consent = await contactMarketingRefusalTx(tx, accountId, contact, { storeYes: false });
     if (consent) return skip(consent);
     // The later of claim and settle: an admin's "Send again" can go out days after the claim.
     const [last] = await tx.$queryRaw<{ at: Date | null }[]>`

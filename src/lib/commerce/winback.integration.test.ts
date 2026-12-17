@@ -95,8 +95,8 @@ const nudge = (contactId: string, status: string, days: number, key: string = ra
   [account, contactId, key, status, new Date(Date.now() - days * DAY)]);
 const intentOf = async (orderId: string) => (await q<{ id: string }>('SELECT id FROM outbound_intents WHERE idempotency_key=$1',
   [`${account}:${winbackIntentKey(orderId)}`]))[0]?.id;
-const consentEvent = (contactId: string, consent: boolean, minutes: number) => q(`INSERT INTO commerce_events(account_id,source,event,dedupe_key,contact_id,marketing_consent,created_at)
-  VALUES($1,'shopify','order_created',$2,$3,$4,now() - make_interval(mins => $5))`, [account, randomUUID(), contactId, consent, minutes]);
+const consentEvent = (contactId: string, consent: boolean, minutes: number) => q(`INSERT INTO commerce_events(account_id,source,event,dedupe_key,contact_id,marketing_consent,created_at,payload)
+  SELECT $1,'shopify','order_created',$2,$3,$4,at,jsonb_build_object('order_created_at',at) FROM (SELECT now() - make_interval(mins => $5) AS at) t`, [account, randomUUID(), contactId, consent, minutes]);
 const sent = () => sends.text.mock.calls.length + sends.template.mock.calls.length;
 
 describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('win-back messages on PostgreSQL (v1.4-j)', { timeout: 120_000 }, () => {
@@ -294,6 +294,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('win-back messages on Postgr
       await optedIn(yesAgain, 1);
       await consentEvent(storeYes.contactId, true, 5);
       expect([await run(yesAgain.orderId), await run(storeYes.orderId)]).toEqual(['sent', 'sent']);
+
+      // An old yes order of the store ships only now: it does not beat the no given after it.
+      const shippedLate = await buyer(61, { optedIn: false, optIn: false });
+      await q(`INSERT INTO commerce_events(account_id,source,event,external_id,dedupe_key,contact_id,marketing_consent,payload)
+        VALUES($1,'shopify','order_fulfilled','1',$2,$3,true,$4)`, [account, randomUUID(), shippedLate.contactId,
+        { order_created_at: new Date(Date.now() - 90 * DAY).toISOString() }]);
+      expect(await run(shippedLate.orderId)).toBe('no_marketing_consent');
       expect(sent()).toBe(2);
     });
 

@@ -8,6 +8,7 @@ import { claimWebhookReceipt, markWebhookReceiptProcessed } from '@/lib/commerce
 import { MoneyError, isCurrencyCode, parseMoney } from '@/lib/commerce/money';
 import { emitOrderCreated, emitOrderPaid } from '@/lib/webhooks/commerce-events';
 import { externalOrdersEnabled, mapShopifyOrder, upsertExternalOrder } from '../external-orders';
+import { earliestStoreTime, storeDate } from '../store-date';
 import { isShopDomain } from './oauth';
 import { resolveShopifyStores, stopShopifyStore } from './store';
 
@@ -105,15 +106,19 @@ function consentState(value: unknown): boolean | null {
  * WhatsApp), then email consent, then the legacy accepts_marketing flags.
  * Null when the store reports nothing.
  */
-export function shopifyMarketingConsent(body: Json): boolean | null {
+export const shopifyMarketingConsent = (body: Json): boolean | null => shopifyMarketingAnswer(body).yes;
+
+/** The same answer with the date Shopify keeps for it (`at`), when it sends one. */
+function shopifyMarketingAnswer(body: Json): { yes: boolean | null; at: Date | null } {
   const customer = obj(body.customer);
-  const sms = consentState(customer?.sms_marketing_consent ?? body.sms_marketing_consent);
-  if (sms !== null) return sms;
-  const email = consentState(customer?.email_marketing_consent ?? body.email_marketing_consent);
-  if (email !== null) return email;
-  for (const flag of [customer?.accepts_marketing, body.buyer_accepts_marketing, body.accepts_marketing])
-    if (typeof flag === 'boolean') return flag;
-  return null;
+  for (const consent of [customer?.sms_marketing_consent ?? body.sms_marketing_consent, customer?.email_marketing_consent ?? body.email_marketing_consent]) {
+    const yes = consentState(consent);
+    if (yes !== null) return { yes, at: storeDate(obj(consent)?.consent_updated_at) };
+  }
+  if (typeof customer?.accepts_marketing === 'boolean') return { yes: customer.accepts_marketing, at: storeDate(customer.accepts_marketing_updated_at) };
+  for (const flag of [body.buyer_accepts_marketing, body.accepts_marketing])
+    if (typeof flag === 'boolean') return { yes: flag, at: null };
+  return { yes: null, at: null };
 }
 
 function firstPhone(body: Json): string | null {
@@ -172,7 +177,9 @@ export function mapShopifyEvent(topic: string, body: Json, shop: string, opts: {
   const lastName = str(customer?.last_name, 200) ?? str(billing?.last_name, 200) ?? str(shipping?.last_name, 200);
   const name = [firstName, lastName].filter(Boolean).join(' ') || null;
   const email = str(body.email ?? body.contact_email ?? customer?.email, 320);
-  const consent = shopifyMarketingConsent(body);
+  const answer = shopifyMarketingAnswer(body);
+  // Opt-in only: unknown consent counts as no for marketing.
+  const consent = opts.marketingOptInOnly ? answer.yes === true : answer.yes;
 
   const payload: Json = {
     shop_domain: shop,
@@ -181,6 +188,9 @@ export function mapShopifyEvent(topic: string, body: Json, shop: string, opts: {
     customer_email_key: customerEmailKey(shop, email),
     currency,
     item_count: itemCount(body),
+    // When the buyer answered, for contact-marketing-consent.ts. An imported order keeps its real date in processed_at.
+    order_created_at: earliestStoreTime(storeDate(body.created_at), storeDate(body.processed_at)),
+    consent_at: answer.at && earliestStoreTime(answer.at),
   };
   if (currency) {
     payload.total_minor = minor(body.total_price, currency);
@@ -195,6 +205,8 @@ export function mapShopifyEvent(topic: string, body: Json, shop: string, opts: {
     if (body.completed_at) return null;
     externalId = token;
     payload.checkout_token = token;
+    // The box can change until the order is placed: a no counts from this version of the checkout, not from when it was opened.
+    if (consent === false) payload.consent_at ??= earliestStoreTime(storeDate(body.updated_at) ?? new Date());
     payload.checkout_url = str(body.abandoned_checkout_url, 1000);
     dedupeKey = dedupe(shop, event, token);
   } else {
@@ -230,8 +242,7 @@ export function mapShopifyEvent(topic: string, body: Json, shop: string, opts: {
     phone,
     name,
     email,
-    // Opt-in only: unknown consent counts as no for marketing.
-    marketingConsent: opts.marketingOptInOnly ? consent === true : consent,
+    marketingConsent: consent,
   };
 }
 

@@ -136,7 +136,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WooCommerce carts from the 
   });
 
   it('records a consented cart once, refreshes it and ignores a replay', async () => {
-    const token = newToken(), phone = newPhone(), first = snapshot(token, phone);
+    const token = newToken(), phone = newPhone(), seen = now() - 900, first = snapshot(token, phone, { sent_at: seen });
     expect(await send(first)).toEqual({ status: 200, body: { status: 'received' } });
     expect((await send(first)).body).toEqual({ status: 'duplicate' });
     expect((await send(snapshot(token, phone, { total: '990.00' }))).body).toEqual({ status: 'updated' });
@@ -144,7 +144,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WooCommerce carts from the 
     expect((await send(snapshot(token, phone, { total: '1.00', sent_at: now() - 600 }))).status).toBe(200);
     const event = await eventOf(token);
     expect(event).toMatchObject({ source: 'woocommerce', event: 'checkout_abandoned', status: 'scheduled', reason: null, marketing_consent: true, dedupe_key: `woocommerce:${storeId}:cart:${token}` });
-    expect(event.payload).toMatchObject({ total_minor: 99000, checkout_token: token, first_item: 'Blue shirt', customer_name: 'Ravi K' });
+    expect(event.payload).toMatchObject({ total_minor: 99000, checkout_token: token, first_item: 'Blue shirt', customer_name: 'Ravi K',
+      // The yes counts from the first snapshot, however often the cart changes.
+      consent_at: new Date(seen * 1000).toISOString() });
     expect(JSON.stringify(event.payload)).not.toContain(phone);
     expect(await jobsOf(event.id)).toHaveLength(1);
     expect(await contactsOf(phone)).toBe(1);
@@ -170,7 +172,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WooCommerce carts from the 
       await send(snapshot(token, phone));
       expect((await send(snapshot(token, phone, over))).body).toEqual({ status: 'stopped' });
       const event = await eventOf(token);
-      expect(event).toMatchObject({ status: 'skipped', reason });
+      // An unticked box also ends the yes for win-back and the other marketing messages.
+      expect(event).toMatchObject({ status: 'skipped', reason, marketing_consent: reason !== 'no_marketing_consent' });
       await quiet(event.id);
       await handleCommerceEventJob(accountA, { eventId: event.id });
     }
