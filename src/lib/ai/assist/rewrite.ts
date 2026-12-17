@@ -8,14 +8,18 @@
 //
 // Links, addresses and long numbers are replaced by [[K1]]-style markers before the call and put back
 // after it. So the provider never sees them, the redaction in runAiTask cannot damage them, and the model
-// cannot change them: every marker must come back exactly once. A rewrite that adds a link, an address or
-// a number is refused. Draft and output text are never logged.
+// cannot change them: every marker must come back exactly once. Shorter numbers stay readable (the model
+// needs them for "1 bag" and "2 bags"), so all numbers must come back in the draft's order. A rewrite that
+// adds or extends a link or an address is refused. An order, payment or refund status may stay when the
+// member typed it, but the model may not add one; a draft with a medical statement is refused before the
+// call. Draft and output text are never logged.
 
 import { z } from 'zod';
 import { can } from '@/lib/auth/permissions';
 import { withTenant } from '@/lib/db/tenant';
 import { defuseUntrustedText } from '../agent-profile';
 import { loadTranscript } from '../context-providers/conversation';
+import { checkOutputClaims, CLAIM_CATEGORIES, isStatusClaim } from '../safety/claims';
 import { redactForProvider } from '../safety/redact';
 import { isAiFeatureAvailable, readAiSettings } from '../settings';
 import { runAiTask } from '../task';
@@ -54,6 +58,7 @@ export function rewriteSystem(action: RewriteAction, style?: string): string {
     styled ? 'Rewrite the staff draft in the style described below.' : TASKS[action],
     'Write in the same language and script as the draft.',
     'Keep the meaning, names, numbers, prices, dates and line breaks.',
+    'Write numbers as digits, in the same order as in the draft.',
     'Do not add or remove information, greetings, links or offers. Do not answer the draft.',
     'Markers such as [[K1]] stand for links and numbers: keep every marker exactly once and unchanged.',
     ...(styled ? [
@@ -92,9 +97,19 @@ export function restoreKept(text: string, kept: readonly string[]): string {
   return text.replace(MARKER, (marker, n: string) => kept[Number(n) - 1] ?? marker);
 }
 
-const numbers = (text: string) => text.match(/\p{Nd}+/gu) ?? [];
-// Scheme-less hosts ("shop.example") and @names: WhatsApp and Instagram make both tappable.
-const tappable = (text: string) => (text.match(/[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}|@[\w.]*\w/gi) ?? []).map((s) => s.toLowerCase());
+const NUMBER_ONLY = /^\+?\p{Nd}[\p{Nd} \t().,-]*$/u;
+/** The numbers in order: digit runs as they are, a masked number as its marker (masked links are skipped). */
+const numbers = (text: string, kept: readonly string[]) =>
+  [...text.matchAll(/\[\[K(\d+)\]\]|\p{Nd}+/gu)].filter((m) => !m[1] || NUMBER_ONLY.test(kept[Number(m[1]) - 1] ?? '')).map((m) => m[0]).join(' ');
+
+// What WhatsApp and Instagram make tappable: links, addresses, @names and scheme-less hosts with whatever follows them.
+const TAPPABLE = new RegExp([
+  String.raw`(?:https?:\/\/|www\.)[^\s<>"']+`,
+  String.raw`[\p{L}\p{N}._%+-]+@[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*`,
+  String.raw`@[\w.]*\w`,
+  String.raw`[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:[\/:?#][^\s<>"']*)?`,
+].join('|'), 'giu');
+const tappable = (text: string) => (text.match(TAPPABLE) ?? []).map((s) => s.replace(/[.,;:!?)\]*_~]+$/, '').toLowerCase());
 
 /** Why this rewrite is refused ([] when it is safe). `output` still has its markers. */
 export function rewriteGuard(masked: string, kept: readonly string[], output: string, guardFlags: readonly string[]): string[] {
@@ -102,11 +117,10 @@ export function rewriteGuard(masked: string, kept: readonly string[], output: st
   const seen = [...output.matchAll(MARKER)].map((m) => Number(m[1])).sort((a, b) => a - b);
   const rest = output.replace(MARKER, ' ');
   if (seen.length !== kept.length || seen.some((n, i) => n !== i + 1) || MARKER_LIKE.test(rest)) problems.push('rewrite_marker_mismatch');
-  const source = masked.replace(MARKER, ' ');
-  const known = new Set(numbers(source));
-  if (numbers(rest).some((n) => !known.has(n))) problems.push('rewrite_added_number');
-  const hosts = new Set(tappable(source));
-  if (guardFlags.includes('url_stripped') || tappable(rest).some((h) => !hosts.has(h))) problems.push('rewrite_added_link');
+  if (numbers(output, kept) !== numbers(masked, kept)) problems.push('rewrite_changed_number');
+  // Compared with the kept texts back in place, so text glued to a marker ("[[K1]]/login") counts as a new link.
+  const links = new Set(tappable(restoreKept(masked, kept)));
+  if (guardFlags.includes('url_stripped') || tappable(restoreKept(output, kept)).some((l) => !links.has(l))) problems.push('rewrite_added_link');
   if (guardFlags.includes('pii_redacted')) problems.push('rewrite_redacted');
   return problems;
 }
@@ -134,6 +148,12 @@ export async function rewriteDraft(
   // Personal data the markers missed would come back as "[phone]": refused before a paid call.
   if (redactForProvider(mask.masked).redacted) return fail('guard_blocked', ['rewrite_redacted']);
 
+  // What the member states themselves. Both forms are read: a marker can hide a dose or shorten a sentence.
+  const stated = [...checkOutputClaims(draft).categories, ...checkOutputClaims(mask.masked).categories];
+  if (!stated.every(isStatusClaim)) return fail('guard_blocked', ['rewrite_claim_in_draft']);
+  // A misspelled status ("has been shiped") is only recognised once it is corrected, so Fix grammar may show any status.
+  const allowedClaims = action === 'grammar' ? CLAIM_CATEGORIES.filter(isStatusClaim) : stated;
+
   const result = await runAiTask({
     accountId: member.accountId, userId: member.userId, role: member.role, feature: 'rewrite',
     promptVersion: REWRITE_PROMPT_VERSION, system: rewriteSystem(action, prep.style), schema: rewriteSchema,
@@ -141,12 +161,16 @@ export async function rewriteDraft(
     untrusted: [{ source: 'crm', text: mask.masked, label: 'staff draft to rewrite' }],
     // The draft's own links are markers, so any link in the output was added by the model.
     allowedUrls: [],
+    allowedClaims,
   });
   if (!result.ok) return fail(result.reason, result.guardFlags);
   const output = (result.value as z.infer<typeof rewriteSchema>).text.trim();
   const problems = rewriteGuard(mask.masked, mask.kept, output, result.guardFlags);
+  const text = restoreKept(output, mask.kept);
+  // runAiTask read the markers; with the numbers back in place the text may state a dose.
+  if (checkOutputClaims(text).categories.some((c) => !allowedClaims.includes(c))) problems.push('rewrite_added_claim');
   if (problems.length || !output) return fail('guard_blocked', [...result.guardFlags, ...problems]);
-  return { ok: true, text: restoreKept(output, mask.kept), guardFlags: result.guardFlags };
+  return { ok: true, text, guardFlags: result.guardFlags };
 }
 
 /** What Polish offers this member now (no provider call, and no query while the deployment switch is off). */

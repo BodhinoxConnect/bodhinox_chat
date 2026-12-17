@@ -22544,6 +22544,7 @@
       "needText": "Write a message first.",
       "tooLong": "Polish works with up to {max} characters.",
       "blocked": "This could not be polished safely. Your text was not changed.",
+      "medical": "Polish cannot rewrite health advice such as a diagnosis, a treatment or a dose. Your text was not changed.",
       "failed": "Polish did not work. Try again.",
       "dictate": "Dictate",
       "dictateStop": "Stop dictating",

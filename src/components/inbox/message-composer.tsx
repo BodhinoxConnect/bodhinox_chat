@@ -449,7 +449,7 @@ export function MessageComposer({
     setText(next);
     requestAnimationFrame(() => { adjustHeight(); textareaRef.current?.focus(); });
   }, [adjustHeight]);
-  const rewrite = useAiRewrite({ conversationId, enabled: !readOnly, draft: text, onDraft: replaceDraft });
+  const rewrite = useAiRewrite({ conversationId, offer: translate.rewrite, draft: text, onDraft: replaceDraft });
   const assistInMenu = translate.available || rewrite.available;
 
   const handleSend = useCallback(async () => {

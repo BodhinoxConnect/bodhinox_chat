@@ -195,13 +195,17 @@ export async function writeAiSettings(
   return readAiSettings(tx, ctx.accountId);
 }
 
-/** The patch in `body`, or null when anything in it is invalid or nothing is set. */
+/**
+ * The patch in `body`, or null when anything in it is invalid or nothing is set. While AI_REWRITE_ENABLED is
+ * off the Polish keys are ignored like any unknown key, so a workspace cannot be set up before the switch is on.
+ */
 export function parseSettingsPatch(body: unknown): AiSettingsPatch | null {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
   const input = body as Record<string, unknown>;
   const patch: AiSettingsPatch = {};
+  const polish = aiRewriteEnabled();
   for (const key of AI_TOGGLE_KEYS) {
-    if (!(key in input)) continue;
+    if (!(key in input) || (key === 'rewrite_enabled' && !polish)) continue;
     if (typeof input[key] !== 'boolean') return null;
     patch[key] = input[key] as boolean;
   }
@@ -220,7 +224,7 @@ export function parseSettingsPatch(body: unknown): AiSettingsPatch | null {
     if (!parsed.ok) return null;
     patch.holding_message = parsed.value;
   }
-  if ('rewrite_brand_tone' in input) {
+  if (polish && 'rewrite_brand_tone' in input) {
     const parsed = parseBrandTone(input.rewrite_brand_tone);
     if (!parsed.ok) return null;
     patch.rewrite_brand_tone = parsed.value;

@@ -22544,6 +22544,7 @@
       "needText": "Escreva uma mensagem primeiro.",
       "tooLong": "É possível aprimorar até {max} caracteres.",
       "blocked": "Não foi possível aprimorar com segurança. Seu texto não mudou.",
+      "medical": "Não é possível aprimorar orientações de saúde, como diagnóstico, tratamento ou dose. Seu texto não mudou.",
       "failed": "Não foi possível aprimorar o texto. Tente de novo.",
       "dictate": "Ditar",
       "dictateStop": "Parar de ditar",

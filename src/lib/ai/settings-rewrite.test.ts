@@ -4,6 +4,7 @@ import type { TenantTransaction } from '@/lib/db/tenant';
 
 vi.mock('@/lib/auth/permissions', () => ({ can: async () => true }));
 
+import { REWRITE_MAX_CHARS } from './assist/rewrite-rules';
 import { FEATURE_BUDGETS } from './feature-budgets';
 import { DEFAULT_AI_SETTINGS, FEATURE_PERMISSION, isAiFeatureAvailable, parseSettingsPatch, writeAiSettings } from './settings';
 import { featureOf } from './usage-summary';
@@ -26,7 +27,14 @@ beforeEach(() => { vi.stubEnv('AI_ENABLED', ''); });
 afterEach(() => { vi.unstubAllEnvs(); });
 
 describe('Polish settings', () => {
+  it('cannot be saved while the deployment switch is off', () => {
+    vi.stubEnv('AI_REWRITE_ENABLED', '');
+    expect(parseSettingsPatch({ rewrite_enabled: true, rewrite_brand_tone: 'Warm' })).toBeNull();
+    expect(parseSettingsPatch({ summaries_enabled: true, rewrite_enabled: true, rewrite_brand_tone: 5 })).toEqual({ summaries_enabled: true });
+  });
+
   it('are off by default and accept the switch and the tone', () => {
+    vi.stubEnv('AI_REWRITE_ENABLED', 'true');
     expect(DEFAULT_AI_SETTINGS).toMatchObject({ rewrite_enabled: false, rewrite_brand_tone: null });
     expect(parseSettingsPatch({ rewrite_enabled: true, rewrite_brand_tone: ' Warm ' })).toEqual({ rewrite_enabled: true, rewrite_brand_tone: 'Warm' });
     expect(parseSettingsPatch({ rewrite_brand_tone: '' })).toEqual({ rewrite_brand_tone: null });
@@ -65,6 +73,8 @@ describe('Polish availability', () => {
   it('is an agent feature that counts under helpers, with no conversation text in its budget', () => {
     expect(FEATURE_PERMISSION.rewrite).toBe('ai.assist');
     expect(featureOf('rewrite')).toBe('helpers');
-    expect(FEATURE_BUDGETS.rewrite).toEqual({ maxInputChars: 4500, maxOutputTokens: 1500, contextMessages: 0 });
+    expect(FEATURE_BUDGETS.rewrite).toEqual({ maxInputChars: 4500, maxOutputTokens: 3000, contextMessages: 0 });
+    // A full-length Indic draft (one token or more per character) and its JSON wrapper must fit.
+    expect(FEATURE_BUDGETS.rewrite.maxOutputTokens).toBeGreaterThanOrEqual(1.5 * REWRITE_MAX_CHARS);
   });
 });

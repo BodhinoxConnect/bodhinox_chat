@@ -22544,6 +22544,7 @@
       "needText": "Escribe primero un mensaje.",
       "tooLong": "Se pueden pulir hasta {max} caracteres.",
       "blocked": "No se pudo pulir de forma segura. Tu texto no cambió.",
+      "medical": "No se pueden pulir consejos de salud, como un diagnóstico, un tratamiento o una dosis. Tu texto no cambió.",
       "failed": "No se pudo pulir el texto. Inténtalo de nuevo.",
       "dictate": "Dictar",
       "dictateStop": "Dejar de dictar",

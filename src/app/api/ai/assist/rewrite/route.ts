@@ -1,30 +1,18 @@
-// GET  /api/ai/assist/rewrite (agents and above, 'ai.assist') — what Polish offers this member now:
-//   200 { ok, reason, dictation, brand_tone, prompts: [{ id, label }] }. No provider call.
 // POST /api/ai/assist/rewrite (agents and above, 'ai.assist', rate limited)
 //   { conversationId, action, text (1-2000 characters), promptId (with action 'custom' only) } — the
 //   member's draft rewritten. 200 { ok: true, text, guardFlags } or 200 { ok: false, reason }
 //   (AiFallback.<reason>); 404 when the conversation or the saved prompt is not the caller's; 400 bad input.
 // Behind AI_REWRITE_ENABLED (off: ok false, 'deployment_off') and the workspace switch.
+// What Polish offers a member comes with GET /api/ai/assist/translate.
 // Nothing is sent or stored; the member checks the text in the composer and presses Send.
 // Session and CSRF are enforced by the proxy.
 
 import { NextResponse } from 'next/server';
 import { toErrorResponse } from '@/lib/auth/account';
 import { assistCaller, failureResponse, invalidRequest, NO_STORE, UUID } from '@/lib/ai/assist/http';
-import { rewriteAvailability, rewriteDraft } from '@/lib/ai/assist/rewrite';
+import { rewriteDraft } from '@/lib/ai/assist/rewrite';
 import { aiRewriteEnabled } from '@/lib/ai/assist/rewrite-flag';
 import { REWRITE_ACTIONS, REWRITE_MAX_CHARS, type RewriteAction } from '@/lib/ai/assist/rewrite-rules';
-
-export async function GET() {
-  try {
-    const caller = await assistCaller({ rateLimited: false });
-    if ('response' in caller) return caller.response;
-    const { ctx } = caller;
-    return NextResponse.json(await rewriteAvailability({ accountId: ctx.accountId, userId: ctx.userId, role: ctx.role }), { headers: NO_STORE });
-  } catch (error) {
-    return toErrorResponse(error);
-  }
-}
 
 export async function POST(request: Request) {
   try {

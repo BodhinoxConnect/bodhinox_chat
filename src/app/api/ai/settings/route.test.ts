@@ -110,6 +110,14 @@ describe('PUT /api/ai/settings', () => {
     expect(h.writeAiSettings).not.toHaveBeenCalled()
   })
 
+  it('ignores the Polish keys while AI_REWRITE_ENABLED is off', async () => {
+    vi.stubEnv('AI_REWRITE_ENABLED', '')
+    expect((await put({ rewrite_enabled: true, rewrite_brand_tone: 'Warm' })).status).toBe(400)
+    expect(h.writeAiSettings).not.toHaveBeenCalled()
+    await put({ insights_enabled: true, rewrite_enabled: true })
+    expect(h.writeAiSettings.mock.calls[0][2]).toEqual({ insights_enabled: true })
+  })
+
   it('needs ai.settings and respects the rate limit', async () => {
     h.requirePermission.mockRejectedValueOnce(Object.assign(new Error('restricted'), { status: 403 }))
     expect((await put({ insights_enabled: true })).status).toBe(403)

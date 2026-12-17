@@ -91,15 +91,32 @@ describe('rewriteGuard', () => {
     ['a repeated marker', 'Hello [[K1]] [[K1]] [[K2]]', 'rewrite_marker_mismatch'],
     ['an unknown marker', 'Hello [[K1]] [[K3]]', 'rewrite_marker_mismatch'],
     ['a damaged marker', 'Hello [[K1]] [[K2]] [[ K1', 'rewrite_marker_mismatch'],
-    ['an added number', '5 bags at [[K1]] for [[K2]]', 'rewrite_added_number'],
+    ['an added number', '2 bags at [[K1]] for [[K2]], 5 left', 'rewrite_changed_number'],
+    ['a changed number', '5 bags at [[K1]] for [[K2]]', 'rewrite_changed_number'],
+    ['a dropped number', 'Bags at [[K1]] for [[K2]]', 'rewrite_changed_number'],
+    ['a short number swapped with a long one', '[[K2]] bags at [[K1]] for 2', 'rewrite_changed_number'],
+    ['a path on a bare host', '2 bags at [[K1]] for [[K2]] from shop.example/login', 'rewrite_added_link'],
+    ['a path on a bare host from a marker', '2 bags from shop.example/[[K2]] [[K1]]', 'rewrite_added_link'],
+    ['a longer kept link', '2 bags at [[K1]]/login for [[K2]]', 'rewrite_added_link'],
+    ['a host glued before a kept link', '2 bags at evil.example/[[K1]] for [[K2]]', 'rewrite_added_link'],
     ['an added host', 'Hello [[K1]] [[K2]] evil.example', 'rewrite_added_link'],
     ['an added address', 'Hello [[K1]] [[K2]] @evil_shop', 'rewrite_added_link'],
   ])('refuses %s', (_name, output, problem) => {
     expect(guard(output)).toContain(problem);
   });
+  it.each([
+    ['2 for 150', '150 for 2'], ['Meeting 10:30 to 11:45', 'Meeting 11:30 to 10:45'], ['1234 for 5678', '[[K2]] for [[K1]]'],
+  ])('refuses the numbers of %j swapped to %j', (draft, output) => {
+    const mask = maskKept(draft)!;
+    expect(rewriteGuard(mask.masked, mask.kept, output, [])).toEqual(['rewrite_changed_number']);
+    expect(rewriteGuard(mask.masked, mask.kept, mask.masked, [])).toEqual([]);
+  });
+  it('lets a kept link move and take punctuation or bold around it', () => {
+    expect(guard('Open *[[K1]]*. From Shop.example: 2 bags for [[K2]]!')).toEqual([]);
+  });
   it('refuses a link or personal data that runAiTask reported', () => {
-    expect(guard('Hello [[K1]] [[K2]]', ['url_stripped'])).toEqual(['rewrite_added_link']);
-    expect(guard('Hello [[K1]] [[K2]]', ['pii_redacted'])).toEqual(['rewrite_redacted']);
+    expect(guard('2 [[K1]] [[K2]]', ['url_stripped'])).toEqual(['rewrite_added_link']);
+    expect(guard('2 [[K1]] [[K2]]', ['pii_redacted'])).toEqual(['rewrite_redacted']);
   });
 });
 
@@ -137,6 +154,31 @@ describe('rewriteDraft', () => {
     expect(h.runAiTask.mock.calls[0][0].system).toContain('Warm and direct');
     expect(h.runAiTask.mock.calls[1][0].system).toContain('As a payment reminder');
     expect(h.prompts).toHaveBeenCalledWith({}, member.accountId);
+  });
+
+  it.each([
+    ['Your order has been shiped. Thank you!', 'Your order has been shipped. Thank you!', 'order_shipped'],
+    ['We have received your payment, thanks', 'Thank you! We have received your payment.', 'payment_confirmed'],
+    ['Your refund has been processed', 'Your refund has been processed.', 'refund_processed'],
+  ])('keeps a status the member typed: %j', async (draft, output) => {
+    answer(output);
+    expect(await rewriteDraft(member, CONV, 'grammar', draft)).toMatchObject({ ok: true, text: output });
+  });
+
+  it('tells runAiTask which statuses the member typed, and refuses one the model added', async () => {
+    answer('Your payment has been received and your order has been shipped.');
+    expect(await rewriteDraft(member, CONV, 'friendlier', 'your payment has been received'))
+      .toEqual({ ok: false, reason: 'guard_blocked', guardFlags: ['rewrite_added_claim'] });
+    expect(new Set(h.runAiTask.mock.calls[0][0].allowedClaims)).toEqual(new Set(['payment_confirmed']));
+  });
+
+  it('refuses a medical statement in the draft before the model, and a dose that appears with the numbers back', async () => {
+    for (const draft of ['Take 500 mg twice daily', 'Take 1000 mg daily', 'You have an infection. Your order has been shipped.'])
+      expect(await rewriteDraft(member, CONV, 'grammar', draft)).toEqual({ ok: false, reason: 'guard_blocked', guardFlags: ['rewrite_claim_in_draft'] });
+    expect(h.runAiTask).not.toHaveBeenCalled();
+    // Also with Fix grammar, which may show any status.
+    answer('Take [[K1]] mg');
+    expect(await rewriteDraft(member, CONV, 'grammar', 'the 1000 mg bottle')).toMatchObject({ ok: false, guardFlags: ['rewrite_added_claim'] });
   });
 
   it('refuses an unsafe answer and passes a fallback on', async () => {

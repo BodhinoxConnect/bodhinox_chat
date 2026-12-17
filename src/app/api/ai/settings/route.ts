@@ -8,7 +8,8 @@
 //   { summaries_enabled, suggestions_enabled, assessment_enabled,
 //     insights_enabled: boolean, monthly_token_cap: positive integer | null,
 //     holding_message: string (1-300 characters, no placeholders) | null,
-//     rewrite_enabled: boolean, rewrite_brand_tone: string (1-300 characters) | null }.
+//     rewrite_enabled: boolean, rewrite_brand_tone: string (1-300 characters) | null }
+//   (the two rewrite keys are ignored while AI_REWRITE_ENABLED is off).
 //   Audited as 'ai.settings_updated'. Turning a feature on calls no provider:
 //   it still needs the deployment switch and a configured key. 200 (same shape
 //   as GET); 400 invalid. Session and CSRF are enforced by the proxy.

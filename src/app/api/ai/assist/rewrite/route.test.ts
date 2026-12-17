@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
-  requireRole: vi.fn(), requirePermission: vi.fn(), checkRateLimit: vi.fn(), rewriteDraft: vi.fn(), withTenant: vi.fn(),
+  requireRole: vi.fn(), requirePermission: vi.fn(), checkRateLimit: vi.fn(), rewriteDraft: vi.fn(), rewriteAvailability: vi.fn(), translateAvailability: vi.fn(), withTenant: vi.fn(),
   list: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn(),
 }));
 vi.mock('@/lib/auth/account', () => ({
@@ -13,13 +13,15 @@ vi.mock('@/lib/rate-limit', () => ({
   checkRateLimit: h.checkRateLimit, rateLimitResponse: () => new Response(null, { status: 429 }),
   RATE_LIMITS: { aiAssistUser: { u: 1 }, aiAssistAccount: { a: 1 }, adminAction: { adm: 1 } },
 }));
-vi.mock('@/lib/ai/assist/rewrite', async (original) => ({ ...(await original<typeof import('@/lib/ai/assist/rewrite')>()), rewriteDraft: h.rewriteDraft }));
+vi.mock('@/lib/ai/assist/rewrite', async (original) => ({ ...(await original<typeof import('@/lib/ai/assist/rewrite')>()), rewriteDraft: h.rewriteDraft, rewriteAvailability: h.rewriteAvailability }));
+vi.mock('@/lib/ai/assist/translate', () => ({ DRAFT_MAX_CHARS: 4000, translateAvailability: h.translateAvailability, translateDraft: vi.fn(), translateIncoming: vi.fn() }));
 vi.mock('@/lib/ai/assist/rewrite-prompts', () => ({
   listRewritePrompts: h.list, createRewritePrompt: h.create, updateRewritePrompt: h.update, deleteRewritePrompt: h.remove,
 }));
 vi.mock('@/lib/db/tenant', () => ({ withTenant: h.withTenant }));
 
-import { GET, POST } from './route';
+import { GET as offer } from '../translate/route';
+import { POST } from './route';
 import { GET as listPrompts, POST as addPrompt } from './prompts/route';
 import { DELETE as deletePrompt, PATCH as editPrompt } from './prompts/[id]/route';
 
@@ -39,6 +41,8 @@ beforeEach(() => {
   h.checkRateLimit.mockResolvedValue({ success: true });
   h.withTenant.mockImplementation(async (_c: unknown, fn: (tx: unknown) => unknown) => fn({}));
   h.rewriteDraft.mockResolvedValue({ ok: true, text: 'Hello', guardFlags: [] });
+  h.translateAvailability.mockResolvedValue({ ok: true, reason: null, language: 'en' });
+  h.rewriteAvailability.mockResolvedValue({ ok: true, reason: null, dictation: true, brand_tone: false, prompts: [] });
   h.list.mockResolvedValue([{ id: PROMPT, position: 0, ...input }]);
   h.create.mockResolvedValue({ ok: true, prompt: { id: PROMPT, position: 0, ...input } });
   h.update.mockResolvedValue({ id: PROMPT, position: 0, ...input });
@@ -87,11 +91,21 @@ describe('POST /api/ai/assist/rewrite', () => {
   });
 });
 
+describe('GET /api/ai/assist/translate', () => {
+  it('says what Polish offers the caller', async () => {
+    expect(await (await offer()).json()).toEqual({ ok: true, reason: null, language: 'en',
+      rewrite: { ok: true, reason: null, dictation: true, brand_tone: false, prompts: [] } });
+    expect(h.rewriteAvailability).toHaveBeenCalledWith(ctx);
+  });
+});
+
 describe('with AI_REWRITE_ENABLED off', () => {
   beforeEach(() => { vi.stubEnv('AI_REWRITE_ENABLED', ''); });
 
   it('offers nothing and calls nothing', async () => {
-    expect(await (await GET()).json()).toEqual({ ok: false, reason: 'deployment_off', dictation: false, brand_tone: false, prompts: [] });
+    // The translation answer is what it was before Polish.
+    expect(await (await offer()).json()).toEqual({ ok: true, reason: null, language: 'en' });
+    expect(h.rewriteAvailability).not.toHaveBeenCalled();
     const res = await POST(req(good));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: false, reason: 'deployment_off' });

@@ -2,8 +2,8 @@
 
 // Polish in the inbox composer (v1.3-g, AI page > Assistant features > Polish): rewrites the member's typed
 // message on request (grammar, shorter, simpler, friendlier, more formal, the brand tone, saved prompts) and
-// puts it back into the box, with Undo. POST /api/ai/assist/rewrite; what is offered comes from GET on the
-// same route. Nothing is sent here. Dictate adds speech to the draft through the browser (dictation.ts).
+// puts it back into the box, with Undo. POST /api/ai/assist/rewrite; what is offered comes with the
+// translation availability (ai-translate.tsx). Nothing is sent here. Dictate adds speech to the draft through the browser (dictation.ts).
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
@@ -57,28 +57,17 @@ export interface RewriteState extends RewriteOffer {
 }
 
 /** Polish for the open conversation. `onDraft` puts a text into the composer. */
-export function useAiRewrite({ conversationId, enabled, draft, onDraft }: {
-  conversationId: string; enabled: boolean; draft: string; onDraft: (text: string) => void;
+export function useAiRewrite({ conversationId, offer, draft, onDraft }: {
+  conversationId: string; offer: RewriteOffer; draft: string; onDraft: (text: string) => void;
 }): RewriteState {
   const t = useTranslations("AiStudio.rewrite");
   const tf = useTranslations("AiFallback");
   const ta = useTranslations("AiAssist");
-  const [offer, setOffer] = useState<RewriteOffer>(NO_REWRITE);
   const [busy, setBusy] = useState(false);
   const [last, setLast] = useState<{ conversationId: string; before: string; after: string } | null>(null);
   // What the composer holds now, read when an answer or an Undo arrives (the menu has closed by then).
   const box = useRef({ conversationId, text: draft, onDraft });
   useEffect(() => { box.current = { conversationId, text: draft, onDraft }; }, [conversationId, draft, onDraft]);
-
-  useEffect(() => {
-    if (!enabled) return;
-    let cancelled = false;
-    authFetch("/api/ai/assist/rewrite", { cache: "no-store" })
-      .then(async (res) => (res.ok ? parseOffer(await res.json()) : NO_REWRITE))
-      .catch(() => NO_REWRITE)
-      .then((value) => { if (!cancelled) setOffer(value); });
-    return () => { cancelled = true; };
-  }, [enabled]);
 
   const restore = useCallback((edit: { conversationId: string; before: string; after: string }) => {
     const outcome = settleRewrite({ conversationId: edit.conversationId, text: edit.after }, box.current);
@@ -99,7 +88,8 @@ export function useAiRewrite({ conversationId, enabled, draft, onDraft }: {
       if (outcome === "drop") return;
       if (!res.ok || data.ok !== true || typeof data.text !== "string") {
         const key = reasonKey(typeof data.reason === "string" ? data.reason : null);
-        toast.error(data.reason === "guard_blocked" ? t("blocked") : key.ns === "AiFallback" ? tf(key.key) : ta(key.key));
+        const medical = Array.isArray(data.guard_flags) && data.guard_flags.includes("rewrite_claim_in_draft");
+        toast.error(medical ? t("medical") : data.reason === "guard_blocked" ? t("blocked") : key.ns === "AiFallback" ? tf(key.key) : ta(key.key));
         return;
       }
       if (outcome === "changed") { toast.info(t("changed")); return; }
@@ -115,7 +105,7 @@ export function useAiRewrite({ conversationId, enabled, draft, onDraft }: {
   }, [restore, t, ta, tf]);
 
   return {
-    ...(enabled ? offer : NO_REWRITE),
+    ...offer,
     busy,
     canUndo: last !== null && last.conversationId === conversationId && last.after === draft,
     run,
