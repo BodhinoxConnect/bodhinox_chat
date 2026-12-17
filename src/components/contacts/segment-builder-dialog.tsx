@@ -31,15 +31,16 @@ import { chatSourceTrackingUiEnabled } from '@/lib/chat-links/config';
 import { previewSegment, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
 import type { AudienceCondition, AudienceFilter, AudienceMatch } from '@/lib/audience/filter';
 import { CAMPAIGN_OUTCOMES } from '@/lib/audience/outcomes';
+import { RFM_GROUPS } from '@/lib/commerce/rfm-groups';
 import type { CustomField, Tag } from '@/types';
 
 type Field = AudienceCondition['field'];
-const FIELDS: Field[] = ['tags', 'list', 'campaign', 'ad', 'chat_link', 'lead_form', 'custom_field', 'name', 'phone', 'email', 'company', 'created_at', 'opted_out', 'blocked', 'instagram', 'instagram_profile', 'instagram_followers', 'instagram_window', 'whatsapp', 'instagram_subscription', 'consent', 'shop_orders', 'shop_spend', 'shop_order_date', 'shop_bought'];
+const FIELDS: Field[] = ['tags', 'list', 'campaign', 'ad', 'chat_link', 'lead_form', 'custom_field', 'name', 'phone', 'email', 'company', 'created_at', 'opted_out', 'blocked', 'instagram', 'instagram_profile', 'instagram_followers', 'instagram_window', 'whatsapp', 'instagram_subscription', 'consent', 'shop_orders', 'shop_spend', 'shop_order_date', 'shop_bought', 'shop_rfm'];
 /** Stage 5 fields, labelled from the Contacts.filters namespace. */
 const STAGE5_FIELD_LABELS: Partial<Record<Field, string>> = { whatsapp: 'whatsappField', instagram_subscription: 'instagramSubscriptionField', consent: 'consentField' };
-/** The fields offered: "Consent on record" only while the v1.1-i switch is on, "Chat link" only while v1.3-j's is. */
-export const segmentFields = (consentV2: boolean, chatLinks = chatSourceTrackingUiEnabled()): Field[] =>
-  FIELDS.filter((f) => (consentV2 || f !== 'consent') && (chatLinks || f !== 'chat_link'));
+/** The fields offered: "Consent on record" only while the v1.1-i switch is on, "Chat link" only while v1.3-j's is, "Best customers" only while v1.4-i's is. */
+export const segmentFields = (consentV2: boolean, chatLinks = chatSourceTrackingUiEnabled(), rfm = false): Field[] =>
+  FIELDS.filter((f) => (consentV2 || f !== 'consent') && (chatLinks || f !== 'chat_link') && (rfm || f !== 'shop_rfm'));
 const CONSENT_KINDS = ['whatsapp_opt_in', 'sms', 'privacy'] as const;
 /** Same list as IG_SEGMENT_FACTS in lib/audience/filter (a server module, so not imported here). */
 const IG_SEGMENT_FACTS = ['follows_business', 'business_follows', 'is_verified'] as const;
@@ -68,6 +69,7 @@ function blank(field: Field): AudienceCondition {
     case 'shop_spend': return { field, op: 'at_least', value: 100000 };
     case 'shop_order_date': return { field, which: 'last', op: 'before', value: new Date().toISOString().slice(0, 10) };
     case 'shop_bought': return { field, op: 'bought', productId: '' };
+    case 'shop_rfm': return { field, op: 'in_any', groups: ['champions'] };
     default: return { field, op: 'contains', value: '' };
   }
 }
@@ -92,6 +94,7 @@ function complete(c: AudienceCondition): boolean {
   if (c.field === 'tags') return c.tagIds.length > 0;
   if (c.field === 'list') return c.listIds.length > 0;
   if (c.field === 'campaign') return c.broadcastId !== '';
+  if (c.field === 'shop_rfm') return c.groups.length > 0;
   if (c.field === 'custom_field' && !c.fieldId) return false;
   if (c.field === 'shop_bought') return Boolean(c.productId || c.categoryId);
   if ('value' in c && typeof c.value === 'string' && ['is', 'is_not', 'contains'].includes(c.op)) return c.value.trim().length > 0;
@@ -108,6 +111,7 @@ export function SegmentBuilderDialog({
   customFields,
   onSaved,
   initialConditions,
+  rfmOn = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -121,6 +125,8 @@ export function SegmentBuilderDialog({
   onSaved: (segment: SegmentSummary) => void;
   /** Prefill a new segment with these conditions (the Ads page's Retarget action); ignored when editing. */
   initialConditions?: AudienceCondition[];
+  /** Offer the automatic best-customer groups (v1.4-i): the segments overview says whether they are on. */
+  rfmOn?: boolean;
 }) {
   const t = useTranslations('Contacts.segments');
   const tf = useTranslations('Contacts.filters');
@@ -128,10 +134,11 @@ export function SegmentBuilderDialog({
   // v1.1-i: offered while its switch is on; a saved segment that already uses it keeps its label.
   const consentV2 = useConsentV2() || Boolean(segment?.filter.conditions.some((c) => c.field === 'consent'));
   const chatLinksOn = chatSourceTrackingUiEnabled() || Boolean(segment?.filter.conditions.some((c) => c.field === 'chat_link'));
-  const fieldOptions = useMemo(() => segmentFields(consentV2, chatLinksOn).map((f) => {
+  const rfmOffered = rfmOn || Boolean(segment?.filter.conditions.some((c) => c.field === 'shop_rfm'));
+  const fieldOptions = useMemo(() => segmentFields(consentV2, chatLinksOn, rfmOffered).map((f) => {
     const stage5 = STAGE5_FIELD_LABELS[f];
     return { value: f, label: stage5 ? tf(stage5) : t(`fields.${f}`) };
-  }), [t, tf, consentV2, chatLinksOn]);
+  }), [t, tf, consentV2, chatLinksOn, rfmOffered]);
   const [name, setName] = useState('');
   const [conditions, setConditions] = useState<AudienceCondition[]>([]);
   const [match, setMatch] = useState<AudienceMatch>('all');
@@ -286,6 +293,26 @@ export function SegmentBuilderDialog({
                         );
                       })}
                       {lists.length === 0 && <span className="text-xs text-muted-foreground">{t('noLists')}</span>}
+                    </div>
+                  </>
+                )}
+
+                {c.field === 'shop_rfm' && (
+                  <>
+                    <OptionSelect aria-label={t('operatorLabel')} className={OPTION_SELECT} value={c.op}
+                      onValueChange={(v) => update(index, { ...c, op: v as typeof c.op })}
+                      options={[{ value: 'in_any', label: t('ops.in_any') }, { value: 'in_none', label: t('ops.in_none') }]} />
+                    <div className="flex flex-wrap gap-1">
+                      {RFM_GROUPS.map((group) => {
+                        const on = c.groups.includes(group);
+                        return (
+                          <button key={group} type="button" aria-pressed={on}
+                            onClick={() => update(index, { ...c, groups: on ? c.groups.filter((g) => g !== group) : [...c.groups, group] })}
+                            className={`rounded-full border px-2 py-0.5 text-xs ${on ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground'}`}>
+                            {t(`rfm.groups.${group}`)}
+                          </button>
+                        );
+                      })}
                     </div>
                   </>
                 )}

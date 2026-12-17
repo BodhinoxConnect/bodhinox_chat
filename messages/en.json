@@ -1909,7 +1909,8 @@
         "shop_orders": "Shop orders",
         "shop_spend": "Shop spend",
         "shop_order_date": "Shop order date",
-        "shop_bought": "Shop purchase"
+        "shop_bought": "Shop purchase",
+        "shop_rfm": "Best customers"
       },
       "ops": {
         "has_any": "has any of",
@@ -1984,7 +1985,36 @@
       "shopProductOne": "a product",
       "shopCategoryOne": "a category",
       "olderProduct": "Another product",
-      "olderCategory": "Another category"
+      "olderCategory": "Another category",
+      "rfm": {
+        "title": "Best customers",
+        "updated": "Updated {date}",
+        "fixedMode": "Fewer than 50 buyers: fixed thresholds",
+        "notYet": "Groups are calculated overnight",
+        "sendable": "{count, number} can receive marketing",
+        "overlapNote": "Also counted in other groups",
+        "createSegment": "Create segment",
+        "groups": {
+          "champions": "Champions",
+          "loyal": "Loyal",
+          "new": "New",
+          "promising": "Promising",
+          "at_risk": "At risk",
+          "cant_lose": "Can't lose",
+          "lost": "Lost",
+          "big_spenders": "Big spenders"
+        },
+        "ideas": {
+          "champions": "They buy often and bought recently. Thank them and show new arrivals first.",
+          "loyal": "They come back regularly. Offer a reward or ask for a review.",
+          "new": "They just placed their first order. Welcome them and suggest what goes with it.",
+          "promising": "They bought not long ago. A small offer can bring the next order.",
+          "at_risk": "They used to buy more than once but have gone quiet. Remind them what they liked.",
+          "cant_lose": "They bought very often and stopped. Write to them personally with a strong offer.",
+          "lost": "They bought once, long ago. Try one win-back offer, then leave them in peace.",
+          "big_spenders": "They spend the most. Offer early access or a premium range instead of a discount."
+        }
+      }
     },
     "identity": {
       "title": "Channel identities",

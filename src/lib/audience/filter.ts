@@ -11,6 +11,8 @@ import type { TenantTransaction } from '@/lib/db/tenant';
 import { CAMPAIGN_OUTCOMES, OUTCOME_STATUSES } from './outcomes';
 import { requireFeature } from '@/lib/billing/entitlements';
 import { STANDARD_WINDOW_MS } from '@/lib/instagram/window';
+import { rfmSegmentsEnabled } from '@/lib/commerce/rfm-config';
+import { RFM_GROUPS } from '@/lib/commerce/rfm-groups';
 
 /** Boolean profile facts a segment can test; each maps to a fixed contact_channel_identities column. */
 export const IG_SEGMENT_FACTS = ['follows_business', 'business_follows', 'is_verified'] as const;
@@ -78,6 +80,8 @@ const condition = z.discriminatedUnion('field', [
   z.object({ field: z.literal('shop_order_date'), which: z.enum(['first', 'last']), op: z.enum(['before', 'after']), value: z.string().date() }).strict(),
   // A product or a category (exactly one of the two; a free gift does not count as bought).
   z.object({ field: z.literal('shop_bought'), op: z.enum(['bought', 'not_bought']), productId: uuid.optional(), categoryId: uuid.optional() }).strict(),
+  // v1.4-i: the automatic best-customer groups (RFM_SEGMENTS_ENABLED), as last scored by lib/commerce/rfm.
+  z.object({ field: z.literal('shop_rfm'), op: z.enum(['in_any', 'in_none']), groups: z.array(z.enum(RFM_GROUPS)).min(1).max(RFM_GROUPS.length) }).strict(),
 ]).superRefine((c, ctx) => {
   if (c.field === 'shop_bought' && (c.productId === undefined) === (c.categoryId === undefined))
     ctx.addIssue({ code: 'custom', message: 'Pick a product or a category' });
@@ -209,6 +213,18 @@ function compileCondition(accountId: string, c: AudienceCondition): Prisma.Sql {
         WHERE ${countedOrders(accountId)} AND ${target})`;
       return c.op === 'bought' ? bought : Prisma.sql`NOT ${bought}`;
     }
+    case 'shop_rfm': {
+      // Switched off, the groups are out of date: match nobody, for in_none too, so an audience never widens.
+      if (!rfmSegmentsEnabled()) return Prisma.sql`FALSE`;
+      const base = c.groups.filter((g) => g !== 'big_spenders');
+      const tests = [
+        ...(base.length ? [Prisma.sql`s.segment IN (${Prisma.join(base)})`] : []),
+        ...(c.groups.includes('big_spenders') ? [Prisma.sql`s.big_spender`] : []),
+      ];
+      const member = Prisma.sql`EXISTS(SELECT 1 FROM contact_purchase_stats s WHERE s.account_id=${accountId}::uuid AND s.contact_id=c.id
+        AND (${Prisma.join(tests, ' OR ')}))`;
+      return c.op === 'in_any' ? member : Prisma.sql`NOT ${member}`;
+    }
     case 'instagram_subscription': {
       if (c.op === 'unsubscribed') return Prisma.sql`c.instagram_opted_out_at IS NOT NULL`;
       return Prisma.sql`(c.instagram_opted_out_at IS NULL AND EXISTS(SELECT 1 FROM contact_channel_identities i
@@ -232,6 +248,8 @@ export function compileAudienceFilter(accountId: string, filter: AudienceFilter)
 
 /** Tags, lists, campaigns and custom fields named by the filter must belong to the account. */
 export async function assertFilterReferences(tx: TenantTransaction, accountId: string, filter: AudienceFilter): Promise<void> {
+  if (!rfmSegmentsEnabled() && filter.conditions.some((c) => c.field === 'shop_rfm'))
+    throw new AudienceFilterError('Best-customer groups are switched off');
   const tagIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'tags' ? c.tagIds : [])))];
   const listIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'list' ? c.listIds : [])))];
   const fieldIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'custom_field' ? [c.fieldId] : [])))];

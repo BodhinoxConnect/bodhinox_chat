@@ -5734,3 +5734,33 @@ model account_security_settings {
   updated_at DateTime @default(now()) @db.Timestamptz(6)
   updated_by String? @db.Uuid
 }
+
+/// v1.4-i: one buyer's recency, frequency and spend scores and group. Derived from orders, replaced nightly by the worker.
+model contact_purchase_stats {
+  account_id String @db.Uuid
+  contact_id String @db.Uuid
+  currency String
+  orders_count Int
+  net_minor BigInt
+  first_order_at DateTime @db.Timestamptz(6)
+  last_order_at DateTime @db.Timestamptz(6)
+  recency_score Int @db.SmallInt
+  frequency_score Int @db.SmallInt
+  monetary_score Int @db.SmallInt
+  segment String
+  big_spender Boolean @default(false)
+  computed_at DateTime @default(now()) @db.Timestamptz(6)
+  @@id([account_id, contact_id])
+  @@index([account_id, segment], map: "contact_purchase_stats_segment_idx")
+  @@index([account_id, computed_at], map: "contact_purchase_stats_computed_idx")
+}
+
+/// v1.4-i: the currency and cut points a workspace was last scored with; no row means the orders trigger queues nothing.
+model commerce_rfm_state {
+  account_id String @id @db.Uuid
+  currency String
+  buyers Int
+  mode String
+  cuts Json @db.JsonB
+  refreshed_at DateTime @db.Timestamptz(6)
+}

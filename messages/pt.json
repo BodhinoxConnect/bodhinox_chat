@@ -1909,7 +1909,8 @@
         "shop_orders": "Pedidos da loja",
         "shop_spend": "Gasto na loja",
         "shop_order_date": "Data do pedido na loja",
-        "shop_bought": "Compra na loja"
+        "shop_bought": "Compra na loja",
+        "shop_rfm": "Melhores clientes"
       },
       "ops": {
         "has_any": "tem alguma de",
@@ -1984,7 +1985,36 @@
       "shopProductOne": "um produto",
       "shopCategoryOne": "uma categoria",
       "olderProduct": "Outro produto",
-      "olderCategory": "Outra categoria"
+      "olderCategory": "Outra categoria",
+      "rfm": {
+        "title": "Melhores clientes",
+        "updated": "Atualizado em {date}",
+        "fixedMode": "Menos de 50 compradores: limites fixos",
+        "notYet": "Os grupos são calculados durante a noite",
+        "sendable": "{count, number} podem receber marketing",
+        "overlapNote": "Também contados em outros grupos",
+        "createSegment": "Criar segmento",
+        "groups": {
+          "champions": "Campeões",
+          "loyal": "Fiéis",
+          "new": "Novos",
+          "promising": "Promissores",
+          "at_risk": "Em risco",
+          "cant_lose": "Não pode perder",
+          "lost": "Perdidos",
+          "big_spenders": "Grandes compradores"
+        },
+        "ideas": {
+          "champions": "Compram com frequência e compraram há pouco. Agradeça e mostre as novidades primeiro.",
+          "loyal": "Voltam com regularidade. Ofereça uma recompensa ou peça uma avaliação.",
+          "new": "Acabaram de fazer o primeiro pedido. Dê as boas-vindas e sugira algo que combine.",
+          "promising": "Compraram há pouco tempo. Uma pequena oferta pode trazer o próximo pedido.",
+          "at_risk": "Compravam mais de uma vez, mas sumiram. Lembre do que eles gostaram.",
+          "cant_lose": "Compravam com muita frequência e pararam. Escreva de forma pessoal com uma boa oferta.",
+          "lost": "Compraram uma vez, há muito tempo. Tente uma oferta de retorno e depois não insista.",
+          "big_spenders": "São os que mais gastam. Ofereça acesso antecipado ou uma linha premium em vez de desconto."
+        }
+      }
     },
     "identity": {
       "title": "Identidades de canal",
