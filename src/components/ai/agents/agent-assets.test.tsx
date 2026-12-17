@@ -41,7 +41,7 @@ it('shows the section only when the deployment offers it, and the list only for 
 const asset = (over: Partial<AgentAssetView> = {}): AgentAssetView => ({
   id: 'x1', kind: 'template', ref_id: 'r1', name: 'spring (en)', category: 'Marketing', preview: 'Spring is here', when_to_use: 'asks for offers', problem: null, ...over,
 });
-const list = (over: Partial<AgentAssetList> = {}) => render(<AgentAssetsList view={{ assets: [asset()], max: 10, available: [], ...over }} onSave={() => {}} />);
+const list = (over: Partial<AgentAssetList> = {}) => render(<AgentAssetsList view={{ assets: [asset()], max: 10, available: [], ...over }} onChange={() => {}} />);
 
 it('names each message, when to use it, why one is not sent, and what a template costs', () => {
   const html = list({ assets: [asset(), asset({ id: 'x2', ref_id: 'r2', name: 'old', problem: 'not_approved' })] });

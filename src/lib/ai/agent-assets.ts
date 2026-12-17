@@ -23,6 +23,7 @@ import { validateInteractivePayload, type InteractiveMessagePayload } from '@/li
 import { isMessageTemplate } from '@/lib/whatsapp/template-row-guard'
 import { templateSendNeeds } from '@/lib/whatsapp/template-send-params'
 import type { MessageTemplate } from '@/types'
+import { databaseAdmin } from './admin-client'
 import { defuseUntrustedText } from './agent-profile'
 import { AGENT_QUICK_REPLIES_MAX, AGENT_QUICK_REPLY_TITLE_MAX, AgentError, isAgentId } from './agents'
 import { guardCustomerText, type UrlAllowlist } from './assist/guards'
@@ -96,6 +97,8 @@ export function assetProblem(asset: Pick<StoredAsset, 'kind' | 'data'>): AssetPr
   // Without a stored language the sender could pick another copy of the same name.
   if (!isMessageTemplate(template) || !template.language) return 'unavailable'
   if (template.status !== 'APPROVED') return 'not_approved'
+  // A WhatsApp form button needs a form session made for this contact before the send; the AI makes none.
+  if ((template.buttons ?? []).some((b) => b.type === 'FLOW')) return 'unavailable'
   const needs = templateSendNeeds(template)
   if (needs.kind !== 'standard' || needs.location) return 'unavailable'
   if (needs.bodyVars.length || needs.headerVarCount || needs.urlButtons.length || needs.couponButtons.length) return 'needs_values'
@@ -238,16 +241,35 @@ export interface RichContext {
 }
 
 /**
+ * The gate every template path asks first: whether this contact (opted out or blocked) must not get a template. The
+ * template sender leaves it to its caller. A failed read counts as a refusal.
+ */
+export async function contactRefusesTemplates(accountId: string, contactId: string): Promise<boolean> {
+  try {
+    const { templateConsentRefusal } = await import('@/lib/actions/send')
+    return (await templateConsentRefusal(databaseAdmin({ accountId, role: 'owner' }), accountId, contactId)) !== null
+  } catch (error) {
+    logAiEvent({ feature: 'auto_reply', reason: 'template_consent_failed', accountId, error })
+    return true
+  }
+}
+
+/**
  * What this reply may use, or null for plain text only (the deployment or the agent has it off, or the read failed: that
- * never costs the reply). The worker passes its own client; without one the caller's role reads.
+ * never costs the reply). The worker passes its own client; without one the caller's role reads. A live reply names its
+ * contact: one who opted out is not offered templates.
  */
 export async function loadRichContext(ctx: TenantContext, agent: { id: string; rich_replies?: boolean } | null,
-  channel: 'whatsapp' | 'instagram', db?: PrismaClient): Promise<RichContext | null> {
+  channel: 'whatsapp' | 'instagram', db?: PrismaClient, contactId?: string): Promise<RichContext | null> {
   if (agent?.rich_replies !== true || !aiRichRepliesEnabled()) return null
   if (channel === 'instagram') return { channel, agentId: agent.id, assets: [] }
   try {
     const rows = await withTenant(ctx, (tx) => selectAssets(tx, ctx.accountId, agent.id), db)
-    return { channel, agentId: agent.id, assets: rows.filter((r) => !assetProblem(r)).map((r, i) => ({ ...r, id: `A${i + 1}` })) }
+    let usable = rows.filter((r) => !assetProblem(r))
+    if (contactId && usable.some((r) => r.kind === 'template') && await contactRefusesTemplates(ctx.accountId, contactId)) {
+      usable = usable.filter((r) => r.kind !== 'template')
+    }
+    return { channel, agentId: agent.id, assets: usable.map((r, i) => ({ ...r, id: `A${i + 1}` })) }
   } catch (error) {
     logAiEvent({ feature: 'auto_reply', reason: 'rich_context_failed', accountId: ctx.accountId, error })
     return null
@@ -275,6 +297,9 @@ export function assetText(action: ReplyAction | null, context: RichContext | nul
   const asset = assetFor(action, context)
   return asset ? bodyOf(asset) : ''
 }
+
+/** Whether the model chose an approved template. */
+export const choseTemplate = (action: ReplyAction | null, context: RichContext | null): boolean => assetFor(action, context)?.kind === 'template'
 
 export type RichPlan = {
   /** The message's text and tappable options, as the customer sees them. */

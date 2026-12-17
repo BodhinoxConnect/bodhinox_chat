@@ -3,15 +3,26 @@
 // Plain text goes exactly as before. A planned message goes out through one outbound intent keyed by the customer
 // message, inside the inbound's stage checkpoint: an unclear result is kept for "Needs review" and nothing is sent
 // after it, not even the text. Only when it is certain that nothing was sent (a check refused it, or Meta did) does the
-// same answer go once as plain text; that sender repeats every check. Logs carry reason codes only.
+// same answer go once as plain text; that sender repeats every check. A template, and a text that is only a template's
+// own words, never goes to a contact who opted out meanwhile. Logs carry reason codes only.
 
 import { engineSendInteractiveButtons, engineSendInteractiveList, engineSendText } from '@/lib/flows/meta-send'
 import { dispatchOnce, NotDispatchedError, refusedBeforeProvider } from '@/lib/jobs/dispatch'
+import { WorkspaceSuspendedError } from '@/lib/billing/suspension'
+import { BotRepliesPausedError } from '@/lib/whatsapp/bot-pause-error'
 import { MetaApiError } from '@/lib/whatsapp/meta-api'
-import type { RichPlan } from './agent-assets'
+import { contactRefusesTemplates, type RichPlan } from './agent-assets'
 import { logAiEvent } from './log'
 
 export const replyIntentKey = (inboundMessageId: string): string => `ai-reply:${inboundMessageId}`
+
+/** Nothing was sent: the contact opted out and the answer was only a template. */
+export class TemplateConsentError extends Error {
+  constructor() { super('The contact may not get a template'); this.name = 'TemplateConsentError' }
+}
+
+// The senders raise these before a provider call, also between two spellings of the phone number.
+const stoppedBeforeProvider = (error: unknown) => error instanceof BotRepliesPausedError || error instanceof WorkspaceSuspendedError
 
 /** Returns the visible text that went out. Throws what the sender threw; `beforeSend`'s own error comes back unchanged. */
 export async function sendWhatsAppReply(args: {
@@ -22,6 +33,8 @@ export async function sendWhatsAppReply(args: {
   /** Meta's id of the customer message. Without one only plain text is sent: "once" could not be kept. */
   inboundMessageId: string | null | undefined
   text: string
+  /** `text` is only the chosen template's own words. */
+  textFromTemplate?: boolean
   plan: RichPlan | null
   /** Throws when the AI no longer owns the chat. */
   beforeSend: () => Promise<void>
@@ -30,20 +43,26 @@ export async function sendWhatsAppReply(args: {
 }): Promise<string> {
   const { accountId, plan, inboundMessageId, text } = args
   const base = { accountId, userId: args.userId, conversationId: args.conversationId, contactId: args.contactId }
+  const checkTemplateConsent = async () => {
+    await args.beforeSend()
+    if (await contactRefusesTemplates(accountId, args.contactId)) throw new TemplateConsentError()
+  }
   const sendText = async () => {
-    await engineSendText({ ...base, text, aiGenerated: true, beforeSend: args.beforeSend, onSent: () => args.onSent(text) })
+    await engineSendText({ ...base, text, aiGenerated: true, beforeSend: args.textFromTemplate ? checkTemplateConsent : args.beforeSend, onSent: () => args.onSent(text) })
     return text
   }
   if (!plan || plan.kind === 'instagram' || !inboundMessageId) return sendText()
 
-  // reached: the sender's last check passed. Cleared again for the sender's second attempt (another spelling of the
-  // phone number), which it makes only after Meta refused the first.
+  // reached: this reply's last check passed. Cleared again for the sender's second attempt (another spelling of the
+  // phone number), which it makes only after Meta refused the first. The sender's own checks run before the hook, so
+  // their refusals are also recognised by type (stoppedBeforeProvider).
   const state: { reached: boolean; accepted: boolean; stoodDown?: { error: unknown } } = { reached: false, accepted: false }
   const hooks = {
     aiGenerated: true,
     beforeSend: async () => {
       state.reached = false
       try { await args.beforeSend() } catch (error) { state.stoodDown = { error }; throw error }
+      if (plan.kind === 'template' && await contactRefusesTemplates(accountId, args.contactId)) throw new TemplateConsentError()
       state.reached = true
     },
     onSent: () => { state.accepted = true; args.onSent(plan.visible) },
@@ -63,7 +82,7 @@ export async function sendWhatsAppReply(args: {
       try {
         return await send()
       } catch (error) {
-        if (!state.reached) throw new NotDispatchedError('The AI reply was refused before sending')
+        if (!state.reached || (!state.accepted && stoppedBeforeProvider(error))) throw new NotDispatchedError('The AI reply was refused before sending')
         throw error
       }
     })

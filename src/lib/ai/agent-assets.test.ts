@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({ rows: [] as unknown[], withTenant: vi.fn() }))
 vi.mock('@/lib/db/tenant', () => ({ withTenant: h.withTenant }))
+vi.mock('./admin-client', () => ({ databaseAdmin: () => ({}) }))
+const consent = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/actions/send', () => ({ templateConsentRefusal: consent }))
 
 import { AgentError } from './agents'
 import { assetProblem, assetText, listAgentAssets, loadRichContext, parseAssetsInput, planReply, planRichReply, replaceAgentAssets, richPromptSection, type RichContext, type StoredAsset } from './agent-assets'
@@ -26,6 +29,7 @@ beforeEach(() => {
   vi.unstubAllEnvs()
   vi.stubEnv('AI_RICH_REPLIES_ENABLED', 'true')
   h.rows = []
+  consent.mockReset().mockResolvedValue(null)
   h.withTenant.mockReset().mockImplementation(async (_c: unknown, fn: (tx: unknown) => unknown) => fn({ $queryRaw: async () => h.rows }))
   for (const level of ['info', 'warn', 'error'] as const) vi.spyOn(console, level).mockImplementation(() => {})
 })
@@ -46,6 +50,7 @@ describe('assetProblem', () => {
     ['a header value', template({ header_type: 'text', header_content: 'Hi {{1}}' }), 'needs_values'],
     ['a link value', template({ buttons: [{ type: 'URL', text: 'Open', url: 'https://x.test/{{1}}' }] }), 'needs_values'],
     ['a template picture without a link', template({ header_type: 'image' }), 'needs_media'],
+    ['a form button', template({ buttons: [{ type: 'FLOW', text: 'Open', flow_id: '1' }] }), 'unavailable'],
     ['no language', template({ language: null }), 'unavailable'],
     ['a blocked claim', template({ body_text: 'We have received your payment.' }), 'blocked_wording'],
     ['a blocked claim in the footer', saved({ body: 'Thanks', footer: 'We have received your payment.' }), 'blocked_wording'],
@@ -68,6 +73,16 @@ describe('loadRichContext', () => {
     const section = richPromptSection(context)
     expect(section).toContain(`A1 (saved message) "Price 'list'": asks (HANDOFF) prices. Says: Our prices`)
     expect(section).toContain('A2 (template) "spring (en_US)". Says: Spring is here')
+  })
+  it('offers no template to a contact who opted out, or when that cannot be read', async () => {
+    h.rows = [template(), saved()]
+    const kinds = async () => (await loadRichContext(ctx, { id: REF, rich_replies: true }, 'whatsapp', undefined, 'contact-1'))?.assets.map((a) => [a.id, a.kind])
+    expect(await kinds()).toEqual([['A1', 'template'], ['A2', 'saved_message']])
+    expect(consent).toHaveBeenCalledWith({}, 'acct-1', 'contact-1')
+    consent.mockResolvedValue('opted out')
+    expect(await kinds()).toEqual([['A1', 'saved_message']])
+    consent.mockRejectedValue(new Error('down'))
+    expect(await kinds()).toEqual([['A1', 'saved_message']])
   })
   it('has no messages on Instagram, and a failed read costs only the buttons', async () => {
     expect(await loadRichContext(ctx, { id: REF, rich_replies: true }, 'instagram')).toEqual({ channel: 'instagram', agentId: REF, assets: [] })

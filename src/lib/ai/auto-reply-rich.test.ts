@@ -74,7 +74,7 @@ vi.mock('./admin-client', () => ({
 }))
 
 const rich = vi.hoisted(() => ({ rows: [] as unknown[], send: vi.fn(), igSend: vi.fn(), igPrepare: vi.fn() }))
-vi.mock('./reply-send', () => ({ sendWhatsAppReply: rich.send }))
+vi.mock('./reply-send', () => ({ sendWhatsAppReply: rich.send, TemplateConsentError: class extends Error {} }))
 vi.mock('./instagram-send', () => ({
   assertInstagramAiReady: vi.fn(async () => {}), prepareInstagramAiReply: rich.igPrepare, sendInstagramAiReply: rich.igSend,
   sendInstagramAiTyping: vi.fn(async () => {}), instagramRefusalCode: () => null,

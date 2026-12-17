@@ -49,8 +49,8 @@ import { enqueueJob } from '@/lib/jobs/queue'
 import { chatSourceTrackingEnabled } from '@/lib/chat-links/config'
 import { isTypedStoryReply } from '@/lib/instagram/ai-readable'
 import { isWebchat, WEBCHAT_UNSUPPORTED } from '@/lib/webchat/channel-guard'
-import { assetText, loadRichContext, planReply, richPromptSection, type RichPlan } from './agent-assets'
-import { sendWhatsAppReply } from './reply-send'
+import { assetText, choseTemplate, loadRichContext, planReply, richPromptSection, type RichPlan } from './agent-assets'
+import { sendWhatsAppReply, TemplateConsentError } from './reply-send'
 
 /** The delayed retry of an inbound the account-wide AI rate limit deferred. */
 export const AI_AUTO_REPLY_RETRY_JOB = 'ai.auto_reply_retry'
@@ -560,7 +560,7 @@ export async function dispatchInboundToAiReply(
     // Sources and confidence evidence cover only the excerpts the prompt quotes.
     const { knowledge, retrieval, citations } = quotedKnowledge(scored, context)
     // v1.5-d: buttons, lists and the agent's allowed messages. Null, without a query, unless the switch and the agent's own are on.
-    const rich = await loadRichContext({ accountId, role: 'owner' }, agent, instagram ? 'instagram' : 'whatsapp', getWorkerPrisma())
+    const rich = await loadRichContext({ accountId, role: 'owner' }, agent, instagram ? 'instagram' : 'whatsapp', getWorkerPrisma(), contactId)
     const systemPrompt = buildAgentSystemPrompt(promptProfile, {
       mode: 'auto_reply',
       knowledge,
@@ -723,9 +723,18 @@ export async function dispatchInboundToAiReply(
       }
       await instagramSend.sendInstagramAiReply(prepared, { beforeSend, onSent: () => onSent(visible) })
     } else {
-      visible = await sendWhatsAppReply({
-        accountId, userId: configOwnerUserId, conversationId, contactId, inboundMessageId, text, plan, beforeSend, onSent,
-      })
+      try {
+        visible = await sendWhatsAppReply({
+          accountId, userId: configOwnerUserId, conversationId, contactId, inboundMessageId, text, plan, beforeSend, onSent,
+          textFromTemplate: !rawText && choseTemplate(action, rich),
+        })
+      } catch (error) {
+        if (!(error instanceof TemplateConsentError)) throw error
+        // The contact opted out meanwhile and the answer was only a template: withheld, and a person answers.
+        await handOff('guard_blocked')
+        await record('handed_off', 'guard_blocked')
+        return
+      }
     }
     await record('replied', repliedReason, { replyText: visible })
   } catch (err) {

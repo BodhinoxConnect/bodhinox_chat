@@ -210,6 +210,31 @@ describe.skipIf(!fixtureDatabaseUrls())('AI rich replies on PostgreSQL', { timeo
       expect(await sent(job.conversationId)).toMatchObject([{ ai_generated: true }])
     })
 
+    it.each([
+      ['before the question', true, 'Have a look. ', [{ type: 'text', text: { body: 'Have a look.' } }]],
+      ['while the AI is writing', false, 'Have a look. ', [{ type: 'text', text: { body: 'Have a look.' } }]],
+      ['before the question, with no other words', true, '', []],
+      ['while the AI is writing, with no other words', false, '', []],
+    ])('never sends a template, or its words, to a contact who opted out %s', async (_name, before, words, expected) => {
+      const job = await inbound()
+      const stop = () => sql('UPDATE contacts SET opted_out_at=NOW() WHERE id=$1', [job.contactId])
+      if (before) await stop()
+      setAiTransportForTests({ embed: async (inputs) => inputs.map(() => [0]),
+        chat: async ({ systemPrompt }) => {
+          prompts.push(systemPrompt)
+          if (!before) await stop()
+          return { text: `${words}[[ACTION {"type":"asset","id":"A2"}]]`, usage: null }
+        } })
+      await runJob(job)
+      expect(prompts).toHaveLength(1)
+      expect(prompts[0].includes('Spring is here')).toBe(!before)
+      expect(sends).toMatchObject(expected)
+      expect(sends).toHaveLength(expected.length)
+      expect((await intents(job.inboundMessageId)).filter((i) => i.status === 'unknown')).toEqual([])
+      const [chat] = (await sql('SELECT ai_autoreply_disabled FROM conversations WHERE id=$1', [job.conversationId])).rows
+      expect(chat.ai_autoreply_disabled).toBe(!words) // without an answer a person takes over
+    })
+
     it('a Meta timeout leaves one intent to check: no text, no second try, and it is in Needs review', async () => {
       answer = BUTTONS
       meta = 'timeout'

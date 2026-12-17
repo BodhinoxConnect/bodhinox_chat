@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 // dispatchOnce on a stand-in for outbound_intents: 'accepted' replays, 'unknown' is never sent again.
-const h = vi.hoisted(() => ({ intents: new Map<string, string>(), text: vi.fn(), buttons: vi.fn(), list: vi.fn(), template: vi.fn() }))
+const h = vi.hoisted(() => ({ intents: new Map<string, string>(), text: vi.fn(), buttons: vi.fn(), list: vi.fn(), template: vi.fn(), refuses: vi.fn() }))
+vi.mock('./agent-assets', () => ({ contactRefusesTemplates: h.refuses }))
 vi.mock('@/lib/flows/meta-send', () => ({ engineSendText: h.text, engineSendInteractiveButtons: h.buttons, engineSendInteractiveList: h.list }))
 vi.mock('@/lib/automations/meta-send', () => ({ engineSendTemplate: h.template }))
 vi.mock('@/lib/jobs/dispatch', async (original) => {
@@ -18,6 +19,7 @@ vi.mock('@/lib/jobs/dispatch', async (original) => {
   } }
 })
 
+import { BotRepliesPausedError } from '@/lib/whatsapp/bot-pause-error'
 import { MetaApiError } from '@/lib/whatsapp/meta-api'
 import type { RichPlan } from './agent-assets'
 import { replyIntentKey, sendWhatsAppReply } from './reply-send'
@@ -30,7 +32,7 @@ const template: RichPlan = { ...shown, kind: 'template', name: 'spring', languag
 const ids = { accountId: 'acct-1', userId: 'u', conversationId: 'c', contactId: 'k' }
 const beforeSend = vi.fn(async () => {})
 const onSent = vi.fn()
-const send = (plan: RichPlan | null, inboundMessageId: string | null = 'wamid.1') => sendWhatsAppReply({ ...ids, inboundMessageId, text: 'Which?', plan, beforeSend, onSent })
+const send = (plan: RichPlan | null, inboundMessageId: string | null = 'wamid.1', textFromTemplate = false) => sendWhatsAppReply({ ...ids, inboundMessageId, textFromTemplate, text: 'Which?', plan, beforeSend, onSent })
 const ok = async (a: Hooks) => { await a.beforeSend(); a.onSent(); return { whatsapp_message_id: 'out' } }
 const fails = (error: unknown) => async (a: Hooks) => { await a.beforeSend(); throw error }
 const status = () => h.intents.get(`acct-1:${replyIntentKey('wamid.1')}`)
@@ -38,6 +40,7 @@ const status = () => h.intents.get(`acct-1:${replyIntentKey('wamid.1')}`)
 beforeEach(() => {
   h.intents.clear()
   onSent.mockReset()
+  h.refuses.mockReset().mockResolvedValue(false)
   beforeSend.mockReset().mockResolvedValue(undefined)
   for (const fn of [h.text, h.buttons, h.list, h.template]) fn.mockReset().mockImplementation(ok)
   for (const level of ['info', 'warn', 'error'] as const) vi.spyOn(console, level).mockImplementation(() => {})
@@ -94,6 +97,28 @@ describe('sendWhatsAppReply', () => {
     h.buttons.mockImplementation(async (a: Hooks) => { await ok(a); throw new MetaApiError('late', { httpStatus: 400 }) })
     await expect(send(buttons)).rejects.toThrow('late')
     expect(h.text).not.toHaveBeenCalled()
+  })
+
+  it('a contact who opted out meanwhile gets no template: the text the model wrote goes instead', async () => {
+    h.refuses.mockResolvedValue(true)
+    expect(await send(template)).toBe('Which?')
+    expect(status()).toBe('failed')
+    expect(h.text).toHaveBeenCalledTimes(1)
+    expect(onSent.mock.calls).toEqual([['Which?']])
+    expect(await send(buttons, 'wamid.2')).toBe(shown.visible)
+  })
+
+  it.each([['with', template], ['without', null]])("nor a text that is only the template's words (%s the template still planned)", async (_name, plan) => {
+    h.refuses.mockResolvedValue(true)
+    await expect(send(plan, 'wamid.1', true)).rejects.toMatchObject({ name: 'TemplateConsentError' })
+    expect(onSent).not.toHaveBeenCalled()
+  })
+
+  it("a pause before the sender's second attempt is certain: nothing to review", async () => {
+    h.buttons.mockImplementation(fails(new BotRepliesPausedError()))
+    h.text.mockRejectedValue(new BotRepliesPausedError())
+    await expect(send(buttons)).rejects.toMatchObject({ name: 'BotRepliesPausedError' })
+    expect(status()).toBe('failed')
   })
 
   it("a chat that changed hands gets neither, and the caller sees the check's own error", async () => {
