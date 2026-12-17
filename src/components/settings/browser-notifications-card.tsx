@@ -6,7 +6,6 @@ import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 
 import { InstallAppRow } from '@/components/pwa/install-app-row';
-import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { useBrowserNotifyPref } from '@/hooks/use-browser-notifications';
 import { SettingsBlock, SettingsSwitchRow } from './settings-row';

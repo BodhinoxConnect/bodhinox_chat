@@ -24,7 +24,6 @@
  */
 
 import { useCallback, useState } from "react";
-import { useTranslations } from "next-intl";
 import { createPortal } from "react-dom";
 import { useMatchMedia } from "@/hooks/use-match-media";
 import { useEditorSlot } from "@/components/layout/header-slot";
@@ -66,7 +65,6 @@ interface Props {
 }
 
 export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = null, section, sendFailurePath }: Props) {
-  const t = useTranslations("Flows.builder");
 
   // Read the persisted choice in the useState initializer. Safe even
   // though this is a client component because the parent page only

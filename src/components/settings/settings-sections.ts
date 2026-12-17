@@ -221,7 +221,7 @@ export const RAIL_GROUPS: {
 }[] = [
   { group: 'you', sections: ['profile', 'security', 'privacy'] },
   { group: 'workspace', sections: ['workspace', 'members', 'notifications', 'deals', 'plan', 'invoices', 'billing-details', 'audit-log', 'media'] },
-  { group: 'channels', sections: ['whatsapp', 'instagram'] },
+  { group: 'channels', sections: ['whatsapp', 'instagram', 'webchat'] },
   { group: 'inbox', sections: ['inbox', 'assignment', 'quick-replies'] },
   { group: 'shop', sections: ['shop-store', 'shop-selling', 'shop-customers', 'shop-other'] },
   { group: 'connections', sections: ['integrations', 'payments', 'api', 'conversion-events'] },

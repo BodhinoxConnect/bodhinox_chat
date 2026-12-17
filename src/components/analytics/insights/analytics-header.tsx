@@ -117,7 +117,6 @@ export function AnalyticsHeader() {
   const callsTab = tab === 'calls';
   // Website chat (v1.2-w8): neither the channel menu nor the number filter applies.
   const webchatTab = tab === 'webchat';
-  const calendarPick = CALENDAR.includes(range.preset as (typeof CALENDAR)[number]) ? range.preset : NONE;
 
   return (
     <div className="space-y-3" data-support-area="analytics.header">

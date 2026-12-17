@@ -1356,7 +1356,7 @@ function ContactsPeople() {
                             <span className="flex min-w-0 flex-col">
                               <span className="flex min-w-0 items-center gap-1.5">
                                 <span className="truncate text-[14px] font-semibold">
-                                  {contact.name || <span className="font-normal italic text-muted-foreground">{t('unnamed')}</span>}
+                                  {safeName(contact.name) ? <Bdi>{contact.name}</Bdi> : <span className="font-normal italic text-muted-foreground">{t('unnamed')}</span>}
                                 </span>
                                 <LeadScoreCell entry={leadScores[contact.id]} />
                               </span>
@@ -1365,7 +1365,7 @@ function ContactsPeople() {
                               {(contact.phone || contact.instagram_username || contact.opted_out_at || contact.blocked_at) && (
                                 <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-normal text-muted-foreground sm:hidden">
                                   {(contact.phone || contact.instagram_username) && (
-                                    <span className="min-w-0 truncate tabular-nums">{contact.phone || `@${contact.instagram_username}`}</span>
+                                    <span className="min-w-0 truncate tabular-nums"><Ltr>{contact.phone || `@${contact.instagram_username}`}</Ltr></span>
                                   )}
                                   {contact.opted_out_at && <span className="text-amber-700 dark:text-amber-300">{tr('badges.optedOut')}</span>}
                                   {contact.blocked_at && <span className="text-destructive">{tr('badges.blocked')}</span>}
@@ -1380,7 +1380,7 @@ function ContactsPeople() {
                               {contact.phone && (
                                 <span className="inline-flex min-w-0 items-center gap-2 tabular-nums">
                                   <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-emerald-500" />
-                                  <span className="truncate">{contact.phone}</span>
+                                  <span className="truncate"><Ltr>{contact.phone}</Ltr></span>
                                 </span>
                               )}
                               {!contact.phone && contact.wa_user_id && (
@@ -1549,7 +1549,7 @@ function ContactsPeople() {
                         <span className="flex min-w-0 flex-1 flex-col">
                           <span className="flex min-w-0 items-center gap-1.5">
                             <span className="truncate text-[14px] font-semibold text-foreground">
-                              {contact.name || <span className="font-normal italic text-muted-foreground">{t('unnamed')}</span>}
+                              {safeName(contact.name) ? <Bdi>{contact.name}</Bdi> : <span className="font-normal italic text-muted-foreground">{t('unnamed')}</span>}
                             </span>
                             <LeadScoreCell entry={leadScores[contact.id]} />
                             {contact.opted_out_at && <span className="shrink-0 text-xs text-amber-700 dark:text-amber-300">{tr('badges.optedOut')}</span>}

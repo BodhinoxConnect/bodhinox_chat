@@ -69,12 +69,11 @@ describe('automation tools card', () => {
     expect(await loadAutomationTools()).toEqual(data());
   });
 
-  it('adds the tile and the card to Integrations only once there is something to show', () => {
+  it('adds the card to Integrations only once there is something to show', () => {
     const section = () => render(<ConfirmProvider><IntegrationsSection onOpenApi={() => {}} /></ConfirmProvider>);
     expect(section()).not.toMatch(/automationTools|Automation tools/);
     h.loaded = data();
     const html = section();
-    expect(html).toContain('data-integration="automationTools"');
     expect(html).toContain('id="integration-automationTools"');
   });
 });
