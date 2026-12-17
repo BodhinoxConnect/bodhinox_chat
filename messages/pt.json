@@ -6170,7 +6170,25 @@
       "newKeyTitle": "Nova chave de API",
       "newKeyDesc": "Nomeie-a conforme a integração que vai usá-la e conceda apenas os escopos necessários.",
       "done": "Concluído",
-      "networkError": "Não foi possível conectar ao servidor"
+      "networkError": "Não foi possível conectar ao servidor",
+      "requestLog": {
+        "title": "Registro de solicitações da API",
+        "description": "Chamadas à API pública nos últimos 30 dias. O conteúdo das solicitações nunca é armazenado.",
+        "allKeys": "Todas as chaves",
+        "deletedKey": "Chave excluída",
+        "filterAll": "Todas",
+        "filterErrors": "Erros",
+        "key": "Chave",
+        "status": "Status",
+        "duration": "{ms} ms",
+        "requestId": "Id da solicitação",
+        "copyId": "Copiar id da solicitação",
+        "copied": "Id da solicitação copiado",
+        "copyFailed": "Não foi possível copiar",
+        "empty": "Nenhuma chamada à API ainda.",
+        "loadMore": "Carregar mais",
+        "loadFailed": "Não foi possível carregar o registro de solicitações."
+      }
     },
     "deals": {
       "title": "Leads e moeda",
@@ -6398,6 +6416,17 @@
         "instagramNote": "Os eventos do Instagram trazem o canal e os IDs do Instagram, nunca um número de telefone.",
         "webchat": "Chat do site",
         "webchatNote": "Os eventos do chat do site trazem o canal e os ids do chat, nunca um número de telefone."
+      },
+      "successRate": "{percent}% entregue ({delivered} de {total} recentes)",
+      "resend": {
+        "button": "Reenviar",
+        "queued": "Na fila",
+        "success": "Na fila. Será enviado em breve.",
+        "alreadyQueued": "Esta entrega já está na fila.",
+        "endpointOff": "Este webhook está pausado. Ative-o e reenvie.",
+        "blockedTarget": "Esta URL não pode receber webhooks. Verifique se ela é pública.",
+        "failed": "Não foi possível reenviar. A entrega pode não estar mais armazenada.",
+        "hint": "Envia o mesmo evento com o mesmo id, para que o destinatário possa ignorar uma duplicata."
       }
     },
     "workspaceAttributes": {

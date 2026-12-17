@@ -29,6 +29,9 @@ vi.mock('@/lib/rate-limit', async (original) => ({ ...(await original<object>())
 vi.mock('@/lib/billing/feature-gate', async (original) => ({ ...(await original<object>()), requirePlanFeature: async () => undefined }));
 vi.mock('@/lib/whatsapp/encryption', () => ({ encrypt: (value: string) => `enc:${value}` }));
 
+vi.mock('@/lib/webhooks/manage', async (original) => ({ ...(await original<object>()),
+  webhookDeliveryStats: async () => ({ w1: { delivered: 3, total: 4 } }) }));
+
 import { GET, POST } from './route';
 
 const post = () => POST(new Request('http://x/api/account/webhooks', {
@@ -41,7 +44,14 @@ afterEach(() => vi.unstubAllEnvs());
 describe('/api/account/webhooks and the CRM events', () => {
   it.each([['', false], ['true', true]])('GET says whether they are on (%j)', async (value, on) => {
     vi.stubEnv('WEBHOOK_CRM_EVENTS_ENABLED', value);
-    expect(await (await GET()).json()).toEqual({ webhooks: [], crm_events_enabled: on });
+    expect(await (await GET()).json()).toEqual({ webhooks: [], crm_events_enabled: on, api_logs_enabled: false });
+  });
+
+  it('GET carries the success rate for admins, only while API_LOGS_ENABLED is on (v1.3-o)', async () => {
+    vi.stubEnv('API_LOGS_ENABLED', 'true');
+    expect(await (await GET()).json()).toMatchObject({ api_logs_enabled: true, delivery_stats: { w1: { delivered: 3, total: 4 } } });
+    h.role = 'agent';
+    expect(await (await GET()).json()).not.toHaveProperty('delivery_stats');
   });
 
   it('POST answers 400 while off and 201 while on', async () => {

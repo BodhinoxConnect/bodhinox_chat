@@ -9,9 +9,10 @@ const h = vi.hoisted(() => ({
   supportRows: [] as { id: string; object_key: string }[][],
   deletedObjects: [] as { accountId: string; keys: string[] }[],
   failObjects: false,
+  apiLogCutoff: [] as { id: string; at: string }[],
 }));
 
-const KINDS: [string, string][] = [['instagram_comment_actions', 'commentActions'], ['DELETE FROM incoming_hook_receipts', 'hookReceipts'], ['incoming_hook_receipts', 'hookFields'], ['web_chat_sessions', 'webchatSessions'], ['web_visitors', 'webchatVisitors'], ['support_attachments', 'supportFiles'], ['support_drafts', 'supportDrafts'],
+const KINDS: [string, string][] = [['(created_at, id) <=', 'apiLogCap'], ['api_request_log', 'apiLog'], ['webhook_failed_payloads', 'failedPayloads'], ['instagram_comment_actions', 'commentActions'], ['DELETE FROM incoming_hook_receipts', 'hookReceipts'], ['incoming_hook_receipts', 'hookFields'], ['web_chat_sessions', 'webchatSessions'], ['web_visitors', 'webchatVisitors'], ['support_attachments', 'supportFiles'], ['support_drafts', 'supportDrafts'],
   ['support_link_receipts', 'supportReceipts'], ['outbox_events', 'outbox'], ['outbound_intents', 'intents'], ['domain_events', 'events'],
   ['auth_sessions', 'sessions'], ['auth_rate_limits', 'rateLimits'], ['webhook_receipts', 'receipts'], ['type = ANY', 'scheduleJobs'],
   ["status='failed'", 'failed'], ["status='done'", 'done']];
@@ -29,7 +30,8 @@ vi.mock('@/lib/db/prisma', () => ({
 vi.mock('@/lib/db/tenant', () => ({
   withTenant: async (ctx: unknown, fn: (tx: unknown) => unknown) => {
     h.contexts.push(ctx);
-    return fn({ $executeRaw: exec, $queryRaw: async () => h.supportRows.shift() ?? [] });
+    return fn({ $executeRaw: exec, $queryRaw: async (s: TemplateStringsArray) =>
+      (s.join('?').includes('FROM api_request_log') ? h.apiLogCutoff : h.supportRows.shift() ?? []) });
   },
 }));
 const recordings = vi.hoisted(() => ({ sweep: vi.fn<(accountId: string) => Promise<number>>(async () => 0) }));
@@ -58,6 +60,7 @@ beforeEach(() => {
   h.supportRows = [];
   h.deletedObjects = [];
   h.failObjects = false;
+  h.apiLogCutoff = [];
   vi.spyOn(console, 'info').mockImplementation(() => undefined);
 });
 
@@ -97,7 +100,8 @@ describe('[SEC-01] data retention sweep', () => {
     const result = await runDataRetentionSweep();
     expect(result).toEqual({ doneJobs: DATA_RETENTION.batchSize + 7, scheduleJobs: 0, failedJobs: 3, webhookReceipts: 2 * DATA_RETENTION.batchSize,
       outboxEvents: 14, outboundIntents: 0, domainEvents: 0, supportFiles: 0, supportDrafts: 0, supportReceipts: 0,
-      authSessions: 0, rateLimits: 0, webchatOrphans: 0, callRecordings: 0, revokedMedia: 0, incomingHookReceipts: 0, instagramCommentActions: 0 });
+      authSessions: 0, rateLimits: 0, webchatOrphans: 0, callRecordings: 0, revokedMedia: 0, incomingHookReceipts: 0, instagramCommentActions: 0,
+      apiRequestLogs: 0, webhookFailedPayloads: 0 });
     const sql = h.statements.map((s) => s.sql);
     expect(sql.filter((q) => q.includes('FROM jobs')).every((q) => /status='(done|failed)'/.test(q))).toBe(true);
     expect(sql.some((q) => /pending|running/.test(q))).toBe(false);
@@ -105,8 +109,8 @@ describe('[SEC-01] data retention sweep', () => {
     // Each workspace's events are deleted inside its own tenant scope, with its id in the filter.
     const a = { accountId: A, role: 'owner' }, b = { accountId: B, role: 'owner' };
     // outbox, send records, event feed, Khaga Support files (one empty look), Khaga Support drafts, website chat orphans,
-    // incoming webhook receipts, Instagram comment actions
-    expect(h.contexts).toEqual([a, a, a, a, a, a, a, a, b, b, b, b, b, b, b, b]);
+    // incoming webhook receipts, Instagram comment actions, API request log (age, then cap), failed webhook payloads
+    expect(h.contexts).toEqual([...Array(11).fill(a), ...Array(11).fill(b)]);
     const outbox = h.statements.filter((s) => s.sql.includes('outbox_events'));
     expect(outbox.map((s) => s.values[0])).toEqual([A, B]);
   });
@@ -129,7 +133,7 @@ describe('[SEC-01] data retention sweep', () => {
       expect(values).toContain(DATA_RETENTION.outboundIntentDays);
     }
     expect(of('events').map((s) => s.values)).toEqual([[A, 400, DATA_RETENTION.batchSize], [B, 400, DATA_RETENTION.batchSize]]);
-    expect(h.contexts.filter((c) => (c as { accountId: string }).accountId === A)).toHaveLength(8);
+    expect(h.contexts.filter((c) => (c as { accountId: string }).accountId === A)).toHaveLength(11);
     expect(of('scheduleJobs')[0].values[0]).toEqual(expect.arrayContaining(['automation.schedule', 'inbox.notification_push']));
     expect(of('scheduleJobs')[0].values[1]).toBe(2);
     expect(of('scheduleJobs')[0].sql).toContain("status='done'");
@@ -185,6 +189,19 @@ describe('[SEC-01] data retention sweep', () => {
     const steps = h.statements.filter((s) => kind(s.sql) === 'commentActions');
     expect(steps.map((s) => s.values)).toEqual([[A, 90, DATA_RETENTION.batchSize], [B, 90, DATA_RETENTION.batchSize]]);
     for (const { sql } of steps) expect(sql).toContain("status <> 'queued'");
+  });
+
+  it('clears the API request log by age, then by count, and old failed webhook payloads, with the switch off (v1.3-o)', async () => {
+    h.accounts = [{ account_id: A }, { account_id: B }];
+    h.results.set('apiLog', [2, 1]);
+    h.apiLogCutoff = [{ id: B, at: '2026-12-01 10:00:00.000001+00' }];
+    h.results.set('apiLogCap', [5, 0]);
+    h.results.set('failedPayloads', [3, 4]);
+    expect(await runDataRetentionSweep()).toMatchObject({ apiRequestLogs: 8, webhookFailedPayloads: 7 });
+    const values = (k: string) => h.statements.filter((s) => kind(s.sql) === k).map((s) => s.values);
+    expect(values('apiLog')).toEqual([[A, 30, DATA_RETENTION.batchSize], [B, 30, DATA_RETENTION.batchSize]]);
+    expect(values('apiLogCap')).toEqual([A, B].map((id) => [id, '2026-12-01 10:00:00.000001+00', B, DATA_RETENTION.batchSize]));
+    expect(values('failedPayloads')).toEqual([[A, 7, DATA_RETENTION.batchSize], [B, 7, DATA_RETENTION.batchSize]]);
   });
 
   it('stops after the per-run batch cap', async () => {

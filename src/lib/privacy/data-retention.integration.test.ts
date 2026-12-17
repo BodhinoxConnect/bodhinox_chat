@@ -276,4 +276,23 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('[SEC-01][BIL-03] Data reten
     const left = (await q('SELECT id::text AS id FROM instagram_comment_actions WHERE id = ANY($1::uuid[])', [[...old, ...kept]])).rows.map((r) => r.id);
     expect(left.sort()).toEqual(kept.sort());
   });
+
+  it('clears API request log rows after 30 days and failed webhook payloads after 7, with the switch off (v1.3-o)', async () => {
+    const call = async (account: string, days: number) => (await q(`INSERT INTO api_request_log(account_id,api_key_id,method,route,status,duration_ms,created_at)
+      VALUES($1,$2,'GET','/api/v1/me',200,5,now()-make_interval(days=>$3)) RETURNING id::text AS id`, [account, randomUUID(), days])).rows[0].id as string;
+    const failed = async (account: string, days: number) => {
+      const endpoint = (await q("INSERT INTO webhook_endpoints(account_id,url,secret,events) VALUES($1,'https://hook.example.test','x','{message.received}') RETURNING id", [account])).rows[0].id;
+      return (await q(`INSERT INTO webhook_failed_payloads(account_id,endpoint_id,delivery_id,event,payload_encrypted,created_at)
+        VALUES($1,$2,'d','message.received','x',now()-make_interval(days=>$3)) RETURNING id::text AS id`, [account, endpoint, days])).rows[0].id as string;
+    };
+    const calls = { old: [await call(A, 31), await call(B, 31)], kept: [await call(A, 29), await call(B, 1)] };
+    const payloads = { old: [await failed(A, 8), await failed(B, 8)], kept: [await failed(A, 6), await failed(B, 1)] };
+    const result = await runDataRetentionSweep();
+    expect(result.apiRequestLogs).toBeGreaterThanOrEqual(2);
+    expect(result.webhookFailedPayloads).toBeGreaterThanOrEqual(2);
+    for (const [table, rows] of [['api_request_log', calls], ['webhook_failed_payloads', payloads]] as const) {
+      const left = (await q(`SELECT id::text AS id FROM ${table} WHERE id = ANY($1::uuid[])`, [[...rows.old, ...rows.kept]])).rows.map((r) => r.id);
+      expect(left.sort()).toEqual([...rows.kept].sort());
+    }
+  });
 });

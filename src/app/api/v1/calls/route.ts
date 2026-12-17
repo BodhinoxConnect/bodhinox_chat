@@ -3,10 +3,11 @@
 // number or a recording. There is no endpoint that starts, answers or ends a call.
 import { listApiCalls, parseCallQuery } from '@/lib/api/v1/calls';
 import { fail, okList, toApiErrorResponse } from '@/lib/api/v1/respond';
+import { withApiLog } from '@/lib/api/request-log';
 import { requireApiKey } from '@/lib/auth/api-context';
 import { callingEnabled } from '@/lib/whatsapp/calling/flag';
 
-export async function GET(request: Request) {
+export const GET = withApiLog('/api/v1/calls', async function GET(request: Request) {
   if (!callingEnabled()) return fail('not_found', 'Not found', 404);
   try {
     const ctx = await requireApiKey(request, 'calls:read');
@@ -15,4 +16,4 @@ export async function GET(request: Request) {
   } catch (err) {
     return toApiErrorResponse(err);
   }
-}
+});

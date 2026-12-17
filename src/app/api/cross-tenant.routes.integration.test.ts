@@ -83,6 +83,7 @@ const BRIDGE_ON = {
   WHATSAPP_CALL_TURN_URLS: 'turn:turn.example.invalid:3478', WHATSAPP_CALL_TURN_SECRET: 'tenancy-test-turn-secret',
 };
 // Incoming webhook links (v1.2-d): every settings route answers 404 while the switch is off, before any lookup.
+const API_LOGS_ON = { API_LOGS_ENABLED: 'true' };
 const INCOMING_HOOKS_ON = { INCOMING_HOOKS_ENABLED: 'true' };
 // Tasks on leads (v1.3-h): /api/tasks answers 404 while the switch is off, before any lookup.
 const TASKS_ON = { TASKS_ON_LEADS_ENABLED: 'true' };
@@ -279,6 +280,7 @@ export const CASES: Case[] = [
   { route: 'account/webhooks/[id]', method: 'PATCH', params: id('webhookEndpointId'), body: () => ({ is_active: false }) },
   { route: 'account/webhooks/[id]', method: 'DELETE', params: id('webhookEndpointId') },
   { route: 'account/webhooks/[id]/deliveries', method: 'GET', params: id('webhookEndpointId') },
+  { route: 'account/webhooks/[id]/resend', method: 'POST', params: id('webhookEndpointId'), body: () => ({ delivery_id: 'evt-1' }), env: API_LOGS_ON },
   // Incoming webhook links (v1.2-d): another workspace's link is not found, keeps its address and shows no receipts.
   { route: 'account/incoming-hooks/[id]', method: 'PATCH', params: extra('incomingHook'), body: () => ({ enabled: false }), env: INCOMING_HOOKS_ON },
   { route: 'account/incoming-hooks/[id]', method: 'DELETE', params: extra('incomingHook'), env: INCOMING_HOOKS_ON },

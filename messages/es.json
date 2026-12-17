@@ -6170,7 +6170,25 @@
       "newKeyTitle": "Nueva clave de API",
       "newKeyDesc": "Nómbrala según la integración que la usará y concede solo los alcances que necesite.",
       "done": "Listo",
-      "networkError": "No se pudo conectar con el servidor"
+      "networkError": "No se pudo conectar con el servidor",
+      "requestLog": {
+        "title": "Registro de solicitudes de API",
+        "description": "Llamadas a la API pública de los últimos 30 días. El contenido de las solicitudes nunca se guarda.",
+        "allKeys": "Todas las claves",
+        "deletedKey": "Clave eliminada",
+        "filterAll": "Todas",
+        "filterErrors": "Errores",
+        "key": "Clave",
+        "status": "Estado",
+        "duration": "{ms} ms",
+        "requestId": "Id de solicitud",
+        "copyId": "Copiar id de solicitud",
+        "copied": "Id de solicitud copiado",
+        "copyFailed": "No se pudo copiar",
+        "empty": "Aún no hay llamadas a la API.",
+        "loadMore": "Cargar más",
+        "loadFailed": "No se pudo cargar el registro de solicitudes."
+      }
     },
     "deals": {
       "title": "Leads y moneda",
@@ -6398,6 +6416,17 @@
         "instagramNote": "Los eventos de Instagram incluyen el canal y los ID de Instagram, nunca un número de teléfono.",
         "webchat": "Chat del sitio web",
         "webchatNote": "Los eventos del chat del sitio web llevan el canal y los ids del chat, nunca un número de teléfono."
+      },
+      "successRate": "{percent}% entregado ({delivered} de {total} recientes)",
+      "resend": {
+        "button": "Reenviar",
+        "queued": "En cola",
+        "success": "En cola. Se enviará en breve.",
+        "alreadyQueued": "Esta entrega ya está en cola.",
+        "endpointOff": "Este webhook está en pausa. Actívalo y vuelve a enviar.",
+        "blockedTarget": "Esta URL no puede recibir webhooks. Comprueba que sea pública.",
+        "failed": "No se pudo reenviar. Es posible que la entrega ya no esté guardada.",
+        "hint": "Envía el mismo evento con el mismo id, para que el receptor pueda ignorar un duplicado."
       }
     },
     "workspaceAttributes": {

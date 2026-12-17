@@ -144,6 +144,41 @@ describe.skipIf(!databases)('[SEC-03] outbound webhook failure policy and delive
     expect(rows).toEqual({ n: 100, fresh: true });
   }, 60000);
 
+  it('counts distinct deliveries per endpoint, and offers Resend on the newest failed attempt only while the switch is on (v1.3-o)', async () => {
+    const { a, b } = pair;
+    const { listWebhookDeliveries, webhookDeliveryStats } = await import('./manage');
+    const { claimResendAndQueue } = await import('./failed-payloads');
+    const send = async (delivery: string, n: number, last = false) => {
+      const { deliverQueuedWebhook } = await import('./deliver');
+      return deliverQueuedWebhook(createAdminClient({ accountId: a.accountId, role: 'owner' }), a.accountId,
+        { endpointId: a.webhookEndpointId, event: 'message.received', payload: JSON.stringify({ id: delivery }) }, n, last);
+    };
+    vi.stubEnv('API_LOGS_ENABLED', 'true');
+    try {
+      for (let n = 1; n <= 3; n++) await expect(send('retried', n)).rejects.toThrow();
+      reply.result = { ok: true, status: 200 };
+      await send('retried', 4);
+      expect(await webhookDeliveryStats(a.users.admin.context)).toEqual({ [a.webhookEndpointId]: { delivered: 1, total: 1 } });
+      reply.result = { ok: false, error: 'timeout' };
+      await expect(send('lost', 9)).rejects.toThrow();
+      await expect(send('lost', 10, true)).rejects.toThrow();
+      expect(await webhookDeliveryStats(a.users.admin.context)).toEqual({ [a.webhookEndpointId]: { delivered: 1, total: 2 } });
+      expect(await webhookDeliveryStats(a.users.agent.context)).toEqual({});
+      expect(await webhookDeliveryStats(b.users.admin.context)).toEqual({});
+
+      const states = async () => (await listWebhookDeliveries(a.users.admin.context, a.webhookEndpointId))!.map((r) => [r.delivery_id, r.attempt, r.resend]);
+      expect((await states()).slice(0, 3)).toEqual([['lost', 10, 'available'], ['lost', 9, null], ['retried', 4, null]]);
+      expect(await claimResendAndQueue(a.accountId, a.webhookEndpointId, 'lost')).toBe('queued');
+      expect((await states())[0]).toEqual(['lost', 10, 'queued']);
+      vi.stubEnv('API_LOGS_ENABLED', '');
+      for (const row of (await listWebhookDeliveries(a.users.admin.context, a.webhookEndpointId))!) expect(row).not.toHaveProperty('resend');
+    } finally {
+      vi.unstubAllEnvs();
+      await fixtureOwnerPool().query("DELETE FROM jobs WHERE type='webhook.delivery' AND tenant_id=$1", [a.accountId]);
+      await fixtureOwnerPool().query('DELETE FROM webhook_failed_payloads WHERE account_id=$1', [a.accountId]);
+    }
+  }, 60000);
+
   it('lets only admins and owners of the workspace read the log', async () => {
     const { a, b } = pair;
     reply.result = { ok: true, status: 200 };

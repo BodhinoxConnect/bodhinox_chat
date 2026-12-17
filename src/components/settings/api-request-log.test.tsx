@@ -1,0 +1,38 @@
+// v1.3-o: the request log list under API keys.
+import React from 'react';
+import { NextIntlClientProvider } from 'next-intl';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { expect, it, vi } from 'vitest';
+
+vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
+vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ accountId: 'a', accountRole: 'admin', profileLoading: false }) }));
+
+import en from '../../../messages/en.json';
+import type { ApiRequestLogEntry } from '@/lib/api/request-log';
+import { ApiRequestLog, ApiRequestLogList } from './api-request-log';
+
+const render = (node: React.ReactNode) => renderToStaticMarkup(
+  <NextIntlClientProvider locale="en" messages={en as never} timeZone="UTC">{node}</NextIntlClientProvider>);
+const entry = (over: Partial<ApiRequestLogEntry>): ApiRequestLogEntry => ({
+  id: '11111111-1111-4111-8111-111111111111', key_id: 'k', key_name: 'Zapier', method: 'GET', route: '/api/v1/contacts/:id',
+  status: 200, duration_ms: 42, created_at: '2026-12-01T10:00:00.000Z', ...over });
+const list = (entries: ApiRequestLogEntry[], hasMore = false) => render(
+  <ApiRequestLogList entries={entries} hasMore={hasMore} loading={false} onMore={() => {}} />);
+
+it('shows nothing until the server says the log is on', () => {
+  expect(render(<ApiRequestLog keys={[{ id: 'k', name: 'Zapier' }]} />)).toBe('');
+});
+
+it('shows each call, marks errors and names a deleted key', () => {
+  const ok = list([entry({})]);
+  for (const text of ['GET /api/v1/contacts/:id', '200', 'Zapier', '42 ms', '11111111-1111-4111-8111-111111111111', 'Copy request id']) expect(ok).toContain(text);
+  expect(ok).toContain('emerald');
+  expect(ok).not.toContain('Load more');
+  const bad = list([entry({ status: 403, key_name: null })], true);
+  expect(bad).toContain('red-500');
+  expect(bad).not.toContain('emerald');
+  expect(bad).toContain('Deleted key');
+  expect(bad).toContain('Load more');
+});
+
+it('says when there are no calls', () => { expect(list([])).toContain('No API calls yet.'); });

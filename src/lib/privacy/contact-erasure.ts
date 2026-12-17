@@ -161,6 +161,8 @@ export async function runContactErasure(accountId: string, payload: Record<strin
       OR (appointment_id IS NULL AND (contact_id=${contactId}::uuid
         OR deal_id IN (SELECT id FROM deals WHERE ${where}))))`;
     c.taskNotes = await tx.$executeRaw`UPDATE tasks SET note=NULL WHERE ${where} AND note IS NOT NULL`;
+    // v1.3-o: failed webhook payloads are encrypted and cannot be searched for one contact, so the workspace's all go.
+    c.webhookFailedPayloads = await tx.$executeRaw`DELETE FROM webhook_failed_payloads WHERE account_id=${accountId}::uuid`;
     c.aiQuestions = await tx.$executeRaw`DELETE FROM ai_unanswered_questions WHERE ${where}`;
     c.formAnswers = await tx.$executeRaw`DELETE FROM whatsapp_form_responses WHERE ${where}`;
     c.formSessions = await tx.$executeRaw`DELETE FROM whatsapp_form_sessions WHERE ${where}`;

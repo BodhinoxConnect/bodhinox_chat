@@ -240,6 +240,9 @@ An AI agent is "AI एजेंट" where a team agent could be meant; on the Kh
 | Variant | वेरिएंट |
 | Warehouse | वेयरहाउस |
 | Widget | विजेट |
+| Request (API call) | अनुरोध |
+| Queued | कतार में |
+| Resend | दोबारा भेजें |
 
 "Grace period" (छूट की अवधि) and "discount" (छूट) share a word; billing screens always use the first in full.
 

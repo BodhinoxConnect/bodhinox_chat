@@ -33,6 +33,7 @@
 //               "contact_id", "contact_created" } }
 // ============================================================
 
+import { withApiLog } from '@/lib/api/request-log';
 import { requireApiKey } from '@/lib/auth/api-context';
 import { ok, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
 import { resolveConversationByPhone } from '@/lib/whatsapp/resolve-conversation';
@@ -53,7 +54,7 @@ import { NoNumberError } from '@/lib/whatsapp/numbers';
 import { loadSenderConfigByPhoneNumberId, numberErrorText } from '@/lib/whatsapp/sender-config';
 import { manualReplyBlock } from '@/lib/platform/lifecycle';
 
-export async function POST(request: Request) {
+export const POST = withApiLog('/api/v1/messages', async function POST(request: Request) {
   try {
     const ctx = await requireApiKey(request, 'messages:send');
 
@@ -189,4 +190,4 @@ export async function POST(request: Request) {
     }
     return toApiErrorResponse(err);
   }
-}
+});

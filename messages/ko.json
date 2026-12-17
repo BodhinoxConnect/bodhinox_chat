@@ -6170,7 +6170,25 @@
       "newKeyTitle": "새 API 키",
       "newKeyDesc": "이 키를 사용할 연동 서비스의 이름을 붙이고, 필요한 권한 범위만 부여하세요.",
       "done": "완료",
-      "networkError": "서버에 연결할 수 없습니다"
+      "networkError": "서버에 연결할 수 없습니다",
+      "requestLog": {
+        "title": "API 요청 기록",
+        "description": "최근 30일간의 공개 API 호출입니다. 요청 내용은 저장되지 않습니다.",
+        "allKeys": "모든 키",
+        "deletedKey": "삭제된 키",
+        "filterAll": "전체",
+        "filterErrors": "오류",
+        "key": "키",
+        "status": "상태",
+        "duration": "{ms}ms",
+        "requestId": "요청 ID",
+        "copyId": "요청 ID 복사",
+        "copied": "요청 ID를 복사했습니다",
+        "copyFailed": "복사하지 못했습니다",
+        "empty": "아직 API 호출이 없습니다.",
+        "loadMore": "더 보기",
+        "loadFailed": "요청 기록을 불러오지 못했습니다."
+      }
     },
     "deals": {
       "title": "리드 및 통화",
@@ -6398,6 +6416,17 @@
         "instagramNote": "Instagram 이벤트에는 채널과 Instagram ID가 담기며 전화번호는 담기지 않습니다.",
         "webchat": "웹사이트 채팅",
         "webchatNote": "웹사이트 채팅 이벤트에는 채널과 채팅 ID만 담기며 전화번호는 절대 포함되지 않습니다."
+      },
+      "successRate": "{percent}% 전송됨(최근 {total}건 중 {delivered}건)",
+      "resend": {
+        "button": "다시 보내기",
+        "queued": "대기 중",
+        "success": "대기열에 추가했습니다. 곧 전송됩니다.",
+        "alreadyQueued": "이 전송은 이미 대기 중입니다.",
+        "endpointOff": "이 웹훅은 일시중지되었습니다. 켠 다음 다시 보내세요.",
+        "blockedTarget": "이 URL은 웹훅을 받을 수 없습니다. 공개 주소인지 확인하세요.",
+        "failed": "다시 보내지 못했습니다. 전송 내용이 더 이상 저장되어 있지 않을 수 있습니다.",
+        "hint": "같은 이벤트를 같은 이벤트 ID로 다시 보내므로 수신자가 중복을 무시할 수 있습니다."
       }
     },
     "workspaceAttributes": {
