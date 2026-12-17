@@ -3626,7 +3626,19 @@
       "ignoreRepliesHelp": "对其他评论的回复不会启动流程、规则或 AI 草稿。您自己写的评论始终会被忽略。",
       "saved": "设置已保存。",
       "saveFailed": "无法保存设置，请重试。",
-      "loadFailed": "无法加载设置，请重试。"
+      "loadFailed": "无法加载设置，请重试。",
+      "limitsTitle": "发送上限",
+      "dmHourlyLimit": "每小时评论私信数",
+      "dmHourlyLimitHelp": "超出的评论私信会等待，稍后再发送。Instagram 自身的上限为每小时 750 条，本应用到 700 条即停止。",
+      "publicHourlyLimit": "每小时公开回复数",
+      "publicPostLimit": "每个帖子的公开回复数",
+      "publicEveryN": "每多少条评论公开回复 1 条",
+      "publicLimitsHelp": "仅统计自动公开回复。超过上限时会跳过公开回复，私信仍会发送。",
+      "noLimit": "无上限",
+      "sentLastHour": "{count, plural, other {过去一小时已发送 # 条}}",
+      "saveLimits": "保存上限",
+      "limitsSaved": "上限已保存。",
+      "invalidLimit": "请输入 {min} 到 {max} 之间的整数，留空表示无上限。"
     }
   },
   "FailureReasons": {

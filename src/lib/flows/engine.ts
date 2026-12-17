@@ -749,6 +749,8 @@ export async function advanceFromNodeKey(
         }
       }
       if (outcome === "posted") await logEvent(db, run.id, "message_sent", node.node_key, { node_type: "ig_comment_reply" });
+      // Skipped by one of the account's own limits (igp-b): not a failure, and the DM still goes.
+      else if (outcome.startsWith("capped_")) await logEvent(db, run.id, "limit_reached", node.node_key, { reason: `comment_reply_${outcome}` });
       else await logEvent(db, run.id, "error", node.node_key, { reason: `comment_reply_${outcome}` });
       currentKey = cfg.next_node_key || null;
       if (!currentKey) {

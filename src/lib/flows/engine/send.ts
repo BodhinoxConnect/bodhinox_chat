@@ -1,5 +1,6 @@
 // Flow engine, send group: moved out of engine.ts (batch 5) without changes; engine.ts re-exports the public names.
 import { NoNumberError } from "@/lib/whatsapp/numbers";
+import { instagramOwnerLimitsEnabled } from "@/lib/instagram/config";
 import { encodePostback } from "@/lib/instagram/postback-payloads";
 import { PRIVATE_REPLY_RETRY_MS, sendCommentPrivateReply } from "@/lib/instagram/private-reply";
 import { type IgGenericCard, type IgTemplateButton, type QuickReply } from "@/lib/instagram/graph-limits";
@@ -239,7 +240,9 @@ export async function runPrivateReplyStep(db: AdminClient, run: FlowRunRow, node
     return { next: null, outcome: "completed" };
   }
   if (outcome === "rate_limited" || outcome === "throttled") {
-    await logEvent(db, run.id, "error", node.node_key, { reason: `private_reply_${outcome}` });
+    // With owner limits on (igp-b) waiting for the next hour is normal, not a failed step.
+    const waiting = outcome === "rate_limited" && instagramOwnerLimitsEnabled();
+    await logEvent(db, run.id, waiting ? "limit_reached" : "error", node.node_key, { reason: `private_reply_${outcome}` });
     const scheduled = await scheduleDelay(db, run, node, Math.round(PRIVATE_REPLY_RETRY_MS / 1000));
     return { next: null, outcome: scheduled === "failed" ? "completed" : "advanced" };
   }

@@ -127,6 +127,8 @@ export const CASES: Case[] = [
   { route: 'instagram/accounts/[id]/settings', method: 'GET', params: extra('igAccount'), env: THREAD_REPLIES_ON },
   { route: 'instagram/accounts/[id]/settings', method: 'PATCH', params: extra('igAccount'), env: THREAD_REPLIES_ON,
     body: () => ({ ignore_thread_replies: false }) },
+  { route: 'instagram/accounts/[id]/settings', method: 'PATCH', params: extra('igAccount'), env: { ...THREAD_REPLIES_ON, INSTAGRAM_OWNER_LIMITS_ENABLED: 'true' },
+    body: () => ({ dm_hourly_limit: 5 }) },
   { route: 'conversations/[id]/notes', method: 'GET', params: id('conversationId') },
   { route: 'conversations/[id]/notes', method: 'POST', params: id('conversationId'), body: () => ({ body: 'p15 cross-tenant note' }) },
   { route: 'conversations/[id]/notes/[noteId]', method: 'PATCH', params: (b) => ({ id: b.conversationId, noteId: b.extra.note }), body: () => ({ body: 'p15 edit' }) },

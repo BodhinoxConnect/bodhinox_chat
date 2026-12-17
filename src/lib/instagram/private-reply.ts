@@ -19,20 +19,26 @@
 //   - under Meta's 750 private replies per hour per professional account: at 700
 //     sent/unknown in the last hour it is held back (the rule job is queued again
 //     later; a flow step waits and retries) with no counter columns (the partial
-//     index instagram_comment_events_rate_idx serves the count).
+//     index instagram_comment_events_rate_idx serves the count). An admin may set
+//     a lower number per account (igp-b, INSTAGRAM_OWNER_LIMITS_ENABLED). Both are
+//     soft: the count and the send are separate steps, so parallel jobs can go
+//     over by the replies in flight at that moment.
 // A public reply under the comment (postCommentPublicReply) is sent at most
 // once per comment (dispatch key ig-comment-reply:<comment_id>) and its id is
-// kept on the event. Nothing runs while Instagram is off (instagramConfig() ===
+// kept on the event. The account's own limits for public replies (igp-b: per hour,
+// per post, 1 in N comments) are exact: each reply reserves public_reply_at under
+// an advisory lock before it is sent, and one over a limit is skipped without an
+// outbound intent. Nothing runs while Instagram is off (instagramConfig() ===
 // null). No comment text, reply text, token or Meta message is logged.
 import { Prisma } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
-import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { dispatchOnce, refusedBeforeProvider, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { FLOW_TRIGGER_LIMITS, type IgCommentTriggerConfig } from '@/lib/flows/types';
 import { effectiveTriggers } from '@/lib/flows/flow-triggers';
-import { instagramConfig, missingScopes } from './config';
+import { instagramConfig, instagramOwnerLimitsEnabled, missingScopes } from './config';
 import { recordHealthTx } from './health';
 import {
   isMetaThrottle, isMetaTokenInvalid, listMedia, metaErrorCode, quickRepliesFit, replyToComment, sendPrivateReply,
@@ -41,11 +47,12 @@ import {
 } from './graph';
 import { isNextPost, type MediaTime } from './comment-matching';
 import { INSTAGRAM_PRIVATE_REPLY_JOB } from './jobs';
+import { effectiveDmHourlyLimit, PRIVATE_REPLY_HOURLY_GUARD, sampledIn } from './owner-limits';
+
+export { PRIVATE_REPLY_HOURLY_GUARD };
 
 /** (unconfirmed) Meta allows a private reply within 7 days of the comment; the live check confirms it. */
 export const PRIVATE_REPLY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
-/** Meta's documented limit is 750 per hour per professional account; we stop short of it. */
-export const PRIVATE_REPLY_HOURLY_GUARD = 700;
 /** How long a rate-limited or throttled reply waits before the job (or the flow step) tries again. */
 export const PRIVATE_REPLY_RETRY_MS = 10 * 60 * 1000;
 /** At most this many flows are offered one comment (the webhook ranks them). */
@@ -69,6 +76,8 @@ interface EventRow {
   scopes: string[] | null;
   access_token_enc: string | null;
   connection_kind: string | null;
+  /** igp-b: the owner's own limit of comment DMs per hour; null = none. */
+  dm_hourly_limit?: number | null;
   contact_blocked: boolean;
   /** Stage 5: the commenter unsubscribed on Instagram (5D consent); null before Stage 5 rows load the column. */
   contact_opted_out?: boolean | null;
@@ -112,7 +121,7 @@ async function lockEvent(tx: TenantTransaction, accountId: string, eventId: stri
   const [row] = await tx.$queryRaw<EventRow[]>(Prisma.sql`
     SELECT e.comment_id, e.received_at, e.private_reply_status AS status, e.instagram_account_id::text AS instagram_account_id,
       e.flow_run_id::text AS flow_run_id, e.from_igsid, e.dm_igsid, r.reply_text, r.active AS rule_active, a.ig_user_id, a.status AS account_status,
-      a.scopes, a.access_token_enc, a.connection_kind, (ct.blocked_at IS NOT NULL) AS contact_blocked,
+      a.scopes, a.access_token_enc, a.connection_kind, a.dm_hourly_limit, (ct.blocked_at IS NOT NULL) AS contact_blocked,
       (ct.instagram_opted_out_at IS NOT NULL) AS contact_opted_out
     FROM instagram_comment_events e
     JOIN instagram_accounts a ON a.account_id=e.account_id AND a.id=e.instagram_account_id
@@ -150,7 +159,7 @@ async function planReply(tx: TenantTransaction, accountId: string, eventId: stri
   const [{ n }] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM instagram_comment_events
     WHERE account_id=${accountId}::uuid AND instagram_account_id=${row.instagram_account_id}::uuid
       AND private_reply_status IN ('sent','unknown') AND private_reply_at > ${now}::timestamptz - interval '1 hour'`;
-  if (n >= PRIVATE_REPLY_HOURLY_GUARD) return { kind: 'done', outcome: 'rate_limited' };
+  if (n >= effectiveDmHourlyLimit(row.dm_hourly_limit, instagramOwnerLimitsEnabled())) return { kind: 'done', outcome: 'rate_limited' };
   return {
     kind: 'send', commentId: row.comment_id, igUserId: row.ig_user_id, instagramAccountId: row.instagram_account_id,
     tokenEnc: row.access_token_enc, connectionKind: row.connection_kind, text: content.text, ...(content.quickReplies ? { quickReplies: content.quickReplies } : {}),
@@ -404,7 +413,42 @@ async function liveCommentTrigger(accountId: string, flowId: string, index: numb
   });
 }
 
-export type PublicReplyOutcome = 'posted' | 'unknown' | 'rejected' | 'disabled' | 'unavailable';
+export type PublicReplyOutcome = 'posted' | 'unknown' | 'rejected' | 'disabled' | 'unavailable'
+  | 'capped_sample' | 'capped_post' | 'capped_hour';
+
+interface PublicReplyRow {
+  comment_id: string; media_id: string | null; public_reply_id: string | null; public_reply_at: Date | null;
+  instagram_account_id: string; account_status: string; scopes: string[] | null; access_token_enc: string | null;
+  connection_kind: string | null; public_reply_hourly_limit: number | null; public_reply_post_limit: number | null;
+  public_reply_every_n: number | null; attempted: boolean;
+}
+
+/**
+ * Which of the account's own limits (igp-b) stops this public reply, or null. The advisory lock, held until the
+ * caller's reservation commits, makes the counts exact under parallel jobs.
+ */
+async function publicReplyCap(tx: TenantTransaction, accountId: string, row: PublicReplyRow, sample: boolean,
+  now: Date): Promise<'capped_sample' | 'capped_post' | 'capped_hour' | null> {
+  if (!instagramOwnerLimitsEnabled()) return null;
+  if (sample && !sampledIn(row.comment_id, row.public_reply_every_n)) return 'capped_sample';
+  const perPost = row.media_id ? row.public_reply_post_limit : null;
+  const perHour = row.public_reply_hourly_limit;
+  if (perPost === null && perHour === null) return null;
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`ig-public-reply:${row.instagram_account_id}`}, 0))`;
+  if (perPost !== null) {
+    const [{ n }] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM instagram_comment_events
+      WHERE account_id=${accountId}::uuid AND instagram_account_id=${row.instagram_account_id}::uuid
+        AND media_id=${row.media_id} AND public_reply_at IS NOT NULL`;
+    if (n >= perPost) return 'capped_post';
+  }
+  if (perHour !== null) {
+    const [{ n }] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM instagram_comment_events
+      WHERE account_id=${accountId}::uuid AND instagram_account_id=${row.instagram_account_id}::uuid
+        AND public_reply_at > ${now}::timestamptz - interval '1 hour'`;
+    if (n >= perHour) return 'capped_hour';
+  }
+  return null;
+}
 
 /**
  * A public reply under the comment of `eventId`, at most once per comment
@@ -412,26 +456,46 @@ export type PublicReplyOutcome = 'posted' | 'unknown' | 'rejected' | 'disabled' 
  * the "Reply to comment" step share it. The reply id is kept on the event,
  * never the text. Never replies to a comment by the account itself (those are
  * not recorded). Failure is the caller's to log: the flow carries on.
+ *
+ * 'capped_*': one of the account's own limits stopped it before an intent
+ * existed; it is skipped, not retried here. `sample: false` leaves out the "1 in N
+ * comments" limit. public_reply_at is reserved before the send (switch on or
+ * off), kept when the outcome is unknown and freed when Meta refuses or nothing was sent. Once a
+ * comment has a reservation or an intent the limits no longer apply to it:
+ * dispatchOnce alone decides, so an unclear outcome stays 'unknown'.
  */
-export async function postCommentPublicReply(accountId: string, eventId: string, text: string): Promise<PublicReplyOutcome> {
+export async function postCommentPublicReply(accountId: string, eventId: string, text: string,
+  opts: { sample?: boolean; now?: Date } = {}): Promise<PublicReplyOutcome> {
   if (!instagramConfig()) return 'disabled';
   if (!UUID.test(accountId) || !UUID.test(eventId)) throw new Error('Invalid comment reply request');
   if (!validCommentReply(text)) return 'rejected';
-  const target = await worker(accountId, async (tx) => {
-    const [row] = await tx.$queryRaw<{ comment_id: string; public_reply_id: string | null; instagram_account_id: string;
-      account_status: string; scopes: string[] | null; access_token_enc: string | null; connection_kind: string | null }[]>(Prisma.sql`
-      SELECT e.comment_id, e.public_reply_id, e.instagram_account_id::text AS instagram_account_id, a.status AS account_status,
-        a.scopes, a.access_token_enc, a.connection_kind
+  const now = opts.now ?? new Date();
+  const plan = await worker(accountId, async (tx): Promise<PublicReplyOutcome | { row: PublicReplyRow; tokenEnc: string; token: string }> => {
+    const [row] = await tx.$queryRaw<PublicReplyRow[]>(Prisma.sql`
+      SELECT e.comment_id, e.media_id, e.public_reply_id, e.public_reply_at, e.instagram_account_id::text AS instagram_account_id,
+        a.status AS account_status, a.scopes, a.access_token_enc, a.connection_kind,
+        a.public_reply_hourly_limit, a.public_reply_post_limit, a.public_reply_every_n,
+        EXISTS (SELECT 1 FROM outbound_intents o WHERE o.account_id=e.account_id
+          AND o.idempotency_key=${`${accountId}:ig-comment-reply:`} || e.comment_id) AS attempted
       FROM instagram_comment_events e JOIN instagram_accounts a ON a.account_id=e.account_id AND a.id=e.instagram_account_id
-      WHERE e.account_id=${accountId}::uuid AND e.id=${eventId}::uuid`);
-    return row ?? null;
+      WHERE e.account_id=${accountId}::uuid AND e.id=${eventId}::uuid
+      FOR UPDATE OF e`);
+    if (!row) return 'unavailable';
+    if (row.public_reply_id) return 'posted';
+    if (row.account_status !== 'active' || !row.access_token_enc || missingScopes(row.scopes ?? [], 'comments').length)
+      return 'unavailable';
+    // Decrypt before the reservation: a failure here takes no slot.
+    const token = decrypt(row.access_token_enc);
+    if (!row.public_reply_at && !row.attempted) {
+      const capped = await publicReplyCap(tx, accountId, row, opts.sample !== false, now);
+      if (capped) return capped;
+      await tx.$executeRaw`UPDATE instagram_comment_events SET public_reply_at=${now}::timestamptz
+        WHERE account_id=${accountId}::uuid AND id=${eventId}::uuid`;
+    }
+    return { row, tokenEnc: row.access_token_enc, token };
   });
-  if (!target) return 'unavailable';
-  if (target.public_reply_id) return 'posted';
-  if (target.account_status !== 'active' || !target.access_token_enc || missingScopes(target.scopes ?? [], 'comments').length)
-    return 'unavailable';
-  const tokenEnc = target.access_token_enc;
-  const token = decrypt(tokenEnc);
+  if (typeof plan === 'string') return plan;
+  const { row: target, tokenEnc, token } = plan;
   let replyId: string;
   try {
     ({ replyId } = await dispatchOnce(accountId, `ig-comment-reply:${target.comment_id}`, () => onConnection(target.connection_kind, () => replyToComment(target.comment_id, token, text))));
@@ -440,19 +504,28 @@ export async function postCommentPublicReply(accountId: string, eventId: string,
       console.error('[instagram] comment reply outcome unknown');
       return 'unknown';
     }
+    // Nothing was posted: the slot is free again.
+    const freeSlot = (tx: TenantTransaction) => tx.$executeRaw`UPDATE instagram_comment_events SET public_reply_at=NULL
+      WHERE account_id=${accountId}::uuid AND id=${eventId}::uuid AND public_reply_id IS NULL`;
     if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) {
       const code = metaErrorCode(error);
       console.error('[instagram] comment reply rejected', { code });
-      if (isMetaTokenInvalid(error)) {
-        await worker(accountId, (tx) => recordHealthTx(tx, accountId, target.instagram_account_id, tokenEnc, 'token_invalid',
-          code && /^[0-9:]{1,32}$/.test(code) ? code : null));
-      }
+      await worker(accountId, async (tx) => {
+        await freeSlot(tx);
+        if (isMetaTokenInvalid(error)) {
+          await recordHealthTx(tx, accountId, target.instagram_account_id, tokenEnc, 'token_invalid',
+            code && /^[0-9:]{1,32}$/.test(code) ? code : null);
+        }
+      });
       return 'rejected';
     }
+    // Only these are certain: another error (the database failing after the send) may follow a posted reply.
+    if (refusedBeforeProvider(error)) await worker(accountId, freeSlot);
     throw error;
   }
   if (/^\d{1,32}$/.test(replyId)) {
-    await worker(accountId, (tx) => tx.$executeRaw`UPDATE instagram_comment_events SET public_reply_id=${replyId}
+    await worker(accountId, (tx) => tx.$executeRaw`UPDATE instagram_comment_events
+      SET public_reply_id=${replyId}, public_reply_at=COALESCE(public_reply_at, ${now}::timestamptz)
       WHERE account_id=${accountId}::uuid AND id=${eventId}::uuid AND public_reply_id IS NULL`);
   }
   return 'posted';

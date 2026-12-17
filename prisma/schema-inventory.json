@@ -15458,6 +15458,38 @@
         "default": "true",
         "reference": null,
         "definition": "ignore_thread_replies boolean NOT NULL DEFAULT true"
+      },
+      {
+        "name": "dm_hourly_limit",
+        "type": "integer",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "dm_hourly_limit integer"
+      },
+      {
+        "name": "public_reply_hourly_limit",
+        "type": "integer",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "public_reply_hourly_limit integer"
+      },
+      {
+        "name": "public_reply_post_limit",
+        "type": "integer",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "public_reply_post_limit integer"
+      },
+      {
+        "name": "public_reply_every_n",
+        "type": "integer",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "public_reply_every_n integer"
       }
     ],
     "contact_channel_identities": [
@@ -15954,6 +15986,14 @@
         "default": null,
         "reference": null,
         "definition": "parent_comment_id text"
+      },
+      {
+        "name": "public_reply_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "public_reply_at timestamptz"
       }
     ],
     "flow_versions": [

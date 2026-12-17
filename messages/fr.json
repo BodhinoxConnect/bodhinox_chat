@@ -3626,7 +3626,19 @@
       "ignoreRepliesHelp": "Une réponse à un autre commentaire ne lance ni flux, ni règle, ni brouillon IA. Vos propres commentaires sont toujours ignorés.",
       "saved": "Paramètre enregistré.",
       "saveFailed": "Impossible d’enregistrer le paramètre. Réessayez.",
-      "loadFailed": "Impossible de charger les paramètres. Réessayez."
+      "loadFailed": "Impossible de charger les paramètres. Réessayez.",
+      "limitsTitle": "Limites d’envoi",
+      "dmHourlyLimit": "DM de commentaires par heure",
+      "dmHourlyLimitHelp": "Les DM en trop attendent et partent plus tard. La limite d’Instagram est de 750 par heure ; l’application s’arrête à 700.",
+      "publicHourlyLimit": "Réponses publiques par heure",
+      "publicPostLimit": "Réponses publiques par publication",
+      "publicEveryN": "Répondre publiquement à 1 commentaire sur",
+      "publicLimitsHelp": "Les réponses publiques automatiques sont comptées. Au-delà d’une limite, la réponse publique est ignorée. Le DM est quand même envoyé.",
+      "noLimit": "Sans limite",
+      "sentLastHour": "{count, plural, one {# envoi au cours de la dernière heure} other {# envois au cours de la dernière heure}}",
+      "saveLimits": "Enregistrer les limites",
+      "limitsSaved": "Limites enregistrées.",
+      "invalidLimit": "Saisissez un nombre entier de {min} à {max}, ou laissez vide pour ne pas fixer de limite."
     }
   },
   "FailureReasons": {

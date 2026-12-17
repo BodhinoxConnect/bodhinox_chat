@@ -189,6 +189,32 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram comment flows on 
     expect(await jobPayload(ruled.id)).toEqual({ accountId: accountA, eventId: ruled.id });
   });
 
+  it('over a public limit the run skips the public reply, logs it as a limit, and still sends the DM once (igp-b)', async () => {
+    const fetchMock = graphStub();
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubEnv('INSTAGRAM_OWNER_LIMITS_ENABLED', 'true');
+    const commentId = next('18'), media = next('17');
+    await owner.query('UPDATE instagram_accounts SET public_reply_post_limit=1 WHERE id=$1', [igA]);
+    await owner.query(`INSERT INTO instagram_comment_events(account_id,instagram_account_id,comment_id,media_id,private_reply_status,public_reply_at)
+      VALUES($1,$2,$3,$4,'no_rule',now())`, [accountA, igA, next('18'), media]);
+    try {
+      await deliver(comment(igUserA, { id: commentId, text: 'price', media: { id: media }, from: { id: next('7') } }));
+      const payload = (await jobPayload((await eventOf(commentId))!.id))!;
+      await runJob(accountA, payload);
+      await runJob(accountA, payload);
+      const event = (await eventOf(commentId))!;
+      expect(event).toMatchObject({ status: 'sent', public_reply_id: null });
+      expect(calls(fetchMock, '/replies')).toEqual([]);
+      expect(calls(fetchMock, '/messages')).toHaveLength(1);
+      expect(await intent(accountA, `ig-comment-reply:${commentId}`)).toBeNull();
+      const logged = (await owner.query("SELECT event_type, payload->>'reason' AS reason FROM flow_run_events WHERE flow_run_id=$1 AND event_type IN ('error','limit_reached')",
+        [event.flow_run_id])).rows;
+      expect(logged).toEqual([{ event_type: 'limit_reached', reason: 'comment_reply_capped_post' }]);
+    } finally {
+      await owner.query('UPDATE instagram_accounts SET public_reply_post_limit=NULL WHERE id=$1', [igA]);
+    }
+  });
+
   it('a flow set to every matching comment starts again on the same person’s next comment on a post', async () => {
     // Its own flow and keyword (a published version is immutable), so the other tests' flow is untouched.
     const flowEvery = await addFlow(accountA, ownerA, { post_scope: 'any', include_keywords: ['restock'], comment_frequency: 'every_comment' });

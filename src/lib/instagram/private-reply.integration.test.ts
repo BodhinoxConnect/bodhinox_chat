@@ -237,6 +237,31 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram private replies o
     expect(await runPrivateReply(accountA, { eventId: other.eventId })).toBe('sent');
   });
 
+  it('an owner limit holds the next DM back and sends it once an hour later; with the switch off it is ignored (igp-b)', async () => {
+    const fetchMock = vi.fn(async () => sent());
+    vi.stubGlobal('fetch', fetchMock);
+    await owner.query("UPDATE instagram_comment_events SET private_reply_at=now() - interval '2 hours' WHERE account_id=$1 AND private_reply_at IS NOT NULL", [accountA]);
+    await owner.query('UPDATE instagram_accounts SET dm_hourly_limit=2 WHERE id=$1', [igA]);
+    try {
+      vi.stubEnv('INSTAGRAM_OWNER_LIMITS_ENABLED', 'true');
+      for (let i = 0; i < 2; i++) expect(await runPrivateReply(accountA, { eventId: (await addEvent()).eventId })).toBe('sent');
+      const third = await addEvent();
+      expect(await runPrivateReply(accountA, { eventId: third.eventId })).toBe('rate_limited');
+      expect((await eventOf(third.eventId)).status).toBe('queued');
+      expect(await intentOf(accountA, third.commentId)).toBeNull();
+      expect(await jobsFor(third.eventId)).toHaveLength(1);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      const later = new Date(Date.now() + 61 * 60_000);
+      expect(await runPrivateReply(accountA, { eventId: third.eventId }, later)).toBe('sent');
+      expect(await runPrivateReply(accountA, { eventId: third.eventId }, later)).toBe('noop');
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      vi.stubEnv('INSTAGRAM_OWNER_LIMITS_ENABLED', '');
+      expect(await runPrivateReply(accountA, { eventId: (await addEvent()).eventId })).toBe('sent');
+    } finally {
+      await owner.query('UPDATE instagram_accounts SET dm_hourly_limit=NULL WHERE id=$1', [igA]);
+    }
+  });
+
   it('cannot reach another workspace\'s event', async () => {
     const fetchMock = vi.fn(async () => sent());
     vi.stubGlobal('fetch', fetchMock);

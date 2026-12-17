@@ -250,7 +250,7 @@ describe('posting approved replies', () => {
   it('posts once through the shared comment-reply path and records the id', async () => {
     const summary = await runAiCommentJob(ACCOUNT);
     expect(h.post).toHaveBeenCalledTimes(1);
-    expect(h.post).toHaveBeenCalledWith(ACCOUNT, EVENT, 'Thanks!');
+    expect(h.post).toHaveBeenCalledWith(ACCOUNT, EVENT, 'Thanks!', { sample: false });
     expect(summary.posted).toBe(1);
     expect(settled()[0].values).toContain('sent');
     expect(settled()[0].values).toContain('17900000000000001');
