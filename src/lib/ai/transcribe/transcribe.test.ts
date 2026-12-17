@@ -44,6 +44,13 @@ const mp3 = (seconds: number, bitrateIndex = 1) => repeat([0xff, 0xe3, (bitrateI
 /** `seconds` of ADTS frames of 200 bytes at 8 kHz (128 ms). */
 const adts = (seconds: number) => repeat([0xff, 0xf1, 0x6c, 0x40, 0x19, 0x1f, 0xfc], 200, Math.round(seconds / 0.128));
 
+/** One ADTS frame around `size` bytes of audio; 8 kHz (index 11) and mono by default. */
+function adtsFrame(size: number, { header = 7, channels = 1, blocks = 1, rate = 11 } = {}): Uint8Array {
+  const length = header + size, frame = new Uint8Array(length);
+  frame.set([0xff, header === 7 ? 0xf1 : 0xf0, 0x40 | (rate << 2) | (channels >> 2), ((channels & 3) << 6) | (length >> 11), (length >> 3) & 255, ((length & 7) << 5) | 0x1f, 0xfc | (blocks - 1)]);
+  return frame;
+}
+
 const box = (type: string, ...parts: Buffer[]) => {
   const body = Buffer.concat(parts), head = Buffer.alloc(8);
   head.writeUInt32BE(8 + body.length);
@@ -55,12 +62,12 @@ const u32 = (...values: number[]) => { const b = Buffer.alloc(4 * values.length)
 const esds = (rateIndex: number, config = [(2 << 3) | (rateIndex >> 1), ((rateIndex & 1) << 7) | 8]) =>
   box('esds', u32(0), Buffer.from([3, 22, 0, 1, 0, 4, 17, 0x40, 0x15, ...Array(11).fill(0), 5, config.length, ...config]));
 /** An AAC file with `frames` samples in its tables that says it lasts `stated` seconds; 8 kHz (index 11) by default. */
-function m4a({ frames = 0, stated = 0, data = 0, sound = [esds(11)], codec = 'mp4a', fragments = [] as number[] }): Uint8Array {
+function m4a({ frames = 0, stated = 0, data = 0, sound = [esds(11)], codec = 'mp4a', fragments = [] as number[], sizes = [] as number[], extra = [] as Buffer[] }): Uint8Array {
   const entry = box(codec, Buffer.alloc(28), ...sound);
   const track = box('trak', box('mdia', box('mdhd', u32(0, 0, 0, 1000, stated * 1000, 0)),
-    box('minf', box('stbl', box('stsd', u32(0, 1), entry), box('stsz', u32(0, 0, frames))))));
+    box('minf', box('stbl', box('stsd', u32(0, 1), entry), box('stsz', u32(0, 0, frames, ...(sizes.length ? sizes : Array<number>(frames).fill(200))))))));
   return new Uint8Array(Buffer.concat([box('ftyp', Buffer.from('M4A ')), box('mdat', Buffer.alloc(data)), box('moov', box('mvhd', u32(0, 0, 0, 1000, stated * 1000)), track),
-    ...fragments.map((count) => box('moof', box('traf', box('trun', u32(0, count)))))]));
+    ...fragments.map((count) => box('moof', box('traf', box('trun', u32(0x200, count, ...Array(count).fill(200)))))), ...extra]));
 }
 
 beforeEach(() => {
@@ -144,7 +151,7 @@ describe('audio checks', () => {
     page.fill(2, 27, 227);
     page.fill(11 << 3, 227);
     const data = bytes([...ogg(1)], [...page]);
-    expect(audioLength(data, 'ogg')).toEqual({ seconds: expect.closeTo(12.01), measured: true });
+    expect(audioLength(data, 'ogg')).toEqual({ seconds: expect.closeTo(12.01), measured: true, heldSeconds: expect.closeTo(12.01) });
     // Pages made to overlap are refused, not read over and over.
     expect(oggDurationSeconds(bytes([...ogg(1)], 'OggS'.repeat(50_000)))).toBe(Infinity);
   });
@@ -153,9 +160,9 @@ describe('audio checks', () => {
     // 20 minutes in 1.2 MB: far below the size limit of a 5 minute file.
     const long = mp3(1200);
     expect(long.length).toBeLessThan(300 * 16 * 1024);
-    expect(audioLength(long, 'mp3')).toEqual({ seconds: expect.closeTo(1200, 0), measured: true });
+    expect(audioLength(long, 'mp3')).toMatchObject({ seconds: expect.closeTo(1200, 0), measured: true });
     expect(tooLong(long, 'mp3', 300)).toBe(true);
-    expect(audioLength(adts(1200), 'aac')).toEqual({ seconds: expect.closeTo(1200, 0), measured: true });
+    expect(audioLength(adts(1200), 'aac')).toMatchObject({ seconds: expect.closeTo(1200, 0), measured: true });
     expect(tooLong(mp3(290, 8), 'mp3', 300)).toBe(false);
     // The tag with the cover picture is no audio; a tag that claims the whole file, and bytes in no frame, are not skipped.
     expect(audioLength(bytes('ID3', [4, 0, 0, 0, 0, 2000 >> 7, 2000 & 127], Array(2000).fill(7), [...mp3(10)]), 'mp3').seconds).toBeCloseTo(10, 0);
@@ -167,16 +174,72 @@ describe('audio checks', () => {
 
   it('counts the AAC frames of an M4A, whatever length it states', () => {
     const frames = 1200 / 0.128;
-    expect(audioLength(m4a({ frames, stated: 5 }), 'm4a')).toEqual({ seconds: 1200, measured: true });
+    expect(audioLength(m4a({ frames, stated: 5 }), 'm4a')).toMatchObject({ seconds: 1200, measured: true });
     expect(tooLong(m4a({ frames, stated: 5, data: 900_000 }), 'm4a', 300)).toBe(true);
-    expect(audioLength(m4a({ frames: 100, stated: 13, data: 60_000 }), 'm4a')).toEqual({ seconds: 13, measured: true });
+    expect(audioLength(m4a({ frames: 100, stated: 13, data: 60_000 }), 'm4a')).toMatchObject({ seconds: 13, measured: true });
     expect(audioLength(m4a({ fragments: [5000, frames - 5000] }), 'm4a').seconds).toBe(1200);
     // A second configuration with a higher rate does not shorten it.
     expect(audioLength(m4a({ frames, sound: [esds(3), esds(11)] }), 'm4a').seconds).toBe(1200);
   });
 
+  const unread = (data: Uint8Array) => ({ seconds: data.length / LOWEST_BYTES_PER_SECOND, measured: false, heldSeconds: data.length / LOWEST_BYTES_PER_SECOND });
+
+  it('does not measure an AAC file by a frame that can hold several', () => {
+    // 100 ADTS frames, one of them with 769 bytes of audio: 768 is the most one mono frame holds. A checksum is no audio.
+    for (const [header, size, channels, ok] of [[7, 768, 1, true], [7, 769, 1, false], [9, 768, 1, true], [9, 769, 1, false], [7, 1536, 2, true], [7, 1537, 2, false], [7, 1000, 6, false], [7, 1000, 0, false]] as const) {
+      const data = bytes([...adts(12.8)], [...adtsFrame(size, { header, channels })]);
+      expect(audioLength(data, 'aac'), `${size} bytes, ${channels} channels`).toEqual(ok ? { seconds: expect.closeTo(101 * 0.128), measured: true, heldSeconds: expect.any(Number) } : unread(data));
+    }
+    // The header itself says that it holds two.
+    const two = bytes([...adts(12.8)], [...adtsFrame(200, { blocks: 2 })]);
+    expect(audioLength(two, 'aac')).toEqual(unread(two));
+    // 20 minutes of 98-byte frames, 83 in each ADTS frame, read as 14 seconds before.
+    const packed = repeat([...adtsFrame(83 * 98).slice(0, 7)], 7 + 83 * 98, 113);
+    expect(tooLong(packed, 'aac', 300)).toBe(true);
+  });
+
+  it('does not measure an M4A by a sample that can hold several frames', () => {
+    const stereo = [esds(11, [(2 << 3) | 5, 0x80 | (2 << 3)])];
+    const sized = (last: number, over = {}) => m4a({ frames: 100, data: 100_000, sizes: [...Array<number>(99).fill(200), last], ...over });
+    for (const [data, ok] of [[sized(768), true], [sized(769), false], [sized(1536, { sound: stereo }), true], [sized(1537, { sound: stereo }), false],
+      // The smallest limit of two configurations counts.
+      [sized(769, { sound: [...stereo, esds(11)] }), false]] as const) {
+      expect(audioLength(data, 'm4a')).toEqual(ok ? { seconds: 12.8, measured: true, heldSeconds: expect.any(Number) } : unread(data));
+    }
+    // A table cut short, the compact table, and one size for all samples.
+    for (const data of [m4a({ frames: 100, sizes: [200] }), m4a({ frames: 1, extra: [box('stz2', u32(0, 16, 0))] }), m4a({ extra: [box('stsz', u32(0, 769, 100))] })]) expect(audioLength(data, 'm4a')).toEqual(unread(data));
+    expect(audioLength(m4a({ extra: [box('stsz', u32(0, 768, 100))] }), 'm4a')).toMatchObject({ seconds: 12.8, measured: true });
+  });
+
+  it('reads the sample sizes of a fragmented M4A, its own or the fragment\'s', () => {
+    const fragment = (...boxes: Buffer[]) => m4a({ extra: [box('moof', box('traf', ...boxes))] });
+    const length = (data: Uint8Array) => audioLength(data, 'm4a');
+    // Data offset, first sample flags, then duration and size of each sample.
+    const own = (size: number) => fragment(box('tfhd', u32(0x20000, 1)), box('trun', u32(0x305, 2, 0, 0, 5000, 200, 5000, size)));
+    expect(length(own(768))).toMatchObject({ seconds: 0.256, measured: true });
+    expect(length(own(769)).measured).toBe(false);
+    // Base offset and default duration come before the default size.
+    const shared = (size: number) => fragment(box('tfhd', u32(0x19, 1, 0, 0, 5000, size)), box('trun', u32(0, 2)));
+    expect(length(shared(768))).toMatchObject({ seconds: 0.256, measured: true });
+    expect(length(shared(769)).measured).toBe(false);
+    // No size stated anywhere, and a table cut short.
+    expect(length(fragment(box('trun', u32(0, 2)))).measured).toBe(false);
+    expect(length(fragment(box('trun', u32(0x200, 2, 200)))).measured).toBe(false);
+  });
+
+  it('holds more than the measured length for packed frames it cannot see', () => {
+    // 7 frames of 98 bytes in each packet: 5 minutes that read as 43 seconds.
+    const times = Math.ceil(300 / 0.128 / 7);
+    for (const [data, kind] of [[repeat([...adtsFrame(686).slice(0, 7)], 693, times), 'aac'], [m4a({ frames: times, sizes: Array<number>(times).fill(686), data: 686 * times }), 'm4a']] as const) {
+      const { seconds, measured, heldSeconds } = audioLength(data, kind);
+      expect([Math.round(seconds), measured]).toEqual([43, true]);
+      expect(heldSeconds).toBeGreaterThanOrEqual(300);
+      expect(heldSeconds).toBeLessThanOrEqual(data.length / LOWEST_BYTES_PER_SECOND);
+    }
+  });
+
   it('takes the lowest bitrate for anything it cannot read', () => {
-    const bound = (data: Uint8Array, kind: AudioKind) => expect(audioLength(data, kind)).toEqual({ seconds: data.length / LOWEST_BYTES_PER_SECOND, measured: false });
+    const bound = (data: Uint8Array, kind: AudioKind) => expect(audioLength(data, kind)).toMatchObject({ seconds: data.length / LOWEST_BYTES_PER_SECOND, measured: false });
     for (const data of [m4a({ frames: 1, codec: 'alac' }), m4a({ frames: 1, sound: [] }), m4a({ frames: 1, sound: [esds(11, [42 << 3 & 255, 0])] }), m4a({ frames: 1, sound: [esds(11), esds(15)] }),
       m4a({ stated: 1 }), m4a({ frames: 1 }).slice(0, -5), bytes([0, 0, 0, 3], 'ftyp'), bytes([0, 0, 0, 1], 'ftyp')]) bound(data, 'm4a');
     // Boxes inside boxes without end.
@@ -229,6 +292,29 @@ describe('transcribeAudio', () => {
     expect((await codeOf(call(mp3(1200)))).code).toBe('too_long');
     expect(h.reserve).toHaveBeenCalledTimes(2);
   });
+
+  it('lets ordinary M4A and AAC notes of 1 to 5 minutes through with a moderate hold, and counts the real length after', async () => {
+    vi.stubEnv('AI_TRANSCRIBE_PROVIDER', 'gemini');
+    vi.stubEnv('AI_TRANSCRIBE_MODEL', 'speech-model');
+    provider({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'Hi' }] } }] });
+    for (const minutes of [1, 5]) {
+      // 64 kbit/s at 44.1 kHz, as iPhones record; 24 kbit/s at 16 kHz.
+      const phone = Math.floor(minutes * 60 * 44_100 / 1024), small = Math.floor(minutes * 60 * 16_000 / 1024);
+      for (const data of [m4a({ frames: phone, sizes: Array<number>(phone).fill(186), data: 186 * phone, sound: [esds(4)] }),
+        repeat([...adtsFrame(179, { rate: 4 }).slice(0, 7)], 186, phone), repeat([...adtsFrame(185, { rate: 8 }).slice(0, 7)], 192, small)]) {
+        h.settle.mockClear();
+        expect((await call(data)).durationSeconds).toBe(60 * minutes);
+        const held = h.reserve.mock.calls.at(-1)![2].tokens;
+        expect(held).toBeGreaterThan(32 * 60 * minutes + 2000);
+        expect(held).toBeLessThan(minutes * 6_500 + 2_000);
+        // Reported no usage: counted by the length, not by the hold.
+        expect(h.settle.mock.calls[0][1].tokens).toBeLessThan(32 * 60 * minutes + 100);
+      }
+    }
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new DOMException('late', 'TimeoutError'); }));
+    await codeOf(call(adts(60)));
+    expect(h.fail.mock.calls[0][2]).toBeLessThan(4 * 32 * 61);
+  }, 20_000);
 
   it('estimates the tokens when the provider reports a duration or nothing', async () => {
     provider({ text: 'Hi', usage: { type: 'duration', seconds: 61 } });

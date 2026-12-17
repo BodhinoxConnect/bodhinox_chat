@@ -80,8 +80,9 @@ export async function transcribeAudio(input: TranscribeInput, db: PrismaClient =
   const length = audioLength(bytes, audio.kind);
   if (overLength(bytes, length, maxSeconds)) throw new TranscribeError('too_long');
 
-  // The longest the file can be, measured or not.
-  const heldAudioTokens = Math.ceil(TOKENS_PER_SECOND * length.seconds);
+  // Held for more than the measured length where frames can be packed (audio-length.ts); what counts afterwards is the usage itself.
+  const audioTokens = Math.ceil(TOKENS_PER_SECOND * length.seconds);
+  const heldAudioTokens = Math.ceil(TOKENS_PER_SECOND * length.heldSeconds);
   let reservation: AiReservation;
   try {
     reservation = await reserveAi(input.accountId, input.sourceKey,
@@ -101,8 +102,8 @@ export async function transcribeAudio(input: TranscribeInput, db: PrismaClient =
       result = await (provider === 'openai' ? transcribeOpenAi(call) : transcribeGemini(call));
     }
   } catch (error) {
-    // Counted in characters, four to a token.
-    await failAi(reservation, billingError(error), heldAudioTokens * 4);
+    // Counted in characters, four to a token; the length, not the wider hold.
+    await failAi(reservation, billingError(error), audioTokens * 4);
     throw error;
   }
 

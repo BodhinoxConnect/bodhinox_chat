@@ -1,7 +1,10 @@
 // How long an audio file can be, read from its frames before any provider call (v1.5-a). A length that the file only states is the
-// sender's word, so it can make a file longer here but never shorter: what counts is how much audio the frames hold. Bytes that
-// belong to no frame, and files whose frames cannot be read, count at the lowest voice bitrate. No decoding, no copies, and every
-// loop moves forward, so a hostile file costs about one pass over at most 16 MB.
+// sender's word, so it can make a file longer here but never shorter: what counts is the number of frames. Bytes that belong to no
+// frame, and files whose frames cannot be read, count at the lowest voice bitrate. No decoding, no copies, and every loop moves
+// forward, so a hostile file costs about one pass over at most 16 MB.
+// Known limit: a crafted AAC or M4A file can still play longer than measured, by packing several short AAC frames where one belongs.
+// Three things bound it: a packet too big for one AAC frame makes the file "not measured", the tokens are held for `heldSeconds`,
+// and the file size is limited (overLength).
 
 import type { AudioKind } from './audio';
 
@@ -9,10 +12,29 @@ import type { AudioKind } from './audio';
 export const LOWEST_BYTES_PER_SECOND = 750;
 
 export interface AudioLength {
-  /** The longest the file can play. */
+  /** How long the file plays, by its frames; when not measured, the bound from its size. */
   seconds: number;
   /** Counted from the frames; false when it is only the bound from the size. */
   measured: boolean;
+  /** What to hold tokens for: `seconds`, and for AAC and M4A at least the size at a very low bitrate, since frames can be packed. */
+  heldSeconds: number;
+}
+
+const unmeasured = (b: Uint8Array): AudioLength => {
+  const seconds = b.length / LOWEST_BYTES_PER_SECOND;
+  return { seconds, measured: false, heldSeconds: seconds };
+};
+
+/** The most one AAC frame can hold, per channel (6144 bits). */
+const AAC_FRAME_BYTES = 768;
+/** A voice note is mono or stereo; more stated channels (or none) give a file no more room to pack frames. */
+const aacFrameLimit = (channels: number) => AAC_FRAME_BYTES * (channels === 2 ? 2 : 1);
+/** Fewer bytes in a frame than real voice notes average (about 22 kbit/s at 44.1 kHz). */
+const SMALL_AAC_FRAME_BYTES = 64;
+/** A measured AAC file. `frameSeconds` is the length of one frame; held at `SMALL_AAC_FRAME_BYTES` a frame, never below the lowest bitrate. */
+function aacLength(b: Uint8Array, seconds: number, frameSeconds: number): AudioLength {
+  const packed = b.length / Math.max(LOWEST_BYTES_PER_SECOND, SMALL_AAC_FRAME_BYTES / frameSeconds);
+  return { seconds, measured: true, heldSeconds: Math.max(seconds, packed) };
 }
 
 function ascii(b: Uint8Array, at: number, text: string): boolean {
@@ -67,7 +89,13 @@ export function oggDurationSeconds(b: Uint8Array): number | null {
 // ---------------------------------------------------------------------------
 // MP3 and raw AAC (ADTS): one header per frame
 
-interface Frame { bytes: number; seconds: number; format: number }
+interface Frame {
+  bytes: number;
+  seconds: number;
+  format: number;
+  /** Holds, or can hold, more than one AAC frame. */
+  packed?: boolean;
+}
 
 const MP3_RATES = [44_100, 48_000, 32_000];
 /** kbit/s by bitrate index, for: MPEG-1 layer I, II, III; MPEG-2 and 2.5 layer I; MPEG-2 and 2.5 layer II and III. */
@@ -102,20 +130,30 @@ function adtsFrame(b: Uint8Array, at: number): Frame | null {
   const rate = AAC_RATES[(b[at + 2] >> 2) & 15];
   const bytes = ((b[at + 3] & 3) << 11) | (b[at + 4] << 3) | (b[at + 5] >> 5);
   if (!rate || bytes < 7) return null;
-  return { bytes, seconds: (1024 * ((b[at + 6] & 3) + 1)) / rate, format: 0 };
+  const header = b[at + 1] & 1 ? 7 : 9;
+  const channels = ((b[at + 2] & 1) << 2) | (b[at + 3] >> 6);
+  const packed = (b[at + 6] & 3) > 0 || bytes - header > aacFrameLimit(channels);
+  return { bytes, seconds: 1024 / rate, format: 0, packed };
 }
 
-/** Walks the frames of one format (the first frame's, as decoders do for MP3); every other byte counts at the lowest bitrate. */
+/**
+ * Walks the frames of one format (the first frame's, as decoders do for MP3); every other byte counts at the lowest bitrate. One
+ * packed frame makes the whole file not measured.
+ */
 function frameLength(b: Uint8Array, start: number, read: (b: Uint8Array, at: number) => Frame | null): AudioLength {
-  let seconds = 0, stray = 0, format: number | null = null;
+  let seconds = 0, stray = 0, longest = 0, format: number | null = null;
   for (let at = start; at < b.length;) {
     const frame = read(b, at);
     if (!frame || (format !== null && frame.format !== format)) { stray++; at++; continue; }
+    if (frame.packed) return unmeasured(b);
     format = frame.format;
     seconds += frame.seconds;
+    longest = Math.max(longest, frame.seconds);
     at += frame.bytes;
   }
-  return { seconds: seconds + stray / LOWEST_BYTES_PER_SECOND, measured: format !== null };
+  if (format === null) return unmeasured(b);
+  seconds += stray / LOWEST_BYTES_PER_SECOND;
+  return read === adtsFrame ? aacLength(b, seconds, longest) : { seconds, measured: true, heldSeconds: seconds };
 }
 
 /** Where the audio starts after the ID3v2 tags (title, cover picture) that state a size inside the file. */
@@ -136,8 +174,8 @@ function afterId3(b: Uint8Array): number {
 const MP4_PARENTS = new Set(['moov', 'trak', 'mdia', 'minf', 'stbl', 'moof', 'traf']);
 const MP4_MAX_DEPTH = 5;
 
-/** The core sample rate of an `esds` box (AAC LC, HE-AAC and HE-AAC v2 only), else null. `at` is right after the box type. */
-function esdsRate(b: Uint8Array, at: number): number | null {
+/** The core sample rate and channels of an `esds` box (AAC LC, HE-AAC and HE-AAC v2 only), else null. `at` is right after the box type. */
+function esdsConfig(b: Uint8Array, at: number): { rate: number; channels: number } | null {
   let i = at + 4;
   const open = (tag: number): boolean => {
     if (b[i++] !== tag) return false;
@@ -149,24 +187,57 @@ function esdsRate(b: Uint8Array, at: number): number | null {
   if (!open(4) || b[i] !== 0x40) return null;
   i += 13;
   if (!open(5) || i + 2 > b.length || ![2, 5, 29].includes(b[i] >> 3)) return null;
-  return AAC_RATES[((b[i] & 7) << 1) | (b[i + 1] >> 7)] ?? null;
+  const rate = AAC_RATES[((b[i] & 7) << 1) | (b[i + 1] >> 7)];
+  return rate ? { rate, channels: (b[i + 1] >> 3) & 15 } : null;
 }
 
-/** AAC frames in the sample tables, each 1024 samples at the core rate; null when any part is not plain AAC in MP4. */
-function m4aSeconds(b: Uint8Array): number | null {
+/**
+ * The samples in the tables, each counted as one AAC frame (1024 at the core rate). Not measured when any part is not plain AAC in
+ * MP4, when a sample is too big for one frame, or when a sample's size cannot be read.
+ */
+function m4aLength(b: Uint8Array): AudioLength {
   const view = viewOf(b);
   const buffer = Buffer.from(b.buffer, b.byteOffset, b.byteLength);
-  let frames = 0, stated = 0, rate = Infinity;
+  let frames = 0, stated = 0, rate = Infinity, limit = Infinity, largest = 0;
+  /** The sample size a fragment states once for all its samples (`tfhd`). */
+  let fragmentSize: number | null = null;
+
+  /** Reads the size of every sample: one every `stride` bytes from `at`. */
+  const sizes = (at: number, end: number, count: number, stride: number): boolean => {
+    if (count > 0 && at + (count - 1) * stride + 4 > end) return false;
+    for (let i = 0; i < count; i++) largest = Math.max(largest, view.getUint32(at + i * stride));
+    return true;
+  };
 
   const leaf = (type: string, at: number, end: number): boolean => {
     // Every one of these starts with a version byte and three bytes of flags.
     const size = end - at;
-    if (type === 'stsz' || type === 'stz2') {
+    if (type === 'stsz') {
       if (size < 12) return false;
-      frames += view.getUint32(at + 8);
+      const each = view.getUint32(at + 4), count = view.getUint32(at + 8);
+      frames += count;
+      largest = Math.max(largest, each);
+      return each > 0 || sizes(at + 12, end, count, 4);
+    } else if (type === 'stz2') {
+      // The compact table, which phones and channels do not write.
+      return false;
+    } else if (type === 'tfhd') {
+      if (size < 8) return false;
+      const flags = view.getUint32(at);
+      const field = at + 8 + (flags & 1 ? 8 : 0) + (flags & 2 ? 4 : 0) + (flags & 8 ? 4 : 0);
+      if (flags & 0x10 && field + 4 > end) return false;
+      fragmentSize = flags & 0x10 ? view.getUint32(field) : null;
     } else if (type === 'trun') {
       if (size < 8) return false;
-      frames += view.getUint32(at + 4);
+      const flags = view.getUint32(at), count = view.getUint32(at + 4);
+      frames += count;
+      if (!(flags & 0x200)) {
+        largest = Math.max(largest, fragmentSize ?? Infinity);
+        return true;
+      }
+      // Each sample has up to four fields: duration, size, flags, time offset.
+      const stride = 4 * [0x100, 0x200, 0x400, 0x800].filter((flag) => flags & flag).length;
+      return sizes(at + 8 + (flags & 1 ? 4 : 0) + (flags & 4 ? 4 : 0) + (flags & 0x100 ? 4 : 0), end, count, stride);
     } else if (type === 'mdhd' || type === 'mvhd') {
       const long = b[at] === 1;
       if (size < (long ? 32 : 20)) return false;
@@ -176,13 +247,14 @@ function m4aSeconds(b: Uint8Array): number | null {
       if (scale > 0 && units !== (long ? Number(BigInt('0xffffffffffffffff')) : 0xffffffff)) stated = Math.max(stated, units / scale);
     } else if (type === 'stsd') {
       if (size < 16 || view.getUint32(at + 4) !== 1 || !ascii(b, at + 12, 'mp4a')) return false;
-      // Every decoder configuration in the entry must be readable, and the lowest rate counts, so a decoy changes nothing.
+      // Every decoder configuration in the entry must be readable, and the lowest rate counts, so a decoy changes nothing. So for channels.
       let found = false;
       const entry = buffer.subarray(at + 16, end);
       for (let i = entry.indexOf('esds'); i !== -1; i = entry.indexOf('esds', i + 4)) {
-        const own = esdsRate(b, at + 16 + i + 4);
+        const own = esdsConfig(b, at + 16 + i + 4);
         if (own === null) return false;
-        rate = Math.min(rate, own);
+        rate = Math.min(rate, own.rate);
+        limit = Math.min(limit, aacFrameLimit(own.channels));
         found = true;
       }
       return found;
@@ -211,19 +283,21 @@ function m4aSeconds(b: Uint8Array): number | null {
     return true;
   };
 
-  if (!walk(0, b.length, 0) || frames === 0 || rate === Infinity) return null;
-  return Math.max(stated, (frames * 1024) / rate);
+  if (!walk(0, b.length, 0) || frames === 0 || rate === Infinity || largest > limit) return unmeasured(b);
+  return aacLength(b, Math.max(stated, (frames * 1024) / rate), 1024 / rate);
 }
 
 // ---------------------------------------------------------------------------
 
 /**
- * The longest this file can play. WhatsApp and Instagram deliver Ogg Opus, M4A, MP3 and AAC, which are counted frame by frame.
+ * How long this file plays, without decoding it (see the known limit at the top). WhatsApp and Instagram deliver Ogg Opus, M4A, MP3
+ * and AAC, which are counted frame by frame.
  * shortcut: WAV, WebM, FLAC and other codecs count at the lowest bitrate, so only short ones pass; add a reader if a channel sends them.
  */
 export function audioLength(b: Uint8Array, kind: AudioKind): AudioLength {
   if (kind === 'mp3') return frameLength(b, afterId3(b), mp3Frame);
   if (kind === 'aac') return frameLength(b, 0, adtsFrame);
-  const seconds = kind === 'ogg' ? oggDurationSeconds(b) : kind === 'm4a' ? m4aSeconds(b) : null;
-  return seconds === null ? { seconds: b.length / LOWEST_BYTES_PER_SECOND, measured: false } : { seconds, measured: true };
+  if (kind === 'm4a') return m4aLength(b);
+  const seconds = kind === 'ogg' ? oggDurationSeconds(b) : null;
+  return seconds === null ? unmeasured(b) : { seconds, measured: true, heldSeconds: seconds };
 }
