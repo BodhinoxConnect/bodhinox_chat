@@ -9628,7 +9628,8 @@
       "invalid_pause": "The pause after an agent reply must be a whole number of minutes between 1 and 10080, or until resumed.",
       "invalid_assignment": "Choose how new conversations are assigned: off, evenly or by your rules.",
       "invalid_visibility": "Choose which conversations agents can see.",
-      "invalid_handoff_reminder": "The reminder must be a whole number of minutes between 0 and 1440."
+      "invalid_handoff_reminder": "The reminder must be a whole number of minutes between 0 and 1440.",
+      "invalid_read_receipts": "Read receipts must be on or off."
     },
     "routingRules": {
       "invalid_name": "Give the rule a name of up to 120 characters.",
@@ -10283,6 +10284,13 @@
       "label": "Remind after",
       "off": "Off",
       "minutes": "{count, plural, one {# minute} other {# minutes}}",
+      "save": "Save",
+      "saved": "Saved"
+    },
+    "readReceipts": {
+      "title": "Read receipts (blue ticks)",
+      "label": "Show customers when their messages are read",
+      "description": "When this is on, opening a WhatsApp chat or marking it as read shows blue ticks to the customer. Messages that arrive while the chat is open also count as read. It does not apply to Instagram or website chat. The AI assistant's typing indicator also shows messages as read when it replies.",
       "save": "Save",
       "saved": "Saved"
     },

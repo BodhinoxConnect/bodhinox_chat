@@ -6,6 +6,7 @@
 // holds thousands of row locks. Each chunk runs the same set-based action the
 // single-conversation routes use (conversation-actions.ts), which re-checks
 // visibility and lets the row triggers send the realtime events.
+// Marking as read also queues WhatsApp read receipts when the workspace sends them (v1.3-q, read-receipts.ts).
 // Ids only reach the audit log; no customer content is logged.
 import { z } from 'zod';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
@@ -19,6 +20,7 @@ import { matchingConversationIds } from './conversation-list';
 import { webchatEnabled } from '@/lib/webchat/config';
 import { parseListQuery } from './inbox-filters';
 import { conversationVisible } from './visibility-sql';
+import { queueReadReceipts } from '@/lib/whatsapp/read-receipts';
 
 /** The most conversations one "every conversation matching" action reaches. */
 export const MAX_BULK_CONVERSATIONS = 5000;
@@ -104,6 +106,7 @@ export async function bulkConversationAction(ctx: Actor, input: unknown): Promis
           break;
         case 'read':
         case 'unread':
+          if (action.type === 'read') await queueReadReceipts(tx, ctx, chunk);
           changedIds = (await markConversationsUnread(tx, ctx.accountId, chunk, action.type === 'unread')).map((row) => row.id);
           break;
       }

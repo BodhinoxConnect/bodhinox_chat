@@ -1061,6 +1061,31 @@ export interface SendTypingIndicatorArgs {
 }
 
 /**
+ * v1.3-q: mark an inbound message as read (blue ticks), with no typing indicator. Meta marks the
+ * earlier messages of that chat as read too.
+ *   https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/mark-message-as-read
+ */
+export async function markMessageRead(args: {
+  phoneNumberId: string
+  accessToken: string
+  /** Meta's wamid of the customer's message. */
+  messageId: string
+}): Promise<void> {
+  const response = await fetch(`${META_API_BASE}/${args.phoneNumberId}/messages`, {
+    signal: AbortSignal.timeout(15_000),
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${args.accessToken}`,
+    },
+    body: JSON.stringify({ messaging_product: 'whatsapp', status: 'read', message_id: args.messageId }),
+  })
+  if (!response.ok) {
+    await throwMetaError(response, `Meta API error: ${response.status}`)
+  }
+}
+
+/**
  * Mark an inbound message as read AND show "typing…" to the customer.
  *
  * One request does both: Meta's typing indicator is a field on the

@@ -2898,6 +2898,13 @@
       "save": "保存",
       "saved": "已保存"
     },
+    "readReceipts": {
+      "title": "已读回执（蓝色对勾）",
+      "label": "向客户显示其消息何时已读",
+      "description": "开启后，打开 WhatsApp 对话或将其标记为已读时，客户会看到蓝色对勾。对话打开期间收到的消息也视为已读。不适用于 Instagram 或网站聊天。AI 助手回复时的“正在输入”提示也会将消息显示为已读。",
+      "save": "保存",
+      "saved": "已保存"
+    },
     "assignment": {
       "title": "自动分配",
       "description": "新对话如何分配给您的团队。",

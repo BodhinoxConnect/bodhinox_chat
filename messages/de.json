@@ -2898,6 +2898,13 @@
       "save": "Speichern",
       "saved": "Gespeichert"
     },
+    "readReceipts": {
+      "title": "Lesebestätigungen (blaue Häkchen)",
+      "label": "Kunden zeigen, wann ihre Nachrichten gelesen werden",
+      "description": "Wenn dies eingeschaltet ist, sieht der Kunde blaue Häkchen, sobald Sie einen WhatsApp-Chat öffnen oder als gelesen markieren. Nachrichten, die bei geöffnetem Chat eingehen, gelten ebenfalls als gelesen. Das gilt nicht für Instagram oder den Website-Chat. Auch die Tippanzeige des KI-Assistenten zeigt Nachrichten als gelesen an, wenn er antwortet.",
+      "save": "Speichern",
+      "saved": "Gespeichert"
+    },
     "assignment": {
       "title": "Automatische Zuweisung",
       "description": "Wie neue Unterhaltungen an Ihr Team verteilt werden.",

@@ -12,6 +12,7 @@ import { validateRpc } from './rpc-contracts';
 import { executeMembershipRpc } from './memberships';
 import { dataError } from '@/lib/data/errors';
 import { conversationVisibleSql } from '@/lib/inbox/inbox-scope';
+import { queueReadReceipts } from '@/lib/whatsapp/read-receipts';
 import {
   loadPhoneMask,
   maskContactRow,
@@ -90,6 +91,9 @@ export async function executeRpc<T = LegacyData>(
           name === 'set_media_retention'
         ) {
           // Fixed actions intentionally expose no arbitrary counter/settings writes.
+          // v1.3-q: blue ticks, queued while the chat still counts as unread.
+          if (name === 'mark_conversation_read')
+            await queueReadReceipts(tx, context, [args.p_conversation_id]);
           const rows =
             name === 'mark_conversation_read'
               ? await tx.$queryRawUnsafe<{ id: string }[]>(

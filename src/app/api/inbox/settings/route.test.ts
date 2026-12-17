@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111';
 const USER = '22222222-2222-4222-8222-222222222222';
@@ -43,8 +43,33 @@ describe('GET /api/inbox/settings', () => {
     const res = await GET();
     expect(res.status).toBe(200);
     expect(res.headers.get('Cache-Control')).toBe('private, no-store');
-    expect(await res.json()).toEqual({ settings });
+    expect(await res.json()).toEqual({ settings, read_receipts_available: false });
     expect(h.load).toHaveBeenCalledWith({ accountId: ACCOUNT, userId: USER, role });
+  });
+});
+
+describe('read receipts (v1.3-q)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const body = { ...settings, send_read_receipts: true };
+  it('tells a viewer whether the switch is on', async () => {
+    vi.stubEnv('READ_RECEIPTS_ENABLED', 'true');
+    h.role = 'viewer';
+    expect(await (await GET()).json()).toEqual({ settings, read_receipts_available: true });
+  });
+  it('stores the setting for an admin only', async () => {
+    vi.stubEnv('READ_RECEIPTS_ENABLED', 'true');
+    h.role = 'agent';
+    expect((await put(body)).status).toBe(403);
+    expect(h.save).not.toHaveBeenCalled();
+    h.role = 'admin';
+    expect(await (await put(body)).json()).toEqual({ settings: body, read_receipts_available: true });
+    const bad = await put({ ...settings, send_read_receipts: 'yes' });
+    expect(bad.status).toBe(400);
+    expect(await bad.json()).toMatchObject({ code: 'invalid_read_receipts' });
+  });
+  it('ignores the setting while the switch is off', async () => {
+    expect((await put(body)).status).toBe(200);
+    expect(h.save).toHaveBeenCalledWith({ accountId: ACCOUNT, userId: USER, role: 'admin' }, settings);
   });
 });
 

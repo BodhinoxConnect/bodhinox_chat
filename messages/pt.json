@@ -9628,7 +9628,8 @@
       "invalid_pause": "A pausa após a resposta de um agente deve ser um número inteiro de minutos entre 1 e 10080, ou até ser retomada.",
       "invalid_assignment": "Escolha como as novas conversas são atribuídas: desativado, de forma igual ou pelas suas regras.",
       "invalid_visibility": "Escolha quais conversas os agentes podem ver.",
-      "invalid_handoff_reminder": "O lembrete deve ser um número inteiro de minutos entre 0 e 1440."
+      "invalid_handoff_reminder": "O lembrete deve ser um número inteiro de minutos entre 0 e 1440.",
+      "invalid_read_receipts": "As confirmações de leitura devem estar ativadas ou desativadas."
     },
     "routingRules": {
       "invalid_name": "Dê à regra um nome de até 120 caracteres.",
@@ -10283,6 +10284,13 @@
       "label": "Lembrar após",
       "off": "Desativado",
       "minutes": "{count, plural, one {# minuto} other {# minutos}}",
+      "save": "Salvar",
+      "saved": "Salvo"
+    },
+    "readReceipts": {
+      "title": "Confirmações de leitura (tiques azuis)",
+      "label": "Mostrar aos clientes quando as mensagens deles são lidas",
+      "description": "Quando ativado, abrir um chat do WhatsApp ou marcá-lo como lido mostra os tiques azuis ao cliente. As mensagens que chegam com o chat aberto também contam como lidas. Não se aplica ao Instagram nem ao chat do site. O indicador de digitação do assistente de IA também mostra as mensagens como lidas quando ele responde.",
       "save": "Salvar",
       "saved": "Salvo"
     },

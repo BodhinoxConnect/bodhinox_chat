@@ -17,7 +17,8 @@ import {
  * hours, away message (with a WhatsApp and an Instagram switch), auto-resolve
  * and first-response SLA, and (Stage 5) how long an agent reply pauses
  * automations, the assignment mode and agent visibility, and (v1.1-d) the
- * minutes before one reminder about an AI handoff nobody took (0 = off). Every member reads
+ * minutes before one reminder about an AI handoff nobody took (0 = off), and (v1.3-q)
+ * whether WhatsApp customers see blue ticks when their chat is read. Every member reads
  * them; admins write them as themselves (RLS admin write). A workspace without
  * a row uses DEFAULT_INBOX_SETTINGS.
  */
@@ -28,7 +29,8 @@ export const MAX_SLA_MINUTES = 10080;
 
 export type InboxSettingsErrorCode =
   | 'invalid_timezone' | 'invalid_working_hours' | 'invalid_away_message' | 'invalid_auto_resolve' | 'invalid_sla'
-  | 'invalid_pause' | 'invalid_assignment' | 'invalid_visibility' | 'invalid_handoff_reminder';
+  | 'invalid_pause' | 'invalid_assignment' | 'invalid_visibility' | 'invalid_handoff_reminder'
+  | 'invalid_read_receipts';
 
 export class InboxSettingsError extends Error {
   constructor(readonly code: InboxSettingsErrorCode) {
@@ -73,6 +75,7 @@ function toSettings(row: SettingsRow | undefined): WorkspaceInboxSettings {
     auto_assign_mode: (AUTO_ASSIGN_MODES as readonly string[]).includes(row.auto_assign_mode) ? row.auto_assign_mode as AutoAssignMode : 'rules',
     agent_visibility: (AGENT_VISIBILITY_MODES as readonly string[]).includes(row.agent_visibility) ? row.agent_visibility as AgentVisibility : 'all',
     handoff_reminder_minutes: row.handoff_reminder_minutes ?? DEFAULT_INBOX_BEHAVIOUR.handoff_reminder_minutes,
+    send_read_receipts: row.send_read_receipts === true,
   };
 }
 
@@ -80,7 +83,7 @@ function toSettings(row: SettingsRow | undefined): WorkspaceInboxSettings {
 export async function readInboxSettings(tx: TenantTransaction, accountId: string): Promise<WorkspaceInboxSettings> {
   const rows = await tx.$queryRaw<SettingsRow[]>`SELECT timezone,working_hours,away_message_enabled,away_message,
     auto_resolve_after_hours,sla_first_response_minutes,instagram_away_message_enabled,
-    agent_reply_pause_minutes,auto_assign_mode,agent_visibility,handoff_reminder_minutes
+    agent_reply_pause_minutes,auto_assign_mode,agent_visibility,handoff_reminder_minutes,send_read_receipts
     FROM workspace_inbox_settings WHERE account_id=${accountId}::uuid`;
   return toSettings(rows[0]);
 }
@@ -128,6 +131,8 @@ export function parseInboxSettingsInput(body: unknown): InboxSettingsInput {
   if (reminder !== undefined && (!Number.isInteger(reminder)
     || (reminder as number) < HANDOFF_REMINDER_LIMITS.minMinutes || (reminder as number) > HANDOFF_REMINDER_LIMITS.maxMinutes))
     throw new InboxSettingsError('invalid_handoff_reminder');
+  const readReceipts = input.send_read_receipts;
+  if (readReceipts !== undefined && typeof readReceipts !== 'boolean') throw new InboxSettingsError('invalid_read_receipts');
   return {
     timezone: input.timezone,
     working_hours: workingHours,
@@ -140,6 +145,7 @@ export function parseInboxSettingsInput(body: unknown): InboxSettingsInput {
     ...(assign === undefined ? {} : { auto_assign_mode: assign as AutoAssignMode }),
     ...(visibility === undefined ? {} : { agent_visibility: visibility as AgentVisibility }),
     ...(reminder === undefined ? {} : { handoff_reminder_minutes: reminder as number }),
+    ...(readReceipts === undefined ? {} : { send_read_receipts: readReceipts }),
   };
 }
 
@@ -167,16 +173,17 @@ export async function saveInboxSettings(tenant: TenantContext, settings: InboxSe
   const assign = settings.auto_assign_mode ?? null;
   const visibility = settings.agent_visibility ?? null;
   const reminder = settings.handoff_reminder_minutes ?? null;
+  const readReceipts = settings.send_read_receipts ?? null;
   return withTenant(tenant, async (tx) => {
     const timezone = await storableTimeZone(tx, settings.timezone);
     await tx.$executeRaw`INSERT INTO workspace_inbox_settings(account_id,timezone,working_hours,away_message_enabled,away_message,
         auto_resolve_after_hours,sla_first_response_minutes,instagram_away_message_enabled,
-        agent_reply_pause_minutes,auto_assign_mode,agent_visibility,handoff_reminder_minutes)
+        agent_reply_pause_minutes,auto_assign_mode,agent_visibility,handoff_reminder_minutes,send_read_receipts)
       VALUES(${tenant.accountId}::uuid,${timezone},${JSON.stringify(settings.working_hours)}::jsonb,${settings.away_message_enabled},
         ${settings.away_message},${settings.auto_resolve_after_hours},${settings.sla_first_response_minutes},
         ${settings.away_message !== null && instagramAway === true},
         ${pause}::integer,COALESCE(${assign}::text,'rules'),COALESCE(${visibility}::text,'all'),
-        COALESCE(${reminder}::integer,15))
+        COALESCE(${reminder}::integer,15),COALESCE(${readReceipts}::boolean,false))
       ON CONFLICT(account_id) DO UPDATE SET timezone=EXCLUDED.timezone,working_hours=EXCLUDED.working_hours,
         away_message_enabled=EXCLUDED.away_message_enabled,away_message=EXCLUDED.away_message,
         auto_resolve_after_hours=EXCLUDED.auto_resolve_after_hours,sla_first_response_minutes=EXCLUDED.sla_first_response_minutes,
@@ -186,7 +193,8 @@ export async function saveInboxSettings(tenant: TenantContext, settings: InboxSe
           ELSE workspace_inbox_settings.agent_reply_pause_minutes END,
         auto_assign_mode=COALESCE(${assign}::text, workspace_inbox_settings.auto_assign_mode),
         agent_visibility=COALESCE(${visibility}::text, workspace_inbox_settings.agent_visibility),
-        handoff_reminder_minutes=COALESCE(${reminder}::integer, workspace_inbox_settings.handoff_reminder_minutes)`;
+        handoff_reminder_minutes=COALESCE(${reminder}::integer, workspace_inbox_settings.handoff_reminder_minutes),
+        send_read_receipts=COALESCE(${readReceipts}::boolean, workspace_inbox_settings.send_read_receipts)`;
     return readInboxSettings(tx, tenant.accountId);
   });
 }

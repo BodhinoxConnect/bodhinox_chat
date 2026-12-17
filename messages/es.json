@@ -9628,7 +9628,8 @@
       "invalid_pause": "La pausa tras la respuesta de un agente debe ser un número entero de minutos entre 1 y 10080, o hasta reanudarla.",
       "invalid_assignment": "Elige cómo se asignan las conversaciones nuevas: desactivado, de forma equitativa o según tus reglas.",
       "invalid_visibility": "Elige qué conversaciones pueden ver los agentes.",
-      "invalid_handoff_reminder": "El recordatorio debe ser un número entero de minutos entre 0 y 1440."
+      "invalid_handoff_reminder": "El recordatorio debe ser un número entero de minutos entre 0 y 1440.",
+      "invalid_read_receipts": "Las confirmaciones de lectura deben estar activadas o desactivadas."
     },
     "routingRules": {
       "invalid_name": "Ponle a la regla un nombre de hasta 120 caracteres.",
@@ -10283,6 +10284,13 @@
       "label": "Recordar después de",
       "off": "Desactivado",
       "minutes": "{count, plural, one {# minuto} other {# minutos}}",
+      "save": "Guardar",
+      "saved": "Guardado"
+    },
+    "readReceipts": {
+      "title": "Confirmaciones de lectura (marcas azules)",
+      "label": "Mostrar a los clientes cuándo se leen sus mensajes",
+      "description": "Si está activado, al abrir un chat de WhatsApp o marcarlo como leído el cliente ve las marcas azules. Los mensajes que llegan con el chat abierto también cuentan como leídos. No se aplica a Instagram ni al chat web. El indicador de escritura del asistente de IA también muestra los mensajes como leídos cuando responde.",
       "save": "Guardar",
       "saved": "Guardado"
     },

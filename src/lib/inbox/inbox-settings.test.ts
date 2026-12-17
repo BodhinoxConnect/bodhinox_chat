@@ -95,6 +95,16 @@ describe('parseInboxSettingsInput', () => {
       expect(code({ ...base, handoff_reminder_minutes: minutes })).toBe('invalid_handoff_reminder');
     });
   });
+
+  describe('read receipts (v1.3-q)', () => {
+    it('accepts true and false, and is left out when the body omits it', () => {
+      expect(parseInboxSettingsInput(base)).not.toHaveProperty('send_read_receipts');
+      for (const on of [true, false]) expect(parseInboxSettingsInput({ ...base, send_read_receipts: on })).toMatchObject({ send_read_receipts: on });
+    });
+    it.each(['true', 1, null, {}])('rejects %j with invalid_read_receipts', (value) => {
+      expect(code({ ...base, send_read_receipts: value })).toBe('invalid_read_receipts');
+    });
+  });
 });
 
 describe('readInboxSettings handoff reminder default', () => {
@@ -102,6 +112,9 @@ describe('readInboxSettings handoff reminder default', () => {
   const fakeTx = (rows: unknown[]) => ({ $queryRaw: async () => rows }) as unknown as TenantTransaction;
   it('is 15 for a workspace without a settings row', async () => {
     expect((await readInboxSettings(fakeTx([]), ACCOUNT)).handoff_reminder_minutes).toBe(15);
+  });
+  it('read receipts are off for a workspace without a settings row', async () => {
+    expect((await readInboxSettings(fakeTx([]), ACCOUNT)).send_read_receipts).toBe(false);
   });
   it('is the stored value, and 15 when a row carries none', async () => {
     const row = { timezone: 'UTC', working_hours: {}, away_message_enabled: false, away_message: null, auto_resolve_after_hours: null,
