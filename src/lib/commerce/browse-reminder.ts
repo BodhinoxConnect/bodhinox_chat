@@ -45,9 +45,21 @@ export async function loadBrowseSettingsTx(tx: TenantTransaction, accountId: str
   return row ?? { enabled: false, delay: BROWSE_LIMITS.delayDefault, template_name: null, language: null };
 }
 
+/** Queue (or move) a reminder job; `dedupeKey` makes a repeat a no-op. */
+export async function queueBrowseReminderTx(tx: TenantTransaction, accountId: string, payload: { contactId: string; key: string }, dedupeKey: string, runAt: Date): Promise<void> {
+  await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,run_at)
+    VALUES(${BROWSE_REMINDER_JOB},${accountId}::uuid,${JSON.stringify({ contactId: payload.contactId, key: payload.key })}::jsonb,${dedupeKey},${runAt})
+    ON CONFLICT(dedupe_key) DO NOTHING`;
+}
+
+/** How far back views, carts and orders count. */
+export const browseLookback = (delayMinutes: number, now: Date) =>
+  new Date(now.getTime() - BROWSE_LIMITS.windowHours * 3_600_000 - delayMinutes * 60_000);
+
 /**
  * Record that the signed-in buyer looked at a product and queue the day's one reminder, in the same transaction. `cart` true: their
- * browser cart has something in it, which cancels the reminder. A store that did not turn reminders on keeps nothing.
+ * browser cart has something in it, which cancels the reminder. `cart` true without a product (something was added on another shop
+ * page) only marks the views already kept. A store that did not turn reminders on keeps nothing.
  * Throws not_found for a product this shop does not sell now (also any other workspace's), too_many over the limit.
  */
 export async function recordProductViewTx(tx: TenantTransaction, customer: Customer, input: { productId: unknown; cart?: unknown }, now = new Date()): Promise<{ ok: true }> {
@@ -57,6 +69,11 @@ export async function recordProductViewTx(tx: TenantTransaction, customer: Custo
   if (!settings.enabled) return { ok: true };
   await enforceShopLimit('browseView', customer.tokenHash);
   const { productId } = input;
+  if (productId === undefined && input.cart === true) {
+    await tx.$executeRaw`UPDATE shop_product_views SET cart_seen_at=${now}
+      WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid AND cart_seen_at IS NULL AND viewed_at > ${browseLookback(settings.delay, now)}`;
+    return { ok: true };
+  }
   if (!isUuid(productId)) throw new StoreError('not_found');
   const live = await tx.$queryRaw<{ ok: number }[]>`SELECT 1 AS ok FROM shop_products
     WHERE account_id=${accountId}::uuid AND id=${productId}::uuid AND shop_product_live(status, publish_at, hide_at)`;
@@ -64,19 +81,18 @@ export async function recordProductViewTx(tx: TenantTransaction, customer: Custo
 
   const cartSeen = input.cart === true ? now : null;
   const since = new Date(now.getTime() - BROWSE_LIMITS.repeatViewMinutes * 60_000);
-  const [recent] = await tx.$queryRaw<{ id: string; cart_seen_at: Date | null }[]>`
-    SELECT id::text AS id, cart_seen_at FROM shop_product_views
+  const [recent] = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id::text AS id FROM shop_product_views
     WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid AND product_id=${productId}::uuid AND viewed_at > ${since}
     ORDER BY viewed_at DESC LIMIT 1`;
   if (!recent) await tx.$executeRaw`INSERT INTO shop_product_views(account_id,contact_id,product_id,viewed_at,cart_seen_at)
     VALUES(${accountId}::uuid,${contactId}::uuid,${productId}::uuid,${now},${cartSeen}::timestamptz)`;
-  else if (cartSeen && !recent.cart_seen_at) await tx.$executeRaw`UPDATE shop_product_views SET cart_seen_at=${cartSeen}
+  // Seen again: the wait counts from now, and this is the product last looked at.
+  else await tx.$executeRaw`UPDATE shop_product_views SET viewed_at=${now}, cart_seen_at=COALESCE(cart_seen_at, ${cartSeen}::timestamptz)
     WHERE account_id=${accountId}::uuid AND id=${recent.id}::uuid`;
 
   const key = browseSubjectKey(contactId, browseDay(now));
-  await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,run_at)
-    VALUES(${BROWSE_REMINDER_JOB},${accountId}::uuid,${JSON.stringify({ contactId, key })}::jsonb,${browseJobKey(key)},
-      ${new Date(now.getTime() + settings.delay * 60_000)})
-    ON CONFLICT(dedupe_key) DO NOTHING`;
+  // The day's first view queues the job; if the buyer looks again before it runs, the job moves itself (browse-reminder-jobs.ts).
+  await queueBrowseReminderTx(tx, accountId, { contactId, key }, browseJobKey(key), new Date(now.getTime() + settings.delay * 60_000));
   return { ok: true };
 }

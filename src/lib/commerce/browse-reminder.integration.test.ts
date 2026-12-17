@@ -162,6 +162,15 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('browse reminders on Postgre
       expect((await viewsOf(b.contactId)).map((v) => v.cart)).toEqual([false, true]);
     });
 
+    it('marks the views kept when the cart fills on another page, and stores nothing when there is none', async () => {
+      const seen = await viewer(), unseen = await buyer();
+      for (const b of [seen, unseen]) expect((await view(b.cookie, { cart: true })).status).toBe(200);
+      expect(await viewsOf(seen.contactId)).toEqual([{ product_id: product, cart: true }]);
+      expect([await viewsOf(unseen.contactId), await jobsOf(unseen.contactId), await jobsOf(seen.contactId)]).toEqual([[], [], []]);
+      expect(await run(seen.contactId)).toBe('has_cart');
+      expect((await view(seen.cookie, { cart: false })).status).toBe(404);
+    });
+
     it('stores nothing while the store has reminders off, and is a 404 with the switch off', async () => {
       const b = await buyer();
       await saveBrowseSettings(asAdmin, { enabled: false, delay_minutes: 120, template: TEMPLATE });
@@ -194,6 +203,46 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('browse reminders on Postgre
       for (const b of [open, closed]) expect(await rowsOf(b.contactId)).toEqual([{ status: 'sent', reason: null }]);
     });
 
+    it('waits from the last view: a buyer who looked again gets it later, once', async () => {
+      const b = await viewer();
+      // The same product again, 20 minutes after the stored view: the row is refreshed, not ignored.
+      await q("UPDATE shop_product_views SET viewed_at=now() - interval '20 minutes' WHERE contact_id=$1", [b.contactId]);
+      expect((await view(b.cookie, { productId: product })).status).toBe(200);
+      const [{ at }] = await q<{ at: Date }>('SELECT viewed_at AS at FROM shop_product_views WHERE contact_id=$1', [b.contactId]);
+      const payload = { contactId: b.contactId, key: keyOf(b.contactId, browseDay(at)) };
+      const later = (minutes: number) => new Date(at.getTime() + minutes * 60_000);
+      await q("DELETE FROM jobs WHERE payload->>'contactId'=$1", [b.contactId]);
+      for (let i = 0; i < 2; i++) expect(await handleBrowseReminderJob(account, payload, later(100))).toBe('moved');
+      expect([sent(), await rowsOf(b.contactId)]).toEqual([0, []]);
+      const jobs = await jobsOf(b.contactId);
+      expect(jobs).toMatchObject([{ payload }]);
+      expect(jobs[0].minutes).toBeGreaterThan(118);
+      expect(jobs[0].minutes).toBeLessThan(121);
+      // Another day's job leaves it to this one.
+      expect(await handleBrowseReminderJob(account, { ...payload, key: keyOf(b.contactId, '20200101') }, later(100))).toBeNull();
+      expect(await jobsOf(b.contactId)).toHaveLength(1);
+      expect(await handleBrowseReminderJob(account, payload, later(120))).toBe('sent');
+      expect(await handleBrowseReminderJob(account, payload, later(121))).toBeNull();
+      expect(sent()).toBe(1);
+    });
+
+    it('is about the product looked at last, also when that one was seen before', async () => {
+      const b = await viewer({ open: true });
+      const neem = randomUUID();
+      await q("INSERT INTO shop_variants(id,account_id,product_id,sku,price_minor) VALUES($1,$2,$3,'NEEM-1',10000)", [neem, account, second]);
+      await q('INSERT INTO inventory_levels(account_id,variant_id,on_hand) VALUES($1,$2,1000)', [account, neem]);
+      try {
+        await q("UPDATE shop_product_views SET viewed_at=now() - interval '20 minutes' WHERE contact_id=$1", [b.contactId]);
+        await q("INSERT INTO shop_product_views(account_id,contact_id,product_id,viewed_at) VALUES($1,$2,$3,now() - interval '10 minutes')", [account, b.contactId, second]);
+        await view(b.cookie, { productId: product });
+        await q("UPDATE shop_product_views SET viewed_at=viewed_at - interval '2 hours' WHERE contact_id=$1", [b.contactId]);
+        expect(await run(b.contactId)).toBe('sent');
+        expect(sends.text.mock.calls[0][0].text).toContain('Tulsi drops');
+      } finally {
+        await q('DELETE FROM shop_variants WHERE id=$1', [neem]);
+      }
+    });
+
     it('still finds its view after the longest wait a store can set', async () => {
       const b = await viewer();
       await saveBrowseSettings(asAdmin, { enabled: true, delay_minutes: 1440, template: TEMPLATE });
@@ -217,11 +266,15 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('browse reminders on Postgre
     });
 
     it('goes at most once in 7 days, counting an unclear send', async () => {
-      const recent = await viewer(), unclear = await viewer(), old = await viewer(), skipped = await viewer();
+      const recent = await viewer(), unclear = await viewer(), old = await viewer(), skipped = await viewer(), resent = await viewer();
       await earlier(recent.contactId, 'sent', 6);
       await earlier(unclear.contactId, 'outcome_unknown', 6);
       await earlier(old.contactId, 'sent', 8);
       await earlier(skipped.contactId, 'skipped', 1);
+      // Claimed 8 days ago, but an admin's "Send again" went out 2 days ago.
+      await earlier(resent.contactId, 'sent', 8);
+      await q("UPDATE contact_nudges SET settled_at=now() - interval '2 days' WHERE contact_id=$1", [resent.contactId]);
+      expect(await run(resent.contactId)).toBe('cooldown');
       expect(await run(recent.contactId)).toBe('cooldown');
       expect(await run(unclear.contactId)).toBe('cooldown');
       expect(await run(old.contactId)).toBe('sent');
@@ -235,7 +288,6 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('browse reminders on Postgre
         ['contact_blocked', (b) => q('UPDATE contacts SET blocked_at=now() WHERE id=$1', [b.contactId])],
         ['bot_paused', (b) => q('UPDATE conversations SET bot_paused=true WHERE id=$1', [b.conversationId])],
         ['no_conversation', (b) => q('DELETE FROM conversations WHERE id=$1', [b.conversationId])],
-        ['still_browsing', (b) => q("UPDATE shop_product_views SET viewed_at=now() - interval '5 minutes' WHERE contact_id=$1", [b.contactId])],
         ['product_unavailable', async () => undefined, { productId: second }],
         ['no_template', () => saveBrowseSettings(asAdmin, { enabled: true, delay_minutes: 120, template: null })],
       ];

@@ -5,14 +5,15 @@ const h = vi.hoisted(() => ({ read: vi.fn(), record: vi.fn() }));
 vi.mock('@/lib/commerce/shop-customer', () => ({ readAsCustomer: h.read }));
 vi.mock('@/lib/commerce/browse-reminder', () => ({ recordProductViewTx: h.record }));
 
+import { SHOP_BURST } from '@/app/api/public/shop/_lib/public';
 import { CUSTOMER_COOKIE } from '@/lib/commerce/shop-customer-cookie';
 import { POST } from './route';
 
 const TOKEN = 'a'.repeat(43);
 const CUSTOMER = { contactId: 'c' };
-const call = ({ origin = 'https://app.example.test', cookie = `${CUSTOMER_COOKIE}=${TOKEN}`, body = { productId: 'p', cart: true, contactId: 'someone' } as unknown } = {}) =>
+const call = ({ origin = 'https://app.example.test', cookie = `${CUSTOMER_COOKIE}=${TOKEN}`, body = { productId: 'p', cart: true, contactId: 'someone' } as unknown, ip = '203.0.113.1' } = {}) =>
   POST(new Request('https://app.example.test/s/shop/account/api/view', {
-    method: 'POST', headers: { 'content-type': 'application/json', origin, cookie }, body: JSON.stringify(body),
+    method: 'POST', headers: { 'content-type': 'application/json', origin, cookie, 'x-forwarded-for': ip }, body: JSON.stringify(body),
   }), { params: Promise.resolve({ handle: 'my-shop' }) });
 
 beforeEach(() => {
@@ -34,6 +35,12 @@ describe('POST /s/<handle>/account/api/view', () => {
   it('refuses another site', async () => {
     expect((await call({ origin: 'https://evil.example' })).status).toBe(403);
     expect(h.read).not.toHaveBeenCalled();
+  });
+
+  it('has its own burst budget, apart from checkout', async () => {
+    let status = 200;
+    for (let i = 0; i <= SHOP_BURST.mutate.limit; i++) ({ status } = await call({ ip: '203.0.113.77' }));
+    expect(status).toBe(200);
   });
 
   it('passes only the product and the cart flag; the buyer comes from the cookie', async () => {

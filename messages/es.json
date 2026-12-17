@@ -13283,7 +13283,7 @@
           "title": "Recordatorios de navegación",
           "help": "Envía un mensaje a un comprador que inició sesión en tu tienda, miró productos y no añadió nada al carrito.",
           "enabled": "Enviar recordatorios de navegación",
-          "wait": "Espera tras la primera visita (minutos, de {min} a {max})",
+          "wait": "Espera tras la última visita (minutos, de {min} a {max})",
           "template": "Plantilla de marketing",
           "noTemplate": "Sin plantilla",
           "noTemplateWarning": "Sin una plantilla, solo reciben el recordatorio los compradores que te escribieron en las últimas 24 horas.",

@@ -13283,7 +13283,7 @@
           "title": "Lembretes de navegação",
           "help": "Envie uma mensagem a um comprador que entrou na conta da sua loja, viu produtos e não adicionou nada ao carrinho.",
           "enabled": "Enviar lembretes de navegação",
-          "wait": "Espera após a primeira visualização (minutos, de {min} a {max})",
+          "wait": "Espera após a última visualização (minutos, de {min} a {max})",
           "template": "Modelo de marketing",
           "noTemplate": "Sem modelo",
           "noTemplateWarning": "Sem um modelo, só os compradores que escreveram para você nas últimas 24 horas recebem o lembrete.",

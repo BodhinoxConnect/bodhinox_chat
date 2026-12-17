@@ -1,6 +1,8 @@
 /**
  * The browse reminder's send (job commerce.browse_reminder, queued by recordProductViewTx; rules in browse-reminder.ts).
  *
+ * The wait counts from the buyer's last view: a job that runs sooner queues itself again for then and records nothing.
+ *
  * Same pipeline as the price-drop nudge: every refusal is decided before dispatchOnce and recorded on the day's contact_nudges row,
  * the row is claimed before anything leaves, the send goes through dispatchOnce with the stable key browse_reminder:<contact>:<day>,
  * and an unclear outcome closes the row as outcome_unknown and is never sent again by itself. Only an admin's "Send again" in
@@ -19,14 +21,20 @@ import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { assertWhatsAppConversation, getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/whatsapp/numbers';
 import { extractVariableIndices } from '@/lib/whatsapp/template-validators';
 import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity';
-import { browseConsentRefusal, browseIntentKey, BROWSE_NUDGE_KIND, inBrowseCooldown, loadBrowseSettingsTx } from './browse-reminder';
-import { BROWSE_LIMITS, browseReminderEnabled, type NudgeStatus } from './browse-reminder-config';
+import {
+  browseConsentRefusal, browseDay, browseIntentKey, browseJobKey, browseLookback, browseSubjectKey, BROWSE_NUDGE_KIND, inBrowseCooldown,
+  loadBrowseSettingsTx, queueBrowseReminderTx,
+} from './browse-reminder';
+import { browseReminderEnabled, type NudgeStatus } from './browse-reminder-config';
 import { pickConversation, rejectedByProvider, windowOpen, type ContactRow } from './cart-followup-jobs';
 import { followupBodyValues, loadTemplate, orderTemplateOutcome, worker, type TemplateRow } from './order-followup';
 import { PUBLIC_SHOP_PATH } from './shop-templates';
 import { linkMessageText } from './storefront';
 
 export interface BrowseReminderPayload { contactId: string; /** browseSubjectKey: '<contactId>:<yyyymmdd>'. */ key: string }
+
+/** A job may start this much before its time (clocks of two servers differ) without being moved again. */
+const DUE_SLACK_MS = 60_000;
 
 type Settled = Exclude<NudgeStatus, 'pending'>;
 type Plan =
@@ -84,12 +92,19 @@ function planBrowse(accountId: string, { contactId, key }: BrowseReminderPayload
       return { kind: 'done', result: reason };
     };
 
-    const since = new Date(now.getTime() - BROWSE_LIMITS.windowHours * 3_600_000 - settings.delay * 60_000);
+    const since = browseLookback(settings.delay, now);
     const [views] = await tx.$queryRaw<{ last: Date | null; cart: boolean | null }[]>`
       SELECT max(viewed_at) AS last, bool_or(cart_seen_at IS NOT NULL) AS cart FROM shop_product_views
       WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid AND viewed_at > ${since}`;
     // A row already claimed by an earlier attempt must not stay open.
     if (!views?.last) return row ? skip('view_expired') : none;
+    const due = new Date(views.last.getTime() + settings.delay * 60_000);
+    if (now.getTime() < due.getTime() - DUE_SLACK_MS) {
+      // Looked again on a later day: that day's own job takes over, so one day's job never moves without end.
+      if (browseSubjectKey(contactId, browseDay(views.last)) !== key) return row ? skip('still_browsing') : none;
+      await queueBrowseReminderTx(tx, accountId, { contactId, key }, `${browseJobKey(key)}:${due.getTime()}`, due);
+      return { kind: 'done', result: 'moved' };
+    }
     const [product] = await tx.$queryRaw<{ id: string; name: string; handle: string }[]>`
       SELECT p.id::text AS id, p.name, s.handle
       FROM shop_product_views w JOIN shop_products p ON p.account_id=w.account_id AND p.id=w.product_id
@@ -100,7 +115,6 @@ function planBrowse(accountId: string, { contactId, key }: BrowseReminderPayload
           AND v.price_minor IS NOT NULL AND COALESCE(shop_variant_availability(v.account_id, v.id), 1) > 0)
       ORDER BY w.viewed_at DESC LIMIT 1`;
     if (!product) return skip('product_unavailable');
-    if (now.getTime() - views.last.getTime() < BROWSE_LIMITS.stillBrowsingMinutes * 60_000) return skip('still_browsing');
 
     const [buying] = await tx.$queryRaw<{ cart: boolean; ordered: boolean }[]>`
       SELECT EXISTS (SELECT 1 FROM storefront_sessions WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid
@@ -111,8 +125,9 @@ function planBrowse(accountId: string, { contactId, key }: BrowseReminderPayload
 
     const consent = browseConsentRefusal(contact, contact.order_opt_in);
     if (consent) return skip(consent);
+    // The later of claim and settle: an admin's "Send again" can go out days after the claim.
     const [last] = await tx.$queryRaw<{ at: Date | null }[]>`
-      SELECT max(created_at) AS at FROM contact_nudges WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid
+      SELECT max(GREATEST(created_at, COALESCE(settled_at, created_at))) AS at FROM contact_nudges WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid
         AND kind=${BROWSE_NUDGE_KIND} AND subject_key<>${key} AND status IN ('pending','sent','outcome_unknown')`;
     if (inBrowseCooldown(last?.at ?? null, now)) return skip('cooldown');
 
@@ -156,7 +171,7 @@ function planBrowse(accountId: string, { contactId, key }: BrowseReminderPayload
   });
 }
 
-/** Run one reminder: 'sent', 'uncertain', the reason it was not sent, or null when there was nothing to do. */
+/** Run one reminder: 'sent', 'moved' (the buyer looked again, so it was queued for later), 'uncertain', the reason it was not sent, or null when there was nothing to do. */
 export async function handleBrowseReminderJob(accountId: string, payload: BrowseReminderPayload, now = new Date()): Promise<string | null> {
   const p = await planBrowse(accountId, payload, now);
   if (p.kind === 'done') return p.result;

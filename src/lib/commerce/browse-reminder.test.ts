@@ -2,8 +2,9 @@
 import { describe, expect, it } from 'vitest';
 
 import { browseConsentRefusal, browseDay, browseIntentKey, browseJobKey, browseSubjectKey, inBrowseCooldown } from './browse-reminder';
-import { browseReminderEnabled } from './browse-reminder-config';
+import { browseReminderEnabled, shouldReportBrowse } from './browse-reminder-config';
 import { parseBrowseSettings } from './marketing-settings';
+import { CUSTOMER_COOKIE } from './shop-customer-cookie';
 
 const CONTACT = '11111111-1111-4111-8111-111111111111';
 
@@ -11,6 +12,13 @@ describe('browse reminders', () => {
   it('are on only for exactly "true"', () => {
     expect(browseReminderEnabled({ BROWSE_REMINDER_ENABLED: 'true' })).toBe(true);
     for (const value of [undefined, '', 'TRUE', 'True', '1', 'yes', ' true']) expect(browseReminderEnabled({ BROWSE_REMINDER_ENABLED: value })).toBe(false);
+  });
+
+  it('are reported by shop pages only with the switch on and an account cookie', () => {
+    const cookie = `${CUSTOMER_COOKIE}=${'a'.repeat(43)}`, on = { BROWSE_REMINDER_ENABLED: 'true' };
+    expect(shouldReportBrowse(cookie, on)).toBe(true);
+    for (const value of [undefined, '', 'TRUE']) expect(shouldReportBrowse(cookie, { BROWSE_REMINDER_ENABLED: value })).toBe(false);
+    for (const header of [null, '', 'theme=dark', `${CUSTOMER_COOKIE}=short`]) expect(shouldReportBrowse(header, on)).toBe(false);
   });
 
   it('use one key per contact and UTC day', () => {

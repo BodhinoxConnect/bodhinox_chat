@@ -13283,7 +13283,7 @@
           "title": "Browse reminders",
           "help": "Send one message to a buyer who is signed in on your shop, looked at products and added nothing to the cart.",
           "enabled": "Send browse reminders",
-          "wait": "Wait after the first view (minutes, {min} to {max})",
+          "wait": "Wait after the last view (minutes, {min} to {max})",
           "template": "Marketing template",
           "noTemplate": "No template",
           "noTemplateWarning": "Without a template, only buyers who wrote to you in the last 24 hours get a reminder.",
