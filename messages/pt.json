@@ -22930,7 +22930,8 @@
         "not_found": "Este agente não existe mais.",
         "name_taken": "Outro agente já tem este nome.",
         "limit_reached": "Um espaço de trabalho pode ter até 20 agentes.",
-        "default_agent": "O agente padrão não pode ser excluído. Desligue-o."
+        "default_agent": "O agente padrão não pode ser excluído. Desligue-o.",
+        "asset_unavailable": "A IA não pode enviar uma destas mensagens. Escolha outra."
       },
       "legacyHint": "Este é o agente que responde aos seus clientes hoje, em todos os canais e a qualquer hora. Um administrador pode transformá-lo em um agente editável ao abrir esta página.",
       "count": "{channel} {on} de {total}"
@@ -22993,6 +22994,12 @@
         "label": "Botão {n}",
         "placeholder": "Por exemplo, Ver preços",
         "error": "Cada botão precisa de um texto próprio com até 20 caracteres."
+      },
+      "richReplies": {
+        "legend": "Botões e mensagens prontas",
+        "label": "Permitir que a IA use botões e mensagens prontas",
+        "hint": "A IA pode adicionar botões ou uma lista no WhatsApp, adicionar botões no Instagram e enviar as mensagens do WhatsApp que você escolher abaixo.",
+        "saveFirst": "Salve o agente primeiro e depois escolha as mensagens."
       }
     },
     "test": {
@@ -23026,7 +23033,9 @@
         "general2": "Quanto custa?",
         "general3": "É urgente"
       },
-      "phoneSubtitle": "Chat de teste"
+      "phoneSubtitle": "Chat de teste",
+      "wouldSendSaved": "Enviaria sua mensagem salva “{name}”",
+      "wouldSendTemplate": "Enviaria seu modelo “{name}”"
     },
     "knowledge": {
       "askTitle": "Pergunte à base de conhecimento",
@@ -23522,6 +23531,28 @@
       "errors": {
         "too_long": "Use até {max} caracteres.",
         "content": "Remova marcadores como '{{'name'}}' e caracteres incomuns."
+      }
+    },
+    "assets": {
+      "title": "Mensagens que a IA pode enviar",
+      "add": "Adicionar uma mensagem",
+      "empty": "Nenhuma mensagem escolhida ainda.",
+      "whenLabel": "Quando usar {name}",
+      "whenPlaceholder": "Quando usar, por exemplo: o cliente pergunta os preços",
+      "remove": "Remover {name}",
+      "savedMessage": "Mensagem salva",
+      "template": "Modelo",
+      "costNote": "A Meta pode cobrar um modelo pelo preço da categoria dele, também enquanto o cliente está conversando. Modelos de marketing costumam ser os mais caros.",
+      "full": "Você pode escolher até {max} mensagens.",
+      "loadFailed": "Não foi possível carregar as mensagens.",
+      "saveFailed": "A alteração não foi salva. Tente de novo.",
+      "problems": {
+        "not_approved": "Não é enviada: a Meta não aprovou este modelo.",
+        "needs_values": "Não é enviada: este modelo precisa de valores preenchidos.",
+        "needs_media": "Não é enviada: este modelo precisa do link de uma imagem, vídeo ou arquivo.",
+        "separate_media": "Não é enviada: a imagem, o vídeo, o arquivo ou a localização sai como uma mensagem separada.",
+        "blocked_wording": "Não é enviada: o texto tem uma afirmação que a IA não pode enviar.",
+        "unavailable": "Não é enviada: a IA não pode usar esta mensagem."
       }
     }
   },

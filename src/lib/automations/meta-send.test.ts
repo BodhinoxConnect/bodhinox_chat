@@ -250,3 +250,22 @@ describe('engineSendTemplate — two numbers in one workspace', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+describe('engineSendTemplate as an AI reply (v1.5-d)', () => {
+  const args = { ...SEND_ARGS, params: [], bodyValuesOnly: true as const };
+  beforeEach(() => { state.templateRows = [{ ...BASE_ROW, body_text: 'Our menu', status: 'APPROVED' }]; });
+  it('marks the message, checks right before the send and reports it before saving', async () => {
+    const order: string[] = [];
+    await engineSendTemplate({ ...args, aiGenerated: true,
+      beforeSend: async () => { order.push(`check:${fetchMock.mock.calls.length}`); },
+      onSent: () => { order.push(`sent:${state.insertedMessage === null}`); } });
+    expect(order).toEqual(['check:0', 'sent:true']);
+    expect(state.insertedMessage).toMatchObject({ ai_generated: true });
+  });
+  it('sends nothing when the check refuses, and an automation stores no AI mark', async () => {
+    await expect(engineSendTemplate({ ...args, beforeSend: async () => { throw new Error('Human takeover'); } })).rejects.toThrow('Human takeover');
+    expect(fetchMock).not.toHaveBeenCalled();
+    await engineSendTemplate(args);
+    expect(state.insertedMessage).not.toHaveProperty('ai_generated');
+  });
+});

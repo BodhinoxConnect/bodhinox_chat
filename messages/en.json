@@ -22930,7 +22930,8 @@
         "not_found": "This agent no longer exists.",
         "name_taken": "Another agent already has this name.",
         "limit_reached": "A workspace can have up to 20 agents.",
-        "default_agent": "The default agent cannot be deleted. Turn it off instead."
+        "default_agent": "The default agent cannot be deleted. Turn it off instead.",
+        "asset_unavailable": "The AI cannot send one of these messages. Choose another one."
       },
       "legacyHint": "This is the agent that answers your customers today, on every channel at every hour. An admin can turn it into an editable agent by opening this page.",
       "count": "{channel} {on} of {total}"
@@ -22993,6 +22994,12 @@
         "label": "Button {n}",
         "placeholder": "For example, See prices",
         "error": "Each button needs its own text of 20 characters or fewer."
+      },
+      "richReplies": {
+        "legend": "Buttons and ready-made messages",
+        "label": "Let the AI use buttons and ready-made messages",
+        "hint": "The AI can add buttons or a list on WhatsApp, add buttons on Instagram, and send the WhatsApp messages you choose below.",
+        "saveFirst": "Save the agent first, then choose messages."
       }
     },
     "test": {
@@ -23026,7 +23033,9 @@
         "general2": "How much is it?",
         "general3": "This is urgent"
       },
-      "phoneSubtitle": "Test chat"
+      "phoneSubtitle": "Test chat",
+      "wouldSendSaved": "Would send your saved message “{name}”",
+      "wouldSendTemplate": "Would send your template “{name}”"
     },
     "knowledge": {
       "askTitle": "Ask the knowledge base",
@@ -23522,6 +23531,28 @@
       "errors": {
         "too_long": "Use {max} characters or fewer.",
         "content": "Remove placeholders like '{{'name'}}' and unusual characters."
+      }
+    },
+    "assets": {
+      "title": "Messages the AI may send",
+      "add": "Add a message",
+      "empty": "No messages chosen yet.",
+      "whenLabel": "When to use {name}",
+      "whenPlaceholder": "When to use it, for example: the customer asks for prices",
+      "remove": "Remove {name}",
+      "savedMessage": "Saved message",
+      "template": "Template",
+      "costNote": "Meta can charge for a template at the price of its category, also while the customer is chatting. Marketing templates usually cost the most.",
+      "full": "You can choose up to {max} messages.",
+      "loadFailed": "The messages could not be loaded.",
+      "saveFailed": "The change was not saved. Try again.",
+      "problems": {
+        "not_approved": "Not sent: Meta has not approved this template.",
+        "needs_values": "Not sent: this template needs values filled in.",
+        "needs_media": "Not sent: this template needs a picture, video or file link.",
+        "separate_media": "Not sent: its picture, video, file or location goes out as a separate message.",
+        "blocked_wording": "Not sent: its text has a claim the AI may not send.",
+        "unavailable": "Not sent: the AI cannot use this message."
       }
     }
   },

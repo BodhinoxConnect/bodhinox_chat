@@ -47,6 +47,7 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
   // The hand-over message and "hand the chat to" can be set (the deployment's switch).
   const [fallbackAvailable, setFallbackAvailable] = useState(false);
   const [voiceNotes, setVoiceNotes] = useState<VoiceNotes | null>(null);
+  const [richReplies, setRichReplies] = useState(false);
   const [filter, setFilter] = useState<AgentFilter>('all');
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<{ agent: AgentView | null; key: string } | null>(null);
@@ -65,6 +66,7 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
       setAgents(data.agents ?? []);
       setFallbackAvailable(data.fallback_available === true);
       setVoiceNotes(data.voice_notes === 'ready' || data.voice_notes === 'transcripts_off' ? data.voice_notes : null);
+      setRichReplies(data.rich_replies_available === true);
     } catch {
       setFailed(true);
     }
@@ -270,7 +272,7 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
       {testing && <AgentTestPanel key={testing.id} agent={testing} onClose={() => setTestingId(null)} />}
 
       {editing && (
-        <AgentDialog key={editing.key} open agent={editing.agent} takenNames={agents.map((a) => a.name)} fallbackAvailable={fallbackAvailable} voiceNotes={voiceNotes}
+        <AgentDialog key={editing.key} open agent={editing.agent} takenNames={agents.map((a) => a.name)} fallbackAvailable={fallbackAvailable} voiceNotes={voiceNotes} richRepliesAvailable={richReplies}
           onChannelsChange={channels.update} onOpenSetup={onOpenSetup}
           onOpenChange={(open) => { if (!open) setEditing(null); }}
           onSaved={(agent, created) => {

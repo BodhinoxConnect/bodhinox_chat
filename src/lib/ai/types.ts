@@ -6,6 +6,8 @@
 // whether the account is on OpenAI or Anthropic.
 // ============================================================
 
+import type { ReplyAction } from './reply-actions'
+
 export type AiProvider = 'openai' | 'anthropic' | 'openai_compatible' | 'gemini'
 
 /** Whose key a call runs on: Bodhinox's (managed AI, or Gemini's server key) or the workspace's own. */
@@ -82,6 +84,8 @@ export interface GenerateResult {
   /** True when the model said the knowledge does not cover the question
    *  (NO_ANSWER_SENTINEL, stripped from `text`). */
   noAnswer?: boolean
+  /** The message the model asked for (v1.5-d, stripped from `text`): only with an answer, never with `handoff` or `noAnswer`. */
+  action?: ReplyAction
   /** Provider token usage for this call, or null when unavailable. */
   usage: AiUsage | null
 }

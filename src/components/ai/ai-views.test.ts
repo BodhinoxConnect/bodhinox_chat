@@ -72,6 +72,14 @@ describe('agents tab', () => {
     expect(body()).toEqual(body(false))
   })
 
+  it('carries Buttons and ready-made messages only when the deployment offers it', () => {
+    expect(formFrom(null).richReplies).toBe(false)
+    const form = formFrom(view({ rich_replies: true }))
+    const body = (richReplies?: boolean) => { const r = formToBody(form, { isDefault: false, takenNames: [], richReplies }); return r.ok ? r.body : null }
+    expect(body(true)).toMatchObject({ rich_replies: true })
+    expect(body()).not.toHaveProperty('rich_replies')
+  })
+
   it('lets the default agent keep empty instructions', () => {
     expect(formToBody(formFrom(view({ is_default: true, instructions: null })), { isDefault: true, takenNames: [] }).ok).toBe(true)
   })

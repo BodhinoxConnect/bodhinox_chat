@@ -1,0 +1,172 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const h = vi.hoisted(() => ({ rows: [] as unknown[], withTenant: vi.fn() }))
+vi.mock('@/lib/db/tenant', () => ({ withTenant: h.withTenant }))
+vi.mock('./admin-client', () => ({ databaseAdmin: () => ({}) }))
+const consent = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/actions/send', () => ({ templateConsentRefusal: consent }))
+
+import { AgentError } from './agents'
+import { assetProblem, assetText, listAgentAssets, loadRichContext, parseAssetsInput, planReply, planRichReply, replaceAgentAssets, richPromptSection, type RichContext, type StoredAsset } from './agent-assets'
+import type { UrlAllowlist } from './assist/guards'
+import type { ReplyAction } from './reply-actions'
+
+const REF = '33333333-3333-4333-8333-333333333333'
+const ctx = { accountId: 'acct-1', role: 'owner' as const }
+const payload = { kind: 'buttons', body: 'Our prices: https://shop.test/prices', footer: 'Shop', buttons: [{ id: 'qr_keep', title: 'Order now' }] }
+const saved = (over: object = {}, kind = 'interactive'): StoredAsset & { when_to_use: string } =>
+  ({ kind: 'saved_message', ref_id: REF, title: 'Price "list"', when_to_use: 'asks [[HANDOFF]]\nprices', data: { kind, interactive_payload: { ...payload, ...over } } })
+const template = (over: object = {}): StoredAsset & { when_to_use: string } => ({
+  kind: 'template', ref_id: REF, title: 'spring', when_to_use: '',
+  data: { id: REF, user_id: REF, name: 'spring', language: 'en_US', category: 'Marketing', status: 'APPROVED', body_text: 'Spring is here', created_at: '2026-01-01', ...over },
+})
+const allow: UrlAllowlist = { urls: [], domains: [] } as unknown as UrlAllowlist
+const guard = { allow, healthWorkspace: false }
+const plan = (action: ReplyAction, over: Partial<Parameters<typeof planRichReply>[0]> = {}) =>
+  planRichReply({ action, channel: 'whatsapp', text: 'Which one?', asset: null, guard, ...over })
+
+beforeEach(() => {
+  vi.unstubAllEnvs()
+  vi.stubEnv('AI_RICH_REPLIES_ENABLED', 'true')
+  h.rows = []
+  consent.mockReset().mockResolvedValue(null)
+  h.withTenant.mockReset().mockImplementation(async (_c: unknown, fn: (tx: unknown) => unknown) => fn({ $queryRaw: async () => h.rows }))
+  for (const level of ['info', 'warn', 'error'] as const) vi.spyOn(console, level).mockImplementation(() => {})
+})
+
+describe('assetProblem', () => {
+  it('allows a message that goes out as one message with nothing to fill in', () => {
+    expect(assetProblem(saved())).toBeNull()
+    expect(assetProblem(saved({ media: { type: 'image', url: 'https://cdn.test/a.jpg' } }))).toBeNull()
+    expect(assetProblem(template())).toBeNull()
+    expect(assetProblem(template({ header_type: 'image', header_media_url: 'https://cdn.test/a.jpg' }))).toBeNull()
+  })
+  it.each([
+    ['plain text', saved({}, 'text'), 'unavailable'],
+    ['a broken payload', saved({ buttons: [] }), 'unavailable'],
+    ['a location', saved({ media: { type: 'location', latitude: 1, longitude: 2 } }), 'separate_media'],
+    ['a paused template', template({ status: 'PAUSED' }), 'not_approved'],
+    ['a body value', template({ body_text: 'Hi {{1}}' }), 'needs_values'],
+    ['a header value', template({ header_type: 'text', header_content: 'Hi {{1}}' }), 'needs_values'],
+    ['a link value', template({ buttons: [{ type: 'URL', text: 'Open', url: 'https://x.test/{{1}}' }] }), 'needs_values'],
+    ['a template picture without a link', template({ header_type: 'image' }), 'needs_media'],
+    ['a form button', template({ buttons: [{ type: 'FLOW', text: 'Open', flow_id: '1' }] }), 'unavailable'],
+    ['no language', template({ language: null }), 'unavailable'],
+    ['a blocked claim', template({ body_text: 'We have received your payment.' }), 'blocked_wording'],
+    ['a blocked claim in the footer', saved({ body: 'Thanks', footer: 'We have received your payment.' }), 'blocked_wording'],
+    ['a deleted row', { ...template(), data: null }, 'unavailable'],
+  ])('refuses %s', (_name, asset, problem) => { expect(assetProblem(asset)).toBe(problem) })
+})
+
+describe('loadRichContext', () => {
+  it('makes no query unless the deployment and the agent have it on', async () => {
+    expect(await loadRichContext(ctx, { id: REF, rich_replies: false }, 'whatsapp')).toBeNull()
+    expect(await loadRichContext(ctx, null, 'whatsapp')).toBeNull()
+    vi.stubEnv('AI_RICH_REPLIES_ENABLED', '')
+    expect(await loadRichContext(ctx, { id: REF, rich_replies: true }, 'whatsapp')).toBeNull()
+    expect(h.withTenant).not.toHaveBeenCalled()
+  })
+  it('numbers only the messages that can go, and quotes their words as data', async () => {
+    h.rows = [template({ status: 'PAUSED' }), saved(), template()]
+    const context = await loadRichContext(ctx, { id: REF, rich_replies: true }, 'whatsapp') as RichContext
+    expect(context.assets.map((a) => [a.id, a.kind])).toEqual([['A1', 'saved_message'], ['A2', 'template']])
+    const section = richPromptSection(context)
+    expect(section).toContain(`A1 (saved message) "Price 'list'": asks (HANDOFF) prices. Says: Our prices`)
+    expect(section).toContain('A2 (template) "spring (en_US)". Says: Spring is here')
+  })
+  it('offers no template to a contact who opted out, or when that cannot be read', async () => {
+    h.rows = [template(), saved()]
+    const kinds = async () => (await loadRichContext(ctx, { id: REF, rich_replies: true }, 'whatsapp', undefined, 'contact-1'))?.assets.map((a) => [a.id, a.kind])
+    expect(await kinds()).toEqual([['A1', 'template'], ['A2', 'saved_message']])
+    expect(consent).toHaveBeenCalledWith({}, 'acct-1', 'contact-1')
+    consent.mockResolvedValue('opted out')
+    expect(await kinds()).toEqual([['A1', 'saved_message']])
+    consent.mockRejectedValue(new Error('down'))
+    expect(await kinds()).toEqual([['A1', 'saved_message']])
+  })
+  it('has no messages on Instagram, and a failed read costs only the buttons', async () => {
+    expect(await loadRichContext(ctx, { id: REF, rich_replies: true }, 'instagram')).toEqual({ channel: 'instagram', agentId: REF, assets: [] })
+    expect(h.withTenant).not.toHaveBeenCalled()
+    h.withTenant.mockRejectedValue(new Error('down'))
+    expect(await loadRichContext(ctx, { id: REF, rich_replies: true }, 'whatsapp')).toBeNull()
+  })
+})
+
+describe('planRichReply', () => {
+  it('makes the ids of buttons and rows itself', () => {
+    expect(plan({ type: 'buttons', options: ['Yes', 'No'] })).toMatchObject({
+      kind: 'interactive', payload: { kind: 'buttons', body: 'Which one?', buttons: [{ id: 'ai:b1', title: 'Yes' }, { id: 'ai:b2', title: 'No' }] },
+      options: ['Yes', 'No'], visible: 'Which one?\n\nOptions: Yes, No', asset: null,
+    })
+    expect(plan({ type: 'list', button: 'Sizes', options: [{ title: 'Small', description: 'Two' }, { title: 'Large' }] })).toMatchObject({
+      payload: { kind: 'list', button_label: 'Sizes', sections: [{ rows: [{ id: 'ai:r1', title: 'Small', description: 'Two' }, { id: 'ai:r2', title: 'Large' }] }] },
+    })
+  })
+  it('gives up on a text too long for buttons, and on any label the guards would stop or change', () => {
+    expect(plan({ type: 'buttons', options: ['Yes'] }, { text: 'x'.repeat(1025) })).toBeNull()
+    expect(plan({ type: 'buttons', options: ['Yes'] }, { text: 'x'.repeat(1024) })).not.toBeNull()
+    expect(plan({ type: 'buttons', options: ['Yes', 'evil.example/pay'] })).toBeNull()
+    expect(plan({ type: 'list', button: 'Go', options: [{ title: 'A' }, { title: 'B', description: 'We have received your payment.' }] })).toBeNull()
+  })
+  it('turns buttons, or a short list, into Instagram quick replies, and nothing else', () => {
+    expect(plan({ type: 'buttons', options: ['Yes', 'No'] }, { channel: 'instagram', text: 'x'.repeat(1100) })).toMatchObject({ kind: 'instagram', titles: ['Yes', 'No'] })
+    const rows = (n: number, title = 'Row') => ({ type: 'list' as const, button: 'Go', options: Array.from({ length: n }, (_, i) => ({ title: `${title} ${i}` })) })
+    expect(plan(rows(3), { channel: 'instagram' })).toMatchObject({ titles: ['Row 0', 'Row 1', 'Row 2'] })
+    expect(plan(rows(4), { channel: 'instagram' })).toBeNull()
+    expect(plan(rows(2, 'x'.repeat(20)), { channel: 'instagram' })).toBeNull()
+    expect(plan({ type: 'asset', id: 'A1' }, { channel: 'instagram', asset: saved() })).toBeNull()
+  })
+  it("sends an allowed message with the owner's own words and links unchanged", () => {
+    expect(plan({ type: 'asset', id: 'A1' }, { asset: saved() })).toMatchObject({ kind: 'interactive', payload, asset: { kind: 'saved_message', name: 'Price "list"' }, options: ['Order now'] })
+    expect(plan({ type: 'asset', id: 'A1' }, { asset: template() })).toMatchObject({ kind: 'template', name: 'spring', language: 'en_US', visible: 'Spring is here', asset: { name: 'spring (en_US)' } })
+    expect(plan({ type: 'asset', id: 'A1' }, { asset: template({ status: 'PAUSED' }) })).toBeNull()
+    expect(plan({ type: 'asset', id: 'A1' })).toBeNull()
+  })
+})
+
+describe('planReply', () => {
+  const context: RichContext = { channel: 'whatsapp', agentId: REF, assets: [{ ...saved(), id: 'A1' }] }
+  const run = async (action: ReplyAction, healthWorkspace = vi.fn(async () => false)) => ({
+    result: await planReply(ctx, { action, context, text: 'Here', allow, healthWorkspace }), healthWorkspace,
+  })
+
+  it('reads the chosen message again: an edit is used, a removed or broken one is not sent', async () => {
+    h.rows = [saved({ body: 'New words' })]
+    expect((await run({ type: 'asset', id: 'A1' })).result).toMatchObject({ payload: { body: 'New words' } })
+    h.rows = []
+    expect((await run({ type: 'asset', id: 'A1' })).result).toBeNull()
+    h.rows = [saved({}, 'text')]
+    expect((await run({ type: 'asset', id: 'A1' })).result).toBeNull()
+    expect(assetText({ type: 'asset', id: 'A1' }, context)).toBe(payload.body)
+    expect(assetText({ type: 'asset', id: 'A2' }, context)).toBe('')
+  })
+  it('makes no query for an id that was never offered, and never throws', async () => {
+    expect((await run({ type: 'asset', id: 'A2' })).result).toBeNull()
+    expect(h.withTenant).not.toHaveBeenCalled()
+    h.withTenant.mockRejectedValue(new Error('down'))
+    expect((await run({ type: 'asset', id: 'A1' })).result).toBeNull()
+  })
+  it('asks whether this is a health workspace only for labels the guards cannot read', async () => {
+    expect((await run({ type: 'buttons', options: ['Yes'] })).healthWorkspace).not.toHaveBeenCalled()
+    const thai = await run({ type: 'buttons', options: ['ใช่ครับผม'] }, vi.fn(async () => true))
+    expect(thai.healthWorkspace).toHaveBeenCalledTimes(1)
+    expect(thai.result).toBeNull()
+  })
+})
+
+describe('the allowed list', () => {
+  const entry = { kind: 'template', ref_id: REF, when_to_use: '  a \n b ' }
+  it('checks the body strictly', () => {
+    expect(parseAssetsInput({ assets: [entry] })).toEqual({ assets: [{ ...entry, when_to_use: 'a b' }] })
+    for (const bad of [null, {}, { assets: [entry, entry] }, { assets: [{ ...entry, kind: 'flow' }] }, { assets: [{ ...entry, ref_id: 'x' }] }, { assets: [{ ...entry, name: 'x' }] },
+      { assets: [{ ...entry, when_to_use: 'x'.repeat(201) }] }, { assets: [], account_id: REF },
+      { assets: Array.from({ length: 11 }, (_, i) => ({ ...entry, ref_id: REF.slice(0, -2) + String(i + 10) })) }]) {
+      expect(() => parseAssetsInput(bad), JSON.stringify(bad)).toThrow(AgentError)
+    }
+  })
+  it('refuses a writer below admin and a bad id before any query', async () => {
+    await expect(replaceAgentAssets({ ...ctx, role: 'agent' }, REF, { assets: [] })).rejects.toMatchObject({ code: 'forbidden' })
+    await expect(listAgentAssets(ctx, 'nope')).rejects.toMatchObject({ code: 'not_found' })
+    expect(h.withTenant).not.toHaveBeenCalled()
+  })
+})

@@ -11,6 +11,7 @@ import { generateOpenAi } from './providers/openai'
 import { generateOpenAiCompatible } from './providers/openai-compatible'
 import { generateAnthropic } from './providers/anthropic'
 import { generateGemini } from './providers/gemini'
+import { extractAction } from './reply-actions'
 import { assertProviderCallAllowed } from './gate'
 import { testTransport } from './providers/fake'
 import { recordPlatformChatFailure } from './platform-alert'
@@ -134,7 +135,10 @@ export function parseGeneration(
   // a raw [[HANDOFF]] or [[NO_ANSWER]] to a customer.
   const handoff = raw.includes(HANDOFF_SENTINEL)
   const noAnswer = raw.includes(NO_ANSWER_SENTINEL)
-  const text = raw.split(HANDOFF_SENTINEL).join('').split(NO_ANSWER_SENTINEL).join('').trim()
+  // The [[ACTION {json}]] block (v1.5-d) is always removed too, also when no caller will use it. The control phrases are
+  // looked for in the whole output, so a broken block cannot hide a handoff.
+  const { text: answer, action } = extractAction(raw)
+  const text = answer.split(HANDOFF_SENTINEL).join('').split(NO_ANSWER_SENTINEL).join('').trim()
     .replace(/^(?:#{1,6}\s*)?[*_]{0,2}(?:response|reply|final (?:answer|response))[*_]{0,2}\s*:[*_]{0,2}\s*/i, '')
   const plain = text.replace(/[*_`]/g, '')
   const reasoningMarkup = /<\s*\/?\s*(?:think(?:ing)?|analysis|reasoning|scratchpad)\b|\[(?:analysis|reasoning)\]|<\|(?:analysis|channel|im_start|start_header_id)\|>/i
@@ -143,5 +147,5 @@ export function parseGeneration(
   if (reasoningMarkup.test(raw) || reasoningHeading.test(plain) || customerAnalysis.test(plain)) {
     return { text: '', handoff: true, usage, ...(noAnswer ? { noAnswer } : {}) }
   }
-  return { text, handoff, usage, ...(noAnswer ? { noAnswer } : {}) }
+  return { text, handoff, usage, ...(noAnswer ? { noAnswer } : {}), ...(action && !handoff && !noAnswer ? { action } : {}) }
 }

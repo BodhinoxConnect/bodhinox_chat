@@ -20178,6 +20178,14 @@
         "default": "false",
         "reference": null,
         "definition": "answer_voice_notes boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "rich_replies",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "rich_replies boolean NOT NULL DEFAULT false"
       }
     ],
     "ai_reply_ratings": [

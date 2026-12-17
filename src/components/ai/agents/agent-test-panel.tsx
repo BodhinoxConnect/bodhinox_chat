@@ -24,6 +24,8 @@ interface Turn {
   text: string;
   sources?: string[];
   details?: string;
+  /** The buttons or list rows under an answer. */
+  options?: string[];
   /** An event that is not a handover (e.g. "Would send"). */
   tone?: 'ok';
 }
@@ -97,9 +99,10 @@ export function AgentTestPanel({ agent, onClose }: { agent: AgentView; onClose: 
         next.push({ kind: 'event', text: to(handoffKey(data.reason)) });
         setHanded(true);
       } else {
-        next.push({ kind: 'ai', text: typeof data.reply === 'string' ? data.reply : '', sources: Array.isArray(data.sources) ? data.sources : [], details });
+        const rich = data.rich as { kind: 'buttons' | 'saved_message' | 'template'; name: string | null; text: string; options: string[] } | undefined;
+        next.push({ kind: 'ai', text: rich ? rich.text : typeof data.reply === 'string' ? data.reply : '', options: rich?.options, sources: Array.isArray(data.sources) ? data.sources : [], details });
         // The outcome in words: what the live agent would do with this answer.
-        next.push({ kind: 'event', text: to('wouldSend'), tone: 'ok' });
+        next.push({ kind: 'event', text: rich?.name ? t(rich.kind === 'template' ? 'wouldSendTemplate' : 'wouldSendSaved', { name: rich.name }) : to('wouldSend'), tone: 'ok' });
       }
       setTurns(next);
     } catch {
@@ -172,6 +175,14 @@ export function AgentTestPanel({ agent, onClose }: { agent: AgentView; onClose: 
                 m.kind === 'me' ? 'rounded-br-sm bg-primary text-primary-foreground' : 'rounded-bl-sm bg-card text-foreground')}>
                 {m.text}
               </p>
+              {!!m.options?.length && (
+                <span className="mt-1.5 flex flex-wrap gap-1.5">
+                  {m.options.map((option, n) => (
+                    <Button key={n} type="button" size="sm" variant="outline" className="h-auto min-h-8 whitespace-normal pointer-coarse:min-h-11"
+                      disabled={sending || handed} onClick={() => void send(option)}>{option}</Button>
+                  ))}
+                </span>
+              )}
               {m.kind === 'ai' && !!m.sources?.length && (
                 <span className="mt-1 text-[11px] text-muted-foreground">{t('from', { source: m.sources.join(', ') })}</span>
               )}
