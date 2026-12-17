@@ -16,7 +16,8 @@ import { scopeIncludes, type Channel } from "@/lib/channels/capabilities";
 import { type DispatchInboundInput, type DispatchInboundResult, type FlowNodeRow, type FlowRow, type FlowRunRow, type TagAddedTriggerConfig, type IgCommentTriggerConfig, type IgLiveCommentTriggerConfig, startsFromComment, isEventRunTrigger, FLOW_TRIGGER_LIMITS } from "../types";
 import { closureForActiveRun } from "./helpers";
 import { type AdminClient, flowListensOnConversation, loadActiveRunForConversation, loadRunGraph, logEvent, startGraph, storedInstagramUsername } from "./run";
-import { endRun, isLimitWait, scheduleDelay } from "./control";
+import { endRun, scheduleDelay } from "./control";
+import { isLimitWait } from "../limit-wait";
 import { FlowAdvanceInterrupted, advanceFromNodeKey, closeActiveRun, committedRuns, continueNewRun, endInterruptedRun, guardCommitted, startNewRun } from "../engine";
 import { isWebchat } from "@/lib/webchat/channel-guard";
 

@@ -10,10 +10,16 @@ import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
+import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
+import { withTenant } from '@/lib/db/tenant';
 import { withJobScope } from '@/lib/jobs/scope';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { dispatchInboundToFlows, handleFlowTimer, startCommentFlow } from '@/lib/flows/engine';
+import { isLimitWait, limitWaitRun } from '@/lib/flows/limit-wait';
+import { saveInboxSettings } from '@/lib/inbox/inbox-settings';
+import { applyInboundLifecycle } from '@/lib/inbox/lifecycle';
+import { createRoutingRule, deleteRoutingRule } from '@/lib/inbox/routing';
+import { processInboundActions } from '@/lib/whatsapp/inbound-actions';
 import { updateAutomationSettings } from './automation-settings';
 import { persistInstagramWebhook } from './webhook';
 import { processInstagramWebhookJob } from './process-webhook';
@@ -71,13 +77,13 @@ const NODES = [
   { node_key: 'done', node_type: 'end', config: {} },
 ];
 
-async function addFlow(accountId: string, userId: string, triggerConfig: Record<string, unknown>): Promise<string> {
+async function addFlow(accountId: string, userId: string, triggerConfig: Record<string, unknown>, nodes: unknown[] = NODES): Promise<string> {
   const flow = (await owner.query(`INSERT INTO flows(account_id,user_id,name,trigger_type,trigger_config,entry_node_id,channel_scope)
     VALUES($1,$2,'Comment flow','ig_comment',$3,'start','instagram') RETURNING id`, [accountId, userId, triggerConfig])).rows[0].id as string;
   const version = (await owner.query(`INSERT INTO flow_versions(account_id,flow_id,version,trigger_type,trigger_config,entry_node_id,
       fallback_policy,channel_scope,nodes,published_by)
     VALUES($1,$2,1,'ig_comment',$3,'start','{}'::jsonb,'instagram',$4,$5) RETURNING id`,
-    [accountId, flow, triggerConfig, JSON.stringify(NODES), userId])).rows[0].id as string;
+    [accountId, flow, triggerConfig, JSON.stringify(nodes), userId])).rows[0].id as string;
   await owner.query("UPDATE flows SET status='active', published_version_id=$1 WHERE id=$2", [version, flow]);
   return flow;
 }
@@ -362,7 +368,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram comment flows on 
       expect(await say(`mid-l2-${commenter}`)).toMatchObject({ consumed: false });
 
       // An ordinary delay (no limit wait on this transition) still takes the message.
-      await owner.query("UPDATE flow_runs SET vars=vars || '{\"ig_limit_wait\":0}' WHERE id=$1", [runId]);
+      await owner.query("UPDATE flow_runs SET vars=vars || jsonb_build_object('ig_limit_wait', id::text || ':0') WHERE id=$1", [runId]);
       expect(await say(`mid-l3-${commenter}`)).toMatchObject({ consumed: true, outcome: 'waiting' });
 
       await freeHour('2 hours');
@@ -410,6 +416,137 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram comment flows on 
       await owner.query('UPDATE instagram_accounts SET dm_hourly_limit=NULL WHERE id=$1', [igA]);
       await owner.query("UPDATE flow_runs SET status='cancelled', ended_at=now(), end_reason='test_done' WHERE flow_id=$1 AND status='active'", [flowHigher]);
       await owner.query("UPDATE flows SET status='archived' WHERE id=$1", [flowHigher]);
+    }
+  });
+
+  /** isLimitWait on the stored run, checked against the SQL the inbox uses. */
+  const limitWait = async (runId: string): Promise<boolean> => {
+    const inCode = isLimitWait(await runOf(runId));
+    const [row] = await withTenant({ accountId: accountA, role: 'owner' }, (tx) => tx.$queryRaw<{ w: boolean | null }[]>`
+      SELECT ${limitWaitRun} AS w FROM flow_runs r WHERE r.id=${runId}::uuid`, getWorkerPrisma());
+    expect(row.w).toBe(inCode);
+    return inCode;
+  };
+  /** One DM an hour on igA, already used; returns the run of a new comment whose DM then has to wait. */
+  const waitingRun = async (word: string, commenter: string): Promise<{ commentId: string; runId: string }> => {
+    await owner.query("UPDATE instagram_comment_events SET private_reply_at=now() - interval '2 hours' WHERE instagram_account_id=$1 AND private_reply_at IS NOT NULL", [igA]);
+    await owner.query('UPDATE instagram_accounts SET dm_hourly_limit=1 WHERE id=$1', [igA]);
+    let commentId = '';
+    for (const from of [next('7'), commenter]) {
+      commentId = next('18');
+      await deliver(comment(igUserA, { id: commentId, text: word, media: { id: next('17') }, from: { id: from } }));
+      await runJob(accountA, (await jobPayload((await eventOf(commentId))!.id))!);
+    }
+    const runId = (await eventOf(commentId))!.flow_run_id!;
+    expect(await limitWait(runId)).toBe(true);
+    return { commentId, runId };
+  };
+  /** The waiting DM's time has come and the hour is free. */
+  const sendWaiting = async (commentId: string, runId: string) => {
+    await owner.query("UPDATE instagram_comment_events SET private_reply_at=now() - interval '2 hours' WHERE instagram_account_id=$1 AND private_reply_at IS NOT NULL", [igA]);
+    await owner.query('UPDATE instagram_comment_events SET private_reply_wait_until=now() WHERE comment_id=$1', [commentId]);
+    const { transition_seq: seq } = await runOf(runId);
+    expect(await withJobScope({ accountId: accountA, role: 'owner' }, () => handleFlowTimer({ accountId: accountA, runId, nodeKey: 'pr', seq, kind: 'delay' }))).toBe('fired');
+    expect(await eventOf(commentId)).toMatchObject({ status: 'sent' });
+  };
+  const limitsOff = async (flows: string[]) => {
+    await owner.query('UPDATE instagram_accounts SET dm_hourly_limit=NULL WHERE id=$1', [igA]);
+    await owner.query("UPDATE flow_runs SET status='cancelled', ended_at=now(), end_reason='test_done' WHERE flow_id=ANY($1::uuid[]) AND status='active'", [flows]);
+    await owner.query("UPDATE flows SET status='archived' WHERE id=ANY($1::uuid[])", [flows]);
+  };
+  /** The person's DM as the worker stores it, with its inbound.actions payload. */
+  const writes = async (commenter: string, text: string, extra: Record<string, unknown> = {}) => {
+    const mid = `mid-w-${next('5')}`;
+    await deliver({ object: 'instagram', entry: [{ id: igUserA, time: Date.now(), messaging: [{
+      sender: { id: commenter }, recipient: { id: igUserA }, timestamp: Date.now(), message: { mid, text, ...extra } }] }] });
+    const payload = (await owner.query("SELECT payload FROM jobs WHERE type='inbound.actions' AND payload->>'metaMessageId'=$1", [mid])).rows[0].payload as Parameters<typeof processInboundActions>[0];
+    const m = payload as unknown as { conversationId: string; contactId: string; messageId: string };
+    return { payload, input: { accountId: accountA, conversationId: m.conversationId, contactId: m.contactId, messageId: m.messageId, text } };
+  };
+  const chat = async (id: string) => (await owner.query(
+    'SELECT lifecycle_state, assigned_agent_id, first_response_due_at FROM conversations WHERE id=$1', [id])).rows[0];
+
+  it('a limit wait is not carried into the next flow: its ordinary delay still holds the person\'s message (igp-b)', async () => {
+    vi.stubGlobal('fetch', graphStub());
+    vi.stubEnv('INSTAGRAM_OWNER_LIMITS_ENABLED', 'true');
+    const target = await addFlow(accountA, ownerA, { post_scope: 'any', include_keywords: ['nevertyped'] }, [
+      { node_key: 'start', node_type: 'start', config: { next_node_key: 'wait' } },
+      { node_key: 'wait', node_type: 'smart_delay', config: { mode: 'duration', amount: 2, unit: 'hours', next_node_key: 'done' } },
+      { node_key: 'done', node_type: 'end', config: {} }]);
+    const first = await addFlow(accountA, ownerA, { post_scope: 'any', include_keywords: ['connectword'] }, [
+      { node_key: 'start', node_type: 'start', config: { next_node_key: 'pr' } },
+      { node_key: 'pr', node_type: 'ig_private_reply', config: { text: 'Here it is', next_node_key: 'go' } },
+      { node_key: 'go', node_type: 'connect_flow', config: { flow_id: target } }]);
+    try {
+      const commenter = next('7');
+      const { commentId, runId } = await waitingRun('connectword', commenter);
+      const parkedAt = (await runOf(runId)).transition_seq;
+      await sendWaiting(commentId, runId);
+      expect(await runOf(runId)).toMatchObject({ status: 'completed', end_reason: 'connect_flow' });
+      const { id: nextRun } = (await owner.query("SELECT id FROM flow_runs WHERE flow_id=$1 AND status='active' ORDER BY started_at DESC LIMIT 1", [target])).rows[0];
+      // Parked by its own delay at the very sequence number the first run's limit wait had.
+      expect(await runOf(nextRun)).toMatchObject({ current_node_key: 'wait', transition_seq: parkedAt, delay_until: expect.any(Date) });
+      expect(await limitWait(nextRun)).toBe(false);
+
+      const { payload, input } = await writes(commenter, 'hello?');
+      expect(await withJobScope({ accountId: accountA, role: 'owner' }, () => dispatchInboundToFlows({ accountId: accountA, userId: ownerA,
+        contactId: input.contactId, conversationId: input.conversationId, message: { kind: 'text', text: 'hello?', meta_message_id: `x-${commenter}` },
+        isFirstInboundMessage: false }))).toMatchObject({ consumed: true, flow_run_id: nextRun, outcome: 'waiting' });
+      // An ordinary delay owns the chat, as before.
+      await processInboundActions(payload);
+      expect(await applyInboundLifecycle(input)).toMatchObject({ state: 'bot', botOwned: true });
+    } finally {
+      await limitsOff([first, target]);
+    }
+  });
+
+  it('a run parked by a limit wait does not own the chat: clock, away message and routing work, and the agent keeps it (igp-b)', async () => {
+    const fetchMock = graphStub();
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubEnv('INSTAGRAM_OWNER_LIMITS_ENABLED', 'true');
+    const admin = { accountId: accountA, userId: ownerA, role: 'owner' as const };
+    const flow = await addFlow(accountA, ownerA, { post_scope: 'any', include_keywords: ['ownerword'] });
+    let rule = '';
+    try {
+      // Open one minute a week, on a day that is not today: always outside working hours.
+      const day = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][(new Date().getUTCDay() + 3) % 7];
+      await saveInboxSettings(admin, { timezone: 'UTC', working_hours: { [day]: [{ start: '09:00', end: '09:01' }] }, away_message_enabled: false,
+        away_message: 'We are closed', auto_resolve_after_hours: null, sla_first_response_minutes: 10, instagram_away_message_enabled: true } as never);
+      const commenter = next('7');
+      const { commentId, runId } = await waitingRun('ownerword', commenter);
+      const awayTexts = () => calls(fetchMock, '/messages').filter((b) => (b as { message: { text?: string } }).message.text === 'We are closed');
+
+      const one = await writes(commenter, 'hello?');
+      await processInboundActions(one.payload);
+      expect(await chat(one.input.conversationId)).toMatchObject({ lifecycle_state: 'requesting', assigned_agent_id: null, first_response_due_at: expect.any(Date) });
+      expect(awayTexts()).toEqual([{ recipient: { id: commenter }, message: { text: 'We are closed' } }]);
+
+      rule = (await createRoutingRule(admin, { enabled: true, reassign_after_minutes: null, name: 'All', conditions: {}, assign_to: { mode: 'member', user_id: ownerA } })).id;
+      const two = await writes(commenter, 'anyone there?');
+      expect(await applyInboundLifecycle(two.input)).toMatchObject({ state: 'assigned', botOwned: false, botReplied: false, routedTo: ownerA, ruleId: rule });
+
+      // The DM goes out later and the flow goes on (opening button, then the link): the chat stays with the agent.
+      await sendWaiting(commentId, runId);
+      expect(await runOf(runId)).toMatchObject({ status: 'active', current_node_key: 'pr', delay_until: null });
+      expect(await chat(two.input.conversationId)).toMatchObject({ lifecycle_state: 'assigned', assigned_agent_id: ownerA });
+
+      // Control: the same run, now waiting for an answer, owns an unassigned chat as before.
+      expect(await limitWait(runId)).toBe(false);
+      const three = await writes(commenter, 'hm');
+      expect(await applyInboundLifecycle(three.input)).toMatchObject({ state: 'assigned', botOwned: true, routedTo: null });
+      await owner.query('UPDATE conversations SET assigned_agent_id=NULL WHERE id=$1', [three.input.conversationId]);
+      expect(await applyInboundLifecycle(three.input)).toMatchObject({ state: 'bot', botOwned: true, routedTo: null });
+      expect(await chat(three.input.conversationId)).toMatchObject({ lifecycle_state: 'bot', first_response_due_at: null });
+
+      await owner.query('UPDATE conversations SET assigned_agent_id=$2 WHERE id=$1', [three.input.conversationId, ownerA]);
+      const tapped = await writes(commenter, 'Send it', { quick_reply: { payload: `optin:${runId}:pr` } });
+      await processInboundActions(tapped.payload);
+      expect(await runOf(runId)).toMatchObject({ status: 'completed' });
+      expect(await chat(three.input.conversationId)).toMatchObject({ lifecycle_state: 'assigned', assigned_agent_id: ownerA });
+    } finally {
+      if (rule) await deleteRoutingRule(admin, rule);
+      await owner.query('DELETE FROM workspace_inbox_settings WHERE account_id=$1', [accountA]);
+      await limitsOff([flow]);
     }
   });
 

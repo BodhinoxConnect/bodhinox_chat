@@ -1,6 +1,7 @@
 import { dataError } from '@/lib/data/errors';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { limitWaitRun } from '@/lib/flows/limit-wait';
 import { readInboxSettings } from './inbox-settings';
 import { pickRoutingRule, queueReassign } from './routing';
 import { isWithinWorkingHours } from './working-hours';
@@ -11,7 +12,8 @@ import { isWithinWorkingHours } from './working-hours';
  *
  *  - inbound: after the bots had their turn, a conversation an active flow
  *    run or the AI auto-reply owns moves to 'bot' (no first-reply SLA while it
- *    does; a one-off automation or order confirmation does not count); any
+ *    does; a one-off automation, an order confirmation or a run whose comment DM
+ *    only waits for the owner's hourly limit does not count); any
  *    other unassigned one is 'requesting' and the routing rules may assign it.
  *    Re-opening a resolved conversation (reopened_count + 1) and stamping the
  *    SLA due time happen in the trigger when ingest re-opens it.
@@ -42,7 +44,7 @@ export interface InboundLifecycleInput {
 
 export interface InboundLifecycleResult {
   state: LifecycleState;
-  /** A flow run is active or the AI auto-reply answered: the bot owns the conversation. */
+  /** A flow run is active (not one parked by a limit wait) or the AI auto-reply answered: the bot owns the conversation. */
   botOwned: boolean;
   /** Any automatic reply (flow, AI, automation, quick-reply action, order confirmation) went out after this message. */
   botReplied: boolean;
@@ -89,7 +91,8 @@ export async function applyInboundLifecycle(input: InboundLifecycleInput, now: D
         SELECT b.ai_generated FROM messages b, inbound WHERE b.account_id=${accountId}::uuid
           AND b.conversation_id=${conversationId}::uuid AND b.sender_type='bot' AND b.created_at >= inbound.created_at
       ) SELECT
-        EXISTS(SELECT 1 FROM flow_runs r WHERE r.account_id=${accountId}::uuid AND r.conversation_id=${conversationId}::uuid AND r.status='active') AS flow,
+        EXISTS(SELECT 1 FROM flow_runs r WHERE r.account_id=${accountId}::uuid AND r.conversation_id=${conversationId}::uuid AND r.status='active'
+          AND NOT ${limitWaitRun}) AS flow,
         EXISTS(SELECT 1 FROM replies WHERE ai_generated) AS ai,
         EXISTS(SELECT 1 FROM replies) AS replied,
         (SELECT created_at FROM inbound) AS received_at`;
