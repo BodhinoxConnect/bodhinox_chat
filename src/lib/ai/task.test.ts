@@ -17,6 +17,7 @@ vi.mock('./config', () => ({ loadAiConfig: h.loadAiConfig }))
 vi.mock('./admin-client', () => ({ databaseAdmin: () => ({}) }))
 
 import { runAiTask, truncateBlocks, type RunAiTaskArgs } from './task'
+import { CLAIM_CATEGORIES } from './safety/claims'
 import { setAiTransportForTests } from './generate'
 import { createFakeTransport, fakeCalls, resetFakeCalls } from './providers/fake'
 
@@ -158,6 +159,14 @@ describe('runAiTask fallbacks and guards', () => {
     for (const d of ['[[fake:claim_payment_confirmed]]', '[[fake:medical_advice]]'])
       expect(await runAiTask(base({ feature: 'suggest', audience: 'customer', untrusted: [{ source: 'customer', text: d }] })))
         .toMatchObject({ ok: false, reason: 'guard_blocked' })
+  })
+
+  it('lets through a status the staff member typed, never another one or a medical claim', async () => {
+    const run = (d: string, allowedClaims: RunAiTaskArgs<unknown>['allowedClaims']) =>
+      runAiTask(base({ feature: 'rewrite', audience: 'customer', allowedClaims, untrusted: [{ source: 'crm', text: d }] }))
+    expect(await run('[[fake:claim_payment_confirmed]]', ['payment_confirmed'])).toMatchObject({ ok: true, guardFlags: [] })
+    expect(await run('[[fake:claim_payment_confirmed]]', ['order_shipped'])).toMatchObject({ ok: false, reason: 'guard_blocked' })
+    expect(await run('[[fake:medical_advice]]', [...CLAIM_CATEGORIES])).toMatchObject({ ok: false, reason: 'guard_blocked' })
   })
 
   it('replaces the claim in staff output instead', async () => {

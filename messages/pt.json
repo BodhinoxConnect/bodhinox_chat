@@ -22336,6 +22336,10 @@
           "name": "Tradução",
           "desc": "Mostra as mensagens dos clientes no idioma da sua equipe e traduz suas respostas, quando você pede na caixa de entrada."
         },
+        "rewrite": {
+          "name": "Aprimorar minha mensagem",
+          "desc": "Corrige ou reescreve a mensagem que você digitou, quando você pede na caixa de entrada: gramática, tamanho, tom ou suas próprias instruções. Você confere e envia."
+        },
         "route": {
           "name": "Encaminhar para a equipe",
           "desc": "Envia perguntas de saúde e outros assuntos delicados para uma pessoa em vez de respondê-las, em todas as conversas."
@@ -22413,6 +22417,7 @@
         "insights": "Insights do negócio",
         "label": "Etiquetas automáticas",
         "translate": "Tradução",
+        "rewrite": "Aprimorar minha mensagem",
         "other": "Testes e outros"
       }
     },
@@ -22522,6 +22527,63 @@
       "needText": "Escreva uma resposta primeiro.",
       "replaced": "Resposta traduzida. Revise e depois envie.",
       "failed": "A tradução não deu certo. Tente novamente."
+    },
+    "rewrite": {
+      "button": "Aprimorar texto",
+      "actions": {
+        "grammar": "Corrigir gramática",
+        "shorter": "Mais curto",
+        "simpler": "Mais simples",
+        "friendlier": "Mais simpático",
+        "formal": "Mais formal",
+        "brand": "Tom da marca"
+      },
+      "undo": "Desfazer",
+      "undoItem": "Desfazer a melhoria",
+      "undoChanged": "Você mudou o texto depois, então ele ficou como está.",
+      "replaced": "Mensagem aprimorada. Confira e envie.",
+      "changed": "Você mudou o texto, então a versão aprimorada não foi usada.",
+      "needText": "Escreva uma mensagem primeiro.",
+      "tooLong": "É possível aprimorar até {max} caracteres.",
+      "blocked": "Não foi possível aprimorar com segurança. Seu texto não mudou.",
+      "medical": "Não é possível aprimorar orientações de saúde, como diagnóstico, tratamento ou dose. Seu texto não mudou.",
+      "failed": "Não foi possível aprimorar o texto. Tente de novo.",
+      "dictate": "Ditar",
+      "dictateStop": "Parar de ditar",
+      "dictateHint": "Ditar. Seu navegador pode enviar o áudio ao serviço de voz dele.",
+      "dictateDenied": "Permita o acesso ao microfone no navegador para ditar.",
+      "dictateFailed": "O ditado parou. Tente de novo.",
+      "settings": {
+        "brandToneLabel": "Tom da marca",
+        "brandTonePlaceholder": "Acolhedor e direto. Frases curtas. Sem gírias.",
+        "brandToneHelp": "Como a sua empresa escreve. Adiciona Tom da marca ao menu de aprimorar.",
+        "clear": "Limpar",
+        "toneSaved": "Tom da marca salvo",
+        "toneCleared": "Tom da marca removido",
+        "promptsTitle": "Suas instruções",
+        "promptsHelp": "Todos que respondem conversas veem estas opções no menu de aprimorar.",
+        "promptsCount": "{n} de {max}",
+        "add": "Adicionar instrução",
+        "labelField": "Nome no menu",
+        "instructionField": "O que a IA deve fazer",
+        "instructionPlaceholder": "Reescreva como um lembrete de pagamento curto e educado.",
+        "save": "Salvar",
+        "editPrompt": "Editar {label}",
+        "deletePrompt": "Excluir {label}",
+        "deleteBody": "Ela sai do menu para todos. Isso não pode ser desfeito.",
+        "deleteConfirm": "Excluir instrução",
+        "limitReached": "Você já tem o máximo de instruções. Exclua uma para adicionar outra.",
+        "saved": "Instrução salva",
+        "deleted": "Instrução excluída",
+        "loadFailed": "Não foi possível carregar suas instruções.",
+        "errors": {
+          "invalid": "Remova chaves duplas e caracteres incomuns, e deixe o nome em uma só linha.",
+          "limit": "Você já tem o máximo de instruções.",
+          "conflict": "Outra pessoa acabou de adicionar uma instrução. Tente de novo.",
+          "not_found": "Esta instrução já foi excluída.",
+          "failed": "Não funcionou. Tente de novo."
+        }
+      }
     },
     "activityLog": "Registro de atividade",
     "where": {

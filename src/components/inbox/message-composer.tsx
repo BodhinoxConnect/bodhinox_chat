@@ -90,6 +90,8 @@ import { INSTAGRAM_LIMITS, utf8Bytes } from "@/lib/instagram/graph-limits";
 import { instagramWindowBanner } from "@/lib/instagram/window";
 import { AiReplySuggestions, type ReplyOptionView } from "./ai-assist/ai-reply-suggestions";
 import { TranslationPanel, useAiTranslate } from "./ai-assist/ai-translate";
+import { DictateButton, RewriteMenuItems, useAiRewrite } from "./ai-assist/ai-rewrite";
+import { appendPhrase } from "./ai-assist/dictation";
 import type { ComposerAiTools } from "./ai-thread-banner";
 import { useFollowUps } from "./follow-up-bar";
 import { PanelIcon } from "./panel-icon";
@@ -441,6 +443,14 @@ export function MessageComposer({
     // Grows from 1 to 6 lines (20px line + 16px padding), then scrolls.
     el.style.height = `${Math.min(el.scrollHeight, 6 * 20 + 16)}px`;
   }, []);
+
+  // Polish (v1.3-g, off until an admin turns it on): the typed message rewritten in place. Never sends.
+  const replaceDraft = useCallback((next: string) => {
+    setText(next);
+    requestAnimationFrame(() => { adjustHeight(); textareaRef.current?.focus(); });
+  }, [adjustHeight]);
+  const rewrite = useAiRewrite({ conversationId, offer: translate.rewrite, draft: text, onDraft: replaceDraft });
+  const assistInMenu = translate.available || rewrite.available;
 
   const handleSend = useCallback(async () => {
     const trimmed = text.trim();
@@ -1134,6 +1144,8 @@ export function MessageComposer({
           )}
           <div className="flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">
           <EmojiPicker onPick={insertAtCaret} disabled={readOnly || (windowClosed && !noteMode)} />
+          <DictateButton key={`${conversationId}:${mode}`} enabled={rewrite.dictation} disabled={windowClosed && !noteMode}
+            onText={(phrase) => { setText((prev) => appendPhrase(prev, phrase)); requestAnimationFrame(adjustHeight); }} />
           {!noteMode && (
           <>
           {/* Attach menu — photo / video / document / voice, each with its own coloured tile. */}
@@ -1203,7 +1215,7 @@ export function MessageComposer({
             {/* Grouped by what the agent wants to do; each action has its own coloured tile. */}
             <DropdownMenuContent align="start" className={cn("w-64 border-border bg-popover p-1.5 slim-scroll [&_[role=menuitem]]:min-h-8 [&_[role=menuitem]]:gap-2.5 [&_[role=menuitem]]:font-medium [&_[role=separator]]:my-1",
               // Website chat: from 768px only the Create tiles are left, so no divider above them.
-              wc && !translate.available && "md:[&_[role=separator]]:hidden")}>
+              wc && !assistInMenu && "md:[&_[role=separator]]:hidden")}>
               {/* Website chat: quick replies is the only Send item, and it shows on phones only. */}
               <DropdownMenuGroup className={wc ? "md:hidden" : undefined}>
               <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide uppercase">{t("menuSend")}</DropdownMenuLabel>
@@ -1243,8 +1255,8 @@ export function MessageComposer({
                 </DropdownMenuItem>
               )}
               </DropdownMenuGroup>
-              {!readOnly && (!wc || translate.available) && <DropdownMenuSeparator />}
-              {!readOnly && (!wc || translate.available) && (
+              {!readOnly && (!wc || assistInMenu) && <DropdownMenuSeparator />}
+              {!readOnly && (!wc || assistInMenu) && (
               <DropdownMenuGroup>
               <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide uppercase">{t("menuCompose")}</DropdownMenuLabel>
               {/* WhatsApp: Meta-approved templates; Instagram: saved card and button messages. */}
@@ -1285,6 +1297,7 @@ export function MessageComposer({
                   </DropdownMenuSubContent>
                 </DropdownMenuSub>
               )}
+              {!readOnly && <RewriteMenuItems state={rewrite} draft={text} />}
               </DropdownMenuGroup>
               )}
               {/* Website chat has no scheduled replies, and the thread's own banner keeps the reminders. */}
@@ -1344,7 +1357,7 @@ export function MessageComposer({
             ? aiControl({
                 suggestReply: !readOnly && !windowClosed && !noteMode ? () => void (assistSuggest ? handleSuggest() : handleDraft()) : undefined,
                 translateIncoming: !readOnly && translate.available ? () => void translate.translateIncoming() : undefined,
-                busy: drafting || translate.busy,
+                busy: drafting || translate.busy || rewrite.busy,
               })
             : aiControl}
           {/* The reply window's time left shows in the thread header. */}

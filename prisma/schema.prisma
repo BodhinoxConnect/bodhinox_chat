@@ -3357,6 +3357,22 @@ model ai_workspace_settings {
   pause_at_cap Boolean @default(true)
   /// 20270202100000_nothing_fails_silently: the workspace's holding message (1-300 chars); NULL = the standard one.
   holding_message String?
+  /// 20270218700000_ai_rewrite: Polish in the composer, and its brand tone (1-300 chars); NULL = none.
+  rewrite_enabled Boolean @default(false)
+  rewrite_brand_tone String?
+}
+
+/// 20270218700000_ai_rewrite: saved Polish prompts, at most ten per workspace (position 0-9, unique).
+model ai_rewrite_prompts {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  position Int @db.SmallInt
+  label String
+  instruction String
+  updated_by String? @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, position])
 }
 
 /// Phase 13 (20261111100100_ai_suggestions): staff-reviewed summaries and suggested replies; never sent by the system.
