@@ -20,10 +20,10 @@ interface Action {
 }
 
 const ACTIONS: Action[] = [
-  { labelKey: 'newContact', href: '/contacts', icon: UserPlus, tint: 'text-primary' },
-  { labelKey: 'newDeal', href: '/pipelines', icon: Briefcase, tint: 'text-primary' },
-  { labelKey: 'newBroadcast', href: '/broadcasts/new', icon: Radio, tint: 'text-primary' },
-  { labelKey: 'newAutomation', href: '/automations/new', icon: Zap, tint: 'text-primary' },
+  { labelKey: 'newContact', href: '/contacts', icon: UserPlus, tint: 'bg-sky-500/12 text-sky-700 dark:text-sky-300' },
+  { labelKey: 'newDeal', href: '/pipelines', icon: Briefcase, tint: 'bg-amber-500/15 text-amber-700 dark:text-amber-300' },
+  { labelKey: 'newBroadcast', href: '/broadcasts/new', icon: Radio, tint: 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300' },
+  { labelKey: 'newAutomation', href: '/automations/new', icon: Zap, tint: 'bg-violet-500/12 text-violet-700 dark:text-violet-300' },
 ]
 
 export function QuickActions() {
@@ -44,7 +44,7 @@ export function QuickActions() {
               href={a.href}
               className="group flex min-w-0 items-center gap-3 rounded-xl border border-border bg-card px-3 py-2.5 transition-colors duration-150 hover:bg-muted/60 @xs:last:odd:col-span-2 @2xl:last:odd:col-span-1"
             >
-              <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-primary/10 ${a.tint}`}>
+              <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] ${a.tint}`}>
                 <Icon className="h-4 w-4" />
               </div>
               <span className="min-w-0 flex-1 line-clamp-2 text-[13px] leading-tight font-medium text-foreground">{t(a.labelKey as string)}</span>

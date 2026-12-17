@@ -71,7 +71,7 @@ function AdPicture() {
     </div>
   );
   return (
-    <div className="bg-muted h-full">
+    <div className="h-full bg-gradient-to-br from-sky-100 to-violet-100 dark:from-sky-950 dark:to-violet-950">
       <div className={cn('flex h-full items-end justify-center px-4 pt-3', css.stage)}>
         <div className={cn('border-border bg-card relative w-full max-w-[10.5rem] overflow-hidden rounded-t-xl border border-b-0', css.screen)}>
           {who(t('sponsored'))}

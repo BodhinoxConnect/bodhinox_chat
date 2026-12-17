@@ -6,7 +6,7 @@ Decided 2026-12-12: roll out module by module; pop-up windows stay; "Campaign" i
 ## 1. The frame
 - Left menu: at most 5 groups (Home, Inbox, Contacts, then Grow, Sell, Insights, Settings). No new top-level item without removing one.
 - Header tabs: at most 4 per module, pill style as in Inbox. A fifth page goes under a "More" tab.
-- One accent colour (blue). Status pills use four tones only: green (good), amber (needs a look), red (problem), grey (neutral).
+- One accent colour (blue) for buttons, links and selection. Shortcut and template icons on Home each have their own soft color (blue, amber, green, violet, rose), and the ads picture sits on a soft blue-violet wash. Status pills use four tones only: green (good), amber (needs a look), red (problem), grey (neutral).
 
 ### Home (AiSensy's layout, decided 2026-12-16)
 - Home says where the workspace stands and what to do next. It holds no statistics, charts or activity; those are in Analytics (today's tiles behind "More metrics", pipeline and recent activity in Overview; message volume, reply time and Operations in Conversations). Message volume and Operations follow the period picked in the header (the nearest 7, 30 or 90 days); every moved section names its own period.
