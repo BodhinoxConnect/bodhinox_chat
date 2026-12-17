@@ -14,7 +14,7 @@ import { MoreMenu, type PageHeaderAction } from '@/components/ui/page-header';
 /** The actions of the people toolbar: the ... menu and the main button. */
 export function ContactsHeader({ primaryAction, moreActions }: { primaryAction?: ReactNode; moreActions?: PageHeaderAction[] }) {
   const tp = useTranslations('P4Preview.sales.companies');
-  const actions: PageHeaderAction[] = [...(moreActions ?? []), { label: tp('menu'), icon: Building2, href: '/contacts/companies' }];
+  const actions: PageHeaderAction[] = [...(moreActions ?? []), { label: tp('menu'), icon: Building2, href: '/contacts/companies', preview: true }];
   return (
     <div className="ml-auto flex shrink-0 items-center gap-2">
       <MoreMenu actions={actions} />
@@ -30,7 +30,7 @@ export function ContactsHeader({ primaryAction, moreActions }: { primaryAction?:
  */
 export function ContactsPageBar({ title, hint, primaryAction, moreActions }: { title: string; hint?: ReactNode; primaryAction?: ReactNode; moreActions?: PageHeaderAction[] }) {
   const tp = useTranslations('P4Preview.sales.companies');
-  const actions: PageHeaderAction[] = [...(moreActions ?? []), { label: tp('menu'), icon: Building2, href: '/contacts/companies' }];
+  const actions: PageHeaderAction[] = [...(moreActions ?? []), { label: tp('menu'), icon: Building2, href: '/contacts/companies', preview: true }];
   return (
     <>
       <h1 className="sr-only">{title}</h1>

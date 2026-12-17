@@ -11,6 +11,7 @@ import { useTranslations } from 'next-intl';
 import { Building2, Hash, Layers, ListChecks, SlidersHorizontal, UsersRound, UserRound } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useCan } from '@/hooks/use-can';
+import { PreviewPill } from '@/components/preview/preview-kit';
 
 const ROW = 'flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-left text-[13px] transition-colors duration-150 outline-none focus-visible:ring-3 focus-visible:ring-ring/50';
 
@@ -30,20 +31,21 @@ export function ContactsShell({ children }: { children: ReactNode }) {
     { href: '/contacts/fields', label: ts('customFields'), icon: SlidersHorizontal },
   ];
   const more = [
-    { href: '/contacts/companies', label: tc('menu'), icon: Building2 },
+    { href: '/contacts/companies', label: tc('menu'), icon: Building2, preview: true },
     ...(canEditSettings ? [{ href: '/contacts/duplicates', label: td('findDuplicates'), icon: UsersRound }] : []),
   ];
-  const row = (item: { href: string; label: string; icon: typeof UserRound; match?: (p: string) => boolean }) => {
+  const row = (item: { href: string; label: string; icon: typeof UserRound; match?: (p: string) => boolean; preview?: boolean }) => {
     const active = item.match ? item.match(pathname) : pathname === item.href || pathname.startsWith(`${item.href}/`);
     return (
       <li key={item.href}>
         <Link
           href={item.href}
           aria-current={active ? 'page' : undefined}
-          className={cn(ROW, active ? 'bg-muted text-foreground font-semibold' : 'text-foreground/85 hover:bg-muted/60')}
+          className={cn(ROW, item.preview && 'gap-1.5', active ? 'bg-muted text-foreground font-semibold' : 'text-foreground/85 hover:bg-muted/60')}
         >
           <item.icon className="text-muted-foreground size-4 shrink-0" aria-hidden />
           <span className="truncate">{item.label}</span>
+          {item.preview && <PreviewPill className="ml-auto px-1.5" />}
         </Link>
       </li>
     );

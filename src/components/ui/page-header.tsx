@@ -23,6 +23,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { InfoHint } from "@/components/ui/info-hint"
+import { PreviewPill } from "@/components/preview/preview-kit"
 
 /** Longer than this, a text subtitle is a description, not a status line. */
 const SHORT_SUBTITLE = 32
@@ -34,6 +35,8 @@ export type PageHeaderAction = {
   icon?: LucideIcon | React.ComponentType<{ className?: string }>
   destructive?: boolean
   disabled?: boolean
+  /** A sample-data page: the entry carries the Preview pill. */
+  preview?: boolean
 }
 
 export type PageHeaderProps = {
@@ -61,6 +64,7 @@ export function MoreMenu({ actions }: { actions: PageHeaderAction[] }) {
             <>
               {Icon ? <Icon className="size-4" /> : null}
               {action.label}
+              {action.preview ? <PreviewPill className="ml-auto pl-2" /> : null}
             </>
           )
           return (
