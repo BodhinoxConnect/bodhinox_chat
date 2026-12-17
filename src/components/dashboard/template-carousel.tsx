@@ -62,18 +62,18 @@ export function TemplateCarousel({ channel, tabs }: { channel: Channel; tabs?: R
                 className="group border-border bg-card hover:border-primary/50 focus-visible:ring-ring/50 flex h-full flex-col overflow-hidden rounded-xl border outline-none transition-colors duration-150 focus-visible:ring-2"
               >
                 {/* The message the customer gets, as it looks in their chat. */}
-                <span className={cn('border-border flex h-32 items-end overflow-hidden border-b p-3', skin.wallpaper)}>
+                <span className={cn('border-border flex h-24 items-end overflow-hidden border-b px-3 py-2.5', skin.wallpaper)}>
                   <span className={cn('max-w-[92%] rounded-xl rounded-bl-sm px-3 py-2 text-[13px] leading-snug', skin.incoming)}>
-                    <span className="line-clamp-4">{tStarter(`${slug}.text`)}</span>
+                    <span className="line-clamp-3">{tStarter(`${slug}.text`)}</span>
                   </span>
                 </span>
-                <span className="flex flex-1 items-start gap-3 p-4">
-                  <span aria-hidden className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-[10px]">
+                <span className="flex flex-1 items-start gap-2.5 px-3.5 py-3">
+                  <span aria-hidden className="bg-primary/10 text-primary flex size-8 shrink-0 items-center justify-center rounded-lg">
                     <Icon className="size-4" />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="text-foreground group-hover:text-primary block text-sm font-semibold transition-colors duration-150">{tStarter(`${slug}.name`)}</span>
-                    <span className="text-muted-foreground mt-0.5 block text-[13px] leading-snug">{tStarter(`${slug}.description`)}</span>
+                    <span className="text-muted-foreground mt-0.5 line-clamp-2 text-[13px] leading-snug">{tStarter(`${slug}.description`)}</span>
                   </span>
                 </span>
               </Link>
