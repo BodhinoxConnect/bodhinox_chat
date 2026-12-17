@@ -993,6 +993,10 @@ model auth_sessions {
   created_at DateTime @db.Timestamptz(6) @default(now())
   user_agent String?
   sign_in_method String?
+  /// v1.4-p (LOGIN_DEVICE_ALERTS_ENABLED): where the session was created from; null otherwise.
+  ip String? @db.Inet
+  country String?
+  device_id String? @db.Uuid
   @@unique([account_id, id])
 }
 
@@ -5639,4 +5643,27 @@ model chat_link_attributions {
   @@index([account_id, contact_id, created_at(sort: Desc)], map: "chat_link_attributions_contact_idx")
   @@index([account_id, conversation_id, created_at(sort: Desc)], map: "chat_link_attributions_conversation_idx")
   @@index([account_id, link_id, created_at(sort: Desc)], map: "chat_link_attributions_link_idx")
+}
+
+/// v1.4-p: browsers a person signed in from (hash of a random device cookie). Identity service only; no address.
+model auth_known_devices {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  user_id String @db.Uuid
+  device_hash String
+  user_agent String?
+  first_seen_at DateTime @default(now()) @db.Timestamptz(6)
+  last_seen_at DateTime @default(now()) @db.Timestamptz(6)
+  approved_at DateTime? @db.Timestamptz(6)
+  alert_claimed_at DateTime? @db.Timestamptz(6)
+  blocked_at DateTime? @db.Timestamptz(6)
+  @@unique([user_id, device_hash])
+  @@index([last_seen_at], map: "auth_known_devices_last_seen_idx")
+}
+
+/// v1.4-p: a workspace's sign-in security settings, written by its owner.
+model account_security_settings {
+  account_id String @db.Uuid @id
+  approve_new_devices Boolean @default(false)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_by String? @db.Uuid
 }

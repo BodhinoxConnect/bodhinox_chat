@@ -46,7 +46,8 @@
         "google_terms_required": "Acceptez les conditions d’utilisation sur la page d’inscription, puis continuez avec Google."
       }
     },
-    "continueTo": "Connectez-vous pour accéder à <b>{slug}</b>"
+    "continueTo": "Connectez-vous pour accéder à <b>{slug}</b>",
+    "deviceApprovalRequired": "Cet espace de travail approuve les nouveaux appareils. Ouvrez le lien que nous vous avons envoyé par e-mail, puis reconnectez-vous ici. Le lien fonctionne pendant 10 minutes."
   },
   "Sidebar": {
     "availability": {
@@ -2599,7 +2600,27 @@
         "thisDevice": "Cet appareil",
         "activity": "Active {lastUsed} · Connexion {signedIn}",
         "signOut": "Se déconnecter",
-        "signOutOthers": "{count, plural, one {Déconnecter # autre session} other {Déconnecter # autres sessions}}"
+        "signOutOthers": "{count, plural, one {Déconnecter # autre session} other {Déconnecter # autres sessions}}",
+        "ip": "IP {ip}"
+      },
+      "deviceApproval": {
+        "title": "Nouveaux appareils",
+        "label": "Approuver les nouveaux appareils",
+        "description": "Quand une personne se connecte à cet espace de travail depuis un nouvel appareil, elle le confirme d’abord avec un lien envoyé par e-mail. Le lien fonctionne pendant 10 minutes. Les personnes déjà connectées le restent.",
+        "readOnly": "Seul le propriétaire peut modifier ce réglage.",
+        "emailMissing": "L’envoi d’e-mails n’est pas configuré : personne ne pourrait confirmer un nouvel appareil. Configurez-le d’abord.",
+        "saved": "Enregistré.",
+        "failed": "Impossible d’enregistrer. Réessayez."
+      },
+      "memberSessions": {
+        "title": "Où votre équipe est connectée",
+        "description": "Sessions actives, dans cet espace de travail, des membres ayant un rôle inférieur au vôtre. Déconnecter une session déconnecte ce navigateur partout.",
+        "empty": "Aucun d’eux n’est connecté pour le moment.",
+        "loading": "Chargement des sessions...",
+        "loadFailed": "Impossible de charger les sessions de votre équipe.",
+        "revokeFailed": "Impossible de déconnecter cette session. Réessayez.",
+        "signOut": "Déconnecter",
+        "signOutNamed": "Déconnecter {name}"
       }
     },
     "browserNotifications": {
@@ -3527,7 +3548,8 @@
     "open": "Ouvrir",
     "openNamed": "Ouvrir {name}",
     "opening": "Ouverture…",
-    "settings": "Paramètres de l’espace de travail"
+    "settings": "Paramètres de l’espace de travail",
+    "deviceApprovalRequired": "Cet espace de travail approuve les nouveaux appareils. Ouvrez le lien que nous vous avons envoyé par e-mail, puis réessayez. Si aucun e-mail n’arrive, déconnectez-vous puis reconnectez-vous sur cet appareil."
   },
   "WorkspaceLink": {
     "checking": "Ouverture de votre espace de travail…",
@@ -3718,5 +3740,34 @@
         "advice": "Aucune raison n’a été enregistrée pour cet échec. Ouvrez la discussion pour vérifier le message."
       }
     }
+  },
+  "DeviceApprovalPage": {
+    "checking": "Vérification de votre lien...",
+    "approveTitle": "Approuver cet appareil ?",
+    "approveDesc": "Quelqu’un s’est connecté avec votre mot de passe sur cet appareil. Ne l’approuvez que si c’était vous.",
+    "approveButton": "Approuver cet appareil",
+    "blockTitle": "Ce n’était pas vous ?",
+    "blockDesc": "Nous vous déconnecterons partout et annulerons votre mot de passe. Vous en choisirez ensuite un nouveau.",
+    "blockButton": "Ce n’était pas moi : protéger mon compte",
+    "device": "Appareil",
+    "time": "Heure",
+    "country": "Pays",
+    "unknown": "Inconnu",
+    "working": "Un instant...",
+    "doneTitle": "Appareil approuvé",
+    "doneDesc": "Retournez sur cet appareil et connectez-vous à nouveau.",
+    "signIn": "Aller à la connexion",
+    "expiredTitle": "Ce lien n’est plus valide",
+    "expiredDesc": "Les liens d’appareil ne fonctionnent qu’une fois et expirent après un certain temps. Connectez-vous à nouveau pour en recevoir un autre. Si vous ne vous êtes pas connecté vous-même, réinitialisez votre mot de passe.",
+    "backToSignIn": "Retour à la connexion",
+    "rateLimited": "Trop de tentatives. Réessayez plus tard.",
+    "failed": "Cela n’a pas fonctionné. Réessayez."
+  },
+  "AuthEmails": {
+    "newDeviceSubject": "Nouvelle connexion à votre compte Bodhinox",
+    "newDeviceBody": "Une connexion à votre compte Bodhinox a eu lieu depuis un nouvel appareil.\nAppareil: {device}\nHeure: {time}\nAdresse IP: {ip}\nPays: {country}\nEspace de travail: {workspace}\nSi c’était vous, vous n’avez rien à faire.\nSinon, ouvrez ce lien dans les 24 heures pour vous déconnecter partout et choisir un nouveau mot de passe : {blockLink}",
+    "approveDeviceSubject": "Approuvez un nouvel appareil pour Bodhinox",
+    "approveDeviceBody": "Quelqu’un s’est connecté à votre compte Bodhinox avec le bon mot de passe depuis un nouvel appareil. Cet espace de travail vous demande de l’approuver d’abord.\nAppareil: {device}\nHeure: {time}\nAdresse IP: {ip}\nPays: {country}\nEspace de travail: {workspace}\nSi c’était vous, approuvez l’appareil dans les 10 minutes, puis reconnectez-vous : {approveLink}\nSinon, ouvrez ce lien pour vous déconnecter partout et choisir un nouveau mot de passe : {blockLink}",
+    "unknownDetail": "Inconnu"
   }
 }

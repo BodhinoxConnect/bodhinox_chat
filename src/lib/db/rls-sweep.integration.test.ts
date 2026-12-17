@@ -15,6 +15,7 @@ type AppAccess = "none" | "select" | "any";
 const ALLOWLIST: Record<string, { reason: string; appAccess: AppAccess }> = {
   _prisma_migrations: { reason: "Prisma migration history, owner only", appAccess: "none" },
   auth_identities: { reason: "identity service (bodhinox_auth), not tenant data", appAccess: "none" },
+  auth_known_devices: { reason: "identity service (bodhinox_auth): hashed device cookies per person, not tenant data", appAccess: "none" },
   auth_mfa_factors: { reason: "identity service (bodhinox_auth)", appAccess: "none" },
   auth_rate_limits: { reason: "identity service login limiter", appAccess: "none" },
   auth_refresh_tokens: { reason: "identity service (bodhinox_auth)", appAccess: "none" },
@@ -306,6 +307,20 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     expect(rows).toEqual([{ name: "chat_link_attributions", ...worker }, { name: "chat_link_clicks", ...worker },
       { name: "chat_links", forced: true, app_updates: ["archived_at", "name", "prefill", "tag_id", "updated_at", "whatsapp_config_id"],
         app_inserts: true, app_deletes: false, worker_inserts: false, worker_updates: false }]);
+  });
+
+  it("[TEN-01] covers the workspace security settings (v1.4-p): forced RLS, written by the owner of that workspace only, read by sign-in; known devices stay with the identity service", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        (SELECT array_agg(p.polname::text ORDER BY p.polname::text) FROM pg_policy p WHERE p.polrelid = c.oid) AS policies,
+        has_table_privilege('bodhinox_app', c.oid, 'SELECT') AS app_reads, has_table_privilege('bodhinox_app', c.oid, 'DELETE') AS app_deletes,
+        has_table_privilege('bodhinox_worker', c.oid, 'SELECT') AS worker_reads, has_table_privilege('bodhinox_worker', c.oid, 'INSERT,UPDATE,DELETE') AS worker_writes,
+        has_table_privilege('bodhinox_auth', c.oid, 'SELECT') AS auth_reads, has_table_privilege('bodhinox_auth', c.oid, 'INSERT,UPDATE,DELETE') AS auth_writes
+      FROM pg_class c WHERE c.oid = ANY(ARRAY['account_security_settings','auth_known_devices']::regclass[]) ORDER BY 1`);
+    expect(rows).toEqual([
+      { name: "account_security_settings", forced: true, policies: ["identity_read", "tenant_read", "tenant_write"], app_reads: true, app_deletes: false, worker_reads: true, worker_writes: false, auth_reads: true, auth_writes: false },
+      { name: "auth_known_devices", forced: true, policies: ["identity_auth"], app_reads: false, app_deletes: false, worker_reads: false, worker_writes: false, auth_reads: true, auth_writes: true },
+    ]);
   });
 
   it("[TEN-01] covers the V1.2 website chat tables: forced RLS, a tenant policy, token_hash worker-only", async () => {

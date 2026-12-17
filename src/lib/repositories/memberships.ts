@@ -3,6 +3,7 @@ import { ContractError } from '@/lib/data/contracts';
 import type { AccountRole } from '@/lib/auth/roles';
 import { currentRequestIp, setAuditIp } from '@/lib/auth/request-ip';
 import { forgetCachedSessions } from '@/lib/auth/session-cache';
+import { unapprovedDevice } from '@/lib/auth/device-trust';
 import type {
   QueryResult,
   Row,
@@ -63,6 +64,9 @@ export async function leaveAccount(context: {
     const next = others[0]?.account_id as string | undefined;
     if (!next)
       throw new ContractError('This is your only workspace; delete your account instead', 'last_workspace', 409);
+    // The session moves there, so "Approve new devices" applies as it does to a switch (v1.4-p).
+    if (await unapprovedDevice(tx, context.sessionId, next))
+      throw new ContractError('Your next workspace approves new devices. Switch to it first, then leave this one.', 'device_approval_required', 403);
     await tx.$executeRawUnsafe(
       'DELETE FROM account_memberships WHERE account_id=$1::uuid AND user_id=$2::uuid',
       context.accountId,

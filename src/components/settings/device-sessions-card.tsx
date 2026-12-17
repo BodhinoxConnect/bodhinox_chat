@@ -1,10 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useFormatter } from '@/lib/format/use-formatter';
 import { Laptop, Smartphone, Tablet, MonitorSmartphone } from 'lucide-react';
 import { authFetch } from '@/lib/auth/client';
+import { countryName } from '@/lib/geo/country';
 import { Button } from '@/components/ui/button';
 import { GroupedListRow } from '@/components/ui/grouped-list';
 import { cn } from '@/lib/utils';
@@ -18,6 +19,8 @@ type DeviceSession = {
   device: 'desktop' | 'mobile' | 'tablet' | 'unknown';
   createdAt: string;
   lastUsedAt: string;
+  ip?: string | null;
+  country?: string | null;
 };
 const ICONS = { desktop: Laptop, mobile: Smartphone, tablet: Tablet, unknown: MonitorSmartphone };
 
@@ -25,6 +28,7 @@ const ICONS = { desktop: Laptop, mobile: Smartphone, tablet: Tablet, unknown: Mo
 export function DeviceSessionsCard() {
   const t = useTranslations('Settings.security.devices');
   const format = useFormatter();
+  const locale = useLocale();
   const [sessions, setSessions] = useState<DeviceSession[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -70,6 +74,8 @@ export function DeviceSessionsCard() {
       {sessions?.map((session) => {
         const Icon = ICONS[session.device] ?? MonitorSmartphone;
         const name = [session.browser ?? t('unknownBrowser'), session.os ?? t('unknownOs')].join(' · ');
+        // Where it was signed in from (v1.4-p); the server sends neither while its switch is off.
+        const place = [session.ip && t('ip', { ip: session.ip }), session.country && countryName(locale, session.country)].filter(Boolean).join(' · ');
         return (
           <div key={session.id} className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center gap-3 px-4 py-2')}>
             <Icon className="text-muted-foreground size-5 shrink-0" aria-hidden />
@@ -84,6 +90,7 @@ export function DeviceSessionsCard() {
                   signedIn: format.dateTime(new Date(session.createdAt), { dateStyle: 'medium' }),
                 })}
               </p>
+              {place && <p className="text-muted-foreground text-xs">{place}</p>}
             </div>
             {!session.current && (
               <Button

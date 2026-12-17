@@ -46,7 +46,8 @@
         "google_terms_required": "Acepta los términos del servicio en la página de registro y luego continúa con Google."
       }
     },
-    "continueTo": "Inicia sesión para continuar a <b>{slug}</b>"
+    "continueTo": "Inicia sesión para continuar a <b>{slug}</b>",
+    "deviceApprovalRequired": "Este espacio de trabajo aprueba los dispositivos nuevos. Abre el enlace que te enviamos por correo y vuelve a iniciar sesión aquí. El enlace funciona durante 10 minutos."
   },
   "Sidebar": {
     "availability": {
@@ -6147,7 +6148,27 @@
         "thisDevice": "Este dispositivo",
         "activity": "Activa {lastUsed} · Inició sesión el {signedIn}",
         "signOut": "Cerrar sesión",
-        "signOutOthers": "{count, plural, one {Cerrar # otra sesión} other {Cerrar # otras sesiones}}"
+        "signOutOthers": "{count, plural, one {Cerrar # otra sesión} other {Cerrar # otras sesiones}}",
+        "ip": "IP {ip}"
+      },
+      "deviceApproval": {
+        "title": "Dispositivos nuevos",
+        "label": "Aprobar dispositivos nuevos",
+        "description": "Cuando alguien inicia sesión en este espacio de trabajo desde un dispositivo nuevo, primero lo confirma con un enlace que le enviamos por correo. El enlace funciona durante 10 minutos. Quienes ya tienen la sesión iniciada la mantienen.",
+        "readOnly": "Solo el propietario puede cambiarlo.",
+        "emailMissing": "El correo saliente no está configurado, así que nadie podría confirmar un dispositivo nuevo. Configúralo primero.",
+        "saved": "Guardado.",
+        "failed": "No se pudo guardar. Inténtalo de nuevo."
+      },
+      "memberSessions": {
+        "title": "Dónde ha iniciado sesión tu equipo",
+        "description": "Sesiones activas en este espacio de trabajo de los miembros con un rol inferior al tuyo. Al cerrar una sesión, ese navegador sale de todas partes.",
+        "empty": "Ninguno tiene la sesión iniciada ahora.",
+        "loading": "Cargando sesiones...",
+        "loadFailed": "No se pudieron cargar las sesiones de tu equipo.",
+        "revokeFailed": "No se pudo cerrar esa sesión. Inténtalo de nuevo.",
+        "signOut": "Cerrar sesión",
+        "signOutNamed": "Cerrar la sesión de {name}"
       }
     },
     "browserNotifications": {
@@ -7750,7 +7771,12 @@
       "footer": "Recibes este correo de inmediato porque tu espacio de trabajo envía las alertas urgentes al instante."
     },
     "workspaceReadySubject": "Tu espacio de trabajo de Bodhinox Connect está listo",
-    "workspaceReadyBody": "Tu espacio de trabajo \"{name}\" está listo.\nÁbrelo cuando quieras en: {link}\n\nPróximos pasos:\n1. Conecta tu número de WhatsApp (Configuración → WhatsApp).\n2. Consigue la aprobación de una plantilla de mensaje (WhatsApp → Plantillas).\n3. Invita a tu equipo (Configuración → Miembros).\n\nEste enlace lleva al inicio de sesión; solo los miembros del espacio de trabajo pueden abrirlo."
+    "workspaceReadyBody": "Tu espacio de trabajo \"{name}\" está listo.\nÁbrelo cuando quieras en: {link}\n\nPróximos pasos:\n1. Conecta tu número de WhatsApp (Configuración → WhatsApp).\n2. Consigue la aprobación de una plantilla de mensaje (WhatsApp → Plantillas).\n3. Invita a tu equipo (Configuración → Miembros).\n\nEste enlace lleva al inicio de sesión; solo los miembros del espacio de trabajo pueden abrirlo.",
+    "newDeviceSubject": "Nuevo inicio de sesión en tu cuenta de Bodhinox",
+    "newDeviceBody": "Se inició sesión en tu cuenta de Bodhinox desde un dispositivo nuevo.\nDispositivo: {device}\nHora: {time}\nDirección IP: {ip}\nPaís: {country}\nEspacio de trabajo: {workspace}\nSi fuiste tú, no tienes que hacer nada.\nSi no fuiste tú, abre este enlace en las próximas 24 horas para cerrar la sesión en todas partes y elegir una contraseña nueva: {blockLink}",
+    "approveDeviceSubject": "Aprueba un dispositivo nuevo para Bodhinox",
+    "approveDeviceBody": "Alguien inició sesión en tu cuenta de Bodhinox con la contraseña correcta desde un dispositivo nuevo. Este espacio de trabajo necesita que lo apruebes primero.\nDispositivo: {device}\nHora: {time}\nDirección IP: {ip}\nPaís: {country}\nEspacio de trabajo: {workspace}\nSi fuiste tú, aprueba el dispositivo en 10 minutos y vuelve a iniciar sesión: {approveLink}\nSi no fuiste tú, abre este enlace para cerrar la sesión en todas partes y elegir una contraseña nueva: {blockLink}",
+    "unknownDetail": "Desconocido"
   },
   "Notifications": {
     "unreadCount": "{count} sin leer",
@@ -23530,7 +23556,8 @@
     "open": "Abrir",
     "openNamed": "Abrir {name}",
     "opening": "Abriendo…",
-    "settings": "Ajustes del espacio de trabajo"
+    "settings": "Ajustes del espacio de trabajo",
+    "deviceApprovalRequired": "Este espacio de trabajo aprueba los dispositivos nuevos. Abre el enlace que te enviamos por correo e inténtalo de nuevo. Si no llega ningún correo, cierra la sesión y vuelve a iniciarla en este dispositivo."
   },
   "WorkspaceLink": {
     "checking": "Abriendo tu espacio de trabajo…",
@@ -25150,5 +25177,27 @@
       "contacts": "Contactos",
       "archived": "Archivado"
     }
+  },
+  "DeviceApprovalPage": {
+    "checking": "Comprobando tu enlace...",
+    "approveTitle": "¿Aprobar este dispositivo?",
+    "approveDesc": "Alguien inició sesión con tu contraseña en este dispositivo. Apruébalo solo si fuiste tú.",
+    "approveButton": "Aprobar este dispositivo",
+    "blockTitle": "¿No fuiste tú?",
+    "blockDesc": "Cerraremos tu sesión en todas partes y anularemos tu contraseña. Después eliges una nueva.",
+    "blockButton": "No fui yo: proteger mi cuenta",
+    "device": "Dispositivo",
+    "time": "Hora",
+    "country": "País",
+    "unknown": "Desconocido",
+    "working": "Un momento...",
+    "doneTitle": "Dispositivo aprobado",
+    "doneDesc": "Vuelve a ese dispositivo e inicia sesión de nuevo.",
+    "signIn": "Ir a iniciar sesión",
+    "expiredTitle": "Este enlace ya no es válido",
+    "expiredDesc": "Los enlaces de dispositivo funcionan una sola vez y caducan pasado un tiempo. Inicia sesión de nuevo para recibir otro. Si no fuiste tú, restablece tu contraseña.",
+    "backToSignIn": "Volver a iniciar sesión",
+    "rateLimited": "Demasiados intentos. Inténtalo más tarde.",
+    "failed": "No funcionó. Inténtalo de nuevo."
   }
 }

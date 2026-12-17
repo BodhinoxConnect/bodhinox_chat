@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { AuthError, UnauthorizedError } from './errors';
 import { authError } from './http';
 import { appOrigin, assertCsrf, assertOrigin, hashToken } from './csrf';
-import { cookieNames, readCookie, setSessionCookies } from './cookies';
+import { cookieNames, readCookie, setDeviceCookie, setSessionCookies } from './cookies';
+import { DeviceApprovalRequiredError, signInClient } from './device-trust';
 import { postLoginPath } from './callback';
 import { requestIp } from './request-ip';
 import { assertMutation, requireSession, resolveSession } from './session';
@@ -137,6 +138,7 @@ export async function handleGoogleCallback(request: Request): Promise<NextRespon
     clearCookie(response, names.flow);
     return response;
   };
+  const client = signInClient(request);
   try {
     const identity = await completeGoogleFlow(new URL(request.url).searchParams, flow, config);
     if (flow!.mode === 'link') {
@@ -149,6 +151,7 @@ export async function handleGoogleCallback(request: Request): Promise<NextRespon
     const result = await signInWithGoogle(identity, userAgent(request), flow!.invite, {
       termsVersion: flow!.termsVersion ?? null,
       ip: requestIp(request),
+      ...(client ? { client } : {}),
     });
     if (result.kind === 'mfa') {
       const response = redirect('/login?google=mfa');
@@ -163,8 +166,14 @@ export async function handleGoogleCallback(request: Request): Promise<NextRespon
     );
     clearCookie(response, names.flow);
     setSessionCookies(response, result.session);
+    if (result.session.deviceToken) setDeviceCookie(response, result.session.deviceToken);
     return response;
   } catch (error) {
+    if (error instanceof DeviceApprovalRequiredError) {
+      const response = back('device_approval_required');
+      setDeviceCookie(response, error.deviceToken);
+      return response;
+    }
     if (error instanceof GoogleOidcError) return back(error.code);
     if (error instanceof UnauthorizedError) return back('google_failed');
     // Never log tokens, codes or profile data.
@@ -185,9 +194,10 @@ export async function handleGoogleMfa(request: Request): Promise<NextResponse> {
     const input = z.object({ mfaCode: z.string().min(1).max(100) }).strict().parse(await smallJson(request));
     const names = googleCookieNames();
     const pending = openCookie<PendingMfa & { jti?: unknown }>('mfa', readCookie(request, names.mfa), config);
-    const session = await completeGooglePendingMfa(pending, input.mfaCode, userAgent(request), requestIp(request));
+    const session = await completeGooglePendingMfa(pending, input.mfaCode, userAgent(request), requestIp(request), signInClient(request));
     const response = json({ ok: true, redirect: postLoginPath(pending!.invite, pending!.next) });
     setSessionCookies(response, session);
+    if (session.deviceToken) setDeviceCookie(response, session.deviceToken);
     clearCookie(response, names.mfa);
     return response;
   } catch (error) {

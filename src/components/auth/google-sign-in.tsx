@@ -30,6 +30,7 @@ export function GoogleSignIn({ terms }: {
   terms?: { version: string; accepted: boolean };
 } = {}) {
   const t = useTranslations('LoginPage.google');
+  const tLogin = useTranslations('LoginPage');
   const searchParams = useSearchParams();
   const pendingMfa = searchParams.get('google') === 'mfa';
   const errorCode = searchParams.get('error');
@@ -68,7 +69,11 @@ export function GoogleSignIn({ terms }: {
             const result = await response.json();
             if (!response.ok) {
               setMessage(
-                result.error?.code === 'google_expired' ? t('mfaExpired') : (result.error?.message ?? t('failed'))
+                result.error?.code === 'google_expired'
+                  ? t('mfaExpired')
+                  : result.error?.code === 'device_approval_required'
+                    ? tLogin('deviceApprovalRequired')
+                    : (result.error?.message ?? t('failed'))
               );
               return;
             }

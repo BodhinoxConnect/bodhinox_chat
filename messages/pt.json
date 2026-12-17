@@ -46,7 +46,8 @@
         "google_terms_required": "Aceite os termos de serviço na página de cadastro e depois continue com o Google."
       }
     },
-    "continueTo": "Entre para continuar em <b>{slug}</b>"
+    "continueTo": "Entre para continuar em <b>{slug}</b>",
+    "deviceApprovalRequired": "Este espaço de trabalho aprova novos dispositivos. Abra o link que enviamos por e-mail e entre novamente aqui. O link funciona por 10 minutos."
   },
   "Sidebar": {
     "availability": {
@@ -6147,7 +6148,27 @@
         "thisDevice": "Este dispositivo",
         "activity": "Ativa {lastUsed} · Entrou em {signedIn}",
         "signOut": "Sair",
-        "signOutOthers": "{count, plural, one {Sair de # outra sessão} other {Sair de # outras sessões}}"
+        "signOutOthers": "{count, plural, one {Sair de # outra sessão} other {Sair de # outras sessões}}",
+        "ip": "IP {ip}"
+      },
+      "deviceApproval": {
+        "title": "Novos dispositivos",
+        "label": "Aprovar novos dispositivos",
+        "description": "Quando alguém entra neste espaço de trabalho em um novo dispositivo, primeiro confirma com um link que enviamos por e-mail. O link funciona por 10 minutos. Quem já está conectado continua conectado.",
+        "readOnly": "Só o proprietário pode mudar isso.",
+        "emailMissing": "O e-mail de saída não está configurado, então ninguém conseguiria confirmar um novo dispositivo. Configure-o primeiro.",
+        "saved": "Salvo.",
+        "failed": "Não foi possível salvar. Tente novamente."
+      },
+      "memberSessions": {
+        "title": "Onde sua equipe está conectada",
+        "description": "Sessões ativas neste espaço de trabalho de membros com função inferior à sua. Encerrar uma sessão desconecta esse navegador de tudo.",
+        "empty": "Nenhum deles está conectado agora.",
+        "loading": "Carregando sessões...",
+        "loadFailed": "Não foi possível carregar as sessões da sua equipe.",
+        "revokeFailed": "Não foi possível encerrar essa sessão. Tente novamente.",
+        "signOut": "Sair",
+        "signOutNamed": "Desconectar {name}"
       }
     },
     "browserNotifications": {
@@ -7750,7 +7771,12 @@
       "footer": "Você recebe este e-mail imediatamente porque seu espaço de trabalho envia alertas urgentes na hora."
     },
     "workspaceReadySubject": "Seu espaço de trabalho do Bodhinox Connect está pronto",
-    "workspaceReadyBody": "Seu espaço de trabalho \"{name}\" está pronto.\nAbra-o quando quiser em: {link}\n\nPróximos passos:\n1. Conecte seu número do WhatsApp (Configurações → WhatsApp).\n2. Obtenha a aprovação de um modelo de mensagem (WhatsApp → Modelos).\n3. Convide sua equipe (Configurações → Membros).\n\nEste link leva ao login; só os membros do espaço de trabalho podem abri-lo."
+    "workspaceReadyBody": "Seu espaço de trabalho \"{name}\" está pronto.\nAbra-o quando quiser em: {link}\n\nPróximos passos:\n1. Conecte seu número do WhatsApp (Configurações → WhatsApp).\n2. Obtenha a aprovação de um modelo de mensagem (WhatsApp → Modelos).\n3. Convide sua equipe (Configurações → Membros).\n\nEste link leva ao login; só os membros do espaço de trabalho podem abri-lo.",
+    "newDeviceSubject": "Novo acesso à sua conta Bodhinox",
+    "newDeviceBody": "Sua conta Bodhinox foi acessada em um novo dispositivo.\nDispositivo: {device}\nHorário: {time}\nEndereço IP: {ip}\nPaís: {country}\nEspaço de trabalho: {workspace}\nSe foi você, não precisa fazer nada.\nSe não foi você, abra este link em até 24 horas para sair de todos os lugares e escolher uma nova senha: {blockLink}",
+    "approveDeviceSubject": "Aprove um novo dispositivo no Bodhinox",
+    "approveDeviceBody": "Alguém entrou na sua conta Bodhinox com a senha correta em um novo dispositivo. Este espaço de trabalho precisa que você o aprove primeiro.\nDispositivo: {device}\nHorário: {time}\nEndereço IP: {ip}\nPaís: {country}\nEspaço de trabalho: {workspace}\nSe foi você, aprove o dispositivo em até 10 minutos e entre novamente: {approveLink}\nSe não foi você, abra este link para sair de todos os lugares e escolher uma nova senha: {blockLink}",
+    "unknownDetail": "Desconhecido"
   },
   "Notifications": {
     "unreadCount": "{count} não lidas",
@@ -23530,7 +23556,8 @@
     "open": "Abrir",
     "openNamed": "Abrir {name}",
     "opening": "Abrindo…",
-    "settings": "Configurações do espaço de trabalho"
+    "settings": "Configurações do espaço de trabalho",
+    "deviceApprovalRequired": "Este espaço de trabalho aprova novos dispositivos. Abra o link que enviamos por e-mail e tente novamente. Se nenhum e-mail chegar, saia e entre novamente neste dispositivo."
   },
   "WorkspaceLink": {
     "checking": "Abrindo seu espaço de trabalho…",
@@ -25150,5 +25177,27 @@
       "contacts": "Contatos",
       "archived": "Arquivado"
     }
+  },
+  "DeviceApprovalPage": {
+    "checking": "Verificando seu link...",
+    "approveTitle": "Aprovar este dispositivo?",
+    "approveDesc": "Alguém entrou com a sua senha neste dispositivo. Aprove somente se foi você.",
+    "approveButton": "Aprovar este dispositivo",
+    "blockTitle": "Não foi você?",
+    "blockDesc": "Vamos encerrar todas as suas sessões e cancelar sua senha. Depois você escolhe uma nova.",
+    "blockButton": "Não fui eu: proteger minha conta",
+    "device": "Dispositivo",
+    "time": "Horário",
+    "country": "País",
+    "unknown": "Desconhecido",
+    "working": "Um momento...",
+    "doneTitle": "Dispositivo aprovado",
+    "doneDesc": "Volte a esse dispositivo e entre novamente.",
+    "signIn": "Ir para o login",
+    "expiredTitle": "Este link não é mais válido",
+    "expiredDesc": "Os links de dispositivo funcionam uma vez e expiram depois de um tempo. Entre novamente para receber outro. Se não foi você, redefina sua senha.",
+    "backToSignIn": "Voltar para o login",
+    "rateLimited": "Muitas tentativas. Tente mais tarde.",
+    "failed": "Não funcionou. Tente novamente."
   }
 }

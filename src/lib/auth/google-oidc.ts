@@ -42,8 +42,10 @@ import {
   issueSession,
   joinInvitedWorkspace,
   lockOpenInvitation,
-  type IssuedSession,
+  type IssueSessionOptions,
+  type NewSession,
 } from './service';
+import type { SignInClient } from './device-trust';
 import type { AuthContext } from './session';
 
 export const GOOGLE_ISSUERS = ['https://accounts.google.com', 'accounts.google.com'];
@@ -352,8 +354,8 @@ export async function completeGoogleFlow(
 /** The shared session issuer, with Google's error codes and audit action. */
 function issueGoogleSession(
   userId: string,
-  options: { mfaCode?: string; userAgent?: string | null; ip?: string | null }
-): Promise<IssuedSession> {
+  options: Pick<IssueSessionOptions, 'mfaCode' | 'userAgent' | 'ip' | 'client'>
+): Promise<NewSession> {
   return issueSession(userId, {
     ...options,
     method: 'google',
@@ -436,7 +438,7 @@ async function createGoogleUser(identity: GoogleIdentity, invite: string | null,
 }
 
 export type GoogleSignInResult =
-  | { kind: 'session'; session: IssuedSession; created: boolean; joinedInvite: boolean }
+  | { kind: 'session'; session: NewSession; created: boolean; joinedInvite: boolean }
   | { kind: 'mfa'; userId: string };
 export async function signInWithGoogle(
   identity: GoogleIdentity,
@@ -444,7 +446,7 @@ export async function signInWithGoogle(
   /** Invitation link token from the sign-in flow: a new identity joins that workspace. */
   invite: string | null = null,
   /** From the flow cookie: the terms version accepted before a new sign-up (only checked while TERMS_VERSION is set). */
-  options: { termsVersion?: string | null; ip?: string | null } = {}
+  options: { termsVersion?: string | null; ip?: string | null; client?: SignInClient } = {}
 ): Promise<GoogleSignInResult> {
   try {
     await enforceAuthRateLimit('google-login', identity.subject);
@@ -471,7 +473,7 @@ export async function signInWithGoogle(
   if (await hasMfa(userId)) return { kind: 'mfa', userId };
   return {
     kind: 'session',
-    session: await issueGoogleSession(userId, { userAgent, ip: options.ip }),
+    session: await issueGoogleSession(userId, { userAgent, ip: options.ip, client: options.client }),
     created,
     joinedInvite: created && !!invite,
   };
@@ -490,13 +492,14 @@ export async function completeGooglePendingMfa(
   pending: (PendingMfa & { jti?: unknown }) | null,
   mfaCode: string,
   userAgent: string | null,
-  ip?: string | null
-): Promise<IssuedSession> {
+  ip?: string | null,
+  client?: SignInClient
+): Promise<NewSession> {
   if (!pending || typeof pending.userId !== 'string' || typeof pending.jti !== 'string')
     throw new AuthError('Sign in with Google again', 401, 'google_expired');
   await enforceAuthRateLimit('google-mfa', pending.jti, 5, MFA_TTL_SECONDS);
   await enforceAuthRateLimit('login', pending.userId);
-  return issueGoogleSession(pending.userId, { mfaCode, userAgent, ip });
+  return issueGoogleSession(pending.userId, { mfaCode, userAgent, ip, client });
 }
 
 export async function linkGoogleIdentity(
