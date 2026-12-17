@@ -47,6 +47,7 @@ import { NewMessageDialog } from '@/components/inbox/new-message-dialog';
 import { useAuth } from '@/hooks/use-auth';
 import { MessageThread } from '@/components/inbox/message-thread';
 import { ContactSidebar } from '@/components/inbox/contact-sidebar';
+import { InboxBanners, type InboxBannerRow } from '@/components/inbox/inbox-banners';
 import { conversationChannel } from '@/components/inbox/channel-badge';
 import { authFetch } from '@/lib/auth/client';
 import Link from 'next/link';
@@ -954,38 +955,46 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
     whatsappBannerShown: whatsappConnected === false,
     instagramBannersShown: instagramBanners.length > 0,
   });
-
-  return (
-    <div
-      data-inbox-scope={scope}
-      data-support-area="inbox.page"
-      className="studio-inbox bg-card -m-4 flex h-[calc(100dvh-3.5rem)] flex-col overflow-hidden sm:-m-6"
-    >
-      {statusBanners.map((state) => (
-        <div key={state.channel} className="shrink-0 border-b border-amber-500/20 [&>div]:mb-0 [&>div]:rounded-none [&>div]:border-0">
+  // One banner at a time (InboxBanners): blocked first (no connected number, an
+  // Instagram account that cannot send), then needs attention, then set-up hints.
+  const bannerRows: InboxBannerRow[] = [
+    ...statusBanners.map((state): InboxBannerRow => ({
+      key: `channel-${state.channel}`,
+      rank: state.state === 'attention' ? 1 : 2,
+      render: (trailing) => (
+        <div className="flex flex-wrap items-center justify-center border-b border-amber-500/20 bg-amber-500/10 pr-2 [&>div]:mb-0 [&>div]:rounded-none [&>div]:border-0 [&>div]:bg-transparent">
           <ChannelStatusBanner state={state} />
+          {trailing}
         </div>
-      ))}
-
-      {/* WhatsApp connection banner — in the flex column, not absolute,
-          so it pushes the panels down instead of overlapping them. */}
-      {scope === 'whatsapp' && whatsappConnected === false && (
-        <div className="flex shrink-0 items-center justify-center gap-2 border-b border-amber-500/20 bg-amber-500/10 px-4 py-2">
-          <WifiOff className="h-4 w-4 text-amber-700 dark:text-amber-400" />
-          <p className="text-xs text-amber-700 dark:text-amber-400">
-            {t('whatsappNotConnected')}
-          </p>
-        </div>
-      )}
-
-      {instagramBanners.map((row) => (
+      ),
+    })),
+    // WhatsApp connection banner: in the flex column, not absolute, so it
+    // pushes the panels down instead of overlapping them.
+    ...(scope === 'whatsapp' && whatsappConnected === false
+      ? [{
+          key: 'whatsapp-not-connected',
+          rank: 0,
+          render: (trailing) => (
+            <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 border-b border-amber-500/20 bg-amber-500/10 px-4 py-2">
+              <WifiOff className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" aria-hidden />
+              <p className="min-w-0 text-xs text-amber-700 dark:text-amber-400">
+                {t('whatsappNotConnected')}
+              </p>
+              {trailing}
+            </div>
+          ),
+        } satisfies InboxBannerRow]
+      : []),
+    ...instagramBanners.map((row): InboxBannerRow => ({
+      key: `instagram-${row.id}`,
+      rank: 0,
+      render: (trailing) => (
         <div
-          key={row.id}
           data-instagram-banner={row.kind}
-          className="flex shrink-0 items-center justify-center gap-2 border-b border-amber-500/20 bg-amber-500/10 px-4 py-2"
+          className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 border-b border-amber-500/20 bg-amber-500/10 px-4 py-2"
         >
-          <Camera className="h-4 w-4 text-amber-700 dark:text-amber-400" aria-hidden />
-          <p className="text-xs text-amber-700 dark:text-amber-400">
+          <Camera className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" aria-hidden />
+          <p className="min-w-0 text-xs text-amber-700 dark:text-amber-400">
             {tChannel(row.kind === 'disconnected' ? 'accountDisconnected' : 'reconnectNeeded')}
             {row.username ? ` (@${row.username})` : ''}
           </p>
@@ -995,8 +1004,19 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
           >
             {tChannel('openSettings')}
           </Link>
+          {trailing}
         </div>
-      ))}
+      ),
+    })),
+  ];
+
+  return (
+    <div
+      data-inbox-scope={scope}
+      data-support-area="inbox.page"
+      className="studio-inbox bg-card -m-4 flex h-[calc(100dvh-3.5rem)] flex-col overflow-hidden sm:-m-6"
+    >
+      <InboxBanners rows={bannerRows} />
 
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
         {/* Folder rail (xl+), filled by the list. */}
