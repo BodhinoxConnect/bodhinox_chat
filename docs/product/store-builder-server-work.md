@@ -70,3 +70,13 @@ Look of the shop, WhatsApp campaign, Instagram answer and discount start and end
 ## Before this branch meets main
 
 `checkout.ts`, `storefront.ts`, the checkout screens and `messages/*.json` also changed on main. The texts need a careful merge. Nothing here has gone through vitest, the database tests, Playwright or the build yet. Run in particular, against a real database: publishing a draft that holds own CSS or a video address which today's rules refuse (`runThemeAction` in `shop-theme.ts` cleans it first), and automatic saving from two tabs and two shops.
+
+## From the whole-app redesign (December 2026, System B)
+
+The redesign in `redesign-plan-2026-12.md` is UI only. These three parts need server work, so they wait for System A:
+
+1. **Real Tasks.** Leads › Tasks shows sample data with a Preview label. It needs a tasks table (account_id, owner, due date, lead or contact link, done), routes behind withTenant, and reminders through the queue.
+2. **Ad rules as Automation triggers.** Campaigns › Ads › More › Rules stays its own list for now. To fold it into Automation, flows need an "ad result changed" trigger fed by the Meta insights job.
+3. **Meta lead forms beside WhatsApp forms.** Campaigns › Forms lists WhatsApp forms; Meta lead forms live under Ads › More › Forms. One list needs a shared read model of both kinds.
+
+Also from the redesign, for labels only: the settings search index (`src/lib/settings/settings-index.ts`) still lists "quality" and "learnings" under AI activity, which are now their own Khaga AI tabs.
