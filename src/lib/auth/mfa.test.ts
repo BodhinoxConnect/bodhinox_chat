@@ -65,23 +65,32 @@ describe('MFA factor protection', () => {
   });
   // v1.4-q
   const tx = { $queryRaw: mocks.query, $executeRaw: mocks.execute } as never;
-  const factor = (kind: 'totp' | 'email', hashes: string[] = []) =>
+  const factor = (kind: 'totp' | 'email' | 'whatsapp', hashes: string[] = []) =>
     mocks.query.mockResolvedValue([
-      { id: 'f', user_id: 'user', kind, secret_encrypted: '', verified_at: new Date(), last_used_step: null, recovery_hashes: hashes },
+      { id: 'f', user_id: 'user', kind, secret_encrypted: '', verified_at: new Date(), last_used_step: null, recovery_hashes: hashes, whatsapp_phone: null },
     ]);
   it('needs no code without a factor, and says which kind of code is missing', async () => {
     mocks.query.mockResolvedValue([]);
     expect(await checkMfa(tx, 'user')).toBe(false);
-    for (const kind of ['totp', 'email'] as const) {
+    for (const kind of ['totp', 'email', 'whatsapp'] as const) {
       factor(kind);
       await expect(checkMfa(tx, 'user')).rejects.toMatchObject({ code: 'mfa_required', status: 401, method: kind, userId: 'user' });
     }
   });
+  it('a WhatsApp factor without a number (removed by the workspace) refuses any six digits; a recovery code works (v1.4-r)', async () => {
+    const recovery = 'ABCDEF0123456789ABCDE';
+    factor('whatsapp', [hashToken(recovery)]);
+    await expect(checkMfa(tx, 'user', '123456')).rejects.toMatchObject({ code: 'mfa_invalid' });
+    expect(mocks.query).toHaveBeenCalledTimes(1);
+    expect(await checkMfa(tx, 'user', recovery)).toBe(true);
+  });
   it('a proven mailbox replaces a code by email only', async () => {
     factor('email');
     expect(await checkMfa(tx, 'user', undefined, { emailProven: true })).toBe(true);
-    factor('totp');
-    await expect(checkMfa(tx, 'user', undefined, { emailProven: true })).rejects.toMatchObject({ code: 'mfa_required' });
+    for (const kind of ['totp', 'whatsapp'] as const) {
+      factor(kind);
+      await expect(checkMfa(tx, 'user', undefined, { emailProven: true })).rejects.toMatchObject({ code: 'mfa_required', method: kind });
+    }
   });
   it('checks six digits of an email factor against its emailed code, never as an authenticator; recovery codes still work', async () => {
     const recovery = 'ABCDEF0123456789ABCDE';

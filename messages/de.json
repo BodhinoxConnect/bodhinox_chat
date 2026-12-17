@@ -50,7 +50,9 @@
     "deviceApprovalRequired": "Dieser Arbeitsbereich genehmigt neue Geräte. Öffnen Sie den Link, den wir Ihnen per E-Mail gesendet haben, und melden Sie sich dann hier erneut an. Der Link gilt 10 Minuten.",
     "emailCodeSent": "Wir haben Ihnen einen sechsstelligen Code per E-Mail gesendet. Er gilt 10 Minuten. Sie können auch einen Wiederherstellungscode verwenden.",
     "emailCodeNotSent": "Wir konnten Ihnen keinen Code senden. Warten Sie eine Minute und senden Sie einen neuen, oder verwenden Sie einen Wiederherstellungscode.",
-    "sendNewCode": "Neuen Code senden"
+    "sendNewCode": "Neuen Code senden",
+    "whatsappCodeSent": "Wir haben einen 6-stelligen Code an Ihr WhatsApp gesendet. Er gilt 10 Minuten. Sie können auch einen Wiederherstellungscode verwenden.",
+    "codeNotDelivered": "Der Code wurde nicht zugestellt. Verwenden Sie einen Wiederherstellungscode oder versuchen Sie es in einer Minute erneut."
   },
   "Sidebar": {
     "availability": {
@@ -2731,12 +2733,17 @@
         "failed": "Das konnte nicht gespeichert werden. Versuchen Sie es erneut.",
         "methodApp": "Authenticator-App",
         "methodEmail": "Codes per E-Mail",
-        "methodNone": "Nicht eingerichtet"
+        "methodNone": "Nicht eingerichtet",
+        "badgeWhatsApp": "WhatsApp",
+        "appOnlyNoCodes": "Nur Authenticator-App (keine Codes per E-Mail oder WhatsApp)"
       },
       "emailCode": {
         "send": "Code per E-Mail senden",
         "sent": "Wir haben Ihnen einen Code per E-Mail gesendet. Er gilt 10 Minuten.",
-        "failed": "Der Code konnte nicht gesendet werden. Warten Sie eine Minute und versuchen Sie es erneut."
+        "failed": "Der Code konnte nicht gesendet werden. Warten Sie eine Minute und versuchen Sie es erneut.",
+        "whatsappSend": "Code per WhatsApp senden",
+        "whatsappSent": "Wir haben einen Code an Ihr WhatsApp gesendet. Er gilt 10 Minuten.",
+        "whatsappFailed": "Der Code wurde nicht zugestellt. Verwenden Sie einen Wiederherstellungscode oder versuchen Sie es in einer Minute erneut."
       },
       "twoStepDue": {
         "banner": "Ihr Arbeitsbereich verlangt die Anmeldung in zwei Schritten. Richten Sie sie bis zum {date} ein. Dann werden Sie abgemeldet.",
@@ -3953,6 +3960,23 @@
     "signOut": "Abmelden",
     "signOutAll": "Alle Geräte abmelden",
     "continue": "Weiter",
-    "backToSettings": "Zurück zu den Einstellungen"
+    "backToSettings": "Zurück zu den Einstellungen",
+    "whatsapp": {
+      "status": "Aktiviert (Codes per WhatsApp)",
+      "setUp": "Code per WhatsApp",
+      "ending": "Codes gehen an Ihre Nummer mit den Endziffern {digits}.",
+      "askOwner": "Bitten Sie den Inhaber des Arbeitsbereichs, Ihre Telefonnummer unter Einstellungen > Team hinzuzufügen.",
+      "confirmNew": "Neue Nummer bestätigen",
+      "code": "Sechsstelliger Code aus WhatsApp",
+      "codeOrRecovery": "WhatsApp-Code oder Wiederherstellungscode",
+      "send": "Code per WhatsApp senden",
+      "sent": "Wir haben einen 6-stelligen Code an Ihr WhatsApp gesendet. Er gilt 10 Minuten.",
+      "notSent": "Der Code wurde nicht zugestellt. Versuchen Sie es in einer Minute erneut oder verwenden Sie eine andere Methode.",
+      "errors": {
+        "login_phone_missing": "Bitten Sie zuerst den Inhaber des Arbeitsbereichs, Ihre Telefonnummer hinzuzufügen.",
+        "login_phone_changed": "Ihre Telefonnummer wurde inzwischen geändert. Beginnen Sie von vorn.",
+        "whatsapp_unavailable": "Codes per WhatsApp sind gerade nicht verfügbar. Verwenden Sie eine andere Methode."
+      }
+    }
   }
 }

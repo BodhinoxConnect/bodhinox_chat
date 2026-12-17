@@ -21,8 +21,8 @@ export interface DeviceLink {
   country: string | null;
   requestedAt: string;
 }
-/** `method` and `sent` (v1.4-q): the second step is a code by email, and whether one is on its way. */
-type AuthFailure = { message: string; code?: string; method?: 'email'; sent?: boolean };
+/** `method` and `sent` (v1.4-q, v1.4-r): the second step is a code by email or on WhatsApp, and whether one is on its way. */
+type AuthFailure = { message: string; code?: string; method?: 'email' | 'whatsapp'; sent?: boolean };
 type AuthEvent =
   'SIGNED_IN' | 'SIGNED_OUT' | 'USER_UPDATED' | 'TOKEN_REFRESHED';
 const listeners = new Set<

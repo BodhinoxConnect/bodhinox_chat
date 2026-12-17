@@ -155,8 +155,8 @@ export async function handleGoogleCallback(request: Request): Promise<NextRespon
       ...(client ? { client } : {}),
     });
     if (result.kind === 'mfa') {
-      const response = redirect(result.method === 'email'
-        ? `/login?google=mfa&method=email${result.sent ? '' : '&sent=0'}`
+      const response = redirect(result.method !== 'totp'
+        ? `/login?google=mfa&method=${result.method}${result.sent ? '' : '&sent=0'}`
         : '/login?google=mfa');
       clearCookie(response, names.flow);
       const pending: PendingMfa = { userId: result.userId, next: flow!.next, invite: flow!.invite };
@@ -187,7 +187,7 @@ export async function handleGoogleCallback(request: Request): Promise<NextRespon
 
 /**
  * POST /api/auth/google/callback {mfaCode}: finishes sign-in for users with two-step verification.
- * {resend: true} emails a new code instead, for those whose second step is email: { ok, sent }.
+ * {resend: true} sends a new code instead, for those whose second step is a code by email or on WhatsApp: { ok, sent }.
  */
 export async function handleGoogleMfa(request: Request): Promise<NextResponse> {
   const config = googleConfig();

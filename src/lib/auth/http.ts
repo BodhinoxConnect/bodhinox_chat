@@ -35,6 +35,7 @@ import {
   disableMfa,
   enrollEmailMfa,
   enrollMfa,
+  enrollWhatsAppMfa,
   getMfaInfo,
   hasOwnPassword,
   MfaRequiredError,
@@ -97,8 +98,8 @@ export function authError(error: unknown): NextResponse {
         error: {
           message: error.message,
           code: error.code,
-          // v1.4-q: the second step is a code by email, and whether one is on its way.
-          ...(error instanceof MfaRequiredError && error.method === 'email'
+          // v1.4-q and v1.4-r: the second step is a code by email or on WhatsApp, and whether one is on its way.
+          ...(error instanceof MfaRequiredError && (error.method === 'email' || error.method === 'whatsapp')
             ? { method: error.method, sent: error.sent === true }
             : {}),
         },
@@ -557,18 +558,21 @@ export async function handleAuthPost(
         const parsed = z
           .object({
             currentPassword: password.optional(),
-            method: z.enum(['totp', 'email']).optional(),
+            method: z.enum(['totp', 'email', 'whatsapp']).optional(),
           })
           .strict()
           .parse(input);
         if (parsed.method === 'email')
           return json(await enrollEmailMfa(context, parsed.currentPassword));
+        if (parsed.method === 'whatsapp')
+          return json(await enrollWhatsAppMfa(context, parsed.currentPassword));
         // Without a password of its own, a recent Google sign-in on this session confirms it.
         return json(await enrollMfa(context, parsed.currentPassword));
       }
       if (action === 'mfa-email-send') {
-        z.object({}).strict().parse(input);
-        return json({ ok: true, sent: await sendEmailCodeForSession(context) });
+        // Since v1.4-r "send me my code", by email or on WhatsApp.
+        const { target } = z.object({ target: z.literal('new-number').optional() }).strict().parse(input);
+        return json({ ok: true, sent: await sendEmailCodeForSession(context, target) });
       }
       if (action === 'mfa-verify') {
         const parsed = z
@@ -576,7 +580,7 @@ export async function handleAuthPost(
           .strict()
           .parse(input);
         return json({
-          recoveryCodes: await verifyMfaEnrollment(context, parsed.code),
+          recoveryCodes: await verifyMfaEnrollment(context, parsed.code, ip),
         });
       }
       if (action === 'mfa-step-up') {

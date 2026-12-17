@@ -570,6 +570,9 @@ export const KNOWN_UNMAPPED = [
   'inbox/labels/[id]',
   'inbox/labels/[id]/conversations/[conversationId]',
   'account/members/[id]/capacity',
+  // Off by default; needs the password step-up. Another workspace's member is the same 404 as an unknown one, and
+  // nothing is written: src/lib/auth/member-phones.integration.test.ts.
+  'account/members/[id]/login-phone',
   // Folders: folders.integration.test.ts; conversion event types: conversion-events.integration.test.ts.
   'flows/folders/[id]',
   'flows/[id]/folder',
