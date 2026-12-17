@@ -12,6 +12,7 @@
  * (abandoned_cart: MARKETING, cod_confirm: UTILITY); none set -> not sent.
  * Logs carry ids and codes only: no phone numbers, message text or carts.
  */
+import { botPausedSql } from '@/lib/inbox/spam/config';
 import { isExternalOrderSource } from '@/lib/integrations/external-orders';
 import { emitDomainEvent } from '@/lib/events/emit';
 import { createAdminClient } from '@/lib/data/admin';
@@ -47,7 +48,7 @@ export interface ConversationRow {
 /** The contact's conversation to write in: the preferred one first, else their most recent WhatsApp one. */
 export async function pickConversation(tx: TenantTransaction, accountId: string, contactId: string, preferred: string | null): Promise<ConversationRow | null> {
   const [row] = await tx.$queryRaw<ConversationRow[]>`
-    SELECT c.id::text AS id, c.whatsapp_config_id::text AS whatsapp_config_id, c.channel, c.bot_paused,
+    SELECT c.id::text AS id, c.whatsapp_config_id::text AS whatsapp_config_id, c.channel, ${botPausedSql('c')},
       (SELECT max(m.created_at) FROM messages m WHERE m.account_id=c.account_id AND m.conversation_id=c.id
         AND m.sender_type='customer') AS last_customer_at
     FROM conversations c WHERE c.account_id=${accountId}::uuid AND c.contact_id=${contactId}::uuid

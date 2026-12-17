@@ -54,6 +54,7 @@ import Link from 'next/link';
 import { InboxSearch } from '@/components/inbox/search/inbox-search';
 import { useInboxFolders } from '@/components/inbox/use-inbox-folders';
 import { parseInboxFilter } from '@/lib/inbox/inbox-filters';
+import { leavesList } from '@/components/inbox/spam/use-thread-spam';
 import { panelReloadFor, type PanelChange } from '@/lib/inbox/panel-reload';
 import {
   jumpRequestFor,
@@ -856,8 +857,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
     setActiveConversation((prev) => (prev && prev.id === conversationId ? { ...prev, ...patch } : prev));
     if (patch.spam_at === undefined) return;
     // Marked as spam, or taken out of it: the chat leaves the view it was in and stays open.
-    const inSpamView = new URLSearchParams(listStateRef.current.params).get('filter') === 'spam';
-    if (Boolean(patch.spam_at) !== inSpamView) setConversations((prev) => prev.filter((c) => c.id !== conversationId));
+    if (leavesList(Boolean(patch.spam_at), new URLSearchParams(listStateRef.current.params).get('filter'))) setConversations((prev) => prev.filter((c) => c.id !== conversationId));
     else hydrateConversation(conversationId);
   }, [hydrateConversation]);
 

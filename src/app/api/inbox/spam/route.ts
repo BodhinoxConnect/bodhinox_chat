@@ -1,6 +1,6 @@
 // POST /api/inbox/spam (agents and above) — mark one WhatsApp chat as spam, or take it out of Spam (spam-a).
 //   Body: { conversation_id, action: 'mark' | 'unmark' }. The chat must be one the member may see: any other id is 404.
-//   200 { spam, reason }; 400 { error, code: 'invalid_request' } (also for an Instagram or website chat); 404, also
+//   200 { spam, reason, reopened? } (reopened: a closed chat the customer wrote into is open again); 400 { error, code: 'invalid_request' } (also for an Instagram or website chat); 404, also
 //   while WHATSAPP_SPAM_PROTECTION_ENABLED is off (code 'not_available').
 //   CSRF/mutation origin is enforced by src/proxy.ts.
 import { NextResponse } from 'next/server';

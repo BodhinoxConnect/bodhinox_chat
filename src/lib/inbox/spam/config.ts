@@ -21,3 +21,11 @@ export type SpamRule = 'link' | 'blocked_word' | 'repeated';
 export function notSpamSql(alias: string): Prisma.Sql {
   return spamProtectionEnabled() ? Prisma.raw(`AND ${alias}.spam_at IS NULL`) : Prisma.empty;
 }
+
+/**
+ * The `bot_paused` column of the conversation row aliased `alias`, for a sender that decides on it directly: a chat in
+ * Spam counts as paused, so no marketing is written to it. The plain column while the switch is off.
+ */
+export function botPausedSql(alias: string): Prisma.Sql {
+  return Prisma.raw(spamProtectionEnabled() ? `(${alias}.bot_paused OR ${alias}.spam_at IS NOT NULL) AS bot_paused` : `${alias}.bot_paused`);
+}

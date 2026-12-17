@@ -25,6 +25,7 @@ import { requireFeature } from '@/lib/billing/entitlements';
 import { requireSendingAllowed } from '@/lib/billing/suspension';
 import { checkInstagramText, loadInstagramTarget, sendInstagramText, storeInstagramSentMessage, type InstagramSendContext, type InstagramTarget } from '@/lib/channels/sender';
 import { getWorkerPrisma } from '@/lib/db/prisma';
+import { botPausedSql } from '@/lib/inbox/spam/config';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { InstagramError } from '@/lib/instagram/errors';
 import { dispatchOnce } from '@/lib/jobs/dispatch';
@@ -317,7 +318,7 @@ export async function sendStorefrontText(input: StorefrontTextInput): Promise<{ 
     const target = resolveContactSendTarget(contact);
     const [conversation] = await tx.$queryRaw<{ id: string; whatsapp_config_id: string | null; channel: string; bot_paused: boolean;
       last_customer_at: Date | null }[]>`
-      SELECT c.id::text AS id, c.whatsapp_config_id::text AS whatsapp_config_id, c.channel, c.bot_paused,
+      SELECT c.id::text AS id, c.whatsapp_config_id::text AS whatsapp_config_id, c.channel, ${botPausedSql('c')},
         (SELECT max(m.created_at) FROM messages m WHERE m.account_id=c.account_id AND m.conversation_id=c.id
           AND m.sender_type='customer') AS last_customer_at
       FROM conversations c WHERE c.account_id=${input.accountId}::uuid AND c.contact_id=${input.contactId}::uuid

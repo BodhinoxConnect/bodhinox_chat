@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { notSpamSql, spamProtectionEnabled, whatsappBlockEnabled } from './config';
+import { botPausedSql, notSpamSql, spamProtectionEnabled, whatsappBlockEnabled } from './config';
 import { hasForeignLink } from './detect';
 import { parseSpamSettingsInput } from './settings';
 
@@ -16,8 +16,10 @@ describe('switches', () => {
   it('add no SQL while off', () => {
     vi.stubEnv('WHATSAPP_SPAM_PROTECTION_ENABLED', '');
     expect(notSpamSql('c').sql).toBe('');
+    expect(botPausedSql('c').sql).toBe('c.bot_paused');
     vi.stubEnv('WHATSAPP_SPAM_PROTECTION_ENABLED', 'true');
     expect(notSpamSql('c').sql).toBe('AND c.spam_at IS NULL');
+    expect(botPausedSql('c').sql).toBe('(c.bot_paused OR c.spam_at IS NOT NULL) AS bot_paused');
   });
 });
 
@@ -28,6 +30,16 @@ describe('hasForeignLink', () => {
       expect(hasForeignLink(text), text).toBe(true);
     for (const text of ['hello', 'costs 2.500 or 3.5', 'https://wa.me/919876543210', 'https://chat.whatsapp.com/AbC'])
       expect(hasForeignLink(text), text).toBe(false);
+  });
+});
+
+describe('hasForeignLink and a missing space after a full stop', () => {
+  it('takes an everyday word for a link only with an address or a path', () => {
+    for (const text of ['Please send price.in white colour also', 'Thanks.me and my wife will come', 'vivo t4.in stock?', 'for my shop.top quality only',
+      'do you have t4.in?', 'ok.live near you. Mail me@shop.com'])
+      expect(hasForeignLink(text), text).toBe(false);
+    for (const text of ['http://win.in', 'www.win.shop', 'win.in/offer', 'win.top?ref=1', 'win.live#x', '(win-big.com)', 'loja.com.br', 'win.xyz!'])
+      expect(hasForeignLink(text), text).toBe(true);
   });
 });
 

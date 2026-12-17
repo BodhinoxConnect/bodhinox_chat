@@ -20,6 +20,9 @@ export type BlockError = (typeof BLOCK_ERRORS)[number];
 export const blockError = (code: string | null | undefined): BlockError =>
   BLOCK_ERRORS.find((known) => known === code) ?? 'meta_error';
 
+/** Marked as spam, or taken out of it: whether the chat leaves the list that shows `filter` now. */
+export const leavesList = (spam: boolean, filter: string | null): boolean => spam !== (filter === 'spam');
+
 const post = (url: string, body: unknown) =>
   authFetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 
@@ -79,9 +82,10 @@ export function useThreadSpam(
     try {
       const res = await post('/api/inbox/spam', { conversation_id: id, action: spam ? 'mark' : 'unmark' });
       if (!res.ok) throw new Error('spam');
+      const { reopened } = (await res.json().catch(() => ({}))) as { reopened?: true };
       onPatch?.(id, spam
         ? { spam_at: new Date().toISOString(), spam_reason: 'manual', unread_count: 0 }
-        : { spam_at: null, spam_reason: null });
+        : { spam_at: null, spam_reason: null, ...(reopened ? { status: 'open' as const } : {}) });
       toast.success(t(spam ? 'marked' : 'cleared'));
     } catch {
       toast.error(t('actionFailed'));

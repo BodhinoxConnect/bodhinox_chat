@@ -61,6 +61,7 @@ import type { AiConfig, ChatMessage } from './types'
 import { buildHandoffSummary, pauseConversationForStaff, type HandoffGuardReason } from './handoff'
 import type { DataClient } from '@/lib/data/types'
 import { getSessionWindow } from '@/lib/inbox/session'
+import { spamProtectionEnabled } from '@/lib/inbox/spam/config'
 import { conversationNumberDisconnected, engineSendText } from '@/lib/flows/meta-send'
 import {
   assertInstagramAiReady,
@@ -169,14 +170,16 @@ export async function runFlowAiReply(args: RunFlowAiReplyArgs): Promise<FlowAiOu
   }
 
   const readConversation = async (): Promise<ConversationRow | FlowAiUnavailableReason> => {
+    const columns = 'bot_paused, ai_autoreply_disabled, ai_reply_count, last_customer_message_at, channel'
     const { data, error } = await db.from('conversations')
-      .select('bot_paused, ai_autoreply_disabled, ai_reply_count, last_customer_message_at, channel')
+      .select(spamProtectionEnabled() ? `${columns}, spam_at` : columns)
       .eq('id', conversationId).eq('account_id', accountId).eq('contact_id', contactId).maybeSingle()
     if (error || !data) return 'conversation_unavailable'
-    const row = data as ConversationRow
+    const row = data as ConversationRow & { spam_at?: string | null }
     // WhatsApp, or (Stage 2) Instagram through the Instagram sender; a legacy null channel is WhatsApp.
     if (row.channel != null && row.channel !== 'whatsapp' && row.channel !== 'instagram') return 'conversation_unavailable'
-    if (row.bot_paused) return 'bot_paused'
+    // spam-a: a chat in Spam counts as paused.
+    if (row.bot_paused || (spamProtectionEnabled() && row.spam_at)) return 'bot_paused'
     if (row.ai_autoreply_disabled) return 'ai_disabled_for_conversation'
     if (!getSessionWindow(row.last_customer_message_at, Date.now()).active) return 'session_closed'
     return row

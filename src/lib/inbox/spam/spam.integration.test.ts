@@ -23,6 +23,9 @@ vi.mock('@/lib/notifications/emit', async (original) => ({ ...(await original<ty
 vi.mock('@/lib/webhooks/deliver', async (original) => ({ ...(await original<typeof import('@/lib/webhooks/deliver')>()), dispatchWebhookEvent: h.note('webhook', undefined) }));
 
 import { attentionCounts } from '@/lib/analytics/insights';
+import { databaseAdmin } from '@/lib/ai/admin-client';
+import { pauseConversationForStaff } from '@/lib/ai/handoff';
+import { pickConversation } from '@/lib/commerce/cart-followup-jobs';
 import { loadDashboardOperations } from '@/lib/dashboard/operations';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
@@ -187,6 +190,34 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('spam protection on PostgreS
         expect((await row(c)).unread_count, name).toBe(1);
       }
     });
+    it('nor one an automation waits on for an answer, until its deadline', async () => {
+      const [automation] = await q("INSERT INTO automations(account_id,user_id,name,trigger_type) VALUES($1,$2,'Ask','new_message_received') RETURNING id", [A, ownerA]);
+      const waiting = await chat(), late = await chat();
+      for (const [c, deadline] of [[waiting, '1 hour'], [late, '-1 hour']] as const)
+        await q(`INSERT INTO automation_pending_executions(account_id,automation_id,user_id,contact_id,next_step_position,status,run_at)
+          VALUES($1,$2,$3,$4,1,'awaiting_reply',now()+$5::interval)`, [A, automation.id, ownerA, c.contact, deadline]);
+      for (const c of [waiting, late]) await receive(c, LINK);
+      expect([await isSpam(waiting), await isSpam(late)]).toEqual([false, true]);
+    });
+    it('checks only what the customer added to our own tracked chat link, and trusts no invented code', async () => {
+      const prefill = `Hi, I saw https://mystore.example.com/sale about ${WORD} night, please tell me more`;
+      const link = (account: string, user: string, code: string) =>
+        q('INSERT INTO chat_links(account_id,code,name,whatsapp_config_id,prefill,created_by) VALUES($1,$2,$2,$3,$4,$5)', [account, code, numbers[account], prefill, user]);
+      const code = () => Array.from(randomUUID().replaceAll('-', '').slice(0, 7), (x) => 'ABCDEFGHJKMNPQRS'[parseInt(x, 16)]).join('');
+      const ours = code(), theirs = code(), invented = code();
+      await link(A, ownerA, ours);
+      await link(B, ownerB, theirs);
+      const reasonOf = async (text: string, times = 1) => {
+        const c = await chat();
+        for (let i = 0; i < times; i++) await receive(c, text);
+        return (await row(c)).spam_reason;
+      };
+      expect(await reasonOf(`${prefill} (ref ${ours})`, 3)).toBeNull();
+      expect(await reasonOf(`Hello! I saw https://mystore.example.com/sale (ref ${ours})`)).toBeNull();
+      expect(await reasonOf(`${prefill} (ref ${ours}) ${LINK}`)).toBe('link');
+      expect(await reasonOf(`${prefill} (ref ${ours}) easy money`)).toBe('blocked_word');
+      for (const other of [theirs, invented]) expect(await reasonOf(`${LINK} (ref ${other})`)).toBe('link');
+    });
     it('never checks our own codes and links, ads, buttons, forms or old messages', async () => {
       const cases: [string, Partial<IngestInboundInput>][] = [
         [`${WORD} ORDER ABC234`, {}], [`${WORD} NOTIFY ABC234`, {}], ['Hi https://wa.me/919876543210', {}],
@@ -278,6 +309,54 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('spam protection on PostgreS
       try { expect(await mark(asAgent, hidden, true)).toBe('not_found'); } finally { await visibility('all'); }
       expect(await mark(asOwner, other, true)).toBe('not_found');
       expect([await isSpam(hidden), await isSpam(other)]).toEqual([false, false]);
+    });
+  });
+
+  describe('“Not spam” on a closed chat', () => {
+    it('opens it when the customer wrote into it, whether a rule or a person moved it', async () => {
+      const byRule = await chat({ status: 'closed' });
+      await receive(byRule, LINK, { createdAt: new Date(Date.now() - 3_600_000) });
+      expect(await row(byRule)).toMatchObject({ status: 'closed', spam_reason: 'link' });
+      const byHand = await chat({ status: 'closed' });
+      await mark(asAgent, byHand, true);
+      await receive(byHand, 'Are you there?', { createdAt: new Date(Date.now() - 5_000) });
+      for (const c of [byRule, byHand]) {
+        expect(await mark(asAgent, c, false)).toEqual({ spam: false, reason: null, reopened: true });
+        expect((await row(c)).status).toBe('open');
+        expect(await listed('open')).toContain(c.id);
+      }
+    });
+    it('leaves it closed when nothing came after a person marked it', async () => {
+      const c = await chat();
+      await receive(c, 'Thank you, that is all');
+      await q("UPDATE conversations SET status='closed' WHERE id=$1", [c.id]);
+      await mark(asAgent, c, true);
+      expect(await mark(asAgent, c, false)).toEqual({ spam: false, reason: null });
+      expect((await row(c)).status).toBe('closed');
+    });
+  });
+
+  describe('marketing senders that read the pause themselves', () => {
+    it('see a spam chat as paused, and only with the switch on', async () => {
+      const c = await chat();
+      const paused = async () => (await withTenant({ accountId: A, role: 'owner' }, (tx) => pickConversation(tx, A, c.contact, null), getWorkerPrisma()))?.bot_paused;
+      expect(await paused()).toBe(false);
+      await mark(asAgent, c, true);
+      expect(await paused()).toBe(true);
+      vi.stubEnv('WHATSAPP_SPAM_PROTECTION_ENABLED', '');
+      expect(await paused()).toBe(false);
+    });
+    it('an AI handoff neither assigns nor alerts', async () => {
+      const c = await chat();
+      const handoff = () => pauseConversationForStaff(databaseAdmin({ accountId: A, userId: ownerA, role: 'owner' }),
+        { accountId: A, conversationId: c.id, contactId: c.contact, summary: 's', handoffAgentId: agentA });
+      await mark(asOwner, c, true);
+      await handoff();
+      expect(await row(c)).toMatchObject({ assigned_agent_id: null, bot_paused: false });
+      expect(await q('SELECT 1 FROM notifications WHERE conversation_id=$1', [c.id])).toEqual([]);
+      await mark(asOwner, c, false);
+      await handoff();
+      expect(await row(c)).toMatchObject({ assigned_agent_id: agentA, bot_paused: true });
     });
   });
 

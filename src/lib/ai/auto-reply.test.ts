@@ -1108,6 +1108,26 @@ describe('burst wait', () => {
     expect(h.enqueueJob).not.toHaveBeenCalled()
   })
 
+  it('a chat moved to Spam while the reply waited: no model call, holding message, handoff or assignment (spam-a)', async () => {
+    h.state.conv!.spam_at = new Date().toISOString()
+    vi.stubEnv('WHATSAPP_SPAM_PROTECTION_ENABLED', 'true')
+    try {
+      await handleAutoReplyBurstJob('acct-1', { ...job, requireHandoffOnUnavailable: true })
+      expect(h.reserveAi).not.toHaveBeenCalled()
+      expect(h.generateReply).not.toHaveBeenCalled()
+      expect(h.engineSendText).not.toHaveBeenCalled()
+      expect(h.state.updatePayload).toBeNull()
+      expect(burst.sendAwayMessage).not.toHaveBeenCalled()
+    } finally { vi.unstubAllEnvs() }
+  })
+
+  it('with the spam switch off an earlier mark means nothing to the job', async () => {
+    h.state.conv!.spam_at = new Date().toISOString()
+    vi.stubEnv('WHATSAPP_SPAM_PROTECTION_ENABLED', '')
+    try { await handleAutoReplyBurstJob('acct-1', job) } finally { vi.unstubAllEnvs() }
+    expect(h.engineSendText).toHaveBeenCalledTimes(1)
+  })
+
   it('answers straight away when the wait cannot be queued', async () => {
     h.enqueueJob.mockRejectedValueOnce(new Error('queue down'))
     expect(await dispatchInboundToAiReply({ ...ARGS, ...ids, inboundRowId: ROW_ID, routingChecked: true, waitForBurst: true })).toBeUndefined()

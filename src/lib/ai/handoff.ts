@@ -1,6 +1,7 @@
 import type { DataClient } from '@/lib/data/types'
 import type { ChatMessage } from './types'
 import { alertHandoffUnassigned } from '@/lib/inbox/handoff-reminder'
+import { spamProtectionEnabled } from '@/lib/inbox/spam/config'
 import { logAiEvent } from './log'
 
 /** Safety reasons the AI hands a conversation to staff. */
@@ -67,7 +68,7 @@ function truncate(text: string, max: number): string {
  * inbox auto-reply and the flow ai_reply step.
  *
  * Ownership is compared at the UPDATE itself: a conversation a human already
- * owns (assigned, paused, AI off) is never touched. `observedCustomerAt`
+ * owns (assigned, paused, AI off) is never touched, nor one in Spam. `observedCustomerAt`
  * (auto-reply) also requires the customer's latest message time to be the one
  * the caller read, inside the 24 h window. Best-effort: never throws.
  *
@@ -95,6 +96,8 @@ export async function pauseConversationForStaff(db: DataClient, args: {
       let query = db.from('conversations').update(row)
         .eq('id', args.conversationId).eq('account_id', args.accountId).eq('contact_id', args.contactId)
         .is('assigned_agent_id', null).eq('bot_paused', false).eq('ai_autoreply_disabled', false)
+      // spam-a: moved to Spam while the AI was working: no assignment, so no alert.
+      if (spamProtectionEnabled()) query = query.is('spam_at', null)
       if (args.observedCustomerAt !== undefined) {
         query = query.eq('last_customer_message_at', args.observedCustomerAt)
           .gt('last_customer_message_at', new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString())
