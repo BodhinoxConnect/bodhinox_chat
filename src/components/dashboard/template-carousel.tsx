@@ -26,10 +26,10 @@ const ICON: Record<TemplateSlug, LucideIcon> = {
 };
 /** Each starter keeps its own soft color, so the row reads at a glance. */
 const TINT: Record<TemplateSlug, string> = {
-  welcome_message: 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300',
-  out_of_office: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
-  lead_qualifier: 'bg-violet-500/12 text-violet-700 dark:text-violet-300',
-  follow_up_reminder: 'bg-rose-500/12 text-rose-700 dark:text-rose-300',
+  welcome_message: 'bg-emerald-500 text-white',
+  out_of_office: 'bg-amber-500 text-white',
+  lead_qualifier: 'bg-violet-500 text-white',
+  follow_up_reminder: 'bg-rose-500 text-white',
 };
 
 /** The three starters offered for a channel, in gallery order. */

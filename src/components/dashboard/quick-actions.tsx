@@ -20,10 +20,10 @@ interface Action {
 }
 
 const ACTIONS: Action[] = [
-  { labelKey: 'newContact', href: '/contacts', icon: UserPlus, tint: 'bg-sky-500/12 text-sky-700 dark:text-sky-300' },
-  { labelKey: 'newDeal', href: '/pipelines', icon: Briefcase, tint: 'bg-amber-500/15 text-amber-700 dark:text-amber-300' },
-  { labelKey: 'newBroadcast', href: '/broadcasts/new', icon: Radio, tint: 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300' },
-  { labelKey: 'newAutomation', href: '/automations/new', icon: Zap, tint: 'bg-violet-500/12 text-violet-700 dark:text-violet-300' },
+  { labelKey: 'newContact', href: '/contacts', icon: UserPlus, tint: 'bg-sky-500 text-white' },
+  { labelKey: 'newDeal', href: '/pipelines', icon: Briefcase, tint: 'bg-amber-500 text-white' },
+  { labelKey: 'newBroadcast', href: '/broadcasts/new', icon: Radio, tint: 'bg-emerald-500 text-white' },
+  { labelKey: 'newAutomation', href: '/automations/new', icon: Zap, tint: 'bg-violet-500 text-white' },
 ]
 
 export function QuickActions() {
