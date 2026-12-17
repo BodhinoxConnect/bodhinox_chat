@@ -4944,6 +4944,10 @@ model shop_marketing_settings {
   referral_reward_minor BigInt @default(0)
   referral_hold_days Int @default(14)
   abandoned_cart_steps Json?
+  browse_reminder_enabled Boolean @default(false)
+  browse_reminder_delay_minutes Int @default(120)
+  browse_reminder_template_name String?
+  browse_reminder_language String?
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 }
@@ -5757,4 +5761,34 @@ model auth_mfa_challenges {
   created_at DateTime @default(now()) @db.Timestamptz(6)
   @@index([user_id, created_at(sort: Desc)], map: "auth_mfa_challenges_user_idx")
   @@index([expires_at], map: "auth_mfa_challenges_expires_idx")
+}
+
+/// v1.4-b: one row per one-off marketing nudge to a contact. subject_key holds an id owned by one contact (the unique key has no contact_id).
+model contact_nudges {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  contact_id String @db.Uuid
+  kind String
+  subject_key String
+  status String @default("pending")
+  reason String?
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  settled_at DateTime? @db.Timestamptz(6)
+  @@unique([account_id, id])
+  @@unique([account_id, kind, subject_key])
+  @@index([account_id, contact_id, kind, created_at(sort: Desc)], map: "contact_nudges_contact_idx")
+  @@index([account_id, created_at], map: "contact_nudges_created_idx")
+}
+
+/// v1.4-b: products a signed-in shop buyer viewed, kept 30 days. Worker only.
+model shop_product_views {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  contact_id String @db.Uuid
+  product_id String @db.Uuid
+  viewed_at DateTime @default(now()) @db.Timestamptz(6)
+  cart_seen_at DateTime? @db.Timestamptz(6)
+  @@index([account_id, contact_id, viewed_at(sort: Desc)], map: "shop_product_views_contact_idx")
+  @@index([account_id, viewed_at], map: "shop_product_views_viewed_idx")
 }

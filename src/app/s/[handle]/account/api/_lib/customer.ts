@@ -17,7 +17,8 @@ export type { HandleParams };
 export function customerPost(
   request: Request, context: HandleParams, scope: string,
   work: (handle: string, body: Record<string, unknown>, token: string | null, ip: string) => Promise<unknown | null>,
+  burst?: Parameters<typeof shopPost>[4],
 ): Promise<NextResponse> {
   const token = customerTokenFrom(request.headers.get('cookie'));
-  return shopPost(request, context, `account_${scope}`, (handle, body, ip) => work(handle, body, token, ip));
+  return shopPost(request, context, `account_${scope}`, (handle, body, ip) => work(handle, body, token, ip), burst);
 }

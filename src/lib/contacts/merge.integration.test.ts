@@ -200,6 +200,11 @@ describe.skipIf(!ownerUrl || !appUrl)('Contact duplicates and merge on PostgreSQ
       list2 = await id("INSERT INTO contact_lists(account_id,user_id,name) VALUES($1,$2,'Events') RETURNING id", [accountA, ownerA]);
       await q('INSERT INTO contact_list_members(account_id,list_id,contact_id) VALUES($1,$2,$3),($1,$2,$4),($1,$5,$4)',
         [accountA, list1, keep, merged, list2]);
+      // v1.4-b: both contacts viewed the same product and had a browse reminder the same day.
+      const product = await id("INSERT INTO shop_products(account_id,name,status) VALUES($1,'Soap','draft') RETURNING id", [accountA]);
+      await q('INSERT INTO shop_product_views(account_id,contact_id,product_id) VALUES($1,$2,$4),($1,$3,$4)', [accountA, keep, merged, product]);
+      await q("INSERT INTO contact_nudges(account_id,contact_id,kind,subject_key) VALUES($1,$2::uuid,'browse_reminder',$2::uuid::text || ':20270221'),($1,$3::uuid,'browse_reminder',$3::uuid::text || ':20270221')",
+        [accountA, keep, merged]);
       const [low, high] = [merged, third].sort();
       await q('INSERT INTO contact_duplicate_dismissals(account_id,contact_low_id,contact_high_id) VALUES($1,$2,$3)', [accountA, low, high]);
     });
@@ -280,6 +285,8 @@ describe.skipIf(!ownerUrl || !appUrl)('Contact duplicates and merge on PostgreSQ
         expect({ table, n: (await one<{ n: number }>(`SELECT count(*)::int AS n FROM ${table} WHERE contact_id = $1`, [keep])).n })
           .toEqual({ table, n: 1 });
       }
+      for (const table of ['shop_product_views', 'contact_nudges'])
+        expect({ table, n: (await one<{ n: number }>(`SELECT count(*)::int AS n FROM ${table} WHERE contact_id = $1`, [keep])).n }).toEqual({ table, n: 2 });
       expect(await one("SELECT subject_id FROM domain_events WHERE account_id = $1 AND contact_id = $2 AND subject_kind = 'contact'", [accountA, keep]))
         .toEqual({ subject_id: keep });
       expect(await one('SELECT count(*)::int AS n FROM contact_duplicate_dismissals WHERE account_id = $1', [accountA])).toEqual({ n: 0 });

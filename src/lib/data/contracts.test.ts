@@ -390,6 +390,11 @@ describe('fixed CRM resource authorization', () => {
     // v1.4-a: cart reminder steps carry discount codes; staff see counts only.
     expect(() => getResource('storefront_session_reminders', true)).toThrow();
     expect(() => getResource('storefront_session_reminders')).toThrow();
+    // v1.4-b: what a buyer looked at is never shown to staff; nudges only as counts on the settings card.
+    for (const table of ['shop_product_views', 'contact_nudges']) {
+      expect(() => getResource(table, true)).toThrow();
+      expect(() => getResource(table)).toThrow();
+    }
     expect(() => resourceBySlug('instagram-comment-actions')).toThrow();
   });
   it('keeps the V1.2 website chat tables off the generic API and the conversation widget server-managed', () => {

@@ -13317,6 +13317,28 @@
             "templateHasCode": "Este modelo usa '{{'3'}}' ou '{{'4'}}'. Adicione um código de desconto ao lembrete ou escolha um modelo sem elas.",
             "invalid": "Confira os lembretes: cada um precisa de um modelo, e as horas e o desconto devem estar dentro do intervalo."
           }
+        },
+        "browseReminder": {
+          "title": "Lembretes de navegação",
+          "help": "Envie uma mensagem a um comprador que entrou na conta da sua loja, viu produtos e não adicionou nada ao carrinho.",
+          "enabled": "Enviar lembretes de navegação",
+          "wait": "Espera após a última visualização (minutos, de {min} a {max})",
+          "template": "Modelo de marketing",
+          "noTemplate": "Sem modelo",
+          "noTemplateWarning": "Sem um modelo, só os compradores que escreveram para você nas últimas 24 horas recebem o lembrete.",
+          "templateNotUsable": "O modelo salvo não está aprovado pelo WhatsApp, então só os compradores que escreveram para você nas últimas 24 horas recebem o lembrete.",
+          "variablesHelp": "Variáveis do modelo: '{{'1'}}' nome do cliente, '{{'2'}}' produto, '{{'3'}}' link do produto. Dentro da janela de 24 horas, um texto simples com o link é enviado no lugar.",
+          "rules": "Só recebem os compradores que aceitaram receber ofertas, no máximo um a cada 7 dias, e nenhum se tiverem um carrinho, já tiverem feito um pedido ou um agente tiver assumido a conversa.",
+          "save": "Salvar",
+          "saved": "Lembretes de navegação salvos",
+          "statsSent": "Últimos 30 dias: {count} enviados",
+          "statsNotSent": "{count} não enviados",
+          "statsReview": "{count} para revisar",
+          "errors": {
+            "template": "Escolha um modelo de marketing que exista neste espaço de trabalho.",
+            "variables": "O modelo só pode usar '{{'1'}}', '{{'2'}}' e '{{'3'}}'.",
+            "invalid": "Confira as configurações: a espera deve ser um número inteiro dentro do intervalo."
+          }
         }
       },
       "states": "Estados",
@@ -23578,7 +23600,10 @@
       "note": "Opens WhatsApp with \"Subscribe\" typed in. Send it to join."
     },
     "bestSellers": "Best sellers",
-    "recentlyViewed": "Recently viewed"
+    "recentlyViewed": "Recently viewed",
+    "browseReminder": {
+      "text": "Ainda tem interesse em {product}? Você pode encontrar aqui:"
+    }
   },
   "ShopMarketing": {
     "email": {
