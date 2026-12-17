@@ -2,7 +2,8 @@
 
 /**
  * Commerce → Online store → Your own web address (v1.4-f): claim an address, add the DNS records, remove it. Admins edit; agents read
- * (the API and RLS enforce the same rule). Nothing is shown while the feature is off (the API answers 404).
+ * (the API and RLS enforce the same rule). Nothing is shown while the feature is off (the API answers 404). `locked`: the plan has no
+ * online store any more; only a workspace that still has an address sees the card, to take it off.
  */
 import { useCallback, useEffect, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
@@ -18,7 +19,7 @@ import type { ShopDomainReply } from "@/lib/commerce/shop-domains";
 
 const API = "/api/commerce/shop-domain";
 
-export function ShopDomainCard({ canEdit }: { canEdit: boolean }) {
+export function ShopDomainCard({ canEdit, locked = false }: { canEdit: boolean; locked?: boolean }) {
   const t = useTranslations("Commerce.storeSite.domain");
   const te = useTranslations("Commerce.settings.errors");
   const format = useFormatter();
@@ -30,6 +31,8 @@ export function ShopDomainCard({ canEdit }: { canEdit: boolean }) {
   const load = useCallback(async () => {
     const res = await authFetch(API, { cache: "no-store" }).catch(() => null);
     if (res?.ok) setData((await res.json()) as ShopDomainReply);
+    // 402: no online store in the plan and no address left.
+    else if (res?.status === 402) setData(null);
   }, []);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the state is set after the request answers
@@ -128,7 +131,7 @@ export function ShopDomainCard({ canEdit }: { canEdit: boolean }) {
               {domain.url && (
                 <a href={domain.url} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "outline" })}><ExternalLink className="size-4" aria-hidden />{t("open")}</a>
               )}
-              {canEdit && domain.status === "pending" && (
+              {canEdit && !locked && domain.status === "pending" && (
                 <Button type="button" onClick={() => void check()} disabled={busy}>{busy && <Loader2 className="size-4 animate-spin" />}{t("checkNow")}</Button>
               )}
               {canEdit && <Button type="button" variant="outline" disabled={busy} onClick={() => setRemoving(true)}>{t("remove")}</Button>}

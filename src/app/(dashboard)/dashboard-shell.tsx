@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { AuthProvider, useAuth } from '@/hooks/use-auth';
@@ -24,6 +25,9 @@ import { FeatureLocked } from '@/components/billing/feature-locked';
 import { pageLockForPath } from '@/components/layout/sections';
 import { PageLoading } from '@/components/ui/page-loading';
 import { planAllows, usePlanState } from '@/lib/billing/client';
+import { useCan } from '@/hooks/use-can';
+
+const ShopDomainCard = dynamic(() => import('@/components/commerce/store-site/shop-domain-card').then((m) => m.ShopDomainCard));
 
 const SIDEBAR_COLLAPSED_KEY = 'bodhinox:sidebar-collapsed';
 
@@ -40,6 +44,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
   const t = useTranslations('DashboardShell');
   const { plan } = usePlanState();
   const pageLock = pageLockForPath(pathname);
+  const canEditSettings = useCan('edit-settings');
 
   // Sidebar drawer state — only used on mobile. On lg+ the sidebar is
   // always visible and this stays at `false` (ignored by the component).
@@ -115,7 +120,11 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
           {!pageLock || (plan !== undefined && planAllows(plan, pageLock.feature)) ? children
             : plan === undefined ? <PageLoading />
             : pageLock.mode === 'notice' ? <div className="space-y-4"><FeatureLocked feature={pageLock.feature} notice />{children}</div>
-            : <FeatureLocked feature={pageLock.feature} />}
+            : <div className="space-y-4">
+                <FeatureLocked feature={pageLock.feature} />
+                {/* A shop that still has its own web address can take it off (v1.4-f); nothing shows without one. */}
+                {pathname === '/commerce/store' && <ShopDomainCard canEdit={canEditSettings} locked />}
+              </div>}
         </main>
       </div>
       {/* Khaga Support: the help and support panel, opened from the sidebar's Support row. */}

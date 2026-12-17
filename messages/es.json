@@ -20806,9 +20806,11 @@
       "saved": "Registros guardados. El vendedor ya los ve.",
       "activate": "Activar",
       "activateHelp": "Activa solo cuando la consola de alojamiento muestre la dirección conectada y con certificado. Los compradores verán la tienda allí de inmediato.",
-      "reason": "Motivo para desactivarla (al menos 10 caracteres)",
+      "reason": "Motivo (al menos 10 caracteres)",
       "deactivate": "Desactivar",
-      "removeHelp": "El vendedor quitó esta dirección. Elimínala en la consola de alojamiento y confírmalo aquí.",
+      "release": "Liberar",
+      "releaseHelp": "Liberar quita la dirección a esta tienda de forma definitiva para que otra tienda pueda demostrar que es suya. Úsalo cuando la dirección tenga un nuevo dueño o la tienda esté abandonada.",
+      "removeHelp": "Esta dirección se ha retirado. Elimínala en la consola de alojamiento y confírmalo aquí.",
       "liveElsewhere": "Otra tienda usa ahora esta dirección. No la elimines en la consola de alojamiento; solo confirma aquí.",
       "purge": "Hecho, quitar de la lista",
       "errors": {

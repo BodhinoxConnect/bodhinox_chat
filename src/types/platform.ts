@@ -321,7 +321,7 @@ export interface PlatformShopDomainRow {
   /** The same address is proven by another workspace too: it must stay in the hosting console. */
   liveElsewhere: boolean;
 }
-export type PlatformShopDomainAction = 'records' | 'activate' | 'deactivate' | 'purge';
+export type PlatformShopDomainAction = 'records' | 'activate' | 'deactivate' | 'release' | 'purge';
 
 /** A failed job (last 7 days) in the Health console. No payload or error text. */
 export interface PlatformFailedJobRow {

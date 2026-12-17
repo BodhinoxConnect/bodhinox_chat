@@ -20806,9 +20806,11 @@
       "saved": "Records saved. The seller sees them now.",
       "activate": "Activate",
       "activateHelp": "Activate only when the hosting console shows the address as connected with a certificate. Buyers see the shop there at once.",
-      "reason": "Reason to switch it off (at least 10 characters)",
+      "reason": "Reason (at least 10 characters)",
       "deactivate": "Switch off",
-      "removeHelp": "The seller removed this address. Delete it in the hosting console, then confirm here.",
+      "release": "Release",
+      "releaseHelp": "Release takes the address away from this shop for good, so that another shop can prove it. Use it when the address has a new owner or the shop was abandoned.",
+      "removeHelp": "This address was taken off. Delete it in the hosting console, then confirm here.",
       "liveElsewhere": "Another shop uses this address now. Do not delete it in the hosting console; only confirm here.",
       "purge": "Done, take off the list",
       "errors": {

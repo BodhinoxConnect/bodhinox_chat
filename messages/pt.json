@@ -20806,9 +20806,11 @@
       "saved": "Registros salvos. O vendedor já pode vê-los.",
       "activate": "Ativar",
       "activateHelp": "Ative somente quando o console de hospedagem mostrar o endereço conectado e com certificado. Os compradores verão a loja lá imediatamente.",
-      "reason": "Motivo para desativar (pelo menos 10 caracteres)",
+      "reason": "Motivo (pelo menos 10 caracteres)",
       "deactivate": "Desativar",
-      "removeHelp": "O vendedor removeu este endereço. Exclua-o no console de hospedagem e confirme aqui.",
+      "release": "Liberar",
+      "releaseHelp": "Liberar tira o endereço desta loja de forma definitiva, para que outra loja possa provar que é dela. Use quando o endereço tiver um novo dono ou a loja tiver sido abandonada.",
+      "removeHelp": "Este endereço foi retirado. Exclua-o no console de hospedagem e confirme aqui.",
       "liveElsewhere": "Outra loja usa este endereço agora. Não o exclua no console de hospedagem; apenas confirme aqui.",
       "purge": "Feito, tirar da lista",
       "errors": {

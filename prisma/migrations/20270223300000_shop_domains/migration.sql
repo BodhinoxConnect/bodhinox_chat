@@ -1,8 +1,8 @@
 -- v1.4-f: a shop's own web address (shop.brand.com). Inert while SHOP_CUSTOM_DOMAIN_ENABLED is off.
 --
 -- shop_domains: one live row per workspace. pending (claimed) -> verified (the TXT record was found by the worker) ->
---   active (staff connected the address in the hosting console) ; removing = the seller took it off, staff still have to
---   delete it at the hosting side, then purge the row. Only a PROVEN host name is unique, so an unproven claim never
+--   active (staff connected the address in the hosting console) ; removing = the seller took it off or staff released it, and
+--   staff still have to delete it at the hosting side, then purge the row. Only a PROVEN host name is unique, so an unproven claim never
 --   blocks its real owner.
 --
 -- Neither the app nor the worker role can set 'active': only crm_platform_shop_domain_set can.
@@ -124,13 +124,14 @@ BEGIN
     IF d.cname_target IS NULL THEN RAISE EXCEPTION 'invalid_shop_domain_records' USING ERRCODE = '22023'; END IF;
     after_status := 'active';
     UPDATE shop_domains SET status = 'active', activated_at = now() WHERE id = p_id;
-  ELSIF p_action = 'deactivate' THEN
-    IF d.status <> 'active' THEN RAISE EXCEPTION 'shop_domain_state' USING ERRCODE = '22023'; END IF;
+  ELSIF p_action IN ('deactivate','release') THEN
+    -- release: the workspace no longer owns the name (or was abandoned), so its proven claim must stop blocking the real owner.
+    IF d.status <> 'active' AND NOT (p_action = 'release' AND d.status = 'verified') THEN RAISE EXCEPTION 'shop_domain_state' USING ERRCODE = '22023'; END IF;
     IF reason IS NULL OR char_length(reason) < 10 OR char_length(reason) > 500 THEN
       RAISE EXCEPTION 'reason_required' USING ERRCODE = '22023';
     END IF;
-    after_status := 'verified';
-    UPDATE shop_domains SET status = 'verified', activated_at = NULL WHERE id = p_id;
+    after_status := CASE p_action WHEN 'release' THEN 'removing' ELSE 'verified' END;
+    UPDATE shop_domains SET status = after_status, activated_at = NULL WHERE id = p_id;
   ELSIF p_action = 'purge' THEN
     IF d.status <> 'removing' THEN RAISE EXCEPTION 'shop_domain_state' USING ERRCODE = '22023'; END IF;
     after_status := 'purged';

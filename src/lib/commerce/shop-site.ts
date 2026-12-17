@@ -10,6 +10,8 @@ import { appOrigin } from '@/lib/auth/csrf';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { isUniqueViolation } from './returns';
 import { shopBaseUrlTx } from './shop-base-url';
+import { shopCustomDomainEnabled } from './shop-domain-config';
+import { forgetShopDomain } from './shop-domain-lookup';
 import {
   isShopTemplateId, normaliseHandle, parseThemeSettings, PUBLIC_SHOP_PATH, readThemeSettings, ShopThemeError, suggestHandle,
   type ShopTemplateId, type ShopThemeSettings,
@@ -182,10 +184,16 @@ export function parseShopSiteInput(body: unknown): ShopSiteInput {
 
 /** Save (admins). Version-checked: expectedVersion 0 creates the shop. */
 export async function saveShopSite(ctx: TenantContext & { userId: string }, input: ShopSiteInput): Promise<ShopSiteView> {
+  // v1.4-f: the shop's own address and its handle until now, to forget after the save.
+  let address: { hostname: string | null; handle: string | null } | null = null;
   try {
     await withTenant(ctx, async (tx) => {
       await requireFeature(tx, ctx.accountId, 'storefront');
       const current = await loadRow(tx, ctx.accountId, true);
+      if (shopCustomDomainEnabled()) {
+        const [row] = await tx.$queryRaw<{ hostname: string }[]>`SELECT hostname FROM shop_domains WHERE account_id=${ctx.accountId}::uuid AND status='active'`;
+        address = { hostname: row?.hostname ?? null, handle: current?.handle ?? null };
+      }
       if ((current?.version ?? 0) !== input.expectedVersion) throw new StoreError('conflict');
       let wabaId: string | null = null;
       if (input.whatsappConfigId) {
@@ -227,5 +235,13 @@ export async function saveShopSite(ctx: TenantContext & { userId: string }, inpu
     if (isUniqueViolation(error)) throw new StoreError('handle_taken', { field: 'handle' });
     throw error;
   }
+  forgetAddress(address, input.handle);
   return getShopSite(ctx);
+}
+
+/** A saved handle or published state changes what an address opens: this process asks again at once, the others within 60 seconds. */
+function forgetAddress(before: { hostname: string | null; handle: string | null } | null, handle: string): void {
+  if (!before) return;
+  forgetShopDomain(before.hostname, before.handle);
+  forgetShopDomain(null, handle);
 }

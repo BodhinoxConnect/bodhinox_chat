@@ -79,6 +79,16 @@ describe('on a shop’s own address', () => {
     expect(mocks.resolve).not.toHaveBeenCalled();
   });
 
+  it('lets a browser crash report of the shop through, marked by us', async () => {
+    const report = (host: string, method = 'POST') => open(host, '/api/ops/client-error', { method, 'x-shop-domain': 'evil.example' });
+    const own = await report(SHOP);
+    expect([own.status, passes(own), marker(own)]).toEqual([200, true, SHOP]);
+    expect((await report(SHOP, 'GET')).status).toBe(404);
+    const app = await report(APP);
+    expect([app.status, passes(app), marker(app)]).toEqual([200, true, null]);
+    expect((await open(SHOP, '/api/ops/other', { method: 'POST' })).status).toBe(404);
+  });
+
   it('shortens a long address and never leaves the site', async () => {
     const response = await open(SHOP, '/s/ayur/p/x?a=1');
     expect([response.status, response.headers.get('cache-control')]).toEqual([308, 'private, max-age=300']);

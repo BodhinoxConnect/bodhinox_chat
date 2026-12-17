@@ -35,6 +35,7 @@ import { listReferralCodes } from './referrals';
 import { shopBaseUrlTx, shopLinker } from './shop-base-url';
 import { clearShopDomainCacheForTests, domainShop, handleDomain } from './shop-domain-lookup';
 import { shopDomainOrigin } from './shop-domain-config';
+import { getShopSite, parseShopSiteInput, saveShopSite } from './shop-site';
 import { claimShopDomain, getShopDomain, handleShopDomainVerifyJob, removeShopDomain, type ResolveTxt } from './shop-domains';
 import { issueSessionTx } from './storefront';
 
@@ -66,7 +67,7 @@ const rowOf = async (accountId = account) => (await q<{ id: string; status: stri
 const found = async (accountId = account): Promise<ResolveTxt> => { const { token } = await rowOf(accountId); return async () => [[`bodhinox-verify=${token}`]]; };
 const prove = async (accountId = account) =>
   handleShopDomainVerifyJob(accountId, { domainId: (await rowOf(accountId)).id, attempt: 0, manual: true }, await found(accountId));
-const act = async (action: 'records' | 'activate' | 'deactivate' | 'purge', over: object = {}, accountId = account) =>
+const act = async (action: 'records' | 'activate' | 'deactivate' | 'release' | 'purge', over: object = {}, accountId = account) =>
   platformShopDomainSet({ id: (await rowOf(accountId)).id, adminEmail: STAFF, action, ...over });
 /** Claimed, proven and switched on. */
 async function live() {
@@ -190,6 +191,74 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !platformUrl)('a shop’s 
     await claimShopDomain(asAdmin, HOST);
     expect(await prove()).toBe('verified');
     expect((await platformShopDomains()).find((r) => r.accountId === other)).toMatchObject({ status: 'removing', liveElsewhere: true });
+  });
+
+  it('lets staff release a proven address, so its new owner can prove it', async () => {
+    await live();
+    await expect(claimShopDomain(asOther, HOST)).rejects.toMatchObject({ code: 'domain_taken' });
+    // Switched off is still taken; only a release frees it.
+    await act('deactivate', { reason: 'Seller stopped paying us' });
+    await expect(claimShopDomain(asOther, HOST)).rejects.toMatchObject({ code: 'domain_taken' });
+    await expect(act('release', { reason: 'short' })).rejects.toMatchObject({ message: expect.stringContaining('reason_required') });
+    await expect(act('release')).rejects.toMatchObject({ message: expect.stringContaining('reason_required') });
+    const { id } = await rowOf();
+    const release = () => platformAct(json('POST', { action: 'release', reason: 'The domain has a new owner' }), { params: Promise.resolve({ id }) });
+    const released = await release();
+    expect([released.status, await released.json()]).toEqual([200, { status: 'removing' }]);
+    expect((await release()).status).toBe(409);
+    expect((await getShopDomain(asAdmin)).domain).toBeNull();
+    const [platform] = await q<{ reason: string; detail: object }>("SELECT reason, detail FROM platform_audit_log WHERE target_ref=$1 AND action='shop_domain.release'", [id]);
+    expect(platform).toEqual({ reason: 'The domain has a new owner', detail: { hostname: HOST, from: 'verified', to: 'removing' } });
+    expect(await q("SELECT 1 FROM audit_logs WHERE account_id=$1 AND resource_id=$2 AND action='shop_domain.release'", [account, id])).toHaveLength(1);
+
+    await claimShopDomain(asOther, HOST);
+    expect(await prove(other)).toBe('verified');
+    expect((await platformShopDomains()).find((r) => r.id === id)).toMatchObject({ status: 'removing', liveElsewhere: true });
+    expect((await act('purge')).status).toBe('purged');
+
+    // An address in use can be released in one step; it stops here at once.
+    await act('records', { cnameTarget: 'a.up.railway.app' }, other);
+    await act('activate', {}, other);
+    clearShopDomainCacheForTests();
+    expect(await domainShop(HOST)).not.toBeNull();
+    const params = { params: Promise.resolve({ id: (await rowOf(other)).id }) };
+    expect((await platformAct(json('POST', { action: 'release', reason: 'The domain has a new owner' }), params)).status).toBe(200);
+    expect([await domainShop(HOST), (await rowOf(other)).status]).toEqual([null, 'removing']);
+  });
+
+  it('follows a new shop handle and a closed shop at once', async () => {
+    await live();
+    expect(await domainShop(HOST)).toEqual({ accountId: account, handle });
+    expect(await handleDomain(handle)).toBe(HOST);
+    const save = async (over: object) => {
+      const { site } = await getShopSite(asAdmin);
+      await saveShopSite(asAdmin, parseShopSiteInput({ expectedVersion: site.version, handle: site.handle, published: site.published,
+        whatsappConfigId: site.whatsappConfigId, whatsappPhone: site.whatsappPhone, otpTemplateId: site.otpTemplateId, ...over }));
+    };
+    const renamed = `${handle}-new`;
+    expect(await handleDomain(renamed)).toBeNull();
+    await save({ handle: renamed });
+    expect([await domainShop(HOST), await handleDomain(handle), await handleDomain(renamed)]).toEqual([{ accountId: account, handle: renamed }, null, HOST]);
+    await save({ published: false });
+    expect(await domainShop(HOST)).toBeNull();
+    await save({ published: true, handle });
+    expect([await domainShop(HOST), await handleDomain(renamed)]).toEqual([{ accountId: account, handle }, null]);
+  });
+
+  it('lets a workspace without the online store in its plan see and take off its address', async () => {
+    await live();
+    auth.member = asAdmin as never;
+    await q(`INSERT INTO account_entitlement_overrides(account_id,features,limits,reason,set_by_email) VALUES($1,'{"storefront":false}','{}','test','t@example.invalid')`, [account]);
+    try {
+      const seen = await getDomain();
+      expect([seen.status, (await seen.json()).domain.hostname]).toEqual([200, HOST]);
+      expect((await checkRoute()).status).toBe(402);
+      expect((await removeRoute()).status).toBe(200);
+      expect((await getDomain()).status).toBe(402);
+      expect((await claimRoute(json('POST', { hostname: HOST }))).status).toBe(402);
+    } finally {
+      await q('DELETE FROM account_entitlement_overrides WHERE account_id=$1', [account]);
+    }
   });
 
   it('keeps another workspace out, and nobody but staff can activate', async () => {

@@ -2,7 +2,8 @@
 //   { action: 'records', cnameTarget, txtName?, txtValue? }  the DNS records the hosting console gave (verified or active)
 //   { action: 'activate' }                                   verified -> active; needs the records first
 //   { action: 'deactivate', reason (10..500) }               active -> verified
-//   { action: 'purge' }                                      the seller took it off and staff deleted it at the hosting side
+//   { action: 'release', reason (10..500) }                  verified or active -> removing: another shop can prove the address
+//   { action: 'purge' }                                      it was taken off or released, and staff deleted it at the hosting side
 // 200 { status }; 400 invalid / reason_required / invalid_shop_domain_records; 404 unknown_shop_domain; 409 shop_domain_state.
 // Every step is audited. 404 while SHOP_CUSTOM_DOMAIN_ENABLED is off.
 
@@ -22,6 +23,7 @@ const schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('records'), cnameTarget: z.string().max(260), txtName: z.string().max(260).nullish(), txtValue: z.string().max(500).nullish() }).strict(),
   z.object({ action: z.literal('activate') }).strict(),
   z.object({ action: z.literal('deactivate'), reason: z.string().max(500) }).strict(),
+  z.object({ action: z.literal('release'), reason: z.string().max(500) }).strict(),
   z.object({ action: z.literal('purge') }).strict(),
 ]);
 

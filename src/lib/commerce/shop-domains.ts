@@ -4,7 +4,8 @@
  *
  * pending -> verified: only the worker, after it found our TXT record (DNS only, the seller's site is never fetched).
  * verified -> active: only Bodhinox staff, in the platform console, once the address is connected at the hosting side.
- * Removing an active address stops it at once; the row waits as 'removing' until staff deleted it at the hosting side.
+ * Removing an active address stops it at once; the row waits as 'removing' until staff deleted it at the hosting side. Staff can
+ * release a proven address too (its owner changed, the workspace was abandoned).
  * The token is a public DNS value but is never logged.
  */
 import { Resolver } from 'node:dns/promises';
@@ -60,10 +61,12 @@ async function replyTx(tx: TenantTransaction, accountId: string): Promise<ShopDo
   return { domain: row && view(row), shopSaved: (await shopHandle(tx, accountId)) !== null };
 }
 
+/** Without the plan feature only a workspace that still has an address gets an answer, so that it can take it off. */
 export function getShopDomain(ctx: TenantContext): Promise<ShopDomainReply> {
   return withTenant(ctx, async (tx) => {
-    await requireFeature(tx, ctx.accountId, 'storefront');
-    return replyTx(tx, ctx.accountId);
+    const reply = await replyTx(tx, ctx.accountId);
+    if (!reply.domain) await requireFeature(tx, ctx.accountId, 'storefront');
+    return reply;
   });
 }
 

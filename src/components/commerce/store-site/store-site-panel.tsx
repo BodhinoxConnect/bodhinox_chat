@@ -82,7 +82,7 @@ export function StoreSitePanel() {
       .catch(() => setLoadError(true));
   }, []);
 
-  if (planLocked) return <FeatureLocked feature="storefront" />;
+  if (planLocked) return <div className="space-y-4"><FeatureLocked feature="storefront" /><ShopDomainCard canEdit={canEdit} locked /></div>;
   if (loadError) return <p className="text-sm text-destructive" role="alert">{t("loadError")}</p>;
   if (!view || !draft) return <Loader2 className="size-5 animate-spin text-muted-foreground" aria-label={t("loading")} />;
 

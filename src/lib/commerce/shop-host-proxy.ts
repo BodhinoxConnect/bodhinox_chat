@@ -1,7 +1,7 @@
 /**
  * The proxy's part of a shop's own address (v1.4-f). Runs first in src/proxy.ts, and only while SHOP_CUSTOM_DOMAIN_ENABLED is on.
  *
- * On a shop's own address only that shop exists: its pages (rewritten to /s/<handle>/...), its own public APIs and robots.txt.
+ * On a shop's own address only that shop exists: its pages (rewritten to /s/<handle>/...), its own public APIs, crash reports and robots.txt.
  * The dashboard, sign-in, every other API and every other shop answer a plain 404 here, before any session code could run, and no
  * staff cookie is read or set. A host name we do not know is a 404 too.
  *
@@ -33,6 +33,8 @@ export const APP_FOLDERS: ReadonlySet<string> = new Set([
 
 const SHOP_PAGE = /^\/(?:(?:all|search|cart|account|links|sitemap\.xml)?|(?:c|p|collections|pages|checkout|account|track)\/.+)$/;
 const ACCOUNT_API = /^\/account\/api(?:\/|$)/;
+/** Browser crash reports of the shop's pages: anonymous, without cookies, checked and limited by the route itself. */
+const CRASH_API = '/api/ops/client-error';
 const TOKEN_API = /^\/api\/public\/shop\/[A-Za-z0-9_-]{43}(?:\/|$)/;
 
 /** The headers every answer of the proxy carries. */
@@ -75,7 +77,7 @@ function robots(host: string): string {
 
 async function onAppHost(request: NextRequest): Promise<NextResponse | null> {
   const { pathname, search } = request.nextUrl;
-  if (pathname.startsWith('/api/public/store/') || pathname.startsWith('/api/public/shop/'))
+  if (pathname.startsWith('/api/public/store/') || pathname.startsWith('/api/public/shop/') || pathname === CRASH_API)
     return request.headers.has(SHOP_DOMAIN_HEADER) ? pass(request, null) : null;
   if (!pathname.startsWith('/s/')) return null;
   const limited = overLimit(request);
@@ -95,7 +97,7 @@ function onShopHost(request: NextRequest, host: string, { handle }: DomainShop):
   const { pathname } = request.nextUrl;
   const read = request.method === 'GET' || request.method === 'HEAD';
   if (pathname.startsWith('/api/'))
-    return pathname.startsWith(`/api/public/store/${handle}/`) || TOKEN_API.test(pathname) ? pass(request, host) : missing();
+    return (pathname === CRASH_API && request.method === 'POST') || pathname.startsWith(`/api/public/store/${handle}/`) || TOKEN_API.test(pathname) ? pass(request, host) : missing();
   if (pathname === '/s' || pathname.startsWith('/s/')) {
     const short = shortShopPath(pathname, handle);
     if (short === pathname) return missing();

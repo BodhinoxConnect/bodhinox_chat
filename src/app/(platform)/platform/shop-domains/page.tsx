@@ -1,7 +1,8 @@
 'use client';
 
 // Console: shops' own web addresses (v1.4-f). A seller proved the address (TXT record); staff add it in the hosting console, type the
-// records it gave here, wait for the certificate and activate it. A removed one is listed until it is deleted at the hosting side.
+// records it gave here, wait for the certificate and activate it. Release frees an address whose owner changed. A removed or released one
+// is listed until it is deleted at the hosting side.
 
 import { useState } from 'react';
 import Link from 'next/link';
@@ -80,12 +81,15 @@ function DomainCard({ row, onChanged }: { row: PlatformShopDomainRow; onChanged:
               </div>
               {row.status === 'verified' && <p className="text-footnote text-muted-foreground">{t('activateHelp')}</p>}
             </form>
-            {row.status === 'active' && (
-              <form className="flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={(e) => { e.preventDefault(); void act('deactivate', { reason: reason.trim() }); }}>
-                <div className="flex-1"><Field id={`reason-${row.id}`} label={t('reason')} value={reason} onChange={setReason} maxLength={500} /></div>
-                <Button type="submit" size="sm" variant="destructive" disabled={busy || reason.trim().length < 10}>{t('deactivate')}</Button>
-              </form>
-            )}
+            <div className="flex flex-col gap-3">
+              <Field id={`reason-${row.id}`} label={t('reason')} value={reason} onChange={setReason} maxLength={500} hint={t('releaseHelp')} />
+              <div className="flex flex-wrap gap-2">
+                {row.status === 'active' && <Button type="button" size="sm" variant="outline" disabled={busy || reason.trim().length < 10}
+                  onClick={() => void act('deactivate', { reason: reason.trim() })}>{t('deactivate')}</Button>}
+                <Button type="button" size="sm" variant="destructive" disabled={busy || reason.trim().length < 10}
+                  onClick={() => void act('release', { reason: reason.trim() })}>{t('release')}</Button>
+              </div>
+            </div>
           </>
         )}
         <NoticeMessage notice={notice} />
