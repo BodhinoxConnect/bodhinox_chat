@@ -5,6 +5,7 @@
 
 import { verifySignIn } from '@/lib/commerce/shop-customer';
 import { CUSTOMER_COOKIE, customerCookieOptions } from '@/lib/commerce/shop-customer-cookie';
+import { customShopHost } from '@/lib/commerce/shop-domain-config';
 import { customerPost, type HandleParams } from '../../_lib/customer';
 
 export const runtime = 'nodejs';
@@ -19,6 +20,6 @@ export async function POST(request: Request, context: HandleParams) {
     issued.token = result.token;
     return { ok: true };
   });
-  if (issued.handle && issued.token) response.cookies.set(CUSTOMER_COOKIE, issued.token, customerCookieOptions(issued.handle));
+  if (issued.handle && issued.token) response.cookies.set(CUSTOMER_COOKIE, issued.token, customerCookieOptions(issued.handle, undefined, customShopHost(request.headers) !== null));
   return response;
 }

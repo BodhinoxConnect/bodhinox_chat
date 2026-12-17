@@ -557,5 +557,6 @@
   "20270223100015_broadcast_ab_holdouts_winner_fkey": "2e91f85fd00f9af3742330d4c5bde7ce845687487403a2488a3addaacf871f72",
   "20270223100020_broadcast_recipients_held_status": "07a21caf8652d611b8b19a3e0130de84ef032d43f8a6131618d4fcba49ef7b5d",
   "20270223100100_broadcast_ab_holdouts_validate": "a0c69a6de60f489b4f6aebc572c81c08ab56816964038e0a7571b5b39831108a",
-  "20270223100110_broadcast_recipients_held_status_validate": "d735cbc9b2d0f91520f2202b27f2c0abc11fbdc733a8a0aa9a5aadb2197f7867"
+  "20270223100110_broadcast_recipients_held_status_validate": "d735cbc9b2d0f91520f2202b27f2c0abc11fbdc733a8a0aa9a5aadb2197f7867",
+  "20270223300000_shop_domains": "e9bf319a4b49b61fad7effa04d5da82bd620d60ad855db240a62774d8a3afedf"
 }

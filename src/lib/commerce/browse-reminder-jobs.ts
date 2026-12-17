@@ -11,7 +11,6 @@
  * Logs carry ids and codes only: no phone number, product name, link or message text.
  */
 import { resolveAuditUserId } from '@/lib/api/v1/contacts';
-import { appOrigin } from '@/lib/auth/csrf';
 import { engineSendTemplate, engineSendText } from '@/lib/automations/meta-send';
 import { isSuspended } from '@/lib/billing/suspension';
 import { createAdminClient } from '@/lib/data/admin';
@@ -29,7 +28,7 @@ import { browseReminderEnabled, type NudgeStatus } from './browse-reminder-confi
 import { pickConversation, rejectedByProvider, windowOpen, type ContactRow } from './cart-followup-jobs';
 import { contactMarketingRefusalTx } from './contact-marketing-consent';
 import { followupBodyValues, loadTemplate, orderTemplateOutcome, worker, type TemplateRow } from './order-followup';
-import { PUBLIC_SHOP_PATH } from './shop-templates';
+import { shopBaseUrlTx } from './shop-base-url';
 import { linkMessageText } from './storefront';
 
 export interface BrowseReminderPayload { contactId: string; /** browseSubjectKey: '<contactId>:<yyyymmdd>'. */ key: string }
@@ -150,7 +149,7 @@ function planBrowse(accountId: string, { contactId, key }: BrowseReminderPayload
     if (isNumberDisconnected(config)) return skip('number_unavailable');
 
     // A long-lived link: the id address on purpose, which 308s to the product's current slug.
-    const url = `${appOrigin()}${PUBLIC_SHOP_PATH}${product.handle}/p/${product.id}`;
+    const url = `${await shopBaseUrlTx(tx, accountId, product.handle)}/p/${product.id}`;
     const open = windowOpen(conversation, now);
     let template: TemplateRow | null = null;
     if (!open) {

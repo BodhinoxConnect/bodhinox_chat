@@ -15,7 +15,6 @@
  */
 import { localDay, workspaceZoneOf } from '@/lib/analytics/range';
 import { localParts } from '@/lib/appointments/time';
-import { appOrigin } from '@/lib/auth/csrf';
 import { isSuspended } from '@/lib/billing/suspension';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
@@ -33,7 +32,7 @@ import { loadTemplate, noticeTemplate, orderTemplateOutcome, worker } from './or
 import { lockContactNudgesTx, recentReorderTx } from './marketing-gap';
 import { rfmReady } from './rfm';
 import { rfmSegmentsEnabled } from './rfm-config';
-import { PUBLIC_SHOP_PATH } from './shop-templates';
+import { shopBaseUrlTx } from './shop-base-url';
 import { auditStoreChange, StoreError } from './store-settings';
 import { WINBACK_LIMITS as LIMITS, winbackRemindersEnabled, type WinbackInput, type WinbackView } from './winback-config';
 
@@ -390,7 +389,7 @@ function planWinback(accountId: string, orderId: string, now: Date): Promise<Pla
     return {
       kind: 'send', conversationId: conversation?.id ?? null, phone: contact.phone, configId: config.id,
       // {{1}} customer name, {{2}} the shop link, {{3}} the code, {{4}} the hours it is valid.
-      send: { contactId, text: null, template, values: [contact.name || '-', shop.handle ? `${appOrigin()}${PUBLIC_SHOP_PATH}${shop.handle}` : '-',
+      send: { contactId, text: null, template, values: [contact.name || '-', shop.handle ? await shopBaseUrlTx(tx, accountId, shop.handle) : '-',
         issued?.code ?? '-', issued ? String(issued.hours) : '-'] },
     };
   });

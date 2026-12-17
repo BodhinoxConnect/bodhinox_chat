@@ -23,6 +23,8 @@ import {
   type PlatformEmbeddedSignupRow,
   type PlatformWhatsAppNumberRow,
   type PlatformOverview,
+  type PlatformShopDomainAction,
+  type PlatformShopDomainRow,
   type SubscriptionState,
   type SubscriptionStatusValue,
   type TenantStateFilter,
@@ -55,6 +57,7 @@ const STATUS: Record<PlatformDbErrorCode, number> = {
   invalid_entitlement_override: 400, invalid_override_expiry: 400,
   provider_subscription_live: 409, paid_until_required: 400, staff_last_super_admin: 409, platform_forbidden: 403,
   trial_not_extendable: 409,
+  unknown_shop_domain: 404, shop_domain_state: 409, invalid_shop_domain_records: 400,
 };
 
 /** A refusal raised inside a crm_platform_* function, with its fixed code. */
@@ -286,6 +289,27 @@ export async function platformWhatsAppNumbers(status: 'all' | 'connected' | 'dis
     accountIssueAt: isoOrNull(r.account_issue_at), connectedAt: isoOrNull(r.connected_at), paymentMethodStatus: s(r.payment_method_status),
     businessVerificationStatus: s(r.business_verification_status), accountReviewStatus: s(r.account_review_status), hasProblem: r.has_problem === true,
   }));
+}
+
+/** Shops' own addresses that staff connect by hand: to remove first, then to connect, then active (crm_platform_shop_domains; at most 500). */
+export async function platformShopDomains(): Promise<PlatformShopDomainRow[]> {
+  const rows = await call((db) => db.$queryRaw<Record<string, unknown>[]>`SELECT * FROM crm_platform_shop_domains()`);
+  const s = (v: unknown): string | null => (v == null || v === '' ? null : String(v));
+  return rows.map((r) => ({
+    id: String(r.id), accountId: String(r.account_id), accountName: String(r.account_name ?? ''), handle: s(r.handle), hostname: String(r.hostname),
+    status: r.status as PlatformShopDomainRow['status'], cnameTarget: s(r.cname_target), txtName: s(r.provider_txt_name), txtValue: s(r.provider_txt_value),
+    verifiedAt: isoOrNull(r.verified_at), activatedAt: isoOrNull(r.activated_at), updatedAt: isoOrNull(r.updated_at), liveElsewhere: r.live_elsewhere === true,
+  }));
+}
+
+/** One staff step on a shop address (crm_platform_shop_domain_set: state-checked under a row lock and audited there). */
+export async function platformShopDomainSet(input: { id: string; adminEmail: string; action: PlatformShopDomainAction; reason?: string | null;
+  cnameTarget?: string | null; txtName?: string | null; txtValue?: string | null }): Promise<{ accountId: string; hostname: string; handle: string | null; status: string }> {
+  const rows = await call((db) => db.$queryRaw<{ result: { account_id: string; hostname: string; handle: string | null; status: string } }[]>`
+    SELECT crm_platform_shop_domain_set(${input.id}::uuid, ${input.adminEmail}, ${input.action}, ${input.reason ?? null}::text,
+      ${input.cnameTarget ?? null}::text, ${input.txtName ?? null}::text, ${input.txtValue ?? null}::text) AS result`);
+  const r = rows[0].result;
+  return { accountId: r.account_id, hostname: r.hostname, handle: r.handle ?? null, status: r.status };
 }
 
 /** Recent Embedded Signup attempts across workspaces, newest first (crm_platform_embedded_signups; at most 200). */

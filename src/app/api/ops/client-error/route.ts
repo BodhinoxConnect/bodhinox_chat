@@ -3,7 +3,7 @@
 // error tracker. Unauthenticated by design: the browser sends no cookie (credentials 'omit'), so no
 // session, role or CSRF token applies and src/proxy.ts lets it through. Protection, in order:
 //   404 { code: 'not_found' }  error tracking is off (ERROR_TRACKING_ENABLED / ERROR_TRACKING_DSN)
-//   403 { code: 'forbidden' }  Origin is not APP_URL's origin, or a cross-site fetch
+//   403 { code: 'forbidden' }  Origin is not APP_URL's origin (or, on a shop's own address, that address), or a cross-site fetch
 //   429 { code: 'rate_limited' } over 10 a minute from one IP or 300 a minute in all (in memory, per
 //                              instance; nothing is written to the database)
 //   413 { code: 'too_large' }  body over 4096 bytes
@@ -13,8 +13,8 @@
 import { requestIpKey } from '@/lib/auth/request-ip';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { assertOrigin } from '@/lib/auth/csrf';
 import { BodyTooLargeError, readBoundedBody } from '@/lib/api/bounded-body';
+import { assertShopOrigin } from '@/lib/commerce/shop-origin';
 import { checkLocalRateLimit } from '@/lib/rate-limit';
 import { errorTrackingConfig, reportClientReport } from '@/lib/ops/error-report';
 import { allowedTags, REDACTED, type ErrorReport } from '@/lib/ops/error-scrub';
@@ -45,7 +45,7 @@ const fail = (status: number, code: string) => NextResponse.json({ code }, { sta
 export async function POST(request: Request) {
   if (!errorTrackingConfig()) return fail(404, 'not_found');
   try {
-    try { assertOrigin(request); } catch { return fail(403, 'forbidden'); }
+    try { assertShopOrigin(request); } catch { return fail(403, 'forbidden'); }
     const perIp = checkLocalRateLimit(`client-error:ip:${requestIpKey(request)}`, { limit: 10, windowMs: 60_000 });
     if (!perIp.success) return fail(429, 'rate_limited');
     const all = checkLocalRateLimit('client-error:all', { limit: 300, windowMs: 60_000 });

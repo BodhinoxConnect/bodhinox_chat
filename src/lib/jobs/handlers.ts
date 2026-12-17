@@ -723,6 +723,13 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'shop.referral_reward')
       // Settle a referral once the order is paid and the hold has passed: store credit for a customer's code, a commission figure for an affiliate's.
       await (await import('@/lib/commerce/referrals')).handleReferralRewardJob(accountId, { orderId: uuid(job.payload.orderId) });
+    else if (job.type === 'shop.domain_verify') {
+      // v1.4-f: looks for the TXT record of a claimed shop address (DNS only) and queues its own next check; safe to repeat, sends nothing.
+      const attempt = job.payload.attempt;
+      if (!Number.isInteger(attempt) || (attempt as number) < 0 || (attempt as number) > 200) throw new Error('Invalid job counter');
+      await (await import('@/lib/commerce/shop-domains')).handleShopDomainVerifyJob(accountId,
+        { domainId: uuid(job.payload.domainId), attempt: attempt as number, manual: job.payload.manual === true });
+    }
     else if (job.type === 'commerce.review_request')
       // Ask the buyer to rate the order's main product three days after delivery; an uncertain send is recorded for staff, never repeated.
       await (await import('@/lib/commerce/review-jobs')).handleReviewRequestJob(accountId,

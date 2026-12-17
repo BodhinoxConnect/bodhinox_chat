@@ -13,7 +13,7 @@
  * the bottom once the main button has scrolled away (IntersectionObserver).
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import Link from 'next/link';
+import Link from '@/components/shop-public/shop-nav';
 import { useLocale, useTranslations } from 'next-intl';
 import { Bell, Check, Heart, Loader2, MessageCircle, Minus, Plus, Share2 } from 'lucide-react';
 import type { PublicProduct } from '@/lib/commerce/public-shop';

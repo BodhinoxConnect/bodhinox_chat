@@ -14,10 +14,9 @@ import { incomingHooksEnabled } from '@/lib/integrations/incoming-hooks/config';
 import { chatSourceTrackingEnabled, CLICK_BURST_PER_IP, UNCOUNTED_HEADER } from '@/lib/chat-links/config';
 import { DENY, frameGuard } from '@/lib/webchat/frame-headers';
 import { isStaging } from '@/lib/runtime/app-env';
+import { shopCustomDomainEnabled } from '@/lib/commerce/shop-domain-config';
+import { customShopResponse, STORE_PAGE_BURST } from '@/lib/commerce/shop-host-proxy';
 import { AUTOMATION_RULES_PATH, AUTOMATION_SEQUENCES_PATH } from '@/components/layout/sections';
-
-/** Public shop page views per client IP per minute (in memory, best effort). */
-const STORE_PAGE_BURST = { limit: 240, windowMs: 60_000 };
 
 const protectedPaths = [
   '/dashboard',
@@ -63,6 +62,11 @@ function automationKindTarget(url: URL): string | null {
 }
 
 export async function proxy(request: NextRequest) {
+  // A shop's own web address (v1.4-f): only that shop's pages and APIs exist there. Null = the app's own address, as always.
+  if (shopCustomDomainEnabled()) {
+    const shop = await customShopResponse(request);
+    if (shop) return shop;
+  }
   const pathname = request.nextUrl.pathname;
   const response = NextResponse.next();
   response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');

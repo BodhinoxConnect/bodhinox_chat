@@ -13112,7 +13112,11 @@
         "redirect_duplicate": "This old address already has a redirect.",
         "redirect_limit": "You can have at most 200 redirects.",
         "signed_out": "Please sign in again.",
-        "address_limit": "You can save up to 5 addresses. Delete one to add another."
+        "address_limit": "You can save up to 5 addresses. Delete one to add another.",
+        "invalid_domain": "Enter a web address such as shop.yourbrand.com, without a path.",
+        "domain_needs_subdomain": "Use an address with a name in front, such as shop.yourbrand.com. The bare domain cannot be connected.",
+        "domain_taken": "This web address is already connected to another shop.",
+        "domain_exists": "Your shop already has a web address. Remove it first."
       },
       "title": "Store settings",
       "subtitle": "Currency, tax, checkout, seller details, shipping and coupons for your storefront.",
@@ -13968,6 +13972,41 @@
         "sitemap_products": "More than {limit, number} products are live: the sitemap lists the {limit, number} changed most recently. Every product is still reachable through its category and All products.",
         "categories": "More than {limit, number} categories: the Categories section and the catalogue filter show the first {limit, number}.",
         "sitemap_collections": "More than {limit, number} published collections: the sitemap lists the first {limit, number}."
+      },
+      "domain": {
+        "title": "Your own web address",
+        "hint": "Open your shop at an address you own, such as shop.yourbrand.com. Your /s/ address keeps working.",
+        "needsShop": "Save your shop first, then add a web address.",
+        "address": "Web address",
+        "addressHint": "Use a name in front of your domain, such as shop.yourbrand.com. You need access to its DNS settings.",
+        "add": "Add address",
+        "none": "No web address has been added.",
+        "status": {
+          "pending": "Waiting for the DNS record. We check again on our own for 3 days.",
+          "verified": "You proved that the address is yours. Our team is connecting it now; new records to add may appear below.",
+          "active": "Connected. Your shop opens at this address. Carts and sign-ins from the /s/ address do not move over, so buyers start fresh here."
+        },
+        "checkError": {
+          "not_found": "We did not find the TXT record yet. New records can take a few hours to appear.",
+          "mismatch": "We found a TXT record, but its value is different. Copy the value again.",
+          "dns_error": "The DNS of this domain did not answer. We will try again.",
+          "taken": "Another shop already proved this address. Remove it and use a different one."
+        },
+        "lastChecked": "Last checked {time}.",
+        "recordsHint": "Add these records in the DNS settings of your domain.",
+        "recordName": "Name",
+        "recordValue": "Value",
+        "copy": "Copy {value}",
+        "copied": "Copied.",
+        "copyFailed": "Could not copy. Select the text and copy it yourself.",
+        "open": "Open shop",
+        "checkNow": "Check now",
+        "checking": "Checking. The result shows here in a moment.",
+        "remove": "Remove address",
+        "removed": "Web address removed.",
+        "removeTitle": "Remove {address}?",
+        "removeBody": "Links that use this address stop working. Your shop stays open at its /s/ address.",
+        "failed": "Something went wrong. Try again."
       }
     },
     "storeEditor": {
@@ -19534,7 +19573,8 @@
       "aiUsage": "AI usage and cost",
       "aiPrices": "AI prices",
       "tickets": "Customer tickets",
-      "whatsapp": "WhatsApp accounts"
+      "whatsapp": "WhatsApp accounts",
+      "shopDomains": "Shop web addresses"
     },
     "overview": {
       "intro": "Every action here is recorded in the platform audit trail and in the affected workspace's audit log.",
@@ -20791,6 +20831,43 @@
         "unknown_account": "That workspace does not exist.",
         "rate_limited": "Too many tries. Wait a minute and try again.",
         "failed": "Could not turn the list off. Try again."
+      }
+    },
+    "shopDomains": {
+      "title": "Shop web addresses",
+      "intro": "Addresses that sellers proved are theirs. Add each one in the hosting console, enter the records it gives, wait for the certificate, then activate it.",
+      "empty": "No shop web addresses",
+      "emptyHelp": "An address appears here once its seller added our DNS record.",
+      "loadFailed": "Could not load the shop web addresses.",
+      "status": {
+        "verified": "To connect",
+        "active": "Active",
+        "removing": "To remove"
+      },
+      "proven": "Proven",
+      "since": "Active since",
+      "cname": "CNAME target",
+      "txtName": "TXT name (if given)",
+      "txtValue": "TXT value (if given)",
+      "saveRecords": "Save records",
+      "saved": "Records saved. The seller sees them now.",
+      "activate": "Activate",
+      "activateHelp": "Activate only when the hosting console shows the address as connected with a certificate. Buyers see the shop there at once.",
+      "reason": "Reason (at least 10 characters)",
+      "deactivate": "Switch off",
+      "release": "Release",
+      "releaseHelp": "Release takes the address away from this shop for good, so that another shop can prove it. Use it when the address has a new owner or the shop was abandoned.",
+      "removeHelp": "This address was taken off. Delete it in the hosting console, then confirm here.",
+      "liveElsewhere": "Another shop uses this address now. Do not delete it in the hosting console; only confirm here.",
+      "purge": "Done, take off the list",
+      "errors": {
+        "invalid": "Check what you entered and try again.",
+        "reason_required": "Enter a reason of at least 10 characters.",
+        "invalid_shop_domain_records": "Enter valid records. The CNAME target is a host name, and the TXT name and value go together.",
+        "unknown_shop_domain": "This address is no longer on the list. Reload the page.",
+        "shop_domain_state": "The status of this address changed, or its records are missing. Reload the page.",
+        "rate_limited": "Too many requests. Wait a moment.",
+        "failed": "Something went wrong. Try again."
       }
     }
   },

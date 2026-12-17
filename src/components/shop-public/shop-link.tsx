@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import Link from 'next/link';
+import Link from '@/components/shop-public/shop-nav';
 import { shopHref } from '@/lib/commerce/shop-sections';
 
 /** Translations of the ShopPublic namespace, from next-intl on the server (getTranslations) or the client (useTranslations). */
