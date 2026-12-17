@@ -744,6 +744,13 @@
       "aiBadge": "Khaga",
       "aiBadgeTitle": "Enviado automáticamente por Khaga AI",
       "notDelivered": "No entregado",
+      "failure": {
+        "details": "Detalles",
+        "metaCode": "Código de Meta {code}",
+        "retry": "Enviar de nuevo",
+        "retried": "Enviado de nuevo",
+        "unclearAdvice": "Es posible que este mensaje se haya enviado. Consulta con el cliente antes de escribirlo de nuevo."
+      },
       "download": "Descargar",
       "downloadFailed": "No se pudo descargar el adjunto",
       "viewImage": "Ver imagen",
@@ -2701,12 +2708,6 @@
         "awaiting_template": "Esperando a que Meta apruebe la plantilla de esta campaña. Empieza a enviarse sola en cuanto se apruebe. Si Meta rechaza la plantilla, corrígela y vuelve a enviarla a revisión, o cancela esta campaña.",
         "awaiting_template_manual": "Esperando a que Meta apruebe la plantilla de esta campaña. Cuando se apruebe, pulsa Reanudar para enviarla. Si Meta rechaza la plantilla, corrígela y vuelve a enviarla a revisión, o cancela esta campaña.",
         "template_changed": "No enviada: esta plantilla cambió durante la revisión o su oferta ya terminó, así que la campaña ya no coincide con ella. Duplica la campaña para enviarla con la plantilla actual."
-      },
-      "recipientReason": {
-        "131026": "No entregado: este número no puede recibir mensajes de WhatsApp (no usa WhatsApp o tiene una app desactualizada).",
-        "131042": "Rechazado por un problema de pago en la cuenta de WhatsApp Business; la campaña se pausó.",
-        "131048": "Rechazado por el límite de spam de Meta para este número; la campaña se pausó.",
-        "131049": "No entregado: se alcanzó el límite de mensajes de marketing de Meta para esta persona. No se reintenta en esta campaña."
       }
     },
     "new": {
@@ -24199,6 +24200,38 @@
       "outcome_unclear": {
         "title": "Resultado poco claro",
         "advice": "No pudimos confirmar si este mensaje de campaña se envió. Revísalo en la campaña antes de volver a enviar."
+      },
+      "template_syncing": {
+        "title": "La plantilla aún se está sincronizando",
+        "advice": "Meta todavía está sincronizando esta plantilla. Espera unos 10 minutos y vuelve a enviar."
+      },
+      "instagram_window_closed": {
+        "title": "Plazo de respuesta de Instagram cerrado",
+        "advice": "Instagram solo permite responder durante un tiempo limitado tras el último mensaje de la persona. Podrás escribir de nuevo cuando te escriba."
+      },
+      "workspace_suspended": {
+        "title": "El envío está desactivado en este espacio de trabajo",
+        "advice": "Ahora mismo no se pueden enviar mensajes desde este espacio de trabajo. Habla con el propietario o contacta con soporte."
+      },
+      "plan_limit": {
+        "title": "Límite del plan alcanzado",
+        "advice": "Tu plan no permite este envío. Pide al propietario del espacio de trabajo que revise la facturación."
+      },
+      "bot_paused": {
+        "title": "Las respuestas automáticas están en pausa",
+        "advice": "Las respuestas automáticas están en pausa en este chat, así que este mensaje no se envió. Reactívalas o responde tú."
+      },
+      "number_disconnected": {
+        "title": "Número de WhatsApp no conectado",
+        "advice": "El número de WhatsApp de este chat está desconectado o sin configurar. Vuelve a conectarlo en Configuración."
+      },
+      "instagram_disconnected": {
+        "title": "Cuenta de Instagram no conectada",
+        "advice": "Hay que volver a conectar la cuenta de Instagram en Configuración antes de poder enviar."
+      },
+      "connection_lost": {
+        "title": "No se pudo conectar con Bodhinox",
+        "advice": "Comprueba tu conexión a internet. Actualiza el chat para ver si el mensaje salió antes de escribirlo de nuevo."
       },
       "no_code": {
         "title": "Sin motivo registrado",

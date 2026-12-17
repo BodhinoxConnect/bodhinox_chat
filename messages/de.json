@@ -744,6 +744,13 @@
       "aiBadge": "Khaga",
       "aiBadgeTitle": "Automatisch von Khaga AI gesendet",
       "notDelivered": "Nicht zugestellt",
+      "failure": {
+        "details": "Details",
+        "metaCode": "Meta-Code {code}",
+        "retry": "Erneut senden",
+        "retried": "Erneut gesendet",
+        "unclearAdvice": "Diese Nachricht wurde möglicherweise gesendet. Fragen Sie beim Kunden nach, bevor Sie sie erneut schreiben."
+      },
       "download": "Herunterladen",
       "downloadFailed": "Der Anhang konnte nicht heruntergeladen werden",
       "viewImage": "Bild ansehen",

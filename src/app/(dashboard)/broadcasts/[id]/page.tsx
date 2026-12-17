@@ -48,7 +48,8 @@ import { ChannelDot, broadcastStarted, campaignFunnel, pauseReasonKey } from '@/
 import { revenueText, useCampaignSales } from '@/components/broadcasts/campaign-sales';
 import { cn } from '@/lib/utils';
 import { planAllows, usePlan } from '@/lib/billing/client';
-import { EXPLAINED_RECIPIENT_CODES, FINAL_RECIPIENT_CODES } from '@/lib/whatsapp/send-refusal-codes';
+import { FINAL_RECIPIENT_CODES } from '@/lib/whatsapp/send-refusal-codes';
+import { recipientFailure } from '@/lib/broadcasts/recipient-failure';
 
 // Chip order follows the prototype: furthest along first.
 const RECIPIENT_STATUSES: readonly RecipientStatus[] = [
@@ -98,10 +99,15 @@ export default function BroadcastDetailPage() {
   const tc = useTranslations('Campaigns');
   const tStatus = useTranslations('Broadcasts.status');
   const tn = useTranslations('whatsappNumbers');
+  const tReason = useTranslations('FailureReasons.reasons');
   const { formatDate } = useWorkspaceTime();
-  // Meta refusals with a known meaning are explained in the member's language; any other keeps Meta's text.
-  const recipientReason = (r: BroadcastRecipient): string | null =>
-    r.error_code && EXPLAINED_RECIPIENT_CODES.has(r.error_code) ? t(`recipientReason.${r.error_code}`) : r.error_message ?? null;
+  // A failure with a Meta code (or an unclear outcome) reads from the failure catalogue; our own skip reasons keep their stored text.
+  const recipientReason = (r: BroadcastRecipient): string | null => {
+    const failure = recipientFailure(r);
+    if (!failure || 'text' in failure) return failure?.text ?? null;
+    const text = `${tReason(`${failure.reason.id}.title`)}. ${tReason(`${failure.reason.id}.advice`)}`;
+    return failure.code === null ? text : `${text} (${failure.code})`;
+  };
   const canSend = useCan('send-messages');
   const plan = usePlan();
   // Reconciling uncertain sends is an admin action (the route checks it too).

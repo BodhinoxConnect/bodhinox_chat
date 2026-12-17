@@ -1,6 +1,6 @@
 /**
- * The one catalogue of why a WhatsApp message failed (v1.1-g owns it; v1.3-l only appends codes).
- * Maps Meta's send error codes (verified against Meta's error-code page, 2026-12-15) to a reason, a
+ * The one catalogue of why a WhatsApp message failed (v1.1-g; v1.3-l added codes and Bodhinox's
+ * own refusals). Maps Meta's send error codes (verified against Meta's error-code page, 2026-12-17) to a reason, a
  * group, whether trying again can help, and an optional action. Pure, no imports, client-safe.
  *
  * No text lives here: titles and advice are translation keys (messages/*.json, namespace
@@ -29,6 +29,9 @@ export type FailureReasonId =
   | 'number_deleted' | 'display_name'
   | 'token_invalid' | 'permission' | 'meta_temporary'
   | 'invalid_request' | 'outcome_unclear'
+  // v1.3-l: Bodhinox's own refusals, and a template Meta is still syncing.
+  | 'template_syncing' | 'instagram_window_closed' | 'workspace_suspended' | 'plan_limit' | 'bot_paused'
+  | 'number_disconnected' | 'instagram_disconnected' | 'connection_lost'
   | 'no_code' | 'unlisted_code';
 
 export interface FailureReason {
@@ -86,6 +89,14 @@ export const FAILURE_REASONS: Record<FailureReasonId, FailureReason> = {
   meta_temporary: r('meta_temporary', 'connection', 'later', 'check_meta_status'),
   invalid_request: r('invalid_request', 'our_side', 'never'),
   outcome_unclear: r('outcome_unclear', 'our_side', 'never', 'review_on_campaign'),
+  template_syncing: r('template_syncing', 'template', 'later'),
+  instagram_window_closed: r('instagram_window_closed', 'window_closed', 'after_customer_replies'),
+  workspace_suspended: r('workspace_suspended', 'account', 'never'),
+  plan_limit: r('plan_limit', 'account', 'never'),
+  bot_paused: r('bot_paused', 'our_side', 'never'),
+  number_disconnected: r('number_disconnected', 'connection', 'never', 'reconnect_number'),
+  instagram_disconnected: r('instagram_disconnected', 'connection', 'never'),
+  connection_lost: r('connection_lost', 'our_side', 'never'),
   no_code: r('no_code', 'unknown', 'never'),
   unlisted_code: r('unlisted_code', 'unknown', 'never'),
 };
@@ -144,7 +155,41 @@ export const FAILURE_CODE_REASON: Readonly<Record<number, FailureReasonId>> = {
   131008: 'invalid_request',
   131009: 'invalid_request',
   135000: 'invalid_request',
+  131055: 'invalid_request',
+  134100: 'invalid_request',
+  134101: 'template_syncing',
+  134102: 'marketing_disabled',
+  133000: 'number_not_registered',
+  133006: 'number_not_registered',
+  2494100: 'account_maintenance',
 };
+
+/** Bodhinox's own refusal codes (what the send route answers) -> reason. */
+export const OWN_REFUSAL_REASON: Readonly<Record<string, FailureReasonId>> = {
+  window_closed: 'window_closed',
+  instagram_window_closed: 'instagram_window_closed',
+  workspace_manual_blocked: 'workspace_suspended',
+  workspace_admin_suspended: 'workspace_suspended',
+  workspace_closing: 'workspace_suspended',
+  plan_limit: 'plan_limit',
+  limit_reached: 'plan_limit',
+  bot_paused: 'bot_paused',
+  whatsapp_number_disconnected: 'number_disconnected',
+  whatsapp_not_configured: 'number_disconnected',
+  whatsapp_number_unavailable: 'number_disconnected',
+  whatsapp_number_none: 'number_disconnected',
+  channel_not_supported: 'number_disconnected',
+  instagram_token_invalid: 'instagram_disconnected',
+  instagram_permission_missing: 'instagram_disconnected',
+  instagram_account_disconnected: 'instagram_disconnected',
+  contact_blocked: 'blocked_by_business',
+};
+
+/** The reason for one of Bodhinox's own refusal codes, or null for anything not listed. */
+export function ownRefusalReasonFor(code: unknown): FailureReason | null {
+  if (typeof code !== 'string' || !Object.prototype.hasOwnProperty.call(OWN_REFUSAL_REASON, code)) return null;
+  return FAILURE_REASONS[OWN_REFUSAL_REASON[code]];
+}
 
 /**
  * The reason for a failed send: an uncertain outcome wins over any code; no (or a non-integer) code is
@@ -159,7 +204,7 @@ export function failureReasonFor(code: number | null | undefined, opts?: { uncer
   return FAILURE_REASONS.unlisted_code;
 }
 
-/** Fixed external pages for some actions. The others are wired inside the app (v1.3-l). */
+/** Fixed external pages for some actions. The others are steps inside the app (lib/inbox/message-failure). */
 export const FAILURE_ACTION_URLS: Partial<Record<FailureAction, string>> = {
   // Same value as META_BILLING_URL in src/lib/analytics/message-costs.ts.
   open_meta_billing: 'https://business.facebook.com/latest/billing_hub/',

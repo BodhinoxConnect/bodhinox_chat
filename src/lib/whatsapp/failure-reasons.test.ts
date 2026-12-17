@@ -8,6 +8,8 @@ import {
   FAILURE_GROUPS,
   FAILURE_REASONS,
   failureReasonFor,
+  OWN_REFUSAL_REASON,
+  ownRefusalReasonFor,
   type FailureAction,
   type FailureRetry,
 } from './failure-reasons';
@@ -30,7 +32,7 @@ describe('failure-reason catalogue', () => {
     for (const [id, reason] of Object.entries(FAILURE_REASONS)) expect(reason.id).toBe(id);
   });
 
-  it.each(['en', 'es', 'ko', 'pt'])('has every title, advice and label in %s', (lang) => {
+  it.each(['en', 'es', 'ko', 'pt', 'hi'])('has every title, advice and label in %s', (lang) => {
     const m = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'messages', `${lang}.json`), 'utf8')).FailureReasons;
     const filled = (v: unknown) => typeof v === 'string' && v.trim().length > 0;
     for (const id of Object.keys(FAILURE_REASONS)) {
@@ -58,6 +60,23 @@ describe('failure-reason catalogue', () => {
     for (const reason of Object.values(FAILURE_REASONS))
       if (reason.group === 'unknown') expect(reason.retry, reason.id).toBe('never');
     expect(FAILURE_REASONS.outcome_unclear.retry).toBe('never');
+  });
+
+  it.each([[2494100, 'account_maintenance'], [134101, 'template_syncing'], [134102, 'marketing_disabled'], [131055, 'invalid_request'],
+    [134100, 'invalid_request'], [133000, 'number_not_registered'], [133006, 'number_not_registered']])('maps code %i to %s', (code, id) => {
+    expect(failureReasonFor(code).id).toBe(id);
+  });
+
+  it("maps Bodhinox's own refusals, and nothing else", () => {
+    for (const [code, id] of Object.entries(OWN_REFUSAL_REASON)) {
+      expect(FAILURE_REASONS[id], code).toBeDefined();
+      expect(ownRefusalReasonFor(code)).toBe(FAILURE_REASONS[id]);
+    }
+    for (const other of ['nope', '', 5, null, undefined, {}, '__proto__', 'constructor']) expect(ownRefusalReasonFor(other)).toBeNull();
+    expect(ownRefusalReasonFor('window_closed')?.action).toBe('send_template');
+    expect(ownRefusalReasonFor('workspace_manual_blocked')?.id).toBe('workspace_suspended');
+    expect(ownRefusalReasonFor('limit_reached')?.id).toBe('plan_limit');
+    expect(ownRefusalReasonFor('instagram_window_closed')).toEqual({ id: 'instagram_window_closed', group: 'window_closed', retry: 'after_customer_replies' });
   });
 
   it('sends a template after the reply window closes', () => {

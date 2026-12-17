@@ -19,8 +19,6 @@ export const TRANSIENT_REFUSAL_CODES: ReadonlySet<number> = new Set([4, 80007, 1
 export const TEMPLATE_UNAVAILABLE_CODES: ReadonlySet<number> = new Set([132015, 132016]);
 /** Failed for good in this campaign: never picked up by "Retry failed". */
 export const FINAL_RECIPIENT_CODES: ReadonlySet<number> = new Set([MARKETING_LIMIT_CODE, CANNOT_RECEIVE_CODE]);
-/** Codes the campaign page explains in the member's language (Broadcasts.detail.recipientReason). */
-export const EXPLAINED_RECIPIENT_CODES: ReadonlySet<number> = new Set([MARKETING_LIMIT_CODE, CANNOT_RECEIVE_CODE, SPAM_LIMIT_CODE, PAYMENT_ISSUE_CODE]);
 /** Data-client `.or()` filter keeping recipient rows that are not a final refusal (resume and retry). */
 export const RETRYABLE_RECIPIENT_FILTER = `error_code.is.null,and(${[...FINAL_RECIPIENT_CODES].map((code) => `error_code.neq.${code}`).join(',')})`;
 /** Template statuses a campaign must not start or go on sending with. */

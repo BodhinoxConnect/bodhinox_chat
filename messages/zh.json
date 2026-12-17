@@ -744,6 +744,13 @@
       "aiBadge": "Khaga",
       "aiBadgeTitle": "由 Khaga AI 自动发送",
       "notDelivered": "未送达",
+      "failure": {
+        "details": "详情",
+        "metaCode": "Meta 代码 {code}",
+        "retry": "重新发送",
+        "retried": "已重新发送",
+        "unclearAdvice": "此消息可能已经发出。再次编写前，请先向客户确认。"
+      },
       "download": "下载",
       "downloadFailed": "无法下载附件",
       "viewImage": "查看图片",

@@ -744,6 +744,13 @@
       "aiBadge": "Khaga",
       "aiBadgeTitle": "أُرسلت تلقائيًا بواسطة Khaga AI",
       "notDelivered": "لم تُسلَّم",
+      "failure": {
+        "details": "التفاصيل",
+        "metaCode": "رمز Meta: {code}",
+        "retry": "إعادة الإرسال",
+        "retried": "أُعيد الإرسال",
+        "unclearAdvice": "ربما أُرسلت هذه الرسالة. تحقق مع العميل قبل كتابتها مرة أخرى."
+      },
       "download": "تنزيل",
       "downloadFailed": "تعذّر تنزيل المرفق",
       "viewImage": "عرض الصورة",

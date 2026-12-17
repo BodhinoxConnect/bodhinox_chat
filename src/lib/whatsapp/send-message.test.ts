@@ -154,7 +154,24 @@ describe('SendMessageError', () => {
     const e = new SendMessageError('meta_error', 'boom', 502);
     expect(e.code).toBe('meta_error');
     expect(e.status).toBe(502);
+    expect(e.metaCode).toBeNull();
     expect(e).toBeInstanceOf(Error);
+  });
+
+  it('passes on the code of a definite Meta refusal only (v1.3-l)', async () => {
+    const meta = await import('@/lib/whatsapp/meta-api');
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    for (const [thrown, metaCode] of [
+      [new meta.MetaApiError('refused', { code: 131047, httpStatus: 400 }), 131047],
+      [new meta.MetaApiError('broken', { code: 131000, httpStatus: 500 }), null],
+      [new meta.MetaApiError('no code', { httpStatus: 400 }), null],
+      [new Error('socket hang up'), null],
+    ] as const) {
+      vi.mocked(meta.sendTextMessage).mockRejectedValueOnce(thrown);
+      await expect(sendMessageToConversation(sendPathDb([], {}), 'acct-1', { conversationId: 'cv-1', messageType: 'text', contentText: 'Hi' }))
+        .rejects.toMatchObject({ code: 'meta_error', status: 502, metaCode });
+    }
+    error.mockRestore();
   });
 });
 
