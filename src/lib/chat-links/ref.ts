@@ -55,7 +55,6 @@ export function referrerPage(referer: string | null | undefined): ReferrerPage {
 /** The page our website button names (?p=): a path on that site, without its query or hash. Null for anything else. */
 export function pagePath(raw: string | null | undefined): string | null {
   const path = (raw ?? '').split(/[?#]/, 1)[0];
-   
   return path.length <= 300 && /^\/(?!\/)[^\\\u0000-\u001f\u007f-\u009f]*$/.test(path) ? path : null;
 }
 
