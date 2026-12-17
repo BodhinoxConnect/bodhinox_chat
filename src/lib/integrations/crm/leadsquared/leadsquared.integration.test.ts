@@ -246,13 +246,24 @@ describe.skipIf(!fixtureDatabaseUrls())('LeadSquared connection (real database)'
   });
 
   describe('sending a contact', () => {
-    it('links a lead found by phone, also one without a country code, and creates nothing', async () => {
+    it('links a lead found by phone and creates nothing', async () => {
       await connected(pair.a);
       const { contact, job } = await queued(pair.a);
       const id = randomUUID();
-      lsq.leads.push({ id, phone: contact.phone.slice(3) });
+      lsq.leads.push({ id, phone: contact.phone });
       await run(pair.a, job);
       expect(await links(contact.id)).toEqual([{ external_id: id, origin: 'found' }]);
+      expect(lsq.creates).toBe(0);
+    });
+
+    // Without its country code the number may be somebody in another country (phoneMatch): an admin decides.
+    it('links nobody and adds nobody for a lead whose number has no country code', async () => {
+      await connected(pair.a);
+      const { contact, job } = await queued(pair.a);
+      lsq.leads.push({ id: randomUUID(), phone: contact.phone.slice(3) });
+      await run(pair.a, job);
+      expect(await links(contact.id)).toEqual([]);
+      expect(await log(contact.id)).toMatchObject({ status: 'skipped', code: 'possible_match' });
       expect(lsq.creates).toBe(0);
     });
 
