@@ -189,7 +189,11 @@
     "keywords": "Palabras clave",
     "support": "Soporte",
     "tasks": "Tasks",
-    "more": "Más"
+    "more": "Más",
+    "leads": "Leads",
+    "allCampaigns": "Todas las campañas",
+    "allProducts": "Todos los productos",
+    "alwaysOn": "Respuestas siempre activas"
   },
   "Header": {
     "notificationsUnread": "{count, plural, =1 {Notificaciones, 1 sin leer} other {Notificaciones, # sin leer}}",

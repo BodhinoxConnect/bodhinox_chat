@@ -10,10 +10,10 @@ const CONTACTS = ['/contacts', '/contacts/segments', '/contacts/lists', '/contac
 const CAMPAIGNS = ['/broadcasts', '/templates', '/ads', '/forms'];
 const SELLING = [
   '/agents',
-  '/pipelines', '/appointments', '/commerce/orders', '/commerce/payments',
+  '/pipelines', '/appointments', '/tasks', '/commerce/orders', '/commerce/payments',
   '/commerce/catalogue', '/commerce/products',
-  '/commerce/store', '/commerce/reviews', '/commerce/settings', '/commerce/insights',
-  '/analytics', '/analytics/conversations', '/analytics/team', '/analytics/campaigns', '/reports',
+  '/commerce/store', '/commerce/reviews', '/commerce/settings',
+  '/analytics', '/analytics/conversations', '/analytics/campaigns', '/commerce/insights', '/analytics/team', '/reports',
   '/settings',
 ];
 const AUTOMATION = ['/automation', '/automation/basic', '/automation/keywords', '/automation/sequences', '/automation/rules'];
@@ -59,7 +59,7 @@ describe('navigation per channel set', () => {
     expect(page('/broadcasts')).toMatchObject({ group: 'whatsapp', sectionKey: 'campaigns' });
     expect(page('/automation/keywords')).toMatchObject({ group: 'workspace', labelKey: 'keywords', sectionKey: 'automation' });
     expect(page('/instagram/home')).toMatchObject({ group: 'instagram', labelKey: 'home' });
-    expect(page('/commerce/reviews')).toMatchObject({ group: 'workspace', labelKey: 'reviews', sectionKey: 'store' });
+    expect(page('/commerce/reviews')).toMatchObject({ group: 'workspace', labelKey: 'reviews', sectionKey: 'onlineStore' });
     expect(page('/dashboard')).toMatchObject({ group: 'workspace', labelKey: 'home' });
   });
 

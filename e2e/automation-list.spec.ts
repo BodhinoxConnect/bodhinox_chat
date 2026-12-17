@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { fixtures, login } from './fixtures';
 
-// The Automation section: My Automations (flows), Basic, Keywords, Sequences and
+// The Automation section: Automations (flows), Always-on replies, Keywords, and under More Sequences and
 // Rules tabs; a Live switch that refuses an automation with problems, and Rename
 // from the row menu.
 
@@ -37,7 +37,7 @@ test('a blank rule lists under Rules, renames from its menu, and a flow with pro
   await expect(page.locator('[data-automation-row^="rule:"]').filter({ hasText: `Renamed rule ${runId}` })).toHaveCount(1);
 
   // A blank flow has no steps: its Live switch refuses with the problem count and stays off.
-  // Add automation lives on the My Automations tab, not on Rules.
+  // Add automation lives on the Automations tab, not on Rules.
   await page.goto('/automation?channel=whatsapp');
   await page.getByRole('button', { name: 'Add automation' }).first().click();
   dialog = page.getByRole('dialog');
@@ -53,11 +53,11 @@ test('a blank rule lists under Rules, renames from its menu, and a flow with pro
   await expect(live).not.toBeChecked();
 });
 
-test('the five Automation tabs open, in light and dark and on a 320px phone', async ({ page }) => {
+test('the Automation tabs and the two under More open, in light and dark and on a 320px phone', async ({ page }) => {
   await login(page, fixtures().users.admin);
   const tabs: [string, string, string][] = [
-    ['My Automations', '/automation', 'automation-page'],
-    ['Basic', '/automation/basic', 'automation-basics'],
+    ['Automations', '/automation', 'automation-page'],
+    ['Always-on replies', '/automation/basic', 'automation-basics'],
     ['Keywords', '/automation/keywords', 'keywords-page'],
     ['Sequences', '/automation/sequences', 'automation-page'],
     ['Rules', '/automation/rules', 'automation-page'],
@@ -72,7 +72,13 @@ test('the five Automation tabs open, in light and dark and on a 320px phone', as
   // The tabs link to each other.
   await page.goto('/automation');
   for (const [name, path] of tabs.slice(1)) {
-    await page.getByRole('link', { name, exact: true }).first().click();
+    // Sequences and Rules wait under the More tab.
+    if (name === 'Sequences' || name === 'Rules') {
+      await page.getByTestId('section-tabs').first().getByRole('button', { name: 'More' }).click();
+      await page.getByRole('menuitem', { name, exact: true }).click();
+    } else {
+      await page.getByRole('link', { name, exact: true }).first().click();
+    }
     await expect(page).toHaveURL(new RegExp(`${path}(\\?|$)`));
   }
   // A 320px phone: each tab still renders without sideways scrolling of the page.

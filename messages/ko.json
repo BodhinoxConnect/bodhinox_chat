@@ -189,7 +189,11 @@
     "keywords": "키워드",
     "support": "지원",
     "tasks": "Tasks",
-    "more": "더보기"
+    "more": "더보기",
+    "leads": "리드",
+    "allCampaigns": "모든 캠페인",
+    "allProducts": "모든 상품",
+    "alwaysOn": "상시 응답"
   },
   "Header": {
     "notificationsUnread": "알림, 읽지 않음 {count}개",

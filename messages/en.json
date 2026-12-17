@@ -189,7 +189,11 @@
     "keywords": "Keywords",
     "support": "Support",
     "tasks": "Tasks",
-    "more": "More"
+    "more": "More",
+    "leads": "Leads",
+    "allCampaigns": "All campaigns",
+    "allProducts": "All products",
+    "alwaysOn": "Always-on replies"
   },
   "Header": {
     "notificationsUnread": "{count, plural, =1 {Notifications, 1 unread} other {Notifications, # unread}}",

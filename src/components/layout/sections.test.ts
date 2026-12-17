@@ -9,7 +9,7 @@ const crumbs = (path: string, sections = both) => breadcrumbFor(path, sections);
 describe('sections', () => {
   it('has Home first and Settings last, in sidebar order', () => {
     expect(both.map((s) => s.id)).toEqual(
-      ['home', 'inbox', 'contacts', 'automation', 'campaigns', 'ai', 'sales', 'products', 'store', 'analytics', 'settings']);
+      ['home', 'inbox', 'contacts', 'automation', 'campaigns', 'ai', 'sales', 'orders', 'products', 'store', 'analytics', 'settings']);
     expect(both[0]).toMatchObject({ id: 'home', href: '/dashboard', tabs: [] });
   });
 
@@ -18,20 +18,27 @@ describe('sections', () => {
       for (const s of buildSections([...enabled])) expect(s.tabs.length, `${enabled}: ${s.id}`).toBeLessThanOrEqual(MAX_TABS);
   });
 
-  it('splits selling into Sales, Products and Store, and gives Analytics its own Overview', () => {
+  it('splits selling into Leads, Orders, Products and Online store, and puts every report in Analytics', () => {
     const tabs = (id: string) => both.find((s) => s.id === id)!.tabs.map((t) => [t.href, t.labelKey]);
-    expect(tabs('sales')).toEqual([['/pipelines', 'pipelines'], ['/appointments', 'appointments'], ['/commerce/orders', 'orders'], ['/commerce/payments', 'payments']]);
-    expect(tabs('products')).toEqual([['/commerce/catalogue', 'catalogue'], ['/commerce/products', 'whatsappSync']]);
-    expect(tabs('store')).toEqual([['/commerce/store', 'onlineStore'], ['/commerce/reviews', 'reviews'], ['/commerce/settings', 'storeSettings'], ['/commerce/insights', 'shopReports']]);
+    expect(both.find((s) => s.id === 'sales')!.labelKey).toBe('leads');
+    expect(tabs('sales')).toEqual([['/pipelines', 'pipelines'], ['/appointments', 'appointments'], ['/tasks', 'tasks']]);
+    expect(tabs('orders')).toEqual([['/commerce/orders', 'orders'], ['/commerce/payments', 'payments']]);
+    expect(tabs('products')).toEqual([['/commerce/catalogue', 'allProducts'], ['/commerce/products', 'whatsappSync']]);
+    expect(both.find((s) => s.id === 'store')!.labelKey).toBe('onlineStore');
+    expect(tabs('store')).toEqual([['/commerce/store', 'store'], ['/commerce/reviews', 'reviews'], ['/commerce/settings', 'storeSettings']]);
     expect(both.find((s) => s.id === 'analytics')!.href).toBe('/analytics');
-    expect(tabs('analytics').map(([, key]) => key)).toEqual(['analyticsOverview', 'analyticsConversations', 'analyticsTeam', 'campaignResults', 'reports']);
+    expect(tabs('analytics').map(([, key]) => key)).toEqual(['analyticsOverview', 'analyticsConversations', 'campaignResults', 'store', 'analyticsTeam', 'reports']);
   });
 
-  it('leaves Campaigns out without WhatsApp, and gives Automation the same five tabs on any channels', () => {
+  it('shows at most four tabs in a row, the rest under More', () => {
+    for (const s of both) expect(s.tabs.filter((t) => !t.more).length, s.id).toBeLessThanOrEqual(4);
+  });
+
+  it('leaves Campaigns out without WhatsApp, and gives Automation the same tabs on any channels', () => {
     expect(buildSections(['instagram']).map((s) => s.id)).not.toContain('campaigns');
     const waOnly = buildSections(['whatsapp']);
-    // ManyChat's tabs, both channels in each: My Automations, Basic, Keywords, Sequences, Rules.
-    const five = ['myAutomations', 'basic', 'keywords', 'sequences', 'rules'];
+    // Automations, Always-on replies, Keywords; Sequences and Rules under More.
+    const five = ['automations', 'alwaysOn', 'keywords', 'sequences', 'rules'];
     expect(waOnly.find((s) => s.id === 'automation')!.tabs.map((t) => t.labelKey)).toEqual(five);
     expect(both.find((s) => s.id === 'automation')!.tabs.map((t) => t.labelKey)).toEqual(five);
     expect(both.find((s) => s.id === 'automation')!.tabs.map((t) => t.href))
@@ -43,8 +50,8 @@ describe('sections', () => {
     const groups = sidebarGroups(both);
     expect(groups.map((g) => [g.labelKey, g.sections.map((s) => s.id)])).toEqual([
       [null, ['home', 'inbox', 'contacts']],
-      ['groupGrow', ['automation', 'campaigns', 'ai']],
-      ['groupSell', ['sales', 'products', 'store']],
+      ['groupGrow', ['campaigns', 'automation', 'ai']],
+      ['groupSell', ['sales', 'orders', 'products', 'store']],
       ['groupInsights', ['analytics']],
     ]);
     expect(sidebarGroups(buildSections(['instagram']))[1].sections.map((s) => s.id)).toEqual(['automation', 'ai']);
@@ -61,8 +68,10 @@ describe('sections', () => {
     expect(section('/instagram/comments')).toBe('automation');
     expect(section('/broadcasts/42')).toBe('campaigns');
     expect(section('/ads')).toBe('campaigns');
-    expect(section('/commerce/orders')).toBe('sales');
-    expect(section('/commerce/orders/counter')).toBe('sales');
+    expect(section('/commerce/orders')).toBe('orders');
+    expect(section('/commerce/orders/counter')).toBe('orders');
+    expect(section('/commerce/payments')).toBe('orders');
+    expect(section('/commerce/insights')).toBe('analytics');
     expect(section('/appointments')).toBe('sales');
     expect(section('/commerce/catalogue/9')).toBe('products');
     expect(section('/commerce/products')).toBe('products');
@@ -110,12 +119,12 @@ describe('sections', () => {
 describe('breadcrumb', () => {
   it('shows Section › Tab, the tab a link when the page is a record under it', () => {
     expect(crumbs('/commerce/orders/abc')).toEqual([
-      { labelKey: 'sales', href: '/pipelines' },
+      // Section and tab share a name, so the trail says it once.
       { labelKey: 'orders', href: '/commerce/orders' },
     ]);
-    expect(crumbs('/commerce/reviews')).toEqual([{ labelKey: 'store', href: '/commerce/store' }, { labelKey: 'reviews' }]);
+    expect(crumbs('/commerce/reviews')).toEqual([{ labelKey: 'onlineStore', href: '/commerce/store' }, { labelKey: 'reviews' }]);
     expect(crumbs('/analytics')).toEqual([{ labelKey: 'analytics', href: '/analytics' }, { labelKey: 'analyticsOverview' }]);
-    expect(crumbs('/broadcasts')).toEqual([{ labelKey: 'campaigns', href: '/broadcasts' }, { labelKey: 'broadcasts' }]);
+    expect(crumbs('/broadcasts')).toEqual([{ labelKey: 'campaigns', href: '/broadcasts' }, { labelKey: 'allCampaigns' }]);
   });
 
   it('shows just the section for a section without tabs; Contacts shows its People tab', () => {
@@ -131,14 +140,14 @@ describe('breadcrumb', () => {
     expect(crumbs('/somewhere-else')).toEqual([]);
   });
 
-  it('names the Automation tab in the trail, and keeps Instagram tools under My Automations', () => {
-    expect(crumbs('/automation')).toEqual([{ labelKey: 'automation', href: '/automation' }, { labelKey: 'myAutomations' }]);
-    expect(crumbs('/automation/basic')).toEqual([{ labelKey: 'automation', href: '/automation' }, { labelKey: 'basic' }]);
-    expect(crumbs('/whatsapp/flows/abc')).toEqual([{ labelKey: 'automation', href: '/automation' }, { labelKey: 'myAutomations', href: '/automation' }]);
-    expect(crumbs('/instagram/home')).toEqual([{ labelKey: 'automation', href: '/automation' }, { labelKey: 'myAutomations', href: '/automation' }]);
+  it('names the Automation tab in the trail, and keeps Instagram tools under Automations', () => {
+    expect(crumbs('/automation')).toEqual([{ labelKey: 'automation', href: '/automation' }, { labelKey: 'automations' }]);
+    expect(crumbs('/automation/basic')).toEqual([{ labelKey: 'automation', href: '/automation' }, { labelKey: 'alwaysOn' }]);
+    expect(crumbs('/whatsapp/flows/abc')).toEqual([{ labelKey: 'automation', href: '/automation' }, { labelKey: 'automations', href: '/automation' }]);
+    expect(crumbs('/instagram/home')).toEqual([{ labelKey: 'automation', href: '/automation' }, { labelKey: 'automations', href: '/automation' }]);
     expect(crumbs('/instagram/comments')).toEqual([
       { labelKey: 'automation', href: '/automation' },
-      { labelKey: 'myAutomations', href: '/automation' },
+      { labelKey: 'automations', href: '/automation' },
       { labelKey: 'comments' },
     ]);
     expect(crumbs('/instagram/sequences/9')).toEqual([

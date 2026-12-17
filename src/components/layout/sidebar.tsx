@@ -1,8 +1,8 @@
 'use client';
 
 /**
- * The sidebar: Home, Inbox and Contacts on top, then quiet groups (Grow: Automation, Campaigns,
- * AI; Sell: Sales, Products, Store; Insights: Analytics), Support and Settings at the bottom. Each section's
+ * The sidebar: Home, Inbox and Contacts on top, then quiet groups (Grow: Campaigns, Automation,
+ * Khaga AI; Sell: Leads, Orders, Products, Online store; Insights: Analytics), Support and Settings at the bottom. Each section's
  * pages appear as tabs above the page (SectionTabs), so the sidebar stays short. See-through,
  * Apple-style; collapses to an icon rail on desktop and is a drawer on phones.
  */
@@ -35,6 +35,7 @@ import {
   Settings,
   ShoppingBag,
   Store,
+  Target,
   Users,
   Workflow,
   X,
@@ -50,7 +51,8 @@ const SECTION_ICONS: Record<SectionId, typeof MessageSquare> = {
   contacts: Users,
   automation: Workflow,
   campaigns: Megaphone,
-  sales: ShoppingBag,
+  sales: Target,
+  orders: ShoppingBag,
   products: Package,
   store: Store,
   // Drawn with KhagaIcon instead.
