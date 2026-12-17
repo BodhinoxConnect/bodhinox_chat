@@ -205,6 +205,15 @@ describe('buttons and ready-made messages (v1.5-d)', () => {
     expect(h.requireRole).toHaveBeenLastCalledWith('admin')
     expect(assets.replace).toHaveBeenCalledWith(tenant, id, { assets: [entry] })
     expect((await put({ assets: [{ ...entry, name: 'x' }] })).status).toBe(400)
+    // A file is a kind the API knows only while AI_MEDIA_REPLIES_ENABLED is on.
+    const file = { kind: 'document', ref_id: entry.ref_id, when_to_use: '' }
+    expect((await put({ assets: [file] })).status).toBe(400)
+    expect(assets.replace).toHaveBeenCalledTimes(1)
+    vi.stubEnv('AI_MEDIA_REPLIES_ENABLED', 'true')
+    expect((await put({ assets: [file] })).status).toBe(200)
+    expect((await put({ assets: Array.from({ length: 11 }, (_, i) => ({ ...file, ref_id: `33333333-3333-4333-8333-3333333333${10 + i}` })) })).status).toBe(400)
+    assets.replace.mockClear()
+    expect((await put({ assets: [entry] })).status).toBe(200)
     h.rate.mockReturnValueOnce({ success: false })
     expect((await put({ assets: [] })).status).toBe(429)
     refuse(403)

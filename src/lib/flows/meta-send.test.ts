@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { engineSendInteractiveButtons, engineSendInteractiveList, engineSendText } from './meta-send'
+import { engineSendInteractiveButtons, engineSendInteractiveList, engineSendMedia, engineSendText } from './meta-send'
 import { engineSendInteractive } from '@/lib/automations/meta-send'
 import { assertBotRepliesEnabled } from '@/lib/whatsapp/bot-pause'
 import { assertOutboundAllowed } from '@/lib/billing/suspension'
+import { providerMediaUrl } from '@/lib/storage/server'
 import { sendInteractiveButtons, sendMediaMessage, sendTextMessage } from '@/lib/whatsapp/meta-api'
 
 const h = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[], active: true,
@@ -129,5 +130,31 @@ describe('an AI reply with buttons or a list (v1.5-d)', () => {
     expect(onSent).not.toHaveBeenCalled()
     await engineSendInteractiveButtons({ ...base, buttons })
     expect(h.rows[0]).not.toHaveProperty('ai_generated')
+  })
+})
+
+describe('an AI reply with a picture or document (v1.5-e)', () => {
+  const base = { accountId: 'account', userId: 'user', conversationId: 'conversation', contactId: 'contact', kind: 'document' as const, link: '/api/media/object?k', caption: 'Here', filename: 'a.pdf' }
+  beforeEach(() => { h.rows = []; h.active = true; h.numbers = null; h.insertError = null; vi.clearAllMocks() })
+  it('signs the link first, checks right before the send, and stores the file with the AI mark', async () => {
+    const order: string[] = []
+    vi.mocked(providerMediaUrl).mockImplementationOnce(async (_a, url) => { order.push('link'); return `signed:${url}` })
+    vi.mocked(sendMediaMessage).mockImplementationOnce(async () => { order.push('send'); return { messageId: 'media' } })
+    await engineSendMedia({ ...base, aiGenerated: true, beforeSend: async () => { order.push('check') }, onSent: () => { order.push(`sent:${h.rows.length}`) } })
+    expect(order).toEqual(['link', 'check', 'send', 'sent:0'])
+    expect(vi.mocked(sendMediaMessage).mock.calls[0][0]).toMatchObject({ link: 'signed:/api/media/object?k', caption: 'Here', filename: 'a.pdf' })
+    expect(h.rows).toEqual([expect.objectContaining({ content_type: 'document', content_text: 'Here', ai_generated: true, media_url: '/api/media/object?k' })])
+  })
+  it('sends nothing without a link or when the check refuses', async () => {
+    const beforeSend = vi.fn(async () => { throw new Error('Human takeover') })
+    vi.mocked(providerMediaUrl).mockRejectedValueOnce(new Error('Media not found in this workspace'))
+    await expect(engineSendMedia({ ...base, beforeSend })).rejects.toThrow('Media not found')
+    expect(beforeSend).not.toHaveBeenCalled()
+    await expect(engineSendMedia({ ...base, beforeSend })).rejects.toThrow('Human takeover')
+    expect(sendMediaMessage).not.toHaveBeenCalled()
+  })
+  it('a flow or sequence message is stored as before', async () => {
+    await engineSendMedia(base)
+    expect(h.rows).toEqual([{ conversation_id: 'conversation', sender_type: 'bot', content_type: 'document', content_text: 'Here', message_id: 'media', status: 'sent' }])
   })
 })

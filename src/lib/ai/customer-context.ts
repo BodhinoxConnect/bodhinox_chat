@@ -12,11 +12,17 @@
  *     total, the buyer's tracking link, the courier and its status when known);
  *   - bookings: customerBookingContext (src/lib/appointments/ai-context.ts).
  *
+ * loadCustomerContextWithPhotos (v1.5-e, only while the AI may send files) also gives each product line with a usable
+ * photo a short id (P1 to P3), and reads the products named earlier in the chat when the latest message names none.
+ * A usable photo is a JPG or PNG in this workspace's own storage; a picture that is only a web address is left out,
+ * because Meta reads an address after it accepted the message, and a bad one would lose the answer with it.
+ *
  * Strictly the contact's own data: never another customer's, never staff notes, tags, costs, SKUs,
  * phone numbers or addresses. Every query filters on account_id and runs in the caller's tenant
  * transaction. A fixed number of queries whatever the message or the order count (no per-row queries).
  */
-import type { TenantTransaction } from '@/lib/db/tenant';
+import type { PrismaClient } from '@prisma/client';
+import type { TenantContext, TenantTransaction } from '@/lib/db/tenant';
 import { withTenant } from '@/lib/db/tenant';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { appOrigin } from '@/lib/auth/csrf';
@@ -28,11 +34,16 @@ import { PUBLIC_SHOP_PATH } from '@/lib/commerce/shop-templates';
 import { fulfilmentState, orderRef, paymentState, type FulfilmentState, type PaymentState } from '@/lib/commerce/order-state';
 import type { OrderStatus, RefundState } from '@/lib/commerce/order-format';
 import { isStoreOrderSource } from '@/lib/commerce/store-order';
+import { mediaObjectUrl } from '@/lib/storage/client';
+import type { ChatMessage } from './types';
 
 export const CUSTOMER_CONTEXT_MAX_CHARS = 1500;
 const MAX_PRODUCTS = 3;
 const MAX_ORDERS = 3;
 const MAX_KEYWORDS = 6;
+const MAX_EARLIER_KEYWORDS = 12;
+/** The picture types the AI sends: WhatsApp shows these as a photo. */
+export const PHOTO_TYPES = ['image/jpeg', 'image/png'];
 const NAME_CHARS = 80;
 
 const STOPWORDS = new Set([
@@ -43,9 +54,18 @@ const STOPWORDS = new Set([
 ]);
 
 /** Up to six distinct search words of a message: letters and digits, three characters or more, common words dropped. */
-export function productKeywords(text: string): string[] {
+export function productKeywords(text: string, max = MAX_KEYWORDS): string[] {
   const words = text.normalize('NFKC').toLowerCase().slice(0, 500).match(/[\p{L}\p{N}]{3,}/gu) ?? [];
-  return [...new Set(words.filter((w) => !STOPWORDS.has(w) && w.length <= 40))].slice(0, MAX_KEYWORDS);
+  return [...new Set(words.filter((w) => !STOPWORDS.has(w) && w.length <= 40))].slice(0, max);
+}
+
+/** What was said just before the customer's latest message: their two messages before it, then our last answer (no links). */
+export function earlierProductText(messages: readonly ChatMessage[]): string {
+  const latest = messages.findLastIndex((m) => m.role === 'user');
+  const before = messages.slice(0, Math.max(0, latest));
+  const said = (role: ChatMessage['role'], count: number) => before.filter((m) => m.role === role).slice(-count).reverse()
+    .map((m) => m.content.replace(/https?:\/\/\S+/gi, ' ').slice(0, 150));
+  return [...said('user', 2), ...said('assistant', 1)].join(' ');
 }
 
 /** One line of merchant text for the block: control characters and line breaks removed, clipped. */
@@ -63,14 +83,16 @@ const PAYMENT_WORDS: Record<PaymentState, string> = {
 };
 
 interface ShopRow { handle: string | null; currency: string | null }
+/** A product's photo one reply may send. `link` is the private proxy address; it never reaches the model or a browser. */
+export interface ProductPhoto { id: string; name: string; productId: string; mediaId: string; link: string }
+interface ProductLine { id: string; name: string; line: string }
 interface ProductRow { id: string; name: string; min_minor: bigint; max_minor: bigint; in_stock: boolean }
 interface OrderRow {
   id: string; external_id: string | null; source: string; external_number: string | null; status: OrderStatus; refund_state: RefundState | null; payment_method: string | null;
   paid_at: Date | null; currency: string; total_minor: bigint | null; courier_name: string | null; tracking_status: string | null;
 }
 
-async function productLines(tx: TenantTransaction, accountId: string, shop: ShopRow, text: string): Promise<string[]> {
-  const words = productKeywords(text);
+async function productLines(tx: TenantTransaction, accountId: string, shop: ShopRow, words: string[]): Promise<ProductLine[]> {
   if (!shop.handle || !words.length) return [];
   const patterns = words.map(likeContains);
   // The shop's own read rules (as in shop-search.ts): live products with a priced, unarchived variant. Ranked by how
@@ -97,8 +119,37 @@ async function productLines(tx: TenantTransaction, accountId: string, shop: Shop
   return rows.map((p) => {
     const low = shop.currency ? formatMoney(p.min_minor, shop.currency) : '';
     const price = !low ? 'price on request' : p.min_minor === p.max_minor ? low : `from ${low}`;
-    return `- ${plain(p.name)}: ${price}, ${p.in_stock ? 'in stock' : 'out of stock'}, ${origin}${PUBLIC_SHOP_PATH}${shop.handle}/p/${p.id}`;
+    const name = plain(p.name);
+    return { id: p.id, name, line: `- ${name}: ${price}, ${p.in_stock ? 'in stock' : 'out of stock'}, ${origin}${PUBLIC_SHOP_PATH}${shop.handle}/p/${p.id}` };
   });
+}
+
+/** The first usable photo of each product, as P1 to P3 in the order of the lines. One query whatever the rows. */
+async function productPhotos(tx: TenantTransaction, accountId: string, products: ProductLine[]): Promise<ProductPhoto[]> {
+  if (!products.length) return [];
+  const rows = await tx.$queryRaw<{ product_id: string; media_id: string; bucket: string; object_key: string }[]>`
+    SELECT DISTINCT ON (i.product_id) i.product_id::text AS product_id, m.id::text AS media_id, m.bucket, m.object_key
+    FROM shop_product_images i
+    JOIN media_objects m ON m.account_id=i.account_id AND m.id=i.media_id AND m.deleted_at IS NULL AND m.content_type = ANY(${PHOTO_TYPES}::text[])
+    WHERE i.account_id=${accountId}::uuid AND i.product_id = ANY(${products.map((p) => p.id)}::uuid[])
+    ORDER BY i.product_id, i.position, i.id`;
+  const found = new Map(rows.map((r) => [r.product_id, r]));
+  return products.flatMap((p) => {
+    const row = found.get(p.id);
+    return row ? [{ name: p.name, productId: p.id, mediaId: row.media_id, link: mediaObjectUrl(row.bucket, row.object_key) }] : [];
+  }).map((photo, i) => ({ id: `P${i + 1}`, ...photo }));
+}
+
+/** Whether the public shop still shows this photo, read right before it is sent. */
+export async function productPhotoLive(ctx: TenantContext, photo: ProductPhoto, db?: PrismaClient): Promise<boolean> {
+  const rows = await withTenant(ctx, (tx) => tx.$queryRaw<unknown[]>`
+    SELECT 1 FROM shop_products p
+    JOIN shop_product_images i ON i.account_id=p.account_id AND i.product_id=p.id AND i.media_id=${photo.mediaId}::uuid
+    JOIN media_objects m ON m.account_id=i.account_id AND m.id=i.media_id AND m.deleted_at IS NULL AND m.content_type = ANY(${PHOTO_TYPES}::text[])
+    WHERE p.account_id=${ctx.accountId}::uuid AND p.id=${photo.productId}::uuid AND shop_product_live(p.status, p.publish_at, p.hide_at)
+      AND EXISTS (SELECT 1 FROM shop_storefronts s WHERE s.account_id=p.account_id AND s.published AND s.access_mode <> 'coming_soon')
+    LIMIT 1`, db);
+  return rows.length > 0;
 }
 
 async function orderLines(tx: TenantTransaction, accountId: string, contactId: string, handle: string | null): Promise<string[]> {
@@ -134,19 +185,49 @@ async function orderLines(tx: TenantTransaction, accountId: string, contactId: s
  * Read-only; the caller runs it inside withTenant for the workspace.
  */
 export async function buildCustomerContext(tx: TenantTransaction, accountId: string, contactId: string, latestText: string): Promise<string | null> {
+  return (await readCustomerContext(tx, accountId, contactId, latestText, null)).block;
+}
+
+export interface CustomerContextWithPhotos { block: string | null; photos: ProductPhoto[] }
+
+/** The same block with photo ids on the product lines, and the photos behind those ids. */
+export function buildCustomerContextWithPhotos(tx: TenantTransaction, accountId: string, contactId: string, latestText: string, earlierText: string): Promise<CustomerContextWithPhotos> {
+  return readCustomerContext(tx, accountId, contactId, latestText, { earlierText });
+}
+
+async function readCustomerContext(tx: TenantTransaction, accountId: string, contactId: string, latestText: string,
+  withPhotos: { earlierText: string } | null): Promise<CustomerContextWithPhotos> {
   // The shop a customer can reach: published and not "coming soon" (a password shop still sells over WhatsApp,
   // as visitorMayEnterTx 'inbound' allows), with the store currency.
   const [shop] = await tx.$queryRaw<ShopRow[]>`
     SELECT (SELECT handle FROM shop_storefronts WHERE account_id=${accountId}::uuid AND published AND access_mode <> 'coming_soon') AS handle,
       (SELECT currency FROM commerce_settings WHERE account_id=${accountId}::uuid) AS currency`;
   const shopRow: ShopRow = shop ?? { handle: null, currency: null };
+  let heading = 'Products matching the customer\'s message (price, stock, link):';
+  let products = await productLines(tx, accountId, shopRow, productKeywords(latestText));
+  let photos: ProductPhoto[] = [];
+  if (withPhotos) {
+    // "Send me the photo" names no product: the one talked about just before is meant.
+    if (!products.length) {
+      heading = 'Products talked about earlier in this chat (price, stock, link):';
+      products = await productLines(tx, accountId, shopRow, productKeywords(withPhotos.earlierText, MAX_EARLIER_KEYWORDS));
+    }
+    photos = await productPhotos(tx, accountId, products);
+    products = products.map((p) => {
+      const photo = photos.find((x) => x.productId === p.id);
+      return photo ? { ...p, line: `${p.line}, photo ${photo.id}` } : p;
+    });
+  }
   const sections: Array<[string, string[]]> = [
-    ['Products matching the customer\'s message (price, stock, link):', await productLines(tx, accountId, shopRow, latestText)],
+    [heading, products.map((p) => p.line)],
     ['This customer\'s latest orders (newest first):', await orderLines(tx, accountId, contactId, shopRow.handle)],
   ];
   const booking = (await customerBookingContext(tx, accountId, contactId) ?? '').split('\n').map((line) => plain(line, 300)).filter(Boolean);
   sections.push(['This customer\'s bookings:', booking]);
-  return clampSections(sections);
+  const block = clampSections(sections);
+  // Only a photo whose line the model can see.
+  const lines = new Set(block?.split('\n'));
+  return { block, photos: photos.filter((photo) => products.some((p) => p.id === photo.productId && lines.has(p.line))) };
 }
 
 /** Whole lines only, within the cap: a section's heading is kept only with at least one of its lines. */
@@ -177,5 +258,16 @@ export async function loadCustomerContext(accountId: string, contactId: string, 
   } catch (error) {
     console.warn('[ai customer-context] unavailable', { error: error instanceof Error ? error.name : 'unknown' })
     return null
+  }
+}
+
+/** loadCustomerContext for a reply that may send a product photo (v1.5-e). Best-effort in the same way. */
+export async function loadCustomerContextWithPhotos(accountId: string, contactId: string, latestText: string, earlierText: string): Promise<CustomerContextWithPhotos> {
+  try {
+    return await withTenant({ accountId, role: 'owner' },
+      (tx) => buildCustomerContextWithPhotos(tx, accountId, contactId, latestText, earlierText), getWorkerPrisma())
+  } catch (error) {
+    console.warn('[ai customer-context] unavailable', { error: error instanceof Error ? error.name : 'unknown' })
+    return { block: null, photos: [] }
   }
 }

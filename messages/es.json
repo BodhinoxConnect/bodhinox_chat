@@ -15312,6 +15312,7 @@
     "deleteConfirm": "¿Eliminar «{name}» de la biblioteca?",
     "deleted": "Archivo eliminado",
     "hidden": "Se quitó de la biblioteca. El archivo se conserva porque un mensaje reciente, una plantilla o un flujo todavía lo usa.",
+    "hiddenByAgent": "Se quitó de la biblioteca, pero un agente de IA todavía envía este archivo. Para evitarlo, quítalo también del agente.",
     "deleteForbidden": "Solo un administrador o la persona que subió este archivo puede eliminarlo.",
     "deleteFailed": "No se pudo eliminar el archivo. Inténtalo de nuevo.",
     "settingsTitle": "Biblioteca de medios",
@@ -23036,7 +23037,8 @@
       },
       "phoneSubtitle": "Chat de prueba",
       "wouldSendSaved": "Enviaría tu mensaje guardado «{name}»",
-      "wouldSendTemplate": "Enviaría tu plantilla «{name}»"
+      "wouldSendTemplate": "Enviaría tu plantilla «{name}»",
+      "wouldSendFile": "Enviaría tu archivo «{name}»"
     },
     "knowledge": {
       "askTitle": "Pregunta a la base de conocimiento",
@@ -23544,6 +23546,12 @@
       "savedMessage": "Mensaje guardado",
       "template": "Plantilla",
       "costNote": "Meta puede cobrar una plantilla al precio de su categoría, también mientras el cliente está chateando. Las plantillas de marketing suelen ser las más caras.",
+      "addFile": "Añadir un archivo",
+      "picture": "Imagen",
+      "document": "Documento",
+      "unsupportedFile": "La IA solo puede enviar imágenes JPG y PNG y documentos.",
+      "fileHint": "Cualquier cliente que los pida puede recibir estos archivos. No añadas documentos privados.",
+      "photosHint": "Las fotos de productos se envían desde tu tienda automáticamente.",
       "full": "Puedes elegir hasta {max} mensajes.",
       "loadFailed": "No se pudieron cargar los mensajes.",
       "saveFailed": "El cambio no se guardó. Inténtalo de nuevo.",
@@ -23553,7 +23561,9 @@
         "needs_media": "No se envía: esta plantilla necesita el enlace de una imagen, un video o un archivo.",
         "separate_media": "No se envía: su imagen, video, archivo o ubicación sale como un mensaje aparte.",
         "blocked_wording": "No se envía: su texto tiene una afirmación que la IA no puede enviar.",
-        "unavailable": "No se envía: la IA no puede usar este mensaje."
+        "unavailable": "No se envía: la IA no puede usar este mensaje.",
+        "file_missing": "No se envía: este archivo se eliminó.",
+        "unsupported_file": "No se envía: la IA no puede enviar este tipo de archivo."
       }
     }
   },

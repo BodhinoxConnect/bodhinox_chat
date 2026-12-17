@@ -6,7 +6,7 @@
  * new files through /api/media/library, and hands the chosen one back
  * with its private proxy URL. `MediaLibraryBrowser` is the same grid in
  * manage mode (delete, no pick) for Settings. A delete of a file that a
- * recent message, template or flow still uses only hides it.
+ * recent message, template, flow or AI agent still uses only hides it.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -28,9 +28,9 @@ export interface PickedMedia {
   url: string;
   kind: MediaKind;
   filename: string;
+  content_type: string;
 }
 export interface LibraryItem extends PickedMedia {
-  content_type: string;
   byte_size: number;
   uploaded_by: string | null;
   created_at: string;
@@ -63,6 +63,12 @@ export function useFormatBytes() {
     while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit += 1; }
     return format.number(value, { style: "unit", unit: units[unit], unitDisplay: "short", maximumFractionDigits: unit === 0 ? 0 : 1 });
   }, [format]);
+}
+
+/** What a delete did, in words: an AI agent that still sends the file is named, because the file must leave its list too. */
+export function deleteOutcomeKey(result: { outcome?: unknown; references?: unknown }): "deleted" | "hidden" | "hiddenByAgent" {
+  if (result.outcome !== "hidden") return "deleted";
+  return Array.isArray(result.references) && result.references.includes("ai_agent") ? "hiddenByAgent" : "hidden";
 }
 
 function Thumb({ item }: { item: LibraryItem }) {
@@ -158,7 +164,7 @@ export function MediaLibraryBrowser({ mode, onPick, onUsage, initialKind = "all"
         toast.error(res.status === 403 ? t("deleteForbidden") : t("deleteFailed"));
         return;
       }
-      toast.success(json.outcome === "hidden" ? t("hidden") : t("deleted"));
+      toast.success(t(deleteOutcomeKey(json)));
       await load(null);
     } catch {
       toast.error(t("deleteFailed"));
@@ -204,7 +210,7 @@ export function MediaLibraryBrowser({ mode, onPick, onUsage, initialKind = "all"
                 <button
                   type="button"
                   disabled={mode !== "pick"}
-                  onClick={() => onPick?.({ id: item.id, url: item.url, kind: item.kind, filename: item.filename })}
+                  onClick={() => onPick?.({ id: item.id, url: item.url, kind: item.kind, filename: item.filename, content_type: item.content_type })}
                   className={cn("flex w-full flex-col text-start", mode === "pick" && "cursor-pointer hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none")}
                   aria-label={mode === "pick" ? t("pick", { name: item.filename }) : item.filename}
                 >

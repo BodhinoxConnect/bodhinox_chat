@@ -3,7 +3,7 @@ import { aiUnavailableReason, loadAiConfig } from './config'
 import { buildConversationContext } from './context'
 import { retrieveKnowledgeScored } from './knowledge'
 import { KNOWLEDGE_REPLY_CANDIDATES } from './defaults'
-import { loadCustomerContext } from './customer-context'
+import { earlierProductText, loadCustomerContext, loadCustomerContextWithPhotos } from './customer-context'
 import { generateReply } from './generate'
 import { toInstagramText, toWhatsAppText } from './whatsapp-format'
 import { buildAgentSystemPrompt, loadAgentProfileTx, loadReplyContextTokens, matchHandoffKeyword, quotedKnowledge, type AgentProfile } from './agent-profile'
@@ -545,7 +545,13 @@ export async function dispatchInboundToAiReply(
     }
     // Live shop records for this customer (products matching their message, their own orders
     // and bookings), quoted as data in the prompt. Best-effort: a failed read never costs the reply.
-    const customerData = await loadCustomerContext(accountId, contactId, question)
+    // v1.5-d: buttons, lists and the agent's allowed messages. Null, without a query, unless the switch and the agent's own are on.
+    const allowedRich = await loadRichContext({ accountId, role: 'owner' }, agent, instagram ? 'instagram' : 'whatsapp', getWorkerPrisma(), contactId)
+    // v1.5-e: when files may be sent too, the products' photos come with their lines.
+    const { block: customerData, photos } = allowedRich?.media
+      ? await loadCustomerContextWithPhotos(accountId, contactId, question, earlierProductText(messages))
+      : { block: await loadCustomerContext(accountId, contactId, question), photos: [] }
+    const rich = allowedRich && photos.length ? { ...allowedRich, photos } : allowedRich
 
     // Platform rules first, then the operator's profile, then knowledge
     // quoted as untrusted reference material (see agent-profile.ts).
@@ -559,8 +565,6 @@ export async function dispatchInboundToAiReply(
     const context = contextTokens === null ? null : { tokens: contextTokens, history: messages }
     // Sources and confidence evidence cover only the excerpts the prompt quotes.
     const { knowledge, retrieval, citations } = quotedKnowledge(scored, context)
-    // v1.5-d: buttons, lists and the agent's allowed messages. Null, without a query, unless the switch and the agent's own are on.
-    const rich = await loadRichContext({ accountId, role: 'owner' }, agent, instagram ? 'instagram' : 'whatsapp', getWorkerPrisma(), contactId)
     const systemPrompt = buildAgentSystemPrompt(promptProfile, {
       mode: 'auto_reply',
       knowledge,

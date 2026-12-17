@@ -15312,6 +15312,7 @@
     "deleteConfirm": "라이브러리에서 \"{name}\"을(를) 삭제할까요?",
     "deleted": "파일을 삭제했습니다",
     "hidden": "라이브러리에서 제거했습니다. 최근 메시지, 템플릿 또는 플로우에서 아직 사용 중이므로 파일은 보관됩니다.",
+    "hiddenByAgent": "라이브러리에서 제거했지만 AI 에이전트가 이 파일을 계속 보냅니다. 중지하려면 에이전트에서도 제거하세요.",
     "deleteForbidden": "관리자 또는 이 파일을 업로드한 사람만 삭제할 수 있습니다.",
     "deleteFailed": "파일을 삭제하지 못했습니다. 다시 시도하세요.",
     "settingsTitle": "미디어 라이브러리",
@@ -23036,7 +23037,8 @@
       },
       "phoneSubtitle": "테스트 채팅",
       "wouldSendSaved": "저장된 메시지 ‘{name}’을(를) 보냅니다",
-      "wouldSendTemplate": "템플릿 ‘{name}’을(를) 보냅니다"
+      "wouldSendTemplate": "템플릿 ‘{name}’을(를) 보냅니다",
+      "wouldSendFile": "파일 ‘{name}’을(를) 보냅니다"
     },
     "knowledge": {
       "askTitle": "지식 베이스에 질문하기",
@@ -23544,6 +23546,12 @@
       "savedMessage": "저장된 메시지",
       "template": "템플릿",
       "costNote": "고객과 대화 중이어도 Meta가 템플릿 카테고리별 요금을 청구할 수 있습니다. 보통 마케팅 템플릿이 가장 비쌉니다.",
+      "addFile": "파일 추가",
+      "picture": "이미지",
+      "document": "문서",
+      "unsupportedFile": "AI는 JPG·PNG 이미지와 문서만 보낼 수 있습니다.",
+      "fileHint": "요청하는 고객은 누구나 이 파일을 받을 수 있습니다. 비공개 문서는 추가하지 마세요.",
+      "photosHint": "상품 사진은 상점에서 자동으로 전송됩니다.",
       "full": "메시지는 최대 {max}개까지 선택할 수 있습니다.",
       "loadFailed": "메시지를 불러오지 못했습니다.",
       "saveFailed": "변경 사항이 저장되지 않았습니다. 다시 시도하세요.",
@@ -23553,7 +23561,9 @@
         "needs_media": "보내지 않음: 이미지, 동영상 또는 파일 링크가 필요한 템플릿입니다.",
         "separate_media": "보내지 않음: 이미지, 동영상, 파일 또는 위치가 별도 메시지로 전송됩니다.",
         "blocked_wording": "보내지 않음: AI가 보낼 수 없는 주장이 문구에 있습니다.",
-        "unavailable": "보내지 않음: AI가 사용할 수 없는 메시지입니다."
+        "unavailable": "보내지 않음: AI가 사용할 수 없는 메시지입니다.",
+        "file_missing": "보내지 않음: 삭제된 파일입니다.",
+        "unsupported_file": "보내지 않음: AI가 보낼 수 없는 파일 형식입니다."
       }
     }
   },

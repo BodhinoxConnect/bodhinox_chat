@@ -1,15 +1,17 @@
 'use client';
 
-// "Messages the AI may send": the agent's allowed saved messages and approved templates (agent editor, v1.5-d). Every
+// "Messages the AI may send": the agent's allowed saved messages and approved templates (agent editor, v1.5-d), and its
+// pictures and documents from the media library while the AI may send them (v1.5-e). Every
 // change saves the whole list through PUT /api/ai/agents/:id/assets, one save after another (./list-saver), so nothing is
 // disabled meanwhile and a click that also ends an edit is not lost; a failed save puts the last saved list back.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { X } from 'lucide-react';
+import { FileText, ImageIcon, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { authFetch } from '@/lib/auth/client';
 import type { AgentAssetList, AgentAssetView } from '@/lib/ai/agent-assets';
+import { MediaPicker } from '@/components/inbox/media-library/media-picker';
 import { Button } from '@/components/ui/button';
 import { GroupedList, GroupedListRow } from '@/components/ui/grouped-list';
 import { InlineError } from '@/components/ui/inline-error';
@@ -20,6 +22,9 @@ import { listSaver } from './list-saver';
 
 /** ASSET_WHEN_MAX of '@/lib/ai/agent-assets' (server only, so not imported). */
 const WHEN_MAX = 200;
+/** The picture types WhatsApp shows as a photo (PHOTO_TYPES of '@/lib/ai/customer-context'). */
+const PICTURES = ['image/jpeg', 'image/png'];
+const KIND_LABEL = { saved_message: 'savedMessage', template: 'template', media: 'picture', document: 'document' } as const;
 
 type Entry = Pick<AgentAssetView, 'kind' | 'ref_id' | 'when_to_use'>;
 type Change = (list: readonly Entry[]) => readonly Entry[];
@@ -77,14 +82,19 @@ export function AgentAssetsList({ view, onChange }: {
   onChange: (change: Change) => void;
 }) {
   const t = useTranslations('AiStudio.assets');
+  const [picking, setPicking] = useState(false);
+  const full = view.assets.length >= view.max;
+  const addEntry = (kind: Entry['kind'], ref_id: string) => onChange((list) => (list.length >= view.max || list.some((a) => keyOf(a) === keyOf({ kind, ref_id }))
+    ? list : [...list, { kind, ref_id, when_to_use: '' }]));
   const listed = new Set(view.assets.map(keyOf));
   const free = (view.available ?? []).filter((a) => !listed.has(keyOf(a)));
-  const kindLabel = (kind: Entry['kind']) => t(kind === 'template' ? 'template' : 'savedMessage');
+  const kindLabel = (kind: Entry['kind']) => t(KIND_LABEL[kind]);
   return (
     <div className="space-y-3">
       <GroupedList header={t('title')} footer={t('costNote')}>
         {view.assets.length ? view.assets.map((asset) => (
           <GroupedListRow key={keyOf(asset)}
+            leading={asset.kind === 'media' ? <ImageIcon aria-hidden /> : asset.kind === 'document' ? <FileText aria-hidden /> : undefined}
             title={asset.name}
             subtitle={(
               <>
@@ -108,15 +118,30 @@ export function AgentAssetsList({ view, onChange }: {
             )} />
         )) : <GroupedListRow title={t('empty')} />}
       </GroupedList>
-      {view.assets.length >= view.max ? <p className="px-4 text-footnote text-muted-foreground">{t('full', { max: view.max })}</p>
+      {full ? <p className="px-4 text-footnote text-muted-foreground">{t('full', { max: view.max })}</p>
         : free.length > 0 && (
           <OptionSelect value="" placeholder={t('add')} aria-label={t('add')}
             options={free.map((a) => ({ value: keyOf(a), label: a.name, group: kindLabel(a.kind) }))}
             onValueChange={(next) => {
               const added = free.find((a) => keyOf(a) === next);
-              if (added) onChange((list) => (list.length >= view.max || list.some((a) => keyOf(a) === next) ? list : [...list, { kind: added.kind, ref_id: added.ref_id, when_to_use: '' }]));
+              if (added) addEntry(added.kind, added.ref_id);
             }} />
         )}
+      {view.files_available && (
+        <>
+          {!full && (
+            <>
+              <Button type="button" variant="outline" onClick={() => setPicking(true)}>{t('addFile')}</Button>
+              <MediaPicker open={picking} onOpenChange={setPicking} initialKind="document" onPick={(file) => {
+                const picture = PICTURES.includes(file.content_type.split(';')[0].trim().toLowerCase());
+                if (!picture && file.kind !== 'document') { toast.error(t('unsupportedFile')); return; }
+                addEntry(picture ? 'media' : 'document', file.id);
+              }} />
+            </>
+          )}
+          <p className="px-4 text-footnote text-muted-foreground">{t('fileHint')} {t('photosHint')}</p>
+        </>
+      )}
     </div>
   );
 }

@@ -11,7 +11,7 @@ vi.mock('@/lib/appointments/ai-context', () => ({ customerBookingContext: async 
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { orderTrackingToken } from '@/lib/commerce/order-tracking-token';
-import { buildCustomerContext, CUSTOMER_CONTEXT_MAX_CHARS, loadCustomerContext } from './customer-context';
+import { buildCustomerContext, buildCustomerContextWithPhotos, CUSTOMER_CONTEXT_MAX_CHARS, loadCustomerContext, loadCustomerContextWithPhotos, productPhotoLive } from './customer-context';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -176,6 +176,47 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI customer context on Post
     const many = await counted(account, (tx) => buildCustomerContext(tx, account, buyer, 'cotton silk kurta'));
     expect(few.queries).toBe(3);
     expect(many.queries).toBe(3);
+  });
+
+  it("photos: the first stored JPG or PNG of a live product, by a short id, also for a product named earlier (v1.5-e)", async () => {
+    const image = async (product: string, position: number, type: string | null, ac = account) => {
+      const name = `${randomUUID()}.img`;
+      const media = type && (await db.query(`INSERT INTO media_objects(account_id,bucket,object_key,content_type,byte_size) VALUES($1,'chat-media',$2,$3,1) RETURNING id`, [ac, `account-${ac}/library/${name}`, type])).rows[0].id;
+      await db.query('INSERT INTO shop_product_images(account_id,product_id,media_id,url,position) VALUES($1,$2,$3,$4,$5)', [ac, product, media, type ? null : 'https://cdn.example.test/a.jpg', position]);
+      return { media: media as string, name };
+    };
+    const plain = await counted(account, (tx) => buildCustomerContext(tx, account, quiet, 'kurta'));
+    await image(p.kurta, 0, 'image/webp');
+    const good = await image(p.kurta, 1, 'image/png');
+    await image(p.kurta, 2, 'image/jpeg');
+    await image(p.kurtaSoldOut, 0, null); // only a web address: no photo
+    await image(p.draft, 0, 'image/png');
+    await image(p.foreign, 0, 'image/png', other);
+
+    const named = await counted(account, (tx) => buildCustomerContextWithPhotos(tx, account, quiet, 'kurta', ''));
+    expect(named.value.photos).toEqual([{ id: 'P1', name: 'Cotton Kurta', productId: p.kurta, mediaId: good.media, link: expect.stringContaining(encodeURIComponent(good.name)) }]);
+    expect(named.value.block).toContain(`/p/${p.kurta}, photo P1`);
+    expect(named.value.block).toContain('Silk Kurta');
+    expect(named.value.block!.match(/photo P/g)).toHaveLength(1);
+    expect(named.value.block).not.toContain(good.name);
+    expect(named.queries).toBe(4);
+    // Without photos: the same text and the same three queries as before.
+    expect(await counted(account, (tx) => buildCustomerContext(tx, account, quiet, 'kurta'))).toEqual(plain);
+
+    const earlier = await counted(account, (tx) => buildCustomerContextWithPhotos(tx, account, quiet, 'photo bhejo', 'cotton kurta'));
+    expect(earlier.value.photos[0]).toMatchObject({ id: 'P1', productId: p.kurta });
+    expect(earlier.queries).toBe(5);
+    expect(await loadCustomerContextWithPhotos(account, quiet, 'hello', '')).toEqual({ block: null, photos: [] });
+    expect((await loadCustomerContextWithPhotos(other, foreignBuyer, 'cotton kurta', '')).photos).toMatchObject([{ name: 'Foreign Kurta' }]);
+
+    const live = () => productPhotoLive({ accountId: account, role: 'owner' }, named.value.photos[0], getWorkerPrisma());
+    expect(await live()).toBe(true);
+    expect(await productPhotoLive({ accountId: other, role: 'owner' }, named.value.photos[0], getWorkerPrisma())).toBe(false);
+    await db.query("UPDATE shop_products SET hide_at=now() - interval '1 minute' WHERE id=$1", [p.kurta]);
+    expect(await live()).toBe(false);
+    await db.query('UPDATE shop_products SET hide_at=NULL WHERE id=$1', [p.kurta]);
+    await db.query('UPDATE media_objects SET deleted_at=now() WHERE id=$1', [good.media]);
+    expect(await live()).toBe(false);
   });
 
   it('the auto-reply entry point reads as the worker and gives null for a stranger with no products named', async () => {

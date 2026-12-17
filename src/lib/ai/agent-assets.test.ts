@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const h = vi.hoisted(() => ({ rows: [] as unknown[], withTenant: vi.fn() }))
+const h = vi.hoisted(() => ({ rows: [] as unknown[], withTenant: vi.fn(), photoLive: vi.fn() }))
 vi.mock('@/lib/db/tenant', () => ({ withTenant: h.withTenant }))
 vi.mock('./admin-client', () => ({ databaseAdmin: () => ({}) }))
 const consent = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/actions/send', () => ({ templateConsentRefusal: consent }))
+
+vi.mock('./customer-context', async (original) => ({ ...(await original<typeof import('./customer-context')>()), productPhotoLive: h.photoLive }))
 
 import { AgentError } from './agents'
 import { assetProblem, assetText, listAgentAssets, loadRichContext, parseAssetsInput, planReply, planRichReply, replaceAgentAssets, richPromptSection, type RichContext, type StoredAsset } from './agent-assets'
@@ -168,5 +170,72 @@ describe('the allowed list', () => {
     await expect(replaceAgentAssets({ ...ctx, role: 'agent' }, REF, { assets: [] })).rejects.toMatchObject({ code: 'forbidden' })
     await expect(listAgentAssets(ctx, 'nope')).rejects.toMatchObject({ code: 'not_found' })
     expect(h.withTenant).not.toHaveBeenCalled()
+  })
+})
+
+describe('files and product photos (v1.5-e)', () => {
+  const file = (over: object = {}, kind: 'media' | 'document' = 'document', title = 'brochure.pdf') => ({
+    kind, ref_id: REF, title, when_to_use: '', data: { content_type: 'application/pdf', bucket: 'chat-media', object_key: 'account-x/library/secret-key.pdf', deleted: false, in_library: true, ...over },
+  }) satisfies StoredAsset & { when_to_use: string }
+  const photo = { id: 'P1', name: 'Cotton Kurta', productId: REF, mediaId: REF, link: '/api/media/object?bucket=chat-media&key=kurta.jpg' }
+  beforeEach(() => { vi.stubEnv('AI_MEDIA_REPLIES_ENABLED', 'true'); h.photoLive.mockReset().mockResolvedValue(true) })
+
+  it.each([
+    ['image/jpeg', null], ['image/png', null], ['application/pdf', null], ['text/plain; charset=utf-8', null],
+    ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', null],
+    ['image/webp', 'unsupported_file'], ['image/gif', 'unsupported_file'], ['video/mp4', 'unsupported_file'], ['audio/ogg', 'unsupported_file'],
+  ])('%s: %s', (content_type, problem) => { expect(assetProblem(file({ content_type }))).toBe(problem) })
+  it('a deleted or unknown file is missing', () => {
+    expect(assetProblem(file({ deleted: true }))).toBe('file_missing')
+    expect(assetProblem({ ...file(), data: null })).toBe('file_missing')
+  })
+
+  it('carries the answer as the caption, up to 1024 characters; a longer one goes as text', () => {
+    const document = plan({ type: 'asset', id: 'A1' }, { asset: file() })
+    expect(document).toMatchObject({ kind: 'file', mediaKind: 'document', filename: 'brochure.pdf', text: 'Which one?', options: [], visible: 'Which one?\n[File: brochure.pdf]', asset: { kind: 'document' } })
+    expect(document).toMatchObject({ link: '/api/media/object?bucket=chat-media&key=account-x%2Flibrary%2Fsecret-key.pdf' })
+    const picture = plan({ type: 'asset', id: 'A1' }, { asset: file({ content_type: 'image/png' }, 'media', 'shop.png') })
+    expect(picture).toMatchObject({ mediaKind: 'image', visible: 'Which one?\n[Photo: shop.png]' })
+    expect(picture).not.toHaveProperty('filename')
+    for (const [n, sent] of [[1, true], [1024, true], [1025, false]] as const) {
+      expect(plan({ type: 'asset', id: 'A1' }, { asset: file(), text: 'x'.repeat(n) }) !== null).toBe(sent)
+      expect(plan({ type: 'photo', id: 'P1' }, { photo, text: 'x'.repeat(n) }) !== null).toBe(sent)
+    }
+  })
+  it('sends nothing for a missing file or photo, on Instagram, or with the switch off', () => {
+    expect(plan({ type: 'asset', id: 'A1' }, { asset: file({ deleted: true }) })).toBeNull()
+    expect(plan({ type: 'photo', id: 'P1' })).toBeNull()
+    expect(plan({ type: 'photo', id: 'P1' }, { photo, channel: 'instagram' })).toBeNull()
+    expect(plan({ type: 'asset', id: 'A1' }, { asset: file(), channel: 'instagram' })).toBeNull()
+    vi.stubEnv('AI_MEDIA_REPLIES_ENABLED', '')
+    expect(plan({ type: 'photo', id: 'P1' }, { photo })).toBeNull()
+    expect(plan({ type: 'asset', id: 'A1' }, { asset: file() })).toBeNull()
+  })
+  it('checks the photo again right before the send, and only an offered one', async () => {
+    const context: RichContext = { channel: 'whatsapp', agentId: REF, assets: [], media: true, photos: [photo] }
+    const run = (id: string) => planReply(ctx, { action: { type: 'photo', id }, context, text: 'Here', allow, healthWorkspace: async () => false })
+    expect(await run('P1')).toMatchObject({ kind: 'file', mediaKind: 'image', link: photo.link, asset: { name: 'Cotton Kurta' } })
+    expect(await run('P2')).toBeNull()
+    expect(h.photoLive).toHaveBeenCalledTimes(1)
+    h.photoLive.mockResolvedValue(false)
+    expect(await run('P1')).toBeNull()
+    h.photoLive.mockRejectedValue(new Error('down'))
+    expect(await run('P1')).toBeNull()
+    expect(assetText({ type: 'photo', id: 'P1' }, context)).toBe('Cotton Kurta')
+    expect(assetText({ type: 'photo', id: 'P2' }, context)).toBe('')
+  })
+  it('uses the file name without its ending when the model wrote only the block, and no address reaches the prompt', () => {
+    const context: RichContext = { channel: 'whatsapp', agentId: REF, assets: [{ ...file(), id: 'A1' }], media: true, photos: [photo] }
+    expect(assetText({ type: 'asset', id: 'A1' }, context)).toBe('brochure')
+    const section = richPromptSection(context)
+    expect(section).toContain('A1 (document) "brochure.pdf"')
+    expect(section).toContain('P1 (product photo) "Cotton Kurta"')
+    expect(section).not.toMatch(/secret-key|api\/media|kurta\.jpg/)
+  })
+  it('accepts the two file kinds only while the switch is on', () => {
+    const body = { assets: [{ kind: 'document', ref_id: REF, when_to_use: '' }, { kind: 'media', ref_id: REF.replace(/3$/, '4'), when_to_use: '' }] }
+    expect(parseAssetsInput(body).assets).toHaveLength(2)
+    vi.stubEnv('AI_MEDIA_REPLIES_ENABLED', '')
+    expect(() => parseAssetsInput(body)).toThrow(AgentError)
   })
 })

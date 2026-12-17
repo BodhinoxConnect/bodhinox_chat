@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 // dispatchOnce on a stand-in for outbound_intents: 'accepted' replays, 'unknown' is never sent again.
-const h = vi.hoisted(() => ({ intents: new Map<string, string>(), text: vi.fn(), buttons: vi.fn(), list: vi.fn(), template: vi.fn(), refuses: vi.fn() }))
+const h = vi.hoisted(() => ({ intents: new Map<string, string>(), text: vi.fn(), buttons: vi.fn(), list: vi.fn(), template: vi.fn(), media: vi.fn(), refuses: vi.fn() }))
 vi.mock('./agent-assets', () => ({ contactRefusesTemplates: h.refuses }))
-vi.mock('@/lib/flows/meta-send', () => ({ engineSendText: h.text, engineSendInteractiveButtons: h.buttons, engineSendInteractiveList: h.list }))
+vi.mock('@/lib/flows/meta-send', () => ({ engineSendText: h.text, engineSendInteractiveButtons: h.buttons, engineSendInteractiveList: h.list, engineSendMedia: h.media }))
 vi.mock('@/lib/automations/meta-send', () => ({ engineSendTemplate: h.template }))
 vi.mock('@/lib/jobs/dispatch', async (original) => {
   const actual = await original<typeof import('@/lib/jobs/dispatch')>()
@@ -29,6 +29,7 @@ const shown = { text: 'Which?', options: ['Yes'], visible: 'Which?\n\nOptions: Y
 const buttons: RichPlan = { ...shown, kind: 'interactive', payload: { kind: 'buttons', body: 'Which?', header: 'H', footer: 'F', buttons: [{ id: 'ai:b1', title: 'Yes' }] } }
 const list: RichPlan = { ...shown, kind: 'interactive', payload: { kind: 'list', body: 'Which?', button_label: 'Go', sections: [{ rows: [{ id: 'ai:r1', title: 'Yes' }] }] } }
 const template: RichPlan = { ...shown, kind: 'template', name: 'spring', language: 'en_US' }
+const file: RichPlan = { text: 'Which?', options: [], visible: 'Which?\n[File: a.pdf]', asset: { kind: 'document', name: 'a.pdf' }, kind: 'file', mediaKind: 'document', link: '/api/media/object?x', filename: 'a.pdf' }
 const ids = { accountId: 'acct-1', userId: 'u', conversationId: 'c', contactId: 'k' }
 const beforeSend = vi.fn(async () => {})
 const onSent = vi.fn()
@@ -42,7 +43,7 @@ beforeEach(() => {
   onSent.mockReset()
   h.refuses.mockReset().mockResolvedValue(false)
   beforeSend.mockReset().mockResolvedValue(undefined)
-  for (const fn of [h.text, h.buttons, h.list, h.template]) fn.mockReset().mockImplementation(ok)
+  for (const fn of [h.text, h.buttons, h.list, h.template, h.media]) fn.mockReset().mockImplementation(ok)
   for (const level of ['info', 'warn', 'error'] as const) vi.spyOn(console, level).mockImplementation(() => {})
 })
 
@@ -128,5 +129,40 @@ describe('sendWhatsAppReply', () => {
     expect(status()).not.toBe('unknown')
     expect(h.text).not.toHaveBeenCalled()
     expect(onSent).not.toHaveBeenCalled()
+  })
+})
+
+describe('a picture or document with the answer as its caption (v1.5-e)', () => {
+  it('is one message through one intent, and a replay sends nothing', async () => {
+    expect(await send(file)).toBe(file.visible)
+    expect(h.media).toHaveBeenCalledWith(expect.objectContaining({ ...ids, kind: 'document', link: '/api/media/object?x', caption: 'Which?', filename: 'a.pdf', aiGenerated: true }))
+    expect(status()).toBe('accepted')
+    await send(file)
+    expect(h.media).toHaveBeenCalledTimes(1)
+    expect(h.text).not.toHaveBeenCalled()
+    expect(onSent.mock.calls).toEqual([[file.visible]])
+  })
+  it.each([
+    ['the file is gone or storage is not set up', async () => { throw new Error('Media not found in this workspace') }],
+    ['Meta refused it', fails(new MetaApiError('no', { httpStatus: 400 }))],
+  ])('the answer goes once as text when %s', async (_name, sender) => {
+    h.media.mockImplementation(sender)
+    expect(await send(file)).toBe('Which?')
+    expect(h.text).toHaveBeenCalledTimes(1)
+    expect(onSent.mock.calls).toEqual([['Which?']])
+  })
+  it.each([['a timeout', new DOMException('timed out', 'TimeoutError')], ['a Meta server error', new MetaApiError('oops', { httpStatus: 500 })]])(
+    'after %s neither the file nor the text is sent again', async (_name, error) => {
+      h.media.mockImplementation(fails(error))
+      await expect(send(file)).rejects.toThrow()
+      h.media.mockImplementation(ok)
+      await expect(send(file)).rejects.toMatchObject({ name: 'UncertainDispatchError' })
+      expect(h.media).toHaveBeenCalledTimes(1)
+      expect(h.text).not.toHaveBeenCalled()
+    })
+  it('a chat that changed hands gets nothing', async () => {
+    beforeSend.mockRejectedValue(new Error('Human takeover'))
+    await expect(send(file)).rejects.toThrow('Human takeover')
+    expect(h.text).not.toHaveBeenCalled()
   })
 })

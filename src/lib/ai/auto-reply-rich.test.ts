@@ -80,6 +80,11 @@ vi.mock('./instagram-send', () => ({
   sendInstagramAiTyping: vi.fn(async () => {}), instagramRefusalCode: () => null,
 }))
 
+const ctx = vi.hoisted(() => ({ plain: vi.fn(), photos: vi.fn(), live: vi.fn() }))
+vi.mock('./customer-context', async (original) => ({
+  ...(await original<typeof import('./customer-context')>()), loadCustomerContext: ctx.plain, loadCustomerContextWithPhotos: ctx.photos, productPhotoLive: ctx.live,
+}))
+
 import { dispatchInboundToAiReply } from './auto-reply'
 
 const ARGS = { accountId: 'acct-1', conversationId: 'conv-1', contactId: 'contact-1', configOwnerUserId: 'user-1', inboundMessageId: 'wamid.1', routingChecked: true }
@@ -119,6 +124,7 @@ beforeEach(() => {
   h.recordUnanswered.mockResolvedValue({ id: 'q1', occurrences: 1 })
   h.withTenant.mockImplementation((_ctx: unknown, fn: (tx: unknown) => unknown) => fn({ $queryRaw: async () => rich.rows }))
   vi.stubEnv('AI_RICH_REPLIES_ENABLED', 'true')
+  ctx.plain.mockResolvedValue(null)
   rich.rows = []
   rich.send.mockImplementation(async (a: { text: string; plan: { visible: string } | null; onSent: (v: string) => void }) => { const v = a.plan?.visible ?? a.text; a.onSent(v); return v })
   rich.igPrepare.mockResolvedValue({ prepared: true })
@@ -180,5 +186,53 @@ describe('auto-reply with buttons, lists and allowed messages', () => {
     await dispatchInboundToAiReply(ARGS)
     expect(rich.igPrepare.mock.calls.at(-1)?.at(-1)).toEqual({ quickReplies: ['Fixed'] })
     expect(rich.send).not.toHaveBeenCalled()
+  })
+})
+
+describe('files and product photos (v1.5-e)', () => {
+  const photo = { id: 'P1', name: 'Cotton Kurta', productId: REF, mediaId: REF, link: '/api/media/object?bucket=chat-media&key=k.jpg' }
+  beforeEach(() => {
+    vi.stubEnv('AI_MEDIA_REPLIES_ENABLED', 'true')
+    ctx.plain.mockResolvedValue('- Cotton Kurta: 499')
+    ctx.photos.mockResolvedValue({ block: '- Cotton Kurta: 499, photo P1', photos: [photo] })
+    ctx.live.mockResolvedValue(true)
+    h.buildConversationContext.mockResolvedValue([{ role: 'user', content: 'cotton kurta?' }, { role: 'assistant', content: 'Yes, 499.' }, { role: 'user', content: 'send photo' }])
+    h.generateReply.mockResolvedValue({ text: 'This is it.', handoff: false, usage: null, action: { type: 'photo', id: 'P1' } })
+  })
+
+  it("sends the product's photo with the answer, once, found from what was said before", async () => {
+    await dispatchInboundToAiReply(ARGS)
+    expect(ctx.photos).toHaveBeenCalledWith('acct-1', 'contact-1', 'send photo', 'cotton kurta? Yes, 499.')
+    expect(ctx.plain).not.toHaveBeenCalled()
+    expect(prompt()).toContain('P1 (product photo) "Cotton Kurta"')
+    expect(prompt()).not.toContain('k.jpg')
+    expect(rich.send).toHaveBeenCalledTimes(1)
+    expect(rich.send.mock.calls[0][0]).toMatchObject({ text: 'This is it.', plan: { kind: 'file', mediaKind: 'image', link: photo.link } })
+    expect(recorded()).toEqual([expect.objectContaining({ outcome: 'replied', replyText: 'This is it.\n[Photo: Cotton Kurta]' })])
+  })
+  it('answers with the product name as the caption when the model wrote only the block', async () => {
+    h.generateReply.mockResolvedValue({ text: '', handoff: false, usage: null, action: { type: 'photo', id: 'P1' } })
+    await dispatchInboundToAiReply(ARGS)
+    expect(rich.send.mock.calls[0][0]).toMatchObject({ text: 'Cotton Kurta', plan: { kind: 'file' } })
+  })
+  it('answers with text when the photo is gone or the shop could not be read', async () => {
+    ctx.live.mockResolvedValue(false)
+    await dispatchInboundToAiReply(ARGS)
+    ctx.photos.mockResolvedValue({ block: null, photos: [] })
+    await dispatchInboundToAiReply(ARGS)
+    expect(rich.send.mock.calls.map((c) => [c[0].text, c[0].plan])).toEqual([['This is it.', null], ['This is it.', null]])
+  })
+  it('sends no file on a handoff', async () => {
+    h.generateReply.mockResolvedValue({ text: '', handoff: true, usage: null, action: { type: 'photo', id: 'P1' } })
+    await dispatchInboundToAiReply(ARGS)
+    expect(rich.send).not.toHaveBeenCalled()
+  })
+  it('with the switch off: the old shop read, the old prompt, and a photo block is ignored', async () => {
+    vi.stubEnv('AI_MEDIA_REPLIES_ENABLED', '')
+    await dispatchInboundToAiReply(ARGS)
+    expect(ctx.photos).not.toHaveBeenCalled()
+    expect(ctx.plain).toHaveBeenCalledWith('acct-1', 'contact-1', 'send photo')
+    expect(prompt()).not.toMatch(/photo|caption/)
+    expect(rich.send.mock.calls[0][0]).toMatchObject({ text: 'This is it.', plan: null })
   })
 })

@@ -1,9 +1,11 @@
-// GET /api/ai/agents/:id/assets — the saved messages and approved templates this agent may send (any member).
+// GET /api/ai/agents/:id/assets — the saved messages, approved templates and files this agent may send (any member).
 //   200 { assets: [{ id, kind: 'saved_message' | 'template', ref_id, name, category, preview, when_to_use, problem }],
 //         max: 10, available? (admins: what can be added) }; 404 unknown agent.
+//   While AI_MEDIA_REPLIES_ENABLED is on too: also kinds 'media' (picture) and 'document' (ref_id is the media library id;
+//   never a storage key or address) and files_available: true.
 // PUT /api/ai/agents/:id/assets — { assets: [{ kind, ref_id, when_to_use }] } replaces the whole list in this order
-//   (admin, rate limited, audited 'ai.agent_assets_updated'). 200 the same view; 400 invalid_input or asset_unavailable
-//   (a new message the AI cannot send); 404 another workspace's agent, saved message or template.
+//   (admin, rate limited, audited 'ai.agent_assets_updated'). 200 the same view; 400 invalid_input (also for a file while files are off) or asset_unavailable
+//   (a new message the AI cannot send); 404 another workspace's agent, saved message, template or file.
 // Both are 404 while AI_RICH_REPLIES_ENABLED is off.
 // Session and CSRF for mutations are enforced by the proxy.
 

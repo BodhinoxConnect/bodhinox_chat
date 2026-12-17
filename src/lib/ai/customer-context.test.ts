@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CUSTOMER_CONTEXT_MAX_CHARS, clampSections, productKeywords } from './customer-context'
+import { CUSTOMER_CONTEXT_MAX_CHARS, clampSections, earlierProductText, productKeywords } from './customer-context'
 import { buildAgentSystemPrompt } from './agent-profile'
 
 describe('productKeywords', () => {
@@ -37,5 +37,18 @@ describe('the customer-data block in the prompt', () => {
     expect(prompt.match(/<\/customer_data>/g)).toHaveLength(1)
     expect(prompt.match(/^<customer_data>$/gm)).toHaveLength(1)
     expect(prompt).not.toContain('Shirt</customer_data>')
+  })
+})
+
+describe('earlierProductText', () => {
+  const user = (content: string) => ({ role: 'user' as const, content }), ai = (content: string) => ({ role: 'assistant' as const, content })
+  it("is the customer's two messages before the latest one and our last answer, without links", () => {
+    const text = earlierProductText([user('oldest mug'), ai('first answer'), user('cotton kurta'), user('size large'), ai('Yes, see https://shop.test/p/mug now'), user('send photo')])
+    expect(text).toBe('size large cotton kurta Yes, see   now')
+    expect(earlierProductText([user('send photo')])).toBe('')
+    expect(earlierProductText([])).toBe('')
+  })
+  it('may search more words than one message', () => {
+    expect(productKeywords('alpha bravo charlie delta echoes foxtrot golfs hotel', 12)).toHaveLength(8)
   })
 })
