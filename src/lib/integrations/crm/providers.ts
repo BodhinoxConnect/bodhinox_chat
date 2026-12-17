@@ -27,7 +27,7 @@ export type CrmLogStatus = (typeof CRM_LOG_STATUSES)[number];
 export const CRM_LOG_CODES = [
   'linked', 'several_matches', 'created', 'marked_sent', 'no_phone', 'turned_off', 'workspace_paused', 'possible_match', 'contact_gone', 'reconnect_needed',
   'already_exists', 'rejected', 'not_allowed', 'rate_limited', 'unreachable', 'blocked', 'outcome_unknown',
-  'missing_required_field', 'invalid_value', 'unverified_match',
+  'missing_required_field', 'invalid_value', 'unverified_match', 'api_disabled', 'validation_rule', 'field_not_found',
 ] as const;
 export type CrmLogCode = (typeof CRM_LOG_CODES)[number];
 
@@ -35,6 +35,7 @@ export type CrmLogCode = (typeof CRM_LOG_CODES)[number];
 export const CRM_ERROR_CODES = [
   'not_enabled', 'signed_out', 'forbidden', 'denied', 'invalid_state', 'auth', 'missing_scopes', 'plan_limit', 'provider_unreachable',
   'save_failed', 'not_connected', 'reconnect_needed', 'invalid_request', 'not_retryable',
+  'api_disabled', 'missing_permission', 'no_refresh_token', 'host_not_allowed', 'too_many_fields',
 ] as const;
 export type CrmErrorCode = (typeof CRM_ERROR_CODES)[number];
 
@@ -58,6 +59,8 @@ export interface CrmConnectionDto {
     field_map: CrmFieldMapEntry[];
     last_error_code: string | null;
     last_synced_at: string | null;
+    /** The choices made at sign-in, for a CRM that has them (Salesforce). */
+    provider_options?: Record<string, string>;
   } | null;
 }
 export interface CrmProviderDto { provider: CrmProvider; available: boolean; connection: CrmConnectionDto | null }

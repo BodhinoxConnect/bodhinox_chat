@@ -10,7 +10,7 @@ export const crmCookieName = (provider: CrmProvider) => `bx_crm_${provider}`;
 export const crmCookiePath = (provider: CrmProvider) => `/api/integrations/crm/${provider}`;
 
 export interface CrmStateOwner { accountId: string; userId: string; sessionId: string; provider: CrmProvider }
-export interface CrmState extends CrmStateOwner { nonce: string; verifier: string; expiresAt: number }
+export interface CrmState extends CrmStateOwner { nonce: string; verifier: string; expiresAt: number; options?: Record<string, string> }
 
 const keyOf = (secret: string) => createHmac('sha256', secret).update('bodhinox:crm:oauth-state:v1').digest();
 const sign = (secret: string, body: string) => createHmac('sha256', keyOf(secret)).update(body).digest('base64url');
@@ -26,7 +26,8 @@ export function newCrmState(owner: CrmStateOwner, now = Date.now()): CrmState {
 }
 
 export function signCrmState(secret: string, s: CrmState): string {
-  const body = Buffer.from(JSON.stringify([s.nonce, s.accountId, s.userId, s.sessionId, s.provider, s.expiresAt, s.verifier])).toString('base64url');
+  const fields = [s.nonce, s.accountId, s.userId, s.sessionId, s.provider, s.expiresAt, s.verifier, ...(s.options ? [s.options] : [])];
+  const body = Buffer.from(JSON.stringify(fields)).toString('base64url');
   return `${body}.${sign(secret, body)}`;
 }
 
@@ -37,11 +38,12 @@ export function checkCrmState(secret: string, cookie: string | null | undefined,
   if (!body || !mac || extra !== undefined || !same(mac, sign(secret, body))) return null;
   let raw: unknown;
   try { raw = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')); } catch { return null; }
-  if (!Array.isArray(raw) || raw.length !== 7) return null;
-  const [nonce, accountId, userId, sessionId, provider, expiresAt, verifier] = raw as [string, string, string, string, CrmProvider, number, string];
+  if (!Array.isArray(raw) || (raw.length !== 7 && raw.length !== 8)) return null;
+  const [nonce, accountId, userId, sessionId, provider, expiresAt, verifier, options] =
+    raw as [string, string, string, string, CrmProvider, number, string, Record<string, string>?];
   if (typeof nonce !== 'string' || !same(returned, nonce) || typeof expiresAt !== 'number' || expiresAt < now || typeof verifier !== 'string') return null;
   if (accountId !== owner.accountId || userId !== owner.userId || sessionId !== owner.sessionId || provider !== owner.provider) return null;
-  return { nonce, accountId, userId, sessionId, provider, expiresAt, verifier };
+  return { nonce, accountId, userId, sessionId, provider, expiresAt, verifier, ...(options ? { options } : {}) };
 }
 
 /**

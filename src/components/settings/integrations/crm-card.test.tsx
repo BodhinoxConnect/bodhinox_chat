@@ -21,6 +21,7 @@ vi.mock('next/navigation', async (original) => ({
 
 import { CRM_ERROR_CODES, CRM_LOG_CODES, CRM_LOG_STATUSES, CRM_SYNC_KINDS, type CrmConnectionDto, type CrmLogRow, type CrmProviderDto } from '@/lib/integrations/crm/providers';
 import { CrmCard, loadCrmConnections } from './crm-card';
+import { CrmSalesforceOptions, salesforceOptionsOf } from './crm-salesforce-options';
 import { CrmLogItem } from './crm-sync-log';
 
 const messages = (locale: string) => JSON.parse(readFileSync(`messages/${locale}.json`, 'utf8'));
@@ -85,6 +86,63 @@ describe('CRM card', () => {
     h.fetch.mockResolvedValueOnce(Response.json({ url: 'https://app.hubspot.com/oauth/authorize?x=1' }));
     connect();
     await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('https://app.hubspot.com/oauth/authorize?x=1'));
+  });
+
+  describe('Salesforce', () => {
+    const sf = (connection: Partial<CrmConnectionDto> | null): CrmProviderDto => ({ ...entry(connection), provider: 'salesforce' });
+    type Question = { body: React.ReactElement<{ children: [string, React.ReactElement<React.ComponentProps<typeof CrmSalesforceOptions>>] }> };
+    const start = async (value: CrmProviderDto, label: string) => {
+      const assign = vi.fn();
+      vi.stubGlobal('window', { location: { assign } });
+      card(value);
+      const before = h.confirm.mock.calls.length;
+      h.fetch.mockResolvedValueOnce(Response.json({ url: 'https://login.salesforce.com/x' }));
+      h.buttons.find((b) => JSON.stringify(b.children).includes(label))!.onClick!();
+      await vi.waitFor(() => expect(h.confirm.mock.calls.length).toBe(before + 1));
+      await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('https://login.salesforce.com/x'));
+      const [path, init] = h.fetch.mock.calls.at(-1)!;
+      return { path, body: JSON.parse(init.body) };
+    };
+
+    it('asks where to sign in and what to add, and sends the choices', async () => {
+      h.confirm.mockResolvedValueOnce(true);
+      expect(await start(sf(null), 'Connect')).toEqual({ path: '/api/integrations/crm/salesforce/connect', body: { options: { environment: 'production', create_as: 'lead' } } });
+      const html = render(h.confirm.mock.calls[0][0].body);
+      for (const text of ['Where do you sign in?', 'Sandbox', 'Add new people as', 'created without an account', 'may need to allow the Bodhinox Connect app']) expect(html).toContain(text);
+      expect(html).not.toContain('another organisation');
+      h.buttons = [];
+      h.confirm.mockImplementationOnce(async (question: Question) => {
+        question.body.props.children[1].props.onChange({ environment: 'sandbox', create_as: 'contact' });
+        return true;
+      });
+      expect((await start(sf(null), 'Connect')).body).toEqual({ options: { environment: 'sandbox', create_as: 'contact' } });
+    });
+
+    it('shows the stored choices and starts from them', () => {
+      const provider_options = { environment: 'sandbox', create_as: 'contact' };
+      const html = card(sf({ settings: { ...SETTINGS, external_label: 'acme--uat.sandbox', provider_options } }));
+      for (const text of ['Connected to acme--uat.sandbox', '>Sandbox<', '>Contacts<']) expect(html).toContain(text);
+      expect(salesforceOptionsOf(provider_options)).toEqual(provider_options);
+      const options = render(<CrmSalesforceOptions initial={salesforceOptionsOf(provider_options)} onChange={() => {}} />);
+      expect([...options.matchAll(/<input[^>]*checked=""[^>]*>/g)].map(([tag]) => /value="(\w+)"/.exec(tag)![1])).toEqual(['sandbox', 'contact']);
+    });
+
+    it('warns on a connected workspace that another organisation or object loses what is stored', async () => {
+      h.confirm.mockResolvedValueOnce(false);
+      card(sf({ status: 'token_invalid' }));
+      h.buttons.find((b) => [b.children].flat().includes('Reconnect'))!.onClick!();
+      await vi.waitFor(() => expect(h.confirm).toHaveBeenCalledTimes(1));
+      const html = render(h.confirm.mock.calls[0][0].body);
+      for (const text of ['another organisation, including a sandbox, removes the current record links', 'clears the chosen fields']) expect(html).toContain(text);
+    });
+
+    it('HubSpot asks nothing more', async () => {
+      h.confirm.mockResolvedValueOnce(false);
+      card(entry(null));
+      h.buttons.find((b) => JSON.stringify(b.children).includes('Connect'))!.onClick!();
+      await vi.waitFor(() => expect(h.confirm).toHaveBeenCalledTimes(1));
+      expect(typeof h.confirm.mock.calls[0][0].body).toBe('string');
+    });
   });
 
   it('tells the admin to check HubSpot before retrying an unclear one', () => {

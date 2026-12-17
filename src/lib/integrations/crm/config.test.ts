@@ -18,7 +18,7 @@ describe('CRM switches', () => {
     expect(hubspotStatus({ ...ON, [key]: ' ' })).toEqual({ enabled: false, reason: 'not_configured' });
   });
   it('keeps the CRMs that are not built yet unavailable even with their switch on', () => {
-    for (const provider of CRM_PROVIDERS.filter((p) => p !== 'hubspot' && p !== 'zoho'))
+    for (const provider of CRM_PROVIDERS.filter((p) => p !== 'hubspot' && p !== 'zoho' && p !== 'salesforce'))
       expect(crmAdapter(provider).status({ [`CRM_${provider.toUpperCase()}_ENABLED`]: 'true' }).enabled, provider).toBe(false);
   });
 });
