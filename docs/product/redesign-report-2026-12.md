@@ -23,9 +23,38 @@ The approved plan is in `redesign-plan-2026-12.md`. Everything below is UI only,
 
 - Type check: 0 errors across every changed file. Lint: no errors (three old warnings remain).
 - Unit tests run one file at a time with the stand-in runner where touched (sections, search, lists, banners, help areas, settings). The full vitest, database, Playwright and build runs were not done, as asked.
-- On screen at 1290 and 320 wide in light mode. Dark mode was not checked (it would change your saved setting).
+- On screen at 1290 and 320 wide in light mode, by each section helper and by a final Impeccable critique (score 28/40). Every page measured at 320 had no sideways page scroll after the fixes. Dark mode was not checked (it would change your saved setting).
+- `form-components.test.tsx` fails 3 checks in the stand-in runner; its files did not change today.
+
+## Not seen on screen
+
+- The Khaga AI setup card (AI is already set up in the test workspace) and the admin-only Khaga AI item in Settings and the Analytics Store header (the test account is not an admin).
+- The "N more" banner button on Inbox and Orders (the test data never has two banners); covered by unit tests only.
+- The flow editor at 320.
+
+## Changes the helpers made beyond the plan (can each be put back)
+
+- Appointments: "Booking links" folded into Booking settings (same panel).
+- Ads: Rules and Automation are one "Rules" item (same panel).
+- Contacts: the table/list switch removed (the View menu does the same).
+- Settings: workspace attributes moved to API & webhooks; the Khaga AI item moved to Connections; Razorpay moved to Payment providers; Ads stays as a card in Integrations (moving it would loop back to Settings).
+- Words: "Create paused" is "Save paused"; on Reviews "Customer" is "Buyer"; bulk set-field "Apply" is "Done".
+- Analytics: the "Cost" link opens Khaga AI Usage instead of Activity.
 
 ## Left for later
+
+From the final critique (bigger than a quick fix):
+
+- Appointments: four filter dropdowns and two "Add appointment" buttons; make one Filters panel.
+- Products: category chips sit outside Filters; Stock has switches three levels deep; Stock and Payments tables are too wide on phones (show rows as cards).
+- Inbox: the top warning banner and the "also in this chat" notice show together in an open chat.
+- Templates and Ads › Leads: many filter controls instead of one Filters panel.
+- Analytics: five stat tiles in a row; Custom dates opens a dialog.
+- Navigation: Contacts uses a left sub-menu while other sections use top tabs.
+- Flow editor menu has 12 items with both Remove and Delete; "Add step" is filled next to "Set live".
+
+Other:
+
 
 - Ads still has its own Campaigns / Ad sets / Ads switch, so "Campaigns" shows twice there.
 - Ads › Rules and Booking settings each show two filled buttons (as before).
