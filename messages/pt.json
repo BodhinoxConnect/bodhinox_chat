@@ -25761,7 +25761,7 @@
   "AiHandoffOptions": {
     "title": "Quando o agente transfere o chat",
     "messageLabel": "Mensagem para o cliente",
-    "messageHint": "Enviada uma vez, antes de o chat ir para uma pessoa, quando o agente não sabe a resposta ou o cliente pede para falar com uma pessoa.",
+    "messageHint": "Enviada uma vez, antes de o chat ir para uma pessoa, quando o agente não sabe a resposta ou o cliente pede para falar com uma pessoa. Não é enviada quando uma palavra-chave de transferência ou o limite de respostas transfere o chat.",
     "modeNone": "Nenhuma",
     "modeWorkspace": "Mensagem de espera",
     "modeWorkspaceHint": "Usa a mensagem de espera de IA > Comportamento.",

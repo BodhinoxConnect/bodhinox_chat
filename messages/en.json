@@ -25761,7 +25761,7 @@
   "AiHandoffOptions": {
     "title": "When the agent hands over",
     "messageLabel": "Message to the customer",
-    "messageHint": "Sent once, before the chat goes to a person, when the agent does not know the answer or the customer asks for a person.",
+    "messageHint": "Sent once, before the chat goes to a person, when the agent does not know the answer or the customer asks for a person. Not sent when a handoff keyword or the reply limit hands the chat over.",
     "modeNone": "None",
     "modeWorkspace": "Holding message",
     "modeWorkspaceHint": "Uses the holding message from AI > Behaviour.",

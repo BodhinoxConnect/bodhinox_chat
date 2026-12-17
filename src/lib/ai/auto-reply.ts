@@ -10,7 +10,7 @@ import { buildAgentSystemPrompt, loadAgentProfileTx, loadReplyContextTokens, mat
 import { agentProfileFor, pickAgent } from './agents'
 import { assessConfidence, noKnowledgeHandoff, type RetrievalScores } from './confidence'
 import { recordUnanswered } from './unanswered'
-import { buildHandoffSummary, pauseConversationForStaff, type HandoffGuardReason } from './handoff'
+import { buildHandoffSummary, HANDOFF_INTERRUPTED_SUMMARY, pauseConversationForStaff, type HandoffGuardReason } from './handoff'
 import { logAiEvent } from './log'
 import { aiFallbackMessageEnabled } from './fallback-flag'
 import { resolveHoldingMessage } from './holding-message'
@@ -907,10 +907,35 @@ async function routeAfterAiTurn(accountId: string, ids: { conversationId: string
   await applyInboundLifecycle({ accountId, conversationId: ids.conversationId, contactId: ids.contactId, messageId: ids.messageId, text: '', aiTurn: 'ended' })
 }
 
+/**
+ * A worker that stopped after the agent's hand-over message (v1.5-c) but before the pause: the customer was told that a
+ * person will reply, or may have been, so the chat is paused now. Why the AI stood down is not known any more, so the
+ * person in the AI settings gets it. A chat that is already paused or taken is left alone. Never throws.
+ */
+async function pauseAfterInterruptedHandoff(accountId: string, ids: { conversationId: string; contactId: string; inboundMessageId: string }): Promise<void> {
+  if (!aiFallbackMessageEnabled()) return
+  try {
+    const { handoffIntentKey } = await import('./handoff-message')
+    const [handoff] = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ agent_id: string | null }[]>`
+      SELECT (SELECT handoff_agent_id::text FROM ai_configs WHERE account_id=${accountId}::uuid LIMIT 1) AS agent_id
+      FROM outbound_intents WHERE account_id=${accountId}::uuid AND status IN ('accepted','unknown','dispatching')
+        AND idempotency_key=${`${accountId}:${handoffIntentKey(ids.inboundMessageId)}`}`, getWorkerPrisma())
+    if (!handoff) return
+    await pauseConversationForStaff(databaseAdmin({ accountId, role: 'owner' }), {
+      accountId, conversationId: ids.conversationId, contactId: ids.contactId, summary: HANDOFF_INTERRUPTED_SUMMARY, handoffAgentId: handoff.agent_id,
+    })
+  } catch (error) {
+    logAiEvent({ feature: 'handoff', reason: 'pause_failed', accountId, error })
+  }
+}
+
 /** An AI send with an unclear result is never repeated, so a person takes the chat. The error still goes on to Needs review. */
-const routeThenRethrow = (accountId: string, ids: { conversationId: string; contactId: string; messageId: string }) =>
+const routeThenRethrow = (accountId: string, ids: { conversationId: string; contactId: string; messageId: string; inboundMessageId: string }) =>
   async (error: unknown): Promise<never> => {
-    if (error instanceof UncertainDispatchError) await routeAfterAiTurn(accountId, ids, null)
+    if (error instanceof UncertainDispatchError) {
+      await pauseAfterInterruptedHandoff(accountId, ids)
+      await routeAfterAiTurn(accountId, ids, null)
+    }
     throw error
   }
 
@@ -936,7 +961,7 @@ export async function handleAutoReplyRetryJob(accountId: string, payload: Record
       onRecorded: (outcome, reason) => { recorded = { outcome, reason } },
     })
     return recorded as AiTurn
-  }, assertLease).catch(routeThenRethrow(accountId, { conversationId, contactId, messageId }))
+  }, assertLease).catch(routeThenRethrow(accountId, { conversationId, contactId, messageId, inboundMessageId }))
   if (result?.outcome !== 'replied') await routeAfterAiTurn(accountId, { conversationId, contactId, messageId }, result)
 }
 

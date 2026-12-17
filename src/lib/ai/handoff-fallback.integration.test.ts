@@ -144,6 +144,30 @@ describe.skipIf(!fixtureDatabaseUrls())('AI hand-over choices on PostgreSQL', { 
       await sql('UPDATE conversations SET assigned_agent_id=$2 WHERE id=$1', [conv, t.a.users.agent.userId])
       expect(await handlers(t.a.accountId, customer)).toEqual([t.a.users.agent.userId])
     })
+
+    it('never gives the chat to someone who has left the workspace', async () => {
+      const customer = await contact()
+      const conv = await conversation(customer)
+      await staffReply(conv, t.a.users.owner.userId, 60)
+      await staffReply(conv, t.a.users.agent.userId, 30)
+      await sql('DELETE FROM account_memberships WHERE account_id=$1 AND user_id=$2', [t.a.accountId, t.a.users.agent.userId])
+      try {
+        expect(await target(conv, customer, { handoff_to: 'last_handler' })).toBe(t.a.users.owner.userId)
+        expect(await target(conv, customer, { handoff_to: 'person', handoff_user_id: t.a.users.agent.userId })).toBe(t.a.users.admin.userId)
+      } finally {
+        await sql("INSERT INTO account_memberships(account_id,user_id,role) VALUES($1,$2,'agent')", [t.a.accountId, t.a.users.agent.userId])
+      }
+    })
+
+    it('resolving a chat counts as handling by the person who had it', async () => {
+      const customer = await contact()
+      const conv = await conversation(customer)
+      await sql('UPDATE conversations SET assigned_agent_id=$2 WHERE id=$1', [conv, t.a.users.agent.userId])
+      await sql("UPDATE conversations SET status='closed' WHERE id=$1", [conv])
+      // Only the 'resolved' event is left to name them.
+      await sql("DELETE FROM conversation_handling_events WHERE conversation_id=$1 AND kind<>'resolved'", [conv])
+      expect(await handlers(t.a.accountId, customer)).toEqual([t.a.users.agent.userId])
+    })
   })
 
   describe('a hand-over in the burst job', () => {
@@ -186,7 +210,7 @@ describe.skipIf(!fixtureDatabaseUrls())('AI hand-over choices on PostgreSQL', { 
       expect(await intents(job.inboundMessageId)).toMatchObject([{ status: 'unknown' }])
       expect(await chat(job.conversationId)).toMatchObject({ bot_paused: true })
       const before = sends.length
-      expect(before).toBeGreaterThan(0)
+      expect(before).toBe(1)
       // Even with the stage checkpoint gone and the AI switched on again, the intent stops a second send.
       meta = 'ok'
       await sql("UPDATE conversations SET bot_paused=false, ai_autoreply_disabled=false, assigned_agent_id=NULL WHERE id=$1", [job.conversationId])
@@ -194,6 +218,28 @@ describe.skipIf(!fixtureDatabaseUrls())('AI hand-over choices on PostgreSQL', { 
       await runJob(job)
       expect(sends).toHaveLength(before)
       expect(await intents(job.inboundMessageId)).toMatchObject([{ status: 'unknown' }])
+    })
+
+    it.each(['accepted', 'dispatching'])('a worker that stopped after the message (%s) but before the pause: the chat still goes to a person, with no second message', async (status) => {
+      const job = await inbound()
+      await sql("INSERT INTO inbound_action_steps(account_id,message_id,stage) VALUES($1,$2,'ai_reply_burst')", [t.a.accountId, job.messageId])
+      await sql('INSERT INTO outbound_intents(account_id,idempotency_key,status) VALUES($1,$2,$3)',
+        [t.a.accountId, `${t.a.accountId}:ai-handoff:${job.inboundMessageId}`, status])
+      await expect(runJob(job)).rejects.toMatchObject({ name: 'UncertainDispatchError' })
+      expect(sends).toHaveLength(0)
+      expect(await chat(job.conversationId)).toEqual({ bot_paused: true, assigned_agent_id: t.a.users.admin.userId })
+    })
+
+    it('an interrupted turn without a hand-over message, or with the switch off, leaves the chat as it is', async () => {
+      const job = await inbound()
+      await sql("INSERT INTO inbound_action_steps(account_id,message_id,stage) VALUES($1,$2,'ai_reply_burst')", [t.a.accountId, job.messageId])
+      await expect(runJob(job)).rejects.toMatchObject({ name: 'UncertainDispatchError' })
+      expect(await chat(job.conversationId)).toEqual({ bot_paused: false, assigned_agent_id: null })
+      await sql("INSERT INTO outbound_intents(account_id,idempotency_key,status) VALUES($1,$2,'accepted')",
+        [t.a.accountId, `${t.a.accountId}:ai-handoff:${job.inboundMessageId}`])
+      vi.stubEnv('AI_FALLBACK_MESSAGE_ENABLED', '')
+      await expect(runJob(job)).rejects.toMatchObject({ name: 'UncertainDispatchError' })
+      expect(await chat(job.conversationId)).toEqual({ bot_paused: false, assigned_agent_id: null })
     })
 
     it('switch off: no message, no intent, the person of the AI settings', async () => {
