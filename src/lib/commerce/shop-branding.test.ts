@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111', CONTACT = '22222222-2222-4222-8222-222222222222';
 const MEDIA = '3f0f6a0e-6f0a-4c52-9a55-0f6f6c7d1a11', TOKEN = 'a'.repeat(43);
-const h = vi.hoisted(() => ({ query: vi.fn(), resolve: vi.fn(), tenants: [] as string[], allowed: true, gate: null as unknown }));
+const h = vi.hoisted(() => ({ query: vi.fn(), resolve: vi.fn(), tenants: [] as string[], allowed: true, gate: null as unknown, ip: '203.0.113.1' }));
+vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'x-forwarded-for': h.ip }) }));
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({ $queryRaw: h.resolve }), getPrisma: vi.fn(), getAuthPrisma: vi.fn() }));
 vi.mock('@/lib/db/tenant', () => ({ withTenant: async (ctx: { accountId: string }, fn: (tx: unknown) => unknown) => { h.tenants.push(ctx.accountId); return fn({ $queryRaw: h.query }); } }));
 vi.mock('@/lib/billing/entitlements', async (original) => ({
@@ -16,6 +17,7 @@ import { generateMetadata as orderMetadata } from '@/app/shop/[token]/layout';
 import { generateMetadata as shopMetadata } from '@/app/s/[handle]/layout';
 import { generateMetadata as unsubscribeMetadata } from '@/app/unsubscribe/[handle]/page';
 import { unsubscribeToken } from './email-send';
+import { STORE_PAGE_BURST } from './shop-host-proxy';
 
 const order = (token = TOKEN) => orderMetadata({ params: Promise.resolve({ token }) });
 const unsubscribe = (t?: unknown) => unsubscribeMetadata({ params: Promise.resolve({ handle: 'somebody-else' }), searchParams: Promise.resolve({ t } as { t?: string }) });
@@ -37,18 +39,37 @@ describe('an order link', () => {
     expect(h.tenants).toEqual([ACCOUNT]);
   });
 
-  it('is as today when the shop shows the name, the plan lost the feature or the token is unknown', async () => {
+  it('is as today when the shop shows the name, or the plan lost the feature', async () => {
     h.query.mockResolvedValue([{ hide_branding: false }]);
     expect(await order()).toEqual({});
     h.query.mockResolvedValue([{ hide_branding: true, handle: 'veda', published: true, theme: {} }]);
     h.allowed = false;
     expect(await order()).toEqual({});
-    h.allowed = true; h.resolve.mockResolvedValue([]);
-    expect(await order()).toEqual({});
   });
 
-  it('asks the database nothing with the switch off or for a malformed token', async () => {
-    expect(await order('not-a-token')).toEqual({});
+  it('has a plain title and icon when the link is unknown, expired, revoked or malformed', async () => {
+    const plain = { title: { absolute: 'Storefront.metaTitle' }, description: null, icons: { icon: '/shop-icon.svg' } };
+    h.resolve.mockResolvedValue([]);
+    expect(await order()).toEqual(plain);
+    h.resolve.mockClear();
+    expect(await order('not-a-token')).toEqual(plain);
+    expect(h.resolve).not.toHaveBeenCalled();
+    expect(h.tenants).toEqual([]);
+  });
+
+  it('asks the database nothing once one client is over the limit, and the page still opens', async () => {
+    h.ip = '203.0.113.9';
+    for (let i = 0; i < STORE_PAGE_BURST.limit; i++) await order();
+    expect(h.resolve).toHaveBeenCalledTimes(STORE_PAGE_BURST.limit);
+    h.resolve.mockClear(); h.tenants.length = 0;
+    expect(await order()).toEqual({});
+    expect(h.resolve).not.toHaveBeenCalled();
+    expect(h.tenants).toEqual([]);
+    h.ip = '203.0.113.1';
+    expect(await order()).toMatchObject({ icons: { icon: logo } });
+  });
+
+  it('asks the database nothing with the switch off', async () => {
     vi.stubEnv('SHOP_WHITE_LABEL_ENABLED', 'TRUE');
     expect(await order()).toEqual({});
     expect(h.resolve).not.toHaveBeenCalled();

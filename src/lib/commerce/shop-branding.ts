@@ -11,7 +11,7 @@ import { assertFeature, getEntitlements } from '@/lib/billing/entitlements';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { readUnsubscribeToken } from './email-send';
-import { BRANDED, shopBranding, shopWhiteLabelEnabled, type ShopBranding } from './shop-branding-config';
+import { BRANDED, shopBranding, shopWhiteLabelEnabled, UNKNOWN_SHOP, type ShopBranding } from './shop-branding-config';
 import { readThemeSettings } from './shop-templates';
 import { auditStoreChange, StoreError } from './store-settings';
 import { isStorefrontTokenFormat, storefrontTokenHash } from './storefront-token';
@@ -35,20 +35,23 @@ export async function shopBrandingTx(tx: TenantTransaction, accountId: string): 
   return row ? shopBranding({ unbranded: true, handle: row.handle, logo: readThemeSettings(row.theme).logo, logoPublic: row.published }) : BRANDED;
 }
 
-/** A page must open whatever happens here: any failure is "branded". The log names the step, never the token. */
-async function forPage(code: string, accountOf: () => Promise<string | null>): Promise<ShopBranding> {
+/** A page must open whatever happens here: any failure is "branded". The log names the step, never the token. `unknown`: no workspace. */
+async function forPage(code: string, unknown: ShopBranding, accountOf: () => Promise<string | null>): Promise<ShopBranding> {
   if (!shopWhiteLabelEnabled()) return BRANDED;
   try {
     const accountId = await accountOf();
-    return accountId ? await withTenant({ accountId, role: 'owner' }, (tx) => shopBrandingTx(tx, accountId), getWorkerPrisma()) : BRANDED;
+    return accountId ? await withTenant({ accountId, role: 'owner' }, (tx) => shopBrandingTx(tx, accountId), getWorkerPrisma()) : unknown;
   } catch {
     console.error(`[shop-branding] ${code}`);
     return BRANDED;
   }
 }
 
-/** /shop/<token>: the token names the workspace. No side effects (link-preview crawlers open the page). */
-export const brandingForOrderToken = cache((token: string): Promise<ShopBranding> => forPage('order_link_failed', async () => {
+/**
+ * /shop/<token>: the token names the workspace. No side effects (link-preview crawlers open the page). An expired or revoked link
+ * no longer names one, so it gets the plain title and icon. The caller limits requests: each call is a database lookup.
+ */
+export const brandingForOrderToken = cache((token: string): Promise<ShopBranding> => forPage('order_link_failed', UNKNOWN_SHOP, async () => {
   if (!isStorefrontTokenFormat(token)) return null;
   const [hit] = await getWorkerPrisma().$queryRaw<{ account_id: string }[]>`
     SELECT account_id::text FROM resolve_storefront_token(${storefrontTokenHash(token)})`;
@@ -57,7 +60,7 @@ export const brandingForOrderToken = cache((token: string): Promise<ShopBranding
 
 /** /unsubscribe/<handle>?t=<token>: the signed token names the workspace, never the handle in the address. */
 export const brandingForUnsubscribeToken = cache((token: unknown): Promise<ShopBranding> =>
-  forPage('unsubscribe_failed', async () => readUnsubscribeToken(token)?.accountId ?? null));
+  forPage('unsubscribe_failed', BRANDED, async () => readUnsubscribeToken(token)?.accountId ?? null));
 
 // ---------------------------------------------------------------------------
 // Staff

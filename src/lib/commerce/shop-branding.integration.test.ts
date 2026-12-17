@@ -38,6 +38,7 @@ const contact = randomUUID(), second = randomUUID(), otherContact = randomUUID()
 const as = (role: TenantContext['role'], userId: string, accountId = account): Staff => ({ accountId, userId, role });
 const asAdmin = as('admin', admin), asOther = as('owner', owner, other);
 const BRANDED = { unbranded: false, iconUrl: null };
+const UNKNOWN_SHOP = { unbranded: true, iconUrl: '/shop-icon.svg' };
 let db: pg.Client;
 
 const q = async <T = Record<string, unknown>>(sql: string, values: unknown[] = []) => (await db.query(sql, values)).rows as T[];
@@ -139,20 +140,20 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('no Bodhinox name on the sho
     expect([await stored(), await stored(other)]).toEqual([false, true]);
   });
 
-  it('gives each token its own workspace’s branding, and an unknown, revoked or expired one none', async () => {
+  it('gives each token its own workspace’s branding, and an unknown, revoked or expired one the plain title and icon', async () => {
     await allow(true); await choose(true);
     const mine = { unbranded: true, iconUrl: `/api/public/store/${handle}/media/${MEDIA}` };
     expect(await brandingForOrderToken(token(session))).toEqual(mine);
     expect(await brandingForUnsubscribeToken(unsubscribeToken(account, contact))).toEqual(mine);
     expect(await brandingForOrderToken(token(otherSession))).toEqual(BRANDED);
     expect(await brandingForUnsubscribeToken(unsubscribeToken(other, otherContact))).toEqual(BRANDED);
-    expect(await brandingForOrderToken(token(randomUUID()))).toEqual(BRANDED);
+    expect(await brandingForOrderToken(token(randomUUID()))).toEqual(UNKNOWN_SHOP);
 
     expect(await brandingForOrderToken(token(gone))).toEqual(mine);
     await q('UPDATE storefront_sessions SET revoked_at=now() WHERE id=$1', [gone]);
-    expect(await brandingForOrderToken(token(gone))).toEqual(BRANDED);
+    expect(await brandingForOrderToken(token(gone))).toEqual(UNKNOWN_SHOP);
     await q("UPDATE storefront_sessions SET revoked_at=NULL, created_at=now() - interval '2 days', expires_at=now() - interval '1 day' WHERE id=$1", [gone]);
-    expect(await brandingForOrderToken(token(gone))).toEqual(BRANDED);
+    expect(await brandingForOrderToken(token(gone))).toEqual(UNKNOWN_SHOP);
 
     // The logo of an unpublished shop does not load for the public.
     await q('UPDATE shop_storefronts SET published=false WHERE account_id=$1', [account]);

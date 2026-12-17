@@ -15,6 +15,9 @@ export interface ShopBranding { unbranded: boolean; iconUrl: string | null }
 
 export const BRANDED: ShopBranding = { unbranded: false, iconUrl: null };
 
+/** An order link that opens no shop (unknown, expired or revoked): its shop may hide the name, so nothing names Bodhinox. */
+export const UNKNOWN_SHOP: ShopBranding = { unbranded: true, iconUrl: SHOP_NEUTRAL_ICON };
+
 /**
  * What an unbranded page shows as its tab icon: the shop's logo from its own media library, else the plain icon. A logo given as
  * an outside address is never used. `logoPublic`: our media route serves the logo only of a published shop.
