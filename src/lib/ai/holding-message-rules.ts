@@ -15,13 +15,17 @@ export type HoldingMessageResult = { ok: true; value: string | null } | { ok: fa
 // C0 controls except \n (tab and \r included), DEL and C1 controls.
 const CONTROL = /[\u0000-\u0009\u000B-\u001F\u007F-\u009F]/;
 
-/** null or blank -> null (the standard message); otherwise the trimmed text, or why it is refused. */
-export function parseHoldingMessage(value: unknown): HoldingMessageResult {
+/**
+ * null or blank -> null (the standard message); otherwise the trimmed text, or why it is refused.
+ * An AI agent's own hand-over message follows the same rules with longer limits (handoff-options.ts).
+ */
+export function parseHoldingMessage(value: unknown, limits: { maxChars?: number; maxBytes?: number } = {}): HoldingMessageResult {
+  const { maxChars = HOLDING_MESSAGE_MAX_CHARS, maxBytes = HOLDING_MESSAGE_MAX_BYTES } = limits;
   if (value === null) return { ok: true, value: null };
   if (typeof value !== 'string') return { ok: false, error: 'type' };
   const text = value.replace(/\r\n/g, '\n').trim();
   if (!text) return { ok: true, value: null };
-  if ([...text].length > HOLDING_MESSAGE_MAX_CHARS || new TextEncoder().encode(text).length > HOLDING_MESSAGE_MAX_BYTES)
+  if ([...text].length > maxChars || new TextEncoder().encode(text).length > maxBytes)
     return { ok: false, error: 'too_long' };
   if (CONTROL.test(text) || text.includes('{{') || text.includes('}}')) return { ok: false, error: 'content' };
   return { ok: true, value: text };

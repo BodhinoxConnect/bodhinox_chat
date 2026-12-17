@@ -120,3 +120,20 @@ describe('/api/ai/agents/:id', () => {
     expect((await duplicate(new Request('http://local', { method: 'POST' }), params)).status).toBe(403)
   })
 })
+
+describe('hand-over choices (v1.5-c)', () => {
+  const rules = { keywords: ['refund'], handoff_message_mode: 'workspace', handoff_to: 'queue' }
+  afterEach(() => vi.unstubAllEnvs())
+  it.each([['', false], ['true', true]])('with the switch %j', async (value, on) => {
+    vi.stubEnv('AI_FALLBACK_MESSAGE_ENABLED', value)
+    h.listAgents.mockResolvedValue({ agents: [], profile_saved: false })
+    expect(await (await list()).json()).toEqual({ agents: [], profile_saved: false, fallback_available: on })
+    const saved = on ? rules : { keywords: ['refund'] }
+    h.createAgent.mockResolvedValue({ id })
+    await create(json({ name: 'A', instructions: 'B', handoff_rules: rules }))
+    expect(h.createAgent.mock.calls[0][1].handoff_rules).toEqual(saved)
+    h.updateAgent.mockResolvedValue({ id })
+    await patch(json({ handoff_rules: rules }, 'PATCH'), params)
+    expect(h.updateAgent.mock.calls[0][2].handoff_rules).toEqual(saved)
+  })
+})

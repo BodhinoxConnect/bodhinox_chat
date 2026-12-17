@@ -71,3 +71,12 @@ describe('setup wizard state', () => {
     expect(confidenceChoiceFor(Number.NaN)).toBe('answer_more')
   })
 })
+
+it('sends the hand-over choices only when the deployment offers them (v1.5-c)', () => {
+  const profile = emptyAgentProfile()
+  const draft = profileToDraft({ ...profile, handoff_rules: { ...profile.handoff_rules, handoff_message_mode: 'workspace', handoff_to: 'queue' } })
+  expect(draft.handoff).toMatchObject({ mode: 'workspace', to: 'queue' })
+  expect(Object.keys((fullDraftInput(draft) as { handoff_rules: object }).handoff_rules)).toHaveLength(5)
+  expect(draftToInput(draft, 'handoff', { fallback: true })).toMatchObject({ handoff_rules: { handoff_message_mode: 'workspace', handoff_message: null, handoff_to: 'queue' } })
+  expect(agentProfileInputSchema.safeParse(fullDraftInput(draft, { fallback: true })).success).toBe(true)
+})

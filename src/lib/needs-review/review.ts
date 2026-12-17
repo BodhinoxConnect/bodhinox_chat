@@ -210,7 +210,9 @@ export async function listNeedsReview(ctx: TenantContext, options: { kind?: Need
         contact: row.contact_id ? { id: row.contact_id, name: row.contact_name } : null,
         conversation_id: row.conversation_id,
         created_at: new Date(row.created_at).toISOString(),
-        can_send_again: row.kind === 'campaign' || (row.queueable && row.kind !== 'instagram_comment'),
+        // An AI agent's hand-over message (v1.5-c): the chat is with a person by now, so its job would send nothing.
+        can_send_again: row.kind === 'campaign'
+          || (row.queueable && row.kind !== 'instagram_comment' && !row.k.startsWith('ai-handoff:')),
       })),
       total,
       page,

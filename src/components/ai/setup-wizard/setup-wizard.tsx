@@ -16,6 +16,8 @@ import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
 import type { AgentProfile } from '@/lib/ai/agent-profile';
 import { SegmentedControl } from '@/components/ui/segmented-control';
+import { HandoffOptionsFields } from '@/components/ai/handoff-options-fields';
+import { optionsError } from '@/lib/ai/handoff-options';
 import { CONFIDENCE_CHOICES, confidenceChoiceFor, confidenceChoiceValue, type ConfidenceChoice } from '@/lib/ai/confidence-choices';
 import {
   BUSINESS_TYPE_SUGGESTIONS,
@@ -62,14 +64,18 @@ export function AgentSetupWizard({ canEdit, knowledgeSlot, onOpenKnowledge, onOp
   const [stepIndex, setStepIndex] = useState(0);
   const [saving, setSaving] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
+  // The hand-over message and "hand the chat to" can be set (the deployment's switch).
+  const [fallback, setFallback] = useState(false);
+  const [showHandoffError, setShowHandoffError] = useState(false);
 
   const load = useCallback(async () => {
     setLoadFailed(false);
     try {
       const res = await authFetch('/api/ai/agent-profile');
-      const data = (await res.json().catch(() => null)) as { saved?: boolean; profile?: AgentProfile } | null;
+      const data = (await res.json().catch(() => null)) as { saved?: boolean; profile?: AgentProfile; fallback_available?: boolean } | null;
       if (!res.ok || !data?.profile) throw new Error('load');
       setDraft(profileToDraft(data.profile));
+      setFallback(data.fallback_available === true);
       setCompletedAt(data.profile.setup_completed_at);
     } catch {
       setLoadFailed(true);
@@ -104,15 +110,23 @@ export function AgentSetupWizard({ canEdit, knowledgeSlot, onOpenKnowledge, onOp
     }
   };
 
+  /** Incomplete hand-over choices are never saved: back to that step, with the reason. */
+  const handoffIncomplete = (): boolean => {
+    if (!canEdit || !fallback || !draft || !optionsError(draft.handoff)) return false;
+    setShowHandoffError(true);
+    setStepIndex(WIZARD_STEPS.indexOf('handoff'));
+    return true;
+  };
+
   const next = async () => {
-    if (!draft) return;
-    if (await save(draftToInput(draft, step))) setStepIndex((i) => Math.min(WIZARD_STEPS.length - 1, i + 1));
+    if (!draft || (step === 'handoff' && handoffIncomplete())) return;
+    if (await save(draftToInput(draft, step, { fallback }))) setStepIndex((i) => Math.min(WIZARD_STEPS.length - 1, i + 1));
   };
 
   /** Saves everything, marks setup complete, then turns auto-reply on through the existing AI config. */
   const finish = async () => {
-    if (!draft || !canEdit) return;
-    if (!(await save({ ...fullDraftInput(draft), complete_setup: true }))) return;
+    if (!draft || !canEdit || handoffIncomplete()) return;
+    if (!(await save({ ...fullDraftInput(draft, { fallback }), complete_setup: true }))) return;
     setSaving(true);
     try {
       const res = await authFetch('/api/ai/config');
@@ -291,6 +305,10 @@ export function AgentSetupWizard({ canEdit, knowledgeSlot, onOpenKnowledge, onOp
                 value={draft.max_turns_before_handoff}
                 onChange={(e) => update('max_turns_before_handoff', Number(e.target.value))} />
             </Field>
+            {fallback && (
+              <HandoffOptionsFields idPrefix="wiz-handoff" value={draft.handoff} onChange={(v) => update('handoff', v)}
+                disabled={disabled} error={showHandoffError ? optionsError(draft.handoff) : null} showInstagramNote />
+            )}
           </div>
         )}
 

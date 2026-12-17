@@ -12,6 +12,7 @@ import { assessConfidence, noKnowledgeHandoff, type RetrievalScores } from './co
 import { recordUnanswered } from './unanswered'
 import { buildHandoffSummary, pauseConversationForStaff, type HandoffGuardReason } from './handoff'
 import { logAiEvent } from './log'
+import { aiFallbackMessageEnabled } from './fallback-flag'
 import { resolveHoldingMessage } from './holding-message'
 import { classifySensitive, hasUncoveredScript } from './safety/sensitive'
 import { guardCustomerText, isHealthWorkspace, redactChat, urlAllowlist } from './assist/guards'
@@ -84,7 +85,9 @@ interface DispatchArgs {
    *  message before answering, so a burst of short messages gets one reply. */
   waitForBurst?: boolean
   /** Told the activity-log outcome this dispatch recorded (none when it stood down before the gate). */
-  onRecorded?: (outcome: ReplyEventOutcome, reason: ReplyEventReason) => void
+  onRecorded?: (outcome: ReplyEventOutcome, reason: ReplyEventReason,
+    /** The customer got the agent's hand-over message, or may have (v1.5-c). */
+    messaged: boolean) => void
 }
 
 /** The delayed AI reply to the newest message of a burst. */
@@ -181,10 +184,12 @@ export async function dispatchInboundToAiReply(
     accountId, conversationId, contactId, inboundMessageId: inboundMessageId ?? null,
   }
   let recorded = false
+  // Set when the agent's hand-over message went out, or may have (v1.5-c).
+  let handoffMessaged = false
   const record = async (outcome: ReplyEventOutcome, reason: ReplyEventReason, extra: Partial<ReplyEventInput> = {}) => {
     if (recorded) return
     recorded = true
-    args.onRecorded?.(outcome, reason)
+    args.onRecorded?.(outcome, reason, handoffMessaged)
     await recordReplyEvent({ ...event, ...extra, outcome, reason, latencyMs: Date.now() - started })
   }
   // Why a reply was dropped after the gate: the owner answered from the phone app (switch on), or 'stale'.
@@ -373,10 +378,29 @@ export async function dispatchInboundToAiReply(
     // Routing checks every customer turn since the last reply, so a burst
     // ("<health question>", then "hello??") is still routed to staff.
     const recent = recentCustomerText(messages)
-    const handOff = (reason?: HandoffGuardReason) => pauseForHuman(
-      buildHandoffSummary({ messages, replyCount: conv.ai_reply_count ?? 0, reason }),
-      config.handoffAgentId,
-    )
+    // The agent's own choices for a hand-over (v1.5-c): undefined while the switch is off.
+    const fallback = aiFallbackMessageEnabled() ? rules : undefined
+    // `unknown`: the agent does not know the answer. Only that sends the agent's hand-over message, or a safety reason
+    // when the agent is set to. A safety hand-over always goes to the person in the AI settings (qualified staff).
+    const handOff = async (reason?: HandoffGuardReason, opts: { unknown?: boolean } = {}) => {
+      const summary = buildHandoffSummary({ messages, replyCount: conv.ai_reply_count ?? 0, reason })
+      if (!fallback) return pauseForHuman(summary, config.handoffAgentId)
+      if (opts.unknown || (reason && fallback.handoff_message_on_sensitive)) {
+        const { sendHandoffMessageOnce } = await import('./handoff-message')
+        const sent = await sendHandoffMessageOnce({
+          accountId, userId: configOwnerUserId, conversationId, contactId, inboundMessageId, rules: fallback, instagramSend,
+          stillOwned: async () => { if (!await eligible()) throw new Error('AI conversation eligibility changed before sending') },
+        })
+        handoffMessaged = sent !== 'not_sent'
+      }
+      const { resolveHandoffTarget } = await import('./handoff-target')
+      const target = reason ? config.handoffAgentId
+        : await resolveHandoffTarget({ accountId, conversationId, contactId, rules: fallback, workspaceAgentId: config.handoffAgentId })
+      // The customer was told that a person will reply, so the chat is paused even when they wrote again meanwhile.
+      // A chat a person took, paused or moved to Spam is still left alone (pauseConversationForStaff).
+      if (handoffMessaged) await pauseConversationForStaff(db, { accountId, conversationId, contactId, summary, handoffAgentId: target })
+      else await pauseForHuman(summary, target)
+    }
     // Operator handoff rules run before any model call: a keyword in the
     // customer's message, or the AI has already replied enough times.
     if (rules && matchHandoffKeyword(recent, rules)) {
@@ -492,7 +516,7 @@ export async function dispatchInboundToAiReply(
     if (noKnowledgeHandoff(rules, scored.chunks.length)) {
       await releaseAi(reservation)
       await noteUnanswered(accountId, question, conversationId, contactId)
-      await handOff()
+      await handOff(undefined, { unknown: true })
       await record('handed_off', 'no_knowledge')
       return
     }
@@ -605,8 +629,9 @@ export async function dispatchInboundToAiReply(
       // configured handoff agent — null leaves it in the shared queue —
       // and (c) leave a short internal note so whoever picks it up has
       // context. Assigning fires the `on_conversation_assigned` trigger,
-      // which notifies the agent.
-      await handOff()
+      // which notifies the agent. With the v1.5-c switch on, the agent may
+      // first send its hand-over message and choose who gets the chat.
+      await handOff(undefined, { unknown: true })
       await record('handed_off', CONFIDENCE_HANDOFF_REASON[confidence.reason])
       return
     }
@@ -835,7 +860,8 @@ function inboundJobIds(payload: Record<string, unknown>, job: string) {
  * in. What the webhook worker did after an immediate reply happens here
  * instead: an answered chat is marked as bot-owned (no first-reply clock), and
  * a chat the AI left for a person gets the away message when it is out of
- * hours (the same once-only `away_message` stage). A superseded or failed
+ * hours (the same once-only `away_message` stage), unless the agent's hand-over
+ * message went out or may have (v1.5-c): one message is enough. A superseded or failed
  * dispatch does neither: the newer message's job, or the holding message, speaks.
  * A chat from a tracked link that let the AI go first is then given to the link's person.
  */
@@ -850,7 +876,7 @@ export async function handleAutoReplyBurstJob(accountId: string, payload: Record
       inboundRowId: ids.messageId,
       routingChecked: true,
       requireHandoffOnUnavailable: payload.requireHandoffOnUnavailable === true,
-      onRecorded: (outcome, reason) => { recorded = { outcome, reason } },
+      onRecorded: (outcome, reason, messaged) => { recorded = { outcome, reason, ...(messaged ? { messaged: true as const } : {}) } },
     })
     return recorded as AiTurn
   }, assertLease).catch(routeThenRethrow(accountId, ids))
@@ -863,11 +889,12 @@ export async function handleAutoReplyBurstJob(accountId: string, payload: Record
     await applyInboundLifecycle({ ...input, text: '' })
     return
   }
+  if (result.messaged) return
   const { sendAwayMessage } = await import('@/lib/inbox/away-message')
   await runInboundStage(accountId, ids.messageId, 'away_message', () => sendAwayMessage({ ...input, userId: ids.configOwnerUserId }), assertLease)
 }
 
-type AiTurn = { outcome: ReplyEventOutcome; reason: ReplyEventReason } | null
+type AiTurn = { outcome: ReplyEventOutcome; reason: ReplyEventReason; messaged?: true } | null
 
 /**
  * The AI's turn ended without an answer: a chat whose tracked link waited for it (v1.3-k) now goes to the link's person

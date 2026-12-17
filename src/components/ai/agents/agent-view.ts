@@ -1,5 +1,7 @@
 // Pure helpers for the AI page's Agents tab (unit-tested; no React, no fetch).
 
+import { optionsError, optionsFromRules, optionsToPatch, type HandoffFallbackRules, type HandoffOptions } from '@/lib/ai/handoff-options'
+
 export const AGENT_ROLES = ['sales', 'support', 'bookings', 'orders', 'general'] as const
 export type AgentRole = (typeof AGENT_ROLES)[number]
 export const AGENT_TONES = ['friendly', 'professional', 'concise', 'enthusiastic', 'formal'] as const
@@ -19,7 +21,7 @@ export interface AgentView {
   tone: AgentTone | null
   channels: AgentChannel[]
   hours: { mode: HoursMode; from: string | null; to: string | null }
-  handoff_rules: { keywords: string[]; on_low_confidence: boolean; confidence_threshold: number; on_no_knowledge?: boolean; max_turns_before_handoff: number }
+  handoff_rules: { keywords: string[]; on_low_confidence: boolean; confidence_threshold: number; on_no_knowledge?: boolean; max_turns_before_handoff: number } & HandoffFallbackRules
   instagram_quick_replies?: string[]
   enabled: boolean
   is_default: boolean
@@ -55,6 +57,8 @@ export interface AgentForm {
   unsure: boolean
   /** Hand off when nothing in knowledge matched. */
   noKnowledge: boolean
+  /** The hand-over message and who gets the chat (v1.5-c). */
+  handoff: HandoffOptions
   mode: HoursMode
   from: string
   to: string
@@ -62,7 +66,7 @@ export interface AgentForm {
   quickReplies: string[]
 }
 
-export type AgentFormErrors = Partial<Record<'name' | 'goal' | 'channels' | 'maxTurns' | 'hours' | 'quickReplies', true>>
+export type AgentFormErrors = Partial<Record<'name' | 'goal' | 'channels' | 'maxTurns' | 'hours' | 'quickReplies' | 'handoff', true>>
 
 /** The filled slots, trimmed; null when one is too long or two are the same (ignoring case). */
 export function quickRepliesFrom(slots: readonly string[]): string[] | null {
@@ -82,6 +86,7 @@ export function formFrom(agent: AgentView | null): AgentForm {
     maxTurns: String(agent?.handoff_rules.max_turns_before_handoff ?? 6),
     unsure: agent?.handoff_rules.on_low_confidence ?? true,
     noKnowledge: agent?.handoff_rules.on_no_knowledge ?? false,
+    handoff: optionsFromRules(agent?.handoff_rules),
     mode: agent?.hours.mode ?? 'always',
     from: agent?.hours.from ?? '09:00',
     to: agent?.hours.to ?? '19:00',
@@ -93,9 +98,10 @@ export function formFrom(agent: AgentView | null): AgentForm {
  * Validates the editor and builds the request body. The default agent's
  * instructions may be empty (the workspace profile keeps its own). `channels:
  * false` (editing): the body leaves channels alone; "Where this agent answers"
- * keeps them.
+ * keeps them. `fallback`: the deployment offers the hand-over choices, so they
+ * are checked and sent; without it the body never mentions them.
  */
-export function formToBody(form: AgentForm, opts: { isDefault: boolean; takenNames: readonly string[]; channels?: boolean }):
+export function formToBody(form: AgentForm, opts: { isDefault: boolean; takenNames: readonly string[]; channels?: boolean; fallback?: boolean }):
   { ok: true; body: Record<string, unknown> } | { ok: false; errors: AgentFormErrors } {
   const errors: AgentFormErrors = {}
   const name = form.name.replace(/\s+/g, ' ').trim()
@@ -108,6 +114,7 @@ export function formToBody(form: AgentForm, opts: { isDefault: boolean; takenNam
   if (form.mode !== 'always' && (!/^\d\d:\d\d$/.test(form.from) || !/^\d\d:\d\d$/.test(form.to) || form.from >= form.to)) errors.hours = true
   const quickReplies = quickRepliesFrom(form.quickReplies)
   if (!quickReplies) errors.quickReplies = true
+  if (opts.fallback && optionsError(form.handoff)) errors.handoff = true
   if (Object.keys(errors).length) return { ok: false, errors }
   return {
     ok: true,
@@ -123,6 +130,7 @@ export function formToBody(form: AgentForm, opts: { isDefault: boolean; takenNam
         max_turns_before_handoff: turns,
         on_low_confidence: form.unsure,
         on_no_knowledge: form.noKnowledge,
+        ...(opts.fallback ? optionsToPatch(form.handoff) : {}),
       },
       instagram_quick_replies: quickReplies ?? [],
     },

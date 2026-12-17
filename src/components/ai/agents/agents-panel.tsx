@@ -44,6 +44,8 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
   const t = useTranslations('AiStudio');
   const [agents, setAgents] = useState<AgentView[] | null>(null);
   const [failed, setFailed] = useState(false);
+  // The hand-over message and "hand the chat to" can be set (the deployment's switch).
+  const [fallbackAvailable, setFallbackAvailable] = useState(false);
   const [filter, setFilter] = useState<AgentFilter>('all');
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<{ agent: AgentView | null; key: string } | null>(null);
@@ -60,6 +62,7 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error();
       setAgents(data.agents ?? []);
+      setFallbackAvailable(data.fallback_available === true);
     } catch {
       setFailed(true);
     }
@@ -265,7 +268,7 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
       {testing && <AgentTestPanel key={testing.id} agent={testing} onClose={() => setTestingId(null)} />}
 
       {editing && (
-        <AgentDialog key={editing.key} open agent={editing.agent} takenNames={agents.map((a) => a.name)}
+        <AgentDialog key={editing.key} open agent={editing.agent} takenNames={agents.map((a) => a.name)} fallbackAvailable={fallbackAvailable}
           onChannelsChange={channels.update} onOpenSetup={onOpenSetup}
           onOpenChange={(open) => { if (!open) setEditing(null); }}
           onSaved={(agent, created) => {

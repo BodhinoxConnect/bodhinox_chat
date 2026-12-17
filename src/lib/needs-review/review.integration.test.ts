@@ -123,6 +123,11 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('needs review on PostgreSQL'
     expect((await db.query('SELECT 1 FROM jobs WHERE dedupe_key=$1', [`needs-review:${item.id}`])).rows).toEqual([]);
   });
 
+  it('never offers an AI hand-over message again: its job would send nothing (v1.5-c)', async () => {
+    const item = await intent(accountA, `ai-handoff:wamid.${randomUUID()}`, { job: { status: 'done' } });
+    expect((await listNeedsReview(asA)).items.find((i) => i.id === item.id)).toMatchObject({ can_send_again: false });
+  });
+
   it('send_again clicked twice at once queues its job once, and the job then sends exactly once', async () => {
     const orderA = await order(accountA, contactA);
     const key = `order:${orderA}:delivered`;

@@ -25757,5 +25757,36 @@
         "whatsapp_unavailable": "Os códigos pelo WhatsApp não estão disponíveis agora. Use outro método."
       }
     }
+  },
+  "AiHandoffOptions": {
+    "title": "Quando o agente transfere o chat",
+    "messageLabel": "Mensagem para o cliente",
+    "messageHint": "Enviada uma vez, antes de o chat ir para uma pessoa, quando o agente não sabe a resposta ou o cliente pede para falar com uma pessoa.",
+    "modeNone": "Nenhuma",
+    "modeWorkspace": "Mensagem de espera",
+    "modeWorkspaceHint": "Usa a mensagem de espera de IA > Comportamento.",
+    "modeCustom": "Mensagem própria",
+    "customLabel": "Mensagem própria",
+    "customPlaceholder": "Obrigado pela pergunta. Um colega vai responder aqui em breve.",
+    "counter": "{count}/{max}",
+    "onSensitive": "Enviar também quando a IA para por segurança",
+    "onSensitiveHint": "Por exemplo, após uma pergunta de saúde ou quando uma verificação de segurança reteve a resposta.",
+    "toLabel": "Transferir o chat para",
+    "toHint": "Se essa pessoa não puder atender o chat, ele vai para a pessoa das configurações de IA ou para a fila da equipe. Transferências por segurança sempre vão para a pessoa das configurações de IA.",
+    "toDefault": "Igual às configurações de IA",
+    "toPerson": "Uma pessoa",
+    "toQueue": "Fila da equipe",
+    "toLastHandler": "Última pessoa que atendeu este cliente",
+    "toLastHandlerHint": "A última pessoa que respondeu a este cliente ou ficou com o chat, se puder atender agora.",
+    "personLabel": "Pessoa",
+    "personPlaceholder": "Escolha uma pessoa",
+    "formerMember": "Ex-membro",
+    "instagramTooLong": "Longa demais para o Instagram. Lá os clientes recebem a mensagem de espera.",
+    "errors": {
+      "message_empty": "Escreva a mensagem ou escolha outra opção.",
+      "message_too_long": "Use até {max} caracteres.",
+      "message_content": "Remova marcadores como '{{'name'}}' e caracteres incomuns.",
+      "person_missing": "Escolha uma pessoa."
+    }
   }
 }

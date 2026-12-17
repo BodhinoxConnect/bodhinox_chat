@@ -143,3 +143,28 @@ describe('draftFromSentence', () => {
     expect(draftFromSentence('   ')).toBeNull()
   })
 })
+
+describe('hand-over choices (v1.5-c)', () => {
+  const PERSON = '33333333-3333-4333-8333-333333333333'
+  const agent = view({ handoff_rules: { keywords: [], on_low_confidence: true, confidence_threshold: 0.5, max_turns_before_handoff: 6,
+    handoff_message_mode: 'custom', handoff_message: 'Hi', handoff_to: 'person', handoff_user_id: PERSON } })
+  const opts = { isDefault: false, takenNames: [] }
+
+  it('are sent only when the deployment offers them', () => {
+    const rules = (fallback?: boolean) => {
+      const built = formToBody(formFrom(agent), { ...opts, fallback })
+      return built.ok ? Object.keys(built.body.handoff_rules as object) : []
+    }
+    expect(rules()).toEqual(['keywords', 'max_turns_before_handoff', 'on_low_confidence', 'on_no_knowledge'])
+    expect(rules(true)).toHaveLength(9)
+    expect(formToBody(formFrom(agent), { ...opts, fallback: true }))
+      .toMatchObject({ body: { handoff_rules: { handoff_message_mode: 'custom', handoff_message: 'Hi', handoff_to: 'person', handoff_user_id: PERSON } } })
+  })
+
+  it('an incomplete choice blocks saving only when they are shown', () => {
+    const form = formFrom(agent)
+    const broken = { ...form, handoff: { ...form.handoff, message: ' ' } }
+    expect(formToBody(broken, { ...opts, fallback: true })).toEqual({ ok: false, errors: { handoff: true } })
+    expect(formToBody(broken, opts).ok).toBe(true)
+  })
+})

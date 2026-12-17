@@ -2,7 +2,8 @@
 //   first visit creates the default agent (the original single agent). Admins also get each
 //   agent's last-30-day numbers from the AI activity log.
 //   200 { agents: [{ id, name, role, instructions, tone, channels, hours: { mode, from, to },
-//         handoff_rules, enabled, is_default, position, stats: { handled, solved } | null }], profile_saved }
+//         handoff_rules, enabled, is_default, position, stats: { handled, solved } | null }], profile_saved,
+//         fallback_available (the hand-over message and "hand the chat to" can be set: AI_FALLBACK_MESSAGE_ENABLED) }
 // POST /api/ai/agents — add an agent, switched off (admin, rate limited, audited 'ai.agent_created').
 //   { name, instructions, role?, tone?, channels?, hours?, handoff_rules?, enabled? }
 //   201 { agent }; 400 invalid; 409 name taken or 20 agents already.
@@ -14,11 +15,12 @@ import { tenantOf } from '@/lib/audience/http'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { createAgent, listAgents, parseAgentInput } from '@/lib/ai/agents'
 import { agentErrorResponse, NO_STORE } from '@/lib/ai/agents-http'
+import { aiFallbackMessageEnabled } from '@/lib/ai/fallback-flag'
 
 export async function GET() {
   try {
     const ctx = await requireRole('viewer')
-    return NextResponse.json(await listAgents(tenantOf(ctx)), { headers: NO_STORE })
+    return NextResponse.json({ ...await listAgents(tenantOf(ctx)), fallback_available: aiFallbackMessageEnabled() }, { headers: NO_STORE })
   } catch (error) {
     return agentErrorResponse(error)
   }
