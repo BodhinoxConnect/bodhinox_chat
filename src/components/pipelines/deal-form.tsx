@@ -10,13 +10,15 @@
  * reopen stay one click; delete asks first.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useFormatter } from "next-intl";
 import { createClient } from "@/lib/data/client";
 import { authFetch } from "@/lib/auth/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useCan } from "@/hooks/use-can";
+import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
+import { LeadTasks } from "@/components/tasks/lead-tasks";
 import { CURRENCIES } from "@/lib/currency";
 import { searchContacts, type ContactOption } from "@/lib/contacts/contact-search";
 import type {
@@ -133,6 +135,10 @@ export function DealForm({
   const { accountId, defaultCurrency, user } = useAuth();
   const canWrite = useCan("send-messages");
   const isAdmin = useCan("edit-settings");
+  const tasksOn = useWorkspaceChannels().data?.tasks === true;
+  // The open tasks listed here; the card's badge is refreshed on close only, so unsaved fields are never reset.
+  const openTasks = useRef<number | null>(null);
+  const countTasks = useCallback((count: number | null) => { openTasks.current = count; }, []);
 
   const [title, setTitle] = useState("");
   const [value, setValue] = useState("");
@@ -450,8 +456,15 @@ export function DealForm({
 
   const readOnly = !canWrite;
 
+  function handleOpenChange(next: boolean) {
+    const tasksChanged = !next && !!deal && openTasks.current !== null && openTasks.current !== (deal.open_tasks ?? 0);
+    openTasks.current = null;
+    onOpenChange(next);
+    if (tasksChanged) onSaved();
+  }
+
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet open={open} onOpenChange={handleOpenChange}>
       <SheetContent
         side="right"
         size="lg"
@@ -719,6 +732,13 @@ export function DealForm({
                     </div>
                   </div>
                 )}
+              </section>
+            )}
+
+            {deal && tasksOn && (
+              <section className="space-y-2" aria-labelledby="deal-tasks">
+                <h3 id="deal-tasks" className={labelClass}>{t("tasks")}</h3>
+                <LeadTasks key={deal.id} filter={{ dealId: deal.id }} link={{ deal_id: deal.id }} canWrite={canWrite} onCount={countTasks} />
               </section>
             )}
           </div>

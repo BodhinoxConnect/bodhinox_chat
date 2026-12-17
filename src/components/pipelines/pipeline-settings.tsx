@@ -29,6 +29,8 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { OptionSelect } from "@/components/ui/option-select";
+import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
 import {
   Trash2,
   Plus,
@@ -49,6 +51,9 @@ const STAGE_COLORS = [
   "#14b8a6",
   "#06b6d4",
 ];
+
+/** v1.3-i: days before the close date a deal's owner is reminded ("" = off). The database allows 0 to 30. */
+const CLOSING_REMINDER_DAYS = ["", "0", "1", "3", "7"];
 
 interface PipelineSettingsProps {
   open: boolean;
@@ -71,8 +76,10 @@ export function PipelineSettings({
 }: PipelineSettingsProps) {
   const t = useTranslations("Pipelines.settings");
   const db = createClient();
+  const tasksOn = useWorkspaceChannels().data?.tasks === true;
 
   const [name, setName] = useState(pipeline.name);
+  const [closingDays, setClosingDays] = useState(String(pipeline.closing_reminder_days ?? ""));
   const [localStages, setLocalStages] = useState<PipelineStage[]>(stages);
   const [newStageName, setNewStageName] = useState("");
   const [newStageColor, setNewStageColor] = useState(STAGE_COLORS[0]);
@@ -85,6 +92,7 @@ export function PipelineSettings({
   useEffect(() => {
     if (!open) return;
     setName(pipeline.name);
+    setClosingDays(String(pipeline.closing_reminder_days ?? ""));
     setLocalStages([...stages].sort((a, b) => a.position - b.position));
     setShowDeleteConfirm(false);
   }, [open, pipeline, stages]);
@@ -120,7 +128,7 @@ export function PipelineSettings({
     const [renameRes, stagesRes] = await Promise.all([
       db
         .from("pipelines")
-        .update({ name: name.trim() })
+        .update({ name: name.trim(), ...(tasksOn ? { closing_reminder_days: closingDays === "" ? null : Number(closingDays) } : {}) })
         .eq("id", pipeline.id),
       db.from("pipeline_stages").upsert(stageRows, { onConflict: "id" }),
     ]);
@@ -290,6 +298,23 @@ export function PipelineSettings({
                   </Button>
                 </div>
               </div>
+
+              {tasksOn && (
+                <div className="grid gap-2">
+                  <Label htmlFor="pipeline-closing-reminder" className="text-muted-foreground">{t("closingReminder.label")}</Label>
+                  <OptionSelect
+                    id="pipeline-closing-reminder"
+                    aria-label={t("closingReminder.label")}
+                    value={closingDays}
+                    onValueChange={setClosingDays}
+                    options={[...new Set([...CLOSING_REMINDER_DAYS, closingDays])].map((value) => ({
+                      value,
+                      label: value === "" ? t("closingReminder.off") : value === "0" ? t("closingReminder.sameDay") : t("closingReminder.days", { count: Number(value) }),
+                    }))}
+                  />
+                  <p className="text-xs text-muted-foreground">{t("closingReminder.help")}</p>
+                </div>
+              )}
 
               <Button
                 variant="outline"

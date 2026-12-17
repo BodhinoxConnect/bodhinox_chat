@@ -122,6 +122,9 @@ export async function scheduleWork() {
   // v1.3-h: due task reminders, one job per workspace (returns 0 without a query while its switch is off).
   await import('@/lib/tasks/reminders').then((m) => m.scheduleTaskReminders())
     .catch(() => console.error('[worker] task reminder scheduling failed'));
+  // v1.3-i: deals closing soon, once a day per workspace (returns 0 without a query while its switch is off).
+  await import('@/lib/tasks/deal-closing').then((m) => m.scheduleDealClosingReminders())
+    .catch(() => console.error('[worker] deal closing scheduling failed'));
   // Notification email digests every 30 minutes per workspace; nothing while SMTP is not configured.
   await scheduleNotificationDigests().catch(() => console.error('[worker] notification digest scheduling failed'));
   // Browser push wake-ups every 30 seconds per workspace; nothing while VAPID keys are not configured.
@@ -562,6 +565,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'tasks.reminders_due')
       // v1.3-h: each due reminder is stamped and notified in one transaction.
       await (await import('@/lib/tasks/reminders')).runTaskReminders(accountId);
+    else if (job.type === 'deals.closing_reminders')
+      // v1.3-i: one task per deal and close date (unique index); tasks.reminders_due notifies.
+      await (await import('@/lib/tasks/deal-closing')).runDealClosingReminders(accountId);
     else if (isInboxJob(job.type))
       // SLA breach alerts, auto-resolve, unanswered-conversation reassignment and the one
       // reminder about an AI handoff nobody took (inbox.handoff_reminder, v1.1-d).

@@ -5,12 +5,14 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link';
 import { useNow, useTranslations } from 'next-intl';
 import { useFormatter } from '@/lib/format/use-formatter';
-import { ArrowUp, Clock, RefreshCw, Copy, Check, ChevronRight, IdCard, Pencil, Plus, StickyNote, Tag, UserRound, Workflow } from 'lucide-react';
+import { ArrowUp, Clock, RefreshCw, Copy, Check, ChevronRight, IdCard, ListChecks, Pencil, Plus, StickyNote, Tag, UserRound, Workflow } from 'lucide-react';
 import { PanelIcon } from '@/components/inbox/panel-icon';
 import { BotPauseControl } from '@/components/inbox/bot-pause-control';
 import { KhagaSection } from '@/components/inbox/khaga-section';
 import { useAssistAvailability } from '@/components/inbox/ai-assist/use-ai-assist';
 import { useAuth } from '@/hooks/use-auth';
+import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
+import { LeadTasks } from '@/components/tasks/lead-tasks';
 import { createClient } from '@/lib/data/client';
 import { addContactTag, deleteContactTag } from '@/lib/contacts/tag-api';
 import {
@@ -119,6 +121,9 @@ export function ContactSidebar({
   const [notesOpen, setNotesOpen] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
+  // v1.3-i: the contact's open tasks (hidden while tasks on leads are off).
+  const tasksOn = useWorkspaceChannels().data?.tasks === true;
+  const [openTasks, setOpenTasks] = useState<number | null>(null);
   const [pickingTags, setPickingTags] = useState(false);
   /** Details shows only fields with a value until this is on. */
   const [showAllFields, setShowAllFields] = useState(false);
@@ -753,6 +758,20 @@ export function ContactSidebar({
                   )}
                 </div>
               </details>
+              {tasksOn && (
+                <>
+                  <div aria-hidden className="studio-panel-gap" />
+                  <details data-panel-section="tasks" data-support-area="inbox.contact-sidebar.tasks">
+                    <summary className={summaryClass}>
+                      <PanelIcon icon={ListChecks} tone="blue" />
+                      <h3>{t('tasks')}</h3>
+                      {!!openTasks && <span className={countClass}>{openTasks}</span>}
+                    </summary>
+                    <LeadTasks key={contact.id} filter={{ contactId: contact.id }} canWrite={canSendMessages} onCount={setOpenTasks}
+                      link={conversationId ? { conversation_id: conversationId } : { contact_id: contact.id }} />
+                  </details>
+                </>
+              )}
               <div aria-hidden className="studio-panel-gap" />
               {summary ? (
                 <SidebarCommerce

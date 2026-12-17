@@ -788,7 +788,8 @@
       "reactWith": "Mit {emoji} reagieren",
       "nothingToCopy": "Nichts zu kopieren",
       "copied": "Kopiert",
-      "copyFailed": "Kopieren fehlgeschlagen"
+      "copyFailed": "Kopieren fehlgeschlagen",
+      "createTask": "Aufgabe erstellen"
     },
     "replyQuote": {
       "photo": "[Foto]",
@@ -901,7 +902,8 @@
       "noPayments": "Keine Zahlungen",
       "seeAll": "Alle {count} ansehen",
       "orderRef": "Bestellung {ref}",
-      "whatsappUsername": "WhatsApp-Nutzername"
+      "whatsappUsername": "WhatsApp-Nutzername",
+      "tasks": "Aufgaben"
     },
     "aiBanner": {
       "pausedTitle": "Der KI-Assistent ist hier pausiert",

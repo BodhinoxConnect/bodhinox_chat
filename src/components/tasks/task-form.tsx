@@ -44,9 +44,14 @@ export function taskFailureKey(failure: ApiFailure): 'gone' | 'readOnly' | 'tooM
   return 'failed';
 }
 
-export function TaskForm({ task, members, timeZone, onClose, onSaved }: {
+/** What a new task is about; the server checks every link and that the member can see the chat. */
+export interface TaskLink { contact_id?: string; deal_id?: string; conversation_id?: string; message_id?: string }
+
+export function TaskForm({ task, link, members, timeZone, onClose, onSaved }: {
   /** The task to edit, or null for a new one. */
   task: LeadTaskDto | null;
+  /** Sent with a new task only. */
+  link?: TaskLink;
   members: MemberOption[];
   timeZone: string;
   onClose: () => void;
@@ -71,6 +76,7 @@ export function TaskForm({ task, members, timeZone, onClose, onSaved }: {
     // Only what changed: an untouched reminder keeps its exact time and is not sent again.
     const remindChanged = remindDay !== (reminder?.date ?? '') || (!!remindDay && remindTime !== reminder?.hhmm);
     const body = {
+      ...(task ? {} : link),
       title: title.trim(),
       note: note.trim() || null,
       assigned_to: assignee || null,

@@ -788,7 +788,8 @@
       "reactWith": "Reaccionar con {emoji}",
       "nothingToCopy": "Nada que copiar",
       "copied": "Copiado",
-      "copyFailed": "Error al copiar"
+      "copyFailed": "Error al copiar",
+      "createTask": "Crear tarea"
     },
     "replyQuote": {
       "photo": "[Foto]",
@@ -901,7 +902,8 @@
       "noPayments": "Sin pagos",
       "seeAll": "Ver los {count}",
       "orderRef": "Pedido {ref}",
-      "whatsappUsername": "Nombre de usuario de WhatsApp"
+      "whatsappUsername": "Nombre de usuario de WhatsApp",
+      "tasks": "Tareas"
     },
     "aiBanner": {
       "pausedTitle": "El asistente de IA está en pausa aquí",
@@ -2475,7 +2477,8 @@
     "card": {
       "noContact": "Sin contacto",
       "won": "Ganado",
-      "lost": "Perdido"
+      "lost": "Perdido",
+      "openTasks": "{count, plural, one {# tarea abierta} other {# tareas abiertas}}"
     },
     "form": {
       "editDeal": "Editar lead",
@@ -2517,7 +2520,8 @@
       "toastMarkedLost": "Marcado como perdido",
       "toastReopened": "Lead reabierto",
       "toastFailedDelete": "Error al eliminar el lead",
-      "toastDeleted": "Lead eliminado"
+      "toastDeleted": "Lead eliminado",
+      "tasks": "Tareas"
     },
     "settings": {
       "managePipeline": "Administrar pipeline",
@@ -2543,7 +2547,14 @@
       "toastFailedDeletePipeline": "Error al eliminar el pipeline",
       "toastDeleted": "Pipeline eliminado",
       "pickColor": "Elegir el color {color}",
-      "removeStage": "Quitar etapa"
+      "removeStage": "Quitar etapa",
+      "closingReminder": {
+        "label": "Recordatorio de fecha de cierre",
+        "help": "Crea una tarea y avisa al responsable del lead a las 09:00, hora del espacio de trabajo, una vez por fecha de cierre.",
+        "off": "Desactivado",
+        "sameDay": "El mismo día",
+        "days": "{count, plural, one {# día antes} other {# días antes}}"
+      }
     },
     "analytics": {
       "totalDeals": "Total de leads",
@@ -24872,6 +24883,11 @@
     },
     "notification": {
       "title": "Recordatorio de tarea"
-    }
+    },
+    "created": "Tarea creada",
+    "openCount": "{count, plural, one {# tarea abierta} other {# tareas abiertas}}",
+    "addHere": "Añadir tarea",
+    "emptyHere": "No hay tareas abiertas.",
+    "viewAll": "Todas las tareas"
   }
 }

@@ -1780,6 +1780,14 @@
           "onDelete": "CASCADE"
         },
         "definition": "account_id UUID NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid "
+      },
+      {
+        "name": "closing_reminder_days",
+        "type": "smallint",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "closing_reminder_days SMALLINT"
       }
     ],
     "pipeline_stages": [
@@ -11748,6 +11756,14 @@
         "default": "false",
         "reference": null,
         "definition": "about_chat boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "closing_date",
+        "type": "date",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "closing_date DATE"
       }
     ],
     "commerce_settings": [

@@ -788,7 +788,8 @@
       "reactWith": "React with {emoji}",
       "nothingToCopy": "Nothing to copy",
       "copied": "Copied",
-      "copyFailed": "Copy failed"
+      "copyFailed": "Copy failed",
+      "createTask": "Create task"
     },
     "replyQuote": {
       "photo": "[Photo]",
@@ -901,7 +902,8 @@
       "noPayments": "No payments",
       "seeAll": "See all {count}",
       "orderRef": "Order {ref}",
-      "whatsappUsername": "WhatsApp username"
+      "whatsappUsername": "WhatsApp username",
+      "tasks": "Tasks"
     },
     "aiBanner": {
       "pausedTitle": "AI assistant is paused here",
@@ -2475,7 +2477,8 @@
     "card": {
       "noContact": "No contact",
       "won": "Won",
-      "lost": "Lost"
+      "lost": "Lost",
+      "openTasks": "{count, plural, one {# open task} other {# open tasks}}"
     },
     "form": {
       "editDeal": "Edit lead",
@@ -2517,7 +2520,8 @@
       "toastMarkedLost": "Marked as lost",
       "toastReopened": "Lead reopened",
       "toastFailedDelete": "Failed to delete lead",
-      "toastDeleted": "Lead deleted"
+      "toastDeleted": "Lead deleted",
+      "tasks": "Tasks"
     },
     "settings": {
       "managePipeline": "Manage Pipeline",
@@ -2543,7 +2547,14 @@
       "toastFailedDeletePipeline": "Failed to delete pipeline",
       "toastDeleted": "Pipeline deleted",
       "pickColor": "Pick color {color}",
-      "removeStage": "Remove stage"
+      "removeStage": "Remove stage",
+      "closingReminder": {
+        "label": "Close date reminder",
+        "help": "Creates a task and reminds the lead owner at 09:00 workspace time, once per close date.",
+        "off": "Off",
+        "sameDay": "On the day",
+        "days": "{count, plural, one {# day before} other {# days before}}"
+      }
     },
     "analytics": {
       "totalDeals": "Total Leads",
@@ -24872,6 +24883,11 @@
     },
     "notification": {
       "title": "Task reminder"
-    }
+    },
+    "created": "Task created",
+    "openCount": "{count, plural, one {# open task} other {# open tasks}}",
+    "addHere": "Add task",
+    "emptyHere": "No open tasks.",
+    "viewAll": "All tasks"
   }
 }

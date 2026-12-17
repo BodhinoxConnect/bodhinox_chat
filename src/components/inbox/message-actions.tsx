@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { CornerUpLeft, Copy, SmilePlus } from "lucide-react";
+import { CornerUpLeft, Copy, ListTodo, SmilePlus } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import {
@@ -23,6 +23,8 @@ interface MessageActionsProps {
   onReply?: () => void;
   /** Omitted: no react button (website chat has no reactions, v1.2-w3). */
   onReact?: (emoji: string) => void;
+  /** Omitted while tasks on leads are off or the member cannot write (v1.3-i). Never given the message's text. */
+  onCreateTask?: () => void;
   children: ReactNode;
   /** The reactions this channel accepts (Instagram: the heart only). */
   emojis?: readonly string[];
@@ -37,6 +39,7 @@ export function MessageActions({
   message,
   onReply,
   onReact,
+  onCreateTask,
   children,
   emojis = QUICK_EMOJIS,
 }: MessageActionsProps) {
@@ -124,8 +127,13 @@ export function MessageActions({
       <Copy className="size-3.5" />
     </button>
   );
-  // Reply sits nearest the bubble, then react, then copy.
-  const buttons = [replyButton, reactButton, copyButton];
+  const taskButton = onCreateTask ? (
+    <button key="task" type="button" onClick={() => { setTouchOpen(false); onCreateTask(); }} className={"grid size-7 shrink-0 place-items-center rounded-full bg-black/[0.07] text-muted-foreground transition-[background-color,color,transform] duration-150 hover:bg-black/[0.12] hover:text-foreground active:scale-90 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 dark:bg-white/10 dark:hover:bg-white/15 pointer-coarse:size-9"} aria-label={t("createTask")} title={t("createTask")}>
+      <ListTodo className="size-3.5" />
+    </button>
+  ) : null;
+  // Reply sits nearest the bubble, then react, then copy, then create task.
+  const buttons = [replyButton, reactButton, copyButton, taskButton];
 
   return (
     <div

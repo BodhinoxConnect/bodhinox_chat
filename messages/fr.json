@@ -788,7 +788,8 @@
       "reactWith": "Réagir avec {emoji}",
       "nothingToCopy": "Rien à copier",
       "copied": "Copié",
-      "copyFailed": "Échec de la copie"
+      "copyFailed": "Échec de la copie",
+      "createTask": "Créer une tâche"
     },
     "replyQuote": {
       "photo": "[Photo]",
@@ -901,7 +902,8 @@
       "noPayments": "Aucun paiement",
       "seeAll": "Voir les {count}",
       "orderRef": "Commande {ref}",
-      "whatsappUsername": "Nom d’utilisateur WhatsApp"
+      "whatsappUsername": "Nom d’utilisateur WhatsApp",
+      "tasks": "Tâches"
     },
     "aiBanner": {
       "pausedTitle": "L’assistant IA est suspendu ici",

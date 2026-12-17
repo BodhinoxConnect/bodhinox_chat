@@ -149,6 +149,14 @@ export async function listLeadTasks(tx: TenantTransaction, accountId: string, fi
   return rows.map((row) => ({ ...row, contact_name: nameOnly(row.contact_name), deal_title: nameOnly(row.deal_title) }));
 }
 
+/** Open tasks per deal that this member can see, in one query. A deal without any has no entry. */
+export async function openTaskCountsByDeal(tx: TenantTransaction, accountId: string, dealIds: string[]): Promise<Map<string, number>> {
+  if (!dealIds.length) return new Map();
+  const rows = await tx.$queryRawUnsafe<{ deal_id: string; open: number }[]>(`SELECT tasks.deal_id::text AS deal_id, count(*)::int AS open
+    FROM tasks WHERE tasks.account_id=$1::uuid AND tasks.status='open' AND tasks.deal_id=ANY($2::uuid[]) AND ${VISIBLE} GROUP BY 1`, accountId, dealIds);
+  return new Map(rows.map((row) => [row.deal_id, row.open]));
+}
+
 /**
  * What a new lead task is about, checked in this workspace. A message brings its chat and a chat its customer; a chat
  * the member cannot see is refused exactly like one that does not exist. A deal of another customer is refused.
