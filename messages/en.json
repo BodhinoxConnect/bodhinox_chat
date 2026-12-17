@@ -3507,7 +3507,7 @@
       "deleteError": "Couldn't delete flow.",
       "emptyTitle": "No flows yet",
       "emptyDesc": "Build your first conversation — a welcome menu, an order lookup, an FAQ bot. Customers tap buttons; the bot routes them to the right answer (or the right agent).",
-      "createFirst": "Create your first flow",
+      "createFirst": "Add your first automation",
       "createTitle": "Add automation",
       "createDesc": "Choose the channel, then start from a template or from scratch.",
       "startTemplate": "Start from a template",
@@ -23127,21 +23127,18 @@
     "pages": {
       "flow": {
         "search": "Search automations",
-        "title": "My Automations",
-        "subtitle": "Flows for WhatsApp and Instagram. Each one starts from a trigger.",
-        "new": "New automation"
+        "title": "Automations",
+        "subtitle": "Flows for WhatsApp and Instagram. Each one starts from a trigger."
       },
       "rule": {
         "search": "Search rules",
         "title": "Rules",
-        "subtitle": "When something happens, do these actions.",
-        "new": "New rule"
+        "subtitle": "When something happens, do these actions."
       },
       "sequence": {
         "search": "Search sequences",
         "title": "Sequences",
-        "subtitle": "Messages sent over days to people who subscribe.",
-        "new": "New sequence"
+        "subtitle": "Messages sent over days to people who subscribe."
       }
     },
     "trash": "Trash",
@@ -23160,7 +23157,8 @@
     "listView": "List view",
     "gridView": "Grid view",
     "convertedDropped": "Left out because {channel} doesn't have them: {triggers}.",
-    "convertedBlocking": "{count, plural, one {# step needs} other {# steps need}} replacing before it can go live."
+    "convertedBlocking": "{count, plural, one {# step needs} other {# steps need}} replacing before it can go live.",
+    "filters": "Filters"
   },
   "Campaigns": {
     "title": "Campaigns",
@@ -25327,8 +25325,8 @@
     "switchFailed": "Could not open that workspace. Try again."
   },
   "AutomationBasics": {
-    "title": "Basic",
-    "description": "Always-on replies for each of your channels.",
+    "title": "Always-on replies",
+    "description": "Replies each channel sends by itself, all day, every day.",
     "on": "On",
     "off": "Off",
     "alwaysOn": "Always on",
@@ -25669,7 +25667,7 @@
     "clashes": "Clashes",
     "title": "Keywords",
     "subtitle": "Every word that starts an automation, on both channels.",
-    "new": "New keyword",
+    "new": "Add keyword",
     "search": "Search keywords",
     "allChannels": "All",
     "clashFilter": "{count, plural, one {# clash} other {# clashes}}",
@@ -25705,13 +25703,13 @@
     "startsRule": "{name} (rule)",
     "live": "Live",
     "off": "Off",
-    "newTitle": "New keyword",
+    "newTitle": "Add keyword",
     "newDesc": "We'll make an automation that starts when someone sends this word. Then add what it replies.",
     "keywordPlaceholder": "PRICE",
     "keywordRequired": "Type a word.",
     "channel": "Channel",
     "cancel": "Cancel",
-    "create": "Create",
+    "create": "Add",
     "createError": "Couldn't create the keyword.",
     "rulePill": "Rule"
   },

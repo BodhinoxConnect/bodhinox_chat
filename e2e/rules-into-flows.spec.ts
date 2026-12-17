@@ -29,7 +29,7 @@ test.describe('Rules into Flows in the flow builder with AUTOMATION_RULES_INTO_F
   test('the trigger picker offers none of the seven new triggers', async ({ page }) => {
     await login(page, fixtures().users.agent);
     await page.goto('/flows');
-    await page.getByRole('button', { name: 'New automation' }).first().click();
+    await page.getByRole('button', { name: 'Add automation' }).first().click();
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('button', { name: /Start from scratch/ }).click();
     await dialog.getByPlaceholder('e.g. Welcome menu').fill(`Rules picker ${fixtures().runId}`);

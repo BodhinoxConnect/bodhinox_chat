@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { FlowList } from '@/components/flows/flow-list';
 import { AUTOMATION_RULES_PATH, AUTOMATION_SEQUENCES_PATH } from '@/components/layout/sections';
 
-// Automation › My Automations: every channel's flows in one list, as ManyChat lays it out.
+// Automation › Automations: every channel's flows in one list, as ManyChat lays it out.
 // Rules and sequences have their own tabs; an old ?kind= link opens the right one.
 export default async function AutomationPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;

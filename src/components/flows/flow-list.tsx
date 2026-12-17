@@ -1,7 +1,7 @@
 "use client";
 import { authFetch } from "@/lib/auth/client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
@@ -30,6 +30,7 @@ import {
   FileText,
   PenLine,
   X,
+  SlidersHorizontal,
 } from "lucide-react";
 
 import { useFormatter, useNow, useTranslations } from "next-intl";
@@ -62,6 +63,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { TemplateSummary } from "@/components/flows/template-gallery";
 import type { AccountMember, Channel } from "@/types";
 import { cn } from "@/lib/utils";
@@ -114,9 +116,9 @@ import { numberLabel, useWhatsAppNumbers } from "@/components/settings/numbers/u
 
 /**
  * Automation: flows, rules and sequences in one list (`channel="all"`,
- * /automation), with a search box, channel chips, a status filter and a
- * trigger filter grouped by channel (a ?kind= link narrows it to one kind,
- * shown as a chip that clears it). Each row shows what starts it as a
+ * /automation), with a search box and one Filters panel (channel, status,
+ * folder and a trigger filter grouped by channel); what is picked shows as
+ * removable chips under the bar (a ?kind= link narrows it to one kind too). Each row shows what starts it as a
  * sentence with chips, a status pill, runs, click-through rate (flows only:
  * the API returns it for flows), when it changed and a Live switch:
  * turning it on publishes a flow, activates a rule or resumes a sequence,
@@ -178,7 +180,11 @@ const isKindTab = (value: string | null): value is KindTab => !!value && (KIND_T
  * `kind` makes the list one of Automation's tabs (ManyChat's layout): My Automations lists flows,
  * Sequences and Rules their own kind. Without it the list holds every kind.
  */
-export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: AutomationKind }) {
+export function FlowList({ channel, kind, aside }: {
+  channel: Channel | "all"; kind?: AutomationKind;
+  /** A card shown above the list (the Rules tab's sample lead routing); hidden while the rules-moving banner shows: one banner at a time. */
+  aside?: ReactNode;
+}) {
   const router = useRouter();
   const unified = channel === "all";
   const { data: channelData } = useWorkspaceChannels();
@@ -789,6 +795,29 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
       selected: inTrash, onPick: () => setStatusFilter("archived"),
     }] : []),
   ];
+  // Filters panel: what is picked, as removable chips. Channel and folder are also the rail's (desktop), so their chips show below xl only.
+  const pickedTrigger = triggerChoices.find((choice) => choice.value === triggerFilter);
+  const pickedChips: Array<{ key: string; label: string; clear: () => void; testId?: string; railToo?: boolean }> = [
+    ...(!kind && kindTab !== "all" ? [{ key: "kind", label: kindLabel(kindTab), clear: () => setKindTab("all"), testId: "kind-filter" }] : []),
+    ...(channelFilter !== "all" ? [{ key: "channel", label: tChannelName(channelFilter), clear: () => { setChannelFilter("all"); setFolderFilter("all"); setTriggerFilter("all"); }, railToo: true }] : []),
+    ...(foldersOn && folderFilter !== "all" ? [{
+      key: "folder", label: folderFilter === "none" ? tFolders("noFolder") : folderName.get(folderFilter) ?? tFolders("filterLabel"),
+      clear: () => setFolderFilter("all"), railToo: true,
+    }] : []),
+    ...(!inTrash && statusFilter !== "all" ? [{ key: "status", label: statusLabel(statusFilter), clear: () => setStatusFilter("all") }] : []),
+    ...(pickedTrigger ? [{ key: "trigger", label: triggerKeyLabel(pickedTrigger.key, tRow, tRules, tList), clear: () => setTriggerFilter("all") }] : []),
+  ];
+  const filterCount = pickedChips.length;
+  const onlyRailChips = pickedChips.every((chip) => chip.railToo);
+  const clearPicked = () => {
+    setStatusFilter(inTrash ? "archived" : "all");
+    setTriggerFilter("all");
+    setFolderFilter("all");
+    setChannelFilter("all");
+    setKindTab(kind ?? "all");
+  };
+  const showRulesBanner = kind === "rule" && rulesIntoFlows.enabled;
+  const asideCard = showRulesBanner ? null : aside;
   const searchWords = kind ? tList(`pages.${kind}.search`) : unified ? tList("searchPlaceholder") : t("searchPlaceholder");
   const searchBox = (wide: string) => (
     <div className={cn("relative shrink-0", wide)}>
@@ -811,7 +840,7 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
       className="h-8 shrink-0 rounded-lg px-3 text-[13px]"
     >
       <Plus className="h-4 w-4" />
-      <span className={labelClass}>{kind && kind !== "flow" ? tList(`pages.${kind}.new`) : t("newFlow")}</span>
+      <span className={labelClass}>{t("newFlow")}</span>
     </GatedButton>
   );
 
@@ -837,75 +866,89 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-      {kind === "rule" && rulesIntoFlows.enabled && <RulesMovingBanner canAct={canCreate} />}
+      {showRulesBanner && <RulesMovingBanner canAct={canCreate} />}
       <div data-support-area="automation.list.toolbar" className="border-border bg-card flex shrink-0 items-center gap-2 border-b px-3 py-2 sm:px-4">
         {/* Only the filters scroll sideways on a phone; More and New stay in reach. */}
         <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto [scrollbar-width:none]">
         {!empty && (
           <>
-            {searchBox("w-44 sm:w-60")}
-            {/* A ?kind= link (a rule's Back button) narrows the list to one kind; the chip says so and clears it. */}
-            {!kind && kindTab !== "all" && (
-              <button type="button" onClick={() => setKindTab("all")} data-testid="kind-filter"
-                aria-label={tList("clearKind", { kind: kindLabel(kindTab) })}
-                className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-primary/10 px-3 text-[13px] font-semibold text-primary focus-visible:outline-2 focus-visible:outline-primary">
-                {kindLabel(kindTab)}
-                <X className="h-3.5 w-3.5" aria-hidden />
-              </button>
-            )}
-            {unified && enabledChannels.length > 1 && (
-              <div role="group" aria-label={t("channelFilterLabel")} className="flex shrink-0 items-center gap-1 xl:hidden" data-testid="channel-filter">
-                {(["all", ...enabledChannels] as const).map((value) => (
-                  <FolderChip key={value} active={channelFilter === value} onClick={() => { setChannelFilter(value); setTriggerFilter("all"); }}
-                    label={value === "all" ? t("allChannels") : tChannelName(value)} />
-                ))}
-              </div>
-            )}
-            {foldersOn && folders.length > 0 && (
-              <span className="shrink-0 xl:hidden">
-                <OptionSelect
-                  size="sm"
-                  aria-label={tFolders("filterLabel")}
-                  value={folderFilter}
-                  onValueChange={setFolderFilter}
-                  className={cn(FILTER_SELECT, folderFilter !== "all" && "border-transparent bg-primary/10 font-semibold text-primary")}
-                  contentClassName={FILTER_LIST}
-                  options={[
-                    { value: "all", label: tFolders("all") },
-                    { value: "none", label: tFolders("noFolder") },
-                    ...folders.map((folder) => ({ value: folder.id, label: folder.name })),
-                  ]}
-                />
-              </span>
-            )}
-            {!inTrash && (
-            <OptionSelect
-              size="sm"
-              aria-label={t("statusFilterLabel")}
-              value={statusFilter}
-              onValueChange={(value) => setStatusFilter(value as StatusFilter)}
-              className={cn(FILTER_SELECT, statusFilter !== "all" && "border-transparent bg-primary/10 font-semibold text-primary")}
-              contentClassName={FILTER_LIST}
-              // Trash has its own place (the rail; More on a phone), so the filter doesn't offer Archived.
-              options={STATUS_FILTERS.filter((status) => status !== "archived").map((status) => ({ value: status, label: statusLabel(status) }))}
-            />
-            )}
-            {triggerChoices.length > 0 && kind !== "sequence" && (
-              <OptionSelect
-                size="sm"
-                aria-label={tRow("triggerFilter")}
-                value={triggerChoices.some((choice) => choice.value === triggerFilter) ? triggerFilter : "all"}
-                onValueChange={setTriggerFilter}
-                className={cn(FILTER_SELECT, triggerFilter !== "all" && "border-transparent bg-primary/10 font-semibold text-primary")}
-                contentClassName={FILTER_LIST}
-                options={[
-                  { value: "all", label: tRow("anyTrigger") },
-                  ...triggerChoices.map((choice) => ({
-                    value: choice.value, label: triggerKeyLabel(choice.key, tRow, tRules, tList), group: tChannelName(choice.channel),
-                  })),
-                ]}
-              />
-            )}
+            {searchBox("min-w-0 flex-1 sm:w-60 sm:flex-none")}
+            {/* One Filters button: every filter in one panel; what is picked shows as chips under the bar. */}
+            <Popover>
+              <PopoverTrigger data-testid="filters-button"
+                aria-label={filterCount > 0 ? `${tList("filters")} (${filterCount})` : tList("filters")}
+                className={cn("inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-[13px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary",
+                  filterCount > 0 ? "border-transparent bg-primary/10 font-semibold text-primary hover:bg-primary/15" : "border-border text-foreground hover:bg-muted")}>
+                <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden />
+                <span className="sr-only sm:not-sr-only">{tList("filters")}</span>
+                {filterCount > 0 && <span className="rounded-full bg-primary px-1.5 text-xs font-semibold tabular-nums text-primary-foreground">{filterCount}</span>}
+              </PopoverTrigger>
+              <PopoverContent align="start" className="w-[min(20rem,calc(100vw-1.5rem))] gap-3 rounded-xl p-3" data-testid="filters-panel">
+                <p className="text-sm font-semibold text-foreground">{tList("filters")}</p>
+                {unified && enabledChannels.length > 1 && (
+                  <div className="space-y-1.5">
+                    <p className="text-xs font-medium text-muted-foreground">{t("channelFilterLabel")}</p>
+                    <div role="group" aria-label={t("channelFilterLabel")} className="flex flex-wrap gap-1" data-testid="channel-filter">
+                      {(["all", ...enabledChannels] as const).map((value) => (
+                        <FolderChip key={value} active={channelFilter === value} onClick={() => { setChannelFilter(value); setTriggerFilter("all"); setFolderFilter("all"); }}
+                          label={value === "all" ? t("allChannels") : tChannelName(value)} />
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {!inTrash && (
+                  <div className="space-y-1.5">
+                    <p className="text-xs font-medium text-muted-foreground">{tList("statusColumn")}</p>
+                    {/* Trash has its own place (the rail; More on a phone), so the filter doesn't offer Archived. */}
+                    <div role="group" aria-label={t("statusFilterLabel")} className="flex flex-wrap gap-1" data-testid="status-filter">
+                      {STATUS_FILTERS.filter((status) => status !== "archived").map((status) => (
+                        <FolderChip key={status} active={statusFilter === status} onClick={() => setStatusFilter(status)} label={statusLabel(status)} />
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {foldersOn && folders.length > 0 && (
+                  <label className="block space-y-1.5">
+                    <span className="block text-xs font-medium text-muted-foreground">{tFolders("filterLabel")}</span>
+                    <OptionSelect
+                      size="sm"
+                      aria-label={tFolders("filterLabel")}
+                      value={folderFilter}
+                      onValueChange={setFolderFilter}
+                      className={cn(FILTER_SELECT, "w-full")}
+                      contentClassName={FILTER_LIST}
+                      options={[
+                        { value: "all", label: tFolders("all") },
+                        { value: "none", label: tFolders("noFolder") },
+                        ...folders.map((folder) => ({ value: folder.id, label: folder.name })),
+                      ]}
+                    />
+                  </label>
+                )}
+                {triggerChoices.length > 0 && kind !== "sequence" && (
+                  <label className="block space-y-1.5">
+                    <span className="block text-xs font-medium text-muted-foreground">{tRow("triggerFilter")}</span>
+                    <OptionSelect
+                      size="sm"
+                      aria-label={tRow("triggerFilter")}
+                      value={triggerChoices.some((choice) => choice.value === triggerFilter) ? triggerFilter : "all"}
+                      onValueChange={setTriggerFilter}
+                      className={cn(FILTER_SELECT, "w-full")}
+                      contentClassName={FILTER_LIST}
+                      options={[
+                        { value: "all", label: tRow("anyTrigger") },
+                        ...triggerChoices.map((choice) => ({
+                          value: choice.value, label: triggerKeyLabel(choice.key, tRow, tRules, tList), group: tChannelName(choice.channel),
+                        })),
+                      ]}
+                    />
+                  </label>
+                )}
+                {filterCount > 0 && (
+                  <Button variant="ghost" size="sm" className="self-start" onClick={clearPicked}>{tList("clearFilters")}</Button>
+                )}
+              </PopoverContent>
+            </Popover>
           </>
         )}
         </div>
@@ -951,6 +994,22 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
         )}
         <span className={cn("contents", inHeader)}>{newButton("sr-only sm:not-sr-only")}</span>
       </div>
+      {!empty && pickedChips.length > 0 && (
+        // What the Filters panel picked, each one removable (a ?kind= link from a rule's Back button shows here too).
+        <div className={cn("border-border bg-card flex shrink-0 flex-wrap items-center gap-1.5 border-b px-3 py-2 sm:px-4", onlyRailChips && "xl:hidden")} data-testid="active-filters">
+          {pickedChips.map((chip) => (
+            <button key={chip.key} type="button" onClick={chip.clear} data-testid={chip.testId}
+              aria-label={tList("clearKind", { kind: chip.label })}
+              className={cn("inline-flex h-8 max-w-full items-center gap-1 rounded-full bg-primary/10 px-3 text-[13px] font-semibold text-primary transition-colors duration-150 hover:bg-primary/15 focus-visible:outline-2 focus-visible:outline-primary", chip.railToo && "xl:hidden")}>
+              <span className="truncate">{chip.label}</span>
+              <X className="h-3.5 w-3.5 shrink-0" aria-hidden />
+            </button>
+          ))}
+          {pickedChips.length > 1 && (
+            <Button variant="ghost" size="sm" onClick={clearPicked}>{tList("clearFilters")}</Button>
+          )}
+        </div>
+      )}
       {headerActions && createPortal(
         <>
           {newButton("sr-only xl:not-sr-only")}
@@ -960,6 +1019,7 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
 
       {empty ? (
         <div className="slim-scroll min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+          {asideCard}
           <EmptyState onCreate={() => setCreateOpen(true)} canCreate={canCreate} t={t} />
         </div>
       ) : (
@@ -972,6 +1032,7 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
           )}
 
           <div className="slim-scroll min-h-0 flex-1 overflow-y-auto">
+          {asideCard && <div className="px-3 pt-3 sm:px-4 sm:pt-4">{asideCard}</div>}
           {visibleItems.length === 0 ? (
             <div className="p-4 sm:p-6"><UiEmptyState
               icon={inTrash && !query.trim() ? Trash2 : Search}

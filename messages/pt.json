@@ -3494,7 +3494,7 @@
       "title": "Fluxos",
       "beta": "Beta",
       "description": "Crie conversas de WhatsApp com ramificações e botões. Útil para menus, FAQs e triagem antes de um humano entrar.",
-      "newFlow": "Nova automação",
+      "newFlow": "Adicionar automação",
       "statusDraft": "Rascunho",
       "statusActive": "Ativo",
       "statusPaused": "Pausado",
@@ -3507,7 +3507,7 @@
       "deleteError": "Não foi possível excluir o fluxo.",
       "emptyTitle": "Nenhum fluxo ainda",
       "emptyDesc": "Crie sua primeira conversa — um menu de boas-vindas, uma consulta de pedido, um bot de FAQ. Os clientes tocam em botões; o bot os leva à resposta certa (ou ao agente certo).",
-      "createFirst": "Crie seu primeiro fluxo",
+      "createFirst": "Adicione sua primeira automação",
       "createTitle": "Nova automação",
       "createDesc": "Escolha o canal e comece com um modelo ou do zero.",
       "startTemplate": "Começar a partir de um modelo",
@@ -23127,21 +23127,18 @@
     "pages": {
       "flow": {
         "search": "Pesquisar automações",
-        "title": "Minhas automações",
-        "subtitle": "Fluxos para WhatsApp e Instagram. Cada um começa por um gatilho.",
-        "new": "Nova automação"
+        "title": "Automações",
+        "subtitle": "Fluxos para WhatsApp e Instagram. Cada um começa por um gatilho."
       },
       "rule": {
         "search": "Pesquisar regras",
         "title": "Regras",
-        "subtitle": "Quando algo acontece, faça estas ações.",
-        "new": "Nova regra"
+        "subtitle": "Quando algo acontece, faça estas ações."
       },
       "sequence": {
         "search": "Pesquisar sequências",
         "title": "Sequências",
-        "subtitle": "Mensagens enviadas ao longo de dias a quem se inscreve.",
-        "new": "Nova sequência"
+        "subtitle": "Mensagens enviadas ao longo de dias a quem se inscreve."
       }
     },
     "trash": "Lixeira",
@@ -23160,7 +23157,8 @@
     "listView": "Visualização em lista",
     "gridView": "Visualização em grade",
     "convertedDropped": "Ficaram de fora porque o {channel} não os tem: {triggers}.",
-    "convertedBlocking": "{count, plural, one {# etapa precisa} other {# etapas precisam}} ser substituídas antes de ativar."
+    "convertedBlocking": "{count, plural, one {# etapa precisa} other {# etapas precisam}} ser substituídas antes de ativar.",
+    "filters": "Filtros"
   },
   "Campaigns": {
     "title": "Campanhas",
@@ -25327,8 +25325,8 @@
     "switchFailed": "Não foi possível abrir esse espaço de trabalho. Tente de novo."
   },
   "AutomationBasics": {
-    "title": "Básico",
-    "description": "Respostas sempre ativas para cada um dos seus canais.",
+    "title": "Respostas sempre ativas",
+    "description": "Respostas que cada canal envia sozinho, o dia todo, todos os dias.",
     "on": "Ativado",
     "off": "Desativado",
     "alwaysOn": "Sempre ativo",
@@ -25669,7 +25667,7 @@
     "clashes": "Conflitos",
     "title": "Palavras-chave",
     "subtitle": "Cada palavra que inicia uma automação, nos dois canais.",
-    "new": "Nova palavra-chave",
+    "new": "Adicionar palavra-chave",
     "search": "Pesquisar palavras-chave",
     "allChannels": "Todos",
     "clashFilter": "{count, plural, one {# conflito} other {# conflitos}}",
@@ -25705,13 +25703,13 @@
     "startsRule": "{name} (regra)",
     "live": "Ativa",
     "off": "Desligada",
-    "newTitle": "Nova palavra-chave",
+    "newTitle": "Adicionar palavra-chave",
     "newDesc": "Vamos criar uma automação que começa quando alguém envia esta palavra. Depois adicione a resposta.",
     "keywordPlaceholder": "PREÇO",
     "keywordRequired": "Digite uma palavra.",
     "channel": "Canal",
     "cancel": "Cancelar",
-    "create": "Criar",
+    "create": "Adicionar",
     "createError": "Não foi possível criar a palavra-chave.",
     "rulePill": "Regra"
   },

@@ -9,14 +9,14 @@ import { useTranslations } from "next-intl";
 import { Zap } from "lucide-react";
 import { PillChoice, PreviewCard, ToggleRow } from "@/components/preview/preview-kit";
 
-export function LeadRoutingCard() {
+export function LeadRoutingCard({ className = "mb-5" }: { className?: string } = {}) {
   const t = useTranslations("P4Preview.automation");
   const [on, setOn] = useState(true);
   const [sources, setSources] = useState<Record<string, boolean>>({ ads: true, forms: true, website: false, indiamart: false });
   const [assign, setAssign] = useState<"roundRobin" | "leastBusy" | "fixed">("roundRobin");
   const [followUp, setFollowUp] = useState<"now" | "5m" | "none">("now");
   return (
-    <PreviewCard icon={Zap} title={t("routingTitle")} hint={t("routingHint")} className="mb-5">
+    <PreviewCard icon={Zap} title={t("routingTitle")} hint={t("routingHint")} className={className}>
       <ToggleRow title={t("routingToggle")} checked={on} onChange={setOn} />
       {on && (
         <div className="space-y-3">

@@ -3494,7 +3494,7 @@
       "title": "플로우",
       "beta": "베타",
       "description": "분기하는 버튼 기반 WhatsApp 대화를 만드세요. 메뉴, FAQ, 사람이 개입하기 전 1차 응대에 유용합니다.",
-      "newFlow": "새 자동화",
+      "newFlow": "자동화 추가",
       "statusDraft": "초안",
       "statusActive": "활성",
       "statusPaused": "일시 중지됨",
@@ -3507,7 +3507,7 @@
       "deleteError": "플로우를 삭제할 수 없습니다.",
       "emptyTitle": "아직 플로우가 없습니다",
       "emptyDesc": "첫 대화를 만들어보세요 — 환영 메뉴, 주문 조회, FAQ 봇 등. 고객이 버튼을 탭하면 봇이 알맞은 답변(또는 알맞은 상담원)으로 안내합니다.",
-      "createFirst": "첫 플로우 만들기",
+      "createFirst": "첫 자동화 추가",
       "createTitle": "새 자동화",
       "createDesc": "채널을 고른 뒤 템플릿으로 시작하거나 처음부터 만드세요.",
       "startTemplate": "템플릿에서 시작",
@@ -23127,21 +23127,18 @@
     "pages": {
       "flow": {
         "search": "자동화 검색",
-        "title": "내 자동화",
-        "subtitle": "WhatsApp과 Instagram용 플로우입니다. 각 플로우는 트리거로 시작합니다.",
-        "new": "새 자동화"
+        "title": "자동화",
+        "subtitle": "WhatsApp과 Instagram용 플로우입니다. 각 플로우는 트리거로 시작합니다."
       },
       "rule": {
         "search": "규칙 검색",
         "title": "규칙",
-        "subtitle": "어떤 일이 일어나면 이 작업을 실행합니다.",
-        "new": "새 규칙"
+        "subtitle": "어떤 일이 일어나면 이 작업을 실행합니다."
       },
       "sequence": {
         "search": "시퀀스 검색",
         "title": "시퀀스",
-        "subtitle": "구독한 사람에게 며칠에 걸쳐 보내는 메시지입니다.",
-        "new": "새 시퀀스"
+        "subtitle": "구독한 사람에게 며칠에 걸쳐 보내는 메시지입니다."
       }
     },
     "trash": "휴지통",
@@ -23160,7 +23157,8 @@
     "listView": "목록 보기",
     "gridView": "격자 보기",
     "convertedDropped": "{channel}에 없는 트리거는 제외되었습니다: {triggers}.",
-    "convertedBlocking": "활성화하기 전에 {count}개 단계를 바꿔야 합니다."
+    "convertedBlocking": "활성화하기 전에 {count}개 단계를 바꿔야 합니다.",
+    "filters": "필터"
   },
   "Campaigns": {
     "title": "캠페인",
@@ -25327,8 +25325,8 @@
     "switchFailed": "워크스페이스를 열 수 없습니다. 다시 시도하세요."
   },
   "AutomationBasics": {
-    "title": "기본",
-    "description": "각 채널에서 항상 켜져 있는 응답입니다.",
+    "title": "상시 응답",
+    "description": "각 채널이 하루 종일 매일 스스로 보내는 응답입니다.",
     "on": "켜짐",
     "off": "꺼짐",
     "alwaysOn": "항상 켜짐",
@@ -25669,7 +25667,7 @@
     "clashes": "충돌",
     "title": "키워드",
     "subtitle": "두 채널에서 자동화를 시작하는 모든 단어입니다.",
-    "new": "새 키워드",
+    "new": "키워드 추가",
     "search": "키워드 검색",
     "allChannels": "전체",
     "clashFilter": "충돌 {count}개",
@@ -25705,13 +25703,13 @@
     "startsRule": "{name} (규칙)",
     "live": "실행 중",
     "off": "꺼짐",
-    "newTitle": "새 키워드",
+    "newTitle": "키워드 추가",
     "newDesc": "누군가 이 단어를 보내면 시작하는 자동화를 만듭니다. 그다음 답장을 추가하세요.",
     "keywordPlaceholder": "가격",
     "keywordRequired": "단어를 입력하세요.",
     "channel": "채널",
     "cancel": "취소",
-    "create": "만들기",
+    "create": "추가",
     "createError": "키워드를 만들지 못했습니다.",
     "rulePill": "규칙"
   },

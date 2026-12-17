@@ -5,7 +5,7 @@
  * both channels, in one table. Each row says how the word is matched, where it is listened for
  * (a DM, a comment, a story reply, a Live comment), the channel, the automation it starts and
  * whether that automation is live. A word that starts two live automations on the same channel
- * is flagged, so one message does not set off both. "New keyword" makes a flow that starts on
+ * is flagged, so one message does not set off both. "Add keyword" makes a flow that starts on
  * the word and opens it. Reads the same APIs as the Automation list; they enforce role and tenancy.
  */
 
@@ -121,7 +121,7 @@ export function KeywordList() {
   );
 
   return (
-    // The Inbox shell, as My Automations: a rail (desktop), a slim bar with the list's search, then soft rows.
+    // The Inbox shell, as Automations: a rail (desktop), a slim bar with the list's search, then soft rows.
     <div data-support-area="automation.keywords" className="studio-fill flex min-h-0 min-w-0 flex-1 flex-col" data-testid="keywords-page">
       <h1 className="sr-only">{t('title')}</h1>
       <div className="flex min-h-0 flex-1">
@@ -229,7 +229,7 @@ export function KeywordList() {
   );
 }
 
-/** A filter pill, outlined like My Automations' (phones and tablets; the rail has these on desktop). */
+/** A filter pill, outlined like Automations' (phones and tablets; the rail has these on desktop). */
 function Chip({ active, onClick, label, warn = false }: { active: boolean; onClick: () => void; label: string; warn?: boolean }) {
   return (
     <button type="button" aria-pressed={active} onClick={onClick}
@@ -241,7 +241,7 @@ function Chip({ active, onClick, label, warn = false }: { active: boolean; onCli
   );
 }
 
-/** "New keyword": the word, how it matches and the channel; makes a flow that starts on it. */
+/** "Add keyword": the word, how it matches and the channel; makes a flow that starts on it. */
 function NewKeywordDialog({ open, channels, onOpenChange, onCreated }: {
   open: boolean;
   channels: Channel[];
