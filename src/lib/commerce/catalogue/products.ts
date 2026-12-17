@@ -17,8 +17,7 @@ import { mediaObjectUrl } from '@/lib/storage/client';
 import { likePattern } from '../catalog';
 import { minorFromDb, MAX_MINOR } from '../money';
 import { normaliseTag } from './collection-rules';
-import { PUBLIC_SHOP_PATH } from '../shop-templates';
-import { appOrigin } from '@/lib/auth/csrf';
+import { shopBaseUrlTx } from '../shop-base-url';
 import { bundleAvailability, parseScheduleTime, parseShipDate, preorderProblem, scheduleProblem } from '../selling-rules';
 import { nextSlug, parseSlugInput, recordSlugMove } from './slugs';
 
@@ -387,7 +386,7 @@ export async function listShopProducts(tx: TenantTransaction, accountId: string,
   return {
     total,
     currency: settings[0]?.currency ?? null,
-    shop_url: site ? `${appOrigin()}${PUBLIC_SHOP_PATH}${site.handle}` : null,
+    shop_url: site ? await shopBaseUrlTx(tx, accountId, site.handle) : null,
     products: rows.map((r) => ({
       id: r.id, name: r.name, status: r.status, category_id: r.category_id, category_name: r.category_name, version: r.version,
       variant_count: r.variant_count, min_price_minor: minorFromDb(r.min_price), max_price_minor: minorFromDb(r.max_price),

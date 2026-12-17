@@ -8,7 +8,7 @@
  * code-only and never cached. Logs carry no phone number, code or cart.
  */
 import { NextResponse } from 'next/server';
-import { assertOrigin } from '@/lib/auth/csrf';
+import { assertShopOrigin } from '@/lib/commerce/shop-origin';
 import { isShopHandleFormat } from '@/lib/commerce/public-shop';
 import { burstAllowed, clientIp, json, notFound, publicError, readBody, tooMany, type SHOP_BURST } from '../../shop/_lib/public';
 
@@ -26,7 +26,7 @@ export async function shopPost(
   burst: keyof typeof SHOP_BURST = 'mutate',
 ): Promise<NextResponse> {
   try {
-    assertOrigin(request);
+    assertShopOrigin(request);
     if (!(await burstAllowed(burst, request))) return tooMany();
     const { handle } = await params;
     if (!isShopHandleFormat(handle)) return notFound();

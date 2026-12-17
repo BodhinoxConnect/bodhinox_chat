@@ -3,6 +3,7 @@
 
 import { isShopHandleFormat } from '@/lib/commerce/public-shop';
 import { loadShopSitemap, sitemapXml } from '@/lib/commerce/shop-sitemap';
+import { shopLinker } from '@/lib/commerce/shop-base-url';
 import { shopOrigin } from '@/lib/commerce/shop-seo';
 import { burstAllowed, notFound, publicError, tooMany } from '@/app/api/public/shop/_lib/public';
 
@@ -15,12 +16,11 @@ export async function GET(request: Request, { params }: Params) {
   if (!(await burstAllowed('read', request))) return tooMany();
   try {
     const { handle } = await params;
-    const origin = shopOrigin();
-    if (!isShopHandleFormat(handle) || !origin) return notFound();
+    if (!isShopHandleFormat(handle) || !shopOrigin()) return notFound();
     const entries = await loadShopSitemap(handle);
     if (!entries) return notFound();
     // Not cached by browsers or the CDN: a shop that is locked or unpublished must stop listing at once (the gate runs every request).
-    return new Response(sitemapXml(entries, origin), {
+    return new Response(sitemapXml(entries, await shopLinker(handle)), {
       headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' },
     });
   } catch (error) {

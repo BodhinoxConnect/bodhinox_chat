@@ -9,6 +9,7 @@ import { requireFeature } from '@/lib/billing/entitlements';
 import { appOrigin } from '@/lib/auth/csrf';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { isUniqueViolation } from './returns';
+import { shopBaseUrlTx } from './shop-base-url';
 import {
   isShopTemplateId, normaliseHandle, parseThemeSettings, PUBLIC_SHOP_PATH, readThemeSettings, ShopThemeError, suggestHandle,
   type ShopTemplateId, type ShopThemeSettings,
@@ -67,8 +68,6 @@ interface Row {
   whatsapp_phone: string | null; otp_template_id: string | null; version: number;
 }
 
-const shopUrl = (handle: string) => `${appOrigin()}${PUBLIC_SHOP_PATH}${handle}`;
-
 async function loadRow(tx: TenantTransaction, accountId: string, lock = false): Promise<Row | null> {
   const rows = await tx.$queryRawUnsafe<Row[]>(`SELECT handle, published, template, theme, whatsapp_config_id::text AS whatsapp_config_id,
     whatsapp_phone, otp_template_id::text AS otp_template_id, version FROM shop_storefronts WHERE account_id=$1::uuid${lock ? ' FOR UPDATE' : ''}`,
@@ -81,13 +80,13 @@ async function siteOf(tx: TenantTransaction, accountId: string): Promise<ShopSit
   if (row) return {
     saved: true, handle: row.handle, published: row.published, template: isShopTemplateId(row.template) ? row.template : 'wellness',
     theme: readThemeSettings(row.theme), whatsappConfigId: row.whatsapp_config_id, whatsappPhone: row.whatsapp_phone,
-    otpTemplateId: row.otp_template_id, version: row.version, url: shopUrl(row.handle),
+    otpTemplateId: row.otp_template_id, version: row.version, url: await shopBaseUrlTx(tx, accountId, row.handle),
   };
   const [account] = await tx.$queryRaw<{ name: string }[]>`SELECT name FROM accounts WHERE id=${accountId}::uuid`;
   const handle = suggestHandle(account?.name ?? '');
   return {
     saved: false, handle, published: false, template: 'wellness', theme: readThemeSettings({}), whatsappConfigId: null,
-    whatsappPhone: null, otpTemplateId: null, version: 0, url: shopUrl(handle),
+    whatsappPhone: null, otpTemplateId: null, version: 0, url: `${appOrigin()}${PUBLIC_SHOP_PATH}${handle}`,
   };
 }
 

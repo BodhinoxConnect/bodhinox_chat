@@ -74,20 +74,22 @@ export interface CreatePaymentLinkArgs extends RazorpayCredentials {
   expireBy?: Date;
   /** Up to 15 string notes (each ≤ 256 chars). Never put secrets here. */
   notes?: Record<string, string>;
-  /** Where Razorpay sends the customer after paying: our own /shop/ or /my-booking/ page only (isAllowedCallbackUrl). */
+  /** Where Razorpay sends the customer after paying: our own /shop/, /my-booking/ or themed shop checkout page only (isAllowedCallbackUrl). */
   callbackUrl?: string;
 }
 
 /**
- * A callback is allowed only on this app's origin under /shop/<token>[/done] or
- * /my-booking/<token>. The page it opens is read-only (design E13).
+ * A callback is allowed only on this app's origin under /shop/<token>[/done], /my-booking/<token> or the public shop's own
+ * /s/<handle>/checkout/<token>/done (orderReturnUrl, for an open shop). The page it opens is read-only (design E13). A shop's own
+ * web address is refused: the proxy sends the buyer there from here (v1.4-f).
  */
 export function isAllowedCallbackUrl(value: string, origin: string): boolean {
   if (typeof value !== 'string' || value.length > 1024) return false;
   let url: URL;
   try { url = new URL(value); } catch { return false; }
   if (url.origin !== origin || url.username || url.password || url.search || url.hash) return false;
-  return /^\/(shop|my-booking)\/[A-Za-z0-9_-]{1,100}(\/done)?$/.test(url.pathname);
+  return /^\/(shop|my-booking)\/[A-Za-z0-9_-]{1,100}(\/done)?$/.test(url.pathname)
+    || /^\/s\/[a-z0-9][a-z0-9-]{1,38}[a-z0-9]\/checkout\/[A-Za-z0-9_-]{43}\/done$/.test(url.pathname);
 }
 
 const REFERENCE = /^[A-Za-z0-9_-]{16,40}$/;

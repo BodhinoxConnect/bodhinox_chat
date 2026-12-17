@@ -14,7 +14,7 @@
  * goes straight back there.
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import Link from 'next/link';
+import Link, { useShopPath } from '@/components/shop-public/shop-nav';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { Loader2, MessageCircle, Minus, Plus, Trash2 } from 'lucide-react';
@@ -44,6 +44,7 @@ export interface CartBuyer { phoneMasked: string; addresses: Array<{ id: string;
 export function ShopCart({ shop, buyer = null }: { shop: CartShopInfo; buyer?: CartBuyer | null }) {
   const t = useTranslations('ShopPublic');
   const router = useRouter();
+  const shopPath = useShopPath();
   const locale = useLocale();
   const api = `/api/public/store/${shop.handle}`;
   const [lines, setLines] = useState<BrowserCartLine[] | null>(null);
@@ -109,7 +110,7 @@ export function ShopCart({ shop, buyer = null }: { shop: CartShopInfo; buyer?: C
     if (!openCheckout) return;
     carry();
     markReplaceCart(shop.handle);
-    router.push(`/s/${shop.handle}/checkout/${openCheckout}`);
+    router.push(shopPath(`/s/${shop.handle}/checkout/${openCheckout}`));
   };
 
   const sendCode = async () => {

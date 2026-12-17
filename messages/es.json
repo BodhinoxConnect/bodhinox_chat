@@ -13107,7 +13107,11 @@
         "redirect_duplicate": "Esta dirección antigua ya tiene una redirección.",
         "redirect_limit": "Puedes tener como máximo 200 redirecciones.",
         "signed_out": "Inicia sesión de nuevo.",
-        "address_limit": "Puedes guardar hasta 5 direcciones. Elimina una para añadir otra."
+        "address_limit": "Puedes guardar hasta 5 direcciones. Elimina una para añadir otra.",
+        "invalid_domain": "Escribe una dirección web como tienda.tumarca.com, sin ruta.",
+        "domain_needs_subdomain": "Usa una dirección con un nombre delante, como tienda.tumarca.com. El dominio solo no se puede conectar.",
+        "domain_taken": "Esta dirección web ya está conectada a otra tienda.",
+        "domain_exists": "Tu tienda ya tiene una dirección web. Quítala primero."
       },
       "title": "Ajustes de la tienda",
       "subtitle": "Moneda, impuestos, pago, datos del vendedor, envío y cupones de tu tienda en línea.",
@@ -13963,6 +13967,41 @@
         "sitemap_products": "More than {limit, number} products are live: the sitemap lists the {limit, number} changed most recently. Every product is still reachable through its category and All products.",
         "categories": "More than {limit, number} categories: the Categories section and the catalogue filter show the first {limit, number}.",
         "sitemap_collections": "More than {limit, number} published collections: the sitemap lists the first {limit, number}."
+      },
+      "domain": {
+        "title": "Tu propia dirección web",
+        "hint": "Abre tu tienda en una dirección tuya, como tienda.tumarca.com. Tu dirección /s/ sigue funcionando.",
+        "needsShop": "Guarda primero tu tienda y después añade una dirección web.",
+        "address": "Dirección web",
+        "addressHint": "Usa un nombre delante de tu dominio, como tienda.tumarca.com. Necesitas acceso a su configuración de DNS.",
+        "add": "Añadir dirección",
+        "none": "No se ha añadido ninguna dirección web.",
+        "status": {
+          "pending": "Esperando el registro DNS. Lo comprobamos automáticamente durante 3 días.",
+          "verified": "Has demostrado que la dirección es tuya. Nuestro equipo la está conectando; abajo pueden aparecer nuevos registros para añadir.",
+          "active": "Conectada. Tu tienda se abre en esta dirección. Los carritos y los inicios de sesión de la dirección /s/ no se trasladan, así que los compradores empiezan de cero aquí."
+        },
+        "checkError": {
+          "not_found": "Aún no encontramos el registro TXT. Los registros nuevos pueden tardar unas horas en aparecer.",
+          "mismatch": "Encontramos un registro TXT, pero su valor es distinto. Copia el valor de nuevo.",
+          "dns_error": "El DNS de este dominio no respondió. Lo intentaremos de nuevo.",
+          "taken": "Otra tienda ya demostró que esta dirección es suya. Quítala y usa otra."
+        },
+        "lastChecked": "Última comprobación: {time}.",
+        "recordsHint": "Añade estos registros en la configuración de DNS de tu dominio.",
+        "recordName": "Nombre",
+        "recordValue": "Valor",
+        "copy": "Copiar {value}",
+        "copied": "Copiado.",
+        "copyFailed": "No se pudo copiar. Selecciona el texto y cópialo tú.",
+        "open": "Abrir tienda",
+        "checkNow": "Comprobar ahora",
+        "checking": "Comprobando. El resultado aparecerá aquí en un momento.",
+        "remove": "Quitar dirección",
+        "removed": "Dirección web quitada.",
+        "removeTitle": "¿Quitar {address}?",
+        "removeBody": "Los enlaces que usan esta dirección dejarán de funcionar. Tu tienda sigue abierta en su dirección /s/.",
+        "failed": "Algo salió mal. Inténtalo de nuevo."
       }
     },
     "storeEditor": {
@@ -19487,7 +19526,8 @@
       "aiUsage": "Uso y coste de IA",
       "aiPrices": "Precios de IA",
       "tickets": "Tickets de clientes",
-      "whatsapp": "Cuentas de WhatsApp"
+      "whatsapp": "Cuentas de WhatsApp",
+      "shopDomains": "Direcciones web de tiendas"
     },
     "overview": {
       "intro": "Cada acción aquí queda registrada en la auditoría de la plataforma y en el registro de auditoría del espacio de trabajo afectado.",
@@ -20744,6 +20784,41 @@
         "unknown_account": "Ese espacio de trabajo no existe.",
         "rate_limited": "Demasiados intentos. Espera un minuto e inténtalo de nuevo.",
         "failed": "No se pudo desactivar la lista. Inténtalo de nuevo."
+      }
+    },
+    "shopDomains": {
+      "title": "Direcciones web de tiendas",
+      "intro": "Direcciones que los vendedores demostraron que son suyas. Añade cada una en la consola de alojamiento, introduce los registros que da, espera el certificado y actívala.",
+      "empty": "No hay direcciones web de tiendas",
+      "emptyHelp": "Una dirección aparece aquí cuando su vendedor añade nuestro registro DNS.",
+      "loadFailed": "No se pudieron cargar las direcciones web de las tiendas.",
+      "status": {
+        "verified": "Por conectar",
+        "active": "Activa",
+        "removing": "Por quitar"
+      },
+      "proven": "Demostrada",
+      "since": "Activa desde",
+      "cname": "Destino CNAME",
+      "txtName": "Nombre TXT (si lo hay)",
+      "txtValue": "Valor TXT (si lo hay)",
+      "saveRecords": "Guardar registros",
+      "saved": "Registros guardados. El vendedor ya los ve.",
+      "activate": "Activar",
+      "activateHelp": "Activa solo cuando la consola de alojamiento muestre la dirección conectada y con certificado. Los compradores verán la tienda allí de inmediato.",
+      "reason": "Motivo para desactivarla (al menos 10 caracteres)",
+      "deactivate": "Desactivar",
+      "removeHelp": "El vendedor quitó esta dirección. Elimínala en la consola de alojamiento y confírmalo aquí.",
+      "liveElsewhere": "Otra tienda usa ahora esta dirección. No la elimines en la consola de alojamiento; solo confirma aquí.",
+      "purge": "Hecho, quitar de la lista",
+      "errors": {
+        "invalid": "Revisa lo que introdujiste e inténtalo de nuevo.",
+        "reason_required": "Introduce un motivo de al menos 10 caracteres.",
+        "invalid_shop_domain_records": "Introduce registros válidos. El destino CNAME es un nombre de host, y el nombre y el valor TXT van juntos.",
+        "unknown_shop_domain": "Esta dirección ya no está en la lista. Recarga la página.",
+        "shop_domain_state": "El estado de esta dirección cambió o faltan sus registros. Recarga la página.",
+        "rate_limited": "Demasiadas solicitudes. Espera un momento.",
+        "failed": "Algo salió mal. Inténtalo de nuevo."
       }
     }
   },

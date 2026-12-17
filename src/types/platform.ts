@@ -303,6 +303,26 @@ export interface PlatformWhatsAppAccounts {
   onboarding: PlatformOnboardingWeek;
 }
 
+/** A shop's own web address in the console's list (crm_platform_shop_domains, v1.4-f). Never an unproven claim. */
+export interface PlatformShopDomainRow {
+  id: string;
+  accountId: string;
+  accountName: string;
+  handle: string | null;
+  hostname: string;
+  status: 'verified' | 'active' | 'removing';
+  /** The records the hosting console gave for this address, typed in by staff. */
+  cnameTarget: string | null;
+  txtName: string | null;
+  txtValue: string | null;
+  verifiedAt: string | null;
+  activatedAt: string | null;
+  updatedAt: string | null;
+  /** The same address is proven by another workspace too: it must stay in the hosting console. */
+  liveElsewhere: boolean;
+}
+export type PlatformShopDomainAction = 'records' | 'activate' | 'deactivate' | 'purge';
+
 /** A failed job (last 7 days) in the Health console. No payload or error text. */
 export interface PlatformFailedJobRow {
   id: string;
@@ -626,5 +646,6 @@ export const PLATFORM_DB_ERRORS = ['unknown_plan', 'invalid_plan_terms', 'plan_l
   'invalid_payment', 'invalid_staff_email', 'invalid_staff_role', 'staff_exists', 'unknown_staff', 'staff_self',
   'demo_exists', 'demo_owner_invalid', 'no_demo', 'demo_workspace', 'own_workspace', 'live_subscription', 'name_mismatch', 'locked_workspace',
   'invalid_entitlement_override', 'invalid_override_expiry', 'provider_subscription_live', 'paid_until_required',
-  'staff_last_super_admin', 'platform_forbidden', 'trial_not_extendable'] as const;
+  'staff_last_super_admin', 'platform_forbidden', 'trial_not_extendable',
+  'unknown_shop_domain', 'shop_domain_state', 'invalid_shop_domain_records'] as const;
 export type PlatformDbErrorCode = (typeof PLATFORM_DB_ERRORS)[number];

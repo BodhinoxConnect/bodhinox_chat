@@ -2,12 +2,15 @@
 
 import { useEffect } from 'react';
 import { usePathname } from 'next/navigation';
+import { shortShopPath } from '@/lib/commerce/shop-domain-config';
+import { useOnShopHost } from './shop-nav';
 
 /** One report a minute while a tab shows the page (and one on arrival): the shop owner's live view counts these. */
 export const BEACON_INTERVAL_MS = 60_000;
 
-/** The path under the shop ("/", "/p/<id>") from a full pathname. */
-export function shopPathOf(pathname: string, handle: string): string {
+/** The path under the shop ("/", "/p/<id>") from a full pathname. `onShopHost`: the shop's own address, where it is that path already. */
+export function shopPathOf(pathname: string, handle: string, onShopHost = false): string {
+  if (onShopHost) return shortShopPath(pathname, handle);
   const base = `/s/${handle}`;
   return pathname.startsWith(base) ? pathname.slice(base.length) || '/' : '/';
 }
@@ -18,8 +21,9 @@ export function shopPathOf(pathname: string, handle: string): string {
  */
 export function LiveBeacon({ handle }: { handle: string }) {
   const pathname = usePathname();
+  const onShopHost = useOnShopHost();
   useEffect(() => {
-    const path = shopPathOf(pathname, handle);
+    const path = shopPathOf(pathname, handle, onShopHost);
     const send = () => {
       if (document.visibilityState !== 'visible') return;
       fetch(`/api/public/store/${handle}/live`, {
@@ -29,6 +33,6 @@ export function LiveBeacon({ handle }: { handle: string }) {
     send();
     const timer = window.setInterval(send, BEACON_INTERVAL_MS);
     return () => window.clearInterval(timer);
-  }, [handle, pathname]);
+  }, [handle, pathname, onShopHost]);
   return null;
 }

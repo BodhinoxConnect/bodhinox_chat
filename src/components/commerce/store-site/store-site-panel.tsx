@@ -23,6 +23,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import type { ShopSiteView } from "@/lib/commerce/shop-site";
 import { ShopAccessCard } from "./shop-access-card";
+import { ShopDomainCard } from "./shop-domain-card";
 import { RedirectsCard } from "./redirects-card";
 import { encodeQr, qrSvgPath } from "@/lib/qr/encode";
 import { OptionSelect } from "@/components/ui/option-select";
@@ -193,6 +194,8 @@ export function StoreSitePanel() {
           {view.site.saved && <QrCode url={shopUrl} label={t("downloadQr")} />}
         </CardContent>
       </Card>
+
+      <ShopDomainCard canEdit={canEdit} />
 
       <Card id="template">
         <CardHeader>

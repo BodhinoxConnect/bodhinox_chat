@@ -68,6 +68,7 @@ const KNOWN_APP_READABLE_SECRETS: Record<string, string> = {
   "conversations.inbound_created_meta_id": "internalFields: provider id, stripped by contracts",
   "incoming_hooks.token_prefix": "first 8 characters of the link's secret, shown in settings to tell links apart; the hash is not app-readable",
   "jobs.lease_token": "queue fencing token, not a credential",
+  "shop_domains.token": "DNS verification value, published in the seller's public TXT record and shown to them; not a credential",
   "storefront_sessions.token_hash": "hash only; storefront session lookup",
   "webhook_endpoints.secret": "tenant webhook signing secret; read server-side to sign deliveries",
   "whatsapp_config.access_token": "encrypted at rest; read server-side to send",
