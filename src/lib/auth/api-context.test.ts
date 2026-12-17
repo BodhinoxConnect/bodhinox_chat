@@ -27,6 +27,9 @@ vi.mock("@/lib/api-keys/store", () => ({
   keyAccountState: (accountId: string, createdBy: string | null) => keyAccountState(accountId, createdBy),
 }));
 
+const ipAllowedForApiKey = vi.fn<(accountId: string, ip: string | null) => Promise<boolean>>();
+vi.mock("./ip-allowlist", () => ({ ipAllowedForApiKey: (accountId: string, ip: string | null) => ipAllowedForApiKey(accountId, ip) }));
+
 const noteApiCaller = vi.fn();
 vi.mock("@/lib/api/request-log", () => ({ noteApiCaller: (...args: unknown[]) => noteApiCaller(...args) }));
 
@@ -61,6 +64,8 @@ beforeEach(() => {
   noteApiCaller.mockReset();
   keyAccountState.mockReset();
   keyAccountState.mockResolvedValue({ creatorLimited: false, apiAccess: true });
+  ipAllowedForApiKey.mockReset();
+  ipAllowedForApiKey.mockResolvedValue(true);
 });
 
 afterEach(() => {
@@ -77,6 +82,17 @@ async function expectApiError(p: Promise<unknown>, code: string, status: number)
 }
 
 describe("requireApiKey", () => {
+  it("refuses an address the workspace does not allow for its keys (v1.4-s)", async () => {
+    findActiveKeyByHash.mockResolvedValue(row());
+    const request = new Request("https://crm.example.com/api/v1/me", { headers: { authorization: `Bearer ${KEY}`, "x-real-ip": "198.51.100.9", "x-forwarded-for": "203.0.113.9" } });
+    expect((await requireApiKey(request)).accountId).toBe("acct-1");
+    ipAllowedForApiKey.mockResolvedValue(false);
+    await expectApiError(requireApiKey(request), "forbidden", 403);
+    expect(ipAllowedForApiKey).toHaveBeenLastCalledWith("acct-1", "198.51.100.9");
+    ipAllowedForApiKey.mockRejectedValue(new Error("down"));
+    await expect(requireApiKey(request)).rejects.toThrow("down");
+  });
+
   it("names the key for the request log before any later refusal, and never an unknown key (v1.3-o)", async () => {
     findActiveKeyByHash.mockResolvedValue(null);
     await expectApiError(requireApiKey(reqWith(`Bearer ${KEY}`)), "unauthorized", 401);

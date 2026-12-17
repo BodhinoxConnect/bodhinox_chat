@@ -182,6 +182,13 @@ export async function platformResetMemberMfa(input: { accountId: string; userId:
   return { member: rows[0].result.code !== 'not_member', changed: rows[0].result.changed === true };
 }
 
+/** v1.4-s break-glass: turns off a workspace's list of allowed addresses and keeps its entries. `changed` false: it was off. */
+export async function platformDisableIpAllowlist(input: { accountId: string; adminEmail: string; reason: string }): Promise<{ changed: boolean }> {
+  const rows = await call((db) => db.$queryRaw<{ result: { changed: boolean } }[]>`
+    SELECT crm_platform_disable_ip_allowlist(${input.accountId}::uuid, ${input.adminEmail}, ${input.reason}) AS result`);
+  return { changed: rows[0].result.changed === true };
+}
+
 export async function platformTenant(accountId: string): Promise<PlatformTenantDetail | null> {
   const rows = await call((db) => db.$queryRaw<{ detail: PlatformTenantDetail | null }[]>`
     SELECT crm_platform_tenant(${accountId}::uuid) AS detail`);

@@ -19,6 +19,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import type { PlatformTenantDetail } from '@/types/platform';
 import { platformApi, PlatformApiError, useErrorText } from '../../../_components/platform-api';
+import { ipAllowlistUiEnabled } from '@/lib/auth/ip-allowlist-config';
 import { cn } from '@/lib/utils';
 import { usePlatformCan } from '../../../_components/platform-role';
 import {
@@ -28,6 +29,7 @@ import {
 import { parseTab, WORKSPACE_TABS, type WorkspaceTab } from '../../../_components/console-model';
 import { ChannelsTab } from './channels-tab';
 import { DeleteWorkspaceCard } from './delete-workspace-card';
+import { IpAllowlistCard } from './ip-allowlist-card';
 import { NotesCard } from './notes-card';
 import { PlanTab } from './plan-tab';
 import { SubscriptionCard } from './subscription-card';
@@ -380,6 +382,7 @@ function TenantPage({ params }: { params: Promise<{ id: string }> }) {
               </div>
             </ConsoleSection>
           )}
+          {canDelete && ipAllowlistUiEnabled() && <IpAllowlistCard accountId={tenant.account_id} />}
           {canDelete && <DeleteWorkspaceCard tenant={tenant} />}
         </div>
       )}

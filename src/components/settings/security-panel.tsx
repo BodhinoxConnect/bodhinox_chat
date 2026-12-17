@@ -5,6 +5,7 @@ import { SessionsCard } from './sessions-card';
 import { DeviceSessionsCard } from './device-sessions-card';
 import { MemberSessionsCard, NewDeviceApprovalCard } from './workspace-devices-card';
 import { TeamTwoStepCard } from './team-two-step-card';
+import { IpAllowlistCard } from './ip-allowlist-card';
 import { GoogleLinkCard } from './google-link-card';
 import { SettingsPanelHead } from './settings-panel-head';
 import { useTranslations } from 'next-intl';
@@ -13,6 +14,7 @@ import { useState } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { authFetch } from '@/lib/auth/client';
 import { loginDeviceAlertsUiEnabled } from '@/lib/auth/device-alerts-config';
+import { ipAllowlistUiEnabled } from '@/lib/auth/ip-allowlist-config';
 import { mfaTeamEnforcementUiEnabled } from '@/lib/auth/mfa-config';
 import { Button } from '@/components/ui/button';
 
@@ -44,6 +46,7 @@ export function SecurityPanel() {
             <MemberSessionsCard />
           </>
         )}
+        {ipAllowlistUiEnabled() && canManageMembers && <IpAllowlistCard canEdit={accountRole === 'owner'} />}
         {accountRole === 'owner' && <div className="space-y-2 rounded-lg border p-4">
           <p className="text-sm text-muted-foreground">{emailText('deliveryHint')}</p>
           <Button variant="outline" disabled={testingEmail} onClick={async () => {
