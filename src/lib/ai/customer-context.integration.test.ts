@@ -205,7 +205,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI customer context on Post
 
     const earlier = await counted(account, (tx) => buildCustomerContextWithPhotos(tx, account, quiet, 'photo bhejo', 'cotton kurta'));
     expect(earlier.value.photos[0]).toMatchObject({ id: 'P1', productId: p.kurta });
-    expect(earlier.queries).toBe(5);
+    // "photo bhejo" names nothing to search for: straight to the earlier text, one product search fewer.
+    expect(earlier.queries).toBe(4);
     expect(await loadCustomerContextWithPhotos(account, quiet, 'hello', '')).toEqual({ block: null, photos: [] });
     expect((await loadCustomerContextWithPhotos(other, foreignBuyer, 'cotton kurta', '')).photos).toMatchObject([{ name: 'Foreign Kurta' }]);
 
@@ -217,6 +218,35 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI customer context on Post
     await db.query('UPDATE shop_products SET hide_at=NULL WHERE id=$1', [p.kurta]);
     await db.query('UPDATE media_objects SET deleted_at=now() WHERE id=$1', [good.media]);
     expect(await live()).toBe(false);
+  });
+
+  it('photos: "send pic" or "can I see that one" after a kurta question offers the kurta, not a product whose name contains the word', async () => {
+    const extra = { chips: randomUUID(), phone: randomUUID(), seeds: randomUUID(), frame: randomUUID() };
+    await db.query(`INSERT INTO shop_products(id,account_id,name,status,content_reviewed_at) VALUES
+      ($1,$5,'Spicy Chips','published',now()),($2,$5,'Phone Case','published',now()),($3,$5,'Seeds Mix','published',now()),($4,$5,'Photo Frame','published',now())`,
+    [extra.chips, extra.phone, extra.seeds, extra.frame, account]);
+    try {
+      for (const id of [p.kurta, ...Object.values(extra)]) {
+        if (id !== p.kurta) await db.query("INSERT INTO shop_variants(account_id,product_id,sku,price_minor,track_inventory) VALUES($1,$2,$3,100,false)", [account, id, `X-${id.slice(0, 8)}`]);
+        const media = (await db.query(`INSERT INTO media_objects(account_id,bucket,object_key,content_type,byte_size) VALUES($1,'chat-media',$2,'image/jpeg',1) RETURNING id`,
+          [account, `account-${account}/library/${randomUUID()}.jpg`])).rows[0].id;
+        await db.query('INSERT INTO shop_product_images(account_id,product_id,media_id,position) VALUES($1,$2,$3,9)', [account, id, media]);
+      }
+      const earlierText = 'do you have the cotton kurta in medium';
+      for (const latest of ['send pic', 'Can I see that one?', 'send photo', 'photo bhejo please']) {
+        const value = (await counted(account, (tx) => buildCustomerContextWithPhotos(tx, account, quiet, latest, earlierText))).value;
+        expect(value.photos.map((x) => x.productId), latest).toEqual([p.kurta]);
+        expect(value.photos[0].id).toBe('P1');
+        for (const name of ['Spicy Chips', 'Phone Case', 'Seeds Mix', 'Photo Frame']) expect(value.block, latest).not.toContain(name);
+      }
+      // A short word still finds a product whose name starts with it, and a named product still wins.
+      const named = (await counted(account, (tx) => buildCustomerContextWithPhotos(tx, account, quiet, 'pic of the seeds', earlierText))).value;
+      expect(named.photos.map((x) => x.productId)).toEqual([extra.seeds]);
+      // The plain path (switch off) is unchanged: it still matches inside words.
+      expect((await counted(account, (tx) => buildCustomerContext(tx, account, quiet, 'send pic'))).value).toContain('Spicy Chips');
+    } finally {
+      await db.query('DELETE FROM shop_products WHERE id=ANY($1::uuid[])', [Object.values(extra)]);
+    }
   });
 
   it('the auto-reply entry point reads as the worker and gives null for a stranger with no products named', async () => {

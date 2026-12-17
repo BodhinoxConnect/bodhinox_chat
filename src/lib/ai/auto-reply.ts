@@ -49,8 +49,8 @@ import { enqueueJob } from '@/lib/jobs/queue'
 import { chatSourceTrackingEnabled } from '@/lib/chat-links/config'
 import { isTypedStoryReply } from '@/lib/instagram/ai-readable'
 import { isWebchat, WEBCHAT_UNSUPPORTED } from '@/lib/webchat/channel-guard'
-import { assetText, choseTemplate, loadRichContext, planReply, richPromptSection, type RichPlan } from './agent-assets'
-import { sendWhatsAppReply, TemplateConsentError } from './reply-send'
+import { assetText, choseFile, choseTemplate, loadRichContext, planReply, richPromptSection, type RichPlan } from './agent-assets'
+import { FileNotSentError, sendWhatsAppReply, TemplateConsentError } from './reply-send'
 
 /** The delayed retry of an inbound the account-wide AI rate limit deferred. */
 export const AI_AUTO_REPLY_RETRY_JOB = 'ai.auto_reply_retry'
@@ -656,6 +656,8 @@ export async function dispatchInboundToAiReply(
           action, context: rich, text, allow: allowed, healthWorkspace: () => healthWorkspace(accountId, profile),
         }, getWorkerPrisma())
       }
+      // The model wrote only the block for a file or photo that cannot go now: its name alone would mean nothing to the customer.
+      if (!plan && !rawText && choseFile(action, rich)) { await handOff('guard_blocked'); await record('handed_off', 'guard_blocked'); return }
     }
 
     if (handingOff) {
@@ -731,10 +733,12 @@ export async function dispatchInboundToAiReply(
         visible = await sendWhatsAppReply({
           accountId, userId: configOwnerUserId, conversationId, contactId, inboundMessageId, text, plan, beforeSend, onSent,
           textFromTemplate: !rawText && choseTemplate(action, rich),
+          textFromFile: !rawText && choseFile(action, rich),
         })
       } catch (error) {
-        if (!(error instanceof TemplateConsentError)) throw error
-        // The contact opted out meanwhile and the answer was only a template: withheld, and a person answers.
+        if (!(error instanceof TemplateConsentError || error instanceof FileNotSentError)) throw error
+        // The contact opted out meanwhile and the answer was only a template, or the file the answer was only the name of
+        // was refused: withheld, and a person answers.
         await handOff('guard_blocked')
         await record('handed_off', 'guard_blocked')
         return

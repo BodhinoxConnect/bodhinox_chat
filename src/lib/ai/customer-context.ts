@@ -29,7 +29,7 @@ import { appOrigin } from '@/lib/auth/csrf';
 import { customerBookingContext } from '@/lib/appointments/ai-context';
 import { formatMoney } from '@/lib/format/money';
 import { orderTrackingPath, orderTrackingToken } from '@/lib/commerce/order-tracking-token';
-import { likeContains } from '@/lib/commerce/shop-insights-rules';
+import { likeContains, likePrefix } from '@/lib/commerce/shop-insights-rules';
 import { PUBLIC_SHOP_PATH } from '@/lib/commerce/shop-templates';
 import { fulfilmentState, orderRef, paymentState, type FulfilmentState, type PaymentState } from '@/lib/commerce/order-state';
 import type { OrderStatus, RefundState } from '@/lib/commerce/order-format';
@@ -52,6 +52,29 @@ const STOPWORDS = new Set([
   'does', 'did', 'was', 'will', 'from', 'about', 'some', 'get', 'hello', 'thanks', 'thank', 'yes', 'not', 'but', 'its', 'also',
   'still', 'tell', 'show', 'send', 'more', 'all', 'our', 'mine', 'just', 'like', 'know', 'okay', 'hii', 'hey',
 ]);
+
+/**
+ * Words that ask for a picture or point at "that one" rather than name a product (photo path only): "send pic" must not
+ * find "Spicy Chips", nor "can I see that one" find "Seeds" or "Phone Case".
+ */
+const PHOTO_REQUEST_WORDS = new Set([
+  'photo', 'photos', 'pic', 'pics', 'picture', 'pictures', 'image', 'images', 'img', 'imgs', 'snap', 'snaps', 'see', 'one', 'ones',
+  'its', 'look', 'looks', 'share', 'bhejo', 'bhej', 'dikhao', 'dikha', 'foto', 'fotos', 'imagen', 'imagenes', 'imagem', 'imagens',
+  'item', 'product', 'again', 'here', 'now', 'then', 'those', 'these', 'them',
+]);
+
+/** productKeywords without the photo-request and pointing words. */
+export function photoPathKeywords(text: string, max = MAX_KEYWORDS): string[] {
+  return productKeywords(text, Number.MAX_SAFE_INTEGER).filter((w) => !PHOTO_REQUEST_WORDS.has(w)).slice(0, max);
+}
+
+/**
+ * LIKE patterns for the photo path: a word of three or four letters must start a word of the name or category
+ * ("pic" finds "Pic Frame", never "Spicy"); a longer word may sit anywhere, as in the plain path.
+ */
+export function photoPathPatterns(words: readonly string[]): string[] {
+  return words.flatMap((w) => (w.length <= 4 ? [likePrefix(w), `% ${likePrefix(w)}`] : [likeContains(w)]));
+}
 
 /** Up to six distinct search words of a message: letters and digits, three characters or more, common words dropped. */
 export function productKeywords(text: string, max = MAX_KEYWORDS): string[] {
@@ -92,9 +115,8 @@ interface OrderRow {
   paid_at: Date | null; currency: string; total_minor: bigint | null; courier_name: string | null; tracking_status: string | null;
 }
 
-async function productLines(tx: TenantTransaction, accountId: string, shop: ShopRow, words: string[]): Promise<ProductLine[]> {
-  if (!shop.handle || !words.length) return [];
-  const patterns = words.map(likeContains);
+async function productLines(tx: TenantTransaction, accountId: string, shop: ShopRow, patterns: string[]): Promise<ProductLine[]> {
+  if (!shop.handle || !patterns.length) return [];
   // The shop's own read rules (as in shop-search.ts): live products with a priced, unarchived variant. Ranked by how
   // many words match the name or category; only the top few products' variants are read.
   const rows = await tx.$queryRaw<ProductRow[]>`
@@ -204,13 +226,18 @@ async function readCustomerContext(tx: TenantTransaction, accountId: string, con
       (SELECT currency FROM commerce_settings WHERE account_id=${accountId}::uuid) AS currency`;
   const shopRow: ShopRow = shop ?? { handle: null, currency: null };
   let heading = 'Products matching the customer\'s message (price, stock, link):';
-  let products = await productLines(tx, accountId, shopRow, productKeywords(latestText));
+  let products: ProductLine[];
   let photos: ProductPhoto[] = [];
-  if (withPhotos) {
+  if (!withPhotos) {
+    products = await productLines(tx, accountId, shopRow, productKeywords(latestText).map(likeContains));
+  } else {
+    // Photo-request and pointing words never search ("send pic" is not "Spicy Chips"); short words match word starts.
+    const latestWords = photoPathKeywords(latestText);
+    products = latestWords.length ? await productLines(tx, accountId, shopRow, photoPathPatterns(latestWords)) : [];
     // "Send me the photo" names no product: the one talked about just before is meant.
     if (!products.length) {
       heading = 'Products talked about earlier in this chat (price, stock, link):';
-      products = await productLines(tx, accountId, shopRow, productKeywords(withPhotos.earlierText, MAX_EARLIER_KEYWORDS));
+      products = await productLines(tx, accountId, shopRow, photoPathPatterns(photoPathKeywords(withPhotos.earlierText, MAX_EARLIER_KEYWORDS)));
     }
     photos = await productPhotos(tx, accountId, products);
     products = products.map((p) => {

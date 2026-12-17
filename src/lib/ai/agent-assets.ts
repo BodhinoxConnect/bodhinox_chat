@@ -160,8 +160,12 @@ const toFileAsset = ({ ref_id, title, content_type, bucket, object_key, deleted,
   data: { content_type, bucket, object_key, deleted, in_library } satisfies FileData,
 })
 
-/** The list in its order. The agent's files are read only while the AI may send them. */
-async function selectAssets(tx: TenantTransaction, accountId: string, agentId: string): Promise<ListedRow[]> {
+/**
+ * The list in its order. The agent's files are read only while the AI may send them. The editor gets every row (files saved
+ * while messages were edited with the media switch off can make more than the cap, and the admin must see them to remove some);
+ * a live reply (`live`) keeps every message and then files up to the cap, so turning the switch on never drops a message.
+ */
+async function selectAssets(tx: TenantTransaction, accountId: string, agentId: string, live = false): Promise<ListedRow[]> {
   const messages = await selectMessages(tx, accountId, agentId)
   if (!aiMediaRepliesEnabled()) return messages
   const files = await tx.$queryRaw<(FileRow & Pick<ListedRow, 'id' | 'when_to_use' | 'position'>)[]>`
@@ -169,8 +173,9 @@ async function selectAssets(tx: TenantTransaction, accountId: string, agentId: s
     FROM ai_agent_files f JOIN media_objects m ON m.account_id = f.account_id AND m.id = f.media_id
     WHERE f.account_id = ${accountId}::uuid AND f.agent_id = ${agentId}::uuid
     ORDER BY f.position, f.id LIMIT ${MAX_AGENT_ASSETS}`
-  return [...messages, ...files.map((f) => ({ ...toFileAsset(f), id: f.id, when_to_use: f.when_to_use, position: f.position }))]
-    .sort((a, b) => a.position - b.position || (a.id < b.id ? -1 : 1)).slice(0, MAX_AGENT_ASSETS)
+  const kept = live ? files.slice(0, Math.max(0, MAX_AGENT_ASSETS - messages.length)) : files
+  return [...messages, ...kept.map((f) => ({ ...toFileAsset(f), id: f.id, when_to_use: f.when_to_use, position: f.position }))]
+    .sort((a, b) => a.position - b.position || (a.id < b.id ? -1 : 1))
 }
 
 function selectMessages(tx: TenantTransaction, accountId: string, agentId: string): Promise<ListedRow[]> {
@@ -330,7 +335,7 @@ export async function loadRichContext(ctx: TenantContext, agent: { id: string; r
   if (agent?.rich_replies !== true || !aiRichRepliesEnabled()) return null
   if (channel === 'instagram') return { channel, agentId: agent.id, assets: [] }
   try {
-    const rows = await withTenant(ctx, (tx) => selectAssets(tx, ctx.accountId, agent.id), db)
+    const rows = await withTenant(ctx, (tx) => selectAssets(tx, ctx.accountId, agent.id, true), db)
     let usable = rows.filter((r) => !assetProblem(r))
     if (contactId && usable.some((r) => r.kind === 'template') && await contactRefusesTemplates(ctx.accountId, contactId)) {
       usable = usable.filter((r) => r.kind !== 'template')
@@ -370,6 +375,13 @@ export function assetText(action: ReplyAction | null, context: RichContext | nul
   const asset = assetFor(action, context)
   if (!asset) return photoFor(action, context)?.name ?? ''
   return isFileKind(asset.kind) ? nameOf(asset).replace(/\.[a-z0-9]{1,5}$/i, '') : bodyOf(asset)
+}
+
+/** Whether the model chose a file or a product photo: block-only, its text is only that file's or product's name. */
+export const choseFile = (action: ReplyAction | null, context: RichContext | null): boolean => {
+  if (photoFor(action, context)) return true
+  const asset = assetFor(action, context)
+  return !!asset && isFileKind(asset.kind)
 }
 
 /** Whether the model chose an approved template. */
@@ -476,7 +488,7 @@ export async function planReply(ctx: TenantContext, args: {
   try {
     const chosen = assetFor(action, context)
     const asset = chosen
-      ? (await withTenant(ctx, (tx) => selectAssets(tx, ctx.accountId, context.agentId), db)).find((a) => a.kind === chosen.kind && a.ref_id === chosen.ref_id) ?? null
+      ? (await withTenant(ctx, (tx) => selectAssets(tx, ctx.accountId, context.agentId, true), db)).find((a) => a.kind === chosen.kind && a.ref_id === chosen.ref_id) ?? null
       : null
     const offered = photoFor(action, context)
     const photo = offered && await productPhotoLive(ctx, offered, db) ? offered : null

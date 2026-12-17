@@ -21,6 +21,11 @@ export const replyIntentKey = (inboundMessageId: string): string => `ai-reply:${
 export class TemplateConsentError extends Error {
   constructor() { super('The contact may not get a template'); this.name = 'TemplateConsentError' }
 }
+/** The answer was only a file's or product's name and the file certainly did not go: the name alone is not sent. */
+export class FileNotSentError extends Error {
+  constructor() { super('The AI reply was only a file name and the file was not sent'); this.name = 'FileNotSentError' }
+}
+
 
 // The senders raise these before a provider call, also between two spellings of the phone number.
 const stoppedBeforeProvider = (error: unknown) => error instanceof BotRepliesPausedError || error instanceof WorkspaceSuspendedError
@@ -36,6 +41,8 @@ export async function sendWhatsAppReply(args: {
   text: string
   /** `text` is only the chosen template's own words. */
   textFromTemplate?: boolean
+  /** `text` is only the chosen file's or product's name: it never goes alone (FileNotSentError). */
+  textFromFile?: boolean
   plan: RichPlan | null
   /** Throws when the AI no longer owns the chat. */
   beforeSend: () => Promise<void>
@@ -49,6 +56,7 @@ export async function sendWhatsAppReply(args: {
     if (await contactRefusesTemplates(accountId, args.contactId)) throw new TemplateConsentError()
   }
   const sendText = async () => {
+    if (args.textFromFile) throw new FileNotSentError()
     await engineSendText({ ...base, text, aiGenerated: true, beforeSend: args.textFromTemplate ? checkTemplateConsent : args.beforeSend, onSent: () => args.onSent(text) })
     return text
   }

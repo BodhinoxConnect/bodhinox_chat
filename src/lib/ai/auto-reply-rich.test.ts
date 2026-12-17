@@ -73,8 +73,8 @@ vi.mock('./admin-client', () => ({
   }),
 }))
 
-const rich = vi.hoisted(() => ({ rows: [] as unknown[], send: vi.fn(), igSend: vi.fn(), igPrepare: vi.fn() }))
-vi.mock('./reply-send', () => ({ sendWhatsAppReply: rich.send, TemplateConsentError: class extends Error {} }))
+const rich = vi.hoisted(() => ({ rows: [] as unknown[], send: vi.fn(), igSend: vi.fn(), igPrepare: vi.fn(), FileNotSentError: class FileNotSentError extends Error {} }))
+vi.mock('./reply-send', () => ({ sendWhatsAppReply: rich.send, TemplateConsentError: class extends Error {}, FileNotSentError: rich.FileNotSentError }))
 vi.mock('./instagram-send', () => ({
   assertInstagramAiReady: vi.fn(async () => {}), prepareInstagramAiReply: rich.igPrepare, sendInstagramAiReply: rich.igSend,
   sendInstagramAiTyping: vi.fn(async () => {}), instagramRefusalCode: () => null,
@@ -214,6 +214,24 @@ describe('files and product photos (v1.5-e)', () => {
     h.generateReply.mockResolvedValue({ text: '', handoff: false, usage: null, action: { type: 'photo', id: 'P1' } })
     await dispatchInboundToAiReply(ARGS)
     expect(rich.send.mock.calls[0][0]).toMatchObject({ text: 'Cotton Kurta', plan: { kind: 'file' } })
+  })
+  it('hands off instead of sending only the product name when the photo cannot go (gone now, or refused)', async () => {
+    h.generateReply.mockResolvedValue({ text: '', handoff: false, usage: null, action: { type: 'photo', id: 'P1' } })
+    ctx.live.mockResolvedValue(false)
+    await dispatchInboundToAiReply(ARGS)
+    expect(rich.send).not.toHaveBeenCalled()
+    expect(recorded()).toEqual([expect.objectContaining({ outcome: 'handed_off', reason: 'guard_blocked' })])
+
+    h.recordReplyEvent.mockClear()
+    ctx.live.mockResolvedValue(true)
+    rich.send.mockRejectedValueOnce(new rich.FileNotSentError())
+    await dispatchInboundToAiReply(ARGS)
+    expect(rich.send.mock.calls[0][0]).toMatchObject({ text: 'Cotton Kurta', textFromFile: true, plan: { kind: 'file' } })
+    expect(recorded()).toEqual([expect.objectContaining({ outcome: 'handed_off', reason: 'guard_blocked' })])
+  })
+  it('a written answer is not marked as only a file name', async () => {
+    await dispatchInboundToAiReply(ARGS)
+    expect(rich.send.mock.calls[0][0]).toMatchObject({ textFromFile: false })
   })
   it('answers with text when the photo is gone or the shop could not be read', async () => {
     ctx.live.mockResolvedValue(false)

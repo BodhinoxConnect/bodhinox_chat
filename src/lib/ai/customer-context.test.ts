@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CUSTOMER_CONTEXT_MAX_CHARS, clampSections, earlierProductText, productKeywords } from './customer-context'
+import { CUSTOMER_CONTEXT_MAX_CHARS, clampSections, earlierProductText, photoPathKeywords, photoPathPatterns, productKeywords } from './customer-context'
 import { buildAgentSystemPrompt } from './agent-profile'
 
 describe('productKeywords', () => {
@@ -50,5 +50,19 @@ describe('earlierProductText', () => {
   })
   it('may search more words than one message', () => {
     expect(productKeywords('alpha bravo charlie delta echoes foxtrot golfs hotel', 12)).toHaveLength(8)
+  })
+})
+
+describe('photo path keywords (v1.5-e)', () => {
+  it('drops the words that ask for a picture or point at "that one"', () => {
+    expect(photoPathKeywords('send pic')).toEqual([])
+    expect(photoPathKeywords('Can I see that one?')).toEqual([])
+    expect(photoPathKeywords('photo bhejo please')).toEqual([])
+    expect(photoPathKeywords('pic of the cotton kurta')).toEqual(['cotton', 'kurta'])
+    // The plain path keeps them, as before.
+    expect(productKeywords('send pic')).toEqual(['pic'])
+  })
+  it('a short word must start a word; a longer one may sit anywhere; LIKE marks are escaped', () => {
+    expect(photoPathPatterns(['tea', 'kurta', 'a_b%'])).toEqual(['tea%', '% tea%', '%kurta%', 'a\\_b\\%%', '% a\\_b\\%%'])
   })
 })

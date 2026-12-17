@@ -22,7 +22,7 @@ vi.mock('@/lib/jobs/dispatch', async (original) => {
 import { BotRepliesPausedError } from '@/lib/whatsapp/bot-pause-error'
 import { MetaApiError } from '@/lib/whatsapp/meta-api'
 import type { RichPlan } from './agent-assets'
-import { replyIntentKey, sendWhatsAppReply } from './reply-send'
+import { FileNotSentError, replyIntentKey, sendWhatsAppReply } from './reply-send'
 
 type Hooks = { beforeSend: () => Promise<void>; onSent: () => void }
 const shown = { text: 'Which?', options: ['Yes'], visible: 'Which?\n\nOptions: Yes', asset: null }
@@ -164,5 +164,16 @@ describe('a picture or document with the answer as its caption (v1.5-e)', () => 
     beforeSend.mockRejectedValue(new Error('Human takeover'))
     await expect(send(file)).rejects.toThrow('Human takeover')
     expect(h.text).not.toHaveBeenCalled()
+  })
+  it('an answer that was only the file name is not sent alone when the file is refused: a typed error for a hand-off', async () => {
+    h.media.mockImplementation(fails(new MetaApiError('no', { httpStatus: 400 })))
+    await expect(sendWhatsAppReply({ ...ids, inboundMessageId: 'wamid.1', textFromFile: true, text: 'price-list', plan: file, beforeSend, onSent }))
+      .rejects.toBeInstanceOf(FileNotSentError)
+    expect(h.text).not.toHaveBeenCalled()
+    expect(onSent).not.toHaveBeenCalled()
+    // Accepted: the caption went with the file, as before.
+    h.intents.clear()
+    h.media.mockImplementation(ok)
+    expect(await sendWhatsAppReply({ ...ids, inboundMessageId: 'wamid.1', textFromFile: true, text: 'price-list', plan: file, beforeSend, onSent })).toBe(file.visible)
   })
 })

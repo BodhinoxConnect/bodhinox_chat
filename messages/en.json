@@ -23551,7 +23551,7 @@
       "document": "Document",
       "unsupportedFile": "The AI can send JPG and PNG pictures and documents only.",
       "fileHint": "Any customer who asks can get these files. Do not add private documents.",
-      "photosHint": "Product photos are sent from your shop automatically.",
+      "photosHint": "Shop product photos are sent automatically when they are JPG or PNG files uploaded here. Pictures added as a web address are not sent.",
       "full": "You can choose up to {max} messages.",
       "loadFailed": "The messages could not be loaded.",
       "saveFailed": "The change was not saved. Try again.",

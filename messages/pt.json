@@ -23551,7 +23551,7 @@
       "document": "Documento",
       "unsupportedFile": "A IA só pode enviar imagens JPG e PNG e documentos.",
       "fileHint": "Qualquer cliente que pedir pode receber estes arquivos. Não adicione documentos privados.",
-      "photosHint": "As fotos dos produtos são enviadas da sua loja automaticamente.",
+      "photosHint": "As fotos dos produtos da loja são enviadas automaticamente quando são arquivos JPG ou PNG enviados aqui. Imagens adicionadas como endereço da web não são enviadas.",
       "full": "Você pode escolher até {max} mensagens.",
       "loadFailed": "Não foi possível carregar as mensagens.",
       "saveFailed": "A alteração não foi salva. Tente de novo.",

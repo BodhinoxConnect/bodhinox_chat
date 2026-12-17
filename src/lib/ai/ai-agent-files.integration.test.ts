@@ -9,7 +9,7 @@ import { prepareLibraryDelete } from '@/lib/inbox/media-library'
 import { withJobScope } from '@/lib/jobs/scope'
 import { listNeedsReview } from '@/lib/needs-review/review'
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantPair } from '@/test/tenancy/fixtures'
-import { listAgentAssets, replaceAgentAssets, type AgentAssetsInput } from './agent-assets'
+import { listAgentAssets, loadRichContext, replaceAgentAssets, type AgentAssetsInput } from './agent-assets'
 import { createAgent, duplicateAgent } from './agents'
 import { handleAutoReplyBurstJob } from './auto-reply'
 import { setAiTransportForTests } from './providers/fake'
@@ -140,6 +140,29 @@ describe.skipIf(!fixtureDatabaseUrls())('AI replies with files on PostgreSQL', {
       await sql('DELETE FROM ai_agents WHERE id=$1', [copy.id])
       expect(await stored(copy.id)).toEqual([])
       await sql('UPDATE media_objects SET in_library=true WHERE id=$1', [pdf])
+    })
+
+    it('ten messages saved with the switch off: the editor shows every row, a live reply keeps all ten messages', async () => {
+      const ids: string[] = []
+      for (let i = 0; i < 10; i++) {
+        ids.push((await sql(`INSERT INTO quick_replies(account_id,user_id,title,kind,interactive_payload) VALUES($1,$2,$3,'interactive',$4::jsonb) RETURNING id`,
+          [t.a.accountId, t.a.users.owner.userId, `Cap ${i}`, JSON.stringify({ kind: 'buttons', body: `Body ${i}`, buttons: [{ id: 'b', title: 'Yes' }] })])).rows[0].id)
+      }
+      try {
+        vi.stubEnv('AI_MEDIA_REPLIES_ENABLED', '')
+        await save(...ids.map((id) => entry('saved_message', id)))
+        expect(await stored()).toEqual([pdf, png])
+        vi.stubEnv('AI_MEDIA_REPLIES_ENABLED', 'true')
+        const editor = (await listAgentAssets(admin(), agentId)).assets
+        expect(editor).toHaveLength(12)
+        expect(editor.filter((a) => a.kind === 'saved_message').map((a) => a.ref_id).sort()).toEqual([...ids].sort())
+        const live = await loadRichContext(admin(), { id: agentId, rich_replies: true }, 'whatsapp')
+        expect(live!.assets).toHaveLength(10)
+        expect(live!.assets.map((a) => a.ref_id).sort()).toEqual([...ids].sort())
+      } finally {
+        await save(entry('saved_message', savedId))
+        await sql('DELETE FROM quick_replies WHERE id=ANY($1::uuid[])', [ids])
+      }
     })
 
     it('adding and deleting a file at the same moment never leaves a deleted file on the list', async () => {
