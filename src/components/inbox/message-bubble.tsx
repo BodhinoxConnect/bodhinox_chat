@@ -98,6 +98,8 @@ interface MessageBubbleProps {
   onSendTemplate?: () => void;
   /** Sends a definitely refused text again, on a person's click (v1.3-l). */
   onRetry?: (message: Message) => void;
+  /** This failed text already has a newer copy in the chat, so "Send again" is not offered. */
+  resent?: boolean;
 }
 
 /** Instagram's words for a sent message's state (it shows no ticks); null where it shows nothing. */
@@ -560,6 +562,7 @@ export function MessageBubble({
   retry,
   onSendTemplate,
   onRetry,
+  resent,
 }: MessageBubbleProps) {
   const t = useTranslations('Inbox.bubble');
   const tReason = useTranslations('FailureReasons.reasons');
@@ -748,7 +751,7 @@ export function MessageBubble({
         </div>
       </div>
       {isAgent && (
-        <MessageFailure message={message} channel={channel ?? 'whatsapp'} className="px-1" onSendTemplate={onSendTemplate} onRetry={onRetry} />
+        <MessageFailure message={message} channel={channel ?? 'whatsapp'} className="px-1" onSendTemplate={onSendTemplate} onRetry={onRetry} resent={resent} />
       )}
       {isAgent && message.status === 'unknown' && (
         <p

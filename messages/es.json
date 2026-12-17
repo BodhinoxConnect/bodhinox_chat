@@ -21316,7 +21316,7 @@
       "loadFailed": "No se pudieron cargar los ajustes. Inténtalo de nuevo.",
       "limitsTitle": "Límites de envío",
       "dmHourlyLimit": "DM por comentarios por hora",
-      "dmHourlyLimitHelp": "Los DM de más esperan y salen más tarde. El límite de Instagram es de 750 por hora; la app se detiene en 700.",
+      "dmHourlyLimitHelp": "Los DM de más esperan un lugar libre, hasta 7 días después del comentario. Mientras espera el DM de un flujo, las automatizaciones y la IA siguen respondiendo a esa persona, pero no se inicia ningún otro flujo para ella, ni siquiera con un comentario nuevo. El límite de Instagram es de 750 por hora; la app se detiene en 700.",
       "publicHourlyLimit": "Respuestas públicas por hora",
       "publicPostLimit": "Respuestas públicas por publicación",
       "publicEveryN": "Responder en público a 1 de cada tantos comentarios",

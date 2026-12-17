@@ -79,17 +79,19 @@ const standingFailure = Prisma.sql`SELECT r2.broadcast_id FROM broadcast_recipie
     AND (NOT b2.failed_tag_invalid_only OR r2.error_code = ANY(${NOT_ON_WHATSAPP_CODES}::int[]))`;
 
 /**
- * Removes the failure tag from the contacts of these recipients once their message was delivered, only where
+ * Removes the failure tag from the contacts of these recipients once their message was delivered (or, with
+ * `confirmedSent`, once staff confirmed an unclear send went out, which may never get a delivery status), only where
  * their own campaign added it, and queues the tag_removed event as any tag removal does. While another failure
  * with the same tag stands, the tag stays and that campaign becomes its owner, so its own delivery can remove
  * it. Returns how many tags were removed.
  */
-export async function clearFailedTag(tx: TenantTransaction, accountId: string, recipientIds: string[]): Promise<number> {
+export async function clearFailedTag(tx: TenantTransaction, accountId: string, recipientIds: string[], confirmedSent = false): Promise<number> {
   if (!recipientIds.length) return 0;
   await lockContacts(tx, accountId, recipientIds);
+  const reached = ['delivered', 'read', 'replied', ...(confirmedSent ? ['sent'] : [])];
   const owned = Prisma.sql`ct.account_id=${accountId}::uuid AND f.account_id=${accountId}::uuid AND r.account_id=${accountId}::uuid
       AND f.contact_tag_id=ct.id AND r.id = ANY(${recipientIds}::uuid[])
-      AND r.broadcast_id=f.broadcast_id AND r.contact_id=ct.contact_id AND r.status IN ('delivered','read','replied')`;
+      AND r.broadcast_id=f.broadcast_id AND r.contact_id=ct.contact_id AND r.status = ANY(${reached}::text[])`;
   await tx.$executeRaw`UPDATE broadcast_failed_tags f
     SET broadcast_id=(${standingFailure} ORDER BY r2.broadcast_id LIMIT 1)
     FROM contact_tags ct, broadcast_recipients r WHERE ${owned} AND EXISTS(${standingFailure})`;
@@ -111,10 +113,11 @@ function errorCode(error: unknown): string {
 
 /**
  * Queues the tag change for a worker, in the transaction that recorded these outcomes. For a member's request
- * (their role only reads broadcast_failed_tags) and as the second try after a tagging error. The job re-reads
+ * (their role only reads broadcast_failed_tags) and as the second try after a tagging error. 'sent' is staff
+ * confirming an unclear send, never Meta merely accepting one. The job re-reads
  * each recipient, so a late or repeated one never acts on an old outcome.
  */
-export async function queueFailedTagSync(tx: TenantTransaction, accountId: string, recipientIds: string[], outcome: 'failed' | 'delivered'): Promise<void> {
+export async function queueFailedTagSync(tx: TenantTransaction, accountId: string, recipientIds: string[], outcome: 'failed' | 'delivered' | 'sent'): Promise<void> {
   await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts)
     VALUES(${SYNC_JOB},${accountId}::uuid,${JSON.stringify({ accountId, recipientIds, outcome })}::jsonb,
       ${`campaign-failed-tag-sync:${randomUUID()}`},${defaultMaxAttempts(SYNC_JOB)})`;
@@ -172,10 +175,11 @@ export async function recordSkippedRecipients(accountId: string, recipientIds: s
 export async function handleFailedTagSyncJob(accountId: string, payload: Record<string, unknown>): Promise<void> {
   const { recipientIds, outcome } = payload;
   if (payload.accountId !== accountId || !Array.isArray(recipientIds) || !recipientIds.every((id) => typeof id === 'string' && UUID.test(id))
-    || (outcome !== 'failed' && outcome !== 'delivered')) throw new Error('Invalid campaign failed tag sync job');
+    || (outcome !== 'failed' && outcome !== 'delivered' && outcome !== 'sent')) throw new Error('Invalid campaign failed tag sync job');
   if (!campaignFailureTagEnabled()) return;
   await withTenant({ accountId, role: 'owner' },
-    (tx) => (outcome === 'failed' ? applyFailedTag : clearFailedTag)(tx, accountId, recipientIds as string[]), getWorkerPrisma());
+    (tx) => outcome === 'failed' ? applyFailedTag(tx, accountId, recipientIds as string[])
+      : clearFailedTag(tx, accountId, recipientIds as string[], outcome === 'sent'), getWorkerPrisma());
 }
 
 /**

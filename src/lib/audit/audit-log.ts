@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 
 import { normalizeIp } from '@/lib/auth/request-ip';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
+import { likePrefix } from '@/lib/flows/replay';
 import { workspaceTimezone } from '@/lib/analytics/range';
 import { toZonedIso } from '@/lib/time/workspace-time';
 
@@ -26,7 +27,7 @@ export const AUDIT_EXPORT_MAX = 5000;
 
 /**
  * Category chips (Settings › Audit log): each is a fixed set of action
- * patterns (SQL LIKE; underscores are escaped by the query). An action that
+ * prefixes, each ending in the one wildcard % (the query escapes the rest). An action that
  * matches none shows under All only.
  */
 export const AUDIT_CATEGORIES = {
@@ -159,10 +160,10 @@ type Row = { id: string; at_key: string; action: string; user_id: string | null;
 
 /** The filtered rows, newest first; every value is a bound parameter. */
 function auditRowsSql(tenant: TenantContext, query: AuditQuery, limit: number): Prisma.Sql {
-  const prefix = query.action?.endsWith('.') ? `${query.action.replace(/_/g, '\\_')}%` : null;
+  const prefix = query.action?.endsWith('.') ? likePrefix(query.action) : null;
   const exact = query.action && !prefix ? query.action : null;
   const search = query.q ? containsPattern(query.q) : null;
-  const patterns = query.category ? AUDIT_CATEGORIES[query.category].map((p) => p.replace(/_/g, '\\_')) : null;
+  const patterns = query.category ? AUDIT_CATEGORIES[query.category].map((p) => likePrefix(p.slice(0, -1))) : null;
   // A category leaves actions to a more specific one, as categoryOf does (settings.billing is Billing).
   const excludes = query.category === 'settings' ? ['settings.billing%'] : null;
   return Prisma.sql`SELECT a.id::text AS id,a.created_at::text AS at_key,a.action,a.user_id::text AS user_id,a.resource_id,a.metadata,a.created_at,host(a.ip) AS ip,

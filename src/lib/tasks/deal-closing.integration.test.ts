@@ -221,6 +221,29 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('deal closing reminders on P
     expect(await jobs(B)).toEqual([]);
   });
 
+  it('still cleans up after the last reminder is turned off, then stops asking for the workspace', async () => {
+    const listed = async () => (await withTenant({ accountId: A, role: 'owner' }, (tx) => tx.$queryRaw<{ account_id: string }[]>`
+      SELECT account_id::text FROM crm_deal_closing_reminder_accounts()`, getWorkerPrisma())).map((r) => r.account_id);
+    const [won, lost, moved, deleted] = [await deal(), await deal(), await deal(), await deal()];
+    expect(await run()).toBe(4);
+    const taskIds = (await owner.query('SELECT id FROM tasks WHERE account_id=$1', [A])).rows.map((r) => r.id);
+    await days(null);
+    await owner.query("UPDATE deals SET status='won' WHERE id=$1", [won]);
+    await owner.query("UPDATE deals SET status='lost' WHERE id=$1", [lost]);
+    await owner.query("UPDATE deals SET expected_close_date='2027-04-04' WHERE id=$1", [moved]);
+    await owner.query('DELETE FROM deals WHERE id=$1', [deleted]);
+    expect(await listed()).toContain(A);
+    expect(await listed()).not.toContain(B);
+    expect(await run()).toBe(0);
+    expect((await owner.query('SELECT DISTINCT status FROM tasks WHERE id=ANY($1::uuid[])', [taskIds])).rows).toEqual([{ status: 'cancelled' }]);
+    expect(await listed()).not.toContain(A);
+  });
+
+  it('the open closing tasks have their own index', async () => {
+    const { rows } = await owner.query("SELECT indexdef FROM pg_indexes WHERE indexname='tasks_deal_closing_open_idx'");
+    expect(rows[0]?.indexdef).toMatch(/\(account_id\) WHERE .*deal_closing.*open/);
+  });
+
   it('only an admin of the workspace sets a pipeline\'s days, within 0 to 30', async () => {
     const save = async (who: typeof asOwner | typeof asAgent, value: number | null) => (await executeQuery(
       { resource: 'pipelines', operation: 'update', values: { closing_reminder_days: value }, filters: [{ field: 'id', op: 'eq', value: ids.pipeA }] } as QuerySpec, who, true)

@@ -17,6 +17,7 @@ import { auditTx } from '@/lib/payments/ledger';
 import { instagramConfig, instagramIgnoreThreadRepliesEnabled, instagramOwnerLimitsEnabled } from './config';
 import { asWorker, type InstagramActor } from './connection';
 import { InstagramError } from './errors';
+import { respreadWaitingReplies } from './private-reply';
 import { OWNER_LIMIT_KEYS, type OwnerLimitKey, type OwnerLimits } from './owner-limits';
 
 export interface AutomationSettingsView {
@@ -96,6 +97,7 @@ export async function updateAutomationSettings(actor: InstagramActor, instagramA
       WHERE account_id=${actor.accountId}::uuid AND id=${instagramAccountId}::uuid AND status<>'disconnected'`;
     if (!stored) throw new InstagramError('instagram_account_disconnected');
     await auditTx(tx, actor.accountId, actor.userId, 'instagram.automation_settings.update', instagramAccountId, changed);
+    if (patch.dmHourlyLimit !== undefined) await respreadWaitingReplies(tx, actor.accountId, instagramAccountId, patch.dmHourlyLimit);
   });
   return getAutomationSettings(actor, instagramAccountId);
 }

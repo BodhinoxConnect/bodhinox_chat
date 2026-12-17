@@ -83,6 +83,21 @@ export function canRetryFailedSend(message: Message, reason: FailureReason, chan
     && !isUnclearFailure(reason);
 }
 
+/**
+ * True when the loaded chat holds a newer message of ours with the same text that went out or may have: the copy of
+ * "Send again" after a reload, in another tab or by a teammate. Only a copy that definitely failed leaves it on offer.
+ */
+export function hasNewerCopy(message: Message, loaded: readonly Message[], channel: ConversationChannel): boolean {
+  const text = message.content_text?.trim();
+  if (!text) return false;
+  const at = Date.parse(message.created_at);
+  return loaded.some((m) => {
+    if (m.id === message.id || m.sender_type === 'customer' || m.content_type !== 'text' || m.content_text?.trim() !== text || !(Date.parse(m.created_at) > at)) return false;
+    const reason = messageFailureReason(m, channel);
+    return !reason || isUnclearFailure(reason);
+  });
+}
+
 /** Fixed pages inside the app for some actions. */
 export const FAILURE_ACTION_PATHS: Partial<Record<FailureAction, string>> = {
   open_templates: '/templates',

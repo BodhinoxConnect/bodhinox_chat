@@ -21316,7 +21316,7 @@
       "loadFailed": "설정을 불러오지 못했습니다. 다시 시도하세요.",
       "limitsTitle": "발송 한도",
       "dmHourlyLimit": "시간당 댓글 DM",
-      "dmHourlyLimitHelp": "한도를 넘은 댓글 DM은 대기했다가 나중에 발송됩니다. Instagram의 한도는 시간당 750개이며 앱은 700개에서 멈춥니다.",
+      "dmHourlyLimitHelp": "한도를 넘은 댓글 DM은 자리가 날 때까지 댓글 작성 후 최대 7일 동안 대기합니다. 플로우의 DM이 대기하는 동안에도 자동화와 AI는 그 사람에게 계속 답하지만, 새 댓글이 달려도 다른 플로우는 시작되지 않습니다. Instagram의 한도는 시간당 750개이며 앱은 700개에서 멈춥니다.",
       "publicHourlyLimit": "시간당 공개 답글",
       "publicPostLimit": "게시물당 공개 답글",
       "publicEveryN": "댓글 몇 개당 1개에 공개 답글 달기",

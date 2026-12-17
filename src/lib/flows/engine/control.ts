@@ -24,6 +24,7 @@ import { runChannel } from "../channel-send";
 import { scopeIncludes } from "@/lib/channels/capabilities";
 import { workspaceValuesFor } from "@/lib/workspace/attributes";
 import { type AiReplyNodeConfig, type DispatchInboundResult, type FlowNodeRow, type FlowRunRow, type ParsedInbound, type SmartDelayNodeConfig } from "../types";
+import { timerKey, type TimerKind } from "../timer-key";
 import { closureForActiveRun, nodeTimeout } from "./helpers";
 import { type AdminClient, loadFlow, loadRunGraph, logEvent, storedInstagramUsername } from "./run";
 import { errorDetail, withoutAppointmentState } from "./commerce";
@@ -305,11 +306,14 @@ export async function startQueuedFlows(row: Record<string, unknown>): Promise<vo
 // does nothing.
 // ============================================================
 
-export type TimerKind = "delay" | "timeout";
-
-export function timerKey(runId: string, seq: number, kind: TimerKind, nodeKey: string): string {
-  return `flow-timer:${runId}:${seq}:${kind}:${nodeKey}`;
-}
+/**
+ * The run variable naming the delay (by its transition_seq) that waits only for a free comment DM slot under the
+ * owner's hourly limit (igp-b). Set in the write that parks the run, so a later, ordinary delay never matches it.
+ */
+export const LIMIT_WAIT_VAR = "ig_limit_wait";
+/** The run is parked by the owner's DM limit, not by a delay step. */
+export const isLimitWait = (run: Pick<FlowRunRow, "vars" | "transition_seq" | "delay_until">): boolean =>
+  Boolean(run.delay_until) && run.vars?.[LIMIT_WAIT_VAR] === (run.transition_seq ?? 0);
 
 /**
  * Parks the run on `node` until its delay ends. The job is queued
@@ -321,8 +325,11 @@ export async function scheduleDelay(
   run: FlowRunRow,
   node: FlowNodeRow,
   seconds: number,
+  /** Waiting for a comment DM slot (LIMIT_WAIT_VAR), not an ordinary delay. */
+  limitWait = false,
 ): Promise<"scheduled" | "lost" | "failed"> {
   const seq = (run.transition_seq ?? 0) + 1;
+  const vars = limitWait ? { vars: { ...run.vars, [LIMIT_WAIT_VAR]: seq } } : {};
   const until = new Date(Date.now() + seconds * 1000);
   try {
     await enqueueJob("flow.timer", { runId: run.id, nodeKey: node.node_key, seq, kind: "delay" }, {
@@ -347,6 +354,7 @@ export async function scheduleDelay(
       delay_until: until.toISOString(),
       wait_until: null,
       last_advanced_at: new Date().toISOString(),
+      ...vars,
     })
     .eq("id", run.id)
     .eq("status", "active")
@@ -364,7 +372,7 @@ export async function scheduleDelay(
     await logEvent(db, run.id, "error", node.node_key, { reason: "lost_race_during_delay" });
     return "lost";
   }
-  Object.assign(run, { current_node_key: node.node_key, transition_seq: seq, reprompt_count: 0, delay_until: until.toISOString() });
+  Object.assign(run, { current_node_key: node.node_key, transition_seq: seq, reprompt_count: 0, delay_until: until.toISOString(), ...vars });
   await logEvent(db, run.id, "delay_scheduled", node.node_key, { seconds, until: until.toISOString() });
   return "scheduled";
 }

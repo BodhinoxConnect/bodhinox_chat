@@ -43,6 +43,14 @@ it('offers Send again for a definite refusal, and shows it used once it was pres
   expect(used).not.toContain('>Send again<');
 });
 
+it('does not offer Send again when the chat already holds a newer copy', () => {
+  const bubble = (resent: boolean) => inProvider(
+    <MessageBubble message={{ ...base, id: 'resent', error_code: 130429 }} channel="whatsapp" onRetry={vi.fn()} resent={resent} />);
+  expect(bubble(false)).toContain('>Send again<');
+  expect(bubble(true)).toMatch(/<button[^>]*disabled=""[^>]*>Sent again<\/button>/);
+  expect(bubble(true)).not.toContain('>Send again<');
+});
+
 it('never offers Send again, nor says "Not delivered", when the message may have gone out', () => {
   for (const failure_reason of ['connection_lost', 'outcome_unclear'] as const) {
     const html = render({ failure_reason });

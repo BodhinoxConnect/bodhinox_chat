@@ -21316,7 +21316,7 @@
       "loadFailed": "Não foi possível carregar as configurações. Tente novamente.",
       "limitsTitle": "Limites de envio",
       "dmHourlyLimit": "DMs de comentários por hora",
-      "dmHourlyLimitHelp": "As DMs excedentes esperam e saem mais tarde. O limite do Instagram é de 750 por hora; o app para em 700.",
+      "dmHourlyLimitHelp": "As DMs excedentes esperam uma vaga, por até 7 dias após o comentário. Enquanto a DM de um fluxo espera, as automações e a IA continuam respondendo a essa pessoa, mas nenhum outro fluxo começa para ela, nem com um novo comentário. O limite do Instagram é de 750 por hora; o app para em 700.",
       "publicHourlyLimit": "Respostas públicas por hora",
       "publicPostLimit": "Respostas públicas por publicação",
       "publicEveryN": "Responder publicamente a 1 em cada tantos comentários",

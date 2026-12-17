@@ -35,7 +35,7 @@ import { findEntryFlow } from "./engine/entry";
 import { commentEventOf, runPrivateReplyStep, sendButtonsAndSuspend, sendCards, sendListAndSuspend, sendTemplateNode, templateSuppression } from "./engine/send";
 import { evaluateConditionNode, executeApiRequest, executeAssignAgent, executeConnectFlow, executeHandoff, formAnswerVars, sendAskPrompt, sendFormForNode } from "./engine/crm";
 import { catchUpPaymentStep, errorDetail, handleAppointmentReply, paymentEnd, resumeInterruptedBooking, sendPaymentLinkText, setRunVars, startAppointmentStep, startPaymentLinkNode } from "./engine/commerce";
-import { aiReplyTurn, channelFailurePort, continueAiReplyNode, endRun, goalTurn, handOffUnavailable, interpolateVars, planSmartDelayFor, runActionsNode, runConversionEvent, scheduleDelay, scheduleReplyTimeout, textValues } from "./engine/control";
+import { aiReplyTurn, channelFailurePort, continueAiReplyNode, endRun, goalTurn, handOffUnavailable, interpolateVars, isLimitWait, planSmartDelayFor, runActionsNode, runConversionEvent, scheduleDelay, scheduleReplyTimeout, textValues } from "./engine/control";
 import { holdCommentRun, startIceBreakerFlow } from "./engine/start";
 import { contactEventOptions } from "./contact-event-origin";
 import { queueFlowMessageEvent } from "./contact-event-start";
@@ -1125,6 +1125,10 @@ async function handleReplyForActiveRun(
     await endRun(db, run.id, "failed", "current_node_not_found");
     return { consumed: true, flow_run_id: run.id, outcome: "no_match" };
   }
+
+  // Waiting only for a free comment DM slot (igp-b): the DM was never sent, so this message answers nothing in the
+  // run. It is recorded and left to the automations and the AI; the run stays the one active run and sends later.
+  if (isLimitWait(run)) return { consumed: false, flow_run_id: run.id, outcome: "no_match" };
 
   // A reply during a delay is recorded but changes nothing: the run
   // carries on when the delay ends, and no automation answers instead.

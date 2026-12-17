@@ -16,7 +16,7 @@ import { scopeIncludes, type Channel } from "@/lib/channels/capabilities";
 import { type DispatchInboundInput, type DispatchInboundResult, type FlowNodeRow, type FlowRow, type FlowRunRow, type TagAddedTriggerConfig, type IgCommentTriggerConfig, type IgLiveCommentTriggerConfig, startsFromComment, isEventRunTrigger, FLOW_TRIGGER_LIMITS } from "../types";
 import { closureForActiveRun } from "./helpers";
 import { type AdminClient, flowListensOnConversation, loadActiveRunForConversation, loadRunGraph, logEvent, startGraph, storedInstagramUsername } from "./run";
-import { endRun, scheduleDelay } from "./control";
+import { endRun, isLimitWait, scheduleDelay } from "./control";
 import { FlowAdvanceInterrupted, advanceFromNodeKey, closeActiveRun, committedRuns, continueNewRun, endInterruptedRun, guardCommitted, startNewRun } from "../engine";
 import { isWebchat } from "@/lib/webchat/channel-guard";
 
@@ -317,7 +317,11 @@ export async function startCommentFlow(args: {
     // that run active on the conversation: link it now and carry it on, instead
     // of reporting the conversation busy with this comment's own run.
     const active = await loadActiveRunForConversation(db, accountId, thread.contactId, thread.conversationId);
-    if (!active || active.vars?.ig_comment_event_id !== eventId) return "busy";
+    if (!active || active.vars?.ig_comment_event_id !== eventId) {
+      // Busy only because an earlier comment's DM waits for the owner's hourly limit (igp-b): that run says so.
+      if (active && isLimitWait(active)) await logEvent(db, active.id, "limit_reached", active.current_node_key, { reason: "new_comment_started_no_flow" });
+      return "busy";
+    }
     const relinked = await tenantRead((tx) => tx.$executeRaw`UPDATE instagram_comment_events SET flow_run_id=${active.id}::uuid
       WHERE account_id=${accountId}::uuid AND id=${eventId}::uuid AND flow_run_id IS NULL AND private_reply_status='queued'`);
     if (!relinked) return "taken";

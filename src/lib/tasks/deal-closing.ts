@@ -5,7 +5,8 @@
  * The worker queues one deals.closing_reminders job per workspace and local day from 09:00 workspace time; a missed day
  * is not caught up. The job creates one deal_closing task per open deal and close date (unique tasks_deal_closing_key on
  * closing_date, so a member moving the due day never causes a second one) and cancels the open ones whose deal is
- * closed, deleted or has another close date. Those lose their closing_date, so a deal that is reopened or moved back to
+ * closed, deleted or has another close date; a workspace with such open tasks keeps getting the job after its last
+ * reminder is turned off. Those lose their closing_date, so a deal that is reopened or moved back to
  * the date gets a new task; one a member finished or cancelled keeps it and blocks a second. It sends nothing itself: the task's remind_at is now, so tasks.reminders_due
  * notifies the deal's owner once. Nothing here is logged.
  */

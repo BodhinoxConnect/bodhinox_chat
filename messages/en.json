@@ -21316,7 +21316,7 @@
       "loadFailed": "Couldn’t load the settings. Try again.",
       "limitsTitle": "Sending limits",
       "dmHourlyLimit": "Comment DMs per hour",
-      "dmHourlyLimitHelp": "Extra comment DMs wait and go out later. Instagram’s own limit is 750 an hour; the app stops at 700.",
+      "dmHourlyLimitHelp": "Extra comment DMs wait for a free slot, for up to 7 days after the comment. While a flow’s DM waits, automations and AI still answer that person, but no other flow starts for them, not even from a new comment. Instagram’s own limit is 750 an hour; the app stops at 700.",
       "publicHourlyLimit": "Public replies per hour",
       "publicPostLimit": "Public replies per post",
       "publicEveryN": "Reply publicly to 1 in this many comments",

@@ -15994,6 +15994,14 @@
         "default": null,
         "reference": null,
         "definition": "public_reply_at timestamptz"
+      },
+      {
+        "name": "private_reply_wait_until",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "private_reply_wait_until timestamptz"
       }
     ],
     "flow_versions": [

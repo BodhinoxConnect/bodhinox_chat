@@ -6,18 +6,18 @@ import { expect, it } from 'vitest';
 import checksums from '../../../prisma/migration-checksums.json';
 import inventory from '../../../prisma/schema-inventory.json';
 
-const ADD = '20270218500000_instagram_owner_limits', REPLY_AT = '20270218500010_instagram_public_reply_at', EVENT = '20270218500020_flow_run_events_limit_reached', VALIDATE = '20270218500100_instagram_owner_limits_validate';
-const INDEXES = ['20270218500200_instagram_public_reply_hour_idx', '20270218500300_instagram_public_reply_post_idx'];
+const ADD = '20270218500000_instagram_owner_limits', REPLY_AT = '20270218500010_instagram_public_reply_at', EVENT = '20270218500020_flow_run_events_limit_reached', VALIDATE = '20270218500100_instagram_owner_limits_validate', WAIT = '20270218500500_instagram_dm_wait_until';
+const INDEXES = ['20270218500200_instagram_public_reply_hour_idx', '20270218500300_instagram_public_reply_post_idx', '20270218500600_instagram_dm_wait_idx'];
 const COLUMNS = ['dm_hourly_limit', 'public_reply_hourly_limit', 'public_reply_post_limit', 'public_reply_every_n'];
 const sql = (name: string) => readFileSync(join(process.cwd(), 'prisma', 'migrations', name, 'migration.sql'), 'utf8').replace(/--[^\n]*/g, '').trim();
 const eventTypes = (name: string) =>
   [.../flow_run_events_event_type_check CHECK \(event_type IN \(([^)]*)\)/.exec(sql(name))![1].matchAll(/'(\w+)'/g)].map((m) => m[1]);
 
 it('every migration has a recorded checksum', () => {
-  for (const name of [ADD, REPLY_AT, EVENT, VALIDATE, ...INDEXES]) expect((checksums as Record<string, string>)[name]).toMatch(/^[0-9a-f]{64}$/);
+  for (const name of [ADD, REPLY_AT, EVENT, VALIDATE, WAIT, ...INDEXES]) expect((checksums as Record<string, string>)[name]).toMatch(/^[0-9a-f]{64}$/);
 });
 
-it.each([ADD, REPLY_AT, EVENT, VALIDATE])('%s is one transaction with a short lock wait', (name) => {
+it.each([ADD, REPLY_AT, EVENT, VALIDATE, WAIT])('%s is one transaction with a short lock wait', (name) => {
   expect(sql(name)).toMatch(/^BEGIN;\s*SET LOCAL lock_timeout = '5s';/);
   expect(sql(name)).toMatch(/COMMIT;$/);
 });
@@ -32,7 +32,7 @@ it('adds every check NOT VALID and validates it separately', () => {
 });
 
 it('locks one table per file', () => {
-  for (const name of [ADD, REPLY_AT, EVENT]) expect(new Set([...sql(name).matchAll(/ALTER TABLE (\w+)/g)].map((m) => m[1])).size).toBe(1);
+  for (const name of [ADD, REPLY_AT, EVENT, WAIT]) expect(new Set([...sql(name).matchAll(/ALTER TABLE (\w+)/g)].map((m) => m[1])).size).toBe(1);
 });
 
 it('builds each index alone in its file', () => {
@@ -40,7 +40,7 @@ it('builds each index alone in its file', () => {
 });
 
 it('grants the app role nothing but reading the limits', () => {
-  expect((sql(ADD) + sql(REPLY_AT) + sql(EVENT)).match(/GRANT[^;]*;/g)?.map((g) => g.replace(/\s+/g, ' ')))
+  expect((sql(ADD) + sql(REPLY_AT) + sql(EVENT) + sql(WAIT)).match(/GRANT[^;]*;/g)?.map((g) => g.replace(/\s+/g, ' ')))
     .toEqual([`GRANT SELECT (${COLUMNS.join(', ')}) ON instagram_accounts TO bodhinox_app;`]);
 });
 
@@ -51,5 +51,5 @@ it('the run event list keeps every earlier value and adds limit_reached', () => 
 it('is in the schema inventory', () => {
   const tables = inventory.tables as unknown as Record<string, { name: string }[]>;
   expect(tables.instagram_accounts.map((c) => c.name)).toEqual(expect.arrayContaining(COLUMNS));
-  expect(tables.instagram_comment_events.map((c) => c.name)).toContain('public_reply_at');
+  expect(tables.instagram_comment_events.map((c) => c.name)).toEqual(expect.arrayContaining(['public_reply_at', 'private_reply_wait_until']));
 });

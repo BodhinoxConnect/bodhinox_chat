@@ -11,6 +11,10 @@ describe('audit log search, categories and export', () => {
       expect(() => parse(bad), bad).toThrow(AuditQueryError);
   });
 
+  it('every category pattern is a plain prefix with one wildcard, at the end', () => {
+    // The query escapes everything before it (likePrefix), so another wildcard would silently stop matching.
+    for (const pattern of Object.values(AUDIT_CATEGORIES).flat()) expect(pattern).toMatch(/^[a-z_.]+%$/);
+  });
   it('escapes LIKE wildcards in the search text', () => {
     expect(containsPattern('50%_off\\')).toBe('%50\\%\\_off\\\\%');
   });

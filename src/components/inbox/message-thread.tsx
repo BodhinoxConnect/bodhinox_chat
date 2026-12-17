@@ -12,7 +12,7 @@ import {
   newTempMessageId,
   confirmedSendUpdate,
 } from '@/lib/inbox/optimistic-messages';
-import { messageFailureReason, sendFailureFields } from '@/lib/inbox/message-failure';
+import { hasNewerCopy, messageFailureReason, sendFailureFields } from '@/lib/inbox/message-failure';
 import {
   matchMessageTemplate,
   templateNamesInMessages,
@@ -2285,6 +2285,7 @@ export function MessageThread({
                             channel={threadChannel}
                             onSendTemplate={canSendMessages && !contactBlocked ? handleOpenTemplates : undefined}
                             onRetry={canSendMessages && !contactBlocked ? handleRetry : undefined}
+                            resent={msg.status === 'failed' && hasNewerCopy(msg, messages, threadChannel)}
                           />
                         )}
                       </MessageActions>

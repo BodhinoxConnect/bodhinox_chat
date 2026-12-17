@@ -220,6 +220,36 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('campaign failure tag on Pos
     expect(await tagged(c, t)).toEqual([]);
   });
 
+  it('removes the tag when staff mark an unclear retry as sent, unless another campaign still has a failure', async () => {
+    const reconcile = (b: string, id: string) => withTenant({ accountId: A, userId: owner, role: 'owner' },
+      (tx) => reconcileBroadcastRecipients(tx, { accountId: A, userId: owner, broadcastId: b, recipientIds: [id], resolution: 'sent' }));
+    const failedThenUnclear = async (b: string, c: string) => {
+      const r = await recipient(b, c);
+      await apply([r]);
+      await db.query('UPDATE broadcast_recipients SET outcome_uncertain_at=now() WHERE id=$1', [r]);
+      return r;
+    };
+    const t = await tag(), first = await campaign(t), second = await campaign(t);
+    const alone = await contact(), shared = await contact();
+    const r1 = await failedThenUnclear(first, alone), r2 = await failedThenUnclear(first, shared);
+    await recipient(second, shared);
+    for (const r of [r1, r2]) {
+      expect(await reconcile(first, r)).toEqual({ resolved: 1 });
+      const [job] = await syncJobs(r);
+      await handleFailedTagSyncJob(A, job.payload);
+    }
+    expect(await tagged(alone, t)).toEqual([]);
+    expect(await tagged(shared, t)).toHaveLength(1);
+    expect(await owned(second)).toEqual(await tagged(shared, t));
+    expect(await owned(first)).toEqual([]);
+    // Accepted by Meta only, not confirmed by staff: the tag waits for a delivery.
+    const accepted = await contact(), r3 = await recipient(first, accepted);
+    await apply([r3]);
+    await db.query("UPDATE broadcast_recipients SET status='sent' WHERE id=$1", [r3]);
+    await worker((tx) => clearFailedTag(tx, A, [r3]));
+    expect(await tagged(accepted, t)).toHaveLength(1);
+  });
+
   it('removes the tag when the reply was handled before the delivered status', async () => {
     const t = await tag(), c = await contact(), b = await campaign(t), wamid = `wamid.reply-${randomUUID()}`;
     const r = await recipient(b, c, { wamid });

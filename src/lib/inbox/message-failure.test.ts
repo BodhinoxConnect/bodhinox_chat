@@ -4,7 +4,7 @@ import { FAILURE_ACTION_URLS, FAILURE_REASONS, failureReasonFor, type FailureRea
 import type { Message } from '@/types';
 import { newTempMessageId } from './optimistic-messages';
 import {
-  canRetryFailedSend, claimSendAgain, FAILURE_ACTION_PATHS, failureActionFor, isUnclearFailure, messageFailureReason, refusalText,
+  canRetryFailedSend, claimSendAgain, FAILURE_ACTION_PATHS, failureActionFor, hasNewerCopy, isUnclearFailure, messageFailureReason, refusalText,
   sendAgainOnce, sendFailureFields, wasSentAgain,
 } from './message-failure';
 
@@ -49,6 +49,27 @@ describe('sendFailureFields', () => {
     expect(refusalText(message, FAILURE_REASONS.unlisted_code)).toBeNull();
     expect(refusalText({ ...message, id: 'stored' }, FAILURE_REASONS.no_code)).toBeNull();
     expect(refusalText({ ...message, error_title: undefined }, FAILURE_REASONS.no_code)).toBeNull();
+  });
+});
+
+describe('hasNewerCopy', () => {
+  const original = failed();
+  const copy = (patch: Partial<Message> = {}) => failed({ id: 'm2', status: 'delivered', error_code: undefined, created_at: '2026-01-01T00:05:00Z', ...patch });
+  const has = (...others: Message[]) => hasNewerCopy(original, [original, ...others], 'whatsapp');
+  it('finds the copy after a reload, a teammate\'s too, and an unclear one', () => {
+    expect(has()).toBe(false);
+    for (const status of ['sending', 'sent', 'delivered', 'read', 'unknown'] as Message['status'][]) expect(has(copy({ status }))).toBe(true);
+    expect(has(copy({ sender_id: 'teammate', content_text: ' Hi ' }))).toBe(true);
+    expect(has(copy({ status: 'failed', failure_reason: 'outcome_unclear' }))).toBe(true);
+    expect(has(copy({ status: 'failed', failure_reason: 'connection_lost' }))).toBe(true);
+  });
+  it('ignores a copy that definitely failed, an older one, another text and the customer', () => {
+    expect(has(copy({ status: 'failed', error_code: 130429 }))).toBe(false);
+    expect(has(copy({ created_at: '2025-12-31T00:00:00Z' }))).toBe(false);
+    expect(has(copy({ content_text: 'Hello' }))).toBe(false);
+    expect(has(copy({ sender_type: 'customer' }))).toBe(false);
+    // The failed copy then went out when it was sent again.
+    expect(has(copy({ status: 'failed', error_code: 130429 }), copy({ id: 'm3', created_at: '2026-01-01T00:10:00Z' }))).toBe(true);
   });
 });
 

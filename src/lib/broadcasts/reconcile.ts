@@ -112,6 +112,8 @@ export async function reconcileBroadcastRecipients(tx: TenantTransaction, args: 
     // event: the campaign already finished; only its terminal status was wrong.
     await tx.$executeRaw(Prisma.sql`UPDATE broadcasts SET status='sent', updated_at=now()
       WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid AND status='failed'`);
+    // An unclear retry that did go out: the tag of the earlier failure goes, as on a delivery (v1.3-p).
+    if (campaignFailureTagEnabled()) await queueFailedTagSync(tx, accountId, resolvedIds, 'sent');
   } else {
     await tx.$executeRaw(Prisma.sql`UPDATE broadcast_recipients
       SET error_message=${RECONCILED_NOT_SENT_MESSAGE}, outcome_uncertain_at=NULL

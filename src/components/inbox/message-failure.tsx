@@ -12,18 +12,21 @@ import type { ConversationChannel, Message } from '@/types';
 const STEP = 'h-5 px-0 text-[11px]';
 
 /** Under a failed message (v1.3-l): the plain reason, one line of advice, one next step, Meta's own words under Details. */
-export function MessageFailure({ message, channel, className, onSendTemplate, onRetry }: {
+export function MessageFailure({ message, channel, className, onSendTemplate, onRetry, resent = false }: {
   message: Message;
   channel: ConversationChannel;
   className?: string;
   onSendTemplate?: () => void;
   onRetry?: (message: Message) => void;
+  /** A newer copy of this text is in the chat (hasNewerCopy). */
+  resent?: boolean;
 }) {
   const t = useTranslations('Inbox.bubble');
   const tReason = useTranslations('FailureReasons.reasons');
   const tAction = useTranslations('FailureReasons.actions');
   const canManage = useCan('edit-settings');
-  const [done, setDone] = useState(() => wasSentAgain(message.id));
+  const [pressed, setPressed] = useState(() => wasSentAgain(message.id));
+  const done = pressed || resent;
 
   const reason = messageFailureReason(message, channel);
   if (!reason) return null;
@@ -40,7 +43,7 @@ export function MessageFailure({ message, channel, className, onSendTemplate, on
 
   const sendAgain = () => {
     // Once per message: two clicks can arrive before the button is redrawn as disabled.
-    if (retry && sendAgainOnce(message, reason, channel, retry)) setDone(true);
+    if (retry && !done && sendAgainOnce(message, reason, channel, retry)) setPressed(true);
   };
 
   return (

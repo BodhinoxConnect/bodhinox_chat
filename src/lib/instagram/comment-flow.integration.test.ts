@@ -14,6 +14,7 @@ import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { withJobScope } from '@/lib/jobs/scope';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { dispatchInboundToFlows, handleFlowTimer, startCommentFlow } from '@/lib/flows/engine';
+import { updateAutomationSettings } from './automation-settings';
 import { persistInstagramWebhook } from './webhook';
 import { processInstagramWebhookJob } from './process-webhook';
 import { PRIVATE_REPLY_HOURLY_GUARD, handlePrivateReplyJob, runCommentFlowJob } from './private-reply';
@@ -306,6 +307,110 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram comment flows on 
     expect(run).toMatchObject({ status: 'active', current_node_key: 'pr', delay_until: expect.any(Date) });
     expect(calls(fetchMock, '/messages')).toHaveLength(0);
     expect((await owner.query("SELECT count(*)::int AS n FROM jobs WHERE type='flow.timer' AND payload->>'runId'=$1", [run.id])).rows[0].n).toBe(1);
+  });
+
+  it('while the owner limit holds the DM back, the person\'s own message is left to the automations and AI, and the DM goes out once (igp-b)', async () => {
+    const fetchMock = graphStub();
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubEnv('INSTAGRAM_OWNER_LIMITS_ENABLED', 'true');
+    const scoped = <T,>(work: () => Promise<T>) => withJobScope({ accountId: accountA, role: 'owner' }, work);
+    const freeHour = (ago: string) => owner.query(`UPDATE instagram_comment_events SET private_reply_at=now() - $2::interval
+      WHERE instagram_account_id=$1 AND private_reply_at IS NOT NULL`, [igA, ago]);
+    await freeHour('2 hours');
+    await owner.query('UPDATE instagram_accounts SET dm_hourly_limit=1 WHERE id=$1', [igA]);
+    const flowEvery = await addFlow(accountA, ownerA, { post_scope: 'any', include_keywords: ['limitword'], comment_frequency: 'every_comment' });
+    const commentBy = async (commenter: string) => {
+      const commentId = next('18');
+      await deliver(comment(igUserA, { id: commentId, text: 'limitword', media: { id: next('17') }, from: { id: commenter } }));
+      await runJob(accountA, (await jobPayload((await eventOf(commentId))!.id))!);
+      return commentId;
+    };
+    const logged = async (runId: string, types: string[]) => (await owner.query(
+      "SELECT event_type, payload->>'reason' AS reason FROM flow_run_events WHERE flow_run_id=$1 AND event_type=ANY($2) ORDER BY created_at", [runId, types])).rows;
+    const fire = (run: { id: string; transition_seq: number }) => scoped(() => handleFlowTimer({
+      accountId: accountA, runId: run.id, nodeKey: 'pr', seq: run.transition_seq, kind: 'delay' }));
+    try {
+      await commentBy(next('7'));
+      const commenter = next('7');
+      const held = await commentBy(commenter);
+      const runId = (await eventOf(held))!.flow_run_id!;
+      const run = await runOf(runId);
+      expect(run).toMatchObject({ status: 'active', current_node_key: 'pr' });
+      // One timer, at the slot an hour after the first DM, not in 10 minutes.
+      expect(run.delay_until.getTime() - Date.now()).toBeGreaterThan(55 * 60_000);
+      expect(calls(fetchMock, '/messages')).toHaveLength(1);
+
+      const say = (mid: string) => scoped(() => dispatchInboundToFlows({ accountId: accountA, userId: ownerA, contactId: run.contact_id,
+        conversationId: run.conversation_id, message: { kind: 'text', text: 'limitword hello?', meta_message_id: mid }, isFirstInboundMessage: false }));
+      expect(await say(`mid-l1-${commenter}`)).toEqual({ consumed: false, flow_run_id: runId, outcome: 'no_match' });
+      // The same message again is a duplicate, and no second run was started on the conversation.
+      expect(await say(`mid-l1-${commenter}`)).toMatchObject({ consumed: true, outcome: 'duplicate_inbound_ignored' });
+      expect((await owner.query('SELECT count(*)::int AS n FROM flow_runs WHERE conversation_id=$1', [run.conversation_id])).rows[0].n).toBe(1);
+
+      // A second comment by the same person: no second DM, and the waiting run says so.
+      const second = await commentBy(commenter);
+      expect(await eventOf(second)).toMatchObject({ status: 'rejected', flow_run_id: null });
+      expect(await logged(runId, ['limit_reached', 'error'])).toEqual([
+        { event_type: 'limit_reached', reason: 'private_reply_rate_limited' }, { event_type: 'limit_reached', reason: 'new_comment_started_no_flow' }]);
+
+      // Its time comes while the hour is still full: it waits again without a second event.
+      await owner.query('UPDATE instagram_comment_events SET private_reply_wait_until=now() WHERE id=$1', [(await eventOf(held))!.id]);
+      expect(await fire(run)).toBe('fired');
+      const again = await runOf(runId);
+      expect(again.delay_until).toBeInstanceOf(Date);
+      expect(await logged(runId, ['limit_reached'])).toHaveLength(2);
+      expect(await say(`mid-l2-${commenter}`)).toMatchObject({ consumed: false });
+
+      // An ordinary delay (no limit wait on this transition) still takes the message.
+      await owner.query("UPDATE flow_runs SET vars=vars || '{\"ig_limit_wait\":0}' WHERE id=$1", [runId]);
+      expect(await say(`mid-l3-${commenter}`)).toMatchObject({ consumed: true, outcome: 'waiting' });
+
+      await freeHour('2 hours');
+      await owner.query('UPDATE instagram_comment_events SET private_reply_wait_until=now() WHERE id=$1', [(await eventOf(held))!.id]);
+      expect(await fire(again)).toBe('fired');
+      expect(await fire(run)).toBe('stale');
+      // The same timer run twice (a crashed worker) carries on from there and sends nothing more.
+      await fire(again);
+      expect(await eventOf(held)).toMatchObject({ status: 'sent' });
+      expect(calls(fetchMock, '/messages').filter((b) => (b as { recipient: { comment_id?: string } }).recipient.comment_id === held)).toHaveLength(1);
+      expect(await runOf(runId)).toMatchObject({ status: 'active', current_node_key: 'pr', delay_until: null });
+    } finally {
+      await owner.query('UPDATE instagram_accounts SET dm_hourly_limit=NULL WHERE id=$1', [igA]);
+      await owner.query("UPDATE flow_runs SET status='cancelled', ended_at=now(), end_reason='test_done' WHERE flow_id=$1 AND status='active'", [flowEvery]);
+      await owner.query("UPDATE flows SET status='archived' WHERE id=$1", [flowEvery]);
+    }
+  });
+
+  it('a higher owner limit gives a waiting run an earlier slot: the same one timer, moved (igp-b)', async () => {
+    const fetchMock = graphStub();
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubEnv('INSTAGRAM_OWNER_LIMITS_ENABLED', 'true');
+    await owner.query("UPDATE instagram_comment_events SET private_reply_at=now() - interval '2 hours' WHERE instagram_account_id=$1 AND private_reply_at IS NOT NULL", [igA]);
+    await owner.query('UPDATE instagram_accounts SET dm_hourly_limit=1 WHERE id=$1', [igA]);
+    const flowHigher = await addFlow(accountA, ownerA, { post_scope: 'any', include_keywords: ['higherword'] });
+    try {
+      const ids: string[] = [];
+      for (let i = 0; i < 2; i++) {
+        const commentId = next('18');
+        await deliver(comment(igUserA, { id: commentId, text: 'higherword', media: { id: next('17') }, from: { id: next('7') } }));
+        await runJob(accountA, (await jobPayload((await eventOf(commentId))!.id))!);
+        ids.push(commentId);
+      }
+      const runId = (await eventOf(ids[1]))!.flow_run_id!;
+      await updateAutomationSettings({ accountId: accountA, userId: ownerA, role: 'owner' }, igA, { dmHourlyLimit: 5 });
+      const timers = (await owner.query("SELECT payload, run_at FROM jobs WHERE type='flow.timer' AND payload->>'runId'=$1 ORDER BY run_at", [runId])).rows;
+      expect(timers).toHaveLength(1);
+      expect(timers[0].run_at.getTime()).toBeLessThanOrEqual(Date.now() + 1000);
+      expect((await runOf(runId)).delay_until).toEqual(timers[0].run_at);
+      const fire = (p: { nodeKey: string; seq: number; kind: 'delay' }) => withJobScope({ accountId: accountA, role: 'owner' }, () => handleFlowTimer({ ...p, accountId: accountA, runId }));
+      expect(await fire(timers[0].payload)).toBe('fired');
+      expect(await eventOf(ids[1])).toMatchObject({ status: 'sent' });
+      expect(calls(fetchMock, '/messages')).toHaveLength(2);
+    } finally {
+      await owner.query('UPDATE instagram_accounts SET dm_hourly_limit=NULL WHERE id=$1', [igA]);
+      await owner.query("UPDATE flow_runs SET status='cancelled', ended_at=now(), end_reason='test_done' WHERE flow_id=$1 AND status='active'", [flowHigher]);
+      await owner.query("UPDATE flows SET status='archived' WHERE id=$1", [flowHigher]);
+    }
   });
 
   // Unified Login: Meta names a commenter by an id that differs from their DM IGSID; the private reply's
