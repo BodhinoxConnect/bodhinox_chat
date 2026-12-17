@@ -26,19 +26,21 @@ export function CallRecordingCard({ canEdit }: { canEdit: boolean }) {
 }
 
 function CallRecordingLoader() {
-  const [settings, setSettings] = useState<RecordingSettings | null>(null);
+  const [loaded, setLoaded] = useState<{ settings: RecordingSettings; transcripts: boolean } | null>(null);
   useEffect(() => {
     let cancelled = false;
     // Off on the server, or not allowed for this admin: nothing is shown.
     void authFetch(URL, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
-      .then((body: { settings?: RecordingSettings } | null) => { if (!cancelled && body?.settings) setSettings(body.settings); });
+      .then((body: { settings?: RecordingSettings; transcripts_available?: boolean } | null) => {
+        if (!cancelled && body?.settings) setLoaded({ settings: body.settings, transcripts: body.transcripts_available === true });
+      });
     return () => { cancelled = true; };
   }, []);
-  return settings ? <CallRecordingForm initial={settings} /> : null;
+  return loaded ? <CallRecordingForm initial={loaded.settings} transcriptsAvailable={loaded.transcripts} /> : null;
 }
 
-/** The form, from loaded settings. */
-export function CallRecordingForm({ initial }: { initial: RecordingSettings }) {
+/** The form, from loaded settings. `transcriptsAvailable`: this deployment can write out recorded calls (v2.0-e2). */
+export function CallRecordingForm({ initial, transcriptsAvailable = false }: { initial: RecordingSettings; transcriptsAvailable?: boolean }) {
   const t = useTranslations('Calls.recording.settings');
   const [mode, setMode] = useState<RecordingMode>(initial.mode);
   const [days, setDays] = useState(String(initial.retention_days));
@@ -46,6 +48,7 @@ export function CallRecordingForm({ initial }: { initial: RecordingSettings }) {
   const [agreed, setAgreed] = useState(false);
   const [notice, setNotice] = useState(initial.notice_enabled);
   const [text, setText] = useState(initial.notice_text ?? '');
+  const [transcripts, setTranscripts] = useState(initial.transcripts_enabled);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<'consent' | 'days' | 'text' | null>(null);
   const askConsent = mode !== 'off' && !confirmed;
@@ -62,6 +65,7 @@ export function CallRecordingForm({ initial }: { initial: RecordingSettings }) {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         mode, retention_days: retention, consent_confirmed: askConsent && agreed, notice_enabled: notice, notice_text: text.trim() || null,
+        ...(transcriptsAvailable ? { transcripts_enabled: transcripts } : {}),
       }),
     }).catch(() => null);
     const body = await response?.json().catch(() => null) as { settings?: RecordingSettings; code?: string } | null;
@@ -106,6 +110,10 @@ export function CallRecordingForm({ initial }: { initial: RecordingSettings }) {
         <SettingsRow label={t('noticeText')} htmlFor="call-recording-notice" error={error === 'text' ? t('noticeTextRequired') : null}>
           <Textarea id="call-recording-notice" value={text} maxLength={NOTICE_TEXT_MAX} rows={3} disabled={busy} onChange={(e) => setText(e.target.value)} />
         </SettingsRow>
+      )}
+      {transcriptsAvailable && (
+        <SettingsSwitchRow title={t('transcripts')} description={t('transcriptsHint')}
+          control={<Switch aria-label={t('transcripts')} checked={transcripts} disabled={busy} onCheckedChange={setTranscripts} data-call-transcripts-switch />} />
       )}
       <SettingsBlock><p className="text-muted-foreground text-xs">{t('partialNote')}</p></SettingsBlock>
     </SettingsGroup>

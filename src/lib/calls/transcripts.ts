@@ -1,0 +1,191 @@
+/**
+ * Call transcripts (v2.0-e2), server only: what was said in a recorded call, written out by the shared speech-to-text
+ * module (src/lib/ai/transcribe). Queued when a recording becomes ready (recordings.ts) or when a member asks.
+ *
+ * Roles: whatsapp_call_transcripts is written only by the worker role; members read it through a call they can see, the
+ * same rule as the recording. The row and its job commit together. A finished job only ever UPDATEs its own request: when
+ * the recording, the call or the contact was deleted meanwhile there is no row, and the text is dropped.
+ *
+ * The text is customer content: never in logs, job payloads, events, audit rows or the call list. Nothing is sent to anyone.
+ */
+import { Prisma } from '@prisma/client';
+
+import { logAiEvent } from '@/lib/ai/log';
+import { transcribeAudio, TranscribeError, type Transcript, type TranscribeErrorCode } from '@/lib/ai/transcribe';
+import { MAX_AUDIO_BYTES } from '@/lib/ai/transcribe/audio';
+import { readCapped } from '@/lib/ai/transcribe/fetch-audio';
+import { getWorkerPrisma } from '@/lib/db/prisma';
+import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { callRecordingKey } from '@/lib/storage/policy';
+import { getPrivateObject, isMissingObject, storageConfigured } from '@/lib/storage/server';
+import { callVisibleSql } from './call-list';
+import { CallError } from './errors';
+import { callTranscriptsConfigured } from './transcript-flag';
+import {
+  CALL_TRANSCRIPT_MAX_CHARS, CALL_TRANSCRIPT_MAX_REQUESTS, CALL_TRANSCRIPT_MAX_SECONDS, CALL_TRANSCRIPT_STALE_MINUTES,
+  CALL_TRANSCRIPT_TIMEOUT_MS, FINAL_TRANSCRIPT_ERRORS, transcriptState, type CallTranscriptState, type TranscriptStateRow,
+} from './transcript-limits';
+
+export const TRANSCRIBE_JOB = 'whatsapp.call_transcribe';
+const MAX_ATTEMPTS = 3;
+
+const worker = <T>(accountId: string, fn: (tx: TenantTransaction) => Promise<T>): Promise<T> =>
+  withTenant({ accountId, role: 'owner' }, fn, getWorkerPrisma());
+
+// ---- queueing --------------------------------------------------------------------------------------------------
+
+export type EnqueueResult = 'queued' | 'exists' | 'limit' | 'not_available';
+
+/**
+ * `requestedBy` null: when the recording became ready, at most once ever. A member's request also restarts one that failed
+ * or got stuck. The caller checks the deployment (callTranscriptsConfigured) and what the member may see.
+ */
+export async function enqueueCallTranscript(input: { accountId: string; recordingId: string; requestedBy: string | null }): Promise<EnqueueResult> {
+  const { accountId, recordingId, requestedBy } = input;
+  const retryable = Prisma.sql`((tr.status = 'failed' AND NOT (COALESCE(tr.error_code, '') = ANY(${[...FINAL_TRANSCRIPT_ERRORS]}::text[])))
+    OR (tr.status = 'pending' AND tr.updated_at < now() - make_interval(mins => ${CALL_TRANSCRIPT_STALE_MINUTES}::int)))`;
+  return worker(accountId, async (tx): Promise<EnqueueResult> => {
+    // FOR SHARE waits for a delete of this recording, so no row is added for one that is going.
+    const [recording] = await tx.$queryRaw<{ call_id: string }[]>`
+      SELECT r.call_id::text AS call_id FROM whatsapp_call_recordings r
+      JOIN whatsapp_call_recording_settings s ON s.account_id = r.account_id AND s.transcripts_enabled
+      WHERE r.account_id = ${accountId}::uuid AND r.id = ${recordingId}::uuid AND r.status = 'ready' AND r.call_id IS NOT NULL
+      FOR SHARE OF r`;
+    if (!recording) return 'not_available';
+    const onConflict = requestedBy === null ? Prisma.sql`DO NOTHING` : Prisma.sql`DO UPDATE SET status = 'pending', requests = tr.requests + 1,
+      error_code = NULL, requested_by = EXCLUDED.requested_by, updated_at = now()
+      WHERE tr.requests < ${CALL_TRANSCRIPT_MAX_REQUESTS}::int AND ${retryable}`;
+    const [queued] = await tx.$queryRaw<{ requests: number }[]>`
+      INSERT INTO whatsapp_call_transcripts AS tr (account_id, recording_id, call_id, requested_by)
+      VALUES(${accountId}::uuid, ${recordingId}::uuid, ${recording.call_id}::uuid, ${requestedBy}::uuid)
+      ON CONFLICT (account_id, recording_id) ${onConflict} RETURNING tr.requests::int AS requests`;
+    if (!queued) {
+      if (requestedBy === null) return 'exists';
+      const [row] = await tx.$queryRaw<{ retryable: boolean }[]>`SELECT ${retryable} AS retryable FROM whatsapp_call_transcripts tr
+        WHERE tr.account_id = ${accountId}::uuid AND tr.recording_id = ${recordingId}::uuid`;
+      return row?.retryable ? 'limit' : 'exists';
+    }
+    await tx.$executeRaw`INSERT INTO jobs(type, tenant_id, payload, dedupe_key, max_attempts)
+      VALUES(${TRANSCRIBE_JOB}, ${accountId}::uuid, ${JSON.stringify({ recordingId, request: queued.requests })}::jsonb,
+        ${`call-transcribe:${recordingId}:${queued.requests}`}, ${MAX_ATTEMPTS}) ON CONFLICT (dedupe_key) DO NOTHING`;
+    if (requestedBy !== null) {
+      await tx.$executeRaw`INSERT INTO audit_logs(account_id, user_id, action, resource_id, metadata)
+        VALUES(${accountId}::uuid, ${requestedBy}::uuid, 'calls.transcript.requested', ${recording.call_id},
+          ${JSON.stringify({ recording_id: recordingId })}::jsonb)`;
+    }
+    return 'queued';
+  });
+}
+
+/** Queues a recording that just became ready. Never throws: a transcript is an extra and must not stop the recording from settling. */
+export async function enqueueForReadyRecording(accountId: string, recordingId: string): Promise<void> {
+  try {
+    if (callTranscriptsConfigured()) await enqueueCallTranscript({ accountId, recordingId, requestedBy: null });
+  } catch (error) {
+    logAiEvent({ feature: 'call_transcribe', reason: 'enqueue_failed', accountId, error });
+  }
+}
+
+// ---- reading ---------------------------------------------------------------------------------------------------
+
+export interface CallTranscriptView extends CallTranscriptState { recording_id: string; text: string | null; language: string | null }
+
+const VISIBLE = Prisma.raw(callVisibleSql('c'));
+
+/** The transcript of a call this member may see. Not found without a finished recording. */
+export async function readTranscript(ctx: TenantContext, callId: string): Promise<CallTranscriptView> {
+  const [row] = await withTenant(ctx, (tx) => tx.$queryRaw<(TranscriptStateRow & {
+    recording_id: string; text: string | null; language: string | null; enabled: boolean;
+  })[]>`
+    SELECT r.id::text AS recording_id, tr.status, tr.error_code, tr.requests::int AS requests, tr.text, tr.language,
+      tr.updated_at < now() - make_interval(mins => ${CALL_TRANSCRIPT_STALE_MINUTES}::int) AS stale, COALESCE(s.transcripts_enabled, false) AS enabled
+    FROM whatsapp_call_recordings r JOIN whatsapp_calls c ON c.account_id = r.account_id AND c.id = r.call_id
+    LEFT JOIN whatsapp_call_transcripts tr ON tr.account_id = r.account_id AND tr.recording_id = r.id
+    LEFT JOIN whatsapp_call_recording_settings s ON s.account_id = r.account_id
+    WHERE r.account_id = ${ctx.accountId}::uuid AND r.call_id = ${callId}::uuid AND r.status = 'ready' AND ${VISIBLE}`);
+  if (!row) throw new CallError('not_found', 404);
+  return { recording_id: row.recording_id, ...transcriptState(row, row.enabled && callTranscriptsConfigured()), text: row.text, language: row.language };
+}
+
+// ---- job -------------------------------------------------------------------------------------------------------
+
+type Outcome = { status: 'failed'; errorCode: string } | ({ status: 'ready' | 'empty' } & Transcript);
+
+/** Stores the result of request `request` while the row still waits for it. */
+async function finish(accountId: string, recordingId: string, request: number, outcome: Outcome): Promise<void> {
+  const ok = outcome.status === 'failed' ? null : outcome;
+  const language = ok?.language && /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(ok.language) ? ok.language : null;
+  await worker(accountId, (tx) => tx.$executeRaw`
+    UPDATE whatsapp_call_transcripts SET status = ${outcome.status}, text = ${ok?.status === 'ready' ? ok.text : null}, language = ${language},
+      error_code = ${outcome.status === 'failed' ? outcome.errorCode : null}, provider = ${ok?.provider ?? null}, model = ${ok?.model ?? null},
+      duration_seconds = ${ok?.durationSeconds ?? null}::int, updated_at = now()
+    WHERE account_id = ${accountId}::uuid AND recording_id = ${recordingId}::uuid AND status = 'pending' AND requests = ${request}::int`);
+}
+
+async function loadRecordingAudio(accountId: string, recordingId: string): Promise<Uint8Array> {
+  if (!storageConfigured()) throw new TranscribeError('unavailable');
+  try {
+    return await readCapped((await getPrivateObject(callRecordingKey(accountId, recordingId))).body);
+  } catch (error) {
+    if (error instanceof TranscribeError) throw error;
+    throw new TranscribeError(isMissingObject(error) ? 'media_missing' : 'unavailable');
+  }
+}
+
+/**
+ * 'whatsapp.call_transcribe': writes out one recording. Reads the row again first, so a deleted recording, a second run or
+ * an older request ends without a provider call, and so does a switch turned off meanwhile. Only codes are logged or
+ * thrown: the queue stores a thrown message, and a database error can carry the row it was writing.
+ */
+export async function handleCallTranscribeJob(accountId: string, payload: { recordingId: string; request: unknown },
+  meta: { attempts: number; maxAttempts: number }): Promise<void> {
+  const { recordingId } = payload;
+  const request = Number(payload.request);
+  if (!Number.isInteger(request) || request < 1 || request > CALL_TRANSCRIPT_MAX_REQUESTS) {
+    return logAiEvent({ feature: 'call_transcribe', reason: 'invalid_payload', accountId });
+  }
+  const [row] = await worker(accountId, (tx) => tx.$queryRaw<{
+    seconds: number | null; byte_size: number; conversation_id: string | null; enabled: boolean;
+  }[]>`
+    SELECT r.duration_seconds AS seconds, r.byte_size::int AS byte_size, c.conversation_id::text AS conversation_id,
+      COALESCE(s.transcripts_enabled, false) AS enabled
+    FROM whatsapp_call_transcripts tr
+    JOIN whatsapp_call_recordings r ON r.account_id = tr.account_id AND r.id = tr.recording_id AND r.status = 'ready'
+    JOIN whatsapp_calls c ON c.account_id = tr.account_id AND c.id = tr.call_id
+    LEFT JOIN whatsapp_call_recording_settings s ON s.account_id = tr.account_id
+    WHERE tr.account_id = ${accountId}::uuid AND tr.recording_id = ${recordingId}::uuid AND tr.status = 'pending' AND tr.requests = ${request}::int`);
+  if (!row) return;
+
+  const store = async (outcome: Outcome) => {
+    try {
+      await finish(accountId, recordingId, request, outcome);
+    } catch (error) {
+      logAiEvent({ feature: 'call_transcribe', reason: 'store_failed', accountId, error });
+      throw new Error('Call transcript not stored');
+    }
+  };
+  const fail = async (code: TranscribeErrorCode) => {
+    await store({ status: 'failed', errorCode: code });
+    logAiEvent({ feature: 'call_transcribe', reason: code, accountId });
+  };
+  if (!row.enabled || !callTranscriptsConfigured()) return fail('switched_off');
+  if ((row.seconds ?? 0) > CALL_TRANSCRIPT_MAX_SECONDS) return fail('too_long');
+  if (row.byte_size > MAX_AUDIO_BYTES) return fail('too_large');
+
+  let result: Transcript;
+  try {
+    result = await transcribeAudio({
+      accountId, bytes: await loadRecordingAudio(accountId, recordingId), conversationId: row.conversation_id,
+      // The recording, not the job: however often it is asked for, one transcript costs its credit once.
+      sourceKey: `task:call-transcript:${recordingId}`,
+      maxSeconds: CALL_TRANSCRIPT_MAX_SECONDS, durationSeconds: row.seconds ?? undefined,
+      timeoutMs: CALL_TRANSCRIPT_TIMEOUT_MS, maxChars: CALL_TRANSCRIPT_MAX_CHARS, cutOffIsFinal: true,
+    });
+  } catch (error) {
+    // Anything that is not a TranscribeError is ours (a database error): worth a retry, and never shown as it is.
+    const known = error instanceof TranscribeError ? error : new TranscribeError('unavailable');
+    if (!known.transient || meta.attempts >= meta.maxAttempts) return fail(known.code);
+    throw new Error(`Call not written out: ${known.code}`);
+  }
+  await store({ ...result, status: result.text ? 'ready' : 'empty' });
+}

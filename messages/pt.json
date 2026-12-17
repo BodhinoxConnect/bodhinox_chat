@@ -25297,6 +25297,8 @@
         "noticeText": "Texto do aviso",
         "noticeTextRequired": "Escreva o texto do aviso.",
         "noticeDefault": "Esta chamada está sendo gravada para melhor atendê-lo.",
+        "transcripts": "Transcrever chamadas gravadas",
+        "transcriptsHint": "O áudio é enviado ao nosso provedor de IA e o texto aparece abaixo da chamada. Chamadas com mais de 20 minutos não são transcritas. Usa créditos de IA.",
         "partialNote": "Se a aba for fechada durante uma chamada, só é guardada a parte gravada até ali. Em espera, nada é gravado.",
         "save": "Salvar",
         "saved": "Configurações de gravação salvas",
@@ -25306,6 +25308,26 @@
           "all": "Gravar todas as chamadas",
           "ask": "O agente escolhe"
         }
+      }
+    },
+    "transcript": {
+      "transcribe": "Transcrever",
+      "pending": "Transcrevendo esta chamada…",
+      "show": "Mostrar transcrição",
+      "hide": "Ocultar transcrição",
+      "empty": "Nenhuma fala encontrada",
+      "tryAgain": "Tentar de novo",
+      "loadFailed": "Não foi possível carregar a transcrição.",
+      "requestFailed": "Não foi possível iniciar a transcrição.",
+      "limit": "Esta chamada já foi tentada vezes demais.",
+      "notAvailable": "As transcrições estão desativadas.",
+      "reasons": {
+        "tooLong": "Esta chamada é longa demais para transcrever. O limite é de 20 minutos.",
+        "tooLarge": "Esta gravação é grande demais para transcrever.",
+        "unsupported": "Este formato de gravação não pode ser transcrito.",
+        "missing": "A gravação não está mais disponível.",
+        "quota": "O limite de IA deste mês foi atingido.",
+        "other": "Não foi possível fazer a transcrição."
       }
     },
     "outbound": {

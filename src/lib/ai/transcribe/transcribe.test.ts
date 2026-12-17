@@ -295,6 +295,33 @@ describe('transcribeAudio', () => {
     expect(h.fail).toHaveBeenCalledOnce();
   });
 
+  it('takes the length our own records give for a file without one, and the limits of a call recording (v2.0-e2)', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    provider({ text: 'a'.repeat(MAX_TRANSCRIPT_CHARS + 50) });
+    // 10 minutes of WebM at 32 kbit/s: without a known length it counts as 53.
+    const webm = new Uint8Array(600 * 4000);
+    webm.set([0x1a, 0x45, 0xdf, 0xa3]);
+    expect((await codeOf(call(webm, { maxSeconds: 1200 }))).code).toBe('too_long');
+    const recording = { maxSeconds: 1200, durationSeconds: 600, timeoutMs: 180_000, maxChars: 60_000 };
+    const result = await call(webm, recording);
+    expect([result.durationSeconds, result.text.length]).toEqual([600, MAX_TRANSCRIPT_CHARS + 50]);
+    expect(h.reserve.mock.calls[0][2].tokens).toBe(600 * 32 + 2000);
+    expect(h.settle.mock.calls[0][1].tokens).toBeGreaterThanOrEqual(600 * 32);
+    expect(timeout.mock.calls.at(-1)![0]).toBeGreaterThan(170_000);
+    expect((await codeOf(call(webm, { ...recording, durationSeconds: 1201 }))).code).toBe('too_long');
+    // Frames that can be read count, whatever the records say.
+    expect((await codeOf(call(mp3(1300), recording))).code).toBe('too_long');
+  });
+
+  it('gives up on a call recording whose text Gemini cut off, and counts the tokens', async () => {
+    vi.stubEnv('AI_TRANSCRIBE_PROVIDER', 'gemini');
+    vi.stubEnv('AI_TRANSCRIBE_MODEL', 'speech-model');
+    provider({ candidates: [{ finishReason: 'MAX_TOKENS', content: { parts: [{ text: 'The first half' }] } }] });
+    const error = await codeOf(call(ogg(10), { cutOffIsFinal: true }));
+    expect([error.code, error.transient]).toEqual(['too_long', false]);
+    expect(h.fail.mock.calls[0][1]).toMatchObject({ code: 'too_long', status: 502 });
+  });
+
   it('makes no call over the plan or token limit', async () => {
     const fetchMock = provider({ text: 'x' });
     h.reserve.mockRejectedValue(Object.create(PlanLimitError.prototype));

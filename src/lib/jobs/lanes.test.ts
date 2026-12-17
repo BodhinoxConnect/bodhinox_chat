@@ -15,7 +15,7 @@ describe('worker lanes', () => {
       'ai.retention_sweep', 'appointments.reminder', 'commerce.browse_reminder', 'sequences.due', 'payments.reconcile_sweep', 'inbox.handoff_reminder', 'broadcast.ab_decide'])
       expect(jobLane(type)).toBe('timers');
     for (const type of ['broadcast.dispatch', 'workspace.export', 'instagram.profile_fetch', 'instagram.token_sweep',
-      'instagram.resubscribe', 'meta.insights_sync', 'commerce.meta_catalogue_sync', 'whatsapp.call_recording_finalize',
+      'instagram.resubscribe', 'meta.insights_sync', 'commerce.meta_catalogue_sync', 'whatsapp.call_recording_finalize', 'whatsapp.call_transcribe',
       'hooks.incoming', 'whatsapp.mark_read', 'commerce.store_cod_answer']) expect(jobLane(type)).toBe('bulk');
   });
 

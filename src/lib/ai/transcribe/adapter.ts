@@ -7,7 +7,7 @@ import { TranscribeError } from './errors';
 /** What the model answers when there is no speech (Gemini; OpenAI answers with an empty text). */
 export const NO_SPEECH = '[[NO_SPEECH]]';
 
-export interface AdapterInput { bytes: Uint8Array; mime: string; ext: string; model: string; apiKey: string; timeoutMs: number }
+export interface AdapterInput { bytes: Uint8Array; mime: string; ext: string; model: string; apiKey: string; timeoutMs: number; cutOffIsFinal?: boolean }
 export interface AdapterResult {
   text: string;
   language: string | null;

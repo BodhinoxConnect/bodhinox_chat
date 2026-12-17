@@ -20,7 +20,7 @@ import { transcribeRuntime, type TranscribeProvider } from './runtime';
 
 export { TranscribeError, TRANSCRIBE_ERROR_CODES, type TranscribeErrorCode } from './errors';
 
-/** Longest text kept (the message_transcripts CHECK). */
+/** Longest text kept unless the caller says otherwise (the message_transcripts CHECK). */
 export const MAX_TRANSCRIPT_CHARS = 20_000;
 /** Audio tokens per second, Google's published figure; used for the hold and when a provider reports no tokens. */
 const TOKENS_PER_SECOND = 32;
@@ -37,6 +37,15 @@ export interface TranscribeInput {
   conversationId: string | null;
   /** Another limit than AI_TRANSCRIBE_MAX_SECONDS. */
   maxSeconds?: number;
+  /**
+   * How long our own records say the audio is. Used only when its frames cannot be read (a browser's WebM states no
+   * length), in place of the bound from its size. Never pass a length that the file or a customer states.
+   */
+  durationSeconds?: number;
+  timeoutMs?: number;
+  maxChars?: number;
+  /** A transcript cut off at the model's output limit is 'too_long' for good, not worth another try. */
+  cutOffIsFinal?: boolean;
 }
 export interface Transcript {
   /** What was said; '' when there is no speech. */
@@ -51,14 +60,14 @@ export interface Transcript {
 function billingError(error: unknown): AiError | null {
   if (!(error instanceof TranscribeError)) return null;
   if (error.code === 'timeout') return new AiError('timeout', { code: 'timeout', status: 504 });
-  return new AiError(error.code, { code: error.code, status: error.code === 'unavailable' ? 502 : 400 });
+  return new AiError(error.code, { code: error.code, status: error.code === 'unavailable' || error.billed ? 502 : 400 });
 }
 
-function cleanText(raw: string): string {
+function cleanText(raw: string, maxChars: number): string {
   const text = raw.replace(/\u0000/g, '').trim();
   if (text === NO_SPEECH) return '';
   // Never ends on half a character.
-  return text.slice(0, MAX_TRANSCRIPT_CHARS).replace(/[\uD800-\uDBFF]$/, '').trim();
+  return text.slice(0, maxChars).replace(/[\uD800-\uDBFF]$/, '').trim();
 }
 
 /** Writes out one audio file. Throws TranscribeError; a database error passes through. */
@@ -77,7 +86,8 @@ export async function transcribeAudio(input: TranscribeInput, db: PrismaClient =
   // Raw AAC (ADTS) is not on OpenAI's list of formats.
   if (!audio || audio === 'unsupported' || (audio.kind === 'aac' && provider === 'openai')) throw new TranscribeError('unsupported');
   const maxSeconds = input.maxSeconds ?? runtime.maxSeconds;
-  const length = audioLength(bytes, audio.kind);
+  const read = audioLength(bytes, audio.kind);
+  const length = !read.measured && input.durationSeconds !== undefined ? { seconds: input.durationSeconds, measured: false } : read;
   if (overLength(bytes, length, maxSeconds)) throw new TranscribeError('too_long');
 
   // The longest the file can be, measured or not.
@@ -92,7 +102,7 @@ export async function transcribeAudio(input: TranscribeInput, db: PrismaClient =
 
   let result: AdapterResult;
   try {
-    const call = { bytes, mime: audio.mime, ext: audio.ext, model, apiKey, timeoutMs: PROVIDER_TIMEOUT_MS };
+    const call = { bytes, mime: audio.mime, ext: audio.ext, model, apiKey, timeoutMs: input.timeoutMs ?? PROVIDER_TIMEOUT_MS, cutOffIsFinal: input.cutOffIsFinal };
     const fake = testTransport();
     if (fake) {
       if (!fake.transcribe) throw new Error('The AI test transport has no transcribe method');
@@ -106,8 +116,8 @@ export async function transcribeAudio(input: TranscribeInput, db: PrismaClient =
     throw error;
   }
 
-  const seconds = length.measured ? length.seconds : result.seconds;
-  const text = cleanText(result.text);
+  const seconds = length.measured ? length.seconds : result.seconds ?? input.durationSeconds ?? null;
+  const text = cleanText(result.text, input.maxChars ?? MAX_TRANSCRIPT_CHARS);
   const estimatedSeconds = seconds ?? bytes.length / ASSUMED_BYTES_PER_SECOND;
   const log = usageLog({ conversationId: input.conversationId, mode: 'transcribe', provider, model, usage: result.usage,
     estimate: { promptChars: Math.ceil(TOKENS_PER_SECOND * estimatedSeconds) * 4, outputChars: text.length } });

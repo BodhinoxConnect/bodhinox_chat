@@ -25,6 +25,8 @@ import { toZonedIso } from '@/lib/time/workspace-time';
 import type { CallStatus } from '@/lib/whatsapp/calling/state';
 import { CallError } from './errors';
 import { callRecordingEnabled } from './recording-flag';
+import { callTranscriptsConfigured } from './transcript-flag';
+import { CALL_TRANSCRIPT_STALE_MINUTES, transcriptState, type CallTranscriptState, type TranscriptStateRow } from './transcript-limits';
 
 export const CALL_TABS = ['all', 'missed', 'incoming', 'outgoing'] as const;
 export type CallTab = (typeof CALL_TABS)[number];
@@ -51,8 +53,11 @@ export interface CallListItem {
   contact: { id: string; name: string | null; phone: string | null } | null;
   number: { id: string; label: string };
   answered_by: { id: string; name: string | null } | null;
-  /** v2.0-e: the call's recording once it is being prepared or ready. Absent while recording is switched off. */
-  recording?: { status: 'processing' | 'ready'; duration_seconds: number | null; partial: boolean } | null;
+  /**
+   * v2.0-e: the call's recording once it is being prepared or ready. Absent while recording is switched off.
+   * v2.0-e2: `transcript` is set when there is one or one can be asked for; the text itself is never in the list.
+   */
+  recording?: { status: 'processing' | 'ready'; duration_seconds: number | null; partial: boolean; transcript?: CallTranscriptState } | null;
 }
 
 /**
@@ -175,6 +180,7 @@ interface CallRow {
   number_id: string; number_label: string | null; answered_by: string | null; answered_by_name: string | null;
   // Only while call recording is on (callSelect).
   recording_status?: 'processing' | 'ready' | null; recording_seconds?: number | null; recording_partial?: boolean | null;
+  transcript?: (TranscriptStateRow & { enabled: boolean }) | null;
 }
 
 /** The rows of toItem; the recording columns and join exist only while call recording is switched on. */
@@ -189,12 +195,23 @@ const callSelect = (recording = callRecordingEnabled()) => Prisma.sql`
     w.id::text AS number_id, COALESCE(NULLIF(w.display_name, ''), w.display_phone_number, w.phone_number_id) AS number_label,
     c.answered_by::text AS answered_by,
     (SELECT p.full_name FROM profiles p WHERE p.user_id = c.answered_by LIMIT 1) AS answered_by_name
-    ${recording ? Prisma.sql`, rec.status AS recording_status, rec.duration_seconds AS recording_seconds, rec.partial AS recording_partial` : Prisma.empty}
+    ${recording ? Prisma.sql`, rec.status AS recording_status, rec.duration_seconds AS recording_seconds, rec.partial AS recording_partial,
+      json_build_object('status', tr.status, 'error_code', tr.error_code, 'requests', tr.requests, 'enabled', COALESCE(trs.transcripts_enabled, false),
+        'stale', tr.updated_at < now() - make_interval(mins => ${CALL_TRANSCRIPT_STALE_MINUTES}::int)) AS transcript` : Prisma.empty}
   FROM whatsapp_calls c
   JOIN whatsapp_config w ON w.account_id = c.account_id AND w.id = c.whatsapp_config_id
   LEFT JOIN contacts ct ON ct.account_id = c.account_id AND ct.id = c.contact_id
   ${recording ? Prisma.sql`LEFT JOIN whatsapp_call_recordings rec ON rec.account_id = c.account_id AND rec.call_id = c.id
-    AND rec.status IN ('processing', 'ready')` : Prisma.empty}`;
+    AND rec.status IN ('processing', 'ready')
+  LEFT JOIN whatsapp_call_transcripts tr ON tr.account_id = rec.account_id AND tr.recording_id = rec.id
+  LEFT JOIN whatsapp_call_recording_settings trs ON trs.account_id = c.account_id` : Prisma.empty}`;
+
+/** Only for a finished recording, and only when there is a transcript or one can be asked for. */
+function transcriptOf(row: CallRow): { transcript?: CallTranscriptState } {
+  if (row.recording_status !== 'ready' || !row.transcript) return {};
+  const transcript = transcriptState(row.transcript, row.transcript.enabled && callTranscriptsConfigured());
+  return transcript.status === 'none' && !transcript.can_request ? {} : { transcript };
+}
 
 function toItem(row: CallRow, mask: boolean): CallListItem {
   return {
@@ -213,7 +230,7 @@ function toItem(row: CallRow, mask: boolean): CallListItem {
     answered_by: row.answered_by ? { id: row.answered_by, name: row.answered_by_name?.trim() || null } : null,
     ...(row.recording_status === undefined ? {} : {
       recording: row.recording_status
-        ? { status: row.recording_status, duration_seconds: row.recording_seconds ?? null, partial: row.recording_partial ?? false } : null,
+        ? { status: row.recording_status, duration_seconds: row.recording_seconds ?? null, partial: row.recording_partial ?? false, ...transcriptOf(row) } : null,
     }),
   };
 }

@@ -518,6 +518,7 @@ things happen in your account.
 | `call.missed`             | A WhatsApp call was missed (no `call.ended` follows)         |
 | `call.permission_updated` | A contact's permission to be called changed                  |
 | `call.recording_ready`    | The recording of a call can be played in the app             |
+| `call.transcript_ready`   | The text of a recorded call can be read in the app           |
 | `contact.created`         | A contact was created                                        |
 | `contact.updated`         | A contact's name, phone, email or company changed            |
 | `contact.tag_added`       | A tag was added to a contact                                 |
@@ -636,6 +637,8 @@ absent on workspace events.
   "expires_at": "…", "source": "user_action", "occurred_at": "…" }
 // call.recording_ready: never a link to the audio
 { "call_id": "…", "recording_id": "…", "contact_id": "…", "duration_seconds": 118, "partial": false, "occurred_at": "…" }
+// call.transcript_ready: never the text; language is null when the provider does not name one
+{ "call_id": "…", "recording_id": "…", "contact_id": "…", "duration_seconds": 118, "language": "en", "occurred_at": "…" }
 // contact.created, contact.updated: the contact as GET /api/v1/contacts/{id} returns it
 { "contact_id": "…", "contact": { "id": "…", "phone": "919800000001", "name": "Asha", "email": null, "company": null,
   "avatar_url": null, "tags": [{ "id": "…", "name": "VIP", "color": "#3b82f6" }], "created_at": "…", "updated_at": "…" } }

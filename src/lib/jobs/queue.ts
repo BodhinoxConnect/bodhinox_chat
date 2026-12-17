@@ -45,6 +45,8 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   'whatsapp.call_orphan_terminate',
   // v2.0-e: joins a call recording's chunks, and the optional "this call is recorded" text (payloads hold ids only).
   'whatsapp.call_recording_finalize', 'whatsapp.call_recording_notice',
+  // v2.0-e2: writes out one call recording (inserted directly with its row by lib/calls/transcripts.ts).
+  'whatsapp.call_transcribe',
   // v1.1-r: deletes the stored file of a message the customer deleted (queued in SQL by message-revoke.ts).
   'whatsapp.revoked_media_delete',
   // v1.1-r: a delete notice handled before its message was stored, tried again.

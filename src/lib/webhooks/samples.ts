@@ -113,6 +113,7 @@ export const WEBHOOK_SAMPLE_DATA: Record<WebhookEvent, Record<string, unknown>> 
     permission_id: id(27), number_id: NUMBER, status: 'granted', is_permanent: false, expires_at: '2027-01-08T00:00:00.000Z', source: 'user_action',
   }),
   'call.recording_ready': callEvent('call.recording_ready', { call_id: CALL, recording_id: id(28), duration_seconds: 118, partial: false }),
+  'call.transcript_ready': callEvent('call.transcript_ready', { call_id: CALL, recording_id: id(28), duration_seconds: 118, language: 'en' }),
   'contact.created': buildContactData(contact),
   'contact.updated': buildContactData(contact),
   'contact.tag_added': buildContactTagData(contact, TAG, 'VIP'),

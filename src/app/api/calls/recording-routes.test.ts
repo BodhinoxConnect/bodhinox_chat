@@ -45,6 +45,7 @@ vi.mock('@/lib/rate-limit', () => ({
   rateLimitResponse: () => Response.json({ error: 'slow down' }, { status: 429 }),
 }));
 vi.mock('@/lib/storage/server', () => ({ getPrivateObjectRange: h.range }));
+vi.mock('@/lib/calls/transcript-flag', () => ({ callTranscriptsConfigured: vi.fn(() => false) }));
 vi.mock('@/lib/calls/recordings', () => {
   class RecordingError extends Error {
     constructor(public code: string, public status: number, public next?: number) { super(code); }
@@ -54,6 +55,7 @@ vi.mock('@/lib/calls/recordings', () => {
 
 import { MAX_CHUNK_BYTES } from '@/lib/calls/recording-limits';
 import { RecordingError } from '@/lib/calls/recordings';
+import { callTranscriptsConfigured } from '@/lib/calls/transcript-flag';
 import { callRecordingKey } from '@/lib/storage/policy';
 import { parseByteRange } from './_lib/recording';
 import { PUT as chunkPUT } from './[id]/recording/chunks/[index]/route';
@@ -213,6 +215,20 @@ describe('playback', () => {
 });
 
 describe('settings', () => {
+  it('takes the transcript switch only where calls can be written out, and says whether they can (v2.0-e2)', async () => {
+    expect(await (await settingsGET()).json()).toEqual({ settings: { mode: 'off' }, transcripts_available: false });
+    expect(await (await save({ ...SETTINGS, transcripts_enabled: true })).json()).toEqual({ settings: { mode: 'all' }, transcripts_available: false });
+    expect(h.lib.saveRecordingSettings.mock.calls[0][1]).toEqual(SETTINGS);
+    vi.mocked(callTranscriptsConfigured).mockReturnValue(true);
+    try {
+      expect((await (await settingsGET()).json()).transcripts_available).toBe(true);
+      await save({ ...SETTINGS, transcripts_enabled: true });
+      expect(h.lib.saveRecordingSettings.mock.calls[1][1]).toEqual({ ...SETTINGS, transcripts_enabled: true });
+      await save();
+      expect(h.lib.saveRecordingSettings.mock.calls[2][1]).toEqual(SETTINGS);
+      expect((await save({ ...SETTINGS, transcripts_enabled: 'yes' })).status).toBe(400);
+    } finally { vi.mocked(callTranscriptsConfigured).mockReturnValue(false); }
+  });
   it('validates the whole body and maps the consent refusal', async () => {
     expect((await save()).status).toBe(200);
     expect(h.lib.saveRecordingSettings).toHaveBeenCalledWith(expect.objectContaining({ accountId: ACCOUNT, userId: USER }), SETTINGS);

@@ -5363,6 +5363,8 @@ model whatsapp_call_recording_settings {
   consent_confirmed_by String? @db.Uuid
   notice_enabled Boolean @default(false)
   notice_text String?
+  /// v2.0-e2 (20270224500010): recorded calls are written out (needs AI and a speech provider)
+  transcripts_enabled Boolean @default(false)
   updated_by String? @db.Uuid
   created_at DateTime @db.Timestamptz(6) @default(now())
   updated_at DateTime @db.Timestamptz(6) @default(now())
@@ -5391,6 +5393,28 @@ model whatsapp_call_recordings {
   updated_at DateTime @db.Timestamptz(6) @default(now())
   @@unique([account_id, id])
   @@index([account_id, status, started_at])
+}
+
+/// v2.0-e2 (20270224500000_call_transcripts): what was said in a recorded call, one row per recording, queued 'pending' with its job.
+/// Customer content: the app role only reads it, the worker writes it, and it is deleted with its recording or its call.
+model whatsapp_call_transcripts {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  recording_id String @db.Uuid
+  call_id String @db.Uuid
+  /// 'pending' | 'ready' | 'empty' | 'failed'
+  status String @default("pending")
+  text String?
+  language String?
+  error_code String?
+  provider String?
+  model String?
+  duration_seconds Int?
+  requested_by String? @db.Uuid
+  requests Int @db.SmallInt @default(1)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([account_id, recording_id])
+  @@index([account_id, call_id])
 }
 
 /// v2.0-h (20270211800000_call_bridges): a teammate (guest) joining a live call through the browser of the member who holds it (host).
