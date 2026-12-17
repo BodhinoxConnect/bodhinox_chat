@@ -31,3 +31,7 @@ export function otpHourlyLimit(env: Env = process.env): number {
   const value = env.SYSTEM_WHATSAPP_OTP_HOURLY_LIMIT?.trim() ?? '';
   return /^[1-9]\d{0,6}$/.test(value) ? Number(value) : 500;
 }
+/** On top of that, a tenth for numbers nobody confirmed yet, so setting up can never use up the sign-ins' limit. */
+export function otpNewNumberHourlyLimit(env: Env = process.env): number {
+  return Math.ceil(otpHourlyLimit(env) / 10);
+}

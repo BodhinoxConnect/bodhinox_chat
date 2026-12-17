@@ -163,12 +163,30 @@ describe.skipIf(!fixtureDatabaseUrls())('[v1.4-r] login phones of members', { ti
     await expect(signIn()).rejects.toMatchObject({ code: 'mfa_required', method: 'whatsapp', sent: true });
     expect(message().to).toBe(PHONE.slice(1));
 
-    expect((await put(owner, p.id, { phone: null })).body).toEqual({ phone: null, status: 'none', usesWhatsApp: true });
+    expect((await put(owner, p.id, { phone: null })).body).toEqual({ phone: null, status: 'none', usesWhatsApp: false });
     expect(await query('SELECT consumed_at IS NOT NULL AS used FROM auth_mfa_challenges WHERE user_id=$1', [p.id])).toEqual([{ used: true }]);
     await expect(signIn(message().template.components[0].parameters[0].text)).rejects.toMatchObject({ code: 'mfa_invalid' });
     await expect(signIn()).rejects.toMatchObject({ code: 'mfa_required', method: 'whatsapp', sent: false });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect((await signIn('MEMBER-ONE')).accessToken).toBeTruthy();
+  });
+
+  it('is confirmed only while the codes go to it, and codes can be stopped after the member left and came back', async () => {
+    const { owner } = t.a.users, p = await member();
+    await put(owner, p.id, { phone: PHONE });
+    await query('UPDATE auth_member_phones SET verified_at=now() WHERE user_id=$1', [p.id]);
+    expect((await get(owner, p.id)).body).toEqual({ phone: PHONE, status: 'pending', usesWhatsApp: false });
+    await factor(p.id, PHONE, t.a.accountId);
+    expect((await get(owner, p.id)).body).toEqual({ phone: PHONE, status: 'confirmed', usesWhatsApp: true });
+    await query('UPDATE auth_mfa_factors SET whatsapp_phone=$2,whatsapp_account_id=$3 WHERE user_id=$1', [p.id, OTHER.slice(1), t.b.accountId]);
+    expect((await get(owner, p.id)).body).toEqual({ phone: PHONE, status: 'pending', usesWhatsApp: false });
+
+    await query('UPDATE auth_mfa_factors SET whatsapp_phone=$2,whatsapp_account_id=$3 WHERE user_id=$1', [p.id, PHONE.slice(1), t.a.accountId]);
+    await query('DELETE FROM account_memberships WHERE user_id=$1', [p.id]);
+    await query("INSERT INTO account_memberships(account_id,user_id,role) VALUES($1,$2,'agent')", [t.a.accountId, p.id]);
+    expect((await get(owner, p.id)).body).toEqual({ phone: null, status: 'none', usesWhatsApp: true });
+    expect((await put(owner, p.id, { phone: null })).body).toEqual({ phone: null, status: 'none', usesWhatsApp: false });
+    expect(await factorPhone(p.id)).toBeNull();
   });
 
   it('two owners changing each other at once, in two workspaces, both finish', async () => {

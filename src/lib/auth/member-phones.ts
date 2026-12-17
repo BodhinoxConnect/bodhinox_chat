@@ -16,6 +16,7 @@ import type { AuthContext } from './session';
 export interface MemberPhone {
   /** With a leading "+"; null: none set. */
   phone: string | null;
+  /** confirmed: the member's sign-in codes go to this number now. */
   status: 'none' | 'pending' | 'confirmed';
   /** This member signs in with codes on WhatsApp confirmed through this workspace: removing the number stops them. */
   usesWhatsApp: boolean;
@@ -35,10 +36,10 @@ async function assertManages(db: Pick<AuthTransaction, '$queryRaw'>, context: Ac
 }
 async function read(db: Pick<AuthTransaction, '$queryRaw'>, context: Acting, userId: string): Promise<MemberPhone> {
   const [row] = await db.$queryRaw<{ phone: string | null; confirmed: boolean; uses: boolean }[]>`
-    SELECT p.phone,p.verified_at IS NOT NULL AS confirmed,
-      EXISTS(SELECT 1 FROM auth_mfa_factors f WHERE f.user_id=${userId}::uuid AND f.kind='whatsapp' AND f.verified_at IS NOT NULL
-        AND f.whatsapp_account_id=${context.accountId}::uuid) AS uses
-    FROM (SELECT 1) one LEFT JOIN auth_member_phones p ON p.account_id=${context.accountId}::uuid AND p.user_id=${userId}::uuid`;
+    SELECT p.phone,p.verified_at IS NOT NULL AND f.whatsapp_phone IS NOT DISTINCT FROM p.phone AS confirmed,
+      f.whatsapp_phone IS NOT NULL AND f.whatsapp_account_id=${context.accountId}::uuid AS uses
+    FROM (SELECT 1) one LEFT JOIN auth_member_phones p ON p.account_id=${context.accountId}::uuid AND p.user_id=${userId}::uuid
+      LEFT JOIN auth_mfa_factors f ON f.user_id=${userId}::uuid AND f.kind='whatsapp' AND f.verified_at IS NOT NULL`;
   return {
     phone: row.phone && `+${row.phone}`,
     status: !row.phone ? 'none' : row.confirmed ? 'confirmed' : 'pending',

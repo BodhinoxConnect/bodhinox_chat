@@ -93,7 +93,8 @@ export function MemberLoginPhoneDialog({ member, onClose }: Props) {
           </SettingsGroup>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
-            {saved?.phone && (
+            {/* Without a listed number too: someone who left and came back can still use one confirmed here. */}
+            {(saved?.phone || saved?.usesWhatsApp) && (
               <Button type="button" variant="destructive" disabled={busy} onClick={() => void save(null)}>{t('remove')}</Button>
             )}
             <Button type="button" variant="outline" disabled={busy} onClick={onClose}>{t('cancel')}</Button>

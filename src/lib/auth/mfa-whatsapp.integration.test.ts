@@ -60,7 +60,7 @@ describe.skipIf(!fixtureDatabaseUrls())('[v1.4-r] sign-in codes on WhatsApp', { 
   const asks = (wasSent: boolean) => ({ code: 'mfa_required', method: 'whatsapp', sent: wasSent });
   /** Past the one-minute gap. */
   const age = (userId: string) => query("UPDATE auth_mfa_challenges SET created_at=created_at-interval '2 minutes' WHERE user_id=$1", [userId]);
-  const clearGlobalCap = () => query('DELETE FROM auth_rate_limits WHERE key=$1', [hashToken('mfa-whatsapp-global:application')]);
+  const clearGlobalCap = () => query('DELETE FROM auth_rate_limits WHERE key = ANY($1)', [['global', 'new-global'].map((name) => hashToken(`mfa-whatsapp-${name}:application`))]);
 
   beforeAll(async () => {
     t = await createTenantPair({ label: 'mfawa' });
@@ -164,23 +164,43 @@ describe.skipIf(!fixtureDatabaseUrls())('[v1.4-r] sign-in codes on WhatsApp', { 
     expect(await challenges(guessed.id)).toMatchObject([{ attempts: 5, used: false }]);
   });
 
+  it('a request during the send waits for its result; one left without a result is not shown as sent', async () => {
+    for (const result of ['sent', 'refused'] as const) {
+      const p = await person();
+      const answer = vi.mocked(fetch), reply = answer.getMockImplementation()!;
+      let release = () => {};
+      const held = new Promise<void>((resolve) => { release = resolve; });
+      answer.mockImplementationOnce(async (...args) => { await held; return reply(...args); });
+      outcome = result;
+      const before = answer.mock.calls.length;
+      const first = startCodeChallenge(p.id);
+      await vi.waitFor(() => expect(answer.mock.calls.length).toBe(before + 1));
+      expect(await challenges(p.id)).toMatchObject([{ unclear: null, used: false }]);
+      const second = startCodeChallenge(p.id);
+      setTimeout(release, 600);
+      expect(await Promise.all([first, second]), result).toEqual([result === 'sent', result === 'sent']);
+      expect(answer.mock.calls.length).toBe(before + 1);
+    }
+    outcome = 'sent';
+    const crashed = await person();
+    expect(await startCodeChallenge(crashed.id)).toBe(true);
+    await query("UPDATE auth_mfa_challenges SET delivery_unclear=NULL,created_at=now()-interval '11 seconds' WHERE user_id=$1", [crashed.id]);
+    expect(await startCodeChallenge(crashed.id)).toBe(false);
+  });
+
   it('limits messages per person, per number and per hour over all workspaces', async () => {
     const p = await person();
-    for (let i = 0; i < 5; i += 1) {
+    const clearPerson = () => query('DELETE FROM auth_rate_limits WHERE key=$1', [hashToken(`mfa-whatsapp-send:${p.id}`)]);
+    for (let i = 0; i < 10; i += 1) {
+      if (i === 5) {
+        await expect(signIn(p)).rejects.toMatchObject(asks(false));
+        await clearPerson();
+      }
       expect(await startCodeChallenge(p.id)).toBe(true);
       await age(p.id);
     }
-    await expect(signIn(p)).rejects.toMatchObject(asks(false));
-    expect(sent).toHaveLength(5);
-    // The same number on two more people: ten a day for the number.
-    const others = [await person(), await person()];
-    for (const other of others) await query('UPDATE auth_mfa_factors SET whatsapp_phone=$2 WHERE user_id=$1', [other.id, p.phone]);
-    for (let i = 0; i < 5; i += 1) {
-      const other = others[i % 2];
-      expect(await startCodeChallenge(other.id)).toBe(true);
-      await age(other.id);
-    }
-    expect(await startCodeChallenge(others[0].id)).toBe(false);
+    await clearPerson();
+    expect(await startCodeChallenge(p.id)).toBe(false);
     expect(sent).toHaveLength(10);
 
     await clearGlobalCap();
@@ -188,6 +208,66 @@ describe.skipIf(!fixtureDatabaseUrls())('[v1.4-r] sign-in codes on WhatsApp', { 
     expect(await startCodeChallenge((await person()).id)).toBe(true);
     expect(await startCodeChallenge((await person()).id)).toBe(false);
     expect(sent).toHaveLength(11);
+  });
+
+  it('codes to a number nobody confirmed have their own limits and never use up those of sign-ins', async () => {
+    const victim = await person();
+    const listing = async () => {
+      const p = await person(null);
+      await list(p.id, victim.phone);
+      return contextOf(await signIn(p));
+    };
+    const b = await listing();
+    expect((await enrollWhatsAppMfa(b, password)).sent).toBe(true);
+    for (const expected of [true, true, false]) {
+      await age(b.userId);
+      expect(await sendEmailCodeForSession(b)).toBe(expected);
+    }
+    // Three a day for the number, whoever lists it; its owner still signs in.
+    expect((await enrollWhatsAppMfa(await listing(), password)).sent).toBe(false);
+    expect(sent).toHaveLength(3);
+    await expect(signIn(victim)).rejects.toMatchObject(asks(true));
+
+    // Five a day for a person over several numbers, also from someone whose second step is WhatsApp already.
+    const roaming = await person('whatsapp', ['ROAM-ONE']);
+    const r = await contextOf(await signIn(roaming, 'ROAM-ONE'));
+    for (let i = 0; i < 6; i += 1) {
+      await query('DELETE FROM auth_rate_limits WHERE key=$1', [hashToken(`mfa-whatsapp-send:${roaming.id}`)]);
+      await list(roaming.id, newPhone());
+      expect((await enrollWhatsAppMfa(r, password)).sent, String(i)).toBe(i < 5);
+    }
+    await query('DELETE FROM auth_rate_limits WHERE key=$1', [hashToken(`mfa-whatsapp-send:${roaming.id}`)]);
+    await expect(signIn(roaming)).rejects.toMatchObject(asks(true));
+
+    // The workspace's twenty a day, and the hourly limit over all workspaces.
+    const accountKey = hashToken(`mfa-whatsapp-new-account:${t.a.accountId}`);
+    const fresh = async () => {
+      const p = await person(null);
+      await list(p.id, p.phone);
+      return contextOf(await signIn(p));
+    };
+    await query('UPDATE auth_rate_limits SET attempts=20 WHERE key=$1', [accountKey]);
+    expect((await enrollWhatsAppMfa(await fresh(), password)).sent).toBe(false);
+    await query('DELETE FROM auth_rate_limits WHERE key=$1', [accountKey]);
+    await clearGlobalCap();
+    vi.stubEnv('SYSTEM_WHATSAPP_OTP_HOURLY_LIMIT', '10');
+    expect((await enrollWhatsAppMfa(await fresh(), password)).sent).toBe(true);
+    expect((await enrollWhatsAppMfa(await fresh(), password)).sent).toBe(false);
+    expect(await startCodeChallenge((await person()).id)).toBe(true);
+  });
+
+  it('a sign-in while the member confirms a new number does not look like a changed number', async () => {
+    const p = await person('whatsapp', ['BETWEEN-ONE']);
+    const context = await contextOf(await signIn(p, 'BETWEEN-ONE'));
+    const next = newPhone();
+    await list(p.id, next);
+    expect((await enrollWhatsAppMfa(context, password)).sent).toBe(true);
+    const newCode = code();
+    await expect(signIn(p)).rejects.toMatchObject(asks(true));
+    await expect(verifyMfaEnrollment(context, newCode)).rejects.toMatchObject({ code: 'mfa_invalid' });
+    expect(await sendEmailCodeForSession(context, 'new-number')).toBe(true);
+    expect(await verifyMfaEnrollment(context, code())).toHaveLength(10);
+    expect(await factorOf(p.id)).toMatchObject({ phone: next, verified: true });
   });
 
   it('a changed number takes over only when the member confirms it; the old one keeps working until then', async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { otpHourlyLimit, otpTemplateLanguage, whatsappCodesAvailable, whatsappCodesEnabled, whatsappSendConfigured } from './mfa-whatsapp-config';
+import { otpHourlyLimit, otpNewNumberHourlyLimit, otpTemplateLanguage, whatsappCodesAvailable, whatsappCodesEnabled, whatsappSendConfigured } from './mfa-whatsapp-config';
 
 const env = {
   MFA_WHATSAPP_CODE_ENABLED: 'true', SYSTEM_WHATSAPP_PHONE_NUMBER_ID: '106540352242922', SYSTEM_WHATSAPP_TOKEN: 'token',
@@ -21,6 +21,8 @@ describe('codes on WhatsApp switch and settings (v1.4-r)', () => {
     expect(otpTemplateLanguage({})).toBe('en');
     expect(otpTemplateLanguage({ SYSTEM_WHATSAPP_OTP_LANGUAGE: 'en_US' })).toBe('en_US');
     expect(otpHourlyLimit({ SYSTEM_WHATSAPP_OTP_HOURLY_LIMIT: '50' })).toBe(50);
+    expect(otpNewNumberHourlyLimit({ SYSTEM_WHATSAPP_OTP_HOURLY_LIMIT: '50' })).toBe(5);
+    expect(otpNewNumberHourlyLimit({ SYSTEM_WHATSAPP_OTP_HOURLY_LIMIT: '1' })).toBe(1);
     for (const value of [undefined, '', '0', '-5', '1.5', 'lots', '1e9']) expect(otpHourlyLimit({ SYSTEM_WHATSAPP_OTP_HOURLY_LIMIT: value }), value).toBe(500);
   });
 });
