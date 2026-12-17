@@ -160,7 +160,11 @@ export async function loadCampaignDraft(scope: TenantContext, draftId: string): 
     // Rows saved before this module (or edited since) are read leniently: unknown fields are dropped, not fatal.
     const parsed = draftSchema.safeParse(draft);
     if (parsed.success) return parsed.data;
-    const loose = { ...draft, variables: {}, sendExtras: {}, audience: { type: 'all' } };
+    const loose = {
+      ...draft, variables: {}, sendExtras: {}, audience: { type: 'all' },
+      // The test stays on with version B to pick again; dropping it would send version A to everyone.
+      ...(draft.abTest ? { abTest: { templateId: null, variables: {} } } : {}),
+    };
     const fallback = draftSchema.safeParse(loose);
     return fallback.success ? fallback.data : null;
   });

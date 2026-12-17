@@ -76,9 +76,9 @@ const WHATSAPP_PAY_ON = { WHATSAPP_PAY_ENABLED: 'true' };
 const RULES_INTO_FLOWS_ON = { AUTOMATION_RULES_INTO_FLOWS_ENABLED: 'true' };
 // Website chat (V1.2): every /api/webchat route answers 404 while the switch is off, before any lookup.
 const WEBCHAT_ON = { WEBCHAT_ENABLED: 'true' };
-// Answering calls (v2.0-b): every /api/calls route answers 404 while the switch is off, before any lookup.
 // A/B test results (v1.4-l): the route answers 404 while the switch is off.
 const AB_TEST_ON = { CAMPAIGN_AB_TEST_ENABLED: 'true' };
+// Answering calls (v2.0-b): every /api/calls route answers 404 while the switch is off, before any lookup.
 const CALLING_ON = { WHATSAPP_CALLING_ENABLED: 'true' };
 // Calling the customer (v2.0-c): its routes answer 404 unless both switches are on, before any lookup.
 const CALLING_OUTBOUND_ON = { ...CALLING_ON, WHATSAPP_CALLING_OUTBOUND_ENABLED: 'true' };

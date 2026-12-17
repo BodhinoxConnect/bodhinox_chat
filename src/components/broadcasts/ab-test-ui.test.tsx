@@ -80,7 +80,7 @@ describe('the last step', () => {
 
 describe('the results table', () => {
   const version = (label: string, over: Partial<AbResults['versions'][number]> = {}): AbResults['versions'][number] => ({
-    id: label, label, template_name: `tpl_${label}`, template_language: 'en_US', recipients: 200, sent: 160, delivered: 120, read: 80, replied: 16,
+    id: label, label, template_name: `tpl_${label}`, template_language: 'en_US', template_variables: {}, recipients: 200, sent: 160, delivered: 120, read: 80, replied: 16,
     failed: 40, clicks: null, orders: 8, revenue: [{ currency: 'INR', minor: 120000 }], ...over,
   });
   it('is absent without results (404)', () => expect(html(<AbResultsCard results={null} />)).toBe(''));

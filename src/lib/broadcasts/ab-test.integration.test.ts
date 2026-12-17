@@ -239,6 +239,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('A/B campaigns on PostgreSQL
     const results = (await inTenant(scope, (tx) => abResults(tx, A, id)))!;
     expect(results.few).toBe(true);
     expect(results.versions.map((v) => [v.label, v.template_name])).toEqual([['A', 'ab_a'], ['B', 'ab_tracked']]);
+    expect(results.versions[1].template_variables).toMatchObject(varsA);
     const campaign = await one('SELECT total_recipients, sent_count, delivered_count, read_count, replied_count, failed_count FROM broadcasts WHERE id=$1', [id]);
     const sum = (key: 'recipients' | 'sent' | 'delivered' | 'read' | 'replied' | 'failed' | 'orders') => results.versions[0][key] + results.versions[1][key];
     expect(campaign).toEqual({ total_recipients: sum('recipients'), sent_count: sum('sent'), delivered_count: sum('delivered'), read_count: sum('read'), replied_count: sum('replied'), failed_count: sum('failed') });
@@ -322,6 +323,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('A/B campaigns on PostgreSQL
     const draft = { name: 'AB draft', channel: 'whatsapp' as const, templateId: tpl.a, variables: varsA, audience: everyone, abTest };
     const { id } = await saveCampaignDraft(scope, draft);
     expect((await loadCampaignDraft(scope, id))?.abTest).toEqual(abTest);
+    // A version B that no longer fits the schema is picked again; the draft still opens, with the test on.
+    const { id: old } = await saveCampaignDraft(scope, draft);
+    await owner.query(`UPDATE broadcast_drafts SET state=jsonb_set(state,'{abTest,variables}','{"1":{"type":"gone"}}') WHERE broadcast_id=$1`, [old]);
+    expect(await loadCampaignDraft(scope, old)).toMatchObject({ name: 'AB draft', templateId: tpl.a, abTest: { templateId: null, variables: {} } });
     vi.stubEnv('CAMPAIGN_AB_TEST_ENABLED', '');
     expect(await loadCampaignDraft(scope, id)).not.toHaveProperty('abTest');
     const { id: off } = await saveCampaignDraft(scope, draft);

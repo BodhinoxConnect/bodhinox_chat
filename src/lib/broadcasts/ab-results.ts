@@ -12,6 +12,8 @@ export interface AbVersionResult extends CampaignSales {
   label: string;
   template_name: string;
   template_language: string;
+  /** This version's stored values, for the message preview. */
+  template_variables: Record<string, unknown>;
   recipients: number;
   sent: number;
   delivered: number;
@@ -30,7 +32,7 @@ export interface AbResults {
 /** Null when the campaign is not in this workspace or has no versions. */
 export async function abResults(tx: TenantTransaction, accountId: string, broadcastId: string): Promise<AbResults | null> {
   const rows = await tx.$queryRaw<(Omit<AbVersionResult, 'label' | 'orders' | 'revenue'> & { position: number })[]>`
-    SELECT v.id::text AS id, v.position::int AS position, v.template_name, v.template_language, count(r.id)::int AS recipients,
+    SELECT v.id::text AS id, v.position::int AS position, v.template_name, v.template_language, v.template_variables, count(r.id)::int AS recipients,
       count(*) FILTER (WHERE r.status IN ('sent','delivered','read','replied'))::int AS sent,
       count(*) FILTER (WHERE r.status IN ('delivered','read','replied'))::int AS delivered,
       count(*) FILTER (WHERE r.status IN ('read','replied'))::int AS read,

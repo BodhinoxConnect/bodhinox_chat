@@ -720,7 +720,7 @@ export default function BroadcastDetailPage() {
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_320px]">
         <CampaignCostCard broadcastId={broadcast.id} />
-        <BroadcastMessageCard broadcast={broadcast} />
+        <BroadcastMessageCard broadcast={broadcast} versions={ab?.versions} />
       </div>
 
       {/* Recipients Table */}

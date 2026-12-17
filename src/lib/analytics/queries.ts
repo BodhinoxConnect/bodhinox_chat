@@ -481,7 +481,8 @@ export interface TemplateDailyRow {
 /**
  * Template sends per bucket and template: campaign recipients (by sent time)
  * plus template messages sent from the inbox, flows and automations. Clicks
- * are tracked for campaigns only.
+ * are tracked for campaigns only. In an A/B campaign each recipient counts
+ * under the template of their own version.
  */
 export async function templateDaily(tx: TenantTransaction, accountId: string, range: AnalyticsRange,
   templateName?: string | null): Promise<TemplateDailyRow[]> {
@@ -490,7 +491,7 @@ export async function templateDaily(tx: TenantTransaction, accountId: string, ra
   const bucket = range.bucket === 'week' ? 'week' : 'day';
   return tx.$queryRaw<TemplateDailyRow[]>(Prisma.sql`
     WITH ${defaultNumberCte(accountId)}, sends AS (
-      SELECT b.template_name, r.sent_at AS at,
+      SELECT COALESCE(v.template_name, b.template_name) AS template_name, r.sent_at AS at,
         (r.delivered_at IS NOT NULL OR r.status IN ('delivered','read','replied')) AS delivered,
         (r.read_at IS NOT NULL OR r.status IN ('read','replied')) AS read,
         r.clicked_at IS NOT NULL AS clicked, r.status='failed' AS failed,
@@ -500,8 +501,9 @@ export async function templateDaily(tx: TenantTransaction, accountId: string, ra
             AND c.channel='whatsapp' AND ${numberOf('c.whatsapp_config_id')} IS NOT DISTINCT FROM ${numberOf('b.whatsapp_config_id')}
             AND i.created_at >= r.sent_at AND i.created_at <= COALESCE(r.delivered_at, r.sent_at) + ${REPLY_WINDOW}) AS replied
       FROM broadcast_recipients r JOIN broadcasts b ON b.account_id=r.account_id AND b.id=r.broadcast_id
+        LEFT JOIN broadcast_variants v ON v.account_id=r.account_id AND v.broadcast_id=r.broadcast_id AND v.id=r.variant_id
       WHERE r.account_id=${accountId}::uuid AND r.sent_at >= ${from(range)} AND r.sent_at < ${to(range)}
-        ${templateName ? Prisma.sql`AND b.template_name=${templateName}` : Prisma.empty}
+        ${templateName ? Prisma.sql`AND COALESCE(v.template_name, b.template_name)=${templateName}` : Prisma.empty}
       UNION ALL
       SELECT m.template_name, m.created_at, m.status IN ('delivered','read'), m.status='read', false, m.status='failed',
         EXISTS (SELECT 1 FROM messages i WHERE i.account_id=m.account_id AND i.conversation_id=m.conversation_id
