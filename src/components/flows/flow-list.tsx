@@ -1049,7 +1049,7 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
         sequencesOn={instagramOn}
         onUseFlowTemplate={(slug, section) => void handleUseTemplate(slug, section)}
         onCreate={handleCreateNew}
-        onAiCreated={(id) => { setCreateOpen(false); router.push(editorPath(id, "whatsapp")); }}
+        onAiCreated={(id, aiChannel) => { setCreateOpen(false); router.push(editorPath(id, aiChannel)); }}
         onGuidedSetup={(wizard) => openGuided({ wizard })}
       />
 

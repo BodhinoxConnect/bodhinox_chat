@@ -15253,6 +15253,14 @@
     "draftNote": "El flujo se guarda como borrador y nunca se activa automáticamente. Cada intento usa un cuarto de crédito de IA.",
     "ideasLabel": "O empieza con una idea",
     "ideas": {
+      "commentDm": {
+        "label": "Comentario a DM",
+        "goal": "Cuando alguien comente en cualquier publicación, dale las gracias en público y envíale un mensaje privado con un botón. Cuando lo toque, pregunta qué busca y pasa la conversación al equipo."
+      },
+      "storyReply": {
+        "label": "Respuestas a historias",
+        "goal": "Cuando alguien responda a una historia, dale las gracias, pregunta con unos botones qué le gustaría saber y pasa la conversación a una persona cuando quiera hablar con alguien."
+      },
       "orders": {
         "label": "Seguir pedidos",
         "goal": "Cuando un cliente pregunte por su pedido, pide el número de pedido, comparte el estado más reciente y ofrece ponerlo en contacto con el equipo."
@@ -20570,6 +20578,7 @@
       "last_channel": "Mantén al menos un canal activado.",
       "plan_required": "Tu plan no incluye {channel}. Mejora tu plan para activarlo.",
       "platform_off": "{channel} aún no está disponible.",
+      "channel_turned_off": "Activa {channel} en Ajustes primero.",
       "saveFailed": "No se pudieron guardar los canales. Inténtalo de nuevo.",
       "loadFailed": "No se pudieron cargar los canales."
     }
