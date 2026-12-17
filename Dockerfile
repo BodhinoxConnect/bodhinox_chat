@@ -42,6 +42,9 @@ ARG NEXT_PUBLIC_ERROR_TRACKING_ENABLED
 # "true" shows incoming webhook links in Settings > Integrations; the server switch
 # INCOMING_HOOKS_ENABLED must be "true" too (web and worker). Unset: off, as before.
 ARG NEXT_PUBLIC_INCOMING_HOOKS_ENABLED
+# "true" shows tracked chat links and QR codes in Settings, the inbox and segments; the server switch
+# CHAT_SOURCE_TRACKING_ENABLED must be "true" too (web and worker). Unset: off, as before.
+ARG NEXT_PUBLIC_CHAT_SOURCE_TRACKING_ENABLED
 # "true" lets a campaign be set up on a template still in review (it sends once Meta approves it); the server switch
 # TEMPLATE_APPROVAL_AUTOSEND_ENABLED must be "true" too (web and worker). Unset: off, as before.
 ARG NEXT_PUBLIC_TEMPLATE_APPROVAL_AUTOSEND_ENABLED

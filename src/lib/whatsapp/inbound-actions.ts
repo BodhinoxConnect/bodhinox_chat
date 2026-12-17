@@ -39,6 +39,10 @@ import { enqueueAssessmentForInbound } from "@/lib/ai/assess/enqueue";
 import { enqueueAutoLabelForInbound } from "@/lib/ai/auto-label";
 import { routeSensitiveInbound } from "@/lib/ai/route-to-staff";
 import { planIncludes } from "@/lib/billing/feature-gate";
+import { attributeChatLink } from "@/lib/chat-links/attribute";
+import { chatSourceTrackingEnabled } from "@/lib/chat-links/config";
+import { addContactTagAndDispatch } from "@/lib/contacts/tag-events";
+import { ContactTagWriteError } from "@/lib/contacts/tag-write";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function validatePayload(input: InboundActionsPayload): void {
@@ -118,6 +122,10 @@ export async function processInboundActions(input: InboundActionsPayload, assert
     }));
     // This local update is idempotent and retryable; external stages carry checkpoints below.
     await markBroadcastReply(db,input);
+    // v1.3-j: "(ref CODE)" in a typed message names the tracked link that brought it. A local write, once per message,
+    // before the bots and routing; the link's tag waits for the consent check below.
+    const chatLink=chatSourceTrackingEnabled()&&input.contentType==="text"&&!input.interactiveReplyId
+      ? await attributeChatLink({accountId:input.accountId,conversationId:input.conversationId,messageId:input.messageId,text:input.contentText??""}) : null;
     const text=input.contentText??"";
     const form=await submittedForm(db,input);
     // A trusted submission fills the contact fields its form maps answers to.
@@ -198,6 +206,8 @@ export async function processInboundActions(input: InboundActionsPayload, assert
       if(!aiDeferred&&!booking.handled&&!reminderTap.handled&&!shopOrder.handled&&!stockAlert.handled&&!codConfirm.handled&&!review&&!lifecycle.botOwned&&!lifecycle.botReplied) await stage("away_message",()=>sendAwayMessage({accountId:input.accountId,
         userId:input.userId,conversationId:input.conversationId,contactId:input.contactId,messageId:input.messageId}));
     }
+    const linkTag=!keyword&&!contact?.blocked_at ? chatLink?.tagId : null;
+    if(linkTag) await stage("chat_link_tag",()=>tagFromChatLink(db,input,linkTag));
     await stage("message_webhook",()=>dispatchWebhookEvent(db,input.accountId,"message.received",{
       conversation_id:input.conversationId,contact_id:input.contactId,whatsapp_message_id:input.metaMessageId,
       content_type:input.contentType,content_text:input.contentText,
@@ -451,6 +461,18 @@ async function respondWithInstagramAutomations(input:MessageInput,text:string,st
 /** Matches analytics (lib/analytics/queries REPLY_WINDOW): a later message is not a campaign reply. */
 export const BROADCAST_REPLY_WINDOW_MS=72*3_600_000;
 const OPEN_RECIPIENT=["sent","delivered","read"];
+
+/** The tag of the tracked link that brought the message (v1.3-j); it can start automations. A tag deleted meanwhile is skipped. */
+async function tagFromChatLink(db:Db,input:MessageInput,tagId:string) {
+  try {
+    return await addContactTagAndDispatch({db,accountId:input.accountId,contactId:input.contactId,tagId,
+      context:{conversation_id:input.conversationId},channel:"whatsapp"});
+  } catch(error) {
+    if(!(error instanceof ContactTagWriteError)) throw error;
+    console.warn("[inbound-actions] chat_link_tag_skipped",{accountId:input.accountId,contactId:input.contactId,tagId});
+    return {added:false,dispatched:false};
+  }
+}
 
 /**
  * Marks the contact's latest open campaign send as replied, but only one sent

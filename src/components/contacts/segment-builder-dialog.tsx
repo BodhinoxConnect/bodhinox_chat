@@ -27,17 +27,19 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { OptionSelect } from '@/components/ui/option-select';
 import { useConsentV2 } from '@/hooks/use-consent-v2';
 import { authFetch } from '@/lib/auth/client';
+import { chatSourceTrackingUiEnabled } from '@/lib/chat-links/config';
 import { previewSegment, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
 import type { AudienceCondition, AudienceFilter, AudienceMatch } from '@/lib/audience/filter';
 import { CAMPAIGN_OUTCOMES } from '@/lib/audience/outcomes';
 import type { CustomField, Tag } from '@/types';
 
 type Field = AudienceCondition['field'];
-const FIELDS: Field[] = ['tags', 'list', 'campaign', 'ad', 'lead_form', 'custom_field', 'name', 'phone', 'email', 'company', 'created_at', 'opted_out', 'blocked', 'instagram', 'instagram_profile', 'instagram_followers', 'instagram_window', 'whatsapp', 'instagram_subscription', 'consent', 'shop_orders', 'shop_spend', 'shop_order_date', 'shop_bought'];
+const FIELDS: Field[] = ['tags', 'list', 'campaign', 'ad', 'chat_link', 'lead_form', 'custom_field', 'name', 'phone', 'email', 'company', 'created_at', 'opted_out', 'blocked', 'instagram', 'instagram_profile', 'instagram_followers', 'instagram_window', 'whatsapp', 'instagram_subscription', 'consent', 'shop_orders', 'shop_spend', 'shop_order_date', 'shop_bought'];
 /** Stage 5 fields, labelled from the Contacts.filters namespace. */
 const STAGE5_FIELD_LABELS: Partial<Record<Field, string>> = { whatsapp: 'whatsappField', instagram_subscription: 'instagramSubscriptionField', consent: 'consentField' };
-/** The fields offered: "Consent on record" only while the v1.1-i switch is on. */
-export const segmentFields = (consentV2: boolean): Field[] => FIELDS.filter((f) => consentV2 || f !== 'consent');
+/** The fields offered: "Consent on record" only while the v1.1-i switch is on, "Chat link" only while v1.3-j's is. */
+export const segmentFields = (consentV2: boolean, chatLinks = chatSourceTrackingUiEnabled()): Field[] =>
+  FIELDS.filter((f) => (consentV2 || f !== 'consent') && (chatLinks || f !== 'chat_link'));
 const CONSENT_KINDS = ['whatsapp_opt_in', 'sms', 'privacy'] as const;
 /** Same list as IG_SEGMENT_FACTS in lib/audience/filter (a server module, so not imported here). */
 const IG_SEGMENT_FACTS = ['follows_business', 'business_follows', 'is_verified'] as const;
@@ -53,6 +55,7 @@ function blank(field: Field): AudienceCondition {
     case 'opted_out':
     case 'blocked': return { field, op: 'is', value: false };
     case 'ad': return { field, op: 'clicked_any', adIds: [] };
+    case 'chat_link': return { field, op: 'came_any', linkIds: [] };
     case 'lead_form': return { field, op: 'submitted_any', formIds: [] };
     case 'instagram': return { field, op: 'has_identity' };
     case 'instagram_profile': return { field, fact: 'follows_business', op: 'is_true' };
@@ -124,10 +127,11 @@ export function SegmentBuilderDialog({
   const ts = useTranslations('Contacts.channelStatus');
   // v1.1-i: offered while its switch is on; a saved segment that already uses it keeps its label.
   const consentV2 = useConsentV2() || Boolean(segment?.filter.conditions.some((c) => c.field === 'consent'));
-  const fieldOptions = useMemo(() => segmentFields(consentV2).map((f) => {
+  const chatLinksOn = chatSourceTrackingUiEnabled() || Boolean(segment?.filter.conditions.some((c) => c.field === 'chat_link'));
+  const fieldOptions = useMemo(() => segmentFields(consentV2, chatLinksOn).map((f) => {
     const stage5 = STAGE5_FIELD_LABELS[f];
     return { value: f, label: stage5 ? tf(stage5) : t(`fields.${f}`) };
-  }), [t, tf, consentV2]);
+  }), [t, tf, consentV2, chatLinksOn]);
   const [name, setName] = useState('');
   const [conditions, setConditions] = useState<AudienceCondition[]>([]);
   const [match, setMatch] = useState<AudienceMatch>('all');
@@ -143,6 +147,16 @@ export function SegmentBuilderDialog({
       authFetch('/api/commerce/shop/categories', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : { categories: [] })),
     ]).then(([p, c]) => setShopItems({ products: p.products ?? [], categories: c.categories ?? [] })).catch(() => setShopItems({ products: [], categories: [] }));
   }, [needsShopItems, shopItems]);
+
+  // Tracked chat links, read once when a "came from" condition is first added. Only admins may list them; everyone
+  // else can still ask for "any tracked link" and keeps the links a saved condition already names.
+  const [chatLinks, setChatLinks] = useState<{ id: string; name: string }[] | null>(null);
+  const needsChatLinks = open && conditions.some((c) => c.field === 'chat_link');
+  useEffect(() => {
+    if (!needsChatLinks || chatLinks) return;
+    authFetch('/api/chat-links', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : { links: [] }))
+      .then((body) => setChatLinks(body.links ?? [])).catch(() => setChatLinks([]));
+  }, [needsChatLinks, chatLinks]);
 
   // By value, so a parent passing a fresh array each render does not reset the editor.
   const initialKey = JSON.stringify(initialConditions ?? null);
@@ -301,6 +315,27 @@ export function SegmentBuilderDialog({
                     <IdListInput ids={c.adIds} label={t('adIdsLabel')} placeholder={t('adIdsPlaceholder')}
                       onChange={(adIds) => update(index, { ...c, adIds })} />
                     {c.adIds.length === 0 && <span className="text-xs text-muted-foreground">{t('anyAd')}</span>}
+                  </>
+                )}
+
+                {c.field === 'chat_link' && (
+                  <>
+                    <OptionSelect aria-label={t('operatorLabel')} className={OPTION_SELECT} value={c.op}
+                      onValueChange={(v) => update(index, { ...c, op: v as typeof c.op })}
+                      options={[{ value: 'came_any', label: t('ops.came_any') }, { value: 'came_none', label: t('ops.came_none') }]} />
+                    <div className="flex flex-wrap gap-1">
+                      {(chatLinks ?? []).map((link) => {
+                        const on = c.linkIds.includes(link.id);
+                        return (
+                          <button key={link.id} type="button" aria-pressed={on} disabled={!on && c.linkIds.length >= 50}
+                            onClick={() => update(index, { ...c, linkIds: on ? c.linkIds.filter((id) => id !== link.id) : [...c.linkIds, link.id] })}
+                            className={`rounded-full border px-2 py-0.5 text-xs ${on ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground'}`}>
+                            {link.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <span className="text-xs text-muted-foreground">{c.linkIds.length ? t('chatLinksChosen', { count: c.linkIds.length }) : t('anyChatLink')}</span>
                   </>
                 )}
 

@@ -5591,3 +5591,48 @@ model incoming_hook_receipts {
   @@unique([account_id, hook_id, dedupe_key])
   @@index([account_id, hook_id, received_at(sort: Desc)], map: "incoming_hook_receipts_list_idx")
 }
+
+/// v1.3-j: a tracked chat link or QR code (/c/<code>). The code is public, never edited and never reused.
+model chat_links {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  code String @unique
+  name String
+  whatsapp_config_id String? @db.Uuid
+  prefill String @default("")
+  tag_id String? @db.Uuid
+  archived_at DateTime? @db.Timestamptz(6)
+  created_by String? @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, id])
+  @@index([account_id, created_at(sort: Desc)], map: "chat_links_list_idx")
+}
+
+/// v1.3-j: one click on a tracked link, kept 90 days. Never an address, a user agent or a query string.
+model chat_link_clicks {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid
+  link_id String @db.Uuid
+  host String?
+  path String?
+  device String
+  clicked_at DateTime @default(now()) @db.Timestamptz(6)
+  @@index([account_id, link_id, clicked_at(sort: Desc)], map: "chat_link_clicks_link_idx")
+  @@index([account_id, clicked_at], map: "chat_link_clicks_age_idx")
+}
+
+/// v1.3-j: the tracked link that brought a message, once per message.
+model chat_link_attributions {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid
+  link_id String @db.Uuid
+  contact_id String @db.Uuid
+  conversation_id String @db.Uuid
+  message_id String @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, message_id])
+  @@index([account_id, contact_id, created_at(sort: Desc)], map: "chat_link_attributions_contact_idx")
+  @@index([account_id, conversation_id, created_at(sort: Desc)], map: "chat_link_attributions_conversation_idx")
+  @@index([account_id, link_id, created_at(sort: Desc)], map: "chat_link_attributions_link_idx")
+}

@@ -26,11 +26,15 @@ vi.mock('@/lib/webhooks/deliver', () => ({ dispatchWebhookEvent: h.webhook }));
 vi.mock('@/lib/inbox/lifecycle', () => ({ applyInboundLifecycle: h.lifecycle }));
 vi.mock('@/lib/notifications/emit', () => ({ notifyInboundAlerts: h.alerts }));
 vi.mock('@/lib/billing/feature-gate', () => ({ planIncludes: async () => true }));
+const link = vi.hoisted(() => ({ attribute: vi.fn(), tag: vi.fn() }));
+vi.mock('@/lib/chat-links/attribute', () => ({ attributeChatLink: link.attribute }));
+vi.mock('@/lib/contacts/tag-events', () => ({ addContactTagAndDispatch: link.tag }));
 vi.mock('@/lib/inbox/away-message', () => ({ sendAwayMessage: h.away }));
 vi.mock('./ingest', () => ({ runInboundStage: async (_account: string, _message: string, stage: string, action: () => Promise<unknown>) => {
   if (h.stages.has(stage)) return h.stages.get(stage);
   const result = await action(); h.stages.set(stage, result); return result;
 } }));
+import { ContactTagWriteError } from '@/lib/contacts/tag-write';
 import { processInboundActions } from './inbound-actions';
 import type { MessageActionsPayload } from './ingest';
 const id = '00000000-0000-4000-8000-000000000001';
@@ -331,5 +335,63 @@ describe('WhatsApp consent settings (v1.1-h)', () => {
     expect(h.recordConsent).not.toHaveBeenCalled();
     expect(h.replyConsent).not.toHaveBeenCalled();
     expect(h.flow).toHaveBeenCalledOnce();
+  });
+});
+
+describe('tracked chat links (v1.3-j)', () => {
+  const tagId = '00000000-0000-4000-8000-0000000000aa';
+  const hello = text('Hi (ref ABC2345)');
+  beforeEach(() => {
+    vi.stubEnv('CHAT_SOURCE_TRACKING_ENABLED', 'true');
+    link.attribute.mockResolvedValue({ linkId: id, tagId });
+    link.tag.mockResolvedValue({ added: true, dispatched: true });
+    h.explicit.mockResolvedValue({ handled: false });
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('never looks for a code while the switch is off', async () => {
+    vi.stubEnv('CHAT_SOURCE_TRACKING_ENABLED', '');
+    await processInboundActions(hello);
+    expect(link.attribute).not.toHaveBeenCalled();
+    expect(h.stages.has('chat_link_tag')).toBe(false);
+  });
+
+  it('attributes a typed message before routing, and adds the tag once, after it', async () => {
+    await processInboundActions(hello);
+    await processInboundActions(hello);
+    expect(link.attribute).toHaveBeenCalledWith({ accountId: id, conversationId: id, messageId: id, text: 'Hi (ref ABC2345)' });
+    expect(link.attribute.mock.invocationCallOrder[0]).toBeLessThan(h.lifecycle.mock.invocationCallOrder[0]);
+    expect(link.tag).toHaveBeenCalledOnce();
+    expect(link.tag).toHaveBeenCalledWith(expect.objectContaining({ accountId: id, contactId: id, tagId, context: { conversation_id: id }, channel: 'whatsapp' }));
+    expect(h.lifecycle.mock.invocationCallOrder[0]).toBeLessThan(link.tag.mock.invocationCallOrder[0]);
+  });
+
+  it('adds no tag for STOP, a blocked contact or a link without one, and ignores taps and media', async () => {
+    await processInboundActions(text('STOP'));
+    h.contact = { blocked_at: '2026-11-01T00:00:00Z' };
+    await processInboundActions(hello);
+    h.contact = { blocked_at: null };
+    link.attribute.mockResolvedValue({ linkId: id, tagId: null });
+    await processInboundActions(hello);
+    expect(link.tag).not.toHaveBeenCalled();
+    link.attribute.mockClear();
+    await processInboundActions(input);
+    await processInboundActions({ ...hello, contentType: 'image' });
+    expect(link.attribute).not.toHaveBeenCalled();
+  });
+
+  it('goes on when the tag was deleted meanwhile', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    link.tag.mockRejectedValue(new ContactTagWriteError('Tag not found', 404));
+    await processInboundActions(hello);
+    expect(h.webhook).toHaveBeenCalledWith(expect.anything(), id, 'message.received', expect.anything());
+    expect(warn).toHaveBeenCalledWith('[inbound-actions] chat_link_tag_skipped', { accountId: id, contactId: id, tagId });
+    warn.mockRestore();
+  });
+
+  it.each(['instagram', 'webchat'])('never matches a code on %s', async (channel) => {
+    h.conversation = { channel, contact_id: id };
+    await processInboundActions({ ...hello, metaMessageId: 'other' }).catch(() => undefined);
+    expect(link.attribute).not.toHaveBeenCalled();
   });
 });

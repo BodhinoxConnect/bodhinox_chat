@@ -173,6 +173,24 @@ describe('incoming webhook link exemption (v1.2-d)', () => {
   });
 });
 
+describe('tracked chat links (v1.3-j)', () => {
+  const get = (ip = '203.0.113.50') => proxy(new NextRequest('https://crm.test/c/ABC2345', { headers: { 'x-forwarded-for': ip, cookie: 'bnx_access=jwt' } }));
+  afterEach(() => vi.unstubAllEnvs());
+  it('passes a visitor without a session lookup, then limits a burst from one address', async () => {
+    vi.stubEnv('CHAT_SOURCE_TRACKING_ENABLED', 'true');
+    for (let i = 0; i < 120; i++) expect((await get()).headers.get('x-middleware-next')).toBe('1');
+    const limited = await get();
+    expect([limited.status, limited.headers.get('retry-after'), limited.headers.get('cache-control')]).toEqual([429, '60', 'no-store']);
+    expect((await get('203.0.113.51')).status).toBe(200);
+    expect(mocks.resolve).not.toHaveBeenCalled();
+  });
+  it('does nothing new while the switch is off', async () => {
+    vi.stubEnv('CHAT_SOURCE_TRACKING_ENABLED', '');
+    expect((await get()).headers.get('x-middleware-next')).toBe('1');
+    expect(mocks.resolve).not.toHaveBeenCalled();
+  });
+});
+
 describe('website chat visitor API exemption (v1.2-w2)', () => {
   const path = '/api/public/webchat/wk_abcdefghijklmnopqrstuvwx/messages';
   const post = (url: string, cookie = 'bnx_access=jwt') =>

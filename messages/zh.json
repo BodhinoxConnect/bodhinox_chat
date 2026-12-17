@@ -1061,6 +1061,9 @@
       "startedFromPost": "来自 Facebook 或 Instagram 帖子",
       "viewAd": "查看广告"
     },
+    "chatSource": {
+      "cameFrom": "来源：{name}"
+    },
     "channel": {
       "whatsapp": "WhatsApp",
       "instagram": "Instagram",
@@ -1852,6 +1855,7 @@
         "list": "列表",
         "campaign": "营销活动",
         "ad": "点击过广告",
+        "chat_link": "来自聊天链接",
         "lead_form": "线索表单",
         "instagram": "Instagram 身份",
         "instagram_profile": "Instagram 主页",
@@ -1876,6 +1880,8 @@
         "in_none": "不属于任何",
         "clicked_any": "曾由此发起对话",
         "clicked_none": "从未由此发起对话",
+        "came_any": "通过以下链接发过消息：",
+        "came_none": "从未通过以下链接发过消息：",
         "submitted_any": "已提交",
         "submitted_none": "从未提交",
         "has_identity": "有 Instagram 身份",
@@ -1906,6 +1912,8 @@
       "adIdsLabel": "广告 ID",
       "adIdsPlaceholder": "任意广告，或用逗号分隔的广告 ID",
       "anyAd": "任意广告",
+      "anyChatLink": "任意跟踪链接",
+      "chatLinksChosen": "{count, plural, other {已选 # 个链接}}",
       "formIdsLabel": "线索表单",
       "anyForm": "任意线索表单",
       "formIdsPlaceholder": "任意表单，或用逗号分隔的表单 ID",

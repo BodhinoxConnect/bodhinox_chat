@@ -41,6 +41,8 @@ import type { WhatsAppConfig as WhatsAppConfigType } from '@/types';
 import { CallRecordingCard } from './numbers/call-recording-card';
 import { NumbersList } from './numbers/numbers-list';
 import { WhatsAppLinkCard } from './numbers/whatsapp-link-card';
+import { TrackedLinksCard } from './numbers/tracked-links-card';
+import { chatSourceTrackingUiEnabled } from '@/lib/chat-links/config';
 import { WhatsAppConnectChooser } from './numbers/whatsapp-connect-chooser';
 import { BusinessProfileDialog } from './numbers/business-profile-dialog';
 import { GreenTickChecklist } from './numbers/green-tick-checklist';
@@ -675,6 +677,8 @@ export function WhatsAppConfig() {
           {numbers.length > 0 && <CallRecordingCard canEdit={canEditSettings} />}
           {/* A chat link, QR code and website button for a number (built in the browser). */}
           {numbers.length > 0 && <WhatsAppLinkCard numbers={numbers} />}
+          {/* v1.3-j: links and QR codes that say which one brought the customer. Admins only. */}
+          {numbers.length > 0 && chatSourceTrackingUiEnabled() && canEditSettings && <TrackedLinksCard numbers={numbers} />}
           {/* Numbers connected through Embedded Signup: what is left before they can send. */}
           {numbers.filter(showsSetupChecklist).map((n) => (
             <FinishSetupChecklist key={n.id} number={n} canEdit={canEditSettings} onChanged={reloadNumbers} />
