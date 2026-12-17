@@ -725,6 +725,45 @@ describe("Instagram Phase 1 engine (Stage 2C)", () => {
     expect(h.state.updates).toContainEqual({ table: "flow_runs", row: expect.objectContaining({ status: "failed", end_reason: "private_reply_expired" }) });
   });
 
+  it("owner limits (igp-b): a skipped public reply and a waiting DM are logged as limits, not errors, and the DM still goes", async () => {
+    h.runId = RUN;
+    h.state.flows = [igFlow({ trigger_type: "ig_comment", trigger_config: { post_scope: "any", public_replies: ["Sent you a DM"] } })];
+    h.state.nodes = COMMENT_NODES;
+    h.rawRow = { comment_id: "18000000001", media_id: "1700", from_igsid: "9001", instagram_account_id: "ig-acct", status: "queued", flow_run_id: null };
+    const logged = () => h.state.inserted.filter((i) => i.table === "flow_run_events" && ["error", "limit_reached"].includes(String(i.row.event_type)))
+      .map((i) => [i.row.event_type, String((i.row.payload as { reason?: string }).reason)]).filter(([, reason]) => /_reply_/.test(String(reason)));
+    const start = async () => {
+      h.state.inserted = [];
+      h.state.updates = [];
+      h.state.insertedRun = null;
+      await startCommentFlow({ accountId: "acct-1", eventId: EVENT, flowId: "flow-1" });
+    };
+    h.privateReply.mockResolvedValue("sent");
+    try {
+      // The trigger's reply and the step's reply.
+      h.publicReply.mockResolvedValue("capped_hour");
+      await start();
+      expect(logged()).toEqual([["limit_reached", "comment_reply_capped_hour"], ["limit_reached", "comment_reply_capped_hour"]]);
+      expect(h.privateReply).toHaveBeenCalledTimes(1);
+      h.publicReply.mockResolvedValue("rejected");
+      await start();
+      expect(logged()).toEqual([["error", "comment_reply_rejected"], ["error", "comment_reply_rejected"]]);
+      h.publicReply.mockResolvedValue("posted");
+      for (const [on, outcome, type] of [["true", "rate_limited", "limit_reached"], ["", "rate_limited", "error"], ["true", "throttled", "error"]]) {
+        vi.stubEnv("INSTAGRAM_ENABLED", "true");
+        vi.stubEnv("INSTAGRAM_OWNER_LIMITS_ENABLED", on);
+        h.privateReply.mockResolvedValue(outcome);
+        h.enqueue.mockClear();
+        await start();
+        expect(logged()).toEqual([[type, `private_reply_${outcome}`]]);
+        expect(h.enqueue).toHaveBeenCalledWith("flow.timer", expect.objectContaining({ nodeKey: "pr", kind: "delay" }), expect.anything());
+      }
+    } finally {
+      vi.unstubAllEnvs();
+      h.publicReply.mockResolvedValue("posted");
+    }
+  });
+
   it("a private reply step in a run no comment started goes out as an ordinary message (Stage 5)", async () => {
     h.runId = RUN;
     h.state.flows = [igFlow({})];

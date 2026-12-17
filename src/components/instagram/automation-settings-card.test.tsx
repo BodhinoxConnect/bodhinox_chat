@@ -10,7 +10,9 @@ const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock('@/lib/auth/client', () => ({ authFetch }));
 vi.mock('sonner', () => ({ toast }));
 
-import { AutomationSettingsCard, AutomationSettingsList, saveIgnoreReplies, toggleIgnoreReplies } from './automation-settings-card';
+import {
+  AutomationSettingsCard, AutomationSettingsList, limitChanges, limitDraft, saveIgnoreReplies, saveLimits, SendingLimitsList, toggleIgnoreReplies,
+} from './automation-settings-card';
 
 const render = (node: React.ReactNode) => renderToStaticMarkup(<NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">{node}</NextIntlClientProvider>);
 const list = (ignoreThreadReplies: boolean, disabled: boolean) =>
@@ -74,4 +76,42 @@ it('says how the save went and always enables the switch again', async () => {
   await flip();
   expect(toast.success).toHaveBeenCalledWith('Saved');
   expect(toast.error).not.toHaveBeenCalled();
+});
+
+const LIMITS = { dmHourlyLimit: 5, publicReplyHourlyLimit: null, publicReplyPostLimit: 10, publicReplyEveryN: null };
+const limitsList = (over: Partial<React.ComponentProps<typeof SendingLimitsList>> = {}) => render(
+  <SendingLimitsList accountId="acc-1" draft={limitDraft(LIMITS)} usage={{ dmsLastHour: 3, publicRepliesLastHour: 1 }} invalid={[]} canEdit saving={false} changed
+    onChange={() => {}} onSave={() => {}} {...over} />);
+
+it('shows the four limits with the last hour’s counts, and an out-of-range message', () => {
+  const html = limitsList();
+  for (const text of ['Sending limits', 'Comment DMs per hour', 'Public replies per hour', 'Public replies per post', '3 sent in the last hour', '1 sent in the last hour', 'Save limits'])
+    expect(html).toContain(text);
+  expect(html.match(/<input[^>]*>/g)?.map((tag) => /value="(\d*)"/.exec(tag)?.[1])).toEqual(['5', '', '10', '']);
+  expect(html).not.toContain('role="alert"');
+  expect(limitsList({ invalid: ['dmHourlyLimit'] })).toContain('Enter a whole number from 1 to 700');
+});
+
+it('is read-only for a member: fields disabled, no Save button', () => {
+  const html = limitsList({ canEdit: false });
+  expect(html.match(/<input[^>]*>/g)?.every((tag) => /\sdisabled=/.test(tag))).toBe(true);
+  expect(html).not.toContain('Save limits');
+});
+
+it('sends only the changed limits, null for an emptied field, and nothing out of range', () => {
+  const draft = limitDraft(LIMITS);
+  expect(limitChanges(LIMITS, draft)).toEqual({ body: {}, invalid: [] });
+  expect(limitChanges(LIMITS, { ...draft, dmHourlyLimit: ' ', publicReplyEveryN: '3' })).toEqual({ body: { dm_hourly_limit: null, public_reply_every_n: 3 }, invalid: [] });
+  for (const bad of ['0', '701', '1.5', '-1', 'abc', '1e2']) expect(limitChanges(LIMITS, { ...draft, dmHourlyLimit: bad }).invalid).toEqual(['dmHourlyLimit']);
+});
+
+it('saves limits with PATCH and reports a refusal or a lost connection', async () => {
+  authFetch.mockResolvedValueOnce(Response.json({ settings: { ownerLimits: LIMITS } }));
+  expect(await saveLimits('acc-1', { dm_hourly_limit: 5 })).toEqual({ ownerLimits: LIMITS });
+  const [url, init] = authFetch.mock.calls[0] as [string, RequestInit];
+  expect([url, init.method, JSON.parse(String(init.body))]).toEqual(['/api/instagram/accounts/acc-1/settings', 'PATCH', { dm_hourly_limit: 5 }]);
+  authFetch.mockResolvedValueOnce(Response.json({ error: 'forbidden' }, { status: 403 }));
+  expect(await saveLimits('acc-1', { dm_hourly_limit: 5 })).toBeNull();
+  authFetch.mockRejectedValueOnce(new Error('offline'));
+  expect(await saveLimits('acc-1', { dm_hourly_limit: 5 })).toBeNull();
 });

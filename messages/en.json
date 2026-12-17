@@ -3613,6 +3613,7 @@
         "attribute_set": "Saved a field",
         "migrated": "Moved to a newer version",
         "replayed": "Replayed",
+        "limit_reached": "Sending limit reached",
         "other": "Update",
         "tapped": "Tapped “{reply}”",
         "savedAs": "Saved as {key}",
@@ -21296,7 +21297,19 @@
       "ignoreRepliesHelp": "A reply to another comment starts no flow, rule or AI draft. Comments you write yourself are always ignored.",
       "saved": "Setting saved.",
       "saveFailed": "Couldn’t save the setting. Try again.",
-      "loadFailed": "Couldn’t load the settings. Try again."
+      "loadFailed": "Couldn’t load the settings. Try again.",
+      "limitsTitle": "Sending limits",
+      "dmHourlyLimit": "Comment DMs per hour",
+      "dmHourlyLimitHelp": "Extra comment DMs wait and go out later. Instagram’s own limit is 750 an hour; the app stops at 700.",
+      "publicHourlyLimit": "Public replies per hour",
+      "publicPostLimit": "Public replies per post",
+      "publicEveryN": "Reply publicly to 1 in this many comments",
+      "publicLimitsHelp": "These count automatic public replies. Over a limit the public reply is skipped. The DM is still sent.",
+      "noLimit": "No limit",
+      "sentLastHour": "{count, plural, one {# sent in the last hour} other {# sent in the last hour}}",
+      "saveLimits": "Save limits",
+      "limitsSaved": "Limits saved.",
+      "invalidLimit": "Enter a whole number from {min} to {max}, or leave it empty for no limit."
     }
   },
   "AutomationList": {

@@ -1,51 +1,101 @@
-// igp-a: the automation settings of one Instagram account (Instagram › Comments). One setting so far:
-// `ignore_thread_replies` (on by default): a reply under another comment starts no flow, rule or AI draft
-// (process-webhook.ts, ai-comments.ts).
+// The automation settings of one Instagram account (Instagram › Comments):
+//   - `ignore_thread_replies` (igp-a, on by default): a reply under another comment starts no flow, rule or AI draft
+//     (process-webhook.ts, ai-comments.ts).
+//   - the owner's sending limits (igp-b, none by default): comment DMs per hour, and automatic public replies per hour,
+//     per post and to 1 in N comments (private-reply.ts).
+// Each part has its own switch (INSTAGRAM_IGNORE_THREAD_REPLIES_ENABLED, INSTAGRAM_OWNER_LIMITS_ENABLED): a part that is
+// off is left out of the view and a change to it is refused; with both off every call is refused.
 //
-// Any member reads; admins change. The app role may only read the column, so a change is authorised as the member
-// (role, plan, this workspace's account) and then written by the worker together with its audit row. It is a plain,
-// repeatable setting: no Meta call, no job. While INSTAGRAM_IGNORE_THREAD_REPLIES_ENABLED is off both calls are refused.
+// Any member reads; admins change. The app role may only read the columns, so a change is authorised as the member
+// (role, plan, this workspace's account) and then written by the worker together with its audit row. These are plain,
+// repeatable settings: no Meta call, no job.
+import { Prisma } from '@prisma/client';
 import { hasMinRole } from '@/lib/auth/roles';
 import { requireFeature } from '@/lib/billing/entitlements';
 import { withTenant } from '@/lib/db/tenant';
 import { auditTx } from '@/lib/payments/ledger';
-import { instagramConfig, instagramIgnoreThreadRepliesEnabled } from './config';
+import { instagramConfig, instagramIgnoreThreadRepliesEnabled, instagramOwnerLimitsEnabled } from './config';
 import { asWorker, type InstagramActor } from './connection';
 import { InstagramError } from './errors';
+import { OWNER_LIMIT_KEYS, type OwnerLimitKey, type OwnerLimits } from './owner-limits';
 
-export interface AutomationSettingsView { instagramAccountId: string; ignoreThreadReplies: boolean }
+export interface AutomationSettingsView {
+  instagramAccountId: string;
+  /** Absent while igp-a's switch is off. */
+  ignoreThreadReplies?: boolean;
+  /** Absent while igp-b's switch is off. */
+  ownerLimits?: OwnerLimits;
+  /** What the hourly limits count: comment DMs and automatic public replies in the last hour. With `ownerLimits`. */
+  usage?: { dmsLastHour: number; publicRepliesLastHour: number };
+}
+
+export type AutomationSettingsPatch = { ignoreThreadReplies?: boolean } & Partial<OwnerLimits>;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+const LIMIT_COLUMNS = {
+  dmHourlyLimit: 'dm_hourly_limit',
+  publicReplyHourlyLimit: 'public_reply_hourly_limit',
+  publicReplyPostLimit: 'public_reply_post_limit',
+  publicReplyEveryN: 'public_reply_every_n',
+} as const satisfies Record<OwnerLimitKey, string>;
+
+type LimitColumn = (typeof LIMIT_COLUMNS)[OwnerLimitKey];
+
 /** Any member. Another workspace's account is not_found. */
 export async function getAutomationSettings(actor: InstagramActor, instagramAccountId: string): Promise<AutomationSettingsView> {
-  if (!instagramConfig() || !instagramIgnoreThreadRepliesEnabled()) throw new InstagramError('instagram_not_enabled');
+  const threadReplies = instagramIgnoreThreadRepliesEnabled(), limits = instagramOwnerLimitsEnabled();
+  if (!instagramConfig() || (!threadReplies && !limits)) throw new InstagramError('instagram_not_enabled');
   if (!UUID.test(instagramAccountId)) throw new InstagramError('not_found');
   return withTenant(actor, async (tx) => {
     await requireFeature(tx, actor.accountId, 'instagram');
-    const [account] = await tx.$queryRaw<{ status: string; ignore_thread_replies: boolean }[]>`
-      SELECT status, ignore_thread_replies FROM instagram_accounts
-      WHERE account_id=${actor.accountId}::uuid AND id=${instagramAccountId}::uuid`;
+    const [account] = await tx.$queryRaw<({ status: string; ignore_thread_replies: boolean } & Record<LimitColumn, number | null>)[]>`
+      SELECT status, ignore_thread_replies, dm_hourly_limit, public_reply_hourly_limit, public_reply_post_limit, public_reply_every_n
+      FROM instagram_accounts WHERE account_id=${actor.accountId}::uuid AND id=${instagramAccountId}::uuid`;
     if (!account) throw new InstagramError('not_found');
     if (account.status === 'disconnected') throw new InstagramError('instagram_account_disconnected');
-    return { instagramAccountId, ignoreThreadReplies: account.ignore_thread_replies };
+    const view: AutomationSettingsView = { instagramAccountId, ...(threadReplies ? { ignoreThreadReplies: account.ignore_thread_replies } : {}) };
+    if (!limits) return view;
+    // The same counts private-reply.ts makes; each has its own partial index.
+    const [usage] = await tx.$queryRaw<{ dms: number; replies: number }[]>`SELECT
+      (SELECT count(*)::int FROM instagram_comment_events WHERE account_id=${actor.accountId}::uuid AND instagram_account_id=${instagramAccountId}::uuid
+        AND private_reply_status IN ('sent','unknown') AND private_reply_at > now() - interval '1 hour') AS dms,
+      (SELECT count(*)::int FROM instagram_comment_events WHERE account_id=${actor.accountId}::uuid AND instagram_account_id=${instagramAccountId}::uuid
+        AND public_reply_at > now() - interval '1 hour') AS replies`;
+    return {
+      ...view,
+      ownerLimits: Object.fromEntries(OWNER_LIMIT_KEYS.map((key) => [key, account[LIMIT_COLUMNS[key]]])) as OwnerLimits,
+      usage: { dmsLastHour: usage.dms, publicRepliesLastHour: usage.replies },
+    };
   });
 }
 
-/** Admin: changes the given settings; the others stay as they are. */
+/** Admin: changes the given settings (null clears a limit); the others stay as they are. */
 export async function updateAutomationSettings(actor: InstagramActor, instagramAccountId: string,
-  patch: { ignoreThreadReplies?: boolean }): Promise<AutomationSettingsView> {
+  patch: AutomationSettingsPatch): Promise<AutomationSettingsView> {
   if (!hasMinRole(actor.role, 'admin')) throw new InstagramError('forbidden');
+  const changed: Partial<Record<'ignore_thread_replies' | LimitColumn, boolean | number | null>> = {};
+  if (patch.ignoreThreadReplies !== undefined) {
+    if (!instagramIgnoreThreadRepliesEnabled()) throw new InstagramError('instagram_not_enabled');
+    changed.ignore_thread_replies = patch.ignoreThreadReplies;
+  }
+  for (const key of OWNER_LIMIT_KEYS) {
+    const value = patch[key];
+    if (value === undefined) continue;
+    if (!instagramOwnerLimitsEnabled()) throw new InstagramError('instagram_not_enabled');
+    changed[LIMIT_COLUMNS[key]] = value;
+  }
   // Authorises: switch, plan, and a connected account of this workspace.
   const current = await getAutomationSettings(actor, instagramAccountId);
-  const { ignoreThreadReplies } = patch;
-  if (ignoreThreadReplies === undefined) return current;
+  const entries = Object.entries(changed);
+  if (!entries.length) return current;
+  // The column names are the fixed ones above, never input.
+  const sets = Prisma.join(entries.map(([column, value]) => Prisma.sql`${Prisma.raw(column)}=${value}`));
   await asWorker(actor.accountId, async (tx) => {
-    const stored = await tx.$executeRaw`UPDATE instagram_accounts SET ignore_thread_replies=${ignoreThreadReplies}
+    const stored = await tx.$executeRaw`UPDATE instagram_accounts SET ${sets}
       WHERE account_id=${actor.accountId}::uuid AND id=${instagramAccountId}::uuid AND status<>'disconnected'`;
     if (!stored) throw new InstagramError('instagram_account_disconnected');
-    await auditTx(tx, actor.accountId, actor.userId, 'instagram.automation_settings.update', instagramAccountId,
-      { ignore_thread_replies: ignoreThreadReplies });
+    await auditTx(tx, actor.accountId, actor.userId, 'instagram.automation_settings.update', instagramAccountId, changed);
   });
   return getAutomationSettings(actor, instagramAccountId);
 }

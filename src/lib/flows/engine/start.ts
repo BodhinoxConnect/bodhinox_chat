@@ -343,7 +343,9 @@ export async function startCommentFlow(args: {
     await guardCommitted(run, async () => {
       if (reply) {
         const posted = await postCommentPublicReply(accountId, eventId, reply).catch(() => "failed");
-        if (posted !== "posted") await logEvent(db, run.id, "error", flow.entry_node_id, { reason: `comment_reply_${posted}` });
+        // Skipped by one of the account's own limits (igp-b): not a failure, and the DM still goes.
+        if (posted.startsWith("capped_")) await logEvent(db, run.id, "limit_reached", flow.entry_node_id, { reason: `comment_reply_${posted}` });
+        else if (posted !== "posted") await logEvent(db, run.id, "error", flow.entry_node_id, { reason: `comment_reply_${posted}` });
       }
       return continueNewRun(db, run, flow, input, graph.nodes, replyDelay > 0);
     });

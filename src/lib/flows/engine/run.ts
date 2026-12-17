@@ -159,7 +159,8 @@ export async function logEvent(
     | "ai_replied"
     | "ai_handoff"
     | "conversion_queued"
-    | "ad_click",
+    | "ad_click"
+    | "limit_reached",
   node_key: string | null,
   payload: Record<string, unknown> = {},
 ): Promise<void> {

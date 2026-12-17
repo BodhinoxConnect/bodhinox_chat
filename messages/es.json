@@ -3613,6 +3613,7 @@
         "attribute_set": "Campo guardado",
         "migrated": "Pasado a una versión más nueva",
         "replayed": "Repetido",
+        "limit_reached": "Límite de envío alcanzado",
         "other": "Actualización",
         "tapped": "Tocó «{reply}»",
         "savedAs": "Guardado como {key}",
@@ -21296,7 +21297,19 @@
       "ignoreRepliesHelp": "Una respuesta a otro comentario no inicia ningún flujo, regla ni borrador de IA. Tus propios comentarios siempre se ignoran.",
       "saved": "Ajuste guardado.",
       "saveFailed": "No se pudo guardar el ajuste. Inténtalo de nuevo.",
-      "loadFailed": "No se pudieron cargar los ajustes. Inténtalo de nuevo."
+      "loadFailed": "No se pudieron cargar los ajustes. Inténtalo de nuevo.",
+      "limitsTitle": "Límites de envío",
+      "dmHourlyLimit": "DM por comentarios por hora",
+      "dmHourlyLimitHelp": "Los DM de más esperan y salen más tarde. El límite de Instagram es de 750 por hora; la app se detiene en 700.",
+      "publicHourlyLimit": "Respuestas públicas por hora",
+      "publicPostLimit": "Respuestas públicas por publicación",
+      "publicEveryN": "Responder en público a 1 de cada tantos comentarios",
+      "publicLimitsHelp": "Se cuentan las respuestas públicas automáticas. Si se supera un límite, la respuesta pública se omite. El DM se envía igualmente.",
+      "noLimit": "Sin límite",
+      "sentLastHour": "{count, plural, one {# enviado en la última hora} other {# enviados en la última hora}}",
+      "saveLimits": "Guardar límites",
+      "limitsSaved": "Límites guardados.",
+      "invalidLimit": "Escribe un número entero de {min} a {max}, o déjalo vacío para no poner límite."
     }
   },
   "AutomationList": {

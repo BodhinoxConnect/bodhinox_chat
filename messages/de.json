@@ -3616,7 +3616,19 @@
       "ignoreRepliesHelp": "Eine Antwort auf einen anderen Kommentar startet keinen Flow, keine Regel und keinen KI-Entwurf. Eigene Kommentare werden immer ignoriert.",
       "saved": "Einstellung gespeichert.",
       "saveFailed": "Die Einstellung konnte nicht gespeichert werden. Versuchen Sie es erneut.",
-      "loadFailed": "Die Einstellungen konnten nicht geladen werden. Versuchen Sie es erneut."
+      "loadFailed": "Die Einstellungen konnten nicht geladen werden. Versuchen Sie es erneut.",
+      "limitsTitle": "Sendelimits",
+      "dmHourlyLimit": "Kommentar-DMs pro Stunde",
+      "dmHourlyLimitHelp": "Weitere Kommentar-DMs warten und gehen später raus. Das Limit von Instagram liegt bei 750 pro Stunde; die App stoppt bei 700.",
+      "publicHourlyLimit": "Öffentliche Antworten pro Stunde",
+      "publicPostLimit": "Öffentliche Antworten pro Beitrag",
+      "publicEveryN": "Auf 1 von so vielen Kommentaren öffentlich antworten",
+      "publicLimitsHelp": "Gezählt werden automatische öffentliche Antworten. Über einem Limit entfällt die öffentliche Antwort. Die DM wird trotzdem gesendet.",
+      "noLimit": "Kein Limit",
+      "sentLastHour": "{count, plural, one {# in der letzten Stunde gesendet} other {# in der letzten Stunde gesendet}}",
+      "saveLimits": "Limits speichern",
+      "limitsSaved": "Limits gespeichert.",
+      "invalidLimit": "Geben Sie eine ganze Zahl von {min} bis {max} ein oder lassen Sie das Feld für kein Limit leer."
     }
   }
 }
