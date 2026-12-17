@@ -773,6 +773,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'webhooks.record_event')
       // One contact, tag, chat or deal change sent once to the subscribed webhooks (v1.2-c); returns early while off.
       await (await import('@/lib/webhooks/record-event')).handleWebhookRecordEventJob(accountId, job.payload);
+    else if (job.type === 'campaign.failed_tag')
+      // Automations, flows and sequence exits for a tag a failed campaign message added (v1.3-p), once.
+      await (await import('@/lib/broadcasts/failed-tags')).handleFailedTagJob(accountId, job.payload);
     else if (job.type.startsWith('instagram.'))
       // Token sweep, profile fetch and comment private replies; each returns early while Instagram is off.
       await (await import('@/lib/instagram/jobs')).handleInstagramJob(accountId, job.type, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });

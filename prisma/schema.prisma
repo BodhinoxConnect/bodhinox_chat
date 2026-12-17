@@ -423,6 +423,9 @@ model broadcasts {
   send_window_start Int? @db.SmallInt
   send_window_end Int? @db.SmallInt
   send_window_time_zone String?
+  /// 20270218400000: the tag for contacts whose message fails (lib/broadcasts/failed-tags); invalid_only = Meta's "cannot receive" failures only.
+  failed_tag_id String? @db.Uuid
+  failed_tag_invalid_only Boolean @default(false)
   /// 20261207030000: who confirmed a CSV audience's WhatsApp consent, and when.
   csv_consent_user_id String? @db.Uuid
   csv_consent_at DateTime? @db.Timestamptz(6)
@@ -456,6 +459,18 @@ model broadcast_drafts {
   updated_by String? @db.Uuid
   updated_at DateTime @db.Timestamptz(6) @default(now())
   @@id([account_id, broadcast_id])
+}
+
+/// 20270218400000: one row per contact_tags row a campaign's failure tag created; dispatched_at claims its one tag_added event.
+/// Goes with the tag row, the contact or the campaign (cascade). Written by the worker only.
+model broadcast_failed_tags {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  contact_tag_id String @db.Uuid
+  broadcast_id String @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  dispatched_at DateTime? @db.Timestamptz(6)
+  @@id([account_id, contact_tag_id])
+  @@index([account_id, broadcast_id], map: "broadcast_failed_tags_broadcast_idx")
 }
 
 model broadcast_recipients {

@@ -56,6 +56,8 @@ import { resolveTemplateMediaParams } from '@/lib/whatsapp/template-media';
 import { isBusinessScopedUserId } from '@/lib/whatsapp/wa-identity';
 import type { MessageTemplate } from '@/types';
 import { findOrCreateContact } from '@/lib/api/v1/contacts';
+import { recordFailedRecipient } from '@/lib/broadcasts/failed-tags';
+import { campaignFailureTagEnabled } from '@/lib/broadcasts/failure-tag-flag';
 import { trackedButtonIndex } from '@/lib/broadcasts/tracking';
 import { assertFeature, assertWithinLimit, getEntitlements, PlanLimitError } from '@/lib/billing/entitlements';
 import { requireCampaignSendRoom } from '@/lib/billing/limits';
@@ -605,12 +607,19 @@ export async function deliverBroadcast(
     } else {
       // Never downgrade a row another pass already marked sent: a pass that lost the send
       // intent to it sees the intent mid-flight (uncertain) and would otherwise overwrite it.
+      // 131049 and 131026 are final for this recipient: a clear reason, and "Retry failed" skips them.
+      const errorMessage = (uncertain ? null : finalRecipientMessage(errorCode)) ?? (lastError || 'Unknown error');
+      // With the campaign failure tag on (v1.3-p), the failure and the tag commit together.
+      if (options && !uncertain && campaignFailureTagEnabled()) {
+        await recordFailedRecipient({ accountId: options.accountId, recipientId: recipient.recipientRowId, errorMessage, errorCode })
+          .catch(() => { throw new Error('Broadcast recipient persistence failed'); });
+        continue;
+      }
       const persisted = await db
         .from('broadcast_recipients')
         .update({
           status: 'failed',
-          // 131049 and 131026 are final for this recipient: a clear reason, and "Retry failed" skips them.
-          error_message: (uncertain ? null : finalRecipientMessage(errorCode)) ?? (lastError || 'Unknown error'),
+          error_message: errorMessage,
           error_code: uncertain ? null : errorCode,
           // Uncertain rows leave "Retry failed" until staff reconcile them on the campaign page.
           outcome_uncertain_at: uncertain ? new Date().toISOString() : null,

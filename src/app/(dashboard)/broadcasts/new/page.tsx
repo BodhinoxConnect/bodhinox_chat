@@ -18,6 +18,7 @@ import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import type { AudienceConfig, CsvAudienceRow } from '@/lib/broadcast-audience';
 import type { VariableMapping } from '@/lib/broadcast-create';
 import { createInstagramCampaign, deleteCampaignDraft, loadCampaignDraft, saveCampaignDraft } from '@/lib/broadcasts/campaign-client';
+import { campaignFailureTagPublicEnabled } from '@/lib/broadcasts/failure-tag-flag';
 import type { CampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 import { csvValueColumns } from '@/lib/broadcast-csv';
 import { fetchSegments } from '@/lib/audience/client';
@@ -99,6 +100,8 @@ function NewBroadcastWizard() {
   const [scheduleAt, setScheduleAt] = useState('');
   const [fromNumberId, setFromNumberId] = useState<string | null>(null);
   const [sendWindow, setSendWindow] = useState<{ start: number; end: number } | null>(null);
+  // The tag for contacts whose message fails; on with no tag chosen yet is tagId ''.
+  const [failedTag, setFailedTag] = useState<{ tagId: string; onlyNotOnWhatsapp?: boolean } | null>(null);
   const draftId = editingDraft && fromId && UUID.test(fromId) ? fromId : null;
 
   // An Instagram-only workspace starts on Instagram (and a WhatsApp-only one on WhatsApp),
@@ -177,6 +180,7 @@ function NewBroadcastWizard() {
       setScheduleAt(draft.scheduledAt ?? '');
       setFromNumberId(draft.whatsappConfigId ?? null);
       setSendWindow(draft.sendWindow ?? null);
+      setFailedTag(draft.failedTag ?? null);
       if (draft.channel === 'whatsapp' && draft.templateId) {
         const { data } = await createClient().from('message_templates').select('*').eq('id', draft.templateId).in('status', USABLE_STATUSES).maybeSingle();
         if (cancelled) return;
@@ -279,6 +283,7 @@ function NewBroadcastWizard() {
         whatsappConfigId: options?.whatsappConfigId ?? null,
         clientRequestId,
         sendWindow,
+        ...(campaignFailureTagPublicEnabled() && failedTag?.tagId ? { failedTag } : {}),
       });
       await retireDraft().catch(() => undefined);
       router.push(`/broadcasts/${broadcastId}`);
@@ -326,6 +331,7 @@ function NewBroadcastWizard() {
         scheduledAt: later && scheduleAt ? scheduleAt : undefined,
         whatsappConfigId: fromNumberId,
         sendWindow,
+        ...(campaignFailureTagPublicEnabled() && failedTag?.tagId ? { failedTag } : {}),
         audience,
       }, draftId);
     } catch (err) {
@@ -477,6 +483,8 @@ function NewBroadcastWizard() {
               onFromNumberChange={setFromNumberId}
               sendWindow={sendWindow}
               onSendWindowChange={setSendWindow}
+              failedTag={failedTag}
+              onFailedTagChange={setFailedTag}
               onBack={() => go('personalize')}
               isProcessing={isProcessing}
             />
