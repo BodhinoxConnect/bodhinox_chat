@@ -13181,6 +13181,7 @@
           "errors": {
             "template": "Elige una plantilla de marketing que exista en este espacio de trabajo.",
             "templateNeedsCode": "Un recordatorio con código de descuento necesita una plantilla que use '{{'3'}}'; si no, el código no llegaría al cliente.",
+            "templateHasCode": "Esta plantilla usa '{{'3'}}' o '{{'4'}}'. Añade un código de descuento al recordatorio o elige una plantilla sin ellas.",
             "invalid": "Revisa los recordatorios: cada uno necesita una plantilla, y las horas y el descuento deben estar dentro del rango."
           }
         }

@@ -80,6 +80,24 @@ export async function queueCartStepTx(tx: TenantTransaction, accountId: string, 
     ON CONFLICT(dedupe_key) DO NOTHING`;
 }
 
+const CART_STEP_KEY = new RegExp(`^session:(${UUID}):abandoned_cart(?::([23]))?$`, 'i');
+
+/**
+ * An admin confirmed that an unclear reminder did go out (Settings > Needs review): run its job once more, so the worker records
+ * the step as sent and queues the next one. It sends nothing itself: the intent is accepted in the same transaction. A no-op for any
+ * other key, and for the one reminder, which has no step row.
+ */
+export async function queueConfirmedCartStepTx(tx: TenantTransaction, accountId: string, intentKey: string, intentId: string): Promise<void> {
+  const match = CART_STEP_KEY.exec(intentKey);
+  if (!match) return;
+  const sessionId = match[1], step = Number(match[2] ?? 1);
+  await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key)
+    SELECT ${ABANDONED_CART_JOB},${accountId}::uuid,${JSON.stringify({ sessionId, step })}::jsonb,${`needs-review:${intentId}`}
+    WHERE EXISTS (SELECT 1 FROM storefront_session_reminders WHERE account_id=${accountId}::uuid AND session_id=${sessionId}::uuid
+      AND step=${step}::smallint AND status IN ('pending','outcome_unknown'))
+    ON CONFLICT(dedupe_key) DO NOTHING`;
+}
+
 /**
  * Queue the one reminder for a session that has just gone from an empty cart to
  * a non-empty one, when the store has a delay set at this moment. Same

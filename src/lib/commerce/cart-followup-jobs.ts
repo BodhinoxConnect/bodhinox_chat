@@ -310,9 +310,12 @@ async function planCartStep(scope: StepScope): Promise<StepPlan> {
     const [intent] = await tx.$queryRaw<{ status: string }[]>`
       SELECT status FROM outbound_intents WHERE account_id=${accountId}::uuid AND idempotency_key=${intentKey}`;
     if (row && row.status !== 'pending') {
-      // Settled: never planned again. The one exception is an admin's "Send again" on the Needs review list, which retires the
-      // unclear intent (needs-review/review.ts) and queues the job again; every check below still applies.
-      if (row.status !== 'outcome_unknown' || intent) return { kind: 'done' };
+      // Settled: never sent again, unless an admin resolved an unclear one on the Needs review list (needs-review/review.ts).
+      // Both answers queue the job again: "It was sent" accepts the intent, so the step is recorded as sent and the series goes
+      // on; "Send again" retires the intent, and every check below still applies.
+      if (row.status !== 'outcome_unknown') return { kind: 'done' };
+      if (intent?.status === 'accepted') return settle('sent', null);
+      if (intent) return { kind: 'done' };
       const cleared = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM outbound_intents
         WHERE account_id=${accountId}::uuid AND starts_with(idempotency_key, ${`${intentKey}#reviewed:`}) LIMIT 1`;
       if (!cleared.length) return { kind: 'done' };
@@ -352,15 +355,18 @@ async function planCartStep(scope: StepScope): Promise<StepPlan> {
     const { template_name, language, coupon } = steps[step - 1];
     const open = windowOpen(conversation, now);
     const template = open ? null : await loadTemplate(tx, accountId, template_name, language);
+    const variables = extractVariableIndices(template?.body_text ?? '');
+    const showsCode = open || variables.includes(3);
     if (!open) {
       const refusal = orderTemplateOutcome(template, config, 'MARKETING');
       if (refusal) return settle('skipped', refusal.reason);
+      // The template was edited since it was saved here: without a code to show, {{3}} and {{4}} would go out empty.
+      if (variables.some((n) => n >= 3) && !(coupon && showsCode)) return settle('skipped', 'template_refused');
     }
 
     // Nothing can refuse the step any more: claim its row, then make its code (only when the message will show it).
     await tx.$executeRaw`INSERT INTO storefront_session_reminders(account_id,session_id,step)
       VALUES(${accountId}::uuid,${sessionId}::uuid,${step}::smallint) ON CONFLICT DO NOTHING`;
-    const showsCode = open || extractVariableIndices(template?.body_text ?? '').includes(3);
     const issued = coupon && showsCode ? await stepCouponTx(tx, scope, coupon, row?.coupon_code ?? null) : null;
     await keepLinkOpenTx(tx, scope, new Date(now.getTime() + Math.max(CART_SERIES_LIMITS.keepOpenHours, issued?.hours ?? 0) * 3_600_000));
     const url = await sessionLinkTx(tx, accountId, session, 'checkout');

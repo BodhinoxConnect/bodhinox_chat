@@ -13181,6 +13181,7 @@
           "errors": {
             "template": "Escolha um modelo de marketing que exista neste espaço de trabalho.",
             "templateNeedsCode": "Um lembrete com código de desconto precisa de um modelo que use '{{'3'}}'; sem isso, o código não chegaria ao cliente.",
+            "templateHasCode": "Este modelo usa '{{'3'}}' ou '{{'4'}}'. Adicione um código de desconto ao lembrete ou escolha um modelo sem elas.",
             "invalid": "Confira os lembretes: cada um precisa de um modelo, e as horas e o desconto devem estar dentro do intervalo."
           }
         }

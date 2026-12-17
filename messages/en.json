@@ -13181,6 +13181,7 @@
           "errors": {
             "template": "Choose a marketing template that exists in this workspace.",
             "templateNeedsCode": "A reminder with a discount code needs a template that uses '{{'3'}}', or the code would not reach the customer.",
+            "templateHasCode": "This template uses '{{'3'}}' or '{{'4'}}'. Add a discount code to the reminder, or choose a template without them.",
             "invalid": "Check the reminders: each needs a template, and the hours and discount must be in range."
           }
         }

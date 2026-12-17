@@ -257,12 +257,31 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('abandoned cart series on Po
     await order(ordered.sessionId);
     sends.template.mockReset().mockResolvedValue({ whatsapp_message_id: 'wamid.template' });
     expect(await job(ordered.sessionId)).toBe('order_placed');
+    // "It was sent" queued the job once: it records the step as sent, queues the next one, and sends nothing.
+    const confirmed = (await db.query("SELECT payload FROM jobs WHERE type='commerce.abandoned_cart' AND dedupe_key LIKE 'needs-review:%' AND payload->>'sessionId'=$1",
+      [wasSent.sessionId])).rows;
+    expect(confirmed).toEqual([{ payload: { sessionId: wasSent.sessionId, step: 1 } }]);
+    expect(await job(wasSent.sessionId)).toBe('sent');
     expect(await job(wasSent.sessionId)).toBeNull();
+    expect(await rows(wasSent.sessionId)).toEqual([{ step: 1, status: 'sent', reason: null }]);
+    expect(await session(wasSent.sessionId)).toMatchObject({ reminded_at: expect.any(Date), reminder_skip: null });
+    expect((await jobs(wasSent.sessionId)).map((j) => j.dedupe_key)).toEqual([`abandon:${wasSent.sessionId}:2`]);
     expect(sends.template).not.toHaveBeenCalled();
     expect(await job(again.sessionId)).toBe('sent');
     expect(await job(again.sessionId)).toBeNull();
     expect(sends.template).toHaveBeenCalledTimes(1);
     expect((await jobs(again.sessionId)).map((j) => j.dedupe_key)).toEqual([`abandon:${again.sessionId}:2`]);
+  });
+
+  it('"It was sent" on the one reminder (no series) queues nothing', async () => {
+    await saveNoticeTemplate(asAdmin, { kind: 'abandoned_cart', template: { name: 'cart_offer', language: 'en' } });
+    vi.stubEnv('CART_REMINDER_SERIES_ENABLED', '');
+    const { sessionId } = await buyer();
+    sends.template.mockReset().mockRejectedValue(new Error('socket hang up'));
+    expect(await job(sessionId)).toBe('outcome_unknown');
+    const id = await intentId(sessionId, 1);
+    await resolveNeedsReview(asAdmin, id, 'was_sent');
+    expect((await db.query('SELECT 1 FROM jobs WHERE dedupe_key=$1', [`needs-review:${id}`])).rows).toEqual([]);
   });
 
   it('ends the series when Meta refuses a step', async () => {
@@ -310,6 +329,22 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('abandoned cart series on Po
     await db.query('UPDATE contacts SET blocked_at=now() WHERE id=$1', [blocked.contactId]);
     expect(await job(blocked.sessionId)).toBe('contact_blocked');
     expect(await coupons()).toHaveLength(before + 1);
+  });
+
+  it('sends nothing when a template was edited to show a code the step does not have', async () => {
+    const body = (text: string) => db.query("UPDATE message_templates SET body_text=$2 WHERE account_id=$1 AND name='cart_one'", [account, text]);
+    const closed = await buyer(), open = await buyer({ open: true });
+    await body('Hi {{1}}, your cart: {{2}} Code {{3}}, {{4}} hours');
+    try {
+      expect(await job(closed.sessionId)).toBe('template_refused');
+      expect(await rows(closed.sessionId)).toEqual([{ step: 1, status: 'skipped', reason: 'template_refused' }]);
+      expect(sends.template).not.toHaveBeenCalled();
+      expect(await jobs(closed.sessionId)).toEqual([]);
+      // Inside the window the text goes, without a code.
+      expect(await job(open.sessionId)).toBe('sent');
+    } finally {
+      await body('Hi {{1}}, your cart: {{2}}');
+    }
   });
 
   it('writes the link and the code as text inside the 24-hour window', async () => {
@@ -444,6 +479,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('abandoned cart series on Po
     await expect(save([step('cart_theirs', { delay_minutes: null })])).rejects.toMatchObject(refusal('template'));
     await expect(save([step('cart_utility', { delay_minutes: null })])).rejects.toMatchObject(refusal('template'));
     await expect(save([THREE[0], step('cart_two', { coupon: CODE })])).rejects.toMatchObject(refusal('template_needs_code', 1));
+    await expect(save([THREE[0], step('cart_code')])).rejects.toMatchObject(refusal('template_has_code', 1));
     expect((await getCartSeries(asAgent)).steps).toEqual(THREE);
 
     const settings = { order_emails_enabled: true, sender_name: 'Shop', sender_address: '1 MG Road', reply_to: 'shop@example.invalid',

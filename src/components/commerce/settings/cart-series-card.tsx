@@ -23,6 +23,10 @@ import { useReportDirty } from "./section-dirty";
 
 const URL = "/api/commerce/marketing-settings/cart-series";
 
+const SAVE_ERRORS: Record<string, string> = {
+  template: "errors.template", template_needs_code: "errors.templateNeedsCode", template_has_code: "errors.templateHasCode",
+};
+
 /** One step as typed: hours and percent are text until they are saved. `template` is "name|language". */
 export interface StepDraft { waitHours: string; template: string; coupon: boolean; percent: string; validHours: string }
 
@@ -87,7 +91,7 @@ export function CartSeriesCard({ canEdit }: { canEdit: boolean }) {
     setBusy(false);
     const data = (await res?.json().catch(() => null)) as (CartSeriesView & { reason?: string }) | null;
     if (!res?.ok || !data?.enabled)
-      return void toast.error(t(data?.reason === "template" ? "errors.template" : data?.reason === "template_needs_code" ? "errors.templateNeedsCode" : "errors.invalid"));
+      return void toast.error(t(SAVE_ERRORS[data?.reason ?? ""] ?? "errors.invalid"));
     show(data);
     toast.success(t("saved"));
   };

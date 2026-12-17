@@ -117,7 +117,8 @@ export async function getCartSeries(ctx: TenantContext): Promise<CartSeriesView>
 
 /**
  * Replace the steps (admins; RLS refuses anyone else). Each template must exist here as a MARKETING one, and a step with a code
- * needs {{3}} in its template, or the code would never reach the customer. Approval is checked again when a reminder is sent.
+ * needs {{3}} in its template, or the code would never reach the customer; a step without one must not use {{3}} or {{4}}, which
+ * would go out empty. Approval is checked again when a reminder is sent.
  */
 export async function saveCartSeries(ctx: TenantContext & { userId: string }, steps: CartSeriesStep[] | null): Promise<CartSeriesView> {
   return withTenant(ctx, async (tx) => {
@@ -128,8 +129,9 @@ export async function saveCartSeries(ctx: TenantContext & { userId: string }, st
         ORDER BY (upper(coalesce(status,''))='APPROVED') DESC LIMIT 1`;
       const field = `steps.${i}.template_name`;
       if (String(template?.category ?? '').toUpperCase() !== 'MARKETING') throw new StoreError('invalid', { field, reason: 'template' });
-      if (step.coupon && !extractVariableIndices(template.body_text ?? '').includes(3))
-        throw new StoreError('invalid', { field, reason: 'template_needs_code' });
+      const variables = extractVariableIndices(template.body_text ?? '');
+      if (step.coupon && !variables.includes(3)) throw new StoreError('invalid', { field, reason: 'template_needs_code' });
+      if (!step.coupon && variables.some((n) => n >= 3)) throw new StoreError('invalid', { field, reason: 'template_has_code' });
     }
     await tx.$executeRaw`INSERT INTO shop_marketing_settings(account_id,abandoned_cart_steps)
       VALUES(${ctx.accountId}::uuid,${steps === null ? null : JSON.stringify(steps)}::jsonb)

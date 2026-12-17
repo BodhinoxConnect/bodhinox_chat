@@ -118,7 +118,7 @@ const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const randomCouponCode = (): string =>
   Array.from({ length: 10 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('');
 
-/** A new percent code that works once, for one contact, until `hours` from now. Percent only: a fixed amount needs the store-currency lock. */
+/** A new percent code that works once, until `hours` from now, for whoever enters it first (it is not tied to a contact). Percent only: a fixed amount needs the store-currency lock. */
 export async function issueAutoCouponTx(tx: TenantTransaction, accountId: string, input: {
   source: AutoCouponSource; percentBps: number; hours: number; now?: Date;
 }): Promise<{ code: string; endsAt: Date }> {
