@@ -4753,6 +4753,7 @@
         "publicReplyWhen": "Post the public reply",
         "publicReplyAlways": "Always",
         "publicReplyDmRefused": "Only if Instagram refuses the DM",
+        "backupInactive": "Not active yet: this trigger posts no public reply. Choose Always to post one.",
         "backupReplies": "Backup replies",
         "backupRepliesHelp": "Posted under the comment only when Instagram will not deliver the DM, for example when the person does not accept messages. Everyone can see it. One is picked each time. Up to {max}.",
         "badPublicReplyWhen": "Choose when the public reply is posted.",

@@ -277,18 +277,20 @@ export async function runPrivateReplyStep(db: AdminClient, run: FlowRunRow, node
  * keeps one) is posted under the comment, through the same once-per-comment
  * intent and the account's own limits. An unclear result is never sent again.
  * The text is the trigger's own, never interpolated. A failure is logged and
- * never changes how the run ends.
+ * never changes how the run ends; an error while posting may follow a reply Meta
+ * accepted, so it is logged as unknown, not failed.
  */
 async function postBackupReply(db: AdminClient, run: FlowRunRow, node: FlowNodeRow, eventId: string): Promise<void> {
   if (!instagramBackupPublicReplyEnabled()) return;
-  let outcome: string;
+  let outcome = "failed";
   try {
     const { flow } = await loadRunGraph(db, run);
     const text = flow && backupReplyText(effectiveTriggers(flow), run.vars, validCommentReply);
     if (!text) return;
+    outcome = "unknown";
     outcome = await postCommentPublicReply(run.account_id, eventId, text);
   } catch {
-    outcome = "failed";
+    // The outcome of the stage that threw.
   }
   if (outcome === "posted") await logEvent(db, run.id, "message_sent", node.node_key, { node_type: "ig_backup_reply" });
   else await logEvent(db, run.id, outcome.startsWith("capped_") ? "limit_reached" : "error", node.node_key, { reason: `backup_reply_${outcome}` });

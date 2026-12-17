@@ -227,7 +227,8 @@ export function IgCommentTriggerFields({ config, onChange }: Props) {
   const replies = setPublicReplies(readStrings(config.public_replies));
   const backup = config.public_reply_when === "dm_refused";
   // A trigger already set to "only if refused" keeps the choice while the switch is off, so it can be set back.
-  const showWhen = useBackupPublicReplyEnabled() || backup;
+  const backupEnabled = useBackupPublicReplyEnabled();
+  const showWhen = backupEnabled || backup;
   return (
     <div className="space-y-4 md:col-span-2">
       <p className="text-muted-foreground text-xs">{t("help")}</p>
@@ -275,7 +276,12 @@ export function IgCommentTriggerFields({ config, onChange }: Props) {
           onChange={({ keywords, mode: exclude_mode }) => onChange({ ...config, exclude_keywords: keywords, exclude_mode })} />
       </div>
 
-      {showWhen && <PublicReplyWhenField id="trigger-public-reply-when" config={config} onChange={onChange} />}
+      {showWhen && (
+        <div>
+          <PublicReplyWhenField id="trigger-public-reply-when" config={config} onChange={onChange} />
+          {backup && backupEnabled === false && <p className={help}>{t("backupInactive")}</p>}
+        </div>
+      )}
       <div>
         <span className={label}>{t(backup ? "backupReplies" : "publicReplies")}</span>
         <IgReplyVariants id="trigger-public-reply" variants={replies} placeholder={t("publicReplyPlaceholder")}

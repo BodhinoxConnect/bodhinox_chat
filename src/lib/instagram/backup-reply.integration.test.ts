@@ -259,6 +259,29 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('backup public reply on Post
     expect(await runOf(event.id)).toMatchObject({ status: 'failed', end_reason: 'private_reply_rejected' });
   });
 
+  it('an error after Meta accepted the backup is logged as unclear, not failed, and nothing is posted again', async () => {
+    const meta = graph({ dm: refusal(551) });
+    const event = await addComment(A);
+    const flow = await addFlow(A, BACKUP);
+    const name = `test_igpc_${seed}`;
+    await owner.query(`CREATE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test failure'; END $$`);
+    try {
+      await owner.query(`CREATE TRIGGER ${name} BEFORE UPDATE ON instagram_comment_events FOR EACH ROW
+        WHEN (NEW.id='${event.id}' AND NEW.public_reply_id IS NOT NULL) EXECUTE FUNCTION ${name}()`);
+      await start(A, event.id, flow);
+    } finally {
+      await owner.query(`DROP FUNCTION ${name}() CASCADE`);
+    }
+    expect(meta.replies).toHaveLength(1);
+    expect(await logOf(event.id)).toEqual([
+      { event_type: 'error', payload: { reason: 'backup_reply_unknown' } }, { event_type: 'error', payload: { reason: 'private_reply_rejected' } },
+    ]);
+    await owner.query("UPDATE instagram_comment_events SET private_reply_status='queued' WHERE id=$1", [event.id]);
+    await rerun(A, event.id);
+    expect(meta.replies).toHaveLength(1);
+    expect(await intents(A, event.commentId)).toEqual(['accepted']);
+  });
+
   it('obeys the account’s own limits for public replies (igp-b)', async () => {
     const meta = graph({ dm: refusal(551) });
     vi.stubEnv('INSTAGRAM_OWNER_LIMITS_ENABLED', 'true');
@@ -330,6 +353,12 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('backup public reply on Post
     expect(meta.dms).toHaveLength(1);
     expect((await runOf(event.id)).vars).not.toHaveProperty('ig_backup_reply');
     expect(await logOf(event.id)).toEqual([{ event_type: 'error', payload: { reason: 'private_reply_rejected' } }]);
+
+    // An ordinary trigger still replies at the start, once.
+    const always = await addComment(A);
+    await start(A, always.id, await addFlow(A, { post_scope: 'any', public_replies: ['Check your DMs'] }));
+    expect(meta.replies).toEqual([{ message: 'Check your DMs' }]);
+    meta.replies.length = 0;
 
     // Switched off while the run waited: its variable is there, and is ignored.
     vi.stubEnv('INSTAGRAM_BACKUP_PUBLIC_REPLY_ENABLED', 'true');

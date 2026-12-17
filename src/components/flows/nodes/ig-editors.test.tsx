@@ -14,7 +14,7 @@ vi.mock("next-intl", async (original) => ({
   useTranslations: (ns?: string) => (key: string, values?: Record<string, unknown>) => `${ns ? `${ns}.` : ""}${key}${fmt(values)}`,
 }));
 vi.mock("@/lib/auth/client", () => ({ authFetch: vi.fn(async () => new Response("{}", { status: 503 })) }));
-const backupSwitch = vi.hoisted(() => ({ on: false }));
+const backupSwitch = vi.hoisted(() => ({ on: false as boolean | null }));
 vi.mock("../triggers/ig-post-picker", async (original) => ({
   ...(await original<typeof import("../triggers/ig-post-picker")>()),
   useBackupPublicReplyEnabled: () => backupSwitch.on,
@@ -127,14 +127,20 @@ describe("comment trigger editor", () => {
     const picker = 'id="trigger-public-reply-when"';
     expect(html({})).not.toContain(picker);
     expect(html({})).toContain("igComment.publicRepliesHelp");
+    expect(html({})).not.toContain("igComment.backupInactive");
+    const backup = { public_reply_when: "dm_refused", public_replies: ["a"] };
     backupSwitch.on = true;
     try {
       expect(html({})).toContain(picker);
       expect(html({})).not.toContain("igComment.backupReplies");
+      expect(html(backup)).not.toContain("igComment.backupInactive");
+      backupSwitch.on = null; // Still loading, or the status call failed: nothing is claimed.
+      expect(html(backup)).not.toContain("igComment.backupInactive");
     } finally {
       backupSwitch.on = false;
     }
-    const set = html({ public_reply_when: "dm_refused", public_replies: ["a"] });
+    const set = html(backup);
+    expect(set).toContain("igComment.backupInactive");
     expect(set).toContain(picker);
     expect(set).toContain("igComment.backupReplies");
     expect(set).toContain("igComment.backupRepliesHelp(max=3)");
