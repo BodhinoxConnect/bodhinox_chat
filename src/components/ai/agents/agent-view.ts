@@ -23,6 +23,7 @@ export interface AgentView {
   hours: { mode: HoursMode; from: string | null; to: string | null }
   handoff_rules: { keywords: string[]; on_low_confidence: boolean; confidence_threshold: number; on_no_knowledge?: boolean; max_turns_before_handoff: number } & HandoffFallbackRules
   instagram_quick_replies?: string[]
+  answer_voice_notes?: boolean
   enabled: boolean
   is_default: boolean
   position: number
@@ -30,6 +31,9 @@ export interface AgentView {
   /** The read-only stand-in for the legacy agent (no row yet): no switch, edit or menu; tested without an id. */
   synthetic?: boolean
 }
+
+/** GET /api/ai/agents `voice_notes`: 'transcripts_off' while the workspace does not write voice notes out. */
+export type VoiceNotes = 'ready' | 'transcripts_off'
 
 export type AgentFilter = 'all' | 'on' | 'off'
 
@@ -64,6 +68,8 @@ export interface AgentForm {
   to: string
   /** Always QUICK_REPLIES_MAX slots; empty slots are skipped on save. */
   quickReplies: string[]
+  /** The agent answers voice notes (v1.5-b). */
+  answerVoiceNotes: boolean
 }
 
 export type AgentFormErrors = Partial<Record<'name' | 'goal' | 'channels' | 'maxTurns' | 'hours' | 'quickReplies' | 'handoff', true>>
@@ -91,6 +97,7 @@ export function formFrom(agent: AgentView | null): AgentForm {
     from: agent?.hours.from ?? '09:00',
     to: agent?.hours.to ?? '19:00',
     quickReplies: Array.from({ length: QUICK_REPLIES_MAX }, (_, i) => agent?.instagram_quick_replies?.[i] ?? ''),
+    answerVoiceNotes: agent?.answer_voice_notes ?? false,
   }
 }
 
@@ -99,9 +106,10 @@ export function formFrom(agent: AgentView | null): AgentForm {
  * instructions may be empty (the workspace profile keeps its own). `channels:
  * false` (editing): the body leaves channels alone; "Where this agent answers"
  * keeps them. `fallback`: the deployment offers the hand-over choices, so they
- * are checked and sent; without it the body never mentions them.
+ * are checked and sent; without it the body never mentions them. `voice`: the
+ * same for "Answer voice notes".
  */
-export function formToBody(form: AgentForm, opts: { isDefault: boolean; takenNames: readonly string[]; channels?: boolean; fallback?: boolean }):
+export function formToBody(form: AgentForm, opts: { isDefault: boolean; takenNames: readonly string[]; channels?: boolean; fallback?: boolean; voice?: boolean }):
   { ok: true; body: Record<string, unknown> } | { ok: false; errors: AgentFormErrors } {
   const errors: AgentFormErrors = {}
   const name = form.name.replace(/\s+/g, ' ').trim()
@@ -133,6 +141,7 @@ export function formToBody(form: AgentForm, opts: { isDefault: boolean; takenNam
         ...(opts.fallback ? optionsToPatch(form.handoff) : {}),
       },
       instagram_quick_replies: quickReplies ?? [],
+      ...(opts.voice ? { answer_voice_notes: form.answerVoiceNotes } : {}),
     },
   }
 }

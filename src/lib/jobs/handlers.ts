@@ -802,6 +802,10 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'ai.transcribe_audio')
       // Writes out one customer voice note; stores only message_transcripts, never sends.
       await (await import('@/lib/ai/transcribe/job')).handleTranscribeAudioJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts, jobId: job.id });
+    else if (job.type === 'ai.voice_followup')
+      // A written-out voice note: keyword flows, keyword automations, then the AI, each under the
+      // inbound's stage checkpoints, so a re-leased job never sends twice.
+      await (await import('@/lib/ai/voice-follow-up')).handleVoiceFollowUpJob(accountId, job.payload, assertLease);
     else if (job.type === 'ai.insight_run')
       // One insight run from a fixed reporting query; skipped (not failed) when AI is unavailable.
       await (await import('@/lib/ai/insights/job')).handleInsightRunJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });

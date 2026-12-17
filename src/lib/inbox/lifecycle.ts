@@ -2,6 +2,8 @@ import { Prisma } from '@prisma/client';
 
 import { dataError } from '@/lib/data/errors';
 import { assignFromChatLink, linkLetsBotsFirst, linkMayAssign } from '@/lib/chat-links/assign';
+import { voiceRepliesEnabled } from '@/lib/ai/voice-flag';
+import { usableTranscript } from '@/lib/ai/voice-note';
 import { withoutRef } from '@/lib/chat-links/ref';
 import { consentKeyword, quickReplyOptOut } from '@/lib/contacts/consent';
 import { parseResubscribeButtonId, readWhatsAppConsentSettings, whatsappConsentSettingsEnabled } from '@/lib/contacts/consent-settings';
@@ -51,13 +53,17 @@ export interface InboundLifecycleInput {
   /** The customer's text (keywords for routing); never stored or logged here. */
   text: string;
   /**
-   * Only for a chat whose tracked link lets the bots go first (v1.3-k); ignored for every other chat:
+   *   transcribing  a voice note is being written out (v1.5-b): nobody gets an unassigned chat yet. Its follow-up comes back
+   *                 without this, at the latest after three minutes.
+   *   unanswered    no bot answered this voice note (v1.5-b). An AI message sent since then answered another message, so it
+   *                 neither makes the chat the bot's nor counts as a reply. A running flow still does.
+   * The other two only for a chat whose tracked link lets the bots go first (v1.3-k); ignored for every other chat:
    *   deferred  the AI answers this message later, in its burst job: nobody gets the chat yet
    *   ended     that job ended and the AI did not answer: the link, then the rules, decide now. Any other chat, and one
    *             with a newer customer message (its own run decides; STOP and START have none), is left as it is. `text`
-   *             is read from the message.
+   *             is read from the message, or from its transcript for a voice note.
    */
-  aiTurn?: 'deferred' | 'ended';
+  aiTurn?: 'deferred' | 'ended' | 'transcribing' | 'unanswered';
 }
 
 export interface InboundLifecycleResult {
@@ -131,10 +137,12 @@ export async function applyInboundLifecycle(input: InboundLifecycleInput, now: D
     let text = input.text;
     if (aiTurn === 'ended') {
       if (row.assigned_agent_id || !linkMayAssign(row.channel) || !await linkLetsBotsFirst(tx, input)) return result;
-      const [message] = await tx.$queryRaw<{ text: string | null }[]>`SELECT content_text AS text FROM messages
+      const spoken = voiceRepliesEnabled() ? Prisma.sql`,(SELECT tr.text FROM message_transcripts tr WHERE tr.account_id=messages.account_id
+          AND tr.message_id=messages.id AND tr.status='ready' AND messages.content_type='audio') AS spoken` : Prisma.empty;
+      const [message] = await tx.$queryRaw<{ text: string | null; spoken?: string | null }[]>`SELECT content_text AS text${spoken} FROM messages
         WHERE account_id=${accountId}::uuid AND conversation_id=${conversationId}::uuid AND id=${input.messageId}::uuid`;
       if (!message || await supersededByCustomer(tx, input)) return result;
-      text = withoutRef(message.text ?? '');
+      text = usableTranscript(message.spoken) ?? withoutRef(message.text ?? '');
     }
 
     const handled = await tx.$queryRaw<{ flow: boolean; ai: boolean; replied: boolean; received_at: Date | null }[]>`WITH inbound AS (
@@ -146,10 +154,10 @@ export async function applyInboundLifecycle(input: InboundLifecycleInput, now: D
         EXISTS(SELECT 1 FROM flow_runs r WHERE r.account_id=${accountId}::uuid AND r.conversation_id=${conversationId}::uuid AND r.status='active'
           AND NOT ${limitWaitRun}) AS flow,
         EXISTS(SELECT 1 FROM replies WHERE ai_generated) AS ai,
-        EXISTS(SELECT 1 FROM replies) AS replied,
+        EXISTS(SELECT 1 FROM replies${aiTurn === 'unanswered' ? Prisma.sql` WHERE ai_generated IS NOT TRUE` : Prisma.empty}) AS replied,
         (SELECT created_at FROM inbound) AS received_at`;
     // After an AI turn that ended without an answer, an AI message is only the holding message: a person is needed.
-    result.botOwned = handled[0]?.flow === true || (handled[0]?.ai === true && aiTurn !== 'ended');
+    result.botOwned = handled[0]?.flow === true || (handled[0]?.ai === true && aiTurn !== 'ended' && aiTurn !== 'unanswered');
     result.botReplied = handled[0]?.replied === true;
     const channel = row.channel === 'instagram' ? 'instagram' as const : row.channel === 'webchat' ? 'webchat' as const : 'whatsapp' as const;
     const fromLink = linkMayAssign(channel)
@@ -182,6 +190,8 @@ export async function applyInboundLifecycle(input: InboundLifecycleInput, now: D
     if (row.lifecycle_state === 'bot')
       await tx.$executeRaw`UPDATE conversations SET lifecycle_state='requesting'
         WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid`;
+    // Assigning now would silence the bots before they could read the voice note.
+    if (aiTurn === 'transcribing') return { ...result, state: 'requesting' };
     // Assigning now would silence the AI before it answered. Its job comes back with aiTurn 'ended' when it does not.
     if (aiTurn === 'deferred' && fromLink && await linkLetsBotsFirst(tx, input)) return { ...result, state: 'requesting' };
 

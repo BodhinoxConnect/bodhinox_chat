@@ -29,6 +29,8 @@ export async function findEntryFlow(
   contactUsername: () => Promise<string> = async () => "",
   /** This message created the contact (contact_created triggers). */
   isNewContact = false,
+  /** Only keyword triggers: a written-out voice note, whose audio the other triggers already saw (v1.5-b). */
+  keywordsOnly = false,
 ): Promise<{ flow: EffectiveFlow; vars: Record<string, string>; version?: FlowVersionRow } | null> {
   // A tap used to be rejected outright here, on the reasoning that
   // interactive replies are responses to existing prompts. That holds
@@ -121,7 +123,8 @@ export async function findEntryFlow(
   const typed = byPrecedence(candidatesByStatus.filter((f) => flowListensOnConversation(f, conversation)).flatMap((flow) =>
     effectiveTriggers(flow)
       .filter((trigger, i) => i === 0 || triggerAvailableOn(trigger.trigger_type, conversation.channel))
-      .map((trigger) => ({ flow, trigger, trigger_type: trigger.trigger_type, created_at: flow.created_at, status: flow.status }))));
+      .map((trigger) => ({ flow, trigger, trigger_type: trigger.trigger_type, created_at: flow.created_at, status: flow.status }))))
+    .filter((p) => !keywordsOnly || p.trigger_type === "keyword");
   const found = (flow: EffectiveFlow, vars: Record<string, string>) => ({ flow, vars, version: versionOf.get(flow.id) });
   // Story replies and mentions, and (Stage 3) the ref link or ad a chat was opened from, are read from the stored message (Instagram only).
   const needsFacts = instagram &&

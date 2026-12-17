@@ -38,8 +38,9 @@ import { recipientTemplateName } from "@/lib/broadcasts/ab-variants";
 import { aiDeploymentEnabled } from "@/lib/ai/gate";
 import { enqueueAssessmentForInbound } from "@/lib/ai/assess/enqueue";
 import { enqueueAutoLabelForInbound } from "@/lib/ai/auto-label";
-import { enqueueTranscriptionForInbound } from "@/lib/ai/transcribe/enqueue";
+import { enqueueTranscriptionForInbound, enqueueVoiceFollowUp } from "@/lib/ai/transcribe/enqueue";
 import { voiceTranscriptsEnabled } from "@/lib/ai/transcribe/flag";
+import { voiceRepliesEnabled } from "@/lib/ai/voice-flag";
 import { routeSensitiveInbound } from "@/lib/ai/route-to-staff";
 import { planIncludes } from "@/lib/billing/feature-gate";
 import { attributeChatLink, type ChatLinkMatch } from "@/lib/chat-links/attribute";
@@ -225,10 +226,10 @@ export async function processInboundActions(input: InboundActionsPayload, assert
       // After the flow and automations, so an unresolved confirmation never holds them back.
       if(order) await stage("order_confirmation",()=>sendOrderConfirmation({accountId:input.accountId,userId:input.userId,
         conversationId:input.conversationId,contactId:input.contactId,order}));
-      // Lifecycle and routing once the bots had their turn. Local and
+      // Lifecycle and routing once the bots had their turn (a voice note being written out: held back for its follow-up job). Local and
       // transactional, so a retried job repeats it safely without a checkpoint.
       const lifecycle=await applyInboundLifecycle({accountId:input.accountId,conversationId:input.conversationId,
-        contactId:input.contactId,messageId:input.messageId,text,...(aiDeferred ? {aiTurn:"deferred" as const} : {})});
+        contactId:input.contactId,messageId:input.messageId,text,...(aiDeferred ? {aiTurn:aiDeferred} : {})});
       await alertTeam(input);
       // Out of hours and nobody automatic answered: the away message, once per window.
       if(!aiDeferred&&!booking.handled&&!reminderTap.handled&&!shopOrder.handled&&!stockAlert.handled&&!codConfirm.handled&&!review&&!lifecycle.botOwned&&!lifecycle.botReplied) await stage("away_message",()=>sendAwayMessage({accountId:input.accountId,
@@ -279,6 +280,14 @@ async function aiAssistantStages(input:MessageInput,text:string,stage:Stage): Pr
 async function transcribeStage(input:MessageInput,stage:Stage): Promise<void> {
   if(voiceTranscriptsEnabled()&&input.contentType==="audio"&&aiDeploymentEnabled())
     await stage("ai_transcribe",()=>enqueueTranscriptionForInbound(input.accountId,input.messageId));
+}
+
+/** v1.5-b: a voice note nothing answered is written out and gets its bots' turn in its own job, which also routes the chat and
+ * sends the away message. Never throws, calls no provider and sends nothing. False: the note stays unreadable, as before. */
+async function voiceFollowUpStage(input:MessageInput,stage:Stage,aiFallback:boolean): Promise<boolean> {
+  if(!voiceRepliesEnabled()||input.contentType!=="audio"||input.interactiveReplyId) return false;
+  return await stage("voice_followup",()=>enqueueVoiceFollowUp({accountId:input.accountId,conversationId:input.conversationId,messageId:input.messageId,
+    inboundMessageId:input.metaMessageId,configOwnerUserId:input.userId,requireHandoffOnUnavailable:aiFallback}))===true;
 }
 
 type Stage=<T>(name:string,action:()=>Promise<T>)=>Promise<T>;
@@ -395,22 +404,23 @@ async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Pr
     const unanswered=!flow?.consumed&&!automations.replied&&!automations.matched;
     // As on WhatsApp, the AI waits a few seconds for the rest of a burst ("deferred"): its job then
     // answers once and takes over the away message for this inbound.
-    let aiDeferred=false;
+    let aiDeferred=false, transcribing=false;
     if((aiFallback||unanswered)&&!input.interactiveReplyId&&instagramAiReadable(input.contentType,text)) aiDeferred=(await stage("ai_reply",()=>dispatchInboundToAiReply({
       accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
       configOwnerUserId:input.userId,inboundMessageId:input.metaMessageId,inboundRowId:input.messageId,
       routingChecked:true,requireHandoffOnUnavailable:aiFallback,waitForBurst:true,
     })))==="deferred";
+    else if((aiFallback||unanswered)&&await voiceFollowUpStage(input,stage,aiFallback)) transcribing=true;
     else if((aiFallback||unanswered)&&!input.interactiveReplyId&&instagramAiUnreadable(input.contentType,text)) await stage("ai_media_skip",()=>recordUnreadableInbound({
       accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
       configOwnerUserId:input.userId,inboundMessageId:input.metaMessageId,
     }));
     const lifecycle=await applyInboundLifecycle({accountId:input.accountId,conversationId:input.conversationId,
-      contactId:input.contactId,messageId:input.messageId,text});
+      contactId:input.contactId,messageId:input.messageId,text,...(transcribing ? {aiTurn:"transcribing" as const} : {})});
     // Before the away message, as on WhatsApp: a failed or unclear away send must not hold the alert back.
     await alertTeam(input);
     // Out of hours and nobody automatic answered: the away message, once per window.
-    if(!aiDeferred&&!lifecycle.botOwned&&!lifecycle.botReplied) await stage("away_message",()=>sendAwayMessage({accountId:input.accountId,
+    if(!aiDeferred&&!transcribing&&!lifecycle.botOwned&&!lifecycle.botReplied) await stage("away_message",()=>sendAwayMessage({accountId:input.accountId,
       userId:input.userId,conversationId:input.conversationId,contactId:input.contactId,messageId:input.messageId}));
   }
   await stage("message_webhook",()=>dispatchWebhookEvent(db,input.accountId,"message.received",{
@@ -641,8 +651,8 @@ async function repliedTemplate(db:ReturnType<typeof createAdminClient>,input:Mes
 }
 
 /** Quick-reply actions, flows, automations and the AI fallback, in that order. */
-/** True when the AI reply was deferred to its burst job. */
-async function respondAutomatically(db:ReturnType<typeof createAdminClient>,input:MessageInput,text:string,stage:Stage,isForm=false): Promise<boolean> {
+/** 'deferred' when the AI answers later in its burst job; 'transcribing' when a voice note's follow-up job decides (v1.5-b). */
+async function respondAutomatically(db:ReturnType<typeof createAdminClient>,input:MessageInput,text:string,stage:Stage,isForm=false): Promise<false|"deferred"|"transcribing"> {
     const explicit=await stage("quick_reply_action",()=>dispatchQuickReplyAction(db,input));
     // The stored-message reads run before the flow stage claims its checkpoint: a DB blip there
     // sent nothing, so the job retries instead of ending every later stage as uncertain.
@@ -686,9 +696,10 @@ async function respondAutomatically(db:ReturnType<typeof createAdminClient>,inpu
       accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
       configOwnerUserId:input.userId,inboundMessageId:input.metaMessageId,inboundRowId:input.messageId,
       routingChecked:true,requireHandoffOnUnavailable:aiFallback,waitForBurst:true,
-    })))==="deferred";
+    })))==="deferred" ? "deferred" : false;
+    if((aiFallback||(!consumed&&!automationMatched))&&await voiceFollowUpStage(input,stage,aiFallback)) return "transcribing";
     // A photo, voice note or location the AI cannot read: logged in the AI activity log, never answered.
-    else if((aiFallback||(!consumed&&!automationMatched))&&!input.interactiveReplyId&&UNREADABLE_FOR_AI.has(input.contentType)) await stage("ai_media_skip",()=>recordUnreadableInbound({
+    if((aiFallback||(!consumed&&!automationMatched))&&!input.interactiveReplyId&&UNREADABLE_FOR_AI.has(input.contentType)) await stage("ai_media_skip",()=>recordUnreadableInbound({
       accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
       configOwnerUserId:input.userId,inboundMessageId:input.metaMessageId,
     }));

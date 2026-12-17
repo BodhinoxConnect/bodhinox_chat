@@ -20170,6 +20170,14 @@
         "default": "'[]'::jsonb",
         "reference": null,
         "definition": "instagram_quick_replies jsonb NOT NULL DEFAULT '[]'::jsonb CONSTRAINT ai_agents_instagram_quick_replies_check CHECK (jsonb_typeof(instagram_quick_replies) = 'array' AND jsonb_array_length(instagram_quick_replies) <= 3 AND pg_column_size(instagram_quick_replies) <= 1024)"
+      },
+      {
+        "name": "answer_voice_notes",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "answer_voice_notes boolean NOT NULL DEFAULT false"
       }
     ],
     "ai_reply_ratings": [
@@ -24624,6 +24632,14 @@
         "default": "now()",
         "reference": null,
         "definition": "updated_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "for_ai_reply",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "for_ai_reply boolean NOT NULL DEFAULT false"
       }
     ]
   }

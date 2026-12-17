@@ -4150,6 +4150,8 @@ model ai_agents {
   handoff_rules Json @db.JsonB @default("{}")
   /// 20270118000000: up to 3 operator-written Instagram quick-reply titles (count CHECK owned by the SQL).
   instagram_quick_replies Json @db.JsonB @default("[]")
+  /// 20270224300000: the agent answers voice notes (v1.5-b).
+  answer_voice_notes Boolean @default(false)
   enabled Boolean @default(false)
   is_default Boolean @default(false)
   position Int @default(0)
@@ -5969,6 +5971,8 @@ model message_transcripts {
   duration_seconds Int?
   requested_by String? @db.Uuid
   requests Int @db.SmallInt @default(1)
+  /// 20270224300010: the voice note was handed to the AI reply (v1.5-b).
+  for_ai_reply Boolean @default(false)
   created_at DateTime @db.Timestamptz(6) @default(now())
   updated_at DateTime @db.Timestamptz(6) @default(now())
   @@id([account_id, message_id])

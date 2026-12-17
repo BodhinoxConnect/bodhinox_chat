@@ -18,6 +18,10 @@ export const REPLY_EVENT_REASONS = {
     'workspace_ai_cap', 'plan_feature', 'ai_off', 'channel_off', 'not_configured', 'phone_app_number',
     // v1.1-c: the owner answered this chat from the WhatsApp Business phone app (AI_ON_PHONE_APP_NUMBERS_ENABLED).
     'phone_app_reply',
+    // v1.5-b: a voice note with no clear words, or whose text did not arrive in time (AI_VOICE_REPLIES_ENABLED).
+    'voice_unreadable',
+    // v1.5-b: the customer typed something before the voice note was written out, so only that message got a turn.
+    'voice_superseded',
   ],
   error: ['dispatch_failed'],
 } as const satisfies Record<ReplyEventOutcome, readonly string[]>

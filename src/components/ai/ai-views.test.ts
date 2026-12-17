@@ -62,6 +62,16 @@ describe('agents tab', () => {
     expect(formToBody({ ...form, quickReplies: ['A', 'a', ''] }, { isDefault: false, takenNames: [] })).toEqual({ ok: false, errors: { quickReplies: true } })
   })
 
+  it('carries Answer voice notes only when the deployment offers it (off for a new agent)', () => {
+    expect(formFrom(null).answerVoiceNotes).toBe(false)
+    const form = formFrom(view({ answer_voice_notes: true }))
+    expect(form.answerVoiceNotes).toBe(true)
+    const body = (voice?: boolean) => { const r = formToBody(form, { isDefault: false, takenNames: [], voice }); return r.ok ? r.body : null }
+    expect(body(true)).toMatchObject({ answer_voice_notes: true })
+    expect(body(false)).not.toHaveProperty('answer_voice_notes')
+    expect(body()).toEqual(body(false))
+  })
+
   it('lets the default agent keep empty instructions', () => {
     expect(formToBody(formFrom(view({ is_default: true, instructions: null })), { isDefault: true, takenNames: [] }).ok).toBe(true)
   })

@@ -8116,7 +8116,9 @@
         "channel_off": "이 채널에서 AI 답장이 꺼져 있음",
         "not_configured": "AI가 아직 설정되지 않음(모델 또는 키 없음)",
         "phone_app_number": "WhatsApp Business 휴대폰 앱에서도 사용하는 번호에서는 AI 답장이 꺼져 있음",
-        "phone_app_reply": "건너뜀: WhatsApp Business 휴대폰 앱에서 이 채팅에 답장했습니다"
+        "phone_app_reply": "건너뜀: WhatsApp Business 휴대폰 앱에서 이 채팅에 답장했습니다",
+        "voice_unreadable": "음성 메시지에 알아들을 수 있는 말이 없어 담당자에게 남겼습니다",
+        "voice_superseded": "음성 메시지에 따로 답하지 않았습니다: 텍스트로 옮겨지기 전에 고객이 다른 메시지를 입력했습니다"
       },
       "unknownReason": "기타({code})",
       "detailTitle": "활동 세부 정보",
@@ -22979,6 +22981,11 @@
         "filled": "채웠습니다. 검토 후 만드세요.",
         "name": "{role, select, sales {영업} support {지원} bookings {예약} orders {주문} other {일반}} 도우미",
         "instructions": "{goal}\n\n지식 베이스를 바탕으로 짧고 친절하게 답하세요. 가격, 날짜, 정책을 지어내지 마세요. 확실하지 않으면 팀원에게 넘기세요."
+      },
+      "voiceNotes": {
+        "label": "음성 메시지에 답변",
+        "hint": "음성 메시지를 먼저 텍스트로 옮긴 뒤 문자 메시지로 답변합니다.",
+        "transcriptsOff": "아직 음성 메시지를 텍스트로 옮기지 않습니다. 어시스턴트 기능에서 ‘음성 메시지를 텍스트로’를 켜세요."
       },
       "igQuickReplies": {
         "legend": "Instagram 빠른 답장",
