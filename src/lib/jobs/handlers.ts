@@ -674,6 +674,10 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       // The COD confirmation buttons for a placed order; an uncertain send is recorded for staff, never repeated.
       await (await import('@/lib/commerce/cart-followup-jobs')).handleCodConfirmJob(accountId,
         { orderId: uuid(job.payload.orderId) }, { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type === 'commerce.store_cod_answer')
+      // v1.4-d: the buyer's answer, written to their WooCommerce order through our plugin; safe to repeat, so a failure is tried again.
+      await (await import('@/lib/integrations/woocommerce/cod-writeback')).handleStoreCodAnswerJob(accountId,
+        { orderId: uuid(job.payload.orderId) }, { attempts: job.attempts, maxAttempts: job.max_attempts });
     else if (job.type === 'commerce.back_in_stock')
       // A variant came back in stock: message the buyers who asked and claimed it on WhatsApp (once each, 200 per run).
       await (await import('@/lib/commerce/stock-alert-jobs')).handleBackInStockJob(accountId,

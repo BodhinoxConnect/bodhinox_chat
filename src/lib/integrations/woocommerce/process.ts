@@ -9,6 +9,7 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { emitOrderCreated, emitOrderPaid } from '@/lib/webhooks/commerce-events';
 import { externalOrdersEnabled, mapWooOrder, upsertExternalOrder } from '../external-orders';
 import { wooCartEnabled } from './cart-config';
+import { startWooCodConfirmationTx } from './cod';
 import { buildWooCommerceInputs, isWooTopic, parseWooOrder, type WooOrder } from './mapping';
 import { isWellFormedWooSignature, isWooPing, verifyWooSignature } from './signature';
 import { resolveWooStore, wooStoreExists } from './stores';
@@ -30,7 +31,8 @@ import { resolveWooStore, wooStoreExists } from './stores';
  *     for events recorded by this delivery.
  * With EXTERNAL_ORDERS_ENABLED, step 4 also saves the order itself
  * (external-orders.ts). The orders triggers then record the outbound webhooks
- * in that transaction, so step 5 is skipped for a saved order.
+ * in that transaction, so step 5 is skipped for a saved order. A cash on delivery
+ * order may then queue its confirmation question (cod.ts), also in that transaction.
  * Nothing here logs the body, customer data or the secret.
  */
 
@@ -126,7 +128,8 @@ export async function processWooWebhook(input: { storeId: string; rawBody: strin
       if (externalOrdersEnabled()) {
         const mapped = mapWooOrder(order, store.storeId);
         if (!('skip' in mapped)) {
-          await upsertExternalOrder(tx, store.accountId, mapped, results.find((r) => r.contactId)?.contactId ?? null);
+          const { orderId } = await upsertExternalOrder(tx, store.accountId, mapped, results.find((r) => r.contactId)?.contactId ?? null);
+          await startWooCodConfirmationTx(tx, store.accountId, orderId);
           saved = true;
         }
       }

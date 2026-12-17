@@ -11904,7 +11904,9 @@
           "cod_customer_confirmed": "Customer confirmed the COD order",
           "cod_customer_declined": "Customer declined the COD order (not cancelled)",
           "buyer_tax_updated": "Buyer GST details changed",
-          "order_edited": "Order edited"
+          "order_edited": "Order edited",
+          "store_answer_saved": "Answer saved in WooCommerce",
+          "store_answer_failed": "Answer could not be saved in WooCommerce. Update the order there."
         },
         "documents": "Documents",
         "documentKinds": {
@@ -11933,7 +11935,17 @@
           "failed": "Failed",
           "outcome_unknown": "Needs check"
         },
-        "digitalNeedsTemplate": "Not sent - needs a template"
+        "digitalNeedsTemplate": "Not sent - needs a template",
+        "storeAnswerReasons": {
+          "store_unreachable": "the shop could not be reached",
+          "store_redirected": "the shop address redirects to another address",
+          "signature_refused": "the shop refused the signature",
+          "plugin_missing": "the plugin is missing or too old",
+          "order_not_found": "the order was not found in the shop",
+          "store_blocked": "the shop address is not allowed",
+          "store_bad_answer": "the shop gave an unexpected answer",
+          "store_disconnected": "the store is disconnected"
+        }
       },
       "cod": {
         "badge": "COD",
@@ -13720,6 +13732,7 @@
       },
       "abandonedCartHelp": "An approved marketing template, used when the customer's 24-hour window has closed. Variables: '{{'1'}}' customer name, '{{'2'}}' checkout link. Without one, the reminder is not sent outside the window.",
       "codConfirmHelp": "An approved utility template that asks the customer to confirm a cash on delivery order. Variables: '{{'1'}}' customer name, '{{'2'}}' order number. A template cannot carry the Yes and Cancel buttons, so the order stays waiting and your team follows up.",
+      "codConfirmWooHelp": "An approved utility template that asks the customer to confirm a cash on delivery order. Variables: '{{'1'}}' customer name, '{{'2'}}' order number. WooCommerce orders need a template with exactly two quick-reply buttons: the first confirms, the second cancels. Without them, buyers who have no open chat are not asked. For orders from your Bodhinox shop, a tap on a template button only reaches the chat, so the order stays waiting and your team follows up.",
       "backInStockHelp": "An approved marketing template, used when the customer's 24-hour window has closed. Sent only to people who asked to be told on WhatsApp. Variables: '{{'1'}}' customer name, '{{'2'}}' product, '{{'3'}}' product link. Without one, the message is not sent outside the window and waits for the next restock.",
       "reviewRequestHelp": "An approved marketing template, used when the customer's 24-hour window has closed. It can only ask the customer to reply with a number from 1 to 5, which is accepted for 7 days. Variables: '{{'1'}}' customer name, '{{'2'}}' product, '{{'3'}}' order number. Without one, the request is not sent outside the window.",
       "digitalDeliveryHelp": "An approved utility template, used when the customer's 24-hour window has closed. Variables: '{{'1'}}' customer name, '{{'2'}}' product, '{{'3'}}' order number, '{{'4'}}' download link (valid for 14 days). Without one, the link is not sent outside the window and the order shows that a template is needed.",
@@ -14874,7 +14887,22 @@
       "pluginStep1": "In WordPress, open Plugins → Add New → Upload Plugin, choose the file and activate it.",
       "pluginStep2": "Open WooCommerce → Bodhinox Connect and paste this store's delivery URL and secret. If you added the webhooks by hand, delete them.",
       "pluginStep3": "Press Test connection.",
-      "cartNote": "Only shoppers who tick the WhatsApp box get a cart reminder. An order, an emptied cart or an unticked box stops it. Set it up below under Checkout abandoned."
+      "cartNote": "Only shoppers who tick the WhatsApp box get a cart reminder. An order, an emptied cart or an unticked box stops it. Set it up below under Checkout abandoned.",
+      "codConfirm": {
+        "title": "Ask customers to confirm cash on delivery orders",
+        "help": "A new cash on delivery order gets one WhatsApp question with two buttons. The answer is saved here and in WooCommerce.",
+        "declined": "When the customer cancels",
+        "declinedNote": "Add a note only",
+        "declinedHold": "Put the order on hold",
+        "declinedCancel": "Cancel the order",
+        "templateReady": "\"{yes}\" confirms, \"{no}\" cancels.",
+        "templateMissing": "New buyers get no question yet: it needs an approved utility template with exactly two reply buttons, the first to confirm and the second to cancel.",
+        "templateLink": "Choose the template",
+        "pluginNote": "Saving the answer in WooCommerce needs the latest version of our plugin in the shop.",
+        "pluginLink": "Download plugin",
+        "saved": "Cash on delivery settings saved",
+        "saveFailed": "Could not save the cash on delivery settings"
+      }
     },
     "commerceRules": {
       "loadFailed": "Could not load the order messages",

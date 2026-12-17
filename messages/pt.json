@@ -11904,7 +11904,9 @@
           "cod_customer_confirmed": "O cliente confirmou o pedido com pagamento na entrega",
           "cod_customer_declined": "O cliente recusou o pedido com pagamento na entrega (não foi cancelado)",
           "buyer_tax_updated": "Os dados GST do comprador mudaram",
-          "order_edited": "Pedido editado"
+          "order_edited": "Pedido editado",
+          "store_answer_saved": "Resposta salva no WooCommerce",
+          "store_answer_failed": "Não foi possível salvar a resposta no WooCommerce. Atualize o pedido lá."
         },
         "documents": "Documentos",
         "documentKinds": {
@@ -11933,7 +11935,17 @@
           "failed": "Falhou",
           "outcome_unknown": "Precisa de verificação"
         },
-        "digitalNeedsTemplate": "Não enviado: falta um modelo"
+        "digitalNeedsTemplate": "Não enviado: falta um modelo",
+        "storeAnswerReasons": {
+          "store_unreachable": "não foi possível acessar a loja",
+          "store_redirected": "o endereço da loja redireciona para outro",
+          "signature_refused": "a loja recusou a assinatura",
+          "plugin_missing": "o plugin está ausente ou é antigo demais",
+          "order_not_found": "o pedido não foi encontrado na loja",
+          "store_blocked": "o endereço da loja não é permitido",
+          "store_bad_answer": "a loja deu uma resposta inesperada",
+          "store_disconnected": "a loja está desconectada"
+        }
       },
       "cod": {
         "badge": "Na entrega",
@@ -13720,6 +13732,7 @@
       },
       "abandonedCartHelp": "Um modelo de marketing aprovado, usado quando a janela de 24 horas do cliente se fechou. Variáveis: '{{'1'}}' nome do cliente, '{{'2'}}' link de compra. Sem modelo, o lembrete não é enviado fora da janela.",
       "codConfirmHelp": "Um modelo de utilidade aprovado que pede ao cliente para confirmar um pedido com pagamento na entrega. Variáveis: '{{'1'}}' nome do cliente, '{{'2'}}' número do pedido. Um modelo não pode levar os botões Sim e Cancelar, então o pedido fica aguardando e sua equipe faz o acompanhamento.",
+      "codConfirmWooHelp": "Um modelo de utilidade aprovado que pede ao cliente para confirmar um pedido com pagamento na entrega. Variáveis: '{{'1'}}' nome do cliente, '{{'2'}}' número do pedido. Pedidos do WooCommerce precisam de um modelo com exatamente dois botões de resposta rápida: o primeiro confirma e o segundo cancela. Sem eles, compradores sem um chat aberto não recebem a pergunta. Nos pedidos da sua loja Bodhinox, um toque em um botão do modelo só chega ao chat, então o pedido fica aguardando e sua equipe faz o acompanhamento.",
       "backInStockHelp": "Um modelo de marketing aprovado, usado quando a janela de 24 horas do cliente já fechou. Enviado apenas a quem pediu o aviso pelo WhatsApp. Variáveis: '{{'1'}}' nome do cliente, '{{'2'}}' produto, '{{'3'}}' link do produto. Sem um modelo, a mensagem não é enviada fora da janela e aguarda a próxima reposição.",
       "reviewRequestHelp": "Um modelo de marketing aprovado, usado quando a janela de 24 horas do cliente já fechou. Ele só pode pedir que o cliente responda com um número de 1 a 5, aceito por 7 dias. Variáveis: '{{'1'}}' nome do cliente, '{{'2'}}' produto, '{{'3'}}' número do pedido. Sem modelo, o pedido não é enviado fora da janela.",
       "digitalDeliveryHelp": "Um modelo de utilidade aprovado, usado quando a janela de 24 horas do cliente se fecha. Variáveis: '{{'1'}}' nome do cliente, '{{'2'}}' produto, '{{'3'}}' número do pedido, '{{'4'}}' link de download (válido por 14 dias). Sem um modelo, o link não é enviado fora da janela e o pedido mostra que um modelo é necessário.",
@@ -14874,7 +14887,22 @@
       "pluginStep1": "No WordPress, abra Plugins → Adicionar novo → Enviar plugin, escolha o arquivo e ative-o.",
       "pluginStep2": "Abra WooCommerce → Bodhinox Connect e cole a URL de entrega e o segredo desta loja. Se você adicionou os webhooks manualmente, exclua-os.",
       "pluginStep3": "Clique em Test connection.",
-      "cartNote": "Só recebe um lembrete quem marca a caixa do WhatsApp. Um pedido, um carrinho esvaziado ou a caixa desmarcada interrompe o envio. Configure abaixo, em Checkout abandonado."
+      "cartNote": "Só recebe um lembrete quem marca a caixa do WhatsApp. Um pedido, um carrinho esvaziado ou a caixa desmarcada interrompe o envio. Configure abaixo, em Checkout abandonado.",
+      "codConfirm": {
+        "title": "Pedir aos clientes que confirmem pedidos com pagamento na entrega",
+        "help": "Um novo pedido com pagamento na entrega recebe uma pergunta no WhatsApp com dois botões. A resposta é salva aqui e no WooCommerce.",
+        "declined": "Quando o cliente cancela",
+        "declinedNote": "Só adicionar uma nota",
+        "declinedHold": "Colocar o pedido em espera",
+        "declinedCancel": "Cancelar o pedido",
+        "templateReady": "\"{yes}\" confirma, \"{no}\" cancela.",
+        "templateMissing": "Novos compradores ainda não recebem a pergunta: ela precisa de um modelo de utilidade aprovado com exatamente dois botões de resposta, o primeiro para confirmar e o segundo para cancelar.",
+        "templateLink": "Escolher o modelo",
+        "pluginNote": "Para salvar a resposta no WooCommerce, a loja precisa da versão mais recente do nosso plugin.",
+        "pluginLink": "Baixar plugin",
+        "saved": "Configurações de pagamento na entrega salvas",
+        "saveFailed": "Não foi possível salvar as configurações de pagamento na entrega"
+      }
     },
     "commerceRules": {
       "loadFailed": "Não foi possível carregar as mensagens de pedidos",
