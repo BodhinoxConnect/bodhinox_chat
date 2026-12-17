@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button"
 import { CopyToFlowDialog, type CopyToFlowRule } from "@/components/automation/copy-to-flow-dialog"
 import { useRulesIntoFlows } from "@/hooks/use-rules-into-flows"
 import { useCan } from "@/hooks/use-can"
+import { WhyFailingButton } from "@/components/automation/health/why-failing-sheet"
 
 /** A row's channel; a row read without the column is WhatsApp. */
 const channelOf = (row: { channel?: unknown } | null | undefined): Channel =>
@@ -110,5 +111,6 @@ export function EditAutomation({ id, channel }: { id: string; channel: Channel }
     </>
   ) : null
 
-  return <AutomationBuilder initial={initial} channel={channel} insights={insights} headerExtra={copyAction} />
+  return <AutomationBuilder initial={initial} channel={channel} insights={insights}
+    headerExtra={<>{initial.id && <WhyFailingButton ruleId={initial.id} />}{copyAction}</>} />
 }

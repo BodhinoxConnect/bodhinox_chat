@@ -24625,6 +24625,100 @@
         "reference": null,
         "definition": "updated_at timestamptz NOT NULL DEFAULT now()"
       }
+    ],
+    "automation_health_runs": [
+      {
+        "name": "id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "gen_random_uuid()",
+        "reference": null,
+        "definition": "id uuid PRIMARY KEY DEFAULT gen_random_uuid()"
+      },
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "day",
+        "type": "date",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "day date NOT NULL"
+      },
+      {
+        "name": "findings",
+        "type": "jsonb",
+        "nullable": false,
+        "default": "'[]'::jsonb",
+        "reference": null,
+        "definition": "findings jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(findings) = 'array' AND pg_column_size(findings) <= 65536)"
+      },
+      {
+        "name": "findings_hash",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "findings_hash text NOT NULL CHECK (findings_hash ~ '^[0-9a-f]{64}$')"
+      },
+      {
+        "name": "truncated",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "truncated boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "failed_signals",
+        "type": "text[]",
+        "nullable": false,
+        "default": "'{}'",
+        "reference": null,
+        "definition": "failed_signals text[] NOT NULL DEFAULT '{}' CHECK (cardinality(failed_signals) <= 16)"
+      },
+      {
+        "name": "explanations",
+        "type": "jsonb",
+        "nullable": false,
+        "default": "'{}'::jsonb",
+        "reference": null,
+        "definition": "explanations jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(explanations) = 'object' AND pg_column_size(explanations) <= 65536)"
+      },
+      {
+        "name": "explain_claimed_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "explain_claimed_at timestamptz"
+      },
+      {
+        "name": "scanned_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "scanned_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      }
     ]
   }
 }

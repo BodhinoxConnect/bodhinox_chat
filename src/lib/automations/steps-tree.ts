@@ -159,7 +159,7 @@ export interface BuilderStepNode extends BuilderStepInput {
   branches: { yes: BuilderStepNode[]; no: BuilderStepNode[] };
 }
 
-interface DbStep {
+export interface DbStep {
   id: string;
   parent_step_id: string | null;
   branch: 'yes' | 'no' | null;
@@ -179,8 +179,11 @@ export async function loadStepsTree(
     .order('position', { ascending: true });
 
   if (error) throw new Error(error.message);
-  const rows = (data ?? []) as DbStep[];
+  return buildStepsTree((data ?? []) as DbStep[]);
+}
 
+/** The nested shape of one automation's step rows, given in position order. Pure. */
+export function buildStepsTree(rows: readonly DbStep[]): BuilderStepNode[] {
   const byId = new Map<string, BuilderStepNode>();
   for (const row of rows) {
     byId.set(row.id, {

@@ -35,6 +35,7 @@ import {
   FlaskConical,
   GitBranch,
   GitFork,
+  HeartPulse,
   History,
   List,
   Loader2,
@@ -56,6 +57,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { WhyFailingSheet } from "@/components/automation/health/why-failing-sheet";
 import { cn } from "@/lib/utils";
 import { channelPath } from "@/lib/channels/routes";
 import { useFlowEditor } from "./flow-editor-state";
@@ -168,6 +170,8 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
   };
   // ManyChat's "Convert channels": a copy of this flow on the other channel, opened in its editor.
   const { data: channelData } = useWorkspaceChannels();
+  const tHealth = useTranslations("AutomationHealth");
+  const [whyOpen, setWhyOpen] = useState(false);
   const otherChannel = section === "whatsapp" ? "instagram" : section === "instagram" ? "whatsapp" : null;
   // The copy keeps the trigger and steps and drops extra triggers (the duplicate route): offer it only
   // when the other channel has this flow's one trigger and every one of its steps.
@@ -214,6 +218,11 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
         <History className="h-4 w-4" />{t("runs")}
         <span className="ml-auto font-mono text-[11px] text-muted-foreground">{flow.execution_count}</span>
       </DropdownMenuItem>
+      {channelData?.automationHealth && (
+        <DropdownMenuItem onClick={() => setWhyOpen(true)}>
+          <HeartPulse className="h-4 w-4" />{tHealth("whyFailing")}
+        </DropdownMenuItem>
+      )}
       {/* AU10: a draft runs only for its test numbers before it goes live. */}
       {state.status === "draft" && (
         <DropdownMenuItem onClick={() => setTestOpen(true)}>
@@ -352,6 +361,8 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
           </DropdownMenu>
         )}
       </div>
+
+      {channelData?.automationHealth && <WhyFailingSheet item={{ kind: "flow", id: flow.id }} open={whyOpen} onOpenChange={setWhyOpen} />}
 
       {/* Test mode: the test numbers (Instagram: usernames), saved with the draft. */}
       <Dialog open={testOpen} onOpenChange={setTestOpen}>

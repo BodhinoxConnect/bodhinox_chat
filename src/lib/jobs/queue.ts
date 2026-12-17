@@ -21,6 +21,8 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   'ai.auto_reply_burst',
   // Auto-labelling of a new conversation (one job per conversation).
   'ai.auto_label',
+  // v1.5-k: "Check again" on the automation health page (lib/automations/doctor/scan).
+  'automations.health_scan',
   // v1.5-a: writes out one voice note (inserted directly with its message_transcripts row by lib/ai/transcribe/enqueue.ts).
   'ai.transcribe_audio',
   // Stage 5: public API flow starts and due sequence messages (both also inserted directly with their own dedupe keys).

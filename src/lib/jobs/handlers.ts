@@ -116,6 +116,9 @@ export async function scheduleWork() {
   // v1.3-d: the summary of failed automations (returns 0 without a query while its switch is off).
   await import('@/lib/automations/failure-summary').then((m) => m.scheduleFailureSummaries())
     .catch(() => console.error('[worker] failure summary scheduling failed'));
+  // v1.5-k: the daily automation health check, one job per workspace (returns 0 without a query while its switch is off).
+  await import('@/lib/automations/doctor/scan').then((m) => m.scheduleHealthScans())
+    .catch(() => console.error('[worker] automation health scheduling failed'));
   // Due reminders and scheduled replies (Stage 4): one job per workspace with something due.
   await import('@/lib/inbox/follow-up-jobs').then((m) => m.scheduleFollowUpSweeps())
     .catch(() => console.error('[worker] inbox follow-up scheduling failed'));
@@ -573,6 +576,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'automations.failure_summary')
       // v1.3-d: one notification per member and local day (dedupe key).
       await (await import('@/lib/automations/failure-summary')).runFailureSummary(accountId);
+    else if (job.type === 'automations.health_scan')
+      // v1.5-k: reads only, and writes the day's one result row.
+      await (await import('@/lib/automations/doctor/scan')).runHealthScan(accountId);
     else if (job.type === 'whatsapp.phone_app_email')
       // v1.1-e: sent once through an outbound intent; an unclear result is never sent again.
       await (await import('@/lib/whatsapp/phone-app-inactivity')).sendPhoneAppInactivityEmail(accountId, job.payload);

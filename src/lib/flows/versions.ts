@@ -281,7 +281,7 @@ export interface PublishResult {
 }
 
 /** The account's paid appointment services, read only when the graph has a booking step. */
-async function paidServicesFor(tx: TenantTransaction, accountId: string, nodes: ReadonlyArray<{ node_type: string }>): Promise<ReadonlySet<string> | undefined> {
+export async function paidServicesFor(tx: TenantTransaction, accountId: string, nodes: ReadonlyArray<{ node_type: string }>): Promise<ReadonlySet<string> | undefined> {
   if (!nodes.some((n) => n.node_type === 'book_appointment')) return undefined;
   // A6: paid services become a paid hold in a flow once the workspace can take payment.
   if (await paidBookingReady(tx, accountId)) return undefined;

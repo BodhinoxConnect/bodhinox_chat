@@ -25989,5 +25989,143 @@
       "message_content": "Remova marcadores como '{{'name'}}' e caracteres incomuns.",
       "person_missing": "Escolha uma pessoa."
     }
+  },
+  "AutomationHealth": {
+    "title": "Saúde das automações",
+    "open": "Saúde",
+    "checkedAt": "Verificado em {time}. Cobre os últimos 7 dias.",
+    "checkAgain": "Verificar de novo",
+    "checking": "Verificando…",
+    "stillChecking": "Ainda verificando. Abra esta página de novo em alguns minutos.",
+    "checkFailed": "Não foi possível iniciar a verificação. Tente de novo em um minuto.",
+    "incomplete": "Não foi possível verificar tudo. Faltou: {checks}.",
+    "truncated": "Só os problemas mais importantes aparecem. Corrija-os e verifique de novo.",
+    "step": "Etapa: {step}",
+    "related": "Também envolve: {names}",
+    "reasonCode": "Código do motivo: {code}",
+    "whyFailing": "Por que isto está falhando?",
+    "sheetNote": "Cobre os últimos 7 dias e a versão ativa, não as edições não salvas.",
+    "notChecked": {
+      "title": "Ainda não verificado",
+      "body": "A verificação roda uma vez por dia enquanto houver algo ativo. Você também pode iniciar agora."
+    },
+    "empty": {
+      "title": "Nenhum problema encontrado",
+      "itemTitle": "Nenhum problema encontrado aqui",
+      "body": "A última verificação não encontrou nada para corrigir."
+    },
+    "severity": {
+      "critical": "Corrigir agora",
+      "warning": "Precisa de atenção",
+      "info": "Bom saber"
+    },
+    "kinds": {
+      "flow": "Fluxo sem nome",
+      "automation": "Regra sem nome",
+      "sequence": "Sequência sem nome",
+      "number": "Número do WhatsApp",
+      "instagram": "Conta do Instagram",
+      "ai": "Khaga"
+    },
+    "signals": {
+      "flow_failures": "fluxos com falha",
+      "rule_failures": "regras e sequências com falha",
+      "stuck": "execuções paradas",
+      "drop_off": "etapas onde as pessoas param",
+      "publish_checks": "problemas de configuração",
+      "keyword_clash": "palavras-chave repetidas",
+      "templates": "modelos",
+      "numbers": "contas conectadas",
+      "ai_skips": "respostas da IA"
+    },
+    "rules": {
+      "flow_step_failing": {
+        "title": "Execuções param com erro",
+        "body": "{failed, plural, one {# execução falhou} other {# execuções falharam}}. Execuções iniciadas: {started, number}."
+      },
+      "rule_step_failing": {
+        "title": "A regra falha",
+        "body": "{failed, plural, one {# execução falhou} other {# execuções falharam}}. Execuções iniciadas: {started, number}."
+      },
+      "sequence_failing": {
+        "title": "Mensagens da sequência falham",
+        "body": "{failed, plural, one {# mensagem não pôde ser enviada} other {# mensagens não puderam ser enviadas}}."
+      },
+      "flow_runs_stuck": {
+        "title": "Há execuções paradas",
+        "body": "{stuck, plural, one {# execução espera} other {# execuções esperam}} há mais tempo do que o fluxo permite."
+      },
+      "rule_runs_stuck": {
+        "title": "Execuções em espera não continuaram",
+        "body": "{stuck, plural, one {# execução está} other {# execuções estão}} com mais de uma hora de atraso."
+      },
+      "step_drop_off": {
+        "title": "As pessoas param nesta etapa",
+        "body": "{percent, number}% das pessoas que chegaram a esta etapa não responderam ({timed_out, number} de {entered, number})."
+      },
+      "publish_check_failed": {
+        "title": "Ativo com um problema de configuração",
+        "body": "{problems, plural, one {# problema impediria} other {# problemas impediriam}} a ativação hoje. Abra para ver o que corrigir."
+      },
+      "keyword_clash": {
+        "title": "Palavra-chave repetida"
+      },
+      "template_unsendable": {
+        "title": "O modelo não pode ser enviado",
+        "body": "O WhatsApp bloqueou o modelo “{template}”. Corrija-o ou escolha outro."
+      },
+      "template_missing": {
+        "title": "Modelo não encontrado",
+        "body": "Este espaço não tem um modelo chamado “{template}”. Escolha outro ou sincronize seus modelos."
+      },
+      "number_disconnected": {
+        "title": "Número do WhatsApp desconectado",
+        "body": "As automações não podem enviar por este número até você reconectá-lo."
+      },
+      "number_problem": {
+        "title": "A Meta informou um problema com este número",
+        "body": "As mensagens podem não ser entregues. Abra o número para ver o que a Meta diz."
+      },
+      "instagram_disconnected": {
+        "title": "Conta do Instagram desconectada",
+        "body": "As automações não podem responder nesta conta até você reconectá-la."
+      },
+      "ai_not_replying": {
+        "title": "A IA não respondeu",
+        "body": "Isso aconteceu {events, plural, one {# vez} other {# vezes}}."
+      }
+    },
+    "clash": {
+      "flow_first": "{keywords, plural, one {# palavra-chave também inicia} other {# palavras-chave também iniciam}} um fluxo mais antigo. Talvez só o mais antigo rode.",
+      "flow_blocks_rule": "{keywords, plural, one {# palavra-chave também inicia} other {# palavras-chave também iniciam}} um fluxo. O fluxo responde primeiro, então esta regra pode não rodar.",
+      "both_run": "{keywords, plural, one {# palavra-chave também inicia} other {# palavras-chave também iniciam}} outra regra. O cliente pode receber as duas respostas."
+    },
+    "reasons": {
+      "token": "A Meta não aceita mais o acesso salvo. Reconecte para renová-lo.",
+      "paused": "O WhatsApp o pausou por reações negativas dos clientes.",
+      "disabled": "O WhatsApp o desativou.",
+      "rejected": "O WhatsApp não o aprovou.",
+      "permission_missing": "Falta uma permissão."
+    },
+    "fix": {
+      "open_step": "Abrir a etapa",
+      "open_runs": "Ver as execuções",
+      "open_item": "Abrir",
+      "change_keyword": "Trocar a palavra-chave",
+      "open_templates": "Abrir modelos",
+      "reconnect_number": "Abrir ajustes do número",
+      "reconnect_instagram": "Reconectar o Instagram",
+      "open_ai_settings": "Abrir ajustes da IA",
+      "open_billing": "Abrir seu plano",
+      "add_knowledge": "Adicionar conhecimento"
+    },
+    "ai": {
+      "explain": "Explicar com o Khaga",
+      "working": "O Khaga está pensando…",
+      "hint": "Explica até 5 problemas por vez. Ele vê só quantidades, nunca mensagens nem nomes.",
+      "label": "Explicação do Khaga. Pode estar errada.",
+      "open": "Abrir ajustes da IA",
+      "failed": "Não foi possível obter uma explicação. Tente de novo em instantes."
+    }
   }
 }

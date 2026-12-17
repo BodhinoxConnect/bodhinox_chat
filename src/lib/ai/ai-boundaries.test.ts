@@ -18,6 +18,8 @@ const ROOTS = [
   'app/api/ai/assist', 'app/api/ai/assess', 'app/api/ai/insights', 'app/api/ai/quality', 'app/api/ai/settings',
   'components/inbox/ai-assist', 'components/inbox/ai-assessment', 'components/analytics/ai-insights',
   'components/settings/ai-assistant-settings.tsx', 'components/settings/ai-quality.tsx',
+  // The automation health check (v1.5-k) reads automations and never changes or runs one.
+  'lib/automations/doctor', 'app/api/automations/health',
 ];
 
 /** Modules that send to customers, dispatch outbound work or mutate payments, orders, shipments, appointments or attendance. */
@@ -45,6 +47,8 @@ const WRITABLE_TABLES = new Set([
   'ai_rewrite_prompts',
   // What a customer's voice note says (v1.5-a): written by the transcription job.
   'message_transcripts',
+  // What the automation health check found (v1.5-k): written by its own scan, and Explain's words.
+  'automation_health_runs',
 ]);
 
 const isTest = (file: string) => /\.test\.tsx?$/.test(file);

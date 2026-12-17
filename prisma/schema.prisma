@@ -5970,3 +5970,21 @@ model message_transcripts {
   updated_at DateTime @db.Timestamptz(6) @default(now())
   @@id([account_id, message_id])
 }
+
+/// v1.5-k (20270224400000_automation_health_runs): what the automation health check found, one row per workspace and IST day.
+/// Codes, counts and the names members gave their automations only. The app role reads it, the worker writes it.
+model automation_health_runs {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  day DateTime @db.Date
+  findings Json @db.JsonB @default("[]")
+  findings_hash String
+  truncated Boolean @default(false)
+  failed_signals String[] @default([])
+  explanations Json @db.JsonB @default("{}")
+  explain_claimed_at DateTime? @db.Timestamptz(6)
+  scanned_at DateTime @db.Timestamptz(6) @default(now())
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@unique([account_id, day])
+}

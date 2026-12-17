@@ -25989,5 +25989,143 @@
       "message_content": "'{{'name'}}' 같은 자리표시자와 특수 문자를 제거하세요.",
       "person_missing": "담당자를 선택하세요."
     }
+  },
+  "AutomationHealth": {
+    "title": "자동화 상태",
+    "open": "상태",
+    "checkedAt": "{time}에 확인했어요. 최근 7일 기준이에요.",
+    "checkAgain": "다시 확인",
+    "checking": "확인 중…",
+    "stillChecking": "아직 확인하고 있어요. 몇 분 뒤에 이 페이지를 다시 여세요.",
+    "checkFailed": "확인을 시작하지 못했어요. 잠시 후 다시 시도하세요.",
+    "incomplete": "일부를 확인하지 못했어요. 빠진 항목: {checks}.",
+    "truncated": "가장 중요한 문제만 보여요. 먼저 해결한 다음 다시 확인하세요.",
+    "step": "단계: {step}",
+    "related": "관련 항목: {names}",
+    "reasonCode": "사유 코드: {code}",
+    "whyFailing": "왜 실패하나요?",
+    "sheetNote": "최근 7일과 현재 사용 중인 버전 기준이에요. 저장하지 않은 변경은 포함되지 않아요.",
+    "notChecked": {
+      "title": "아직 확인하지 않았어요",
+      "body": "사용 중인 자동화가 있으면 하루에 한 번 확인해요. 지금 시작할 수도 있어요."
+    },
+    "empty": {
+      "title": "문제가 없어요",
+      "itemTitle": "여기에는 문제가 없어요",
+      "body": "마지막 확인에서 고칠 것이 없었어요."
+    },
+    "severity": {
+      "critical": "지금 해결",
+      "warning": "확인 필요",
+      "info": "참고"
+    },
+    "kinds": {
+      "flow": "이름 없는 플로우",
+      "automation": "이름 없는 규칙",
+      "sequence": "이름 없는 시퀀스",
+      "number": "WhatsApp 번호",
+      "instagram": "Instagram 계정",
+      "ai": "Khaga"
+    },
+    "signals": {
+      "flow_failures": "실패한 플로우",
+      "rule_failures": "실패한 규칙과 시퀀스",
+      "stuck": "멈춘 실행",
+      "drop_off": "고객이 멈추는 단계",
+      "publish_checks": "설정 문제",
+      "keyword_clash": "중복된 키워드",
+      "templates": "템플릿",
+      "numbers": "연결된 계정",
+      "ai_skips": "AI 답장"
+    },
+    "rules": {
+      "flow_step_failing": {
+        "title": "오류로 실행이 중단돼요",
+        "body": "실행 {failed, plural, other {#건}}이 실패했어요. 시작된 실행: {started, number}건."
+      },
+      "rule_step_failing": {
+        "title": "규칙 실행이 실패해요",
+        "body": "실행 {failed, plural, other {#건}}이 실패했어요. 시작된 실행: {started, number}건."
+      },
+      "sequence_failing": {
+        "title": "시퀀스 메시지가 전송되지 않아요",
+        "body": "메시지 {failed, plural, other {#개}}를 보내지 못했어요."
+      },
+      "flow_runs_stuck": {
+        "title": "실행이 멈춰 있어요",
+        "body": "실행 {stuck, plural, other {#건}}이 플로우에 정해진 시간보다 오래 기다리고 있어요."
+      },
+      "rule_runs_stuck": {
+        "title": "대기 중인 실행이 이어지지 않았어요",
+        "body": "실행 {stuck, plural, other {#건}}이 한 시간 넘게 늦어졌어요."
+      },
+      "step_drop_off": {
+        "title": "고객이 이 단계에서 멈춰요",
+        "body": "이 단계에 온 고객의 {percent, number}%가 답하지 않았어요({entered, number}명 중 {timed_out, number}명)."
+      },
+      "publish_check_failed": {
+        "title": "설정 문제가 있는 채로 사용 중이에요",
+        "body": "문제 {problems, plural, other {#개}} 때문에 지금은 새로 사용 설정할 수 없어요. 열어서 고칠 부분을 확인하세요."
+      },
+      "keyword_clash": {
+        "title": "키워드가 겹쳐요"
+      },
+      "template_unsendable": {
+        "title": "템플릿을 보낼 수 없어요",
+        "body": "WhatsApp이 ‘{template}’ 템플릿을 막았어요. 수정하거나 다른 템플릿을 선택하세요."
+      },
+      "template_missing": {
+        "title": "템플릿을 찾을 수 없어요",
+        "body": "이 워크스페이스에 ‘{template}’ 템플릿이 없어요. 다른 템플릿을 선택하거나 템플릿을 동기화하세요."
+      },
+      "number_disconnected": {
+        "title": "WhatsApp 번호가 연결되지 않았어요",
+        "body": "다시 연결할 때까지 이 번호로는 자동화가 메시지를 보낼 수 없어요."
+      },
+      "number_problem": {
+        "title": "Meta가 이 번호에 문제가 있다고 알렸어요",
+        "body": "메시지가 전달되지 않을 수 있어요. 번호를 열어 Meta의 안내를 확인하세요."
+      },
+      "instagram_disconnected": {
+        "title": "Instagram 계정이 연결되지 않았어요",
+        "body": "다시 연결할 때까지 이 계정에서는 자동화가 답할 수 없어요."
+      },
+      "ai_not_replying": {
+        "title": "AI가 답하지 않았어요",
+        "body": "{events, plural, other {#번}} 발생했어요."
+      }
+    },
+    "clash": {
+      "flow_first": "키워드 {keywords, plural, other {#개}}가 더 오래된 플로우에도 있어요. 오래된 플로우만 실행될 수 있어요.",
+      "flow_blocks_rule": "키워드 {keywords, plural, other {#개}}가 플로우에도 있어요. 플로우가 먼저 답하므로 이 규칙은 실행되지 않을 수 있어요.",
+      "both_run": "키워드 {keywords, plural, other {#개}}가 다른 규칙에도 있어요. 고객이 두 답을 모두 받을 수 있어요."
+    },
+    "reasons": {
+      "token": "Meta가 저장된 접근 권한을 더 이상 받지 않아요. 다시 연결해 갱신하세요.",
+      "paused": "고객 반응이 좋지 않아 WhatsApp이 일시 중지했어요.",
+      "disabled": "WhatsApp이 사용을 중지했어요.",
+      "rejected": "WhatsApp이 승인하지 않았어요.",
+      "permission_missing": "권한이 하나 빠져 있어요."
+    },
+    "fix": {
+      "open_step": "단계 열기",
+      "open_runs": "실행 보기",
+      "open_item": "열기",
+      "change_keyword": "키워드 바꾸기",
+      "open_templates": "템플릿 열기",
+      "reconnect_number": "번호 설정 열기",
+      "reconnect_instagram": "Instagram 다시 연결",
+      "open_ai_settings": "AI 설정 열기",
+      "open_billing": "요금제 열기",
+      "add_knowledge": "지식 추가"
+    },
+    "ai": {
+      "explain": "Khaga에게 설명 듣기",
+      "working": "Khaga가 생각하고 있어요…",
+      "hint": "한 번에 최대 5개 문제를 설명해요. 숫자만 보고 메시지나 이름은 보지 않아요.",
+      "label": "Khaga의 설명이에요. 틀릴 수 있어요.",
+      "open": "AI 설정 열기",
+      "failed": "설명을 받지 못했어요. 잠시 후 다시 시도하세요."
+    }
   }
 }
