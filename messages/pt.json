@@ -10282,7 +10282,7 @@
     "readReceipts": {
       "title": "Confirmações de leitura (tiques azuis)",
       "label": "Mostrar aos clientes quando as mensagens deles são lidas",
-      "description": "Quando ativado, abrir um chat do WhatsApp ou marcá-lo como lido mostra os tiques azuis ao cliente. Não se aplica ao Instagram nem ao chat do site. O indicador de digitação do assistente de IA também mostra as mensagens como lidas quando ele responde.",
+      "description": "Quando ativado, abrir um chat do WhatsApp ou marcá-lo como lido mostra os tiques azuis ao cliente. As mensagens que chegam com o chat aberto também contam como lidas. Não se aplica ao Instagram nem ao chat do site. O indicador de digitação do assistente de IA também mostra as mensagens como lidas quando ele responde.",
       "save": "Salvar",
       "saved": "Salvo"
     },

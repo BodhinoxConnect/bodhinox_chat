@@ -2893,7 +2893,7 @@
     "readReceipts": {
       "title": "Confirmations de lecture (coches bleues)",
       "label": "Montrer aux clients quand leurs messages sont lus",
-      "description": "Lorsque cette option est activée, ouvrir une discussion WhatsApp ou la marquer comme lue affiche les coches bleues au client. Elle ne s’applique ni à Instagram ni au chat du site web. L’indicateur de saisie de l’assistant IA affiche aussi les messages comme lus lorsqu’il répond.",
+      "description": "Lorsque cette option est activée, ouvrir une discussion WhatsApp ou la marquer comme lue affiche les coches bleues au client. Les messages qui arrivent pendant que la discussion est ouverte comptent aussi comme lus. Elle ne s’applique ni à Instagram ni au chat du site web. L’indicateur de saisie de l’assistant IA affiche aussi les messages comme lus lorsqu’il répond.",
       "save": "Enregistrer",
       "saved": "Enregistré"
     },

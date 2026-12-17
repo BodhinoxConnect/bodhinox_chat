@@ -10282,7 +10282,7 @@
     "readReceipts": {
       "title": "Confirmaciones de lectura (marcas azules)",
       "label": "Mostrar a los clientes cuándo se leen sus mensajes",
-      "description": "Si está activado, al abrir un chat de WhatsApp o marcarlo como leído el cliente ve las marcas azules. No se aplica a Instagram ni al chat web. El indicador de escritura del asistente de IA también muestra los mensajes como leídos cuando responde.",
+      "description": "Si está activado, al abrir un chat de WhatsApp o marcarlo como leído el cliente ve las marcas azules. Los mensajes que llegan con el chat abierto también cuentan como leídos. No se aplica a Instagram ni al chat web. El indicador de escritura del asistente de IA también muestra los mensajes como leídos cuando responde.",
       "save": "Guardar",
       "saved": "Guardado"
     },

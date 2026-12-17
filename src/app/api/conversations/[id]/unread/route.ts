@@ -10,6 +10,7 @@ import { tenantOf } from '@/lib/audience/http';
 import { withTenant } from '@/lib/db/tenant';
 import { ConversationActionError, setConversationUnread } from '@/lib/inbox/conversation-actions';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
+import { queueReadReceipts } from '@/lib/whatsapp/read-receipts';
 
 type Context = { params: Promise<{ id: string }> };
 const NO_STORE = { 'Cache-Control': 'private, no-store' };
@@ -24,7 +25,11 @@ export async function POST(request: Request, context: Context) {
     if (typeof body?.unread !== 'boolean')
       return NextResponse.json({ error: 'invalid_request' }, { status: 400, headers: NO_STORE });
     const unread = body.unread;
-    const count = await withTenant(tenantOf(ctx), (tx) => setConversationUnread(tx, ctx.accountId, id, unread));
+    const count = await withTenant(tenantOf(ctx), async (tx) => {
+      // v1.3-q: blue ticks, queued while the chat still counts as unread.
+      if (!unread) await queueReadReceipts(tx, ctx, [id]);
+      return setConversationUnread(tx, ctx.accountId, id, unread);
+    });
     return NextResponse.json({ unread_count: count }, { headers: NO_STORE });
   } catch (error) {
     if (error instanceof ConversationActionError)

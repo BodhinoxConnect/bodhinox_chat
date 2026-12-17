@@ -10282,7 +10282,7 @@
     "readReceipts": {
       "title": "Read receipts (blue ticks)",
       "label": "Show customers when their messages are read",
-      "description": "When this is on, opening a WhatsApp chat or marking it as read shows blue ticks to the customer. It does not apply to Instagram or website chat. The AI assistant's typing indicator also shows messages as read when it replies.",
+      "description": "When this is on, opening a WhatsApp chat or marking it as read shows blue ticks to the customer. Messages that arrive while the chat is open also count as read. It does not apply to Instagram or website chat. The AI assistant's typing indicator also shows messages as read when it replies.",
       "save": "Save",
       "saved": "Saved"
     },

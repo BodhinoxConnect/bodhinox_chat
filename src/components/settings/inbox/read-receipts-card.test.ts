@@ -26,7 +26,7 @@ describe('ReadReceiptsCard', () => {
   });
 
   it('renders nothing, not even its wrapper, until the server reports the switch on', () => {
-    const intl = { locale: 'en', messages: en as never } as Parameters<typeof NextIntlClientProvider>[0];
+    const intl = { locale: 'en', messages: en as never, children: null } as Parameters<typeof NextIntlClientProvider>[0];
     expect(renderToStaticMarkup(createElement(NextIntlClientProvider, intl, createElement(ReadReceiptsCard, { canEdit: true })))).toBe('');
   });
 

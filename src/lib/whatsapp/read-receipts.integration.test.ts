@@ -4,11 +4,23 @@ import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const h = vi.hoisted(() => ({ session: {} as { accountId: string; userId: string; role: 'owner' | 'agent' | 'viewer' } }));
+vi.mock('@/lib/auth/account', async (original) => {
+  const real = await original<typeof import('@/lib/auth/account')>();
+  const { hasMinRole } = await import('@/lib/auth/roles');
+  return { ...real, requireRole: async (minimum: Parameters<typeof hasMinRole>[1]) => {
+    if (!hasMinRole(h.session.role, minimum)) throw new real.ForbiddenError('Insufficient workspace role');
+    return { ...h.session };
+  } };
+});
+
+import { POST as postUnread } from '@/app/api/conversations/[id]/unread/route';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { bulkConversationAction } from '@/lib/inbox/bulk-actions';
 import { loadInboxSettings, parseInboxSettingsInput, saveInboxSettings } from '@/lib/inbox/inbox-settings';
 import { handleJob } from '@/lib/jobs/handlers';
-import type { Job } from '@/lib/jobs/queue';
+import { claimJob, finishJob, type Job } from '@/lib/jobs/queue';
 import { executeRpc } from '@/lib/repositories/rpc';
 import { encrypt } from '@/lib/whatsapp/encryption';
 
@@ -58,6 +70,11 @@ const jobCounts = async (...chats: { id: string }[]) => Promise.all(chats.map(as
 const unreadOf = async (id: string) => (await rows('SELECT unread_count FROM conversations WHERE id=$1', [id]))[0].unread_count;
 const open = (ctx: { accountId: string; userId: string; role: 'owner' | 'agent' | 'viewer' }, id: string) =>
   executeRpc('mark_conversation_read', { p_conversation_id: id }, ctx, true);
+async function mark(ctx: typeof h.session, id: string, unread: boolean) {
+  h.session = ctx;
+  const request = new Request('http://localhost/api/conversations/x/unread', { method: 'POST', body: JSON.stringify({ unread }) });
+  return (await postUnread(request, { params: Promise.resolve({ id }) })).status;
+}
 const setting = (account: string, on: boolean) => owner.query(`INSERT INTO workspace_inbox_settings(account_id,send_read_receipts) VALUES($1,$2)
   ON CONFLICT(account_id) DO UPDATE SET send_read_receipts=EXCLUDED.send_read_receipts`, [account, on]);
 const run = (account: string, conversationId: string, messageId: string) => handleJob({ id: randomUUID(), type: 'whatsapp.mark_read',
@@ -144,20 +161,26 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('read receipts on PostgreSQL
     }
   });
 
-  it('never touches an Instagram chat', async () => {
+  it('never touches an Instagram or website chat', async () => {
     const [account] = await rows(`INSERT INTO instagram_accounts(account_id,ig_user_id,username,access_token_enc,connected_by_user_id)
       VALUES($1,$2,'receipt_shop','x',$3) RETURNING id`, [A, `83${seed}`, ownerA]);
     const [contact] = await rows(`INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,'','Receipt test') RETURNING id`, [A, ownerA]);
     const [c] = await rows(`INSERT INTO conversations(account_id,user_id,contact_id,channel,instagram_account_id,status)
       VALUES($1,$2,$3,'instagram',$4,'open') RETURNING id`, [A, ownerA, contact.id, account.id]);
-    const messageId = await inbound(c.id);
-    await bump(c.id, 1);
-    await open(asOwner, c.id);
-    await bump(c.id, 1);
-    await bulkConversationAction(asOwner, { action: { type: 'read' }, target: { ids: [c.id] } });
-    expect(await unreadOf(c.id)).toBe(0);
-    expect(await jobs(c.id)).toEqual([]);
-    await run(A, c.id, messageId);
+    const [widget] = await rows("INSERT INTO web_widgets(account_id,name,public_key) VALUES($1,'Receipt widget',$2) RETURNING id",
+      [A, `wk_${randomUUID().replace(/-/g, '').slice(0, 24)}`]);
+    const [web] = await rows(`INSERT INTO conversations(account_id,user_id,contact_id,channel,web_widget_id,status)
+      VALUES($1,$2,$3,'webchat',$4,'open') RETURNING id`, [A, ownerA, contact.id, widget.id]);
+    for (const { id } of [c, web]) {
+      const messageId = await inbound(id);
+      await bump(id, 1);
+      await open(asOwner, id);
+      await bump(id, 1);
+      await bulkConversationAction(asOwner, { action: { type: 'read' }, target: { ids: [id] } });
+      expect(await unreadOf(id)).toBe(0);
+      expect(await jobs(id)).toEqual([]);
+      await run(A, id, messageId);
+    }
     expect(meta).not.toHaveBeenCalled();
   });
 
@@ -173,6 +196,26 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('read receipts on PostgreSQL
     // Marked unread and read again: the first two already had a receipt for that message.
     await bulk('read');
     expect(await jobCounts(first, second, seen, foreign)).toEqual([1, 1, 1, 0]);
+  });
+
+  it('marking one chat as read queues one job; marking it unread, a viewer or another workspace queues none', async () => {
+    const c = await chat();
+    expect(await mark(asViewer, c.id, false)).toBe(403);
+    expect(await mark(asOwnerB, c.id, false)).toBe(404);
+    expect(await mark(asAgent, 'not-a-uuid', false)).toBe(404);
+    expect(await mark(asAgent, c.id, true)).toBe(200);
+    expect(await jobs(c.id)).toEqual([]);
+    expect(await mark(asAgent, c.id, false)).toBe(200);
+    expect(await unreadOf(c.id)).toBe(0);
+    expect(await jobs(c.id)).toMatchObject([{ tenant_id: A, payload: { conversationId: c.id, messageId: c.messageId } }]);
+    expect(await mark(asAgent, c.id, true)).toBe(200);
+    expect(await mark(asAgent, c.id, false)).toBe(200);
+    expect(await jobs(c.id)).toHaveLength(1);
+    const off = await chat();
+    vi.stubEnv('READ_RECEIPTS_ENABLED', '');
+    expect(await mark(asAgent, off.id, false)).toBe(200);
+    expect(await unreadOf(off.id)).toBe(0);
+    expect(await jobs(off.id)).toEqual([]);
   });
 
   it('a chat the member may not see, or another workspace\'s chat, queues nothing', async () => {
@@ -202,6 +245,24 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('read receipts on PostgreSQL
     expect(JSON.parse(meta.mock.calls[0][1].body)).toEqual({ messaging_product: 'whatsapp', status: 'read', message_id: message.message_id });
     meta.mockImplementation(async () => new Response('{"error":{"code":2}}', { status: 500 }));
     await expect(run(A, c.id, c.messageId)).rejects.toThrow('read receipt retry');
+  });
+
+  it('through the real queue, a Meta failure is tried three times and then the job fails', async () => {
+    const c = await chat();
+    await open(asAgent, c.id);
+    meta.mockImplementation(async () => new Response('{"error":{"message":"private words","code":2}}', { status: 500 }));
+    const states = [];
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      // Due long ago, so it is claimed before any job another test file left behind.
+      await owner.query("UPDATE jobs SET run_at='2000-01-01' WHERE tenant_id=$1 AND type='whatsapp.mark_read'", [A]);
+      const job = await claimJob('bulk');
+      expect(job?.payload).toEqual({ conversationId: c.id, messageId: c.messageId });
+      await finishJob(job!, await handleJob(job!).then(() => undefined, (error: unknown) => error));
+      states.push((await rows('SELECT status, attempts, last_error FROM jobs WHERE id=$1', [job!.id]))[0]);
+    }
+    expect(states.map(({ status, attempts }) => [status, attempts])).toEqual([['pending', 1], ['pending', 2], ['failed', 3]]);
+    expect(JSON.stringify(states)).not.toContain('private words');
+    expect(meta).toHaveBeenCalledTimes(3);
   });
 
   it('the worker calls nobody once the job no longer holds', async () => {
