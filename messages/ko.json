@@ -9620,7 +9620,8 @@
       "invalid_pause": "상담원 답장 후 일시 중지 시간은 1~10080분 사이의 정수이거나 다시 시작할 때까지여야 합니다.",
       "invalid_assignment": "새 대화를 배정하는 방식을 선택하세요: 끄기, 균등 배분 또는 규칙 사용.",
       "invalid_visibility": "상담원이 볼 수 있는 대화를 선택하세요.",
-      "invalid_handoff_reminder": "알림 시간은 0~1440분 사이의 정수여야 합니다."
+      "invalid_handoff_reminder": "알림 시간은 0~1440분 사이의 정수여야 합니다.",
+      "invalid_read_receipts": "읽음 확인은 켜짐 또는 꺼짐이어야 합니다."
     },
     "routingRules": {
       "invalid_name": "규칙 이름을 120자 이내로 입력하세요.",
@@ -10275,6 +10276,13 @@
       "label": "다시 알림",
       "off": "끄기",
       "minutes": "{count, plural, other {#분}}",
+      "save": "저장",
+      "saved": "저장됨"
+    },
+    "readReceipts": {
+      "title": "읽음 확인(파란색 체크)",
+      "label": "고객에게 메시지를 읽었음을 표시",
+      "description": "켜면 WhatsApp 채팅을 열거나 읽음으로 표시할 때 고객에게 파란색 체크가 표시됩니다. Instagram과 웹사이트 채팅에는 적용되지 않습니다. AI 어시스턴트가 답장할 때 나타나는 입력 중 표시도 메시지를 읽음으로 표시합니다.",
       "save": "저장",
       "saved": "저장됨"
     },

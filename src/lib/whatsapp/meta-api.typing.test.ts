@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { sendTypingIndicator } from './meta-api'
+import { markMessageRead, MetaApiError, sendTypingIndicator } from './meta-api'
 
 /**
  * Meta's typing indicator is a field on the read-status update: one
@@ -61,5 +61,25 @@ describe('sendTypingIndicator', () => {
     await expect(
       sendTypingIndicator({ ...BASE, messageId: 'wamid.bogus' }),
     ).rejects.toThrow('(#100) Invalid message id')
+  })
+})
+
+// v1.3-q: the plain read receipt.
+describe('markMessageRead', () => {
+  it('posts exactly the read status for the inbound wamid, with no typing indicator', async () => {
+    await markMessageRead({ ...BASE, messageId: 'wamid.inbound-2' })
+    expect(capturedUrl).toBe('https://graph.facebook.com/v27.0/pn-1/messages')
+    expect(capturedInit?.method).toBe('POST')
+    expect(capturedInit?.headers).toMatchObject({ Authorization: 'Bearer tok', 'Content-Type': 'application/json' })
+    expect(JSON.parse(String(capturedInit?.body))).toEqual({
+      messaging_product: 'whatsapp', status: 'read', message_id: 'wamid.inbound-2',
+    })
+  })
+
+  it('throws MetaApiError with the status and code on a refusal', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: { message: 'no', code: 131009 } }), { status: 400 })))
+    const error = await markMessageRead({ ...BASE, messageId: 'wamid.x' }).catch((e) => e)
+    expect(error).toBeInstanceOf(MetaApiError)
+    expect(error).toMatchObject({ httpStatus: 400, code: 131009 })
   })
 })

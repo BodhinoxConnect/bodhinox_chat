@@ -2890,6 +2890,13 @@
       "save": "Enregistrer",
       "saved": "Enregistré"
     },
+    "readReceipts": {
+      "title": "Confirmations de lecture (coches bleues)",
+      "label": "Montrer aux clients quand leurs messages sont lus",
+      "description": "Lorsque cette option est activée, ouvrir une discussion WhatsApp ou la marquer comme lue affiche les coches bleues au client. Elle ne s’applique ni à Instagram ni au chat du site web. L’indicateur de saisie de l’assistant IA affiche aussi les messages comme lus lorsqu’il répond.",
+      "save": "Enregistrer",
+      "saved": "Enregistré"
+    },
     "assignment": {
       "title": "Attribution automatique",
       "description": "Comment les nouvelles conversations sont réparties dans votre équipe.",

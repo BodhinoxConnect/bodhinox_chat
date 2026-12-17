@@ -1605,6 +1605,8 @@ model workspace_inbox_settings {
   handoff_reminder_minutes Int @default(15)
   /// v1.1-k (20270209500000_push_preview): no member's push alerts may show names or messages.
   push_preview_forbidden Boolean @default(false)
+  /// v1.3-q (20270219400000_read_receipts_setting): opening an unread WhatsApp chat shows the customer blue ticks.
+  send_read_receipts Boolean @default(false)
 }
 
 model routing_rules {
