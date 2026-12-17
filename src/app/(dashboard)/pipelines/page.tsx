@@ -29,7 +29,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PageHeader } from "@/components/ui/page-header";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { GitBranch, Plus, ChevronDown, Settings, Search, User, Check, BarChart3, AlertCircle, FileText, FileSpreadsheet } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { OptionSelect } from "@/components/ui/option-select";
+import { cn } from "@/lib/utils";
+import { GitBranch, Plus, ChevronDown, Settings, Search, Check, BarChart3, AlertCircle, FileText, FileSpreadsheet, SlidersHorizontal, X } from "lucide-react";
 import { LeadCsvDialog } from "@/components/pipelines/preview/sales-preview";
 import { toast } from "sonner";
 import { useCan } from "@/hooks/use-can";
@@ -126,6 +129,12 @@ function PipelinesBoard() {
   const boardRequest = useRef(0);
   const [members, setMembers] = useState<Profile[]>([]);
   const [showAnalytics, setShowAnalytics] = useState(false);
+  // The summary strip (and More stats under it) folds away; open where the board still starts on
+  // the first screen, closed on phones, where the three cards would push the board out of view.
+  const [summaryOpen, setSummaryOpen] = useState(true);
+  useEffect(() => {
+    if (window.matchMedia("(max-width: 639px)").matches) setSummaryOpen(false);
+  }, []);
   const [deletingDeal, setDeletingDeal] = useState<Deal | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const tSales = useTranslations("Sales.pipeline");
@@ -400,6 +409,12 @@ function PipelinesBoard() {
   const ownerMember = members.find((m) => m.id === owner);
   const ownerLabel = owner === "all" ? tSales("allOwners") : owner === "none" ? tSales("unassigned")
     : (ownerMember?.full_name || ownerMember?.email || tSales("allOwners"));
+  const filterCount = owner !== "all" ? 1 : 0;
+  const ownerOptions = [
+    { value: "all", label: tSales("allOwners") },
+    ...members.map((m) => ({ value: m.id, label: m.full_name || m.email || m.id.slice(0, 8) })),
+    { value: "none", label: tSales("unassigned") },
+  ];
 
   async function confirmDeleteDeal() {
     if (!deletingDeal) return;
@@ -539,55 +554,26 @@ function PipelinesBoard() {
                   }
                 >
                   <GitBranch className="mr-2 h-3.5 w-3.5" />
-                  {p.name}
+                  <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                  {p.id === selectedPipelineId && <Check className="h-3.5 w-3.5" aria-hidden />}
                 </DropdownMenuItem>
               ))}
-              <DropdownMenuSeparator className="bg-border" />
               {selectedPipeline && (
-                <DropdownMenuItem
-                  onClick={() => setSettingsOpen(true)}
-                  className="text-popover-foreground"
-                >
-                  <Settings className="mr-2 h-3.5 w-3.5" />
-                  {t("managePipelines")}
-                </DropdownMenuItem>
+                <>
+                  <DropdownMenuSeparator className="bg-border" />
+                  {/* The one place to change this pipeline's stages (and rename or delete it). */}
+                  <DropdownMenuItem
+                    onClick={() => setSettingsOpen(true)}
+                    className="text-popover-foreground"
+                  >
+                    <Settings className="mr-2 h-3.5 w-3.5" />
+                    {tSales("manageStages")}
+                  </DropdownMenuItem>
+                </>
               )}
             </DropdownMenuContent>
           </DropdownMenu>
-          {selectedPipeline && canEditSettings && (
-            <Button variant="ghost" size="sm" onClick={() => setSettingsOpen(true)}>
-              <Settings className="h-4 w-4" />
-              {tSales("manageStages")}
-            </Button>
-          )}
-          <SegmentedControl
-            aria-label={tSales("viewLabel")}
-            value={view}
-            onValueChange={setView}
-            options={VIEWS.map((v) => ({ value: v, label: tSales(VIEW_LABEL[v]) }))}
-          />
-          <span className="hidden flex-1 sm:block" />
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              aria-label={tSales("owner")}
-              className="inline-flex h-8 max-w-[12rem] items-center gap-2 rounded-full border border-border bg-card px-3.5 text-sm text-foreground transition-colors duration-150 hover:bg-muted data-[popup-open]:bg-muted"
-            >
-              <User className="h-4 w-4 shrink-0 text-muted-foreground" />
-              <span className="truncate">{ownerLabel}</span>
-              <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="max-h-80 w-56 overflow-y-auto border-border bg-popover text-popover-foreground">
-              {[["all", tSales("allOwners")] as const,
-                ...members.map((m) => [m.id, m.full_name || m.email || m.id.slice(0, 8)] as const),
-                ["none", tSales("unassigned")] as const].map(([value, label]) => (
-                <DropdownMenuItem key={value} onClick={() => setOwner(value)}>
-                  <Check className={`mr-2 h-3.5 w-3.5 ${owner === value ? "opacity-100" : "opacity-0"}`} />
-                  <span className="truncate">{label}</span>
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <div className="relative w-full min-w-0 sm:w-56">
+          <div className="relative min-w-[10rem] flex-1 sm:w-56 sm:flex-none">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               type="search"
@@ -599,6 +585,57 @@ function PipelinesBoard() {
               className="h-8 pl-8"
             />
           </div>
+          {/* One Filters button: every filter in one panel; what is picked shows as a chip under the bar. */}
+          <Popover>
+            <PopoverTrigger
+              data-testid="leads-filters-button"
+              aria-label={filterCount > 0 ? `${tSales("filters")} (${filterCount})` : tSales("filters")}
+              className={cn("inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-[13px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary",
+                filterCount > 0 ? "border-transparent bg-primary/10 font-semibold text-primary hover:bg-primary/15" : "border-border text-foreground hover:bg-muted")}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden />
+              {tSales("filters")}
+              {filterCount > 0 && <span className="rounded-full bg-primary px-1.5 text-xs font-semibold tabular-nums text-primary-foreground">{filterCount}</span>}
+            </PopoverTrigger>
+            <PopoverContent align="start" className="w-[min(20rem,calc(100vw-1.5rem))] gap-3 rounded-xl p-3">
+              <p className="text-sm font-semibold text-foreground">{tSales("filters")}</p>
+              <label className="block space-y-1.5">
+                <span className="block text-xs font-medium text-muted-foreground">{tSales("ownerLabel")}</span>
+                <OptionSelect
+                  size="sm"
+                  aria-label={tSales("owner")}
+                  value={owner}
+                  onValueChange={setOwner}
+                  className="w-full rounded-lg px-2.5 text-[13px] font-medium data-[size=sm]:h-8"
+                  contentClassName="w-max min-w-(--anchor-width) max-w-[min(20rem,calc(100vw-1rem))]"
+                  options={ownerOptions}
+                />
+              </label>
+              {filterCount > 0 && (
+                <Button variant="ghost" size="sm" className="self-start" onClick={() => setOwner("all")}>{tSales("clearFilters")}</Button>
+              )}
+            </PopoverContent>
+          </Popover>
+          <SegmentedControl
+            aria-label={tSales("viewLabel")}
+            value={view}
+            onValueChange={setView}
+            options={VIEWS.map((v) => ({ value: v, label: tSales(VIEW_LABEL[v]) }))}
+          />
+        </div>
+      )}
+      {pipelines.length > 0 && owner !== "all" && (
+        // What the Filters panel picked, removable in one tap.
+        <div className="flex flex-wrap items-center gap-1.5" data-testid="leads-active-filters">
+          <button
+            type="button"
+            onClick={() => setOwner("all")}
+            aria-label={tSales("clearFilter", { name: ownerLabel })}
+            className="inline-flex h-8 max-w-full items-center gap-1 rounded-full bg-primary/10 px-3 text-[13px] font-semibold text-primary transition-colors duration-150 hover:bg-primary/15 focus-visible:outline-2 focus-visible:outline-primary"
+          >
+            <span className="truncate">{ownerLabel}</span>
+            <X className="h-3.5 w-3.5 shrink-0" aria-hidden />
+          </button>
         </div>
       )}
 
@@ -640,13 +677,22 @@ function PipelinesBoard() {
             </div>
           ) : (
             <>
-              <PipelineSummary overview={board.overview} />
-              <div>
-                <Button variant="ghost" size="sm" aria-expanded={showAnalytics} onClick={() => setShowAnalytics((v) => !v)}>
-                  <BarChart3 className="h-4 w-4" />
-                  {showAnalytics ? tSales("fewerStats") : tSales("moreStats")}
-                </Button>
-                {showAnalytics && <div className="mt-2"><PipelineAnalytics stages={stages} overview={board.overview} /></div>}
+              {/* One toggle folds the summary strip and the extra stats under it. */}
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-1">
+                  <Button variant="ghost" size="sm" aria-expanded={summaryOpen} onClick={() => setSummaryOpen((v) => !v)}>
+                    <ChevronDown className={cn("h-4 w-4 transition-transform duration-150", summaryOpen ? "rotate-180" : "")} aria-hidden />
+                    {summaryOpen ? tSales("hideSummary") : tSales("showSummary")}
+                  </Button>
+                  {summaryOpen && (
+                    <Button variant="ghost" size="sm" aria-expanded={showAnalytics} onClick={() => setShowAnalytics((v) => !v)}>
+                      <BarChart3 className="h-4 w-4" />
+                      {showAnalytics ? tSales("fewerStats") : tSales("moreStats")}
+                    </Button>
+                  )}
+                </div>
+                {summaryOpen && <PipelineSummary overview={board.overview} />}
+                {summaryOpen && showAnalytics && <PipelineAnalytics stages={stages} overview={board.overview} />}
               </div>
               <PipelineBoard
                 stages={stages}

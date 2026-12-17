@@ -41,11 +41,11 @@ describe('ContactAppointmentsView', () => {
     expect(render({ state: 'unavailable' })).toBe('');
   });
 
-  it('empty: one line and a New booking action, only for members who can book', () => {
+  it('empty: one line and an Add appointment action, only for members who can book', () => {
     const html = render(ready([], []));
     expect(html).toContain('No bookings yet');
-    expect(html).toContain('New booking');
-    expect(render(ready([], []), { canBook: false })).not.toContain('New booking');
+    expect(html).toContain('Add appointment');
+    expect(render(ready([], []), { canBook: false })).not.toContain('Add appointment');
   });
 
   it('lists upcoming and past bookings in the booking zone, each linking to the booking', () => {

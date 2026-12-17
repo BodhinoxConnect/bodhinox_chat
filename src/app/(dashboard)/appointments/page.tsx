@@ -1,8 +1,9 @@
 'use client';
 
-// Appointments: one screen with four tabs (?tab=) — Schedule (Today / Week / List in ?view=, with what needs
-// attention and the follow-up tasks), Services, Team (staff and hours, holidays, locations) and Settings
-// (booking pages, messages and reminders, deals). The booking sheet opens from ?id=<id> (staff
+// Appointments: the Schedule (Today / Week / List in ?view=, with what needs attention and the follow-up
+// tasks). Services, Team (staff and hours, holidays, locations) and Booking settings (booking pages, messages
+// and reminders, leads) open from the header's "..." menu as ?tab= panels with a way back to the schedule, so
+// ?tab= links keep working. The booking sheet opens from ?id=<id> (staff
 // notifications, payments and contact cards link there). Old ?tab= values (tasks, staff, locations,
 // exceptions, pages) are replaced by their new tab and scrolled to their section.
 // Every member can read; agents and above book and change appointments (appointments.manage); admins and
@@ -11,14 +12,13 @@
 
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { Clock, Link2 } from 'lucide-react';
+import { ArrowLeft, Clock, Settings2, Users } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
 import { InlineError } from '@/components/ui/inline-error';
 import { PageHeader } from '@/components/ui/page-header';
 import { PageLoading } from '@/components/ui/page-loading';
-import { SegmentedControl } from '@/components/ui/segmented-control';
 import { FeatureLocked } from '@/components/billing/feature-locked';
 import { AppointmentSheet } from '@/components/appointments/appointment-sheet';
 import { BookingPagesPanel } from '@/components/appointments/booking-pages-panel';
@@ -33,11 +33,14 @@ import { StaffPanel } from '@/components/appointments/staff-panel';
 import { GoogleCalendarCard } from '@/components/pipelines/preview/sales-preview';
 import { TasksPanel } from '@/components/appointments/tasks-panel';
 import {
-  abilitiesFor, APPOINTMENT_SCREEN_TABS, parseView, resolveTab, useAppointmentConfig,
+  abilitiesFor, parseView, resolveTab, useAppointmentConfig,
   type AppointmentScreenTab, type ScheduleViewName,
 } from '@/components/appointments/shared';
 import { useAuth } from '@/hooks/use-auth';
 import { planAllows, usePlan } from '@/lib/billing/client';
+
+/** The heading over each panel that opens from the "..." menu. */
+const PANEL_TITLE = { services: 'tabs.services', team: 'tabs.team', settings: 'screen.bookingSettings' } as const satisfies Record<Exclude<AppointmentScreenTab, 'schedule'>, string>;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -123,8 +126,9 @@ function AppointmentsContent() {
           ? <Button type="button" onClick={newBooking}>{t('screen.newBooking')}</Button>
           : undefined}
         moreActions={config.state === 'ready' ? [
-          { label: t('screen.bookingLink'), icon: Link2, onSelect: () => navigate({ tab: 'settings' }) },
           { label: t('tabs.services'), icon: Clock, onSelect: () => navigate({ tab: 'services' }) },
+          { label: t('tabs.team'), icon: Users, onSelect: () => navigate({ tab: 'team' }) },
+          { label: t('screen.bookingSettings'), icon: Settings2, onSelect: () => navigate({ tab: 'settings' }) },
         ] : undefined}
       />
 
@@ -137,9 +141,17 @@ function AppointmentsContent() {
         <>
           {!abilities.manage && <p className="text-footnote text-muted-foreground">{t('readOnly')}</p>}
           <div className="space-y-2">
-            <SegmentedControl<AppointmentScreenTab> aria-label={t('title')} value={tab} onValueChange={(v) => navigate({ tab: v })}
-              options={APPOINTMENT_SCREEN_TABS.map((key) => ({ value: key, label: t(`tabs.${key}`) }))} />
-            {tab === 'schedule' && <div className="space-y-8 pt-4">
+            {/* Services, Team and Booking settings open from "..."; each shows its name and the way back. */}
+            {tab !== 'schedule' && (
+              <div className="flex flex-col items-start gap-1">
+                <Button type="button" variant="ghost" size="sm" className="-ml-2" onClick={() => navigate({ tab: 'schedule' })}>
+                  <ArrowLeft className="size-4" aria-hidden />
+                  {t('screen.backToSchedule')}
+                </Button>
+                <h2 className="text-title-2 font-semibold">{t(PANEL_TITLE[tab])}</h2>
+              </div>
+            )}
+            {tab === 'schedule' && <div className="space-y-8">
               <ScheduleView config={config.config} abilities={abilities} refreshKey={refreshKey}
                 view={view} onViewChange={(v) => navigate({ view: v })} onChanged={changed}
                 onOpen={(id) => navigate({ id })} onNew={newBooking}
