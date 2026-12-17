@@ -49,7 +49,7 @@ export const HI_KEEP_ENGLISH = [
   'AiStudio.editor.sentence.name', 'AiStudio.editor.sentence.instructions', 'AgentSetup.business.types',
   // Store: printed order documents (legally required fields), customer emails and messages, payment link text
   'Commerce.documents.print', 'ShopMarketing', 'Storefront.payment', 'Commerce.orderEdit',
-  'ShopPublic.stockAlert.intro', 'ShopPublic.stockAlert.ack', 'ShopPublic.stockAlert.back', 'ShopPublic.whatsapp', 'ShopPublic.priceDrop',
+  'ShopPublic.stockAlert.intro', 'ShopPublic.stockAlert.ack', 'ShopPublic.stockAlert.back', 'ShopPublic.whatsapp', 'ShopPublic.priceDrop', 'ShopPublic.browseReminder',
   // Prefilled and sent with a payment link, and the suggested STOP and START replies (saved as the workspace's own)
   'Inbox.sendPaymentLink.defaultMessage',
   'SettingsRedesign.consentKeywords.suggestedOptOut', 'SettingsRedesign.consentKeywords.suggestedOptIn',

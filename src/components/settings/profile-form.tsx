@@ -13,6 +13,7 @@ import { PasswordInput } from '@/components/ui/password-input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { GroupedListRow } from '@/components/ui/grouped-list';
+import { EmailCodeButton } from './email-code-button';
 import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsRow, SettingsSwitchRow } from './settings-row';
 import { useLocale, useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
@@ -401,6 +402,7 @@ export function ProfileForm() {
                   onChange={(e) => setMfaCode(e.target.value)}
                   disabled={saving}
                 />
+                <EmailCodeButton />
               </SettingsRow>
             </>
           )}

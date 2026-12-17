@@ -47,7 +47,10 @@
       }
     },
     "continueTo": "Connectez-vous pour accéder à <b>{slug}</b>",
-    "deviceApprovalRequired": "Cet espace de travail approuve les nouveaux appareils. Ouvrez le lien que nous vous avons envoyé par e-mail, puis reconnectez-vous ici. Le lien fonctionne pendant 10 minutes."
+    "deviceApprovalRequired": "Cet espace de travail approuve les nouveaux appareils. Ouvrez le lien que nous vous avons envoyé par e-mail, puis reconnectez-vous ici. Le lien fonctionne pendant 10 minutes.",
+    "emailCodeSent": "Nous vous avons envoyé un code à six chiffres par e-mail. Il fonctionne pendant 10 minutes. Vous pouvez aussi utiliser un code de récupération.",
+    "emailCodeNotSent": "Nous n’avons pas pu vous envoyer de code. Attendez une minute et demandez-en un nouveau, ou utilisez un code de récupération.",
+    "sendNewCode": "Envoyer un nouveau code"
   },
   "Sidebar": {
     "availability": {
@@ -1909,7 +1912,8 @@
         "shop_orders": "Commandes en boutique",
         "shop_spend": "Dépenses en boutique",
         "shop_order_date": "Date de commande en boutique",
-        "shop_bought": "Achat en boutique"
+        "shop_bought": "Achat en boutique",
+        "shop_rfm": "Meilleurs clients"
       },
       "ops": {
         "has_any": "a l’un de",
@@ -1984,7 +1988,36 @@
       "shopProductOne": "un produit",
       "shopCategoryOne": "une catégorie",
       "olderProduct": "Un autre produit",
-      "olderCategory": "Une autre catégorie"
+      "olderCategory": "Une autre catégorie",
+      "rfm": {
+        "title": "Meilleurs clients",
+        "updated": "Mis à jour le {date}",
+        "fixedMode": "Moins de 50 acheteurs : seuils fixes",
+        "notYet": "Les groupes sont calculés pendant la nuit",
+        "sendable": "{count, number} peuvent recevoir du marketing",
+        "overlapNote": "Aussi comptés dans d’autres groupes",
+        "createSegment": "Créer un segment",
+        "groups": {
+          "champions": "Champions",
+          "loyal": "Fidèles",
+          "new": "Nouveaux",
+          "promising": "Prometteurs",
+          "at_risk": "À risque",
+          "cant_lose": "À ne pas perdre",
+          "lost": "Perdus",
+          "big_spenders": "Gros acheteurs"
+        },
+        "ideas": {
+          "champions": "Ils achètent souvent et récemment. Remerciez-les et montrez-leur les nouveautés en premier.",
+          "loyal": "Ils reviennent régulièrement. Offrez une récompense ou demandez un avis.",
+          "new": "Ils viennent de passer leur première commande. Souhaitez-leur la bienvenue et suggérez un complément.",
+          "promising": "Ils ont acheté il y a peu. Une petite offre peut amener la prochaine commande.",
+          "at_risk": "Ils achetaient plus d’une fois mais se font discrets. Rappelez-leur ce qu’ils aimaient.",
+          "cant_lose": "Ils achetaient très souvent et ont arrêté. Écrivez-leur personnellement avec une offre forte.",
+          "lost": "Ils ont acheté une fois, il y a longtemps. Essayez une offre de retour, puis n’insistez pas.",
+          "big_spenders": "Ce sont ceux qui dépensent le plus. Proposez un accès anticipé ou une gamme premium plutôt qu’une remise."
+        }
+      }
     },
     "identity": {
       "title": "Identités de canal",
@@ -2676,6 +2709,39 @@
         "revokeFailed": "Impossible de déconnecter cette session. Réessayez.",
         "signOut": "Déconnecter",
         "signOutNamed": "Déconnecter {name}"
+      },
+      "manageTwoStep": "Gérer la vérification en deux étapes et les codes de récupération",
+      "teamTwoStep": {
+        "title": "Connexion en deux étapes pour l’équipe",
+        "require": "Exiger la connexion en deux étapes pour tous",
+        "description": "Chacun a besoin d’une deuxième étape pour se connecter : une application d’authentification ou un code par e-mail. Il y a 7 jours pour la configurer. Ensuite, seule la page de configuration s’ouvre jusqu’à ce que ce soit fait.",
+        "readOnly": "Seul le propriétaire peut modifier ce réglage.",
+        "graceUntil": "Chacun a jusqu’au {date} pour la configurer.",
+        "inForceSince": "En vigueur depuis le {date}.",
+        "appOnly": "Application d’authentification uniquement",
+        "appOnlyHint": "Les codes par e-mail ne comptent pas : ceux qui les utilisent doivent passer à une application. L’activer pendant les 7 premiers jours relance 7 jours.",
+        "enrolFirst": "Configurez d’abord votre propre connexion en deux étapes, d’une façon que cette règle accepte.",
+        "setUp": "La configurer",
+        "codeLabel": "Votre code d’authentification, reçu par e-mail ou de récupération",
+        "confirm": "Confirmer",
+        "cancel": "Annuler",
+        "codeInvalid": "Ce code est incorrect ou déjà utilisé.",
+        "tooMany": "Trop de tentatives. Attendez quelques minutes et réessayez.",
+        "saved": "Enregistré.",
+        "failed": "Impossible d’enregistrer. Réessayez.",
+        "methodApp": "Application d’authentification",
+        "methodEmail": "Codes par e-mail",
+        "methodNone": "Non configurée"
+      },
+      "emailCode": {
+        "send": "M’envoyer un code par e-mail",
+        "sent": "Nous vous avons envoyé un code par e-mail. Il fonctionne pendant 10 minutes.",
+        "failed": "Impossible d’envoyer le code. Attendez une minute et réessayez."
+      },
+      "twoStepDue": {
+        "banner": "Votre espace de travail exige la connexion en deux étapes. Configurez-la avant le {date}. Vous serez alors déconnecté.",
+        "setUp": "Configurer",
+        "later": "Plus tard"
       }
     },
     "browserNotifications": {
@@ -3615,7 +3681,9 @@
     "openNamed": "Ouvrir {name}",
     "opening": "Ouverture…",
     "settings": "Paramètres de l’espace de travail",
-    "deviceApprovalRequired": "Cet espace de travail approuve les nouveaux appareils. Ouvrez le lien que nous vous avons envoyé par e-mail, puis réessayez. Si aucun e-mail n’arrive, déconnectez-vous puis reconnectez-vous sur cet appareil."
+    "deviceApprovalRequired": "Cet espace de travail approuve les nouveaux appareils. Ouvrez le lien que nous vous avons envoyé par e-mail, puis réessayez. Si aucun e-mail n’arrive, déconnectez-vous puis reconnectez-vous sur cet appareil.",
+    "mfaEnrollmentRequired": "Cet espace de travail exige la connexion en deux étapes. Configurez-la, puis changez d’espace.",
+    "setUpTwoStep": "Configurer"
   },
   "WorkspaceLink": {
     "checking": "Ouverture de votre espace de travail…",
@@ -3846,6 +3914,45 @@
     "newDeviceBody": "Une connexion à votre compte Bodhinox a eu lieu depuis un nouvel appareil.\nAppareil: {device}\nHeure: {time}\nAdresse IP: {ip}\nPays: {country}\nEspace de travail: {workspace}\nSi c’était vous, vous n’avez rien à faire.\nSinon, ouvrez ce lien dans les 24 heures pour vous déconnecter partout et choisir un nouveau mot de passe : {blockLink}",
     "approveDeviceSubject": "Approuvez un nouvel appareil pour Bodhinox",
     "approveDeviceBody": "Quelqu’un s’est connecté à votre compte Bodhinox avec le bon mot de passe depuis un nouvel appareil. Cet espace de travail vous demande de l’approuver d’abord.\nAppareil: {device}\nHeure: {time}\nAdresse IP: {ip}\nPays: {country}\nEspace de travail: {workspace}\nSi c’était vous, approuvez l’appareil dans les 10 minutes, puis reconnectez-vous : {approveLink}\nSinon, ouvrez ce lien pour vous déconnecter partout et choisir un nouveau mot de passe : {blockLink}",
-    "unknownDetail": "Inconnu"
+    "unknownDetail": "Inconnu",
+    "mfaCodeSubject": "Votre code de connexion Bodhinox",
+    "mfaCodeBody": "Votre code de connexion Bodhinox est {code}.\nIl fonctionne une seule fois, pendant 10 minutes. Ne le communiquez à personne, pas même à notre équipe.\nSi vous ne l’avez pas demandé, quelqu’un connaît peut-être votre mot de passe : changez-le maintenant."
+  },
+  "MfaPage": {
+    "title": "Sécurité du compte",
+    "status": "Authentification multifacteur :",
+    "statusLoading": "Chargement",
+    "statusOn": "Activée",
+    "statusOff": "Désactivée",
+    "statusEmail": "Activée (codes par e-mail)",
+    "required": "Votre espace de travail exige la connexion en deux étapes. Configurez-la pour continuer.",
+    "requiredApp": "Votre espace de travail exige une application d’authentification. Passez à une application pour continuer.",
+    "loadFailed": "Impossible de charger vos paramètres de sécurité",
+    "requestFailed": "La requête a échoué",
+    "addSecret": "Ajoutez ce secret à votre application d’authentification, puis saisissez son code à six chiffres.",
+    "secretTitle": "Secret de configuration de l’application",
+    "googleHint": "Votre compte se connecte avec Google : votre connexion Google des 10 dernières minutes confirme cette configuration.",
+    "googleAgain": "Se reconnecter avec Google",
+    "recoveryIntro": "Conservez ces codes de récupération dans un endroit privé. Chacun fonctionne une fois. Ils ne s’affichent qu’ici.",
+    "recoverySaved": "J’ai enregistré mes codes de récupération",
+    "currentPassword": "Mot de passe actuel",
+    "codeApp": "Code à six chiffres de l’application",
+    "codeEmail": "Code à six chiffres reçu par e-mail",
+    "codeAppOrRecovery": "Code d’authentification ou de récupération",
+    "codeEmailOrRecovery": "Code reçu par e-mail ou code de récupération",
+    "setUpApp": "Configurer l’application d’authentification",
+    "setUpEmail": "Utiliser des codes par e-mail",
+    "emailWeaker": "Les codes par e-mail sont moins sûrs qu’une application d’authentification : toute personne qui peut ouvrir votre boîte mail peut les lire.",
+    "codeSent": "Nous vous avons envoyé un code à six chiffres par e-mail. Il fonctionne pendant 10 minutes.",
+    "codeNotSent": "Nous n’avons pas pu vous envoyer de code. Attendez une minute, puis demandez-en un nouveau.",
+    "verify": "Vérifier et activer",
+    "sendNewCode": "Envoyer un nouveau code",
+    "emailMeACode": "M’envoyer un code par e-mail",
+    "switchToApp": "Passer à une application d’authentification",
+    "disable": "Désactiver l’authentification et fermer toutes les sessions",
+    "signOut": "Se déconnecter",
+    "signOutAll": "Déconnecter tous les appareils",
+    "continue": "Continuer",
+    "backToSettings": "Retour aux paramètres"
   }
 }

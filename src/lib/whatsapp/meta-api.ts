@@ -24,6 +24,8 @@ const ti = getT('Validation.interactive')
 
 export interface MetaSendResult {
   messageId: string
+  /** Set when the message went out through the Marketing Messages endpoint (v1.4-e). */
+  route?: 'marketing_api'
 }
 
 export interface MetaPhoneInfo {
@@ -701,6 +703,11 @@ export interface SendTemplateMessageArgs {
   messageParams?: SendTimeParams
   /** Meta's message_id of the message being replied to. */
   contextMessageId?: string
+  /**
+   * Send through Meta's Marketing Messages endpoint instead of `/messages` (marketing templates only).
+   * Set only by marketing-route.ts, which decides when; Meta falls back to normal delivery itself.
+   */
+  marketing?: { activitySharing: boolean }
 }
 
 /**
@@ -727,8 +734,9 @@ export async function sendTemplateMessage(
     template,
     messageParams,
     contextMessageId,
+    marketing,
   } = args
-  const url = `${META_API_BASE}/${phoneNumberId}/messages`
+  const url = `${META_API_BASE}/${phoneNumberId}/${marketing ? 'marketing_messages' : 'messages'}`
 
   const templatePayload: Record<string, unknown> = {
     name: templateName,
@@ -766,6 +774,10 @@ export async function sendTemplateMessage(
   if (contextMessageId) {
     body.context = { message_id: contextMessageId }
   }
+  if (marketing) {
+    body.product_policy = 'CLOUD_API_FALLBACK'
+    body.message_activity_sharing = marketing.activitySharing
+  }
 
   const response = await fetch(url, {
     signal: AbortSignal.timeout(15_000),
@@ -780,7 +792,7 @@ export async function sendTemplateMessage(
     await throwSendError(phoneNumberId, response, `Meta API error: ${response.status}`)
   }
   const data = await response.json()
-  return { messageId: data.messages[0].id }
+  return { messageId: data.messages[0].id, ...(marketing ? { route: 'marketing_api' as const } : {}) }
 }
 
 // ============================================================

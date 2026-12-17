@@ -6,6 +6,7 @@
  */
 import { useCallback, useState } from "react";
 import type { MarketingSettings } from "@/lib/commerce/marketing-settings";
+import { BrowseReminderCard } from "./browse-reminder-card";
 import { CartSeriesCard } from "./cart-series-card";
 import { EmailCampaignsCard } from "./email-campaigns-card";
 import { LinkPageCard } from "./link-page-card";
@@ -21,6 +22,7 @@ export function MarketingPanel({ canEdit, currency }: { canEdit: boolean; curren
     <>
       <MarketingSettingsCard canEdit={canEdit} currency={currency} onChanged={onChanged} />
       <CartSeriesCard canEdit={canEdit} />
+      <BrowseReminderCard canEdit={canEdit} />
       <EmailCampaignsCard canEdit={canEdit} connected={connected} />
       <ReferralsCard canEdit={canEdit} refreshKey={version} />
       <LinkPageCard canEdit={canEdit} />

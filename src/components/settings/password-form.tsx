@@ -13,6 +13,7 @@ import { PasswordRequirements } from '@/components/auth/password-requirements';
 import { MIN_PASSWORD_LENGTH, meetsPasswordRequirements } from '@/lib/auth/password-policy';
 import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
+import { EmailCodeButton } from './email-code-button';
 import { SettingsGroup, SettingsRow } from './settings-row';
 
 const MIN_PASSWORD = MIN_PASSWORD_LENGTH;
@@ -101,6 +102,7 @@ export function PasswordForm() {
         </SettingsRow>
         <SettingsRow label="Authenticator or recovery code (if enabled)" htmlFor="password-mfa">
           <Input id="password-mfa" value={mfaCode} onChange={event => setMfaCode(event.target.value)} autoComplete="one-time-code" disabled={saving} />
+          <EmailCodeButton />
         </SettingsRow>
         <SettingsRow label={t('newPassword')} htmlFor="new-password">
           <PasswordInput

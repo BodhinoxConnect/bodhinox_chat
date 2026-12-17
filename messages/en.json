@@ -47,7 +47,10 @@
       }
     },
     "continueTo": "Sign in to continue to <b>{slug}</b>",
-    "deviceApprovalRequired": "This workspace approves new devices. Open the link we emailed you, then sign in again here. The link works for 10 minutes."
+    "deviceApprovalRequired": "This workspace approves new devices. Open the link we emailed you, then sign in again here. The link works for 10 minutes.",
+    "emailCodeSent": "We emailed you a six-digit code. It works for 10 minutes. You can also use a recovery code.",
+    "emailCodeNotSent": "We couldn’t email you a code. Wait a minute and send a new one, or use a recovery code.",
+    "sendNewCode": "Send a new code"
   },
   "Sidebar": {
     "availability": {
@@ -1909,7 +1912,8 @@
         "shop_orders": "Shop orders",
         "shop_spend": "Shop spend",
         "shop_order_date": "Shop order date",
-        "shop_bought": "Shop purchase"
+        "shop_bought": "Shop purchase",
+        "shop_rfm": "Best customers"
       },
       "ops": {
         "has_any": "has any of",
@@ -1984,7 +1988,36 @@
       "shopProductOne": "a product",
       "shopCategoryOne": "a category",
       "olderProduct": "Another product",
-      "olderCategory": "Another category"
+      "olderCategory": "Another category",
+      "rfm": {
+        "title": "Best customers",
+        "updated": "Updated {date}",
+        "fixedMode": "Fewer than 50 buyers: fixed thresholds",
+        "notYet": "Groups are calculated overnight",
+        "sendable": "{count, number} can receive marketing",
+        "overlapNote": "Also counted in other groups",
+        "createSegment": "Create segment",
+        "groups": {
+          "champions": "Champions",
+          "loyal": "Loyal",
+          "new": "New",
+          "promising": "Promising",
+          "at_risk": "At risk",
+          "cant_lose": "Can't lose",
+          "lost": "Lost",
+          "big_spenders": "Big spenders"
+        },
+        "ideas": {
+          "champions": "They buy often and bought recently. Thank them and show new arrivals first.",
+          "loyal": "They come back regularly. Offer a reward or ask for a review.",
+          "new": "They just placed their first order. Welcome them and suggest what goes with it.",
+          "promising": "They bought not long ago. A small offer can bring the next order.",
+          "at_risk": "They used to buy more than once but have gone quiet. Remind them what they liked.",
+          "cant_lose": "They bought very often and stopped. Write to them personally with a strong offer.",
+          "lost": "They bought once, long ago. Try one win-back offer, then leave them in peace.",
+          "big_spenders": "They spend the most. Offer early access or a premium range instead of a discount."
+        }
+      }
     },
     "identity": {
       "title": "Channel identities",
@@ -2785,7 +2818,9 @@
         "template_changed": "Not sent: this template changed during review, or its offer has ended, so the campaign no longer matches it. Duplicate the campaign to send it with the template as it is now."
       },
       "failedTagNote": "Failed contacts get the tag {name}",
-      "failedTagNoteInvalidOnly": "Contacts who cannot receive WhatsApp messages get the tag {name}"
+      "failedTagNoteInvalidOnly": "Contacts who cannot receive WhatsApp messages get the tag {name}",
+      "optimisedDelivery": "Optimised delivery",
+      "optimisedDeliveryHint": "At least one message of this campaign was sent through Meta's optimised marketing delivery."
     },
     "new": {
       "title": "New Broadcast",
@@ -6224,6 +6259,39 @@
         "revokeFailed": "Couldn’t sign out that session. Try again.",
         "signOut": "Sign out",
         "signOutNamed": "Sign out {name}"
+      },
+      "manageTwoStep": "Manage two-step verification and recovery codes",
+      "teamTwoStep": {
+        "title": "Two-step login for the team",
+        "require": "Require two-step login for everyone",
+        "description": "Everyone needs a second step to sign in: an authenticator app or a code by email. People get 7 days to set it up. After that, they can only open the setup page until it’s done.",
+        "readOnly": "Only the owner can change this.",
+        "graceUntil": "Everyone has until {date} to set it up.",
+        "inForceSince": "In force since {date}.",
+        "appOnly": "Authenticator app only",
+        "appOnlyHint": "Codes by email don’t count: people who use them must switch to an app. Turning this on during the first 7 days starts a new 7 days.",
+        "enrolFirst": "Set up two-step login for yourself first, in a way this rule accepts.",
+        "setUp": "Set it up",
+        "codeLabel": "Your authenticator, emailed or recovery code",
+        "confirm": "Confirm",
+        "cancel": "Cancel",
+        "codeInvalid": "That code is wrong or already used.",
+        "tooMany": "Too many tries. Wait a few minutes and try again.",
+        "saved": "Saved.",
+        "failed": "Couldn’t save this. Try again.",
+        "methodApp": "Authenticator app",
+        "methodEmail": "Email codes",
+        "methodNone": "Not set up"
+      },
+      "emailCode": {
+        "send": "Email me a code",
+        "sent": "We emailed you a code. It works for 10 minutes.",
+        "failed": "Couldn’t email a code. Wait a minute and try again."
+      },
+      "twoStepDue": {
+        "banner": "Your workspace requires two-step login. Set it up by {date}. You’ll be signed out then.",
+        "setUp": "Set up",
+        "later": "Later"
       }
     },
     "browserNotifications": {
@@ -7831,7 +7899,9 @@
     "newDeviceBody": "Your Bodhinox account was signed in to on a new device.\nDevice: {device}\nTime: {time}\nIP address: {ip}\nCountry: {country}\nWorkspace: {workspace}\nIf this was you, there is nothing to do.\nIf it wasn’t you, open this link within 24 hours to sign out everywhere and choose a new password: {blockLink}",
     "approveDeviceSubject": "Approve a new device for Bodhinox",
     "approveDeviceBody": "Someone signed in to your Bodhinox account with the right password on a new device. This workspace needs you to approve it first.\nDevice: {device}\nTime: {time}\nIP address: {ip}\nCountry: {country}\nWorkspace: {workspace}\nIf this was you, approve the device within 10 minutes, then sign in again: {approveLink}\nIf it wasn’t you, open this link to sign out everywhere and choose a new password: {blockLink}",
-    "unknownDetail": "Unknown"
+    "unknownDetail": "Unknown",
+    "mfaCodeSubject": "Your Bodhinox sign-in code",
+    "mfaCodeBody": "Your Bodhinox sign-in code is {code}.\nIt works once, for 10 minutes. Never share it with anyone, not even our team.\nIf you didn’t ask for it, someone may know your password: change it now."
   },
   "Notifications": {
     "unreadCount": "{count} unread",
@@ -11401,6 +11471,26 @@
         "checkFailed": "Could not reach Meta to check this number. Try again in a minute.",
         "invalid": "Choose whether calling is on or off."
       }
+    },
+    "marketingRoute": {
+      "title": "Optimised marketing delivery",
+      "description": "Send marketing templates from campaigns, automations and flows through Meta's Marketing Messages service, which chooses how to deliver them.",
+      "activitySharing": "Share message activity with Meta",
+      "activitySharingHelp": "When this is on, delivered, read and click events of these messages are shared with Meta to improve delivery. When it is off, they are not shared, even if your WhatsApp account shares them by default.",
+      "status": {
+        "onboarded": "Your WhatsApp account is ready for optimised delivery.",
+        "eligible": "To use it, accept the Marketing Messages terms in WhatsApp Manager > Overview, then press Check. Until then messages use normal delivery.",
+        "unknown": "Meta has not confirmed yet whether this number can use it. Until then messages use normal delivery.",
+        "refused": "Paused: Meta refused optimised delivery. Messages use normal delivery for 24 hours. To try sooner, turn it off and on again."
+      },
+      "check": "Check",
+      "checked": "Status updated",
+      "saved": "Marketing delivery settings updated",
+      "saveFailed": "Could not update the marketing delivery settings.",
+      "errors": {
+        "invalid": "Choose whether the setting is on or off.",
+        "checkFailed": "Meta did not answer with a status for this number. Try again in a minute."
+      }
     }
   },
   "Commerce": {
@@ -11569,7 +11659,11 @@
         "provider_rejected": "WhatsApp rejected the message.",
         "outcome_unknown": "We could not confirm whether the message was sent. Check the chat before sending again.",
         "store_disconnected": "The store was disconnected, so the message was not sent.",
-        "customer_redacted": "The customer asked the store to erase their data, so the message was not sent."
+        "customer_redacted": "The customer asked the store to erase their data, so the message was not sent.",
+        "cart_emptied": "The customer emptied the cart, so no reminder was sent.",
+        "newer_cart": "The customer started a newer cart, so this reminder was not sent.",
+        "cart_limit": "This customer already had several carts today, so no reminder was sent for this one.",
+        "disabled": "This feature is turned off, so the message was not sent."
       }
     },
     "orders": {
@@ -13279,6 +13373,28 @@
             "templateHasCode": "This template uses '{{'3'}}' or '{{'4'}}'. Add a discount code to the reminder, or choose a template without them.",
             "invalid": "Check the reminders: each needs a template, and the hours and discount must be in range."
           }
+        },
+        "browseReminder": {
+          "title": "Browse reminders",
+          "help": "Send one message to a buyer who is signed in on your shop, looked at products and added nothing to the cart.",
+          "enabled": "Send browse reminders",
+          "wait": "Wait after the last view (minutes, {min} to {max})",
+          "template": "Marketing template",
+          "noTemplate": "No template",
+          "noTemplateWarning": "Without a template, only buyers who wrote to you in the last 24 hours get a reminder.",
+          "templateNotUsable": "The saved template is not approved by WhatsApp, so only buyers who wrote to you in the last 24 hours get a reminder.",
+          "variablesHelp": "Template variables: '{{'1'}}' customer name, '{{'2'}}' product, '{{'3'}}' product link. Inside the 24-hour window a plain text with the link is sent instead.",
+          "rules": "Only buyers who agreed to receive offers get one, at most one in 7 days, and none if they have a cart, ordered, or an agent has taken over the chat.",
+          "save": "Save",
+          "saved": "Browse reminders saved",
+          "statsSent": "Last 30 days: {count} sent",
+          "statsNotSent": "{count} not sent",
+          "statsReview": "{count} need review",
+          "errors": {
+            "template": "Choose a marketing template that exists in this workspace.",
+            "variables": "The template may use only '{{'1'}}', '{{'2'}}' and '{{'3'}}'.",
+            "invalid": "Check the settings: the wait must be a whole number in range."
+          }
         }
       },
       "states": "States",
@@ -14698,7 +14814,14 @@
         "store_limit": "You have reached the limit of connected stores."
       },
       "ordersSaved": "New orders from this store appear on the Orders page. They are read-only there.",
-      "ordersLink": "View orders"
+      "ordersLink": "View orders",
+      "pluginTitle": "WordPress plugin",
+      "pluginDesc": "The plugin sets up the order webhooks, adds a WhatsApp box to the checkout and tells Bodhinox when a cart is left behind.",
+      "pluginDownload": "Download plugin",
+      "pluginStep1": "In WordPress, open Plugins → Add New → Upload Plugin, choose the file and activate it.",
+      "pluginStep2": "Open WooCommerce → Bodhinox Connect and paste this store's delivery URL and secret. If you added the webhooks by hand, delete them.",
+      "pluginStep3": "Press Test connection.",
+      "cartNote": "Only shoppers who tick the WhatsApp box get a cart reminder. An order, an emptied cart or an unticked box stops it. Set it up below under Checkout abandoned."
     },
     "commerceRules": {
       "loadFailed": "Could not load the order messages",
@@ -14734,7 +14857,9 @@
         "item_count": "Number of items",
         "payment_method": "Payment method",
         "payment_url": "Payment link",
-        "store_url": "Store URL"
+        "store_url": "Store URL",
+        "checkout_url": "Checkout link",
+        "first_item": "First product"
       },
       "errors": {
         "source_invalid": "Unknown store type.",
@@ -14743,7 +14868,8 @@
         "language_invalid": "The template language is not valid.",
         "number_invalid": "Choose one of your WhatsApp numbers.",
         "delay_invalid": "The delay must be between 0 and 10080 minutes (7 days).",
-        "variables_invalid": "Map each variable to an order field."
+        "variables_invalid": "Map each variable to an order field.",
+        "delay_too_short": "Wait at least 15 minutes, so shoppers still checking out are not messaged."
       },
       "on": "On",
       "off": "Off",
@@ -14785,6 +14911,33 @@
         "no_refresh_token": "Google did not grant lasting access. Remove the app in your Google account and connect again.",
         "no_email": "Google did not share a verified email for this account.",
         "provider_unreachable": "Google could not be reached. Try again shortly."
+      }
+    },
+    "commerceFollowups": {
+      "title": "More reminders for abandoned checkouts",
+      "description": "Up to two more reminders after the first. An order, an opt-out or a team member taking over the chat stops them.",
+      "step": "Reminder {number}",
+      "add": "Add a reminder",
+      "none": "No more reminders",
+      "remove": "Remove",
+      "template": "Template",
+      "chooseTemplate": "Choose a template",
+      "delayHours": "Hours after the reminder before it (1 to 168)",
+      "afterPrevious": "{hours, plural, one {# hour after the one before} other {# hours after the one before}}",
+      "variables": "Template variables",
+      "noValue": "No value (shows -)",
+      "save": "Save",
+      "saved": "Reminders saved",
+      "saveFailed": "Could not save the reminders",
+      "loadFailed": "Could not load the reminders",
+      "needsRule": "Set up the Checkout abandoned message first.",
+      "errors": {
+        "steps_invalid": "You can add up to two more reminders.",
+        "template_invalid": "Choose an approved template.",
+        "language_invalid": "The template language is not valid.",
+        "delay_invalid": "The wait must be between 1 and 168 hours.",
+        "variables_invalid": "Map each variable to a field.",
+        "rule_missing": "Set up the Checkout abandoned message first."
       }
     }
   },
@@ -19042,7 +19195,22 @@
         },
         "never": "Never",
         "someChannels": "Some channels",
-        "allChannels": "All channels"
+        "allChannels": "All channels",
+        "resetTwoStep": {
+          "button": "Reset two-step login",
+          "buttonNamed": "Reset two-step login for {name}",
+          "title": "Reset two-step login for {name}?",
+          "body": "Use this only when the person lost their authenticator or mailbox and you checked who they are. It removes their two-step login and recovery codes and signs them out everywhere. The workspace sees it in its audit log.",
+          "reason": "Reason (at least 10 characters)",
+          "cancel": "Cancel",
+          "done": "Two-step login was reset. They are signed out everywhere.",
+          "none": "This person has no two-step login. Nothing changed.",
+          "errors": {
+            "invalid": "Give a reason of 10 to 500 characters.",
+            "not_member": "This person is no longer in the workspace.",
+            "rate_limited": "Too many tries. Wait a minute and try again."
+          }
+        }
       },
       "expiredEnded": "The previous override ended on {date}. It no longer applies; the workspace follows its plan. Choose features or limits below to set a new one.",
       "ended": "ended",
@@ -23525,7 +23693,10 @@
       "note": "Opens WhatsApp with \"Subscribe\" typed in. Send it to join."
     },
     "bestSellers": "Best sellers",
-    "recentlyViewed": "Recently viewed"
+    "recentlyViewed": "Recently viewed",
+    "browseReminder": {
+      "text": "Still interested in {product}? You can find it here:"
+    }
   },
   "ShopMarketing": {
     "email": {
@@ -23685,7 +23856,9 @@
     "openNamed": "Open {name}",
     "opening": "Opening…",
     "settings": "Workspace settings",
-    "deviceApprovalRequired": "This workspace approves new devices. Open the link we emailed you, then try again. If no email arrives, sign out and sign in again on this device."
+    "deviceApprovalRequired": "This workspace approves new devices. Open the link we emailed you, then try again. If no email arrives, sign out and sign in again on this device.",
+    "mfaEnrollmentRequired": "This workspace requires two-step login. Set it up, then switch.",
+    "setUpTwoStep": "Set up"
   },
   "WorkspaceLink": {
     "checking": "Opening your workspace…",
@@ -25374,5 +25547,42 @@
     "backToSignIn": "Back to sign in",
     "rateLimited": "Too many attempts. Try again later.",
     "failed": "That didn’t work. Try again."
+  },
+  "MfaPage": {
+    "title": "Account security",
+    "status": "Multi-factor authentication:",
+    "statusLoading": "Loading",
+    "statusOn": "Enabled",
+    "statusOff": "Disabled",
+    "statusEmail": "Enabled (codes by email)",
+    "required": "Your workspace requires two-step login. Set it up to continue.",
+    "requiredApp": "Your workspace requires an authenticator app. Switch to one to continue.",
+    "loadFailed": "Unable to load your security settings",
+    "requestFailed": "Request failed",
+    "addSecret": "Add this secret to your authenticator, then enter its six-digit code.",
+    "secretTitle": "Authenticator setup secret",
+    "googleHint": "Your account signs in with Google, so your Google sign-in in the last 10 minutes confirms this setup.",
+    "googleAgain": "Sign in with Google again",
+    "recoveryIntro": "Save these recovery codes somewhere private. Each works once. They will be shown only here.",
+    "recoverySaved": "I saved my recovery codes",
+    "currentPassword": "Current password",
+    "codeApp": "Six-digit authenticator code",
+    "codeEmail": "Six-digit code from the email",
+    "codeAppOrRecovery": "Authenticator or recovery code",
+    "codeEmailOrRecovery": "Emailed code or recovery code",
+    "setUpApp": "Set up authenticator",
+    "setUpEmail": "Use codes by email",
+    "emailWeaker": "Email codes are weaker than an authenticator app: anyone who can open your mailbox can read them.",
+    "codeSent": "We emailed you a six-digit code. It works for 10 minutes.",
+    "codeNotSent": "We couldn’t email you a code. Wait a minute, then ask for a new one.",
+    "verify": "Verify and enable",
+    "sendNewCode": "Send a new code",
+    "emailMeACode": "Email me a code",
+    "switchToApp": "Switch to an authenticator app",
+    "disable": "Disable MFA and sign out all sessions",
+    "signOut": "Sign out",
+    "signOutAll": "Sign out all devices",
+    "continue": "Continue",
+    "backToSettings": "Back to settings"
   }
 }

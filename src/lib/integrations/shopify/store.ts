@@ -1,4 +1,5 @@
 import { requireIntegrationRoom } from '@/lib/billing/limits';
+import { stopSourceFollowupsTx } from '@/lib/commerce/event-followups';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
@@ -106,7 +107,7 @@ export async function loadShopifyToken(accountId: string): Promise<{ shop: strin
 
 /**
  * Marks the store uninstalled and stops its automations: clears the token,
- * switches every Shopify rule off and skips Shopify events still waiting to be
+ * switches every Shopify rule off and skips Shopify events and reminders still waiting to be
  * sent (an event whose outcome is unknown keeps its reconciliation reason).
  * `tx` must be a worker-role tenant transaction. `before` ignores an uninstall
  * reported for an older install (a late redelivery after a reinstall).
@@ -122,5 +123,6 @@ export async function stopShopifyStore(tx: TenantTransaction, accountId: string,
   await tx.$executeRaw`
     UPDATE commerce_events SET status='skipped', reason='store_disconnected'
     WHERE account_id=${accountId}::uuid AND source='shopify' AND status='scheduled' AND reason IS NULL`;
+  await stopSourceFollowupsTx(tx, accountId, 'shopify', 'store_disconnected');
   return true;
 }

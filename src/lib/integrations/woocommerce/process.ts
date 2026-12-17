@@ -8,6 +8,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { emitOrderCreated, emitOrderPaid } from '@/lib/webhooks/commerce-events';
 import { externalOrdersEnabled, mapWooOrder, upsertExternalOrder } from '../external-orders';
+import { wooCartEnabled } from './cart-config';
 import { buildWooCommerceInputs, isWooTopic, parseWooOrder, type WooOrder } from './mapping';
 import { isWellFormedWooSignature, isWooPing, verifyWooSignature } from './signature';
 import { resolveWooStore, wooStoreExists } from './stores';
@@ -100,6 +101,7 @@ export async function processWooWebhook(input: { storeId: string; rawBody: strin
     consentMetaKey: store.consentMetaKey,
     topic,
     order,
+    pluginMeta: wooCartEnabled(),
   });
 
   let outcome: { duplicate: boolean; results: RecordCommerceEventResult[]; saved?: boolean };

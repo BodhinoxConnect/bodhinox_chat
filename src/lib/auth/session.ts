@@ -4,6 +4,7 @@ import { cookieNames, readCookie } from './cookies';
 import { verifyAccessToken } from './jwt';
 import { assertCsrf, assertOrigin } from './csrf';
 import { UnauthorizedError } from './errors';
+import { mfaTeamEnforcementEnabled } from './mfa-config';
 import { isAccountRole, type AccountRole } from './roles';
 import { readCachedSession, sessionCacheKey, writeCachedSession } from './session-cache';
 
@@ -13,6 +14,8 @@ export interface AuthContext {
   role: AccountRole;
   sessionId: string;
   expiresAt: number;
+  /** v1.4-q: may only set up two-step login, which the workspace requires. Only resolveEnrollmentSession returns it. */
+  enrollmentOnly?: true;
   user: {
     id: string;
     email: string;
@@ -29,6 +32,7 @@ type SessionRow = {
   full_name: string;
   expires_at: Date;
   created_at: Date;
+  enrollment_only: boolean;
 };
 /** The CSRF hash read with each resolved session, so assertMutation needs no second query. */
 const csrfHashes = new WeakMap<AuthContext, string>();
@@ -38,9 +42,11 @@ function issue(context: AuthContext, csrfHash: string): AuthContext {
   csrfHashes.set(copy, csrfHash);
   return copy;
 }
-// MFA is optional for every role: a user with a verified factor must pass it at sign-in, nobody is forced to enrol.
+// A user with a verified factor must pass it at sign-in. A session whose workspace requires a factor the user does
+// not have (enrollment_only, v1.4-q) resolves only for the enrolment endpoints, and is never cached.
 async function resolve(
-  request: Request | undefined
+  request: Request | undefined,
+  allowEnrollment: boolean
 ): Promise<AuthContext | null> {
   const cookie = request
     ? readCookie(request, cookieNames().access)
@@ -69,7 +75,7 @@ async function resolve(
   const cached = readCachedSession<AuthContext>(cacheKey);
   if (cached) return issue(cached.value, cached.csrfHash);
   const rows = await getAuthPrisma().$queryRaw<SessionRow[]>`
-    SELECT s.user_id, s.account_id, s.expires_at, s.csrf_hash, u.email, u.full_name, u.created_at, m.role
+    SELECT s.user_id, s.account_id, s.expires_at, s.csrf_hash, s.enrollment_only, u.email, u.full_name, u.created_at, m.role
     FROM auth_sessions s JOIN auth_users u ON u.id=s.user_id
     JOIN account_memberships m ON m.user_id=s.user_id AND m.account_id=s.account_id
     WHERE s.id=${claims.sid}::uuid AND s.user_id=${claims.sub}::uuid AND s.account_id=${claims.tenant_id}::uuid
@@ -77,6 +83,8 @@ async function resolve(
       AND (NOT EXISTS(SELECT 1 FROM auth_mfa_factors f WHERE f.user_id=u.id AND f.verified_at IS NOT NULL) OR s.mfa_verified_at IS NOT NULL)`;
   const row = rows[0];
   if (!row || !isAccountRole(row.role)) return null;
+  const restricted = row.enrollment_only && mfaTeamEnforcementEnabled();
+  if (restricted && !allowEnrollment) return null;
   const context: AuthContext = {
     userId: row.user_id,
     accountId: row.account_id,
@@ -93,6 +101,7 @@ async function resolve(
       created_at: row.created_at.toISOString(),
     },
   };
+  if (restricted) return issue({ ...context, enrollmentOnly: true }, row.csrf_hash);
   writeCachedSession(cacheKey, { value: context, userId: context.userId, accountId: context.accountId,
     sessionId: context.sessionId, csrfHash: row.csrf_hash }, context.expiresAt * 1000);
   return issue(context, row.csrf_hash);
@@ -100,13 +109,13 @@ async function resolve(
 export async function resolveSession(
   request?: Request
 ): Promise<AuthContext | null> {
-  return resolve(request);
+  return resolve(request, false);
 }
 /** Restricted identity for the MFA enrollment endpoints; never use this to authorize CRM data. */
 export async function resolveEnrollmentSession(
   request?: Request
 ): Promise<AuthContext | null> {
-  return resolve(request);
+  return resolve(request, true);
 }
 export async function requireSession(request?: Request): Promise<AuthContext> {
   const context = await resolveSession(request);

@@ -44,7 +44,8 @@ export async function sendOrderConfirmation(input: OrderConfirmationInput): Prom
   const { accountId, conversationId } = input;
   const settings = await loadOrderSettingsForWorker(accountId);
   if (settings.confirmation_mode === 'off') return 'off';
-  if (await botRepliesPaused(accountId, conversationId)) return 'bot_paused';
+  // An order notice still goes to a chat in Spam; a marketing template does not (checked once it is loaded).
+  if (await botRepliesPaused(accountId, conversationId, true)) return 'bot_paused';
 
   const number = await withTenant({ accountId, role: 'owner' }, async (tx) => {
     const conversation = await tx.conversations.findFirst({ where: { account_id: accountId, id: conversationId }, select: { whatsapp_config_id: true, channel: true } });
@@ -72,12 +73,14 @@ export async function sendOrderConfirmation(input: OrderConfirmationInput): Prom
   if (settings.confirmation_mode === 'text') {
     const text = fillOrderPlaceholders(settings.confirmation_text ?? '', values).trim().slice(0, 4096);
     if (!text) return 'template_refused';
-    send = () => engineSendText({ ...common, text });
+    send = () => engineSendText({ ...common, text, orderNotice: true });
   } else {
     const db = createAdminClient({ accountId, role: 'owner' });
     const template = await resolveTemplateRow(db, accountId, settings.template_name ?? '', settings.template_language);
     if (!template.row) return 'template_not_found';
-    const row = template.row as { status?: string | null };
+    const row = template.row as { status?: string | null; category?: string | null };
+    const marketing = (row.category ?? '').toUpperCase() === 'MARKETING';
+    if (marketing && await botRepliesPaused(accountId, conversationId)) return 'bot_paused';
     if ((row.status ?? '').toUpperCase() !== 'APPROVED') return 'template_refused';
     if (templateSendRefusal(template.row, 'automation') || automationTemplateRefusal(template.row)) return 'template_refused';
     try {
@@ -88,6 +91,7 @@ export async function sendOrderConfirmation(input: OrderConfirmationInput): Prom
     send = () => engineSendTemplate({
       ...common, templateName: settings.template_name!, language: template.language,
       params: resolveTemplateVariables(settings.variable_map, values), bodyValuesOnly: true,
+      ...(marketing ? {} : { orderNotice: true as const }),
     });
   }
 

@@ -165,6 +165,28 @@ export function lintMigration(name: string, rawSql: string): string[] {
   return problems;
 }
 
+/**
+ * Tables of earlier releases one migration locks against row writes: two in one transaction can deadlock with a request
+ * that writes them in the other order. VALIDATE CONSTRAINT lets row writes through and does not count, nor does a foreign
+ * key inside CREATE TABLE (keep those to accounts). `created` are the tables this release makes, which nothing uses yet.
+ */
+export function lockedTables(rawSql: string, created: ReadonlySet<string>): string[] {
+  const found = new Set<string>();
+  for (const s of statements(rawSql)) {
+    const add = (pattern: RegExp) => { for (const match of s.matchAll(pattern)) if (!created.has(match[1].toLowerCase())) found.add(match[1].toLowerCase()); };
+    if (/^CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\b/i.test(s)) continue;
+    if (/^ALTER\s+TABLE\b/i.test(s) && !/\bVALIDATE\s+CONSTRAINT\b/i.test(s)) {
+      add(new RegExp(String.raw`\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?${TABLE}`, "gi"));
+      add(new RegExp(String.raw`\bREFERENCES\s+${TABLE}`, "gi"));
+    }
+    for (const [, pattern] of LOCK_HEAVY) add(pattern);
+    add(new RegExp(String.raw`^LOCK\s+(?:TABLE\s+)?${TABLE}`, "gi"));
+  }
+  return [...found].sort();
+}
+/** Migrations from here on lock at most one existing table each. */
+const ONE_TABLE_FROM = "20270221";
+
 export function checksum(sql: string): string {
   return createHash("sha256").update(sql.replace(/\r\n/g, "\n")).digest("hex");
 }
@@ -174,6 +196,20 @@ describe("[OPS-03][OPS-01] migration safety lint", () => {
     expect(linted.length).toBeGreaterThan(0);
     const failures = linted.flatMap((name) => lintMigration(name, read(name)).map((problem) => `${name}: ${problem}`));
     expect(failures).toEqual([]);
+  });
+
+  it("locks at most one existing table per migration from wave 15 on", () => {
+    const recent = names.filter((name) => name >= ONE_TABLE_FROM);
+    // One release's migrations share the date in their names.
+    const created = (date: string) => new Set(recent.filter((name) => name.startsWith(date)).flatMap((name) => statements(read(name))
+      .flatMap((s) => s.match(new RegExp(String.raw`^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?${TABLE}`, "i"))?.[1]?.toLowerCase() ?? [])));
+    expect(recent.map((name) => [name, lockedTables(read(name), created(name.slice(0, 8)))] as const).filter(([, tables]) => tables.length > 1)).toEqual([]);
+    const none = new Set<string>();
+    expect(lockedTables("ALTER TABLE broadcasts ADD COLUMN a text; ALTER TABLE messages ADD COLUMN a text;", none)).toEqual(["broadcasts", "messages"]);
+    expect(lockedTables("ALTER TABLE broadcasts VALIDATE CONSTRAINT a; ALTER TABLE messages VALIDATE CONSTRAINT b;", none)).toEqual([]);
+    expect(lockedTables("ALTER TABLE a ADD CONSTRAINT f FOREIGN KEY (x) REFERENCES b(id) NOT VALID; CREATE TRIGGER t AFTER INSERT ON c FOR EACH ROW EXECUTE FUNCTION g(); -- additive-exception: brief", none))
+      .toEqual(["a", "b", "c"]);
+    expect(lockedTables("ALTER TABLE a ADD CONSTRAINT f FOREIGN KEY (x) REFERENCES b(id) NOT VALID;", new Set(["a"]))).toEqual(["b"]);
   });
 
   it("catches the unsafe patterns it is meant to", () => {

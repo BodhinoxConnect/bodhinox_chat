@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   enqueue: vi.fn(async () => 'job-id'),
@@ -33,6 +33,8 @@ import {
   applyHealthSnapshot,
   categorizeHealthError,
   detectHealthChanges,
+  fetchMarketingOnboardingStatus,
+  fetchNumberHealth,
   fetchWabaStatus,
   healthSyncDedupeKey,
   HEALTH_SYNC_INTERVAL_MS,
@@ -288,6 +290,32 @@ describe('fetchWabaStatus', () => {
 
   it('never calls Meta with a malformed WABA id', async () => {
     expect(await fetchWabaStatus('../me', 'plain-token')).toMatchObject({ payment_method_status: null });
+    expect(h.urls).toEqual([]);
+  });
+});
+
+describe('marketing messages onboarding (v1.4-e)', () => {
+  const info = { id: '1555', display_phone_number: '+1 555 0100', quality_rating: 'GREEN' };
+  afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+
+  it('is read only while the switch is on', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(info)));
+    h.graph = { 'fields=id,': info, 'fields=marketing_messages_onboarding_status': { marketing_messages_onboarding_status: 'onboarded' } };
+    const args = { phoneNumberId: '1555', accessToken: 'plain-token', wabaId: '9001' };
+    expect(await fetchNumberHealth(args)).not.toHaveProperty('marketing_api_status');
+    expect(h.urls.join(' ')).not.toContain('marketing_messages_onboarding_status');
+    vi.stubEnv('WHATSAPP_MARKETING_API_ENABLED', 'true');
+    expect(await fetchNumberHealth(args)).toMatchObject({ marketing_api_status: 'ONBOARDED' });
+    expect(await fetchNumberHealth({ ...args, wabaId: null })).not.toHaveProperty('marketing_api_status');
+  });
+
+  it('a refused or odd answer is not known', async () => {
+    h.graph = { 'fields=marketing_messages_onboarding_status': 403 };
+    expect(await fetchMarketingOnboardingStatus('9001', 'plain-token')).toBeNull();
+    h.graph = { 'fields=marketing_messages_onboarding_status': { marketing_messages_onboarding_status: { state: 1 } } };
+    expect(await fetchMarketingOnboardingStatus('9001', 'plain-token')).toBeNull();
+    h.urls = [];
+    expect(await fetchMarketingOnboardingStatus('../me', 'plain-token')).toBeNull();
     expect(h.urls).toEqual([]);
   });
 });

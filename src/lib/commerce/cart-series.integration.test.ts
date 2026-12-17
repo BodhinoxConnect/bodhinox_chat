@@ -273,6 +273,31 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('abandoned cart series on Po
     expect((await jobs(again.sessionId)).map((j) => j.dedupe_key)).toEqual([`abandon:${again.sessionId}:2`]);
   });
 
+  it('a series stopped while step 2 is unclear sends nothing more, whichever way the admin answers', async () => {
+    // Nothing needs remembering here: every step checks the session, the store and the orders again when it runs.
+    const stops: [string, (b: { sessionId: string }) => Promise<unknown>][] = [
+      ['order_placed', (b) => order(b.sessionId)],
+      ['cart_empty', (b) => db.query("UPDATE storefront_sessions SET cart='[]' WHERE id=$1", [b.sessionId])],
+      ['session_closed', (b) => db.query('UPDATE storefront_sessions SET revoked_at=now() WHERE id=$1', [b.sessionId])],
+    ];
+    for (const [reason, stop] of stops) {
+      const sent = await buyer(), again = await buyer();
+      for (const b of [sent, again]) {
+        await job(b.sessionId);
+        sends.template.mockRejectedValueOnce(new Error('socket hang up'));
+        expect(await job(b.sessionId, 2)).toBe('outcome_unknown');
+        await stop(b);
+      }
+      await resolveNeedsReview(asAdmin, await intentId(sent.sessionId, 2), 'was_sent');
+      await resolveNeedsReview(asAdmin, await intentId(again.sessionId, 2), 'send_again');
+      sends.template.mockClear();
+      expect(await job(sent.sessionId, 2)).toBe('sent');
+      expect(await job(sent.sessionId, 3)).toBe(reason);
+      expect(await job(again.sessionId, 2)).toBe(reason);
+      expect(sends.template).not.toHaveBeenCalled();
+    }
+  });
+
   it('"It was sent" on the one reminder (no series) queues nothing', async () => {
     await saveNoticeTemplate(asAdmin, { kind: 'abandoned_cart', template: { name: 'cart_offer', language: 'en' } });
     vi.stubEnv('CART_REMINDER_SERIES_ENABLED', '');

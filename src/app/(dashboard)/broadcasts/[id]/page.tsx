@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { createClient } from '@/lib/data/client';
 import { Broadcast, BroadcastRecipient, RecipientStatus } from '@/types';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useConfirm } from '@/components/ui/confirm-dialog';
@@ -421,10 +422,13 @@ export default function BroadcastDetailPage() {
           title={broadcast.name}
           subtitle={
             <div className="flex flex-col gap-1.5">
-              <span>
+              <span className={broadcast.send_route === 'marketing_api' ? 'flex flex-wrap items-center gap-2' : undefined}>
                 <StatusPill tone={STATUS_TONE[broadcast.status] ?? 'neutral'} pulse={status.pulse}>
                   {tStatus(status.label)}
                 </StatusPill>
+                {broadcast.send_route === 'marketing_api' && (
+                  <Badge variant="outline" title={t('optimisedDeliveryHint')}>{t('optimisedDelivery')}</Badge>
+                )}
               </span>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
                 <span className="inline-flex items-center gap-1.5">

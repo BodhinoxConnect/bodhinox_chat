@@ -295,4 +295,27 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('[SEC-01][BIL-03] Data reten
       expect(left.sort()).toEqual([...rows.kept].sort());
     }
   });
+
+  it('deletes shop product views after 30 days and settled nudges after 400, never a pending one (v1.4-b)', async () => {
+    const old: Record<string, string[]> = { shop_product_views: [], contact_nudges: [] }, kept: Record<string, string[]> = { shop_product_views: [], contact_nudges: [] };
+    for (const [workspaceId, user] of [[A, ownerA], [B, ownerB]]) {
+      const contact = (await q("INSERT INTO contacts(account_id,user_id,name,phone) VALUES($1,$2,'Views',$3) RETURNING id", [workspaceId, user, `9191${randomInt(10_000_000, 99_999_999)}`])).rows[0].id;
+      const product = (await q("INSERT INTO shop_products(account_id,name,status) VALUES($1,'Soap','draft') RETURNING id", [workspaceId])).rows[0].id;
+      const view = async (days: number) => (await q('INSERT INTO shop_product_views(account_id,contact_id,product_id,viewed_at) VALUES($1,$2,$3,now()-make_interval(days=>$4)) RETURNING id::text AS id',
+        [workspaceId, contact, product, days])).rows[0].id as string;
+      const nudge = async (status: string, days: number) => (await q(`INSERT INTO contact_nudges(account_id,contact_id,kind,subject_key,status,created_at)
+        VALUES($1,$2,'browse_reminder',$3,$4,now()-make_interval(days=>$5)) RETURNING id::text AS id`, [workspaceId, contact, randomUUID(), status, days])).rows[0].id as string;
+      old.shop_product_views.push(await view(31));
+      kept.shop_product_views.push(await view(29));
+      old.contact_nudges.push(await nudge('sent', 401), await nudge('outcome_unknown', 401));
+      kept.contact_nudges.push(await nudge('pending', 401), await nudge('sent', 399));
+    }
+    const result = await runDataRetentionSweep();
+    expect(result.productViews).toBeGreaterThanOrEqual(2);
+    expect(result.contactNudges).toBeGreaterThanOrEqual(4);
+    for (const table of ['shop_product_views', 'contact_nudges']) {
+      const left = (await q(`SELECT id::text AS id FROM ${table} WHERE id = ANY($1::uuid[])`, [[...old[table], ...kept[table]]])).rows.map((r) => r.id);
+      expect(left.sort()).toEqual([...kept[table]].sort());
+    }
+  });
 });

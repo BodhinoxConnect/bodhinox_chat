@@ -1,21 +1,23 @@
 # Integration packages
 
-Three self-contained packages that connect Bodhinox Connect to automation tools. They run on Zapier, Make and n8n, not
+Self-contained packages that run outside the app. Three connect Bodhinox Connect to automation tools: they run on Zapier, Make and n8n, not
 in the app: they are not part of its build, its lint or its Docker images, and they call the public API
-(`docs/public-api.md`) with the customer's own API key. None of them holds a key or any other secret.
+(`docs/public-api.md`) with the customer's own API key. The fourth is the WordPress plugin for WooCommerce stores. No package
+holds a key or any other secret; once installed, the plugin keeps the store's own webhook secret in that store's database.
 
 | Folder | What it is | Test |
 | --- | --- | --- |
 | `zapier/` | A Zapier integration (JavaScript, Node 22) | `npm ci`, `npm test`, `npm run validate` |
 | `make/` | Draft sources to paste into the Make app editor (JSON) | `npm test` |
 | `n8n/` | An n8n community node with a trigger (TypeScript) | `npm ci`, `npm test` |
+| `wordpress/` | The WordPress plugin for WooCommerce (PHP): order webhooks, WhatsApp box, abandoned carts | `php -l`; the checklist in its README |
 
 `.github/workflows/integrations.yml` runs these when something here changes. Nothing is published from this repository;
 each README says what the owner does. The owner's checklist is in `docs/integrations/automation-tools.md`.
 
 ## The shared operation list
 
-`operations.json` is the one list all three packages must match; their tests compare against it, and
+`operations.json` is the one list all three automation packages must match; their tests compare against it, and
 `src/lib/integrations/automation-tools/packages.test.ts` checks it against the app's events, routes and scopes. To add an
 operation, add it there first.
 

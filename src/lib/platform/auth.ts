@@ -5,7 +5,7 @@
 // editable from the console), or who has an active platform_staff row with a
 // role (super_admin, billing, support; managed on the console's Team page). It
 // is not a tenant role. When the staff lookup fails, only the env owners get in.
-// Every platform request additionally needs a verified MFA factor and a session
+// Every platform request additionally needs a verified authenticator (codes by email do not count) and a session
 // whose MFA was verified within PLATFORM_ADMIN_MFA_MAX_AGE (default 12 hours;
 // "mfa-step-up" refreshes it), the role's permission (403 'platform_forbidden'),
 // the origin/CSRF check for mutations, and a rate limit.
@@ -46,7 +46,7 @@ export function platformMfaMaxAgeMs(env: Record<string, string | undefined> = pr
 type MfaState = { factor: boolean; verifiedAt: Date | null };
 async function mfaState(context: AuthContext): Promise<MfaState> {
   const rows = await getAuthPrisma().$queryRaw<{ factor: boolean; mfa_verified_at: Date | null }[]>`
-    SELECT EXISTS (SELECT 1 FROM auth_mfa_factors f WHERE f.user_id=${context.userId}::uuid AND f.verified_at IS NOT NULL) AS factor,
+    SELECT EXISTS (SELECT 1 FROM auth_mfa_factors f WHERE f.user_id=${context.userId}::uuid AND f.kind='totp' AND f.verified_at IS NOT NULL) AS factor,
       s.mfa_verified_at
     FROM auth_sessions s
     WHERE s.id=${context.sessionId}::uuid AND s.user_id=${context.userId}::uuid AND s.revoked_at IS NULL AND s.expires_at>NOW()`;
