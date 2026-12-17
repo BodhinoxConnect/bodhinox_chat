@@ -21,6 +21,17 @@ describe('POST /api/broadcasts/create',()=>{
     expect(h.create).toHaveBeenCalledWith({accountId,userId,role:'agent'},input);
     expect(response.headers.get('cache-control')).toBe('no-store');
   });
+  it('passes version B of an A/B test through, behind the same role and CSRF checks',async()=>{
+    const body={...input,abTest:{templateId:randomUUID(),variables:{}}};
+    expect((await POST(request(body))).status).toBe(202);
+    expect(h.create).toHaveBeenCalledWith({accountId,userId,role:'agent'},body);
+    h.create.mockClear();
+    h.session.mockResolvedValueOnce({accountId,userId,role:'viewer'});
+    expect((await POST(request(body))).status).toBe(403);
+    h.mutation.mockRejectedValueOnce(new AuthError('Invalid CSRF proof',403));
+    expect((await POST(request(body))).status).toBe(403);
+    expect(h.create).not.toHaveBeenCalled();
+  });
   it('answers a repeated client request id with 200 and the same body as the first create',async()=>{
     h.create.mockResolvedValueOnce({id,duplicate:true});
     const response=await POST(request({...input,clientRequestId:randomUUID()}));

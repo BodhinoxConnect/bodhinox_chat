@@ -64,6 +64,10 @@ vi.mock('@/lib/auth/permissions', () => ({
   },
 }));
 vi.mock('@/lib/jobs/queue', () => ({ enqueueJob: async (...args: unknown[]) => { h.enqueued.push(args); h.steps.push('enqueue'); return 'job-1'; } }));
+// The A/B version check reads the database (ab-test.integration.test.ts); here only its answer matters.
+const ab = vi.hoisted(() => ({ unavailable: false }));
+vi.mock('@/lib/broadcasts/ab-variants', () => ({ versionTemplateUnavailable: async () => ab.unavailable }));
+vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_scope: unknown, fn: (tx: unknown) => unknown) => fn({}) }));
 vi.mock('@/lib/broadcasts/pause', () => ({
   unpauseBroadcast: async (...args: unknown[]) => { h.unpaused.push(args); h.steps.push('unpause'); return true; },
 }));
@@ -212,7 +216,13 @@ describe('POST /api/whatsapp/broadcast/[id]/resume confirmation count (audit fin
       expect(res.status).toBe(409);
       expect(await res.json()).toMatchObject({ code: 'template_unavailable' });
     }
+    // An A/B campaign is refused for its version B too.
+    h.templates[0].status = 'APPROVED';
+    ab.unavailable = true;
+    expect((await resume('failed')).status).toBe(409);
     expect(h.enqueued).toEqual([]);
+    ab.unavailable = false;
+    expect((await resume('failed')).status).toBe(202);
   });
 });
 

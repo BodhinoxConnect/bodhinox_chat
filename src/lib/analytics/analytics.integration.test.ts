@@ -372,6 +372,23 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('analytics reports on Postgr
     expect(await runAnalytics(ctxA, (tx) => templateDaily(tx, A, range, 'other'))).toEqual([]);
   });
 
+  it("counts an A/B campaign's recipients under their own version's template", async () => {
+    const [test, versionA, versionB] = [randomUUID(), randomUUID(), randomUUID()];
+    const days = parseRange({ from: '2026-08-01', to: '2026-08-07' }, 'UTC', new Date('2026-11-03T00:00:00Z'));
+    await q(`INSERT INTO broadcasts(id,account_id,user_id,name,template_name,status,created_at) VALUES($1,$2,$3,'AB','ab_one','sent','2026-08-02T06:00:00Z')`, [test, A, owner]);
+    await q(`INSERT INTO broadcast_variants(id,account_id,broadcast_id,position,template_name) VALUES($1,$3,$4,0,'ab_one'),($2,$3,$4,1,'ab_two')`, [versionA, versionB, A, test]);
+    await q(`INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,variant_id,status,sent_at,delivered_at,read_at,clicked_at) VALUES
+      ($1,$2,$3,$6,'delivered','2026-08-02T07:00:00Z','2026-08-02T07:01:00Z',NULL,NULL),
+      ($1,$2,$4,$7,'read','2026-08-02T07:00:00Z','2026-08-02T07:01:00Z','2026-08-02T07:02:00Z','2026-08-02T07:03:00Z'),
+      ($1,$2,$5,$7,'sent','2026-08-02T07:00:00Z',NULL,NULL,NULL)`, [A, test, c1, c2, c3, versionA, versionB]);
+    const one = { day: '2026-08-02', templateName: 'ab_one', sent: 1, delivered: 1, read: 0, replied: 0, clicked: 0, failed: 0 };
+    const two = { day: '2026-08-02', templateName: 'ab_two', sent: 2, delivered: 1, read: 1, replied: 0, clicked: 1, failed: 0 };
+    expect(await runAnalytics(ctxA, (tx) => templateDaily(tx, A, days))).toEqual([one, two]);
+    expect(await runAnalytics(ctxA, (tx) => templateDaily(tx, A, days, 'ab_one'))).toEqual([one]);
+    expect(await runAnalytics(ctxA, (tx) => templateDaily(tx, A, days, 'ab_two'))).toEqual([two]);
+    await q('DELETE FROM broadcasts WHERE id=$1', [test]);
+  });
+
   it('keeps workspaces apart even when a caller passes another account id', async () => {
     const b = await runAnalytics(ctxB, async (tx) => ({
       conversations: await conversationStats(tx, B, range), ai: await aiStats(tx, B, range), templates: await templateDaily(tx, B, range),

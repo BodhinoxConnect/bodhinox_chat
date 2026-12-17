@@ -34,6 +34,7 @@ import { parseStockAlertMessage } from "@/lib/commerce/stock-alerts";
 import { handleStockAlertCode } from "@/lib/commerce/stock-alert-jobs";
 import { parseReviewReplyId } from "@/lib/commerce/reviews";
 import { handleReviewRating, handleReviewText } from "@/lib/commerce/review-jobs";
+import { recipientTemplateName } from "@/lib/broadcasts/ab-variants";
 import { aiDeploymentEnabled } from "@/lib/ai/gate";
 import { enqueueAssessmentForInbound } from "@/lib/ai/assess/enqueue";
 import { enqueueAutoLabelForInbound } from "@/lib/ai/auto-label";
@@ -612,10 +613,13 @@ async function repliedTemplate(db:ReturnType<typeof createAdminClient>,input:Mes
   if(!parent) {
     // Broadcast sends are recorded on their recipient row, not as messages.
     if(!input.contextMetaId) return undefined;
-    const {data:recipients,error:recipientError}=await db.from("broadcast_recipients").select("id,broadcasts!inner(account_id,template_name)")
+    const {data:recipients,error:recipientError}=await db.from("broadcast_recipients").select("id,variant_id,broadcasts!inner(account_id,template_name)")
       .eq("whatsapp_message_id",input.contextMetaId).eq("broadcasts.account_id",input.accountId).limit(1);
     if(recipientError) throw new Error("Broadcast reply lookup failed");
-    const broadcast=(recipients as Array<{broadcasts:{template_name:string|null}|Array<{template_name:string|null}>}>|null)?.[0]?.broadcasts;
+    const recipient=(recipients as Array<{id:string;variant_id?:string|null;broadcasts:{template_name:string|null}|Array<{template_name:string|null}>}>|null)?.[0];
+    // An A/B campaign: the tap answers this person's own version.
+    if(recipient?.variant_id) return recipientTemplateName(input.accountId,recipient.id);
+    const broadcast=recipient?.broadcasts;
     const name=Array.isArray(broadcast)?broadcast[0]?.template_name:broadcast?.template_name;
     return name||undefined;
   }

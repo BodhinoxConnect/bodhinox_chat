@@ -325,7 +325,10 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         if (result.halted) {
           const reason = result.halted;
           await withTenant({ accountId, role: 'owner' }, (tx) => haltCampaigns(tx, accountId, {
-            broadcastId, reason, templateName: plan.templateName, templateLanguage: plan.templateLanguage,
+            broadcastId, reason,
+            // An A/B campaign is halted by one version's template.
+            templateName: result.haltedTemplate?.name ?? plan.templateName,
+            templateLanguage: result.haltedTemplate?.language ?? plan.templateLanguage,
           }), getWorkerPrisma());
           console.warn('[worker] broadcast paused by a Meta refusal', { broadcastId, reason });
           return;

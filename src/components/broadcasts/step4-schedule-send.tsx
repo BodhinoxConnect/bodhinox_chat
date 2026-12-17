@@ -36,6 +36,7 @@ import { CampaignCostEstimate } from '@/components/broadcasts/campaign-cost';
 import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { campaignReach, fetchWorkspaceTimeZone } from '@/lib/broadcasts/campaign-client';
 import { scheduleLocalToUtc } from '@/lib/broadcasts/schedule-time';
+import { AB_MIN_RECIPIENTS } from '@/lib/broadcasts/ab-test-flag';
 import { campaignFailureTagPublicEnabled } from '@/lib/broadcasts/failure-tag-flag';
 import { createClient } from '@/lib/data/client';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -62,6 +63,8 @@ interface Step4Props {
   headerMediaUrl?: string;
   /** Location, offer end and coupon code chosen in step 3. */
   sendExtras?: CampaignSendExtras;
+  /** Version B of an A/B test (v1.4-l): half of the people get it instead. */
+  versionB?: { template: MessageTemplate; variables: Record<string, VariableMapping>; headerMediaUrl?: string; sendExtras?: CampaignSendExtras };
   onSaveDraft?: () => void;
   /** Lifted to the wizard so a saved draft keeps them: send later, its time (datetime-local), the number. */
   later: boolean;
@@ -89,6 +92,7 @@ export function Step4ScheduleSend({
   variables,
   headerMediaUrl,
   sendExtras,
+  versionB,
   onSaveDraft,
   later: chosenLater,
   onLaterChange: setLater,
@@ -106,6 +110,7 @@ export function Step4ScheduleSend({
   const t = useTranslations('Broadcasts.wizard');
   const tUi = useTranslations('UiPrimitives');
   const tc = useTranslations('Campaigns.sendControls');
+  const tAb = useTranslations('Campaigns.abTest');
   const tn = useTranslations('whatsappNumbers');
   const tt = useTranslations('Settings.templates');
   const { numbers: allNumbers } = useWhatsAppNumbers();
@@ -164,23 +169,26 @@ export function Step4ScheduleSend({
     try { localStorage.setItem(TEST_NUMBERS_KEY, phones.join(', ')); } catch { /* not remembered */ }
     setTesting(true);
     try {
-      const res = await authFetch('/api/broadcasts/test', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          templateId: template.id, phones, variables, headerMediaUrl: headerMediaUrl?.trim() || undefined,
-          ...(fromNumberId ? { whatsappConfigId: fromNumberId } : {}),
-          ...(sendExtras && Object.keys(sendExtras).length ? { sendExtras } : {}),
-        }),
-      });
-      const payload = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        toast.error(payload.error || t('scheduleSend.testFailed'));
-        return;
-      }
-      for (const r of (payload as { results: { phone: string; ok: boolean; error?: string }[] }).results) {
-        if (r.ok) toast.success(t('scheduleSend.testSent', { phone: r.phone }));
-        else toast.error(t('scheduleSend.testNotSent', { phone: r.phone, error: r.error ?? '' }));
+      // An A/B test sends both messages, A then B.
+      for (const message of [{ template, variables, headerMediaUrl, sendExtras }, ...(versionB ? [versionB] : [])]) {
+        const res = await authFetch('/api/broadcasts/test', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            templateId: message.template.id, phones, variables: message.variables, headerMediaUrl: message.headerMediaUrl?.trim() || undefined,
+            ...(fromNumberId ? { whatsappConfigId: fromNumberId } : {}),
+            ...(message.sendExtras && Object.keys(message.sendExtras).length ? { sendExtras: message.sendExtras } : {}),
+          }),
+        });
+        const payload = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          toast.error(payload.error || t('scheduleSend.testFailed'));
+          return;
+        }
+        for (const r of (payload as { results: { phone: string; ok: boolean; error?: string }[] }).results) {
+          if (r.ok) toast.success(t('scheduleSend.testSent', { phone: r.phone }));
+          else toast.error(t('scheduleSend.testNotSent', { phone: r.phone, error: r.error ?? '' }));
+        }
       }
     } catch {
       toast.error(t('scheduleSend.testFailed'));
@@ -273,7 +281,8 @@ export function Step4ScheduleSend({
         <div className="grid grid-cols-2 gap-3 text-sm">
           <div>
             <p className="text-xs text-muted-foreground">{t('scheduleSend.template')}</p>
-            <p className="text-foreground">{template.name}</p>
+            <p className="text-foreground">{versionB ? `${tAb('versionLabel', { label: 'A' })}: ${template.name}` : template.name}</p>
+            {versionB && <p className="text-foreground">{`${tAb('versionLabel', { label: 'B' })}: ${versionB.template.name}`}</p>}
           </div>
           <div>
             <p className="text-xs text-muted-foreground">{t('scheduleSend.audience')}</p>
@@ -317,6 +326,9 @@ export function Step4ScheduleSend({
             </div>
           )}
         </div>
+        {versionB && reachState === 'ready' && estimatedReach < 2 * AB_MIN_RECIPIENTS && (
+          <p className="text-xs text-muted-foreground">{tAb('smallAudience', { count: 2 * AB_MIN_RECIPIENTS })}</p>
+        )}
         <CampaignCostEstimate templateId={template.id} audience={audience} />
         {overDailyLimit && dailyLimit && (
           <p role="alert" className="rounded-md border border-amber-500/30 bg-amber-500/5 p-2 text-xs text-amber-700 dark:text-amber-400">
@@ -511,6 +523,7 @@ export function Step4ScheduleSend({
                     <span className="font-medium text-popover-foreground">{chunks}</span>
                   ),
                 })}
+                {versionB && <span className="mt-2 block">{tAb('confirm', { a: template.name, b: versionB.template.name })}</span>}
                 {sendFromLabel && (
                   <span className="mt-2 block">{t('scheduleSend.confirmSendFrom', { number: sendFromLabel })}</span>
                 )}

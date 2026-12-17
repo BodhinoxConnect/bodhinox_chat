@@ -59,6 +59,9 @@ process.env.APP_EXTRA_LOCALES = 'hi,de,fr,zh,ar';
 process.env.REGION_FORMAT_ENABLED = 'true';
 // v1.3-h tasks on leads is off by default; e2e/tasks.spec.ts needs it on.
 process.env.TASKS_ON_LEADS_ENABLED = 'true';
+// v1.4-l A/B test of campaign messages is off by default; e2e/campaign-ab-test.spec.ts needs it on.
+process.env.CAMPAIGN_AB_TEST_ENABLED = 'true';
+process.env.NEXT_PUBLIC_CAMPAIGN_AB_TEST_ENABLED = 'true';
 // V1.2 website chat is off by default; e2e/webchat-inbox.spec.ts and e2e/webchat.spec.ts need it on (the
 // loader, the frame and the visitor API answer 404 while it is off). A workspace without a widget keeps
 // its inbox as before.
