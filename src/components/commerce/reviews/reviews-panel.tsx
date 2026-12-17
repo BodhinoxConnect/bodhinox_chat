@@ -3,19 +3,22 @@
 /**
  * Commerce -> Reviews (store plan Phase 3): the ratings buyers gave on WhatsApp after
  * delivery. A new review is pending; an admin publishes it to the public product page or
- * hides it. Agents read. The list holds the buyer's first-name initial only.
+ * hides it. Agents read. The list holds the buyer's first-name initial only. Status sits in the one
+ * Filters panel (Awaiting approval first); each review's Publish and Hide share one "..." menu.
  */
 import { useCallback, useEffect, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { Star } from "lucide-react";
+import { Eye, EyeOff, MoreHorizontal, Star } from "lucide-react";
 import { useCan } from "@/hooks/use-can";
 import { authFetch } from "@/lib/auth/client";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { OptionSelect } from "@/components/ui/option-select";
+import { FilterChips, FilterField, FiltersPanel } from "@/components/commerce/filter-panel";
 import type { ReviewView } from "@/lib/commerce/review-data";
 import type { ReviewStatus } from "@/lib/commerce/reviews";
 import { PageHeader } from "@/components/ui/page-header";
-import { SegmentedControl } from "@/components/ui/segmented-control";
 import { InlineError } from "@/components/ui/inline-error";
 import { PageLoading } from "@/components/ui/page-loading";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -92,13 +95,15 @@ export function ReviewsPanel() {
   return (
     <div className="mx-auto w-full max-w-4xl space-y-5" data-support-area="commerce.reviews">
       <PageHeader className="mb-0" title={t("title")} subtitle={t("subtitle")}>
-        <SegmentedControl
-          aria-label={t("filter")}
-          value={filter}
-          onValueChange={setFilter}
-          options={FILTERS.map((f) => ({ value: f, label: t(`filters.${f}`) }))}
-        />
+        <FiltersPanel count={filter === "all" ? 0 : 1} onClear={() => setFilter("all")}>
+          <FilterField label={t("filter")}>
+            <OptionSelect aria-label={t("filter")} value={filter} onValueChange={(v) => setFilter(v as Filter)}
+              options={FILTERS.map((f) => ({ value: f, label: t(`filters.${f}`) }))} />
+          </FilterField>
+        </FiltersPanel>
       </PageHeader>
+      <FilterChips chips={filter === "all" ? [] : [{ key: "status", label: t(`filters.${filter}`), clear: () => setFilter("all") }]}
+        onClearAll={() => setFilter("all")} />
       {failed && <InlineError message={t("loadError")} onRetry={() => void reload(filter)} />}
       {loading && <PageLoading rows={3} />}
       {!loading && !failed && reviews.length === 0 && <EmptyState icon={Star} title={t("empty")} />}
@@ -109,7 +114,25 @@ export function ReviewsPanel() {
               <div className="flex flex-col gap-2 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-sm font-medium">{r.product_name}</p>
-                  <span className="rounded-full border px-2 py-0.5 text-xs">{t(`status.${r.status}`)}</span>
+                  <div className="flex items-center gap-1">
+                    <span className="rounded-full border px-2 py-0.5 text-xs">{t(`status.${r.status}`)}</span>
+                    {canModerate && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger aria-label={t("actions")} disabled={busy === r.id}
+                          className="-mr-2 inline-flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50 sm:size-8">
+                          <MoreHorizontal className="h-4 w-4" />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-44">
+                          {r.status !== "published" && (
+                            <DropdownMenuItem onClick={() => void moderate(r.id, "published")}><Eye className="h-4 w-4" /> {t("publish")}</DropdownMenuItem>
+                          )}
+                          {r.status !== "hidden" && (
+                            <DropdownMenuItem onClick={() => void moderate(r.id, "hidden")}><EyeOff className="h-4 w-4" /> {t("hide")}</DropdownMenuItem>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
+                  </div>
                 </div>
                 <p className="flex items-center gap-2 text-sm">
                   <span aria-label={t("stars", { rating: r.rating })} role="img" className="text-amber-500">{"★".repeat(r.rating)}{"☆".repeat(5 - r.rating)}</span>
@@ -118,16 +141,6 @@ export function ReviewsPanel() {
                   </span>
                 </p>
                 {r.body ? <p className="whitespace-pre-line break-words text-sm">{r.body}</p> : <p className="text-sm text-muted-foreground">{t("noText")}</p>}
-                {canModerate && (
-                  <div className="flex gap-2">
-                    {r.status !== "published" && (
-                      <Button size="sm" variant="outline" disabled={busy === r.id} onClick={() => void moderate(r.id, "published")}>{t("publish")}</Button>
-                    )}
-                    {r.status !== "hidden" && (
-                      <Button size="sm" variant="outline" disabled={busy === r.id} onClick={() => void moderate(r.id, "hidden")}>{t("hide")}</Button>
-                    )}
-                  </div>
-                )}
               </div>
           </div>
         ))}
