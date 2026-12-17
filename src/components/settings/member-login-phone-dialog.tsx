@@ -91,6 +91,7 @@ export function MemberLoginPhoneDialog({ member, onClose }: Props) {
             )}
             <StepUpFields idPrefix="login-phone" mfa={mfa} identity password={password} onPassword={setPassword} code={code} onCode={setCode} />
           </SettingsGroup>
+          {mfa?.enabled && <p className="text-xs text-muted-foreground">{t('codeCovers')}</p>}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
             {/* Without a listed number too: someone who left and came back can still use one confirmed here. */}

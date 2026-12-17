@@ -78,6 +78,8 @@ type Factor = {
 /** The second step is missing. For a code by email or on WhatsApp, `sent` says whether one is on its way. */
 export class MfaRequiredError extends AuthError {
   sent?: boolean;
+  /** No code went out because a send limit is reached. */
+  limited?: boolean;
   constructor(
     readonly userId: string,
     readonly method: MfaMethod
@@ -85,6 +87,9 @@ export class MfaRequiredError extends AuthError {
     super('Enter your authenticator or recovery code', 401, 'mfa_required');
   }
 }
+/** Filled in by a send that was refused: why no code went out. */
+export interface CodeSendNote { limited?: boolean }
+const isLimit = (error: unknown) => error instanceof AuthError && error.code === 'rate_limited';
 const invalidCode = () =>
   new AuthError(
     'Invalid or already used authentication code',
@@ -200,7 +205,7 @@ async function hasFreshCode(db: Pick<AuthTransaction, '$queryRaw'>, userId: stri
  * transaction, and only after the first step was proven. True when a code went out, now or under a minute ago.
  * Nothing is sent again by itself: asking for another code is the person's own action.
  */
-export async function startEmailChallenge(userId: string, accountId?: string): Promise<boolean> {
+export async function startEmailChallenge(userId: string, accountId?: string, note: CodeSendNote = {}): Promise<boolean> {
   if (!emailCodesAvailable()) return false;
   const id = randomUUID(),
     code = String(randomInt(0, 1_000_000)).padStart(6, '0');
@@ -230,6 +235,7 @@ export async function startEmailChallenge(userId: string, accountId?: string): P
     return true;
   } catch (error) {
     // A limit or a failed send is expected here. Names only, never the code or the address.
+    if (isLimit(error)) note.limited = true;
     console.error(
       '[auth] sign-in code not sent',
       error instanceof AuthError ? error.code : error instanceof Error ? error.name : 'unknown'
@@ -287,7 +293,7 @@ async function limitWhatsAppSend(userId: string, phone: string, accountId: strin
  * arrived. Its outcome is stored only once it is known, so a crash in between is not shown as sent.
  * accountId: the workspace that lists the number.
  */
-async function startWhatsAppChallenge(userId: string, phone: string, accountId: string | null | undefined): Promise<boolean> {
+async function startWhatsAppChallenge(userId: string, phone: string, accountId: string | null | undefined, note: CodeSendNote = {}): Promise<boolean> {
   if (!whatsappSendConfigured()) return false;
   try {
     const db = getAuthPrisma(), id = randomUUID(), target = phoneTargetHash(phone);
@@ -320,31 +326,32 @@ async function startWhatsAppChallenge(userId: string, phone: string, accountId: 
     return outcome === 'sent';
   } catch (error) {
     // A limit is expected here. Names only, never the code or the number.
+    if (isLimit(error)) note.limited = true;
     console.error('[auth] whatsapp code not sent', error instanceof AuthError ? error.code : error instanceof Error ? error.name : 'unknown');
     return false;
   }
 }
 /** Sends the code the person's second step needs, also while they set it up. False for an authenticator. */
-export async function startCodeChallenge(userId: string, accountId?: string): Promise<boolean> {
+export async function startCodeChallenge(userId: string, accountId?: string, note?: CodeSendNote): Promise<boolean> {
   const [factor] = await getAuthPrisma().$queryRaw<Pick<Factor, 'kind' | 'whatsapp_phone' | 'whatsapp_account_id'>[]>`
     SELECT kind,whatsapp_phone,whatsapp_account_id FROM auth_mfa_factors WHERE user_id=${userId}::uuid
       AND (verified_at IS NOT NULL OR created_at>NOW()-INTERVAL '10 minutes')`;
-  if (factor?.kind === 'email') return startEmailChallenge(userId, accountId);
-  if (factor?.kind === 'whatsapp' && factor.whatsapp_phone) return startWhatsAppChallenge(userId, factor.whatsapp_phone, factor.whatsapp_account_id);
+  if (factor?.kind === 'email') return startEmailChallenge(userId, accountId, note);
+  if (factor?.kind === 'whatsapp' && factor.whatsapp_phone) return startWhatsAppChallenge(userId, factor.whatsapp_phone, factor.whatsapp_account_id, note);
   return false;
 }
 /** Sends the code a refused step is waiting for, and says so on the error. */
 export async function sendCodeForError(error: unknown, accountId?: string): Promise<void> {
   if (error instanceof MfaRequiredError && error.method === 'email')
-    error.sent = await startEmailChallenge(error.userId, accountId);
+    error.sent = await startEmailChallenge(error.userId, accountId, error);
   if (error instanceof MfaRequiredError && error.method === 'whatsapp')
-    error.sent = await startCodeChallenge(error.userId, accountId);
+    error.sent = await startCodeChallenge(error.userId, accountId, error);
 }
 /**
  * "Send me a code" for a signed-in person, also while they set sent codes up. 'new-number': to the number on this
  * workspace's list, only in the ten minutes after enrollWhatsAppMfa confirmed who they are.
  */
-export async function sendEmailCodeForSession(context: AuthContext, target?: 'new-number'): Promise<boolean> {
+export async function sendEmailCodeForSession(context: AuthContext, target?: 'new-number', note?: CodeSendNote): Promise<boolean> {
   const [factor] = await getAuthPrisma().$queryRaw<{ list_phone: string | null }[]>`
     SELECT p.phone AS list_phone FROM auth_mfa_factors f
       LEFT JOIN auth_member_phones p ON p.user_id=f.user_id AND p.account_id=${context.accountId}::uuid
@@ -355,9 +362,9 @@ export async function sendEmailCodeForSession(context: AuthContext, target?: 'ne
     throw mfaTeamEnforcementEnabled() || whatsappCodesEnabled()
       ? new AuthError('Codes by email are not set up', 400, 'mfa_email_not_enabled')
       : new AuthError('Not found', 404, 'not_found');
-  if (target !== 'new-number') return startCodeChallenge(context.userId, context.accountId);
+  if (target !== 'new-number') return startCodeChallenge(context.userId, context.accountId, note);
   if (!factor.list_phone) throw phoneMissing();
-  return startWhatsAppChallenge(context.userId, factor.list_phone, context.accountId);
+  return startWhatsAppChallenge(context.userId, factor.list_phone, context.accountId, note);
 }
 const phoneMissing = () =>
   new AuthError('Ask your workspace owner to add your phone number first', 409, 'login_phone_missing');

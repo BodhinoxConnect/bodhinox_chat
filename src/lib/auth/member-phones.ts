@@ -22,6 +22,12 @@ export interface MemberPhone {
   usesWhatsApp: boolean;
 }
 type Acting = Pick<AuthContext, 'userId' | 'accountId'>;
+/**
+ * How long one confirmed second step covers setting the numbers of several members, so that an owner whose codes come on
+ * WhatsApp does not use up the few that can be sent. Counted from the code, never extended, on the same session only
+ * (auth_sessions.login_phones_confirmed_at). Nothing else accepts it: a removal and the caller's own number need their own code.
+ */
+const CONFIRMED_MINUTES = 5;
 const notMember = () => new AuthError('Member not found', 404, 'not_member');
 
 /** Owners manage everyone and themselves; admins the roles below theirs. The same 404 for anyone else. */
@@ -53,7 +59,7 @@ export async function getMemberPhone(context: Acting, userId: string): Promise<M
 
 /**
  * Sets (`phone`: digits with country code) or removes (null) a member's login phone, after the caller confirmed who
- * they are with their password (or recent Google sign-in) and their own second step.
+ * they are with their password (or recent Google sign-in) and their own second step (one code covers several: CONFIRMED_MINUTES).
  * A new number waits for the member; their confirmed one keeps working until then. Removing it stops codes to a number
  * confirmed through this workspace at once, but never drops the second step: the member needs a recovery code.
  */
@@ -70,7 +76,11 @@ export async function saveMemberPhone(
       await tx.$queryRaw`SELECT id FROM auth_users WHERE id=${context.userId}::uuid OR id=(SELECT user_id FROM account_memberships
         WHERE account_id=${context.accountId}::uuid AND user_id=${userId}::uuid) ORDER BY id FOR UPDATE`;
       await confirmIdentity(tx, context, input.password);
-      await checkMfa(tx, context.userId, input.mfaCode);
+      const covered = !input.mfaCode && phone !== null && userId !== context.userId && !!(await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM auth_sessions WHERE id=${context.sessionId}::uuid AND user_id=${context.userId}::uuid AND revoked_at IS NULL
+          AND login_phones_confirmed_at>NOW()-${CONFIRMED_MINUTES}*INTERVAL '1 minute'`)[0];
+      if (!covered && await checkMfa(tx, context.userId, input.mfaCode))
+        await tx.$executeRaw`UPDATE auth_sessions SET login_phones_confirmed_at=NOW() WHERE id=${context.sessionId}::uuid AND user_id=${context.userId}::uuid`;
       await tx.$queryRaw`SELECT id FROM account_memberships WHERE account_id=${context.accountId}::uuid
         AND user_id IN (${context.userId}::uuid,${userId}::uuid) ORDER BY id FOR UPDATE`;
       await assertManages(tx, context, userId);

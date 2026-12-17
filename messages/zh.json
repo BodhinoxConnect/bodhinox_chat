@@ -2744,7 +2744,8 @@
         "failed": "无法发送代码。请等待一分钟后重试。",
         "whatsappSend": "通过 WhatsApp 发送代码",
         "whatsappSent": "我们已将代码发送到您的 WhatsApp，10 分钟内有效。",
-        "whatsappFailed": "代码未送达。请使用恢复代码，或在一分钟后重试。"
+        "whatsappFailed": "代码未送达。请使用恢复代码，或在一分钟后重试。",
+        "limited": "未发送验证码：已达到验证码上限。请使用恢复码，或稍后再试。"
       },
       "twoStepDue": {
         "banner": "您的工作区要求两步登录。请在 {date} 之前完成设置，届时您将被退出登录。",

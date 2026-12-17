@@ -19,15 +19,17 @@ describe('writing a cash on delivery answer to WooCommerce (v1.4-d)', () => {
     expect(codAnswerUrl('https://shop.example.com/store')).toBe('https://shop.example.com/store/?rest_route=/bodhinox/v1/cod-answer');
   });
 
-  it('says only which order and which answer', () => {
-    const now = new Date('2026-12-17T10:00:00Z');
-    expect(JSON.parse(codAnswerBody({ orderId: '77', answer: 'declined', declinedStatus: 'on-hold', now })))
-      .toEqual({ v: 1, type: 'cod_answer', sent_at: 1797501600, order_id: '77', answer: 'declined', set_status: 'on-hold' });
-    expect(JSON.parse(codAnswerBody({ orderId: '77', answer: 'confirmed', declinedStatus: 'on-hold', now })).set_status).toBeNull();
+  it('says only which order, which answer and when it was given', () => {
+    const now = new Date('2026-12-17T10:00:00Z'), answeredAt = new Date('2026-12-17T07:00:00.900Z');
+    expect(JSON.parse(codAnswerBody({ orderId: '77', answer: 'declined', declinedStatus: 'on-hold', answeredAt, now })))
+      .toEqual({ v: 1, type: 'cod_answer', sent_at: 1797501600, answered_at: 1797490800, order_id: '77', answer: 'declined', set_status: 'on-hold' });
+    expect(JSON.parse(codAnswerBody({ orderId: '77', answer: 'confirmed', declinedStatus: 'on-hold', answeredAt: null, now }))).toMatchObject({ answered_at: null, set_status: null });
   });
 
   it('knows a saved answer from every failure, and which failures are final', () => {
     expect(classifyCodAnswer(reply(200, { ok: true, result: 'already' }))).toBe('saved');
+    expect(classifyCodAnswer(reply(200, { ok: true, result: 'saved', status_kept: false }))).toBe('saved');
+    expect(classifyCodAnswer(reply(200, { ok: true, result: 'already', status_kept: true }))).toBe('status_kept');
     const retried: [SafeFetchResult, string][] = [
       [{ ok: false, error: 'network' }, 'store_unreachable'], [{ ok: false, error: 'timeout' }, 'store_unreachable'],
       [{ ok: false, error: 'too_large' }, 'store_unreachable'], [reply(503, ''), 'store_unreachable'], [reply(301, ''), 'store_redirected'],

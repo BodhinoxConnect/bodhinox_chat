@@ -2744,7 +2744,8 @@
         "failed": "Der Code konnte nicht gesendet werden. Warten Sie eine Minute und versuchen Sie es erneut.",
         "whatsappSend": "Code per WhatsApp senden",
         "whatsappSent": "Wir haben einen Code an Ihr WhatsApp gesendet. Er gilt 10 Minuten.",
-        "whatsappFailed": "Der Code wurde nicht zugestellt. Verwenden Sie einen Wiederherstellungscode oder versuchen Sie es in einer Minute erneut."
+        "whatsappFailed": "Der Code wurde nicht zugestellt. Verwenden Sie einen Wiederherstellungscode oder versuchen Sie es in einer Minute erneut.",
+        "limited": "Es wurde kein Code gesendet: Das Limit für Codes ist erreicht. Nutze einen Wiederherstellungscode oder versuche es später erneut."
       },
       "twoStepDue": {
         "banner": "Ihr Arbeitsbereich verlangt die Anmeldung in zwei Schritten. Richten Sie sie bis zum {date} ein. Dann werden Sie abgemeldet.",

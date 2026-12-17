@@ -10,7 +10,15 @@ if (db) {
   process.env.DATABASE_URL = db.app;
   process.env.WORKER_DATABASE_URL = db.worker;
 }
-const h = vi.hoisted(() => ({ beforeCommit: false, text: vi.fn(), template: vi.fn() }));
+const h = vi.hoisted(() => ({ beforeCommit: false, text: vi.fn(), template: vi.fn(), beforeChat: vi.fn() }));
+vi.mock('./contact-marketing-consent', async (actual) => {
+  const real = await actual<typeof import('./contact-marketing-consent')>();
+  // Between the plan and the send.
+  return { ...real, resolveBuyerConversation: async (...args: Parameters<typeof real.resolveBuyerConversation>) => {
+    await h.beforeChat();
+    return real.resolveBuyerConversation(...args);
+  } };
+});
 vi.mock('@/lib/automations/meta-send', () => ({ engineSendText: h.text, engineSendTemplate: h.template, engineSendInteractive: vi.fn() }));
 vi.mock('@/lib/commerce/webhook-receipts', async (actual) => {
   const real = await actual<typeof import('@/lib/commerce/webhook-receipts')>();
@@ -100,6 +108,7 @@ describe.skipIf(!db)('reorder reminder for store orders on PostgreSQL (v1.4-j)',
     vi.stubEnv('WINBACK_REMINDERS_ENABLED', 'true');
     h.beforeCommit = false;
     h.text.mockReset();
+    h.beforeChat.mockReset();
     h.template.mockReset().mockResolvedValue({ whatsapp_message_id: 'wamid.template' });
     await setDays(30);
   });
@@ -180,6 +189,18 @@ describe.skipIf(!db)('reorder reminder for store orders on PostgreSQL (v1.4-j)',
         .toEqual([{ id: h.template.mock.calls[0][0].conversationId, whatsapp_config_id: number }]);
       expect(h.text).not.toHaveBeenCalled();
       expect(await recorded(order.id)).toEqual([{ kind: 'repeat_purchase', status: 'sent', reason: null }]);
+    });
+
+    it('is not sent when a win-back was claimed in the last day, also between the plan and the send', async () => {
+      const before = await shipped(), between = await shipped();
+      const winback = (contactId: string) => q("INSERT INTO contact_nudges(account_id,contact_id,kind,subject_key) VALUES($1,$2,'winback',$3)", [account, contactId, randomUUID()]);
+      await winback(before.contact_id);
+      await run(before.id);
+      expect(h.beforeChat).not.toHaveBeenCalled();
+      h.beforeChat.mockImplementationOnce(() => winback(between.contact_id));
+      await run(between.id);
+      for (const { id } of [before, between]) expect(await recorded(id)).toEqual([{ kind: 'repeat_purchase', status: 'skipped', reason: 'cooldown' }]);
+      expect(h.template).not.toHaveBeenCalled();
     });
 
     it('shows no store id for a WooCommerce order', async () => {

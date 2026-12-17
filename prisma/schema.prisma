@@ -1035,6 +1035,8 @@ model auth_sessions {
   device_id String? @db.Uuid
   /// v1.4-q: may only set up two-step login. Ignored while MFA_TEAM_ENFORCEMENT_ENABLED is off.
   enrollment_only Boolean @default(false)
+  /// v1.4-r: when a second step last confirmed setting a login phone on this session (member-phones.ts).
+  login_phones_confirmed_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
 }
 

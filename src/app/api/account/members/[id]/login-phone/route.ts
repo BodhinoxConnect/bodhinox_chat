@@ -3,7 +3,9 @@
 // GET: 200 { phone, status: 'none' | 'pending' | 'confirmed', usesWhatsApp }. 404 not_member for anyone the caller may
 //   not manage (an admin: owners, admins and themselves), in this workspace or not.
 // PUT { phone: string with country code | null, currentPassword?, mfaCode? }: same answer. The caller confirms with their
-//   password (or a recent Google sign-in) and, if they have one, their second step. 400 phone_invalid. One audit row.
+//   password (or a recent Google sign-in) and, if they have one, their second step; that code also covers the numbers they
+//   set for other members in the next five minutes. 401 mfa_required carries sent, and limited when no code could be sent
+//   because of a send limit. 400 phone_invalid. One audit row.
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 

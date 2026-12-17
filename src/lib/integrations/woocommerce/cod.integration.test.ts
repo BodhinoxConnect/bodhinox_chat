@@ -336,11 +336,24 @@ describe.skipIf(!db)('cash on delivery confirmation for WooCommerce on PostgreSQ
       expect(await handleStoreCodAnswerJob(A, { orderId: order.id }, early)).toBe('saved');
       const [url, init] = h.safeFetch.mock.calls[0];
       expect(url).toBe(`${stores[A].url}/?rest_route=/bodhinox/v1/cod-answer`);
-      expect(JSON.parse(init.body)).toEqual({ v: 1, type: 'cod_answer', sent_at: expect.any(Number), order_id: String(n), answer: 'declined', set_status: 'cancelled' });
+      expect(JSON.parse(init.body)).toEqual({ v: 1, type: 'cod_answer', sent_at: expect.any(Number), answered_at: expect.any(Number), order_id: String(n), answer: 'declined', set_status: 'cancelled' });
       expect(init.headers['X-Bodhinox-Signature']).toBe(signCodAnswer(init.body, stores[A].secret));
       expect(await handleStoreCodAnswerJob(A, { orderId: order.id }, early)).toBeNull();
       expect(h.safeFetch).toHaveBeenCalledTimes(1);
       expect((await events(order.id)).map((e) => e.kind)).toEqual(['cod_customer_declined', 'store_answer_saved']);
+    });
+
+    it('a late write says when the buyer answered, and the history says when the store kept its status', async () => {
+      const { order } = await answered('no');
+      await q("UPDATE order_events SET created_at=now()-interval '5 hours' WHERE order_id=$1 AND kind='cod_customer_declined'", [order.id]);
+      h.safeFetch.mockResolvedValueOnce(ok({ ok: true, result: 'saved', status_changed: false, status_kept: true }));
+      expect(await handleStoreCodAnswerJob(A, { orderId: order.id }, late)).toBe('status_kept');
+      const body = JSON.parse(h.safeFetch.mock.calls[0][1].body);
+      expect(body.sent_at - body.answered_at).toBeGreaterThanOrEqual(5 * 3600 - 2);
+      expect(body.sent_at - body.answered_at).toBeLessThan(5 * 3600 + 120);
+      expect(await events(order.id)).toEqual([{ kind: 'cod_customer_declined', detail: null }, { kind: 'store_answer_saved', detail: 'status_kept' }]);
+      expect(await handleStoreCodAnswerJob(A, { orderId: order.id }, late)).toBeNull();
+      expect(h.safeFetch).toHaveBeenCalledTimes(1);
     });
 
     it('never sets a status for a confirmed order', async () => {

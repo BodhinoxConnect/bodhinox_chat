@@ -65,6 +65,21 @@ describe('the WordPress plugin', () => {
     expect(source('readme.txt')).toContain(`Stable tag: ${version}`);
   });
 
+  it('changes a status only on an order nobody touched since the answer, and says so otherwise', () => {
+    const cod = source('cod.php');
+    expect(cod.match(/update_status\( /g)).toHaveLength(1);
+    expect(cod).toMatch(/if \( \$wanted && self::untouched\( \$order, \$data \) \) \{[^}]*update_status\( \$set_status, \$note \)/);
+    // Compared before our own changes are saved, and by the sender's clock alone.
+    const untouched = cod.slice(cod.indexOf('function untouched'), cod.indexOf('function saved'));
+    expect(untouched).toContain('$order->get_date_modified()');
+    expect(untouched).toMatch(/! isset\( \$data\['answered_at'\] \)[\s\S]*has_status\( array\( 'pending', 'on-hold', 'processing' \) \) \) \{\s+return false;/);
+    expect(untouched).toContain("$modified->getTimestamp() <= time() - max( 0, $data['sent_at'] - $data['answered_at'] )");
+    // A repeated message gets the same reply as the first one.
+    expect(cod).toContain("$order->update_meta_data( self::KEPT, 'yes' );");
+    expect(cod).toContain("self::saved( 'already', false, 'yes' === $order->get_meta( self::KEPT ) )");
+    expect(cod).toMatch(/'status_kept'\s+=> \$status_kept/);
+  });
+
   it('takes no cart on a WooCommerce older than it declares, and never assumes the shop’s country', () => {
     const main = source('bodhinox-connect.php'), declared = /WC requires at least: ([\d.]+)/.exec(main)![1];
     expect(main).toContain(`define( 'BODHINOX_CONNECT_MIN_WC', '${declared}' )`);

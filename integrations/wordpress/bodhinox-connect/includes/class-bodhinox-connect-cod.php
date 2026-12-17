@@ -2,9 +2,10 @@
 /**
  * The buyer's WhatsApp answer to "do you confirm this cash on delivery order?", written to the order.
  *
- * Bodhinox Connect posts { order_id, answer, set_status } to bodhinox/v1/cod-answer, signed with the store's secret. The
- * answer becomes an order note and, when the buyer cancelled and the workspace chose a status, that status. The same
- * answer twice changes nothing. Nothing is read back: the reply only says whether it was saved.
+ * Bodhinox Connect posts { order_id, answer, answered_at, set_status } to bodhinox/v1/cod-answer, signed with the store's
+ * secret. The answer becomes an order note and, when the buyer cancelled and the workspace chose a status, that status,
+ * unless the order was changed after the buyer answered: the message can arrive hours later. The same answer twice changes
+ * nothing. Nothing is read back: the reply only says whether it was saved and whether the status was kept.
  *
  * @package BodhinoxConnect
  */
@@ -17,6 +18,7 @@ defined( 'ABSPATH' ) || exit;
 class Bodhinox_Connect_Cod {
 
 	const META    = '_bodhinox_cod_answer';
+	const KEPT    = '_bodhinox_cod_status_kept'; // 'yes': the answer came too late to change the status.
 	const MAX_AGE = 3600; // Seconds between our clock and the sender's.
 
 	/**
@@ -81,25 +83,46 @@ class Bodhinox_Connect_Cod {
 			return new WP_Error( 'bodhinox_order_not_found', 'Order not found', array( 'status' => 404 ) );
 		}
 		if ( $answer === $order->get_meta( self::META ) ) {
-			return self::saved( 'already', false );
+			return self::saved( 'already', false, 'yes' === $order->get_meta( self::KEPT ) );
 		}
 
 		$note = 'confirmed' === $answer
 			? __( 'The customer confirmed this cash on delivery order on WhatsApp.', 'bodhinox-connect' )
 			: __( 'The customer cancelled this cash on delivery order on WhatsApp.', 'bodhinox-connect' );
 		$order->update_meta_data( self::META, $answer );
-		// A shipped or completed order keeps its status. update_status() adds no note when the status stays the same.
-		if ( 'declined' === $answer && null !== $set_status && $set_status !== $order->get_status()
-			&& $order->has_status( array( 'pending', 'on-hold', 'processing' ) ) ) {
+		// update_status() adds no note when the status stays the same.
+		$wanted = 'declined' === $answer && null !== $set_status && $set_status !== $order->get_status();
+		if ( $wanted && self::untouched( $order, $data ) ) {
 			// Saves the answer and the status together.
 			if ( ! $order->update_status( $set_status, $note ) ) {
 				return new WP_Error( 'bodhinox_not_saved', 'The order could not be saved', array( 'status' => 500 ) );
 			}
-			return self::saved( 'saved', true );
+			return self::saved( 'saved', true, false );
+		}
+		if ( $wanted ) {
+			$order->update_meta_data( self::KEPT, 'yes' );
+			$note .= ' ' . __( 'The order was changed after the answer, so its status was left as it is.', 'bodhinox-connect' );
 		}
 		$order->add_order_note( $note );
 		$order->save();
-		return self::saved( 'saved', false );
+		return self::saved( 'saved', false, $wanted );
+	}
+
+	/**
+	 * Whether the order still waits and nobody changed it since the buyer answered. Without the time of the answer: no.
+	 *
+	 * @param WC_Order $order The order, before any change of ours.
+	 * @param array    $data  The message.
+	 * @return bool
+	 */
+	private static function untouched( $order, $data ) {
+		$modified = $order->get_date_modified();
+		if ( ! isset( $data['answered_at'] ) || ! is_int( $data['answered_at'] ) || ! $modified
+			|| ! $order->has_status( array( 'pending', 'on-hold', 'processing' ) ) ) {
+			return false;
+		}
+		// How long ago the answer was comes from the sender's clock alone, so a wrong clock in the shop does not matter.
+		return $modified->getTimestamp() <= time() - max( 0, $data['sent_at'] - $data['answered_at'] );
 	}
 
 	/**
@@ -107,14 +130,16 @@ class Bodhinox_Connect_Cod {
 	 *
 	 * @param string $result         'saved' or 'already'.
 	 * @param bool   $status_changed Whether the order's status changed.
+	 * @param bool   $status_kept    Whether a wanted status was left out because the order had moved on.
 	 * @return WP_REST_Response
 	 */
-	private static function saved( $result, $status_changed ) {
+	private static function saved( $result, $status_changed, $status_kept ) {
 		return new WP_REST_Response(
 			array(
 				'ok'             => true,
 				'result'         => $result,
 				'status_changed' => $status_changed,
+				'status_kept'    => $status_kept,
 			),
 			200
 		);

@@ -5679,6 +5679,7 @@
         "description": "Permite que {name} reciba códigos de inicio de sesión por WhatsApp. Nada cambia hasta que confirme el número.",
         "phone": "Número de teléfono",
         "hint": "Incluye el código de país, por ejemplo +91…",
+        "codeCovers": "Un código sirve para los teléfonos de inicio de sesión de otros miembros que configures en los próximos 5 minutos. Deja el código vacío para ellos.",
         "status": "Estado",
         "status_none": "Sin definir",
         "status_pending": "Esperando la confirmación de {name}",
@@ -6316,7 +6317,8 @@
         "failed": "No se pudo enviar el código. Espera un minuto e inténtalo de nuevo.",
         "whatsappSend": "Enviarme un código por WhatsApp",
         "whatsappSent": "Enviamos un código a tu WhatsApp. Funciona durante 10 minutos.",
-        "whatsappFailed": "El código no se entregó. Usa un código de recuperación o inténtalo de nuevo en un minuto."
+        "whatsappFailed": "El código no se entregó. Usa un código de recuperación o inténtalo de nuevo en un minuto.",
+        "limited": "No se envió ningún código: se alcanzó el límite de códigos. Usa un código de recuperación o inténtalo más tarde."
       },
       "twoStepDue": {
         "banner": "Tu espacio de trabajo exige el inicio de sesión en dos pasos. Configúralo antes del {date}. Ese día se cerrará tu sesión.",
@@ -7638,6 +7640,7 @@
         "last_workspace": "Este es tu único espacio de trabajo. Elimina tu cuenta en su lugar.",
         "mfa_required": "Introduce tu código del autenticador o de recuperación.",
         "mfa_invalid": "Ese código no es válido o ya se usó.",
+        "code_limit": "No se envió ningún código: se alcanzó el límite de códigos. Usa un código de recuperación o inténtalo más tarde.",
         "current_password_invalid": "Tu contraseña actual es incorrecta.",
         "google_reauth_required": "Vuelve a iniciar sesión con Google para confirmar que eres tú y repite la acción en unos minutos.",
         "owns_shared_workspace": "Primero transfiere la propiedad de los espacios de trabajo que compartes con otros o quita a sus miembros.",
@@ -11946,7 +11949,8 @@
           "order_not_found": "no se encontró el pedido en la tienda",
           "store_blocked": "la dirección de la tienda no está permitida",
           "store_bad_answer": "la tienda dio una respuesta inesperada",
-          "store_disconnected": "la tienda está desconectada"
+          "store_disconnected": "la tienda está desconectada",
+          "status_kept": "el pedido se cambió en la tienda después de la respuesta, así que solo se añadió una nota y su estado no cambió. Revísalo allí."
         }
       },
       "cod": {

@@ -42,6 +42,7 @@ import {
   sendEmailCodeForSession,
   stepUpMfa,
   verifyMfaEnrollment,
+  type CodeSendNote,
 } from './mfa';
 import { mfaTeamEnforcementEnabled } from './mfa-config';
 import { mfaPolicyFor } from './mfa-policy';
@@ -100,7 +101,7 @@ export function authError(error: unknown): NextResponse {
           code: error.code,
           // v1.4-q and v1.4-r: the second step is a code by email or on WhatsApp, and whether one is on its way.
           ...(error instanceof MfaRequiredError && (error.method === 'email' || error.method === 'whatsapp')
-            ? { method: error.method, sent: error.sent === true }
+            ? { method: error.method, sent: error.sent === true, ...(error.limited ? { limited: true } : {}) }
             : {}),
         },
       },
@@ -572,7 +573,8 @@ export async function handleAuthPost(
       if (action === 'mfa-email-send') {
         // Since v1.4-r "send me my code", by email or on WhatsApp.
         const { target } = z.object({ target: z.literal('new-number').optional() }).strict().parse(input);
-        return json({ ok: true, sent: await sendEmailCodeForSession(context, target) });
+        const note: CodeSendNote = {};
+        return json({ ok: true, sent: await sendEmailCodeForSession(context, target, note), ...note });
       }
       if (action === 'mfa-verify') {
         const parsed = z

@@ -5679,6 +5679,7 @@
         "description": "Lets {name} get sign-in codes on WhatsApp. Nothing changes until they confirm the number themselves.",
         "phone": "Phone number",
         "hint": "Include the country code, for example +91…",
+        "codeCovers": "One code covers the login phones of other members that you set in the next 5 minutes. Leave the code empty for them.",
         "status": "Status",
         "status_none": "Not set",
         "status_pending": "Waiting for {name} to confirm",
@@ -6316,7 +6317,8 @@
         "failed": "Couldn’t email a code. Wait a minute and try again.",
         "whatsappSend": "Send me a code on WhatsApp",
         "whatsappSent": "We sent a code to your WhatsApp. It works for 10 minutes.",
-        "whatsappFailed": "The code was not delivered. Use a recovery code, or try again in a minute."
+        "whatsappFailed": "The code was not delivered. Use a recovery code, or try again in a minute.",
+        "limited": "No code was sent: the limit for codes is reached. Use a recovery code, or try again later."
       },
       "twoStepDue": {
         "banner": "Your workspace requires two-step login. Set it up by {date}. You’ll be signed out then.",
@@ -7638,6 +7640,7 @@
         "last_workspace": "This is your only workspace. Delete your account instead.",
         "mfa_required": "Enter your authenticator or recovery code.",
         "mfa_invalid": "That code is not valid or was already used.",
+        "code_limit": "No code was sent: the limit for codes is reached. Use a recovery code, or try again later.",
         "current_password_invalid": "Your current password is incorrect.",
         "google_reauth_required": "Sign in with Google again to confirm it is you, then try again within a few minutes.",
         "owns_shared_workspace": "Transfer ownership of the workspaces you share with others, or remove their members, first.",
@@ -11946,7 +11949,8 @@
           "order_not_found": "the order was not found in the shop",
           "store_blocked": "the shop address is not allowed",
           "store_bad_answer": "the shop gave an unexpected answer",
-          "store_disconnected": "the store is disconnected"
+          "store_disconnected": "the store is disconnected",
+          "status_kept": "the order was changed in the shop after the answer, so only a note was added and its status stayed. Check it there."
         }
       },
       "cod": {

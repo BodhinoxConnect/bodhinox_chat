@@ -27,9 +27,12 @@ the order webhooks, adds the WhatsApp box to the checkout, and sends signed cart
 
 Bodhinox posts the buyer's answer to `<store address>/?rest_route=/bodhinox/v1/cod-answer`, signed as
 `base64(HMAC-SHA256("bodhinox-cod-v1\n" + body, secret))` in `X-Bodhinox-Signature` and refused when it is over an hour old. The
-plugin adds an order note and, for a cancel, sets the status chosen in Bodhinox (only on a pending, on-hold or processing
-order). The order's meta `_bodhinox_cod_answer` keeps the answer, so the same answer twice changes nothing. Bodhinox tries
-for about 7.5 hours; after that the order's history in Bodhinox says why and staff update the shop by hand.
+plugin adds an order note and, for a cancel, sets the status chosen in Bodhinox. Bodhinox tries for about 7.5 hours, so the
+message carries `answered_at`: the status changes only on a pending, on-hold or processing order that was not modified after
+the answer. Otherwise only the note is added, the reply says `status_kept` and the order's history in Bodhinox tells staff to
+check the order. Without `answered_at` no status is changed. The order's meta `_bodhinox_cod_answer` (with
+`_bodhinox_cod_status_kept`) keeps the result, so the same answer twice changes nothing and gets the same reply. After the last
+try the order's history in Bodhinox says why it failed and staff update the shop by hand.
 
 ## Limits
 
@@ -77,6 +80,8 @@ Cash on delivery, before `WOOCOMMERCE_COD_CONFIRM_ENABLED` is turned on for cust
       arrives on WhatsApp. (A shop that puts these orders on hold is never asked.)
 - [ ] **Must pass:** Confirm adds one order note and changes no status.
 - [ ] **Must pass:** Cancel with each choice (note only, on hold, cancelled): one note, and that status.
+- [ ] **Must pass:** with the plugin off, Cancel on WhatsApp; change the order in the shop (status or address), switch the plugin
+      on and wait for the next try: one note, the order keeps its status, and its history in Bodhinox says so.
 - [ ] The same answer sent twice (run the job again): no second note and no second status change.
 - [ ] A wrong secret in the plugin: the order is untouched, and after the last try the history in Bodhinox says the store refused it.
 - [ ] Cancel on an order already completed in the shop (before Bodhinox hears of it): a note only, the status stays.

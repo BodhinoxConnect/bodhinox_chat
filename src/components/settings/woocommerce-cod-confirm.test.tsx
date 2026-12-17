@@ -55,9 +55,10 @@ describe('cash on delivery confirmation on the WooCommerce card', () => {
 
   it('tells in the order history whether the store has the answer, and why not', () => {
     const event = (id: string, kind: string, detail: string | null) => ({ id, kind, detail, from_status: null, to_status: null, actor: 'system', actor_name: null, created_at: '2026-12-17T10:00:00Z' });
-    const timeline = { documents: [], messages: [], events: [event('1', 'store_answer_saved', null), event('2', 'store_answer_failed', 'plugin_missing')] } as unknown as OrderTimeline;
+    const timeline = { documents: [], messages: [], events: [event('1', 'store_answer_saved', null), event('2', 'store_answer_failed', 'plugin_missing'), event('3', 'store_answer_saved', 'status_kept')] } as unknown as OrderTimeline;
     const text = renderToStaticMarkup(wrap(<OrderTimelinePanel timeline={timeline} />));
-    expect(text).toContain('Answer saved in WooCommerce');
+    expect(text).toContain('Answer saved in WooCommerce<');
+    expect(text).toContain('Answer saved in WooCommerce · the order was changed in the shop after the answer');
     expect(text).toContain('Update the order there. · the plugin is missing or too old');
   });
 });

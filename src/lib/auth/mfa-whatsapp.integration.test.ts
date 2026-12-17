@@ -125,8 +125,8 @@ describe.skipIf(!fixtureDatabaseUrls())('[v1.4-r] sign-in codes on WhatsApp', { 
     const last = code();
     expect((await signIn(p, last)).accessToken).toBeTruthy();
     await expect(signIn(p, last)).rejects.toMatchObject({ code: 'mfa_invalid' });
-    // Already set up with this number.
-    await expect(enrollWhatsAppMfa(await contextOf(await signIn(p, recoveryCodes[0])), password)).rejects.toMatchObject({ status: 409 });
+    // Already set up with this number. (Signing in with a recovery code: mfa-email-code.integration.test.ts.)
+    await expect(enrollWhatsAppMfa(context, password)).rejects.toMatchObject({ status: 409 });
   });
 
   it('a refused message ends the code; an unclear one keeps it, and neither is sent again by the system', async () => {

@@ -44,6 +44,8 @@ export interface ActionResult<T> {
   data: T | null;
   code: string | null;
   message: string | null;
+  /** mfa_required for a code that is sent to the person: none went out because a send limit is reached. */
+  limited?: boolean;
 }
 
 /** A same-origin JSON request with CSRF headers; never throws. */
@@ -57,10 +59,10 @@ export async function sendJson<T = Record<string, unknown>>(url: string, method:
     const data = (await response.json().catch(() => null)) as (T & { error?: unknown; code?: unknown }) | null;
     if (response.ok) return { ok: true, status: response.status, data, code: null, message: null };
     const error = data?.error as unknown;
-    const nested = error && typeof error === 'object' ? (error as { code?: unknown; message?: unknown }) : null;
+    const nested = error && typeof error === 'object' ? (error as { code?: unknown; message?: unknown; limited?: unknown }) : null;
     const code = typeof data?.code === 'string' ? data.code : typeof nested?.code === 'string' ? nested.code : null;
     const message = typeof error === 'string' ? error : typeof nested?.message === 'string' ? nested.message : null;
-    return { ok: false, status: response.status, data: null, code, message };
+    return { ok: false, status: response.status, data: null, code, message, ...(nested?.limited === true ? { limited: true } : {}) };
   } catch {
     return { ok: false, status: 0, data: null, code: 'network', message: null };
   }
@@ -74,7 +76,8 @@ export function GroupError({ error }: { error: string | null }) {
 /** The translated text for a failed action (falls back to the server's message, then a generic one). */
 export function useActionError() {
   const t = useTranslations('Settings.privacy.errors');
-  return (result: Pick<ActionResult<unknown>, 'code' | 'message'>): string => {
+  return (result: Pick<ActionResult<unknown>, 'code' | 'message' | 'limited'>): string => {
+    if (result.limited) return t('code_limit');
     if (result.code && t.has(result.code)) return t(result.code);
     return result.message ?? t('generic');
   };

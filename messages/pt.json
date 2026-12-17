@@ -5679,6 +5679,7 @@
         "description": "Permite que {name} receba códigos de login pelo WhatsApp. Nada muda até que a própria pessoa confirme o número.",
         "phone": "Número de telefone",
         "hint": "Inclua o código do país, por exemplo +91…",
+        "codeCovers": "Um código vale para os telefones de login de outros membros que você definir nos próximos 5 minutos. Deixe o código vazio para eles.",
         "status": "Status",
         "status_none": "Não definido",
         "status_pending": "Aguardando a confirmação de {name}",
@@ -6316,7 +6317,8 @@
         "failed": "Não foi possível enviar o código. Espere um minuto e tente novamente.",
         "whatsappSend": "Enviar um código pelo WhatsApp",
         "whatsappSent": "Enviamos um código para o seu WhatsApp. Ele funciona por 10 minutos.",
-        "whatsappFailed": "O código não foi entregue. Use um código de recuperação ou tente novamente em um minuto."
+        "whatsappFailed": "O código não foi entregue. Use um código de recuperação ou tente novamente em um minuto.",
+        "limited": "Nenhum código foi enviado: o limite de códigos foi atingido. Use um código de recuperação ou tente mais tarde."
       },
       "twoStepDue": {
         "banner": "Seu espaço de trabalho exige o login em duas etapas. Configure-o até {date}. Nesse dia sua sessão será encerrada.",
@@ -7638,6 +7640,7 @@
         "last_workspace": "Este é seu único espaço de trabalho. Exclua sua conta em vez disso.",
         "mfa_required": "Digite seu código do autenticador ou de recuperação.",
         "mfa_invalid": "Esse código não é válido ou já foi usado.",
+        "code_limit": "Nenhum código foi enviado: o limite de códigos foi atingido. Use um código de recuperação ou tente mais tarde.",
         "current_password_invalid": "Sua senha atual está incorreta.",
         "google_reauth_required": "Entre com o Google novamente para confirmar que é você e tente outra vez em poucos minutos.",
         "owns_shared_workspace": "Primeiro transfira a propriedade dos espaços de trabalho que você compartilha com outras pessoas ou remova os membros deles.",
@@ -11946,7 +11949,8 @@
           "order_not_found": "o pedido não foi encontrado na loja",
           "store_blocked": "o endereço da loja não é permitido",
           "store_bad_answer": "a loja deu uma resposta inesperada",
-          "store_disconnected": "a loja está desconectada"
+          "store_disconnected": "a loja está desconectada",
+          "status_kept": "o pedido foi alterado na loja depois da resposta, por isso só foi adicionada uma nota e o status não mudou. Verifique lá."
         }
       },
       "cod": {

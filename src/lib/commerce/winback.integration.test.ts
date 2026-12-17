@@ -5,13 +5,22 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 // v1.4-j on PostgreSQL: who the daily scan finds, the checks at send time, one message per last order and per 90 days, unclear sends,
 // the code, the settings and tenancy. Meta is never called: the engine senders are fakes.
-const sends = vi.hoisted(() => ({ text: vi.fn(), template: vi.fn(), auditUser: vi.fn() }));
+const sends = vi.hoisted(() => ({ text: vi.fn(), template: vi.fn(), auditUser: vi.fn(), beforeChat: vi.fn() }));
 vi.mock('@/lib/automations/meta-send', () => ({
   engineSendText: sends.text, engineSendTemplate: sends.template, engineSendInteractive: vi.fn(),
 }));
 vi.mock('@/lib/api/v1/contacts', async (original) => ({
   ...(await original<typeof import('@/lib/api/v1/contacts')>()), resolveAuditUserId: sends.auditUser,
 }));
+
+vi.mock('./contact-marketing-consent', async (original) => {
+  const real = await original<typeof import('./contact-marketing-consent')>();
+  // Between the plan and the send.
+  return { ...real, resolveBuyerConversation: async (...args: Parameters<typeof real.resolveBuyerConversation>) => {
+    await sends.beforeChat();
+    return real.resolveBuyerConversation(...args);
+  } };
+});
 
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
@@ -20,6 +29,7 @@ import { listNeedsReview, resolveNeedsReview } from '@/lib/needs-review/review';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { listCoupons } from './coupons';
 import { saveBrowseSettings, saveCartSeries } from './marketing-settings';
+import { handleOrderFollowupJob } from './order-followup';
 import { getWinbackSettings, handleWinbackJob, resetWinbackScheduleForTests, runWinbackScan, saveWinbackSettings, scheduleWinbackScans,
   winbackIntentKey } from './winback';
 import { WINBACK_LIMITS, type WinbackInput } from './winback-config';
@@ -121,6 +131,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('win-back messages on Postgr
     sends.text.mockReset().mockResolvedValue({ whatsapp_message_id: 'wamid.text' });
     sends.template.mockReset().mockResolvedValue({ whatsapp_message_id: 'wamid.template' });
     sends.auditUser.mockReset().mockResolvedValue(owner);
+    sends.beforeChat.mockReset();
     // Each test sees only its own buyers.
     await q('DELETE FROM contact_purchase_stats WHERE account_id=ANY($1::uuid[])', [[account, other]]);
     await q("DELETE FROM jobs WHERE tenant_id=ANY($1::uuid[])", [[account, other]]);
@@ -267,6 +278,82 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('win-back messages on Postgr
       await q('UPDATE contacts SET opted_out_at=now() WHERE id=$1', [out.contactId]);
       expect([await run(blocked.orderId), await run(out.orderId)]).toEqual(['contact_blocked', 'opted_out']);
       expect(sent()).toBe(2);
+    });
+
+    it('the newest answer of all three places decides, and a no at the same moment wins', async () => {
+      const optedIn = (b: { contactId: string }, days: number) => q('UPDATE contacts SET opted_in_at=$2 WHERE id=$1', [b.contactId, new Date(Date.now() - days * DAY)]);
+      const orderNo = await buyer(61, { optIn: false }), storeNo = await buyer(61, { optIn: true }), same = await buyer(61, { optIn: false });
+      await optedIn(orderNo, 100);
+      await optedIn(storeNo, 100);
+      await consentEvent(storeNo.contactId, false, 5);
+      await q('UPDATE contacts SET opted_in_at=(SELECT created_at FROM orders WHERE id=$2) WHERE id=$1', [same.contactId, same.orderId]);
+      for (const b of [orderNo, storeNo, same]) expect(await run(b.orderId)).toBe('no_marketing_consent');
+
+      const yesAgain = await buyer(61, { optIn: false }), storeYes = await buyer(61, { optedIn: false, optIn: false });
+      await consentEvent(yesAgain.contactId, false, 60 * 24 * 10);
+      await optedIn(yesAgain, 1);
+      await consentEvent(storeYes.contactId, true, 5);
+      expect([await run(yesAgain.orderId), await run(storeYes.orderId)]).toEqual(['sent', 'sent']);
+      expect(sent()).toBe(2);
+    });
+
+    describe('and the reorder reminder', () => {
+      const reorder = (orderId: string) => handleOrderFollowupJob(account, { orderId, kind: 'repeat_purchase' }, { attempts: 1, maxAttempts: 5 });
+      const ledger = async (orderId: string) => (await q("SELECT status, reason FROM order_messages WHERE order_id=$1 AND kind='repeat_purchase'", [orderId]))[0];
+      const cooldown = { status: 'skipped', reason: 'cooldown' }, sentOne = { status: 'sent', reason: null };
+      beforeAll(() => q("INSERT INTO order_notice_templates(account_id,kind,template_name,language) VALUES($1,'repeat_purchase','wb_name','en')", [account]));
+      afterAll(() => q("DELETE FROM order_notice_templates WHERE account_id=$1 AND kind='repeat_purchase'", [account]));
+
+      it('never go to one buyer on the same day, whichever is first', async () => {
+        const first = await buyer(61, { optIn: true }), second = await buyer(61, { optIn: true });
+        expect([await run(first.orderId), await reorder(first.orderId)]).toEqual(['sent', cooldown]);
+        expect([await reorder(second.orderId), await run(second.orderId)]).toEqual([sentOne, 'cooldown']);
+        expect(await ledger(first.orderId)).toEqual(cooldown);
+        expect(await rowOf(second.orderId)).toMatchObject(cooldown);
+        expect(sends.template).toHaveBeenCalledTimes(2);
+      });
+
+      it('both go out when they are more than a day apart', async () => {
+        const a = await buyer(61, { optIn: true }), b = await buyer(61, { optIn: true });
+        await run(a.orderId);
+        await q("UPDATE contact_nudges SET created_at=now()-interval '25 hours', settled_at=now()-interval '25 hours' WHERE subject_key=$1", [a.orderId]);
+        expect(await reorder(a.orderId)).toEqual(sentOne);
+        await q("INSERT INTO order_messages(account_id,order_id,kind,status,updated_at) VALUES($1,$2,'repeat_purchase','sent',now()-interval '25 hours')", [account, b.orderId]);
+        expect(await run(b.orderId)).toBe('sent');
+      });
+
+      it('see each other while one is being sent, and when both start at once', async () => {
+        const a = await buyer(61, { optIn: true }), b = await buyer(61, { optIn: true });
+        let during: unknown;
+        sends.template.mockImplementationOnce(async () => { during = await run(a.orderId); return { whatsapp_message_id: 'wamid.1' }; });
+        expect([await reorder(a.orderId), during]).toEqual([sentOne, 'cooldown']);
+        sends.template.mockImplementationOnce(async () => { during = await reorder(b.orderId); return { whatsapp_message_id: 'wamid.2' }; });
+        expect([await run(b.orderId), during]).toEqual(['sent', cooldown]);
+        for (let i = 0; i < 3; i++) {
+          const c = await buyer(61, { optIn: true });
+          sends.template.mockClear();
+          await Promise.all([run(c.orderId), reorder(c.orderId)]);
+          expect(sends.template).toHaveBeenCalledTimes(1);
+        }
+      });
+
+      it('checks once more just before the send', async () => {
+        const { orderId } = await buyer(61, { chat: false, source: 'shopify' });
+        sends.beforeChat.mockImplementationOnce(() => q("INSERT INTO order_messages(account_id,order_id,kind,status) VALUES($1,$2,'repeat_purchase','sent')", [account, orderId]));
+        expect(await run(orderId)).toBe('cooldown');
+        expect(await rowOf(orderId)).toMatchObject(cooldown);
+        expect(sent()).toBe(0);
+      });
+
+      it('leaves the Bodhinox reorder reminder alone while the switch is off', async () => {
+        const { orderId } = await buyer(61, { optIn: true });
+        await run(orderId);
+        vi.stubEnv('WINBACK_REMINDERS_ENABLED', '');
+        let during: unknown;
+        sends.template.mockImplementationOnce(async () => { during = await ledger(orderId); return { whatsapp_message_id: 'wamid.3' }; });
+        expect(await reorder(orderId)).toEqual(sentOne);
+        expect(during).toBeUndefined();
+      });
     });
 
     it('opens a chat for a store buyer who has none', async () => {

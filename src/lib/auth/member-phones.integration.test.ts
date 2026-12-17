@@ -4,8 +4,10 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import { GET, PUT } from '@/app/api/account/members/[id]/login-phone/route';
 import { disconnectDatabases } from '@/lib/db/prisma';
+import { RATE_LIMITS, rateLimitStorageKey } from '@/lib/rate-limit';
 import { cleanupTenants, closeFixture, createTenantPair, ensureFixtureAuthEnv, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureUser, type TenantFixture, type TenantPair } from '@/test/tenancy/fixtures';
 import { hashToken } from './csrf';
+import { handleAuthPost } from './http';
 import { hashPassword } from './password';
 import { login } from './service';
 
@@ -23,8 +25,9 @@ describe.skipIf(!fixtureDatabaseUrls())('[v1.4-r] login phones of members', { ti
     return { status: response.status, body: await response.json() };
   };
   const put = async (user: FixtureUser, id: string, body: Record<string, unknown>, options = {}) => {
-    // These tests make more calls than one person may in 15 minutes.
-    await query('DELETE FROM auth_rate_limits WHERE key=$1', [hashToken(`login-phone:${user.userId}`)]);
+    // These tests make more calls than one person may in 15 minutes, and in one minute.
+    await query('DELETE FROM auth_rate_limits WHERE key = ANY($1)', [[hashToken(`login-phone:${user.userId}`),
+      rateLimitStorageKey(`loginPhone:${user.userId}`, RATE_LIMITS.adminAction.windowMs)]]);
     const response = await PUT(await signedRequest(user, 'PUT', url(id), { currentPassword, ...body }, options), { params: Promise.resolve({ id }) });
     return { status: response.status, body: await response.json() };
   };
@@ -148,6 +151,69 @@ describe.skipIf(!fixtureDatabaseUrls())('[v1.4-r] login phones of members', { ti
       expect((await put(owner, p.id, { phone: PHONE, mfaCode: 'OWNER-CODE' })).status).toBe(200);
     } finally {
       await query('DELETE FROM auth_mfa_factors WHERE user_id=$1', [owner.userId]);
+    }
+  });
+
+  it('one confirmed code covers the numbers of several members for five minutes, on that session and for nothing else', async () => {
+    const { owner } = t.a.users, people = await Promise.all(Array.from({ length: 7 }, () => member()));
+    const required = { code: 'mfa_required', method: 'whatsapp' };
+    const confirmedAt = (value: string) => query(`UPDATE auth_sessions SET login_phones_confirmed_at=${value} WHERE user_id=$1`, [owner.userId]);
+    await query('DELETE FROM auth_rate_limits WHERE key=$1', [hashToken(`mfa-whatsapp-send:${owner.userId}`)]);
+    await factor(owner.userId, OTHER, t.a.accountId, ['OWNER-REMOVES']);
+    try {
+      await query('DELETE FROM auth_mfa_challenges WHERE user_id=$1', [owner.userId]);
+      // A fresh sign-in with a code is not enough for the first number.
+      await confirmedAt('NULL');
+      await query('UPDATE auth_sessions SET mfa_verified_at=now() WHERE user_id=$1', [owner.userId]);
+      expect((await put(owner, people[0].id, { phone: PHONE })).body.error).toMatchObject({ ...required, sent: true });
+      const mfaCode = JSON.parse(fetchMock.mock.calls[0][1].body).template.components[0].parameters[0].text;
+      expect((await put(owner, people[0].id, { phone: PHONE, mfaCode })).status).toBe(200);
+      for (const p of people.slice(1)) expect((await put(owner, p.id, { phone: PHONE })).status).toBe(200);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      // Still the password every time, a wrong code is refused, and a removal or their own number needs its own code.
+      expect((await put(owner, people[1].id, { phone: OTHER, currentPassword: 'wrong' })).body.error.code).toBe('current_password_invalid');
+      expect((await put(owner, people[1].id, { phone: OTHER, mfaCode: 'WRONG-CODE' })).body.error.code).toBe('mfa_invalid');
+      expect((await put(owner, people[1].id, { phone: null })).body.error).toMatchObject(required);
+      expect((await put(owner, owner.userId, { phone: PHONE })).body.error).toMatchObject(required);
+      expect(await rows(people[1].id)).toMatchObject([{ phone: PHONE.slice(1) }]);
+      // Not another session of the same person.
+      await query(`INSERT INTO auth_sessions(user_id,account_id,csrf_hash,expires_at,login_phones_confirmed_at) VALUES($1,$2,$3,now()+interval '1 hour',now())`,
+        [owner.userId, t.a.accountId, 'a'.repeat(64)]);
+      await query("UPDATE auth_sessions SET login_phones_confirmed_at=NULL WHERE user_id=$1 AND csrf_hash<>$2", [owner.userId, 'a'.repeat(64)]);
+      expect((await put(owner, people[1].id, { phone: OTHER })).body.error).toMatchObject(required);
+      await confirmedAt("now()-interval '4 minutes'");
+      expect((await put(owner, people[1].id, { phone: OTHER })).status).toBe(200);
+      // Counted from the code, not from the last number that was set.
+      await confirmedAt("now()-interval '6 minutes'");
+      expect((await put(owner, people[2].id, { phone: OTHER })).body.error).toMatchObject(required);
+      // A removal with its own code works as before.
+      expect((await put(owner, people[1].id, { phone: null, mfaCode: 'OWNER-REMOVES' })).status).toBe(200);
+    } finally {
+      await query('DELETE FROM auth_mfa_factors WHERE user_id=$1', [owner.userId]);
+      await query('DELETE FROM auth_sessions WHERE user_id=$1 AND csrf_hash=$2', [owner.userId, 'a'.repeat(64)]);
+      await confirmedAt('NULL');
+    }
+  });
+
+  it('says when no code could be sent because of the limit', async () => {
+    const { owner } = t.a.users, p = await member(), key = hashToken(`mfa-whatsapp-send:${owner.userId}`);
+    await factor(owner.userId, OTHER, t.a.accountId);
+    await query('DELETE FROM auth_mfa_challenges WHERE user_id=$1', [owner.userId]);
+    await query("INSERT INTO auth_rate_limits(key,attempts,reset_at) VALUES($1,5,now()+interval '15 minutes') ON CONFLICT(key) DO UPDATE SET attempts=5,reset_at=EXCLUDED.reset_at", [key]);
+    try {
+      expect((await put(owner, p.id, { phone: PHONE })).body.error).toMatchObject({ code: 'mfa_required', method: 'whatsapp', sent: false, limited: true });
+      const again = await handleAuthPost(await signedRequest(owner, 'POST', '/api/auth/mfa-email-send', {}), 'mfa-email-send');
+      expect(await again.json()).toEqual({ ok: true, sent: false, limited: true });
+      expect(fetchMock).not.toHaveBeenCalled();
+      // A refusal by WhatsApp is not a limit.
+      await query('DELETE FROM auth_rate_limits WHERE key=$1', [key]);
+      fetchMock.mockImplementation(async () => new Response(JSON.stringify({ error: { code: 131026 } }), { status: 400 }));
+      const { error } = (await put(owner, p.id, { phone: PHONE })).body;
+      expect(error).toMatchObject({ code: 'mfa_required', sent: false });
+      expect(error).not.toHaveProperty('limited');
+    } finally {
+      await query('DELETE FROM auth_mfa_factors WHERE user_id=$1', [owner.userId]);
+      await query('DELETE FROM auth_rate_limits WHERE key=$1', [key]);
     }
   });
 

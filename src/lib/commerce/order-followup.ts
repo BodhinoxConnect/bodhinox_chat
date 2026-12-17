@@ -30,6 +30,8 @@
  *   external-reorder.ts. It stops when the workspace cleared the setting or the
  *   buyer ordered again, takes consent from contact-marketing-consent.ts, and
  *   opens a chat for a buyer who has none.
+ * - while that switch is on, no repeat_purchase (of any shop) within a day of
+ *   the contact's win-back message, and the reverse (marketing-gap.ts).
  * Logs carry ids and codes only.
  */
 import { isExternalOrderSource } from '@/lib/integrations/external-orders';
@@ -46,6 +48,7 @@ import { isSuspended } from '@/lib/billing/suspension';
 import { contactMarketingRefusalTx, resolveBuyerConversation } from './contact-marketing-consent';
 import { externalReorderDaysTx } from './external-reorder';
 import { marketingConsentRefusal } from './marketing-consent';
+import { lockContactNudgesTx, recentWinbackTx } from './marketing-gap';
 import { storeOrderNumber } from './store-order';
 import { winbackRemindersEnabled } from './winback-config';
 import { shipmentTrackingUrl } from '@/lib/fulfilment/types';
@@ -266,6 +269,9 @@ async function externalReorderSkipTx(tx: TenantTransaction, accountId: string,
   return newer ? 'order_placed' : null;
 }
 
+/** With the switch off a Bodhinox reorder reminder takes no lock and keeps no distance. */
+const sharesMarketingGap = (kind: OrderFollowupKind) => kind === 'repeat_purchase' && winbackRemindersEnabled();
+
 async function plan(accountId: string, orderId: string, kind: OrderFollowupKind, now: Date): Promise<Plan> {
   return worker(accountId, async (tx): Promise<Plan> => {
     const [order] = await tx.$queryRaw<(FollowupOrderRow & {
@@ -308,6 +314,10 @@ async function plan(accountId: string, orderId: string, kind: OrderFollowupKind,
       : kind === 'repeat_purchase' ? marketingConsentRefusal(order, contact)
         : consentRefusal(contact, order.paid_at ?? order.created_at);
     if (consent) return skip(consent);
+    if (sharesMarketingGap(kind)) {
+      await lockContactNudgesTx(tx, accountId, contact.id);
+      if (await recentWinbackTx(tx, accountId, contact.id)) return skip('cooldown');
+    }
     if (await isSuspended(tx, accountId)) return block('workspace_suspended');
     if (!resolveContactSendTarget(contact)) return fail('no_address');
 
@@ -446,6 +456,17 @@ export async function handleOrderFollowupJob(
     const outcome: Outcome = { status: 'failed', reason: 'no_conversation' };
     await settle(outcome);
     return outcome;
+  }
+  if (sharesMarketingGap(kind)) {
+    // Once more just before the send, and claimed in the same step: from here on a win-back sees this one. The row says
+    // 'uncertain' until the result is known, which is also the truth if this process dies.
+    const held = await worker(accountId, async (tx) => {
+      await lockContactNudgesTx(tx, accountId, p.contactId);
+      const recent = await recentWinbackTx(tx, accountId, p.contactId);
+      await settleTx(tx, accountId, orderId, kind, recent ? { status: 'skipped', reason: 'cooldown' } : { status: 'outcome_unknown', reason: 'uncertain' });
+      return recent;
+    });
+    if (held) return { status: 'skipped', reason: 'cooldown' };
   }
   const db = createAdminClient({ accountId, role: 'owner' });
   const userId = await resolveAuditUserId(db, accountId);

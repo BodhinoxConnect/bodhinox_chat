@@ -2744,7 +2744,8 @@
         "failed": "Impossible d’envoyer le code. Attendez une minute et réessayez.",
         "whatsappSend": "M’envoyer un code sur WhatsApp",
         "whatsappSent": "Nous avons envoyé un code sur votre WhatsApp. Il fonctionne pendant 10 minutes.",
-        "whatsappFailed": "Le code n’a pas été remis. Utilisez un code de récupération ou réessayez dans une minute."
+        "whatsappFailed": "Le code n’a pas été remis. Utilisez un code de récupération ou réessayez dans une minute.",
+        "limited": "Aucun code n’a été envoyé : la limite de codes est atteinte. Utilisez un code de récupération ou réessayez plus tard."
       },
       "twoStepDue": {
         "banner": "Votre espace de travail exige la connexion en deux étapes. Configurez-la avant le {date}. Vous serez alors déconnecté.",

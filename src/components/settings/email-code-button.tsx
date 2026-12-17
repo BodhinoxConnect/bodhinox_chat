@@ -24,7 +24,7 @@ export function EmailCodeButton() {
   }, []);
 
   const byWhatsApp = method === 'whatsapp';
-  const failed = () => toast.error(t(byWhatsApp ? 'whatsappFailed' : 'failed'));
+  const failed = (limited = false) => toast.error(t(limited ? 'limited' : byWhatsApp ? 'whatsappFailed' : 'failed'));
   const send = async () => {
     setBusy(true);
     try {
@@ -35,7 +35,7 @@ export function EmailCodeButton() {
       });
       const answer = await response.json().catch(() => null);
       if (response.ok && answer?.sent === true) toast.success(t(byWhatsApp ? 'whatsappSent' : 'sent'));
-      else failed();
+      else failed(answer?.limited === true);
     } catch {
       failed();
     } finally {
