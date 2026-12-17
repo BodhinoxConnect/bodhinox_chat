@@ -6720,7 +6720,8 @@
         "courier_shipping": "택배 배송(Shiprocket)",
         "instagram": "Instagram 메시지",
         "web_chat": "웹사이트 채팅",
-        "web_chat_unbranded": "Bodhinox 브랜드 표시 없는 웹사이트 채팅"
+        "web_chat_unbranded": "Bodhinox 브랜드 표시 없는 웹사이트 채팅",
+        "shop_unbranded": "Bodhinox 브랜드 표시 없는 상점"
       },
       "limits": {
         "seats": "팀원 및 대기 중인 초대",
@@ -13972,6 +13973,16 @@
         "sitemap_products": "More than {limit, number} products are live: the sitemap lists the {limit, number} changed most recently. Every product is still reachable through its category and All products.",
         "categories": "More than {limit, number} categories: the Categories section and the catalogue filter show the first {limit, number}.",
         "sitemap_collections": "More than {limit, number} published collections: the sitemap lists the first {limit, number}."
+      },
+      "branding": {
+        "title": "Bodhinox 브랜드 표시 제거",
+        "hint": "주문 페이지, 수신 거부 페이지, 브라우저 탭 아이콘에 Bodhinox 대신 내 상점이 표시됩니다.",
+        "label": "구매자에게 Bodhinox 이름 숨기기",
+        "iconHint": "로고가 미디어 라이브러리에 있으면 탭 아이콘으로 사용됩니다. 그렇지 않으면 구매자에게 기본 상점 아이콘이 표시됩니다.",
+        "addressNote": "링크와 발신 이메일 주소에는 계속 저희 웹 주소가 사용됩니다.",
+        "needsPlan": "현재 요금제에는 포함되어 있지 않습니다.",
+        "needsShop": "먼저 위에서 상점 주소를 저장하세요.",
+        "saved": "저장되었습니다"
       },
       "domain": {
         "title": "내 웹 주소",

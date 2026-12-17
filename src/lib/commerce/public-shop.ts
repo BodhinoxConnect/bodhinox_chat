@@ -58,6 +58,7 @@ import { shopBaseUrlTx } from './shop-base-url';
 import { resolveTheme, SHOP_HANDLE, type ResolvedShopTheme } from './shop-templates';
 import { pagesOn, PRODUCT_SORTS, readShopContent, type ShopContent, type ShopFooter, type ShopMenuLink } from './shop-sections';
 import { shopCached } from './shop-cache';
+import { shopUnbrandedTx } from './shop-branding';
 import { shopImageUrl, themeImageUrl } from './shop-images';
 import {
   categoryOptionValues, countProducts, LIST_PAGE_SIZE, loadProductPage, loadProductsInOrder, loadProductsWith, pageProductIds, toPublicProduct,
@@ -143,6 +144,8 @@ export interface PublicShop {
   pages: Record<'about' | 'contact' | 'faq', boolean>;
   /** The owning workspace's time zone (IANA name only): order dates and times on the shop are shown in it. */
   timeZone: string;
+  /** v1.4-g: no Bodhinox name on this shop's pages. Present only when true. */
+  unbranded?: boolean;
 }
 
 export type { PublicProduct } from './shop-products';
@@ -185,6 +188,7 @@ export async function loadPublicShopWithContent(tx: TenantTransaction, accountId
     checkoutOpen: !!settings?.checkout_enabled,
     menu: content.menu, footer: content.footer, pages: pagesOn(content),
     timeZone: await workspaceTimezone(tx, accountId),
+    ...(await shopUnbrandedTx(tx, accountId) ? { unbranded: true } : {}),
   };
   return { shop, content };
 }

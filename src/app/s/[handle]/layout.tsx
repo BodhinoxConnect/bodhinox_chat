@@ -12,6 +12,7 @@ import { ShopFrame } from '@/components/shop-public/shop-frame';
 import { ShopHostProvider } from '@/components/shop-public/shop-nav';
 import { getShopGate } from '@/components/shop-public/load';
 import { ShopLock } from '@/components/shop-public/shop-lock';
+import { shopBranding } from '@/lib/commerce/shop-branding-config';
 import { shouldReportBrowse } from '@/lib/commerce/browse-reminder-config';
 import { customShopHost } from '@/lib/commerce/shop-domain-config';
 import { absoluteUrl } from '@/lib/commerce/shop-seo';
@@ -24,8 +25,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const gate = await getShopGate((await params).handle);
   if (!gate) return { robots: { index: false, follow: false } };
   const shop = gate.shop;
-  // A locked shop shows only its name and is never indexed.
-  if (gate.state !== 'open') return { title: { absolute: shop.name }, robots: { index: false, follow: false } };
+  // v1.4-g: without a shop icon Next falls back to the app's own; the media route serves the logo of a locked shop too.
+  const icon = shop.unbranded ? shopBranding({ unbranded: true, handle: shop.handle, logo: shop.theme.logo, logoPublic: true }).iconUrl! : null;
+  // A locked shop shows only its name and is never indexed. Unbranded, it also drops the root description, which names the app.
+  if (gate.state !== 'open')
+    return { title: { absolute: shop.name }, robots: { index: false, follow: false }, ...(icon ? { description: null, icons: { icon } } : {}) };
   const description = shop.theme.subheadline ?? shop.theme.headline ?? undefined;
   // Store Batch 6: absolute image addresses (work with or without a root metadataBase). No canonical or og:url here: every page
   // below would inherit them; the home, product, category and collection pages set their own.
@@ -36,7 +40,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: { absolute: shop.name, template: `%s | ${shop.name}` },
     description,
     robots: { index: true, follow: true },
-    icons: shop.logoUrl ? { icon: shop.logoUrl } : undefined,
+    icons: icon ? { icon } : shop.logoUrl ? { icon: shop.logoUrl } : undefined,
     openGraph: { title: shop.name, description, type: 'website', siteName: shop.name, images: imageUrl },
     twitter: { card: imageUrl ? 'summary_large_image' : 'summary', title: shop.name, description, images: imageUrl },
   };
