@@ -6,9 +6,6 @@
 
 .stage * { animation-duration: 10s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); animation-iteration-count: infinite; animation-fill-mode: both; }
 
-.photo { animation-name: photo; animation-timing-function: linear; }
-@keyframes photo { from { transform: scale(1); } to { transform: scale(1.14); } }
-
 /* One message, many customers. Each person runs the same steps a moment after the one above. */
 .message { --back: scale(0.82); transform: var(--back); transform-origin: left center; animation-name: message; }
 @keyframes message {
@@ -16,8 +13,8 @@
   7%, 40% { transform: none; }
   47%, 100% { transform: var(--back); }
 }
-/* Too narrow for the message beside its replies: it moves partly out of the way. */
-@container (max-width: 300px) { .message { --back: translateX(-38%) scale(0.82); } }
+/* Too narrow for the message beside its replies: the people answer with their tick only, and nothing leaves the picture. */
+@container (max-width: 315px) { .reply { display: none; } }
 
 .person:nth-child(2) * { animation-delay: 0.25s; }
 .person:nth-child(3) * { animation-delay: 0.5s; }
