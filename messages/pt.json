@@ -20456,6 +20456,7 @@
       "last_channel": "Mantenha pelo menos um canal ativado.",
       "plan_required": "Seu plano não inclui o {channel}. Faça upgrade para ativá-lo.",
       "platform_off": "O {channel} ainda não está disponível.",
+      "channel_turned_off": "Ative o {channel} em Configurações primeiro.",
       "saveFailed": "Não foi possível salvar os canais. Tente novamente.",
       "loadFailed": "Não foi possível carregar os canais."
     }

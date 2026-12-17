@@ -5,7 +5,7 @@ import { loadAiConfig } from '@/lib/ai/config'
 import { requestMeter, ROUTE_GENERATION_TOKENS } from '@/lib/ai/budget'
 import { AiError } from '@/lib/ai/types'
 import { FLOW_FOLLOW_UP_MAX, FLOW_FOLLOW_UPS_MAX, FLOW_GOAL_MAX, generateFlowDraft, insertDraftFlow, parseFollowUps, parseGeneratorChannel } from '@/lib/ai/flow-generator'
-import { aiFlowGeneratorInstagramEnabled, generatorChannelsFor } from '@/lib/ai/flow-generator-channels'
+import { aiFlowGeneratorInstagramEnabled, generatorChannelsFor, instagramBlockReason } from '@/lib/ai/flow-generator-channels'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('Api')
@@ -64,7 +64,12 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: unavailable(), code: 'instagram_generator_off' }, { status: 503 })
       }
       if (!(await generatorChannelsFor({ accountId, userId, role })).includes('instagram')) {
-        return NextResponse.json({ error: unavailable(), code: 'channel_off' }, { status: 409 })
+        const name = getT('Channels')('names.instagram')
+        const reason = await instagramBlockReason({ accountId, userId, role })
+        const error = reason === 'plan'
+          ? getT('Channels')('errors.plan_required', { channel: name })
+          : getT('Channels')('errors.channel_turned_off', { channel: name })
+        return NextResponse.json({ error, code: 'channel_off' }, { status: 409 })
       }
     }
 

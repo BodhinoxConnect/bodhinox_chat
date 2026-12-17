@@ -20456,6 +20456,7 @@
       "last_channel": "Keep at least one channel on.",
       "plan_required": "Your plan doesn't include {channel}. Upgrade to turn it on.",
       "platform_off": "{channel} isn't available yet.",
+      "channel_turned_off": "Turn on {channel} in Settings first.",
       "saveFailed": "Couldn't save your channels. Try again.",
       "loadFailed": "Couldn't load your channels."
     }

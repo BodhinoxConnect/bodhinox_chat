@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { getT } from '@/lib/i18n/translate'
 import {
   activationErrors,
   buildFlowGeneratorPrompt,
@@ -466,6 +467,12 @@ describe('Instagram triggers and comment steps (igp-f)', () => {
 
   it('strips links, bare domains and placeholders from public replies and caps them', () => {
     expect(sanitizePublicReply('Visit https://x.com/a now, or www.shop.in  or shop.co.uk/p {{vars.name}}  ok')).toBe('Visit now, or or ok')
+    expect(sanitizePublicReply('Follow @my.shop for more!')).toBe('Follow @my.shop for more!')
+    expect(sanitizePublicReply('Mail info@shop.com now')).toBe('Mail now')
+    expect(sanitizePublicReply('see example.com?x=1 ok')).toBe('see ok')
+    expect(sanitizePublicReply('go shop.com:8080/a ok')).toBe('go ok')
+    expect(sanitizePublicReply('Gracias.Te escribimos')).toBe('Gracias.Te escribimos')
+    expect(sanitizePublicReply('visita магазин.рф/скидка ok')).toBe('visita ok')
     expect(sanitizePublicReply('😀'.repeat(400))).toBe('😀'.repeat(300))
     const links = { ...commentFlow, nodes: [{ key: 'pub', type: 'ig_comment_reply', config: { replies: ['https://a.com', 'b.com/x'], next: 'dm' } }, ...commentFlow.nodes.slice(1)] }
     const { value, errors } = normalizeGeneratedFlow(links, ig)
@@ -486,11 +493,27 @@ describe('Instagram triggers and comment steps (igp-f)', () => {
     const keywordFlow = { ...commentFlow, trigger: { type: 'keyword', keywords: ['hi'] }, nodes: [commentFlow.nodes[1], commentFlow.nodes[3]].map((n) => (n.key === 'dm' ? { ...n, config: { ...n.config, next: 'done' } } : n)) }
     const a = normalizeGeneratedFlow({ ...keywordFlow, entry: 'dm' }, ig)
     expect(a.value).not.toBeNull()
-    expect(a.errors.length).toBeGreaterThan(0)
+    const tPrivate = getT('Flows.nodes')
+    expect(a.errors).toContainEqual(expect.stringContaining(tPrivate('igPrivateReply.firstOnly')))
     const twice = { ...commentFlow, nodes: [commentFlow.nodes[1], { ...commentFlow.nodes[1], key: 'pub' }, ...commentFlow.nodes.slice(2)].map((n, i) => (i === 0 ? { ...n, config: { ...n.config, next: 'pub' } } : i === 1 ? { ...n, config: { ...n.config, next: 'msg' } } : n)), entry: 'dm' }
-    expect(normalizeGeneratedFlow(twice, ig).errors.length).toBeGreaterThan(0)
+    expect(normalizeGeneratedFlow(twice, ig).errors).toContainEqual(expect.stringContaining(tPrivate('igPrivateReply.onlyOne')))
     const noOptIn = { ...commentFlow, entry: 'dm', nodes: commentFlow.nodes.slice(1).map((n) => (n.key === 'dm' ? { ...n, config: { text: 'Hi', next: 'msg' } } : n)) }
-    expect(normalizeGeneratedFlow(noOptIn, ig).errors.length).toBeGreaterThan(0)
+    expect(normalizeGeneratedFlow(noOptIn, ig).errors).toContainEqual(expect.stringContaining(tPrivate('igPrivateReply.noDmWithoutOptIn')))
+  })
+
+  it('reports Instagram text over 1000 bytes on message steps, and not on WhatsApp', () => {
+    const hindi = 'नमस्ते '.repeat(80)
+    const flowWith = (type: string, config: Record<string, unknown>) => ({
+      name: 'F', trigger: { type: 'keyword', keywords: ['hi'] }, entry: 'm', nodes: [{ key: 'm', type, config }, { key: 'e', type: 'end', config: {} }],
+    })
+    const msg = flowWith('send_message', { text: hindi, next: 'e' })
+    const btn = flowWith('send_buttons', { text: hindi, buttons: [{ id: 'a', title: 'Yes' }], next: 'e' })
+    for (const f of [msg, btn]) {
+      const r = normalizeGeneratedFlow(f, ig)
+      expect(r.errors.some((e) => e.includes('over 1000 bytes on instagram'))).toBe(true)
+      expect(r.value!.nodes.find((n) => n.node_key === 'm')!.node_type).toBe(f.nodes[0].type)
+    }
+    expect(normalizeGeneratedFlow(msg, { tags: [] }).errors.some((e) => e.includes('bytes'))).toBe(false)
   })
 
   it('sends those errors in the corrective retry and returns the fixed second answer', async () => {

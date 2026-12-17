@@ -312,7 +312,7 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
           <DialogHeader className="items-center gap-1.5 text-center">
             <DialogTitle className="text-xl font-semibold tracking-tight sm:text-2xl">{tAi('title')}</DialogTitle>
             <DialogDescription className="max-w-md text-sm text-muted-foreground">{tAi('description')}</DialogDescription>
-            {channels.length > 1 && (
+            {aiChannels.length > 1 && (
               <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><ChannelDotMark channel={channel} />{tChannel(channel)}</p>
             )}
           </DialogHeader>

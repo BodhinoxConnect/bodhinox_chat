@@ -326,7 +326,7 @@ function instagramRules(types: readonly GeneratorNodeType[]): string[] {
   }
   if (types.includes('ig_comment_reply')) rules.push('ig_comment_reply is public: 1-3 short variants, no links, no personal details, no {{vars}}.')
   rules.push(
-    `Every message text must fit ${INSTAGRAM_LIMITS.textBytes} bytes (keep under 600 characters). Buttons: at most 3, titles max ${INSTAGRAM_LIMITS.quickReplyTitleChars} chars. Messages can only be sent within 24 hours of the person's last message, so do not plan follow-ups for later days.`,
+    `Every message text must fit ${INSTAGRAM_LIMITS.textBytes} bytes (keep under 300 characters). Buttons: at most 3, titles max ${INSTAGRAM_LIMITS.quickReplyTitleChars} chars. Messages can only be sent within 24 hours of the person's last message, so do not plan follow-ups for later days.`,
     'With ig_story_reply, ig_story_mention, default_reply, keyword or first_inbound_message start with a normal message step.',
   )
   return rules
@@ -469,8 +469,14 @@ const nodeSchemas = {
 export function sanitizePublicReply(text: string): string {
   const cleaned = text
     .replace(/\{\{[^}]*\}\}/g, ' ')
-    .replace(/\b(?:https?:\/\/|www\.)\S+/gi, ' ')
-    .replace(/\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:\/\S*)?/gi, ' ')
+    .replace(/[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/gu, ' ')
+    .replace(/(?<![\p{L}\p{N}_])(?:https?:\/\/|www\.)\S+/giu, ' ')
+    // A bare domain, with optional port, path or query. Not an @handle, and a
+    // sentence break like "Gracias.Te" (capital after the dot) is left alone.
+    .replace(
+      /(?<![@\p{L}\p{N}_.-])[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.(?:\p{Ll}{2,}|\p{Lu}{2,})(?![\p{L}\p{N}])(?::\d+)?(?:[/?#]\S*)?/gu,
+      ' ',
+    )
     .replace(/\s+/g, ' ')
     .trim()
   return [...cleaned].slice(0, 300).join('')
@@ -528,10 +534,14 @@ export function normalizeGeneratedFlow(input: unknown, ctx: FlowGeneratorContext
     const push = (node_type: string, config: Record<string, unknown>) => {
       // A step whose config the channel cannot carry (e.g. a list too long for
       // Instagram quick replies) is refused like a disallowed type.
-      if (node_type !== 'end' && !nodeAvailableOn(node_type as FlowNodeType, channel, config).ok) {
+      const fit = node_type === 'end' ? null : nodeAvailableOn(node_type as FlowNodeType, channel, config)
+      if (fit && !fit.ok) {
         errors.push(`nodes.${index} (${nodeKey}): this ${node_type} step is not available on ${channel}`)
         node_type = 'end'
         config = {}
+      } else if (fit?.ok && channel === 'instagram' && fit.warning === 'text_over_limit') {
+        // Kept in the draft, but reported so the corrective retry shortens it.
+        errors.push(`nodes.${index} (${nodeKey}): text is over ${INSTAGRAM_LIMITS.textBytes} bytes on instagram, shorten it`)
       }
       nodes.push({ node_key: nodeKey, node_type, config, position_x: 0, position_y: 0 })
     }
@@ -644,7 +654,10 @@ export function normalizeGeneratedFlow(input: unknown, ctx: FlowGeneratorContext
       }
       case 'ig_comment_reply': {
         const v = c as z.infer<typeof nodeSchemas.ig_comment_reply>
-        const replies = v.replies.map(sanitizePublicReply).filter(Boolean)
+        const cleanedAll = v.replies.map((r) => ({ r, out: sanitizePublicReply(r) })).filter((x) => x.out)
+        // Prefer variants that needed no link removal, when any remain.
+        const untouched = cleanedAll.filter((x) => x.out === [...x.r.replace(/\s+/g, ' ').trim()].slice(0, 300).join(''))
+        const replies = (untouched.length ? untouched : cleanedAll).map((x) => x.out)
         if (replies.length === 0) {
           errors.push(`nodes.${index} (${nodeKey}): replies: a public reply needs text without links`)
           push('end', {})

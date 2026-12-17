@@ -26,3 +26,9 @@ export async function generatorChannelsFor(tenant: TenantContext, env: Env = pro
   const state = await withTenant(tenant, (tx) => getWorkspaceChannels(tx, tenant.accountId, env))
   return state.enabled.includes('instagram') ? ['whatsapp', 'instagram'] : ['whatsapp']
 }
+
+/** Why Instagram is not offered to a workspace the switch is on for: its plan lacks it, or the workspace turned it off. */
+export async function instagramBlockReason(tenant: TenantContext, env: Env = process.env): Promise<'plan' | 'off'> {
+  const state = await withTenant(tenant, (tx) => getWorkspaceChannels(tx, tenant.accountId, env))
+  return state.channels.instagram.unavailableReason === 'plan' ? 'plan' : 'off'
+}

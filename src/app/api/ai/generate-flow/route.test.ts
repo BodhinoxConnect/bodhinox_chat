@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   getCurrentAccount: vi.fn(),
   igEnabled: vi.fn(),
   channelsFor: vi.fn(),
+  blockReason: vi.fn(),
 }))
 
 vi.mock('@/lib/auth/account', () => ({
@@ -27,6 +28,7 @@ vi.mock('@/lib/rate-limit', () => ({
 vi.mock('@/lib/ai/flow-generator-channels', () => ({
   aiFlowGeneratorInstagramEnabled: mocks.igEnabled,
   generatorChannelsFor: mocks.channelsFor,
+  instagramBlockReason: mocks.blockReason,
 }))
 vi.mock('@/lib/ai/config', () => ({ loadAiConfig: mocks.loadAiConfig }))
 vi.mock('@/lib/ai/generate', () => ({ generateReply: mocks.generateReply }))
@@ -145,8 +147,10 @@ describe('POST /api/ai/generate-flow', () => {
 
   it('answers 409 when the workspace has Instagram off, with nothing called', async () => {
     mocks.channelsFor.mockResolvedValue(['whatsapp'])
+    mocks.blockReason.mockResolvedValue('off')
     const res = await POST(req({ goal: 'Answer price comments', channel: 'instagram' }))
     expect(res.status).toBe(409)
+    expect((await res.clone().json()).error).toContain('Settings')
     expect((await res.json()).code).toBe('channel_off')
     expect(mocks.loadAiConfig).not.toHaveBeenCalled()
     expect(mocks.generateReply).not.toHaveBeenCalled()
