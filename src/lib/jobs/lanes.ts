@@ -43,6 +43,8 @@ export const BULK_JOB_TYPES = [
   'whatsapp.mark_read',
   // v1.4-i: best-customer groups, nightly and after each change to a paid order (a trigger inserts the second); bursts nobody waits on.
   'commerce.rfm_refresh', 'commerce.rfm_refresh_contact',
+  // v1.4-j: the daily win-back scan and its messages, up to 500 per workspace and day.
+  'commerce.winback_scan', 'commerce.winback',
   // The demo workspace's sample data (seed or reset).
   'platform.demo_seed',
 ] as const;

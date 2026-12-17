@@ -4973,6 +4973,13 @@ model shop_marketing_settings {
   browse_reminder_delay_minutes Int @default(120)
   browse_reminder_template_name String?
   browse_reminder_language String?
+  winback_enabled Boolean @default(false)
+  winback_after_days Int @default(60)
+  winback_template_name String?
+  winback_language String?
+  winback_coupon_bps Int?
+  winback_coupon_hours Int?
+  external_reorder_after_days Int?
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 }
@@ -5800,6 +5807,7 @@ model contact_nudges {
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
   settled_at DateTime? @db.Timestamptz(6)
+  coupon_code String?
   @@unique([account_id, id])
   @@unique([account_id, kind, subject_key])
   @@index([account_id, contact_id, kind, created_at(sort: Desc)], map: "contact_nudges_contact_idx")

@@ -13395,6 +13395,39 @@
             "variables": "O modelo só pode usar '{{'1'}}', '{{'2'}}' e '{{'3'}}'.",
             "invalid": "Confira as configurações: a espera deve ser um número inteiro dentro do intervalo."
           }
+        },
+        "winback": {
+          "title": "Mensagens para reconquistar clientes",
+          "help": "Envie uma mensagem de marketing a um comprador que não faz pedidos há algum tempo.",
+          "enabled": "Enviar mensagens para reconquistar clientes",
+          "afterDays": "Dias após o último pedido (de {min} a {max})",
+          "template": "Modelo de marketing",
+          "noTemplate": "Sem modelo",
+          "templateNotUsable": "O WhatsApp não aprovou o modelo salvo, então nada é enviado.",
+          "addCoupon": "Adicionar um código de desconto de uso único",
+          "percent": "Desconto (%)",
+          "validHours": "Válido por (horas, de {min} a {max})",
+          "couponNote": "O código só funciona no checkout da sua loja Bodhinox. Enquanto houver um código, os compradores cujo último pedido foi na Shopify ou no WooCommerce são ignorados.",
+          "variablesHelp": "Variáveis do modelo: {name} nome do cliente, {link} link da sua loja, {code} código de desconto, {hours} horas de validade do código.",
+          "rules": "Enviada aos compradores que completaram essa espera nos últimos {window} dias, então clientes mais antigos não recebem nada quando você ativa. Só recebe quem aceitou marketing, no máximo uma a cada {cap} dias, e ninguém que já pediu de novo ou cuja conversa um agente assumiu.",
+          "segmentsOff": "Os compradores são encontrados pelos grupos de melhores clientes em Contatos > Segmentos. Eles estão desativados ou ainda não foram calculados, então nenhuma mensagem é enviada.",
+          "statsSent": "Últimos 30 dias: {count} enviados",
+          "statsNotSent": "{count} não enviados",
+          "statsReview": "{count} para revisar",
+          "reorderTitle": "Lembrete de recompra para pedidos da Shopify e do WooCommerce",
+          "reorderHelp": "Lembre um comprador de pedir de novo, contando do dia em que a loja marca o pedido como enviado ou concluído. Não é enviado se ele já pediu de novo ou não aceitou marketing.",
+          "reorderDays": "Dias após o envio (de {min} a {max}, vazio = desativado)",
+          "reorderNoTemplate": "Escolha um modelo de lembrete de recompra nos modelos de avisos de pedidos; sem isso, nada é enviado.",
+          "externalOrdersOff": "Os pedidos de lojas conectadas não são salvos neste espaço de trabalho, então nenhum lembrete é enviado.",
+          "save": "Salvar",
+          "saved": "Configurações de reconquista salvas",
+          "errors": {
+            "invalid": "Confira as configurações: todos os números devem estar dentro do intervalo.",
+            "template": "Escolha um modelo de marketing que exista neste espaço de trabalho.",
+            "templateNeedsCode": "Uma mensagem com código de desconto precisa de um modelo que use '{{'3'}}'; sem isso, o código não chegaria ao cliente.",
+            "templateHasCode": "Este modelo usa variáveis que sairiam vazias. Sem código, só pode usar '{{'1'}}' e '{{'2'}}'; com código, até '{{'4'}}'.",
+            "needsShop": "Um link da loja ou um código de desconto exige que sua loja Bodhinox esteja publicada e com o checkout ativado."
+          }
         }
       },
       "states": "Estados",

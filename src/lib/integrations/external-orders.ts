@@ -1,5 +1,6 @@
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { isCurrencyCode, parseMoney } from '@/lib/commerce/money';
+import { queueExternalReorderTx } from '@/lib/commerce/external-reorder';
 import type { OrderStatus } from '@/lib/commerce/order-format';
 import { emitDomainEvent } from '@/lib/events/emit';
 import type { WooOrder } from './woocommerce/mapping';
@@ -27,7 +28,10 @@ import type { WooOrder } from './woocommerce/mapping';
 export const EXTERNAL_ORDER_SOURCES = ['shopify', 'woocommerce'] as const;
 export type ExternalOrderSource = (typeof EXTERNAL_ORDER_SOURCES)[number];
 
-/** True for an order that belongs to a connected store: Bodhinox never messages its buyer about it. */
+/**
+ * True for an order that belongs to a connected store: Bodhinox never messages its buyer about it, except the
+ * reorder reminder a workspace turned on (v1.4-j, external_reorder_after_days; see order-followup.ts).
+ */
 export function isExternalOrderSource(source: unknown): source is ExternalOrderSource {
   return (EXTERNAL_ORDER_SOURCES as readonly unknown[]).includes(source);
 }
@@ -270,6 +274,8 @@ async function insertItems(tx: TenantTransaction, accountId: string, orderId: st
  * keys, so at most once: an order paid after it shipped (cash on delivery) or
  * first seen when already shipped never passes through `paid`, and an order
  * first saved as shipped or delivered never changes to that status.
+ *
+ * When the order first ships or completes, its reorder reminder is queued in this same transaction (v1.4-j, when on).
  */
 export async function upsertExternalOrder(
   tx: TenantTransaction, accountId: string, input: ExternalOrderInput, contactId: string | null,
@@ -290,6 +296,7 @@ export async function upsertExternalOrder(
     ON CONFLICT (account_id, source, external_id) DO NOTHING
     RETURNING id::text AS id, status, contact_id::text AS contact_id, total_minor`;
   const created = Boolean(row);
+  let before: OrderStatus | null = null;
   if (created) {
     await insertItems(tx, accountId, row.id, input);
   } else {
@@ -297,6 +304,7 @@ export async function upsertExternalOrder(
       SELECT id::text AS id, status, external_updated_at FROM orders
       WHERE account_id=${accountId}::uuid AND source=${input.source} AND external_id=${input.externalId} FOR UPDATE`;
     if (!stored) throw new Error('Store order disappeared during its update');
+    before = stored.status;
     const fresh = stored.external_updated_at === null || (input.updatedAt !== null && input.updatedAt >= stored.external_updated_at);
     if (fresh) {
       await tx.$executeRaw`
@@ -323,5 +331,7 @@ export async function upsertExternalOrder(
   if (input.paid && input.status !== 'cancelled' && row.status !== 'paid') await emit('paid');
   if (created && (row.status === 'partially_shipped' || row.status === 'dispatched')) await emit('shipped');
   if (created && row.status === 'fulfilled') await emit('delivered');
+  const shipped = (status: OrderStatus | null) => status === 'dispatched' || status === 'fulfilled';
+  if (shipped(row.status) && !shipped(before) && row.contact_id) await queueExternalReorderTx(tx, accountId, row.id, input.createdAt);
   return { orderId: row.id, created };
 }

@@ -13395,6 +13395,39 @@
             "variables": "The template may use only '{{'1'}}', '{{'2'}}' and '{{'3'}}'.",
             "invalid": "Check the settings: the wait must be a whole number in range."
           }
+        },
+        "winback": {
+          "title": "Win-back messages",
+          "help": "Send one marketing message to a buyer who has not ordered for a while.",
+          "enabled": "Send win-back messages",
+          "afterDays": "Days after the last order ({min} to {max})",
+          "template": "Marketing template",
+          "noTemplate": "No template",
+          "templateNotUsable": "WhatsApp has not approved the saved template, so nothing is sent.",
+          "addCoupon": "Add a single-use discount code",
+          "percent": "Discount (%)",
+          "validHours": "Valid for (hours, {min} to {max})",
+          "couponNote": "The code works only at your Bodhinox shop checkout. Buyers whose last order was on Shopify or WooCommerce are skipped while a code is set.",
+          "variablesHelp": "Template variables: {name} customer name, {link} link to your shop, {code} discount code, {hours} hours the code is valid.",
+          "rules": "Sent to buyers who passed this wait in the last {window} days, so older customers are not messaged when you turn it on. Only buyers who agreed to marketing get one, at most one in {cap} days, and none if they ordered again or an agent has taken over the chat.",
+          "segmentsOff": "Buyers are found through the best-customer groups in Contacts > Segments. These are off or not calculated yet, so no win-back message is sent.",
+          "statsSent": "Last 30 days: {count} sent",
+          "statsNotSent": "{count} not sent",
+          "statsReview": "{count} need review",
+          "reorderTitle": "Reorder reminder for Shopify and WooCommerce orders",
+          "reorderHelp": "Remind a buyer to order again, counted from the day the store marks the order as shipped or completed. Not sent if they ordered again or did not agree to marketing.",
+          "reorderDays": "Days after shipping ({min} to {max}, empty = off)",
+          "reorderNoTemplate": "Choose a reorder reminder template under Order notice templates, or nothing is sent.",
+          "externalOrdersOff": "Orders from connected stores are not saved in this workspace, so no reminder is sent.",
+          "save": "Save",
+          "saved": "Win-back settings saved",
+          "errors": {
+            "invalid": "Check the settings: every number must be in range.",
+            "template": "Choose a marketing template that exists in this workspace.",
+            "templateNeedsCode": "A message with a discount code needs a template that uses '{{'3'}}', or the code would not reach the customer.",
+            "templateHasCode": "This template uses variables that would go out empty. Without a code it may use only '{{'1'}}' and '{{'2'}}'; with a code, up to '{{'4'}}'.",
+            "needsShop": "A shop link or a discount code needs your Bodhinox shop to be published with checkout on."
+          }
         }
       },
       "states": "States",

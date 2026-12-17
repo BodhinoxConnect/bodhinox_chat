@@ -82,7 +82,7 @@ export const rejectedByProvider = (error: unknown) => isConsentSuppressed(error)
 
 export interface AbandonedCartJobPayload { sessionId: string; /** The step of a series; absent = 1. */ step?: number }
 
-type CartSend = { contactId: string; conversationId: string; text: string | null; template: TemplateRow | null; values: string[] };
+export type CartSend = { contactId: string; conversationId: string; text: string | null; template: TemplateRow | null; values: string[] };
 type CartPlan =
   | { kind: 'done' }
   | { kind: 'skip'; reason: string }
@@ -176,7 +176,7 @@ async function planAbandonedCart(accountId: string, sessionId: string, now: Date
 }
 
 /** Send a planned reminder once. An unclear outcome throws UncertainDispatchError and the key is never sent again. */
-async function dispatchCartMessage(accountId: string, key: string, p: CartSend): Promise<void> {
+export async function dispatchCartMessage(accountId: string, key: string, p: CartSend): Promise<void> {
   const db = createAdminClient({ accountId, role: 'owner' });
   const userId = await resolveAuditUserId(db, accountId);
   const base = { accountId, userId, conversationId: p.conversationId, contactId: p.contactId };

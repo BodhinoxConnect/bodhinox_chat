@@ -13395,6 +13395,39 @@
             "variables": "La plantilla solo puede usar '{{'1'}}', '{{'2'}}' y '{{'3'}}'.",
             "invalid": "Revisa los ajustes: la espera debe ser un número entero dentro del rango."
           }
+        },
+        "winback": {
+          "title": "Mensajes para recuperar clientes",
+          "help": "Envía un mensaje de marketing a un comprador que lleva un tiempo sin pedir.",
+          "enabled": "Enviar mensajes para recuperar clientes",
+          "afterDays": "Días desde el último pedido (de {min} a {max})",
+          "template": "Plantilla de marketing",
+          "noTemplate": "Sin plantilla",
+          "templateNotUsable": "WhatsApp no ha aprobado la plantilla guardada, así que no se envía nada.",
+          "addCoupon": "Añadir un código de descuento de un solo uso",
+          "percent": "Descuento (%)",
+          "validHours": "Válido durante (horas, de {min} a {max})",
+          "couponNote": "El código solo funciona en el pago de tu tienda Bodhinox. Mientras haya un código, se omiten los compradores cuyo último pedido fue en Shopify o WooCommerce.",
+          "variablesHelp": "Variables de la plantilla: {name} nombre del cliente, {link} enlace a tu tienda, {code} código de descuento, {hours} horas de validez del código.",
+          "rules": "Se envía a los compradores que cumplieron esta espera en los últimos {window} días, así que al activarlo no se escribe a clientes más antiguos. Solo lo reciben quienes aceptaron marketing, como máximo uno cada {cap} días, y ninguno si volvieron a pedir o un agente se encarga del chat.",
+          "segmentsOff": "Los compradores se encuentran con los grupos de mejores clientes de Contactos > Segmentos. Están desactivados o aún no se han calculado, así que no se envía ningún mensaje.",
+          "statsSent": "Últimos 30 días: {count} enviados",
+          "statsNotSent": "{count} no enviados",
+          "statsReview": "{count} por revisar",
+          "reorderTitle": "Recordatorio de recompra para pedidos de Shopify y WooCommerce",
+          "reorderHelp": "Recuerda a un comprador que vuelva a pedir, contando desde el día en que la tienda marca el pedido como enviado o completado. No se envía si volvió a pedir o no aceptó marketing.",
+          "reorderDays": "Días después del envío (de {min} a {max}, vacío = desactivado)",
+          "reorderNoTemplate": "Elige una plantilla de recordatorio de recompra en las plantillas de avisos de pedidos; si no, no se envía nada.",
+          "externalOrdersOff": "Los pedidos de tiendas conectadas no se guardan en este espacio de trabajo, así que no se envía ningún recordatorio.",
+          "save": "Guardar",
+          "saved": "Ajustes de recuperación guardados",
+          "errors": {
+            "invalid": "Revisa los ajustes: todos los números deben estar dentro del rango.",
+            "template": "Elige una plantilla de marketing que exista en este espacio de trabajo.",
+            "templateNeedsCode": "Un mensaje con código de descuento necesita una plantilla que use '{{'3'}}'; si no, el código no llegaría al cliente.",
+            "templateHasCode": "Esta plantilla usa variables que saldrían vacías. Sin código solo puede usar '{{'1'}}' y '{{'2'}}'; con código, hasta '{{'4'}}'.",
+            "needsShop": "Un enlace a la tienda o un código de descuento necesita que tu tienda Bodhinox esté publicada y con el pago activado."
+          }
         }
       },
       "states": "Estados",
