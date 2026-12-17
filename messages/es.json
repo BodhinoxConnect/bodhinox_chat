@@ -13241,6 +13241,33 @@
           "noProducts": "Aún no hay productos publicados.",
           "save": "Guardar",
           "saved": "Página de enlaces guardada"
+        },
+        "cartSeries": {
+          "title": "Serie de carrito abandonado",
+          "help": "Envía hasta 3 recordatorios por carrito, cada uno con su plantilla y, si quieres, un código de descuento de un solo uso. La serie se detiene cuando el cliente compra, vacía el carrito o se da de baja, o cuando un agente toma el chat. Sin recordatorios aquí, se envía uno solo, como está en Avisos y mensajes.",
+          "firstDelay": "El primer recordatorio sale {minutes} minutos después de que el carrito tenga productos por primera vez. Cámbialo en Avisos y mensajes.",
+          "firstDelayOff": "Los recordatorios de carrito están desactivados en Avisos y mensajes, así que no se envía nada. Actívalos allí primero.",
+          "step": "Recordatorio {number}",
+          "waitAfter": "Espera tras el recordatorio anterior (horas, de 1 a 72)",
+          "template": "Plantilla de marketing",
+          "variablesHelp": "Variables de la plantilla: '{{'1'}}' nombre del cliente, '{{'2'}}' enlace de pago, '{{'3'}}' código de descuento, '{{'4'}}' horas de validez del código. Dentro de la ventana de 24 horas se envía un texto simple con el mismo enlace y código.",
+          "addCoupon": "Añadir un código de descuento",
+          "percent": "Descuento (%)",
+          "validHours": "Válido durante (horas, de 1 a 168)",
+          "addStep": "Añadir recordatorio",
+          "removeStep": "Quitar",
+          "save": "Guardar",
+          "saved": "Recordatorios de carrito guardados",
+          "linkNote": "El enlace del carrito permanece abierto 7 días como máximo. Los recordatorios posteriores no se envían.",
+          "statsSent": "Últimos 30 días: {count} enviados",
+          "statsNotSent": "{count} no enviados",
+          "statsReview": "{count} por revisar",
+          "errors": {
+            "template": "Elige una plantilla de marketing que exista en este espacio de trabajo.",
+            "templateNeedsCode": "Un recordatorio con código de descuento necesita una plantilla que use '{{'3'}}'; si no, el código no llegaría al cliente.",
+            "templateHasCode": "Esta plantilla usa '{{'3'}}' o '{{'4'}}'. Añade un código de descuento al recordatorio o elige una plantilla sin ellas.",
+            "invalid": "Revisa los recordatorios: cada uno necesita una plantilla, y las horas y el descuento deben estar dentro del rango."
+          }
         }
       },
       "states": "Estados",
@@ -18429,7 +18456,8 @@
     "reviewLabel2": "Malo",
     "reviewLabel1": "Muy malo",
     "reviewThanks": "¡Gracias! Añade unas palabras al respecto, o simplemente omite este paso.",
-    "digitalDelivery": "Gracias por tu pedido {ref}. Tu descarga está lista: {url}"
+    "digitalDelivery": "Gracias por tu pedido {ref}. Tu descarga está lista: {url}",
+    "abandonedCartCoupon": "Usa el código {code} y obtén un {percent}% de descuento. Válido durante {hours} horas."
   },
   "AiSettings": {
     "features": {

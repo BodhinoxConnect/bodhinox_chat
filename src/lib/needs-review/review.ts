@@ -13,7 +13,7 @@
 // An admin checks the chat (or WhatsApp Manager) and picks one:
 //   - was_sent: the intent becomes 'accepted', so nothing sends it again, and the module's own
 //     record is resolved through the module's function (order and appointment messages, store
-//     event messages, campaign recipients).
+//     event messages, campaign recipients). A step of an abandoned cart series is settled by its job, queued once more.
 //   - send_again: the uncertain intent is retired (its key gets a '#reviewed:<id>' suffix and it
 //     becomes 'failed'), which frees the key, and the job that claimed it is queued once more
 //     (a copy, unless that job is still pending or running); the job's next dispatchOnce claims
@@ -29,6 +29,7 @@ import { Prisma } from '@prisma/client';
 import { resolveMessage } from '@/lib/appointments/listing';
 import { AppointmentError } from '@/lib/appointments/types';
 import { reconcileBroadcastRecipients, ReconcileError } from '@/lib/broadcasts/reconcile';
+import { queueConfirmedCartStepTx } from '@/lib/commerce/cart-followups';
 import { AttentionError, resolveCommerceEventTx } from '@/lib/commerce/event-attention';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 
@@ -274,6 +275,7 @@ export async function resolveNeedsReview(ctx: TenantContext & { userId: string }
       await tx.$executeRaw`UPDATE outbound_intents SET status = 'accepted', result = COALESCE(result, '{}'::jsonb),
         last_error = 'Marked sent after review', updated_at = now() WHERE id = ${row.id}::uuid`;
       await resolveModuleRecord(tx, ctx, key);
+      await queueConfirmedCartStepTx(tx, accountId, row.k, row.id);
     } else if (key.kind === 'campaign') {
       // The campaign's "Retry failed" re-claims a failed intent (retryRejected) and sends it once.
       await tx.$executeRaw`UPDATE outbound_intents SET status = 'failed', last_error = 'Marked not sent after review',

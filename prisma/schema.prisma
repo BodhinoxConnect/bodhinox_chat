@@ -2729,6 +2729,7 @@ model coupons {
   created_by String? @db.Uuid
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
+  auto_source String?
   @@unique([account_id, code])
   @@unique([account_id, id])
 }
@@ -2775,6 +2776,20 @@ model storefront_sessions {
   updated_at DateTime @default(now()) @db.Timestamptz(6)
   extras Json?
   @@unique([account_id, id])
+}
+
+model storefront_session_reminders {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  session_id String @db.Uuid
+  step Int @db.SmallInt
+  status String @default("pending")
+  reason String?
+  coupon_code String?
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  settled_at DateTime? @db.Timestamptz(6)
+  @@id([account_id, session_id, step])
+  @@index([account_id, created_at], map: "storefront_session_reminders_created_idx")
 }
 
 model stock_reservations {
@@ -4922,6 +4937,7 @@ model shop_marketing_settings {
   referral_enabled Boolean @default(false)
   referral_reward_minor BigInt @default(0)
   referral_hold_days Int @default(14)
+  abandoned_cart_steps Json?
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 }

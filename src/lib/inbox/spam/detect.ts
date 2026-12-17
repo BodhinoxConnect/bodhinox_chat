@@ -16,9 +16,9 @@ const REPEATS = 3;
 const REPEAT_MIN_LENGTH = 20;
 
 /**
- * What tells a link from a missing space after a full stop. The shared matcher takes a "word.in" that ends the message, and a customer who
- * writes "send price.in white" must not land in Spam: an ending that is also an everyday word ("in", "me", "shop")
- * counts only with an address, or with a path after it.
+ * What tells a link from a missing space after a full stop. The shared matcher also takes a "word.in" that ends the
+ * message, and a customer who writes "do you have t4.in?" must not land in Spam: an ending that is also an everyday
+ * word ("in", "me", "shop") counts only with an address, or with a path after it.
  */
 const CERTAIN_LINK = /https?:\/\/|www\.|\.(?:com|net|org|io|xyz|biz|ly|ru|cn)(?![\p{L}\p{N}\p{M}@_-])|\.\p{L}{2,}(?:\/|[?#][\p{L}\p{N}])/u;
 

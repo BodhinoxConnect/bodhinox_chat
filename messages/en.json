@@ -13241,6 +13241,33 @@
           "noProducts": "No published products yet.",
           "save": "Save",
           "saved": "Link page saved"
+        },
+        "cartSeries": {
+          "title": "Abandoned cart series",
+          "help": "Send up to 3 reminders for one cart, each with its own template and, if you like, a discount code that works once. The series stops when the customer orders, empties the cart or opts out, or when an agent takes over the chat. With no reminders here, one reminder is sent as set in Notifications and messages.",
+          "firstDelay": "The first reminder goes {minutes} minutes after the cart first has items. Change this in Notifications and messages.",
+          "firstDelayOff": "Cart reminders are off in Notifications and messages, so nothing is sent. Turn them on there first.",
+          "step": "Reminder {number}",
+          "waitAfter": "Wait after the previous reminder (hours, 1 to 72)",
+          "template": "Marketing template",
+          "variablesHelp": "Template variables: '{{'1'}}' customer name, '{{'2'}}' checkout link, '{{'3'}}' discount code, '{{'4'}}' hours the code is valid. Inside the 24-hour window a plain text with the same link and code is sent instead.",
+          "addCoupon": "Add a discount code",
+          "percent": "Discount (%)",
+          "validHours": "Valid for (hours, 1 to 168)",
+          "addStep": "Add reminder",
+          "removeStep": "Remove",
+          "save": "Save",
+          "saved": "Cart reminders saved",
+          "linkNote": "A cart link stays open for at most 7 days. Reminders due after that are not sent.",
+          "statsSent": "Last 30 days: {count} sent",
+          "statsNotSent": "{count} not sent",
+          "statsReview": "{count} need review",
+          "errors": {
+            "template": "Choose a marketing template that exists in this workspace.",
+            "templateNeedsCode": "A reminder with a discount code needs a template that uses '{{'3'}}', or the code would not reach the customer.",
+            "templateHasCode": "This template uses '{{'3'}}' or '{{'4'}}'. Add a discount code to the reminder, or choose a template without them.",
+            "invalid": "Check the reminders: each needs a template, and the hours and discount must be in range."
+          }
         }
       },
       "states": "States",
@@ -18429,7 +18456,8 @@
     "reviewLabel2": "Poor",
     "reviewLabel1": "Very poor",
     "reviewThanks": "Thanks! Add a few words about it, or just skip.",
-    "digitalDelivery": "Thank you for your order {ref}. Your download is ready: {url}"
+    "digitalDelivery": "Thank you for your order {ref}. Your download is ready: {url}",
+    "abandonedCartCoupon": "Use code {code} for {percent}% off. Valid for {hours} hours."
   },
   "AiSettings": {
     "features": {
