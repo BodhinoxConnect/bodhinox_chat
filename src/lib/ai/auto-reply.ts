@@ -49,6 +49,8 @@ import { enqueueJob } from '@/lib/jobs/queue'
 import { chatSourceTrackingEnabled } from '@/lib/chat-links/config'
 import { isTypedStoryReply } from '@/lib/instagram/ai-readable'
 import { isWebchat, WEBCHAT_UNSUPPORTED } from '@/lib/webchat/channel-guard'
+import { assetText, loadRichContext, planReply, richPromptSection, type RichPlan } from './agent-assets'
+import { sendWhatsAppReply } from './reply-send'
 
 /** The delayed retry of an inbound the account-wide AI rate limit deferred. */
 export const AI_AUTO_REPLY_RETRY_JOB = 'ai.auto_reply_retry'
@@ -557,6 +559,8 @@ export async function dispatchInboundToAiReply(
     const context = contextTokens === null ? null : { tokens: contextTokens, history: messages }
     // Sources and confidence evidence cover only the excerpts the prompt quotes.
     const { knowledge, retrieval, citations } = quotedKnowledge(scored, context)
+    // v1.5-d: buttons, lists and the agent's allowed messages. Null, without a query, unless the switch and the agent's own are on.
+    const rich = await loadRichContext({ accountId, role: 'owner' }, agent, instagram ? 'instagram' : 'whatsapp', getWorkerPrisma())
     const systemPrompt = buildAgentSystemPrompt(promptProfile, {
       mode: 'auto_reply',
       knowledge,
@@ -565,6 +569,7 @@ export async function dispatchInboundToAiReply(
       agent: agent && !agent.is_default ? { name: agent.name, role: agent.role } : null,
       customerData,
       channel: instagram ? 'instagram' : 'whatsapp',
+      ...(rich ? { richReplies: richPromptSection(rich) } : {}),
     })
 
     // Personal data in customer messages is masked before it leaves for the provider.
@@ -603,8 +608,10 @@ export async function dispatchInboundToAiReply(
 
     // Both control phrases are stripped (parseGeneration and
     // assessConfidence) before anything can be sent.
+    const action = rich ? generated.action ?? null : null
     const confidence = assessConfidence({
-      reply: rawText,
+      // The model only chose an allowed message: that message's own words are checked, and go as text if it cannot.
+      reply: rawText || assetText(action, rich),
       handoff,
       noAnswer,
       retrieval,
@@ -621,6 +628,7 @@ export async function dispatchInboundToAiReply(
     // (stored, never logged).
     if (handingOff) await noteUnanswered(accountId, question, conversationId, contactId)
 
+    let plan: RichPlan | null = null
     if (!handingOff) {
       // Output guards: no medical advice, no claim that a payment, refund,
       // attendance, shipment or delivery happened, no unreadable script for a
@@ -628,10 +636,8 @@ export async function dispatchInboundToAiReply(
       // never sent; the conversation goes to a human instead.
       const health = hasUncoveredScript(text) ? await healthWorkspace(accountId, profile) : false
       const allow = urlAllowlist({ citations, profile, legacyPrompt: config.systemPrompt })
-      const guarded = guardCustomerText(text, {
-        allow: goalGuidance?.allowedUrls.length ? { ...allow, urls: [...allow.urls, ...goalGuidance.allowedUrls] } : allow,
-        healthWorkspace: health,
-      })
+      const allowed = goalGuidance?.allowedUrls.length ? { ...allow, urls: [...allow.urls, ...goalGuidance.allowedUrls] } : allow
+      const guarded = guardCustomerText(text, { allow: allowed, healthWorkspace: health })
       if (!guarded.ok) {
         logAiEvent({ feature: 'auto_reply', reason: 'guard_blocked', accountId, flags: guarded.flags })
         await handOff('guard_blocked')
@@ -641,6 +647,11 @@ export async function dispatchInboundToAiReply(
       text = guarded.text
       event.guardFlags = guarded.flags
       if (!text.trim()) { await handOff('guard_blocked'); await record('handed_off', 'guard_blocked'); return }
+      if (rich && action) {
+        plan = await planReply({ accountId, role: 'owner' }, {
+          action, context: rich, text, allow: allowed, healthWorkspace: () => healthWorkspace(accountId, profile),
+        }, getWorkerPrisma())
+      }
     }
 
     if (handingOff) {
@@ -691,15 +702,16 @@ export async function dispatchInboundToAiReply(
     }
 
     const repliedReason: ReplyEventReason = confidence.confident ? 'answered' : 'answered_low_confidence'
-    const onSent = () => { sentReply = { text, reason: repliedReason } }
+    let visible = plan?.kind === 'instagram' ? plan.visible : text
+    const onSent = (sent: string) => { sentReply = { text: sent, reason: repliedReason } }
     if (instagramSend) {
       // The Instagram sender: window, account and the 1000-byte limit, checked
       // before the send (a refusal is a certain "not sent").
       let prepared: PreparedInstagramAiReply
       try {
-        // The answering agent's own buttons ride on the answer; never on a holding or handoff message.
+        // The answering agent's own buttons ride on the answer (the model's instead, when it offered some); never on a holding or handoff message.
         prepared = await instagramSend.prepareInstagramAiReply(accountId, conversationId, text,
-          { quickReplies: agent?.instagram_quick_replies ?? [] })
+          { quickReplies: plan?.kind === 'instagram' ? plan.titles : agent?.instagram_quick_replies ?? [] })
       } catch (error) {
         const code = instagramSend.instagramRefusalCode(error)
         if (!code) throw error
@@ -709,20 +721,13 @@ export async function dispatchInboundToAiReply(
         await record('skipped', code === 'instagram_window_closed' ? 'stale' : 'number_disconnected')
         return
       }
-      await instagramSend.sendInstagramAiReply(prepared, { beforeSend, onSent })
+      await instagramSend.sendInstagramAiReply(prepared, { beforeSend, onSent: () => onSent(visible) })
     } else {
-      await engineSendText({
-        accountId,
-        userId: configOwnerUserId,
-        conversationId,
-        contactId,
-        text,
-        aiGenerated: true,
-        beforeSend,
-        onSent,
+      visible = await sendWhatsAppReply({
+        accountId, userId: configOwnerUserId, conversationId, contactId, inboundMessageId, text, plan, beforeSend, onSent,
       })
     }
-    await record('replied', repliedReason, { replyText: text })
+    await record('replied', repliedReason, { replyText: visible })
   } catch (err) {
     console.error('[ai auto-reply] dispatch failed', { error: err instanceof Error ? err.name : 'unknown' })
     const reply = sentReply as { text: string; reason: ReplyEventReason } | null
@@ -1041,7 +1046,7 @@ async function showTypingIndicator(
 }
 
 /** Health-type workspace (fail closed: true when it cannot be read). */
-async function healthWorkspace(accountId: string, profile: AgentProfile | null): Promise<boolean> {
+export async function healthWorkspace(accountId: string, profile: AgentProfile | null): Promise<boolean> {
   try {
     return await withTenant({ accountId, role: 'owner' }, (tx) => isHealthWorkspace(tx, accountId, profile), getWorkerPrisma())
   } catch {

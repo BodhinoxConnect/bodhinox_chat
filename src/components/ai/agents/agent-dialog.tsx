@@ -5,7 +5,8 @@
 // answers" (the numbers and Instagram accounts, saved at once through
 // PUT /api/ai/agents/:id/accounts). A new agent picks its channels; after it
 // is created the list chooses the exact accounts. Saves the rest through
-// POST /api/ai/agents or PATCH /api/ai/agents/:id.
+// POST /api/ai/agents or PATCH /api/ai/agents/:id. The messages the AI may send
+// are a list of their own, saved at once (agent-assets.tsx).
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
@@ -30,12 +31,13 @@ import {
   AGENT_CHANNELS, AGENT_ROLES, AGENT_TONES, QUICK_REPLY_TITLE_MAX, draftFromSentence, formFrom, formToBody,
   type AgentForm, type AgentFormErrors, type AgentView, type HoursMode, type VoiceNotes,
 } from './agent-view';
+import { AgentAssets } from './agent-assets';
 
 const trigger = 'min-h-11 w-full sm:min-h-9';
 const HOURS_MODES: HoursMode[] = ['always', 'during', 'outside'];
 const MODE_LABEL = { always: 'editor.modeAlways', during: 'editor.modeDuring', outside: 'editor.modeOutside' } as const;
 
-export function AgentDialog({ open, agent, takenNames, fallbackAvailable = false, voiceNotes = null, onOpenChange, onSaved, onChannelsChange, onOpenSetup }: {
+export function AgentDialog({ open, agent, takenNames, fallbackAvailable = false, voiceNotes = null, richRepliesAvailable = false, onOpenChange, onSaved, onChannelsChange, onOpenSetup }: {
   open: boolean;
   /** null: a new agent. */
   agent: AgentView | null;
@@ -44,6 +46,8 @@ export function AgentDialog({ open, agent, takenNames, fallbackAvailable = false
   fallbackAvailable?: boolean;
   /** Show "Answer voice notes" (GET /api/ai/agents `voice_notes`); null: the deployment does not offer it. */
   voiceNotes?: VoiceNotes | null;
+  /** Show "Buttons and ready-made messages" (GET /api/ai/agents `rich_replies_available`). */
+  richRepliesAvailable?: boolean;
   onOpenChange: (open: boolean) => void;
   onSaved: (agent: AgentView, created: boolean) => void;
   /** Hears "Where this agent answers" changes (the cards' counts). */
@@ -58,7 +62,7 @@ export function AgentDialog({ open, agent, takenNames, fallbackAvailable = false
 
   const save = async () => {
     // An existing agent's channels follow "Where this agent answers", never this form.
-    const built = formToBody(form, { isDefault: agent?.is_default === true, takenNames: takenNames.filter((n) => n !== agent?.name), channels: !agent, fallback: fallbackAvailable, voice: voiceNotes !== null });
+    const built = formToBody(form, { isDefault: agent?.is_default === true, takenNames: takenNames.filter((n) => n !== agent?.name), channels: !agent, fallback: fallbackAvailable, voice: voiceNotes !== null, richReplies: richRepliesAvailable });
     if (!built.ok) { setErrors(built.errors); return; }
     setErrors({});
     setBusy(true);
@@ -226,6 +230,21 @@ export function AgentDialog({ open, agent, takenNames, fallbackAvailable = false
                 </div>
               ))}
               {err('quickReplies', t('editor.igQuickReplies.error'))}
+            </fieldset>
+          )}
+
+          {richRepliesAvailable && (
+            <fieldset className="min-w-0 space-y-3 rounded-xl border border-border p-3.5">
+              <legend className="px-1.5 text-xs font-semibold text-muted-foreground">{t('editor.richReplies.legend')}</legend>
+              <div className="flex items-start justify-between gap-3">
+                <span className="min-w-0 text-sm">
+                  <span className="block font-medium" id="agent-rich-label">{t('editor.richReplies.label')}</span>
+                  <span className="block text-xs text-muted-foreground">{t('editor.richReplies.hint')}</span>
+                </span>
+                <Switch checked={form.richReplies} aria-labelledby="agent-rich-label" onCheckedChange={(v: boolean) => set('richReplies', v)} />
+              </div>
+              {form.richReplies && (agent && !agent.synthetic ? <AgentAssets agentId={agent.id} />
+                : <p className="text-xs text-muted-foreground">{t('editor.richReplies.saveFirst')}</p>)}
             </fieldset>
           )}
 

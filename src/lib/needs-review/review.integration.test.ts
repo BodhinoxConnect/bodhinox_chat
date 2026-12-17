@@ -123,9 +123,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('needs review on PostgreSQL'
     expect((await db.query('SELECT 1 FROM jobs WHERE dedupe_key=$1', [`needs-review:${item.id}`])).rows).toEqual([]);
   });
 
-  it('an AI hand-over message (v1.5-c) names its chat, and "mark not sent" queues nothing and keeps the key', async () => {
+  it.each(['ai-handoff', 'ai-reply'])('an AI message (%s) names its chat, and "mark not sent" queues nothing and keeps the key', async (head) => {
     const wamid = `wamid.${randomUUID()}`;
     const chat = async (account: string, owner: string, contact: string) => {
+      await db.query('DELETE FROM conversations WHERE contact_id=$1', [contact]);
       const { rows } = await db.query('INSERT INTO conversations(account_id,user_id,contact_id) VALUES($1,$2,$3) RETURNING id::text AS id', [account, owner, contact]);
       await db.query("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,message_id) VALUES($1,$2,'customer','text','secret words',$3)",
         [account, rows[0].id, wamid]);
@@ -134,13 +135,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('needs review on PostgreSQL'
     // The same provider id in the other workspace must not show.
     await chat(accountB, ownerB, contactB);
     const conversation = await chat(accountA, ownerA, contactA);
-    const item = await intent(accountA, `ai-handoff:${wamid}`, { job: { status: 'done' } });
+    const item = await intent(accountA, `${head}:${wamid}`, { job: { status: 'done' } });
     const listed = (await listNeedsReview(asA)).items.filter((i) => i.id === item.id);
     expect(listed).toMatchObject([{ kind: 'other', can_send_again: false, contact: { id: contactA, name: 'Asha' }, conversation_id: conversation }]);
     expect(JSON.stringify(listed)).not.toContain('secret');
     expect(await resolveNeedsReview(asA, item.id, 'send_again')).toMatchObject({ requeued: false });
     expect((await db.query('SELECT status, idempotency_key FROM outbound_intents WHERE id=$1', [item.id])).rows[0])
-      .toEqual({ status: 'failed', idempotency_key: `${accountA}:ai-handoff:${wamid}` });
+      .toEqual({ status: 'failed', idempotency_key: `${accountA}:${head}:${wamid}` });
     expect((await db.query('SELECT 1 FROM jobs WHERE dedupe_key=$1', [`needs-review:${item.id}`])).rows).toEqual([]);
     expect(await audits(item.id)).toMatchObject([{ action: 'needs_review.send_again', metadata: { requeued: false } }]);
   });

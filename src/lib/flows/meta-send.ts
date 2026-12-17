@@ -403,6 +403,10 @@ interface SendInteractiveButtonsEngineArgs {
   serviceMessage?: true
   /** About the customer's own order: a chat in Spam still gets it. An agent's pause and an opt-out hold it back. */
   orderNotice?: true
+  /** An AI reply (v1.5-d): see SendTextEngineArgs. */
+  aiGenerated?: boolean
+  beforeSend?: () => Promise<void>
+  onSent?: () => void
 }
 
 interface SendInteractiveListEngineArgs {
@@ -416,6 +420,10 @@ interface SendInteractiveListEngineArgs {
   headerText?: string
   footerText?: string
   media?: InteractiveMedia
+  /** An AI reply (v1.5-d): see SendTextEngineArgs. */
+  aiGenerated?: boolean
+  beforeSend?: () => Promise<void>
+  onSent?: () => void
 }
 
 /**
@@ -501,7 +509,8 @@ async function sendInteractiveViaMeta(
 
   const delivery = createInteractiveDelivery({ db, accountId: input.accountId,
     conversationId: input.conversationId, senderType: 'bot', phoneNumberId, accessToken,
-    payload: interactivePayload, beforeSend: assertMaySend })
+    payload: interactivePayload,
+    beforeSend: async () => { await assertMaySend(); await input.beforeSend?.() } })
   const attempt = (phone: string) => delivery.send(phone)
 
   // Same phone-variant retry as automations/meta-send.ts. Numbers
@@ -524,6 +533,7 @@ async function sendInteractiveViaMeta(
     }
   }
   if (lastError) throw lastError
+  input.onSent?.()
 
   if (sendTarget.isPhone && workingPhone !== sanitized) {
     await db.from('contacts').update({ phone: workingPhone }).eq('id', contact.id)
@@ -548,6 +558,7 @@ async function sendInteractiveViaMeta(
     interactive_payload: interactivePayload,
     message_id: waMessageId,
     status: 'sent',
+    ...(input.aiGenerated ? { ai_generated: true } : {}),
   })
   if (msgErr) {
     throw new Error(t('send.dbInsertFailed', { message: msgErr.message }))

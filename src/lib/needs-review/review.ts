@@ -85,8 +85,8 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const UUID_SQL = '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
 // An account id is 36 characters; dispatchOnce keys are '<account>:<key>' (37 characters of prefix),
 // so the key starts at character 38 (the SQL below uses these literals).
-/** An AI agent's hand-over message (v1.5-c), keyed by Meta's id of the customer message. */
-const isAiHandoff = (key: string) => key.startsWith('ai-handoff:');
+/** An AI agent's hand-over message (v1.5-c), or its reply with buttons, a list or an allowed message (v1.5-d), keyed by Meta's id of the customer message. */
+const isAiSend = (key: string) => key.startsWith('ai-handoff:') || key.startsWith('ai-reply:');
 const STUCK_INTERVAL = Prisma.raw(`interval '${STUCK_DISPATCHING_MINUTES} minutes'`);
 
 export interface ParsedReviewKey {
@@ -170,7 +170,7 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null): Prisma.Sql
     LEFT JOIN scheduled_replies s ON r.kind = 'scheduled_reply' AND s.account_id = ${accountId}::uuid AND s.id = r.ref1
     LEFT JOIN LATERAL (SELECT hc.id AS conversation_id, hc.contact_id FROM messages hm
       JOIN conversations hc ON hc.account_id = hm.account_id AND hc.id = hm.conversation_id
-      WHERE r.head = 'ai-handoff' AND hm.account_id = ${accountId}::uuid AND hm.message_id = substr(r.k, 12)
+      WHERE r.head IN ('ai-handoff','ai-reply') AND hm.account_id = ${accountId}::uuid AND hm.message_id = substr(r.k, length(r.head) + 2)
         AND hm.sender_type = 'customer' LIMIT 1) h ON true
     LEFT JOIN contacts c ON c.account_id = ${accountId}::uuid AND c.id = COALESCE(o.contact_id, a.contact_id, e.contact_id,
       f.contact_id, br.contact_id, h.contact_id, CASE WHEN r.head = 'contact-event' THEN r.ref2 END)
@@ -219,9 +219,9 @@ export async function listNeedsReview(ctx: TenantContext, options: { kind?: Need
         contact: row.contact_id ? { id: row.contact_id, name: row.contact_name } : null,
         conversation_id: row.conversation_id,
         created_at: new Date(row.created_at).toISOString(),
-        // A hand-over message: the chat is with a person by now, so its job would send nothing.
+        // An AI message: its job had its one turn under the customer message's checkpoint, so it would send nothing.
         can_send_again: row.kind === 'campaign'
-          || (row.queueable && row.kind !== 'instagram_comment' && !isAiHandoff(row.k)),
+          || (row.queueable && row.kind !== 'instagram_comment' && !isAiSend(row.k)),
       })),
       total,
       page,
@@ -306,10 +306,10 @@ export async function resolveNeedsReview(ctx: TenantContext & { userId: string }
         await reconcileBroadcastRecipients(tx, { accountId, userId, broadcastId: key.ref1, recipientIds: [key.ref2], resolution: 'not_sent' })
           .catch((error) => { if (!(error instanceof ReconcileError)) throw error; });
       }
-    } else if (key.kind === 'instagram_comment' || isAiHandoff(row.k)) {
+    } else if (key.kind === 'instagram_comment' || isAiSend(row.k)) {
       // An Instagram comment action (igp-d) runs once. Its key stays taken: a job still pending or running then
       // finds the intent 'failed', calls nothing and settles the action as unknown. The admin asks again in Moderate.
-      // A hand-over message also keeps its key, so a replayed job never sends it: a person answers in the chat.
+      // An AI message also keeps its key, so a replayed job never sends it: a person answers in the chat.
       await tx.$executeRaw`UPDATE outbound_intents SET status = 'failed', last_error = 'Marked not sent after review',
         updated_at = now() WHERE id = ${row.id}::uuid`;
     } else {

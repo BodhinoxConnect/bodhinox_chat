@@ -22930,7 +22930,8 @@
         "not_found": "이 에이전트는 더 이상 없습니다.",
         "name_taken": "다른 에이전트가 이미 이 이름을 사용합니다.",
         "limit_reached": "워크스페이스에는 에이전트를 최대 20개까지 둘 수 있습니다.",
-        "default_agent": "기본 에이전트는 삭제할 수 없습니다. 대신 끄세요."
+        "default_agent": "기본 에이전트는 삭제할 수 없습니다. 대신 끄세요.",
+        "asset_unavailable": "AI가 보낼 수 없는 메시지가 있습니다. 다른 메시지를 선택하세요."
       },
       "legacyHint": "현재 모든 채널에서 언제든지 고객에게 답하는 에이전트입니다. 관리자가 이 페이지를 열면 편집 가능한 에이전트로 바뀝니다.",
       "count": "{channel} {total}개 중 {on}개"
@@ -22993,6 +22994,12 @@
         "label": "버튼 {n}",
         "placeholder": "예: 가격 보기",
         "error": "버튼마다 서로 다른 20자 이하의 문구가 필요합니다."
+      },
+      "richReplies": {
+        "legend": "버튼과 준비된 메시지",
+        "label": "AI가 버튼과 준비된 메시지를 사용하도록 허용",
+        "hint": "AI가 WhatsApp에서는 버튼이나 목록을, Instagram에서는 버튼을 추가하고, 아래에서 선택한 WhatsApp 메시지를 보낼 수 있습니다.",
+        "saveFirst": "먼저 에이전트를 저장한 다음 메시지를 선택하세요."
       }
     },
     "test": {
@@ -23026,7 +23033,9 @@
         "general2": "가격이 얼마인가요?",
         "general3": "급한 일이에요"
       },
-      "phoneSubtitle": "테스트 채팅"
+      "phoneSubtitle": "테스트 채팅",
+      "wouldSendSaved": "저장된 메시지 ‘{name}’을(를) 보냅니다",
+      "wouldSendTemplate": "템플릿 ‘{name}’을(를) 보냅니다"
     },
     "knowledge": {
       "askTitle": "지식 베이스에 질문하기",
@@ -23522,6 +23531,28 @@
       "errors": {
         "too_long": "{max}자 이하로 입력하세요.",
         "content": "'{{'name'}}' 같은 자리표시자와 특수 문자를 제거하세요."
+      }
+    },
+    "assets": {
+      "title": "AI가 보낼 수 있는 메시지",
+      "add": "메시지 추가",
+      "empty": "아직 선택한 메시지가 없습니다.",
+      "whenLabel": "{name} 사용 시점",
+      "whenPlaceholder": "사용할 때(예: 고객이 가격을 물을 때)",
+      "remove": "{name} 제거",
+      "savedMessage": "저장된 메시지",
+      "template": "템플릿",
+      "costNote": "고객과 대화 중이어도 Meta가 템플릿 카테고리별 요금을 청구할 수 있습니다. 보통 마케팅 템플릿이 가장 비쌉니다.",
+      "full": "메시지는 최대 {max}개까지 선택할 수 있습니다.",
+      "loadFailed": "메시지를 불러오지 못했습니다.",
+      "saveFailed": "변경 사항이 저장되지 않았습니다. 다시 시도하세요.",
+      "problems": {
+        "not_approved": "보내지 않음: Meta가 승인하지 않은 템플릿입니다.",
+        "needs_values": "보내지 않음: 값을 채워야 하는 템플릿입니다.",
+        "needs_media": "보내지 않음: 이미지, 동영상 또는 파일 링크가 필요한 템플릿입니다.",
+        "separate_media": "보내지 않음: 이미지, 동영상, 파일 또는 위치가 별도 메시지로 전송됩니다.",
+        "blocked_wording": "보내지 않음: AI가 보낼 수 없는 주장이 문구에 있습니다.",
+        "unavailable": "보내지 않음: AI가 사용할 수 없는 메시지입니다."
       }
     }
   },
