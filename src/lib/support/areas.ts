@@ -213,6 +213,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "instagram.comments.rules": { crumbs: ["Comments", "Comment rules"], files: ["src/app/(dashboard)/instagram/comments/page.tsx", "src/components/instagram/comment-rules-editor.tsx", "src/components/instagram/comment-accounts.tsx"] },
   "instagram.comments.ai": { crumbs: ["Comments", "AI replies"], files: ["src/components/instagram/ai-comments-panel.tsx", "src/app/(dashboard)/instagram/comments/page.tsx"] },
   "instagram.comments.moderate": { crumbs: ["Comments", "Moderate"], files: ["src/components/instagram/comment-moderation-panel.tsx", "src/app/(dashboard)/instagram/comments/page.tsx"] },
+  "instagram.comments.settings": { crumbs: ["Comments", "Automation settings"], files: ["src/components/instagram/automation-settings-card.tsx", "src/components/instagram/comment-accounts.tsx"] },
   "instagram.conversation-starters": { crumbs: ["Conversation starters"], files: ["src/app/(dashboard)/instagram/conversation-starters/page.tsx", "src/components/instagram/conversation-starters-editor.tsx"] },
   "instagram.menu": { crumbs: ["Persistent menu"], files: ["src/app/(dashboard)/instagram/menu/page.tsx", "src/components/instagram/persistent-menu-editor.tsx"] },
   "instagram.default-reply": { crumbs: ["Default reply"], files: ["src/app/(dashboard)/instagram/default-reply/page.tsx"] },

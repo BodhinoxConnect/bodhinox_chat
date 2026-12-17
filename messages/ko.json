@@ -21194,6 +21194,14 @@
         "staging_refused": "테스트 사이트에서는 Instagram 댓글을 변경할 수 없습니다.",
         "generic": "문제가 발생했습니다. 다시 시도하세요."
       }
+    },
+    "automationSettings": {
+      "title": "자동화 설정",
+      "ignoreReplies": "댓글에 달린 답글 무시",
+      "ignoreRepliesHelp": "다른 댓글에 달린 답글은 플로우, 규칙, AI 초안을 시작하지 않습니다. 직접 작성한 댓글은 항상 무시됩니다.",
+      "saved": "설정을 저장했습니다.",
+      "saveFailed": "설정을 저장하지 못했습니다. 다시 시도하세요.",
+      "loadFailed": "설정을 불러오지 못했습니다. 다시 시도하세요."
     }
   },
   "AutomationList": {

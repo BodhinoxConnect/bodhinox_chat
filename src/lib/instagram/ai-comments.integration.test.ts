@@ -58,7 +58,7 @@ const answer = (over: Record<string, unknown> = {}) => m.generate.mockResolvedVa
 });
 
 /** A comment event of workspace A; `over` sets columns the candidate query filters on. */
-async function seedEvent(over: { flowRun?: boolean; publicReply?: string; status?: string; blocked?: boolean; ageHours?: number } = {}): Promise<string> {
+async function seedEvent(over: { flowRun?: boolean; publicReply?: string; status?: string; blocked?: boolean; ageHours?: number; parent?: string } = {}): Promise<string> {
   const from = digits();
   if (over.blocked) {
     const contact = (await owner.query<{ id: string }>("INSERT INTO contacts(account_id,user_id,phone,name,blocked_at) VALUES($1,$2,'','Blocked',now()) RETURNING id",
@@ -71,9 +71,9 @@ async function seedEvent(over: { flowRun?: boolean; publicReply?: string; status
       VALUES($1,$2,'F','ig_comment','{"post_scope":"any"}','instagram') RETURNING id`, [accountA, adminUser])).rows[0].id;
     runId = (await owner.query<{ id: string }>("INSERT INTO flow_runs(account_id,flow_id,user_id,status) VALUES($1,$2,$3,'active') RETURNING id", [accountA, flow, adminUser])).rows[0].id;
   }
-  return (await owner.query<{ id: string }>(`INSERT INTO instagram_comment_events(account_id,instagram_account_id,comment_id,media_id,from_igsid,flow_run_id,public_reply_id,private_reply_status,received_at)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8, now() - make_interval(hours => $9)) RETURNING id`,
-  [accountA, igA, digits(), digits(), from, runId, over.publicReply ?? null, over.status ?? 'none', over.ageHours ?? 0])).rows[0].id;
+  return (await owner.query<{ id: string }>(`INSERT INTO instagram_comment_events(account_id,instagram_account_id,comment_id,media_id,from_igsid,flow_run_id,public_reply_id,private_reply_status,received_at,parent_comment_id)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8, now() - make_interval(hours => $9), $10) RETURNING id`,
+  [accountA, igA, digits(), digits(), from, runId, over.publicReply ?? null, over.status ?? 'none', over.ageHours ?? 0, over.parent ?? null])).rows[0].id;
 }
 
 const queue = async (eventId: string) => (await owner.query<{ id: string; status: string; auto_approved: boolean; public_reply_id: string | null; reply_text: string; error_code: string | null; decided_by: string | null }>(
@@ -178,6 +178,27 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram AI comment replie
       await runAiCommentJob(accountA);
       expect(m.generate).not.toHaveBeenCalled();
       for (const id of owned) expect(await queue(id)).toBeUndefined();
+    });
+
+    it('skips a reply under a comment while the switch and the account setting are on (igp-a)', async () => {
+      const event = await seedEvent({ status: 'no_rule', parent: digits() });
+      try {
+        vi.stubEnv('INSTAGRAM_IGNORE_THREAD_REPLIES_ENABLED', 'true');
+        await runAiCommentJob(accountA);
+        expect(m.getComment).not.toHaveBeenCalled();
+        expect(await queue(event)).toBeUndefined();
+        // The account's own setting off: drafted.
+        await owner.query('UPDATE instagram_accounts SET ignore_thread_replies=false WHERE id=$1', [igA]);
+        expect((await runAiCommentJob(accountA)).drafted).toBe(1);
+        // The switch off: drafted, whatever the setting says.
+        await owner.query('UPDATE instagram_accounts SET ignore_thread_replies=true WHERE id=$1', [igA]);
+        await seedEvent({ status: 'no_rule', parent: digits() });
+        vi.stubEnv('INSTAGRAM_IGNORE_THREAD_REPLIES_ENABLED', '');
+        expect((await runAiCommentJob(accountA)).drafted).toBe(1);
+      } finally {
+        vi.stubEnv('INSTAGRAM_IGNORE_THREAD_REPLIES_ENABLED', '');
+        await owner.query('UPDATE instagram_accounts SET ignore_thread_replies=true WHERE id=$1', [igA]);
+      }
     });
 
     it('records an unavailable comment as skipped (expired with a code), so it is not read again', async () => {

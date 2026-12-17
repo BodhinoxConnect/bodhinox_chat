@@ -15418,6 +15418,14 @@
         "default": null,
         "reference": null,
         "definition": "config_id text"
+      },
+      {
+        "name": "ignore_thread_replies",
+        "type": "boolean",
+        "nullable": false,
+        "default": "true",
+        "reference": null,
+        "definition": "ignore_thread_replies boolean NOT NULL DEFAULT true"
       }
     ],
     "contact_channel_identities": [
@@ -15906,6 +15914,14 @@
         "default": null,
         "reference": null,
         "definition": "followed_at timestamptz"
+      },
+      {
+        "name": "parent_comment_id",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "parent_comment_id text"
       }
     ],
     "flow_versions": [

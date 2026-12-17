@@ -3607,5 +3607,15 @@
     "weekly": "Hebdomadaire",
     "saved": "Réglage du résumé enregistré.",
     "failed": "Impossible d’enregistrer le réglage du résumé. Réessayez."
+  },
+  "Instagram": {
+    "automationSettings": {
+      "title": "Paramètres d’automatisation",
+      "ignoreReplies": "Ignorer les réponses aux commentaires",
+      "ignoreRepliesHelp": "Une réponse à un autre commentaire ne lance ni flux, ni règle, ni brouillon IA. Vos propres commentaires sont toujours ignorés.",
+      "saved": "Paramètre enregistré.",
+      "saveFailed": "Impossible d’enregistrer le paramètre. Réessayez.",
+      "loadFailed": "Impossible de charger les paramètres. Réessayez."
+    }
   }
 }

@@ -25,7 +25,7 @@ import { getEntitlements } from '@/lib/billing/entitlements';
 import {
   isEmojiOnly,
   matchCommentRule,
-  parseCommentChange,
+  isOwnComment, parseCommentChange,
   parseMessagingEvent,
   processInstagramWebhookJob,
 } from './process-webhook';
@@ -156,7 +156,7 @@ describe('referrals (ref links and click-to-Direct ads, Stage 3)', () => {
 describe('comments', () => {
   it('parses a comments change and counts other fields as unsupported', () => {
     expect(parseCommentChange({ field: 'comments', value: { id: '555', text: 'Price?', media: { id: '777' }, from: { id: '9001', username: 'u' } } }))
-      .toEqual({ commentId: '555', mediaId: '777', fromIgsid: '9001', text: 'Price?' });
+      .toEqual({ commentId: '555', mediaId: '777', fromIgsid: '9001', text: 'Price?', parentCommentId: null, fromUsername: 'u' });
     expect(parseCommentChange({ field: 'mentions', value: {} })).toBe('unsupported');
     expect(parseCommentChange({ field: 'story_insights', value: {} })).toBe('unsupported');
     expect(parseCommentChange({ field: 'comments', value: { id: 'x' } })).toBeNull();
@@ -165,9 +165,27 @@ describe('comments', () => {
 
   it('parses a Live comment (live_comments, Stage 3) like a comment, marked live', () => {
     expect(parseCommentChange({ field: 'live_comments', value: { id: '556', text: 'Link?', media: { id: '888', media_product_type: 'LIVE' }, from: { id: '9002', username: 'u' } } }))
-      .toEqual({ commentId: '556', mediaId: '888', fromIgsid: '9002', text: 'Link?', live: true });
+      .toEqual({ commentId: '556', mediaId: '888', fromIgsid: '9002', text: 'Link?', live: true, parentCommentId: null, fromUsername: 'u' });
     expect(parseCommentChange({ field: 'comments', value: { id: '557', text: 'x', media: { id: '1' }, from: { id: '9' } } }))
       .not.toHaveProperty('live');
+  });
+
+  it('reads the parent of a reply under a comment (igp-a), and no parent from anything that is not an id', () => {
+    const parse = (value: Record<string, unknown>, field = 'comments') => parseCommentChange({ field, value: { id: '558', text: 'x', from: { id: '9' }, ...value } });
+    expect(parse({ parent_id: '17900' })).toMatchObject({ parentCommentId: '17900' });
+    expect(parse({ parent_id: '17900' }, 'live_comments')).toMatchObject({ parentCommentId: '17900', live: true });
+    for (const parent_id of [undefined, null, '', 'abc', '1'.repeat(33), {}]) expect(parse({ parent_id })).toMatchObject({ parentCommentId: null });
+    expect(parse({})).not.toHaveProperty('fromUsername');
+  });
+
+  it('knows the account’s own comment by id, and by username only with the guard on (igp-a)', () => {
+    const from = (fromIgsid: string | null, fromUsername?: string) => ({ fromIgsid, fromUsername });
+    expect(isOwnComment(from(ACCOUNT_IG), ACCOUNT_IG, null, false)).toBe(true);
+    expect(isOwnComment(from('9', 'shop'), ACCOUNT_IG, 'shop', false)).toBe(false);
+    expect(isOwnComment(from('9', ' @Shop '), ACCOUNT_IG, 'sHop', true)).toBe(true);
+    expect(isOwnComment(from('9', 'shopper'), ACCOUNT_IG, 'shop', true)).toBe(false);
+    for (const [commenter, account] of [[undefined, null], ['', ''], ['@', '@'], ['shop', null], [undefined, 'shop']] as const)
+      expect(isOwnComment(from('9', commenter), ACCOUNT_IG, account, true)).toBe(false);
   });
 
   it('matches a post rule before an any-post rule, by lower-cased keyword', () => {

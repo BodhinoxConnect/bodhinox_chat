@@ -10,7 +10,8 @@
 //            masked for the provider, classified and answered in ONE model call
 //            (sentiment, intent, reply). Health topics, spam, hidden comments,
 //            guard-blocked and over-long drafts are recorded as expired with an
-//            error_code (so they are never read again), not as drafts.
+//            error_code (so they are never read again), not as drafts. A reply
+//            under a comment is skipped while its account ignores them (igp-a).
 //   post     approved rows, one public reply each
 //
 // Nothing is posted in public on the model's say-so alone:
@@ -46,7 +47,7 @@ import { redactForProvider } from '@/lib/ai/safety/redact';
 import { delimitUntrusted } from '@/lib/ai/safety/untrusted';
 import { logAiEvent } from '@/lib/ai/log';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
-import { instagramConfig, missingScopes } from './config';
+import { instagramConfig, instagramIgnoreThreadRepliesEnabled, missingScopes } from './config';
 import { recordHealthTx } from './health';
 import { isMetaThrottle, isMetaTokenInvalid, getComment, metaErrorCode, onConnection, validCommentReply } from './graph';
 import { postCommentPublicReply } from './private-reply';
@@ -314,6 +315,7 @@ async function findCandidates(accountId: string, limit: number): Promise<Candida
       AND e.private_reply_status IN ('none','no_rule')
       AND e.received_at > now() - make_interval(hours => ${COMMENT_MAX_AGE_HOURS})
       AND ct.blocked_at IS NULL
+      AND NOT (${instagramIgnoreThreadRepliesEnabled()}::boolean AND a.ignore_thread_replies AND e.parent_comment_id IS NOT NULL)
     ORDER BY e.received_at ASC
     LIMIT ${limit}`));
 }

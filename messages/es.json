@@ -21194,6 +21194,14 @@
         "staging_refused": "El sitio de pruebas no puede modificar comentarios en Instagram.",
         "generic": "Algo salió mal. Inténtalo de nuevo."
       }
+    },
+    "automationSettings": {
+      "title": "Ajustes de automatización",
+      "ignoreReplies": "Ignorar respuestas a comentarios",
+      "ignoreRepliesHelp": "Una respuesta a otro comentario no inicia ningún flujo, regla ni borrador de IA. Tus propios comentarios siempre se ignoran.",
+      "saved": "Ajuste guardado.",
+      "saveFailed": "No se pudo guardar el ajuste. Inténtalo de nuevo.",
+      "loadFailed": "No se pudieron cargar los ajustes. Inténtalo de nuevo."
     }
   },
   "AutomationList": {

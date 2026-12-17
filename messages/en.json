@@ -21194,6 +21194,14 @@
         "staging_refused": "The test site may not change comments on Instagram.",
         "generic": "Something went wrong. Try again."
       }
+    },
+    "automationSettings": {
+      "title": "Automation settings",
+      "ignoreReplies": "Ignore replies under comments",
+      "ignoreRepliesHelp": "A reply to another comment starts no flow, rule or AI draft. Comments you write yourself are always ignored.",
+      "saved": "Setting saved.",
+      "saveFailed": "Couldn’t save the setting. Try again.",
+      "loadFailed": "Couldn’t load the settings. Try again."
     }
   },
   "AutomationList": {
