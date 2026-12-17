@@ -23759,9 +23759,9 @@
       "deleteOff": "Este agente e as configurações dele serão removidos.",
       "deleteConfirm": "Excluir agente",
       "toasts": {
-        "created": "Agente criado. Ligue-o quando estiver pronto.",
+        "created": "Agente adicionado. Ligue-o quando estiver pronto.",
         "saved": "Agente salvo",
-        "duplicated": "{name} foi criado. Por enquanto está desligado.",
+        "duplicated": "{name} foi adicionado. Por enquanto está desligado.",
         "deleted": "Agente excluído",
         "on": "{name} está ligado e respondendo aos clientes",
         "off": "{name} está desligado",

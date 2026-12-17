@@ -23759,7 +23759,7 @@
       "deleteOff": "Se eliminarán este agente y su configuración.",
       "deleteConfirm": "Eliminar agente",
       "toasts": {
-        "created": "Agente creado. Actívalo cuando estés listo.",
+        "created": "Agente añadido. Actívalo cuando estés listo.",
         "saved": "Agente guardado",
         "duplicated": "Se creó {name}. Por ahora está inactivo.",
         "deleted": "Agente eliminado",

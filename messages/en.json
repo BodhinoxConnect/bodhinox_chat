@@ -23759,9 +23759,9 @@
       "deleteOff": "This agent and its settings will be removed.",
       "deleteConfirm": "Delete agent",
       "toasts": {
-        "created": "Agent created. Turn it on when you are ready.",
+        "created": "Agent added. Turn it on when you are ready.",
         "saved": "Agent saved",
-        "duplicated": "{name} created. It is off for now.",
+        "duplicated": "{name} added. It is off for now.",
         "deleted": "Agent deleted",
         "on": "{name} is on and replying to customers",
         "off": "{name} is off",

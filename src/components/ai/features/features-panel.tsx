@@ -58,7 +58,8 @@ const MODE_SETTING: Record<string, SettingKey> = {
 };
 const NO_GOALS: AiGoal[] = [];
 
-export function FeaturesPanel() {
+/** onOpenSetup: on the Khaga AI page, switch to the Setup tab in place (a same-page link would not change the tab). */
+export function FeaturesPanel({ onOpenSetup }: { onOpenSetup?: () => void } = {}) {
   const t = useTranslations('AiStudio');
   const ts = useTranslations('AiSettings');
   const format = useFormatter();
@@ -283,7 +284,11 @@ export function FeaturesPanel() {
       )}
       <p className="text-xs text-muted-foreground">
         {ts('staffReviewNote')} {ts('autonomousNote')}{' '}
-        <Link href="/agents?tab=setup" className="text-primary underline-offset-2 hover:underline">{t('features.setupLink')}</Link>
+        {onOpenSetup ? (
+          <button type="button" onClick={onOpenSetup} className="text-primary underline-offset-2 hover:underline">{t('features.setupLink')}</button>
+        ) : (
+          <Link href="/agents?tab=setup" className="text-primary underline-offset-2 hover:underline">{t('features.setupLink')}</Link>
+        )}
       </p>
     </div>
   );

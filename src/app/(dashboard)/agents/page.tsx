@@ -151,7 +151,7 @@ export default function AgentsPage() {
           {/* Behaviour: the assistant switches, the token budget and the Instagram goals (admins). */}
           {current === 'features' && (
             <section aria-label={t('tabs.features')} data-support-area="khaga-ai.setup.helpers">
-              <FeaturesPanel />
+              <FeaturesPanel onOpenSetup={() => openTab('setup')} />
             </section>
           )}
 
