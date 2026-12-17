@@ -25088,7 +25088,7 @@
     "prefillHint": "Añadimos un código corto como (ref ABC2345) al final. Nos dice qué enlace usó el cliente.",
     "tag": "Añadir una etiqueta (opcional)",
     "noTag": "Sin etiqueta",
-    "tagHint": "El contacto recibe esta etiqueta cuando escribe desde el enlace. Añadir una etiqueta puede iniciar automatizaciones.",
+    "tagHint": "El contacto recibe esta etiqueta cuando escribe desde el enlace. Añadir una etiqueta puede iniciar automatizaciones. Cualquiera que conozca el código puede enviarlo, así que evita etiquetas que inicien automatizaciones costosas.",
     "create": "Crear enlace",
     "save": "Guardar",
     "detailsDesc": "Los últimos 90 días. Las vistas previas y otros robots no se cuentan.",
@@ -25107,6 +25107,7 @@
     },
     "errors": {
       "link_limit": "Tienes 200 enlaces en uso. Archiva uno primero.",
+      "total_limit": "Has llegado a 1000 enlaces, incluidos los archivados. Restaura y edita un enlace archivado.",
       "number_not_found": "Este número no se puede usar para un enlace. Elige otro.",
       "tag_not_found": "Esta etiqueta ya no existe. Elige otra.",
       "invalid": "Revisa el nombre y el mensaje. El mensaje no puede contener un código (ref ...)."

@@ -17,7 +17,8 @@ export async function resolveChatLink(code: string): Promise<ResolvedChatLink | 
 
 /**
  * Where the click goes, and the click itself when `record`. The address is always wa.me with the link's own number,
- * read now: nothing in the request can change it. Null (and no click) when the link or its number is gone.
+ * read now: nothing in the request can change it. Null (and no click) when the link or its number is gone; removing a
+ * number in Settings keeps its row, disconnected and without a token (lib/whatsapp/number-admin).
  */
 export async function recordClickAndTarget(input: ResolvedChatLink & {
   record: boolean; host: string | null; path: string | null; device: Device;
@@ -27,7 +28,8 @@ export async function recordClickAndTarget(input: ResolvedChatLink & {
     const [link] = await tx.$queryRaw<{ code: string; prefill: string; phone: string | null }[]>`
       SELECT l.code, l.prefill, w.display_phone_number AS phone
       FROM chat_links l JOIN whatsapp_config w ON w.account_id=l.account_id AND w.id=l.whatsapp_config_id
-      WHERE l.account_id=${accountId}::uuid AND l.id=${linkId}::uuid AND l.archived_at IS NULL`;
+      WHERE l.account_id=${accountId}::uuid AND l.id=${linkId}::uuid AND l.archived_at IS NULL
+        AND NOT (w.status='disconnected' AND w.access_token='')`;
     const digits = waMeDigits(link?.phone);
     if (!link || !digits) return null;
     if (input.record)

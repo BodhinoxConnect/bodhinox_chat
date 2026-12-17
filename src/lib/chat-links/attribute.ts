@@ -6,7 +6,7 @@ import { ConversationNotFoundError } from '@/lib/meta-ads/conversation-referral'
 import { parseChatLinkRef } from './ref';
 import { isUuid } from './store';
 
-export interface ChatLinkMatch { linkId: string; tagId: string | null }
+export interface ChatLinkMatch { linkId: string; tagId: string | null; /** The conversation's contact now; null when the conversation is gone. */ contactId: string | null }
 
 /**
  * Stores the link named in a customer's message, once per message. The code is looked up in this workspace only, so
@@ -30,7 +30,9 @@ export async function attributeChatLink(input: {
       SELECT v.account_id, ${link.id}::uuid, v.contact_id, v.id, ${input.messageId}::uuid FROM conversations v
       WHERE v.account_id=${accountId}::uuid AND v.id=${input.conversationId}::uuid AND v.contact_id IS NOT NULL
       ON CONFLICT (account_id, message_id) DO NOTHING`;
-    return { linkId: link.id, tagId: link.tag_id };
+    const [conversation] = await tx.$queryRaw<{ contact_id: string | null }[]>`SELECT contact_id::text AS contact_id FROM conversations
+      WHERE account_id=${accountId}::uuid AND id=${input.conversationId}::uuid`;
+    return { linkId: link.id, tagId: link.tag_id, contactId: conversation?.contact_id ?? null };
   }, getWorkerPrisma());
 }
 

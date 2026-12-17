@@ -8,7 +8,7 @@ import { waMeDigits } from '@/lib/whatsapp/chat-link';
 import { CLICK_RETENTION_DAYS, CODE_ALPHABET, CODE_LENGTH, MAX_LINKS, NAME_MAX, PREFILL_MAX, type Device } from './config';
 import { parseChatLinkRef } from './ref';
 
-export type ChatLinkErrorCode = 'link_limit' | 'number_not_found' | 'tag_not_found' | 'invalid';
+export type ChatLinkErrorCode = 'link_limit' | 'total_limit' | 'number_not_found' | 'tag_not_found' | 'invalid';
 
 export class ChatLinkInputError extends Error {
   constructor(readonly code: ChatLinkErrorCode) {
@@ -66,8 +66,11 @@ function parse<T>(schema: z.ZodType<T>, body: unknown): T {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (value: unknown): value is string => typeof value === 'string' && UUID.test(value);
 
-/** The settings list and the CSV hold at most this many links: the ones in use first, then the newest archived ones. */
-const LIST_LIMIT = 1000;
+/** Every link of a workspace, archived ones included: no more can be made, so the settings list and the CSV show them all. */
+export const TOTAL_LIMIT = 1000;
+
+/** A number removed in Settings: its row stays, disconnected and without a token (lib/whatsapp/number-admin). */
+const REMOVED = Prisma.sql`(w.status='disconnected' AND w.access_token='')`;
 
 type RawLink = Omit<ChatLinkRow, 'number' | 'archived_at' | 'created_at' | 'last_click_at'>
   & { phone: string | null; archived_at: Date | null; created_at: Date; last_click_at: Date | null };
@@ -80,11 +83,11 @@ const toRow = ({ phone, ...row }: RawLink): ChatLinkRow => ({
 });
 
 const selectLinks = (tx: TenantTransaction, accountId: string, only: Prisma.Sql) => tx.$queryRaw<RawLink[]>`
-  SELECT l.id::text AS id, l.code, l.name, l.whatsapp_config_id::text AS whatsapp_config_id, w.display_phone_number AS phone,
+  SELECT l.id::text AS id, l.code, l.name, l.whatsapp_config_id::text AS whatsapp_config_id, CASE WHEN NOT ${REMOVED} THEN w.display_phone_number END AS phone,
     l.prefill, l.tag_id::text AS tag_id, t.name AS tag_name, l.archived_at, l.created_at,
     c.n AS clicks_90d, c.last_at AS last_click_at, a.chats, a.contacts
   FROM (SELECT * FROM chat_links WHERE account_id=${accountId}::uuid ${only}
-    ORDER BY archived_at IS NOT NULL, created_at DESC, id LIMIT ${LIST_LIMIT}) l
+    ORDER BY archived_at IS NOT NULL, created_at DESC, id LIMIT ${TOTAL_LIMIT}) l
   LEFT JOIN whatsapp_config w ON w.account_id=l.account_id AND w.id=l.whatsapp_config_id
   LEFT JOIN tags t ON t.account_id=l.account_id AND t.id=l.tag_id
   CROSS JOIN LATERAL (SELECT count(*)::int AS n, max(k.clicked_at) AS last_at FROM chat_link_clicks k
@@ -99,15 +102,21 @@ export async function listLinks(tx: TenantTransaction, accountId: string): Promi
   return (await selectLinks(tx, accountId, Prisma.empty)).map(toRow);
 }
 
+/** Names only, for the segment builder: every member may read it, so no counts, codes, numbers or messages. */
+export function listLinkNames(tx: TenantTransaction, accountId: string): Promise<{ id: string; name: string; archived: boolean }[]> {
+  return tx.$queryRaw`SELECT id::text AS id, name, archived_at IS NOT NULL AS archived FROM chat_links
+    WHERE account_id=${accountId}::uuid ORDER BY archived_at IS NOT NULL, created_at DESC, id LIMIT ${TOTAL_LIMIT}`;
+}
+
 async function getLink(tx: TenantTransaction, accountId: string, id: string): Promise<ChatLinkRow | null> {
   const [row] = await selectLinks(tx, accountId, Prisma.sql`AND id=${id}::uuid`);
   return row ? toRow(row) : null;
 }
 
-/** Another workspace's number reads as "not found", and so does one wa.me cannot open. */
+/** Another workspace's number reads as "not found", and so does a removed one or one wa.me cannot open. */
 async function assertNumber(tx: TenantTransaction, accountId: string, id: string): Promise<void> {
-  const [row] = await tx.$queryRaw<{ phone: string | null }[]>`SELECT display_phone_number AS phone FROM whatsapp_config
-    WHERE account_id=${accountId}::uuid AND id=${id}::uuid`;
+  const [row] = await tx.$queryRaw<{ phone: string | null }[]>`SELECT w.display_phone_number AS phone FROM whatsapp_config w
+    WHERE w.account_id=${accountId}::uuid AND w.id=${id}::uuid AND NOT ${REMOVED}`;
   if (!waMeDigits(row?.phone)) throw new ChatLinkInputError('number_not_found');
 }
 
@@ -117,12 +126,13 @@ async function assertTag(tx: TenantTransaction, accountId: string, id: string): 
   if (!rows[0]) throw new ChatLinkInputError('tag_not_found');
 }
 
-/** At most MAX_LINKS links in use, counted under a lock held until the end of the change. */
-async function assertRoom(tx: TenantTransaction, accountId: string): Promise<void> {
+/** At most MAX_LINKS links in use and, for a new one, TOTAL_LIMIT in all, counted under a lock held until the end of the change. */
+async function assertRoom(tx: TenantTransaction, accountId: string, adding: boolean): Promise<void> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`chat_links:${accountId}`}))`;
-  const [count] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM chat_links
-    WHERE account_id=${accountId}::uuid AND archived_at IS NULL`;
-  if ((count?.n ?? 0) >= MAX_LINKS) throw new ChatLinkInputError('link_limit');
+  const [count] = await tx.$queryRaw<{ used: number; total: number }[]>`SELECT (count(*) FILTER (WHERE archived_at IS NULL))::int AS used,
+      count(*)::int AS total FROM chat_links WHERE account_id=${accountId}::uuid`;
+  if (adding && count.total >= TOTAL_LIMIT) throw new ChatLinkInputError('total_limit');
+  if (count.used >= MAX_LINKS) throw new ChatLinkInputError('link_limit');
 }
 
 async function audit(tx: TenantTransaction, actor: ChatLinkActor, action: string, linkId: string): Promise<void> {
@@ -137,7 +147,7 @@ export async function createLink(tx: TenantTransaction, actor: ChatLinkActor, bo
   const { name, whatsappConfigId, prefill = '', tagId = null } = parse(createBody, body);
   await assertNumber(tx, accountId, whatsappConfigId);
   if (tagId) await assertTag(tx, accountId, tagId);
-  await assertRoom(tx, accountId);
+  await assertRoom(tx, accountId, true);
   // Codes are unique across workspaces; a taken one is simply drawn again.
   for (let attempt = 0; attempt < 5; attempt++) {
     const [row] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO chat_links(account_id,code,name,whatsapp_config_id,prefill,tag_id,created_by)
@@ -163,7 +173,7 @@ export async function updateLink(tx: TenantTransaction, actor: ChatLinkActor, id
   if (numberId && numberId !== current.whatsapp_config_id) await assertNumber(tx, accountId, numberId);
   const tagId = b.tagId === undefined ? current.tag_id : b.tagId;
   if (tagId && tagId !== current.tag_id) await assertTag(tx, accountId, tagId);
-  if (b.archived === false && current.archived_at) await assertRoom(tx, accountId);
+  if (b.archived === false && current.archived_at) await assertRoom(tx, accountId, false);
   const archived = b.archived ?? current.archived_at !== null;
   await tx.$executeRaw`UPDATE chat_links SET name=${b.name ?? current.name}, whatsapp_config_id=${numberId}::uuid,
       prefill=${b.prefill ?? current.prefill}, tag_id=${tagId}::uuid,

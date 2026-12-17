@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { CHAT_LINK_MESSAGE_MAX, waMeLink } from '@/lib/whatsapp/chat-link';
 import { CODE_ALPHABET, CODE_RE, PREFILL_MAX } from './config';
-import { classifyDevice, parseChatLinkRef, referrerPage, trackedUrl, withRef } from './ref';
+import { classifyDevice, parseChatLinkRef, referrerPage, trackedUrl, withoutRef, withRef } from './ref';
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -21,6 +21,7 @@ describe('the code in a message', () => {
   });
 
   it('survives the trip through wa.me, also with the longest text', () => {
+    expect([withoutRef('Hi (ref ABC2345)'), withoutRef('(ref ABC2345)'), withoutRef('Hi')]).toEqual(['Hi', '(ref ABC2345)', 'Hi']);
     expect(withRef('', 'ABC2345')).toBe('(ref ABC2345)');
     expect(withRef(' Hi ', 'ABC2345')).toBe('Hi (ref ABC2345)');
     const longest = withRef('न'.repeat(PREFILL_MAX), 'ABC2345');

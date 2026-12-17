@@ -148,13 +148,12 @@ export function SegmentBuilderDialog({
     ]).then(([p, c]) => setShopItems({ products: p.products ?? [], categories: c.categories ?? [] })).catch(() => setShopItems({ products: [], categories: [] }));
   }, [needsShopItems, shopItems]);
 
-  // Tracked chat links, read once when a "came from" condition is first added. Only admins may list them; everyone
-  // else can still ask for "any tracked link" and keeps the links a saved condition already names.
+  // Tracked chat links, read once when a "came from" condition is first added (names only, every member).
   const [chatLinks, setChatLinks] = useState<{ id: string; name: string }[] | null>(null);
   const needsChatLinks = open && conditions.some((c) => c.field === 'chat_link');
   useEffect(() => {
     if (!needsChatLinks || chatLinks) return;
-    authFetch('/api/chat-links', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : { links: [] }))
+    authFetch('/api/chat-links?names=1', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : { links: [] }))
       .then((body) => setChatLinks(body.links ?? [])).catch(() => setChatLinks([]));
   }, [needsChatLinks, chatLinks]);
 

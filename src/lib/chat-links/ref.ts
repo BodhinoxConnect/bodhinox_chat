@@ -16,6 +16,11 @@ export function parseChatLinkRef(text: string | null | undefined): string | null
   return REF.exec((text ?? '').slice(0, REF_SCAN_CHARS))?.[1].toUpperCase() ?? null;
 }
 
+/** The message without its first code, for matching keywords; unchanged when nothing else is left. */
+export function withoutRef(text: string): string {
+  return text.replace(REF, ' ').trim() || text;
+}
+
 /** Link-preview fetchers included. "CUBOT" is a phone brand, not a robot. */
 const BOT = /(?<!cu)bot|crawl|spider|slurp|preview|facebookexternalhit|facebookcatalog|whatsapp\/|curl\/|wget|python|headless|monitor/i;
 

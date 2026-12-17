@@ -41,6 +41,8 @@ import { routeSensitiveInbound } from "@/lib/ai/route-to-staff";
 import { planIncludes } from "@/lib/billing/feature-gate";
 import { attributeChatLink } from "@/lib/chat-links/attribute";
 import { chatSourceTrackingEnabled } from "@/lib/chat-links/config";
+import { withoutRef } from "@/lib/chat-links/ref";
+import { NotDispatchedError } from "@/lib/jobs/dispatch";
 import { addContactTagAndDispatch } from "@/lib/contacts/tag-events";
 import { ContactTagWriteError } from "@/lib/contacts/tag-write";
 
@@ -126,7 +128,8 @@ export async function processInboundActions(input: InboundActionsPayload, assert
     // before the bots and routing; the link's tag waits for the consent check below.
     const chatLink=chatSourceTrackingEnabled()&&input.contentType==="text"&&!input.interactiveReplyId
       ? await attributeChatLink({accountId:input.accountId,conversationId:input.conversationId,messageId:input.messageId,text:input.contentText??""}) : null;
-    const text=input.contentText??"";
+    // The bots and the STOP/START words match what the customer said, without our own code; the inbox and webhooks keep it.
+    const text=chatLink ? withoutRef(input.contentText??"") : input.contentText??"";
     const form=await submittedForm(db,input);
     // A trusted submission fills the contact fields its form maps answers to.
     // Idempotent writes, applied whatever the contact's consent: the customer sent them.
@@ -206,8 +209,9 @@ export async function processInboundActions(input: InboundActionsPayload, assert
       if(!aiDeferred&&!booking.handled&&!reminderTap.handled&&!shopOrder.handled&&!stockAlert.handled&&!codConfirm.handled&&!review&&!lifecycle.botOwned&&!lifecycle.botReplied) await stage("away_message",()=>sendAwayMessage({accountId:input.accountId,
         userId:input.userId,conversationId:input.conversationId,contactId:input.contactId,messageId:input.messageId}));
     }
-    const linkTag=!keyword&&!contact?.blocked_at ? chatLink?.tagId : null;
-    if(linkTag) await stage("chat_link_tag",()=>tagFromChatLink(db,input,linkTag));
+    const tagId=chatLink?.tagId, linkContact=chatLink?.contactId;
+    if(keyword!=="opt_out"&&!contact?.blocked_at&&tagId&&linkContact)
+      await stage("chat_link_tag",()=>tagFromChatLink(db,{...input,contactId:linkContact},tagId));
     await stage("message_webhook",()=>dispatchWebhookEvent(db,input.accountId,"message.received",{
       conversation_id:input.conversationId,contact_id:input.contactId,whatsapp_message_id:input.metaMessageId,
       content_type:input.contentType,content_text:input.contentText,
@@ -462,13 +466,15 @@ async function respondWithInstagramAutomations(input:MessageInput,text:string,st
 export const BROADCAST_REPLY_WINDOW_MS=72*3_600_000;
 const OPEN_RECIPIENT=["sent","delivered","read"];
 
-/** The tag of the tracked link that brought the message (v1.3-j); it can start automations. A tag deleted meanwhile is skipped. */
+/** The tag of the tracked link that brought the message (v1.3-j); it can start automations.
+ * A tag or contact deleted meanwhile is skipped. A failed lookup or write sent nothing, so the job's retry runs it again. */
 async function tagFromChatLink(db:Db,input:MessageInput,tagId:string) {
   try {
     return await addContactTagAndDispatch({db,accountId:input.accountId,contactId:input.contactId,tagId,
       context:{conversation_id:input.conversationId},channel:"whatsapp"});
   } catch(error) {
     if(!(error instanceof ContactTagWriteError)) throw error;
+    if(error.status!==404) throw new NotDispatchedError("Chat link tag write failed");
     console.warn("[inbound-actions] chat_link_tag_skipped",{accountId:input.accountId,contactId:input.contactId,tagId});
     return {added:false,dispatched:false};
   }

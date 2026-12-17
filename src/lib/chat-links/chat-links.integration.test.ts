@@ -10,12 +10,13 @@ import { assertFilterReferences, AudienceFilterError, compileAudienceFilter, par
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { runDataRetentionSweep } from '@/lib/jobs/data-retention';
+import { disconnectNumber } from '@/lib/whatsapp/number-admin';
 import { processInboundActions } from '@/lib/whatsapp/inbound-actions';
 import { callRoute } from '@/test/tenancy/request-scope';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureUser, type TenantFixture } from '@/test/tenancy/fixtures';
 import { attributeChatLink, conversationChatSource } from './attribute';
 import { recordClickAndTarget, resolveChatLink } from './click';
-import { listLinks } from './store';
+import { listLinks, TOTAL_LIMIT } from './store';
 
 vi.mock('next/headers', async () => (await import('@/test/tenancy/request-scope')).nextHeadersMock);
 
@@ -95,6 +96,32 @@ describe.skipIf(!fixtureDatabaseUrls())('tracked chat links on PostgreSQL', { ti
     expect((await api(a.users.admin, PATCH, 'PATCH', link.id, { whatsappConfigId: a.whatsappConfigId })).status).toBe(200);
   });
 
+  it('a number removed in Settings is gone too: no redirect, no click, not listed, not accepted', async () => {
+    const [{ id: spare }] = await q<{ id: string }>(`INSERT INTO whatsapp_config(account_id,user_id,phone_number_id,waba_id,access_token,status,display_phone_number)
+      VALUES($1,$2,$3,'1','x','connected','919000000002') RETURNING id`, [a.accountId, a.users.owner.userId, `98${Date.now()}`]);
+    const link = await makeLink(a, { whatsappConfigId: spare });
+    expect((await click(link.code)).status).toBe(302);
+    await withTenant(a.users.owner.context, (tx) => disconnectNumber(tx, a.accountId, spare, a.users.owner.userId));
+    expect(await q('SELECT status, access_token, display_phone_number FROM whatsapp_config WHERE id=$1', [spare]))
+      .toEqual([{ status: 'disconnected', access_token: '', display_phone_number: '919000000002' }]);
+    expect((await click(link.code)).status).toBe(404);
+    expect(await q('SELECT 1 FROM chat_link_clicks WHERE link_id=$1', [link.id])).toHaveLength(1);
+    const listed = (await (await api(a.users.admin, LIST, 'GET')).json()).links.find((l: { id: string }) => l.id === link.id);
+    expect(listed.number).toBeNull();
+    expect((await api(a.users.admin, CREATE, 'POST', '', { name: 'x', whatsappConfigId: spare })).status).toBe(422);
+    expect((await api(a.users.admin, PATCH, 'PATCH', link.id, { whatsappConfigId: a.whatsappConfigId })).status).toBe(200);
+    expect((await click(link.code)).status).toBe(302);
+  });
+
+  it('[TEN-01] gives every member the link names of their own workspace and nothing else', async () => {
+    const mine = await makeLink(a), theirs = await makeLink(b);
+    const res = await callRoute(LIST as Handler, await signedRequest(a.users.viewer, 'GET', `${BASE}?names=1`), { id: '' });
+    const { links } = await res.json();
+    expect(links).toContainEqual({ id: mine.id, name: 'Poster', archived: false });
+    expect(links.map((l: { id: string }) => l.id)).not.toContain(theirs.id);
+    expect((await api(a.users.viewer, LIST, 'GET')).status).toBe(403);
+  });
+
   it('[TEN-01] keeps another workspace\'s links, numbers and tags out of the settings routes', async () => {
     const theirs = await makeLink(b);
     expect((await api(a.users.admin, PATCH, 'PATCH', theirs.id, { name: 'mine' })).status).toBe(404);
@@ -141,7 +168,7 @@ describe.skipIf(!fixtureDatabaseUrls())('tracked chat links on PostgreSQL', { ti
   it('attributes a message once, also after a redelivery, and an archived link still counts', async () => {
     const link = await makeLink(a, { tagId: a.ids.tags });
     const messageId = randomUUID();
-    const match = { linkId: link.id, tagId: a.ids.tags };
+    const match = { linkId: link.id, tagId: a.ids.tags, contactId: a.contactId };
     expect(await attribute(a, link.code, messageId)).toEqual(match);
     expect(await attribute(a, link.code, messageId)).toEqual(match);
     await api(a.users.admin, PATCH, 'PATCH', link.id, { archived: true });
@@ -222,6 +249,13 @@ describe.skipIf(!fixtureDatabaseUrls())('tracked chat links on PostgreSQL', { ti
     expect((await api(b.users.admin, CREATE, 'POST', '', { name: 'x', whatsappConfigId: b.whatsappConfigId })).status).toBe(409);
     expect((await api(b.users.admin, PATCH, 'PATCH', id, { archived: false })).status).toBe(409);
     expect((await api(b.users.admin, PATCH, 'PATCH', id, { name: 'renamed' })).status).toBe(200);
+    // Archived ones count towards the total, so the list and the CSV never drop one.
+    await q('UPDATE chat_links SET archived_at=now() WHERE account_id=$1', [b.accountId]);
+    await q(`INSERT INTO chat_links(account_id,code,name,archived_at) SELECT $1, 'D' || translate(lpad(g::text,6,'0'),'01','XY'), 'fill', now()
+      FROM generate_series(1, $2::int - (SELECT count(*)::int FROM chat_links WHERE account_id=$1)) g`, [b.accountId, TOTAL_LIMIT]);
+    const full = await api(b.users.admin, CREATE, 'POST', '', { name: 'x', whatsappConfigId: b.whatsappConfigId });
+    expect([full.status, (await full.json()).code]).toEqual([409, 'total_limit']);
+    expect((await api(b.users.admin, PATCH, 'PATCH', id, { archived: false })).status).toBe(200);
   });
 
   it('attributions go with their contact', async () => {

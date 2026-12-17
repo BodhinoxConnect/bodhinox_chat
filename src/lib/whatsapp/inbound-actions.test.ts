@@ -35,6 +35,7 @@ vi.mock('./ingest', () => ({ runInboundStage: async (_account: string, _message:
   const result = await action(); h.stages.set(stage, result); return result;
 } }));
 import { ContactTagWriteError } from '@/lib/contacts/tag-write';
+import { NotDispatchedError } from '@/lib/jobs/dispatch';
 import { processInboundActions } from './inbound-actions';
 import type { MessageActionsPayload } from './ingest';
 const id = '00000000-0000-4000-8000-000000000001';
@@ -343,7 +344,7 @@ describe('tracked chat links (v1.3-j)', () => {
   const hello = text('Hi (ref ABC2345)');
   beforeEach(() => {
     vi.stubEnv('CHAT_SOURCE_TRACKING_ENABLED', 'true');
-    link.attribute.mockResolvedValue({ linkId: id, tagId });
+    link.attribute.mockResolvedValue({ linkId: id, tagId, contactId: id });
     link.tag.mockResolvedValue({ added: true, dispatched: true });
     h.explicit.mockResolvedValue({ handled: false });
   });
@@ -371,13 +372,51 @@ describe('tracked chat links (v1.3-j)', () => {
     h.contact = { blocked_at: '2026-11-01T00:00:00Z' };
     await processInboundActions(hello);
     h.contact = { blocked_at: null };
-    link.attribute.mockResolvedValue({ linkId: id, tagId: null });
+    link.attribute.mockResolvedValue({ linkId: id, tagId: null, contactId: id });
     await processInboundActions(hello);
     expect(link.tag).not.toHaveBeenCalled();
     link.attribute.mockClear();
     await processInboundActions(input);
     await processInboundActions({ ...hello, contentType: 'image' });
     expect(link.attribute).not.toHaveBeenCalled();
+  });
+
+  it('tags the contact that owns the conversation now, and nobody when it is gone', async () => {
+    const survivor = '00000000-0000-4000-8000-0000000000bb';
+    link.attribute.mockResolvedValue({ linkId: id, tagId, contactId: survivor });
+    await processInboundActions(hello);
+    expect(link.tag).toHaveBeenCalledWith(expect.objectContaining({ contactId: survivor, tagId }));
+    h.stages.clear(); link.tag.mockClear();
+    link.attribute.mockResolvedValue({ linkId: id, tagId, contactId: null });
+    await processInboundActions(hello);
+    expect(link.tag).not.toHaveBeenCalled();
+  });
+
+  it('retries the tag after a failed write instead of calling it done', async () => {
+    link.tag.mockRejectedValueOnce(new ContactTagWriteError('Could not verify'));
+    await expect(processInboundActions(hello)).rejects.toBeInstanceOf(NotDispatchedError);
+    expect(h.stages.has('chat_link_tag')).toBe(false);
+    await processInboundActions(hello);
+    expect(link.tag).toHaveBeenCalledTimes(2);
+    expect(h.stages.get('chat_link_tag')).toEqual({ added: true, dispatched: true });
+  });
+
+  it('matches bots and STOP without the code, and keeps it in the webhook', async () => {
+    await processInboundActions(hello);
+    expect(h.flow).toHaveBeenCalledWith(expect.objectContaining({ message: expect.objectContaining({ text: 'Hi' }) }));
+    expect(h.webhook).toHaveBeenCalledWith(expect.anything(), id, 'message.received', expect.objectContaining({ content_text: 'Hi (ref ABC2345)' }));
+    h.stages.clear(); h.flow.mockClear(); link.tag.mockClear();
+    await processInboundActions(text('STOP (ref ABC2345)'));
+    expect(h.flow).not.toHaveBeenCalled();
+    expect(link.tag).not.toHaveBeenCalled();
+    // An unknown code is the customer's own text.
+    h.stages.clear(); link.attribute.mockResolvedValue(null);
+    await processInboundActions(hello);
+    expect(h.flow).toHaveBeenCalledWith(expect.objectContaining({ message: expect.objectContaining({ text: 'Hi (ref ABC2345)' }) }));
+    // START from an opt-in poster still gets the link's tag.
+    h.stages.clear(); link.attribute.mockResolvedValue({ linkId: id, tagId, contactId: id });
+    await processInboundActions(text('START (ref ABC2345)'));
+    expect(link.tag).toHaveBeenCalledOnce();
   });
 
   it('goes on when the tag was deleted meanwhile', async () => {

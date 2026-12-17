@@ -25088,7 +25088,7 @@
     "prefillHint": "Adicionamos um código curto como (ref ABC2345) no final. Ele mostra qual link o cliente usou.",
     "tag": "Adicionar uma tag (opcional)",
     "noTag": "Sem tag",
-    "tagHint": "O contato recebe esta tag quando escreve pelo link. Adicionar uma tag pode iniciar automações.",
+    "tagHint": "O contato recebe esta tag quando escreve pelo link. Adicionar uma tag pode iniciar automações. Qualquer pessoa que conheça o código pode enviá-lo, então evite tags que iniciem automações caras.",
     "create": "Criar link",
     "save": "Salvar",
     "detailsDesc": "Os últimos 90 dias. Prévias de link e outros robôs não são contados.",
@@ -25107,6 +25107,7 @@
     },
     "errors": {
       "link_limit": "Você tem 200 links em uso. Arquive um primeiro.",
+      "total_limit": "Você chegou a 1.000 links, incluindo os arquivados. Restaure e edite um link arquivado.",
       "number_not_found": "Este número não pode ser usado em um link. Escolha outro.",
       "tag_not_found": "Esta tag não existe mais. Escolha outra.",
       "invalid": "Confira o nome e a mensagem. A mensagem não pode conter um código (ref ...)."

@@ -11,7 +11,7 @@ export const linkNotFound = () => NextResponse.json({ error: 'Not found' }, { st
 
 export function linkError(error: unknown): NextResponse {
   if (!(error instanceof ChatLinkInputError)) return toErrorResponse(error);
-  const status = error.code === 'link_limit' ? 409 : error.code.endsWith('_not_found') ? 422 : 400;
+  const status = error.code.endsWith('_limit') ? 409 : error.code.endsWith('_not_found') ? 422 : 400;
   return NextResponse.json({ error: 'Invalid link', code: error.code }, { status, headers: noStore });
 }
 
