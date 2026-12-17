@@ -6,6 +6,7 @@ import { appOrigin, assertCsrf, assertOrigin, hashToken } from './csrf';
 import { cookieNames, readCookie, setDeviceCookie, setSessionCookies } from './cookies';
 import { DeviceApprovalRequiredError, signInClient } from './device-trust';
 import { postLoginPath } from './callback';
+import { IpNotAllowedError } from './ip-allowlist';
 import { requestIp } from './request-ip';
 import { assertMutation, requireSession, resolveSession } from './session';
 import { enforceAuthRateLimit } from './service';
@@ -179,6 +180,7 @@ export async function handleGoogleCallback(request: Request): Promise<NextRespon
     }
     if (error instanceof GoogleOidcError) return back(error.code);
     if (error instanceof UnauthorizedError) return back('google_failed');
+    if (error instanceof IpNotAllowedError) return back('ip_not_allowed');
     // Never log tokens, codes or profile data.
     console.error('Google sign-in callback failed', error instanceof Error ? error.name : 'unknown');
     return back('google_unavailable');

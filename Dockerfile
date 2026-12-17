@@ -60,6 +60,9 @@ ARG NEXT_PUBLIC_LOGIN_DEVICE_ALERTS_ENABLED
 # "true" shows two-step login for the team in Settings > Login & security, the reminder to set it up and the reset button
 # in the console; the server switch MFA_TEAM_ENFORCEMENT_ENABLED must be "true" too. Unset: off, as before.
 ARG NEXT_PUBLIC_MFA_TEAM_ENFORCEMENT_ENABLED
+# "true" shows the allowed IP addresses in Settings > Login & security and the console's switch to turn a list off; the
+# server switch IP_ALLOWLIST_ENABLED must be "true" too. Unset: off, as before.
+ARG NEXT_PUBLIC_IP_ALLOWLIST_ENABLED
 # The deployed commit, shown on Khaga Support page notes (next.config.ts env NEXT_PUBLIC_BUILD_SHA).
 ARG RAILWAY_GIT_COMMIT_SHA
 ENV NEXT_TELEMETRY_DISABLED=1

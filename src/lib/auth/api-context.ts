@@ -36,6 +36,8 @@ import { noteApiCaller } from '@/lib/api/request-log';
 import { hasScope, type ApiScope } from '@/lib/api-keys/scopes';
 import { ApiError, forbidden, rateLimited, unauthorized } from '@/lib/api/v1/respond';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
+import { ipAllowedForApiKey } from './ip-allowlist';
+import { requestIp } from './request-ip';
 
 export interface ApiKeyContext {
   /** Discriminant — lets shared logic tell key auth from cookie auth. */
@@ -109,6 +111,11 @@ export async function requireApiKey(
   const limit = await checkRateLimit(`apikey:${row.id}`, RATE_LIMITS.publicApi);
   if (!limit.success) {
     throw rateLimited(limit);
+  }
+
+  // v1.4-s: the workspace's allowed addresses, when its owner applied them to API keys too.
+  if (!(await ipAllowedForApiKey(row.account_id, requestIp(request)))) {
+    throw forbidden('This API key cannot be used from this IP address');
   }
 
   if (scope && !hasScope(row.scopes, scope)) {

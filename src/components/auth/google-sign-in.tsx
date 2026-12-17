@@ -95,6 +95,8 @@ export function GoogleSignIn({ terms }: {
                   ? t('mfaExpired')
                   : result.error?.code === 'device_approval_required'
                     ? tLogin('deviceApprovalRequired')
+                    : result.error?.code === 'ip_not_allowed'
+                    ? tLogin('ipNotAllowed')
                     : (result.error?.message ?? t('failed'))
               );
               return;

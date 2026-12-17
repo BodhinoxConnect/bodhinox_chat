@@ -5774,6 +5774,16 @@ model account_security_settings {
   mfa_allow_email Boolean @default(true)
 }
 
+/// v1.4-s: the addresses a workspace's members may sign in from, written by its owner. entries: [{ range, label }].
+model account_ip_allowlist {
+  account_id String @db.Uuid @id
+  enabled Boolean @default(false)
+  apply_to_api_keys Boolean @default(false)
+  entries Json @default("[]")
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_by String? @db.Uuid
+}
+
 /// v1.4-q: one emailed sign-in code (keyed hash). Identity service only.
 model auth_mfa_challenges {
   id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))

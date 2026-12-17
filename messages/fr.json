@@ -50,7 +50,8 @@
     "deviceApprovalRequired": "Cet espace de travail approuve les nouveaux appareils. Ouvrez le lien que nous vous avons envoyé par e-mail, puis reconnectez-vous ici. Le lien fonctionne pendant 10 minutes.",
     "emailCodeSent": "Nous vous avons envoyé un code à six chiffres par e-mail. Il fonctionne pendant 10 minutes. Vous pouvez aussi utiliser un code de récupération.",
     "emailCodeNotSent": "Nous n’avons pas pu vous envoyer de code. Attendez une minute et demandez-en un nouveau, ou utilisez un code de récupération.",
-    "sendNewCode": "Envoyer un nouveau code"
+    "sendNewCode": "Envoyer un nouveau code",
+    "ipNotAllowed": "Cet espace de travail ne s’ouvre que depuis des adresses IP approuvées. Connectez-vous depuis un réseau approuvé ou demandez au propriétaire de l’espace de travail."
   },
   "Sidebar": {
     "availability": {
@@ -2742,6 +2743,30 @@
         "banner": "Votre espace de travail exige la connexion en deux étapes. Configurez-la avant le {date}. Vous serez alors déconnecté.",
         "setUp": "Configurer",
         "later": "Plus tard"
+      },
+      "ipAllowlist": {
+        "title": "Adresses IP autorisées",
+        "description": "Cet espace de travail ne s’ouvre que depuis ces adresses. Les changements s’appliquent à tous en une minute, et les personnes situées ailleurs sont déconnectées. Les adresses à domicile et sur mobile changent souvent : utilisez l’adresse fixe de votre bureau.",
+        "readOnly": "Seul le propriétaire peut modifier ce réglage.",
+        "currentIp": "Votre adresse actuelle",
+        "currentIpHint": "Vérifiez qu’elle correspond à l’adresse publique de votre bureau avant de l’ajouter.",
+        "currentIpUnknown": "Inconnue",
+        "enabled": "Autoriser la connexion uniquement depuis ces adresses",
+        "address": "Adresse IP ou plage",
+        "label": "Nom (facultatif)",
+        "add": "Ajouter",
+        "addCurrent": "Ajouter mon adresse actuelle",
+        "remove": "Retirer {address}",
+        "count": "{count} sur {max}",
+        "apiKeys": "Appliquer aussi aux clés API",
+        "apiKeysHint": "Zapier, Make, n8n et les extensions de site qui utilisent une clé API cessent de fonctionner si leurs serveurs ne sont pas dans la liste.",
+        "save": "Enregistrer",
+        "saved": "Enregistré.",
+        "failed": "Enregistrement impossible. Réessayez.",
+        "invalidRange": "Ce n’est pas une adresse IP ou une plage valide.",
+        "listEmpty": "Ajoutez au moins une adresse avant d’activer ce réglage.",
+        "ipUnknown": "Votre adresse n’est pas visible, la liste ne peut donc pas être activée d’ici.",
+        "currentIpExcluded": "Ajoutez d’abord votre adresse actuelle, sinon vous perdriez l’accès."
       }
     },
     "browserNotifications": {
@@ -3683,7 +3708,8 @@
     "settings": "Paramètres de l’espace de travail",
     "deviceApprovalRequired": "Cet espace de travail approuve les nouveaux appareils. Ouvrez le lien que nous vous avons envoyé par e-mail, puis réessayez. Si aucun e-mail n’arrive, déconnectez-vous puis reconnectez-vous sur cet appareil.",
     "mfaEnrollmentRequired": "Cet espace de travail exige la connexion en deux étapes. Configurez-la, puis changez d’espace.",
-    "setUpTwoStep": "Configurer"
+    "setUpTwoStep": "Configurer",
+    "ipNotAllowed": "Cet espace de travail ne s’ouvre que depuis des adresses IP approuvées. Connectez-vous depuis un réseau approuvé ou demandez au propriétaire de l’espace de travail."
   },
   "WorkspaceLink": {
     "checking": "Ouverture de votre espace de travail…",

@@ -312,16 +312,17 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
         app_inserts: true, app_deletes: false, worker_inserts: false, worker_updates: ["round_robin_last_user_id"] }]);
   });
 
-  it("[TEN-01] covers the workspace security settings (v1.4-p): forced RLS, written by the owner of that workspace only, read by sign-in; known devices and emailed codes (v1.4-q) stay with the identity service", async () => {
+  it("[TEN-01] covers the workspace security settings (v1.4-p): forced RLS, written by the owner of that workspace only, read by sign-in; the allowed addresses (v1.4-s) likewise, without the worker; known devices and emailed codes (v1.4-q) stay with the identity service", async () => {
     // auth_mfa_challenges_owner exists only where the table owner is not a superuser.
     const { rows } = await pool.query(`
       SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,
-        (SELECT array_agg(p.polname::text ORDER BY p.polname::text) FROM pg_policy p WHERE p.polrelid = c.oid AND p.polname <> 'auth_mfa_challenges_owner') AS policies,
+        (SELECT array_agg(p.polname::text ORDER BY p.polname::text) FROM pg_policy p WHERE p.polrelid = c.oid AND p.polname NOT IN ('auth_mfa_challenges_owner','ip_allowlist_migration_owner')) AS policies,
         has_table_privilege('bodhinox_app', c.oid, 'SELECT') AS app_reads, has_table_privilege('bodhinox_app', c.oid, 'DELETE') AS app_deletes,
         has_table_privilege('bodhinox_worker', c.oid, 'SELECT') AS worker_reads, has_table_privilege('bodhinox_worker', c.oid, 'INSERT,UPDATE,DELETE') AS worker_writes,
         has_table_privilege('bodhinox_auth', c.oid, 'SELECT') AS auth_reads, has_table_privilege('bodhinox_auth', c.oid, 'INSERT,UPDATE,DELETE') AS auth_writes
-      FROM pg_class c WHERE c.oid = ANY(ARRAY['account_security_settings','auth_known_devices','auth_mfa_challenges']::regclass[]) ORDER BY 1`);
+      FROM pg_class c WHERE c.oid = ANY(ARRAY['account_ip_allowlist','account_security_settings','auth_known_devices','auth_mfa_challenges']::regclass[]) ORDER BY 1`);
     expect(rows).toEqual([
+      { name: "account_ip_allowlist", forced: true, policies: ["identity_read", "tenant_read", "tenant_write"], app_reads: true, app_deletes: false, worker_reads: false, worker_writes: false, auth_reads: true, auth_writes: false },
       { name: "account_security_settings", forced: true, policies: ["identity_read", "tenant_read", "tenant_write"], app_reads: true, app_deletes: false, worker_reads: true, worker_writes: false, auth_reads: true, auth_writes: false },
       { name: "auth_known_devices", forced: true, policies: ["identity_auth"], app_reads: false, app_deletes: false, worker_reads: false, worker_writes: false, auth_reads: true, auth_writes: true },
       { name: "auth_mfa_challenges", forced: true, policies: ["identity_auth"], app_reads: false, app_deletes: false, worker_reads: false, worker_writes: false, auth_reads: true, auth_writes: true },

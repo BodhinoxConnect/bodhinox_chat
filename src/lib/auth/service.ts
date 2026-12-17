@@ -37,6 +37,7 @@ import {
   type DeviceDecision,
   type SignInClient,
 } from './device-trust';
+import { accountsRefusingIp, IpNotAllowedError } from './ip-allowlist';
 import { hashInviteToken, INVITE_TOKEN_PATTERN } from './invitations';
 import { assignInitialPlan } from '@/lib/billing/new-workspace-plan';
 import { seedOwnerAlertPreferences } from '@/lib/notifications/all-chats';
@@ -351,21 +352,27 @@ export interface IssueSessionOptions {
   refuseWorkspace?: () => Error;
 }
 /**
- * Best effort: one row per person and workspace every 15 minutes, so guessing cannot flood the log.
+ * Best effort: one row per action, person and workspace every 15 minutes, so guessing cannot flood the log.
  * Never replaces the caller's error.
  */
-async function recordMfaFailure(userId: string, accountId: string, ip: string | null | undefined): Promise<void> {
+const REFUSED_SIGN_IN_LIMITS = { 'auth.mfa_failed': 'mfa-failed-audit', 'auth.ip_refused': 'ip-refused-audit' } as const;
+async function recordRefusedSignIn(
+  action: keyof typeof REFUSED_SIGN_IN_LIMITS,
+  userId: string,
+  accountId: string,
+  ip: string | null | undefined
+): Promise<void> {
   try {
     // The identity role cannot read audit_logs, so the durable limiter is the throttle (it throws past 1).
-    await enforceAuthRateLimit('mfa-failed-audit', `${userId}:${accountId}`, 1, 900);
+    await enforceAuthRateLimit(REFUSED_SIGN_IN_LIMITS[action], `${userId}:${accountId}`, 1, 900);
     await getAuthPrisma().$transaction(async (tx) => {
       await setAuditIp(tx, ip);
       await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
-        VALUES(${accountId}::uuid,${userId}::uuid,'auth.mfa_failed',${userId},'{}'::jsonb)`;
+        VALUES(${accountId}::uuid,${userId}::uuid,${action},${userId},'{}'::jsonb)`;
     });
   } catch (error) {
     if (!(error instanceof AuthError))
-      console.error('[auth] failed second step not recorded', error instanceof Error ? error.name : 'unknown');
+      console.error('[auth] refused sign-in not recorded', error instanceof Error ? error.name : 'unknown');
   }
 }
 /** Locks the user, picks the membership, enforces MFA and creates the session (password and Google sign-in). */
@@ -411,13 +418,16 @@ export async function issueSession(
           email: locked[0].email,
         }),
       });
+    // v1.4-s: without a requested workspace, skip the ones that refuse this address.
+    const refused = await accountsRefusingIp(tx, memberships.map((m) => m.account_id), options.ip ?? null);
     const membership = options.accountId
       ? memberships.find((m) => m.account_id === options.accountId)
-      : memberships[0];
+      : (memberships.find((m) => !refused.has(m.account_id)) ?? memberships[0]);
     if (!membership)
       throw options.refuseWorkspace?.() ?? new AuthError('No workspace membership', 403);
     chosenAccountId = membership.account_id;
     const mfaVerified = await checkMfa(tx, userId, options.mfaCode);
+    if (refused.has(membership.account_id)) throw new IpNotAllowedError();
     // Two-step login required here but not set up: the session ends with the grace, or may only set it up.
     const policy = await mfaPolicyFor(tx, userId, membership.account_id);
     enrollmentOnly = policy.enrollmentOnly;
@@ -437,7 +447,9 @@ export async function issueSession(
     return membership.account_id;
   }).catch(async (error: unknown) => {
     if (chosenAccountId && error instanceof AuthError && error.code === 'mfa_invalid')
-      await recordMfaFailure(userId, chosenAccountId, options.ip);
+      await recordRefusedSignIn('auth.mfa_failed', userId, chosenAccountId, options.ip);
+    if (chosenAccountId && error instanceof IpNotAllowedError)
+      await recordRefusedSignIn('auth.ip_refused', userId, chosenAccountId, options.ip);
     await sendCodeForError(error, chosenAccountId);
     if (chosenAccountId && client && error instanceof DeviceApprovalRequiredError)
       await startDeviceApproval({ userId, accountId: chosenAccountId, device: { token: error.deviceToken }, client });
@@ -506,6 +518,8 @@ export async function rotateRefreshToken(
         AND (NOT EXISTS(SELECT 1 FROM auth_mfa_factors f WHERE f.user_id=u.id AND f.verified_at IS NOT NULL)
           OR EXISTS(SELECT 1 FROM auth_sessions s WHERE s.id=${row.session_id}::uuid AND s.mfa_verified_at IS NOT NULL))`;
     if (!identity[0]) return null;
+    // Before anything is consumed: the same token still works from an allowed address.
+    if ((await accountsRefusingIp(tx, [row.account_id], requestIp(request))).size) throw new IpNotAllowedError();
     await tx.$executeRaw`INSERT INTO auth_refresh_tokens(id,session_id,token_hash,expires_at) VALUES(${replacementId}::uuid,${row.session_id}::uuid,${hashToken(refreshToken)},${row.session_expires_at})`;
     await tx.$executeRaw`UPDATE auth_refresh_tokens SET consumed_at=NOW(),replacement_id=${replacementId}::uuid WHERE id=${row.id}::uuid`;
     return row;
@@ -538,6 +552,7 @@ export async function switchTenant(
     >`SELECT id FROM account_memberships WHERE account_id=${accountId}::uuid AND user_id=${context.userId}::uuid`;
     if (!memberships[0])
       throw new AuthError('No membership in the selected workspace', 403);
+    if ((await accountsRefusingIp(tx, [accountId], ip ?? null)).size) throw new IpNotAllowedError();
     const unapproved = accountId === context.accountId ? undefined : await unapprovedDevice(tx, context.sessionId, accountId);
     if (unapproved) throw new SwitchApprovalError(unapproved.deviceId);
     const policy = await mfaPolicyFor(tx, context.userId, accountId);
@@ -555,6 +570,7 @@ export async function switchTenant(
     if (error instanceof SwitchApprovalError && error.deviceId)
       await startDeviceApproval({ userId: context.userId, accountId, device: { id: error.deviceId },
         client: { userAgent: null, ip: ip ?? null, country: null } });
+    if (error instanceof IpNotAllowedError) await recordRefusedSignIn('auth.ip_refused', context.userId, accountId, ip);
     throw error;
   });
   return {

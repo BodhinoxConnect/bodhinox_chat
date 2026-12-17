@@ -50,7 +50,8 @@
     "deviceApprovalRequired": "Este espaço de trabalho aprova novos dispositivos. Abra o link que enviamos por e-mail e entre novamente aqui. O link funciona por 10 minutos.",
     "emailCodeSent": "Enviamos um código de seis dígitos por e-mail. Ele funciona por 10 minutos. Você também pode usar um código de recuperação.",
     "emailCodeNotSent": "Não foi possível enviar um código. Espere um minuto e peça outro, ou use um código de recuperação.",
-    "sendNewCode": "Enviar um novo código"
+    "sendNewCode": "Enviar um novo código",
+    "ipNotAllowed": "Este espaço de trabalho só pode ser aberto a partir de endereços IP aprovados. Conecte-se a partir de uma rede aprovada ou fale com o proprietário do espaço de trabalho."
   },
   "Sidebar": {
     "availability": {
@@ -6292,6 +6293,30 @@
         "banner": "Seu espaço de trabalho exige o login em duas etapas. Configure-o até {date}. Nesse dia sua sessão será encerrada.",
         "setUp": "Configurar",
         "later": "Mais tarde"
+      },
+      "ipAllowlist": {
+        "title": "Endereços IP permitidos",
+        "description": "Só é possível abrir este espaço de trabalho a partir destes endereços. As mudanças chegam a todos em um minuto, e quem estiver em outro lugar é desconectado. Endereços de casa e de celular mudam com frequência, então use o endereço fixo do seu escritório.",
+        "readOnly": "Só o proprietário pode mudar isso.",
+        "currentIp": "Seu endereço agora",
+        "currentIpHint": "Confira se ele é igual ao endereço público do seu escritório antes de adicioná-lo.",
+        "currentIpUnknown": "Desconhecido",
+        "enabled": "Permitir entrada somente a partir destes endereços",
+        "address": "Endereço IP ou intervalo",
+        "label": "Nome (opcional)",
+        "add": "Adicionar",
+        "addCurrent": "Adicionar meu endereço atual",
+        "remove": "Remover {address}",
+        "count": "{count} de {max}",
+        "apiKeys": "Aplicar também às chaves de API",
+        "apiKeysHint": "Zapier, Make, n8n e plugins de site que usam uma chave de API param de funcionar se os servidores deles não estiverem na lista.",
+        "save": "Salvar",
+        "saved": "Salvo.",
+        "failed": "Não foi possível salvar. Tente novamente.",
+        "invalidRange": "Este não é um endereço IP ou intervalo válido.",
+        "listEmpty": "Adicione pelo menos um endereço antes de ativar.",
+        "ipUnknown": "Não conseguimos ver o seu endereço, então a lista não pode ser ativada daqui.",
+        "currentIpExcluded": "Adicione primeiro o seu endereço atual, ou você ficaria sem acesso."
       }
     },
     "browserNotifications": {
@@ -20613,6 +20638,22 @@
           "trace": "Id de rastreio"
         }
       }
+    },
+    "ipAllowlist": {
+      "title": "Endereços IP permitidos",
+      "help": "Se este espaço de trabalho ficou sem acesso por causa da própria lista de endereços permitidos, desative a lista aqui. Antes, confira se o pedido vem do proprietário. As entradas são mantidas, e a ação fica nos dois registros de auditoria.",
+      "reason": "Motivo (pelo menos 10 caracteres)",
+      "confirm": "Desativar a lista de endereços",
+      "done": "Desativada. Em um minuto será possível entrar de qualquer endereço.",
+      "none": "Já estava desativada. Nada mudou.",
+      "errors": {
+        "invalid": "Informe um motivo de 10 a 500 caracteres.",
+        "not_found": "Esse espaço de trabalho não existe ou este recurso está desativado.",
+        "reason_required": "Informe um motivo com pelo menos 10 caracteres.",
+        "unknown_account": "Esse espaço de trabalho não existe.",
+        "rate_limited": "Muitas tentativas. Espere um minuto e tente novamente.",
+        "failed": "Não foi possível desativar a lista. Tente novamente."
+      }
     }
   },
   "Marketing": {
@@ -23858,7 +23899,8 @@
     "settings": "Configurações do espaço de trabalho",
     "deviceApprovalRequired": "Este espaço de trabalho aprova novos dispositivos. Abra o link que enviamos por e-mail e tente novamente. Se nenhum e-mail chegar, saia e entre novamente neste dispositivo.",
     "mfaEnrollmentRequired": "Este espaço de trabalho exige o login em duas etapas. Configure-o e depois troque.",
-    "setUpTwoStep": "Configurar"
+    "setUpTwoStep": "Configurar",
+    "ipNotAllowed": "Este espaço de trabalho só pode ser aberto a partir de endereços IP aprovados. Conecte-se a partir de uma rede aprovada ou fale com o proprietário do espaço de trabalho."
   },
   "WorkspaceLink": {
     "checking": "Abrindo seu espaço de trabalho…",

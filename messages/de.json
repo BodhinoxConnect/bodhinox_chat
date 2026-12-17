@@ -50,7 +50,8 @@
     "deviceApprovalRequired": "Dieser Arbeitsbereich genehmigt neue Geräte. Öffnen Sie den Link, den wir Ihnen per E-Mail gesendet haben, und melden Sie sich dann hier erneut an. Der Link gilt 10 Minuten.",
     "emailCodeSent": "Wir haben Ihnen einen sechsstelligen Code per E-Mail gesendet. Er gilt 10 Minuten. Sie können auch einen Wiederherstellungscode verwenden.",
     "emailCodeNotSent": "Wir konnten Ihnen keinen Code senden. Warten Sie eine Minute und senden Sie einen neuen, oder verwenden Sie einen Wiederherstellungscode.",
-    "sendNewCode": "Neuen Code senden"
+    "sendNewCode": "Neuen Code senden",
+    "ipNotAllowed": "Dieser Arbeitsbereich lässt sich nur von genehmigten IP-Adressen aus öffnen. Verbinden Sie sich über ein genehmigtes Netzwerk oder fragen Sie den Inhaber des Arbeitsbereichs."
   },
   "Sidebar": {
     "availability": {
@@ -2742,6 +2743,30 @@
         "banner": "Ihr Arbeitsbereich verlangt die Anmeldung in zwei Schritten. Richten Sie sie bis zum {date} ein. Dann werden Sie abgemeldet.",
         "setUp": "Einrichten",
         "later": "Später"
+      },
+      "ipAllowlist": {
+        "title": "Erlaubte IP-Adressen",
+        "description": "Dieser Arbeitsbereich lässt sich nur von diesen Adressen aus öffnen. Änderungen gelten innerhalb einer Minute für alle, und Personen an anderen Orten werden abgemeldet. Adressen zu Hause und im Mobilfunk ändern sich oft. Verwenden Sie daher die feste Adresse Ihres Büros.",
+        "readOnly": "Nur der Inhaber kann dies ändern.",
+        "currentIp": "Ihre aktuelle Adresse",
+        "currentIpHint": "Prüfen Sie vor dem Hinzufügen, ob sie mit der öffentlichen Adresse Ihres Büros übereinstimmt.",
+        "currentIpUnknown": "Unbekannt",
+        "enabled": "Anmeldung nur von diesen Adressen erlauben",
+        "address": "IP-Adresse oder Bereich",
+        "label": "Name (optional)",
+        "add": "Hinzufügen",
+        "addCurrent": "Meine aktuelle Adresse hinzufügen",
+        "remove": "{address} entfernen",
+        "count": "{count} von {max}",
+        "apiKeys": "Auch für API-Schlüssel anwenden",
+        "apiKeysHint": "Zapier, Make, n8n und Website-Plugins mit API-Schlüssel funktionieren nicht mehr, wenn ihre Server nicht auf der Liste stehen.",
+        "save": "Speichern",
+        "saved": "Gespeichert.",
+        "failed": "Speichern fehlgeschlagen. Versuchen Sie es erneut.",
+        "invalidRange": "Dies ist keine gültige IP-Adresse und kein gültiger Bereich.",
+        "listEmpty": "Fügen Sie vor dem Einschalten mindestens eine Adresse hinzu.",
+        "ipUnknown": "Ihre eigene Adresse ist nicht sichtbar, daher lässt sich die Liste von hier aus nicht einschalten.",
+        "currentIpExcluded": "Fügen Sie zuerst Ihre aktuelle Adresse hinzu, sonst sperren Sie sich selbst aus."
       }
     },
     "browserNotifications": {
@@ -3683,7 +3708,8 @@
     "settings": "Workspace-Einstellungen",
     "deviceApprovalRequired": "Dieser Arbeitsbereich genehmigt neue Geräte. Öffnen Sie den Link, den wir Ihnen per E-Mail gesendet haben, und versuchen Sie es erneut. Wenn keine E-Mail ankommt, melden Sie sich auf diesem Gerät ab und wieder an.",
     "mfaEnrollmentRequired": "Dieser Arbeitsbereich verlangt die Anmeldung in zwei Schritten. Richten Sie sie ein und wechseln Sie dann.",
-    "setUpTwoStep": "Einrichten"
+    "setUpTwoStep": "Einrichten",
+    "ipNotAllowed": "Dieser Arbeitsbereich lässt sich nur von genehmigten IP-Adressen aus öffnen. Verbinden Sie sich über ein genehmigtes Netzwerk oder fragen Sie den Inhaber des Arbeitsbereichs."
   },
   "WorkspaceLink": {
     "checking": "Ihr Workspace wird geöffnet…",

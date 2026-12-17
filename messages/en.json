@@ -50,7 +50,8 @@
     "deviceApprovalRequired": "This workspace approves new devices. Open the link we emailed you, then sign in again here. The link works for 10 minutes.",
     "emailCodeSent": "We emailed you a six-digit code. It works for 10 minutes. You can also use a recovery code.",
     "emailCodeNotSent": "We couldn’t email you a code. Wait a minute and send a new one, or use a recovery code.",
-    "sendNewCode": "Send a new code"
+    "sendNewCode": "Send a new code",
+    "ipNotAllowed": "This workspace can only be opened from approved IP addresses. Connect from an approved network, or ask the workspace owner."
   },
   "Sidebar": {
     "availability": {
@@ -6292,6 +6293,30 @@
         "banner": "Your workspace requires two-step login. Set it up by {date}. You’ll be signed out then.",
         "setUp": "Set up",
         "later": "Later"
+      },
+      "ipAllowlist": {
+        "title": "Allowed IP addresses",
+        "description": "People can only open this workspace from these addresses. Changes reach everyone within a minute, and people elsewhere are signed out. Home and mobile addresses change often, so use your office's fixed address.",
+        "readOnly": "Only the owner can change this.",
+        "currentIp": "Your address now",
+        "currentIpHint": "Check that this matches your office's public address before you add it.",
+        "currentIpUnknown": "Unknown",
+        "enabled": "Only allow sign-in from these addresses",
+        "address": "IP address or range",
+        "label": "Name (optional)",
+        "add": "Add",
+        "addCurrent": "Add my current address",
+        "remove": "Remove {address}",
+        "count": "{count} of {max}",
+        "apiKeys": "Also apply to API keys",
+        "apiKeysHint": "Zapier, Make, n8n and website plugins that use an API key stop working unless their servers are on the list.",
+        "save": "Save",
+        "saved": "Saved.",
+        "failed": "Couldn’t save this. Try again.",
+        "invalidRange": "This is not a valid IP address or range.",
+        "listEmpty": "Add at least one address before you turn this on.",
+        "ipUnknown": "We can’t see your own address, so the list can’t be turned on from here.",
+        "currentIpExcluded": "Add your current address first, or you would lock yourself out."
       }
     },
     "browserNotifications": {
@@ -20613,6 +20638,22 @@
           "trace": "Trace id"
         }
       }
+    },
+    "ipAllowlist": {
+      "title": "Allowed IP addresses",
+      "help": "If this workspace locked itself out with its own list of allowed addresses, turn the list off here. First check that the request comes from the owner. The entries are kept, and it is recorded in both audit trails.",
+      "reason": "Reason (at least 10 characters)",
+      "confirm": "Turn off the address list",
+      "done": "Turned off. People can sign in from any address within a minute.",
+      "none": "It was already off. Nothing changed.",
+      "errors": {
+        "invalid": "Give a reason of 10 to 500 characters.",
+        "not_found": "That workspace does not exist, or this feature is off.",
+        "reason_required": "Give a reason of at least 10 characters.",
+        "unknown_account": "That workspace does not exist.",
+        "rate_limited": "Too many tries. Wait a minute and try again.",
+        "failed": "Could not turn the list off. Try again."
+      }
     }
   },
   "Marketing": {
@@ -23858,7 +23899,8 @@
     "settings": "Workspace settings",
     "deviceApprovalRequired": "This workspace approves new devices. Open the link we emailed you, then try again. If no email arrives, sign out and sign in again on this device.",
     "mfaEnrollmentRequired": "This workspace requires two-step login. Set it up, then switch.",
-    "setUpTwoStep": "Set up"
+    "setUpTwoStep": "Set up",
+    "ipNotAllowed": "This workspace can only be opened from approved IP addresses. Connect from an approved network, or ask the workspace owner."
   },
   "WorkspaceLink": {
     "checking": "Opening your workspace…",

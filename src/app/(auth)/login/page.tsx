@@ -51,7 +51,9 @@ function LoginPageInner() {
         ? t('linkInvalid')
         : linkError === 'device_approval_required'
           ? t('deviceApprovalRequired')
-          : null;
+          : linkError === 'ip_not_allowed'
+            ? t('ipNotAllowed')
+            : null;
   // Arriving from a workspace link (/w/<slug>): name the link back, from the URL only. The page
   // never looks the workspace up, so it reveals neither its name nor whether it exists.
   const linkSlug = inviteToken ? null : workspaceLinkSlug(searchParams.get('next'));
@@ -89,7 +91,8 @@ function LoginPageInner() {
       const askForCode = error.code === 'mfa_required' && (byEmail || !needsMfa);
       if (error.code === 'mfa_required') setNeedsMfa(true);
       if (byEmail) setEmailCode(error.sent ? 'sent' : 'notSent');
-      setError(askForCode ? null : error.code === 'device_approval_required' ? t('deviceApprovalRequired') : error.message);
+      setError(askForCode ? null : error.code === 'device_approval_required' ? t('deviceApprovalRequired')
+        : error.code === 'ip_not_allowed' ? t('ipNotAllowed') : error.message);
       setUnverified(error.code === 'email_unverified');
       setLoading(false);
       return;
