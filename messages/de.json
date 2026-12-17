@@ -3313,6 +3313,35 @@
     "customRange": "Eigener Zeitraum",
     "jumpNotFound": "Diese Nachricht liegt zu weit zurück, um sie hier anzuzeigen."
   },
+  "InboxTranscripts": {
+    "transcribe": "Transkribieren",
+    "pending": "Diese Sprachnachricht wird transkribiert…",
+    "label": "Transkript",
+    "empty": "In dieser Sprachnachricht wurde keine Sprache gefunden.",
+    "showMore": "Mehr anzeigen",
+    "showLess": "Weniger anzeigen",
+    "translate": "Übersetzen",
+    "translating": "Wird übersetzt…",
+    "translation": "Übersetzung",
+    "tryAgain": "Erneut versuchen",
+    "limit": "Diese Sprachnachricht wurde zu oft versucht.",
+    "notAvailable": "Transkripte von Sprachnachrichten sind gerade nicht verfügbar.",
+    "requestFailed": "Die Sprachnachricht konnte nicht zur Transkription gesendet werden. Versuche es erneut.",
+    "translateFailed": "Das Transkript konnte nicht übersetzt werden. Versuche es erneut.",
+    "reasons": {
+      "too_large": "Diese Sprachnachricht ist zu groß für die Transkription.",
+      "too_long": "Diese Sprachnachricht ist zu lang für die Transkription.",
+      "unsupported": "Dieses Audioformat kann nicht transkribiert werden.",
+      "media_missing": "Die Audiodatei wurde nicht gefunden.",
+      "media_expired": "Die Audiodatei ist nicht mehr verfügbar.",
+      "not_configured": "Die Transkription ist nicht eingerichtet.",
+      "switched_off": "Transkripte von Sprachnachrichten sind ausgeschaltet.",
+      "quota": "Das KI-Limit dieses Monats ist aufgebraucht.",
+      "timeout": "Die Transkription hat zu lange gedauert.",
+      "unavailable": "Der Transkriptionsdienst ist ausgelastet.",
+      "provider_error": "Die Sprachnachricht konnte nicht transkribiert werden."
+    }
+  },
   "SettingsRedesign": {
     "saveBar": {
       "label": "Nicht gespeicherte Änderungen",

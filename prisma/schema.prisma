@@ -3479,6 +3479,8 @@ model ai_workspace_settings {
   /// 20270218100000_ai_rewrite: Polish in the composer, and its brand tone (1-300 chars); NULL = none.
   rewrite_enabled Boolean @default(false)
   rewrite_brand_tone String?
+  /// 20270223400020_ai_settings_transcripts: write out customer voice notes (VOICE_TRANSCRIPTS_ENABLED).
+  transcripts_enabled Boolean @default(false)
 }
 
 /// 20270218100020_ai_rewrite_prompts: saved Polish prompts, at most ten per workspace (position 0-9, unique).
@@ -5904,4 +5906,24 @@ model commerce_rfm_state {
   mode String
   cuts Json @db.JsonB
   refreshed_at DateTime @db.Timestamptz(6)
+}
+
+/// v1.5-a (20270223400000_message_transcripts): the written text of a customer's voice note, one row per message, queued 'pending'
+/// with its job. Customer content: the app role only reads it, the worker writes it, and it is deleted with its message.
+model message_transcripts {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  message_id String @db.Uuid
+  /// 'pending' | 'ready' | 'empty' | 'failed'
+  status String @default("pending")
+  text String?
+  language String?
+  error_code String?
+  provider String?
+  model String?
+  duration_seconds Int?
+  requested_by String? @db.Uuid
+  requests Int @db.SmallInt @default(1)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([account_id, message_id])
 }

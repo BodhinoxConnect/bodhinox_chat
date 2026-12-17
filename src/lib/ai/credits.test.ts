@@ -13,6 +13,7 @@ describe('AI credit classification', () => {
       goal_extraction: 'helper',
       intent_match: 'helper',
       writer: 'helper',
+      transcription: 'helper',
     });
     expect(callQuarters('auto_reply')).toBe(4);
     expect(callQuarters('flow_reply')).toBe(4);

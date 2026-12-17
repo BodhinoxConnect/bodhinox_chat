@@ -2,14 +2,16 @@
 //   assistant switches: 200 { settings, deployment_enabled, configured,
 //   holding_message_default } (the standard holding message in the workspace
 //   language, shown when settings.holding_message is null), rewrite_available (AI_REWRITE_ENABLED is
-//   on, so the Polish switch is worth showing).
+//   on, so the Polish switch is worth showing) and, only while VOICE_TRANSCRIPTS_ENABLED is on,
+//   transcripts_available (a speech-to-text provider is set up too).
 //   A workspace that never saved has every feature off.
 // PUT /api/ai/settings (admins and owners, 'ai.settings') — any of
 //   { summaries_enabled, suggestions_enabled, assessment_enabled,
 //     insights_enabled: boolean, monthly_token_cap: positive integer | null,
 //     holding_message: string (1-300 characters, no placeholders) | null,
 //     rewrite_enabled: boolean, rewrite_brand_tone: string (1-300 characters) | null }
-//   (the two rewrite keys are ignored while AI_REWRITE_ENABLED is off).
+//   (the two rewrite keys are ignored while AI_REWRITE_ENABLED is off), transcripts_enabled: boolean
+//   (ignored while VOICE_TRANSCRIPTS_ENABLED is off).
 //   Audited as 'ai.settings_updated'. Turning a feature on calls no provider:
 //   it still needs the deployment switch and a configured key. 200 (same shape
 //   as GET); 400 invalid. Session and CSRF are enforced by the proxy.
@@ -23,6 +25,8 @@ import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit
 import { aiDeploymentEnabled } from '@/lib/ai/gate';
 import { aiConfigured, parseSettingsPatch, readAiSettings, writeAiSettings } from '@/lib/ai/settings';
 import { aiRewriteEnabled } from '@/lib/ai/assist/rewrite-flag';
+import { voiceTranscriptsEnabled } from '@/lib/ai/transcribe/flag';
+import { transcribeConfigured } from '@/lib/ai/transcribe/runtime';
 import { holdingMessageDefaultFor } from '@/lib/ai/holding-message';
 import { getT } from '@/lib/i18n/translate';
 
@@ -39,6 +43,7 @@ export async function GET() {
       configured: await aiConfigured(tx, ctx.accountId),
       holding_message_default: await holdingMessageDefaultFor(tx, ctx.accountId),
       rewrite_available: aiRewriteEnabled(),
+      ...(voiceTranscriptsEnabled() ? { transcripts_available: transcribeConfigured() } : {}),
     }));
     return NextResponse.json(view, { headers: noStore });
   } catch (error) {
@@ -60,6 +65,7 @@ export async function PUT(request: Request) {
       configured: await aiConfigured(tx, ctx.accountId),
       holding_message_default: await holdingMessageDefaultFor(tx, ctx.accountId),
       rewrite_available: aiRewriteEnabled(),
+      ...(voiceTranscriptsEnabled() ? { transcripts_available: transcribeConfigured() } : {}),
     }));
     return NextResponse.json(view, { headers: noStore });
   } catch (error) {

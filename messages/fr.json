@@ -3313,6 +3313,35 @@
     "customRange": "Période personnalisée",
     "jumpNotFound": "Ce message est trop ancien dans l’historique pour être affiché ici."
   },
+  "InboxTranscripts": {
+    "transcribe": "Transcrire",
+    "pending": "Transcription de cette note vocale…",
+    "label": "Transcription",
+    "empty": "Aucune parole trouvée dans cette note vocale.",
+    "showMore": "Afficher plus",
+    "showLess": "Afficher moins",
+    "translate": "Traduire",
+    "translating": "Traduction en cours…",
+    "translation": "Traduction",
+    "tryAgain": "Réessayer",
+    "limit": "Trop de tentatives pour cette note vocale.",
+    "notAvailable": "Les transcriptions de notes vocales ne sont pas disponibles pour le moment.",
+    "requestFailed": "La note vocale n’a pas pu être envoyée pour transcription. Réessayez.",
+    "translateFailed": "La transcription n’a pas pu être traduite. Réessayez.",
+    "reasons": {
+      "too_large": "Cette note vocale est trop volumineuse pour être transcrite.",
+      "too_long": "Cette note vocale est trop longue pour être transcrite.",
+      "unsupported": "Ce format audio ne peut pas être transcrit.",
+      "media_missing": "Le fichier audio est introuvable.",
+      "media_expired": "Le fichier audio n’est plus disponible.",
+      "not_configured": "La transcription n’est pas configurée.",
+      "switched_off": "Les transcriptions de notes vocales sont désactivées.",
+      "quota": "La limite d’IA de ce mois est épuisée.",
+      "timeout": "La transcription a pris trop de temps.",
+      "unavailable": "Le service de transcription est occupé.",
+      "provider_error": "La note vocale n’a pas pu être transcrite."
+    }
+  },
   "SettingsRedesign": {
     "saveBar": {
       "label": "Modifications non enregistrées",

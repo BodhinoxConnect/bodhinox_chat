@@ -2,8 +2,9 @@ import { Prisma } from '@prisma/client';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import type { AccountRole } from '@/lib/auth/roles';
 import { getT } from '@/lib/i18n/translate';
+import { voiceTranscriptsEnabled } from '@/lib/ai/transcribe/flag';
 import { displayPhone, shouldMask } from './masking';
-import { MAX_MESSAGE_SEARCH_LENGTH, messageSearchVector, normalizeMessageSearch } from './message-search';
+import { MAX_MESSAGE_SEARCH_LENGTH, messageSearchVector, normalizeMessageSearch, transcriptSearchVector } from './message-search';
 import { containsSnippet, SNIPPET_END, SNIPPET_START } from './search-snippet';
 import { conversationVisibleSql, visibilityRestricted } from './inbox-scope';
 
@@ -16,6 +17,8 @@ import { conversationVisibleSql, visibilityRestricted } from './inbox-scope';
  *    who see full numbers, the latest message of conversations whose contact
  *    number contains the digits. Masked members never match on contact numbers,
  *    so search cannot be used to probe a hidden number.
+ * While VOICE_TRANSCRIPTS_ENABLED is on, every mode also matches the written text of voice notes
+ * (message_transcripts); the visibility filter below covers those hits like any other message.
  * Results are newest first with a keyset cursor. Every query runs inside the
  * caller's withTenant transaction; RLS and the explicit account_id both scope it.
  */
@@ -204,8 +207,19 @@ export async function searchInboxMessages(
 
   const mode = searchModeFor(input.query);
   const digits = mode === 'phone' ? phoneQueryDigits(input.query)! : null;
+  const transcripts = voiceTranscriptsEnabled();
+  // The written voice notes whose text contains the query (contains and phone modes).
+  const inTranscripts = transcripts
+    ? Prisma.sql`m.id IN (SELECT tr.message_id FROM message_transcripts tr WHERE tr.account_id = ${ctx.accountId}::uuid AND tr.text ILIKE ${likePattern(input.query)})`
+    : null;
   let match: Prisma.Sql;
-  if (mode === 'fulltext') {
+  if (mode === 'fulltext' && transcripts) {
+    // A union, so each table is read on its own.
+    match = Prisma.sql`m.id IN (
+      SELECT s.id FROM messages s WHERE s.account_id = ${ctx.accountId}::uuid AND ${messageSearchVector('s')} @@ websearch_to_tsquery('simple', ${input.query})
+      UNION SELECT tr.message_id FROM message_transcripts tr
+        WHERE tr.account_id = ${ctx.accountId}::uuid AND ${transcriptSearchVector('tr')} @@ websearch_to_tsquery('simple', ${input.query}))`;
+  } else if (mode === 'fulltext') {
     match = Prisma.sql`${messageSearchVector('m')} @@ websearch_to_tsquery('simple', ${input.query})`;
   } else if (mode === 'contains' || mask) {
     match = Prisma.sql`m.content_text ILIKE ${likePattern(input.query)}`;
@@ -217,6 +231,7 @@ export async function searchInboxMessages(
                         AND m2.created_at IS NOT NULL
                       ORDER BY m2.created_at DESC, m2.id DESC LIMIT 1)))`;
   }
+  if (mode !== 'fulltext' && inTranscripts) match = Prisma.sql`(${match} OR ${inTranscripts})`;
 
   const { filters } = input;
   const conditions: Prisma.Sql[] = [Prisma.sql`m.account_id = ${ctx.accountId}::uuid`, Prisma.sql`m.created_at IS NOT NULL`, match];
@@ -239,10 +254,17 @@ export async function searchInboxMessages(
         websearch_to_tsquery('simple', ${input.query}), ${HEADLINE_OPTIONS})`
     : Prisma.sql`NULL::text`;
 
+  // The snippet comes from the message's own text and, for a voice note, from what was said.
+  const contentText = transcripts ? Prisma.sql`NULLIF(concat_ws(' ', NULLIF(m.content_text, ''), ts.text), '') AS content_text` : Prisma.sql`m.content_text`;
+  const transcriptJoin = transcripts
+    ? Prisma.sql`
+      LEFT JOIN message_transcripts ts ON ts.account_id = m.account_id AND ts.message_id = m.id`
+    : Prisma.empty;
+
   const rows = await tx.$queryRaw<Row[]>`
     WITH hits AS (
-      SELECT m.id, m.conversation_id, m.created_at, m.content_text, ct.name AS contact_name, ct.phone AS contact_phone
-      FROM messages m
+      SELECT m.id, m.conversation_id, m.created_at, ${contentText}, ct.name AS contact_name, ct.phone AS contact_phone
+      FROM messages m${transcriptJoin}
       JOIN conversations c ON c.account_id = m.account_id AND c.id = m.conversation_id
       JOIN contacts ct ON ct.account_id = c.account_id AND ct.id = c.contact_id
       WHERE ${Prisma.join(conditions, ' AND ')}

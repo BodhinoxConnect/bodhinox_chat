@@ -3313,6 +3313,35 @@
     "customRange": "自定义范围",
     "jumpNotFound": "该消息在历史记录中过于久远，无法在此显示。"
   },
+  "InboxTranscripts": {
+    "transcribe": "转为文字",
+    "pending": "正在将这条语音转为文字…",
+    "label": "语音文字",
+    "empty": "这条语音中没有听到说话声。",
+    "showMore": "显示更多",
+    "showLess": "收起",
+    "translate": "翻译",
+    "translating": "正在翻译…",
+    "translation": "译文",
+    "tryAgain": "重试",
+    "limit": "这条语音的尝试次数过多。",
+    "notAvailable": "语音转文字目前不可用。",
+    "requestFailed": "无法提交这条语音进行转写。请重试。",
+    "translateFailed": "无法翻译这段文字。请重试。",
+    "reasons": {
+      "too_large": "这条语音太大，无法转写。",
+      "too_long": "这条语音太长，无法转写。",
+      "unsupported": "此音频格式无法转写。",
+      "media_missing": "找不到音频文件。",
+      "media_expired": "音频文件已不可用。",
+      "not_configured": "尚未设置语音转文字。",
+      "switched_off": "语音转文字已关闭。",
+      "quota": "本月的 AI 额度已用完。",
+      "timeout": "转写时间过长。",
+      "unavailable": "转写服务繁忙。",
+      "provider_error": "这条语音无法转写。"
+    }
+  },
   "SettingsRedesign": {
     "saveBar": {
       "label": "未保存的更改",

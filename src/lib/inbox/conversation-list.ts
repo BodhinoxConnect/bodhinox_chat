@@ -17,7 +17,8 @@ import { handledBySql } from './handling-history';
 import { labelOfFilter, type InboxFilter, type InboxListQuery } from './inbox-filters';
 import { conversationVisibleSql } from './inbox-scope';
 import { loadPhoneMask, maskContactRow, maskedPhoneSearchSql } from './masking-apply';
-import { messageSearchVector } from './message-search';
+import { voiceTranscriptsEnabled } from '@/lib/ai/transcribe/flag';
+import { messageSearchVector, transcriptSearchVector } from './message-search';
 import { spamProtectionEnabled, whatsappBlockEnabled } from './spam/config';
 import { webchatEnabled } from '@/lib/webchat/config';
 
@@ -156,9 +157,15 @@ export function narrowingSql(query: InboxListQuery, maskPhones: boolean): Prisma
     const phone = maskPhones ? maskedPhoneSearchSql(Prisma.sql`ct.phone`, search) : Prisma.sql`ct.phone ILIKE ${pattern}`;
     // Older messages: the indexed full-text match (search.ts), for terms with three letters or digits.
     const meaningful = search.match(/[\p{L}\p{N}]/gu)?.length ?? 0;
+    // While VOICE_TRANSCRIPTS_ENABLED is on, also what was said in voice notes (v1.5-a).
+    const inTranscripts = voiceTranscriptsEnabled()
+      ? Prisma.sql` OR c.id IN (SELECT m.conversation_id FROM message_transcripts tr
+          JOIN messages m ON m.account_id = tr.account_id AND m.id = tr.message_id
+          WHERE tr.account_id = c.account_id AND ${transcriptSearchVector('tr')} @@ websearch_to_tsquery('simple', ${search}))`
+      : Prisma.empty;
     const inMessages = meaningful >= 3
       ? Prisma.sql`OR c.id IN (SELECT m.conversation_id FROM messages m WHERE m.account_id = c.account_id
-          AND ${messageSearchVector('m')} @@ websearch_to_tsquery('simple', ${search}))`
+          AND ${messageSearchVector('m')} @@ websearch_to_tsquery('simple', ${search}))${inTranscripts}`
       : Prisma.empty;
     parts.push(Prisma.sql`(ct.name ILIKE ${pattern} OR ${phone} OR c.last_message_text ILIKE ${pattern} ${inMessages})`);
   }
@@ -298,7 +305,7 @@ export interface InboxListPage {
   /** Companies of this inbox's contacts, for the company filter (first page only). */
   companies?: string[];
   /** First page: the optional inbox parts that are switched on (absent when none is). */
-  features?: { spam: boolean; whatsapp_block: boolean };
+  features?: { spam: boolean; whatsapp_block: boolean; voice_transcripts?: true };
 }
 
 async function countsFor(tx: TenantTransaction, accountId: string, query: InboxListQuery, maskPhones: boolean): Promise<InboxListCounts> {
@@ -414,8 +421,9 @@ export async function listInboxConversations(
         WHERE ${inboxSql(ctx.accountId, query)} AND btrim(ct.company) <> ''
         ORDER BY 1 LIMIT 200`);
       result.companies = companies.map((row) => row.company);
-      const features = { spam: spamProtectionEnabled(), whatsapp_block: whatsappBlockEnabled() };
-      if (features.spam || features.whatsapp_block) result.features = features;
+      const features = { spam: spamProtectionEnabled(), whatsapp_block: whatsappBlockEnabled(),
+        ...(voiceTranscriptsEnabled() ? { voice_transcripts: true as const } : {}) };
+      if (features.spam || features.whatsapp_block || voiceTranscriptsEnabled()) result.features = features;
     }
     return result;
   });

@@ -419,6 +419,11 @@ describe('fixed CRM resource authorization', () => {
       expect(() => resourceBySlug(table.replaceAll('_', '-')), table).toThrow();
     }
   });
+  it('keeps voice note transcripts off the generic API (v1.5-a)', () => {
+    expect(() => getResource('message_transcripts', true)).toThrow();
+    expect(() => getResource('message_transcripts')).toThrow();
+    expect(() => resourceBySlug('message-transcripts')).toThrow();
+  });
   it('keeps calls and the teammates on them off the generic API (v2.0-h)', () => {
     for (const table of ['whatsapp_calls', 'whatsapp_call_bridges']) {
       expect(() => getResource(table, true), table).toThrow();

@@ -26,9 +26,14 @@ beforeEach(() => { h.authFetch.mockReset(); });
 
 describe('visibleFeatures', () => {
   it('shows Polish after Translation only while the deployment offers it', () => {
-    expect(visibleFeatures(false)).toEqual(FEATURES.filter((f) => f.key !== 'rewrite'));
-    const keys = visibleFeatures(true).map((f) => f.key);
+    const base = FEATURES.filter((f) => f.key !== 'rewrite' && f.key !== 'transcribe');
+    expect(visibleFeatures(false, false)).toEqual(base);
+    const keys = visibleFeatures(true, false).map((f) => f.key);
     expect(keys[keys.indexOf('translate') + 1]).toBe('rewrite');
+    expect(keys).not.toContain('transcribe');
+  });
+  it('shows voice note transcripts only while the deployment offers them', () => {
+    expect(visibleFeatures(false, true).map((f) => f.key)).toEqual(['suggest', 'summary', 'assess', 'label', 'translate', 'transcribe', 'route', 'insights']);
   });
 });
 

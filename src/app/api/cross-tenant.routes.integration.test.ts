@@ -36,7 +36,7 @@ const routeModules = import.meta.glob('/src/app/api/**/route.ts');
 const databases = fixtureDatabaseUrls();
 
 type Extra = Record<'task' | 'list' | 'segment' | 'team' | 'paymentLink' | 'media' | 'note' | 'attribute' | 'schedule'
-  | 'savedFilter' | 'form' | 'mediaKey' | 'igTemplate' | 'igAccount' | 'customField' | 'dealNote' | 'shopProduct' | 'aiAgent' | 'rewritePrompt' | 'aiSource' | 'savedReport' | 'autoDiscount' | 'review' | 'collection'
+  | 'savedFilter' | 'form' | 'mediaKey' | 'igTemplate' | 'igAccount' | 'customField' | 'dealNote' | 'shopProduct' | 'aiAgent' | 'rewritePrompt' | 'voiceMessage' | 'aiSource' | 'savedReport' | 'autoDiscount' | 'review' | 'collection'
   | 'platformImport' | 'metaSyncVariant'
   | 'variant' | 'customerGroup' | 'priceList' | 'discountRule' | 'giftRule' | 'emailCampaign' | 'purchaseOrder' | 'purchaseOrderLine'
   | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent' | 'supportConversation' | 'supportDraft' | 'supportAttachment' | 'webWidget'
@@ -92,6 +92,8 @@ const BRIDGE_ON = {
 // Incoming webhook links (v1.2-d): every settings route answers 404 while the switch is off, before any lookup.
 const API_LOGS_ON = { API_LOGS_ENABLED: 'true' };
 const AI_REWRITE_ON = { AI_REWRITE_ENABLED: 'true' };
+// Voice note transcripts (v1.5-a): the route answers 404 while the switch is off, before any lookup.
+const VOICE_TRANSCRIPTS_ON = { VOICE_TRANSCRIPTS_ENABLED: 'true', AI_TRANSCRIBE_PROVIDER: 'openai', AI_TRANSCRIBE_API_KEY: 'test-only-key' };
 const INCOMING_HOOKS_ON = { INCOMING_HOOKS_ENABLED: 'true' };
 const CHAT_LINKS_ON = { CHAT_SOURCE_TRACKING_ENABLED: 'true' };
 // Tasks on leads (v1.3-h): /api/tasks answers 404 while the switch is off, before any lookup.
@@ -340,6 +342,7 @@ export const CASES: Case[] = [
   { route: 'ai/agents/[id]/accounts', method: 'PUT', params: extra('aiAgent'), body: (a) => ({ channel: 'whatsapp', account_id: a.whatsappConfigId, on: false }) },
   { route: 'ai/assist/rewrite/prompts/[id]', method: 'PATCH', params: extra('rewritePrompt'), env: AI_REWRITE_ON, body: () => ({ label: 'p15 tamper', instruction: 'Tampered' }) },
   { route: 'ai/assist/rewrite/prompts/[id]', method: 'DELETE', params: extra('rewritePrompt'), env: AI_REWRITE_ON },
+  { route: 'inbox/transcripts/[messageId]', method: 'POST', params: (b) => ({ messageId: b.extra.voiceMessage }), env: VOICE_TRANSCRIPTS_ON },
   { route: 'ai/knowledge/sources/[id]', method: 'GET', params: extra('aiSource') },
   { route: 'ai/knowledge/sources/[id]', method: 'POST', params: extra('aiSource'), body: () => ({}) },
   { route: 'ai/knowledge/sources/[id]', method: 'PATCH', params: extra('aiSource'), body: () => ({ min_role: 'admin' }) },
@@ -688,6 +691,7 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
     aiAgent: await one("INSERT INTO ai_agents(account_id,name,role,instructions,channels) VALUES($1,$2,'support','Synthetic agent',ARRAY['whatsapp'])",
       [a, `p15 agent ${tag}`]),
     rewritePrompt: await one("INSERT INTO ai_rewrite_prompts(account_id,position,label,instruction) VALUES($1,0,$2,'Synthetic prompt')", [a, `p15 prompt ${tag}`]),
+    voiceMessage: await one("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,media_url) VALUES($1,$2,'customer','audio','/api/whatsapp/media/1')", [a, t.conversationId]),
     // A ready text source (a queued one would make the re-index case a 409 busy).
     aiSource: await one("INSERT INTO ai_knowledge_sources(account_id,kind,title,status) VALUES($1,'text',$2,'ready')", [a, `p15 source ${tag}`]),
     savedReport: await savedReportWithSchedule(a, u, tag),

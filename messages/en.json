@@ -15267,6 +15267,35 @@
     "customRange": "Custom range",
     "jumpNotFound": "That message is too far back in the history to show here."
   },
+  "InboxTranscripts": {
+    "transcribe": "Transcribe",
+    "pending": "Writing out this voice note…",
+    "label": "Transcript",
+    "empty": "No speech found in this voice note.",
+    "showMore": "Show more",
+    "showLess": "Show less",
+    "translate": "Translate",
+    "translating": "Translating…",
+    "translation": "Translation",
+    "tryAgain": "Try again",
+    "limit": "This voice note was tried too many times.",
+    "notAvailable": "Voice note transcripts are not available right now.",
+    "requestFailed": "The voice note could not be sent for transcription. Try again.",
+    "translateFailed": "The transcript could not be translated. Try again.",
+    "reasons": {
+      "too_large": "This voice note is too large to transcribe.",
+      "too_long": "This voice note is too long to transcribe.",
+      "unsupported": "This audio format cannot be transcribed.",
+      "media_missing": "The audio file could not be found.",
+      "media_expired": "The audio file is no longer available.",
+      "not_configured": "Transcription is not set up.",
+      "switched_off": "Voice note transcripts are turned off.",
+      "quota": "This month's AI limit is used up.",
+      "timeout": "Transcribing took too long.",
+      "unavailable": "The transcription service is busy.",
+      "provider_error": "The voice note could not be transcribed."
+    }
+  },
   "Billing": {
     "title": "Billing",
     "notConfigured": "Online billing is not available yet. To change your plan, contact Bodhinox support.",
@@ -22911,6 +22940,10 @@
           "name": "Polish my message",
           "desc": "Fixes or rewrites the message you typed, when you ask in the inbox: grammar, length, tone or your own prompts. You check it and send it."
         },
+        "transcribe": {
+          "name": "Voice notes as text",
+          "desc": "Writes out customers' voice notes under the audio in the inbox, so your team can read and search them. Voice notes are sent to the AI provider to be written out."
+        },
         "route": {
           "name": "Route to staff",
           "desc": "Sends health and other sensitive questions to a person instead of answering, in every conversation."
@@ -22989,6 +23022,7 @@
         "label": "Auto-labelling",
         "translate": "Translation",
         "rewrite": "Polish my message",
+        "transcribe": "Voice notes as text",
         "other": "Tests and other"
       }
     },

@@ -59,6 +59,18 @@ describe('GET /api/ai/settings', () => {
       rewrite_available: true, settings: { rewrite_enabled: true, rewrite_brand_tone: 'Warm' } })
   })
 
+  it('offers voice note transcripts only with the switch on and a provider set up', async () => {
+    vi.stubEnv('AI_TRANSCRIBE_PROVIDER', 'openai')
+    vi.stubEnv('AI_TRANSCRIBE_API_KEY', 'test-only-key')
+    expect(await (await GET()).json()).not.toHaveProperty('transcripts_available')
+    expect(parseSettingsPatch({ transcripts_enabled: true })).toBeNull()
+    expect(parseSettingsPatch({ summaries_enabled: true, transcripts_enabled: 'x' })).toEqual({ summaries_enabled: true })
+    vi.stubEnv('VOICE_TRANSCRIPTS_ENABLED', 'true')
+    expect(await (await put({ transcripts_enabled: true })).json()).toMatchObject({ transcripts_available: true, settings: { transcripts_enabled: true } })
+    vi.stubEnv('AI_TRANSCRIBE_API_KEY', '')
+    expect((await (await GET()).json()).transcripts_available).toBe(false)
+  })
+
   it('refuses a member below admin and a restricted admin', async () => {
     h.requireRole.mockRejectedValueOnce(Object.assign(new Error('role'), { status: 403 }))
     expect((await GET()).status).toBe(403)

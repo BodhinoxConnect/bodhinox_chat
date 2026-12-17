@@ -38,6 +38,8 @@ import { recipientTemplateName } from "@/lib/broadcasts/ab-variants";
 import { aiDeploymentEnabled } from "@/lib/ai/gate";
 import { enqueueAssessmentForInbound } from "@/lib/ai/assess/enqueue";
 import { enqueueAutoLabelForInbound } from "@/lib/ai/auto-label";
+import { enqueueTranscriptionForInbound } from "@/lib/ai/transcribe/enqueue";
+import { voiceTranscriptsEnabled } from "@/lib/ai/transcribe/flag";
 import { routeSensitiveInbound } from "@/lib/ai/route-to-staff";
 import { planIncludes } from "@/lib/billing/feature-gate";
 import { attributeChatLink, type ChatLinkMatch } from "@/lib/chat-links/attribute";
@@ -247,6 +249,7 @@ export async function processInboundActions(input: InboundActionsPayload, assert
     // stage off the hot path when the deployment kill switch is off.
     if(!keyword&&!contact?.blocked_at&&!spam&&input.contentType==="text"&&!input.interactiveReplyId&&text.trim()&&aiDeploymentEnabled())
       await stage("ai_assess",()=>enqueueAssessmentForInbound(input.accountId,input.conversationId));
+    if(!keyword&&!contact?.blocked_at&&!spam) await transcribeStage(input,stage);
     if(!keyword&&!contact?.blocked_at&&!spam&&input.contentType==="text"&&!input.interactiveReplyId&&text.trim()&&aiDeploymentEnabled())
       await aiAssistantStages(input,text,stage);
   });
@@ -270,6 +273,12 @@ async function aiAssistantStages(input:MessageInput,text:string,stage:Stage): Pr
     contactId:input.contactId,configOwnerUserId:input.userId,text}));
   if(input.wasConversationCreated||input.isFirstInboundMessage)
     await stage("ai_label",()=>enqueueAutoLabelForInbound(input.accountId,input.conversationId));
+}
+
+/** v1.5-a: queues a customer voice note to be written out for the team. Never throws, calls no provider and sends nothing. */
+async function transcribeStage(input:MessageInput,stage:Stage): Promise<void> {
+  if(voiceTranscriptsEnabled()&&input.contentType==="audio"&&aiDeploymentEnabled())
+    await stage("ai_transcribe",()=>enqueueTranscriptionForInbound(input.accountId,input.messageId));
 }
 
 type Stage=<T>(name:string,action:()=>Promise<T>)=>Promise<T>;
@@ -410,6 +419,7 @@ async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Pr
   },{channel:"instagram"}));
   if(planned&&!keyword&&!contact?.blocked_at&&!unsubscribed&&instagramAiReadable(input.contentType,text)&&!input.interactiveReplyId&&aiDeploymentEnabled())
     await aiAssistantStages(input,text,stage);
+  if(planned&&!keyword&&!contact?.blocked_at&&!unsubscribed) await transcribeStage(input,stage);
 }
 
 /** Records an Instagram STOP or START: on Instagram only, or on every channel when the workspace chose that (v1.1-h, switch on). */
