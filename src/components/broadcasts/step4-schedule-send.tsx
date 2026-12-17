@@ -26,7 +26,9 @@ import { formatTtl } from '@/components/templates/template-ttl-note';
 import type { CampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 import { toast } from 'sonner';
 import { authFetch } from '@/lib/auth/client';
-import type { VariableMapping } from '@/lib/broadcast-create';
+import type { AbHoldoutChoice, VariableMapping } from '@/lib/broadcast-create';
+import { AbHoldoutFields } from '@/components/broadcasts/ab-holdout-fields';
+import { holdoutSplit } from '@/components/broadcasts/ab-test-ui';
 
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { UpgradeBadge } from '@/components/ui/upgrade-badge';
@@ -65,6 +67,11 @@ interface Step4Props {
   sendExtras?: CampaignSendExtras;
   /** Version B of an A/B test (v1.4-l): half of the people get it instead. */
   versionB?: { template: MessageTemplate; variables: Record<string, VariableMapping>; headerMediaUrl?: string; sendExtras?: CampaignSendExtras };
+  /** Hold back a share for the better version (v1.4-m); null = off. Only with versionB. */
+  holdout?: AbHoldoutChoice | null;
+  onHoldoutChange?: (holdout: AbHoldoutChoice | null) => void;
+  /** Both versions track link clicks, so clicks can pick the winner. */
+  clicksTracked?: boolean;
   onSaveDraft?: () => void;
   /** Lifted to the wizard so a saved draft keeps them: send later, its time (datetime-local), the number. */
   later: boolean;
@@ -93,6 +100,9 @@ export function Step4ScheduleSend({
   headerMediaUrl,
   sendExtras,
   versionB,
+  holdout = null,
+  onHoldoutChange,
+  clicksTracked = false,
   onSaveDraft,
   later: chosenLater,
   onLaterChange: setLater,
@@ -219,6 +229,8 @@ export function Step4ScheduleSend({
   const roomToday = dailyLimit ? Math.max(0, dailyLimit.perDay - dailyLimit.sentLast24h) : null;
   const overDailyLimit = reachState === 'ready' && roomToday !== null && estimatedReach > roomToday;
 
+  const heldBack = versionB && holdout && reachState === 'ready' ? { held: holdoutSplit(estimatedReach, holdout.percent).held, hours: holdout.waitHours } : null;
+
   const audienceLabel =
     audience.type === 'all'
       ? t('scheduleSend.audienceAll')
@@ -326,7 +338,10 @@ export function Step4ScheduleSend({
             </div>
           )}
         </div>
-        {versionB && reachState === 'ready' && estimatedReach < 2 * AB_MIN_RECIPIENTS && (
+        {heldBack && (
+          <p className="text-xs text-muted-foreground">{tAb('holdout.summary', { held: heldBack.held.toLocaleString(), hours: heldBack.hours })}</p>
+        )}
+        {versionB && !heldBack && reachState === 'ready' && estimatedReach < 2 * AB_MIN_RECIPIENTS && (
           <p className="text-xs text-muted-foreground">{tAb('smallAudience', { count: 2 * AB_MIN_RECIPIENTS })}</p>
         )}
         <CampaignCostEstimate templateId={template.id} audience={audience} />
@@ -340,6 +355,10 @@ export function Step4ScheduleSend({
           </p>
         )}
       </div>
+
+      {versionB && onHoldoutChange && (
+        <AbHoldoutFields value={holdout} onChange={onHoldoutChange} clicksTracked={clicksTracked} people={reachState === 'ready' ? estimatedReach : null} />
+      )}
 
       {/* Test send */}
       <div className="rounded-xl border border-border bg-card p-4 space-y-2">
@@ -523,7 +542,12 @@ export function Step4ScheduleSend({
                     <span className="font-medium text-popover-foreground">{chunks}</span>
                   ),
                 })}
-                {versionB && <span className="mt-2 block">{tAb('confirm', { a: template.name, b: versionB.template.name })}</span>}
+                {versionB && !holdout && <span className="mt-2 block">{tAb('confirm', { a: template.name, b: versionB.template.name })}</span>}
+                {versionB && heldBack && (
+                  <span className="mt-2 block">
+                    {tAb('holdout.confirm', { held: heldBack.held.toLocaleString(), a: template.name, b: versionB.template.name, hours: heldBack.hours })}
+                  </span>
+                )}
                 {sendFromLabel && (
                   <span className="mt-2 block">{t('scheduleSend.confirmSendFrom', { number: sendFromLabel })}</span>
                 )}

@@ -98,7 +98,7 @@ export interface CancelRemainingResult {
  * "Cancel remaining": stop a sending or paused dashboard campaign for good.
  * One transaction: the campaign row is locked and moved to 'cancelled' (the
  * dispatcher reads that before every recipient and broadcastDispatchable
- * refuses it, so no later pass sends), then every pending recipient without an
+ * refuses it, so no later pass sends), then every pending or held-back recipient without an
  * open outbound intent becomes 'cancelled'. A pending row with an intent
  * (dispatching, unknown or accepted: Meta may have it) is left untouched for
  * reconciliation; nothing clears an intent here. Returns null when the
@@ -127,7 +127,7 @@ export async function cancelRemainingBroadcast(scope: TenantContext, broadcastId
     const held = JSON.stringify(open.map((row) => row.recipient_id).filter((id) => UUID.test(id)));
     const cancelled = await tx.$executeRaw`
       UPDATE broadcast_recipients SET status='cancelled', error_message=NULL
-      WHERE account_id=${scope.accountId}::uuid AND broadcast_id=${broadcastId}::uuid AND status='pending'
+      WHERE account_id=${scope.accountId}::uuid AND broadcast_id=${broadcastId}::uuid AND status IN ('pending','held')
         AND id NOT IN (SELECT value::uuid FROM jsonb_array_elements_text(${held}::jsonb))`;
     const [{ n }] = await tx.$queryRaw<{ n: number }[]>`
       SELECT count(*)::int AS n FROM broadcast_recipients

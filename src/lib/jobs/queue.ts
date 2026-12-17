@@ -58,7 +58,9 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   // v1.4-p: the "new device signed in" email, claimed on the device before it is sent.
   'auth.device_alert_email',
   // v1.4-i: best-customer groups, nightly per workspace and one buyer after a paid order changed (the second is queued by a trigger on orders).
-  'commerce.rfm_refresh', 'commerce.rfm_refresh_contact']);
+  'commerce.rfm_refresh', 'commerce.rfm_refresh_contact',
+  // v1.4-m: picks the better version of an A/B campaign (also inserted directly by lib/broadcasts/ab-winner).
+  'broadcast.ab_decide']);
 export async function enqueueJob(type: string, payload: Record<string, unknown>, options: JobOptions = {}): Promise<string> {
   assertLiveEffects('job');
   if (!types.has(type) || JSON.stringify(payload).length > 2 * 1024 * 1024) throw new Error('Invalid job contract');

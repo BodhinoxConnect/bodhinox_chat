@@ -2727,7 +2727,8 @@
       "replied": "Replied",
       "unknown": "Unknown",
       "cancelled": "Cancelled",
-      "paused": "Paused"
+      "paused": "Paused",
+      "held": "Held back"
     },
     "detail": {
       "backToBroadcasts": "Back to Broadcasts",
@@ -22256,7 +22257,54 @@
       "version": "Version",
       "clicks": "Link clicks",
       "orders": "Orders",
-      "sales": "Sales"
+      "sales": "Sales",
+      "holdout": {
+        "title": "Hold back part of the audience",
+        "hint": "Send both versions to some people first. After the wait, the people held back get the version that did better.",
+        "share": "Share held back",
+        "metric": "Choose the winner by",
+        "wait": "Wait",
+        "hours": "{count, plural, one {# hour} other {# hours}}",
+        "metrics": {
+          "read": "Reads",
+          "click": "Link clicks",
+          "reply": "Replies"
+        },
+        "readHint": "Reads do not count people who turned off read receipts in WhatsApp.",
+        "clickNeedsLink": "Link clicks need a tracked link button in both versions.",
+        "split": "About {a} people get version A, {b} get version B and {held} are held back.",
+        "tooFew": "Too few people for an automatic choice. You will choose the winner yourself.",
+        "summary": "{held} people are held back for {hours, plural, one {# hour} other {# hours}}, then get the better version.",
+        "confirm": "{held} people are held back. Half of the others get {a} and half get {b}. After {hours, plural, one {# hour} other {# hours}} the people held back get the version that did better.",
+        "sampling": "The first messages are being sent. {count, plural, one {# person is} other {# people are}} held back until {hours, plural, one {# hour} other {# hours}} after that.",
+        "waiting": "{count, plural, one {# person is} other {# people are}} held back. The better version is chosen on {when}, by this measure: {metric}.",
+        "overdue": "The automatic choice did not run. Choose the version to send.",
+        "reasons": {
+          "small_sample": "Too few people got the first messages to choose automatically. Choose the version to send.",
+          "template_unavailable": "The better version cannot be sent because Meta has not approved its template. Choose the version to send.",
+          "offer_ended": "The better version cannot be sent because its offer has ended. Choose the version to send."
+        },
+        "stopped": "This campaign was stopped before the people held back got a message.",
+        "releasedAuto": "{version} did better and was chosen automatically for the people held back.",
+        "releasedManual": "{version} was chosen by a team member for the people held back.",
+        "decidedOn": "{metric} when it was chosen: version A {a}, version B {b}.",
+        "tie": "Both did equally well, so version A was sent.",
+        "heldNow": "Held back now: {count}",
+        "pausedNote": "This campaign is paused, so nothing is chosen automatically. Choosing a version starts it again.",
+        "sendA": "Send A",
+        "sendB": "Send B",
+        "confirmTitle": "Send {version} to the people held back?",
+        "confirmBody": "{count, plural, one {# person gets} other {# people get}} this version. You cannot change it afterwards.",
+        "sentToast": "{count, plural, one {# person gets} other {# people get}} this version now.",
+        "errors": {
+          "sample_sending": "The first messages are still being sent. Try again once they are out.",
+          "already_released": "A version was already chosen.",
+          "not_active": "This campaign is no longer running.",
+          "template_unavailable": "Meta has not approved the template of this version. Choose the other one.",
+          "offer_ended": "The offer of this version has ended. Choose the other one.",
+          "failed": "Could not send this version. Try again."
+        }
+      }
     }
   },
   "Sales": {

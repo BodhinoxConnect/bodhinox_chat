@@ -284,7 +284,10 @@ export async function planBroadcastResume(
   let versions: Map<string, BroadcastContent> | undefined;
   if (slice.some((row) => row.variant_id)) {
     versions = new Map();
+    const used = new Set(slice.map((row) => row.variant_id));
     for (const stored of await loadBroadcastVersions(accountId, broadcastId)) {
+      // Only the versions this pass sends: after a hold-out test the loser's template no longer matters (v1.4-m).
+      if (!used.has(stored.id)) continue;
       const resolved = await resolveTemplateRow(db, accountId, stored.template_name, stored.template_language);
       if (resolved.malformed) throw malformedTemplate();
       try {

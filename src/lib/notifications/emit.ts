@@ -217,6 +217,15 @@ export function describeFinishedCampaign(row: FinishedCampaign): { title: string
   };
 }
 
+/** Who hears about a campaign: its creator, or the owners and admins once the creator left the workspace. */
+async function campaignAudience(tx: TenantTransaction, accountId: string, broadcastId: string): Promise<string[]> {
+  const creator = await tx.$queryRaw<{ user_id: string }[]>`
+    SELECT m.user_id::text AS user_id FROM broadcasts b
+    JOIN account_memberships m ON m.account_id=b.account_id AND m.user_id=b.user_id
+    WHERE b.account_id=${accountId}::uuid AND b.id=${broadcastId}::uuid`;
+  return creator.length ? [creator[0].user_id] : workspaceAdmins(tx, accountId);
+}
+
 /**
  * Alert the campaign's creator (or, if they left the workspace, its owners
  * and admins) that a broadcast finished. Called by the worker once per
@@ -228,11 +237,7 @@ export async function notifyCampaignFinished(row: FinishedCampaign): Promise<Cre
   if (!UUID.test(row.id) || !UUID.test(row.account_id)) return EMPTY;
   try {
     return await withTenant({ accountId: row.account_id, role: 'owner' }, async (tx) => {
-      const creator = await tx.$queryRaw<{ user_id: string }[]>`
-        SELECT m.user_id::text AS user_id FROM broadcasts b
-        JOIN account_memberships m ON m.account_id=b.account_id AND m.user_id=b.user_id
-        WHERE b.account_id=${row.account_id}::uuid AND b.id=${row.id}::uuid`;
-      const userIds = creator.length ? [creator[0].user_id] : await workspaceAdmins(tx, row.account_id);
+      const userIds = await campaignAudience(tx, row.account_id, row.id);
       const { title, body } = describeFinishedCampaign(row);
       return createNotification(tx, {
         accountId: row.account_id,
@@ -246,6 +251,34 @@ export async function notifyCampaignFinished(row: FinishedCampaign): Promise<Cre
     }, getWorkerPrisma());
   } catch {
     console.error('[notifications] campaign finished alert failed', { broadcastId: row.id });
+    return EMPTY;
+  }
+}
+
+/**
+ * Ask the campaign's creator (else owners and admins) to choose the version of an A/B campaign whose sample could not
+ * decide it (v1.4-m). Uses the campaign alert setting; one alert per campaign. Never throws.
+ */
+export async function notifyAbChoiceNeeded(accountId: string, broadcastId: string): Promise<CreateNotificationResult> {
+  if (!UUID.test(accountId) || !UUID.test(broadcastId)) return EMPTY;
+  try {
+    return await withTenant({ accountId, role: 'owner' }, async (tx) => {
+      const [campaign] = await tx.$queryRaw<{ name: string | null }[]>`
+        SELECT name FROM broadcasts WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid`;
+      if (!campaign) return EMPTY;
+      const name = campaign.name?.trim().slice(0, 120) || 'Your campaign';
+      return createNotification(tx, {
+        accountId,
+        userIds: await campaignAudience(tx, accountId, broadcastId),
+        event: 'campaign_finished',
+        title: `Campaign "${name}" needs your choice`,
+        body: 'The A/B test could not pick a version by itself. Choose the version the held back people get.',
+        link: `/broadcasts/${broadcastId}`,
+        dedupeKey: `campaign-ab-choice:${broadcastId}`,
+      });
+    }, getWorkerPrisma());
+  } catch {
+    console.error('[notifications] A/B choice alert failed', { broadcastId });
     return EMPTY;
   }
 }

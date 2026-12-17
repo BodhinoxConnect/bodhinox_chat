@@ -509,6 +509,26 @@ model broadcast_variants {
   @@unique([account_id, broadcast_id, id])
 }
 
+/// 20270223100000 (v1.4-m): the hold-out of an A/B campaign: who decides, when, and the version the held people get.
+/// Goes with the campaign (cascade). Written by the worker only. Its foreign keys and checks are owned by the SQL.
+model broadcast_ab_holdouts {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  broadcast_id String @db.Uuid
+  hold_percent Int @db.SmallInt
+  metric String
+  wait_hours Int @db.SmallInt
+  split_at Int @db.SmallInt
+  state String @default("sampling")
+  decide_at DateTime? @db.Timestamptz(6)
+  choice_reason String?
+  winner_variant_id String? @db.Uuid
+  decided_by String?
+  result Json? @db.JsonB
+  released_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([account_id, broadcast_id])
+}
+
 model broadcast_recipients {
   id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
   broadcast_id String @db.Uuid

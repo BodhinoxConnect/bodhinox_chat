@@ -48,6 +48,8 @@ const mapping=variableMapping;
 export const abTestSchema=z.object({
   templateId:z.string().uuid(),variables:z.record(z.string().regex(CAMPAIGN_VARIABLE_KEY),mapping),
   headerMediaUrl:z.string().trim().min(1).max(2048).optional(),sendExtras:z.unknown().optional(),
+  /** Hold back this share; the version with the better rate after the wait goes to them (v1.4-m, lib/broadcasts/ab-winner). */
+  holdout:z.object({percent:z.number().int().min(10).max(50),metric:z.enum(['read','click','reply']),waitHours:z.number().int().min(1).max(72)}).strict().optional(),
 }).strict();
 const csvRow=z.object({
   phone:z.string().min(1).max(64),name:z.string().max(256).optional(),
@@ -343,7 +345,8 @@ async function checkVersionB(tx:TenantTransaction,accountId:string,b:NonNullable
  * With `whenApproved` (TEMPLATE_APPROVAL_AUTOSEND_ENABLED) and a template still in review, the campaign is stored
  * paused as 'awaiting_template' with no job; the approval queues it (lib/broadcasts/awaiting-template).
  * With `abTest` (CAMPAIGN_AB_TEST_ENABLED) half of the contacts get a second message version; each recipient's is
- * fixed here (broadcast_recipients.variant_id).
+ * fixed here (broadcast_recipients.variant_id). With `abTest.holdout` a share of them is 'held' with both versions'
+ * values frozen, until lib/broadcasts/ab-winner gives them the better version.
  */
 export async function createCampaign(scope:TenantContext,raw:unknown,now=new Date()):Promise<{id:string;duplicate?:true}>{
   if(!scope.userId||!scope.role||!hasMinRole(scope.role,'agent'))throw new ForbiddenError('Campaign creation requires an agent role');
@@ -414,6 +417,14 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     if(abTest&&awaiting)invalid('An A/B test needs approved templates; this one is still in review');
     const versionB=abTest?await checkVersionB(tx,scope.accountId,abTest,{template,variables:input.variables,extras:extras.value,headerMediaUrl},numberId??input.whatsappConfigId,(scheduledAt??now).getTime()):null;
     if(versionB?.tracked&&!trackedA)await requireTracking();
+    const holdout=abTest?.holdout??null;
+    if(holdout&&versionB){
+      if(holdout.metric==='click'&&!(trackedA&&versionB.tracked))invalid('Both versions need a tracked link button to choose the winner by clicks');
+      // An offer must still run when the held back people get it, or the winner could not be sent.
+      const releaseAt=(scheduledAt??now).getTime()+holdout.waitHours*3_600_000;
+      if(!parseCampaignSendExtras(input.sendExtras,releaseAt).ok||!parseCampaignSendExtras(abTest!.sendExtras,releaseAt).ok)
+        invalid('The offer ends before the held back people get their message; choose a later end or a shorter wait');
+    }
     const {from,where,order}=await audienceSource(tx,scope,input);
     const [{matched}]=await tx.$queryRaw<{matched:number}[]>(Prisma.sql`SELECT count(*)::int AS matched FROM (SELECT 1 FROM ${from} WHERE ${where} LIMIT ${CAMPAIGN_LIMITS.recipients+1}) m`);
     if(!matched)invalid('No contacts match this audience');
@@ -421,7 +432,15 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     await requireWithinLimit(tx,scope.accountId,'campaign_recipients',matched);
     // The month's message and active-contact allowance (manual replies and inbound are never gated).
     await requireCampaignSendRoom(tx,scope.accountId,matched);
-    if(matched*Math.max(keys.length,versionB?.keys.length??0)>CAMPAIGN_LIMITS.parameterCells)invalid('This audience is too large for this many template variables; narrow the audience or use fewer variables');
+    // A held person keeps both versions' values until one wins.
+    if(matched*(holdout?keys.length+versionB!.keys.length:Math.max(keys.length,versionB?.keys.length??0))>CAMPAIGN_LIMITS.parameterCells)invalid('This audience is too large for this many template variables; narrow the audience or use fewer variables');
+    // Counted in contacts, so a contact on several CSV rows is wholly held or wholly in the sample.
+    let heldCount=0;
+    if(holdout){
+      const [{contacts}]=await tx.$queryRaw<{contacts:number}[]>(Prisma.sql`SELECT count(DISTINCT c.id)::int AS contacts FROM ${from} WHERE ${where}`);
+      heldCount=Math.floor(contacts*holdout.percent/100);
+      if(!heldCount)invalid('This audience is too small to hold people back; turn that off or choose a larger audience');
+    }
     const {csvContacts:_,...audienceFilter}=input.audience;void _;
     const trackedUrl=trackedA||versionB?.tracked?input.trackedUrl!:null;
     // Quiet hours run in the workspace's time zone as it is now; the campaign keeps that zone.
@@ -454,6 +473,8 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
      * A/B test: both versions, then every recipient with its version and that version's values. Contacts are ranked by a
      * hash of the campaign and the contact and take A, B, A, B…: even to within one contact, and a contact on two CSV
      * rows gets one version. Decided here only; retry, pause and resume read variant_id.
+     * With a hold-out the first `heldCount` contacts of that ranking are held instead: no version yet, and A's values
+     * followed by B's (split_at says where to cut).
      */
     const insertVersionedRecipients=async()=>{
       const b=versionB!;
@@ -466,10 +487,14 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
       const idA=await version(0,{template,variables:input.variables,extras:extras.value,headerMediaUrl,tracked:trackedA});
       const idB=await version(1,b);
       const isA=Prisma.sql`(dense_rank() OVER ab - 1) % 2 = 0`;
+      const paramsA=paramsSql(scope.accountId,input,keys),paramsB=paramsSql(scope.accountId,b,b.keys);
+      const whenHeld=(value:Prisma.Sql)=>heldCount?Prisma.sql`WHEN dense_rank() OVER ab <= ${heldCount}::int THEN ${value} `:Prisma.empty;
+      if(holdout)await tx.$executeRaw`INSERT INTO broadcast_ab_holdouts(account_id,broadcast_id,hold_percent,metric,wait_hours,split_at)
+        VALUES(${scope.accountId}::uuid,${id}::uuid,${holdout.percent}::smallint,${holdout.metric},${holdout.waitHours}::smallint,${keys.length}::smallint)`;
       return tx.$executeRaw(Prisma.sql`INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,template_params,click_token,variant_id)
-        SELECT ${scope.accountId}::uuid,${id}::uuid,c.id,'pending',
-          CASE WHEN ${isA} THEN ${paramsSql(scope.accountId,input,keys)} ELSE ${paramsSql(scope.accountId,b,b.keys)} END,${token},
-          CASE WHEN ${isA} THEN ${idA}::uuid ELSE ${idB}::uuid END
+        SELECT ${scope.accountId}::uuid,${id}::uuid,c.id,${heldCount?Prisma.sql`CASE ${whenHeld(Prisma.sql`'held'`)}ELSE 'pending' END`:Prisma.sql`'pending'`},
+          CASE ${whenHeld(Prisma.sql`${paramsA} || ${paramsB}`)}WHEN ${isA} THEN ${paramsA} ELSE ${paramsB} END,${token},
+          CASE ${whenHeld(Prisma.sql`NULL::uuid`)}WHEN ${isA} THEN ${idA}::uuid ELSE ${idB}::uuid END
         FROM ${from} WHERE ${where}
         WINDOW ab AS (ORDER BY md5(${id}::text || ':' || c.id::text))
         ORDER BY ${order} LIMIT ${CAMPAIGN_LIMITS.recipients+1}`);
@@ -485,7 +510,7 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     if(versionB){
       const [{versions}]=await tx.$queryRaw<{versions:number}[]>`SELECT count(DISTINCT variant_id)::int AS versions FROM broadcast_recipients
         WHERE account_id=${scope.accountId}::uuid AND broadcast_id=${id}::uuid`;
-      if(versions!==2)invalid('An A/B test needs at least two different contacts');
+      if(versions!==2)invalid(holdout?'Too few people are left for the test; hold back a smaller share or choose a larger audience':'An A/B test needs at least two different contacts');
     }
     const [tooLong]=await tx.$queryRaw<{found:boolean}[]>`SELECT EXISTS(SELECT 1 FROM broadcast_recipients r, jsonb_array_elements_text(r.template_params) p
       WHERE r.account_id=${scope.accountId}::uuid AND r.broadcast_id=${id}::uuid AND length(p)>1024) AS found`;

@@ -24389,6 +24389,124 @@
         "reference": null,
         "definition": "created_at timestamptz NOT NULL DEFAULT now()"
       }
+    ],
+    "broadcast_ab_holdouts": [
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid ",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "broadcast_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "broadcast_id uuid NOT NULL"
+      },
+      {
+        "name": "hold_percent",
+        "type": "smallint",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "hold_percent smallint NOT NULL CHECK (hold_percent BETWEEN 10 AND 50)"
+      },
+      {
+        "name": "metric",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "metric text NOT NULL CHECK (metric IN ('read', 'click', 'reply'))"
+      },
+      {
+        "name": "wait_hours",
+        "type": "smallint",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "wait_hours smallint NOT NULL CHECK (wait_hours BETWEEN 1 AND 72)"
+      },
+      {
+        "name": "split_at",
+        "type": "smallint",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "split_at smallint NOT NULL CHECK (split_at >= 0)"
+      },
+      {
+        "name": "state",
+        "type": "text",
+        "nullable": false,
+        "default": "'sampling'",
+        "reference": null,
+        "definition": "state text NOT NULL DEFAULT 'sampling' CHECK (state IN ('sampling', 'waiting', 'needs_choice', 'released'))"
+      },
+      {
+        "name": "decide_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "decide_at timestamptz"
+      },
+      {
+        "name": "choice_reason",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "choice_reason text CHECK (choice_reason IN ('small_sample', 'template_unavailable', 'offer_ended'))"
+      },
+      {
+        "name": "winner_variant_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "winner_variant_id uuid"
+      },
+      {
+        "name": "decided_by",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "decided_by text CHECK (decided_by IN ('auto', 'manual'))"
+      },
+      {
+        "name": "result",
+        "type": "jsonb",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "result jsonb"
+      },
+      {
+        "name": "released_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "released_at timestamptz"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      }
     ]
   }
 }

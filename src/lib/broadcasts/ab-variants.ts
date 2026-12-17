@@ -2,6 +2,7 @@
  * The stored versions of an A/B campaign (broadcast_variants), for the sender and the gates around it. Server only.
  * A recipient's version is broadcast_recipients.variant_id, written once by createCampaign; nothing here reassigns it.
  */
+import { Prisma } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { templateUnavailable } from '@/lib/whatsapp/send-refusal-codes';
@@ -20,13 +21,20 @@ export function loadBroadcastVersions(accountId: string, broadcastId: string): P
     WHERE account_id=${accountId}::uuid AND broadcast_id=${broadcastId}::uuid ORDER BY position`, getWorkerPrisma());
 }
 
+/**
+ * For rows of `broadcast_variants v`: false for the version that lost a finished hold-out test (v1.4-m). Nobody else
+ * gets it, so its template no longer pauses or blocks the campaign.
+ */
+export const versionStillNeeded = Prisma.sql`NOT EXISTS (SELECT 1 FROM broadcast_ab_holdouts h WHERE h.account_id=v.account_id
+  AND h.broadcast_id=v.broadcast_id AND h.state='released' AND h.winner_variant_id<>v.id)`;
+
 /** True when Meta paused, disabled or rejected the template of any version; false for a campaign without versions. */
 export async function versionTemplateUnavailable(tx: TenantTransaction, accountId: string, broadcastId: string): Promise<boolean> {
   const rows = await tx.$queryRaw<{ status: string | null }[]>`
     SELECT t.status FROM broadcast_variants v
     CROSS JOIN LATERAL (SELECT m.status FROM message_templates m WHERE m.account_id=v.account_id AND m.name=v.template_name
       AND m.language IS NOT DISTINCT FROM v.template_language ORDER BY m.updated_at DESC NULLS LAST LIMIT 1) t
-    WHERE v.account_id=${accountId}::uuid AND v.broadcast_id=${broadcastId}::uuid`;
+    WHERE v.account_id=${accountId}::uuid AND v.broadcast_id=${broadcastId}::uuid AND ${versionStillNeeded}`;
   return rows.some((row) => templateUnavailable(row));
 }
 

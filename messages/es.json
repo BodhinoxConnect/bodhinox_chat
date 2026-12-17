@@ -2727,7 +2727,8 @@
       "replied": "Respondido",
       "unknown": "Desconocido",
       "cancelled": "Cancelada",
-      "paused": "En pausa"
+      "paused": "En pausa",
+      "held": "En espera"
     },
     "detail": {
       "backToBroadcasts": "Volver a difusiones",
@@ -22256,7 +22257,54 @@
       "version": "Versión",
       "clicks": "Clics en el enlace",
       "orders": "Pedidos",
-      "sales": "Ventas"
+      "sales": "Ventas",
+      "holdout": {
+        "title": "Reservar parte de la audiencia",
+        "hint": "Envía primero las dos versiones a algunas personas. Después de la espera, las personas reservadas reciben la versión que funcionó mejor.",
+        "share": "Parte reservada",
+        "metric": "Elegir la ganadora por",
+        "wait": "Espera",
+        "hours": "{count, plural, one {# hora} other {# horas}}",
+        "metrics": {
+          "read": "Lecturas",
+          "click": "Clics en el enlace",
+          "reply": "Respuestas"
+        },
+        "readHint": "Las lecturas no cuentan a quienes desactivaron las confirmaciones de lectura en WhatsApp.",
+        "clickNeedsLink": "Para usar los clics, las dos versiones necesitan un botón con enlace rastreado.",
+        "split": "Unas {a} personas reciben la versión A, {b} la versión B y {held} quedan reservadas.",
+        "tooFew": "Hay muy pocas personas para una elección automática. Elegirás la ganadora tú.",
+        "summary": "{held} personas quedan reservadas durante {hours, plural, one {# hora} other {# horas}} y luego reciben la mejor versión.",
+        "confirm": "{held} personas quedan reservadas. La mitad de las demás recibe {a} y la otra mitad {b}. Después de {hours, plural, one {# hora} other {# horas}}, las personas reservadas reciben la versión que funcionó mejor.",
+        "sampling": "Se están enviando los primeros mensajes. {count, plural, one {# persona queda reservada} other {# personas quedan reservadas}} hasta {hours, plural, one {# hora} other {# horas}} después.",
+        "waiting": "{count, plural, one {# persona está reservada} other {# personas están reservadas}}. La mejor versión se elige el {when}, según esta medida: {metric}.",
+        "overdue": "La elección automática no se realizó. Elige la versión que se enviará.",
+        "reasons": {
+          "small_sample": "Muy pocas personas recibieron los primeros mensajes para elegir automáticamente. Elige la versión que se enviará.",
+          "template_unavailable": "La mejor versión no se puede enviar porque Meta no ha aprobado su plantilla. Elige la versión que se enviará.",
+          "offer_ended": "La mejor versión no se puede enviar porque su oferta terminó. Elige la versión que se enviará."
+        },
+        "stopped": "Esta campaña se detuvo antes de que las personas reservadas recibieran un mensaje.",
+        "releasedAuto": "{version} funcionó mejor y se eligió automáticamente para las personas reservadas.",
+        "releasedManual": "Un miembro del equipo eligió {version} para las personas reservadas.",
+        "decidedOn": "{metric} al elegir: versión A {a}, versión B {b}.",
+        "tie": "Las dos funcionaron igual, así que se envió la versión A.",
+        "heldNow": "Reservadas ahora: {count}",
+        "pausedNote": "Esta campaña está en pausa, así que no se elige nada automáticamente. Al elegir una versión, se reanuda.",
+        "sendA": "Enviar A",
+        "sendB": "Enviar B",
+        "confirmTitle": "¿Enviar {version} a las personas reservadas?",
+        "confirmBody": "{count, plural, one {# persona recibe} other {# personas reciben}} esta versión. Después no podrás cambiarla.",
+        "sentToast": "{count, plural, one {# persona recibe} other {# personas reciben}} esta versión ahora.",
+        "errors": {
+          "sample_sending": "Los primeros mensajes aún se están enviando. Inténtalo de nuevo cuando terminen.",
+          "already_released": "Ya se eligió una versión.",
+          "not_active": "Esta campaña ya no está activa.",
+          "template_unavailable": "Meta no ha aprobado la plantilla de esta versión. Elige la otra.",
+          "offer_ended": "La oferta de esta versión terminó. Elige la otra.",
+          "failed": "No se pudo enviar esta versión. Inténtalo de nuevo."
+        }
+      }
     }
   },
   "Sales": {

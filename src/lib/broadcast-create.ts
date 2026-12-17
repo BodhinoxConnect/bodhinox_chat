@@ -3,11 +3,15 @@ import type { AudienceConfig } from '@/lib/broadcast-audience';
 import type { CampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 
 export type VariableMapping = { type: 'static' | 'field' | 'custom_field' | 'csv_column'; value: string };
+/** percent 10 to 50, waitHours 1 to 72; lib/broadcasts/create-campaign checks them. */
+export interface AbHoldoutChoice { percent: number; metric: 'read' | 'click' | 'reply'; waitHours: number }
 export interface BroadcastVersionB {
   templateId: string;
   variables: Record<string, VariableMapping>;
   headerMediaUrl?: string;
   sendExtras?: CampaignSendExtras;
+  /** Hold back a share and send those people the better version (v1.4-m). */
+  holdout?: AbHoldoutChoice;
 }
 export interface BroadcastCreationInput {
   name: string;
