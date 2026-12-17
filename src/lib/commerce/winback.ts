@@ -42,6 +42,31 @@ export const WINBACK_JOB = 'commerce.winback';
 export const WINBACK_NUDGE_KIND = 'winback';
 export const winbackIntentKey = (orderId: string) => `order:${orderId}:winback`;
 
+const INTENT_KEY = /^order:([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}):winback$/i;
+
+/**
+ * An admin confirmed that an unclear win-back did go out (Settings > Needs review): its job runs once more and only records the row as
+ * sent (`confirmed`), whatever the switch and the settings say by then. A no-op for any other key.
+ */
+export async function queueConfirmedWinbackTx(tx: TenantTransaction, accountId: string, intentKey: string, intentId: string): Promise<void> {
+  const orderId = INTENT_KEY.exec(intentKey)?.[1];
+  if (!orderId) return;
+  await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key)
+    SELECT ${WINBACK_JOB},${accountId}::uuid,${JSON.stringify({ orderId, confirmed: true })}::jsonb,${`needs-review:${intentId}`}
+    WHERE EXISTS (SELECT 1 FROM contact_nudges WHERE account_id=${accountId}::uuid AND kind=${WINBACK_NUDGE_KIND} AND subject_key=${orderId}
+      AND status IN ('pending','outcome_unknown'))
+    ON CONFLICT(dedupe_key) DO NOTHING`;
+}
+
+/** Record a win-back as sent from its accepted intent, at the time that intent was claimed (not the time of the review). */
+async function recordConfirmedWinback(accountId: string, orderId: string): Promise<string | null> {
+  const changed = await worker(accountId, (tx) => tx.$executeRaw`
+    UPDATE contact_nudges n SET status='sent', reason=NULL, settled_at=i.created_at FROM outbound_intents i
+    WHERE n.account_id=${accountId}::uuid AND n.kind=${WINBACK_NUDGE_KIND} AND n.subject_key=${orderId} AND n.status IN ('pending','outcome_unknown')
+      AND i.account_id=n.account_id AND i.idempotency_key=${`${accountId}:${winbackIntentKey(orderId)}`} AND i.status='accepted'`);
+  return changed ? 'sent' : null;
+}
+
 const SCHEDULE_CHECK_MS = 10 * 60_000;
 const daysBefore = (now: Date, days: number) => new Date(now.getTime() - days * 86_400_000);
 
@@ -372,7 +397,8 @@ function planWinback(accountId: string, orderId: string, now: Date): Promise<Pla
 }
 
 /** Run one win-back: 'sent', 'uncertain', the reason it was not sent, or null when there was nothing to do. */
-export async function handleWinbackJob(accountId: string, { orderId }: { orderId: string }, now = new Date()): Promise<string | null> {
+export async function handleWinbackJob(accountId: string, { orderId, confirmed }: { orderId: string; confirmed?: boolean }, now = new Date()): Promise<string | null> {
+  if (confirmed) return recordConfirmedWinback(accountId, orderId);
   if (!winbackRemindersEnabled()) return null;
   const p = await planWinback(accountId, orderId, now);
   if (p.kind === 'done') return p.result;

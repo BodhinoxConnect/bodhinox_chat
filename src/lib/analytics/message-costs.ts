@@ -81,6 +81,17 @@ export interface OwnRateEstimate {
   days: 30;
 }
 
+/** What Meta charged per country in one category over the workspace's last 30 days (billable messages with a known cost). */
+export async function ownRateRows(tx: TenantTransaction, accountId: string, category: string):
+  Promise<{ country: string; currency: string; volume: number; cost: number }[]> {
+  const rows = await tx.$queryRaw<{ country: string; currency: string; volume: number; cost: number }[]>`
+    SELECT country, currency, sum(volume)::float8 AS volume, sum(cost)::float8 AS cost FROM whatsapp_message_costs
+    WHERE account_id=${accountId}::uuid AND category=${category} AND pricing_type='regular' AND cost IS NOT NULL
+      AND currency IS NOT NULL AND volume > 0 AND day >= (now() AT TIME ZONE 'UTC')::date - 30
+    GROUP BY country, currency`;
+  return rows.map((r) => ({ ...r, volume: Number(r.volume), cost: Number(r.cost) }));
+}
+
 /**
  * Prices a campaign audience with the workspace's own last 30 days at Meta: each country's
  * cost / volume of billable messages in the category, else the category's overall rate. Null when
@@ -88,12 +99,7 @@ export interface OwnRateEstimate {
  */
 export async function ownRateEstimate(tx: TenantTransaction, accountId: string, category: string,
   recipientsByCountry: Record<string, number>): Promise<OwnRateEstimate | null> {
-  const rows = await tx.$queryRaw<{ country: string; currency: string; volume: number; cost: number }[]>`
-    SELECT country, currency, sum(volume)::float8 AS volume, sum(cost)::float8 AS cost FROM whatsapp_message_costs
-    WHERE account_id=${accountId}::uuid AND category=${category} AND pricing_type='regular' AND cost IS NOT NULL
-      AND currency IS NOT NULL AND volume > 0 AND day >= (now() AT TIME ZONE 'UTC')::date - 30
-    GROUP BY country, currency`;
-  return estimateFromRates(rows.map((r) => ({ ...r, volume: Number(r.volume), cost: Number(r.cost) })), recipientsByCountry);
+  return estimateFromRates(await ownRateRows(tx, accountId, category), recipientsByCountry);
 }
 
 /** Pure: the estimate from per-country history (the currency with the most volume is used). */

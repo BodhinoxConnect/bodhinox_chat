@@ -14441,6 +14441,48 @@
         "value": "Value",
         "truncated": "The lists are cut; the totals cover the first 5,000 items.",
         "basis": "Cost is the unit cost of the newest purchase order line that received this item."
+      },
+      "automations": {
+        "title": "Automations",
+        "description": "What each shop automation sent in this period, and the orders that followed within 7 days.",
+        "download": "Download CSV",
+        "automation": "Automation",
+        "sent": "Sent",
+        "failed": "Failed",
+        "orders": "Orders",
+        "revenue": "Revenue",
+        "cost": "Message cost (estimate)",
+        "rate": "Recovery rate",
+        "total": "Total",
+        "unclear": "{count, plural, one {# message has} other {# messages have}} an unclear result and may not have arrived.",
+        "unclearLink": "Open Needs review",
+        "costKnown": "Cost known for {known} of {sent} sent messages.",
+        "notMeasured": "Not measured",
+        "names": {
+          "cart_reminder": "Cart reminder {step}",
+          "browse_reminder": "Browse reminder",
+          "winback": "Win-back message",
+          "repeat_purchase": "Reorder reminder",
+          "review_request": "Review request",
+          "cod_confirm": "Cash on delivery confirmation",
+          "checkout_abandoned": "{store}: checkout reminder {step}",
+          "order_created": "{store}: order created",
+          "order_paid": "{store}: order paid",
+          "order_fulfilled": "{store}: order shipped",
+          "order_cancelled": "{store}: order cancelled"
+        },
+        "rulesTitle": "How orders are counted",
+        "rules": {
+          "lastTouch": "An order is counted once, for the last of these messages the customer received before ordering.",
+          "window": "The message must have arrived in the 7 days before the order.",
+          "stores": "Cart and browse reminders count your own shop and chat orders. Shopify and WooCommerce checkout reminders count only orders from that kind of store. Win-back, reorder and review messages count any order.",
+          "cod": "A cash on delivery confirmation counts its own order once the customer has confirmed it and the order is paid or shipped, unless another message already brought it in.",
+          "updates": "Order updates from a store, such as “order shipped”, do not bring in orders, so they show a dash.",
+          "refunds": "Only paid or shipped orders count. Refunds are taken off the revenue, and currencies are never added together.",
+          "recent": "Orders are followed for 7 days after a message, so the figures for recent days can still grow.",
+          "cost": "The message cost is an estimate: messages are matched by customer and time, and priced at your own average price at Meta in the last 30 days.",
+          "campaigns": "Sales shown on Broadcasts are a separate report. The same order can appear there too, so do not add the two."
+        }
       }
     },
     "counter": {

@@ -14441,6 +14441,48 @@
         "value": "Valor",
         "truncated": "As listas estão cortadas; os totais cobrem os primeiros 5000 itens.",
         "basis": "O custo é o custo unitário da linha de pedido de compra mais recente que recebeu este item."
+      },
+      "automations": {
+        "title": "Automações",
+        "description": "O que cada automação da loja enviou neste período e os pedidos que vieram nos 7 dias seguintes.",
+        "download": "Baixar CSV",
+        "automation": "Automação",
+        "sent": "Enviadas",
+        "failed": "Com falha",
+        "orders": "Pedidos",
+        "revenue": "Receita",
+        "cost": "Custo das mensagens (estimativa)",
+        "rate": "Taxa de recuperação",
+        "total": "Total",
+        "unclear": "{count, plural, one {# mensagem tem} other {# mensagens têm}} um resultado incerto e talvez não tenha chegado.",
+        "unclearLink": "Abrir Para revisar",
+        "costKnown": "Custo conhecido de {known} de {sent} mensagens enviadas.",
+        "notMeasured": "Não medido",
+        "names": {
+          "cart_reminder": "Lembrete de carrinho {step}",
+          "browse_reminder": "Lembrete de navegação",
+          "winback": "Mensagem para reconquistar clientes",
+          "repeat_purchase": "Lembrete de recompra",
+          "review_request": "Pedido de avaliação",
+          "cod_confirm": "Confirmação de pagamento na entrega",
+          "checkout_abandoned": "{store}: lembrete de compra {step}",
+          "order_created": "{store}: pedido criado",
+          "order_paid": "{store}: pedido pago",
+          "order_fulfilled": "{store}: pedido enviado",
+          "order_cancelled": "{store}: pedido cancelado"
+        },
+        "rulesTitle": "Como os pedidos são contados",
+        "rules": {
+          "lastTouch": "Um pedido é contado uma única vez, para a última destas mensagens que o cliente recebeu antes de comprar.",
+          "window": "A mensagem precisa ter chegado nos 7 dias anteriores ao pedido.",
+          "stores": "Os lembretes de carrinho e de navegação contam os pedidos da sua própria loja e do chat. Os lembretes de compra do Shopify e do WooCommerce contam só os pedidos desse tipo de loja. As mensagens de reconquista, recompra e avaliação contam qualquer pedido.",
+          "cod": "Uma confirmação de pagamento na entrega conta o próprio pedido quando o cliente o confirmou e o pedido está pago ou enviado, a menos que outra mensagem já o tenha trazido.",
+          "updates": "Os avisos de pedido de uma loja, como “pedido enviado”, não trazem pedidos, por isso mostram um traço.",
+          "refunds": "Só contam pedidos pagos ou enviados. Os reembolsos são descontados da receita e moedas diferentes nunca são somadas.",
+          "recent": "Os pedidos são acompanhados por 7 dias após a mensagem, então os números dos dias recentes ainda podem crescer.",
+          "cost": "O custo das mensagens é uma estimativa: elas são associadas por cliente e horário e calculadas pelo seu próprio preço médio na Meta nos últimos 30 dias.",
+          "campaigns": "As vendas mostradas em Disparos são outro relatório. O mesmo pedido pode aparecer lá também, então não some os dois."
+        }
       }
     },
     "counter": {
