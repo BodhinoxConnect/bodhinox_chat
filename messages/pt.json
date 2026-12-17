@@ -11851,7 +11851,9 @@
           "cod_customer_confirmed": "O cliente confirmou o pedido com pagamento na entrega",
           "cod_customer_declined": "O cliente recusou o pedido com pagamento na entrega (não foi cancelado)",
           "buyer_tax_updated": "Os dados GST do comprador mudaram",
-          "order_edited": "Pedido editado"
+          "order_edited": "Pedido editado",
+          "store_answer_saved": "Resposta salva no WooCommerce",
+          "store_answer_failed": "Não foi possível salvar a resposta no WooCommerce. Atualize o pedido lá."
         },
         "documents": "Documentos",
         "documentKinds": {
@@ -11880,7 +11882,17 @@
           "failed": "Falhou",
           "outcome_unknown": "Precisa de verificação"
         },
-        "digitalNeedsTemplate": "Não enviado: falta um modelo"
+        "digitalNeedsTemplate": "Não enviado: falta um modelo",
+        "storeAnswerReasons": {
+          "store_unreachable": "não foi possível acessar a loja",
+          "store_redirected": "o endereço da loja redireciona para outro",
+          "signature_refused": "a loja recusou a assinatura",
+          "plugin_missing": "o plugin está ausente ou é antigo demais",
+          "order_not_found": "o pedido não foi encontrado na loja",
+          "store_blocked": "o endereço da loja não é permitido",
+          "store_bad_answer": "a loja deu uma resposta inesperada",
+          "store_disconnected": "a loja está desconectada"
+        }
       },
       "cod": {
         "badge": "Na entrega",
@@ -14821,7 +14833,22 @@
       "pluginStep1": "No WordPress, abra Plugins → Adicionar novo → Enviar plugin, escolha o arquivo e ative-o.",
       "pluginStep2": "Abra WooCommerce → Bodhinox Connect e cole a URL de entrega e o segredo desta loja. Se você adicionou os webhooks manualmente, exclua-os.",
       "pluginStep3": "Clique em Test connection.",
-      "cartNote": "Só recebe um lembrete quem marca a caixa do WhatsApp. Um pedido, um carrinho esvaziado ou a caixa desmarcada interrompe o envio. Configure abaixo, em Checkout abandonado."
+      "cartNote": "Só recebe um lembrete quem marca a caixa do WhatsApp. Um pedido, um carrinho esvaziado ou a caixa desmarcada interrompe o envio. Configure abaixo, em Checkout abandonado.",
+      "codConfirm": {
+        "title": "Pedir aos clientes que confirmem pedidos com pagamento na entrega",
+        "help": "Um novo pedido com pagamento na entrega recebe uma pergunta no WhatsApp com dois botões. A resposta é salva aqui e no WooCommerce.",
+        "declined": "Quando o cliente cancela",
+        "declinedNote": "Só adicionar uma nota",
+        "declinedHold": "Colocar o pedido em espera",
+        "declinedCancel": "Cancelar o pedido",
+        "templateReady": "\"{yes}\" confirma, \"{no}\" cancela.",
+        "templateMissing": "Novos compradores ainda não recebem a pergunta: ela precisa de um modelo de utilidade aprovado com exatamente dois botões de resposta, o primeiro para confirmar e o segundo para cancelar.",
+        "templateLink": "Escolher o modelo",
+        "pluginNote": "Para salvar a resposta no WooCommerce, a loja precisa da versão mais recente do nosso plugin.",
+        "pluginLink": "Baixar plugin",
+        "saved": "Configurações de pagamento na entrega salvas",
+        "saveFailed": "Não foi possível salvar as configurações de pagamento na entrega"
+      }
     },
     "commerceRules": {
       "loadFailed": "Não foi possível carregar as mensagens de pedidos",

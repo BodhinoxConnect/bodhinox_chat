@@ -11,6 +11,7 @@ const h = vi.hoisted(() => ({
   costSync: vi.fn(async () => undefined),
   spendAlert: vi.fn(async () => false),
   browse: vi.fn(async () => null),
+  codAnswer: vi.fn(async () => null),
 }));
 
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
@@ -64,6 +65,8 @@ vi.mock('@/lib/webhooks/deliver', () => ({ deliverQueuedWebhook: vi.fn() }));
 vi.mock('@/lib/whatsapp/health-sync', () => ({ HEALTH_SYNC_JOB: 'whatsapp.health_sync', scheduleHealthSync: vi.fn(), syncNumberHealth: vi.fn() }));
 vi.mock('@/lib/whatsapp/number-admin', () => ({ NUMBER_DISCONNECTED_REASON: 'whatsapp_number_disconnected' }));
 
+vi.mock('@/lib/integrations/woocommerce/cod-writeback', () => ({ handleStoreCodAnswerJob: h.codAnswer }));
+
 import { handleJob } from './handlers';
 import type { Job } from './queue';
 
@@ -101,6 +104,13 @@ describe('whatsapp.message_cost_sync', () => {
 });
 
 describe('commerce.browse_reminder', () => {
+  it('a cash on delivery answer goes to its store with a valid order and the attempts of the job (v1.4-d)', async () => {
+    await handleJob(job('commerce.store_cod_answer', { orderId: RUN }));
+    expect(h.codAnswer).toHaveBeenCalledWith(expect.any(String), { orderId: RUN }, { attempts: expect.any(Number), maxAttempts: expect.any(Number) });
+    await expect(handleJob(job('commerce.store_cod_answer', { orderId: 'nope' }))).rejects.toThrow('Invalid job identifier');
+    expect(h.codAnswer).toHaveBeenCalledTimes(1);
+  });
+
   it('runs for the job tenant, and refuses a bad contact id, a malformed key and a key of another contact (v1.4-b)', async () => {
     const key = `${RUN}:20270221`;
     await handleJob(job('commerce.browse_reminder', { contactId: RUN, key }));

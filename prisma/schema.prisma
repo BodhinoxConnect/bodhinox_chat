@@ -1607,6 +1607,8 @@ model woocommerce_stores {
   consent_meta_key String?
   connected_at DateTime @db.Timestamptz(6) @default(now())
   created_at DateTime @db.Timestamptz(6) @default(now())
+  cod_confirm_enabled Boolean @default(false)
+  cod_declined_status String?
   @@unique([account_id, store_url])
   @@unique([account_id, id])
 }

@@ -11851,7 +11851,9 @@
           "cod_customer_confirmed": "El cliente confirmó el pedido contra reembolso",
           "cod_customer_declined": "El cliente rechazó el pedido contra reembolso (no se canceló)",
           "buyer_tax_updated": "Cambiaron los datos GST del comprador",
-          "order_edited": "Pedido editado"
+          "order_edited": "Pedido editado",
+          "store_answer_saved": "Respuesta guardada en WooCommerce",
+          "store_answer_failed": "No se pudo guardar la respuesta en WooCommerce. Actualiza el pedido allí."
         },
         "documents": "Documentos",
         "documentKinds": {
@@ -11880,7 +11882,17 @@
           "failed": "Falló",
           "outcome_unknown": "Requiere revisión"
         },
-        "digitalNeedsTemplate": "No enviado: falta una plantilla"
+        "digitalNeedsTemplate": "No enviado: falta una plantilla",
+        "storeAnswerReasons": {
+          "store_unreachable": "no se pudo contactar con la tienda",
+          "store_redirected": "la dirección de la tienda redirige a otra",
+          "signature_refused": "la tienda rechazó la firma",
+          "plugin_missing": "falta el plugin o es demasiado antiguo",
+          "order_not_found": "no se encontró el pedido en la tienda",
+          "store_blocked": "la dirección de la tienda no está permitida",
+          "store_bad_answer": "la tienda dio una respuesta inesperada",
+          "store_disconnected": "la tienda está desconectada"
+        }
       },
       "cod": {
         "badge": "Contra entrega",
@@ -14821,7 +14833,22 @@
       "pluginStep1": "En WordPress, abre Plugins → Añadir nuevo → Subir plugin, elige el archivo y actívalo.",
       "pluginStep2": "Abre WooCommerce → Bodhinox Connect y pega la URL de entrega y el secreto de esta tienda. Si añadiste los webhooks a mano, elimínalos.",
       "pluginStep3": "Pulsa Test connection.",
-      "cartNote": "Solo reciben un recordatorio los compradores que marcan la casilla de WhatsApp. Un pedido, un carrito vaciado o desmarcar la casilla lo detiene. Configúralo abajo, en Compra abandonada."
+      "cartNote": "Solo reciben un recordatorio los compradores que marcan la casilla de WhatsApp. Un pedido, un carrito vaciado o desmarcar la casilla lo detiene. Configúralo abajo, en Compra abandonada.",
+      "codConfirm": {
+        "title": "Pedir a los clientes que confirmen los pedidos contra reembolso",
+        "help": "Un pedido nuevo contra reembolso recibe una pregunta por WhatsApp con dos botones. La respuesta se guarda aquí y en WooCommerce.",
+        "declined": "Cuando el cliente cancela",
+        "declinedNote": "Solo añadir una nota",
+        "declinedHold": "Poner el pedido en espera",
+        "declinedCancel": "Cancelar el pedido",
+        "templateReady": "\"{yes}\" confirma, \"{no}\" cancela.",
+        "templateMissing": "Los compradores nuevos aún no reciben la pregunta: necesita una plantilla de utilidad aprobada con exactamente dos botones de respuesta, el primero para confirmar y el segundo para cancelar.",
+        "templateLink": "Elegir la plantilla",
+        "pluginNote": "Para guardar la respuesta en WooCommerce, la tienda necesita la última versión de nuestro plugin.",
+        "pluginLink": "Descargar plugin",
+        "saved": "Ajustes de contra reembolso guardados",
+        "saveFailed": "No se pudieron guardar los ajustes de contra reembolso"
+      }
     },
     "commerceRules": {
       "loadFailed": "No se pudieron cargar los mensajes de pedidos",

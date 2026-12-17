@@ -6,6 +6,7 @@ import { inflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 
 import { WOO_CART_SIGNATURE_PREFIX, WOO_PLUGIN_META } from './cart-config';
+import { WOO_COD_SIGNATURE_PREFIX } from './cod-writeback';
 
 const require = createRequire(import.meta.url);
 const { buildPluginZip, pluginFiles, OUT } = require('../../../../scripts/build-wordpress-plugin.cjs') as {
@@ -32,7 +33,7 @@ describe('the WordPress plugin', () => {
     expect(committed).toEqual(unzip(buildPluginZip()));
     expect(Object.keys(committed)).toEqual([
       'bodhinox-connect/assets/checkout.js', 'bodhinox-connect/bodhinox-connect.php', 'bodhinox-connect/includes/class-bodhinox-connect-cart.php',
-      'bodhinox-connect/includes/class-bodhinox-connect-settings.php', 'bodhinox-connect/readme.txt', 'bodhinox-connect/uninstall.php',
+      'bodhinox-connect/includes/class-bodhinox-connect-cod.php', 'bodhinox-connect/includes/class-bodhinox-connect-settings.php', 'bodhinox-connect/readme.txt', 'bodhinox-connect/uninstall.php',
     ]);
   });
 
@@ -47,6 +48,21 @@ describe('the WordPress plugin', () => {
   it('signs and marks as the server expects', () => {
     expect(source('settings.php')).toContain(JSON.stringify(WOO_CART_SIGNATURE_PREFIX));
     for (const key of Object.values(WOO_PLUGIN_META)) expect(source('cart.php')).toContain(`'${key}'`);
+  });
+
+  it('takes a cash on delivery answer only when signed with its own prefix and fresh, before it loads an order', () => {
+    const cod = source('cod.php');
+    expect(cod).toContain(JSON.stringify(WOO_COD_SIGNATURE_PREFIX));
+    expect(cod).toContain("'permission_callback' => array( __CLASS__, 'allowed' )");
+    const allowed = cod.slice(cod.indexOf('function allowed'), cod.indexOf('function answer'));
+    expect(allowed).toContain('hash_equals( $expected, $given )');
+    expect(allowed).toContain('self::MAX_AGE');
+    expect(allowed).not.toContain('wc_get_order');
+    expect(source('bodhinox-connect.php')).toContain('Bodhinox_Connect_Cod::init()');
+    // One version everywhere, so WordPress offers the update.
+    const version = /\* Version: ([\d.]+)/.exec(source('bodhinox-connect.php'))![1];
+    expect(source('bodhinox-connect.php')).toContain(`'BODHINOX_CONNECT_VERSION', '${version}'`);
+    expect(source('readme.txt')).toContain(`Stable tag: ${version}`);
   });
 
   it('takes no cart on a WooCommerce older than it declares, and never assumes the shop’s country', () => {

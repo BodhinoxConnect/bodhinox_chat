@@ -24,6 +24,7 @@ import type { CommerceEventName } from '@/lib/commerce/event-rules';
 import { CommerceFollowupsEditor } from './commerce-followups-editor';
 import { CommerceRulesEditor } from './commerce-rules-editor';
 import { SettingsPanelHead } from './settings-panel-head';
+import { codOf, WooCodConfirm, type CodTemplate } from './woocommerce-cod-confirm';
 import { cn } from '@/lib/utils';
 import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsRow } from './settings-row';
 
@@ -33,6 +34,8 @@ interface WooStore {
   consent_meta_key: string | null;
   connected_at: string;
   delivery_url: string;
+  cod_confirm_enabled: boolean;
+  cod_declined_status: 'on-hold' | 'cancelled' | null;
 }
 
 const WOO_EVENTS: CommerceEventName[] = ['order_created', 'order_paid', 'order_fulfilled', 'order_cancelled'];
@@ -58,6 +61,8 @@ function WooCommerceCardInner() {
   const confirm = useConfirm();
   const [stores, setStores] = useState<WooStore[]>([]);
   const [cartEnabled, setCartEnabled] = useState(false);
+  // v1.4-d: null while the server says the switch is off.
+  const [cod, setCod] = useState<{ template: CodTemplate | null } | null>(null);
   const [rulesVersion, setRulesVersion] = useState(0);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -68,13 +73,16 @@ function WooCommerceCardInner() {
   const load = useCallback(async () => {
     try {
       const res = await authFetch('/api/integrations/woocommerce', { cache: 'no-store' });
-      const payload = (await res.json().catch(() => ({}))) as { stores?: WooStore[]; cart_enabled?: boolean };
+      const payload = (await res.json().catch(() => ({}))) as {
+        stores?: WooStore[]; cart_enabled?: boolean; cod_confirm_available?: boolean; cod_template?: CodTemplate | null;
+      };
       if (!res.ok) {
         toast.error(t('loadFailed'));
         return;
       }
       setStores(payload.stores ?? []);
       setCartEnabled(payload.cart_enabled === true);
+      setCod(codOf(payload));
     } catch {
       toast.error(t('loadFailed'));
     } finally {
@@ -170,6 +178,13 @@ function WooCommerceCardInner() {
                       ? t('consentKeySet', { key: store.consent_meta_key })
                       : t('consentKeyNone')}
                   </p>
+                  {cod && (
+                    <WooCodConfirm
+                      store={store}
+                      template={cod.template}
+                      onSaved={(saved) => setStores((prev) => prev.map((s) => (s.id === saved.id ? { ...s, ...saved } : s)))}
+                    />
+                  )}
                 </div>
               ))}
               {storeOrderTriggersOn() && (

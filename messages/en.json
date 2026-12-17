@@ -11851,7 +11851,9 @@
           "cod_customer_confirmed": "Customer confirmed the COD order",
           "cod_customer_declined": "Customer declined the COD order (not cancelled)",
           "buyer_tax_updated": "Buyer GST details changed",
-          "order_edited": "Order edited"
+          "order_edited": "Order edited",
+          "store_answer_saved": "Answer saved in WooCommerce",
+          "store_answer_failed": "Answer could not be saved in WooCommerce. Update the order there."
         },
         "documents": "Documents",
         "documentKinds": {
@@ -11880,7 +11882,17 @@
           "failed": "Failed",
           "outcome_unknown": "Needs check"
         },
-        "digitalNeedsTemplate": "Not sent - needs a template"
+        "digitalNeedsTemplate": "Not sent - needs a template",
+        "storeAnswerReasons": {
+          "store_unreachable": "the shop could not be reached",
+          "store_redirected": "the shop address redirects to another address",
+          "signature_refused": "the shop refused the signature",
+          "plugin_missing": "the plugin is missing or too old",
+          "order_not_found": "the order was not found in the shop",
+          "store_blocked": "the shop address is not allowed",
+          "store_bad_answer": "the shop gave an unexpected answer",
+          "store_disconnected": "the store is disconnected"
+        }
       },
       "cod": {
         "badge": "COD",
@@ -14821,7 +14833,22 @@
       "pluginStep1": "In WordPress, open Plugins → Add New → Upload Plugin, choose the file and activate it.",
       "pluginStep2": "Open WooCommerce → Bodhinox Connect and paste this store's delivery URL and secret. If you added the webhooks by hand, delete them.",
       "pluginStep3": "Press Test connection.",
-      "cartNote": "Only shoppers who tick the WhatsApp box get a cart reminder. An order, an emptied cart or an unticked box stops it. Set it up below under Checkout abandoned."
+      "cartNote": "Only shoppers who tick the WhatsApp box get a cart reminder. An order, an emptied cart or an unticked box stops it. Set it up below under Checkout abandoned.",
+      "codConfirm": {
+        "title": "Ask customers to confirm cash on delivery orders",
+        "help": "A new cash on delivery order gets one WhatsApp question with two buttons. The answer is saved here and in WooCommerce.",
+        "declined": "When the customer cancels",
+        "declinedNote": "Add a note only",
+        "declinedHold": "Put the order on hold",
+        "declinedCancel": "Cancel the order",
+        "templateReady": "\"{yes}\" confirms, \"{no}\" cancels.",
+        "templateMissing": "New buyers get no question yet: it needs an approved utility template with exactly two reply buttons, the first to confirm and the second to cancel.",
+        "templateLink": "Choose the template",
+        "pluginNote": "Saving the answer in WooCommerce needs the latest version of our plugin in the shop.",
+        "pluginLink": "Download plugin",
+        "saved": "Cash on delivery settings saved",
+        "saveFailed": "Could not save the cash on delivery settings"
+      }
     },
     "commerceRules": {
       "loadFailed": "Could not load the order messages",

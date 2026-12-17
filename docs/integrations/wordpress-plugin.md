@@ -12,6 +12,10 @@ until these steps are done.
 5. **Get a template approved** by Meta (category Marketing) with the checkout link, one for each reminder.
 6. **Only then** set the two variables on production.
 
+**Cash on delivery confirmation** is a separate switch, `WOOCOMMERCE_COD_CONFIRM_ENABLED` (web and worker, with
+`EXTERNAL_ORDERS_ENABLED`). Before it: one approved Utility template with exactly two quick-reply buttons (the first confirms, the
+second cancels) set under Commerce > Settings, the plugin updated to 1.1.0 on each store, and the cash on delivery part of the checklist.
+
 Optional: list the plugin on WordPress.org. That needs a WordPress.org account of the company and their review.
 
 What a customer does: connect the store in Bodhinox Connect, install the zip, paste the delivery URL and the secret, press

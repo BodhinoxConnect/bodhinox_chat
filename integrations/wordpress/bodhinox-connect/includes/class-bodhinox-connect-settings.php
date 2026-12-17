@@ -68,6 +68,19 @@ class Bodhinox_Connect_Settings {
 	}
 
 	/**
+	 * The signature of a message with this store's secret; '' while no store is connected.
+	 *
+	 * @param string $prefix Keeps one kind of message apart from the others, which use the same secret.
+	 * @param string $body   The exact body.
+	 * @return string
+	 */
+	public static function sign( $prefix, $body ) {
+		$secret = self::connection()['secret'];
+		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
+		return '' === $secret ? '' : base64_encode( hash_hmac( 'sha256', $prefix . $body, $secret, true ) );
+	}
+
+	/**
 	 * Sends one signed message to the cart address.
 	 *
 	 * @param array $data     The message, without version and time.
@@ -92,8 +105,7 @@ class Bodhinox_Connect_Settings {
 			return null;
 		}
 		// The prefix keeps this signature apart from an order webhook's, which uses the same secret.
-		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
-		$signature = base64_encode( hash_hmac( 'sha256', "bodhinox-cart-v1\n" . $body, $connection['secret'], true ) );
+		$signature = self::sign( "bodhinox-cart-v1\n", $body );
 		return wp_remote_post(
 			str_replace( '/webhook/', '/cart/', $connection['url'] ),
 			array(

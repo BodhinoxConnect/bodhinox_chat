@@ -122,7 +122,7 @@ export async function processInboundActions(input: InboundActionsPayload, assert
       return;
     }
     // spam-a: a chat in Spam now, or when this message arrived, starts nothing: no bot, routing, alert, webhook or AI.
-    // STOP/START (with its one confirmation) and a submitted form are still recorded.
+    // STOP/START (with its one confirmation), a submitted form and a WooCommerce buyer's COD answer are still recorded.
     const spam=spamProtectionEnabled()&&(stored.spam||input.spam===true);
     if(input.wasConversationCreated&&!spam) await stage("conversation_webhook",()=>dispatchWebhookEvent(db,input.accountId,"conversation.created",{
       conversation_id:input.conversationId,contact_id:input.contactId,
@@ -223,6 +223,10 @@ export async function processInboundActions(input: InboundActionsPayload, assert
       if(!aiDeferred&&!booking.handled&&!reminderTap.handled&&!shopOrder.handled&&!stockAlert.handled&&!codConfirm.handled&&!review&&!lifecycle.botOwned&&!lifecycle.botReplied) await stage("away_message",()=>sendAwayMessage({accountId:input.accountId,
         userId:input.userId,conversationId:input.conversationId,contactId:input.contactId,messageId:input.messageId}));
     }
+    // v1.4-d: a WooCommerce buyer's Yes or Cancel counts in a Spam chat too: it is stored for the store, and nothing is sent.
+    if(spam&&!keyword&&!contact?.blocked_at&&parseCodConfirmReply(input.interactiveReplyId))
+      await handleCodConfirmReply({accountId:input.accountId,contactId:input.contactId,conversationId:input.conversationId,
+        replyId:input.interactiveReplyId,inSpam:true});
     const tagId=chatLink?.tagId, linkContact=chatLink?.contactId;
     if(keyword!=="opt_out"&&!contact?.blocked_at&&!spam&&tagId&&linkContact)
       await stage("chat_link_tag",()=>tagFromChatLink(db,{...input,contactId:linkContact},tagId));

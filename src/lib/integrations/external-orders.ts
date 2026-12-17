@@ -18,6 +18,7 @@ import type { WooOrder } from './woocommerce/mapping';
  *  - Deliveries arrive in any order: the status only moves up
  *    EXTERNAL_STATUS_RANK, and content is replaced only by a delivery that is
  *    not older than the stored one.
+ *  - A store that changes the payment method drops the cash on delivery answer (orders_cod_confirmation_check).
  *  - The row is never priced (priced_at stays NULL) and its lines never name a
  *    Bodhinox product, so no stock, coupon, tax or receipt logic applies.
  *  - No address, email, note or store customer id is stored on the order.
@@ -27,7 +28,10 @@ import type { WooOrder } from './woocommerce/mapping';
 export const EXTERNAL_ORDER_SOURCES = ['shopify', 'woocommerce'] as const;
 export type ExternalOrderSource = (typeof EXTERNAL_ORDER_SOURCES)[number];
 
-/** True for an order that belongs to a connected store: Bodhinox never messages its buyer about it. */
+/**
+ * True for an order that belongs to a connected store: Bodhinox never messages its buyer about it, with one exception,
+ * the cash on delivery question of a WooCommerce store that asks it (v1.4-d, woocommerce/cod.ts).
+ */
 export function isExternalOrderSource(source: unknown): source is ExternalOrderSource {
   return (EXTERNAL_ORDER_SOURCES as readonly unknown[]).includes(source);
 }
@@ -303,7 +307,8 @@ export async function upsertExternalOrder(
         UPDATE orders SET external_number=${input.number}, external_status=${input.storeStatus}, external_updated_at=${input.updatedAt}::timestamptz,
           currency=${input.currency}, subtotal_minor=${BigInt(input.subtotalMinor)}, total_minor=${BigInt(input.totalMinor)},
           discount_minor=${BigInt(input.discountMinor)}, shipping_minor=${BigInt(input.shippingMinor)}, tax_minor=${BigInt(input.taxMinor)},
-          tax_inclusive=${input.taxInclusive}::boolean, payment_method=${input.paymentMethod}
+          tax_inclusive=${input.taxInclusive}::boolean, payment_method=${input.paymentMethod},
+          cod_confirmation=CASE WHEN ${input.paymentMethod}='cod' THEN cod_confirmation ELSE NULL END
         WHERE account_id=${accountId}::uuid AND id=${stored.id}::uuid`;
       await tx.$executeRaw`DELETE FROM order_items WHERE account_id=${accountId}::uuid AND order_id=${stored.id}::uuid`;
       await insertItems(tx, accountId, stored.id, input);

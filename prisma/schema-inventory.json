@@ -7226,6 +7226,20 @@
         "nullable": false,
         "default": "now()",
         "reference": null
+      },
+      {
+        "name": "cod_confirm_enabled",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null
+      },
+      {
+        "name": "cod_declined_status",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null
       }
     ],
     "conversation_notes": [
