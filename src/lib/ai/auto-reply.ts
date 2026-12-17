@@ -41,6 +41,7 @@ import { newRequestKey } from '@/lib/billing/usage-ledger'
 import { getWorkerPrisma } from '@/lib/db/prisma'
 import { withTenant } from '@/lib/db/tenant'
 import { enqueueJob } from '@/lib/jobs/queue'
+import { chatSourceTrackingEnabled } from '@/lib/chat-links/config'
 import { isTypedStoryReply } from '@/lib/instagram/ai-readable'
 import { isWebchat, WEBCHAT_UNSUPPORTED } from '@/lib/webchat/channel-guard'
 
@@ -833,12 +834,13 @@ function inboundJobIds(payload: Record<string, unknown>, job: string) {
  * a chat the AI left for a person gets the away message when it is out of
  * hours (the same once-only `away_message` stage). A superseded or failed
  * dispatch does neither: the newer message's job, or the holding message, speaks.
+ * A chat from a tracked link that let the AI go first is then given to the link's person.
  */
 export async function handleAutoReplyBurstJob(accountId: string, payload: Record<string, unknown>, assertLease: () => void = () => {}): Promise<void> {
   const ids = inboundJobIds(payload, 'burst')
   const { runInboundStage } = await import('@/lib/whatsapp/ingest')
   const result = await runInboundStage(accountId, ids.messageId, 'ai_reply_burst', async () => {
-    let recorded: { outcome: ReplyEventOutcome; reason: ReplyEventReason } | null = null
+    let recorded: AiTurn = null
     await dispatchInboundToAiReply({
       accountId, conversationId: ids.conversationId, contactId: ids.contactId,
       configOwnerUserId: ids.configOwnerUserId, inboundMessageId: ids.inboundMessageId,
@@ -847,8 +849,9 @@ export async function handleAutoReplyBurstJob(accountId: string, payload: Record
       requireHandoffOnUnavailable: payload.requireHandoffOnUnavailable === true,
       onRecorded: (outcome, reason) => { recorded = { outcome, reason } },
     })
-    return recorded as { outcome: ReplyEventOutcome; reason: ReplyEventReason } | null
+    return recorded as AiTurn
   }, assertLease)
+  if (result?.outcome !== 'replied') await routeAfterAiTurn(accountId, ids, result)
   if (!result || result.reason === 'stale' || result.outcome === 'error') return
   const input = { accountId, conversationId: ids.conversationId, contactId: ids.contactId, messageId: ids.messageId }
   if (result.outcome === 'replied') {
@@ -859,6 +862,19 @@ export async function handleAutoReplyBurstJob(accountId: string, payload: Record
   }
   const { sendAwayMessage } = await import('@/lib/inbox/away-message')
   await runInboundStage(accountId, ids.messageId, 'away_message', () => sendAwayMessage({ ...input, userId: ids.configOwnerUserId }), assertLease)
+}
+
+type AiTurn = { outcome: ReplyEventOutcome; reason: ReplyEventReason } | null
+
+/**
+ * The AI's turn ended without an answer: a chat whose tracked link waited for it (v1.3-k) now goes to the link's person
+ * or the routing rules. The lifecycle leaves every other chat alone, also one a newer message took over. Not while the
+ * rate-limit retry still has to answer. Local and idempotent, so a repeated job needs no checkpoint.
+ */
+async function routeAfterAiTurn(accountId: string, ids: { conversationId: string; contactId: string; messageId: string }, turn: AiTurn): Promise<void> {
+  if (!chatSourceTrackingEnabled() || turn?.reason === 'rate_limited_retry') return
+  const { applyInboundLifecycle } = await import('@/lib/inbox/lifecycle')
+  await applyInboundLifecycle({ accountId, conversationId: ids.conversationId, contactId: ids.contactId, messageId: ids.messageId, text: '', aiTurn: 'ended' })
 }
 
 /**
@@ -872,13 +888,19 @@ export async function handleAutoReplyRetryJob(accountId: string, payload: Record
   const { attempt } = payload
   if (typeof attempt !== 'number' || !Number.isInteger(attempt) || attempt < 1 || attempt > MAX_RATE_LIMIT_RETRIES) throw new Error('Invalid AI auto-reply retry payload')
   const { runInboundStage } = await import('@/lib/whatsapp/ingest')
-  await runInboundStage(accountId, messageId, `ai_reply_retry:${attempt}`, () => dispatchInboundToAiReply({
-    accountId, conversationId, contactId, configOwnerUserId, inboundMessageId,
-    inboundRowId: messageId,
-    routingChecked: true,
-    requireHandoffOnUnavailable: payload.requireHandoffOnUnavailable === true,
-    retryAttempt: attempt,
-  }), assertLease)
+  const result = await runInboundStage(accountId, messageId, `ai_reply_retry:${attempt}`, async () => {
+    let recorded: AiTurn = null
+    await dispatchInboundToAiReply({
+      accountId, conversationId, contactId, configOwnerUserId, inboundMessageId,
+      inboundRowId: messageId,
+      routingChecked: true,
+      requireHandoffOnUnavailable: payload.requireHandoffOnUnavailable === true,
+      retryAttempt: attempt,
+      onRecorded: (outcome, reason) => { recorded = { outcome, reason } },
+    })
+    return recorded as AiTurn
+  }, assertLease)
+  if (result?.outcome !== 'replied') await routeAfterAiTurn(accountId, { conversationId, contactId, messageId }, result)
 }
 
 /** The internal note staff see when the workspace's monthly AI token cap stopped a reply. */

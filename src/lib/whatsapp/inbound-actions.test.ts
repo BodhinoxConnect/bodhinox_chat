@@ -229,6 +229,7 @@ it('leaves the away message to the AI burst job when the AI reply waits for more
   h.lifecycle.mockResolvedValue({ state: 'requesting', botOwned: false, botReplied: false, routedTo: null, ruleId: null });
   await processInboundActions(text('Hello'));
   expect(h.ai).toHaveBeenCalledWith(expect.objectContaining({ waitForBurst: true }));
+  expect(h.lifecycle).toHaveBeenCalledWith(expect.objectContaining({ messageId: id, aiTurn: 'deferred' }));
   expect(h.away).not.toHaveBeenCalled();
 });
 it('neither routes nor sends an away message to a blocked contact or a STOP keyword', async () => {

@@ -6,7 +6,7 @@ import { Prisma } from '@prisma/client';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import type { ConversationChannelRef } from '@/lib/inbox/channel-access';
 import { eligibleForAssignTo, parseAssignTo, pickAssignee, type AssignTo } from '@/lib/inbox/routing';
-import { chatSourceTrackingEnabled, LINK_ASSIGN_WINDOW_HOURS } from './config';
+import { chatSourceTrackingEnabled, LINK_ASSIGN_WINDOW_HOURS, type AssignMode } from './config';
 
 export type LinkAssignTo = Exclude<AssignTo, { mode: 'round_robin' }>;
 
@@ -19,6 +19,25 @@ export function parseLinkAssignTo(value: unknown): LinkAssignTo | null {
 /** Only WhatsApp messages carry a link's code. */
 export const linkMayAssign = (channel: string | null | undefined) => chatSourceTrackingEnabled() && channel === 'whatsapp';
 
+interface LinkedChat { accountId: string; conversationId: string; messageId: string }
+
+/** The conversation's newest link that may still assign it, in this phase (see assignFromChatLink). */
+async function waitingLink(tx: TenantTransaction, { accountId, conversationId, messageId }: LinkedChat, phase: 'message' | 'routing') {
+  const [came] = await tx.$queryRaw<{ id: string; link_id: string; assign_mode: AssignMode }[]>`
+    SELECT a.id::text AS id, l.id::text AS link_id, l.assign_mode
+    FROM chat_link_attributions a JOIN chat_links l ON l.account_id=a.account_id AND l.id=a.link_id
+    WHERE a.account_id=${accountId}::uuid AND a.conversation_id=${conversationId}::uuid AND a.assign_handled_at IS NULL
+      AND l.assign_to IS NOT NULL AND l.archived_at IS NULL
+      AND ${phase === 'message' ? Prisma.sql`a.message_id=${messageId}::uuid AND l.assign_mode='always'`
+        : Prisma.sql`a.created_at > now() - make_interval(hours => ${LINK_ASSIGN_WINDOW_HOURS}::int)`}
+    ORDER BY a.created_at DESC, a.id DESC LIMIT 1`;
+  return came ?? null;
+}
+
+/** Whether a link set to 'if_unassigned' may still assign this chat: the AI's delayed reply then goes first. */
+export const linkLetsBotsFirst = async (tx: TenantTransaction, chat: LinkedChat) =>
+  (await waitingLink(tx, chat, 'routing'))?.assign_mode === 'if_unassigned';
+
 /**
  * The member this conversation's link gives it to, or null.
  *   message   the link named in this very message, when it is set to 'always'; also writes the assignment
@@ -26,19 +45,10 @@ export const linkMayAssign = (channel: string | null | undefined) => chatSourceT
  *             not assigned yet, in either mode; the caller writes the assignment
  * The pick, the team's turn and the handled mark commit or roll back together, so a repeated job changes nothing.
  */
-export async function assignFromChatLink(tx: TenantTransaction, input: {
-  accountId: string; conversationId: string; messageId: string; conversation: ConversationChannelRef; phase: 'message' | 'routing';
-}): Promise<string | null> {
+export async function assignFromChatLink(tx: TenantTransaction, input: LinkedChat & { conversation: ConversationChannelRef; phase: 'message' | 'routing' }): Promise<string | null> {
   const { accountId, conversationId, conversation, phase } = input;
   if (!linkMayAssign(conversation.channel)) return null;
-  const [came] = await tx.$queryRaw<{ id: string; link_id: string }[]>`
-    SELECT a.id::text AS id, l.id::text AS link_id
-    FROM chat_link_attributions a JOIN chat_links l ON l.account_id=a.account_id AND l.id=a.link_id
-    WHERE a.account_id=${accountId}::uuid AND a.conversation_id=${conversationId}::uuid AND a.assign_handled_at IS NULL
-      AND l.assign_to IS NOT NULL AND l.archived_at IS NULL
-      AND ${phase === 'message' ? Prisma.sql`a.message_id=${input.messageId}::uuid AND l.assign_mode='always'`
-        : Prisma.sql`a.created_at > now() - make_interval(hours => ${LINK_ASSIGN_WINDOW_HOURS}::int)`}
-    ORDER BY a.created_at DESC, a.id DESC LIMIT 1`;
+  const came = await waitingLink(tx, input, phase);
   if (!came) return null;
   // One chat at a time takes a team's turn. NO KEY: clicks on the link (a foreign key check) do not wait.
   const [link] = await tx.$queryRaw<{ assign_to: unknown; last: string | null }[]>`

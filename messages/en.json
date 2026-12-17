@@ -25185,7 +25185,7 @@
     },
     "modeHint": {
       "if_unassigned": "Flows and the AI reply first. The chat is assigned when they hand it over, up to 24 hours after the message.",
-      "always": "Takes the chat from a bot or another teammate. The AI stops replying in it."
+      "always": "Takes the chat from a bot or another teammate. The AI stops replying in it. A flow that is already running continues until it ends."
     },
     "bulk": {
       "members": "Create a link for each teammate",
@@ -25198,7 +25198,7 @@
     "printFailed": "Couldn't open the QR sheet. Sign in again and retry.",
     "report": {
       "title": "Results by person and team",
-      "desc": "Clicks are from the last 90 days. Chats and contacts are from all time, archived links included.",
+      "desc": "Clicks are from the last 90 days. Chats and contacts are from all time, archived links included. Results follow who each link belongs to now.",
       "failed": "Couldn't load the results. Try again.",
       "who": "Chats go to",
       "links": "Links",

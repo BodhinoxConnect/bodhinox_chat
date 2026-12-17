@@ -4,10 +4,15 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { GET as MINE } from '@/app/api/chat-links/mine/route';
+import { AI_AUTO_REPLY_BURST_JOB, handleAutoReplyBurstJob } from '@/lib/ai/auto-reply';
+import { createFakeTransport, fakeCalls, resetFakeCalls, setAiTransportForTests } from '@/lib/ai/providers/fake';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { applyInboundLifecycle } from '@/lib/inbox/lifecycle';
 import { createRoutingRule, deleteRoutingRule } from '@/lib/inbox/routing';
+import { withJobScope } from '@/lib/jobs/scope';
+import { encrypt } from '@/lib/whatsapp/encryption';
+import { processInboundActions } from '@/lib/whatsapp/inbound-actions';
 import { callRoute } from '@/test/tenancy/request-scope';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureRole, type TenantFixture } from '@/test/tenancy/fixtures';
 import { attributeChatLink } from './attribute';
@@ -156,6 +161,113 @@ describe.skipIf(!fixtureDatabaseUrls())('chat links that assign on PostgreSQL', 
     }
   });
 
+  describe('with a real AI reply, which waits in its own job', () => {
+    const meta = vi.fn();
+    beforeAll(async () => {
+      await q('UPDATE whatsapp_config SET access_token=$2, status=$3 WHERE id=$1', [a.whatsappConfigId, encrypt('test-only-token'), 'connected']);
+      await q(`INSERT INTO account_subscriptions(account_id,plan_id,plan_version_id)
+        SELECT $1::uuid, p.id, v.id FROM plans p JOIN plan_versions v ON v.plan_id=p.id AND v.version=p.current_version WHERE p.id='pro'
+        ON CONFLICT(account_id) DO UPDATE SET plan_id=EXCLUDED.plan_id, plan_version_id=EXCLUDED.plan_version_id`, [a.accountId]);
+      await q('DELETE FROM ai_configs WHERE account_id=$1', [a.accountId]);
+      await q(`INSERT INTO ai_configs(account_id,provider,model,system_prompt,is_active,auto_reply_enabled,instagram_auto_reply_enabled,created_by)
+        VALUES($1,'gemini','gemini-test','Answer about the shop.',true,true,false,$2)`, [a.accountId, id('owner')]);
+      await q(`INSERT INTO ai_agents(account_id,name,role,instructions,channels,enabled,created_by)
+        VALUES($1,'Ana','general','Answer about the shop.',ARRAY['whatsapp'],true,$2)`, [a.accountId, id('owner')]);
+    });
+    beforeEach(() => {
+      vi.stubEnv('GEMINI_API_KEY', 'test-only-gemini-key');
+      setAiTransportForTests(createFakeTransport());
+      resetFakeCalls();
+      meta.mockReset().mockImplementation(async () => new Response(JSON.stringify({ messages: [{ id: `wamid.out.${randomUUID()}` }] }), { status: 200, headers: { 'content-type': 'application/json' } }));
+      vi.stubGlobal('fetch', meta);
+    });
+    afterEach(() => { vi.unstubAllGlobals(); setAiTransportForTests(null); });
+    afterAll(async () => {
+      for (const table of ['ai_configs', 'ai_agents', 'outbound_intents']) await q(`DELETE FROM ${table} WHERE account_id=$1`, [a.accountId]);
+    });
+
+    /** A customer text through the real inbound job. `finish` runs the AI job it queued, twice as after a lost lease. */
+    async function say(c: Chat, words: string, code?: string) {
+      const contentText = code ? `${words} (ref ${code})` : words, metaMessageId = `wamid.${randomUUID()}`;
+      const [{ id: messageId }] = await q<{ id: string }>(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,message_id)
+        VALUES($1,$2,'customer','text',$3,$4) RETURNING id`, [a.accountId, c.conversationId, contentText, metaMessageId]);
+      const inJob = <T>(work: () => Promise<T>) => withJobScope({ accountId: a.accountId, role: 'owner' }, work);
+      await inJob(() => processInboundActions({ kind: 'message', accountId: a.accountId, userId: id('owner'), conversationId: c.conversationId, contactId: c.contactId,
+        messageId, metaMessageId, interactiveReplyId: null, contentType: 'text', contentText, wasContactCreated: false, wasConversationCreated: false, isFirstInboundMessage: false }));
+      const jobs = await q<{ payload: Record<string, unknown> }>("SELECT payload FROM jobs WHERE tenant_id=$1 AND type=$2 AND payload->>'messageId'=$3",
+        [a.accountId, AI_AUTO_REPLY_BURST_JOB, messageId]);
+      const finish = async () => {
+        for (const { payload } of jobs) for (let run = 0; run < 2; run++) await inJob(() => handleAutoReplyBurstJob(a.accountId, payload));
+      };
+      return { messageId, waits: jobs.length === 1, finish };
+    }
+    const nobody = (state: string) => ({ assigned_agent_id: null, lifecycle_state: state });
+    const given = (role: FixtureRole) => ({ assigned_agent_id: id(role), lifecycle_state: 'assigned' });
+
+    it('the AI answers first, and its hand-off gives the chat to the link at once', async () => {
+      const link = await makeLink({ assignTo: member('agent') }), c = await chat();
+      const first = await say(c, 'When do you open?', link.code);
+      expect(first.waits).toBe(true);
+      expect(await owner(c)).toEqual(nobody('requesting'));
+      await first.finish();
+      expect(meta).toHaveBeenCalled();
+      expect(await owner(c)).toEqual(nobody('bot'));
+      expect(await mark(first.messageId)).toEqual(UNTOUCHED);
+      // The next message carries no code: the link still waits for the AI.
+      const second = await say(c, 'Can I talk to someone? [[fake:handoff]]');
+      expect(await owner(c)).toEqual(nobody('requesting'));
+      await second.finish();
+      expect(await owner(c)).toEqual(given('agent'));
+      expect(await mark(first.messageId)).toEqual({ handled: true, assigned_user_id: id('agent') });
+    });
+
+    it('a failed AI reply also ends in the link, and a newer message keeps an older job from assigning', async () => {
+      const team = await makeLink({ assignTo: await makeTeam(['admin', 'agent']) }), order = [id('admin'), id('agent')].sort();
+      const failed = await chat();
+      await (await say(failed, 'Hello [[fake:timeout]]', team.code)).finish();
+      expect((await owner(failed)).assigned_agent_id).toBe(order[0]);
+      expect(await turn(team.id)).toBe(order[0]);
+      const burst = await chat(), one = await say(burst, 'Hi', team.code), two = await say(burst, 'when do you open?');
+      await one.finish();
+      expect(await owner(burst)).toEqual(nobody('requesting'));
+      await two.finish();
+      expect(await owner(burst)).toEqual(nobody('bot'));
+      expect(await turn(team.id)).toBe(order[0]);
+    });
+
+    it('the rules, with the customer\'s words, decide after the AI when the link\'s person is away', async () => {
+      const link = await makeLink({ assignTo: member('agent') }), c = await chat();
+      const words = await createRoutingRule(a.users.admin.context, {
+        name: 'Words', enabled: true, conditions: { keywords_any: ['wholesale'] }, reassign_after_minutes: null, assign_to: { mode: 'member', user_id: id('admin') },
+      });
+      await q('UPDATE routing_rules SET position=100 WHERE id=$1', [ruleId]); // The catch-all goes last.
+      await q("INSERT INTO member_presence(account_id,user_id,status,manual_away) VALUES($1,$2,'away',true)", [a.accountId, id('agent')]);
+      try {
+        const asked = await say(c, 'wholesale prices [[fake:handoff]]', link.code);
+        expect(await owner(c)).toEqual(nobody('requesting'));
+        await asked.finish();
+        expect(await owner(c)).toEqual(given('admin'));
+        expect(await mark(asked.messageId)).toEqual(UNTOUCHED);
+      } finally {
+        await q('DELETE FROM member_presence WHERE account_id=$1 AND user_id=$2', [a.accountId, id('agent')]);
+        await deleteRoutingRule(a.users.admin.context, words.id);
+      }
+    });
+
+    it('chats without such a link, an always link and the switch off are routed at once, as before', async () => {
+      const always = await makeLink({ assignTo: member('agent'), assignMode: 'always' }), polite = await makeLink({ assignTo: member('agent') });
+      const plain = await chat(), taken = await chat(), off = await chat();
+      await (await say(plain, 'Hi')).finish();
+      expect(await owner(plain)).toEqual(given('owner'));
+      await (await say(taken, 'Hi', always.code)).finish();
+      expect(await owner(taken)).toEqual(given('agent'));
+      vi.stubEnv('CHAT_SOURCE_TRACKING_ENABLED', '');
+      await (await say(off, 'Hi', polite.code)).finish();
+      expect(await owner(off)).toEqual(given('owner'));
+      expect(fakeCalls()).toHaveLength(0);
+    });
+  });
+
   it('[DUR] a team takes turns, and a repeated job neither assigns twice nor moves the turn', async () => {
     for (const assignMode of ['if_unassigned', 'always']) {
       const link = await makeLink({ assignTo: await makeTeam(['admin', 'agent']), assignMode });
@@ -285,6 +397,9 @@ describe.skipIf(!fixtureDatabaseUrls())('chat links that assign on PostgreSQL', 
     expect(await bulk()).toEqual({ created: 0, skipped: 3 });
     const made = await q<{ who: string }>(`SELECT assign_to->>'user_id' AS who, name, assign_mode FROM chat_links
       WHERE account_id=$1 AND archived_at IS NULL AND prefill='Hi'`, [b.accountId]);
+    // A link whose number is gone opens nothing, so its person gets a new one.
+    await q("UPDATE chat_links SET whatsapp_config_id=NULL WHERE account_id=$1 AND assign_to->>'user_id'=$2", [b.accountId, id('agent', b)]);
+    expect(await bulk()).toEqual({ created: 1, skipped: 2 });
     expect(made.map((row) => row.who).sort()).toEqual([id('owner', b), id('admin', b)].sort());
     expect(made.find((row) => row.who === id('owner', b))).toMatchObject({ name: '😀'.repeat(40), assign_mode: 'always' });
     expect(await q("SELECT 1 FROM audit_logs l JOIN chat_links c ON c.id::text=l.resource_id WHERE l.action='chat_link.created' AND c.account_id=$1 AND c.prefill='Hi'", [b.accountId])).toHaveLength(2);

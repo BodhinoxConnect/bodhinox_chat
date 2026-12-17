@@ -1,5 +1,6 @@
 import { dataError } from '@/lib/data/errors';
-import { assignFromChatLink, linkMayAssign } from '@/lib/chat-links/assign';
+import { assignFromChatLink, linkLetsBotsFirst, linkMayAssign } from '@/lib/chat-links/assign';
+import { withoutRef } from '@/lib/chat-links/ref';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { limitWaitRun } from '@/lib/flows/limit-wait';
@@ -17,6 +18,8 @@ import { isWithinWorkingHours } from './working-hours';
  *    only waits for the owner's hourly limit does not count); any
  *    other unassigned one is 'requesting' and the routing rules may assign it,
  *    after the tracked chat link it came from (v1.3-k, lib/chat-links/assign).
+ *    An AI reply waits a few seconds in its own job (aiTurn), so a chat from a link that
+ *    lets the bots go first is routed only once that job ended without an answer.
  *    Re-opening a resolved conversation (reopened_count + 1) and stamping the
  *    SLA due time happen in the trigger when ingest re-opens it.
  *  - agent reply: an unassigned conversation is claimed by the member who
@@ -42,6 +45,13 @@ export interface InboundLifecycleInput {
   messageId: string;
   /** The customer's text (keywords for routing); never stored or logged here. */
   text: string;
+  /**
+   * Only for a chat whose tracked link lets the bots go first (v1.3-k); ignored for every other chat:
+   *   deferred  the AI answers this message later, in its burst job: nobody gets the chat yet
+   *   ended     that job ended and the AI did not answer: the link, then the rules, decide now. Any other chat, and one
+   *             with a newer customer message (its own run decides), is left as it is. `text` is read from the message.
+   */
+  aiTurn?: 'deferred' | 'ended';
 }
 
 export interface InboundLifecycleResult {
@@ -75,7 +85,7 @@ type ConversationRow = {
  * and the round-robin position only moves with the assignment it made).
  */
 export async function applyInboundLifecycle(input: InboundLifecycleInput, now: Date = new Date()): Promise<InboundLifecycleResult> {
-  const { accountId, conversationId } = input;
+  const { accountId, conversationId, aiTurn } = input;
   return withTenant({ accountId, role: 'owner' }, async (tx) => {
     const rows = await tx.$queryRaw<ConversationRow[]>`SELECT status,lifecycle_state,assigned_agent_id::text AS assigned_agent_id,bot_paused,
         whatsapp_config_id::text AS whatsapp_config_id,instagram_account_id::text AS instagram_account_id,reopened_count,channel,
@@ -86,6 +96,16 @@ export async function applyInboundLifecycle(input: InboundLifecycleInput, now: D
       state: row?.lifecycle_state ?? 'requesting', botOwned: false, botReplied: false, routedTo: null, ruleId: null,
     };
     if (!row || row.status === 'closed') return result;
+    let text = input.text;
+    if (aiTurn === 'ended') {
+      if (row.assigned_agent_id || !linkMayAssign(row.channel) || !await linkLetsBotsFirst(tx, input)) return result;
+      const [message] = await tx.$queryRaw<{ text: string | null; superseded: boolean }[]>`SELECT i.content_text AS text,
+          EXISTS(SELECT 1 FROM messages n WHERE n.account_id=i.account_id AND n.conversation_id=i.conversation_id AND n.sender_type='customer'
+            AND (n.created_at,n.arrival_sequence) > (i.created_at,i.arrival_sequence)) AS superseded
+        FROM messages i WHERE i.account_id=${accountId}::uuid AND i.conversation_id=${conversationId}::uuid AND i.id=${input.messageId}::uuid`;
+      if (!message || message.superseded) return result;
+      text = withoutRef(message.text ?? '');
+    }
 
     const handled = await tx.$queryRaw<{ flow: boolean; ai: boolean; replied: boolean; received_at: Date | null }[]>`WITH inbound AS (
         SELECT i.created_at FROM messages i WHERE i.account_id=${accountId}::uuid AND i.id=${input.messageId}::uuid
@@ -98,7 +118,8 @@ export async function applyInboundLifecycle(input: InboundLifecycleInput, now: D
         EXISTS(SELECT 1 FROM replies WHERE ai_generated) AS ai,
         EXISTS(SELECT 1 FROM replies) AS replied,
         (SELECT created_at FROM inbound) AS received_at`;
-    result.botOwned = handled[0]?.flow === true || handled[0]?.ai === true;
+    // After an AI turn that ended without an answer, an AI message is only the holding message: a person is needed.
+    result.botOwned = handled[0]?.flow === true || (handled[0]?.ai === true && aiTurn !== 'ended');
     result.botReplied = handled[0]?.replied === true;
     const channel = row.channel === 'instagram' ? 'instagram' as const : row.channel === 'webchat' ? 'webchat' as const : 'whatsapp' as const;
     const fromLink = linkMayAssign(channel)
@@ -131,13 +152,15 @@ export async function applyInboundLifecycle(input: InboundLifecycleInput, now: D
     if (row.lifecycle_state === 'bot')
       await tx.$executeRaw`UPDATE conversations SET lifecycle_state='requesting'
         WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid`;
+    // Assigning now would silence the AI before it answered. Its job comes back with aiTurn 'ended' when it does not.
+    if (aiTurn === 'deferred' && fromLink && await linkLetsBotsFirst(tx, input)) return { ...result, state: 'requesting' };
 
     const settings = await readInboxSettings(tx, accountId);
     const tags = await tx.$queryRaw<{ tag_id: string }[]>`SELECT tag_id::text AS tag_id FROM contact_tags
       WHERE account_id=${accountId}::uuid AND contact_id=${input.contactId}::uuid`;
     const context = {
       tagIds: new Set(tags.map((tag) => tag.tag_id.toLowerCase())),
-      text: input.text,
+      text,
       whatsappConfigId: row.whatsapp_config_id,
       channel,
       instagramAccountId: row.instagram_account_id,

@@ -25185,7 +25185,7 @@
     },
     "modeHint": {
       "if_unassigned": "Os fluxos e a IA respondem primeiro. O chat é atribuído quando eles o entregam, até 24 horas depois da mensagem.",
-      "always": "Tira o chat de um bot ou de outro colega. A IA para de responder nele."
+      "always": "Tira o chat de um bot ou de outro colega. A IA para de responder nele. Um fluxo que já está em andamento continua até terminar."
     },
     "bulk": {
       "members": "Criar um link para cada colega",
@@ -25198,7 +25198,7 @@
     "printFailed": "Não foi possível abrir a folha de códigos QR. Entre novamente e tente de novo.",
     "report": {
       "title": "Resultados por pessoa e equipe",
-      "desc": "Os cliques são dos últimos 90 dias. Os chats e contatos são de todo o período, incluindo links arquivados.",
+      "desc": "Os cliques são dos últimos 90 dias. Os chats e contatos são de todo o período, incluindo links arquivados. Os resultados seguem quem tem cada link agora.",
       "failed": "Não foi possível carregar os resultados. Tente novamente.",
       "who": "Os chats vão para",
       "links": "Links",

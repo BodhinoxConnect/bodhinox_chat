@@ -231,7 +231,7 @@ export async function createLink(tx: TenantTransaction, actor: ChatLinkActor, bo
 const asLinkName = (name: string) => name.trim().slice(0, NAME_MAX).replace(/[\uD800-\uDBFF]$/, '').trim();
 
 /**
- * One link for every owner, admin and agent, or for every team, that has none in use yet. All or nothing: over a limit
+ * One link for every owner, admin and agent, or for every team, that has none yet that opens (in use, and its number still connected). All or nothing: over a limit
  * no link is made.
  */
 export async function bulkCreateLinks(tx: TenantTransaction, actor: ChatLinkActor, body: unknown): Promise<{ created: number; skipped: number }> {
@@ -248,8 +248,9 @@ export async function bulkCreateLinks(tx: TenantTransaction, actor: ChatLinkActo
     : await tx.$queryRaw<{ id: string; name: string | null }[]>`
         SELECT id::text AS id, name FROM teams WHERE account_id=${accountId}::uuid ORDER BY lower(name), id`;
   const taken = new Set((await tx.$queryRaw<{ id: string }[]>`
-    SELECT DISTINCT COALESCE(assign_to->>'user_id', assign_to->>'team_id') AS id FROM chat_links
-    WHERE account_id=${accountId}::uuid AND archived_at IS NULL AND assign_to IS NOT NULL`).map((row) => row.id));
+    SELECT DISTINCT COALESCE(l.assign_to->>'user_id', l.assign_to->>'team_id') AS id FROM chat_links l
+    JOIN whatsapp_config w ON w.account_id=l.account_id AND w.id=l.whatsapp_config_id
+    WHERE l.account_id=${accountId}::uuid AND l.archived_at IS NULL AND l.assign_to IS NOT NULL AND NOT ${REMOVED}`).map((row) => row.id));
   const links = people.filter(({ id }) => !taken.has(id)).map(({ id, name }): NewLink => ({
     name: asLinkName(name ?? '') || id.slice(0, 8),
     assignTo: target === 'members' ? { mode: 'member', user_id: id } : { mode: 'team', team_id: id },
