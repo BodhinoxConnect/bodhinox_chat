@@ -4,6 +4,7 @@ import { Suspense, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
+import { codeNoteKey } from '@/lib/auth/code-note';
 import { createClient } from '@/lib/data/client';
 import { postLoginPath } from '@/lib/auth/callback';
 import { workspaceLinkSlug } from '@/lib/account/slug';
@@ -51,7 +52,9 @@ function LoginPageInner() {
         ? t('linkInvalid')
         : linkError === 'device_approval_required'
           ? t('deviceApprovalRequired')
-          : null;
+          : linkError === 'ip_not_allowed'
+            ? t('ipNotAllowed')
+            : null;
   // Arriving from a workspace link (/w/<slug>): name the link back, from the URL only. The page
   // never looks the workspace up, so it reveals neither its name nor whether it exists.
   const linkSlug = inviteToken ? null : workspaceLinkSlug(searchParams.get('next'));
@@ -61,8 +64,8 @@ function LoginPageInner() {
   // The code field appears only once the server says this account has two-step sign-in.
   const [mfaCode, setMfaCode] = useState('');
   const [needsMfa, setNeedsMfa] = useState(false);
-  // v1.4-q: the second step is a code by email; whether one is on its way.
-  const [emailCode, setEmailCode] = useState<'sent' | 'notSent' | null>(null);
+  // v1.4-q, v1.4-r: the second step is a code by email or on WhatsApp; the line that says whether one is on its way.
+  const [codeNote, setCodeNote] = useState<ReturnType<typeof codeNoteKey> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [unverified, setUnverified] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -85,11 +88,12 @@ function LoginPageInner() {
 
     if (error) {
       // First attempt without a code: reveal the field instead of showing an error.
-      const byEmail = error.code === 'mfa_required' && error.method === 'email';
-      const askForCode = error.code === 'mfa_required' && (byEmail || !needsMfa);
+      const sentCode = error.code === 'mfa_required' && !!error.method;
+      const askForCode = error.code === 'mfa_required' && (sentCode || !needsMfa);
       if (error.code === 'mfa_required') setNeedsMfa(true);
-      if (byEmail) setEmailCode(error.sent ? 'sent' : 'notSent');
-      setError(askForCode ? null : error.code === 'device_approval_required' ? t('deviceApprovalRequired') : error.message);
+      if (sentCode) setCodeNote(codeNoteKey(error.method, error.sent));
+      setError(askForCode ? null : error.code === 'device_approval_required' ? t('deviceApprovalRequired')
+        : error.code === 'ip_not_allowed' ? t('ipNotAllowed') : error.message);
       setUnverified(error.code === 'email_unverified');
       setLoading(false);
       return;
@@ -197,10 +201,10 @@ function LoginPageInner() {
                   required
                   className="border-border bg-muted text-foreground focus-visible:border-primary focus-visible:ring-primary/20"
                 />
-                {emailCode && (
+                {codeNote && (
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p role="status" className="text-muted-foreground text-sm">
-                      {t(emailCode === 'sent' ? 'emailCodeSent' : 'emailCodeNotSent')}
+                      {t(codeNote)}
                     </p>
                     <Button
                       type="button"

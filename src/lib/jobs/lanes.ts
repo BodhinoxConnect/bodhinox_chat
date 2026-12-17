@@ -39,10 +39,14 @@ export const BULK_JOB_TYPES = [
   // v1.2-d: one post to an incoming webhook link. One link accepts hundreds of posts a minute, so a burst must not hold
   // the inbound slots every workspace's customer messages wait for; this lane prefers workspaces with nothing running.
   'hooks.incoming',
+  // v1.4-d: a buyer's cash on delivery answer written to WooCommerce; it waits up to 10 s on a merchant's own server.
+  'commerce.store_cod_answer',
   // v1.3-q: blue ticks for one chat. A bulk mark-as-read queues up to 5,000, due one a second so the workspace's campaign keeps its turns.
   'whatsapp.mark_read',
   // v1.4-i: best-customer groups, nightly and after each change to a paid order (a trigger inserts the second); bursts nobody waits on.
   'commerce.rfm_refresh', 'commerce.rfm_refresh_contact',
+  // v1.4-j: the daily win-back scan and its messages, up to 500 per workspace and day.
+  'commerce.winback_scan', 'commerce.winback',
   // The demo workspace's sample data (seed or reset).
   'platform.demo_seed',
 ] as const;

@@ -50,7 +50,10 @@
     "deviceApprovalRequired": "此工作区需要批准新设备。请打开我们发送到您邮箱的链接，然后在此重新登录。链接 10 分钟内有效。",
     "emailCodeSent": "我们已将六位代码发送到您的邮箱，10 分钟内有效。您也可以使用恢复代码。",
     "emailCodeNotSent": "无法向您发送代码。请等待一分钟后发送新代码，或使用恢复代码。",
-    "sendNewCode": "发送新代码"
+    "sendNewCode": "发送新代码",
+    "ipNotAllowed": "此工作区只能从已批准的 IP 地址打开。请从已批准的网络连接，或联系工作区所有者。",
+    "whatsappCodeSent": "我们已将 6 位代码发送到您的 WhatsApp，10 分钟内有效。您也可以使用恢复代码。",
+    "codeNotDelivered": "代码未送达。请使用恢复代码，或在一分钟后重试。"
   },
   "Sidebar": {
     "availability": {
@@ -2731,17 +2734,47 @@
         "failed": "无法保存。请重试。",
         "methodApp": "身份验证器应用",
         "methodEmail": "邮件验证码",
-        "methodNone": "未设置"
+        "methodNone": "未设置",
+        "badgeWhatsApp": "WhatsApp",
+        "appOnlyNoCodes": "仅限身份验证器应用（不允许邮件或 WhatsApp 代码）"
       },
       "emailCode": {
         "send": "通过邮件发送代码",
         "sent": "我们已将代码发送到您的邮箱，10 分钟内有效。",
-        "failed": "无法发送代码。请等待一分钟后重试。"
+        "failed": "无法发送代码。请等待一分钟后重试。",
+        "whatsappSend": "通过 WhatsApp 发送代码",
+        "whatsappSent": "我们已将代码发送到您的 WhatsApp，10 分钟内有效。",
+        "whatsappFailed": "代码未送达。请使用恢复代码，或在一分钟后重试。",
+        "limited": "未发送验证码：已达到验证码上限。请使用恢复码，或稍后再试。"
       },
       "twoStepDue": {
         "banner": "您的工作区要求两步登录。请在 {date} 之前完成设置，届时您将被退出登录。",
         "setUp": "去设置",
         "later": "稍后"
+      },
+      "ipAllowlist": {
+        "title": "允许的 IP 地址",
+        "description": "只能从这些地址打开此工作区。更改会在一分钟内对所有人生效，其他位置的人员会被退出登录。家庭和移动网络的地址经常变化，请使用办公室的固定地址。",
+        "readOnly": "只有所有者可以更改此设置。",
+        "currentIp": "您当前的地址",
+        "currentIpHint": "添加前，请确认它与办公室的公网地址一致。",
+        "currentIpUnknown": "未知",
+        "enabled": "仅允许从这些地址登录",
+        "address": "IP 地址或范围",
+        "label": "名称（可选）",
+        "add": "添加",
+        "addCurrent": "添加我当前的地址",
+        "remove": "移除 {address}",
+        "count": "{count} / {max}",
+        "apiKeys": "同时应用于 API 密钥",
+        "apiKeysHint": "使用 API 密钥的 Zapier、Make、n8n 和网站插件将停止工作，除非它们的服务器在列表中。",
+        "save": "保存",
+        "saved": "已保存。",
+        "failed": "无法保存，请重试。",
+        "invalidRange": "这不是有效的 IP 地址或范围。",
+        "listEmpty": "开启前请至少添加一个地址。",
+        "ipUnknown": "我们无法识别您的地址，因此无法从此处开启列表。",
+        "currentIpExcluded": "请先添加您当前的地址，否则您自己也会无法访问。"
       }
     },
     "browserNotifications": {
@@ -3683,7 +3716,8 @@
     "settings": "工作区设置",
     "deviceApprovalRequired": "此工作区需要批准新设备。请打开我们发送到您邮箱的链接，然后重试。如果没有收到邮件，请在此设备上退出并重新登录。",
     "mfaEnrollmentRequired": "此工作区要求两步登录。请先完成设置，然后再切换。",
-    "setUpTwoStep": "去设置"
+    "setUpTwoStep": "去设置",
+    "ipNotAllowed": "此工作区只能从已批准的 IP 地址打开。请从已批准的网络连接，或联系工作区所有者。"
   },
   "WorkspaceLink": {
     "checking": "正在打开您的工作区…",
@@ -3953,6 +3987,23 @@
     "signOut": "退出登录",
     "signOutAll": "退出所有设备",
     "continue": "继续",
-    "backToSettings": "返回设置"
+    "backToSettings": "返回设置",
+    "whatsapp": {
+      "status": "已启用（WhatsApp 代码）",
+      "setUp": "通过 WhatsApp 接收代码",
+      "ending": "代码将发送到您尾号为 {digits} 的号码。",
+      "askOwner": "请让工作区所有者在“设置 > 团队”中添加您的电话号码。",
+      "confirmNew": "确认您的新号码",
+      "code": "WhatsApp 收到的六位代码",
+      "codeOrRecovery": "WhatsApp 代码或恢复代码",
+      "send": "通过 WhatsApp 发送代码",
+      "sent": "我们已将 6 位代码发送到您的 WhatsApp，10 分钟内有效。",
+      "notSent": "代码未送达。请在一分钟后重试，或使用其他方式。",
+      "errors": {
+        "login_phone_missing": "请先让工作区所有者添加您的电话号码。",
+        "login_phone_changed": "您的电话号码在此期间已更改。请重新开始。",
+        "whatsapp_unavailable": "WhatsApp 代码目前不可用。请使用其他方式。"
+      }
+    }
   }
 }

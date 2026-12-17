@@ -16,14 +16,28 @@ the order webhooks, adds the WhatsApp box to the checkout, and sends signed cart
    does not count): the shop's server posts a snapshot to
    `/api/integrations/woocommerce/cart/<store id>`, signed as `base64(HMAC-SHA256("bodhinox-cart-v1\n" + body, secret))` in
    `X-Bodhinox-Signature`. A changed cart posts again; a corrected phone number starts a new cart.
-3. The box is unticked or the cart is emptied: it posts `emptied`, which stops the reminder. Action Scheduler sends it
+3. The box is unticked or the cart is emptied: it posts `emptied`, which stops the reminder and ends the marketing consent
+   of this cart (Bodhinox cannot tell the two apart, so both count as a no). Action Scheduler sends it
    again and checks the answer (five tries), and Bodhinox remembers the stop, so a snapshot that arrives later starts nothing.
-4. An order is placed: it posts `ordered`, with the same five tries, which stops the cart's reminders. The order carries
+4. An order is placed: it posts `ordered`, with the same five tries, which stops the cart's reminders and leaves its consent. The order carries
    `bodhinox_cart_token` and `bodhinox_whatsapp_optin`, and WooCommerce's order webhook brings both to us, which stops them
    too. WooCommerce disables a webhook after repeated failed deliveries; saving the plugin's settings switches it on again.
 5. The link in a reminder (`/?bodhinox_cart=<token>`) puts the products back, with the same token. It fills in no phone, name or address.
 
-Limits: five carts per shopper session and 60 snapshots an hour per address (filter `bodhinox_connect_snapshots_per_hour`,
+## How a cash on delivery answer travels
+
+Bodhinox posts the buyer's answer to `<store address>/?rest_route=/bodhinox/v1/cod-answer`, signed as
+`base64(HMAC-SHA256("bodhinox-cod-v1\n" + body, secret))` in `X-Bodhinox-Signature` and refused when it is over an hour old. The
+plugin adds an order note and, for a cancel, sets the status chosen in Bodhinox. Bodhinox tries for about 7.5 hours, so the
+message carries `answered_at`: the status changes only on a pending, on-hold or processing order that was not modified after
+the answer. Otherwise only the note is added, the reply says `status_kept` and the order's history in Bodhinox tells staff to
+check the order. Without `answered_at` no status is changed. The order's meta `_bodhinox_cod_answer` (with
+`_bodhinox_cod_status_kept`) keeps the result, so the same answer twice changes nothing and gets the same reply. After the last
+try the order's history in Bodhinox says why it failed and staff update the shop by hand.
+
+## Limits
+
+Five carts per shopper session and 60 snapshots an hour per address (filter `bodhinox_connect_snapshots_per_hour`,
 for a shop behind a proxy that hides the shoppers' addresses). Bodhinox keeps one series per customer: a newer cart replaces
 the older one, and from the fourth cart in 24 hours no reminder is sent. Without a country from the checkout page only a
 number in international form is used; the shop's country is never assumed unless it sells to one country.
@@ -47,7 +61,7 @@ with the **classic** checkout (`[woocommerce_checkout]`) and once with the **blo
       `bodhinox_cart_token` and `bodhinox_whatsapp_optin` in `meta_data`, and the event ends as "completed the order".
       Also with cash on delivery, and after a payment that failed first. (Block checkout: this also proves the hook
       `woocommerce_store_api_checkout_order_processed` and the reading of the box; not yet confirmed on a live site.)
-- [ ] **Must pass:** without the tick nothing is sent. Tick, then untick: the event ends as "no marketing consent" or "emptied the cart".
+- [ ] **Must pass:** without the tick nothing is sent. Tick, then untick: the event ends as "emptied the cart".
 - [ ] **Must pass:** disable both order webhooks, tick, place an order: the event still ends as "completed the order". Save the
       plugin's settings: both webhooks are active again.
 - [ ] Untick and leave the page at once: the event still ends.
@@ -59,6 +73,23 @@ with the **classic** checkout (`[woocommerce_checkout]`) and once with the **blo
 - [ ] The link in the reminder opens the checkout with the same products, in another browser too. An order from there stops reminders 2 and 3.
 - [ ] The shop address saved in Bodhinox has the same host as the site (with or without `www`), or snapshots are refused
       with `recovery_url_invalid`.
+- [ ] A cart reminder still arrives after updating the plugin from 1.0.0 to 1.1.0 (the signing code moved).
+
+Cash on delivery, before `WOOCOMMERCE_COD_CONFIRM_ENABLED` is turned on for customers (its template approved, the store's switch on):
+
+- [ ] **Must pass:** a cash on delivery order from the classic **and** the block checkout reaches "processing", and one question
+      arrives on WhatsApp. (A shop that puts these orders on hold is never asked.)
+- [ ] **Must pass:** Confirm adds one order note and changes no status.
+- [ ] **Must pass:** Cancel with each choice (note only, on hold, cancelled): one note, and that status.
+- [ ] **Must pass:** with the plugin off, Cancel on WhatsApp; change the order in the shop (status or address), switch the plugin
+      on and wait for the next try: one note, the order keeps its status, and its history in Bodhinox says so.
+- [ ] The same answer sent twice (run the job again): no second note and no second status change.
+- [ ] A wrong secret in the plugin: the order is untouched, and after the last try the history in Bodhinox says the store refused it.
+- [ ] Cancel on an order already completed in the shop (before Bodhinox hears of it): a note only, the status stays.
+- [ ] A shop with a security plugin (Wordfence or similar): the answer is still saved. If it is blocked, allow the route above.
+
+Last:
+
 - [ ] Delete the plugin: the webhooks and the `bodhinox_connect*` options are gone.
 
 ## WordPress.org (optional, owner)

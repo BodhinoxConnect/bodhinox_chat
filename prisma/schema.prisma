@@ -492,6 +492,23 @@ model broadcast_failed_tags {
   @@index([account_id, broadcast_id], map: "broadcast_failed_tags_broadcast_idx")
 }
 
+/// 20270222500000: the message versions of an A/B campaign (position 0 = A, 1 = B). No rows for a campaign without a test.
+/// Goes with the campaign (cascade). Written by the worker only. Its foreign keys and checks are owned by the SQL.
+model broadcast_variants {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  broadcast_id String @db.Uuid
+  position Int @db.SmallInt
+  template_name String
+  template_language String @default("en_US")
+  template_variables Json @db.JsonB @default(dbgenerated("'{}'::jsonb"))
+  header_media_url String?
+  click_tracked Boolean @default(false)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, broadcast_id, position])
+  @@unique([account_id, broadcast_id, id])
+}
+
 model broadcast_recipients {
   id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
   broadcast_id String @db.Uuid
@@ -514,6 +531,8 @@ model broadcast_recipients {
   conversation_id String? @db.Uuid
   /// 20270128120000: Meta's numeric error code for a failed send (131049 and 131026 are final).
   error_code Int?
+  /// 20270222500020: the A/B version (broadcast_variants) this person gets; set at creation, never reassigned. NULL without a test.
+  variant_id String? @db.Uuid
   @@unique([account_id, id])
 }
 
@@ -1016,6 +1035,8 @@ model auth_sessions {
   device_id String? @db.Uuid
   /// v1.4-q: may only set up two-step login. Ignored while MFA_TEAM_ENFORCEMENT_ENABLED is off.
   enrollment_only Boolean @default(false)
+  /// v1.4-r: when a second step last confirmed setting a login phone on this session (member-phones.ts).
+  login_phones_confirmed_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
 }
 
@@ -1070,6 +1091,9 @@ model auth_mfa_factors {
   kind String @default("totp")
   pending_secret_encrypted String?
   pending_created_at DateTime? @db.Timestamptz(6)
+  /// v1.4-r: the confirmed number of a 'whatsapp' factor, and the workspace it was confirmed through.
+  whatsapp_phone String?
+  whatsapp_account_id String? @db.Uuid
 }
 
 model jobs {
@@ -1607,6 +1631,8 @@ model woocommerce_stores {
   consent_meta_key String?
   connected_at DateTime @db.Timestamptz(6) @default(now())
   created_at DateTime @db.Timestamptz(6) @default(now())
+  cod_confirm_enabled Boolean @default(false)
+  cod_declined_status String?
   @@unique([account_id, store_url])
   @@unique([account_id, id])
 }
@@ -4973,6 +4999,13 @@ model shop_marketing_settings {
   browse_reminder_delay_minutes Int @default(120)
   browse_reminder_template_name String?
   browse_reminder_language String?
+  winback_enabled Boolean @default(false)
+  winback_after_days Int @default(60)
+  winback_template_name String?
+  winback_language String?
+  winback_coupon_bps Int?
+  winback_coupon_hours Int?
+  external_reorder_after_days Int?
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 }
@@ -5774,6 +5807,16 @@ model account_security_settings {
   mfa_allow_email Boolean @default(true)
 }
 
+/// v1.4-s: the addresses a workspace's members may sign in from, written by its owner. entries: [{ range, label }].
+model account_ip_allowlist {
+  account_id String @db.Uuid @id
+  enabled Boolean @default(false)
+  apply_to_api_keys Boolean @default(false)
+  entries Json @default("[]")
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_by String? @db.Uuid
+}
+
 /// v1.4-q: one emailed sign-in code (keyed hash). Identity service only.
 model auth_mfa_challenges {
   id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
@@ -5783,9 +5826,25 @@ model auth_mfa_challenges {
   attempts Int @default(0)
   expires_at DateTime @db.Timestamptz(6)
   consumed_at DateTime? @db.Timestamptz(6)
+  /// v1.4-r: keyed hash of the number a WhatsApp code went to.
+  target_hash String?
+  /// NULL while a WhatsApp code is being sent.
+  delivery_unclear Boolean? @default(false)
   created_at DateTime @default(now()) @db.Timestamptz(6)
   @@index([user_id, created_at(sort: Desc)], map: "auth_mfa_challenges_user_idx")
   @@index([expires_at], map: "auth_mfa_challenges_expires_idx")
+}
+
+/// v1.4-r: the login phone an owner or admin allows a member. Identity service only.
+model auth_member_phones {
+  account_id String @db.Uuid
+  user_id String @db.Uuid
+  phone String
+  verified_at DateTime? @db.Timestamptz(6)
+  set_by String? @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@id([account_id, user_id])
 }
 
 /// v1.4-b: one row per one-off marketing nudge to a contact. subject_key holds an id owned by one contact (the unique key has no contact_id).
@@ -5800,6 +5859,7 @@ model contact_nudges {
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
   settled_at DateTime? @db.Timestamptz(6)
+  coupon_code String?
   @@unique([account_id, id])
   @@unique([account_id, kind, subject_key])
   @@index([account_id, contact_id, kind, created_at(sort: Desc)], map: "contact_nudges_contact_idx")

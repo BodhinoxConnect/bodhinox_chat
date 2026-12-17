@@ -313,6 +313,26 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('browse reminders on Postgre
       expect(await run(opted.contactId)).toBe('sent');
     });
 
+    it('takes the newest answer: a later no of an order or the store ends an older yes, and a yes to the store is not enough', async () => {
+      const order = (contactId: string, yes: boolean, days: number) => q(`INSERT INTO orders(account_id,source,contact_id,currency,subtotal_minor,status,marketing_opt_in,created_at)
+        VALUES($1,'storefront',$2,'INR',100,'new',$3,now() - make_interval(days => $4))`, [account, contactId, yes, days]);
+      const store = (contactId: string, yes: boolean, days: number) => q(`INSERT INTO commerce_events(account_id,source,event,dedupe_key,contact_id,marketing_consent,payload)
+        VALUES($1,'woocommerce','order_fulfilled',$2,$3,$4,$5)`,
+        [account, randomUUID(), contactId, yes, { order_created_at: new Date(Date.now() - days * 86_400_000).toISOString() }]);
+      const orderNo = await viewer({ optedIn: false }), storeNo = await viewer({ optedIn: false }), storeYes = await viewer({ optedIn: false });
+      await order(orderNo.contactId, true, 40);
+      await order(orderNo.contactId, false, 30);
+      await order(storeNo.contactId, true, 40);
+      await store(storeNo.contactId, false, 30);
+      await store(storeYes.contactId, true, 30);
+      for (const b of [orderNo, storeNo, storeYes]) expect(await run(b.contactId)).toBe('no_marketing_consent');
+      const yesAgain = await viewer({ optedIn: false });
+      await order(yesAgain.contactId, false, 40);
+      await order(yesAgain.contactId, true, 30);
+      expect(await run(yesAgain.contactId)).toBe('sent');
+      expect(sent()).toBe(1);
+    });
+
     it('never repeats an unclear send by itself; an admin\'s "Send again" runs it once more', async () => {
       const b = await viewer();
       sends.template.mockRejectedValueOnce(new Error('socket hang up'));

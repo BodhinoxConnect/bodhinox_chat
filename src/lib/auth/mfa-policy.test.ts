@@ -17,6 +17,8 @@ describe('the workspace rule for two-step login (v1.4-q)', () => {
     ['no grace stored', { from: null }, { enrollmentOnly: true, dueAt: null }],
     ['authenticator', { method: 'totp' as const }, { satisfied: true, enrollmentOnly: false, dueAt: null }],
     ['authenticator, app only', { method: 'totp' as const, allowEmail: false }, { satisfied: true, enrollmentOnly: false }],
+    ['codes on WhatsApp', { method: 'whatsapp' as const }, { satisfied: true, enrollmentOnly: false, dueAt: null }],
+    ['codes on WhatsApp, app only', { method: 'whatsapp' as const, allowEmail: false }, { satisfied: false, enrollmentOnly: true }],
     ['email codes', { method: 'email' as const }, { satisfied: true, enrollmentOnly: false, dueAt: null }],
     ['email codes, app only', { method: 'email' as const, allowEmail: false }, { satisfied: false, enrollmentOnly: true }],
     ['email codes, app only, in the grace', { method: 'email' as const, allowEmail: false, from: later }, { enrollmentOnly: false, dueAt: later }],

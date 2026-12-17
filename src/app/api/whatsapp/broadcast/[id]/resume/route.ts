@@ -9,7 +9,8 @@ import { randomUUID } from 'node:crypto'
 import { unpauseBroadcast } from '@/lib/broadcasts/pause'
 import { releaseAwaitingCampaignNow } from '@/lib/broadcasts/awaiting-template'
 import { templateApprovalAutosendEnabled } from '@/lib/broadcasts/template-autosend-flag'
-import type { TenantContext } from '@/lib/db/tenant'
+import { versionTemplateUnavailable } from '@/lib/broadcasts/ab-variants'
+import { withTenant, type TenantContext } from '@/lib/db/tenant'
 import { requirePlanFeature } from '@/lib/billing/feature-gate'
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body'
 import { RETRYABLE_RECIPIENT_FILTER, templateUnavailable } from '@/lib/whatsapp/send-refusal-codes'
@@ -48,7 +49,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // Meta refuses every send of a paused, disabled or rejected template: say so instead of resuming
     // into an immediate pause.
     if (!instagram && typeof data.template_name === 'string' &&
-      templateUnavailable((await resolveTemplateRow(db, accountId, data.template_name, data.template_language as string | null)).row))
+      (templateUnavailable((await resolveTemplateRow(db, accountId, data.template_name, data.template_language as string | null)).row) ||
+        // An A/B campaign needs every version's template.
+        await withTenant({ accountId, userId, role }, (tx) => versionTemplateUnavailable(tx, accountId, id))))
       return NextResponse.json({ error: 'This campaign\'s template is paused, disabled or rejected in Meta. Resume once Meta approves it again, or duplicate the campaign with an approved template.', code: 'template_unavailable' }, { status: 409 })
     const headerMediaUrl = !instagram && typeof body.headerMediaUrl === 'string' ? body.headerMediaUrl.trim() : undefined
     if (headerMediaUrl && headerMediaUrl.length > 2048) return NextResponse.json({ error: 'Invalid media URL' }, { status: 400 })

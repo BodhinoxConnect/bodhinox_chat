@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { authFetch } from '@/lib/auth/client';
 import type { MemberMfa, MfaMethod, MfaRule, SavedMfaRule } from '@/lib/auth/mfa-policy';
+import { whatsappCodesUiEnabled } from '@/lib/auth/mfa-whatsapp-config';
 import { useFormatter } from '@/lib/format/use-formatter';
 import { cn } from '@/lib/utils';
 import { EmailCodeButton } from './email-code-button';
@@ -21,7 +22,7 @@ import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsRow } from
 
 type State = SavedMfaRule & { emailAvailable: boolean; ownerMethod: MfaMethod | null; members: MemberMfa[] };
 const URL = '/api/account/security/mfa';
-const METHOD_LABEL = { totp: 'methodApp', email: 'methodEmail' } as const;
+const METHOD_LABEL = { totp: 'methodApp', email: 'methodEmail', whatsapp: 'badgeWhatsApp' } as const;
 
 export function TeamTwoStepCard({ canEdit }: { canEdit: boolean }) {
   const t = useTranslations('Settings.security.teamTwoStep');
@@ -82,7 +83,7 @@ export function TeamTwoStepCard({ canEdit }: { canEdit: boolean }) {
         <Switch id="require-two-step" checked={requireMfa} disabled={!canEdit || saving}
           onCheckedChange={(next) => void save({ requireMfa: next, allowEmail })} />
       </SettingsRow>
-      <SettingsRow label={t('appOnly')} hint={t('appOnlyHint')} htmlFor="two-step-app-only">
+      <SettingsRow label={t(whatsappCodesUiEnabled() ? 'appOnlyNoCodes' : 'appOnly')} hint={t('appOnlyHint')} htmlFor="two-step-app-only">
         <Switch id="two-step-app-only" checked={!allowEmail} disabled={!canEdit || saving}
           onCheckedChange={(next) => void save({ requireMfa, allowEmail: !next })} />
       </SettingsRow>

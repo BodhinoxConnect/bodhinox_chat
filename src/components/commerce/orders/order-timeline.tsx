@@ -18,6 +18,8 @@ const KNOWN_EVENTS = new Set([
   "free_order",
   // The customer answered the COD confirmation buttons on WhatsApp (a "no" does not cancel the order).
   "cod_customer_confirmed", "cod_customer_declined",
+  // v1.4-d: that answer written to the WooCommerce order (its status may have been kept), or why it could not be.
+  "store_answer_saved", "store_answer_failed",
   // A team member created the order by hand (Sales → Orders → New order).
   "manual_created", "buyer_tax_updated",
   // A team member edited the order's lines before dispatch (Store Phase 5).
@@ -69,6 +71,7 @@ export function OrderTimelinePanel({ timeline }: { timeline: OrderTimeline | nul
                     ? t("statusChanged", { from: status(e.from_status), to: status(e.to_status) })
                     : KNOWN_EVENTS.has(e.kind) ? t(`events.${e.kind}`) : t("events.other", { kind: e.kind })}
                   {e.kind === "shipment_correction_accepted" && e.detail && tTracking.has(e.detail) ? ` · ${tTracking(e.detail)}` : null}
+                  {(e.kind === "store_answer_failed" || e.kind === "store_answer_saved") && e.detail && t.has(`storeAnswerReasons.${e.detail}`) ? ` · ${t(`storeAnswerReasons.${e.detail}`)}` : null}
                 </div>
                 <div className="text-xs text-muted-foreground">
                   {format.dateTime(new Date(e.created_at), { dateStyle: "medium", timeStyle: "short" })}

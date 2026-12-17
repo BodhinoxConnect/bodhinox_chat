@@ -5,6 +5,7 @@ import { minimiseCommercePayload, recordCommerceEvent } from '@/lib/commerce/eve
 import { claimWebhookReceipt, markWebhookReceiptProcessed, receiptDedupeKey } from '@/lib/commerce/webhook-receipts';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { earliestStoreTime } from '../store-date';
 import { isFreshCart, parseWooCart, pinnedRecoveryUrl, wooCartDedupeKey, wooCartEventInput, wooCartStopReason, type WooCartMessage } from './cart';
 import { WOO_CART_SIGNATURE_PREFIX } from './cart-config';
 import type { WooWebhookResult } from './process';
@@ -98,6 +99,12 @@ export async function processWooCart(input: { storeId: string; rawBody: string; 
           await tx.$executeRaw`UPDATE commerce_events SET status='skipped',reason=${stopReason}
             WHERE id=${known.id}::uuid AND account_id=${accountId}::uuid AND status='scheduled' AND reason IS NULL`;
           await stopFollowupsTx(tx, accountId, [known.id], stopReason!);
+          // The yes of this cart is over for every marketing message. The plugin reports an unticked box as 'emptied', the same
+          // as an emptied cart, so both end it, from the moment the message came. An order ('ordered') leaves the yes alone.
+          const endedAt = type === 'emptied' ? new Date() : type === 'cart' && !cart.consent ? new Date(sentAt * 1000) : null;
+          if (endedAt) await tx.$executeRaw`UPDATE commerce_events SET marketing_consent=false,
+              payload=payload || jsonb_build_object('consent_at', ${earliestStoreTime(endedAt)}::text)
+            WHERE id=${known.id}::uuid AND account_id=${accountId}::uuid AND marketing_consent`;
         }
         // Kept longer than a snapshot stays fresh. A missing phone is no withdrawal, so it is not remembered.
         if (stopReason !== 'no_phone') {
@@ -117,6 +124,7 @@ export async function processWooCart(input: { storeId: string; rawBody: string; 
           // Only an event still waiting takes the newer cart, and never an older snapshot that arrives late.
           if (result.duplicate) {
             await tx.$executeRaw`UPDATE commerce_events SET payload=${JSON.stringify(minimiseCommercePayload(event.payload, event.name))}::jsonb
+                || jsonb_build_object('consent_at', payload->'consent_at')
               WHERE id=${result.eventId}::uuid AND account_id=${accountId}::uuid AND status='scheduled' AND reason IS NULL
                 AND COALESCE((payload->>'cart_seen_at')::bigint,0) <= ${sentAt}`;
           }

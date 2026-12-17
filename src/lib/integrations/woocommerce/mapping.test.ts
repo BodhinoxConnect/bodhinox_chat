@@ -116,6 +116,11 @@ describe('wooEventPayload', () => {
       order_id: '1001', order_number: '1001', order_status: 'processing', item_count: 3, store_url: 'https://shop.example.com',
       currency: 'INR', total_minor: 149950, payment_method: 'UPI', payment_url: 'https://shop.example.com/checkout/order-pay/1001',
     });
+    // The order's own time, in UTC whatever the server's zone; never later than now.
+    const at = (date_created_gmt: string) => wooEventPayload(parseWooOrder(orderBody({ date_created_gmt }))!, 'x').order_created_at;
+    expect(at('2026-11-02T09:59:00')).toBe('2026-11-02T09:59:00.000Z');
+    expect(at('garbage')).toBeUndefined();
+    expect(Date.parse(String(at('2999-01-01T00:00:00')))).toBeLessThanOrEqual(Date.now());
     expect(wooEventPayload(parseWooOrder(orderBody({ currency: 'JPY', total: '1000.00' }))!, 'x').total_minor).toBe(1000);
     expect(wooEventPayload(parseWooOrder(orderBody({ total: '1.999' }))!, 'x').total_minor).toBeUndefined();
     expect(wooEventPayload(parseWooOrder(orderBody({ currency: '' }))!, 'x').currency).toBeUndefined();
@@ -149,7 +154,8 @@ describe('buildWooCommerceInputs', () => {
     const build = (meta_data: unknown, pluginMeta: boolean | undefined, consentMetaKey: string | null = null) => buildWooCommerceInputs({
       accountId: ACCOUNT, storeId: STORE, storeUrl: 'https://s.example', consentMetaKey, topic: 'order.updated', order: parseWooOrder(orderBody({ meta_data }))!, pluginMeta })[0];
     expect(build(meta(token, 'yes'), true)).toMatchObject({ marketingConsent: true, payload: { checkout_token: token } });
-    expect(build(meta(token, 'no'), true).marketingConsent).toBe(false);
+    expect(build(meta(token, 'no'), true)).toMatchObject({ marketingConsent: false, marketingDeclined: true });
+    expect(build([], true)).toMatchObject({ marketingConsent: null, marketingDeclined: false });
     expect(build(meta(token, 'yes'), true, '_wa').marketingConsent).toBe(false);
     for (const bad of ['short', 5, null, 'x y'.repeat(8)]) expect(build(meta(bad, 'yes'), true).payload).not.toHaveProperty('checkout_token');
     // Off: the same output as an order without the plugin.

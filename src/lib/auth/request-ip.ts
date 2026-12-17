@@ -39,7 +39,7 @@ export function requestIp(source: Request | Headers): string | null {
 }
 
 /** An IPv6 subscriber holds a whole /64, so limits count that network as one caller. */
-function limitNetwork(ip: string): string {
+export function limitNetwork(ip: string): string {
   if (isIP(ip) !== 6) return ip;
   const [head, tail] = canonicalIpv6(ip).split('::');
   const left = head ? head.split(':') : [], right = tail ? tail.split(':') : [];

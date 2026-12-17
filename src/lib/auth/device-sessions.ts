@@ -68,7 +68,7 @@ export interface MemberSession extends DeviceInfo {
 }
 type ActingMember = Pick<AuthContext, 'userId' | 'accountId' | 'role'>;
 /** Roles strictly below the caller's: an admin never sees, or learns about, an owner's or another admin's session. */
-const rolesBelow = (role: AccountRole): string[] => ACCOUNT_ROLES.slice(0, ACCOUNT_ROLES.indexOf(role));
+export const rolesBelow = (role: AccountRole): string[] => ACCOUNT_ROLES.slice(0, ACCOUNT_ROLES.indexOf(role));
 
 /** Open sessions of lower-role members that are in the caller's workspace now (v1.4-p). */
 export async function listMemberSessions(context: ActingMember): Promise<MemberSession[]> {

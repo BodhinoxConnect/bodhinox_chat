@@ -50,7 +50,10 @@
     "deviceApprovalRequired": "Este espaço de trabalho aprova novos dispositivos. Abra o link que enviamos por e-mail e entre novamente aqui. O link funciona por 10 minutos.",
     "emailCodeSent": "Enviamos um código de seis dígitos por e-mail. Ele funciona por 10 minutos. Você também pode usar um código de recuperação.",
     "emailCodeNotSent": "Não foi possível enviar um código. Espere um minuto e peça outro, ou use um código de recuperação.",
-    "sendNewCode": "Enviar um novo código"
+    "sendNewCode": "Enviar um novo código",
+    "ipNotAllowed": "Este espaço de trabalho só pode ser aberto a partir de endereços IP aprovados. Conecte-se a partir de uma rede aprovada ou fale com o proprietário do espaço de trabalho.",
+    "whatsappCodeSent": "Enviamos um código de 6 dígitos para o seu WhatsApp. Ele funciona por 10 minutos. Você também pode usar um código de recuperação.",
+    "codeNotDelivered": "O código não foi entregue. Use um código de recuperação ou tente novamente em um minuto."
   },
   "Sidebar": {
     "availability": {
@@ -2829,6 +2832,8 @@
         "template": "Modelo",
         "audience": "Público",
         "personalize": "Personalizar",
+        "templateB": "Modelo B",
+        "personalizeB": "Personalizar B",
         "send": "Enviar"
       },
       "toastGiveName": "Dê um nome ao disparo antes de salvar um rascunho.",
@@ -5667,6 +5672,27 @@
         "badgeNone": "Sem canais",
         "webchat": "Chat do site",
         "webchatAll": "Todos os chats do site"
+      },
+      "loginPhone": {
+        "menu": "Telefone de login",
+        "title": "Telefone de login de {name}",
+        "description": "Permite que {name} receba códigos de login pelo WhatsApp. Nada muda até que a própria pessoa confirme o número.",
+        "phone": "Número de telefone",
+        "hint": "Inclua o código do país, por exemplo +91…",
+        "codeCovers": "Um código vale para os telefones de login de outros membros que você definir nos próximos 5 minutos. Deixe o código vazio para eles.",
+        "status": "Status",
+        "status_none": "Não definido",
+        "status_pending": "Aguardando a confirmação de {name}",
+        "status_confirmed": "Confirmado",
+        "save": "Salvar",
+        "cancel": "Cancelar",
+        "remove": "Remover",
+        "removeTitle": "Remover o telefone de login de {name}?",
+        "removeBody": "{name} não poderá mais escolher códigos de login neste número.",
+        "removeInUse": "Os códigos para este número param imediatamente. {name} precisará de um código de recuperação para entrar.",
+        "savedToast": "Telefone de login salvo para {name}",
+        "removedToast": "Telefone de login removido para {name}",
+        "loadFailed": "Não foi possível carregar o telefone de login. Feche e tente novamente."
       }
     },
     "invite": {
@@ -6281,17 +6307,47 @@
         "failed": "Não foi possível salvar. Tente novamente.",
         "methodApp": "App autenticador",
         "methodEmail": "Códigos por e-mail",
-        "methodNone": "Não configurado"
+        "methodNone": "Não configurado",
+        "badgeWhatsApp": "WhatsApp",
+        "appOnlyNoCodes": "Somente app autenticador (sem códigos por e-mail ou WhatsApp)"
       },
       "emailCode": {
         "send": "Enviar um código por e-mail",
         "sent": "Enviamos um código por e-mail. Ele funciona por 10 minutos.",
-        "failed": "Não foi possível enviar o código. Espere um minuto e tente novamente."
+        "failed": "Não foi possível enviar o código. Espere um minuto e tente novamente.",
+        "whatsappSend": "Enviar um código pelo WhatsApp",
+        "whatsappSent": "Enviamos um código para o seu WhatsApp. Ele funciona por 10 minutos.",
+        "whatsappFailed": "O código não foi entregue. Use um código de recuperação ou tente novamente em um minuto.",
+        "limited": "Nenhum código foi enviado: o limite de códigos foi atingido. Use um código de recuperação ou tente mais tarde."
       },
       "twoStepDue": {
         "banner": "Seu espaço de trabalho exige o login em duas etapas. Configure-o até {date}. Nesse dia sua sessão será encerrada.",
         "setUp": "Configurar",
         "later": "Mais tarde"
+      },
+      "ipAllowlist": {
+        "title": "Endereços IP permitidos",
+        "description": "Só é possível abrir este espaço de trabalho a partir destes endereços. As mudanças chegam a todos em um minuto, e quem estiver em outro lugar é desconectado. Endereços de casa e de celular mudam com frequência, então use o endereço fixo do seu escritório.",
+        "readOnly": "Só o proprietário pode mudar isso.",
+        "currentIp": "Seu endereço agora",
+        "currentIpHint": "Confira se ele é igual ao endereço público do seu escritório antes de adicioná-lo.",
+        "currentIpUnknown": "Desconhecido",
+        "enabled": "Permitir entrada somente a partir destes endereços",
+        "address": "Endereço IP ou intervalo",
+        "label": "Nome (opcional)",
+        "add": "Adicionar",
+        "addCurrent": "Adicionar meu endereço atual",
+        "remove": "Remover {address}",
+        "count": "{count} de {max}",
+        "apiKeys": "Aplicar também às chaves de API",
+        "apiKeysHint": "Zapier, Make, n8n e plugins de site que usam uma chave de API param de funcionar se os servidores deles não estiverem na lista.",
+        "save": "Salvar",
+        "saved": "Salvo.",
+        "failed": "Não foi possível salvar. Tente novamente.",
+        "invalidRange": "Este não é um endereço IP ou intervalo válido.",
+        "listEmpty": "Adicione pelo menos um endereço antes de ativar.",
+        "ipUnknown": "Não conseguimos ver o seu endereço, então a lista não pode ser ativada daqui.",
+        "currentIpExcluded": "Adicione primeiro o seu endereço atual, ou você ficaria sem acesso."
       }
     },
     "browserNotifications": {
@@ -7584,13 +7640,15 @@
         "last_workspace": "Este é seu único espaço de trabalho. Exclua sua conta em vez disso.",
         "mfa_required": "Digite seu código do autenticador ou de recuperação.",
         "mfa_invalid": "Esse código não é válido ou já foi usado.",
+        "code_limit": "Nenhum código foi enviado: o limite de códigos foi atingido. Use um código de recuperação ou tente mais tarde.",
         "current_password_invalid": "Sua senha atual está incorreta.",
         "google_reauth_required": "Entre com o Google novamente para confirmar que é você e tente outra vez em poucos minutos.",
         "owns_shared_workspace": "Primeiro transfira a propriedade dos espaços de trabalho que você compartilha com outras pessoas ou remova os membros deles.",
         "active_subscription": "Primeiro solicite a exclusão do seu espaço de trabalho com plano pago; isso cancela o plano.",
         "invalid_slug": "Use de 3 a 32 letras minúsculas, números e hifens simples no nome do link.",
         "reserved_slug": "Esse nome de link é reservado. Escolha outro.",
-        "slug_taken": "Outro espaço de trabalho já usa esse nome de link."
+        "slug_taken": "Outro espaço de trabalho já usa esse nome de link.",
+        "phone_invalid": "Digite o número de telefone com o código do país, por exemplo +919876543210."
       },
       "export": {
         "title": "Exportar dados do espaço de trabalho",
@@ -11851,7 +11909,9 @@
           "cod_customer_confirmed": "O cliente confirmou o pedido com pagamento na entrega",
           "cod_customer_declined": "O cliente recusou o pedido com pagamento na entrega (não foi cancelado)",
           "buyer_tax_updated": "Os dados GST do comprador mudaram",
-          "order_edited": "Pedido editado"
+          "order_edited": "Pedido editado",
+          "store_answer_saved": "Resposta salva no WooCommerce",
+          "store_answer_failed": "Não foi possível salvar a resposta no WooCommerce. Atualize o pedido lá."
         },
         "documents": "Documentos",
         "documentKinds": {
@@ -11880,7 +11940,18 @@
           "failed": "Falhou",
           "outcome_unknown": "Precisa de verificação"
         },
-        "digitalNeedsTemplate": "Não enviado: falta um modelo"
+        "digitalNeedsTemplate": "Não enviado: falta um modelo",
+        "storeAnswerReasons": {
+          "store_unreachable": "não foi possível acessar a loja",
+          "store_redirected": "o endereço da loja redireciona para outro",
+          "signature_refused": "a loja recusou a assinatura",
+          "plugin_missing": "o plugin está ausente ou é antigo demais",
+          "order_not_found": "o pedido não foi encontrado na loja",
+          "store_blocked": "o endereço da loja não é permitido",
+          "store_bad_answer": "a loja deu uma resposta inesperada",
+          "store_disconnected": "a loja está desconectada",
+          "status_kept": "o pedido foi alterado na loja depois da resposta, por isso só foi adicionada uma nota e o status não mudou. Verifique lá."
+        }
       },
       "cod": {
         "badge": "Na entrega",
@@ -13395,6 +13466,39 @@
             "variables": "O modelo só pode usar '{{'1'}}', '{{'2'}}' e '{{'3'}}'.",
             "invalid": "Confira as configurações: a espera deve ser um número inteiro dentro do intervalo."
           }
+        },
+        "winback": {
+          "title": "Mensagens para reconquistar clientes",
+          "help": "Envie uma mensagem de marketing a um comprador que não faz pedidos há algum tempo.",
+          "enabled": "Enviar mensagens para reconquistar clientes",
+          "afterDays": "Dias após o último pedido (de {min} a {max})",
+          "template": "Modelo de marketing",
+          "noTemplate": "Sem modelo",
+          "templateNotUsable": "O WhatsApp não aprovou o modelo salvo, então nada é enviado.",
+          "addCoupon": "Adicionar um código de desconto de uso único",
+          "percent": "Desconto (%)",
+          "validHours": "Válido por (horas, de {min} a {max})",
+          "couponNote": "O código só funciona no checkout da sua loja Bodhinox. Enquanto houver um código, os compradores cujo último pedido foi na Shopify ou no WooCommerce são ignorados.",
+          "variablesHelp": "Variáveis do modelo: {name} nome do cliente, {link} link da sua loja, {code} código de desconto, {hours} horas de validade do código.",
+          "rules": "Enviada aos compradores que completaram essa espera nos últimos {window} dias, então clientes mais antigos não recebem nada quando você ativa. Só recebe quem aceitou marketing, no máximo uma a cada {cap} dias, e ninguém que já pediu de novo ou cuja conversa um agente assumiu.",
+          "segmentsOff": "Os compradores são encontrados pelos grupos de melhores clientes em Contatos > Segmentos. Eles estão desativados ou ainda não foram calculados, então nenhuma mensagem é enviada.",
+          "statsSent": "Últimos 30 dias: {count} enviados",
+          "statsNotSent": "{count} não enviados",
+          "statsReview": "{count} para revisar",
+          "reorderTitle": "Lembrete de recompra para pedidos da Shopify e do WooCommerce",
+          "reorderHelp": "Lembre um comprador de pedir de novo, contando do dia em que a loja marca o pedido como enviado ou concluído. Não é enviado se ele já pediu de novo ou não aceitou marketing.",
+          "reorderDays": "Dias após o envio (de {min} a {max}, vazio = desativado)",
+          "reorderNoTemplate": "Escolha um modelo de lembrete de recompra nos modelos de avisos de pedidos; sem isso, nada é enviado.",
+          "externalOrdersOff": "Os pedidos de lojas conectadas não são salvos neste espaço de trabalho, então nenhum lembrete é enviado.",
+          "save": "Salvar",
+          "saved": "Configurações de reconquista salvas",
+          "errors": {
+            "invalid": "Confira as configurações: todos os números devem estar dentro do intervalo.",
+            "template": "Escolha um modelo de marketing que exista neste espaço de trabalho.",
+            "templateNeedsCode": "Uma mensagem com código de desconto precisa de um modelo que use '{{'3'}}'; sem isso, o código não chegaria ao cliente.",
+            "templateHasCode": "Este modelo usa variáveis que sairiam vazias. Sem código, só pode usar '{{'1'}}' e '{{'2'}}'; com código, até '{{'4'}}'.",
+            "needsShop": "Um link da loja ou um código de desconto exige que sua loja Bodhinox esteja publicada e com o checkout ativado."
+          }
         }
       },
       "states": "Estados",
@@ -13667,6 +13771,7 @@
       },
       "abandonedCartHelp": "Um modelo de marketing aprovado, usado quando a janela de 24 horas do cliente se fechou. Variáveis: '{{'1'}}' nome do cliente, '{{'2'}}' link de compra. Sem modelo, o lembrete não é enviado fora da janela.",
       "codConfirmHelp": "Um modelo de utilidade aprovado que pede ao cliente para confirmar um pedido com pagamento na entrega. Variáveis: '{{'1'}}' nome do cliente, '{{'2'}}' número do pedido. Um modelo não pode levar os botões Sim e Cancelar, então o pedido fica aguardando e sua equipe faz o acompanhamento.",
+      "codConfirmWooHelp": "Um modelo de utilidade aprovado que pede ao cliente para confirmar um pedido com pagamento na entrega. Variáveis: '{{'1'}}' nome do cliente, '{{'2'}}' número do pedido. Pedidos do WooCommerce precisam de um modelo com exatamente dois botões de resposta rápida: o primeiro confirma e o segundo cancela. Sem eles, compradores sem um chat aberto não recebem a pergunta. Nos pedidos da sua loja Bodhinox, um toque em um botão do modelo só chega ao chat, então o pedido fica aguardando e sua equipe faz o acompanhamento.",
       "backInStockHelp": "Um modelo de marketing aprovado, usado quando a janela de 24 horas do cliente já fechou. Enviado apenas a quem pediu o aviso pelo WhatsApp. Variáveis: '{{'1'}}' nome do cliente, '{{'2'}}' produto, '{{'3'}}' link do produto. Sem um modelo, a mensagem não é enviada fora da janela e aguarda a próxima reposição.",
       "reviewRequestHelp": "Um modelo de marketing aprovado, usado quando a janela de 24 horas do cliente já fechou. Ele só pode pedir que o cliente responda com um número de 1 a 5, aceito por 7 dias. Variáveis: '{{'1'}}' nome do cliente, '{{'2'}}' produto, '{{'3'}}' número do pedido. Sem modelo, o pedido não é enviado fora da janela.",
       "digitalDeliveryHelp": "Um modelo de utilidade aprovado, usado quando a janela de 24 horas do cliente se fecha. Variáveis: '{{'1'}}' nome do cliente, '{{'2'}}' produto, '{{'3'}}' número do pedido, '{{'4'}}' link de download (válido por 14 dias). Sem um modelo, o link não é enviado fora da janela e o pedido mostra que um modelo é necessário.",
@@ -14821,7 +14926,22 @@
       "pluginStep1": "No WordPress, abra Plugins → Adicionar novo → Enviar plugin, escolha o arquivo e ative-o.",
       "pluginStep2": "Abra WooCommerce → Bodhinox Connect e cole a URL de entrega e o segredo desta loja. Se você adicionou os webhooks manualmente, exclua-os.",
       "pluginStep3": "Clique em Test connection.",
-      "cartNote": "Só recebe um lembrete quem marca a caixa do WhatsApp. Um pedido, um carrinho esvaziado ou a caixa desmarcada interrompe o envio. Configure abaixo, em Checkout abandonado."
+      "cartNote": "Só recebe um lembrete quem marca a caixa do WhatsApp. Um pedido, um carrinho esvaziado ou a caixa desmarcada interrompe o envio. Configure abaixo, em Checkout abandonado.",
+      "codConfirm": {
+        "title": "Pedir aos clientes que confirmem pedidos com pagamento na entrega",
+        "help": "Um novo pedido com pagamento na entrega recebe uma pergunta no WhatsApp com dois botões. A resposta é salva aqui e no WooCommerce.",
+        "declined": "Quando o cliente cancela",
+        "declinedNote": "Só adicionar uma nota",
+        "declinedHold": "Colocar o pedido em espera",
+        "declinedCancel": "Cancelar o pedido",
+        "templateReady": "\"{yes}\" confirma, \"{no}\" cancela.",
+        "templateMissing": "Novos compradores ainda não recebem a pergunta: ela precisa de um modelo de utilidade aprovado com exatamente dois botões de resposta, o primeiro para confirmar e o segundo para cancelar.",
+        "templateLink": "Escolher o modelo",
+        "pluginNote": "Para salvar a resposta no WooCommerce, a loja precisa da versão mais recente do nosso plugin.",
+        "pluginLink": "Baixar plugin",
+        "saved": "Configurações de pagamento na entrega salvas",
+        "saveFailed": "Não foi possível salvar as configurações de pagamento na entrega"
+      }
     },
     "commerceRules": {
       "loadFailed": "Não foi possível carregar as mensagens de pedidos",
@@ -20613,6 +20733,22 @@
           "trace": "Id de rastreio"
         }
       }
+    },
+    "ipAllowlist": {
+      "title": "Endereços IP permitidos",
+      "help": "Se este espaço de trabalho ficou sem acesso por causa da própria lista de endereços permitidos, desative a lista aqui. Antes, confira se o pedido vem do proprietário. As entradas são mantidas, e a ação fica nos dois registros de auditoria.",
+      "reason": "Motivo (pelo menos 10 caracteres)",
+      "confirm": "Desativar a lista de endereços",
+      "done": "Desativada. Em um minuto será possível entrar de qualquer endereço.",
+      "none": "Já estava desativada. Nada mudou.",
+      "errors": {
+        "invalid": "Informe um motivo de 10 a 500 caracteres.",
+        "not_found": "Esse espaço de trabalho não existe ou este recurso está desativado.",
+        "reason_required": "Informe um motivo com pelo menos 10 caracteres.",
+        "unknown_account": "Esse espaço de trabalho não existe.",
+        "rate_limited": "Muitas tentativas. Espere um minuto e tente novamente.",
+        "failed": "Não foi possível desativar a lista. Tente novamente."
+      }
     }
   },
   "Marketing": {
@@ -22106,6 +22242,25 @@
         "clicked": "Cliques",
         "failed": "Com falha"
       }
+    },
+    "abTest": {
+      "title": "Testar duas mensagens (A/B)",
+      "hint": "Metade das pessoas recebe a mensagem A e a outra metade a mensagem B. Compare os resultados na página da campanha.",
+      "refused": {
+        "pending": "Um teste A/B precisa de dois modelos aprovados. Este ainda está em análise.",
+        "category": "Escolha um modelo da mesma categoria da mensagem A.",
+        "account": "Escolha um modelo da mesma conta do WhatsApp da mensagem A."
+      },
+      "versionLabel": "Versão {label}",
+      "confirm": "Metade destas pessoas recebe {a} e a outra metade {b}.",
+      "smallAudience": "Com menos de {count} pessoas o resultado pode não ser confiável.",
+      "results": "Resultados por versão",
+      "result": "Resultado",
+      "few": "Menos de {count} pessoas receberam pelo menos uma das versões, então a diferença pode ser acaso.",
+      "version": "Versão",
+      "clicks": "Cliques no link",
+      "orders": "Pedidos",
+      "sales": "Vendas"
     }
   },
   "Sales": {
@@ -23858,7 +24013,8 @@
     "settings": "Configurações do espaço de trabalho",
     "deviceApprovalRequired": "Este espaço de trabalho aprova novos dispositivos. Abra o link que enviamos por e-mail e tente novamente. Se nenhum e-mail chegar, saia e entre novamente neste dispositivo.",
     "mfaEnrollmentRequired": "Este espaço de trabalho exige o login em duas etapas. Configure-o e depois troque.",
-    "setUpTwoStep": "Configurar"
+    "setUpTwoStep": "Configurar",
+    "ipNotAllowed": "Este espaço de trabalho só pode ser aberto a partir de endereços IP aprovados. Conecte-se a partir de uma rede aprovada ou fale com o proprietário do espaço de trabalho."
   },
   "WorkspaceLink": {
     "checking": "Abrindo seu espaço de trabalho…",
@@ -25583,6 +25739,23 @@
     "signOut": "Sair",
     "signOutAll": "Sair de todos os dispositivos",
     "continue": "Continuar",
-    "backToSettings": "Voltar às configurações"
+    "backToSettings": "Voltar às configurações",
+    "whatsapp": {
+      "status": "Ativada (códigos pelo WhatsApp)",
+      "setUp": "Código pelo WhatsApp",
+      "ending": "Os códigos vão para o seu número com final {digits}.",
+      "askOwner": "Peça ao proprietário do espaço de trabalho para adicionar seu número em Configurações > Equipe.",
+      "confirmNew": "Confirmar seu novo número",
+      "code": "Código de seis dígitos do WhatsApp",
+      "codeOrRecovery": "Código do WhatsApp ou de recuperação",
+      "send": "Enviar um código pelo WhatsApp",
+      "sent": "Enviamos um código de 6 dígitos para o seu WhatsApp. Ele funciona por 10 minutos.",
+      "notSent": "O código não foi entregue. Tente novamente em um minuto ou use outro método.",
+      "errors": {
+        "login_phone_missing": "Peça primeiro ao proprietário do espaço de trabalho para adicionar seu número de telefone.",
+        "login_phone_changed": "Seu número de telefone foi alterado nesse meio-tempo. Comece de novo.",
+        "whatsapp_unavailable": "Os códigos pelo WhatsApp não estão disponíveis agora. Use outro método."
+      }
+    }
   }
 }

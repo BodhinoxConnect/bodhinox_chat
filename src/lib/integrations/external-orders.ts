@@ -1,7 +1,9 @@
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { isCurrencyCode, parseMoney } from '@/lib/commerce/money';
+import { queueExternalReorderTx } from '@/lib/commerce/external-reorder';
 import type { OrderStatus } from '@/lib/commerce/order-format';
 import { emitDomainEvent } from '@/lib/events/emit';
+import { storeDate as date } from './store-date';
 import type { WooOrder } from './woocommerce/mapping';
 
 /**
@@ -18,6 +20,7 @@ import type { WooOrder } from './woocommerce/mapping';
  *  - Deliveries arrive in any order: the status only moves up
  *    EXTERNAL_STATUS_RANK, and content is replaced only by a delivery that is
  *    not older than the stored one.
+ *  - A store that changes the payment method drops the cash on delivery answer (orders_cod_confirmation_check).
  *  - The row is never priced (priced_at stays NULL) and its lines never name a
  *    Bodhinox product, so no stock, coupon, tax or receipt logic applies.
  *  - No address, email, note or store customer id is stored on the order.
@@ -27,7 +30,11 @@ import type { WooOrder } from './woocommerce/mapping';
 export const EXTERNAL_ORDER_SOURCES = ['shopify', 'woocommerce'] as const;
 export type ExternalOrderSource = (typeof EXTERNAL_ORDER_SOURCES)[number];
 
-/** True for an order that belongs to a connected store: Bodhinox never messages its buyer about it. */
+/**
+ * True for an order that belongs to a connected store: Bodhinox never messages its buyer about it, with two exceptions:
+ * the cash on delivery question of a WooCommerce store that asks it (v1.4-d, woocommerce/cod.ts) and the reorder reminder
+ * a workspace turned on (v1.4-j, external_reorder_after_days; see order-followup.ts).
+ */
 export function isExternalOrderSource(source: unknown): source is ExternalOrderSource {
   return (EXTERNAL_ORDER_SOURCES as readonly unknown[]).includes(source);
 }
@@ -107,14 +114,6 @@ function amount(value: unknown, currency: string): number | null {
 }
 
 const isNegative = (value: unknown) => str(value, 40)?.startsWith('-') ?? false;
-
-/** A store timestamp. `utc`: WooCommerce's *_gmt fields are UTC without saying so. */
-function date(value: unknown, utc = false): Date | null {
-  const text = str(value, 40);
-  if (!text) return null;
-  const at = new Date(utc && !/(Z|[+-]\d{2}:?\d{2})$/i.test(text) ? `${text.replace(' ', 'T')}Z` : text);
-  return Number.isNaN(at.getTime()) ? null : at;
-}
 
 const storeWord = (value: unknown): string | null => {
   const word = str(value, 41)?.toLowerCase() ?? '';
@@ -270,6 +269,8 @@ async function insertItems(tx: TenantTransaction, accountId: string, orderId: st
  * keys, so at most once: an order paid after it shipped (cash on delivery) or
  * first seen when already shipped never passes through `paid`, and an order
  * first saved as shipped or delivered never changes to that status.
+ *
+ * When the order first ships or completes, its reorder reminder is queued in this same transaction (v1.4-j, when on).
  */
 export async function upsertExternalOrder(
   tx: TenantTransaction, accountId: string, input: ExternalOrderInput, contactId: string | null,
@@ -290,6 +291,7 @@ export async function upsertExternalOrder(
     ON CONFLICT (account_id, source, external_id) DO NOTHING
     RETURNING id::text AS id, status, contact_id::text AS contact_id, total_minor`;
   const created = Boolean(row);
+  let before: OrderStatus | null = null;
   if (created) {
     await insertItems(tx, accountId, row.id, input);
   } else {
@@ -297,13 +299,15 @@ export async function upsertExternalOrder(
       SELECT id::text AS id, status, external_updated_at FROM orders
       WHERE account_id=${accountId}::uuid AND source=${input.source} AND external_id=${input.externalId} FOR UPDATE`;
     if (!stored) throw new Error('Store order disappeared during its update');
+    before = stored.status;
     const fresh = stored.external_updated_at === null || (input.updatedAt !== null && input.updatedAt >= stored.external_updated_at);
     if (fresh) {
       await tx.$executeRaw`
         UPDATE orders SET external_number=${input.number}, external_status=${input.storeStatus}, external_updated_at=${input.updatedAt}::timestamptz,
           currency=${input.currency}, subtotal_minor=${BigInt(input.subtotalMinor)}, total_minor=${BigInt(input.totalMinor)},
           discount_minor=${BigInt(input.discountMinor)}, shipping_minor=${BigInt(input.shippingMinor)}, tax_minor=${BigInt(input.taxMinor)},
-          tax_inclusive=${input.taxInclusive}::boolean, payment_method=${input.paymentMethod}
+          tax_inclusive=${input.taxInclusive}::boolean, payment_method=${input.paymentMethod},
+          cod_confirmation=CASE WHEN ${input.paymentMethod}='cod' THEN cod_confirmation ELSE NULL END
         WHERE account_id=${accountId}::uuid AND id=${stored.id}::uuid`;
       await tx.$executeRaw`DELETE FROM order_items WHERE account_id=${accountId}::uuid AND order_id=${stored.id}::uuid`;
       await insertItems(tx, accountId, stored.id, input);
@@ -323,5 +327,7 @@ export async function upsertExternalOrder(
   if (input.paid && input.status !== 'cancelled' && row.status !== 'paid') await emit('paid');
   if (created && (row.status === 'partially_shipped' || row.status === 'dispatched')) await emit('shipped');
   if (created && row.status === 'fulfilled') await emit('delivered');
+  const shipped = (status: OrderStatus | null) => status === 'dispatched' || status === 'fulfilled';
+  if (shipped(row.status) && !shipped(before) && row.contact_id) await queueExternalReorderTx(tx, accountId, row.id, input.createdAt);
   return { orderId: row.id, created };
 }

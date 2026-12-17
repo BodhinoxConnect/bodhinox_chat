@@ -54,12 +54,21 @@ ARG NEXT_PUBLIC_TEMPLATE_TTL_ENABLED
 # "true" shows the tag for failed campaign contacts and the combined campaign report; the server switch
 # CAMPAIGN_FAILURE_TAG_ENABLED must be "true" too (web and worker). Unset: off, as before.
 ARG NEXT_PUBLIC_CAMPAIGN_FAILURE_TAG_ENABLED
+# "true" shows A/B tests of campaign messages in the campaign wizard and on the campaign page; the server switch
+# CAMPAIGN_AB_TEST_ENABLED must be "true" too (web and worker). Unset: off, as before.
+ARG NEXT_PUBLIC_CAMPAIGN_AB_TEST_ENABLED
 # "true" shows "Approve new devices" and members' sessions in Settings > Login & security; the server switch
 # LOGIN_DEVICE_ALERTS_ENABLED must be "true" too (web and worker). Unset: off, as before.
 ARG NEXT_PUBLIC_LOGIN_DEVICE_ALERTS_ENABLED
 # "true" shows two-step login for the team in Settings > Login & security, the reminder to set it up and the reset button
 # in the console; the server switch MFA_TEAM_ENFORCEMENT_ENABLED must be "true" too. Unset: off, as before.
 ARG NEXT_PUBLIC_MFA_TEAM_ENFORCEMENT_ENABLED
+# "true" shows members' login phones in Settings > Team; the server switch MFA_WHATSAPP_CODE_ENABLED must be "true" too.
+# Unset: off, as before.
+ARG NEXT_PUBLIC_MFA_WHATSAPP_CODE_ENABLED
+# "true" shows the allowed IP addresses in Settings > Login & security and the console's switch to turn a list off; the
+# server switches IP_ALLOWLIST_ENABLED and RATE_LIMIT_REAL_IP_ENABLED must be "true" too. Unset: off, as before.
+ARG NEXT_PUBLIC_IP_ALLOWLIST_ENABLED
 # The deployed commit, shown on Khaga Support page notes (next.config.ts env NEXT_PUBLIC_BUILD_SHA).
 ARG RAILWAY_GIT_COMMIT_SHA
 ENV NEXT_TELEMETRY_DISABLED=1

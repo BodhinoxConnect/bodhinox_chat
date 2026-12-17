@@ -50,7 +50,10 @@
     "deviceApprovalRequired": "This workspace approves new devices. Open the link we emailed you, then sign in again here. The link works for 10 minutes.",
     "emailCodeSent": "We emailed you a six-digit code. It works for 10 minutes. You can also use a recovery code.",
     "emailCodeNotSent": "We couldn’t email you a code. Wait a minute and send a new one, or use a recovery code.",
-    "sendNewCode": "Send a new code"
+    "sendNewCode": "Send a new code",
+    "ipNotAllowed": "This workspace can only be opened from approved IP addresses. Connect from an approved network, or ask the workspace owner.",
+    "whatsappCodeSent": "We sent a 6-digit code to your WhatsApp. It works for 10 minutes. You can also use a recovery code.",
+    "codeNotDelivered": "The code was not delivered. Use a recovery code, or try again in a minute."
   },
   "Sidebar": {
     "availability": {
@@ -2829,6 +2832,8 @@
         "template": "Template",
         "audience": "Audience",
         "personalize": "Personalize",
+        "templateB": "Template B",
+        "personalizeB": "Personalize B",
         "send": "Send"
       },
       "toastGiveName": "Give the broadcast a name before saving a draft.",
@@ -5667,6 +5672,27 @@
         "badgeNone": "No channels",
         "webchat": "Website chat",
         "webchatAll": "All website chats"
+      },
+      "loginPhone": {
+        "menu": "Login phone",
+        "title": "Login phone for {name}",
+        "description": "Lets {name} get sign-in codes on WhatsApp. Nothing changes until they confirm the number themselves.",
+        "phone": "Phone number",
+        "hint": "Include the country code, for example +91…",
+        "codeCovers": "One code covers the login phones of other members that you set in the next 5 minutes. Leave the code empty for them.",
+        "status": "Status",
+        "status_none": "Not set",
+        "status_pending": "Waiting for {name} to confirm",
+        "status_confirmed": "Confirmed",
+        "save": "Save",
+        "cancel": "Cancel",
+        "remove": "Remove",
+        "removeTitle": "Remove the login phone of {name}?",
+        "removeBody": "{name} can no longer choose sign-in codes on this number.",
+        "removeInUse": "Codes to this number stop at once. {name} will need a recovery code to sign in.",
+        "savedToast": "Login phone saved for {name}",
+        "removedToast": "Login phone removed for {name}",
+        "loadFailed": "Couldn’t load the login phone. Close this and try again."
       }
     },
     "invite": {
@@ -6281,17 +6307,47 @@
         "failed": "Couldn’t save this. Try again.",
         "methodApp": "Authenticator app",
         "methodEmail": "Email codes",
-        "methodNone": "Not set up"
+        "methodNone": "Not set up",
+        "badgeWhatsApp": "WhatsApp",
+        "appOnlyNoCodes": "Authenticator app only (no codes by email or WhatsApp)"
       },
       "emailCode": {
         "send": "Email me a code",
         "sent": "We emailed you a code. It works for 10 minutes.",
-        "failed": "Couldn’t email a code. Wait a minute and try again."
+        "failed": "Couldn’t email a code. Wait a minute and try again.",
+        "whatsappSend": "Send me a code on WhatsApp",
+        "whatsappSent": "We sent a code to your WhatsApp. It works for 10 minutes.",
+        "whatsappFailed": "The code was not delivered. Use a recovery code, or try again in a minute.",
+        "limited": "No code was sent: the limit for codes is reached. Use a recovery code, or try again later."
       },
       "twoStepDue": {
         "banner": "Your workspace requires two-step login. Set it up by {date}. You’ll be signed out then.",
         "setUp": "Set up",
         "later": "Later"
+      },
+      "ipAllowlist": {
+        "title": "Allowed IP addresses",
+        "description": "People can only open this workspace from these addresses. Changes reach everyone within a minute, and people elsewhere are signed out. Home and mobile addresses change often, so use your office's fixed address.",
+        "readOnly": "Only the owner can change this.",
+        "currentIp": "Your address now",
+        "currentIpHint": "Check that this matches your office's public address before you add it.",
+        "currentIpUnknown": "Unknown",
+        "enabled": "Only allow sign-in from these addresses",
+        "address": "IP address or range",
+        "label": "Name (optional)",
+        "add": "Add",
+        "addCurrent": "Add my current address",
+        "remove": "Remove {address}",
+        "count": "{count} of {max}",
+        "apiKeys": "Also apply to API keys",
+        "apiKeysHint": "Zapier, Make, n8n and website plugins that use an API key stop working unless their servers are on the list.",
+        "save": "Save",
+        "saved": "Saved.",
+        "failed": "Couldn’t save this. Try again.",
+        "invalidRange": "This is not a valid IP address or range.",
+        "listEmpty": "Add at least one address before you turn this on.",
+        "ipUnknown": "We can’t see your own address, so the list can’t be turned on from here.",
+        "currentIpExcluded": "Add your current address first, or you would lock yourself out."
       }
     },
     "browserNotifications": {
@@ -7584,13 +7640,15 @@
         "last_workspace": "This is your only workspace. Delete your account instead.",
         "mfa_required": "Enter your authenticator or recovery code.",
         "mfa_invalid": "That code is not valid or was already used.",
+        "code_limit": "No code was sent: the limit for codes is reached. Use a recovery code, or try again later.",
         "current_password_invalid": "Your current password is incorrect.",
         "google_reauth_required": "Sign in with Google again to confirm it is you, then try again within a few minutes.",
         "owns_shared_workspace": "Transfer ownership of the workspaces you share with others, or remove their members, first.",
         "active_subscription": "Request deletion of your workspace with a paid plan first; that cancels the plan.",
         "invalid_slug": "Use 3–32 lowercase letters, numbers and single hyphens for the link name.",
         "reserved_slug": "That link name is reserved. Choose another.",
-        "slug_taken": "Another workspace already uses that link name."
+        "slug_taken": "Another workspace already uses that link name.",
+        "phone_invalid": "Enter the phone number with its country code, for example +919876543210."
       },
       "export": {
         "title": "Export workspace data",
@@ -11851,7 +11909,9 @@
           "cod_customer_confirmed": "Customer confirmed the COD order",
           "cod_customer_declined": "Customer declined the COD order (not cancelled)",
           "buyer_tax_updated": "Buyer GST details changed",
-          "order_edited": "Order edited"
+          "order_edited": "Order edited",
+          "store_answer_saved": "Answer saved in WooCommerce",
+          "store_answer_failed": "Answer could not be saved in WooCommerce. Update the order there."
         },
         "documents": "Documents",
         "documentKinds": {
@@ -11880,7 +11940,18 @@
           "failed": "Failed",
           "outcome_unknown": "Needs check"
         },
-        "digitalNeedsTemplate": "Not sent - needs a template"
+        "digitalNeedsTemplate": "Not sent - needs a template",
+        "storeAnswerReasons": {
+          "store_unreachable": "the shop could not be reached",
+          "store_redirected": "the shop address redirects to another address",
+          "signature_refused": "the shop refused the signature",
+          "plugin_missing": "the plugin is missing or too old",
+          "order_not_found": "the order was not found in the shop",
+          "store_blocked": "the shop address is not allowed",
+          "store_bad_answer": "the shop gave an unexpected answer",
+          "store_disconnected": "the store is disconnected",
+          "status_kept": "the order was changed in the shop after the answer, so only a note was added and its status stayed. Check it there."
+        }
       },
       "cod": {
         "badge": "COD",
@@ -13395,6 +13466,39 @@
             "variables": "The template may use only '{{'1'}}', '{{'2'}}' and '{{'3'}}'.",
             "invalid": "Check the settings: the wait must be a whole number in range."
           }
+        },
+        "winback": {
+          "title": "Win-back messages",
+          "help": "Send one marketing message to a buyer who has not ordered for a while.",
+          "enabled": "Send win-back messages",
+          "afterDays": "Days after the last order ({min} to {max})",
+          "template": "Marketing template",
+          "noTemplate": "No template",
+          "templateNotUsable": "WhatsApp has not approved the saved template, so nothing is sent.",
+          "addCoupon": "Add a single-use discount code",
+          "percent": "Discount (%)",
+          "validHours": "Valid for (hours, {min} to {max})",
+          "couponNote": "The code works only at your Bodhinox shop checkout. Buyers whose last order was on Shopify or WooCommerce are skipped while a code is set.",
+          "variablesHelp": "Template variables: {name} customer name, {link} link to your shop, {code} discount code, {hours} hours the code is valid.",
+          "rules": "Sent to buyers who passed this wait in the last {window} days, so older customers are not messaged when you turn it on. Only buyers who agreed to marketing get one, at most one in {cap} days, and none if they ordered again or an agent has taken over the chat.",
+          "segmentsOff": "Buyers are found through the best-customer groups in Contacts > Segments. These are off or not calculated yet, so no win-back message is sent.",
+          "statsSent": "Last 30 days: {count} sent",
+          "statsNotSent": "{count} not sent",
+          "statsReview": "{count} need review",
+          "reorderTitle": "Reorder reminder for Shopify and WooCommerce orders",
+          "reorderHelp": "Remind a buyer to order again, counted from the day the store marks the order as shipped or completed. Not sent if they ordered again or did not agree to marketing.",
+          "reorderDays": "Days after shipping ({min} to {max}, empty = off)",
+          "reorderNoTemplate": "Choose a reorder reminder template under Order notice templates, or nothing is sent.",
+          "externalOrdersOff": "Orders from connected stores are not saved in this workspace, so no reminder is sent.",
+          "save": "Save",
+          "saved": "Win-back settings saved",
+          "errors": {
+            "invalid": "Check the settings: every number must be in range.",
+            "template": "Choose a marketing template that exists in this workspace.",
+            "templateNeedsCode": "A message with a discount code needs a template that uses '{{'3'}}', or the code would not reach the customer.",
+            "templateHasCode": "This template uses variables that would go out empty. Without a code it may use only '{{'1'}}' and '{{'2'}}'; with a code, up to '{{'4'}}'.",
+            "needsShop": "A shop link or a discount code needs your Bodhinox shop to be published with checkout on."
+          }
         }
       },
       "states": "States",
@@ -13667,6 +13771,7 @@
       },
       "abandonedCartHelp": "An approved marketing template, used when the customer's 24-hour window has closed. Variables: '{{'1'}}' customer name, '{{'2'}}' checkout link. Without one, the reminder is not sent outside the window.",
       "codConfirmHelp": "An approved utility template that asks the customer to confirm a cash on delivery order. Variables: '{{'1'}}' customer name, '{{'2'}}' order number. A template cannot carry the Yes and Cancel buttons, so the order stays waiting and your team follows up.",
+      "codConfirmWooHelp": "An approved utility template that asks the customer to confirm a cash on delivery order. Variables: '{{'1'}}' customer name, '{{'2'}}' order number. WooCommerce orders need a template with exactly two quick-reply buttons: the first confirms, the second cancels. Without them, buyers who have no open chat are not asked. For orders from your Bodhinox shop, a tap on a template button only reaches the chat, so the order stays waiting and your team follows up.",
       "backInStockHelp": "An approved marketing template, used when the customer's 24-hour window has closed. Sent only to people who asked to be told on WhatsApp. Variables: '{{'1'}}' customer name, '{{'2'}}' product, '{{'3'}}' product link. Without one, the message is not sent outside the window and waits for the next restock.",
       "reviewRequestHelp": "An approved marketing template, used when the customer's 24-hour window has closed. It can only ask the customer to reply with a number from 1 to 5, which is accepted for 7 days. Variables: '{{'1'}}' customer name, '{{'2'}}' product, '{{'3'}}' order number. Without one, the request is not sent outside the window.",
       "digitalDeliveryHelp": "An approved utility template, used when the customer's 24-hour window has closed. Variables: '{{'1'}}' customer name, '{{'2'}}' product, '{{'3'}}' order number, '{{'4'}}' download link (valid for 14 days). Without one, the link is not sent outside the window and the order shows that a template is needed.",
@@ -14821,7 +14926,22 @@
       "pluginStep1": "In WordPress, open Plugins → Add New → Upload Plugin, choose the file and activate it.",
       "pluginStep2": "Open WooCommerce → Bodhinox Connect and paste this store's delivery URL and secret. If you added the webhooks by hand, delete them.",
       "pluginStep3": "Press Test connection.",
-      "cartNote": "Only shoppers who tick the WhatsApp box get a cart reminder. An order, an emptied cart or an unticked box stops it. Set it up below under Checkout abandoned."
+      "cartNote": "Only shoppers who tick the WhatsApp box get a cart reminder. An order, an emptied cart or an unticked box stops it. Set it up below under Checkout abandoned.",
+      "codConfirm": {
+        "title": "Ask customers to confirm cash on delivery orders",
+        "help": "A new cash on delivery order gets one WhatsApp question with two buttons. The answer is saved here and in WooCommerce.",
+        "declined": "When the customer cancels",
+        "declinedNote": "Add a note only",
+        "declinedHold": "Put the order on hold",
+        "declinedCancel": "Cancel the order",
+        "templateReady": "\"{yes}\" confirms, \"{no}\" cancels.",
+        "templateMissing": "New buyers get no question yet: it needs an approved utility template with exactly two reply buttons, the first to confirm and the second to cancel.",
+        "templateLink": "Choose the template",
+        "pluginNote": "Saving the answer in WooCommerce needs the latest version of our plugin in the shop.",
+        "pluginLink": "Download plugin",
+        "saved": "Cash on delivery settings saved",
+        "saveFailed": "Could not save the cash on delivery settings"
+      }
     },
     "commerceRules": {
       "loadFailed": "Could not load the order messages",
@@ -20613,6 +20733,22 @@
           "trace": "Trace id"
         }
       }
+    },
+    "ipAllowlist": {
+      "title": "Allowed IP addresses",
+      "help": "If this workspace locked itself out with its own list of allowed addresses, turn the list off here. First check that the request comes from the owner. The entries are kept, and it is recorded in both audit trails.",
+      "reason": "Reason (at least 10 characters)",
+      "confirm": "Turn off the address list",
+      "done": "Turned off. People can sign in from any address within a minute.",
+      "none": "It was already off. Nothing changed.",
+      "errors": {
+        "invalid": "Give a reason of 10 to 500 characters.",
+        "not_found": "That workspace does not exist, or this feature is off.",
+        "reason_required": "Give a reason of at least 10 characters.",
+        "unknown_account": "That workspace does not exist.",
+        "rate_limited": "Too many tries. Wait a minute and try again.",
+        "failed": "Could not turn the list off. Try again."
+      }
     }
   },
   "Marketing": {
@@ -22106,6 +22242,25 @@
         "clicked": "Clicked",
         "failed": "Failed"
       }
+    },
+    "abTest": {
+      "title": "Test two messages (A/B)",
+      "hint": "Half of the people get message A and half get message B. Compare the results on the campaign page.",
+      "refused": {
+        "pending": "An A/B test needs two approved templates. This one is still in review.",
+        "category": "Choose a template of the same category as message A.",
+        "account": "Choose a template from the same WhatsApp account as message A."
+      },
+      "versionLabel": "Version {label}",
+      "confirm": "Half of these people get {a} and half get {b}.",
+      "smallAudience": "With fewer than {count} people the result may not be reliable.",
+      "results": "Results per version",
+      "result": "Result",
+      "few": "Fewer than {count} people got at least one version, so the difference may be chance.",
+      "version": "Version",
+      "clicks": "Link clicks",
+      "orders": "Orders",
+      "sales": "Sales"
     }
   },
   "Sales": {
@@ -23858,7 +24013,8 @@
     "settings": "Workspace settings",
     "deviceApprovalRequired": "This workspace approves new devices. Open the link we emailed you, then try again. If no email arrives, sign out and sign in again on this device.",
     "mfaEnrollmentRequired": "This workspace requires two-step login. Set it up, then switch.",
-    "setUpTwoStep": "Set up"
+    "setUpTwoStep": "Set up",
+    "ipNotAllowed": "This workspace can only be opened from approved IP addresses. Connect from an approved network, or ask the workspace owner."
   },
   "WorkspaceLink": {
     "checking": "Opening your workspace…",
@@ -25583,6 +25739,23 @@
     "signOut": "Sign out",
     "signOutAll": "Sign out all devices",
     "continue": "Continue",
-    "backToSettings": "Back to settings"
+    "backToSettings": "Back to settings",
+    "whatsapp": {
+      "status": "Enabled (codes on WhatsApp)",
+      "setUp": "Code on WhatsApp",
+      "ending": "Codes go to your number ending in {digits}.",
+      "askOwner": "Ask your workspace owner to add your phone number in Settings > Team.",
+      "confirmNew": "Confirm your new number",
+      "code": "Six-digit code from WhatsApp",
+      "codeOrRecovery": "WhatsApp code or recovery code",
+      "send": "Send me a code on WhatsApp",
+      "sent": "We sent a 6-digit code to your WhatsApp. It works for 10 minutes.",
+      "notSent": "The code was not delivered. Try again in a minute, or use another method.",
+      "errors": {
+        "login_phone_missing": "Ask your workspace owner to add your phone number first.",
+        "login_phone_changed": "Your phone number was changed meanwhile. Start again.",
+        "whatsapp_unavailable": "Codes on WhatsApp are not available right now. Use another method."
+      }
+    }
   }
 }

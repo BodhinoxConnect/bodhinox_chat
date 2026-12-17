@@ -118,6 +118,11 @@ export interface CampaignDraftPayload {
   sendWindow?: { start: number; end: number } | null;
   /** Tag contacts whose message fails (v1.3-p). */
   failedTag?: { tagId: string; onlyNotOnWhatsapp?: boolean } | null;
+  /** Version B of an A/B test (v1.4-l), as far as it is filled in. */
+  abTest?: {
+    templateId: string | null; variables: Record<string, { type: string; value: string }>;
+    headerMediaUrl?: string; sendExtras?: Record<string, unknown>;
+  } | null;
   audience: AudienceConfig;
 }
 

@@ -97,6 +97,8 @@ export function wooCartEventInput(store: { accountId: string; storeId: string; s
     item_count: cart.itemCount,
     // A store clock that runs ahead must not push the reminder back.
     cart_seen_at: Math.min(cart.sentAt, Math.floor(now / 1000)),
+    // When the box was first seen ticked (contact-marketing-consent.ts): cart-process.ts keeps it when the cart is updated.
+    consent_at: new Date(Math.min(cart.sentAt * 1000, now)).toISOString(),
   };
   if (cart.firstItem) payload.first_item = cart.firstItem;
   if (isCurrencyCode(cart.currency)) {

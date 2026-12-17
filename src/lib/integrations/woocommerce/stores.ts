@@ -4,6 +4,7 @@ import { stopSeriesTx } from '@/lib/commerce/event-followups';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
+import type { CodDeclinedStatus, WooCodSettings } from './cod';
 import { generateWooSecret } from './signature';
 
 /**
@@ -20,6 +21,9 @@ export interface WooStorePublic {
   store_url: string;
   consent_meta_key: string | null;
   connected_at: string;
+  /** v1.4-d: ask buyers to confirm cash on delivery, and the store status of a declined order (null = a note only). */
+  cod_confirm_enabled: boolean;
+  cod_declined_status: CodDeclinedStatus | null;
 }
 
 export class WooStoreInputError extends Error {
@@ -55,18 +59,20 @@ export function normalizeConsentKey(input: unknown): string | null {
   return input.trim();
 }
 
-type Row = { id: string; store_url: string; consent_meta_key: string | null; connected_at: Date };
+type Row = Omit<WooStorePublic, 'connected_at'> & { connected_at: Date };
 const toPublic = (r: Row): WooStorePublic => ({
   id: r.id,
   store_url: r.store_url,
   consent_meta_key: r.consent_meta_key,
   connected_at: r.connected_at.toISOString(),
+  cod_confirm_enabled: r.cod_confirm_enabled,
+  cod_declined_status: r.cod_declined_status,
 });
 
 /** Stores of the account. `tx` is an app-role tenant transaction. */
 export async function listWooStores(tx: TenantTransaction, accountId: string): Promise<WooStorePublic[]> {
   const rows = await tx.$queryRaw<Row[]>`
-    SELECT id,store_url,consent_meta_key,connected_at FROM woocommerce_stores
+    SELECT id,store_url,consent_meta_key,connected_at,cod_confirm_enabled,cod_declined_status FROM woocommerce_stores
     WHERE account_id=${accountId}::uuid ORDER BY created_at`;
   return rows.map(toPublic);
 }
@@ -92,7 +98,7 @@ export async function createWooStore(
     INSERT INTO woocommerce_stores(account_id,store_url,webhook_secret_enc,consent_meta_key)
     VALUES(${accountId}::uuid,${storeUrl},${encrypt(webhookSecret)},${consentMetaKey})
     ON CONFLICT (account_id,store_url) DO NOTHING
-    RETURNING id,store_url,consent_meta_key,connected_at`;
+    RETURNING id,store_url,consent_meta_key,connected_at,cod_confirm_enabled,cod_declined_status`;
   if (!rows[0]) throw new WooStoreInputError('store_exists');
   return { store: toPublic(rows[0]), webhookSecret };
 }
@@ -106,7 +112,19 @@ export async function updateWooStoreConsentKey(
   const rows = await tx.$queryRaw<Row[]>`
     UPDATE woocommerce_stores SET consent_meta_key=${key}
     WHERE id=${id}::uuid AND account_id=${accountId}::uuid
-    RETURNING id,store_url,consent_meta_key,connected_at`;
+    RETURNING id,store_url,consent_meta_key,connected_at,cod_confirm_enabled,cod_declined_status`;
+  return rows[0] ? toPublic(rows[0]) : null;
+}
+
+/** Changes the cash on delivery settings (admin; RLS refuses other roles). Null when the store is not the account's. */
+export async function updateWooStoreCod(
+  tx: TenantTransaction, accountId: string, id: string, settings: WooCodSettings,
+): Promise<WooStorePublic | null> {
+  if (!UUID.test(id)) return null;
+  const rows = await tx.$queryRaw<Row[]>`
+    UPDATE woocommerce_stores SET cod_confirm_enabled=${settings.enabled}, cod_declined_status=${settings.declinedStatus}
+    WHERE id=${id}::uuid AND account_id=${accountId}::uuid
+    RETURNING id,store_url,consent_meta_key,connected_at,cod_confirm_enabled,cod_declined_status`;
   return rows[0] ? toPublic(rows[0]) : null;
 }
 

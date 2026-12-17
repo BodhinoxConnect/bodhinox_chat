@@ -52,6 +52,7 @@ const h = vi.hoisted(() => ({
       live_subscription: false, ordered: false, members: 2, sole_members: 1, contacts: 5, conversations: 3, messages: 9, whatsapp_numbers: 1, instagram_accounts: 0 })),
     platformDeleteWorkspace: vi.fn(async () => ({ created: true })),
     platformResetMemberMfa: vi.fn(async () => ({ member: true, changed: true })),
+    platformDisableIpAllowlist: vi.fn(async () => ({ changed: true })),
     platformDeletionOrders: vi.fn(async () => new Set<string>()),
     platformDbError: vi.fn((e: unknown) => { throw e; }),
     platformEntitlements: vi.fn(async (): Promise<unknown> => ({
@@ -95,6 +96,7 @@ import { GET as tenantsGET } from './tenants/route';
 import { DELETE as tenantDELETE, GET as tenantGET } from './tenants/[id]/route';
 import { GET as deletionGET } from './tenants/[id]/deletion/route';
 import { POST as mfaResetPOST } from './tenants/[id]/members/mfa-reset/route';
+import { POST as ipOffPOST } from './tenants/[id]/ip-allowlist/disable/route';
 import { GET as healthGET } from './health/route';
 import { GET as whatsappGET } from './whatsapp/route';
 import { POST as requeuePOST } from './health/jobs/[id]/requeue/route';
@@ -112,6 +114,7 @@ import { GET as teamGET, POST as teamPOST } from './team/route';
 import { DELETE as staffDELETE, PATCH as staffPATCH } from './team/[id]/route';
 import { GET as demoGET, POST as demoPOST } from './demo/route';
 import { POST as demoResetPOST } from './demo/reset/route';
+import * as ipAllowlist from '@/lib/auth/ip-allowlist';
 import type { PlatformPermission } from '@/lib/platform/permissions';
 
 const req = (path: string, body?: unknown) =>
@@ -125,6 +128,7 @@ const SUBSCRIPTION = { plan: 'pro', status: 'active', trialEndsAt: null, current
 const ENTITLEMENTS = { features: { contact_export: true }, limits: { segments: 2, contacts: null }, expiresAt: '2099-01-31T23:59:59.000Z',
   reason: 'Pilot for a partner' };
 const DELETION = { confirmName: 'Acme', reason: 'Customer asked us to erase it', mfaCode: '123456' };
+const IP_OFF = { reason: 'Owner called back, locked out' };
 const MFA_RESET = { userId: STAFF, reason: 'Lost the phone, checked by call' };
 
 const calls: [string, () => Promise<Response>][] = [
@@ -152,6 +156,7 @@ const calls: [string, () => Promise<Response>][] = [
   ['deletion preview', () => deletionGET(req(`/api/platform/tenants/${ACCOUNT}/deletion`), params(ACCOUNT))],
   ['delete workspace', () => tenantDELETE(send('DELETE', `/api/platform/tenants/${ACCOUNT}`, DELETION), params(ACCOUNT))],
   ['reset two-step login', () => mfaResetPOST(req(`/api/platform/tenants/${ACCOUNT}/members/mfa-reset`, MFA_RESET), params(ACCOUNT))],
+  ['turn off address list', () => ipOffPOST(req(`/api/platform/tenants/${ACCOUNT}/ip-allowlist/disable`, IP_OFF), params(ACCOUNT))],
   ['entitlements', () => entitlementsGET(req(`/api/platform/tenants/${ACCOUNT}/entitlements`), params(ACCOUNT))],
   ['set entitlements', () => entitlementsPUT(put(`/api/platform/tenants/${ACCOUNT}/entitlements`, ENTITLEMENTS), params(ACCOUNT))],
 ];
@@ -165,6 +170,7 @@ const NEEDS: Record<string, PlatformPermission> = {
   'team list': 'team', 'team add': 'team', 'team role': 'team', 'team remove': 'team',
   demo: 'demo', 'demo create': 'demo', 'demo reset': 'demo',
   'deletion preview': 'delete_workspace', 'delete workspace': 'delete_workspace', 'reset two-step login': 'delete_workspace',
+  'turn off address list': 'delete_workspace',
   entitlements: 'read', 'set entitlements': 'entitlements',
 };
 const ROLE_CAN: Record<string, PlatformPermission[]> = {
@@ -181,6 +187,8 @@ function reachedDatabase(): boolean {
 beforeEach(() => {
   vi.stubEnv('PLATFORM_ADMIN_EMAILS', ADMIN);
   vi.stubEnv('MFA_TEAM_ENFORCEMENT_ENABLED', 'true');
+  vi.stubEnv('IP_ALLOWLIST_ENABLED', 'true');
+  vi.stubEnv('RATE_LIMIT_REAL_IP_ENABLED', 'true');
   h.configured = true;
   h.session = { userId: 'u1', sessionId: 's1', accountId: SESSION_ACCOUNT, user: { email: 'Ops@Bodhinox.test' } };
   h.mfa = { factor: true, mfa_verified_at: new Date() };
@@ -564,5 +572,25 @@ describe("resetting a member's two-step login (v1.4-q)", () => {
     vi.stubEnv('MFA_TEAM_ENFORCEMENT_ENABLED', '');
     expect((await reset(MFA_RESET)).status).toBe(404);
     expect(h.db.platformResetMemberMfa).not.toHaveBeenCalled();
+  });
+});
+
+describe("turning off a workspace's list of allowed addresses (v1.4-s)", () => {
+  const turnOff = (body: unknown, id = ACCOUNT) => ipOffPOST(req(`/api/platform/tenants/${id}/ip-allowlist/disable`, body), params(id));
+  it('passes the session email, drops the cached list and says whether it was on', async () => {
+    const forget = vi.spyOn(ipAllowlist, 'forgetIpAllowlist');
+    expect(await (await turnOff(IP_OFF)).json()).toEqual({ changed: true });
+    expect(h.db.platformDisableIpAllowlist).toHaveBeenCalledWith({ accountId: ACCOUNT, adminEmail: ADMIN, reason: IP_OFF.reason });
+    expect(h.assertMutation).toHaveBeenCalled();
+    expect(forget).toHaveBeenCalledWith(ACCOUNT);
+    h.db.platformDisableIpAllowlist.mockResolvedValueOnce({ changed: false });
+    expect(await (await turnOff(IP_OFF)).json()).toEqual({ changed: false });
+  });
+  it('refuses a bad body or id, and is 404 with the switch off', async () => {
+    for (const body of [{}, { reason: 'short' }, { ...IP_OFF, adminEmail: 'a@b.test' }]) expect((await turnOff(body)).status).toBe(400);
+    expect((await turnOff(IP_OFF, 'nope')).status).toBe(404);
+    vi.stubEnv('IP_ALLOWLIST_ENABLED', '');
+    expect((await turnOff(IP_OFF)).status).toBe(404);
+    expect(h.db.platformDisableIpAllowlist).not.toHaveBeenCalled();
   });
 });

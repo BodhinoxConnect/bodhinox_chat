@@ -90,7 +90,11 @@ export async function haltCampaigns(tx: TenantTransaction, accountId: string, ta
       id=${broadcastId}::uuid
       OR whatsapp_config_id IN (SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(numberIds)}::jsonb))
       OR (${template}::text IS NOT NULL AND channel='whatsapp' AND template_name=${template}
-        AND template_language IS NOT DISTINCT FROM ${target.templateLanguage ?? null}::text))
+        AND template_language IS NOT DISTINCT FROM ${target.templateLanguage ?? null}::text)
+      -- An A/B campaign that sends the template as one of its versions.
+      OR (${template}::text IS NOT NULL AND EXISTS (SELECT 1 FROM broadcast_variants v
+        WHERE v.account_id=broadcasts.account_id AND v.broadcast_id=broadcasts.id AND v.template_name=${template}
+          AND v.template_language IS NOT DISTINCT FROM ${target.templateLanguage ?? null}::text)))
     RETURNING id::text AS id, name, paused_at`;
   for (const row of paused)
     await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)

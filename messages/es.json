@@ -50,7 +50,10 @@
     "deviceApprovalRequired": "Este espacio de trabajo aprueba los dispositivos nuevos. Abre el enlace que te enviamos por correo y vuelve a iniciar sesión aquí. El enlace funciona durante 10 minutos.",
     "emailCodeSent": "Te enviamos un código de seis dígitos por correo. Funciona durante 10 minutos. También puedes usar un código de recuperación.",
     "emailCodeNotSent": "No pudimos enviarte un código. Espera un minuto y pide otro, o usa un código de recuperación.",
-    "sendNewCode": "Enviar un código nuevo"
+    "sendNewCode": "Enviar un código nuevo",
+    "ipNotAllowed": "Este espacio de trabajo solo se puede abrir desde direcciones IP aprobadas. Conéctate desde una red aprobada o consulta al propietario del espacio de trabajo.",
+    "whatsappCodeSent": "Enviamos un código de 6 dígitos a tu WhatsApp. Funciona durante 10 minutos. También puedes usar un código de recuperación.",
+    "codeNotDelivered": "El código no se entregó. Usa un código de recuperación o inténtalo de nuevo en un minuto."
   },
   "Sidebar": {
     "availability": {
@@ -2829,6 +2832,8 @@
         "template": "Plantilla",
         "audience": "Audiencia",
         "personalize": "Personalizar",
+        "templateB": "Plantilla B",
+        "personalizeB": "Personalizar B",
         "send": "Enviar"
       },
       "toastGiveName": "Ponle un nombre a la difusión antes de guardar un borrador.",
@@ -5667,6 +5672,27 @@
         "badgeNone": "Sin canales",
         "webchat": "Chat web",
         "webchatAll": "Todos los chats web"
+      },
+      "loginPhone": {
+        "menu": "Teléfono de acceso",
+        "title": "Teléfono de acceso de {name}",
+        "description": "Permite que {name} reciba códigos de inicio de sesión por WhatsApp. Nada cambia hasta que confirme el número.",
+        "phone": "Número de teléfono",
+        "hint": "Incluye el código de país, por ejemplo +91…",
+        "codeCovers": "Un código sirve para los teléfonos de inicio de sesión de otros miembros que configures en los próximos 5 minutos. Deja el código vacío para ellos.",
+        "status": "Estado",
+        "status_none": "Sin definir",
+        "status_pending": "Esperando la confirmación de {name}",
+        "status_confirmed": "Confirmado",
+        "save": "Guardar",
+        "cancel": "Cancelar",
+        "remove": "Quitar",
+        "removeTitle": "¿Quitar el teléfono de acceso de {name}?",
+        "removeBody": "{name} ya no podrá elegir códigos de inicio de sesión en este número.",
+        "removeInUse": "Los códigos a este número se detienen de inmediato. {name} necesitará un código de recuperación para iniciar sesión.",
+        "savedToast": "Teléfono de acceso guardado para {name}",
+        "removedToast": "Teléfono de acceso quitado para {name}",
+        "loadFailed": "No se pudo cargar el teléfono de acceso. Cierra esto e inténtalo de nuevo."
       }
     },
     "invite": {
@@ -6281,17 +6307,47 @@
         "failed": "No se pudo guardar. Inténtalo de nuevo.",
         "methodApp": "App de autenticación",
         "methodEmail": "Códigos por correo",
-        "methodNone": "Sin configurar"
+        "methodNone": "Sin configurar",
+        "badgeWhatsApp": "WhatsApp",
+        "appOnlyNoCodes": "Solo app de autenticación (sin códigos por correo ni WhatsApp)"
       },
       "emailCode": {
         "send": "Enviarme un código",
         "sent": "Te enviamos un código por correo. Funciona durante 10 minutos.",
-        "failed": "No se pudo enviar el código. Espera un minuto e inténtalo de nuevo."
+        "failed": "No se pudo enviar el código. Espera un minuto e inténtalo de nuevo.",
+        "whatsappSend": "Enviarme un código por WhatsApp",
+        "whatsappSent": "Enviamos un código a tu WhatsApp. Funciona durante 10 minutos.",
+        "whatsappFailed": "El código no se entregó. Usa un código de recuperación o inténtalo de nuevo en un minuto.",
+        "limited": "No se envió ningún código: se alcanzó el límite de códigos. Usa un código de recuperación o inténtalo más tarde."
       },
       "twoStepDue": {
         "banner": "Tu espacio de trabajo exige el inicio de sesión en dos pasos. Configúralo antes del {date}. Ese día se cerrará tu sesión.",
         "setUp": "Configurar",
         "later": "Más tarde"
+      },
+      "ipAllowlist": {
+        "title": "Direcciones IP permitidas",
+        "description": "Solo se puede abrir este espacio de trabajo desde estas direcciones. Los cambios llegan a todos en un minuto y se cierra la sesión de quienes estén en otro lugar. Las direcciones de casa y del móvil cambian a menudo, así que usa la dirección fija de tu oficina.",
+        "readOnly": "Solo el propietario puede cambiarlo.",
+        "currentIp": "Tu dirección ahora",
+        "currentIpHint": "Comprueba que coincide con la dirección pública de tu oficina antes de añadirla.",
+        "currentIpUnknown": "Desconocida",
+        "enabled": "Permitir el inicio de sesión solo desde estas direcciones",
+        "address": "Dirección IP o rango",
+        "label": "Nombre (opcional)",
+        "add": "Añadir",
+        "addCurrent": "Añadir mi dirección actual",
+        "remove": "Quitar {address}",
+        "count": "{count} de {max}",
+        "apiKeys": "Aplicar también a las claves de API",
+        "apiKeysHint": "Zapier, Make, n8n y los plugins web que usan una clave de API dejan de funcionar si sus servidores no están en la lista.",
+        "save": "Guardar",
+        "saved": "Guardado.",
+        "failed": "No se pudo guardar. Inténtalo de nuevo.",
+        "invalidRange": "No es una dirección IP ni un rango válido.",
+        "listEmpty": "Añade al menos una dirección antes de activarlo.",
+        "ipUnknown": "No podemos ver tu dirección, así que la lista no se puede activar desde aquí.",
+        "currentIpExcluded": "Añade primero tu dirección actual o te quedarías sin acceso."
       }
     },
     "browserNotifications": {
@@ -7584,13 +7640,15 @@
         "last_workspace": "Este es tu único espacio de trabajo. Elimina tu cuenta en su lugar.",
         "mfa_required": "Introduce tu código del autenticador o de recuperación.",
         "mfa_invalid": "Ese código no es válido o ya se usó.",
+        "code_limit": "No se envió ningún código: se alcanzó el límite de códigos. Usa un código de recuperación o inténtalo más tarde.",
         "current_password_invalid": "Tu contraseña actual es incorrecta.",
         "google_reauth_required": "Vuelve a iniciar sesión con Google para confirmar que eres tú y repite la acción en unos minutos.",
         "owns_shared_workspace": "Primero transfiere la propiedad de los espacios de trabajo que compartes con otros o quita a sus miembros.",
         "active_subscription": "Primero solicita la eliminación de tu espacio de trabajo con plan de pago; eso cancela el plan.",
         "invalid_slug": "Usa de 3 a 32 letras minúsculas, números y guiones simples para el nombre del enlace.",
         "reserved_slug": "Ese nombre de enlace está reservado. Elige otro.",
-        "slug_taken": "Otro espacio de trabajo ya usa ese nombre de enlace."
+        "slug_taken": "Otro espacio de trabajo ya usa ese nombre de enlace.",
+        "phone_invalid": "Escribe el número de teléfono con el código de país, por ejemplo +919876543210."
       },
       "export": {
         "title": "Exportar datos del espacio de trabajo",
@@ -11851,7 +11909,9 @@
           "cod_customer_confirmed": "El cliente confirmó el pedido contra reembolso",
           "cod_customer_declined": "El cliente rechazó el pedido contra reembolso (no se canceló)",
           "buyer_tax_updated": "Cambiaron los datos GST del comprador",
-          "order_edited": "Pedido editado"
+          "order_edited": "Pedido editado",
+          "store_answer_saved": "Respuesta guardada en WooCommerce",
+          "store_answer_failed": "No se pudo guardar la respuesta en WooCommerce. Actualiza el pedido allí."
         },
         "documents": "Documentos",
         "documentKinds": {
@@ -11880,7 +11940,18 @@
           "failed": "Falló",
           "outcome_unknown": "Requiere revisión"
         },
-        "digitalNeedsTemplate": "No enviado: falta una plantilla"
+        "digitalNeedsTemplate": "No enviado: falta una plantilla",
+        "storeAnswerReasons": {
+          "store_unreachable": "no se pudo contactar con la tienda",
+          "store_redirected": "la dirección de la tienda redirige a otra",
+          "signature_refused": "la tienda rechazó la firma",
+          "plugin_missing": "falta el plugin o es demasiado antiguo",
+          "order_not_found": "no se encontró el pedido en la tienda",
+          "store_blocked": "la dirección de la tienda no está permitida",
+          "store_bad_answer": "la tienda dio una respuesta inesperada",
+          "store_disconnected": "la tienda está desconectada",
+          "status_kept": "el pedido se cambió en la tienda después de la respuesta, así que solo se añadió una nota y su estado no cambió. Revísalo allí."
+        }
       },
       "cod": {
         "badge": "Contra entrega",
@@ -13395,6 +13466,39 @@
             "variables": "La plantilla solo puede usar '{{'1'}}', '{{'2'}}' y '{{'3'}}'.",
             "invalid": "Revisa los ajustes: la espera debe ser un número entero dentro del rango."
           }
+        },
+        "winback": {
+          "title": "Mensajes para recuperar clientes",
+          "help": "Envía un mensaje de marketing a un comprador que lleva un tiempo sin pedir.",
+          "enabled": "Enviar mensajes para recuperar clientes",
+          "afterDays": "Días desde el último pedido (de {min} a {max})",
+          "template": "Plantilla de marketing",
+          "noTemplate": "Sin plantilla",
+          "templateNotUsable": "WhatsApp no ha aprobado la plantilla guardada, así que no se envía nada.",
+          "addCoupon": "Añadir un código de descuento de un solo uso",
+          "percent": "Descuento (%)",
+          "validHours": "Válido durante (horas, de {min} a {max})",
+          "couponNote": "El código solo funciona en el pago de tu tienda Bodhinox. Mientras haya un código, se omiten los compradores cuyo último pedido fue en Shopify o WooCommerce.",
+          "variablesHelp": "Variables de la plantilla: {name} nombre del cliente, {link} enlace a tu tienda, {code} código de descuento, {hours} horas de validez del código.",
+          "rules": "Se envía a los compradores que cumplieron esta espera en los últimos {window} días, así que al activarlo no se escribe a clientes más antiguos. Solo lo reciben quienes aceptaron marketing, como máximo uno cada {cap} días, y ninguno si volvieron a pedir o un agente se encarga del chat.",
+          "segmentsOff": "Los compradores se encuentran con los grupos de mejores clientes de Contactos > Segmentos. Están desactivados o aún no se han calculado, así que no se envía ningún mensaje.",
+          "statsSent": "Últimos 30 días: {count} enviados",
+          "statsNotSent": "{count} no enviados",
+          "statsReview": "{count} por revisar",
+          "reorderTitle": "Recordatorio de recompra para pedidos de Shopify y WooCommerce",
+          "reorderHelp": "Recuerda a un comprador que vuelva a pedir, contando desde el día en que la tienda marca el pedido como enviado o completado. No se envía si volvió a pedir o no aceptó marketing.",
+          "reorderDays": "Días después del envío (de {min} a {max}, vacío = desactivado)",
+          "reorderNoTemplate": "Elige una plantilla de recordatorio de recompra en las plantillas de avisos de pedidos; si no, no se envía nada.",
+          "externalOrdersOff": "Los pedidos de tiendas conectadas no se guardan en este espacio de trabajo, así que no se envía ningún recordatorio.",
+          "save": "Guardar",
+          "saved": "Ajustes de recuperación guardados",
+          "errors": {
+            "invalid": "Revisa los ajustes: todos los números deben estar dentro del rango.",
+            "template": "Elige una plantilla de marketing que exista en este espacio de trabajo.",
+            "templateNeedsCode": "Un mensaje con código de descuento necesita una plantilla que use '{{'3'}}'; si no, el código no llegaría al cliente.",
+            "templateHasCode": "Esta plantilla usa variables que saldrían vacías. Sin código solo puede usar '{{'1'}}' y '{{'2'}}'; con código, hasta '{{'4'}}'.",
+            "needsShop": "Un enlace a la tienda o un código de descuento necesita que tu tienda Bodhinox esté publicada y con el pago activado."
+          }
         }
       },
       "states": "Estados",
@@ -13667,6 +13771,7 @@
       },
       "abandonedCartHelp": "Una plantilla de marketing aprobada, que se usa cuando la ventana de 24 horas del cliente se ha cerrado. Variables: '{{'1'}}' nombre del cliente, '{{'2'}}' enlace de pago. Sin plantilla, el recordatorio no se envía fuera de la ventana.",
       "codConfirmHelp": "Una plantilla de utilidad aprobada que pide al cliente confirmar un pedido contra reembolso. Variables: '{{'1'}}' nombre del cliente, '{{'2'}}' número de pedido. Una plantilla no puede llevar los botones Sí y Cancelar, así que el pedido queda en espera y tu equipo hace el seguimiento.",
+      "codConfirmWooHelp": "Una plantilla de utilidad aprobada que pide al cliente confirmar un pedido contra reembolso. Variables: '{{'1'}}' nombre del cliente, '{{'2'}}' número de pedido. Los pedidos de WooCommerce necesitan una plantilla con exactamente dos botones de respuesta rápida: el primero confirma y el segundo cancela. Sin ellos, no se pregunta a los compradores que no tienen un chat abierto. En los pedidos de tu tienda Bodhinox, tocar un botón de la plantilla solo llega al chat, así que el pedido queda en espera y tu equipo hace el seguimiento.",
       "backInStockHelp": "Una plantilla de marketing aprobada, que se usa cuando la ventana de 24 horas del cliente ya se cerró. Solo se envía a quienes pidieron el aviso por WhatsApp. Variables: '{{'1'}}' nombre del cliente, '{{'2'}}' producto, '{{'3'}}' enlace del producto. Sin plantilla, el mensaje no se envía fuera de la ventana y espera a la siguiente reposición.",
       "reviewRequestHelp": "Una plantilla de marketing aprobada, que se usa cuando la ventana de 24 horas del cliente ya se cerró. Solo puede pedir al cliente que responda con un número del 1 al 5, que se acepta durante 7 días. Variables: '{{'1'}}' nombre del cliente, '{{'2'}}' producto, '{{'3'}}' número de pedido. Sin plantilla, la solicitud no se envía fuera de la ventana.",
       "digitalDeliveryHelp": "Una plantilla de utilidad aprobada, que se usa cuando se cierra la ventana de 24 horas del cliente. Variables: '{{'1'}}' nombre del cliente, '{{'2'}}' producto, '{{'3'}}' número de pedido, '{{'4'}}' enlace de descarga (válido 14 días). Sin plantilla, el enlace no se envía fuera de la ventana y el pedido indica que hace falta una plantilla.",
@@ -14821,7 +14926,22 @@
       "pluginStep1": "En WordPress, abre Plugins → Añadir nuevo → Subir plugin, elige el archivo y actívalo.",
       "pluginStep2": "Abre WooCommerce → Bodhinox Connect y pega la URL de entrega y el secreto de esta tienda. Si añadiste los webhooks a mano, elimínalos.",
       "pluginStep3": "Pulsa Test connection.",
-      "cartNote": "Solo reciben un recordatorio los compradores que marcan la casilla de WhatsApp. Un pedido, un carrito vaciado o desmarcar la casilla lo detiene. Configúralo abajo, en Compra abandonada."
+      "cartNote": "Solo reciben un recordatorio los compradores que marcan la casilla de WhatsApp. Un pedido, un carrito vaciado o desmarcar la casilla lo detiene. Configúralo abajo, en Compra abandonada.",
+      "codConfirm": {
+        "title": "Pedir a los clientes que confirmen los pedidos contra reembolso",
+        "help": "Un pedido nuevo contra reembolso recibe una pregunta por WhatsApp con dos botones. La respuesta se guarda aquí y en WooCommerce.",
+        "declined": "Cuando el cliente cancela",
+        "declinedNote": "Solo añadir una nota",
+        "declinedHold": "Poner el pedido en espera",
+        "declinedCancel": "Cancelar el pedido",
+        "templateReady": "\"{yes}\" confirma, \"{no}\" cancela.",
+        "templateMissing": "Los compradores nuevos aún no reciben la pregunta: necesita una plantilla de utilidad aprobada con exactamente dos botones de respuesta, el primero para confirmar y el segundo para cancelar.",
+        "templateLink": "Elegir la plantilla",
+        "pluginNote": "Para guardar la respuesta en WooCommerce, la tienda necesita la última versión de nuestro plugin.",
+        "pluginLink": "Descargar plugin",
+        "saved": "Ajustes de contra reembolso guardados",
+        "saveFailed": "No se pudieron guardar los ajustes de contra reembolso"
+      }
     },
     "commerceRules": {
       "loadFailed": "No se pudieron cargar los mensajes de pedidos",
@@ -20613,6 +20733,22 @@
           "trace": "Id de traza"
         }
       }
+    },
+    "ipAllowlist": {
+      "title": "Direcciones IP permitidas",
+      "help": "Si este espacio de trabajo se quedó sin acceso por su propia lista de direcciones permitidas, desactívala aquí. Comprueba primero que la petición viene del propietario. Las entradas se conservan y queda registrado en ambos registros de auditoría.",
+      "reason": "Motivo (al menos 10 caracteres)",
+      "confirm": "Desactivar la lista de direcciones",
+      "done": "Desactivada. En un minuto se podrá iniciar sesión desde cualquier dirección.",
+      "none": "Ya estaba desactivada. No cambió nada.",
+      "errors": {
+        "invalid": "Escribe un motivo de entre 10 y 500 caracteres.",
+        "not_found": "Ese espacio de trabajo no existe o esta función está desactivada.",
+        "reason_required": "Indica un motivo de al menos 10 caracteres.",
+        "unknown_account": "Ese espacio de trabajo no existe.",
+        "rate_limited": "Demasiados intentos. Espera un minuto e inténtalo de nuevo.",
+        "failed": "No se pudo desactivar la lista. Inténtalo de nuevo."
+      }
     }
   },
   "Marketing": {
@@ -22106,6 +22242,25 @@
         "clicked": "Clics",
         "failed": "Fallidos"
       }
+    },
+    "abTest": {
+      "title": "Probar dos mensajes (A/B)",
+      "hint": "La mitad de las personas recibe el mensaje A y la otra mitad el mensaje B. Compara los resultados en la página de la campaña.",
+      "refused": {
+        "pending": "Una prueba A/B necesita dos plantillas aprobadas. Esta sigue en revisión.",
+        "category": "Elige una plantilla de la misma categoría que el mensaje A.",
+        "account": "Elige una plantilla de la misma cuenta de WhatsApp que el mensaje A."
+      },
+      "versionLabel": "Versión {label}",
+      "confirm": "La mitad de estas personas recibe {a} y la otra mitad {b}.",
+      "smallAudience": "Con menos de {count} personas el resultado puede no ser fiable.",
+      "results": "Resultados por versión",
+      "result": "Resultado",
+      "few": "Menos de {count} personas recibieron al menos una de las versiones, así que la diferencia puede ser casual.",
+      "version": "Versión",
+      "clicks": "Clics en el enlace",
+      "orders": "Pedidos",
+      "sales": "Ventas"
     }
   },
   "Sales": {
@@ -23858,7 +24013,8 @@
     "settings": "Ajustes del espacio de trabajo",
     "deviceApprovalRequired": "Este espacio de trabajo aprueba los dispositivos nuevos. Abre el enlace que te enviamos por correo e inténtalo de nuevo. Si no llega ningún correo, cierra la sesión y vuelve a iniciarla en este dispositivo.",
     "mfaEnrollmentRequired": "Este espacio de trabajo exige el inicio de sesión en dos pasos. Configúralo y luego cambia.",
-    "setUpTwoStep": "Configurar"
+    "setUpTwoStep": "Configurar",
+    "ipNotAllowed": "Este espacio de trabajo solo se puede abrir desde direcciones IP aprobadas. Conéctate desde una red aprobada o consulta al propietario del espacio de trabajo."
   },
   "WorkspaceLink": {
     "checking": "Abriendo tu espacio de trabajo…",
@@ -25583,6 +25739,23 @@
     "signOut": "Cerrar sesión",
     "signOutAll": "Cerrar sesión en todos los dispositivos",
     "continue": "Continuar",
-    "backToSettings": "Volver a la configuración"
+    "backToSettings": "Volver a la configuración",
+    "whatsapp": {
+      "status": "Activada (códigos por WhatsApp)",
+      "setUp": "Código por WhatsApp",
+      "ending": "Los códigos llegan a tu número terminado en {digits}.",
+      "askOwner": "Pide al propietario del espacio de trabajo que añada tu número en Ajustes > Equipo.",
+      "confirmNew": "Confirmar tu número nuevo",
+      "code": "Código de seis dígitos de WhatsApp",
+      "codeOrRecovery": "Código de WhatsApp o de recuperación",
+      "send": "Enviarme un código por WhatsApp",
+      "sent": "Enviamos un código de 6 dígitos a tu WhatsApp. Funciona durante 10 minutos.",
+      "notSent": "El código no se entregó. Inténtalo de nuevo en un minuto o usa otro método.",
+      "errors": {
+        "login_phone_missing": "Pide primero al propietario del espacio de trabajo que añada tu número de teléfono.",
+        "login_phone_changed": "Tu número de teléfono cambió mientras tanto. Empieza de nuevo.",
+        "whatsapp_unavailable": "Los códigos por WhatsApp no están disponibles ahora. Usa otro método."
+      }
+    }
   }
 }

@@ -18,6 +18,7 @@ vi.mock('@/lib/contacts/consent-settings', async (original) => ({
 vi.mock('@/lib/contacts/whatsapp-consent-inbound', () => ({ resolveWhatsAppInboundConsent: h.resolveConsent, recordWhatsAppConsent: h.recordConsent, replyToWhatsAppConsent: h.replyConsent }));
 vi.mock('@/lib/commerce/review-jobs', () => ({ handleReviewRating: async () => ({ handled: false }), handleReviewText: async () => ({ handled: false }) }));
 vi.mock('@/lib/jobs/scope', () => ({ withJobScope: (_scope: unknown, action: () => unknown) => action() }));
+vi.mock('@/lib/broadcasts/ab-variants', () => ({ recipientTemplateName: async (_account: string, recipient: string) => `version_of_${recipient}` }));
 vi.mock('./quick-reply-actions', () => ({ dispatchQuickReplyAction: h.explicit }));
 vi.mock('@/lib/automations/engine', () => ({ resumeAwaitingReply: h.resume, runAutomationsForTrigger: h.automations }));
 vi.mock('@/lib/flows/engine', () => ({ dispatchInboundToFlows: h.flow }));
@@ -183,6 +184,12 @@ it('tells flows which template a button tap answers: a saved template message, o
   h.recipients = [{ id: 'r1', broadcasts: { template_name: 'spring_sale' } }];
   await processInboundActions({ ...tap, contextMetaId: 'wamid.broadcast' });
   expect(h.flow.mock.calls[0][0].message).toMatchObject({ context_template: 'spring_sale' });
+
+  // An A/B campaign (v1.4-l): the template of this person's own version.
+  h.flow.mockClear(); h.stages.clear();
+  h.recipients = [{ id: 'r2', variant_id: 'vb', broadcasts: { template_name: 'spring_sale' } }];
+  await processInboundActions({ ...tap, contextMetaId: 'wamid.broadcast' });
+  expect(h.flow.mock.calls[0][0].message).toMatchObject({ context_template: 'version_of_r2' });
 
   h.flow.mockClear(); h.stages.clear();
   await processInboundActions(tap);
