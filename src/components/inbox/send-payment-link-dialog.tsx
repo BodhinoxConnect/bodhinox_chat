@@ -246,7 +246,7 @@ export function SendPaymentLinkDialog({ open, onOpenChange, conversationId }: {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="gap-3 sm:max-w-md">
-        <DialogHeader className="flex-row items-center gap-3 pr-8">
+        <DialogHeader className="flex-row items-center gap-3 pe-8">
           <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400" aria-hidden>
             <IndianRupee className="size-[18px]" />
           </span>
@@ -336,7 +336,7 @@ export function SendPaymentLinkDialog({ open, onOpenChange, conversationId }: {
             <Button className="rounded-full" variant="outline" onClick={() => onOpenChange(false)}>{t("close")}</Button>
           ) : (
             <Button className="rounded-full" onClick={() => void (link ? resend() : payInChat ? sendPayInChat() : create())} disabled={!ready}>
-              {busy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+              {busy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4 rtl:-scale-x-100" />}
               {link ? t("sendAgain") : t("send")}
             </Button>
           )}

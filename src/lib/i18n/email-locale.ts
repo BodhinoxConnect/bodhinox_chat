@@ -8,6 +8,7 @@
  * interface uses (effectiveLocale).
  */
 import { createTranslator } from 'next-intl';
+import ar from '../../../messages/ar.json';
 import de from '../../../messages/de.json';
 import en from '../../../messages/en.json';
 import es from '../../../messages/es.json';
@@ -23,7 +24,7 @@ import type { Translate, TranslateValues } from './translate';
 
 const CATALOGUES: Partial<Record<AppLocale, Record<string, unknown>>> = { en, es, ko, pt };
 // Extra languages: English for what they lack (hi: only the text that customers receive). Merged on first use, so a deployment without them pays nothing.
-const PARTIAL: Partial<Record<AppLocale, Record<string, unknown>>> = { hi, de, fr, zh };
+const PARTIAL: Partial<Record<AppLocale, Record<string, unknown>>> = { hi, ar, de, fr, zh };
 
 function catalogue(locale: AppLocale): Record<string, unknown> {
   const partial = PARTIAL[locale];

@@ -335,7 +335,7 @@ export function NewMessageDialog({
                       }}
                       onDoubleClick={() => void start()}
                       className={cn(
-                        "flex w-full min-w-0 items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors duration-150 focus-visible:outline-2",
+                        "flex w-full min-w-0 items-center gap-3 rounded-xl px-3 py-2 text-start transition-colors duration-150 focus-visible:outline-2",
                         selected ? "bg-primary/10" : "hover:bg-muted"
                       )}
                     >

@@ -91,7 +91,7 @@ export function ContactIdentities({ contactId, onChanged }: { contactId: string;
               {data.can_link ? (
                 row.can_unlink ? (
                   <Button size="sm" variant="ghost" className="h-7 px-2" disabled={busyId === row.id} onClick={() => unlink(row)}>
-                    {busyId === row.id ? <Loader2 className="size-3.5 animate-spin" /> : <Undo2 className="size-3.5" />}
+                    {busyId === row.id ? <Loader2 className="size-3.5 animate-spin" /> : <Undo2 className="size-3.5 rtl:-scale-x-100" />}
                     {t('unlink')}
                   </Button>
                 ) : (

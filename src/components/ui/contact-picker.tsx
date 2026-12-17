@@ -113,7 +113,7 @@ export function ContactPicker({ value, onChange, channel, placeholder, disabled,
 
   // Rows and buttons in the list keep focus in the box (mouse down would blur it).
   const keepFocus = (event: MouseEvent) => event.preventDefault();
-  const row = 'flex w-full min-h-9 items-center gap-3 rounded-md px-2 text-left text-sm pointer-coarse:min-h-11';
+  const row = 'flex w-full min-h-9 items-center gap-3 rounded-md px-2 text-start text-sm pointer-coarse:min-h-11';
 
   return (
     <div className="relative">
@@ -142,7 +142,7 @@ export function ContactPicker({ value, onChange, channel, placeholder, disabled,
         onKeyDown={onKeyDown}
         className={cn(
           'h-9 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 text-base outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm dark:bg-input/30 pointer-coarse:h-11',
-          value && 'pr-10',
+          value && 'pe-10',
         )}
       />
       {value && !disabled && (
@@ -154,7 +154,7 @@ export function ContactPicker({ value, onChange, channel, placeholder, disabled,
             onChange(null);
             close();
           }}
-          className="absolute inset-y-0 right-0 flex w-9 items-center justify-center text-muted-foreground hover:text-foreground pointer-coarse:w-11"
+          className="absolute inset-y-0 end-0 flex w-9 items-center justify-center text-muted-foreground hover:text-foreground pointer-coarse:w-11"
         >
           <X className="size-4" />
         </button>

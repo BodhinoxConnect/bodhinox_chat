@@ -46,7 +46,7 @@ export function SessionsCard() {
 
   return (
     <>
-      <SettingsGroup title={<><LogOut className="size-4 text-primary" />
+      <SettingsGroup title={<><LogOut className="size-4 text-primary rtl:-scale-x-100" />
             {t('sessionsTitle')}</>} footer={t('sessionsDesc')}>
         <GroupedListRow destructive title={t('signOutAll')} onClick={() => setOpen(true)} />
       </SettingsGroup>

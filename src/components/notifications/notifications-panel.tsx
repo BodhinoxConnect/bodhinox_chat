@@ -20,6 +20,7 @@ import { useUnreadNotifications } from "@/hooks/use-unread-notifications";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { Notification } from "@/types";
 import { cn } from "@/lib/utils";
+import { stripBidi } from "@/lib/ui/bidi";
 import { FILTERS, TYPE_ICON, TYPE_TONE, dayOf, matchesFilter, notificationHref, type Filter } from "./notification-meta";
 
 /**
@@ -52,7 +53,7 @@ export function NotificationFilters({ notifications, value, onChange, className 
         >
           <span className="truncate">{t(`filter.${f}`)}</span>
           {f === "unread" && unread > 0 && (
-            <span role="img" aria-label={t("unreadCount", { count: unread })} className="bg-primary ml-1 size-1.5 shrink-0 rounded-full" />
+            <span role="img" aria-label={t("unreadCount", { count: unread })} className="bg-primary ms-1 size-1.5 shrink-0 rounded-full" />
           )}
         </button>
       ))}
@@ -131,7 +132,7 @@ export function NotificationsBell({ ariaLabel, title }: { ariaLabel: string; tit
       >
         <Bell className="h-[18px] w-[18px]" />
         {unreadCount > 0 && (
-          <span className="bg-primary text-primary-foreground ring-card absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold tabular-nums ring-2">
+          <span className="bg-primary text-primary-foreground ring-card absolute top-1 end-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold tabular-nums ring-2">
             {unreadCount > 9 ? "9+" : unreadCount}
           </span>
         )}
@@ -197,7 +198,7 @@ export function NotificationsBell({ ariaLabel, title }: { ariaLabel: string; tit
                           onClick={() => void openOne(n)}
                           data-unread={unread ? "true" : undefined}
                           className={cn(
-                            "flex w-full items-start gap-3 rounded-xl px-2.5 py-2.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                            "flex w-full items-start gap-3 rounded-xl px-2.5 py-2.5 text-start transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
                             unread ? "bg-muted/70 hover:bg-muted" : "hover:bg-muted/60"
                           )}
                         >
@@ -206,14 +207,14 @@ export function NotificationsBell({ ariaLabel, title }: { ariaLabel: string; tit
                           </span>
                           <span className="min-w-0 flex-1">
                             <span className="flex items-baseline gap-2">
-                              <span className={cn("line-clamp-2 min-w-0 flex-1 text-[13px] leading-snug", unread ? "font-semibold" : "text-foreground/80 font-medium")}>{n.title}</span>
+                              <span className={cn("customer-text line-clamp-2 min-w-0 flex-1 text-[13px] leading-snug", unread ? "font-semibold" : "text-foreground/80 font-medium")}>{stripBidi(n.title)}</span>
                               <span className="text-muted-foreground shrink-0 text-[11px] tabular-nums">
                                 {group.day === "earlier"
                                   ? format.dateTime(new Date(n.created_at), { month: "short", day: "numeric" })
                                   : format.relativeTime(new Date(n.created_at), { now, style: "narrow" })}
                               </span>
                             </span>
-                            {n.body && <span className="text-muted-foreground mt-0.5 line-clamp-2 block text-[12px] leading-snug">{n.body}</span>}
+                            {n.body && <span className="customer-text text-muted-foreground mt-0.5 line-clamp-2 block text-[12px] leading-snug">{stripBidi(n.body)}</span>}
                           </span>
                           {unread && <span role="img" aria-label={t("unread")} className="bg-primary mt-1.5 block size-2 shrink-0 rounded-full" />}
                         </button>

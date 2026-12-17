@@ -1,6 +1,7 @@
 'use client';
 
 import type { KeyboardEvent } from 'react';
+import { useDirection } from '@/components/app-direction';
 
 import { cn } from '@/lib/utils';
 
@@ -16,10 +17,11 @@ export function SectionTabsBar<T extends string>({ label, tabs, active, onSelect
   onSelect: (id: T) => void;
   idPrefix: string;
 }) {
+  const rtl = useDirection() === 'rtl';
   const onKey = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
     event.preventDefault();
-    const next = tabs[(index + (event.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+    const next = tabs[(index + ((event.key === 'ArrowRight') !== rtl ? 1 : tabs.length - 1)) % tabs.length];
     onSelect(next.id);
     document.getElementById(`${idPrefix}-${next.id}`)?.focus();
   };

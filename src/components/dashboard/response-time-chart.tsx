@@ -61,7 +61,7 @@ export function ResponseTimeChart({
         <h2 className="text-[15px] font-semibold tracking-tight text-foreground">
           {t('title')}
         </h2>
-        <div className="flex items-center gap-3 text-right text-xs">
+        <div className="flex items-center gap-3 text-end text-xs">
           {thresholdMinutes > 0 && (
             <span className="rounded-full bg-primary/10 px-2.5 py-0.5 font-medium text-primary tabular-nums">
               {t('target', { minutes: thresholdMinutes })}
@@ -95,6 +95,7 @@ export function ResponseTimeChart({
           />
         ) : (
           <BarChart
+            dir="ltr"
             data={chartData}
             index="day"
             categories={[category]}

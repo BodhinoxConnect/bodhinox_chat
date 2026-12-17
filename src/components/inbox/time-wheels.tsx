@@ -152,7 +152,7 @@ export function TimeWheels({ value, onChange, className }: {
         {column('minute')}
         {twelve && (
           // AM above PM, like a wheel: the chosen one sits on the band, the other faded beside it.
-          <div {...periodWheel} role="group" aria-label={`${amWord} / ${pmWord}`} className="ml-1 flex w-12 touch-none sm:ml-2 sm:w-14 flex-col items-center select-none">
+          <div {...periodWheel} role="group" aria-label={`${amWord} / ${pmWord}`} className="ms-1 flex w-12 touch-none sm:ms-2 sm:w-14 flex-col items-center select-none">
             {pm ? otherPeriod : <span aria-hidden className="h-7" />}
             <span aria-current="true" className="grid h-11 place-items-center text-[17px] font-semibold">{pm ? pmWord : amWord}</span>
             {pm ? <span aria-hidden className="h-7" /> : otherPeriod}

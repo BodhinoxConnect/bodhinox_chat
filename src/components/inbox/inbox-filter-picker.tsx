@@ -128,7 +128,7 @@ export function InboxFilterPicker({ categories, activeCount, iconOnly = false, o
         {iconOnly ? <ListFilter className="size-4" aria-hidden /> : <Plus className="size-3.5" aria-hidden />}
         {!iconOnly && t('addFilter')}
         {activeCount > 0 && iconOnly && (
-          <span className="bg-primary text-primary-foreground absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold tabular-nums">
+          <span className="bg-primary text-primary-foreground absolute -top-0.5 -end-0.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold tabular-nums">
             {activeCount}
           </span>
         )}
@@ -154,7 +154,7 @@ export function InboxFilterPicker({ categories, activeCount, iconOnly = false, o
         </div>
         <div className="flex h-72">
           {!matches && (
-            <ul className="bg-muted/40 border-border w-40 shrink-0 space-y-0.5 overflow-y-auto border-r p-1.5 slim-scroll sm:w-44">
+            <ul className="bg-muted/40 border-border w-40 shrink-0 space-y-0.5 overflow-y-auto border-e p-1.5 slim-scroll sm:w-44">
               {categories.map((c) => {
                 const on = c.id === category?.id;
                 const count = c.options.filter((o) => o.selected && !o.reset).length;
@@ -165,7 +165,7 @@ export function InboxFilterPicker({ categories, activeCount, iconOnly = false, o
                       aria-pressed={on}
                       onClick={() => setPicked(c.id)}
                       className={cn(
-                        'flex h-9 w-full items-center gap-2 rounded-lg px-2.5 text-left text-[13px] transition-colors duration-150',
+                        'flex h-9 w-full items-center gap-2 rounded-lg px-2.5 text-start text-[13px] transition-colors duration-150',
                         on ? 'bg-card text-foreground font-semibold shadow-sm' : 'text-muted-foreground hover:bg-card/60 hover:text-foreground'
                       )}
                     >
@@ -194,7 +194,7 @@ export function InboxFilterPicker({ categories, activeCount, iconOnly = false, o
                   aria-pressed={option.selected}
                   onClick={() => choose(option, option.multi)}
                   className={cn(
-                    'flex h-9 w-full items-center gap-2 rounded-lg px-2.5 text-left text-[13px] transition-colors duration-150',
+                    'flex h-9 w-full items-center gap-2 rounded-lg px-2.5 text-start text-[13px] transition-colors duration-150',
                     option.selected ? 'bg-primary/10 text-primary font-medium' : 'text-foreground hover:bg-muted'
                   )}
                 >

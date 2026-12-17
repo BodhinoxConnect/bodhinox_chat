@@ -26,7 +26,7 @@ import type { PageHeaderAction } from '@/components/ui/page-header';
 
 /** The hairline above every row but the first, like GroupedListRow. Use it on custom rows in a group. */
 export const SETTINGS_ROW_HAIRLINE =
-  'relative not-first:before:absolute not-first:before:top-0 not-first:before:right-0 not-first:before:left-4 not-first:before:h-px not-first:before:bg-separator';
+  'relative not-first:before:absolute not-first:before:top-0 not-first:before:end-0 not-first:before:start-4 not-first:before:h-px not-first:before:bg-separator';
 
 /** A "more" menu action. `hidden` drops it (for role- or state-dependent actions). */
 export type SettingsMoreAction = PageHeaderAction & { hidden?: boolean };
@@ -105,7 +105,7 @@ export function SettingsGroup({
         <><span className="inline-flex min-w-0 items-center gap-1.5">{title}</span><InfoHint text={note} className="-my-1.5" /></>
       ) : title}</span>
       {action || hasMore ? (
-        <span className="-mr-2 ml-auto flex shrink-0 items-center gap-1 normal-case">
+        <span className="-me-2 ms-auto flex shrink-0 items-center gap-1 normal-case">
           {hasMore ? <SettingsMoreMenu actions={more!} label={moreLabel} /> : null}
           {action}
         </span>
@@ -166,7 +166,7 @@ export function SettingsRow({
       </div>
       <div className="flex min-w-0 flex-col sm:items-end [&>*]:w-full">
         {children}
-        {error ? <p id={errorId} role="alert" className="mt-1.5 text-xs text-destructive sm:text-right">{error}</p> : null}
+        {error ? <p id={errorId} role="alert" className="mt-1.5 text-xs text-destructive sm:text-end">{error}</p> : null}
       </div>
     </div>
   );

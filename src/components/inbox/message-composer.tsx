@@ -1110,7 +1110,7 @@ export function MessageComposer({
             // The placeholder text also surfaces the read-only state.
             title={readOnly ? t("readOnlyTitle") : undefined}
             className={cn(
-              "block max-h-[136px] min-h-9 w-full min-w-0 resize-none overflow-y-auto border-0 bg-transparent px-0.5 py-1.5 text-sm leading-5 text-foreground placeholder-muted-foreground outline-none placeholder:truncate",
+              "customer-text block max-h-[136px] min-h-9 w-full min-w-0 resize-none overflow-y-auto border-0 bg-transparent px-0.5 py-1.5 text-sm leading-5 text-foreground placeholder-muted-foreground outline-none placeholder:truncate",
               ((windowClosed && !noteMode) || readOnly) && "cursor-not-allowed opacity-50"
             )}
           />
@@ -1126,7 +1126,7 @@ export function MessageComposer({
                 requestAnimationFrame(() => textareaRef.current?.focus());
               }}
               options={[
-                { value: "reply", label: <><Reply className="size-3.5" aria-hidden /><span className="sr-only @md:not-sr-only">{t("tabReply")}</span></> },
+                { value: "reply", label: <><Reply className="size-3.5 rtl:-scale-x-100" aria-hidden /><span className="sr-only @md:not-sr-only">{t("tabReply")}</span></> },
                 { value: "note", label: <><StickyNote className="size-3.5" aria-hidden /><span className="sr-only @md:not-sr-only">{t("tabNote")}</span></> },
               ]}
               className="shrink-0"
@@ -1371,7 +1371,7 @@ export function MessageComposer({
               title={noteMode ? t("addNote") : t("send")}
               className="size-8 shrink-0 rounded-full bg-primary p-0 hover:bg-primary/90 disabled:opacity-30"
             >
-              <Send className="h-4 w-4" />
+              <Send className="h-4 w-4 rtl:-scale-x-100" />
             </GatedButton>
           )}
           </div>
@@ -1382,7 +1382,7 @@ export function MessageComposer({
       {/* Interactive-message builder dialog. */}
       <Dialog open={interactiveOpen} onOpenChange={setInteractiveOpen}>
         <DialogContent className="gap-3 sm:max-w-3xl" data-support-area="inbox.composer.interactive-message">
-          <DialogHeader className="flex-row items-center gap-3 pr-8">
+          <DialogHeader className="flex-row items-center gap-3 pe-8">
             <span className="bg-violet-500/12 grid size-9 shrink-0 place-items-center rounded-xl text-violet-600 dark:text-violet-400" aria-hidden>
               <Zap className="size-[18px]" />
             </span>
@@ -1403,14 +1403,14 @@ export function MessageComposer({
               onClick={saveAsQuickReply}
             >
               {savingQuickReply ? (
-                <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+                <Loader2 className="me-1 h-4 w-4 animate-spin" />
               ) : (
-                <Zap className="mr-1 h-4 w-4" />
+                <Zap className="me-1 h-4 w-4" />
               )}
               {t("saveAsQuickReply")}
             </Button>
             <Button className="rounded-full" onClick={sendInteractive}>
-              <Send className="mr-1 h-4 w-4" />
+              <Send className="me-1 h-4 w-4 rtl:-scale-x-100" />
               {t("send")}
             </Button>
           </DialogFooter>
@@ -1535,10 +1535,10 @@ function MediaDraftPreview({
           onClick={onSend}
           className={cn(
             "h-9 w-9 shrink-0 bg-primary p-0 hover:bg-primary/90 disabled:opacity-40",
-            (draft.kind === "audio" || !allowCaption) && "ml-auto",
+            (draft.kind === "audio" || !allowCaption) && "ms-auto",
           )}
         >
-          <Send className="h-4 w-4" />
+          <Send className="h-4 w-4 rtl:-scale-x-100" />
         </GatedButton>
       </div>
     </div>

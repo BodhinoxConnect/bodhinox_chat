@@ -101,7 +101,7 @@ export function WhatsAppHealthStripView({ health, failed, onRetry, className }: 
         {t('quality', { value: t(`ratings.${quality}`) })}
       </span>
       <span>{t('limit', { value: limit })}</span>
-      <span className="ml-auto inline-flex items-center gap-3">
+      <span className="ms-auto inline-flex items-center gap-3">
         {(failed || state === 'unavailable') && onRetry && (
           <button type="button" onClick={onRetry} className="text-primary inline-flex items-center gap-1 font-medium hover:underline">
             <RotateCw className="size-3" aria-hidden />

@@ -103,7 +103,7 @@ export function PageHeader({
           ) : null}
         </div>
         {hasMore || primaryAction ? (
-          <div className="ml-auto flex shrink-0 items-center gap-2">
+          <div className="ms-auto flex shrink-0 items-center gap-2">
             {hasMore ? <MoreMenu actions={moreActions} /> : null}
             {primaryAction}
           </div>

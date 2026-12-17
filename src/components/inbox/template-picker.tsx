@@ -82,7 +82,7 @@ function TemplateBubble({ template, body, header }: { template: MessageTemplate;
   const media = template.header_type && template.header_type !== "text" ? template.header_type : null;
   const MediaIcon = media ? MEDIA_ICON[media] : null;
   return (
-    <div data-template-bubble className="bg-card text-foreground w-full max-w-[220px] overflow-hidden rounded-lg rounded-tl-sm shadow-sm">
+    <div data-template-bubble className="bg-card text-foreground w-full max-w-[220px] overflow-hidden rounded-lg rounded-ss-sm shadow-sm">
       {MediaIcon && (
         <div className="bg-muted text-muted-foreground m-1 mb-0 grid h-24 place-items-center rounded-md">
           <MediaIcon className="size-7" aria-hidden />
@@ -92,7 +92,7 @@ function TemplateBubble({ template, body, header }: { template: MessageTemplate;
         {template.header_type === "text" && template.header_content && (
           <p className="mb-1 text-[12px] font-semibold break-words">{header || template.header_content}</p>
         )}
-        <p className="text-[12px] leading-[17px] break-words whitespace-pre-wrap">{body}</p>
+        <p className="customer-text text-[12px] leading-[17px] break-words whitespace-pre-wrap">{body}</p>
         {template.footer_text && <p className="text-muted-foreground mt-1 text-[10px]">{template.footer_text}</p>}
       </div>
       {(template.buttons ?? []).map((b, i) => {
@@ -330,7 +330,7 @@ export function TemplatePicker({
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="gap-3 sm:max-w-3xl" data-support-area="inbox.composer.template-picker">
-        <DialogHeader className="flex-row items-center gap-3 pr-8">
+        <DialogHeader className="flex-row items-center gap-3 pe-8">
           <span className="bg-primary/12 text-primary grid size-9 shrink-0 place-items-center rounded-xl" aria-hidden>
             <LayoutTemplate className="size-[18px]" />
           </span>
@@ -350,9 +350,9 @@ export function TemplatePicker({
         {!selected ? (
           <div className="space-y-2">
             <div className="relative">
-              <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" aria-hidden />
+              <Search className="text-muted-foreground pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2" aria-hidden />
               <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("searchTemplates")}
-                aria-label={t("searchTemplates")} className={cn(inputClass, "pl-9")} />
+                aria-label={t("searchTemplates")} className={cn(inputClass, "ps-9")} />
             </div>
             {categories.length > 1 && (
               <div role="group" aria-label={t("category")} className="bg-muted flex gap-0.5 rounded-[10px] p-0.5">
@@ -389,7 +389,7 @@ export function TemplatePicker({
                   onClick={() => pickTemplate(tpl)}
                   onMouseEnter={() => setHovered(tpl.id)}
                   onFocus={() => setHovered(tpl.id)}
-                  className="group hover:bg-black/[0.04] data-active:bg-black/[0.04] focus-visible:bg-black/[0.04] dark:hover:bg-white/[0.05] dark:data-active:bg-white/[0.05] dark:focus-visible:bg-white/[0.05] flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors duration-100 outline-none"
+                  className="group hover:bg-black/[0.04] data-active:bg-black/[0.04] focus-visible:bg-black/[0.04] dark:hover:bg-white/[0.05] dark:data-active:bg-white/[0.05] dark:focus-visible:bg-white/[0.05] flex w-full items-center gap-3 px-3 py-2.5 text-start transition-colors duration-100 outline-none"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex min-w-0 items-center gap-1.5">
@@ -569,7 +569,7 @@ export function TemplatePicker({
                     {t("cardTitle", { n: c.index + 1 })}
                   </p>
                   {selected.cards?.[c.index]?.body_text && (
-                    <p className="whitespace-pre-wrap text-xs text-muted-foreground">
+                    <p className="customer-text whitespace-pre-wrap text-xs text-muted-foreground">
                       {renderBodyPreview(selected.cards[c.index].body_text, cards[c.index]?.body ?? [])}
                     </p>
                   )}
@@ -633,7 +633,7 @@ export function TemplatePicker({
                 onClick={resetSelection}
                 className="rounded-full"
               >
-                <ArrowLeft className="h-4 w-4" />
+                <ArrowLeft className="h-4 w-4 rtl:-scale-x-100" />
                 {t("back")}
               </Button>
               <Button

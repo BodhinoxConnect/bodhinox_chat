@@ -203,7 +203,7 @@ export function SegmentBuilderDialog({
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" size="xl" className="gap-0 p-0" data-support-area="contacts.segments.builder">
-        <SheetHeader className="border-b border-border/50 pr-12">
+        <SheetHeader className="border-b border-border/50 pe-12">
           <SheetTitle>{segment ? t('editTitle') : t('newTitle')}</SheetTitle>
           <SheetDescription>{t('builderDesc')}</SheetDescription>
         </SheetHeader>
@@ -462,7 +462,7 @@ export function SegmentBuilderDialog({
                     options={[{ value: 'true', label: t('yes') }, { value: 'false', label: t('no') }]} />
                 )}
 
-                <Button type="button" variant="ghost" size="sm" className="ml-auto" aria-label={t('removeCondition')}
+                <Button type="button" variant="ghost" size="sm" className="ms-auto" aria-label={t('removeCondition')}
                   disabled={conditions.length === 1}
                   onClick={() => setConditions((prev) => prev.filter((_, i) => i !== index))}>
                   <Trash2 className="size-4" />

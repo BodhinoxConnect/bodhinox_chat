@@ -185,7 +185,7 @@ export function LabelPicker({ conversationId, folders, canEdit, canDelete }: Lab
                         aria-label={t('deleteLabel', { name: label.name })}
                         title={t('deleteLabel', { name: label.name })}
                         onClick={() => void deleteLabel(label.id, label.name)}
-                        className="text-muted-foreground hover:text-destructive focus-visible:ring-ring ml-0.5 rounded p-1 outline-none focus-visible:ring-2"
+                        className="text-muted-foreground hover:text-destructive focus-visible:ring-ring ms-0.5 rounded p-1 outline-none focus-visible:ring-2"
                       >
                         <Trash2 className="size-3" aria-hidden />
                       </button>
