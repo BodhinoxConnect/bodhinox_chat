@@ -37,20 +37,26 @@ For a new Railway production workspace, deploy and verify the web/worker first, 
 
 ## 3. Find your way around the application
 
-| Page | Purpose | First useful action |
-| --- | --- | --- |
-| Dashboard `/dashboard` | Conversation, contact, message and deal overview | Review activity after adding data |
-| Inbox `/inbox` | Read/reply, assign conversations, mark unread/status, use media/templates and human handoff | Open an incoming conversation; assign it to a teammate |
-| Notifications `/notifications` | Work alerts | Review new items; enable browser notifications if desired |
-| Contacts `/contacts` | Customer records, CSV import, search, tags and custom fields | Add one test contact with an authorized phone number |
-| Pipelines `/pipelines` | Sales stages, deal cards, values and analytics | Add a deal linked to that contact |
-| Broadcasts `/broadcasts` | Template campaign wizard, delivery status and retries | Start with one opted-in test recipient |
-| Automations `/automations` | Event/keyword/schedule rules and logs | Clone a starter automation, then review its steps |
-| Flows `/flows` | Multi-step conversation journeys and run history | Clone Welcome menu or build a keyword flow |
-| Agents `/agents` | **AI**: Agents, Knowledge, Channels, Usage, Activity (Quality, Learnings, log) and Setup (provider, helpers, wizard) | Test a provider before enabling auto-reply |
-| Settings `/settings` | Profile/security, WhatsApp, templates, tags/fields, deals/currency, team, API keys | Configure owner security and WhatsApp |
+The sidebar has three groups. Each section shows up to four tabs; the rest sit under **More**. Pages that still show sample data carry a **Preview** label.
 
-Owner and admin can manage account-wide settings and team members. Agent can work on operational records, messages, deals and workflows. Viewer is read-only. The **Team members** page is for human agents; the **Agents** page is for AI configuration. Owner-only operations include ownership transfer and account deletion. In production, privileged owner/admin access requires MFA.
+| Group | Section | Tabs (More in brackets) | First useful action |
+| --- | --- | --- | --- |
+| Work | Home `/dashboard` | Shortcuts, banners, channel health, setup checklist | Follow the setup checklist |
+| Work | Inbox `/inbox` | One list for WhatsApp and Instagram; one warning banner at a time ("N more" shows the rest) | Open an incoming conversation; assign it to a teammate |
+| Work | Contacts `/contacts` | All contacts, Segments, Lists, Tags (Custom fields, Companies *Preview*) | Add one test contact; narrow the list with **Filters** |
+| Grow | Campaigns `/broadcasts` | All campaigns, Templates, Ads, Forms | Add a template and send it for review |
+| Grow | Automation `/automation` | Automations, Always-on replies, Keywords (Sequences, Rules) | **Add automation**; filter the list with **Filters** |
+| Grow | Khaga AI `/agents` | Agents, Knowledge, Activity (Behaviour, Quality, Learnings, Usage, Channels, Setup) | Follow the setup card, then **Add agent** |
+| Sell | Leads `/pipelines` | Pipelines, Appointments, Tasks *Preview* | Add a lead to a pipeline |
+| Sell | Orders `/commerce/orders` | Orders (switch: Orders, Returns, Quotes), Payments (switch: Payment links, Received payments; Exceptions and Reconciliation in the "..." menu) | Add an order |
+| Sell | Products `/commerce/catalogue` | Products, Categories, Collections, Stock (WhatsApp sync) | Add a product; Meta catalogue is in the "..." menu |
+| Sell | Online store `/commerce/store` | Store, Reviews (Store settings) | Open the store builder |
+| | Analytics `/analytics` | Overview, Conversations, Campaign results, Store (Team, Reports) | Pick a period |
+| | Settings `/settings` | You, Workspace, Channels, Inbox, Shop, Connections | Configure owner security and WhatsApp |
+
+Old links still work: `/commerce/settings?section=…` opens Settings › Shop, `/settings?tab=tags` and `?tab=custom-fields` open the Contacts pages, and `/settings?tab=ads` opens the Meta card inside Settings › Integrations.
+
+Owner and admin can manage account-wide settings and team members. Agent can work on operational records, messages, deals and workflows. Viewer is read-only. The **Team** page in Settings is for people; **Khaga AI** is for AI agents. Owner-only operations include ownership transfer and account deletion. In production, privileged owner/admin access requires MFA.
 
 **Quick chats in the inbox.** A row of up to ten avatars sits above the chat list (in the top bar on a computer) so you can jump to a chat in one click. Your pinned chats always come first, marked with a pin. Use the menu beside the row to choose who fills the rest: **Expiring soon** (chats waiting for your reply, the 24-hour window closing soonest first; the default), **Most recent**, **Unread**, **Assigned to me** or **Pinned only**. Your choice is yours alone and follows you to every device. Five avatars show at a time: use the arrows on a computer, or swipe on a phone or tablet. The ring around an avatar drains as the customer's 24-hour window runs out (green, then amber under 2 hours, red under 30 minutes); a thin grey ring means the window has closed. Hover an avatar to see the name and time left. With the keyboard, Tab reaches the row once, then the arrow keys, Home and End move between avatars and Enter opens the chat.
 
