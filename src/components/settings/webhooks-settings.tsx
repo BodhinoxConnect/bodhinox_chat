@@ -41,6 +41,7 @@ import {
 import { whatsappPayUiEnabled } from '@/lib/payments/whatsapp-pay/enabled';
 import { callingPublicEnabled } from '@/lib/whatsapp/calling/flag';
 import type { ApiWebhookEndpoint } from '@/lib/webhooks/endpoints';
+import type { StoredFailedDelivery } from '@/lib/webhooks/failed-payloads';
 import type { WebhookDelivery } from '@/lib/webhooks/manage';
 
 /** Hours of failure before delivery switches an endpoint off (DISABLE_AFTER_FAILING_MINUTES / 60). */
@@ -48,6 +49,7 @@ const DISABLE_AFTER_HOURS = 24;
 import { useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { SettingsPanelHead } from './settings-panel-head';
+import { StoredDeliveries, WebhookResendButton, WebhookSuccessRate, type DeliveryStats } from './webhook-resend-button';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsMoreMenu } from './settings-row';
 
 export function WebhooksSettings() {
@@ -59,6 +61,8 @@ export function WebhooksSettings() {
   const [webhooks, setWebhooks] = useState<ApiWebhookEndpoint[]>([]);
   // WEBHOOK_CRM_EVENTS_ENABLED (v1.2-c), read from the list response.
   const [crmEvents, setCrmEvents] = useState(false);
+  // v1.3-o: sent to admins only, and only while API_LOGS_ENABLED is on.
+  const [stats, setStats] = useState<DeliveryStats>({});
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -81,6 +85,7 @@ export function WebhooksSettings() {
       }
       setWebhooks((payload as { webhooks: ApiWebhookEndpoint[] }).webhooks);
       setCrmEvents((payload as { crm_events_enabled?: boolean }).crm_events_enabled === true);
+      setStats((payload as { delivery_stats?: DeliveryStats }).delivery_stats ?? {});
     } catch {
       toast.error(t('networkError'));
     } finally {
@@ -217,6 +222,7 @@ export function WebhooksSettings() {
                         ? t('lastDelivery', { date: fmtDate(w.last_delivery_at) })
                         : t('noDelivery')}
                       {w.failure_count > 0 ? ` · ${t('failures', { count: w.failure_count })}` : ''}
+                      <WebhookSuccessRate stats={stats[w.id]} />
                     </p>
                     {!w.is_active && w.disabled_at && (
                       <WebhookDisabledNotice date={fmtDate(w.disabled_at)} reason={w.disabled_reason} />
@@ -263,6 +269,7 @@ function DeliveryLogDialog({ hook, onClose }: { hook: ApiWebhookEndpoint; onClos
   const t = useTranslations('Settings.webhooks');
   const { formatWith } = useWorkspaceTime();
   const [rows, setRows] = useState<WebhookDelivery[] | null>(null);
+  const [stored, setStored] = useState<StoredFailedDelivery[]>([]);
   const [failed, setFailed] = useState(false);
   const id = hook.id;
 
@@ -273,7 +280,11 @@ function DeliveryLogDialog({ hook, onClose }: { hook: ApiWebhookEndpoint; onClos
         const payload = await res.json().catch(() => ({}));
         if (cancelled) return;
         if (!res.ok) setFailed(true);
-        else setRows((payload as { deliveries: WebhookDelivery[] }).deliveries);
+        else {
+          const log = payload as { deliveries: WebhookDelivery[]; stored?: StoredFailedDelivery[] };
+          setRows(log.deliveries);
+          setStored(log.stored ?? []);
+        }
       })
       .catch(() => {
         if (!cancelled) setFailed(true);
@@ -318,11 +329,18 @@ function DeliveryLogDialog({ hook, onClose }: { hook: ApiWebhookEndpoint; onClos
                   {row.http_status ? ` · HTTP ${row.http_status}` : ''}
                   {row.error && row.error !== 'http_status' ? ` · ${row.error}` : ''}
                 </span>
+                {row.resend && row.delivery_id && (
+                  <WebhookResendButton endpointId={id} deliveryId={row.delivery_id} state={row.resend}
+                    onQueued={() => setRows((prev) => prev?.map((r) => (r.id === row.id ? { ...r, resend: 'queued' } : r)) ?? null)} />
+                )}
                 <span className="text-muted-foreground ml-auto shrink-0">{formatWith(row.created_at, { dateStyle: 'medium', timeStyle: 'medium' })}</span>
               </li>
             ))}
           </ul>
         )}
+        <StoredDeliveries endpointId={id} rows={stored}
+          formatTime={(iso) => formatWith(iso, { dateStyle: 'medium', timeStyle: 'medium' })}
+          onQueued={(deliveryId) => setStored((prev) => prev.map((r) => (r.delivery_id === deliveryId ? { ...r, resend: 'queued' } : r)))} />
       </SheetContent>
     </Sheet>
   );

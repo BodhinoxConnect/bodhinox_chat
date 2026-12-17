@@ -1,6 +1,7 @@
 import { getAuthPrisma } from '@/lib/db/prisma';
 import { ContractError } from '@/lib/data/contracts';
 import type { AccountRole } from '@/lib/auth/roles';
+import { currentRequestIp, setAuditIp } from '@/lib/auth/request-ip';
 import { forgetCachedSessions } from '@/lib/auth/session-cache';
 import type {
   QueryResult,
@@ -42,7 +43,9 @@ export async function leaveAccount(context: {
   accountId: string;
   sessionId: string;
 }): Promise<{ nextAccountId: string }> {
+  const ip = await currentRequestIp();
   return getAuthPrisma().$transaction(async (tx) => {
+    await setAuditIp(tx, ip);
     const memberships = await tx.$queryRawUnsafe<Row[]>(
       'SELECT role FROM account_memberships WHERE user_id=$1::uuid AND account_id=$2::uuid FOR UPDATE',
       context.userId,
@@ -110,7 +113,9 @@ export async function executeMembershipRpc(
     return { data: await peekInvitation(args.p_token_hash), error: null };
   if (!context.userId)
     throw new ContractError('Authenticated identity required', '42501', 401);
+  const ip = await currentRequestIp();
   const data = await getAuthPrisma().$transaction(async (tx) => {
+    await setAuditIp(tx, ip);
     if (name === 'redeem_invitation') {
       validateInviteHash(args.p_token_hash);
       const invites = await tx.$queryRawUnsafe<Row[]>(

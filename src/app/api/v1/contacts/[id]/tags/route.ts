@@ -4,6 +4,7 @@
 // Another workspace's contact is a 404 and nothing is written.
 import { addContactTagsByName, ContactError, getContactById, parseTagNames, removeContactTagsByName, resolveAuditUserId } from '@/lib/api/v1/contacts';
 import { fail, ok, toApiErrorResponse } from '@/lib/api/v1/respond';
+import { withApiLog } from '@/lib/api/request-log';
 import { requireApiKey, type ApiKeyContext } from '@/lib/auth/api-context';
 
 type Params = { params: Promise<{ id: string }> };
@@ -24,11 +25,11 @@ async function changeTags(request: Request, { params }: Params, change: (ctx: Ap
   }
 }
 
-export async function POST(request: Request, context: Params) {
+export const POST = withApiLog('/api/v1/contacts/:id/tags', async function POST(request: Request, context: Params) {
   return changeTags(request, context, async (ctx, id, names) =>
     addContactTagsByName(ctx.db, ctx.accountId, await resolveAuditUserId(ctx.db, ctx.accountId), id, names));
-}
+});
 
-export async function DELETE(request: Request, context: Params) {
+export const DELETE = withApiLog('/api/v1/contacts/:id/tags', async function DELETE(request: Request, context: Params) {
   return changeTags(request, context, (ctx, id, names) => removeContactTagsByName(ctx.db, ctx.accountId, id, names));
-}
+});

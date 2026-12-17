@@ -233,7 +233,7 @@ export function SegmentsTab() {
                   <h2 className="min-w-0 truncate text-[15px] font-semibold text-foreground" title={card.name}>{card.name}</h2>
                   <DropdownMenu>
                     <DropdownMenuTrigger
-                      render={<Button variant="ghost" size="icon-sm" className="-mr-1 -mt-1 shrink-0 text-muted-foreground" aria-label={t('segmentsTab.actionsFor', { name: card.name })} />}
+                      render={<Button variant="ghost" size="icon-sm" className="-me-1 -mt-1 shrink-0 text-muted-foreground" aria-label={t('segmentsTab.actionsFor', { name: card.name })} />}
                     >
                       <MoreHorizontal className="size-4" />
                     </DropdownMenuTrigger>
@@ -281,9 +281,9 @@ export function SegmentsTab() {
                   <div className="flex min-w-0 items-center gap-2">
                     <strong className="text-[26px] leading-none font-bold tracking-tight tabular-nums text-foreground">{card.total.toLocaleString(locale)}</strong>
                     <span className="min-w-0 text-[13px] text-muted-foreground">{t('segmentsTab.people', { count: card.total })}</span>
-                    <span className="ml-auto flex shrink-0 pl-1.5" aria-hidden>
+                    <span className="ms-auto flex shrink-0 ps-1.5" aria-hidden>
                       {card.sample.map((c) => (
-                        <span key={c.id} className={cn('-ml-1.5 flex size-6 items-center justify-center rounded-full text-[10px] font-semibold ring-2 ring-card', avatarTone(c.name || c.id))}>
+                        <span key={c.id} className={cn('-ms-1.5 flex size-6 items-center justify-center rounded-full text-[10px] font-semibold ring-2 ring-card', avatarTone(c.name || c.id))}>
                           {initials(c.name)}
                         </span>
                       ))}

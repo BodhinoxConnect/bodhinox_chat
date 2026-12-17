@@ -48,6 +48,15 @@ describe('audit log query', () => {
     expect(parsed.from?.toISOString()).toBe('2026-11-01T00:00:00.000Z');
   });
 
+  it('takes one exact IP address, normalised', () => {
+    expect(q('ip=203.0.113.9').ip).toBe('203.0.113.9');
+    expect(q('ip=2001:DB8::1').ip).toBe('2001:db8::1');
+    expect(q('ip=::ffff:203.0.113.9').ip).toBe('203.0.113.9');
+    expect(q('ip=').ip).toBeUndefined();
+    for (const bad of ['ip=1.2.3', 'ip=203.0.113.0/24', 'ip=1.2.3.4%00', 'ip=fe80::1%25eth0', 'ip=999.1.1.1', "ip=1.2.3.4' OR 1=1"])
+      expect(() => q(bad), bad).toThrow(AuditQueryError);
+  });
+
   it('rejects malformed input', () => {
     for (const bad of ['actor=me', 'action=DROP TABLE', 'from=yesterday', 'limit=0', 'limit=101', 'limit=2.5',
       'from=2026-11-03&to=2026-11-01', 'cursor=abc'])

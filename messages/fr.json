@@ -3193,6 +3193,8 @@
       "exportedTruncated": "Les {count} premiers événements ont été exportés. Affinez les filtres pour exporter le reste.",
       "exportFailed": "Impossible d’exporter le journal d’audit.",
       "search": "Rechercher des événements",
+      "ip": "Adresse IP",
+      "ipIncomplete": "Saisissez l’adresse complète pour filtrer.",
       "person": "Filtrer par personne",
       "everyone": "Tout le monde",
       "categories": "Catégories",
@@ -3607,5 +3609,15 @@
     "weekly": "Hebdomadaire",
     "saved": "Réglage du résumé enregistré.",
     "failed": "Impossible d’enregistrer le réglage du résumé. Réessayez."
+  },
+  "Instagram": {
+    "automationSettings": {
+      "title": "Paramètres d’automatisation",
+      "ignoreReplies": "Ignorer les réponses aux commentaires",
+      "ignoreRepliesHelp": "Une réponse à un autre commentaire ne lance ni flux, ni règle, ni brouillon IA. Vos propres commentaires sont toujours ignorés.",
+      "saved": "Paramètre enregistré.",
+      "saveFailed": "Impossible d’enregistrer le paramètre. Réessayez.",
+      "loadFailed": "Impossible de charger les paramètres. Réessayez."
+    }
   }
 }

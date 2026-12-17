@@ -9,7 +9,8 @@
 // Apple's way (b7): one large title with "New comment flow" top right, a
 // segmented control for Flows / AI replies, and grouped lists. Admins also get
 // Moderate (igp-d: reply to, hide or delete comments by hand) while
-// INSTAGRAM_COMMENT_MODERATION_ENABLED is on.
+// INSTAGRAM_COMMENT_MODERATION_ENABLED is on. Each account's section starts with
+// its automation settings (igp-a) while INSTAGRAM_IGNORE_THREAD_REPLIES_ENABLED is on.
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';

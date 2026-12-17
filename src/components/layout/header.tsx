@@ -63,7 +63,7 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
                 return (
                   // Phones show only the last crumb.
                   <li key={crumb.labelKey} className={cn('min-w-0 items-center gap-1.5', last ? 'flex' : 'hidden sm:flex', tabInToolbar && last && 'lg:hidden')}>
-                    {i > 0 && <ChevronRight aria-hidden className="text-muted-foreground/60 hidden size-3.5 shrink-0 sm:block" />}
+                    {i > 0 && <ChevronRight aria-hidden className="text-muted-foreground/60 hidden size-3.5 shrink-0 sm:block rtl:-scale-x-100" />}
                     {crumb.href ? (
                       <Link href={crumb.href} className={cn('text-muted-foreground hover:text-foreground truncate rounded transition-colors focus-visible:outline-2 focus-visible:outline-primary', tabInToolbar && 'lg:text-foreground lg:font-semibold')}>
                         {nav(crumb.labelKey)}
@@ -77,7 +77,7 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
             </ol>
           </nav>
         )}
-        {tabsLeft && <div className="min-w-0 xl:ml-3"><SectionTabs placement="toolbar" /></div>}
+        {tabsLeft && <div className="min-w-0 xl:ms-3"><SectionTabs placement="toolbar" /></div>}
         {showMenuToggle && <EditorSlot />}
       </div>
 

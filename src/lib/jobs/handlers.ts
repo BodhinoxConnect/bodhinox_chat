@@ -509,7 +509,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       // P3 row 10a: one date flow start; the occurrence is the start key, so a retry finds its run.
       await (await import('@/lib/flows/contact-event-start')).handleFlowDateStart(accountId, job.payload);
     else if (job.type === 'webhook.delivery')
-      await deliverQueuedWebhook(db, accountId, job.payload, job.attempts);
+      await deliverQueuedWebhook(db, accountId, job.payload, job.attempts, job.attempts >= job.max_attempts);
     else if (job.type === HEALTH_SYNC_JOB)
       // Meta failures are recorded on the number and retried next cycle, not thrown.
       await syncNumberHealth({ accountId, configId: uuid(job.payload.configId) });

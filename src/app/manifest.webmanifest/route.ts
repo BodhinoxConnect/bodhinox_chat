@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 
 import { getLocaleT } from '@/lib/i18n/email-locale';
-import { deploymentLocale, isAppLocale } from '@/lib/i18n/locales';
+import { deploymentLocale, isAppLocale, localeDir } from '@/lib/i18n/locales';
 import { buildManifest, pwaInstallEnabled } from '@/lib/pwa/config';
 
 // A route handler, not src/app/manifest.ts: that file is cached at build time, cannot answer 404 and is
@@ -20,5 +20,6 @@ export async function GET(request: Request) {
     contacts: t('shortcutContacts'),
     notifications: t('shortcutNotifications'),
   }, locale);
-  return NextResponse.json(manifest, { headers: { 'Content-Type': 'application/manifest+json; charset=utf-8' } });
+  const body = localeDir(locale) === 'rtl' ? { ...manifest, dir: 'rtl' } : manifest;
+  return NextResponse.json(body, { headers: { 'Content-Type': 'application/manifest+json; charset=utf-8' } });
 }

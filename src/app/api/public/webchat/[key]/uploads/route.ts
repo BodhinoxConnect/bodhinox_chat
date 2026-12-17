@@ -9,7 +9,7 @@
 //   limit, the token against the visitors, a per-process slot (one per IP), then the body is read
 //   through a counting reader with a deadline. Off: 404 first thing.
 import { assertOrigin } from '@/lib/auth/csrf';
-import { clientIpOf } from '@/lib/rate-limit';
+import { requestIpKey } from '@/lib/auth/request-ip';
 import { BodyTimeoutError, BodyTooLargeError, readBoundedBody } from '@/lib/api/bounded-body';
 import { sniffWebchatFile, WEBCHAT_VISITOR_MAX } from '@/lib/webchat/capabilities';
 import { limitUploadIp, limitUploadVisitor } from '@/lib/webchat/limits';
@@ -59,7 +59,7 @@ export async function POST(request: Request, { params }: Params) {
     const tokenHash = visitorTokenHash(token);
     // Only a known visitor of a widget that takes uploads gets a slot and has its body read.
     await checkUploadVisitor({ accountId: gate.accountId, widgetId: gate.widgetId }, tokenHash);
-    const stored = await withUploadSlot(clientIpOf(request), async () => {
+    const stored = await withUploadSlot(requestIpKey(request), async () => {
       const bytes = await readBoundedBody(request, WEBCHAT_VISITOR_MAX, UPLOAD_BODY_TIMEOUT_MS);
       const mime = sniffWebchatFile(bytes);
       if (!mime) return null;

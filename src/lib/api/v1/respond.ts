@@ -12,6 +12,9 @@
 // intentionally distinct from the internal `{ error: string }` shape
 // used by the dashboard's own `/api/*` routes — the public contract
 // is versioned and shouldn't inherit internal wording changes.
+//
+// Every route is wrapped by withApiLog (src/lib/api/request-log.ts), which
+// adds `X-Request-Id` to the response while API_LOGS_ENABLED is on.
 // ============================================================
 
 import { NextResponse } from 'next/server';

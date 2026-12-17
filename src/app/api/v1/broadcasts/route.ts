@@ -23,6 +23,7 @@
 //               "total_recipients", "accepted", "rejected" } }
 // ============================================================
 
+import { withApiLog } from '@/lib/api/request-log';
 import { requireApiKey } from '@/lib/auth/api-context';
 import { ok, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
 import { resolveAuditUserId, ContactError } from '@/lib/api/v1/contacts';
@@ -31,7 +32,7 @@ import {
   BroadcastError,
 } from '@/lib/whatsapp/broadcast-core';
 
-export async function POST(request: Request) {
+export const POST = withApiLog('/api/v1/broadcasts', async function POST(request: Request) {
   try {
     const ctx = await requireApiKey(request, 'broadcasts:send');
 
@@ -92,4 +93,4 @@ export async function POST(request: Request) {
     }
     return toApiErrorResponse(err);
   }
-}
+});

@@ -1133,7 +1133,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
               !widePanel && 'outline-none',
               widePanel
                 ? 'shrink-0'
-                : 'absolute inset-y-0 right-0 z-30 flex w-full max-w-[300px] shadow-2xl [&>aside]:w-full'
+                : 'absolute inset-y-0 end-0 z-30 flex w-full max-w-[300px] shadow-2xl [&>aside]:w-full'
             )}
           >
             <ContactSidebar

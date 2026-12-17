@@ -109,6 +109,7 @@ describe('stripPageCount', () => {
 describe('stripContactName', () => {
   it('uses the name, else the number without making initials from digits, else nothing', () => {
     expect(stripContactName(chat({ name: '  Asha Rao ' }))).toEqual({ label: 'Asha Rao', hasName: true });
+    expect(stripContactName(chat({ name: '\u202EAsha' }))).toEqual({ label: 'Asha', hasName: true });
     expect(stripContactName(chat({ name: null, phone: '+919876543210' }))).toEqual({ label: '+919876543210', hasName: false });
     expect(stripContactName(chat({ name: '', phone: null }))).toEqual({ label: null, hasName: false });
     expect(stripContactName({ ...chat(), contact: undefined })).toEqual({ label: null, hasName: false });

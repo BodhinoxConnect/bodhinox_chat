@@ -317,7 +317,7 @@ describe('message catalogue parity', () => {
 
   // A floor, not 100%: batches that add English keys to these screens need not add the partial languages.
   // `npm run i18n:coverage -- <locale> --check` is the exact check.
-  it.each(['de', 'fr', 'zh'])('%s.json covers at least 95%% of the daily screens', (locale) => {
+  it.each(['de', 'fr', 'zh', 'ar'])('%s.json covers at least 95%% of the daily screens', (locale) => {
     expect(PARTIAL_LOCALES).toContain(locale);
     const parts = coverage(loadCatalogue(SOURCE_LOCALE), loadCatalogue(locale), PART1_HI);
     const sum = (key: 'done' | 'total') => parts.reduce((n, part) => n + part[key], 0);
@@ -381,6 +381,12 @@ describe('message placeholder parity', () => {
       expect(mismatches, `${locale}.json placeholder mismatches`).toEqual([]);
     },
   );
+});
+
+describe('Arabic', () => {
+  it('ar.json leaves text that is sent to customers or saved alone', () => {
+    expect(keysUnder(loadCatalogue('ar'), HI_KEEP_ENGLISH)).toEqual([]);
+  });
 });
 
 describe('Hindi and text that customers receive', () => {

@@ -3,9 +3,10 @@
 import { Prisma } from '@prisma/client';
 import { listCatalog, parseTemplateStatus, serializeTemplate, TEMPLATE_COLUMNS } from '@/lib/api/v1/catalog';
 import { fail, toApiErrorResponse } from '@/lib/api/v1/respond';
+import { withApiLog } from '@/lib/api/request-log';
 import { requireApiKey } from '@/lib/auth/api-context';
 
-export async function GET(request: Request) {
+export const GET = withApiLog('/api/v1/templates', async function GET(request: Request) {
   try {
     const ctx = await requireApiKey(request, 'templates:read');
     const raw = new URL(request.url).searchParams.get('status');
@@ -18,4 +19,4 @@ export async function GET(request: Request) {
   } catch (err) {
     return toApiErrorResponse(err);
   }
-}
+});

@@ -33,7 +33,7 @@ export function PhoneFrame({ who, subtitle, children, footer, className, bodyCla
   fill?: boolean;
 }) {
   return (
-    <div data-phone="whatsapp" className={cn(
+    <div data-phone="whatsapp" dir="ltr" className={cn(
       'mx-auto flex w-full max-w-[280px] flex-col overflow-hidden rounded-[40px] border-[8px] border-[#111] shadow-xl ring-1 ring-black/40',
       skin.screen, fill && 'h-full min-h-0', className,
     )}>
@@ -55,7 +55,7 @@ export function PhoneFrame({ who, subtitle, children, footer, className, bodyCla
           <span className="block truncate text-[13px] font-semibold">{who}</span>
           {subtitle ? <span className={cn('block truncate text-[11px]', skin.muted)}>{subtitle}</span> : null}
         </span>
-        <span aria-hidden className={cn('flex shrink-0 items-center gap-2.5 pr-1', skin.icon)}>
+        <span aria-hidden className={cn('flex shrink-0 items-center gap-2.5 pe-1', skin.icon)}>
           <Video className="size-4" />
           <Phone className="size-3.5" />
         </span>

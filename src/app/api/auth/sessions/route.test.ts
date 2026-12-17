@@ -57,7 +57,7 @@ describe('DELETE /api/auth/sessions', () => {
     const id = '22222222-2222-4222-8222-222222222222';
     mocks.revokeOne.mockResolvedValue(true);
     expect(await (await DELETE(new Request(`${url}?id=${id}`, { method: 'DELETE' }))).json()).toEqual({ revoked: 1 });
-    expect(mocks.revokeOne).toHaveBeenCalledWith(context, id);
+    expect(mocks.revokeOne).toHaveBeenCalledWith(context, id, null);
     mocks.revokeOne.mockResolvedValue(false);
     expect((await DELETE(new Request(`${url}?id=${id}`, { method: 'DELETE' }))).status).toBe(404);
     mocks.revokeOthers.mockResolvedValue(3);

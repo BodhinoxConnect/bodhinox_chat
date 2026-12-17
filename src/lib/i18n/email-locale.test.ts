@@ -45,6 +45,11 @@ describe('an extra language', () => {
     for (const code of ['de', 'fr', 'zh', 'ar'] as const) expect(getLocaleT(code, 'AuthEmails')('resetSubject'), code).toBe('Reset your Bodhinox password');
   });
 
+  it('speaks Arabic for what ar.json translates', () => {
+    expect(getLocaleT('ar', 'Notifications')('title')).toBe('الإشعارات');
+    expect(getLocaleT('ar', 'Inbox')('bubble.info.retrySent', { count: 3 })).toMatch(/[\u0600-\u06ff]/);
+  });
+
   it('writes the phone-app warning in Hindi with its label and days', () => {
     const t = getLocaleT('hi', 'whatsappNumbers.phoneAppInactivity');
     const mail = `${t('emailSubject', { label: 'Shop', days: 12, daysLeft: 2 })} ${t('emailBody', { label: 'Shop', days: 12, daysLeft: 2 })}`;

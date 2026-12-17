@@ -175,7 +175,7 @@ export function ConsentSection({ contact, canEdit, onChanged }: ConsentSectionPr
               aria-label={`${t('title')}: ${t(LABEL[view.status])}`}
               className="inline-flex shrink-0 items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
             >
-              <ConsentChip contact={contact} className="h-6 pr-1.5" trailing={<ChevronDown className="size-3 opacity-60" aria-hidden />} />
+              <ConsentChip contact={contact} className="h-6 pe-1.5" trailing={<ChevronDown className="size-3 opacity-60" aria-hidden />} />
             </DropdownMenuTrigger>
             {menuItems}
           </DropdownMenu>

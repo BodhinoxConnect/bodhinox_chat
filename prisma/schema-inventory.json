@@ -15418,6 +15418,14 @@
         "default": null,
         "reference": null,
         "definition": "config_id text"
+      },
+      {
+        "name": "ignore_thread_replies",
+        "type": "boolean",
+        "nullable": false,
+        "default": "true",
+        "reference": null,
+        "definition": "ignore_thread_replies boolean NOT NULL DEFAULT true"
       }
     ],
     "contact_channel_identities": [
@@ -15906,6 +15914,14 @@
         "default": null,
         "reference": null,
         "definition": "followed_at timestamptz"
+      },
+      {
+        "name": "parent_comment_id",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "parent_comment_id text"
       }
     ],
     "flow_versions": [
@@ -23538,6 +23554,158 @@
         "default": "now()",
         "reference": null,
         "definition": "updated_at timestamptz NOT NULL DEFAULT now()"
+      }
+    ],
+    "api_request_log": [
+      {
+        "name": "id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "gen_random_uuid()",
+        "reference": null,
+        "definition": "id uuid PRIMARY KEY DEFAULT gen_random_uuid()"
+      },
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid ",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "api_key_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "api_key_id uuid NOT NULL"
+      },
+      {
+        "name": "method",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "method text NOT NULL CHECK (method IN ('GET','POST','PUT','PATCH','DELETE'))"
+      },
+      {
+        "name": "route",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "route text NOT NULL CHECK (char_length(route) <= 120 AND route ~ '^/api/v1[a-z0-9/:_-]*$')"
+      },
+      {
+        "name": "status",
+        "type": "smallint",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "status smallint NOT NULL CHECK (status BETWEEN 100 AND 599)"
+      },
+      {
+        "name": "duration_ms",
+        "type": "integer",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "duration_ms integer NOT NULL CHECK (duration_ms >= 0)"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      }
+    ],
+    "webhook_failed_payloads": [
+      {
+        "name": "id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "gen_random_uuid()",
+        "reference": null,
+        "definition": "id uuid PRIMARY KEY DEFAULT gen_random_uuid()"
+      },
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid ",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "endpoint_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": {
+          "table": "webhook_endpoints",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "endpoint_id uuid NOT NULL"
+      },
+      {
+        "name": "delivery_id",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "delivery_id text NOT NULL CHECK (char_length(delivery_id) BETWEEN 1 AND 64)"
+      },
+      {
+        "name": "event",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "event text NOT NULL CHECK (char_length(event) <= 64)"
+      },
+      {
+        "name": "payload_encrypted",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "payload_encrypted text NOT NULL CHECK (char_length(payload_encrypted) <= 1600000)"
+      },
+      {
+        "name": "resend_requested_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "resend_requested_at timestamptz"
+      },
+      {
+        "name": "resend_count",
+        "type": "integer",
+        "nullable": false,
+        "default": "0",
+        "reference": null,
+        "definition": "resend_count integer NOT NULL DEFAULT 0 CHECK (resend_count >= 0)"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "created_at timestamptz NOT NULL DEFAULT now()"
       }
     ]
   }

@@ -84,6 +84,8 @@ export type InstagramStatus =
     unifiedPageAvailable: boolean;
     /** Comments can be moderated by hand (igp-d); absent while the switch is off. */
     commentModerationEnabled?: true;
+    /** Each account has automation settings (igp-a); absent while the switch is off. */
+    threadReplySettingsEnabled?: true;
   }
   | { enabled: false; reason: InstagramDisabledReason };
 
@@ -146,6 +148,16 @@ export function instagramScheduledAutomationsEnabled(env: Env = process.env): bo
  */
 export function instagramCommentModerationEnabled(env: Env = process.env): boolean {
   return instagramEnabled(env) && env.INSTAGRAM_COMMENT_MODERATION_ENABLED?.trim() === 'true';
+}
+
+/**
+ * igp-a: ignoring replies under comments, per account (instagram_accounts.ignore_thread_replies, on by default). Off by
+ * default: replies under comments start flows, rules and AI drafts like any comment, the username check for the
+ * account's own comments does not run, the settings route answers 503 and its card is hidden, until
+ * INSTAGRAM_IGNORE_THREAD_REPLIES_ENABLED=true (and INSTAGRAM_ENABLED). Set it on web and worker.
+ */
+export function instagramIgnoreThreadRepliesEnabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.INSTAGRAM_IGNORE_THREAD_REPLIES_ENABLED?.trim() === 'true';
 }
 
 const CONFIG_ID = /^\d{1,32}$/;
@@ -264,6 +276,7 @@ export function instagramStatus(env: Env = process.env): InstagramStatus {
     instagramLoginAvailable: config.instagramLogin, unifiedAvailable: config.unified !== null,
     unifiedPageAvailable: config.unified?.pageConfigId != null,
     ...(instagramCommentModerationEnabled(env) ? { commentModerationEnabled: true as const } : {}),
+    ...(instagramIgnoreThreadRepliesEnabled(env) ? { threadReplySettingsEnabled: true as const } : {}),
   };
 }
 

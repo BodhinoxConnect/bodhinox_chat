@@ -55,7 +55,7 @@ export function AnnouncementBanner() {
               )}
             </div>
             {item.dismissible && (
-              <Button type="button" variant="ghost" size="icon" className="-my-1 -mr-1 size-11 shrink-0 sm:size-8"
+              <Button type="button" variant="ghost" size="icon" className="-my-1 -me-1 size-11 shrink-0 sm:size-8"
                 aria-label={t('dismiss')} onClick={() => dismiss(item.id)}>
                 <X className="size-4" aria-hidden />
               </Button>

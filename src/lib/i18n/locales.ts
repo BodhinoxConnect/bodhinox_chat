@@ -15,9 +15,9 @@ export const ALL_LOCALES = [...APP_LOCALES, 'hi', 'ar', 'de', 'fr', 'zh'] as con
 export type AppLocale = (typeof ALL_LOCALES)[number];
 
 /** Extra languages with a catalogue file in messages/ (and an import in email-locale.ts). */
-const SHIPPED_EXTRA_LOCALES: readonly string[] = ['hi', 'de', 'fr', 'zh'] satisfies AppLocale[];
+const SHIPPED_EXTRA_LOCALES: readonly string[] = ['hi', 'ar', 'de', 'fr', 'zh'] satisfies AppLocale[];
 
-/** Writing direction (read from v1.1-p on) and the font group the root layout loads. */
+/** Writing direction (see localeDir) and the font group the root layout loads. */
 export const LOCALE_META: Record<AppLocale, { dir: 'ltr' | 'rtl'; font: 'latin' | 'devanagari' | 'arabic' | 'cjk' }> = {
   en: { dir: 'ltr', font: 'latin' },
   es: { dir: 'ltr', font: 'latin' },
@@ -29,6 +29,11 @@ export const LOCALE_META: Record<AppLocale, { dir: 'ltr' | 'rtl'; font: 'latin' 
   fr: { dir: 'ltr', font: 'latin' },
   zh: { dir: 'ltr', font: 'cjk' },
 };
+
+/** `<html dir>` for a language; anything unknown reads left to right. */
+export function localeDir(locale: string): 'ltr' | 'rtl' {
+  return LOCALE_META[locale as AppLocale]?.dir ?? 'ltr';
+}
 
 export const LOCALE_COOKIE = 'bodhinox_locale';
 

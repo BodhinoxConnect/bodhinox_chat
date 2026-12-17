@@ -37,7 +37,7 @@ describe('verify-email (link plus signup password)', () => {
   it('verifies with the link cookie and the typed password, then clears the cookie', async () => {
     const response = await handleAuthPost(post({ password: 'Abcdef1!' }), 'verify-email');
     expect(response.status).toBe(200);
-    expect(verifyEmailToken).toHaveBeenCalledWith(linkToken, 'Abcdef1!');
+    expect(verifyEmailToken).toHaveBeenCalledWith(linkToken, 'Abcdef1!', null);
     // Guesses are capped per link.
     expect(enforceAuthRateLimit).toHaveBeenCalledWith('verify-token', hashToken(linkToken));
     expect(response.headers.get('set-cookie')).toContain(`${cookieNames().verify}=;`);

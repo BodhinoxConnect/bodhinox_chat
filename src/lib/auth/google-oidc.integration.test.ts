@@ -186,7 +186,7 @@ describe.skipIf(!connectionString)('Google sign-in and device sessions on a real
     const foreign = await sessionFor(stranger.id, stranger.accountId);
     await recordSessionDevice(current, UA);
     await recordSessionDevice(current, 'ignored once set');
-    const context = { userId: user.id, sessionId: current };
+    const context = { userId: user.id, accountId: user.accountId, sessionId: current };
     const listed = await listDeviceSessions(context);
     expect(listed.map((s) => s.id).sort()).toEqual([current, phone, laptop].sort());
     expect(listed.find((s) => s.id === current)).toMatchObject({ current: true, browser: 'Chrome', os: 'Windows', location: null });

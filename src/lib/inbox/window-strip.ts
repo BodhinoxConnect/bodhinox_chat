@@ -8,6 +8,7 @@
 import { getSessionWindow } from '@/lib/inbox/session';
 import { contactHandle } from '@/lib/whatsapp/wa-identity';
 import type { Conversation } from '@/types';
+import { safeName } from '@/lib/ui/bidi';
 
 /** Who the strip shows after the pins, in menu order; the first is the default. */
 export const STRIP_MODES = ['expiring', 'recent', 'unread', 'mine', 'pinned'] as const;
@@ -115,7 +116,7 @@ export const stripPageCount = (count: number) => Math.max(1, Math.ceil(count / S
  */
 export function stripContactName(conversation: Conversation): { label: string | null; hasName: boolean } {
   const contact = conversation.contact;
-  const name = contact?.name?.trim();
+  const name = safeName(contact?.name);
   if (name) return { label: name, hasName: true };
   const handle = contact ? contactHandle(contact).trim() : '';
   return { label: handle || null, hasName: false };

@@ -3193,6 +3193,8 @@
       "exportedTruncated": "Die ersten {count} Ereignisse wurden exportiert. Grenzen Sie die Filter ein, um den Rest zu exportieren.",
       "exportFailed": "Das Audit-Protokoll konnte nicht exportiert werden.",
       "search": "Ereignisse suchen",
+      "ip": "IP-Adresse",
+      "ipIncomplete": "Geben Sie zum Filtern die vollständige Adresse ein.",
       "person": "Nach Person filtern",
       "everyone": "Alle Personen",
       "categories": "Kategorien",
@@ -3607,5 +3609,15 @@
     "weekly": "Wöchentlich",
     "saved": "Einstellung für die Übersicht gespeichert.",
     "failed": "Die Einstellung für die Übersicht konnte nicht gespeichert werden. Versuchen Sie es erneut."
+  },
+  "Instagram": {
+    "automationSettings": {
+      "title": "Automatisierungseinstellungen",
+      "ignoreReplies": "Antworten auf Kommentare ignorieren",
+      "ignoreRepliesHelp": "Eine Antwort auf einen anderen Kommentar startet keinen Flow, keine Regel und keinen KI-Entwurf. Eigene Kommentare werden immer ignoriert.",
+      "saved": "Einstellung gespeichert.",
+      "saveFailed": "Die Einstellung konnte nicht gespeichert werden. Versuchen Sie es erneut.",
+      "loadFailed": "Die Einstellungen konnten nicht geladen werden. Versuchen Sie es erneut."
+    }
   }
 }

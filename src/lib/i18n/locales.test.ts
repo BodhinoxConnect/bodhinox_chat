@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { ALL_LOCALES, APP_LOCALES, deploymentLocale, effectiveLocale, enabledLocales, isAppLocale, LOCALE_META } from './locales';
+import { ALL_LOCALES, APP_LOCALES, deploymentLocale, effectiveLocale, enabledLocales, isAppLocale, LOCALE_META, localeDir } from './locales';
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -26,9 +26,21 @@ describe('interface languages', () => {
     for (const code of ['de', 'fr', 'zh']) expect(isAppLocale(code), code).toBe(false);
   });
 
-  it('reads the list loosely, once each, and ignores unshipped and unknown codes', () => {
+  it('adds Arabic only when the setting lists it', () => {
+    vi.stubEnv('APP_EXTRA_LOCALES', '');
+    expect(isAppLocale('ar')).toBe(false);
+    expect(effectiveLocale('ar', 'ar')).toBe('en');
+    expect(enabledLocales('ar')).toEqual([...APP_LOCALES, 'ar']);
+  });
+
+  it('reads right to left for Arabic only', () => {
+    expect(localeDir('ar')).toBe('rtl');
+    for (const code of [...ALL_LOCALES.filter((c) => c !== 'ar'), 'xx', '']) expect(localeDir(code), code).toBe('ltr');
+  });
+
+  it('reads the list loosely, once each, and ignores unknown codes', () => {
     expect(enabledLocales(' HI , hi ')).toEqual([...APP_LOCALES, 'hi']);
-    expect(enabledLocales('ar,xx,../x,en')).toEqual([...APP_LOCALES]);
+    expect(enabledLocales('xx,../x,en')).toEqual([...APP_LOCALES]);
   });
 
   it('keeps the deployment language to the four built ones', () => {

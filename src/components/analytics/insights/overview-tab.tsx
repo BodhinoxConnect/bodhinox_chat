@@ -63,7 +63,7 @@ export function OverviewTab() {
   const { accountRole } = useAuth();
   const { channel, setChannel, query, range, rangeQuery } = useAnalyticsFilters();
   const { overview, trends } = useConversationReports();
-  const attention = useReport<{ attention: AttentionCounts; failureReport?: boolean; callReport?: boolean; webchatReport?: boolean }>('attention', query);
+  const attention = useReport<{ attention: AttentionCounts; failureReport?: boolean; callReport?: boolean; webchatReport?: boolean; messageLog?: boolean }>('attention', query);
   const canSeeAi = accountRole ? hasMinRole(accountRole, 'agent') : false;
   const ai = useReport<{ stats: AiStats; cost: AiCostEstimate | null }>('ai', rangeQuery, canSeeAi);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
@@ -104,7 +104,8 @@ export function OverviewTab() {
           </Loadable>
         </InsightCard>
         <InsightCard span={4} title={t('attentionTitle')} sub={t('attentionSub')}
-          tools={<ReportLinks failures={attention.data?.failureReport === true} calls={attention.data?.callReport === true} />}>
+          tools={<ReportLinks failures={attention.data?.failureReport === true} calls={attention.data?.callReport === true}
+            log={attention.data?.messageLog === true} />}>
           <Loadable loading={attention.loading} error={attention.error} onRetry={attention.retry} height="h-40">
             {attention.data && <AttentionList counts={attention.data.attention} />}
           </Loadable>
@@ -195,8 +196,19 @@ function CallReportLink() {
   );
 }
 
-/** The attention card's report links: none, one, or both side by side. */
-function ReportLinks({ failures, calls }: { failures: boolean; calls: boolean }) {
+/** The "Message log" link (v1.3-n), shown only when the attention report says the log is on. */
+function MessageLogLink() {
+  const t = useTranslations('Analytics.insights.attention');
+  return (
+    <Link href="/analytics/message-log" className="rounded-md text-xs font-semibold text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50">
+      {t('messageLogLink')}
+    </Link>
+  );
+}
+
+/** The attention card's report links: none, one, or several side by side. */
+function ReportLinks({ failures, calls, log }: { failures: boolean; calls: boolean; log: boolean }) {
+  if (log) return <div className="flex flex-wrap gap-3">{failures && <FailureReportLink />}{calls && <CallReportLink />}<MessageLogLink /></div>;
   if (failures && calls) return <div className="flex gap-3"><FailureReportLink /><CallReportLink /></div>;
   if (failures) return <FailureReportLink />;
   if (calls) return <CallReportLink />;

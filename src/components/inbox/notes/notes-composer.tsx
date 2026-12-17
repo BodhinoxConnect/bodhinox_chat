@@ -155,7 +155,7 @@ export function NotesComposer({
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         aria-activedescendant={open ? `${listId}-${active}` : undefined}
-        className="max-h-48 resize-none"
+        className="customer-text max-h-48 resize-none"
         onChange={(event) => {
           setBody(event.target.value);
           setCaret(event.target.selectionStart ?? event.target.value.length);
@@ -171,7 +171,7 @@ export function NotesComposer({
           id={listId}
           role="listbox"
           aria-label={t("mentionList")}
-          className="absolute bottom-full left-0 z-20 mb-1 max-h-56 w-full max-w-xs overflow-y-auto rounded-lg border bg-popover p-1 text-sm text-popover-foreground shadow-md"
+          className="absolute bottom-full start-0 z-20 mb-1 max-h-56 w-full max-w-xs overflow-y-auto rounded-lg border bg-popover p-1 text-sm text-popover-foreground shadow-md"
         >
           {suggestions.map((member, index) => (
             <li

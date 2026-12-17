@@ -6170,7 +6170,25 @@
       "newKeyTitle": "New API key",
       "newKeyDesc": "Name it after the integration that will use it, and grant only the scopes it needs.",
       "done": "Done",
-      "networkError": "Could not reach the server"
+      "networkError": "Could not reach the server",
+      "requestLog": {
+        "title": "API request log",
+        "description": "Calls to the public API in the past 30 days. The content of requests is never stored.",
+        "allKeys": "All keys",
+        "deletedKey": "Deleted key",
+        "filterAll": "All",
+        "filterErrors": "Errors",
+        "key": "Key",
+        "status": "Status",
+        "duration": "{ms} ms",
+        "requestId": "Request id",
+        "copyId": "Copy request id",
+        "copied": "Request id copied",
+        "copyFailed": "Could not copy",
+        "empty": "No API calls yet.",
+        "loadMore": "Load more",
+        "loadFailed": "Could not load the request log."
+      }
     },
     "deals": {
       "title": "Leads & currency",
@@ -6398,6 +6416,19 @@
         "instagramNote": "Instagram events carry the channel and Instagram ids, never a phone number.",
         "webchat": "Website chat",
         "webchatNote": "Website chat events carry the channel and chat ids, never a phone number."
+      },
+      "successRate": "{percent}% delivered ({delivered} of {total} recent)",
+      "resend": {
+        "button": "Resend",
+        "queued": "Queued",
+        "success": "Queued. It will be sent shortly.",
+        "alreadyQueued": "This delivery is already queued.",
+        "endpointOff": "This webhook is paused. Turn it on, then resend.",
+        "blockedTarget": "This URL cannot receive webhooks. Check that it is public.",
+        "failed": "Could not resend. The delivery may no longer be stored.",
+        "hint": "Sends the same event again with the same event id, so the receiver can ignore a duplicate.",
+        "storedTitle": "Older failed deliveries",
+        "storedHint": "No longer among the latest attempts above. They can be resent for 7 days after they failed."
       }
     },
     "workspaceAttributes": {
@@ -15518,7 +15549,8 @@
         "commerce_daily": "Collections by day",
         "ads_summary": "Meta ads summary",
         "call_summary": "WhatsApp calls by day",
-        "saved_report": "Saved report"
+        "saved_report": "Saved report",
+        "message_log": "Message log"
       },
       "range": "Date range",
       "presets": {
@@ -15639,7 +15671,8 @@
         "failed": "The report could not be downloaded. Try again.",
         "privacy": "Every download is recorded. Shared reports contain counts and names only, never message content.",
         "details": "{kind} ({format}). Opens until {expires}."
-      }
+      },
+      "truncatedLog": "cut short at the size or time limit"
     },
     "templates": {
       "action": "Analytics",
@@ -15825,6 +15858,10 @@
         "webchat": {
           "title": "Website chat",
           "description": "Visits, chats and leads from the chat on your website."
+        },
+        "messageLog": {
+          "title": "Message log",
+          "description": "Every message sent to your customers, one by one."
         }
       },
       "overview": {
@@ -15879,7 +15916,8 @@
           "sub": "They ran before and are off now"
         },
         "failureReportLink": "See why messages failed",
-        "callReportLink": "See call reports"
+        "callReportLink": "See call reports",
+        "messageLogLink": "Open the message log"
       },
       "conversations": {
         "stats": {
@@ -16325,6 +16363,94 @@
         "visits": "Visits",
         "chats": "Chats started",
         "leads": "Leads"
+      }
+    },
+    "messageLog": {
+      "title": "Messages sent",
+      "cols": {
+        "time": "Time",
+        "customer": "Customer",
+        "channel": "Channel",
+        "number": "Number",
+        "source": "Sent by",
+        "type": "Type",
+        "status": "Status",
+        "reason": "Failure reason",
+        "price": "Price category"
+      },
+      "sources": {
+        "campaign": "Campaign",
+        "ai": "AI",
+        "automation": "Automation",
+        "api": "API",
+        "team": "Team member",
+        "phone_app": "Phone app",
+        "system": "Other"
+      },
+      "statuses": {
+        "sending": "Sending",
+        "sent": "Sent",
+        "delivered": "Delivered",
+        "read": "Read",
+        "failed": "Failed",
+        "unknown": "Not confirmed"
+      },
+      "types": {
+        "text": "Text",
+        "image": "Image",
+        "document": "Document",
+        "audio": "Audio",
+        "video": "Video",
+        "location": "Location",
+        "template": "Template",
+        "interactive": "Buttons or list",
+        "other": "Other"
+      },
+      "price": {
+        "marketing": "Marketing",
+        "utility": "Utility",
+        "authentication": "Authentication",
+        "service": "Service",
+        "free": "free",
+        "none": "–"
+      },
+      "filters": {
+        "source": "Sent by",
+        "allSources": "Sent by anyone",
+        "status": "Status",
+        "allStatuses": "Any status",
+        "phone": "Customer phone number",
+        "phoneHint": "Enter the full number with country code.",
+        "search": "Search"
+      },
+      "openChat": "Open chat",
+      "loadMore": "Load more",
+      "empty": "No messages found",
+      "emptyHint": "Try a longer period or remove a filter.",
+      "loadFailed": "More messages could not be loaded. Try again.",
+      "rangeTooLong": "The message log covers up to 90 days. Pick a shorter range.",
+      "emptySoFar": "No matching messages so far",
+      "emptySoFarHint": "There are older messages still to search. Load more to keep looking.",
+      "campaignNote": "Messages Meta refused straight away are not listed: a campaign's are in its own report, and one sent from the inbox or the API was refused there.",
+      "export": {
+        "button": "Export CSV",
+        "title": "Export the message log",
+        "description": "The file holds the messages of the period and filters shown, with customer names and phone numbers, up to 500,000 rows.",
+        "includeText": "Include message text",
+        "includeTextHint": "Anyone with the file can read what was written. Leave it off unless you need it.",
+        "start": "Create file",
+        "startFailed": "The export could not be started. Try again.",
+        "cancel": "Cancel",
+        "yourExports": "Message exports",
+        "none": "No exports yet. Files are kept for 7 days.",
+        "download": "Download",
+        "preparing": "Preparing",
+        "failed": "Failed",
+        "expired": "Expired",
+        "rows": "{count, plural, one {# row} other {# rows}}",
+        "truncated": "not every message fitted",
+        "withText": "with message text",
+        "expires": "Available until {date}"
       }
     }
   },
@@ -21165,6 +21291,14 @@
         "staging_refused": "The test site may not change comments on Instagram.",
         "generic": "Something went wrong. Try again."
       }
+    },
+    "automationSettings": {
+      "title": "Automation settings",
+      "ignoreReplies": "Ignore replies under comments",
+      "ignoreRepliesHelp": "A reply to another comment starts no flow, rule or AI draft. Comments you write yourself are always ignored.",
+      "saved": "Setting saved.",
+      "saveFailed": "Couldn’t save the setting. Try again.",
+      "loadFailed": "Couldn’t load the settings. Try again."
     }
   },
   "AutomationList": {
@@ -22563,6 +22697,8 @@
       "exportedTruncated": "The first {count} events were exported. Narrow the filters to export the rest.",
       "exportFailed": "Could not export the audit log.",
       "search": "Search events",
+      "ip": "IP address",
+      "ipIncomplete": "Type the whole address to filter by it.",
       "person": "Filter by person",
       "everyone": "Everyone",
       "categories": "Categories",

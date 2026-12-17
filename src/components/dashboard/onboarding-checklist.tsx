@@ -392,7 +392,7 @@ export function HomeChecklist({ progress, canCreate }: { progress: OnboardingPro
     : moves ? tMoves('progress', { done: moves.filter((move) => move.done).length, total: moves.length }) : null;
   const heading = title && (
     <h2 className="text-foreground text-[15px] font-semibold tracking-tight">
-      {title} <span className="text-muted-foreground ml-1 text-[13px] font-normal tabular-nums">{count}</span>
+      {title} <span className="text-muted-foreground ms-1 text-[13px] font-normal tabular-nums">{count}</span>
     </h2>
   );
   const dismiss = setup || moves ? (
@@ -443,7 +443,7 @@ export function HomeChecklist({ progress, canCreate }: { progress: OnboardingPro
                       complete ? 'text-muted-foreground line-through' : 'text-foreground')}>
                       {t(LABEL[step])}
                     </span>
-                    {!complete && <ChevronRight aria-hidden className="text-muted-foreground size-4 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5" />}
+                    {!complete && <ChevronRight aria-hidden className="text-muted-foreground size-4 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5" />}
                   </Link>
                 </li>
               );
