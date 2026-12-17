@@ -329,7 +329,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "commerce.catalogue.product": { crumbs: ["Catalogue", "Product"], files: ["src/components/commerce/catalogue-admin/product-editor.tsx", "src/components/commerce/catalogue-admin/product-form.tsx", "src/app/(dashboard)/commerce/catalogue/[id]/page.tsx"] },
   "commerce.products": { crumbs: ["WhatsApp products"], files: ["src/components/commerce/catalog/products-view.tsx", "src/app/(dashboard)/commerce/products/page.tsx"] },
   "commerce.reviews": { crumbs: ["Reviews"], files: ["src/components/commerce/reviews/reviews-panel.tsx", "src/app/(dashboard)/commerce/reviews/page.tsx"] },
-  "commerce.insights": { crumbs: ["Shop reports"], files: ["src/components/commerce/insights/insights-panel.tsx", "src/app/(dashboard)/commerce/insights/page.tsx"] },
+  "commerce.insights": { crumbs: ["Shop reports"], files: ["src/components/commerce/insights/insights-panel.tsx", "src/components/commerce/insights/automations-panel.tsx", "src/app/(dashboard)/commerce/insights/page.tsx"] },
   "commerce.store": { crumbs: ["Online store"], files: ["src/components/commerce/store-site/store-site-panel.tsx", "src/app/(dashboard)/commerce/store/page.tsx"] },
   "commerce.store.editor": { crumbs: ["Online store", "Store editor"], files: ["src/components/commerce/store-site/theme-editor.tsx", "src/app/(dashboard)/commerce/store/editor/page.tsx"] },
   "commerce.settings": { crumbs: ["Store settings"], files: ["src/components/commerce/settings/store-settings-panel.tsx", "src/app/(dashboard)/commerce/settings/page.tsx"] },

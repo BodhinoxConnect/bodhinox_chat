@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Commerce -> Shop reports (store plan Phase 8, batch 7): the live view, sales by product / day / channel, the GST report with a CSV
+ * Commerce -> Shop reports (store plan Phase 8, batch 7): the live view, sales by product / day / channel, shop automations, the GST report with a CSV
  * download, and stock value. Admins only (the API and RLS enforce the same rule). Money is in the workspace's minor units, formatted
  * here; every table is the numbers a spreadsheet would hold, and the live view is an aggregate counter with no visitor data.
  */
@@ -19,6 +19,7 @@ import type { SalesReport, StockValueReport, TaxReport } from "@/lib/commerce/sh
 import { LIVE_WINDOW_MINUTES } from "@/lib/commerce/shop-insights-rules";
 import { OptionSelect } from "@/components/ui/option-select";
 import { PageHeader } from "@/components/ui/page-header";
+import { AutomationsPanel } from "./automations-panel";
 
 const PRESETS = ["7d", "30d", "90d", "this_month", "last_month", "custom"] as const;
 type Preset = (typeof PRESETS)[number];
@@ -61,6 +62,7 @@ export function InsightsPanel() {
       {ready ? (
         <>
           <SalesPanel query={query} />
+          <AutomationsPanel query={query} />
           <TaxPanel query={query} />
           <StockPanel />
         </>

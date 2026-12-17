@@ -14436,6 +14436,48 @@
         "value": "Valor",
         "truncated": "Las listas están recortadas; los totales cubren los primeros 5000 artículos.",
         "basis": "El costo es el costo unitario de la línea de orden de compra más reciente que recibió este artículo."
+      },
+      "automations": {
+        "title": "Automatizaciones",
+        "description": "Lo que envió cada automatización de la tienda en este periodo y los pedidos que llegaron en los 7 días siguientes.",
+        "download": "Descargar CSV",
+        "automation": "Automatización",
+        "sent": "Enviados",
+        "failed": "Fallidos",
+        "orders": "Pedidos",
+        "revenue": "Ingresos",
+        "cost": "Costo de mensajes (estimado)",
+        "rate": "Tasa de recuperación",
+        "total": "Total",
+        "unclear": "{count, plural, one {# mensaje tiene} other {# mensajes tienen}} un resultado incierto y quizá no llegó.",
+        "unclearLink": "Abrir Por revisar",
+        "costKnown": "Costo conocido de {known} de {sent} mensajes enviados.",
+        "notMeasured": "Sin medir",
+        "names": {
+          "cart_reminder": "Recordatorio de carrito {step}",
+          "browse_reminder": "Recordatorio de navegación",
+          "winback": "Mensaje para recuperar clientes",
+          "repeat_purchase": "Recordatorio de recompra",
+          "review_request": "Solicitud de reseña",
+          "cod_confirm": "Confirmación de pago contra entrega",
+          "checkout_abandoned": "{store}: recordatorio de compra {step}",
+          "order_created": "{store}: pedido creado",
+          "order_paid": "{store}: pedido pagado",
+          "order_fulfilled": "{store}: pedido enviado",
+          "order_cancelled": "{store}: pedido cancelado"
+        },
+        "rulesTitle": "Cómo se cuentan los pedidos",
+        "rules": {
+          "lastTouch": "Un pedido se cuenta una sola vez, para el último de estos mensajes que el cliente recibió antes de comprar.",
+          "window": "El mensaje debe haber llegado en los 7 días anteriores al pedido.",
+          "stores": "Los recordatorios de carrito y de navegación cuentan los pedidos de tu propia tienda y del chat. Los recordatorios de compra de Shopify y WooCommerce cuentan solo los pedidos de ese tipo de tienda. Los mensajes de recuperación, recompra y reseña cuentan cualquier pedido.",
+          "cod": "Una confirmación de pago contra entrega cuenta su propio pedido cuando el cliente lo ha confirmado y el pedido está pagado o enviado, salvo que otro mensaje ya lo haya conseguido.",
+          "updates": "Los avisos de pedido de una tienda, como «pedido enviado», no generan pedidos, por eso muestran un guion.",
+          "refunds": "Solo cuentan los pedidos pagados o enviados. Los reembolsos se restan de los ingresos y las monedas nunca se suman entre sí.",
+          "recent": "Los pedidos se siguen durante 7 días después de un mensaje, así que las cifras de los días recientes aún pueden crecer.",
+          "cost": "El costo de los mensajes es una estimación: se relacionan por cliente y hora, y se calculan con tu propio precio medio en Meta de los últimos 30 días.",
+          "campaigns": "Las ventas que se ven en Difusiones son otro informe. El mismo pedido puede aparecer también allí, así que no sumes los dos."
+        }
       }
     },
     "counter": {
