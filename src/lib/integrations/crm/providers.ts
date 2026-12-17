@@ -27,6 +27,7 @@ export type CrmLogStatus = (typeof CRM_LOG_STATUSES)[number];
 export const CRM_LOG_CODES = [
   'linked', 'several_matches', 'created', 'marked_sent', 'no_phone', 'turned_off', 'workspace_paused', 'contact_gone', 'reconnect_needed',
   'already_exists', 'rejected', 'not_allowed', 'rate_limited', 'unreachable', 'blocked', 'outcome_unknown',
+  'missing_required_field', 'invalid_value',
 ] as const;
 export type CrmLogCode = (typeof CRM_LOG_CODES)[number];
 
@@ -34,6 +35,8 @@ export type CrmLogCode = (typeof CRM_LOG_CODES)[number];
 export const CRM_ERROR_CODES = [
   'not_enabled', 'signed_out', 'forbidden', 'denied', 'invalid_state', 'auth', 'missing_scopes', 'plan_limit', 'provider_unreachable',
   'save_failed', 'not_connected', 'reconnect_needed', 'invalid_request', 'not_retryable',
+  // Connecting with keys (v2.1-g).
+  'invalid_host', 'invalid_keys', 'invalid_activity_code', 'activity_required_fields', 'unexpected_answer', 'no_permission',
 ] as const;
 export type CrmErrorCode = (typeof CRM_ERROR_CODES)[number];
 

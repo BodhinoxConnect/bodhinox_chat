@@ -26409,7 +26409,27 @@
       "reconnect_needed": "Primero vuelve a conectar el CRM.",
       "invalid_request": "Algunas opciones no son válidas. Recarga la página e inténtalo de nuevo.",
       "not_retryable": "Este no se puede volver a enviar ahora.",
+      "invalid_host": "Este no es un host de API de LeadSquared. Cópialo de LeadSquared, por ejemplo api-in21.leadsquared.com.",
+      "invalid_keys": "El CRM no aceptó estas claves. Comprueba la clave de acceso y la clave secreta.",
+      "invalid_activity_code": "LeadSquared no tiene ninguna actividad con este código. Comprueba el código o déjalo vacío.",
+      "activity_required_fields": "Esta actividad tiene campos obligatorios, así que las llamadas no se podrían guardar. Hazlos opcionales en LeadSquared o usa otra actividad.",
+      "unexpected_answer": "El CRM dio una respuesta que no pudimos leer. No se guardó nada.",
+      "no_permission": "Estas claves no tienen suficiente acceso. Usa las claves de un usuario administrador.",
       "generic": "Algo salió mal. Inténtalo de nuevo."
+    },
+    "leadsquared": {
+      "where": "En LeadSquared, abre My Account > Settings > API and Webhooks. Usa las claves de un usuario administrador: dejan de funcionar cuando se desactiva ese usuario.",
+      "host": "Host de la API",
+      "accessKey": "Clave de acceso",
+      "secretKey": "Clave secreta",
+      "activityCode": "Código de actividad para llamadas (opcional)",
+      "activityHint": "El código de tu propio tipo de actividad en LeadSquared. Sin él, las llamadas se guardan como notas.",
+      "connect": "Probar y conectar",
+      "replace": "Probar y reemplazar claves",
+      "replaceKeys": "Reemplazar claves",
+      "cancel": "Cancelar",
+      "replaceTitle": "¿Reemplazar las claves de LeadSquared?",
+      "replaceWarning": "Si usas un código de actividad, escríbelo de nuevo. Las claves de otra cuenta de LeadSquared borran aquí los enlaces y el registro."
     },
     "fields": {
       "title": "Elegir campos",
@@ -26468,6 +26488,8 @@
       "unreachable": "El CRM no respondió",
       "blocked": "La dirección se bloqueó",
       "outcome_unknown": "No es seguro que llegara",
+      "missing_required_field": "El CRM exige un campo que no enviamos. Hazlo opcional allí o añádelo en Elegir campos",
+      "invalid_value": "El CRM no aceptó uno de los valores",
       "other": "Motivo desconocido"
     },
     "alert": {

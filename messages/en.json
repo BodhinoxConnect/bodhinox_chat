@@ -26409,7 +26409,27 @@
       "reconnect_needed": "Reconnect the CRM first.",
       "invalid_request": "Some of these choices are not valid. Reload the page and try again.",
       "not_retryable": "This one cannot be sent again now.",
+      "invalid_host": "This is not a LeadSquared API host. Copy it from LeadSquared, for example api-in21.leadsquared.com.",
+      "invalid_keys": "The CRM did not accept these keys. Check the access key and the secret key.",
+      "invalid_activity_code": "LeadSquared has no activity with this code. Check the code or leave it empty.",
+      "activity_required_fields": "This activity has required fields, so calls could not be saved. Make them optional in LeadSquared or use another activity.",
+      "unexpected_answer": "The CRM gave an answer we could not read. Nothing was saved.",
+      "no_permission": "These keys do not have enough access. Use the keys of an admin user.",
       "generic": "Something went wrong. Try again."
+    },
+    "leadsquared": {
+      "where": "In LeadSquared, open My Account > Settings > API and Webhooks. Use an admin user's keys: they stop working when that user is deactivated.",
+      "host": "API host",
+      "accessKey": "Access key",
+      "secretKey": "Secret key",
+      "activityCode": "Activity code for calls (optional)",
+      "activityHint": "The code of your own activity type in LeadSquared. Without it, calls are saved as notes.",
+      "connect": "Test and connect",
+      "replace": "Test and replace keys",
+      "replaceKeys": "Replace keys",
+      "cancel": "Cancel",
+      "replaceTitle": "Replace the LeadSquared keys?",
+      "replaceWarning": "Enter the activity code again if you use one. Keys of a different LeadSquared account clear the links and the log here."
     },
     "fields": {
       "title": "Choose fields",
@@ -26468,6 +26488,8 @@
       "unreachable": "The CRM did not answer",
       "blocked": "The address was blocked",
       "outcome_unknown": "Not sure it arrived",
+      "missing_required_field": "The CRM requires a field we do not send. Make it optional there, or add it under Choose fields",
+      "invalid_value": "The CRM did not accept one of the values",
       "other": "Unknown reason"
     },
     "alert": {

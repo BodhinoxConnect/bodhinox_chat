@@ -102,8 +102,13 @@ export function startCrmConnect(actor: CrmActor, provider: CrmProvider, options:
   };
 }
 
+/** Refusals of pasted keys that tell the admin what to change. */
+const KEY_REFUSALS: readonly string[] = ['invalid_host', 'invalid_keys', 'invalid_activity_code', 'activity_required_fields', 'unexpected_answer',
+  'no_permission', 'invalid_request'] satisfies CrmErrorCode[];
+
 const connectError = (error: unknown): unknown => {
   if (!(error instanceof CrmError)) return error;
+  if (KEY_REFUSALS.includes(error.code)) return new CrmRequestError(error.code as CrmErrorCode);
   if (error.code === 'missing_scopes') return new CrmRequestError('missing_scopes');
   if (error.code === 'not_available') return new CrmRequestError('not_enabled');
   return new CrmRequestError(error.kind === 'auth' || error.kind === 'rejected' ? 'auth' : 'provider_unreachable');
@@ -235,7 +240,9 @@ interface TokenRow {
 function open(sealed: string): Record<string, string> {
   return JSON.parse(decrypt(sealed)) as Record<string, string>;
 }
-const sameCredentials = (a: Record<string, string>, b: Record<string, string>) => a.access_token === b.access_token && a.refresh_token === b.refresh_token;
+/** Every value: a CRM connected with keys has no access_token, and a late refusal must not spoil keys that were just replaced. */
+const sameCredentials = (a: Record<string, string>, b: Record<string, string>) =>
+  Object.keys({ ...a, ...b }).every((name) => a[name] === b[name]);
 
 /** The sign-in no longer works. Only while the row still holds the credentials that were refused. Tells each admin once per sign-in. */
 async function markInvalidTx(tx: TenantTransaction, accountId: string, connectionId: string, row: TokenRow, code: string): Promise<void> {
