@@ -87,7 +87,7 @@ export async function transcribeAudio(input: TranscribeInput, db: PrismaClient =
   if (!audio || audio === 'unsupported' || (audio.kind === 'aac' && provider === 'openai')) throw new TranscribeError('unsupported');
   const maxSeconds = input.maxSeconds ?? runtime.maxSeconds;
   const read = audioLength(bytes, audio.kind);
-  const length = !read.measured && input.durationSeconds !== undefined ? { seconds: input.durationSeconds, measured: false } : read;
+  const length = !read.measured && input.durationSeconds !== undefined ? { seconds: input.durationSeconds, measured: false, heldSeconds: input.durationSeconds } : read;
   if (overLength(bytes, length, maxSeconds)) throw new TranscribeError('too_long');
 
   // Held for more than the measured length where frames can be packed (audio-length.ts); what counts afterwards is the usage itself.

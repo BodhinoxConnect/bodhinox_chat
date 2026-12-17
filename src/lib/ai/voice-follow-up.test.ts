@@ -161,7 +161,7 @@ describe('the follow-up job', () => {
     expect(h.stages).toEqual(stages)
     expect(h.lifecycle).toHaveBeenCalledOnce()
     expect(h.flow).not.toHaveBeenCalled()
-    if (over.newer_typed) expect(h.unreadable).toHaveBeenCalledWith(expect.anything(), 'voice_superseded')
+    if ('newer_typed' in over) expect(h.unreadable).toHaveBeenCalledWith(expect.anything(), 'voice_superseded')
   })
 
   it('still routes after the switch went off, and no away message follows a bot reply', async () => {
