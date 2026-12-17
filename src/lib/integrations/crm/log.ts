@@ -117,8 +117,9 @@ export async function retryCrmLog(actor: CrmActor, provider: CrmProvider, id: st
       WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid AND status=${row.status} AND updated_at=${row.stamp}::timestamptz`;
     if (!queued) {
       if (!claimed) throw new CrmRequestError('not_retryable');
+      // An admin's Try again on a contact send is an explicit request, like Add: it runs even with "Send new contacts" off.
       await queueCrmSyncTx(tx, { accountId, connectionId: row.connection_id, kind: row.kind, subjectId: row.subject_id,
-        dedupeKey: `crm-retry:${row.id}:${row.updated_at.getTime()}` });
+        dedupeKey: `crm-retry:${row.id}:${row.updated_at.getTime()}`, ...(row.kind === 'contact_push' ? { manual: true as const } : {}) });
     }
   });
   return true;

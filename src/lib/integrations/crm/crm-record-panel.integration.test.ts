@@ -16,12 +16,13 @@ import { mergeContacts } from '@/lib/contacts/merge';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { withLeaseScope } from '@/lib/jobs/lease';
-import { EXPORT_DOMAINS } from '@/lib/jobs/workspace-export';
+import { buildWorkspaceExport, EXPORT_DOMAINS } from '@/lib/jobs/workspace-export';
 import { runContactErasure } from '@/lib/privacy/contact-erasure';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import {
   cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureRole, type TenantFixture, type TenantPair,
 } from '@/test/tenancy/fixtures';
+import { retryCrmLog } from './log';
 import { handleCrmSyncJob } from './sync';
 
 type Reply = { ok: true; status: number; body: string } | { ok: false; error: string };
@@ -35,9 +36,9 @@ const PROPS = [
 const hub = {
   records: new Map<string, Record<string, string>>(),
   people: [] as { id: string; phone: string }[],
-  reads: 0, creates: 0,
+  reads: 0, creates: 0, busy: false,
   onRead: null as null | ((fields: string[]) => Reply),
-  reset() { Object.assign(this, { records: new Map(), people: [], reads: 0, creates: 0, onRead: null }); },
+  reset() { Object.assign(this, { records: new Map(), people: [], reads: 0, creates: 0, busy: false, onRead: null }); },
 };
 async function answer(url: string, init: { body?: string }): Promise<Reply> {
   const u = new URL(url), path = u.pathname;
@@ -57,6 +58,7 @@ async function answer(url: string, init: { body?: string }): Promise<Reply> {
     return found ? reply(200, { id: read[1], properties: found }) : reply(404, {});
   }
   if (path.endsWith('/contacts')) {
+    if (hub.busy) return reply(429, {});
     hub.creates += 1;
     const id = String(5000 + hub.creates);
     hub.people.push({ id, phone: body.properties.phone });
@@ -307,6 +309,28 @@ describe.skipIf(!fixtureDatabaseUrls())('CRM details beside the chat (real datab
       expect(record).toMatchObject({ linked: true, push: { status: 'done' } });
     });
 
+    it('an admin Try again on a failed add still sends while "Send new contacts" is off, and creates once', async () => {
+      const id = await connect(pair.a);
+      const person = await contact(pair.a);
+      hub.busy = true;
+      expect((await post('add', pair.a, 'agent', person.id)).status).toBe(202);
+      const [added] = await jobs(pair.a, 'contact_push');
+      await run(pair.a, added, 3, 3);
+      const [failed] = await q<{ id: string; status: string; code: string }>('SELECT id::text AS id, status, code FROM crm_sync_log WHERE connection_id=$1 AND subject_id=$2',
+        [id, person.id]);
+      expect(failed).toMatchObject({ status: 'failed', code: 'rate_limited' });
+      hub.busy = false;
+      const admin = { accountId: pair.a.accountId, userId: pair.a.users.admin.userId, sessionId: randomUUID(), role: 'admin' as const };
+      expect(await retryCrmLog(admin, 'hubspot', failed.id)).toBe(true);
+      const retry = (await jobs(pair.a, 'contact_push')).filter((j) => j.dedupe_key.startsWith('crm-retry:'));
+      expect(retry).toHaveLength(1);
+      expect(retry[0].payload).toMatchObject({ manual: true, subjectId: person.id });
+      await run(pair.a, retry[0]);
+      await run(pair.a, retry[0]);
+      expect(hub.creates).toBe(1);
+      expect(await q('SELECT external_id FROM crm_record_links WHERE contact_id=$1', [person.id])).toEqual([{ external_id: '5001' }]);
+    });
+
     it('an unclear earlier try answers 409 and queues nothing; so does a contact without a phone', async () => {
       const id = await connect(pair.a);
       const person = await contact(pair.a);
@@ -369,10 +393,16 @@ describe.skipIf(!fixtureDatabaseUrls())('CRM details beside the chat (real datab
       expect(records[0]).toMatchObject({ linked: true, name: 'Kept' });
     });
 
-    it('the workspace export holds the links and no connection', () => {
+    it('the workspace export holds the links and no connection, and adds no file while there are none', async () => {
       const tables: string[] = EXPORT_DOMAINS.map((d) => d.table);
       expect(tables).toContain('crm_record_links');
       expect(tables).not.toContain('crm_connections');
+      const sink = { write: async () => undefined, finish: async () => 0, abort: async () => undefined };
+      expect(await buildWorkspaceExport(pair.a.accountId, randomUUID(), sink)).not.toHaveProperty('crm_record_links');
+      const id = await connect(pair.a);
+      await link(pair.a, id, (await contact(pair.a)).id, '903', cache({ name: 'Exported' }), new Date());
+      expect(await buildWorkspaceExport(pair.a.accountId, randomUUID(), sink)).toMatchObject({ crm_record_links: 1 });
+      expect(await buildWorkspaceExport(pair.b.accountId, randomUUID(), sink)).not.toHaveProperty('crm_record_links');
     });
   });
 

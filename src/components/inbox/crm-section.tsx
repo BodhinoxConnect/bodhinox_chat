@@ -48,7 +48,9 @@ export function CrmRecordView({ record, busy, slow, refused, onAct }: CrmRecordV
   record.extra.forEach((field, index) => add(`extra-${index}`, field.label, field.value));
   const note = 'text-muted-foreground text-[12px] leading-4';
   const push = record.push;
+  // A done send with no link left (a merge moved it, say) shows the plain Add button; only "marked sent" has its own line.
   const reason = push && push.status !== 'working' && push.status !== 'unknown' && !QUIET_CODES.includes(push.code ?? '')
+    && (push.status !== 'done' || push.code === 'marked_sent')
     ? push.status === 'done' ? t('notFound', { provider })
       : t('failed', { reason: tCode((CRM_LOG_CODES as readonly string[]).includes(push.code ?? '') ? push.code as (typeof CRM_LOG_CODES)[number] : 'other') })
     : null;

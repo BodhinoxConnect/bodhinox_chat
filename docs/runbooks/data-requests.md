@@ -22,7 +22,7 @@ Requirement ids: SEC-01, SEC-04. Env var names only; no secrets, tenant ids or c
 
 If storage is not configured, the request answers `503 storage_not_configured`. In that case, configure S3 first; there is no manual export path.
 
-The export includes `crm_record_links` (v2.1-h): which CRM record each contact is linked to, with the values copied from the CRM for the contact panel. CRM sign-ins (`crm_connections`) are never exported. Erasing a contact deletes its links and copied values in Bodhinox, not the person in the CRM.
+The export includes `crm_record_links` (v2.1-h) when the workspace has at least one link (no file and no manifest count otherwise, so exports without a CRM are unchanged): which CRM record each contact is linked to, with the values copied from the CRM for the contact panel. CRM sign-ins (`crm_connections`) are never exported. Erasing a contact deletes its links and copied values in Bodhinox, not the person in the CRM.
 
 **Workspace deletion (self-service).**
 1. The owner calls `POST /api/account/deletion` (`src/lib/account/deletion.ts`). The workspace becomes `closing` for 30 days (`DELETION_GRACE_DAYS`) and sends stop. The owner can cancel with `DELETE /api/account/deletion` during the grace period.

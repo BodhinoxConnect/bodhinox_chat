@@ -70,6 +70,11 @@ describe('CRM section view', () => {
     const unknown = view({ ...unlinked, push: { status: 'unknown', code: 'outcome_unknown', updated_at: RECORD.tried_at! } });
     expect(unknown).toContain('Not sure it arrived. An admin must check it under Needs review.');
     expect(unknown).not.toContain('<button');
+    // "Marked as sent" is said only for that code; a done send whose link has gone (moved by a merge) shows the plain Add button.
+    expect(view({ ...unlinked, push: { status: 'done', code: 'marked_sent', updated_at: RECORD.tried_at! } })).toContain('Marked as sent, but this person was not found');
+    const gone = view({ ...unlinked, push: { status: 'done', code: 'created', updated_at: RECORD.tried_at! } });
+    expect(gone).not.toContain('Marked as sent');
+    expect(gone).toContain('Add to HubSpot');
   });
 
   it('a connection that needs a sign-in and a viewer show values only', () => {

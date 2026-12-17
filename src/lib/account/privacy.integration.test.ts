@@ -194,6 +194,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl)('Privacy & acces
     const files = await unzip(Buffer.concat(paged.state.chunks));
     const ids = files.get('contacts.jsonl')!.trim().split('\n').map((line) => JSON.parse(line).id);
     expect(new Set(ids).size).toBe(5);
+    // No CRM link in the workspace: the archive and its manifest are as before the CRM feature (no crm_record_links entry).
+    expect(countsA).not.toHaveProperty('crm_record_links');
+    expect(files.has('crm_record_links.jsonl')).toBe(false);
     expect((await unzip(Buffer.concat(state.chunks))).get('contacts.jsonl')).toContain('Contact of B');
 
     const stuck = randomUUID();
