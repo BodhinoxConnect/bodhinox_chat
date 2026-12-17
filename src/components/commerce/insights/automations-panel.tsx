@@ -2,10 +2,10 @@
 
 /**
  * Shop reports -> Automations (v1.4-k): one row per shop automation with what it sent, the orders that followed and the estimated
- * message cost. Nothing shows until the server says the report is available, so with the switch off the page is as before. The
+ * message cost. The page mounts it only while the switch is on. The
  * counting rules are in src/lib/commerce/automation-results.ts (types only are imported here).
  */
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { Download } from "lucide-react";
@@ -19,10 +19,8 @@ const RULES = ["lastTouch", "window", "stores", "cod", "updates", "refunds", "re
 export function AutomationsPanel({ query }: { query: string }) {
   const t = useTranslations("Commerce.insights.automations");
   const report = useReport<Report>("shop-automations", query);
-  // Once seen, the panel stays while another period loads.
-  const [seen, setSeen] = useState(false);
-  if (report.data?.available && !seen) setSeen(true);
-  if (report.data ? !report.data.available : report.loading && !seen) return null;
+  // Switched off after the page was opened.
+  if (report.data?.available === false) return null;
   const results = report.data?.available ? report.data.results : null;
   return (
     <Panel title={t("title")} description={t("description")}

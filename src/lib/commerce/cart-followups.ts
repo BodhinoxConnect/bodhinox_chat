@@ -85,7 +85,7 @@ const CART_STEP_KEY = new RegExp(`^session:(${UUID}):abandoned_cart(?::([23]))?$
 /**
  * An admin confirmed that an unclear reminder did go out (Settings > Needs review): run its job once more, so the worker records
  * the step as sent and queues the next one. It sends nothing itself: the intent is accepted in the same transaction. A no-op for any
- * other key, and for the one reminder, which has no step row.
+ * other key, and for the one reminder, which has no step row (queueConfirmedCartReminderTx).
  */
 export async function queueConfirmedCartStepTx(tx: TenantTransaction, accountId: string, intentKey: string, intentId: string): Promise<void> {
   const match = CART_STEP_KEY.exec(intentKey);
@@ -95,6 +95,21 @@ export async function queueConfirmedCartStepTx(tx: TenantTransaction, accountId:
     SELECT ${ABANDONED_CART_JOB},${accountId}::uuid,${JSON.stringify({ sessionId, step })}::jsonb,${`needs-review:${intentId}`}
     WHERE EXISTS (SELECT 1 FROM storefront_session_reminders WHERE account_id=${accountId}::uuid AND session_id=${sessionId}::uuid
       AND step=${step}::smallint AND status IN ('pending','outcome_unknown'))
+    ON CONFLICT(dedupe_key) DO NOTHING`;
+}
+
+/**
+ * The same for the one reminder, which has no step row: its job only records the session as reminded (`confirmed`), whatever the
+ * settings say now. A no-op for any other key and for a session of a series.
+ */
+export async function queueConfirmedCartReminderTx(tx: TenantTransaction, accountId: string, intentKey: string, intentId: string): Promise<void> {
+  const match = CART_STEP_KEY.exec(intentKey);
+  if (!match || match[2]) return;
+  const sessionId = match[1];
+  await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key)
+    SELECT ${ABANDONED_CART_JOB},${accountId}::uuid,${JSON.stringify({ sessionId, confirmed: true })}::jsonb,${`needs-review:${intentId}`}
+    WHERE EXISTS (SELECT 1 FROM storefront_sessions WHERE account_id=${accountId}::uuid AND id=${sessionId}::uuid AND reminded_at IS NULL)
+      AND NOT EXISTS (SELECT 1 FROM storefront_session_reminders WHERE account_id=${accountId}::uuid AND session_id=${sessionId}::uuid AND step=1)
     ON CONFLICT(dedupe_key) DO NOTHING`;
 }
 

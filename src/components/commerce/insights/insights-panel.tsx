@@ -25,7 +25,8 @@ const PRESETS = ["7d", "30d", "90d", "this_month", "last_month", "custom"] as co
 type Preset = (typeof PRESETS)[number];
 const LIVE_POLL_MS = 15_000;
 
-export function InsightsPanel() {
+/** `automations`: the page read SHOP_AUTOMATION_RESULTS_ENABLED. Off, the Automations report is not mounted and asks for nothing. */
+export function InsightsPanel({ automations = false }: { automations?: boolean }) {
   const t = useTranslations("Commerce.insights");
   const canView = useCan("edit-settings");
   const [preset, setPreset] = useState<Preset>("30d");
@@ -62,7 +63,7 @@ export function InsightsPanel() {
       {ready ? (
         <>
           <SalesPanel query={query} />
-          <AutomationsPanel query={query} />
+          {automations && <AutomationsPanel query={query} />}
           <TaxPanel query={query} />
           <StockPanel />
         </>

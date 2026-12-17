@@ -674,7 +674,8 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       // The reminder (or one step of the series) for a shop session that filled its cart and never ordered; the handler re-checks everything and records why it skipped.
       const step = job.payload.step ?? 1;
       if (step !== 1 && step !== 2 && step !== 3) throw new Error('Invalid cart reminder step');
-      await (await import('@/lib/commerce/cart-followup-jobs')).handleAbandonedCartJob(accountId, { sessionId: uuid(job.payload.sessionId), step });
+      await (await import('@/lib/commerce/cart-followup-jobs')).handleAbandonedCartJob(accountId,
+        { sessionId: uuid(job.payload.sessionId), step, confirmed: job.payload.confirmed === true });
     }
     else if (job.type === 'commerce.cod_confirm')
       // The COD confirmation buttons for a placed order; an uncertain send is recorded for staff, never repeated.
@@ -709,7 +710,8 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       await (await import('@/lib/commerce/winback')).runWinbackScan(accountId);
     else if (job.type === 'commerce.winback')
       // One win-back message, if every check still allows it; once per last order, an uncertain send is recorded, never repeated.
-      await (await import('@/lib/commerce/winback')).handleWinbackJob(accountId, { orderId: uuid(job.payload.orderId) });
+      await (await import('@/lib/commerce/winback')).handleWinbackJob(accountId,
+        { orderId: uuid(job.payload.orderId), confirmed: job.payload.confirmed === true });
     else if (job.type === 'shop.email_send')
       // One recipient of a shop email campaign: consent re-checked, sent once through an outbound intent; an uncertain send is shown, never repeated.
       await (await import('@/lib/commerce/email-jobs')).handleEmailSendJob(accountId, { campaignId: uuid(job.payload.campaignId), contactId: uuid(job.payload.contactId) });

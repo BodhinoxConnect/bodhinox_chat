@@ -1,4 +1,4 @@
-// The Automations panel of Shop reports: nothing until the server says it is available, dashes for order updates, the unclear and
+// The Automations panel of Shop reports: not mounted while the switch is off, dashes for order updates, the unclear and
 // cost lines only when needed, the download link with the chosen period, and every language.
 import React from "react";
 import { readFileSync } from "node:fs";
@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({ report: {} as Record<string, unknown>, asked: [] as string[] }));
 vi.mock("@/lib/auth/client", () => ({ authFetch: vi.fn() }));
+vi.mock("@/hooks/use-can", () => ({ useCan: () => true }));
 vi.mock("@/components/analytics/shared", async (original) => ({
   ...(await original<typeof import("@/components/analytics/shared")>()),
   useReport: (path: string, query: string) => {
@@ -18,6 +19,7 @@ vi.mock("@/components/analytics/shared", async (original) => ({
 
 import type { AutomationResultRow, AutomationResults } from "@/lib/commerce/automation-results";
 import { AutomationsPanel } from "./automations-panel";
+import { InsightsPanel } from "./insights-panel";
 
 const messages = (locale: string) => JSON.parse(readFileSync(`messages/${locale}.json`, "utf8"));
 const render = (locale = "en") => renderToStaticMarkup(
@@ -30,9 +32,20 @@ const results = (rows: AutomationResultRow[], totals: Partial<AutomationResults[
 describe("automations panel", () => {
   beforeEach(() => { h.report = {}; h.asked = []; });
 
-  it("renders nothing while loading and when the switch is off", () => {
-    h.report = { loading: true };
-    expect(render()).toBe("");
+  it("is mounted, and asks for its report, only when the page says the switch is on", () => {
+    const page = (automations?: boolean) => renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={messages("en")} timeZone="Asia/Kolkata"><InsightsPanel automations={automations} /></NextIntlClientProvider>);
+    h.report = { error: true };
+    const off = page(false);
+    expect(page()).toBe(off);
+    expect(h.asked).toContain("shop-sales?preset=30d");
+    expect(h.asked.filter((path) => path.startsWith("shop-automations"))).toEqual([]);
+    expect(off).not.toContain("shop-automations");
+    expect(page(true)).toContain("/api/analytics/shop-automations/export?preset=30d");
+    expect(h.asked).toContain("shop-automations?preset=30d");
+  });
+
+  it("renders nothing when the switch went off after the page was opened", () => {
     h.report = { data: { available: false } };
     expect(render()).toBe("");
     expect(h.asked).toContain("shop-automations?preset=90d");

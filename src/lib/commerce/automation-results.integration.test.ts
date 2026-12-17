@@ -10,11 +10,18 @@ vi.mock('@/lib/auth/session', () => ({
   requireSession: async () => ({ ...h.session, sessionId: 's', user: { id: h.session.userId, email: 'x@example.invalid', user_metadata: {} } }),
 }));
 
+vi.mock('./automation-results', async (original) => {
+  const real = await original<typeof import('./automation-results')>();
+  return { ...real, automationResults: vi.fn(real.automationResults) };
+});
+
 import { GET as reportRoute } from '@/app/api/analytics/shop-automations/route';
 import { GET as exportRoute } from '@/app/api/analytics/shop-automations/export/route';
 import { parseRange } from '@/lib/analytics/range';
 import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
+import { handleJob } from '@/lib/jobs/handlers';
+import { resolveNeedsReview } from '@/lib/needs-review/review';
 import { AUTOMATION_ORDER, automationResults, type AutomationResults } from './automation-results';
 import { BROWSE_NUDGE_KIND } from './browse-reminder';
 import { WINBACK_NUDGE_KIND } from './winback';
@@ -81,17 +88,17 @@ const event = (b: Buyer, source: string, name: string, when: Date, status = 'sen
 const followup = (b: Buyer, eventId: string, step: number, when: Date, status = 'sent', reason: string | null = null) => q(
   'INSERT INTO commerce_event_followups(account_id,event_id,step,status,reason,scheduled_for,created_at,updated_at,settled_at) VALUES($1,$2,$3,$4,$5,$6,$6,$6,$7)',
   [b.account, eventId, step, status, reason, when, status === 'scheduled' ? null : when]);
-interface MessageOver { status?: string; sender?: string; ai?: boolean; type?: string; category?: string | null; billable?: boolean | null }
-const message = (b: Buyer, when: Date, { status = 'delivered', sender = 'bot', ai = false, type = 'template', category = 'marketing', billable = true }: MessageOver = {}) => insert(
-  `INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,status,ai_generated,pricing_category,pricing_type,pricing_billable,created_at)
-   VALUES($1,$2,$3,$4,'secret words',$5,$6,$7,$8,$9,$10)`,
-  [b.account, b.chat, sender, type, status, ai, category, billable === null ? null : billable ? 'regular' : 'free_customer_service', billable, when]);
+interface MessageOver { name?: string; status?: string; sender?: string; ai?: boolean; type?: string; category?: string | null; billable?: boolean | null }
+const message = (b: Buyer, when: Date, { name, status = 'delivered', sender = 'bot', ai = false, type = 'template', category = 'marketing', billable = true }: MessageOver = {}) => insert(
+  `INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,status,ai_generated,pricing_category,pricing_type,pricing_billable,created_at,template_name)
+   VALUES($1,$2,$3,$4,'secret words',$5,$6,$7,$8,$9,$10,$11)`,
+  [b.account, b.chat, sender, type, status, ai, category, billable === null ? null : billable ? 'regular' : 'free_customer_service', billable, when, name ?? null]);
 const rate = (account: string, category: string, country: string, volume: number, cost: number) => q(
   `INSERT INTO whatsapp_message_costs(account_id,waba_id,day,category,pricing_type,country,volume,cost,currency)
    VALUES($1,'1',(now() AT TIME ZONE 'UTC')::date - 1,$2,'regular',$3,$4,$5,'INR')`, [account, category, country, volume, cost]);
 
-const read = (account: string, inside = account): Promise<AutomationResults> => withTenant({ accountId: inside, userId: owner, role: 'owner' },
-  (tx) => automationResults(tx, account, parseRange(RANGE, 'UTC')));
+const read = (account: string, inside = account, range = RANGE): Promise<AutomationResults> => withTenant({ accountId: inside, userId: owner, role: 'owner' },
+  (tx) => automationResults(tx, account, parseRange(range, 'UTC')));
 const row = (r: AutomationResults, key: string) => r.rows.find((x) => x.key === key);
 const orders = (r: AutomationResults) => Object.fromEntries(r.rows.map((x) => [x.key, x.orders]));
 const INR = (minor: number, n = 1) => [{ currency: 'INR', minor, orders: n }];
@@ -166,6 +173,63 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('shop automation results on 
     await notice(b, await order(b, at(-5), { status: 'confirmed' }), 'review_request', at(1), 'outcome_unknown', at(20));
     await order(b, at(2));
     expect(row(await read(a), 'review_request')).toMatchObject({ sent: 1, unclear: 0, orders: 1 });
+  });
+
+  it.each(['cart step', 'browse reminder', 'store reminder 2'])('dates an unclear %s an admin confirmed later by its claim, not by the review', async (ledger) => {
+    const a = await shop(), b = await buyer(a);
+    if (ledger === 'cart step') {
+      await q("INSERT INTO storefront_session_reminders(account_id,session_id,step,status,created_at,updated_at,settled_at) VALUES($1,$2,2,'sent',$3,$4,$4)",
+        [a, await session(b, at(0)), at(1), at(5)]);
+    } else if (ledger === 'browse reminder') {
+      await nudge(b, 'browse_reminder', at(1));
+      await q('UPDATE contact_nudges SET settled_at=$2 WHERE account_id=$1', [a, at(5)]);
+    } else {
+      await followup(b, await event(b, 'shopify', 'checkout_abandoned', at(-20), 'skipped', 'disabled'), 2, at(1));
+      await q('UPDATE commerce_event_followups SET settled_at=$2 WHERE account_id=$1', [a, at(5)]);
+    }
+    const source = ledger === 'store reminder 2' ? 'shopify' : 'storefront';
+    await order(b, at(2), { source });
+    await order(b, at(10), { source }); // within 7 days of the review, not of the message
+    const early = { preset: 'custom', from: day(0), to: day(3) }, late = { preset: 'custom', from: day(4), to: day(9) };
+    expect((await read(a, a, early)).totals).toMatchObject({ sent: 1, unclear: 0, orders: 1 });
+    expect((await read(a, a, late)).rows).toEqual([]);
+  });
+
+  describe('"It was sent" in Needs review', () => {
+    const confirm = async (account: string, key: string, when: Date) => {
+      const id = await insert("INSERT INTO outbound_intents(account_id,idempotency_key,status,created_at,updated_at) VALUES($1,$2,'unknown',$3,$3)", [account, `${account}:${key}`, when]);
+      await resolveNeedsReview({ accountId: account, userId: owner, role: 'owner' }, id, 'was_sent');
+      return q<Parameters<typeof handleJob>[0]>('SELECT * FROM jobs WHERE tenant_id=$1 AND dedupe_key=$2', [account, `needs-review:${id}`]);
+    };
+    const ledgers = [
+      ['winback', async (b: Buyer) => {
+        const about = await order(b, at(-60));
+        await q("INSERT INTO contact_nudges(account_id,contact_id,kind,subject_key,status,created_at,updated_at,settled_at) VALUES($1,$2,'winback',$3,'outcome_unknown',$4,$4,$4)",
+          [b.account, b.id, about, at(1)]);
+        return `order:${about}:winback`;
+      }],
+      ['cart_reminder:1', async (b: Buyer) => `session:${await session(b, at(0), { skip: 'outcome_unknown' })}:abandoned_cart`],
+    ] as const;
+
+    it.each(ledgers)('settles an unclear %s at the time it went out, and it wins its order', async (key, unclear) => {
+      const a = await shop(), b = await buyer(a);
+      const intentKey = await unclear(b);
+      await order(b, at(2));
+      expect(row(await read(a), key)).toMatchObject({ sent: 0, unclear: 1, orders: 0 });
+      const [job] = await confirm(a, intentKey, at(1));
+      // Twice: the second run changes nothing. Neither the settings nor the win-back switch are on here.
+      await handleJob(job);
+      await handleJob(job);
+      expect(row(await read(a), key)).toMatchObject({ sent: 1, unclear: 0, orders: 1 });
+      expect((await read(a, a, { preset: 'custom', from: day(1), to: day(1) })).totals).toMatchObject({ sent: 1, orders: 1 });
+      expect(await q('SELECT 1 FROM messages WHERE account_id=$1', [a])).toEqual([]);
+    });
+
+    it.each(ledgers)('queues nothing for a %s with the switch off, as before', async (_key, unclear) => {
+      vi.stubEnv('SHOP_AUTOMATION_RESULTS_ENABLED', '');
+      const a = await shop(), b = await buyer(a);
+      expect(await confirm(a, await unclear(b), at(1))).toEqual([]);
+    });
   });
 
   it('counts a message Meta later failed as failed, and it wins no order', async () => {
@@ -299,6 +363,38 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('shop automation results on 
     expect(r.totals).toMatchObject({ spend: [{ currency: 'INR', total: 0.8 }], unpriced: 2 });
   });
 
+  it('gives two sends close together a chat message each, in the order they were planned', async () => {
+    const a = await shop(), b = await buyer(a);
+    await rate(a, 'utility', 'IN', 100, 10);
+    const second = (n: number) => new Date(at(1).getTime() + n * 1000);
+    await event(b, 'shopify', 'order_created', second(0));
+    await event(b, 'shopify', 'order_paid', second(0.3));
+    await message(b, second(1), { category: 'utility' });
+    await message(b, second(2), { status: 'failed', category: null, billable: null });
+    const r = await read(a);
+    expect(row(r, 'store:shopify:order_created')).toMatchObject({ sent: 1, failed: 0, unpriced: 0, spend: [{ currency: 'INR', total: 0.1 }] });
+    expect(row(r, 'store:shopify:order_paid')).toMatchObject({ sent: 0, failed: 1, unpriced: 0 });
+    expect(r.totals).toMatchObject({ sent: 1, failed: 1, unpriced: 0 });
+  });
+
+  it("gives a store event the message of its own template, whatever the order they went out in", async () => {
+    const a = await shop(), b = await buyer(a);
+    for (const name of ['order_created', 'order_paid', 'checkout_abandoned'])
+      await q("INSERT INTO commerce_event_rules(account_id,source,event,template_name,followups) VALUES($1,'shopify',$2,$3,$4)",
+        [a, name, `t_${name}`, name === 'checkout_abandoned' ? JSON.stringify([{ template_name: 't_second' }]) : null]);
+    await event(b, 'shopify', 'order_created', at(1));
+    await event(b, 'shopify', 'order_paid', at(1));
+    await message(b, at(1, 1), { name: 't_order_paid', status: 'failed' });
+    await message(b, at(1, 2), { name: 't_order_created' });
+    const checkout = await event(b, 'shopify', 'checkout_abandoned', at(-20), 'skipped', 'disabled');
+    await followup(b, checkout, 2, at(3));
+    await message(b, at(3, -5), { name: 't_second', status: 'failed' });
+    await message(b, at(3, -1), { name: 'another' });
+    const r = await read(a);
+    expect(Object.fromEntries(r.rows.map((x) => [x.key, [x.sent, x.failed]]))).toEqual({
+      'store:shopify:checkout_abandoned:2': [0, 1], 'store:shopify:order_created': [1, 0], 'store:shopify:order_paid': [0, 1] });
+  });
+
   it('matches a store event only to a template message', async () => {
     const a = await shop(), b = await buyer(a);
     await rate(a, 'marketing', 'IN', 100, 80);
@@ -357,10 +453,12 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('shop automation results on 
     it('does nothing with the switch off', async () => {
       vi.stubEnv('SHOP_AUTOMATION_RESULTS_ENABLED', 'TRUE');
       as('admin');
+      vi.mocked(automationResults).mockClear();
       const body = await (await get(reportRoute)).json();
       expect(body.available).toBe(false);
       expect(body).not.toHaveProperty('results');
       expect((await get(exportRoute)).status).toBe(404);
+      expect(automationResults).not.toHaveBeenCalled();
       expect(await audits(a)).toEqual([]);
     });
 

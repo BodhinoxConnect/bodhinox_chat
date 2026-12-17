@@ -6,7 +6,9 @@
  * - Period: the message was sent in [range.from, range.to). Its orders are followed for ATTRIBUTION_WINDOW_DAYS after that, even past
  *   the period's end, so orders belong to the messages of the period and recent days can still grow.
  * - sent: recorded as sent, unless its chat message later failed (Meta reports a failed marketing message afterwards).
- *   failed: recorded as failed, or its chat message failed. unclear: the outcome is unknown and nobody has settled it.
+ *   failed: recorded as failed, or its chat message failed. unclear: the outcome is unknown and nobody has settled it. An admin's
+ *   "It was sent" in Needs review makes it sent, at the time it went out, not at the review (a win-back and the
+ *   single cart reminder only if this switch was on then: needs-review/review.ts).
  *   Skipped and blocked messages were never sent and are not shown.
  * - Orders that count: a paid state (ATTRIBUTED_ORDER_STATUSES) and countsAsRevenueSql. Revenue is the order total less refunds,
  *   never below zero, per currency. Currencies are never added together. The same as campaign sales.
@@ -25,8 +27,9 @@
  * - R7 Recovery rate: messages that won at least one order / sent. Null when nothing was sent, or under R5.
  * Campaign sales (Broadcasts) is a separate report that may credit the same order: never add the two.
  *
- * Message cost is an estimate. The ledgers hold no message id, so a send is matched to its chat message by contact and time; a
- * billable message is priced at the workspace's own last-30-day rate at Meta. A send without a match still counts as sent.
+ * Message cost is an estimate. The ledgers hold no message id, so sends and chat messages are paired one to
+ * one by contact, template (store events) and time; a billable message is priced at the workspace's own last-30-day rate at Meta. A
+ * send without a match still counts as sent.
  *
  * outbound_intents is not used: accepted and failed rows are deleted after 30 days, and this report covers up to 366.
  */
@@ -105,6 +108,29 @@ export interface AutomationFigure {
 
 const DAY = 86_400_000;
 
+/** How many sends to one contact within the same minutes can each still find their own chat message. */
+const MATCH_ROUNDS = 4;
+
+/**
+ * The CTEs that pair sends with chat messages one to one. In each round every send without a message asks for its best free candidate
+ * and every message takes one send: the one whose template it is, then one with a recorded send time, then the nearest. Store events
+ * planned within the same minute go in the order they were planned. Who loses asks again in the next round.
+ */
+function matchRounds(): Prisma.Sql {
+  const rounds = Array.from({ length: MATCH_ROUNDS }, (_, i) => Prisma.raw(`match_${i + 1}`));
+  const free = (round: number) => rounds.slice(0, round).map((earlier) => Prisma.sql`
+          AND NOT EXISTS (SELECT 1 FROM ${earlier} e WHERE e.ref=c.ref) AND NOT EXISTS (SELECT 1 FROM ${earlier} e WHERE e.message_id=c.message_id)`);
+  const ctes = rounds.map((name, i) => Prisma.sql`${name} AS (
+      SELECT DISTINCT ON (a.message_id) a.* FROM (
+        SELECT DISTINCT ON (c.ref) c.* FROM candidates c
+        WHERE true ${Prisma.join([Prisma.empty, ...free(i)], '')}
+        ORDER BY c.ref, c.name_rank, c.distance, c.message_id
+      ) a
+      ORDER BY a.message_id, a.name_rank, a.template_only, CASE WHEN a.template_only THEN floor(a.distance / 60) ELSE a.distance END, a.anchor, a.ref
+    )`);
+  return Prisma.sql`${Prisma.join(ctes, ', ')}, matched AS (${Prisma.join(rounds.map((name) => Prisma.sql`SELECT * FROM ${name}`), ' UNION ALL ')})`;
+}
+
 async function loadFigures(tx: TenantTransaction, accountId: string, range: AnalyticsRange): Promise<AutomationFigure[]> {
   const at = (date: Date) => Prisma.sql`${date.toISOString()}::timestamptz`;
   const account = Prisma.sql`${accountId}::uuid`;
@@ -117,7 +143,14 @@ async function loadFigures(tx: TenantTransaction, accountId: string, range: Anal
   const statuses = [...ATTRIBUTED_ORDER_STATUSES], stores = [...STORE_ORDER_SOURCES];
   const outcome = (status: Prisma.Sql) => Prisma.sql`CASE ${status} WHEN 'sent' THEN 'sent' WHEN 'failed' THEN 'failed' ELSE 'unclear' END`;
   // The time of a settled row is just after its send. settled_at, where a ledger has it, is not moved by a contact merge.
-  const settled = (anchor: Prisma.Sql) => Prisma.sql`${anchor} AS anchor, ${anchor} - interval '10 minutes' AS lo, ${anchor} + interval '1 minute' AS hi`;
+  // An admin's "It was sent" settles a row at the review, maybe days later, and such a send has no chat message. The row's claim, just
+  // before the send, then dates it (claimed_at). NULL: the anchor is already the time of the send.
+  const none = Prisma.sql`NULL::timestamptz`;
+  const settled = (anchor: Prisma.Sql, claimed = none) => Prisma.sql`${anchor} AS anchor, ${anchor} - interval '10 minutes' AS lo,
+        ${anchor} + interval '1 minute' AS hi, ${claimed} AS claimed_at`;
+  /** Rows that may be dated in [lower, upper); the date itself is decided in touches. */
+  const near = (anchor: Prisma.Sql, claimed = none) => Prisma.sql`${anchor} >= ${lower} AND LEAST(${anchor}, ${claimed}) < ${upper}`;
+  const unnamed = Prisma.sql`NULL::text AS template_name`;
   const nudgeAt = Prisma.sql`COALESCE(n.settled_at, n.updated_at)`;
   const followupAt = Prisma.sql`COALESCE(f.settled_at, f.updated_at)`;
   const eventAt = Prisma.sql`COALESCE(e.scheduled_for, e.created_at)`;
@@ -128,70 +161,76 @@ async function loadFigures(tx: TenantTransaction, accountId: string, range: Anal
     WITH raw AS (
       -- Cart reminder series.
       SELECT 'cart_reminder:' || r.step AS key, 'sr:' || r.session_id || ':' || r.step AS ref, s.contact_id, NULL::uuid AS order_id,
-        ${outcome(Prisma.sql`r.status`)} AS outcome, ${settled(Prisma.sql`r.updated_at`)}, false AS template_only, true AS claims, 'own' AS scope
+        ${outcome(Prisma.sql`r.status`)} AS outcome, ${settled(Prisma.sql`r.updated_at`, Prisma.sql`r.created_at`)}, false AS template_only, true AS claims, 'own' AS scope,
+        ${unnamed}
       FROM storefront_session_reminders r
       JOIN storefront_sessions s ON s.account_id=r.account_id AND s.id=r.session_id
-      WHERE r.account_id=${account} AND r.status IN ('sent','failed','outcome_unknown') AND r.updated_at >= ${lower} AND r.updated_at < ${upper}
+      WHERE r.account_id=${account} AND r.status IN ('sent','failed','outcome_unknown') AND ${near(Prisma.sql`r.updated_at`, Prisma.sql`r.created_at`)}
       UNION ALL
       -- The single cart reminder. reminded_at is its job's start. Step 1 of a series writes these columns too, so it is left out here.
       SELECT 'cart_reminder:1', 'ss:' || s.id, s.contact_id, NULL::uuid,
         CASE WHEN s.reminded_at IS NOT NULL THEN 'sent' WHEN s.reminder_skip='provider_rejected' THEN 'failed' ELSE 'unclear' END,
         COALESCE(s.reminded_at, s.created_at), COALESCE(s.reminded_at, s.created_at) - interval '1 minute',
-        COALESCE(s.reminded_at, s.created_at) + interval '10 minutes', false, true, 'own'
+        COALESCE(s.reminded_at, s.created_at) + interval '10 minutes', ${none}, false, true, 'own', ${unnamed}
       FROM storefront_sessions s
       WHERE s.account_id=${account} AND (s.reminded_at IS NOT NULL OR s.reminder_skip IN ('provider_rejected','outcome_unknown'))
         AND COALESCE(s.reminded_at, s.created_at) >= ${lower} AND COALESCE(s.reminded_at, s.created_at) < ${upper}
         AND NOT EXISTS (SELECT 1 FROM storefront_session_reminders r WHERE r.account_id=s.account_id AND r.session_id=s.id AND r.step=1)
       UNION ALL
       -- BROWSE_NUDGE_KIND and WINBACK_NUDGE_KIND (written out: their modules bring in the senders).
-      SELECT n.kind, 'n:' || n.id, n.contact_id, NULL::uuid, ${outcome(Prisma.sql`n.status`)}, ${settled(nudgeAt)}, false, true,
-        CASE n.kind WHEN 'browse_reminder' THEN 'own' ELSE 'any' END
+      SELECT n.kind, 'n:' || n.id, n.contact_id, NULL::uuid, ${outcome(Prisma.sql`n.status`)}, ${settled(nudgeAt, Prisma.sql`n.created_at`)}, false, true,
+        CASE n.kind WHEN 'browse_reminder' THEN 'own' ELSE 'any' END, ${unnamed}
       FROM contact_nudges n
       WHERE n.account_id=${account} AND n.kind IN ('browse_reminder','winback') AND n.status IN ('sent','failed','outcome_unknown')
-        AND ${nudgeAt} >= ${lower} AND ${nudgeAt} < ${upper}
+        AND ${near(nudgeAt, Prisma.sql`n.created_at`)}
       UNION ALL
       SELECT m.kind, 'om:' || m.id, o.contact_id, m.order_id,
         CASE WHEN m.status='outcome_unknown' AND m.resolved_at IS NOT NULL THEN 'sent' ELSE ${outcome(Prisma.sql`m.status`)} END, ${settled(orderMessageAt)},
-        false, m.kind <> 'cod_confirm', 'any'
+        false, m.kind <> 'cod_confirm', 'any', ${unnamed}
       FROM order_messages m
       JOIN orders o ON o.account_id=m.account_id AND o.id=m.order_id
       WHERE m.account_id=${account} AND m.kind IN ('cod_confirm','repeat_purchase','review_request') AND m.status IN ('sent','failed','outcome_unknown')
-        AND ${orderMessageAt} >= ${lower} AND ${orderMessageAt} < ${upper}
+        AND ${near(orderMessageAt)}
       UNION ALL
       -- Store event rules: no send time is stored, so the planned time stands in when no chat message matches.
       SELECT 'store:' || e.source || ':' || e.event || CASE e.event WHEN 'checkout_abandoned' THEN ':1' ELSE '' END, 'ce:' || e.id, e.contact_id, NULL::uuid,
-        CASE e.status WHEN 'scheduled' THEN 'unclear' ELSE e.status END, ${eventAt}, ${eventAt}, ${eventAt} + interval '30 minutes',
-        true, e.event='checkout_abandoned', e.source
+        CASE e.status WHEN 'scheduled' THEN 'unclear' ELSE e.status END, ${eventAt}, ${eventAt}, ${eventAt} + interval '30 minutes', ${none},
+        true, e.event='checkout_abandoned', e.source, u.template_name
       FROM commerce_events e
+      LEFT JOIN commerce_event_rules u ON u.account_id=e.account_id AND u.source=e.source AND u.event=e.event
       WHERE e.account_id=${account} AND (e.status IN ('sent','failed') OR (e.status='scheduled' AND e.reason='outcome_unknown'))
-        AND e.created_at >= ${lower} - interval '31 days' AND e.created_at < ${upper} AND ${eventAt} >= ${lower} AND ${eventAt} < ${upper}
+        AND e.created_at >= ${lower} - interval '31 days' AND e.created_at < ${upper} AND ${near(eventAt)}
       UNION ALL
       -- A waiting step has no reason. An unclear one keeps 'scheduled' with one, which a later stop of the series may replace.
       SELECT 'store:' || e.source || ':' || e.event || ':' || f.step, 'cf:' || f.event_id || ':' || f.step, e.contact_id, NULL::uuid,
-        CASE f.status WHEN 'scheduled' THEN 'unclear' ELSE f.status END, ${settled(followupAt)}, true, true, e.source
+        CASE f.status WHEN 'scheduled' THEN 'unclear' ELSE f.status END, ${settled(followupAt, Prisma.sql`f.scheduled_for`)}, true, true, e.source,
+        u.followups -> (f.step - 2)::int ->> 'template_name'
       FROM commerce_event_followups f
       JOIN commerce_events e ON e.account_id=f.account_id AND e.id=f.event_id
+      LEFT JOIN commerce_event_rules u ON u.account_id=e.account_id AND u.source=e.source AND u.event=e.event
       WHERE f.account_id=${account} AND e.event='checkout_abandoned' AND (f.status IN ('sent','failed') OR (f.status='scheduled' AND f.reason IS NOT NULL))
-        AND ${followupAt} >= ${lower} AND ${followupAt} < ${upper}
-    ), matched AS (
-      -- The nearest bot message of the contact. One chat message serves one send: the others lose it (rn > 1).
-      SELECT raw.*, m.id AS message_id, m.created_at AS message_at, m.status AS message_status, m.pricing_category, m.pricing_billable,
-        row_number() OVER (PARTITION BY m.id ORDER BY m.distance, raw.ref) AS rn
+        AND ${near(followupAt, Prisma.sql`f.scheduled_for`)}
+    ), candidates AS MATERIALIZED (
+      -- The bot messages of the contact around the send: a store event's own template first, then the nearest. As many as there are
+      -- rounds are enough: a send loses at most one per round.
+      SELECT raw.ref, raw.template_only, raw.anchor, m.*
       FROM raw
-      LEFT JOIN LATERAL (
-        SELECT x.id, x.created_at, x.status, x.pricing_category, x.pricing_billable, abs(extract(epoch FROM x.created_at - raw.anchor)) AS distance
+      CROSS JOIN LATERAL (
+        SELECT x.id AS message_id, x.created_at AS message_at, x.status AS message_status, x.pricing_category, x.pricing_billable,
+          CASE WHEN raw.template_name IS NULL THEN 1 WHEN x.template_name=raw.template_name THEN 0 ELSE 2 END AS name_rank,
+          abs(extract(epoch FROM x.created_at - raw.anchor)) AS distance
         FROM conversations v
         JOIN messages x ON x.account_id=v.account_id AND x.conversation_id=v.id
         WHERE raw.outcome='sent' AND v.account_id=${account} AND v.contact_id=raw.contact_id AND v.channel='whatsapp'
           AND x.created_at BETWEEN raw.lo AND raw.hi AND x.sender_type='bot' AND NOT x.ai_generated
           AND (NOT raw.template_only OR x.content_type='template')
-        ORDER BY distance, x.id LIMIT 1
-      ) m ON true
-    ), touches AS (
-      SELECT t.key, t.ref, t.contact_id, t.order_id, t.claims, t.scope, COALESCE(h.message_at, t.anchor) AS at,
+        ORDER BY name_rank, distance, x.id LIMIT ${MATCH_ROUNDS}
+      ) m
+    ), ${matchRounds()}, touches AS (
+      SELECT t.key, t.ref, t.contact_id, t.order_id, t.claims, t.scope, COALESCE(h.message_at, LEAST(t.anchor, t.claimed_at)) AS at,
         CASE WHEN h.message_status='failed' THEN 'failed' ELSE t.outcome END AS outcome, h.pricing_category, h.pricing_billable
-      FROM matched t
-      LEFT JOIN LATERAL (SELECT t.message_at, t.message_status, t.pricing_category, t.pricing_billable WHERE t.rn=1 AND t.message_id IS NOT NULL) h ON true
+      FROM raw t
+      LEFT JOIN matched h ON h.ref=t.ref
     ), orders_in AS (
       SELECT o.id, o.contact_id, o.source, o.currency, o.created_at, o.cod_confirmation,
         greatest(COALESCE(o.total_minor, o.subtotal_minor, 0) - o.amount_refunded_minor, 0) AS net

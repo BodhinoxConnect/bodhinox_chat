@@ -1792,7 +1792,7 @@ A/B test of campaign messages (v1.4-l, `feat/v1-4-l`): four additive migrations,
 
 Shop automation results (v1.4-k, `feat/v1-4-k`): **no migration**, job, dependency, build variable or Meta permission. One new switch, `SHOP_AUTOMATION_RESULTS_ENABLED` (off).
 - **Behaviour change with the variable unset:** none.
-- **Variable:** `SHOP_AUTOMATION_RESULTS_ENABLED=true` (exactly) on Bodhinox-Web only. Read at run time: a restart is enough, no rebuild. The worker does not use it.
+- **Variable:** `SHOP_AUTOMATION_RESULTS_ENABLED=true` (exactly) on Bodhinox-Web only. Read at run time: a restart is enough, no rebuild. The worker does not read it, but must run this release before the switch goes on: it records a win-back or single cart reminder that an admin confirms with "It was sent" in Needs review.
 - **Check after turning it on (owner):** open Commerce > Shop reports for the last 30 days and compare **Automations** with one cart recovery you know: the reminder is counted as sent, and the order it brought back is on that row once. Download the CSV and compare the totals.
 - **Worth knowing:** the message cost is an estimate and needs Meta's daily costs to be synced; without them it shows a dash. A very large workspace can reach the 15 s report limit and then sees the retry message: choose a shorter period.
-- **Rollback:** unset the variable. Nothing is stored, apart from one audit row per CSV download.
+- **Rollback:** unset the variable. Stored while on: one audit row per CSV download, and win-back or cart reminder rows an admin confirmed are marked as sent, which is correct without the report too.

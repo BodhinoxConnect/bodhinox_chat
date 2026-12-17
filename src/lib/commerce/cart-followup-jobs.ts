@@ -89,7 +89,8 @@ export const rejectedByProvider = (error: unknown) => isConsentSuppressed(error)
 // ---------------------------------------------------------------------------
 // Abandoned cart
 
-export interface AbandonedCartJobPayload { sessionId: string; /** The step of a series; absent = 1. */ step?: number }
+export interface AbandonedCartJobPayload { sessionId: string; /** The step of a series; absent = 1. */ step?: number;
+  /** An admin said the unclear one reminder went out: record it, send nothing. */ confirmed?: boolean }
 
 export type CartSend = { contactId: string; conversationId: string; text: string | null; template: TemplateRow | null; values: string[] };
 type CartPlan =
@@ -203,6 +204,15 @@ export async function dispatchCartMessage(accountId: string, key: string, p: Car
   }
 }
 
+/** Record the one reminder as sent from its accepted intent, at the time that intent was claimed (not the time of the review). */
+async function recordConfirmedReminder(accountId: string, sessionId: string): Promise<string | null> {
+  const changed = await worker(accountId, (tx) => tx.$executeRaw`
+    UPDATE storefront_sessions s SET reminded_at=i.created_at, reminder_skip=NULL FROM outbound_intents i
+    WHERE s.account_id=${accountId}::uuid AND s.id=${sessionId}::uuid AND s.reminded_at IS NULL
+      AND i.account_id=s.account_id AND i.idempotency_key=${`${accountId}:${abandonedCartIntentKey(sessionId)}`} AND i.status='accepted'`);
+  return changed ? 'sent' : null;
+}
+
 /**
  * One abandoned-cart job: a step of the workspace's series when it has one, else
  * the one reminder. The session records the one reminder's result: reminded_at once
@@ -211,6 +221,7 @@ export async function dispatchCartMessage(accountId: string, key: string, p: Car
  */
 export async function handleAbandonedCartJob(accountId: string, payload: AbandonedCartJobPayload, now = new Date()): Promise<string | null> {
   const { sessionId, step = 1 } = payload;
+  if (payload.confirmed) return recordConfirmedReminder(accountId, sessionId);
   const steps = cartReminderSeriesEnabled() ? await worker(accountId, (tx) => loadCartSeriesTx(tx, accountId)) : null;
   if (steps && step <= steps.length) return handleCartStep(accountId, sessionId, step, steps, now);
   if (step > 1) {
