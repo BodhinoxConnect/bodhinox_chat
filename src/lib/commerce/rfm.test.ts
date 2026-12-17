@@ -8,13 +8,17 @@ import { resetRfmScheduleForTests, rfmCuts, scheduleRfmRefresh } from './rfm';
 import { rfmSegmentsEnabled } from './rfm-config';
 
 const A = '00000000-0000-4000-8000-0000000000aa';
-const own = { recency: [1, 2, 3, 4], frequency: [1, 1, 2, 3], monetary: ['10', '20', '30', '40'] };
+const own = { recency: [1, 2, 3, 4], frequency: [1, 3, 6, 9], monetary: ['10', '20', '30', '40'] };
 
 describe('rfmCuts', () => {
   it('uses the workspace\'s own fifths from 50 buyers and fixed cut points below that', () => {
     expect(rfmCuts(50, own, '100')).toEqual({ mode: 'quintiles', cuts: own });
     expect(rfmCuts(49, own, '100')).toEqual({ mode: 'fixed',
       cuts: { recency: [30, 60, 120, 240], frequency: [1, 2, 4, 7], monetary: ['50', '100', '200', '400'] } });
+  });
+  it('never lets a frequency fifth fall below its fixed cut, so a second order is not "very often"', () => {
+    expect(rfmCuts(50, { ...own, frequency: [1, 1, 1, 1] }, '100').cuts.frequency).toEqual([1, 2, 4, 7]);
+    expect(rfmCuts(50, { ...own, frequency: [1, 1, 5, 6] }, '100').cuts.frequency).toEqual([1, 2, 5, 7]);
   });
   it('keeps amounts above the safe integer range exact, and a median of nothing at zero', () => {
     expect(rfmCuts(3, own, '9007199254740993').cuts.monetary).toEqual(['4503599627370496', '9007199254740993', '18014398509481986', '36028797018963972']);

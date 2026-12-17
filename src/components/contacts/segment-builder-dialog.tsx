@@ -101,6 +101,10 @@ function complete(c: AudienceCondition): boolean {
   return true;
 }
 
+/** "Best customers" is offered while the groups can be used, and always for a segment that already has it. */
+export const offersRfm = (rfmOn: boolean, segment: Pick<SegmentSummary, 'filter'> | null): boolean =>
+  rfmOn || Boolean(segment?.filter.conditions.some((c) => c.field === 'shop_rfm'));
+
 export function SegmentBuilderDialog({
   open,
   onOpenChange,
@@ -125,7 +129,7 @@ export function SegmentBuilderDialog({
   onSaved: (segment: SegmentSummary) => void;
   /** Prefill a new segment with these conditions (the Ads page's Retarget action); ignored when editing. */
   initialConditions?: AudienceCondition[];
-  /** Offer the automatic best-customer groups (v1.4-i): the segments overview says whether they are on. */
+  /** Offer the automatic best-customer groups (v1.4-i): the server says whether they are on and calculated. */
   rfmOn?: boolean;
 }) {
   const t = useTranslations('Contacts.segments');
@@ -134,7 +138,7 @@ export function SegmentBuilderDialog({
   // v1.1-i: offered while its switch is on; a saved segment that already uses it keeps its label.
   const consentV2 = useConsentV2() || Boolean(segment?.filter.conditions.some((c) => c.field === 'consent'));
   const chatLinksOn = chatSourceTrackingUiEnabled() || Boolean(segment?.filter.conditions.some((c) => c.field === 'chat_link'));
-  const rfmOffered = rfmOn || Boolean(segment?.filter.conditions.some((c) => c.field === 'shop_rfm'));
+  const rfmOffered = offersRfm(rfmOn, segment);
   const fieldOptions = useMemo(() => segmentFields(consentV2, chatLinksOn, rfmOffered).map((f) => {
     const stage5 = STAGE5_FIELD_LABELS[f];
     return { value: f, label: stage5 ? tf(stage5) : t(`fields.${f}`) };

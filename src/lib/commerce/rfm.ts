@@ -33,9 +33,15 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export interface RfmCuts { recency: number[]; frequency: number[]; monetary: string[] }
 export type RfmMode = 'quintiles' | 'fixed';
 
-/** The cut points: the workspace's own fifths from 50 buyers, fixed ones (spend from the median) below that. Pure. */
+/**
+ * The cut points: the workspace's own fifths from 50 buyers, fixed ones (spend from the median) below that. Pure.
+ * A frequency fifth is never below its fixed cut: where most buyers ordered once every fifth is 1, and a second order
+ * would otherwise score 5 ("bought very often").
+ */
 export function rfmCuts(buyers: number, quantiles: RfmCuts, medianNet: string): { mode: RfmMode; cuts: RfmCuts } {
-  if (buyers >= RFM_MIN_BUYERS_FOR_QUINTILES) return { mode: 'quintiles', cuts: quantiles };
+  if (buyers >= RFM_MIN_BUYERS_FOR_QUINTILES) {
+    return { mode: 'quintiles', cuts: { ...quantiles, frequency: quantiles.frequency.map((cut, i) => Math.max(cut, RFM_FIXED_FREQUENCY[i])) } };
+  }
   const median = BigInt(medianNet);
   return {
     mode: 'fixed',
@@ -132,12 +138,11 @@ export async function runRfmRefresh(accountId: string, now: Date = new Date()): 
         (percentile_disc(0.5) WITHIN GROUP (ORDER BY b.net))::text AS median
       FROM (${buyersSql(accountId, main.currency, now, Prisma.empty)}) b`);
     const { mode, cuts } = rfmCuts(q.buyers, { recency: q.recency, frequency: q.frequency, monetary: q.monetary }, q.median);
-    await tx.$executeRaw`
-      INSERT INTO commerce_rfm_state(account_id,currency,buyers,mode,cuts,refreshed_at)
-      VALUES(${accountId}::uuid,${main.currency},${q.buyers},${mode},${JSON.stringify(cuts)}::jsonb,now())
-      ON CONFLICT (account_id) DO UPDATE SET currency=EXCLUDED.currency, buyers=EXCLUDED.buyers, mode=EXCLUDED.mode,
-        cuts=EXCLUDED.cuts, refreshed_at=EXCLUDED.refreshed_at`;
-    return { ...main, cuts };
+    // A first run has no row to update: it is added once every buyer is scored, because the row is what says the groups
+    // can be used (shop_rfm in filter.ts).
+    await tx.$executeRaw`UPDATE commerce_rfm_state SET currency=${main.currency}, buyers=${q.buyers}, mode=${mode},
+      cuts=${JSON.stringify(cuts)}::jsonb, refreshed_at=now() WHERE account_id=${accountId}::uuid`;
+    return { ...main, cuts, mode, buyers: q.buyers };
   });
   if (!plan) return;
 
@@ -153,8 +158,14 @@ export async function runRfmRefresh(accountId: string, now: Date = new Date()): 
     });
     if (page.length < RFM_BATCH) {
       // Every buyer was scored again, so an older row belongs to someone whose orders no longer count.
-      await run((tx) => tx.$executeRaw`DELETE FROM contact_purchase_stats
-        WHERE account_id=${accountId}::uuid AND computed_at < ${plan.started}::timestamptz`);
+      await run(async (tx) => {
+        await tx.$executeRaw`DELETE FROM contact_purchase_stats
+          WHERE account_id=${accountId}::uuid AND computed_at < ${plan.started}::timestamptz`;
+        await tx.$executeRaw`
+          INSERT INTO commerce_rfm_state(account_id,currency,buyers,mode,cuts,refreshed_at)
+          VALUES(${accountId}::uuid,${plan.currency},${plan.buyers},${plan.mode},${JSON.stringify(plan.cuts)}::jsonb,now())
+          ON CONFLICT (account_id) DO NOTHING`;
+      });
       return;
     }
     cursor = page[page.length - 1];
@@ -173,6 +184,11 @@ export async function runRfmContactRefresh(accountId: string, payload: Record<st
     const stored = await tx.$executeRaw(upsertStatsSql(accountId, state.currency, state.cuts, now, Prisma.sql`AND o.contact_id = ${contactId}::uuid`));
     if (!stored) await tx.$executeRaw`DELETE FROM contact_purchase_stats WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid`;
   }, getWorkerPrisma());
+}
+
+/** Whether the groups of this workspace have been calculated. */
+export async function rfmReady(tx: TenantTransaction, accountId: string): Promise<boolean> {
+  return (await tx.$queryRaw<unknown[]>`SELECT 1 FROM commerce_rfm_state WHERE account_id=${accountId}::uuid`).length > 0;
 }
 
 export interface RfmOverview {

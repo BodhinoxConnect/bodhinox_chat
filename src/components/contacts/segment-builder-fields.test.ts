@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { segmentFields } from './segment-builder-dialog';
+import { offersRfm, segmentFields } from './segment-builder-dialog';
 
 describe('segment builder fields', () => {
   it('offer "Consent on record" only while the v1.1-i switch is on, and change nothing else', () => {
@@ -16,5 +16,8 @@ describe('segment builder fields', () => {
     expect(segmentFields(false, false)).not.toContain('shop_rfm');
     expect(segmentFields(false, false, false)).not.toContain('shop_rfm');
     expect(segmentFields(false, false, true)).toEqual([...segmentFields(false, false), 'shop_rfm']);
+    const using = { filter: { conditions: [{ field: 'shop_rfm' as const, op: 'in_any' as const, groups: ['lost' as const] }] } };
+    const other = { filter: { conditions: [{ field: 'blocked' as const, op: 'is' as const, value: true }] } };
+    expect([offersRfm(false, null), offersRfm(false, other), offersRfm(false, using), offersRfm(true, null)]).toEqual([false, false, true, true]);
   });
 });

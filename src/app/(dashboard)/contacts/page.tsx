@@ -75,7 +75,7 @@ import { authFetch } from '@/lib/auth/client';
 import { cn } from '@/lib/utils';
 import { Bdi, Ltr } from '@/components/ui/bdi';
 import { safeName } from '@/lib/ui/bidi';
-import { changeListMembers, fetchLists, fetchSegments, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
+import { changeListMembers, fetchLists, fetchSegmentList, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
 import { groupTagsByCategory } from '@/lib/contacts/tag-groups';
 import { Label } from '@/components/ui/label';
 import { planAllows, usePlan } from '@/lib/billing/client';
@@ -203,6 +203,8 @@ function ContactsPeople() {
     return UUID.test(id) ? id : '';
   });
   const [builderOpen, setBuilderOpen] = useState(false);
+  // v1.4-i: the builder offers the best-customer groups.
+  const [rfmReady, setRfmReady] = useState(false);
   const [editingSegment, setEditingSegment] = useState<SegmentSummary | null>(null);
   // "Save as segment": the filters in use as the new segment's conditions.
   const [segmentPrefill, setSegmentPrefill] = useState<AudienceCondition[] | null>(null);
@@ -364,7 +366,9 @@ function ContactsPeople() {
 
   const loadSegments = useCallback(async () => {
     try {
-      setSegments(await fetchSegments());
+      const list = await fetchSegmentList();
+      setSegments(list.segments);
+      setRfmReady(list.rfmReady);
     } catch {
       toast.error(t('segments.loadFailed'));
     }
@@ -1563,6 +1567,7 @@ function ContactsPeople() {
         open={builderOpen}
         onOpenChange={setBuilderOpen}
         segment={editingSegment}
+        rfmOn={rfmReady}
         initialConditions={segmentPrefill ?? undefined}
         tags={allTags}
         lists={lists}

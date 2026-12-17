@@ -223,7 +223,9 @@ function compileCondition(accountId: string, c: AudienceCondition): Prisma.Sql {
       ];
       const member = Prisma.sql`EXISTS(SELECT 1 FROM contact_purchase_stats s WHERE s.account_id=${accountId}::uuid AND s.contact_id=c.id
         AND (${Prisma.join(tests, ' OR ')}))`;
-      return c.op === 'in_any' ? member : Prisma.sql`NOT ${member}`;
+      // Before the first nightly run (and after the groups are cleared) nobody has a row, so in_none would match every contact.
+      const scored = Prisma.sql`EXISTS(SELECT 1 FROM commerce_rfm_state x WHERE x.account_id=${accountId}::uuid)`;
+      return c.op === 'in_any' ? Prisma.sql`(${scored} AND ${member})` : Prisma.sql`(${scored} AND NOT ${member})`;
     }
     case 'instagram_subscription': {
       if (c.op === 'unsubscribed') return Prisma.sql`c.instagram_opted_out_at IS NOT NULL`;
@@ -246,10 +248,17 @@ export function compileAudienceFilter(accountId: string, filter: AudienceFilter)
   return Prisma.join([scope, ...conditions], ' AND ');
 }
 
+/** Throws when the filter uses the best-customer groups (v1.4-i) while they are switched off or not yet calculated here. */
+export async function assertRfmGroupsReady(tx: TenantTransaction, accountId: string, filter: AudienceFilter): Promise<void> {
+  if (!filter.conditions.some((c) => c.field === 'shop_rfm')) return;
+  if (!rfmSegmentsEnabled()) throw new AudienceFilterError('Best-customer groups are switched off');
+  const scored = await tx.$queryRaw<unknown[]>(Prisma.sql`SELECT 1 FROM commerce_rfm_state WHERE account_id=${accountId}::uuid`);
+  if (!scored.length) throw new AudienceFilterError('Best-customer groups have not been calculated yet');
+}
+
 /** Tags, lists, campaigns and custom fields named by the filter must belong to the account. */
 export async function assertFilterReferences(tx: TenantTransaction, accountId: string, filter: AudienceFilter): Promise<void> {
-  if (!rfmSegmentsEnabled() && filter.conditions.some((c) => c.field === 'shop_rfm'))
-    throw new AudienceFilterError('Best-customer groups are switched off');
+  await assertRfmGroupsReady(tx, accountId, filter);
   const tagIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'tags' ? c.tagIds : [])))];
   const listIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'list' ? c.listIds : [])))];
   const fieldIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'custom_field' ? [c.fieldId] : [])))];

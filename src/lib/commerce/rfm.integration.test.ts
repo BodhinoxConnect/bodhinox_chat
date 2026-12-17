@@ -6,9 +6,12 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { AnalyticsRange } from '@/lib/analytics/range';
 import { AudienceFilterError, compileAudienceFilter, parseAudienceFilter } from '@/lib/audience/filter';
 import { createSegment, previewAudience, segmentCards } from '@/lib/audience/segments';
+import { contactInSegment } from '@/lib/audience/membership';
 import { contactCommerceSummary } from '@/lib/contacts/commerce-summary';
 import { mergeContacts } from '@/lib/contacts/merge';
 import { withTenant } from '@/lib/db/tenant';
+import { predicateHolds } from '@/lib/flows/conditions';
+import { segmentSubject } from '@/lib/flows/conditions/segment';
 import { runContactErasure } from '@/lib/privacy/contact-erasure';
 import { rfmOverview, runRfmContactRefresh, runRfmRefresh, scheduleRfmRefresh } from './rfm';
 import { RFM_GROUPS } from './rfm-groups';
@@ -70,6 +73,15 @@ describe.skipIf(!configured)('best-customer groups on PostgreSQL (v1.4-i)', { ti
     const [state] = await q('SELECT mode, buyers, cuts FROM commerce_rfm_state WHERE account_id=$1', [account]);
     expect(state).toMatchObject({ mode: 'quintiles', buyers: 60, cuts: { monetary: ['12000', '24000', '36000', '48000'] } });
     expect((await stats(account)).filter((r) => r.big_spender).map((r) => r.contact_id).sort()).toEqual(people.slice(48).sort());
+  });
+
+  it('does not call a second order "very often" where most people buy once', async () => {
+    const account = await workspace();
+    for (let i = 0; i < 50; i++) await buyer(account, 1, 1);
+    const recent = await buyer(account, 2, 1), old = await buyer(account, 2, 300);
+    await runRfmRefresh(account);
+    expect(await statOf(account, recent)).toMatchObject({ frequency_score: 2 });
+    expect(await statOf(account, old)).toMatchObject({ frequency_score: 2, segment: 'at_risk' });
   });
 
   it('agrees with the sales report and the contact\'s own shop figures', async () => {
@@ -217,6 +229,37 @@ describe.skipIf(!configured)('best-customer groups on PostgreSQL (v1.4-i)', { ti
     expect(await total(account, shopRfm('in_any', ['big_spenders']))).toBe(1);
     expect(await total(account, shopRfm('in_any', ['big_spenders', 'loyal']))).toBe(2);
     expect(await total(account, { match: 'any', conditions: [...shopRfm('in_none', ['lost']).conditions, { field: 'shop_orders', op: 'at_least', value: 5 }] })).toBe(3);
+  });
+
+  it('matches nobody, and says why, until the first nightly run has scored everyone', async () => {
+    const account = await workspace();
+    const person = await buyer(account, 1, 300);
+    const other = await contact(account);
+    await runRfmRefresh(account);
+    const ids = {} as Record<'in_any' | 'in_none', string>;
+    for (const op of ['in_any', 'in_none'] as const) ids[op] = (await createSegment(ctx(account), { name: op, filter: shopRfm(op, ['lost']) })).id;
+    const member = (id: string, who: string) => withTenant(ctx(account), (tx) => contactInSegment(tx, account, id, who));
+    const run = (who: string) => ({ account_id: account, contact_id: who });
+    expect([await member(ids.in_any, person), await member(ids.in_none, person), await member(ids.in_none, other)]).toEqual([true, false, true]);
+    expect(predicateHolds('not_equals', await segmentSubject(run(other), ids.in_any), 'true')).toBe(true);
+
+    const unusable = async () => {
+      for (const op of ['in_any', 'in_none'] as const) {
+        expect(await matching(account, shopRfm(op, ['lost']).conditions[0])).toEqual([]);
+        await expect(previewAudience(ctx(account), { filter: shopRfm(op, ['lost']) })).rejects.toThrow(AudienceFilterError);
+        for (const who of [person, other]) {
+          expect(await member(ids[op], who)).toBeNull();
+          const subject = await segmentSubject(run(who), ids[op]);
+          expect([predicateHolds('not_equals', subject, 'true'), predicateHolds('equals', subject, 'false')]).toEqual([false, false]);
+        }
+      }
+    };
+    await q('DELETE FROM commerce_rfm_state WHERE account_id=$1', [account]); // the rows of the last run are still there
+    await unusable();
+    await runRfmRefresh(account);
+    expect(await matching(account, shopRfm('in_none', ['lost']).conditions[0])).toEqual([other]);
+    vi.stubEnv('RFM_SEGMENTS_ENABLED', '');
+    await unusable();
   });
 
   it('does nothing while the switch is off', async () => {

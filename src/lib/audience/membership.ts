@@ -6,15 +6,16 @@
 // workspace, and a segment id from another workspace reads as "not found".
 import { Prisma } from '@prisma/client';
 import type { TenantTransaction } from '@/lib/db/tenant';
-import { AudienceFilterError, compileAudienceFilter } from './filter';
+import { assertRfmGroupsReady, AudienceFilterError, compileAudienceFilter } from './filter';
 import { loadSegmentFilter } from './segments';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * True or false for a segment of this workspace; null when the segment does not
- * exist here (deleted, or another workspace's id) or its stored filter no longer
- * parses. Never throws for those cases, so a condition can treat null as
+ * exist here (deleted, or another workspace's id), its stored filter no longer
+ * parses, or it uses the best-customer groups while they are off or not yet
+ * calculated ("not in Lost" must not hold for everyone then). Never throws for those cases, so a condition can treat null as
  * "unknown" rather than failing the run.
  */
 export async function contactInSegment(tx: TenantTransaction, accountId: string, segmentId: string, contactId: string): Promise<boolean | null> {
@@ -22,6 +23,7 @@ export async function contactInSegment(tx: TenantTransaction, accountId: string,
   let filter;
   try {
     filter = await loadSegmentFilter(tx, accountId, segmentId);
+    await assertRfmGroupsReady(tx, accountId, filter);
   } catch (error) {
     if (error instanceof AudienceFilterError) return null;
     throw error;

@@ -352,7 +352,7 @@ export function SegmentsTab() {
         customFields={fields.map((f) => ({ id: f.id, field_name: f.field_name, field_type: f.field_type, user_id: '', account_id: '', created_at: f.created_at }))}
         onSaved={changed}
         initialConditions={prefill}
-        rfmOn={rfm !== null}
+        rfmOn={Boolean(rfm?.refreshed_at)}
       />
 
       <Dialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>
