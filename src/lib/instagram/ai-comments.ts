@@ -25,6 +25,8 @@
 // outbound intent `ig-comment-reply:{commentId}` (shared with the flow's "Reply
 // to comment" step), so a comment gets at most one public reply and an
 // ambiguous outcome is recorded as `unknown` for reconciliation, never re-sent.
+// Over the account's own hourly or per-post limit (igp-b) an approved reply is
+// not posted: it ends as `failed` with code `capped`, without an intent or a retry.
 // The workspace's daily cap counts drafts since midnight IST. No comment text,
 // draft, token or provider message is ever logged: only counts and codes.
 import { z } from 'zod';
@@ -380,7 +382,9 @@ async function postApproved(accountId: string, summary: AiCommentRunSummary): Pr
   for (const row of rows) {
     let outcome: Awaited<ReturnType<typeof postCommentPublicReply>>;
     try {
-      outcome = await postCommentPublicReply(accountId, row.comment_event_id, row.reply_text);
+      outcome = await postCommentPublicReply(accountId, row.comment_event_id, row.reply_text,
+        // Someone (or the auto-approve rule) chose this reply, so "1 in N comments" does not apply to it.
+        { sample: false });
     } catch (error) {
       // The next run asks again: the outbound intent decides whether Meta may be called.
       console.error('[instagram] ai comment post failed', error instanceof Error ? error.name : 'unknown');
@@ -408,7 +412,7 @@ async function postApproved(accountId: string, summary: AiCommentRunSummary): Pr
       await settle('unknown', 'outcome_unknown');
       summary.unknown++;
     } else {
-      await settle('failed', outcome === 'rejected' ? 'meta_rejected' : 'account_unavailable');
+      await settle('failed', outcome === 'rejected' ? 'meta_rejected' : outcome.startsWith('capped_') ? 'capped' : 'account_unavailable');
       summary.failed++;
     }
   }

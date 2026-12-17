@@ -9,6 +9,7 @@ import {
 import {
   sendMessageToConversation,
   validateSendMessageParams,
+  definiteMetaCode,
   SendMessageError,
 } from '@/lib/whatsapp/send-message'
 import { getT } from '@/lib/i18n/translate'
@@ -44,7 +45,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 // `sendMessageToConversation` core, which the public `/api/v1/messages`
 // endpoint reuses. This route is a thin adapter: resolve the
 // conversation, delegate, then map `SendMessageError` back onto the
-// dashboard's internal `{ error }` shape.
+// dashboard's internal shape: `{ error, code, meta_code? }`. `code` is our machine code;
+// `meta_code` (a number) is there only when Meta definitely refused the message, so its
+// absence on a `meta_error` means the outcome is unclear (v1.3-l).
 export async function POST(request: Request) {
   try {
     // Requires the 'agent' role, matching both `canSendMessages` and the
@@ -150,7 +153,7 @@ export async function POST(request: Request) {
       })
     } catch (err) {
       if (err instanceof SendMessageError) {
-        return NextResponse.json({ error: err.message }, { status: err.status })
+        return NextResponse.json(refusalBody(err), { status: err.status })
       }
       throw err
     }
@@ -287,7 +290,7 @@ export async function POST(request: Request) {
     } catch (err) {
       if (err instanceof SendMessageError) {
         return NextResponse.json(
-          { error: err.message },
+          refusalBody(err),
           { status: err.status }
         )
       }
@@ -300,6 +303,11 @@ export async function POST(request: Request) {
     console.error('Error in WhatsApp send POST:', error instanceof Error ? error.name : typeof error)
     return toErrorResponse(error)
   }
+}
+
+/** The error body of a refused WhatsApp send. */
+function refusalBody(err: SendMessageError) {
+  return { error: err.message, code: err.code, ...(err.metaCode !== null ? { meta_code: err.metaCode } : {}) }
 }
 
 /**
@@ -358,7 +366,8 @@ async function sendFormMessage(args: {
   } catch (err) {
     if (err instanceof FormSendError) return NextResponse.json({ error: err.message, code: err.code }, { status: err.status })
     if (err instanceof UncertainDispatchError) return NextResponse.json({ error: tForm('uncertain') }, { status: 409 })
-    if (err instanceof MetaApiError) return NextResponse.json({ error: `Meta API error: ${err.message}` }, { status: 502 })
+    if (err instanceof MetaApiError)
+      return NextResponse.json(refusalBody(new SendMessageError('meta_error', `Meta API error: ${err.message}`, 502, definiteMetaCode(err))), { status: 502 })
     throw err
   }
 }

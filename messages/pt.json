@@ -744,6 +744,13 @@
       "aiBadge": "Khaga",
       "aiBadgeTitle": "Enviada automaticamente pelo Khaga AI",
       "notDelivered": "Não entregue",
+      "failure": {
+        "details": "Detalhes",
+        "metaCode": "Código da Meta {code}",
+        "retry": "Enviar de novo",
+        "retried": "Enviado de novo",
+        "unclearAdvice": "Esta mensagem pode ter sido enviada. Confirme com o cliente antes de escrevê-la de novo."
+      },
       "download": "Baixar",
       "downloadFailed": "Não foi possível baixar o anexo",
       "viewImage": "Ver imagem",
@@ -788,7 +795,8 @@
       "reactWith": "Reagir com {emoji}",
       "nothingToCopy": "Nada para copiar",
       "copied": "Copiado",
-      "copyFailed": "Falha ao copiar"
+      "copyFailed": "Falha ao copiar",
+      "createTask": "Criar tarefa"
     },
     "replyQuote": {
       "photo": "[Foto]",
@@ -901,7 +909,8 @@
       "noPayments": "Sem pagamentos",
       "seeAll": "Ver todos os {count}",
       "orderRef": "Pedido {ref}",
-      "whatsappUsername": "Nome de usuário do WhatsApp"
+      "whatsappUsername": "Nome de usuário do WhatsApp",
+      "tasks": "Tarefas"
     },
     "aiBanner": {
       "pausedTitle": "O assistente de IA está pausado aqui",
@@ -2475,7 +2484,8 @@
     "card": {
       "noContact": "Sem contato",
       "won": "Ganho",
-      "lost": "Perdido"
+      "lost": "Perdido",
+      "openTasks": "{count, plural, one {# tarefa aberta} other {# tarefas abertas}}"
     },
     "form": {
       "editDeal": "Editar lead",
@@ -2517,7 +2527,8 @@
       "toastMarkedLost": "Marcado como perdido",
       "toastReopened": "Lead reaberto",
       "toastFailedDelete": "Falha ao excluir o lead",
-      "toastDeleted": "Lead excluído"
+      "toastDeleted": "Lead excluído",
+      "tasks": "Tarefas"
     },
     "settings": {
       "managePipeline": "Gerenciar pipeline",
@@ -2543,7 +2554,14 @@
       "toastFailedDeletePipeline": "Falha ao excluir o pipeline",
       "toastDeleted": "Pipeline excluído",
       "pickColor": "Escolher a cor {color}",
-      "removeStage": "Remover etapa"
+      "removeStage": "Remover etapa",
+      "closingReminder": {
+        "label": "Lembrete da data de fechamento",
+        "help": "Cria uma tarefa e avisa o responsável pelo lead às 09:00, no horário do espaço de trabalho, uma vez por data de fechamento.",
+        "off": "Desativado",
+        "sameDay": "No dia",
+        "days": "{count, plural, one {# dia antes} other {# dias antes}}"
+      }
     },
     "analytics": {
       "totalDeals": "Total de leads",
@@ -2702,12 +2720,8 @@
         "awaiting_template_manual": "Aguardando a Meta aprovar o modelo desta campanha. Quando ele for aprovado, clique em Retomar para enviar. Se a Meta rejeitar o modelo, corrija e reenvie para análise, ou cancele esta campanha.",
         "template_changed": "Não enviada: este modelo mudou durante a análise ou a oferta já terminou, então a campanha não corresponde mais a ele. Duplique a campanha para enviá-la com o modelo atual."
       },
-      "recipientReason": {
-        "131026": "Não entregue: este número não pode receber mensagens do WhatsApp (não usa WhatsApp ou o app está desatualizado).",
-        "131042": "Recusada por um problema de pagamento na conta do WhatsApp Business; a campanha foi pausada.",
-        "131048": "Recusada pelo limite de spam da Meta para este número; a campanha foi pausada.",
-        "131049": "Não entregue: o limite de mensagens de marketing da Meta para esta pessoa foi atingido. Não é reenviada nesta campanha."
-      }
+      "failedTagNote": "Contatos com falha recebem a etiqueta {name}",
+      "failedTagNoteInvalidOnly": "Contatos que não podem receber mensagens do WhatsApp recebem a etiqueta {name}"
     },
     "new": {
       "title": "Novo disparo",
@@ -3613,6 +3627,7 @@
         "attribute_set": "Campo salvo",
         "migrated": "Movido para uma versão mais nova",
         "replayed": "Repetido",
+        "limit_reached": "Limite de envio atingido",
         "other": "Atualização",
         "tapped": "Tocou em “{reply}”",
         "savedAs": "Salvo como {key}",
@@ -21298,7 +21313,19 @@
       "ignoreRepliesHelp": "Uma resposta a outro comentário não inicia fluxo, regra nem rascunho de IA. Os comentários que você mesmo escreve são sempre ignorados.",
       "saved": "Configuração salva.",
       "saveFailed": "Não foi possível salvar a configuração. Tente novamente.",
-      "loadFailed": "Não foi possível carregar as configurações. Tente novamente."
+      "loadFailed": "Não foi possível carregar as configurações. Tente novamente.",
+      "limitsTitle": "Limites de envio",
+      "dmHourlyLimit": "DMs de comentários por hora",
+      "dmHourlyLimitHelp": "As DMs excedentes esperam uma vaga, por até 7 dias após o comentário. Enquanto a DM de um fluxo espera, as automações e a IA continuam respondendo a essa pessoa, mas nenhum outro fluxo começa para ela, nem com um novo comentário. O limite do Instagram é de 750 por hora; o app para em 700.",
+      "publicHourlyLimit": "Respostas públicas por hora",
+      "publicPostLimit": "Respostas públicas por publicação",
+      "publicEveryN": "Responder publicamente a 1 em cada tantos comentários",
+      "publicLimitsHelp": "Contam as respostas públicas automáticas. Acima de um limite, a resposta pública é ignorada. A DM é enviada mesmo assim.",
+      "noLimit": "Sem limite",
+      "sentLastHour": "{count, plural, one {# envio na última hora} other {# envios na última hora}}",
+      "saveLimits": "Salvar limites",
+      "limitsSaved": "Limites salvos.",
+      "invalidLimit": "Digite um número inteiro de {min} a {max} ou deixe vazio para não ter limite."
     }
   },
   "AutomationList": {
@@ -21685,7 +21712,43 @@
         "failed": "Falhou",
         "clicked": "Clicou"
       },
-      "toastSegmentCreated": "Segmento \"{name}\" criado"
+      "toastSegmentCreated": "Segmento \"{name}\" criado",
+      "failedTag": "Marcar contatos cuja mensagem falha",
+      "failedTagHint": "Adiciona a etiqueta quando uma mensagem falha de vez, para você encontrar essas pessoas depois. Pessoas ignoradas porque cancelaram o recebimento, estão bloqueadas ou não têm um número válido também contam como falha. Um contato que já tem a etiqueta fica como está.",
+      "failedTagPick": "Escolha uma etiqueta",
+      "failedTagOnlyInvalid": "Somente números que não podem receber mensagens do WhatsApp",
+      "failedTagAutomationNote": "Adicionar esta etiqueta pode iniciar automações e fluxos que começam com ela, e interrompe sequências configuradas para terminar com ela. A etiqueta é removida se uma nova tentativa for entregue, a menos que outra campanha com esta etiqueta também tenha falhado para essa pessoa.",
+      "confirmFailedTag": "Os contatos cuja mensagem falhar recebem a etiqueta {name}."
+    },
+    "combined": {
+      "button": "Relatório combinado",
+      "title": "Relatório combinado",
+      "pickHint": "Some até {max} campanhas do WhatsApp ou as campanhas mais recentes de um modelo.",
+      "modePick": "Escolher campanhas",
+      "modeTemplate": "Por modelo",
+      "chooseTemplate": "Escolha um modelo",
+      "search": "Buscar campanhas",
+      "selectOne": "Escolha pelo menos uma campanha ou um modelo.",
+      "show": "Ver relatório",
+      "empty": "Ainda não há campanhas do WhatsApp para mostrar.",
+      "truncated": "Este modelo tem mais campanhas. Só as {max} mais recentes são contadas.",
+      "uniqueContacts": "Contatos diferentes",
+      "uniqueDelivered": "Contatos alcançados",
+      "uniqueFailed": "Contatos nunca alcançados",
+      "reasonsTitle": "Por que as mensagens falharam",
+      "campaignsTitle": "Cada campanha",
+      "campaign": "Campanha",
+      "downloadCsv": "Baixar CSV",
+      "csvFailed": "Não foi possível baixar o arquivo. Tente de novo.",
+      "totals": {
+        "recipients": "Destinatários",
+        "sent": "Enviadas",
+        "delivered": "Entregues",
+        "read": "Lidas",
+        "replied": "Respondidas",
+        "clicked": "Cliques",
+        "failed": "Com falha"
+      }
     }
   },
   "Sales": {
@@ -22336,6 +22399,10 @@
           "name": "Tradução",
           "desc": "Mostra as mensagens dos clientes no idioma da sua equipe e traduz suas respostas, quando você pede na caixa de entrada."
         },
+        "rewrite": {
+          "name": "Aprimorar minha mensagem",
+          "desc": "Corrige ou reescreve a mensagem que você digitou, quando você pede na caixa de entrada: gramática, tamanho, tom ou suas próprias instruções. Você confere e envia."
+        },
         "route": {
           "name": "Encaminhar para a equipe",
           "desc": "Envia perguntas de saúde e outros assuntos delicados para uma pessoa em vez de respondê-las, em todas as conversas."
@@ -22413,6 +22480,7 @@
         "insights": "Insights do negócio",
         "label": "Etiquetas automáticas",
         "translate": "Tradução",
+        "rewrite": "Aprimorar minha mensagem",
         "other": "Testes e outros"
       }
     },
@@ -22522,6 +22590,63 @@
       "needText": "Escreva uma resposta primeiro.",
       "replaced": "Resposta traduzida. Revise e depois envie.",
       "failed": "A tradução não deu certo. Tente novamente."
+    },
+    "rewrite": {
+      "button": "Aprimorar texto",
+      "actions": {
+        "grammar": "Corrigir gramática",
+        "shorter": "Mais curto",
+        "simpler": "Mais simples",
+        "friendlier": "Mais simpático",
+        "formal": "Mais formal",
+        "brand": "Tom da marca"
+      },
+      "undo": "Desfazer",
+      "undoItem": "Desfazer a melhoria",
+      "undoChanged": "Você mudou o texto depois, então ele ficou como está.",
+      "replaced": "Mensagem aprimorada. Confira e envie.",
+      "changed": "Você mudou o texto, então a versão aprimorada não foi usada.",
+      "needText": "Escreva uma mensagem primeiro.",
+      "tooLong": "É possível aprimorar até {max} caracteres.",
+      "blocked": "Não foi possível aprimorar com segurança. Seu texto não mudou.",
+      "medical": "Não é possível aprimorar orientações de saúde, como diagnóstico, tratamento ou dose. Seu texto não mudou.",
+      "failed": "Não foi possível aprimorar o texto. Tente de novo.",
+      "dictate": "Ditar",
+      "dictateStop": "Parar de ditar",
+      "dictateHint": "Ditar. Seu navegador pode enviar o áudio ao serviço de voz dele.",
+      "dictateDenied": "Permita o acesso ao microfone no navegador para ditar.",
+      "dictateFailed": "O ditado parou. Tente de novo.",
+      "settings": {
+        "brandToneLabel": "Tom da marca",
+        "brandTonePlaceholder": "Acolhedor e direto. Frases curtas. Sem gírias.",
+        "brandToneHelp": "Como a sua empresa escreve. Adiciona Tom da marca ao menu de aprimorar.",
+        "clear": "Limpar",
+        "toneSaved": "Tom da marca salvo",
+        "toneCleared": "Tom da marca removido",
+        "promptsTitle": "Suas instruções",
+        "promptsHelp": "Todos que respondem conversas veem estas opções no menu de aprimorar.",
+        "promptsCount": "{n} de {max}",
+        "add": "Adicionar instrução",
+        "labelField": "Nome no menu",
+        "instructionField": "O que a IA deve fazer",
+        "instructionPlaceholder": "Reescreva como um lembrete de pagamento curto e educado.",
+        "save": "Salvar",
+        "editPrompt": "Editar {label}",
+        "deletePrompt": "Excluir {label}",
+        "deleteBody": "Ela sai do menu para todos. Isso não pode ser desfeito.",
+        "deleteConfirm": "Excluir instrução",
+        "limitReached": "Você já tem o máximo de instruções. Exclua uma para adicionar outra.",
+        "saved": "Instrução salva",
+        "deleted": "Instrução excluída",
+        "loadFailed": "Não foi possível carregar suas instruções.",
+        "errors": {
+          "invalid": "Remova chaves duplas e caracteres incomuns, e deixe o nome em uma só linha.",
+          "limit": "Você já tem o máximo de instruções.",
+          "conflict": "Outra pessoa acabou de adicionar uma instrução. Tente de novo.",
+          "not_found": "Esta instrução já foi excluída.",
+          "failed": "Não funcionou. Tente de novo."
+        }
+      }
     },
     "activityLog": "Registro de atividade",
     "where": {
@@ -24203,6 +24328,38 @@
         "title": "Resultado incerto",
         "advice": "Não conseguimos confirmar se esta mensagem de campanha foi enviada. Revise na campanha antes de enviar de novo."
       },
+      "template_syncing": {
+        "title": "O modelo ainda está sincronizando",
+        "advice": "A Meta ainda está sincronizando este modelo. Espere cerca de 10 minutos e envie de novo."
+      },
+      "instagram_window_closed": {
+        "title": "Janela de resposta do Instagram fechada",
+        "advice": "O Instagram só permite responder por um tempo limitado após a última mensagem da pessoa. Você poderá escrever de novo quando ela enviar uma mensagem."
+      },
+      "workspace_suspended": {
+        "title": "O envio está desativado neste espaço de trabalho",
+        "advice": "Não é possível enviar mensagens deste espaço de trabalho agora. Fale com o proprietário ou com o suporte."
+      },
+      "plan_limit": {
+        "title": "Limite do plano atingido",
+        "advice": "Seu plano não permite este envio. Peça ao proprietário do espaço de trabalho para verificar a cobrança."
+      },
+      "bot_paused": {
+        "title": "As respostas automáticas estão pausadas",
+        "advice": "As respostas automáticas estão pausadas nesta conversa, então esta mensagem não foi enviada. Retome-as ou responda você mesmo."
+      },
+      "number_disconnected": {
+        "title": "Número do WhatsApp não conectado",
+        "advice": "O número do WhatsApp desta conversa está desconectado ou não configurado. Reconecte-o nas Configurações."
+      },
+      "instagram_disconnected": {
+        "title": "Conta do Instagram não conectada",
+        "advice": "É preciso reconectar a conta do Instagram nas Configurações antes de enviar."
+      },
+      "connection_lost": {
+        "title": "Não foi possível acessar o Bodhinox",
+        "advice": "Verifique sua conexão com a internet. Atualize a conversa para ver se a mensagem saiu antes de escrevê-la de novo."
+      },
       "no_code": {
         "title": "Nenhum motivo registrado",
         "advice": "Nenhum motivo foi registrado para esta falha. Abra a conversa para conferir a mensagem."
@@ -24875,6 +25032,12 @@
     },
     "notification": {
       "title": "Lembrete de tarefa"
-    }
+    },
+    "dealFallbackTitle": "Negócio",
+    "created": "Tarefa criada",
+    "openCount": "{count, plural, one {# tarefa aberta} other {# tarefas abertas}}",
+    "addHere": "Adicionar tarefa",
+    "emptyHere": "Nenhuma tarefa aberta.",
+    "viewAll": "Todas as tarefas"
   }
 }

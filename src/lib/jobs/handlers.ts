@@ -122,6 +122,9 @@ export async function scheduleWork() {
   // v1.3-h: due task reminders, one job per workspace (returns 0 without a query while its switch is off).
   await import('@/lib/tasks/reminders').then((m) => m.scheduleTaskReminders())
     .catch(() => console.error('[worker] task reminder scheduling failed'));
+  // v1.3-i: deals closing soon, once a day per workspace (returns 0 without a query while its switch is off).
+  await import('@/lib/tasks/deal-closing').then((m) => m.scheduleDealClosingReminders())
+    .catch(() => console.error('[worker] deal closing scheduling failed'));
   // Notification email digests every 30 minutes per workspace; nothing while SMTP is not configured.
   await scheduleNotificationDigests().catch(() => console.error('[worker] notification digest scheduling failed'));
   // Browser push wake-ups every 30 seconds per workspace; nothing while VAPID keys are not configured.
@@ -562,6 +565,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'tasks.reminders_due')
       // v1.3-h: each due reminder is stamped and notified in one transaction.
       await (await import('@/lib/tasks/reminders')).runTaskReminders(accountId);
+    else if (job.type === 'deals.closing_reminders')
+      // v1.3-i: one task per deal and close date (unique index); tasks.reminders_due notifies.
+      await (await import('@/lib/tasks/deal-closing')).runDealClosingReminders(accountId);
     else if (isInboxJob(job.type))
       // SLA breach alerts, auto-resolve, unanswered-conversation reassignment and the one
       // reminder about an AI handoff nobody took (inbox.handoff_reminder, v1.1-d).
@@ -773,6 +779,12 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'webhooks.record_event')
       // One contact, tag, chat or deal change sent once to the subscribed webhooks (v1.2-c); returns early while off.
       await (await import('@/lib/webhooks/record-event')).handleWebhookRecordEventJob(accountId, job.payload);
+    else if (job.type === 'campaign.failed_tag_sync')
+      // Adds or removes the failure tag for outcomes recorded elsewhere, or after a tagging error (v1.3-p).
+      await (await import('@/lib/broadcasts/failed-tags')).handleFailedTagSyncJob(accountId, job.payload);
+    else if (job.type === 'campaign.failed_tag')
+      // Automations, flows and sequence exits for a tag a failed campaign message added (v1.3-p), once.
+      await (await import('@/lib/broadcasts/failed-tags')).handleFailedTagJob(accountId, job.payload);
     else if (job.type.startsWith('instagram.'))
       // Token sweep, profile fetch and comment private replies; each returns early while Instagram is off.
       await (await import('@/lib/instagram/jobs')).handleInstagramJob(accountId, job.type, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });

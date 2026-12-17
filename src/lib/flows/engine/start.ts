@@ -17,6 +17,7 @@ import { type DispatchInboundInput, type DispatchInboundResult, type FlowNodeRow
 import { closureForActiveRun } from "./helpers";
 import { type AdminClient, flowListensOnConversation, loadActiveRunForConversation, loadRunGraph, logEvent, startGraph, storedInstagramUsername } from "./run";
 import { endRun, scheduleDelay } from "./control";
+import { isLimitWait } from "../limit-wait";
 import { FlowAdvanceInterrupted, advanceFromNodeKey, closeActiveRun, committedRuns, continueNewRun, endInterruptedRun, guardCommitted, startNewRun } from "../engine";
 import { isWebchat } from "@/lib/webchat/channel-guard";
 
@@ -317,7 +318,11 @@ export async function startCommentFlow(args: {
     // that run active on the conversation: link it now and carry it on, instead
     // of reporting the conversation busy with this comment's own run.
     const active = await loadActiveRunForConversation(db, accountId, thread.contactId, thread.conversationId);
-    if (!active || active.vars?.ig_comment_event_id !== eventId) return "busy";
+    if (!active || active.vars?.ig_comment_event_id !== eventId) {
+      // Busy only because an earlier comment's DM waits for the owner's hourly limit (igp-b): that run says so.
+      if (active && isLimitWait(active)) await logEvent(db, active.id, "limit_reached", active.current_node_key, { reason: "new_comment_started_no_flow" });
+      return "busy";
+    }
     const relinked = await tenantRead((tx) => tx.$executeRaw`UPDATE instagram_comment_events SET flow_run_id=${active.id}::uuid
       WHERE account_id=${accountId}::uuid AND id=${eventId}::uuid AND flow_run_id IS NULL AND private_reply_status='queued'`);
     if (!relinked) return "taken";
@@ -343,7 +348,9 @@ export async function startCommentFlow(args: {
     await guardCommitted(run, async () => {
       if (reply) {
         const posted = await postCommentPublicReply(accountId, eventId, reply).catch(() => "failed");
-        if (posted !== "posted") await logEvent(db, run.id, "error", flow.entry_node_id, { reason: `comment_reply_${posted}` });
+        // Skipped by one of the account's own limits (igp-b): not a failure, and the DM still goes.
+        if (posted.startsWith("capped_")) await logEvent(db, run.id, "limit_reached", flow.entry_node_id, { reason: `comment_reply_${posted}` });
+        else if (posted !== "posted") await logEvent(db, run.id, "error", flow.entry_node_id, { reason: `comment_reply_${posted}` });
       }
       return continueNewRun(db, run, flow, input, graph.nodes, replyDelay > 0);
     });

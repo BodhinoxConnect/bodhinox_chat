@@ -103,6 +103,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "inbox.contact-sidebar.labels": { crumbs: ["Conversation", "Contact sidebar", "Labels"], files: ["src/components/inbox/label-picker.tsx", "src/components/inbox/contact-sidebar.tsx"] },
   "inbox.contact-sidebar.details": { crumbs: ["Conversation", "Contact sidebar", "Details"], files: ["src/components/inbox/contact-sidebar.tsx"] },
   "inbox.contact-sidebar.notes": { crumbs: ["Conversation", "Contact sidebar", "Notes"], files: ["src/components/inbox/contact-sidebar.tsx"] },
+  "inbox.contact-sidebar.tasks": { crumbs: ["Conversation", "Contact sidebar", "Tasks"], files: ["src/components/tasks/lead-tasks.tsx", "src/components/inbox/contact-sidebar.tsx"] },
   "inbox.contact-sidebar.lead-stage": { crumbs: ["Conversation", "Contact sidebar", "Lead stage"], files: ["src/components/inbox/lead-stage-section.tsx", "src/components/inbox/sidebar-commerce.tsx", "src/components/inbox/contact-sidebar.tsx"] },
   "inbox.contact-sidebar.handling-history": { crumbs: ["Conversation", "Contact sidebar", "Handling history"], files: ["src/components/inbox/handling-history.tsx", "src/components/inbox/contact-sidebar.tsx"] },
 
@@ -228,6 +229,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "campaigns.broadcasts.list": { crumbs: ["Broadcasts", "Broadcast list"], files: ["src/app/(dashboard)/broadcasts/page.tsx", "src/components/broadcasts/broadcast-actions.tsx"] },
   "campaigns.broadcasts.number-health": { crumbs: ["Broadcasts", "Number health"], files: ["src/components/broadcasts/number-health-bar.tsx", "src/app/(dashboard)/broadcasts/page.tsx"] },
   "campaigns.broadcasts.api-campaign": { crumbs: ["Broadcasts", "New API campaign"], files: ["src/components/broadcasts/api-campaign-dialog.tsx", "src/app/(dashboard)/broadcasts/page.tsx"] },
+  "campaigns.broadcasts.combined-report": { crumbs: ["Broadcasts", "Combined report"], files: ["src/components/broadcasts/combined-report-dialog.tsx", "src/app/(dashboard)/broadcasts/page.tsx"] },
   "campaigns.new-broadcast": { crumbs: ["New broadcast"], files: ["src/app/(dashboard)/broadcasts/new/page.tsx"] },
   "campaigns.new-broadcast.steps": { crumbs: ["New broadcast", "Steps"], files: ["src/app/(dashboard)/broadcasts/new/page.tsx"] },
   "campaigns.new-broadcast.step": { crumbs: ["New broadcast", "Current step"], files: ["src/app/(dashboard)/broadcasts/new/page.tsx"] },

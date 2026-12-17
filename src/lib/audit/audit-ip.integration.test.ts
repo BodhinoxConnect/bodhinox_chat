@@ -57,6 +57,14 @@ describe.skipIf(!fixtureDatabaseUrls())('[v1.4-o] audit log IP on a real databas
     expect(await ipOf(worker)).toBeNull();
   });
 
+  it('an action filter is a literal prefix: %, _ and \\ in it match only themselves', async () => {
+    const resource = tag();
+    await insert(t.a.context, resource);
+    const found = async (action: string) => (await listAuditLog(t.a.context, { action, q: resource, limit: 50 })).entries.length;
+    expect(await found('team.')).toBe(1);
+    for (const action of ['te%.', 'tea_.', 'te\\am.']) expect(await found(action), action).toBe(0);
+  });
+
   it('the worker process (no Next runtime) stores none even for a member', async () => {
     vi.stubEnv('NEXT_RUNTIME', '');
     const row = tag();

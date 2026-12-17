@@ -24,6 +24,8 @@ import { runChannel } from "../channel-send";
 import { scopeIncludes } from "@/lib/channels/capabilities";
 import { workspaceValuesFor } from "@/lib/workspace/attributes";
 import { type AiReplyNodeConfig, type DispatchInboundResult, type FlowNodeRow, type FlowRunRow, type ParsedInbound, type SmartDelayNodeConfig } from "../types";
+import { timerKey, type TimerKind } from "../timer-key";
+import { LIMIT_WAIT_VAR, limitWaitMark } from "../limit-wait";
 import { closureForActiveRun, nodeTimeout } from "./helpers";
 import { type AdminClient, loadFlow, loadRunGraph, logEvent, storedInstagramUsername } from "./run";
 import { errorDetail, withoutAppointmentState } from "./commerce";
@@ -305,12 +307,6 @@ export async function startQueuedFlows(row: Record<string, unknown>): Promise<vo
 // does nothing.
 // ============================================================
 
-export type TimerKind = "delay" | "timeout";
-
-export function timerKey(runId: string, seq: number, kind: TimerKind, nodeKey: string): string {
-  return `flow-timer:${runId}:${seq}:${kind}:${nodeKey}`;
-}
-
 /**
  * Parks the run on `node` until its delay ends. The job is queued
  * before the run moves, so a crash in between leaves at worst a timer
@@ -321,8 +317,11 @@ export async function scheduleDelay(
   run: FlowRunRow,
   node: FlowNodeRow,
   seconds: number,
+  /** Waiting for a comment DM slot (LIMIT_WAIT_VAR), not an ordinary delay. */
+  limitWait = false,
 ): Promise<"scheduled" | "lost" | "failed"> {
   const seq = (run.transition_seq ?? 0) + 1;
+  const vars = limitWait ? { vars: { ...run.vars, [LIMIT_WAIT_VAR]: limitWaitMark(run.id, seq) } } : {};
   const until = new Date(Date.now() + seconds * 1000);
   try {
     await enqueueJob("flow.timer", { runId: run.id, nodeKey: node.node_key, seq, kind: "delay" }, {
@@ -347,6 +346,7 @@ export async function scheduleDelay(
       delay_until: until.toISOString(),
       wait_until: null,
       last_advanced_at: new Date().toISOString(),
+      ...vars,
     })
     .eq("id", run.id)
     .eq("status", "active")
@@ -364,7 +364,7 @@ export async function scheduleDelay(
     await logEvent(db, run.id, "error", node.node_key, { reason: "lost_race_during_delay" });
     return "lost";
   }
-  Object.assign(run, { current_node_key: node.node_key, transition_seq: seq, reprompt_count: 0, delay_until: until.toISOString() });
+  Object.assign(run, { current_node_key: node.node_key, transition_seq: seq, reprompt_count: 0, delay_until: until.toISOString(), ...vars });
   await logEvent(db, run.id, "delay_scheduled", node.node_key, { seconds, until: until.toISOString() });
   return "scheduled";
 }

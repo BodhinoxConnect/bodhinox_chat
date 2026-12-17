@@ -108,6 +108,7 @@ Status: **pending native review** (v1.1-m, part 1: the daily screens; v1.1-n, pa
 | Search | खोजें |
 | Segment | सेगमेंट |
 | Send | भेजें |
+| Send again | दोबारा भेजें |
 | Sequence | सीक्वेंस |
 | Settings | सेटिंग्स |
 | Sign in / Sign out / Sign up | साइन इन / साइन आउट / साइन अप करें |
@@ -254,3 +255,12 @@ An AI agent is "AI एजेंट" where a team agent could be meant; on the Kh
 - Ads: ROAS, CPM, Custom Audience, Conversions API, Advantage+.
 - Meta's own screen names, so the reader finds them: Ads Manager, Events Manager, WhatsApp Manager, Business Settings, Phone Number ID, Embedded Signup.
 - File types, API field names, codes and values a reader must type or match (`DELETE`, `send_webhook`, `template_name`).
+
+## Terms added for Polish (v1.3-g)
+
+| English | Hindi |
+| --- | --- |
+| Polish (a message) | (मैसेज) सुधारें |
+| Brand tone | ब्रांड का लहजा |
+| Prompt (saved instruction) | निर्देश |
+| Dictate | बोलकर लिखें |

@@ -86,6 +86,8 @@ export type InstagramStatus =
     commentModerationEnabled?: true;
     /** Each account has automation settings (igp-a); absent while the switch is off. */
     threadReplySettingsEnabled?: true;
+    /** Each account has its owner's sending limits (igp-b); absent while the switch is off. */
+    ownerLimitsEnabled?: true;
   }
   | { enabled: false; reason: InstagramDisabledReason };
 
@@ -158,6 +160,16 @@ export function instagramCommentModerationEnabled(env: Env = process.env): boole
  */
 export function instagramIgnoreThreadRepliesEnabled(env: Env = process.env): boolean {
   return instagramEnabled(env) && env.INSTAGRAM_IGNORE_THREAD_REPLIES_ENABLED?.trim() === 'true';
+}
+
+/**
+ * igp-b: sending limits an admin sets per account (comment DMs per hour; public replies per hour, per post, and to 1 in
+ * N comments). Off by default: stored limits are ignored (only the app's 700 DMs an hour guard applies), the settings
+ * route refuses them and the card hides them, until INSTAGRAM_OWNER_LIMITS_ENABLED=true (and INSTAGRAM_ENABLED). Set it
+ * on web and worker.
+ */
+export function instagramOwnerLimitsEnabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.INSTAGRAM_OWNER_LIMITS_ENABLED?.trim() === 'true';
 }
 
 const CONFIG_ID = /^\d{1,32}$/;
@@ -277,6 +289,7 @@ export function instagramStatus(env: Env = process.env): InstagramStatus {
     unifiedPageAvailable: config.unified?.pageConfigId != null,
     ...(instagramCommentModerationEnabled(env) ? { commentModerationEnabled: true as const } : {}),
     ...(instagramIgnoreThreadRepliesEnabled(env) ? { threadReplySettingsEnabled: true as const } : {}),
+    ...(instagramOwnerLimitsEnabled(env) ? { ownerLimitsEnabled: true as const } : {}),
   };
 }
 

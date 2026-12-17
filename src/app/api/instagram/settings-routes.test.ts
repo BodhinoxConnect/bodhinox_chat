@@ -47,6 +47,7 @@ beforeEach(() => {
   vi.stubEnv('INSTAGRAM_WEBHOOK_VERIFY_TOKEN', 'test-only-verify');
   vi.stubEnv('APP_URL', 'https://app.example.test');
   vi.stubEnv('INSTAGRAM_IGNORE_THREAD_REPLIES_ENABLED', 'true');
+  vi.stubEnv('INSTAGRAM_OWNER_LIMITS_ENABLED', '');
   Object.assign(h, { role: 'admin', signedIn: true, mutationOk: true, sessions: 0, calls: [], fail: null });
   __resetRateLimitForTests();
 });
@@ -60,6 +61,22 @@ it.each(['INSTAGRAM_IGNORE_THREAD_REPLIES_ENABLED', 'INSTAGRAM_ENABLED'])('answe
   expect(h.sessions).toBe(0);
   expect(h.calls).toEqual([]);
 });
+
+it('opens with only the owner limits on (igp-b)', async () => {
+  vi.stubEnv('INSTAGRAM_IGNORE_THREAD_REPLIES_ENABLED', '');
+  vi.stubEnv('INSTAGRAM_OWNER_LIMITS_ENABLED', 'true');
+  expect((await GET(req(), ctx())).status).toBe(200);
+  const body = { dm_hourly_limit: 2, public_reply_hourly_limit: 700, public_reply_post_limit: 1000, public_reply_every_n: null };
+  expect((await PATCH(req('PATCH', body), ctx())).status).toBe(200);
+  expect(h.calls[1]).toEqual(['update', ACCOUNT, IG, { dmHourlyLimit: 2, publicReplyHourlyLimit: 700, publicReplyPostLimit: 1000, publicReplyEveryN: null }]);
+});
+
+it.each([['dm_hourly_limit', 701], ['public_reply_hourly_limit', 701], ['public_reply_post_limit', 1001], ['public_reply_every_n', 101]])(
+  'PATCH refuses %s outside its range', async (key, above) => {
+    vi.stubEnv('INSTAGRAM_OWNER_LIMITS_ENABLED', 'true');
+    for (const value of [above, 0, -1, 1.5, '5', true]) expect((await PATCH(req('PATCH', { [key]: value }), ctx())).status).toBe(400);
+    expect(h.calls).toEqual([]);
+  });
 
 it('GET is open to any member of the session workspace, uncached, and refuses a signed-out caller', async () => {
   h.role = 'viewer';

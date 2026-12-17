@@ -1,5 +1,7 @@
 // GET  /api/ai/assist/translate (agents and above, 'ai.assist') — whether translation is available
 //   to this member now and the team language: 200 { ok, reason, language }. No provider call.
+//   With AI_REWRITE_ENABLED on it also has `rewrite`, what Polish offers this member:
+//   { ok, reason, dictation, brand_tone, prompts: [{ id, label }] } (one request per composer for both).
 // POST /api/ai/assist/translate (agents and above, 'ai.assist', rate limited)
 //   { conversationId, direction: 'incoming' } — the customer's latest messages in the team language;
 //   { conversationId, direction: 'outgoing', text } — the member's draft (≤ 4000 characters) in the
@@ -12,6 +14,8 @@
 import { NextResponse } from 'next/server'
 import { toErrorResponse } from '@/lib/auth/account'
 import { assistCaller, failureResponse, invalidRequest, NO_STORE, UUID } from '@/lib/ai/assist/http'
+import { rewriteAvailability } from '@/lib/ai/assist/rewrite'
+import { aiRewriteEnabled } from '@/lib/ai/assist/rewrite-flag'
 import { DRAFT_MAX_CHARS, translateAvailability, translateDraft, translateIncoming } from '@/lib/ai/assist/translate'
 
 export async function GET() {
@@ -19,7 +23,11 @@ export async function GET() {
     const caller = await assistCaller({ rateLimited: false })
     if ('response' in caller) return caller.response
     const { ctx } = caller
-    return NextResponse.json(await translateAvailability({ accountId: ctx.accountId, userId: ctx.userId, role: ctx.role }), { headers: NO_STORE })
+    const member = { accountId: ctx.accountId, userId: ctx.userId, role: ctx.role }
+    return NextResponse.json({
+      ...await translateAvailability(member),
+      ...(aiRewriteEnabled() ? { rewrite: await rewriteAvailability(member) } : {}),
+    }, { headers: NO_STORE })
   } catch (error) {
     return toErrorResponse(error)
   }

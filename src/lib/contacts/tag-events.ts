@@ -81,6 +81,15 @@ export async function addContactTagAndDispatch(
   return withJobScope(currentJobScope() ?? { accountId: input.accountId, role: 'owner' }, () => dispatchTagAdded(input));
 }
 
+/**
+ * tag_added for a tag row the caller already wrote in its own transaction (the campaign failure tag): the same
+ * automations, flows and sequence exits as addContactTagAndDispatch, without the write. The caller makes sure
+ * it runs once per new row.
+ */
+export function dispatchTagAddedEvent(input: AddContactTagAndDispatchInput): Promise<AddContactTagResult> {
+  return withJobScope(currentJobScope() ?? { accountId: input.accountId, role: 'owner' }, () => dispatchTagAdded(input));
+}
+
 async function dispatchTagAdded(input: AddContactTagAndDispatchInput): Promise<AddContactTagResult> {
   await exitTaggedSequences(input);
 

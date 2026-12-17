@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { CAMPAIGN_LIMITS, createCampaign } from './create-campaign';
 
@@ -143,6 +143,22 @@ describe.skipIf(!ownerUrl||!workerUrl)('atomic authenticated campaign creation',
     expect(other.id).not.toBe(first.id);
     expect(other.duplicate).toBeUndefined();
     expect((await owner.query('SELECT account_id FROM broadcasts WHERE client_request_id=$1 ORDER BY account_id',[clientRequestId])).rows.map((r:{account_id:string})=>r.account_id).sort()).toEqual([accountId,otherAccountId].sort());
+  });
+
+  it('stores an own failure tag, refuses a foreign or archived one, and ignores it while the switch is off',async()=>{
+    const stored=async(id:string)=>(await owner.query('SELECT failed_tag_id,failed_tag_invalid_only FROM broadcasts WHERE id=$1',[id])).rows[0];
+    const input={...payload(),audience:{type:'tags' as const,tagIds:[tagId]}};
+    const archived=randomUUID();
+    await owner.query("INSERT INTO tags(id,account_id,user_id,name,archived_at) VALUES($1,$2,$3,'Archived',NOW())",[archived,accountId,userId]);
+    expect(await stored((await createCampaign(scope,{...input,failedTag:{tagId:foreignTagId,onlyNotOnWhatsapp:true}})).id)).toEqual({failed_tag_id:null,failed_tag_invalid_only:false});
+    vi.stubEnv('CAMPAIGN_FAILURE_TAG_ENABLED','true');
+    try{
+      expect(await stored((await createCampaign(scope,{...input,failedTag:{tagId,onlyNotOnWhatsapp:true}})).id)).toEqual({failed_tag_id:tagId,failed_tag_invalid_only:true});
+      expect(await stored((await createCampaign(scope,input)).id)).toEqual({failed_tag_id:null,failed_tag_invalid_only:false});
+      const name=`Refused ${randomUUID()}`;
+      for(const bad of [foreignTagId,archived])await expect(createCampaign(scope,{...input,name,failedTag:{tagId:bad}})).rejects.toMatchObject({status:400,code:'campaign_input'});
+      expect((await owner.query('SELECT count(*)::int AS count FROM broadcasts WHERE account_id=$1 AND name=$2',[accountId,name])).rows[0].count).toBe(0);
+    }finally{vi.unstubAllEnvs();}
   });
 
   it('rolls back CSV contacts, campaign, recipients and outbox if initial job persistence fails',async()=>{

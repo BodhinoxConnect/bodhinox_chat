@@ -48,8 +48,15 @@ describe('GET /api/ai/settings', () => {
     expect(h.requireRole).toHaveBeenCalledWith('admin')
     expect(h.requirePermission).toHaveBeenCalledWith({ accountId: ctx.accountId, userId: ctx.userId, role: 'admin' }, 'ai.settings')
     expect(await response.json()).toEqual({ settings: DEFAULT_AI_SETTINGS, deployment_enabled: true, configured: false,
-      holding_message_default: 'Standard holding text' })
+      holding_message_default: 'Standard holding text', rewrite_available: false })
     expect(h.holdingMessageDefaultFor).toHaveBeenCalledWith({}, ctx.accountId)
+  })
+
+  it('offers Polish only while AI_REWRITE_ENABLED is exactly true', async () => {
+    vi.stubEnv('AI_REWRITE_ENABLED', 'true')
+    expect((await (await GET()).json()).rewrite_available).toBe(true)
+    expect(await (await put({ rewrite_enabled: true, rewrite_brand_tone: ' Warm ' })).json()).toMatchObject({
+      rewrite_available: true, settings: { rewrite_enabled: true, rewrite_brand_tone: 'Warm' } })
   })
 
   it('refuses a member below admin and a restricted admin', async () => {
@@ -101,6 +108,14 @@ describe('PUT /api/ai/settings', () => {
     { holding_message: 'x'.repeat(301) }, { holding_message: 'Hi {{contact.name}}' }, { holding_message: 42 }, { holding_message: 'a\u0007b' }])('rejects %j', async (body) => {
     expect((await put(body)).status).toBe(400)
     expect(h.writeAiSettings).not.toHaveBeenCalled()
+  })
+
+  it('ignores the Polish keys while AI_REWRITE_ENABLED is off', async () => {
+    vi.stubEnv('AI_REWRITE_ENABLED', '')
+    expect((await put({ rewrite_enabled: true, rewrite_brand_tone: 'Warm' })).status).toBe(400)
+    expect(h.writeAiSettings).not.toHaveBeenCalled()
+    await put({ insights_enabled: true, rewrite_enabled: true })
+    expect(h.writeAiSettings.mock.calls[0][2]).toEqual({ insights_enabled: true })
   })
 
   it('needs ai.settings and respects the rate limit', async () => {

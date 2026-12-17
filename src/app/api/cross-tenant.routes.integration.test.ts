@@ -36,7 +36,7 @@ const routeModules = import.meta.glob('/src/app/api/**/route.ts');
 const databases = fixtureDatabaseUrls();
 
 type Extra = Record<'task' | 'list' | 'segment' | 'team' | 'paymentLink' | 'media' | 'note' | 'attribute' | 'schedule'
-  | 'savedFilter' | 'form' | 'mediaKey' | 'igTemplate' | 'igAccount' | 'customField' | 'dealNote' | 'shopProduct' | 'aiAgent' | 'aiSource' | 'savedReport' | 'autoDiscount' | 'review' | 'collection'
+  | 'savedFilter' | 'form' | 'mediaKey' | 'igTemplate' | 'igAccount' | 'customField' | 'dealNote' | 'shopProduct' | 'aiAgent' | 'rewritePrompt' | 'aiSource' | 'savedReport' | 'autoDiscount' | 'review' | 'collection'
   | 'platformImport' | 'metaSyncVariant'
   | 'variant' | 'customerGroup' | 'priceList' | 'discountRule' | 'giftRule' | 'emailCampaign' | 'purchaseOrder' | 'purchaseOrderLine'
   | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent' | 'supportConversation' | 'supportDraft' | 'supportAttachment' | 'webWidget'
@@ -87,6 +87,7 @@ const BRIDGE_ON = {
 };
 // Incoming webhook links (v1.2-d): every settings route answers 404 while the switch is off, before any lookup.
 const API_LOGS_ON = { API_LOGS_ENABLED: 'true' };
+const AI_REWRITE_ON = { AI_REWRITE_ENABLED: 'true' };
 const INCOMING_HOOKS_ON = { INCOMING_HOOKS_ENABLED: 'true' };
 // Tasks on leads (v1.3-h): /api/tasks answers 404 while the switch is off, before any lookup.
 const TASKS_ON = { TASKS_ON_LEADS_ENABLED: 'true' };
@@ -126,6 +127,8 @@ export const CASES: Case[] = [
   { route: 'instagram/accounts/[id]/settings', method: 'GET', params: extra('igAccount'), env: THREAD_REPLIES_ON },
   { route: 'instagram/accounts/[id]/settings', method: 'PATCH', params: extra('igAccount'), env: THREAD_REPLIES_ON,
     body: () => ({ ignore_thread_replies: false }) },
+  { route: 'instagram/accounts/[id]/settings', method: 'PATCH', params: extra('igAccount'), env: { ...THREAD_REPLIES_ON, INSTAGRAM_OWNER_LIMITS_ENABLED: 'true' },
+    body: () => ({ dm_hourly_limit: 5 }) },
   { route: 'conversations/[id]/notes', method: 'GET', params: id('conversationId') },
   { route: 'conversations/[id]/notes', method: 'POST', params: id('conversationId'), body: () => ({ body: 'p15 cross-tenant note' }) },
   { route: 'conversations/[id]/notes/[noteId]', method: 'PATCH', params: (b) => ({ id: b.conversationId, noteId: b.extra.note }), body: () => ({ body: 'p15 edit' }) },
@@ -317,6 +320,8 @@ export const CASES: Case[] = [
   // Where an agent answers: another workspace's agent is not found, even with the caller's own number.
   { route: 'ai/agents/[id]/accounts', method: 'GET', params: extra('aiAgent') },
   { route: 'ai/agents/[id]/accounts', method: 'PUT', params: extra('aiAgent'), body: (a) => ({ channel: 'whatsapp', account_id: a.whatsappConfigId, on: false }) },
+  { route: 'ai/assist/rewrite/prompts/[id]', method: 'PATCH', params: extra('rewritePrompt'), env: AI_REWRITE_ON, body: () => ({ label: 'p15 tamper', instruction: 'Tampered' }) },
+  { route: 'ai/assist/rewrite/prompts/[id]', method: 'DELETE', params: extra('rewritePrompt'), env: AI_REWRITE_ON },
   { route: 'ai/knowledge/sources/[id]', method: 'GET', params: extra('aiSource') },
   { route: 'ai/knowledge/sources/[id]', method: 'POST', params: extra('aiSource'), body: () => ({}) },
   { route: 'ai/knowledge/sources/[id]', method: 'PATCH', params: extra('aiSource'), body: () => ({ min_role: 'admin' }) },
@@ -655,6 +660,7 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
     // A non-default, switched-off agent (the default one cannot be deleted, which would be an own-row refusal).
     aiAgent: await one("INSERT INTO ai_agents(account_id,name,role,instructions,channels) VALUES($1,$2,'support','Synthetic agent',ARRAY['whatsapp'])",
       [a, `p15 agent ${tag}`]),
+    rewritePrompt: await one("INSERT INTO ai_rewrite_prompts(account_id,position,label,instruction) VALUES($1,0,$2,'Synthetic prompt')", [a, `p15 prompt ${tag}`]),
     // A ready text source (a queued one would make the re-index case a 409 busy).
     aiSource: await one("INSERT INTO ai_knowledge_sources(account_id,kind,title,status) VALUES($1,'text',$2,'ready')", [a, `p15 source ${tag}`]),
     savedReport: await savedReportWithSchedule(a, u, tag),

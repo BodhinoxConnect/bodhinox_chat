@@ -1,5 +1,6 @@
 // Flow engine, send group: moved out of engine.ts (batch 5) without changes; engine.ts re-exports the public names.
 import { NoNumberError } from "@/lib/whatsapp/numbers";
+import { instagramOwnerLimitsEnabled } from "@/lib/instagram/config";
 import { encodePostback } from "@/lib/instagram/postback-payloads";
 import { PRIVATE_REPLY_RETRY_MS, sendCommentPrivateReply } from "@/lib/instagram/private-reply";
 import { type IgGenericCard, type IgTemplateButton, type QuickReply } from "@/lib/instagram/graph-limits";
@@ -17,6 +18,7 @@ import { cardWaits, nodeCards, templateWaits } from "./helpers";
 import { type AdminClient, logEvent } from "./run";
 import { UUID_RE, errorDetail } from "./commerce";
 import { endRun, interpolateOptionalVars, interpolateVars, scheduleDelay, scheduleReplyTimeout, textValues } from "./control";
+import { LIMIT_WAIT_VAR, limitWaitMark } from "../limit-wait";
 import { advanceCurrentNodeKey } from "../engine";
 
 export async function sendButtonsAndSuspend(
@@ -205,7 +207,8 @@ export async function sendCards(db: AdminClient, run: FlowRunRow, node: FlowNode
  * carries one quick reply whose payload names this run and step, and the run
  * waits for it (handleReplyForActiveRun); without one it moves on at once.
  * Held back by the hourly guard or a Meta throttle, the step waits
- * PRIVATE_REPLY_RETRY_MS and runs again (the intent key makes that safe). Any
+ * PRIVATE_REPLY_RETRY_MS and runs again (the intent key makes that safe); held
+ * back by the owner's own limit (igp-b) it waits for the slot it reserved. Any
  * other outcome ends the run with a reason; nothing here logs text.
  */
 export async function runPrivateReplyStep(db: AdminClient, run: FlowRunRow, node: FlowNodeRow):
@@ -231,16 +234,23 @@ export async function runPrivateReplyStep(db: AdminClient, run: FlowRunRow, node
     return fail("private_reply_invalid");
   }
   let outcome: string;
+  const held: { until?: Date } = {};
   try {
-    outcome = await sendCommentPrivateReply({ accountId: run.account_id, eventId, runId: run.id, text: interpolateVars(cfg.text, run.vars, ws), quickReplies });
+    outcome = await sendCommentPrivateReply({ accountId: run.account_id, eventId, runId: run.id, text: interpolateVars(cfg.text, run.vars, ws), quickReplies,
+      onLimitWait: (until) => { held.until = until; } });
   } catch (err) {
     await logEvent(db, run.id, "error", node.node_key, { reason: "private_reply_failed", detail: errorDetail(err) });
     await endRun(db, run.id, "failed", "private_reply_failed");
     return { next: null, outcome: "completed" };
   }
   if (outcome === "rate_limited" || outcome === "throttled") {
-    await logEvent(db, run.id, "error", node.node_key, { reason: `private_reply_${outcome}` });
-    const scheduled = await scheduleDelay(db, run, node, Math.round(PRIVATE_REPLY_RETRY_MS / 1000));
+    // With owner limits on (igp-b) waiting for the next hour is normal, not a failed step.
+    const waiting = outcome === "rate_limited" && instagramOwnerLimitsEnabled();
+    // Still the same wait when the timer of a limit wait has just moved the run on by one: logged once.
+    const again = waiting && run.vars?.[LIMIT_WAIT_VAR] === limitWaitMark(run.id, (run.transition_seq ?? 0) - 1);
+    if (!again) await logEvent(db, run.id, waiting ? "limit_reached" : "error", node.node_key, { reason: `private_reply_${outcome}` });
+    const waitMs = held.until ? Math.max(1000, held.until.getTime() - Date.now()) : PRIVATE_REPLY_RETRY_MS;
+    const scheduled = await scheduleDelay(db, run, node, Math.ceil(waitMs / 1000), waiting);
     return { next: null, outcome: scheduled === "failed" ? "completed" : "advanced" };
   }
   if (outcome !== "sent" && outcome !== "unknown") return fail(`private_reply_${outcome}`);

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { TenantTransaction } from '@/lib/db/tenant';
-import { createLeadTask, createTask, listLeadTasks, MAX_TASK_NOTE } from './core';
+import { createLeadTask, createTask, listLeadTasks, MAX_TASK_NOTE, openTaskCountsByDeal, taskVisibleSql } from './core';
+import { SESSION_ROLE_SQL, SESSION_USER_SQL } from '@/lib/inbox/inbox-scope';
 
 const A = '11111111-1111-4111-8111-111111111111';
 const U = '22222222-2222-4222-8222-222222222222';
@@ -43,6 +44,21 @@ it('the appointment route\'s createTask ignores the lead fields', async () => {
   await createTask(tx, A, U, { title: 'x', note: 5, remind_at: 'soon', conversation_id: 'nope' });
   expect(run).toHaveBeenCalledTimes(1);
   expect(run.mock.calls[0][0]).not.toMatch(/note|remind_at|conversation_id/);
+});
+
+describe('openTaskCountsByDeal', () => {
+  it('asks nothing for no deals', async () => {
+    const { tx, run } = fake();
+    expect((await openTaskCountsByDeal(tx, A, [])).size).toBe(0);
+    expect(run).not.toHaveBeenCalled();
+  });
+  it('counts open tasks in one query with the chat visibility rule', async () => {
+    const { tx, run } = fake([{ deal_id: 'd1', open: 2 }]);
+    expect([...await openTaskCountsByDeal(tx, A, ['d1', 'd2'])]).toEqual([['d1', 2]]);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(run.mock.calls[0][0]).toContain(taskVisibleSql(SESSION_USER_SQL, SESSION_ROLE_SQL));
+    expect(run.mock.calls[0].slice(1)).toEqual([A, ['d1', 'd2']]);
+  });
 });
 
 describe('listLeadTasks', () => {

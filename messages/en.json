@@ -744,6 +744,13 @@
       "aiBadge": "Khaga",
       "aiBadgeTitle": "Sent automatically by Khaga AI",
       "notDelivered": "Not delivered",
+      "failure": {
+        "details": "Details",
+        "metaCode": "Meta code {code}",
+        "retry": "Send again",
+        "retried": "Sent again",
+        "unclearAdvice": "This message may have been sent. Check with the customer before writing it again."
+      },
       "download": "Download",
       "downloadFailed": "Couldn't download the attachment",
       "viewImage": "View image",
@@ -788,7 +795,8 @@
       "reactWith": "React with {emoji}",
       "nothingToCopy": "Nothing to copy",
       "copied": "Copied",
-      "copyFailed": "Copy failed"
+      "copyFailed": "Copy failed",
+      "createTask": "Create task"
     },
     "replyQuote": {
       "photo": "[Photo]",
@@ -901,7 +909,8 @@
       "noPayments": "No payments",
       "seeAll": "See all {count}",
       "orderRef": "Order {ref}",
-      "whatsappUsername": "WhatsApp username"
+      "whatsappUsername": "WhatsApp username",
+      "tasks": "Tasks"
     },
     "aiBanner": {
       "pausedTitle": "AI assistant is paused here",
@@ -2475,7 +2484,8 @@
     "card": {
       "noContact": "No contact",
       "won": "Won",
-      "lost": "Lost"
+      "lost": "Lost",
+      "openTasks": "{count, plural, one {# open task} other {# open tasks}}"
     },
     "form": {
       "editDeal": "Edit lead",
@@ -2517,7 +2527,8 @@
       "toastMarkedLost": "Marked as lost",
       "toastReopened": "Lead reopened",
       "toastFailedDelete": "Failed to delete lead",
-      "toastDeleted": "Lead deleted"
+      "toastDeleted": "Lead deleted",
+      "tasks": "Tasks"
     },
     "settings": {
       "managePipeline": "Manage Pipeline",
@@ -2543,7 +2554,14 @@
       "toastFailedDeletePipeline": "Failed to delete pipeline",
       "toastDeleted": "Pipeline deleted",
       "pickColor": "Pick color {color}",
-      "removeStage": "Remove stage"
+      "removeStage": "Remove stage",
+      "closingReminder": {
+        "label": "Close date reminder",
+        "help": "Creates a task and reminds the lead owner at 09:00 workspace time, once per close date.",
+        "off": "Off",
+        "sameDay": "On the day",
+        "days": "{count, plural, one {# day before} other {# days before}}"
+      }
     },
     "analytics": {
       "totalDeals": "Total Leads",
@@ -2702,12 +2720,8 @@
         "awaiting_template_manual": "Waiting for Meta to approve this campaign's template. Once it is approved, press Resume to send. If Meta rejects the template, fix and resubmit it, or cancel this campaign.",
         "template_changed": "Not sent: this template changed during review, or its offer has ended, so the campaign no longer matches it. Duplicate the campaign to send it with the template as it is now."
       },
-      "recipientReason": {
-        "131026": "Not delivered: this number cannot receive WhatsApp messages (not on WhatsApp or an outdated app).",
-        "131042": "Refused because of a payment problem on the WhatsApp Business Account; the campaign was paused.",
-        "131048": "Refused by Meta's spam rate limit for this number; the campaign was paused.",
-        "131049": "Not delivered: Meta's marketing message limit for this person was reached. Not retried in this campaign."
-      }
+      "failedTagNote": "Failed contacts get the tag {name}",
+      "failedTagNoteInvalidOnly": "Contacts who cannot receive WhatsApp messages get the tag {name}"
     },
     "new": {
       "title": "New Broadcast",
@@ -3613,6 +3627,7 @@
         "attribute_set": "Saved a field",
         "migrated": "Moved to a newer version",
         "replayed": "Replayed",
+        "limit_reached": "Sending limit reached",
         "other": "Update",
         "tapped": "Tapped “{reply}”",
         "savedAs": "Saved as {key}",
@@ -21298,7 +21313,19 @@
       "ignoreRepliesHelp": "A reply to another comment starts no flow, rule or AI draft. Comments you write yourself are always ignored.",
       "saved": "Setting saved.",
       "saveFailed": "Couldn’t save the setting. Try again.",
-      "loadFailed": "Couldn’t load the settings. Try again."
+      "loadFailed": "Couldn’t load the settings. Try again.",
+      "limitsTitle": "Sending limits",
+      "dmHourlyLimit": "Comment DMs per hour",
+      "dmHourlyLimitHelp": "Extra comment DMs wait for a free slot, for up to 7 days after the comment. While a flow’s DM waits, automations and AI still answer that person, but no other flow starts for them, not even from a new comment. Instagram’s own limit is 750 an hour; the app stops at 700.",
+      "publicHourlyLimit": "Public replies per hour",
+      "publicPostLimit": "Public replies per post",
+      "publicEveryN": "Reply publicly to 1 in this many comments",
+      "publicLimitsHelp": "These count automatic public replies. Over a limit the public reply is skipped. The DM is still sent.",
+      "noLimit": "No limit",
+      "sentLastHour": "{count, plural, one {# sent in the last hour} other {# sent in the last hour}}",
+      "saveLimits": "Save limits",
+      "limitsSaved": "Limits saved.",
+      "invalidLimit": "Enter a whole number from {min} to {max}, or leave it empty for no limit."
     }
   },
   "AutomationList": {
@@ -21685,7 +21712,43 @@
         "failed": "Failed",
         "clicked": "Clicked"
       },
-      "toastSegmentCreated": "Segment \"{name}\" created"
+      "toastSegmentCreated": "Segment \"{name}\" created",
+      "failedTag": "Tag contacts whose message fails",
+      "failedTagHint": "Adds the tag when a message finally fails, so you can find these people later. People skipped because they opted out, are blocked or have no usable number count as failed too. A contact that already has the tag is left as it is.",
+      "failedTagPick": "Choose a tag",
+      "failedTagOnlyInvalid": "Only numbers that cannot receive WhatsApp messages",
+      "failedTagAutomationNote": "Adding this tag can start automations and flows that begin on it, and stops sequences set to end on it. The tag is removed if a later retry is delivered, unless another campaign with this tag also failed for them.",
+      "confirmFailedTag": "Contacts whose message fails get the tag {name}."
+    },
+    "combined": {
+      "button": "Combined report",
+      "title": "Combined report",
+      "pickHint": "Add up to {max} WhatsApp campaigns together, or the latest campaigns of one template.",
+      "modePick": "Pick campaigns",
+      "modeTemplate": "By template",
+      "chooseTemplate": "Choose a template",
+      "search": "Search campaigns",
+      "selectOne": "Choose at least one campaign or a template.",
+      "show": "Show report",
+      "empty": "No WhatsApp campaigns to show yet.",
+      "truncated": "This template has more campaigns. Only the latest {max} are counted.",
+      "uniqueContacts": "Different contacts",
+      "uniqueDelivered": "Contacts reached",
+      "uniqueFailed": "Contacts never reached",
+      "reasonsTitle": "Why messages failed",
+      "campaignsTitle": "Each campaign",
+      "campaign": "Campaign",
+      "downloadCsv": "Download CSV",
+      "csvFailed": "The file could not be downloaded. Try again.",
+      "totals": {
+        "recipients": "Recipients",
+        "sent": "Sent",
+        "delivered": "Delivered",
+        "read": "Read",
+        "replied": "Replied",
+        "clicked": "Clicked",
+        "failed": "Failed"
+      }
     }
   },
   "Sales": {
@@ -22336,6 +22399,10 @@
           "name": "Translation",
           "desc": "Shows customer messages in your team language and translates your replies back, when you ask in the inbox."
         },
+        "rewrite": {
+          "name": "Polish my message",
+          "desc": "Fixes or rewrites the message you typed, when you ask in the inbox: grammar, length, tone or your own prompts. You check it and send it."
+        },
         "route": {
           "name": "Route to staff",
           "desc": "Sends health and other sensitive questions to a person instead of answering, in every conversation."
@@ -22413,6 +22480,7 @@
         "insights": "Business insights",
         "label": "Auto-labelling",
         "translate": "Translation",
+        "rewrite": "Polish my message",
         "other": "Tests and other"
       }
     },
@@ -22522,6 +22590,63 @@
       "needText": "Write a reply first.",
       "replaced": "Reply translated. Check it, then send.",
       "failed": "The translation did not work. Try again."
+    },
+    "rewrite": {
+      "button": "Polish",
+      "actions": {
+        "grammar": "Fix grammar",
+        "shorter": "Shorter",
+        "simpler": "Simpler",
+        "friendlier": "Friendlier",
+        "formal": "More formal",
+        "brand": "Brand tone"
+      },
+      "undo": "Undo",
+      "undoItem": "Undo polish",
+      "undoChanged": "You changed the text since, so it was left as it is.",
+      "replaced": "Message polished. Check it, then send.",
+      "changed": "You changed the text, so the polished version was not used.",
+      "needText": "Write a message first.",
+      "tooLong": "Polish works with up to {max} characters.",
+      "blocked": "This could not be polished safely. Your text was not changed.",
+      "medical": "Polish cannot rewrite health advice such as a diagnosis, a treatment or a dose. Your text was not changed.",
+      "failed": "Polish did not work. Try again.",
+      "dictate": "Dictate",
+      "dictateStop": "Stop dictating",
+      "dictateHint": "Dictate. Your browser may send the audio to its speech service.",
+      "dictateDenied": "Allow microphone access in your browser to dictate.",
+      "dictateFailed": "Dictation stopped. Try again.",
+      "settings": {
+        "brandToneLabel": "Brand tone",
+        "brandTonePlaceholder": "Warm and direct. Short sentences. No slang.",
+        "brandToneHelp": "How your business writes. Adds Brand tone to the Polish menu.",
+        "clear": "Clear",
+        "toneSaved": "Brand tone saved",
+        "toneCleared": "Brand tone cleared",
+        "promptsTitle": "Your prompts",
+        "promptsHelp": "Everyone who replies to chats sees these in the Polish menu.",
+        "promptsCount": "{n} of {max}",
+        "add": "Add prompt",
+        "labelField": "Name in the menu",
+        "instructionField": "What the AI should do",
+        "instructionPlaceholder": "Rewrite as a short, polite payment reminder.",
+        "save": "Save",
+        "editPrompt": "Edit {label}",
+        "deletePrompt": "Delete {label}",
+        "deleteBody": "It leaves the Polish menu for everyone. This cannot be undone.",
+        "deleteConfirm": "Delete prompt",
+        "limitReached": "You have the most prompts allowed. Delete one to add another.",
+        "saved": "Prompt saved",
+        "deleted": "Prompt deleted",
+        "loadFailed": "Your prompts could not be loaded.",
+        "errors": {
+          "invalid": "Remove double curly brackets and unusual characters, and keep the name on one line.",
+          "limit": "You already have the most prompts allowed.",
+          "conflict": "Someone else just added a prompt. Try again.",
+          "not_found": "This prompt was already deleted.",
+          "failed": "That did not work. Try again."
+        }
+      }
     },
     "activityLog": "Activity log",
     "where": {
@@ -24203,6 +24328,38 @@
         "title": "Result unclear",
         "advice": "We could not confirm whether this campaign message was sent. Review it on the campaign before sending again."
       },
+      "template_syncing": {
+        "title": "Template still syncing",
+        "advice": "Meta is still syncing this template. Wait about 10 minutes and send again."
+      },
+      "instagram_window_closed": {
+        "title": "Instagram reply window closed",
+        "advice": "Instagram lets you reply only for a limited time after the person's last message. You can write again after they message you."
+      },
+      "workspace_suspended": {
+        "title": "Sending is switched off for this workspace",
+        "advice": "Messages cannot be sent from this workspace right now. Ask your workspace owner or contact support."
+      },
+      "plan_limit": {
+        "title": "Plan limit reached",
+        "advice": "Your plan does not allow this send. Ask your workspace owner to check billing."
+      },
+      "bot_paused": {
+        "title": "Automatic replies are paused",
+        "advice": "Automatic replies are paused in this chat, so this message was not sent. Resume them or reply yourself."
+      },
+      "number_disconnected": {
+        "title": "WhatsApp number not connected",
+        "advice": "This chat's WhatsApp number is disconnected or not set up. Reconnect it in Settings."
+      },
+      "instagram_disconnected": {
+        "title": "Instagram account not connected",
+        "advice": "The Instagram account needs to be reconnected in Settings before you can send."
+      },
+      "connection_lost": {
+        "title": "Could not reach Bodhinox",
+        "advice": "Check your internet connection. Refresh the chat to see whether the message went out before writing it again."
+      },
       "no_code": {
         "title": "No reason recorded",
         "advice": "No reason was recorded for this failure. Open the chat to check the message."
@@ -24875,6 +25032,12 @@
     },
     "notification": {
       "title": "Task reminder"
-    }
+    },
+    "dealFallbackTitle": "Deal",
+    "created": "Task created",
+    "openCount": "{count, plural, one {# open task} other {# open tasks}}",
+    "addHere": "Add task",
+    "emptyHere": "No open tasks.",
+    "viewAll": "All tasks"
   }
 }

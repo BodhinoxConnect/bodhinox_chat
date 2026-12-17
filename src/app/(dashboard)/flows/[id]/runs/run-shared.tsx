@@ -115,6 +115,7 @@ const EVENT_COLOR: Record<string, string> = {
   attribute_set: "text-muted-foreground",
   migrated: "text-sky-300",
   replayed: "text-amber-300",
+  limit_reached: "text-amber-300",
 };
 
 const KNOWN_EVENTS = new Set(Object.keys(EVENT_COLOR));

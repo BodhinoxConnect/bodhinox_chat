@@ -744,6 +744,13 @@
       "aiBadge": "Khaga",
       "aiBadgeTitle": "Automatisch von Khaga AI gesendet",
       "notDelivered": "Nicht zugestellt",
+      "failure": {
+        "details": "Details",
+        "metaCode": "Meta-Code {code}",
+        "retry": "Erneut senden",
+        "retried": "Erneut gesendet",
+        "unclearAdvice": "Diese Nachricht wurde möglicherweise gesendet. Fragen Sie beim Kunden nach, bevor Sie sie erneut schreiben."
+      },
       "download": "Herunterladen",
       "downloadFailed": "Der Anhang konnte nicht heruntergeladen werden",
       "viewImage": "Bild ansehen",
@@ -788,7 +795,8 @@
       "reactWith": "Mit {emoji} reagieren",
       "nothingToCopy": "Nichts zu kopieren",
       "copied": "Kopiert",
-      "copyFailed": "Kopieren fehlgeschlagen"
+      "copyFailed": "Kopieren fehlgeschlagen",
+      "createTask": "Aufgabe erstellen"
     },
     "replyQuote": {
       "photo": "[Foto]",
@@ -901,7 +909,8 @@
       "noPayments": "Keine Zahlungen",
       "seeAll": "Alle {count} ansehen",
       "orderRef": "Bestellung {ref}",
-      "whatsappUsername": "WhatsApp-Nutzername"
+      "whatsappUsername": "WhatsApp-Nutzername",
+      "tasks": "Aufgaben"
     },
     "aiBanner": {
       "pausedTitle": "Der KI-Assistent ist hier pausiert",
@@ -3617,7 +3626,71 @@
       "ignoreRepliesHelp": "Eine Antwort auf einen anderen Kommentar startet keinen Flow, keine Regel und keinen KI-Entwurf. Eigene Kommentare werden immer ignoriert.",
       "saved": "Einstellung gespeichert.",
       "saveFailed": "Die Einstellung konnte nicht gespeichert werden. Versuchen Sie es erneut.",
-      "loadFailed": "Die Einstellungen konnten nicht geladen werden. Versuchen Sie es erneut."
+      "loadFailed": "Die Einstellungen konnten nicht geladen werden. Versuchen Sie es erneut.",
+      "limitsTitle": "Sendelimits",
+      "dmHourlyLimit": "Kommentar-DMs pro Stunde",
+      "dmHourlyLimitHelp": "Weitere Kommentar-DMs warten und gehen später raus. Das Limit von Instagram liegt bei 750 pro Stunde; die App stoppt bei 700.",
+      "publicHourlyLimit": "Öffentliche Antworten pro Stunde",
+      "publicPostLimit": "Öffentliche Antworten pro Beitrag",
+      "publicEveryN": "Auf 1 von so vielen Kommentaren öffentlich antworten",
+      "publicLimitsHelp": "Gezählt werden automatische öffentliche Antworten. Über einem Limit entfällt die öffentliche Antwort. Die DM wird trotzdem gesendet.",
+      "noLimit": "Kein Limit",
+      "sentLastHour": "{count, plural, one {# in der letzten Stunde gesendet} other {# in der letzten Stunde gesendet}}",
+      "saveLimits": "Limits speichern",
+      "limitsSaved": "Limits gespeichert.",
+      "invalidLimit": "Geben Sie eine ganze Zahl von {min} bis {max} ein oder lassen Sie das Feld für kein Limit leer."
+    }
+  },
+  "FailureReasons": {
+    "reasons": {
+      "window_closed": {
+        "title": "24-Stunden-Antwortfenster geschlossen",
+        "advice": "Die letzte Nachricht des Kunden ist mehr als 24 Stunden alt. Senden Sie eine genehmigte Vorlage oder warten Sie auf eine Antwort."
+      },
+      "blocked_by_business": {
+        "title": "Nummer von Ihnen blockiert",
+        "advice": "Ihr Unternehmen hat diese Nummer blockiert. Heben Sie die Blockierung zuerst auf, wenn Sie schreiben möchten."
+      },
+      "outcome_unclear": {
+        "title": "Ergebnis unklar",
+        "advice": "Wir konnten nicht bestätigen, ob diese Kampagnennachricht gesendet wurde. Prüfen Sie sie in der Kampagne, bevor Sie erneut senden."
+      },
+      "template_syncing": {
+        "title": "Vorlage wird noch synchronisiert",
+        "advice": "Meta synchronisiert diese Vorlage noch. Warten Sie etwa 10 Minuten und senden Sie erneut."
+      },
+      "instagram_window_closed": {
+        "title": "Instagram-Antwortfenster geschlossen",
+        "advice": "Auf Instagram können Sie nur für begrenzte Zeit nach der letzten Nachricht der Person antworten. Sie können wieder schreiben, sobald sie Ihnen schreibt."
+      },
+      "workspace_suspended": {
+        "title": "Senden ist für diesen Workspace ausgeschaltet",
+        "advice": "Aus diesem Workspace können derzeit keine Nachrichten gesendet werden. Fragen Sie den Inhaber des Workspace oder wenden Sie sich an den Support."
+      },
+      "plan_limit": {
+        "title": "Tariflimit erreicht",
+        "advice": "Ihr Tarif erlaubt diesen Versand nicht. Bitten Sie den Inhaber des Workspace, die Abrechnung zu prüfen."
+      },
+      "bot_paused": {
+        "title": "Automatische Antworten sind pausiert",
+        "advice": "Automatische Antworten sind in diesem Chat pausiert, daher wurde diese Nachricht nicht gesendet. Setzen Sie sie fort oder antworten Sie selbst."
+      },
+      "number_disconnected": {
+        "title": "WhatsApp-Nummer nicht verbunden",
+        "advice": "Die WhatsApp-Nummer dieses Chats ist getrennt oder nicht eingerichtet. Verbinden Sie sie in den Einstellungen erneut."
+      },
+      "instagram_disconnected": {
+        "title": "Instagram-Konto nicht verbunden",
+        "advice": "Das Instagram-Konto muss in den Einstellungen erneut verbunden werden, bevor Sie senden können."
+      },
+      "connection_lost": {
+        "title": "Bodhinox nicht erreichbar",
+        "advice": "Prüfen Sie Ihre Internetverbindung. Laden Sie den Chat neu, um zu sehen, ob die Nachricht gesendet wurde, bevor Sie sie erneut schreiben."
+      },
+      "no_code": {
+        "title": "Kein Grund gespeichert",
+        "advice": "Für diesen Fehler wurde kein Grund gespeichert. Öffnen Sie den Chat, um die Nachricht zu prüfen."
+      }
     }
   }
 }

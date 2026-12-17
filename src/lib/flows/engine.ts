@@ -36,6 +36,7 @@ import { commentEventOf, runPrivateReplyStep, sendButtonsAndSuspend, sendCards, 
 import { evaluateConditionNode, executeApiRequest, executeAssignAgent, executeConnectFlow, executeHandoff, formAnswerVars, sendAskPrompt, sendFormForNode } from "./engine/crm";
 import { catchUpPaymentStep, errorDetail, handleAppointmentReply, paymentEnd, resumeInterruptedBooking, sendPaymentLinkText, setRunVars, startAppointmentStep, startPaymentLinkNode } from "./engine/commerce";
 import { aiReplyTurn, channelFailurePort, continueAiReplyNode, endRun, goalTurn, handOffUnavailable, interpolateVars, planSmartDelayFor, runActionsNode, runConversionEvent, scheduleDelay, scheduleReplyTimeout, textValues } from "./engine/control";
+import { isLimitWait } from "./limit-wait";
 import { holdCommentRun, startIceBreakerFlow } from "./engine/start";
 import { contactEventOptions } from "./contact-event-origin";
 import { queueFlowMessageEvent } from "./contact-event-start";
@@ -749,6 +750,8 @@ export async function advanceFromNodeKey(
         }
       }
       if (outcome === "posted") await logEvent(db, run.id, "message_sent", node.node_key, { node_type: "ig_comment_reply" });
+      // Skipped by one of the account's own limits (igp-b): not a failure, and the DM still goes.
+      else if (outcome.startsWith("capped_")) await logEvent(db, run.id, "limit_reached", node.node_key, { reason: `comment_reply_${outcome}` });
       else await logEvent(db, run.id, "error", node.node_key, { reason: `comment_reply_${outcome}` });
       currentKey = cfg.next_node_key || null;
       if (!currentKey) {
@@ -1123,6 +1126,10 @@ async function handleReplyForActiveRun(
     await endRun(db, run.id, "failed", "current_node_not_found");
     return { consumed: true, flow_run_id: run.id, outcome: "no_match" };
   }
+
+  // Waiting only for a free comment DM slot (igp-b): the DM was never sent, so this message answers nothing in the
+  // run. It is recorded and left to the automations and the AI; the run stays the one active run and sends later.
+  if (isLimitWait(run)) return { consumed: false, flow_run_id: run.id, outcome: "no_match" };
 
   // A reply during a delay is recorded but changes nothing: the run
   // carries on when the delay ends, and no automation answers instead.

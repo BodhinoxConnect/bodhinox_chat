@@ -12,6 +12,7 @@ import {
   newTempMessageId,
   confirmedSendUpdate,
 } from '@/lib/inbox/optimistic-messages';
+import { hasNewerCopy, messageFailureReason, sendFailureFields } from '@/lib/inbox/message-failure';
 import {
   matchMessageTemplate,
   templateNamesInMessages,
@@ -113,6 +114,9 @@ function windowTimeLeft(ms: number): string {
 }
 import { useSessionClock } from '@/hooks/use-session-clock';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
+import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
+import { ChatTasksChip } from '@/components/tasks/chat-tasks-chip';
+import { TaskDialog } from '@/components/tasks/task-dialog';
 import { addDays } from '@/lib/analytics/range';
 import { formatDate } from '@/lib/format/date';
 import { dayInZone } from '@/lib/time/workspace-time';
@@ -376,6 +380,7 @@ export function MessageThread({
   const router = useRouter();
   const tPause = useTranslations('Inbox.pause');
   const t = useTranslations('Inbox.messageThread');
+  const tFailure = useTranslations('FailureReasons.reasons');
   const { timeZone: workspaceZone } = useWorkspaceTime();
   const locale = useLocale();
   const tChannel = useTranslations('Inbox.channel');
@@ -395,6 +400,10 @@ export function MessageThread({
   // AI assistant features this member can use (suggested replies; summaries live in the contact panel).
   const assist = useAssistAvailability(canSendMessages);
   const [blockOpen, setBlockOpen] = useState(false);
+  // v1.3-i: tasks on leads, and the message a new task is about.
+  const tasksOn = useWorkspaceChannels().data?.tasks === true;
+  const tTasks = useTranslations('Tasks');
+  const [taskFor, setTaskFor] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState(false);
   const { getPresence, getRow, now } = usePresence();
   const [loading, setLoading] = useState(false);
@@ -928,6 +937,13 @@ export function MessageThread({
     }
   }, [messages, conversationId]);
 
+  // The catalogue's title for a refused send, for its toast; null keeps the server's own text when the
+  // catalogue has nothing better to say (v1.3-l).
+  const plainReason = useCallback((payload: unknown, status: number): string | null => {
+    const reason = messageFailureReason({ status: 'failed', ...sendFailureFields(payload, status) }, threadChannel);
+    return reason && reason.id !== 'no_code' && reason.id !== 'unlisted_code' ? tFailure(`${reason.id}.title`) : null;
+  }, [tFailure, threadChannel]);
+
   const handleSend = useCallback(
     async (text: string, replyToId?: string, aiSuggestionId?: string) => {
       if (!conversation) return;
@@ -965,13 +981,13 @@ export function MessageThread({
         const payload = await res.json().catch(() => ({}));
 
         if (!res.ok) {
-          const reason = payload?.message || payload?.error || `HTTP ${res.status}`;
+          const reason = plainReason(payload, res.status) ?? (payload?.message || payload?.error || `HTTP ${res.status}`);
           console.error('Failed to send message:', res.status);
           toast.error(t('sendFailed', { reason }));
           // Mark the optimistic bubble as failed so the user sees what happened.
           // An Instagram send whose outcome is unknown is never shown as failed:
           // it may have been delivered (check Instagram before resending).
-          onUpdateMessage(tempId, uncertainSendUpdate(payload) ?? { status: 'failed' });
+          onUpdateMessage(tempId, failedSendUpdate(payload, res.status));
           return;
         }
 
@@ -983,10 +999,10 @@ export function MessageThread({
         console.error('Failed to send message:', err);
         const reason = err instanceof Error ? err.message : t('networkError');
         toast.error(t('sendFailed', { reason }));
-        onUpdateMessage(tempId, { status: 'failed' });
+        onUpdateMessage(tempId, { status: 'failed', failure_reason: 'connection_lost' });
       }
     },
-    [conversation, onNewMessage, onUpdateMessage, t]
+    [conversation, onNewMessage, onUpdateMessage, plainReason, t]
   );
 
   const handleSendMedia = useCallback(
@@ -1033,11 +1049,11 @@ export function MessageThread({
         const data = await res.json().catch(() => ({}));
 
         if (!res.ok) {
-          const reason = data?.message || data?.error || `HTTP ${res.status}`;
+          const reason = plainReason(data, res.status) ?? (data?.message || data?.error || `HTTP ${res.status}`);
           console.error('Failed to send media:', res.status);
           toast.error(t('sendFailed', { reason }));
           const uncertain = uncertainSendUpdate(data);
-          onUpdateMessage(tempId, uncertain ?? { status: 'failed' });
+          onUpdateMessage(tempId, failedSendUpdate(data, res.status));
           // An uncertain Instagram send may have delivered the file: keep it.
           if (uncertain) return;
           // The upload never reached the recipient — GC the orphaned
@@ -1054,14 +1070,14 @@ export function MessageThread({
         console.error('Failed to send media:', err);
         const reason = err instanceof Error ? err.message : t('networkError');
         toast.error(t('sendFailed', { reason }));
-        onUpdateMessage(tempId, { status: 'failed' });
+        onUpdateMessage(tempId, { status: 'failed', failure_reason: 'connection_lost' });
         if (payload.path)
           void deleteAccountMedia(CHAT_MEDIA_BUCKET, payload.path).catch(
             () => {}
           );
       }
     },
-    [conversation, onNewMessage, onUpdateMessage, t]
+    [conversation, onNewMessage, onUpdateMessage, plainReason, t]
   );
 
   const handleSendInteractive = useCallback(
@@ -1099,10 +1115,10 @@ export function MessageThread({
         const data = await res.json().catch(() => ({}));
 
         if (!res.ok) {
-          const reason = data?.error || `HTTP ${res.status}`;
-          console.error('Failed to send interactive message:', reason);
+          const reason = plainReason(data, res.status) ?? (data?.error || `HTTP ${res.status}`);
+          console.error('Failed to send interactive message:', res.status);
           toast.error(t('sendFailed', { reason }));
-          onUpdateMessage(tempId, { status: 'failed' });
+          onUpdateMessage(tempId, failedSendUpdate(data, res.status));
           return;
         }
 
@@ -1111,10 +1127,10 @@ export function MessageThread({
         console.error('Failed to send interactive message:', err);
         const reason = err instanceof Error ? err.message : t('networkError');
         toast.error(t('sendFailed', { reason }));
-        onUpdateMessage(tempId, { status: 'failed' });
+        onUpdateMessage(tempId, { status: 'failed', failure_reason: 'connection_lost' });
       }
     },
-    [conversation, onNewMessage, onUpdateMessage, t]
+    [conversation, onNewMessage, onUpdateMessage, plainReason, t]
   );
 
   // Resolve / reopen. Writing `status` is enough: the conversation_lifecycle
@@ -1178,20 +1194,20 @@ export function MessageThread({
         });
         const payload = await res.json().catch(() => ({}));
         if (!res.ok) {
-          const reason = payload?.message || payload?.error || `HTTP ${res.status}`;
+          const reason = plainReason(payload, res.status) ?? (payload?.message || payload?.error || `HTTP ${res.status}`);
           toast.error(t('sendFailed', { reason }));
           // An outcome Meta left unclear is never shown as failed: check Instagram before resending.
-          onUpdateMessage(tempId, uncertainSendUpdate(payload) ?? { status: 'failed' });
+          onUpdateMessage(tempId, failedSendUpdate(payload, res.status));
           return;
         }
         onUpdateMessage(tempId, confirmedSendUpdate(payload));
       } catch (err) {
         const reason = err instanceof Error ? err.message : t('networkError');
         toast.error(t('sendFailed', { reason }));
-        onUpdateMessage(tempId, { status: 'failed' });
+        onUpdateMessage(tempId, { status: 'failed', failure_reason: 'connection_lost' });
       }
     },
-    [conversation, onNewMessage, onUpdateMessage, t]
+    [conversation, onNewMessage, onUpdateMessage, plainReason, t]
   );
 
   const handleSendTemplate = useCallback(
@@ -1240,10 +1256,10 @@ export function MessageThread({
         const payload = await res.json().catch(() => ({}));
 
         if (!res.ok) {
-          const reason = payload?.error || `HTTP ${res.status}`;
-          console.error('Failed to send template:', reason);
+          const reason = plainReason(payload, res.status) ?? (payload?.error || `HTTP ${res.status}`);
+          console.error('Failed to send template:', res.status);
           toast.error(t('sendTemplateFailed', { reason }));
-          onUpdateMessage(tempId, { status: 'failed' });
+          onUpdateMessage(tempId, failedSendUpdate(payload, res.status));
           return;
         }
 
@@ -1252,10 +1268,10 @@ export function MessageThread({
         console.error('Failed to send template:', err);
         const reason = err instanceof Error ? err.message : t('networkError');
         toast.error(t('sendTemplateFailed', { reason }));
-        onUpdateMessage(tempId, { status: 'failed' });
+        onUpdateMessage(tempId, { status: 'failed', failure_reason: 'connection_lost' });
       }
     },
-    [conversation, onNewMessage, onUpdateMessage, t]
+    [conversation, onNewMessage, onUpdateMessage, plainReason, t]
   );
 
   // Build a quick id → Message map so reply quotes can be rendered without
@@ -1417,17 +1433,17 @@ export function MessageThread({
         });
         const payload = await res.json().catch(() => ({}));
         if (!res.ok) {
-          toast.error(t('sendFailed', { reason: payload?.error || `HTTP ${res.status}` }));
-          onUpdateMessage(tempId, { status: 'failed' });
+          toast.error(t('sendFailed', { reason: plainReason(payload, res.status) ?? (payload?.error || `HTTP ${res.status}`) }));
+          onUpdateMessage(tempId, failedSendUpdate(payload, res.status));
           return;
         }
         onUpdateMessage(tempId, confirmedSendUpdate(payload));
       } catch (err) {
         toast.error(t('sendFailed', { reason: err instanceof Error ? err.message : t('networkError') }));
-        onUpdateMessage(tempId, { status: 'failed' });
+        onUpdateMessage(tempId, { status: 'failed', failure_reason: 'connection_lost' });
       }
     },
-    [conversation, onNewMessage, onUpdateMessage, t]
+    [conversation, onNewMessage, onUpdateMessage, plainReason, t]
   );
 
   // More menu: mark unread. An open chat reads itself, so the page closes it too.
@@ -1572,6 +1588,11 @@ export function MessageThread({
 
   const displayName = safeName(contact.name) || contactHandle(contact) || (isWebchat ? tList('websiteVisitor') : '');
   const contactBlocked = !!contact.blocked_at;
+  // "Send again" on a refused text: a normal new send. The quote being written in the composer stays.
+  const handleRetry = (message: Message) => {
+    void handleSend(message.content_text ?? '', message.reply_to_message_id ?? undefined);
+    setReplyTo(replyTo);
+  };
   const handlingEvents = handling && handling.conversationId === conversationId ? handling.events : [];
   const systemEvents = hideSystem ? [] : handlingEvents;
   const steppedIn = steppedInMessages(messages, handlingEvents);
@@ -1840,6 +1861,8 @@ export function MessageThread({
               <span className="hidden @xl:inline">{isResolved ? t('reopen') : t('resolve')}</span>
             </button>
           )}
+
+          {tasksOn && <ChatTasksChip key={conversation.id} conversationId={conversation.id} canWrite={canSendMessages} />}
 
           {/* Contact details panel (on small screens tap the contact's name instead). */}
           {onToggleContactPanel && (
@@ -2234,6 +2257,7 @@ export function MessageThread({
                           if (emoji) void postReaction(msg.id, emoji);
                         }}
                         emojis={isInstagram ? INSTAGRAM_EMOJIS : undefined}
+                        onCreateTask={tasksOn && canSendMessages && !msg.id.startsWith('temp-') ? () => setTaskFor(msg.id) : undefined}
                       >
                         {isInstagram ? (
                           <MessageBubble
@@ -2258,6 +2282,10 @@ export function MessageThread({
                             currentUserId={user?.id}
                             onToggleReaction={handlePillToggle}
                             onOpenMedia={handleMediaChange}
+                            channel={threadChannel}
+                            onSendTemplate={canSendMessages && !contactBlocked ? handleOpenTemplates : undefined}
+                            onRetry={canSendMessages && !contactBlocked ? handleRetry : undefined}
+                            resent={msg.status === 'failed' && hasNewerCopy(msg, messages, threadChannel)}
                           />
                         )}
                       </MessageActions>
@@ -2356,6 +2384,9 @@ export function MessageThread({
         onActiveIdChange={handleMediaChange}
         contactLabel={contactDisplayName}
       />
+      {taskFor && (
+        <TaskDialog task={null} link={{ message_id: taskFor }} onClose={() => setTaskFor(null)} onSaved={() => toast.success(tTasks('created'))} />
+      )}
       <ReminderDialog conversationId={conversation.id} open={reminderOpen} onOpenChange={setReminderOpen} />
       <Dialog open={blockOpen} onOpenChange={setBlockOpen}>
         <DialogContent className="sm:max-w-md">
@@ -2389,4 +2420,9 @@ function uncertainSendUpdate(response: unknown): Partial<Message> | null {
   return typeof body.message_id === 'string' && body.message_id
     ? { status: 'unknown', id: body.message_id }
     : { status: 'unknown' };
+}
+
+/** The bubble of a refused send: uncertain, or failed with the reason the route gave (v1.3-l). */
+function failedSendUpdate(response: unknown, status: number): Partial<Message> {
+  return uncertainSendUpdate(response) ?? { status: 'failed', ...sendFailureFields(response, status) };
 }

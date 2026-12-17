@@ -1780,6 +1780,14 @@
           "onDelete": "CASCADE"
         },
         "definition": "account_id UUID NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid "
+      },
+      {
+        "name": "closing_reminder_days",
+        "type": "smallint",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "closing_reminder_days SMALLINT"
       }
     ],
     "pipeline_stages": [
@@ -2338,6 +2346,22 @@
         "default": null,
         "reference": null,
         "definition": "awaiting_header_type text"
+      },
+      {
+        "name": "failed_tag_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "failed_tag_id uuid"
+      },
+      {
+        "name": "failed_tag_invalid_only",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "failed_tag_invalid_only boolean NOT NULL DEFAULT false"
       }
     ],
     "broadcast_recipients": [
@@ -11748,6 +11772,14 @@
         "default": "false",
         "reference": null,
         "definition": "about_chat boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "closing_date",
+        "type": "date",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "closing_date DATE"
       }
     ],
     "commerce_settings": [
@@ -15426,6 +15458,38 @@
         "default": "true",
         "reference": null,
         "definition": "ignore_thread_replies boolean NOT NULL DEFAULT true"
+      },
+      {
+        "name": "dm_hourly_limit",
+        "type": "integer",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "dm_hourly_limit integer"
+      },
+      {
+        "name": "public_reply_hourly_limit",
+        "type": "integer",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "public_reply_hourly_limit integer"
+      },
+      {
+        "name": "public_reply_post_limit",
+        "type": "integer",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "public_reply_post_limit integer"
+      },
+      {
+        "name": "public_reply_every_n",
+        "type": "integer",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "public_reply_every_n integer"
       }
     ],
     "contact_channel_identities": [
@@ -15922,6 +15986,22 @@
         "default": null,
         "reference": null,
         "definition": "parent_comment_id text"
+      },
+      {
+        "name": "public_reply_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "public_reply_at timestamptz"
+      },
+      {
+        "name": "private_reply_wait_until",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "private_reply_wait_until timestamptz"
       }
     ],
     "flow_versions": [
@@ -23706,6 +23786,52 @@
         "default": "now()",
         "reference": null,
         "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      }
+    ],
+    "broadcast_failed_tags": [
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid ",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "contact_tag_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "contact_tag_id uuid NOT NULL"
+      },
+      {
+        "name": "broadcast_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "broadcast_id uuid NOT NULL"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "dispatched_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "dispatched_at timestamptz"
       }
     ]
   }

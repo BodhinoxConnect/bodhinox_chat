@@ -253,6 +253,30 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram AI comment replie
       expect(m.replyToComment).toHaveBeenCalledTimes(1);
     });
 
+    it('over the account’s hourly limit an approved reply ends as capped without an intent; 1 in N never applies (igp-b)', async () => {
+      vi.stubEnv('INSTAGRAM_OWNER_LIMITS_ENABLED', 'true');
+      await owner.query('UPDATE instagram_comment_events SET public_reply_at=NULL WHERE account_id=$1', [accountA]);
+      await owner.query('UPDATE instagram_accounts SET public_reply_hourly_limit=1, public_reply_every_n=100 WHERE id=$1', [igA]);
+      try {
+        const approve = async () => {
+          const event = await seedEvent();
+          await runAiCommentJob(accountA);
+          await decideAiComment(actor('admin'), (await queue(event)).id, { decision: 'approve' });
+          return { event, summary: await runAiCommentJob(accountA) };
+        };
+        expect((await approve()).summary.posted).toBe(1);
+        const second = await approve();
+        expect(second.summary).toMatchObject({ posted: 0, failed: 1 });
+        expect(await queue(second.event)).toMatchObject({ status: 'failed', error_code: 'capped', public_reply_id: null });
+        await runAiCommentJob(accountA);
+        expect(m.replyToComment).toHaveBeenCalledTimes(1);
+        expect((await owner.query('SELECT count(*)::int AS n FROM outbound_intents WHERE account_id=$1', [accountA])).rows[0].n).toBe(1);
+      } finally {
+        vi.stubEnv('INSTAGRAM_OWNER_LIMITS_ENABLED', '');
+        await owner.query('UPDATE instagram_accounts SET public_reply_hourly_limit=NULL, public_reply_every_n=NULL WHERE id=$1', [igA]);
+      }
+    });
+
     it('refuses a second decision, an agent, another workspace, and a rejected draft is never posted', async () => {
       const event = await seedEvent();
       await runAiCommentJob(accountA);

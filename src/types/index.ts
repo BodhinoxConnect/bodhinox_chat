@@ -546,6 +546,8 @@ export interface Message {
   error_code?: number | null;
   error_title?: string | null;
   error_details?: string | null;
+  /** Browser only: why a send was refused before it was stored (v1.3-l). Never saved or sent to the server. */
+  failure_reason?: import('@/lib/whatsapp/failure-reasons').FailureReasonId;
   /** WhatsApp Business app coexistence: 'history' (imported) or 'echo' (sent from the phone app). */
   coexistence_origin?: 'history' | 'echo' | null;
   /** v1.1-r: deleted by the customer, or by the business in the WhatsApp Business app; the content is cleared. */
@@ -690,6 +692,8 @@ export interface Pipeline {
   user_id: string;
   name: string;
   created_at: string;
+  /** v1.3-i: closing-date reminders, days before (0 to 30); null = off. */
+  closing_reminder_days?: number | null;
 }
 
 export interface PipelineStage {
@@ -727,6 +731,8 @@ export interface Deal {
   closed_at?: string | null;
   /** Optional short note kept while the deal is lost. */
   lost_reason?: string | null;
+  /** v1.3-i: open tasks on the deal this member can see; absent while TASKS_ON_LEADS_ENABLED is off. */
+  open_tasks?: number;
   contact?: Contact;
   stage?: PipelineStage;
   assignee?: Profile;
@@ -763,6 +769,9 @@ export interface Broadcast {
    * during it (lib/broadcasts/awaiting-template); null for a member's pause.
    */
   pause_reason?: 'spam_limit' | 'payment_issue' | 'template_unavailable' | 'token_invalid' | 'awaiting_template' | 'template_changed' | null;
+  /** v1.3-p: the tag for contacts whose message fails; null = none. `failed_tag_invalid_only`: only Meta's "cannot receive" failures. */
+  failed_tag_id?: string | null;
+  failed_tag_invalid_only?: boolean;
   /** When it first started sending (set by the database on the move to 'sending'). */
   started_at?: string | null;
   /** When it last finished ('sent' or 'failed'); null while sending again. */

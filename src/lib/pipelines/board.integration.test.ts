@@ -8,7 +8,7 @@
 import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { BoardError, getDeal, loadBoard, loadStageDeals } from './board';
@@ -191,6 +191,35 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('pipeline board', { timeout:
       expect((await getDeal({ accountId: A, userId: ownerA, role: 'owner' }, dealId)).contact?.phone).toBe('+919876543210');
     } finally {
       await db.query('UPDATE account_memberships SET mask_phone_numbers=false WHERE account_id=$1 AND user_id=$2', [A, viewerA]);
+    }
+  });
+
+  it('counts each deal\'s open tasks the member can see, and adds nothing while tasks on leads are off (v1.3-i)', async () => {
+    const id = await insertDeal(stage2, { title: 'With tasks' }), bare = await insertDeal(stage2, { title: 'Without tasks' });
+    const contact = (await db.query("INSERT INTO contacts(account_id,user_id,name,phone) VALUES($1,$2,'T','+919811112222') RETURNING id", [A, ownerA])).rows[0].id;
+    const chat = (await db.query("INSERT INTO conversations(account_id,user_id,contact_id,channel,assigned_agent_id) VALUES($1,$2,$3,'whatsapp',$2) RETURNING id", [A, ownerA, contact])).rows[0].id;
+    await db.query(`INSERT INTO tasks(account_id,kind,title,status,deal_id,conversation_id,about_chat) VALUES
+      ($1,'manual','a','open',$2,NULL,false),($1,'manual','b','open',$2,NULL,false),($1,'manual','c','done',$2,NULL,false),
+      ($1,'manual','d','cancelled',$2,NULL,false),($1,'manual','e','open',$2,$3,true)`, [A, id, chat]);
+    await db.query("INSERT INTO tasks(account_id,kind,title,deal_id) VALUES($1,'manual','theirs',$2)", [B, dealB]);
+    await db.query("INSERT INTO workspace_inbox_settings(account_id,agent_visibility) VALUES($1,'assigned_or_team') ON CONFLICT(account_id) DO UPDATE SET agent_visibility='assigned_or_team'", [A]);
+    const owner = { accountId: A, userId: ownerA, role: 'owner' as const };
+    const of = (deals: { id: string; open_tasks?: number }[], dealId: string) => deals.find((d) => d.id === dealId)?.open_tasks;
+    vi.stubEnv('TASKS_ON_LEADS_ENABLED', 'true');
+    try {
+      for (const [who, expected] of [[agent, 2], [owner, 3]] as const) {
+        const board = (await loadBoard(who, pipelineA, open)).deals;
+        expect([of(board, id), of(board, bare)]).toEqual([expected, 0]);
+        expect(of((await loadStageDeals(who, pipelineA, stage2, open, 0)).deals, id)).toBe(expected);
+        expect((await getDeal(who, id)).open_tasks).toBe(expected);
+      }
+      expect((await getDeal(other, dealB)).open_tasks).toBe(1);
+      vi.stubEnv('TASKS_ON_LEADS_ENABLED', '');
+      expect(await getDeal(owner, id)).not.toHaveProperty('open_tasks');
+      expect((await loadBoard(owner, pipelineA, open)).deals.some((d) => 'open_tasks' in d)).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+      await db.query('DELETE FROM workspace_inbox_settings WHERE account_id=$1', [A]);
     }
   });
 });

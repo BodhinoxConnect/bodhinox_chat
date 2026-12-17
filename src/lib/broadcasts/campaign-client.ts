@@ -116,6 +116,8 @@ export interface CampaignDraftPayload {
   scheduledAt?: string;
   whatsappConfigId?: string | null;
   sendWindow?: { start: number; end: number } | null;
+  /** Tag contacts whose message fails (v1.3-p). */
+  failedTag?: { tagId: string; onlyNotOnWhatsapp?: boolean } | null;
   audience: AudienceConfig;
 }
 

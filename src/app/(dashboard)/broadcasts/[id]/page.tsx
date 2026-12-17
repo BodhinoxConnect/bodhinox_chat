@@ -44,11 +44,13 @@ import { CampaignCostCard } from '@/components/broadcasts/campaign-cost';
 import { BROADCAST_STATUS_TONE as STATUS_TONE, SearchField, StatusPill } from '@/components/broadcasts/campaign-ui';
 import { BroadcastActionsMenu, primaryAction, useBroadcastActions } from '@/components/broadcasts/broadcast-actions';
 import { BroadcastMessageCard } from '@/components/broadcasts/broadcast-message-card';
-import { ChannelDot, broadcastStarted, campaignFunnel, pauseReasonKey } from '@/components/broadcasts/broadcast-display';
+import { ChannelDot, FailedTagNote, broadcastStarted, campaignFunnel, pauseReasonKey } from '@/components/broadcasts/broadcast-display';
 import { revenueText, useCampaignSales } from '@/components/broadcasts/campaign-sales';
+import { campaignFailureTagPublicEnabled } from '@/lib/broadcasts/failure-tag-flag';
 import { cn } from '@/lib/utils';
 import { planAllows, usePlan } from '@/lib/billing/client';
-import { EXPLAINED_RECIPIENT_CODES, FINAL_RECIPIENT_CODES } from '@/lib/whatsapp/send-refusal-codes';
+import { FINAL_RECIPIENT_CODES } from '@/lib/whatsapp/send-refusal-codes';
+import { recipientFailure } from '@/lib/broadcasts/recipient-failure';
 
 // Chip order follows the prototype: furthest along first.
 const RECIPIENT_STATUSES: readonly RecipientStatus[] = [
@@ -98,10 +100,17 @@ export default function BroadcastDetailPage() {
   const tc = useTranslations('Campaigns');
   const tStatus = useTranslations('Broadcasts.status');
   const tn = useTranslations('whatsappNumbers');
+  const tReason = useTranslations('FailureReasons.reasons');
   const { formatDate } = useWorkspaceTime();
-  // Meta refusals with a known meaning are explained in the member's language; any other keeps Meta's text.
-  const recipientReason = (r: BroadcastRecipient): string | null =>
-    r.error_code && EXPLAINED_RECIPIENT_CODES.has(r.error_code) ? t(`recipientReason.${r.error_code}`) : r.error_message ?? null;
+  // A failure with a Meta code (or an unclear outcome) reads from the failure catalogue; our own skip reasons keep their stored text.
+  // `full` adds Meta's own text, for the CSV and the cell's tooltip.
+  const recipientReason = (r: BroadcastRecipient, full = false): string | null => {
+    const failure = recipientFailure(r);
+    if (!failure || 'text' in failure) return failure?.text ?? null;
+    const text = `${tReason(`${failure.reason.id}.title`)}. ${tReason(`${failure.reason.id}.advice`)}`;
+    const coded = failure.code === null ? text : `${text} (${failure.code})`;
+    return full && failure.metaText ? `${coded}: ${failure.metaText}` : coded;
+  };
   const canSend = useCan('send-messages');
   const plan = usePlan();
   // Reconciling uncertain sends is an admin action (the route checks it too).
@@ -115,6 +124,8 @@ export default function BroadcastDetailPage() {
 
   const [broadcast, setBroadcast] = useState<Broadcast | null>(null);
   const [recipients, setRecipients] = useState<BroadcastRecipient[]>([]);
+  // The name of the tag failed contacts get (v1.3-p); null hides the line.
+  const [failedTagName, setFailedTagName] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<RecipientStatus | 'all'>(
@@ -152,6 +163,11 @@ export default function BroadcastDetailPage() {
 
       if (bcError) throw bcError;
       setBroadcast(bc);
+      if (campaignFailureTagPublicEnabled() && bc?.failed_tag_id) {
+        // An extra: a failed read leaves the line out.
+        const { data: tag } = await db.from('tags').select('id,name').eq('id', bc.failed_tag_id).maybeSingle();
+        setFailedTagName(tag?.name ?? null);
+      }
 
       const { data: recs, error: recsError } = await db
         .from('broadcast_recipients')
@@ -240,7 +256,7 @@ export default function BroadcastDetailPage() {
       r.sent_at ?? '',
       r.delivered_at ?? '',
       r.read_at ?? '',
-      recipientReason(r) ?? '',
+      recipientReason(r, true) ?? '',
     ]);
     const csv = toCsv([header, ...rows]);
     const safeName = broadcast.name.replace(/[^a-z0-9-_]+/gi, '-').toLowerCase();
@@ -436,6 +452,7 @@ export default function BroadcastDetailPage() {
                   {t('createdAt', { date: formatDate(broadcast.created_at, 'day') })}
                 </span>
               </div>
+              {failedTagName && <FailedTagNote name={failedTagName} onlyInvalid={broadcast.failed_tag_invalid_only} />}
             </div>
           }
           primaryAction={
@@ -794,7 +811,7 @@ export default function BroadcastDetailPage() {
                       <TableCell className="text-muted-foreground">
                         {recipient.read_at ? formatDate(recipient.read_at) : '-'}
                       </TableCell>
-                      <TableCell className="max-w-xs truncate text-xs text-red-600 dark:text-red-400">
+                      <TableCell className="max-w-xs truncate text-xs text-red-600 dark:text-red-400" title={recipientReason(recipient, true) ?? undefined}>
                         {recipientReason(recipient) ?? '-'}
                       </TableCell>
                     </TableRow>

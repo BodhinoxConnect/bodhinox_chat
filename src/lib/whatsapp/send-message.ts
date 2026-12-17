@@ -33,6 +33,7 @@ import {
   sendMediaMessage,
   sendLocationMessage,
   type MediaKind,
+  MetaApiError,
 } from '@/lib/whatsapp/meta-api';
 import {
   validateInteractivePayload,
@@ -110,12 +111,21 @@ export function parseSendLocation(value: unknown): SendLocation | null {
 export class SendMessageError extends Error {
   readonly code: string;
   readonly status: number;
-  constructor(code: string, message: string, status: number) {
+  /** Meta's error code, only when Meta definitely refused the message (a 4xx answer). */
+  readonly metaCode: number | null;
+  constructor(code: string, message: string, status: number, metaCode: number | null = null) {
     super(message);
     this.name = 'SendMessageError';
     this.code = code;
     this.status = status;
+    this.metaCode = metaCode;
   }
+}
+
+/** Meta's code when its answer is a definite refusal (4xx); null when the message may have gone out. */
+export function definiteMetaCode(err: unknown): number | null {
+  return err instanceof MetaApiError && err.httpStatus >= 400 && err.httpStatus < 500 && Number.isSafeInteger(err.code)
+    ? err.code : null;
 }
 
 /** Map a sender-number failure to the send core's typed error. */
@@ -612,7 +622,7 @@ export async function sendMessageToConversation(
     const message =
       err instanceof Error ? err.message : 'Unknown Meta API error';
     console.error('[send-message] Meta send failed for all variants:', message);
-    throw new SendMessageError('meta_error', `Meta API error: ${message}`, 502);
+    throw new SendMessageError('meta_error', `Meta API error: ${message}`, 502, definiteMetaCode(err));
   }
 
   if (hasValidPhone && workingPhone !== sanitizedPhone) {

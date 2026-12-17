@@ -31,7 +31,7 @@ import { featureBudget, maxTokensFor } from './feature-budgets';
 import { aiDeploymentEnabled } from './gate';
 import { generateReply } from './generate';
 import { logAiEvent } from './log';
-import { checkOutputClaims, failClosedForScript } from './safety/claims';
+import { checkOutputClaims, failClosedForScript, isStatusClaim, type ClaimCategory } from './safety/claims';
 import { redactForProvider } from './safety/redact';
 import { delimitUntrusted, detectInjectionMarkers, stripUnlistedUrls } from './safety/untrusted';
 import { isAiFeatureAvailable } from './settings';
@@ -72,6 +72,11 @@ export interface RunAiTaskArgs<T> {
   allowedUrls?: readonly string[];
   /** Origins the output may link to (the agent profile's website). */
   allowedOrigins?: readonly string[];
+  /**
+   * Status claims the staff member stated in the input themselves (a rewrite keeps them), so they are not
+   * the model's own. Medical claims are blocked whatever is listed here.
+   */
+  allowedClaims?: readonly ClaimCategory[];
   /** Health-type workspace: customer output in an uncovered script is withheld. */
   healthWorkspace?: boolean;
   /** Prisma client for the availability and budget checks (default: worker). */
@@ -224,8 +229,9 @@ export async function runAiTask<T>(args: RunAiTaskArgs<T>): Promise<RunAiTaskRes
       const claims = checkOutputClaims(text);
       let out = text;
       let blocked = false;
-      if (claims.blocked) {
-        for (const c of claims.categories) flags.add(`claim_${c}`);
+      const refused = claims.categories.filter((c) => !(isStatusClaim(c) && args.allowedClaims?.includes(c)));
+      if (refused.length) {
+        for (const c of refused) flags.add(`claim_${c}`);
         if (args.audience === 'customer') blocked = true;
         else { out = claims.sanitized; flags.add('claim_replaced'); }
       }

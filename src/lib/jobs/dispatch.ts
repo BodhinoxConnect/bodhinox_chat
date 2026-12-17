@@ -21,7 +21,7 @@ export class NotDispatchedError extends Error { constructor(message: string) { s
  * (never retried automatically; a later attempt without retryRejected still
  * reports it as uncertain) rather than 'unknown'.
  */
-function refusedBeforeProvider(error: unknown): boolean {
+export function refusedBeforeProvider(error: unknown): boolean {
   // By name: importing lib/instagram/graph here would pull the Graph clients into every sender's module graph.
   return error instanceof NoNumberError || error instanceof NotDispatchedError
     || (error instanceof Error && (error.name === 'InstagramGraphInputError' || error.name === 'StagingSendRefusedError' || error.name === 'ConsentSuppressedError'));

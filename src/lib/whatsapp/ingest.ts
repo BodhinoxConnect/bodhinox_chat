@@ -13,6 +13,8 @@ import { recordReferralTx, toAdReferralSummary, type AdReferral, type AdReferral
 import { queueConversionEventTx } from "@/lib/meta-ads/capi";
 import { exitSequencesFor } from "@/lib/sequences/subscriptions";
 import { haltCampaigns, haltReasonForCode } from "@/lib/whatsapp/send-refusals";
+import { campaignFailureTagEnabled } from "@/lib/broadcasts/failure-tag-flag";
+import { syncFailedTag } from "@/lib/broadcasts/failed-tags";
 import { statusPricing, type MetaStatusPricing } from "@/lib/whatsapp/status-pricing";
 
 export interface IngestInboundInput {
@@ -218,7 +220,7 @@ export async function applyProviderStatus(accountId: string, event: ProviderStat
         (${event.status}<>'failed' AND array_position(ARRAY['sending','sent','delivered','read'],${event.status})
           > array_position(ARRAY['sending','sent','delivered','read'],status)))
       RETURNING id,conversation_id`;
-    await tx.$executeRaw`UPDATE broadcast_recipients SET status=${event.status},
+    const recipients = await tx.$queryRaw<{ id: string }[]>`UPDATE broadcast_recipients SET status=${event.status},
       sent_at=CASE WHEN ${event.status}='sent' THEN ${when} ELSE sent_at END,
       delivered_at=CASE WHEN ${event.status}='delivered' THEN ${when} ELSE delivered_at END,
       read_at=CASE WHEN ${event.status}='read' THEN ${when} ELSE read_at END,
@@ -227,7 +229,8 @@ export async function applyProviderStatus(accountId: string, event: ProviderStat
       WHERE account_id=${accountId}::uuid AND whatsapp_message_id=${event.id} AND
         ((${event.status}='failed' AND status IN ('pending','sent')) OR
         (${event.status}<>'failed' AND array_position(ARRAY['pending','sent','delivered','read','replied'],${event.status})
-          > array_position(ARRAY['pending','sent','delivered','read','replied'],status)))`;
+          > array_position(ARRAY['pending','sent','delivered','read','replied'],status)))
+      RETURNING id::text AS id`;
     // Meta accepted a campaign message and then refused it for the spam limit or a payment problem: the
     // campaigns it affects pause in this transaction, so the rest of their audience is not burnt.
     const halt = event.status === "failed" ? haltReasonForCode(failure?.code) : null;
@@ -242,6 +245,15 @@ export async function applyProviderStatus(accountId: string, event: ProviderStat
       await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts,lane_key)
         VALUES('inbound.actions',${accountId}::uuid,${JSON.stringify(payload)}::jsonb,${`status:${row.id}:${event.status}`},${LONG_RETRY_ATTEMPTS},${conversationLaneKey(row.conversation_id)})
         ON CONFLICT(dedupe_key) DO NOTHING`;
+    }
+    // The campaign's failure tag (v1.3-p) follows the recipient in this transaction; last, so its short lock
+    // wait covers nothing else.
+    if (campaignFailureTagEnabled()) {
+      // A reply handled before this status already moved the row to replied, so the update above changed nothing.
+      const reached = recipients.length || (event.status !== "delivered" && event.status !== "read") ? recipients
+        : await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM broadcast_recipients
+            WHERE account_id=${accountId}::uuid AND whatsapp_message_id=${event.id} AND status='replied'`;
+      await syncFailedTag(tx, accountId, reached.map((r) => r.id), event.status);
     }
   }, getWorkerPrisma());
 }

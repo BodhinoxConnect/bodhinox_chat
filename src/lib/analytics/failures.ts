@@ -74,6 +74,15 @@ const CAMPAIGN_ACCESS_SQL = `(${SESSION_ROLE_SQL} NOT IN ('agent','viewer')
   OR (b.channel = 'instagram' AND EXISTS (SELECT 1 FROM conversations ic WHERE ic.account_id = r.account_id
     AND ic.id = r.conversation_id AND ${channelAccessSql('ic')})))`;
 
+/**
+ * The same rule for a report of WhatsApp campaigns only, alias `b` (the combined campaign report): owners and
+ * admins, members without a channel limit, and members granted the campaign's number.
+ */
+export const WHATSAPP_CAMPAIGN_ACCESS_SQL = `(${SESSION_ROLE_SQL} NOT IN ('agent','viewer')
+  OR NOT EXISTS (SELECT 1 FROM member_channel_scopes s WHERE s.account_id = b.account_id AND s.user_id = app_user_id())
+  OR EXISTS (SELECT 1 FROM member_channel_grants g WHERE g.account_id = b.account_id
+    AND g.user_id = app_user_id() AND g.whatsapp_config_id = b.whatsapp_config_id))`;
+
 export async function failureReport(tx: TenantTransaction, accountId: string, range: AnalyticsRange,
   filters: InsightFilters, role: AccountRole): Promise<FailureReport> {
   if (range.days > FAILURE_REPORT_MAX_DAYS) throw new AnalyticsRangeError('Range too long for the failure report');

@@ -346,6 +346,8 @@ model pipelines {
   name String
   created_at DateTime? @db.Timestamptz(6) @default(now())
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  /// v1.3-i: remind a deal's owner this many days before its expected close date (0 to 30); null = never.
+  closing_reminder_days Int? @db.SmallInt
   @@unique([account_id, id])
 }
 
@@ -423,6 +425,9 @@ model broadcasts {
   send_window_start Int? @db.SmallInt
   send_window_end Int? @db.SmallInt
   send_window_time_zone String?
+  /// 20270218400000: the tag for contacts whose message fails (lib/broadcasts/failed-tags); invalid_only = Meta's "cannot receive" failures only.
+  failed_tag_id String? @db.Uuid
+  failed_tag_invalid_only Boolean @default(false)
   /// 20261207030000: who confirmed a CSV audience's WhatsApp consent, and when.
   csv_consent_user_id String? @db.Uuid
   csv_consent_at DateTime? @db.Timestamptz(6)
@@ -456,6 +461,18 @@ model broadcast_drafts {
   updated_by String? @db.Uuid
   updated_at DateTime @db.Timestamptz(6) @default(now())
   @@id([account_id, broadcast_id])
+}
+
+/// 20270218400010: one row per contact_tags row a campaign's failure tag created; dispatched_at claims its one tag_added event.
+/// Goes with the tag row, the contact or the campaign (cascade). Written by the worker only.
+model broadcast_failed_tags {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  contact_tag_id String @db.Uuid
+  broadcast_id String @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  dispatched_at DateTime? @db.Timestamptz(6)
+  @@id([account_id, contact_tag_id])
+  @@index([account_id, broadcast_id], map: "broadcast_failed_tags_broadcast_idx")
 }
 
 model broadcast_recipients {
@@ -2505,6 +2522,8 @@ model tasks {
   reminded_at DateTime? @db.Timestamptz(6)
   /// Made about a chat; stays true after the chat is deleted (src/lib/tasks/core.ts).
   about_chat Boolean @default(false)
+  /// v1.3-i: on a deal_closing task, the close date it is for (due_at may be changed). Unique per deal: partial index tasks_deal_closing_key.
+  closing_date DateTime? @db.Date
   @@unique([account_id, id])
   @@index([account_id, status, due_at], map: "tasks_open_idx")
   @@index([account_id, appointment_id], map: "tasks_appointment_idx")
@@ -3135,6 +3154,11 @@ model instagram_accounts {
   config_id String?
   /// 20270217400000 (igp-a): replies under comments start no flow, rule or AI draft (worker writes; app role reads).
   ignore_thread_replies Boolean @default(true)
+  /// 20270218500000 (igp-b): the owner's sending limits; null = none (worker writes; app role reads).
+  dm_hourly_limit Int?
+  public_reply_hourly_limit Int?
+  public_reply_post_limit Int?
+  public_reply_every_n Int?
   // 20261109100000_instagram_accounts: the partial unique index instagram_accounts_live_ig_user, the column grants that
   // hide the token from the app role, and the crm_* definer lookups are owned by the SQL.
   @@unique([account_id, id])
@@ -3226,7 +3250,11 @@ model instagram_comment_events {
   dm_igsid String?
   /// 20270217400000 (igp-a): the comment this one replies to (Meta's parent_id); null for a top-level comment.
   parent_comment_id String?
-  // instagram_comment_events_dm_idx (partial), instagram_comment_events_rate_idx (partial), _first_idx, _run_idx (partial) and _received_idx are owned by the SQL.
+  /// 20270218500010 (igp-b): when a public reply was reserved or sent; counted per hour and per post.
+  public_reply_at DateTime? @db.Timestamptz(6)
+  /// 20270218500500 (igp-b): the slot a comment DM held back by the owner's hourly limit has reserved.
+  private_reply_wait_until DateTime? @db.Timestamptz(6)
+  // instagram_comment_events_dm_idx (partial), instagram_comment_events_rate_idx (partial), _public_reply_hour_idx (partial), _public_reply_post_idx (partial), _dm_wait_idx (partial), _first_idx, _run_idx (partial) and _received_idx are owned by the SQL.
   @@unique([account_id, id])
   @@unique([instagram_account_id, comment_id])
 }
@@ -3357,6 +3385,22 @@ model ai_workspace_settings {
   pause_at_cap Boolean @default(true)
   /// 20270202100000_nothing_fails_silently: the workspace's holding message (1-300 chars); NULL = the standard one.
   holding_message String?
+  /// 20270218100000_ai_rewrite: Polish in the composer, and its brand tone (1-300 chars); NULL = none.
+  rewrite_enabled Boolean @default(false)
+  rewrite_brand_tone String?
+}
+
+/// 20270218100020_ai_rewrite_prompts: saved Polish prompts, at most ten per workspace (position 0-9, unique).
+model ai_rewrite_prompts {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  position Int @db.SmallInt
+  label String
+  instruction String
+  updated_by String? @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, position])
 }
 
 /// Phase 13 (20261111100100_ai_suggestions): staff-reviewed summaries and suggested replies; never sent by the system.

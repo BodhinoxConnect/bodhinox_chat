@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  instagramAvailable, instagramCommentModerationEnabled, instagramConfig, instagramEnabled, instagramIgnoreThreadRepliesEnabled, instagramLoginConfig, instagramScheduledAutomationsEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig,
+  instagramAvailable, instagramCommentModerationEnabled, instagramConfig, instagramEnabled, instagramIgnoreThreadRepliesEnabled, instagramLoginConfig, instagramOwnerLimitsEnabled, instagramScheduledAutomationsEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig,
 } from './config';
 
 const FULL = {
@@ -186,5 +186,14 @@ describe('ignoring replies under comments (igp-a)', () => {
     expect(instagramIgnoreThreadRepliesEnabled({ INSTAGRAM_ENABLED: 'true', ...on })).toBe(true);
     expect(instagramStatus({ ...FULL, ...on })).toMatchObject({ enabled: true, threadReplySettingsEnabled: true });
     expect(instagramStatus(FULL)).not.toHaveProperty('threadReplySettingsEnabled');
+  });
+
+  it('owner sending limits are off unless their own flag and INSTAGRAM_ENABLED are both true (igp-b)', () => {
+    const on = { INSTAGRAM_OWNER_LIMITS_ENABLED: 'true' };
+    for (const env of [{}, { INSTAGRAM_ENABLED: 'true' }, on, { INSTAGRAM_ENABLED: 'true', INSTAGRAM_OWNER_LIMITS_ENABLED: '1' }])
+      expect(instagramOwnerLimitsEnabled(env)).toBe(false);
+    expect(instagramOwnerLimitsEnabled({ INSTAGRAM_ENABLED: 'true', ...on })).toBe(true);
+    expect(instagramStatus({ ...FULL, ...on })).toMatchObject({ enabled: true, ownerLimitsEnabled: true });
+    expect(instagramStatus(FULL)).not.toHaveProperty('ownerLimitsEnabled');
   });
 });

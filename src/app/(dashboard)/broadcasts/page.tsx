@@ -21,6 +21,8 @@ import { NumberHealthBar } from '@/components/broadcasts/number-health-bar';
 import { revenueText, useCampaignSales } from '@/components/broadcasts/campaign-sales';
 import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { ApiCampaignDialog } from '@/components/broadcasts/api-campaign-dialog';
+import { CombinedReportDialog } from '@/components/broadcasts/combined-report-dialog';
+import { campaignFailureTagPublicEnabled } from '@/lib/broadcasts/failure-tag-flag';
 import { NewBroadcastMenu } from '@/components/broadcasts/new-broadcast-menu';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { UpgradeBadge } from '@/components/ui/upgrade-badge';
@@ -85,6 +87,8 @@ export default function BroadcastsPage() {
   const [page, setPage] = useState(0);
   const [total, setTotal] = useState(0);
   const [apiOpen, setApiOpen] = useState(false);
+  const showCombined = campaignFailureTagPublicEnabled();
+  const [combinedOpen, setCombinedOpen] = useState(false);
   const [counts, setCounts] = useState<Partial<Record<Tab, number>>>({});
   const canApi = planAllows(usePlan(), 'api_campaigns');
   // Each fetch claims a number; only the newest may commit (fast tab/search switching).
@@ -208,24 +212,29 @@ export default function BroadcastsPage() {
         title={tSection('broadcasts')}
         subtitle={tc('blurbs.broadcasts')}
         primaryAction={
-          canCreate ? (
-            <>
-              {!canApi && <UpgradeBadge />}
-              <NewBroadcastMenu canApi={canApi} onApi={() => setApiOpen(true)} />
-            </>
-          ) : (
-            <GatedButton
-              canAct={false}
-              gateReason={tGate('reasons.createBroadcasts')}
-            >
-              <Plus className="h-4 w-4" />
-              {t('newBroadcast')}
-            </GatedButton>
-          )
+          <>
+            {showCombined && <Button variant="outline" onClick={() => setCombinedOpen(true)}>{tc('combined.button')}</Button>}
+            {canCreate ? (
+              <>
+                {!canApi && <UpgradeBadge />}
+                <NewBroadcastMenu canApi={canApi} onApi={() => setApiOpen(true)} />
+              </>
+            ) : (
+              <GatedButton
+                canAct={false}
+                gateReason={tGate('reasons.createBroadcasts')}
+              >
+                <Plus className="h-4 w-4" />
+                {t('newBroadcast')}
+              </GatedButton>
+            )}
+          </>
         }
       />
 
       <NumberHealthBar />
+
+      {showCombined && <CombinedReportDialog open={combinedOpen} onOpenChange={setCombinedOpen} />}
 
       <ApiCampaignDialog open={apiOpen} onOpenChange={setApiOpen} onCreated={(id) => router.push(`/broadcasts/${id}`)} />
 
