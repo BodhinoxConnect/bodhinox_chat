@@ -34,7 +34,8 @@ export interface RangeInput {
 }
 
 export class AnalyticsRangeError extends Error {
-  constructor(message: string) {
+  /** `code`, when given, reaches the browser with the 400. */
+  constructor(message: string, public readonly code?: 'range_too_long') {
     super(message);
     this.name = 'AnalyticsRangeError';
   }

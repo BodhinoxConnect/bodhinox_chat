@@ -228,6 +228,7 @@ model messages {
   /// 20270212500000: deleted by the customer, or by the business in the WhatsApp Business app; the content is cleared.
   deleted_by_customer_at DateTime? @db.Timestamptz(6)
   deleted_in_phone_app_at DateTime? @db.Timestamptz(6)
+  // 20270217500200: the partial index messages_outbound_log_idx (WHERE sender_type <> 'customer') is owned by the SQL.
   @@unique([account_id, id])
 }
 
@@ -1956,6 +1957,7 @@ model rate_cards {
 }
 
 model report_runs {
+  // v1.3-n: kind 'message_log' is a message log export (params.log holds its filters); it expires after 7 days.
   id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
   kind String

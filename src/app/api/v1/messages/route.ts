@@ -171,6 +171,7 @@ export const POST = withApiLog('/api/v1/messages', async function POST(request: 
           typeof body.reply_to_message_id === 'string'
             ? body.reply_to_message_id
             : null,
+        source: 'api',
       }
     );
 

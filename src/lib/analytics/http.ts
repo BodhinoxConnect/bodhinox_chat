@@ -40,6 +40,7 @@ export interface ReportContext {
   params: URLSearchParams;
   /** The member's current role (from the live session), for figures shown to some roles only. */
   role: AccountRole;
+  userId: string;
 }
 
 /** The range as echoed to the browser (no Date objects). */
@@ -102,13 +103,13 @@ export async function analyticsReport<T extends object>(
       async (tx, timezone) => {
         if (feature) await requireFeature(tx, session.accountId, feature);
         const range = parseRange(rangeInputFromSearchParams(params), timezone);
-        return { range: rangeSummary(range), ...(await report({ tx, accountId: session.accountId, range, params, role: session.role })) };
+        return { range: rangeSummary(range), ...(await report({ tx, accountId: session.accountId, range, params, role: session.role, userId: session.userId })) };
       },
     );
     return NextResponse.json(body, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     if (error instanceof AnalyticsRangeError)
-      return NextResponse.json({ error: t('invalidRange') }, { status: 400 });
+      return NextResponse.json({ error: t('invalidRange'), ...(error.code && { code: error.code }) }, { status: 400 });
     if (error instanceof AnalyticsInputError)
       return NextResponse.json({ error: t('invalidFilter') }, { status: 400 });
     return toErrorResponse(error);

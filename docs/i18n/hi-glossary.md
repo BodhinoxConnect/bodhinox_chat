@@ -77,6 +77,7 @@ Status: **pending native review** (v1.1-m, part 1: the daily screens; v1.1-n, pa
 | List | लिस्ट |
 | Mention | ज़िक्र |
 | Merge | मर्ज करें |
+| Message log | मैसेज लॉग |
 | Message | मैसेज |
 | Messaging window | मैसेजिंग विंडो |
 | Notification | सूचना |

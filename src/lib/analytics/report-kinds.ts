@@ -27,8 +27,10 @@ export function requestableKinds(callsOn: boolean): ReportKind[] {
  * report's schedule produces it, never a direct request.
  */
 export const SAVED_REPORT_KIND = 'saved_report' as const;
-/** Every kind a report_runs or report_schedules row can hold. */
-export const RUN_KINDS = [...REPORT_KINDS, SAVED_REPORT_KIND] as const;
+/** A message log export (v1.3-n, src/lib/reports). Only its own route makes one: never requested by name or scheduled. */
+export const MESSAGE_LOG_KIND = 'message_log' as const;
+/** Every kind a report_runs row can hold (a schedule holds all but message_log). */
+export const RUN_KINDS = [...REPORT_KINDS, SAVED_REPORT_KIND, MESSAGE_LOG_KIND] as const;
 export type RunKind = (typeof RUN_KINDS)[number];
 
 export const REPORT_FORMATS = ['csv', 'pdf'] as const;
@@ -59,13 +61,18 @@ export const KIND_MIN_ROLE: Record<RunKind, ShareRole> = {
   // every number (admin, owner) may open a shared call summary.
   call_summary: 'admin',
   saved_report: 'viewer',
+  // Customers' phone numbers and, when the admin asked for it, message text.
+  message_log: 'admin',
 };
+
+/** False for a message log export: it holds customers' numbers, so every download is checked against contacts.export. */
+export const isShareableKind = (kind: RunKind): boolean => kind !== MESSAGE_LOG_KIND;
 
 const RANK: Record<ShareRole, number> = { viewer: 0, agent: 1, admin: 2 };
 
-/** The share roles allowed for a kind (at least its live minimum). */
+/** The share roles allowed for a kind (at least its live minimum); none for a kind that cannot be shared. */
 export function shareRolesFor(kind: RunKind): ShareRole[] {
-  return SHARE_ROLES.filter((role) => RANK[role] >= RANK[KIND_MIN_ROLE[kind]]);
+  return !isShareableKind(kind) ? [] : SHARE_ROLES.filter((role) => RANK[role] >= RANK[KIND_MIN_ROLE[kind]]);
 }
 
 /** A kind that can be requested or scheduled by name. */

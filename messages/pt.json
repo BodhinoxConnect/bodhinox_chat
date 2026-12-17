@@ -15547,7 +15547,8 @@
         "commerce_daily": "Recebimentos por dia",
         "ads_summary": "Resumo de anúncios da Meta",
         "call_summary": "Chamadas do WhatsApp por dia",
-        "saved_report": "Relatório salvo"
+        "saved_report": "Relatório salvo",
+        "message_log": "Registro de mensagens"
       },
       "range": "Período",
       "presets": {
@@ -15668,7 +15669,8 @@
         "failed": "Não foi possível baixar o relatório. Tente novamente.",
         "privacy": "Cada download é registrado. Relatórios compartilhados contêm apenas contagens e nomes, nunca o conteúdo das mensagens.",
         "details": "{kind} ({format}). Pode ser aberto até {expires}."
-      }
+      },
+      "truncatedLog": "cortado pelo limite de tamanho ou de tempo"
     },
     "templates": {
       "action": "Análises",
@@ -15854,6 +15856,10 @@
         "webchat": {
           "title": "Chat do site",
           "description": "Visitas, conversas e leads do chat no seu site."
+        },
+        "messageLog": {
+          "title": "Registro de mensagens",
+          "description": "Cada mensagem enviada aos seus clientes, uma a uma."
         }
       },
       "overview": {
@@ -15908,7 +15914,8 @@
           "sub": "Elas rodaram antes e agora estão desligadas"
         },
         "failureReportLink": "Ver por que as mensagens falharam",
-        "callReportLink": "Ver relatórios de chamadas"
+        "callReportLink": "Ver relatórios de chamadas",
+        "messageLogLink": "Abrir o registro de mensagens"
       },
       "conversations": {
         "stats": {
@@ -16354,6 +16361,94 @@
         "visits": "Visitas",
         "chats": "Conversas iniciadas",
         "leads": "Leads"
+      }
+    },
+    "messageLog": {
+      "title": "Mensagens enviadas",
+      "cols": {
+        "time": "Hora",
+        "customer": "Cliente",
+        "channel": "Canal",
+        "number": "Número",
+        "source": "Enviado por",
+        "type": "Tipo",
+        "status": "Status",
+        "reason": "Motivo da falha",
+        "price": "Categoria de preço"
+      },
+      "sources": {
+        "campaign": "Campanha",
+        "ai": "IA",
+        "automation": "Automação",
+        "api": "API",
+        "team": "Membro da equipe",
+        "phone_app": "App do celular",
+        "system": "Outro"
+      },
+      "statuses": {
+        "sending": "Enviando",
+        "sent": "Enviada",
+        "delivered": "Entregue",
+        "read": "Lida",
+        "failed": "Falhou",
+        "unknown": "Não confirmada"
+      },
+      "types": {
+        "text": "Texto",
+        "image": "Imagem",
+        "document": "Documento",
+        "audio": "Áudio",
+        "video": "Vídeo",
+        "location": "Localização",
+        "template": "Modelo",
+        "interactive": "Botões ou lista",
+        "other": "Outro"
+      },
+      "price": {
+        "marketing": "Marketing",
+        "utility": "Utilidade",
+        "authentication": "Autenticação",
+        "service": "Serviço",
+        "free": "grátis",
+        "none": "–"
+      },
+      "filters": {
+        "source": "Enviado por",
+        "allSources": "Enviado por qualquer um",
+        "status": "Status",
+        "allStatuses": "Qualquer status",
+        "phone": "Telefone do cliente",
+        "phoneHint": "Digite o número completo com o código do país.",
+        "search": "Buscar"
+      },
+      "openChat": "Abrir conversa",
+      "loadMore": "Carregar mais",
+      "empty": "Nenhuma mensagem encontrada",
+      "emptyHint": "Tente um período maior ou remova um filtro.",
+      "loadFailed": "Não foi possível carregar mais mensagens. Tente de novo.",
+      "rangeTooLong": "O registro de mensagens cobre até 90 dias. Escolha um período mais curto.",
+      "emptySoFar": "Nenhuma mensagem encontrada até agora",
+      "emptySoFarHint": "Ainda há mensagens mais antigas para pesquisar. Carregue mais para continuar.",
+      "campaignNote": "As mensagens que a Meta recusou na hora não aparecem aqui: as de uma campanha estão no relatório dela, e as enviadas pela caixa de entrada ou pela API foram recusadas lá mesmo.",
+      "export": {
+        "button": "Exportar CSV",
+        "title": "Exportar o registro de mensagens",
+        "description": "O arquivo traz as mensagens do período e dos filtros mostrados, com nomes e telefones de clientes, até 500.000 linhas.",
+        "includeText": "Incluir o texto das mensagens",
+        "includeTextHint": "Quem tiver o arquivo poderá ler o que foi escrito. Deixe desmarcado se não precisar.",
+        "start": "Criar arquivo",
+        "startFailed": "Não foi possível iniciar a exportação. Tente de novo.",
+        "cancel": "Cancelar",
+        "yourExports": "Exportações de mensagens",
+        "none": "Nenhuma exportação ainda. Os arquivos ficam disponíveis por 7 dias.",
+        "download": "Baixar",
+        "preparing": "Preparando",
+        "failed": "Falhou",
+        "expired": "Expirado",
+        "rows": "{count, plural, one {# linha} other {# linhas}}",
+        "truncated": "nem todas as mensagens couberam",
+        "withText": "com o texto das mensagens",
+        "expires": "Disponível até {date}"
       }
     }
   },
