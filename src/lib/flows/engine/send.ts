@@ -19,7 +19,8 @@ import { type SendTemplateNodeConfig, type FlowNodeRow, type FlowRunRow, type Se
 import { cardWaits, nodeCards, templateWaits } from "./helpers";
 import { type AdminClient, loadRunGraph, logEvent } from "./run";
 import { UUID_RE, errorDetail } from "./commerce";
-import { endRun, interpolateOptionalVars, interpolateVars, LIMIT_WAIT_VAR, scheduleDelay, scheduleReplyTimeout, textValues } from "./control";
+import { endRun, interpolateOptionalVars, interpolateVars, scheduleDelay, scheduleReplyTimeout, textValues } from "./control";
+import { LIMIT_WAIT_VAR, limitWaitMark } from "../limit-wait";
 import { advanceCurrentNodeKey } from "../engine";
 
 export async function sendButtonsAndSuspend(
@@ -249,7 +250,7 @@ export async function runPrivateReplyStep(db: AdminClient, run: FlowRunRow, node
     // With owner limits on (igp-b) waiting for the next hour is normal, not a failed step.
     const waiting = outcome === "rate_limited" && instagramOwnerLimitsEnabled();
     // Still the same wait when the timer of a limit wait has just moved the run on by one: logged once.
-    const again = waiting && run.vars?.[LIMIT_WAIT_VAR] === (run.transition_seq ?? 0) - 1;
+    const again = waiting && run.vars?.[LIMIT_WAIT_VAR] === limitWaitMark(run.id, (run.transition_seq ?? 0) - 1);
     if (!again) await logEvent(db, run.id, waiting ? "limit_reached" : "error", node.node_key, { reason: `private_reply_${outcome}` });
     const waitMs = held.until ? Math.max(1000, held.until.getTime() - Date.now()) : PRIVATE_REPLY_RETRY_MS;
     const scheduled = await scheduleDelay(db, run, node, Math.ceil(waitMs / 1000), waiting);

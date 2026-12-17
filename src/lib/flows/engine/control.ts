@@ -25,6 +25,7 @@ import { scopeIncludes } from "@/lib/channels/capabilities";
 import { workspaceValuesFor } from "@/lib/workspace/attributes";
 import { type AiReplyNodeConfig, type DispatchInboundResult, type FlowNodeRow, type FlowRunRow, type ParsedInbound, type SmartDelayNodeConfig } from "../types";
 import { timerKey, type TimerKind } from "../timer-key";
+import { LIMIT_WAIT_VAR, limitWaitMark } from "../limit-wait";
 import { closureForActiveRun, nodeTimeout } from "./helpers";
 import { type AdminClient, loadFlow, loadRunGraph, logEvent, storedInstagramUsername } from "./run";
 import { errorDetail, withoutAppointmentState } from "./commerce";
@@ -307,15 +308,6 @@ export async function startQueuedFlows(row: Record<string, unknown>): Promise<vo
 // ============================================================
 
 /**
- * The run variable naming the delay (by its transition_seq) that waits only for a free comment DM slot under the
- * owner's hourly limit (igp-b). Set in the write that parks the run, so a later, ordinary delay never matches it.
- */
-export const LIMIT_WAIT_VAR = "ig_limit_wait";
-/** The run is parked by the owner's DM limit, not by a delay step. */
-export const isLimitWait = (run: Pick<FlowRunRow, "vars" | "transition_seq" | "delay_until">): boolean =>
-  Boolean(run.delay_until) && run.vars?.[LIMIT_WAIT_VAR] === (run.transition_seq ?? 0);
-
-/**
  * Parks the run on `node` until its delay ends. The job is queued
  * before the run moves, so a crash in between leaves at worst a timer
  * that finds a stale seq.
@@ -329,7 +321,7 @@ export async function scheduleDelay(
   limitWait = false,
 ): Promise<"scheduled" | "lost" | "failed"> {
   const seq = (run.transition_seq ?? 0) + 1;
-  const vars = limitWait ? { vars: { ...run.vars, [LIMIT_WAIT_VAR]: seq } } : {};
+  const vars = limitWait ? { vars: { ...run.vars, [LIMIT_WAIT_VAR]: limitWaitMark(run.id, seq) } } : {};
   const until = new Date(Date.now() + seconds * 1000);
   try {
     await enqueueJob("flow.timer", { runId: run.id, nodeKey: node.node_key, seq, kind: "delay" }, {
