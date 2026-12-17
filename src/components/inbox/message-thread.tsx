@@ -2037,9 +2037,7 @@ export function MessageThread({
         data-support-area="inbox.thread.messages"
       >
         {loading ? (
-          <div className="flex items-center justify-center py-12">
-            <div className="border-primary h-5 w-5 animate-spin rounded-full border-2 border-t-transparent" />
-          </div>
+          <ThreadSkeleton />
         ) : loadFailedFor === conversationId ? (
           <InlineError message={t('loadFailed')} onRetry={() => setRetryToken((n) => n + 1)} />
         ) : messages.length === 0 ? (
@@ -2321,4 +2319,34 @@ function uncertainSendUpdate(response: unknown): Partial<Message> | null {
   return typeof body.message_id === 'string' && body.message_id
     ? { status: 'unknown', id: body.message_id }
     : { status: 'unknown' };
+}
+
+// The thread's shape while its messages load: bubbles on both sides, not a spinner.
+const THREAD_SKELETON: ReadonlyArray<{ mine: boolean; width: string; tall?: boolean }> = [
+  { mine: false, width: 'w-48' },
+  { mine: false, width: 'w-64', tall: true },
+  { mine: true, width: 'w-56' },
+  { mine: false, width: 'w-40' },
+  { mine: true, width: 'w-72', tall: true },
+  { mine: true, width: 'w-32' },
+];
+
+function ThreadSkeleton() {
+  const t = useTranslations('UiPrimitives');
+  return (
+    <div role="status" aria-label={t('loading')} data-thread-skeleton className="space-y-4">
+      {THREAD_SKELETON.map((bubble, index) => (
+        <div key={index} className={cn('flex', bubble.mine ? 'justify-end' : 'justify-start')}>
+          <div
+            className={cn(
+              'bg-muted max-w-[85%] animate-pulse rounded-2xl motion-reduce:animate-none',
+              bubble.width,
+              bubble.tall ? 'h-16' : 'h-10',
+              bubble.mine && 'bg-primary/10'
+            )}
+          />
+        </div>
+      ))}
+    </div>
+  );
 }

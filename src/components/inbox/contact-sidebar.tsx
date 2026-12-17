@@ -389,10 +389,13 @@ export function ContactSidebar({
               </button>
             </div>
           )}
+          {/* The panel's sections in outline while they load. */}
           {loading && !data && (
-            <p role="status" className="text-muted-foreground px-4 pb-3 text-xs">
-              {t('loading')}
-            </p>
+            <div role="status" aria-label={t('loading')} className="space-y-2 px-4 pb-3">
+              {[0, 1, 2, 3].map((row) => (
+                <div key={row} className="bg-muted h-9 animate-pulse rounded-lg motion-reduce:animate-none" />
+              ))}
+            </div>
           )}
           {data && (
             <>
