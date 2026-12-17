@@ -1682,7 +1682,7 @@
       "dupExact": "이 전화번호를 가진 연락처가 이미 있습니다.",
       "dupSimilar": "매우 유사한 번호를 가진 연락처가 이미 있습니다.",
       "loadingTags": "태그를 불러오는 중...",
-      "noTagsAvailable": "사용 가능한 태그가 없습니다. 설정에서 태그를 만드세요.",
+      "noTagsAvailable": "아직 태그가 없습니다. 연락처의 태그에서 추가하세요.",
       "phoneRequired": "전화번호는 필수입니다",
       "phoneNeedsCountryCode": "국가 코드를 포함하세요. 번호는 +로 시작해야 합니다 (예: +14155550123)",
       "notAuthenticated": "인증되지 않았습니다",
@@ -1716,7 +1716,7 @@
       "company": "회사",
       "createdAt": "생성일",
       "customFields": "커스텀 필드",
-      "noCustomFields": "정의된 커스텀 필드가 없습니다. 설정에서 만드세요.",
+      "noCustomFields": "아직 커스텀 필드가 없습니다. 연락처의 사용자 지정 필드에서 추가하세요.",
       "manageFields": "필드 관리",
       "enterCustomField": "{name} 입력...",
       "activityTab": {
@@ -1734,7 +1734,7 @@
       },
       "tagsTab": {
         "clickTagDesc": "태그를 클릭해 이 연락처에 추가하거나 제거하세요.",
-        "noTagsAvailable": "사용 가능한 태그가 없습니다. 설정에서 태그를 만드세요."
+        "noTagsAvailable": "아직 태그가 없습니다. 연락처의 태그에서 추가하세요."
       },
       "sendTemplateBtn": "템플릿 보내기",
       "saveChangesBtn": "변경 사항 저장",
@@ -1828,7 +1828,7 @@
       "title": "커스텀 필드",
       "desc": "추가 연락처 필드를 정의하세요 (예: 우편번호, 리드 출처). 모든 연락처와 \"연락처 필드 업데이트\" 자동화 액션에 표시됩니다.",
       "addField": "추가",
-      "fieldName": "새 필드 이름…",
+      "fieldName": "필드 이름",
       "loading": "불러오는 중…",
       "empty": "아직 커스텀 필드가 없습니다.",
       "renameAria": "{name} 이름 변경",
@@ -2020,7 +2020,7 @@
       "field": "사용자 지정 필드",
       "chooseField": "필드 선택",
       "value": "값",
-      "apply": "적용"
+      "apply": "완료"
     },
     "instagramFacts": {
       "title": "Instagram",
@@ -2087,7 +2087,10 @@
         "clear": "지우기",
         "clearAll": "검색어와 필터 지우기",
         "title": "필터",
-        "saveSegment": "세그먼트로 저장"
+        "saveSegment": "세그먼트로 저장",
+        "done": "완료",
+        "openSegments": "세그먼트 페이지에서 편집",
+        "openLists": "리스트 페이지 열기"
       },
       "sort": {
         "label": "정렬: {order}",
@@ -5589,7 +5592,7 @@
       "tagDeleted": "태그가 삭제되었습니다",
       "failedToDeleteTag": "태그를 삭제하지 못했습니다",
       "deleteAria": "{name} 삭제",
-      "noTags": "아직 태그가 없습니다 — 아래에서 첫 태그를 만들어보세요.",
+      "noTags": "아직 태그가 없습니다. 첫 태그를 추가하세요.",
       "placeholder": "예: 뉴스레터",
       "useColor": "{color} 사용",
       "addTag": "태그 추가",
@@ -5616,7 +5619,9 @@
       "save": "저장",
       "tagUpdated": "태그가 업데이트되었습니다",
       "failedToUpdateTag": "태그를 업데이트할 수 없습니다",
-      "tagNameLabel": "태그 이름"
+      "tagNameLabel": "태그 이름",
+      "noTagsTitle": "아직 태그가 없습니다",
+      "actionsFor": "{name} 작업"
     },
     "templates": {
       "title": "메시지 템플릿",
@@ -23679,11 +23684,11 @@
     }
   },
   "AiStudio": {
-    "title": "AI",
+    "title": "Khaga AI",
     "description": "대신 답장하는 에이전트, 에이전트가 아는 내용, 그리고 얼마나 잘하고 있는지 확인하세요.",
     "newAgent": "에이전트 추가",
     "addSource": "소스 추가",
-    "sectionsLabel": "AI 섹션",
+    "sectionsLabel": "Khaga AI 섹션",
     "tabs": {
       "agents": "에이전트",
       "knowledge": "지식",
@@ -23783,7 +23788,7 @@
       "count": "{channel} {total}개 중 {on}개"
     },
     "editor": {
-      "newTitle": "새 에이전트",
+      "newTitle": "에이전트 추가",
       "editTitle": "{name} 편집",
       "name": "이름",
       "namePlaceholder": "예: 마야",
@@ -23808,7 +23813,7 @@
       "from": "시작",
       "to": "종료",
       "timezone": "시간은 받은편지함 설정의 시간대를 따릅니다.",
-      "create": "에이전트 만들기",
+      "create": "에이전트 추가",
       "save": "변경 사항 저장",
       "errors": {
         "name": "다른 에이전트가 쓰지 않는 이름을 입력하세요.",
@@ -23825,7 +23830,7 @@
         "hint": "비즈니스나 에이전트의 목표를 설명하세요. 역할, 이름, 지침을 채워 드리니 검토하세요.",
         "placeholder": "예: 미용실을 운영하며 WhatsApp으로 예약을 받습니다",
         "apply": "채우기",
-        "filled": "채웠습니다. 검토 후 만드세요.",
+        "filled": "채웠습니다. 검토 후 추가하세요.",
         "name": "{role} 도우미",
         "instructions": "{goal}\n\n지식 베이스를 바탕으로 짧고 친절하게 답하세요. 가격, 날짜, 정책을 지어내지 마세요. 확실하지 않으면 팀원에게 넘기세요."
       },
@@ -24247,7 +24252,7 @@
       "saved": "저장했습니다.",
       "failed": "저장하지 못했습니다. 다시 시도하세요.",
       "loadFailed": "AI가 답변하는 곳을 불러오지 못했습니다.",
-      "newAgentHint": "에이전트를 만든 뒤 답변할 번호와 계정을 정확히 고르세요.",
+      "newAgentHint": "에이전트를 추가한 뒤 답변할 번호와 계정을 정확히 고르세요.",
       "blocked": {
         "read_only": "관리자만 AI가 답변하는 곳을 바꿀 수 있습니다.",
         "not_set_up": "설정 안 됨: 먼저 설정에서 모델을 추가하세요.",
@@ -24297,6 +24302,11 @@
         "too_long": "{max}자 이하로 입력하세요.",
         "content": "'{{'name'}}' 같은 자리표시자와 특수 문자를 제거하세요."
       }
+    },
+    "setupCard": {
+      "title": "Khaga AI 설정하기",
+      "body": "AI 제공업체를 연결하고 비즈니스 정보를 추가하면 에이전트가 답장할 수 있습니다.",
+      "action": "설정 열기"
     }
   },
   "SettingsRedesign": {

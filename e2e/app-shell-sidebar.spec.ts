@@ -38,8 +38,8 @@ test('the AI page opens a tab from its link, including the assistant features', 
   test.setTimeout(120_000);
   await login(page, fixtures().users.admin);
   await page.goto('/agents?tab=features');
-  // The old features link opens Setup, which holds the assistant features under Helpers.
-  await expect(page.getByRole('tab', { name: 'Setup' })).toHaveAttribute('aria-selected', 'true');
+  // The features link opens Behaviour, under the More pill (the pill shows the picked tab's name).
+  await expect(page.getByRole('radiogroup', { name: 'Khaga AI sections' }).getByRole('button', { name: 'Behaviour' })).toBeVisible();
   const features = page.getByRole('region', { name: 'Assistant features' });
   await expect(features.getByText('Help for your team inside the inbox.', { exact: false })).toBeVisible();
   await expect(features.getByRole('switch', { name: 'Suggested replies' })).toBeVisible();

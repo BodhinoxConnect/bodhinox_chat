@@ -1682,7 +1682,7 @@
       "dupExact": "Ya existe un contacto con este número de teléfono.",
       "dupSimilar": "Ya existe un contacto con un número muy parecido.",
       "loadingTags": "Cargando etiquetas...",
-      "noTagsAvailable": "No hay etiquetas disponibles. Crea etiquetas en Configuración.",
+      "noTagsAvailable": "Aún no hay etiquetas. Agrégalas en Contactos, en Etiquetas.",
       "phoneRequired": "El número de teléfono es obligatorio",
       "phoneNeedsCountryCode": "Incluye el código de país — el número debe empezar con + (p. ej. +5215512345678)",
       "notAuthenticated": "No autenticado",
@@ -1716,7 +1716,7 @@
       "company": "Empresa",
       "createdAt": "Fecha de creación",
       "customFields": "Campos personalizados",
-      "noCustomFields": "No hay campos personalizados definidos. Créalos en Configuración.",
+      "noCustomFields": "Aún no hay campos personalizados. Agrégalos en Contactos, en Campos personalizados.",
       "manageFields": "Administrar campos",
       "enterCustomField": "Ingresa {name}...",
       "activityTab": {
@@ -1734,7 +1734,7 @@
       },
       "tagsTab": {
         "clickTagDesc": "Haz clic en una etiqueta para agregarla o quitarla de este contacto.",
-        "noTagsAvailable": "No hay etiquetas disponibles. Crea etiquetas en Configuración."
+        "noTagsAvailable": "Aún no hay etiquetas. Agrégalas en Contactos, en Etiquetas."
       },
       "sendTemplateBtn": "Enviar plantilla",
       "saveChangesBtn": "Guardar cambios",
@@ -1828,7 +1828,7 @@
       "title": "Campos personalizados",
       "desc": "Define campos adicionales para los contactos (p. ej. código postal, origen del lead). Aparecen en todos los contactos y en la acción de automatización “Actualizar campo del contacto”.",
       "addField": "Agregar",
-      "fieldName": "Nombre del nuevo campo…",
+      "fieldName": "Nombre del campo",
       "loading": "Cargando…",
       "empty": "Aún no hay campos personalizados.",
       "renameAria": "Renombrar {name}",
@@ -2020,7 +2020,7 @@
       "field": "Campo personalizado",
       "chooseField": "Elige un campo",
       "value": "Valor",
-      "apply": "Aplicar"
+      "apply": "Listo"
     },
     "instagramFacts": {
       "title": "Instagram",
@@ -2087,7 +2087,10 @@
         "clear": "Borrar",
         "clearAll": "Borrar búsqueda y filtros",
         "title": "Filtros",
-        "saveSegment": "Guardar como segmento"
+        "saveSegment": "Guardar como segmento",
+        "done": "Listo",
+        "openSegments": "Editar en la página Segmentos",
+        "openLists": "Abrir la página Listas"
       },
       "sort": {
         "label": "Ordenar: {order}",
@@ -5589,7 +5592,7 @@
       "tagDeleted": "Etiqueta eliminada",
       "failedToDeleteTag": "Error al eliminar la etiqueta",
       "deleteAria": "Eliminar {name}",
-      "noTags": "Aún no hay etiquetas; crea la primera abajo.",
+      "noTags": "Aún no hay etiquetas. Agrega la primera.",
       "placeholder": "p. ej. Newsletter",
       "useColor": "Usar {color}",
       "addTag": "Agregar etiqueta",
@@ -5616,7 +5619,9 @@
       "save": "Guardar",
       "tagUpdated": "Etiqueta actualizada",
       "failedToUpdateTag": "No se pudo actualizar la etiqueta",
-      "tagNameLabel": "Nombre de la etiqueta"
+      "tagNameLabel": "Nombre de la etiqueta",
+      "noTagsTitle": "Aún no hay etiquetas",
+      "actionsFor": "Acciones de {name}"
     },
     "templates": {
       "title": "Plantillas de mensaje",
@@ -23679,11 +23684,11 @@
     }
   },
   "AiStudio": {
-    "title": "IA",
+    "title": "Khaga AI",
     "description": "Agentes que responden por ti, lo que saben y qué tan bien lo están haciendo.",
     "newAgent": "Añadir agente",
     "addSource": "Añadir fuente",
-    "sectionsLabel": "Secciones de IA",
+    "sectionsLabel": "Secciones de Khaga AI",
     "tabs": {
       "agents": "Agentes",
       "knowledge": "Conocimiento",
@@ -23783,7 +23788,7 @@
       "count": "{channel} {on} de {total}"
     },
     "editor": {
-      "newTitle": "Nuevo agente",
+      "newTitle": "Añadir agente",
       "editTitle": "Editar {name}",
       "name": "Nombre",
       "namePlaceholder": "Por ejemplo, Maya",
@@ -23808,7 +23813,7 @@
       "from": "Desde",
       "to": "Hasta",
       "timezone": "Las horas usan la zona horaria de la configuración de tu bandeja de entrada.",
-      "create": "Crear agente",
+      "create": "Añadir agente",
       "save": "Guardar cambios",
       "errors": {
         "name": "Dale al agente un nombre que no use otro agente.",
@@ -23825,7 +23830,7 @@
         "hint": "Describe tu negocio o el objetivo del agente. Rellenamos el rol, el nombre y las instrucciones para que los revises.",
         "placeholder": "p. ej. Tenemos un salón y aceptamos reservas por WhatsApp",
         "apply": "Rellenar",
-        "filled": "Listo. Revísalo y créalo.",
+        "filled": "Listo. Revísalo y añádelo.",
         "name": "Asistente de {role}",
         "instructions": "{goal}\n\nResponde con la base de conocimiento en mensajes breves y amables. Nunca inventes precios, fechas ni políticas. Si no estás seguro, pasa la conversación a un compañero."
       },
@@ -24247,7 +24252,7 @@
       "saved": "Guardado.",
       "failed": "No se pudo guardar. Inténtalo de nuevo.",
       "loadFailed": "No se pudo cargar dónde responde la IA.",
-      "newAgentHint": "Cuando crees el agente, elige los números y cuentas exactos en los que responde.",
+      "newAgentHint": "Cuando añadas el agente, elige los números y cuentas exactos en los que responde.",
       "blocked": {
         "read_only": "Solo los administradores pueden cambiar dónde responde la IA.",
         "not_set_up": "Sin configurar: primero añade un modelo en Configuración.",
@@ -24297,6 +24302,11 @@
         "too_long": "Usa {max} caracteres o menos.",
         "content": "Quita los marcadores como '{{'name'}}' y los caracteres inusuales."
       }
+    },
+    "setupCard": {
+      "title": "Configura Khaga AI",
+      "body": "Conecta un proveedor de IA y añade los datos de tu negocio para que tus agentes puedan responder.",
+      "action": "Abrir Configuración"
     }
   },
   "SettingsRedesign": {

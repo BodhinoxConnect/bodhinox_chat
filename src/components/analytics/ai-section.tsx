@@ -45,7 +45,7 @@ export function AiSection({
             <MetricCard title={t('replies')} value={format.number(stats.aiReplies)} icon={Bot} />
             <MetricCard title={t('conversations')} value={format.number(stats.aiConversations)} icon={MessagesSquare} />
             <MetricCard title={t('handoffs')} value={format.number(stats.handoffs)} icon={UserRoundCog} href="/inbox?filter=lifecycle-requesting" />
-            <MetricCard title={t('unanswered')} value={format.number(stats.unansweredRecorded)} icon={HelpCircle} href="/agents?tab=activity" />
+            <MetricCard title={t('unanswered')} value={format.number(stats.unansweredRecorded)} icon={HelpCircle} href="/agents?tab=quality" />
             {cost && (
               <MetricCard
                 title={t('estimatedCost')}
@@ -54,7 +54,7 @@ export function AiSection({
                 subtitle={cost.unpricedTokens > 0
                   ? t('estimatedCostUnpriced', { tokens: format.number(cost.unpricedTokens) })
                   : t('estimatedCostNote', { tokens: format.number(cost.promptTokens + cost.completionTokens) })}
-                href="/agents?tab=activity"
+                href="/agents?tab=usage"
               />
             )}
           </div>

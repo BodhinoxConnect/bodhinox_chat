@@ -1682,7 +1682,7 @@
       "dupExact": "A contact with this phone number already exists.",
       "dupSimilar": "A contact with a very similar number already exists.",
       "loadingTags": "Loading tags...",
-      "noTagsAvailable": "No tags available. Create tags in Settings.",
+      "noTagsAvailable": "No tags yet. Add them in Contacts, under Tags.",
       "phoneRequired": "Phone number is required",
       "phoneNeedsCountryCode": "Include the country code — the number must start with + (e.g. +14155550123)",
       "notAuthenticated": "Not authenticated",
@@ -1716,7 +1716,7 @@
       "company": "Company",
       "createdAt": "Created at",
       "customFields": "Custom fields",
-      "noCustomFields": "No custom fields defined. Create them in Settings.",
+      "noCustomFields": "No custom fields yet. Add them in Contacts, under Custom fields.",
       "manageFields": "Manage fields",
       "enterCustomField": "Enter {name}...",
       "activityTab": {
@@ -1734,7 +1734,7 @@
       },
       "tagsTab": {
         "clickTagDesc": "Click a tag to add or remove it from this contact.",
-        "noTagsAvailable": "No tags available. Create tags in Settings."
+        "noTagsAvailable": "No tags yet. Add them in Contacts, under Tags."
       },
       "sendTemplateBtn": "Send template",
       "saveChangesBtn": "Save changes",
@@ -1828,7 +1828,7 @@
       "title": "Custom fields",
       "desc": "Define extra contact fields (e.g. ZIP code, lead source). They appear on every contact and in the “Update Contact Field” automation action.",
       "addField": "Add",
-      "fieldName": "New field name…",
+      "fieldName": "Field name",
       "loading": "Loading…",
       "empty": "No custom fields yet.",
       "renameAria": "Rename {name}",
@@ -2020,7 +2020,7 @@
       "field": "Custom field",
       "chooseField": "Choose a field",
       "value": "Value",
-      "apply": "Apply"
+      "apply": "Done"
     },
     "instagramFacts": {
       "title": "Instagram",
@@ -2087,7 +2087,10 @@
         "clear": "Clear",
         "clearAll": "Clear search and filters",
         "title": "Filters",
-        "saveSegment": "Save as segment"
+        "saveSegment": "Save as segment",
+        "done": "Done",
+        "openSegments": "Edit on the Segments page",
+        "openLists": "Open the Lists page"
       },
       "sort": {
         "label": "Sort: {order}",
@@ -5589,7 +5592,7 @@
       "tagDeleted": "Tag deleted",
       "failedToDeleteTag": "Failed to delete tag",
       "deleteAria": "Delete {name}",
-      "noTags": "No tags yet — create your first one below.",
+      "noTags": "No tags yet. Add your first one.",
       "placeholder": "e.g. Newsletter",
       "useColor": "Use {color}",
       "addTag": "Add tag",
@@ -5616,7 +5619,9 @@
       "save": "Save",
       "tagUpdated": "Tag updated",
       "failedToUpdateTag": "Could not update the tag",
-      "tagNameLabel": "Tag name"
+      "tagNameLabel": "Tag name",
+      "noTagsTitle": "No tags yet",
+      "actionsFor": "Actions for {name}"
     },
     "templates": {
       "title": "Message templates",
@@ -23679,11 +23684,11 @@
     }
   },
   "AiStudio": {
-    "title": "AI",
+    "title": "Khaga AI",
     "description": "Agents that reply for you, what they know, and how well they are doing.",
     "newAgent": "Add agent",
     "addSource": "Add source",
-    "sectionsLabel": "AI sections",
+    "sectionsLabel": "Khaga AI sections",
     "tabs": {
       "agents": "Agents",
       "knowledge": "Knowledge",
@@ -23783,7 +23788,7 @@
       "count": "{channel} {on} of {total}"
     },
     "editor": {
-      "newTitle": "New agent",
+      "newTitle": "Add agent",
       "editTitle": "Edit {name}",
       "name": "Name",
       "namePlaceholder": "For example, Maya",
@@ -23808,7 +23813,7 @@
       "from": "From",
       "to": "To",
       "timezone": "Times use the time zone in your inbox settings.",
-      "create": "Create agent",
+      "create": "Add agent",
       "save": "Save changes",
       "errors": {
         "name": "Give the agent a name that no other agent uses.",
@@ -23825,7 +23830,7 @@
         "hint": "Describe your business or the agent’s goal. We fill in the role, name and instructions for you to review.",
         "placeholder": "e.g. We run a salon and take bookings on WhatsApp",
         "apply": "Fill in",
-        "filled": "Filled in. Review and create.",
+        "filled": "Filled in. Review and add.",
         "name": "{role} assistant",
         "instructions": "{goal}\n\nAnswer from the knowledge base in short, friendly messages. Never make up prices, dates or policies. When unsure, hand over to a teammate."
       },
@@ -24247,7 +24252,7 @@
       "saved": "Saved.",
       "failed": "Could not save. Try again.",
       "loadFailed": "Could not load where the AI answers.",
-      "newAgentHint": "After you create the agent, choose the exact numbers and accounts it answers.",
+      "newAgentHint": "After you add the agent, choose the exact numbers and accounts it answers.",
       "blocked": {
         "read_only": "Only admins can change where the AI answers.",
         "not_set_up": "Not set up: add a model in Setup first.",
@@ -24297,6 +24302,11 @@
         "too_long": "Use {max} characters or fewer.",
         "content": "Remove placeholders like '{{'name'}}' and unusual characters."
       }
+    },
+    "setupCard": {
+      "title": "Set up Khaga AI",
+      "body": "Connect an AI provider and add your business details so your agents can reply.",
+      "action": "Open Setup"
     }
   },
   "SettingsRedesign": {

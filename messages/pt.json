@@ -1682,7 +1682,7 @@
       "dupExact": "Já existe um contato com este número de telefone.",
       "dupSimilar": "Já existe um contato com um número muito parecido.",
       "loadingTags": "Carregando tags...",
-      "noTagsAvailable": "Nenhuma tag disponível. Crie tags em Configurações.",
+      "noTagsAvailable": "Nenhuma tag ainda. Adicione em Contatos, em Tags.",
       "phoneRequired": "O número de telefone é obrigatório",
       "phoneNeedsCountryCode": "Inclua o código do país — o número deve começar com + (ex.: +5511999990000)",
       "notAuthenticated": "Não autenticado",
@@ -1716,7 +1716,7 @@
       "company": "Empresa",
       "createdAt": "Criado em",
       "customFields": "Campos personalizados",
-      "noCustomFields": "Nenhum campo personalizado definido. Crie-os em Configurações.",
+      "noCustomFields": "Nenhum campo personalizado ainda. Adicione em Contatos, em Campos personalizados.",
       "manageFields": "Gerenciar campos",
       "enterCustomField": "Informe {name}...",
       "activityTab": {
@@ -1734,7 +1734,7 @@
       },
       "tagsTab": {
         "clickTagDesc": "Clique em uma tag para adicioná-la ou removê-la deste contato.",
-        "noTagsAvailable": "Nenhuma tag disponível. Crie tags em Configurações."
+        "noTagsAvailable": "Nenhuma tag ainda. Adicione em Contatos, em Tags."
       },
       "sendTemplateBtn": "Enviar modelo",
       "saveChangesBtn": "Salvar alterações",
@@ -1828,7 +1828,7 @@
       "title": "Campos personalizados",
       "desc": "Defina campos extras para os contatos (ex.: CEP, origem do lead). Eles aparecem em todos os contatos e na ação de automação “Atualizar campo do contato”.",
       "addField": "Adicionar",
-      "fieldName": "Nome do novo campo…",
+      "fieldName": "Nome do campo",
       "loading": "Carregando…",
       "empty": "Nenhum campo personalizado ainda.",
       "renameAria": "Renomear {name}",
@@ -2020,7 +2020,7 @@
       "field": "Campo personalizado",
       "chooseField": "Escolha um campo",
       "value": "Valor",
-      "apply": "Aplicar"
+      "apply": "Concluído"
     },
     "instagramFacts": {
       "title": "Instagram",
@@ -2087,7 +2087,10 @@
         "clear": "Limpar",
         "clearAll": "Limpar busca e filtros",
         "title": "Filtros",
-        "saveSegment": "Salvar como segmento"
+        "saveSegment": "Salvar como segmento",
+        "done": "Concluído",
+        "openSegments": "Editar na página Segmentos",
+        "openLists": "Abrir a página Listas"
       },
       "sort": {
         "label": "Ordenar: {order}",
@@ -5589,7 +5592,7 @@
       "tagDeleted": "Tag excluída",
       "failedToDeleteTag": "Falha ao excluir a tag",
       "deleteAria": "Excluir {name}",
-      "noTags": "Nenhuma tag ainda — crie a primeira abaixo.",
+      "noTags": "Nenhuma tag ainda. Adicione a primeira.",
       "placeholder": "ex.: Newsletter",
       "useColor": "Usar {color}",
       "addTag": "Adicionar tag",
@@ -5616,7 +5619,9 @@
       "save": "Salvar",
       "tagUpdated": "Tag atualizada",
       "failedToUpdateTag": "Não foi possível atualizar a tag",
-      "tagNameLabel": "Nome da tag"
+      "tagNameLabel": "Nome da tag",
+      "noTagsTitle": "Nenhuma tag ainda",
+      "actionsFor": "Ações de {name}"
     },
     "templates": {
       "title": "Modelos de mensagem",
@@ -23679,11 +23684,11 @@
     }
   },
   "AiStudio": {
-    "title": "IA",
+    "title": "Khaga AI",
     "description": "Agentes que respondem por você, o que eles sabem e como estão se saindo.",
     "newAgent": "Adicionar agente",
     "addSource": "Adicionar fonte",
-    "sectionsLabel": "Seções de IA",
+    "sectionsLabel": "Seções do Khaga AI",
     "tabs": {
       "agents": "Agentes",
       "knowledge": "Conhecimento",
@@ -23783,7 +23788,7 @@
       "count": "{channel} {on} de {total}"
     },
     "editor": {
-      "newTitle": "Novo agente",
+      "newTitle": "Adicionar agente",
       "editTitle": "Editar {name}",
       "name": "Nome",
       "namePlaceholder": "Por exemplo, Maya",
@@ -23808,7 +23813,7 @@
       "from": "De",
       "to": "Até",
       "timezone": "Os horários usam o fuso das configurações da sua caixa de entrada.",
-      "create": "Criar agente",
+      "create": "Adicionar agente",
       "save": "Salvar alterações",
       "errors": {
         "name": "Dê ao agente um nome que nenhum outro agente use.",
@@ -23825,7 +23830,7 @@
         "hint": "Descreva seu negócio ou o objetivo do agente. Preenchemos a função, o nome e as instruções para você revisar.",
         "placeholder": "ex.: Temos um salão e recebemos reservas pelo WhatsApp",
         "apply": "Preencher",
-        "filled": "Pronto. Revise e crie.",
+        "filled": "Pronto. Revise e adicione.",
         "name": "Assistente de {role}",
         "instructions": "{goal}\n\nResponda com a base de conhecimento em mensagens curtas e simpáticas. Nunca invente preços, datas ou políticas. Na dúvida, passe para um colega."
       },
@@ -24247,7 +24252,7 @@
       "saved": "Salvo.",
       "failed": "Não foi possível salvar. Tente novamente.",
       "loadFailed": "Não foi possível carregar onde a IA responde.",
-      "newAgentHint": "Depois de criar o agente, escolha exatamente os números e contas em que ele responde.",
+      "newAgentHint": "Depois de adicionar o agente, escolha exatamente os números e contas em que ele responde.",
       "blocked": {
         "read_only": "Somente administradores podem mudar onde a IA responde.",
         "not_set_up": "Não configurado: adicione um modelo em Configuração primeiro.",
@@ -24297,6 +24302,11 @@
         "too_long": "Use até {max} caracteres.",
         "content": "Remova marcadores como '{{'name'}}' e caracteres incomuns."
       }
+    },
+    "setupCard": {
+      "title": "Configure o Khaga AI",
+      "body": "Conecte um provedor de IA e adicione os dados do seu negócio para que seus agentes possam responder.",
+      "action": "Abrir Configuração"
     }
   },
   "SettingsRedesign": {
