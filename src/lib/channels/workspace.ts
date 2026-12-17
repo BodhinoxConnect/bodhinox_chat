@@ -15,6 +15,7 @@ import { Prisma } from '@prisma/client';
 import { getEntitlements } from '@/lib/billing/entitlements';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { instagramEnabled } from '@/lib/instagram/config';
+import { automationDoctorEnabled } from '@/lib/automations/doctor/flag';
 import { tasksOnLeadsEnabled } from '@/lib/tasks/flag';
 import { webchatEnabled } from '@/lib/webchat/config';
 import type { Channel } from '@/types';
@@ -56,6 +57,8 @@ export interface WorkspaceChannels {
   };
   /** v1.3-h: present only while TASKS_ON_LEADS_ENABLED is on; Sales then has the Tasks tab. */
   tasks?: true;
+  /** v1.5-k: present only while AI_AUTOMATION_DOCTOR_ENABLED is on; the Health button and "Why is this failing?" read it. */
+  automationHealth?: true;
 }
 
 /** The raw inputs the effective state is computed from. */
@@ -153,7 +156,8 @@ export async function readChannelFacts(tx: TenantTransaction, accountId: string,
 export async function getWorkspaceChannels(tx: TenantTransaction, accountId: string,
   env: Record<string, string | undefined> = process.env): Promise<WorkspaceChannels> {
   const facts = await readChannelFacts(tx, accountId, env);
-  const state: WorkspaceChannels = { ...effectiveChannels(facts), ...(tasksOnLeadsEnabled(env) ? { tasks: true } : {}) };
+  const state: WorkspaceChannels = { ...effectiveChannels(facts), ...(tasksOnLeadsEnabled(env) ? { tasks: true } : {}),
+    ...(automationDoctorEnabled(env) ? { automationHealth: true } : {}) };
   if (!webchatEnabled(env)) return state;
   const available = facts.webchatPlan === true;
   // v1.2-w3: any widget ever made (deleted ones too, their chats stay) puts web chats in the All view.

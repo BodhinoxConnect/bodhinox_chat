@@ -6720,7 +6720,8 @@
         "courier_shipping": "Envíos por mensajería (Shiprocket)",
         "instagram": "Mensajería de Instagram",
         "web_chat": "Chat web",
-        "web_chat_unbranded": "Chat web sin la marca Bodhinox"
+        "web_chat_unbranded": "Chat web sin la marca Bodhinox",
+        "shop_unbranded": "Tienda sin la marca Bodhinox"
       },
       "limits": {
         "seats": "Miembros e invitaciones abiertas",
@@ -8115,7 +8116,9 @@
         "channel_off": "Las respuestas con IA están desactivadas en este canal",
         "not_configured": "La IA aún no está configurada (sin modelo ni clave)",
         "phone_app_number": "Las respuestas con IA están desactivadas en los números que también se usan en la app WhatsApp Business del teléfono",
-        "phone_app_reply": "Omitido: respondiste este chat desde la app WhatsApp Business del teléfono"
+        "phone_app_reply": "Omitido: respondiste este chat desde la app WhatsApp Business del teléfono",
+        "voice_unreadable": "La nota de voz no tenía palabras claras, así que se dejó para una persona",
+        "voice_superseded": "La nota de voz no se respondió por separado: el cliente escribió algo antes de que se transcribiera"
       },
       "unknownReason": "Otro ({code})",
       "detailTitle": "Detalles de la actividad",
@@ -13973,6 +13976,16 @@
         "categories": "More than {limit, number} categories: the Categories section and the catalogue filter show the first {limit, number}.",
         "sitemap_collections": "More than {limit, number} published collections: the sitemap lists the first {limit, number}."
       },
+      "branding": {
+        "title": "Quitar la marca Bodhinox",
+        "hint": "Las páginas de pedido, la página para darse de baja y los iconos de la pestaña del navegador muestran tu tienda en lugar de Bodhinox.",
+        "label": "Ocultar el nombre Bodhinox a los compradores",
+        "iconHint": "El icono de la pestaña usa tu logotipo si está en tu biblioteca multimedia. Si no, los compradores ven un icono de tienda sencillo.",
+        "addressNote": "Los enlaces y la dirección de correo de envío siguen usando nuestra dirección web.",
+        "needsPlan": "Tu plan no incluye esto.",
+        "needsShop": "Primero guarda la dirección de la tienda, arriba.",
+        "saved": "Guardado"
+      },
       "domain": {
         "title": "Tu propia dirección web",
         "hint": "Abre tu tienda en una dirección tuya, como tienda.tumarca.com. Tu dirección /s/ sigue funcionando.",
@@ -19607,7 +19620,8 @@
       "aiPrices": "Precios de IA",
       "tickets": "Tickets de clientes",
       "whatsapp": "Cuentas de WhatsApp",
-      "shopDomains": "Direcciones web de tiendas"
+      "shopDomains": "Direcciones web de tiendas",
+      "status": "Página de estado"
     },
     "overview": {
       "intro": "Cada acción aquí queda registrada en la auditoría de la plataforma y en el registro de auditoría del espacio de trabajo afectado.",
@@ -20910,6 +20924,64 @@
         "rate_limited": "Demasiadas solicitudes. Espera un momento.",
         "failed": "Algo salió mal. Inténtalo de nuevo."
       }
+    },
+    "status": {
+      "title": "Página de estado",
+      "intro": "Avise a todos de una interrupción en la página pública de estado y en la parte superior de la aplicación. Cada cambio queda en la auditoría de la plataforma.",
+      "loadFailed": "No se pudieron cargar los incidentes.",
+      "empty": "Aún no hay incidentes",
+      "emptyBody": "Escriba primero un borrador. Nada es público hasta que lo publique.",
+      "noSmtp": "El correo no está configurado: nadie puede suscribirse y no se envían correos de incidentes.",
+      "hint": "Las comprobaciones automáticas detectan un procesamiento lento. La página de estado lo indica mientras no haya un incidente abierto.",
+      "columns": {
+        "incident": "Incidente",
+        "phase": "Estado",
+        "emails": "Correos de la última actualización",
+        "actions": "Acciones"
+      },
+      "started": "Empezó: {start}",
+      "draft": "Borrador",
+      "emails": "{sent} enviados, {queued} en espera, {unclear} sin confirmar, {failed} fallidos, {skipped} omitidos",
+      "noEmails": "Sin correo",
+      "newTitle": "Nuevo incidente",
+      "editTitle": "Editar borrador",
+      "newHelp": "Use palabras sencillas. No nombre clientes ni sistemas internos: todos pueden leerlo.",
+      "fields": {
+        "title": "Título",
+        "components": "Qué está afectado",
+        "impact": "Gravedad",
+        "startedAt": "Empezó",
+        "body": "Mensaje",
+        "phase": "Estado"
+      },
+      "startedHelp": "Su hora local. Como máximo, hace 7 días.",
+      "bodyHelp": "Texto sin formato, se muestra tal como se escribe. No se traduce.",
+      "saveDraft": "Guardar borrador",
+      "draftSaved": "Borrador guardado.",
+      "edit": "Editar",
+      "discard": "Descartar",
+      "discarded": "Borrador descartado.",
+      "cancel": "Cancelar",
+      "publish": "Publicar",
+      "published": "Incidente publicado.",
+      "publishTitle": "¿Publicar este incidente?",
+      "publishBody": "Aparece en la página pública de estado y en la parte superior de todos los espacios de trabajo. Después no se puede editar, solo publicar actualizaciones.",
+      "saveFirst": "Primero guarda o cancela tus cambios.",
+      "postUpdate": "Publicar actualización",
+      "post": "Publicar",
+      "updatePosted": "Actualización publicada.",
+      "resolveHelp": "Esto cierra el incidente. No se puede volver a abrir.",
+      "notify": "{count, plural, one {Enviar correo a # suscriptor} other {Enviar correo a # suscriptores}}",
+      "notifyWarning": "{count, plural, one {# persona recibe un correo con este mensaje. No se puede deshacer.} other {# personas reciben un correo con este mensaje. No se puede deshacer.}}",
+      "errors": {
+        "invalid": "Revise los campos e inténtelo de nuevo.",
+        "invalid_incident": "Revise el título, el mensaje y la hora de inicio e inténtelo de nuevo.",
+        "unknown_incident": "Ese incidente ya no existe.",
+        "incident_not_draft": "Este incidente ya está publicado. Recargue la página.",
+        "incident_not_open": "Este incidente ya está resuelto. Recargue la página.",
+        "stale_version": "Alguien cambió este incidente mientras tanto. Recargue la página.",
+        "failed": "Algo salió mal. Inténtelo de nuevo."
+      }
     }
   },
   "Marketing": {
@@ -20922,7 +20994,8 @@
       "terms": "Términos",
       "contact": "Contacto",
       "dataDeletion": "Eliminación de datos",
-      "acceptableUse": "Uso aceptable"
+      "acceptableUse": "Uso aceptable",
+      "status": "Estado"
     },
     "landing": {
       "headline": "Todas las conversaciones con clientes en un solo lugar",
@@ -22909,6 +22982,11 @@
         "name": "Asistente de {role, select, sales {Ventas} support {Soporte} bookings {Reservas} orders {Pedidos} other {General}}",
         "instructions": "{goal}\n\nResponde con la base de conocimiento en mensajes breves y amables. Nunca inventes precios, fechas ni políticas. Si no estás seguro, pasa la conversación a un compañero."
       },
+      "voiceNotes": {
+        "label": "Responder notas de voz",
+        "hint": "Primero se transcribe la nota de voz. La respuesta llega como mensaje de texto.",
+        "transcriptsOff": "Las notas de voz aún no se transcriben. Activa «Notas de voz como texto» en Funciones del asistente."
+      },
       "igQuickReplies": {
         "legend": "Respuestas rápidas en Instagram",
         "hint": "Hasta 3 botones debajo de cada respuesta de la IA en Instagram. Cuando un cliente toca uno, la IA lo lee como su mensaje.",
@@ -24271,7 +24349,13 @@
     "label": "Anuncio de Bodhinox",
     "learnMore": "Más información",
     "newTab": "(se abre en una pestaña nueva)",
-    "dismiss": "Cerrar anuncio"
+    "dismiss": "Cerrar anuncio",
+    "incident": {
+      "degraded": "Algunas funciones van lentas",
+      "partial_outage": "Algunas funciones no están disponibles",
+      "major_outage": "Una interrupción grave afecta a la aplicación",
+      "link": "Ver la página de estado"
+    }
   },
   "AiUsage": {
     "title": "Uso de este mes",
@@ -25297,6 +25381,8 @@
         "noticeText": "Texto del aviso",
         "noticeTextRequired": "Escribe el texto del aviso.",
         "noticeDefault": "Esta llamada se está grabando para atenderte mejor.",
+        "transcripts": "Transcribir las llamadas grabadas",
+        "transcriptsHint": "El audio se envía a nuestro proveedor de IA y el texto aparece debajo de la llamada. Las llamadas de más de 20 minutos no se transcriben. Usa créditos de IA.",
         "partialNote": "Si se cierra la pestaña durante una llamada, solo se conserva lo grabado hasta ese momento. En espera no se graba nada.",
         "save": "Guardar",
         "saved": "Ajustes de grabación guardados",
@@ -25306,6 +25392,26 @@
           "all": "Grabar todas las llamadas",
           "ask": "El agente decide"
         }
+      }
+    },
+    "transcript": {
+      "transcribe": "Transcribir",
+      "pending": "Transcribiendo esta llamada…",
+      "show": "Mostrar transcripción",
+      "hide": "Ocultar transcripción",
+      "empty": "No se encontró voz",
+      "tryAgain": "Intentar de nuevo",
+      "loadFailed": "No se pudo cargar la transcripción.",
+      "requestFailed": "No se pudo iniciar la transcripción.",
+      "limit": "Esta llamada se intentó demasiadas veces.",
+      "notAvailable": "Las transcripciones están desactivadas.",
+      "reasons": {
+        "tooLong": "Esta llamada es demasiado larga para transcribirla. El límite es de 20 minutos.",
+        "tooLarge": "Esta grabación es demasiado grande para transcribirla.",
+        "unsupported": "Este formato de grabación no se puede transcribir.",
+        "missing": "La grabación ya no está disponible.",
+        "quota": "Se alcanzó el límite de IA de este mes.",
+        "other": "No se pudo hacer la transcripción."
       }
     },
     "outbound": {
@@ -26000,6 +26106,229 @@
       "message_too_long": "Usa {max} caracteres o menos.",
       "message_content": "Quita los marcadores como '{{'name'}}' y los caracteres inusuales.",
       "person_missing": "Elige una persona."
+    }
+  },
+  "StatusPage": {
+    "title": "Estado del servicio",
+    "overall": {
+      "operational": "Sin problemas conocidos",
+      "degraded": "Algunas funciones van lentas",
+      "partial_outage": "Algunas funciones no están disponibles",
+      "major_outage": "Interrupción grave"
+    },
+    "states": {
+      "operational": "Funciona",
+      "degraded": "Lento",
+      "partial_outage": "Caído en parte",
+      "major_outage": "Caído"
+    },
+    "phases": {
+      "investigating": "En investigación",
+      "identified": "Causa encontrada",
+      "monitoring": "Vigilando la solución",
+      "resolved": "Resuelto"
+    },
+    "components": {
+      "app": "Aplicación e inicio de sesión",
+      "whatsapp": "Mensajes de WhatsApp",
+      "instagram": "Mensajes de Instagram",
+      "web_chat": "Chat del sitio web",
+      "automations": "Automatizaciones e IA",
+      "shop": "Tienda en línea",
+      "api": "API y webhooks"
+    },
+    "hint": "Nuestras comprobaciones automáticas detectan un procesamiento más lento. Lo estamos revisando.",
+    "stale": "No pudimos actualizar esta página ahora. Este es el último estado que tenemos.",
+    "unavailable": "No podemos leer nuestro estado en este momento. Algunas partes pueden estar caídas.",
+    "openTitle": "Ahora mismo",
+    "componentsTitle": "Partes del servicio",
+    "historyHelp": "Los últimos 90 días, del más antiguo al más reciente. Un día con color tuvo un incidente publicado aquí. No es un tiempo de actividad medido.",
+    "historyDays": "{count, plural, =0 {Ningún incidente publicado en 90 días} one {# día con un incidente en 90 días} other {# días con un incidente en 90 días}}",
+    "noIncident": "Ningún incidente publicado",
+    "pastTitle": "Incidentes anteriores",
+    "noPast": "No hubo incidentes en los últimos 90 días.",
+    "since": "Desde {start}",
+    "period": "De {start} a {end}",
+    "subscribe": {
+      "title": "Recibir correos de incidentes",
+      "help": "Le escribimos cuando un incidente empieza, cambia o termina. Puede dejar de recibirlos cuando quiera.",
+      "email": "Correo electrónico",
+      "button": "Suscribirse",
+      "done": "Revise su bandeja de entrada. Si esta dirección aún no está suscrita, le enviamos un enlace para confirmar.",
+      "invalid": "Escriba una dirección de correo válida.",
+      "tooMany": "Demasiadas solicitudes. Inténtelo más tarde.",
+      "error": "Algo salió mal. Inténtelo de nuevo."
+    },
+    "confirm": {
+      "title": "Confirme su suscripción",
+      "help": "Pulse el botón para recibir un correo cuando haya un incidente.",
+      "button": "Confirmar",
+      "done": "Listo. Le escribiremos cuando haya un incidente.",
+      "invalid": "Este enlace ha caducado o no es válido. Suscríbase de nuevo en la página de estado.",
+      "error": "Algo salió mal. Inténtelo de nuevo."
+    },
+    "unsubscribe": {
+      "title": "Dejar de recibir correos de incidentes",
+      "help": "Pulse el botón y borraremos su dirección de la lista de la página de estado.",
+      "button": "Cancelar la suscripción",
+      "done": "Listo. No recibirá más correos de incidentes.",
+      "invalid": "Este enlace no es válido.",
+      "error": "Algo salió mal. Inténtelo de nuevo."
+    }
+  },
+  "StatusEmails": {
+    "confirmSubject": "Confirme los correos de estado de Bodhinox Connect",
+    "confirmIntro": "Alguien nos pidió escribir a esta dirección cuando Bodhinox Connect tenga un incidente.",
+    "confirmLink": "Para confirmar, abra este enlace en las próximas 48 horas y pulse el botón: {link}",
+    "confirmIgnore": "Si no fue usted, ignore este correo. No recibirá correos de incidentes.",
+    "incidentSubject": "Estado de Bodhinox Connect: {phase}: {title}",
+    "phase": "Estado: {phase}",
+    "impact": "Impacto: {impact}",
+    "components": "Afectado: {components}",
+    "seeStatus": "Ver la página de estado: {link}",
+    "unsubscribe": "Dejar de recibir estos correos: {link}"
+  },
+  "AutomationHealth": {
+    "title": "Estado de las automatizaciones",
+    "open": "Estado",
+    "checkedAt": "Revisado: {time}. Cubre los últimos 7 días.",
+    "checkAgain": "Revisar de nuevo",
+    "checking": "Revisando…",
+    "stillChecking": "Todavía se está revisando. Vuelve a abrir esta página en unos minutos.",
+    "checkFailed": "No se pudo iniciar la revisión. Inténtalo de nuevo en un minuto.",
+    "incomplete": "No se pudo revisar todo. Falta: {checks}.",
+    "truncated": "Solo se muestran los problemas más importantes. Corrígelos y revisa de nuevo.",
+    "step": "Paso: {step}",
+    "related": "También afecta a: {names}",
+    "lastFailed": "Último fallo: {time}",
+    "reasonCode": "Código del motivo: {code}",
+    "whyFailing": "¿Por qué falla?",
+    "sheetNote": "Cubre los últimos 7 días y la versión activa, no los cambios sin guardar. Los fallos solo cuentan mientras está activo y, en un flujo, desde que se publicó su versión activa.",
+    "notChecked": {
+      "title": "Aún no se ha revisado",
+      "body": "Se revisa una vez al día mientras haya algo activo. También puedes empezar ahora."
+    },
+    "empty": {
+      "title": "No se encontraron problemas",
+      "itemTitle": "No se encontraron problemas aquí",
+      "body": "La última revisión no encontró nada que corregir."
+    },
+    "severity": {
+      "critical": "Corregir ya",
+      "warning": "Conviene revisar",
+      "info": "Para tener en cuenta"
+    },
+    "kinds": {
+      "flow": "Flujo sin nombre",
+      "automation": "Regla sin nombre",
+      "sequence": "Secuencia sin nombre",
+      "number": "Número de WhatsApp",
+      "instagram": "Cuenta de Instagram",
+      "ai": "Khaga"
+    },
+    "signals": {
+      "flow_failures": "flujos con errores",
+      "rule_failures": "reglas y secuencias con errores",
+      "stuck": "ejecuciones detenidas",
+      "drop_off": "pasos donde la gente abandona",
+      "publish_checks": "problemas de configuración",
+      "keyword_clash": "palabras clave repetidas",
+      "templates": "plantillas",
+      "numbers": "cuentas conectadas",
+      "ai_skips": "respuestas de la IA"
+    },
+    "rules": {
+      "flow_step_failing": {
+        "title": "Las ejecuciones se detienen con un error",
+        "body": "{failed, plural, one {Falló # ejecución} other {Fallaron # ejecuciones}}. Ejecuciones iniciadas: {started, number}."
+      },
+      "rule_step_failing": {
+        "title": "La regla falla",
+        "body": "{failed, plural, one {Falló # ejecución} other {Fallaron # ejecuciones}}. Ejecuciones iniciadas: {started, number}."
+      },
+      "sequence_failing": {
+        "title": "Fallan los mensajes de la secuencia",
+        "body": "{failed, plural, one {No se pudo enviar # mensaje} other {No se pudieron enviar # mensajes}}."
+      },
+      "flow_runs_stuck": {
+        "title": "Hay ejecuciones detenidas",
+        "body": "{stuck, plural, one {# ejecución lleva} other {# ejecuciones llevan}} esperando más de lo que permite el flujo."
+      },
+      "rule_runs_stuck": {
+        "title": "Las ejecuciones en espera no continuaron",
+        "body": "{stuck, plural, one {# ejecución lleva} other {# ejecuciones llevan}} más de una hora de retraso."
+      },
+      "step_drop_off": {
+        "title": "La gente abandona en este paso",
+        "body": "El {percent, number} % de quienes llegaron a este paso no respondió ({timed_out, number} de {entered, number})."
+      },
+      "publish_check_failed": {
+        "title": "Activo con un problema de configuración",
+        "body": "{problems, plural, one {# problema impediría} other {# problemas impedirían}} activarlo hoy. Ábrelo para ver qué corregir."
+      },
+      "keyword_clash": {
+        "title": "Palabra clave repetida"
+      },
+      "template_unsendable": {
+        "title": "La plantilla no se puede enviar",
+        "body": "WhatsApp bloqueó la plantilla «{template}». Corrígela o elige otra."
+      },
+      "template_missing": {
+        "title": "Plantilla no encontrada",
+        "body": "Este espacio no tiene una plantilla llamada «{template}». Elige otra o sincroniza tus plantillas."
+      },
+      "number_disconnected": {
+        "title": "Número de WhatsApp desconectado",
+        "body": "Las automatizaciones no pueden enviar desde este número hasta que lo vuelvas a conectar."
+      },
+      "number_problem": {
+        "title": "Meta informó un problema con este número",
+        "body": "Es posible que los mensajes no se entreguen. Abre el número para ver qué dice Meta."
+      },
+      "instagram_disconnected": {
+        "title": "Cuenta de Instagram desconectada",
+        "body": "Las automatizaciones no pueden responder en esta cuenta hasta que la vuelvas a conectar."
+      },
+      "ai_not_replying": {
+        "title": "La IA no respondió",
+        "body": "Ocurrió {events, plural, one {# vez} other {# veces}}."
+      }
+    },
+    "sequenceTemplate": {
+      "other_language": "La plantilla «{template}» existe, pero no en el idioma que pide esta secuencia. El mensaje se omite.",
+      "not_approved": "La plantilla «{template}» aún no está aprobada. La secuencia omite este mensaje hasta que lo esté."
+    },
+    "clash": {
+      "flow_first": "{keywords, plural, one {# palabra clave también inicia} other {# palabras clave también inician}} un flujo más antiguo. Puede que solo se ejecute el más antiguo.",
+      "flow_blocks_rule": "{keywords, plural, one {# palabra clave también inicia} other {# palabras clave también inician}} un flujo. El flujo responde primero, así que esta regla puede no ejecutarse.",
+      "both_run": "{keywords, plural, one {# palabra clave también inicia} other {# palabras clave también inician}} otra regla. El cliente puede recibir ambas respuestas."
+    },
+    "reasons": {
+      "token": "Meta ya no acepta el acceso guardado. Vuelve a conectar para renovarlo.",
+      "paused": "WhatsApp la pausó por reacciones negativas de los clientes.",
+      "disabled": "WhatsApp la desactivó.",
+      "rejected": "WhatsApp no la aprobó.",
+      "permission_missing": "Falta un permiso."
+    },
+    "fix": {
+      "open_step": "Abrir el paso",
+      "open_runs": "Ver las ejecuciones",
+      "open_item": "Abrir",
+      "change_keyword": "Cambiar la palabra clave",
+      "open_templates": "Abrir plantillas",
+      "reconnect_number": "Abrir ajustes del número",
+      "reconnect_instagram": "Volver a conectar Instagram",
+      "open_ai_settings": "Abrir ajustes de IA",
+      "open_billing": "Abrir tu plan",
+      "add_knowledge": "Añadir conocimiento"
+    },
+    "ai": {
+      "explain": "Explicar con Khaga",
+      "working": "Khaga está pensando…",
+      "hint": "Explica hasta 5 problemas a la vez. Solo ve cantidades, nunca mensajes ni nombres.",
+      "label": "Explicación de Khaga. Puede equivocarse.",
+      "open": "Abrir ajustes de IA",
+      "failed": "No se pudo obtener una explicación. Inténtalo de nuevo en un momento."
     }
   }
 }

@@ -38,3 +38,5 @@ export type RecordingMode = (typeof RECORDING_MODES)[number];
 export const RECORDING_CHUNK_LIMIT = { limit: 90, windowMs: 60_000 };
 /** GET playback, per member (the player asks for ranges). */
 export const RECORDING_PLAY_LIMIT = { limit: 120, windowMs: 60_000 };
+/** GET transcript?state=1, per member: pages waiting for texts. Apart from reading a text, which uses RECORDING_PLAY_LIMIT. */
+export const TRANSCRIPT_STATE_LIMIT = { limit: 120, windowMs: 60_000 };

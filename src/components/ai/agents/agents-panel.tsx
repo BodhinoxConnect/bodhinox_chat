@@ -29,7 +29,7 @@ import { AgentTestPanel } from './agent-test-panel';
 import { AiMasterSwitch } from '@/components/ai/channels/ai-master-switch';
 import { useAiChannels } from '@/components/ai/channels/where-ai-answers';
 import { agentCounts, BINDING_CHANNELS } from '@/lib/ai/agent-accounts-view';
-import { filterAgents, solvedPct, type AgentFilter, type AgentView } from './agent-view';
+import { filterAgents, solvedPct, type AgentFilter, type AgentView, type VoiceNotes } from './agent-view';
 
 export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
   /** Admins: create, edit, switch, duplicate, reorder and delete. */
@@ -46,6 +46,7 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
   const [failed, setFailed] = useState(false);
   // The hand-over message and "hand the chat to" can be set (the deployment's switch).
   const [fallbackAvailable, setFallbackAvailable] = useState(false);
+  const [voiceNotes, setVoiceNotes] = useState<VoiceNotes | null>(null);
   const [filter, setFilter] = useState<AgentFilter>('all');
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<{ agent: AgentView | null; key: string } | null>(null);
@@ -63,6 +64,7 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
       if (!res.ok) throw new Error();
       setAgents(data.agents ?? []);
       setFallbackAvailable(data.fallback_available === true);
+      setVoiceNotes(data.voice_notes === 'ready' || data.voice_notes === 'transcripts_off' ? data.voice_notes : null);
     } catch {
       setFailed(true);
     }
@@ -268,7 +270,7 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
       {testing && <AgentTestPanel key={testing.id} agent={testing} onClose={() => setTestingId(null)} />}
 
       {editing && (
-        <AgentDialog key={editing.key} open agent={editing.agent} takenNames={agents.map((a) => a.name)} fallbackAvailable={fallbackAvailable}
+        <AgentDialog key={editing.key} open agent={editing.agent} takenNames={agents.map((a) => a.name)} fallbackAvailable={fallbackAvailable} voiceNotes={voiceNotes}
           onChannelsChange={channels.update} onOpenSetup={onOpenSetup}
           onOpenChange={(open) => { if (!open) setEditing(null); }}
           onSaved={(agent, created) => {

@@ -159,6 +159,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   // Automation (flows, rules, sequences, run logs)
   "automation.list": { crumbs: ["Automations"], files: ["src/components/flows/flow-list.tsx", "src/app/(dashboard)/automation/page.tsx", "src/app/(dashboard)/automation/sequences/page.tsx", "src/app/(dashboard)/automation/rules/page.tsx", "src/components/automation/automation-items.ts"] },
   "automation.list.toolbar": { crumbs: ["Automations", "Filters and search"], files: ["src/components/flows/flow-list.tsx", "src/app/(dashboard)/automation/page.tsx"] },
+  "automation.health": { crumbs: ["Automations", "Health"], files: ["src/components/automation/health/health-panel.tsx", "src/components/automation/health/finding-text.ts", "src/app/(dashboard)/automation/health/page.tsx", "src/lib/automations/doctor/signals.ts", "src/lib/automations/doctor/rules.ts"] },
   "automation.list.folders": { crumbs: ["Automations", "Folders"], files: ["src/components/flows/flow-list.tsx"] },
   "automation.list.items": { crumbs: ["Automations", "Automation list"], files: ["src/components/flows/flow-list.tsx", "src/components/automation/trigger-sentence.tsx", "src/components/automation/automation-items.ts"] },
   "automation.rules-moving": { crumbs: ["Rules", "Rules are moving into Flows"], files: ["src/components/automation/rules-moving-banner.tsx", "src/components/flows/flow-list.tsx", "src/hooks/use-rules-into-flows.ts"] },
@@ -403,6 +404,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "platform.support": { crumbs: ["Support access"], files: ["src/app/(platform)/platform/support/page.tsx"] },
   "platform.whatsapp": { crumbs: ["WhatsApp accounts"], files: ["src/app/(platform)/platform/whatsapp/page.tsx"] },
   "platform.shop-domains": { crumbs: ["Shop web addresses"], files: ["src/app/(platform)/platform/shop-domains/page.tsx"] },
+  "platform.status": { crumbs: ["Status page"], files: ["src/app/(platform)/platform/status/page.tsx"] },
   "platform.team": { crumbs: ["Team"], files: ["src/app/(platform)/platform/team/page.tsx"] },
   "platform.tickets": { crumbs: ["Tickets"], files: ["src/app/(platform)/platform/tickets/page.tsx", "src/app/(platform)/_components/support-tickets-summary.tsx"] },
 };

@@ -1,7 +1,7 @@
 // GET /api/announcements and POST /api/announcements/:id/dismiss: the signed-in member's own workspace
 // and user only (from the session, never the request), private no-store answers, 404 when nothing was
 // hidden, and the session's errors as they are.
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UnauthorizedError } from '@/lib/auth/errors';
 
 const ID = '44444444-4444-4444-8444-444444444444';
@@ -10,7 +10,9 @@ const h = vi.hoisted(() => ({
   list: vi.fn(async () => [{ id: 'x', title: 'Hello', body: null, link: null, dismissible: true }]),
   dismiss: vi.fn(async () => true),
   limited: false,
+  incident: vi.fn(async (): Promise<unknown> => ({ title: 'Slow sends', impact: 'degraded', url: '/status' })),
 }));
+vi.mock('@/lib/status/public', () => ({ bannerIncident: h.incident }));
 
 vi.mock('@/lib/auth/account', () => ({
   getCurrentAccount: async () => {
@@ -35,6 +37,26 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.ctx = { userId: 'u1', accountId: 'acc1', role: 'viewer' };
   h.limited = false;
+});
+
+describe('the incident in the answer (v1.4-n)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  it('is not mentioned while the status page is off or outside', async () => {
+    vi.stubEnv('STATUS_PAGE_ENABLED', '');
+    expect(Object.keys(await (await GET()).json())).toEqual(['announcements']);
+    vi.stubEnv('STATUS_PAGE_ENABLED', 'true');
+    vi.stubEnv('STATUS_PAGE_URL', 'https://status.example.test');
+    expect(Object.keys(await (await GET()).json())).toEqual(['announcements']);
+    expect(h.incident).not.toHaveBeenCalled();
+  });
+  it('is there while the page is on, and a status failure never breaks announcements', async () => {
+    vi.stubEnv('STATUS_PAGE_ENABLED', 'true');
+    expect((await (await GET()).json()).incident).toEqual({ title: 'Slow sends', impact: 'degraded', url: '/status' });
+    h.incident.mockRejectedValueOnce(new Error('down'));
+    const body = await (await GET()).json();
+    expect(body.incident).toBeNull();
+    expect(body.announcements).toHaveLength(1);
+  });
 });
 
 describe('workspace announcements routes', () => {

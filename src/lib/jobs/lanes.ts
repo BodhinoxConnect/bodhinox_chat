@@ -7,7 +7,7 @@
  *   (rules, flows, away messages and AI replies started by a message), instagram.webhook,
  *   instagram.private_reply, meta.page_webhook, meta.leadgen_fetch, meta.capi_event, events.dispatch
  *   (rules, flows and webhooks fired by a domain event), webhook.delivery, api.start_flow,
- *   flow.replay, ai.auto_reply_retry, ai.auto_reply_burst, ai.assess_conversation, ai.auto_label, whatsapp.status_retry,
+ *   flow.replay, ai.auto_reply_retry, ai.auto_reply_burst, ai.voice_followup, ai.assess_conversation, ai.auto_label, whatsapp.status_retry,
  *   payment, billing and Zoom provider events, order and appointment notices, refunds and shipments.
  * - 'timers': everything periodic or due at a time: TIMER_JOB_TYPES.
  * - 'bulk': long-running passes, Graph API batches and work that may come in bursts nobody waits on: BULK_JOB_TYPES.
@@ -36,6 +36,8 @@ export const BULK_JOB_TYPES = [
   'whatsapp.message_cost_sync',
   // v2.0-e: joins one call recording's chunks (up to 32 MiB read and written).
   'whatsapp.call_recording_finalize',
+  // v2.0-e2: one call recording written out: up to 16 MiB read and a provider call of up to 3 minutes.
+  'whatsapp.call_transcribe',
   // v1.2-d: one post to an incoming webhook link. One link accepts hundreds of posts a minute, so a burst must not hold
   // the inbound slots every workspace's customer messages wait for; this lane prefers workspaces with nothing running.
   'hooks.incoming',
@@ -51,8 +53,12 @@ export const BULK_JOB_TYPES = [
   'shop.domain_verify',
   // v1.5-a: one voice note written out: a download (up to 30 s) and a provider call (up to 60 s).
   'ai.transcribe_audio',
+  // v1.5-k: the daily automation health check per workspace (read-only, up to 5 s a check).
+  'automations.health_scan',
   // The demo workspace's sample data (seed or reset).
   'platform.demo_seed',
+  // v1.4-n: one incident email per status page subscriber, about 30 s per pass.
+  'status.notify',
 ] as const;
 
 export const TIMER_JOB_TYPES = [

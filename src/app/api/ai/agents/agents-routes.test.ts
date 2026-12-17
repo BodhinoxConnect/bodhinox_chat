@@ -19,6 +19,9 @@ vi.mock('@/lib/rate-limit', () => ({
   rateLimitResponse: () => new Response(null, { status: 429 }),
   RATE_LIMITS: { adminAction: { limit: 30, windowMs: 60_000 } },
 }))
+const voice = vi.hoisted(() => ({ available: vi.fn(async () => true) }))
+vi.mock('@/lib/db/tenant', async (orig) => ({ ...(await orig<typeof import('@/lib/db/tenant')>()), withTenant: async (_c: unknown, fn: (tx: unknown) => unknown) => fn({}) }))
+vi.mock('@/lib/ai/transcribe/repo', () => ({ transcriptsAvailable: voice.available }))
 vi.mock('@/lib/ai/agents', async (orig) => ({
   ...(await orig<typeof import('@/lib/ai/agents')>()),
   listAgents: h.listAgents, createAgent: h.createAgent, getAgent: h.getAgent,
@@ -118,6 +121,27 @@ describe('/api/ai/agents/:id', () => {
     expect(h.duplicateAgent).toHaveBeenCalledWith(tenant, id)
     refuse(403)
     expect((await duplicate(new Request('http://local', { method: 'POST' }), params)).status).toBe(403)
+  })
+})
+
+describe('answer voice notes (v1.5-b)', () => {
+  afterEach(() => vi.unstubAllEnvs())
+  it('says whether voice notes are written out, and nothing while the switch is off', async () => {
+    h.listAgents.mockResolvedValue({ agents: [], profile_saved: false })
+    expect(await (await list()).json()).not.toHaveProperty('voice_notes')
+    expect(voice.available).not.toHaveBeenCalled()
+    vi.stubEnv('AI_VOICE_REPLIES_ENABLED', 'true')
+    expect((await (await list()).json()).voice_notes).toBe('ready')
+    voice.available.mockResolvedValueOnce(false)
+    expect((await (await list()).json()).voice_notes).toBe('transcripts_off')
+  })
+  it('saves the choice only while the switch is on; a lone key is never a 400', async () => {
+    h.updateAgent.mockResolvedValue({ id })
+    expect((await patch(json({ answer_voice_notes: true }, 'PATCH'), params)).status).toBe(200)
+    expect(h.updateAgent.mock.calls.every((c) => !('answer_voice_notes' in c[2]))).toBe(true)
+    vi.stubEnv('AI_VOICE_REPLIES_ENABLED', 'true')
+    expect((await patch(json({ answer_voice_notes: true }, 'PATCH'), params)).status).toBe(200)
+    expect(h.updateAgent).toHaveBeenLastCalledWith(tenant, id, { answer_voice_notes: true })
   })
 })
 

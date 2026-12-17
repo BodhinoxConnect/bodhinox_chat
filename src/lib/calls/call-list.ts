@@ -18,6 +18,7 @@ import { Prisma } from '@prisma/client';
 import { workspaceTimezone } from '@/lib/analytics/range';
 import { csvCell, MAX_EXPORT_ROWS } from '@/lib/audience/export';
 import { requireFeature } from '@/lib/billing/entitlements';
+import { can } from '@/lib/auth/permissions';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { conversationVisibleSql } from '@/lib/inbox/inbox-scope';
 import { loadPhoneMask, maskContactIdentifier } from '@/lib/inbox/masking-apply';
@@ -25,6 +26,8 @@ import { toZonedIso } from '@/lib/time/workspace-time';
 import type { CallStatus } from '@/lib/whatsapp/calling/state';
 import { CallError } from './errors';
 import { callRecordingEnabled } from './recording-flag';
+import { callTranscriptsConfigured } from './transcript-flag';
+import { CALL_TRANSCRIPT_STALE_MINUTES, transcriptState, type CallTranscriptState, type TranscriptStateRow } from './transcript-limits';
 
 export const CALL_TABS = ['all', 'missed', 'incoming', 'outgoing'] as const;
 export type CallTab = (typeof CALL_TABS)[number];
@@ -51,8 +54,11 @@ export interface CallListItem {
   contact: { id: string; name: string | null; phone: string | null } | null;
   number: { id: string; label: string };
   answered_by: { id: string; name: string | null } | null;
-  /** v2.0-e: the call's recording once it is being prepared or ready. Absent while recording is switched off. */
-  recording?: { status: 'processing' | 'ready'; duration_seconds: number | null; partial: boolean } | null;
+  /**
+   * v2.0-e: the call's recording once it is being prepared or ready. Absent while recording is switched off.
+   * v2.0-e2: `transcript` is set when there is one or one can be asked for; the text itself is never in the list.
+   */
+  recording?: { status: 'processing' | 'ready'; duration_seconds: number | null; partial: boolean; transcript?: CallTranscriptState } | null;
 }
 
 /**
@@ -175,6 +181,7 @@ interface CallRow {
   number_id: string; number_label: string | null; answered_by: string | null; answered_by_name: string | null;
   // Only while call recording is on (callSelect).
   recording_status?: 'processing' | 'ready' | null; recording_seconds?: number | null; recording_partial?: boolean | null;
+  transcript?: (TranscriptStateRow & { enabled: boolean }) | null;
 }
 
 /** The rows of toItem; the recording columns and join exist only while call recording is switched on. */
@@ -189,14 +196,33 @@ const callSelect = (recording = callRecordingEnabled()) => Prisma.sql`
     w.id::text AS number_id, COALESCE(NULLIF(w.display_name, ''), w.display_phone_number, w.phone_number_id) AS number_label,
     c.answered_by::text AS answered_by,
     (SELECT p.full_name FROM profiles p WHERE p.user_id = c.answered_by LIMIT 1) AS answered_by_name
-    ${recording ? Prisma.sql`, rec.status AS recording_status, rec.duration_seconds AS recording_seconds, rec.partial AS recording_partial` : Prisma.empty}
+    ${recording ? Prisma.sql`, rec.status AS recording_status, rec.duration_seconds AS recording_seconds, rec.partial AS recording_partial,
+      json_build_object('status', tr.status, 'error_code', tr.error_code, 'requests', tr.requests, 'enabled', COALESCE(trs.transcripts_enabled, false),
+        'stale', tr.updated_at < now() - make_interval(mins => ${CALL_TRANSCRIPT_STALE_MINUTES}::int)) AS transcript` : Prisma.empty}
   FROM whatsapp_calls c
   JOIN whatsapp_config w ON w.account_id = c.account_id AND w.id = c.whatsapp_config_id
   LEFT JOIN contacts ct ON ct.account_id = c.account_id AND ct.id = c.contact_id
   ${recording ? Prisma.sql`LEFT JOIN whatsapp_call_recordings rec ON rec.account_id = c.account_id AND rec.call_id = c.id
-    AND rec.status IN ('processing', 'ready')` : Prisma.empty}`;
+    AND rec.status IN ('processing', 'ready')
+  LEFT JOIN whatsapp_call_transcripts tr ON tr.account_id = rec.account_id AND tr.recording_id = rec.id
+  LEFT JOIN whatsapp_call_recording_settings trs ON trs.account_id = c.account_id` : Prisma.empty}`;
 
-function toItem(row: CallRow, mask: boolean): CallListItem {
+/** Only for a finished recording, and only when there is a transcript or one can be asked for. */
+function transcriptOf(row: CallRow, mayAsk: boolean): { transcript?: CallTranscriptState } {
+  if (row.recording_status !== 'ready' || !row.transcript) return {};
+  const transcript = transcriptState(row.transcript, row.transcript.enabled && mayAsk && callTranscriptsConfigured());
+  return transcript.status === 'none' && !transcript.can_request ? {} : { transcript };
+}
+
+/** Asking for a transcript needs `ai.assist`. */
+export const mayAskForTranscript = async (tx: TenantTransaction, { accountId, role }: TenantContext): Promise<boolean> =>
+  role !== undefined && can(tx, { accountId, role }, 'ai.assist');
+
+/** The same for a list, read only when the workspace has transcripts on. */
+const mayAskTranscripts = async (tx: TenantTransaction, ctx: TenantContext, rows: CallRow[]): Promise<boolean> =>
+  rows.some((row) => row.transcript?.enabled) && mayAskForTranscript(tx, ctx);
+
+function toItem(row: CallRow, mask: boolean, mayAsk: boolean): CallListItem {
   return {
     id: row.id, direction: row.direction, status: row.status,
     started_at: row.started_at.toISOString(),
@@ -213,7 +239,7 @@ function toItem(row: CallRow, mask: boolean): CallListItem {
     answered_by: row.answered_by ? { id: row.answered_by, name: row.answered_by_name?.trim() || null } : null,
     ...(row.recording_status === undefined ? {} : {
       recording: row.recording_status
-        ? { status: row.recording_status, duration_seconds: row.recording_seconds ?? null, partial: row.recording_partial ?? false } : null,
+        ? { status: row.recording_status, duration_seconds: row.recording_seconds ?? null, partial: row.recording_partial ?? false, ...transcriptOf(row, mayAsk) } : null,
     }),
   };
 }
@@ -262,6 +288,7 @@ export async function listCalls(ctx: TenantContext, filter: CallFilter): Promise
       WHERE ${Prisma.join(parts, ' AND ')} ORDER BY c.started_at DESC, c.id DESC LIMIT ${limit + 1}`);
     const mask = await loadPhoneMask(tx, ctx);
     const page = rows.slice(0, limit);
+    const mayAsk = await mayAskTranscripts(tx, ctx, page);
     const last = page[page.length - 1];
     let next: CallCursor | null = null;
     if (rows.length > limit && last) next = { p: phase, at: last.cursor_at, id: last.id };
@@ -270,7 +297,7 @@ export async function listCalls(ctx: TenantContext, filter: CallFilter): Promise
         SELECT EXISTS (SELECT 1 FROM whatsapp_calls c WHERE ${where} AND ${RETURNED}) AS more`);
       if (more) next = { p: 1 };
     }
-    return { calls: page.map((row) => toItem(row, mask)), next_cursor: next ? encodeCallCursor(next) : null };
+    return { calls: page.map((row) => toItem(row, mask, mayAsk)), next_cursor: next ? encodeCallCursor(next) : null };
   });
 }
 
@@ -293,7 +320,8 @@ export async function listContactCallsBetween(tx: TenantTransaction, ctx: Tenant
     WHERE ${where} ORDER BY c.started_at DESC, c.id DESC LIMIT ${CALL_PAGE_MAX}`);
   if (!rows.length) return [];
   const mask = await loadPhoneMask(tx, ctx);
-  return rows.map((row) => toItem(row, mask));
+  const mayAsk = await mayAskTranscripts(tx, ctx, rows);
+  return rows.map((row) => toItem(row, mask, mayAsk));
 }
 
 /** Conversations with a missed call in the last 48 hours that nobody returned (the conversation list's mark). */
@@ -341,6 +369,6 @@ export async function exportCallsCsv(ctx: TenantContext & { userId: string }, fi
     await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,metadata)
       VALUES(${ctx.accountId}::uuid,${ctx.userId}::uuid,'calls.export',${JSON.stringify({ rows: rows.length, tab: filter.tab })}::jsonb)`;
     const timeZone = await workspaceTimezone(tx, ctx.accountId);
-    return { csv: callsCsv(rows.map((row) => toItem(row, mask)), timeZone), rows: rows.length };
+    return { csv: callsCsv(rows.map((row) => toItem(row, mask, false)), timeZone), rows: rows.length };
   });
 }

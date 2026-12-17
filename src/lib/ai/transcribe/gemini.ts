@@ -31,6 +31,8 @@ export async function transcribeGemini(input: AdapterInput): Promise<AdapterResu
     }),
   }, input.timeoutMs) as GeminiAnswer;
   const candidate = data.candidates?.[0];
+  // The same long recording is cut off again on every try.
+  if (input.cutOffIsFinal && candidate?.finishReason === 'MAX_TOKENS') throw new TranscribeError('too_long', true);
   // Cut off at the output limit, or stopped by a filter: what is there is only a part, so it is a failure that can be tried again.
   if (candidate && candidate.finishReason !== 'STOP') throw new TranscribeError('unavailable');
   const text = (candidate?.content?.parts ?? []).filter((p) => !p.thought && typeof p.text === 'string').map((p) => p.text).join('').trim();

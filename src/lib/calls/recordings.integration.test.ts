@@ -157,7 +157,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('call recordings on PostgreS
 
   describe('settings', () => {
     it('start at off, cannot leave it without consent, keep the first confirmation, and are audited without the text', async () => {
-      expect(await getRecordingSettings(owner)).toEqual({ mode: 'off', retention_days: 90, consent_confirmed_at: null, notice_enabled: false, notice_text: null });
+      expect(await getRecordingSettings(owner)).toEqual({ mode: 'off', retention_days: 90, consent_confirmed_at: null, notice_enabled: false, notice_text: null, transcripts_enabled: false });
       expect(await codeOf(setMode('all', { consent_confirmed: false }))).toBe('consent_required');
       await expect(db.query("INSERT INTO whatsapp_call_recording_settings(account_id,mode) VALUES($1,'all')", [A])).rejects.toThrow(/settings_consent/);
       const saved = await setMode('all', { notice_enabled: true, notice_text: '  Secret notice  ', retention_days: 30 });
@@ -168,7 +168,11 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('call recordings on PostgreS
       const rows = await audits('calls.recording.settings_updated');
       expect(rows).toHaveLength(3);
       expect(JSON.stringify(rows)).not.toContain('Secret');
-      expect(rows[0].metadata).toEqual({ mode: 'all', retention_days: 30, notice_enabled: true, consent_confirmed: true });
+      expect(rows[0].metadata).toEqual({ mode: 'all', retention_days: 30, notice_enabled: true, consent_confirmed: true, transcripts_enabled: false });
+      // v2.0-e2: the transcript switch stays as it was when a save leaves it out.
+      expect((await setMode('all', { transcripts_enabled: true })).transcripts_enabled).toBe(true);
+      expect((await setMode('ask')).transcripts_enabled).toBe(true);
+      expect((await setMode('ask', { transcripts_enabled: false })).transcripts_enabled).toBe(false);
     });
 
     it('refuse bad values, and an agent', async () => {

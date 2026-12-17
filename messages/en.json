@@ -6720,7 +6720,8 @@
         "courier_shipping": "Courier shipping (Shiprocket)",
         "instagram": "Instagram messaging",
         "web_chat": "Website chat",
-        "web_chat_unbranded": "Website chat without Bodhinox branding"
+        "web_chat_unbranded": "Website chat without Bodhinox branding",
+        "shop_unbranded": "Shop without Bodhinox branding"
       },
       "limits": {
         "seats": "Team members and open invitations",
@@ -8115,7 +8116,9 @@
         "channel_off": "AI replies are off for this channel",
         "not_configured": "AI is not set up yet (no model or key)",
         "phone_app_number": "AI replies are off on numbers also used in the WhatsApp Business phone app",
-        "phone_app_reply": "Skipped: you answered this chat from the WhatsApp Business phone app"
+        "phone_app_reply": "Skipped: you answered this chat from the WhatsApp Business phone app",
+        "voice_unreadable": "Voice note had no clear words, so it was left for a person",
+        "voice_superseded": "Voice note was not answered by itself: the customer typed something before it was written out"
       },
       "unknownReason": "Other ({code})",
       "detailTitle": "Activity details",
@@ -13973,6 +13976,16 @@
         "categories": "More than {limit, number} categories: the Categories section and the catalogue filter show the first {limit, number}.",
         "sitemap_collections": "More than {limit, number} published collections: the sitemap lists the first {limit, number}."
       },
+      "branding": {
+        "title": "Remove Bodhinox branding",
+        "hint": "Order pages, the unsubscribe page and browser tab icons show your shop instead of Bodhinox.",
+        "label": "Hide the Bodhinox name from buyers",
+        "iconHint": "The tab icon uses your logo when it comes from your media library. Otherwise buyers see a plain shop icon.",
+        "addressNote": "Links and the sending email address still use our web address.",
+        "needsPlan": "Your plan does not include this.",
+        "needsShop": "Save the shop address above first.",
+        "saved": "Saved"
+      },
       "domain": {
         "title": "Your own web address",
         "hint": "Open your shop at an address you own, such as shop.yourbrand.com. Your /s/ address keeps working.",
@@ -19607,7 +19620,8 @@
       "aiPrices": "AI prices",
       "tickets": "Customer tickets",
       "whatsapp": "WhatsApp accounts",
-      "shopDomains": "Shop web addresses"
+      "shopDomains": "Shop web addresses",
+      "status": "Status page"
     },
     "overview": {
       "intro": "Every action here is recorded in the platform audit trail and in the affected workspace's audit log.",
@@ -20910,6 +20924,64 @@
         "rate_limited": "Too many requests. Wait a moment.",
         "failed": "Something went wrong. Try again."
       }
+    },
+    "status": {
+      "title": "Status page",
+      "intro": "Tell everyone about an outage on the public status page and at the top of the app. Every change is recorded in the platform audit.",
+      "loadFailed": "Could not load the incidents.",
+      "empty": "No incidents yet",
+      "emptyBody": "Write a draft first. Nothing is public until you publish it.",
+      "noSmtp": "Email is not set up, so nobody can subscribe and no incident emails are sent.",
+      "hint": "Automatic checks see slow processing. The status page says so while no incident is open.",
+      "columns": {
+        "incident": "Incident",
+        "phase": "Status",
+        "emails": "Emails for the last update",
+        "actions": "Actions"
+      },
+      "started": "Started {start}",
+      "draft": "Draft",
+      "emails": "{sent} sent, {queued} waiting, {unclear} unclear, {failed} failed, {skipped} skipped",
+      "noEmails": "Not emailed",
+      "newTitle": "New incident",
+      "editTitle": "Edit draft",
+      "newHelp": "Use plain words. Do not name customers or internal systems: everyone can read this.",
+      "fields": {
+        "title": "Title",
+        "components": "What is affected",
+        "impact": "How bad it is",
+        "startedAt": "Started",
+        "body": "Message",
+        "phase": "Status"
+      },
+      "startedHelp": "Your local time. At most 7 days ago.",
+      "bodyHelp": "Plain text, shown as typed. It is not translated.",
+      "saveDraft": "Save draft",
+      "draftSaved": "Draft saved.",
+      "edit": "Edit",
+      "discard": "Discard",
+      "discarded": "Draft discarded.",
+      "cancel": "Cancel",
+      "publish": "Publish",
+      "published": "Incident published.",
+      "publishTitle": "Publish this incident?",
+      "publishBody": "It shows on the public status page and at the top of every workspace. You cannot edit it afterwards, only post updates.",
+      "saveFirst": "Save or cancel your edits first.",
+      "postUpdate": "Post update",
+      "post": "Post",
+      "updatePosted": "Update posted.",
+      "resolveHelp": "This closes the incident. It cannot be opened again.",
+      "notify": "{count, plural, one {Email # subscriber} other {Email # subscribers}}",
+      "notifyWarning": "{count, plural, one {# person gets an email with this message. It cannot be taken back.} other {# people get an email with this message. It cannot be taken back.}}",
+      "errors": {
+        "invalid": "Check the fields, then try again.",
+        "invalid_incident": "Check the title, message and start time, then try again.",
+        "unknown_incident": "That incident no longer exists.",
+        "incident_not_draft": "This incident is already published. Reload the page.",
+        "incident_not_open": "This incident is already resolved. Reload the page.",
+        "stale_version": "Someone changed this incident in the meantime. Reload the page.",
+        "failed": "Something went wrong. Try again."
+      }
     }
   },
   "Marketing": {
@@ -20922,7 +20994,8 @@
       "terms": "Terms",
       "contact": "Contact",
       "dataDeletion": "Data deletion",
-      "acceptableUse": "Acceptable use"
+      "acceptableUse": "Acceptable use",
+      "status": "Status"
     },
     "landing": {
       "headline": "Every customer conversation in one place",
@@ -22909,6 +22982,11 @@
         "name": "{role, select, sales {Sales} support {Support} bookings {Bookings} orders {Orders} other {General}} assistant",
         "instructions": "{goal}\n\nAnswer from the knowledge base in short, friendly messages. Never make up prices, dates or policies. When unsure, hand over to a teammate."
       },
+      "voiceNotes": {
+        "label": "Answer voice notes",
+        "hint": "A voice note is written out first. The answer follows as a text message.",
+        "transcriptsOff": "Voice notes are not written out yet. Turn on “Voice notes as text” in Assistant features."
+      },
       "igQuickReplies": {
         "legend": "Quick replies on Instagram",
         "hint": "Up to 3 buttons under each AI answer on Instagram. When a customer taps one, the AI reads it as their message.",
@@ -24271,7 +24349,13 @@
     "label": "Announcement from Bodhinox",
     "learnMore": "Learn more",
     "newTab": "(opens in a new tab)",
-    "dismiss": "Dismiss announcement"
+    "dismiss": "Dismiss announcement",
+    "incident": {
+      "degraded": "Some features are slow",
+      "partial_outage": "Some features are not working",
+      "major_outage": "A major outage is affecting the app",
+      "link": "See the status page"
+    }
   },
   "AiUsage": {
     "title": "Usage this month",
@@ -25297,6 +25381,8 @@
         "noticeText": "Notice text",
         "noticeTextRequired": "Write the notice text.",
         "noticeDefault": "This call is being recorded to help us serve you better.",
+        "transcripts": "Write out recorded calls",
+        "transcriptsHint": "The audio is sent to our AI provider, and the text appears under the call. Calls over 20 minutes are not written out. Uses AI credits.",
         "partialNote": "If the tab is closed during a call, only the part recorded until then is kept. On hold, nothing is recorded.",
         "save": "Save",
         "saved": "Call recording settings saved",
@@ -25306,6 +25392,26 @@
           "all": "Record every call",
           "ask": "Agent chooses"
         }
+      }
+    },
+    "transcript": {
+      "transcribe": "Transcribe",
+      "pending": "Writing out this call…",
+      "show": "Show transcript",
+      "hide": "Hide transcript",
+      "empty": "No speech found",
+      "tryAgain": "Try again",
+      "loadFailed": "Could not load the transcript.",
+      "requestFailed": "Could not start the transcript.",
+      "limit": "This call has been tried too many times.",
+      "notAvailable": "Transcripts are turned off.",
+      "reasons": {
+        "tooLong": "This call is too long to write out. The limit is 20 minutes.",
+        "tooLarge": "This recording is too large to write out.",
+        "unsupported": "This recording format cannot be written out.",
+        "missing": "The recording is no longer available.",
+        "quota": "The AI limit for this month is reached.",
+        "other": "The transcript could not be made."
       }
     },
     "outbound": {
@@ -26000,6 +26106,229 @@
       "message_too_long": "Use {max} characters or fewer.",
       "message_content": "Remove placeholders like '{{'name'}}' and unusual characters.",
       "person_missing": "Choose a person."
+    }
+  },
+  "StatusPage": {
+    "title": "System status",
+    "overall": {
+      "operational": "No known problems",
+      "degraded": "Some features are slow",
+      "partial_outage": "Some features are not working",
+      "major_outage": "Major outage"
+    },
+    "states": {
+      "operational": "Working",
+      "degraded": "Slow",
+      "partial_outage": "Partly down",
+      "major_outage": "Down"
+    },
+    "phases": {
+      "investigating": "Investigating",
+      "identified": "Cause found",
+      "monitoring": "Watching the fix",
+      "resolved": "Resolved"
+    },
+    "components": {
+      "app": "App and sign-in",
+      "whatsapp": "WhatsApp messages",
+      "instagram": "Instagram messages",
+      "web_chat": "Website chat",
+      "automations": "Automations and AI",
+      "shop": "Online shop",
+      "api": "API and webhooks"
+    },
+    "hint": "Our automatic checks see slower processing. We are looking into it.",
+    "stale": "We could not refresh this page just now. This is the last status we have.",
+    "unavailable": "We cannot read our status right now. Some parts may be down.",
+    "openTitle": "Happening now",
+    "componentsTitle": "Parts of the service",
+    "historyHelp": "The last 90 days, oldest first. A coloured day had an incident posted here. It is not a measured uptime.",
+    "historyDays": "{count, plural, =0 {No incidents posted in 90 days} one {# day with an incident in 90 days} other {# days with an incident in 90 days}}",
+    "noIncident": "No incident posted",
+    "pastTitle": "Past incidents",
+    "noPast": "No incidents in the last 90 days.",
+    "since": "Since {start}",
+    "period": "{start} to {end}",
+    "subscribe": {
+      "title": "Get incident emails",
+      "help": "We email you when an incident starts, changes or ends. You can stop at any time.",
+      "email": "Email address",
+      "button": "Subscribe",
+      "done": "Check your inbox. If this address is not subscribed yet, we sent it a link to confirm.",
+      "invalid": "Enter a valid email address.",
+      "tooMany": "Too many requests. Try again later.",
+      "error": "Something went wrong. Try again."
+    },
+    "confirm": {
+      "title": "Confirm your subscription",
+      "help": "Press the button to get an email when there is an incident.",
+      "button": "Confirm",
+      "done": "Done. We will email you when there is an incident.",
+      "invalid": "This link has expired or is not valid. Subscribe again on the status page.",
+      "error": "Something went wrong. Try again."
+    },
+    "unsubscribe": {
+      "title": "Stop incident emails",
+      "help": "Press the button and we will delete your address from the status page list.",
+      "button": "Unsubscribe",
+      "done": "Done. You will not get any more incident emails.",
+      "invalid": "This link is not valid.",
+      "error": "Something went wrong. Try again."
+    }
+  },
+  "StatusEmails": {
+    "confirmSubject": "Confirm Bodhinox Connect status emails",
+    "confirmIntro": "Someone asked us to email this address when Bodhinox Connect has an incident.",
+    "confirmLink": "To confirm, open this link within 48 hours and press the button: {link}",
+    "confirmIgnore": "If this was not you, ignore this email. You will not get any incident emails.",
+    "incidentSubject": "Bodhinox Connect status: {phase}: {title}",
+    "phase": "Status: {phase}",
+    "impact": "Impact: {impact}",
+    "components": "Affected: {components}",
+    "seeStatus": "See the status page: {link}",
+    "unsubscribe": "Stop these emails: {link}"
+  },
+  "AutomationHealth": {
+    "title": "Automation health",
+    "open": "Health",
+    "checkedAt": "Checked {time}. Covers the last 7 days.",
+    "checkAgain": "Check again",
+    "checking": "Checking…",
+    "stillChecking": "Still checking. Open this page again in a few minutes.",
+    "checkFailed": "Couldn't start the check. Try again in a minute.",
+    "incomplete": "Couldn't check everything. Missing: {checks}.",
+    "truncated": "Only the most important problems are shown. Fix these, then check again.",
+    "step": "Step: {step}",
+    "related": "Also involves: {names}",
+    "lastFailed": "Last failure: {time}",
+    "reasonCode": "Reason code: {code}",
+    "whyFailing": "Why is this failing?",
+    "sheetNote": "Covers the last 7 days and the live version, not unsaved edits. Failures count only while it is on, and for a flow only since its live version was published.",
+    "notChecked": {
+      "title": "Not checked yet",
+      "body": "A check runs once a day while something is live. You can also start one now."
+    },
+    "empty": {
+      "title": "No problems found",
+      "itemTitle": "No problems found here",
+      "body": "The last check found nothing to fix."
+    },
+    "severity": {
+      "critical": "Fix now",
+      "warning": "Needs a look",
+      "info": "Good to know"
+    },
+    "kinds": {
+      "flow": "Unnamed flow",
+      "automation": "Unnamed rule",
+      "sequence": "Unnamed sequence",
+      "number": "WhatsApp number",
+      "instagram": "Instagram account",
+      "ai": "Khaga"
+    },
+    "signals": {
+      "flow_failures": "failed flows",
+      "rule_failures": "failed rules and sequences",
+      "stuck": "stuck runs",
+      "drop_off": "steps where people stop",
+      "publish_checks": "setup problems",
+      "keyword_clash": "keywords used twice",
+      "templates": "templates",
+      "numbers": "connected accounts",
+      "ai_skips": "AI replies"
+    },
+    "rules": {
+      "flow_step_failing": {
+        "title": "Runs stop with an error",
+        "body": "{failed, plural, one {# run} other {# runs}} failed. Runs started: {started, number}."
+      },
+      "rule_step_failing": {
+        "title": "Rule runs fail",
+        "body": "{failed, plural, one {# run} other {# runs}} failed. Runs started: {started, number}."
+      },
+      "sequence_failing": {
+        "title": "Sequence messages fail",
+        "body": "{failed, plural, one {# message} other {# messages}} couldn't be sent."
+      },
+      "flow_runs_stuck": {
+        "title": "Runs are stuck",
+        "body": "{stuck, plural, one {# run has} other {# runs have}} waited longer than the flow allows."
+      },
+      "rule_runs_stuck": {
+        "title": "Waiting runs did not continue",
+        "body": "{stuck, plural, one {# run is} other {# runs are}} more than an hour late."
+      },
+      "step_drop_off": {
+        "title": "People stop at this step",
+        "body": "{percent, number}% of the people who reached this step never answered ({timed_out, number} of {entered, number})."
+      },
+      "publish_check_failed": {
+        "title": "Live with a setup problem",
+        "body": "{problems, plural, one {# problem} other {# problems}} would stop it from going live today. Open it to see what to fix."
+      },
+      "keyword_clash": {
+        "title": "Keyword used twice"
+      },
+      "template_unsendable": {
+        "title": "Template can't be sent",
+        "body": "WhatsApp blocked the template “{template}”. Fix it or choose another."
+      },
+      "template_missing": {
+        "title": "Template not found",
+        "body": "This workspace has no template named “{template}”. Choose another or sync your templates."
+      },
+      "number_disconnected": {
+        "title": "WhatsApp number not connected",
+        "body": "Automations can't send from this number until you reconnect it."
+      },
+      "number_problem": {
+        "title": "Meta reported a problem with this number",
+        "body": "Messages may not be delivered. Open the number to see what Meta says."
+      },
+      "instagram_disconnected": {
+        "title": "Instagram account not connected",
+        "body": "Automations can't answer on this account until you reconnect it."
+      },
+      "ai_not_replying": {
+        "title": "The AI didn't reply",
+        "body": "This happened {events, plural, one {# time} other {# times}}."
+      }
+    },
+    "sequenceTemplate": {
+      "other_language": "The template “{template}” exists, but not in the language this sequence asks for. The message is skipped.",
+      "not_approved": "The template “{template}” is not approved yet. The sequence skips this message until it is."
+    },
+    "clash": {
+      "flow_first": "{keywords, plural, one {# keyword also starts} other {# keywords also start}} an older flow. Only the older one may run.",
+      "flow_blocks_rule": "{keywords, plural, one {# keyword also starts} other {# keywords also start}} a flow. The flow answers first, so this rule may not run.",
+      "both_run": "{keywords, plural, one {# keyword also starts} other {# keywords also start}} another rule. The customer may get both answers."
+    },
+    "reasons": {
+      "token": "Meta no longer accepts the saved access. Reconnect to renew it.",
+      "paused": "WhatsApp paused it after customers reacted badly.",
+      "disabled": "WhatsApp turned it off.",
+      "rejected": "WhatsApp did not approve it.",
+      "permission_missing": "A permission is missing."
+    },
+    "fix": {
+      "open_step": "Open the step",
+      "open_runs": "See the runs",
+      "open_item": "Open it",
+      "change_keyword": "Change the keyword",
+      "open_templates": "Open templates",
+      "reconnect_number": "Open number settings",
+      "reconnect_instagram": "Reconnect Instagram",
+      "open_ai_settings": "Open AI settings",
+      "open_billing": "Open your plan",
+      "add_knowledge": "Add knowledge"
+    },
+    "ai": {
+      "explain": "Explain with Khaga",
+      "working": "Khaga is thinking…",
+      "hint": "Explains up to 5 problems at a time. It sees counts only, never messages or names.",
+      "label": "Khaga’s explanation. It can be wrong.",
+      "open": "Open AI settings",
+      "failed": "Couldn't get an explanation. Try again in a moment."
     }
   }
 }

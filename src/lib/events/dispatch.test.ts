@@ -46,8 +46,10 @@ describe('handleEventDispatchJob', () => {
   });
 
   it('sends nothing while calling is off, nor a recording event while recording is off', async () => {
-    h.row = row('call.recording_ready', { call_id: C, recording_id: E });
-    await handleEventDispatchJob(A, { eventId: E });
+    for (const type of ['call.recording_ready', 'call.transcript_ready'] as const) {
+      h.row = row(type, { call_id: C, recording_id: E });
+      await handleEventDispatchJob(A, { eventId: E });
+    }
     vi.stubEnv('WHATSAPP_CALLING_ENABLED', '');
     h.row = row('call.ended', { call_id: C });
     await handleEventDispatchJob(A, { eventId: E });

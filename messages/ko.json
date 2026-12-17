@@ -6720,7 +6720,8 @@
         "courier_shipping": "택배 배송(Shiprocket)",
         "instagram": "Instagram 메시지",
         "web_chat": "웹사이트 채팅",
-        "web_chat_unbranded": "Bodhinox 브랜드 표시 없는 웹사이트 채팅"
+        "web_chat_unbranded": "Bodhinox 브랜드 표시 없는 웹사이트 채팅",
+        "shop_unbranded": "Bodhinox 브랜드 표시 없는 상점"
       },
       "limits": {
         "seats": "팀원 및 대기 중인 초대",
@@ -8115,7 +8116,9 @@
         "channel_off": "이 채널에서 AI 답장이 꺼져 있음",
         "not_configured": "AI가 아직 설정되지 않음(모델 또는 키 없음)",
         "phone_app_number": "WhatsApp Business 휴대폰 앱에서도 사용하는 번호에서는 AI 답장이 꺼져 있음",
-        "phone_app_reply": "건너뜀: WhatsApp Business 휴대폰 앱에서 이 채팅에 답장했습니다"
+        "phone_app_reply": "건너뜀: WhatsApp Business 휴대폰 앱에서 이 채팅에 답장했습니다",
+        "voice_unreadable": "음성 메시지에 알아들을 수 있는 말이 없어 담당자에게 남겼습니다",
+        "voice_superseded": "음성 메시지에 따로 답하지 않았습니다: 텍스트로 옮겨지기 전에 고객이 다른 메시지를 입력했습니다"
       },
       "unknownReason": "기타({code})",
       "detailTitle": "활동 세부 정보",
@@ -13973,6 +13976,16 @@
         "categories": "More than {limit, number} categories: the Categories section and the catalogue filter show the first {limit, number}.",
         "sitemap_collections": "More than {limit, number} published collections: the sitemap lists the first {limit, number}."
       },
+      "branding": {
+        "title": "Bodhinox 브랜드 표시 제거",
+        "hint": "주문 페이지, 수신 거부 페이지, 브라우저 탭 아이콘에 Bodhinox 대신 내 상점이 표시됩니다.",
+        "label": "구매자에게 Bodhinox 이름 숨기기",
+        "iconHint": "로고가 미디어 라이브러리에 있으면 탭 아이콘으로 사용됩니다. 그렇지 않으면 구매자에게 기본 상점 아이콘이 표시됩니다.",
+        "addressNote": "링크와 발신 이메일 주소에는 계속 저희 웹 주소가 사용됩니다.",
+        "needsPlan": "현재 요금제에는 포함되어 있지 않습니다.",
+        "needsShop": "먼저 위에서 상점 주소를 저장하세요.",
+        "saved": "저장되었습니다"
+      },
       "domain": {
         "title": "내 웹 주소",
         "hint": "shop.yourbrand.com처럼 내가 소유한 주소로 상점을 여세요. 기존 /s/ 주소도 계속 작동합니다.",
@@ -19607,7 +19620,8 @@
       "aiPrices": "AI 가격",
       "tickets": "고객 티켓",
       "whatsapp": "WhatsApp 계정",
-      "shopDomains": "상점 웹 주소"
+      "shopDomains": "상점 웹 주소",
+      "status": "상태 페이지"
     },
     "overview": {
       "intro": "여기서 한 모든 작업은 플랫폼 감사 기록과 해당 워크스페이스의 감사 로그에 기록됩니다.",
@@ -20910,6 +20924,64 @@
         "rate_limited": "요청이 너무 많습니다. 잠시 기다리세요.",
         "failed": "문제가 발생했습니다. 다시 시도하세요."
       }
+    },
+    "status": {
+      "title": "상태 페이지",
+      "intro": "공개 상태 페이지와 앱 상단에서 모두에게 장애를 알립니다. 모든 변경은 플랫폼 감사 기록에 남습니다.",
+      "loadFailed": "장애 목록을 불러오지 못했습니다.",
+      "empty": "아직 장애가 없습니다",
+      "emptyBody": "먼저 초안을 작성하세요. 게시하기 전에는 공개되지 않습니다.",
+      "noSmtp": "이메일이 설정되지 않아 아무도 구독할 수 없고 장애 이메일도 발송되지 않습니다.",
+      "hint": "자동 점검에서 처리가 느린 것이 확인되었습니다. 진행 중인 장애가 없는 동안 상태 페이지에 표시됩니다.",
+      "columns": {
+        "incident": "장애",
+        "phase": "상태",
+        "emails": "마지막 업데이트 이메일",
+        "actions": "작업"
+      },
+      "started": "시작: {start}",
+      "draft": "초안",
+      "emails": "발송 {sent}, 대기 {queued}, 불확실 {unclear}, 실패 {failed}, 건너뜀 {skipped}",
+      "noEmails": "이메일 없음",
+      "newTitle": "새 장애",
+      "editTitle": "초안 편집",
+      "newHelp": "쉬운 말로 쓰세요. 고객이나 내부 시스템 이름은 쓰지 마세요. 누구나 읽을 수 있습니다.",
+      "fields": {
+        "title": "제목",
+        "components": "영향받는 기능",
+        "impact": "심각도",
+        "startedAt": "시작 시각",
+        "body": "메시지",
+        "phase": "상태"
+      },
+      "startedHelp": "현지 시각입니다. 최대 7일 전까지 가능합니다.",
+      "bodyHelp": "일반 텍스트이며 입력한 그대로 표시됩니다. 번역되지 않습니다.",
+      "saveDraft": "초안 저장",
+      "draftSaved": "초안을 저장했습니다.",
+      "edit": "편집",
+      "discard": "삭제",
+      "discarded": "초안을 삭제했습니다.",
+      "cancel": "취소",
+      "publish": "게시",
+      "published": "장애를 게시했습니다.",
+      "publishTitle": "이 장애를 게시할까요?",
+      "publishBody": "공개 상태 페이지와 모든 워크스페이스 상단에 표시됩니다. 게시한 뒤에는 편집할 수 없고 업데이트만 올릴 수 있습니다.",
+      "saveFirst": "먼저 편집 내용을 저장하거나 취소하세요.",
+      "postUpdate": "업데이트 올리기",
+      "post": "올리기",
+      "updatePosted": "업데이트를 올렸습니다.",
+      "resolveHelp": "장애를 종료합니다. 다시 열 수 없습니다.",
+      "notify": "{count, plural, other {구독자 #명에게 이메일 보내기}}",
+      "notifyWarning": "{count, plural, other {#명이 이 메시지를 이메일로 받습니다. 취소할 수 없습니다.}}",
+      "errors": {
+        "invalid": "입력란을 확인한 뒤 다시 시도하세요.",
+        "invalid_incident": "제목, 메시지, 시작 시각을 확인한 뒤 다시 시도하세요.",
+        "unknown_incident": "해당 장애가 더 이상 없습니다.",
+        "incident_not_draft": "이미 게시된 장애입니다. 페이지를 새로 고치세요.",
+        "incident_not_open": "이미 해결된 장애입니다. 페이지를 새로 고치세요.",
+        "stale_version": "그 사이 다른 사람이 이 장애를 변경했습니다. 페이지를 새로 고치세요.",
+        "failed": "문제가 발생했습니다. 다시 시도하세요."
+      }
     }
   },
   "Marketing": {
@@ -20922,7 +20994,8 @@
       "terms": "약관",
       "contact": "문의",
       "dataDeletion": "데이터 삭제",
-      "acceptableUse": "허용되는 사용"
+      "acceptableUse": "허용되는 사용",
+      "status": "서비스 상태"
     },
     "landing": {
       "headline": "모든 고객 대화를 한곳에서",
@@ -22909,6 +22982,11 @@
         "name": "{role, select, sales {영업} support {지원} bookings {예약} orders {주문} other {일반}} 도우미",
         "instructions": "{goal}\n\n지식 베이스를 바탕으로 짧고 친절하게 답하세요. 가격, 날짜, 정책을 지어내지 마세요. 확실하지 않으면 팀원에게 넘기세요."
       },
+      "voiceNotes": {
+        "label": "음성 메시지에 답변",
+        "hint": "음성 메시지를 먼저 텍스트로 옮긴 뒤 문자 메시지로 답변합니다.",
+        "transcriptsOff": "아직 음성 메시지를 텍스트로 옮기지 않습니다. 어시스턴트 기능에서 ‘음성 메시지를 텍스트로’를 켜세요."
+      },
       "igQuickReplies": {
         "legend": "Instagram 빠른 답장",
         "hint": "Instagram에서 AI 답변마다 아래에 버튼을 3개까지 표시합니다. 고객이 버튼을 누르면 AI가 고객의 메시지로 읽습니다.",
@@ -24271,7 +24349,13 @@
     "label": "Bodhinox 공지",
     "learnMore": "자세히 보기",
     "newTab": "(새 탭에서 열림)",
-    "dismiss": "공지 닫기"
+    "dismiss": "공지 닫기",
+    "incident": {
+      "degraded": "일부 기능이 느립니다",
+      "partial_outage": "일부 기능이 작동하지 않습니다",
+      "major_outage": "심각한 장애가 앱에 영향을 주고 있습니다",
+      "link": "상태 페이지 보기"
+    }
   },
   "AiUsage": {
     "title": "이번 달 사용량",
@@ -25297,6 +25381,8 @@
         "noticeText": "안내 문구",
         "noticeTextRequired": "안내 문구를 입력하세요.",
         "noticeDefault": "더 나은 서비스를 위해 이 통화는 녹음됩니다.",
+        "transcripts": "녹음된 통화를 텍스트로 변환",
+        "transcriptsHint": "오디오가 AI 제공업체로 전송되고 통화 아래에 텍스트가 표시됩니다. 20분이 넘는 통화는 변환되지 않습니다. AI 크레딧을 사용합니다.",
         "partialNote": "통화 중에 탭을 닫으면 그때까지 녹음된 부분만 보관됩니다. 보류 중에는 녹음되지 않습니다.",
         "save": "저장",
         "saved": "통화 녹음 설정이 저장되었습니다",
@@ -25306,6 +25392,26 @@
           "all": "모든 통화 녹음",
           "ask": "상담원이 선택"
         }
+      }
+    },
+    "transcript": {
+      "transcribe": "텍스트로 변환",
+      "pending": "통화를 텍스트로 변환하는 중…",
+      "show": "변환된 텍스트 보기",
+      "hide": "변환된 텍스트 숨기기",
+      "empty": "말소리를 찾지 못했습니다",
+      "tryAgain": "다시 시도",
+      "loadFailed": "변환된 텍스트를 불러올 수 없습니다.",
+      "requestFailed": "텍스트 변환을 시작할 수 없습니다.",
+      "limit": "이 통화는 시도 횟수를 초과했습니다.",
+      "notAvailable": "통화 텍스트 변환이 꺼져 있습니다.",
+      "reasons": {
+        "tooLong": "통화가 너무 길어서 변환할 수 없습니다. 최대 20분까지 가능합니다.",
+        "tooLarge": "녹음이 너무 커서 변환할 수 없습니다.",
+        "unsupported": "변환할 수 없는 녹음 형식입니다.",
+        "missing": "녹음을 더 이상 사용할 수 없습니다.",
+        "quota": "이번 달 AI 한도에 도달했습니다.",
+        "other": "통화를 텍스트로 변환하지 못했습니다."
       }
     },
     "outbound": {
@@ -26000,6 +26106,229 @@
       "message_too_long": "{max}자 이하로 입력하세요.",
       "message_content": "'{{'name'}}' 같은 자리표시자와 특수 문자를 제거하세요.",
       "person_missing": "담당자를 선택하세요."
+    }
+  },
+  "StatusPage": {
+    "title": "서비스 상태",
+    "overall": {
+      "operational": "알려진 문제가 없습니다",
+      "degraded": "일부 기능이 느립니다",
+      "partial_outage": "일부 기능이 작동하지 않습니다",
+      "major_outage": "심각한 장애"
+    },
+    "states": {
+      "operational": "정상",
+      "degraded": "느림",
+      "partial_outage": "일부 중단",
+      "major_outage": "중단"
+    },
+    "phases": {
+      "investigating": "조사 중",
+      "identified": "원인 확인",
+      "monitoring": "조치 후 확인 중",
+      "resolved": "해결됨"
+    },
+    "components": {
+      "app": "앱 및 로그인",
+      "whatsapp": "WhatsApp 메시지",
+      "instagram": "Instagram 메시지",
+      "web_chat": "웹사이트 채팅",
+      "automations": "자동화 및 AI",
+      "shop": "온라인 쇼핑몰",
+      "api": "API 및 웹훅"
+    },
+    "hint": "자동 점검에서 처리 속도가 느린 것이 확인되었습니다. 확인하고 있습니다.",
+    "stale": "지금 이 페이지를 새로 고치지 못했습니다. 마지막으로 확인된 상태입니다.",
+    "unavailable": "지금 상태를 읽을 수 없습니다. 일부 기능이 중단되었을 수 있습니다.",
+    "openTitle": "현재 진행 중",
+    "componentsTitle": "서비스 구성",
+    "historyHelp": "최근 90일이며 오래된 날부터 표시됩니다. 색이 있는 날은 여기에 장애가 게시된 날입니다. 측정된 가동 시간이 아닙니다.",
+    "historyDays": "{count, plural, =0 {90일 동안 게시된 장애 없음} other {90일 중 장애가 있었던 날 #일}}",
+    "noIncident": "게시된 장애 없음",
+    "pastTitle": "지난 장애",
+    "noPast": "최근 90일 동안 장애가 없었습니다.",
+    "since": "{start}부터",
+    "period": "{start} ~ {end}",
+    "subscribe": {
+      "title": "장애 이메일 받기",
+      "help": "장애가 시작되거나 바뀌거나 끝나면 이메일을 보내 드립니다. 언제든지 그만 받을 수 있습니다.",
+      "email": "이메일 주소",
+      "button": "구독",
+      "done": "받은 편지함을 확인하세요. 아직 구독하지 않은 주소라면 확인 링크를 보냈습니다.",
+      "invalid": "올바른 이메일 주소를 입력하세요.",
+      "tooMany": "요청이 너무 많습니다. 나중에 다시 시도하세요.",
+      "error": "문제가 발생했습니다. 다시 시도하세요."
+    },
+    "confirm": {
+      "title": "구독 확인",
+      "help": "버튼을 누르면 장애가 있을 때 이메일을 받습니다.",
+      "button": "확인",
+      "done": "완료되었습니다. 장애가 있으면 이메일을 보내 드립니다.",
+      "invalid": "만료되었거나 올바르지 않은 링크입니다. 상태 페이지에서 다시 구독하세요.",
+      "error": "문제가 발생했습니다. 다시 시도하세요."
+    },
+    "unsubscribe": {
+      "title": "장애 이메일 그만 받기",
+      "help": "버튼을 누르면 상태 페이지 목록에서 주소를 삭제합니다.",
+      "button": "구독 취소",
+      "done": "완료되었습니다. 더 이상 장애 이메일을 받지 않습니다.",
+      "invalid": "올바르지 않은 링크입니다.",
+      "error": "문제가 발생했습니다. 다시 시도하세요."
+    }
+  },
+  "StatusEmails": {
+    "confirmSubject": "Bodhinox Connect 상태 이메일 구독 확인",
+    "confirmIntro": "Bodhinox Connect에 장애가 있을 때 이 주소로 이메일을 보내 달라는 요청을 받았습니다.",
+    "confirmLink": "확인하려면 48시간 안에 이 링크를 열고 버튼을 누르세요: {link}",
+    "confirmIgnore": "직접 요청하지 않았다면 이 이메일을 무시하세요. 장애 이메일은 발송되지 않습니다.",
+    "incidentSubject": "Bodhinox Connect 상태: {phase}: {title}",
+    "phase": "상태: {phase}",
+    "impact": "영향: {impact}",
+    "components": "영향받는 기능: {components}",
+    "seeStatus": "상태 페이지 보기: {link}",
+    "unsubscribe": "이 이메일 그만 받기: {link}"
+  },
+  "AutomationHealth": {
+    "title": "자동화 상태",
+    "open": "상태",
+    "checkedAt": "{time}에 확인했어요. 최근 7일 기준이에요.",
+    "checkAgain": "다시 확인",
+    "checking": "확인 중…",
+    "stillChecking": "아직 확인하고 있어요. 몇 분 뒤에 이 페이지를 다시 여세요.",
+    "checkFailed": "확인을 시작하지 못했어요. 잠시 후 다시 시도하세요.",
+    "incomplete": "일부를 확인하지 못했어요. 빠진 항목: {checks}.",
+    "truncated": "가장 중요한 문제만 보여요. 먼저 해결한 다음 다시 확인하세요.",
+    "step": "단계: {step}",
+    "related": "관련 항목: {names}",
+    "lastFailed": "마지막 실패: {time}",
+    "reasonCode": "사유 코드: {code}",
+    "whyFailing": "왜 실패하나요?",
+    "sheetNote": "최근 7일과 현재 사용 중인 버전 기준이에요. 저장하지 않은 변경은 포함되지 않아요. 실패는 켜져 있을 때만 세고, 플로우는 현재 버전을 게시한 뒤의 실패만 세요.",
+    "notChecked": {
+      "title": "아직 확인하지 않았어요",
+      "body": "사용 중인 자동화가 있으면 하루에 한 번 확인해요. 지금 시작할 수도 있어요."
+    },
+    "empty": {
+      "title": "문제가 없어요",
+      "itemTitle": "여기에는 문제가 없어요",
+      "body": "마지막 확인에서 고칠 것이 없었어요."
+    },
+    "severity": {
+      "critical": "지금 해결",
+      "warning": "확인 필요",
+      "info": "참고"
+    },
+    "kinds": {
+      "flow": "이름 없는 플로우",
+      "automation": "이름 없는 규칙",
+      "sequence": "이름 없는 시퀀스",
+      "number": "WhatsApp 번호",
+      "instagram": "Instagram 계정",
+      "ai": "Khaga"
+    },
+    "signals": {
+      "flow_failures": "실패한 플로우",
+      "rule_failures": "실패한 규칙과 시퀀스",
+      "stuck": "멈춘 실행",
+      "drop_off": "고객이 멈추는 단계",
+      "publish_checks": "설정 문제",
+      "keyword_clash": "중복된 키워드",
+      "templates": "템플릿",
+      "numbers": "연결된 계정",
+      "ai_skips": "AI 답장"
+    },
+    "rules": {
+      "flow_step_failing": {
+        "title": "오류로 실행이 중단돼요",
+        "body": "실행 {failed, plural, other {#건}}이 실패했어요. 시작된 실행: {started, number}건."
+      },
+      "rule_step_failing": {
+        "title": "규칙 실행이 실패해요",
+        "body": "실행 {failed, plural, other {#건}}이 실패했어요. 시작된 실행: {started, number}건."
+      },
+      "sequence_failing": {
+        "title": "시퀀스 메시지가 전송되지 않아요",
+        "body": "메시지 {failed, plural, other {#개}}를 보내지 못했어요."
+      },
+      "flow_runs_stuck": {
+        "title": "실행이 멈춰 있어요",
+        "body": "실행 {stuck, plural, other {#건}}이 플로우에 정해진 시간보다 오래 기다리고 있어요."
+      },
+      "rule_runs_stuck": {
+        "title": "대기 중인 실행이 이어지지 않았어요",
+        "body": "실행 {stuck, plural, other {#건}}이 한 시간 넘게 늦어졌어요."
+      },
+      "step_drop_off": {
+        "title": "고객이 이 단계에서 멈춰요",
+        "body": "이 단계에 온 고객의 {percent, number}%가 답하지 않았어요({entered, number}명 중 {timed_out, number}명)."
+      },
+      "publish_check_failed": {
+        "title": "설정 문제가 있는 채로 사용 중이에요",
+        "body": "문제 {problems, plural, other {#개}} 때문에 지금은 새로 사용 설정할 수 없어요. 열어서 고칠 부분을 확인하세요."
+      },
+      "keyword_clash": {
+        "title": "키워드가 겹쳐요"
+      },
+      "template_unsendable": {
+        "title": "템플릿을 보낼 수 없어요",
+        "body": "WhatsApp이 ‘{template}’ 템플릿을 막았어요. 수정하거나 다른 템플릿을 선택하세요."
+      },
+      "template_missing": {
+        "title": "템플릿을 찾을 수 없어요",
+        "body": "이 워크스페이스에 ‘{template}’ 템플릿이 없어요. 다른 템플릿을 선택하거나 템플릿을 동기화하세요."
+      },
+      "number_disconnected": {
+        "title": "WhatsApp 번호가 연결되지 않았어요",
+        "body": "다시 연결할 때까지 이 번호로는 자동화가 메시지를 보낼 수 없어요."
+      },
+      "number_problem": {
+        "title": "Meta가 이 번호에 문제가 있다고 알렸어요",
+        "body": "메시지가 전달되지 않을 수 있어요. 번호를 열어 Meta의 안내를 확인하세요."
+      },
+      "instagram_disconnected": {
+        "title": "Instagram 계정이 연결되지 않았어요",
+        "body": "다시 연결할 때까지 이 계정에서는 자동화가 답할 수 없어요."
+      },
+      "ai_not_replying": {
+        "title": "AI가 답하지 않았어요",
+        "body": "{events, plural, other {#번}} 발생했어요."
+      }
+    },
+    "sequenceTemplate": {
+      "other_language": "‘{template}’ 템플릿이 있지만 이 시퀀스가 요청하는 언어로는 없어요. 이 메시지는 건너뛰어요.",
+      "not_approved": "‘{template}’ 템플릿이 아직 승인되지 않았어요. 승인될 때까지 시퀀스가 이 메시지를 건너뛰어요."
+    },
+    "clash": {
+      "flow_first": "키워드 {keywords, plural, other {#개}}가 더 오래된 플로우에도 있어요. 오래된 플로우만 실행될 수 있어요.",
+      "flow_blocks_rule": "키워드 {keywords, plural, other {#개}}가 플로우에도 있어요. 플로우가 먼저 답하므로 이 규칙은 실행되지 않을 수 있어요.",
+      "both_run": "키워드 {keywords, plural, other {#개}}가 다른 규칙에도 있어요. 고객이 두 답을 모두 받을 수 있어요."
+    },
+    "reasons": {
+      "token": "Meta가 저장된 접근 권한을 더 이상 받지 않아요. 다시 연결해 갱신하세요.",
+      "paused": "고객 반응이 좋지 않아 WhatsApp이 일시 중지했어요.",
+      "disabled": "WhatsApp이 사용을 중지했어요.",
+      "rejected": "WhatsApp이 승인하지 않았어요.",
+      "permission_missing": "권한이 하나 빠져 있어요."
+    },
+    "fix": {
+      "open_step": "단계 열기",
+      "open_runs": "실행 보기",
+      "open_item": "열기",
+      "change_keyword": "키워드 바꾸기",
+      "open_templates": "템플릿 열기",
+      "reconnect_number": "번호 설정 열기",
+      "reconnect_instagram": "Instagram 다시 연결",
+      "open_ai_settings": "AI 설정 열기",
+      "open_billing": "요금제 열기",
+      "add_knowledge": "지식 추가"
+    },
+    "ai": {
+      "explain": "Khaga에게 설명 듣기",
+      "working": "Khaga가 생각하고 있어요…",
+      "hint": "한 번에 최대 5개 문제를 설명해요. 숫자만 보고 메시지나 이름은 보지 않아요.",
+      "label": "Khaga의 설명이에요. 틀릴 수 있어요.",
+      "open": "AI 설정 열기",
+      "failed": "설명을 받지 못했어요. 잠시 후 다시 시도하세요."
     }
   }
 }

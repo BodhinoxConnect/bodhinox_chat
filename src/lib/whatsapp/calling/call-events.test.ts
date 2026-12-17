@@ -21,7 +21,7 @@ describe('callWebhookData', () => {
     }
   });
 
-  it('sends exactly the listed fields of a permission and of a recording', () => {
+  it('sends exactly the listed fields of a permission, of a recording and of a transcript', () => {
     expect(callWebhookData(event('call.permission_updated', {
       ...secrets, permission_id: 'p', number_id: 'n', status: 'granted', is_permanent: false, expires_at: '2026-12-23T10:00:00+00:00', source: 'user_action',
     }))).toEqual({
@@ -33,6 +33,8 @@ describe('callWebhookData', () => {
       expect(callWebhookData(event('call.permission_updated', { permission_id: 'p', status, source: 'user_action' }))).toMatchObject({ status, source: null });
     expect(callWebhookData(event('call.recording_ready', { ...secrets, call_id: 'c', recording_id: 'r', duration_seconds: 9, partial: true })))
       .toEqual({ call_id: 'c', recording_id: 'r', contact_id: id, duration_seconds: 9, partial: true, occurred_at: '2026-12-16T10:00:00.000Z' });
+    expect(callWebhookData(event('call.transcript_ready', { ...secrets, text: 'what was said', call_id: 'c', recording_id: 'r', duration_seconds: 9, language: 'en' })))
+      .toEqual({ call_id: 'c', recording_id: 'r', contact_id: id, duration_seconds: 9, language: 'en', occurred_at: '2026-12-16T10:00:00.000Z' });
   });
 
   it('is nothing when the event does not name its call or permission', () => {
@@ -41,11 +43,11 @@ describe('callWebhookData', () => {
 });
 
 describe('callEventAllowed', () => {
-  it('follows the calling switch, and for a recording the recording switch too', () => {
+  it('follows the calling switch, and for a recording or its transcript the recording switch too', () => {
     const calling = { WHATSAPP_CALLING_ENABLED: 'true' }, recording = { WHATSAPP_CALL_RECORDING_ENABLED: 'true' };
     for (const type of CALL_EVENT_TYPES) {
       expect(callEventAllowed(type, recording)).toBe(false);
-      expect(callEventAllowed(type, calling)).toBe(type !== 'call.recording_ready');
+      expect(callEventAllowed(type, calling)).toBe(type !== 'call.recording_ready' && type !== 'call.transcript_ready');
       expect(callEventAllowed(type, { ...calling, ...recording })).toBe(true);
     }
   });

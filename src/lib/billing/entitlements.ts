@@ -167,6 +167,7 @@ const FEATURE_NAMES: Record<Feature, string> = {
   audit_log: 'Audit log',
   web_chat: 'Website chat',
   web_chat_unbranded: 'Website chat without Bodhinox branding',
+  shop_unbranded: 'Shop pages without Bodhinox branding',
 };
 const LIMIT_NAMES: Record<LimitKey, string> = {
   seats: 'team members',

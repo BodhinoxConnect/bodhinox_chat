@@ -23,6 +23,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import type { ShopSiteView } from "@/lib/commerce/shop-site";
 import { ShopAccessCard } from "./shop-access-card";
+import { ShopBrandingCard } from "./shop-branding-card";
 import { ShopDomainCard } from "./shop-domain-card";
 import { RedirectsCard } from "./redirects-card";
 import { encodeQr, qrSvgPath } from "@/lib/qr/encode";
@@ -254,6 +255,9 @@ export function StoreSitePanel() {
       </Card>
 
       <ShopAccessCard canEdit={canEdit} />
+
+      {view.branding && <ShopBrandingCard branding={view.branding} shopSaved={view.site.saved} canEdit={canEdit}
+        onSaved={(branding) => setView((now) => now && { ...now, branding })} />}
 
       <RedirectsCard canEdit={canEdit} />
 

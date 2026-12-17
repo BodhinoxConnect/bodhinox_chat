@@ -60,6 +60,8 @@ vi.mock('./generate', () => ({ generateReply: h.generateReply }))
 vi.mock('./customer-context', () => ({ loadCustomerContext: h.loadCustomerContext }))
 // No ai_agents rows: the legacy single agent answers (auto-reply-agent.test.ts covers agent selection).
 vi.mock('./agents', async (importOriginal) => ({ ...(await importOriginal<typeof import('./agents')>()), pickAgent: async () => ({ kind: 'legacy' as const }) }))
+const voice = vi.hoisted(() => ({ newest: vi.fn<(account: string, conversation: string, newerThan: string | null) => Promise<string | null>>(async () => null) }))
+vi.mock('./voice-transcripts', () => ({ newestVoiceForAi: voice.newest }))
 vi.mock('./reply-events', () => ({ recordReplyEvent: h.recordReplyEvent, recordDailySkip: h.recordDailySkip }))
 // v1.1-c: the switch is read for real (vi.stubEnv); only the per-chat pause read is a mock.
 vi.mock('./phone-app', async (importOriginal) => ({ ...(await importOriginal<typeof import('./phone-app')>()), phoneAppReplyPaused: h.phoneAppReplyPaused }))
@@ -1292,5 +1294,40 @@ describe('dispatchInboundToAiReply — AI on phone-app numbers (v1.1-c, switch o
     expect(h.engineSendText).toHaveBeenCalledTimes(1)
     expect(h.state.updatePayload).toBeNull()
     expect(recorded()).toMatchObject({ outcome: 'skipped', reason })
+  })
+})
+
+describe('voice notes handed to the AI (v1.5-b)', () => {
+  const VOICE = { ...ARGS, inboundMessageId: 'wamid.voice' }
+  beforeEach(() => { voice.newest.mockReset().mockResolvedValue(null); h.buildConversationContext.mockClear(); h.engineSendText.mockClear(); vi.stubEnv('AI_VOICE_REPLIES_ENABLED', 'true') })
+  afterEach(() => { vi.unstubAllEnvs() })
+
+  it('answers the note with the voice notes in the history', async () => {
+    voice.newest.mockResolvedValue('wamid.voice')
+    await dispatchInboundToAiReply(VOICE)
+    expect(voice.newest).toHaveBeenCalledWith('acct-1', 'conv-1', 'wamid.inbound-1')
+    expect(h.engineSendText).toHaveBeenCalledOnce()
+    expect(h.buildConversationContext.mock.calls[0].slice(1)).toEqual(['conv-1', undefined, { voiceAccountId: 'acct-1', claimedOnly: true }])
+  })
+  it('a newer one replaces an earlier text, and without one the text is answered as before', async () => {
+    voice.newest.mockResolvedValueOnce('wamid.voice')
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.engineSendText).not.toHaveBeenCalled()
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.engineSendText).toHaveBeenCalledOnce()
+    // The legacy single agent has no voice switch, so its history stays as it was.
+    expect(h.buildConversationContext.mock.calls[0]).toHaveLength(2)
+  })
+  it('sends nothing when the lookup fails', async () => {
+    voice.newest.mockRejectedValue(new Error('db'))
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.engineSendText).not.toHaveBeenCalled()
+  })
+  it('never looks for them while the switch is off', async () => {
+    vi.stubEnv('AI_VOICE_REPLIES_ENABLED', '')
+    await dispatchInboundToAiReply(ARGS)
+    expect(voice.newest).not.toHaveBeenCalled()
+    expect(h.engineSendText).toHaveBeenCalledOnce()
+    expect(h.buildConversationContext.mock.calls[0]).toHaveLength(2)
   })
 })

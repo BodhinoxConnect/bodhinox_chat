@@ -8,8 +8,9 @@ import { conversationVisible } from '@/lib/inbox/visibility-sql';
 import type { AssistMember } from '../assist/assist';
 import { aiDeploymentEnabled } from '../gate';
 import { readAiSettings } from '../settings';
+import { voiceRepliesEnabled } from '../voice-flag';
 import { voiceTranscriptsEnabled } from './flag';
-import { STALE_PENDING_MINUTES } from './job-contract';
+import { STALE_PENDING_MINUTES, VOICE_FOLLOWUP_JOB, voiceFollowUpKey } from './job-contract';
 import { transcribeConfigured } from './runtime';
 
 export type TranscriptStatus = 'pending' | 'ready' | 'empty' | 'failed';
@@ -66,14 +67,23 @@ export type TranscriptOutcome =
   | { status: 'failed'; errorCode: string }
   | { status: 'ready' | 'empty'; text: string; language: string | null; provider: string; model: string; durationSeconds: number | null };
 
-/** Stores the result of request `request` while the row still waits for it; false when it no longer does. */
+/**
+ * Stores the result of request `request` while the row still waits for it; false when it no longer does. A waiting voice
+ * follow-up (v1.5-b) then runs at once, whatever the result.
+ */
 export async function finishTranscript(accountId: string, messageId: string, request: number, outcome: TranscriptOutcome): Promise<boolean> {
   const ok = outcome.status === 'failed' ? null : outcome;
   const language = ok?.language && /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(ok.language) ? ok.language : null;
-  const updated = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$executeRaw`
+  const updated = await withTenant({ accountId, role: 'owner' }, async (tx) => {
+    const rows = await tx.$executeRaw`
     UPDATE message_transcripts SET status=${outcome.status}, text=${ok?.status === 'ready' ? ok.text : null}, language=${language},
       error_code=${outcome.status === 'failed' ? outcome.errorCode : null}, provider=${ok?.provider ?? null}, model=${ok?.model ?? null},
       duration_seconds=${ok?.durationSeconds ?? null}::int, updated_at=now()
-    WHERE account_id=${accountId}::uuid AND message_id=${messageId}::uuid AND status='pending' AND requests=${request}::int`, getWorkerPrisma());
+    WHERE account_id=${accountId}::uuid AND message_id=${messageId}::uuid AND status='pending' AND requests=${request}::int`;
+    if (rows > 0 && voiceRepliesEnabled()) await tx.$executeRaw`UPDATE jobs SET run_at=now(), updated_at=now()
+      WHERE tenant_id=${accountId}::uuid AND dedupe_key=${voiceFollowUpKey(messageId)} AND type=${VOICE_FOLLOWUP_JOB}
+        AND status='pending' AND attempts=0 AND run_at > now()`;
+    return rows;
+  }, getWorkerPrisma());
   return updated > 0;
 }
