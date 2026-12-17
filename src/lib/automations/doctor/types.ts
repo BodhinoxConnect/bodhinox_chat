@@ -39,6 +39,8 @@ export interface HealthFinding {
   /** A template name. */
   label?: string | null;
   facts: Record<string, number>;
+  /** When it last failed (ISO), so a problem fixed since can be told from one that goes on. */
+  last_at?: string;
   /** The other items involved, at most MAX_RELATED. */
   related?: RelatedItem[];
 }

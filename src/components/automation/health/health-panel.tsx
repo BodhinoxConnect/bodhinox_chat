@@ -46,6 +46,7 @@ export function HealthFindings({ state, item, explaining, onExplain }: {
   const tr = useFindingTranslators();
   const t = useTranslations('AutomationHealth');
   const tAi = useTranslations('AiFallback');
+  const { formatDate } = useWorkspaceTime();
   const { run, ai } = state;
   if (!run) return <EmptyState icon={HeartPulse} title={t('notChecked.title')} body={t('notChecked.body')} />;
   const findings = item ? run.findings.filter((finding) => matchesItem(finding, item)) : run.findings;
@@ -89,6 +90,7 @@ export function HealthFindings({ state, item, explaining, onExplain }: {
                           <p className="text-muted-foreground">{text.body}</p>
                           {text.step && <p className="text-muted-foreground">{t('step', { step: text.step })}</p>}
                           {text.reason && <p className="text-muted-foreground">{text.reason}</p>}
+                          {finding.last_at && <p className="text-muted-foreground">{t('lastFailed', { time: formatDate(finding.last_at, 'datetime') })}</p>}
                           {text.related && <p className="text-muted-foreground">{text.related}</p>}
                           {explanation && (
                             <div data-testid="health-explanation" className="mt-2 space-y-1 rounded-lg bg-muted p-3">

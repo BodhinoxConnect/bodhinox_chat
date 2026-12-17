@@ -26002,9 +26002,10 @@
     "truncated": "Only the most important problems are shown. Fix these, then check again.",
     "step": "Step: {step}",
     "related": "Also involves: {names}",
+    "lastFailed": "Last failure: {time}",
     "reasonCode": "Reason code: {code}",
     "whyFailing": "Why is this failing?",
-    "sheetNote": "Covers the last 7 days and the live version, not unsaved edits.",
+    "sheetNote": "Covers the last 7 days and the live version, not unsaved edits. Failures count only while it is on, and for a flow only since its live version was published.",
     "notChecked": {
       "title": "Not checked yet",
       "body": "A check runs once a day while something is live. You can also start one now."
@@ -26094,6 +26095,10 @@
         "title": "The AI didn't reply",
         "body": "This happened {events, plural, one {# time} other {# times}}."
       }
+    },
+    "sequenceTemplate": {
+      "other_language": "The template “{template}” exists, but not in the language this sequence asks for. The message is skipped.",
+      "not_approved": "The template “{template}” is not approved yet. The sequence skips this message until it is."
     },
     "clash": {
       "flow_first": "{keywords, plural, one {# keyword also starts} other {# keywords also start}} an older flow. Only the older one may run.",

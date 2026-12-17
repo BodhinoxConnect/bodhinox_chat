@@ -51,13 +51,16 @@ const step = (key: string | null, type: string | null) => ({
   key: key && NODE_KEY.test(key) ? key : null, type: type === null ? null : safeReason(type),
 });
 
+const later = (a?: Date, b?: Date): Date | undefined => (a && b ? (a > b ? a : b) : a ?? b);
+const lastAt = (row: { lastAt?: Date }) => (row.lastAt ? { last_at: row.lastAt.toISOString() } : {});
+
 /** Adds up rows that fold to the same key (two free-text reasons both become 'other'). */
-function folded<T extends { count: number }>(rows: readonly T[], keyOf: (row: T) => string): T[] {
+function folded<T extends { count: number; lastAt?: Date }>(rows: readonly T[], keyOf: (row: T) => string): T[] {
   const merged = new Map<string, T>();
   for (const row of rows) {
     const key = keyOf(row);
     const seen = merged.get(key);
-    merged.set(key, seen ? { ...seen, count: seen.count + row.count } : { ...row });
+    merged.set(key, seen ? { ...seen, count: seen.count + row.count, lastAt: later(seen.lastAt, row.lastAt) } : { ...row });
   }
   return [...merged.values()];
 }
@@ -70,7 +73,7 @@ function failureSeverity(failed: number, started: number): HealthSeverity | null
 
 // ---- S1 and S2: failed runs and steps ----
 
-export interface FlowFailureRow { flow: ItemRef; nodeKey: string | null; nodeType: string | null; reason: string | null; count: number; started: number }
+export interface FlowFailureRow { flow: ItemRef; nodeKey: string | null; nodeType: string | null; reason: string | null; count: number; started: number; lastAt?: Date }
 
 export function flowFailures(rows: readonly FlowFailureRow[]): HealthFinding[] {
   const safe = rows.map((row) => ({ ...row, reason: safeReason(row.reason) }));
@@ -78,31 +81,31 @@ export function flowFailures(rows: readonly FlowFailureRow[]): HealthFinding[] {
     const severity = failureSeverity(row.count, row.started);
     return severity ? [build({
       rule: 'flow_step_failing', severity, fix: 'open_runs', item: item('flow', row.flow), step: step(row.nodeKey, row.nodeType),
-      reason: row.reason, facts: { failed: row.count, started: row.started },
+      reason: row.reason, facts: { failed: row.count, started: row.started }, ...lastAt(row),
     })] : [];
   });
 }
 
-export interface RuleFailureRow { rule: ItemRef; stepType: string | null; count: number; started: number }
+export interface RuleFailureRow { rule: ItemRef; stepType: string | null; count: number; started: number; lastAt?: Date }
 
 export function ruleFailures(rows: readonly RuleFailureRow[]): HealthFinding[] {
   return rows.flatMap((row) => {
     const severity = failureSeverity(row.count, row.started);
     return severity ? [build({
       rule: 'rule_step_failing', severity, fix: 'open_runs', item: item('automation', row.rule), step: step(null, row.stepType),
-      facts: { failed: row.count, started: row.started },
+      facts: { failed: row.count, started: row.started }, ...lastAt(row),
     })] : [];
   });
 }
 
-export interface SequenceFailureRow { sequence: ItemRef; reason: string | null; count: number }
+export interface SequenceFailureRow { sequence: ItemRef; reason: string | null; count: number; lastAt?: Date }
 
 export function sequenceFailures(rows: readonly SequenceFailureRow[]): HealthFinding[] {
   const safe = rows.map((row) => ({ ...row, reason: safeReason(row.reason) }));
   return folded(safe, (row) => JSON.stringify([row.sequence.id, row.reason])).flatMap((row) => {
     const severity = failureSeverity(row.count, 0);
     return severity ? [build({
-      rule: 'sequence_failing', severity, fix: 'open_item', item: item('sequence', row.sequence), reason: row.reason, facts: { failed: row.count },
+      rule: 'sequence_failing', severity, fix: 'open_item', item: item('sequence', row.sequence), reason: row.reason, facts: { failed: row.count }, ...lastAt(row),
     })] : [];
   });
 }
@@ -174,18 +177,23 @@ export interface KeywordItem {
   /** The one number a flow runs on; null: every number. A rule always runs on every number. */
   numberId: string | null;
   createdAt: Date;
-  triggers: { match_type?: unknown; keywords?: unknown }[];
+  triggers: { match_type?: unknown; keywords?: unknown; case_sensitive?: unknown }[];
 }
 
 const NOT_COMPARED = new Set<unknown>(['intent', 'regex', 'not_contains']);
 
-function keywordsOf(entry: KeywordItem): Set<string> {
-  const out = new Set<string>();
+/** Each keyword in lower case, with the exact spellings it answers, or null when any spelling will do. */
+function keywordsOf(entry: KeywordItem): Map<string, Set<string> | null> {
+  const out = new Map<string, Set<string> | null>();
   for (const trigger of entry.triggers) {
     if (NOT_COMPARED.has(trigger.match_type) || !Array.isArray(trigger.keywords)) continue;
     for (const raw of trigger.keywords) {
-      const keyword = typeof raw === 'string' ? raw.trim().normalize('NFC').toLowerCase() : '';
-      if (keyword) out.add(keyword);
+      const spelling = typeof raw === 'string' ? raw.trim().normalize('NFC') : '';
+      if (!spelling) continue;
+      const keyword = spelling.toLowerCase();
+      const spellings = out.get(keyword);
+      if (!trigger.case_sensitive || spellings === null) out.set(keyword, null);
+      else out.set(keyword, new Set([...(spellings ?? []), spelling]));
     }
   }
   return out;
@@ -198,7 +206,7 @@ function keywordsOf(entry: KeywordItem): Set<string> {
 export function keywordClashes(items: readonly KeywordItem[]): HealthFinding[] {
   const sorted = [...items].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id));
   const channels = new Map(sorted.map((entry) => [entry, scopeChannels(entry.scope as FlowChannelScope | null)]));
-  const holders = new Map<string, KeywordItem[]>();
+  const holders = new Map<string, { other: KeywordItem; spellings: Set<string> | null }[]>();
   const found = new Map<string, { entry: KeywordItem; reason: string; keywords: Set<string>; others: Set<KeywordItem> }>();
   const note = (entry: KeywordItem, reason: string, keyword: string, other: KeywordItem) => {
     const key = `${entry.kind}:${entry.id}:${reason}`;
@@ -211,16 +219,16 @@ export function keywordClashes(items: readonly KeywordItem[]): HealthFinding[] {
     // A flow's number narrows WhatsApp chats only.
     && (channel === 'instagram' || !a.numberId || !b.numberId || a.numberId === b.numberId));
   for (const entry of sorted) {
-    for (const keyword of keywordsOf(entry)) {
+    for (const [keyword, spellings] of keywordsOf(entry)) {
       const earlier = holders.get(keyword) ?? [];
-      for (const other of earlier) {
-        if (!meet(entry, other)) continue;
+      for (const { other, spellings: theirs } of earlier) {
+        if (!meet(entry, other) || (spellings && theirs && ![...spellings].some((spelling) => theirs.has(spelling)))) continue;
         if (entry.kind === 'flow' && other.kind === 'flow') note(entry, 'flow_first', keyword, other);
         else if (entry.kind === 'automation' && other.kind === 'automation') note(entry, 'both_run', keyword, other);
         else if (entry.kind === 'automation') note(entry, 'flow_blocks_rule', keyword, other);
         else note(other, 'flow_blocks_rule', keyword, entry);
       }
-      holders.set(keyword, [...earlier, entry]);
+      holders.set(keyword, [...earlier, { other: entry, spellings }]);
     }
   }
   return [...found.values()].map(({ entry, reason, keywords, others }) => build({
@@ -241,18 +249,25 @@ export interface TemplateUseRow {
   template: string;
   /** Whether any template of the workspace has this name. */
   known: boolean;
-  /** The status of the copy a send would use; null when the language has no copy (Meta decides then). */
+  /** The status of the copy a send would use; null when the language has no copy. */
   status: string | null;
 }
 
+/**
+ * Flows and rules try any copy Meta has not blocked, and leave an unknown language to Meta. A sequence skips the message
+ * unless the exact copy is there and approved (stepTemplateRefusal in lib/sequences/templates.ts).
+ */
 export function templateProblems(rows: readonly TemplateUseRow[]): HealthFinding[] {
   return rows.flatMap((row) => {
-    const unsendable = row.status !== null && UNSENDABLE_TEMPLATE_STATUSES.has(row.status.toUpperCase());
-    if (row.known && !unsendable) return [];
+    const status = row.status?.toUpperCase() ?? null;
+    const blocked = status !== null && UNSENDABLE_TEMPLATE_STATUSES.has(status);
+    const strict = row.kind === 'sequence';
+    const missing = !row.known || (strict && status === null);
+    if (!missing && !blocked && !(strict && status !== 'APPROVED')) return [];
     return [build({
-      rule: row.known ? 'template_unsendable' : 'template_missing', severity: 'critical', fix: 'open_templates', item: item(row.kind, row.ref),
+      rule: missing ? 'template_missing' : 'template_unsendable', severity: 'critical', fix: 'open_templates', item: item(row.kind, row.ref),
       ...(row.nodeKey !== null || row.stepType !== null ? { step: step(row.nodeKey, row.stepType) } : {}),
-      reason: unsendable ? safeReason(row.status!.toLowerCase()) : null, label: shortName(row.template), facts: {},
+      reason: missing ? (row.known ? 'other_language' : null) : blocked ? safeReason(status!.toLowerCase()) : 'not_approved', label: shortName(row.template), facts: {},
     })];
   });
 }

@@ -26002,9 +26002,10 @@
     "truncated": "Só os problemas mais importantes aparecem. Corrija-os e verifique de novo.",
     "step": "Etapa: {step}",
     "related": "Também envolve: {names}",
+    "lastFailed": "Última falha: {time}",
     "reasonCode": "Código do motivo: {code}",
     "whyFailing": "Por que isto está falhando?",
-    "sheetNote": "Cobre os últimos 7 dias e a versão ativa, não as edições não salvas.",
+    "sheetNote": "Cobre os últimos 7 dias e a versão ativa, não as edições não salvas. As falhas só contam enquanto está ativo e, em um fluxo, desde a publicação da versão ativa.",
     "notChecked": {
       "title": "Ainda não verificado",
       "body": "A verificação roda uma vez por dia enquanto houver algo ativo. Você também pode iniciar agora."
@@ -26094,6 +26095,10 @@
         "title": "A IA não respondeu",
         "body": "Isso aconteceu {events, plural, one {# vez} other {# vezes}}."
       }
+    },
+    "sequenceTemplate": {
+      "other_language": "O modelo “{template}” existe, mas não no idioma que esta sequência pede. A mensagem é ignorada.",
+      "not_approved": "O modelo “{template}” ainda não foi aprovado. A sequência ignora esta mensagem até a aprovação."
     },
     "clash": {
       "flow_first": "{keywords, plural, one {# palavra-chave também inicia} other {# palavras-chave também iniciam}} um fluxo mais antigo. Talvez só o mais antigo rode.",

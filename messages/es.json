@@ -26002,9 +26002,10 @@
     "truncated": "Solo se muestran los problemas más importantes. Corrígelos y revisa de nuevo.",
     "step": "Paso: {step}",
     "related": "También afecta a: {names}",
+    "lastFailed": "Último fallo: {time}",
     "reasonCode": "Código del motivo: {code}",
     "whyFailing": "¿Por qué falla?",
-    "sheetNote": "Cubre los últimos 7 días y la versión activa, no los cambios sin guardar.",
+    "sheetNote": "Cubre los últimos 7 días y la versión activa, no los cambios sin guardar. Los fallos solo cuentan mientras está activo y, en un flujo, desde que se publicó su versión activa.",
     "notChecked": {
       "title": "Aún no se ha revisado",
       "body": "Se revisa una vez al día mientras haya algo activo. También puedes empezar ahora."
@@ -26094,6 +26095,10 @@
         "title": "La IA no respondió",
         "body": "Ocurrió {events, plural, one {# vez} other {# veces}}."
       }
+    },
+    "sequenceTemplate": {
+      "other_language": "La plantilla «{template}» existe, pero no en el idioma que pide esta secuencia. El mensaje se omite.",
+      "not_approved": "La plantilla «{template}» aún no está aprobada. La secuencia omite este mensaje hasta que lo esté."
     },
     "clash": {
       "flow_first": "{keywords, plural, one {# palabra clave también inicia} other {# palabras clave también inician}} un flujo más antiguo. Puede que solo se ejecute el más antiguo.",

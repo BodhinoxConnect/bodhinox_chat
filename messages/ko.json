@@ -26002,9 +26002,10 @@
     "truncated": "가장 중요한 문제만 보여요. 먼저 해결한 다음 다시 확인하세요.",
     "step": "단계: {step}",
     "related": "관련 항목: {names}",
+    "lastFailed": "마지막 실패: {time}",
     "reasonCode": "사유 코드: {code}",
     "whyFailing": "왜 실패하나요?",
-    "sheetNote": "최근 7일과 현재 사용 중인 버전 기준이에요. 저장하지 않은 변경은 포함되지 않아요.",
+    "sheetNote": "최근 7일과 현재 사용 중인 버전 기준이에요. 저장하지 않은 변경은 포함되지 않아요. 실패는 켜져 있을 때만 세고, 플로우는 현재 버전을 게시한 뒤의 실패만 세요.",
     "notChecked": {
       "title": "아직 확인하지 않았어요",
       "body": "사용 중인 자동화가 있으면 하루에 한 번 확인해요. 지금 시작할 수도 있어요."
@@ -26094,6 +26095,10 @@
         "title": "AI가 답하지 않았어요",
         "body": "{events, plural, other {#번}} 발생했어요."
       }
+    },
+    "sequenceTemplate": {
+      "other_language": "‘{template}’ 템플릿이 있지만 이 시퀀스가 요청하는 언어로는 없어요. 이 메시지는 건너뛰어요.",
+      "not_approved": "‘{template}’ 템플릿이 아직 승인되지 않았어요. 승인될 때까지 시퀀스가 이 메시지를 건너뛰어요."
     },
     "clash": {
       "flow_first": "키워드 {keywords, plural, other {#개}}가 더 오래된 플로우에도 있어요. 오래된 플로우만 실행될 수 있어요.",

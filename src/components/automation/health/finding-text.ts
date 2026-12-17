@@ -46,8 +46,8 @@ function stepText(finding: HealthFinding, tr: FindingTranslators): string | null
 
 function reasonText(finding: HealthFinding, tr: FindingTranslators): string | null {
   const { reason, rule } = finding;
-  // The clash's reason picks its body below; "other" says nothing.
-  if (!reason || reason === 'other' || !CODE.test(reason) || rule === 'keyword_clash') return null;
+  // These reasons pick the body below; "other" says nothing.
+  if (!reason || reason === 'other' || !CODE.test(reason) || rule === 'keyword_clash' || reason === 'other_language' || reason === 'not_approved') return null;
   if (rule === 'ai_not_replying') return known(tr.ai, reason);
   return known(tr.t, `reasons.${reason}`) ?? known(tr.failures, `${reason}.title`) ?? tr.t('reasonCode', { code: reason });
 }
@@ -58,7 +58,9 @@ export function findingText(finding: HealthFinding, tr: FindingTranslators): Fin
   const values = { ...finding.facts, template: finding.label ?? '' };
   const body = finding.rule === 'keyword_clash'
     ? t(`clash.${finding.reason === 'flow_first' || finding.reason === 'flow_blocks_rule' ? finding.reason : 'both_run'}`, values)
-    : t(`rules.${finding.rule}.body`, values);
+    // A template that exists but only a sequence cannot use: its reason picks the words.
+    : finding.reason === 'other_language' || finding.reason === 'not_approved' ? t(`sequenceTemplate.${finding.reason}`, values)
+      : t(`rules.${finding.rule}.body`, values);
   return {
     title: t(`rules.${finding.rule}.title`),
     body,

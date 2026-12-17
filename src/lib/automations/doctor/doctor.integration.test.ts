@@ -13,6 +13,7 @@ import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fi
 import { explainFindings } from './explain';
 import { findingsHash } from './rules';
 import { HEALTH_SCAN_JOB, requestHealthScan, resetHealthScheduleForTests, runHealthScan, scanWorkspace, scheduleHealthScans, storeRun } from './scan';
+import { loadStepTemplate, stepTemplateRefusal } from '@/lib/sequences/templates';
 import { HEALTH_SIGNALS } from './signals';
 import { readLatestRun } from './store';
 import type { HealthFinding } from './types';
@@ -137,6 +138,81 @@ describe.skipIf(!fixtureDatabaseUrls())('automation health on PostgreSQL (v1.5-k
     expect(of('number_disconnected')).toMatchObject([{ item: { id: t.a.whatsappConfigId, name: null }, reason: 'disconnected' }]);
     expect(of('instagram_disconnected')).toMatchObject([{ item: { name: 'shop_handle' }, reason: 'token_invalid' }]);
     expect(of('ai_not_replying')).toMatchObject([{ reason: 'plan_ai_limit', facts: { events: 3 } }]);
+  });
+
+  it('counts failures of live items only, and of a flow’s live version', async () => {
+    const { accountId: a, users, contactId } = t.b;
+    const u = users.owner.userId;
+    const made: [string, string][] = [];
+    const make = async (table: string, text: string, values: unknown[]) => { const id = await one(text, values); made.push([table, id]); return id; };
+    const flow = async (name: string) => {
+      const id = await make('flows', "INSERT INTO flows(account_id,user_id,name,status,trigger_type) VALUES($1,$2,$3,'draft','manual')", [a, u, name]);
+      const version = (n: number) => one(`INSERT INTO flow_versions(account_id,flow_id,version,trigger_type,trigger_config,entry_node_id,fallback_policy,channel_scope,nodes)
+        VALUES($1,$2,$3,'manual','{}','ask','{}','whatsapp','[{"node_key":"ask","node_type":"send_message","config":{"text":"x"}}]')`, [a, id, n]);
+      return { id, version };
+    };
+    const fail = async (flowId: string, version: string | null) => {
+      for (let i = 0; i < 14; i += 1) await sql(`INSERT INTO flow_runs(account_id,flow_id,flow_version_id,user_id,status,current_node_key,end_reason,started_at,last_advanced_at,ended_at)
+        VALUES($1,$2,$3,$4,$5,'ask','send_failed',now()-interval '2 hours',now()-interval '2 hours',now()-interval '1 hour')`, [a, flowId, version, u, i < 4 ? 'failed' : 'timed_out']);
+    };
+    try {
+      const draft = await flow('Draft');
+      await fail(draft.id, null);
+      const paused = await flow('Paused');
+      const pausedVersion = await paused.version(1);
+      await sql("UPDATE flows SET published_version_id=$2, status='paused' WHERE id=$1", [paused.id, pausedVersion]);
+      await fail(paused.id, pausedVersion);
+      const repaired = await flow('Repaired');
+      const broken = await repaired.version(1);
+      await sql("UPDATE flows SET published_version_id=$2, status='active' WHERE id=$1", [repaired.id, broken]);
+      await fail(repaired.id, broken);
+      const rule = await make('automations', "INSERT INTO automations(account_id,user_id,name,trigger_type,channel,is_active) VALUES($1,$2,'Off','new_message_received','whatsapp',true)", [a, u]);
+      for (let i = 0; i < 3; i += 1) await sql(`INSERT INTO automation_logs(account_id,automation_id,user_id,trigger_event,status,created_at,steps_executed)
+        VALUES($1,$2,$3,'new_message_received','failed',now()-interval '1 hour','[{"step_type":"send_message","status":"failed"}]')`, [a, rule, u]);
+      const sequence = await make('sequences', "INSERT INTO sequences(account_id,channel,name,status) VALUES($1,'whatsapp','Held','active')", [a]);
+      const message = await one("INSERT INTO sequence_messages(account_id,sequence_id,position,delay_amount,delay_unit,wa_text,active) VALUES($1,$2,1,1,'days','x',true)", [a, sequence]);
+      const subscription = await one('INSERT INTO sequence_subscriptions(account_id,sequence_id,contact_id) VALUES($1,$2,$3)', [a, sequence, contactId]);
+      for (let i = 1; i <= 3; i += 1) await sql(`INSERT INTO sequence_message_sends(account_id,subscription_id,round_started_at,sequence_id,sequence_message_id,contact_id,status,reason,created_at,updated_at)
+        VALUES($1,$2,now()-make_interval(hours=>$6),$3,$4,$5,'failed','provider_rejected',now()-interval '2 hours',now()-interval '1 hour')`, [a, subscription, sequence, message, contactId, i]);
+      const failing = async () => {
+        const { findings, failedSignals } = await scanWorkspace(a);
+        expect(failedSignals).toEqual([]);
+        const rows = findings.filter((f) => ['flow_step_failing', 'step_drop_off', 'rule_step_failing', 'sequence_failing'].includes(f.rule) && made.some(([, id]) => id === f.item.id));
+        for (const row of rows) if (row.rule !== 'step_drop_off') expect(Date.parse(row.last_at!)).toBeLessThan(Date.now());
+        return rows.map((f) => `${f.rule}:${f.item.id}`).sort();
+      };
+      // Live: the failing flow, rule and sequence. The draft's test runs and the paused flow are not.
+      expect(await failing()).toEqual([`flow_step_failing:${repaired.id}`, `step_drop_off:${repaired.id}`, `rule_step_failing:${rule}`, `sequence_failing:${sequence}`].sort());
+      await sql('UPDATE flows SET published_version_id=$2 WHERE id=$1', [repaired.id, await repaired.version(2)]);
+      await sql('UPDATE automations SET is_active=false WHERE id=$1', [rule]);
+      await sql("UPDATE sequences SET status='paused' WHERE id=$1", [sequence]);
+      expect(await failing()).toEqual([]);
+    } finally {
+      await sql('DELETE FROM sequence_message_sends WHERE sequence_id=ANY($1::uuid[])', [made.map(([, id]) => id)]);
+      for (const [table, id] of made.reverse()) await sql(`DELETE FROM ${table} WHERE id=$1`, [id]);
+    }
+  });
+
+  it('judges a sequence’s template as its sender does', async () => {
+    const { accountId: a, users } = t.b;
+    const names = ['tpl_pending', 'tpl_language', 'tpl_mixed', 'tpl_none'];
+    for (const [name, language, status] of [['tpl_pending', 'en_US', 'PENDING'], ['tpl_language', 'es', 'APPROVED'], ['tpl_mixed', 'en_US', 'PAUSED'], ['tpl_mixed', 'es', 'APPROVED'], ['tpl_none', 'en_US', 'PAUSED'], ['tpl_none', 'es', 'PENDING']])
+      await sql("INSERT INTO message_templates(account_id,user_id,name,language,body_text,status) VALUES($1,$2,$3,$4,'x',$5)", [a, users.owner.userId, name, language, status]);
+    const sequence = await one("INSERT INTO sequences(account_id,channel,name,status) VALUES($1,'whatsapp','Templates','active')", [a]);
+    try {
+      const steps: [string, string | null][] = [['tpl_pending', 'en_US'], ['tpl_language', 'en_US'], ['tpl_mixed', null], ['tpl_mixed', 'EN_us'], ['tpl_none', null], ['tpl_language', 'ES']];
+      for (const [index, [name, language]] of steps.entries()) {
+        await sql("UPDATE sequence_messages SET template_name=$2, template_language=$3 WHERE sequence_id=$1", [sequence, name, language]);
+        if (index === 0) await sql("INSERT INTO sequence_messages(account_id,sequence_id,position,delay_amount,delay_unit,template_name,template_language,active) VALUES($1,$2,1,1,'days',$3,$4,true)", [a, sequence, name, language]);
+        const found = (await scanWorkspace(a)).findings.filter((f) => f.item.id === sequence);
+        const refused = await withTenant(t.b.context, async (tx) => stepTemplateRefusal(await loadStepTemplate(tx, a, name, language)));
+        expect([name, language, found.map((f) => f.rule)]).toEqual([name, language,
+          refused === null ? [] : [refused === 'template_not_found' ? 'template_missing' : 'template_unsendable']]);
+      }
+    } finally {
+      await sql('DELETE FROM sequences WHERE id=$1', [sequence]);
+      await sql('DELETE FROM message_templates WHERE account_id=$1 AND name=ANY($2::text[])', [a, names]);
+    }
   });
 
   it('stores no customer text, error, detail, variable, keyword or phone number, and logs none', async () => {

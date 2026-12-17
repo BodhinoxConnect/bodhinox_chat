@@ -33,6 +33,12 @@ describe('failures', () => {
     expect(flowFailures([{ ...free('x'), count: 3, nodeKey: 'a key with spaces' }])[0].step).toEqual({ key: null, type: 'send_message' });
   });
 
+  it('keeps the newest failure time, also when rows fold together', () => {
+    const at = (lastAt?: Date) => ({ flow, nodeKey: 'n1', nodeType: 'send_message', reason: 'free text', count: 2, started: 100, lastAt });
+    expect(flowFailures([at(ago(5)), at(ago(2)), at()])[0].last_at).toBe(ago(2).toISOString());
+    expect(flowFailures([{ ...at(), count: 3 }])[0]).not.toHaveProperty('last_at');
+  });
+
   it('reports rules and sequences the same way', () => {
     const rule = { id: 'r1', name: 'Rule', channel: 'instagram' as const };
     expect(ruleFailures([{ rule, stepType: 'send_message', count: 2, started: 2 }])).toEqual([]);
@@ -129,6 +135,16 @@ describe('keyword clashes', () => {
     expect(summary([entry('a', { triggers: [{ keywords: 'price' }, {}] }), entry('b')])).toEqual([]);
   });
 
+  it('keeps two case-sensitive spellings apart', () => {
+    const exact = (id: string, word: string, caseSensitive = true) => entry(id, { triggers: [{ match_type: 'exact', keywords: [word], case_sensitive: caseSensitive }] });
+    expect(summary([exact('a', 'VIP'), exact('b', 'vip')])).toEqual([]);
+    expect(summary([exact('a', 'VIP'), exact('b', 'VIP')])).toHaveLength(1);
+    // One side that ignores case still answers both.
+    expect(summary([exact('a', 'VIP'), exact('b', 'vip', false)])).toHaveLength(1);
+    const both = entry('b', { triggers: [{ keywords: ['vip'], case_sensitive: true }, { keywords: ['Vip'] }] });
+    expect(summary([exact('a', 'VIP'), both])).toHaveLength(1);
+  });
+
   it('names at most three others', () => {
     const items = ['a', 'b', 'c', 'd', 'e'].map((id) => entry(id));
     expect(keywordClashes(items).find((f) => f.item.id === 'e')?.related).toHaveLength(3);
@@ -141,6 +157,15 @@ it('reports templates Meta blocked and names nobody has', () => {
   expect(use(true, null)).toBeNull();
   for (const status of ['PAUSED', 'disabled', 'Rejected']) expect(use(true, status)).toMatchObject({ rule: 'template_unsendable', reason: status.toLowerCase(), label: 'promo' });
   expect(use(false, null)).toMatchObject({ rule: 'template_missing', severity: 'critical', label: 'promo', fix: 'open_templates' });
+});
+
+it('holds a sequence to the exact, approved copy', () => {
+  const use = (known: boolean, status: string | null) => templateProblems([{ kind: 'sequence', ref: flow, nodeKey: null, stepType: null, template: 'promo', known, status }])[0] ?? null;
+  expect(use(true, 'approved')).toBeNull();
+  for (const status of ['PENDING', '']) expect(use(true, status)).toMatchObject({ rule: 'template_unsendable', reason: 'not_approved' });
+  expect(use(true, 'PAUSED')).toMatchObject({ rule: 'template_unsendable', reason: 'paused' });
+  expect(use(true, null)).toMatchObject({ rule: 'template_missing', reason: 'other_language' });
+  expect(use(false, null)).toMatchObject({ rule: 'template_missing', reason: null });
 });
 
 it('reports numbers and Instagram accounts, never a phone number as a name', () => {

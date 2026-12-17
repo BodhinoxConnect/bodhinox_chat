@@ -54,6 +54,16 @@ describe('HealthFindings', () => {
     expect(html).toContain(`href="/flows/${ID}/runs?status=failed"`);
   });
 
+  it('says when it last failed, and why a sequence cannot use a template that exists', () => {
+    expect(show(state())).not.toContain('Last failure');
+    expect(show(state({ run: run({ findings: [finding({ last_at: '2027-02-27T09:00:00.000Z' })] }) }))).toMatch(/Last failure: [^<]*27/);
+    const template = (rule: HealthFinding['rule'], reason: string | null) => show(state({ run: run({ findings: [finding({ rule, reason, label: 'promo', facts: {}, item: { kind: 'sequence', id: ID, name: 'Care', channel: 'whatsapp' } })] }) }));
+    expect(template('template_missing', 'other_language')).toContain('not in the language this sequence asks for');
+    expect(template('template_unsendable', 'not_approved')).toContain('is not approved yet');
+    expect(template('template_missing', null)).toContain('no template named');
+    expect(template('template_unsendable', 'paused')).toContain('WhatsApp blocked the template');
+  });
+
   it('tells nothing found from not checked, checks that could not run, and a shortened list', () => {
     expect(show(state({ run: run({ findings: [] }) }))).toContain(T.empty.title);
     expect(show(state({ run: null }))).toContain(T.notChecked.title);
@@ -90,8 +100,9 @@ describe('HealthFindings', () => {
     for (const [locale, messages] of Object.entries({ en, es, hi, ko, pt })) {
       const errors: unknown[] = [];
       const facts = { failed: 1, started: 2, stuck: 3, percent: 50, timed_out: 4, entered: 8, problems: 1, keywords: 2, events: 5 };
-      const findings = [...HEALTH_RULES.map((rule) => ({ rule, reason: null })), ...['flow_first', 'flow_blocks_rule', 'both_run'].map((reason) => ({ rule: 'keyword_clash' as const, reason }))]
-        .map((over, n) => finding({ ...over, id: String(n).padStart(16, '0'), label: 'promo', facts }));
+      const findings = [...HEALTH_RULES.map((rule) => ({ rule, reason: null })), ...['flow_first', 'flow_blocks_rule', 'both_run'].map((reason) => ({ rule: 'keyword_clash' as const, reason })),
+        { rule: 'template_missing' as const, reason: 'other_language' }, { rule: 'template_unsendable' as const, reason: 'not_approved' }]
+        .map((over, n) => finding({ ...over, id: String(n).padStart(16, '0'), label: 'promo', facts, last_at: '2027-02-27T09:00:00.000Z' }));
       const html = renderToStaticMarkup(<NextIntlClientProvider locale={locale} messages={messages as never} timeZone="UTC" onError={(error) => errors.push(error)}>
         <HealthFindings state={state({ run: run({ findings }) })} explaining={false} onExplain={() => {}} /></NextIntlClientProvider>);
       expect(html.match(/data-testid="health-finding"/g)).toHaveLength(findings.length);

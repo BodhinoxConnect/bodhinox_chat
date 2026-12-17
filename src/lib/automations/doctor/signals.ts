@@ -47,25 +47,29 @@ const channelOf = (value: string | null): Channel => (value === 'instagram' ? 'i
 const flowRef = (row: { id: string; name: string | null; scope: string | null }): ItemRef => ({ id: row.id, name: row.name, channel: channelOfScope(row.scope) });
 const ruleRef = (row: { id: string; name: string | null; channel: string | null }): ItemRef => ({ id: row.id, name: row.name, channel: channelOf(row.channel) });
 
+/** Runs of the live version of a live flow. Draft test runs have no version, and runs of an older version say nothing about the one that is live now. */
+const onLiveVersion = (accountId: string) => Prisma.sql`flow_version_id IN (SELECT published_version_id FROM flows WHERE account_id=${accountId}::uuid AND status='active')`;
+
 /** The step's type in the flow's live version; null once the step is gone. */
 const nodeType = (key: Prisma.Sql) => Prisma.sql`(SELECT e.node->>'node_type' FROM flow_versions v, jsonb_array_elements(v.nodes) AS e(node)
   WHERE v.account_id=f.account_id AND v.id=f.published_version_id AND e.node->>'node_key'=${key} LIMIT 1)`;
 
 async function flowFailureSignal(tx: TenantTransaction, accountId: string, { from, to }: ScanWindow): Promise<SignalResult> {
-  const rows = await tx.$queryRaw<{ id: string; name: string | null; scope: string; node_key: string | null; node_type: string | null; reason: string | null; n: number }[]>(Prisma.sql`
-    WITH g AS (SELECT flow_id, current_node_key, end_reason, count(*)::int AS n FROM flow_runs
+  const rows = await tx.$queryRaw<{ id: string; name: string | null; scope: string; node_key: string | null; node_type: string | null; reason: string | null; n: number; last_at: Date }[]>(Prisma.sql`
+    WITH g AS (SELECT flow_id, current_node_key, end_reason, count(*)::int AS n, max(ended_at) AS last_at FROM flow_runs
       WHERE account_id=${accountId}::uuid AND status='failed' AND ended_at >= ${from}::timestamptz AND ended_at < ${to}::timestamptz
+        AND ${onLiveVersion(accountId)}
       GROUP BY 1, 2, 3 ORDER BY 4 DESC, 1, 2, 3 LIMIT ${GROUPS})
-    SELECT f.id::text AS id, f.name, f.channel_scope AS scope, g.current_node_key AS node_key, g.end_reason AS reason, g.n,
+    SELECT f.id::text AS id, f.name, f.channel_scope AS scope, g.current_node_key AS node_key, g.end_reason AS reason, g.n, g.last_at,
       ${nodeType(Prisma.sql`g.current_node_key`)} AS node_type
-    FROM g JOIN flows f ON f.account_id=${accountId}::uuid AND f.id=g.flow_id WHERE f.status <> 'archived'`);
+    FROM g JOIN flows f ON f.account_id=${accountId}::uuid AND f.id=g.flow_id`);
   if (!rows.length) return { findings: [] };
   const started = await tx.$queryRaw<{ id: string; n: number }[]>(Prisma.sql`SELECT flow_id::text AS id, count(*)::int AS n FROM flow_runs
     WHERE account_id=${accountId}::uuid AND started_at >= ${from}::timestamptz AND started_at < ${to}::timestamptz
-      AND flow_id = ANY(${[...new Set(rows.map((row) => row.id))]}::uuid[]) GROUP BY 1`);
+      AND flow_id = ANY(${[...new Set(rows.map((row) => row.id))]}::uuid[]) AND ${onLiveVersion(accountId)} GROUP BY 1`);
   const startedBy = new Map(started.map((row) => [row.id, row.n]));
   return {
-    findings: flowFailures(rows.map((row) => ({ flow: flowRef(row), nodeKey: row.node_key, nodeType: row.node_type, reason: row.reason, count: row.n, started: startedBy.get(row.id) ?? 0 }))),
+    findings: flowFailures(rows.map((row) => ({ flow: flowRef(row), nodeKey: row.node_key, nodeType: row.node_type, reason: row.reason, count: row.n, started: startedBy.get(row.id) ?? 0, lastAt: row.last_at }))),
     truncated: rows.length >= GROUPS,
   };
 }
@@ -74,28 +78,30 @@ async function ruleFailureSignal(tx: TenantTransaction, accountId: string, windo
   // A rule run is stored as 'failed' until it ends, so both ends are read a little earlier (as the failure summary does).
   const from = new Date(window.from.getTime() - SUMMARY_SETTLE_MS);
   const to = new Date(window.to.getTime() - SUMMARY_SETTLE_MS);
-  const rules = await tx.$queryRaw<{ id: string; name: string | null; channel: string; step_type: string | null; n: number; started: number }[]>(Prisma.sql`
-    WITH l AS (SELECT automation_id, status, steps_executed FROM automation_logs
-        WHERE account_id=${accountId}::uuid AND created_at >= ${from}::timestamptz AND created_at < ${to}::timestamptz),
-      g AS (SELECT l.automation_id, s.step_type, count(*)::int AS n FROM l
+  const rules = await tx.$queryRaw<{ id: string; name: string | null; channel: string; step_type: string | null; n: number; started: number; last_at: Date }[]>(Prisma.sql`
+    WITH l AS (SELECT automation_id, status, steps_executed, created_at FROM automation_logs
+        WHERE account_id=${accountId}::uuid AND created_at >= ${from}::timestamptz AND created_at < ${to}::timestamptz
+          AND automation_id IN (SELECT id FROM automations WHERE account_id=${accountId}::uuid AND is_active)),
+      g AS (SELECT l.automation_id, s.step_type, count(*)::int AS n, max(l.created_at) AS last_at FROM l
         LEFT JOIN LATERAL (SELECT e->>'step_type' AS step_type
           FROM jsonb_array_elements(CASE WHEN jsonb_typeof(l.steps_executed)='array' THEN l.steps_executed ELSE '[]'::jsonb END) WITH ORDINALITY x(e, o)
           WHERE e->>'status'='failed' ORDER BY o DESC LIMIT 1) s ON true
         WHERE l.status='failed' GROUP BY 1, 2 ORDER BY 3 DESC, 1, 2 LIMIT ${GROUPS})
-    SELECT a.id::text AS id, a.name, a.channel, g.step_type, g.n, (SELECT count(*)::int FROM l WHERE l.automation_id=a.id) AS started
+    SELECT a.id::text AS id, a.name, a.channel, g.step_type, g.n, g.last_at, (SELECT count(*)::int FROM l WHERE l.automation_id=a.id) AS started
     FROM g JOIN automations a ON a.account_id=${accountId}::uuid AND a.id=g.automation_id`);
   // Merging two contacts also moves updated_at, so only steps first tried from a day before the window count (failure-summary.ts).
-  const sequences = await tx.$queryRaw<{ id: string; name: string | null; channel: string; reason: string | null; n: number }[]>(Prisma.sql`
-    SELECT q.id::text AS id, q.name, q.channel, s.reason, count(*)::int AS n
+  const sequences = await tx.$queryRaw<{ id: string; name: string | null; channel: string; reason: string | null; n: number; last_at: Date }[]>(Prisma.sql`
+    SELECT q.id::text AS id, q.name, q.channel, s.reason, count(*)::int AS n, max(s.updated_at) AS last_at
     FROM sequence_message_sends s JOIN sequences q ON q.account_id=s.account_id AND q.id=s.sequence_id
-    WHERE s.account_id=${accountId}::uuid AND s.status='failed' AND q.status <> 'archived'
+      JOIN sequence_messages m ON m.account_id=s.account_id AND m.id=s.sequence_message_id AND m.active
+    WHERE s.account_id=${accountId}::uuid AND s.status='failed' AND q.status='active'
       AND s.updated_at >= ${from}::timestamptz AND s.updated_at < ${to}::timestamptz
       AND s.created_at >= ${new Date(from.getTime() - DAY_MS)}::timestamptz
     GROUP BY q.id, q.name, q.channel, s.reason ORDER BY n DESC, q.id, s.reason LIMIT ${GROUPS}`);
   return {
     findings: [
-      ...ruleFailures(rules.map((row) => ({ rule: ruleRef(row), stepType: row.step_type, count: row.n, started: row.started }))),
-      ...sequenceFailures(sequences.map((row) => ({ sequence: ruleRef(row), reason: row.reason, count: row.n }))),
+      ...ruleFailures(rules.map((row) => ({ rule: ruleRef(row), stepType: row.step_type, count: row.n, started: row.started, lastAt: row.last_at }))),
+      ...sequenceFailures(sequences.map((row) => ({ sequence: ruleRef(row), reason: row.reason, count: row.n, lastAt: row.last_at }))),
     ],
     truncated: rules.length >= GROUPS || sequences.length >= GROUPS,
   };
@@ -103,20 +109,20 @@ async function ruleFailureSignal(tx: TenantTransaction, accountId: string, windo
 
 async function stuckSignal(tx: TenantTransaction, accountId: string, { to: now }: ScanWindow): Promise<SignalResult> {
   const late = new Date(now.getTime() - LATE_GRACE_HOURS * HOUR_MS);
-  // Candidates only: isStuck() applies each run's own time-out.
+  // Candidates only: isStuck() applies each run's own time-out. A paused flow's runs still have to finish; a switched-off rule's waits are dropped.
   const runs = await tx.$queryRaw<{ id: string; name: string | null; scope: string; policy: unknown; last_advanced_at: Date; delay_until: Date | null; wait_until: Date | null }[]>(Prisma.sql`
     SELECT f.id::text AS id, f.name, f.channel_scope AS scope, COALESCE(v.fallback_policy, f.fallback_policy) AS policy,
       r.last_advanced_at, r.delay_until, r.wait_until
     FROM flow_runs r JOIN flows f ON f.account_id=r.account_id AND f.id=r.flow_id
       LEFT JOIN flow_versions v ON v.account_id=r.account_id AND v.id=r.flow_version_id
-    WHERE r.account_id=${accountId}::uuid AND r.status='active'
+    WHERE r.account_id=${accountId}::uuid AND r.status='active' AND f.status IN ('active','paused') AND r.flow_version_id IS NOT NULL
       AND CASE WHEN r.delay_until IS NOT NULL THEN r.delay_until < ${late}::timestamptz
         ELSE GREATEST(r.last_advanced_at, r.wait_until) < ${new Date(now.getTime() - STUCK_GRACE_HOURS * HOUR_MS)}::timestamptz END
     ORDER BY r.last_advanced_at, r.id LIMIT ${WAITING_RUNS}`);
   const rules = await tx.$queryRaw<{ id: string; name: string | null; channel: string; n: number }[]>(Prisma.sql`
     SELECT a.id::text AS id, a.name, a.channel, count(*)::int AS n
     FROM automation_pending_executions p JOIN automations a ON a.account_id=p.account_id AND a.id=p.automation_id
-    WHERE p.account_id=${accountId}::uuid AND p.status='pending'
+    WHERE p.account_id=${accountId}::uuid AND p.status='pending' AND a.is_active
       AND p.run_at >= ${new Date(now.getTime() - 30 * DAY_MS)}::timestamptz AND p.run_at < ${late}::timestamptz
     GROUP BY a.id, a.name, a.channel ORDER BY n DESC, a.id LIMIT ${GROUPS}`);
   return {
@@ -132,12 +138,12 @@ async function dropOffSignal(tx: TenantTransaction, accountId: string, { from, t
   const started = Prisma.sql`account_id=${accountId}::uuid AND started_at >= ${from}::timestamptz AND started_at < ${to}::timestamptz`;
   const rows = await tx.$queryRaw<{ id: string; name: string | null; scope: string; node_key: string; node_type: string | null; timed_out: number; entered: number }[]>(Prisma.sql`
     WITH g AS (SELECT flow_id, current_node_key AS node_key, count(*)::int AS n FROM flow_runs
-      WHERE ${started} AND status='timed_out' AND current_node_key IS NOT NULL
+      WHERE ${started} AND status='timed_out' AND current_node_key IS NOT NULL AND ${onLiveVersion(accountId)}
       GROUP BY 1, 2 HAVING count(*) >= ${DROP_OFF_MIN} ORDER BY 3 DESC, 1, 2 LIMIT ${DROP_OFF_STEPS})
     SELECT f.id::text AS id, f.name, f.channel_scope AS scope, g.node_key, g.n AS timed_out, ${nodeType(Prisma.sql`g.node_key`)} AS node_type,
-      (SELECT count(DISTINCT e.flow_run_id)::int FROM (SELECT id FROM flow_runs WHERE ${started} AND flow_id=g.flow_id) r
+      (SELECT count(DISTINCT e.flow_run_id)::int FROM (SELECT id FROM flow_runs WHERE ${started} AND flow_id=g.flow_id AND ${onLiveVersion(accountId)}) r
         JOIN flow_run_events e ON e.account_id=${accountId}::uuid AND e.flow_run_id=r.id AND e.event_type='node_entered' AND e.node_key=g.node_key) AS entered
-    FROM g JOIN flows f ON f.account_id=${accountId}::uuid AND f.id=g.flow_id WHERE f.status <> 'archived'`);
+    FROM g JOIN flows f ON f.account_id=${accountId}::uuid AND f.id=g.flow_id`);
   return { findings: dropOff(rows.map((row) => ({ flow: flowRef(row), nodeKey: row.node_key, nodeType: row.node_type, timedOut: row.timed_out, entered: row.entered }))) };
 }
 
@@ -220,6 +226,14 @@ async function keywordSignal(tx: TenantTransaction, accountId: string): Promise<
   return { findings: keywordClashes(items), truncated: flows.length >= KEYWORD_ITEMS || rules.length >= KEYWORD_ITEMS };
 }
 
+interface TemplateCopy { language: string | null; status: string | null }
+
+/** The copy a sequence step sends, as loadStepTemplate (lib/sequences/templates.ts) picks it: the exact language, or an approved copy first. */
+export function pickSequenceCopy<T extends TemplateCopy>(copies: readonly T[], language: string | null): T | undefined {
+  const usable = language === null ? copies : copies.filter((copy) => copy.language?.toLowerCase() === language.toLowerCase());
+  return usable.find((copy) => copy.status?.toUpperCase() === 'APPROVED') ?? usable[0];
+}
+
 async function templateSignal(tx: TenantTransaction, accountId: string): Promise<SignalResult> {
   const uses = await tx.$queryRaw<{ kind: 'flow' | 'automation' | 'sequence'; id: string; name: string | null; scope: string; node_key: string | null; step_type: string | null; template: string; language: string | null }[]>(Prisma.sql`
     SELECT * FROM (
@@ -245,9 +259,10 @@ async function templateSignal(tx: TenantTransaction, accountId: string): Promise
   return {
     findings: templateProblems(uses.map((use): TemplateUseRow => {
       const named = copies.get(use.template) ?? [];
+      const copy = use.kind === 'sequence' ? pickSequenceCopy(named, use.language) : pickTemplateRow(named, use.language);
       return {
         kind: use.kind, ref: use.kind === 'flow' ? flowRef(use) : ruleRef({ ...use, channel: use.scope }), nodeKey: use.node_key, stepType: use.step_type,
-        template: use.template, known: named.length > 0, status: pickTemplateRow(named, use.language)?.status ?? null,
+        template: use.template, known: named.length > 0, status: copy ? copy.status ?? '' : null,
       };
     })),
     truncated: uses.length >= TEMPLATE_USES,
