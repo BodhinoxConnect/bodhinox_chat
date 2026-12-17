@@ -77,6 +77,8 @@ const RULES_INTO_FLOWS_ON = { AUTOMATION_RULES_INTO_FLOWS_ENABLED: 'true' };
 // Website chat (V1.2): every /api/webchat route answers 404 while the switch is off, before any lookup.
 const WEBCHAT_ON = { WEBCHAT_ENABLED: 'true' };
 // Answering calls (v2.0-b): every /api/calls route answers 404 while the switch is off, before any lookup.
+// A/B test results (v1.4-l): the route answers 404 while the switch is off.
+const AB_TEST_ON = { CAMPAIGN_AB_TEST_ENABLED: 'true' };
 const CALLING_ON = { WHATSAPP_CALLING_ENABLED: 'true' };
 // Calling the customer (v2.0-c): its routes answer 404 unless both switches are on, before any lookup.
 const CALLING_OUTBOUND_ON = { ...CALLING_ON, WHATSAPP_CALLING_OUTBOUND_ENABLED: 'true' };
@@ -264,6 +266,7 @@ export const CASES: Case[] = [
   { route: 'broadcasts/[id]/segment', method: 'POST', params: id('broadcastId'), body: () => ({ result: 'failed' }) },
   // Automatic-retry summary (Batch D): another workspace's campaign is not found.
   { route: 'broadcasts/[id]/retries', method: 'GET', params: id('broadcastId') },
+  { route: 'broadcasts/[id]/ab-results', method: 'GET', params: id('broadcastId'), env: AB_TEST_ON },
   { route: 'broadcasts/drafts/[id]', method: 'GET', params: id('broadcastId') },
   { route: 'broadcasts/drafts/[id]', method: 'PUT', params: id('broadcastId'),
     body: () => ({ name: 'p15 taken over', channel: 'whatsapp', audience: { type: 'all' } }) },
@@ -613,7 +616,7 @@ describe('[TEN-01][SEC-03] cross-tenant route coverage', () => {
 });
 
 const TABLES = ['contacts', 'conversations', 'messages', 'tags', 'contact_tags', 'orders', 'appointments', 'appointment_services',
-  'appointment_locations', 'broadcasts', 'broadcast_recipients', 'broadcast_drafts', 'flows', 'flow_nodes', 'flow_runs', 'automations', 'automation_steps',
+  'appointment_locations', 'broadcasts', 'broadcast_recipients', 'broadcast_variants', 'broadcast_drafts', 'flows', 'flow_nodes', 'flow_runs', 'automations', 'automation_steps',
   'contact_lists', 'contact_list_members', 'segments', 'teams', 'payment_links', 'media_objects', 'conversation_notes',
   'workspace_attributes', 'report_schedules', 'analytics_saved_reports', 'saved_filters', 'whatsapp_forms', 'webhook_endpoints', 'api_keys',
   'account_memberships', 'quick_replies', 'message_templates', 'ai_knowledge_documents', 'whatsapp_config', 'accounts',
@@ -646,6 +649,8 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
   const one = async (sql: string, values: unknown[]) => String((await pool.query<{ id: string }>(`${sql} RETURNING id`, values)).rows[0].id);
   const u = t.users.owner.userId, a = t.accountId;
   const mediaKey = `account-${a}/library/${randomUUID()}.png`;
+  // Makes the workspace's campaign an A/B campaign, so its results route has something to answer.
+  await one("INSERT INTO broadcast_variants(account_id,broadcast_id,position,template_name) VALUES($1,$2,0,$3)", [a, t.broadcastId, `p15 version ${tag}`]);
   const groupId = await one('INSERT INTO shop_customer_groups(account_id,name,created_by) VALUES($1,$2,$3)', [a, `p15 group ${tag}`, u]);
   const poId = await one("INSERT INTO purchase_orders(account_id,supplier_name,currency,created_by) VALUES($1,$2,'INR',$3)", [a, `p15 supplier ${tag}`, u]);
   const webWidget = await one('INSERT INTO web_widgets(account_id,name,public_key) VALUES($1,$2,$3)',

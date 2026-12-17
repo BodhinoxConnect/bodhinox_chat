@@ -2829,6 +2829,8 @@
         "template": "Plantilla",
         "audience": "Audiencia",
         "personalize": "Personalizar",
+        "templateB": "Plantilla B",
+        "personalizeB": "Personalizar B",
         "send": "Enviar"
       },
       "toastGiveName": "Ponle un nombre a la difusión antes de guardar un borrador.",
@@ -22106,6 +22108,25 @@
         "clicked": "Clics",
         "failed": "Fallidos"
       }
+    },
+    "abTest": {
+      "title": "Probar dos mensajes (A/B)",
+      "hint": "La mitad de las personas recibe el mensaje A y la otra mitad el mensaje B. Compara los resultados en la página de la campaña.",
+      "refused": {
+        "pending": "Una prueba A/B necesita dos plantillas aprobadas. Esta sigue en revisión.",
+        "category": "Elige una plantilla de la misma categoría que el mensaje A.",
+        "account": "Elige una plantilla de la misma cuenta de WhatsApp que el mensaje A."
+      },
+      "versionLabel": "Versión {label}",
+      "confirm": "La mitad de estas personas recibe {a} y la otra mitad {b}.",
+      "smallAudience": "Con menos de {count} personas el resultado puede no ser fiable.",
+      "results": "Resultados por versión",
+      "result": "Resultado",
+      "few": "Menos de {count} personas recibieron al menos una de las versiones, así que la diferencia puede ser casual.",
+      "version": "Versión",
+      "clicks": "Clics en el enlace",
+      "orders": "Pedidos",
+      "sales": "Ventas"
     }
   },
   "Sales": {

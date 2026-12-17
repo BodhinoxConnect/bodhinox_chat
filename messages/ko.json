@@ -2829,6 +2829,8 @@
         "template": "템플릿",
         "audience": "대상",
         "personalize": "개인화",
+        "templateB": "템플릿 B",
+        "personalizeB": "개인화 B",
         "send": "전송"
       },
       "toastGiveName": "초안을 저장하기 전에 브로드캐스트 이름을 입력하세요.",
@@ -22106,6 +22108,25 @@
         "clicked": "클릭함",
         "failed": "실패"
       }
+    },
+    "abTest": {
+      "title": "메시지 두 개 테스트 (A/B)",
+      "hint": "절반은 메시지 A를, 나머지 절반은 메시지 B를 받습니다. 캠페인 페이지에서 결과를 비교하세요.",
+      "refused": {
+        "pending": "A/B 테스트에는 승인된 템플릿 두 개가 필요합니다. 이 템플릿은 아직 검토 중입니다.",
+        "category": "메시지 A와 같은 카테고리의 템플릿을 선택하세요.",
+        "account": "메시지 A와 같은 WhatsApp 계정의 템플릿을 선택하세요."
+      },
+      "versionLabel": "버전 {label}",
+      "confirm": "이 사람들 중 절반은 {a}, 나머지 절반은 {b} 메시지를 받습니다.",
+      "smallAudience": "{count}명보다 적으면 결과를 신뢰하기 어려울 수 있습니다.",
+      "results": "버전별 결과",
+      "result": "결과",
+      "few": "받은 사람이 {count}명보다 적은 버전이 있어 차이가 우연일 수 있습니다.",
+      "version": "버전",
+      "clicks": "링크 클릭",
+      "orders": "주문",
+      "sales": "매출"
     }
   },
   "Sales": {

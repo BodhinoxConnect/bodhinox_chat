@@ -18,6 +18,7 @@ const h = vi.hoisted(() => ({
   windowWaits: [] as unknown[][],
   outsideWindow: false,
   halted: null as null | string,
+  haltedTemplate: undefined as undefined | { name: string; language: string },
   halts: [] as unknown[][],
   paced: [] as unknown[][],
 }));
@@ -70,7 +71,7 @@ vi.mock('@/lib/whatsapp/broadcast-core', () => {
     deliverBroadcast: async (_db: unknown, _plan: unknown, options: Record<string, unknown>) => {
       h.delivered += 1;
       h.deliverOptions = options;
-      if (h.halted) return { sent: 1, throttled: false, halted: h.halted };
+      if (h.halted) return { sent: 1, throttled: false, halted: h.halted, haltedTemplate: h.haltedTemplate };
       if (h.timedOut) return { sent: 3, throttled: false, timedOut: true };
       if (h.stopped) return { sent: 0, throttled: false, stopped: true };
       return h.throttled ? { sent: 0, throttled: true } : { sent: 1, throttled: false };
@@ -90,7 +91,7 @@ function reset() {
   Object.assign(h, {
     planError: null, claimed: 0, delivered: 0, finalized: 0, unlocked: 0, enqueued: [], steps: [], throttled: false, stopped: false,
     channel: 'whatsapp', igPass: { sent: 1, failed: 0, remaining: 0, stopped: false }, igCalls: [], timedOut: false, deliverOptions: null,
-    windowWaits: [], outsideWindow: false, halted: null, halts: [], paced: [],
+    windowWaits: [], outsideWindow: false, halted: null, haltedTemplate: undefined, halts: [], paced: [],
   });
 }
 const job = { id: 'job-1', type: 'broadcast.dispatch', tenant_id: ACCOUNT, payload: { broadcastId: BROADCAST, scope: 'pending' } } as unknown as Job;
@@ -268,6 +269,14 @@ describe('broadcast.dispatch after a Meta refusal (batch 5)', () => {
     await handleJob(job);
     await (h.deliverOptions?.pace as () => Promise<void>)();
     expect(h.paced).toEqual([[ACCOUNT, 'pn-1']]);
+  });
+
+  it('pauses on the template of the A/B version Meta refused, not on version A\'s', async () => {
+    h.halted = 'template_unavailable';
+    h.haltedTemplate = { name: 'promo_b', language: 'es' };
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await handleJob(job);
+    expect(h.halts).toEqual([[{ tx: true }, ACCOUNT, { broadcastId: BROADCAST, reason: 'template_unavailable', templateName: 'promo_b', templateLanguage: 'es' }]]);
   });
 
   it('pauses the campaigns the refusal affects, queues no follow-up pass and does not finalize', async () => {

@@ -2829,6 +2829,8 @@
         "template": "Template",
         "audience": "Audience",
         "personalize": "Personalize",
+        "templateB": "Template B",
+        "personalizeB": "Personalize B",
         "send": "Send"
       },
       "toastGiveName": "Give the broadcast a name before saving a draft.",
@@ -22106,6 +22108,25 @@
         "clicked": "Clicked",
         "failed": "Failed"
       }
+    },
+    "abTest": {
+      "title": "Test two messages (A/B)",
+      "hint": "Half of the people get message A and half get message B. Compare the results on the campaign page.",
+      "refused": {
+        "pending": "An A/B test needs two approved templates. This one is still in review.",
+        "category": "Choose a template of the same category as message A.",
+        "account": "Choose a template from the same WhatsApp account as message A."
+      },
+      "versionLabel": "Version {label}",
+      "confirm": "Half of these people get {a} and half get {b}.",
+      "smallAudience": "With fewer than {count} people the result may not be reliable.",
+      "results": "Results per version",
+      "result": "Result",
+      "few": "Fewer than {count} people got at least one version, so the difference may be chance.",
+      "version": "Version",
+      "clicks": "Link clicks",
+      "orders": "Orders",
+      "sales": "Sales"
     }
   },
   "Sales": {

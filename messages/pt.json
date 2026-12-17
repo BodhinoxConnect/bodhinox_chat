@@ -2829,6 +2829,8 @@
         "template": "Modelo",
         "audience": "Público",
         "personalize": "Personalizar",
+        "templateB": "Modelo B",
+        "personalizeB": "Personalizar B",
         "send": "Enviar"
       },
       "toastGiveName": "Dê um nome ao disparo antes de salvar um rascunho.",
@@ -22106,6 +22108,25 @@
         "clicked": "Cliques",
         "failed": "Com falha"
       }
+    },
+    "abTest": {
+      "title": "Testar duas mensagens (A/B)",
+      "hint": "Metade das pessoas recebe a mensagem A e a outra metade a mensagem B. Compare os resultados na página da campanha.",
+      "refused": {
+        "pending": "Um teste A/B precisa de dois modelos aprovados. Este ainda está em análise.",
+        "category": "Escolha um modelo da mesma categoria da mensagem A.",
+        "account": "Escolha um modelo da mesma conta do WhatsApp da mensagem A."
+      },
+      "versionLabel": "Versão {label}",
+      "confirm": "Metade destas pessoas recebe {a} e a outra metade {b}.",
+      "smallAudience": "Com menos de {count} pessoas o resultado pode não ser confiável.",
+      "results": "Resultados por versão",
+      "result": "Resultado",
+      "few": "Menos de {count} pessoas receberam pelo menos uma das versões, então a diferença pode ser acaso.",
+      "version": "Versão",
+      "clicks": "Cliques no link",
+      "orders": "Pedidos",
+      "sales": "Vendas"
     }
   },
   "Sales": {

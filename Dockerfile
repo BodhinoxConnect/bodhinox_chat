@@ -54,6 +54,9 @@ ARG NEXT_PUBLIC_TEMPLATE_TTL_ENABLED
 # "true" shows the tag for failed campaign contacts and the combined campaign report; the server switch
 # CAMPAIGN_FAILURE_TAG_ENABLED must be "true" too (web and worker). Unset: off, as before.
 ARG NEXT_PUBLIC_CAMPAIGN_FAILURE_TAG_ENABLED
+# "true" shows A/B tests of campaign messages in the campaign wizard and on the campaign page; the server switch
+# CAMPAIGN_AB_TEST_ENABLED must be "true" too (web and worker). Unset: off, as before.
+ARG NEXT_PUBLIC_CAMPAIGN_AB_TEST_ENABLED
 # "true" shows "Approve new devices" and members' sessions in Settings > Login & security; the server switch
 # LOGIN_DEVICE_ALERTS_ENABLED must be "true" too (web and worker). Unset: off, as before.
 ARG NEXT_PUBLIC_LOGIN_DEVICE_ALERTS_ENABLED

@@ -2620,6 +2620,14 @@
         "default": null,
         "reference": null,
         "definition": "error_code integer"
+      },
+      {
+        "name": "variant_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "variant_id uuid"
       }
     ],
     "automations": [
@@ -24272,6 +24280,92 @@
         "default": null,
         "reference": null,
         "definition": "settled_at timestamptz"
+      }
+    ],
+    "broadcast_variants": [
+      {
+        "name": "id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "gen_random_uuid()",
+        "reference": null,
+        "definition": "id uuid PRIMARY KEY DEFAULT gen_random_uuid()"
+      },
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid ",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "broadcast_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "broadcast_id uuid NOT NULL"
+      },
+      {
+        "name": "position",
+        "type": "smallint",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "position smallint NOT NULL CHECK (position BETWEEN 0 AND 3)"
+      },
+      {
+        "name": "template_name",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "template_name text NOT NULL"
+      },
+      {
+        "name": "template_language",
+        "type": "text",
+        "nullable": false,
+        "default": "'en_US'",
+        "reference": null,
+        "definition": "template_language text NOT NULL DEFAULT 'en_US'"
+      },
+      {
+        "name": "template_variables",
+        "type": "jsonb",
+        "nullable": false,
+        "default": "'{}'",
+        "reference": null,
+        "definition": "template_variables jsonb NOT NULL DEFAULT '{}'"
+      },
+      {
+        "name": "header_media_url",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "header_media_url text CHECK (header_media_url IS NULL OR char_length(header_media_url) <= 2048)"
+      },
+      {
+        "name": "click_tracked",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "click_tracked boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "created_at timestamptz NOT NULL DEFAULT now()"
       }
     ]
   }

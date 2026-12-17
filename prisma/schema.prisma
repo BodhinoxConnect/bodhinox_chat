@@ -492,6 +492,23 @@ model broadcast_failed_tags {
   @@index([account_id, broadcast_id], map: "broadcast_failed_tags_broadcast_idx")
 }
 
+/// 20270222500000: the message versions of an A/B campaign (position 0 = A, 1 = B). No rows for a campaign without a test.
+/// Goes with the campaign (cascade). Written by the worker only. Its foreign keys and checks are owned by the SQL.
+model broadcast_variants {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  broadcast_id String @db.Uuid
+  position Int @db.SmallInt
+  template_name String
+  template_language String @default("en_US")
+  template_variables Json @db.JsonB @default(dbgenerated("'{}'::jsonb"))
+  header_media_url String?
+  click_tracked Boolean @default(false)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, broadcast_id, position])
+  @@unique([account_id, broadcast_id, id])
+}
+
 model broadcast_recipients {
   id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
   broadcast_id String @db.Uuid
@@ -514,6 +531,8 @@ model broadcast_recipients {
   conversation_id String? @db.Uuid
   /// 20270128120000: Meta's numeric error code for a failed send (131049 and 131026 are final).
   error_code Int?
+  /// 20270222500020: the A/B version (broadcast_variants) this person gets; set at creation, never reassigned. NULL without a test.
+  variant_id String? @db.Uuid
   @@unique([account_id, id])
 }
 

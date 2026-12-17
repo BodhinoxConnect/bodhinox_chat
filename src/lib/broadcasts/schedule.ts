@@ -9,6 +9,7 @@ import { AuthError } from '@/lib/auth/errors';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { assertFeature, getEntitlements } from '@/lib/billing/entitlements';
+import { versionTemplateUnavailable } from './ab-variants';
 import { parseSchedule } from './create-campaign';
 import { templateUnavailable } from '@/lib/whatsapp/send-refusal-codes';
 
@@ -129,7 +130,7 @@ async function assertCampaignTemplateUsable(tx: TenantTransaction, accountId: st
       AND t.language IS NOT DISTINCT FROM b.template_language
     WHERE b.account_id=${accountId}::uuid AND b.id=${broadcastId}::uuid AND b.channel='whatsapp'
     ORDER BY t.updated_at DESC NULLS LAST LIMIT 1`;
-  if (templateUnavailable(row))
+  if (templateUnavailable(row) || await versionTemplateUnavailable(tx, accountId, broadcastId))
     throw new AuthError('This campaign\'s template is paused, disabled or rejected in Meta, so it cannot be sent. Wait for Meta to approve it again, or duplicate the campaign with an approved template.', 409, 'template_unavailable');
 }
 

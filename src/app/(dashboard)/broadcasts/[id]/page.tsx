@@ -46,6 +46,7 @@ import { BROADCAST_STATUS_TONE as STATUS_TONE, SearchField, StatusPill } from '@
 import { BroadcastActionsMenu, primaryAction, useBroadcastActions } from '@/components/broadcasts/broadcast-actions';
 import { BroadcastMessageCard } from '@/components/broadcasts/broadcast-message-card';
 import { ChannelDot, FailedTagNote, broadcastStarted, campaignFunnel, pauseReasonKey } from '@/components/broadcasts/broadcast-display';
+import { AbResultsCard, useAbResults } from '@/components/broadcasts/ab-results-card';
 import { revenueText, useCampaignSales } from '@/components/broadcasts/campaign-sales';
 import { campaignFailureTagPublicEnabled } from '@/lib/broadcasts/failure-tag-flag';
 import { cn } from '@/lib/utils';
@@ -237,6 +238,10 @@ export default function BroadcastDetailPage() {
   const recipientPages = Math.max(1, Math.ceil(filteredRecipients.length / RECIPIENT_PAGE));
   const currentRecipientPage = Math.min(recipientPage, recipientPages - 1);
   const pagedRecipients = filteredRecipients.slice(currentRecipientPage * RECIPIENT_PAGE, (currentRecipientPage + 1) * RECIPIENT_PAGE);
+  // Results per version, for an A/B campaign only (v1.4-l).
+  const ab = useAbResults(broadcastId, broadcast);
+  const tAb = useTranslations('Campaigns.abTest');
+  const versionLabel = (r: BroadcastRecipient) => ab?.versions.find((v) => v.id === r.variant_id)?.label ?? '';
   const actions = useBroadcastActions({ onChanged: fetchData, afterDelete: () => router.push('/broadcasts') });
 
   function handleExport() {
@@ -249,6 +254,7 @@ export default function BroadcastDetailPage() {
       t('table.delivered'),
       t('table.read'),
       t('table.error'),
+      ...(ab ? [tAb('version')] : []),
     ];
     const rows = recipients.map((r) => [
       r.contact?.name ?? '',
@@ -258,6 +264,7 @@ export default function BroadcastDetailPage() {
       r.delivered_at ?? '',
       r.read_at ?? '',
       recipientReason(r, true) ?? '',
+      ...(ab ? [versionLabel(r)] : []),
     ]);
     const csv = toCsv([header, ...rows]);
     const safeName = broadcast.name.replace(/[^a-z0-9-_]+/gi, '-').toLowerCase();
@@ -666,6 +673,8 @@ export default function BroadcastDetailPage() {
         ))}
       </section>
 
+      <AbResultsCard results={ab} />
+
       {broadcastStarted(broadcast.status) && sales && (
         <div data-support-area="campaigns.broadcast-detail.sales" className="space-y-1 rounded-xl border border-border bg-card p-4 text-sm" data-testid="campaign-sales">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -782,6 +791,7 @@ export default function BroadcastDetailPage() {
                   <TableHead className="h-9 px-4 text-xs font-semibold text-muted-foreground">{t('table.contact')}</TableHead>
                   <TableHead className="h-9 px-4 text-xs font-semibold text-muted-foreground">{t('table.phone')}</TableHead>
                   <TableHead className="h-9 px-4 text-xs font-semibold text-muted-foreground">{t('table.status')}</TableHead>
+                  {ab && <TableHead className="h-9 px-4 text-xs font-semibold text-muted-foreground">{tAb('version')}</TableHead>}
                   <TableHead className="h-9 px-4 text-xs font-semibold text-muted-foreground">{t('table.sent')}</TableHead>
                   <TableHead className="h-9 px-4 text-xs font-semibold text-muted-foreground">{t('table.delivered')}</TableHead>
                   <TableHead className="h-9 px-4 text-xs font-semibold text-muted-foreground">{t('table.read')}</TableHead>
@@ -806,6 +816,7 @@ export default function BroadcastDetailPage() {
                           {tStatus(rStatus.label)}
                         </span>
                       </TableCell>
+                      {ab && <TableCell className="text-muted-foreground">{versionLabel(recipient) || '-'}</TableCell>}
                       <TableCell className="text-muted-foreground">
                         {recipient.sent_at ? formatDate(recipient.sent_at) : '-'}
                       </TableCell>

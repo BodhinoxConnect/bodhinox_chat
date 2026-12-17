@@ -820,6 +820,8 @@ export interface BroadcastRecipient {
   error_message?: string;
   /** Meta's numeric error code for a failed send; 131049 and 131026 are final (never retried). */
   error_code?: number | null;
+  /** The A/B version this person gets (v1.4-l); null without a test. */
+  variant_id?: string | null;
   /**
    * Meta's message id, persisted when the broadcast send succeeds so
    * the webhook can mirror status updates back onto the recipient row.

@@ -3,6 +3,12 @@ import type { AudienceConfig } from '@/lib/broadcast-audience';
 import type { CampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 
 export type VariableMapping = { type: 'static' | 'field' | 'custom_field' | 'csv_column'; value: string };
+export interface BroadcastVersionB {
+  templateId: string;
+  variables: Record<string, VariableMapping>;
+  headerMediaUrl?: string;
+  sendExtras?: CampaignSendExtras;
+}
 export interface BroadcastCreationInput {
   name: string;
   templateId: string;
@@ -23,13 +29,19 @@ export interface BroadcastCreationInput {
   failedTag?: { tagId: string; onlyNotOnWhatsapp?: boolean } | null;
   /** The template is still in review: send once Meta approves it. */
   whenApproved?: boolean;
+  /** Version B of an A/B test (v1.4-l): half of the people get it instead. */
+  abTest?: BroadcastVersionB;
 }
 
 export async function requestBroadcastCreation(input: BroadcastCreationInput, send: typeof authFetch = authFetch): Promise<string> {
   const response = await send('/api/broadcasts/create', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...input, headerMediaUrl: input.headerMediaUrl?.trim() || undefined }),
+    body: JSON.stringify({
+      ...input,
+      headerMediaUrl: input.headerMediaUrl?.trim() || undefined,
+      ...(input.abTest ? { abTest: { ...input.abTest, headerMediaUrl: input.abTest.headerMediaUrl?.trim() || undefined } } : {}),
+    }),
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result.error || 'Could not create broadcast');
