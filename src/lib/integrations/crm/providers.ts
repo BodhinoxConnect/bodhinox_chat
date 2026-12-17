@@ -27,6 +27,7 @@ export type CrmLogStatus = (typeof CRM_LOG_STATUSES)[number];
 export const CRM_LOG_CODES = [
   'linked', 'several_matches', 'created', 'marked_sent', 'no_phone', 'turned_off', 'workspace_paused', 'possible_match', 'contact_gone', 'reconnect_needed',
   'already_exists', 'rejected', 'not_allowed', 'rate_limited', 'unreachable', 'blocked', 'outcome_unknown',
+  'missing_required_field', 'invalid_value', 'unverified_match',
 ] as const;
 export type CrmLogCode = (typeof CRM_LOG_CODES)[number];
 

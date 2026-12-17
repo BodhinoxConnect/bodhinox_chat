@@ -26479,6 +26479,9 @@
       "unreachable": "O CRM não respondeu",
       "blocked": "O endereço foi bloqueado",
       "outcome_unknown": "Não há certeza de que chegou",
+      "missing_required_field": "O CRM exige um campo que não enviamos. Torne-o opcional lá ou adicione-o em Escolher campos",
+      "invalid_value": "O CRM não aceitou um dos valores",
+      "unverified_match": "Um registro no CRM pode ser esta pessoa, mas não conseguimos ler o telefone. Vincule ou adicione por lá manualmente",
       "other": "Motivo desconhecido"
     },
     "alert": {
