@@ -49,7 +49,9 @@ function LoginPageInner() {
       ? t('linkExpired')
       : linkError === 'link_invalid'
         ? t('linkInvalid')
-        : null;
+        : linkError === 'device_approval_required'
+          ? t('deviceApprovalRequired')
+          : null;
   // Arriving from a workspace link (/w/<slug>): name the link back, from the URL only. The page
   // never looks the workspace up, so it reveals neither its name nor whether it exists.
   const linkSlug = inviteToken ? null : workspaceLinkSlug(searchParams.get('next'));
@@ -80,7 +82,7 @@ function LoginPageInner() {
       // First attempt without a code: reveal the field instead of showing an error.
       const askForCode = error.code === 'mfa_required' && !needsMfa;
       if (error.code === 'mfa_required') setNeedsMfa(true);
-      setError(askForCode ? null : error.message);
+      setError(askForCode ? null : error.code === 'device_approval_required' ? t('deviceApprovalRequired') : error.message);
       setUnverified(error.code === 'email_unverified');
       setLoading(false);
       return;

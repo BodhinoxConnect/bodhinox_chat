@@ -6,10 +6,13 @@ import {
 } from '@/lib/auth/service';
 import {
   clearSessionCookies,
+  setDeviceLinkCookie,
   setRecoveryCookie,
   setVerifyCookie,
 } from '@/lib/auth/cookies';
 import { safeNextPath } from '@/lib/auth/callback';
+import { loginDeviceAlertsEnabled } from '@/lib/auth/device-alerts-config';
+import { deviceLinkStatus } from '@/lib/auth/device-trust';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 export async function GET(request: Request) {
@@ -40,6 +43,15 @@ export async function GET(request: Request) {
       const response = redirect(`/verify-email?next=${encodeURIComponent(next)}`);
       setVerifyCookie(response, token);
       return response;
+    }
+    // v1.4-p: the page asks for a click (a POST), so a mail scanner opening the link approves or blocks nothing.
+    if ((purpose === 'device_approve' || purpose === 'device_block') && loginDeviceAlertsEnabled()) {
+      const status = await deviceLinkStatus(token);
+      if (status.valid && purpose === `device_${status.action}`) {
+        const response = redirect(`/device-approval?action=${status.action}`);
+        setDeviceLinkCookie(response, token);
+        return response;
+      }
     }
     if (purpose === 'change_email') {
       await confirmEmailChange(token);

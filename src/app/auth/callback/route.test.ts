@@ -3,7 +3,9 @@ const mocks = vi.hoisted(() => ({
   verifyValid: vi.fn(),
   recovery: vi.fn(),
   emailChange: vi.fn(),
+  device: vi.fn(),
 }));
+vi.mock('@/lib/auth/device-trust', () => ({ deviceLinkStatus: mocks.device }));
 vi.mock('@/lib/auth/service', () => ({
   isVerifyTokenValid: mocks.verifyValid,
   isRecoveryTokenValid: mocks.recovery,
@@ -17,6 +19,27 @@ beforeEach(() => {
   mocks.recovery.mockResolvedValue(true);
 });
 describe('one-time email callback', () => {
+  it('keeps a device link in an HttpOnly cookie and asks for a click (v1.4-p); off, spent or mismatched it is invalid', async () => {
+    const open = (purpose: string) => GET(new Request(`https://crm.test/auth/callback?token=${token}&purpose=${purpose}`));
+    mocks.device.mockResolvedValue({ valid: true, action: 'approve' });
+    expect((await open('device_approve')).headers.get('location')).toBe('/login?error=link_invalid');
+    expect(mocks.device).not.toHaveBeenCalled();
+    vi.stubEnv('LOGIN_DEVICE_ALERTS_ENABLED', 'true');
+    try {
+      const response = await open('device_approve');
+      expect(response.status).toBe(303);
+      expect(response.headers.get('location')).toBe('/device-approval?action=approve');
+      expect(response.headers.get('set-cookie')).toMatch(new RegExp(`^bnx_device_link=${token};.*HttpOnly`));
+      for (const [status, purpose] of [[{ valid: true, action: 'approve' }, 'device_block'], [{ valid: false }, 'device_block']] as const) {
+        mocks.device.mockResolvedValue(status);
+        const refused = await open(purpose);
+        expect(refused.headers.get('location')).toBe('/login?error=link_invalid');
+        expect(refused.headers.get('set-cookie')).toBeNull();
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
   it('sends a verify link to the password step with the token in an HttpOnly cookie, not a session', async () => {
     const response = await GET(
       new Request(

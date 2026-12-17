@@ -46,7 +46,8 @@
         "google_terms_required": "Akzeptieren Sie auf der Registrierungsseite die Nutzungsbedingungen und fahren Sie dann mit Google fort."
       }
     },
-    "continueTo": "Melden Sie sich an, um zu <b>{slug}</b> zu gelangen"
+    "continueTo": "Melden Sie sich an, um zu <b>{slug}</b> zu gelangen",
+    "deviceApprovalRequired": "Dieser Arbeitsbereich genehmigt neue Geräte. Öffnen Sie den Link, den wir Ihnen per E-Mail gesendet haben, und melden Sie sich dann hier erneut an. Der Link gilt 10 Minuten."
   },
   "Sidebar": {
     "availability": {
@@ -2643,7 +2644,27 @@
         "thisDevice": "Dieses Gerät",
         "activity": "Aktiv {lastUsed} · Angemeldet {signedIn}",
         "signOut": "Abmelden",
-        "signOutOthers": "{count, plural, one {# andere Sitzung abmelden} other {# andere Sitzungen abmelden}}"
+        "signOutOthers": "{count, plural, one {# andere Sitzung abmelden} other {# andere Sitzungen abmelden}}",
+        "ip": "IP {ip}"
+      },
+      "deviceApproval": {
+        "title": "Neue Geräte",
+        "label": "Neue Geräte genehmigen",
+        "description": "Wenn sich jemand auf einem neuen Gerät bei diesem Arbeitsbereich anmeldet, bestätigt er es zuerst über einen Link, den wir per E-Mail senden. Der Link gilt 10 Minuten. Wer bereits angemeldet ist, bleibt angemeldet.",
+        "readOnly": "Nur der Inhaber kann dies ändern.",
+        "emailMissing": "Der E-Mail-Versand ist nicht eingerichtet, daher könnte niemand ein neues Gerät bestätigen. Richten Sie ihn zuerst ein.",
+        "saved": "Gespeichert.",
+        "failed": "Das konnte nicht gespeichert werden. Versuchen Sie es erneut."
+      },
+      "memberSessions": {
+        "title": "Wo Ihr Team angemeldet ist",
+        "description": "Aktive Sitzungen von Mitgliedern mit einer niedrigeren Rolle als Ihrer in diesem Arbeitsbereich. Beim Abmelden einer Sitzung wird dieser Browser überall abgemeldet.",
+        "empty": "Derzeit ist niemand davon angemeldet.",
+        "loading": "Sitzungen werden geladen...",
+        "loadFailed": "Die Sitzungen Ihres Teams konnten nicht geladen werden.",
+        "revokeFailed": "Diese Sitzung konnte nicht abgemeldet werden. Versuchen Sie es erneut.",
+        "signOut": "Abmelden",
+        "signOutNamed": "{name} abmelden"
       }
     },
     "browserNotifications": {
@@ -3582,7 +3603,8 @@
     "open": "Öffnen",
     "openNamed": "{name} öffnen",
     "opening": "Wird geöffnet…",
-    "settings": "Workspace-Einstellungen"
+    "settings": "Workspace-Einstellungen",
+    "deviceApprovalRequired": "Dieser Arbeitsbereich genehmigt neue Geräte. Öffnen Sie den Link, den wir Ihnen per E-Mail gesendet haben, und versuchen Sie es erneut. Wenn keine E-Mail ankommt, melden Sie sich auf diesem Gerät ab und wieder an."
   },
   "WorkspaceLink": {
     "checking": "Ihr Workspace wird geöffnet…",
@@ -3785,5 +3807,34 @@
         "advice": "Für diesen Fehler wurde kein Grund gespeichert. Öffnen Sie den Chat, um die Nachricht zu prüfen."
       }
     }
+  },
+  "DeviceApprovalPage": {
+    "checking": "Ihr Link wird geprüft...",
+    "approveTitle": "Dieses Gerät genehmigen?",
+    "approveDesc": "Jemand hat sich auf diesem Gerät mit Ihrem Passwort angemeldet. Genehmigen Sie es nur, wenn Sie es waren.",
+    "approveButton": "Dieses Gerät genehmigen",
+    "blockTitle": "Waren Sie das nicht?",
+    "blockDesc": "Wir melden Sie überall ab und machen Ihr Passwort ungültig. Danach wählen Sie ein neues.",
+    "blockButton": "Das war ich nicht: mein Konto schützen",
+    "device": "Gerät",
+    "time": "Zeit",
+    "country": "Land",
+    "unknown": "Unbekannt",
+    "working": "Einen Moment...",
+    "doneTitle": "Gerät genehmigt",
+    "doneDesc": "Gehen Sie zurück zu diesem Gerät und melden Sie sich erneut an.",
+    "signIn": "Zur Anmeldung",
+    "expiredTitle": "Dieser Link ist nicht mehr gültig",
+    "expiredDesc": "Gerätelinks funktionieren einmal und laufen nach einiger Zeit ab. Melden Sie sich erneut an, um einen neuen zu erhalten. Wenn Sie sich nicht selbst angemeldet haben, setzen Sie Ihr Passwort zurück.",
+    "backToSignIn": "Zurück zur Anmeldung",
+    "rateLimited": "Zu viele Versuche. Versuchen Sie es später erneut.",
+    "failed": "Das hat nicht funktioniert. Versuchen Sie es erneut."
+  },
+  "AuthEmails": {
+    "newDeviceSubject": "Neue Anmeldung bei Ihrem Bodhinox-Konto",
+    "newDeviceBody": "Bei Ihrem Bodhinox-Konto gab es eine Anmeldung auf einem neuen Gerät.\nGerät: {device}\nZeit: {time}\nIP-Adresse: {ip}\nLand: {country}\nArbeitsbereich: {workspace}\nWenn Sie das waren, müssen Sie nichts tun.\nWenn nicht, öffnen Sie innerhalb von 24 Stunden diesen Link, um sich überall abzumelden und ein neues Passwort zu wählen: {blockLink}",
+    "approveDeviceSubject": "Neues Gerät für Bodhinox genehmigen",
+    "approveDeviceBody": "Jemand hat sich auf einem neuen Gerät mit dem richtigen Passwort bei Ihrem Bodhinox-Konto angemeldet. In diesem Arbeitsbereich müssen Sie das Gerät zuerst genehmigen.\nGerät: {device}\nZeit: {time}\nIP-Adresse: {ip}\nLand: {country}\nArbeitsbereich: {workspace}\nWenn Sie das waren, genehmigen Sie das Gerät innerhalb von 10 Minuten und melden Sie sich dann erneut an: {approveLink}\nWenn nicht, öffnen Sie diesen Link, um sich überall abzumelden und ein neues Passwort zu wählen: {blockLink}",
+    "unknownDetail": "Unbekannt"
   }
 }

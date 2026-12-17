@@ -46,7 +46,8 @@
         "google_terms_required": "请先在注册页面接受服务条款，然后使用 Google 继续。"
       }
     },
-    "continueTo": "登录以继续前往 <b>{slug}</b>"
+    "continueTo": "登录以继续前往 <b>{slug}</b>",
+    "deviceApprovalRequired": "此工作区需要批准新设备。请打开我们发送到您邮箱的链接，然后在此重新登录。链接 10 分钟内有效。"
   },
   "Sidebar": {
     "availability": {
@@ -2643,7 +2644,27 @@
         "thisDevice": "此设备",
         "activity": "活跃于 {lastUsed} · 登录于 {signedIn}",
         "signOut": "退出登录",
-        "signOutOthers": "{count, plural, other {退出其他 # 个会话}}"
+        "signOutOthers": "{count, plural, other {退出其他 # 个会话}}",
+        "ip": "IP {ip}"
+      },
+      "deviceApproval": {
+        "title": "新设备",
+        "label": "批准新设备",
+        "description": "有人在新设备上登录此工作区时，需要先通过我们发送到其邮箱的链接进行确认。链接 10 分钟内有效。已登录的人员保持登录状态。",
+        "readOnly": "只有所有者可以更改此设置。",
+        "emailMissing": "尚未设置发件邮箱，因此没有人能确认新设备。请先完成设置。",
+        "saved": "已保存。",
+        "failed": "无法保存。请重试。"
+      },
+      "memberSessions": {
+        "title": "团队的登录位置",
+        "description": "此工作区中角色低于您的成员的活跃会话。退出某个会话会让该浏览器在所有地方退出登录。",
+        "empty": "目前没有成员登录。",
+        "loading": "正在加载会话...",
+        "loadFailed": "无法加载团队的会话。",
+        "revokeFailed": "无法退出该会话。请重试。",
+        "signOut": "退出登录",
+        "signOutNamed": "让 {name} 退出登录"
       }
     },
     "browserNotifications": {
@@ -3582,7 +3603,8 @@
     "open": "打开",
     "openNamed": "打开 {name}",
     "opening": "正在打开…",
-    "settings": "工作区设置"
+    "settings": "工作区设置",
+    "deviceApprovalRequired": "此工作区需要批准新设备。请打开我们发送到您邮箱的链接，然后重试。如果没有收到邮件，请在此设备上退出并重新登录。"
   },
   "WorkspaceLink": {
     "checking": "正在打开您的工作区…",
@@ -3785,5 +3807,34 @@
         "advice": "此次失败没有记录原因。请打开聊天查看该消息。"
       }
     }
+  },
+  "DeviceApprovalPage": {
+    "checking": "正在检查您的链接...",
+    "approveTitle": "批准此设备？",
+    "approveDesc": "有人在此设备上使用您的密码登录。仅当是您本人时才批准。",
+    "approveButton": "批准此设备",
+    "blockTitle": "不是您本人？",
+    "blockDesc": "我们会让您在所有地方退出登录，并作废您的密码。随后请设置新密码。",
+    "blockButton": "不是我：保护我的账号",
+    "device": "设备",
+    "time": "时间",
+    "country": "国家/地区",
+    "unknown": "未知",
+    "working": "请稍候...",
+    "doneTitle": "设备已批准",
+    "doneDesc": "请回到该设备并重新登录。",
+    "signIn": "前往登录",
+    "expiredTitle": "此链接已失效",
+    "expiredDesc": "设备链接只能使用一次，并会在一段时间后过期。请重新登录以获取新链接。如果不是您本人登录，请重置密码。",
+    "backToSignIn": "返回登录",
+    "rateLimited": "尝试次数过多。请稍后再试。",
+    "failed": "操作未成功。请重试。"
+  },
+  "AuthEmails": {
+    "newDeviceSubject": "您的 Bodhinox 账号有新的登录",
+    "newDeviceBody": "您的 Bodhinox 账号在一台新设备上登录。\n设备: {device}\n时间: {time}\nIP 地址: {ip}\n国家/地区: {country}\n工作区: {workspace}\n如果是您本人，无需任何操作。\n如果不是，请在 24 小时内打开此链接，在所有地方退出登录并设置新密码：{blockLink}",
+    "approveDeviceSubject": "批准 Bodhinox 的新设备",
+    "approveDeviceBody": "有人在新设备上使用正确的密码登录了您的 Bodhinox 账号。此工作区需要您先批准该设备。\n设备: {device}\n时间: {time}\nIP 地址: {ip}\n国家/地区: {country}\n工作区: {workspace}\n如果是您本人，请在 10 分钟内批准该设备，然后重新登录：{approveLink}\n如果不是，请打开此链接，在所有地方退出登录并设置新密码：{blockLink}",
+    "unknownDetail": "未知"
   }
 }

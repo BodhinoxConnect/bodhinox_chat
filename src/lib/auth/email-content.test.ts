@@ -84,4 +84,29 @@ describe('account emails', () => {
     }
     vi.unstubAllEnvs();
   });
+
+  it('the new-device emails carry the sign-in details and their links, in every language (v1.4-p)', async () => {
+    const mail = await loadFor('en', en);
+    vi.stubEnv('APP_EXTRA_LOCALES', 'hi,de,fr,zh,ar');
+    const details = {
+      userAgent: 'Mozilla/5.0 (Windows NT 10.0) <b>payload</b> Chrome/130.0 Safari/537.36', at: new Date('2026-12-17T09:05:00Z'),
+      ip: '203.0.113.9', country: 'IN', workspace: 'Acme {team}',
+    };
+    const approve = 'https://app.example.test/auth/callback?token=ok&purpose=device_approve';
+    const block = 'https://app.example.test/auth/callback?token=no&purpose=device_block';
+    const english = mail.newDeviceEmail(details, block).text;
+    expect(english).toContain('Device: Chrome · Windows\nTime: Dec 17, 2026, 9:05 AM UTC\nIP address: 203.0.113.9\nCountry: India\nWorkspace: Acme {team}\n');
+    for (const locale of ['en', 'es', 'ko', 'pt', 'hi', 'de', 'fr', 'zh', 'ar'] as const) {
+      const alert = mail.newDeviceEmail(details, block, locale), ask = mail.approveDeviceEmail(details, approve, block, locale);
+      expect(ask.text).toContain(approve);
+      for (const { subject, text } of [alert, ask]) {
+        for (const value of ['Chrome · Windows', '203.0.113.9', 'Acme {team}', block]) expect(text).toContain(value);
+        expect(subject + text).not.toMatch(/AuthEmails|payload|\{(?!team)/);
+      }
+      if (locale !== 'en') expect(alert.subject).not.toBe(mail.newDeviceEmail(details, block, 'en').subject);
+    }
+    const bare = mail.newDeviceEmail({ userAgent: null, at: details.at, ip: null, country: null, workspace: '' }, block, 'en').text;
+    expect(bare.match(/: Unknown$/gm)).toHaveLength(4);
+    vi.unstubAllEnvs();
+  });
 });

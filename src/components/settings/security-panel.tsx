@@ -3,6 +3,7 @@
 import { PasswordForm } from './password-form';
 import { SessionsCard } from './sessions-card';
 import { DeviceSessionsCard } from './device-sessions-card';
+import { MemberSessionsCard, NewDeviceApprovalCard } from './workspace-devices-card';
 import { GoogleLinkCard } from './google-link-card';
 import { SettingsPanelHead } from './settings-panel-head';
 import { useTranslations } from 'next-intl';
@@ -10,6 +11,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { authFetch } from '@/lib/auth/client';
+import { loginDeviceAlertsUiEnabled } from '@/lib/auth/device-alerts-config';
 import { Button } from '@/components/ui/button';
 
 /**
@@ -19,7 +21,7 @@ import { Button } from '@/components/ui/button';
 export function SecurityPanel() {
   const t = useTranslations('Settings.security');
   const emailText = useTranslations('PasswordInput');
-  const { accountRole } = useAuth();
+  const { accountRole, canManageMembers } = useAuth();
   const [testingEmail, setTestingEmail] = useState(false);
   const [emailResult, setEmailResult] = useState('');
   return (
@@ -33,6 +35,12 @@ export function SecurityPanel() {
         <GoogleLinkCard />
         <DeviceSessionsCard />
         <SessionsCard />
+        {loginDeviceAlertsUiEnabled() && canManageMembers && (
+          <>
+            <NewDeviceApprovalCard canEdit={accountRole === 'owner'} />
+            <MemberSessionsCard />
+          </>
+        )}
         {accountRole === 'owner' && <div className="space-y-2 rounded-lg border p-4">
           <p className="text-sm text-muted-foreground">{emailText('deliveryHint')}</p>
           <Button variant="outline" disabled={testingEmail} onClick={async () => {

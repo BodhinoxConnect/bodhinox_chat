@@ -16,14 +16,16 @@ const REPEATS = 3;
 const REPEAT_MIN_LENGTH = 20;
 
 /**
- * What tells a link from a missing space after a full stop. The shared matcher takes any "word.in", and a customer who
+ * What tells a link from a missing space after a full stop. The shared matcher takes a "word.in" that ends the message, and a customer who
  * writes "send price.in white" must not land in Spam: an ending that is also an everyday word ("in", "me", "shop")
  * counts only with an address, or with a path after it.
  */
 const CERTAIN_LINK = /https?:\/\/|www\.|\.(?:com|net|org|io|xyz|biz|ly|ru|cn)(?![\p{L}\p{N}\p{M}@_-])|\.\p{L}{2,}(?:\/|[?#][\p{L}\p{N}])/u;
 
 /** A link other than our own app's and WhatsApp's, which customers forward from our own buttons and pages. */
-export function hasForeignLink(text: string): boolean {
+export function hasForeignLink(original: string): boolean {
+  // The shared matcher takes an everyday-word ending only before a "/"; "win.top?ref=1" has a path just as well.
+  const text = original.replace(/[?#](?=[\p{L}\p{N}])/gu, '/');
   if (!hasLink(text)) return false;
   const own = ['wa.me', 'whatsapp.com', publicBaseUrl()?.hostname.toLowerCase()].filter((host): host is string => Boolean(host));
   // An own link is dropped; what follows its host is still looked at, so "wa.me/?text=https://other.example" counts.

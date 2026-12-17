@@ -46,7 +46,8 @@
         "google_terms_required": "Accept the terms of service on the sign-up page, then continue with Google."
       }
     },
-    "continueTo": "Sign in to continue to <b>{slug}</b>"
+    "continueTo": "Sign in to continue to <b>{slug}</b>",
+    "deviceApprovalRequired": "This workspace approves new devices. Open the link we emailed you, then sign in again here. The link works for 10 minutes."
   },
   "Sidebar": {
     "availability": {
@@ -6191,7 +6192,27 @@
         "thisDevice": "This device",
         "activity": "Active {lastUsed} · Signed in {signedIn}",
         "signOut": "Sign out",
-        "signOutOthers": "{count, plural, one {Sign out of # other session} other {Sign out of # other sessions}}"
+        "signOutOthers": "{count, plural, one {Sign out of # other session} other {Sign out of # other sessions}}",
+        "ip": "IP {ip}"
+      },
+      "deviceApproval": {
+        "title": "New devices",
+        "label": "Approve new devices",
+        "description": "When someone signs in to this workspace on a new device, they first confirm it with a link we email them. The link works for 10 minutes. People already signed in stay signed in.",
+        "readOnly": "Only the owner can change this.",
+        "emailMissing": "Outgoing email is not set up, so nobody could confirm a new device. Set it up first.",
+        "saved": "Saved.",
+        "failed": "Couldn’t save this. Try again."
+      },
+      "memberSessions": {
+        "title": "Where your team is signed in",
+        "description": "Active sessions of members with a lower role than yours, in this workspace. Signing out a session signs that browser out everywhere.",
+        "empty": "None of them is signed in right now.",
+        "loading": "Loading sessions...",
+        "loadFailed": "Couldn’t load your team’s sessions.",
+        "revokeFailed": "Couldn’t sign out that session. Try again.",
+        "signOut": "Sign out",
+        "signOutNamed": "Sign out {name}"
       }
     },
     "browserNotifications": {
@@ -7794,7 +7815,12 @@
       "footer": "You get this email straight away because your workspace sends urgent alerts instantly."
     },
     "workspaceReadySubject": "Your Bodhinox Connect workspace is ready",
-    "workspaceReadyBody": "Your workspace \"{name}\" is ready.\nOpen it any time at: {link}\n\nNext steps:\n1. Connect your WhatsApp number (Settings → WhatsApp).\n2. Get a message template approved (WhatsApp → Templates).\n3. Invite your team (Settings → Members).\n\nThis link leads to sign-in; only members of the workspace can open it."
+    "workspaceReadyBody": "Your workspace \"{name}\" is ready.\nOpen it any time at: {link}\n\nNext steps:\n1. Connect your WhatsApp number (Settings → WhatsApp).\n2. Get a message template approved (WhatsApp → Templates).\n3. Invite your team (Settings → Members).\n\nThis link leads to sign-in; only members of the workspace can open it.",
+    "newDeviceSubject": "New sign-in to your Bodhinox account",
+    "newDeviceBody": "Your Bodhinox account was signed in to on a new device.\nDevice: {device}\nTime: {time}\nIP address: {ip}\nCountry: {country}\nWorkspace: {workspace}\nIf this was you, there is nothing to do.\nIf it wasn’t you, open this link within 24 hours to sign out everywhere and choose a new password: {blockLink}",
+    "approveDeviceSubject": "Approve a new device for Bodhinox",
+    "approveDeviceBody": "Someone signed in to your Bodhinox account with the right password on a new device. This workspace needs you to approve it first.\nDevice: {device}\nTime: {time}\nIP address: {ip}\nCountry: {country}\nWorkspace: {workspace}\nIf this was you, approve the device within 10 minutes, then sign in again: {approveLink}\nIf it wasn’t you, open this link to sign out everywhere and choose a new password: {blockLink}",
+    "unknownDetail": "Unknown"
   },
   "Notifications": {
     "unreadCount": "{count} unread",
@@ -23605,7 +23631,8 @@
     "open": "Open",
     "openNamed": "Open {name}",
     "opening": "Opening…",
-    "settings": "Workspace settings"
+    "settings": "Workspace settings",
+    "deviceApprovalRequired": "This workspace approves new devices. Open the link we emailed you, then try again. If no email arrives, sign out and sign in again on this device."
   },
   "WorkspaceLink": {
     "checking": "Opening your workspace…",
@@ -25226,5 +25253,27 @@
       "contacts": "Contacts",
       "archived": "Archived"
     }
+  },
+  "DeviceApprovalPage": {
+    "checking": "Checking your link...",
+    "approveTitle": "Approve this device?",
+    "approveDesc": "Someone signed in with your password on this device. Approve it only if it was you.",
+    "approveButton": "Approve this device",
+    "blockTitle": "Wasn’t this you?",
+    "blockDesc": "We will sign you out everywhere and cancel your password. You then choose a new one.",
+    "blockButton": "It wasn’t me: secure my account",
+    "device": "Device",
+    "time": "Time",
+    "country": "Country",
+    "unknown": "Unknown",
+    "working": "One moment...",
+    "doneTitle": "Device approved",
+    "doneDesc": "Go back to that device and sign in again.",
+    "signIn": "Go to sign in",
+    "expiredTitle": "This link is no longer valid",
+    "expiredDesc": "Device links work once and expire after a while. Sign in again to get a new one. If you did not sign in yourself, reset your password.",
+    "backToSignIn": "Back to sign in",
+    "rateLimited": "Too many attempts. Try again later.",
+    "failed": "That didn’t work. Try again."
   }
 }

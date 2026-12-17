@@ -35,6 +35,7 @@
 
 import { FAILED_PAYLOAD_DAYS } from '@/lib/api/logs-config';
 import { CLICK_RETENTION_DAYS } from '@/lib/chat-links/config';
+import { KNOWN_DEVICE_RETENTION_DAYS } from '@/lib/auth/device-alerts-config';
 import { getAuthPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { deleteSupportObjects } from '@/lib/support/objects';
@@ -236,9 +237,12 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   // Login and request limit rows past their window (a new request starts a fresh window anyway).
   const rateLimits = await step('rate_limits', failed, () => inBatches(() => getAuthPrisma().$executeRaw`DELETE FROM auth_rate_limits WHERE key IN (
     SELECT key FROM auth_rate_limits WHERE reset_at < now() LIMIT ${batchSize})`));
+  // v1.4-p: browsers not seen for 180 days count as new again. Sessions live 7 days, so none points at one.
+  const knownDevices = await step('auth_known_devices', failed, () => inBatches(() => getAuthPrisma().$executeRaw`DELETE FROM auth_known_devices WHERE id IN (
+    SELECT id FROM auth_known_devices WHERE last_seen_at < now() - make_interval(days => ${KNOWN_DEVICE_RETENTION_DAYS}::int) LIMIT ${batchSize})`));
   const result = { doneJobs, scheduleJobs, failedJobs, webhookReceipts, outboxEvents, outboundIntents, domainEvents,
     supportFiles, supportDrafts, supportReceipts, authSessions, rateLimits, webchatOrphans, callRecordings, revokedMedia, incomingHookReceipts, instagramCommentActions,
-    apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks };
+    apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks, knownDevices };
   console.info('[data-retention] sweep', JSON.stringify(result));
   if (failed.length) throw new RetentionStepsFailedError([...new Set(failed)]);
   return result;
