@@ -1,6 +1,7 @@
 // Tracked chat links on PostgreSQL with the constrained roles: the click through the definer lookup, one attribution per
 // message, the segment condition, counts and retention, and that nothing crosses workspaces.
 import { randomUUID } from 'node:crypto';
+import { Prisma } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { GET as CLICK } from '@/app/c/[code]/route';
@@ -16,7 +17,8 @@ import { callRoute } from '@/test/tenancy/request-scope';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureUser, type TenantFixture } from '@/test/tenancy/fixtures';
 import { attributeChatLink, conversationChatSource } from './attribute';
 import { recordClickAndTarget, resolveChatLink } from './click';
-import { listLinks, TOTAL_LIMIT } from './store';
+import { UNCOUNTED_HEADER } from './config';
+import { listLinks, TOTAL_LIMIT, updateLink } from './store';
 
 vi.mock('next/headers', async () => (await import('@/test/tenancy/request-scope')).nextHeadersMock);
 
@@ -159,10 +161,10 @@ describe.skipIf(!fixtureDatabaseUrls())('tracked chat links on PostgreSQL', { ti
 
     await recordClickAndTarget({ linkId: mine.id, accountId: a.accountId, record: true, host: null, path: null, device: 'mobile' });
     expect(await asApp(a, 'agent', (tx) => tx.$queryRaw`SELECT 1 FROM chat_link_clicks`)).toEqual([]);
-    await expect(asApp(a, 'admin', (tx) => tx.$executeRaw`INSERT INTO chat_link_clicks(account_id,link_id,device) VALUES(${a.accountId}::uuid,${mine.id}::uuid,'bot')`)).rejects.toThrow(/permission denied/i);
+    await expect(asApp(a, 'admin', (tx) => tx.$executeRaw`INSERT INTO chat_link_clicks(account_id,link_id,device) VALUES(${a.accountId}::uuid,${mine.id}::uuid,'other')`)).rejects.toThrow(/permission denied/i);
     await expect(asApp(a, 'admin', (tx) => tx.$executeRaw`INSERT INTO chat_link_attributions(account_id,link_id,contact_id,conversation_id,message_id)
       VALUES(${a.accountId}::uuid,${mine.id}::uuid,${a.contactId}::uuid,${a.conversationId}::uuid,${randomUUID()}::uuid)`)).rejects.toThrow(/permission denied/i);
-    await expect(asWorker(a, (tx) => tx.$executeRaw`INSERT INTO chat_link_clicks(account_id,link_id,device) VALUES(${b.accountId}::uuid,${theirs.id}::uuid,'bot')`)).rejects.toThrow(/row-level security/i);
+    await expect(asWorker(a, (tx) => tx.$executeRaw`INSERT INTO chat_link_clicks(account_id,link_id,device) VALUES(${b.accountId}::uuid,${theirs.id}::uuid,'other')`)).rejects.toThrow(/row-level security/i);
   });
 
   it('attributes a message once, also after a redelivery, and an archived link still counts', async () => {
@@ -225,8 +227,7 @@ describe.skipIf(!fixtureDatabaseUrls())('tracked chat links on PostgreSQL', { ti
 
   it('counts people, not robots, and the sweep removes only clicks older than 90 days', async () => {
     const link = await makeLink(a);
-    for (const device of ['mobile', 'desktop', 'bot'] as const)
-      await recordClickAndTarget({ linkId: link.id, accountId: a.accountId, record: true, host: null, path: null, device });
+    for (const agent of ['iPhone Mobile', 'Windows NT 10.0', 'Googlebot/2.1']) expect((await click(link.code, { 'user-agent': agent })).status).toBe(302);
     await q("INSERT INTO chat_link_clicks(account_id,link_id,device,clicked_at) VALUES($1,$2,'mobile',now()-interval '91 days'),($1,$2,'mobile',now()-interval '89 days')", [a.accountId, link.id]);
     await attribute(a, link.code);
     await attribute(a, link.code);
@@ -238,8 +239,31 @@ describe.skipIf(!fixtureDatabaseUrls())('tracked chat links on PostgreSQL', { ti
     expect(details.days.reduce((n: number, d: { clicks: number }) => n + d.clicks, 0)).toBe(2);
     vi.spyOn(console, 'info').mockImplementation(() => undefined);
     await runDataRetentionSweep();
-    expect(await q('SELECT 1 FROM chat_link_clicks WHERE link_id=$1', [link.id])).toHaveLength(4);
+    expect(await q('SELECT 1 FROM chat_link_clicks WHERE link_id=$1', [link.id])).toHaveLength(3);
     expect(await row()).toMatchObject({ clicks_90d: 3, chats: 1, contacts: 1 });
+  });
+
+  it('a flooded link can be archived without being counted, and the list stops counting at 10,000', async () => {
+    const link = await makeLink(a);
+    await q(`INSERT INTO chat_link_clicks(account_id,link_id,device,clicked_at) SELECT $1,$2,'mobile',now()-g*interval '1 second' FROM generate_series(1,10050) g`, [a.accountId, link.id]);
+    const sent: string[] = [];
+    const res = await asApp(a, 'admin', (tx) => updateLink(new Proxy(tx, { get: (target, key) => key !== '$queryRaw' ? Reflect.get(target, key)
+      : (sql: TemplateStringsArray, ...values: unknown[]) => { const query = Prisma.sql(sql, ...values); sent.push(query.sql); return target.$queryRaw(query); } }),
+    { ...a.users.admin.context, userId: a.users.admin.userId }, link.id, { archived: true }));
+    expect(res).toMatchObject({ id: link.id, archived_at: expect.any(String) });
+    expect(res).not.toHaveProperty('clicks_90d');
+    expect(sent.length).toBeGreaterThan(1);
+    expect(sent.join()).not.toMatch(/chat_link_(clicks|attributions)/);
+    const row = (await asApp(a, 'admin', (tx) => listLinks(tx, a.accountId))).find((l) => l.id === link.id);
+    expect(row).toMatchObject({ clicks_90d: 10_001, last_click_at: expect.any(String) });
+  });
+
+  it('a visitor over the limit reaches WhatsApp on the real database without a click', async () => {
+    const link = await makeLink(a);
+    const res = await click(link.code, { [UNCOUNTED_HEADER]: '1' });
+    expect([res.status, res.headers.get('location')]).toEqual([302, `https://wa.me/919876543210?text=Hi%20%28ref%20${link.code}%29`]);
+    expect((await click('ZZZZZZY', { [UNCOUNTED_HEADER]: '1' })).status).toBe(404);
+    expect(await q('SELECT 1 FROM chat_link_clicks WHERE link_id=$1', [link.id])).toEqual([]);
   });
 
   it('stops at 200 links in use, and an archived one can only come back when there is room', async () => {

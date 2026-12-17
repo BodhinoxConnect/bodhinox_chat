@@ -33,6 +33,11 @@ describe('tracked links card', () => {
     expect(html).not.toContain('Archived');
   });
 
+  it.each(['en', 'es', 'ko', 'pt', 'hi'])('says when there are more clicks than it counts (%s)', (locale) => {
+    expect(rows([link({ clicks_90d: 10_001 })], locale)).toMatch(/10[,.\s]?000/);
+    expect(rows([link({ clicks_90d: 10_001 })], locale)).not.toMatch(/10[,.\s]?001/);
+  });
+
   it('says when a link is archived or its number is gone, and when there is none', () => {
     const html = rows([link({ archived_at: '2026-12-17T00:00:00.000Z', number: null })]);
     expect(html).toContain('Archived');

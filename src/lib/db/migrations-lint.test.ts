@@ -242,6 +242,15 @@ describe("[OPS-03][OPS-01] migration safety lint", () => {
     expect(keys.filter(Boolean)).toEqual([1, 1, 1]);
   });
 
+  it("the wave 13 keys lock the parent table before the child, one per transaction, so none can deadlock with a delete or merge", () => {
+    const keys = names.filter((name) => /^202702193000\d\d_.*_fkey$/.test(name)).map((name) => statements(read(name)));
+    expect(keys).toHaveLength(4);
+    for (const [, , lock, key, ...rest] of keys) {
+      expect(lock).toBe(`LOCK TABLE ${key.match(/REFERENCES (\w+)/)?.[1]} IN SHARE ROW EXCLUSIVE MODE`);
+      expect(rest).toEqual(["COMMIT"]);
+    }
+  });
+
   it("splits statements without breaking $$ bodies or strings", () => {
     expect(statements("SELECT ';'; CREATE FUNCTION f() AS $$ SELECT 1; SELECT 2; $$; -- x;\n/* y; */SELECT 3;")).toHaveLength(3);
     expect(statements("-- only a comment;\n")).toEqual([]);

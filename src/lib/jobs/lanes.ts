@@ -39,7 +39,7 @@ export const BULK_JOB_TYPES = [
   // v1.2-d: one post to an incoming webhook link. One link accepts hundreds of posts a minute, so a burst must not hold
   // the inbound slots every workspace's customer messages wait for; this lane prefers workspaces with nothing running.
   'hooks.incoming',
-  // v1.3-q: blue ticks for one chat. A bulk mark-as-read queues hundreds; a tick some seconds late does not matter.
+  // v1.3-q: blue ticks for one chat. A bulk mark-as-read queues up to 5,000, due one a second so the workspace's campaign keeps its turns.
   'whatsapp.mark_read',
   // The demo workspace's sample data (seed or reset).
   'platform.demo_seed',

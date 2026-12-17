@@ -39,7 +39,7 @@ import { enqueueAssessmentForInbound } from "@/lib/ai/assess/enqueue";
 import { enqueueAutoLabelForInbound } from "@/lib/ai/auto-label";
 import { routeSensitiveInbound } from "@/lib/ai/route-to-staff";
 import { planIncludes } from "@/lib/billing/feature-gate";
-import { attributeChatLink } from "@/lib/chat-links/attribute";
+import { attributeChatLink, type ChatLinkMatch } from "@/lib/chat-links/attribute";
 import { chatSourceTrackingEnabled } from "@/lib/chat-links/config";
 import { withoutRef } from "@/lib/chat-links/ref";
 import { NotDispatchedError } from "@/lib/jobs/dispatch";
@@ -124,12 +124,11 @@ export async function processInboundActions(input: InboundActionsPayload, assert
     }));
     // This local update is idempotent and retryable; external stages carry checkpoints below.
     await markBroadcastReply(db,input);
-    // v1.3-j: "(ref CODE)" in a typed message names the tracked link that brought it. A local write, once per message,
-    // before the bots and routing; the link's tag waits for the consent check below.
-    const chatLink=chatSourceTrackingEnabled()&&input.contentType==="text"&&!input.interactiveReplyId
-      ? await attributeChatLink({accountId:input.accountId,conversationId:input.conversationId,messageId:input.messageId,text:input.contentText??""}) : null;
-    // The bots and the STOP/START words match what the customer said, without our own code; the inbox and webhooks keep it.
-    const text=chatLink ? withoutRef(input.contentText??"") : input.contentText??"";
+    // v1.3-j: "(ref CODE)" in a typed message names the tracked link that brought it. The STOP/START words never count
+    // such a code, also one that is not this workspace's, so STOP needs no lookup; the inbox and webhooks keep it.
+    const tracked=chatSourceTrackingEnabled()&&input.contentType==="text"&&!input.interactiveReplyId;
+    const said=input.contentText??"";
+    const consentText=tracked ? withoutRef(said) : said;
     const form=await submittedForm(db,input);
     // A trusted submission fills the contact fields its form maps answers to.
     // Idempotent writes, applied whatever the contact's consent: the customer sent them.
@@ -140,12 +139,22 @@ export async function processInboundActions(input: InboundActionsPayload, assert
     // A STOP/START message only records consent, and a blocked contact gets
     // no automated response; both still reach the message.received webhook.
     // v1.1-h (switch on): also the workspace's own words, a Resubscribe tap and one confirmation reply.
-    const consent=whatsappConsentSettingsEnabled() ? await resolveWhatsAppInboundConsent(input,text) : null;
-    const keyword=consent ? consent.keyword : inboundConsentKeyword(input,text);
+    const consent=whatsappConsentSettingsEnabled() ? await resolveWhatsAppInboundConsent(input,consentText) : null;
+    const keyword=consent ? consent.keyword : inboundConsentKeyword(input,consentText);
     if(consent?.keyword) await recordWhatsAppConsent(db,input,consent,stage);
     else if(keyword) await applyConsentKeyword(db,input.accountId,input.contactId,keyword);
     // STOP also ends the contact's running flows, so no timer or payment resume sends more.
     if(keyword==="opt_out") await endRunsOnOptOut(db,input);
+    // Which link it was: a local write, once per message, after STOP is recorded and before the bots and routing. A failure
+    // only loses the link. The bots match the message without our own code; an unknown code is the customer's own text.
+    let chatLink:ChatLinkMatch|null=null, linkUnknown=false;
+    if(tracked) try {
+      chatLink=await attributeChatLink({accountId:input.accountId,conversationId:input.conversationId,messageId:input.messageId,text:said});
+    } catch(error) {
+      linkUnknown=true;
+      console.warn("[inbound-actions] chat_link_failed",{category:error instanceof Error ? error.name : "Error"});
+    }
+    const text=chatLink||linkUnknown ? withoutRef(said) : said;
     const {data:contact,error:contactError}=await db.from("contacts").select("blocked_at")
       .eq("id",input.contactId).eq("account_id",input.accountId).maybeSingle();
     if(contactError) throw new Error("Contact consent lookup failed");

@@ -97,5 +97,7 @@ describe('/api/chat-links', () => {
     const [head, row] = (await res.text()).split('\r\n');
     expect(head).toContain('"Clicks (90 days)"');
     expect(row).toBe(`"'=SUM(A1)","ABC2345","https://crm.test/c/ABC2345","+919876543210","2026-12-17T00:00:00.000Z","3","2","1",""`);
+    h.list.mockResolvedValue([{ ...link, clicks_90d: 10_001 }]);
+    expect((await (await EXPORT()).text()).split('\r\n')[1]).toContain(',"10000+","2","1",');
   });
 });

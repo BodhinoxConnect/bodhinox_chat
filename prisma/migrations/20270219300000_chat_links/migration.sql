@@ -4,7 +4,7 @@
 -- chat_links: one row per link. The code is public (it is printed on posters), never edited and never reused, so the
 --   app role can only archive a link, not delete it.
 -- chat_link_clicks: one row per click, kept 90 days. Never an address, a user agent or a query string: only the page the
---   visitor came from (host and path) and a device class.
+--   visitor came from (host and path) and a device class. Robots are not stored.
 -- chat_link_attributions: the link that brought a message, once per message. No key to messages (the busiest table): the
 --   row goes with its conversation or contact.
 --
@@ -37,7 +37,7 @@ CREATE TABLE chat_link_clicks (
   link_id uuid NOT NULL,
   host text CHECK (char_length(host) BETWEEN 1 AND 253),
   path text CHECK (char_length(path) BETWEEN 1 AND 300 AND path LIKE '/%' AND position('?' in path) = 0),
-  device text NOT NULL CHECK (device IN ('mobile','tablet','desktop','bot','other')),
+  device text NOT NULL CHECK (device IN ('mobile','tablet','desktop','other')),
   clicked_at timestamptz NOT NULL DEFAULT now(),
   FOREIGN KEY (account_id, link_id) REFERENCES chat_links(account_id, id) ON DELETE CASCADE
 );

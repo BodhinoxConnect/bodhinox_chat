@@ -25091,6 +25091,7 @@
     "copied": "복사됨",
     "copyFailed": "복사하지 못했습니다. 다시 시도하세요.",
     "clicks": "{count, plural, other {클릭 #회}}",
+    "clicksOver": "클릭 {count, number}회 초과",
     "chats": "{count, plural, other {채팅 #개}}",
     "contacts": "{count, plural, other {연락처 #개}}",
     "tagged": "태그 {tag} 추가",

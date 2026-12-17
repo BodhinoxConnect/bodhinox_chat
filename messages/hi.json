@@ -23412,6 +23412,7 @@
     "copied": "कॉपी हो गया",
     "copyFailed": "कॉपी नहीं हो सका। दोबारा कोशिश करें।",
     "clicks": "{count, plural, one {# क्लिक} other {# क्लिक}}",
+    "clicksOver": "{count, number} से ज़्यादा क्लिक",
     "chats": "{count, plural, one {# चैट} other {# चैट}}",
     "contacts": "{count, plural, one {# संपर्क} other {# संपर्क}}",
     "tagged": "टैग {tag} जोड़ता है",

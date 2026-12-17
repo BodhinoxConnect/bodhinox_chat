@@ -210,7 +210,7 @@ export async function sendCards(db: AdminClient, run: FlowRunRow, node: FlowNode
  * Held back by the hourly guard or a Meta throttle, the step waits
  * PRIVATE_REPLY_RETRY_MS and runs again (the intent key makes that safe); held
  * back by the owner's own limit (igp-b) it waits for the slot it reserved. Any
- * other outcome ends the run with a reason; nothing here logs text. Refused by
+ * other outcome ends the run with a reason; nothing here logs text. Refused by
  * Meta, the trigger's backup public reply goes first (igp-c).
  */
 export async function runPrivateReplyStep(db: AdminClient, run: FlowRunRow, node: FlowNodeRow):
@@ -280,8 +280,8 @@ export async function runPrivateReplyStep(db: AdminClient, run: FlowRunRow, node
 
 /**
  * igp-c: Instagram refused the DM, so the trigger's backup public reply (if it
- * keeps one) is posted under the comment, through the same once-per-comment
- * intent and the account's own limits. An unclear result is never sent again.
+ * keeps one, and nobody replied on the Moderate page) is posted under the comment,
+ * through the same once-per-comment intent and the account's own limits. An unclear result is never sent again.
  * The text is the trigger's own, never interpolated. A failure is logged and
  * never changes how the run ends; an error while posting may follow a reply Meta
  * accepted, so it is logged as unknown, not failed.
@@ -292,7 +292,7 @@ async function postBackupReply(db: AdminClient, run: FlowRunRow, node: FlowNodeR
   try {
     const { flow } = await loadRunGraph(db, run);
     const text = flow && backupReplyText(effectiveTriggers(flow), run.vars, validCommentReply);
-    if (!text) return;
+    if (!text || (await staffReplied(run.account_id, eventId))) return;
     outcome = "unknown";
     outcome = await postCommentPublicReply(run.account_id, eventId, text);
   } catch {
@@ -300,6 +300,15 @@ async function postBackupReply(db: AdminClient, run: FlowRunRow, node: FlowNodeR
   }
   if (outcome === "posted") await logEvent(db, run.id, "message_sent", node.node_key, { node_type: "ig_backup_reply" });
   else await logEvent(db, run.id, outcome.startsWith("capped_") ? "limit_reached" : "error", node.node_key, { reason: `backup_reply_${outcome}` });
+}
+
+/** igp-d: a person's own reply to this comment is waiting, posted or may have been posted, so the backup would be a second one. */
+async function staffReplied(accountId: string, eventId: string): Promise<boolean> {
+  const rows = await withTenant({ accountId, role: "owner" }, (tx) => tx.$queryRaw<unknown[]>`
+    SELECT 1 AS found FROM instagram_comment_events e JOIN instagram_comment_actions a
+      ON a.account_id=e.account_id AND a.instagram_account_id=e.instagram_account_id AND a.comment_id=e.comment_id
+    WHERE e.account_id=${accountId}::uuid AND e.id=${eventId}::uuid AND a.action='reply' AND a.status IN ('queued','done','unknown') LIMIT 1`, getWorkerPrisma());
+  return rows.length > 0;
 }
 
 /** Reloads the run's contact and conversation (a private reply may have moved it); the in-memory row follows. */

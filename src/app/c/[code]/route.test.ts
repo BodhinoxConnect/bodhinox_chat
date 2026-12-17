@@ -11,9 +11,13 @@ vi.mock('@/lib/db/tenant', () => ({
 }));
 vi.mock('@/lib/rate-limit', async (original) => ({ ...(await original<typeof import('@/lib/rate-limit')>()), checkRateLimit: h.limit }));
 
+import { UNCOUNTED_HEADER } from '@/lib/chat-links/config';
 import { GET } from './route';
 
 const CODE = 'ABC2345';
+/** resolve_chat_link: every code of the query that does not start with Z is a link. */
+const found = async (_sql: TemplateStringsArray, codes: string[]) =>
+  codes.filter((code) => !code.startsWith('Z')).map((code) => ({ code, link_id: 'l1', account_id: 'a1' }));
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile Safari';
 const get = (code = CODE, init: RequestInit = {}) => GET(
   new Request(`https://crm.test/c/${code}?to=https://evil.test&phone=15550001111`, { headers: { 'user-agent': UA, referer: 'https://shop.test/menu?email=a@b.c' }, ...init }),
@@ -21,7 +25,7 @@ const get = (code = CODE, init: RequestInit = {}) => GET(
 
 beforeEach(() => {
   vi.stubEnv('CHAT_SOURCE_TRACKING_ENABLED', 'true');
-  h.resolve.mockResolvedValue([{ link_id: 'l1', account_id: 'a1' }]);
+  h.resolve.mockImplementation(found);
   h.limit.mockResolvedValue({ success: true, limit: 1, remaining: 1, reset: 0 });
   h.rows = [{ code: CODE, prefill: 'Hi & hello', phone: '+91 98765 43210' }];
   h.inserts = [];
@@ -48,7 +52,7 @@ describe('GET /c/<code>', () => {
     const unknown = await get();
     expect([gone.status, unknown.status]).toEqual([404, 404]);
     expect(await gone.text()).toBe(await unknown.text());
-    h.resolve.mockResolvedValue([{ link_id: 'l1', account_id: 'a1' }]);
+    h.resolve.mockImplementation(found);
     h.rows = [{ code: CODE, prefill: '', phone: null }];
     expect((await get()).status).toBe(404);
     expect(h.inserts).toEqual([]);
@@ -74,6 +78,58 @@ describe('GET /c/<code>', () => {
     h.limit.mockResolvedValue({ success: false, limit: 1, remaining: 0, reset: 0 });
     expect((await get()).status).toBe(302);
     expect(h.inserts).toEqual([]);
+  });
+
+  it.each([['sec-purpose', 'prefetch;prerender'], ['purpose', 'Prefetch'], ['user-agent', 'WhatsApp/2.24.1 A']])('opens for a prefetch or a robot (%s: %s) without counting it', async (name, value) => {
+    expect((await get(CODE, { headers: { 'user-agent': UA, [name]: value } })).status).toBe(302);
+    expect(h.limit).not.toHaveBeenCalled();
+    expect(h.inserts).toEqual([]);
+    expect((await get(CODE, { headers: { 'user-agent': UA, 'sec-purpose': 'navigate' } })).status).toBe(302);
+    expect(h.inserts).toHaveLength(1);
+  });
+
+  it('a visitor over the address limit still reaches WhatsApp, uncounted, with one lookup per code', async () => {
+    const over = (code: string) => get(code, { headers: { 'user-agent': UA, [UNCOUNTED_HEADER]: '1' } });
+    const answers = await Promise.all(Array.from({ length: 50 }, () => over('DDD2345')));
+    expect(new Set(answers.map((res) => res.status))).toEqual(new Set([302]));
+    expect(answers[0].headers.get('location')).toContain('https://wa.me/919876543210');
+    expect((await over('ZZZ2345')).status).toBe(404);
+    expect((await over('ZZZ2345')).status).toBe(404);
+    expect(h.resolve).toHaveBeenCalledTimes(2);
+    expect(h.limit).not.toHaveBeenCalled();
+    expect(h.inserts).toEqual([]);
+  });
+
+  it('a flood of different codes over the limit runs one lookup at a time, and a real link still opens', async () => {
+    let now = 0, most = 0;
+    h.resolve.mockImplementation(async (sql: TemplateStringsArray, codes: string[]) => {
+      most = Math.max(most, ++now);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      now--;
+      return found(sql, codes);
+    });
+    const letters = 'ABCDEFGHJK';
+    const codes = Array.from({ length: 100 }, (_, i) => `ZZZZZ${letters[Math.floor(i / 10)]}${letters[i % 10]}`);
+    const answers = await Promise.all([...codes, 'EEE2345'].map((code) => get(code, { headers: { [UNCOUNTED_HEADER]: '1' } })));
+    expect(answers.map((res) => res.status)).toEqual([...Array(100).fill(404), 302]);
+    expect(most).toBe(1);
+    expect(h.resolve.mock.calls.length).toBeLessThanOrEqual(2);
+  });
+
+  it('once a link is over its own limit, asks neither the counter nor the database again for each click', async () => {
+    h.limit.mockResolvedValue({ success: false, limit: 1, remaining: 0, reset: Date.now() + 60_000 });
+    for (let i = 0; i < 10; i++) expect((await get('FFF2345')).status).toBe(302);
+    expect(h.limit).toHaveBeenCalledTimes(1);
+    expect(h.resolve).toHaveBeenCalledTimes(2);
+    expect(h.inserts).toEqual([]);
+  });
+
+  it('does not remember a failed lookup', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const over = () => get('GGG2345', { headers: { [UNCOUNTED_HEADER]: '1' } });
+    h.resolve.mockRejectedValueOnce(new Error('down'));
+    expect((await over()).status).toBe(503);
+    expect((await over()).status).toBe(302);
   });
 
   it('answers 503 on a failure and logs no code, page or visitor', async () => {

@@ -11,7 +11,7 @@ import { postLoginPath } from '@/lib/auth/callback';
 import { checkLocalRateLimit } from '@/lib/rate-limit';
 import { webchatEnabled } from '@/lib/webchat/config';
 import { incomingHooksEnabled } from '@/lib/integrations/incoming-hooks/config';
-import { chatSourceTrackingEnabled, CLICK_BURST_PER_IP } from '@/lib/chat-links/config';
+import { chatSourceTrackingEnabled, CLICK_BURST_PER_IP, UNCOUNTED_HEADER } from '@/lib/chat-links/config';
 import { DENY, frameGuard } from '@/lib/webchat/frame-headers';
 import { isStaging } from '@/lib/runtime/app-env';
 
@@ -113,11 +113,19 @@ export async function proxy(request: NextRequest) {
       return new NextResponse('Too many requests', { status: 429, headers: { 'Retry-After': '60', 'Cache-Control': 'no-store' } });
     return response;
   }
-  // Tracked chat links (/c/<code>, v1.3-j): anonymous, the same kind of burst budget. Off: the route answers 404.
+  // Tracked chat links (/c/<code>, v1.3-j): anonymous, the same kind of burst budget. One address can be a whole edge of
+  // visitors (requestIpKey), so over it nobody is refused: the route opens WhatsApp without counting, from a short cache.
+  // The marker reaches the route only from here. Off: the route answers 404.
   if (pathname.startsWith('/c/') && chatSourceTrackingEnabled()) {
-    if (!checkLocalRateLimit(`chatlink:${requestIpKey(request)}`, CLICK_BURST_PER_IP).success)
-      return new NextResponse('Too many requests', { status: 429, headers: { 'Retry-After': '60', 'Cache-Control': 'no-store' } });
-    return response;
+    const forwarded = new Headers(request.headers);
+    forwarded.delete(UNCOUNTED_HEADER);
+    if (!checkLocalRateLimit(`chatlink:${requestIpKey(request)}`, CLICK_BURST_PER_IP).success) forwarded.set(UNCOUNTED_HEADER, '1');
+    const passed = NextResponse.next({ request: { headers: forwarded } });
+    for (const name of ['Referrer-Policy', 'X-Robots-Tag']) {
+      const value = response.headers.get(name);
+      if (value) passed.headers.set(name, value);
+    }
+    return passed;
   }
   const protectedPage = protectedPaths.some(
     (path) => pathname === path || pathname.startsWith(`${path}/`)

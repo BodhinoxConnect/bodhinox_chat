@@ -244,6 +244,22 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('backup public reply on Post
     expect(await intents(A, event.commentId)).toEqual(['accepted']);
   });
 
+  it.each([['queued', 0], ['done', 0], ['unknown', 0], ['failed', 1]])('a reply from the Moderate page that is %s: %i backup replies', async (status, posted) => {
+    const meta = graph({ dm: refusal(551) });
+    const media = next('17'), event = await addComment(A, media);
+    const action = (w: Workspace, commentId: string, kind: string, to: string) => owner.query(`INSERT INTO instagram_comment_actions(account_id,instagram_account_id,media_id,comment_id,action,reply_text,status)
+      VALUES($1,$2,$3,$4,$5,$6,$7)`, [w.accountId, w.ig, media, commentId, kind, kind === 'reply' ? 'From a person' : null, to]);
+    await action(A, event.commentId, 'reply', status);
+    // Not a reply to this comment in this workspace.
+    await action(A, event.commentId, 'hide', 'done');
+    await action(A, next('18'), 'reply', 'done');
+    await action(B, event.commentId, 'reply', 'done');
+    await start(A, event.id, await addFlow(A, BACKUP));
+    expect(meta.replies).toHaveLength(posted);
+    expect(await intents(A, event.commentId)).toHaveLength(posted);
+    expect(await runOf(event.id)).toMatchObject({ status: 'failed', end_reason: 'private_reply_rejected' });
+  });
+
   it('an unclear backup is logged and never posted again', async () => {
     const meta = graph({ dm: refusal(551), reply: () => { throw new TypeError('network'); } });
     const event = await addComment(A);

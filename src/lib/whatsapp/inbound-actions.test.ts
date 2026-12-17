@@ -419,6 +419,40 @@ describe('tracked chat links (v1.3-j)', () => {
     expect(link.tag).toHaveBeenCalledOnce();
   });
 
+  it('a failing lookup never holds back STOP: logged by name only, the code still stripped', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    link.attribute.mockRejectedValue(new TypeError('secret detail (ref ABC2345)'));
+    await processInboundActions(text('STOP (ref ABC2345)'));
+    expect(h.consentUpdates).toEqual([{ opted_out_at: expect.any(String), opt_out_source: 'keyword' }]);
+    expect(h.runUpdates).toEqual([expect.objectContaining({ end_reason: 'contact_opted_out' })]);
+    expect(h.webhook).toHaveBeenCalledWith(expect.anything(), id, 'message.received', expect.anything());
+    expect(h.flow).not.toHaveBeenCalled();
+    expect(warn.mock.calls).toEqual([['[inbound-actions] chat_link_failed', { category: 'TypeError' }]]);
+    h.stages.clear();
+    await processInboundActions(hello);
+    expect(h.flow).toHaveBeenCalledWith(expect.objectContaining({ message: expect.objectContaining({ text: 'Hi' }) }));
+    expect(link.tag).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('records STOP before it looks for the link', async () => {
+    link.attribute.mockImplementation(async () => { expect(h.consentUpdates).toHaveLength(1); return null; });
+    await processInboundActions(text('STOP (ref ABC2345)'));
+    expect(link.attribute).toHaveBeenCalledOnce();
+  });
+
+  it('STOP with a code that is not one of this workspace\'s links is still STOP; with the switch off it is plain text', async () => {
+    link.attribute.mockResolvedValue(null);
+    await processInboundActions(text('stop (ref XYZ2345)'));
+    expect(h.consentUpdates).toEqual([{ opted_out_at: expect.any(String), opt_out_source: 'keyword' }]);
+    expect(h.flow).not.toHaveBeenCalled();
+    vi.stubEnv('CHAT_SOURCE_TRACKING_ENABLED', '');
+    h.stages.clear(); h.consentUpdates = [];
+    await processInboundActions(text('stop (ref XYZ2345)'));
+    expect(h.consentUpdates).toEqual([]);
+    expect(h.flow).toHaveBeenCalledWith(expect.objectContaining({ message: expect.objectContaining({ text: 'stop (ref XYZ2345)' }) }));
+  });
+
   it('goes on when the tag was deleted meanwhile', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     link.tag.mockRejectedValue(new ContactTagWriteError('Tag not found', 404));

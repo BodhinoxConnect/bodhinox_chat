@@ -4,10 +4,13 @@
  *
  * Opening an unread WhatsApp chat (RPC mark_conversation_read) or marking chats as read, one or in bulk, queues
  * one whatsapp.mark_read job per chat for its latest customer message, in the same transaction that clears the
- * unread count. The worker reads everything again, then asks Meta to mark that message (and the earlier ones) as read.
+ * unread count. A bulk action's receipts are spread one a second (RECEIPT_SPACING_SECONDS), so the workspace's own campaign,
+ * which shares the bulk lane, keeps its turns; one chat's receipt is due at once. The worker reads everything again, then asks Meta to mark that message (and the earlier ones) as read.
  * Asking twice is harmless, so a 429, a 5xx or a timeout is tried again; any other 4xx is dropped.
  * Payloads hold internal ids only; logs hold Meta's codes only.
  */
+import { Prisma } from '@prisma/client';
+
 import { isSuspended } from '@/lib/billing/suspension';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
@@ -18,6 +21,8 @@ import { getNumberConfig, isNumberDisconnected, NoNumberError } from './numbers'
 
 export const MARK_READ_JOB = 'whatsapp.mark_read';
 const MARK_READ_MAX_ATTEMPTS = 3;
+/** Between two receipts of a bulk action: the largest one (5,000 chats) takes about 85 minutes. */
+const RECEIPT_SPACING_SECONDS = 1;
 /** Older messages are left alone: Meta refuses to mark them. */
 const MARK_READ_MAX_AGE_DAYS = 30;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -39,9 +44,13 @@ export async function queueReadReceipts(
 ): Promise<number> {
   const ids = conversationIds.filter((id) => UUID.test(id));
   if (!readReceiptsEnabled() || ctx.role === 'viewer' || !ids.length) return 0;
-  return tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts)
+  // Newest message first, after the receipts already waiting (an earlier chunk or bulk action).
+  const runAt = ids.length === 1 ? Prisma.sql`now()` : Prisma.sql`GREATEST(now(), (SELECT max(j.run_at) FROM jobs j
+      WHERE j.tenant_id=${ctx.accountId}::uuid AND j.type=${MARK_READ_JOB} AND j.status='pending') + make_interval(secs => ${RECEIPT_SPACING_SECONDS}::integer))
+      + make_interval(secs => ${RECEIPT_SPACING_SECONDS}::integer * (row_number() OVER (ORDER BY m.created_at DESC, m.id) - 1))`;
+  return tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts,run_at)
     SELECT ${MARK_READ_JOB}, c.account_id, jsonb_build_object('conversationId', c.id, 'messageId', m.id),
-      'mark-read:' || c.account_id || ':' || m.id, ${MARK_READ_MAX_ATTEMPTS}::integer
+      'mark-read:' || c.account_id || ':' || m.id, ${MARK_READ_MAX_ATTEMPTS}::integer, ${runAt}
     FROM conversations c
     CROSS JOIN LATERAL (
       SELECT latest.id, latest.message_id, latest.coexistence_origin, latest.created_at FROM messages latest

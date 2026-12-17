@@ -25091,6 +25091,7 @@
     "copied": "Copiado",
     "copyFailed": "No se pudo copiar. Inténtalo de nuevo.",
     "clicks": "{count, plural, one {# clic} other {# clics}}",
+    "clicksOver": "Más de {count, number} clics",
     "chats": "{count, plural, one {# chat} other {# chats}}",
     "contacts": "{count, plural, one {# contacto} other {# contactos}}",
     "tagged": "Añade la etiqueta {tag}",

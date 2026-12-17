@@ -5,7 +5,7 @@ import { z } from 'zod';
 
 import type { TenantContext, TenantTransaction } from '@/lib/db/tenant';
 import { waMeDigits } from '@/lib/whatsapp/chat-link';
-import { CLICK_RETENTION_DAYS, CODE_ALPHABET, CODE_LENGTH, MAX_LINKS, NAME_MAX, PREFILL_MAX, type Device } from './config';
+import { CLICK_RETENTION_DAYS, CLICKS_COUNTED_MAX, CODE_ALPHABET, CODE_LENGTH, MAX_LINKS, NAME_MAX, PREFILL_MAX, type Device } from './config';
 import { parseChatLinkRef } from './ref';
 
 export type ChatLinkErrorCode = 'link_limit' | 'total_limit' | 'number_not_found' | 'tag_not_found' | 'invalid';
@@ -32,7 +32,7 @@ export interface ChatLinkRow {
   tag_name: string | null;
   archived_at: string | null;
   created_at: string;
-  /** The last 90 days, without link-preview robots. */
+  /** The last 90 days, at most CLICKS_COUNTED_MAX + 1 (which means "more than"). Robots are never stored. */
   clicks_90d: number;
   chats: number;
   contacts: number;
@@ -72,34 +72,38 @@ export const TOTAL_LIMIT = 1000;
 /** A number removed in Settings: its row stays, disconnected and without a token (lib/whatsapp/number-admin). */
 const REMOVED = Prisma.sql`(w.status='disconnected' AND w.access_token='')`;
 
-type RawLink = Omit<ChatLinkRow, 'number' | 'archived_at' | 'created_at' | 'last_click_at'>
-  & { phone: string | null; archived_at: Date | null; created_at: Date; last_click_at: Date | null };
-const toRow = ({ phone, ...row }: RawLink): ChatLinkRow => ({
+interface LinkCounts { clicks_90d: number; chats: number; contacts: number; last_click_at: Date | null }
+/** A link without its counts: what a change answers, so it never waits for a flooded link to be counted. */
+export type ChatLink = Omit<ChatLinkRow, keyof LinkCounts>;
+type RawLink = Omit<ChatLink, 'number' | 'archived_at' | 'created_at'> & { phone: string | null; archived_at: Date | null; created_at: Date };
+const toLink = <T extends RawLink>({ phone, ...row }: T) => ({
   ...row,
   number: waMeDigits(phone),
   archived_at: row.archived_at?.toISOString() ?? null,
   created_at: row.created_at.toISOString(),
-  last_click_at: row.last_click_at?.toISOString() ?? null,
 });
 
-const selectLinks = (tx: TenantTransaction, accountId: string, only: Prisma.Sql) => tx.$queryRaw<RawLink[]>`
+const COUNTS = Prisma.sql`
+  CROSS JOIN LATERAL (SELECT count(*)::int AS n, max(newest.clicked_at) AS last_at FROM (SELECT k.clicked_at FROM chat_link_clicks k
+    WHERE k.account_id=l.account_id AND k.link_id=l.id AND k.clicked_at > now() - make_interval(days => ${CLICK_RETENTION_DAYS}::int)
+    ORDER BY k.clicked_at DESC LIMIT ${CLICKS_COUNTED_MAX + 1}) newest) c
+  CROSS JOIN LATERAL (SELECT count(DISTINCT x.conversation_id)::int AS chats, count(DISTINCT x.contact_id)::int AS contacts
+    FROM chat_link_attributions x WHERE x.account_id=l.account_id AND x.link_id=l.id) a`;
+const selectLinks = <T extends RawLink>(tx: TenantTransaction, accountId: string, only: Prisma.Sql, counted: boolean) => tx.$queryRaw<T[]>`
   SELECT l.id::text AS id, l.code, l.name, l.whatsapp_config_id::text AS whatsapp_config_id, CASE WHEN NOT ${REMOVED} THEN w.display_phone_number END AS phone,
-    l.prefill, l.tag_id::text AS tag_id, t.name AS tag_name, l.archived_at, l.created_at,
-    c.n AS clicks_90d, c.last_at AS last_click_at, a.chats, a.contacts
+    l.prefill, l.tag_id::text AS tag_id, t.name AS tag_name, l.archived_at, l.created_at
+    ${counted ? Prisma.sql`, c.n AS clicks_90d, c.last_at AS last_click_at, a.chats, a.contacts` : Prisma.empty}
   FROM (SELECT * FROM chat_links WHERE account_id=${accountId}::uuid ${only}
     ORDER BY archived_at IS NOT NULL, created_at DESC, id LIMIT ${TOTAL_LIMIT}) l
   LEFT JOIN whatsapp_config w ON w.account_id=l.account_id AND w.id=l.whatsapp_config_id
   LEFT JOIN tags t ON t.account_id=l.account_id AND t.id=l.tag_id
-  CROSS JOIN LATERAL (SELECT count(*)::int AS n, max(k.clicked_at) AS last_at FROM chat_link_clicks k
-    WHERE k.account_id=l.account_id AND k.link_id=l.id AND k.device <> 'bot'
-      AND k.clicked_at > now() - make_interval(days => ${CLICK_RETENTION_DAYS}::int)) c
-  CROSS JOIN LATERAL (SELECT count(DISTINCT x.conversation_id)::int AS chats, count(DISTINCT x.contact_id)::int AS contacts
-    FROM chat_link_attributions x WHERE x.account_id=l.account_id AND x.link_id=l.id) a
+  ${counted ? COUNTS : Prisma.empty}
   ORDER BY l.archived_at IS NOT NULL, l.created_at DESC, l.id`;
 
 /** The links in use first, newest first. The CSV writes the same rows. */
 export async function listLinks(tx: TenantTransaction, accountId: string): Promise<ChatLinkRow[]> {
-  return (await selectLinks(tx, accountId, Prisma.empty)).map(toRow);
+  return (await selectLinks<RawLink & LinkCounts>(tx, accountId, Prisma.empty, true))
+    .map((row) => ({ ...toLink(row), last_click_at: row.last_click_at?.toISOString() ?? null }));
 }
 
 /** Names only, for the segment builder: every member may read it, so no counts, codes, numbers or messages. */
@@ -108,9 +112,9 @@ export function listLinkNames(tx: TenantTransaction, accountId: string): Promise
     WHERE account_id=${accountId}::uuid ORDER BY archived_at IS NOT NULL, created_at DESC, id LIMIT ${TOTAL_LIMIT}`;
 }
 
-async function getLink(tx: TenantTransaction, accountId: string, id: string): Promise<ChatLinkRow | null> {
-  const [row] = await selectLinks(tx, accountId, Prisma.sql`AND id=${id}::uuid`);
-  return row ? toRow(row) : null;
+async function getLink(tx: TenantTransaction, accountId: string, id: string): Promise<ChatLink | null> {
+  const [row] = await selectLinks(tx, accountId, Prisma.sql`AND id=${id}::uuid`, false);
+  return row ? toLink(row) : null;
 }
 
 /** Another workspace's number reads as "not found", and so does a removed one or one wa.me cannot open. */
@@ -142,7 +146,7 @@ async function audit(tx: TenantTransaction, actor: ChatLinkActor, action: string
 
 const newCode = () => Array.from({ length: CODE_LENGTH }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('');
 
-export async function createLink(tx: TenantTransaction, actor: ChatLinkActor, body: unknown): Promise<ChatLinkRow> {
+export async function createLink(tx: TenantTransaction, actor: ChatLinkActor, body: unknown): Promise<ChatLink> {
   const { accountId } = actor;
   const { name, whatsappConfigId, prefill = '', tagId = null } = parse(createBody, body);
   await assertNumber(tx, accountId, whatsappConfigId);
@@ -161,7 +165,7 @@ export async function createLink(tx: TenantTransaction, actor: ChatLinkActor, bo
 }
 
 /** Changes the given settings; null when the link is not this workspace's. The code never changes. */
-export async function updateLink(tx: TenantTransaction, actor: ChatLinkActor, id: string, body: unknown): Promise<ChatLinkRow | null> {
+export async function updateLink(tx: TenantTransaction, actor: ChatLinkActor, id: string, body: unknown): Promise<ChatLink | null> {
   const { accountId } = actor;
   const b = parse(updateBody, body);
   const [current] = await tx.$queryRaw<{ whatsapp_config_id: string | null; prefill: string; name: string; tag_id: string | null; archived_at: Date | null }[]>`
@@ -187,7 +191,7 @@ export async function updateLink(tx: TenantTransaction, actor: ChatLinkActor, id
 export async function linkDetails(tx: TenantTransaction, accountId: string, id: string): Promise<ChatLinkDetails | null> {
   const found = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM chat_links WHERE account_id=${accountId}::uuid AND id=${id}::uuid`;
   if (!found[0]) return null;
-  const counted = Prisma.sql`account_id=${accountId}::uuid AND link_id=${id}::uuid AND device <> 'bot'
+  const counted = Prisma.sql`account_id=${accountId}::uuid AND link_id=${id}::uuid
     AND clicked_at > now() - make_interval(days => ${CLICK_RETENTION_DAYS}::int)`;
   const pages = await tx.$queryRaw<ChatLinkDetails['pages']>`SELECT host, path, count(*)::int AS clicks FROM chat_link_clicks
     WHERE ${counted} GROUP BY host, path ORDER BY clicks DESC, host, path LIMIT 10`;

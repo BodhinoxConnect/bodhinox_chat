@@ -16,7 +16,7 @@ import { PageLoading } from '@/components/ui/page-loading';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
 import { authFetch } from '@/lib/auth/client';
-import { NAME_MAX, PREFILL_MAX } from '@/lib/chat-links/config';
+import { CLICKS_COUNTED_MAX, NAME_MAX, PREFILL_MAX } from '@/lib/chat-links/config';
 import type { ChatLinkDetails, ChatLinkRow } from '@/lib/chat-links/store';
 import { createClient } from '@/lib/data/client';
 import { useFormatter } from '@/lib/format/use-formatter';
@@ -179,7 +179,7 @@ export function TrackedLinkRows({ links, busy, onEdit, onDetails, onArchive }: {
             {[
               ...(link.archived_at ? [t('archived')] : []),
               link.number ? <bdi key="number">+{link.number}</bdi> : t('numberGone'),
-              t('clicks', { count: link.clicks_90d }),
+              link.clicks_90d > CLICKS_COUNTED_MAX ? t('clicksOver', { count: CLICKS_COUNTED_MAX }) : t('clicks', { count: link.clicks_90d }),
               t('chats', { count: link.chats }),
               ...(link.tag_name ? [t('tagged', { tag: link.tag_name })] : []),
             ].map((part, index) => <span key={index}>{index ? ' · ' : ''}{part}</span>)}

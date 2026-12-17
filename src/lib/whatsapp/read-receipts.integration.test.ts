@@ -198,6 +198,34 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('read receipts on PostgreSQL
     expect(await jobCounts(first, second, seen, foreign)).toEqual([1, 1, 1, 0]);
   });
 
+  it('a bulk read is due one a second, newest first, so a running campaign\'s next pass goes before the rest', async () => {
+    const chats = [];
+    for (let i = 0; i < 12; i++) chats.push(await chat({ sentAt: `${i + 1} minutes` }));
+    const offsets = () => rows(`SELECT payload->>'conversationId' AS id, EXTRACT(EPOCH FROM run_at - min(run_at) OVER ())::float8 AS at FROM jobs
+      WHERE tenant_id=$1 AND type='whatsapp.mark_read' ORDER BY run_at`, [A]);
+    const bulk = (some: { id: string }[]) => bulkConversationAction(asAgent, { action: { type: 'read' }, target: { ids: some.map((c) => c.id) } });
+    await bulk(chats.slice(0, 8));
+    expect(await offsets()).toEqual(chats.slice(0, 8).map((c, i) => ({ id: c.id, at: i })));
+    // The next chunk or bulk action follows the first instead of running beside it.
+    await bulk(chats.slice(8, 11));
+    expect(await offsets()).toEqual(chats.slice(0, 11).map((c, i) => ({ id: c.id, at: i })));
+    // One chat opened meanwhile does not wait for them.
+    await open(asAgent, chats[11].id);
+    expect((await rows("SELECT run_at <= now() AS due FROM jobs WHERE tenant_id=$1 AND payload->>'conversationId'=$2", [A, chats[11].id]))[0].due).toBe(true);
+    // A campaign pass queues its next one 2 seconds ahead (lib/jobs/handlers.ts). As if those 2 seconds have passed:
+    // only what was due before it is claimed first.
+    await owner.query("INSERT INTO jobs(type,tenant_id,payload,run_at) SELECT 'broadcast.dispatch',$1,'{}',min(run_at)+interval '1.5 seconds' FROM jobs WHERE tenant_id=$1", [A]);
+    await owner.query("UPDATE jobs SET run_at=run_at-interval '20 years' WHERE tenant_id=$1", [A]);
+    const order: string[] = [];
+    while (order.at(-1) !== 'broadcast.dispatch' && order.length < 13) {
+      const job = await claimJob('bulk');
+      order.push(job!.type);
+      await finishJob(job!);
+    }
+    expect(order.length).toBeLessThanOrEqual(4);
+    expect(order.at(-1)).toBe('broadcast.dispatch');
+  });
+
   it('marking one chat as read queues one job; marking it unread, a viewer or another workspace queues none', async () => {
     const c = await chat();
     expect(await mark(asViewer, c.id, false)).toBe(403);

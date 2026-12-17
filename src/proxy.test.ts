@@ -176,12 +176,15 @@ describe('incoming webhook link exemption (v1.2-d)', () => {
 describe('tracked chat links (v1.3-j)', () => {
   const get = (ip = '203.0.113.50') => proxy(new NextRequest('https://crm.test/c/ABC2345', { headers: { 'x-forwarded-for': ip, cookie: 'bnx_access=jwt' } }));
   afterEach(() => vi.unstubAllEnvs());
-  it('passes a visitor without a session lookup, then limits a burst from one address', async () => {
+  it('passes a visitor without a session lookup; over the burst it still passes, marked as not counted', async () => {
     vi.stubEnv('CHAT_SOURCE_TRACKING_ENABLED', 'true');
     for (let i = 0; i < 120; i++) expect((await get()).headers.get('x-middleware-next')).toBe('1');
-    const limited = await get();
-    expect([limited.status, limited.headers.get('retry-after'), limited.headers.get('cache-control')]).toEqual([429, '60', 'no-store']);
-    expect((await get('203.0.113.51')).status).toBe(200);
+    const marker = 'x-middleware-request-x-chat-link-uncounted';
+    const over = await get();
+    expect([over.status, over.headers.get('x-middleware-next'), over.headers.get(marker)]).toEqual([200, '1', '1']);
+    // Another address is counted, whatever marker it sends itself.
+    const other = await proxy(new NextRequest('https://crm.test/c/ABC2345', { headers: { 'x-forwarded-for': '203.0.113.51', 'x-chat-link-uncounted': '1' } }));
+    expect([other.headers.get('x-middleware-next'), other.headers.get(marker)]).toEqual(['1', null]);
     expect(mocks.resolve).not.toHaveBeenCalled();
   });
   it('does nothing new while the switch is off', async () => {
