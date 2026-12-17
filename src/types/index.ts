@@ -690,6 +690,8 @@ export interface Pipeline {
   user_id: string;
   name: string;
   created_at: string;
+  /** v1.3-i: closing-date reminders, days before (0 to 30); null = off. */
+  closing_reminder_days?: number | null;
 }
 
 export interface PipelineStage {
@@ -727,6 +729,8 @@ export interface Deal {
   closed_at?: string | null;
   /** Optional short note kept while the deal is lost. */
   lost_reason?: string | null;
+  /** v1.3-i: open tasks on the deal this member can see; absent while TASKS_ON_LEADS_ENABLED is off. */
+  open_tasks?: number;
   contact?: Contact;
   stage?: PipelineStage;
   assignee?: Profile;

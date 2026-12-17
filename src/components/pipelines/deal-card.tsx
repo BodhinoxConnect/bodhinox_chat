@@ -1,7 +1,7 @@
 "use client";
 
 import type { Deal, PipelineStage } from "@/types";
-import { ArrowRight, Calendar, Check, Eye, MoreHorizontal, Trash2, X } from "lucide-react";
+import { ArrowRight, Calendar, Check, Eye, ListChecks, MoreHorizontal, Trash2, X } from "lucide-react";
 import { formatCurrency } from "@/lib/currency";
 import { useTranslations } from "next-intl";
 import {
@@ -47,6 +47,7 @@ export function DealCard({ deal, stage, onEdit, isOverlay, stages, onMove, onDel
   const ts = useTranslations("Sales.pipeline");
   const contactLabel = deal.contact?.name || deal.contact?.phone || t("noContact");
   const assigneeLabel = deal.assignee?.full_name || null;
+  const openTasks = deal.open_tasks ?? 0;
   const showMenu = !isOverlay && Boolean(onMove || onDelete);
   const otherStages = (stages ?? []).filter((s) => s.id !== deal.stage_id);
 
@@ -111,6 +112,13 @@ export function DealCard({ deal, stage, onEdit, isOverlay, stages, onMove, onDel
             {formatCurrency(deal.value, deal.currency)}
           </span>
           <span className="flex items-center gap-2">
+            {openTasks > 0 && (
+              <span title={t("openTasks", { count: openTasks })} className="flex items-center gap-1 text-xs tabular-nums text-muted-foreground" data-testid="deal-open-tasks">
+                <ListChecks className="h-3 w-3" aria-hidden />
+                <span aria-hidden>{openTasks}</span>
+                <span className="sr-only">{t("openTasks", { count: openTasks })}</span>
+              </span>
+            )}
             {deal.expected_close_date && (
               <span className="flex items-center gap-1 text-xs text-muted-foreground">
                 <Calendar className="h-3 w-3" />

@@ -788,7 +788,8 @@
       "reactWith": "用 {emoji} 回应",
       "nothingToCopy": "没有可复制的内容",
       "copied": "已复制",
-      "copyFailed": "复制失败"
+      "copyFailed": "复制失败",
+      "createTask": "创建任务"
     },
     "replyQuote": {
       "photo": "[照片]",
@@ -901,7 +902,8 @@
       "noPayments": "没有付款",
       "seeAll": "查看全部 {count} 个",
       "orderRef": "订单 {ref}",
-      "whatsappUsername": "WhatsApp 用户名"
+      "whatsappUsername": "WhatsApp 用户名",
+      "tasks": "任务"
     },
     "aiBanner": {
       "pausedTitle": "AI 助手在此已暂停",

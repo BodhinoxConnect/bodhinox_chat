@@ -64,6 +64,10 @@ describe('worker lanes', () => {
     expect(jobLane('automations.failure_summary')).toBe('timers');
   });
 
+  it('runs the closing-date tasks on the timers lane (v1.3-i)', () => {
+    expect(jobLane('deals.closing_reminders')).toBe('timers');
+  });
+
   describe('WhatsApp calling (v2.0-a)', () => {
     afterEach(() => vi.unstubAllEnvs());
     const callDelivery = (value: Record<string, unknown>) => ({ entry: [{ id: 'waba', changes: [{ field: 'calls', value }] }] });

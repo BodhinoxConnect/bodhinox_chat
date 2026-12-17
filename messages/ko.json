@@ -788,7 +788,8 @@
       "reactWith": "{emoji}(으)로 반응하기",
       "nothingToCopy": "복사할 내용이 없습니다",
       "copied": "복사됨",
-      "copyFailed": "복사 실패"
+      "copyFailed": "복사 실패",
+      "createTask": "할 일 만들기"
     },
     "replyQuote": {
       "photo": "[사진]",
@@ -901,7 +902,8 @@
       "noPayments": "결제 없음",
       "seeAll": "{count}개 모두 보기",
       "orderRef": "주문 {ref}",
-      "whatsappUsername": "WhatsApp 사용자 이름"
+      "whatsappUsername": "WhatsApp 사용자 이름",
+      "tasks": "할 일"
     },
     "aiBanner": {
       "pausedTitle": "이 대화에서 AI 어시스턴트가 일시 중지됨",
@@ -2475,7 +2477,8 @@
     "card": {
       "noContact": "연락처 없음",
       "won": "성사",
-      "lost": "실패"
+      "lost": "실패",
+      "openTasks": "열린 할 일 {count}개"
     },
     "form": {
       "editDeal": "리드 수정",
@@ -2517,7 +2520,8 @@
       "toastMarkedLost": "실패로 표시했습니다",
       "toastReopened": "리드가 재개되었습니다",
       "toastFailedDelete": "리드를 삭제하지 못했습니다",
-      "toastDeleted": "리드가 삭제되었습니다"
+      "toastDeleted": "리드가 삭제되었습니다",
+      "tasks": "할 일"
     },
     "settings": {
       "managePipeline": "파이프라인 관리",
@@ -2543,7 +2547,14 @@
       "toastFailedDeletePipeline": "파이프라인을 삭제하지 못했습니다",
       "toastDeleted": "파이프라인이 삭제되었습니다",
       "pickColor": "{color} 색상 선택",
-      "removeStage": "단계 삭제"
+      "removeStage": "단계 삭제",
+      "closingReminder": {
+        "label": "마감일 알림",
+        "help": "마감일마다 한 번, 워크스페이스 시간 09:00에 할 일을 만들고 리드 담당자에게 알립니다.",
+        "off": "끄기",
+        "sameDay": "당일",
+        "days": "{count}일 전"
+      }
     },
     "analytics": {
       "totalDeals": "전체 리드",
@@ -24937,6 +24948,12 @@
     },
     "notification": {
       "title": "할 일 알림"
-    }
+    },
+    "dealFallbackTitle": "거래",
+    "created": "할 일을 만들었습니다",
+    "openCount": "열린 할 일 {count}개",
+    "addHere": "할 일 추가",
+    "emptyHere": "열린 할 일이 없습니다.",
+    "viewAll": "모든 할 일"
   }
 }

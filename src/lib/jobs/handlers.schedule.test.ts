@@ -52,8 +52,10 @@ vi.mock('@/lib/jobs/workspace-export', () => ({ scheduleWorkspaceExportSweeps: v
 vi.mock('@/lib/sequences/jobs', () => ({ SEQUENCES_DUE_JOB: 'sequences.due', scheduleSequenceSweeps: vi.fn(async () => 0), handleSequenceJob: vi.fn() }));
 vi.mock('@/lib/whatsapp/phone-app-inactivity', () => ({ schedulePhoneAppInactivity: vi.fn(async () => 0) }));
 vi.mock('@/lib/automations/failure-summary', () => ({ scheduleFailureSummaries: vi.fn(async () => 0), runFailureSummary: vi.fn() }));
+vi.mock('@/lib/tasks/deal-closing', () => ({ scheduleDealClosingReminders: vi.fn(async () => 0), runDealClosingReminders: vi.fn() }));
 
 import { scheduleFailureSummaries } from '@/lib/automations/failure-summary';
+import { scheduleDealClosingReminders } from '@/lib/tasks/deal-closing';
 import { scheduleWork } from './handlers';
 import { schedulePhoneAppInactivity } from '@/lib/whatsapp/phone-app-inactivity';
 import { scheduleSequenceSweeps } from '@/lib/sequences/jobs';
@@ -107,6 +109,17 @@ describe('[audit-50/56] scheduleWork catch-up', () => {
     vi.mocked(scheduleSequenceSweeps).mockClear();
     await scheduleWork();
     expect(console.error).toHaveBeenCalledWith('[worker] failure summary scheduling failed');
+    expect(scheduleSequenceSweeps).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers the deal closing reminders on every pass, and keeps scheduling when they fail (v1.3-i)', async () => {
+    vi.mocked(scheduleDealClosingReminders).mockClear();
+    await scheduleWork();
+    expect(scheduleDealClosingReminders).toHaveBeenCalledTimes(1);
+    vi.mocked(scheduleDealClosingReminders).mockRejectedValueOnce(new Error('database unavailable'));
+    vi.mocked(scheduleSequenceSweeps).mockClear();
+    await scheduleWork();
+    expect(console.error).toHaveBeenCalledWith('[worker] deal closing scheduling failed');
     expect(scheduleSequenceSweeps).toHaveBeenCalledTimes(1);
   });
 

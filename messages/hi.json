@@ -788,7 +788,8 @@
       "reactWith": "{emoji} से रिएक्ट करें",
       "nothingToCopy": "कॉपी करने के लिए कुछ नहीं",
       "copied": "कॉपी हो गया",
-      "copyFailed": "कॉपी नहीं हो सका"
+      "copyFailed": "कॉपी नहीं हो सका",
+      "createTask": "टास्क बनाएँ"
     },
     "replyQuote": {
       "photo": "[फ़ोटो]",
@@ -901,7 +902,8 @@
       "noPayments": "कोई पेमेंट नहीं",
       "seeAll": "सभी {count} देखें",
       "orderRef": "ऑर्डर {ref}",
-      "whatsappUsername": "WhatsApp यूज़रनेम"
+      "whatsappUsername": "WhatsApp यूज़रनेम",
+      "tasks": "टास्क"
     },
     "aiBanner": {
       "pausedTitle": "AI असिस्टेंट यहाँ रुका हुआ है",
@@ -2474,7 +2476,8 @@
     "card": {
       "noContact": "कोई संपर्क नहीं",
       "won": "जीती",
-      "lost": "हारी"
+      "lost": "हारी",
+      "openTasks": "{count, plural, one {# खुला टास्क} other {# खुले टास्क}}"
     },
     "form": {
       "editDeal": "लीड संपादित करें",
@@ -2516,7 +2519,8 @@
       "toastMarkedLost": "हारी मार्क की गई",
       "toastReopened": "लीड फिर खोली गई",
       "toastFailedDelete": "लीड हटाई नहीं जा सकी",
-      "toastDeleted": "लीड हटाई गई"
+      "toastDeleted": "लीड हटाई गई",
+      "tasks": "टास्क"
     },
     "settings": {
       "managePipeline": "पाइपलाइन मैनेज करें",
@@ -2542,7 +2546,14 @@
       "toastFailedDeletePipeline": "पाइपलाइन हटाई नहीं जा सकी",
       "toastDeleted": "पाइपलाइन हटाई गई",
       "pickColor": "रंग {color} चुनें",
-      "removeStage": "चरण हटाएँ"
+      "removeStage": "चरण हटाएँ",
+      "closingReminder": {
+        "label": "पूरी होने की तारीख का रिमाइंडर",
+        "help": "पूरी होने की हर तारीख के लिए एक बार, वर्कस्पेस के समय से 09:00 बजे टास्क बनाता है और लीड के ज़िम्मेदार को याद दिलाता है।",
+        "off": "बंद",
+        "sameDay": "उसी दिन",
+        "days": "{count, plural, one {# दिन पहले} other {# दिन पहले}}"
+      }
     },
     "analytics": {
       "totalDeals": "कुल लीड",
@@ -23258,6 +23269,12 @@
     },
     "notification": {
       "title": "टास्क रिमाइंडर"
-    }
+    },
+    "dealFallbackTitle": "डील",
+    "created": "टास्क बन गया",
+    "openCount": "{count, plural, one {# खुला टास्क} other {# खुले टास्क}}",
+    "addHere": "टास्क जोड़ें",
+    "emptyHere": "कोई खुला टास्क नहीं।",
+    "viewAll": "सभी टास्क"
   }
 }

@@ -70,6 +70,8 @@ export const TIMER_JOB_TYPES = [
   'automations.failure_summary',
   // v1.3-h: due task reminders (only queued while TASKS_ON_LEADS_ENABLED is on).
   'tasks.reminders_due',
+  // v1.3-i: tasks for deals closing soon (only queued while TASKS_ON_LEADS_ENABLED is on).
+  'deals.closing_reminders',
 ] as const;
 
 /** 'all': any due job (one-lane worker and tests); otherwise the lane's own types. */

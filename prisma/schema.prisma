@@ -346,6 +346,8 @@ model pipelines {
   name String
   created_at DateTime? @db.Timestamptz(6) @default(now())
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  /// v1.3-i: remind a deal's owner this many days before its expected close date (0 to 30); null = never.
+  closing_reminder_days Int? @db.SmallInt
   @@unique([account_id, id])
 }
 
@@ -2505,6 +2507,8 @@ model tasks {
   reminded_at DateTime? @db.Timestamptz(6)
   /// Made about a chat; stays true after the chat is deleted (src/lib/tasks/core.ts).
   about_chat Boolean @default(false)
+  /// v1.3-i: on a deal_closing task, the close date it is for (due_at may be changed). Unique per deal: partial index tasks_deal_closing_key.
+  closing_date DateTime? @db.Date
   @@unique([account_id, id])
   @@index([account_id, status, due_at], map: "tasks_open_idx")
   @@index([account_id, appointment_id], map: "tasks_appointment_idx")

@@ -113,6 +113,9 @@ function windowTimeLeft(ms: number): string {
 }
 import { useSessionClock } from '@/hooks/use-session-clock';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
+import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
+import { ChatTasksChip } from '@/components/tasks/chat-tasks-chip';
+import { TaskDialog } from '@/components/tasks/task-dialog';
 import { addDays } from '@/lib/analytics/range';
 import { formatDate } from '@/lib/format/date';
 import { dayInZone } from '@/lib/time/workspace-time';
@@ -395,6 +398,10 @@ export function MessageThread({
   // AI assistant features this member can use (suggested replies; summaries live in the contact panel).
   const assist = useAssistAvailability(canSendMessages);
   const [blockOpen, setBlockOpen] = useState(false);
+  // v1.3-i: tasks on leads, and the message a new task is about.
+  const tasksOn = useWorkspaceChannels().data?.tasks === true;
+  const tTasks = useTranslations('Tasks');
+  const [taskFor, setTaskFor] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState(false);
   const { getPresence, getRow, now } = usePresence();
   const [loading, setLoading] = useState(false);
@@ -1841,6 +1848,8 @@ export function MessageThread({
             </button>
           )}
 
+          {tasksOn && <ChatTasksChip key={conversation.id} conversationId={conversation.id} canWrite={canSendMessages} />}
+
           {/* Contact details panel (on small screens tap the contact's name instead). */}
           {onToggleContactPanel && (
             <button
@@ -2234,6 +2243,7 @@ export function MessageThread({
                           if (emoji) void postReaction(msg.id, emoji);
                         }}
                         emojis={isInstagram ? INSTAGRAM_EMOJIS : undefined}
+                        onCreateTask={tasksOn && canSendMessages && !msg.id.startsWith('temp-') ? () => setTaskFor(msg.id) : undefined}
                       >
                         {isInstagram ? (
                           <MessageBubble
@@ -2356,6 +2366,9 @@ export function MessageThread({
         onActiveIdChange={handleMediaChange}
         contactLabel={contactDisplayName}
       />
+      {taskFor && (
+        <TaskDialog task={null} link={{ message_id: taskFor }} onClose={() => setTaskFor(null)} onSaved={() => toast.success(tTasks('created'))} />
+      )}
       <ReminderDialog conversationId={conversation.id} open={reminderOpen} onOpenChange={setReminderOpen} />
       <Dialog open={blockOpen} onOpenChange={setBlockOpen}>
         <DialogContent className="sm:max-w-md">
