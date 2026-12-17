@@ -146,6 +146,23 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('flow dry run on PostgreSQL'
     expect(JSON.stringify(audit[0].metadata)).not.toContain('Acme');
   });
 
+  it('simulates a refused send along the Failed path and still writes nothing (v1.3-f)', async () => {
+    vi.stubEnv('FLOW_SEND_FAILURE_PATH_ENABLED', 'true');
+    const id = randomUUID();
+    await q("INSERT INTO flows(id,account_id,user_id,name,status,trigger_type,trigger_config,entry_node_id) VALUES($1,$2,$3,'Fail','draft','manual','{}','start')", [id, A, owner]);
+    await q(`INSERT INTO flow_nodes(account_id,flow_id,node_key,node_type,config) VALUES($1,$2,'start','start','{"next_node_key":"a"}'),
+      ($1,$2,'a','send_message','{"text":"First","next_node_key":"z","failure_next":"b"}'),($1,$2,'b','send_message','{"text":"Backup","next_node_key":"z"}'),($1,$2,'z','end','{}')`, [A, id]);
+    try {
+      const before = await snapshot();
+      const res = await POST(new Request('http://localhost/api/flows/x/dry-run', { method: 'POST', body: JSON.stringify({ fail_nodes: ['a'] }) }), { params: Promise.resolve({ id }) });
+      expect(res.status).toBe(200);
+      expect((await res.json()).trace.map((m: { text?: string; note?: string }) => m.text ?? m.note)).toEqual(['send_failed', 'Backup', 'end']);
+      expect(await snapshot()).toEqual({ ...before, audit: before.audit + 1 });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('dry-runs a published version and refuses another workspace\'s or a missing source', async () => {
     const version = await withTenant({ accountId: A, userId: owner, role: 'owner' }, (tx) => tx.$queryRaw<{ id: string }[]>`
       INSERT INTO flow_versions(flow_id,version,trigger_type,trigger_config,entry_node_id,fallback_policy,channel_scope,nodes,published_by)

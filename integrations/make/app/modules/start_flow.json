@@ -1,0 +1,87 @@
+{
+  "name": "start_flow",
+  "label": "Start Flow for Contact",
+  "description": "Starts an active flow in the contact's latest conversation.",
+  "type": "action",
+  "connection": "bodhinox-connect",
+  "communication": {
+    "url": "/contacts/{{encodeURL(parameters.contactId)}}/flows",
+    "method": "POST",
+    "headers": {
+      "idempotency-key": "{{ifempty(parameters.idempotencyKey, undefined)}}"
+    },
+    "body": {
+      "flow_id": "{{parameters.flowId}}"
+    },
+    "response": {
+      "output": "{{body.data}}",
+      "error": {
+        "type": "RuntimeError",
+        "message": "[{{statusCode}}] {{body.error.message}}",
+        "429": {
+          "type": "RateLimitError",
+          "message": "[{{statusCode}}] {{body.error.message}}"
+        }
+      }
+    }
+  },
+  "static_parameters": [],
+  "mappable_parameters": [
+    {
+      "name": "contactId",
+      "type": "text",
+      "label": "Contact ID",
+      "required": true,
+      "help": "From the trigger or from Find Contact by Phone."
+    },
+    {
+      "name": "flowId",
+      "type": "select",
+      "label": "Flow",
+      "required": true,
+      "options": "rpc://list_flows",
+      "help": "Only active flows are listed."
+    },
+    {
+      "name": "idempotencyKey",
+      "type": "text",
+      "label": "Idempotency key",
+      "required": false,
+      "help": "Starts with the same key count once, for example an order number."
+    }
+  ],
+  "interface": [
+    {
+      "name": "status",
+      "type": "text",
+      "label": "Status"
+    },
+    {
+      "name": "contact_id",
+      "type": "text",
+      "label": "Contact ID"
+    },
+    {
+      "name": "flow_id",
+      "type": "text",
+      "label": "Flow ID"
+    },
+    {
+      "name": "conversation_id",
+      "type": "text",
+      "label": "Conversation ID"
+    },
+    {
+      "name": "channel",
+      "type": "text",
+      "label": "Channel"
+    }
+  ],
+  "samples": {
+    "status": "queued",
+    "contact_id": "00000000-0000-4000-8000-000000000001",
+    "flow_id": "00000000-0000-4000-8000-000000000006",
+    "conversation_id": "00000000-0000-4000-8000-000000000002",
+    "channel": "whatsapp"
+  }
+}

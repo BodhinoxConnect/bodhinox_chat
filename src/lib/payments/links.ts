@@ -30,6 +30,7 @@ import { LONG_RETRY_ATTEMPTS } from '@/lib/jobs/retry';
 import { getEntitlements } from '@/lib/billing/entitlements';
 import { getT } from '@/lib/i18n/translate';
 import { isCurrencyCode, MAX_MINOR, minorFromDb } from '@/lib/commerce/money';
+import { isStoreOrderSource } from '@/lib/commerce/store-order';
 import { formatMoney } from '@/lib/format/money';
 import { checkInstagramButtonTemplate, checkInstagramText, loadInstagramTarget, sendInstagramButtonTemplate, sendInstagramText, storeInstagramSentMessage, type InstagramSendContext, type InstagramTarget } from '@/lib/channels/sender';
 import { paymentCard, paymentCardPayload } from './payment-card';
@@ -98,6 +99,7 @@ export type PaymentLinkErrorCode =
   | 'link_not_ready'
   | 'link_exists'
   | 'cash_on_delivery'
+  | 'external_readonly'
   | 'workspace_manual_blocked'
   | 'demo_workspace';
 
@@ -124,6 +126,7 @@ const ERROR_STATUS: Record<PaymentLinkErrorCode, number> = {
   link_not_ready: 409,
   link_exists: 409,
   cash_on_delivery: 409,
+  external_readonly: 409,
   workspace_manual_blocked: 403,
   demo_workspace: 403,
 };
@@ -431,9 +434,11 @@ async function resolveTargets(tx: TenantTransaction, input: CreateLinkInput): Pr
     contactId ??= appointments[0].contact_id;
   }
   if (orderId) {
-    const orders = await tx.$queryRaw<{ contact_id: string | null; conversation_id: string | null }[]>`
-      SELECT contact_id,conversation_id FROM orders WHERE account_id=${input.accountId}::uuid AND id=${orderId}::uuid`;
+    const orders = await tx.$queryRaw<{ contact_id: string | null; conversation_id: string | null; source: string }[]>`
+      SELECT contact_id,conversation_id,source FROM orders WHERE account_id=${input.accountId}::uuid AND id=${orderId}::uuid`;
     if (!orders[0]) throw new PaymentLinkError('target_not_found');
+    // A connected store's order is paid in that store.
+    if (isStoreOrderSource(orders[0].source)) throw new PaymentLinkError('external_readonly');
     // Never bind one customer's link to another customer's order.
     if (contactId && orders[0].contact_id && orders[0].contact_id !== contactId) throw new PaymentLinkError('target_not_found');
     conversationId ??= orders[0].conversation_id;
@@ -478,6 +483,13 @@ async function assertNoLiveLink(tx: TenantTransaction, accountId: string, target
         OR (${target.appointmentId}::uuid IS NOT NULL AND appointment_id=${target.appointmentId}::uuid))
     LIMIT 1`;
   if (live[0]) throw new PaymentLinkError('link_exists');
+  // A WhatsApp Pay request still open for it counts too (v2.1-c; whatsapp-pay/requests.ts claimSubject checks the other way round).
+  const inChat = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM whatsapp_pay_requests WHERE account_id=${accountId}::uuid AND status IN ('claimed','sent','unknown')
+      AND (expires_at IS NULL OR expires_at>now())
+      AND (order_id=${target.orderId}::uuid OR appointment_id=${target.appointmentId}::uuid)
+    LIMIT 1`;
+  if (inChat[0]) throw new PaymentLinkError('link_exists');
 }
 
 /**
@@ -647,7 +659,11 @@ export async function queuePurchase(tx: TenantTransaction, accountId: string, ro
  * channel (per-channel team access); with neither, the owners and admins. One per
  * recipient per link (dedupe key). The amount only, never customer content.
  */
-export async function notifyPaid(tx: TenantTransaction, row: LinkRow): Promise<void> {
+export async function notifyPaid(
+  tx: TenantTransaction,
+  row: Pick<LinkRow, 'account_id' | 'id' | 'created_by' | 'conversation_id' | 'contact_id' | 'amount_minor' | 'currency'>,
+  opts: { dedupeKey?: string; bodyKey?: 'paidBody' | 'paidInChatBody' } = {},
+): Promise<void> {
   const t = getT('Payments.notifications');
   const recipients = await tx.$queryRaw<{ user_id: string }[]>`
     SELECT DISTINCT m.user_id FROM account_memberships m
@@ -661,8 +677,8 @@ export async function notifyPaid(tx: TenantTransaction, row: LinkRow): Promise<v
   const targets = recipients.length ? recipients : await tx.$queryRaw<{ user_id: string }[]>`
     SELECT user_id FROM account_memberships WHERE account_id=${row.account_id}::uuid AND role IN ('owner','admin')`;
   const title = t('paidTitle');
-  const body = t('paidBody', { amount: formatMoney(minorFromDb(row.amount_minor) ?? 0, row.currency, { locale: 'en' }) });
-  const dedupeKey = `payment:${row.id}:paid`;
+  const body = t(opts.bodyKey ?? 'paidBody', { amount: formatMoney(minorFromDb(row.amount_minor) ?? 0, row.currency, { locale: 'en' }) });
+  const dedupeKey = opts.dedupeKey ?? `payment:${row.id}:paid`;
   for (const { user_id } of targets) {
     await tx.$executeRaw`INSERT INTO notifications(account_id,user_id,type,conversation_id,contact_id,title,body,dedupe_key)
       VALUES(${row.account_id}::uuid,${user_id}::uuid,'payment_received',${row.conversation_id}::uuid,${row.contact_id}::uuid,${title},${body},${dedupeKey})

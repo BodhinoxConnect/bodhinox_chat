@@ -193,3 +193,28 @@ describe('featureForPath', () => {
       expect(featureForPath(path), path).toBeNull();
   });
 });
+
+describe('inbox link with website chat (v1.2-w3)', () => {
+  it('points Inbox at the All view when the workspace uses website chat, even with one channel', () => {
+    const inbox = (enabled: ('whatsapp' | 'instagram')[], webchat?: boolean) =>
+      buildSections(enabled, { webchat }).find((s) => s.id === 'inbox');
+    expect(inbox(['whatsapp'])?.href).not.toBe('/inbox');
+    expect(inbox(['whatsapp'], false)).toEqual(buildSections(['whatsapp']).find((s) => s.id === 'inbox'));
+    expect(inbox(['whatsapp'], true)).toMatchObject({ href: '/inbox', unread: 'all' });
+    expect(inbox(['instagram'], true)).toMatchObject({ href: '/inbox', unread: 'all' });
+    // Every other section is the same with or without it.
+    const strip = (list: ReturnType<typeof buildSections>) => list.filter((s) => s.id !== 'inbox');
+    expect(strip(buildSections(['whatsapp'], { webchat: true }))).toEqual(strip(buildSections(['whatsapp'])));
+  });
+});
+
+describe('Tasks tab (v1.3-h)', () => {
+  it('is in Sales only while the switch is on, within the tab limit', () => {
+    const sales = (opts?: { tasks?: boolean }) => buildSections(['whatsapp'], opts).find((s) => s.id === 'sales')!.tabs.map((tab) => tab.href);
+    expect(sales()).not.toContain('/tasks');
+    expect(sales({ tasks: false })).toEqual(sales());
+    expect(sales({ tasks: true })).toEqual([...sales(), '/tasks']);
+    expect(sales({ tasks: true }).length).toBeLessThanOrEqual(MAX_TABS);
+    expect(breadcrumbFor('/tasks', buildSections(['whatsapp'], { tasks: true })).map((c) => c.labelKey)).toEqual(['sales', 'tasks']);
+  });
+});

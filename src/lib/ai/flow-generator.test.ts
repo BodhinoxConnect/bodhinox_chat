@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { getT } from '@/lib/i18n/translate'
 import {
   activationErrors,
   buildFlowGeneratorPrompt,
@@ -16,6 +17,7 @@ import {
   generatorTriggersFor,
   parseFollowUps,
   parseGeneratorChannel,
+  sanitizePublicReply,
   supportedGeneratorNodeTypes,
 } from './flow-generator'
 import { nodeAvailableOn, triggerAvailableOn } from '@/lib/channels/capabilities'
@@ -374,9 +376,9 @@ describe('channel (Instagram)', () => {
   })
 
   it('an Instagram-only trigger the generator does not offer is refused too', () => {
-    const { value, errors } = normalizeGeneratedFlow({ ...igFlow, trigger: { type: 'ig_comment' } }, ig)
+    const { value, errors } = normalizeGeneratedFlow({ ...igFlow, trigger: { type: 'ig_live_comment' } }, ig)
     expect(value!.trigger_type).toBe('manual')
-    expect(errors.some((e) => e.includes('ig_comment'))).toBe(true)
+    expect(errors.some((e) => e.includes('ig_live_comment'))).toBe(true)
   })
 
   it('the corrective retry replaces disallowed steps; the result is Instagram-only', async () => {
@@ -405,5 +407,131 @@ describe('channel (Instagram)', () => {
     }) }
     await insertDraftFlow(db as never, { accountId: 'acc', userId: 'u' }, normalizeGeneratedFlow(igFlow, ig).value!)
     expect(calls[0].payload).toMatchObject({ status: 'draft', channel_scope: 'instagram', account_id: 'acc' })
+  })
+})
+
+describe('Instagram triggers and comment steps (igp-f)', () => {
+  const ig = { tags: [{ id: TAG, name: 'VIP' }], channel: 'instagram' as const }
+  const commentFlow = {
+    name: 'Comment to DM',
+    trigger: { type: 'ig_comment', keywords: ['price'] },
+    entry: 'pub',
+    nodes: [
+      { key: 'pub', type: 'ig_comment_reply', config: { replies: ['Thanks! Check your DMs'], next: 'dm' } },
+      { key: 'dm', type: 'ig_private_reply', config: { text: 'Want the price list?', opt_in_label: 'Send it', next: 'msg' } },
+      { key: 'msg', type: 'send_message', config: { text: 'Here you go', next: 'done' } },
+      { key: 'done', type: 'end', config: {} },
+    ],
+  }
+
+  it('offers the four Instagram triggers only on Instagram', () => {
+    expect(generatorTriggersFor('whatsapp')).toEqual(['keyword', 'first_inbound_message', 'manual'])
+    const list = generatorTriggersFor('instagram')
+    for (const t of ['ig_comment', 'ig_story_reply', 'ig_story_mention', 'default_reply'] as const) expect(list).toContain(t)
+    for (const t of list) expect(triggerAvailableOn(t, 'instagram')).toBe(true)
+  })
+
+  it('keeps the WhatsApp node list and prompt free of Instagram items', () => {
+    const types = generatorNodeTypesFor('whatsapp') as string[]
+    expect(types).not.toContain('ig_private_reply')
+    expect(types).not.toContain('ig_comment_reply')
+    const prompt = buildFlowGeneratorPrompt({ tags: [] })
+    for (const word of ['ig_comment', 'ig_private_reply', 'ig_comment_reply', 'default_reply', 'story']) expect(prompt).not.toContain(word)
+  })
+
+  it('teaches the Instagram prompt the new shapes and limits, with the safety lines first', () => {
+    const prompt = buildFlowGeneratorPrompt(ig)
+    for (const word of ['"ig_story_reply"', '"ig_story_mention"', '"default_reply"', 'ig_private_reply:', 'ig_comment_reply:', '1000 bytes', '24 hours', 'opt_in_label']) expect(prompt).toContain(word)
+    for (const word of ['WhatsApp', 'send_template', 'media_ids', 'story_ids']) expect(prompt).not.toContain(word)
+    expect(prompt.split('\n')[1]).toContain('authoritative')
+  })
+
+  it('builds a valid comment flow with a server-built trigger config', () => {
+    const { value, errors } = normalizeGeneratedFlow(commentFlow, ig)
+    expect(errors).toEqual([])
+    expect(value!.trigger_type).toBe('ig_comment')
+    expect(value!.trigger_config).toEqual({ post_scope: 'any', include_keywords: ['price'], include_mode: 'contains' })
+    expect(value!.channel_scope).toBe('instagram')
+    expect(value!.nodes.find((n) => n.node_key === 'dm')!.config).toEqual({ text: 'Want the price list?', opt_in_label: 'Send it', next_node_key: 'msg' })
+  })
+
+  it('never copies ids, replies or timing from the model into a trigger', () => {
+    const junk = { media_ids: ['1'], instagram_account_id: 'x', public_replies: ['hi'], public_reply_when: 'dm_refused', reply_delay_seconds: 5, story_ids: ['2'], reactions: true, frequency: 'every_time' }
+    const build = (type: string, keywords?: string[]) => normalizeGeneratedFlow({ ...commentFlow, trigger: { type, keywords, ...junk } }, ig).value!.trigger_config
+    expect(build('ig_comment')).toEqual({ post_scope: 'any' })
+    expect(build('ig_story_reply')).toEqual({})
+    expect(build('ig_story_reply', [' hi ', 'hi'])).toEqual({ keywords: ['hi'], match_mode: 'contains' })
+    expect(build('ig_story_mention')).toEqual({ frequency: 'once_per_24h' })
+    expect(build('default_reply')).toEqual({ frequency: 'once_per_24h' })
+  })
+
+  it('strips links, bare domains and placeholders from public replies and caps them', () => {
+    expect(sanitizePublicReply('Visit https://x.com/a now, or www.shop.in  or shop.co.uk/p {{vars.name}}  ok')).toBe('Visit now, or or ok')
+    expect(sanitizePublicReply('Follow @my.shop for more!')).toBe('Follow @my.shop for more!')
+    expect(sanitizePublicReply('Mail info@shop.com now')).toBe('Mail now')
+    expect(sanitizePublicReply('see example.com?x=1 ok')).toBe('see ok')
+    expect(sanitizePublicReply('go shop.com:8080/a ok')).toBe('go ok')
+    expect(sanitizePublicReply('Gracias.Te escribimos')).toBe('Gracias.Te escribimos')
+    expect(sanitizePublicReply('visita магазин.рф/скидка ok')).toBe('visita ok')
+    expect(sanitizePublicReply('😀'.repeat(400))).toBe('😀'.repeat(300))
+    const links = { ...commentFlow, nodes: [{ key: 'pub', type: 'ig_comment_reply', config: { replies: ['https://a.com', 'b.com/x'], next: 'dm' } }, ...commentFlow.nodes.slice(1)] }
+    const { value, errors } = normalizeGeneratedFlow(links, ig)
+    expect(value!.nodes.find((n) => n.node_key === 'pub')!.node_type).toBe('end')
+    expect(errors.some((e) => e.includes('without links'))).toBe(true)
+  })
+
+  it('refuses too many or too long replies and drops unknown private reply keys', () => {
+    const many = { ...commentFlow, nodes: [{ key: 'pub', type: 'ig_comment_reply', config: { replies: ['a', 'b', 'c', 'd'], next: 'dm' } }, ...commentFlow.nodes.slice(1)] }
+    expect(normalizeGeneratedFlow(many, ig).value!.nodes.find((n) => n.node_key === 'pub')!.node_type).toBe('end')
+    const long = { ...commentFlow, nodes: [{ key: 'pub', type: 'ig_comment_reply', config: { replies: ['a'.repeat(2201)], next: 'dm' } }, ...commentFlow.nodes.slice(1)] }
+    expect(normalizeGeneratedFlow(long, ig).value!.nodes.find((n) => n.node_key === 'pub')!.node_type).toBe('end')
+    const extra = { ...commentFlow, nodes: [commentFlow.nodes[0], { key: 'dm', type: 'ig_private_reply', config: { text: 'Hi', opt_in_label: 'Go', delay_seconds: 60, media_id: '1', next: 'msg' } }, ...commentFlow.nodes.slice(2)] }
+    expect(Object.keys(normalizeGeneratedFlow(extra, ig).value!.nodes.find((n) => n.node_key === 'dm')!.config).sort()).toEqual(['next_node_key', 'opt_in_label', 'text'])
+  })
+
+  it('reports a wrong comment-flow shape as activation errors on a draft that is still returned', () => {
+    const keywordFlow = { ...commentFlow, trigger: { type: 'keyword', keywords: ['hi'] }, nodes: [commentFlow.nodes[1], commentFlow.nodes[3]].map((n) => (n.key === 'dm' ? { ...n, config: { ...n.config, next: 'done' } } : n)) }
+    const a = normalizeGeneratedFlow({ ...keywordFlow, entry: 'dm' }, ig)
+    expect(a.value).not.toBeNull()
+    const tPrivate = getT('Flows.nodes')
+    expect(a.errors).toContainEqual(expect.stringContaining(tPrivate('igPrivateReply.firstOnly')))
+    const twice = { ...commentFlow, nodes: [commentFlow.nodes[1], { ...commentFlow.nodes[1], key: 'pub' }, ...commentFlow.nodes.slice(2)].map((n, i) => (i === 0 ? { ...n, config: { ...n.config, next: 'pub' } } : i === 1 ? { ...n, config: { ...n.config, next: 'msg' } } : n)), entry: 'dm' }
+    expect(normalizeGeneratedFlow(twice, ig).errors).toContainEqual(expect.stringContaining(tPrivate('igPrivateReply.onlyOne')))
+    const noOptIn = { ...commentFlow, entry: 'dm', nodes: commentFlow.nodes.slice(1).map((n) => (n.key === 'dm' ? { ...n, config: { text: 'Hi', next: 'msg' } } : n)) }
+    expect(normalizeGeneratedFlow(noOptIn, ig).errors).toContainEqual(expect.stringContaining(tPrivate('igPrivateReply.noDmWithoutOptIn')))
+  })
+
+  it('reports Instagram text over 1000 bytes on message steps, and not on WhatsApp', () => {
+    const hindi = 'नमस्ते '.repeat(80)
+    const flowWith = (type: string, config: Record<string, unknown>) => ({
+      name: 'F', trigger: { type: 'keyword', keywords: ['hi'] }, entry: 'm', nodes: [{ key: 'm', type, config }, { key: 'e', type: 'end', config: {} }],
+    })
+    const msg = flowWith('send_message', { text: hindi, next: 'e' })
+    const btn = flowWith('send_buttons', { text: hindi, buttons: [{ id: 'a', title: 'Yes' }], next: 'e' })
+    for (const f of [msg, btn]) {
+      const r = normalizeGeneratedFlow(f, ig)
+      expect(r.errors.some((e) => e.includes('over 1000 bytes on instagram'))).toBe(true)
+      expect(r.value!.nodes.find((n) => n.node_key === 'm')!.node_type).toBe(f.nodes[0].type)
+    }
+    expect(normalizeGeneratedFlow(msg, { tags: [] }).errors.some((e) => e.includes('bytes'))).toBe(false)
+  })
+
+  it('sends those errors in the corrective retry and returns the fixed second answer', async () => {
+    const bad = { ...commentFlow, trigger: { type: 'keyword', keywords: ['hi'] } }
+    const generate = vi.fn().mockResolvedValueOnce(ok(JSON.stringify(bad))).mockResolvedValueOnce(ok(JSON.stringify(commentFlow)))
+    const { flow, issues, attempts } = await generateFlowDraft({ config, goal: 'comment to dm', context: ig, generate })
+    expect(attempts).toBe(2)
+    expect(issues).toEqual([])
+    expect(flow.trigger_type).toBe('ig_comment')
+    expect(generate.mock.calls[1][0].messages.at(-1).content as string).toContain('problems')
+  })
+
+  it('refuses Instagram triggers and steps on WhatsApp', () => {
+    const { value, errors } = normalizeGeneratedFlow(commentFlow, { tags: [] })
+    expect(value!.trigger_type).toBe('manual')
+    expect(value!.nodes.find((n) => n.node_key === 'dm')!.node_type).toBe('end')
+    expect(value!.nodes.find((n) => n.node_key === 'pub')!.node_type).toBe('end')
+    expect(errors.some((e) => e.includes('ig_comment'))).toBe(true)
+    expect(normalizeGeneratedFlow({ ...commentFlow, trigger: { type: 'default_reply' } }, { tags: [] }).value!.trigger_type).toBe('manual')
   })
 })

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { TenantTransaction } from '@/lib/db/tenant';
+import { instantEmailApplies, NOTIFICATION_INSTANT_EMAIL_JOB } from '@/lib/notifications/alert-settings';
 
 /**
  * In-app notifications and email digest entries for inbox events, respecting
@@ -11,15 +12,25 @@ import type { TenantTransaction } from '@/lib/db/tenant';
  * notification about a conversation, are members whose channel list (per-channel
  * team access) does not include its channel. Without a stored
  * preference a member gets in-app notifications and no email, and browser push
- * only for number quality and automation failures (PUSH_DEFAULT_ON_EVENTS). With a dedupe
+ * only for number quality, automation failures and chats the AI handed over with nobody
+ * assigned (PUSH_DEFAULT_ON_EVENTS). The two "all chats" events are opt-in: nothing at all
+ * without a stored choice (ALL_CHATS_NOTIFICATION_EVENTS). With a dedupe
  * key, a repeated call is a no-op per recipient (unique per account, user and
  * key), for both the in-app row and the email entry.
+ *
+ * Urgent alerts the workspace sends at once (v1.3-a, notifications/alert-settings.ts) mark the email entry
+ * `instant` and queue one inbox.notification_instant_email job in the same transaction; the digest takes
+ * whatever that job could not send.
  *
  * Titles and bodies are stored, never logged.
  */
 
 export const NOTIFICATION_EVENTS = [
   'assigned_message',
+  // v1.1-l, opt-in: a customer wrote in a chat that is unassigned or assigned to the member / a contact's
+  // first-ever message. Hidden from preferences and never raised while NOTIFY_ALL_CHATS_ENABLED is off.
+  'new_message_any',
+  'new_lead',
   'mention',
   'sla_breach',
   'campaign_finished',
@@ -38,12 +49,30 @@ export const NOTIFICATION_EVENTS = [
   'support_update',
   // A flow run or automation failed (src/lib/notifications/failure-alerts.ts).
   'flow_failed',
+  // The AI handed a chat to the team and nobody is assigned (src/lib/inbox/handoff-reminder.ts).
+  'handoff_unassigned',
+  // v2.0-a WhatsApp calling: a call is ringing / an inbound call ended unanswered. Sent to the conversation's
+  // assignee, or to members with access to the number; ids, a fixed title and the contact's name only.
+  // Hidden from preferences while WHATSAPP_CALLING_ENABLED is off.
+  'incoming_call',
+  'missed_call',
+  // v1.3-b: Meta approved a template that was in review, or campaigns waiting for it started
+  // (src/lib/notifications/template-approved.ts). Hidden and never raised while TEMPLATE_APPROVAL_AUTOSEND_ENABLED is off.
+  'template_approved',
+  // The workspace's own AI key keeps failing (src/lib/ai/workspace-key-alert.ts).
+  'ai_key_failing',
+  // v1.3-d: the daily or weekly count of failed automations (src/lib/automations/failure-summary.ts). Hidden while its switch is off.
+  'automation_summary',
+  // v1.3-h: a reminder set on a task is due (src/lib/tasks/reminders.ts). Hidden and never raised while TASKS_ON_LEADS_ENABLED is off.
+  'task_due',
 ] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 
 /** notifications.type for each event; number quality reuses the health alert type, usage alerts the billing type. */
 export const NOTIFICATION_TYPE_BY_EVENT: Record<NotificationEvent, string> = {
   assigned_message: 'assigned_message',
+  new_message_any: 'new_message_any',
+  new_lead: 'new_lead',
   mention: 'mention',
   sla_breach: 'sla_breach',
   campaign_finished: 'campaign_finished',
@@ -58,15 +87,28 @@ export const NOTIFICATION_TYPE_BY_EVENT: Record<NotificationEvent, string> = {
   usage_limit: 'billing',
   support_update: 'support_update',
   flow_failed: 'flow_failed',
+  handoff_unassigned: 'handoff_unassigned',
+  incoming_call: 'incoming_call',
+  missed_call: 'missed_call',
+  template_approved: 'template_approved',
+  ai_key_failing: 'ai_key_failing',
+  automation_summary: 'automation_summary',
+  task_due: 'task_due',
 };
+
+export const CALL_NOTIFICATION_EVENTS = ['incoming_call', 'missed_call'] as const satisfies readonly NotificationEvent[];
+
+/** Opt-in events: a member with no stored choice gets nothing, on any channel (notifications/all-chats.ts). */
+export const ALL_CHATS_NOTIFICATION_EVENTS = ['new_message_any', 'new_lead'] as const satisfies readonly NotificationEvent[];
 
 export const DEFAULT_NOTIFICATION_PREFERENCE = { in_app: true, email: false, push: false } as const;
 
 /** Events whose browser push is on for a member who has not chosen (a stored choice always wins). */
-export const PUSH_DEFAULT_ON_EVENTS: readonly NotificationEvent[] = ['number_quality', 'flow_failed'];
+export const PUSH_DEFAULT_ON_EVENTS: readonly NotificationEvent[] = ['number_quality', 'flow_failed', 'handoff_unassigned'];
 
 /** The preference a member has for an event they never saved. */
 export function defaultPreference(event: NotificationEvent): { in_app: boolean; email: boolean; push: boolean } {
+  if ((ALL_CHATS_NOTIFICATION_EVENTS as readonly string[]).includes(event)) return { in_app: false, email: false, push: false };
   return { ...DEFAULT_NOTIFICATION_PREFERENCE, push: PUSH_DEFAULT_ON_EVENTS.includes(event) };
 }
 export const MAX_NOTIFICATION_RECIPIENTS = 200;
@@ -85,6 +127,10 @@ export interface CreateNotificationInput {
   conversationId?: string | null;
   contactId?: string | null;
   whatsappConfigId?: string | null;
+  /** Recipients who get no in-app row for this one (email and push still follow their choices). */
+  skipInAppUserIds?: string[];
+  /** Email recipients whose email choice is off too. Honoured only when the instant email applies (phone-app disconnect warning). */
+  forceEmail?: boolean;
 }
 
 export interface CreateNotificationResult {
@@ -133,7 +179,7 @@ export async function createNotification(
 
   const recipients = await tx.$queryRaw<{ user_id: string; in_app: boolean; email: boolean; push?: boolean }[]>`
     SELECT m.user_id::text AS user_id,
-      COALESCE(p.in_app, ${DEFAULT_NOTIFICATION_PREFERENCE.in_app}) AS in_app,
+      COALESCE(p.in_app, ${defaultPreference(input.event).in_app}) AS in_app,
       COALESCE(p.email, ${DEFAULT_NOTIFICATION_PREFERENCE.email}) AS email,
       COALESCE(p.push, ${defaultPreference(input.event).push}) AS push
     FROM account_memberships m
@@ -146,10 +192,12 @@ export async function createNotification(
           AND member_channel_allows(c.account_id, m.user_id, m.role, c.channel, c.whatsapp_config_id, c.instagram_account_id)))
     ORDER BY m.user_id`;
 
+  const instant = recipients.some((r) => r.email || input.forceEmail) && await instantEmailApplies(tx, input.accountId, input.event);
+  let instantQueued = false;
   const type = NOTIFICATION_TYPE_BY_EVENT[input.event];
   for (const recipient of recipients) {
     let notificationId: string | null = null;
-    if (recipient.in_app) {
+    if (recipient.in_app && !input.skipInAppUserIds?.includes(recipient.user_id)) {
       // The id is generated here: the app role cannot read another member's
       // notification back, so RETURNING is not available.
       const id = randomUUID();
@@ -164,22 +212,28 @@ export async function createNotification(
       notificationId = id;
       result.inApp.push(recipient.user_id);
     }
-    if (recipient.email) {
+    if (recipient.email || (instant && input.forceEmail)) {
       const queued = await tx.$executeRaw`
-        INSERT INTO notification_email_queue(account_id,user_id,event,notification_id,title,body,link,dedupe_key)
+        INSERT INTO notification_email_queue(account_id,user_id,event,notification_id,title,body,link,dedupe_key,instant)
         VALUES(${input.accountId}::uuid,${recipient.user_id}::uuid,${input.event},${notificationId}::uuid,
-          ${title},${body},${link},${dedupeKey})
+          ${title},${body},${link},${dedupeKey},${instant})
         ON CONFLICT DO NOTHING`;
       if (queued) result.emailQueued.push(recipient.user_id);
+      if (queued && instant) instantQueued = true;
     }
-    // Browser push: a payload-free wake-up sent by the worker (push-delivery.ts),
-    // which applies quiet hours at send time. Nothing here leaves the database.
+    // Browser push, sent by the worker (push-delivery.ts), which applies quiet hours and, for members who
+    // opted in, builds the alert's text at send time. Nothing here leaves the database.
     if (recipient.push) {
       await tx.$executeRaw`
-        INSERT INTO notification_push_queue(account_id,user_id,event,notification_id,dedupe_key)
-        VALUES(${input.accountId}::uuid,${recipient.user_id}::uuid,${input.event},${notificationId}::uuid,${dedupeKey})
+        INSERT INTO notification_push_queue(account_id,user_id,event,notification_id,dedupe_key,conversation_id)
+        VALUES(${input.accountId}::uuid,${recipient.user_id}::uuid,${input.event},${notificationId}::uuid,${dedupeKey},
+          ${conversationId}::uuid)
         ON CONFLICT DO NOTHING`;
     }
   }
+  // No dedupe key: one could attach these entries to a job that already ran. A job with nothing to claim is a no-op.
+  if (instantQueued)
+    await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,max_attempts)
+      VALUES(${NOTIFICATION_INSTANT_EMAIL_JOB},${input.accountId}::uuid,'{}'::jsonb,3)`;
   return result;
 }

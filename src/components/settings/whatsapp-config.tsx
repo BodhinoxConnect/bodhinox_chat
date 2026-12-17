@@ -25,12 +25,15 @@ import { SettingsPanelHead } from './settings-panel-head';
 import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import { ChannelEnableRow, useChannelEnabled } from './channel-enable-row';
 import type { WhatsAppConfig as WhatsAppConfigType } from '@/types';
+import { CallRecordingCard } from './numbers/call-recording-card';
 import { NumbersList } from './numbers/numbers-list';
 import { NumberSummaryCard } from './numbers/number-summary-card';
 import { ConsentKeywordsCard } from './consent-keywords-card';
 import type { EmbeddedSignupConnected } from './numbers/embedded-signup-button';
 import { WhatsAppLinkCard } from './numbers/whatsapp-link-card';
 import { FinishSetupChecklist, showsSetupChecklist } from './numbers/finish-setup-checklist';
+import { TrackedLinksCard } from './numbers/tracked-links-card';
+import { chatSourceTrackingUiEnabled } from '@/lib/chat-links/config';
 import { WhatsAppConnectChooser } from './numbers/whatsapp-connect-chooser';
 import { BusinessProfileDialog } from './numbers/business-profile-dialog';
 import { GreenTickChecklist } from './numbers/green-tick-checklist';
@@ -575,10 +578,13 @@ function WhatsAppConfigBody() {
         )}
 
         {/* A chat link, QR code and website button for a number (built in the browser). */}
+        {numbers.length > 0 && <CallRecordingCard canEdit={canEditSettings} />}
         {numbers.length > 0 && <WhatsAppLinkCard numbers={numbers} />}
+        {/* v1.3-j: links and QR codes that say which one brought the customer. Admins only. */}
+        {numbers.length > 0 && chatSourceTrackingUiEnabled() && canEditSettings && <TrackedLinksCard numbers={numbers} />}
 
         {/* STOP / START words: who stops getting marketing and who comes back. */}
-        {config && <ConsentKeywordsCard channel="whatsapp" className="" />}
+        {config && <ConsentKeywordsCard channel="whatsapp" />}
 
         {/* Both are per number; they start on the number the page is showing. */}
         {config && <IceBreakersCard key={`ice-${config.id}`} numberId={config.id} canEdit={canEditSettings} />}

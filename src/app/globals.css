@@ -153,6 +153,30 @@
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-inter), "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
+/* Its own rule: --font-devanagari exists only on a Hindi page, and an undefined var() would void the whole stack. */
+:root:lang(hi) {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-inter), var(--font-devanagari), "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+/* Chinese uses the device's own font: no web font is loaded for it. */
+:root:lang(zh) {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-inter), "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+/* "Inter" by name first: --font-inter ends in a fallback based on Arial, which would draw the Arabic itself.
+   Arabic letters join, so extra letter spacing would break words apart. */
+:root:lang(ar) {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", var(--font-arabic), var(--font-inter), "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+:root:lang(ar) * { letter-spacing: 0 !important; }
+
+/* Right-to-left pages: phone numbers, emails, links, numbers and code still read left to right. */
+[dir="rtl"] input:is([type="tel"], [type="email"], [type="url"], [type="number"]) { direction: ltr; text-align: right; }
+/* Text people typed (messages, notes, previews): each paragraph takes its own direction, as in WhatsApp. Nothing
+   changes on left-to-right pages. */
+[dir="rtl"] .customer-text { unicode-bidi: plaintext; }
+[dir="rtl"] :is(code, pre, kbd, .font-mono) { direction: ltr; unicode-bidi: isolate; }
+
 /* ---- MODE: neutral surfaces ---- */
 
 html[data-mode="dark"] {

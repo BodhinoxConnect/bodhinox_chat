@@ -33,6 +33,7 @@ import { enqueueJob } from '@/lib/jobs/queue';
 import { decrypt } from './encryption';
 import { WHATSAPP_GRAPH_BASE } from './graph-version';
 import { getPhoneNumberHealth, isTokenError } from './meta-api';
+import { marketingApiEnabled } from './marketing-route';
 import { displayPhoneDigits, parseMessagingLimit } from './phone-health';
 import { createNotification } from '@/lib/inbox/notify';
 import { resolveWhatsAppAccount } from '@/lib/repositories/routing';
@@ -80,6 +81,8 @@ export type HealthSyncResult =
 /** What one fetch returned; account-status fields left out (or null) keep their stored values. */
 export interface FetchedHealth extends Omit<HealthSnapshot, keyof AccountStatus>, Partial<AccountStatus> {
   display_phone_number: string | null;
+  /** The account's onboarding to Meta's Marketing Messages API (v1.4-e); read only while its switch is on. */
+  marketing_api_status?: string | null;
 }
 
 export type HealthFetcher = (args: { phoneNumberId: string; accessToken: string; wabaId?: string | null }) => Promise<FetchedHealth>;
@@ -277,6 +280,13 @@ export async function fetchWabaStatus(wabaId: string, accessToken: string): Prom
   };
 }
 
+/** The WABA's onboarding to the Marketing Messages API (e.g. ELIGIBLE, ONBOARDED); null when Meta did not say. */
+export async function fetchMarketingOnboardingStatus(wabaId: string, accessToken: string): Promise<string | null> {
+  if (!/^\d{1,32}$/.test(wabaId)) return null;
+  const body = await graphFields(wabaId, 'marketing_messages_onboarding_status', accessToken);
+  return normalizeStatus(body?.marketing_messages_onboarding_status);
+}
+
 /**
  * Meta's health for one number: quality through getPhoneNumberHealth (which
  * throws on failure), plus a best-effort read of the review fields and of the
@@ -285,12 +295,14 @@ export async function fetchWabaStatus(wabaId: string, accessToken: string): Prom
  */
 export const fetchNumberHealth: HealthFetcher = async ({ phoneNumberId, accessToken, wabaId }) => {
   const info = await getPhoneNumberHealth({ phoneNumberId, accessToken });
-  const [extra, account] = await Promise.all([
+  const [extra, account, marketing] = await Promise.all([
     graphFields(phoneNumberId, 'name_status,code_verification_status,messaging_limit_tier', accessToken),
     wabaId ? fetchWabaStatus(wabaId, accessToken) : UNKNOWN_ACCOUNT,
+    wabaId && marketingApiEnabled() ? fetchMarketingOnboardingStatus(wabaId, accessToken) : null,
   ]);
   return {
     ...account,
+    ...(marketing ? { marketing_api_status: marketing } : {}),
     display_phone_number: typeof info.display_phone_number === 'string' ? info.display_phone_number.slice(0, 40) : null,
     quality_rating: normalizeStatus(info.quality_rating),
     messaging_limit_tier:
@@ -342,12 +354,15 @@ export async function applyHealthSnapshot(
         name_status=${snapshot.name_status}, code_verification_status=${snapshot.code_verification_status}, health_event_at=${eventAt}
       WHERE account_id=${accountId}::uuid AND id=${configId}::uuid`;
   } else {
+    const marketingStatus = fetched.marketing_api_status ?? null;
     await tx.$executeRaw`
       UPDATE whatsapp_config SET quality_rating=${snapshot.quality_rating}, messaging_limit_tier=${snapshot.messaging_limit_tier},
         name_status=${snapshot.name_status}, code_verification_status=${snapshot.code_verification_status},
         payment_method_status=${snapshot.payment_method_status}, business_verification_status=${snapshot.business_verification_status},
         account_review_status=${snapshot.account_review_status}, health_checked_at=${now}, health_error=NULL, health_error_at=NULL,
-        display_phone_number=COALESCE(${displayPhoneDigits(fetched.display_phone_number)}, display_phone_number)
+        display_phone_number=COALESCE(${displayPhoneDigits(fetched.display_phone_number)}, display_phone_number),
+        marketing_api_status=COALESCE(${marketingStatus}::text, marketing_api_status),
+        marketing_api_status_at=CASE WHEN ${marketingStatus}::text IS NOT NULL THEN ${now}::timestamptz ELSE marketing_api_status_at END
       WHERE account_id=${accountId}::uuid AND id=${configId}::uuid`;
   }
   let notified = 0;

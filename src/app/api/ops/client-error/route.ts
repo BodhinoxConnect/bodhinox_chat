@@ -10,6 +10,7 @@
 //   400 { code: 'invalid' }    not exactly { v: 1, boundary, name, digest?, build?, route, frames? }
 //   204 (no body)              forwarded: class name, route template, build, digest and
 //                              /_next/static/ frames only. Never a message; nothing stored or logged.
+import { requestIpKey } from '@/lib/auth/request-ip';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { assertOrigin } from '@/lib/auth/csrf';
@@ -41,17 +42,11 @@ const schema = z.strictObject({
 
 const fail = (status: number, code: string) => NextResponse.json({ code }, { status, headers: { 'Cache-Control': 'no-store' } });
 
-/** Rightmost x-forwarded-for hop, the same rule as src/lib/auth/http.ts. */
-function clientIp(request: Request): string {
-  const forwarded = request.headers.get('x-forwarded-for')?.split(',').map((hop) => hop.trim()).filter(Boolean).at(-1);
-  return (forwarded || request.headers.get('x-real-ip')?.trim() || 'unknown').slice(0, 64);
-}
-
 export async function POST(request: Request) {
   if (!errorTrackingConfig()) return fail(404, 'not_found');
   try {
     try { assertOrigin(request); } catch { return fail(403, 'forbidden'); }
-    const perIp = checkLocalRateLimit(`client-error:ip:${clientIp(request)}`, { limit: 10, windowMs: 60_000 });
+    const perIp = checkLocalRateLimit(`client-error:ip:${requestIpKey(request)}`, { limit: 10, windowMs: 60_000 });
     if (!perIp.success) return fail(429, 'rate_limited');
     const all = checkLocalRateLimit('client-error:all', { limit: 300, windowMs: 60_000 });
     if (!all.success) return fail(429, 'rate_limited');

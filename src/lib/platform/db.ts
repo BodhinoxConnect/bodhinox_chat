@@ -174,6 +174,14 @@ export async function platformExtendTrial(input: { accountId: string; adminEmail
   return { changed: r.changed === true, after: r.after ?? null };
 }
 
+/** v1.4-q break-glass: removes a member's two-step login and ends their sessions. `member` false: not in that workspace. */
+export async function platformResetMemberMfa(input: { accountId: string; userId: string; adminEmail: string; reason: string }):
+  Promise<{ member: boolean; changed: boolean }> {
+  const rows = await call((db) => db.$queryRaw<{ result: { changed: boolean; code?: string } }[]>`
+    SELECT crm_platform_reset_member_mfa(${input.accountId}::uuid, ${input.userId}::uuid, ${input.adminEmail}, ${input.reason}) AS result`);
+  return { member: rows[0].result.code !== 'not_member', changed: rows[0].result.changed === true };
+}
+
 export async function platformTenant(accountId: string): Promise<PlatformTenantDetail | null> {
   const rows = await call((db) => db.$queryRaw<{ detail: PlatformTenantDetail | null }[]>`
     SELECT crm_platform_tenant(${accountId}::uuid) AS detail`);

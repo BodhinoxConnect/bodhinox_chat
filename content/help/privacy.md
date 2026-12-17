@@ -11,6 +11,10 @@ Owners and admins can export the workspace's own data: contacts, notes, custom f
 - Passwords, access tokens, keys, encrypted values and other credentials are never included.
 - Only one export can be in progress at a time. Every request and download is recorded in the audit log.
 
+## Audit log and IP addresses
+
+**Settings → Audit log** shows owners and admins who did what, including every sign-in, sign-out and password reset, with the IP address it came from. Type a complete address in **IP address** to see only its entries. IP addresses are removed after 180 days; the entries stay. Only people who sign in are recorded this way, never your customers.
+
 ## Support access
 
 Support staff cannot see your workspace on their own. When they need to look at technical details (for example, the health of an integration or failed background jobs), they ask for access with a reason and a time limit of at most 24 hours. Owners and admins approve, deny or revoke the request from this page, and every step is recorded. Support access never includes message content or contact details.

@@ -8,6 +8,7 @@
 // `created: false`; a new row returns 201 with `created: true`.
 // ============================================================
 
+import { withApiLog } from '@/lib/api/request-log';
 import { requireApiKey } from '@/lib/auth/api-context';
 import { ok, okList, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
 import {
@@ -33,7 +34,7 @@ function sanitizeSearch(raw: string): string {
   return raw.replace(/[^\p{L}\p{N} +@.\-_]/gu, '').trim();
 }
 
-export async function GET(request: Request) {
+export const GET = withApiLog('/api/v1/contacts', async function GET(request: Request) {
   try {
     const ctx = await requireApiKey(request, 'contacts:read');
     const { limit, cursor } = parseListParams(request);
@@ -92,9 +93,9 @@ export async function GET(request: Request) {
   } catch (err) {
     return toApiErrorResponse(err);
   }
-}
+});
 
-export async function POST(request: Request) {
+export const POST = withApiLog('/api/v1/contacts', async function POST(request: Request) {
   try {
     const ctx = await requireApiKey(request, 'contacts:write');
 
@@ -150,4 +151,4 @@ export async function POST(request: Request) {
     }
     return toApiErrorResponse(err);
   }
-}
+});

@@ -36,7 +36,7 @@ const RAIL_DESKTOP_MIN_PX = 1024;
 // pill in the horizontal scroller; the active one is in accent text (ManyChat's green, our blue).
 const linkClass = (isActive: boolean) =>
   cn(
-    'flex min-h-[34px] pointer-coarse:min-h-11 shrink-0 items-center gap-2.5 rounded-full border px-3 py-1.5 text-left text-sm whitespace-nowrap transition-colors duration-150',
+    'flex min-h-[34px] pointer-coarse:min-h-11 shrink-0 items-center gap-2.5 rounded-full border px-3 py-1.5 text-start text-sm font-medium whitespace-nowrap transition-colors duration-150',
     'lg:w-full lg:rounded-lg lg:border-0 lg:px-2.5',
     // An inset ring: the rail scrolls, so an outer outline would be cut off at its edges.
     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50',

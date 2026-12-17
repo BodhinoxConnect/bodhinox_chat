@@ -64,8 +64,10 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   setting('workspace-attributes', 'Workspace attributes', 'api', ['variables', 'workspace key', 'secret', 'automation text', 'attributes'], 'workspace-attributes'),
   section('whatsapp', 'WhatsApp', ['phone number', 'waba', 'meta', 'business account', 'cloud api', 'channels', 'turn on', 'turn off']),
   setting('whatsapp-numbers', 'Phone numbers', 'whatsapp', ['number', 'sender', 'phone', 'display name']),
-  setting('consent-keywords', 'Opt-out keywords', 'whatsapp', ['stop', 'start', 'unsubscribe', 'opt out', 'opt in'], 'consent-keywords'),
+  setting('consent-keywords', 'Opt-out keywords', 'whatsapp', ['stop', 'start', 'unsubscribe', 'opt out', 'opt in', 'resubscribe', 'confirmation', 'keywords', 'consent history', 'opt-out strength', 'privacy version'], 'consent-keywords'),
   section('instagram', 'Instagram', ['dm', 'comments', 'meta', 'ig', 'channels', 'turn on', 'turn off']),
+  // Website chat (WEBCHAT_ENABLED): the settings page hides the section, and so this entry, while the switch is off.
+  section('webchat', 'Website chat', ['web chat', 'live chat', 'widget', 'website', 'embed']),
   section('members', 'Team', ['team members', 'users', 'invite', 'roles', 'admin', 'agent', 'seats', 'teams']),
   setting('invite', 'Invite a teammate', 'members', ['add user', 'invite link', 'staff']),
   // Inbox › Working hours is the 'inbox' section (?tab=inbox); its entry is the section itself.
@@ -75,6 +77,7 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   section('assignment', 'Chat assignment', ['assign', 'inbox', 'who gets each chat', 'distribution']),
   setting('routing', 'Routing rules', 'assignment', ['assign', 'round robin', 'distribution', 'route'], 'routing'),
   setting('automation-pause', 'Pause automations', 'assignment', ['bot', 'pause', 'human takeover'], 'automation-pause'),
+  setting('handoff-reminder', 'Reminder for chats waiting for a person', 'assignment', ['handoff', 'unassigned', 'ai handover', 'reminder'], 'handoff-reminder'),
   setting('assignment-mode', 'Assignment mode', 'assignment', ['assign', 'auto assign', 'manual'], 'assignment'),
   setting('visibility', 'Agent visibility', 'assignment', ['see all chats', 'own chats', 'privacy'], 'visibility'),
   section('media', 'Media library', ['images', 'files', 'uploads', 'pictures', 'video']),
@@ -130,6 +133,7 @@ export const RELATED_SETTINGS: Partial<Record<SettingsIndexSection, readonly str
   inbox: ['away-message', 'reply-target', 'assignment', 'quick-replies'],
   assignment: ['routing', 'assignment-mode', 'visibility', 'automation-pause'],
   whatsapp: ['templates', 'whatsapp-numbers', 'instagram'],
+  webchat: ['channels', 'whatsapp', 'instagram'],
   templates: ['whatsapp', 'quick-replies', 'media'],
   'quick-replies': ['inbox', 'templates', 'media'],
   ai: ['ai-channels', 'ai-knowledge', 'ai-usage', 'ai-setup'],

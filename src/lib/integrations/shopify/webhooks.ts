@@ -7,6 +7,7 @@ import {
 import { claimWebhookReceipt, markWebhookReceiptProcessed } from '@/lib/commerce/webhook-receipts';
 import { MoneyError, isCurrencyCode, parseMoney } from '@/lib/commerce/money';
 import { emitOrderCreated, emitOrderPaid } from '@/lib/webhooks/commerce-events';
+import { externalOrdersEnabled, mapShopifyOrder, upsertExternalOrder } from '../external-orders';
 import { isShopDomain } from './oauth';
 import { resolveShopifyStores, stopShopifyStore } from './store';
 
@@ -24,6 +25,10 @@ import { resolveShopifyStores, stopShopifyStore } from './store';
  * `order.created` / `order.paid` once, after the transaction commits. A
  * redelivery (same webhook id) or a repeat of the same order event (same
  * dedupe key) records nothing new and emits nothing.
+ *
+ * With EXTERNAL_ORDERS_ENABLED the order itself is saved in the same transaction
+ * (external-orders.ts). The orders triggers then record its outbound webhooks, so
+ * the direct emit is skipped for a saved order.
  *
  * Abandoned checkouts: checkouts/create and checkouts/update record one
  * `checkout_abandoned` event per checkout token, once the checkout carries a
@@ -309,20 +314,22 @@ export async function redactShopifyCustomer(
 ): Promise<number> {
   const customerId = input.customerId ?? '';
   const emailKey = input.emailKey ?? '';
-  const rows = await tx.$queryRaw<{ id: string }[]>`
-    SELECT id::text AS id FROM commerce_events
+  const rows = await tx.$queryRaw<{ id: string; external_id: string | null; event: string }[]>`
+    SELECT id::text AS id, external_id, event FROM commerce_events
     WHERE account_id=${accountId}::uuid AND source='shopify' AND payload->>'shop_domain'=${shop}
       AND ((${customerId}<>'' AND payload->>'customer_id'=${customerId})
         OR (${emailKey}<>'' AND payload->>'customer_email_key'=${emailKey})
         OR (event<>'checkout_abandoned' AND external_id = ANY(${input.orderIds}::text[])))
     FOR UPDATE`;
-  const changed = await redactEvents(tx, accountId, rows.map((r) => r.id));
-  if (input.orderIds.length) {
+  // Orders first: eraseStoreCreatedContacts keeps a contact that an order still names.
+  const eventOrderIds = rows.flatMap((r) => (r.event !== 'checkout_abandoned' && r.external_id ? [r.external_id] : []));
+  const orderIds = [...new Set([...input.orderIds, ...eventOrderIds])];
+  if (orderIds.length) {
     await tx.$executeRaw`
       UPDATE orders SET contact_id=NULL, conversation_id=NULL, customer_note=NULL
-      WHERE account_id=${accountId}::uuid AND source='shopify' AND external_id = ANY(${input.orderIds}::text[])`;
+      WHERE account_id=${accountId}::uuid AND source='shopify' AND external_id = ANY(${orderIds}::text[])`;
   }
-  return changed;
+  return redactEvents(tx, accountId, rows.map((r) => r.id));
 }
 
 /**
@@ -334,6 +341,9 @@ export async function redactShopifyShop(tx: TenantTransaction, accountId: string
     SELECT id::text AS id FROM commerce_events
     WHERE account_id=${accountId}::uuid AND source='shopify' AND payload->>'shop_domain'=${shop}
     FOR UPDATE`;
+  await tx.$executeRaw`
+    UPDATE orders SET contact_id=NULL, conversation_id=NULL, customer_note=NULL
+    WHERE account_id=${accountId}::uuid AND source='shopify' AND external_store_id=${shop}`;
   const changed = await redactEvents(tx, accountId, rows.map((r) => r.id));
   await tx.$executeRaw`DELETE FROM shopify_stores WHERE account_id=${accountId}::uuid AND shop_domain=${shop} AND uninstalled_at IS NOT NULL`;
   return changed;
@@ -383,7 +393,7 @@ export async function processShopifyWebhook(delivery: ShopifyDelivery): Promise<
 
   if (mapTopic(topic)) {
     if (!active) return 'ignored';
-    type Done = { outcome: ShopifyWebhookOutcome; recorded?: { input: ShopifyEventInput; result: RecordCommerceEventResult } };
+    type Done = { outcome: ShopifyWebhookOutcome; recorded?: { input: ShopifyEventInput; result: RecordCommerceEventResult }; saved?: boolean };
     const done = await worker(active.account_id, async (tx): Promise<Done> => {
       const [store] = await tx.$queryRaw<{ marketing_opt_in_only: boolean }[]>`
         SELECT marketing_opt_in_only FROM shopify_stores
@@ -397,11 +407,19 @@ export async function processShopifyWebhook(delivery: ShopifyDelivery): Promise<
         return { outcome: 'ignored' };
       }
       const result = await recordCommerceEvent(tx, { accountId: active.account_id, ...input });
+      let saved = false;
+      if (externalOrdersEnabled() && input.event !== 'checkout_abandoned') {
+        const mapped = mapShopifyOrder(topic, body, shop);
+        if (!('skip' in mapped)) {
+          await upsertExternalOrder(tx, active.account_id, mapped, result.contactId);
+          saved = true;
+        }
+      }
       await markWebhookReceiptProcessed(tx, receiptId);
-      return { outcome: 'recorded', recorded: { input, result } };
+      return { outcome: 'recorded', recorded: { input, result }, saved };
     });
     // Committed. Best effort: a webhook problem never undoes or retries the recorded event.
-    if (done.recorded) await emitShopifyOrderWebhook(active.account_id, done.recorded.input, done.recorded.result);
+    if (done.recorded && !done.saved) await emitShopifyOrderWebhook(active.account_id, done.recorded.input, done.recorded.result);
     return done.outcome;
   }
 

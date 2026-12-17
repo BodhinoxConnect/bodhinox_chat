@@ -32,6 +32,7 @@ import type { DataClient } from '@/lib/data/types';
 import { databaseAdmin } from '@/lib/flows/admin-client';
 import { findActiveKeyByHash, keyAccountState, touchLastUsed } from '@/lib/api-keys/store';
 import { hashApiKey, looksLikeApiKey } from '@/lib/api-keys/keys';
+import { noteApiCaller } from '@/lib/api/request-log';
 import { hasScope, type ApiScope } from '@/lib/api-keys/scopes';
 import { ApiError, forbidden, rateLimited, unauthorized } from '@/lib/api/v1/respond';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
@@ -94,6 +95,7 @@ export async function requireApiKey(
     // key ever existed.
     throw unauthorized();
   }
+  noteApiCaller(request, { keyId: row.id, accountId: row.account_id });
   // One transaction for the workspace checks (creator limits and the plan), read once per request.
   const state = await keyAccountState(row.account_id, row.created_by);
   // A key whose creator is now limited to some channels would act past that

@@ -133,6 +133,45 @@ describe('buildDigestEmails', () => {
 });
 
 describe('sendNotificationDigest', () => {
+  it('builds the instant email with the alert in the subject; the digest is unchanged (v1.3-a)', () => {
+    const one = entry({ title: 'Flow "Welcome" failed\nfor +14155550100', mask_phones: true });
+    const [instant] = buildDigestEmails([one], { origin, now, kind: 'instant' });
+    expect(instant.subject).toMatch(/^Urgent alert: Flow "Welcome" failed for /);
+    expect(instant.subject).not.toContain('4155550100');
+    expect(instant.text).toContain('This needs your attention now:');
+    const two = [entry(), entry()];
+    expect(buildDigestEmails(two, { origin, now, kind: 'instant' })[0].subject).toBe('2 urgent alerts in Bodhinox');
+    expect(buildDigestEmails([one], { origin, now })[0].subject).toBe('1 new notification in Bodhinox');
+    expect(buildDigestEmails(two, { origin, now, kind: 'digest' })).toEqual(buildDigestEmails(two, { origin, now }));
+    // Korean has no plural forms: one alert still names itself.
+    expect(buildDigestEmails([{ ...one, language: 'ko' }], { origin, now, kind: 'instant' })[0].subject).toContain('긴급 알림: Flow');
+  });
+
+  it('writes to each member in their own language, Hindi included, only while it is offered (v1.1-o)', () => {
+    const list = [
+      entry({ title: 'Campaign "Diwali" finished\nnow', link: '/broadcasts/b1', language: 'hi', workspace_language: 'es' }),
+      entry({ user_id: ADMIN, address: 'admin@example.test', language: 'pt' }),
+    ];
+    const build = (kind?: 'instant') => {
+      const emails = buildDigestEmails(list, { origin, now, kind });
+      return [emails.find((e) => e.userId === AGENT)!, emails.find((e) => e.userId === ADMIN)!];
+    };
+    vi.stubEnv('APP_EXTRA_LOCALES', 'hi');
+    const [hindi, portuguese] = build();
+    expect(hindi.subject).toBe('Bodhinox में 1 नई सूचना');
+    expect(hindi.text).toContain('आपके लिए एक नई सूचना है:');
+    expect(hindi.text).toContain('- Campaign "Diwali" finished now\n  https://app.example.test/broadcasts/b1');
+    expect(hindi.text).toContain('https://app.example.test/notifications');
+    expect(portuguese.subject + portuguese.text).not.toMatch(/[\u0900-\u097f]/);
+    expect(portuguese.subject).not.toBe('1 new notification in Bodhinox');
+    expect(build('instant')[0].subject).toBe('ज़रूरी अलर्ट: Campaign "Diwali" finished now');
+
+    vi.stubEnv('APP_EXTRA_LOCALES', '');
+    const [off] = build();
+    expect(off).toEqual(buildDigestEmails([{ ...list[0], language: 'es' }], { origin, now })[0]);
+    vi.unstubAllEnvs();
+  });
+
   it('does nothing while SMTP is not configured', async () => {
     delete process.env.SMTP_URL;
     expect(await sendNotificationDigest(ACCOUNT)).toMatchObject({ status: 'unconfigured' });

@@ -75,4 +75,18 @@ describe('chatButtonSnippet', () => {
     expect(snippet).toContain('&lt;/a&gt;&lt;script&gt;alert(1)&lt;/script&gt;&quot;&#39;&amp;</a>');
     expect(snippet.match(/<a /g)).toHaveLength(1);
   });
+
+  it('is unchanged without page tracking', () => {
+    expect(chatButtonSnippet('https://crm.test/c/ABC2345', 'Chat')).toBe('<a href="https://crm.test/c/ABC2345" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:999px;background:#25D366;color:#fff;font:600 15px/1.2 system-ui,-apple-system,sans-serif;text-decoration:none">Chat</a>');
+  });
+
+  it('names the page for a tracked link only', () => {
+    const snippet = chatButtonSnippet('https://crm.test:8443/c/ABC2345', '<b>', { trackPage: true });
+    expect(snippet).toContain('href="https://crm.test:8443/c/ABC2345" target="_blank" rel="noopener" onclick="this.href=&#39;https://crm.test:8443/c/ABC2345?p=&#39;+encodeURIComponent(location.pathname)" style=');
+    expect(snippet).toContain('>&lt;b&gt;</a>');
+    for (const url of ['https://wa.me/919876543210', "https://crm.test/c/ABC2345'+alert(1)+'", 'https://crm.test/c/ABC234', 'http://crm.test/c/ABC2345', 'javascript:alert(1)//c/ABC2345']) {
+      expect(chatButtonSnippet(url, 'x', { trackPage: true }), url).toBe(chatButtonSnippet(url, 'x'));
+      expect(chatButtonSnippet(url, 'x', { trackPage: true })).not.toContain('onclick');
+    }
+  });
 });

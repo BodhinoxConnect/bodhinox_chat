@@ -27,8 +27,10 @@
  *   not sent later when the bot resumes.
  * Logs carry ids and codes only.
  */
+import { isExternalOrderSource } from '@/lib/integrations/external-orders';
 import { createAdminClient } from '@/lib/data/admin';
 import { getWorkerPrisma } from '@/lib/db/prisma';
+import { botPausedSql } from '@/lib/inbox/spam/config';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { digitalDownloadUrl, orderDigitalItemsTx } from './digital-delivery';
@@ -39,6 +41,7 @@ import { isSuspended } from '@/lib/billing/suspension';
 import { marketingConsentRefusal } from './marketing-consent';
 import { shipmentTrackingUrl } from '@/lib/fulfilment/types';
 import { getT } from '@/lib/i18n/translate';
+import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { assertWhatsAppConversation, getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/whatsapp/numbers';
 import { assertTemplateOnNumber } from '@/lib/whatsapp/sender-config';
@@ -239,13 +242,14 @@ async function plan(accountId: string, orderId: string, kind: OrderFollowupKind,
     const [order] = await tx.$queryRaw<(FollowupOrderRow & {
       id: string; external_id: string | null; contact_id: string | null; conversation_id: string | null;
       whatsapp_config_id: string | null; paid_at: Date | null; created_at: Date; tracking_note: string | null;
-      marketing_opt_in: boolean | null;
+      marketing_opt_in: boolean | null; source: string;
     })[]>`
       SELECT id::text AS id, external_id, status, refund_state, feedback_score, contact_id::text AS contact_id,
         conversation_id::text AS conversation_id, whatsapp_config_id::text AS whatsapp_config_id, paid_at, created_at, tracking_note,
-        marketing_opt_in
+        marketing_opt_in, source
       FROM orders WHERE account_id=${accountId}::uuid AND id=${orderId}::uuid`;
-    if (!order) return { kind: 'done' };
+    // A Shopify or WooCommerce order: the store writes to its own buyer.
+    if (!order || isExternalOrderSource(order.source)) return { kind: 'done' };
     const [existing] = await tx.$queryRaw<{ status: string; resolved_at: Date | null }[]>`
       SELECT status, resolved_at FROM order_messages WHERE account_id=${accountId}::uuid AND order_id=${orderId}::uuid AND kind=${kind}`;
     if (existing?.resolved_at || existing?.status === 'sent') return { kind: 'done' };
@@ -279,7 +283,7 @@ async function plan(accountId: string, orderId: string, kind: OrderFollowupKind,
     // The order's own conversation first, else the contact's most recent one.
     const [conversation] = await tx.$queryRaw<{ id: string; whatsapp_config_id: string | null; channel: string;
       last_customer_at: Date | null; bot_paused: boolean }[]>`
-      SELECT c.id::text AS id, c.whatsapp_config_id::text AS whatsapp_config_id, c.channel, c.bot_paused,
+      SELECT c.id::text AS id, c.whatsapp_config_id::text AS whatsapp_config_id, c.channel, ${botPausedSql('c')},
         (SELECT max(m.created_at) FROM messages m WHERE m.account_id=c.account_id AND m.conversation_id=c.id
           AND m.sender_type='customer') AS last_customer_at
       FROM conversations c WHERE c.account_id=${accountId}::uuid AND c.contact_id=${contact.id}::uuid
@@ -418,6 +422,11 @@ export async function handleOrderFollowupJob(
     }
     if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) {
       const outcome: Outcome = { status: 'failed', reason: 'provider_rejected' };
+      await settle(outcome);
+      return outcome;
+    }
+    if (isConsentSuppressed(error)) {
+      const outcome: Outcome = { status: 'skipped', reason: 'opted_out' };
       await settle(outcome);
       return outcome;
     }

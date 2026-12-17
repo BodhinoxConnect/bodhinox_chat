@@ -1,12 +1,15 @@
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
 import Link from 'next/link';
 import { permanentRedirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
+import { BrowseBeacon } from '@/components/shop-public/browse-beacon';
 import { ProductBuy } from '@/components/shop-public/product-buy';
 import { ReviewsBlock, TogetherBlock } from '@/components/shop-public/product-extras';
 import { PageSections } from '@/components/shop-public/page-sections';
 import { RecordRecentlyViewed } from '@/components/shop-public/recently-viewed';
 import type { ShopT } from '@/components/shop-public/shop-link';
+import { shouldReportBrowse } from '@/lib/commerce/browse-reminder-config';
 import { loadShopProduct } from '@/lib/commerce/public-shop';
 import { notFoundOrRedirect } from '@/lib/commerce/shop-not-found';
 import { runningOffers } from '@/lib/commerce/shop-offers';
@@ -45,6 +48,8 @@ export default async function ShopProductPage({ params, searchParams }: Props) {
   const locale = await getLocale();
   const { product, reviews } = page;
   const on = (id: ShopModuleId) => moduleOf(page.shop.modules, id).on;
+  // v1.4-b: only a buyer with an account cookie reports the view (the server checks the session).
+  const remind = shouldReportBrowse((await headers()).get('cookie'));
   return (
     <div className="flex flex-col gap-10">
       {/* JSON is escaped for a script body (no "</script>" break-out): jsonLdScript. */}
@@ -63,6 +68,7 @@ export default async function ShopProductPage({ params, searchParams }: Props) {
       <ProductBuy handle={handle} product={product} currency={page.shop.currency} canNotify={page.shop.ordering.whatsapp}
         layout={page.shop.theme.layout} whatsappPhone={page.shop.whatsappPhone} modules={page.shop.modules} main={page.main} offers={page.offers && runningOffers(page.offers)} cod={page.cod} taxIncluded={page.shop.pricesIncludeTax} />
       <RecordRecentlyViewed handle={handle} productId={product.id} />
+      {remind && <BrowseBeacon handle={handle} productId={product.id} />}
       {on('reviews') && <ReviewsBlock reviews={reviews} locale={locale} timeZone={page.shop.timeZone} t={t} linked={page.shop.theme.design?.prices?.stars} noCount={!!page.shop.theme.design?.stars?.count} look={page.shop.theme.layout.look?.stars} />}
       {on('bought_together') && <TogetherBlock products={page.boughtTogether} related={page.togetherIsRelated} handle={handle} currency={page.shop.currency}
         layout={page.shop.theme.layout} locale={locale} t={t} />}

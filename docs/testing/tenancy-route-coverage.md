@@ -67,6 +67,8 @@ There are 151 dynamic route files. `CASES` covers 47 routes. The exempt routes, 
 
 The AI page's routes `ai/agents/[id]` (GET, PATCH, DELETE), `ai/agents/[id]/duplicate` (POST) and `ai/knowledge/sources/[id]` (GET, POST, PATCH, PUT, DELETE) are mapped in `CASES`, with a switched-off agent and a ready text source created per tenant.
 
+`tasks/[id]` (PATCH, v1.3-h) is mapped in `CASES` with a task on each tenant's chat.
+
 The following dynamic routes have no cross-tenant case yet. The coverage test pins this list (`KNOWN_UNMAPPED`), so it can only shrink, and a new dynamic route fails CI until it is mapped or exempted.
 
 ```

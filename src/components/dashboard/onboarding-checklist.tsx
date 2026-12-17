@@ -441,7 +441,7 @@ export function HomeChecklist({ progress, canCreate, children }: { progress: Onb
               <ChannelGlyph channel={channel} className="size-6" />
               {setup ? t(`titles.${channel}`) : tMoves('title')}
             </h2>
-            <div className="ml-auto flex items-center gap-2">
+            <div className="ms-auto flex items-center gap-2">
               <span className="text-muted-foreground text-[13px] tabular-nums">{t('left', { count: items.length - complete })}</span>
               {tabs}
               <Button variant="ghost" size="icon-sm" onClick={setup ? progress.dismissSetup : progress.dismissMoves}
@@ -459,7 +459,7 @@ export function HomeChecklist({ progress, canCreate, children }: { progress: Onb
               <OpenStep step={next} />
               <details className="border-border group/steps border-t">
                 <summary className="text-foreground hover:bg-muted/60 focus-visible:ring-ring/50 flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2 text-sm font-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-inset sm:px-5 [&::-webkit-details-marker]:hidden">
-                  <span>{t('allSteps')} <span className="text-muted-foreground ml-1 font-normal tabular-nums">{t('progress', { done: complete, total: items.length })}</span></span>
+                  <span>{t('allSteps')} <span className="text-muted-foreground ms-1 font-normal tabular-nums">{t('progress', { done: complete, total: items.length })}</span></span>
                   <ChevronDown aria-hidden className="text-muted-foreground size-4 shrink-0 transition-transform duration-150 group-open/steps:rotate-180" />
                 </summary>
                 <ol className="border-border divide-border divide-y border-t">

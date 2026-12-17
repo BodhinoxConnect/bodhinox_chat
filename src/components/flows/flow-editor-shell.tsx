@@ -24,6 +24,7 @@
  */
 
 import { useCallback, useState } from "react";
+import { useTranslations } from "next-intl";
 import { createPortal } from "react-dom";
 import { useMatchMedia } from "@/hooks/use-match-media";
 import { useEditorSlot } from "@/components/layout/header-slot";
@@ -60,9 +61,12 @@ interface Props {
   initialDraftHash?: string | null;
   /** The channel section the editor is open in (Stage 1). */
   section?: Channel;
+  /** v1.3-f: the server's FLOW_SEND_FAILURE_PATH_ENABLED. */
+  sendFailurePath?: boolean;
 }
 
-export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = null, section }: Props) {
+export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = null, section, sendFailurePath }: Props) {
+  const t = useTranslations("Flows.builder");
 
   // Read the persisted choice in the useState initializer. Safe even
   // though this is a client component because the parent page only
@@ -105,7 +109,7 @@ export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = 
   };
 
   return (
-    <FlowEditorProvider initialFlow={initialFlow} initialNodes={initialNodes} initialDraftHash={initialDraftHash} section={section}>
+    <FlowEditorProvider initialFlow={initialFlow} initialNodes={initialNodes} initialDraftHash={initialDraftHash} section={section} sendFailurePath={sendFailurePath}>
       <div className="flow-studio flex h-full min-h-0 flex-col">
         {/* Top bar: Undo / Redo, Preview, Set live and one ⋮ menu that holds the view
             switch ("Simple builder"), Dry run and Settings (a side panel). Phones

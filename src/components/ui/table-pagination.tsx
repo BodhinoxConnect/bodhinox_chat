@@ -48,7 +48,7 @@ export function TablePagination({ page, totalPages, onPageChange, summary, label
             aria-label={labels.previous}
             className={cn(PAGE_BTN, 'text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30')}
           >
-            <ChevronLeft className="size-4" />
+            <ChevronLeft className="size-4 rtl:-scale-x-100" />
           </button>
           {pageItems(page, totalPages).map((item, index) =>
             item === 'gap' ? (
@@ -81,7 +81,7 @@ export function TablePagination({ page, totalPages, onPageChange, summary, label
             aria-label={labels.next}
             className={cn(PAGE_BTN, 'text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30')}
           >
-            <ChevronRight className="size-4" />
+            <ChevronRight className="size-4 rtl:-scale-x-100" />
           </button>
         </nav>
       )}

@@ -1,0 +1,24 @@
+{
+  "name": "n8n-nodes-bodhinox-connect",
+  "version": "1.0.0",
+  "description": "n8n nodes for Bodhinox Connect: WhatsApp messages, contacts, flows and events",
+  "keywords": ["n8n-community-node-package", "whatsapp", "crm"],
+  "license": "MIT",
+  "engines": { "node": ">=22" },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc && node -e \"require('node:fs').copyFileSync('nodes/BodhinoxConnect/bodhinox.svg', 'dist/nodes/BodhinoxConnect/bodhinox.svg')\"",
+    "test": "npm run build && node --test \"test/*.test.js\""
+  },
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "credentials": ["dist/credentials/BodhinoxConnectApi.credentials.js"],
+    "nodes": [
+      "dist/nodes/BodhinoxConnect/BodhinoxConnect.node.js",
+      "dist/nodes/BodhinoxConnect/BodhinoxConnectTrigger.node.js"
+    ]
+  },
+  "peerDependencies": { "n8n-workflow": "*" },
+  "devDependencies": { "@n8n/tournament": "2.6.0", "@types/node": "22.19.1", "n8n-workflow": "3.7.1", "typescript": "5.9.3" },
+  "overrides": { "@n8n/utils": { "semver": "^7.8.6" } }
+}

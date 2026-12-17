@@ -18,14 +18,14 @@ import type { WhatsAppNumberDto } from '@/lib/whatsapp/number-admin';
 import { encodeQr, qrSvgMarkup, qrSvgPath, QrTooLongError } from '@/lib/qr/encode';
 import { CHAT_LINK_MESSAGE_MAX, chatButtonSnippet, waMeDigits, waMeLink } from '@/lib/whatsapp/chat-link';
 
-function saveBlob(blob: Blob, fileName: string) {
+export function saveBlob(blob: Blob, fileName: string) {
   const href = URL.createObjectURL(blob);
   const a = Object.assign(document.createElement('a'), { href, download: fileName });
   a.click();
   URL.revokeObjectURL(href);
 }
 
-function downloadPng(modules: boolean[][], fileName: string) {
+export function downloadPng(modules: boolean[][], fileName: string) {
   const border = 4;
   const cells = modules.length + border * 2;
   const scale = Math.max(8, Math.floor(1024 / cells));

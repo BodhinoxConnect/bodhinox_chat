@@ -4,21 +4,23 @@ import { AuthError, ForbiddenError } from '@/lib/auth/errors';
 import { hasMinRole } from '@/lib/auth/roles';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
-import { buildSendComponents } from '@/lib/whatsapp/template-send-builder';
 import { assertMessageTemplate } from '@/lib/whatsapp/template-row-guard';
 import { templateKindOf } from '@/lib/whatsapp/template-validators';
 import {
-  CAMPAIGN_SEND_EXTRAS_KEY, CAMPAIGN_VARIABLE_KEY, campaignVariableKeys, mergeCampaignCards, parseCampaignSendExtras, splitFrozenParams, templateSendRefusal,
+  CAMPAIGN_SEND_EXTRAS_KEY, CAMPAIGN_VARIABLE_KEY, campaignVariableKeys, parseCampaignSendExtras, templateSendRefusal,
 } from '@/lib/whatsapp/template-send-params';
 import { normalizePhone, isValidE164 } from '@/lib/whatsapp/phone-utils';
 import { AudienceFilterError, assertFilterReferences, compileAudienceFilter } from '@/lib/audience/filter';
 import { listFilter } from '@/lib/audience/lists';
 import { loadSegmentFilter } from '@/lib/audience/segments';
+import { assertCampaignSample } from './campaign-sample';
 import { trackedButtonIndex, validTrackedUrl } from './tracking';
 import { requireFeature, requireWithinLimit } from '@/lib/billing/entitlements';
 import { requireSendingAllowed } from '@/lib/billing/suspension';
 import { requireCampaignSendRoom } from '@/lib/billing/limits';
 import { campaignNumberId } from './api-campaign';
+import { templateApprovalAutosendEnabled } from './template-autosend-flag';
+import { campaignFailureTagEnabled } from './failure-tag-flag';
 import { workspaceTimezone } from '@/lib/analytics/range';
 import { templateUnavailable } from '@/lib/whatsapp/send-refusal-codes';
 import { parseMessagingLimit } from '@/lib/whatsapp/phone-health';
@@ -29,6 +31,8 @@ export const CAMPAIGN_LIMITS={bodyBytes:5*1024*1024,recipients:50_000,csvRows:10
 /** "Skip people messaged in the last X days" goes up to a year (matches the column check). */
 export const MAX_SKIP_RECENT_DAYS=365;
 /** Quiet hours as minutes after local midnight; the time zone is the workspace's, read on the server. */
+/** The tag for contacts whose message fails (lib/broadcasts/failed-tags); ignored while its switch is off. */
+export const failedTagSchema=z.object({tagId:z.string().uuid(),onlyNotOnWhatsapp:z.boolean().optional()}).strict();
 export const sendWindowSchema=z.object({start:z.number().int().min(0).max(1439),end:z.number().int().min(0).max(1439)}).strict()
   .refine(w=>w.start!==w.end,'The send window must start and end at different times');
 export const variableMapping=z.discriminatedUnion('type',[
@@ -79,6 +83,10 @@ const inputSchema=z.object({
   clientRequestId:z.string().uuid().optional(),
   /** Quiet hours: send only inside this daily window (workspace time zone); omitted = any time. */
   sendWindow:sendWindowSchema.nullish(),
+  /** Tag contacts whose message fails (CAMPAIGN_FAILURE_TAG_ENABLED). */
+  failedTag:failedTagSchema.nullish(),
+  /** Accept a template still in review: the campaign waits and sends once Meta approves it (lib/broadcasts/awaiting-template). */
+  whenApproved:z.boolean().optional(),
 }).strict();
 export type CampaignInput=z.infer<typeof inputSchema>;
 const FIELD_COLUMNS={name:Prisma.sql`c.name`,phone:Prisma.sql`c.phone`,email:Prisma.sql`c.email`,company:Prisma.sql`c.company`};
@@ -129,6 +137,8 @@ export async function audienceSource(tx:TenantTransaction,scope:TenantContext,in
     const {byPhone,sendRows}=csvSendRows(audience);
     // Canonical sorting gives concurrent overlapping imports the same unique-index lock order.
     const rows=[...byPhone.values()].sort((a,b)=>a.phone.localeCompare(b.phone));
+    // v1.2-c: uploaded campaign contacts send no contact webhooks.
+    await tx.$executeRaw`SELECT set_config('app.bulk_action', 'on', true)`;
     await tx.$executeRaw`INSERT INTO contacts(account_id,user_id,phone,name)
       SELECT ${accountId}::uuid,${scope.userId}::uuid,x.phone,x.name
       FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) AS x(phone text,name text) ORDER BY x.phone
@@ -280,6 +290,8 @@ async function existingCampaign(tx:TenantTransaction,accountId:string,clientRequ
  * The authenticated server owns audience resolution, frozen parameters and the initial durable job.
  * A scheduled campaign freezes its recipients now and its job waits until `scheduledAt`;
  * consent is checked again when each recipient is sent.
+ * With `whenApproved` (TEMPLATE_APPROVAL_AUTOSEND_ENABLED) and a template still in review, the campaign is stored
+ * paused as 'awaiting_template' with no job; the approval queues it (lib/broadcasts/awaiting-template).
  */
 export async function createCampaign(scope:TenantContext,raw:unknown,now=new Date()):Promise<{id:string;duplicate?:true}>{
   if(!scope.userId||!scope.role||!hasMinRole(scope.role,'agent'))throw new ForbiddenError('Campaign creation requires an agent role');
@@ -311,7 +323,9 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     const template=assertMessageTemplate(templates[0],'campaign creation');
     // Paused, disabled and rejected templates are refused by Meta on every send: name the reason.
     if(templateUnavailable(template))invalid(`This template is ${String(template.status).toLowerCase()} in Meta and cannot be sent; choose an approved template`);
-    if(template.status!=='APPROVED')invalid('Choose an approved template');
+    const awaiting=template.status==='PENDING'&&input.whenApproved===true&&templateApprovalAutosendEnabled();
+    if(template.status!=='APPROVED'&&!awaiting)invalid('Choose an approved template');
+    if(awaiting&&scheduledAt)invalid('A campaign that waits for template approval cannot also be scheduled');
     // A campaign never carries a per-person one-time code.
     const refusal=templateSendRefusal(template,'campaign');if(refusal)invalid(refusal);
     // The sending number must be this workspace's, and the template must be from its WABA.
@@ -333,7 +347,7 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     if(tracked>=0)await requireFeature(tx,scope.accountId,'click_tracking');
     if(tracked>=0&&!(input.trackedUrl&&validTrackedUrl(input.trackedUrl)))invalid('This template tracks link clicks: enter the HTTPS page the button should open');
     // Header media, body count and the tracking button are the same for every recipient, so one sample validates the campaign.
-    try{buildSendComponents(template,{...extras.value,...(()=>{const split=splitFrozenParams(template,keys.map(()=>'x'));return {...split,cards:mergeCampaignCards(split.cards,extras.value.cards)};})(),...(headerMediaUrl?{headerMediaUrl}:{}),...(tracked>=0?{buttonParams:{[tracked]:'x'}}:{})});}
+    try{assertCampaignSample(template,extras.value,headerMediaUrl);}
     catch(error){
       // Standard templates keep the general hint; the new kinds name the missing value (location, offer end, card).
       invalid(templateKindOf(template)==='standard'||!(error instanceof Error)?'Template send parameters are incomplete; check header media, body variables and link buttons':error.message);
@@ -351,11 +365,22 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     // Quiet hours run in the workspace's time zone as it is now; the campaign keeps that zone.
     const window=input.sendWindow?{...input.sendWindow,timeZone:await workspaceTimezone(tx,scope.accountId)}:null;
     const csvConsent=input.audience.type==='csv';
+    const failedTag=campaignFailureTagEnabled()?input.failedTag??null:null;
+    if(failedTag){
+      const tags=await tx.$queryRaw<{id:string}[]>`SELECT id FROM tags WHERE account_id=${scope.accountId}::uuid AND id=${failedTag.tagId}::uuid AND archived_at IS NULL`;
+      if(!tags[0])invalid('Choose a tag from this workspace');
+    }
+    // A waiting campaign keeps only a header link the member chose: the wizard copies the template's own into the
+    // input, and that one may be replaced before Meta approves the template.
+    const chosenMedia=awaiting&&input.headerMediaUrl&&input.headerMediaUrl!==template.header_media_url?.trim()?input.headerMediaUrl:null;
     // A concurrent create with the same request id waits on the unique index; the loser returns the winner's campaign.
     const broadcasts=await tx.$queryRaw<{id:string}[]>`INSERT INTO broadcasts(account_id,user_id,name,template_name,template_language,template_variables,audience_filter,status,scheduled_at,total_recipients,tracked_url,whatsapp_config_id,client_request_id,
-        skip_recent_days,send_window_start,send_window_end,send_window_time_zone,csv_consent_user_id,csv_consent_at)
-      VALUES(${scope.accountId}::uuid,${scope.userId}::uuid,${input.name},${template.name},${template.language||'en_US'},${JSON.stringify(Object.keys(extras.value).length?{...input.variables,[CAMPAIGN_SEND_EXTRAS_KEY]:extras.value}:input.variables)}::jsonb,${JSON.stringify(audienceFilter)}::jsonb,${scheduledAt?'scheduled':'sending'},${scheduledAt},0,${trackedUrl},${numberId}::uuid,${input.clientRequestId??null}::uuid,
-        ${input.audience.skipRecentDays??0}::smallint,${window?.start??null}::smallint,${window?.end??null}::smallint,${window?.timeZone??null},${csvConsent?scope.userId:null}::uuid,${csvConsent?now:null}::timestamptz)
+        skip_recent_days,send_window_start,send_window_end,send_window_time_zone,csv_consent_user_id,csv_consent_at,paused_at,pause_reason,awaiting_template_category,awaiting_header_media_url,awaiting_header_type,
+        failed_tag_id,failed_tag_invalid_only)
+      VALUES(${scope.accountId}::uuid,${scope.userId}::uuid,${input.name},${template.name},${template.language||'en_US'},${JSON.stringify(Object.keys(extras.value).length?{...input.variables,[CAMPAIGN_SEND_EXTRAS_KEY]:extras.value}:input.variables)}::jsonb,${JSON.stringify(audienceFilter)}::jsonb,${awaiting?'paused':scheduledAt?'scheduled':'sending'},${scheduledAt},0,${trackedUrl},${numberId}::uuid,${input.clientRequestId??null}::uuid,
+        ${input.audience.skipRecentDays??0}::smallint,${window?.start??null}::smallint,${window?.end??null}::smallint,${window?.timeZone??null},${csvConsent?scope.userId:null}::uuid,${csvConsent?now:null}::timestamptz,
+        ${awaiting?now:null}::timestamptz,${awaiting?'awaiting_template':null},${awaiting?template.category??null:null},${chosenMedia},${awaiting?template.header_type||'none':null},
+        ${failedTag?.tagId??null}::uuid,${failedTag?.onlyNotOnWhatsapp===true})
       ON CONFLICT (account_id,client_request_id) DO NOTHING RETURNING id`;
     if(!broadcasts[0]){
       const winner=await existingCampaign(tx,scope.accountId,input.clientRequestId);
@@ -375,6 +400,11 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
       WHERE r.account_id=${scope.accountId}::uuid AND r.broadcast_id=${id}::uuid AND length(p)>1024) AS found`;
     if(tooLong.found)invalid('A resolved template value exceeds 1024 characters');
     await tx.$executeRaw`UPDATE broadcasts SET total_recipients=${total} WHERE id=${id}::uuid`;
+    if(awaiting){
+      await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
+        VALUES(${scope.accountId}::uuid,${scope.userId}::uuid,'campaigns.awaiting_template',${id},${JSON.stringify({broadcast_id:id,template_id:template.id})}::jsonb)`;
+      return {id};
+    }
     const payload={broadcastId:id,scope:'pending',...(headerMediaUrl?{headerMediaUrl}:{})};
     await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,run_at)
       VALUES('broadcast.dispatch',${scope.accountId}::uuid,${JSON.stringify(payload)}::jsonb,${`broadcast:${id}:initial`},${scheduledAt??now})`;

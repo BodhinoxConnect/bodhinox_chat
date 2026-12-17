@@ -26,7 +26,7 @@ import type { PageHeaderAction } from '@/components/ui/page-header';
 
 /** The hairline above every row but the first, like GroupedListRow. Use it on custom rows in a group. */
 export const SETTINGS_ROW_HAIRLINE =
-  'relative focus-within:z-20 not-first:before:absolute not-first:before:top-0 not-first:before:right-0 not-first:before:left-4 not-first:before:h-px not-first:before:bg-separator';
+  'relative focus-within:z-20 not-first:before:absolute not-first:before:top-0 not-first:before:end-0 not-first:before:start-4 not-first:before:h-px not-first:before:bg-separator';
 
 /** A "more" menu action. `hidden` drops it (for role- or state-dependent actions). */
 export type SettingsMoreAction = PageHeaderAction & { hidden?: boolean };
@@ -134,7 +134,7 @@ export function SettingsGroup({
                 {footer ? <div className="mt-0.5 text-sm text-muted-foreground">{footer}</div> : null}
               </div>
               {(action && actionAt === 'header') || hasMore ? (
-                <div className="ml-auto flex shrink-0 items-center gap-1">
+                <div className="ms-auto flex shrink-0 items-center gap-1">
                   {actionAt === 'header' ? action : null}
                   {hasMore ? <SettingsMoreMenu actions={more!} label={moreLabel} /> : null}
                 </div>
@@ -157,7 +157,7 @@ export function SettingsGroup({
         <><span className="inline-flex min-w-0 items-center gap-1.5">{title}</span><InfoHint text={note} className="-my-1.5" /></>
       ) : title}</span>
       {headerAction || hasMore ? (
-        <span className="-mr-2 ml-auto flex shrink-0 items-center gap-1 normal-case">
+        <span className="-me-2 ms-auto flex shrink-0 items-center gap-1 normal-case">
           {hasMore ? <SettingsMoreMenu actions={more!} label={moreLabel} /> : null}
           {headerAction}
         </span>
@@ -262,7 +262,7 @@ export function SettingsRow({
         ) : null}
         <div className={cn('flex min-w-0 flex-col [&>*]:w-full', !stacked && 'sm:col-start-2 sm:row-start-1 sm:items-end @2xl:row-span-1 @2xl:items-start', !stacked && hint && 'sm:row-span-2')}>
           {control}
-          {error ? <p id={errorId} role="alert" className={cn('mt-1.5 text-xs text-destructive', !stacked && 'sm:text-right @2xl:text-left')}>{error}</p> : null}
+          {error ? <p id={errorId} role="alert" className={cn('mt-1.5 text-xs text-destructive', !stacked && 'sm:text-end @2xl:text-start')}>{error}</p> : null}
         </div>
       </div>
     </div>

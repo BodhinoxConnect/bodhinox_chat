@@ -18,6 +18,7 @@ describe('parseReviewKey', () => {
     expect(parseReviewKey(`automation:${A}:step`)).toMatchObject({ kind: 'rule' });
     expect(parseReviewKey(`broadcast:${A}:${B}:text:0`)).toMatchObject({ kind: 'campaign', ref1: A, ref2: B });
     expect(parseReviewKey(`scheduled-reply:${A}`)).toMatchObject({ kind: 'scheduled_reply', ref1: A });
+    expect(parseReviewKey(`ig-comment-action:${A}`)).toMatchObject({ kind: 'instagram_comment', ref1: A });
     expect(parseReviewKey('shop-otp:abc')).toMatchObject({ kind: 'other', ref1: null });
   });
 

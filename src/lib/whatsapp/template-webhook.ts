@@ -46,16 +46,23 @@
  * template_status_events for each template it touched, via
  * template-events (worker connection, the row's own account). An event
  * that changes nothing relative to the latest one is not recorded.
+ *
+ * ─── Approval (v1.3-b) ────────────────────────────────────────────
+ * An APPROVED row starts the campaigns waiting for that template and
+ * alerts the team (notifications/template-approved), only while
+ * TEMPLATE_APPROVAL_AUTOSEND_ENABLED is on. A stub has no campaigns.
  */
 
 import type { DataClient } from '@/lib/data/types'
-import { normalizeStatus } from './template-status-normalize'
+import { normalizeMetaCategory, normalizeStatus } from './template-status-normalize'
 import { normalizeRejectionReason, recordTemplateEvents } from './template-events'
 import { dispatchWebhookEvent } from '@/lib/webhooks/deliver'
 import { notifyTemplateCategory, notifyTemplateRejected } from '@/lib/notifications/emit'
+import { handleTemplatesApproved } from '@/lib/notifications/template-approved'
 import { getWorkerPrisma } from '@/lib/db/prisma'
 import { withTenant } from '@/lib/db/tenant'
 import { haltCampaigns, templateUnavailable } from './send-refusals'
+import { templateTtlEnabled } from './template-ttl'
 
 const TEMPLATE_WEBHOOK_FIELDS = new Set([
   'message_template_status_update',
@@ -74,6 +81,8 @@ interface TemplateStatusUpdateValue {
   message_template_name?: string
   message_template_language?: string
   reason?: string
+  /** The category Meta reviewed it as; it can differ from the one submitted. */
+  message_template_category?: string
 }
 
 interface TemplateQualityUpdateValue {
@@ -113,14 +122,6 @@ interface TemplateCategoryUpdateValue {
   /** Only on the advance notice: when it will (Unix seconds). */
   category_update_timestamp?: number
 }
-
-const CATEGORIES: Record<string, 'Marketing' | 'Utility' | 'Authentication'> = {
-  MARKETING: 'Marketing',
-  UTILITY: 'Utility',
-  AUTHENTICATION: 'Authentication',
-}
-/** Meta's category enum as stored (message_templates.category); anything else is absent. */
-const categoryOf = (v: unknown) => (typeof v === 'string' ? CATEGORIES[v.trim().toUpperCase()] ?? null : null)
 
 /** `body_text` is NOT NULL; the sync route uses '' for a body-less template too. */
 const STUB_BODY_TEXT = ''
@@ -163,6 +164,27 @@ function updateTemplates(
     .update(wabaId ? { ...fields, waba_id: wabaId } : fields)
     .eq('meta_template_id', metaTemplateId)
   return (wabaId ? query.or(`waba_id.eq.${wabaId},waba_id.is.null`) : query).select(columns)
+}
+
+/**
+ * Meta drops a template's delivery time limit when it moves the template to another category. Run before
+ * the new category is stored: only rows still in another category match, so a repeated webhook never clears
+ * a limit set since. Off with its switch; a failure is logged, and the next template sync corrects the limit.
+ */
+async function clearTtlOnCategoryChange(
+  db: DataClient,
+  category: string,
+  metaTemplateId: string,
+  wabaId: string | undefined,
+): Promise<void> {
+  if (!templateTtlEnabled()) return
+  const query = db
+    .from('message_templates')
+    .update({ message_send_ttl_seconds: null })
+    .eq('meta_template_id', metaTemplateId)
+    .neq('category', category)
+  const { error } = await (wabaId ? query.or(`waba_id.eq.${wabaId},waba_id.is.null`) : query)
+  if (error) console.error('[template-webhook] clearing the delivery time limit failed for meta_template_id', metaTemplateId, error.message)
 }
 
 /**
@@ -251,8 +273,8 @@ async function handleCategoryUpdate(
   entryTime: number | null,
 ): Promise<void> {
   const metaTemplateId = value.message_template_id !== undefined ? String(value.message_template_id) : null
-  const upcoming = categoryOf(value.correct_category)
-  const current = categoryOf(value.new_category)
+  const upcoming = normalizeMetaCategory(value.correct_category)
+  const current = normalizeMetaCategory(value.new_category)
   if (!metaTemplateId || !(upcoming ?? current)) {
     console.warn('[template-webhook] category update missing message_template_id or category')
     return
@@ -271,6 +293,7 @@ async function handleCategoryUpdate(
       await notifyTemplateCategory(row, { from: current, to: upcoming, effectiveAt: when, eventKey })
     return
   }
+  await clearTtlOnCategoryChange(db, current!, metaTemplateId, wabaId)
   const { data, error } = await updateTemplates(db, { category: current }, metaTemplateId, wabaId, 'id,account_id,name')
   if (error) {
     console.error('[template-webhook] category update failed for meta_template_id', metaTemplateId, error.message)
@@ -281,7 +304,7 @@ async function handleCategoryUpdate(
     return
   }
   for (const row of data as Record<string, unknown>[])
-    await notifyTemplateCategory(row, { from: categoryOf(value.previous_category), to: current!, effectiveAt: null, eventKey })
+    await notifyTemplateCategory(row, { from: normalizeMetaCategory(value.previous_category), to: current!, effectiveAt: null, eventKey })
 }
 
 async function handleStatusUpdate(
@@ -302,6 +325,7 @@ async function handleStatusUpdate(
   }
 
   const status = normalizeStatus(value.event)
+  const category = normalizeMetaCategory(value.message_template_category)
 
   // Persist the rejection reason on REJECTED — that's the only event
   // where Meta sends a human-readable explanation. Clear it on any
@@ -312,8 +336,11 @@ async function handleStatusUpdate(
     status,
     rejection_reason: normalizeRejectionReason(status, value.reason),
     submission_error: null,
+    // Stored before the approval step below, which compares it with the category a waiting campaign was set up on.
+    ...(category ? { category } : {}),
   }
 
+  if (category) await clearTtlOnCategoryChange(db, category, metaTemplateId, wabaId)
   const { data, error } = await updateTemplates(db, update, metaTemplateId, wabaId, `${EVENT_COLUMNS},name,language`)
 
   if (error) {
@@ -347,6 +374,7 @@ async function handleStatusUpdate(
     // Owners and admins hear about a rejection once per rejection (never throws).
     await notifyTemplateRejected(row)
     await pauseCampaignsOnTemplate(row)
+    if (row.status === 'APPROVED') await handleTemplatesApproved(row.account_id as string, [row.id as string])
     await dispatchWebhookEvent(db, row.account_id as string, 'template.status_updated', {
       template_id: row.id,
       name: row.name,

@@ -73,14 +73,28 @@ export function useWorkspaces(options: { auto?: boolean } = {}) {
 
 /**
  * Switch the session to a workspace the caller is a member of (switchTenant refuses any other),
- * then load the app's home in full. Resolves false on failure, so the caller can say so and stay.
+ * then load the app's home in full. Resolves the failure, so the caller can say so and stay.
  */
-export async function switchWorkspace(accountId: string): Promise<boolean> {
+export async function switchWorkspace(accountId: string): Promise<{ code?: string } | null> {
   const switched = await createClient().auth.switchAccount(accountId);
-  if (switched.error) return false;
+  if (switched.error) return switched.error;
   // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- deliberate reload after the tenant switch
   window.location.assign('/dashboard');
-  return true;
+  return null;
+}
+
+/** The `Workspaces` message for a refused switch the person can do something about; null for any other failure. */
+export function switchRefusal(code: string | undefined): 'deviceApprovalRequired' | 'mfaEnrollmentRequired' | null {
+  if (code === 'device_approval_required') return 'deviceApprovalRequired';
+  return code === 'mfa_enrollment_required' ? 'mfaEnrollmentRequired' : null;
+}
+/** Says why a switch was refused. Two-step login (v1.4-q) is set up from where the person is now, so it links there. */
+export function toastSwitchFailure(t: ReturnType<typeof useTranslations<'Workspaces'>>, code: string | undefined, fallback: string): void {
+  const refusal = switchRefusal(code);
+  toast.error(refusal ? t(refusal) : fallback, refusal === 'mfaEnrollmentRequired'
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- /mfa is outside the app shell
+    ? { action: { label: t('setUpTwoStep'), onClick: () => window.location.assign('/mfa?next=/workspaces') } }
+    : undefined);
 }
 
 /** switchWorkspace with a busy flag for disabling the menu or buttons, and a toast when it fails. */
@@ -89,8 +103,9 @@ export function useWorkspaceSwitch() {
   const [switching, setSwitching] = useState<string | null>(null);
   const open = useCallback(async (accountId: string) => {
     setSwitching(accountId);
-    if (await switchWorkspace(accountId)) return;
-    toast.error(t('switchFailed'));
+    const failure = await switchWorkspace(accountId);
+    if (!failure) return;
+    toastSwitchFailure(t, failure.code, t('switchFailed'));
     setSwitching(null);
   }, [t]);
   return { switching, open };

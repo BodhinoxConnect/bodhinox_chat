@@ -21,6 +21,8 @@ export const PAYMENT_LINK_LIMITS = {
 
 /** Variables the step stores for the steps after it. */
 export const PAYMENT_LINK_VARS = ["payment_link_url", "payment_status", "payment_link_id"] as const;
+/** Stored as well by a step set to pay in chat. */
+export const PAY_IN_CHAT_VARS = ["payment_method", "payment_request_id"] as const;
 
 /** Ports of the step, by config field. paid_next is required; an unwired expired/failed port ends the run. */
 export const PAYMENT_LINK_PORT_FIELDS = ["paid_next", "expired_next", "failed_next"] as const;
@@ -57,6 +59,13 @@ export function paymentLinkIssues(node: NodeLike, knownKeys: ReadonlySet<string>
       if (!(error instanceof MoneyError)) throw error;
       at("amount", t("paymentInvalidAmount"));
     }
+  }
+  if (cfg.method !== undefined && cfg.method !== null && cfg.method !== "link" && cfg.method !== "pay_in_chat") {
+    at("method", t("paymentInvalidMethod"));
+  }
+  // Meta takes rupees only: any other currency always goes out as the link.
+  if (cfg.method === "pay_in_chat" && !linkOrder && isCurrencyCode(currency) && currency !== "INR") {
+    at("method", t("paymentPayInChatInrOnly"), "warning");
   }
   if (cfg.description !== undefined && cfg.description !== null && (typeof cfg.description !== "string" || cfg.description.length > PAYMENT_LINK_LIMITS.description)) {
     at("description", t("paymentTextTooLong", { max: PAYMENT_LINK_LIMITS.description }));

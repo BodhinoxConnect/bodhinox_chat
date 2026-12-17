@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { CornerUpLeft, Copy, SmilePlus } from "lucide-react";
+import { CornerUpLeft, Copy, ListTodo, SmilePlus } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import {
@@ -10,6 +10,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import type { Message } from "@/types";
+import { isDeletedMessage } from "@/lib/inbox/deleted-message";
 import { useTranslations } from "next-intl";
 
 // WhatsApp's own quick-reaction bar starts with these six. Picking the same
@@ -20,7 +21,10 @@ interface MessageActionsProps {
   message: Message;
   /** Omitted when there is no composer to reply from (a blocked contact). */
   onReply?: () => void;
-  onReact: (emoji: string) => void;
+  /** Omitted: no react button (website chat has no reactions, v1.2-w3). */
+  onReact?: (emoji: string) => void;
+  /** Omitted while tasks on leads are off or the member cannot write (v1.3-i). Never given the message's text. */
+  onCreateTask?: () => void;
   children: ReactNode;
   /** The reactions this channel accepts (Instagram: the heart only). */
   emojis?: readonly string[];
@@ -35,6 +39,7 @@ export function MessageActions({
   message,
   onReply,
   onReact,
+  onCreateTask,
   children,
   emojis = QUICK_EMOJIS,
 }: MessageActionsProps) {
@@ -48,6 +53,14 @@ export function MessageActions({
 
   const isAgent =
     message.sender_type === "agent" || message.sender_type === "bot";
+
+  // A deleted message has nothing to reply to, react to or copy; only the row alignment stays.
+  if (isDeletedMessage(message))
+    return (
+      <div className={cn("flex w-full", isAgent ? "justify-end" : "justify-start")}>
+        <div className="relative min-w-0 max-w-[85%] @xl:max-w-[min(65%,40rem)]">{children}</div>
+      </div>
+    );
 
   const handleContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -70,7 +83,7 @@ export function MessageActions({
   };
 
   const handlePickEmoji = (emoji: string) => {
-    onReact(emoji);
+    onReact?.(emoji);
     setPickerOpen(false);
     setTouchOpen(false);
   };
@@ -84,7 +97,7 @@ export function MessageActions({
   // hover region matches the bubble and its buttons, not the whole row.
   // WhatsApp Web style: round reply and react buttons sit beside the bubble on
   // the side facing the middle of the chat, shown on hover, focus or long-press.
-  const reactButton = (
+  const reactButton = onReact ? (
     <Popover key="react" open={pickerOpen} onOpenChange={setPickerOpen}>
       <PopoverTrigger className={"grid size-7 shrink-0 place-items-center rounded-full bg-black/[0.07] text-muted-foreground transition-[background-color,color,transform] duration-150 hover:bg-black/[0.12] hover:text-foreground active:scale-90 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 dark:bg-white/10 dark:hover:bg-white/15 pointer-coarse:size-9"} aria-label={t("react")} title={t("react")}>
         <SmilePlus className="size-4" />
@@ -103,10 +116,10 @@ export function MessageActions({
         ))}
       </PopoverContent>
     </Popover>
-  );
+  ) : null;
   const replyButton = onReply ? (
     <button key="reply" type="button" onClick={handleReply} className={"grid size-7 shrink-0 place-items-center rounded-full bg-black/[0.07] text-muted-foreground transition-[background-color,color,transform] duration-150 hover:bg-black/[0.12] hover:text-foreground active:scale-90 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 dark:bg-white/10 dark:hover:bg-white/15 pointer-coarse:size-9"} aria-label={t("reply")} title={t("reply")}>
-      <CornerUpLeft className="size-4" />
+      <CornerUpLeft className="size-4 rtl:-scale-x-100" />
     </button>
   ) : null;
   const copyButton = (
@@ -114,8 +127,13 @@ export function MessageActions({
       <Copy className="size-3.5" />
     </button>
   );
-  // Reply sits nearest the bubble, then react, then copy.
-  const buttons = [replyButton, reactButton, copyButton];
+  const taskButton = onCreateTask ? (
+    <button key="task" type="button" onClick={() => { setTouchOpen(false); onCreateTask(); }} className={"grid size-7 shrink-0 place-items-center rounded-full bg-black/[0.07] text-muted-foreground transition-[background-color,color,transform] duration-150 hover:bg-black/[0.12] hover:text-foreground active:scale-90 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 dark:bg-white/10 dark:hover:bg-white/15 pointer-coarse:size-9"} aria-label={t("createTask")} title={t("createTask")}>
+      <ListTodo className="size-3.5" />
+    </button>
+  ) : null;
+  // Reply sits nearest the bubble, then react, then copy, then create task.
+  const buttons = [replyButton, reactButton, copyButton, taskButton];
 
   return (
     <div
@@ -135,7 +153,7 @@ export function MessageActions({
           className={cn(
             "absolute bottom-full z-10 flex translate-y-2 items-center gap-1 rounded-full border border-border bg-popover p-0.5 shadow-md transition-opacity duration-150",
             "@xl:top-0 @xl:bottom-5 @xl:translate-y-0 @xl:rounded-none @xl:border-0 @xl:bg-transparent @xl:p-0 @xl:shadow-none",
-            isAgent ? "right-0 @xl:right-full @xl:pr-1.5" : "left-0 @xl:left-full @xl:pl-1.5",
+            isAgent ? "end-0 @xl:end-full @xl:pe-1.5" : "start-0 @xl:start-full @xl:ps-1.5",
             "pointer-events-none opacity-0 group-hover/actions:pointer-events-auto group-hover/actions:opacity-100 group-focus-within/actions:pointer-events-auto group-focus-within/actions:opacity-100 data-[touch-open=true]:pointer-events-auto data-[touch-open=true]:opacity-100",
             isAgent && "flex-row-reverse",
           )}

@@ -1,5 +1,5 @@
 vi.mock('@/lib/auth/session', () => ({ requireSession: async () => ({ userId: 'user-1', accountId: ACCOUNT, role: callerRole, sessionId: 'session-1' }) }));
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Submit: kinds reach Meta with their card handles, a saved draft is
 // submitted in place by id, and each persisted outcome records a
@@ -65,7 +65,7 @@ function makeDb() {
 vi.mock('@/lib/data/server', () => ({ createClient: vi.fn(async () => makeDb()) }))
 vi.mock('@/lib/whatsapp/encryption', () => ({ decrypt: vi.fn(() => 'plaintext-token') }))
 
-const meta = vi.hoisted(() => ({ submit: vi.fn<(...args: unknown[]) => Promise<{ id: string; status: string }>>(async () => ({ id: 'meta-9', status: 'PENDING' })) }))
+const meta = vi.hoisted(() => ({ submit: vi.fn<(...args: unknown[]) => Promise<{ id: string; status: string; category?: string }>>(async () => ({ id: 'meta-9', status: 'PENDING' })) }))
 vi.mock('@/lib/whatsapp/meta-api', () => ({ submitMessageTemplate: meta.submit }))
 
 const media = vi.hoisted(() => ({
@@ -153,6 +153,15 @@ describe('POST /api/whatsapp/templates/submit', () => {
     const legacy = await submit({ ...AUTH, template_kind: 'standard', auth_options: null, body_text: 'Code {{1}}' })
     expect(legacy.status).toBe(400)
     expect(meta.submit).toHaveBeenCalledTimes(1)
+  })
+
+  it('stores the category Meta answered with, and keeps the requested one without a known answer', async () => {
+    for (const [category, stored] of [['UTILITY', 'Utility'], ['SOMETHING_NEW', 'Marketing'], [undefined, 'Marketing']] as const) {
+      ops.length = 0
+      meta.submit.mockResolvedValueOnce({ id: 'meta-9', status: 'PENDING', category })
+      expect((await submit(CAROUSEL)).status).toBe(200)
+      expect(ops.find((o) => o.kind === 'insert')!.values).toMatchObject({ category: stored })
+    }
   })
 
   it('submits a saved draft in place by id', async () => {
@@ -290,5 +299,48 @@ describe('POST /api/whatsapp/templates/submit — two numbers', () => {
     numbers = numbers.map((row) => ({ ...row, is_default: false }))
     expect((await submit(CAROUSEL)).status).toBe(400)
     expect(meta.submit).not.toHaveBeenCalled()
+  })
+})
+
+describe('delivery time limit (TEMPLATE_TTL_ENABLED)', () => {
+  const UTILITY = { name: 'order_ready', category: 'Utility', language: 'en_US', body_text: 'Your order is ready.' }
+  const stored = () => ops.find((o) => o.kind === 'insert')!.values!
+  const sent = () => (meta.submit.mock.calls[0][0] as { payload: Record<string, unknown> }).payload
+  beforeEach(() => vi.stubEnv('TEMPLATE_TTL_ENABLED', 'true'))
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('sends it to Meta and stores it', async () => {
+    expect((await submit({ ...UTILITY, message_send_ttl_seconds: 300 })).status).toBe(200)
+    expect(sent().message_send_ttl_seconds).toBe(300)
+    expect(stored().message_send_ttl_seconds).toBe(300)
+  })
+
+  it('keeps it on the draft when Meta refuses', async () => {
+    meta.submit.mockRejectedValueOnce(new Error('nope'))
+    expect((await submit({ ...UTILITY, message_send_ttl_seconds: 300 })).status).toBe(502)
+    expect(stored()).toMatchObject({ status: 'DRAFT', message_send_ttl_seconds: 300 })
+  })
+
+  it('stores none when Meta files the template under another category', async () => {
+    meta.submit.mockResolvedValueOnce({ id: 'meta-9', status: 'PENDING', category: 'MARKETING' })
+    await submit({ ...UTILITY, message_send_ttl_seconds: 300 })
+    expect(stored()).toMatchObject({ category: 'Marketing', message_send_ttl_seconds: null })
+  })
+
+  it.each([
+    ['out of range', { message_send_ttl_seconds: 43_201 }],
+    ['not a number', { message_send_ttl_seconds: '300' }],
+    ['a marketing template', { category: 'Marketing', message_send_ttl_seconds: 43_200 }],
+  ])('refuses %s before Meta', async (_name, over) => {
+    expect((await submit({ ...UTILITY, ...over })).status).toBe(400)
+    expect(meta.submit).not.toHaveBeenCalled()
+    expect(ops.some((o) => o.kind === 'insert')).toBe(false)
+  })
+
+  it('ignores it with the switch off, whatever it is', async () => {
+    vi.stubEnv('TEMPLATE_TTL_ENABLED', '')
+    expect((await submit({ ...UTILITY, message_send_ttl_seconds: 'x' })).status).toBe(200)
+    expect(sent()).not.toHaveProperty('message_send_ttl_seconds')
+    expect(stored().message_send_ttl_seconds).toBeNull()
   })
 })

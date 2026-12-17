@@ -1,5 +1,8 @@
 import type { TenantTransaction } from '@/lib/db/tenant';
-import { isDomainEventType, type DomainEventData, type DomainEventType, type DomainSubjectKind } from './types';
+import {
+  isCallEventType, isDomainEventType,
+  type CALL_SUBJECT_KINDS, type CallEventType, type DomainEventData, type DomainEventType, type DomainSubjectKind,
+} from './types';
 
 /** Reads of the event feed. The only module that selects from domain_events. */
 
@@ -14,12 +17,23 @@ export interface DomainEventRow {
   occurred_at: Date;
 }
 
-export async function getDomainEvent(tx: TenantTransaction, accountId: string, id: string): Promise<DomainEventRow | null> {
-  const [row] = await tx.$queryRaw<DomainEventRow[]>`
+/** A WhatsApp call event (types.ts, CALL_EVENT_TYPES): webhook-only, never on the timeline. */
+export interface CallEventRow extends Omit<DomainEventRow, 'type' | 'subject_kind'> {
+  type: CallEventType;
+  subject_kind: (typeof CALL_SUBJECT_KINDS)[number];
+}
+
+/** The event, ordinary or of a call; null when it is gone or its type is not known here. */
+export async function getFeedEvent(tx: TenantTransaction, accountId: string, id: string): Promise<DomainEventRow | CallEventRow | null> {
+  const [row] = await tx.$queryRaw<(DomainEventRow | CallEventRow)[]>`
     SELECT id::text AS id, account_id::text AS account_id, type, subject_kind, subject_id::text AS subject_id,
       contact_id::text AS contact_id, data, occurred_at
     FROM domain_events WHERE account_id=${accountId}::uuid AND id=${id}::uuid`;
-  return row && isDomainEventType(row.type) ? row : null;
+  return row && (isDomainEventType(row.type) || isCallEventType(row.type)) ? row : null;
+}
+
+export function isCallEvent(event: DomainEventRow | CallEventRow): event is CallEventRow {
+  return isCallEventType(event.type);
 }
 
 export const TIMELINE_PAGE_SIZE = 30;
@@ -48,7 +62,7 @@ export function decodeTimelineCursor(value: string | null): TimelineCursor | nul
  */
 export async function listContactEvents(
   tx: TenantTransaction, accountId: string, contactId: string, cursor: TimelineCursor | null, limit = TIMELINE_PAGE_SIZE,
-  options: { excludeKinds?: readonly DomainSubjectKind[] } = {},
+  options: { excludeKinds?: readonly string[] } = {},
 ): Promise<{ events: DomainEventRow[]; nextCursor: string | null }> {
   const size = Math.min(Math.max(1, limit), 100);
   const exclude = [...(options.excludeKinds ?? [])];

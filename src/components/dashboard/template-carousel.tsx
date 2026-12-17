@@ -70,7 +70,7 @@ export function TemplateCarousel({ channel, tabs }: { channel: Channel; tabs?: R
               >
                 {/* The message the customer gets, as it looks in their chat. */}
                 <span className={cn('border-border flex h-24 items-end overflow-hidden border-b px-3 py-2.5', skin.wallpaper)}>
-                  <span className={cn('max-w-[92%] rounded-xl rounded-bl-sm px-3 py-2 text-[13px] leading-snug', skin.incoming)}>
+                  <span className={cn('max-w-[92%] rounded-xl rounded-es-sm px-3 py-2 text-[13px] leading-snug', skin.incoming)}>
                     <span className="line-clamp-3">{tStarter(`${slug}.text`)}</span>
                   </span>
                 </span>

@@ -232,3 +232,14 @@ it("disconnects one number for admins only", async () => {
   expect((await del()).status).toBe(403);
   expect(h.disconnectAndReport).toHaveBeenCalledTimes(1);
 });
+
+it("passes the phone-app activity of a coexistence number through, without tokens (v1.1-e)", async () => {
+  const phone_app = { last_seen_at: "2027-02-01T00:00:00.000Z", seen: true, days: 11, level: "warn" };
+  h.listNumbers.mockResolvedValue([row({
+    access_token: "secret-token", verify_token: "secret-verify",
+    coexistence: { onboarded_at: "2027-01-01T00:00:00.000Z", contacts: "complete", history: "complete", history_progress: 100, phone_app },
+  })]);
+  const text = await (await list()).text();
+  expect(JSON.parse(text).numbers[0].coexistence.phone_app).toEqual(phone_app);
+  expect(text).not.toContain("secret-");
+});

@@ -10,10 +10,11 @@
  *   flow.replay, ai.auto_reply_retry, ai.auto_reply_burst, ai.assess_conversation, ai.auto_label, whatsapp.status_retry,
  *   payment, billing and Zoom provider events, order and appointment notices, refunds and shipments.
  * - 'timers': everything periodic or due at a time: TIMER_JOB_TYPES.
- * - 'bulk': long-running passes and Graph API batches: BULK_JOB_TYPES.
+ * - 'bulk': long-running passes, Graph API batches and work that may come in bursts nobody waits on: BULK_JOB_TYPES.
  *
  * WORKER_CONCURRENCY=1 keeps the old single 'all' lane taking every type.
  */
+import { CALLS_WEBHOOK_FIELD, callingEnabled } from '@/lib/whatsapp/calling/flag';
 export const BULK_JOB_TYPES = [
   // A campaign pass (time-boxed to about 30 s, then requeued), a crawl or embedding re-index slice, a report or export build,
   // an insight run, a catalogue sync or import.
@@ -33,6 +34,15 @@ export const BULK_JOB_TYPES = [
   'whatsapp.template_sync',
   // Batch 8: the daily message cost sync per workspace (Meta pricing_analytics for each WABA).
   'whatsapp.message_cost_sync',
+  // v2.0-e: joins one call recording's chunks (up to 32 MiB read and written).
+  'whatsapp.call_recording_finalize',
+  // v1.2-d: one post to an incoming webhook link. One link accepts hundreds of posts a minute, so a burst must not hold
+  // the inbound slots every workspace's customer messages wait for; this lane prefers workspaces with nothing running.
+  'hooks.incoming',
+  // v1.3-q: blue ticks for one chat. A bulk mark-as-read queues up to 5,000, due one a second so the workspace's campaign keeps its turns.
+  'whatsapp.mark_read',
+  // v1.4-i: best-customer groups, nightly and after each change to a paid order (a trigger inserts the second); bursts nobody waits on.
+  'commerce.rfm_refresh', 'commerce.rfm_refresh_contact',
   // The demo workspace's sample data (seed or reset).
   'platform.demo_seed',
 ] as const;
@@ -45,17 +55,27 @@ export const TIMER_JOB_TYPES = [
   // P3 row 10: scheduled flow starts (queued by automation.schedule).
   'flow.schedule_start',
   // Inbox and notification sweeps.
-  'inbox.sla_check', 'inbox.auto_resolve', 'inbox.reassign', 'inbox.reminders_due', 'inbox.scheduled_replies_due',
+  'inbox.sla_check', 'inbox.auto_resolve', 'inbox.reassign', 'inbox.handoff_reminder', 'inbox.reminders_due', 'inbox.scheduled_replies_due',
   'inbox.notification_digest', 'inbox.notification_push', 'instagram.ai_comments',
   // Reminders, holds and follow-ups due at a time.
   'appointments.reminder', 'appointments.hold_expire', 'appointments.followup', 'commerce.reservation_expiry',
-  'commerce.abandoned_cart', 'commerce.order_followup', 'commerce.review_request', 'commerce.shipment_track',
+  'commerce.abandoned_cart', 'commerce.browse_reminder', 'commerce.order_followup', 'commerce.review_request', 'commerce.shipment_track',
   'shop.referral_reward',
   // Periodic sweeps, reconciliation, schedules, health and retention.
   'whatsapp.health_sync', 'analytics.report_schedules', 'analytics.report_sweep', 'payments.reconcile_sweep',
   'fulfilment.sweep', 'billing.lifecycle_sweep', 'billing.reconcile', 'usage.housekeeping', 'billing.usage_alerts', 'meta.ad_rules',
   'meta.deal_events', 'workspace.export_sweep', 'workspace.purge', 'workspace.purge_storage',
   'ai.retention_sweep', 'data.retention_sweep',
+  // v2.0-a: closes WhatsApp calls left ringing (only queued while WHATSAPP_CALLING_ENABLED is on).
+  'whatsapp.calls_sweep',
+  // v1.1-e: the hourly phone-app inactivity check (only queued while PHONE_APP_INACTIVITY_ALERTS_ENABLED is on).
+  'whatsapp.phone_app_inactivity',
+  // v1.3-d: the summary of failed automations (only queued while AUTOMATION_FAILURE_SUMMARY_ENABLED is on).
+  'automations.failure_summary',
+  // v1.3-h: due task reminders (only queued while TASKS_ON_LEADS_ENABLED is on).
+  'tasks.reminders_due',
+  // v1.3-i: tasks for deals closing soon (only queued while TASKS_ON_LEADS_ENABLED is on).
+  'deals.closing_reminders',
 ] as const;
 
 /** 'all': any due job (one-lane worker and tests); otherwise the lane's own types. */
@@ -142,6 +162,7 @@ export function conversationLaneKey(conversationId: string): string {
  */
 export function webhookLaneKey(payload: Record<string, unknown>): string | null {
   const keys = new Set<string>();
+  const calls = callingEnabled();
   const entries = Array.isArray(payload.entry) ? payload.entry : [];
   for (const entry of entries) {
     const changes = Array.isArray((entry as { changes?: unknown })?.changes) ? (entry as { changes: unknown[] }).changes : [];
@@ -149,6 +170,18 @@ export function webhookLaneKey(payload: Record<string, unknown>): string | null 
       const value = (change as { value?: Record<string, unknown> })?.value;
       if (!value || typeof value !== 'object') continue;
       const phoneNumberId = (value.metadata as { phone_number_id?: unknown } | undefined)?.phone_number_id;
+      if (calls && (change as { field?: unknown }).field === CALLS_WEBHOOK_FIELD) {
+        // v2.0-a: one call's events (calls[] and statuses[] carry the call id) are ingested in arrival order.
+        const ids = [
+          ...(Array.isArray(value.calls) ? value.calls.map((c: { id?: unknown }) => c?.id) : []),
+          ...(Array.isArray(value.statuses) ? value.statuses.map((s: { id?: unknown }) => s?.id) : []),
+        ];
+        for (const id of ids) {
+          if (typeof phoneNumberId !== 'string' || typeof id !== 'string') return null;
+          keys.add(`wacall:${phoneNumberId}:${id}`);
+        }
+        continue;
+      }
       const parties = [
         ...(Array.isArray(value.messages) ? value.messages.map((m: { from?: unknown }) => m?.from) : []),
         ...(Array.isArray(value.statuses) ? value.statuses.map((s: { recipient_id?: unknown }) => s?.recipient_id) : []),

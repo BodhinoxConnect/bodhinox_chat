@@ -42,6 +42,7 @@ import { authFetch } from '@/lib/auth/client';
 import { cn } from '@/lib/utils';
 import { summarizeNode, type BuilderNode, type NodeType } from './shared';
 import { useFlowEditor, type BuilderState } from './flow-editor-state';
+import { useTagNames } from './forms/use-pickers';
 
 interface VersionSummary {
   id: string;
@@ -422,21 +423,7 @@ export function VersionBar({ toolbarExtra, menu: header, statusEl = null }: {
           {viewing ? (
             <div className="flex flex-col gap-2 px-4 pb-4">
               <Button variant="ghost" size="sm" className="self-start" onClick={() => setViewing(null)}>{t('back')}</Button>
-              {viewing.nodes.map((node) => {
-                const summary = summarizeNode(node as BuilderNode);
-                return (
-                  <div key={node.node_key} className="rounded-lg border border-border bg-card p-2.5 text-sm">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs text-muted-foreground">{node.node_key}</span>
-                      <span className="text-xs font-medium">{node.node_type}</span>
-                      {node.node_key === viewing.entry_node_id && (
-                        <span className="rounded bg-primary-soft px-1.5 text-[10px] text-primary">{t('entry')}</span>
-                      )}
-                    </div>
-                    {summary && <p className="mt-1 text-xs text-muted-foreground">{summary}</p>}
-                  </div>
-                );
-              })}
+              <VersionSteps version={viewing} />
             </div>
           ) : (
             <ul className="flex flex-col gap-2 px-4 pb-4">
@@ -484,4 +471,26 @@ export function VersionBar({ toolbarExtra, menu: header, statusEl = null }: {
       </Sheet>
     </div>
   );
+}
+
+/** The steps of one stored version, each with the summary the canvas shows (tags by name). */
+export function VersionSteps({ version }: { version: Pick<VersionSnapshot, 'nodes' | 'entry_node_id'> }) {
+  const t = useTranslations('Flows.versions');
+  const tSummary = useTranslations('Flows.summary');
+  const tagNames = useTagNames();
+  return version.nodes.map((node) => {
+    const summary = summarizeNode(node as BuilderNode, tSummary, tagNames);
+    return (
+      <div key={node.node_key} className="rounded-lg border border-border bg-card p-2.5 text-sm">
+        <div className="flex items-center gap-2">
+          <span className="font-mono text-xs text-muted-foreground">{node.node_key}</span>
+          <span className="text-xs font-medium">{node.node_type}</span>
+          {node.node_key === version.entry_node_id && (
+            <span className="rounded bg-primary-soft px-1.5 text-[10px] text-primary">{t('entry')}</span>
+          )}
+        </div>
+        {summary && <p className="mt-1 text-xs text-muted-foreground">{summary}</p>}
+      </div>
+    );
+  });
 }

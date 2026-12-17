@@ -48,6 +48,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { toastSwitchFailure } from '@/components/workspaces/workspaces';
 import { createClient } from '@/lib/data/client';
 
 interface PeekOk {
@@ -79,6 +80,7 @@ export default function JoinPage() {
   const params = useParams<{ token: string }>();
   const token = params?.token;
   const t = useTranslations('JoinPage');
+  const tWorkspaces = useTranslations('Workspaces');
   // Role labels are shared with Settings → Members so the invite page
   // and the member list always agree on what a role is called.
   const tRoles = useTranslations('Settings.roles');
@@ -181,7 +183,7 @@ export default function JoinPage() {
         joined.accountId
       );
       if (switched.error) {
-        toast.error(switched.error.message);
+        toastSwitchFailure(tWorkspaces, switched.error.code, switched.error.message);
         setAccepting(false);
         return;
       }
@@ -193,7 +195,7 @@ export default function JoinPage() {
       toast.error(t('serverUnreachable'));
       setAccepting(false);
     }
-  }, [token, t]);
+  }, [token, t, tWorkspaces]);
 
   const handleSignOutAndRetry = useCallback(async () => {
     setSigningOut(true);

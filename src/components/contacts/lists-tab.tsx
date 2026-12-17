@@ -145,14 +145,14 @@ export function ListRow({ list, canEdit, canExport, onView, onExport, onDelete }
         {list.name}
         <span className="sr-only">, {t('segmentsTab.view')}</span>
       </Link>
-      <p className="shrink-0 text-right text-[13px] text-muted-foreground">
+      <p className="shrink-0 text-end text-[13px] text-muted-foreground">
         <strong className="text-[26px] leading-none font-bold tracking-tight tabular-nums text-foreground">{list.member_count.toLocaleString(locale)}</strong>{' '}
         <span className="hidden sm:inline">{t('segmentsTab.people', { count: list.member_count })}</span>
       </p>
       {(canEdit || canExport) && (
         <DropdownMenu>
           <DropdownMenuTrigger
-            render={<Button variant="ghost" size="icon-sm" className="-mr-1 shrink-0 text-muted-foreground" aria-label={t('segmentsTab.actionsFor', { name: list.name })} />}
+            render={<Button variant="ghost" size="icon-sm" className="-me-1 shrink-0 text-muted-foreground" aria-label={t('segmentsTab.actionsFor', { name: list.name })} />}
           >
             <MoreHorizontal className="size-4" />
           </DropdownMenuTrigger>

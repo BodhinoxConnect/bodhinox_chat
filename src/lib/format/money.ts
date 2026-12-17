@@ -11,10 +11,12 @@
  * Both are total: they never throw. A missing amount gives '', a missing or malformed currency gives
  * a grouped number (with the code in front when there is one). `compact` gives "₹1.2L" / "$1.2K".
  * Without a locale, INR uses en-IN (lakh grouping) and everything else en, never the runtime default,
- * so server and browser render the same text.
+ * so server and browser render the same text. In the browser a chosen region format (region.ts)
+ * replaces the locale.
  */
 
 import { currencyExponent, minorToDecimalString } from '@/lib/commerce/money';
+import { activeRegion } from './region';
 
 export interface MoneyFormatOptions {
   /** BCP 47 locale, e.g. the next-intl locale. Defaults to en-IN for INR and en otherwise. */
@@ -34,7 +36,7 @@ function exponentOf(code: string): number | null {
 function numberFormat(locale: string | undefined, code: string, options: Intl.NumberFormatOptions): Intl.NumberFormat {
   const fallback = code === 'INR' ? 'en-IN' : 'en';
   try {
-    return new Intl.NumberFormat(locale ?? fallback, options);
+    return new Intl.NumberFormat(activeRegion() ?? locale ?? fallback, options);
   } catch {
     return new Intl.NumberFormat(fallback, options);
   }

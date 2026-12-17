@@ -1,17 +1,19 @@
-'use client';
+import { Suspense } from 'react';
 
-// P4 UI preview (System B): Sales › Tasks, the follow-up tasks on contacts, leads and chats.
-// Sample data until System A adds the tasks table and routes (see sales-preview.tsx).
-import { useTranslations } from 'next-intl';
-import { PageHeader } from '@/components/ui/page-header';
-import { TasksView } from '@/components/pipelines/preview/sales-preview';
+import { MyTasks } from '@/components/tasks/my-tasks';
+import { TasksPreviewPage } from '@/components/pipelines/preview/tasks-preview-page';
+import { tasksOnLeadsEnabled } from '@/lib/tasks/flag';
 
+// The switch is read per request, so this page is never prerendered with the build's value.
+export const dynamic = 'force-dynamic';
+
+/** Leads › Tasks (v1.3-h): my tasks and everyone's, on leads, chats, contacts and appointments.
+ *  With the switch off, the sample-data preview (marked Preview in the tab) shows instead. */
 export default function TasksPage() {
-  const t = useTranslations('P4Preview.sales.tasks');
+  if (!tasksOnLeadsEnabled()) return <TasksPreviewPage />;
   return (
-    <div className="min-w-0 space-y-5">
-      <PageHeader title={t('pageTitle')} subtitle={t('pageSubtitle')} className="mb-0" />
-      <div className="max-w-3xl"><TasksView /></div>
-    </div>
+    <Suspense fallback={null}>
+      <MyTasks />
+    </Suspense>
   );
 }

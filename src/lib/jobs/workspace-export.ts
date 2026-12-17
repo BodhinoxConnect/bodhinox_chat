@@ -70,6 +70,11 @@ export const EXPORT_DOMAINS = [
   { file: 'order_items', table: 'order_items', key: ['id'] },
   { file: 'appointments', table: 'appointments', key: ['id'] },
   { file: 'invoices', table: 'invoices', key: ['id'] },
+  // V1.2 website chat: widgets (public_key is an identifier, not a secret), visitors (token_hash is
+  // dropped by EXCLUDED_COLUMN) and visits.
+  { file: 'web_widgets', table: 'web_widgets', key: ['id'] },
+  { file: 'web_visitors', table: 'web_visitors', key: ['id'] },
+  { file: 'web_chat_sessions', table: 'web_chat_sessions', key: ['id'] },
 ] as const satisfies readonly { file: string; table: string; key: readonly string[] }[];
 
 /**

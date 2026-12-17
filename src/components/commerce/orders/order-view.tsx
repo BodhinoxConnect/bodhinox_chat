@@ -7,7 +7,8 @@
  * Customer; then closed sections for items and edits, returns, tax invoice, tags, history and notes.
  * Actions that take input (ship, send update, cancel and refund) open a sheet that stays open and
  * says what went wrong when the server refuses; a plain cancel confirms in red and reports a failure
- * in a toast. Money actions show the amount and the order. The server re-checks every rule; this only offers what the state allows.
+ * in a toast. An order of a connected store is read-only: a notice and a link to the store replace every action but
+ * the tags and the internal note. Money actions show the amount and the order. The server re-checks every rule; this only offers what the state allows.
  */
 
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
@@ -164,7 +165,8 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
 
   const errorText = (r: ApiResult<unknown>) => (r.ok ? "" : r.code === "conflict" ? tLife("conflict") : r.status === 403 ? tLife("forbidden")
     : r.code === "shipment_live" ? tLife("shipmentLive") : r.code === "order_refunded" ? tLife("refundedInFull")
-      : r.code === "bad_transition" ? tLife("notAllowed") : tSales("stepFailed"));
+      : r.code === "bad_transition" ? tLife("notAllowed")
+        : r.code === "external_readonly" && order ? tOrders("store.readOnly", { source: tSource(order.source) }) : tSales("stepFailed"));
 
   /** Runs one action. From an action sheet (`inSheet`), a failure shows in the sheet instead of a toast. */
   async function run<T>(key: string, call: () => Promise<ApiResult<T>>, success: string | ((value: T) => string), inSheet = false): Promise<ApiResult<T> | null> {
@@ -312,7 +314,8 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
   const unpaidCod = isUnpaidCodOrder(order);
   const units = order.items.reduce((n, i) => n + i.quantity, 0);
   const meta = `${tSource(order.source)} · ${tSales("placed", { date: format.dateTime(new Date(order.created_at), { dateStyle: "medium", timeStyle: "short" }), count: units })}`;
-  const breakdown: Array<[string, number]> = order.priced_at ? [
+  const readOnly = order.read_only === true;
+  const breakdown: Array<[string, number]> = order.priced_at || readOnly ? [
     [tLife("subtotal"), order.subtotal_minor],
     ...discountRows(order, tLife),
     ...(order.shipping_minor ? [[tLife("shipping"), order.shipping_minor] as [string, number]] : []),
@@ -328,7 +331,13 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
   const risky = (["cancel", "cancel_and_refund"] as const).filter((a) => allowed.includes(a));
   const showRefundLink = canAdmin && refundable > 0 && !allowed.includes("cancel_and_refund");
 
-  const actions = (
+  const storeNotice = readOnly && <p className="text-sm text-muted-foreground">{tOrders("store.readOnly", { source: tSource(order.source) })}</p>;
+
+  const actions = readOnly ? order.store_url && (
+    <a href={order.store_url} target="_blank" rel="noopener noreferrer" className={cn(buttonVariants({ variant: "outline" }), "min-h-11 shrink-0 sm:min-h-9")}>
+      <ExternalLink className="h-4 w-4" /> {tOrders("store.open", { source: tSource(order.source) })}
+    </a>
+  ) : (
     <div className="flex shrink-0 items-center gap-2">
       {primary && (
         <Button className="min-h-11 sm:min-h-9" disabled={busy !== null} onClick={() => start(primary, order)}>
@@ -403,6 +412,7 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
           <SheetDescription className="text-xs">{meta}</SheetDescription>
           <SheetTitle className="text-xl font-bold tabular-nums">{tSales("title", { ref })}</SheetTitle>
           {badges}
+          {storeNotice}
           <div className="flex items-center justify-between gap-2 pt-1">
             <span className="min-w-0 text-xs text-muted-foreground">{stepLine}</span>
             {actions}
@@ -415,6 +425,7 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
             {badges}
             <p className="text-sm text-muted-foreground">{meta}</p>
             {stepLine && <p className="text-sm text-muted-foreground">{stepLine}</p>}
+            {storeNotice}
           </div>
           {actions}
         </header>
@@ -426,16 +437,19 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
           {order.amount_paid_minor > 0 && <Row label={t("paid")} value={money(order.amount_paid_minor, order.currency)} />}
           {order.amount_refunded_minor > 0 && <Row label={t("refunded")} value={money(order.amount_refunded_minor, order.currency)} />}
           {due > 0 && order.status !== "cancelled" && order.status !== "expired" && <Row label={t("due")} value={money(due, order.currency)} />}
+          {readOnly && order.external_status && <Row label={tOrders("store.status", { source: tSource(order.source) })} value={order.external_status} />}
         </dl>
         {unpaidCod && order.status !== "cancelled" && order.status !== "expired" && (
           <p className="text-sm text-muted-foreground">{tOrders("cod.collect", { amount: money(due, order.currency) })}</p>
         )}
-        <OrderPaymentsPanel orderId={order.id} dispatched={order.status === "dispatched" || order.status === "fulfilled"} />
+        {!readOnly && <OrderPaymentsPanel orderId={order.id} dispatched={order.status === "dispatched" || order.status === "fulfilled"} />}
       </Section>
 
-      <Section title={t("shipment")}>
-        <OrderFulfilmentPanel order={order} canAct={canAct} onChanged={reload} />
-      </Section>
+      {!readOnly && (
+        <Section title={t("shipment")}>
+          <OrderFulfilmentPanel order={order} canAct={canAct} onChanged={reload} />
+        </Section>
+      )}
 
       <Section title={t("customer")}>
         <div className="flex flex-wrap items-start gap-3">
@@ -490,7 +504,7 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
                 <Row key={label} label={label} value={`−${money(-minor, order.currency)}`} muted />
               ))}
             </div>
-            {order.priced_at && (
+            {order.priced_at && !readOnly && (
               <div className={BARE}>
                 <OrderEditPanel key={`${order.id}:${order.updated_at}`} orderId={order.id} canEdit={canAct} onChanged={() => void reload()} />
               </div>
@@ -498,7 +512,7 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
           </AccordionContent>
         </AccordionItem>
 
-        {(canStartReturn(order.status) || returns.length > 0) && (
+        {!readOnly && (canStartReturn(order.status) || returns.length > 0) && (
           <AccordionItem value="returns" className="border-b border-border/60">
             <AccordionTrigger className="min-h-11 items-center">{t("returns")}</AccordionTrigger>
             <AccordionContent className={BARE}>
@@ -507,7 +521,7 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
           </AccordionItem>
         )}
 
-        {order.priced_at && (
+        {order.priced_at && !readOnly && (
           <AccordionItem value="tax" className="border-b border-border/60">
             <AccordionTrigger className="min-h-11 items-center">{t("taxInvoice")}</AccordionTrigger>
             <AccordionContent className={BARE}>

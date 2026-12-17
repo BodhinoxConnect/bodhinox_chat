@@ -5,6 +5,8 @@ import { CircleAlert, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 
+import { InstallAppRow } from '@/components/pwa/install-app-row';
+import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { useBrowserNotifyPref } from '@/hooks/use-browser-notifications';
 import { SettingsBlock, SettingsSwitchRow } from './settings-row';
@@ -140,6 +142,8 @@ export function BrowserNotificationRows() {
           )}
         </>
       )}
+      {/* Also where notifications are unsupported: iPhone Safari has them only in the installed app. */}
+      <InstallAppRow />
     </>
   );
 }

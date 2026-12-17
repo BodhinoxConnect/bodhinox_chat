@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
   listCommerceRules: vi.fn(),
   saveCommerceRule: vi.fn(),
   deleteCommerceRule: vi.fn(),
+  stopRemindersOfRule: vi.fn(async () => {}),
   processWooWebhook: vi.fn(),
   tenants: [] as unknown[],
 }));
@@ -50,7 +51,7 @@ vi.mock('@/lib/integrations/woocommerce/stores', async () => {
 });
 vi.mock('@/lib/integrations/commerce-rules', async () => {
   const actual = await vi.importActual<typeof import('@/lib/integrations/commerce-rules')>('@/lib/integrations/commerce-rules');
-  return { ...actual, listCommerceRules: h.listCommerceRules, saveCommerceRule: h.saveCommerceRule, deleteCommerceRule: h.deleteCommerceRule };
+  return { ...actual, listCommerceRules: h.listCommerceRules, saveCommerceRule: h.saveCommerceRule, deleteCommerceRule: h.deleteCommerceRule, stopRemindersOfRule: h.stopRemindersOfRule };
 });
 vi.mock('@/lib/integrations/woocommerce/process', () => ({ processWooWebhook: h.processWooWebhook }));
 
@@ -183,6 +184,20 @@ describe('/api/integrations/commerce-rules', () => {
     const res = await rulesRoute.PUT(json('http://localhost/api/integrations/commerce-rules', 'PUT', rule));
     expect(res.status).toBe(200);
     expect(h.saveCommerceRule).toHaveBeenCalledWith({ tx: true }, ACCOUNT, expect.objectContaining({ event: 'order_paid', variableMap: { 1: 'order_number' } }));
+    expect(h.stopRemindersOfRule).not.toHaveBeenCalled();
+  });
+
+  it('ends the waiting reminders when a message is switched off or deleted, also on a repeated delete', async () => {
+    h.saveCommerceRule.mockResolvedValue({ id: 'r1' });
+    await rulesRoute.PUT(json('http://localhost/api/integrations/commerce-rules', 'PUT', { ...rule, enabled: false }));
+    expect(h.stopRemindersOfRule).toHaveBeenLastCalledWith(ACCOUNT, 'woocommerce', 'order_paid');
+    for (const [deleted, status] of [[true, 200], [false, 404]] as const) {
+      h.deleteCommerceRule.mockResolvedValue(deleted);
+      const res = await rulesRoute.DELETE(new Request('http://localhost/api/integrations/commerce-rules?source=shopify&event=checkout_abandoned', { method: 'DELETE' }));
+      expect(res.status).toBe(status);
+      expect(h.stopRemindersOfRule).toHaveBeenLastCalledWith(ACCOUNT, 'shopify', 'checkout_abandoned');
+    }
+    expect(h.stopRemindersOfRule).toHaveBeenCalledTimes(3);
   });
 });
 

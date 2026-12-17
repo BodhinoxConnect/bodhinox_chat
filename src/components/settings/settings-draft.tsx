@@ -25,6 +25,7 @@ interface DraftContextValue {
   flags: Record<string, DraftFlags>;
   setFlags: (section: string, flags: DraftFlags | null) => void;
   handlers: React.MutableRefObject<Record<string, DraftHandlers>>;
+  reloadWhenSaved: () => void;
 }
 
 const DraftContext = createContext<DraftContextValue | null>(null);
@@ -55,7 +56,13 @@ export function SettingsDraftProvider({ children }: { children: ReactNode }) {
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [anyDirty]);
-  const value = useMemo(() => ({ flags, setFlags, handlers }), [flags, setFlags]);
+  const [reload, setReload] = useState(false);
+  const reloadWhenSaved = useCallback(() => setReload(true), []);
+  // After the effect above, whose cleanup has then removed the leave warning.
+  useEffect(() => {
+    if (reload && !anyDirty) window.location.reload();
+  }, [reload, anyDirty]);
+  const value = useMemo(() => ({ flags, setFlags, handlers, reloadWhenSaved }), [flags, setFlags, reloadWhenSaved]);
   return <DraftContext.Provider value={value}>{children}</DraftContext.Provider>;
 }
 
@@ -75,6 +82,11 @@ export function useSettingsDraft(section: string, draft: DraftFlags & DraftHandl
     if (ctx) delete ctx.handlers.current[section];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setFlags, section]);
+}
+
+/** Reloads the page once no section has unsaved changes (a saved setting that only a new page load applies). */
+export function useReloadWhenSaved(): () => void {
+  return useContext(DraftContext)?.reloadWhenSaved ?? (() => window.location.reload());
 }
 
 /** Sections with unsaved changes (for the rail dots). */

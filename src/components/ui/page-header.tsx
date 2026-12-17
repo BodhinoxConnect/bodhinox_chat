@@ -64,7 +64,7 @@ export function MoreMenu({ actions }: { actions: PageHeaderAction[] }) {
             <>
               {Icon ? <Icon className="size-4" /> : null}
               {action.label}
-              {action.preview ? <PreviewPill className="ml-auto pl-2" /> : null}
+              {action.preview ? <PreviewPill className="ms-auto ps-2" /> : null}
             </>
           )
           return (
@@ -107,7 +107,7 @@ export function PageHeader({
           ) : null}
         </div>
         {hasMore || primaryAction ? (
-          <div className="ml-auto flex shrink-0 items-center gap-2">
+          <div className="ms-auto flex shrink-0 items-center gap-2">
             {hasMore ? <MoreMenu actions={moreActions} /> : null}
             {primaryAction}
           </div>

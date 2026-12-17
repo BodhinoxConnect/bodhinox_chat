@@ -7,6 +7,10 @@ const h = vi.hoisted(() => ({
   versions: [] as { id: string; fallback_policy: unknown }[],
   timedOut: [] as string[],
   versionQueries: [] as unknown[][],
+  instant: vi.fn(async () => undefined),
+  costSync: vi.fn(async () => undefined),
+  spendAlert: vi.fn(async () => false),
+  browse: vi.fn(async () => null),
 }));
 
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
@@ -52,6 +56,10 @@ vi.mock('@/lib/analytics/report-schedules', () => ({
   runReportSchedules: async (accountId: string) => { h.schedules.push(accountId); return []; },
   scheduleReportSchedules: vi.fn(),
 }));
+vi.mock('@/lib/notifications/instant-email', () => ({ sendInstantAlertEmails: h.instant }));
+vi.mock('@/lib/whatsapp/message-cost-sync', () => ({ runMessageCostSync: h.costSync, scheduleMessageCostSync: vi.fn() }));
+vi.mock('@/lib/billing/usage-alert-settings', () => ({ runSpendAlert: h.spendAlert }));
+vi.mock('@/lib/commerce/browse-reminder-jobs', () => ({ handleBrowseReminderJob: h.browse }));
 vi.mock('@/lib/webhooks/deliver', () => ({ deliverQueuedWebhook: vi.fn() }));
 vi.mock('@/lib/whatsapp/health-sync', () => ({ HEALTH_SYNC_JOB: 'whatsapp.health_sync', scheduleHealthSync: vi.fn(), syncNumberHealth: vi.fn() }));
 vi.mock('@/lib/whatsapp/number-admin', () => ({ NUMBER_DISCONNECTED_REASON: 'whatsapp_number_disconnected' }));
@@ -66,6 +74,42 @@ const job = (type: string, payload: Record<string, unknown> = {}) =>
 
 beforeEach(() => {
   Object.assign(h, { replays: [], schedules: [], runs: [], versions: [], timedOut: [], versionQueries: [] });
+});
+
+describe('inbox.notification_instant_email', () => {
+  it('sends for the job tenant only (v1.3-a)', async () => {
+    await handleJob(job('inbox.notification_instant_email'));
+    expect(h.instant).toHaveBeenCalledExactlyOnceWith(ACCOUNT);
+  });
+});
+
+describe('whatsapp.message_cost_sync', () => {
+  it('checks the spend alert after the figures are in, and not when the sync fails (v1.3-e)', async () => {
+    await handleJob(job('whatsapp.message_cost_sync'));
+    expect(h.costSync).toHaveBeenCalledExactlyOnceWith(ACCOUNT);
+    expect(h.spendAlert).toHaveBeenCalledExactlyOnceWith(ACCOUNT);
+    expect(h.costSync.mock.invocationCallOrder[0]).toBeLessThan(h.spendAlert.mock.invocationCallOrder[0]);
+    h.costSync.mockRejectedValueOnce(new Error('database unavailable'));
+    await expect(handleJob(job('whatsapp.message_cost_sync'))).rejects.toThrow('database unavailable');
+    expect(h.spendAlert).toHaveBeenCalledTimes(1);
+  });
+
+  it('fails the job when the spend alert fails, so it is retried', async () => {
+    h.spendAlert.mockRejectedValueOnce(new Error('database down'));
+    await expect(handleJob(job('whatsapp.message_cost_sync'))).rejects.toThrow('database down');
+  });
+});
+
+describe('commerce.browse_reminder', () => {
+  it('runs for the job tenant, and refuses a bad contact id, a malformed key and a key of another contact (v1.4-b)', async () => {
+    const key = `${RUN}:20270221`;
+    await handleJob(job('commerce.browse_reminder', { contactId: RUN, key }));
+    expect(h.browse).toHaveBeenCalledExactlyOnceWith(ACCOUNT, { contactId: RUN, key });
+    await expect(handleJob(job('commerce.browse_reminder', { contactId: 'nope', key }))).rejects.toThrow('Invalid job identifier');
+    for (const bad of [undefined, RUN, `${RUN}:2027`, `${ACCOUNT}:20270221`])
+      await expect(handleJob(job('commerce.browse_reminder', { contactId: RUN, key: bad }))).rejects.toThrow('Invalid browse reminder');
+    expect(h.browse).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('flow.replay', () => {

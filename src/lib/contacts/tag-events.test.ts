@@ -18,6 +18,7 @@ vi.mock('@/lib/flows/engine', () => ({
   startTagAddedFlows: mocks.startFlows,
 }));
 
+import { currentJobScope, withJobScope } from '@/lib/jobs/scope';
 import {
   addContactTagAndDispatch,
   getTagChainDepth,
@@ -73,6 +74,20 @@ describe('tag_added flows', () => {
 });
 
 describe('addContactTagAndDispatch', () => {
+  it('runs rules and flows in the workspace scope from a web request, and keeps the scope of a job', async () => {
+    mocks.add.mockResolvedValue(true);
+    const seen: unknown[] = [];
+    mocks.dispatch.mockImplementation(async () => { seen.push(currentJobScope()); });
+    mocks.startFlows.mockImplementation(async () => { seen.push(currentJobScope()); });
+    await addContactTagAndDispatch(base);
+    const own = { accountId: 'account-1', role: 'owner' as const };
+    expect(seen).toEqual([own, own]);
+    seen.length = 0;
+    const job = { ...own, userId: 'user-1' };
+    await withJobScope(job, () => addContactTagAndDispatch(base));
+    expect(seen).toEqual([job, job]);
+  });
+
   it('dispatches once for a newly inserted tag and propagates depth', async () => {
     mocks.add.mockResolvedValue(true);
 
@@ -186,5 +201,18 @@ describe('getTagChainDepth', () => {
     expect(getTagChainDepth({ vars: { _tag_chain_depth: '3' } })).toBe(0);
     expect(getTagChainDepth({ vars: { _tag_chain_depth: -1 } })).toBe(0);
     expect(getTagChainDepth({ vars: { _tag_chain_depth: 2.8 } })).toBe(2);
+  });
+});
+
+describe('website chat (v1.2-w2)', () => {
+  it('writes the tag on a web chat but dispatches no tag_added automation', async () => {
+    mocks.add.mockResolvedValue(true);
+    const b: Record<string, unknown> = {};
+    Object.assign(b, { select: () => b, eq: () => b, maybeSingle: async () => ({ data: { channel: 'webchat' }, error: null }) });
+    const db = { from: () => b } as never;
+    const result = await addContactTagAndDispatch({ ...base, db, context: { conversation_id: 'conv-web' } });
+    expect(result).toEqual({ added: true, dispatched: true });
+    expect(mocks.add).toHaveBeenCalled();
+    expect(mocks.dispatch).not.toHaveBeenCalled();
   });
 });

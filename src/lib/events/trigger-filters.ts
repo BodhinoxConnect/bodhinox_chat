@@ -6,22 +6,22 @@
  * empty or absent filter matches every event of the type. Appointment triggers keep the
  * `service_ids` list they always had.
  */
+import { isStoreOrderSource, STORE_ORDER_SOURCES, storeOrderTriggersOn } from '@/lib/commerce/store-order';
 import type { EventTriggerType } from './types';
 
 /** The order sources a `source` filter may name (orders_source_check). */
 export const EVENT_ORDER_SOURCES = ['whatsapp', 'shopify', 'woocommerce', 'manual', 'storefront'] as const;
 
 /**
- * Order sources no order event carries yet: these stores' orders are recorded as commerce_events
- * only, never as orders rows, so a `source` filter naming one never matches (saving them as
- * orders is V1.2). They stay valid in EVENT_ORDER_SOURCES so saved rules and flows keep saving.
+ * The connected stores' order sources. While EXTERNAL_ORDERS_ENABLED is off no rule or flow fires for them
+ * (events/dispatch.ts). While it is on, only a rule or flow whose `source` filter names that very store does: "any
+ * source" never matches a store order, so nothing already saved starts messaging store buyers. They stay valid in
+ * EVENT_ORDER_SOURCES either way, so saved rules and flows keep saving.
  */
-export const DORMANT_ORDER_SOURCES = ['shopify', 'woocommerce'] as const;
+export const DORMANT_ORDER_SOURCES = STORE_ORDER_SOURCES;
 
-/** The order sources the builders offer. */
-export const SELECTABLE_ORDER_SOURCES = EVENT_ORDER_SOURCES.filter(
-  (s) => !(DORMANT_ORDER_SOURCES as readonly string[]).includes(s),
-);
+/** The order sources the builders offer: the stores' only while their orders can start something. */
+export const selectableOrderSources = () => EVENT_ORDER_SOURCES.filter((s) => storeOrderTriggersOn() || !isStoreOrderSource(s));
 
 /** The single-value filters of each event trigger: config key -> event data field. */
 export const EVENT_TRIGGER_FILTERS: Record<EventTriggerType, readonly string[]> = {
@@ -53,7 +53,8 @@ const configOf = (value: unknown): Record<string, unknown> =>
 
 /**
  * Whether an event's data passes the trigger's filters. Every non-empty filter must equal the
- * event's field; `service_ids` (appointments) lists the services that start it.
+ * event's field; `service_ids` (appointments) lists the services that start it. An order of a connected
+ * store matches only a `source` filter that names the store.
  */
 export function eventFiltersMatch(trigger: EventTriggerType, rawConfig: unknown, data: Record<string, unknown> | null | undefined): boolean {
   const config = configOf(rawConfig);
@@ -63,6 +64,7 @@ export function eventFiltersMatch(trigger: EventTriggerType, rawConfig: unknown,
     if (!Array.isArray(ids) || ids.length === 0) return true;
     return typeof event.service_id === 'string' && ids.includes(event.service_id);
   }
+  if (trigger.startsWith('order_') && isStoreOrderSource(event.source) && config.source !== event.source) return false;
   return EVENT_TRIGGER_FILTERS[trigger].every((field) => {
     const want = config[field];
     if (want === undefined || want === null || want === '') return true;
@@ -91,15 +93,21 @@ export function eventFilterProblems(trigger: EventTriggerType, rawConfig: unknow
   return problems;
 }
 
-/** The saved order source that never fires (a dormant one), or null. */
+/** The saved order source that never fires (a store's while its triggers are off), or null. */
 export function dormantOrderSource(trigger: EventTriggerType, rawConfig: unknown): string | null {
   if (!EVENT_TRIGGER_FILTERS[trigger]?.includes('source')) return null;
   const source = configOf(rawConfig).source;
-  return typeof source === 'string' && (DORMANT_ORDER_SOURCES as readonly string[]).includes(source) ? source : null;
+  return isStoreOrderSource(source) && !storeOrderTriggersOn() ? source : null;
 }
 
 /** The message variables an event trigger offers (eventVars in src/lib/events/vars.ts), for the builders. */
-export const EVENT_TRIGGER_VARS: Record<EventTriggerType, readonly string[]> = {
+export function eventTriggerVars(trigger: EventTriggerType): readonly string[] {
+  // The dispatcher adds the order's visible number only while store orders are on.
+  return storeOrderTriggersOn() && EVENT_TRIGGER_FILTERS[trigger].includes('source')
+    ? [...EVENT_TRIGGER_VARS[trigger], 'event_order_number'] : EVENT_TRIGGER_VARS[trigger];
+}
+
+const EVENT_TRIGGER_VARS: Record<EventTriggerType, readonly string[]> = {
   order_created: ['event_order_id', 'event_source', 'event_status', 'event_total_minor', 'event_currency', 'event_item_count'],
   order_paid: ['event_order_id', 'event_source', 'event_status', 'event_total_minor', 'event_currency', 'event_item_count'],
   order_shipped: ['event_order_id', 'event_source', 'event_status', 'event_total_minor', 'event_currency', 'event_item_count'],

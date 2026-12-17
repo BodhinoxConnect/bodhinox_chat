@@ -1,6 +1,7 @@
 import type { CommerceEventName, RecordCommerceEventInput } from '@/lib/commerce/event-rules';
 import { isCurrencyCode, parseMoney } from '@/lib/commerce/money';
 import { parseInternationalPhone } from '@/lib/whatsapp/phone-utils';
+import { CART_TOKEN, WOO_PLUGIN_META } from './cart-config';
 
 /**
  * WooCommerce order webhook → commerce events. Pure: no I/O.
@@ -38,6 +39,15 @@ export interface WooOrder {
   billing: { firstName: string; lastName: string; phone: string; email: string; country: string };
   shippingPhone: string;
   meta: { key: string; value: unknown }[];
+  /** Read only when the order itself is saved (external-orders.ts). Amounts and dates are as the store sent them. */
+  paymentMethod: string;
+  totalTax: string;
+  shippingTotal: string;
+  discountTotal: string;
+  pricesIncludeTax: boolean | null;
+  dateCreated: string | null;
+  dateModified: string | null;
+  lineItems: { name: string; sku: string; quantity: number; subtotal: string; total: string }[];
 }
 
 const str = (v: unknown, max = 200): string =>
@@ -82,6 +92,17 @@ export function parseWooOrder(body: unknown): WooOrder | null {
     },
     shippingPhone: str(shipping.phone, 40),
     meta,
+    paymentMethod: str(o.payment_method, 40),
+    totalTax: str(o.total_tax, 40),
+    shippingTotal: str(o.shipping_total, 40),
+    discountTotal: str(o.discount_total, 40),
+    pricesIncludeTax: typeof o.prices_include_tax === 'boolean' ? o.prices_include_tax : null,
+    dateCreated: str(o.date_created_gmt, 40) || null,
+    dateModified: str(o.date_modified_gmt, 40) || null,
+    lineItems: items.map(obj).map((line) => ({
+      name: str(line.name, 500), sku: str(line.sku, 100), quantity: Number(line.quantity),
+      subtotal: str(line.subtotal, 40), total: str(line.total, 40),
+    })),
   };
 }
 
@@ -151,8 +172,21 @@ export function wooMarketingConsent(meta: WooOrder['meta'], consentMetaKey: stri
   return null;
 }
 
-/** Minimised template fields (no address, email or line items). */
-export function wooEventPayload(order: WooOrder, storeUrl: string): Record<string, unknown> {
+/** A store amount ("250.00") in exact minor units; undefined when it cannot be read exactly. */
+export function wooTotalMinor(amount: string, currency: string): number | undefined {
+  try {
+    // Trailing zeros past the currency's decimals ("1000.00" JPY) carry no value.
+    return parseMoney(amount.includes('.') ? amount.replace(/0+$/, '').replace(/\.$/, '') : amount, currency);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Minimised template fields (no address, email or line items). `pluginMeta` (WOOCOMMERCE_CART_ENABLED) also reads the
+ * cart token the WordPress plugin put on the order, which closes that cart's reminder.
+ */
+export function wooEventPayload(order: WooOrder, storeUrl: string, pluginMeta = false): Record<string, unknown> {
   const payload: Record<string, unknown> = {
     order_id: order.id,
     order_number: order.number,
@@ -162,16 +196,15 @@ export function wooEventPayload(order: WooOrder, storeUrl: string): Record<strin
   };
   if (isCurrencyCode(order.currency)) {
     payload.currency = order.currency;
-    try {
-      // Trailing zeros past the currency's decimals ("1000.00" JPY) carry no value.
-      const total = order.total.includes('.') ? order.total.replace(/0+$/, '').replace(/\.$/, '') : order.total;
-      payload.total_minor = parseMoney(total, order.currency);
-    } catch {
-      // A total we cannot read exactly is left out rather than approximated.
-    }
+    // A total we cannot read exactly is left out rather than approximated.
+    const total = wooTotalMinor(order.total, order.currency);
+    if (total !== undefined) payload.total_minor = total;
   }
   if (order.paymentMethodTitle) payload.payment_method = order.paymentMethodTitle;
   if (order.paymentUrl) payload.payment_url = order.paymentUrl;
+  // A draft (the block checkout was only opened) is not an order yet, so it must not close the cart.
+  const token = pluginMeta && order.status !== 'checkout-draft' ? order.meta.find((m) => m.key === WOO_PLUGIN_META.cartToken)?.value : undefined;
+  if (typeof token === 'string' && CART_TOKEN.test(token)) payload.checkout_token = token;
   return payload;
 }
 
@@ -188,6 +221,8 @@ export function buildWooCommerceInputs(input: {
   consentMetaKey: string | null;
   topic: WooTopic;
   order: WooOrder;
+  /** Read the WordPress plugin's order meta (WOOCOMMERCE_CART_ENABLED). A configured consent key still wins. */
+  pluginMeta?: boolean;
 }): RecordCommerceEventInput[] {
   const { order } = input;
   const events = wooOrderEvents(input.topic, order);
@@ -196,8 +231,8 @@ export function buildWooCommerceInputs(input: {
     wooPhoneToInternational(order.billing.phone, order.billing.country) ??
     wooPhoneToInternational(order.shippingPhone, order.billing.country);
   const name = `${order.billing.firstName} ${order.billing.lastName}`.trim() || null;
-  const payload = wooEventPayload(order, input.storeUrl);
-  const marketingConsent = wooMarketingConsent(order.meta, input.consentMetaKey);
+  const payload = wooEventPayload(order, input.storeUrl, input.pluginMeta);
+  const marketingConsent = wooMarketingConsent(order.meta, input.consentMetaKey ?? (input.pluginMeta ? WOO_PLUGIN_META.optin : null));
   return events.map((event) => ({
     accountId: input.accountId,
     source: 'woocommerce' as const,

@@ -11,7 +11,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FileText, Film, Loader2, Music, Search, Trash2, Upload } from "lucide-react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
+import { useFormatter } from "@/lib/format/use-formatter";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -170,8 +171,8 @@ export function MediaLibraryBrowser({ mode, onPick, onUsage, initialKind = "all"
     <div className="flex min-h-0 flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-40 flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("search")} aria-label={t("search")} maxLength={100} className="pl-8" />
+          <Search className="pointer-events-none absolute top-1/2 start-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("search")} aria-label={t("search")} maxLength={100} className="ps-8" />
         </div>
         {canUpload && (
           <>
@@ -204,7 +205,7 @@ export function MediaLibraryBrowser({ mode, onPick, onUsage, initialKind = "all"
                   type="button"
                   disabled={mode !== "pick"}
                   onClick={() => onPick?.({ id: item.id, url: item.url, kind: item.kind, filename: item.filename })}
-                  className={cn("flex w-full flex-col text-left", mode === "pick" && "cursor-pointer hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none")}
+                  className={cn("flex w-full flex-col text-start", mode === "pick" && "cursor-pointer hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none")}
                   aria-label={mode === "pick" ? t("pick", { name: item.filename }) : item.filename}
                 >
                   <span className="flex aspect-square w-full items-center justify-center overflow-hidden bg-muted"><Thumb item={item} /></span>
@@ -216,7 +217,7 @@ export function MediaLibraryBrowser({ mode, onPick, onUsage, initialKind = "all"
                     type="button"
                     size="icon"
                     variant="secondary"
-                    className="absolute top-1.5 right-1.5 size-7"
+                    className="absolute top-1.5 end-1.5 size-7"
                     disabled={deleting === item.id}
                     onClick={() => void remove(item)}
                     aria-label={t("delete", { name: item.filename })}

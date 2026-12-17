@@ -2,7 +2,8 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
+import { useFormatter } from '@/lib/format/use-formatter';
 import { AlertTriangle, ChevronRight, Clock, Inbox, Timer, UserX } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
 import { authFetch } from '@/lib/auth/client';
@@ -254,29 +255,29 @@ export function OperationsContent({ data }: { data: DashboardOperations }) {
         </div>
         <Panel title={t('team')}>
           <div className="overflow-x-auto">
-            <table className="border-border w-full overflow-hidden rounded-lg border text-left text-sm [border-collapse:separate] [border-spacing:0]">
+            <table className="border-border w-full overflow-hidden rounded-lg border text-start text-sm [border-collapse:separate] [border-spacing:0]">
               <thead className="bg-muted text-muted-foreground text-xs">
                 <tr>
                   <th className="px-3 py-2 font-semibold">{t('member')}</th>
-                  <th className="px-3 py-2 text-right font-semibold">{t('open')}</th>
-                  <th className="px-3 py-2 text-right font-semibold">{t('replies')}</th>
-                  <th className="px-3 py-2 text-right font-semibold">{t('median')}</th>
+                  <th className="px-3 py-2 text-end font-semibold">{t('open')}</th>
+                  <th className="px-3 py-2 text-end font-semibold">{t('replies')}</th>
+                  <th className="px-3 py-2 text-end font-semibold">{t('median')}</th>
                 </tr>
               </thead>
               <tbody>
                 {data.team.map((member) => (
                   <tr key={member.id} className="hover:bg-muted/50 transition-colors duration-150">
                     <th className="border-border border-t px-3 py-2.5 font-medium">{member.name}</th>
-                    <td className="border-border border-t px-3 py-2.5 text-right tabular-nums">{member.open}</td>
-                    <td className="border-border border-t px-3 py-2.5 text-right tabular-nums">{member.replies}</td>
-                    <td className="border-border border-t px-3 py-2.5 text-right tabular-nums">{minutes(member.medianMinutes)}</td>
+                    <td className="border-border border-t px-3 py-2.5 text-end tabular-nums">{member.open}</td>
+                    <td className="border-border border-t px-3 py-2.5 text-end tabular-nums">{member.replies}</td>
+                    <td className="border-border border-t px-3 py-2.5 text-end tabular-nums">{minutes(member.medianMinutes)}</td>
                   </tr>
                 ))}
                 <tr className="hover:bg-muted/50 transition-colors duration-150">
                   <th className="border-border border-t px-3 py-2.5 font-medium">{t('automated')}</th>
-                  <td className="border-border border-t px-3 py-2.5 text-right tabular-nums">—</td>
-                  <td className="border-border border-t px-3 py-2.5 text-right tabular-nums">{data.automated.replies}</td>
-                  <td className="border-border border-t px-3 py-2.5 text-right tabular-nums">{minutes(data.automated.medianMinutes)}</td>
+                  <td className="border-border border-t px-3 py-2.5 text-end tabular-nums">—</td>
+                  <td className="border-border border-t px-3 py-2.5 text-end tabular-nums">{data.automated.replies}</td>
+                  <td className="border-border border-t px-3 py-2.5 text-end tabular-nums">{minutes(data.automated.medianMinutes)}</td>
                 </tr>
               </tbody>
             </table>
@@ -395,7 +396,7 @@ export function OperationsContent({ data }: { data: DashboardOperations }) {
 const ATTENTION_ROW =
   'group border-border bg-card hover:bg-muted/60 flex items-center gap-3 rounded-xl border p-3 transition-colors duration-150';
 const ATTENTION_CHEVRON =
-  'text-muted-foreground size-4 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5';
+  'text-muted-foreground size-4 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5';
 const SOFT_PILL = 'bg-muted text-muted-foreground inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium';
 
 const ATTENTION_TONE = {

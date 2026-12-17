@@ -15,7 +15,15 @@ export interface Session {
   role: AccountRole;
   mfaRequired?: boolean;
 }
-type AuthFailure = { message: string; code?: string };
+export interface DeviceLink {
+  action: 'approve' | 'block';
+  browser: string | null;
+  os: string | null;
+  country: string | null;
+  requestedAt: string;
+}
+/** `method` and `sent` (v1.4-q): the second step is a code by email, and whether one is on its way. */
+type AuthFailure = { message: string; code?: string; method?: 'email'; sent?: boolean };
 type AuthEvent =
   'SIGNED_IN' | 'SIGNED_OUT' | 'USER_UPDATED' | 'TOKEN_REFRESHED';
 const listeners = new Set<
@@ -313,6 +321,24 @@ const auth = {
     } catch {
       return false;
     }
+  },
+  /** v1.4-p: the emailed device link (HttpOnly cookie), and the two things it can do. */
+  async deviceLink(): Promise<DeviceLink | null> {
+    try {
+      const response = await authFetch('/api/auth/device-link');
+      const link = response.ok ? await response.json() : null;
+      return link?.valid === true ? link : null;
+    } catch {
+      return null;
+    }
+  },
+  async approveDevice() {
+    return authRequest('device-approve', {});
+  },
+  async blockDevice() {
+    const result = await authRequest('device-block', {});
+    if (!result.error) notify('SIGNED_OUT', null);
+    return result;
   },
   async resendVerification(email: string) {
     return authRequest('verify-request', { email });

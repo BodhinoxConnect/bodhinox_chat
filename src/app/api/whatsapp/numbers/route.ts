@@ -11,6 +11,8 @@
 // QR card) is sent only for numbers the caller may access; null otherwise.
 // A number connected through Embedded Signup whose finish-setup checklist is
 // still showing carries `setup` (approved template, test message sent).
+// A number also used in the WhatsApp Business app carries `coexistence.phone_app`:
+// the time, days and level of the last activity seen from the phone (no phone digits).
 // `manualConnect`: the caller may connect a number by pasting an access token
 // (workspace owners and platform admins); Settings shows only "Connect with
 // Facebook" to everyone else once Embedded Signup is configured.

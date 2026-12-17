@@ -4,6 +4,7 @@ import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
+import { WEBHOOK_SAMPLE_DATA } from '@/lib/webhooks/samples';
 import { emitDomainEvent } from './emit';
 import { listContactEvents } from './store';
 
@@ -91,6 +92,30 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('event feed on PostgreSQL', 
     expect(rows).toHaveLength(2);
     expect(rows[0]).toMatchObject({ type: 'deal.stage_changed', data: { from_stage_id: stage1, to_stage_id: stage2, stage_name: 'Won' } });
     expect(JSON.stringify(rows)).not.toContain('private note');
+  });
+
+  it('a return, a payment, a form answer and a deal move store the fields the API samples show (v1.2-e)', async () => {
+    const orderId = randomUUID(), pipelineId = randomUUID(), stage1 = randomUUID(), stage2 = randomUUID(), dealId = randomUUID();
+    const insert = async (sql: string, values: unknown[]) => (await db.query(`${sql} RETURNING id::text AS id`, values)).rows[0].id as string;
+    await db.query(`INSERT INTO orders(id,account_id,source,contact_id,currency,subtotal_minor,status) VALUES($1,$2,'manual',$3,'INR',100,'new')`, [orderId, accountA, contactA]);
+    await db.query("INSERT INTO pipelines(id,account_id,user_id,name) VALUES($1,$2,$3,'Samples')", [pipelineId, accountA, ownerA]);
+    await db.query("INSERT INTO pipeline_stages(id,account_id,pipeline_id,name,position) VALUES($1,$3,$4,'Lead',0),($2,$3,$4,'Won',1)", [stage1, stage2, accountA, pipelineId]);
+    await db.query("INSERT INTO deals(id,account_id,user_id,pipeline_id,stage_id,contact_id,title) VALUES($1,$2,$3,$4,$5,$6,'Deal')",
+      [dealId, accountA, ownerA, pipelineId, stage1, contactA]);
+    await db.query('UPDATE deals SET stage_id=$1 WHERE id=$2', [stage2, dealId]);
+    const subjects = {
+      'order.returned': await insert(`INSERT INTO order_returns(account_id,order_id,items,status) VALUES($1,$2,'[{"sku":"S","quantity":1}]','received')`, [accountA, orderId]),
+      'payment.received': await insert(`INSERT INTO customer_payments(account_id,source,order_id,amount_minor,currency,status,settlement,offline_reference,method,captured_at)
+        VALUES($1,'offline',$2,100,'INR','captured','settled','SAMPLE-1','cash',now())`, [accountA, orderId]),
+      'form.submitted': await insert("INSERT INTO whatsapp_form_responses(account_id,contact_id,message_id,response) VALUES($1,$2,$3,'{}')", [accountA, contactA, `wamid.${randomUUID()}`]),
+      'deal.stage_changed': dealId,
+    } as const;
+    for (const [type, subject] of Object.entries(subjects) as [keyof typeof subjects, string][]) {
+      const [event] = await events(accountA, subject);
+      expect(event?.type).toBe(type);
+      // webhookDataForEvent adds these two to the stored fields.
+      expect([...Object.keys(event.data), 'contact_id', 'occurred_at'].sort(), type).toEqual(Object.keys(WEBHOOK_SAMPLE_DATA[type]).sort());
+    }
   });
 
   it('emitDomainEvent records a dedupe key once and queues one job', async () => {

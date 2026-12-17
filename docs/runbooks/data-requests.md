@@ -40,7 +40,8 @@ If storage is not configured, the request answers `503 storage_not_configured`. 
     - processed raw WhatsApp webhook copies naming the number, on phone numbers no other workspace has ever had a row for (receipts carry no workspace id; on a number that moved between workspaces they are left to the 30-day retention sweep);
     - mentions of the contact's id or number (as a whole token) in this workspace's finished job payloads, and its pending outbound webhook deliveries that name the contact's id;
     - campaign parameters and errors, flow variables, automation logs and pending-step context;
-    - ad-lead answers (kept as an `erased` tombstone so Meta cannot re-import them), unanswered AI questions, WhatsApp form sessions and answers, notifications and realtime event copies;
+    - ad-lead answers (kept as an `erased` tombstone so Meta cannot re-import them), unanswered AI questions, tasks about the contact, their chats or their deals (a task of an appointment stays with it, without its note and contact link; its title stays, so reword one that names the customer), WhatsApp form sessions and answers, notifications and realtime event copies;
+    - the workspace's finished message log exports: downloads are refused at once and the hourly report sweep deletes the files (best effort: if that step fails, the worker logs `message log exports not expired` and the files end at their own 7 days). A copy someone already downloaded is outside the product;
     - finally the contact itself, with its conversations, messages, notes, tags, list memberships and channel identities.
   - The job writes `contact.erased` to the audit log with counts only. Check it before telling the customer the erasure is complete.
   - **Kept, with the contact link cleared:** orders, payments, payment links, appointments and coupon redemptions (financial and business records). Record these as retained, with the legal reason (for example, tax records).
@@ -49,7 +50,7 @@ If storage is not configured, the request answers `503 storage_not_configured`. 
 - **Opt-out:** this is recorded on `contacts.opted_out_at` when the customer sends an English stop keyword (`src/lib/contacts/consent.ts`). Other languages need a manual opt-out by an agent.
 - **Gap:** there is no opt-in evidence record. "Prove consent" requests cannot be answered from the product. This is listed in the pilot plan under "decide before live onboarding".
 
-**Retention (automatic).** The hourly `data.retention_sweep` job deletes done jobs after 30 days, failed jobs after 90, processed raw webhook receipts after 30 and realtime outbox events after 7 days. Pending jobs and unprocessed receipts are never deleted.
+**Retention (automatic).** The hourly `data.retention_sweep` job deletes done jobs after 30 days, failed jobs after 90, processed raw webhook receipts after 30 and realtime outbox events after 7 days. Pending jobs and unprocessed receipts are never deleted. It also clears the IP address on audit rows after 180 days, or at its next run once that person has deleted their account.
 
 **Customer communication.** Confirm receipt, then confirm completion, stating what was deleted and what was retained and why. Do not include message content in emails.
 

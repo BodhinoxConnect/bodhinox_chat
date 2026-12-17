@@ -3,8 +3,10 @@ import { z } from 'zod';
 import { AuthError, UnauthorizedError } from './errors';
 import { authError } from './http';
 import { appOrigin, assertCsrf, assertOrigin, hashToken } from './csrf';
-import { cookieNames, readCookie, setSessionCookies } from './cookies';
+import { cookieNames, readCookie, setDeviceCookie, setSessionCookies } from './cookies';
+import { DeviceApprovalRequiredError, signInClient } from './device-trust';
 import { postLoginPath } from './callback';
+import { requestIp } from './request-ip';
 import { assertMutation, requireSession, resolveSession } from './session';
 import { enforceAuthRateLimit } from './service';
 import {
@@ -21,6 +23,7 @@ import {
   linkGoogleIdentity,
   MFA_TTL_SECONDS,
   openCookie,
+  resendGooglePendingCode,
   sealPendingMfa,
   signInWithGoogle,
   unlinkGoogleIdentity,
@@ -70,7 +73,7 @@ export async function handleGoogleUnlink(request: Request): Promise<NextResponse
     await assertMutation(request, context);
     const input = z.object({ currentPassword: password }).strict().parse(await smallJson(request));
     await enforceAuthRateLimit('password', context.userId);
-    return json({ unlinked: await unlinkGoogleIdentity(context, input.currentPassword) });
+    return json({ unlinked: await unlinkGoogleIdentity(context, input.currentPassword, requestIp(request)) });
   } catch (error) {
     return authError(error);
   }
@@ -136,20 +139,25 @@ export async function handleGoogleCallback(request: Request): Promise<NextRespon
     clearCookie(response, names.flow);
     return response;
   };
+  const client = signInClient(request);
   try {
     const identity = await completeGoogleFlow(new URL(request.url).searchParams, flow, config);
     if (flow!.mode === 'link') {
       const context = await requireSession(request);
       if (context.userId !== flow!.userId || context.sessionId !== flow!.sessionId)
         return back('google_failed');
-      await linkGoogleIdentity(context, identity);
+      await linkGoogleIdentity(context, identity, requestIp(request));
       return back('linked');
     }
     const result = await signInWithGoogle(identity, userAgent(request), flow!.invite, {
       termsVersion: flow!.termsVersion ?? null,
+      ip: requestIp(request),
+      ...(client ? { client } : {}),
     });
     if (result.kind === 'mfa') {
-      const response = redirect('/login?google=mfa');
+      const response = redirect(result.method === 'email'
+        ? `/login?google=mfa&method=email${result.sent ? '' : '&sent=0'}`
+        : '/login?google=mfa');
       clearCookie(response, names.flow);
       const pending: PendingMfa = { userId: result.userId, next: flow!.next, invite: flow!.invite };
       response.cookies.set(names.mfa, sealPendingMfa(pending, config), googleCookieOptions(MFA_TTL_SECONDS));
@@ -157,12 +165,18 @@ export async function handleGoogleCallback(request: Request): Promise<NextRespon
     }
     // A new identity created from the invitation is already a member: skip the accept page.
     const response = redirect(
-      postLoginPath(result.joinedInvite ? null : flow!.invite, flow!.next)
+      postLoginPath(result.joinedInvite ? null : flow!.invite, flow!.next, result.session.enrollmentOnly)
     );
     clearCookie(response, names.flow);
     setSessionCookies(response, result.session);
+    if (result.session.deviceToken) setDeviceCookie(response, result.session.deviceToken);
     return response;
   } catch (error) {
+    if (error instanceof DeviceApprovalRequiredError) {
+      const response = back('device_approval_required');
+      setDeviceCookie(response, error.deviceToken);
+      return response;
+    }
     if (error instanceof GoogleOidcError) return back(error.code);
     if (error instanceof UnauthorizedError) return back('google_failed');
     // Never log tokens, codes or profile data.
@@ -171,7 +185,10 @@ export async function handleGoogleCallback(request: Request): Promise<NextRespon
   }
 }
 
-/** POST /api/auth/google/callback {mfaCode}: finishes sign-in for users with two-step verification. */
+/**
+ * POST /api/auth/google/callback {mfaCode}: finishes sign-in for users with two-step verification.
+ * {resend: true} emails a new code instead, for those whose second step is email: { ok, sent }.
+ */
 export async function handleGoogleMfa(request: Request): Promise<NextResponse> {
   const config = googleConfig();
   if (!config) return unavailable();
@@ -180,12 +197,17 @@ export async function handleGoogleMfa(request: Request): Promise<NextResponse> {
     const csrf = readCookie(request, cookieNames().csrf);
     if (!csrf) throw new AuthError('Reload the page and try again', 403, 'csrf_missing');
     assertCsrf(request, hashToken(csrf));
-    const input = z.object({ mfaCode: z.string().min(1).max(100) }).strict().parse(await smallJson(request));
+    const input = z.union([
+      z.object({ mfaCode: z.string().min(1).max(100) }).strict(),
+      z.object({ resend: z.literal(true) }).strict(),
+    ]).parse(await smallJson(request));
     const names = googleCookieNames();
     const pending = openCookie<PendingMfa & { jti?: unknown }>('mfa', readCookie(request, names.mfa), config);
-    const session = await completeGooglePendingMfa(pending, input.mfaCode, userAgent(request));
-    const response = json({ ok: true, redirect: postLoginPath(pending!.invite, pending!.next) });
+    if ('resend' in input) return json({ ok: true, sent: await resendGooglePendingCode(pending) });
+    const session = await completeGooglePendingMfa(pending, input.mfaCode, userAgent(request), requestIp(request), signInClient(request));
+    const response = json({ ok: true, redirect: postLoginPath(pending!.invite, pending!.next, session.enrollmentOnly) });
     setSessionCookies(response, session);
+    if (session.deviceToken) setDeviceCookie(response, session.deviceToken);
     clearCookie(response, names.mfa);
     return response;
   } catch (error) {

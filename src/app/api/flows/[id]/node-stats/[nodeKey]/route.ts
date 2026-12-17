@@ -15,7 +15,8 @@ const t = getT('Api');
  * The step drill-down: runs of this flow that stopped at the step (failed,
  * cancelled or timed out there) within the range, as counts by status and end
  * reason plus the ids of the newest 50. Range defaults to the last 30 days,
- * at most 90. Counts and run ids only, never contact data. A flow of another
+ * at most 90. While FLOW_SEND_FAILURE_PATH_ENABLED is on, `failure_path` counts
+ * the sends that took the step's Failed path, by reason code (v1.3-f). Counts and run ids only, never contact data. A flow of another
  * workspace is 404 (RLS and the explicit account filter scope every read).
  */
 export async function GET(request: Request, context: { params: Promise<{ id: string; nodeKey: string }> }) {

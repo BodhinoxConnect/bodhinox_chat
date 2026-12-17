@@ -13,6 +13,10 @@ import { useAuth } from '@/hooks/use-auth';
 import { FeatureLocked } from '@/components/billing/feature-locked';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { MetaAdsCard } from './meta-ads-card';
+import type { HealthState, IntegrationHealthRow, IntegrationKind } from '@/lib/platform/health';
+import { AutomationToolsCard, useAutomationTools } from './automation-tools-card';
+import { IncomingHooksCard } from './incoming-hooks-card';
+import { incomingHooksUiEnabled } from '@/lib/integrations/incoming-hooks/config';
 import { GoogleSheetsCard } from './integrations/google-sheets-card';
 import { IntegrationHealthCard } from './integrations/health-card';
 import { SettingsPanelHead } from './settings-panel-head';
@@ -22,16 +26,27 @@ import { ShopifyCard } from './shopify-card';
 import { WooCommerceCard } from './woocommerce-card';
 import { ZoomCard } from './zoom-card';
 
-export function IntegrationsSection({ focus }: {
+/** The worst state among a kind's rows, or null when none is connected (pure). */
+export function stateFor(rows: IntegrationHealthRow[] | null, kind: IntegrationKind | null): HealthState | null {
+  if (!rows || !kind) return null;
+  const mine = rows.filter((row) => row.kind === kind);
+  if (!mine.length) return null;
+  if (mine.some((row) => row.state === 'attention')) return 'attention';
+  if (mine.some((row) => row.state === 'ok')) return 'ok';
+  return 'disconnected';
+}
+
+export function IntegrationsSection({ focus, onOpenSection }: {
   focus?: 'connections' | 'ads' | null;
   /** No longer used: the app grid that opened API & webhooks and Ads is gone (the left list links them). */
   onOpenApi?: () => void;
-  /** No longer used, see onOpenApi. */
+  /** Opens another Settings section (the automation tools card links to API & webhooks). */
   onOpenSection?: (section: 'api' | 'ads') => void;
 }) {
   const t = useTranslations('SettingsRedesign.integrations');
   const { accountId, canEditSettings } = useAuth();
   const plan = usePlan();
+  const automationTools = useAutomationTools();
 
   // An old link to Meetings & shipping or Ads lands on that card.
   useEffect(() => {
@@ -59,6 +74,12 @@ export function IntegrationsSection({ focus }: {
         </div>
         {/* Stage 5 (5G): Google Sheets, behind GOOGLE_SHEETS_ENABLED. */}
         <div id="integration-sheets" tabIndex={-1} className="scroll-mt-4 outline-none"><GoogleSheetsCard canEdit={canEditSettings} /></div>
+        {incomingHooksUiEnabled() && <div id="integration-incomingHooks" tabIndex={-1} className="scroll-mt-4 outline-none"><IncomingHooksCard /></div>}
+        {automationTools && (
+          <div id="integration-automationTools" tabIndex={-1} className="scroll-mt-4 outline-none">
+            <AutomationToolsCard data={automationTools} onOpenApiKeys={() => onOpenSection?.('api')} />
+          </div>
+        )}
       </div>
     </div>
   );

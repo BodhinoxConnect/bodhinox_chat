@@ -2,6 +2,8 @@
 
 import { PasswordForm } from './password-form';
 import { DeviceSessionsCard } from './device-sessions-card';
+import { MemberSessionsCard, NewDeviceApprovalCard } from './workspace-devices-card';
+import { TeamTwoStepCard } from './team-two-step-card';
 import { GoogleLinkCard } from './google-link-card';
 import { SettingsPanelHead } from './settings-panel-head';
 import { SettingsGroup } from './settings-row';
@@ -9,6 +11,9 @@ import { useMfaState } from './privacy/step-up';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { ShieldCheck } from 'lucide-react';
+import { useAuth } from '@/hooks/use-auth';
+import { loginDeviceAlertsUiEnabled } from '@/lib/auth/device-alerts-config';
+import { mfaTeamEnforcementUiEnabled } from '@/lib/auth/mfa-config';
 import { Button } from '@/components/ui/button';
 
 /**
@@ -18,6 +23,7 @@ import { Button } from '@/components/ui/button';
 export function SecurityPanel() {
   const t = useTranslations('Settings.security');
   const mfa = useMfaState();
+  const { accountRole, canManageMembers } = useAuth();
   return (
     <section data-support-area="settings.security" className="animate-in fade-in-50 duration-200">
       <SettingsPanelHead
@@ -49,6 +55,13 @@ export function SecurityPanel() {
         />
         <GoogleLinkCard />
         <DeviceSessionsCard />
+        {mfaTeamEnforcementUiEnabled() && canManageMembers && <TeamTwoStepCard canEdit={accountRole === 'owner'} />}
+        {loginDeviceAlertsUiEnabled() && canManageMembers && (
+          <>
+            <NewDeviceApprovalCard canEdit={accountRole === 'owner'} />
+            <MemberSessionsCard />
+          </>
+        )}
       </div>
     </section>
   );

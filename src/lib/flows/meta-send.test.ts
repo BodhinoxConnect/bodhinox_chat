@@ -1,12 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { engineSendInteractiveButtons, engineSendText } from './meta-send'
 import { engineSendInteractive } from '@/lib/automations/meta-send'
+import { assertBotRepliesEnabled } from '@/lib/whatsapp/bot-pause'
+import { assertOutboundAllowed } from '@/lib/billing/suspension'
 import { sendInteractiveButtons, sendMediaMessage, sendTextMessage } from '@/lib/whatsapp/meta-api'
 
 const h = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[], active: true,
   numbers: null as Record<string, unknown>[] | null, conversationNumber: null as string | null,
   insertError: null as { message: string } | null }))
 vi.mock('@/lib/whatsapp/bot-pause', () => ({ assertBotRepliesEnabled: vi.fn(async () => {}) }))
+vi.mock('@/lib/billing/suspension', () => ({ assertOutboundAllowed: vi.fn(async () => {}) }))
 vi.mock('@/lib/whatsapp/encryption', () => ({ decrypt: (s: string) => s }))
 vi.mock('@/lib/storage/server', () => ({ providerMediaUrl: vi.fn(async (_account: string, url: string) => `signed:${url}`) }))
 vi.mock('@/lib/whatsapp/meta-api', async importOriginal => ({
@@ -56,6 +59,19 @@ describe('engine interactive delivery', () => {
   it('retains flow edge IDs when no workflow action is configured', async () => {
     await engineSendInteractiveButtons({ ...base, bodyText: 'Pick', buttons: [{ id: 'edge-id', title: 'Next' }] })
     expect(vi.mocked(sendInteractiveButtons).mock.calls[0][0].buttons[0].id).toBe('edge-id')
+  })
+  it('sends a service button message past an agent pause, never past a suspended workspace', async () => {
+    const args = { ...base, bodyText: 'Done', buttons: [{ id: 'again', title: 'Again' }] }
+    vi.mocked(assertBotRepliesEnabled).mockRejectedValue(new Error('paused'))
+    await engineSendInteractiveButtons({ ...args, serviceMessage: true })
+    expect(assertBotRepliesEnabled).not.toHaveBeenCalled()
+    expect(assertOutboundAllowed).toHaveBeenCalledTimes(2) // on entry and right before the request
+    expect(h.rows[0].interactive_payload).not.toHaveProperty('serviceMessage')
+    vi.mocked(assertOutboundAllowed).mockRejectedValueOnce(new Error('suspended'))
+    await expect(engineSendInteractiveButtons({ ...args, serviceMessage: true })).rejects.toThrow('suspended')
+    await expect(engineSendInteractiveButtons(args)).rejects.toThrow('paused')
+    expect(sendInteractiveButtons).toHaveBeenCalledTimes(1)
+    vi.mocked(assertBotRepliesEnabled).mockResolvedValue(undefined)
   })
   it('rejects inactive targets before sending', async () => {
     h.active = false

@@ -1,0 +1,11 @@
+-- The audit log's IP filter and the 180-day IP clean-up (v1.4-o), built
+-- CONCURRENTLY: audit_logs is append-only and written by many requests, and a
+-- plain CREATE INDEX would block those inserts for the whole build.
+--
+-- This file holds a single statement on purpose: CREATE INDEX CONCURRENTLY
+-- cannot run inside a transaction block. If a deploy is interrupted mid-build,
+-- PostgreSQL leaves an INVALID index; drop it (DROP INDEX CONCURRENTLY
+-- audit_logs_account_ip_idx) and mark the migration rolled back
+-- (prisma migrate resolve --rolled-back 20270217600100_audit_logs_account_ip_idx)
+-- before re-running.
+CREATE INDEX CONCURRENTLY audit_logs_account_ip_idx ON audit_logs (account_id, ip, created_at DESC, id DESC) WHERE ip IS NOT NULL;

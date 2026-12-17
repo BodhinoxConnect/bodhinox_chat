@@ -134,10 +134,10 @@ function QrPicture({ number }: { number: string | null }) {
 function WebsitePicture() {
   return (
     <Window>
-      <span className="bg-muted absolute top-2 left-2 h-1.5 w-10 rounded-full" />
-      <span className="bg-muted absolute top-5 left-2 h-1.5 w-14 rounded-full" />
-      <span className="bg-muted absolute top-8 left-2 h-1.5 w-8 rounded-full" />
-      <ChannelGlyph channel="whatsapp" className="absolute right-1.5 bottom-1.5 size-6" />
+      <span className="bg-muted absolute top-2 start-2 h-1.5 w-10 rounded-full" />
+      <span className="bg-muted absolute top-5 start-2 h-1.5 w-14 rounded-full" />
+      <span className="bg-muted absolute top-8 start-2 h-1.5 w-8 rounded-full" />
+      <ChannelGlyph channel="whatsapp" className="absolute end-1.5 bottom-1.5 size-6" />
     </Window>
   );
 }

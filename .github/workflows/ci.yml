@@ -77,8 +77,10 @@ jobs:
       - run: node scripts/ci-environment.cjs
       - run: npm run db:migrate
       - run: npm run db:roles
-      # One worker: the real-database suites share one database.
-      - run: npx vitest run --maxWorkers=1 integration.test load.test
+      # One worker: the real-database suites share one database. --env-file puts the TEST_*_DATABASE_URL
+      # values in the environment, as scripts/test-db-local.cjs does: many suites read only process.env
+      # and skip themselves without them.
+      - run: node --env-file=.env.test node_modules/vitest/vitest.mjs run --maxWorkers=1 integration.test load.test
 
   e2e:
     name: browser tests (${{ matrix.shard }}/3)
@@ -124,6 +126,20 @@ jobs:
           name: playwright-results-${{ matrix.shard }}
           path: /tmp/bodhinox-e2e
           retention-days: 7
+
+  # Railway builds these two images on every deploy; a pull request that breaks them must not merge.
+  # Pull requests only, so a push to main does not wait for a second build.
+  images:
+    name: production image (${{ matrix.dockerfile }})
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        dockerfile: [Dockerfile, Dockerfile.worker]
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -f ${{ matrix.dockerfile }} .
 
   # Railway waits for these checks, so a green push to main migrates the
   # production database before its code deploys.

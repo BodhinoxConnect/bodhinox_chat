@@ -11,7 +11,8 @@
 // - AI replies: ai_generated, not failed; AI handoffs: ai_handoff_at that day;
 //   AI closed ("AI handled"): aiClosedSql in queries.ts, on the resolve day;
 // - paid orders and revenue: orders with paid_at that day, total (or subtotal
-//   when no total was priced), per currency in minor units;
+//   when no total was priced), per currency in minor units; a Shopify or WooCommerce
+//   order cancelled in the store is left out, also from days already rolled;
 // - bookings: appointments booked for that day (status confirmed, completed or
 //   no_show) on their own location's local day (appointments.local_date), the
 //   same booked-status rule as the Home bookings card.
@@ -20,6 +21,7 @@
 import { Prisma } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { cancelledStoreOrderSql, countsAsRevenueSql } from '@/lib/commerce/revenue-cohort';
 import { BOOKED_STATUSES } from '@/lib/appointments/summary';
 import { firstRepliesSql, medianOf } from './first-reply';
 import { aiClosedSql } from './queries';
@@ -98,7 +100,7 @@ export async function computeDailyRows(tx: TenantTransaction, accountId: string,
     closed AS (SELECT ${dayOf('resolved_at')} AS day, count(*)::int AS n FROM ai_closed GROUP BY 1),
     paid AS (
       SELECT ${dayOf('paid_at')} AS day, currency, count(*)::int AS n, sum(COALESCE(total_minor, subtotal_minor))::bigint AS minor
-      FROM orders WHERE account_id=${accountId}::uuid AND paid_at >= ${from} AND paid_at < ${to} GROUP BY 1, 2
+      FROM orders o WHERE account_id=${accountId}::uuid AND paid_at >= ${from} AND paid_at < ${to} AND ${countsAsRevenueSql} GROUP BY 1, 2
     ), paid_day AS (
       SELECT day, sum(n)::int AS n, jsonb_object_agg(currency, minor) AS revenue FROM paid GROUP BY day
     ), booked AS (
@@ -144,6 +146,28 @@ export async function computeDailyAiUsage(tx: TenantTransaction, accountId: stri
 const worker = (accountId: string) => ({ accountId, role: 'owner' as const });
 
 /**
+ * Stored days are not rolled again after ROLLUP_DAYS, so a store order cancelled later would stay in its day's revenue:
+ * the paid figures (only those) of every stored day with a store order cancelled in the last 30 days are written again.
+ */
+async function restateCancelledStoreOrders(tx: TenantTransaction, accountId: string, timezone: string): Promise<void> {
+  const day = Prisma.sql`(o.paid_at AT TIME ZONE ${timezone})::date`;
+  await tx.$executeRaw(Prisma.sql`
+    WITH touched AS (
+      SELECT DISTINCT ${day} AS day FROM orders o
+      WHERE o.account_id=${accountId}::uuid AND o.paid_at IS NOT NULL AND ${cancelledStoreOrderSql} AND o.updated_at > now() - interval '30 days'
+    ), paid AS (
+      SELECT ${day} AS day, o.currency, count(*)::int AS n, sum(COALESCE(o.total_minor, o.subtotal_minor))::bigint AS minor
+      FROM orders o WHERE o.account_id=${accountId}::uuid AND o.paid_at IS NOT NULL AND ${day} IN (SELECT day FROM touched)
+        AND ${countsAsRevenueSql} GROUP BY 1, 2
+    ), paid_day AS (
+      SELECT day, sum(n)::int AS n, jsonb_object_agg(currency, minor) AS revenue FROM paid GROUP BY day
+    )
+    UPDATE analytics_daily d SET paid_orders=COALESCE(p.n, 0), revenue_minor=COALESCE(p.revenue, '{}'::jsonb)
+    FROM touched t LEFT JOIN paid_day p ON p.day=t.day
+    WHERE d.account_id=${accountId}::uuid AND d.day=t.day`);
+}
+
+/**
  * Rolls fromDay..toDay for one workspace into analytics_daily and
  * analytics_daily_ai_usage: an upsert per day (a quiet day gets a zero row) and
  * the day's AI usage rows replaced, all in one transaction. Running it again
@@ -172,6 +196,7 @@ export async function rollupDays(accountId: string, fromDay: string, toDay: stri
           ai_closed=EXCLUDED.ai_closed, paid_orders=EXCLUDED.paid_orders, revenue_minor=EXCLUDED.revenue_minor,
           bookings=EXCLUDED.bookings, rolled_at=now()`;
     }
+    await restateCancelledStoreOrders(tx, accountId, timezone);
     await tx.$executeRaw`DELETE FROM analytics_daily_ai_usage WHERE account_id=${accountId}::uuid
       AND day >= ${fromDay}::date AND day <= ${toDay}::date`;
     for (const u of await computeDailyAiUsage(tx, accountId, timezone, fromDay, toDay)) {

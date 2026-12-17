@@ -12,7 +12,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Loader2, Pencil, StickyNote, Trash2 } from "lucide-react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
+import { useFormatter } from "@/lib/format/use-formatter";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -191,7 +192,7 @@ export function NotesPanel({ conversationId, canWrite, members, revision = 0 }: 
                   </time>
                   {note.edited_at && <span>{t("edited")}</span>}
                   {canWrite && editing !== note.id && (
-                    <span className="ml-auto flex gap-0.5">
+                    <span className="ms-auto flex gap-0.5">
                       {mine && (
                         <Button type="button" variant="ghost" size="icon-xs" aria-label={t("edit")} onClick={() => setEditing(note.id)}>
                           <Pencil aria-hidden />
@@ -223,7 +224,7 @@ export function NotesPanel({ conversationId, canWrite, members, revision = 0 }: 
                     onSubmit={(body, mentions) => update(note.id, body, mentions)}
                   />
                 ) : (
-                  <p className="whitespace-pre-wrap break-words">
+                  <p className="customer-text whitespace-pre-wrap break-words">
                     {splitMentions(note.body, allNames).map((part, index) => (
                       <span key={index} className={cn(part.mention && "font-medium text-primary")}>
                         {part.text}

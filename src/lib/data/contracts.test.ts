@@ -182,6 +182,10 @@ describe('fixed CRM resource authorization', () => {
       ['ai_handoff_at', null],
       ['ai_handoff_at', '2026-11-02T10:00:00.000Z'],
       ['ai_handoff_summary', 'Customer asked for a refund'],
+      // spam-a: only the audited route and the inbound rules move a chat in or out of Spam.
+      ['spam_at', null],
+      ['spam_reason', 'manual'],
+      ['spam_cleared_at', '2026-11-02T10:00:00.000Z'],
     ] as const) {
       for (const operation of ['insert', 'update', 'upsert'])
         expect(() => validateWrite('conversations', { [field]: value }, tenant, true, operation)).toThrow(/server-managed/);
@@ -258,7 +262,7 @@ describe('fixed CRM resource authorization', () => {
     for (const operation of ['insert', 'update'] as const) {
       for (const [field, value] of [['bot_paused_until', '2026-11-20T10:00:00.000Z'], ['bot_paused_by', tenant.userId]] as const)
         expect(() => validateWrite('conversations', { [field]: value }, tenant, true, operation)).toThrow(/server-managed/);
-      for (const field of ['instagram_opted_out_at', 'instagram_opted_in_at'])
+      for (const field of ['instagram_opted_out_at', 'instagram_opted_in_at', 'sms_opted_in_at', 'sms_opted_out_at', 'privacy_consent_at', 'privacy_policy_version'])
         expect(() => validateWrite('contacts', { [field]: '2026-11-20T10:00:00.000Z' }, tenant, true, operation)).toThrow(/server-managed/);
     }
     // The server (routes and the flow engine) may still write them inside withTenant.
@@ -266,7 +270,30 @@ describe('fixed CRM resource authorization', () => {
     expect(() => validateWrite('contacts', { instagram_opted_out_at: null }, tenant, false, 'update')).not.toThrow();
     // Browsers still read them (the inbox shows who paused and until when).
     expect(getResource('conversations', true).read).toEqual(expect.arrayContaining(['bot_paused_until', 'bot_paused_by']));
-    expect(getResource('contacts', true).read).toEqual(expect.arrayContaining(['instagram_opted_out_at', 'instagram_opted_in_at']));
+    expect(getResource('contacts', true).read).toEqual(expect.arrayContaining(['instagram_opted_out_at', 'instagram_opted_in_at', 'sms_opted_out_at', 'privacy_consent_at']));
+  });
+  it('v1.1-c: shows the phone-app reply stamps and message origin but lets no caller write them', () => {
+    const admin = { ...tenant, role: 'admin' as const };
+    expect(getResource('conversations', true).read).toEqual(expect.arrayContaining(['phone_app_reply_at', 'phone_app_paused_until']));
+    expect(getResource('messages', true).read).toContain('coexistence_origin');
+    for (const [table, field] of [['conversations', 'phone_app_reply_at'], ['conversations', 'phone_app_paused_until'], ['messages', 'coexistence_origin']] as const) {
+      for (const browser of [true, false]) {
+        expect(() => validateWrite(table, { [field]: null }, admin, browser, 'update')).toThrow();
+        expect(() => validateWrite(table, { [field]: null }, admin, browser, 'update', true)).toThrow();
+      }
+    }
+    expect(getResource('ai_configs', true).read).toContain('phone_app_pause_minutes');
+    expect(() => validateWrite('ai_configs', { phone_app_pause_minutes: 60 }, admin, true, 'update')).toThrow();
+    expect(() => validateWrite('ai_configs', { phone_app_pause_minutes: 60 }, admin, false, 'update')).not.toThrow();
+  });
+  it('v1.1-r: shows the deleted marks of a message but lets no caller set or clear them', () => {
+    const admin = { ...tenant, role: 'admin' as const };
+    for (const field of ['deleted_by_customer_at', 'deleted_in_phone_app_at']) {
+      expect(getResource('messages', true).read).toContain(field);
+      for (const browser of [true, false])
+        for (const operation of ['insert', 'update'] as const)
+          expect(() => validateWrite('messages', { [field]: null }, admin, browser, operation, true)).toThrow();
+    }
   });
   it('lets no browser claim or move who resolved a conversation, but shows it', () => {
     for (const operation of ['insert', 'update'] as const)
@@ -353,6 +380,52 @@ describe('fixed CRM resource authorization', () => {
     expect(() => getResource('instagram_ai_comment_queue', true)).toThrow();
     expect(() => getResource('instagram_ai_comment_queue')).toThrow();
     expect(() => resourceBySlug('instagram-ai-comment-queue')).toThrow();
+  });
+  it('keeps the Instagram comment actions off the generic API (igp-d)', () => {
+    expect(() => getResource('instagram_comment_actions', true)).toThrow();
+    expect(() => getResource('instagram_comment_actions')).toThrow();
+    // v1.3-p: which campaign added a tag is the worker's bookkeeping.
+    expect(() => getResource('broadcast_failed_tags', true)).toThrow();
+    expect(() => getResource('broadcast_failed_tags')).toThrow();
+    // v1.4-a: cart reminder steps carry discount codes; staff see counts only.
+    expect(() => getResource('storefront_session_reminders', true)).toThrow();
+    expect(() => getResource('storefront_session_reminders')).toThrow();
+    // v1.4-b: what a buyer looked at is never shown to staff; nudges only as counts on the settings card.
+    for (const table of ['shop_product_views', 'contact_nudges']) {
+      expect(() => getResource(table, true)).toThrow();
+      expect(() => getResource(table)).toThrow();
+    }
+    // v1.4-c: only the worker and the settings route touch the store reminder rows.
+    expect(() => getResource('commerce_event_followups', true)).toThrow();
+    expect(() => getResource('commerce_event_followups')).toThrow();
+    expect(() => resourceBySlug('instagram-comment-actions')).toThrow();
+  });
+  it('keeps the V1.2 website chat tables off the generic API and the conversation widget server-managed', () => {
+    for (const table of ['web_widgets', 'web_visitors', 'web_chat_sessions']) {
+      expect(() => getResource(table, true), table).toThrow();
+      expect(() => getResource(table), table).toThrow();
+      expect(() => resourceBySlug(table.replaceAll('_', '-')), table).toThrow();
+    }
+    expect(getResource('conversations', true).read).toContain('web_widget_id');
+    const owner = { ...tenant, role: 'owner' as const };
+    for (const operation of ['insert', 'update'] as const)
+      expect(() => validateWrite('conversations', { web_widget_id: '33333333-3333-4333-8333-333333333333' }, owner, true, operation))
+        .toThrow(/server-managed|permission/);
+  });
+  it('keeps call recordings and their settings off the generic API (v2.0-e)', () => {
+    for (const table of ['whatsapp_call_recordings', 'whatsapp_call_recording_settings']) {
+      expect(() => getResource(table, true), table).toThrow();
+      expect(() => getResource(table), table).toThrow();
+      expect(() => resourceBySlug(table.replaceAll('_', '-')), table).toThrow();
+    }
+  });
+  it('keeps calls and the teammates on them off the generic API (v2.0-h)', () => {
+    for (const table of ['whatsapp_calls', 'whatsapp_call_bridges']) {
+      expect(() => getResource(table, true), table).toThrow();
+      expect(() => getResource(table), table).toThrow();
+      expect(() => resourceBySlug(table.replaceAll('_', '-')), table).toThrow();
+    }
+    expect(JSON.stringify(getResource('conversations', true))).not.toMatch(/ring_user_ids|sdp_/);
   });
   it('keeps the Stage 4 reminders, scheduled replies and Page connection off the generic API', () => {
     // Reminders and scheduled replies are written through /api/inbox routes (role, CSRF, queue before acknowledgement,
@@ -577,4 +650,9 @@ describe('fixed CRM resource authorization', () => {
       )
     ).toThrow();
   });
+});
+
+it('keeps tasks off the generic API: their chat visibility and reminders are checked only by /api/tasks (v1.3-h)', () => {
+  expect(() => getResource('tasks', true)).toThrow();
+  expect(() => resourceBySlug('tasks')).toThrow();
 });

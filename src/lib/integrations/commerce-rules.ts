@@ -1,7 +1,10 @@
 import { Prisma } from '@prisma/client';
 
 import { COMMERCE_EVENTS, COMMERCE_SOURCES, isVariableMap, type CommerceEventName, type CommerceSource } from '@/lib/commerce/event-rules';
-import type { TenantTransaction } from '@/lib/db/tenant';
+import { stopSourceFollowupsTx } from '@/lib/commerce/event-followups';
+import { getWorkerPrisma } from '@/lib/db/prisma';
+import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { WOO_CART_LIMITS, wooCartEnabled } from '@/lib/integrations/woocommerce/cart-config';
 
 /**
  * Store event → WhatsApp template rules (table commerce_event_rules), shared by
@@ -24,7 +27,7 @@ export interface CommerceRulePublic {
 
 export type CommerceRuleErrorCode =
   | 'source_invalid' | 'event_invalid' | 'template_invalid' | 'language_invalid'
-  | 'number_invalid' | 'delay_invalid' | 'variables_invalid';
+  | 'number_invalid' | 'delay_invalid' | 'delay_too_short' | 'variables_invalid';
 
 export class CommerceRuleInputError extends Error {
   constructor(public readonly code: CommerceRuleErrorCode) {
@@ -72,12 +75,16 @@ export interface CommerceRuleInput {
   variableMap: Record<string, string>;
 }
 
-/** Validates a browser body into a rule; throws CommerceRuleInputError with a code the UI translates. */
-export function parseCommerceRuleInput(body: unknown): CommerceRuleInput {
+/**
+ * Validates a browser body into a rule; throws CommerceRuleInputError with a code the UI translates. An abandoned
+ * WooCommerce cart needs WOOCOMMERCE_CART_ENABLED and a delay long enough for a shopper to finish the checkout.
+ */
+export function parseCommerceRuleInput(body: unknown, opts: { wooCart: boolean } = { wooCart: wooCartEnabled() }): CommerceRuleInput {
   const b = body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
   if (!isCommerceSource(b.source)) throw new CommerceRuleInputError('source_invalid');
   if (!isCommerceEvent(b.event)) throw new CommerceRuleInputError('event_invalid');
-  if (b.source === 'woocommerce' && b.event === 'checkout_abandoned') throw new CommerceRuleInputError('event_invalid');
+  const wooCart = b.source === 'woocommerce' && b.event === 'checkout_abandoned';
+  if (wooCart && !opts.wooCart) throw new CommerceRuleInputError('event_invalid');
   const templateName = typeof b.templateName === 'string' ? b.templateName.trim() : '';
   if (!/^[a-z0-9_]{1,512}$/.test(templateName)) throw new CommerceRuleInputError('template_invalid');
   const lang = b.templateLanguage === null || b.templateLanguage === undefined || b.templateLanguage === '' ? null : b.templateLanguage;
@@ -86,6 +93,7 @@ export function parseCommerceRuleInput(body: unknown): CommerceRuleInput {
   if (number !== null && (typeof number !== 'string' || !UUID.test(number))) throw new CommerceRuleInputError('number_invalid');
   const delay = b.delayMinutes === undefined ? 0 : b.delayMinutes;
   if (typeof delay !== 'number' || !Number.isInteger(delay) || delay < 0 || delay > 10080) throw new CommerceRuleInputError('delay_invalid');
+  if (wooCart && delay < WOO_CART_LIMITS.minDelayMinutes) throw new CommerceRuleInputError('delay_too_short');
   const map = b.variableMap === undefined ? {} : b.variableMap;
   if (!isVariableMap(map)) throw new CommerceRuleInputError('variables_invalid');
   return {
@@ -121,4 +129,13 @@ export async function saveCommerceRule(tx: TenantTransaction, accountId: string,
 export async function deleteCommerceRule(tx: TenantTransaction, accountId: string, source: CommerceSource, event: CommerceEventName): Promise<boolean> {
   const { count } = await tx.commerce_event_rules.deleteMany({ where: { account_id: accountId, source, event } });
   return count > 0;
+}
+
+/**
+ * After the admin switched a rule off or deleted it: its waiting reminders 2 and 3 are skipped for good, so none goes out
+ * when the rule is switched on again. Runs as the worker, the only role that writes them.
+ */
+export async function stopRemindersOfRule(accountId: string, source: CommerceSource, event: CommerceEventName): Promise<void> {
+  if (event !== 'checkout_abandoned') return;
+  await withTenant({ accountId, role: 'owner' }, (tx) => stopSourceFollowupsTx(tx, accountId, source, 'rule_disabled'), getWorkerPrisma());
 }

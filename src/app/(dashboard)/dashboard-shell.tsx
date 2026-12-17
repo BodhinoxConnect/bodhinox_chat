@@ -10,6 +10,7 @@ import { Header } from '@/components/layout/header';
 import { SectionTabs } from '@/components/layout/section-tabs';
 import { AccountAccessAlert } from '@/components/layout/account-access-alert';
 import { TermsBanner } from '@/components/settings/privacy/terms-banner';
+import { TwoStepDueBanner } from '@/components/settings/two-step-due-banner';
 import { DemoBanner } from '@/components/layout/demo-banner';
 import { AnnouncementBanner } from '@/components/layout/announcement-banner';
 import { TrialBanner } from '@/components/settings/billing/trial-notice';
@@ -17,6 +18,7 @@ import { PresenceHeartbeat } from '@/components/presence/presence-heartbeat';
 import { BrowserNotificationsListener } from '@/components/notifications/browser-notifications-listener';
 import { KhagaSupport } from '@/components/support/khaga-support';
 import { ConfirmProvider } from '@/components/ui/confirm-dialog';
+import { CallProvider } from '@/components/calls/call-provider';
 import { TitleTooltips } from '@/components/ui/title-tooltips';
 import { FeatureLocked } from '@/components/billing/feature-locked';
 import { pageLockForPath } from '@/components/layout/sections';
@@ -101,7 +103,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
               Renders nothing unless the account/role failed to resolve. */}
           {!storeBuilder && <AccountAccessAlert />}
           {/* Nothing unless TERMS_VERSION is set and this user has not accepted it. */}
-          {!storeBuilder && <TermsBanner />}
+          {!storeBuilder && <><TermsBanner /><TwoStepDueBanner /></>}
           {/* Nothing unless this is the demo workspace, which never sends. */}
           {!storeBuilder && <DemoBanner />}
           {!storeBuilder && <AnnouncementBanner />}
@@ -129,7 +131,9 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       {/* Dates and times render in the workspace time zone, not the browser's. */}
       <WorkspaceTimeZoneProvider>
         <ConfirmProvider>
-          <DashboardShellInner>{children}</DashboardShellInner>
+          <CallProvider>
+            <DashboardShellInner>{children}</DashboardShellInner>
+          </CallProvider>
         </ConfirmProvider>
       </WorkspaceTimeZoneProvider>
     </AuthProvider>

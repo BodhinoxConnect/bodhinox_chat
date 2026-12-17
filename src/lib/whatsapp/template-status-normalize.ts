@@ -1,5 +1,14 @@
 import type { MessageTemplateStatus } from '@/types'
 
+const CATEGORIES: Record<string, 'Marketing' | 'Utility' | 'Authentication'> = {
+  MARKETING: 'Marketing',
+  UTILITY: 'Utility',
+  AUTHENTICATION: 'Authentication',
+}
+/** Meta's category enum as stored (message_templates.category), like the sync; null when absent or unknown. */
+export const normalizeMetaCategory = (v: unknown) =>
+  typeof v === 'string' ? CATEGORIES[v.trim().toUpperCase()] ?? null : null
+
 const ALLOWED: ReadonlyArray<MessageTemplateStatus> = [
   'DRAFT',
   'PENDING',

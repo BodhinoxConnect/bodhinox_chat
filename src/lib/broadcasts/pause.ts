@@ -55,13 +55,15 @@ export async function pauseBroadcast(scope: TenantContext, broadcastId: string):
 
 /**
  * Put a paused campaign back to 'sending' so the next dispatch pass may run.
- * False when it is not paused. The caller queues the pass.
+ * False when it is not paused, or when it was set up on a template in review (v1.3-b): that one starts only
+ * through its release (awaiting-template). The caller queues the pass.
  */
 export async function unpauseBroadcast(scope: TenantContext, broadcastId: string): Promise<boolean> {
   return withTenant(scope, async (tx) => {
     const rows = await tx.$queryRaw<{ id: string }[]>`
       UPDATE broadcasts SET status='sending', paused_at=NULL, pause_reason=NULL, updated_at=now()
       WHERE account_id=${scope.accountId}::uuid AND id=${broadcastId}::uuid AND status='paused'
+        AND pause_reason IS DISTINCT FROM 'awaiting_template' AND pause_reason IS DISTINCT FROM 'template_changed'
       RETURNING id`;
     if (!rows.length) return false;
     await audit(tx, scope, 'campaigns.resumed', broadcastId);

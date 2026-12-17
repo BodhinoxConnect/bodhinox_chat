@@ -20,6 +20,9 @@ import { AssignmentModeCard } from './inbox/assignment-mode-card';
 import { RoutingRulesCard } from './inbox/routing-rules-card';
 import { VisibilityCard } from './inbox/visibility-card';
 import { AutomationPauseCard } from './inbox/automation-pause-card';
+import { HandoffReminderCard } from './inbox/handoff-reminder-card';
+import { ReadReceiptsCard } from './inbox/read-receipts-card';
+import { SpamProtectionCard } from './inbox/spam-protection-card';
 
 /**
  * Settings › Working hours: the hours and time zone with the away reply (one save), then the
@@ -51,6 +54,11 @@ export function InboxAssignmentPanel() {
       <div id="routing" className="scroll-mt-4" data-support-area="settings.inbox.routing"><RoutingRulesCard canEdit={canEditSettings} /></div>
       <div id="visibility" className="scroll-mt-4"><VisibilityCard canEdit={canEditSettings} /></div>
       <div id="automation-pause" className="scroll-mt-4"><AutomationPauseCard canEdit={canEditSettings} /></div>
+      <div id="handoff-reminder" className="scroll-mt-4"><HandoffReminderCard canEdit={canEditSettings} /></div>
+      {/* v1.3-q: renders nothing (its own #read-receipts wrapper included) while READ_RECEIPTS_ENABLED is off. */}
+      <ReadReceiptsCard canEdit={canEditSettings} />
+      {/* spam-a: renders nothing for agents, and for everyone while WHATSAPP_SPAM_PROTECTION_ENABLED is off. */}
+      {canEditSettings && <SpamProtectionCard />}
     </div>
   );
 }

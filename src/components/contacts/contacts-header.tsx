@@ -16,7 +16,7 @@ export function ContactsHeader({ primaryAction, moreActions }: { primaryAction?:
   const tp = useTranslations('P4Preview.sales.companies');
   const actions: PageHeaderAction[] = [...(moreActions ?? []), { label: tp('menu'), icon: Building2, href: '/contacts/companies', preview: true }];
   return (
-    <div className="ml-auto flex shrink-0 items-center gap-2">
+    <div className="ms-auto flex shrink-0 items-center gap-2">
       <MoreMenu actions={actions} />
       {primaryAction}
     </div>
@@ -36,7 +36,7 @@ export function ContactsPageBar({ title, hint, primaryAction, moreActions }: { t
       <h1 className="sr-only">{title}</h1>
       <div className={cn('border-border flex shrink-0 items-center gap-3 border-b px-3 py-2.5 sm:px-4', !primaryAction && 'lg:hidden')}>
         {hint ? <p className="text-muted-foreground min-w-0 flex-1 text-[13px] leading-snug">{hint}</p> : null}
-        <div className="ml-auto flex shrink-0 items-center gap-2">
+        <div className="ms-auto flex shrink-0 items-center gap-2">
           <div className="lg:hidden">
             <MoreMenu actions={actions} />
           </div>

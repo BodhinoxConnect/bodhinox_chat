@@ -25,6 +25,7 @@ import { requireFeature } from '@/lib/billing/entitlements';
 import { requireSendingAllowed } from '@/lib/billing/suspension';
 import { checkInstagramText, loadInstagramTarget, sendInstagramText, storeInstagramSentMessage, type InstagramSendContext, type InstagramTarget } from '@/lib/channels/sender';
 import { getWorkerPrisma } from '@/lib/db/prisma';
+import { botPausedSql } from '@/lib/inbox/spam/config';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { InstagramError } from '@/lib/instagram/errors';
 import { dispatchOnce } from '@/lib/jobs/dispatch';
@@ -167,10 +168,11 @@ export async function issueSessionTx(tx: TenantTransaction, accountId: string, i
   };
 }
 
-/** The contact's most recent order (for a status link), or null. */
+/** The contact's most recent order in this shop (for a status link), or null. A connected store's order is followed in that store. */
 export async function latestOrderId(tx: TenantTransaction, accountId: string, contactId: string): Promise<string | null> {
   const rows = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM orders
-    WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid ORDER BY created_at DESC LIMIT 1`;
+    WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid AND source NOT IN ('shopify','woocommerce')
+    ORDER BY created_at DESC LIMIT 1`;
   return rows[0]?.id ?? null;
 }
 
@@ -316,7 +318,7 @@ export async function sendStorefrontText(input: StorefrontTextInput): Promise<{ 
     const target = resolveContactSendTarget(contact);
     const [conversation] = await tx.$queryRaw<{ id: string; whatsapp_config_id: string | null; channel: string; bot_paused: boolean;
       last_customer_at: Date | null }[]>`
-      SELECT c.id::text AS id, c.whatsapp_config_id::text AS whatsapp_config_id, c.channel, c.bot_paused,
+      SELECT c.id::text AS id, c.whatsapp_config_id::text AS whatsapp_config_id, c.channel, ${botPausedSql('c')},
         (SELECT max(m.created_at) FROM messages m WHERE m.account_id=c.account_id AND m.conversation_id=c.id
           AND m.sender_type='customer') AS last_customer_at
       FROM conversations c WHERE c.account_id=${input.accountId}::uuid AND c.contact_id=${input.contactId}::uuid
@@ -816,6 +818,8 @@ export interface StorefrontOrderView {
   paymentUrl: string | null;
   /** Awaiting payment while the link is being prepared. */
   paymentPending: boolean;
+  /** Awaiting payment with a WhatsApp Pay request delivered to Meta (an unclear send counts as pending) and open in the customer's chat (there is no link to open). */
+  paymentInChat: boolean;
   /** Closed because Razorpay refused to make its payment link (not because the customer did not pay in time). */
   paymentFailed: boolean;
   /** The store's return window in days after delivery (0 = none), shown once the order has left; null before that. */
@@ -892,6 +896,11 @@ export async function loadOrderView(tx: TenantTransaction, accountId: string, or
     SELECT number FROM commerce_documents WHERE account_id=${accountId}::uuid AND order_id=${orderId}::uuid AND kind IN ('receipt','tax_invoice')
     ORDER BY issued_at DESC LIMIT 1`;
   const awaiting = order.status === 'awaiting_payment';
+  const linkUrl = link && (link.status === 'created' || link.status === 'partially_paid') ? link.short_url : null;
+  const [inChat] = awaiting && !linkUrl ? await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM whatsapp_pay_requests
+    WHERE account_id=${accountId}::uuid AND order_id=${orderId}::uuid AND status='sent'
+      AND (expires_at IS NULL OR expires_at>now())` : [];
+  const paymentInChat = (inChat?.n ?? 0) > 0;
   const [failed] = order.status === 'expired' ? await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM order_events
     WHERE account_id=${accountId}::uuid AND order_id=${orderId}::uuid AND kind='payment_link_failed'` : [];
   const shipped = order.status === 'dispatched' || order.status === 'fulfilled';
@@ -916,8 +925,9 @@ export async function loadOrderView(tx: TenantTransaction, accountId: string, or
     lines: items.map((i) => ({ name: i.name, sku: i.sku ?? i.retailer_id, qty: i.quantity, unitPriceMinor: minorFromDb(i.unit_price_minor) ?? 0,
       lineTotalMinor: minorFromDb(i.line_total_minor), shipsBy: i.ship_date, gift: i.is_gift })),
     preorderShipDate: order.preorder_ship_date, digitalDownloadUrl: downloadable ? digitalDownloadUrl(accountId, orderId) : null,
-    paymentUrl: awaiting && link?.short_url && (link.status === 'created' || link.status === 'partially_paid') ? link.short_url : null,
-    paymentPending: awaiting && !(link?.short_url && (link.status === 'created' || link.status === 'partially_paid')),
+    paymentUrl: awaiting ? linkUrl : null,
+    paymentPending: awaiting && !linkUrl && !paymentInChat,
+    paymentInChat,
     paymentFailed: (failed?.n ?? 0) > 0,
     // As createReturn: 7 days when the store never saved its settings.
     returnWindowDays: shipped ? (window?.days ?? 7) : null,

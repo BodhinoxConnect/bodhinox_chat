@@ -18,11 +18,14 @@ import { useLimitUsage } from '@/lib/billing/client';
 import { cn } from '@/lib/utils';
 import { ACCOUNT_ISSUE_EVENTS } from '@/lib/whatsapp/account-issue';
 import { embeddedSignupPublicConfig } from '@/lib/whatsapp/embedded-signup';
+import { COEXISTENCE_OFFBOARD_EVENTS } from '@/lib/whatsapp/phone-app-activity';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsMoreMenu } from '../settings-row';
 import { EmbeddedSignupButton } from './embedded-signup-button';
+import { NumberCallingRow } from './number-calling-row';
+import { NumberMarketingRouteRow } from './number-marketing-route-row';
 import { numberLabel, type WhatsAppNumberDto } from './use-whatsapp-numbers';
 import { WHATSAPP_MANAGER_URL } from './finish-setup-checklist';
 
@@ -53,8 +56,11 @@ export function tierText(tier: string | null, t: ReturnType<typeof useTranslatio
   return limit === 'UNLIMITED' ? t('settings.tierUnlimited') : t('settings.tierPerDay', { limit });
 }
 
-/** Meta events that end a WhatsApp Business app connection (it ends, for one, when the app is not opened for 14 days). */
-const COEXISTENCE_DISCONNECT_EVENTS = new Set(['PARTNER_REMOVED', 'ACCOUNT_OFFBOARDED']);
+const PHONE_APP_LEVEL_CLASSES = {
+  ok: undefined,
+  warn: 'text-amber-600 dark:text-amber-400',
+  danger: 'text-red-600 dark:text-red-400',
+} as const;
 
 /** What Settings says about a coexistence number's contacts and history import. */
 export function coexistenceHistoryKey(c: NonNullable<WhatsAppNumberDto['coexistence']>): string {
@@ -65,9 +71,10 @@ export function coexistenceHistoryKey(c: NonNullable<WhatsAppNumberDto['coexiste
   return 'coexistence.historyProblem';
 }
 
-function CoexistenceStatus({ coexistence }: { coexistence: NonNullable<WhatsAppNumberDto['coexistence']> }) {
+export function CoexistenceStatus({ coexistence }: { coexistence: NonNullable<WhatsAppNumberDto['coexistence']> }) {
   const t = useTranslations('whatsappNumbers');
   const key = coexistenceHistoryKey(coexistence);
+  const activity = coexistence.phone_app;
   const contactsProblem = coexistence.contacts === 'failed' || coexistence.contacts === 'uncertain';
   return (
     <div data-testid="whatsapp-number-coexistence" className="text-muted-foreground space-y-0.5 text-xs">
@@ -77,6 +84,14 @@ function CoexistenceStatus({ coexistence }: { coexistence: NonNullable<WhatsAppN
       </p>
       {contactsProblem && <p className="text-amber-600 dark:text-amber-400">{t('coexistence.contactsProblem')}</p>}
       <p>{t('coexistence.keepOpen')}</p>
+      {activity && (
+        <>
+          <p data-testid="whatsapp-number-phone-app-activity" data-level={activity.level} role={activity.level === 'ok' ? undefined : 'status'} className={PHONE_APP_LEVEL_CLASSES[activity.level]}>
+            {t(activity.seen ? 'coexistence.lastActivity' : 'coexistence.noActivity', { days: activity.days })}
+          </p>
+          <p>{t('coexistence.activityNote')}</p>
+        </>
+      )}
     </div>
   );
 }
@@ -248,6 +263,8 @@ export function NumbersList({ numbers, selectedId, canEdit, onSelect, onChanged,
                   </div>
                 )}
                 {n.coexistence && !n.removed && <CoexistenceStatus coexistence={n.coexistence} />}
+                {!n.removed && <NumberCallingRow number={n} canEdit={canEdit} onChanged={() => void onChanged({})} />}
+                {!n.removed && <NumberMarketingRouteRow number={n} canEdit={canEdit} />}
                 {n.account_issue && ACCOUNT_ISSUE_EVENTS.has(n.account_issue.event) && (
                   <p role="status" data-testid="whatsapp-number-meta-issue" className="text-xs text-red-600 dark:text-red-400">
                     {t(`settings.metaIssue.${n.account_issue.event}`)}
@@ -255,7 +272,7 @@ export function NumbersList({ numbers, selectedId, canEdit, onSelect, onChanged,
                     {n.account_issue.until
                       ? ` ${t('settings.metaIssue.until', { date: formatWith(n.account_issue.until, { dateStyle: 'medium', timeStyle: 'short' }) })}`
                       : ''}
-                    {n.coexistence && COEXISTENCE_DISCONNECT_EVENTS.has(n.account_issue.event) ? ` ${t('coexistence.disconnectHint')}` : ''}
+                    {n.coexistence && COEXISTENCE_OFFBOARD_EVENTS.has(n.account_issue.event) ? ` ${t('coexistence.disconnectHint')}` : ''}
                   </p>
                 )}
                 {n.payment_method_status === 'missing' && !n.removed && (

@@ -178,6 +178,27 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('store phase 8 batch 7: shop
       expect(r.productsTruncated).toBe(false);
     });
 
+    it('leaves out a Shopify or WooCommerce order cancelled in the store, and keeps our own cancelled orders', async () => {
+      const cancelled = async (source: string, refunded = 0) => {
+        const id = await paidOrder({ source, subtotal: 5000, refunded, daysAgo: 1, lines: [{ variant: ids.v1, qty: 1, unit: 5000, rate: 0, tax: 0, name: 'Rose Oil' }] });
+        await q('UPDATE orders SET status=$2 WHERE id=$1', [id, 'cancelled']);
+        return id;
+      };
+      const read = () => withTenant(asAdmin, (tx) => salesReport(tx, A, range()));
+      const before = await read();
+      const made = [await cancelled('shopify'), await cancelled('woocommerce')];
+      try {
+        expect(await read()).toEqual(before);
+        made.push(await cancelled('storefront', 2000));
+        const net = (rows: { netMinor: number }[]) => rows.reduce((n, r) => n + r.netMinor, 0);
+        const after = await read();
+        expect([net(after.byDay), net(after.byChannel), net(after.byProduct)])
+          .toEqual([net(before.byDay) + 3000, net(before.byChannel) + 3000, net(before.byProduct) + 3000]);
+      } finally {
+        await q('DELETE FROM orders WHERE id=ANY($1::uuid[])', [made]);
+      }
+    });
+
     it('leaves out unpaid orders and another workspace', async () => {
       const mine = await withTenant(asAdmin, (tx) => salesReport(tx, A, range()));
       expect(JSON.stringify(mine)).not.toMatch(/99999|77777|Foreign/);

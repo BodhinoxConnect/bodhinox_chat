@@ -74,6 +74,15 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('contact timeline on Postgre
     expect((await contactTimeline(asB, contactB, first.next_cursor))!.events.every((e) => e.subject.kind === 'deal')).toBe(true);
   });
 
+  it('never lists a call event, and a page full of them still shows a full page of other events (v2.0-g)', async () => {
+    for (let i = 0; i < 40; i++) await db.query(`INSERT INTO domain_events(account_id,type,subject_kind,subject_id,contact_id,data)
+      VALUES($1,$2,$3,$4,$5,'{}')`, [accountA, i % 2 ? 'call.ended' : 'call.permission_updated', i % 2 ? 'call' : 'call_permission', randomUUID(), contactA]);
+    const page = (await contactTimeline(asA, contactA, null))!;
+    expect(page.events).toHaveLength(TIMELINE_PAGE_SIZE);
+    expect(page.events[0]).toMatchObject({ data: { n: 34 } });
+    expect(page.events.some((e) => e.type.startsWith('call.'))).toBe(false);
+  });
+
   it("gives a viewer no payment events, and refuses a malformed cursor", async () => {
     const viewer = { ...asA, role: 'viewer' as const };
     const page = (await contactTimeline(viewer, contactA, null))!;

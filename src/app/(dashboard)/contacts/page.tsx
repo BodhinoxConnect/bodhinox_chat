@@ -66,7 +66,9 @@ import {
 } from 'lucide-react';
 import { authFetch } from '@/lib/auth/client';
 import { cn } from '@/lib/utils';
-import { changeListMembers, fetchLists, fetchSegments, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
+import { Bdi, Ltr } from '@/components/ui/bdi';
+import { safeName } from '@/lib/ui/bidi';
+import { changeListMembers, fetchLists, fetchSegmentList, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
 import { groupTagsByCategory } from '@/lib/contacts/tag-groups';
 import { Label } from '@/components/ui/label';
 import { planAllows, usePlan } from '@/lib/billing/client';
@@ -118,7 +120,7 @@ function FilterChip({ label, onRemove, removeLabel, removeAria, href, hrefLabel,
   dot?: string;
 }) {
   return (
-    <span className="inline-flex h-8 max-w-full items-center gap-1.5 rounded-full bg-primary/10 pl-3 pr-1 text-[13px] font-semibold text-primary">
+    <span className="inline-flex h-8 max-w-full items-center gap-1.5 rounded-full bg-primary/10 ps-3 pe-1 text-[13px] font-semibold text-primary">
       {dot && <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: dot }} aria-hidden />}
       {href ? (
         <Link href={href} title={hrefLabel} className="min-w-0 truncate rounded-sm underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-primary">
@@ -229,6 +231,8 @@ function ContactsPeople() {
     return UUID.test(id) ? id : '';
   });
   const [builderOpen, setBuilderOpen] = useState(false);
+  // v1.4-i: the builder offers the best-customer groups.
+  const [rfmReady, setRfmReady] = useState(false);
   const [editingSegment, setEditingSegment] = useState<SegmentSummary | null>(null);
   // "Save as segment": the filters in use as the new segment's conditions.
   const [segmentPrefill, setSegmentPrefill] = useState<AudienceCondition[] | null>(null);
@@ -392,7 +396,9 @@ function ContactsPeople() {
 
   const loadSegments = useCallback(async () => {
     try {
-      setSegments(await fetchSegments());
+      const list = await fetchSegmentList();
+      setSegments(list.segments);
+      setRfmReady(list.rfmReady);
     } catch {
       toast.error(t('segments.loadFailed'));
     }
@@ -916,7 +922,7 @@ function ContactsPeople() {
       <div data-support-area="contacts.toolbar" className="border-border shrink-0 space-y-2 border-b px-3 py-2.5 sm:px-4">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative w-full min-w-0 sm:w-auto sm:max-w-sm sm:flex-1">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Search className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               type="search"
               value={search}
@@ -928,7 +934,7 @@ function ContactsPeople() {
                 setPage(0);
               }}
               placeholder={t('searchPlaceholder')}
-              className="h-9 rounded-xl border-transparent bg-muted pl-10 text-foreground placeholder:text-muted-foreground focus-visible:bg-card"
+              className="h-9 rounded-xl border-transparent bg-muted ps-10 text-foreground placeholder:text-muted-foreground focus-visible:bg-card"
             />
           </div>
 
@@ -1092,7 +1098,7 @@ function ContactsPeople() {
         <section
           aria-label={tr('title')}
           data-contact-list
-          className={cn('flex min-h-0 min-w-0 flex-1 flex-col', !tableMode && 'xl:w-[380px] xl:flex-none xl:border-r xl:border-border')}
+          className={cn('flex min-h-0 min-w-0 flex-1 flex-col', !tableMode && 'xl:w-[380px] xl:flex-none xl:border-e xl:border-border')}
         >
       {/* Bulk action bar: shown once rows are ticked, at the top of the list.
           The everyday actions sit on the bar; the rest wait under More. */}
@@ -1101,7 +1107,7 @@ function ContactsPeople() {
           role="toolbar"
           aria-label={t('selectedCount', { count: selectionCount })}
           data-support-area="contacts.bulk-actions"
-          className="mx-2 mt-2 flex shrink-0 flex-wrap items-center gap-2 rounded-xl border border-border bg-card py-1.5 pl-2 pr-1.5 shadow-sm"
+          className="mx-2 mt-2 flex shrink-0 flex-wrap items-center gap-2 rounded-xl border border-border bg-card py-1.5 ps-2 pe-1.5 shadow-sm"
         >
           <Button
             variant="ghost"
@@ -1129,7 +1135,7 @@ function ContactsPeople() {
               {t('selectAllMatching', { count: totalCount })}
             </button>
           )}
-          <div className="ml-auto flex flex-wrap items-center gap-1.5">
+          <div className="ms-auto flex flex-wrap items-center gap-1.5">
             {canEdit && allTags.length > 0 && (
               <DropdownMenu>
                 <DropdownMenuTrigger render={<Button variant="outline" size="sm" disabled={listBusy} />}>
@@ -1298,7 +1304,7 @@ function ContactsPeople() {
               <Table className="table-fixed">
                 <TableHeader className="bg-card sticky top-0 z-10">
                   <TableRow className="border-border bg-muted/50 hover:bg-muted/50">
-                    <TableHead className="h-11 w-12 pl-4">
+                    <TableHead className="h-11 w-12 ps-4">
                       <Checkbox
                         checked={allOnPageSelected}
                         indeterminate={!allOnPageSelected && someOnPageSelected}
@@ -1331,7 +1337,7 @@ function ContactsPeople() {
                         className="h-14 cursor-pointer border-border transition-colors duration-150 hover:bg-muted/40 data-[state=selected]:bg-primary/5"
                         onClick={() => router.push(`/contacts/${contact.id}`)}
                       >
-                        <TableCell className="pl-4" onClick={(e) => e.stopPropagation()}>
+                        <TableCell className="ps-4" onClick={(e) => e.stopPropagation()}>
                           <Checkbox
                             checked={selected.has(contact.id)}
                             onCheckedChange={() => toggleSelect(contact.id)}
@@ -1469,7 +1475,7 @@ function ContactsPeople() {
                             {formatDay(contact.created_at, locale, timeZone)}
                           </TableCell>
                         )}
-                        <TableCell className="pr-3 text-right" onClick={(e) => e.stopPropagation()}>
+                        <TableCell className="pe-3 text-end" onClick={(e) => e.stopPropagation()}>
                           <DropdownMenu>
                             <DropdownMenuTrigger
                               render={<Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-foreground" aria-label={t('rowActions', { name: label })} />}
@@ -1691,6 +1697,7 @@ function ContactsPeople() {
         open={builderOpen}
         onOpenChange={setBuilderOpen}
         segment={editingSegment}
+        rfmOn={rfmReady}
         initialConditions={segmentPrefill ?? undefined}
         tags={allTags}
         lists={lists}
@@ -1722,7 +1729,7 @@ function ContactsPeople() {
           <DialogHeader>
             <DialogTitle className="text-popover-foreground">{t('deleteContactTitle')}</DialogTitle>
             <DialogDescription className="text-muted-foreground">
-              {t('deleteContactDesc', { name: deleteTarget?.name || deleteTarget?.phone || '' })}
+              {t('deleteContactDesc', { name: safeName(deleteTarget?.name) || deleteTarget?.phone || '' })}
             </DialogDescription>
             {canEditSettings && <p className="text-xs text-muted-foreground">{t('eraseHint')}</p>}
           </DialogHeader>

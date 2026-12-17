@@ -33,6 +33,7 @@ import {
   sendMediaMessage,
   sendLocationMessage,
   type MediaKind,
+  MetaApiError,
 } from '@/lib/whatsapp/meta-api';
 import {
   validateInteractivePayload,
@@ -55,6 +56,7 @@ import {
 } from '@/lib/whatsapp/sender-config';
 import type { MessageTemplate } from '@/types';
 import { templateFlowTokens } from '@/lib/whatsapp/forms/send';
+import { apiSendMarker } from '@/lib/reports/message-log-config';
 import { getSessionWindow } from '@/lib/inbox/session';
 import { pauseForAgentReplyNow } from '@/lib/inbox/automation-pause';
 import {
@@ -109,12 +111,21 @@ export function parseSendLocation(value: unknown): SendLocation | null {
 export class SendMessageError extends Error {
   readonly code: string;
   readonly status: number;
-  constructor(code: string, message: string, status: number) {
+  /** Meta's error code, only when Meta definitely refused the message (a 4xx answer). */
+  readonly metaCode: number | null;
+  constructor(code: string, message: string, status: number, metaCode: number | null = null) {
     super(message);
     this.name = 'SendMessageError';
     this.code = code;
     this.status = status;
+    this.metaCode = metaCode;
   }
+}
+
+/** Meta's code when its answer is a definite refusal (4xx); null when the message may have gone out. */
+export function definiteMetaCode(err: unknown): number | null {
+  return err instanceof MetaApiError && err.httpStatus >= 400 && err.httpStatus < 500 && Number.isSafeInteger(err.code)
+    ? err.code : null;
 }
 
 /** Map a sender-number failure to the send core's typed error. */
@@ -160,6 +171,8 @@ export interface SendMessageParams {
    * member), so those messages stay unattributed.
    */
   senderId?: string | null;
+  /** Set by the public API only: stored as interactive_payload.sent_via while the message log is on, never sent to Meta. */
+  source?: 'api';
 }
 
 export interface SendMessageResult {
@@ -509,7 +522,7 @@ export async function sendMessageToConversation(
 
   const interactiveDelivery = messageType === 'interactive' ? createInteractiveDelivery({
     db, accountId, conversationId, senderType: 'agent', senderId, phoneNumberId: config.phone_number_id,
-    accessToken, payload: interactivePayload!, contextMessageId, replyToMessageId: replyToMessageId || undefined,
+    accessToken, payload: interactivePayload!, contextMessageId, replyToMessageId: replyToMessageId || undefined, source: params.source,
   }) : null;
 
   // A template's FLOW buttons each get a fresh form session for this send
@@ -609,7 +622,7 @@ export async function sendMessageToConversation(
     const message =
       err instanceof Error ? err.message : 'Unknown Meta API error';
     console.error('[send-message] Meta send failed for all variants:', message);
-    throw new SendMessageError('meta_error', `Meta API error: ${message}`, 502);
+    throw new SendMessageError('meta_error', `Meta API error: ${message}`, 502, definiteMetaCode(err));
   }
 
   if (hasValidPhone && workingPhone !== sanitizedPhone) {
@@ -645,6 +658,16 @@ export async function sendMessageToConversation(
           )
         : (contentText ?? null);
 
+  // A location keeps the same shape an inbound one has (interactive_payload.location).
+  const storedPayload =
+    messageType === 'interactive'
+      ? interactivePayload
+      : location
+        ? { location: { latitude: location.latitude, longitude: location.longitude,
+            name: location.name ?? undefined, address: location.address ?? undefined } }
+        : null;
+  const apiMarker = apiSendMarker(params.source);
+
   const { data: messageRecord, error: msgError } = await db
     .from('messages')
     .insert({
@@ -655,14 +678,7 @@ export async function sendMessageToConversation(
       content_text: persistedText,
       media_url: mediaUrl || null,
       template_name: templateName || null,
-      // A location keeps the same shape an inbound one has (interactive_payload.location).
-      interactive_payload:
-        messageType === 'interactive'
-          ? interactivePayload
-          : location
-            ? { location: { latitude: location.latitude, longitude: location.longitude,
-                name: location.name ?? undefined, address: location.address ?? undefined } }
-            : null,
+      interactive_payload: apiMarker ? { ...storedPayload, ...apiMarker } : storedPayload,
       message_id: waMessageId,
       status: 'sent',
       reply_to_message_id: replyToMessageId || null,

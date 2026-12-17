@@ -13,6 +13,7 @@
 // nothing is written.
 // ============================================================
 
+import { withApiLog } from '@/lib/api/request-log';
 import { requireApiKey } from '@/lib/auth/api-context';
 import { ok, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
 import {
@@ -28,7 +29,7 @@ import {
   readContactCustomFields,
 } from '@/lib/api/v1/custom-fields';
 
-export async function GET(
+export const GET = withApiLog('/api/v1/contacts/:id', async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -41,9 +42,9 @@ export async function GET(
   } catch (err) {
     return toApiErrorResponse(err);
   }
-}
+});
 
-export async function PATCH(
+export const PATCH = withApiLog('/api/v1/contacts/:id', async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -118,4 +119,4 @@ export async function PATCH(
     }
     return toApiErrorResponse(err);
   }
-}
+});

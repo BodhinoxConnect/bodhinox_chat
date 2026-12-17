@@ -14,11 +14,18 @@ import { useChannelEnabled } from './channel-enable-row';
 import { ConsentKeywordsCard } from './consent-keywords-card';
 import { InstagramCard } from './instagram-card';
 import { WhatsAppConfig } from './whatsapp-config';
+import { WebchatSection } from './webchat/webchat-section';
 
-type ChannelTab = 'whatsapp' | 'instagram';
+type ChannelTab = 'whatsapp' | 'instagram' | 'webchat';
 
 export function ChannelsSection({ active }: { active: ChannelTab }) {
   const { accountId } = useAuth();
+  // V1.2 website chat (WEBCHAT_ENABLED): its own page, without the WhatsApp/Instagram switch, keywords or shortcuts.
+  if (active === 'webchat') return <div data-support-area="settings.channels"><WebchatSection key={accountId} /></div>;
+  return <MessagingChannel active={active} accountId={accountId} />;
+}
+
+function MessagingChannel({ active, accountId }: { active: 'whatsapp' | 'instagram'; accountId: string | null | undefined }) {
   // A switched-off channel's page is only its switch: no keywords or shortcuts for a channel not in use.
   const enabled = useChannelEnabled(active) === true;
   return (

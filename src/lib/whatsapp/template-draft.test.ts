@@ -98,3 +98,10 @@ describe('duplicateTemplateName', () => {
     expect(duplicateTemplateName('x', taken)).toBeNull()
   })
 })
+
+describe('parseTemplateDraft delivery time limit', () => {
+  it('keeps null or a whole number the database accepts', () => {
+    for (const ttl of [null, -1, 60]) expect(parseTemplateDraft({ ...base, message_send_ttl_seconds: ttl })).toMatchObject({ ok: true, payload: { message_send_ttl_seconds: ttl } })
+    for (const ttl of ['60', 1.5, 5]) expect(parseTemplateDraft({ ...base, message_send_ttl_seconds: ttl }).ok).toBe(false)
+  })
+})

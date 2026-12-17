@@ -1,5 +1,7 @@
 import type { DataClient } from '@/lib/data/types'
 import type { ChatMessage } from './types'
+import { alertHandoffUnassigned } from '@/lib/inbox/handoff-reminder'
+import { spamProtectionEnabled } from '@/lib/inbox/spam/config'
 import { logAiEvent } from './log'
 
 /** Safety reasons the AI hands a conversation to staff. */
@@ -66,9 +68,13 @@ function truncate(text: string, max: number): string {
  * inbox auto-reply and the flow ai_reply step.
  *
  * Ownership is compared at the UPDATE itself: a conversation a human already
- * owns (assigned, paused, AI off) is never touched. `observedCustomerAt`
+ * owns (assigned, paused, AI off) is never touched, nor one in Spam. `observedCustomerAt`
  * (auto-reply) also requires the customer's latest message time to be the one
  * the caller read, inside the 24 h window. Best-effort: never throws.
+ *
+ * When nobody ends up assigned, the team who may see the chat is told at once and
+ * reminded once later (src/lib/inbox/handoff-reminder.ts). Whether this call really
+ * paused the chat is checked there against the ai_handoff_at written here.
  */
 export async function pauseConversationForStaff(db: DataClient, args: {
   accountId: string
@@ -78,10 +84,11 @@ export async function pauseConversationForStaff(db: DataClient, args: {
   handoffAgentId?: string | null
   observedCustomerAt?: string | null
 }): Promise<void> {
+  // Analytics counts handoffs by this time; resuming AI keeps it. The unassigned alert matches it.
+  const handoffAt = new Date().toISOString()
   const update: Record<string, unknown> = {
     ai_autoreply_disabled: true, bot_paused: true, ai_handoff_summary: args.summary,
-    // Analytics counts handoffs by this time; resuming AI keeps it.
-    ai_handoff_at: new Date().toISOString(),
+    ai_handoff_at: handoffAt,
   }
   if (args.handoffAgentId) update.assigned_agent_id = args.handoffAgentId
   try {
@@ -89,6 +96,8 @@ export async function pauseConversationForStaff(db: DataClient, args: {
       let query = db.from('conversations').update(row)
         .eq('id', args.conversationId).eq('account_id', args.accountId).eq('contact_id', args.contactId)
         .is('assigned_agent_id', null).eq('bot_paused', false).eq('ai_autoreply_disabled', false)
+      // spam-a: moved to Spam while the AI was working: no assignment, so no alert.
+      if (spamProtectionEnabled()) query = query.is('spam_at', null)
       if (args.observedCustomerAt !== undefined) {
         query = query.eq('last_customer_message_at', args.observedCustomerAt)
           .gt('last_customer_message_at', new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString())
@@ -104,6 +113,15 @@ export async function pauseConversationForStaff(db: DataClient, args: {
       ;({ error } = await run(update))
     }
     if (error) logAiEvent({ feature: 'handoff', reason: 'pause_failed', accountId: args.accountId })
+    else if (!update.assigned_agent_id) {
+      try {
+        await alertHandoffUnassigned({
+          accountId: args.accountId, conversationId: args.conversationId, contactId: args.contactId, handoffAt,
+        })
+      } catch {
+        logAiEvent({ feature: 'handoff', reason: 'alert_failed', accountId: args.accountId })
+      }
+    }
   } catch (error) {
     logAiEvent({ feature: 'handoff', reason: 'pause_failed', accountId: args.accountId, error })
   }

@@ -34,16 +34,20 @@ import { useInstagramAccounts } from '@/components/instagram/use-instagram-accou
 import { ConversationNumberBadge } from '@/components/settings/numbers/conversation-number';
 import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { authFetch } from '@/lib/auth/client';
+import { DELETED_PREVIEW } from '@/lib/inbox/deleted-message';
 import { createClient } from '@/lib/data/client';
 import { addContactTag, deleteContactTag } from '@/lib/contacts/tag-api';
 import { formatCurrency } from '@/lib/currency';
 import { formatMoney } from '@/lib/format/money';
-import { conversationInboxPath } from '@/lib/inbox/inbox-scope';
+import { conversationChannelOf, conversationInboxPath } from '@/lib/inbox/inbox-scope';
 import { MASK_CHAR } from '@/lib/inbox/masking';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { avatarTone, initials } from '@/lib/ui/avatar-tone';
 import { contactHandle } from '@/lib/whatsapp/wa-identity';
+import { ConsentHistory } from '@/components/inbox/consent';
 import { cn } from '@/lib/utils';
+import { Bdi } from '@/components/ui/bdi';
+import { safeName } from '@/lib/ui/bidi';
 import { useAuth } from '@/hooks/use-auth';
 import { useCan } from '@/hooks/use-can';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
@@ -53,6 +57,7 @@ import { ContactForm } from './contact-form';
 import { ContactIdentities } from './contact-identities';
 import { InstagramFacts } from './instagram-facts';
 import { ContactPayments } from './contact-payments';
+import { ContactShopStats } from './contact-shop-stats';
 import { ContactTimeline } from './contact-timeline';
 import { ContactAppointmentsCard } from '@/components/appointments/contact-appointments-card';
 import { bookingTimelineEvent } from '@/lib/appointments/contact-bookings';
@@ -75,9 +80,16 @@ const DETAIL_KEYS: DetailKey[] = ['name', 'phone', 'email', 'company', 'city'];
  * One contact's profile. Full page at /contacts/[id]; `embedded` is the Contacts screen's right-hand panel
  * (no back link, one column, the panel scrolls). `onChanged` tells the list a row changed or went away.
  */
-export function ContactProfile({ contactId, embedded = false, onChanged }: { contactId: string; embedded?: boolean; onChanged?: () => void }) {
+export function ContactProfile({ contactId, shopStats = false, embedded = false, onChanged }: {
+  contactId: string;
+  /** CONTACT_SHOP_STATS_ENABLED, read on the server; off (and in the embedded panel), the shop figures are never requested. */
+  shopStats?: boolean;
+  embedded?: boolean;
+  onChanged?: () => void;
+}) {
   const t = useTranslations('Contacts.redesign');
   const tp = useTranslations('Contacts.page');
+  const tl = useTranslations('Inbox.conversationList');
   const td = useTranslations('Contacts.detailView');
   const locale = useLocale();
   const { timeZone } = useWorkspaceTime();
@@ -342,10 +354,10 @@ export function ContactProfile({ contactId, embedded = false, onChanged }: { con
     const conversations = data?.conversations ?? [];
     const convo = [...conversations].sort((a, b) => (a.status !== 'closed' ? 0 : 1) - (b.status !== 'closed' ? 0 : 1))[0];
     if (convo) {
-      router.push(conversationInboxPath(convo.channel as Channel, enabledChannels, convo.id));
+      router.push(conversationInboxPath(conversationChannelOf(convo), enabledChannels, convo.id));
       return;
     }
-    const name = contact.name?.split(' ')[0] || contactHandle(contact);
+    const name = safeName(contact.name).split(' ')[0] || contactHandle(contact);
     if (contact.blocked_at) {
       toast.error(t('profile.message.blocked', { name }));
       return;
@@ -465,8 +477,8 @@ export function ContactProfile({ contactId, embedded = false, onChanged }: { con
     return <PageLoading rows={6} />;
   }
 
-  const displayName = contact.name || contactHandle(contact) || tp('unnamed');
-  const firstName = contact.name?.split(' ')[0] || displayName;
+  const displayName = safeName(contact.name) || contactHandle(contact) || tp('unnamed');
+  const firstName = safeName(contact.name).split(' ')[0] || displayName;
   const lastSeen = overview?.conversations.reduce<string | null>((max, c) => (c.last_message_at && (!max || c.last_message_at > max) ? c.last_message_at : max), null) ?? null;
   const ownerOptionMissing = !!contact.owner_id && members.length > 0 && !members.some((m) => m.user_id === contact.owner_id);
   const contactTags = allTags.filter((tag) => tagIds.includes(tag.id));
@@ -485,11 +497,11 @@ export function ContactProfile({ contactId, embedded = false, onChanged }: { con
       {/* Header */}
       <header className="flex flex-wrap items-center gap-4" data-support-area="contacts.profile.header">
         <div className="flex min-w-0 flex-[1_1_260px] items-center gap-4">
-          <span aria-hidden className={cn('flex size-14 shrink-0 items-center justify-center rounded-full text-lg font-semibold', avatarTone(displayName))}>
-            {initials(contact.name)}
+          <span aria-hidden className={cn('flex size-14 shrink-0 items-center justify-center rounded-full text-lg font-semibold', avatarTone(contact.name || displayName))}>
+            {initials(safeName(contact.name))}
           </span>
           <div className="min-w-0 flex-1">
-            <h1 className="text-[22px] font-bold tracking-tight break-words text-foreground [overflow-wrap:anywhere]">{displayName}</h1>
+            <h1 className="text-[22px] font-bold tracking-tight break-words text-foreground [overflow-wrap:anywhere]"><Bdi>{displayName}</Bdi></h1>
             <p className="mt-0.5 text-[13px] text-muted-foreground">
               {[contact.city, t('profile.added', { date: formatDay(contact.created_at, locale, timeZone) }),
                 lastSeen ? t('profile.lastSeen', { when: formatLastSeen(lastSeen, locale, timeZone, t) }) : null].filter(Boolean).join(' · ')}
@@ -505,7 +517,7 @@ export function ContactProfile({ contactId, embedded = false, onChanged }: { con
         <div className="flex flex-wrap items-center gap-2">
           {canEdit && (
             <Button onClick={() => message()} disabled={sending}>
-              {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+              {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4 rtl:-scale-x-100" />}
               {t('profile.message.button')}
             </Button>
           )}
@@ -702,7 +714,7 @@ export function ContactProfile({ contactId, embedded = false, onChanged }: { con
             <div className="flex flex-wrap items-center gap-1.5">
               {contactTags.map((tag) => (
                 <span key={tag.id} className="inline-flex max-w-full items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium" style={{ backgroundColor: tag.color + '20', color: tag.color }}>
-                  <span className="truncate">{tag.name}</span>
+                  <span className="truncate"><Bdi>{tag.name}</Bdi></span>
                   {canEdit && (
                     <button type="button" disabled={savingTag} onClick={() => void toggleTag(tag.id)} aria-label={t('profile.removeLabel', { name: tag.name })}
                       className="rounded-full opacity-70 hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
@@ -772,6 +784,7 @@ export function ContactProfile({ contactId, embedded = false, onChanged }: { con
                 />
               </div>
             </div>
+            <ConsentHistory key={[contact.id, contact.opted_out_at, contact.opted_in_at, contact.instagram_opted_out_at].join(':')} contactId={contact.id} />
             <div className="mt-2 space-y-3">
               <ContactIdentities contactId={contact.id} onChanged={refreshAfterChange} />
               <InstagramFacts contactId={contact.id} className="border-t border-border pt-3" />
@@ -785,11 +798,11 @@ export function ContactProfile({ contactId, embedded = false, onChanged }: { con
               <ul className="-mx-2 flex flex-col gap-0.5">
                 {overview.conversations.map((c) => (
                   <li key={c.id}>
-                    <Link href={conversationInboxPath(c.channel as Channel, enabledChannels, c.id)}
+                    <Link href={conversationInboxPath(conversationChannelOf(c), enabledChannels, c.id)}
                       className="flex items-center gap-2.5 rounded-lg p-2 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
-                      <span aria-hidden className={cn('size-2 shrink-0 rounded-full', c.channel === 'instagram' ? 'bg-pink-500' : 'bg-emerald-500')} />
+                      <span aria-hidden className={cn('size-2 shrink-0 rounded-full', c.channel === 'instagram' ? 'bg-pink-500' : c.channel === 'webchat' ? 'bg-sky-500' : 'bg-emerald-500')} />
                       <span className="min-w-0 flex-1">
-                        <strong className="block truncate text-[13px] font-semibold text-foreground">{c.last_message_text || (c.channel === 'instagram' ? 'Instagram' : 'WhatsApp')}</strong>
+                        <strong className="block truncate text-[13px] font-semibold text-foreground">{c.last_message_text === DELETED_PREVIEW ? tl('deletedMessage') : c.last_message_text || (c.channel === 'instagram' ? 'Instagram' : 'WhatsApp')}</strong>
                         <small className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
                           <span className="shrink-0">
                             {[c.channel === 'instagram' ? 'Instagram' : 'WhatsApp', c.last_message_at ? formatLastSeen(c.last_message_at, locale, timeZone, t) : null].filter(Boolean).join(' · ')}
@@ -823,6 +836,7 @@ export function ContactProfile({ contactId, embedded = false, onChanged }: { con
           {/* Orders */}
           <section className={CARD} aria-labelledby="ct-orders" data-support-area="contacts.profile.orders">
             <h2 id="ct-orders" className={cn(CARD_TITLE, 'mb-2')}>{t('profile.orders')}</h2>
+            {shopStats && canEdit && <ContactShopStats contactId={contactId} />}
             {overview && overview.orders.length > 0 ? (
               <ul className="-mx-2 flex flex-col gap-0.5">
                 {overview.orders.map((o) => (
@@ -1019,7 +1033,7 @@ function EventIcon({ kind }: { kind: TimelineEvent['kind'] }) {
     case 'consent_changed': return <Check className={cls} />;
     case 'blocked':
     case 'unblocked': return <Ban className={cls} />;
-    case 'template_sent': return <Send className={cls} />;
+    case 'template_sent': return <Send className={`${cls} rtl:-scale-x-100`} />;
     case 'booking': return <CalendarDays className={cls} />;
     case 'created': return <Upload className={cls} />;
     case 'field_changed':

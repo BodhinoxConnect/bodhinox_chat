@@ -28,7 +28,7 @@ export function SectionTabs({ placement }: { placement: 'toolbar' | 'page' }) {
   const plan = usePlan();
   const fadeRef = useEdgeFade<HTMLElement>();
   const rulesIntoFlows = useRulesIntoFlows();
-  const found = sectionFor(pathname, buildSections(channels?.enabled));
+  const found = sectionFor(pathname, buildSections(channels?.enabled, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true }));
   // V1 P3 row 10b: with Rules moving into Flows, a workspace with no rules has no Rules tab.
   const section = found && rulesTabHidden(rulesIntoFlows)
     ? { ...found, tabs: found.tabs.filter((tab) => tab.href !== AUTOMATION_RULES_PATH) }
@@ -58,8 +58,8 @@ export function SectionTabs({ placement }: { placement: 'toolbar' | 'page' }) {
                 className={pill(active)}
               >
                 {label(tab)}
-                {tab.preview && <PreviewPill className="ml-1.5" />}
-                {feature && !planAllows(plan, feature) && <span className="ml-1.5"><UpgradePill /></span>}
+                {tab.preview && <PreviewPill className="ms-1.5" />}
+                {feature && !planAllows(plan, feature) && <span className="ms-1.5"><UpgradePill /></span>}
               </Link>
             </li>
           );

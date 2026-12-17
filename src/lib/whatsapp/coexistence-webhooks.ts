@@ -27,11 +27,25 @@
  * the customer writes, like campaign sends). The thread preview moves only to a
  * newer message, so chunks arriving out of order cannot move it back.
  *
+ * v1.1-c: a newly stored echo (a reply the owner sent from the phone app) still
+ * queues nothing and notifies nobody, but when it is at most 24 h old it pauses
+ * automated replies in that chat for the AI setting phone_app_pause_minutes
+ * (phoneAppReply). History, older echoes and redeliveries never pause.
+ *
+ * v1.1-e: whatsapp_config.phone_app_last_seen_at is the newest activity seen from
+ * the phone app: every echo (also ones not stored, such as reactions, edits and
+ * revokes) and every address-book change, by Meta's own timestamp and never
+ * backwards. History never counts, nor does an item without a timestamp. Meta
+ * sends nothing when the app is merely opened.
+ *
  * Customer content is never logged; only field names and counts are.
  */
 import { getWorkerPrisma } from '@/lib/db/prisma';
-import { withTenant } from '@/lib/db/tenant';
+import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { markExplicitPause } from '@/lib/inbox/automation-pause';
 import { conversationFor } from '@/lib/broadcasts/thread-message';
+import { messageDeleteEnabled } from '@/lib/inbox/deleted-message';
+import { applyPhoneAppRevoke } from './message-revoke';
 import { isNumberDisconnected } from './numbers';
 import { normalizePhone } from './phone-utils';
 import { hasUsableIdentity, isBusinessScopedUserId, type WaIdentity } from './wa-identity';
@@ -93,7 +107,9 @@ export async function handleCoexistenceChange(
   if (change.field === 'smb_app_state_sync') return { handled: true, contacts: await applyStateSync(ctx, value), messages: 0 };
   if (change.field === 'smb_message_echoes') {
     const business = normalizePhone(str(obj(value.metadata).display_phone_number) ?? '');
-    return { handled: true, contacts: 0, messages: await applyEchoes(ctx, value, business, 'echo') };
+    const messages = await applyEchoes(ctx, value, business, 'echo');
+    await touchPhoneApp(ctx, newest(list(value.message_echoes).map((raw) => timestampOf(obj(raw).timestamp))));
+    return { handled: true, contacts: 0, messages };
   }
   if (change.field === 'history') return applyHistory(ctx, value);
   return { handled: false, contacts: 0, messages: 0 };
@@ -125,7 +141,8 @@ const markerOf = (identity: WaIdentity) => `coexistence:${identity.waUserId ?? i
 
 async function applyStateSync(ctx: Ctx, value: Json): Promise<number> {
   let count = 0;
-  for (const raw of list(value.state_sync)) {
+  const changes = list(value.state_sync);
+  for (const raw of changes) {
     ctx.assertLease();
     const item = obj(raw);
     if (item.type !== 'contact' || item.action !== 'add') continue; // 'remove' deletes nothing here
@@ -137,6 +154,8 @@ async function applyStateSync(ctx: Ctx, value: Json): Promise<number> {
     if (name) await fillContactName(ctx.accountId, contactId, name, identity);
     count++;
   }
+  // Any change counts as activity, a removal too.
+  await touchPhoneApp(ctx, newest(changes.map((raw) => timestampOf(obj(obj(raw).metadata).timestamp))));
   return count;
 }
 
@@ -165,7 +184,8 @@ const MEDIA_TYPES = new Set(['image', 'video', 'audio', 'document', 'sticker']);
 
 /**
  * What the Inbox stores for one history or echo message, or null for one it does
- * not show (reactions, edits, revokes, system notices). A media_placeholder is an
+ * not show (reactions, edits, revokes, system notices; applyEchoes handles a revoke echo
+ * itself while WHATSAPP_MESSAGE_DELETE_ENABLED is on). A media_placeholder is an
  * attachment whose file may follow in a later history webhook.
  */
 export function coexistenceContent(message: Json): Pick<StoredMessage, 'contentType' | 'contentText' | 'mediaUrl' | 'mediaType'> | null {
@@ -212,6 +232,10 @@ function timestampOf(raw: unknown): Date | null {
   return Number.isFinite(at.getTime()) ? at : null;
 }
 
+function newest(dates: (Date | null)[]): Date | null {
+  return dates.reduce((best, at) => (at && (!best || at > best) ? at : best), null);
+}
+
 function stored(message: Json, sender: 'customer' | 'agent', status: string): StoredMessage | null {
   const metaId = str(message.id);
   const createdAt = timestampOf(message.timestamp);
@@ -233,8 +257,9 @@ async function storeThread(ctx: Ctx, contactId: string, messages: StoredMessage[
     if (!conversationId) throw new Error('Coexistence conversation unavailable');
     let inserted = 0;
     let newest: StoredMessage | null = null;
+    let newestAgent: StoredMessage | null = null;
     for (const m of sorted) {
-      // A history media chunk fills in the placeholder stored from the thread chunk.
+      // A history media chunk fills in the placeholder stored from the thread chunk, never a deleted message (v1.1-r).
       const rows = await tx.$queryRaw<{ inserted: boolean }[]>`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,
           content_text,media_url,media_type,message_id,status,created_at,coexistence_origin)
         VALUES(${accountId}::uuid,${conversationId}::uuid,${m.sender},${m.contentType},${m.contentText},${m.mediaUrl},${m.mediaType},
@@ -242,10 +267,12 @@ async function storeThread(ctx: Ctx, contactId: string, messages: StoredMessage[
         ON CONFLICT(conversation_id,message_id) DO UPDATE SET content_type=EXCLUDED.content_type,
           content_text=COALESCE(EXCLUDED.content_text,messages.content_text),media_url=EXCLUDED.media_url,media_type=EXCLUDED.media_type
           WHERE messages.coexistence_origin='history' AND messages.media_url IS NULL AND EXCLUDED.media_url IS NOT NULL
+            AND messages.deleted_by_customer_at IS NULL AND messages.deleted_in_phone_app_at IS NULL
         RETURNING (xmax=0) AS inserted`;
       if (rows[0]?.inserted) {
         inserted++;
         newest = m;
+        if (m.sender === 'agent') newestAgent = m;
       }
     }
     if (newest) {
@@ -255,8 +282,56 @@ async function storeThread(ctx: Ctx, contactId: string, messages: StoredMessage[
         WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid
           AND (last_message_at IS NULL OR last_message_at < ${newest.createdAt})`;
     }
+    if (origin === 'echo' && newestAgent) await phoneAppReply(tx, accountId, ctx.number.id, conversationId, newestAgent.createdAt);
     return inserted;
   }, getWorkerPrisma());
+}
+
+/** How old an echo may be and still pause automated replies (v1.1-c). */
+const PHONE_APP_FRESH_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * v1.1-c: a newly stored phone-app echo, inside storeThread's transaction (both
+ * or neither). Stamps the number's newest echo time; an echo at most 24 h old
+ * also stamps the chat and pauses automated replies until the echo's own time
+ * plus ai_configs.phone_app_pause_minutes (240 without a row). Based on the
+ * echo's time, so a late echo cannot extend a pause; a pause until resumed is
+ * left alone, a longer running pause is never shortened and keeps its author,
+ * and the end time of a running phone-app pause never moves backwards (one that
+ * was resumed or replaced no longer blocks a new echo). Nothing is logged.
+ */
+async function phoneAppReply(tx: TenantTransaction, accountId: string, numberId: string, conversationId: string,
+  createdAt: Date): Promise<void> {
+  await stampPhoneApp(tx, accountId, numberId, createdAt);
+  if (createdAt.getTime() < Date.now() - PHONE_APP_FRESH_MS) return;
+  await tx.$executeRaw`UPDATE conversations
+      SET phone_app_reply_at=GREATEST(COALESCE(phone_app_reply_at,'-infinity'::timestamptz), LEAST(${createdAt}::timestamptz, now()))
+    WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid`;
+  await markExplicitPause(tx);
+  await tx.$executeRaw`UPDATE conversations c SET bot_paused=true,
+      bot_paused_until=GREATEST(u.until, CASE WHEN c.bot_paused THEN c.bot_paused_until END),
+      bot_paused_by=CASE WHEN c.bot_paused AND c.bot_paused_until > u.until THEN c.bot_paused_by ELSE NULL END,
+      phone_app_paused_until=u.until, updated_at=now()
+    FROM (SELECT LEAST(${createdAt}::timestamptz, now()) + make_interval(mins => COALESCE(
+      (SELECT phone_app_pause_minutes FROM ai_configs WHERE account_id=${accountId}::uuid LIMIT 1), 240)) AS until) u
+    WHERE c.account_id=${accountId}::uuid AND c.id=${conversationId}::uuid
+      AND u.until > now()
+      AND NOT (c.bot_paused AND c.bot_paused_until IS NULL)
+      AND (c.phone_app_paused_until IS NULL OR c.phone_app_paused_until < u.until
+        OR NOT (c.bot_paused AND c.bot_paused_until IS NOT DISTINCT FROM c.phone_app_paused_until))`;
+}
+
+/** The number's newest phone-app activity: never in the future, never moved back; no row is rewritten when it would not move. */
+async function stampPhoneApp(tx: TenantTransaction, accountId: string, numberId: string, at: Date): Promise<void> {
+  await tx.$executeRaw`UPDATE whatsapp_config
+      SET phone_app_last_seen_at=LEAST(${at}::timestamptz, now())
+    WHERE account_id=${accountId}::uuid AND id=${numberId}::uuid
+      AND (phone_app_last_seen_at IS NULL OR phone_app_last_seen_at < LEAST(${at}::timestamptz, now()))`;
+}
+
+async function touchPhoneApp(ctx: Ctx, at: Date | null): Promise<void> {
+  if (!at) return;
+  await withTenant({ accountId: ctx.accountId, role: 'owner' }, (tx) => stampPhoneApp(tx, ctx.accountId, ctx.number.id, at), getWorkerPrisma());
 }
 
 /**
@@ -274,6 +349,17 @@ async function applyEchoes(ctx: Ctx, value: Json, businessPhone: string, origin:
     const identity = fromBusiness
       ? identityOf(message.to ?? card.wa_id, message.to_user_id ?? card.user_id, message.to_parent_user_id ?? card.parent_user_id)
       : identityOf(message.from, message.from_user_id, message.from_parent_user_id);
+    // v1.1-r: deleted in the phone app. Not a reply, so it is not counted and pauses no AI.
+    if (origin === 'echo' && str(message.type) === 'revoke' && messageDeleteEnabled()) {
+      await applyPhoneAppRevoke({
+        accountId: ctx.accountId,
+        whatsappConfigId: ctx.number.id,
+        originalMessageId: obj(message.revoke).original_message_id,
+        identity: hasUsableIdentity(identity) ? identity : null,
+        at: timestampOf(message.timestamp),
+      });
+      continue;
+    }
     if (!hasUsableIdentity(identity)) continue;
     const row = stored(message, fromBusiness ? 'agent' : 'customer', fromBusiness ? 'sent' : 'delivered');
     if (!row) continue;

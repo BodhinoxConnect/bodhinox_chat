@@ -24,6 +24,7 @@
  */
 import type { whatsapp_config } from '@prisma/client';
 import { accountIssue, type AccountIssue } from './account-issue';
+import { COEXISTENCE_OFFBOARD_EVENTS, phoneAppActivity, type PhoneAppActivity } from './phone-app-activity';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { resolveWhatsAppAccount } from '@/lib/repositories/routing';
@@ -110,6 +111,8 @@ export interface NumberCoexistence {
   history: string | null;
   /** Meta's 0-100 history progress, once a chunk arrived. */
   history_progress: number | null;
+  /** v1.1-e: the last activity seen from the phone app; null once the number is removed or Meta ended the connection. */
+  phone_app?: PhoneAppActivity | null;
 }
 
 /** 'other_channel': the conversation is not on WhatsApp (Phase 11 Instagram). */
@@ -223,27 +226,31 @@ export async function listNumbers(tx: TenantTransaction, accountId: string): Pro
   // account_update and coexistence columns are read raw (Meta enum values, ids and a percentage only, never a token).
   const events = await tx.$queryRaw<AccountEventRow[]>`SELECT id::text AS id, meta_account_event, meta_account_detail,
       meta_account_event_at, meta_account_until, coexistence_onboarded_at, coexistence_contacts_sync,
-      coexistence_history_sync, coexistence_history_progress FROM whatsapp_config
+      coexistence_history_sync, coexistence_history_progress, phone_app_last_seen_at FROM whatsapp_config
     WHERE account_id=${accountId}::uuid AND (meta_account_event IS NOT NULL OR coexistence_onboarded_at IS NOT NULL)`;
   const eventById = new Map((Array.isArray(events) ? events : []).map((row) => [row.id, row]));
   return rows.map((row) => {
     const event = eventById.get(row.id);
     const issue = event?.meta_account_event ? accountIssue({ ...event, connected_at: row.connected_at }) : null;
+    const isRemoved = removedIds.has(row.id);
     return {
-      ...row, removed: removedIds.has(row.id), account_issue: issue,
-      needs_reconnect: refusedIds.has(row.id), coexistence: event ? coexistenceOf(event) : null,
+      ...row, removed: isRemoved, account_issue: issue,
+      needs_reconnect: refusedIds.has(row.id), coexistence: event ? coexistenceOf(event, issue, isRemoved) : null,
     };
   });
 }
 
-function coexistenceOf(row: AccountEventRow): NumberCoexistence | null {
+function coexistenceOf(row: AccountEventRow, issue: AccountIssue | null, removed: boolean): NumberCoexistence | null {
   if (!row.coexistence_onboarded_at) return null;
+  const onboardedAt = new Date(row.coexistence_onboarded_at);
+  const ended = removed || (!!issue && COEXISTENCE_OFFBOARD_EVENTS.has(issue.event));
   const progress = row.coexistence_history_progress;
   return {
-    onboarded_at: new Date(row.coexistence_onboarded_at).toISOString(),
+    onboarded_at: onboardedAt.toISOString(),
     contacts: row.coexistence_contacts_sync ?? null,
     history: row.coexistence_history_sync ?? null,
     history_progress: progress === null || progress === undefined ? null : Number(progress),
+    phone_app: ended ? null : phoneAppActivity({ phone_app_last_seen_at: row.phone_app_last_seen_at, coexistence_onboarded_at: onboardedAt }),
   };
 }
 
@@ -257,6 +264,7 @@ type AccountEventRow = {
   coexistence_contacts_sync?: string | null;
   coexistence_history_sync?: string | null;
   coexistence_history_progress?: number | null;
+  phone_app_last_seen_at?: Date | null;
 };
 
 /**

@@ -42,7 +42,9 @@ function LoginPageInner() {
       ? t('linkExpired')
       : linkError === 'link_invalid'
         ? t('linkInvalid')
-        : null;
+        : linkError === 'device_approval_required'
+          ? t('deviceApprovalRequired')
+          : null;
   // Arriving from a workspace link (/w/<slug>): name the link back, from the URL only. The page
   // never looks the workspace up, so it reveals neither its name nor whether it exists.
   const linkSlug = inviteToken
@@ -54,6 +56,8 @@ function LoginPageInner() {
   // The code field appears only once the server says this account has two-step sign-in.
   const [mfaCode, setMfaCode] = useState('');
   const [needsMfa, setNeedsMfa] = useState(false);
+  // v1.4-q: the second step is a code by email; whether one is on its way.
+  const [emailCode, setEmailCode] = useState<'sent' | 'notSent' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [unverified, setUnverified] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -61,6 +65,9 @@ function LoginPageInner() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    await signIn(mfaCode);
+  };
+  const signIn = async (code: string) => {
     setError(null);
     setUnverified(false);
     setLoading(true);
@@ -68,14 +75,16 @@ function LoginPageInner() {
     const { error, data } = await db.auth.signInWithPassword({
       email,
       password,
-      mfaCode: mfaCode || undefined,
+      mfaCode: code || undefined,
     });
 
     if (error) {
       // First attempt without a code: reveal the field instead of showing an error.
-      const askForCode = error.code === 'mfa_required' && !needsMfa;
+      const byEmail = error.code === 'mfa_required' && error.method === 'email';
+      const askForCode = error.code === 'mfa_required' && (byEmail || !needsMfa);
       if (error.code === 'mfa_required') setNeedsMfa(true);
-      setError(askForCode ? null : error.message);
+      if (byEmail) setEmailCode(error.sent ? 'sent' : 'notSent');
+      setError(askForCode ? null : error.code === 'device_approval_required' ? t('deviceApprovalRequired') : error.message);
       setUnverified(error.code === 'email_unverified');
       setLoading(false);
       return;
@@ -190,6 +199,26 @@ function LoginPageInner() {
               required
               className="h-11 px-3.5"
             />
+            {emailCode && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p role="status" className="text-muted-foreground text-sm">
+                  {t(emailCode === 'sent' ? 'emailCodeSent' : 'emailCodeNotSent')}
+                </p>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={loading}
+                  onClick={() => {
+                    // The password alone asks for a new code.
+                    setMfaCode('');
+                    void signIn('');
+                  }}
+                >
+                  {t('sendNewCode')}
+                </Button>
+              </div>
+            )}
           </div>
         )}
         <Button
@@ -226,7 +255,7 @@ function LoginPageInner() {
         </Button>
       )}
 
-      <p className="text-muted-foreground mt-8 text-center text-sm lg:absolute lg:top-9 lg:right-10 lg:mt-0">
+      <p className="text-muted-foreground mt-8 text-center text-sm lg:absolute lg:top-9 lg:end-10 lg:mt-0">
         {t('noAccount')}{' '}
         <Link
           href={

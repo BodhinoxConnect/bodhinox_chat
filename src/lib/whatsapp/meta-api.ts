@@ -16,6 +16,7 @@ export { WHATSAPP_GRAPH_VERSION as META_API_VERSION } from './graph-version'
  */
 
 import { isBusinessScopedUserId } from './wa-identity'
+import { assertStagingRecipient } from '@/lib/runtime/staging-guard'
 import { getT } from '@/lib/i18n/translate'
 
 const ti = getT('Validation.interactive')
@@ -23,6 +24,8 @@ const ti = getT('Validation.interactive')
 
 export interface MetaSendResult {
   messageId: string
+  /** Set when the message went out through the Marketing Messages endpoint (v1.4-e). */
+  route?: 'marketing_api'
 }
 
 export interface MetaPhoneInfo {
@@ -494,6 +497,7 @@ export async function requestSmbAppDataSync(
  * and a BSUID always carries a two-letter prefix and a dot.
  */
 function recipientFields(to: string): Record<string, unknown> {
+  assertStagingRecipient('whatsapp', to)
   return isBusinessScopedUserId(to)
     ? { recipient: to.trim() }
     : { recipient_type: 'individual', to }
@@ -699,6 +703,11 @@ export interface SendTemplateMessageArgs {
   messageParams?: SendTimeParams
   /** Meta's message_id of the message being replied to. */
   contextMessageId?: string
+  /**
+   * Send through Meta's Marketing Messages endpoint instead of `/messages` (marketing templates only).
+   * Set only by marketing-route.ts, which decides when; Meta falls back to normal delivery itself.
+   */
+  marketing?: { activitySharing: boolean }
 }
 
 /**
@@ -725,8 +734,9 @@ export async function sendTemplateMessage(
     template,
     messageParams,
     contextMessageId,
+    marketing,
   } = args
-  const url = `${META_API_BASE}/${phoneNumberId}/messages`
+  const url = `${META_API_BASE}/${phoneNumberId}/${marketing ? 'marketing_messages' : 'messages'}`
 
   const templatePayload: Record<string, unknown> = {
     name: templateName,
@@ -764,6 +774,10 @@ export async function sendTemplateMessage(
   if (contextMessageId) {
     body.context = { message_id: contextMessageId }
   }
+  if (marketing) {
+    body.product_policy = 'CLOUD_API_FALLBACK'
+    body.message_activity_sharing = marketing.activitySharing
+  }
 
   const response = await fetch(url, {
     signal: AbortSignal.timeout(15_000),
@@ -778,7 +792,7 @@ export async function sendTemplateMessage(
     await throwSendError(phoneNumberId, response, `Meta API error: ${response.status}`)
   }
   const data = await response.json()
-  return { messageId: data.messages[0].id }
+  return { messageId: data.messages[0].id, ...(marketing ? { route: 'marketing_api' as const } : {}) }
 }
 
 // ============================================================
@@ -925,6 +939,8 @@ export interface EditMessageTemplateArgs {
   components: MetaTemplateSubmitPayload['components']
   /** Optional — only certain category transitions are allowed by Meta. */
   category?: MetaTemplateSubmitPayload['category']
+  /** Delivery time limit; absent leaves Meta's as it is. */
+  messageSendTtlSeconds?: number
 }
 
 export interface EditMessageTemplateResult {
@@ -944,9 +960,10 @@ export interface EditMessageTemplateResult {
 export async function editMessageTemplate(
   args: EditMessageTemplateArgs
 ): Promise<EditMessageTemplateResult> {
-  const { metaTemplateId, accessToken, components, category } = args
+  const { metaTemplateId, accessToken, components, category, messageSendTtlSeconds } = args
   const body: Record<string, unknown> = { components }
   if (category) body.category = category
+  if (typeof messageSendTtlSeconds === 'number') body.message_send_ttl_seconds = messageSendTtlSeconds
   const response = await fetch(`${META_API_BASE}/${metaTemplateId}`, {
     method: 'POST',
     headers: {
@@ -1053,6 +1070,31 @@ export interface SendTypingIndicatorArgs {
   /** Meta's wamid of the INBOUND message we're about to answer — must
    *  come from a received-message webhook, not one of our own sends. */
   messageId: string
+}
+
+/**
+ * v1.3-q: mark an inbound message as read (blue ticks), with no typing indicator. Meta marks the
+ * earlier messages of that chat as read too.
+ *   https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/mark-message-as-read
+ */
+export async function markMessageRead(args: {
+  phoneNumberId: string
+  accessToken: string
+  /** Meta's wamid of the customer's message. */
+  messageId: string
+}): Promise<void> {
+  const response = await fetch(`${META_API_BASE}/${args.phoneNumberId}/messages`, {
+    signal: AbortSignal.timeout(15_000),
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${args.accessToken}`,
+    },
+    body: JSON.stringify({ messaging_product: 'whatsapp', status: 'read', message_id: args.messageId }),
+  })
+  if (!response.ok) {
+    await throwMetaError(response, `Meta API error: ${response.status}`)
+  }
 }
 
 /**
@@ -2274,4 +2316,236 @@ export async function sendCatalogMessage(args: CommerceSendBase & {
       ...(thumbnail ? { parameters: { thumbnail_product_retailer_id: thumbnail } } : {}),
     },
   })
+}
+
+// ---------------------------------------------------------------------------
+// WhatsApp Pay (India, Razorpay gateway): the native order_details bubble.
+
+/**
+ * Sends an `order_details` interactive message (the "Review and pay" bubble).
+ * `interactive` is built by src/lib/payments/whatsapp-pay/payload.ts; only
+ * inside the 24-hour customer service window.
+ */
+export async function sendOrderDetailsMessage(args: {
+  phoneNumberId: string
+  accessToken: string
+  to: string
+  interactive: Record<string, unknown>
+}): Promise<MetaSendResult> {
+  const { phoneNumberId, accessToken, to, interactive } = args
+  const response = await fetch(`${META_API_BASE}/${phoneNumberId}/messages`, {
+    signal: AbortSignal.timeout(15_000),
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify({ messaging_product: 'whatsapp', ...recipientFields(to), type: 'interactive', interactive }),
+  })
+  if (!response.ok) {
+    await throwSendError(phoneNumberId, response, `Meta API error: ${response.status}`)
+  }
+  const data = await response.json()
+  return { messageId: data.messages[0].id }
+}
+
+export type PaymentConfigurationStatus = 'active' | 'needs_connecting' | 'needs_testing'
+
+const PAYMENT_CONFIGURATION_STATUS: Record<string, PaymentConfigurationStatus> = {
+  active: 'active',
+  needs_connecting: 'needs_connecting',
+  needs_testing: 'needs_testing',
+}
+
+/** The first object anywhere in `value` whose configuration_name equals `name` (depth-limited). */
+function findPaymentConfiguration(value: unknown, name: string, depth = 0): Record<string, unknown> | null {
+  if (depth > 6 || !value || typeof value !== 'object') return null
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const found = findPaymentConfiguration(item, name, depth + 1)
+      if (found) return found
+    }
+    return null
+  }
+  const record = value as Record<string, unknown>
+  if (record.configuration_name === name) return record
+  for (const child of Object.values(record)) {
+    const found = findPaymentConfiguration(child, name, depth + 1)
+    if (found) return found
+  }
+  return null
+}
+
+/**
+ * Looks up one WhatsApp payment configuration on a WABA. The envelope is
+ * parsed defensively (flat object or data[].payment_configurations[]): null
+ * when no configuration with this name is in the body; status null when it is
+ * found but its status is not one we know. A non-OK response throws MetaApiError.
+ */
+export async function getPaymentConfiguration(args: {
+  wabaId: string
+  accessToken: string
+  name: string
+}): Promise<{ status: PaymentConfigurationStatus | null; provider: string | null } | null> {
+  const response = await fetch(`${META_API_BASE}/${args.wabaId}/payment_configuration/${encodeURIComponent(args.name)}`, {
+    signal: AbortSignal.timeout(15_000),
+    headers: { Authorization: `Bearer ${args.accessToken}` },
+  })
+  if (!response.ok) await throwMetaError(response, `Meta API error: ${response.status}`)
+  const body: unknown = await response.json()
+  const found = findPaymentConfiguration(body, args.name)
+  if (!found) return null
+  const status = typeof found.status === 'string' ? PAYMENT_CONFIGURATION_STATUS[found.status.trim().toLowerCase()] : undefined
+  return { status: status ?? null, provider: typeof found.provider_name === 'string' ? found.provider_name : null }
+}
+
+/** One WhatsApp Pay request as Meta's payment lookup reports it. Ids, amounts and statuses only: Meta's error objects are dropped. */
+export interface MetaPaymentLookup {
+  referenceId: string
+  status: 'pending' | 'captured' | 'unknown'
+  /** Amount in paise, only when Meta's offset is 100. */
+  amountMinor: number | null
+  currency: string | null
+  transactions: Array<{
+    /** The gateway order id (transaction.id). */
+    orderId: string | null
+    /** The gateway payment id (transaction.pg_transaction_id). */
+    paymentId: string | null
+    status: 'success' | 'pending' | 'failed' | 'unknown'
+    method: string | null
+  }>
+}
+
+const LOOKUP_ID = /^[A-Za-z0-9_]{1,64}$/
+
+const lookupId = (value: unknown): string | null => {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  return LOOKUP_ID.test(trimmed) ? trimmed : null
+}
+
+/**
+ * Looks up one WhatsApp Pay request (GET /{phone}/payments/{configuration}/{reference}).
+ * The body is parsed defensively: null when no entry carries this reference id.
+ * A non-OK response throws MetaApiError.
+ */
+export async function getPaymentStatus(args: {
+  phoneNumberId: string
+  accessToken: string
+  configurationName: string
+  referenceId: string
+}): Promise<MetaPaymentLookup | null> {
+  const response = await fetch(
+    `${META_API_BASE}/${args.phoneNumberId}/payments/${encodeURIComponent(args.configurationName)}/${encodeURIComponent(args.referenceId)}`,
+    { signal: AbortSignal.timeout(15_000), headers: { Authorization: `Bearer ${args.accessToken}` } },
+  )
+  if (!response.ok) await throwMetaError(response, `Meta API error: ${response.status}`)
+  const body: unknown = await response.json().catch(() => null)
+  const payments = body && typeof body === 'object' && Array.isArray((body as Record<string, unknown>).payments)
+    ? ((body as Record<string, unknown>).payments as unknown[]) : []
+  const entry = payments.find((p): p is Record<string, unknown> =>
+    Boolean(p) && typeof p === 'object' && (p as Record<string, unknown>).reference_id === args.referenceId)
+  if (!entry) return null
+  const status = entry.status === 'pending' || entry.status === 'captured' ? entry.status : 'unknown'
+  const amount = entry.amount && typeof entry.amount === 'object' ? (entry.amount as Record<string, unknown>) : null
+  const amountMinor = amount && amount.offset === 100 && typeof amount.value === 'number' && Number.isSafeInteger(amount.value) && amount.value > 0
+    ? amount.value : null
+  const currency = typeof entry.currency === 'string' && /^[A-Z]{3}$/.test(entry.currency) ? entry.currency : null
+  const transactions = (Array.isArray(entry.transactions) ? entry.transactions : [])
+    .filter((t): t is Record<string, unknown> => Boolean(t) && typeof t === 'object')
+    .slice(0, 50)
+    .map((t) => {
+      const method = t.method && typeof t.method === 'object' ? (t.method as Record<string, unknown>).type : null
+      return {
+        orderId: lookupId(t.id),
+        paymentId: lookupId(t.pg_transaction_id),
+        status: (t.status === 'success' || t.status === 'pending' || t.status === 'failed' ? t.status : 'unknown') as MetaPaymentLookup['transactions'][number]['status'],
+        method: typeof method === 'string' && /^[a-z_]{1,32}$/.test(method) ? method : null,
+      }
+    })
+  return { referenceId: args.referenceId, status, amountMinor, currency, transactions }
+}
+
+/**
+ * Sends an `order_status` interactive message for a WhatsApp Pay request
+ * (processing, shipped, completed, canceled). Meta reports a bad transition
+ * asynchronously (2046 / 2047) on the returned message id.
+ */
+export async function sendOrderStatusMessage(args: {
+  phoneNumberId: string
+  accessToken: string
+  to: string
+  referenceId: string
+  status: 'processing' | 'partially_shipped' | 'shipped' | 'completed' | 'canceled'
+  bodyText: string
+  description?: string | null
+}): Promise<MetaSendResult> {
+  const { phoneNumberId, accessToken, to, referenceId, status, bodyText, description } = args
+  const interactive = {
+    type: 'order_status',
+    body: { text: bodyText },
+    action: {
+      name: 'review_order',
+      parameters: {
+        reference_id: referenceId,
+        order: { status, ...(description ? { description: description.slice(0, 120) } : {}) },
+      },
+    },
+  }
+  const response = await fetch(`${META_API_BASE}/${phoneNumberId}/messages`, {
+    signal: AbortSignal.timeout(15_000),
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify({ messaging_product: 'whatsapp', ...recipientFields(to), type: 'interactive', interactive }),
+  })
+  if (!response.ok) {
+    await throwSendError(phoneNumberId, response, `Meta API error: ${response.status}`)
+  }
+  const data = await response.json()
+  return { messageId: data.messages[0].id }
+}
+
+export interface UserBlockResult {
+  httpStatus: number
+  /** Meta lists the customer among the added (or, for an unblock, removed) users. */
+  applied: boolean
+  /** The error Meta gave for this customer, if any. */
+  userErrorCode: number | null
+  /** The error of the whole request, if any. */
+  errorCode: number | null
+}
+
+/**
+ * Blocks or unblocks one customer on one number (Meta's block users API). Meta answers a refused customer with an
+ * error status and the reason in the body, so every JSON answer is returned; only a network error, a timeout or an
+ * answer that is not JSON throws, and then nobody knows whether it took effect.
+ *   https://developers.facebook.com/documentation/business-messaging/whatsapp/block-users
+ */
+export async function setWhatsAppUserBlock(args: {
+  phoneNumberId: string
+  accessToken: string
+  /** The customer's number, with the leading +. */
+  user: string
+  block: boolean
+}): Promise<UserBlockResult> {
+  const response = await fetch(`${META_API_BASE}/${args.phoneNumberId}/block_users`, {
+    signal: AbortSignal.timeout(15_000),
+    method: args.block ? 'POST' : 'DELETE',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${args.accessToken}` },
+    body: JSON.stringify({ messaging_product: 'whatsapp', block_users: [{ user: args.user }] }),
+  })
+  type User = { input?: unknown; wa_id?: unknown; errors?: { code?: unknown }[] }
+  const body = (await response.json()) as {
+    error?: { code?: unknown }
+    block_users?: { added_users?: User[]; removed_users?: User[]; failed_users?: User[] }
+  } | null
+  const digits = (value: unknown) => String(value ?? '').replace(/\D/g, '')
+  const ours = (user: User) => [user.input, user.wa_id].some((value) => digits(value) === digits(args.user))
+  const list = (users: User[] | undefined) => (Array.isArray(users) ? users : [])
+  const code = (value: unknown) => (typeof value === 'number' ? value : null)
+  const done = list(args.block ? body?.block_users?.added_users : body?.block_users?.removed_users)
+  return {
+    httpStatus: response.status,
+    applied: done.some(ours),
+    // We name one customer, so the only refusal is theirs.
+    userErrorCode: code(list(body?.block_users?.failed_users)[0]?.errors?.[0]?.code),
+    errorCode: code(body?.error?.code),
+  }
 }

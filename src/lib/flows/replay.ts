@@ -20,6 +20,7 @@
 // id. Only fixed fields are exposed: never a payload, result or message id.
 import { Prisma } from '@prisma/client';
 import type { TenantTransaction } from '@/lib/db/tenant';
+import { SEND_FAILURE_PATH_REASON, SEND_FAILURE_VAR_REASON } from './send-failure-port';
 import type { FlowRow } from './types';
 
 export const REPLAY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
@@ -183,13 +184,14 @@ export async function readNodeIntents(tx: TenantTransaction, accountId: string, 
 /**
  * The step a run failed on, and that error event's reason: the newest
  * `error` event with a node, preferring one whose reason is the run's end
- * reason.
+ * reason. A step whose Failed path was taken (v1.3-f) is not where the run failed.
  */
 export async function readFailedNode(tx: TenantTransaction, accountId: string, runId: string, endReason: string | null):
   Promise<{ node_key: string; reason: string | null } | null> {
   const rows = await tx.$queryRaw<Array<{ node_key: string; reason: string | null }>>(Prisma.sql`SELECT node_key, payload->>'reason' AS reason
     FROM flow_run_events WHERE account_id=${accountId}::uuid AND flow_run_id=${runId}::uuid
       AND event_type='error' AND node_key IS NOT NULL
+      AND COALESCE(payload->>'reason','') NOT IN (${SEND_FAILURE_PATH_REASON},${SEND_FAILURE_VAR_REASON})
     ORDER BY created_at DESC, id DESC LIMIT 20`);
   const row = rows.find((r) => r.reason === endReason) ?? rows[0];
   return row ? { node_key: row.node_key, reason: row.reason } : null;

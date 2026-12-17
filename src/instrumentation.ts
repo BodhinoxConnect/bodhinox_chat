@@ -9,6 +9,12 @@ import type { Instrumentation } from 'next';
 const trackingOn = () => process.env.NEXT_RUNTIME === 'nodejs' && process.env.ERROR_TRACKING_ENABLED === 'true';
 
 export async function register(): Promise<void> {
+  // v1.1-a boot guard (src/lib/runtime/boot-node.ts): staging refuses to serve unless its database is
+  // marked staging; production only stamps the marker. Node runtime only, never during `next build`.
+  if (process.env.NEXT_RUNTIME === 'nodejs' && process.env.NEXT_PHASE !== 'phase-production-build') {
+    const { registerBootGuard } = await import('@/lib/runtime/boot-node');
+    await registerBootGuard();
+  }
   if (!trackingOn()) return;
   try {
     const { initErrorReporting } = await import('@/lib/ops/error-report');

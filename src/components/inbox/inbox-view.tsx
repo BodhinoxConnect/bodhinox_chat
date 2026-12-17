@@ -14,7 +14,7 @@ import { ChannelStatusBanner } from '@/components/channels/channel-gate';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { channelSettingsPath } from '@/lib/channels/routes';
 import {
-  channelOfConversation,
+  conversationChannelOf,
   channelStatusBanners,
   conversationInboxPath,
   inboxPath,
@@ -27,7 +27,7 @@ import {
   upsertListRows,
   type ListOrder,
 } from '@/lib/inbox/conversations';
-import { fetchListMatches } from '@/components/inbox/inbox-list-api';
+import { fetchListMatches, type InboxFeatures } from '@/components/inbox/inbox-list-api';
 import {
   applyRealtimeInsert,
   applyMessageUpdate,
@@ -50,10 +50,12 @@ import { ContactSidebar } from '@/components/inbox/contact-sidebar';
 import { InboxBanners, type InboxBannerRow } from '@/components/inbox/inbox-banners';
 import { conversationChannel } from '@/components/inbox/channel-badge';
 import { authFetch } from '@/lib/auth/client';
+import { useConversationPresence } from '@/components/inbox/use-conversation-presence';
 import Link from 'next/link';
 import { InboxSearch } from '@/components/inbox/search/inbox-search';
 import { useInboxFolders } from '@/components/inbox/use-inbox-folders';
 import { parseInboxFilter } from '@/lib/inbox/inbox-filters';
+import { leavesList } from '@/components/inbox/spam/use-thread-spam';
 import { panelReloadFor, type PanelChange } from '@/lib/inbox/panel-reload';
 import {
   jumpRequestFor,
@@ -76,15 +78,15 @@ const CONTACT_PANEL_STORAGE_KEY = 'wacrm:inbox:contact-panel-open';
 // `useSearchParams` (the `?c=<id>` deep link below) requires a Suspense
 // boundary or the production build bails to CSR and errors out. Thin
 // wrapper supplies it; the inner component holds all the inbox state.
-export function InboxView({ channel }: { channel: InboxScope }) {
+export function InboxView({ channel, collision }: { channel: InboxScope; collision?: boolean }) {
   return (
     <Suspense fallback={null}>
-      <InboxViewInner key={channel} scope={channel} />
+      <InboxViewInner key={channel} scope={channel} collision={collision} />
     </Suspense>
   );
 }
 
-function InboxViewInner({ scope }: { scope: InboxScope }) {
+function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: boolean }) {
   const t = useTranslations('Inbox.page');
   const tThread = useTranslations('Inbox.messageThread');
   const tSidebar = useTranslations('Inbox.sidebar');
@@ -98,6 +100,8 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
   const basePath = inboxPath(scope);
   const { data: workspaceChannels } = useWorkspaceChannels();
   const enabledChannels = workspaceChannels?.enabled;
+  // Website chat (v1.2-w3): web chats are listed only here in the All view, which then stays.
+  const webchatInUse = workspaceChannels?.webchat?.inUse === true;
   /**
    * `?c=<id>` deep-link support. Used when landing here from the
    * dashboard's recent-conversations list so the right thread opens
@@ -154,6 +158,15 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
   const widePanel = useMatchMedia('(min-width: 1366px)');
   const [overlayFor, setOverlayFor] = useState<string | null>(null);
   const activeConversationId = activeConversation?.id ?? null;
+  // v1.1-f (INBOX_COLLISION_ENABLED): teammates on the same chat. Without the prop the hook does nothing.
+  const presence = useConversationPresence({ enabled: !!collision, conversationId: activeConversationId, canType: canSendMessages });
+  const presenceOthers = presence.others;
+  const presenceTyping = presence.notifyTyping;
+  const presenceStop = presence.stopTyping;
+  const threadCollision = useMemo(
+    () => (collision ? { others: presenceOthers, onTyping: presenceTyping, onStopTyping: presenceStop } : undefined),
+    [collision, presenceOthers, presenceTyping, presenceStop]
+  );
   const panelShown = widePanel ? contactPanelOpen : overlayFor !== null && overlayFor === activeConversationId;
 
   const handleToggleContactPanel = useCallback(() => {
@@ -230,10 +243,10 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
   // covers a request it could not resolve (an access cookie refreshed later).
   // A ?c= link stays: the All view lists and opens that conversation.
   useEffect(() => {
-    if (scope !== 'all' || deepLinkConvId || enabledChannels?.length !== 1) return;
+    if (scope !== 'all' || deepLinkConvId || webchatInUse || enabledChannels?.length !== 1) return;
     const query = searchParams.toString();
     router.replace(`${inboxPath(enabledChannels[0])}${query ? `?${query}` : ''}`, { scroll: false });
-  }, [scope, deepLinkConvId, enabledChannels, router, searchParams]);
+  }, [scope, deepLinkConvId, webchatInUse, enabledChannels, router, searchParams]);
 
   /**
    * Synchronous mirror of the conversation ids currently in `conversations`
@@ -262,6 +275,8 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
   const handleListState = useCallback((state: { params: string; order: ListOrder; hasMore: boolean }) => {
     listStateRef.current = state;
   }, []);
+  // spam-a: which optional parts are on, from the list's first page.
+  const [features, setFeatures] = useState<InboxFeatures | null>(null);
   const activeIdRef = useRef<string | null>(null);
   useEffect(() => {
     activeIdRef.current = activeConversation?.id ?? null;
@@ -516,8 +531,9 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
             const patched = { ...loaded, ...conv, contact: loaded.contact, unread_count: isActive ? 0 : conv.unread_count };
             return upsertListRows(prev, [patched], { order: listStateRef.current.order, hasMore: listStateRef.current.hasMore, activeId: activeConversation?.id });
           });
-          // In place; a filtered list also asks whether it still matches (resolved, reassigned, read).
-          if (listFiltered()) hydrateConversation(conv.id);
+          // In place; a filtered list also asks whether it still matches (resolved, reassigned, read), and every list
+          // does for a chat that went to Spam.
+          if (listFiltered() || (features?.spam && conv.spam_at)) hydrateConversation(conv.id);
         } else {
           // UPDATE arrived before the INSERT (or after a missed INSERT)
           // — fetch the row so it surfaces with its contact joined. The
@@ -532,7 +548,7 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
         }
       }
     },
-    [activeConversation, hydrateConversation, belongsHere]
+    [activeConversation, hydrateConversation, belongsHere, features]
   );
 
   // Subscribe to realtime. The `isConnected` flag below feeds the
@@ -840,7 +856,11 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
   const handleConversationPatch = useCallback((conversationId: string, patch: Partial<Conversation>) => {
     setConversations((prev) => prev.map((c) => (c.id === conversationId ? { ...c, ...patch } : c)));
     setActiveConversation((prev) => (prev && prev.id === conversationId ? { ...prev, ...patch } : prev));
-  }, []);
+    if (patch.spam_at === undefined) return;
+    // Marked as spam, or taken out of it: the chat leaves the view it was in and stays open.
+    if (leavesList(Boolean(patch.spam_at), new URLSearchParams(listStateRef.current.params).get('filter'))) setConversations((prev) => prev.filter((c) => c.id !== conversationId));
+    else hydrateConversation(conversationId);
+  }, [hydrateConversation]);
 
   // Marked unread from the thread: it shows unread in the list, and the chat
   // closes (an open chat would read itself straight away).
@@ -872,7 +892,7 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
         const fetched = normalizeConversation(data);
         if (!inScope(scope, fetched)) {
           // A hit in another channel's conversation opens it in that channel's inbox.
-          router.push(conversationInboxPath(channelOfConversation(fetched), enabledChannels ?? [], fetched.id));
+          router.push(conversationInboxPath(conversationChannelOf(fetched), enabledChannels ?? [], fetched.id));
           return;
         }
         conv = fetched;
@@ -893,7 +913,7 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
   // or go to its channel's inbox when this inbox does not show that channel.
   const handleOpenConversation = useCallback((conversation: Conversation) => {
     if (!inScope(scope, conversation)) {
-      router.push(conversationInboxPath(channelOfConversation(conversation), enabledChannels ?? [], conversation.id));
+      router.push(conversationInboxPath(conversationChannelOf(conversation), enabledChannels ?? [], conversation.id));
       return;
     }
     setConversations((prev) => (prev.some((c) => c.id === conversation.id) ? prev : [conversation, ...prev]));
@@ -962,7 +982,7 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
       key: `channel-${state.channel}`,
       rank: state.state === 'attention' ? 1 : 2,
       render: (trailing) => (
-        <div className="flex flex-wrap items-center justify-center border-b border-amber-500/20 bg-amber-500/10 pr-2 [&>div]:mb-0 [&>div]:rounded-none [&>div]:border-0 [&>div]:bg-transparent">
+        <div className="flex flex-wrap items-center justify-center border-b border-amber-500/20 bg-amber-500/10 pe-2 [&>div]:mb-0 [&>div]:rounded-none [&>div]:border-0 [&>div]:bg-transparent">
           <ChannelStatusBanner state={state} />
           {trailing}
         </div>
@@ -1037,6 +1057,7 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
           data-support-area="inbox.conversation-list"
         >
           <ConversationList
+            busyIds={collision ? presence.busy : undefined}
             activeConversationId={activeConversation?.id ?? null}
             onSelect={handleSelectConversation}
             conversations={listedConversations}
@@ -1044,6 +1065,8 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
             onConversationsAppended={handleConversationsAppended}
             onConversationsChanged={handleConversationsChanged}
             onListState={handleListState}
+            features={features}
+            onFeatures={setFeatures}
             canBulk={canSendMessages}
             resyncToken={resyncToken}
             channel={scope}
@@ -1093,6 +1116,7 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
           data-support-area="inbox.thread"
         >
           <MessageThread
+            collision={threadCollision}
             conversation={activeConversation}
             contact={activeContact}
             messages={messages}
@@ -1110,6 +1134,7 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
             onMarkedUnread={handleMarkedUnread}
             onContactUpdated={handleContactUpdated}
             onConversationPatch={handleConversationPatch}
+            features={features}
             onStartNew={canSendMessages ? () => setNewMessageOpen(true) : undefined}
             folders={folders}
           />
@@ -1139,7 +1164,7 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
               !widePanel && 'outline-none',
               widePanel
                 ? 'shrink-0'
-                : 'absolute inset-y-0 right-0 z-30 flex w-full max-w-[300px] shadow-2xl [&>aside]:w-full'
+                : 'absolute inset-y-0 end-0 z-30 flex w-full max-w-[300px] shadow-2xl [&>aside]:w-full'
             )}
           >
             <ContactSidebar

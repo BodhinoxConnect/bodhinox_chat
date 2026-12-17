@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   API_SCOPES,
+  CALL_SCOPES,
   SCOPE_DESCRIPTIONS,
   hasScope,
   isApiScope,
@@ -25,6 +26,17 @@ describe('normalizeScopes', () => {
     expect(
       normalizeScopes(['messages:send', 'messages:send', 'contacts:read'])
     ).toEqual(['messages:send', 'contacts:read']);
+  });
+
+  it('knows the calling scopes', () => {
+    expect(normalizeScopes([...CALL_SCOPES])).toEqual(['calls:read', 'calls:write']);
+    for (const scope of CALL_SCOPES) expect(SCOPE_DESCRIPTIONS[scope]).toBeTruthy();
+  });
+
+  it('knows the list scopes for automation tools (v1.2-e)', () => {
+    const scopes = ['templates:read', 'flows:read'] as const;
+    expect(normalizeScopes([...scopes])).toEqual(scopes);
+    for (const scope of scopes) expect(SCOPE_DESCRIPTIONS[scope]).toBeTruthy();
   });
 
   it('treats an empty array as valid (key with no scopes)', () => {

@@ -108,7 +108,7 @@ export default function ForgotPasswordPage() {
           href="/login"
           className="text-muted-foreground hover:text-foreground mt-6 flex items-center justify-center gap-2 text-sm"
         >
-          <ArrowLeft className="h-4 w-4" />
+          <ArrowLeft className="h-4 w-4 rtl:-scale-x-100" />
           {t('backToSignIn')}
         </Link>
       </div>

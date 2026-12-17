@@ -29,6 +29,7 @@ import {
   ShoppingCart,
   Users,
   SlidersHorizontal,
+  MessagesSquare,
 } from 'lucide-react';
 import type { Channel } from '@/types';
 
@@ -50,6 +51,8 @@ export const SETTINGS_SECTIONS = [
   'workspace',
   'whatsapp',
   'instagram',
+  // V1.2 website chat (WEBCHAT_ENABLED): hidden unless the channel state carries `webchat`.
+  'webchat',
   'members',
   'inbox',
   // Inbox › Chat assignment: who gets each chat, what agents see, when automations pause.
@@ -143,6 +146,7 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
     group: 'channels',
   },
   instagram: { id: 'instagram', label: 'Instagram', icon: AtSign, group: 'channels' },
+  webchat: { id: 'webchat', label: 'Website chat', icon: MessagesSquare, group: 'channels' },
   inbox: { id: 'inbox', label: 'Working hours', icon: Inbox, group: 'inbox' },
   assignment: { id: 'assignment', label: 'Chat assignment', icon: Route, group: 'inbox' },
   media: { id: 'media', label: 'Media library', icon: Images, group: 'workspace' },
@@ -262,6 +266,14 @@ export const CHANNEL_SECTIONS: Record<Channel, readonly SettingsSection[]> = {
   whatsapp: ['templates'],
   instagram: [],
 };
+
+/**
+ * V1.2 website chat: its tab shows only when the channel state carries `webchat` (WEBCHAT_ENABLED on),
+ * so it stays hidden while the switch is off and while the state is unknown (fail closed).
+ */
+export function webchatHidden(state: object | null | undefined): boolean {
+  return !(state && (state as { webchat?: unknown }).webchat);
+}
 
 /**
  * The tabs to hide for the workspace's enabled channels. `null` (channel state

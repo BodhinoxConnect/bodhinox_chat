@@ -116,3 +116,21 @@ export function pickPublicReply(replies: unknown, commentId: string, isValid: (t
   for (const ch of commentId) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
   return usable[hash % usable.length];
 }
+
+/** The run variable that names the comment trigger (its effectiveTriggers index) whose public replies are a backup. */
+export const BACKUP_REPLY_VAR = 'ig_backup_reply';
+
+/**
+ * The backup public reply of a run whose DM Instagram refused (igp-c), or null when its trigger has none. The text
+ * always comes from the trigger, never from a run variable: a variable only names the trigger, which is checked again.
+ */
+export function backupReplyText(triggers: readonly { trigger_type: string; config?: unknown }[],
+  vars: Record<string, unknown> | null | undefined, isValid: (text: string) => boolean): string | null {
+  const index = vars?.[BACKUP_REPLY_VAR];
+  const commentId = vars?.ig_comment_id;
+  if (typeof index !== 'number' || !Number.isInteger(index) || typeof commentId !== 'string' || !commentId) return null;
+  const trigger = triggers[index];
+  if (trigger?.trigger_type !== 'ig_comment') return null;
+  const config = (trigger.config ?? {}) as Partial<IgCommentTriggerConfig>;
+  return config.public_reply_when === 'dm_refused' ? pickPublicReply(config.public_replies, commentId, isValid) : null;
+}

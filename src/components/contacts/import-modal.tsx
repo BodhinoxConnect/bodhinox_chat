@@ -15,11 +15,12 @@ import {
   type ParsedContactRow,
 } from '@/lib/contacts/parse-contact-csv';
 import {
+  type ImportFieldTarget,
   guessImportTargets,
   mappingProblem,
   readCsvTable,
   rowsFromMapping,
-  IMPORT_TARGETS,
+  importTargets,
   type CsvTable,
   type ImportTarget,
 } from '@/lib/contacts/import-mapping';
@@ -28,13 +29,13 @@ import { resolveImportTagIds } from '@/lib/contacts/resolve-import-tags';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from '@/components/ui/dialog';
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetDescription,
+  SheetFooter,
+} from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -51,6 +52,7 @@ import {
   Check,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { useConsentV2 } from '@/hooks/use-consent-v2';
 import { useCustomFields } from './contacts-client';
 import { OptionSelect } from '@/components/ui/option-select';
 
@@ -170,6 +172,7 @@ export function ImportModal({
   const t = useTranslations('Contacts.importModal');
   const tm = useTranslations('Contacts.redesign.importMap');
   const tr = useTranslations('Contacts.redesign');
+  const consentV2 = useConsentV2();
   const db = createClient();
   const { accountId, canEditSettings } = useAuth();
   const { fields: customFields } = useCustomFields();
@@ -227,7 +230,7 @@ export function ImportModal({
     setFile(selected);
     setResult(null);
     setTable(parsed);
-    setTargets(guessImportTargets(parsed.headers, customFields));
+    setTargets(guessImportTargets(parsed.headers, customFields, consentV2));
     if (accountId) {
       const { data } = await db.from('tags').select('id, name, color').order('name');
       setTags((data ?? []) as { id: string; name: string; color: string }[]);
@@ -326,6 +329,7 @@ export function ImportModal({
               customValues: Object.fromEntries(Object.entries(row.customValues ?? {}).map(([id, v]) => [id, v.slice(0, 1000)])),
               optedOutAt: importConsentAt(row.optedOut),
               blockedAt: importConsentAt(row.blocked),
+              ...(row.smsConsent ? { smsConsent: row.smsConsent.slice(0, 100) } : {}),
             })),
           }),
         }).catch(() => null);
@@ -382,13 +386,13 @@ export function ImportModal({
   const steps = [tm('steps.file'), tm('steps.match'), tm('steps.done')];
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent data-support-area="contacts.import" className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 p-0 sm:max-w-3xl">
-        <div className="shrink-0 space-y-4 border-b border-border/50 pt-4 pr-12 pb-4 pl-4 sm:pl-6">
-          <DialogHeader className="gap-1.5 p-0">
-            <DialogTitle>{t('title')}</DialogTitle>
-            <DialogDescription className="leading-relaxed">{tm('desc')}</DialogDescription>
-          </DialogHeader>
+    <Sheet open={open} onOpenChange={handleOpenChange}>
+      <SheetContent side="right" size="xl" className="gap-0 p-0" data-support-area="contacts.import">
+        <div className="shrink-0 space-y-4 border-b border-border/50 pt-4 pe-12 pb-4 ps-4 sm:ps-6">
+          <SheetHeader className="gap-1.5 p-0">
+            <SheetTitle>{t('title')}</SheetTitle>
+            <SheetDescription className="leading-relaxed">{tm('desc')}</SheetDescription>
+          </SheetHeader>
           <ol className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs" aria-label={tm('steps.label')}>
             {steps.map((label, i) => {
               const n = i + 1;
@@ -480,7 +484,7 @@ export function ImportModal({
                         className="min-w-0"
                         options={[
                           { value: '', label: tm('skip') },
-                          ...IMPORT_TARGETS.map((target) => ({ value: target, label: targetLabel(target) })),
+                          ...importTargets(consentV2).map((target) => ({ value: target, label: targetLabel(target) })),
                           ...customFields.map((f) => ({ value: `cf:${f.id}`, label: f.field_name, group: tr('profile.customFields') })),
                         ]}
                       />
@@ -539,11 +543,11 @@ export function ImportModal({
                       <table className="w-full min-w-[28rem] text-xs">
                         <thead>
                           <tr className="border-b border-border bg-background/60">
-                            <th className="px-3 py-2 text-left font-medium whitespace-nowrap text-muted-foreground">{t('columns.phone')}</th>
-                            <th className="px-3 py-2 text-left font-medium whitespace-nowrap text-muted-foreground">{t('columns.name')}</th>
-                            <th className="px-3 py-2 text-left font-medium whitespace-nowrap text-muted-foreground">{t('columns.email')}</th>
-                            {previewHasCompany && <th className="px-3 py-2 text-left font-medium whitespace-nowrap text-muted-foreground">{t('columns.company')}</th>}
-                            {previewHasTags && <th className="px-3 py-2 text-left font-medium whitespace-nowrap text-muted-foreground">{t('columns.tags')}</th>}
+                            <th className="px-3 py-2 text-start font-medium whitespace-nowrap text-muted-foreground">{t('columns.phone')}</th>
+                            <th className="px-3 py-2 text-start font-medium whitespace-nowrap text-muted-foreground">{t('columns.name')}</th>
+                            <th className="px-3 py-2 text-start font-medium whitespace-nowrap text-muted-foreground">{t('columns.email')}</th>
+                            {previewHasCompany && <th className="px-3 py-2 text-start font-medium whitespace-nowrap text-muted-foreground">{t('columns.company')}</th>}
+                            {previewHasTags && <th className="px-3 py-2 text-start font-medium whitespace-nowrap text-muted-foreground">{t('columns.tags')}</th>}
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-border/70">
@@ -614,7 +618,7 @@ export function ImportModal({
                       <AlertTriangle className="size-4 shrink-0" />
                       {t('resultInvalidPhone', { count: result.invalidPhone })}
                     </div>
-                    <p className="pl-[1.375rem] text-xs text-muted-foreground">{t('invalidPhoneHint')}</p>
+                    <p className="ps-[1.375rem] text-xs text-muted-foreground">{t('invalidPhoneHint')}</p>
                   </div>
                 )}
                 {result.failed > 0 && (
@@ -648,7 +652,7 @@ export function ImportModal({
           )}
         </div>
 
-        <DialogFooter className="m-0 shrink-0 flex-row justify-end rounded-none border-t border-border/50 bg-transparent px-4 py-4 sm:px-6">
+        <SheetFooter className="mt-0 shrink-0 flex-row justify-end border-t border-border/50 px-4 py-4 sm:px-6">
           {step === 1 && (
             <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>{t('cancel')}</Button>
           )}
@@ -669,10 +673,9 @@ export function ImportModal({
               <Button type="button" onClick={() => handleOpenChange(false)}>{tm('done')}</Button>
             </>
           )}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
   );
 }
 
-type ImportFieldTarget = (typeof IMPORT_TARGETS)[number];

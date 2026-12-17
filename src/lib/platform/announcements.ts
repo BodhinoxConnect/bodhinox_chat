@@ -168,9 +168,12 @@ export async function endAnnouncement(admin: PlatformAdmin, id: string, reason: 
   return { changed: rows[0].result.changed === true, announcement: toAnnouncement(rows[0].result.announcement) };
 }
 
-/** Workspaces at 80% or more of a finite limit (armed usage alerts): workspace, limit, used and cap only. */
+/**
+ * Workspaces at 80% or more of a finite limit (armed usage alerts): workspace, limit, used and cap only. A workspace
+ * may choose lower alert levels (v1.3-e); those rows are left out. The query sorts fullest first, so none is missed.
+ */
 export async function nearLimits(limit = 50): Promise<NearLimitRow[]> {
   const rows = await call((db) => db.$queryRaw<{ account_id: string; workspace_name: string; limit_key: string; used: bigint; cap: bigint }[]>`
     SELECT account_id::text AS account_id, workspace_name, limit_key, used, cap FROM crm_platform_near_limits(${limit}::int)`);
-  return rows.map((r) => ({ accountId: r.account_id, workspaceName: r.workspace_name, limitKey: r.limit_key, used: Number(r.used), cap: Number(r.cap) }));
+  return rows.filter((r) => Number(r.used) * 100 >= Number(r.cap) * 80).map((r) => ({ accountId: r.account_id, workspaceName: r.workspace_name, limitKey: r.limit_key, used: Number(r.used), cap: Number(r.cap) }));
 }

@@ -1,6 +1,9 @@
 import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { ContactProfile } from '@/components/contacts/contact-profile';
+import { contactShopStatsEnabled } from '@/lib/contacts/shop-stats-config';
+
+export const dynamic = 'force-dynamic';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -12,7 +15,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
   return (
     <Suspense fallback={null}>
       <div className="slim-scroll min-h-0 min-w-0 flex-1 overflow-y-auto p-4 sm:p-6">
-        <ContactProfile key={id} contactId={id} />
+        <ContactProfile key={id} contactId={id} shopStats={contactShopStatsEnabled()} />
       </div>
     </Suspense>
   );

@@ -6,6 +6,7 @@
  * - Order cohort: verified paid orders, i.e. orders whose paid_at (set only by
  *   settlement after an authoritative fetch, never by staff or a success
  *   page) falls in the range. Later refunds restate that cohort.
+ *   A Shopify or WooCommerce order cancelled in the store is left out (revenue-cohort.ts).
  *   - gross merchandise = sum of subtotal_minor (item amounts before
  *     discounts and refunds; tax-inclusive when the store's prices are);
  *   - discounts, tax and shipping are reported separately;
@@ -22,6 +23,7 @@
  */
 import { Prisma } from '@prisma/client';
 import { minorFromDb } from '@/lib/commerce/money';
+import { countsAsRevenueSql } from '@/lib/commerce/revenue-cohort';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import type { AnalyticsRange } from './range';
 
@@ -89,7 +91,7 @@ export async function commerceStats(tx: TenantTransaction, accountId: string, ra
         o.amount_refunded_minor AS refunded
       FROM orders o
       WHERE o.account_id=${accountId}::uuid AND o.paid_at >= ${from(range)} AND o.paid_at < ${to(range)}
-        AND o.status IN ('paid','partially_shipped','dispatched','fulfilled','cancelled')
+        AND o.status IN ('paid','partially_shipped','dispatched','fulfilled','cancelled') AND ${countsAsRevenueSql}
     )
     SELECT currency, count(*)::int AS orders, sum(subtotal_minor)::bigint AS gross, sum(discount_minor)::bigint AS discounts,
       sum(tax_minor)::bigint AS tax, sum(shipping_minor)::bigint AS shipping, sum(LEAST(refunded, merch))::bigint AS refunds,

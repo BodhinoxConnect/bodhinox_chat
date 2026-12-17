@@ -82,6 +82,16 @@ export type InstagramStatus =
     unifiedAvailable: boolean;
     /** The Unified Login Page workaround configuration is set. */
     unifiedPageAvailable: boolean;
+    /** Comments can be moderated by hand (igp-d); absent while the switch is off. */
+    commentModerationEnabled?: true;
+    /** Each account has automation settings (igp-a); absent while the switch is off. */
+    threadReplySettingsEnabled?: true;
+    /** Each account has its owner's sending limits (igp-b); absent while the switch is off. */
+    ownerLimitsEnabled?: true;
+    /** A comment trigger can keep its public reply for a refused DM (igp-c); absent while the switch is off. */
+    backupPublicReplyEnabled?: true;
+    /** igp-e: comments can be hidden automatically, per account. */
+    commentAutoHideEnabled?: true;
   }
   | { enabled: false; reason: InstagramDisabledReason };
 
@@ -135,6 +145,55 @@ export function instagramEnabled(env: Env = process.env): boolean {
  */
 export function instagramScheduledAutomationsEnabled(env: Env = process.env): boolean {
   return instagramEnabled(env) && env.INSTAGRAM_SCHEDULED_AUTOMATIONS_ENABLED?.trim() === 'true';
+}
+
+/**
+ * igp-d: moderating comments by hand (reply, hide, delete, turn comments off) from Instagram › Comments. Off by
+ * default: the routes answer 503, the Moderate view is hidden and a queued action ends as failed without a Meta call,
+ * until INSTAGRAM_COMMENT_MODERATION_ENABLED=true (and INSTAGRAM_ENABLED).
+ */
+export function instagramCommentModerationEnabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.INSTAGRAM_COMMENT_MODERATION_ENABLED?.trim() === 'true';
+}
+
+/**
+ * igp-a: ignoring replies under comments, per account (instagram_accounts.ignore_thread_replies, on by default). Off by
+ * default: replies under comments start flows, rules and AI drafts like any comment, the username check for the
+ * account's own comments does not run, the settings route answers 503 and its card is hidden, until
+ * INSTAGRAM_IGNORE_THREAD_REPLIES_ENABLED=true (and INSTAGRAM_ENABLED). Set it on web and worker.
+ */
+export function instagramIgnoreThreadRepliesEnabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.INSTAGRAM_IGNORE_THREAD_REPLIES_ENABLED?.trim() === 'true';
+}
+
+/**
+ * igp-b: sending limits an admin sets per account (comment DMs per hour; public replies per hour, per post, and to 1 in
+ * N comments). Off by default: stored limits are ignored (only the app's 700 DMs an hour guard applies), the settings
+ * route refuses them and the card hides them, until INSTAGRAM_OWNER_LIMITS_ENABLED=true (and INSTAGRAM_ENABLED). Set it
+ * on web and worker.
+ */
+export function instagramOwnerLimitsEnabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.INSTAGRAM_OWNER_LIMITS_ENABLED?.trim() === 'true';
+}
+
+/**
+ * igp-c: a comment trigger set to "Only if Instagram refuses the DM" (public_reply_when 'dm_refused') posts one of its
+ * public replies when Meta refuses the private reply. Off by default: no send reports 'refused', the choice is hidden in
+ * the flow builder and a trigger already set to it posts no public reply at all, until
+ * INSTAGRAM_BACKUP_PUBLIC_REPLY_ENABLED=true (and INSTAGRAM_ENABLED). Set it on web and worker.
+ */
+export function instagramBackupPublicReplyEnabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.INSTAGRAM_BACKUP_PUBLIC_REPLY_ENABLED?.trim() === 'true';
+}
+
+/**
+ * igp-e: hiding comments automatically, per account (a link, a blocked word, AI spam; every rule off by default). Off by
+ * default: no comment is checked, a queued automatic hide ends as failed without a Meta call, the settings route refuses
+ * the rules and the card hides them, until INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED=true (with INSTAGRAM_ENABLED and
+ * INSTAGRAM_COMMENT_MODERATION_ENABLED, whose job and Moderate view it uses). Set it on web and worker.
+ */
+export function instagramCommentAutoHideEnabled(env: Env = process.env): boolean {
+  return instagramCommentModerationEnabled(env) && env.INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED?.trim() === 'true';
 }
 
 const CONFIG_ID = /^\d{1,32}$/;
@@ -252,6 +311,11 @@ export function instagramStatus(env: Env = process.env): InstagramStatus {
     shareToStoryEnabled: config.shareToStoryEnabled, pageLoginAvailable: pageLoginConfig(env) !== null,
     instagramLoginAvailable: config.instagramLogin, unifiedAvailable: config.unified !== null,
     unifiedPageAvailable: config.unified?.pageConfigId != null,
+    ...(instagramCommentModerationEnabled(env) ? { commentModerationEnabled: true as const } : {}),
+    ...(instagramIgnoreThreadRepliesEnabled(env) ? { threadReplySettingsEnabled: true as const } : {}),
+    ...(instagramOwnerLimitsEnabled(env) ? { ownerLimitsEnabled: true as const } : {}),
+    ...(instagramBackupPublicReplyEnabled(env) ? { backupPublicReplyEnabled: true as const } : {}),
+    ...(instagramCommentAutoHideEnabled(env) ? { commentAutoHideEnabled: true as const } : {}),
   };
 }
 

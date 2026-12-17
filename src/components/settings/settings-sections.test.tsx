@@ -8,7 +8,8 @@ import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it } from 'vitest';
 
 import { SettingsRail } from './settings-rail';
-import { CHANNEL_SECTIONS, hiddenSections, isRailSection, railSection, resolveSection, SECTION_META, SETTINGS_SECTIONS, visibleSection } from './settings-sections';
+import { CHANNEL_SECTIONS, hiddenSections, isRailSection, railSection, resolveSection, SECTION_META, SETTINGS_SECTIONS, visibleSection,
+  webchatHidden } from './settings-sections';
 import { CHANNELS_SETTINGS_PATH, channelSettingsPath } from '@/lib/channels/routes';
 
 const render = (hidden?: ReadonlySet<(typeof SETTINGS_SECTIONS)[number]>) =>
@@ -133,5 +134,26 @@ describe('redesign sections', () => {
 
   it('sends a hidden invoices or billing details link to Plan & usage', () => {
     for (const s of ['invoices', 'billing-details'] as const) expect(visibleSection(s, new Set([s]))).toBe('plan');
+  });
+});
+
+describe('website chat section (V1.2, WEBCHAT_ENABLED)', () => {
+  it('is a Channels tab reachable at ?tab=webchat, never its own rail entry', () => {
+    expect(SETTINGS_SECTIONS).toContain('webchat');
+    expect(SECTION_META.webchat).toMatchObject({ parent: 'channels', group: 'workspace' });
+    expect(resolveSection('webchat')).toBe('webchat');
+    expect(railSection('webchat')).toBe('channels');
+    expect(render()).not.toContain('Settings.sections.webchat');
+  });
+
+  it('is hidden unless the channel state carries webchat (switch off, or state not loaded)', () => {
+    const today = { channels: {}, enabled: ['whatsapp'], chosen: false };
+    expect(webchatHidden(null)).toBe(true);
+    expect(webchatHidden(undefined)).toBe(true);
+    expect(webchatHidden(today)).toBe(true);
+    expect(webchatHidden({ ...today, webchat: { available: false, unavailableReason: 'plan' } })).toBe(false);
+    expect(webchatHidden({ ...today, webchat: { available: true, unavailableReason: null } })).toBe(false);
+    // An old ?tab=webchat link while hidden opens Settings › Channels.
+    expect(visibleSection(resolveSection('webchat'), new Set(['webchat']))).toBe('channels');
   });
 });

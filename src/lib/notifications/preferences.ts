@@ -2,14 +2,22 @@
  * A member's own notification preferences (notification_preferences), one row
  * per event with in-app, email-digest and browser push switches. Reads and writes run as the
  * signed-in member through the app role; RLS limits writes to their own rows.
- * An event with no stored row uses defaultPreference(event) (push on only for PUSH_DEFAULT_ON_EVENTS).
+ * An event with no stored row uses defaultPreference(event) (push on only for PUSH_DEFAULT_ON_EVENTS,
+ * everything off for ALL_CHATS_NOTIFICATION_EVENTS).
  */
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import {
+  ALL_CHATS_NOTIFICATION_EVENTS,
+  CALL_NOTIFICATION_EVENTS,
   defaultPreference,
   NOTIFICATION_EVENTS,
   type NotificationEvent,
 } from '@/lib/inbox/notify';
+import { callingEnabled } from '@/lib/whatsapp/calling/flag';
+import { failureSummaryEnabled } from '@/lib/automations/failure-summary-flag';
+import { templateApprovalAutosendEnabled } from '@/lib/broadcasts/template-autosend-flag';
+import { tasksOnLeadsEnabled } from '@/lib/tasks/flag';
+import { notifyAllChatsEnabled } from './all-chats';
 
 export interface NotificationPreference {
   event: NotificationEvent;
@@ -32,10 +40,22 @@ export function emailDigestAvailable(): boolean {
   return Boolean(process.env.SMTP_URL && process.env.AUTH_EMAIL_FROM && (process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL));
 }
 
-/** Every event in NOTIFICATION_EVENTS order, stored values over defaults. */
+/** The events a member can set: the calling, "all chats", template approved, failure summary and task ones only while their own switch is on. */
+export function visibleNotificationEvents(env: Record<string, string | undefined> = process.env): readonly NotificationEvent[] {
+  const hidden: readonly string[] = [
+    ...(callingEnabled(env) ? [] : CALL_NOTIFICATION_EVENTS),
+    ...(notifyAllChatsEnabled(env) ? [] : ALL_CHATS_NOTIFICATION_EVENTS),
+    ...(templateApprovalAutosendEnabled(env) ? [] : ['template_approved']),
+    ...(failureSummaryEnabled(env) ? [] : ['automation_summary']),
+    ...(tasksOnLeadsEnabled(env) ? [] : ['task_due']),
+  ];
+  return NOTIFICATION_EVENTS.filter((event) => !hidden.includes(event));
+}
+
+/** Every visible event in NOTIFICATION_EVENTS order, stored values over defaults. */
 export function mergePreferences(stored: StoredPreference[]): NotificationPreference[] {
   const byEvent = new Map(stored.map((row) => [row.event, row]));
-  return NOTIFICATION_EVENTS.map((event) => {
+  return visibleNotificationEvents().map((event) => {
     const row = byEvent.get(event);
     const fallback = defaultPreference(event);
     return {
@@ -54,7 +74,8 @@ export function mergePreferences(stored: StoredPreference[]): NotificationPrefer
  */
 export function parsePreferenceUpdate(body: unknown): PreferenceUpdate[] {
   const list = (body as { preferences?: unknown } | null)?.preferences;
-  if (!Array.isArray(list) || list.length === 0 || list.length > NOTIFICATION_EVENTS.length)
+  const events: readonly string[] = visibleNotificationEvents();
+  if (!Array.isArray(list) || list.length === 0 || list.length > events.length)
     throw new NotificationPreferenceError('Send a list of notification preferences.');
   const seen = new Set<string>();
   return list.map((item) => {
@@ -62,7 +83,7 @@ export function parsePreferenceUpdate(body: unknown): PreferenceUpdate[] {
       throw new NotificationPreferenceError('Each preference must be an object.');
     const { event, in_app, email, push, ...rest } = item as Record<string, unknown>;
     if (Object.keys(rest).length) throw new NotificationPreferenceError('Unknown preference field.');
-    if (typeof event !== 'string' || !(NOTIFICATION_EVENTS as readonly string[]).includes(event))
+    if (typeof event !== 'string' || !events.includes(event))
       throw new NotificationPreferenceError('Unknown notification event.');
     if (seen.has(event)) throw new NotificationPreferenceError('Each event can appear only once.');
     seen.add(event);

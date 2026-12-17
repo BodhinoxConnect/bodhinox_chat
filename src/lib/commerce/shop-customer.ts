@@ -151,13 +151,14 @@ export async function signOut(handle: string, token: unknown): Promise<{ ok: tru
 export interface AccountOrder { id: string; reference: string; status: string; currency: string; totalMinor: number | null; placedAt: string; items: number }
 export interface AccountOrders { orders: AccountOrder[]; page: number; hasNext: boolean }
 
-/** The buyer's own orders in this shop, newest first. */
+/** The buyer's own orders in this shop, newest first (an order of a connected Shopify or WooCommerce store is not this shop's). */
 export async function listOrdersTx(tx: TenantTransaction, customer: Customer, page: number): Promise<AccountOrders> {
   const size = ACCOUNT_ORDERS_PAGE_SIZE;
   const rows = await tx.$queryRaw<{ id: string; status: string; currency: string; total_minor: bigint | null; created_at: Date; items: number }[]>`
     SELECT o.id::text AS id, o.status, o.currency, o.total_minor, o.created_at,
       (SELECT COALESCE(sum(i.quantity), 0)::int FROM order_items i WHERE i.account_id=o.account_id AND i.order_id=o.id) AS items
     FROM orders o WHERE o.account_id=${customer.accountId}::uuid AND o.contact_id=${customer.contactId}::uuid
+      AND o.source NOT IN ('shopify','woocommerce')
     ORDER BY o.created_at DESC, o.id DESC LIMIT ${size + 1} OFFSET ${(page - 1) * size}`;
   return {
     page, hasNext: rows.length > size,
@@ -172,7 +173,8 @@ export async function listOrdersTx(tx: TenantTransaction, customer: Customer, pa
 async function ownsOrder(tx: TenantTransaction, customer: Customer, orderId: unknown): Promise<Date | null> {
   if (!isUuid(orderId)) return null;
   const [row] = await tx.$queryRaw<{ created_at: Date }[]>`SELECT created_at FROM orders
-    WHERE account_id=${customer.accountId}::uuid AND id=${orderId}::uuid AND contact_id=${customer.contactId}::uuid`;
+    WHERE account_id=${customer.accountId}::uuid AND id=${orderId}::uuid AND contact_id=${customer.contactId}::uuid
+      AND source NOT IN ('shopify','woocommerce')`;
   return row?.created_at ?? null;
 }
 

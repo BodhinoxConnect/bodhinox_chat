@@ -9,17 +9,16 @@
 // Apple's way (b7): one large title with Save top right, the shared loading
 // and failed states, 44px tap areas on the word chips.
 
-import { useEffect, useState, type KeyboardEvent } from 'react';
-import { Loader2, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 
 import { useInstagramFlows } from '@/components/instagram/use-instagram-flows';
-import { Badge } from '@/components/ui/badge';
+import { KeywordEditor } from '@/components/settings/consent-keyword-editor';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { InlineError } from '@/components/ui/inline-error';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/ui/page-header';
 import { PageLoading } from '@/components/ui/page-loading';
@@ -42,48 +41,6 @@ const EMPTY: ConsentSettings = {
   opt_out_keywords: [], opt_in_keywords: [], opt_out_reply: null, opt_in_reply: null, opt_out_flow_id: null, opt_in_flow_id: null,
 };
 const NONE = 'none';
-
-function KeywordEditor({ id, label, words, builtIn, disabled, onChange }: {
-  id: string; label: string; words: string[]; builtIn: string[]; disabled: boolean; onChange: (words: string[]) => void;
-}) {
-  const t = useTranslations('Instagram.subscription');
-  const [draft, setDraft] = useState('');
-  const add = () => {
-    const word = draft.trim().replace(/\s+/g, ' ').toLowerCase();
-    if (!word || word.length > STAGE5_LIMITS.consentKeywordChars || words.includes(word)
-      || words.length >= STAGE5_LIMITS.consentKeywords) return;
-    onChange([...words, word]);
-    setDraft('');
-  };
-  const onKey = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === 'Enter' || event.key === ',') { event.preventDefault(); add(); }
-  };
-  return (
-    <div className="space-y-2">
-      <Label htmlFor={id}>{label}</Label>
-      <p className="text-muted-foreground text-xs">{t('builtIn', { words: builtIn.join(', ') })}</p>
-      <div className="flex flex-wrap gap-1.5" aria-live="polite">
-        {words.map((word) => (
-          <Badge key={word} variant="secondary" className="h-auto min-h-6 gap-1 overflow-visible whitespace-normal py-1">
-            {word}
-            {!disabled && (
-              <button type="button" aria-label={`${label}: ${word}`}
-                className="hover:text-foreground relative after:absolute after:-inset-3.5 after:content-['']"
-                onClick={() => onChange(words.filter((w) => w !== word))}>
-                <X className="size-3" aria-hidden />
-              </button>
-            )}
-          </Badge>
-        ))}
-      </div>
-      {!disabled && (
-        <Input id={id} value={draft} maxLength={STAGE5_LIMITS.consentKeywordChars} onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={onKey} onBlur={add} disabled={words.length >= STAGE5_LIMITS.consentKeywords} />
-      )}
-      <p className="text-muted-foreground text-xs">{t('keywordsHelp')}</p>
-    </div>
-  );
-}
 
 export default function InstagramSubscriptionPage() {
   const t = useTranslations('Instagram.subscription');
@@ -185,7 +142,7 @@ export default function InstagramSubscriptionPage() {
               </CardHeader>
               <CardContent className="space-y-5">
                 <KeywordEditor id="opt-out-words" label={t('optOutKeywords')} words={settings.opt_out_keywords}
-                  builtIn={builtIn.opt_out.map((w) => w.toLowerCase())} disabled={!editable}
+                  builtInText={t('builtIn', { words: builtIn.opt_out.map((w) => w.toLowerCase()).join(', ') })} helpText={t('keywordsHelp')} disabled={!editable}
                   onChange={(words) => setSettings((s) => ({ ...s, opt_out_keywords: words }))} />
                 {replyField('opt-out-reply', t('optOutReply'), settings.opt_out_reply,
                   (value) => setSettings((s) => ({ ...s, opt_out_reply: value })))}
@@ -199,7 +156,7 @@ export default function InstagramSubscriptionPage() {
               </CardHeader>
               <CardContent className="space-y-5">
                 <KeywordEditor id="opt-in-words" label={t('optInKeywords')} words={settings.opt_in_keywords}
-                  builtIn={builtIn.opt_in.map((w) => w.toLowerCase())} disabled={!editable}
+                  builtInText={t('builtIn', { words: builtIn.opt_in.map((w) => w.toLowerCase()).join(', ') })} helpText={t('keywordsHelp')} disabled={!editable}
                   onChange={(words) => setSettings((s) => ({ ...s, opt_in_keywords: words }))} />
                 {replyField('opt-in-reply', t('optInReply'), settings.opt_in_reply,
                   (value) => setSettings((s) => ({ ...s, opt_in_reply: value })))}

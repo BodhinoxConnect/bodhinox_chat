@@ -18,6 +18,8 @@ import { labelOfFilter, type InboxFilter, type InboxListQuery } from './inbox-fi
 import { conversationVisibleSql } from './inbox-scope';
 import { loadPhoneMask, maskContactRow, maskedPhoneSearchSql } from './masking-apply';
 import { messageSearchVector } from './message-search';
+import { spamProtectionEnabled, whatsappBlockEnabled } from './spam/config';
+import { webchatEnabled } from '@/lib/webchat/config';
 
 /** Rows per page. */
 export const INBOX_PAGE_SIZE = 50;
@@ -119,6 +121,9 @@ export function folderSql(filter: InboxFilter): Prisma.Sql {
       return Prisma.sql`(c.last_message_at > now() - interval '30 days' AND (SELECT m.status FROM messages m
         WHERE m.account_id = c.account_id AND m.conversation_id = c.id AND m.sender_type IN ('agent','bot')
         ORDER BY m.created_at DESC, m.id DESC LIMIT 1) = 'failed')`;
+    case 'spam':
+      // spamSql picks the chats.
+      return spamProtectionEnabled() ? TRUE : Prisma.sql`FALSE`;
     default:
       return Prisma.sql`FALSE`;
   }
@@ -166,10 +171,18 @@ function sessionSql(query: InboxListQuery): Prisma.Sql {
   return TRUE;
 }
 
+/** spam-a: spam chats are in the Spam view and in no other; null (no condition) while the switch is off. */
+function spamSql(query: InboxListQuery): Prisma.Sql | null {
+  if (!spamProtectionEnabled()) return null;
+  return query.filter === 'spam' ? Prisma.sql`c.spam_at IS NOT NULL` : Prisma.sql`c.spam_at IS NULL`;
+}
+
 /** The inbox itself: this workspace, conversations the member may see, the page's channel. */
 function inboxSql(accountId: string, query: InboxListQuery): Prisma.Sql {
   const parts = [Prisma.sql`c.account_id = ${accountId}::uuid`, Prisma.raw(conversationVisibleSql('c'))];
   if (query.scope !== 'all') parts.push(Prisma.sql`c.channel = ${query.scope}`);
+  const spam = spamSql(query);
+  if (spam) parts.push(spam);
   return and(parts);
 }
 
@@ -210,12 +223,17 @@ export function decodeListCursor(value: string, sort: Sort): Cursor {
 
 const SAFE_COLUMN = /^[a-z_][a-z0-9_]*$/;
 const VIRTUAL = new Set(['last_customer_message_at', 'last_reply_at']);
-let columnCache: { conversation: Prisma.Sql; contact: string[]; tag: string[] } | null = null;
+let columnCache: { conversation: Prisma.Sql; contact: string[]; tag: string[]; spam: boolean } | null = null;
+const SPAM_COLUMNS = new Set(['spam_at', 'spam_reason', 'spam_cleared_at']);
 /** The columns the browser may read (contracts.ts), as the conversations resource returns them. */
 function columns() {
-  if (!columnCache) {
-    const names = getResource('conversations', true).read.filter((name) => !VIRTUAL.has(name) && SAFE_COLUMN.test(name));
+  // spam-a: the spam columns are part of a row only while the switch is on.
+  const spam = spamProtectionEnabled();
+  if (columnCache?.spam !== spam) {
+    const names = getResource('conversations', true).read
+      .filter((name) => !VIRTUAL.has(name) && SAFE_COLUMN.test(name) && (spam || !SPAM_COLUMNS.has(name)));
     columnCache = {
+      spam,
       conversation: Prisma.raw(names.map((name) => `c."${name}"`).join(', ')),
       contact: getResource('contacts', true).read,
       tag: getResource('tags', true).read,
@@ -264,11 +282,13 @@ export interface InboxListCounts {
   /** Conversations of this inbox with an open 24-hour window. */
   activeWindow: number;
   /** The current view per channel (the All view's channel tabs). */
-  channels: { all: number; whatsapp: number; instagram: number };
+  channels: { all: number; whatsapp: number; instagram: number; webchat?: number };
   /** The current view and narrowing, without the window filter: open and closed windows. */
   windows: { active: number; expired: number };
   /** Every conversation the whole query matches (what "Select all" reaches). */
   total: number;
+  /** spam-a: chats in the Spam view; only while the switch is on. */
+  spam?: number;
 }
 
 export interface InboxListPage {
@@ -277,10 +297,13 @@ export interface InboxListPage {
   counts?: InboxListCounts;
   /** Companies of this inbox's contacts, for the company filter (first page only). */
   companies?: string[];
+  /** First page: the optional inbox parts that are switched on (absent when none is). */
+  features?: { spam: boolean; whatsapp_block: boolean };
 }
 
 async function countsFor(tx: TenantTransaction, accountId: string, query: InboxListQuery, maskPhones: boolean): Promise<InboxListCounts> {
-  const inbox = and([inboxSql(accountId, query), snoozeSql({ ...query, filter: 'all' })]);
+  const normal: InboxListQuery = { ...query, filter: 'all' };
+  const inbox = and([inboxSql(accountId, normal), snoozeSql(normal)]);
   const [views] = await tx.$queryRaw<Record<string, number>[]>(Prisma.sql`
     SELECT count(*)::int AS "all",
       count(*) FILTER (WHERE ${folderSql('open')})::int AS "open",
@@ -293,19 +316,27 @@ async function countsFor(tx: TenantTransaction, accountId: string, query: InboxL
       count(*) FILTER (WHERE ${WINDOW_OPEN})::int AS "active_window"
     FROM conversations c WHERE ${inbox}`);
   const narrowing = narrowingSql(query, maskPhones);
+  // Website chat (v1.2-w3): its own count only while WEBCHAT_ENABLED is on (off: the body is unchanged).
+  const withWebchat = webchatEnabled();
   const [view] = await tx.$queryRaw<Record<string, number>[]>(Prisma.sql`
     SELECT count(*)::int AS "all",
       count(*) FILTER (WHERE c.channel = 'whatsapp')::int AS "whatsapp",
       count(*) FILTER (WHERE c.channel = 'instagram')::int AS "instagram",
+      ${withWebchat ? Prisma.sql`count(*) FILTER (WHERE c.channel = 'webchat')::int AS "webchat",` : Prisma.empty}
       count(*) FILTER (WHERE ${narrowing})::int AS "matched",
       count(*) FILTER (WHERE ${narrowing} AND ${WINDOW_OPEN})::int AS "matched_active"
     FROM ${FROM} WHERE ${inboxSql(accountId, query)} AND ${snoozeSql(query)} AND ${folderSql(query.filter)}`);
   const { active_window: activeWindow, ...viewCounts } = views;
   const windows = { active: view.matched_active, expired: view.matched - view.matched_active };
+  const [spam] = spamProtectionEnabled() ? await tx.$queryRaw<{ count: number }[]>(Prisma.sql`
+    SELECT count(*)::int AS count FROM conversations c WHERE ${inboxSql(accountId, { ...query, filter: 'spam' })} AND ${NOT_SNOOZED}`) : [];
   return {
+    ...(spam ? { spam: spam.count } : {}),
     views: viewCounts as InboxListCounts['views'],
     activeWindow,
-    channels: { all: view.all, whatsapp: view.whatsapp, instagram: view.instagram },
+    channels: withWebchat
+      ? { all: view.all, whatsapp: view.whatsapp, instagram: view.instagram, webchat: view.webchat }
+      : { all: view.all, whatsapp: view.whatsapp, instagram: view.instagram },
     windows,
     total: query.session === 'active' ? windows.active : query.session === 'expired' ? windows.expired : view.matched,
   };
@@ -383,6 +414,8 @@ export async function listInboxConversations(
         WHERE ${inboxSql(ctx.accountId, query)} AND btrim(ct.company) <> ''
         ORDER BY 1 LIMIT 200`);
       result.companies = companies.map((row) => row.company);
+      const features = { spam: spamProtectionEnabled(), whatsapp_block: whatsappBlockEnabled() };
+      if (features.spam || features.whatsapp_block) result.features = features;
     }
     return result;
   });
@@ -422,8 +455,9 @@ export async function matchInboxConversations(
   }
   return withTenant(ctx, async (tx) => {
     const maskPhones = await prepare(tx, ctx);
+    const spam = spamSql(query);
     const matches = and([snoozeSql(query), folderSql(query.filter), narrowingSql(query, maskPhones), sessionSql(query),
-      query.scope === 'all' ? TRUE : Prisma.sql`c.channel = ${query.scope}`]);
+      query.scope === 'all' ? TRUE : Prisma.sql`c.channel = ${query.scope}`, ...(spam ? [spam] : [])]);
     const raw = await tx.$queryRaw<(RawRow & { matches: boolean })[]>(Prisma.sql`
       SELECT ${ROW_SELECT()}, (${matches}) AS matches FROM ${FROM}
       WHERE c.account_id = ${ctx.accountId}::uuid AND ${Prisma.raw(conversationVisibleSql('c'))} AND ${pickRows}

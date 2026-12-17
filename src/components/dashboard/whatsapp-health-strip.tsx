@@ -124,7 +124,7 @@ export function HomeStatusLine({ whatsapp, health, failed, onRetry, planName, ca
         </p>
       )}
       {planName && (
-        <p className="flex min-h-9 flex-wrap items-center gap-x-2 sm:ml-auto">
+        <p className="flex min-h-9 flex-wrap items-center gap-x-2 sm:ms-auto">
           <span className="text-muted-foreground">{t('currentPlan')}</span>
           <span className="text-foreground font-semibold">{planName}</span>
           {/* Owners and admins change the plan. */}

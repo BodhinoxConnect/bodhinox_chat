@@ -13,6 +13,7 @@
  * - Responses are code-only and never cached; logs carry no slug, token, code,
  *   phone or name.
  */
+import { requestIpKey } from '@/lib/auth/request-ip';
 import { createHmac, hkdfSync } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { AuthError } from '@/lib/auth/errors';
@@ -50,16 +51,8 @@ export function tooMany(): NextResponse {
   return json({ code: 'too_many' }, 429);
 }
 
-/**
- * Client IP for the per-IP limits: the rightmost x-forwarded-for hop, which
- * Railway's edge appends (the client's own address as the edge saw it).
- * Entries to its left are whatever the client sent and are ignored, so a
- * client cannot pick a fresh identity per request by spoofing the header.
- */
-export function clientIp(request: Request): string {
-  const forwarded = request.headers.get('x-forwarded-for')?.split(',').map((hop) => hop.trim()).filter(Boolean).at(-1);
-  return (forwarded || request.headers.get('x-real-ip')?.trim() || 'unknown').slice(0, 64);
-}
+/** Client IP for the per-IP limits and the hold cap (src/lib/auth/request-ip.ts), or 'unknown'. */
+export const clientIp = (request: Request): string => requestIpKey(request);
 
 const HOLD_CLIENT_INFO = 'booking-hold-client';
 

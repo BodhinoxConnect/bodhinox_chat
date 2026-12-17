@@ -53,10 +53,14 @@ export function navChannels(enabled: readonly Channel[] | null | undefined): Cha
 const under = (pathname: string, href: string) =>
   !href.includes('?') && (pathname === href || pathname.startsWith(`${href}/`));
 
-/** The sections for a workspace's enabled channels, in sidebar order (Settings last). */
-export function buildSections(enabled: readonly Channel[] | null | undefined): Section[] {
+/**
+ * The sections for a workspace's enabled channels, in sidebar order (Settings last). `webchat`
+ * (v1.2-w3, the workspace has a website chat widget): web chats are listed only in the All view, so
+ * Inbox links there even with one channel enabled. `tasks` (v1.3-h, its switch is on): Sales has a Tasks tab.
+ */
+export function buildSections(enabled: readonly Channel[] | null | undefined, opts?: { webchat?: boolean; tasks?: boolean }): Section[] {
   const channels = navChannels(enabled);
-  const both = channels.length > 1;
+  const both = channels.length > 1 || opts?.webchat === true;
   const sections: Section[] = [
     { id: 'home', href: '/dashboard', labelKey: 'home', tabs: [] },
     both
@@ -117,6 +121,7 @@ export function buildSections(enabled: readonly Channel[] | null | undefined): S
       tabs: [
         { href: '/commerce/orders', labelKey: 'orders' },
         { href: '/commerce/payments', labelKey: 'payments' },
+        ...(opts?.tasks ? [{ href: '/tasks', labelKey: 'tasks' }] : []),
       ],
     },
     {

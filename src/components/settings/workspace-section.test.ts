@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import { copyMondayToWeekdays, withName, workspaceErrors } from './workspace-section';
 import { quietHoursError } from './notification-preferences';
-import { auditQuery, categoryFor } from './audit-log/audit-log-table';
-import { categoryOf } from '@/lib/audit/audit-log';
+import { auditQuery, categoryFor, ipIncomplete, isIpText } from './audit-log/audit-log-table';
+import { stateFor } from './integrations-section';
+import { categoryOf, parseAuditQuery } from '@/lib/audit/audit-log';
 
 describe('Workspace section', () => {
   it('copies Monday to Tuesday through Friday, leaving the weekend', () => {
@@ -15,13 +16,13 @@ describe('Workspace section', () => {
   });
 
   it('marks a missing name and a closing time before the opening time', () => {
-    expect(workspaceErrors({ name: ' ', slug: 'acme', default_language: null, timezone: 'UTC', working_hours: { mon: [{ start: '18:00', end: '09:00' }] } }))
+    expect(workspaceErrors({ name: ' ', slug: 'acme', default_language: null, region_format: null, timezone: 'UTC', working_hours: { mon: [{ start: '18:00', end: '09:00' }] } }))
       .toEqual({ name: 'nameRequired', 'mon.0': 'closeAfterOpen' });
-    expect(workspaceErrors({ name: 'A', slug: '', default_language: 'es', timezone: 'UTC', working_hours: { mon: [{ start: '09:00', end: '24:00' }] } })).toEqual({});
+    expect(workspaceErrors({ name: 'A', slug: '', default_language: 'es', region_format: null, timezone: 'UTC', working_hours: { mon: [{ start: '09:00', end: '24:00' }] } })).toEqual({});
   });
 
   it('checks a changed link name only, as the server will', () => {
-    const draft = (slug: string) => ({ name: 'A', slug, default_language: null, timezone: 'UTC', working_hours: {} });
+    const draft = (slug: string) => ({ name: 'A', slug, default_language: null, region_format: null, timezone: 'UTC', working_hours: {} });
     expect(workspaceErrors(draft('acme'), 'acme')).toEqual({});
     expect(workspaceErrors(draft(' New-Shop '), 'acme')).toEqual({});
     expect(workspaceErrors(draft('a'), 'acme')).toEqual({ slug: 'slugInvalid' });
@@ -42,19 +43,33 @@ describe('Notifications section', () => {
 
 describe('Audit log section', () => {
   it('builds the list and export query from the filters', () => {
-    expect(auditQuery({ q: ' team ', category: 'team', actor: '', action: '', from: '', to: '' }, 'c1')).toBe('q=team&category=team&cursor=c1');
-    expect(auditQuery({ q: '', category: '', actor: '', action: '', from: '', to: '' }, null)).toBe('');
+    expect(auditQuery({ q: ' team ', category: 'team', actor: '', action: '', ip: '', from: '', to: '' }, 'c1')).toBe('q=team&category=team&cursor=c1');
+    expect(auditQuery({ q: '', category: '', actor: '', action: '', ip: '', from: '', to: '' }, null)).toBe('');
+  });
+
+  it('sends an IP filter only once the address is complete', () => {
+    const query = (ip: string) => auditQuery({ q: '', category: '', actor: '', action: '', ip, from: '', to: '' }, null);
+    for (const ok of ['203.0.113.9', '2001:db8::1', '2001:DB8::1', '::1']) expect(isIpText(ok), ok).toBe(true);
+    for (const bad of ['', '203', '203.0.113', '203.0.113.', '203.0.113.256', '203.0.113.09', '2001:', '2001:db8', '203.0.113.0/24', 'a::b::c', '::1]/x['])
+      expect(isIpText(bad), bad).toBe(false);
+    expect(query(' 203.0.113.9 ')).toBe('ip=203.0.113.9');
+    expect(query('203.0.11')).toBe('');
+    // Text that filters nothing is marked, and Export waits for it; an empty field does not.
+    for (const partial of ['203.0.11', '2001:db8', 'x']) expect(ipIncomplete(partial), partial).toBe(true);
+    for (const fine of ['', '  ', '203.0.113.9 ', '::1']) expect(ipIncomplete(fine), fine).toBe(false);
+    // Whatever the page sends, the server accepts.
+    for (const ip of ['203.0.113.9', '2001:DB8::1', '::ffff:203.0.113.9']) expect(() => parseAuditQuery(new URLSearchParams(query(ip)))).not.toThrow();
   });
 
   it('labels rows with the same categories the server filters by', () => {
-    for (const action of ['team.created', 'whatsapp_number.disconnected', 'settings.billing', 'auth.google_linked', 'integrations.zoom_connect', 'settings.workspace', 'workspace.slug_changed', 'contacts.export'])
+    for (const action of ['team.created', 'whatsapp_number.disconnected', 'webchat.widget_created', 'settings.billing', 'auth.google_linked', 'integrations.zoom_connect', 'settings.workspace', 'workspace.slug_changed', 'contacts.export'])
       expect(categoryFor(action) || null, action).toBe(categoryOf(action));
   });
 });
 
 describe('Integrations section', () => {
   it('makes the link name follow a typed workspace name until the link field is edited', () => {
-    const base = { name: 'b', slug: 'old-link', default_language: null, timezone: 'UTC', working_hours: {} };
+    const base = { name: 'b', slug: 'old-link', default_language: null, region_format: null, timezone: 'UTC', working_hours: {} };
     expect(withName(base, 'Bodhinox Tech', false)).toMatchObject({ name: 'Bodhinox Tech', slug: 'bodhinox-tech' });
     expect(withName(base, 'Bodhinox Tech', true)).toMatchObject({ name: 'Bodhinox Tech', slug: 'old-link' });
     expect(withName(base, '  ', false).slug).toBe('old-link');

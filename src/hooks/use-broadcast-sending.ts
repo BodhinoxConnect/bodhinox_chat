@@ -26,6 +26,8 @@ interface BroadcastPayload {
   clientRequestId?: string;
   /** Quiet hours (workspace time zone); null or omitted sends any time. */
   sendWindow?: { start: number; end: number } | null;
+  /** Tag contacts whose message fails (v1.3-p). */
+  failedTag?: { tagId: string; onlyNotOnWhatsapp?: boolean } | null;
 }
 
 export function useBroadcastSending() {
@@ -45,6 +47,8 @@ export function useBroadcastSending() {
         ...(payload.whatsappConfigId ? { whatsappConfigId: payload.whatsappConfigId } : {}),
         ...(payload.clientRequestId ? { clientRequestId: payload.clientRequestId } : {}),
         ...(payload.sendWindow ? { sendWindow: payload.sendWindow } : {}),
+        ...(payload.failedTag ? { failedTag: payload.failedTag } : {}),
+        ...(payload.template.status === 'PENDING' ? { whenApproved: true } : {}),
       });
       return id;
     } finally {

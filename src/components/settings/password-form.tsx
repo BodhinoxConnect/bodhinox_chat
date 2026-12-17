@@ -13,6 +13,7 @@ import { PasswordRequirements } from '@/components/auth/password-requirements';
 import { MIN_PASSWORD_LENGTH, meetsPasswordRequirements } from '@/lib/auth/password-policy';
 import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
+import { EmailCodeButton } from './email-code-button';
 import { SettingsGroup, SettingsRow } from './settings-row';
 import { useMfaState } from './privacy/step-up';
 
@@ -140,6 +141,7 @@ export function PasswordForm() {
         {mfa?.enabled ? (
           <SettingsRow label={t('twoStepCode')} hint={t('twoStepCodeHint')} htmlFor="password-mfa">
             <Input id="password-mfa" value={mfaCode} onChange={event => setMfaCode(event.target.value)} autoComplete="one-time-code" disabled={saving} />
+            <EmailCodeButton />
           </SettingsRow>
         ) : null}
         <SettingsRow label={t('newPassword')} htmlFor="new-password" hint={<PasswordRequirements id="password-requirements" />}>

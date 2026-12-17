@@ -30,6 +30,8 @@ import { addTag, removeTag } from '@/lib/actions/tags'
 import { assignConversations, resolveAssignee } from '@/lib/actions/assign'
 import { createDeal, dealThatStartedRun, moveDealStage } from '@/lib/actions/deals'
 import { noticeAudience, notifyTeam } from '@/lib/actions/notify'
+import { automatedConsentRefusal } from '@/lib/contacts/send-suppression'
+import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error'
 import { sendOnChannel as sendCustomerMessage, sendTemplateOnce, templateConsentRefusal } from '@/lib/actions/send'
 import { ApiCallOutcomeUnknown, callApiOnce, type ApiCallOutcome } from '@/lib/actions/webhook'
 import { buildApiRequest, type RequestValues } from '@/lib/flows/api-request'
@@ -48,6 +50,7 @@ import type { FlowSend } from '@/lib/flows/channel-send'
 import { NOTIFY_TEXT_MAX, WEBHOOK_MAPPINGS_MAX, WEBHOOK_METHODS, automationChannel, webhookHeaderProblem } from './validate'
 import { isEventTriggerType } from '@/lib/events/types'
 import { eventFiltersMatch } from '@/lib/events/trigger-filters'
+import { isWebchat } from '@/lib/webchat/channel-guard'
 
 /** notify_team step config (Phase 12). */
 interface NotifyTeamStepConfig {
@@ -104,9 +107,12 @@ export interface DispatchInput {
   context?: AutomationContext
 }
 
+/** A conversation row's channel: an automation channel, or a website chat (v1.2-w2), which runs none. */
+type ConversationChannel = Channel | 'webchat'
+
 /** The conversation's channel from its row; a pre-Phase 11 row (null) is WhatsApp. */
-const rowChannel = (row: { channel?: string | null } | null | undefined): Channel =>
-  row?.channel === 'instagram' ? 'instagram' : 'whatsapp'
+const rowChannel = (row: { channel?: string | null } | null | undefined): ConversationChannel =>
+  row?.channel === 'instagram' ? 'instagram' : isWebchat(row?.channel) ? 'webchat' : 'whatsapp'
 
 /** Explicit persisted CTA: run this active definition, independent of its entry trigger. */
 export async function runAutomationById(input: {
@@ -129,6 +135,7 @@ export async function runAutomationById(input: {
   if (!automation || automation.account_id !== input.accountId || !automation.is_active) return { outcome: 'unavailable' }
   // An automation runs only on its own channel's conversations.
   const channel = rowChannel(conversation.data as { channel?: string | null })
+  if (channel === 'webchat') return { outcome: 'unavailable' }
   if (automationChannel(automation) !== channel) return { outcome: 'unavailable' }
   const started = await executeAutomation(automation, { ...input, channel, triggerType: automation.trigger_type,
   })
@@ -672,6 +679,14 @@ const MESSAGING_STEPS: ReadonlySet<string> = new Set(['send_message', 'send_butt
 
 /** Logged on the step and the run when a sequence reaches a customer message after the window closed. */
 export const WINDOW_CLOSED = 'window_closed'
+/** Logged the same way when the contact opted out of every automated message (v1.1-i). */
+export const OPTED_OUT = 'contact_opted_out'
+
+/** Whether a WhatsApp rule's customer message is refused by the workspace's opt-out strength (no query while the switch is off). */
+async function consentStopsStep(step: AutomationStep, args: ExecuteArgs): Promise<boolean> {
+  if (!args.contactId || automationChannel(args.automation) !== 'whatsapp' || !MESSAGING_STEPS.has(step.step_type)) return false
+  return Boolean(await automatedConsentRefusal(args.automation.account_id, { contactId: args.contactId }, 'automated'))
+}
 
 /**
  * Whether an Instagram automation's customer message can no longer go out: the
@@ -804,9 +819,9 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
           break
         }
         if (branchOutcome === 'dropped') {
-          // The branch's own message found the window closed: nothing after it runs either.
+          // The branch's own message found the window closed (or, on WhatsApp, an opted-out contact): nothing after it runs either.
           status = 'partial'
-          errorMessage = WINDOW_CLOSED
+          errorMessage = automationChannel(args.automation) === 'whatsapp' ? OPTED_OUT : WINDOW_CLOSED
           dropped = true
           break
         }
@@ -819,6 +834,15 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
         results.push({ step_id: step.id, step_type: step.step_type, status: 'skipped', detail: WINDOW_CLOSED })
         status = 'partial'
         errorMessage = WINDOW_CLOSED
+        dropped = true
+        break
+      }
+
+      // v1.1-i: refused before the send, so the rule stops quietly: no intent, no failure alert.
+      if (await consentStopsStep(step, args)) {
+        results.push({ step_id: step.id, step_type: step.step_type, status: 'skipped', detail: OPTED_OUT })
+        status = 'partial'
+        errorMessage = OPTED_OUT
         dropped = true
         break
       }
@@ -841,6 +865,14 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
         detail,
       })
     } catch (err) {
+      // A STOP between the check above and the send: the sender refused it before Meta was called.
+      if (isConsentSuppressed(err)) {
+        results.push({ step_id: step.id, step_type: step.step_type, status: 'skipped', detail: OPTED_OUT })
+        status = 'partial'
+        errorMessage = OPTED_OUT
+        dropped = true
+        break
+      }
       const msg = err instanceof Error ? err.message : String(err)
       results.push({
         step_id: step.id,

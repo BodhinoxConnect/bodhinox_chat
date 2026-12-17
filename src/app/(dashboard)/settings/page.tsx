@@ -24,6 +24,8 @@ import { AuditLogTable } from '@/components/settings/audit-log/audit-log-table';
 import { WorkspaceSection } from '@/components/settings/workspace-section';
 import { ChannelsSection } from '@/components/settings/channels-section';
 import { IntegrationsSection } from '@/components/settings/integrations-section';
+import { WhatsAppPayCard } from '@/components/settings/whatsapp-pay-card';
+import { whatsappPayUiEnabled } from '@/lib/payments/whatsapp-pay/enabled';
 import { SettingsDraftProvider, SettingsSaveBar, useUnsavedSections } from '@/components/settings/settings-draft';
 import { ApiKeysSettings } from '@/components/settings/api-keys-settings';
 import { WebhooksSettings } from '@/components/settings/webhooks-settings';
@@ -50,6 +52,7 @@ import {
   resolveSection,
   SECTION_META,
   visibleSection,
+  webchatHidden,
   type SettingsSection,
 } from '@/components/settings/settings-sections';
 
@@ -118,6 +121,7 @@ function SettingsPageInner() {
   // Until the channel state loads nothing is hidden.
   const { data: channels, refresh: refreshChannels } = useWorkspaceChannels();
   // The audit log is for admins and owners only (the API refuses everyone else).
+  const webchatState = channels?.webchat;
   const hidden = useMemo(() => {
     const set = new Set(hiddenSections(channels?.enabled ?? null));
     if (!canManageMembers) {
@@ -126,8 +130,11 @@ function SettingsPageInner() {
       set.add('invoices');
       set.add('billing-details');
     }
+    // Website chat (WEBCHAT_ENABLED): shown only when the channel state carries it, so it stays
+    // hidden while the switch is off and while the state is unknown (fail closed).
+    if (webchatHidden({ webchat: webchatState })) set.add('webchat');
     return set as ReadonlySet<SettingsSection>;
-  }, [channels?.enabled, canManageMembers]);
+  }, [channels?.enabled, webchatState, canManageMembers]);
   const section = visibleSection(resolveSection(rawTab), hidden);
   // Sections that moved out of Settings (Templates, Fields & tags) open their own page; an old
   // ?tab=custom-fields link opens Contacts › Custom fields.
@@ -227,6 +234,7 @@ function SettingsPageInner() {
     workspace: <WorkspaceSection key={accountId} />,
     whatsapp: <ChannelsSection active="whatsapp" />,
     instagram: <ChannelsSection active="instagram" />,
+    webchat: <ChannelsSection active="webchat" />,
     // Campaigns > Templates is the one templates screen (next.config.ts redirects ?tab=templates).
     templates: null,
     'quick-replies': <QuickRepliesManager />,
@@ -260,6 +268,7 @@ function SettingsPageInner() {
       <div data-support-area="settings.payments" key={accountId}>
         <SettingsPanelHead title={t('sections.payments')} description={t('paymentsDescription')} />
         <PaymentsCard />
+        {whatsappPayUiEnabled() && <div id="integration-whatsapp-pay" className="mt-10 scroll-mt-4"><WhatsAppPayCard /></div>}
       </div>
     ),
     connections: <IntegrationsSection focus="connections" onOpenApi={openWebhooks} onOpenSection={select} />,
@@ -314,7 +323,7 @@ function SettingsPageInner() {
       </PageHeader>
 
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[224px_minmax(0,1fr)] lg:items-start lg:gap-8 xl:grid-cols-[232px_minmax(0,1fr)]">
-        <div className="min-w-0 lg:self-stretch lg:border-r lg:border-border lg:pr-3">
+        <div className="min-w-0 lg:self-stretch lg:border-e lg:border-border lg:pe-3">
           <SettingsRail active={extra ?? railSection(section)} onSelect={select} hints={hints}
             extraItems={extraItems} onSelectExtra={(id) => select(id === REVIEW_SECTION ? REVIEW_SECTION : AI_SECTION)}
             hidden={hidden} unsaved={unsaved} />

@@ -4,6 +4,8 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates openssl && rm -rf /var/lib/apt/lists/*
 COPY package.json package-lock.json prisma.config.ts ./
 COPY prisma ./prisma
+# prisma.config.ts imports this file, and prisma generate runs before the rest of src is copied.
+COPY src/lib/runtime/app-env.ts ./src/lib/runtime/app-env.ts
 RUN npm ci && npm exec prisma generate
 
 FROM dependencies AS builder
@@ -16,13 +18,53 @@ ARG NEXT_PUBLIC_META_EMBEDDED_SIGNUP_CONFIG_ID
 # "true" also offers WhatsApp Business app numbers (coexistence) in the popup; the server
 # switch WHATSAPP_COEXISTENCE_ENABLED must be "true" too. Unset: off, as before.
 ARG NEXT_PUBLIC_WHATSAPP_COEXISTENCE_ENABLED
+# "true" shows WhatsApp Pay ("Pay in chat" and its settings); the server switch
+# WHATSAPP_PAY_ENABLED must be "true" too. Unset: off, as before.
+ARG NEXT_PUBLIC_WHATSAPP_PAY_ENABLED
+# "true" offers Shopify and WooCommerce in the order triggers of rules and flows; the server switch
+# EXTERNAL_ORDERS_ENABLED must be "true" too (web and worker). Unset: off, as before.
+ARG NEXT_PUBLIC_EXTERNAL_ORDERS_ENABLED
+# "true" shows the per-number WhatsApp calls switch in Settings; the server switch
+# WHATSAPP_CALLING_ENABLED must be "true" too (web and worker). Unset: off, as before.
+ARG NEXT_PUBLIC_WHATSAPP_CALLING_ENABLED
+# "true" (with the line above) shows the Call button and call permissions; the server switch
+# WHATSAPP_CALLING_OUTBOUND_ENABLED must be "true" too (web and worker). Unset: off, as before.
+ARG NEXT_PUBLIC_WHATSAPP_CALLING_OUTBOUND_ENABLED
+# "true" shows call recording (settings, the Recording dot, the player); the server switch
+# WHATSAPP_CALL_RECORDING_ENABLED must be "true" too (web and worker). Unset: off, as before.
+ARG NEXT_PUBLIC_WHATSAPP_CALL_RECORDING_ENABLED
+# "true" (with calling) shows Add teammate, join and hand over on live calls; the server switch
+# WHATSAPP_CALL_BRIDGE_ENABLED must be "true" too, with WHATSAPP_CALL_TURN_URLS and _SECRET (web). Unset: off.
+ARG NEXT_PUBLIC_WHATSAPP_CALL_BRIDGE_ENABLED
 # "true" lets the browser post render errors to /api/ops/client-error (the server switch
 # ERROR_TRACKING_ENABLED must be "true" too, with ERROR_TRACKING_DSN). Unset: the browser sends nothing, as before.
 ARG NEXT_PUBLIC_ERROR_TRACKING_ENABLED
+# "true" shows incoming webhook links in Settings > Integrations; the server switch
+# INCOMING_HOOKS_ENABLED must be "true" too (web and worker). Unset: off, as before.
+ARG NEXT_PUBLIC_INCOMING_HOOKS_ENABLED
+# "true" shows tracked chat links and QR codes in Settings, the inbox and segments; the server switch
+# CHAT_SOURCE_TRACKING_ENABLED must be "true" too (web and worker). Unset: off, as before.
+ARG NEXT_PUBLIC_CHAT_SOURCE_TRACKING_ENABLED
+# "true" lets a campaign be set up on a template still in review (it sends once Meta approves it); the server switch
+# TEMPLATE_APPROVAL_AUTOSEND_ENABLED must be "true" too (web and worker). Unset: off, as before.
+ARG NEXT_PUBLIC_TEMPLATE_APPROVAL_AUTOSEND_ENABLED
+# "true" shows the delivery time limit on templates; the server switch
+# TEMPLATE_TTL_ENABLED must be "true" too (web and worker). Unset: off, as before.
+ARG NEXT_PUBLIC_TEMPLATE_TTL_ENABLED
+# "true" shows the tag for failed campaign contacts and the combined campaign report; the server switch
+# CAMPAIGN_FAILURE_TAG_ENABLED must be "true" too (web and worker). Unset: off, as before.
+ARG NEXT_PUBLIC_CAMPAIGN_FAILURE_TAG_ENABLED
+# "true" shows "Approve new devices" and members' sessions in Settings > Login & security; the server switch
+# LOGIN_DEVICE_ALERTS_ENABLED must be "true" too (web and worker). Unset: off, as before.
+ARG NEXT_PUBLIC_LOGIN_DEVICE_ALERTS_ENABLED
+# "true" shows two-step login for the team in Settings > Login & security, the reminder to set it up and the reset button
+# in the console; the server switch MFA_TEAM_ENFORCEMENT_ENABLED must be "true" too. Unset: off, as before.
+ARG NEXT_PUBLIC_MFA_TEAM_ENFORCEMENT_ENABLED
 # The deployed commit, shown on Khaga Support page notes (next.config.ts env NEXT_PUBLIC_BUILD_SHA).
 ARG RAILWAY_GIT_COMMIT_SHA
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN npm run build
+# The type check inside next build needs more than 3 GB of heap. Same limit as CI; build step only.
+RUN NODE_OPTIONS=--max-old-space-size=6144 npm run build
 
 FROM node:24-bookworm-slim AS runtime
 WORKDIR /app

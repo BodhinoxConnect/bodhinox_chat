@@ -22,7 +22,7 @@ const accountA = randomUUID(), accountB = randomUUID();
 const adminA = randomUUID(), agentA = randomUUID(), agent2A = randomUUID(), viewerA = randomUUID(), removedA = randomUUID();
 const ownerB = randomUUID();
 const users = [adminA, agentA, agent2A, viewerA, removedA, ownerB];
-type Actor = Required<TenantContext>;
+type Actor = Required<Omit<TenantContext, 'clientIp'>>;
 const asAdmin: Actor = { accountId: accountA, userId: adminA, role: 'admin' };
 const asAgent: Actor = { accountId: accountA, userId: agentA, role: 'agent' };
 const asAgent2: Actor = { accountId: accountA, userId: agent2A, role: 'agent' };

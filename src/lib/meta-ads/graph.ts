@@ -10,6 +10,7 @@
 // call goes through leaseFetch, which enforces the job lease inside a job and
 // is a plain fetch elsewhere. Every id placed in a path is checked first.
 import { leaseFetch } from '@/lib/jobs/lease';
+import { assertStagingWriteAllowed } from '@/lib/runtime/staging-guard';
 import {
 
   MetaApiError,
@@ -73,6 +74,21 @@ export function isMetaTokenInvalid(error: unknown): boolean {
   return error instanceof MetaApiError && (error.code === 190 || error.httpStatus === 401);
 }
 
+/**
+ * Meta refused a direct message because of the person (they do not accept it or cannot be reached), not because of us.
+ * An allowlist from the "Common Error Codes" page of Meta's Messenger Platform docs: any other code is not a refusal.
+ * Extend this list when real Instagram codes are captured.
+ */
+export function isMetaDmRefusal(error: unknown): boolean {
+  if (!(error instanceof MetaApiError) || error.httpStatus < 400 || error.httpStatus >= 500) return false;
+  if (isMetaThrottle(error) || isMetaTokenInvalid(error)) return false;
+  const { code, subcode } = error;
+  return code === 551
+    || (code === 200 && subcode === 1545041)
+    || (code === 10 && subcode === 2018108)
+    || code === 10903; // (unconfirmed) for Instagram: "This user can't reply to this activity"
+}
+
 type Params = Record<string, string | number | undefined>;
 
 function url(path: string, params: Params = {}): string {
@@ -84,6 +100,9 @@ function url(path: string, params: Params = {}): string {
 
 async function request<T>(method: 'GET' | 'POST' | 'DELETE', path: string, token: string,
   options: { params?: Params; json?: unknown; form?: Record<string, string> } = {}): Promise<T> {
+  // Staging (v1.1-a): no ad, campaign, audience or conversion write reaches Meta. The Page webhook
+  // subscription is allowed so lead webhooks can still be connected.
+  if (method !== 'GET' && !path.endsWith('/subscribed_apps')) assertStagingWriteAllowed('Meta Ads');
   const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
   let body: string | undefined;
   if (options.json !== undefined) {
@@ -1023,6 +1042,7 @@ const VIDEO_TIMEOUT_MS = 120_000;
 
 /** Uploads a video file to the ad account's library (one request; files are capped well below Meta's limit). */
 export async function uploadAdVideo(adAccountId: string, token: string, bytes: Uint8Array, fileName: string): Promise<{ id: string }> {
+  assertStagingWriteAllowed('Meta Ads');
   const form = new FormData();
   form.set('name', fileName.slice(0, 100));
   form.set('source', new Blob([bytes as BlobPart]), fileName.slice(0, 100) || 'video.mp4');

@@ -65,7 +65,7 @@ export function LeadScoreCell({ entry }: { entry: LeadScoreEntry | undefined }) 
   const intent = t.has(`intents.${entry.intent}`) ? t(`intents.${entry.intent}`) : entry.intent;
   if (entry.route_to_staff)
     return (
-      <span className="text-destructive ml-2 inline-flex align-middle" title={t('routeToStaff')} aria-label={t('routeToStaff')}>
+      <span className="text-destructive ms-2 inline-flex align-middle" title={t('routeToStaff')} aria-label={t('routeToStaff')}>
         <ShieldAlert className="size-3.5" aria-hidden />
       </span>
     );
@@ -75,7 +75,7 @@ export function LeadScoreCell({ entry }: { entry: LeadScoreEntry | undefined }) 
   return (
     <span
       data-lead-temperature={leadTemperature(entry.lead_score)}
-      className={cn('ml-2 inline-flex items-center gap-0.5 rounded-full py-0.5 pr-1.5 pl-1 align-middle text-xs font-semibold ring-1', temp.chip)}
+      className={cn('ms-2 inline-flex items-center gap-0.5 rounded-full py-0.5 pe-1.5 ps-1 align-middle text-xs font-semibold ring-1', temp.chip)}
       title={t('leadScoreTitle', { score: entry.lead_score, intent })}
       aria-label={t('leadScoreTitle', { score: entry.lead_score, intent })}
     >

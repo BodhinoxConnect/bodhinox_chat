@@ -36,6 +36,17 @@ describe('parseInboxFilters', () => {
     expect(parseInboxFilters({ channel: 'instagram', numberId: TAG2 })).toMatchObject({ channel: 'instagram', numberId: null });
   });
 
+  it('keeps a website chat view (v1.2-w3), without a number, and offers it only in the All view', () => {
+    const view = parseInboxFilters({ filter: 'open', channel: 'webchat', numberId: TAG2, instagramAccountId: TAG });
+    expect(view).toEqual({ ...DEFAULT_INBOX_FILTERS, filter: 'open', channel: 'webchat' });
+    expect(parseInboxFilters(view)).toEqual(view);
+    expect(savedViewChannel('all', 'webchat', null)).toBe('webchat');
+    const saved = [{ id: TAG, name: 'Site', filters: view }];
+    expect(viewsForScope(saved, 'all')).toHaveLength(1);
+    expect(viewsForScope(saved, 'whatsapp')).toEqual([]);
+    expect(viewsForScope(saved, 'instagram')).toEqual([]);
+  });
+
   it('falls back to defaults for junk input', () => {
     expect(parseInboxFilters(null)).toEqual(DEFAULT_INBOX_FILTERS);
     expect(parseInboxFilters([1, 2])).toEqual(DEFAULT_INBOX_FILTERS);

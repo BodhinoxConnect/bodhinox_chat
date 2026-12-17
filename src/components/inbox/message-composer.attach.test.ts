@@ -24,3 +24,10 @@ describe('assistResetOnSwitch', () => {
     expect(assistResetOnSwitch('conv-a', 'conv-a')).toBeNull();
   });
 });
+
+describe('attachMenuItems on a website chat (v1.2-w3)', () => {
+  it('offers photos and PDFs only', () => {
+    expect(attachMenuItems(false, true)).toEqual(['photo', 'document']);
+    expect(attachMenuItems(true, true)).toEqual(['photo', 'document']);
+  });
+});

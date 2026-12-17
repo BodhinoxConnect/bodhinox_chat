@@ -12,15 +12,17 @@
 //      cancels its still-pending outbound webhook deliveries that name the contact's id;
 //   4. in one transaction: blanks campaign parameters and errors, flow run variables,
 //      automation step logs and pending-step context; tombstones ad leads; deletes
-//      unanswered AI questions, WhatsApp form sessions and answers and its notifications;
+//      unanswered AI questions, tasks on its chats, WhatsApp form sessions and answers and its notifications;
 //      deletes the contact (conversations, messages, notes, tags, identities cascade);
-//      deletes the realtime outbox copies of those rows; writes an audit row (counts only).
+//      deletes the realtime outbox copies of those rows; writes an audit row (counts only);
+//   5. expires the workspace's message log exports (best effort).
 // Orders, payments, payment links, appointments and coupon redemptions are kept as
 // business and tax records with contact_id cleared. Each step is idempotent, so a
 // retried job repeats safely; a contact already gone makes the job a no-op.
 
 import { Prisma } from '@prisma/client';
 
+import { MESSAGE_LOG_KIND } from '@/lib/analytics/report-kinds';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { removeMedia, storageConfigured } from '@/lib/storage/server';
@@ -73,6 +75,20 @@ export type ErasureCounts = Record<string, number>;
 export const wholeTokenPattern = (value: string): string =>
   `(^|[^0-9A-Za-z])${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^0-9A-Za-z])`;
 
+/**
+ * v1.3-n: a message log export can name the contact and cannot be searched, so all the workspace's built (or being
+ * built) ones expire now: a download is refused at once and the hourly report sweep deletes the files. Best effort:
+ * never fails the erasure; a missed one still ends at its own 7 days.
+ */
+async function expireMessageLogExports(accountId: string): Promise<void> {
+  try {
+    await withTenant({ accountId, role: 'owner' }, (tx) => tx.$executeRaw`UPDATE report_runs SET expires_at=now()
+      WHERE account_id=${accountId}::uuid AND kind=${MESSAGE_LOG_KIND} AND status IN ('ready','running') AND expires_at > now()`, getWorkerPrisma());
+  } catch (error) {
+    console.error('[contact-erasure] message log exports not expired', error instanceof Error ? error.name : 'unknown');
+  }
+}
+
 /** The contact.erase job. Returns what was removed (counts only), or null when the contact is already gone. */
 export async function runContactErasure(accountId: string, payload: Record<string, unknown>, jobId?: string): Promise<ErasureCounts | null> {
   const contactId = payload.contactId;
@@ -96,7 +112,11 @@ export async function runContactErasure(accountId: string, payload: Record<strin
       SELECT n AS phone_number_id FROM crm_erasure_phone_number_ids() n`;
     return { contact: contact[0], media: media.map((r) => r.media_url), phoneNumberIds: numbers.map((r) => r.phone_number_id) };
   }, worker);
-  if (!found) return null;
+  if (!found) {
+    // A retry after the erasure committed: the step after it may not have run.
+    await expireMessageLogExports(accountId);
+    return null;
+  }
 
   // 1. Media files. Library items are kept (they belong to the workspace, not the customer).
   const refs = found.media.map(parseMediaUrl).filter((r): r is { bucket: string; key: string } => !!r && isErasableInboundMedia(accountId, r));
@@ -152,12 +172,26 @@ export async function runContactErasure(accountId: string, payload: Record<strin
     c.automationSteps = await tx.$executeRaw`UPDATE automation_pending_executions SET context='{}'::jsonb WHERE ${where}`;
     c.adLeads = await tx.$executeRaw`UPDATE meta_leads SET status='erased', field_data='[]'::jsonb, contact_id=NULL, ad_name=NULL,
       campaign_name=NULL, lead_created_at=NULL, fetched_at=NULL, fetch_error_code=NULL WHERE ${where}`;
+    // Mapped values of an incoming webhook post whose send still waits for review (v1.2-d).
+    c.incomingHookFields = await tx.$executeRaw`UPDATE incoming_hook_receipts SET fields=NULL WHERE ${where} AND fields IS NOT NULL`;
+    // v1.3-h: tasks about the contact, their chats or their deals go (staff-written titles and notes can name them).
+    // An appointment's task stays with the appointment, without its note.
+    c.tasks = await tx.$executeRaw`DELETE FROM tasks WHERE account_id=${accountId}::uuid AND (
+      conversation_id = ANY(${conversations.map((r) => r.id)}::uuid[])
+      OR (appointment_id IS NULL AND (contact_id=${contactId}::uuid
+        OR deal_id IN (SELECT id FROM deals WHERE ${where}))))`;
+    c.taskNotes = await tx.$executeRaw`UPDATE tasks SET note=NULL WHERE ${where} AND note IS NOT NULL`;
+    // v1.3-o: failed webhook payloads are encrypted and cannot be searched for one contact, so the workspace's all go.
+    c.webhookFailedPayloads = await tx.$executeRaw`DELETE FROM webhook_failed_payloads WHERE account_id=${accountId}::uuid`;
     c.aiQuestions = await tx.$executeRaw`DELETE FROM ai_unanswered_questions WHERE ${where}`;
     c.formAnswers = await tx.$executeRaw`DELETE FROM whatsapp_form_responses WHERE ${where}`;
     c.formSessions = await tx.$executeRaw`DELETE FROM whatsapp_form_sessions WHERE ${where}`;
     c.notifications = await tx.$executeRaw`DELETE FROM notifications WHERE ${where}`;
     // The contact's event-feed records (ids and amounts, but they name the contact).
     c.domainEvents = await tx.$executeRaw`DELETE FROM domain_events WHERE ${where}`;
+    // Consent history is append-only (no role may delete it): counted here, removed by the contact's FK cascade below.
+    const [{ n: consentEvents }] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM contact_consent_events WHERE ${where}`;
+    c.consentEvents = consentEvents;
     c.contacts = await tx.$executeRaw`DELETE FROM contacts WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid`;
     // Realtime copies of the contact, its conversations and messages, including the delete events just written.
     const refs = [contactId, ...conversations.map((r) => r.id)];
@@ -169,5 +203,6 @@ export async function runContactErasure(accountId: string, payload: Record<strin
       VALUES(${accountId}::uuid,${requestedBy}::uuid,'contact.erased',${contactId},${JSON.stringify(c)}::jsonb)`;
     return c;
   }, worker);
+  await expireMessageLogExports(accountId);
   return counts;
 }

@@ -20,6 +20,8 @@ import { authFetch } from '@/lib/auth/client';
 import { createClient } from '@/lib/data/client';
 import { fetchLists, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
 import type { AudienceCondition } from '@/lib/audience/filter';
+import type { RfmOverview } from '@/lib/commerce/rfm';
+import type { RfmGroup } from '@/lib/commerce/rfm-groups';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { useCan } from '@/hooks/use-can';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
@@ -29,6 +31,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { PageLoading } from '@/components/ui/page-loading';
 import { downloadContactsCsv, useCustomFields } from './contacts-client';
 import { formatDay } from './format';
+import { RfmCards } from './rfm-cards';
 import { SegmentBuilderDialog } from './segment-builder-dialog';
 
 interface SegmentCard extends SegmentSummary {
@@ -54,6 +57,9 @@ export function SegmentsTab() {
   const { fields } = useCustomFields();
 
   const [cards, setCards] = useState<SegmentCard[] | null>(null);
+  // v1.4-i: the automatic best-customer groups; null while the switch is off and for a viewer.
+  const [rfm, setRfm] = useState<RfmOverview | null>(null);
+  const [prefill, setPrefill] = useState<AudienceCondition[] | undefined>();
   const [tags, setTags] = useState<Tag[]>([]);
   const [lists, setLists] = useState<ListSummary[]>([]);
   const [campaigns, setCampaigns] = useState<{ id: string; name: string }[]>([]);
@@ -69,7 +75,9 @@ export function SegmentsTab() {
       setCards([]);
       return;
     }
-    setCards(((await res.json()) as { segments: SegmentCard[] }).segments);
+    const body = (await res.json()) as { segments: SegmentCard[]; rfm?: RfmOverview | null };
+    setCards(body.segments);
+    setRfm(body.rfm ?? null);
   }, [t]);
 
   useEffect(() => {
@@ -93,6 +101,12 @@ export function SegmentsTab() {
 
   function changed() {
     void load();
+  }
+
+  function startNew(conditions?: AudienceCondition[]) {
+    setEditing(null);
+    setPrefill(conditions);
+    setBuilderOpen(true);
   }
 
   async function duplicate(card: SegmentCard) {
@@ -148,6 +162,7 @@ export function SegmentsTab() {
   /** One condition in plain words, from the same labels the segment builder uses. */
   function describe(c: AudienceCondition): string {
     const tagNames = (ids: string[]) => ids.map((id) => tags.find((x) => x.id === id)?.name ?? t('segmentsTab.deletedItem')).join(', ');
+    if (c.field === 'consent') return `${tf(`consentKind.${c.kind}`)}: ${tf(c.op === 'given' ? 'consentGiven' : 'consentNotGiven')}`;
     const fieldLabel = c.field === 'whatsapp' || c.field === 'instagram_subscription'
       ? tf(c.field === 'whatsapp' ? 'whatsappField' : 'instagramSubscriptionField')
       : ts(`fields.${c.field}`);
@@ -169,6 +184,8 @@ export function SegmentsTab() {
         return `${fieldLabel}: ${c.value ? ts('yes') : ts('no')}`;
       case 'ad':
         return `${ts(`ops.${c.op}`)} ${c.adIds.length ? c.adIds.join(', ') : ts('anyAd')}`;
+      case 'chat_link':
+        return `${ts(`ops.${c.op}`)} ${c.linkIds.length ? ts('chatLinksChosen', { count: c.linkIds.length }) : ts('anyChatLink')}`;
       case 'lead_form':
         return `${ts(`ops.${c.op}`)} ${c.formIds.length ? c.formIds.join(', ') : ts('anyForm')}`;
       case 'instagram':
@@ -188,6 +205,8 @@ export function SegmentsTab() {
         return `${ts(c.which === 'first' ? 'shopFirstOrder' : 'shopLastOrder')} ${ts(`ops.${c.op}`)} ${formatDay(`${c.value}T12:00:00Z`, locale, 'UTC')}`;
       case 'shop_bought':
         return `${ts(`ops.${c.op}`)} ${c.productId ? ts('shopProductOne') : ts('shopCategoryOne')}`;
+      case 'shop_rfm':
+        return `${fieldLabel} ${ts(`ops.${c.op}`)} ${c.groups.map((g) => ts(`rfm.groups.${g}`)).join(', ')}`;
       case 'instagram_subscription':
         return `${fieldLabel}: ${c.op === 'subscribed' ? t('segmentsTab.subscribed') : t('segmentsTab.unsubscribed')}`;
       default:
@@ -200,12 +219,19 @@ export function SegmentsTab() {
       title={tSide('segments')}
       hint={cards && cards.length > 0 ? t('segmentsTab.hint') : undefined}
       primaryAction={canEdit && (
-          <Button onClick={() => { setEditing(null); setBuilderOpen(true); }}>
+          <Button onClick={() => startNew()}>
             <Plus className="size-4" />
             {ts('newTitle')}
           </Button>
         )}
     >
+      {rfm && (
+        <RfmCards
+          rfm={rfm}
+          canCreate={canEdit}
+          onCreate={(group: RfmGroup) => startNew([{ field: 'shop_rfm', op: 'in_any', groups: [group] }])}
+        />
+      )}
       {cards === null ? (
         <PageLoading rows={4} />
       ) : cards.length === 0 ? (
@@ -215,7 +241,7 @@ export function SegmentsTab() {
           body={t('segmentsTab.emptyText')}
           className="rounded-group border border-border bg-card py-16"
           action={canEdit && (
-            <Button variant="outline" onClick={() => { setEditing(null); setBuilderOpen(true); }}>
+            <Button variant="outline" onClick={() => startNew()}>
               <Plus className="size-4" />
               {ts('newTitle')}
             </Button>
@@ -242,14 +268,14 @@ export function SegmentsTab() {
                   )}
                 </div>
                 {card.total !== null && (
-                  <p className="shrink-0 text-right text-[13px] text-muted-foreground">
+                  <p className="shrink-0 text-end text-[13px] text-muted-foreground">
                     <strong className="text-[26px] leading-none font-bold tracking-tight tabular-nums text-foreground">{card.total.toLocaleString(locale)}</strong>{' '}
                     <span className="hidden sm:inline">{t('segmentsTab.people', { count: card.total })}</span>
                   </p>
                 )}
                 <DropdownMenu>
                   <DropdownMenuTrigger
-                    render={<Button variant="ghost" size="icon-sm" className="-mr-1 shrink-0 text-muted-foreground" aria-label={t('segmentsTab.actionsFor', { name: card.name })} />}
+                    render={<Button variant="ghost" size="icon-sm" className="-me-1 shrink-0 text-muted-foreground" aria-label={t('segmentsTab.actionsFor', { name: card.name })} />}
                   >
                     <MoreHorizontal className="size-4" />
                   </DropdownMenuTrigger>
@@ -308,6 +334,8 @@ export function SegmentsTab() {
         campaigns={campaigns}
         customFields={fields.map((f) => ({ id: f.id, field_name: f.field_name, field_type: f.field_type, user_id: '', account_id: '', created_at: f.created_at }))}
         onSaved={changed}
+        initialConditions={prefill}
+        rfmOn={Boolean(rfm?.refreshed_at)}
       />
 
       <Dialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>

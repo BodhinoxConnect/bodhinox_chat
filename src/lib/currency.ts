@@ -10,6 +10,7 @@
  * nothing is known.
  */
 
+import { activeRegion } from "@/lib/format/region";
 import { getT } from "@/lib/i18n/translate";
 
 /** App-wide fallback when no account/deal currency is available. */
@@ -63,6 +64,7 @@ export const CURRENCIES: CurrencyOption[] = [
  * rows, imports, or hand-edited data can hold malformed values like
  * "United States". We never let that crash a render — on a bad code
  * we fall back to "CODE 1,234".
+ * The locale is the chosen region format in the browser, else the runtime's.
  */
 export function formatCurrency(
   value: number,
@@ -70,8 +72,9 @@ export function formatCurrency(
 ): string {
   const code = (currency || DEFAULT_CURRENCY).trim();
   const amount = Number(value) || 0;
+  const locale = activeRegion() ?? undefined;
   try {
-    return new Intl.NumberFormat(undefined, {
+    return new Intl.NumberFormat(locale, {
       style: "currency",
       currency: code,
       minimumFractionDigits: 0,
@@ -80,7 +83,7 @@ export function formatCurrency(
   } catch {
     // Invalid ISO code — show the raw code + grouped number so the
     // value is still legible instead of throwing.
-    return `${code} ${new Intl.NumberFormat(undefined, {
+    return `${code} ${new Intl.NumberFormat(locale, {
       maximumFractionDigits: 0,
     }).format(amount)}`;
   }

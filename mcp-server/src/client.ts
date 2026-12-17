@@ -145,6 +145,18 @@ export class WacrmClient {
     return this.request('PATCH', `/contacts/${encodeURIComponent(id)}`, { body });
   }
 
+  // --- Calls --------------------------------------------------------
+
+  listCalls(query: {
+    limit?: number;
+    cursor?: string;
+    direction?: string;
+    status?: string;
+    contact_id?: string;
+  }): Promise<Paginated<unknown>> {
+    return this.list('/calls', query);
+  }
+
   // --- Conversations ------------------------------------------------
 
   listConversations(query: {

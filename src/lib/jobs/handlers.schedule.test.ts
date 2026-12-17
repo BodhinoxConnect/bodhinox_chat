@@ -50,8 +50,14 @@ vi.mock('@/lib/jobs/usage-housekeeping', () => ({ scheduleUsageHousekeeping: vi.
 vi.mock('@/lib/billing/usage-alerts', () => ({ scheduleUsageAlerts: vi.fn(async () => 0) }));
 vi.mock('@/lib/jobs/workspace-export', () => ({ scheduleWorkspaceExportSweeps: vi.fn(async () => {}) }));
 vi.mock('@/lib/sequences/jobs', () => ({ SEQUENCES_DUE_JOB: 'sequences.due', scheduleSequenceSweeps: vi.fn(async () => 0), handleSequenceJob: vi.fn() }));
+vi.mock('@/lib/whatsapp/phone-app-inactivity', () => ({ schedulePhoneAppInactivity: vi.fn(async () => 0) }));
+vi.mock('@/lib/automations/failure-summary', () => ({ scheduleFailureSummaries: vi.fn(async () => 0), runFailureSummary: vi.fn() }));
+vi.mock('@/lib/tasks/deal-closing', () => ({ scheduleDealClosingReminders: vi.fn(async () => 0), runDealClosingReminders: vi.fn() }));
 
+import { scheduleFailureSummaries } from '@/lib/automations/failure-summary';
+import { scheduleDealClosingReminders } from '@/lib/tasks/deal-closing';
 import { scheduleWork } from './handlers';
+import { schedulePhoneAppInactivity } from '@/lib/whatsapp/phone-app-inactivity';
 import { scheduleSequenceSweeps } from '@/lib/sequences/jobs';
 import { enqueueTenantJobs } from './queue';
 
@@ -85,6 +91,36 @@ describe('[audit-50/56] scheduleWork catch-up', () => {
     expect(h.enqueued.map((e) => e.options.dedupeKey)).toEqual([`schedule:${A}:${window}`, `schedule:${B}:${window}`]);
     expect(vi.mocked(enqueueTenantJobs).mock.calls.filter(([type]) => type === 'automation.schedule')).toHaveLength(1);
     expect(h.writes).toEqual([[new Date('2026-10-15T09:10:00.000Z')]]);
+  });
+
+  it('keeps scheduling when the phone-app inactivity check fails (v1.1-e)', async () => {
+    vi.mocked(schedulePhoneAppInactivity).mockRejectedValueOnce(new Error('database unavailable'));
+    await scheduleWork();
+    expect(console.error).toHaveBeenCalledWith('[worker] phone app inactivity scheduling failed');
+    expect(scheduleSequenceSweeps).toHaveBeenCalled();
+    expect(h.enqueued).toHaveLength(2);
+  });
+
+  it('offers the summary of failed automations on every pass, and keeps scheduling when it fails (v1.3-d)', async () => {
+    await scheduleWork();
+    expect(scheduleFailureSummaries).toHaveBeenCalledTimes(1);
+    expect(console.error).not.toHaveBeenCalledWith('[worker] failure summary scheduling failed');
+    vi.mocked(scheduleFailureSummaries).mockRejectedValueOnce(new Error('database unavailable'));
+    vi.mocked(scheduleSequenceSweeps).mockClear();
+    await scheduleWork();
+    expect(console.error).toHaveBeenCalledWith('[worker] failure summary scheduling failed');
+    expect(scheduleSequenceSweeps).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers the deal closing reminders on every pass, and keeps scheduling when they fail (v1.3-i)', async () => {
+    vi.mocked(scheduleDealClosingReminders).mockClear();
+    await scheduleWork();
+    expect(scheduleDealClosingReminders).toHaveBeenCalledTimes(1);
+    vi.mocked(scheduleDealClosingReminders).mockRejectedValueOnce(new Error('database unavailable'));
+    vi.mocked(scheduleSequenceSweeps).mockClear();
+    await scheduleWork();
+    expect(console.error).toHaveBeenCalledWith('[worker] deal closing scheduling failed');
+    expect(scheduleSequenceSweeps).toHaveBeenCalledTimes(1);
   });
 
   it('offers due sequence messages on every pass (Stage 5)', async () => {

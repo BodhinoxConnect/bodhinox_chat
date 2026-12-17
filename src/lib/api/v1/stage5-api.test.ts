@@ -192,10 +192,17 @@ describe('conversation send', () => {
     expect(await send(whatsapp, 'Hi', 'w1')).toMatchObject({ ok: false, code: 'window_closed', status: 409 });
     mocks.sendMessageToConversation.mockResolvedValueOnce({ messageId: 'row', whatsappMessageId: 'wamid.1' });
     expect(await send(whatsapp, 'Hi', 'w2')).toMatchObject({ ok: true, sent: { message_id: 'row', provider_message_id: 'wamid.1', channel: 'whatsapp' } });
-    expect(mocks.sendMessageToConversation).toHaveBeenCalledWith(whatsapp, A, { conversationId: CONV, messageType: 'text', contentText: 'Hi' });
+    expect(mocks.sendMessageToConversation).toHaveBeenCalledWith(whatsapp, A, { conversationId: CONV, messageType: 'text', contentText: 'Hi', source: 'api' });
   });
 
   it('an unknown conversation is 404', async () => {
     expect(await send(fakeDb({ conversations: null }), 'Hi')).toMatchObject({ ok: false, code: 'not_found', status: 404 });
+  });
+
+  it('v1.2-w3: a website chat cannot be messaged through the API (409), nothing is sent', async () => {
+    const webchat = fakeDb({ conversations: { id: CONV, channel: 'webchat', contact_id: CONTACT } });
+    expect(await send(webchat, 'Hi', null)).toMatchObject({ ok: false, code: 'channel_not_supported', status: 409 });
+    expect(mocks.sendMessageToConversation).not.toHaveBeenCalled();
+    expect(mocks.loadInstagramTarget).not.toHaveBeenCalled();
   });
 });

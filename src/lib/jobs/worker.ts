@@ -3,6 +3,7 @@ config({ path: process.env.DATABASE_ENV_FILE || '.env.local', quiet: true })
 import { getWorkerPrisma } from '@/lib/db/prisma'
 import { runWorkerLoop } from './worker-loop'
 import { createOpsAlerter } from '@/lib/ops/alerts'
+import { assertEnvironmentAtBoot } from '@/lib/runtime/boot-guard'
 import { flushErrorReports, initErrorReporting, reportError } from '@/lib/ops/error-report'
 
 // SIGTERM/SIGINT: stop claiming, let the in-flight job finish within WORKER_DRAIN_MS (default 25 s),
@@ -16,6 +17,8 @@ async function main() {
   // On, an uncaught exception first stops claiming new jobs (onFatal), then reports and exits 1.
   await initErrorReporting('worker', { onFatal: () => controller.abort() })
   await getWorkerPrisma().$queryRaw`SELECT 1`
+  // Staging refuses to start unless its database is marked staging; production only stamps the marker.
+  try { await assertEnvironmentAtBoot() } catch (error) { console.error('[boot] refused'); throw error }
   console.info('[worker] ready')
   // Optional OPS_ALERT_WEBHOOK_URL; unset = no-op (no database read either).
   const alerts = createOpsAlerter()

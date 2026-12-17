@@ -1,11 +1,13 @@
 "use client";
 
 /**
- * Commerce → Settings → Marketing (store plan Phase 8, batch 6): email and order-confirmation settings, email campaigns, referrals and
+ * Commerce → Settings → Marketing (store plan Phase 8, batch 6): email and order-confirmation settings, the abandoned cart series, email campaigns, referrals and
  * affiliates, and the link-in-bio page. Admins edit; agents read (every API and its table enforce the same rule).
  */
 import { useCallback, useState } from "react";
 import type { MarketingSettings } from "@/lib/commerce/marketing-settings";
+import { BrowseReminderCard } from "./browse-reminder-card";
+import { CartSeriesCard } from "./cart-series-card";
 import { EmailCampaignsCard } from "./email-campaigns-card";
 import { LinkPageCard } from "./link-page-card";
 import { MarketingSettingsCard } from "./marketing-settings-card";
@@ -19,6 +21,8 @@ export function MarketingPanel({ canEdit, currency }: { canEdit: boolean; curren
   return (
     <>
       <MarketingSettingsCard canEdit={canEdit} currency={currency} onChanged={onChanged} />
+      <CartSeriesCard canEdit={canEdit} />
+      <BrowseReminderCard canEdit={canEdit} />
       <EmailCampaignsCard canEdit={canEdit} connected={connected} />
       <ReferralsCard canEdit={canEdit} refreshKey={version} />
       <LinkPageCard canEdit={canEdit} />

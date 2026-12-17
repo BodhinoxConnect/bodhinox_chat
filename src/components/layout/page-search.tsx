@@ -7,7 +7,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
+import { useFormatter } from '@/lib/format/use-formatter';
 import { ArrowUpRight, CalendarDays, LayoutGrid, Package, Plus, Search, ShoppingBag, User, type LucideIcon } from 'lucide-react';
 import {
   Dialog,
@@ -21,6 +22,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { hasMinRole } from '@/lib/auth/roles';
 import { cn } from '@/lib/utils';
+import { Bdi } from '@/components/ui/bdi';
 import type { GlobalSearchItem, GlobalSearchResult } from '@/lib/search/global';
 import { useRemoteSearch } from '@/lib/search/use-remote-search';
 import { UpgradePill } from '@/components/ui/upgrade-badge';
@@ -61,7 +63,7 @@ export function globalSearchUrl(query: string): string | null {
 // Spotlight-style rows: a coloured icon tile, the name (and its detail), an arrow that shows on the row in focus.
 const rowClass =
   'group/row hover:bg-muted/70 focus-visible:bg-primary/10 flex min-h-11 items-center gap-3 rounded-[10px] px-2.5 py-1.5 text-[13px] transition-colors duration-100 focus-visible:outline-none';
-const rowArrow = 'text-muted-foreground size-3.5 shrink-0 opacity-0 transition-opacity group-hover/row:opacity-100 group-focus-visible/row:opacity-100';
+const rowArrow = 'text-muted-foreground size-3.5 rtl:-scale-x-100 shrink-0 opacity-0 transition-opacity group-hover/row:opacity-100 group-focus-visible/row:opacity-100';
 
 const GROUP_TILE: Record<'pages' | (typeof RECORD_GROUPS)[number] | 'create', { icon: LucideIcon; tone: string }> = {
   pages: { icon: LayoutGrid, tone: 'bg-muted text-muted-foreground' },
@@ -112,7 +114,7 @@ export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean | 'd
   const groupLabel = (group: NavPage['group']) => (group === 'workspace' ? '' : nav(`groups.${group}`));
   // The Support page is listed only while Khaga Support is on for this workspace.
   const supportOn = useSupport().enabled === true;
-  const pages = filterPages(query, (key) => nav(key), channels?.enabled, groupLabel).filter((p) => supportOn || p.href !== '/support');
+  const pages = filterPages(query, (key) => nav(key), channels?.enabled, groupLabel, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true }).filter((p) => supportOn || p.href !== '/support');
   const server = useRemoteSearch<GlobalSearchResult>(open ? globalSearchUrl(query) : null, 250);
   const records = RECORD_GROUPS.filter((group) => server.data?.[group].length);
   const canCreate = !!accountRole && hasMinRole(accountRole, 'agent');
@@ -154,7 +156,7 @@ export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean | 'd
       >
         <Search className="size-3.5" />
         <span className="hidden 2xl:inline">{t('trigger')}</span>
-        <kbd className="border-border ml-5 hidden rounded border px-1.5 py-0.5 text-xs font-medium 2xl:inline">
+        <kbd className="border-border ms-5 hidden rounded border px-1.5 py-0.5 text-xs font-medium 2xl:inline">
           ⌘ / Ctrl K
         </kbd>
       </DialogTrigger>
@@ -208,7 +210,7 @@ export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean | 'd
                     <span className="min-w-0 flex-1 truncate font-medium">
                       {nav(page.labelKey)}
                       {page.group !== 'workspace' && <span className="text-muted-foreground font-normal"> · {groupLabel(page.group)}</span>}
-                      {locked(page.href) && <span className="ml-2"><UpgradePill /></span>}
+                      {locked(page.href) && <span className="ms-2"><UpgradePill /></span>}
                     </span>
                     <ArrowUpRight className={rowArrow} />
                   </Link>
@@ -223,7 +225,7 @@ export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean | 'd
                   <Link href={item.href} onClick={close} className={rowClass}>
                     <Tile kind={group} />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium">{item.title || t('noName')}</span>
+                      <span className="block truncate font-medium">{item.title ? <Bdi>{item.title}</Bdi> : t('noName')}</span>
                       {itemMeta(group, item) && (
                         <span className="text-muted-foreground block truncate text-[11px]">{itemMeta(group, item)}</span>
                       )}
@@ -274,7 +276,7 @@ export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean | 'd
         <div aria-hidden className="border-border/70 text-muted-foreground bg-muted/40 hidden items-center gap-4 border-t px-4 py-2 text-[11px] sm:flex">
           <span className="inline-flex items-center gap-1"><kbd className="bg-card border-border min-w-5 rounded border px-1 text-center font-semibold shadow-xs">↑</kbd><kbd className="bg-card border-border min-w-5 rounded border px-1 text-center font-semibold shadow-xs">↓</kbd></span>
           <span className="inline-flex items-center gap-1"><kbd className="bg-card border-border min-w-5 rounded border px-1 text-center font-semibold shadow-xs">↵</kbd></span>
-          <span className="ml-auto inline-flex items-center gap-1"><kbd className="bg-card border-border min-w-5 rounded border px-1 text-center font-semibold shadow-xs">⌘</kbd><kbd className="bg-card border-border min-w-5 rounded border px-1 text-center font-semibold shadow-xs">K</kbd></span>
+          <span className="ms-auto inline-flex items-center gap-1"><kbd className="bg-card border-border min-w-5 rounded border px-1 text-center font-semibold shadow-xs">⌘</kbd><kbd className="bg-card border-border min-w-5 rounded border px-1 text-center font-semibold shadow-xs">K</kbd></span>
         </div>
       </DialogContent>
     </Dialog>

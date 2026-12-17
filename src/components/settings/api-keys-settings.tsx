@@ -32,13 +32,17 @@ import { RequireRole } from '@/components/auth/require-role';
 import { useAuth } from '@/hooks/use-auth';
 import {
   API_SCOPES,
+  CALL_SCOPES,
   SCOPE_DESCRIPTIONS,
   type ApiScope,
 } from '@/lib/api-keys/scopes';
+import { callingPublicEnabled } from '@/lib/whatsapp/calling/flag';
 import { useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { InfoHint } from '@/components/ui/info-hint';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsMoreMenu } from './settings-row';
+import { ApiRequestLog } from './api-request-log';
+import { SettingsPanelHead } from './settings-panel-head';
 
 interface ApiKey {
   id: string;
@@ -65,6 +69,7 @@ export function ApiKeysSettings() {
   const fmtDate = (iso: string) => formatWith(iso, { year: 'numeric', month: 'short', day: 'numeric' });
 
   const [keys, setKeys] = useState<ApiKey[]>([]);
+  const [logsEnabled, setLogsEnabled] = useState(false);
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
   const [revoking, setRevoking] = useState<string | null>(null);
@@ -77,8 +82,9 @@ export function ApiKeysSettings() {
         toast.error(payload.error || t('loadFailed'));
         return;
       }
-      const data = (await res.json()) as { keys: ApiKey[] };
+      const data = (await res.json()) as { keys: ApiKey[]; api_logs_enabled?: boolean };
       setKeys(data.keys);
+      setLogsEnabled(data.api_logs_enabled === true);
     } catch (err) {
       console.error('[ApiKeysSettings] load error:', err);
       toast.error(t('networkError'));
@@ -242,6 +248,8 @@ export function ApiKeysSettings() {
         </SettingsGroup>
       )}
 
+      {logsEnabled && <ApiRequestLog keys={keys.map((k) => ({ id: k.id, name: k.name }))} />}
+
       <CreateKeyDialog
         open={createOpen}
         onOpenChange={setCreateOpen}
@@ -249,6 +257,11 @@ export function ApiKeysSettings() {
       />
     </section>
   );
+}
+
+/** The scopes a new key can be given here: the calling ones only while calling is on. */
+export function apiScopeOptions(): ApiScope[] {
+  return API_SCOPES.filter((scope) => callingPublicEnabled() || !CALL_SCOPES.includes(scope));
 }
 
 // ------------------------------------------------------------
@@ -397,7 +410,7 @@ function CreateKeyDialog({
               <div className="space-y-2">
                 <Label className="text-muted-foreground">{t('scopesLabel')}</Label>
                 <div className="border-border space-y-2 rounded-md border p-3">
-                  {API_SCOPES.map((scope) => (
+                  {apiScopeOptions().map((scope) => (
                     <label
                       key={scope}
                       className="flex cursor-pointer items-start gap-2.5"

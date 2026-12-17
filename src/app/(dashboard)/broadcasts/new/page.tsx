@@ -18,6 +18,7 @@ import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import type { AudienceConfig, CsvAudienceRow } from '@/lib/broadcast-audience';
 import type { VariableMapping } from '@/lib/broadcast-create';
 import { createInstagramCampaign, deleteCampaignDraft, loadCampaignDraft, saveCampaignDraft } from '@/lib/broadcasts/campaign-client';
+import { campaignFailureTagPublicEnabled } from '@/lib/broadcasts/failure-tag-flag';
 import type { CampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 import { csvValueColumns } from '@/lib/broadcast-csv';
 import { fetchSegments } from '@/lib/audience/client';
@@ -26,12 +27,17 @@ import { PhoneFrame, TextBubble } from '@/components/broadcasts/broadcast-displa
 import { useSampleContact } from '@/components/broadcasts/use-sample-contact';
 import { previewTemplate } from '@/components/broadcasts/wizard-preview';
 import { campaignSelectable } from '@/components/broadcasts/template-selectable';
+import { templateApprovalAutosendPublicEnabled } from '@/lib/broadcasts/template-autosend-flag';
 import { TemplatePhonePreview } from '@/components/templates/template-phone-preview';
 import { Check, Users } from 'lucide-react';
 import { PageHeader } from '@/components/ui/page-header';
 import { useLocale, useTranslations } from 'next-intl';
 import { useAuth } from '@/hooks/use-auth';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
+
+// With its switch on, a template still in review can be used too: the campaign sends once Meta approves it.
+const allowPending = templateApprovalAutosendPublicEnabled();
+const USABLE_STATUSES = allowPending ? ['APPROVED', 'PENDING'] : ['APPROVED'];
 
 type StepKey = 'details' | 'template' | 'audience' | 'personalize' | 'send' | 'message' | 'review';
 // Details (the channel) comes first only when the workspace has two channels to choose from.
@@ -94,6 +100,8 @@ function NewBroadcastWizard() {
   const [scheduleAt, setScheduleAt] = useState('');
   const [fromNumberId, setFromNumberId] = useState<string | null>(null);
   const [sendWindow, setSendWindow] = useState<{ start: number; end: number } | null>(null);
+  // The tag for contacts whose message fails; on with no tag chosen yet is tagId ''.
+  const [failedTag, setFailedTag] = useState<{ tagId: string; onlyNotOnWhatsapp?: boolean } | null>(null);
   const draftId = editingDraft && fromId && UUID.test(fromId) ? fromId : null;
 
   // An Instagram-only workspace starts on Instagram (and a WhatsApp-only one on WhatsApp),
@@ -145,7 +153,7 @@ function NewBroadcastWizard() {
     createClient().from('message_templates').select('*').eq('id', presetTemplateId).maybeSingle()
       .then(({ data }: { data: MessageTemplate | null }) => {
         if (cancelled || !data) return;
-        if (!campaignSelectable(data)) { toast.error(tc('wizard.templateNotApproved')); return; }
+        if (!campaignSelectable(data, { allowPending })) { toast.error(tc('wizard.templateNotApproved')); return; }
         setChannel('whatsapp');
         setTemplate(data);
       }, () => undefined);
@@ -172,10 +180,11 @@ function NewBroadcastWizard() {
       setScheduleAt(draft.scheduledAt ?? '');
       setFromNumberId(draft.whatsappConfigId ?? null);
       setSendWindow(draft.sendWindow ?? null);
+      setFailedTag(draft.failedTag ?? null);
       if (draft.channel === 'whatsapp' && draft.templateId) {
-        const { data } = await createClient().from('message_templates').select('*').eq('id', draft.templateId).eq('status', 'APPROVED').maybeSingle();
+        const { data } = await createClient().from('message_templates').select('*').eq('id', draft.templateId).in('status', USABLE_STATUSES).maybeSingle();
         if (cancelled) return;
-        if (data && campaignSelectable(data as MessageTemplate)) setTemplate(data as MessageTemplate);
+        if (data && campaignSelectable(data as MessageTemplate, { allowPending })) setTemplate(data as MessageTemplate);
         else toast.error(tc('wizard.templateGone'));
       }
     })().catch(() => toast.error(tc('wizard.loadFailed')));
@@ -200,7 +209,7 @@ function NewBroadcastWizard() {
       setSendExtras(prefill.sendExtras);
       if (prefill.templateName) {
         const { data: rows } = await db.from('message_templates').select('*')
-          .eq('name', prefill.templateName).eq('language', prefill.templateLanguage ?? 'en_US').eq('status', 'APPROVED').limit(1);
+          .eq('name', prefill.templateName).eq('language', prefill.templateLanguage ?? 'en_US').in('status', USABLE_STATUSES).limit(1);
         if (cancelled) return;
         const found = (rows as MessageTemplate[] | null)?.[0];
         if (found) setTemplate(found);
@@ -274,6 +283,7 @@ function NewBroadcastWizard() {
         whatsappConfigId: options?.whatsappConfigId ?? null,
         clientRequestId,
         sendWindow,
+        ...(campaignFailureTagPublicEnabled() && failedTag?.tagId ? { failedTag } : {}),
       });
       await retireDraft().catch(() => undefined);
       router.push(`/broadcasts/${broadcastId}`);
@@ -321,6 +331,7 @@ function NewBroadcastWizard() {
         scheduledAt: later && scheduleAt ? scheduleAt : undefined,
         whatsappConfigId: fromNumberId,
         sendWindow,
+        ...(campaignFailureTagPublicEnabled() && failedTag?.tagId ? { failedTag } : {}),
         audience,
       }, draftId);
     } catch (err) {
@@ -472,6 +483,8 @@ function NewBroadcastWizard() {
               onFromNumberChange={setFromNumberId}
               sendWindow={sendWindow}
               onSendWindowChange={setSendWindow}
+              failedTag={failedTag}
+              onFailedTagChange={setFailedTag}
               onBack={() => go('personalize')}
               isProcessing={isProcessing}
             />

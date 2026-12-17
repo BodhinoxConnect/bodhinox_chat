@@ -15,6 +15,7 @@ import { engineSendTemplate, engineSendText } from '@/lib/automations/meta-send'
 import { automationTemplateRefusal } from '@/lib/automations/template-check';
 import { dispatchOnce } from '@/lib/jobs/dispatch';
 import { botRepliesPaused } from '@/lib/whatsapp/bot-pause';
+import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { assertWhatsAppConversation, getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/whatsapp/numbers';
 import { assertTemplateOnNumber } from '@/lib/whatsapp/sender-config';
@@ -26,7 +27,7 @@ import { orderTrackingLink } from './order-tracking';
 import { loadOrderSettingsForWorker } from './orders';
 
 export type OrderConfirmationOutcome =
-  | 'off' | 'sent' | 'bot_paused' | 'number_unavailable' | 'template_not_found' | 'template_refused' | 'provider_rejected';
+  | 'off' | 'sent' | 'bot_paused' | 'number_unavailable' | 'template_not_found' | 'template_refused' | 'provider_rejected' | 'opted_out';
 
 export interface OrderConfirmationInput {
   accountId: string;
@@ -43,7 +44,8 @@ export async function sendOrderConfirmation(input: OrderConfirmationInput): Prom
   const { accountId, conversationId } = input;
   const settings = await loadOrderSettingsForWorker(accountId);
   if (settings.confirmation_mode === 'off') return 'off';
-  if (await botRepliesPaused(accountId, conversationId)) return 'bot_paused';
+  // An order notice still goes to a chat in Spam; a marketing template does not (checked once it is loaded).
+  if (await botRepliesPaused(accountId, conversationId, true)) return 'bot_paused';
 
   const number = await withTenant({ accountId, role: 'owner' }, async (tx) => {
     const conversation = await tx.conversations.findFirst({ where: { account_id: accountId, id: conversationId }, select: { whatsapp_config_id: true, channel: true } });
@@ -71,12 +73,14 @@ export async function sendOrderConfirmation(input: OrderConfirmationInput): Prom
   if (settings.confirmation_mode === 'text') {
     const text = fillOrderPlaceholders(settings.confirmation_text ?? '', values).trim().slice(0, 4096);
     if (!text) return 'template_refused';
-    send = () => engineSendText({ ...common, text });
+    send = () => engineSendText({ ...common, text, orderNotice: true });
   } else {
     const db = createAdminClient({ accountId, role: 'owner' });
     const template = await resolveTemplateRow(db, accountId, settings.template_name ?? '', settings.template_language);
     if (!template.row) return 'template_not_found';
-    const row = template.row as { status?: string | null };
+    const row = template.row as { status?: string | null; category?: string | null };
+    const marketing = (row.category ?? '').toUpperCase() === 'MARKETING';
+    if (marketing && await botRepliesPaused(accountId, conversationId)) return 'bot_paused';
     if ((row.status ?? '').toUpperCase() !== 'APPROVED') return 'template_refused';
     if (templateSendRefusal(template.row, 'automation') || automationTemplateRefusal(template.row)) return 'template_refused';
     try {
@@ -87,6 +91,7 @@ export async function sendOrderConfirmation(input: OrderConfirmationInput): Prom
     send = () => engineSendTemplate({
       ...common, templateName: settings.template_name!, language: template.language,
       params: resolveTemplateVariables(settings.variable_map, values), bodyValuesOnly: true,
+      ...(marketing ? {} : { orderNotice: true as const }),
     });
   }
 
@@ -95,6 +100,7 @@ export async function sendOrderConfirmation(input: OrderConfirmationInput): Prom
   } catch (error) {
     // UncertainDispatchError propagates: the stage checkpoint records it for reconciliation.
     if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) return 'provider_rejected';
+    if (isConsentSuppressed(error)) return 'opted_out';
     throw error;
   }
   return 'sent';

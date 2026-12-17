@@ -8,6 +8,7 @@
  */
 
 import * as React from "react"
+import { useDirection } from "@/components/app-direction"
 
 import { cn } from "@/lib/utils"
 import { useEdgeFade } from "@/components/ui/use-edge-fade"
@@ -70,6 +71,7 @@ export function SegmentedControl<T extends string>({
   size = "md",
   className,
 }: SegmentedControlProps<T>) {
+  const rtl = useDirection() === "rtl"
   const listRef = React.useRef<HTMLDivElement>(null)
   const fadeRef = useEdgeFade<HTMLDivElement>()
   const itemRefs = React.useRef<(HTMLButtonElement | null)[]>([])
@@ -93,7 +95,9 @@ export function SegmentedControl<T extends string>({
   }, [selectedIndex, options.length])
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
-    const target = nextIndex(index, event.key, options.map((option) => !!option.disabled))
+    // The right arrow goes to the option on the right, which is the previous one in a right-to-left language.
+    const key = rtl ? ({ ArrowRight: "ArrowLeft", ArrowLeft: "ArrowRight" }[event.key] ?? event.key) : event.key
+    const target = nextIndex(index, key, options.map((option) => !!option.disabled))
     if (target === null) return
     event.preventDefault()
     itemRefs.current[target]?.focus()

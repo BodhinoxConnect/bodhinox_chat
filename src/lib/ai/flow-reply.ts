@@ -54,12 +54,14 @@ import {
 import { assessConfidence, noKnowledgeHandoff, type ConfidenceReason, type RetrievalScores } from './confidence'
 import { recordUnanswered } from './unanswered'
 import { logAiEvent } from './log'
+import { aiOnPhoneAppNumbersEnabled, phoneAppReplyPaused } from './phone-app'
 import { classifySensitive, hasUncoveredScript } from './safety/sensitive'
 import { guardCustomerText, isHealthWorkspace, redactChat, urlAllowlist } from './assist/guards'
 import type { AiConfig, ChatMessage } from './types'
 import { buildHandoffSummary, pauseConversationForStaff, type HandoffGuardReason } from './handoff'
 import type { DataClient } from '@/lib/data/types'
 import { getSessionWindow } from '@/lib/inbox/session'
+import { spamProtectionEnabled } from '@/lib/inbox/spam/config'
 import { conversationNumberDisconnected, engineSendText } from '@/lib/flows/meta-send'
 import {
   assertInstagramAiReady,
@@ -103,6 +105,8 @@ export type FlowAiUnavailableReason =
   | 'send_uncertain'
   /** An earlier attempt of this turn stopped mid-generation: reconcile, never regenerate. */
   | 'turn_uncertain'
+  /** v1.1-c: the owner answered this chat from the phone app; the step waits (AI_ON_PHONE_APP_NUMBERS_ENABLED). */
+  | 'phone_app_reply'
 
 export type FlowAiHandoffReason =
   | Exclude<ConfidenceReason, 'answered'>
@@ -166,24 +170,34 @@ export async function runFlowAiReply(args: RunFlowAiReplyArgs): Promise<FlowAiOu
   }
 
   const readConversation = async (): Promise<ConversationRow | FlowAiUnavailableReason> => {
+    const columns = 'bot_paused, ai_autoreply_disabled, ai_reply_count, last_customer_message_at, channel'
     const { data, error } = await db.from('conversations')
-      .select('bot_paused, ai_autoreply_disabled, ai_reply_count, last_customer_message_at, channel')
+      .select(spamProtectionEnabled() ? `${columns}, spam_at` : columns)
       .eq('id', conversationId).eq('account_id', accountId).eq('contact_id', contactId).maybeSingle()
     if (error || !data) return 'conversation_unavailable'
-    const row = data as ConversationRow
+    const row = data as ConversationRow & { spam_at?: string | null }
     // WhatsApp, or (Stage 2) Instagram through the Instagram sender; a legacy null channel is WhatsApp.
     if (row.channel != null && row.channel !== 'whatsapp' && row.channel !== 'instagram') return 'conversation_unavailable'
-    if (row.bot_paused) return 'bot_paused'
+    // spam-a: a chat in Spam counts as paused.
+    if (row.bot_paused || (spamProtectionEnabled() && row.spam_at)) return 'bot_paused'
     if (row.ai_autoreply_disabled) return 'ai_disabled_for_conversation'
     if (!getSessionWindow(row.last_customer_message_at, Date.now()).active) return 'session_closed'
     return row
   }
+  // v1.1-c: a pause a reply from the phone app started is reported as such (switch on only).
+  const phoneAppPaused = async () => aiOnPhoneAppNumbersEnabled() && await phoneAppReplyPaused(accountId, conversationId)
+  const pausedAs = async (reason: FlowAiUnavailableReason): Promise<FlowAiUnavailableReason> =>
+    reason === 'bot_paused' && await phoneAppPaused() ? 'phone_app_reply' : reason
 
   try {
     // A retried turn: replay what an earlier attempt already decided or sent.
     const intents = await readTurnIntents(accountId, args.intentKey)
     const sendIntent = intents.get(args.intentKey)
-    if (sendIntent) return replaySend(sendIntent)
+    if (sendIntent) {
+      // A send that certainly failed (the pause refused it) is replayed as the phone-app wait it was.
+      const replay = replaySend(sendIntent)
+      return replay.kind === 'unavailable' && replay.reason === 'send_failed' && await phoneAppPaused() ? unavailable('phone_app_reply') : replay
+    }
     const generationIntent = intents.get(generationKey(args.intentKey))
     if (generationIntent && generationIntent.status !== 'accepted') return unavailable('turn_uncertain')
 
@@ -211,7 +225,7 @@ export async function runFlowAiReply(args: RunFlowAiReplyArgs): Promise<FlowAiOu
       decision = generationIntent.result as TurnDecision
     } else {
       const conversation = await readConversation()
-      if (typeof conversation === 'string') return unavailable(conversation)
+      if (typeof conversation === 'string') return unavailable(await pausedAs(conversation))
       // A disconnected number (or Instagram account) refuses replies; never send from another one.
       if (conversation.channel === 'instagram') {
         const refused = await instagramUnavailable(accountId, conversationId)
@@ -364,7 +378,7 @@ export async function runFlowAiReply(args: RunFlowAiReplyArgs): Promise<FlowAiOu
     // claimed (a closed window is then a certain "not sent"), and again
     // right before each send attempt.
     const ready = await readConversation()
-    if (typeof ready === 'string') return unavailable(ready)
+    if (typeof ready === 'string') return unavailable(await pausedAs(ready))
     const beforeSend = async () => {
       const current = await readConversation()
       if (typeof current === 'string') throw new Error('AI flow reply eligibility changed before sending')
@@ -402,7 +416,8 @@ export async function runFlowAiReply(args: RunFlowAiReplyArgs): Promise<FlowAiOu
       return replaySend({ status: 'accepted', result: sent })
     } catch (error) {
       console.warn('[ai flow reply] send failed', { error: error instanceof Error ? error.name : 'unknown' })
-      return unavailable(isUncertain(error) ? 'send_uncertain' : 'send_failed')
+      // An unclear send always wins: never wait on top of a reply that may have gone out.
+      return unavailable(isUncertain(error) ? 'send_uncertain' : await phoneAppPaused() ? 'phone_app_reply' : 'send_failed')
     }
   } catch (error) {
     console.error('[ai flow reply] failed', { error: error instanceof Error ? error.name : 'unknown' })

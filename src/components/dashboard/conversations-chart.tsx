@@ -171,7 +171,7 @@ function LineSvg({
   const labelStride = Math.max(1, Math.ceil(data.length / 6))
 
   return (
-    <div ref={wrapRef} className="relative w-full">
+    <div ref={wrapRef} dir="ltr" className="relative w-full">
       <svg
         ref={svgRef}
         viewBox={`0 0 ${VB_W} ${VB_H}`}

@@ -1,0 +1,32 @@
+{
+  "triggers": [
+    { "event": "message.received", "channels": true },
+    { "event": "conversation.created", "channels": true },
+    { "event": "conversation.assigned", "channels": true },
+    { "event": "conversation.closed", "channels": true },
+    { "event": "contact.created", "channels": false },
+    { "event": "contact.tag_added", "channels": false },
+    { "event": "deal.created", "channels": false },
+    { "event": "order.created", "channels": false },
+    { "event": "order.paid", "channels": false },
+    { "event": "payment_link.paid", "channels": false },
+    { "event": "appointment.booked", "channels": false },
+    { "event": "flow.completed", "channels": true },
+    { "event": "form.submitted", "channels": false },
+    { "event": "broadcast.completed", "channels": false }
+  ],
+  "actions": [
+    { "key": "send_message", "label": "Send WhatsApp Message", "method": "POST", "path": "/messages", "scope": "messages:send" },
+    { "key": "send_template", "label": "Send WhatsApp Template Message", "method": "POST", "path": "/messages", "scope": "messages:send" },
+    { "key": "create_contact", "label": "Create or Update Contact", "method": "POST", "path": "/contacts", "scope": "contacts:write" },
+    { "key": "add_tags", "label": "Add Tags to Contact", "method": "POST", "path": "/contacts/{id}/tags", "scope": "contacts:write" },
+    { "key": "remove_tags", "label": "Remove Tags From Contact", "method": "DELETE", "path": "/contacts/{id}/tags", "scope": "contacts:write" },
+    { "key": "start_flow", "label": "Start Flow for Contact", "method": "POST", "path": "/contacts/{id}/flows", "scope": "messages:send" },
+    { "key": "find_contact", "label": "Find Contact by Phone", "method": "POST", "path": "/contacts/lookup", "scope": "contacts:read" }
+  ],
+  "dropdowns": [
+    { "key": "tags", "path": "/tags", "scope": "contacts:read" },
+    { "key": "flows", "path": "/flows?status=active", "scope": "flows:read" },
+    { "key": "templates", "path": "/templates?status=APPROVED", "scope": "templates:read" }
+  ]
+}

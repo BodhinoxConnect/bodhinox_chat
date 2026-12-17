@@ -17,6 +17,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
 import { authFetch } from '@/lib/auth/client';
+import { channelPath } from '@/lib/channels/routes';
 import { formatDate } from '@/lib/format/date';
 import type { NeedsReviewItem, NeedsReviewPage } from '@/lib/needs-review/review';
 import { cn } from '@/lib/utils';
@@ -63,7 +64,7 @@ export function NeedsReviewPanel({ onCountChange }: { onCountChange?: (count: nu
     if (action === 'send_again') {
       const ok = await confirm(item.can_send_again
         ? { title: t('confirmSendTitle'), body: t('confirmSendBody'), confirmLabel: t('sendAgain'), destructive: true }
-        : { title: t('confirmNotSentTitle'), body: t('confirmNotSentBody'), confirmLabel: t('markNotSent'), destructive: true });
+        : { title: t('confirmNotSentTitle'), body: t(item.kind === 'instagram_comment' ? 'confirmNotSentCommentBody' : 'confirmNotSentBody'), confirmLabel: t('markNotSent'), destructive: true });
       if (!ok) return;
     }
     setBusy(item.id);
@@ -114,7 +115,7 @@ export function NeedsReviewPanel({ onCountChange }: { onCountChange?: (count: nu
                 <div className="mt-0.5 text-xs text-muted-foreground @2xl:text-sm">
                   {t(`reasons.${item.reason}`)} · {formatDate(item.created_at, { style: 'datetime', locale, timeZone })}
                 </div>
-                {item.contact || item.conversation_id ? (
+                {item.contact || item.conversation_id || item.kind === 'instagram_comment' ? (
                   <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs @2xl:text-sm">
                     {item.contact ? (
                       <Link className="text-primary hover:underline" href={`/contacts/${encodeURIComponent(item.contact.id)}`}>
@@ -125,6 +126,11 @@ export function NeedsReviewPanel({ onCountChange }: { onCountChange?: (count: nu
                     {item.conversation_id ? (
                       <Link className="text-primary hover:underline" href={`/inbox?c=${encodeURIComponent(item.conversation_id)}`}>
                         {t('openChat')}
+                      </Link>
+                    ) : null}
+                    {item.kind === 'instagram_comment' ? (
+                      <Link className="text-primary hover:underline" href={channelPath('instagram', 'comments')}>
+                        {t('openComments')}
                       </Link>
                     ) : null}
                   </div>

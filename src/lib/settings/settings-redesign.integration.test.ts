@@ -14,7 +14,7 @@ import { notifyAssignedMessage } from '@/lib/notifications/emit';
 import { saveNotificationPreferences } from '@/lib/notifications/preferences';
 import { sendNotificationPushes } from '@/lib/notifications/push-delivery';
 import { deletePushSubscription, savePushSubscription } from '@/lib/notifications/push-subscriptions';
-import { getMemberPreferences, saveMemberLanguage, writeQuietHours } from './member-preferences';
+import { getMemberPreferences, saveMemberLocale, writeQuietHours } from './member-preferences';
 import { getWorkspaceSettings, saveWorkspaceSettings } from './workspace-settings';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
@@ -68,7 +68,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('settings redesign on Postgr
 
   it('lets an admin rename the workspace and set its language, audited, and nobody else', async () => {
     const saved = await saveWorkspaceSettings(asAdmin, { name: 'Renamed A', default_language: 'es' });
-    expect(saved).toEqual({ name: 'Renamed A', default_language: 'es', slug: null });
+    expect(saved).toEqual({ name: 'Renamed A', default_language: 'es', region_format: null, slug: null });
     expect(await getWorkspaceSettings(asAgent)).toEqual(saved);
     // RLS: an agent's UPDATE touches no row.
     await expect(saveWorkspaceSettings(asAgent, { name: 'Agent rename' })).rejects.toThrow();
@@ -80,7 +80,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('settings redesign on Postgr
   });
 
   it('keeps each member’s language and quiet hours to themselves', async () => {
-    await saveMemberLanguage(asAgent, 'ko');
+    await saveMemberLocale(asAgent, { language: 'ko' });
     await withTenant(asAgent, (tx) => writeQuietHours(tx, accountA, agentA,
       { enabled: true, start: 0, end: 1439, time_zone: 'UTC', allow_mentions: false }));
     expect(await getMemberPreferences(asAgent)).toMatchObject({ language: 'ko', quiet_hours: { enabled: true, allow_mentions: false } });

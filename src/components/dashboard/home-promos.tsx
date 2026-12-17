@@ -34,20 +34,20 @@ function CampaignPicture() {
   return (
     <div className={cn('h-full', wa.wallpaper)}>
       <div className={cn('relative flex h-full items-center px-4 py-3', css.stage)}>
-        <div className={cn('w-36 overflow-hidden rounded-xl rounded-br-sm p-1', wa.outgoing, css.message)}>
+        <div className={cn('w-36 overflow-hidden rounded-xl rounded-ee-sm p-1', wa.outgoing, css.message)}>
           <Photo src="/brand/login/tote-tan.webp" className="aspect-[3/2] w-full rounded-lg" />
           <p className="px-2 pt-1.5 pb-1 text-[13px] leading-snug">{t('message')}</p>
           <p className={cn('border-t py-1.5 text-center text-[13px] font-medium', wa.line, wa.action)}>{t('cta')}</p>
         </div>
-        <ul className="absolute inset-y-0 right-4 flex flex-col pointer-coarse:right-14 items-end justify-center gap-4">
+        <ul className="absolute inset-y-0 end-4 flex flex-col pointer-coarse:end-14 items-end justify-center gap-4">
           {people.map(([initial, reply, from]) => (
             <li key={reply} className={cn('relative flex items-center gap-2', css.person)} style={{ '--from': from } as CSSProperties}>
-              <span className={cn('rounded-xl rounded-bl-sm px-2.5 py-1.5 text-[13px] whitespace-nowrap', wa.incoming, css.reply)}>{t(reply)}</span>
+              <span className={cn('rounded-xl rounded-es-sm px-2.5 py-1.5 text-[13px] whitespace-nowrap', wa.incoming, css.reply)}>{t(reply)}</span>
               <span className={cn('bg-card text-foreground relative flex size-9 items-center justify-center rounded-full text-[13px] font-semibold shadow-sm', css.avatar)}>
                 {initial}
-                <CheckCheck className={cn('absolute -right-1 -bottom-1 size-4 rounded-full bg-[#53bdeb] p-0.5 text-white', css.tick)} strokeWidth={3} />
+                <CheckCheck className={cn('absolute -end-1 -bottom-1 size-4 rounded-full bg-[#53bdeb] p-0.5 text-white', css.tick)} strokeWidth={3} />
               </span>
-              <span className={cn('absolute right-0 size-9 overflow-hidden rounded-lg border-2 border-white shadow-md', css.copy)}><Photo src="/brand/login/tote-tan.webp" className="size-full" /></span>
+              <span className={cn('absolute end-0 size-9 overflow-hidden rounded-lg border-2 border-white shadow-md', css.copy)}><Photo src="/brand/login/tote-tan.webp" className="size-full" /></span>
             </li>
           ))}
         </ul>
@@ -79,15 +79,15 @@ function AdPicture() {
           <div className="relative flex items-center justify-between gap-2 px-2.5 py-2">
             <span className="text-foreground min-w-0 truncate text-[13px] font-medium">{t('cta')}</span>
             <span className={cn('flex', css.pressed)}><ChannelGlyph channel="whatsapp" className="size-6" /></span>
-            <span className={cn('absolute right-1.5 bottom-0.5 size-8 rounded-full border-2 border-white bg-black/30 shadow-md', css.finger)} />
+            <span className={cn('absolute end-1.5 bottom-0.5 size-8 rounded-full border-2 border-white bg-black/30 shadow-md', css.finger)} />
           </div>
           <div className={cn('bg-card absolute inset-0 flex flex-col', css.chat)}>
             <div className="border-border border-b">{who('WhatsApp')}</div>
             <div className={cn('relative flex flex-1 flex-col gap-2 p-3 text-[13px] leading-snug', wa.wallpaper)}>
-              <p className={cn('max-w-[85%] self-end rounded-xl rounded-br-sm px-2.5 py-1.5', wa.outgoing, css.ask)}>{t('ask')}</p>
+              <p className={cn('max-w-[85%] self-end rounded-xl rounded-ee-sm px-2.5 py-1.5', wa.outgoing, css.ask)}>{t('ask')}</p>
               <div className="relative">
-                <span className={cn('absolute flex gap-1 rounded-xl rounded-bl-sm px-3 py-2.5', wa.incoming, css.typing)}>{[0, 1, 2].map((i) => <i key={i} className="size-1.5 rounded-full bg-current opacity-50" />)}</span>
-                <p className={cn('w-fit max-w-[85%] rounded-xl rounded-bl-sm px-2.5 py-1.5', wa.incoming, css.answer)}>{t('answer')}</p>
+                <span className={cn('absolute flex gap-1 rounded-xl rounded-es-sm px-3 py-2.5', wa.incoming, css.typing)}>{[0, 1, 2].map((i) => <i key={i} className="size-1.5 rounded-full bg-current opacity-50" />)}</span>
+                <p className={cn('w-fit max-w-[85%] rounded-xl rounded-es-sm px-2.5 py-1.5', wa.incoming, css.answer)}>{t('answer')}</p>
               </div>
             </div>
           </div>
@@ -104,11 +104,11 @@ function PromoCard({ title, sub, href, action, filled, children }: {
   const [paused, setPaused] = useState(false);
   return (
     <article data-paused={paused || undefined} className="group border-border bg-card flex min-w-0 flex-col overflow-hidden rounded-xl border max-sm:w-[85%] max-sm:shrink-0 max-sm:snap-start max-sm:only:w-full @xl:flex-row">
-      <div className="border-border relative h-52 overflow-hidden border-b @xl:order-last @xl:h-auto @xl:min-h-52 @xl:flex-1 @xl:border-b-0 @xl:border-l">
+      <div className="border-border relative h-52 overflow-hidden border-b @xl:order-last @xl:h-auto @xl:min-h-52 @xl:flex-1 @xl:border-b-0 @xl:border-s">
         <div aria-hidden className="h-full">{children}</div>
         {/* There for a mouse over the card, the keyboard and touch, out of the way otherwise. */}
         <button type="button" onClick={() => setPaused((value) => !value)} aria-label={paused ? t('play') : t('pause')}
-          className="text-foreground bg-card/90 focus-visible:ring-ring absolute top-2 right-2 grid size-8 place-items-center rounded-full opacity-0 shadow-sm transition-opacity outline-none group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 motion-reduce:hidden pointer-coarse:size-11 pointer-coarse:opacity-100">
+          className="text-foreground bg-card/90 focus-visible:ring-ring absolute top-2 end-2 grid size-8 place-items-center rounded-full opacity-0 shadow-sm transition-opacity outline-none group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 motion-reduce:hidden pointer-coarse:size-11 pointer-coarse:opacity-100">
           {paused ? <Play className="size-4" /> : <Pause className="size-4" />}
         </button>
       </div>

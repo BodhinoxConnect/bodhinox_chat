@@ -16,6 +16,7 @@ import {
   Search,
   BookOpen,
   Sparkles,
+  Clock,
   Send,
   BarChart3,
   MoreHorizontal,
@@ -53,6 +54,8 @@ import {
 import type { MessageTemplate, TemplateKind } from '@/types';
 import { templateStatusConfig } from '@/lib/template-status';
 import { templateLanguageForAppLocale } from '@/lib/whatsapp/template-languages';
+import { templateApprovalAutosendPublicEnabled } from '@/lib/broadcasts/template-autosend-flag';
+import { cn } from '@/lib/utils';
 import { NumberSelect, numberOptionLabel, pickableNumbers } from '@/components/settings/numbers/number-select';
 import { FilterChips, FilterField, FiltersPanel, type FilterChip } from '@/components/commerce/filter-panel';
 import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
@@ -103,6 +106,8 @@ interface EditorState {
   initial: TemplateFormData;
   editingId: string | null;
   draftId: string | null;
+  /** The submitted template's status; absent for new templates and drafts. */
+  editingStatus?: MessageTemplate['status'];
 }
 
 /**
@@ -253,6 +258,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
       initial: formFromTemplate(template),
       editingId: local ? null : template.id,
       draftId: local ? template.id : null,
+      editingStatus: local ? undefined : template.status,
     });
   }
 
@@ -629,6 +635,11 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
                             <Send />
                             {tc('templates.use')}
                           </Button>
+                        ) : statusKey === 'PENDING' && canSend && templateApprovalAutosendPublicEnabled() ? (
+                          <Button size="sm" variant="outline" render={<Link href={`/broadcasts/new?templateId=${template.id}`} />} nativeButton={false}>
+                            <Clock />
+                            {tc('templates.sendWhenApproved')}
+                          </Button>
                         ) : canEdit && local ? (
                           <Button size="sm" variant="outline" onClick={() => openRow(template)}>
                             <Pencil />
@@ -654,6 +665,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
           initial={editor.initial}
           editingId={editor.editingId}
           draftId={editor.draftId}
+          editingStatus={editor.editingStatus}
           whatsappConfigId={numberId}
           onRefresh={fetchTemplates}
         />

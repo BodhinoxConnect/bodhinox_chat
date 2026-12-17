@@ -27,6 +27,7 @@ import { requirePermission } from '@/lib/auth/permissions';
 import { requireFeature } from '@/lib/billing/entitlements';
 import { planShipmentItems, shipmentCoverage, type ShipmentItemInput } from '@/lib/commerce/order-edit-plan';
 import { isUniqueViolation } from '@/lib/commerce/returns';
+import { isStoreOrderSource } from '@/lib/commerce/store-order';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { auditTx, orderEventTx } from '@/lib/payments/ledger';
@@ -400,7 +401,7 @@ export async function requestShipment(
       const order = await lockOrderRow(tx, ctx.accountId, orderId);
       if (!order) throw new ShipmentError('not_found');
       // Shopify and WooCommerce orders are fulfilled by their own stores (design §11).
-      if (order.source === 'shopify' || order.source === 'woocommerce') throw new ShipmentError('invalid');
+      if (isStoreOrderSource(order.source)) throw new ShipmentError('external_readonly');
       // Store pickup: the customer collects the order, so there is nothing for a courier to carry.
       if (order.pickup) throw new ShipmentError('pickup_order');
       if (!readyToShip(order)) throw new ShipmentError('order_not_paid');

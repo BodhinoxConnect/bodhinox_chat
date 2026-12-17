@@ -11,15 +11,27 @@
 
 import { NextResponse } from 'next/server';
 
+import { apiLogsEnabled } from '@/lib/api/logs-config';
+import { tenantOf } from '@/lib/audience/http';
+import { hasMinRole } from '@/lib/auth/roles';
 import { getCurrentAccount, requireRole, toErrorResponse } from '@/lib/auth/account';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
-import { createWebhook, listWebhooks, WebhookInputError } from '@/lib/webhooks/manage';
+import { webhookCrmEventsEnabled } from '@/lib/webhooks/events';
+import { createWebhook, listWebhooks, webhookDeliveryStats, WebhookInputError } from '@/lib/webhooks/manage';
 import { requirePlanFeature } from '@/lib/billing/feature-gate';
 
 export async function GET() {
   try {
     const ctx = await getCurrentAccount();
-    return NextResponse.json({ webhooks: await listWebhooks(ctx.db, ctx.accountId) });
+    const logs = apiLogsEnabled();
+    return NextResponse.json({
+      webhooks: await listWebhooks(ctx.db, ctx.accountId),
+      // Settings offers the CRM events (v1.2-c) only while the server accepts them.
+      crm_events_enabled: webhookCrmEventsEnabled(),
+      // v1.3-o: the success rate, for the admins who can read the delivery log.
+      api_logs_enabled: logs,
+      ...(logs && hasMinRole(ctx.role, 'admin') ? { delivery_stats: await webhookDeliveryStats(tenantOf(ctx)) } : {}),
+    });
   } catch (err) {
     return toErrorResponse(err);
   }

@@ -15,6 +15,7 @@ import { type ButtonReplyTriggerConfig, type FlowRow, type ParsedInbound, type K
 import { entryTriggerTexts, messageText } from "./helpers";
 import { rulesIntoFlowsEnabled } from "../contact-event-start";
 import { type AdminClient, flowListensOnConversation, frequencyAllows, storedInstagramFacts } from "./run";
+import { isWebchat } from "@/lib/webchat/channel-guard";
 
 export async function findEntryFlow(
   db: AdminClient,
@@ -45,6 +46,8 @@ export async function findEntryFlow(
     .eq("account_id", accountId).eq("id", conversationId).maybeSingle();
   if (error) return null;
   const row = data as { channel?: string | null; whatsapp_config_id?: string | null; instagram_account_id?: string | null } | null;
+  // Website chat starts no flows (v1.2-w2).
+  if (isWebchat(row?.channel)) return null;
   const conversation = {
     channel: (row?.channel === "instagram" ? "instagram" : "whatsapp") as Channel,
     whatsappConfigId: row?.whatsapp_config_id ?? null,

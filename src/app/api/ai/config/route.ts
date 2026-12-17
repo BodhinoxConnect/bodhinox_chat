@@ -15,6 +15,9 @@ import { normalizeOpenAiCompatibleBaseUrl } from '@/lib/ai/providers/openai-comp
 import { getT } from '@/lib/i18n/translate'
 import { aiDeploymentEnabled } from '@/lib/ai/gate'
 import { logAiEvent } from '@/lib/ai/log'
+import { clearWorkspaceKeyFailures, readWorkspaceKeyAlert } from '@/lib/ai/workspace-key-alert'
+import { withTenant } from '@/lib/db/tenant'
+import type { AccountRole } from '@/lib/auth/roles'
 
 /** Recorded on a first Bodhinox AI save, for reference only: the platform chat settings decide what runs. */
 const MANAGED_DEFAULT_MODEL = 'claude-haiku-5-5'
@@ -23,6 +26,27 @@ const t = getT('Api')
 
 function bad(message: string) {
   return NextResponse.json({ error: message }, { status: 400 })
+}
+
+/** v1.1-c: whether the workspace has a number also used in the WhatsApp Business phone app (false on error). */
+async function hasPhoneAppNumber(accountId: string, userId: string, role: AccountRole): Promise<boolean> {
+  try {
+    const rows = await withTenant({ accountId, userId, role }, (tx) => tx.$queryRaw<unknown[]>`SELECT 1 FROM whatsapp_config
+      WHERE account_id=${accountId}::uuid AND coexistence_onboarded_at IS NOT NULL LIMIT 1`)
+    return rows.length > 0
+  } catch {
+    return false
+  }
+}
+
+/** v1.3-c: the current alert about the workspace's own key, for its admins (null on error). */
+async function ownKeyAlert(accountId: string, userId: string, role: AccountRole) {
+  if (role !== 'owner' && role !== 'admin') return null
+  try {
+    return await withTenant({ accountId, userId, role }, (tx) => readWorkspaceKeyAlert(tx, accountId))
+  } catch {
+    return null
+  }
 }
 
 /**
@@ -37,17 +61,22 @@ function bad(message: string) {
  * `managed`: whether Bodhinox AI can answer here, the platform chat
  * provider's name (the sub-processor shown in Setup) and the plan's AI
  * credits. Never a platform key, model price or cost.
+ * `phone_app_pause_minutes` (v1.1-c): how long a reply from the WhatsApp
+ * Business phone app pauses automated replies in that chat; `phone_app_numbers`:
+ * whether the workspace has such a number (the settings show the field only then).
+ * `key_alert` (v1.3-c): { code, since } while the workspace's own key keeps
+ * failing, for owners and admins; null otherwise. A reason code, never provider text.
  */
 export async function GET() {
   try {
-    const { db, accountId } = await getCurrentAccount()
+    const { db, accountId, userId, role } = await getCurrentAccount()
 
     const { data, error } = await db
       .from('ai_configs')
       // `api_key` is selected only to derive `has_key` — it is stripped
       // out below and never returned to the client.
       .select(
-        'provider, model, base_url, system_prompt, is_active, auto_reply_enabled, instagram_auto_reply_enabled, auto_reply_max_per_conversation, handoff_agent_id, api_key, embeddings_api_key, key_mode',
+        'provider, model, base_url, system_prompt, is_active, auto_reply_enabled, instagram_auto_reply_enabled, auto_reply_max_per_conversation, handoff_agent_id, api_key, embeddings_api_key, key_mode, phone_app_pause_minutes',
       )
       .eq('account_id', accountId)
       .maybeSingle()
@@ -63,7 +92,8 @@ export async function GET() {
     const platformEmbeddings = !!(await platformEmbeddingRuntime().catch(() => null))
     const s = await managedAiSummary(accountId)
     const managed = { available: s.available, provider: s.provider, plan_credits: s.planCredits, includes_ai: s.includesAi }
-    if (!data) return NextResponse.json({ configured: false, key_mode: null, managed, semantic_search: platformEmbeddings })
+    const phone_app_numbers = await hasPhoneAppNumber(accountId, userId, role)
+    if (!data) return NextResponse.json({ configured: false, key_mode: null, managed, semantic_search: platformEmbeddings, phone_app_numbers })
     // The keys are selected only to derive the flags; neither is returned
     // to the client.
     const { api_key, embeddings_api_key, ...safe } = data
@@ -72,6 +102,8 @@ export async function GET() {
       managed,
       has_key: safe.provider === 'gemini' ? !!geminiApiKey() : !!api_key,
       semantic_search: platformEmbeddings || (aiDeploymentEnabled() && !!embeddings_api_key),
+      phone_app_numbers,
+      key_alert: safe.key_mode !== 'managed' && safe.provider !== 'gemini' ? await ownKeyAlert(accountId, userId, role) : null,
       ...safe,
     })
   } catch (err) {
@@ -94,6 +126,9 @@ export async function GET() {
  * saved mode, or for a first save 'own' when a key is sent and 'managed'
  * otherwise (so a new workspace that turns AI on without a key gets
  * Bodhinox AI).
+ *
+ * `phone_app_pause_minutes` (v1.1-c, optional): absent leaves it unchanged;
+ * otherwise a finite number, stored clamped to 15..1440 whole minutes.
  */
 export async function POST(request: Request) {
   try {
@@ -129,6 +164,12 @@ export async function POST(request: Request) {
     const instagramAutoReplyProvided = 'instagram_auto_reply_enabled' in body
     if (instagramAutoReplyProvided && typeof body.instagram_auto_reply_enabled !== 'boolean') return bad(t('common.invalidRequestBody'))
 
+    const phoneAppPauseProvided = 'phone_app_pause_minutes' in body
+    const phoneAppPause = Number(body.phone_app_pause_minutes)
+    if (phoneAppPauseProvided && (typeof body.phone_app_pause_minutes !== 'number' || !Number.isFinite(phoneAppPause))) {
+      return bad(t('common.invalidRequestBody'))
+    }
+
     let maxPer = Number(body.auto_reply_max_per_conversation)
     if (!Number.isFinite(maxPer)) maxPer = 3
     maxPer = Math.min(20, Math.max(1, Math.floor(maxPer)))
@@ -162,6 +203,7 @@ export async function POST(request: Request) {
     // so a partial save (e.g. flipping a toggle) doesn't wipe it.
     if (handoffProvided) behaviour.handoff_agent_id = handoffAgentId
     if (instagramAutoReplyProvided) behaviour.instagram_auto_reply_enabled = body.instagram_auto_reply_enabled
+    if (phoneAppPauseProvided) behaviour.phone_app_pause_minutes = Math.min(1440, Math.max(15, Math.floor(phoneAppPause)))
 
     // Bodhinox AI: nothing to verify or store about a provider. The stored own
     // provider, model and key (if any) stay as they are for switching back; a
@@ -178,6 +220,7 @@ export async function POST(request: Request) {
         logAiEvent({ feature: 'config', reason: existing ? 'update_failed' : 'insert_failed', accountId })
         return NextResponse.json({ error: t('ai.saveConfigFailed') }, { status: 500 })
       }
+      await clearWorkspaceKeyFailures(accountId)
       return NextResponse.json({ success: true })
     }
 
@@ -312,6 +355,8 @@ export async function POST(request: Request) {
       }
     }
 
+    // The new credentials were just verified, so failures of the old ones no longer matter.
+    if (credentialsChanged) await clearWorkspaceKeyFailures(accountId)
     return NextResponse.json({ success: true })
   } catch (err) {
     return toErrorResponse(err)

@@ -233,6 +233,8 @@ export interface MetaTemplateSubmitPayload {
   category: 'MARKETING' | 'UTILITY' | 'AUTHENTICATION';
   language: string;
   components: MetaComponent[];
+  /** Delivery time limit; absent = Meta's default. */
+  message_send_ttl_seconds?: number;
 }
 
 const CATEGORY_TO_META: Record<
@@ -268,5 +270,8 @@ export function buildMetaTemplatePayload(
     category: CATEGORY_TO_META[payload.category],
     language: payload.language,
     components,
+    ...(typeof payload.message_send_ttl_seconds === 'number'
+      ? { message_send_ttl_seconds: payload.message_send_ttl_seconds }
+      : {}),
   };
 }

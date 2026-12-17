@@ -14,7 +14,7 @@ import { getT } from "@/lib/i18n/translate";
 import { INSTAGRAM_LIMITS, charLength, utf8Bytes, validCommentReply, validHttpsUrl } from "@/lib/instagram/graph-limits";
 import { scopeIncludes } from "@/lib/channels/capabilities";
 import { isRefKey } from "@/lib/instagram/ref-links";
-import { FLOW_TRIGGER_LIMITS, IG_COMMENT_FREQUENCIES, IG_PROFILE_FACTS, IG_TRIGGER_LIMITS, startsFromComment, type FlowChannelScope, type FlowTriggerType } from "./types";
+import { FLOW_TRIGGER_LIMITS, IG_COMMENT_FREQUENCIES, IG_PROFILE_FACTS, IG_PUBLIC_REPLY_WHEN, IG_TRIGGER_LIMITS, startsFromComment, type FlowChannelScope, type FlowTriggerType } from "./types";
 import { effectiveTriggerTypes } from "./flow-triggers";
 
 const tTriggers = getT("Flows.triggers");
@@ -112,6 +112,10 @@ export function igTriggerIssues(triggerType: FlowTriggerType, config: Record<str
       else if (replies.some((r) => !validCommentReply(r)))
         at("public_replies", tTriggers("igComment.publicReplyTooLong", { max: INSTAGRAM_LIMITS.commentReplyChars }));
     }
+    if (config.public_reply_when !== undefined && !(IG_PUBLIC_REPLY_WHEN as readonly unknown[]).includes(config.public_reply_when))
+      at("public_reply_when", tTriggers("igComment.badPublicReplyWhen"));
+    if (config.public_reply_when === "dm_refused" && (!Array.isArray(replies) || replies.length === 0))
+      at("public_replies", tTriggers("igComment.needsBackupReply"));
   } else if (triggerType === "ig_story_reply") {
     const ids = config.story_ids;
     if (ids !== undefined && (!Array.isArray(ids) || ids.length > IG_TRIGGER_LIMITS.storyIds || ids.some((id) => typeof id !== "string" || !IG_ID.test(id))))

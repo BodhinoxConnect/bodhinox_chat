@@ -32,13 +32,13 @@ let db: pg.Client;
 const q = (sql: string, params: unknown[] = []) => db.query(sql, params);
 
 async function order(id: string, account: string, f: { lines: [string, number, number][]; discount: number; refunded: number; status: string;
-  paidAt: string | null }) {
+  paidAt: string | null; source?: string }) {
   const subtotal = f.lines.reduce((sum, [, qty, price]) => sum + qty * price, 0);
   const total = subtotal - f.discount;
   await q(`INSERT INTO orders(id,account_id,source,currency,subtotal_minor,discount_minor,shipping_minor,tax_minor,tax_inclusive,total_minor,
       status,priced_at,paid_at,amount_paid_minor,amount_refunded_minor)
-    VALUES($1,$2,'storefront','INR',$3,$4,0,0,false,$5,$6,'2026-09-01T00:00:00Z',$7,$8,$9)`,
-  [id, account, subtotal, f.discount, total, f.status, f.paidAt, f.paidAt ? total : 0, f.refunded]);
+    VALUES($1,$2,$10,'INR',$3,$4,0,0,false,$5,$6,'2026-09-01T00:00:00Z',$7,$8,$9)`,
+  [id, account, subtotal, f.discount, total, f.status, f.paidAt, f.paidAt ? total : 0, f.refunded, f.source ?? 'storefront']);
   for (const [sku, qty, price] of f.lines)
     await q(`INSERT INTO order_items(account_id,order_id,sku,name,quantity,unit_price_minor,currency,tax_minor,line_total_minor)
       VALUES($1,$2,$3,$4,$5,$6,'INR',0,$7)`, [account, id, sku, `Product ${sku}`, qty, price, qty * price]);
@@ -62,6 +62,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('analytics comparisons on Po
     await order(o2, A, { lines: [['SKU-A', 1, 1000]], discount: 0, refunded: 0, status: 'fulfilled', paidAt: '2026-10-05T10:00:00Z' });
     await order(oEarly, A, { lines: [['SKU-A', 5, 1000]], discount: 0, refunded: 0, status: 'paid', paidAt: '2026-09-20T10:00:00Z' });
     await order(oUnpaid, A, { lines: [['SKU-B', 5, 2000]], discount: 0, refunded: 0, status: 'awaiting_payment', paidAt: null });
+    // Cancelled in the connected store after it was paid: no product sales.
+    for (const source of ['shopify', 'woocommerce'])
+      await order(randomUUID(), A, { lines: [['SKU-A', 7, 1000]], discount: 0, refunded: 0, status: 'cancelled', paidAt: '2026-10-03T10:00:00Z', source });
     await order(oOther, B, { lines: [['SKU-A', 9, 1000]], discount: 0, refunded: 0, status: 'paid', paidAt: '2026-10-03T10:00:00Z' });
 
     await q("INSERT INTO contacts(id,account_id,user_id,name,phone) VALUES($1,$2,$3,'C','919800000001')", [contact, A, ownerA]);

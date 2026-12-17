@@ -54,6 +54,11 @@ model contacts {
   /// 20261121000200: the member responsible for the contact (written by /api/contacts/[id] and bulk assign only).
   owner_id String? @db.Uuid
   city String?
+  /// v1.1-i (20270213100000): SMS (import only, nothing sends SMS) and privacy consent (website chat form).
+  sms_opted_in_at DateTime? @db.Timestamptz(6)
+  sms_opted_out_at DateTime? @db.Timestamptz(6)
+  privacy_consent_at DateTime? @db.Timestamptz(6)
+  privacy_policy_version String?
   @@unique([account_id, id])
 }
 
@@ -148,7 +153,7 @@ model conversations {
   reopened_count Int  @default(0)
   /// Start of the current cycle when the conversation was reopened (lifecycle trigger, 20261116060000).
   reopened_at DateTime? @db.Timestamptz(6)
-  /// Phase 11: 'whatsapp' | 'instagram'. Server-managed; an Instagram row names instagram_account_id and never a number.
+  /// Phase 11: 'whatsapp' | 'instagram' (| 'webchat' from V1.2). Server-managed; an Instagram row names instagram_account_id and never a number.
   channel String @default("whatsapp")
   instagram_account_id String? @db.Uuid
   // 20261109101100/101200: partial unique indexes idx_conversations_wa_contact_number (WhatsApp, NULLS NOT DISTINCT)
@@ -156,9 +161,24 @@ model conversations {
   /// Stage 5 (20261118000300): NULL with bot_paused pauses until resumed; a time ends the pause then.
   bot_paused_until DateTime? @db.Timestamptz(6)
   bot_paused_by String? @db.Uuid
+  /// 20270205000000: newest WhatsApp Business phone-app echo (at most 24 h old when it arrived).
+  phone_app_reply_at DateTime? @db.Timestamptz(6)
+  /// 20270205000000: the end time the phone-app echo pause wrote; equals bot_paused_until while that pause runs.
+  phone_app_paused_until DateTime? @db.Timestamptz(6)
   /// The member who resolved it (20261119000000); set by the database, NULL when it resolved automatically.
   resolved_by String? @db.Uuid
+  /// V1.2 website chat (20270204200100): the widget of a 'webchat' conversation; NULL on WhatsApp and Instagram rows.
+  /// Server-managed. The wider conversations_channel_sender_check and the composite foreign key are owned by the SQL;
+  /// 20270204200200: partial unique index idx_conversations_web_contact_widget (account_id, contact_id, web_widget_id)
+  /// WHERE channel = 'webchat', built CONCURRENTLY by the SQL.
+  web_widget_id String? @db.Uuid
+  /// spam-a (20270220300000): the chat is in the Spam view, why, and when a person chose "Not spam". Server-managed;
+  /// conversations_spam_reason_check is owned by the SQL.
+  spam_at DateTime? @db.Timestamptz(6)
+  spam_reason String?
+  spam_cleared_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
+  /// 20270220300200: conversations_spam_idx (account_id, last_message_at DESC NULLS LAST, id) WHERE spam_at IS NOT NULL, built CONCURRENTLY by the SQL.
   /// 20261207050100: conversations_account_resolved_idx (account_id, resolved_at) WHERE resolved_at IS NOT NULL, built CONCURRENTLY by the SQL.
   /// 20261207040000: conversations_list_order_idx (account_id, last_message_at DESC NULLS LAST, id), the inbox list's keyset order, built CONCURRENTLY by the SQL.
   @@index([account_id, created_at], map: "conversations_account_created_idx")
@@ -211,6 +231,12 @@ model messages {
   pricing_category String?
   pricing_type String?
   pricing_billable Boolean?
+  /// 20270212500000: deleted by the customer, or by the business in the WhatsApp Business app; the content is cleared.
+  deleted_by_customer_at DateTime? @db.Timestamptz(6)
+  deleted_in_phone_app_at DateTime? @db.Timestamptz(6)
+  /// 20270221400020: 'marketing_api' when sent through Meta's Marketing Messages endpoint; NULL otherwise.
+  send_route String?
+  // 20270217500200: the partial index messages_outbound_log_idx (WHERE sender_type <> 'customer') is owned by the SQL.
   @@unique([account_id, id])
 }
 
@@ -271,6 +297,15 @@ model whatsapp_config {
   coexistence_history_request_id String?
   coexistence_history_progress Int? @db.SmallInt
   coexistence_sync_updated_at DateTime? @db.Timestamptz(6)
+  /// 20270205000000: newest phone-app echo time on this number.
+  phone_app_last_seen_at DateTime? @db.Timestamptz(6)
+  /// 20270221400000: Meta's optimised marketing delivery: the admin's choice, the account's onboarding state (Meta enum, NULL = not known) and the last refusal.
+  marketing_api_enabled Boolean  @default(false)
+  marketing_activity_sharing Boolean  @default(false)
+  marketing_api_status String?
+  marketing_api_status_at DateTime? @db.Timestamptz(6)
+  marketing_api_refused_at DateTime? @db.Timestamptz(6)
+  marketing_api_refused_code Int?
   @@unique([account_id, phone_number_id])
   @@unique([account_id, id])
 }
@@ -303,6 +338,8 @@ model message_templates {
   auth_options Json? @db.JsonB
   lto Json? @db.JsonB
   waba_id String?
+  /// 20270216500000_template_send_ttl: seconds Meta keeps trying to deliver (src/lib/whatsapp/template-ttl.ts); NULL = Meta's default, -1 = 30 days.
+  message_send_ttl_seconds Int?
   @@unique([account_id, id])
 }
 
@@ -324,6 +361,8 @@ model pipelines {
   name String
   created_at DateTime? @db.Timestamptz(6) @default(now())
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  /// v1.3-i: remind a deal's owner this many days before its expected close date (0 to 30); null = never.
+  closing_reminder_days Int? @db.SmallInt
   @@unique([account_id, id])
 }
 
@@ -401,11 +440,22 @@ model broadcasts {
   send_window_start Int? @db.SmallInt
   send_window_end Int? @db.SmallInt
   send_window_time_zone String?
+  /// 20270218400000: the tag for contacts whose message fails (lib/broadcasts/failed-tags); invalid_only = Meta's "cannot receive" failures only.
+  failed_tag_id String? @db.Uuid
+  failed_tag_invalid_only Boolean @default(false)
   /// 20261207030000: who confirmed a CSV audience's WhatsApp consent, and when.
   csv_consent_user_id String? @db.Uuid
   csv_consent_at DateTime? @db.Timestamptz(6)
   /// 20270128120000: why the system paused it (spam_limit, payment_issue, template_unavailable); NULL otherwise.
+  /// 20270215200000 adds awaiting_template and template_changed (lib/broadcasts/awaiting-template).
   pause_reason String?
+  /// 20270215200000: the template's category when the campaign was set up, and header media the member chose instead of the template's own; cleared on release.
+  awaiting_template_category String?
+  awaiting_header_media_url String?
+  /// 20270215700000: the template's header type at that time ('none' without one); cleared on release.
+  awaiting_header_type String?
+  /// 20270221400010: 'marketing_api' once a message went through Meta's Marketing Messages endpoint; NULL otherwise.
+  send_route String?
   @@unique([account_id, id])
   @@unique([account_id, client_request_id], map: "broadcasts_account_client_request_id_key")
 }
@@ -428,6 +478,18 @@ model broadcast_drafts {
   updated_by String? @db.Uuid
   updated_at DateTime @db.Timestamptz(6) @default(now())
   @@id([account_id, broadcast_id])
+}
+
+/// 20270218400010: one row per contact_tags row a campaign's failure tag created; dispatched_at claims its one tag_added event.
+/// Goes with the tag row, the contact or the campaign (cascade). Written by the worker only.
+model broadcast_failed_tags {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  contact_tag_id String @db.Uuid
+  broadcast_id String @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  dispatched_at DateTime? @db.Timestamptz(6)
+  @@id([account_id, contact_tag_id])
+  @@index([account_id, broadcast_id], map: "broadcast_failed_tags_broadcast_idx")
 }
 
 model broadcast_recipients {
@@ -499,6 +561,7 @@ model automation_logs {
   error_message String?
   created_at DateTime @db.Timestamptz(6) @default(now())
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  // 20270216100200: automation_logs_account_created_idx (account_id, created_at), built CONCURRENTLY, is owned by the SQL.
   @@unique([account_id, id])
 }
 
@@ -608,6 +671,7 @@ model flow_runs {
   run_kind String @default("chat")
   /// P3 row 10a: an event run's start key, unique per workspace and flow (flow_runs_event_start_key_idx, owned by the SQL).
   start_key String?
+  // 20270216100100: the partial index flow_runs_account_failed_ended_idx (WHERE status='failed') is owned by the SQL.
   // 20261110100300: the partial index flow_runs_version_active_idx (WHERE status='active') is owned by the SQL.
   // 20270127100400: idx_one_active_chat_run_per_conversation (WHERE status='active' AND run_kind='chat') is owned by the SQL.
   @@unique([account_id, id])
@@ -668,6 +732,8 @@ model accounts {
   updated_at DateTime @db.Timestamptz(6) @default(now())
   default_currency String  @default("USD")
   default_language String?
+  /// 20270214600000_region_format: the Intl tag for dates and numbers (src/lib/format/region.ts); NULL = follow the language.
+  region_format String?
   /// Workspace link name (/w/<slug>): lowercase, unique by the expression index accounts_slug_lower_key on lower(slug), format CHECK accounts_slug_format.
   slug String?
   /// 20261211000000_demo_workspace: the platform console's demo workspace (at most one). It never sends and cannot connect a channel.
@@ -749,6 +815,7 @@ model webhook_endpoints {
   disabled_at DateTime? @db.Timestamptz(6)
   disabled_reason String?
   /// 20261117070600: channels whose events the endpoint receives; existing endpoints are {whatsapp}.
+  /// 20270205500000 (v1.2-w2): the check accepts one or two of whatsapp, instagram, webchat, or exactly all three ('webchat' selectable only with WEBCHAT_ENABLED).
   channels String[] @default(["whatsapp"])
   @@unique([account_id, id])
 }
@@ -769,6 +836,41 @@ model webhook_deliveries {
   created_at DateTime @db.Timestamptz(6) @default(now())
   @@unique([account_id, id])
   @@index([account_id, endpoint_id, created_at(sort: Desc)], map: "webhook_deliveries_endpoint_idx")
+}
+
+/// 20270217300000 (v1.3-o): one row per /api/v1 call made with a known key (id = its X-Request-Id). Written by the worker
+/// role, read by admins; no body, query, IP, phone number or token. 30 days and 100,000 rows per workspace.
+model api_request_log {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  /// No foreign key: a deleted key never makes a log write fail.
+  api_key_id String @db.Uuid
+  method String
+  /// The route template, e.g. /api/v1/contacts/:id.
+  route String
+  status Int @db.SmallInt
+  duration_ms Int
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@index([account_id, created_at(sort: Desc), id(sort: Desc)], map: "api_request_log_account_created_idx")
+}
+
+/// 20270217300000 (v1.3-o): the encrypted body of a webhook delivery whose last attempt failed, kept for Resend. Written
+/// and decrypted by the worker role only; admins read every column but payload_encrypted. 7 days, newest 200 per endpoint.
+model webhook_failed_payloads {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  endpoint_id String @db.Uuid
+  delivery_id String
+  event String
+  payload_encrypted String
+  /// Set while a Resend is queued.
+  resend_requested_at DateTime? @db.Timestamptz(6)
+  resend_count Int @default(0)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@unique([account_id, endpoint_id, delivery_id])
+  @@index([account_id, endpoint_id, created_at(sort: Desc)], map: "webhook_failed_payloads_endpoint_idx")
 }
 
 model ai_configs {
@@ -796,6 +898,8 @@ model ai_configs {
   instagram_ai_comments_daily_cap Int @default(50)
   /// 20270115000000: 'own' (the workspace's provider and key) or 'managed' (Bodhinox AI, the platform chat settings).
   key_mode String @default("own")
+  /// 20270205000000: how long a reply from the WhatsApp Business phone app pauses automated replies in that chat (15-1440 minutes).
+  phone_app_pause_minutes Int @default(240)
   @@unique([account_id, id])
 }
 
@@ -906,6 +1010,12 @@ model auth_sessions {
   created_at DateTime @db.Timestamptz(6) @default(now())
   user_agent String?
   sign_in_method String?
+  /// v1.4-p (LOGIN_DEVICE_ALERTS_ENABLED): where the session was created from; null otherwise.
+  ip String? @db.Inet
+  country String?
+  device_id String? @db.Uuid
+  /// v1.4-q: may only set up two-step login. Ignored while MFA_TEAM_ENFORCEMENT_ENABLED is off.
+  enrollment_only Boolean @default(false)
   @@unique([account_id, id])
 }
 
@@ -956,6 +1066,10 @@ model auth_mfa_factors {
   last_used_step BigInt?
   recovery_hashes String[]  @default([])
   created_at DateTime @db.Timestamptz(6) @default(now())
+  /// v1.4-q: 'totp' or 'email' (empty secret).
+  kind String @default("totp")
+  pending_secret_encrypted String?
+  pending_created_at DateTime? @db.Timestamptz(6)
 }
 
 model jobs {
@@ -1056,9 +1170,13 @@ model audit_logs {
   resource_id String?
   metadata Json @db.JsonB @default("{}")
   created_at DateTime @db.Timestamptz(6) @default(now())
+  // Filled from the transaction-local app.client_ip; cleared after 180 days (20270217600000_audit_log_ip).
+  ip String? @db.Inet @default(dbgenerated("app_client_ip()"))
   @@unique([account_id, id])
   // 20261102132100_audit_logs_created_index (built CONCURRENTLY by the SQL).
   @@index([account_id, created_at(sort: Desc), id(sort: Desc)], map: "audit_logs_account_created_idx")
+  // 20270217600100_audit_logs_account_ip_idx (built CONCURRENTLY by the SQL, WHERE ip IS NOT NULL).
+  @@index([account_id, ip, created_at(sort: Desc), id(sort: Desc)], map: "audit_logs_account_ip_idx")
 }
 
 model media_objects {
@@ -1338,6 +1456,11 @@ model orders {
   buyer_extras Json?
   /// 20261201005000: the email the buyer typed at checkout.
   buyer_email String?
+  /// 20270213200000: a Shopify or WooCommerce order's own number, store, status word and last change.
+  external_number String?
+  external_store_id String?
+  external_status String?
+  external_updated_at DateTime? @db.Timestamptz(6)
 }
 
 model order_items {
@@ -1420,6 +1543,7 @@ model commerce_event_rules {
   variable_map Json @default("{}") @db.JsonB
   created_at DateTime @db.Timestamptz(6) @default(now())
   updated_at DateTime @db.Timestamptz(6) @default(now())
+  followups Json? @db.JsonB
   @@unique([account_id, source, event])
   @@unique([account_id, id])
 }
@@ -1445,6 +1569,19 @@ model commerce_events {
   @@unique([account_id, dedupe_key])
   @@unique([account_id, id])
   @@index([account_id, created_at(sort: Desc)], map: "commerce_events_account_created_idx")
+}
+
+model commerce_event_followups {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  event_id String @db.Uuid
+  step Int @db.SmallInt
+  status String @default("scheduled")
+  reason String?
+  scheduled_for DateTime @db.Timestamptz(6)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  settled_at DateTime? @db.Timestamptz(6)
+  @@id([account_id, event_id, step])
 }
 
 model shopify_stores {
@@ -1505,6 +1642,12 @@ model workspace_inbox_settings {
   auto_assign_mode String @default("rules")
   /// Stage 5 (20261118000600): 'all' (before Stage 5) | 'assigned_or_team'.
   agent_visibility String @default("all")
+  /// v1.1-d (20270205100000): minutes before one reminder about an unassigned AI handoff; 0 = off.
+  handoff_reminder_minutes Int @default(15)
+  /// v1.1-k (20270209500000_push_preview): no member's push alerts may show names or messages.
+  push_preview_forbidden Boolean @default(false)
+  /// v1.3-q (20270219400000_read_receipts_setting): opening an unread WhatsApp chat shows the customer blue ticks.
+  send_read_receipts Boolean @default(false)
 }
 
 model routing_rules {
@@ -1552,6 +1695,9 @@ model notification_email_queue {
   dedupe_key String?
   created_at DateTime @db.Timestamptz(6) @default(now())
   sent_at DateTime? @db.Timestamptz(6)
+  /// v1.3-a: sent at once instead of in the digest, and when it was.
+  instant Boolean @default(false)
+  instant_sent_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
 }
 
@@ -1569,6 +1715,10 @@ model member_preferences {
   contacts_columns Json? @db.JsonB
   /// Inbox avatar strip mode after the pins (expiring, recent, unread, mine, pinned); NULL = expiring.
   inbox_strip_mode String?
+  /// 20270214600000_region_format: this member's own region format; NULL = the workspace's.
+  region_format String?
+  /// v1.1-k (20270209500000_push_preview): show the contact's name and message in this member's push alerts.
+  push_preview Boolean @default(false)
   @@id([account_id, user_id])
 }
 
@@ -1581,6 +1731,8 @@ model push_subscriptions {
   auth String
   created_at DateTime @db.Timestamptz(6) @default(now())
   last_sent_at DateTime? @db.Timestamptz(6)
+  /// The signed-in session that last used this browser; previews go only to a live one.
+  session_id String? @db.Uuid
   @@unique([account_id, user_id, endpoint])
 }
 
@@ -1596,6 +1748,8 @@ model notification_push_queue {
   /// Held by the member's quiet hours until this time.
   not_before DateTime? @db.Timestamptz(6)
   outcome String?
+  /// v1.1-k (20270209500000_push_preview): the chat the entry is about (no FK); NULL = not about a chat.
+  conversation_id String? @db.Uuid
   @@unique([account_id, id])
 }
 
@@ -1867,6 +2021,7 @@ model rate_cards {
 }
 
 model report_runs {
+  // v1.3-n: kind 'message_log' is a message log export (params.log holds its filters); it expires after 7 days.
   id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
   kind String
@@ -2401,9 +2556,25 @@ model tasks {
   created_by String? @db.Uuid
   created_at DateTime @db.Timestamptz(6) @default(now())
   updated_at DateTime @db.Timestamptz(6) @default(now())
+  /// v1.3-h tasks on leads: what the task is about (composite keys in SQL), staff note and one reminder.
+  deal_id String? @db.Uuid
+  conversation_id String? @db.Uuid
+  message_id String? @db.Uuid
+  note String?
+  remind_at DateTime? @db.Timestamptz(6)
+  reminded_at DateTime? @db.Timestamptz(6)
+  /// Made about a chat; stays true after the chat is deleted (src/lib/tasks/core.ts).
+  about_chat Boolean @default(false)
+  /// v1.3-i: on a deal_closing task, the close date it is for (due_at may be changed). Unique per deal: partial index tasks_deal_closing_key.
+  closing_date DateTime? @db.Date
   @@unique([account_id, id])
   @@index([account_id, status, due_at], map: "tasks_open_idx")
   @@index([account_id, appointment_id], map: "tasks_appointment_idx")
+  // Partial indexes (WHERE in SQL).
+  @@index([remind_at], map: "tasks_remind_due_idx")
+  @@index([account_id, deal_id], map: "tasks_deal_idx")
+  @@index([account_id, conversation_id], map: "tasks_conversation_idx")
+  @@index([account_id, message_id], map: "tasks_message_idx")
 }
 
 // Phase 8: commerce, customer payments and the product journey (prisma/migrations/20261107*).
@@ -2589,6 +2760,7 @@ model coupons {
   created_by String? @db.Uuid
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
+  auto_source String?
   @@unique([account_id, code])
   @@unique([account_id, id])
 }
@@ -2637,6 +2809,20 @@ model storefront_sessions {
   @@unique([account_id, id])
 }
 
+model storefront_session_reminders {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  session_id String @db.Uuid
+  step Int @db.SmallInt
+  status String @default("pending")
+  reason String?
+  coupon_code String?
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  settled_at DateTime? @db.Timestamptz(6)
+  @@id([account_id, session_id, step])
+  @@index([account_id, created_at], map: "storefront_session_reminders_created_idx")
+}
+
 model stock_reservations {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
@@ -2671,6 +2857,7 @@ model customer_payments {
   settlement String @default("pending")
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
+  whatsapp_pay_request_id String? @db.Uuid
   @@unique([account_id, id])
   @@unique([account_id, provider_payment_id])
 }
@@ -3023,6 +3210,17 @@ model instagram_accounts {
   client_business_id String?
   /// 20261214000000: 'unified' connections only: the Facebook Login for Business configuration used.
   config_id String?
+  /// 20270217400000 (igp-a): replies under comments start no flow, rule or AI draft (worker writes; app role reads).
+  ignore_thread_replies Boolean @default(true)
+  /// 20270218500000 (igp-b): the owner's sending limits; null = none (worker writes; app role reads).
+  dm_hourly_limit Int?
+  public_reply_hourly_limit Int?
+  public_reply_post_limit Int?
+  public_reply_every_n Int?
+  /// 20270220200000 (igp-e): hide comments with a link, a blocked word, or AI spam (worker writes; app role reads).
+  auto_hide_links Boolean @default(false)
+  auto_hide_words String[] @default([])
+  auto_hide_ai_spam Boolean @default(false)
   // 20261109100000_instagram_accounts: the partial unique index instagram_accounts_live_ig_user, the column grants that
   // hide the token from the app role, and the crm_* definer lookups are owned by the SQL.
   @@unique([account_id, id])
@@ -3112,7 +3310,13 @@ model instagram_comment_events {
   followed_at DateTime? @db.Timestamptz(6)
   /// 20261215000000: the commenter's DM IGSID when it differs from from_igsid (Unified Login); learned from the private reply.
   dm_igsid String?
-  // instagram_comment_events_dm_idx (partial), instagram_comment_events_rate_idx (partial), _first_idx, _run_idx (partial) and _received_idx are owned by the SQL.
+  /// 20270217400000 (igp-a): the comment this one replies to (Meta's parent_id); null for a top-level comment.
+  parent_comment_id String?
+  /// 20270218500010 (igp-b): when a public reply was reserved or sent; counted per hour and per post.
+  public_reply_at DateTime? @db.Timestamptz(6)
+  /// 20270218500500 (igp-b): the slot a comment DM held back by the owner's hourly limit has reserved.
+  private_reply_wait_until DateTime? @db.Timestamptz(6)
+  // instagram_comment_events_dm_idx (partial), instagram_comment_events_rate_idx (partial), _public_reply_hour_idx (partial), _public_reply_post_idx (partial), _dm_wait_idx (partial), _first_idx, _run_idx (partial) and _received_idx are owned by the SQL.
   @@unique([account_id, id])
   @@unique([instagram_account_id, comment_id])
 }
@@ -3145,6 +3349,37 @@ model instagram_ai_comment_queue {
   @@unique([account_id, comment_event_id])
   @@index([account_id, status, created_at(sort: Desc)], map: "instagram_ai_comment_queue_status_idx")
   @@index([account_id, created_at], map: "instagram_ai_comment_queue_created_idx")
+}
+
+/// igp-d (20270215600000_instagram_comment_actions): one moderation action an admin asked for on an Instagram comment
+/// or post. No customer comment text is stored; reply_text is the workspace's own. Members read, admins insert queued
+/// rows, the worker settles them once. SQL only: the partial unique index instagram_comment_actions_one_queued_idx
+/// (one queued action per comment or post) and the guard trigger; 20270220200200 (igp-e): the partial unique index
+/// instagram_comment_actions_auto_idx (a comment is hidden automatically at most once).
+model instagram_comment_actions {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  instagram_account_id String @db.Uuid
+  media_id String
+  comment_id String?
+  /// 'reply' | 'hide' | 'unhide' | 'delete' | 'comments_off' | 'comments_on'
+  action String
+  reply_text String?
+  /// 'queued' | 'done' | 'failed' | 'unknown'
+  status String @default("queued")
+  result_id String?
+  error_code String?
+  requested_by String? @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  /// 20270220200010 (igp-e): 'manual' | 'auto'
+  source String @default("manual")
+  /// 'link' | 'word' | 'ai_spam', only for source 'auto'
+  reason String?
+
+  @@unique([account_id, id])
+  @@index([account_id, instagram_account_id, media_id, created_at(sort: Desc)], map: "instagram_comment_actions_media_idx")
+  @@index([created_at], map: "instagram_comment_actions_created_idx")
 }
 
 /// Stage 4 (20261117190000_conversation_reminders): a personal reminder or snooze on a conversation, both channels.
@@ -3217,6 +3452,22 @@ model ai_workspace_settings {
   pause_at_cap Boolean @default(true)
   /// 20270202100000_nothing_fails_silently: the workspace's holding message (1-300 chars); NULL = the standard one.
   holding_message String?
+  /// 20270218100000_ai_rewrite: Polish in the composer, and its brand tone (1-300 chars); NULL = none.
+  rewrite_enabled Boolean @default(false)
+  rewrite_brand_tone String?
+}
+
+/// 20270218100020_ai_rewrite_prompts: saved Polish prompts, at most ten per workspace (position 0-9, unique).
+model ai_rewrite_prompts {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  position Int @db.SmallInt
+  label String
+  instruction String
+  updated_by String? @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, position])
 }
 
 /// Phase 13 (20261111100100_ai_suggestions): staff-reviewed summaries and suggested replies; never sent by the system.
@@ -3562,6 +3813,70 @@ model instagram_consent_settings {
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 }
 
+/// v1.1-h (20270211400000): own WhatsApp opt-out/opt-in words, replies, Resubscribe button and the all-channels flag (admin-managed).
+model consent_settings {
+  account_id String @id @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  opt_out_keywords String[] @default([])
+  opt_in_keywords String[] @default([])
+  opt_out_reply String?
+  opt_in_reply String?
+  resubscribe_button Boolean @default(false)
+  resubscribe_label String?
+  all_channels Boolean @default(false)
+  updated_by String? @db.Uuid
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  /// v1.1-i: marketing | marketing_and_utility | all_automated, and the label of the current privacy wording.
+  opt_out_blocks String @default("marketing")
+  policy_version String?
+}
+
+/// v1.3-a: which urgent alerts are emailed at once, and the failure summary cadence (v1.3-d).
+model workspace_alert_settings {
+  account_id String @id @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  instant_events String[] @default(["number_quality", "flow_failed", "webhook_disabled", "usage_limit", "ai_key_failing", "sla_breach", "handoff_unassigned"])
+  /// off | daily | weekly
+  failure_summary String @default("off")
+  /// v1.3-e (20270215400000): NULL = default levels; NULL = every owner and admin
+  usage_thresholds Int[] @db.SmallInt
+  usage_recipients String[] @db.Uuid
+  spend_alert_amount Decimal? @db.Decimal(14, 2)
+  spend_alert_currency String?
+  /// 'YYYY-MM' (IST) last alerted
+  spend_alert_notified_period String?
+  /// 20270215700000: the month before, once alerted (checked on the first two days of a month)
+  spend_alert_prior_period String?
+  updated_by String? @db.Uuid
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+}
+
+/// v1.3-c (20270215300000): failing calls on the workspace's own AI key, counts per reason code.
+model ai_workspace_key_failures {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  code String
+  day DateTime @db.Date
+  count Int @default(1)
+  window_started_at DateTime @default(now()) @db.Timestamptz(6)
+  window_count Int @default(1)
+  last_at DateTime @default(now()) @db.Timestamptz(6)
+  alerted_day DateTime? @db.Date
+  @@id([account_id, code])
+}
+
+/// v1.1-i (20270213100000): append-only consent history, written by the contacts_consent_event_* triggers only.
+model contact_consent_events {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid
+  contact_id String @db.Uuid
+  channel String
+  kind String
+  state String
+  source String
+  policy_version String?
+  actor_user_id String? @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  @@index([account_id, contact_id, created_at(sort: Desc)], map: "contact_consent_events_contact_idx")
+}
+
 /// 20261121000100: saved Instagram card / button messages sent from the inbox (lower(name) unique per workspace).
 model instagram_message_templates {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -3611,6 +3926,18 @@ model conversation_pins {
   pinned_at DateTime @default(now()) @db.Timestamptz(6)
   @@id([account_id, user_id, conversation_id])
   @@index([account_id, conversation_id], map: "conversation_pins_conversation_idx")
+}
+
+/// v1.1-f (20270206100000): who has a chat open or is typing in it (one row per member per chat;
+/// INBOX_COLLISION_ENABLED). Short-lived: ignored after 20 s, swept after 10 minutes.
+model conversation_presence {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  conversation_id String @db.Uuid
+  user_id String @db.Uuid
+  last_seen_at DateTime @default(now()) @db.Timestamptz(6)
+  typing_at DateTime? @db.Timestamptz(6)
+  @@id([account_id, conversation_id, user_id])
+  @@index([account_id, last_seen_at], map: "conversation_presence_seen_idx")
 }
 
 /// Stage 5 (20261118000700): admin-named internal conversion events; archived, never deleted.
@@ -3745,6 +4072,7 @@ model sequence_message_sends {
   @@unique([account_id, id])
   @@unique([account_id, subscription_id, round_started_at, sequence_message_id])
   @@index([account_id, sequence_id, sequence_message_id], map: "sequence_message_sends_stats_idx")
+  // 20270216100300: the partial index sequence_message_sends_account_failed_idx (WHERE status='failed') is owned by the SQL.
 }
 
 /// Sales (20261122000000): author-stamped team notes on a deal (FORCE RLS; author or admin deletes).
@@ -4640,6 +4968,11 @@ model shop_marketing_settings {
   referral_enabled Boolean @default(false)
   referral_reward_minor BigInt @default(0)
   referral_hold_days Int @default(14)
+  abandoned_cart_steps Json?
+  browse_reminder_enabled Boolean @default(false)
+  browse_reminder_delay_minutes Int @default(120)
+  browse_reminder_template_name String?
+  browse_reminder_language String?
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 }
@@ -4846,6 +5179,166 @@ model automation_failure_alerts {
   @@id([account_id, source_kind, source_id, hour_start])
 }
 
+/// v2.0-a (20270205300000_whatsapp_calling): per-number WhatsApp calling switch. calling_enabled is Meta's last
+/// confirmed state; desired_enabled + sync_state make the Meta settings call an outbound intent. Admins write.
+model whatsapp_call_settings {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  whatsapp_config_id String @db.Uuid
+  calling_enabled Boolean @default(false)
+  desired_enabled Boolean?
+  sync_state String @default("idle")
+  sync_started_at DateTime? @db.Timestamptz(6)
+  meta_status String?
+  last_error_code Int?
+  last_synced_at DateTime? @db.Timestamptz(6)
+  updated_by String? @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  /// v2.0-c (20270209300000): ask for permission to call after a missed call, and the number's permission template.
+  auto_permission_request Boolean @default(false)
+  permission_template_name String?
+  permission_template_language String?
+  @@id([account_id, whatsapp_config_id])
+}
+
+/// v2.0-a (20270205300000_whatsapp_calling): one row per Meta call id, written by the worker only. sdp_offer and
+/// sdp_answer live only while the call does (CHECK) and are not readable by the app role (column grant).
+model whatsapp_calls {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  whatsapp_config_id String @db.Uuid
+  meta_call_id String
+  direction String
+  status String
+  contact_id String? @db.Uuid
+  conversation_id String? @db.Uuid
+  answered_by String? @db.Uuid
+  started_at DateTime @db.Timestamptz(6)
+  accepted_at DateTime? @db.Timestamptz(6)
+  ended_at DateTime? @db.Timestamptz(6)
+  duration_seconds Int?
+  meta_status String?
+  error_code Int?
+  ended_by String?
+  sdp_offer String?
+  sdp_answer String?
+  last_event_at DateTime @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  /// v2.0-h (20270211800000): the members a ringing call was sent to; empty = the normal ring rule. Worker only.
+  ring_user_ids String[] @db.Uuid
+  @@unique([account_id, id])
+  @@unique([account_id, meta_call_id])
+  @@index([account_id, started_at(sort: Desc)])
+  @@index([account_id, whatsapp_config_id, started_at(sort: Desc)])
+}
+
+/// v2.0-c (20270209300000_whatsapp_call_permissions): a contact's current call permission on one number (worker writes).
+model whatsapp_call_permissions {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  whatsapp_config_id String @db.Uuid
+  contact_id String @db.Uuid
+  status String @default("none")
+  is_permanent Boolean @default(false)
+  expires_at DateTime? @db.Timestamptz(6)
+  response_source String?
+  last_request_at DateTime? @db.Timestamptz(6)
+  last_request_by String? @db.Uuid
+  last_reply_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@unique([account_id, whatsapp_config_id, contact_id])
+  @@index([account_id, updated_at(sort: Desc), id(sort: Desc)])
+}
+
+/// v2.0-c (20270209300000): append-only requests and replies: limits, reply idempotency and the chat's lines (worker writes).
+model whatsapp_call_permission_events {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  whatsapp_config_id String @db.Uuid
+  contact_id String @db.Uuid
+  conversation_id String? @db.Uuid
+  kind String
+  source String
+  via String?
+  outcome String?
+  meta_error_code Int?
+  is_permanent Boolean @default(false)
+  expires_at DateTime? @db.Timestamptz(6)
+  actor_user_id String? @db.Uuid
+  call_id String? @db.Uuid
+  wamid String?
+  occurred_at DateTime @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@index([account_id, contact_id, whatsapp_config_id, occurred_at(sort: Desc)])
+}
+
+/// v2.0-e (20270210500000_call_recordings): the workspace's call recording settings, written by admins. 'mode' is 'off' | 'all' |
+/// 'ask' and cannot leave 'off' without consent_confirmed_at (CHECK).
+model whatsapp_call_recording_settings {
+  account_id String @id @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  mode String @default("off")
+  retention_days Int @default(90)
+  consent_confirmed_at DateTime? @db.Timestamptz(6)
+  consent_confirmed_by String? @db.Uuid
+  notice_enabled Boolean @default(false)
+  notice_text String?
+  updated_by String? @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+}
+
+/// v2.0-e (20270210500000_call_recordings): one row per recorded call, written by the worker only. The audio is in private object
+/// storage under keys derived from the ids; call_id is nulled when the call goes and the hourly sweep then removes the rest.
+model whatsapp_call_recordings {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  call_id String? @db.Uuid
+  recorded_by String @db.Uuid
+  /// 'recording' | 'processing' | 'ready' | 'failed'
+  status String @default("recording")
+  mime_type String
+  next_chunk Int @default(0)
+  byte_size BigInt @default(0)
+  partial Boolean @default(false)
+  duration_seconds Int?
+  /// 'none' | 'queued' | 'sent' | 'skipped' | 'failed' | 'uncertain'
+  notice_state String @default("none")
+  chunks_purged_at DateTime? @db.Timestamptz(6)
+  started_at DateTime @db.Timestamptz(6) @default(now())
+  ended_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@index([account_id, status, started_at])
+}
+
+/// v2.0-h (20270211800000_call_bridges): a teammate (guest) joining a live call through the browser of the member who holds it (host).
+/// Worker role only. SDP is set only while status is 'joining' (offer) or 'answered' (answer) (CHECK); a trigger closes the row with the call.
+model whatsapp_call_bridges {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  call_id String @db.Uuid
+  host_user_id String @db.Uuid
+  guest_user_id String @db.Uuid
+  /// Who leads the call: the host, or the guest after a hand-over.
+  owner_user_id String @db.Uuid
+  /// 'invited' | 'joining' | 'answered' | 'live' | 'ended' | 'declined' | 'expired'
+  status String @default("invited")
+  sdp_offer String?
+  sdp_answer String?
+  expires_at DateTime @db.Timestamptz(6)
+  handed_over_at DateTime? @db.Timestamptz(6)
+  ended_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@index([account_id, call_id])
+}
+
 /// Khaga Support (20270122000000): a member's support thread. Khaga answers while 'bot'; the SOP support app after hand-off (support link).
 model support_conversations {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -4969,6 +5462,150 @@ model support_link_receipts {
   received_at DateTime @default(now()) @db.Timestamptz(6)
 }
 
+/// v2.1-a (20270205400000): WhatsApp Pay settings per number (Razorpay payment configuration name, goods type, business name and address). Admin writes, agents read.
+model whatsapp_pay_configs {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  whatsapp_config_id String @db.Uuid
+  enabled Boolean @default(false)
+  gateway String @default("razorpay")
+  configuration_name String
+  goods_type String
+  country_of_origin String @default("India")
+  importer_name String
+  importer_address Json @db.JsonB
+  verified_status String @default("unchecked")
+  verified_at DateTime? @db.Timestamptz(6)
+  updated_by String? @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([account_id, whatsapp_config_id])
+}
+
+/// v2.1-a (20270205400000): one WhatsApp Pay order_details request. Claimed before Meta is called; only the worker changes it afterwards.
+model whatsapp_pay_requests {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  reference_id String @unique
+  gateway String @default("razorpay")
+  whatsapp_config_id String? @db.Uuid
+  configuration_name String
+  goods_type String
+  currency String
+  amount_minor BigInt
+  subtotal_minor BigInt
+  tax_minor BigInt @default(0)
+  shipping_minor BigInt @default(0)
+  discount_minor BigInt @default(0)
+  items Json @db.JsonB
+  body_text String
+  beneficiary Json? @db.JsonB
+  contact_id String? @db.Uuid
+  conversation_id String? @db.Uuid
+  order_id String? @db.Uuid
+  appointment_id String? @db.Uuid
+  flow_run_id String? @db.Uuid
+  node_key String?
+  status String @default("claimed")
+  failure_code String?
+  wa_message_id String?
+  sent_at DateTime? @db.Timestamptz(6)
+  paid_at DateTime? @db.Timestamptz(6)
+  expires_at DateTime? @db.Timestamptz(6)
+  last_event_at DateTime? @db.Timestamptz(6)
+  reconcile_checked_at DateTime? @db.Timestamptz(6)
+  provider_key_id String?
+  provider_payment_id String?
+  provider_order_id String?
+  order_status String?
+  created_by String? @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@index([account_id, created_at(sort: Desc)], map: "whatsapp_pay_requests_account_created_idx")
+}
+
+/// V1.2 website chat (20270204200000). A website chat widget. public_key is an identifier, not a secret, and the
+/// app role cannot UPDATE it or account_id; rows are soft-deleted (deleted_at), never deleted. Admin-only writes (RLS).
+/// SQL-owned: the CHECKs (name 1-80, public_key ^wk_[A-Za-z0-9_-]{24}$, at most 20 lower-case allowed_domains, jsonb
+/// objects of at most 16 KB) and the partial unique index web_widgets_account_name (account_id, lower(name))
+/// WHERE deleted_at IS NULL. Empty allowed_domains = embedded nowhere.
+/// 20270205500000 (v1.2-w2): resolve_web_widget(key) (SECURITY DEFINER, worker only) resolves an enabled, non-deleted widget's public key; policy webchat_migration_owner lets its owner read through FORCE RLS.
+model web_widgets {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  name String
+  public_key String @unique
+  enabled Boolean @default(true)
+  allowed_domains String[] @default([])
+  /// Per-widget options with no column of their own.
+  settings Json @default("{}") @db.JsonB
+  /// v1.2-w6.
+  appearance Json @default("{}") @db.JsonB
+  /// v1.2-w7.
+  display_rules Json @default("{}") @db.JsonB
+  /// v1.2-w5.
+  prechat_form Json @default("{}") @db.JsonB
+  created_by_user_id String? @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  deleted_at DateTime? @db.Timestamptz(6)
+  @@unique([account_id, id])
+}
+
+/// V1.2 website chat (20270204200000). One browser of one widget, written by the worker only. The app role cannot
+/// SELECT token_hash (SHA-256 of the visitor token; the token itself is never stored): always pass an explicit
+/// `select` from the app client. SQL-owned: partial index web_visitors_contact_idx (account_id, contact_id)
+/// WHERE contact_id IS NOT NULL; the composite foreign keys (contact: ON DELETE SET NULL (contact_id)).
+model web_visitors {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  web_widget_id String @db.Uuid
+  token_hash String @unique
+  contact_id String? @db.Uuid
+  first_seen_at DateTime @default(now()) @db.Timestamptz(6)
+  last_seen_at DateTime @default(now()) @db.Timestamptz(6)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, id])
+  @@index([account_id, web_widget_id], map: "web_visitors_widget_idx")
+}
+
+/// V1.2 website chat (20270204200000). One visit, written by the worker only. No IP column, ever; page_url has no
+/// query string or fragment. SQL-owned: the CHECKs, the composite foreign keys and the partial index
+/// web_chat_sessions_conversation_idx (account_id, conversation_id) WHERE conversation_id IS NOT NULL.
+model web_chat_sessions {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  web_widget_id String @db.Uuid
+  web_visitor_id String @db.Uuid
+  contact_id String? @db.Uuid
+  conversation_id String? @db.Uuid
+  page_url String?
+  referrer_host String?
+  utm_source String?
+  utm_medium String?
+  utm_campaign String?
+  utm_term String?
+  utm_content String?
+  /// 'desktop' | 'mobile' | 'tablet'
+  device String?
+  browser String?
+  /// ISO 3166-1 alpha-2.
+  country String?
+  became_lead Boolean @default(false)
+  lead_at DateTime? @db.Timestamptz(6)
+  consent_at DateTime? @db.Timestamptz(6)
+  consent_version String?
+  whatsapp_opt_in_at DateTime? @db.Timestamptz(6)
+  /// v1.2-w5: digits typed in the pre-chat form; unverified, never written to a contact or used to merge one.
+  typed_phone String?
+  started_at DateTime @default(now()) @db.Timestamptz(6)
+  last_seen_at DateTime @default(now()) @db.Timestamptz(6)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, id])
+  @@index([account_id, started_at], map: "web_chat_sessions_started_idx")
+  @@index([account_id, web_visitor_id], map: "web_chat_sessions_visitor_idx")
+}
+
 /// Batch D (20270202400000_send_retry_log): automatic-retry events for WhatsApp sends Meta refused with a
 /// throughput limit (campaign passes, flow sends, scheduled replies). Ids, attempt, outcome and reason code
 /// only; worker writes (best-effort), members read.
@@ -4985,4 +5622,228 @@ model send_retry_log {
   outcome String
   reason_code String
   created_at DateTime @db.Timestamptz(6) @default(now())
+}
+
+/// v1.2-d (20270214400000_incoming_hooks): incoming webhook links. The app role cannot read token_hash, so all access
+/// is raw SQL with explicit columns (src/lib/integrations/incoming-hooks/store.ts).
+model incoming_hooks {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  name String
+  token_hash String @unique
+  token_prefix String
+  enabled Boolean @default(true)
+  action String
+  mapping Json @db.JsonB
+  template_name String?
+  template_language String?
+  whatsapp_config_id String? @db.Uuid
+  flow_id String? @db.Uuid
+  default_country_code String?
+  hourly_cap Int @default(500)
+  created_by String? @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  last_received_at DateTime? @db.Timestamptz(6)
+  @@unique([account_id, id])
+}
+
+/// v1.2-d: one row per accepted post to a link. `fields` holds the mapped values only (never the body) until the
+/// receipt settles; the app role cannot read it.
+model incoming_hook_receipts {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid
+  hook_id String @db.Uuid
+  dedupe_key String
+  status String @default("received")
+  reason String?
+  fields Json? @db.JsonB
+  consent Boolean?
+  contact_id String? @db.Uuid
+  received_at DateTime @default(now()) @db.Timestamptz(6)
+  settled_at DateTime? @db.Timestamptz(6)
+  @@unique([account_id, hook_id, dedupe_key])
+  @@index([account_id, hook_id, received_at(sort: Desc)], map: "incoming_hook_receipts_list_idx")
+}
+
+/// v1.3-j: a tracked chat link or QR code (/c/<code>). The code is public, never edited and never reused.
+model chat_links {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  code String @unique
+  name String
+  whatsapp_config_id String? @db.Uuid
+  prefill String @default("")
+  tag_id String? @db.Uuid
+  archived_at DateTime? @db.Timestamptz(6)
+  created_by String? @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  /// v1.3-k: {mode:'member',user_id} or {mode:'team',team_id}; null assigns nothing.
+  assign_to Json?
+  assign_mode String @default("if_unassigned")
+  round_robin_last_user_id String? @db.Uuid
+  @@unique([account_id, id])
+  @@index([account_id, created_at(sort: Desc)], map: "chat_links_list_idx")
+}
+
+/// v1.3-j: one click on a tracked link, kept 90 days. Never an address, a user agent or a query string.
+model chat_link_clicks {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid
+  link_id String @db.Uuid
+  host String?
+  path String?
+  device String
+  clicked_at DateTime @default(now()) @db.Timestamptz(6)
+  @@index([account_id, link_id, clicked_at(sort: Desc)], map: "chat_link_clicks_link_idx")
+  @@index([account_id, clicked_at], map: "chat_link_clicks_age_idx")
+}
+
+/// v1.3-j: the tracked link that brought a message, once per message.
+model chat_link_attributions {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid
+  link_id String @db.Uuid
+  contact_id String @db.Uuid
+  conversation_id String @db.Uuid
+  message_id String @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  /// v1.3-k: set once, when the link assigned the chat, with the member it chose.
+  assign_handled_at DateTime? @db.Timestamptz(6)
+  assigned_user_id String? @db.Uuid
+  @@unique([account_id, message_id])
+  @@index([account_id, contact_id, created_at(sort: Desc)], map: "chat_link_attributions_contact_idx")
+  @@index([account_id, conversation_id, created_at(sort: Desc)], map: "chat_link_attributions_conversation_idx")
+  @@index([account_id, link_id, created_at(sort: Desc)], map: "chat_link_attributions_link_idx")
+}
+
+/// spam-a: the workspace's automatic spam rules; no row means every rule is off.
+model workspace_spam_settings {
+  account_id String @id @db.Uuid
+  detect_links Boolean @default(false)
+  detect_repeats Boolean @default(false)
+  blocked_words String[] @default([])
+  updated_by String? @db.Uuid
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+}
+
+/// spam-a: the latest "Block on WhatsApp" request per contact and number, and its result.
+model whatsapp_user_blocks {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid
+  contact_id String @db.Uuid
+  whatsapp_config_id String @db.Uuid
+  action String
+  state String
+  error_code String?
+  attempt Int @default(1)
+  requested_by String? @db.Uuid
+  requested_at DateTime @default(now()) @db.Timestamptz(6)
+  called_at DateTime? @db.Timestamptz(6)
+  finished_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, contact_id, whatsapp_config_id])
+}
+
+/// v1.4-p: browsers a person signed in from (hash of a random device cookie). Identity service only; no address.
+model auth_known_devices {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  user_id String @db.Uuid
+  device_hash String
+  user_agent String?
+  first_seen_at DateTime @default(now()) @db.Timestamptz(6)
+  last_seen_at DateTime @default(now()) @db.Timestamptz(6)
+  approved_at DateTime? @db.Timestamptz(6)
+  alert_claimed_at DateTime? @db.Timestamptz(6)
+  blocked_at DateTime? @db.Timestamptz(6)
+  @@unique([user_id, device_hash])
+  @@index([last_seen_at], map: "auth_known_devices_last_seen_idx")
+}
+
+/// v1.4-p: a workspace's sign-in security settings, written by its owner.
+model account_security_settings {
+  account_id String @db.Uuid @id
+  approve_new_devices Boolean @default(false)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_by String? @db.Uuid
+  /// v1.4-q: two-step login required for everyone, from this moment on.
+  require_mfa Boolean @default(false)
+  require_mfa_from DateTime? @db.Timestamptz(6)
+  mfa_allow_email Boolean @default(true)
+}
+
+/// v1.4-q: one emailed sign-in code (keyed hash). Identity service only.
+model auth_mfa_challenges {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  user_id String @db.Uuid
+  channel String @default("email")
+  code_hash String
+  attempts Int @default(0)
+  expires_at DateTime @db.Timestamptz(6)
+  consumed_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  @@index([user_id, created_at(sort: Desc)], map: "auth_mfa_challenges_user_idx")
+  @@index([expires_at], map: "auth_mfa_challenges_expires_idx")
+}
+
+/// v1.4-b: one row per one-off marketing nudge to a contact. subject_key holds an id owned by one contact (the unique key has no contact_id).
+model contact_nudges {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  contact_id String @db.Uuid
+  kind String
+  subject_key String
+  status String @default("pending")
+  reason String?
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  settled_at DateTime? @db.Timestamptz(6)
+  @@unique([account_id, id])
+  @@unique([account_id, kind, subject_key])
+  @@index([account_id, contact_id, kind, created_at(sort: Desc)], map: "contact_nudges_contact_idx")
+  @@index([account_id, created_at], map: "contact_nudges_created_idx")
+}
+
+/// v1.4-b: products a signed-in shop buyer viewed, kept 30 days. Worker only.
+model shop_product_views {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  contact_id String @db.Uuid
+  product_id String @db.Uuid
+  viewed_at DateTime @default(now()) @db.Timestamptz(6)
+  cart_seen_at DateTime? @db.Timestamptz(6)
+  @@index([account_id, contact_id, viewed_at(sort: Desc)], map: "shop_product_views_contact_idx")
+  @@index([account_id, viewed_at], map: "shop_product_views_viewed_idx")
+}
+
+/// v1.4-i: one buyer's recency, frequency and spend scores and group. Derived from orders, replaced nightly by the worker.
+model contact_purchase_stats {
+  account_id String @db.Uuid
+  contact_id String @db.Uuid
+  currency String
+  orders_count Int
+  net_minor BigInt
+  first_order_at DateTime @db.Timestamptz(6)
+  last_order_at DateTime @db.Timestamptz(6)
+  recency_score Int @db.SmallInt
+  frequency_score Int @db.SmallInt
+  monetary_score Int @db.SmallInt
+  segment String
+  big_spender Boolean @default(false)
+  computed_at DateTime @default(now()) @db.Timestamptz(6)
+  @@id([account_id, contact_id])
+  @@index([account_id, segment], map: "contact_purchase_stats_segment_idx")
+  @@index([account_id, computed_at], map: "contact_purchase_stats_computed_idx")
+}
+
+/// v1.4-i: the currency and cut points a workspace was last scored with; no row means the orders trigger queues nothing.
+model commerce_rfm_state {
+  account_id String @id @db.Uuid
+  currency String
+  buyers Int
+  mode String
+  cuts Json @db.JsonB
+  refreshed_at DateTime @db.Timestamptz(6)
 }

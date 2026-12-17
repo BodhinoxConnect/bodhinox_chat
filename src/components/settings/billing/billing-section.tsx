@@ -30,6 +30,7 @@ import { FEATURES, type PlanTermsView } from '@/lib/billing/entitlements-catalog
 import { openCheckout, type CheckoutSession } from './razorpay-checkout';
 import { isLiveSubscription, SubscriptionCard } from './subscription-card';
 import type { BillingOverview, BillingProfileView, Interval, InvoiceRow, PlanPrice } from './types';
+import { UsageAlertsCard } from './usage-alerts-card';
 import { SettingsBlock, SettingsGroup, SettingsSwitchRow } from '../settings-row';
 
 const POLL_MS = 3_000;
@@ -294,6 +295,7 @@ export function BillingSection({ view = 'plan', onOpenDetails, onDetailsSaved }:
       )}
       {overview.can_manage && (
         <>
+          <UsageAlertsCard />
           <AddOnsCard onChanged={() => { invalidatePlan(); void load(); }} />
           <DowngradeDialog open={downgradeOpen} onOpenChange={setDowngradeOpen} onSaved={() => { if (overview) void checkDowngrade(overview); }} />
         </>

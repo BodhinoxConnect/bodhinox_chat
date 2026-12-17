@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { authorizeObject, storageKey, SUPPORT_FILES_BUCKET, supportDraftPath, supportStorageKey, validateUpload } from './policy';
+import { MAX_CHUNKS } from '@/lib/calls/recording-limits';
+import { authorizeObject, storageKey, SUPPORT_FILES_BUCKET, supportDraftPath, supportStorageKey, validateUpload, CALL_RECORDINGS_BUCKET, callRecordingChunkKey, callRecordingKey } from './policy';
 
 const accountId = '00000000-0000-4000-8000-000000000001';
 const userId = '00000000-0000-4000-8000-000000000002';
@@ -48,5 +49,26 @@ describe('Khaga Support files bucket', () => {
     expect(() => supportStorageKey(accountId, `account-${accountId}/support/a%2Fb`)).toThrow();
     expect(() => supportStorageKey(accountId, `account-${accountId}/library/x`)).toThrow();
     expect(() => supportDraftPath(accountId, 'me', attachmentId)).toThrow();
+  });
+});
+
+describe('call recordings bucket (v2.0-e)', () => {
+  const recordingId = '00000000-0000-4000-8000-000000000004';
+  it('keeps recordings under the workspace prefix and out of the generic media routes', () => {
+    const key = callRecordingKey(accountId, recordingId);
+    // Under "<account id>/", so deleteWorkspaceObjects removes it with the workspace.
+    expect(key.startsWith(`${accountId}/${CALL_RECORDINGS_BUCKET}/account-${accountId}/`)).toBe(true);
+    expect(callRecordingChunkKey(accountId, recordingId, 0)).not.toBe(callRecordingChunkKey(accountId, recordingId, 1));
+    const path = key.slice(`${accountId}/${CALL_RECORDINGS_BUCKET}/`.length);
+    expect(() => authorizeObject(CALL_RECORDINGS_BUCKET, path, { accountId, userId }, 'read')).toThrow('Invalid media resource');
+    expect(() => validateUpload(CALL_RECORDINGS_BUCKET, 'audio/webm', 10)).toThrow();
+  });
+  it('refuses a malformed id or chunk index', () => {
+    for (const bad of ['', '../x', `${recordingId}/..`]) {
+      expect(() => callRecordingKey(accountId, bad)).toThrow();
+      expect(() => callRecordingKey(bad, recordingId)).toThrow();
+    }
+    for (const index of [-1, 1.5, Number.NaN, MAX_CHUNKS]) expect(() => callRecordingChunkKey(accountId, recordingId, index)).toThrow();
+    expect(() => callRecordingChunkKey(accountId, recordingId, MAX_CHUNKS - 1)).not.toThrow();
   });
 });

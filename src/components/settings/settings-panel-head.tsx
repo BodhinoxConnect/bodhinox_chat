@@ -33,7 +33,7 @@ export function SettingsPanelHead({
     >
       <div className="min-w-0 sm:flex-[1_1_16rem]">
         <div className="flex items-center gap-1">
-          {icon ? <span className="mr-1.5 flex size-8 shrink-0 items-center justify-center">{icon}</span> : null}
+          {icon ? <span className="me-1.5 flex size-8 shrink-0 items-center justify-center">{icon}</span> : null}
           <h2 className="text-2xl font-bold tracking-tight text-foreground">
             {title}
           </h2>

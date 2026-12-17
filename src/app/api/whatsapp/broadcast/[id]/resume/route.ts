@@ -7,6 +7,9 @@ import { loadSenderConfig } from '@/lib/whatsapp/sender-config'
 import { flagLegacyUncertain, RESUME_MAX_PER_REQUEST, scopeStatuses } from '@/lib/whatsapp/broadcast-resume'
 import { randomUUID } from 'node:crypto'
 import { unpauseBroadcast } from '@/lib/broadcasts/pause'
+import { releaseAwaitingCampaignNow } from '@/lib/broadcasts/awaiting-template'
+import { templateApprovalAutosendEnabled } from '@/lib/broadcasts/template-autosend-flag'
+import type { TenantContext } from '@/lib/db/tenant'
 import { requirePlanFeature } from '@/lib/billing/feature-gate'
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body'
 import { RETRYABLE_RECIPIENT_FILTER, templateUnavailable } from '@/lib/whatsapp/send-refusal-codes'
@@ -19,7 +22,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const { id } = await params
     const body = await request.json().catch(() => ({}))
     const scope = body.scope === 'failed' || body.scope === 'all' ? body.scope : 'pending'
-    const { data, error } = await db.from('broadcasts').select('id,status,scheduled_at,whatsapp_config_id,channel,template_name,template_language').eq('id', id).eq('account_id', accountId).single()
+    const { data, error } = await db.from('broadcasts').select('id,status,scheduled_at,whatsapp_config_id,channel,template_name,template_language,pause_reason').eq('id', id).eq('account_id', accountId).single()
     if (error || !data) return NextResponse.json({ error: 'Broadcast unavailable' }, { status: 404 })
     // A scheduled campaign whose time has passed but has not started was held
     // (its number was disconnected) and may be resumed; one still due later may not.
@@ -58,6 +61,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       .or(RETRYABLE_RECIPIENT_FILTER)
     if (counted.error) throw new Error('Broadcast recipient count failed')
     const inScope = counted.count ?? 0
+    // A campaign set up on a template in review (v1.3-b) starts only through the release, never the unpause below:
+    // it has no job yet, and its template may have been refused or changed. Not behind the switch on purpose.
+    if (data.status === 'paused' && (data.pause_reason === 'awaiting_template' || data.pause_reason === 'template_changed'))
+      return await resumeAwaiting({ accountId, userId, role }, id, data.pause_reason, inScope)
     // Pending rows continue pass after pass; failed rows beyond one pass need another retry.
     const resuming = scope === 'pending' ? inScope : Math.min(inScope, RESUME_MAX_PER_REQUEST)
     // A retry request id lets the worker give rows Meta failed after accepting them one new send.
@@ -67,4 +74,23 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const jobId = await enqueueJob('broadcast.dispatch', { broadcastId: id, scope, ...(retryId ? { retryId } : {}), ...(headerMediaUrl ? { headerMediaUrl } : {}) }, { tenantId: accountId, requeueCompleted: true, dedupeKey: retryId ? `broadcast:${id}:retry:${retryId}` : `broadcast:${id}:initial` })
     return NextResponse.json({ success: true, broadcast_id: id, scope, job_id: jobId, queued: true, resuming, remaining: inScope - resuming, unsendable: 0 }, { status: 202 })
   } catch (error) { return toErrorResponse(error) }
+}
+
+const refused = (code: string, error: string) => NextResponse.json({ error, code }, { status: 409 })
+
+async function resumeAwaiting(scope: TenantContext, id: string, reason: 'awaiting_template' | 'template_changed', recipients: number) {
+  const changed = () => refused('template_changed', 'This campaign\'s template changed during review, or its offer has ended, so it cannot be sent as it was set up. Duplicate the campaign to send it.')
+  if (reason === 'template_changed') return changed()
+  const { outcome, templateStatus } = await releaseAwaitingCampaignNow(scope, id)
+  if (templateStatus === null)
+    return refused('template_missing', 'This campaign\'s template no longer exists. Cancel the campaign, or duplicate it with another template.')
+  if (templateStatus !== 'APPROVED')
+    return refused('template_pending', `Meta has not approved this template yet. ${templateApprovalAutosendEnabled()
+      ? 'The campaign sends by itself once it is approved.' : 'Press Resume again once it is approved.'}`)
+  if (outcome.refused.length) return changed()
+  if (outcome.held.length)
+    return refused('campaign_held', 'This campaign cannot start yet: the workspace is on hold, the plan has no campaigns, or its number is not connected.')
+  // An approval webhook, a sync or a cancel got there first.
+  if (!outcome.released.length) return refused('conflict', 'This campaign has just changed. Reload the page.')
+  return NextResponse.json({ success: true, broadcast_id: id, scope: 'pending', queued: true, resuming: recipients, remaining: 0, unsendable: 0 }, { status: 202 })
 }

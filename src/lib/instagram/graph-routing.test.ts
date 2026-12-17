@@ -10,7 +10,8 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  connectionKindOf, getComment, getInstagramAccount, getMe, getProfile, listMedia, listMediaPage, onConnection, replyToComment,
+  connectionKindOf, deleteComment, getComment, getInstagramAccount, getMe, getMediaCommentsEnabled, getProfile, listMedia, listMediaComments,
+  listMediaPage, onConnection, replyToComment, setCommentHidden, setMediaCommentsEnabled,
   sendAttachment, sendButtonTemplate, sendGenericTemplate, sendPrivateReply, sendQuickReplies, sendReaction, sendText, sendTypingOn,
   setIceBreakers, setPersistentMenu, subscribe, unsubscribe,
 } from './graph';
@@ -41,6 +42,11 @@ const CALLS: Record<string, () => Promise<unknown>> = {
   unsubscribe: () => unsubscribe(IG, TOKEN),
   getMe: () => getMe(TOKEN),
   getInstagramAccount: () => getInstagramAccount(IG, TOKEN),
+  listMediaComments: () => listMediaComments('1800001', TOKEN),
+  getMediaCommentsEnabled: () => getMediaCommentsEnabled('1800001', TOKEN),
+  setCommentHidden: () => setCommentHidden('1700001', TOKEN, true),
+  deleteComment: () => deleteComment('1700001', TOKEN),
+  setMediaCommentsEnabled: () => setMediaCommentsEnabled('1800001', TOKEN, false),
 };
 
 beforeEach(() => {

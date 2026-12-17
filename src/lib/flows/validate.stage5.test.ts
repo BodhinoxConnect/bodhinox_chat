@@ -23,6 +23,23 @@ const via = (step: ReturnType<typeof n>) => [n('start', 'start', { next_node_key
 const errors = (issues: ReturnType<typeof validateFlowForActivation>) => issues.filter((i) => i.severity === 'error');
 const fields = (issues: ReturnType<typeof validateFlowForActivation>) => errors(issues).map((i) => i.field);
 
+describe('Record consent on WhatsApp (v1.1-i)', () => {
+  const t = getT('Validation.flows');
+  const step = (channel: string, state = 'opted_in') => via(n('act', 'actions', { actions: [{ type: 'set_channel_consent', channel, state }], next_node_key: 'end' }));
+  const messages = (flow: Parameters<typeof validateFlowForActivation>[0], channel: string, consentV2?: boolean, state?: string) =>
+    errors(validateFlowForActivation(flow, step(channel, state), { consentV2 })).map((i) => i.message);
+
+  it('is valid only in a WhatsApp flow with the switch on', () => {
+    expect(messages(wa, 'whatsapp', true)).toEqual([]);
+    expect(messages(wa, 'whatsapp', true, 'opted_out')).toEqual([]);
+    for (const off of [false, undefined]) expect(messages(wa, 'whatsapp', off).join()).toContain(t('consentStepUnavailable'));
+    expect(messages(ig, 'whatsapp', true).join()).toContain(t('consentStepUnavailable'));
+    expect(messages({ ...ig, channel_scope: 'any' as const }, 'whatsapp', true)).not.toEqual([]);
+    expect(messages(wa, 'whatsapp', true, 'maybe')).not.toEqual([]);
+    expect(messages(ig, 'instagram')).toEqual([]);
+  });
+});
+
 describe('multiple triggers', () => {
   const nodes = via(n('msg', 'send_message', { text: 'Hi', next_node_key: 'end' }));
 
@@ -84,6 +101,16 @@ describe('trigger settings', () => {
       expect(fields(validateFlowForActivation({ ...comment, trigger_config: { post_scope: 'any', comment_frequency: bad } }, nodes)))
         .toContain('trigger_config.comment_frequency');
     }
+  });
+
+  it('accepts when the public reply is posted, and needs a reply to keep as a backup (igp-c)', () => {
+    const check = (config: Record<string, unknown>) =>
+      fields(validateFlowForActivation({ ...comment, trigger_config: { post_scope: 'any', ...config } }, nodes));
+    for (const ok of [{}, { public_reply_when: 'always' }, { public_reply_when: 'dm_refused', public_replies: ['Please message us'] }])
+      expect(check(ok)).toEqual([]);
+    for (const bad of ['never', 1, true, null]) expect(check({ public_reply_when: bad })).toContain('trigger_config.public_reply_when');
+    for (const public_replies of [undefined, [], [' ']])
+      expect(check({ public_reply_when: 'dm_refused', public_replies })).toEqual(['trigger_config.public_replies']);
   });
 
   it('needs an intent sentence of at most 300 characters, and warns without AI', () => {

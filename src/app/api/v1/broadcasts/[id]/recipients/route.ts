@@ -9,6 +9,7 @@
 // Duplicates: contacts already in this campaign (e.g. a retried batch) are not sent again.
 // ============================================================
 
+import { withApiLog } from '@/lib/api/request-log';
 import { requireApiKey } from '@/lib/auth/api-context';
 import { ok, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
 import { resolveAuditUserId, ContactError } from '@/lib/api/v1/contacts';
@@ -17,7 +18,7 @@ import { addApiCampaignRecipients } from '@/lib/broadcasts/api-campaign';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+export const POST = withApiLog('/api/v1/broadcasts/:id/recipients', async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const ctx = await requireApiKey(request, 'broadcasts:send');
     const { id } = await params;
@@ -36,4 +37,4 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (err instanceof ContactError) return fail(err.status === 400 ? 'bad_request' : 'internal', err.message, err.status);
     return toApiErrorResponse(err);
   }
-}
+});

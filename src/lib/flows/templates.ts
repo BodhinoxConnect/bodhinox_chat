@@ -51,6 +51,7 @@ import type {
   SetAttributeNodeConfig,
   StartNodeConfig,
 } from "./types";
+import { consentStatusV2Enabled } from "@/lib/contacts/consent-status-flag";
 import { getT } from "@/lib/i18n/translate";
 import { CHANNELS, nodeAvailableOn, triggerAvailableOn } from "@/lib/channels/capabilities";
 import type { Channel } from "@/types";
@@ -554,6 +555,30 @@ function optIn(): FlowTemplate {
     say("declined", s("declined"), "end"),
     END,
   ]);
+}
+
+/** The starters that need CONSENT_STATUS_V2_ENABLED (v1.1-i): not listed and not cloned while it is off. */
+export const CONSENT_V2_TEMPLATE_SLUGS: ReadonlySet<string> = new Set(["ask_for_consent"]);
+
+/** v1.1-i: asks for marketing consent and records the tap on the contact (WhatsApp only; opt_in_confirmation above records nothing). */
+function askForConsent(): FlowTemplate {
+  const s = scoped("ask_for_consent");
+  return {
+    ...template("ask_for_consent", "general", "ShieldCheck", "keyword", [
+      startAt("ask"),
+      buttons("ask", s("text"), [
+        ["yes", s("yesButton"), "record_yes"],
+        ["no", s("noButton"), "declined"],
+      ]),
+      actions("record_yes", [{ type: "set_channel_consent", channel: "whatsapp", state: "opted_in" }], "confirmed"),
+      say("confirmed", s("confirmed"), "end"),
+      // The goodbye goes first: with the strongest opt-out setting nothing is sent after the opt-out.
+      say("declined", s("declined"), "record_no"),
+      actions("record_no", [{ type: "set_channel_consent", channel: "whatsapp", state: "opted_out" }], "end"),
+      END,
+    ]),
+    channels: ["whatsapp"],
+  };
 }
 
 // ---- retail ----
@@ -2182,6 +2207,7 @@ const TEMPLATES: Record<string, FlowTemplate> = Object.fromEntries(
     FAQ_BOT,
     LEAD_CAPTURE,
     optIn(),
+    askForConsent(),
     orderStatus(),
     cartRecovery(),
     returnRequest(),
@@ -2255,10 +2281,12 @@ const TEMPLATES: Record<string, FlowTemplate> = Object.fromEntries(
   ].map((template) => [template.slug, template]),
 );
 
+const templateAvailable = (slug: string) => !CONSENT_V2_TEMPLATE_SLUGS.has(slug) || consentStatusV2Enabled();
+
 export function getFlowTemplate(slug: string): FlowTemplate | null {
-  return Object.hasOwn(TEMPLATES, slug) ? TEMPLATES[slug] : null;
+  return Object.hasOwn(TEMPLATES, slug) && templateAvailable(slug) ? TEMPLATES[slug] : null;
 }
 
 export function listFlowTemplates(): FlowTemplate[] {
-  return Object.values(TEMPLATES);
+  return Object.values(TEMPLATES).filter(({ slug }) => templateAvailable(slug));
 }

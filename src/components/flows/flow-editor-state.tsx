@@ -68,6 +68,7 @@ import type { Channel } from "@/types";
 import { ADD_NODE_TYPES, NODE_META, STAGE5_ADD_NODE_TYPES, slugify, type BuilderNode, type NodeType } from "./shared";
 import { placeableNodeTypes, withPrivateReplyEntry } from "./nodes/ig-node-config";
 import { useFlowList } from "./forms/use-pickers";
+import { useConsentV2 } from "@/hooks/use-consent-v2";
 import { useRulesIntoFlows } from "@/hooks/use-rules-into-flows";
 import { connectChannelIssues, issueId, nextIssueToReveal, revealOf, type IssueReveal } from "./go-live";
 
@@ -146,6 +147,8 @@ export interface FlowEditorContextValue {
   overwriteDraft: () => Promise<void>;
   issues: ValidationIssue[];
   canActivate: boolean;
+  /** v1.3-f: message steps may carry a Failed path on this deployment. */
+  sendFailurePath: boolean;
 
   // Node mutations. addNode returns the generated key so the caller
   // (a NodeCard "Add" button or canvas "+" button) can scroll to /
@@ -520,6 +523,8 @@ interface ProviderProps {
   initialDraftHash?: string | null;
   /** The channel section the editor is open in; defaults to the flow's own channel. */
   section?: Channel;
+  /** v1.3-f: from the page-load GET; off unless the server says so. */
+  sendFailurePath?: boolean;
   children: ReactNode;
 }
 
@@ -578,6 +583,7 @@ export function FlowEditorProvider({
   initialNodes,
   initialDraftHash = null,
   section: sectionProp,
+  sendFailurePath = false,
   children,
 }: ProviderProps) {
   const router = useRouter();
@@ -687,6 +693,7 @@ export function FlowEditorProvider({
   // ---- Validation ----
   // The flows a Start-another-automation step can go to, with their channels (go-live.ts).
   const connectTargets = useFlowList();
+  const consentV2 = useConsentV2();
   const issues = useMemo<ValidationIssue[]>(
     () =>
       validateFlowForActivation(
@@ -701,8 +708,9 @@ export function FlowEditorProvider({
           id: initialFlow.id,
         },
         state.nodes,
+        { consentV2, sendFailurePath },
       ).concat(connectChannelIssues(state.nodes, channelScope, connectTargets, (name) => tGoLive("connectsToWhatsapp", { name }))),
-    [state, channelScope, initialFlow.id, connectTargets, tGoLive],
+    [state, channelScope, initialFlow.id, connectTargets, tGoLive, consentV2, sendFailurePath],
   );
   const canActivate = useMemo(
     () => issues.every((i) => i.severity !== "error"),
@@ -1087,6 +1095,7 @@ export function FlowEditorProvider({
       overwriteDraft,
       issues,
       canActivate,
+      sendFailurePath,
       addNode,
       updateNode,
       updateNodeConfig,
@@ -1127,6 +1136,7 @@ export function FlowEditorProvider({
       overwriteDraft,
       issues,
       canActivate,
+      sendFailurePath,
       addNode,
       updateNode,
       updateNodeConfig,

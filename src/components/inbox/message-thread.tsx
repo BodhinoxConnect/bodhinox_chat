@@ -12,6 +12,7 @@ import {
   newTempMessageId,
   confirmedSendUpdate,
 } from '@/lib/inbox/optimistic-messages';
+import { hasNewerCopy, messageFailureReason, sendFailureFields } from '@/lib/inbox/message-failure';
 import {
   matchMessageTemplate,
   templateNamesInMessages,
@@ -25,18 +26,27 @@ import { usePresence } from '@/hooks/use-presence';
 import { PresenceDot } from '@/components/presence/presence-dot';
 import { presenceLabel } from '@/lib/presence';
 import { cn } from '@/lib/utils';
+import { Bdi } from '@/components/ui/bdi';
+import { safeName } from '@/lib/ui/bidi';
 import { conversationChannel } from '@/components/inbox/channel-badge';
 import { ReminderBanner, ReminderDialog } from './follow-up-bar';
 import { InlineNote, useThreadNotes } from './notes/inline-notes';
 import { handlingSentence } from './handling-history';
 import type { HandlingEvent } from '@/lib/inbox/handling-history';
+import type { CallListItem } from '@/lib/calls/call-list';
+import { callingPublicEnabled } from '@/lib/whatsapp/calling/flag';
+import type { PermissionEventView } from '@/lib/whatsapp/calling/permissions';
+import { CallButton } from '@/components/calls/call-button';
+import { CallPermissionLine } from '@/components/calls/call-permission-line';
+import { useCallPermission } from '@/components/calls/use-call-permission';
+import { CallLine } from '@/components/calls/call-history/call-line';
 import type { InboxFolders } from './use-inbox-folders';
 import { LabelDot } from './label-picker';
 import { PanelIcon } from './panel-icon';
 import type { ConversationNoteView } from './notes/notes-panel';
 import type { SendLocationPayload } from './location-dialog';
 import { INSTAGRAM_REACTION } from '@/lib/instagram/reaction-emoji';
-import { pauseActive } from '@/lib/inbox/pause-state';
+import { pauseActive, phoneAppPause } from '@/lib/inbox/pause-state';
 import { useRouter } from 'next/navigation';
 import {
   Dialog,
@@ -104,10 +114,14 @@ function windowTimeLeft(ms: number): string {
 }
 import { useSessionClock } from '@/hooks/use-session-clock';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
+import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
+import { ChatTasksChip } from '@/components/tasks/chat-tasks-chip';
+import { TaskDialog } from '@/components/tasks/task-dialog';
 import { addDays } from '@/lib/analytics/range';
 import { formatDate } from '@/lib/format/date';
 import { dayInZone } from '@/lib/time/workspace-time';
-import { useFormatter, useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import { useFormatter } from '@/lib/format/use-formatter';
 import { PAUSE_MINUTES_CHOICES } from '@/lib/flows/types';
 import {
   DropdownMenu,
@@ -134,6 +148,10 @@ import { deleteAccountMedia } from '@/lib/storage/upload-media';
 import { TemplatePicker, type TemplateSendValues } from './template-picker';
 import { InstagramTemplatePicker, type InstagramTemplate } from './instagram-template-picker';
 import { AiThreadBanner } from './ai-thread-banner';
+import type { InboxFeatures } from './inbox-list-api';
+import { SpamBanner } from './spam/spam-banner';
+import { ThreadSpamItems } from './spam/thread-spam-items';
+import { useThreadSpam } from './spam/use-thread-spam';
 import { HeaderLeadChip } from './ai-assessment/header-lead-chip';
 import { useAssistAvailability } from './ai-assist/use-ai-assist';
 import { buildReplyPreview } from './reply-quote';
@@ -141,6 +159,8 @@ import { renderTemplateBody } from '@/lib/whatsapp/template-body';
 import { contactHandle } from '@/lib/whatsapp/wa-identity';
 import { toast } from 'sonner';
 import { broadcastOrigin } from '@/lib/broadcasts/message-origin';
+import { CollisionBanner } from '@/components/inbox/collision-notice';
+import type { PresenceOther } from '@/lib/inbox/conversation-presence-shared';
 
 interface ReplyDraft {
   id: string;
@@ -149,6 +169,8 @@ interface ReplyDraft {
 }
 
 interface MessageThreadProps {
+  /** v1.1-f (INBOX_COLLISION_ENABLED): teammates on this chat. Absent while the switch is off. */
+  collision?: { others: PresenceOther[]; onTyping: () => void; onStopTyping: () => void };
   conversation: Conversation | null;
   contact: Contact | null;
   messages: Message[];
@@ -201,6 +223,8 @@ interface MessageThreadProps {
   onContactUpdated?: (contact: Contact) => void;
   /** Fields of the conversation changed here (automation paused or resumed). */
   onConversationPatch?: (conversationId: string, patch: Partial<Conversation>) => void;
+  /** spam-a: the optional parts that are on (spam, Block on WhatsApp); null when none is. */
+  features?: InboxFeatures | null;
   /** Opens the New message dialog from the empty thread. */
   onStartNew?: () => void;
   /** Stage 5 labels of the open conversation (the More menu's Label submenu; hidden without them). */
@@ -222,27 +246,34 @@ export function formatDateSeparator(
   return formatDate(dateStr, { style: 'day', locale, timeZone });
 }
 
-/** A message, an internal note, or a system event (assigned, resolved, reopened) shown among the messages. */
+/** A message, an internal note, a system event (assigned, resolved, reopened) or a WhatsApp call (v2.0-d) shown among the messages. */
 export type TimelineItem =
   | { kind: 'message'; at: string; message: Message }
   | { kind: 'note'; at: string; note: ConversationNoteView }
-  | { kind: 'event'; at: string; event: HandlingEvent };
+  | { kind: 'event'; at: string; event: HandlingEvent }
+  | { kind: 'call'; at: string; call: CallListItem }
+  /** v2.0-c: the customer's reply about being called. */
+  | { kind: 'call_permission'; at: string; event: PermissionEventView };
 
 /**
- * Messages in their order with the notes and system events merged in by time.
- * While older history is not loaded, notes and events from before the oldest
+ * Messages in their order with the notes, system events and calls merged in by time.
+ * While older history is not loaded, notes, events and calls from before the oldest
  * loaded message wait with it (they would otherwise all pile up at the top).
  */
 export function buildTimeline(
   messages: Message[],
   notes: ConversationNoteView[],
   hasOlder: boolean,
-  events: readonly HandlingEvent[] = []
+  events: readonly HandlingEvent[] = [],
+  calls: readonly CallListItem[] = [],
+  permissionEvents: readonly PermissionEventView[] = []
 ): TimelineItem[] {
   const firstAt = hasOlder && messages[0] ? Date.parse(messages[0].created_at) : Number.NEGATIVE_INFINITY;
   const pending: TimelineItem[] = [
     ...notes.map((note): TimelineItem => ({ kind: 'note', at: note.created_at, note })),
     ...events.map((event): TimelineItem => ({ kind: 'event', at: event.at, event })),
+    ...calls.map((call): TimelineItem => ({ kind: 'call', at: call.started_at, call })),
+    ...permissionEvents.map((event): TimelineItem => ({ kind: 'call_permission', at: event.at, event })),
   ]
     .filter((item) => Date.parse(item.at) >= firstAt)
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
@@ -320,6 +351,7 @@ export function groupTimelineByDate(items: TimelineItem[], timeZone: string) {
 const THREAD_BG_CLASSES = 'studio-thread bg-card';
 
 export function MessageThread({
+  collision,
   conversation,
   contact,
   messages,
@@ -337,15 +369,29 @@ export function MessageThread({
   onMarkedUnread,
   onContactUpdated,
   onConversationPatch,
+  features,
   onStartNew,
   folders,
 }: MessageThreadProps) {
+  // v1.1-f: a stable prop for the composer, so its Send/typing callbacks are not rebuilt every render.
+  const collisionOthers = collision?.others;
+  const collisionOnTyping = collision?.onTyping;
+  const collisionOnStopTyping = collision?.onStopTyping;
+  const composerCollision = useMemo(
+    () =>
+      collisionOthers && collisionOnTyping && collisionOnStopTyping
+        ? { typing: collisionOthers.filter((o) => o.typing), onTyping: collisionOnTyping, onStopTyping: collisionOnStopTyping }
+        : undefined,
+    [collisionOthers, collisionOnTyping, collisionOnStopTyping]
+  );
   const router = useRouter();
   const tPause = useTranslations('Inbox.pause');
   const t = useTranslations('Inbox.messageThread');
+  const tFailure = useTranslations('FailureReasons.reasons');
   const { timeZone: workspaceZone } = useWorkspaceTime();
   const locale = useLocale();
   const tChannel = useTranslations('Inbox.channel');
+  const tList = useTranslations('Inbox.conversationList');
   const tComposer = useTranslations('Inbox.composer');
   const tReminders = useTranslations('Inbox.reminders');
   const tSidebar = useTranslations('Inbox.sidebar');
@@ -361,6 +407,11 @@ export function MessageThread({
   // AI assistant features this member can use (suggested replies; summaries live in the contact panel).
   const assist = useAssistAvailability(canSendMessages);
   const [blockOpen, setBlockOpen] = useState(false);
+  const spam = useThreadSpam(conversation, features, onConversationPatch);
+  // v1.3-i: tasks on leads, and the message a new task is about.
+  const tasksOn = useWorkspaceChannels().data?.tasks === true;
+  const tTasks = useTranslations('Tasks');
+  const [taskFor, setTaskFor] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState(false);
   const { getPresence, getRow, now } = usePresence();
   const [loading, setLoading] = useState(false);
@@ -429,6 +480,25 @@ export function MessageThread({
       cancelled = true;
     };
   }, [handlingFor, handlingAssignee, handlingStatus, resyncToken]);
+  // WhatsApp calls of this chat (v2.0-d), shown as lines among the messages while calling is on (never on Instagram or website chats).
+  const mayHaveCalls = conversationChannel(conversation) === 'whatsapp';
+  const [threadCalls, setThreadCalls] = useState<{ conversationId: string; calls: CallListItem[] } | null>(null);
+  useEffect(() => {
+    if (!handlingFor || !mayHaveCalls || !callingPublicEnabled()) return;
+    let cancelled = false;
+    authFetch(`/api/calls?conversation_id=${encodeURIComponent(handlingFor)}&limit=100`, { cache: 'no-store' })
+      .then(async (res) => {
+        const json = (await res.json().catch(() => null)) as { calls?: CallListItem[] } | null;
+        if (!cancelled && res.ok && Array.isArray(json?.calls)) setThreadCalls({ conversationId: handlingFor, calls: json.calls });
+      })
+      // An extra: a failed read shows no call lines.
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [handlingFor, mayHaveCalls, resyncToken]);
+  // v2.0-c: nothing while outbound calling is off.
+  const { state: callPermission } = useCallPermission(handlingFor, mayHaveCalls ? 'whatsapp' : null);
   // Automatic retries of rate-limited sends (Batch D), keyed by our message id and by Meta's id.
   const [sendRetries, setSendRetries] = useState<{ conversationId: string; map: Map<string, MessageRetry> } | null>(null);
   useEffect(() => {
@@ -490,6 +560,8 @@ export function MessageThread({
 
   const threadChannel = conversationChannel(conversation);
   const isInstagram = threadChannel === 'instagram';
+  // Website chat (v1.2-w3): no 24-hour window, templates, reactions, reply quotes or location.
+  const isWebchat = threadChannel === 'webchat';
   const lastCustomerAt = useMemo(
     () =>
       messages.reduce(
@@ -501,13 +573,13 @@ export function MessageThread({
 
   // 24-hour session window: closed or not, and (WhatsApp) the time left, shown as a chip in the header.
   const sessionWindow = lastCustomerAt ? getSessionWindow(lastCustomerAt, sessionNow) : null;
-  const sessionExpired = !sessionWindow?.active;
+  const sessionExpired = isWebchat ? false : !sessionWindow?.active;
   // The header chip: time left to reply. WhatsApp's 24-hour window; on Instagram the 24-hour
   // window or, past it, the 7-day human-agent window (violet). A closed window shows in the composer.
   const igWindow = isInstagram
     ? instagramWindowBanner(lastCustomerAt ? new Date(lastCustomerAt) : null, instagramHumanAgent, new Date(sessionNow))
     : null;
-  const headerWindow: { remainingMs: number; humanAgent: boolean } | null = isInstagram
+  const headerWindow: { remainingMs: number; humanAgent: boolean } | null = isWebchat ? null : isInstagram
     ? igWindow && igWindow.kind !== 'closed'
       ? { remainingMs: Math.max(0, igWindow.closesAt.getTime() - sessionNow), humanAgent: igWindow.kind === 'human_agent' }
       : null
@@ -873,6 +945,13 @@ export function MessageThread({
     }
   }, [messages, conversationId]);
 
+  // The catalogue's title for a refused send, for its toast; null keeps the server's own text when the
+  // catalogue has nothing better to say (v1.3-l).
+  const plainReason = useCallback((payload: unknown, status: number): string | null => {
+    const reason = messageFailureReason({ status: 'failed', ...sendFailureFields(payload, status) }, threadChannel);
+    return reason && reason.id !== 'no_code' && reason.id !== 'unlisted_code' ? tFailure(`${reason.id}.title`) : null;
+  }, [tFailure, threadChannel]);
+
   const handleSend = useCallback(
     async (text: string, replyToId?: string, aiSuggestionId?: string) => {
       if (!conversation) return;
@@ -910,13 +989,13 @@ export function MessageThread({
         const payload = await res.json().catch(() => ({}));
 
         if (!res.ok) {
-          const reason = payload?.message || payload?.error || `HTTP ${res.status}`;
+          const reason = plainReason(payload, res.status) ?? (payload?.message || payload?.error || `HTTP ${res.status}`);
           console.error('Failed to send message:', res.status);
           toast.error(t('sendFailed', { reason }));
           // Mark the optimistic bubble as failed so the user sees what happened.
           // An Instagram send whose outcome is unknown is never shown as failed:
           // it may have been delivered (check Instagram before resending).
-          onUpdateMessage(tempId, uncertainSendUpdate(payload) ?? { status: 'failed' });
+          onUpdateMessage(tempId, failedSendUpdate(payload, res.status));
           return;
         }
 
@@ -928,10 +1007,10 @@ export function MessageThread({
         console.error('Failed to send message:', err);
         const reason = err instanceof Error ? err.message : t('networkError');
         toast.error(t('sendFailed', { reason }));
-        onUpdateMessage(tempId, { status: 'failed' });
+        onUpdateMessage(tempId, { status: 'failed', failure_reason: 'connection_lost' });
       }
     },
-    [conversation, onNewMessage, onUpdateMessage, t]
+    [conversation, onNewMessage, onUpdateMessage, plainReason, t]
   );
 
   const handleSendMedia = useCallback(
@@ -978,11 +1057,11 @@ export function MessageThread({
         const data = await res.json().catch(() => ({}));
 
         if (!res.ok) {
-          const reason = data?.message || data?.error || `HTTP ${res.status}`;
+          const reason = plainReason(data, res.status) ?? (data?.message || data?.error || `HTTP ${res.status}`);
           console.error('Failed to send media:', res.status);
           toast.error(t('sendFailed', { reason }));
           const uncertain = uncertainSendUpdate(data);
-          onUpdateMessage(tempId, uncertain ?? { status: 'failed' });
+          onUpdateMessage(tempId, failedSendUpdate(data, res.status));
           // An uncertain Instagram send may have delivered the file: keep it.
           if (uncertain) return;
           // The upload never reached the recipient — GC the orphaned
@@ -999,14 +1078,14 @@ export function MessageThread({
         console.error('Failed to send media:', err);
         const reason = err instanceof Error ? err.message : t('networkError');
         toast.error(t('sendFailed', { reason }));
-        onUpdateMessage(tempId, { status: 'failed' });
+        onUpdateMessage(tempId, { status: 'failed', failure_reason: 'connection_lost' });
         if (payload.path)
           void deleteAccountMedia(CHAT_MEDIA_BUCKET, payload.path).catch(
             () => {}
           );
       }
     },
-    [conversation, onNewMessage, onUpdateMessage, t]
+    [conversation, onNewMessage, onUpdateMessage, plainReason, t]
   );
 
   const handleSendInteractive = useCallback(
@@ -1044,10 +1123,10 @@ export function MessageThread({
         const data = await res.json().catch(() => ({}));
 
         if (!res.ok) {
-          const reason = data?.error || `HTTP ${res.status}`;
-          console.error('Failed to send interactive message:', reason);
+          const reason = plainReason(data, res.status) ?? (data?.error || `HTTP ${res.status}`);
+          console.error('Failed to send interactive message:', res.status);
           toast.error(t('sendFailed', { reason }));
-          onUpdateMessage(tempId, { status: 'failed' });
+          onUpdateMessage(tempId, failedSendUpdate(data, res.status));
           return;
         }
 
@@ -1056,10 +1135,10 @@ export function MessageThread({
         console.error('Failed to send interactive message:', err);
         const reason = err instanceof Error ? err.message : t('networkError');
         toast.error(t('sendFailed', { reason }));
-        onUpdateMessage(tempId, { status: 'failed' });
+        onUpdateMessage(tempId, { status: 'failed', failure_reason: 'connection_lost' });
       }
     },
-    [conversation, onNewMessage, onUpdateMessage, t]
+    [conversation, onNewMessage, onUpdateMessage, plainReason, t]
   );
 
   // Resolve / reopen. Writing `status` is enough: the conversation_lifecycle
@@ -1089,9 +1168,10 @@ export function MessageThread({
   // workspace's saved card and button messages.
   const [igTemplatesOpen, setIgTemplatesOpen] = useState(false);
   const handleOpenTemplates = useCallback(() => {
+    if (isWebchat) return;
     if (isInstagram) setIgTemplatesOpen(true);
     else setTemplateModalOpen(true);
-  }, [isInstagram]);
+  }, [isInstagram, isWebchat]);
 
   const handleSendIgTemplate = useCallback(
     async (template: InstagramTemplate) => {
@@ -1122,20 +1202,20 @@ export function MessageThread({
         });
         const payload = await res.json().catch(() => ({}));
         if (!res.ok) {
-          const reason = payload?.message || payload?.error || `HTTP ${res.status}`;
+          const reason = plainReason(payload, res.status) ?? (payload?.message || payload?.error || `HTTP ${res.status}`);
           toast.error(t('sendFailed', { reason }));
           // An outcome Meta left unclear is never shown as failed: check Instagram before resending.
-          onUpdateMessage(tempId, uncertainSendUpdate(payload) ?? { status: 'failed' });
+          onUpdateMessage(tempId, failedSendUpdate(payload, res.status));
           return;
         }
         onUpdateMessage(tempId, confirmedSendUpdate(payload));
       } catch (err) {
         const reason = err instanceof Error ? err.message : t('networkError');
         toast.error(t('sendFailed', { reason }));
-        onUpdateMessage(tempId, { status: 'failed' });
+        onUpdateMessage(tempId, { status: 'failed', failure_reason: 'connection_lost' });
       }
     },
-    [conversation, onNewMessage, onUpdateMessage, t]
+    [conversation, onNewMessage, onUpdateMessage, plainReason, t]
   );
 
   const handleSendTemplate = useCallback(
@@ -1184,10 +1264,10 @@ export function MessageThread({
         const payload = await res.json().catch(() => ({}));
 
         if (!res.ok) {
-          const reason = payload?.error || `HTTP ${res.status}`;
-          console.error('Failed to send template:', reason);
+          const reason = plainReason(payload, res.status) ?? (payload?.error || `HTTP ${res.status}`);
+          console.error('Failed to send template:', res.status);
           toast.error(t('sendTemplateFailed', { reason }));
-          onUpdateMessage(tempId, { status: 'failed' });
+          onUpdateMessage(tempId, failedSendUpdate(payload, res.status));
           return;
         }
 
@@ -1196,10 +1276,10 @@ export function MessageThread({
         console.error('Failed to send template:', err);
         const reason = err instanceof Error ? err.message : t('networkError');
         toast.error(t('sendTemplateFailed', { reason }));
-        onUpdateMessage(tempId, { status: 'failed' });
+        onUpdateMessage(tempId, { status: 'failed', failure_reason: 'connection_lost' });
       }
     },
-    [conversation, onNewMessage, onUpdateMessage, t]
+    [conversation, onNewMessage, onUpdateMessage, plainReason, t]
   );
 
   // Build a quick id → Message map so reply quotes can be rendered without
@@ -1228,7 +1308,7 @@ export function MessageThread({
   }, [reactions]);
 
   const contactDisplayName =
-    contact?.name || (contact ? contactHandle(contact) : '') || t('customer');
+    safeName(contact?.name) || (contact ? contactHandle(contact) : '') || (isWebchat ? tList('websiteVisitor') : t('customer'));
 
   // Author label for a quoted message: "You" when we sent the parent,
   // contact name when the customer sent it.
@@ -1361,17 +1441,17 @@ export function MessageThread({
         });
         const payload = await res.json().catch(() => ({}));
         if (!res.ok) {
-          toast.error(t('sendFailed', { reason: payload?.error || `HTTP ${res.status}` }));
-          onUpdateMessage(tempId, { status: 'failed' });
+          toast.error(t('sendFailed', { reason: plainReason(payload, res.status) ?? (payload?.error || `HTTP ${res.status}`) }));
+          onUpdateMessage(tempId, failedSendUpdate(payload, res.status));
           return;
         }
         onUpdateMessage(tempId, confirmedSendUpdate(payload));
       } catch (err) {
         toast.error(t('sendFailed', { reason: err instanceof Error ? err.message : t('networkError') }));
-        onUpdateMessage(tempId, { status: 'failed' });
+        onUpdateMessage(tempId, { status: 'failed', failure_reason: 'connection_lost' });
       }
     },
-    [conversation, onNewMessage, onUpdateMessage, t]
+    [conversation, onNewMessage, onUpdateMessage, plainReason, t]
   );
 
   // More menu: mark unread. An open chat reads itself, so the page closes it too.
@@ -1420,8 +1500,10 @@ export function MessageThread({
   }, [conversation, busyAction, t]);
 
   // More menu and banner: pause automated replies until resumed, or resume them.
-  const automationPaused = pauseActive(conversation as (Conversation & { bot_paused_until?: string | null }) | null);
-  const automationResumesAt = automationPaused ? (conversation as Conversation & { bot_paused_until?: string | null }).bot_paused_until ?? null : null;
+  const automationPaused = pauseActive(conversation);
+  const automationResumesAt = automationPaused ? conversation?.bot_paused_until ?? null : null;
+  // v1.1-c: the running pause is the one a reply from the WhatsApp Business phone app started.
+  const phoneAppPaused = automationPaused && phoneAppPause(conversation);
   const format = useFormatter();
   // A timed pause ends by itself: re-render then, so the banner goes without a reload.
   const [, setPauseTick] = useState(0);
@@ -1468,7 +1550,7 @@ export function MessageThread({
         const closed = await db.from('conversations').update({ status: 'closed' }).eq('id', conversation.id);
         if (!closed.error) onStatusChange(conversation.id, 'closed');
       }
-      const name = contact.name || contactHandle(contact);
+      const name = safeName(contact.name) || contactHandle(contact);
       toast.success(block ? t('blockedToast', { name }) : t('unblockedToast', { name }));
     } catch {
       toast.error(t('actionFailed'));
@@ -1512,13 +1594,20 @@ export function MessageThread({
     );
   }
 
-  const displayName = contact.name || contactHandle(contact);
+  const displayName = safeName(contact.name) || contactHandle(contact) || (isWebchat ? tList('websiteVisitor') : '');
   const contactBlocked = !!contact.blocked_at;
+  // "Send again" on a refused text: a normal new send. The quote being written in the composer stays.
+  const handleRetry = (message: Message) => {
+    void handleSend(message.content_text ?? '', message.reply_to_message_id ?? undefined);
+    setReplyTo(replyTo);
+  };
   const handlingEvents = handling && handling.conversationId === conversationId ? handling.events : [];
   const systemEvents = hideSystem ? [] : handlingEvents;
   const steppedIn = steppedInMessages(messages, handlingEvents);
   const messageGroups = groupTimelineByDate(
-    buildTimeline(messages, threadNotes.notes, history?.conversationId === conversationId && !!history?.hasOlder, systemEvents),
+    buildTimeline(messages, threadNotes.notes, history?.conversationId === conversationId && !!history?.hasOlder, systemEvents,
+      threadCalls && threadCalls.conversationId === conversationId ? threadCalls.calls : [],
+      callPermission?.events),
     workspaceZone
   );
   const conversationLabels = folders?.context.labelsByConversation?.get(conversation.id);
@@ -1544,6 +1633,7 @@ export function MessageThread({
       return t('senderAutomation');
     }
     if (m.sender_type !== 'agent') return null;
+    if (m.coexistence_origin === 'echo') return t('senderPhoneApp');
     if (!m.sender_id) return t('senderTeam');
     return memberNames.get(m.sender_id) || t('senderFormerMember');
   };
@@ -1586,24 +1676,24 @@ export function MessageThread({
               aria-label={t('backToConversations')}
               className="text-muted-foreground hover:bg-muted hover:text-foreground flex size-9 shrink-0 items-center justify-center rounded-lg transition-colors duration-150 lg:hidden"
             >
-              <ArrowLeft className="h-5 w-5" />
+              <ArrowLeft className="h-5 w-5 rtl:-scale-x-100" />
             </button>
           )}
           {/* The contact: tapping the name (or avatar) opens their details, like the panel button
               on the right. The assignee sits under the name (ManyChat). The heading stays
               outside the button so screen readers can still jump to it. */}
           <h2 className="sr-only">{displayName}</h2>
-          <div className="-my-1 flex min-w-0 shrink items-center gap-2.5 py-1 pl-1 @md:gap-3">
+          <div className="-my-1 flex min-w-0 shrink items-center gap-2.5 py-1 ps-1 @md:gap-3">
             <span
               aria-hidden
               onClick={onToggleContactPanel}
               className={cn(
                 'relative flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold',
                 onToggleContactPanel && 'cursor-pointer',
-                avatarTone(displayName)
+                avatarTone(contact.name || displayName)
               )}
             >
-              {initials(contact.name || displayName)}
+              {initials(displayName)}
             </span>
             <span className="flex min-w-0 flex-col">
               <span className="flex min-w-0 items-center gap-1.5">
@@ -1615,9 +1705,9 @@ export function MessageThread({
                 disabled={!onToggleContactPanel}
                 aria-expanded={onToggleContactPanel ? contactPanelOpen : undefined}
                 title={contactPanelOpen ? t('hideContact') : t('showContact')}
-                className="text-foreground -mx-1 min-w-0 truncate rounded-md px-1 text-left text-[15px] leading-5 font-semibold transition-colors duration-150 hover:bg-muted/60 disabled:pointer-events-none"
+                className="text-foreground -mx-1 min-w-0 truncate rounded-md px-1 text-start text-[15px] leading-5 font-semibold transition-colors duration-150 hover:bg-muted/60 disabled:pointer-events-none"
               >
-                {displayName}
+                <Bdi>{displayName}</Bdi>
               </button>
               {/* The channel, as a dot; the side panel names it with the number and consent. */}
               <ChannelGlyph channel={threadChannel} title={tChannel(threadChannel)} className="size-4" />
@@ -1668,7 +1758,7 @@ export function MessageThread({
                               )}
                             >
                               {initials(p.full_name || '?')}
-                              <PresenceDot status={presence} className="ring-popover absolute -right-0.5 -bottom-0.5 size-2.5 ring-2" />
+                              <PresenceDot status={presence} className="ring-popover absolute -end-0.5 -bottom-0.5 size-2.5 ring-2" />
                             </span>
                             <span className="flex min-w-0 flex-1 flex-col leading-tight">
                               <span className={cn('truncate font-medium', isSelected && 'text-primary')}>
@@ -1730,7 +1820,7 @@ export function MessageThread({
               <span className="sr-only">{headerWindowLabel}</span>
             </TooltipTrigger>
             {/* What the chip means: when the window closes and what happens then. */}
-            <TooltipContent side="bottom" className="block max-w-64 px-3 py-2 text-left leading-snug">
+            <TooltipContent side="bottom" className="block max-w-64 px-3 py-2 text-start leading-snug">
               <span className="block font-semibold">{headerWindowLabel}</span>
               <span className="mt-0.5 block opacity-80">
                 {tChannel(
@@ -1754,12 +1844,13 @@ export function MessageThread({
               <span className="hidden @md:inline">{tChannel('windowClosedChip')}</span>
               <span className="sr-only @md:hidden">{tChannel('windowClosedChip')}</span>
             </TooltipTrigger>
-            <TooltipContent side="bottom" className="block max-w-64 px-3 py-2 text-left leading-snug">
+            <TooltipContent side="bottom" className="block max-w-64 px-3 py-2 text-start leading-snug">
               <span className="block font-semibold">{tChannel('windowClosedChip')}</span>
               <span className="mt-0.5 block opacity-80">{tChannel('windowClosedExplain')}</span>
             </TooltipContent>
             </Tooltip>
           )}
+          {canSendMessages && <CallButton conversationId={conversation.id} channel={conversationChannel(conversation)} contact={contact} />}
           {canSendMessages && (
             <button
               type="button"
@@ -1779,6 +1870,8 @@ export function MessageThread({
             </button>
           )}
 
+          {tasksOn && <ChatTasksChip key={conversation.id} conversationId={conversation.id} canWrite={canSendMessages} />}
+
           {/* Contact details panel (on small screens tap the contact's name instead). */}
           {onToggleContactPanel && (
             <button
@@ -1793,7 +1886,7 @@ export function MessageThread({
                 contactPanelOpen ? 'bg-muted text-foreground' : 'text-muted-foreground'
               )}
             >
-              <PanelRight className="h-[18px] w-[18px]" />
+              <PanelRight className="h-[18px] w-[18px] rtl:-scale-x-100" />
             </button>
           )}
 
@@ -1885,7 +1978,7 @@ export function MessageThread({
                         return (
                           <DropdownMenuItem key={label.id} onClick={() => void toggleLabel(label.id, !on)} className="gap-2 text-sm">
                             <LabelDot color={label.color} />
-                            <span className="flex-1 truncate">{label.name}</span>
+                            <span className="flex-1 truncate"><Bdi>{label.name}</Bdi></span>
                             <Check className={cn('size-3.5', on ? 'text-primary' : 'invisible')} />
                           </DropdownMenuItem>
                         );
@@ -1920,6 +2013,7 @@ export function MessageThread({
                   </DropdownMenuItem>
                 )}
               </DropdownMenuGroup>
+              <ThreadSpamItems spam={spam} canMark={canSendMessages} isAdmin={isAdmin} />
               {canSendMessages && (
                 <>
                   <DropdownMenuSeparator className="bg-border" />
@@ -1958,12 +2052,15 @@ export function MessageThread({
             )}
           </div>
         )}
+        <SpamBanner spam={spam} canMark={canSendMessages} name={displayName} />
         <ReminderBanner conversationId={conversation.id} readOnly={!canSendMessages} />
         {automationPaused && (
-          <div role="status" data-automation-banner className="border-border bg-muted/50 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b px-3 py-2 text-[13px] @md:px-4">
+          <div role="status" data-automation-banner data-phone-app-pause={phoneAppPaused ? '' : undefined} className="border-border bg-muted/50 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b px-3 py-2 text-[13px] @md:px-4">
             <PauseCircle className="text-primary h-4 w-4 shrink-0" aria-hidden />
             <span className="min-w-0 flex-1 basis-40">
-              <strong className="text-foreground font-semibold" title={t('automationPausedHint')}>{t('automationPausedBanner')}</strong>
+              <strong className="text-foreground font-semibold" title={phoneAppPaused ? t('phoneAppPausedHint') : t('automationPausedHint')}>
+                {phoneAppPaused ? t('phoneAppPausedBanner') : t('automationPausedBanner')}
+              </strong>
               {automationResumesAt && (
                 <span className="text-muted-foreground">
                   {' '}
@@ -2085,6 +2182,8 @@ export function MessageThread({
                         </div>
                       );
                     }
+                    if (item.kind === 'call') return <CallLine key={`call-${item.call.id}`} call={item.call} />;
+                    if (item.kind === 'call_permission') return <CallPermissionLine key={`call-permission-${item.event.id}`} event={item.event} />;
                     if (item.kind === 'note') {
                       const note = item.note;
                       return (
@@ -2114,7 +2213,7 @@ export function MessageThread({
                             parent.sender_type === 'agent' ||
                             parent.sender_type === 'bot'
                               ? t('me')
-                              : contact?.name || contact?.phone || t('unknown'),
+                              : safeName(contact?.name) || contact?.phone || t('unknown'),
                           preview: buildReplyPreview(parent, tQuote),
                         }
                       : null;
@@ -2154,18 +2253,19 @@ export function MessageThread({
                         </div>
                       )}
                       {showSender && (
-                        <p className="studio-sender text-muted-foreground mb-0.5 truncate pr-2 text-right text-[11px] font-medium" data-sender={msg.sender_id ?? msg.sender_type}>
+                        <p className="studio-sender text-muted-foreground mb-0.5 truncate pe-2 text-end text-[11px] font-medium" data-sender={msg.sender_id ?? msg.sender_type}>
                           {label}
                         </p>
                       )}
                       {/* React (Instagram: the heart only), reply and copy on both channels. */}
                       <MessageActions
                         message={msg}
-                        onReply={contactBlocked ? undefined : () => handleStartReply(msg)}
-                        onReact={(emoji) => {
+                        onReply={contactBlocked || isWebchat ? undefined : () => handleStartReply(msg)}
+                        onReact={isWebchat ? undefined : (emoji) => {
                           if (emoji) void postReaction(msg.id, emoji);
                         }}
                         emojis={isInstagram ? INSTAGRAM_EMOJIS : undefined}
+                        onCreateTask={tasksOn && canSendMessages && !msg.id.startsWith('temp-') ? () => setTaskFor(msg.id) : undefined}
                       >
                         {isInstagram ? (
                           <MessageBubble
@@ -2190,6 +2290,10 @@ export function MessageThread({
                             currentUserId={user?.id}
                             onToggleReaction={handlePillToggle}
                             onOpenMedia={handleMediaChange}
+                            channel={threadChannel}
+                            onSendTemplate={canSendMessages && !contactBlocked ? handleOpenTemplates : undefined}
+                            onRetry={canSendMessages && !contactBlocked ? handleRetry : undefined}
+                            resent={msg.status === 'failed' && hasNewerCopy(msg, messages, threadChannel)}
                           />
                         )}
                       </MessageActions>
@@ -2204,14 +2308,16 @@ export function MessageThread({
       </div>
 
       {/* An opted-out customer: say what is still allowed before anyone types. */}
-      {!isInstagram && <OptedOutBanner contact={contact} />}
+      {!isInstagram && !isWebchat && <OptedOutBanner contact={contact} />}
 
       {/* Khaga's summary of this chat, asked for from the contact panel: full width, above the composer. */}
       <AiSummaryDock conversationId={conversation.id} />
+      {collision && <CollisionBanner others={collision.others} />}
 
       {/* Composer (a blocked contact gets none: the banner above offers Unblock). */}
       {!contactBlocked && <MessageComposer
         conversationId={conversation.id}
+        collision={composerCollision}
         // AI auto-reply as a toolbar tool: its status, and take over / resume. Nothing without auto-reply.
         aiControl={(tools) => <AiThreadBanner
             variant="chip"
@@ -2242,7 +2348,7 @@ export function MessageThread({
         humanAgentEnabled={instagramHumanAgent}
         assistSuggest={canSendMessages && (assist?.suggest.ok ?? false)}
         onAddNote={threadNotes.add}
-        onSendLocation={isInstagram ? undefined : (location, replyToId) => void handleSendLocation(location, replyToId)}
+        onSendLocation={isInstagram || isWebchat ? undefined : (location, replyToId) => void handleSendLocation(location, replyToId)}
         remindersInBanner
         contact={contact}
       />}
@@ -2250,7 +2356,7 @@ export function MessageThread({
       {notesOpen && (
         <aside
           aria-label={t('notes')}
-          className="border-border bg-card w-full min-w-0 overflow-y-auto border-l p-4 sm:w-[300px] sm:shrink-0"
+          className="border-border bg-card w-full min-w-0 overflow-y-auto border-s p-4 sm:w-[300px] sm:shrink-0"
           data-support-area="inbox.thread.notes"
         >
           <NotesPanel
@@ -2286,6 +2392,9 @@ export function MessageThread({
         onActiveIdChange={handleMediaChange}
         contactLabel={contactDisplayName}
       />
+      {taskFor && (
+        <TaskDialog task={null} link={{ message_id: taskFor }} onClose={() => setTaskFor(null)} onSaved={() => toast.success(tTasks('created'))} />
+      )}
       <ReminderDialog conversationId={conversation.id} open={reminderOpen} onOpenChange={setReminderOpen} />
       <Dialog open={blockOpen} onOpenChange={setBlockOpen}>
         <DialogContent className="sm:max-w-md">
@@ -2349,4 +2458,9 @@ function ThreadSkeleton() {
       ))}
     </div>
   );
+}
+
+/** The bubble of a refused send: uncertain, or failed with the reason the route gave (v1.3-l). */
+function failedSendUpdate(response: unknown, status: number): Partial<Message> {
+  return uncertainSendUpdate(response) ?? { status: 'failed', ...sendFailureFields(response, status) };
 }

@@ -2,7 +2,8 @@
 
 // AI page, Assistant features tab (admins with 'ai.settings'): the feature
 // switches (suggested replies, summaries, lead scoring, auto-labelling,
-// translation with the team language, route to staff, business insights),
+// translation with the team language, Polish with its brand tone and saved
+// prompts while the deployment offers it, route to staff, business insights),
 // the monthly token budget card (used of limit, state, reset date, limit
 // presets, "pause the AI when the budget is used up") and where this month's
 // tokens went. Saves through PUT /api/ai/settings; reads GET /api/ai/budget.
@@ -14,7 +15,7 @@ import Link from 'next/link';
 import { useFormatter, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import {
-  BarChart3, FileText, Globe, MessageSquare, Pencil, ShieldCheck, Star, Tag,
+  BarChart3, FileText, Globe, Loader2, MessageSquare, Pencil, ShieldCheck, Star, Tag, Wand2,
 } from 'lucide-react';
 import { authFetch } from '@/lib/auth/client';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
@@ -24,37 +25,42 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { InlineError } from '@/components/ui/inline-error';
+import { RunOut } from '../run-out';
 import { PageLoading } from '@/components/ui/page-loading';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { InstagramGoalsEditor } from '@/components/settings/ai-assistant-settings';
 import { HoldingMessageEditor } from '@/components/ai/holding-message-editor';
 import type { AiGoal } from '@/lib/flows/types';
 import { cn } from '@/lib/utils';
-import { FEATURES, LIMIT_PRESETS, parseLimit, TEAM_LANGUAGES, usedPct, type FeatureKey, type SettingKey } from './features-view';
+import { RewriteSettings } from './rewrite-settings';
+import { LIMIT_PRESETS, parseLimit, TEAM_LANGUAGES, usedPct, visibleFeatures, type FeatureKey, type SettingKey } from './features-view';
 
 interface SettingsView {
   settings: Record<SettingKey, boolean> & {
     monthly_token_cap: number | null; pause_at_cap: boolean; translation_language: string; instagram_goals?: AiGoal[];
-    holding_message?: string | null;
+    holding_message?: string | null; rewrite_brand_tone?: string | null;
   };
   deployment_enabled: boolean;
   configured: boolean;
   /** The standard holding message in the workspace language. */
   holding_message_default: string;
+  /** AI_REWRITE_ENABLED is on for this deployment. */
+  rewrite_available?: boolean;
 }
 
 interface BudgetView {
   used: number; cap: number | null; plan_limit: number | null; limit: number | null; pause_at_cap: boolean;
   resets_at: string; by_mode: { mode: string; tokens: number }[]; state: 'ok' | 'warn' | 'over' | 'none';
+  runs_out_at: string | null;
 }
 
 const ICONS: Record<FeatureKey, typeof Tag> = {
-  suggest: MessageSquare, summary: FileText, assess: Star, label: Tag, translate: Globe, route: ShieldCheck, insights: BarChart3,
+  suggest: MessageSquare, summary: FileText, assess: Star, label: Tag, translate: Globe, rewrite: Wand2, route: ShieldCheck, insights: BarChart3,
 };
 /** Usage modes that belong to a feature switch (for the "off" note in Where tokens went). */
 const MODE_SETTING: Record<string, SettingKey> = {
   suggest: 'suggestions_enabled', summary: 'summaries_enabled', assess: 'assessment_enabled', insights: 'insights_enabled',
-  label: 'labelling_enabled', translate: 'translation_enabled',
+  label: 'labelling_enabled', translate: 'translation_enabled', rewrite: 'rewrite_enabled',
 };
 const NO_GOALS: AiGoal[] = [];
 
@@ -124,7 +130,8 @@ export function FeaturesPanel({ onOpenSetup }: { onOpenSetup?: () => void } = {}
   if (!view) return <PageLoading rows={5} />;
 
   const s = view.settings;
-  const onCount = FEATURES.filter((f) => s[f.setting]).length;
+  const features = visibleFeatures(view.rewrite_available === true);
+  const onCount = features.filter((f) => s[f.setting]).length;
   const pct = budget ? usedPct(budget.used, budget.limit) : 0;
   const stateTone = { ok: 'secondary', warn: 'outline', over: 'destructive', none: 'outline' } as const;
   const usageTotal = budget ? Math.max(1, budget.by_mode.reduce((n, r) => n + r.tokens, 0)) : 1;
@@ -143,9 +150,9 @@ export function FeaturesPanel({ onOpenSetup }: { onOpenSetup?: () => void } = {}
               <h2 id="ai-features-title" className="text-base font-semibold">{t('features.title')}</h2>
               <p className="mt-1 text-[13px] text-muted-foreground">{t('features.body')}</p>
             </div>
-            <Badge variant={onCount ? 'secondary' : 'outline'} className="shrink-0 rounded-full">{t('features.onCount', { on: onCount, total: FEATURES.length })}</Badge>
+            <Badge variant={onCount ? 'secondary' : 'outline'} className="shrink-0 rounded-full">{t('features.onCount', { on: onCount, total: features.length })}</Badge>
           </div>
-          {FEATURES.map(({ key, setting }) => {
+          {features.map(({ key, setting }) => {
             const Icon = ICONS[key];
             const name = t(`features.items.${key}.name`);
             return (
@@ -167,6 +174,10 @@ export function FeaturesPanel({ onOpenSetup }: { onOpenSetup?: () => void } = {}
                         </SelectContent>
                       </Select>
                     </div>
+                  )}
+                  {key === 'rewrite' && s.rewrite_enabled && (
+                    <RewriteSettings brandTone={s.rewrite_brand_tone ?? null} busy={busy}
+                      onSaveTone={(v) => save({ rewrite_brand_tone: v }, t(v === null ? 'rewrite.settings.toneCleared' : 'rewrite.settings.toneSaved'))} />
                   )}
                 </div>
                 <Switch className="mt-1.5" checked={s[setting]} disabled={busy} aria-labelledby={`feature-${key}`}
@@ -198,6 +209,7 @@ export function FeaturesPanel({ onOpenSetup }: { onOpenSetup?: () => void } = {}
                   {budget.limit !== null && <span className="tabular-nums">{t('budget.pct', { n: pct })}</span>}
                   <span>{t('budget.resets', { date: format.dateTime(new Date(budget.resets_at), { day: 'numeric', month: 'short' }) })}</span>
                 </div>
+                <RunOut at={budget.runs_out_at} text={(date) => t('budget.runsOut', { date })} />
                 {budget.state === 'over' && (
                   <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-[13px] text-amber-800 dark:text-amber-200">
                     {budget.cap !== null && !s.pause_at_cap && (budget.plan_limit === null || budget.used < budget.plan_limit) ? t('budget.overNote') : t('budget.pausedNote')}

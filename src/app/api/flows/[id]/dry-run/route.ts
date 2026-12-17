@@ -13,7 +13,8 @@ const t = getT('Api');
  * POST /api/flows/[id]/dry-run (agent+, CSRF-checked, 20 a minute per member)
  *
  * { source: 'draft' | 'published' | <versionId>, contact_id?, inputs: [{ option_id?, text? }] (≤50),
- *   api_ports?: { <node_key>: 'route:<i>' | 'fallback' } }
+ *   api_ports?: { <node_key>: 'route:<i>' | 'fallback' },
+ *   fail_nodes?: [<node_key>] (≤100; steps whose send is simulated as refused, v1.3-f) }
  *
  * Walks the flow for an optional sample contact and returns what would
  * happen: { trace, waiting, ended, applied, rejected_input, notes, issues,

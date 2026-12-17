@@ -27,14 +27,20 @@ export interface StartNodeConfig {
   next_node_key: string;
 }
 
-export interface SendMessageNodeConfig {
+/** v1.3-f: message steps may carry a Failed port (send-failure-port.ts). */
+export interface SendFailurePort {
+  /** Where the run continues when this step's message is definitely refused; '' or absent: the run fails as before. */
+  failure_next?: string;
+}
+
+export interface SendMessageNodeConfig extends SendFailurePort {
   /** Plain text sent to the customer; can interpolate {{vars.X}}. */
   text: string;
   /** Auto-advance target after the message lands at Meta. */
   next_node_key: string;
 }
 
-export interface SendButtonsNodeConfig {
+export interface SendButtonsNodeConfig extends SendFailurePort {
   text: string;
   /** Optional header / footer lines around the buttons. */
   header_text?: string;
@@ -59,7 +65,7 @@ export interface SendButtonsNodeConfig {
   track_clicks?: boolean;
 }
 
-export interface SendListNodeConfig {
+export interface SendListNodeConfig extends SendFailurePort {
   text: string;
   /** Label of the tap-to-expand button on the message bubble. */
   button_label: string;
@@ -94,7 +100,7 @@ export interface SendListNodeConfig {
 export const SEND_MEDIA_TYPES = ["image", "video", "document", "audio"] as const;
 export type SendMediaType = (typeof SEND_MEDIA_TYPES)[number];
 
-export interface SendMediaNodeConfig {
+export interface SendMediaNodeConfig extends SendFailurePort {
   /**
    * `audio` (Stage 3): on Instagram only AAC, M4A, MP4 and WAV files play
    * (nodeAvailableOn checks the file name); WhatsApp takes AAC, M4A, MP3 and
@@ -159,7 +165,7 @@ export type InputFormat = "any" | "email" | "phone" | "regex" | "number" | "date
  * `flow_runs.vars[var_key]`, then advances. The node type keeps its
  * original name so stored flows run unchanged.
  */
-export interface CollectInputNodeConfig extends AskRetry {
+export interface CollectInputNodeConfig extends AskRetry, SendFailurePort {
   /** Prompt text sent to the customer before they reply. */
   prompt_text: string;
   /**
@@ -220,7 +226,7 @@ export interface FlowSaveTo {
 export type MediaReplyType = "image" | "video" | "document" | "audio";
 
 /** Ask Media: waits for a photo, video, document or voice note and stores its link. */
-export interface AskMediaNodeConfig extends AskRetry {
+export interface AskMediaNodeConfig extends AskRetry, SendFailurePort {
   prompt_text: string;
   /** Accepted kinds; empty accepts any. */
   media_types?: MediaReplyType[];
@@ -234,7 +240,7 @@ export interface AskMediaNodeConfig extends AskRetry {
  * Ask Location: sends a share-location request. Stores "lat,lng" in
  * `var_key` plus `<var_key>_latitude`, `_longitude`, `_name`, `_address`.
  */
-export interface AskLocationNodeConfig extends AskRetry {
+export interface AskLocationNodeConfig extends AskRetry, SendFailurePort {
   prompt_text: string;
   var_key: string;
   next_node_key: string;
@@ -245,7 +251,7 @@ export interface AskLocationNodeConfig extends AskRetry {
  * elsewhere. Stores the full address in `var_key` and each form field
  * as `<var_key>_<field>` (city, state, in_pin_code, …).
  */
-export interface AskAddressNodeConfig extends AskRetry {
+export interface AskAddressNodeConfig extends AskRetry, SendFailurePort {
   prompt_text: string;
   var_key: string;
   next_node_key: string;
@@ -257,7 +263,7 @@ export interface AskAddressNodeConfig extends AskRetry {
  * each one as `<var_key>_<field_id>` so prompts can use `{{vars.x}}`.
  * Like the ask nodes it may carry a reply timeout (`after_timeout` port).
  */
-export interface SendFormNodeConfig {
+export interface SendFormNodeConfig extends SendFailurePort {
   /** whatsapp_forms.id; the form must be published when the flow is activated. */
   form_id: string;
   /** Button that opens the form (≤ 30 chars). */
@@ -277,7 +283,8 @@ export interface SendFormNodeConfig {
  * fetch resumes the run on `paid_next`; an expired or cancelled link on
  * `expired_next`; a link that could not be created or sent on `failed_next`.
  * An unwired expired/failed port ends the run. Stores `payment_link_url`,
- * `payment_status` and `payment_link_id` in vars. May carry a reply timeout
+ * `payment_status` and `payment_link_id` in vars (pay in chat stores
+ * `payment_request_id` and `payment_method` instead of the link's). May carry a reply timeout
  * (`after_timeout` port) like the other waiting steps.
  */
 export interface PaymentLinkNodeConfig {
@@ -299,6 +306,13 @@ export interface PaymentLinkNodeConfig {
    * enabled, so a Meta catalogue price is never charged.
    */
   link_order?: boolean;
+  /**
+   * How the customer pays. Unset is 'link'. 'pay_in_chat' sends a WhatsApp
+   * "Review and pay" message (v2.1-c) and falls back to the link whenever that
+   * is not possible: another channel or currency, a closed window, WhatsApp
+   * Pay not set up or switched off.
+   */
+  method?: "link" | "pay_in_chat";
   paid_next: string;
   expired_next?: string;
   failed_next?: string;
@@ -339,7 +353,7 @@ export interface BookAppointmentNodeConfig {
  * advances to `next_node_key`. Templates may be sent outside the 24-hour
  * window, so this is the step to re-engage after a long wait.
  */
-export interface SendTemplateNodeConfig {
+export interface SendTemplateNodeConfig extends SendFailurePort {
   template_name: string;
   language?: string;
   /** One value per {{n}} in the body; each may use {{vars.x}} / {{workspace.x}}. */
@@ -510,14 +524,14 @@ export type EndNodeConfig = Record<string, never>;
  * Products are named by their catalogue content id (retailer id), so a
  * flow survives re-syncs; texts may use {{vars.X}}.
  */
-export interface SendProductNodeConfig {
+export interface SendProductNodeConfig extends SendFailurePort {
   product_retailer_id: string;
   body_text?: string;
   footer_text?: string;
   next_node_key: string;
 }
 
-export interface SendProductListNodeConfig {
+export interface SendProductListNodeConfig extends SendFailurePort {
   header_text: string;
   body_text: string;
   footer_text?: string;
@@ -526,7 +540,7 @@ export interface SendProductListNodeConfig {
   next_node_key: string;
 }
 
-export interface SendCatalogNodeConfig {
+export interface SendCatalogNodeConfig extends SendFailurePort {
   body_text: string;
   footer_text?: string;
   thumbnail_product_retailer_id?: string;
@@ -704,7 +718,7 @@ export interface IgPrivateReplyNodeConfig {
 }
 
 /** One card (generic template), then auto-advance. Postback buttons route like send_buttons. */
-export interface SendCardNodeConfig {
+export interface SendCardNodeConfig extends SendFailurePort {
   card: IgCard;
   next_node_key: string;
   /** Stage 5: link buttons go through a tracked /r/<token> link (lib/flows/link-tracking.ts). */
@@ -712,7 +726,7 @@ export interface SendCardNodeConfig {
 }
 
 /** A gallery: 1–10 cards in one horizontally scrolling message, then auto-advance. */
-export interface SendGalleryNodeConfig {
+export interface SendGalleryNodeConfig extends SendFailurePort {
   cards: IgCard[];
   next_node_key: string;
   /** Stage 5: as on send_card. */
@@ -777,7 +791,8 @@ export type FlowAction =
   | { type: "set_field"; target: "contact_field" | "custom_field"; key: string; value: string }
   /** A non-secret workspace attribute; `increment` adds a number in one atomic UPDATE. */
   | { type: "set_workspace_field"; key: string; mode: "set" | "increment"; value: string }
-  | { type: "set_channel_consent"; channel: "instagram"; state: "opted_in" | "opted_out" }
+  /** `whatsapp` (v1.1-i, "Record consent"): an opt-in counts only right after the customer's own button tap. */
+  | { type: "set_channel_consent"; channel: "instagram" | "whatsapp"; state: "opted_in" | "opted_out" }
   | { type: "subscribe_sequence"; sequence_id: string }
   | { type: "unsubscribe_sequence"; sequence_id: string }
   /** Queues another active flow for the contact; this run carries on. Never this flow. */
@@ -1025,7 +1040,8 @@ export type IgPostScope = "any" | "specific" | "next";
  *   in `resolved_media_id`.
  * - `include_keywords`: empty or absent matches any comment; `exclude_keywords`
  *   wins over a match. Each list has its own mode.
- * - `public_replies`: 0–3 variants; one is posted under the comment (rotated).
+ * - `public_replies`: 0–3 variants; one is posted under the comment (rotated),
+ *   when the run starts or only as a backup (`public_reply_when`).
  */
 export interface IgCommentTriggerConfig {
   /** instagram_accounts.id; absent listens on every connected account of the workspace. */
@@ -1042,6 +1058,11 @@ export interface IgCommentTriggerConfig {
   exclude_keywords?: string[];
   exclude_mode?: IgKeywordMode;
   public_replies?: string[];
+  /**
+   * igp-c: absent or `always` posts one of `public_replies` when the run starts; `dm_refused` posts one only when
+   * Instagram refuses the DM (INSTAGRAM_BACKUP_PUBLIC_REPLY_ENABLED; while it is off, none is posted).
+   */
+  public_reply_when?: IgPublicReplyWhen;
   /** Stage 5: hold the first step this long (0 – FLOW_TRIGGER_LIMITS.replyDelaySecondsMax), via flow.timer. */
   reply_delay_seconds?: number;
   /** Which comments start the flow: a person's first on each post (absent, the default) or every matching one. */
@@ -1051,6 +1072,10 @@ export interface IgCommentTriggerConfig {
 /** ig_comment `comment_frequency` values; `first_per_post` is the default. */
 export const IG_COMMENT_FREQUENCIES = ["first_per_post", "every_comment"] as const;
 export type IgCommentFrequency = (typeof IG_COMMENT_FREQUENCIES)[number];
+
+/** ig_comment `public_reply_when` values; `always` is the default. */
+export const IG_PUBLIC_REPLY_WHEN = ["always", "dm_refused"] as const;
+export type IgPublicReplyWhen = (typeof IG_PUBLIC_REPLY_WHEN)[number];
 
 /**
  * A reply to one of the account's stories. `story_ids` empty or absent means

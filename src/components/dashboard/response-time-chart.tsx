@@ -19,7 +19,8 @@ interface ResponseTimeChartProps {
   thresholdMinutes?: number
 }
 
-import { useFormatter, useTranslations } from 'next-intl'
+import { useTranslations } from 'next-intl'
+import { useFormatter } from '@/lib/format/use-formatter'
 
 // Single category, single colour — the data is "average minutes
 // per weekday". Tremor expects categories as the second tuple in
@@ -63,7 +64,7 @@ export function ResponseTimeChart({
           {/* The API measures a fixed window (src/lib/dashboard/charts.ts). */}
           <p className="mt-0.5 text-xs text-muted-foreground">{tPeriod('period', { count: 14 })}</p>
         </div>
-        <div className="flex items-center gap-3 text-right text-xs">
+        <div className="flex items-center gap-3 text-end text-xs">
           {thresholdMinutes > 0 && (
             <span className="rounded-full bg-primary/10 px-2.5 py-0.5 font-medium text-primary tabular-nums">
               {t('target', { minutes: thresholdMinutes })}
@@ -97,6 +98,7 @@ export function ResponseTimeChart({
           />
         ) : (
           <BarChart
+            dir="ltr"
             data={chartData}
             index="day"
             categories={[category]}

@@ -44,19 +44,22 @@ import {
   type LinkStatsRow, type PaymentLinkItem, type PaymentLinkStatus,
 } from "./payment-api";
 import { PaymentStatusBadge } from "./payment-status-badge";
+import { PayRequestsTable } from "./pay-requests-table";
+import { whatsappPayUiEnabled } from "@/lib/payments/whatsapp-pay/enabled";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageLoading } from "@/components/ui/page-loading";
 import { EmptyState } from "@/components/ui/empty-state";
 
 
-const SWITCH = ["links", "payments"] as const;
-type View = (typeof SWITCH)[number] | "exceptions" | "reconciliation";
+const SWITCH = ["links", "payments"] as const; // the main switch; "in-chat" joins it when WhatsApp Pay is on
+type View = (typeof SWITCH)[number] | "in-chat" | "exceptions" | "reconciliation";
 
 export function PaymentsList() {
   const t = useTranslations("Payments.list");
   const tTabs = useTranslations("Payments.tabs");
   const isAdmin = useCan("edit-settings");
   const [view, setView] = useState<View>("links");
+  const payInChat = whatsappPayUiEnabled();
   const extra = view === "exceptions" || view === "reconciliation";
   return (
     <div data-support-area="commerce.payments">
@@ -68,9 +71,14 @@ export function PaymentsList() {
       <div className="mt-5 space-y-4">
         {/* One switch; Exceptions and Reconciliation (from "...") leave it unselected and show their own heading. */}
         <SegmentedControl aria-label={tTabs("view")} value={view} onValueChange={setView}
-          options={SWITCH.map((key) => ({ value: key, label: tTabs(key) }))} />
+          options={[
+            { value: "links" as View, label: tTabs("links") },
+            ...(payInChat ? [{ value: "in-chat" as View, label: tTabs("payInChat") }] : []),
+            { value: "payments" as View, label: tTabs("payments") },
+          ]} />
         {extra && <h2 className="text-lg font-semibold tracking-tight text-foreground">{tTabs(view)}</h2>}
         {view === "links" && <PaymentLinksList />}
+        {payInChat && view === "in-chat" && <PayRequestsTable />}
         {view === "payments" && <CustomerPaymentsTable />}
         {isAdmin && view === "exceptions" && <ExceptionsQueue />}
         {isAdmin && view === "reconciliation" && <ReconciliationReport />}

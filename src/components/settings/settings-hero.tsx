@@ -30,7 +30,7 @@ export function SettingsHero({ media, title, titleTestId, meta, action, facts, c
         {facts.map((fact) => (
           <div key={fact.label} className="flex min-w-0 items-center justify-between gap-4 px-4 py-3 @md:block @md:px-6 @md:py-4">
             <dt className="shrink-0 text-xs text-muted-foreground">{fact.label}</dt>
-            <dd className="min-w-0 text-right text-sm font-semibold text-foreground @md:mt-1 @md:text-left @md:text-lg">{fact.value}</dd>
+            <dd className="min-w-0 text-end text-sm font-semibold text-foreground @md:mt-1 @md:text-start @md:text-lg">{fact.value}</dd>
           </div>
         ))}
       </dl>}

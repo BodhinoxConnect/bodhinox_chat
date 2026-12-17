@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   BULK_JOB_TYPES, conversationLaneKey, DEFAULT_LANE_SLOTS, idleDelayMs, jobLane, laneIdleMaxMs, laneSlots, TIMER_JOB_TYPES,
   webhookLaneKey, workerConnections, workerLanes,
@@ -8,12 +8,15 @@ describe('worker lanes', () => {
   it('puts each job type in exactly one lane; unknown types run inbound', () => {
     expect(BULK_JOB_TYPES.filter((t) => (TIMER_JOB_TYPES as readonly string[]).includes(t))).toEqual([]);
     for (const type of ['whatsapp.webhook', 'inbound.actions', 'instagram.webhook', 'instagram.private_reply', 'meta.page_webhook',
-      'events.dispatch', 'webhook.delivery', 'ai.auto_reply_retry', 'ai.assess_conversation', 'api.start_flow', 'flow.replay',
-      'payments.razorpay_event', 'a.type_added_later']) expect(jobLane(type)).toBe('inbound');
+      'events.dispatch', 'webhooks.record_event', 'webhook.delivery', 'ai.auto_reply_retry', 'ai.assess_conversation', 'api.start_flow', 'flow.replay',
+      'payments.razorpay_event', 'payments.whatsapp_pay_event', 'payments.whatsapp_pay_order_status',
+      'payments.whatsapp_pay_cancel', 'whatsapp.call_recording_notice', 'a.type_added_later']) expect(jobLane(type)).toBe('inbound');
     for (const type of ['flow.timer', 'flow.sweep', 'automation.schedule', 'automation.resume', 'inbox.sla_check', 'data.retention_sweep',
-      'ai.retention_sweep', 'appointments.reminder', 'sequences.due', 'payments.reconcile_sweep']) expect(jobLane(type)).toBe('timers');
+      'ai.retention_sweep', 'appointments.reminder', 'commerce.browse_reminder', 'sequences.due', 'payments.reconcile_sweep', 'inbox.handoff_reminder'])
+      expect(jobLane(type)).toBe('timers');
     for (const type of ['broadcast.dispatch', 'workspace.export', 'instagram.profile_fetch', 'instagram.token_sweep',
-      'instagram.resubscribe', 'meta.insights_sync', 'commerce.meta_catalogue_sync']) expect(jobLane(type)).toBe('bulk');
+      'instagram.resubscribe', 'meta.insights_sync', 'commerce.meta_catalogue_sync', 'whatsapp.call_recording_finalize',
+      'hooks.incoming', 'whatsapp.mark_read']) expect(jobLane(type)).toBe('bulk');
   });
 
   it('reads per-lane slot counts (1 to 8) and keeps the defaults inside a pool of 10', () => {
@@ -50,5 +53,48 @@ describe('worker lanes', () => {
     expect(webhookLaneKey({})).toBeNull();
     expect(webhookLaneKey(delivery([{ metadata: meta, messages: [{ from: '9'.repeat(300) }] }]))).toBeNull();
     expect(conversationLaneKey('c-1')).toBe('conversation:c-1');
+  });
+
+  it('runs the phone-app inactivity check on the timers lane and its email on the inbound lane (v1.1-e)', () => {
+    expect(jobLane('whatsapp.phone_app_inactivity')).toBe('timers');
+    expect(jobLane('whatsapp.phone_app_email')).toBe('inbound');
+  });
+
+  it('runs the summary of failed automations on the timers lane (v1.3-d)', () => {
+    expect(jobLane('automations.failure_summary')).toBe('timers');
+  });
+
+  it('runs the closing-date tasks on the timers lane (v1.3-i)', () => {
+    expect(jobLane('deals.closing_reminders')).toBe('timers');
+  });
+
+  describe('WhatsApp calling (v2.0-a)', () => {
+    afterEach(() => vi.unstubAllEnvs());
+    const callDelivery = (value: Record<string, unknown>) => ({ entry: [{ id: 'waba', changes: [{ field: 'calls', value }] }] });
+    const meta = { phone_number_id: '1001' };
+    const callValue = { metadata: meta, calls: [{ id: 'wacid.A', from: '9199', event: 'connect' }], statuses: [{ id: 'wacid.A', status: 'ACCEPTED' }] };
+
+    it('runs the ringing sweep on the timers lane', () => {
+      expect(jobLane('whatsapp.calls_sweep')).toBe('timers');
+    });
+
+    it('leaves a calls delivery unkeyed while the switch is off, and keys it by call id when on', () => {
+      vi.stubEnv('WHATSAPP_CALLING_ENABLED', '');
+      expect(webhookLaneKey(callDelivery(callValue))).toBeNull();
+      vi.stubEnv('WHATSAPP_CALLING_ENABLED', 'TRUE');
+      expect(webhookLaneKey(callDelivery(callValue))).toBeNull();
+      vi.stubEnv('WHATSAPP_CALLING_ENABLED', 'true');
+      expect(webhookLaneKey(callDelivery(callValue))).toBe('wacall:1001:wacid.A');
+      expect(webhookLaneKey(callDelivery({ metadata: meta, calls: [{ id: 'wacid.A' }, { id: 'wacid.B' }] }))).toBeNull();
+      expect(webhookLaneKey(callDelivery({ metadata: meta, calls: [{ id: 7 }] }))).toBeNull();
+    });
+
+    it('keys message deliveries the same with the switch on or off', () => {
+      const delivery = { entry: [{ id: 'waba', changes: [{ field: 'messages', value: { metadata: meta, messages: [{ from: '9199' }], statuses: [{ recipient_id: '9199' }] } }] }] };
+      for (const value of ['', 'true']) {
+        vi.stubEnv('WHATSAPP_CALLING_ENABLED', value);
+        expect(webhookLaneKey(delivery)).toBe('wa:1001:9199');
+      }
+    });
   });
 });

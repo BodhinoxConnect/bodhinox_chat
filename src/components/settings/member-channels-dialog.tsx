@@ -11,6 +11,7 @@ import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
 import { authFetch } from '@/lib/auth/client';
+import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -30,7 +31,8 @@ import type { WhatsAppNumberDto } from '@/components/settings/numbers/use-whatsa
 import { accountOptionLabel } from '@/components/instagram/conversation-account';
 import type { InstagramAccountOption } from '@/components/instagram/use-instagram-accounts';
 
-export type MemberChannelList = { whatsapp: string[]; instagram: string[] } | null;
+/** `webchat` (v1.2-w3): present only while website chat is switched on; true = every website chat. */
+export type MemberChannelList = { whatsapp: string[]; instagram: string[]; webchat?: boolean } | null;
 
 /** How many of the workspace's channels a list still covers (removed channels drop out). */
 export function channelCount(list: MemberChannelList, numbers: { id: string }[], accounts: { id: string }[]): number | null {
@@ -57,6 +59,10 @@ export function MemberChannelsDialog({ open, onOpenChange, member, numbers, acco
     () => new Set([...(member.channels?.whatsapp ?? []), ...(member.channels?.instagram ?? [])].map((id) => id.toLowerCase())),
   );
   const [saving, setSaving] = useState(false);
+  // Website chat (v1.2-w3): one box for every widget's chats, shown while the switch is on.
+  const { data: workspaceChannels } = useWorkspaceChannels();
+  const webchatShown = !!workspaceChannels?.webchat;
+  const [webchat, setWebchat] = useState(member.channels?.webchat === true);
   // Without the feature a member can only be opened up to every channel; a stored restriction stays enforced.
   const allowed = planAllows(usePlan(), 'member_channel_access');
 
@@ -71,12 +77,13 @@ export function MemberChannelsDialog({ open, onOpenChange, member, numbers, acco
   const isPicked = (id: string) => picked.has(id.toLowerCase());
   const chosenNumbers = numbers.filter((n) => isPicked(n.id)).map((n) => n.id);
   const chosenAccounts = accounts.filter((a) => isPicked(a.id)).map((a) => a.id);
-  const none = mode === 'selected' && chosenNumbers.length + chosenAccounts.length === 0;
+  const none = mode === 'selected' && chosenNumbers.length + chosenAccounts.length === 0 && !(webchatShown && webchat);
 
   async function save() {
     setSaving(true);
     try {
-      const body = mode === 'all' ? { mode } : { mode, whatsapp: chosenNumbers, instagram: chosenAccounts };
+      const body = mode === 'all' ? { mode }
+        : { mode, whatsapp: chosenNumbers, instagram: chosenAccounts, ...(webchatShown ? { webchat } : {}) };
       const res = await authFetch(`/api/account/members/${member.user_id}/channels`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -136,6 +143,20 @@ export function MemberChannelsDialog({ open, onOpenChange, member, numbers, acco
               <section>
                 <h3 className="text-xs font-medium text-muted-foreground">{t('instagram')}</h3>
                 <ul>{accounts.map((a) => row(a.id, accountOptionLabel(a, ti), 'instagram'))}</ul>
+              </section>
+            )}
+            {webchatShown && (
+              <section>
+                <h3 className="text-xs font-medium text-muted-foreground">{t('webchat')}</h3>
+                <ul>
+                  <li>
+                    <label className="flex min-h-11 cursor-pointer items-center gap-3 px-1 text-sm">
+                      <Checkbox checked={webchat} onCheckedChange={(value) => setWebchat(value === true)} data-member-webchat />
+                      <ChannelBadge channel="webchat" compact />
+                      <span className="min-w-0 flex-1 truncate">{t('webchatAll')}</span>
+                    </label>
+                  </li>
+                </ul>
               </section>
             )}
             {none && <p role="status" className="text-xs font-medium text-destructive">{t('noneWarning')}</p>}

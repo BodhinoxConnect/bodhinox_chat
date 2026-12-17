@@ -24,6 +24,7 @@ import { OptionSelect } from '@/components/ui/option-select';
 import { ContactPicker, type PickedContact } from '@/components/ui/contact-picker';
 import { authFetch } from '@/lib/auth/client';
 import type { DryRunInput, DryRunResult } from '@/lib/flows/dry-run';
+import { sendFailureNext } from '@/lib/flows/send-failure-port';
 import { cn } from '@/lib/utils';
 import { PHONE_H, PHONE_W, PhoneThread, branchLabel, useFitScale } from './flow-preview';
 import { PHONE_SKIN, PhoneFrame, type PhoneChannel } from './phone-frame';
@@ -64,7 +65,7 @@ const WOULD_LOOK: Record<string, { icon: LucideIcon; tone: string }> = {
 export function DryRunPanel({ open: openProp, onOpenChange }: { open?: boolean; onOpenChange?: (open: boolean) => void } = {}) {
   const t = useTranslations('Flows.dryRun');
   const tPreview = useTranslations('Flows.builder.preview');
-  const { flow, state, dirty, channelScope } = useFlowEditor();
+  const { flow, state, dirty, channelScope, sendFailurePath } = useFlowEditor();
   const { account } = useAuth();
   const phone: PhoneChannel = channelScope === 'instagram' ? 'instagram' : 'whatsapp';
   const skin = PHONE_SKIN[phone];
@@ -76,6 +77,8 @@ export function DryRunPanel({ open: openProp, onOpenChange }: { open?: boolean; 
   const [versions, setVersions] = useState<VersionOption[]>([]);
   const [contact, setContact] = useState<PickedContact | null>(null);
   const [apiPorts, setApiPorts] = useState<Record<string, string>>({});
+  /** Steps whose send is simulated as refused (v1.3-f). */
+  const [failNodes, setFailNodes] = useState<Record<string, boolean>>({});
   const [inputs, setInputs] = useState<DryRunInput[]>([]);
   const [result, setResult] = useState<DryRunResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -94,6 +97,9 @@ export function DryRunPanel({ open: openProp, onOpenChange }: { open?: boolean; 
   // The saved draft's API steps; the author may pick each one's result up front.
   const apiNodes = useMemo(() => state.nodes.filter((n) => n.node_type === 'api_request'), [state.nodes]);
 
+  // Message steps whose Failed path is connected; the author may simulate a refused send.
+  const failureNodes = useMemo(() => (sendFailurePath ? state.nodes.filter((n) => sendFailureNext(n)) : []), [sendFailurePath, state.nodes]);
+
   useEffect(() => {
     if (!open) return;
     let live = true;
@@ -109,6 +115,7 @@ export function DryRunPanel({ open: openProp, onOpenChange }: { open?: boolean; 
     setBusy(true);
     setError(null);
     setOpenList(null);
+    const failing = failureNodes.filter((n) => failNodes[n.node_key]).map((n) => n.node_key).slice(0, 100);
     try {
       const res = await authFetch(`/api/flows/${flow.id}/dry-run`, {
         method: 'POST',
@@ -118,6 +125,7 @@ export function DryRunPanel({ open: openProp, onOpenChange }: { open?: boolean; 
           ...(contact ? { contact_id: contact.id } : {}),
           inputs: nextInputs,
           api_ports: apiPorts,
+          ...(failing.length ? { fail_nodes: failing } : {}),
         }),
       });
       const json = (await res.json().catch(() => null)) as (DryRunResult & { error?: string }) | null;
@@ -133,7 +141,7 @@ export function DryRunPanel({ open: openProp, onOpenChange }: { open?: boolean; 
     } finally {
       setBusy(false);
     }
-  }, [flow.id, source, contact, apiPorts, t]);
+  }, [flow.id, source, contact, apiPorts, failureNodes, failNodes, t]);
 
   const step = (input: DryRunInput) => {
     if (busy) return;
@@ -245,6 +253,19 @@ export function DryRunPanel({ open: openProp, onOpenChange }: { open?: boolean; 
                     </div>
                   );
                 })}
+              </div>
+            )}
+            {failureNodes.length > 0 && (
+              <div className="flex flex-col gap-1.5">
+                <span className={LABEL}>{t('failNodes')}</span>
+                {failureNodes.map((node) => (
+                  <div key={node.node_key} className="flex items-center gap-2">
+                    <code className="bg-muted max-w-[45%] shrink-0 truncate rounded-md px-1.5 py-0.5 text-[11px]">{node.node_key}</code>
+                    <OptionSelect size="sm" className="min-w-0 flex-1" value={failNodes[node.node_key] ? 'fails' : 'sends'} aria-label={t('failNodeFor', { node: node.node_key })}
+                      onValueChange={(value) => setFailNodes((f) => ({ ...f, [node.node_key]: value === 'fails' }))}
+                      options={[{ value: 'sends', label: t('failSends') }, { value: 'fails', label: t('failFails') }]} />
+                  </div>
+                ))}
               </div>
             )}
             <div className="flex flex-wrap items-center gap-2">

@@ -22,6 +22,7 @@ import { recordDailySkip, recordReplyEvent, type ReplyEventInput } from './reply
 import type { ConfidenceReason } from './confidence'
 import type { DailySkipReason, ReplyEventOutcome, ReplyEventReason } from './reply-event-codes'
 import { getSessionWindow } from '@/lib/inbox/session'
+import { spamProtectionEnabled } from '@/lib/inbox/spam/config'
 import {
   conversationNumberDisconnected,
   conversationNumberOnPhoneApp,
@@ -32,14 +33,19 @@ import { sendTypingIndicator } from '@/lib/whatsapp/meta-api'
 import type { PreparedInstagramAiReply } from './instagram-send'
 import type { AiConfig } from './types'
 import { BotRepliesPausedError } from '@/lib/whatsapp/bot-pause-error'
+import { automatedConsentRefusal } from '@/lib/contacts/send-suppression'
+import { aiOnPhoneAppNumbersEnabled, phoneAppReplyPaused } from './phone-app'
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit'
 import { PlanLimitError } from '@/lib/billing/entitlements'
 import { planIncludes } from '@/lib/billing/feature-gate'
 import { newRequestKey } from '@/lib/billing/usage-ledger'
 import { getWorkerPrisma } from '@/lib/db/prisma'
 import { withTenant } from '@/lib/db/tenant'
+import { UncertainDispatchError } from '@/lib/jobs/dispatch'
 import { enqueueJob } from '@/lib/jobs/queue'
+import { chatSourceTrackingEnabled } from '@/lib/chat-links/config'
 import { isTypedStoryReply } from '@/lib/instagram/ai-readable'
+import { isWebchat, WEBCHAT_UNSUPPORTED } from '@/lib/webchat/channel-guard'
 
 /** The delayed retry of an inbound the account-wide AI rate limit deferred. */
 export const AI_AUTO_REPLY_RETRY_JOB = 'ai.auto_reply_retry'
@@ -120,6 +126,8 @@ export async function dispatchInboundToAiReply(
     requireHandoffOnUnavailable,
     retryAttempt = 0,
   } = args
+  // v1.1-c: read once; off keeps the blanket phone-app rule and never reads the per-chat pause.
+  const phoneAppAi = aiOnPhoneAppNumbersEnabled()
 
   let db: ReturnType<typeof databaseAdmin>
   try {
@@ -179,6 +187,9 @@ export async function dispatchInboundToAiReply(
     args.onRecorded?.(outcome, reason)
     await recordReplyEvent({ ...event, ...extra, outcome, reason, latencyMs: Date.now() - started })
   }
+  // Why a reply was dropped after the gate: the owner answered from the phone app (switch on), or 'stale'.
+  const staleReason = async (): Promise<ReplyEventReason> =>
+    phoneAppAi && await phoneAppReplyPaused(accountId, conversationId) ? 'phone_app_reply' : 'stale'
   let gatePassed = false
   // Set when the sender's last ownership check refuses, so the catch below records 'stale'.
   let staleBeforeSend = false
@@ -268,9 +279,19 @@ export async function dispatchInboundToAiReply(
     }
 
     const conv = await eligible()
-    if (!conv) return
+    if (!conv) {
+      // v1.1-c: the owner answered this chat from the phone app, so the AI stands down. Logged only
+      // where the AI would otherwise answer: WhatsApp AI replies on (the pause is WhatsApp-only)
+      // and the AI not switched off in this chat.
+      if (phoneAppAi && config.autoReplyEnabled && await phoneAppReplyPaused(accountId, conversationId, { aiOnInChat: true })) {
+        await record('skipped', 'phone_app_reply')
+      }
+      return
+    }
     instagram = conv.channel === 'instagram'
     if (!autoReplyOn(config, conv.channel)) {
+      // Website chat has no AI (v1.2-w2); recorded with the existing 'channel_off' reason. Ids only.
+      if (isWebchat(conv.channel)) console.info('[ai auto-reply] skipped', { reason: WEBCHAT_UNSUPPORTED, accountId, conversationId })
       await unavailable()
       await recordDailySkip({ accountId, conversationId, contactId, reason: 'channel_off' })
       return
@@ -285,8 +306,11 @@ export async function dispatchInboundToAiReply(
       return
     }
     // The number is also used in the WhatsApp Business phone app: the owner may answer
-    // from the phone, so the AI stays quiet (logged once a day per thread).
-    if (!instagram && await conversationNumberOnPhoneApp(accountId, conversationId)) {
+    // from the phone, so the AI stays quiet (logged once a day per thread). With
+    // AI_ON_PHONE_APP_NUMBERS_ENABLED the AI answers there instead and stands down per
+    // chat while a reply from the phone app keeps it paused (checked at the gate above,
+    // after generation and in the sender's last check before the send).
+    if (!instagram && !phoneAppAi && await conversationNumberOnPhoneApp(accountId, conversationId)) {
       await unavailable()
       await recordDailySkip({ accountId, conversationId, contactId, reason: 'phone_app_number' })
       return
@@ -530,7 +554,7 @@ export async function dispatchInboundToAiReply(
     await settleAi(reservation, { tokens: log.totalTokens, log })
     Object.assign(event, { promptTokens: log.promptTokens, completionTokens: log.completionTokens, totalTokens: log.totalTokens })
 
-    if (!await eligible()) { await record('skipped', 'stale'); return }
+    if (!await eligible()) { await record('skipped', await staleReason()); return }
 
     // Both control phrases are stripped (parseGeneration and
     // assessConfidence) before anything can be sent.
@@ -611,7 +635,7 @@ export async function dispatchInboundToAiReply(
     }
     if (claimed !== true) { await unavailable(); await record('skipped', 'slot_lost'); return }
 
-    if (!await eligible()) { await record('skipped', 'stale'); return }
+    if (!await eligible()) { await record('skipped', await staleReason()); return }
     // The sender repeats this after credentials/recipient lookup and on retries.
     const beforeSend = async () => {
       if (!await eligible()) {
@@ -675,31 +699,40 @@ export async function dispatchInboundToAiReply(
     // during the send is an ownership change, like the sender's last check.
     if (!gatePassed) return
     if (reply) await record('replied', reply.reason, { replyText: reply.text })
-    else if (staleBeforeSend || err instanceof BotRepliesPausedError) await record('skipped', 'stale')
+    else if (staleBeforeSend || err instanceof BotRepliesPausedError) await record('skipped', await staleReason())
     else await record('error', 'dispatch_failed')
   }
 }
 
 /**
- * The conversation when the AI may answer in it: no person owns it, the bot is
- * on and the 24-hour window is open (the same window on WhatsApp and Instagram).
+ * The conversation when the AI may answer in it: no person owns it, it is not in
+ * Spam (spam-a: a queued reply stops before the model call), the bot is on, the 24-hour window is open (the same window on WhatsApp and Instagram) and the
+ * contact did not opt out of every automated message.
  */
 async function aiOwnedConversation(db: ReturnType<typeof databaseAdmin>, accountId: string, conversationId: string, contactId: string) {
+  const columns = 'assigned_agent_id, ai_autoreply_disabled, ai_reply_count, bot_paused, last_customer_message_at, channel'
   const { data, error } = await db.from('conversations')
-    .select('assigned_agent_id, ai_autoreply_disabled, ai_reply_count, bot_paused, last_customer_message_at, channel')
+    .select(spamProtectionEnabled() ? `${columns}, spam_at` : columns)
     .eq('id', conversationId).eq('account_id', accountId).eq('contact_id', contactId).maybeSingle()
-  if (error || !data || data.assigned_agent_id || data.bot_paused || data.ai_autoreply_disabled) return null
+  if (error || !data || data.assigned_agent_id || data.bot_paused || data.ai_autoreply_disabled || (spamProtectionEnabled() && data.spam_at)) return null
   if (!getSessionWindow(data.last_customer_message_at, Date.now()).active) {
     // Reason code only: an Instagram thread past its window gets nothing automated.
     if (data.channel === 'instagram') console.info('[ai auto-reply] skipped', { reason: 'instagram_window_closed' })
+    return null
+  }
+  // v1.1-i: opted out of every automated message (WhatsApp only), so no model call and no hand-off.
+  if (await automatedConsentRefusal(accountId, { conversationId }, 'automated')) {
+    console.info('[ai auto-reply] skipped', { reason: 'contact_opted_out' })
     return null
   }
   return data
 }
 
 /** The auto-reply switch of the conversation's channel (legacy rows without a channel are WhatsApp). */
-const autoReplyOn = (config: AiConfig, channel: unknown): boolean =>
-  channel === 'instagram' ? config.instagramAutoReplyEnabled === true : config.autoReplyEnabled
+/** The auto-reply switch for a conversation's channel; never on for a website chat (v1.2-w2). */
+export const autoReplyOn = (config: AiConfig, channel: unknown): boolean =>
+  isWebchat(channel) ? false
+    : channel === 'instagram' ? config.instagramAutoReplyEnabled === true : config.autoReplyEnabled
 
 /**
  * A photo, voice note, video, document or location the agent cannot read,
@@ -804,12 +837,13 @@ function inboundJobIds(payload: Record<string, unknown>, job: string) {
  * a chat the AI left for a person gets the away message when it is out of
  * hours (the same once-only `away_message` stage). A superseded or failed
  * dispatch does neither: the newer message's job, or the holding message, speaks.
+ * A chat from a tracked link that let the AI go first is then given to the link's person.
  */
 export async function handleAutoReplyBurstJob(accountId: string, payload: Record<string, unknown>, assertLease: () => void = () => {}): Promise<void> {
   const ids = inboundJobIds(payload, 'burst')
   const { runInboundStage } = await import('@/lib/whatsapp/ingest')
   const result = await runInboundStage(accountId, ids.messageId, 'ai_reply_burst', async () => {
-    let recorded: { outcome: ReplyEventOutcome; reason: ReplyEventReason } | null = null
+    let recorded: AiTurn = null
     await dispatchInboundToAiReply({
       accountId, conversationId: ids.conversationId, contactId: ids.contactId,
       configOwnerUserId: ids.configOwnerUserId, inboundMessageId: ids.inboundMessageId,
@@ -818,8 +852,9 @@ export async function handleAutoReplyBurstJob(accountId: string, payload: Record
       requireHandoffOnUnavailable: payload.requireHandoffOnUnavailable === true,
       onRecorded: (outcome, reason) => { recorded = { outcome, reason } },
     })
-    return recorded as { outcome: ReplyEventOutcome; reason: ReplyEventReason } | null
-  }, assertLease)
+    return recorded as AiTurn
+  }, assertLease).catch(routeThenRethrow(accountId, ids))
+  if (result?.outcome !== 'replied') await routeAfterAiTurn(accountId, ids, result)
   if (!result || result.reason === 'stale' || result.outcome === 'error') return
   const input = { accountId, conversationId: ids.conversationId, contactId: ids.contactId, messageId: ids.messageId }
   if (result.outcome === 'replied') {
@@ -832,6 +867,26 @@ export async function handleAutoReplyBurstJob(accountId: string, payload: Record
   await runInboundStage(accountId, ids.messageId, 'away_message', () => sendAwayMessage({ ...input, userId: ids.configOwnerUserId }), assertLease)
 }
 
+type AiTurn = { outcome: ReplyEventOutcome; reason: ReplyEventReason } | null
+
+/**
+ * The AI's turn ended without an answer: a chat whose tracked link waited for it (v1.3-k) now goes to the link's person
+ * or the routing rules. The lifecycle leaves every other chat alone, also one a newer message took over. Not while the
+ * rate-limit retry still has to answer. Local and idempotent, so a repeated job needs no checkpoint.
+ */
+async function routeAfterAiTurn(accountId: string, ids: { conversationId: string; contactId: string; messageId: string }, turn: AiTurn): Promise<void> {
+  if (!chatSourceTrackingEnabled() || turn?.reason === 'rate_limited_retry') return
+  const { applyInboundLifecycle } = await import('@/lib/inbox/lifecycle')
+  await applyInboundLifecycle({ accountId, conversationId: ids.conversationId, contactId: ids.contactId, messageId: ids.messageId, text: '', aiTurn: 'ended' })
+}
+
+/** An AI send with an unclear result is never repeated, so a person takes the chat. The error still goes on to Needs review. */
+const routeThenRethrow = (accountId: string, ids: { conversationId: string; contactId: string; messageId: string }) =>
+  async (error: unknown): Promise<never> => {
+    if (error instanceof UncertainDispatchError) await routeAfterAiTurn(accountId, ids, null)
+    throw error
+  }
+
 /**
  * The 'ai.auto_reply_retry' job: re-run the dispatch for the deferred inbound.
  * It runs under the inbound's stage checkpoint `ai_reply_retry:<attempt>`, so a
@@ -843,13 +898,19 @@ export async function handleAutoReplyRetryJob(accountId: string, payload: Record
   const { attempt } = payload
   if (typeof attempt !== 'number' || !Number.isInteger(attempt) || attempt < 1 || attempt > MAX_RATE_LIMIT_RETRIES) throw new Error('Invalid AI auto-reply retry payload')
   const { runInboundStage } = await import('@/lib/whatsapp/ingest')
-  await runInboundStage(accountId, messageId, `ai_reply_retry:${attempt}`, () => dispatchInboundToAiReply({
-    accountId, conversationId, contactId, configOwnerUserId, inboundMessageId,
-    inboundRowId: messageId,
-    routingChecked: true,
-    requireHandoffOnUnavailable: payload.requireHandoffOnUnavailable === true,
-    retryAttempt: attempt,
-  }), assertLease)
+  const result = await runInboundStage(accountId, messageId, `ai_reply_retry:${attempt}`, async () => {
+    let recorded: AiTurn = null
+    await dispatchInboundToAiReply({
+      accountId, conversationId, contactId, configOwnerUserId, inboundMessageId,
+      inboundRowId: messageId,
+      routingChecked: true,
+      requireHandoffOnUnavailable: payload.requireHandoffOnUnavailable === true,
+      retryAttempt: attempt,
+      onRecorded: (outcome, reason) => { recorded = { outcome, reason } },
+    })
+    return recorded as AiTurn
+  }, assertLease).catch(routeThenRethrow(accountId, { conversationId, contactId, messageId }))
+  if (result?.outcome !== 'replied') await routeAfterAiTurn(accountId, { conversationId, contactId, messageId }, result)
 }
 
 /** The internal note staff see when the workspace's monthly AI token cap stopped a reply. */

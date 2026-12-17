@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   resolveWooStore: vi.fn(),
@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   emitOrderPaid: vi.fn(async () => true),
   tenants: [] as unknown[],
   predates: true,
+  upsertExternalOrder: vi.fn(async () => ({ orderId: 'o1', created: true })),
   storeExists: vi.fn(async () => true),
 }));
 const tx = vi.hoisted(() => ({ tx: true, $queryRaw: vi.fn() }));
@@ -28,6 +29,7 @@ vi.mock('@/lib/commerce/webhook-receipts', () => ({
 }));
 vi.mock('@/lib/commerce/event-rules', () => ({ recordCommerceEvent: h.recordCommerceEvent }));
 vi.mock('@/lib/webhooks/commerce-events', () => ({ emitOrderCreated: h.emitOrderCreated, emitOrderPaid: h.emitOrderPaid }));
+vi.mock('../external-orders', async (actual) => ({ ...(await actual<object>()), upsertExternalOrder: h.upsertExternalOrder }));
 
 import { processWooWebhook } from './process';
 
@@ -165,5 +167,39 @@ describe('processWooWebhook', () => {
     await expect(run()).rejects.toThrow('db down');
     expect(h.markWebhookReceiptProcessed).not.toHaveBeenCalled();
     expect(h.emitOrderCreated).not.toHaveBeenCalled();
+  });
+});
+
+describe('saving the order itself (EXTERNAL_ORDERS_ENABLED)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('switch off: never saves the order, and emits as before', async () => {
+    expect((await run()).body).toEqual({ status: 'received', events: 2 });
+    expect(h.upsertExternalOrder).not.toHaveBeenCalled();
+    expect([h.emitOrderCreated.mock.calls.length, h.emitOrderPaid.mock.calls.length]).toEqual([1, 1]);
+  });
+
+  it('switch on: saves once under the resolved store and does not emit directly', async () => {
+    vi.stubEnv('EXTERNAL_ORDERS_ENABLED', 'true');
+    expect((await run()).body).toEqual({ status: 'received', events: 2 });
+    expect(h.upsertExternalOrder).toHaveBeenCalledExactlyOnceWith(tx, ACCOUNT, expect.objectContaining({ externalId: `${STORE}:1001`, status: 'paid' }), 'c1');
+    expect(h.emitOrderCreated).not.toHaveBeenCalled();
+    expect(h.emitOrderPaid).not.toHaveBeenCalled();
+  });
+
+  it('switch on: an update that stands for no event still saves the order', async () => {
+    vi.stubEnv('EXTERNAL_ORDERS_ENABLED', 'true');
+    const raw = JSON.stringify({ ...JSON.parse(body), status: 'on-hold' });
+    expect((await run(raw, headers({ 'x-wc-webhook-signature': sign(raw), 'x-wc-webhook-topic': 'order.updated' }))).body).toEqual({ status: 'received', events: 0 });
+    expect(h.upsertExternalOrder).toHaveBeenCalledExactlyOnceWith(tx, ACCOUNT, expect.objectContaining({ status: 'awaiting_payment' }), null);
+  });
+
+  it('switch on, order not readable: the events are still recorded and the direct webhooks still go out', async () => {
+    vi.stubEnv('EXTERNAL_ORDERS_ENABLED', 'true');
+    const raw = JSON.stringify({ ...JSON.parse(body), currency: 'R$' });
+    await run(raw, headers({ 'x-wc-webhook-signature': sign(raw) }));
+    expect(h.recordCommerceEvent).toHaveBeenCalledTimes(2);
+    expect(h.upsertExternalOrder).not.toHaveBeenCalled();
+    expect(h.emitOrderCreated).toHaveBeenCalledTimes(1);
   });
 });

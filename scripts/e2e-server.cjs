@@ -22,6 +22,10 @@ process.env.APP_URL = `http://localhost:${port}`;
 // secret the specs share (e2e/journeys.ts). Never a real SMTP server or app secret.
 process.env.SMTP_URL = `smtp://127.0.0.1:${process.env.E2E_SMTP_PORT || '3125'}`;
 process.env.AUTH_EMAIL_FROM = 'e2e@example.invalid';
+// v1.4-q two-step login for the team (e2e/mfa-required.spec.ts). The key is a test-only placeholder, for local runs.
+process.env.MFA_TEAM_ENFORCEMENT_ENABLED = 'true';
+process.env.NEXT_PUBLIC_MFA_TEAM_ENFORCEMENT_ENABLED = 'true';
+process.env.AUTH_MFA_ENCRYPTION_KEY ||= 'e2'.repeat(32);
 process.env.META_APP_SECRET = 'e2e-only-meta-app-secret';
 delete process.env.META_APP_SECRET_PRIMARY;
 // Bodhinox AI (managed chat) runs on a local OpenAI-compatible stub on 127.0.0.1, never a real
@@ -37,6 +41,35 @@ process.env.AI_PROVIDER_ALLOWED_PRIVATE_HOSTS = '127.0.0.1';
 // uploads answer storage_unavailable and page notes are saved without their screenshot).
 process.env.KHAGA_SUPPORT_ENABLED = 'true';
 delete process.env.KHAGA_SUPPORT_ACCOUNTS;
+// v1.1-f teammate collision is off by default; e2e/inbox-collision.spec.ts needs it on.
+process.env.INBOX_COLLISION_ENABLED = 'true';
+// v1.1-j installable web app is off by default; e2e/pwa.spec.ts needs it on.
+process.env.PWA_INSTALL_ENABLED = 'true';
+// v1.1-m extra interface languages are off by default; e2e/hindi.spec.ts, e2e/arabic.spec.ts and e2e/region-format.spec.ts need them offered.
+process.env.APP_EXTRA_LOCALES = 'hi,de,fr,zh,ar';
+// v1.1-q region formats are off by default; e2e/region-format.spec.ts needs them on. Without a chosen region nothing changes.
+process.env.REGION_FORMAT_ENABLED = 'true';
+// v1.3-h tasks on leads is off by default; e2e/tasks.spec.ts needs it on.
+process.env.TASKS_ON_LEADS_ENABLED = 'true';
+// V1.2 website chat is off by default; e2e/webchat-inbox.spec.ts and e2e/webchat.spec.ts need it on (the
+// loader, the frame and the visitor API answer 404 while it is off). A workspace without a widget keeps
+// its inbox as before.
+process.env.WEBCHAT_ENABLED = 'true';
+// v2.0-b WhatsApp calling is off by default; e2e/calls.spec.ts needs it on. Meta is never called: the spec
+// intercepts the browser's answer and hang-up requests and never declines.
+process.env.WHATSAPP_CALLING_ENABLED = 'true';
+process.env.NEXT_PUBLIC_WHATSAPP_CALLING_ENABLED = 'true';
+// v2.0-c call permissions and calling the customer: the spec intercepts every request that would reach Meta.
+process.env.WHATSAPP_CALLING_OUTBOUND_ENABLED = 'true';
+process.env.NEXT_PUBLIC_WHATSAPP_CALLING_OUTBOUND_ENABLED = 'true';
+// v2.0-e call recording settings. No file storage here, so starting a recording would answer storage_unavailable.
+process.env.WHATSAPP_CALL_RECORDING_ENABLED = 'true';
+process.env.NEXT_PUBLIC_WHATSAPP_CALL_RECORDING_ENABLED = 'true';
+// v2.0-h a teammate joins a live call. No TURN server runs: the two browser contexts connect over loopback. Test-only secret.
+process.env.WHATSAPP_CALL_BRIDGE_ENABLED = 'true';
+process.env.NEXT_PUBLIC_WHATSAPP_CALL_BRIDGE_ENABLED = 'true';
+process.env.WHATSAPP_CALL_TURN_URLS = 'turn:127.0.0.1:3478';
+process.env.WHATSAPP_CALL_TURN_SECRET = 'e2e-only-turn-secret';
 // Test case ids on bug notes: one made-up testing workspace (e2e/khaga-support.spec.ts seeds it) is on the
 // allow-list, and the support app's lookup is a local stub on 127.0.0.1 that knows two made-up test cases.
 // The link secret is a test-only placeholder; nothing here reaches the real support app.

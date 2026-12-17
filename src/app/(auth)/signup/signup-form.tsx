@@ -395,7 +395,7 @@ function SignupForm({
           </Button>
         </form>
 
-        <p className="text-muted-foreground mt-8 text-center text-sm lg:absolute lg:top-9 lg:right-10 lg:mt-0">
+        <p className="text-muted-foreground mt-8 text-center text-sm lg:absolute lg:top-9 lg:end-10 lg:mt-0">
           {t('haveAccount')}{' '}
           <Link
             href={

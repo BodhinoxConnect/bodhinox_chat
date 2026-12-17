@@ -19,8 +19,9 @@ import {
   ensureCarouselCardHandles,
   ensureMediaHeaderHandle,
 } from '@/lib/whatsapp/template-header-handle'
-import { normalizeStatus } from '@/lib/whatsapp/template-status-normalize'
+import { normalizeMetaCategory, normalizeStatus } from '@/lib/whatsapp/template-status-normalize'
 import { recordTemplateEvents } from '@/lib/whatsapp/template-events'
+import { templateTtlEnabled } from '@/lib/whatsapp/template-ttl'
 import { templateRowFields } from '@/lib/whatsapp/template-row'
 import { getT } from '@/lib/i18n/translate'
 import { NoNumberError } from '@/lib/whatsapp/numbers'
@@ -46,6 +47,8 @@ function buildUpsertRow(
     submissionError: string | null
     /** The WABA the template was submitted to; omitted leaves the row's as is. */
     wabaId?: string | null
+    /** The category Meta answered with, when it did; it can differ from the one asked for. */
+    category?: TemplatePayload['category'] | null
   },
 ) {
   return {
@@ -58,6 +61,10 @@ function buildUpsertRow(
     name: payload.name,
     language: payload.language,
     ...templateRowFields(payload),
+    ...(extras.category ? { category: extras.category } : {}),
+    // Meta drops the delivery time limit when it files the template under another category.
+    message_send_ttl_seconds:
+      extras.category && extras.category !== payload.category ? null : (payload.message_send_ttl_seconds ?? null),
     status: extras.status,
     meta_template_id: extras.metaTemplateId,
     submission_error: extras.submissionError,
@@ -148,6 +155,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: numberErrorText(new NoNumberError('not_found')) }, { status: 400 })
     }
     const payload: TemplatePayload = rest
+    // Switch off: a delivery time limit in the body is ignored.
+    if (!templateTtlEnabled()) delete payload.message_send_ttl_seconds
     let draftId: string | null = null
     if (rawDraftId !== undefined && rawDraftId !== null) {
       if (typeof rawDraftId !== 'string' || !UUID_RE.test(rawDraftId)) {
@@ -228,6 +237,7 @@ export async function POST(request: Request) {
 
     let metaTemplateId: string
     let metaStatus: string
+    let metaCategory: TemplatePayload['category'] | null = null
     let wabaId: string | null = null
 
     if (dryRun) {
@@ -284,6 +294,7 @@ export async function POST(request: Request) {
         })
         metaTemplateId = meta.id
         metaStatus = meta.status
+        metaCategory = normalizeMetaCategory(meta.category)
       } catch (e) {
         const message = e instanceof Error ? e.message : t('templates.metaSubmitFailed')
         // Persist the failure so the user can retry; row stays DRAFT
@@ -331,6 +342,7 @@ export async function POST(request: Request) {
         metaTemplateId,
         submissionError: null,
         wabaId,
+        category: metaCategory,
       }),
       draftId,
     )

@@ -14,6 +14,7 @@ import { useEffect } from 'react';
 import { cn } from '@/lib/utils';
 import { RailTip } from '@/components/ui/rail-tip';
 import { useCan } from '@/hooks/use-can';
+import { useAppBadge } from '@/components/pwa/use-app-badge';
 import { useTotalUnread } from '@/hooks/use-total-unread';
 import { useUnreadBookingNotifications } from '@/hooks/use-unread-notifications';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
@@ -74,11 +75,12 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
   const t = useTranslations('Sidebar');
   const pathname = usePathname();
   const unread = useTotalUnread();
+  useAppBadge(unread.all);
   const bookingAlerts = useUnreadBookingNotifications();
   const { data: channels } = useWorkspaceChannels();
   const isAdmin = useCan('edit-settings');
   // Until the channel state loads (or if it cannot), the sections assume WhatsApp, the no-row default.
-  const sections = buildSections(channels?.enabled);
+  const sections = buildSections(channels?.enabled, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true });
   const current = sectionFor(pathname, sections);
   const addChannel = addChannelPrompt(channels, isAdmin);
   const groups = sidebarGroups(sections);
@@ -120,10 +122,10 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
 
       <aside
         className={cn(
-          'studio-sidebar material-chrome bg-sidebar text-sidebar-foreground fixed inset-y-0 left-0 z-40 flex h-full w-64 shrink-0 flex-col',
+          'studio-sidebar material-chrome bg-sidebar text-sidebar-foreground fixed inset-y-0 start-0 z-40 flex h-full w-64 shrink-0 flex-col',
           compact && 'studio-sidebar-compact',
           'transition-transform duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] will-change-transform',
-          open ? 'visible translate-x-0 shadow-2xl' : 'invisible -translate-x-full',
+          open ? 'visible translate-x-0 shadow-2xl' : 'invisible -translate-x-full max-lg:rtl:translate-x-full',
           'lg:visible lg:static lg:z-0 lg:w-[232px] lg:translate-x-0 lg:shadow-none lg:transition-none'
         )}
         aria-label={t('primaryNav')}
@@ -204,8 +206,8 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
               title={compact ? undefined : t('collapseSidebar')}
               className="studio-sidebar-link text-muted-foreground hover:bg-sidebar-accent hover:text-foreground mt-0.5 hidden min-h-10 w-full items-center gap-3 rounded-lg px-3 text-[13px] font-medium transition-colors duration-150 lg:flex"
             >
-              {compact ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
-              <span className="flex-1 text-left">{compact ? t('expandSidebar') : t('collapseSidebar')}</span>
+              {compact ? <PanelLeftOpen className="h-4 w-4 rtl:-scale-x-100" /> : <PanelLeftClose className="h-4 w-4 rtl:-scale-x-100" />}
+              <span className="flex-1 text-start">{compact ? t('expandSidebar') : t('collapseSidebar')}</span>
             </button>
             </RailTip>
           )}

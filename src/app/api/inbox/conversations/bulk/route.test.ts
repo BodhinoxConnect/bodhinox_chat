@@ -38,7 +38,7 @@ import { ConversationActionError } from '@/lib/inbox/conversation-actions';
 import { POST } from './route';
 
 const body = { action: { type: 'resolve' }, target: { ids: [CONVERSATION] } };
-const call = () => POST(new Request('http://localhost/api/inbox/conversations/bulk', { method: 'POST', body: JSON.stringify(body) }));
+const call = (sent: unknown = body) => POST(new Request('http://localhost/api/inbox/conversations/bulk', { method: 'POST', body: JSON.stringify(sent) }));
 
 beforeEach(() => {
   h.role = 'agent';
@@ -56,6 +56,22 @@ describe('POST /api/inbox/conversations/bulk', () => {
     expect(res.headers.get('Cache-Control')).toContain('no-store');
     expect(await res.json()).toEqual({ matched: 1, changed: 1, refusedIds: [] });
     expect(h.calls).toEqual([[{ accountId: ACCOUNT, userId: USER, role: 'agent' }, body]]);
+  });
+
+  it('passes mark unread through for an agent, and refuses a viewer, a failed CSRF check and no session', async () => {
+    const unread = { action: { type: 'unread' }, target: { ids: [CONVERSATION] } };
+    expect((await call(unread)).status).toBe(200);
+    expect(h.calls[0][1]).toEqual(unread);
+    h.calls = [];
+    h.role = 'viewer';
+    expect((await call(unread)).status).toBe(403);
+    h.role = 'agent';
+    h.mutationOk = false;
+    expect((await call(unread)).status).toBe(403);
+    h.mutationOk = true;
+    h.signedIn = false;
+    expect((await call(unread)).status).toBe(401);
+    expect(h.calls).toEqual([]);
   });
 
   it('refuses a viewer, a failed CSRF/Origin check and a missing session before changing anything', async () => {

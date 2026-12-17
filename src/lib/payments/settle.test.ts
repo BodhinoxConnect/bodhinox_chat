@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { orderDue, orderSettlementPlan } from './settle';
+import { orderDue, orderSettlementPlan, settlePaymentTx, type VerifiedPayment } from './settle';
 import { allowedResolutions } from './exceptions';
 import { stableUuid } from './ledger';
 
@@ -56,5 +56,19 @@ describe('stableUuid', () => {
     expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     expect(stableUuid('refund:a:b:c')).toBe(id);
     expect(stableUuid('refund:a:b:d')).not.toBe(id);
+  });
+});
+
+describe('settlePaymentTx source', () => {
+  const base: VerifiedPayment = {
+    accountId: '00000000-0000-4000-8000-000000000001', paymentLinkId: null, providerPaymentId: 'pay_P1', providerKeyId: null,
+    providerAccountId: null, amountMinor: 100, currency: 'INR', status: 'captured', method: null, capturedAt: null,
+  };
+  const noDb = new Proxy({}, { get: () => () => { throw new Error('no database call expected'); } }) as never;
+
+  it('skips a verified payment with neither or both of a link and a WhatsApp Pay request, before any write', async () => {
+    await expect(settlePaymentTx(noDb, base)).resolves.toEqual({ kind: 'skipped', reason: 'invalid_payment' });
+    await expect(settlePaymentTx(noDb, { ...base, paymentLinkId: '00000000-0000-4000-8000-000000000002', whatsappPayRequestId: '00000000-0000-4000-8000-000000000003' }))
+      .resolves.toEqual({ kind: 'skipped', reason: 'invalid_payment' });
   });
 });

@@ -124,3 +124,11 @@ describe('buildMetaTemplatePayload', () => {
     ]);
   });
 });
+
+describe('buildMetaTemplatePayload delivery time limit', () => {
+  it('names it only when the payload has a number', () => {
+    expect(buildMetaTemplatePayload({ ...base, message_send_ttl_seconds: 300 }).message_send_ttl_seconds).toBe(300);
+    for (const ttl of [undefined, null])
+      expect(buildMetaTemplatePayload({ ...base, message_send_ttl_seconds: ttl })).not.toHaveProperty('message_send_ttl_seconds');
+  });
+});

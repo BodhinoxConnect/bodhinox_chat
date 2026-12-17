@@ -7,6 +7,8 @@ import { claimWebhookReceipt, markWebhookReceiptProcessed } from '@/lib/commerce
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { emitOrderCreated, emitOrderPaid } from '@/lib/webhooks/commerce-events';
+import { externalOrdersEnabled, mapWooOrder, upsertExternalOrder } from '../external-orders';
+import { wooCartEnabled } from './cart-config';
 import { buildWooCommerceInputs, isWooTopic, parseWooOrder, type WooOrder } from './mapping';
 import { isWellFormedWooSignature, isWooPing, verifyWooSignature } from './signature';
 import { resolveWooStore, wooStoreExists } from './stores';
@@ -26,6 +28,9 @@ import { resolveWooStore, wooStoreExists } from './stores';
  *     so no event outlives the disconnect (see stopWooStore).
  *  5. after the commit, best-effort outbound order.created / order.paid webhooks
  *     for events recorded by this delivery.
+ * With EXTERNAL_ORDERS_ENABLED, step 4 also saves the order itself
+ * (external-orders.ts). The orders triggers then record the outbound webhooks
+ * in that transaction, so step 5 is skipped for a saved order.
  * Nothing here logs the body, customer data or the secret.
  */
 
@@ -96,9 +101,10 @@ export async function processWooWebhook(input: { storeId: string; rawBody: strin
     consentMetaKey: store.consentMetaKey,
     topic,
     order,
+    pluginMeta: wooCartEnabled(),
   });
 
-  let outcome: { duplicate: boolean; results: RecordCommerceEventResult[] };
+  let outcome: { duplicate: boolean; results: RecordCommerceEventResult[]; saved?: boolean };
   try {
     outcome = await withTenant({ accountId: store.accountId, role: 'owner' }, async (tx) => {
       const receipt = await claimWebhookReceipt(tx, {
@@ -116,11 +122,19 @@ export async function processWooWebhook(input: { storeId: string; rawBody: strin
         const consent = event.marketingConsent ?? (predates ? null : false);
         results.push(await recordCommerceEvent(tx, { ...event, marketingConsent: consent }));
       }
+      let saved = false;
+      if (externalOrdersEnabled()) {
+        const mapped = mapWooOrder(order, store.storeId);
+        if (!('skip' in mapped)) {
+          await upsertExternalOrder(tx, store.accountId, mapped, results.find((r) => r.contactId)?.contactId ?? null);
+          saved = true;
+        }
+      }
       // A disconnect that committed while this ran: roll back, so its cleanup
       // (stopWooStore) cannot miss events committed after it.
       if (!(await wooStoreExists(tx, store.accountId, store.storeId))) throw new WooStoreGone();
       await markWebhookReceiptProcessed(tx, receipt.id);
-      return { duplicate: false, results };
+      return { duplicate: false, results, saved };
     }, getWorkerPrisma());
   } catch (err) {
     if (err instanceof WooStoreGone) return { status: 404, body: { error: 'Unknown store' } };
@@ -130,7 +144,7 @@ export async function processWooWebhook(input: { storeId: string; rawBody: strin
   if (outcome.duplicate) return { status: 200, body: { status: 'duplicate' } };
 
   for (const [i, result] of outcome.results.entries()) {
-    if (result.duplicate) continue;
+    if (result.duplicate || outcome.saved) continue;
     const event = inputs[i];
     const data = {
       source: 'woocommerce',

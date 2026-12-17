@@ -20,6 +20,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { authFetch } from "@/lib/auth/client";
+import { TemplateTtlNote } from "@/components/templates/template-ttl-note";
 import type { ApiRequestNodeConfig, SendTemplateNodeConfig } from "@/lib/flows/types";
 import type { BuilderNode } from "../shared";
 import { NextNodeRow } from "./fields";
@@ -99,6 +100,7 @@ export function SendTemplateForm({ node, allNodes, onUpdateConfig, t }: FormProp
         <p className={help}>{t("templateHelp")}</p>
       </div>
       {selected && <p className="whitespace-pre-wrap rounded-md bg-muted p-2 text-xs text-muted-foreground">{selected.body_text}</p>}
+      {selected && <TemplateTtlNote seconds={selected.message_send_ttl_seconds} />}
       {params.map((value, i) => (
         <div key={i}>
           <label htmlFor={`tpl-${node.node_key}-p${i}`} className={label}>{t("templateParam", { n: i + 1 })}</label>

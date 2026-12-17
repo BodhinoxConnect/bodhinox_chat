@@ -56,7 +56,7 @@ export function AccountMenu() {
             <span
               data-availability={away ? 'away' : 'available'}
               aria-hidden
-              className={cn('ring-card absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full ring-2', away ? 'bg-amber-500' : 'bg-emerald-500')}
+              className={cn('ring-card absolute -end-0.5 -bottom-0.5 size-2.5 rounded-full ring-2', away ? 'bg-amber-500' : 'bg-emerald-500')}
             />
           </span>
           <span className="text-foreground hidden max-w-32 truncate text-xs font-medium xl:inline">
@@ -71,7 +71,7 @@ export function AccountMenu() {
                 {profile?.avatar_url ? <AvatarImage src={profile.avatar_url} alt="" /> : null}
                 <AvatarFallback className="bg-primary/10 text-[color-mix(in_srgb,var(--primary)_70%,black)] dark:text-primary text-[15px] font-semibold">{initial}</AvatarFallback>
               </Avatar>
-              <span aria-hidden className={cn('ring-card absolute -right-0.5 -bottom-0.5 size-3 rounded-full ring-2', away ? 'bg-amber-500' : 'bg-emerald-500')} />
+              <span aria-hidden className={cn('ring-card absolute -end-0.5 -bottom-0.5 size-3 rounded-full ring-2', away ? 'bg-amber-500' : 'bg-emerald-500')} />
             </span>
             <div className="min-w-0 flex-1">
               <p className="truncate text-[13px] leading-5 font-semibold">{profile?.full_name ?? t('defaultUser')}</p>
@@ -118,7 +118,7 @@ export function AccountMenu() {
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onClick={signOut}>
-            <LogOut className="size-4" />
+            <LogOut className="size-4 rtl:-scale-x-100" />
             {t('menuSignOut')}
           </DropdownMenuItem>
         </DropdownMenuContent>

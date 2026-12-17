@@ -5,7 +5,8 @@
 // the contact's conversations. Writes go through POST /api/inbox/pause.
 // It sits in the contact panel's Automation section (the thread's More menu and banner pause and resume too).
 import { useEffect, useState } from 'react'
-import { useFormatter, useTranslations } from 'next-intl'
+import { useTranslations } from 'next-intl'
+import { useFormatter } from '@/lib/format/use-formatter'
 import { toast } from 'sonner'
 import { Bot, PauseCircle } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -149,7 +150,7 @@ export function BotPauseControl({ conversationId, paused: initial }: { conversat
         on ? 'bg-primary' : 'bg-amber-500/80'
       )}
     >
-      <span className={cn('bg-card block size-4 rounded-full shadow-sm transition-transform duration-200', on && 'translate-x-4')} />
+      <span className={cn('bg-card block size-4 rounded-full shadow-sm transition-transform duration-200', on && 'translate-x-4 rtl:-translate-x-4')} />
     </span>
   )
   const switchClass = 'inline-flex shrink-0 items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-2 disabled:opacity-50'

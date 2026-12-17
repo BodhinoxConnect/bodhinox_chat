@@ -102,7 +102,8 @@ export function UsageMeters({ plan }: { plan: PlanView }) {
   };
 
   // A limit that is nearly full (or full) never hides in the fold.
-  const shown = [...HEADLINE, ...LIMITS.filter((key) => !HEADLINE.includes(key) && usedPercent(plan.usage[key], plan.limits[key]) >= 80)];
+  // A key absent from the payload (a switched-off limit, plan-keys.ts) has no meter.
+  const shown = [...HEADLINE.filter((key) => key in plan.limits), ...LIMITS.filter((key) => key in plan.limits && !HEADLINE.includes(key) && usedPercent(plan.usage[key], plan.limits[key]) >= 80)];
 
   return (
     <section data-testid="usage-meters" className="space-y-3">
@@ -114,7 +115,7 @@ export function UsageMeters({ plan }: { plan: PlanView }) {
           {t('allLimits')}
           <ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
         </summary>
-        <div className="border-t border-separator">{LIMITS.filter((key) => !shown.includes(key)).map((key) => meter(key, false))}</div>
+        <div className="border-t border-separator">{LIMITS.filter((key) => key in plan.limits && !shown.includes(key)).map((key) => meter(key, false))}</div>
         <div className="border-t border-separator px-4 py-4 text-sm sm:px-6" data-testid="how-limits-work">
           <p className="font-medium text-foreground">{t('meters.howTitle')}</p>
           <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-muted-foreground">

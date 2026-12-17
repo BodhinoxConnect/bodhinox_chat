@@ -178,7 +178,7 @@ export function SavedFiltersMenu({ current, onApply, scope = 'all', store, iconO
                 autoFocus
               />
               <Button type="submit" disabled={!trimmed || saving}>
-                {saving && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
+                {saving && <Loader2 className="me-1 h-4 w-4 animate-spin" />}
                 {t('save')}
               </Button>
             </form>
@@ -336,7 +336,7 @@ export function SavedFilterChips({
             <span
               key={view.id}
               className={cn(
-                'inline-flex h-7 shrink-0 items-center gap-1 rounded-full border pr-1 pl-2.5 text-xs transition-colors duration-150',
+                'inline-flex h-7 shrink-0 items-center gap-1 rounded-full border pe-1 ps-2.5 text-xs transition-colors duration-150',
                 on ? 'bg-primary/10 text-primary border-transparent' : 'border-border text-muted-foreground'
               )}
             >

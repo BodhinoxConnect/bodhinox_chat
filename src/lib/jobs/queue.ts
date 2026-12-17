@@ -34,7 +34,31 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   // Batch 7: a WhatsApp Business app number's one-time contacts and history requests (queued by the coexistence connect).
   'whatsapp.coexistence_sync',
   // Batch 8: the daily per-workspace message cost sync from Meta (lib/whatsapp/message-cost-sync).
-  'whatsapp.message_cost_sync']);
+  'whatsapp.message_cost_sync',
+  // v2.0-a: the one-minute sweep that closes WhatsApp calls left ringing (lib/whatsapp/calling/sweep).
+  'whatsapp.calls_sweep',
+  // v2.0-c: the automatic request for permission to call after a missed call (lib/whatsapp/calling/permission-job).
+  'whatsapp.call_permission_request',
+  // v2.0-c: ends a call we placed that nobody is on (lib/whatsapp/calling/orphan-call).
+  'whatsapp.call_orphan_terminate',
+  // v2.0-e: joins a call recording's chunks, and the optional "this call is recorded" text (payloads hold ids only).
+  'whatsapp.call_recording_finalize', 'whatsapp.call_recording_notice',
+  // v1.1-r: deletes the stored file of a message the customer deleted (queued in SQL by message-revoke.ts).
+  'whatsapp.revoked_media_delete',
+  // v1.1-r: a delete notice handled before its message was stored, tried again.
+  'whatsapp.message_revoke_retry',
+  // v1.3-p: starts what listens to a tag a failed campaign message added (inserted directly by failed-tags.ts).
+  'campaign.failed_tag',
+  // v1.3-p: the tag change itself, for a reconciled recipient or after a tagging error (same file).
+  'campaign.failed_tag_sync',
+  // v1.3-q: blue ticks for one chat (inserted directly by lib/whatsapp/read-receipts.ts).
+  'whatsapp.mark_read',
+  // spam-a: blocks or unblocks one customer on WhatsApp, once (inserted directly by lib/whatsapp/user-block.ts).
+  'whatsapp.block_user',
+  // v1.4-p: the "new device signed in" email, claimed on the device before it is sent.
+  'auth.device_alert_email',
+  // v1.4-i: best-customer groups, nightly per workspace and one buyer after a paid order changed (the second is queued by a trigger on orders).
+  'commerce.rfm_refresh', 'commerce.rfm_refresh_contact']);
 export async function enqueueJob(type: string, payload: Record<string, unknown>, options: JobOptions = {}): Promise<string> {
   assertLiveEffects('job');
   if (!types.has(type) || JSON.stringify(payload).length > 2 * 1024 * 1024) throw new Error('Invalid job contract');

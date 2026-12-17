@@ -31,7 +31,7 @@ export function PlanPanel() {
             <div key={group.id} className="break-inside-avoid pb-6">
               <p className="text-sm font-semibold text-foreground">{groups(group.id)}</p>
               <ul className="mt-2.5 space-y-2.5">
-                {group.features.map((feature) => {
+                {group.features.filter((feature) => feature in plan.features).map((feature) => {
                   const on = plan.features[feature];
                   return (
                     <li key={feature} className={`flex items-start gap-2.5 text-sm ${on ? 'text-foreground' : 'text-muted-foreground'}`}>

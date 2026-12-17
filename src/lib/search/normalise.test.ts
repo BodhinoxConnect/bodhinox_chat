@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 
 import { AudienceFilterError } from '@/lib/audience/filter';
 import { contactMatchSql } from './contacts';
-import { orderTitle } from './global';
 import {
   containsPattern, decodeCursor, encodeCursor, isPhoneTerm, parseLimit, parseQuery, referenceTerm, searchDigits,
 } from './normalise';
@@ -28,8 +27,6 @@ describe('search term normalisation', () => {
 
   it('reads an order reference with or without #', () => {
     expect(referenceTerm('#AB12')).toBe('ab12');
-    expect(orderTitle('abcdef12-0000-4000-8000-000000000000', null)).toBe('ABCDEF12');
-    expect(orderTitle('abcdef12-0000-4000-8000-000000000000', '1042')).toBe('#1042');
   });
 
   it('caps the limit and refuses junk', () => {

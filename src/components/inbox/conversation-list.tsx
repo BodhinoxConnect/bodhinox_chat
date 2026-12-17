@@ -61,18 +61,24 @@ import {
   postBulkAction,
   type BulkAction,
   type InboxListCounts,
+  type InboxFeatures,
 } from '@/components/inbox/inbox-list-api';
+import { DELETED_PREVIEW } from '@/lib/inbox/deleted-message';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { toast } from 'sonner';
 import { useSessionClock } from '@/hooks/use-session-clock';
 import { cn } from '@/lib/utils';
+import { Bdi } from '@/components/ui/bdi';
+import { safeName } from '@/lib/ui/bidi';
 import Link from 'next/link';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { CHANNELS_SETTINGS_PATH } from '@/lib/channels/routes';
 import type { Conversation, Tag } from '@/types';
 import { authFetch } from '@/lib/auth/client';
 import { splitSnippet } from '@/lib/inbox/search-snippet';
+import { useMissedCallConversations } from '@/components/calls/call-history/use-missed-call-conversations';
+import { callingPublicEnabled } from '@/lib/whatsapp/calling/flag';
 import {
   Search,
   SquarePen,
@@ -89,6 +95,7 @@ import {
   Bot,
   Clock,
   AlertTriangle,
+  ShieldAlert,
   Star,
   Pin,
   PinOff,
@@ -96,6 +103,7 @@ import {
   Tag as TagIcon,
   Building2,
   Phone,
+  PhoneMissed,
   ShieldCheck,
   BellOff,
   CheckCheck,
@@ -113,6 +121,7 @@ import {
   Hourglass,
   TriangleAlert,
   Zap,
+  Eye,
 } from 'lucide-react';
 import { InboxFilterPicker, type FilterCategory } from '@/components/inbox/inbox-filter-picker';
 import { format } from 'date-fns';
@@ -127,7 +136,8 @@ export function shortAgo(at: Date, now: Date = new Date()): string {
   return format(at, 'd MMM');
 }
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
+import { useFormatter } from '@/lib/format/use-formatter';
 import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
 import { Input } from '@/components/ui/input';
@@ -182,6 +192,8 @@ import { useInstagramAccounts, type InstagramAccountOption } from '@/components/
 import { readAccountFilter, withoutStaleIds, writeAccountFilter } from '@/components/inbox/account-filter-storage';
 
 interface ConversationListProps {
+  /** v1.1-f (INBOX_COLLISION_ENABLED): chats another member has open now. Absent while the switch is off. */
+  busyIds?: ReadonlySet<string>;
   activeConversationId: string | null;
   onSelect: (conversation: Conversation) => void;
   /** The loaded rows, in list order: the server filtered and paged them (GET /api/inbox/conversations). */
@@ -200,6 +212,9 @@ interface ConversationListProps {
    * remain, so realtime updates can be checked against the same filter.
    */
   onListState?: (state: { params: string; order: ListOrder; hasMore: boolean }) => void;
+  /** The optional inbox parts that are switched on (the first page reports them); null when none is. */
+  features?: InboxFeatures | null;
+  onFeatures?: (features: InboxFeatures | null) => void;
   /** Ticking rows and the bulk actions (agents and above). */
   canBulk?: boolean;
   /**
@@ -245,7 +260,7 @@ const MAX_BULK = 5000;
 /** Stages offered in the toolbar's Status menu. */
 const TAB_VIEWS: readonly string[] = ['lifecycle-requesting', 'lifecycle-assigned'];
 /** Views the toolbar shows itself (Status menu and Unread), so they need no chip. */
-const TOOLBAR_VIEWS: readonly string[] = ['all', 'open', 'closed', 'unread', 'waiting', 'expiring-soon', 'favourites', 'failed', ...TAB_VIEWS];
+const TOOLBAR_VIEWS: readonly string[] = ['all', 'open', 'closed', 'unread', 'waiting', 'expiring-soon', 'favourites', 'failed', 'spam', ...TAB_VIEWS];
 
 // The tag colours Settings offers, so a tag made here looks like one made there (named by the label colour words).
 const TAG_COLOURS = [
@@ -260,6 +275,7 @@ const TAG_COLOURS = [
 ];
 
 export function ConversationList({
+  busyIds,
   activeConversationId,
   onSelect,
   conversations,
@@ -276,6 +292,8 @@ export function ConversationList({
   onRowAction,
   onConversationsAppended,
   onListState,
+  features = null,
+  onFeatures,
   canBulk = false,
 }: ConversationListProps) {
   const t = useTranslations('Inbox.conversationList');
@@ -284,6 +302,9 @@ export function ConversationList({
   const tl = useTranslations('InboxLifecycle');
   const tn = useTranslations('whatsappNumbers');
   const tci = useTranslations('Inbox.channelInbox');
+  // WhatsApp calls (v2.0-d): the mark on chats with an unreturned missed call, and the link to the call history.
+  const tCalls = useTranslations('Calls');
+  const missedCalls = useMissedCallConversations(scope !== 'instagram');
   // With two or more numbers each WhatsApp row names its number and a filter
   // appears; Instagram conversations have no number, so the Instagram inbox has neither.
   const { numbers } = useWhatsAppNumbers();
@@ -309,6 +330,8 @@ export function ConversationList({
     (kind) => workspaceChannels?.channels[kind]?.enabled && workspaceChannels.channels[kind].state === 'attention'
   );
   const [channelFilter, setChannelFilter] = useState<ConversationChannel | null>(null);
+  // Website chat (v1.2-w3): web chats are listed in the All view while the workspace has a widget.
+  const webchatInUse = workspaceChannels?.webchat?.inUse === true;
   const activeChannelFilter = allChannels ? channelFilter : null;
   // Disconnected numbers are offered only while listed conversations are on
   // them (history), marked "(disconnected)".
@@ -493,10 +516,12 @@ export function ConversationList({
   const loadedRef = useRef(onConversationsLoaded);
   const appendedRef = useRef(onConversationsAppended);
   const changedRef = useRef(onConversationsChanged);
+  const featuresRef = useRef(onFeatures);
   useEffect(() => {
     loadedRef.current = onConversationsLoaded;
     appendedRef.current = onConversationsAppended;
     changedRef.current = onConversationsChanged;
+    featuresRef.current = onFeatures;
   });
   const [counts, setCounts] = useState<InboxListCounts | null>(null);
   const [companies, setCompanies] = useState<string[]>([]);
@@ -523,6 +548,7 @@ export function ConversationList({
         setLoadFailed(false);
         setNextCursor(page.nextCursor);
         if (page.counts) setCounts(page.counts);
+        featuresRef.current?.(page.features ?? null);
         if (page.companies) setCompanies(page.companies);
         loadedRef.current(page.conversations);
       })
@@ -690,7 +716,7 @@ export function ConversationList({
   }, [conversations, allChannels, scope]);
 
   // Channel tabs (the All inbox): how many chats each channel holds in the current view.
-  const channelCounts = counts?.channels ?? { all: 0, whatsapp: 0, instagram: 0 };
+  const channelCounts: Record<'all' | ConversationChannel, number> = { webchat: 0, ...(counts?.channels ?? { all: 0, whatsapp: 0, instagram: 0 }) };
   /** Every conversation the filter matches on the server (what "Select all" reaches). */
   const total = Math.max(counts?.total ?? 0, filtered.length);
 
@@ -1122,7 +1148,7 @@ export function ConversationList({
 
   const searchField = (className?: string, header = false) => (
     <div className={cn('relative min-w-0', className)}>
-      <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2" aria-hidden />
+      <Search className="text-muted-foreground pointer-events-none absolute top-1/2 start-2.5 h-4 w-4 -translate-y-1/2" aria-hidden />
       <Input
         type="search"
         value={search}
@@ -1133,7 +1159,7 @@ export function ConversationList({
         autoFocus={header}
         onBlur={header ? () => { if (!search) setHeaderSearchOpen(false); } : undefined}
         onKeyDown={header ? (event) => { if (event.key === 'Escape' && !search) setHeaderSearchOpen(false); } : undefined}
-        className="border-border bg-muted text-foreground placeholder-muted-foreground focus:border-primary/50 h-8 rounded-lg pl-8 text-[13px] pointer-coarse:h-11"
+        className="border-border bg-muted text-foreground placeholder-muted-foreground focus:border-primary/50 h-8 rounded-lg ps-8 text-[13px] pointer-coarse:h-11"
       />
     </div>
   );
@@ -1261,7 +1287,9 @@ export function ConversationList({
     ...(folders ? [{ value: 'failed' as const, label: tFolders('failed') }] : []),
   ];
   const favouriteViews = folders ? [{ value: 'favourites' as const, label: tFolders('favourites') }] : [];
-  const moreViews = [...attentionViews, ...favouriteViews];
+  // spam-a: WhatsApp chats only, and only while the switch is on.
+  const spamViews = features?.spam && scope !== 'instagram' ? [{ value: 'spam' as const, label: tFolders('spam') }] : [];
+  const moreViews = [...attentionViews, ...favouriteViews, ...spamViews];
   const moreViewOn = moreViews.find((view) => view.value === filter);
   const statusPicked = statusChoices.find((choice) => choice.on && choice.value !== 'all');
   // Nothing narrowed: the button names what it picks ("Status"), never the rail's "All chats".
@@ -1328,7 +1356,7 @@ export function ConversationList({
               <Check className={cn('size-3.5', stage.on ? 'text-primary' : 'invisible')} strokeWidth={2.5} aria-hidden />
             </DropdownMenuItem>
           ))}
-          {favouriteViews.map((view) => (
+          {[...favouriteViews, ...spamViews].map((view) => (
             <DropdownMenuItem
               key={view.value}
               data-status-choice={view.value}
@@ -1337,8 +1365,9 @@ export function ConversationList({
                 selectFilter(filter === view.value ? 'all' : view.value);
               }}
             >
-              <Star />
+              {view.value === 'spam' ? <ShieldAlert /> : <Star />}
               <span className="flex-1">{view.label}</span>
+              {view.value === 'spam' && <StatusCount value={counts?.spam ?? 0} />}
               <Check className={cn('size-3.5', filter === view.value ? 'text-primary' : 'invisible')} strokeWidth={2.5} aria-hidden />
             </DropdownMenuItem>
           ))}
@@ -1375,7 +1404,8 @@ export function ConversationList({
   const pickNumber = (id: string) => { setChannelFilter('whatsapp'); setAccountFilter(null); setNumberFilter(id); };
   const pickAccount = (id: string) => { setChannelFilter('instagram'); setNumberFilter(null); setAccountFilter(id); };
   const channelSubs = (value: ConversationChannel) =>
-    value === 'whatsapp'
+    value === 'webchat' ? []
+    : value === 'whatsapp'
       ? multiNumber ? filterNumbers.map((n) => ({ id: n.id, label: numberOptionLabel(n, tn), on: activeNumberFilter === n.id, pick: () => pickNumber(n.id) })) : []
       : multiAccount ? filterAccounts.map((a) => ({ id: a.id, label: accountOptionLabel(a, tAccount), on: activeAccountFilter === a.id, pick: () => pickAccount(a.id) })) : [];
   const subPicked = activeChannelFilter === 'whatsapp' ? activeNumberFilter !== null && activeNumberFilter !== NO_NUMBER
@@ -1383,7 +1413,7 @@ export function ConversationList({
   const channelMenuLabel = !activeChannelFilter ? tc('all')
     : subPicked ? (activeChannelFilter === 'whatsapp' ? numberFilterLabel : accountFilterLabel)
     : tc(activeChannelFilter);
-  const channelMenu = allChannels && (connectedChannels.length !== 1 || !!activeChannelFilter) && (
+  const channelMenu = allChannels && (connectedChannels.length + (webchatInUse ? 1 : 0) !== 1 || !!activeChannelFilter) && (
     <DropdownMenu>
       <DropdownMenuTrigger data-channel-menu title={tc('filterLabel')} className={cn(pill, activeChannelFilter && pillOn)}>
         {activeChannelFilter ? (
@@ -1395,7 +1425,7 @@ export function ConversationList({
         <ChevronDown className="size-3.5 shrink-0 opacity-60" aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="border-border bg-popover w-64">
-        {([null, 'whatsapp', 'instagram'] as const).map((value) => {
+        {(webchatInUse ? [null, 'whatsapp', 'instagram', 'webchat'] as const : [null, 'whatsapp', 'instagram'] as const).map((value) => {
           const subs = value ? channelSubs(value) : [];
           const row = (
             <>
@@ -1460,7 +1490,7 @@ export function ConversationList({
         type="button"
         data-select-all
         onClick={toggleAllLoaded}
-        className="text-primary hover:text-primary/80 h-8 min-w-0 truncate justify-self-start text-left text-[14px] transition-colors pointer-coarse:h-11"
+        className="text-primary hover:text-primary/80 h-8 min-w-0 truncate justify-self-start text-start text-[14px] transition-colors pointer-coarse:h-11"
       >
         {allLoadedSelected && loadedIds.length > 0 ? t('deselectAll') : t('selectAllLoaded')}
       </button>
@@ -1471,7 +1501,7 @@ export function ConversationList({
         type="button"
         onClick={clearSelection}
         data-select-done
-        className="text-primary hover:text-primary/80 h-8 justify-self-end text-right text-[14px] font-semibold transition-colors pointer-coarse:h-11"
+        className="text-primary hover:text-primary/80 h-8 justify-self-end text-end text-[14px] font-semibold transition-colors pointer-coarse:h-11"
       >
         {t('done')}
       </button>
@@ -1539,6 +1569,18 @@ export function ConversationList({
     </button>
   );
 
+  const callsLink = scope !== 'instagram' && callingPublicEnabled() && (
+    <Link
+      href="/inbox/calls"
+      aria-label={tCalls('history.headerLink')}
+      title={tCalls('history.headerLink')}
+      data-calls-link
+      className={cn(pill, 'px-2')}
+    >
+      <Phone className="size-4" aria-hidden />
+    </Link>
+  );
+
   const headerPills = (
     <>
       {selectAll}
@@ -1548,6 +1590,7 @@ export function ConversationList({
       {filterPicker}
       {resetButton}
       {viewsMenu}
+      {callsLink}
     </>
   );
 
@@ -1562,6 +1605,7 @@ export function ConversationList({
       {filterPicker}
       {withReset && resetButton}
       {viewsMenu}
+      {callsLink}
       {headerAction}
     </>
   );
@@ -1581,7 +1625,7 @@ export function ConversationList({
       {selectBar || (
         <div className="flex h-12 min-w-0 items-center gap-1.5 px-3">
           <div className="flex shrink-0 items-center gap-1.5">{pills(true)}</div>
-          {searchField('ml-auto w-60 min-w-32 shrink')}
+          {searchField('ms-auto w-60 min-w-32 shrink')}
           {newMessageButton(true)}
         </div>
       )}
@@ -1606,7 +1650,7 @@ export function ConversationList({
   const listSearch = combinedHeader && railShown;
   const pickedLabel = listSearch ? folderEntries.find((entry) => entry.color && entry.value === filter) : undefined;
   const headerBar = (
-    <div data-inbox-header-bar data-support-area="inbox.conversation-list.header-bar" className="@container flex h-full w-full min-w-0 items-center gap-2 pl-2">
+    <div data-inbox-header-bar data-support-area="inbox.conversation-list.header-bar" className="@container flex h-full w-full min-w-0 items-center gap-2 ps-2">
       <div className="flex shrink-0 items-center gap-1.5">{headerPills}</div>
       <div className="flex min-w-0 flex-1 justify-center">{windowStrip}</div>
       {attentionChannels.map((kind) => (
@@ -1775,7 +1819,7 @@ export function ConversationList({
                       <span className={cn('flex size-6 items-center justify-center rounded-full text-[10px] font-semibold', avatarTone(name))} aria-hidden>
                         {initials(name)}
                       </span>
-                      <PresenceDot status={presence} label={tPresence(presence)} className="ring-card absolute -right-0.5 -bottom-0.5 ring-2" />
+                      <PresenceDot status={presence} label={tPresence(presence)} className="ring-card absolute -end-0.5 -bottom-0.5 ring-2" />
                     </span>
                   ),
                   selected: on,
@@ -1812,7 +1856,7 @@ export function ConversationList({
             </div>
             <div className="-mx-3 flex min-w-0 items-center">
               <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto px-3 [scrollbar-width:none]">{pills(false)}</div>
-              {resetButton && <div className="border-border bg-card shrink-0 border-l pr-2 pl-1">{resetButton}</div>}
+              {resetButton && <div className="border-border bg-card shrink-0 border-s pe-2 ps-1">{resetButton}</div>}
             </div>
           </>
         )}
@@ -1863,7 +1907,7 @@ export function ConversationList({
   );
 
   return (
-    <div className="studio-conversation-list border-border bg-card flex h-full w-full min-w-0 flex-col border-r lg:w-72 xl:w-80 2xl:w-[340px]">
+    <div className="studio-conversation-list border-border bg-card flex h-full w-full min-w-0 flex-col border-e lg:w-72 xl:w-80 2xl:w-[340px]">
       {stripInHeader && createPortal(combinedHeader ? headerBar : windowStrip, headerSlot)}
       {toolbarInSlot && toolbarSlot && createPortal(combinedHeader ? underHeader : toolbar, toolbarSlot)}
       {railShown && railSlot && createPortal(rail, railSlot)}
@@ -1951,7 +1995,7 @@ export function ConversationList({
                         selecting,
                         selected: allMatching || selected.has(conv.id),
                         onToggle: (range) => toggleSelected(conv.id, range),
-                        label: t('selectRow', { name: conv.contact?.name || conv.contact?.phone || t(conversationChannel(conv) === 'instagram' ? 'instagramUser' : 'unknown') }),
+                        label: t('selectRow', { name: rowName(conv, t) }),
                       }
                     : undefined
                 }
@@ -1963,9 +2007,13 @@ export function ConversationList({
                 favourite={folderContext?.favouriteIds?.has(conv.id) ?? false}
                 pinned={pinnedSet.has(conv.id.toLowerCase())}
                 pinnedLabel={t('pinned')}
+                viewing={busyIds?.has(conv.id) ?? false}
+                viewingLabel={t('viewingDot')}
                 labels={labelsFor(folderContext?.labelsByConversation?.get(conv.id), labelsById)}
                 favouriteLabel={tFolders('favourites')}
                 optedOutLabel={tConsent('optedOut')}
+                missedCall={missedCalls.has(conv.id)}
+                missedCallLabel={tCalls('line.missedGlyph')}
                 snippet={
                   search.trim() && !(conv.contact?.name ?? '').toLowerCase().includes(search.trim().toLowerCase())
                     ? (searchHits?.get(conv.id) ?? null)
@@ -2121,7 +2169,7 @@ function RowContextMenu({
           type="button"
           role="menuitem"
           onClick={() => onAction(item.action)}
-          className="hover:bg-muted focus-visible:bg-muted flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none [&_svg]:text-muted-foreground"
+          className="hover:bg-muted focus-visible:bg-muted flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-sm outline-none [&_svg]:text-muted-foreground"
         >
           {item.icon}
           {item.label}
@@ -2135,7 +2183,7 @@ function RowContextMenu({
 /**
  * Edit mode's bar under the list (Apple's way): Select All or Deselect All
  * and how many are ticked, "Select all N" when every loaded row is ticked and
- * more match, then Assign, Resolve, Label and Mark read as 44px toolbar items.
+ * more match, then Assign, Resolve, Label and Mark (read or unread) as 44px toolbar items.
  */
 function BulkBar({
   count,
@@ -2214,18 +2262,38 @@ function BulkBar({
             {labels.map((label) => (
               <DropdownMenuItem key={label.id} onClick={() => onAction({ type: 'label', labelId: label.id }, t('bulkLabel'))} className="min-h-11 gap-2">
                 <LabelDot color={label.color} />
-                <span className="truncate">{label.name}</span>
+                <span className="truncate"><Bdi>{label.name}</Bdi></span>
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
-        <button type="button" className={item} disabled={off} onClick={() => onAction({ type: 'read' }, t('bulkMarkRead'))} data-bulk-read>
-          <CheckCheck className="size-5" aria-hidden />
-          {t('bulkMarkRead')}
-        </button>
+        <DropdownMenu>
+          <DropdownMenuTrigger className={item} disabled={off} data-bulk-mark>
+            <CheckCheck className="size-5" aria-hidden />
+            {t('bulkMark')}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" side="top" className="border-border bg-popover w-56">
+            <DropdownMenuItem className="min-h-11" onClick={() => onAction({ type: 'read' }, t('bulkMarkRead'))} data-bulk-read>
+              {t('bulkMarkRead')}
+            </DropdownMenuItem>
+            <DropdownMenuItem className="min-h-11" onClick={() => onAction({ type: 'unread' }, t('bulkMarkUnread'))} data-bulk-unread>
+              {t('bulkMarkUnread')}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </div>
   );
+}
+
+/** The row's name when the contact has none: Instagram user, website visitor (v1.2-w3), else Unknown. */
+function rowNameFallback(channel: ConversationChannel): string {
+  return channel === 'instagram' ? 'instagramUser' : channel === 'webchat' ? 'websiteVisitor' : 'unknown';
+}
+
+/** The name a row shows, also used in its selection label. */
+export function rowName(conversation: Conversation, t: (key: string) => string): string {
+  return safeName(conversation.contact?.name) || conversation.contact?.phone || t(rowNameFallback(conversationChannel(conversation)));
 }
 
 function ChannelDot({ channel }: { channel: ConversationChannel }) {
@@ -2249,11 +2317,17 @@ interface ConversationItemProps {
   /** Pinned to the front of the avatar strip (stored for this member). */
   pinned?: boolean;
   pinnedLabel?: string;
+  /** v1.1-f: another member has this chat open now (eye dot). */
+  viewing?: boolean;
+  viewingLabel?: string;
   /** Stage 5: its labels, in name order. */
   labels?: ConversationLabel[];
   favouriteLabel?: string;
   /** Accessible name of the opted-out mark. */
   optedOutLabel?: string;
+  /** v2.0-d: a WhatsApp call was missed in the last 48 hours and nobody called back. */
+  missedCall?: boolean;
+  missedCallLabel?: string;
   /** A search hit inside an older message, its matches marked (search-snippet.ts). */
   snippet?: string | null;
   /** The member's next follow-up reminder on this chat (ISO), shown as a bell tag. */
@@ -2280,7 +2354,7 @@ function labelsFor(ids: ReadonlySet<string> | undefined, byId: ReadonlyMap<strin
   return [...byId.values()].filter((label) => ids.has(label.id));
 }
 
-function ConversationItem({
+export function ConversationItem({
   conversation,
   isActive,
   onSelect,
@@ -2292,9 +2366,13 @@ function ConversationItem({
   favourite = false,
   pinned = false,
   pinnedLabel,
+  viewing = false,
+  viewingLabel,
   labels = NO_LABELS,
   favouriteLabel,
   optedOutLabel,
+  missedCall = false,
+  missedCallLabel,
   snippet = null,
   reminderAt = null,
   onContextMenu,
@@ -2306,11 +2384,12 @@ function ConversationItem({
   const lifecycle = lifecycleOf(conversation);
   const sla = firstResponseSla(conversation, now);
   // An Instagram contact has no phone, and only gets a name once Meta shares the profile.
-  const displayName = contact?.name || contact?.phone || t(channel === 'instagram' ? 'instagramUser' : 'unknown');
+  const displayName = rowName(conversation, t);
   // Same seed as the thread header and contact panel, so a person keeps one colour.
   const avatarSeed = contact?.name || (contact ? contactHandle(contact) : '') || displayName;
-  const avatarText = initials(avatarSeed);
-  const window24 = rowWindow(conversation.last_customer_message_at, now);
+  const avatarText = initials(safeName(avatarSeed));
+  // A web chat (v1.2-w3) has no 24-hour window.
+  const window24 = channel === 'webchat' ? null : rowWindow(conversation.last_customer_message_at, now);
 
   const handleClick = useCallback(() => {
     onSelect(conversation);
@@ -2328,7 +2407,7 @@ function ConversationItem({
           shiftRef.current = event.shiftKey;
         }}
         className={cn(
-          'absolute top-2 left-2.5 z-10 flex size-10 items-center justify-center'
+          'absolute top-2 start-2.5 z-10 flex size-10 items-center justify-center'
         )}
       >
         <Checkbox
@@ -2348,7 +2427,7 @@ function ConversationItem({
       aria-current={isActive ? 'true' : undefined}
       data-unread={conversation.unread_count > 0 || undefined}
       className={cn(
-        'studio-conversation hover:bg-muted/60 flex w-full min-w-0 items-start gap-2.5 rounded-xl px-2.5 py-2 text-left',
+        'studio-conversation hover:bg-muted/60 flex w-full min-w-0 items-start gap-2.5 rounded-xl px-2.5 py-2 text-start',
         isActive && 'bg-primary/10 hover:bg-primary/10',
         selection?.selected && 'bg-primary/[0.07] hover:bg-primary/10'
       )}
@@ -2373,22 +2452,28 @@ function ConversationItem({
         ) : (
           avatarText
         )}
-        <ChannelGlyph channel={channel} className="ring-card absolute -right-1 -bottom-1 size-[18px] ring-2" />
+        <ChannelGlyph channel={channel} className="ring-card absolute -end-1 -bottom-1 size-[18px] ring-2" />
       </div>
 
       {/* Content */}
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-2">
           <span className="text-foreground flex min-w-0 items-center gap-1 truncate text-sm font-semibold">
-            <span className="truncate">{displayName}</span>
+            <span className="truncate"><Bdi>{displayName}</Bdi></span>
             {pinned && (
               <Pin className="text-muted-foreground h-3 w-3 shrink-0 rotate-45" aria-label={pinnedLabel} data-row-pinned />
+            )}
+            {viewing && (
+              <Eye className="text-muted-foreground h-3 w-3 shrink-0" aria-label={viewingLabel} data-row-viewing />
             )}
             {favourite && (
               <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-500" aria-label={favouriteLabel} />
             )}
             {channel === 'whatsapp' && contact?.opted_out_at && (
               <BellOff className="h-3 w-3 shrink-0 text-red-500" aria-label={optedOutLabel} data-row-opted-out />
+            )}
+            {missedCall && (
+              <PhoneMissed className="h-3 w-3 shrink-0 text-red-500" aria-label={missedCallLabel} data-row-missed-call />
             )}
           </span>
           <span className="text-muted-foreground flex shrink-0 items-center gap-1.5 text-xs tabular-nums">
@@ -2415,7 +2500,7 @@ function ConversationItem({
           </span>
         </div>
         <div className="mt-0.5 flex items-center gap-2">
-          <p className={cn('truncate text-[13px]', conversation.unread_count > 0 ? 'text-foreground font-medium' : 'text-muted-foreground')}>
+          <p className={cn('customer-text truncate text-[13px]', conversation.unread_count > 0 ? 'text-foreground font-medium' : 'text-muted-foreground')}>
             {snippet
               ? splitSnippet(snippet).map((part, i) =>
                   part.match ? (
@@ -2424,7 +2509,9 @@ function ConversationItem({
                     <Fragment key={i}>{part.text}</Fragment>
                   )
                 )
-              : conversation.last_message_text || t('noMessagesYet')}
+              : conversation.last_message_text === DELETED_PREVIEW
+                ? t('deletedMessage')
+                : conversation.last_message_text || t('noMessagesYet')}
           </p>
         </div>
         {reminderAt && (
@@ -2444,7 +2531,7 @@ function ConversationItem({
           {labels.map((label) => (
             <span key={label.id} className="bg-muted text-muted-foreground inline-flex min-w-0 items-center gap-1 rounded-full px-2 py-px text-[11px] font-medium">
               <LabelDot color={label.color} className="h-1.5 w-1.5" />
-              <span className="max-w-20 truncate">{label.name}</span>
+              <span className="max-w-20 truncate"><Bdi>{label.name}</Bdi></span>
             </span>
           ))}
           {/* Requesting is where every new chat starts: only the other stages are worth a pill. */}

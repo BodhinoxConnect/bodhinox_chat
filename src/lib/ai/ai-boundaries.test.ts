@@ -41,6 +41,8 @@ const WRITABLE_TABLES = new Set([
   'ai_suggestions', 'ai_assessments', 'ai_insight_runs', 'ai_usage_log', 'ai_workspace_settings', 'audit_logs', 'jobs',
   // Retention deletes the auto-reply activity log (written by the auto-reply agent, not the assistant).
   'ai_reply_events',
+  // Saved Polish prompts (v1.3-g): an admin writes them in the settings, never the model.
+  'ai_rewrite_prompts',
 ]);
 
 const isTest = (file: string) => /\.test\.tsx?$/.test(file);

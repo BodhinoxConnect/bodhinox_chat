@@ -5,6 +5,8 @@
 // of this run has an unknown outcome, the bot is not paused and the workspace may send), then the chat
 // is handed to the team exactly like fallbackHandoff (status 'pending', bot paused) and a 'handoff' run
 // event is logged. The message goes first because the WhatsApp sender refuses once the bot is paused.
+// v1.1-i: no message, hand-off or alert when the contact opted out of every automated message: the run ended
+// because of that choice, and the bot must answer again after START.
 // No hand-off when the customer has not written inside the window (window_closed): nobody is waiting,
 // and a mass failure (a paused template sent to many contacts) must not flood Pending and switch the
 // bot off on every one of those chats. Every run (event runs too) alerts owners and admins
@@ -20,15 +22,17 @@ import { withTenant } from '@/lib/db/tenant';
 import { resolveHoldingMessage } from '@/lib/ai/holding-message';
 import { isSuspended } from '@/lib/billing/suspension';
 import { pauseActive } from '@/lib/inbox/pause-state';
+import { spamProtectionEnabled } from '@/lib/inbox/spam/config';
 import { notifyFlowFailed } from '@/lib/notifications/failure-alerts';
-import { BotRepliesPausedError } from '@/lib/whatsapp/bot-pause-error';
+import { BotRepliesPausedError, isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
+import { automatedConsentRefusal } from '@/lib/contacts/send-suppression';
 import type { Channel } from '@/lib/channels/capabilities';
 import { flowSend } from '../channel-send';
 import { windowOpenUntil } from '../conditions/system';
 import { type AdminClient, logEvent } from './run';
 
 export type HoldingOutcome =
-  'sent' | 'window_closed' | 'send_uncertain' | 'bot_paused' | 'workspace_suspended' | 'no_conversation' | 'send_failed';
+  'sent' | 'window_closed' | 'send_uncertain' | 'bot_paused' | 'opted_out' | 'workspace_suspended' | 'no_conversation' | 'send_failed';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -50,8 +54,8 @@ export async function sendHoldingOnce(run: ChatRun): Promise<HoldingOutcome> {
   let state: { channel: Channel; last: Date | null; ad: Date | null; uncertain: boolean; paused: boolean; suspended: boolean } | null;
   try {
     state = await withTenant({ accountId, role: 'owner' }, async (tx) => {
-      const [conversation] = await tx.$queryRaw<{ channel: string | null; bot_paused: boolean | null; bot_paused_until: Date | null }[]>`
-        SELECT channel, bot_paused, bot_paused_until FROM conversations WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid`;
+      const [conversation] = await tx.$queryRaw<{ channel: string | null; bot_paused: boolean | null; bot_paused_until: Date | null; spam_at?: Date | null }[]>`
+        SELECT channel, bot_paused, bot_paused_until${spamProtectionEnabled() ? Prisma.sql`, spam_at` : Prisma.empty} FROM conversations WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid`;
       if (!conversation) return null;
       const [messages] = await tx.$queryRaw<{ last_customer_at: Date | null; ad_referral_at: Date | null }[]>`
         SELECT max(m.created_at) AS last_customer_at,
@@ -69,7 +73,7 @@ export async function sendHoldingOnce(run: ChatRun): Promise<HoldingOutcome> {
         uncertain: uncertain.length > 0,
         // Checked here, before any intent is claimed: the WhatsApp sender checks both inside dispatchOnce,
         // where a refusal would leave a false 'unknown' intent for a message that was never sent.
-        paused: pauseActive(conversation),
+        paused: pauseActive(conversation) || Boolean(conversation.spam_at),
         suspended: await isSuspended(tx, accountId),
       };
     }, getWorkerPrisma());
@@ -94,6 +98,7 @@ export async function sendHoldingOnce(run: ChatRun): Promise<HoldingOutcome> {
     // Paused by a person between the check and the send (Instagram refuses before its intent). Anything
     // else (provider rejection, unknown outcome, channel refusal) is not retried: the intent stays as
     // dispatchOnce left it.
+    if (isConsentSuppressed(error)) return 'opted_out';
     return error instanceof BotRepliesPausedError ? 'bot_paused' : 'send_failed';
   }
 }
@@ -107,10 +112,14 @@ export async function handleFailedRun(db: AdminClient, row: Record<string, unkno
     const conversationId = row.conversation_id;
     const contactId = row.contact_id;
     let handedOff = false;
+    // Never loses a hand-off to a failed lookup: an unknown answer is handled as before.
+    if (typeof conversationId === 'string'
+      && await automatedConsentRefusal(accountId, { conversationId }, 'automated').catch(() => null)) return;
     if (row.run_kind !== 'event' && typeof conversationId === 'string' && typeof contactId === 'string') {
       const holding = await sendHoldingOnce({
         accountId, runId, conversationId, contactId, userId: typeof row.user_id === 'string' ? row.user_id : '',
       });
+      if (holding === 'opted_out') return;
       // Nobody is waiting when the customer has not written inside the window: alert only.
       if (holding !== 'window_closed') {
         // Same hand-off as fallbackHandoff (after the message: the sender refuses once the bot is paused).

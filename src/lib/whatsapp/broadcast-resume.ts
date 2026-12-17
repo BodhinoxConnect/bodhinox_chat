@@ -22,7 +22,9 @@ import { decrypt } from '@/lib/whatsapp/encryption';
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body';
 import { CAMPAIGN_SEND_EXTRAS_KEY, storedCampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity';
-import { marketingSuppression, type ConsentState } from '@/lib/contacts/consent';
+import { recordSkippedRecipients } from '@/lib/broadcasts/failed-tags';
+import { campaignFailureTagEnabled } from '@/lib/broadcasts/failure-tag-flag';
+import { sendSuppression, type ConsentState } from '@/lib/contacts/consent';
 import { RETRYABLE_RECIPIENT_FILTER } from '@/lib/whatsapp/send-refusal-codes';
 
 /** Which recipients a resume pass picks up. */
@@ -209,13 +211,18 @@ export async function planBroadcastResume(
   const sendable: RecipientRow[] = [];
   const unsendable = new Map<string, string[]>();
   for (const row of rows) {
-    const reason = marketingSuppression(recipientContact(row)) ??
+    const reason = sendSuppression(recipientContact(row)) ??
       (contactTarget(row) ? null : 'No valid phone number or WhatsApp user ID on contact');
     if (!reason) sendable.push(row);
     else unsendable.set(reason, [...(unsendable.get(reason) ?? []), row.id]);
   }
   for (const [reason, rowIds] of unsendable) {
     for (const ids of chunk(rowIds)) {
+      // With the campaign failure tag on (v1.3-p), the failure and the tag commit together.
+      if (campaignFailureTagEnabled()) {
+        await recordSkippedRecipients(accountId, ids, reason);
+        continue;
+      }
       await db
         .from('broadcast_recipients')
         .update({ status: 'failed', error_message: reason })

@@ -14,27 +14,34 @@ import { useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { OptionSelect } from '@/components/ui/option-select';
+import { useConsentV2 } from '@/hooks/use-consent-v2';
 import { authFetch } from '@/lib/auth/client';
+import { chatSourceTrackingUiEnabled } from '@/lib/chat-links/config';
 import { previewSegment, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
 import type { AudienceCondition, AudienceFilter, AudienceMatch } from '@/lib/audience/filter';
 import { CAMPAIGN_OUTCOMES } from '@/lib/audience/outcomes';
+import { RFM_GROUPS } from '@/lib/commerce/rfm-groups';
 import type { CustomField, Tag } from '@/types';
 
 type Field = AudienceCondition['field'];
-const FIELDS: Field[] = ['tags', 'list', 'campaign', 'ad', 'lead_form', 'custom_field', 'name', 'phone', 'email', 'company', 'created_at', 'opted_out', 'blocked', 'instagram', 'instagram_profile', 'instagram_followers', 'instagram_window', 'whatsapp', 'instagram_subscription', 'shop_orders', 'shop_spend', 'shop_order_date', 'shop_bought'];
+const FIELDS: Field[] = ['tags', 'list', 'campaign', 'ad', 'chat_link', 'lead_form', 'custom_field', 'name', 'phone', 'email', 'company', 'created_at', 'opted_out', 'blocked', 'instagram', 'instagram_profile', 'instagram_followers', 'instagram_window', 'whatsapp', 'instagram_subscription', 'consent', 'shop_orders', 'shop_spend', 'shop_order_date', 'shop_bought', 'shop_rfm'];
 /** Stage 5 fields, labelled from the Contacts.filters namespace. */
-const STAGE5_FIELD_LABELS: Partial<Record<Field, string>> = { whatsapp: 'whatsappField', instagram_subscription: 'instagramSubscriptionField' };
+const STAGE5_FIELD_LABELS: Partial<Record<Field, string>> = { whatsapp: 'whatsappField', instagram_subscription: 'instagramSubscriptionField', consent: 'consentField' };
+/** The fields offered: "Consent on record" only while the v1.1-i switch is on, "Chat link" only while v1.3-j's is, "Best customers" only while v1.4-i's is. */
+export const segmentFields = (consentV2: boolean, chatLinks = chatSourceTrackingUiEnabled(), rfm = false): Field[] =>
+  FIELDS.filter((f) => (consentV2 || f !== 'consent') && (chatLinks || f !== 'chat_link') && (rfm || f !== 'shop_rfm'));
+const CONSENT_KINDS = ['whatsapp_opt_in', 'sms', 'privacy'] as const;
 /** Same list as IG_SEGMENT_FACTS in lib/audience/filter (a server module, so not imported here). */
 const IG_SEGMENT_FACTS = ['follows_business', 'business_follows', 'is_verified'] as const;
 const OPTION_SELECT = 'w-auto min-w-0 max-w-full';
@@ -49,6 +56,7 @@ function blank(field: Field): AudienceCondition {
     case 'opted_out':
     case 'blocked': return { field, op: 'is', value: false };
     case 'ad': return { field, op: 'clicked_any', adIds: [] };
+    case 'chat_link': return { field, op: 'came_any', linkIds: [] };
     case 'lead_form': return { field, op: 'submitted_any', formIds: [] };
     case 'instagram': return { field, op: 'has_identity' };
     case 'instagram_profile': return { field, fact: 'follows_business', op: 'is_true' };
@@ -56,10 +64,12 @@ function blank(field: Field): AudienceCondition {
     case 'instagram_window': return { field, op: 'open' };
     case 'whatsapp': return { field, op: 'has_number' };
     case 'instagram_subscription': return { field, op: 'subscribed' };
+    case 'consent': return { field, kind: 'whatsapp_opt_in', op: 'given' };
     case 'shop_orders': return { field, op: 'at_least', value: 1 };
     case 'shop_spend': return { field, op: 'at_least', value: 100000 };
     case 'shop_order_date': return { field, which: 'last', op: 'before', value: new Date().toISOString().slice(0, 10) };
     case 'shop_bought': return { field, op: 'bought', productId: '' };
+    case 'shop_rfm': return { field, op: 'in_any', groups: ['champions'] };
     default: return { field, op: 'contains', value: '' };
   }
 }
@@ -84,11 +94,16 @@ function complete(c: AudienceCondition): boolean {
   if (c.field === 'tags') return c.tagIds.length > 0;
   if (c.field === 'list') return c.listIds.length > 0;
   if (c.field === 'campaign') return c.broadcastId !== '';
+  if (c.field === 'shop_rfm') return c.groups.length > 0;
   if (c.field === 'custom_field' && !c.fieldId) return false;
   if (c.field === 'shop_bought') return Boolean(c.productId || c.categoryId);
   if ('value' in c && typeof c.value === 'string' && ['is', 'is_not', 'contains'].includes(c.op)) return c.value.trim().length > 0;
   return true;
 }
+
+/** "Best customers" is offered while the groups can be used, and always for a segment that already has it. */
+export const offersRfm = (rfmOn: boolean, segment: Pick<SegmentSummary, 'filter'> | null): boolean =>
+  rfmOn || Boolean(segment?.filter.conditions.some((c) => c.field === 'shop_rfm'));
 
 export function SegmentBuilderDialog({
   open,
@@ -100,6 +115,7 @@ export function SegmentBuilderDialog({
   customFields,
   onSaved,
   initialConditions,
+  rfmOn = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -113,14 +129,20 @@ export function SegmentBuilderDialog({
   onSaved: (segment: SegmentSummary) => void;
   /** Prefill a new segment with these conditions (the Ads page's Retarget action); ignored when editing. */
   initialConditions?: AudienceCondition[];
+  /** Offer the automatic best-customer groups (v1.4-i): the server says whether they are on and calculated. */
+  rfmOn?: boolean;
 }) {
   const t = useTranslations('Contacts.segments');
   const tf = useTranslations('Contacts.filters');
   const ts = useTranslations('Contacts.channelStatus');
-  const fieldOptions = useMemo(() => FIELDS.map((f) => {
+  // v1.1-i: offered while its switch is on; a saved segment that already uses it keeps its label.
+  const consentV2 = useConsentV2() || Boolean(segment?.filter.conditions.some((c) => c.field === 'consent'));
+  const chatLinksOn = chatSourceTrackingUiEnabled() || Boolean(segment?.filter.conditions.some((c) => c.field === 'chat_link'));
+  const rfmOffered = offersRfm(rfmOn, segment);
+  const fieldOptions = useMemo(() => segmentFields(consentV2, chatLinksOn, rfmOffered).map((f) => {
     const stage5 = STAGE5_FIELD_LABELS[f];
     return { value: f, label: stage5 ? tf(stage5) : t(`fields.${f}`) };
-  }), [t, tf]);
+  }), [t, tf, consentV2, chatLinksOn, rfmOffered]);
   const [name, setName] = useState('');
   const [conditions, setConditions] = useState<AudienceCondition[]>([]);
   const [match, setMatch] = useState<AudienceMatch>('all');
@@ -136,6 +158,15 @@ export function SegmentBuilderDialog({
       authFetch('/api/commerce/shop/categories', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : { categories: [] })),
     ]).then(([p, c]) => setShopItems({ products: p.products ?? [], categories: c.categories ?? [] })).catch(() => setShopItems({ products: [], categories: [] }));
   }, [needsShopItems, shopItems]);
+
+  // Tracked chat links, read once when a "came from" condition is first added (names only, every member).
+  const [chatLinks, setChatLinks] = useState<{ id: string; name: string }[] | null>(null);
+  const needsChatLinks = open && conditions.some((c) => c.field === 'chat_link');
+  useEffect(() => {
+    if (!needsChatLinks || chatLinks) return;
+    authFetch('/api/chat-links?names=1', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : { links: [] }))
+      .then((body) => setChatLinks(body.links ?? [])).catch(() => setChatLinks([]));
+  }, [needsChatLinks, chatLinks]);
 
   // By value, so a parent passing a fresh array each render does not reset the editor.
   const initialKey = JSON.stringify(initialConditions ?? null);
@@ -194,12 +225,12 @@ export function SegmentBuilderDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent data-support-area="contacts.segments.builder" className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 p-0 sm:max-w-3xl">
-        <DialogHeader className="border-b border-border/50 p-4 pr-12">
-          <DialogTitle>{segment ? t('editTitle') : t('newTitle')}</DialogTitle>
-          <DialogDescription>{t('builderDesc')}</DialogDescription>
-        </DialogHeader>
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="right" size="xl" className="gap-0 p-0" data-support-area="contacts.segments.builder">
+        <SheetHeader className="border-b border-border/50 pe-12">
+          <SheetTitle>{segment ? t('editTitle') : t('newTitle')}</SheetTitle>
+          <SheetDescription>{t('builderDesc')}</SheetDescription>
+        </SheetHeader>
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
           <div className="space-y-1.5">
@@ -270,6 +301,26 @@ export function SegmentBuilderDialog({
                   </>
                 )}
 
+                {c.field === 'shop_rfm' && (
+                  <>
+                    <OptionSelect aria-label={t('operatorLabel')} className={OPTION_SELECT} value={c.op}
+                      onValueChange={(v) => update(index, { ...c, op: v as typeof c.op })}
+                      options={[{ value: 'in_any', label: t('ops.in_any') }, { value: 'in_none', label: t('ops.in_none') }]} />
+                    <div className="flex flex-wrap gap-1">
+                      {RFM_GROUPS.map((group) => {
+                        const on = c.groups.includes(group);
+                        return (
+                          <button key={group} type="button" aria-pressed={on}
+                            onClick={() => update(index, { ...c, groups: on ? c.groups.filter((g) => g !== group) : [...c.groups, group] })}
+                            className={`rounded-full border px-2 py-0.5 text-xs ${on ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground'}`}>
+                            {t(`rfm.groups.${group}`)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+
                 {c.field === 'campaign' && (
                   <>
                     <OptionSelect aria-label={t('campaignLabel')} className={OPTION_SELECT} value={c.broadcastId}
@@ -294,6 +345,27 @@ export function SegmentBuilderDialog({
                     <IdListInput ids={c.adIds} label={t('adIdsLabel')} placeholder={t('adIdsPlaceholder')}
                       onChange={(adIds) => update(index, { ...c, adIds })} />
                     {c.adIds.length === 0 && <span className="text-xs text-muted-foreground">{t('anyAd')}</span>}
+                  </>
+                )}
+
+                {c.field === 'chat_link' && (
+                  <>
+                    <OptionSelect aria-label={t('operatorLabel')} className={OPTION_SELECT} value={c.op}
+                      onValueChange={(v) => update(index, { ...c, op: v as typeof c.op })}
+                      options={[{ value: 'came_any', label: t('ops.came_any') }, { value: 'came_none', label: t('ops.came_none') }]} />
+                    <div className="flex flex-wrap gap-1">
+                      {(chatLinks ?? []).map((link) => {
+                        const on = c.linkIds.includes(link.id);
+                        return (
+                          <button key={link.id} type="button" aria-pressed={on} disabled={!on && c.linkIds.length >= 50}
+                            onClick={() => update(index, { ...c, linkIds: on ? c.linkIds.filter((id) => id !== link.id) : [...c.linkIds, link.id] })}
+                            className={`rounded-full border px-2 py-0.5 text-xs ${on ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground'}`}>
+                            {link.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <span className="text-xs text-muted-foreground">{c.linkIds.length ? t('chatLinksChosen', { count: c.linkIds.length }) : t('anyChatLink')}</span>
                   </>
                 )}
 
@@ -390,6 +462,17 @@ export function SegmentBuilderDialog({
                     options={[{ value: 'subscribed', label: ts('subscribed') }, { value: 'unsubscribed', label: ts('unsubscribed') }]} />
                 )}
 
+                {c.field === 'consent' && (
+                  <>
+                    <OptionSelect aria-label={tf('consentField')} className={OPTION_SELECT} value={c.kind}
+                      onValueChange={(v) => update(index, { ...c, kind: v as typeof c.kind })}
+                      options={CONSENT_KINDS.map((kind) => ({ value: kind, label: tf(`consentKind.${kind}`) }))} />
+                    <OptionSelect aria-label={t('operatorLabel')} className={OPTION_SELECT} value={c.op}
+                      onValueChange={(v) => update(index, { ...c, op: v as typeof c.op })}
+                      options={[{ value: 'given', label: tf('consentGiven') }, { value: 'not_given', label: tf('consentNotGiven') }]} />
+                  </>
+                )}
+
                 {(c.field === 'shop_orders' || c.field === 'shop_spend') && (
                   <>
                     <OptionSelect aria-label={t('operatorLabel')} className={OPTION_SELECT} value={c.op}
@@ -444,7 +527,7 @@ export function SegmentBuilderDialog({
                     options={[{ value: 'true', label: t('yes') }, { value: 'false', label: t('no') }]} />
                 )}
 
-                <Button type="button" variant="ghost" size="sm" className="ml-auto" aria-label={t('removeCondition')}
+                <Button type="button" variant="ghost" size="sm" className="ms-auto" aria-label={t('removeCondition')}
                   disabled={conditions.length === 1}
                   onClick={() => setConditions((prev) => prev.filter((_, i) => i !== index))}>
                   <Trash2 className="size-4" />
@@ -464,7 +547,7 @@ export function SegmentBuilderDialog({
           </p>
         </div>
 
-        <DialogFooter className="m-0 flex-row justify-end rounded-none border-t border-border/50 bg-transparent p-4">
+        <SheetFooter className="flex-row justify-end border-t border-border/50">
           <Button variant="outline" onClick={() => onOpenChange(false)} className="border-border text-muted-foreground hover:bg-muted">
             {t('cancel')}
           </Button>
@@ -472,8 +555,8 @@ export function SegmentBuilderDialog({
             {saving && <Loader2 className="size-4 animate-spin" />}
             {segment ? t('save') : t('add')}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
   );
 }

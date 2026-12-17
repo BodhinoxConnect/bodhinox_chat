@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  instagramAvailable, instagramConfig, instagramEnabled, instagramLoginConfig, instagramScheduledAutomationsEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig,
+  instagramAvailable, instagramBackupPublicReplyEnabled, instagramCommentAutoHideEnabled, instagramCommentModerationEnabled, instagramConfig, instagramEnabled, instagramIgnoreThreadRepliesEnabled, instagramLoginConfig, instagramOwnerLimitsEnabled, instagramScheduledAutomationsEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig,
 } from './config';
 
 const FULL = {
@@ -154,11 +154,62 @@ describe('instagram config gate', () => {
   });
 });
 
+describe('Instagram comment moderation (igp-d)', () => {
+  it('is on only for a trimmed "true" with INSTAGRAM_ENABLED, and the status says so', () => {
+    const on = { INSTAGRAM_COMMENT_MODERATION_ENABLED: 'true' };
+    expect(instagramCommentModerationEnabled({ INSTAGRAM_ENABLED: 'true' })).toBe(false);
+    expect(instagramCommentModerationEnabled(on)).toBe(false);
+    for (const value of ['1', 'TRUE ', 'yes', ''])
+      expect(instagramCommentModerationEnabled({ INSTAGRAM_ENABLED: 'true', INSTAGRAM_COMMENT_MODERATION_ENABLED: value }), value).toBe(false);
+    expect(instagramCommentModerationEnabled({ INSTAGRAM_ENABLED: 'true', INSTAGRAM_COMMENT_MODERATION_ENABLED: ' true ' })).toBe(true);
+    expect(instagramStatus({ ...FULL, ...on })).toMatchObject({ enabled: true, commentModerationEnabled: true });
+    expect(instagramStatus(FULL)).not.toHaveProperty('commentModerationEnabled');
+  });
+});
+
 describe('scheduled Instagram automations (Stage 5)', () => {
   it('stays off unless both INSTAGRAM_ENABLED and INSTAGRAM_SCHEDULED_AUTOMATIONS_ENABLED are "true"', () => {
     expect(instagramScheduledAutomationsEnabled({})).toBe(false);
     expect(instagramScheduledAutomationsEnabled({ INSTAGRAM_SCHEDULED_AUTOMATIONS_ENABLED: 'true' })).toBe(false);
     expect(instagramScheduledAutomationsEnabled({ INSTAGRAM_ENABLED: 'true', INSTAGRAM_SCHEDULED_AUTOMATIONS_ENABLED: '1' })).toBe(false);
     expect(instagramScheduledAutomationsEnabled({ INSTAGRAM_ENABLED: 'true', INSTAGRAM_SCHEDULED_AUTOMATIONS_ENABLED: ' true ' })).toBe(true);
+  });
+});
+
+describe('ignoring replies under comments (igp-a)', () => {
+  it('is on only with both switches, and the status says so', () => {
+    const on = { INSTAGRAM_IGNORE_THREAD_REPLIES_ENABLED: 'true' };
+    expect(instagramIgnoreThreadRepliesEnabled({})).toBe(false);
+    expect(instagramIgnoreThreadRepliesEnabled({ INSTAGRAM_ENABLED: 'true' })).toBe(false);
+    expect(instagramIgnoreThreadRepliesEnabled(on)).toBe(false);
+    expect(instagramIgnoreThreadRepliesEnabled({ INSTAGRAM_ENABLED: 'true', INSTAGRAM_IGNORE_THREAD_REPLIES_ENABLED: '1' })).toBe(false);
+    expect(instagramIgnoreThreadRepliesEnabled({ INSTAGRAM_ENABLED: 'true', ...on })).toBe(true);
+    expect(instagramStatus({ ...FULL, ...on })).toMatchObject({ enabled: true, threadReplySettingsEnabled: true });
+    expect(instagramStatus(FULL)).not.toHaveProperty('threadReplySettingsEnabled');
+  });
+
+  it('owner sending limits are off unless their own flag and INSTAGRAM_ENABLED are both true (igp-b)', () => {
+    const on = { INSTAGRAM_OWNER_LIMITS_ENABLED: 'true' };
+    for (const env of [{}, { INSTAGRAM_ENABLED: 'true' }, on, { INSTAGRAM_ENABLED: 'true', INSTAGRAM_OWNER_LIMITS_ENABLED: '1' }])
+      expect(instagramOwnerLimitsEnabled(env)).toBe(false);
+    expect(instagramOwnerLimitsEnabled({ INSTAGRAM_ENABLED: 'true', ...on })).toBe(true);
+    expect(instagramStatus({ ...FULL, ...on })).toMatchObject({ enabled: true, ownerLimitsEnabled: true });
+    expect(instagramStatus(FULL)).not.toHaveProperty('ownerLimitsEnabled');
+  });
+  it('the backup public reply is off unless its own flag and INSTAGRAM_ENABLED are both true (igp-c)', () => {
+    const on = { INSTAGRAM_BACKUP_PUBLIC_REPLY_ENABLED: 'true' };
+    for (const env of [{}, { INSTAGRAM_ENABLED: 'true' }, on, { INSTAGRAM_ENABLED: 'true', INSTAGRAM_BACKUP_PUBLIC_REPLY_ENABLED: '1' }])
+      expect(instagramBackupPublicReplyEnabled(env)).toBe(false);
+    expect(instagramBackupPublicReplyEnabled({ INSTAGRAM_ENABLED: 'true', ...on })).toBe(true);
+    expect(instagramStatus({ ...FULL, ...on })).toMatchObject({ enabled: true, backupPublicReplyEnabled: true });
+    expect(instagramStatus(FULL)).not.toHaveProperty('backupPublicReplyEnabled');
+  });
+  it('hiding comments automatically needs its own flag, comment moderation and INSTAGRAM_ENABLED (igp-e)', () => {
+    const on = { INSTAGRAM_ENABLED: 'true', INSTAGRAM_COMMENT_MODERATION_ENABLED: 'true', INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED: 'true' };
+    for (const key of Object.keys(on)) expect(instagramCommentAutoHideEnabled({ ...on, [key]: '' })).toBe(false);
+    expect(instagramCommentAutoHideEnabled({ ...on, INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED: '1' })).toBe(false);
+    expect(instagramCommentAutoHideEnabled(on)).toBe(true);
+    expect(instagramStatus({ ...FULL, ...on })).toMatchObject({ enabled: true, commentAutoHideEnabled: true });
+    expect(instagramStatus({ ...FULL, INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED: 'true' })).not.toHaveProperty('commentAutoHideEnabled');
   });
 });

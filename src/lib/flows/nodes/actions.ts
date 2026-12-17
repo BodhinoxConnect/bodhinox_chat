@@ -24,6 +24,7 @@ import { noticeAudience, notifyTeam } from '@/lib/actions/notify';
 import { writeContactField } from '@/lib/contacts/field-write';
 import { contactEventOptions } from '../contact-event-origin';
 import { setChannelConsent } from '@/lib/contacts/channel-consent';
+import { consentStatusV2Enabled, withConsentSource } from '@/lib/contacts/consent-events';
 import { pauseAutomations, resumeAutomations } from '@/lib/inbox/automation-pause';
 import { logConversion } from '@/lib/analytics/conversion-log';
 import { writeWorkspaceAttribute } from '@/lib/workspace/attribute-write';
@@ -205,6 +206,49 @@ export async function runActions(ctx: ActionsContext, actions: readonly FlowActi
   return result;
 }
 
+/** How long after the customer's button tap the step may still record their opt-in. */
+const CONSENT_TAP_MINUTES = 15;
+/** Skips of the WhatsApp consent step after which the run must not go on as if the choice was saved. */
+export const CONSENT_NOT_RECORDED: ReadonlySet<string> = new Set(['consent_needs_button_tap', 'consent_unavailable']);
+
+/**
+ * v1.1-i, the "Record consent" step on WhatsApp. An opt-in is recorded only when the customer's newest message in this
+ * conversation is their own button or list tap on a message the bot sent since this run started (never the tap on a
+ * campaign or template that started the run): the contact row is locked before that check, so a STOP that arrives at
+ * the same time either is the newest message (nothing is recorded) or is applied after this. An opt-out saved after the
+ * tap wins, also one from an import with an older date of its own (hence the history check). An opt-out needs no proof;
+ * it only blocks more. The contact keeps no source (its column has no 'flow' value); the consent history says 'flow'.
+ */
+async function recordWhatsAppConsent({ run, channel }: ActionsContext, state: unknown): Promise<Outcome> {
+  const { account_id: accountId, contact_id: contactId, conversation_id: conversationId } = run;
+  if (!consentStatusV2Enabled()) return skip('consent_unavailable');
+  if (!contactId || !conversationId || channel !== 'whatsapp' || (state !== 'opted_in' && state !== 'opted_out')) return skip('consent_invalid');
+  return worker(accountId, (tx) => withConsentSource(tx, 'flow', async () => {
+    if (state === 'opted_out') {
+      await tx.$executeRaw(Prisma.sql`UPDATE contacts SET opted_out_at=now(), opt_out_source=NULL, updated_at=now()
+        WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid AND opted_out_at IS NULL`);
+      return ok;
+    }
+    await tx.$queryRaw(Prisma.sql`SELECT 1 FROM contacts WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid FOR UPDATE`);
+    // WhatsApp times are whole seconds: a typed message of the same second counts as the newer one.
+    const [newest] = await tx.$queryRaw<{ tapped: boolean }[]>(Prisma.sql`
+      SELECT m.interactive_reply_id IS NOT NULL AND m.created_at > now() - make_interval(mins => ${CONSENT_TAP_MINUTES}::int)
+        AND EXISTS (SELECT 1 FROM messages asked JOIN flow_runs r ON r.account_id=asked.account_id AND r.id=${run.id}::uuid
+          WHERE asked.account_id=m.account_id AND asked.conversation_id=m.conversation_id AND asked.id=m.reply_to_message_id
+            AND asked.sender_type='bot' AND asked.created_at >= r.started_at)
+        AND NOT EXISTS (SELECT 1 FROM contacts c WHERE c.account_id=m.account_id AND c.id=v.contact_id AND c.opted_out_at >= m.created_at)
+        AND NOT EXISTS (SELECT 1 FROM contact_consent_events e WHERE e.account_id=m.account_id AND e.contact_id=v.contact_id
+          AND e.channel='whatsapp' AND e.state='opted_out' AND e.created_at >= m.created_at) AS tapped
+      FROM messages m JOIN conversations v ON v.account_id=m.account_id AND v.id=m.conversation_id AND v.contact_id=${contactId}::uuid
+      WHERE m.account_id=${accountId}::uuid AND m.conversation_id=${conversationId}::uuid AND m.sender_type='customer'
+      ORDER BY m.created_at DESC, (m.interactive_reply_id IS NULL) DESC LIMIT 1`);
+    if (!newest?.tapped) return skip('consent_needs_button_tap');
+    await tx.$executeRaw(Prisma.sql`UPDATE contacts SET opted_out_at=NULL, opt_out_source=NULL, opted_in_at=now(), opt_in_source=NULL, updated_at=now()
+      WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid AND (opted_out_at IS NOT NULL OR opted_in_at IS NULL)`);
+    return ok;
+  }));
+}
+
 async function runOne(ctx: ActionsContext, action: FlowAction, index: number): Promise<Outcome> {
   const { run, db } = ctx;
   const accountId = run.account_id;
@@ -233,8 +277,9 @@ async function runOne(ctx: ActionsContext, action: FlowAction, index: number): P
       return written === 'written' ? ok : skip(written === 'conflict' ? 'save_conflict' : 'field_not_writable');
     }
     case 'set_channel_consent': {
+      if (action.channel === 'whatsapp') return recordWhatsAppConsent(ctx, action.state);
       if (!contactId || action.channel !== 'instagram' || (action.state !== 'opted_in' && action.state !== 'opted_out')) return skip('consent_invalid');
-      await worker(accountId, (tx) => setChannelConsent(tx, accountId, contactId, 'instagram', action.state));
+      await worker(accountId, (tx) => setChannelConsent(tx, accountId, contactId, 'instagram', action.state, 'flow'));
       return ok;
     }
     case 'subscribe_sequence':
