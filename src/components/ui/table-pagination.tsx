@@ -40,7 +40,7 @@ export function TablePagination({ page, totalPages, onPageChange, summary, label
     <div className={cn('flex flex-wrap items-center justify-between gap-3 px-4 py-3', className)}>
       <p className="text-muted-foreground text-[13px] tabular-nums">{summary}</p>
       {totalPages > 1 && (
-        <nav aria-label={labels.nav} className="flex items-center gap-1">
+        <nav aria-label={labels.nav} className="flex flex-wrap items-center gap-1">
           <button
             type="button"
             disabled={page === 0}

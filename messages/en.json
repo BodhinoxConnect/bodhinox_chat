@@ -591,7 +591,7 @@
       "slaDueIn": "Reply in {value}{unit, select, m {m} h {h} other {d}}",
       "slaOverdue": "Overdue {value}{unit, select, m {m} h {h} other {d}}",
       "filterMyTeam": "My team",
-      "addFilter": "Filter",
+      "addFilter": "Filters",
       "filterStatus": "Status",
       "saveAsView": "Save as view",
       "saveView": "Save",
@@ -11816,7 +11816,7 @@
       }
     },
     "catalogue": {
-      "title": "Catalogue",
+      "title": "Products",
       "description": "The products you sell through storefront links and checkout. Prices, tax and stock here are what customers are charged; the price and stock of each product linked to the Meta catalogue (same SKU) are sent there within a few minutes while checkout is on.",
       "tabs": {
         "products": "Products",

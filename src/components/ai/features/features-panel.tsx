@@ -14,7 +14,7 @@ import Link from 'next/link';
 import { useFormatter, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import {
-  BarChart3, FileText, Globe, Loader2, MessageSquare, Pencil, ShieldCheck, Star, Tag,
+  BarChart3, FileText, Globe, MessageSquare, Pencil, ShieldCheck, Star, Tag,
 } from 'lucide-react';
 import { authFetch } from '@/lib/auth/client';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
@@ -182,7 +182,7 @@ export function FeaturesPanel({ onOpenSetup }: { onOpenSetup?: () => void } = {}
               <h2 id="ai-budget-title" className="text-base font-semibold">{t('budget.title')}</h2>
               {budget && <Badge variant={stateTone[budget.state]} className={cn('rounded-full', budget.state === 'warn' && 'border-amber-500/40 text-amber-800 dark:text-amber-200')}>{t(`budget.states.${budget.state}`)}</Badge>}
             </div>
-            {!budget ? <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label={t('common.loading')} /> : (
+            {!budget ? <div role="status" aria-label={t('common.loading')} className="space-y-2"><div className="h-7 w-40 animate-pulse rounded-md bg-muted" /><div className="h-2 w-full animate-pulse rounded-full bg-muted" /></div> : (
               <>
                 <p className="tabular-nums">
                   <strong className="text-[26px] font-bold tracking-tight">{format.number(budget.used)}</strong>{' '}

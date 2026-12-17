@@ -591,7 +591,7 @@
       "slaDueIn": "Responder em {value}{unit, select, m {min} h {h} other {d}}",
       "slaOverdue": "Atrasada há {value}{unit, select, m {min} h {h} other {d}}",
       "filterMyTeam": "Minha equipe",
-      "addFilter": "Filtro",
+      "addFilter": "Filtros",
       "filterStatus": "Status",
       "saveAsView": "Salvar como visualização",
       "saveView": "Salvar",
@@ -11816,7 +11816,7 @@
       }
     },
     "catalogue": {
-      "title": "Catálogo",
+      "title": "Produtos",
       "description": "Os produtos que você vende por links de loja e checkout. Preços, impostos e estoque daqui são o que o cliente paga; o preço e o estoque de cada produto vinculado ao catálogo da Meta (mesmo SKU) são enviados para lá em poucos minutos enquanto o checkout está ativado.",
       "tabs": {
         "products": "Produtos",

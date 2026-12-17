@@ -96,7 +96,7 @@ export function TasksPanel({ canManage, onOpenAppointment }: { canManage: boolea
           <Input aria-label={t('tasks.due')} type="date" className="w-40" value={due} onChange={(e) => setDue(e.target.value)} />
           <OptionSelect aria-label={t('tasks.assignee')} className="w-44" value={assignee} onValueChange={setAssignee}
             options={[{ value: '', label: t('tasks.unassigned') }, ...members.map((m) => ({ value: m.user_id, label: memberLabel(m) }))]} />
-          <Button type="button" disabled={busy || !title.trim()} onClick={() => void add()}>{t('tasks.add')}</Button>
+          <Button type="button" variant="outline" disabled={busy || !title.trim()} onClick={() => void add()}>{t('tasks.add')}</Button>
         </div>
       )}
     </div>

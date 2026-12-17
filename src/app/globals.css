@@ -114,8 +114,8 @@
   --text-subhead--line-height: 1.125rem;
   --text-footnote: 0.75rem;
   --text-footnote--line-height: 1rem;
-  --text-caption: 0.6875rem;
-  --text-caption--line-height: 0.8125rem;
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1rem;
   --radius-control: 10px;
   --radius-group: 14px;
   --radius-sheet: 20px;

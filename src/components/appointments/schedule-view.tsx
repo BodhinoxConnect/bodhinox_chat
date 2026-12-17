@@ -232,7 +232,7 @@ export function ScheduleView({
       leading={(
         <span className="w-16 shrink-0 font-semibold tabular-nums">
           {formatTime(a.start_at, a.timezone, locale)}
-          <span className="block text-caption font-normal text-muted-foreground">{zoneLabel(new Date(a.start_at), a.timezone, locale)}</span>
+          <span className="block text-xs font-normal text-muted-foreground">{zoneLabel(new Date(a.start_at), a.timezone, locale)}</span>
         </span>
       )}
       title={`${who(a)} · ${a.service_name}`}
