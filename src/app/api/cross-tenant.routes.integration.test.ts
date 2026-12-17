@@ -40,7 +40,7 @@ type Extra = Record<'task' | 'list' | 'segment' | 'team' | 'paymentLink' | 'medi
   | 'platformImport' | 'metaSyncVariant'
   | 'variant' | 'customerGroup' | 'priceList' | 'discountRule' | 'giftRule' | 'emailCampaign' | 'purchaseOrder' | 'purchaseOrderLine'
   | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent' | 'supportConversation' | 'supportDraft' | 'supportAttachment' | 'webWidget'
-  | 'webConversation' | 'whatsappPayRequest' | 'call' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite' | 'incomingHook', string>;
+  | 'webConversation' | 'whatsappPayRequest' | 'call' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite' | 'incomingHook' | 'chatLink', string>;
 type Ids = TenantFixture & { extra: Extra };
 
 type Case = {
@@ -89,6 +89,7 @@ const BRIDGE_ON = {
 const API_LOGS_ON = { API_LOGS_ENABLED: 'true' };
 const AI_REWRITE_ON = { AI_REWRITE_ENABLED: 'true' };
 const INCOMING_HOOKS_ON = { INCOMING_HOOKS_ENABLED: 'true' };
+const CHAT_LINKS_ON = { CHAT_SOURCE_TRACKING_ENABLED: 'true' };
 // Tasks on leads (v1.3-h): /api/tasks answers 404 while the switch is off, before any lookup.
 const TASKS_ON = { TASKS_ON_LEADS_ENABLED: 'true' };
 const BRIDGE_SDP = 'v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=fingerprint:sha-256 AA:BB\r\n';
@@ -292,6 +293,9 @@ export const CASES: Case[] = [
   { route: 'account/webhooks/[id]/deliveries', method: 'GET', params: id('webhookEndpointId') },
   { route: 'account/webhooks/[id]/resend', method: 'POST', params: id('webhookEndpointId'), body: () => ({ delivery_id: 'evt-1' }), env: API_LOGS_ON },
   // Incoming webhook links (v1.2-d): another workspace's link is not found, keeps its address and shows no receipts.
+  { route: 'chat-links/[id]', method: 'GET', params: extra('chatLink'), env: CHAT_LINKS_ON },
+  { route: 'chat-links/[id]', method: 'PATCH', params: extra('chatLink'), body: () => ({ name: 'x' }), env: CHAT_LINKS_ON },
+  { route: 'conversations/[id]/chat-link', method: 'GET', params: id('conversationId'), env: CHAT_LINKS_ON },
   { route: 'account/incoming-hooks/[id]', method: 'PATCH', params: extra('incomingHook'), body: () => ({ enabled: false }), env: INCOMING_HOOKS_ON },
   { route: 'account/incoming-hooks/[id]', method: 'DELETE', params: extra('incomingHook'), env: INCOMING_HOOKS_ON },
   { route: 'account/incoming-hooks/[id]/receipts', method: 'GET', params: extra('incomingHook'), env: INCOMING_HOOKS_ON },
@@ -603,7 +607,7 @@ const TABLES = ['contacts', 'conversations', 'messages', 'tags', 'contact_tags',
   'ai_knowledge_sources', 'shop_auto_discounts', 'shop_customer_groups', 'shop_customer_group_members', 'shop_price_lists',
   'shop_price_list_prices', 'shop_discount_rules', 'shop_gift_rules', 'shop_email_campaigns', 'shop_referral_codes', 'shop_redirects',
   'stock_locations', 'purchase_orders', 'purchase_order_lines', 'shop_bundle_parts', 'member_preferences',
-  'support_conversations', 'support_messages', 'support_attachments', 'support_drafts', 'incoming_hooks', 'incoming_hook_receipts'];
+  'support_conversations', 'support_messages', 'support_attachments', 'support_drafts', 'incoming_hooks', 'incoming_hook_receipts', 'chat_links'];
 
 async function existingTables(): Promise<string[]> {
   const rows = await fixtureOwnerPool().query<{ t: string }>(
@@ -693,6 +697,8 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
     supportDraft: await one("INSERT INTO support_drafts(account_id,user_id,path,selector,element,note) VALUES($1,$2,'/inbox','main','{\"tag\":\"main\"}',$3)",
       [a, u, `p15 note ${tag}`]),
     webWidget,
+    chatLink: await one("INSERT INTO chat_links(account_id,code,name) VALUES($1,$2,$3)",
+      [a, randomUUID().replace(/[^2-9a-f]/g, 'Z').slice(0, 7).toUpperCase(), `p15 link ${tag}`]),
     incomingHook: await one("INSERT INTO incoming_hooks(account_id,name,token_hash,token_prefix,action,mapping) VALUES($1,$2,$3,'bhk_p15test','save_contact','{\"phone\":\"phone\"}')",
       [a, `p15 hook ${tag}`, randomUUID().replace(/-/g, '').repeat(2)]),
     webConversation: await one("INSERT INTO conversations(account_id,user_id,contact_id,channel,web_widget_id) VALUES($1,$2,$3,'webchat',$4)",

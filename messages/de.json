@@ -1061,6 +1061,9 @@
       "startedFromPost": "Über einen Facebook- oder Instagram-Beitrag gestartet",
       "viewAd": "Anzeige ansehen"
     },
+    "chatSource": {
+      "cameFrom": "Kam über: {name}"
+    },
     "channel": {
       "whatsapp": "WhatsApp",
       "instagram": "Instagram",
@@ -1852,6 +1855,7 @@
         "list": "Liste",
         "campaign": "Kampagne",
         "ad": "Hat auf eine Anzeige geklickt",
+        "chat_link": "Kam über einen Chat-Link",
         "lead_form": "Lead-Formular",
         "instagram": "Instagram-Identität",
         "instagram_profile": "Instagram-Profil",
@@ -1876,6 +1880,8 @@
         "in_none": "ist in keinem von",
         "clicked_any": "hat einen Chat gestartet über",
         "clicked_none": "hat nie einen Chat gestartet über",
+        "came_any": "schrieb über",
+        "came_none": "schrieb nie über",
         "submitted_any": "hat abgeschickt",
         "submitted_none": "hat nie abgeschickt",
         "has_identity": "hat eine Instagram-Identität",
@@ -1906,6 +1912,8 @@
       "adIdsLabel": "Anzeigen-IDs",
       "adIdsPlaceholder": "Beliebige Anzeige oder Anzeigen-IDs, durch Kommas getrennt",
       "anyAd": "beliebige Anzeige",
+      "anyChatLink": "beliebiger verfolgter Link",
+      "chatLinksChosen": "{count, plural, one {# ausgewählter Link} other {# ausgewählte Links}}",
       "formIdsLabel": "Lead-Formulare",
       "anyForm": "beliebiges Lead-Formular",
       "formIdsPlaceholder": "Beliebiges Formular oder Formular-IDs, durch Kommas getrennt",

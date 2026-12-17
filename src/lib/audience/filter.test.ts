@@ -108,6 +108,18 @@ describe('ad and lead_form conditions', () => {
     expect(none.sql).not.toContain('form_id IN');
   });
 
+  it('compiles a chat link condition over the attributions, with or without links (v1.3-j)', () => {
+    const id = '44444444-4444-4444-8444-444444444444';
+    const some = compile({ field: 'chat_link', op: 'came_any', linkIds: [id] });
+    expect(some.sql).toContain('EXISTS(SELECT 1 FROM chat_link_attributions a WHERE a.account_id=');
+    expect(some.sql).toContain('a.link_id IN (SELECT value::uuid');
+    expect(some.sql).not.toContain(id);
+    expect(some.values).toContain(JSON.stringify([id]));
+    const none = compile({ field: 'chat_link', op: 'came_none', linkIds: [] });
+    expect(none.sql).toContain('NOT EXISTS(SELECT 1 FROM chat_link_attributions a');
+    expect(none.sql).not.toContain('link_id IN');
+  });
+
   it('never puts a Meta id into the SQL text', () => {
     const sql = compile({ field: 'ad', op: 'clicked_any', adIds: ['987654321'] });
     expect(sql.sql).not.toContain('987654321');
@@ -120,6 +132,9 @@ describe('ad and lead_form conditions', () => {
     [{ field: 'ad', op: 'clicked_any', adIds: Array.from({ length: 51 }, (_, i) => String(i + 1)) }, 'too many'],
     [{ field: 'ad', op: 'has_any', adIds: [] }, 'wrong operator'],
     [{ field: 'ad', op: 'clicked_any' }, 'missing ids'],
+    [{ field: 'chat_link', op: 'came_any', linkIds: ['ABC2345'] }, 'a code, not an id'],
+    [{ field: 'chat_link', op: 'came_any', linkIds: Array(51).fill('44444444-4444-4444-8444-444444444444') }, 'too many links'],
+    [{ field: 'chat_link', op: 'came_any', linkIds: [], adIds: [] }, 'unknown key on a link'],
     [{ field: 'lead_form', op: 'submitted_any', formIds: ['12_34'] }, 'post-style id'],
     [{ field: 'lead_form', op: 'submitted_any', formIds: [], adIds: [] }, 'unknown key'],
   ])('rejects %j (%s)', (condition) => {

@@ -1,0 +1,35 @@
+/**
+ * Tracked chat links and QR codes (v1.3-j): the switch and the fixed limits. Default off: /c/<code> and every
+ * /api/chat-links route answer 404, the proxy keeps its normal path, no message is matched against a code and
+ * Settings, the inbox and the segment builder show nothing new.
+ * No server-only imports here: the proxy and the browser read this file.
+ */
+
+/** Server switch: CHAT_SOURCE_TRACKING_ENABLED is exactly 'true' (web and worker). */
+export function chatSourceTrackingEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return env.CHAT_SOURCE_TRACKING_ENABLED === 'true';
+}
+
+/** Browser switch: the build variable NEXT_PUBLIC_CHAT_SOURCE_TRACKING_ENABLED, inlined at build time. */
+export function chatSourceTrackingUiEnabled(): boolean {
+  return process.env.NEXT_PUBLIC_CHAT_SOURCE_TRACKING_ENABLED === 'true';
+}
+
+/** No I, L, O, 0 or 1: a code can be read from a poster. */
+export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+export const CODE_LENGTH = 7;
+export const CODE_RE = /^[A-HJKMNP-Z2-9]{7}$/;
+/** Links that are not archived, per workspace. */
+export const MAX_LINKS = 200;
+export const NAME_MAX = 80;
+/** Leaves room for " (ref CODE)" within a wa.me message (CHAT_LINK_MESSAGE_MAX). */
+export const PREFILL_MAX = 900;
+/** Also the retention sweep's limit (src/lib/jobs/data-retention.ts). */
+export const CLICK_RETENTION_DAYS = 90;
+/** Proxy, per address, in memory. */
+export const CLICK_BURST_PER_IP = { limit: 120, windowMs: 60_000 } as const;
+/** Over this a click still opens WhatsApp but is not counted. */
+export const CLICK_RECORD_PER_LINK = { limit: 600, windowMs: 60_000 } as const;
+
+export const DEVICES = ['mobile', 'tablet', 'desktop', 'bot', 'other'] as const;
+export type Device = (typeof DEVICES)[number];

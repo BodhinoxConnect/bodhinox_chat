@@ -11,6 +11,7 @@ import { postLoginPath } from '@/lib/auth/callback';
 import { checkLocalRateLimit } from '@/lib/rate-limit';
 import { webchatEnabled } from '@/lib/webchat/config';
 import { incomingHooksEnabled } from '@/lib/integrations/incoming-hooks/config';
+import { chatSourceTrackingEnabled, CLICK_BURST_PER_IP } from '@/lib/chat-links/config';
 import { DENY, frameGuard } from '@/lib/webchat/frame-headers';
 import { isStaging } from '@/lib/runtime/app-env';
 
@@ -109,6 +110,12 @@ export async function proxy(request: NextRequest) {
   // a database write per anonymous page view is not worth it for a best-effort burst).
   if (pathname.startsWith('/s/')) {
     if (!checkLocalRateLimit(`store:page:${requestIpKey(request)}`, STORE_PAGE_BURST).success)
+      return new NextResponse('Too many requests', { status: 429, headers: { 'Retry-After': '60', 'Cache-Control': 'no-store' } });
+    return response;
+  }
+  // Tracked chat links (/c/<code>, v1.3-j): anonymous, the same kind of burst budget. Off: the route answers 404.
+  if (pathname.startsWith('/c/') && chatSourceTrackingEnabled()) {
+    if (!checkLocalRateLimit(`chatlink:${requestIpKey(request)}`, CLICK_BURST_PER_IP).success)
       return new NextResponse('Too many requests', { status: 429, headers: { 'Retry-After': '60', 'Cache-Control': 'no-store' } });
     return response;
   }
