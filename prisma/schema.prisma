@@ -5609,6 +5609,10 @@ model chat_links {
   created_by String? @db.Uuid
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
+  /// v1.3-k: {mode:'member',user_id} or {mode:'team',team_id}; null assigns nothing.
+  assign_to Json?
+  assign_mode String @default("if_unassigned")
+  round_robin_last_user_id String? @db.Uuid
   @@unique([account_id, id])
   @@index([account_id, created_at(sort: Desc)], map: "chat_links_list_idx")
 }
@@ -5635,6 +5639,9 @@ model chat_link_attributions {
   conversation_id String @db.Uuid
   message_id String @db.Uuid
   created_at DateTime @default(now()) @db.Timestamptz(6)
+  /// v1.3-k: set once, when the link assigned the chat, with the member it chose.
+  assign_handled_at DateTime? @db.Timestamptz(6)
+  assigned_user_id String? @db.Uuid
   @@unique([account_id, message_id])
   @@index([account_id, contact_id, created_at(sort: Desc)], map: "chat_link_attributions_contact_idx")
   @@index([account_id, conversation_id, created_at(sort: Desc)], map: "chat_link_attributions_conversation_idx")

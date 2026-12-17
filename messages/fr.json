@@ -2550,7 +2550,17 @@
       "signOutEverywhere": "Se déconnecter partout",
       "signOutFailed": "Échec de la déconnexion : {message}",
       "avatarAlt": "Avatar",
-      "fullNamePlaceholder": "Ada Lovelace"
+      "fullNamePlaceholder": "Ada Lovelace",
+      "myChatLinks": {
+        "title": "Vos liens de discussion",
+        "footer": "Partagez ces liens ou codes QR. Les discussions qu’ils apportent vous sont attribuées.",
+        "copy": "Copier le lien {name}",
+        "more": "Plus d’actions pour {name}",
+        "qrPng": "Télécharger le code QR (PNG)",
+        "qrSvg": "Télécharger le code QR (SVG)",
+        "copied": "Copié",
+        "copyFailed": "Impossible de copier. Réessayez."
+      }
     },
     "appearance": {
       "title": "Apparence",

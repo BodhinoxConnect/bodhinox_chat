@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { CHAT_LINK_MESSAGE_MAX, waMeLink } from '@/lib/whatsapp/chat-link';
 import { CODE_ALPHABET, CODE_RE, PREFILL_MAX } from './config';
-import { classifyDevice, parseChatLinkRef, referrerPage, trackedUrl, withoutRef, withRef } from './ref';
+import { classifyDevice, pagePath, parseChatLinkRef, referrerPage, trackedUrl, withoutRef, withRef } from './ref';
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -64,4 +64,12 @@ describe('the public address', () => {
       expect(trackedUrl('ABC2345')).toBe(url);
     }
   });
+});
+
+describe('the page our website button names', () => {
+  it.each([['/pricing', '/pricing'], ['/', '/'], ['/shop/a%20b?x=1&email=a@b.c', '/shop/a%20b'], ['/a#top?x', '/a'],
+    [`/${'x'.repeat(299)}?q`, `/${'x'.repeat(299)}`]])('keeps the path of %s', (raw, path) => { expect(pagePath(raw)).toBe(path); });
+
+  it.each([null, '', '?x=1', 'pricing', '//evil.example', 'http://x/y', '/a\\b', '/a\nb', '/a\u0000b', `/${'x'.repeat(300)}`])(
+    'refuses %j', (raw) => { expect(pagePath(raw)).toBeNull(); });
 });

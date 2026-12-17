@@ -2549,7 +2549,17 @@
       "signOutEverywhere": "تسجيل الخروج من كل مكان",
       "signOutFailed": "فشل تسجيل الخروج: {message}",
       "avatarAlt": "الصورة الشخصية",
-      "fullNamePlaceholder": "ليلى حسن"
+      "fullNamePlaceholder": "ليلى حسن",
+      "myChatLinks": {
+        "title": "روابط المحادثة الخاصة بك",
+        "footer": "شارك هذه الروابط أو رموز QR. تُسنَد إليك المحادثات التي تأتي منها.",
+        "copy": "نسخ الرابط {name}",
+        "more": "المزيد من الإجراءات لـ {name}",
+        "qrPng": "تنزيل رمز QR ‏(PNG)",
+        "qrSvg": "تنزيل رمز QR ‏(SVG)",
+        "copied": "تم النسخ",
+        "copyFailed": "تعذّر النسخ. حاول مرة أخرى."
+      }
     },
     "appearance": {
       "title": "المظهر",

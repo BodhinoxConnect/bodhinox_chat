@@ -2550,7 +2550,17 @@
       "signOutEverywhere": "Überall abmelden",
       "signOutFailed": "Abmeldung fehlgeschlagen: {message}",
       "avatarAlt": "Avatar",
-      "fullNamePlaceholder": "Ada Lovelace"
+      "fullNamePlaceholder": "Ada Lovelace",
+      "myChatLinks": {
+        "title": "Ihre Chat-Links",
+        "footer": "Teilen Sie diese Links oder QR-Codes. Die Chats, die darüber kommen, werden Ihnen zugewiesen.",
+        "copy": "Link {name} kopieren",
+        "more": "Weitere Aktionen für {name}",
+        "qrPng": "QR-Code herunterladen (PNG)",
+        "qrSvg": "QR-Code herunterladen (SVG)",
+        "copied": "Kopiert",
+        "copyFailed": "Kopieren nicht möglich. Versuchen Sie es noch einmal."
+      }
     },
     "appearance": {
       "title": "Darstellung",

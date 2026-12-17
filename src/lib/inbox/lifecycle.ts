@@ -1,4 +1,5 @@
 import { dataError } from '@/lib/data/errors';
+import { assignFromChatLink, linkMayAssign } from '@/lib/chat-links/assign';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { limitWaitRun } from '@/lib/flows/limit-wait';
@@ -14,7 +15,8 @@ import { isWithinWorkingHours } from './working-hours';
  *    run or the AI auto-reply owns moves to 'bot' (no first-reply SLA while it
  *    does; a one-off automation, an order confirmation or a run whose comment DM
  *    only waits for the owner's hourly limit does not count); any
- *    other unassigned one is 'requesting' and the routing rules may assign it.
+ *    other unassigned one is 'requesting' and the routing rules may assign it,
+ *    after the tracked chat link it came from (v1.3-k, lib/chat-links/assign).
  *    Re-opening a resolved conversation (reopened_count + 1) and stamping the
  *    SLA due time happen in the trigger when ingest re-opens it.
  *  - agent reply: an unassigned conversation is claimed by the member who
@@ -48,7 +50,7 @@ export interface InboundLifecycleResult {
   botOwned: boolean;
   /** Any automatic reply (flow, AI, automation, quick-reply action, order confirmation) went out after this message. */
   botReplied: boolean;
-  /** Set when a routing rule assigned the conversation just now. */
+  /** Set when a tracked chat link or a routing rule assigned the conversation just now. */
   routedTo: string | null;
   ruleId: string | null;
 }
@@ -98,6 +100,24 @@ export async function applyInboundLifecycle(input: InboundLifecycleInput, now: D
         (SELECT created_at FROM inbound) AS received_at`;
     result.botOwned = handled[0]?.flow === true || handled[0]?.ai === true;
     result.botReplied = handled[0]?.replied === true;
+    const channel = row.channel === 'instagram' ? 'instagram' as const : row.channel === 'webchat' ? 'webchat' as const : 'whatsapp' as const;
+    const fromLink = linkMayAssign(channel)
+      ? (phase: 'message' | 'routing') => assignFromChatLink(tx, { accountId, conversationId, messageId: input.messageId, phase,
+          conversation: { channel, whatsapp_config_id: row.whatsapp_config_id, instagram_account_id: row.instagram_account_id } })
+      : null;
+    // A link set to 'always' takes the chat from its owner or a bot. A refusal (see below) undoes the pick; the chat then
+    // goes on as if the link had none.
+    if (fromLink) {
+      await tx.$executeRaw`SAVEPOINT inbound_link`;
+      try {
+        const member = await fromLink('message');
+        await tx.$executeRaw`RELEASE SAVEPOINT inbound_link`;
+        if (member) return { ...result, state: 'assigned', routedTo: member };
+      } catch (error) {
+        await tx.$executeRaw`ROLLBACK TO SAVEPOINT inbound_link`;
+        if (!isAssigneeRefusal(error)) throw error;
+      }
+    }
     if (row.assigned_agent_id) return { ...result, state: 'assigned' };
 
     if (result.botOwned && !row.bot_paused) {
@@ -119,7 +139,7 @@ export async function applyInboundLifecycle(input: InboundLifecycleInput, now: D
       tagIds: new Set(tags.map((tag) => tag.tag_id.toLowerCase())),
       text: input.text,
       whatsappConfigId: row.whatsapp_config_id,
-      channel: row.channel === 'instagram' ? 'instagram' as const : row.channel === 'webchat' ? 'webchat' as const : 'whatsapp' as const,
+      channel,
       instagramAccountId: row.instagram_account_id,
       webWidgetId: row.web_widget_id,
       // The receipt time, like the away message: a delayed or retried job routes by when the customer wrote.
@@ -135,7 +155,9 @@ export async function applyInboundLifecycle(input: InboundLifecycleInput, now: D
     for (let attempt = 0; attempt < ROUTE_ATTEMPTS; attempt++) {
       await tx.$executeRaw`SAVEPOINT inbound_route`;
       try {
-        route = await pickRoutingRule(tx, accountId, context);
+        // The tracked link first; after a refusal only the rules, so the link's mark and team turn stay undone.
+        const member = attempt === 0 && fromLink ? await fromLink('routing') : null;
+        route = member ? { ruleId: null, assignee: member, reassignAfterMinutes: null } : await pickRoutingRule(tx, accountId, context);
         // The assignment trigger moves it to 'assigned' and notifies the member.
         // Database clock, the same one that stamps messages.created_at, for the reassign check.
         if (route)

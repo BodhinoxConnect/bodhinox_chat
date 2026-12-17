@@ -236,6 +236,18 @@ export async function withoutAway(tx: TenantTransaction, accountId: string, memb
   return new Set([...members].filter((id) => !skip.has(id)));
 }
 
+/**
+ * The target with a team resolved to its members, and those who may take this conversation now: an owner, admin or
+ * agent with access to its channel, not Away and under their max_open_conversations.
+ */
+export async function eligibleForAssignTo(tx: TenantTransaction, accountId: string, target: AssignTo,
+  conversation: ConversationChannelRef): Promise<{ assignTo: AssignTo; eligible: Set<string> }> {
+  const assignTo = await resolveAssignTo(tx, accountId, target);
+  const eligible = await withinCapacity(tx, accountId, await withoutAway(tx, accountId,
+    await membersWithChannelAccess(tx, accountId, await eligibleMembers(tx, accountId, ruleMembers(assignTo)), conversation)));
+  return { assignTo, eligible };
+}
+
 // ---------------------------------------------------------------- admin CRUD
 
 type RuleRow = {
@@ -459,10 +471,8 @@ export async function pickRoutingRule(
     const locked = await tx.$queryRaw<{ last: string | null }[]>`SELECT round_robin_last_user_id::text AS last FROM routing_rules
       WHERE account_id=${accountId}::uuid AND id=${rule.id}::uuid AND enabled FOR UPDATE`;
     if (!locked.length) continue;
-    const assignTo = await resolveAssignTo(tx, accountId, parsed.assignTo);
     // An agent at their max_open_conversations, limited to other channels, or Away is skipped; if none is left the rule falls through.
-    const eligible = await withinCapacity(tx, accountId, await withoutAway(tx, accountId,
-      await membersWithChannelAccess(tx, accountId, await eligibleMembers(tx, accountId, ruleMembers(assignTo)), channelRef(context))));
+    const { assignTo, eligible } = await eligibleForAssignTo(tx, accountId, parsed.assignTo, channelRef(context));
     const assignee = pickAssignee(assignTo, eligible, locked[0].last);
     // A matching rule whose members all left (or whose team is empty or gone) falls through to the next rule.
     if (!assignee) continue;

@@ -273,3 +273,12 @@ An AI agent is "AI एजेंट" where a team agent could be meant; on the Kh
 | Click (on a link) | क्लिक |
 | Pre-filled message | पहले से भरा मैसेज |
 | Robot (link preview) | रोबोट |
+
+## Terms added for links per person or team (v1.3-k)
+
+| English | Hindi |
+| --- | --- |
+| Routing rules | रूटिंग नियम |
+| Assigned by link | लिंक से असाइन |
+| QR sheet | QR शीट |
+| Take turns (a team) | बारी-बारी से |
