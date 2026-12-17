@@ -507,7 +507,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
                       {busy ? <Loader2 className="animate-spin" /> : <MoreHorizontal />}
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-52">
-                      {canEdit && !local && statusKey === 'APPROVED' && (
+                      {canEdit && (local || statusKey === 'APPROVED') && (
                         <DropdownMenuItem onClick={() => openRow(template)} title={t('editTitle')}>
                           <Pencil />
                           {t('edit')}
