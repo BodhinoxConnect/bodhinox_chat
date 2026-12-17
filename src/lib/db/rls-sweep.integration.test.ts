@@ -362,6 +362,22 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     expect(rows).toEqual([{ forced: true, policies: ["tenant_read", "worker_write"], app_reads: true, app_writes: false, worker_writes: true, worker_deletes: false }]);
   });
 
+  it("[TEN-01] covers the best-customer groups (v1.4-i): forced RLS, tenant policies, only the worker writes, the owner may only look at the state", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        (SELECT array_agg(p.polname::text ORDER BY p.polname::text) FROM pg_policy p WHERE p.polrelid = c.oid) AS policies,
+        (SELECT bool_and(pg_get_expr(p.polqual, p.polrelid) LIKE '%app_account_id()%') FROM pg_policy p WHERE p.polrelid = c.oid AND p.polname <> 'commerce_rfm_state_migration_owner') AS scoped,
+        has_table_privilege('bodhinox_app', c.oid, 'SELECT') AS app_reads, has_table_privilege('bodhinox_app', c.oid, 'INSERT,UPDATE,DELETE,TRUNCATE') AS app_writes,
+        has_table_privilege('bodhinox_worker', c.oid, 'INSERT') AS worker_writes,
+        has_table_privilege('bodhinox_auth', c.oid, 'SELECT') OR has_table_privilege('bodhinox_platform', c.oid, 'SELECT') AS others_read
+      FROM pg_class c WHERE c.oid = ANY(ARRAY['commerce_rfm_state','contact_purchase_stats']::regclass[]) ORDER BY 1`);
+    const both = { forced: true, scoped: true, app_reads: true, app_writes: false, worker_writes: true, others_read: false };
+    expect(rows).toEqual([
+      { name: "commerce_rfm_state", ...both, policies: ["commerce_rfm_state_migration_owner", "tenant_read", "worker_write"] },
+      { name: "contact_purchase_stats", ...both, policies: ["tenant_read", "worker_write"] },
+    ]);
+  });
+
   it("[TEN-01] covers the V1.2 website chat tables: forced RLS, a tenant policy, token_hash worker-only", async () => {
     const webchat = ["web_chat_sessions", "web_visitors", "web_widgets"];
     const { rows } = await pool.query<{ table: string; rls: boolean; forced: boolean; policies: number }>(`

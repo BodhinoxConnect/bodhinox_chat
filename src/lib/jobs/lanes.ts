@@ -41,6 +41,8 @@ export const BULK_JOB_TYPES = [
   'hooks.incoming',
   // v1.3-q: blue ticks for one chat. A bulk mark-as-read queues up to 5,000, due one a second so the workspace's campaign keeps its turns.
   'whatsapp.mark_read',
+  // v1.4-i: best-customer groups, nightly and after each change to a paid order (a trigger inserts the second); bursts nobody waits on.
+  'commerce.rfm_refresh', 'commerce.rfm_refresh_contact',
   // The demo workspace's sample data (seed or reset).
   'platform.demo_seed',
 ] as const;

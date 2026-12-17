@@ -1912,7 +1912,8 @@
         "shop_orders": "Pedidos de la tienda",
         "shop_spend": "Gasto en la tienda",
         "shop_order_date": "Fecha de pedido en la tienda",
-        "shop_bought": "Compra en la tienda"
+        "shop_bought": "Compra en la tienda",
+        "shop_rfm": "Mejores clientes"
       },
       "ops": {
         "has_any": "tiene alguna de",
@@ -1987,7 +1988,36 @@
       "shopProductOne": "un producto",
       "shopCategoryOne": "una categoría",
       "olderProduct": "Otro producto",
-      "olderCategory": "Otra categoría"
+      "olderCategory": "Otra categoría",
+      "rfm": {
+        "title": "Mejores clientes",
+        "updated": "Actualizado el {date}",
+        "fixedMode": "Menos de 50 compradores: umbrales fijos",
+        "notYet": "Los grupos se calculan durante la noche",
+        "sendable": "{count, number} pueden recibir marketing",
+        "overlapNote": "También se cuentan en otros grupos",
+        "createSegment": "Crear segmento",
+        "groups": {
+          "champions": "Campeones",
+          "loyal": "Leales",
+          "new": "Nuevos",
+          "promising": "Prometedores",
+          "at_risk": "En riesgo",
+          "cant_lose": "No los pierdas",
+          "lost": "Perdidos",
+          "big_spenders": "Grandes compradores"
+        },
+        "ideas": {
+          "champions": "Compran a menudo y hace poco. Dales las gracias y enséñales primero las novedades.",
+          "loyal": "Vuelven con regularidad. Ofréceles una recompensa o pídeles una reseña.",
+          "new": "Acaban de hacer su primer pedido. Dales la bienvenida y sugiere algo que lo complemente.",
+          "promising": "Compraron hace poco. Una pequeña oferta puede traer el próximo pedido.",
+          "at_risk": "Compraban más de una vez, pero ya no se les ve. Recuérdales lo que les gustó.",
+          "cant_lose": "Compraban muy a menudo y dejaron de hacerlo. Escríbeles de forma personal con una buena oferta.",
+          "lost": "Compraron una vez, hace mucho. Prueba una oferta de regreso y luego no insistas.",
+          "big_spenders": "Son los que más gastan. Ofréceles acceso anticipado o una gama prémium en lugar de un descuento."
+        }
+      }
     },
     "identity": {
       "title": "Identidades de canal",

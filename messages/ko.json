@@ -1912,7 +1912,8 @@
         "shop_orders": "스토어 주문 수",
         "shop_spend": "스토어 구매 금액",
         "shop_order_date": "스토어 주문일",
-        "shop_bought": "스토어 구매 상품"
+        "shop_bought": "스토어 구매 상품",
+        "shop_rfm": "우수 고객"
       },
       "ops": {
         "has_any": "다음 중 하나라도 있음",
@@ -1987,7 +1988,36 @@
       "shopProductOne": "상품",
       "shopCategoryOne": "카테고리",
       "olderProduct": "다른 상품",
-      "olderCategory": "다른 카테고리"
+      "olderCategory": "다른 카테고리",
+      "rfm": {
+        "title": "우수 고객",
+        "updated": "{date} 업데이트",
+        "fixedMode": "구매자 50명 미만: 고정 기준 사용",
+        "notYet": "그룹은 매일 밤 계산됩니다",
+        "sendable": "{count, number}명에게 마케팅 발송 가능",
+        "overlapNote": "다른 그룹에도 함께 집계됨",
+        "createSegment": "세그먼트 만들기",
+        "groups": {
+          "champions": "최우수 고객",
+          "loyal": "단골 고객",
+          "new": "신규 고객",
+          "promising": "유망 고객",
+          "at_risk": "이탈 위험 고객",
+          "cant_lose": "놓치면 안 되는 고객",
+          "lost": "이탈 고객",
+          "big_spenders": "고액 구매 고객"
+        },
+        "ideas": {
+          "champions": "자주, 그리고 최근에 구매했습니다. 감사 인사와 함께 신상품을 먼저 보여 주세요.",
+          "loyal": "꾸준히 다시 찾아옵니다. 보상을 제공하거나 리뷰를 부탁해 보세요.",
+          "new": "방금 첫 주문을 했습니다. 환영 인사와 함께 어울리는 상품을 추천하세요.",
+          "promising": "얼마 전에 구매했습니다. 작은 혜택이 다음 주문으로 이어질 수 있습니다.",
+          "at_risk": "여러 번 구매했지만 요즘 뜸합니다. 좋아했던 상품을 다시 알려 주세요.",
+          "cant_lose": "매우 자주 구매하다가 멈췄습니다. 좋은 혜택과 함께 개인적으로 연락하세요.",
+          "lost": "오래전에 한 번 구매했습니다. 재방문 혜택을 한 번만 보내고 더는 연락하지 마세요.",
+          "big_spenders": "가장 많이 지출합니다. 할인보다 우선 구매 기회나 프리미엄 상품을 제안하세요."
+        }
+      }
     },
     "identity": {
       "title": "채널 ID",

@@ -1912,7 +1912,8 @@
         "shop_orders": "Shop-Bestellungen",
         "shop_spend": "Shop-Umsatz",
         "shop_order_date": "Datum der Shop-Bestellung",
-        "shop_bought": "Shop-Kauf"
+        "shop_bought": "Shop-Kauf",
+        "shop_rfm": "Beste Kunden"
       },
       "ops": {
         "has_any": "hat eines von",
@@ -1987,7 +1988,36 @@
       "shopProductOne": "ein Produkt",
       "shopCategoryOne": "eine Kategorie",
       "olderProduct": "Anderes Produkt",
-      "olderCategory": "Andere Kategorie"
+      "olderCategory": "Andere Kategorie",
+      "rfm": {
+        "title": "Beste Kunden",
+        "updated": "Aktualisiert am {date}",
+        "fixedMode": "Weniger als 50 Käufer: feste Schwellenwerte",
+        "notYet": "Die Gruppen werden über Nacht berechnet",
+        "sendable": "{count, number} können Marketing erhalten",
+        "overlapNote": "Auch in anderen Gruppen mitgezählt",
+        "createSegment": "Segment erstellen",
+        "groups": {
+          "champions": "Champions",
+          "loyal": "Treue Kunden",
+          "new": "Neue Kunden",
+          "promising": "Vielversprechend",
+          "at_risk": "Gefährdet",
+          "cant_lose": "Nicht verlieren",
+          "lost": "Verloren",
+          "big_spenders": "Großkäufer"
+        },
+        "ideas": {
+          "champions": "Sie kaufen oft und haben kürzlich gekauft. Bedanken Sie sich und zeigen Sie ihnen Neuheiten zuerst.",
+          "loyal": "Sie kommen regelmäßig wieder. Bieten Sie eine Belohnung an oder bitten Sie um eine Bewertung.",
+          "new": "Sie haben gerade zum ersten Mal bestellt. Heißen Sie sie willkommen und schlagen Sie Passendes vor.",
+          "promising": "Sie haben vor Kurzem gekauft. Ein kleines Angebot kann die nächste Bestellung bringen.",
+          "at_risk": "Sie haben mehrmals gekauft, sind aber still geworden. Erinnern Sie sie an das, was ihnen gefiel.",
+          "cant_lose": "Sie haben sehr oft gekauft und dann aufgehört. Schreiben Sie ihnen persönlich mit einem starken Angebot.",
+          "lost": "Sie haben vor langer Zeit einmal gekauft. Versuchen Sie ein Rückkehrangebot und lassen Sie sie dann in Ruhe.",
+          "big_spenders": "Sie geben am meisten aus. Bieten Sie Vorabzugang oder ein Premiumsortiment statt eines Rabatts."
+        }
+      }
     },
     "identity": {
       "title": "Kanalidentitäten",
