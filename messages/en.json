@@ -11607,7 +11607,11 @@
         "provider_rejected": "WhatsApp rejected the message.",
         "outcome_unknown": "We could not confirm whether the message was sent. Check the chat before sending again.",
         "store_disconnected": "The store was disconnected, so the message was not sent.",
-        "customer_redacted": "The customer asked the store to erase their data, so the message was not sent."
+        "customer_redacted": "The customer asked the store to erase their data, so the message was not sent.",
+        "cart_emptied": "The customer emptied the cart, so no reminder was sent.",
+        "newer_cart": "The customer started a newer cart, so this reminder was not sent.",
+        "cart_limit": "This customer already had several carts today, so no reminder was sent for this one.",
+        "disabled": "This feature is turned off, so the message was not sent."
       }
     },
     "orders": {
@@ -14758,7 +14762,14 @@
         "store_limit": "You have reached the limit of connected stores."
       },
       "ordersSaved": "New orders from this store appear on the Orders page. They are read-only there.",
-      "ordersLink": "View orders"
+      "ordersLink": "View orders",
+      "pluginTitle": "WordPress plugin",
+      "pluginDesc": "The plugin sets up the order webhooks, adds a WhatsApp box to the checkout and tells Bodhinox when a cart is left behind.",
+      "pluginDownload": "Download plugin",
+      "pluginStep1": "In WordPress, open Plugins → Add New → Upload Plugin, choose the file and activate it.",
+      "pluginStep2": "Open WooCommerce → Bodhinox Connect and paste this store's delivery URL and secret. If you added the webhooks by hand, delete them.",
+      "pluginStep3": "Press Test connection.",
+      "cartNote": "Only shoppers who tick the WhatsApp box get a cart reminder. An order, an emptied cart or an unticked box stops it. Set it up below under Checkout abandoned."
     },
     "commerceRules": {
       "loadFailed": "Could not load the order messages",
@@ -14794,7 +14805,9 @@
         "item_count": "Number of items",
         "payment_method": "Payment method",
         "payment_url": "Payment link",
-        "store_url": "Store URL"
+        "store_url": "Store URL",
+        "checkout_url": "Checkout link",
+        "first_item": "First product"
       },
       "errors": {
         "source_invalid": "Unknown store type.",
@@ -14803,7 +14816,8 @@
         "language_invalid": "The template language is not valid.",
         "number_invalid": "Choose one of your WhatsApp numbers.",
         "delay_invalid": "The delay must be between 0 and 10080 minutes (7 days).",
-        "variables_invalid": "Map each variable to an order field."
+        "variables_invalid": "Map each variable to an order field.",
+        "delay_too_short": "Wait at least 15 minutes, so shoppers still checking out are not messaged."
       },
       "on": "On",
       "off": "Off",
@@ -14845,6 +14859,33 @@
         "no_refresh_token": "Google did not grant lasting access. Remove the app in your Google account and connect again.",
         "no_email": "Google did not share a verified email for this account.",
         "provider_unreachable": "Google could not be reached. Try again shortly."
+      }
+    },
+    "commerceFollowups": {
+      "title": "More reminders for abandoned checkouts",
+      "description": "Up to two more reminders after the first. An order, an opt-out or a team member taking over the chat stops them.",
+      "step": "Reminder {number}",
+      "add": "Add a reminder",
+      "none": "No more reminders",
+      "remove": "Remove",
+      "template": "Template",
+      "chooseTemplate": "Choose a template",
+      "delayHours": "Hours after the reminder before it (1 to 168)",
+      "afterPrevious": "{hours, plural, one {# hour after the one before} other {# hours after the one before}}",
+      "variables": "Template variables",
+      "noValue": "No value (shows -)",
+      "save": "Save",
+      "saved": "Reminders saved",
+      "saveFailed": "Could not save the reminders",
+      "loadFailed": "Could not load the reminders",
+      "needsRule": "Set up the Checkout abandoned message first.",
+      "errors": {
+        "steps_invalid": "You can add up to two more reminders.",
+        "template_invalid": "Choose an approved template.",
+        "language_invalid": "The template language is not valid.",
+        "delay_invalid": "The wait must be between 1 and 168 hours.",
+        "variables_invalid": "Map each variable to a field.",
+        "rule_missing": "Set up the Checkout abandoned message first."
       }
     }
   },

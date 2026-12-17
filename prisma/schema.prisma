@@ -1532,6 +1532,7 @@ model commerce_event_rules {
   variable_map Json @default("{}") @db.JsonB
   created_at DateTime @db.Timestamptz(6) @default(now())
   updated_at DateTime @db.Timestamptz(6) @default(now())
+  followups Json? @db.JsonB
   @@unique([account_id, source, event])
   @@unique([account_id, id])
 }
@@ -1557,6 +1558,19 @@ model commerce_events {
   @@unique([account_id, dedupe_key])
   @@unique([account_id, id])
   @@index([account_id, created_at(sort: Desc)], map: "commerce_events_account_created_idx")
+}
+
+model commerce_event_followups {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  event_id String @db.Uuid
+  step Int @db.SmallInt
+  status String @default("scheduled")
+  reason String?
+  scheduled_for DateTime @db.Timestamptz(6)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  settled_at DateTime? @db.Timestamptz(6)
+  @@id([account_id, event_id, step])
 }
 
 model shopify_stores {

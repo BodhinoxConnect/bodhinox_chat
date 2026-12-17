@@ -11607,7 +11607,11 @@
         "provider_rejected": "WhatsApp rechazó el mensaje.",
         "outcome_unknown": "No pudimos confirmar si el mensaje se envió. Revisa el chat antes de volver a enviarlo.",
         "store_disconnected": "La tienda se desconectó, así que el mensaje no se envió.",
-        "customer_redacted": "El cliente pidió a la tienda borrar sus datos, así que el mensaje no se envió."
+        "customer_redacted": "El cliente pidió a la tienda borrar sus datos, así que el mensaje no se envió.",
+        "cart_emptied": "El cliente vació el carrito, así que no se envió ningún recordatorio.",
+        "newer_cart": "El cliente empezó un carrito más nuevo, así que no se envió este recordatorio.",
+        "cart_limit": "Este cliente ya tuvo varios carritos hoy, así que no se envió ningún recordatorio para este.",
+        "disabled": "Esta función está desactivada, así que no se envió el mensaje."
       }
     },
     "orders": {
@@ -14758,7 +14762,14 @@
         "store_limit": "Has alcanzado el límite de tiendas conectadas."
       },
       "ordersSaved": "Los pedidos nuevos de esta tienda aparecen en la página Pedidos. Allí son de solo lectura.",
-      "ordersLink": "Ver pedidos"
+      "ordersLink": "Ver pedidos",
+      "pluginTitle": "Plugin de WordPress",
+      "pluginDesc": "El plugin configura los webhooks de pedidos, añade una casilla de WhatsApp en la página de pago y avisa a Bodhinox cuando se abandona un carrito.",
+      "pluginDownload": "Descargar plugin",
+      "pluginStep1": "En WordPress, abre Plugins → Añadir nuevo → Subir plugin, elige el archivo y actívalo.",
+      "pluginStep2": "Abre WooCommerce → Bodhinox Connect y pega la URL de entrega y el secreto de esta tienda. Si añadiste los webhooks a mano, elimínalos.",
+      "pluginStep3": "Pulsa Test connection.",
+      "cartNote": "Solo reciben un recordatorio los compradores que marcan la casilla de WhatsApp. Un pedido, un carrito vaciado o desmarcar la casilla lo detiene. Configúralo abajo, en Compra abandonada."
     },
     "commerceRules": {
       "loadFailed": "No se pudieron cargar los mensajes de pedidos",
@@ -14794,7 +14805,9 @@
         "item_count": "Número de artículos",
         "payment_method": "Método de pago",
         "payment_url": "Enlace de pago",
-        "store_url": "URL de la tienda"
+        "store_url": "URL de la tienda",
+        "checkout_url": "Enlace de pago del carrito",
+        "first_item": "Primer producto"
       },
       "errors": {
         "source_invalid": "Tipo de tienda desconocido.",
@@ -14803,7 +14816,8 @@
         "language_invalid": "El idioma de la plantilla no es válido.",
         "number_invalid": "Elige uno de tus números de WhatsApp.",
         "delay_invalid": "El retraso debe estar entre 0 y 10080 minutos (7 días).",
-        "variables_invalid": "Asigna cada variable a un campo del pedido."
+        "variables_invalid": "Asigna cada variable a un campo del pedido.",
+        "delay_too_short": "Espera al menos 15 minutos para no escribir a quien todavía está pagando."
       },
       "on": "Activado",
       "off": "Desactivado",
@@ -14845,6 +14859,33 @@
         "no_refresh_token": "Google no concedió acceso permanente. Quita la app en tu cuenta de Google y vuelve a conectar.",
         "no_email": "Google no compartió un correo verificado para esta cuenta.",
         "provider_unreachable": "No se pudo contactar con Google. Inténtalo en un momento."
+      }
+    },
+    "commerceFollowups": {
+      "title": "Más recordatorios de compras abandonadas",
+      "description": "Hasta dos recordatorios más después del primero. Un pedido, una baja o que alguien del equipo atienda el chat los detiene.",
+      "step": "Recordatorio {number}",
+      "add": "Añadir un recordatorio",
+      "none": "No hay más recordatorios",
+      "remove": "Quitar",
+      "template": "Plantilla",
+      "chooseTemplate": "Elige una plantilla",
+      "delayHours": "Horas después del recordatorio anterior (1 a 168)",
+      "afterPrevious": "{hours, plural, one {# hora después del anterior} other {# horas después del anterior}}",
+      "variables": "Variables de la plantilla",
+      "noValue": "Sin valor (muestra -)",
+      "save": "Guardar",
+      "saved": "Recordatorios guardados",
+      "saveFailed": "No se pudieron guardar los recordatorios",
+      "loadFailed": "No se pudieron cargar los recordatorios",
+      "needsRule": "Configura primero el mensaje de Compra abandonada.",
+      "errors": {
+        "steps_invalid": "Puedes añadir hasta dos recordatorios más.",
+        "template_invalid": "Elige una plantilla aprobada.",
+        "language_invalid": "El idioma de la plantilla no es válido.",
+        "delay_invalid": "La espera debe ser de entre 1 y 168 horas.",
+        "variables_invalid": "Asigna un campo a cada variable.",
+        "rule_missing": "Configura primero el mensaje de Compra abandonada."
       }
     }
   },

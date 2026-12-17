@@ -11607,7 +11607,11 @@
         "provider_rejected": "O WhatsApp rejeitou a mensagem.",
         "outcome_unknown": "Não conseguimos confirmar se a mensagem foi enviada. Confira a conversa antes de enviar de novo.",
         "store_disconnected": "A loja foi desconectada, então a mensagem não foi enviada.",
-        "customer_redacted": "O cliente pediu à loja para apagar seus dados, então a mensagem não foi enviada."
+        "customer_redacted": "O cliente pediu à loja para apagar seus dados, então a mensagem não foi enviada.",
+        "cart_emptied": "O cliente esvaziou o carrinho, então nenhum lembrete foi enviado.",
+        "newer_cart": "O cliente começou um carrinho mais novo, então este lembrete não foi enviado.",
+        "cart_limit": "Este cliente já teve vários carrinhos hoje, então nenhum lembrete foi enviado para este.",
+        "disabled": "Este recurso está desativado, então a mensagem não foi enviada."
       }
     },
     "orders": {
@@ -14758,7 +14762,14 @@
         "store_limit": "Você atingiu o limite de lojas conectadas."
       },
       "ordersSaved": "Os novos pedidos desta loja aparecem na página Pedidos. Lá eles são somente leitura.",
-      "ordersLink": "Ver pedidos"
+      "ordersLink": "Ver pedidos",
+      "pluginTitle": "Plugin do WordPress",
+      "pluginDesc": "O plugin configura os webhooks de pedidos, adiciona uma caixa do WhatsApp ao checkout e avisa o Bodhinox quando um carrinho é abandonado.",
+      "pluginDownload": "Baixar plugin",
+      "pluginStep1": "No WordPress, abra Plugins → Adicionar novo → Enviar plugin, escolha o arquivo e ative-o.",
+      "pluginStep2": "Abra WooCommerce → Bodhinox Connect e cole a URL de entrega e o segredo desta loja. Se você adicionou os webhooks manualmente, exclua-os.",
+      "pluginStep3": "Clique em Test connection.",
+      "cartNote": "Só recebe um lembrete quem marca a caixa do WhatsApp. Um pedido, um carrinho esvaziado ou a caixa desmarcada interrompe o envio. Configure abaixo, em Checkout abandonado."
     },
     "commerceRules": {
       "loadFailed": "Não foi possível carregar as mensagens de pedidos",
@@ -14794,7 +14805,9 @@
         "item_count": "Número de itens",
         "payment_method": "Forma de pagamento",
         "payment_url": "Link de pagamento",
-        "store_url": "URL da loja"
+        "store_url": "URL da loja",
+        "checkout_url": "Link do checkout",
+        "first_item": "Primeiro produto"
       },
       "errors": {
         "source_invalid": "Tipo de loja desconhecido.",
@@ -14803,7 +14816,8 @@
         "language_invalid": "O idioma do modelo não é válido.",
         "number_invalid": "Escolha um dos seus números de WhatsApp.",
         "delay_invalid": "O atraso deve estar entre 0 e 10080 minutos (7 dias).",
-        "variables_invalid": "Associe cada variável a um campo do pedido."
+        "variables_invalid": "Associe cada variável a um campo do pedido.",
+        "delay_too_short": "Espere pelo menos 15 minutos para não enviar a quem ainda está finalizando a compra."
       },
       "on": "Ativado",
       "off": "Desativado",
@@ -14845,6 +14859,33 @@
         "no_refresh_token": "O Google não concedeu acesso contínuo. Remova o app na sua conta Google e conecte novamente.",
         "no_email": "O Google não compartilhou um e-mail verificado desta conta.",
         "provider_unreachable": "Não foi possível falar com o Google. Tente daqui a pouco."
+      }
+    },
+    "commerceFollowups": {
+      "title": "Mais lembretes de checkout abandonado",
+      "description": "Até dois lembretes depois do primeiro. Um pedido, um cancelamento de inscrição ou alguém da equipe assumindo a conversa interrompe o envio.",
+      "step": "Lembrete {number}",
+      "add": "Adicionar lembrete",
+      "none": "Nenhum outro lembrete",
+      "remove": "Remover",
+      "template": "Modelo",
+      "chooseTemplate": "Escolha um modelo",
+      "delayHours": "Horas depois do lembrete anterior (1 a 168)",
+      "afterPrevious": "{hours, plural, one {# hora depois do anterior} other {# horas depois do anterior}}",
+      "variables": "Variáveis do modelo",
+      "noValue": "Sem valor (mostra -)",
+      "save": "Salvar",
+      "saved": "Lembretes salvos",
+      "saveFailed": "Não foi possível salvar os lembretes",
+      "loadFailed": "Não foi possível carregar os lembretes",
+      "needsRule": "Configure primeiro a mensagem de Checkout abandonado.",
+      "errors": {
+        "steps_invalid": "Você pode adicionar até dois lembretes.",
+        "template_invalid": "Escolha um modelo aprovado.",
+        "language_invalid": "O idioma do modelo não é válido.",
+        "delay_invalid": "A espera deve ser de 1 a 168 horas.",
+        "variables_invalid": "Associe cada variável a um campo.",
+        "rule_missing": "Configure primeiro a mensagem de Checkout abandonado."
       }
     }
   },

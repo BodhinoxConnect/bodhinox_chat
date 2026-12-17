@@ -127,8 +127,8 @@ export async function wooStoreExists(tx: TenantTransaction, accountId: string, i
 }
 
 /**
- * After a disconnect: skips the store's WooCommerce events still waiting to be
- * sent and, when the account has no WooCommerce store left, switches every
+ * After a disconnect: skips the store's WooCommerce events and reminders still
+ * waiting to be sent and, when the account has no WooCommerce store left, switches every
  * WooCommerce rule off so a later store does not start sending unreviewed.
  * An event whose outcome is unknown keeps its reconciliation reason.
  * Does nothing while the store still exists, so it is safe to repeat (a retried
@@ -142,6 +142,11 @@ export async function stopWooStore(tx: TenantTransaction, accountId: string, id:
     UPDATE commerce_events SET status='skipped', reason='store_disconnected'
     WHERE account_id=${accountId}::uuid AND source='woocommerce' AND status='scheduled' AND reason IS NULL
       AND dedupe_key ILIKE ${prefix}`;
+  await tx.$executeRaw`
+    UPDATE commerce_event_followups f SET status='skipped', reason='store_disconnected', settled_at=now()
+    FROM commerce_events e
+    WHERE f.account_id=${accountId}::uuid AND f.status='scheduled' AND f.reason IS NULL
+      AND e.account_id=f.account_id AND e.id=f.event_id AND e.source='woocommerce' AND e.dedupe_key ILIKE ${prefix}`;
   await tx.$executeRaw`
     UPDATE commerce_event_rules SET enabled=false
     WHERE account_id=${accountId}::uuid AND source='woocommerce' AND enabled
