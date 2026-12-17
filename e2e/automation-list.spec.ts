@@ -5,8 +5,9 @@ import { fixtures, login } from './fixtures';
 // Rules tabs; a Live switch that refuses an automation with problems, and Rename
 // from the row menu.
 
-test('a blank rule lists under Rules, renames from its menu, and a flow with problems will not go live', async ({ page }) => {
-  const runId = fixtures().runId;
+test('a blank rule lists under Rules, renames from its menu, and a flow with problems will not go live', async ({ page }, testInfo) => {
+  // Unique per attempt: a failed attempt leaves its rule behind, and a retry must not count it.
+  const runId = `${fixtures().runId}-${testInfo.repeatEachIndex}${testInfo.retry}`;
   // An admin: publishing a flow needs 'flows.publish', which a workspace may withhold from agents.
   await login(page, fixtures().users.admin);
   await page.goto('/automation?channel=whatsapp');

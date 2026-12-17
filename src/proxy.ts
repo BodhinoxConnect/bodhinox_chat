@@ -14,6 +14,7 @@ import { incomingHooksEnabled } from '@/lib/integrations/incoming-hooks/config';
 import { chatSourceTrackingEnabled, CLICK_BURST_PER_IP, UNCOUNTED_HEADER } from '@/lib/chat-links/config';
 import { DENY, frameGuard } from '@/lib/webchat/frame-headers';
 import { isStaging } from '@/lib/runtime/app-env';
+import { AUTOMATION_RULES_PATH, AUTOMATION_SEQUENCES_PATH } from '@/components/layout/sections';
 
 /** Public shop page views per client IP per minute (in memory, best effort). */
 const STORE_PAGE_BURST = { limit: 240, windowMs: 60_000 };
@@ -51,6 +52,16 @@ const protectedPaths = [
   // the link only among the signed-in user's own memberships.
   '/w',
 ];
+/** An old /automation?kind=rule|sequence link opens that list's own tab, with its channel kept. */
+function automationKindTarget(url: URL): string | null {
+  if (url.pathname !== '/automation') return null;
+  const kind = url.searchParams.get('kind');
+  const path = kind === 'rule' ? AUTOMATION_RULES_PATH : kind === 'sequence' ? AUTOMATION_SEQUENCES_PATH : null;
+  if (!path) return null;
+  const channel = url.searchParams.get('channel');
+  return channel === 'whatsapp' || channel === 'instagram' ? `${path}?channel=${channel}` : path;
+}
+
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const response = NextResponse.next();
@@ -183,6 +194,10 @@ export async function proxy(request: NextRequest) {
       target.searchParams.set('next', pathname);
       return NextResponse.redirect(target);
     }
+    // Answered here, not by redirect() in the page: the dashboard shell renders only its spinner on the server, so a
+    // page's redirect waits in the browser for the whole app to start, and a slow device sits on the old URL.
+    const moved = automationKindTarget(request.nextUrl);
+    if (moved) return NextResponse.redirect(new URL(moved, request.nextUrl));
     return response;
   } catch (error) {
     if (error instanceof AuthError)
