@@ -1,17 +1,31 @@
 import {
   createCipheriv,
   createDecipheriv,
+  createHmac,
   randomBytes,
+  randomInt,
   randomUUID,
+  timingSafeEqual,
 } from 'node:crypto';
 import { generateSecret, generateURI, verify } from 'otplib';
 import { getAuthPrisma } from '@/lib/db/prisma';
 import { hashToken } from './csrf';
+import { sendAuthEmail } from './email';
+import { mfaCodeEmail } from './email-content';
 import { AuthError } from './errors';
-import type { AuthTransaction } from './service';
+import {
+  EMAIL_CODE_MAX_ATTEMPTS,
+  EMAIL_CODE_RESEND_GAP_MS,
+  EMAIL_CODE_TTL_MS,
+  emailCodesAvailable,
+  mfaTeamEnforcementEnabled,
+} from './mfa-config';
+import { mfaPolicyFor, verifiedMethod, type MfaMethod } from './mfa-policy';
+import { enforceAuthRateLimit, type AuthTransaction } from './service';
 import type { AuthContext } from './session';
 import { forgetCachedSessions } from './session-cache';
 import { verifyPassword } from './password';
+import { userEmailLocale } from './user-email-locale';
 
 function key(): Buffer {
   const configured = process.env.AUTH_MFA_ENCRYPTION_KEY;
@@ -46,27 +60,55 @@ export function decryptMfaSecret(value: string): string {
 }
 type Factor = {
   id: string;
+  user_id: string;
   secret_encrypted: string;
   verified_at: Date | null;
   last_used_step: bigint | null;
   recovery_hashes: string[];
+  /** v1.4-q: an email factor has an empty secret; its codes are in auth_mfa_challenges. */
+  kind: MfaMethod;
+  pending_secret_encrypted: string | null;
 };
+/** The second step is missing. For an email factor, `sent` says whether a code is on its way. */
+export class MfaRequiredError extends AuthError {
+  sent?: boolean;
+  constructor(
+    readonly userId: string,
+    readonly method: MfaMethod
+  ) {
+    super('Enter your authenticator or recovery code', 401, 'mfa_required');
+  }
+}
+const invalidCode = () =>
+  new AuthError(
+    'Invalid or already used authentication code',
+    401,
+    'mfa_invalid'
+  );
+/** The time step of a right code, null for a wrong or already used one. */
+async function totpStep(
+  encrypted: string,
+  code: string,
+  lastStep: bigint | null
+): Promise<bigint | null> {
+  const result = await verify({
+    secret: decryptMfaSecret(encrypted),
+    token: code,
+    epochTolerance: [30, 0],
+    ...(lastStep === null ? {} : { afterTimeStep: Number(lastStep) }),
+  });
+  return result.valid && 'timeStep' in result ? BigInt(result.timeStep!) : null;
+}
 async function consumeCode(
   tx: AuthTransaction,
   factor: Factor,
   code: string
 ): Promise<void> {
   if (/^\d{6}$/.test(code)) {
-    const result = await verify({
-      secret: decryptMfaSecret(factor.secret_encrypted),
-      token: code,
-      epochTolerance: [30, 0],
-      ...(factor.last_used_step === null
-        ? {}
-        : { afterTimeStep: Number(factor.last_used_step) }),
-    });
-    if (result.valid && 'timeStep' in result) {
-      await tx.$executeRaw`UPDATE auth_mfa_factors SET last_used_step=${BigInt(result.timeStep!)} WHERE id=${factor.id}::uuid`;
+    if (factor.kind === 'email') return consumeEmailCode(tx, factor.user_id, code);
+    const step = await totpStep(factor.secret_encrypted, code, factor.last_used_step);
+    if (step !== null) {
+      await tx.$executeRaw`UPDATE auth_mfa_factors SET last_used_step=${step} WHERE id=${factor.id}::uuid`;
       return;
     }
   } else if (
@@ -77,27 +119,118 @@ async function consumeCode(
     await tx.$executeRaw`UPDATE auth_mfa_factors SET recovery_hashes=array_remove(recovery_hashes,${hashToken(code.trim().toUpperCase())}) WHERE id=${factor.id}::uuid`;
     return;
   }
-  throw new AuthError(
-    'Invalid or already used authentication code',
-    401,
-    'mfa_invalid'
-  );
+  throw invalidCode();
 }
+
+// ---------------------------------------------------------------- codes by email (v1.4-q)
+const emailCodeHash = (challengeId: string, code: string): Buffer =>
+  createHmac('sha256', key()).update(`${challengeId}:${code}`).digest();
+/**
+ * The try is counted on its own connection, so it stands when the caller's transaction rolls back; the code is
+ * used up with the caller's transaction, so a sign-in refused for another reason does not cost it. The caller
+ * holds the factor row, so two requests cannot use one code.
+ */
+async function consumeEmailCode(
+  tx: AuthTransaction,
+  userId: string,
+  code: string
+): Promise<void> {
+  const [challenge] = await getAuthPrisma().$queryRaw<
+    { id: string; code_hash: string }[]
+  >`UPDATE auth_mfa_challenges SET attempts=attempts+1 WHERE attempts<${EMAIL_CODE_MAX_ATTEMPTS} AND id=(
+      SELECT id FROM auth_mfa_challenges WHERE user_id=${userId}::uuid AND channel='email' AND consumed_at IS NULL AND expires_at>NOW()
+      ORDER BY created_at DESC LIMIT 1)
+    RETURNING id,code_hash`;
+  if (
+    !challenge ||
+    !timingSafeEqual(emailCodeHash(challenge.id, code), Buffer.from(challenge.code_hash, 'hex'))
+  )
+    throw invalidCode();
+  const used = await tx.$executeRaw`UPDATE auth_mfa_challenges SET consumed_at=NOW() WHERE id=${challenge.id}::uuid AND consumed_at IS NULL`;
+  if (!used) throw invalidCode();
+}
+/** A code that still works and went out under a minute ago: no new email then. */
+async function hasFreshCode(db: Pick<AuthTransaction, '$queryRaw'>, userId: string): Promise<boolean> {
+  const rows = await db.$queryRaw<{ id: string }[]>`
+    SELECT id FROM auth_mfa_challenges WHERE user_id=${userId}::uuid AND channel='email' AND consumed_at IS NULL
+      AND attempts<${EMAIL_CODE_MAX_ATTEMPTS} AND created_at>${new Date(Date.now() - EMAIL_CODE_RESEND_GAP_MS)}`;
+  return !!rows[0];
+}
+/**
+ * Emails a new code to someone whose second step is email, or who is setting that up. Call it outside any
+ * transaction, and only after the first step was proven. True when a code went out, now or under a minute ago.
+ * Nothing is sent again by itself: asking for another code is the person's own action.
+ */
+export async function startEmailChallenge(userId: string, accountId?: string): Promise<boolean> {
+  if (!emailCodesAvailable()) return false;
+  const id = randomUUID(),
+    code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+  let created = false;
+  try {
+    if (await hasFreshCode(getAuthPrisma(), userId)) return true;
+    await enforceAuthRateLimit('mfa-email-send', userId, 5, 900);
+    const email = await getAuthPrisma().$transaction(async (tx) => {
+      const [user] = await tx.$queryRaw<{ email: string }[]>`
+        SELECT u.email FROM auth_users u JOIN auth_mfa_factors f ON f.user_id=u.id AND f.kind='email'
+        WHERE u.id=${userId}::uuid AND u.disabled_at IS NULL FOR UPDATE OF u`;
+      if (!user) return null;
+      // Another request was first: its code is the one that works.
+      if (await hasFreshCode(tx, userId)) return undefined;
+      await tx.$executeRaw`UPDATE auth_mfa_challenges SET consumed_at=NOW() WHERE user_id=${userId}::uuid AND channel='email' AND consumed_at IS NULL`;
+      await tx.$executeRaw`INSERT INTO auth_mfa_challenges(id,user_id,channel,code_hash,expires_at)
+        VALUES(${id}::uuid,${userId}::uuid,'email',${emailCodeHash(id, code).toString('hex')},${new Date(Date.now() + EMAIL_CODE_TTL_MS)})`;
+      return user.email;
+    });
+    if (!email) return email === undefined;
+    created = true;
+    await sendAuthEmail({
+      from: process.env.AUTH_EMAIL_FROM,
+      to: email,
+      ...mfaCodeEmail(code, await userEmailLocale(userId, accountId)),
+    });
+    return true;
+  } catch (error) {
+    // A limit or a failed send is expected here. Names only, never the code or the address.
+    console.error(
+      '[auth] sign-in code not sent',
+      error instanceof AuthError ? error.code : error instanceof Error ? error.name : 'unknown'
+    );
+    if (created)
+      await getAuthPrisma()
+        .$executeRaw`UPDATE auth_mfa_challenges SET consumed_at=NOW() WHERE id=${id}::uuid AND consumed_at IS NULL`.catch(() => undefined);
+    return false;
+  }
+}
+/** Emails the code a refused step is waiting for, and says so on the error. */
+export async function sendCodeForError(error: unknown, accountId?: string): Promise<void> {
+  if (error instanceof MfaRequiredError && error.method === 'email')
+    error.sent = await startEmailChallenge(error.userId, accountId);
+}
+/** "Email me a code" for a signed-in person, also while they set email codes up. */
+export async function sendEmailCodeForSession(context: AuthContext): Promise<boolean> {
+  const rows = await getAuthPrisma().$queryRaw<{ id: string }[]>`
+    SELECT id FROM auth_mfa_factors WHERE user_id=${context.userId}::uuid AND kind='email'
+      AND (verified_at IS NOT NULL OR created_at>NOW()-INTERVAL '10 minutes')`;
+  if (!rows[0])
+    throw mfaTeamEnforcementEnabled()
+      ? new AuthError('Codes by email are not set up', 400, 'mfa_email_not_enabled')
+      : new AuthError('Not found', 404, 'not_found');
+  return startEmailChallenge(context.userId, context.accountId);
+}
+
 export async function checkMfa(
   tx: AuthTransaction,
   userId: string,
-  code?: string
+  code?: string,
+  /** emailProven: the caller just proved the mailbox (a reset link), which is all an emailed code would prove. */
+  options: { emailProven?: boolean } = {}
 ): Promise<boolean> {
   const factors = await tx.$queryRaw<
     Factor[]
   >`SELECT * FROM auth_mfa_factors WHERE user_id=${userId}::uuid AND verified_at IS NOT NULL FOR UPDATE`;
   if (!factors[0]) return false;
-  if (!code)
-    throw new AuthError(
-      'Enter your authenticator or recovery code',
-      401,
-      'mfa_required'
-    );
+  if (!code && options.emailProven && factors[0].kind === 'email') return true;
+  if (!code) throw new MfaRequiredError(userId, factors[0].kind);
   await consumeCode(tx, factors[0], code);
   return true;
 }
@@ -162,15 +295,47 @@ export async function enrollMfa(
     const factors = await tx.$queryRaw<
       Factor[]
     >`SELECT * FROM auth_mfa_factors WHERE user_id=${context.userId}::uuid FOR UPDATE`;
+    if (factors[0]?.verified_at && factors[0].kind === 'email') {
+      // Codes by email keep working until the authenticator is confirmed.
+      await tx.$executeRaw`UPDATE auth_mfa_factors SET pending_secret_encrypted=${encrypted},pending_created_at=NOW() WHERE id=${factors[0].id}::uuid`;
+      return;
+    }
     if (factors[0]?.verified_at)
       throw new AuthError('MFA is already enabled', 409);
     await tx.$executeRaw`INSERT INTO auth_mfa_factors(id,user_id,secret_encrypted,recovery_hashes)
       VALUES(${randomUUID()}::uuid,${context.userId}::uuid,${encrypted},ARRAY[]::text[])
-      ON CONFLICT(user_id) DO UPDATE SET secret_encrypted=EXCLUDED.secret_encrypted,last_used_step=NULL,created_at=NOW()`;
+      ON CONFLICT(user_id) DO UPDATE SET kind='totp',secret_encrypted=EXCLUDED.secret_encrypted,last_used_step=NULL,created_at=NOW()`;
   });
   return {
     secret,
     uri: generateURI({ issuer: 'Bodhinox', label: context.user.email, secret }),
+  };
+}
+/** v1.4-q: codes by email instead of an authenticator. Sends the first code, which verifyMfaEnrollment confirms. */
+export async function enrollEmailMfa(
+  context: AuthContext,
+  password: string | undefined
+): Promise<{ method: 'email'; sent: boolean }> {
+  if (!mfaTeamEnforcementEnabled())
+    throw new AuthError('Not found', 404, 'not_found');
+  if (!emailCodesAvailable())
+    throw new AuthError('Outgoing email is not set up', 503, 'email_unavailable');
+  await getAuthPrisma().$transaction(async (tx) => {
+    await confirmIdentity(tx, context, password);
+    if (!(await mfaPolicyFor(tx, context.userId, context.accountId)).allowEmail)
+      throw new AuthError('This workspace accepts an authenticator app only', 403, 'mfa_email_not_allowed');
+    const factors = await tx.$queryRaw<
+      Factor[]
+    >`SELECT * FROM auth_mfa_factors WHERE user_id=${context.userId}::uuid FOR UPDATE`;
+    if (factors[0]?.verified_at)
+      throw new AuthError('MFA is already enabled', 409);
+    await tx.$executeRaw`INSERT INTO auth_mfa_factors(id,user_id,kind,secret_encrypted,recovery_hashes)
+      VALUES(${randomUUID()}::uuid,${context.userId}::uuid,'email','',ARRAY[]::text[])
+      ON CONFLICT(user_id) DO UPDATE SET kind='email',secret_encrypted='',last_used_step=NULL,created_at=NOW()`;
+  });
+  return {
+    method: 'email',
+    sent: await startEmailChallenge(context.userId, context.accountId),
   };
 }
 function recoveryCodes(): string[] {
@@ -187,14 +352,24 @@ export async function verifyMfaEnrollment(
     await tx.$queryRaw`SELECT id FROM auth_users WHERE id=${context.userId}::uuid FOR UPDATE`;
     const rows = await tx.$queryRaw<
       Factor[]
-    >`SELECT * FROM auth_mfa_factors WHERE user_id=${context.userId}::uuid AND created_at>NOW()-INTERVAL '10 minutes' FOR UPDATE`;
-    if (!rows[0] || rows[0].verified_at)
+    >`SELECT * FROM auth_mfa_factors WHERE user_id=${context.userId}::uuid
+      AND CASE WHEN verified_at IS NULL THEN created_at ELSE pending_created_at END>NOW()-INTERVAL '10 minutes' FOR UPDATE`;
+    const factor = rows[0];
+    const pending = factor?.verified_at ? factor.pending_secret_encrypted : null;
+    if (!factor || (factor.verified_at && !pending))
       throw new AuthError('Start MFA enrollment first', 400);
-    await consumeCode(tx, rows[0], code);
-    await tx.$executeRaw`UPDATE auth_mfa_factors SET verified_at=NOW(),recovery_hashes=${codes.map(hashToken)}::text[] WHERE id=${rows[0].id}::uuid`;
+    if (pending) {
+      // From codes by email to an authenticator in place: there is no moment without a second step.
+      const step = await totpStep(pending, code, null);
+      if (step === null) throw invalidCode();
+      await tx.$executeRaw`UPDATE auth_mfa_factors SET kind='totp',secret_encrypted=pending_secret_encrypted,last_used_step=${step},
+        pending_secret_encrypted=NULL,pending_created_at=NULL WHERE id=${factor.id}::uuid`;
+    } else await consumeCode(tx, factor, code);
+    await tx.$executeRaw`UPDATE auth_mfa_factors SET verified_at=NOW(),recovery_hashes=${codes.map(hashToken)}::text[] WHERE id=${factor.id}::uuid`;
     await tx.$executeRaw`UPDATE auth_sessions SET revoked_at=COALESCE(revoked_at,NOW()) WHERE user_id=${context.userId}::uuid AND id<>${context.sessionId}::uuid`;
     forgetCachedSessions({ userId: context.userId });
-    await tx.$executeRaw`UPDATE auth_sessions SET mfa_verified_at=NOW() WHERE id=${context.sessionId}::uuid AND revoked_at IS NULL`;
+    const { enrollmentOnly } = await mfaPolicyFor(tx, context.userId, context.accountId);
+    await tx.$executeRaw`UPDATE auth_sessions SET mfa_verified_at=NOW(),enrollment_only=${enrollmentOnly} WHERE id=${context.sessionId}::uuid AND revoked_at IS NULL`;
   });
   return codes;
 }
@@ -212,11 +387,38 @@ export async function disableMfa(
     forgetCachedSessions({ userId: context.userId });
   });
 }
-export async function getMfaStatus(context: AuthContext): Promise<boolean> {
-  const rows = await getAuthPrisma().$queryRaw<
-    { id: string }[]
-  >`SELECT id FROM auth_mfa_factors WHERE user_id=${context.userId}::uuid AND verified_at IS NOT NULL`;
-  return !!rows[0];
+export interface MfaInfo {
+  enabled: boolean;
+  /** Both left out while MFA_TEAM_ENFORCEMENT_ENABLED is off, except `method` for someone who already uses email codes. */
+  method?: MfaMethod | null;
+  policy?: {
+    required: boolean;
+    /** This session may only set up two-step login. */
+    enforced: boolean;
+    satisfied: boolean;
+    dueAt: string | null;
+    allowEmail: boolean;
+    emailAvailable: boolean;
+  };
+}
+export async function getMfaInfo(context: AuthContext): Promise<MfaInfo> {
+  const method = await verifiedMethod(context.userId);
+  const enabled = method !== null;
+  if (!mfaTeamEnforcementEnabled())
+    return method === 'email' ? { enabled, method } : { enabled };
+  const policy = await mfaPolicyFor(getAuthPrisma(), context.userId, context.accountId);
+  return {
+    enabled,
+    method,
+    policy: {
+      required: policy.required,
+      enforced: context.enrollmentOnly === true,
+      satisfied: policy.satisfied,
+      dueAt: policy.dueAt?.toISOString() ?? null,
+      allowEmail: policy.allowEmail,
+      emailAvailable: emailCodesAvailable(),
+    },
+  };
 }
 /**
  * MFA step-up (Phase 14): proves the authenticator (TOTP, replay-protected through last_used_step)

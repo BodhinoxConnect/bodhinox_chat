@@ -61,6 +61,8 @@ function LoginPageInner() {
   // The code field appears only once the server says this account has two-step sign-in.
   const [mfaCode, setMfaCode] = useState('');
   const [needsMfa, setNeedsMfa] = useState(false);
+  // v1.4-q: the second step is a code by email; whether one is on its way.
+  const [emailCode, setEmailCode] = useState<'sent' | 'notSent' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [unverified, setUnverified] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -68,6 +70,9 @@ function LoginPageInner() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    await signIn(mfaCode);
+  };
+  const signIn = async (code: string) => {
     setError(null);
     setUnverified(false);
     setLoading(true);
@@ -75,13 +80,15 @@ function LoginPageInner() {
     const { error, data } = await db.auth.signInWithPassword({
       email,
       password,
-      mfaCode: mfaCode || undefined,
+      mfaCode: code || undefined,
     });
 
     if (error) {
       // First attempt without a code: reveal the field instead of showing an error.
-      const askForCode = error.code === 'mfa_required' && !needsMfa;
+      const byEmail = error.code === 'mfa_required' && error.method === 'email';
+      const askForCode = error.code === 'mfa_required' && (byEmail || !needsMfa);
       if (error.code === 'mfa_required') setNeedsMfa(true);
+      if (byEmail) setEmailCode(error.sent ? 'sent' : 'notSent');
       setError(askForCode ? null : error.code === 'device_approval_required' ? t('deviceApprovalRequired') : error.message);
       setUnverified(error.code === 'email_unverified');
       setLoading(false);
@@ -190,6 +197,26 @@ function LoginPageInner() {
                   required
                   className="border-border bg-muted text-foreground focus-visible:border-primary focus-visible:ring-primary/20"
                 />
+                {emailCode && (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p role="status" className="text-muted-foreground text-sm">
+                      {t(emailCode === 'sent' ? 'emailCodeSent' : 'emailCodeNotSent')}
+                    </p>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={loading}
+                      onClick={() => {
+                        // The password alone asks for a new code.
+                        setMfaCode('');
+                        void signIn('');
+                      }}
+                    >
+                      {t('sendNewCode')}
+                    </Button>
+                  </div>
+                )}
               </div>
             )}
             <Button

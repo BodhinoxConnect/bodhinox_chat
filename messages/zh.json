@@ -47,7 +47,10 @@
       }
     },
     "continueTo": "登录以继续前往 <b>{slug}</b>",
-    "deviceApprovalRequired": "此工作区需要批准新设备。请打开我们发送到您邮箱的链接，然后在此重新登录。链接 10 分钟内有效。"
+    "deviceApprovalRequired": "此工作区需要批准新设备。请打开我们发送到您邮箱的链接，然后在此重新登录。链接 10 分钟内有效。",
+    "emailCodeSent": "我们已将六位代码发送到您的邮箱，10 分钟内有效。您也可以使用恢复代码。",
+    "emailCodeNotSent": "无法向您发送代码。请等待一分钟后发送新代码，或使用恢复代码。",
+    "sendNewCode": "发送新代码"
   },
   "Sidebar": {
     "availability": {
@@ -2675,6 +2678,39 @@
         "revokeFailed": "无法退出该会话。请重试。",
         "signOut": "退出登录",
         "signOutNamed": "让 {name} 退出登录"
+      },
+      "manageTwoStep": "管理两步验证和恢复代码",
+      "teamTwoStep": {
+        "title": "团队两步登录",
+        "require": "要求所有人使用两步登录",
+        "description": "所有人登录时都需要第二步：身份验证器应用或邮件验证码。有 7 天时间完成设置。之后，在完成设置之前只能打开设置页面。",
+        "readOnly": "只有所有者可以更改此设置。",
+        "graceUntil": "所有人须在 {date} 之前完成设置。",
+        "inForceSince": "自 {date} 起生效。",
+        "appOnly": "仅限身份验证器应用",
+        "appOnlyHint": "邮件验证码不算在内。开启后，所有人将重新获得 7 天时间。",
+        "enrolFirst": "请先用此规则认可的方式为自己设置两步登录。",
+        "setUp": "去设置",
+        "codeLabel": "您的身份验证器、邮件或恢复代码",
+        "confirm": "确认",
+        "cancel": "取消",
+        "codeInvalid": "该代码有误或已被使用。",
+        "tooMany": "尝试次数过多。请等待几分钟后重试。",
+        "saved": "已保存。",
+        "failed": "无法保存。请重试。",
+        "methodApp": "身份验证器应用",
+        "methodEmail": "邮件验证码",
+        "methodNone": "未设置"
+      },
+      "emailCode": {
+        "send": "通过邮件发送代码",
+        "sent": "我们已将代码发送到您的邮箱，10 分钟内有效。",
+        "failed": "无法发送代码。请等待一分钟后重试。"
+      },
+      "twoStepDue": {
+        "banner": "您的工作区要求两步登录。请在 {date} 之前完成设置，届时您将被退出登录。",
+        "setUp": "去设置",
+        "later": "稍后"
       }
     },
     "browserNotifications": {
@@ -3614,7 +3650,9 @@
     "openNamed": "打开 {name}",
     "opening": "正在打开…",
     "settings": "工作区设置",
-    "deviceApprovalRequired": "此工作区需要批准新设备。请打开我们发送到您邮箱的链接，然后重试。如果没有收到邮件，请在此设备上退出并重新登录。"
+    "deviceApprovalRequired": "此工作区需要批准新设备。请打开我们发送到您邮箱的链接，然后重试。如果没有收到邮件，请在此设备上退出并重新登录。",
+    "mfaEnrollmentRequired": "此工作区要求两步登录。请先完成设置，然后再切换。",
+    "setUpTwoStep": "去设置"
   },
   "WorkspaceLink": {
     "checking": "正在打开您的工作区…",
@@ -3845,6 +3883,45 @@
     "newDeviceBody": "您的 Bodhinox 账号在一台新设备上登录。\n设备: {device}\n时间: {time}\nIP 地址: {ip}\n国家/地区: {country}\n工作区: {workspace}\n如果是您本人，无需任何操作。\n如果不是，请在 24 小时内打开此链接，在所有地方退出登录并设置新密码：{blockLink}",
     "approveDeviceSubject": "批准 Bodhinox 的新设备",
     "approveDeviceBody": "有人在新设备上使用正确的密码登录了您的 Bodhinox 账号。此工作区需要您先批准该设备。\n设备: {device}\n时间: {time}\nIP 地址: {ip}\n国家/地区: {country}\n工作区: {workspace}\n如果是您本人，请在 10 分钟内批准该设备，然后重新登录：{approveLink}\n如果不是，请打开此链接，在所有地方退出登录并设置新密码：{blockLink}",
-    "unknownDetail": "未知"
+    "unknownDetail": "未知",
+    "mfaCodeSubject": "您的 Bodhinox 登录代码",
+    "mfaCodeBody": "您的 Bodhinox 登录代码是 {code}。\n该代码只能使用一次，10 分钟内有效。请勿告诉任何人，包括我们的团队。\n如果不是您本人请求的，可能有人知道您的密码，请立即更改。"
+  },
+  "MfaPage": {
+    "title": "账户安全",
+    "status": "多重身份验证：",
+    "statusLoading": "正在加载",
+    "statusOn": "已启用",
+    "statusOff": "已停用",
+    "statusEmail": "已启用（邮件验证码）",
+    "required": "您的工作区要求两步登录。请先完成设置再继续。",
+    "requiredApp": "您的工作区要求使用身份验证器应用。请切换到身份验证器应用后继续。",
+    "loadFailed": "无法加载您的安全设置",
+    "requestFailed": "请求失败",
+    "addSecret": "请将此密钥添加到身份验证器，然后输入六位代码。",
+    "secretTitle": "身份验证器设置密钥",
+    "googleHint": "您的账户使用 Google 登录，因此最近 10 分钟内的 Google 登录即可确认此设置。",
+    "googleAgain": "重新使用 Google 登录",
+    "recoveryIntro": "请将这些恢复代码保存在私密的地方。每个代码只能使用一次，且只在此处显示。",
+    "recoverySaved": "我已保存恢复代码",
+    "currentPassword": "当前密码",
+    "codeApp": "身份验证器的六位代码",
+    "codeEmail": "邮件中的六位代码",
+    "codeAppOrRecovery": "身份验证器代码或恢复代码",
+    "codeEmailOrRecovery": "邮件代码或恢复代码",
+    "setUpApp": "设置身份验证器",
+    "setUpEmail": "使用邮件验证码",
+    "emailWeaker": "邮件验证码不如身份验证器应用安全：任何能打开您邮箱的人都能看到它们。",
+    "codeSent": "我们已将六位代码发送到您的邮箱，10 分钟内有效。",
+    "codeNotSent": "无法向您发送代码。请等待一分钟，然后重新获取。",
+    "verify": "验证并启用",
+    "sendNewCode": "发送新代码",
+    "emailMeACode": "通过邮件发送代码",
+    "switchToApp": "切换到身份验证器应用",
+    "disable": "停用多重身份验证并退出所有会话",
+    "signOut": "退出登录",
+    "signOutAll": "退出所有设备",
+    "continue": "继续",
+    "backToSettings": "返回设置"
   }
 }

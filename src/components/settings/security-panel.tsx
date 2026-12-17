@@ -4,6 +4,7 @@ import { PasswordForm } from './password-form';
 import { SessionsCard } from './sessions-card';
 import { DeviceSessionsCard } from './device-sessions-card';
 import { MemberSessionsCard, NewDeviceApprovalCard } from './workspace-devices-card';
+import { TeamTwoStepCard } from './team-two-step-card';
 import { GoogleLinkCard } from './google-link-card';
 import { SettingsPanelHead } from './settings-panel-head';
 import { useTranslations } from 'next-intl';
@@ -12,6 +13,7 @@ import { useState } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { authFetch } from '@/lib/auth/client';
 import { loginDeviceAlertsUiEnabled } from '@/lib/auth/device-alerts-config';
+import { mfaTeamEnforcementUiEnabled } from '@/lib/auth/mfa-config';
 import { Button } from '@/components/ui/button';
 
 /**
@@ -35,6 +37,7 @@ export function SecurityPanel() {
         <GoogleLinkCard />
         <DeviceSessionsCard />
         <SessionsCard />
+        {mfaTeamEnforcementUiEnabled() && canManageMembers && <TeamTwoStepCard canEdit={accountRole === 'owner'} />}
         {loginDeviceAlertsUiEnabled() && canManageMembers && (
           <>
             <NewDeviceApprovalCard canEdit={accountRole === 'owner'} />
@@ -55,7 +58,7 @@ export function SecurityPanel() {
           }}>{testingEmail ? emailText('deliveryTesting') : emailText('deliveryTest')}</Button>
           {emailResult && <p role="status" className="text-sm">{emailResult}</p>}
         </div>}
-        <Link href="/mfa" className="inline-flex rounded-md border px-4 py-2 text-sm font-medium hover:bg-muted">Manage two-step verification and recovery codes</Link>
+        <Link href="/mfa" className="inline-flex rounded-md border px-4 py-2 text-sm font-medium hover:bg-muted">{t('manageTwoStep')}</Link>
       </div>
     </section>
   );

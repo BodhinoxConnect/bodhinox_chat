@@ -33,6 +33,9 @@ export function GoogleSignIn({ terms }: {
   const tLogin = useTranslations('LoginPage');
   const searchParams = useSearchParams();
   const pendingMfa = searchParams.get('google') === 'mfa';
+  // v1.4-q: the second step is a code by email, which the callback sent (&sent=0: it could not).
+  const byEmail = pendingMfa && searchParams.get('method') === 'email';
+  const [codeSent, setCodeSent] = useState(searchParams.get('sent') !== '0');
   const errorCode = searchParams.get('error');
   const [configured, setConfigured] = useState(false);
   const [code, setCode] = useState('');
@@ -49,6 +52,25 @@ export function GoogleSignIn({ terms }: {
       active = false;
     };
   }, []);
+
+  async function resend() {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const response = await authFetch('/api/auth/google/callback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ resend: true }),
+      });
+      const result = await response.json();
+      if (response.ok) setCodeSent(result.sent === true);
+      else setMessage(result.error?.code === 'google_expired' ? t('mfaExpired') : (result.error?.message ?? t('failed')));
+    } catch {
+      setMessage(t('failed'));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   const knownError = ERRORS.find((value) => value === errorCode);
 
@@ -85,7 +107,7 @@ export function GoogleSignIn({ terms }: {
           }
         }}
       >
-        <p className="text-sm">{t('mfaPrompt')}</p>
+        <p className="text-sm">{byEmail ? tLogin(codeSent ? 'emailCodeSent' : 'emailCodeNotSent') : t('mfaPrompt')}</p>
         <Label htmlFor="google-mfa-code">{t('mfaLabel')}</Label>
         <Input
           id="google-mfa-code"
@@ -102,6 +124,11 @@ export function GoogleSignIn({ terms }: {
         <Button type="submit" disabled={busy || !code}>
           {busy ? t('verifying') : t('mfaSubmit')}
         </Button>
+        {byEmail && (
+          <Button type="button" variant="ghost" disabled={busy} onClick={() => void resend()}>
+            {tLogin('sendNewCode')}
+          </Button>
+        )}
       </form>
     );
 

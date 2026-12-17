@@ -1,7 +1,8 @@
 'use client';
 
 // Workspace › Team: GET /api/platform/tenants/:id/members. Name, email, role, joined, last sign-in
-// in this workspace, and whether the member is limited to some channels.
+// in this workspace, and whether the member is limited to some channels. Super admins can remove a locked-out
+// member's two-step login (v1.4-q, reset-two-step.tsx).
 
 import { Fragment } from 'react';
 import { Users } from 'lucide-react';
@@ -11,11 +12,15 @@ import { usePlatformData } from '../../../_components/platform-api';
 import {
   ConsoleDate, ConsoleEmpty, ConsoleError, ConsoleTable, DetailsRow, Initials, TableSkeleton, Tag, Td, Th, Tr, widestHide, type DetailItem,
 } from '../../../_components/console-ui';
+import { usePlatformCan } from '../../../_components/platform-role';
+import { mfaTeamEnforcementUiEnabled } from '@/lib/auth/mfa-config';
+import { ResetTwoStep } from './reset-two-step';
 
 export function TeamTab({ accountId }: { accountId: string }) {
   const t = useTranslations('Platform.workspace.team');
   const { data, error, retry } = usePlatformData<{ members: PlatformTenantMember[] }>(`/api/platform/tenants/${encodeURIComponent(accountId)}/members`);
   const members = data?.members;
+  const canReset = usePlatformCan('delete_workspace') && mfaTeamEnforcementUiEnabled();
 
   if (error) return <ConsoleError message={t('loadFailed')} onRetry={retry} />;
   if (!members) return <TableSkeleton columns={5} />;
@@ -47,6 +52,7 @@ export function TeamTab({ accountId }: { accountId: string }) {
                 <div className="min-w-0">
                   <div className="text-foreground truncate">{m.name ?? '-'}</div>
                   <div className="text-muted-foreground truncate text-xs" title={m.email ?? undefined}>{m.email ?? '-'}</div>
+                  {canReset && <ResetTwoStep accountId={accountId} userId={m.userId} name={m.name ?? m.email ?? '-'} />}
                 </div>
               </div>
             </Td>

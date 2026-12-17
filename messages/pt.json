@@ -47,7 +47,10 @@
       }
     },
     "continueTo": "Entre para continuar em <b>{slug}</b>",
-    "deviceApprovalRequired": "Este espaço de trabalho aprova novos dispositivos. Abra o link que enviamos por e-mail e entre novamente aqui. O link funciona por 10 minutos."
+    "deviceApprovalRequired": "Este espaço de trabalho aprova novos dispositivos. Abra o link que enviamos por e-mail e entre novamente aqui. O link funciona por 10 minutos.",
+    "emailCodeSent": "Enviamos um código de seis dígitos por e-mail. Ele funciona por 10 minutos. Você também pode usar um código de recuperação.",
+    "emailCodeNotSent": "Não foi possível enviar um código. Espere um minuto e peça outro, ou use um código de recuperação.",
+    "sendNewCode": "Enviar um novo código"
   },
   "Sidebar": {
     "availability": {
@@ -6223,6 +6226,39 @@
         "revokeFailed": "Não foi possível encerrar essa sessão. Tente novamente.",
         "signOut": "Sair",
         "signOutNamed": "Desconectar {name}"
+      },
+      "manageTwoStep": "Gerenciar a verificação em duas etapas e os códigos de recuperação",
+      "teamTwoStep": {
+        "title": "Login em duas etapas para a equipe",
+        "require": "Exigir o login em duas etapas de todos",
+        "description": "Todos precisam de uma segunda etapa para entrar: um app autenticador ou um código por e-mail. Há 7 dias para configurar. Depois disso, só é possível abrir a página de configuração até concluí-la.",
+        "readOnly": "Só o proprietário pode mudar isso.",
+        "graceUntil": "Todos têm até {date} para configurar.",
+        "inForceSince": "Em vigor desde {date}.",
+        "appOnly": "Somente app autenticador",
+        "appOnlyHint": "Códigos por e-mail não contam. Ao ativar, todos ganham mais 7 dias.",
+        "enrolFirst": "Primeiro configure o seu próprio login em duas etapas, de um jeito que esta regra aceite.",
+        "setUp": "Configurar",
+        "codeLabel": "Seu código do autenticador, do e-mail ou de recuperação",
+        "confirm": "Confirmar",
+        "cancel": "Cancelar",
+        "codeInvalid": "Esse código está errado ou já foi usado.",
+        "tooMany": "Muitas tentativas. Espere alguns minutos e tente novamente.",
+        "saved": "Salvo.",
+        "failed": "Não foi possível salvar. Tente novamente.",
+        "methodApp": "App autenticador",
+        "methodEmail": "Códigos por e-mail",
+        "methodNone": "Não configurado"
+      },
+      "emailCode": {
+        "send": "Enviar um código por e-mail",
+        "sent": "Enviamos um código por e-mail. Ele funciona por 10 minutos.",
+        "failed": "Não foi possível enviar o código. Espere um minuto e tente novamente."
+      },
+      "twoStepDue": {
+        "banner": "Seu espaço de trabalho exige o login em duas etapas. Configure-o até {date}. Nesse dia sua sessão será encerrada.",
+        "setUp": "Configurar",
+        "later": "Mais tarde"
       }
     },
     "browserNotifications": {
@@ -7830,7 +7866,9 @@
     "newDeviceBody": "Sua conta Bodhinox foi acessada em um novo dispositivo.\nDispositivo: {device}\nHorário: {time}\nEndereço IP: {ip}\nPaís: {country}\nEspaço de trabalho: {workspace}\nSe foi você, não precisa fazer nada.\nSe não foi você, abra este link em até 24 horas para sair de todos os lugares e escolher uma nova senha: {blockLink}",
     "approveDeviceSubject": "Aprove um novo dispositivo no Bodhinox",
     "approveDeviceBody": "Alguém entrou na sua conta Bodhinox com a senha correta em um novo dispositivo. Este espaço de trabalho precisa que você o aprove primeiro.\nDispositivo: {device}\nHorário: {time}\nEndereço IP: {ip}\nPaís: {country}\nEspaço de trabalho: {workspace}\nSe foi você, aprove o dispositivo em até 10 minutos e entre novamente: {approveLink}\nSe não foi você, abra este link para sair de todos os lugares e escolher uma nova senha: {blockLink}",
-    "unknownDetail": "Desconhecido"
+    "unknownDetail": "Desconhecido",
+    "mfaCodeSubject": "Seu código de login do Bodhinox",
+    "mfaCodeBody": "Seu código de login do Bodhinox é {code}.\nEle funciona uma única vez, por 10 minutos. Não o compartilhe com ninguém, nem com a nossa equipe.\nSe você não o pediu, alguém pode saber sua senha: troque-a agora."
   },
   "Notifications": {
     "unreadCount": "{count} não lidas",
@@ -19041,7 +19079,22 @@
         },
         "never": "Nunca",
         "someChannels": "Alguns canais",
-        "allChannels": "Todos os canais"
+        "allChannels": "Todos os canais",
+        "resetTwoStep": {
+          "button": "Redefinir login em duas etapas",
+          "buttonNamed": "Redefinir o login em duas etapas de {name}",
+          "title": "Redefinir o login em duas etapas de {name}?",
+          "body": "Use isto só quando a pessoa perdeu o autenticador ou a caixa de e-mail e você confirmou quem ela é. Remove o login em duas etapas e os códigos de recuperação e encerra todas as sessões. O espaço de trabalho vê isso no registro de auditoria.",
+          "reason": "Motivo (pelo menos 10 caracteres)",
+          "cancel": "Cancelar",
+          "done": "O login em duas etapas foi redefinido. Todas as sessões foram encerradas.",
+          "none": "Esta pessoa não tem login em duas etapas. Nada mudou.",
+          "errors": {
+            "invalid": "Informe um motivo de 10 a 500 caracteres.",
+            "not_member": "Esta pessoa não está mais no espaço de trabalho.",
+            "rate_limited": "Muitas tentativas. Espere um minuto e tente novamente."
+          }
+        }
       },
       "expiredEnded": "O ajuste anterior terminou em {date}. Ele não se aplica mais; o espaço de trabalho segue o plano. Escolha recursos ou limites abaixo para definir um novo.",
       "ended": "terminou",
@@ -23679,7 +23732,9 @@
     "openNamed": "Abrir {name}",
     "opening": "Abrindo…",
     "settings": "Configurações do espaço de trabalho",
-    "deviceApprovalRequired": "Este espaço de trabalho aprova novos dispositivos. Abra o link que enviamos por e-mail e tente novamente. Se nenhum e-mail chegar, saia e entre novamente neste dispositivo."
+    "deviceApprovalRequired": "Este espaço de trabalho aprova novos dispositivos. Abra o link que enviamos por e-mail e tente novamente. Se nenhum e-mail chegar, saia e entre novamente neste dispositivo.",
+    "mfaEnrollmentRequired": "Este espaço de trabalho exige o login em duas etapas. Configure-o e depois troque.",
+    "setUpTwoStep": "Configurar"
   },
   "WorkspaceLink": {
     "checking": "Abrindo seu espaço de trabalho…",
@@ -25368,5 +25423,42 @@
     "backToSignIn": "Voltar para o login",
     "rateLimited": "Muitas tentativas. Tente mais tarde.",
     "failed": "Não funcionou. Tente novamente."
+  },
+  "MfaPage": {
+    "title": "Segurança da conta",
+    "status": "Autenticação multifator:",
+    "statusLoading": "Carregando",
+    "statusOn": "Ativada",
+    "statusOff": "Desativada",
+    "statusEmail": "Ativada (códigos por e-mail)",
+    "required": "Seu espaço de trabalho exige o login em duas etapas. Configure-o para continuar.",
+    "requiredApp": "Seu espaço de trabalho exige um app autenticador. Mude para um para continuar.",
+    "loadFailed": "Não foi possível carregar suas configurações de segurança",
+    "requestFailed": "A solicitação falhou",
+    "addSecret": "Adicione este segredo ao seu app autenticador e digite o código de seis dígitos.",
+    "secretTitle": "Segredo de configuração do autenticador",
+    "googleHint": "Sua conta entra com o Google, então seu login com o Google nos últimos 10 minutos confirma esta configuração.",
+    "googleAgain": "Entrar com o Google novamente",
+    "recoveryIntro": "Guarde estes códigos de recuperação em um lugar privado. Cada um funciona uma vez. Eles só aparecem aqui.",
+    "recoverySaved": "Salvei meus códigos de recuperação",
+    "currentPassword": "Senha atual",
+    "codeApp": "Código de seis dígitos do autenticador",
+    "codeEmail": "Código de seis dígitos do e-mail",
+    "codeAppOrRecovery": "Código do autenticador ou de recuperação",
+    "codeEmailOrRecovery": "Código do e-mail ou de recuperação",
+    "setUpApp": "Configurar autenticador",
+    "setUpEmail": "Usar códigos por e-mail",
+    "emailWeaker": "Os códigos por e-mail são menos seguros que um app autenticador: quem conseguir abrir sua caixa de entrada pode lê-los.",
+    "codeSent": "Enviamos um código de seis dígitos por e-mail. Ele funciona por 10 minutos.",
+    "codeNotSent": "Não foi possível enviar um código. Espere um minuto e peça outro.",
+    "verify": "Verificar e ativar",
+    "sendNewCode": "Enviar um novo código",
+    "emailMeACode": "Enviar um código por e-mail",
+    "switchToApp": "Mudar para um app autenticador",
+    "disable": "Desativar a autenticação e encerrar todas as sessões",
+    "signOut": "Sair",
+    "signOutAll": "Sair de todos os dispositivos",
+    "continue": "Continuar",
+    "backToSettings": "Voltar às configurações"
   }
 }

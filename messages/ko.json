@@ -47,7 +47,10 @@
       }
     },
     "continueTo": "<b>{slug}</b>(으)로 계속하려면 로그인하세요",
-    "deviceApprovalRequired": "이 워크스페이스는 새 기기를 승인합니다. 이메일로 보낸 링크를 연 다음 여기서 다시 로그인하세요. 링크는 10분 동안 유효합니다."
+    "deviceApprovalRequired": "이 워크스페이스는 새 기기를 승인합니다. 이메일로 보낸 링크를 연 다음 여기서 다시 로그인하세요. 링크는 10분 동안 유효합니다.",
+    "emailCodeSent": "6자리 코드를 이메일로 보냈습니다. 10분 동안 유효합니다. 복구 코드를 사용할 수도 있습니다.",
+    "emailCodeNotSent": "코드를 이메일로 보내지 못했습니다. 1분 뒤에 새 코드를 보내거나 복구 코드를 사용하세요.",
+    "sendNewCode": "새 코드 보내기"
   },
   "Sidebar": {
     "availability": {
@@ -6223,6 +6226,39 @@
         "revokeFailed": "해당 세션에서 로그아웃하지 못했습니다. 다시 시도하세요.",
         "signOut": "로그아웃",
         "signOutNamed": "{name} 로그아웃"
+      },
+      "manageTwoStep": "2단계 인증 및 복구 코드 관리",
+      "teamTwoStep": {
+        "title": "팀 2단계 로그인",
+        "require": "모든 사람에게 2단계 로그인 요구",
+        "description": "로그인할 때 모두 두 번째 단계가 필요합니다. 인증 앱 또는 이메일 코드를 사용합니다. 설정할 시간은 7일입니다. 그 뒤에는 설정을 마칠 때까지 설정 페이지만 열 수 있습니다.",
+        "readOnly": "소유자만 변경할 수 있습니다.",
+        "graceUntil": "모두 {date}까지 설정해야 합니다.",
+        "inForceSince": "{date}부터 적용 중입니다.",
+        "appOnly": "인증 앱만 허용",
+        "appOnlyHint": "이메일 코드는 인정되지 않습니다. 켜면 모두에게 새로 7일이 주어집니다.",
+        "enrolFirst": "먼저 이 규칙에 맞는 방법으로 본인의 2단계 로그인을 설정하세요.",
+        "setUp": "설정하기",
+        "codeLabel": "인증 앱, 이메일 또는 복구 코드",
+        "confirm": "확인",
+        "cancel": "취소",
+        "codeInvalid": "코드가 틀렸거나 이미 사용되었습니다.",
+        "tooMany": "시도가 너무 많습니다. 몇 분 뒤에 다시 시도하세요.",
+        "saved": "저장했습니다.",
+        "failed": "저장하지 못했습니다. 다시 시도하세요.",
+        "methodApp": "인증 앱",
+        "methodEmail": "이메일 코드",
+        "methodNone": "설정 안 함"
+      },
+      "emailCode": {
+        "send": "이메일로 코드 받기",
+        "sent": "코드를 이메일로 보냈습니다. 10분 동안 유효합니다.",
+        "failed": "코드를 보내지 못했습니다. 1분 뒤에 다시 시도하세요."
+      },
+      "twoStepDue": {
+        "banner": "워크스페이스에서 2단계 로그인을 요구합니다. {date}까지 설정하세요. 그때 로그아웃됩니다.",
+        "setUp": "설정",
+        "later": "나중에"
       }
     },
     "browserNotifications": {
@@ -7830,7 +7866,9 @@
     "newDeviceBody": "새 기기에서 Bodhinox 계정에 로그인했습니다.\n기기: {device}\n시간: {time}\nIP 주소: {ip}\n국가: {country}\n워크스페이스: {workspace}\n본인이라면 아무것도 하지 않아도 됩니다.\n본인이 아니라면 24시간 안에 이 링크를 열어 모든 곳에서 로그아웃하고 새 비밀번호를 정하세요: {blockLink}",
     "approveDeviceSubject": "Bodhinox 새 기기를 승인하세요",
     "approveDeviceBody": "누군가 새 기기에서 올바른 비밀번호로 Bodhinox 계정에 로그인했습니다. 이 워크스페이스에서는 먼저 기기를 승인해야 합니다.\n기기: {device}\n시간: {time}\nIP 주소: {ip}\n국가: {country}\n워크스페이스: {workspace}\n본인이라면 10분 안에 기기를 승인한 뒤 다시 로그인하세요: {approveLink}\n본인이 아니라면 이 링크를 열어 모든 곳에서 로그아웃하고 새 비밀번호를 정하세요: {blockLink}",
-    "unknownDetail": "알 수 없음"
+    "unknownDetail": "알 수 없음",
+    "mfaCodeSubject": "Bodhinox 로그인 코드",
+    "mfaCodeBody": "Bodhinox 로그인 코드는 {code}입니다.\n10분 동안 한 번만 쓸 수 있습니다. 저희 팀을 포함해 누구에게도 알려 주지 마세요.\n요청하지 않았다면 다른 사람이 비밀번호를 알고 있을 수 있습니다. 지금 비밀번호를 바꾸세요."
   },
   "Notifications": {
     "unreadCount": "읽지 않음 {count}개",
@@ -19041,7 +19079,22 @@
         },
         "never": "없음",
         "someChannels": "일부 채널",
-        "allChannels": "모든 채널"
+        "allChannels": "모든 채널",
+        "resetTwoStep": {
+          "button": "2단계 로그인 초기화",
+          "buttonNamed": "{name} 님의 2단계 로그인 초기화",
+          "title": "{name} 님의 2단계 로그인을 초기화할까요?",
+          "body": "인증 앱이나 메일함을 잃어버렸고 본인임을 확인한 경우에만 사용하세요. 2단계 로그인과 복구 코드를 삭제하고 모든 곳에서 로그아웃시킵니다. 워크스페이스의 감사 로그에 표시됩니다.",
+          "reason": "사유(10자 이상)",
+          "cancel": "취소",
+          "done": "2단계 로그인을 초기화했습니다. 모든 곳에서 로그아웃되었습니다.",
+          "none": "이 사람은 2단계 로그인을 설정하지 않았습니다. 변경된 내용이 없습니다.",
+          "errors": {
+            "invalid": "사유를 10~500자로 입력하세요.",
+            "not_member": "이 사람은 더 이상 워크스페이스에 없습니다.",
+            "rate_limited": "시도가 너무 많습니다. 1분 뒤에 다시 시도하세요."
+          }
+        }
       },
       "expiredEnded": "이전 설정은 {date}에 종료되었습니다. 더 이상 적용되지 않으며 워크스페이스는 요금제를 따릅니다. 새로 설정하려면 아래에서 기능이나 한도를 선택하세요.",
       "ended": "종료됨",
@@ -23679,7 +23732,9 @@
     "openNamed": "{name} 열기",
     "opening": "여는 중…",
     "settings": "워크스페이스 설정",
-    "deviceApprovalRequired": "이 워크스페이스는 새 기기를 승인합니다. 이메일로 보낸 링크를 연 다음 다시 시도하세요. 이메일이 오지 않으면 이 기기에서 로그아웃한 뒤 다시 로그인하세요."
+    "deviceApprovalRequired": "이 워크스페이스는 새 기기를 승인합니다. 이메일로 보낸 링크를 연 다음 다시 시도하세요. 이메일이 오지 않으면 이 기기에서 로그아웃한 뒤 다시 로그인하세요.",
+    "mfaEnrollmentRequired": "이 워크스페이스는 2단계 로그인을 요구합니다. 설정한 다음 전환하세요.",
+    "setUpTwoStep": "설정"
   },
   "WorkspaceLink": {
     "checking": "워크스페이스를 여는 중…",
@@ -25368,5 +25423,42 @@
     "backToSignIn": "로그인으로 돌아가기",
     "rateLimited": "시도 횟수가 너무 많습니다. 나중에 다시 시도하세요.",
     "failed": "처리하지 못했습니다. 다시 시도하세요."
+  },
+  "MfaPage": {
+    "title": "계정 보안",
+    "status": "다단계 인증:",
+    "statusLoading": "불러오는 중",
+    "statusOn": "사용 중",
+    "statusOff": "사용 안 함",
+    "statusEmail": "사용 중(이메일 코드)",
+    "required": "워크스페이스에서 2단계 로그인을 요구합니다. 계속하려면 설정하세요.",
+    "requiredApp": "워크스페이스에서 인증 앱을 요구합니다. 계속하려면 인증 앱으로 바꾸세요.",
+    "loadFailed": "보안 설정을 불러올 수 없습니다",
+    "requestFailed": "요청에 실패했습니다",
+    "addSecret": "이 비밀 키를 인증 앱에 추가한 다음 6자리 코드를 입력하세요.",
+    "secretTitle": "인증 앱 설정용 비밀 키",
+    "googleHint": "Google로 로그인하는 계정이므로 최근 10분 이내의 Google 로그인으로 이 설정을 확인합니다.",
+    "googleAgain": "Google로 다시 로그인",
+    "recoveryIntro": "이 복구 코드를 안전한 곳에 보관하세요. 코드마다 한 번만 쓸 수 있고 여기에서만 표시됩니다.",
+    "recoverySaved": "복구 코드를 저장했습니다",
+    "currentPassword": "현재 비밀번호",
+    "codeApp": "인증 앱의 6자리 코드",
+    "codeEmail": "이메일로 받은 6자리 코드",
+    "codeAppOrRecovery": "인증 앱 코드 또는 복구 코드",
+    "codeEmailOrRecovery": "이메일 코드 또는 복구 코드",
+    "setUpApp": "인증 앱 설정",
+    "setUpEmail": "이메일 코드 사용",
+    "emailWeaker": "이메일 코드는 인증 앱보다 안전하지 않습니다. 메일함을 열 수 있는 사람은 누구나 코드를 볼 수 있습니다.",
+    "codeSent": "6자리 코드를 이메일로 보냈습니다. 10분 동안 유효합니다.",
+    "codeNotSent": "코드를 이메일로 보내지 못했습니다. 1분 뒤에 새 코드를 요청하세요.",
+    "verify": "확인 후 사용",
+    "sendNewCode": "새 코드 보내기",
+    "emailMeACode": "이메일로 코드 받기",
+    "switchToApp": "인증 앱으로 바꾸기",
+    "disable": "인증을 끄고 모든 세션에서 로그아웃",
+    "signOut": "로그아웃",
+    "signOutAll": "모든 기기에서 로그아웃",
+    "continue": "계속",
+    "backToSettings": "설정으로 돌아가기"
   }
 }

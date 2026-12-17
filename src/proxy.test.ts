@@ -43,6 +43,19 @@ describe('proxy cookie protections', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('set-cookie')).toBeNull();
   });
+  it('keeps a session that may only set up two-step login on that page (v1.4-q)', async () => {
+    mocks.enrollment.mockResolvedValue({ userId: 'user', enrollmentOnly: true });
+    const open = (path: string, method = 'GET') =>
+      proxy(new NextRequest(`https://crm.test${path}`, { method, headers: { cookie: 'bnx_access=jwt' } }));
+    for (const path of ['/inbox', '/login']) {
+      const response = await open(path);
+      expect(response.status, path).toBe(307);
+      expect(response.headers.get('location'), path).toContain('/mfa?next=');
+    }
+    expect((await open('/api/contacts', 'POST')).status).toBe(401);
+    expect((await open('/api/auth/mfa-enroll', 'POST')).status).toBe(200);
+    expect((await open('/mfa')).status).toBe(200);
+  });
   it('denies cookie mutations before route work without CSRF', async () => {
     mocks.resolve.mockResolvedValue({ userId: 'user' });
     mocks.mutation.mockRejectedValue(new ForbiddenError('Invalid CSRF token'));

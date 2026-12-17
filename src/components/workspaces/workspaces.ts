@@ -83,6 +83,20 @@ export async function switchWorkspace(accountId: string): Promise<{ code?: strin
   return null;
 }
 
+/** The `Workspaces` message for a refused switch the person can do something about; null for any other failure. */
+export function switchRefusal(code: string | undefined): 'deviceApprovalRequired' | 'mfaEnrollmentRequired' | null {
+  if (code === 'device_approval_required') return 'deviceApprovalRequired';
+  return code === 'mfa_enrollment_required' ? 'mfaEnrollmentRequired' : null;
+}
+/** Says why a switch was refused. Two-step login (v1.4-q) is set up from where the person is now, so it links there. */
+export function toastSwitchFailure(t: ReturnType<typeof useTranslations<'Workspaces'>>, code: string | undefined, fallback: string): void {
+  const refusal = switchRefusal(code);
+  toast.error(refusal ? t(refusal) : fallback, refusal === 'mfaEnrollmentRequired'
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- /mfa is outside the app shell
+    ? { action: { label: t('setUpTwoStep'), onClick: () => window.location.assign('/mfa?next=/workspaces') } }
+    : undefined);
+}
+
 /** switchWorkspace with a busy flag for disabling the menu or buttons, and a toast when it fails. */
 export function useWorkspaceSwitch() {
   const t = useTranslations('Workspaces');
@@ -91,7 +105,7 @@ export function useWorkspaceSwitch() {
     setSwitching(accountId);
     const failure = await switchWorkspace(accountId);
     if (!failure) return;
-    toast.error(t(failure.code === 'device_approval_required' ? 'deviceApprovalRequired' : 'switchFailed'));
+    toastSwitchFailure(t, failure.code, t('switchFailed'));
     setSwitching(null);
   }, [t]);
   return { switching, open };

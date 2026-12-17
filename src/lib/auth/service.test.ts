@@ -9,7 +9,7 @@ vi.mock('@/lib/db/prisma', () => ({
   getAuthPrisma: () => ({ $transaction: mocks.transaction }),
 }));
 vi.mock('./jwt', () => ({ signAccessToken: mocks.sign }));
-vi.mock('./mfa', () => ({ checkMfa: vi.fn() }));
+vi.mock('./mfa', () => ({ checkMfa: vi.fn(), sendCodeForError: vi.fn() }));
 import { issueSession, MAX_VERIFY_CANDIDATES, pickPendingSignup, rotateRefreshToken } from './service';
 import { hashToken } from './csrf';
 const token = 'a'.repeat(43),

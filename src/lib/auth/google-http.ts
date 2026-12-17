@@ -23,6 +23,7 @@ import {
   linkGoogleIdentity,
   MFA_TTL_SECONDS,
   openCookie,
+  resendGooglePendingCode,
   sealPendingMfa,
   signInWithGoogle,
   unlinkGoogleIdentity,
@@ -154,7 +155,9 @@ export async function handleGoogleCallback(request: Request): Promise<NextRespon
       ...(client ? { client } : {}),
     });
     if (result.kind === 'mfa') {
-      const response = redirect('/login?google=mfa');
+      const response = redirect(result.method === 'email'
+        ? `/login?google=mfa&method=email${result.sent ? '' : '&sent=0'}`
+        : '/login?google=mfa');
       clearCookie(response, names.flow);
       const pending: PendingMfa = { userId: result.userId, next: flow!.next, invite: flow!.invite };
       response.cookies.set(names.mfa, sealPendingMfa(pending, config), googleCookieOptions(MFA_TTL_SECONDS));
@@ -162,7 +165,7 @@ export async function handleGoogleCallback(request: Request): Promise<NextRespon
     }
     // A new identity created from the invitation is already a member: skip the accept page.
     const response = redirect(
-      postLoginPath(result.joinedInvite ? null : flow!.invite, flow!.next)
+      postLoginPath(result.joinedInvite ? null : flow!.invite, flow!.next, result.session.enrollmentOnly)
     );
     clearCookie(response, names.flow);
     setSessionCookies(response, result.session);
@@ -182,7 +185,10 @@ export async function handleGoogleCallback(request: Request): Promise<NextRespon
   }
 }
 
-/** POST /api/auth/google/callback {mfaCode}: finishes sign-in for users with two-step verification. */
+/**
+ * POST /api/auth/google/callback {mfaCode}: finishes sign-in for users with two-step verification.
+ * {resend: true} emails a new code instead, for those whose second step is email: { ok, sent }.
+ */
 export async function handleGoogleMfa(request: Request): Promise<NextResponse> {
   const config = googleConfig();
   if (!config) return unavailable();
@@ -191,11 +197,15 @@ export async function handleGoogleMfa(request: Request): Promise<NextResponse> {
     const csrf = readCookie(request, cookieNames().csrf);
     if (!csrf) throw new AuthError('Reload the page and try again', 403, 'csrf_missing');
     assertCsrf(request, hashToken(csrf));
-    const input = z.object({ mfaCode: z.string().min(1).max(100) }).strict().parse(await smallJson(request));
+    const input = z.union([
+      z.object({ mfaCode: z.string().min(1).max(100) }).strict(),
+      z.object({ resend: z.literal(true) }).strict(),
+    ]).parse(await smallJson(request));
     const names = googleCookieNames();
     const pending = openCookie<PendingMfa & { jti?: unknown }>('mfa', readCookie(request, names.mfa), config);
+    if ('resend' in input) return json({ ok: true, sent: await resendGooglePendingCode(pending) });
     const session = await completeGooglePendingMfa(pending, input.mfaCode, userAgent(request), requestIp(request), signInClient(request));
-    const response = json({ ok: true, redirect: postLoginPath(pending!.invite, pending!.next) });
+    const response = json({ ok: true, redirect: postLoginPath(pending!.invite, pending!.next, session.enrollmentOnly) });
     setSessionCookies(response, session);
     if (session.deviceToken) setDeviceCookie(response, session.deviceToken);
     clearCookie(response, names.mfa);

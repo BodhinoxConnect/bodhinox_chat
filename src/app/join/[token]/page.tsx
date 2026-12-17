@@ -53,6 +53,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { toastSwitchFailure } from '@/components/workspaces/workspaces';
 import { createClient } from '@/lib/data/client';
 
 interface PeekOk {
@@ -187,7 +188,7 @@ export default function JoinPage() {
         joined.accountId
       );
       if (switched.error) {
-        toast.error(switched.error.code === 'device_approval_required' ? tWorkspaces('deviceApprovalRequired') : switched.error.message);
+        toastSwitchFailure(tWorkspaces, switched.error.code, switched.error.message);
         setAccepting(false);
         return;
       }

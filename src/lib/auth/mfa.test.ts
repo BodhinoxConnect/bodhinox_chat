@@ -1,8 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { generate, generateSecret } from 'otplib';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-const mocks = vi.hoisted(() => ({ query: vi.fn(), execute: vi.fn() }));
-vi.mock('@/lib/db/prisma', () => ({ getAuthPrisma: vi.fn() }));
+const mocks = vi.hoisted(() => ({ query: vi.fn(), execute: vi.fn(), direct: vi.fn() }));
+vi.mock('@/lib/db/prisma', () => ({ getAuthPrisma: () => ({ $queryRaw: mocks.direct }) }));
 import { checkMfa, decryptMfaSecret, encryptMfaSecret } from './mfa';
 import { hashToken } from './csrf';
 beforeEach(() => {
@@ -62,5 +62,35 @@ describe('MFA factor protection', () => {
     expect(mocks.execute.mock.calls[0][0].join('?')).toContain('array_remove');
     expect(mocks.execute.mock.calls[0]).toContain(hashToken(code));
     expect(mocks.execute.mock.calls[0]).not.toContain(code);
+  });
+  // v1.4-q
+  const tx = { $queryRaw: mocks.query, $executeRaw: mocks.execute } as never;
+  const factor = (kind: 'totp' | 'email', hashes: string[] = []) =>
+    mocks.query.mockResolvedValue([
+      { id: 'f', user_id: 'user', kind, secret_encrypted: '', verified_at: new Date(), last_used_step: null, recovery_hashes: hashes },
+    ]);
+  it('needs no code without a factor, and says which kind of code is missing', async () => {
+    mocks.query.mockResolvedValue([]);
+    expect(await checkMfa(tx, 'user')).toBe(false);
+    for (const kind of ['totp', 'email'] as const) {
+      factor(kind);
+      await expect(checkMfa(tx, 'user')).rejects.toMatchObject({ code: 'mfa_required', status: 401, method: kind, userId: 'user' });
+    }
+  });
+  it('a proven mailbox replaces a code by email only', async () => {
+    factor('email');
+    expect(await checkMfa(tx, 'user', undefined, { emailProven: true })).toBe(true);
+    factor('totp');
+    await expect(checkMfa(tx, 'user', undefined, { emailProven: true })).rejects.toMatchObject({ code: 'mfa_required' });
+  });
+  it('checks six digits of an email factor against its emailed code, never as an authenticator; recovery codes still work', async () => {
+    const recovery = 'ABCDEF0123456789ABCDE';
+    factor('email', [hashToken(recovery)]);
+    mocks.direct.mockResolvedValue([]);
+    // An empty secret would throw if it were ever decrypted.
+    await expect(checkMfa(tx, 'user', '123456')).rejects.toMatchObject({ code: 'mfa_invalid' });
+    expect(mocks.direct).toHaveBeenCalledTimes(1);
+    expect(await checkMfa(tx, 'user', recovery)).toBe(true);
+    expect(mocks.direct).toHaveBeenCalledTimes(1);
   });
 });
