@@ -12,7 +12,12 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 
 export interface LinkPageInput { enabled: boolean; bio: string | null; links: PageLink[]; featuredProductIds: string[] }
 
-export function parseLinkPage(body: unknown): LinkPageInput {
+/** v2.4-e1, maxLinks: 12, or 100 while LINK_PAGE_V2_ENABLED is on (the plan check is in saveLinkPage). */
+export interface LinkPageParseOptions { maxLinks: number }
+
+const DEFAULT_PARSE: LinkPageParseOptions = { maxLinks: LINK_PAGE_LIMITS.links };
+
+export function parseLinkPage(body: unknown, options: LinkPageParseOptions = DEFAULT_PARSE): LinkPageInput {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new StoreError('invalid');
   const b = body as Record<string, unknown>;
   if (typeof b.enabled !== 'boolean') throw new StoreError('invalid', { field: 'enabled' });
@@ -22,7 +27,7 @@ export function parseLinkPage(body: unknown): LinkPageInput {
     bio = b.bio.trim();
     if (!bio || bio.length > LINK_PAGE_LIMITS.bio || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(bio)) throw new StoreError('invalid', { field: 'bio' });
   }
-  if (!Array.isArray(b.links) || b.links.length > LINK_PAGE_LIMITS.links) throw new StoreError('invalid', { field: 'links' });
+  if (!Array.isArray(b.links) || b.links.length > options.maxLinks) throw new StoreError('invalid', { field: 'links' });
   const links = b.links.map((entry, i): PageLink => {
     const e = entry && typeof entry === 'object' ? entry as Record<string, unknown> : {};
     const label = typeof e.label === 'string' ? e.label.trim() : '';
@@ -31,6 +36,8 @@ export function parseLinkPage(body: unknown): LinkPageInput {
     if (!url) throw new StoreError('invalid', { field: `links.${i}.url` });
     return { label, url };
   });
+  // Labels in Devanagari or Korean and percent-encoded addresses can be several bytes a character: keep under the table's check.
+  if (Buffer.byteLength(JSON.stringify(links)) > LINK_PAGE_LIMITS.linksBytes) throw new StoreError('invalid', { field: 'links' });
   if (!Array.isArray(b.featured_product_ids) || b.featured_product_ids.length > LINK_PAGE_LIMITS.featured) throw new StoreError('invalid', { field: 'featured_product_ids' });
   const featured = b.featured_product_ids.map((id) => {
     if (typeof id !== 'string' || !UUID.test(id)) throw new StoreError('invalid', { field: 'featured_product_ids' });
@@ -39,11 +46,11 @@ export function parseLinkPage(body: unknown): LinkPageInput {
   return { enabled: b.enabled, bio, links, featuredProductIds: [...new Set(featured)] };
 }
 
-/** What the stored JSON reads back as: anything that no longer passes is dropped, never shown. */
-export function readStoredLinks(value: unknown): PageLink[] {
+/** What the stored JSON reads back as: anything that no longer passes is dropped, never shown. At most `max` entries are read. */
+export function readStoredLinks(value: unknown, max: number = LINK_PAGE_LIMITS.links): PageLink[] {
   if (!Array.isArray(value)) return [];
   const out: PageLink[] = [];
-  for (const entry of value.slice(0, LINK_PAGE_LIMITS.links)) {
+  for (const entry of value.slice(0, max)) {
     const e = entry && typeof entry === 'object' ? entry as Record<string, unknown> : {};
     const url = cleanLinkUrl(e.url);
     if (url && typeof e.label === 'string' && e.label.trim()) out.push({ label: e.label.trim().slice(0, LINK_PAGE_LIMITS.label), url });

@@ -6,6 +6,7 @@ import { Bdi } from "@/components/ui/bdi";
 import type { Message } from "@/types";
 import { useTranslations } from "next-intl";
 import { isDeletedMessage } from "@/lib/inbox/deleted-message";
+import { isHiddenMessage } from "@/lib/inbox/hidden-message";
 
 interface ReplyQuoteProps {
   /** Sender label of the quoted message: "You" for our own messages,
@@ -80,6 +81,7 @@ export function ReplyQuote({
 /** Build the one-line preview text shown inside a reply quote. */
 export function buildReplyPreview(message: Message, t: ReturnType<typeof useTranslations>): string {
   if (isDeletedMessage(message)) return t("deleted");
+  if (isHiddenMessage(message)) return t("hidden");
   if (message.content_text) return message.content_text;
   switch (message.content_type) {
     case "image":

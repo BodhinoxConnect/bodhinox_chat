@@ -5,11 +5,14 @@
 // transaction, so another workspace's id, or one the member cannot see, is
 // not found. Nothing from a message is logged.
 import { isDeletedMessage, messageDeleteEnabled } from '@/lib/inbox/deleted-message';
+import { Prisma } from '@prisma/client';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { csvCell } from '@/lib/audience/csv-cell';
 import { loadPhoneMask, type PhoneMaskContext } from '@/lib/inbox/masking-apply';
 import { maskPhonesInText } from '@/lib/inbox/masking';
 import { conversationVisible } from '@/lib/inbox/visibility-sql';
+import { visibilityRestricted } from '@/lib/inbox/inbox-scope';
+import { hideMessagesEnabled } from '@/lib/inbox/hidden-message';
 import { eligibleMembers } from '@/lib/inbox/routing';
 import { toZonedIso } from '@/lib/time/workspace-time';
 import { workspaceTimezone } from '@/lib/analytics/range';
@@ -201,13 +204,16 @@ export async function exportConversation(
       AND ${conversationVisible('conversations')}`;
   if (!found[0]) throw new ConversationActionError('not_found', 404);
   const mask = await loadPhoneMask(tx, context);
+  // v2.4-j: while HIDE_MESSAGE_ENABLED is on, agents and viewers do not get messages hidden from the team; owners and
+  // admins do. Off: exactly the query main ran.
+  const notHidden = hideMessagesEnabled() && visibilityRestricted(context.role) ? Prisma.sql` AND m.hidden_at IS NULL` : Prisma.empty;
   const rows = await tx.$queryRaw<ExportMessageRow[]>`
     SELECT * FROM (
       SELECT m.created_at, m.sender_type, p.full_name AS sender_name, m.content_type, m.content_text, m.media_url, m.status,
         m.deleted_by_customer_at, m.deleted_in_phone_app_at
       FROM messages m
       LEFT JOIN profiles p ON p.user_id=m.sender_id AND p.account_id=m.account_id
-      WHERE m.account_id=${accountId}::uuid AND m.conversation_id=${conversationId}::uuid
+      WHERE m.account_id=${accountId}::uuid AND m.conversation_id=${conversationId}::uuid${notHidden}
       ORDER BY m.created_at DESC, m.id DESC
       LIMIT ${EXPORT_MESSAGE_LIMIT + 1}
     ) recent ORDER BY created_at, sender_type`;

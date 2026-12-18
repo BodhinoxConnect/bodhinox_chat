@@ -57,6 +57,13 @@ describe('on a shop’s own address', () => {
     }
   });
 
+  it('leaves /f to the seller\'s redirects, except a web form address while WEB_FORMS_ENABLED is on (v2.4-f)', async () => {
+    for (const path of ['/f', '/f/old-promo', '/f/abcdefghijkl']) expect(rewrite(await open(SHOP, path)), path).toBe(`/s/ayur${path}`);
+    vi.stubEnv('WEB_FORMS_ENABLED', 'true');
+    expect((await open(SHOP, '/f/abcdefghijkl')).status).toBe(404);
+    for (const path of ['/f', '/f/old-promo']) expect(rewrite(await open(SHOP, path)), path).toBe(`/s/ayur${path}`);
+  });
+
   it('never serves the app, another shop or a private API, and never reads a staff session', async () => {
     const cookie = 'bnx_access=jwt; bnx_refresh=opaque; bnx_csrf=x';
     for (const path of ['/dashboard', '/login', '/signup', '/platform', '/platform/tenants', '/inbox', '/settings', '/shop/x', '/r/x', '/w/x', '/book/x', '/api', '/api/auth/login', '/api/auth/session',

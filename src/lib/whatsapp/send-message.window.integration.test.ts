@@ -88,6 +88,21 @@ describe.skipIf(!ownerUrl || !workerUrl)('[WA-03] free-form sends need the 24-ho
     await expect(text(id)).rejects.toMatchObject({ code: 'window_closed' });
   });
 
+  it('lets an agent reply when the customer message that opened the window is hidden from the team (v2.4-j)', async () => {
+    vi.stubEnv('HIDE_MESSAGE_ENABLED', 'true');
+    try {
+      const id = await conversation();
+      await customerMessage(accountId, id, new Date(Date.now() - 3_600_000));
+      await owner.query('UPDATE messages SET hidden_at=now(), hidden_by=$2 WHERE conversation_id=$1', [id, userId]);
+      const agent = createAdminClient({ accountId, userId, role: 'agent' });
+      await expect(sendMessageToConversation(agent, accountId, { conversationId: id, messageType: 'text', contentText: 'Thanks!' }))
+        .resolves.toMatchObject({ messageId: expect.any(String) });
+      expect(meta.text).toBe(1);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('still sends an approved template outside the window', async () => {
     const id = await conversation();
     await sendMessageToConversation(db(), accountId, { conversationId: id, messageType: 'template', templateName: 'promo' });
