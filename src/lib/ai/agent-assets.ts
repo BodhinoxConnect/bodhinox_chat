@@ -314,8 +314,12 @@ export interface RichAsset extends StoredAsset {
   when_to_use: string
 }
 
+/** v1.5-i: a website chat shows at most this many chips (the model's buttons or list titles), each at most this long. */
+export const WEBCHAT_CHIPS_MAX = 4
+export const WEBCHAT_CHIP_TITLE_MAX = 40
+
 export interface RichContext {
-  channel: 'whatsapp' | 'instagram'
+  channel: 'whatsapp' | 'instagram' | 'webchat'
   agentId: string
   assets: RichAsset[]
   /** Set only when this reply may send files. */
@@ -354,9 +358,10 @@ export async function contactRefusesTemplates(accountId: string, contactId: stri
  */
 export async function loadRichContext(ctx: TenantContext,
   agent: { id: string; rich_replies?: boolean; selling?: boolean; order_max_minor?: number | null; sales_followup_text?: string | null } | null,
-  channel: 'whatsapp' | 'instagram', db?: PrismaClient, contactId?: string): Promise<RichContext | null> {
+  channel: 'whatsapp' | 'instagram' | 'webchat', db?: PrismaClient, contactId?: string): Promise<RichContext | null> {
   if (agent?.rich_replies !== true || !aiRichRepliesEnabled()) return null
-  if (channel === 'instagram') return { channel, agentId: agent.id, assets: [] }
+  // Instagram and (v1.5-i) website chat: buttons only; no templates, files, photos, selling or order taking.
+  if (channel === 'instagram' || channel === 'webchat') return { channel, agentId: agent.id, assets: [] }
   try {
     const rows = await withTenant(ctx, (tx) => selectAssets(tx, ctx.accountId, agent.id, true), db)
     let usable = rows.filter((r) => !assetProblem(r))
@@ -381,7 +386,8 @@ const promptLine = (text: string) => defuseUntrustedText(text).replace(/\s+/g, '
 /** The prompt section for this reply (buildAgentSystemPrompt `richReplies`). */
 export function richPromptSection(context: RichContext): string {
   return richReplyRule({
-    channel: context.channel,
+    // v1.5-i: a website chat gets the Instagram wording (buttons only).
+    channel: context.channel === 'webchat' ? 'instagram' : context.channel,
     assets: context.assets.map((a) => ({
       id: a.id, kind: a.kind, name: promptLine(nameOf(a)).replace(/"/g, "'"), whenToUse: promptLine(a.when_to_use),
       says: promptLine(bodyOf(a)).slice(0, SAYS_CHARS),
@@ -432,6 +438,8 @@ export type RichPlan = {
   | { kind: 'interactive'; payload: InteractiveMessagePayload }
   | { kind: 'template'; name: string; language: string }
   | { kind: 'instagram'; titles: string[] }
+  /** v1.5-i: website chat chips (the visitor's tap is an ordinary visitor message). */
+  | { kind: 'webchat'; titles: string[] }
   /** One picture or document with the answer as its caption. `link` stays on the server. */
   | { kind: 'file'; mediaKind: 'image' | 'document'; link: string; filename?: string }
   /** v1.5-f: product cards; `fallbackText` (the text with the product links) goes once if they certainly cannot. */
@@ -482,7 +490,7 @@ function filePlan(text: string, file: { kind: 'media' | 'document'; name: string
  */
 export function planRichReply(args: {
   action: ReplyAction
-  channel: 'whatsapp' | 'instagram'
+  channel: 'whatsapp' | 'instagram' | 'webchat'
   text: string
   asset: StoredAsset | null
   photo?: ProductPhoto | null
@@ -521,6 +529,10 @@ export function planRichReply(args: {
   if (channel === 'instagram') {
     if (titles.length > AGENT_QUICK_REPLIES_MAX || titles.some((t) => [...t].length > AGENT_QUICK_REPLY_TITLE_MAX)) return null
     return { kind: 'instagram', titles, asset: null, ...shown(text, titles) }
+  }
+  if (channel === 'webchat') {
+    if (titles.length > WEBCHAT_CHIPS_MAX || titles.some((t) => [...t].length > WEBCHAT_CHIP_TITLE_MAX)) return null
+    return { kind: 'webchat', titles, asset: null, ...shown(text, titles) }
   }
   if (text.length > INTERACTIVE_LIMITS.bodyMaxLength) return null
   // The ids are made here. A tap on one comes back to the AI as typed text (ai-tap.ts).

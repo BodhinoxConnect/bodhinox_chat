@@ -3,11 +3,11 @@ import { aiUnavailableReason, loadAiConfig } from './config'
 import { buildConversationContext } from './context'
 import { retrieveKnowledgeScored } from './knowledge'
 import { KNOWLEDGE_REPLY_CANDIDATES } from './defaults'
-import { earlierProductText, loadCustomerContext, loadCustomerContextForReply } from './customer-context'
+import { earlierProductText, loadCustomerContext, loadCustomerContextForReply, loadPublicCatalogueContext } from './customer-context'
 import { generateReply } from './generate'
 import { toInstagramText, toWhatsAppText } from './whatsapp-format'
 import { buildAgentSystemPrompt, loadAgentProfileTx, loadReplyContextTokens, matchHandoffKeyword, quotedKnowledge, type AgentProfile } from './agent-profile'
-import { agentProfileFor, pickAgent } from './agents'
+import { agentProfileFor, pickAgent, type AgentChannel } from './agents'
 import { assessConfidence, noKnowledgeHandoff, type RetrievalScores } from './confidence'
 import { recordUnanswered } from './unanswered'
 import { buildHandoffSummary, HANDOFF_INTERRUPTED_SUMMARY, pauseConversationForStaff, type HandoffGuardReason } from './handoff'
@@ -34,7 +34,7 @@ import {
 } from '@/lib/flows/meta-send'
 import { sendTypingIndicator } from '@/lib/whatsapp/meta-api'
 import type { PreparedInstagramAiReply } from './instagram-send'
-import type { AiConfig } from './types'
+import type { AiConfig, ChatMessage } from './types'
 import { BotRepliesPausedError } from '@/lib/whatsapp/bot-pause-error'
 import { automatedConsentRefusal } from '@/lib/contacts/send-suppression'
 import { aiOnPhoneAppNumbersEnabled, phoneAppReplyPaused } from './phone-app'
@@ -49,6 +49,9 @@ import { enqueueJob } from '@/lib/jobs/queue'
 import { chatSourceTrackingEnabled } from '@/lib/chat-links/config'
 import { isTypedStoryReply } from '@/lib/instagram/ai-readable'
 import { isWebchat, WEBCHAT_UNSUPPORTED } from '@/lib/webchat/channel-guard'
+import { WEBCHAT_AI_INPUT_MAX, WEBCHAT_AI_INPUT_TOTAL_MAX, webchatAiEnabled } from '@/lib/webchat/config'
+import { limitWebchatAi } from '@/lib/webchat/limits'
+import { sendWebchatAiReply, WebchatAiRefusal, webchatAiReady } from './webchat-send'
 import { assetText, choseFile, choseTemplate, loadRichContext, planReply, richPromptSection, type RichPlan } from './agent-assets'
 import { FileNotSentError, sendWhatsAppReply, TemplateConsentError } from './reply-send'
 import { closeAiOrderOfPlan } from './reply-commerce'
@@ -94,6 +97,16 @@ interface DispatchArgs {
   onRecorded?: (outcome: ReplyEventOutcome, reason: ReplyEventReason,
     /** The customer got the agent's hand-over message, or may have (v1.5-c). */
     messaged: boolean) => void
+}
+
+/**
+ * The AI meter's key for an inbound message (one meter per stored message). A WhatsApp or Instagram id is the
+ * platform's; a website chat's is the browser's own choice (wc_<client id>), unique only within its conversation
+ * (idx_messages_conversation_message_id), so its key also carries the server's conversation id: an id reused in
+ * another conversation meters afresh instead of replaying the first one's usage.
+ */
+export function inboundAiSourceKey(inboundMessageId: string, webchatConversationId: string | null): string {
+  return webchatConversationId ? `inbound:webchat:${webchatConversationId}:${inboundMessageId}` : `inbound:${inboundMessageId}`
 }
 
 /** The delayed AI reply to the newest message of a burst. */
@@ -223,6 +236,8 @@ export async function dispatchInboundToAiReply(
   let sentReply: { text: string; reason: ReplyEventReason } | null = null
   // The conversation's channel, from its row (never the caller): Instagram replies use the Instagram sender.
   let instagram = false
+  // v1.5-i: a website chat (WEBCHAT_AI_ENABLED): stored by the website chat sender, never a WhatsApp or Instagram call.
+  let webchat = false
   // Set when the model call itself failed (provider down, bad key, timeout).
   let modelFailed = false
   // The configured handoff person, once the config is read.
@@ -234,6 +249,16 @@ export async function dispatchInboundToAiReply(
       const text = await resolveHoldingMessage(accountId)
       const stillOwned = async () => { if (!await eligible()) throw new Error('AI conversation eligibility changed before sending') }
       await stillOwned()
+      if (webchat) {
+        // Website chat: stored once, keyed by the inbound message. A refusal (widget off, chat gone) stores nothing.
+        try {
+          await sendWebchatAiReply({ accountId, conversationId, contactId, text, key: `ai-hold:${inboundMessageId ?? ''}`, beforeSend: stillOwned })
+        } catch (error) {
+          if (!(error instanceof WebchatAiRefusal)) throw error
+          console.info('[ai auto-reply] holding message skipped', { reason: `webchat_${error.code}` })
+        }
+        return
+      }
       if (instagramSend) {
         // Instagram: the same window and account checks as a reply. A refusal
         // (window closed, account gone) is a skip with its reason code.
@@ -265,7 +290,7 @@ export async function dispatchInboundToAiReply(
     const config = await loadAiConfig(db, accountId)
     handoffAgentId = config?.handoffAgentId
     // Each channel has its own switch (checked below, from the conversation row).
-    if (!config || (!config.autoReplyEnabled && !config.instagramAutoReplyEnabled)) {
+    if (!config || (!config.autoReplyEnabled && !config.instagramAutoReplyEnabled && !(config.webchatAutoReplyEnabled && webchatAiEnabled()))) {
       // The activity log says why the AI stayed quiet (once a day per thread), for a thread it would own.
       const reason: DailySkipReason | null = config ? 'channel_off' : await aiUnavailableReason(db, accountId)
       const conv = reason ? await eligible() : null
@@ -315,18 +340,29 @@ export async function dispatchInboundToAiReply(
       return
     }
     instagram = conv.channel === 'instagram'
+    webchat = isWebchat(conv.channel)
+    const whatsapp = !instagram && !webchat
+    const channel: AgentChannel = webchat ? 'webchat' : instagram ? 'instagram' : 'whatsapp'
     if (!autoReplyOn(config, conv.channel)) {
-      // Website chat has no AI (v1.2-w2); recorded with the existing 'channel_off' reason. Ids only.
+      // Website chat without its switches (v1.5-i) has no AI; recorded with the existing 'channel_off' reason. Ids only.
       if (isWebchat(conv.channel)) console.info('[ai auto-reply] skipped', { reason: WEBCHAT_UNSUPPORTED, accountId, conversationId })
       await unavailable()
       await recordDailySkip({ accountId, conversationId, contactId, reason: 'channel_off' })
       return
     }
     gatePassed = true
+    // v1.5-i: the chat's widget still serves and has AI replies on (its own switch and daily cap).
+    const webchatReady = webchat ? await webchatAiReady(accountId, conversationId) : null
+    if (webchat && !webchatReady) {
+      console.info('[ai auto-reply] skipped', { reason: WEBCHAT_UNSUPPORTED, accountId, conversationId })
+      await unavailable()
+      await recordDailySkip({ accountId, conversationId, contactId, reason: 'channel_off' })
+      return
+    }
     // The thread's number was disconnected: replies are refused, never sent from
     // another number. Stand down quietly (no handoff, no LLM call); the reason
     // code is logged, never the content.
-    if (!instagram && await conversationNumberDisconnected(db, accountId, conversationId)) {
+    if (whatsapp && await conversationNumberDisconnected(db, accountId, conversationId)) {
       console.info('[ai auto-reply] skipped', { reason: 'whatsapp_number_disconnected' })
       await record('skipped', 'number_disconnected')
       return
@@ -336,7 +372,7 @@ export async function dispatchInboundToAiReply(
     // AI_ON_PHONE_APP_NUMBERS_ENABLED the AI answers there instead and stands down per
     // chat while a reply from the phone app keeps it paused (checked at the gate above,
     // after generation and in the sender's last check before the send).
-    if (!instagram && !phoneAppAi && await conversationNumberOnPhoneApp(accountId, conversationId)) {
+    if (whatsapp && !phoneAppAi && await conversationNumberOnPhoneApp(accountId, conversationId)) {
       await unavailable()
       await recordDailySkip({ accountId, conversationId, contactId, reason: 'phone_app_number' })
       return
@@ -359,7 +395,7 @@ export async function dispatchInboundToAiReply(
     // still on for this channel, hour and the conversation's number or Instagram
     // account, else the first eligible agent (one chosen for that account first).
     // Not best-effort: a failed read throws (an agent that is off never answers).
-    const pick = await pickAgent(accountId, instagram ? 'instagram' : 'whatsapp', conversationId)
+    const pick = await pickAgent(accountId, channel, conversationId)
     if (pick.kind === 'none' && pick.accountOff) {
       // The AI is switched off for this number or Instagram account (AI → Channels):
       // the same once-a-day channel_off row as a switched-off channel, before any wait.
@@ -381,7 +417,6 @@ export async function dispatchInboundToAiReply(
       ? await buildConversationContext(db, conversationId, undefined, { voiceAccountId: accountId, claimedOnly: true })
       : await buildConversationContext(db, conversationId)
     if (messages.length === 0) { await unavailable(); await record('skipped', 'no_messages'); return }
-
     // The workspace's agent profile (setup wizard). Missing or unreadable
     // means the defaults: no keywords, no turn limit.
     const profile = await loadProfile(accountId)
@@ -391,6 +426,19 @@ export async function dispatchInboundToAiReply(
       await unavailable()
       await record('skipped', 'no_agent')
       return
+    }
+    // v1.5-i: a visitor cannot spend the workspace's AI credits: long messages, and the visitor, widget and daily limits,
+    // stop here, after the burst wait (so its re-run counts once), after the agent pick (a turn no agent answers uses no
+    // limit) and before any credit or model call. Every customer turn since the last reply goes into the prompt, so the
+    // newest turn and all of them together are measured. No hand-off: inbox routing has already queued the chat for a person.
+    if (webchatReady) {
+      if (webchatInputTooLong(messages)) { await unavailable(); await record('skipped', 'message_too_long'); return }
+      if (await limitWebchatAi(webchatReady.widgetId, conversationId, webchatReady.dailyCap)) {
+        await unavailable()
+        // Once per conversation per day: a scripted visitor past the cap cannot flood the activity log.
+        await recordDailySkip({ accountId, conversationId, contactId, reason: 'webchat_limit' })
+        return
+      }
     }
     const agent = pick.kind === 'agent' ? pick.agent : null
     event.agentId = agent?.id ?? null
@@ -412,7 +460,7 @@ export async function dispatchInboundToAiReply(
       if (opts.unknown || (reason && fallback.handoff_message_on_sensitive)) {
         const { sendHandoffMessageOnce } = await import('./handoff-message')
         const sent = await sendHandoffMessageOnce({
-          accountId, userId: configOwnerUserId, conversationId, contactId, inboundMessageId, rules: fallback, instagramSend,
+          accountId, userId: configOwnerUserId, conversationId, contactId, inboundMessageId, rules: fallback, instagramSend, webchat,
           stillOwned: async () => { if (!await eligible()) throw new Error('AI conversation eligibility changed before sending') },
         })
         handoffMessaged = sent !== 'not_sent'
@@ -479,7 +527,7 @@ export async function dispatchInboundToAiReply(
     // the output cap; it settles to the actual usage.
     let reservation: AiReservation
     try {
-      reservation = await reserveAi(accountId, inboundMessageId ? `inbound:${inboundMessageId}` : newRequestKey(),
+      reservation = await reserveAi(accountId, inboundMessageId ? inboundAiSourceKey(inboundMessageId, webchat ? conversationId : null) : newRequestKey(),
         { site: 'auto_reply', tokens: chatTokenEstimate(config.systemPrompt ?? '', messages), workspaceCap: true, keySource: config.keySource }, getWorkerPrisma())
     } catch (error) {
       if (!(error instanceof PlanLimitError)) throw error
@@ -499,7 +547,7 @@ export async function dispatchInboundToAiReply(
     // nothing to undo on the handoff / no-text path. Strictly
     // best-effort: a failed indicator must never cost us the reply.
     // WhatsApp only: the indicator is a WhatsApp Cloud API call.
-    if (inboundMessageId && !instagram) {
+    if (inboundMessageId && whatsapp) {
       await showTypingIndicator(db, accountId, conversationId, inboundMessageId)
     }
     // Instagram: "typing..." once, fire and forget (short timeout, no retry, never fails the reply).
@@ -547,10 +595,13 @@ export async function dispatchInboundToAiReply(
     // Live shop records for this customer (products matching their message, their own orders
     // and bookings), quoted as data in the prompt. Best-effort: a failed read never costs the reply.
     // v1.5-d: buttons, lists and the agent's allowed messages. Null, without a query, unless the switch and the agent's own are on.
-    const allowedRich = await loadRichContext({ accountId, role: 'owner' }, agent, instagram ? 'instagram' : 'whatsapp', getWorkerPrisma(), contactId)
+    const allowedRich = await loadRichContext({ accountId, role: 'owner' }, agent, channel, getWorkerPrisma(), contactId)
     // v1.5-e: when files may be sent too, the products' photos come with their lines. v1.5-f: when the agent may sell,
     // the shop items (S1 to S6) too.
-    const { block: customerData, photos, items } = allowedRich?.media || allowedRich?.selling
+    // v1.5-i: a website visitor is anonymous: the public catalogue only, never a contact's orders or bookings.
+    const { block: customerData, photos, items } = webchat
+      ? { block: await loadPublicCatalogueContext(accountId, question), photos: [], items: [] }
+      : allowedRich?.media || allowedRich?.selling
       ? await loadCustomerContextForReply(accountId, contactId, conversationId, question, earlierProductText(messages),
         { photos: !!allowedRich.media, items: !!allowedRich.selling })
       : { block: await loadCustomerContext(accountId, contactId, question), photos: [], items: [] }
@@ -576,7 +627,7 @@ export async function dispatchInboundToAiReply(
       legacyPrompt: goalText && !agentProfile ? [config.systemPrompt?.trim(), goalText].filter(Boolean).join('\n\n') : config.systemPrompt,
       agent: agent && !agent.is_default ? { name: agent.name, role: agent.role } : null,
       customerData,
-      channel: instagram ? 'instagram' : 'whatsapp',
+      channel,
       ...(rich ? { richReplies: richPromptSection(rich) } : {}),
     })
 
@@ -629,7 +680,7 @@ export async function dispatchInboundToAiReply(
     // Chat-ready text: one copy of a repeated answer, and the channel's own
     // formatting instead of markdown: WhatsApp's marks, or plain text on
     // Instagram (guards below then check the final text).
-    let text = instagram ? toInstagramText(confidence.text) : toWhatsAppText(confidence.text)
+    let text = instagram || webchat ? toInstagramText(confidence.text) : toWhatsAppText(confidence.text)
     const lowConfidence = confidence.reason === 'low_score' && (rules?.on_low_confidence ?? false)
     const handingOff = !confidence.confident && (confidence.reason !== 'low_score' || lowConfidence)
     // The question the agent could not answer goes to the Learnings list
@@ -717,9 +768,24 @@ export async function dispatchInboundToAiReply(
     }
 
     const repliedReason: ReplyEventReason = confidence.confident ? 'answered' : 'answered_low_confidence'
-    let visible = plan?.kind === 'instagram' ? plan.visible : text
+    let visible = plan?.kind === 'instagram' || plan?.kind === 'webchat' ? plan.visible : text
     const onSent = (sent: string) => { sentReply = { text: sent, reason: repliedReason } }
-    if (instagramSend) {
+    if (webchat) {
+      // v1.5-i: stored once, keyed by the inbound message (a replayed job stores nothing more); chips ride on the answer.
+      try {
+        await sendWebchatAiReply({
+          accountId, conversationId, contactId, text: plan?.kind === 'webchat' ? plan.text : text,
+          ...(plan?.kind === 'webchat' ? { chips: plan.titles } : {}), key: `ai:${inboundMessageId ?? ''}`, beforeSend,
+        })
+      } catch (error) {
+        if (!(error instanceof WebchatAiRefusal)) throw error
+        console.info('[ai auto-reply] skipped', { reason: `webchat_${error.code}` })
+        if (error.code === 'invalid') { await handOff('guard_blocked'); await record('handed_off', 'guard_blocked'); return }
+        await record('skipped', 'stale')
+        return
+      }
+      onSent(visible)
+    } else if (instagramSend) {
       // The Instagram sender: window, account and the 1000-byte limit, checked
       // before the send (a refusal is a certain "not sent").
       let prepared: PreparedInstagramAiReply
@@ -782,6 +848,17 @@ export async function dispatchInboundToAiReply(
 }
 
 /**
+ * v1.5-i: a website chat turn the AI does not answer because of its size: the newest visitor turn is over
+ * WEBCHAT_AI_INPUT_MAX, or every visitor turn since the last reply (all of them reach the prompt) is over
+ * WEBCHAT_AI_INPUT_TOTAL_MAX together. Stops one AI credit paying for a burst of long messages ending in "hi".
+ */
+export function webchatInputTooLong(messages: ChatMessage[]): boolean {
+  let total = 0
+  for (let i = messages.length - 1; i >= 0 && messages[i].role === 'user'; i--) total += messages[i].content.length
+  return latestUserMessage(messages).length > WEBCHAT_AI_INPUT_MAX || total > WEBCHAT_AI_INPUT_TOTAL_MAX
+}
+
+/**
  * The conversation when the AI may answer in it: no person owns it, it is not in
  * Spam (spam-a: a queued reply stops before the model call), the bot is on, the 24-hour window is open (the same window on WhatsApp and Instagram) and the
  * contact did not opt out of every automated message.
@@ -805,10 +882,12 @@ async function aiOwnedConversation(db: ReturnType<typeof databaseAdmin>, account
   return data
 }
 
-/** The auto-reply switch of the conversation's channel (legacy rows without a channel are WhatsApp). */
-/** The auto-reply switch for a conversation's channel; never on for a website chat (v1.2-w2). */
+/**
+ * The auto-reply switch for a conversation's channel (legacy rows without a channel are WhatsApp). A website chat needs
+ * WEBCHAT_AI_ENABLED and the workspace's website chat switch (v1.5-i); the widget's own switch is checked after the gate.
+ */
 export const autoReplyOn = (config: AiConfig, channel: unknown): boolean =>
-  isWebchat(channel) ? false
+  isWebchat(channel) ? webchatAiEnabled() && config.webchatAutoReplyEnabled === true
     : channel === 'instagram' ? config.instagramAutoReplyEnabled === true : config.autoReplyEnabled
 
 /**
@@ -824,9 +903,11 @@ export async function recordUnreadableInbound(args: Pick<DispatchArgs, 'accountI
   try {
     const db = databaseAdmin({ accountId, userId: configOwnerUserId, role: 'owner' })
     const config = await loadAiConfig(db, accountId)
-    if (!config || (!config.autoReplyEnabled && !config.instagramAutoReplyEnabled)) return
+    if (!config || (!config.autoReplyEnabled && !config.instagramAutoReplyEnabled && !(config.webchatAutoReplyEnabled && webchatAiEnabled()))) return
     const conversation = await aiOwnedConversation(db, accountId, conversationId, contactId)
     if (!conversation || !autoReplyOn(config, conversation.channel)) return
+    // v1.5-i: a website chat whose widget has AI replies off (or no longer serves) would never be answered: no row.
+    if (isWebchat(conversation.channel) && !(await webchatAiReady(accountId, conversationId))) return
     await recordReplyEvent({ accountId, conversationId, contactId, inboundMessageId: inboundMessageId ?? null, outcome: 'skipped', reason })
   } catch (error) {
     logAiEvent({ feature: 'auto_reply', reason: 'media_only_record_failed', accountId, error })

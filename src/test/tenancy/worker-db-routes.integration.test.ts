@@ -149,6 +149,48 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] worker-database routes keep tenant
     expect(await razorpayReceiptsFor(b.accountId)).toBe(1);
   }, 60000);
 
+  it("payments/payu/webhook/[accountId]: A's salt on B's path is refused; B's own delivery stays in B (v1.5-h)", async () => {
+    const pool = fixtureOwnerPool();
+    const salts = { [a.accountId]: `test-salt-a-${randomBytes(6).toString('hex')}`, [b.accountId]: `test-salt-b-${randomBytes(6).toString('hex')}` };
+    const keys = { [a.accountId]: `P15A${randomBytes(4).toString('hex')}`, [b.accountId]: `P15B${randomBytes(4).toString('hex')}` };
+    for (const t of [a, b]) {
+      await pool.query(`INSERT INTO payment_providers(account_id,provider,mode,key_id,key_secret_enc,merchant_id,client_id,client_secret_enc)
+        VALUES($1,'payu','test',$2,$3,'8800001','test-client',$4) ON CONFLICT (account_id,provider) DO NOTHING`,
+      [t.accountId, keys[t.accountId], encrypt(salts[t.accountId]), encrypt('test-client-secret')]);
+    }
+    const payuReceipts = async (accountId: string) =>
+      (await pool.query("SELECT count(*)::int AS n FROM webhook_receipts WHERE provider='payu' AND payload->>'accountId'=$1", [accountId])).rows[0].n;
+    const form = (key: string, salt: string, reference: string) => {
+      const p: Record<string, string> = { mihpayid: String(Date.now()), status: 'success', key, txnid: `t${randomBytes(4).toString('hex')}`, amount: '10.00',
+        productinfo: 'Payment', firstname: 'Test', email: 'buyer@example.com', udf1: reference };
+      const udfs = [10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => p[`udf${n}`] ?? '');
+      p.hash = createHash('sha512').update([salt, p.status, ...udfs, p.email, p.firstname, p.productinfo, p.amount, p.txnid, p.key].join('|')).digest('hex');
+      return new URLSearchParams(p).toString();
+    };
+    process.env.PAYU_ENABLED = 'true';
+    try {
+      const { POST } = await import('@/app/api/payments/payu/webhook/[accountId]/route');
+      const post = (accountId: string, raw: string) => POST(new Request(`https://crm.tenancy.test/api/payments/payu/webhook/${accountId}`, {
+        method: 'POST', body: raw, headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      }), { params: Promise.resolve({ accountId }) });
+      const beforeA = await state(a.accountId), beforeB = await state(b.accountId);
+      // A's key and salt, B's path: refused; and A's salt with B's key: refused.
+      expect((await post(b.accountId, form(keys[a.accountId], salts[a.accountId], b.reference))).status).toBe(401);
+      expect((await post(b.accountId, form(keys[b.accountId], salts[a.accountId], b.reference))).status).toBe(401);
+      expect(await state(b.accountId)).toEqual(beforeB);
+      expect(await payuReceipts(b.accountId)).toBe(0);
+      // B's own delivery naming A's reference: recorded and queued for B only.
+      expect((await post(b.accountId, form(keys[b.accountId], salts[b.accountId], a.reference))).status).toBe(200);
+      expect(((await state(b.accountId)).jobs as { type: string }[]).filter((j) => j.type === 'payments.payu_event')).toHaveLength(1);
+      expect(await state(a.accountId)).toEqual(beforeA);
+      expect(await payuReceipts(a.accountId)).toBe(0);
+      expect(await payuReceipts(b.accountId)).toBe(1);
+    } finally {
+      delete process.env.PAYU_ENABLED;
+      await pool.query("DELETE FROM payment_providers WHERE provider='payu' AND account_id = ANY($1::uuid[])", [[a.accountId, b.accountId]]);
+    }
+  }, 60000);
+
   it("fulfilment/tracking/[accountId]: A's token on B's path is refused; B's AWB pushed to A's path is ignored", async () => {
     const { POST } = await import('@/app/api/fulfilment/tracking/[accountId]/route');
     const beforeA = await state(a.accountId), beforeB = await state(b.accountId);

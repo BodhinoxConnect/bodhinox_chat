@@ -7,7 +7,7 @@ export const AGENT_ROLES = ['sales', 'support', 'bookings', 'orders', 'general']
 export type AgentRole = (typeof AGENT_ROLES)[number]
 export const AGENT_TONES = ['friendly', 'professional', 'concise', 'enthusiastic', 'formal'] as const
 export type AgentTone = (typeof AGENT_TONES)[number]
-export const AGENT_CHANNELS = ['whatsapp', 'instagram'] as const
+export const AGENT_CHANNELS = ['whatsapp', 'instagram', 'webchat'] as const
 export type AgentChannel = (typeof AGENT_CHANNELS)[number]
 export type HoursMode = 'always' | 'during' | 'outside'
 /** Instagram quick replies under an agent's answers: at most 3, each at most 20 characters (Meta's limit). */
@@ -84,6 +84,8 @@ export interface AgentForm {
   orderMax: string
   /** The follow-up message; empty = none (v1.5-g). */
   salesFollowupText: string
+  /** v1.5-i: an existing agent answers in the website chat (sent as `webchat` only when changed). */
+  webchat: boolean
 }
 
 /** The longest follow-up message (ai_agents_sales_followup_text_check). */
@@ -128,6 +130,7 @@ export function formFrom(agent: AgentView | null, currency?: string | null): Age
     selling: agent?.selling ?? false,
     orderMax: orderMaxText(agent?.order_max_minor, currency),
     salesFollowupText: agent?.sales_followup_text ?? '',
+    webchat: agent?.channels.includes('webchat') ?? false,
   }
 }
 
@@ -139,10 +142,11 @@ export function formFrom(agent: AgentView | null, currency?: string | null): Age
  * are checked and sent; without it the body never mentions them. `voice`: the
  * same for "Answer voice notes". `richReplies`: the same for "Buttons and ready-made messages", `selling` for
  * "Let the AI show products and send a cart link". `orderTaking` (v1.5-g): the same for "Payment links up to" and
- * "Follow-up message", with the store currency the limit is typed in.
+ * "Follow-up message", with the store currency the limit is typed in. `webchat` (v1.5-i, editing): the agent's stored
+ * website chat choice; the body carries `webchat` only when the toggle changed it.
  */
 export function formToBody(form: AgentForm, opts: { isDefault: boolean; takenNames: readonly string[]; channels?: boolean; fallback?: boolean; voice?: boolean; richReplies?: boolean; selling?: boolean;
-  orderTaking?: { currency: string | null } }):
+  orderTaking?: { currency: string | null }; webchat?: boolean }):
   { ok: true; body: Record<string, unknown> } | { ok: false; errors: AgentFormErrors } {
   const errors: AgentFormErrors = {}
   const name = form.name.replace(/\s+/g, ' ').trim()
@@ -190,6 +194,7 @@ export function formToBody(form: AgentForm, opts: { isDefault: boolean; takenNam
       ...(opts.richReplies ? { rich_replies: form.richReplies } : {}),
       ...(opts.selling ? { selling: form.selling } : {}),
       ...(opts.orderTaking ? { order_max_minor: orderMax, sales_followup_text: followup || null } : {}),
+      ...(!withChannels && opts.webchat !== undefined && form.webchat !== opts.webchat ? { webchat: form.webchat } : {}),
     },
   }
 }

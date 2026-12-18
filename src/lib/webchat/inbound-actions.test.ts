@@ -94,3 +94,44 @@ describe('[SEC-01] website chat inbound pipeline', () => {
     expect(h.calls).toEqual(['message_webhook']);
   });
 });
+
+describe('[v1.5-i] website chat AI', () => {
+  const on = () => { vi.stubEnv('WEBCHAT_ENABLED', 'true'); vi.stubEnv('WEBCHAT_AI_ENABLED', 'true'); };
+  beforeEach(() => { vi.unstubAllEnvs(); });
+
+  it('runs the AI reply once for a visitor text, with the conversation\'s contact and the stored message id', async () => {
+    on();
+    await processInboundActions(message({ contentText: 'Do you ship to Pune?' }));
+    expect(h.calls).toContain('ai_reply');
+    expect(h.ai).toHaveBeenCalledTimes(1);
+    expect(h.ai).toHaveBeenCalledWith(expect.objectContaining({
+      accountId: ID, conversationId: ID, contactId: CONTACT, inboundMessageId: 'wc_0f0f0f0f-0000-4000-8000-000000000001', inboundRowId: ID,
+    }));
+    for (const fn of [h.flow, h.automations, h.resume, h.away, h.assess, h.routeStaff, h.autoLabel, h.startFlow, h.flowSend])
+      expect(fn).not.toHaveBeenCalled();
+    vi.unstubAllEnvs();
+  });
+
+  it('records a photo or PDF as unreadable instead of asking the AI', async () => {
+    on();
+    await processInboundActions(message({ contentType: 'image', contentText: null }));
+    expect(h.ai).not.toHaveBeenCalled();
+    expect(h.mediaSkip).toHaveBeenCalledTimes(1);
+    vi.unstubAllEnvs();
+  });
+
+  it('never asks the AI for a blocked visitor, an empty text, or with the switch off', async () => {
+    on();
+    h.contact = { blocked_at: '2027-01-01T00:00:00Z' };
+    await processInboundActions(message());
+    h.contact = { blocked_at: null };
+    await processInboundActions(message({ contentText: '   ' }));
+    vi.unstubAllEnvs();
+    vi.stubEnv('WEBCHAT_ENABLED', 'true');
+    await processInboundActions(message());
+    expect(h.ai).not.toHaveBeenCalled();
+    expect(h.mediaSkip).not.toHaveBeenCalled();
+    expect(h.calls).not.toContain('ai_reply');
+    vi.unstubAllEnvs();
+  });
+});

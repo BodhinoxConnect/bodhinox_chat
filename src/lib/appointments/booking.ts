@@ -28,6 +28,7 @@ import { enqueueEvent, enqueueFollowup, enqueueHoldExpiry, enqueueNotice, schedu
 import { enqueueMeetingSync } from '@/lib/meetings/sync';
 import { queueCancelLivePayRequestsTx } from '@/lib/payments/whatsapp-pay/requests';
 import { localParts } from './time';
+import { enabledLinkProviderNames } from '@/lib/payments/payu-enabled';
 import { deriveManageToken, manageTokenHash } from './tokens';
 import {
   APPOINTMENT_PAYMENT_LINK_JOB, AppointmentError, type AppointmentActor, type AppointmentEventKind, type AppointmentRow,
@@ -184,8 +185,9 @@ export const paymentLinkJobKey = (appointmentId: string, version: number) => `ap
 export async function paidBookingReady(tx: TenantTransaction, accountId: string): Promise<boolean> {
   const { features } = await getEntitlements(tx, accountId);
   if (!features.storefront) return false;
+  // Razorpay, or PayU while PAYU_ENABLED is on (v1.5-h).
   const [row] = await tx.$queryRaw<{ ok: boolean }[]>`SELECT EXISTS(SELECT 1 FROM payment_providers
-    WHERE account_id=${accountId}::uuid AND provider='razorpay') AS ok`;
+    WHERE account_id=${accountId}::uuid AND provider = ANY(${enabledLinkProviderNames()}::text[])) AS ok`;
   return Boolean(row?.ok);
 }
 

@@ -12,7 +12,7 @@ const account = (id: string, over: Partial<ChannelAccountView> = {}): ChannelAcc
 })
 const view = (over: Partial<AiChannelsView> = {}): AiChannelsView => ({
   can_edit: true, ai_active: true, configured: true, plan_ai: true, instagram_available: true,
-  channel_on: { whatsapp: true, instagram: true },
+  channel_on: { whatsapp: true, instagram: true }, webchat: { available: false, on: false },
   agents: [agent('Assistant', { is_default: true }), agent('Sales', { channels: ['whatsapp'] })],
   accounts: [account('wa1'), account('wa2'), account('ig1', { channel: 'instagram' }), account('ig2', { channel: 'instagram' })],
   bindings: [],

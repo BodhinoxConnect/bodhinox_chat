@@ -10,6 +10,22 @@ export function webchatEnabled(env: Env = process.env): boolean {
   return env.WEBCHAT_ENABLED === 'true';
 }
 
+/**
+ * v1.5-i: the AI may answer in the website chat only when WEBCHAT_AI_ENABLED is exactly 'true' (and
+ * website chat itself is on). Off: no AI in web chats, and every AI web chat option is hidden or refused.
+ */
+export function webchatAiEnabled(env: Env = process.env): boolean {
+  return webchatEnabled(env) && env.WEBCHAT_AI_ENABLED === 'true';
+}
+
+/** v1.5-i: a visitor message longer than this (UTF-16 units) gets no AI reply. */
+export const WEBCHAT_AI_INPUT_MAX = 1000;
+/** v1.5-i: all visitor turns since the last reply (each goes into the prompt) longer than this together get no AI reply. */
+export const WEBCHAT_AI_INPUT_TOTAL_MAX = 2000;
+/** v1.5-i: AI replies per widget per 24-hour window, unless the widget sets its own (1..WEBCHAT_AI_DAILY_CAP_MAX). */
+export const WEBCHAT_AI_DAILY_CAP_DEFAULT = 200;
+export const WEBCHAT_AI_DAILY_CAP_MAX = 5000;
+
 /** Visits and visitors that never became a contact are deleted this many days after they were last seen. */
 export const WEBCHAT_ORPHAN_DAYS = 30;
 export const WIDGET_NAME_MAX = 80;

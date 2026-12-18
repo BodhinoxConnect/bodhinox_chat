@@ -71,7 +71,7 @@ export async function sendWhatsAppReply(args: {
   }
   // A hand-over plan (v1.5-g) is acted on by the caller and never sent.
   if (plan?.kind === 'handoff') throw new Error('A hand-over plan is never sent')
-  if (!plan || plan.kind === 'instagram' || !inboundMessageId) return sendText()
+  if (!plan || plan.kind === 'instagram' || plan.kind === 'webchat' || !inboundMessageId) return sendText()
 
   // reached: this reply's last check passed. Cleared again for the sender's second attempt (another spelling of the
   // phone number), which it makes only after Meta refused the first. The sender's own checks run before the hook, so

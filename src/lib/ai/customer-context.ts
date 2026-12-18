@@ -44,6 +44,7 @@ import type { OrderStatus, RefundState } from '@/lib/commerce/order-format';
 import { isStoreOrderSource } from '@/lib/commerce/store-order';
 import { defaultLocationQuantity } from '@/lib/commerce/stock-rules';
 import { aiOrderTakingEnabled } from './rich-replies-flag';
+import { logAiEvent } from './log';
 import { mediaObjectUrl } from '@/lib/storage/client';
 import type { ChatMessage } from './types';
 
@@ -330,14 +331,20 @@ export async function buildCustomerContextWithPhotos(tx: TenantTransaction, acco
 /** What a reply may read: `photos` adds photo ids (v1.5-e), `items` the shop items of this conversation (v1.5-f). */
 interface ReplyOptions { earlierText: string; photos: boolean; items: { conversationId: string } | null }
 
-async function readCustomerContext(tx: TenantTransaction, accountId: string, contactId: string, latestText: string,
-  opts: ReplyOptions | null): Promise<CustomerContextForReply> {
-  // The shop a customer can reach: published and not "coming soon" (a password shop still sells over WhatsApp,
-  // as visitorMayEnterTx 'inbound' allows), with the store currency.
+/**
+ * The shop a customer can reach: published and not "coming soon" (a password shop still sells over WhatsApp,
+ * as visitorMayEnterTx 'inbound' allows), with the store currency.
+ */
+async function readShopRow(tx: TenantTransaction, accountId: string): Promise<ShopRow> {
   const [shop] = await tx.$queryRaw<ShopRow[]>`
     SELECT (SELECT handle FROM shop_storefronts WHERE account_id=${accountId}::uuid AND published AND access_mode <> 'coming_soon') AS handle,
       (SELECT currency FROM commerce_settings WHERE account_id=${accountId}::uuid) AS currency`;
-  const shopRow: ShopRow = shop ?? { handle: null, currency: null };
+  return shop ?? { handle: null, currency: null };
+}
+
+async function readCustomerContext(tx: TenantTransaction, accountId: string, contactId: string, latestText: string,
+  opts: ReplyOptions | null): Promise<CustomerContextForReply> {
+  const shopRow = await readShopRow(tx, accountId);
   let heading = 'Products matching the customer\'s message (price, stock, link):';
   let products: ProductLine[];
   let photos: ProductPhoto[] = [];
@@ -433,5 +440,23 @@ export async function loadCustomerContextWithPhotos(accountId: string, contactId
   } catch (error) {
     console.warn('[ai customer-context] unavailable', { error: error instanceof Error ? error.name : 'unknown' })
     return { block: null, photos: [] }
+  }
+}
+
+/**
+ * v1.5-i: what the AI may know in a website chat. A visitor is anonymous (its identity is never trusted, even after a
+ * pre-chat form), so this is the public catalogue only: products matching the message, with price, stock and shop link.
+ * No orders, bookings, photos or sell items, and by design no contact id. Best-effort in the same way (no content logged).
+ */
+export async function loadPublicCatalogueContext(accountId: string, latestText: string): Promise<string | null> {
+  try {
+    return await withTenant({ accountId, role: 'owner' }, async (tx) => {
+      const shop = await readShopRow(tx, accountId);
+      const products = await productLines(tx, accountId, shop, productKeywords(latestText).map(likeContains));
+      return clampSections([['Products matching the visitor\'s message (price, stock, link):', products.map((p) => p.line)]]);
+    }, getWorkerPrisma())
+  } catch (error) {
+    logAiEvent({ feature: 'auto_reply', reason: 'catalogue_context_failed', accountId, error })
+    return null
   }
 }

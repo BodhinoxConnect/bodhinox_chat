@@ -7,6 +7,8 @@ const h = vi.hoisted(() => ({
   object: null as null | { content_type: string; byte_size: number },
   calls: [] as { sql: string; values: unknown[] }[],
 }));
+const pause = vi.hoisted(() => vi.fn<(...args: unknown[]) => Promise<void>>(async () => undefined));
+vi.mock('@/lib/inbox/automation-pause', () => ({ pauseForAgentReply: pause }));
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
 vi.mock('@/lib/db/tenant', () => ({
   withTenant: async (_ctx: unknown, work: (tx: unknown) => unknown) => {
@@ -153,5 +155,27 @@ describe('sendWebchatFromComposer', () => {
     h.object = null;
     expect(await code(send({ messageType: 'document', mediaUrl: MEDIA }))).toBe('unsupported_media:400');
     expect(h.calls.some((c) => c.sql.includes('INSERT'))).toBe(false);
+  });
+});
+
+describe('[v1.5-i] a team reply pauses the AI in that chat', () => {
+  beforeEach(() => { pause.mockClear(); vi.unstubAllEnvs(); });
+  it('pauses in the same transaction while WEBCHAT_AI_ENABLED is on', async () => {
+    vi.stubEnv('WEBCHAT_ENABLED', 'true');
+    vi.stubEnv('WEBCHAT_AI_ENABLED', 'true');
+    await send({ contentText: 'Hello' });
+    expect(pause).toHaveBeenCalledTimes(1);
+    expect(pause.mock.calls[0]).toEqual([expect.anything(), ACCOUNT, CONV, USER]);
+    vi.unstubAllEnvs();
+  });
+  it('pauses nothing while it is off, and never on a refused send', async () => {
+    vi.stubEnv('WEBCHAT_ENABLED', 'true');
+    await send({ contentText: 'Hello' });
+    expect(pause).not.toHaveBeenCalled();
+    vi.stubEnv('WEBCHAT_AI_ENABLED', 'true');
+    h.conversation = null;
+    expect(await code(send({ contentText: 'Hello' }))).not.toBe('resolved');
+    expect(pause).not.toHaveBeenCalled();
+    vi.unstubAllEnvs();
   });
 });

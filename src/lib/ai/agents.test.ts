@@ -218,3 +218,33 @@ describe('selling (v1.5-f)', () => {
     expect(legacyAgent(null).selling).toBe(false)
   })
 })
+
+describe('website chat (v1.5-i)', () => {
+  afterEach(() => { vi.unstubAllEnvs() })
+  const on = () => { vi.stubEnv('WEBCHAT_ENABLED', 'true'); vi.stubEnv('WEBCHAT_AI_ENABLED', 'true') }
+  it('accepts all three channels while the switch is on, in a fixed order', () => {
+    on()
+    expect(parseAgentInput({ name: 'A', instructions: 'x', channels: ['webchat', 'instagram', 'whatsapp'] }, true).channels)
+      .toEqual(['whatsapp', 'instagram', 'webchat'])
+    expect(parseAgentInput({ name: 'A', instructions: 'x', channels: ['webchat'] }, true).channels).toEqual(['webchat'])
+    expect(legacyAgent(null).channels).toEqual(['whatsapp', 'instagram', 'webchat'])
+  })
+  it('drops website chat while the switch is off, and refuses a list left empty', () => {
+    vi.stubEnv('WEBCHAT_ENABLED', 'true')
+    vi.stubEnv('WEBCHAT_AI_ENABLED', '')
+    expect(parseAgentInput({ name: 'A', instructions: 'x', channels: ['whatsapp', 'webchat'] }, true).channels).toEqual(['whatsapp'])
+    expect(() => parseAgentInput({ name: 'A', instructions: 'x', channels: ['webchat'] }, true)).toThrow(AgentError)
+    expect(legacyAgent(null).channels).toEqual(['whatsapp', 'instagram'])
+  })
+  it('an edit gains or loses website chat only through `webchat`, and only while the switch is on', () => {
+    expect(parseAgentInput({ webchat: true }, false)).toEqual({})
+    expect(() => parseAgentInput({ webchat: 'yes' }, false)).toThrow(AgentError)
+    // `channels` on an edit sets WhatsApp and Instagram only.
+    on()
+    expect(parseAgentInput({ webchat: true }, false)).toEqual({ webchat: true })
+    expect(parseAgentInput({ channels: ['whatsapp', 'webchat'] }, false).channels).toEqual(['whatsapp'])
+    expect(() => parseAgentInput({ channels: ['webchat'] }, false)).toThrow(AgentError)
+    // Never on create.
+    expect(parseAgentInput({ name: 'A', instructions: 'x', webchat: true }, true)).not.toHaveProperty('webchat')
+  })
+})

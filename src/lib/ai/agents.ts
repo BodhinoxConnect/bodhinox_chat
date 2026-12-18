@@ -31,6 +31,7 @@ import { aiFallbackMessageEnabled } from './fallback-flag'
 import { voiceRepliesEnabled } from './voice-flag'
 import { aiOrderTakingEnabled, aiRichRepliesEnabled, aiSellingEnabled } from './rich-replies-flag'
 import { withoutFallbackKeys } from './handoff-options'
+import { webchatAiEnabled } from '@/lib/webchat/config'
 import {
   AGENT_TONES, DEFAULT_HANDOFF_RULES, assertHandoffPersonTx, assertHandoffRulesFit, handoffRulesSchema, loadAgentProfileTx, parseHandoffRules, saveAgentProfileTx,
   type AgentProfile, type AgentTone, type HandoffRules,
@@ -38,8 +39,13 @@ import {
 
 export const AGENT_ROLES = ['sales', 'support', 'bookings', 'orders', 'general'] as const
 export type AgentRole = (typeof AGENT_ROLES)[number]
-export const AGENT_CHANNELS = ['whatsapp', 'instagram'] as const
+export const AGENT_CHANNELS = ['whatsapp', 'instagram', 'webchat'] as const
 export type AgentChannel = (typeof AGENT_CHANNELS)[number]
+
+/** v1.5-i: the channels an agent may be given now: website chat only while WEBCHAT_AI_ENABLED is on. */
+export function availableAgentChannels(): AgentChannel[] {
+  return AGENT_CHANNELS.filter((c) => c !== 'webchat' || webchatAiEnabled())
+}
 export const HOURS_MODES = ['always', 'during', 'outside'] as const
 export type HoursMode = (typeof HOURS_MODES)[number]
 
@@ -115,7 +121,7 @@ export function legacyAgent(profile: AgentProfile | null, now: Date = new Date()
     id: LEGACY_AGENT_ID, name: DEFAULT_AGENT_NAME, role: 'general',
     instructions: profile?.instructions ?? null, tone: profile?.tone ?? null,
     handoff_rules: profile?.handoff_rules ?? { ...DEFAULT_HANDOFF_RULES },
-    channels: [...AGENT_CHANNELS], hours: { mode: 'always', from: null, to: null }, instagram_quick_replies: [],
+    channels: availableAgentChannels(), hours: { mode: 'always', from: null, to: null }, instagram_quick_replies: [],
     ...(voiceRepliesEnabled() ? { answer_voice_notes: false } : {}),
     ...(aiRichRepliesEnabled() ? { rich_replies: false } : {}),
     ...(aiSellingEnabled() ? { selling: false } : {}),
@@ -178,7 +184,9 @@ export const agentInputSchema = z.object({
   instructions: z.union([z.string(), z.null()]).transform((v) => (v ?? '').trim() || null)
     .pipe(z.string().max(AGENT_INSTRUCTIONS_MAX).nullable()),
   tone: z.enum(AGENT_TONES).nullable(),
-  channels: z.array(z.enum(AGENT_CHANNELS)).min(1).max(2).transform((list) => AGENT_CHANNELS.filter((c) => list.includes(c))),
+  channels: z.array(z.enum(AGENT_CHANNELS)).min(1).max(3).transform((list) => AGENT_CHANNELS.filter((c) => list.includes(c))),
+  // v1.5-i: an existing agent gains or loses website chat (update only; WEBCHAT_AI_ENABLED on).
+  webchat: z.boolean(),
   hours: hoursSchema,
   handoff_rules: handoffRulesSchema,
   instagram_quick_replies: quickRepliesSchema,
@@ -203,6 +211,13 @@ export function parseAgentInput(body: unknown, creating: boolean): AgentInput {
   if (creating && (!parsed.data.name || !parsed.data.instructions)) throw new AgentError('invalid_input')
   if (!creating && Object.keys(parsed.data).length === 0) throw new AgentError('invalid_input')
   const input = { ...parsed.data }
+  // v1.5-i: website chat is given through `channels` on create and `webchat` on update, only while its switch is on.
+  if (creating || !webchatAiEnabled()) delete input.webchat
+  if (input.channels) {
+    const channels = input.channels.filter((c) => c !== 'webchat' || (creating && webchatAiEnabled()))
+    if (!channels.length) throw new AgentError('invalid_input')
+    input.channels = channels
+  }
   if (!voiceRepliesEnabled()) delete input.answer_voice_notes
   if (!aiRichRepliesEnabled()) delete input.rich_replies
   if (!aiSellingEnabled()) delete input.selling
@@ -452,7 +467,7 @@ export async function createAgent(ctx: TenantContext, input: AgentInput, opts: {
            $18::bigint, $19)
          RETURNING ${COLUMNS}`,
         ctx.accountId, name, input.role ?? 'general', input.instructions, input.tone ?? null,
-        input.channels ?? [...AGENT_CHANNELS], hours.mode, hours.from, hours.to, JSON.stringify(rules),
+        input.channels ?? availableAgentChannels(), hours.mode, hours.from, hours.to, JSON.stringify(rules),
         input.enabled ?? false, Math.min(1000, next), ctx.userId ?? null, JSON.stringify(input.instagram_quick_replies ?? []), input.answer_voice_notes ?? false,
         input.rich_replies ?? false, input.selling ?? false,
         input.order_max_minor ?? null, input.sales_followup_text ?? null,
@@ -503,6 +518,14 @@ export async function updateAgent(ctx: TenantContext, id: string, input: AgentIn
       }
       const own = !current.is_default
       const hours = input.hours
+      // v1.5-i: `channels` sets WhatsApp and Instagram; website chat stays as it is unless `webchat` changes it. At least one remains.
+      let channels: AgentChannel[] | null = null
+      if (input.channels || input.webchat !== undefined) {
+        const base = input.channels ?? current.channels
+        const webchat = input.webchat ?? (current.channels ?? []).includes('webchat')
+        channels = AGENT_CHANNELS.filter((c) => (c === 'webchat' ? webchat : base.includes(c)))
+        if (!channels.length) throw new AgentError('invalid_input')
+      }
       const stored = parseHandoffRules(current.handoff_rules)
       const rules = own && input.handoff_rules !== undefined
         ? parseHandoffRules({ ...stored, ...stripUndefined(input.handoff_rules) })
@@ -532,7 +555,7 @@ export async function updateAgent(ctx: TenantContext, id: string, input: AgentIn
         ctx.accountId, id, input.name ?? null, input.role ?? null,
         own && input.instructions !== undefined, input.instructions ?? null,
         own && input.tone !== undefined, input.tone ?? null,
-        input.channels ?? null, hours?.mode ?? null, hours?.from ?? null, hours?.to ?? null,
+        channels, hours?.mode ?? null, hours?.from ?? null, hours?.to ?? null,
         rules ? JSON.stringify(rules) : null, input.enabled ?? null,
         input.instagram_quick_replies ? JSON.stringify(input.instagram_quick_replies) : null,
         input.answer_voice_notes ?? null,
@@ -544,7 +567,7 @@ export async function updateAgent(ctx: TenantContext, id: string, input: AgentIn
       const changed = Object.keys(input).filter((k) => k !== 'instructions' && k !== 'name')
       await audit(tx, ctx, 'ai.agent_updated', id, {
         fields: Object.keys(input), ...(input.enabled !== undefined ? { enabled: input.enabled } : {}),
-        ...(changed.includes('channels') ? { channels: rows[0].channels } : {}),
+        ...(changed.includes('channels') || changed.includes('webchat') ? { channels: rows[0].channels } : {}),
       })
       return toAgent(rows[0], profile)
     })
@@ -639,6 +662,8 @@ export async function conversationAccountTx(tx: TenantTransaction, accountId: st
     SELECT channel, whatsapp_config_id::text AS whatsapp_config_id, instagram_account_id::text AS instagram_account_id
     FROM conversations WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid`
   if (!conv) return null
+  // v1.5-i: a website chat has no number or Instagram account (never the default WhatsApp number's choices).
+  if (conv.channel === 'webchat') return null
   if (conv.channel === 'instagram') return conv.instagram_account_id ? { channel: 'instagram', id: conv.instagram_account_id } : null
   if (conv.whatsapp_config_id) return { channel: 'whatsapp', id: conv.whatsapp_config_id }
   const numbers = await tx.$queryRaw<{ id: string; is_default: boolean }[]>`
