@@ -3514,7 +3514,8 @@
         "shopify": "Shopify",
         "woocommerce": "WooCommerce",
         "manual": "Manual",
-        "storefront": "Storefront"
+        "storefront": "Storefront",
+        "ai": "AI agent"
       },
       "storeSourceHint": "Runs only for orders saved from your {source} store. Order messages set up in Settings for that store still send as well. A buyer with no WhatsApp chat yet gets nothing from it: rules and flows can only message an existing chat."
     },
@@ -8120,7 +8121,8 @@
         "phone_app_number": "AI replies are off on numbers also used in the WhatsApp Business phone app",
         "phone_app_reply": "Skipped: you answered this chat from the WhatsApp Business phone app",
         "voice_unreadable": "Voice note had no clear words, so it was left for a person",
-        "voice_superseded": "Voice note was not answered by itself: the customer typed something before it was written out"
+        "voice_superseded": "Voice note was not answered by itself: the customer typed something before it was written out",
+        "payment_unclear": "Payment link unclear: handed to a person"
       },
       "unknownReason": "Other ({code})",
       "detailTitle": "Activity details",
@@ -11768,7 +11770,8 @@
         "shopify": "Shopify",
         "woocommerce": "WooCommerce",
         "manual": "Manual",
-        "storefront": "Storefront"
+        "storefront": "Storefront",
+        "ai": "AI agent"
       },
       "detail": {
         "back": "All orders",
@@ -11912,6 +11915,7 @@
           "shipment_pickup_requested": "Courier pickup requested again",
           "return_refunded_outside": "Return refunded outside Bodhinox",
           "manual_created": "Created by a team member",
+          "ai_created": "Created by the AI agent",
           "cod_customer_confirmed": "Customer confirmed the COD order",
           "cod_customer_declined": "Customer declined the COD order (not cancelled)",
           "buyer_tax_updated": "Buyer GST details changed",
@@ -23007,6 +23011,13 @@
       "selling": {
         "label": "Let the AI show products and send a cart link",
         "hint": "On WhatsApp the AI can send product cards from your catalogue and a link to a cart filled with what the customer asked for. Prices and stock always come from your shop."
+      },
+      "orderTaking": {
+        "maxLabel": "Payment links up to",
+        "maxHint": "The AI can create an order and send a Razorpay payment link for carts up to this amount. Leave empty to turn it off. Larger carts get a cart link instead.",
+        "maxError": "Enter an amount above zero in the store currency, or leave it empty.",
+        "followupLabel": "Follow-up message",
+        "followupHint": "Sent once if the customer has not paid or replied. The payment link is added below it. Leave empty for no follow-up."
       }
     },
     "test": {

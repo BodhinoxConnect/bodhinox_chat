@@ -7,6 +7,7 @@
 //   planReply          turns the model's action into one exact message, or null for the plain text.
 //                      v1.5-f (AI_SELLING_ENABLED and the agent's `selling`): product cards and a cart link, planned
 //                      in reply-commerce.ts from the shop items the context gave this reply (S1 to S6).
+//                      v1.5-g (AI_ORDER_TAKING_ENABLED and the agent's order_max_minor): an order with a payment link.
 //
 // The model only picks a short id or writes labels. Template names, languages, payloads, links and button ids come from
 // the database or are made here, a file's address never leaves the server, and an allowed message is read and checked again right before it is sent: a member may
@@ -38,7 +39,7 @@ import { logAiEvent } from './log'
 import { richReplyRule, type ReplyAction } from './reply-actions'
 import type { CommerceMessage } from '@/lib/commerce/catalog-send'
 import { chosenItems, isCommerceAction, planCommerceReply } from './reply-commerce'
-import { aiMediaRepliesEnabled, aiRichRepliesEnabled, aiSellingEnabled } from './rich-replies-flag'
+import { aiMediaRepliesEnabled, aiOrderTakingEnabled, aiRichRepliesEnabled, aiSellingEnabled } from './rich-replies-flag'
 import { checkOutputClaims } from './safety/claims'
 import { hasUncoveredScript } from './safety/sensitive'
 
@@ -325,6 +326,11 @@ export interface RichContext {
   selling?: true
   /** The shop items this reply may show as cards or put in a cart; the caller adds them. */
   items?: SellItem[]
+  /**
+   * Set only when this reply may take the order with a payment link (v1.5-g): the switch is on, the agent sells and has a
+   * limit, and the channel is WhatsApp. `maxMinor`: the agent's limit in the store currency; `followupText`: its one follow-up.
+   */
+  orderTaking?: { maxMinor: number; followupText: string | null; agentId: string }
 }
 
 /**
@@ -346,7 +352,8 @@ export async function contactRefusesTemplates(accountId: string, contactId: stri
  * never costs the reply). The worker passes its own client; without one the caller's role reads. A live reply names its
  * contact: one who opted out is not offered templates.
  */
-export async function loadRichContext(ctx: TenantContext, agent: { id: string; rich_replies?: boolean; selling?: boolean } | null,
+export async function loadRichContext(ctx: TenantContext,
+  agent: { id: string; rich_replies?: boolean; selling?: boolean; order_max_minor?: number | null; sales_followup_text?: string | null } | null,
   channel: 'whatsapp' | 'instagram', db?: PrismaClient, contactId?: string): Promise<RichContext | null> {
   if (agent?.rich_replies !== true || !aiRichRepliesEnabled()) return null
   if (channel === 'instagram') return { channel, agentId: agent.id, assets: [] }
@@ -360,6 +367,8 @@ export async function loadRichContext(ctx: TenantContext, agent: { id: string; r
       channel, agentId: agent.id, assets: usable.map((r, i) => ({ ...r, id: `A${i + 1}` })),
       ...(aiMediaRepliesEnabled() ? { media: true as const } : {}),
       ...(agent.selling === true && aiSellingEnabled() ? { selling: true as const } : {}),
+      ...(agent.selling === true && aiOrderTakingEnabled() && typeof agent.order_max_minor === 'number' && agent.order_max_minor > 0
+        ? { orderTaking: { maxMinor: agent.order_max_minor, followupText: agent.sales_followup_text ?? null, agentId: agent.id } } : {}),
     }
   } catch (error) {
     logAiEvent({ feature: 'auto_reply', reason: 'rich_context_failed', accountId: ctx.accountId, error })
@@ -379,6 +388,7 @@ export function richPromptSection(context: RichContext): string {
     })),
     photos: context.photos?.map((p) => ({ id: p.id, name: promptLine(p.name).replace(/"/g, "'") })),
     items: context.selling ? context.items?.map((i) => ({ id: i.id, name: promptLine(i.name).replace(/"/g, "'"), card: !!i.retailerId })) : undefined,
+    ...(context.selling && context.orderTaking ? { orderTaking: true } : {}),
   })
 }
 
@@ -427,7 +437,12 @@ export type RichPlan = {
   /** v1.5-f: product cards; `fallbackText` (the text with the product links) goes once if they certainly cannot. */
   | { kind: 'products'; message: CommerceMessage; fallbackText: string }
   /** v1.5-f: `text` with server-made links (product pages or the cart), sent as text. `cart` is made only at send time. */
-  | { kind: 'link'; fallbackText: string; cart?: AiCart }
+  | { kind: 'link'; fallbackText: string; cart?: AiCart; /** v1.5-g: the AI order whose payment link `text` carries. */ aiOrderId?: string }
+  /**
+   * v1.5-g: the payment link of the order this reply took has an unclear outcome: nothing is sent, a person takes the chat
+   * (auto-reply.ts). Never reaches the sender.
+   */
+  | { kind: 'handoff'; reason: 'payment_unclear' }
 )
 
 /** v1.5-f: a planned AI cart link. Nothing exists in the database until reply-send.ts opens it (openAiCart). */

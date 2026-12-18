@@ -21,6 +21,8 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   'ai.auto_reply_burst',
   // v1.5-f: activates an AI cart link once Meta accepted it (inserted directly by lib/ai/reply-commerce openAiCart).
   'ai.cart_activate',
+  // v1.5-g: the one follow-up of an order the AI took (inserted directly by lib/ai/sales-followup queueSalesFollowupTx).
+  'ai.sales_followup',
   // Auto-labelling of a new conversation (one job per conversation).
   'ai.auto_label',
   // v1.5-k: "Check again" on the automation health page (lib/automations/doctor/scan).

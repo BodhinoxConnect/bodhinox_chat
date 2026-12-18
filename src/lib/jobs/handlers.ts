@@ -810,6 +810,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       // v1.5-f: the AI's cart link becomes the contact's one live shop link once Meta accepted it, when the reply's own
       // activation did not happen (the worker died) or failed. Idempotent; waits while the reply's outcome is unsettled.
       await (await import('@/lib/ai/reply-commerce')).handleAiCartActivateJob(accountId, job.payload);
+    else if (job.type === 'ai.sales_followup')
+      // v1.5-g: the one follow-up of an order the AI took, if still unpaid and the chat still the AI's; sent once, never repeated.
+      await (await import('@/lib/ai/sales-followup')).handleSalesFollowupJob(accountId, job.payload);
     else if (job.type === 'ai.auto_label')
       // Adds up to two of the workspace's labels to a new conversation; never sends.
       await (await import('@/lib/ai/auto-label')).handleAutoLabelJob(accountId, job.payload);

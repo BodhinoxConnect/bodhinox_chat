@@ -42,6 +42,8 @@ import { PUBLIC_SHOP_PATH } from '@/lib/commerce/shop-templates';
 import { fulfilmentState, orderRef, paymentState, type FulfilmentState, type PaymentState } from '@/lib/commerce/order-state';
 import type { OrderStatus, RefundState } from '@/lib/commerce/order-format';
 import { isStoreOrderSource } from '@/lib/commerce/store-order';
+import { defaultLocationQuantity } from '@/lib/commerce/stock-rules';
+import { aiOrderTakingEnabled } from './rich-replies-flag';
 import { mediaObjectUrl } from '@/lib/storage/client';
 import type { ChatMessage } from './types';
 
@@ -226,8 +228,10 @@ async function sellItems(tx: TenantTransaction, accountId: string, conversationI
   const origin = appOrigin();
   const order = new Map(products.map((p, i) => [p.id, i]));
   const sorted = rows.filter((r) => order.has(r.product_id))
-    .sort((a, b) => order.get(a.product_id)! - order.get(b.product_id)!);
-  return sorted.slice(0, MAX_ITEMS).map((r, i) => {
+    .sort((a, b) => order.get(a.product_id)! - order.get(b.product_id)!).slice(0, MAX_ITEMS);
+  // v1.5-g: where each item is in stock, for a workspace with more than one active location (information only).
+  const branches = aiOrderTakingEnabled() ? await branchNames(tx, accountId, sorted.map((r) => r.variant_id)) : new Map<string, string[]>();
+  return sorted.map((r, i) => {
     const product = products[order.get(r.product_id)!];
     const options = Object.values((r.option_values ?? {}) as Record<string, unknown>).filter((v) => typeof v === 'string' && v.trim()).join(', ');
     const name = plain(options ? `${product.name} (${options})` : product.name);
@@ -235,8 +239,47 @@ async function sellItems(tx: TenantTransaction, accountId: string, conversationI
       id: `S${i + 1}`, productId: r.product_id, variantId: r.variant_id, name, sku: r.sku, retailerId: r.retailer_id,
       productUrl: `${origin}${PUBLIC_SHOP_PATH}${shop.handle}/p/${r.product_id}`,
     };
-    return { item, line: `- ${item.id} ${name}: ${formatMoney(r.price_minor, shop.currency!)}${r.retailer_id ? ', card' : ''}` };
+    const at = branches.get(r.variant_id);
+    return { item, line: `- ${item.id} ${name}: ${formatMoney(r.price_minor, shop.currency!)}${r.retailer_id ? ', card' : ''}${at?.length ? `, at: ${at.join(', ')}` : ''}` };
   });
+}
+
+/** Branch names shown per sell item: at most this many, each cut to BRANCH_NAME_CHARS. */
+export const MAX_BRANCHES = 3;
+const BRANCH_NAME_CHARS = 40;
+
+/**
+ * The active stock locations holding each variant (quantity above 0), at most MAX_BRANCHES in list order, or an empty map
+ * when the workspace has one active location or none. The default location holds on_hand minus the other locations
+ * (defaultLocationQuantity); a variant with no stock row (made to order) is listed nowhere. One query, bounded by the
+ * 6 items and the 200-location cap stock-locations.ts uses.
+ */
+async function branchNames(tx: TenantTransaction, accountId: string, variantIds: readonly string[]): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  if (!variantIds.length) return out;
+  const rows = await tx.$queryRaw<{ variant_id: string; name: string; is_default: boolean; active: boolean; quantity: number | null; on_hand: number | null }[]>`
+    WITH locs AS (
+      SELECT s.id, s.name, s.is_default, s.active, s.position, s.created_at FROM stock_locations s
+      WHERE s.account_id=${accountId}::uuid ORDER BY s.is_default DESC, s.position, s.created_at, s.id LIMIT 200
+    )
+    SELECT v.variant_id, locs.name, locs.is_default, locs.active, l.quantity, i.on_hand
+    FROM unnest(${[...variantIds]}::uuid[]) AS v(variant_id)
+    CROSS JOIN locs
+    LEFT JOIN stock_location_levels l ON l.account_id=${accountId}::uuid AND l.location_id=locs.id AND l.variant_id=v.variant_id
+    LEFT JOIN inventory_levels i ON i.account_id=${accountId}::uuid AND i.variant_id=v.variant_id
+    WHERE (SELECT count(*) FROM locs WHERE active) > 1
+    ORDER BY v.variant_id, locs.is_default DESC, locs.position, locs.created_at, locs.id`;
+  const byVariant = new Map<string, typeof rows>();
+  for (const r of rows) byVariant.set(String(r.variant_id), [...(byVariant.get(String(r.variant_id)) ?? []), r]);
+  for (const [variantId, locs] of byVariant) {
+    const onHand = locs[0].on_hand;
+    if (onHand === null) continue;
+    const elsewhere = locs.filter((l) => !l.is_default).map((l) => Number(l.quantity ?? 0));
+    const names = locs.filter((l) => l.active && (l.is_default ? defaultLocationQuantity(Number(onHand), elsewhere) : Number(l.quantity ?? 0)) > 0)
+      .map((l) => plain(l.name, BRANCH_NAME_CHARS)).filter(Boolean).slice(0, MAX_BRANCHES);
+    if (names.length) out.set(variantId, names);
+  }
+  return out;
 }
 
 async function orderLines(tx: TenantTransaction, accountId: string, contactId: string, handle: string | null): Promise<string[]> {

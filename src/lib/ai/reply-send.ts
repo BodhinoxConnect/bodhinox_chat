@@ -69,6 +69,8 @@ export async function sendWhatsAppReply(args: {
     await engineSendText({ ...base, text: out, aiGenerated: true, beforeSend: args.textFromTemplate ? checkTemplateConsent : args.beforeSend, onSent: () => args.onSent(out) })
     return out
   }
+  // A hand-over plan (v1.5-g) is acted on by the caller and never sent.
+  if (plan?.kind === 'handoff') throw new Error('A hand-over plan is never sent')
   if (!plan || plan.kind === 'instagram' || !inboundMessageId) return sendText()
 
   // reached: this reply's last check passed. Cleared again for the sender's second attempt (another spelling of the
@@ -147,11 +149,14 @@ export async function sendWhatsAppReply(args: {
     return plan.visible
   } catch (error) {
     await activateCart()
+    // The payment link (v1.5-g) certainly did not go: its order is closed, so it neither holds stock nor blocks the next one.
+    const closeOrder = async () => { if (!state.accepted) await (await import('./reply-commerce')).closeAiOrderOfPlan(accountId, plan) }
     // The chat changed hands: no text either. The caller records why.
-    if (state.stoodDown) throw state.stoodDown.error
+    if (state.stoodDown) { await closeOrder(); throw state.stoodDown.error }
     const refused = refusedBeforeProvider(error) || (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500)
     if (state.accepted || !refused) throw error
     logAiEvent({ feature: 'auto_reply', reason: 'rich_send_refused', accountId })
+    await closeOrder()
     return sendText()
   }
 }

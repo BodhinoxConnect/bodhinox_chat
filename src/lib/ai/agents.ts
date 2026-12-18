@@ -29,7 +29,7 @@ import { requireItemRoom } from '@/lib/billing/limits'
 import { requireFeature } from '@/lib/billing/entitlements'
 import { aiFallbackMessageEnabled } from './fallback-flag'
 import { voiceRepliesEnabled } from './voice-flag'
-import { aiRichRepliesEnabled, aiSellingEnabled } from './rich-replies-flag'
+import { aiOrderTakingEnabled, aiRichRepliesEnabled, aiSellingEnabled } from './rich-replies-flag'
 import { withoutFallbackKeys } from './handoff-options'
 import {
   AGENT_TONES, DEFAULT_HANDOFF_RULES, assertHandoffPersonTx, assertHandoffRulesFit, handoffRulesSchema, loadAgentProfileTx, parseHandoffRules, saveAgentProfileTx,
@@ -46,6 +46,10 @@ export type HoursMode = (typeof HOURS_MODES)[number]
 export const MAX_AGENTS = 20
 export const AGENT_NAME_MAX = 60
 export const AGENT_INSTRUCTIONS_MAX = 4000
+/** v1.5-g: the largest payment link limit an agent may have (ai_agents_order_max_minor_check). */
+export const AGENT_ORDER_MAX_MINOR = 1_000_000_000_000
+/** v1.5-g: the longest follow-up text (ai_agents_sales_followup_text_check). */
+export const AGENT_FOLLOWUP_MAX = 300
 /** Operator-written Instagram quick replies under an agent's answers (the database CHECK holds the count). */
 export const AGENT_QUICK_REPLIES_MAX = 3
 /** Meta's quick-reply title limit (graph-limits quickReplyTitleChars), in code points. */
@@ -79,6 +83,13 @@ export interface AiAgent {
   rich_replies?: boolean
   /** The agent may show products and send a filled cart link (v1.5-f). Present only while AI_SELLING_ENABLED is on. */
   selling?: boolean
+  /**
+   * The largest cart (store currency, minor units) the agent may turn into an order with a payment link; null = never
+   * (v1.5-g). Present only while AI_ORDER_TAKING_ENABLED is on.
+   */
+  order_max_minor?: number | null
+  /** The owner's one follow-up for an unpaid AI order link; null = none (v1.5-g). Present only while AI_ORDER_TAKING_ENABLED is on. */
+  sales_followup_text?: string | null
   enabled: boolean
   is_default: boolean
   position: number
@@ -108,6 +119,7 @@ export function legacyAgent(profile: AgentProfile | null, now: Date = new Date()
     ...(voiceRepliesEnabled() ? { answer_voice_notes: false } : {}),
     ...(aiRichRepliesEnabled() ? { rich_replies: false } : {}),
     ...(aiSellingEnabled() ? { selling: false } : {}),
+    ...(aiOrderTakingEnabled() ? { order_max_minor: null, sales_followup_text: null } : {}),
     enabled: true, is_default: true, position: 0, created_at: at, updated_at: at, synthetic: true,
   }
 }
@@ -173,6 +185,11 @@ export const agentInputSchema = z.object({
   answer_voice_notes: z.boolean(),
   rich_replies: z.boolean(),
   selling: z.boolean(),
+  // v1.5-g: positive minor units up to the column's check; null turns payment links off.
+  order_max_minor: z.number().int().positive().max(AGENT_ORDER_MAX_MINOR).nullable(),
+  // v1.5-g: the empty string clears it.
+  sales_followup_text: z.union([z.string(), z.null()]).transform((v) => (v ?? '').trim() || null)
+    .pipe(z.string().max(AGENT_FOLLOWUP_MAX).nullable()),
   enabled: z.boolean(),
 }).partial().strict()
 
@@ -189,6 +206,10 @@ export function parseAgentInput(body: unknown, creating: boolean): AgentInput {
   if (!voiceRepliesEnabled()) delete input.answer_voice_notes
   if (!aiRichRepliesEnabled()) delete input.rich_replies
   if (!aiSellingEnabled()) delete input.selling
+  if (!aiOrderTakingEnabled()) {
+    delete input.order_max_minor
+    delete input.sales_followup_text
+  }
   const rules = input.handoff_rules
   return rules && !aiFallbackMessageEnabled() ? { ...input, handoff_rules: withoutFallbackKeys(rules) } : input
 }
@@ -252,7 +273,7 @@ export function agentProfileFor(profile: AgentProfile | null, agent: Pick<AiAgen
 // ------------------------------------------------------------ rows
 
 const COLUMNS = `id::text, name, role, instructions, tone, channels, hours_mode, to_char(hours_from, 'HH24:MI') AS hours_from,
-  to_char(hours_to, 'HH24:MI') AS hours_to, handoff_rules, instagram_quick_replies, answer_voice_notes, rich_replies, selling, enabled, is_default, position, created_at, updated_at`
+  to_char(hours_to, 'HH24:MI') AS hours_to, handoff_rules, instagram_quick_replies, answer_voice_notes, rich_replies, selling, order_max_minor, sales_followup_text, enabled, is_default, position, created_at, updated_at`
 
 export interface AgentRow {
   id: string; name: string; role: string; instructions: string | null; tone: string | null; channels: string[]
@@ -262,6 +283,8 @@ export interface AgentRow {
   answer_voice_notes?: boolean
   rich_replies?: boolean
   selling?: boolean
+  order_max_minor?: bigint | number | null
+  sales_followup_text?: string | null
   enabled: boolean; is_default: boolean; position: number; created_at: Date; updated_at: Date
 }
 
@@ -286,6 +309,10 @@ export function toAgent(r: AgentRow, profile: AgentProfile | null): AiAgent {
     ...(voiceRepliesEnabled() ? { answer_voice_notes: r.answer_voice_notes === true } : {}),
     ...(aiRichRepliesEnabled() ? { rich_replies: r.rich_replies === true } : {}),
     ...(aiSellingEnabled() ? { selling: r.selling === true } : {}),
+    ...(aiOrderTakingEnabled() ? {
+      order_max_minor: r.order_max_minor === null || r.order_max_minor === undefined ? null : Number(r.order_max_minor),
+      sales_followup_text: r.sales_followup_text ?? null,
+    } : {}),
     enabled: r.enabled, is_default: r.is_default, position: r.position,
     created_at: r.created_at.toISOString(), updated_at: r.updated_at.toISOString(),
   }
@@ -419,13 +446,16 @@ export async function createAgent(ctx: TenantContext, input: AgentInput, opts: {
       await assertHandoffPersonTx(tx, ctx.accountId, rules, opts.storedHandoffUserId)
       const rows = await tx.$queryRawUnsafe<AgentRow[]>(
         `INSERT INTO ai_agents(account_id, name, role, instructions, tone, channels, hours_mode, hours_from, hours_to,
-           handoff_rules, enabled, is_default, position, created_by, instagram_quick_replies, answer_voice_notes, rich_replies, selling)
-         VALUES ($1::uuid, $2, $3, $4, $5, $6::text[], $7, $8::time, $9::time, $10::jsonb, $11, false, $12, $13::uuid, $14::jsonb, $15, $16, $17)
+           handoff_rules, enabled, is_default, position, created_by, instagram_quick_replies, answer_voice_notes, rich_replies, selling,
+           order_max_minor, sales_followup_text)
+         VALUES ($1::uuid, $2, $3, $4, $5, $6::text[], $7, $8::time, $9::time, $10::jsonb, $11, false, $12, $13::uuid, $14::jsonb, $15, $16, $17,
+           $18::bigint, $19)
          RETURNING ${COLUMNS}`,
         ctx.accountId, name, input.role ?? 'general', input.instructions, input.tone ?? null,
         input.channels ?? [...AGENT_CHANNELS], hours.mode, hours.from, hours.to, JSON.stringify(rules),
         input.enabled ?? false, Math.min(1000, next), ctx.userId ?? null, JSON.stringify(input.instagram_quick_replies ?? []), input.answer_voice_notes ?? false,
         input.rich_replies ?? false, input.selling ?? false,
+        input.order_max_minor ?? null, input.sales_followup_text ?? null,
       )
       if (opts.copyAssetsFrom) {
         await tx.$executeRaw`INSERT INTO ai_agent_assets(account_id, agent_id, kind, quick_reply_id, template_id, when_to_use, position, created_by)
@@ -495,7 +525,9 @@ export async function updateAgent(ctx: TenantContext, id: string, input: AgentIn
            instagram_quick_replies=COALESCE($15::jsonb, instagram_quick_replies),
            answer_voice_notes=COALESCE($16::boolean, answer_voice_notes),
            rich_replies=COALESCE($17::boolean, rich_replies),
-           selling=COALESCE($18::boolean, selling)
+           selling=COALESCE($18::boolean, selling),
+           order_max_minor=CASE WHEN $19::boolean THEN $20::bigint ELSE order_max_minor END,
+           sales_followup_text=CASE WHEN $21::boolean THEN $22 ELSE sales_followup_text END
          WHERE account_id=$1::uuid AND id=$2::uuid RETURNING ${COLUMNS}`,
         ctx.accountId, id, input.name ?? null, input.role ?? null,
         own && input.instructions !== undefined, input.instructions ?? null,
@@ -506,6 +538,8 @@ export async function updateAgent(ctx: TenantContext, id: string, input: AgentIn
         input.answer_voice_notes ?? null,
         input.rich_replies ?? null,
         input.selling ?? null,
+        input.order_max_minor !== undefined, input.order_max_minor ?? null,
+        input.sales_followup_text !== undefined, input.sales_followup_text ?? null,
       )
       const changed = Object.keys(input).filter((k) => k !== 'instructions' && k !== 'name')
       await audit(tx, ctx, 'ai.agent_updated', id, {
@@ -580,7 +614,9 @@ export async function duplicateAgent(ctx: TenantContext, id: string): Promise<Ai
     hours: a.hours, handoff_rules: a.handoff_rules, instagram_quick_replies: a.instagram_quick_replies,
     ...(a.answer_voice_notes !== undefined ? { answer_voice_notes: a.answer_voice_notes } : {}),
     ...(a.rich_replies !== undefined ? { rich_replies: a.rich_replies } : {}),
-    ...(a.selling !== undefined ? { selling: a.selling } : {}), enabled: false,
+    ...(a.selling !== undefined ? { selling: a.selling } : {}),
+    ...(a.order_max_minor !== undefined ? { order_max_minor: a.order_max_minor } : {}),
+    ...(a.sales_followup_text !== undefined ? { sales_followup_text: a.sales_followup_text } : {}), enabled: false,
   }, { storedHandoffUserId: a.handoff_rules.handoff_user_id, ...(aiRichRepliesEnabled() ? { copyAssetsFrom: id } : {}) })
 }
 
