@@ -26,7 +26,7 @@
 //     over by the replies in flight at that moment.
 // A public reply under the comment (postCommentPublicReply) is sent at most
 // once per comment (dispatch key ig-comment-reply:<comment_id>) and its id is
-// kept on the event. The account's own limits for public replies (igp-b: per hour,
+// kept on the event; never under a comment a catch-up run recorded unless its admin asked (v2.4-a). The account's own limits for public replies (igp-b: per hour,
 // per post, 1 in N comments) are exact: each reply reserves public_reply_at under
 // an advisory lock before it is sent, and one over a limit is skipped without an
 // outbound intent. 'refused' (igp-c, INSTAGRAM_BACKUP_PUBLIC_REPLY_ENABLED) is never
@@ -533,13 +533,17 @@ async function liveCommentTrigger(accountId: string, flowId: string, index: numb
 }
 
 export type PublicReplyOutcome = 'posted' | 'unknown' | 'rejected' | 'disabled' | 'unavailable'
-  | 'capped_sample' | 'capped_post' | 'capped_hour';
+  | 'capped_sample' | 'capped_post' | 'capped_hour'
+  /** v2.4-a: a comment recorded by a "run on recent comments" whose admin did not tick the public reply (DM only). */
+  | 'capped_catchup';
 
 interface PublicReplyRow {
   comment_id: string; media_id: string | null; public_reply_id: string | null; public_reply_at: Date | null;
   instagram_account_id: string; account_status: string; scopes: string[] | null; access_token_enc: string | null;
   connection_kind: string | null; public_reply_hourly_limit: number | null; public_reply_post_limit: number | null;
   public_reply_every_n: number | null; attempted: boolean;
+  /** False only for a comment a catch-up run recorded without the public reply option (v2.4-a). */
+  public_allowed: boolean;
 }
 
 /**
@@ -595,7 +599,9 @@ export async function postCommentPublicReply(accountId: string, eventId: string,
         a.status AS account_status, a.scopes, a.access_token_enc, a.connection_kind,
         a.public_reply_hourly_limit, a.public_reply_post_limit, a.public_reply_every_n,
         EXISTS (SELECT 1 FROM outbound_intents o WHERE o.account_id=e.account_id
-          AND o.idempotency_key=${`${accountId}:ig-comment-reply:`} || e.comment_id) AS attempted
+          AND o.idempotency_key=${`${accountId}:ig-comment-reply:`} || e.comment_id) AS attempted,
+        NOT EXISTS (SELECT 1 FROM instagram_comment_catchup_runs r WHERE r.account_id=e.account_id
+          AND r.id=e.catchup_run_id AND NOT r.public_reply) AS public_allowed
       FROM instagram_comment_events e JOIN instagram_accounts a ON a.account_id=e.account_id AND a.id=e.instagram_account_id
       WHERE e.account_id=${accountId}::uuid AND e.id=${eventId}::uuid
       FOR UPDATE OF e`);
@@ -606,6 +612,8 @@ export async function postCommentPublicReply(accountId: string, eventId: string,
     // Decrypt before the reservation: a failure here takes no slot.
     const token = decrypt(row.access_token_enc);
     if (!row.public_reply_at && !row.attempted) {
+      // v2.4-a: old comments get the DM only, unless the admin asked for the public reply too.
+      if (!row.public_allowed) return 'capped_catchup';
       const capped = await publicReplyCap(tx, accountId, row, opts.sample !== false, now);
       if (capped) return capped;
       await tx.$executeRaw`UPDATE instagram_comment_events SET public_reply_at=${now}::timestamptz

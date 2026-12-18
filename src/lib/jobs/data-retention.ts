@@ -63,6 +63,9 @@ export const DATA_RETENTION = {
   incomingHookReceiptDays: 30,
   incomingHookFieldDays: 7,
   instagramCommentActionDays: 90,
+  /** v2.4-a: comment catch-up runs; a preview or cancelled run after 1 day, a finished one after 90 (queued or running: never). */
+  instagramCatchupPreviewDays: 1,
+  instagramCatchupRunDays: 90,
   chatLinkClickDays: CLICK_RETENTION_DAYS,
   apiRequestLogDays: 30,
   apiRequestLogMaxRows: 100_000,
@@ -127,7 +130,7 @@ export interface RetentionResult {
   doneJobs: number; scheduleJobs: number; failedJobs: number; webhookReceipts: number; outboxEvents: number;
   outboundIntents: number; domainEvents: number; supportFiles: number; supportDrafts: number; supportReceipts: number;
   authSessions: number; rateLimits: number; webchatOrphans: number; callRecordings: number; revokedMedia: number;
-  incomingHookReceipts: number; instagramCommentActions: number;
+  incomingHookReceipts: number; instagramCommentActions: number; instagramCommentCatchupRuns: number;
   apiRequestLogs: number; webhookFailedPayloads: number; auditIps: number; chatLinkClicks: number;
   productViews: number; contactNudges: number; automationHealthRuns: number; webFormDrafts: number;
 }
@@ -177,6 +180,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   let revokedMedia = 0;
   let incomingHookReceipts = 0;
   let instagramCommentActions = 0;
+  let instagramCommentCatchupRuns = 0;
   let apiRequestLogs = 0;
   let webhookFailedPayloads = 0;
   let auditIps = 0;
@@ -235,6 +239,12 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     instagramCommentActions += await step('instagram_comment_actions', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM instagram_comment_actions WHERE id IN (
       SELECT id FROM instagram_comment_actions WHERE account_id=${accountId}::uuid AND status <> 'queued'
         AND created_at < now() - make_interval(days => ${DATA_RETENTION.instagramCommentActionDays}::int) LIMIT ${batchSize})`, db)));
+    // The comments a run recorded keep their rows; ON DELETE SET NULL clears their catchup_run_id.
+    instagramCommentCatchupRuns += await step('instagram_comment_catchup_runs', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM instagram_comment_catchup_runs WHERE id IN (
+      SELECT id FROM instagram_comment_catchup_runs WHERE account_id=${accountId}::uuid AND (
+        (status IN ('preview','cancelled') AND created_at < now() - make_interval(days => ${DATA_RETENTION.instagramCatchupPreviewDays}::int))
+        OR (status IN ('done','failed') AND created_at < now() - make_interval(days => ${DATA_RETENTION.instagramCatchupRunDays}::int)))
+      LIMIT ${batchSize})`, db)));
     chatLinkClicks += await step('chat_link_clicks', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM chat_link_clicks WHERE id IN (
       SELECT id FROM chat_link_clicks WHERE account_id=${accountId}::uuid
         AND clicked_at < now() - make_interval(days => ${DATA_RETENTION.chatLinkClickDays}::int) LIMIT ${batchSize})`, db)));
@@ -283,7 +293,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   const mfaChallenges = await step('auth_mfa_challenges', failed, () => inBatches(() => getAuthPrisma().$executeRaw`DELETE FROM auth_mfa_challenges WHERE id IN (
     SELECT id FROM auth_mfa_challenges WHERE expires_at < now() - interval '1 day' LIMIT ${batchSize})`));
   const result = { doneJobs, scheduleJobs, failedJobs, webhookReceipts, outboxEvents, outboundIntents, domainEvents,
-    supportFiles, supportDrafts, supportReceipts, authSessions, rateLimits, webchatOrphans, callRecordings, revokedMedia, incomingHookReceipts, instagramCommentActions,
+    supportFiles, supportDrafts, supportReceipts, authSessions, rateLimits, webchatOrphans, callRecordings, revokedMedia, incomingHookReceipts, instagramCommentActions, instagramCommentCatchupRuns,
     apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks, productViews, contactNudges, automationHealthRuns, crmSyncLog, webFormDrafts, knownDevices, mfaChallenges, statusSubscribers, statusDeliveries };
   console.info('[data-retention] sweep', JSON.stringify(result));
   if (failed.length) throw new RetentionStepsFailedError([...new Set(failed)]);

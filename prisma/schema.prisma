@@ -3372,6 +3372,9 @@ model instagram_comment_events {
   public_reply_at DateTime? @db.Timestamptz(6)
   /// 20270218500500 (igp-b): the slot a comment DM held back by the owner's hourly limit has reserved.
   private_reply_wait_until DateTime? @db.Timestamptz(6)
+  /// 20270304100000 (v2.4-a): the catch-up run that recorded this comment; null for live comments (FK owned by the SQL).
+  catchup_run_id String? @db.Uuid
+  // instagram_comment_events_catchup_idx (partial, 20270304100020),
   // instagram_comment_events_dm_idx (partial), instagram_comment_events_rate_idx (partial), _public_reply_hour_idx (partial), _public_reply_post_idx (partial), _dm_wait_idx (partial), _first_idx, _run_idx (partial) and _received_idx are owned by the SQL.
   @@unique([account_id, id])
   @@unique([instagram_account_id, comment_id])
@@ -6205,4 +6208,39 @@ model web_form_drafts {
   updated_at DateTime @default(now()) @db.Timestamptz(6)
   @@unique([account_id, id])
   @@index([account_id, form_id, created_at], map: "web_form_drafts_form_created_idx")
+}
+
+/// v2.4-a (20270304100000_instagram_comment_catchup): one "run on recent comments" of an ig_comment automation. Only
+/// digit ids are stored (posts and the comments frozen at preview), never comment text or usernames. Members read,
+/// admins insert previews and queue or cancel them, the worker runs them. SQL only: the partial unique index
+/// instagram_comment_catchup_runs_one_active_idx (one queued or running run per Instagram account), the guard
+/// trigger and the composite FKs to instagram_accounts and flows.
+model instagram_comment_catchup_runs {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  instagram_account_id String @db.Uuid
+  flow_id String @db.Uuid
+  flow_version_id String @db.Uuid
+  media_ids String[]
+  comment_ids String[] @default([])
+  /// The trigger's public reply under old comments, ticked at preview; off = DM only.
+  public_reply Boolean @default(false)
+  /// 'preview' | 'queued' | 'running' | 'done' | 'failed' | 'cancelled'
+  status String @default("preview")
+  skipped_window Int @default(0)
+  skipped_handled Int @default(0)
+  skipped_own Int @default(0)
+  skipped_not_matching Int @default(0)
+  skipped_over_cap Int @default(0)
+  queued_count Int @default(0)
+  skipped_at_run Int @default(0)
+  error_code String?
+  requested_by String? @db.Uuid
+  started_at DateTime? @db.Timestamptz(6)
+  finished_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, id])
+  @@index([account_id, flow_id, created_at(sort: Desc)], map: "instagram_comment_catchup_runs_flow_idx")
+  @@index([created_at], map: "instagram_comment_catchup_runs_created_idx")
 }
