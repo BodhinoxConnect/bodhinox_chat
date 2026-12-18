@@ -47,7 +47,8 @@ async function audit(tx: TenantTransaction, ctx: TenantContext, action: string, 
 
 /** Agents and above. A message the customer or the phone app already deleted is refused ('deleted'). */
 export async function hideMessage(tx: TenantTransaction, ctx: TenantContext, messageId: string): Promise<HideOutcome> {
-  if (!ctx.userId) throw new ForbiddenError('A member is required');
+  // The route checks the role too; a viewer (or a context without a member) never hides.
+  if (!ctx.userId || !isAccountRole(ctx.role) || !hasMinRole(ctx.role, 'agent')) throw new ForbiddenError('Insufficient workspace role');
   const target = await lockTarget(tx, ctx, messageId);
   if (!target) return 'not_found';
   if (target.deleted) return 'deleted';

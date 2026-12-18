@@ -274,3 +274,11 @@ describe('website chat state (V1.2, WEBCHAT_ENABLED)', () => {
     expect(off.calls.some((call) => call.sql.includes('web_widgets'))).toBe(false);
   });
 });
+
+describe('hide messages switch (v2.4-j)', () => {
+  it('adds hideMessages only while HIDE_MESSAGE_ENABLED is exactly true', async () => {
+    expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, {})).not.toHaveProperty('hideMessages');
+    expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { HIDE_MESSAGE_ENABLED: '1' })).not.toHaveProperty('hideMessages');
+    expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { HIDE_MESSAGE_ENABLED: 'true' })).toMatchObject({ hideMessages: true });
+  });
+});
