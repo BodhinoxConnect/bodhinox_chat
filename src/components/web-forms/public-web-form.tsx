@@ -5,7 +5,7 @@
 // contact and is sent back with each save); an anonymous visitor's draft token is kept in localStorage under
 // bx-webform:<key>. 410 drops the token and starts again; 429 asks to try again shortly.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { CheckCircle2, Loader2 } from "lucide-react";
 
@@ -18,7 +18,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
 import { isInputField } from "@/lib/whatsapp/forms/definition";
 import type { FormField } from "@/lib/whatsapp/forms/types";
-import { loadPublicForm, openPublicDraft, savePublicStep, type PublicError, type PublicForm } from "./web-form-api";
+import { draftCredential, loadPublicForm, openPublicDraft, savePublicStep, type PublicError, type PublicForm } from "./web-form-api";
 
 type Answers = Record<string, unknown>;
 type Phase = "loading" | "missing" | "ready" | "done";
@@ -59,6 +59,7 @@ export function PublicWebForm({ formKey }: { formKey: string }) {
   const [errors, setErrors] = useState<PublicError[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const honeypot = useRef<HTMLInputElement>(null);
 
   const start = useCallback(async () => {
     setPhase("loading");
@@ -76,10 +77,11 @@ export function PublicWebForm({ formKey }: { formKey: string }) {
     setForm(loaded.data);
     const ref = readRef(formKey);
     const token = ref ? undefined : storage("local")?.getItem(tokenKey(formKey)) ?? undefined;
-    let opened = await openPublicDraft(formKey, ref ? { ref } : token ? { token } : {});
+    const website = honeypot.current?.value ?? "";
+    let opened = await openPublicDraft(formKey, ref ? { ref } : token ? { token } : {}, website);
     if (!opened.ok && opened.status === 410 && token) {
       storage("local")?.removeItem(tokenKey(formKey));
-      opened = await openPublicDraft(formKey, {});
+      opened = await openPublicDraft(formKey, {}, website);
     }
     if (!opened.ok) {
       if (opened.status === 404) setPhase("missing");
@@ -89,8 +91,10 @@ export function PublicWebForm({ formKey }: { formKey: string }) {
       }
       return;
     }
-    const next = ref ? { ref } : { token: opened.data.token ?? token };
+    // The server's answer decides: a ref it did not accept (expired, contact merged, edited) came back as a token.
+    const next = draftCredential(opened.data, ref ? { ref } : { token });
     if (opened.data.token) storage("local")?.setItem(tokenKey(formKey), opened.data.token);
+    if (ref && !next.ref) storage("session")?.removeItem(refKey(formKey));
     setCredential(next);
     setAnswers(opened.data.answers ?? {});
     const lastScreen = loaded.data.definition.screens.length - 1;
@@ -148,7 +152,9 @@ export function PublicWebForm({ formKey }: { formKey: string }) {
     try {
       const own: Answers = {};
       for (const field of current.fields) if (isInputField(field.type) && field.id in answers) own[field.id] = answers[field.id];
-      const result = await savePublicStep(formKey, { ...credential, screen, answers: own, finish: last });
+      const result = await savePublicStep(formKey, {
+        ...credential, screen, answers: own, finish: last, website: honeypot.current?.value ?? "",
+      });
       if (result.ok) {
         if (result.data.finished) {
           storage("local")?.removeItem(tokenKey(formKey));
@@ -163,6 +169,15 @@ export function PublicWebForm({ formKey }: { formKey: string }) {
       if (result.status === 400 && result.errors.length) {
         setErrors(result.errors);
         if (result.errors.some((e) => e.field === "")) setNotice(tErr("screen"));
+        else {
+          // Finishing checks every screen again: show the first screen with an error (the form may have changed).
+          const here = new Set(current.fields.map((f) => f.id));
+          if (!result.errors.some((e) => here.has(e.field))) {
+            const at = screens.findIndex((sc) => sc.fields.some((f) => result.errors.some((e) => e.field === f.id)));
+            if (at >= 0) setScreen(at);
+            else setNotice(tErr("screen"));
+          }
+        }
         return;
       }
       if (result.status === 410 || result.status === 409) {
@@ -196,8 +211,16 @@ export function PublicWebForm({ formKey }: { formKey: string }) {
         )}
       </header>
 
-      {/* Honeypot: hidden from people; a filled value makes the server answer without saving. */}
-      <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden className="hidden" />
+      {/* Honeypot: off-screen for people (not display:none, which many bots skip); its value goes with every call. */}
+      <input
+        ref={honeypot}
+        type="text"
+        name="website"
+        tabIndex={-1}
+        autoComplete="off"
+        aria-hidden
+        className="absolute -left-[9999px] h-0 w-0 opacity-0"
+      />
 
       <div className="space-y-5">
         {current.fields.map((field) => (

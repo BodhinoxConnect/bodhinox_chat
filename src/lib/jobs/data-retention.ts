@@ -129,7 +129,7 @@ export interface RetentionResult {
   authSessions: number; rateLimits: number; webchatOrphans: number; callRecordings: number; revokedMedia: number;
   incomingHookReceipts: number; instagramCommentActions: number;
   apiRequestLogs: number; webhookFailedPayloads: number; auditIps: number; chatLinkClicks: number;
-  productViews: number; contactNudges: number; automationHealthRuns: number;
+  productViews: number; contactNudges: number; automationHealthRuns: number; webFormDrafts: number;
 }
 
 /** A clean-up step that failed: its name and the PostgreSQL error code only (never row content). */

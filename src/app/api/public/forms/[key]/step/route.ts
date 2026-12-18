@@ -1,10 +1,10 @@
 // POST /api/public/forms/<key>/step  { token? | ref?, screen, answers, finish?, website? }  (v2.4-f, WEB_FORMS_ENABLED)
 //   Saves one screen's answers to the visitor's draft. 200 { step, finished }; 400 { code: 'invalid', errors: [{ field, code }] };
-//   409 finished; 410 draft_gone; 413 too_large; 429 too_many. Finishing a draft opened from a personal link fills the
-//   contact fields the form maps answers to; an anonymous draft never touches a contact.
+//   409 finished; 410 draft_gone; 413 too_large; 429 too_many. Finishing a draft opened from a personal link queues a
+//   job (same transaction) that fills the contact fields the form maps answers to; an anonymous draft never touches a contact.
 import { assertOrigin } from '@/lib/auth/csrf';
 import { webFormsEnabled, WEB_FORM_LIMITS } from '@/lib/web-forms/config';
-import { applyFinishedSaveTo, inPublicFormTenant, loadLiveForm, resolveLiveForm, saveStep } from '@/lib/web-forms/drafts';
+import { inPublicFormTenant, loadLiveForm, resolveLiveForm, saveStep } from '@/lib/web-forms/drafts';
 import { burstAllowed, isBot, json, notFound, publicError, readBody, tooLarge, tooMany } from '../../_lib/public';
 
 export const runtime = 'nodejs';
@@ -34,7 +34,6 @@ export async function POST(request: Request, { params }: Params) {
       return saveStep(tx, form, { token: body.token, ref: body.ref }, body.screen, body.answers, finish);
     });
     if (!saved) return notFound();
-    if (saved.saveTo) await applyFinishedSaveTo(ref.accountId, saved.saveTo);
     return json({ step: saved.step, finished: saved.finished });
   } catch (error) {
     return publicError(error, 'step');

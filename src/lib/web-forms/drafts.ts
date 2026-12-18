@@ -6,7 +6,9 @@
 //     Anonymous answers stay on the draft: they never create or update a contact and never grant opt-in.
 //   - ref:   a signed personal link a flow button sent inside a conversation (ref.ts). It names the contact and that
 //     conversation; the contact has one open draft per form. Only such a draft can get the one finish reminder,
-//     queued with the draft in the same transaction. Finishing it applies the form's save_to fields to the contact.
+//     queued with the draft in the same transaction, and only the contact's first draft of that form: once a draft
+//     was finished or had a reminder, a new one gets none. Finishing it queues a web_forms.save_to job in the same
+//     transaction, which applies the form's save_to fields to the contact (retried by the queue, idempotent writes).
 // Logs carry ids and codes only: never the key, token, ref or answers.
 import { createAdminClient } from '@/lib/data/admin';
 import { requireSendingAllowed } from '@/lib/billing/suspension';
@@ -17,7 +19,8 @@ import { applyFormSaveTo, type FormAnswers } from '@/lib/whatsapp/forms/response
 import type { FormDefinition } from '@/lib/whatsapp/forms/types';
 import { validateAllAnswers, validateStepAnswers, type AnswerError } from './answers';
 import {
-  DRAFT_TTL_MS, MAX_ANSWERS_BYTES, NEW_DRAFTS_PER_FORM_PER_DAY, PUBLIC_KEY, WEB_FORM_REMINDER_JOB, webFormReminderKey, webFormsEnabled,
+  DRAFT_TTL_MS, MAX_ANSWERS_BYTES, NEW_DRAFTS_PER_FORM_PER_DAY, PUBLIC_KEY, WEB_FORM_REMINDER_JOB, WEB_FORM_SAVE_TO_JOB, webFormReminderKey,
+  webFormSaveToKey, webFormsEnabled,
 } from './config';
 import { DRAFT_TOKEN, draftToken, draftTokenHash, verifyFormRef } from './ref';
 
@@ -65,7 +68,8 @@ export async function loadLiveForm(tx: TenantTransaction, ref: LiveFormRef): Pro
 }
 
 export interface DraftCredential { token?: unknown; ref?: unknown }
-export interface OpenedDraft { token?: string; step: number; answers: FormAnswers; finished: false; created: boolean }
+/** `linked` is true when a valid personal link opened the draft; otherwise `token` is the credential to use from now on. */
+export interface OpenedDraft { token?: string; linked: boolean; step: number; answers: FormAnswers; finished: false; created: boolean }
 
 interface DraftRow { id: string; step: number; answers: FormAnswers; status: 'open' | 'finished'; expires_at: Date; contact_id: string | null }
 
@@ -109,19 +113,25 @@ export async function openDraft(tx: TenantTransaction, form: LiveForm, credentia
     const find = () => tx.$queryRaw<DraftRow[]>`SELECT id::text AS id, step, answers, status, expires_at, contact_id::text AS contact_id
       FROM web_form_drafts WHERE account_id=${form.accountId}::uuid AND form_id=${form.formId}::uuid
         AND contact_id=${linked.contactId}::uuid AND status='open' FOR UPDATE`;
-    let [existing] = await find();
+    const [existing] = await find();
     if (existing && expired(existing, now)) {
-      await tx.$executeRaw`DELETE FROM web_form_drafts WHERE account_id=${form.accountId}::uuid AND id=${existing.id}::uuid`;
-      existing = undefined as unknown as DraftRow;
+      // Start again on the same row, so its reminder history stays (one reminder per contact and form).
+      await tx.$executeRaw`UPDATE web_form_drafts SET step=0, answers='{}'::jsonb, expires_at=${expiresAt},
+        conversation_id=${linked.conversationId}::uuid WHERE account_id=${form.accountId}::uuid AND id=${existing.id}::uuid`;
+      return { linked: true, step: 0, answers: {}, finished: false, created: false };
     }
     if (existing) {
       // The newest link's conversation is the one a reminder may use.
       await tx.$executeRaw`UPDATE web_form_drafts SET conversation_id=${linked.conversationId}::uuid
         WHERE account_id=${form.accountId}::uuid AND id=${existing.id}::uuid AND conversation_id IS DISTINCT FROM ${linked.conversationId}::uuid`;
-      return { step: existing.step, answers: existing.answers, finished: false, created: false };
+      return { linked: true, step: existing.step, answers: existing.answers, finished: false, created: false };
     }
     await underDailyCap(tx, form, now);
-    const reminder = form.reminderEnabled && webFormsEnabled();
+    // A contact who already finished this form, or already had its reminder, gets no new one.
+    const [history] = await tx.$queryRaw<{ seen: boolean }[]>`SELECT EXISTS (SELECT 1 FROM web_form_drafts
+      WHERE account_id=${form.accountId}::uuid AND form_id=${form.formId}::uuid AND contact_id=${linked.contactId}::uuid
+        AND (status='finished' OR reminder_status IS NOT NULL)) AS seen`;
+    const reminder = form.reminderEnabled && webFormsEnabled() && !history?.seen;
     const [inserted] = await tx.$queryRaw<{ id: string }[]>`
       INSERT INTO web_form_drafts(account_id, form_id, contact_id, conversation_id, expires_at, reminder_status)
       VALUES(${form.accountId}::uuid, ${form.formId}::uuid, ${linked.contactId}::uuid, ${linked.conversationId}::uuid, ${expiresAt},
@@ -132,10 +142,10 @@ export async function openDraft(tx: TenantTransaction, form: LiveForm, credentia
       // Opened at the same moment elsewhere: that draft is the one.
       const [other] = await find();
       if (!other) throw new PublicFormError('conflict', 409);
-      return { step: other.step, answers: other.answers, finished: false, created: false };
+      return { linked: true, step: other.step, answers: other.answers, finished: false, created: false };
     }
     if (reminder) await queueReminderTx(tx, form, inserted.id, now);
-    return { step: 0, answers: {}, finished: false, created: true };
+    return { linked: true, step: 0, answers: {}, finished: false, created: true };
   }
 
   if (typeof credential.token === 'string') {
@@ -144,7 +154,7 @@ export async function openDraft(tx: TenantTransaction, form: LiveForm, credentia
       FROM web_form_drafts WHERE account_id=${form.accountId}::uuid AND form_id=${form.formId}::uuid
         AND token_hash=${draftTokenHash(credential.token)}`;
     if (!row || row.status !== 'open' || expired(row, now)) return null;
-    return { step: row.step, answers: row.answers, finished: false, created: false };
+    return { linked: false, step: row.step, answers: row.answers, finished: false, created: false };
   }
 
   await options.beforeAnonymous?.();
@@ -152,15 +162,10 @@ export async function openDraft(tx: TenantTransaction, form: LiveForm, credentia
   const token = draftToken();
   await tx.$executeRaw`INSERT INTO web_form_drafts(account_id, form_id, token_hash, expires_at)
     VALUES(${form.accountId}::uuid, ${form.formId}::uuid, ${draftTokenHash(token)}, ${expiresAt})`;
-  return { token, step: 0, answers: {}, finished: false, created: true };
+  return { token, linked: false, step: 0, answers: {}, finished: false, created: true };
 }
 
-export interface SavedStep {
-  step: number;
-  finished: boolean;
-  /** Set when a linked draft was finished: the save_to fields to apply after the transaction commits. */
-  saveTo: { contactId: string; definition: FormDefinition; answers: FormAnswers } | null;
-}
+export interface SavedStep { step: number; finished: boolean }
 
 /**
  * Save one screen's answers (0-based `screenIndex`). A screen after the furthest reached cannot be saved; `finish`
@@ -171,9 +176,10 @@ export async function saveStep(tx: TenantTransaction, form: LiveForm, credential
   let row: DraftRow | undefined;
   const linked = await linkedContact(tx, form, credential.ref, now);
   if (linked) {
+    // The contact's newest draft of this form: a finished one answers 409, not 410.
     [row] = await tx.$queryRaw<DraftRow[]>`SELECT id::text AS id, step, answers, status, expires_at, contact_id::text AS contact_id
       FROM web_form_drafts WHERE account_id=${form.accountId}::uuid AND form_id=${form.formId}::uuid
-        AND contact_id=${linked.contactId}::uuid AND status='open' FOR UPDATE`;
+        AND contact_id=${linked.contactId}::uuid ORDER BY created_at DESC, id DESC LIMIT 1 FOR UPDATE`;
   } else if (typeof credential.token === 'string' && DRAFT_TOKEN.test(credential.token)) {
     [row] = await tx.$queryRaw<DraftRow[]>`SELECT id::text AS id, step, answers, status, expires_at, contact_id::text AS contact_id
       FROM web_form_drafts WHERE account_id=${form.accountId}::uuid AND form_id=${form.formId}::uuid
@@ -203,22 +209,30 @@ export async function saveStep(tx: TenantTransaction, form: LiveForm, credential
     await tx.$executeRaw`UPDATE web_form_drafts SET answers=${JSON.stringify(all.answers)}::jsonb, step=${step}, status='finished',
       finished_at=${now}, expires_at=${new Date(now.getTime() + DRAFT_TTL_MS)}
       WHERE account_id=${form.accountId}::uuid AND id=${row.id}::uuid`;
-    return {
-      step, finished: true,
-      saveTo: row.contact_id ? { contactId: row.contact_id, definition: form.definition, answers: all.answers } : null,
-    };
+    // The contact fields are written by a queued job, committed with the finish (never lost after the 200).
+    if (row.contact_id) {
+      await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key)
+        VALUES(${WEB_FORM_SAVE_TO_JOB},${form.accountId}::uuid,${JSON.stringify({ draftId: row.id })}::jsonb,${webFormSaveToKey(row.id)})
+        ON CONFLICT(dedupe_key) DO NOTHING`;
+    }
+    return { step, finished: true };
   }
   await tx.$executeRaw`UPDATE web_form_drafts SET answers=${JSON.stringify(answers)}::jsonb, step=${step},
     expires_at=${new Date(now.getTime() + DRAFT_TTL_MS)}
     WHERE account_id=${form.accountId}::uuid AND id=${row.id}::uuid`;
-  return { step, finished: false, saveTo: null };
+  return { step, finished: false };
 }
 
-/** After a linked draft is finished: its save_to fields on the contact (idempotent writes; a failure is logged by id only). */
-export async function applyFinishedSaveTo(accountId: string, saveTo: NonNullable<SavedStep['saveTo']>): Promise<void> {
-  try {
-    await applyFormSaveTo(createAdminClient({ accountId, role: 'owner' }), accountId, saveTo.contactId, saveTo.definition, saveTo.answers);
-  } catch (error) {
-    console.error('[web-forms] save_to failed', { accountId, error: error instanceof Error ? error.name : 'unknown' });
-  }
+/**
+ * Job web_forms.save_to: a finished linked draft's save_to fields on its contact. Idempotent writes, so a retry is safe;
+ * a draft or contact that is gone is nothing to do. Errors are thrown for the queue to retry (it logs ids only).
+ */
+export async function handleWebFormSaveToJob(accountId: string, { draftId }: { draftId: string }): Promise<'applied' | null> {
+  const [row] = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ contact_id: string; answers: FormAnswers; definition: unknown }[]>`
+    SELECT d.contact_id::text AS contact_id, d.answers, f.definition
+    FROM web_form_drafts d JOIN web_forms f ON f.account_id=d.account_id AND f.id=d.form_id
+    WHERE d.account_id=${accountId}::uuid AND d.id=${draftId}::uuid AND d.status='finished' AND d.contact_id IS NOT NULL`, getWorkerPrisma());
+  if (!row) return null;
+  await applyFormSaveTo(createAdminClient({ accountId, role: 'owner' }), accountId, row.contact_id, normaliseFormDefinition(row.definition), row.answers ?? {});
+  return 'applied';
 }

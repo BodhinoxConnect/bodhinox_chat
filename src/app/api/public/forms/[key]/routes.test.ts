@@ -3,11 +3,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
-  resolve: vi.fn(), tenant: vi.fn(), load: vi.fn(), open: vi.fn(), save: vi.fn(), apply: vi.fn(), limit: vi.fn(), durable: vi.fn(),
+  resolve: vi.fn(), tenant: vi.fn(), load: vi.fn(), open: vi.fn(), save: vi.fn(), limit: vi.fn(), durable: vi.fn(),
 }));
 vi.mock('@/lib/web-forms/drafts', async (original) => ({
   ...(await original<typeof import('@/lib/web-forms/drafts')>()),
-  resolveLiveForm: h.resolve, inPublicFormTenant: h.tenant, loadLiveForm: h.load, openDraft: h.open, saveStep: h.save, applyFinishedSaveTo: h.apply,
+  resolveLiveForm: h.resolve, inPublicFormTenant: h.tenant, loadLiveForm: h.load, openDraft: h.open, saveStep: h.save,
 }));
 vi.mock('@/lib/rate-limit', async (original) => ({ ...(await original<typeof import('@/lib/rate-limit')>()), checkRateLimit: h.limit }));
 vi.mock('@/lib/auth/service', () => ({ enforceAuthRateLimit: h.durable }));
@@ -35,8 +35,8 @@ beforeEach(() => {
   h.resolve.mockResolvedValue({ accountId: 'a', formId: 'f' });
   h.tenant.mockImplementation(async (_account: string, work: (tx: unknown) => Promise<unknown>) => work({}));
   h.load.mockResolvedValue(FORM);
-  h.open.mockResolvedValue({ token: TOKEN, step: 0, answers: {}, finished: false, created: true });
-  h.save.mockResolvedValue({ step: 1, finished: false, saveTo: null });
+  h.open.mockResolvedValue({ token: TOKEN, linked: false, step: 0, answers: {}, finished: false, created: true });
+  h.save.mockResolvedValue({ step: 1, finished: false });
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -84,7 +84,7 @@ describe('public web form routes', () => {
   it('answer a filled honeypot like a success and write nothing', async () => {
     const opened = await post(draft, { website: 'http://spam' });
     expect(opened.status).toBe(201);
-    expect(await opened.json()).toEqual({ step: 0, answers: {} });
+    expect(await opened.json()).toEqual({ linked: false, step: 0, answers: {} });
     const saved = await post(step, { website: 'x', screen: 0, answers: {}, finish: true });
     expect(await saved.json()).toEqual({ step: 1, finished: true });
     expect(h.resolve).not.toHaveBeenCalled();
@@ -95,11 +95,16 @@ describe('public web form routes', () => {
   it('open a new anonymous draft with its token once (201) and resume one without a token (200)', async () => {
     const res = await post(draft, {});
     expect(res.status).toBe(201);
-    expect(await res.json()).toEqual({ token: TOKEN, step: 0, answers: {} });
-    h.open.mockResolvedValueOnce({ step: 1, answers: { a: 'x' }, finished: false, created: false });
+    expect(await res.json()).toEqual({ token: TOKEN, linked: false, step: 0, answers: {} });
+    h.open.mockResolvedValueOnce({ linked: false, step: 1, answers: { a: 'x' }, finished: false, created: false });
     const again = await post(draft, { token: TOKEN });
     expect(again.status).toBe(200);
-    expect(await again.json()).toEqual({ step: 1, answers: { a: 'x' } });
+    expect(await again.json()).toEqual({ linked: false, step: 1, answers: { a: 'x' } });
+    // A ref the server did not accept: an anonymous draft and its token come back, linked false.
+    const fallback = await post(draft, { ref: 'old.ref' });
+    expect(await fallback.json()).toEqual({ token: TOKEN, linked: false, step: 0, answers: {} });
+    h.open.mockResolvedValueOnce({ linked: true, step: 0, answers: {}, finished: false, created: true });
+    expect(await (await post(draft, { ref: 'good.ref' })).json()).toEqual({ linked: true, step: 0, answers: {} });
     h.open.mockResolvedValueOnce(null);
     expect((await post(draft, { token: TOKEN })).status).toBe(410);
   });
@@ -121,12 +126,10 @@ describe('public web form routes', () => {
     expect((await post(step, { screen: 0, answers: {} })).status).toBe(429);
   });
 
-  it('save a step, map draft errors to codes, and apply save_to only when a linked draft finished', async () => {
+  it('save a step and map draft errors to codes (save_to is queued inside saveStep)', async () => {
     expect(await (await post(step, { token: TOKEN, screen: 0, answers: { a: 'x' } })).json()).toEqual({ step: 1, finished: false });
-    expect(h.apply).not.toHaveBeenCalled();
-    h.save.mockResolvedValueOnce({ step: 1, finished: true, saveTo: { contactId: 'c', definition: FORM.definition, answers: {} } });
+    h.save.mockResolvedValueOnce({ step: 1, finished: true });
     expect(await (await post(step, { ref: 'r.s', screen: 0, answers: {}, finish: true })).json()).toEqual({ step: 1, finished: true });
-    expect(h.apply).toHaveBeenCalledWith('a', expect.objectContaining({ contactId: 'c' }));
     for (const [error, status, code] of [[new PublicFormError('draft_gone', 410), 410, 'draft_gone'], [new PublicFormError('finished', 409), 409, 'finished'],
       [new PublicFormError('invalid', 400, [{ field: 'a', code: 'required' }]), 400, 'invalid']] as const) {
       h.save.mockRejectedValueOnce(error);

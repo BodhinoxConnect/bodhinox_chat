@@ -145,6 +145,29 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('web form reminders on Postg
     expect(sends.text).not.toHaveBeenCalled();
   });
 
+  it('queues no second reminder for a contact who finished the form or already had one, and keeps it on an expired draft', async () => {
+    const f = await liveForm();
+    const who = await person();
+    const ref = signFormRef({ formId: f.formId, ...who });
+    const first = await linkedDraft(f, who);
+    // Expired: restarted on the same row, so its reminder history stays.
+    await q("UPDATE web_form_drafts SET expires_at = now() - interval '1 minute' WHERE id=$1", [first]);
+    expect(await inPublicFormTenant(A, (tx) => openDraft(tx, f, { ref }))).toMatchObject({ step: 0, created: false });
+    expect(await q('SELECT id::text AS id, reminder_status FROM web_form_drafts WHERE form_id=$1', [f.formId]))
+      .toEqual([{ id: first, reminder_status: 'queued' }]);
+    await inPublicFormTenant(A, (tx) => saveStep(tx, f, { ref }, 0, { name: 'Asha' }, false));
+    await inPublicFormTenant(A, (tx) => saveStep(tx, f, { ref }, 1, { city: 'Pune' }, true));
+    // The link (or the one inside a reminder) opened again after finishing: a fresh draft, no reminder.
+    expect(await inPublicFormTenant(A, (tx) => openDraft(tx, f, { ref }))).toMatchObject({ created: true });
+    const rows = await q<{ id: string; status: string; reminder_status: string | null }>(
+      'SELECT id::text AS id, status, reminder_status FROM web_form_drafts WHERE form_id=$1 ORDER BY created_at', [f.formId]);
+    expect(rows.map((r) => [r.status, r.reminder_status])).toEqual([['finished', 'queued'], ['open', null]]);
+    expect(await q("SELECT count(*)::int AS n FROM jobs WHERE type='web_forms.reminder' AND payload->>'draftId'=$1", [rows[1].id]))
+      .toEqual([{ n: 0 }]);
+    expect(await run(rows[1].id)).toBeNull();
+    expect(sends.text).not.toHaveBeenCalled();
+  });
+
   it('skips a closed window with no intent row, and settles switch_off without sending', async () => {
     const f = await liveForm();
     const closed = await linkedDraft(f, await person({ ago: '2 days' }));

@@ -1,6 +1,7 @@
 // POST /api/public/forms/<key>/draft  { token? | ref?, website? }  (v2.4-f, WEB_FORMS_ENABLED)
-//   Opens or resumes the visitor's draft. 200 { step, answers } for an existing one; 201 { token?, step, answers }
-//   for a new one (the token only for an anonymous draft, returned once). 410 draft_gone when a token's draft is
+//   Opens or resumes the visitor's draft. 200 { linked, step, answers } for an existing one; 201 { token?, linked, step,
+//   answers } for a new one (the token only for an anonymous draft, returned once). linked=false means the ref sent (if
+//   any) was not accepted and the page must use the token from now on. 410 draft_gone when a token's draft is
 //   gone, finished or expired (the page starts again). A new anonymous draft counts against a durable per-IP limit
 //   and the form's daily cap (429). A filled honeypot gets a success-shaped answer and nothing is written.
 import { assertOrigin } from '@/lib/auth/csrf';
@@ -24,7 +25,7 @@ export async function POST(request: Request, { params }: Params) {
     if (!body || (body.token !== undefined && typeof body.token !== 'string') || (body.ref !== undefined && typeof body.ref !== 'string')) {
       return json({ code: 'invalid' }, 400);
     }
-    if (isBot(body)) return json({ step: 0, answers: {} }, 201);
+    if (isBot(body)) return json({ linked: false, step: 0, answers: {} }, 201);
     const ref = await resolveLiveForm((await params).key);
     if (!ref) return notFound();
     const { action, maximum, windowSeconds } = WEB_FORM_DRAFT_OPEN_LIMIT;
@@ -36,8 +37,8 @@ export async function POST(request: Request, { params }: Params) {
     });
     if (opened === 'not_found') return notFound();
     if (!opened) return json({ code: 'draft_gone' }, 410);
-    const { token, step, answers, created } = opened;
-    return json(token ? { token, step, answers } : { step, answers }, created ? 201 : 200);
+    const { token, linked, step, answers, created } = opened;
+    return json(token ? { token, linked, step, answers } : { linked, step, answers }, created ? 201 : 200);
   } catch (error) {
     return publicError(error, 'draft');
   }

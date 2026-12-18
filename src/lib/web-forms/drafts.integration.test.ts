@@ -1,7 +1,9 @@
 // v2.4-f on PostgreSQL: web form drafts, tenancy, abuse limits and the retention sweep.
 //   - Anonymous: save step 1, resume by token with the same step and answers; no skipping ahead; finished = 409; expired = 410;
 //     a token of form A never opens form B; anonymous answers never create or update a contact.
-//   - Personal ref: opens the contact's one open draft (also when opened twice at once); finishing applies save_to.
+//   - Personal ref: opens the contact's one open draft (also when opened twice at once); finishing queues one web_forms.save_to
+//     job in the same transaction and its handler applies save_to (a re-run changes nothing); a finished linked draft is 409;
+//     a ref the server does not accept opens an anonymous draft whose token then saves.
 //   - Only a live form of an active workspace resolves; members of B never see A's rows; the app role never writes drafts;
 //     composite keys refuse a draft across workspaces; per-IP and per-form limits; the 64 KB answers cap; expired open drafts swept.
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -14,7 +16,7 @@ import { PlanLimitError } from '@/lib/billing/entitlements';
 import { runDataRetentionSweep } from '@/lib/jobs/data-retention';
 import type { FormDefinition } from '@/lib/whatsapp/forms/types';
 import {
-  applyFinishedSaveTo, inPublicFormTenant, loadLiveForm, openDraft, PublicFormError, resolveLiveForm, saveStep, type DraftCredential, type LiveForm,
+  handleWebFormSaveToJob, inPublicFormTenant, loadLiveForm, openDraft, PublicFormError, resolveLiveForm, saveStep, type DraftCredential, type LiveForm,
 } from './drafts';
 import { signFormRef } from './ref';
 
@@ -101,10 +103,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('web form drafts on PostgreS
     const token = opened!.token!;
     expect(token).toBeTruthy();
     expect(await code(save(f, { token }, 1, { email: 'a@b.co' }))).toBe('400:invalid');
-    expect(await save(f, { token }, 0, { name: ' Asha ', stray: 'x' })).toEqual({ step: 1, finished: false, saveTo: null });
+    expect(await save(f, { token }, 0, { name: ' Asha ', stray: 'x' })).toEqual({ step: 1, finished: false });
     expect(await open(f, { token })).toMatchObject({ step: 1, answers: { name: 'Asha' }, created: false });
     expect(await code(save(f, { token }, 1, { email: 'nope' }, true))).toBe('400:invalid');
-    expect(await save(f, { token }, 1, { email: 'asha@example.com' }, true)).toEqual({ step: 2, finished: true, saveTo: null });
+    expect(await save(f, { token }, 1, { email: 'asha@example.com' }, true)).toEqual({ step: 2, finished: true });
     expect(await code(save(f, { token }, 1, { email: 'asha@example.com' }, true))).toBe('409:finished');
     expect(await open(f, { token })).toBeNull();
     expect(await draftsOf(id)).toEqual([{ contact_id: null, status: 'finished', step: 2, answers: { name: 'Asha', email: 'asha@example.com' }, reminder_status: null }]);
@@ -134,12 +136,35 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('web form drafts on PostgreS
     expect(x!.token).toBeUndefined();
     expect(await draftsOf(id)).toHaveLength(1);
     await save(f, { ref }, 0, { name: 'Asha' });
-    const done = await save(f, { ref }, 1, { email: 'asha.ref@example.com' }, true);
-    expect(done).toMatchObject({ finished: true, saveTo: { contactId: who.contactId } });
-    await applyFinishedSaveTo(A, done.saveTo!);
+    expect(await save(f, { ref }, 1, { email: 'asha.ref@example.com' }, true)).toEqual({ step: 2, finished: true });
+    const [{ id: draftId }] = await q<{ id: string }>('SELECT id::text AS id FROM web_form_drafts WHERE form_id=$1', [id]);
+    // The contact write is a job committed with the finish, not a call after the 200.
+    expect(await q('SELECT dedupe_key FROM jobs WHERE type=$1 AND payload->>$2=$3', ['web_forms.save_to', 'draftId', draftId]))
+      .toEqual([{ dedupe_key: `web_form_save_to:${draftId}` }]);
+    expect(await q('SELECT email FROM contacts WHERE id=$1', [who.contactId])).toEqual([{ email: null }]);
+    expect(await handleWebFormSaveToJob(A, { draftId })).toBe('applied');
     expect(await q('SELECT email FROM contacts WHERE id=$1', [who.contactId])).toEqual([{ email: 'asha.ref@example.com' }]);
-    // A new link after finishing starts a fresh draft.
-    expect(await open(f, { ref })).toMatchObject({ created: true, step: 0 });
+    // A retry of the job is safe: the same value, no error.
+    expect(await handleWebFormSaveToJob(A, { draftId })).toBe('applied');
+    expect(await q('SELECT email FROM contacts WHERE id=$1', [who.contactId])).toEqual([{ email: 'asha.ref@example.com' }]);
+    // A save on the finished linked draft is 409 (not 410, which would make the page open a fresh draft).
+    expect(await code(save(f, { ref }, 1, { email: 'asha.ref@example.com' }, true))).toBe('409:finished');
+    // Opening the link again after finishing starts a fresh draft, with no second save_to job.
+    expect(await open(f, { ref })).toMatchObject({ linked: true, created: true, step: 0 });
+    expect(await q("SELECT count(*)::int AS n FROM jobs WHERE type='web_forms.save_to' AND payload->>'draftId'=$1", [draftId])).toEqual([{ n: 1 }]);
+  });
+
+  it('opens an anonymous draft for a ref it does not accept, and that token saves', async () => {
+    const { id, publicKey } = await form(A);
+    const f = await live(publicKey);
+    const who = await contact(A, ownerA);
+    const stale = signFormRef({ formId: id, ...who }, new Date(Date.now() - 15 * 86_400_000));
+    const opened = await open(f, { ref: stale });
+    expect(opened).toMatchObject({ linked: false, created: true });
+    expect(opened!.token).toBeTruthy();
+    expect(await save(f, { token: opened!.token }, 0, { name: 'Asha' })).toEqual({ step: 1, finished: false });
+    expect(await code(save(f, { ref: stale }, 0, { name: 'Asha' }))).toBe('410:draft_gone');
+    expect(await draftsOf(id)).toMatchObject([{ contact_id: null, step: 1 }]);
   });
 
   it('resolves only a live form of an active workspace', async () => {

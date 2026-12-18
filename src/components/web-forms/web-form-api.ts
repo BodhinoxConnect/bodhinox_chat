@@ -121,12 +121,26 @@ const base = (key: string) => `/api/public/forms/${encodeURIComponent(key)}`;
 
 export const loadPublicForm = (key: string) => publicCall<PublicForm>(base(key));
 
-export const openPublicDraft = (key: string, credential: { token?: string; ref?: string }) =>
-  publicCall<{ token?: string; step: number; answers: Record<string, unknown> }>(`${base(key)}/draft`, {
-    method: "POST", headers: JSON_HEADERS, body: JSON.stringify(credential),
+export interface PublicCredential { token?: string; ref?: string }
+
+/** The honeypot's value goes with every public call: a filled one makes the server answer without saving. */
+export const openPublicDraft = (key: string, credential: PublicCredential, website = "") =>
+  publicCall<{ token?: string; linked?: boolean; step: number; answers: Record<string, unknown> }>(`${base(key)}/draft`, {
+    method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ ...credential, website }),
   });
 
-export const savePublicStep = (key: string, body: { token?: string; ref?: string; screen: number; answers: Record<string, unknown>; finish?: boolean }) =>
+export const savePublicStep = (key: string,
+  body: PublicCredential & { screen: number; answers: Record<string, unknown>; finish?: boolean; website?: string }) =>
   publicCall<{ step: number; finished: boolean }>(`${base(key)}/step`, {
-    method: "POST", headers: JSON_HEADERS, body: JSON.stringify(body),
+    method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ ...body, website: body.website ?? "" }),
   });
+
+/**
+ * The credential to save with after opening a draft: the server's answer decides. A token that came back (an anonymous
+ * draft, also when the ref sent was not accepted) wins over the ref; an accepted ref stays the ref.
+ */
+export function draftCredential(opened: { token?: string; linked?: boolean }, sent: PublicCredential): PublicCredential {
+  if (opened.token) return { token: opened.token };
+  if (sent.ref && opened.linked !== false) return { ref: sent.ref };
+  return sent.token ? { token: sent.token } : {};
+}

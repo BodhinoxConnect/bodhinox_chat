@@ -39,3 +39,6 @@ export const WEB_FORM_DRAFT_OPEN_LIMIT = { action: 'webforms:draft:ip', maximum:
 
 export const WEB_FORM_REMINDER_JOB = 'web_forms.reminder';
 export const webFormReminderKey = (draftId: string) => `web_form_reminder:${draftId}`;
+/** Writes a finished linked draft's save_to fields on the contact; queued with the finish (inbound lane). */
+export const WEB_FORM_SAVE_TO_JOB = 'web_forms.save_to';
+export const webFormSaveToKey = (draftId: string) => `web_form_save_to:${draftId}`;
