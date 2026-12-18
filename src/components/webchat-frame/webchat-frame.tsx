@@ -413,6 +413,9 @@ function LiveFrame({ widgetKey, maxLength, pollOpenMs, pollClosedMs, away: initi
   }, [deliverFile, deliverText]);
 
   const view = prechatView({ prechat, hasChat, done: detailsDone, dismissed, sentNow, items: chat.items.length });
+  // v1.5-i: the AI's suggested replies, under its newest answer while it is the last message. A tap is an ordinary message.
+  const last = chat.items[chat.items.length - 1];
+  const chips = last?.from === 'team' && last.chips?.length ? last.chips : null;
 
   return (
     <ChatView items={chat.items} away={away} look={appearance} unavailable={unavailable} maxLength={maxLength} composerRef={composerRef}
@@ -421,6 +424,7 @@ function LiveFrame({ widgetKey, maxLength, pollOpenMs, pollClosedMs, away: initi
       gate={view.gate === 'form' ? <PrechatForm prechat={prechat} prefill={identity} onSubmit={submitDetails} focus={chat.open} />
         : view.gate === 'wait' ? <div aria-busy="true" data-testid="webchat-details-wait" /> : undefined}
       card={view.card && <PrechatForm prechat={prechat} prefill={identity} onSubmit={submitDetails} onDismiss={() => setDismissed(true)} />}
-      starters={view.starters && <Starters items={prechat.starters} onPick={(text) => send(text, '')} />} />
+      starters={view.starters ? <Starters items={prechat.starters} onPick={(text) => send(text, '')} />
+        : chips && <Starters items={chips} label={t('chipsLabel')} onPick={(text) => send(text, '')} />} />
   );
 }

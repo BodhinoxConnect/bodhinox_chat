@@ -254,3 +254,43 @@ describe('files and product photos (v1.5-e)', () => {
     expect(() => parseAssetsInput(body)).toThrow(AgentError)
   })
 })
+
+describe('[v1.5-i] website chat', () => {
+  beforeEach(() => {
+    vi.stubEnv('AI_MEDIA_REPLIES_ENABLED', 'true')
+    vi.stubEnv('AI_SELLING_ENABLED', 'true')
+    vi.stubEnv('AI_ORDER_TAKING_ENABLED', 'true')
+  })
+  const photo = { id: 'P1', name: 'Tee', productId: 'p1', mediaId: 'm1', link: '/x' }
+  it('turns buttons or a short list into chips; too many or too long gives plain text', () => {
+    expect(plan({ type: 'buttons', options: ['Yes', 'No'] }, { channel: 'webchat' })).toMatchObject({
+      kind: 'webchat', titles: ['Yes', 'No'], asset: null, text: 'Which one?', visible: 'Which one?\n\nOptions: Yes, No',
+    })
+    const rows = (n: number, title = 'Row') => ({ type: 'list' as const, button: 'Go', options: Array.from({ length: n }, (_, i) => ({ title: `${title} ${i}` })) })
+    expect(plan(rows(4), { channel: 'webchat' })).toMatchObject({ kind: 'webchat', titles: ['Row 0', 'Row 1', 'Row 2', 'Row 3'] })
+    expect(plan(rows(5), { channel: 'webchat' })).toBeNull()
+    expect(plan(rows(1, 'x'.repeat(38)), { channel: 'webchat' })).toMatchObject({ kind: 'webchat' })
+    expect(plan(rows(1, 'x'.repeat(39)), { channel: 'webchat' })).toBeNull()
+    // The same output guards as every other label.
+    expect(plan({ type: 'buttons', options: ['Yes', 'evil.example/pay'] }, { channel: 'webchat' })).toBeNull()
+  })
+  it('never plans a message of the list, a file or a photo', () => {
+    expect(plan({ type: 'asset', id: 'A1' }, { channel: 'webchat', asset: saved() })).toBeNull()
+    expect(plan({ type: 'asset', id: 'A1' }, { channel: 'webchat', asset: template() })).toBeNull()
+    expect(plan({ type: 'photo', id: 'P1' }, { channel: 'webchat', photo })).toBeNull()
+  })
+  it('has no messages, files, photos, selling or order taking, and reads nothing', async () => {
+    h.rows = [saved()]
+    const context = await loadRichContext(ctx, { id: REF, rich_replies: true, selling: true, order_max_minor: 1000 }, 'webchat')
+    expect(context).toEqual({ channel: 'webchat', agentId: REF, assets: [] })
+    expect(h.withTenant).not.toHaveBeenCalled()
+    vi.stubEnv('AI_RICH_REPLIES_ENABLED', '')
+    expect(await loadRichContext(ctx, { id: REF, rich_replies: true }, 'webchat')).toBeNull()
+  })
+  it('teaches buttons only, with no template, file or product wording', () => {
+    const section = richPromptSection({ channel: 'webchat', agentId: REF, assets: [] })
+    expect(section).toContain('"type":"buttons"')
+    expect(section).not.toMatch(/"type":"(list|asset|photo|products|cart_link|payment_link)"/)
+    expect(section).not.toMatch(/template|file|product/i)
+  })
+})

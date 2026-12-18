@@ -33,6 +33,16 @@ describe('the AI banner follows the conversation channel switch', () => {
       expect(autoReplyOnFor(status, 'instagram')).toBe(false);
     }
   });
+
+  it('a website chat uses its own switch only when the server sent it (v1.5-i); otherwise it shows what it showed before', () => {
+    const flagOff = aiAccountStatus(config({ auto_reply_enabled: true }));
+    expect(autoReplyOnFor(flagOff, 'webchat')).toBe(true);
+    const webchatOff = aiAccountStatus(config({ auto_reply_enabled: true, webchat_auto_reply_enabled: false }));
+    expect(autoReplyOnFor(webchatOff, 'webchat')).toBe(false);
+    const webchatOn = aiAccountStatus(config({ webchat_auto_reply_enabled: true }));
+    expect(autoReplyOnFor(webchatOn, 'webchat')).toBe(true);
+    expect(autoReplyOnFor(webchatOn, 'whatsapp')).toBe(false);
+  });
 });
 
 describe("Khaga's state on a thread", () => {

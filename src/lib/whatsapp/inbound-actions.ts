@@ -51,6 +51,7 @@ import { spamProtectionEnabled } from "@/lib/inbox/spam/config";
 import { NotDispatchedError } from "@/lib/jobs/dispatch";
 import { addContactTagAndDispatch } from "@/lib/contacts/tag-events";
 import { ContactTagWriteError } from "@/lib/contacts/tag-write";
+import { webchatAiEnabled } from "@/lib/webchat/config";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function validatePayload(input: InboundActionsPayload): void {
@@ -324,8 +325,10 @@ async function storedConversation(db:Db,input:MessageInput): Promise<{channel:"i
 /**
  * Website chat inbound (v1.2-w2): the conversation.created webhook, lifecycle and routing (assignment,
  * SLA, alerts) unless the contact is blocked, and the message.received webhook, each webhook behind its
- * own stage checkpoint and sent only to endpoints that opted into 'webchat'. Nothing else runs on a web
- * chat: no consent keywords, flows, automations, AI (reply, assessment, labels, routing to staff), away
+ * own stage checkpoint and sent only to endpoints that opted into 'webchat'. v1.5-i: with WEBCHAT_AI_ENABLED
+ * on, the AI auto-reply runs for a visitor's text (its own stage, before lifecycle, as on Instagram; it reads
+ * the workspace and widget switches itself), and an image or document is recorded as unreadable. Nothing else
+ * runs on a web chat: no consent keywords, flows, automations, AI assessment, labels or routing to staff, away
  * message, campaign reply credit, forms, orders or booking codes.
  */
 async function processWebchatActions(db:Db,input:MessageInput,stage:Stage): Promise<void> {
@@ -336,6 +339,14 @@ async function processWebchatActions(db:Db,input:MessageInput,stage:Stage): Prom
     .eq("id",input.contactId).eq("account_id",input.accountId).maybeSingle();
   if(error) throw new Error("Contact lookup failed");
   if(!(contact as {blocked_at?:string|null}|null)?.blocked_at) {
+    if(webchatAiEnabled()) {
+      const ai={accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
+        configOwnerUserId:input.userId,inboundMessageId:input.metaMessageId};
+      if(input.contentType==="text"&&(input.contentText??"").trim()) await stage("ai_reply",()=>dispatchInboundToAiReply({
+        ...ai,inboundRowId:input.messageId,routingChecked:true,requireHandoffOnUnavailable:false,waitForBurst:true,
+      }));
+      else if(input.contentType==="image"||input.contentType==="document") await stage("ai_media_skip",()=>recordUnreadableInbound(ai));
+    }
     await applyInboundLifecycle({accountId:input.accountId,
       conversationId:input.conversationId,contactId:input.contactId,messageId:input.messageId,text:input.contentText??""});
     await alertTeam(input);

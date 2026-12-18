@@ -37,7 +37,7 @@ const trigger = 'min-h-11 w-full sm:min-h-9';
 const HOURS_MODES: HoursMode[] = ['always', 'during', 'outside'];
 const MODE_LABEL = { always: 'editor.modeAlways', during: 'editor.modeDuring', outside: 'editor.modeOutside' } as const;
 
-export function AgentDialog({ open, agent, takenNames, fallbackAvailable = false, voiceNotes = null, richRepliesAvailable = false, sellingAvailable = false, orderTaking = null, onOpenChange, onSaved, onChannelsChange, onOpenSetup }: {
+export function AgentDialog({ open, agent, takenNames, fallbackAvailable = false, voiceNotes = null, richRepliesAvailable = false, sellingAvailable = false, orderTaking = null, webchatAvailable = false, onOpenChange, onSaved, onChannelsChange, onOpenSetup }: {
   open: boolean;
   /** null: a new agent. */
   agent: AgentView | null;
@@ -52,6 +52,8 @@ export function AgentDialog({ open, agent, takenNames, fallbackAvailable = false
   sellingAvailable?: boolean;
   /** Show "Payment links up to" and "Follow-up message" (GET /api/ai/agents `order_taking_available`, v1.5-g), with `store_currency`. */
   orderTaking?: { currency: string | null } | null;
+  /** Offer website chat (GET /api/ai/agents `webchat_available`, v1.5-i). */
+  webchatAvailable?: boolean;
   onOpenChange: (open: boolean) => void;
   onSaved: (agent: AgentView, created: boolean) => void;
   /** Hears "Where this agent answers" changes (the cards' counts). */
@@ -66,7 +68,8 @@ export function AgentDialog({ open, agent, takenNames, fallbackAvailable = false
 
   const save = async () => {
     // An existing agent's channels follow "Where this agent answers", never this form.
-    const built = formToBody(form, { isDefault: agent?.is_default === true, takenNames: takenNames.filter((n) => n !== agent?.name), channels: !agent, fallback: fallbackAvailable, voice: voiceNotes !== null, richReplies: richRepliesAvailable, selling: sellingAvailable, ...(orderTaking ? { orderTaking } : {}) });
+    const built = formToBody(form, { isDefault: agent?.is_default === true, takenNames: takenNames.filter((n) => n !== agent?.name), channels: !agent, fallback: fallbackAvailable, voice: voiceNotes !== null, richReplies: richRepliesAvailable, selling: sellingAvailable, ...(orderTaking ? { orderTaking } : {}),
+      ...(agent && webchatAvailable ? { webchat: agent.channels.includes('webchat') } : {}) });
     if (!built.ok) { setErrors(built.errors); return; }
     setErrors({});
     setBusy(true);
@@ -185,20 +188,26 @@ export function AgentDialog({ open, agent, takenNames, fallbackAvailable = false
             <section className="space-y-2" aria-labelledby="agent-where-label">
               <h3 id="agent-where-label" className="text-sm font-medium">{t('where.agentTitle')}</h3>
               <WhereAiAnswers agentId={agent.id} onChange={onChannelsChange} onOpenSetup={onOpenSetup ? () => { onOpenChange(false); onOpenSetup(); } : undefined} />
+              {webchatAvailable && (
+                <div className="flex items-start justify-between gap-3 rounded-xl border border-border p-3.5">
+                  <span className="block min-w-0 text-sm font-medium" id="agent-webchat-label">{t('editor.webchatToggle')}</span>
+                  <Switch checked={form.webchat} aria-labelledby="agent-webchat-label" onCheckedChange={(v: boolean) => set('webchat', v)} />
+                </div>
+              )}
             </section>
           ) : (
             <>
           <div className="space-y-1.5">
             <span className="text-sm font-medium" id="agent-channels-label">{t('editor.channels')}</span>
             <div className="flex flex-wrap gap-2" role="group" aria-labelledby="agent-channels-label">
-              {AGENT_CHANNELS.map((c) => {
+              {AGENT_CHANNELS.filter((c) => c !== 'webchat' || webchatAvailable).map((c) => {
                 const on = form.channels.includes(c);
                 return (
                   <button key={c} type="button" aria-pressed={on}
                     className={cn('inline-flex min-h-11 items-center gap-1.5 rounded-full sm:min-h-8 border px-3 text-[13px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
                       on ? 'border-primary bg-primary-soft text-primary' : 'border-border bg-card text-muted-foreground hover:text-foreground')}
                     onClick={() => set('channels', on ? form.channels.filter((x) => x !== c) : [...form.channels, c])}>
-                    <span aria-hidden className={cn('size-2 rounded-full', c === 'whatsapp' ? 'bg-emerald-500' : 'bg-pink-500')} />
+                    <span aria-hidden className={cn('size-2 rounded-full', c === 'whatsapp' ? 'bg-emerald-500' : c === 'webchat' ? 'bg-sky-500' : 'bg-pink-500')} />
                     {t(`agents.channels.${c}`)}
                   </button>
                 );

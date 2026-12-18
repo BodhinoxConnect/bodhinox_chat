@@ -92,11 +92,27 @@ describe('[SEC-01] website chat entry guards', () => {
     expect(h.reads).not.toContain('automation_logs');
   });
 
-  it('AI auto-reply is never on for a web chat', () => {
-    const config = { autoReplyEnabled: true, instagramAutoReplyEnabled: true } as Parameters<typeof autoReplyOn>[0];
+  it('AI auto-reply is never on for a web chat while WEBCHAT_AI_ENABLED is off', () => {
+    vi.stubEnv('WEBCHAT_ENABLED', 'true');
+    vi.stubEnv('WEBCHAT_AI_ENABLED', '');
+    const config = { autoReplyEnabled: true, instagramAutoReplyEnabled: true, webchatAutoReplyEnabled: true } as Parameters<typeof autoReplyOn>[0];
     expect(autoReplyOn(config, 'webchat')).toBe(false);
     expect(autoReplyOn(config, 'whatsapp')).toBe(true);
     expect(autoReplyOn(config, 'instagram')).toBe(true);
+    vi.unstubAllEnvs();
+  });
+
+  it('v1.5-i: a web chat needs the switch and the workspace switch; WhatsApp and Instagram are unchanged', () => {
+    vi.stubEnv('WEBCHAT_ENABLED', 'true');
+    vi.stubEnv('WEBCHAT_AI_ENABLED', 'true');
+    const on = { autoReplyEnabled: false, instagramAutoReplyEnabled: false, webchatAutoReplyEnabled: true } as Parameters<typeof autoReplyOn>[0];
+    expect(autoReplyOn(on, 'webchat')).toBe(true);
+    expect(autoReplyOn(on, 'whatsapp')).toBe(false);
+    expect(autoReplyOn(on, 'instagram')).toBe(false);
+    expect(autoReplyOn({ ...on, webchatAutoReplyEnabled: false }, 'webchat')).toBe(false);
+    vi.stubEnv('WEBCHAT_ENABLED', '');
+    expect(autoReplyOn(on, 'webchat')).toBe(false);
+    vi.unstubAllEnvs();
   });
 
   it('API v1 start-flow ignores web chats (a contact with only one ends in no_conversation)', async () => {

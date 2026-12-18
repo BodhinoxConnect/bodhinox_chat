@@ -8122,7 +8122,9 @@
         "phone_app_reply": "Omitido: respondiste este chat desde la app WhatsApp Business del teléfono",
         "voice_unreadable": "La nota de voz no tenía palabras claras, así que se dejó para una persona",
         "voice_superseded": "La nota de voz no se respondió por separado: el cliente escribió algo antes de que se transcribiera",
-        "payment_unclear": "Enlace de pago incierto: pasado a una persona"
+        "payment_unclear": "Enlace de pago incierto: pasado a una persona",
+        "webchat_limit": "Omitido: se alcanzó el límite de IA del chat del sitio web para este visitante o widget",
+        "message_too_long": "Omitido: el mensaje del visitante era demasiado largo para la IA"
       },
       "unknownReason": "Otro ({code})",
       "detailTitle": "Detalles de la actividad",
@@ -22925,7 +22927,8 @@
       },
       "channels": {
         "whatsapp": "WhatsApp",
-        "instagram": "Instagram"
+        "instagram": "Instagram",
+        "webchat": "Chat del sitio web"
       },
       "hoursAlways": "Siempre activo",
       "hoursDuring": "De {from} a {to}",
@@ -23052,7 +23055,8 @@
         "maxError": "Introduce un importe mayor que cero en la moneda de la tienda, o déjalo vacío.",
         "followupLabel": "Mensaje de seguimiento",
         "followupHint": "Se envía una vez si el cliente no ha pagado ni respondido. El enlace de pago se añade debajo. Déjalo vacío para no enviar seguimiento."
-      }
+      },
+      "webchatToggle": "Responde en el chat del sitio web"
     },
     "test": {
       "panelLabel": "Probar {name}",
@@ -23556,6 +23560,12 @@
         "agentOnButOff": "Elegido, pero este agente está desactivado",
         "agentOff": "Este agente no responde aquí",
         "agentOffElse": "Aquí responde {agent}"
+      },
+      "webchat": {
+        "title": "Chat del sitio web",
+        "description": "La IA responde a los visitantes de tu sitio web. Cada widget también tiene su propio interruptor de respuestas de IA.",
+        "switch": "Respuestas de IA en el chat del sitio web",
+        "settingsLink": "Ajustes del chat del sitio web"
       }
     },
     "master": {
@@ -25055,7 +25065,14 @@
         "delayNote": "Tu sitio muestra los cambios guardados en aproximadamente un minuto."
       },
       "duplicate": "Duplicar widget",
-      "duplicated": "Widget duplicado. La copia está desactivada."
+      "duplicated": "Widget duplicado. La copia está desactivada.",
+      "aiReplies": {
+        "label": "Respuestas de IA",
+        "help": "La IA responde a los visitantes de este widget con tu conocimiento y tu catálogo de productos. Nunca ve pedidos, reservas ni datos de contacto.",
+        "dailyCap": "Respuestas de IA por día",
+        "dailyCapHelp": "Como máximo esta cantidad de respuestas de IA cada 24 horas para este widget (de 1 a 5.000).",
+        "planRequired": "Tu plan no incluye respuestas de IA."
+      }
     },
     "errors": {
       "invalid_request": "Revisa el nombre e inténtalo de nuevo.",
@@ -25358,7 +25375,8 @@
     "filesOff": "Ahora mismo no se pueden enviar archivos en este chat.",
     "greeting": "¡Hola! ¿En qué podemos ayudarte hoy?",
     "teaser": "¿Tienes preguntas? Chatea con nosotros.",
-    "teaserDismiss": "Cerrar mensaje"
+    "teaserDismiss": "Cerrar mensaje",
+    "chipsLabel": "Respuestas sugeridas"
   },
   "Calls": {
     "incomingTitle": "Llamada de WhatsApp entrante",

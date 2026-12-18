@@ -4,6 +4,8 @@
 //   AI_RICH_REPLIES_ENABLED is off), selling (ignored while AI_SELLING_ENABLED is off), order_max_minor and
 //   sales_followup_text (v1.5-g; null clears; ignored while AI_ORDER_TAKING_ENABLED is off), enabled } and/or move it in the answering order { move: 'up' | 'down' } (admin, rate limited, audited
 //   'ai.agent_updated'). The default agent's instructions, tone and handoff rules are the workspace profile.
+//   v1.5-i: webchat (boolean) adds or removes website chat (ignored while WEBCHAT_AI_ENABLED is off); channels sets
+//   WhatsApp and Instagram only; an agent left with no channel is 400.
 //   200 { agent }; 400; 404; 409 name taken.
 // DELETE /api/ai/agents/:id — delete an agent (admin, audited 'ai.agent_deleted'). 200 { success }; 404;
 //   409 for the default agent.

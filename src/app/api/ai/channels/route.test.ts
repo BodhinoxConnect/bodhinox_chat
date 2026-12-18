@@ -7,6 +7,7 @@ const h = vi.hoisted(() => ({
   setAccountAgent: vi.fn(),
   setAgentAccount: vi.fn(),
   setAiActive: vi.fn(),
+  setWebchatAi: vi.fn(),
 }))
 vi.mock('@/lib/auth/account', () => ({
   requireRole: h.requireRole,
@@ -19,7 +20,7 @@ vi.mock('@/lib/rate-limit', () => ({
 }))
 vi.mock('@/lib/ai/agent-accounts', async (orig) => ({
   ...(await orig<typeof import('@/lib/ai/agent-accounts')>()),
-  getAiChannels: h.getAiChannels, setAccountAgent: h.setAccountAgent, setAgentAccount: h.setAgentAccount, setAiActive: h.setAiActive,
+  getAiChannels: h.getAiChannels, setAccountAgent: h.setAccountAgent, setAgentAccount: h.setAgentAccount, setAiActive: h.setAiActive, setWebchatAi: h.setWebchatAi,
 }))
 
 import { GET, PATCH } from './route'
@@ -41,6 +42,7 @@ beforeEach(() => {
   h.setAccountAgent.mockResolvedValue(view)
   h.setAgentAccount.mockResolvedValue(view)
   h.setAiActive.mockResolvedValue(view)
+  h.setWebchatAi.mockResolvedValue(view)
 })
 afterEach(() => vi.clearAllMocks())
 
@@ -108,5 +110,27 @@ describe('/api/ai/agents/:id/accounts', () => {
     expect((await putAgentAccount(req({ channel: 'whatsapp', account_id: number, on: 'yes' }, 'PUT'), params)).status).toBe(400)
     expect((await putAgentAccount(req({ channel: 'whatsapp', account_id: number, on: true, enabled: true }, 'PUT'), params)).status).toBe(400)
     expect(h.setAgentAccount).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('/api/ai/channels website chat switch (v1.5-i)', () => {
+  it('turns it on or off as an admin, rate limited, with a fixed body', async () => {
+    expect((await PATCH(req({ webchat_ai: true }))).status).toBe(200)
+    expect(h.requireRole).toHaveBeenCalledWith('admin')
+    expect(h.setWebchatAi).toHaveBeenCalledWith(tenant, true)
+    h.rate.mockReturnValueOnce({ success: false })
+    expect((await PATCH(req({ webchat_ai: false }))).status).toBe(429)
+    expect(h.setWebchatAi).toHaveBeenCalledTimes(1)
+  })
+  it.each([[{ webchat_ai: 'on' }], [{ webchat_ai: true, ai_active: true }], [{ webchat_ai: null }]])('refuses %j before any write', async (body) => {
+    const res = await PATCH(req(body))
+    expect(res.status).toBe(400)
+    expect(h.setWebchatAi).not.toHaveBeenCalled()
+  })
+  it('maps refusals to stable codes', async () => {
+    h.setWebchatAi.mockRejectedValueOnce(new AgentError('not_configured'))
+    const res = await PATCH(req({ webchat_ai: true }))
+    expect(res.status).toBe(409)
+    expect((await res.json()).code).toBe('not_configured')
   })
 })

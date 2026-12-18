@@ -940,6 +940,8 @@ model ai_configs {
   key_mode String @default("own")
   /// 20270205000000: how long a reply from the WhatsApp Business phone app pauses automated replies in that chat (15-1440 minutes).
   phone_app_pause_minutes Int @default(240)
+  /// 20270301200000: the website chat AI auto-reply switch (v1.5-i; also needs WEBCHAT_AI_ENABLED and the widget's ai_replies).
+  webchat_auto_reply_enabled Boolean @default(false)
   @@unique([account_id, id])
 }
 
