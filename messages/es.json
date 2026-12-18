@@ -24863,7 +24863,8 @@
         "general": "General",
         "appearance": "Apariencia",
         "rules": "Reglas de visualización",
-        "form": "Formulario previo al chat"
+        "form": "Formulario previo al chat",
+        "ai": "IA"
       },
       "enabledLabel": "Widget activado",
       "enabledHint": "Si está desactivado, el widget no se muestra en ningún sitio.",
@@ -25072,6 +25073,52 @@
         "dailyCap": "Respuestas de IA por día",
         "dailyCapHelp": "Como máximo esta cantidad de respuestas de IA cada 24 horas para este widget (de 1 a 5.000).",
         "planRequired": "Tu plan no incluye respuestas de IA."
+      },
+      "ai": {
+        "identityTitle": "IA en el widget",
+        "name": "Nombre visible",
+        "nameHint": "Se muestra sobre las respuestas de la IA. Déjalo vacío para \"Asistente\".",
+        "avatar": "Avatar",
+        "avatarHint": "Una imagen pequeña de tu biblioteca de medios junto al nombre.",
+        "chooseAvatar": "Elegir imagen",
+        "changeAvatar": "Cambiar imagen",
+        "removeAvatar": "Quitar",
+        "rulesTitle": "Agentes por página",
+        "rulesHint": "Cada regla envía a los visitantes de las páginas que coinciden a su propio agente, saludo y preguntas iniciales. Gana la primera regla que coincide, de arriba abajo. * coincide con cualquier cosa. Las reglas solo se aplican en páginas de tus dominios permitidos.",
+        "pattern": "Página",
+        "patternInvalid": "Escribe una ruta como /precios o /blog/*.",
+        "agent": "Agente",
+        "usualAgent": "Agente habitual",
+        "noWebchat": "sin chat web",
+        "greeting": "Saludo",
+        "starters": "Preguntas iniciales",
+        "addStarter": "Añadir pregunta",
+        "addRule": "Añadir regla",
+        "moveUp": "Subir",
+        "moveDown": "Bajar",
+        "remove": "Quitar",
+        "save": "Guardar",
+        "saved": "Guardado",
+        "empty": "Aún no hay reglas de página. Todas las páginas usan el agente, el saludo y las preguntas habituales.",
+        "planRequired": "Tu plan no incluye respuestas de IA."
+      },
+      "install": {
+        "label": "Instalar en",
+        "code": "Código",
+        "wordpress": "WordPress",
+        "shopify": "Shopify",
+        "wpSteps1": "Instala o actualiza el plugin Bodhinox Connect.",
+        "wpSteps2": "Abre WooCommerce > Bodhinox Connect.",
+        "wpSteps3": "Pega el código en \"Website chat\".",
+        "wpSteps4": "Marca \"Show the chat widget\".",
+        "wpSteps5": "Guarda.",
+        "wpNoWoo": "Sin WooCommerce, pega el código en el pie de página de tu tema o en un plugin de fragmentos de código.",
+        "shopifySteps1": "Abre Tienda online > Temas.",
+        "shopifySteps2": "En tu tema actual elige ... > Editar código y abre layout/theme.liquid.",
+        "shopifySteps3": "Pega el código justo antes de la etiqueta de cierre body.",
+        "shopifySteps4": "Guarda.",
+        "shopifyCheckout": "Las páginas de pago de Shopify no cargan tu tema, así que el chat no aparece allí.",
+        "domainsNote": "Añade el dominio de tu sitio a Dominios permitidos (en Shopify, el dominio myshopify.com y tu propio dominio)."
       }
     },
     "errors": {
@@ -25376,7 +25423,8 @@
     "greeting": "¡Hola! ¿En qué podemos ayudarte hoy?",
     "teaser": "¿Tienes preguntas? Chatea con nosotros.",
     "teaserDismiss": "Cerrar mensaje",
-    "chipsLabel": "Respuestas sugeridas"
+    "chipsLabel": "Respuestas sugeridas",
+    "aiDefaultName": "Asistente"
   },
   "Calls": {
     "incomingTitle": "Llamada de WhatsApp entrante",

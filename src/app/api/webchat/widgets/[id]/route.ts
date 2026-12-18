@@ -16,6 +16,9 @@
 //           ai_replies (v1.5-i, boolean) and ai_daily_cap (v1.5-i, integer 1..5000) set settings.ai_replies and
 //           settings.ai_daily_cap: whether the AI answers this widget's visitors and its replies per 24 hours; 400 while
 //           WEBCHAT_AI_ENABLED is off; switching ai_replies on needs the ai_assistant feature (402). Audited as the field names only.
+//           ai_display_name (v1.5-j, text 1..40, '' or null clears) and ai_avatar (v1.5-j, a media id or null) set
+//           settings.ai_display_name / settings.ai_avatar: the AI's name and picture in the widget; the avatar must be an
+//           image of this workspace's media library (400 invalid_image); 400 while WEBCHAT_AI_ENABLED is off. Field names only.
 //           400 invalid_request | invalid_domain | invalid_image; 402 plan_limit (anything but switching it off needs
 //           the web_chat feature); 409 duplicate_name.
 //   GET and PATCH add widget.ai_available: true only while WEBCHAT_AI_ENABLED is on (v1.5-i).

@@ -22,6 +22,7 @@ if ( function_exists( 'as_unschedule_all_actions' ) ) {
 }
 delete_option( 'bodhinox_connect' );
 delete_option( 'bodhinox_connect_label' );
+delete_option( 'bodhinox_connect_widget' );
 
 global $wpdb;
 // phpcs:ignore WordPress.DB.DirectDatabaseQuery

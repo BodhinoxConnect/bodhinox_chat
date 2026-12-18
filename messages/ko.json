@@ -24863,7 +24863,8 @@
         "general": "일반",
         "appearance": "모양",
         "rules": "표시 규칙",
-        "form": "채팅 전 양식"
+        "form": "채팅 전 양식",
+        "ai": "AI"
       },
       "enabledLabel": "위젯 사용",
       "enabledHint": "끄면 어떤 사이트에도 위젯이 표시되지 않습니다.",
@@ -25072,6 +25073,52 @@
         "dailyCap": "하루 AI 답변 수",
         "dailyCapHelp": "이 위젯에서 24시간마다 보낼 수 있는 최대 AI 답변 수입니다(1~5,000).",
         "planRequired": "현재 요금제에는 AI 답변이 포함되어 있지 않습니다."
+      },
+      "ai": {
+        "identityTitle": "위젯의 AI",
+        "name": "표시 이름",
+        "nameHint": "AI 답장 위에 표시됩니다. 비워 두면 \"어시스턴트\"로 표시됩니다.",
+        "avatar": "아바타",
+        "avatarHint": "이름 옆에 표시할 미디어 라이브러리의 작은 이미지입니다.",
+        "chooseAvatar": "이미지 선택",
+        "changeAvatar": "이미지 변경",
+        "removeAvatar": "삭제",
+        "rulesTitle": "페이지별 에이전트",
+        "rulesHint": "각 규칙은 일치하는 페이지의 방문자를 해당 에이전트, 인사말, 시작 질문으로 연결합니다. 위에서부터 처음 일치하는 규칙이 적용됩니다. *는 모든 문자와 일치합니다. 규칙은 허용된 도메인의 페이지에서만 적용됩니다.",
+        "pattern": "페이지",
+        "patternInvalid": "/pricing 또는 /blog/* 같은 경로를 입력하세요.",
+        "agent": "에이전트",
+        "usualAgent": "기본 에이전트",
+        "noWebchat": "웹사이트 채팅 없음",
+        "greeting": "인사말",
+        "starters": "시작 질문",
+        "addStarter": "질문 추가",
+        "addRule": "규칙 추가",
+        "moveUp": "위로 이동",
+        "moveDown": "아래로 이동",
+        "remove": "삭제",
+        "save": "저장",
+        "saved": "저장됨",
+        "empty": "아직 페이지 규칙이 없습니다. 모든 페이지에서 기본 에이전트, 인사말, 시작 질문을 사용합니다.",
+        "planRequired": "요금제에 AI 답장이 포함되어 있지 않습니다."
+      },
+      "install": {
+        "label": "설치 위치",
+        "code": "코드",
+        "wordpress": "WordPress",
+        "shopify": "Shopify",
+        "wpSteps1": "Bodhinox Connect 플러그인을 설치하거나 업데이트하세요.",
+        "wpSteps2": "WooCommerce > Bodhinox Connect를 여세요.",
+        "wpSteps3": "\"Website chat\"에 코드를 붙여 넣으세요.",
+        "wpSteps4": "\"Show the chat widget\"을 선택하세요.",
+        "wpSteps5": "저장하세요.",
+        "wpNoWoo": "WooCommerce가 없다면 테마 푸터나 코드 스니펫 플러그인에 코드를 붙여 넣으세요.",
+        "shopifySteps1": "온라인 스토어 > 테마를 여세요.",
+        "shopifySteps2": "현재 테마에서 ... > 코드 편집을 선택하고 layout/theme.liquid를 여세요.",
+        "shopifySteps3": "닫는 body 태그 바로 앞에 코드를 붙여 넣으세요.",
+        "shopifySteps4": "저장하세요.",
+        "shopifyCheckout": "Shopify 결제 페이지는 테마를 불러오지 않으므로 그곳에는 채팅이 표시되지 않습니다.",
+        "domainsNote": "사이트 도메인을 허용된 도메인에 추가하세요(Shopify에서는 myshopify.com 도메인과 자체 도메인 모두)."
       }
     },
     "errors": {
@@ -25376,7 +25423,8 @@
     "greeting": "안녕하세요! 무엇을 도와드릴까요?",
     "teaser": "궁금한 점이 있으신가요? 채팅으로 문의하세요.",
     "teaserDismiss": "메시지 닫기",
-    "chipsLabel": "추천 답변"
+    "chipsLabel": "추천 답변",
+    "aiDefaultName": "어시스턴트"
   },
   "Calls": {
     "incomingTitle": "WhatsApp 수신 전화",

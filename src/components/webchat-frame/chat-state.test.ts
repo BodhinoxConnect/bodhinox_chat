@@ -129,3 +129,11 @@ describe('[v1.5-i] chips', () => {
     expect(s.items[1]).not.toHaveProperty('chips');
   });
 });
+
+describe('[v1.5-j] ai', () => {
+  it('marks AI answers, and nothing else', () => {
+    const s = run(initialChat(), { type: 'polled', rows: [{ ...row(A, 'team', 't1'), ai: true }, row(B, 'team', 't2')] });
+    expect(s.items[0].ai).toBe(true);
+    expect(s.items[1]).not.toHaveProperty('ai');
+  });
+});

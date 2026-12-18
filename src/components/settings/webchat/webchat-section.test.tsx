@@ -125,7 +125,7 @@ describe('GeneralTab', () => {
   });
 
   it('shares the tab bar with the pre-chat form (v1.2-w5)', () => {
-    expect(WIDGET_TABS.map((t) => t.id)).toEqual(['general', 'appearance', 'rules', 'form']);
+    expect(WIDGET_TABS.map((t) => t.id)).toEqual(['general', 'appearance', 'rules', 'form', 'ai']);
     const html = render(<WidgetTabs widget={widget()} canEdit onSaved={() => {}} onDeleted={() => {}} embedOrigin="https://app.example.com" />);
     expect(html).toContain('role="tablist"');
     expect(html).toContain(en.Webchat.settings.tab.form);

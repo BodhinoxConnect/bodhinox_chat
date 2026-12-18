@@ -90,3 +90,11 @@ describe('[v1.5-i] parseServerMessages chips', () => {
     }
   });
 });
+
+describe('[v1.5-j] parseServerMessages ai', () => {
+  it('keeps ai only when it is exactly true', () => {
+    const row = { id: 'a', from: 'team', text: 'x', at: '1' };
+    expect(parseServerMessages({ messages: [{ ...row, ai: true }] })).toEqual([{ ...row, ai: true }]);
+    for (const ai of [false, 'true', 1, {}]) expect(parseServerMessages({ messages: [{ ...row, ai }] })).toEqual([row]);
+  });
+});

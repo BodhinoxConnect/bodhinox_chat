@@ -24863,7 +24863,8 @@
         "general": "General",
         "appearance": "Appearance",
         "rules": "Display rules",
-        "form": "Pre-chat form"
+        "form": "Pre-chat form",
+        "ai": "AI"
       },
       "enabledLabel": "Widget enabled",
       "enabledHint": "When off, the widget is not shown on any site.",
@@ -25072,6 +25073,52 @@
         "dailyCap": "AI replies per day",
         "dailyCapHelp": "At most this many AI replies every 24 hours for this widget (1 to 5,000).",
         "planRequired": "Your plan does not include AI replies."
+      },
+      "ai": {
+        "identityTitle": "AI in the widget",
+        "name": "Display name",
+        "nameHint": "Shown above the AI's replies. Leave empty for \"Assistant\".",
+        "avatar": "Avatar",
+        "avatarHint": "A small picture from your media library next to the name.",
+        "chooseAvatar": "Choose picture",
+        "changeAvatar": "Change picture",
+        "removeAvatar": "Remove",
+        "rulesTitle": "Page agents",
+        "rulesHint": "Each rule sends visitors on matching pages to its own agent, greeting and starter questions. The first matching rule wins, top to bottom. * matches anything. Rules apply only on pages of your allowed domains.",
+        "pattern": "Page",
+        "patternInvalid": "Enter a path such as /pricing or /blog/*.",
+        "agent": "Agent",
+        "usualAgent": "Usual agent",
+        "noWebchat": "no website chat",
+        "greeting": "Greeting",
+        "starters": "Starter questions",
+        "addStarter": "Add question",
+        "addRule": "Add rule",
+        "moveUp": "Move up",
+        "moveDown": "Move down",
+        "remove": "Remove",
+        "save": "Save",
+        "saved": "Saved",
+        "empty": "No page rules yet. Every page uses the usual agent, greeting and starters.",
+        "planRequired": "Your plan does not include AI replies."
+      },
+      "install": {
+        "label": "Install on",
+        "code": "Code",
+        "wordpress": "WordPress",
+        "shopify": "Shopify",
+        "wpSteps1": "Install or update the Bodhinox Connect plugin.",
+        "wpSteps2": "Open WooCommerce > Bodhinox Connect.",
+        "wpSteps3": "Paste the code into \"Website chat\".",
+        "wpSteps4": "Tick \"Show the chat widget\".",
+        "wpSteps5": "Save.",
+        "wpNoWoo": "Without WooCommerce, paste the code into your theme footer or a code-snippet plugin.",
+        "shopifySteps1": "Open Online Store > Themes.",
+        "shopifySteps2": "On your current theme choose ... > Edit code, then open layout/theme.liquid.",
+        "shopifySteps3": "Paste the code just before the closing body tag.",
+        "shopifySteps4": "Save.",
+        "shopifyCheckout": "Shopify checkout pages do not load your theme, so the chat does not show there.",
+        "domainsNote": "Add your site's domain to Allowed domains (on Shopify, both the myshopify.com domain and your own domain)."
       }
     },
     "errors": {
@@ -25376,7 +25423,8 @@
     "greeting": "Hi! How can we help you today?",
     "teaser": "Questions? Chat with us.",
     "teaserDismiss": "Dismiss message",
-    "chipsLabel": "Suggested replies"
+    "chipsLabel": "Suggested replies",
+    "aiDefaultName": "Assistant"
   },
   "Calls": {
     "incomingTitle": "Incoming WhatsApp call",

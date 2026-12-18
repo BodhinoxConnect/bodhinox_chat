@@ -5754,6 +5754,8 @@ model web_chat_sessions {
   whatsapp_opt_in_at DateTime? @db.Timestamptz(6)
   /// v1.2-w5: digits typed in the pre-chat form; unverified, never written to a contact or used to merge one.
   typed_phone String?
+  /// v1.5-j: the newest page of a reused visit (origin + path); written only while WEBCHAT_AI_ENABLED is on.
+  last_page_url String?
   started_at DateTime @default(now()) @db.Timestamptz(6)
   last_seen_at DateTime @default(now()) @db.Timestamptz(6)
   created_at DateTime @default(now()) @db.Timestamptz(6)
@@ -6138,4 +6140,24 @@ model crm_sync_log {
   settled_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
   @@unique([connection_id, dedupe_key])
+}
+
+/// 20270302100000_widget_agent_rules: website chat page rules (v1.5-j). The first rule, by position, whose '*' pattern matches
+/// the visitor's page path picks the AI agent, greeting and starters. The composite FKs to web_widgets (cascade) and ai_agents
+/// (SET NULL agent_id), the position/pattern/greeting/starters checks and forced RLS are owned by the SQL.
+model widget_agent_rules {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  web_widget_id String @db.Uuid
+  /// 0..9, the order rules are tried in.
+  position Int @db.SmallInt
+  pattern String
+  agent_id String? @db.Uuid
+  greeting String?
+  starters String[] @default([])
+  created_by String? @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, id])
+  @@unique([account_id, web_widget_id, position], map: "widget_agent_rules_position_key")
 }
