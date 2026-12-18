@@ -175,7 +175,9 @@ async function saveGrant(actor: CrmActor, adapter: CrmAdapter, grant: CrmGrant):
           provider_options=COALESCE(${options}::jsonb, provider_options),
           -- The chosen fields belong to one object (a Salesforce lead or contact): a new choice there clears them. Reads the old provider_options.
           field_map=CASE WHEN ${options}::jsonb IS NOT NULL AND provider_options->>'create_as' IS DISTINCT FROM ${options}::jsonb->>'create_as'
-            THEN '[]'::jsonb ELSE field_map END
+            THEN '[]'::jsonb ELSE field_map END,
+          display_fields=CASE WHEN ${options}::jsonb IS NOT NULL AND provider_options->>'create_as' IS DISTINCT FROM ${options}::jsonb->>'create_as'
+            THEN '[]'::jsonb ELSE display_fields END
         WHERE account_id=${accountId}::uuid AND id=${current.id}::uuid`;
       await auditTx(tx, accountId, userId, 'integrations.crm_reconnect', current.id, { provider: adapter.provider });
       return;

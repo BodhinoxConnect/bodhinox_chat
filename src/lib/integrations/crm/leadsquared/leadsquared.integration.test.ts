@@ -9,6 +9,8 @@ vi.mock('@/lib/webhooks/safe-fetch', async (original) => ({ ...(await original<t
 
 import { GET as LIST } from '@/app/api/integrations/crm/route';
 import { DELETE, PATCH } from '@/app/api/integrations/crm/[provider]/route';
+import { GET as PANEL } from '@/app/api/contacts/[id]/crm/route';
+import { GET as CALLBACK } from '@/app/api/integrations/crm/[provider]/callback/route';
 import { POST as CONNECT } from '@/app/api/integrations/crm/[provider]/connect/route';
 import { GET as LOG } from '@/app/api/integrations/crm/[provider]/log/route';
 import { POST as RETRY } from '@/app/api/integrations/crm/[provider]/log/[id]/retry/route';
@@ -165,6 +167,13 @@ describe.skipIf(!fixtureDatabaseUrls())('LeadSquared connection (real database)'
       expect(h.safeFetch).not.toHaveBeenCalled();
       expect(await stored(pair.a)).toBeUndefined();
     });
+
+    it('has no sign-in to come back from: the callback is not found, even for a signed-in admin', async () => {
+      await connected(pair.a);
+      const response = await CALLBACK(await request(pair.a, 'admin', 'GET', '/leadsquared/callback?code=abc&state=x'), ctx(P));
+      expect(response.status).toBe(404);
+      expect(h.safeFetch).not.toHaveBeenCalled();
+    });
   });
 
   describe('tenancy', () => {
@@ -254,6 +263,11 @@ describe.skipIf(!fixtureDatabaseUrls())('LeadSquared connection (real database)'
       await run(pair.a, job);
       expect(await links(contact.id)).toEqual([{ external_id: id, origin: 'found' }]);
       expect(lsq.creates).toBe(0);
+      // The panel links to the lead at the workspace's own region, read through the worker; the API address itself is not shown.
+      const panel = await PANEL(await signedRequest(pair.a.users.agent, 'GET', `/api/contacts/${contact.id}/crm`), ctx({ id: contact.id }));
+      const text = await panel.text();
+      expect(JSON.parse(text).records).toMatchObject([{ provider: 'leadsquared', linked: true, url: `https://in21.leadsquared.com/LeadManagement/LeadDetails?LeadID=${id}` }]);
+      expect(text).not.toContain(HOST);
     });
 
     // Without its country code the number may be somebody in another country (phoneMatch): an admin decides.

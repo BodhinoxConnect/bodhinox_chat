@@ -123,6 +123,9 @@ describe('finding a person in Zoho', () => {
     expect(call(2).url.searchParams.get('fields')).toBe('id,Phone,Mobile,Home_Phone,Other_Phone,Created_Time');
     // Zoho searches approved records only unless told: a web-form lead waiting for review would be added twice.
     for (const n of [0, 1, 2, 3]) expect(call(n).url.searchParams.get('approved')).toBe('both');
+    // The whole query, nothing stuck to the end of it.
+    expect(Object.fromEntries(call(2).url.searchParams)).toEqual({ phone: '919876543210', approved: 'both', fields: 'id,Phone,Mobile,Home_Phone,Other_Phone,Created_Time', per_page: '50' });
+    for (const n of [0, 1, 2, 3]) expect(call(n).url.search).toMatch(/&per_page=50$/);
   });
   it('leaves off a three-digit country code whole', async () => {
     answer(204); found({ id: '5', Mobile: '050 123 4567' }); answer(204); answer(204);
@@ -197,6 +200,8 @@ describe('finding a person in Zoho', () => {
     expect(await zoho.findByEmail(SESSION, 'a+b@shop.example')).toEqual({ object: 'contacts', id: '6' });
     expect(call().url.search).toContain('email=a%2Bb%40shop.example');
     expect(call().url.searchParams.get('approved')).toBe('both');
+    expect(Object.fromEntries(call().url.searchParams)).toEqual({ email: 'a+b@shop.example', approved: 'both', fields: 'id,Email,Secondary_Email,Created_Time', per_page: '50' });
+    expect(call(1).url.search).toMatch(/&per_page=50$/);
     for (let i = 0; i < 4; i += 1) answer(400, { code: i % 2 ? 'INVALID_DATA' : 'INVALID_QUERY' });
     expect(await zoho.findByEmail(SESSION, "o'b@shop.example")).toBeNull();
     answer(400, { code: 'SOMETHING_ELSE' });
@@ -265,6 +270,13 @@ describe('other Zoho calls', () => {
       row('R', { read_only: true }), row('F', { field_read_only: true }), row('C', { operation_type: { api_create: false } }), row('$x'), row('W', { data_type: 'website' }), row('E', { data_type: 'email' }), row('P', { data_type: 'phone' })] });
     expect(await zoho.listFields(SESSION)).toEqual([{ name: 'Notes__c', label: 'L Notes__c', type: 'text' }, { name: 'Size', label: 'L Size', type: 'text' }]);
     expect(call().url.href).toBe(`${CRM}/settings/fields?module=Leads`);
+  });
+  it('offers to show only fields that both leads and contacts have', async () => {
+    const row = (api_name: string, over = {}) => ({ api_name, field_label: `L ${api_name}`, data_type: 'text', visible: true, read_only: true, ...over });
+    answer(200, { fields: [row('Owner', { data_type: 'ownerlookup' }), row('Lead_Status', { data_type: 'picklist' }), row('Company'), row('Shared__c'), row('H', { visible: false }), row('$x')] });
+    answer(200, { fields: [row('Owner'), row('Shared__c'), row('H'), row('$x'), row('Account_Name')] });
+    expect(await zoho.listFields(SESSION, 'display')).toEqual([{ name: 'Owner', label: 'L Owner', type: 'text' }, { name: 'Shared__c', label: 'L Shared__c', type: 'text' }]);
+    expect([call(0).url.href, call(1).url.href]).toEqual([`${CRM}/settings/fields?module=Leads`, `${CRM}/settings/fields?module=Contacts`]);
   });
   it('reads a record as text', async () => {
     answer(200, { data: [{ Owner: { name: 'Ravi', id: '1' }, Rating: 5, Tag: [1], City: null }] });

@@ -256,6 +256,18 @@ describe('Salesforce records', () => {
     refuse(404, 'NOT_FOUND');
     expect(await sf.getRecord(SESSION, 'contact', id('003', 1), ['Title'])).toBeNull();
   });
+  it('never asks a converted lead\'s contact for the fields only a lead has', async () => {
+    // The panel asks for a lead's five rows. Status and Company are not on a contact, and asking for them would refuse the whole read.
+    answer(200, { IsConverted: true, ConvertedContactId: id('003', 5) });
+    answer(200, { Name: 'Asha Rao', OwnerId: id('005', 1), LastActivityDate: '2026-12-01', Title: 'CEO' });
+    expect(await sf.getRecord(SESSION, 'lead', id('00Q', 1), ['Name', 'OwnerId', 'Status', 'Company', 'LastActivityDate', 'Title']))
+      .toEqual({ Name: 'Asha Rao', OwnerId: id('005', 1), Status: null, Company: null, LastActivityDate: '2026-12-01', Title: 'CEO' });
+    expect(call(1).url).toBe(`${API}/sobjects/Contact/${id('003', 5)}?fields=Id,Name,OwnerId,LastActivityDate,Title`);
+    // An open lead still gives them.
+    answer(200, { IsConverted: false }); answer(200, { Status: 'Open', Company: 'Shop' });
+    expect(await sf.getRecord(SESSION, 'lead', id('00Q', 1), ['Status', 'Company'])).toEqual({ Status: 'Open', Company: 'Shop' });
+    expect(call(3).url).toBe(`${API}/sobjects/Lead/${id('00Q', 1)}?fields=Id,Status,Company`);
+  });
   it('writes notes and calls as completed tasks', async () => {
     const at = new Date('2026-12-18T10:00:00Z');
     answer(200, { IsConverted: true, ConvertedContactId: id('003', 5) }); created('00T');
@@ -276,6 +288,17 @@ describe('Salesforce records', () => {
     expect(h.safeFetch.mock.calls[0][2].maxBytes).toBe(4 * 1024 * 1024);
     h.safeFetch.mockResolvedValueOnce({ ok: false, error: 'too_large' });
     await expect(sf.listFields(SESSION)).rejects.toMatchObject({ code: 'too_many_fields' });
+  });
+  it('offers to show only fields that both a lead and a contact have, whatever new people become', async () => {
+    const field = (name: string, over = {}) => ({ name, label: name.toUpperCase(), type: 'string', createable: false, deprecatedAndHidden: false, ...over });
+    for (const session of [SESSION, AS_CONTACT]) {
+      h.safeFetch.mockReset();
+      answer(200, { fields: [field('Title'), field('Status', { type: 'picklist' }), field('Company'), field('Both__c', { type: 'double' }), field('Address', { type: 'address' }),
+        field('Old__c', { deprecatedAndHidden: true }), field('bad name')] });
+      answer(200, { fields: [field('Title'), field('Both__c'), field('Address'), field('Old__c'), field('bad name'), field('AssistantName')] });
+      expect(await sf.listFields(session, 'display')).toEqual([{ name: 'Both__c', label: 'BOTH__C', type: 'text' }, { name: 'Title', label: 'TITLE', type: 'text' }]);
+      expect([call(0).url, call(1).url]).toEqual([`${API}/sobjects/Lead/describe`, `${API}/sobjects/Contact/describe`]);
+    }
   });
   it('links to a record of the organisation only', () => {
     const url = (externalLabel: string | undefined, object = 'lead', record = id('00Q', 1)) => sf.recordUrl({ externalAccountId: ORG, externalLabel }, object, record);

@@ -209,17 +209,19 @@ describe.skipIf(!fixtureDatabaseUrls())('Salesforce connection (real database)',
       expect(await count()).toBe(used);
     });
 
-    it('changing leads to contacts clears the chosen fields; signing in with the same choice keeps them', async () => {
+    it('changing leads to contacts clears the chosen and shown fields; signing in with the same choice keeps them', async () => {
       expect(await finish(pair.a, await start(pair.a))).toBe('connected');
       const [{ id: field }] = await q<{ id: string }>("INSERT INTO custom_fields(account_id,user_id,field_name,field_type) VALUES($1,$2,$3,'text') RETURNING id::text AS id",
         [pair.a.accountId, pair.a.users.owner.userId, `sf ${Date.now()} ${++serial}`]);
-      const map = [{ custom_field_id: field, target: 'Industry', type: 'text' }];
-      await q("UPDATE crm_connections SET field_map=$2::jsonb WHERE account_id=$1 AND provider='salesforce'", [pair.a.accountId, JSON.stringify(map)]);
-      const fieldMap = async () => (await q<{ field_map: unknown }>("SELECT field_map FROM crm_connections WHERE account_id=$1 AND provider='salesforce'", [pair.a.accountId]))[0].field_map;
+      const map = [{ custom_field_id: field, target: 'Industry', type: 'text' }], shown = [{ name: 'Title', label: 'Title' }];
+      await q("UPDATE crm_connections SET field_map=$2::jsonb, display_fields=$3::jsonb WHERE account_id=$1 AND provider='salesforce'",
+        [pair.a.accountId, JSON.stringify(map), JSON.stringify(shown)]);
+      const fieldMap = async () => (await q<{ field_map: unknown; display_fields: unknown }>(
+        "SELECT field_map, display_fields FROM crm_connections WHERE account_id=$1 AND provider='salesforce'", [pair.a.accountId]))[0];
       expect(await finish(pair.a, await start(pair.a))).toBe('connected');
-      expect(await fieldMap()).toEqual(map);
+      expect(await fieldMap()).toEqual({ field_map: map, display_fields: shown });
       expect(await finish(pair.a, await start(pair.a, { create_as: 'contact' }))).toBe('connected');
-      expect(await fieldMap()).toEqual([]);
+      expect(await fieldMap()).toEqual({ field_map: [], display_fields: [] });
       const { contact, job } = await queued();
       await q('INSERT INTO contact_custom_values(account_id,contact_id,custom_field_id,value) VALUES($1,$2,$3,$4)', [pair.a.accountId, contact.id, field, 'Retail']);
       await run(pair.a, job);

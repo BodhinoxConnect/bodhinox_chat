@@ -2,6 +2,7 @@
 // SOQL or SOSL text is written anywhere here: people are found with parameterizedSearch, and what we look for is data in its JSON body.
 import { callingCodeLength } from '@/lib/inbox/masking';
 import { cleanEmail } from '../field-map';
+import { coreFieldNames } from '../panel-fields';
 import { phoneMatch } from '../phone-match';
 import type { CrmField } from '../providers';
 import { CrmError, type CrmAdapter, type CrmRecord, type CrmSession } from '../types';
@@ -27,6 +28,8 @@ const TEXT_TYPES: readonly unknown[] = ['string', 'textarea', 'phone', 'url'];
 /** An organisation with many fields answers with several megabytes. */
 const DESCRIBE_MAX_BYTES = 4 * 1024 * 1024;
 const CONVERTED_MAX = 5;
+/** The panel's core fields of a lead that a contact does not have. */
+const LEAD_ONLY: ReadonlySet<string> = new Set(coreFieldNames('salesforce', 'lead').filter((name) => !coreFieldNames('salesforce', 'contact').includes(name)));
 
 type Options = { environment: SalesforceEnvironment; create_as: SalesforceObject };
 function parseOptions(input: unknown): Options {
@@ -102,6 +105,20 @@ async function choose(session: CrmSession, rows: Json[]): Promise<CrmRecord | nu
   return { object, id: first.Id, ...(contacts.length + leads.length > 1 ? { several: true } : {}) };
 }
 
+/** The fields of one object, as Salesforce describes them. */
+async function describeFields(session: CrmSession, object: SalesforceObject): Promise<Json[]> {
+  let json: Json;
+  try {
+    json = await salesforceCall(session, 'GET', `/sobjects/${OBJECTS[object]}/describe`, undefined, DESCRIBE_MAX_BYTES);
+  } catch (error) {
+    throw error instanceof CrmError && error.code === 'bad_answer' ? new CrmError('rejected', 'too_many_fields') : error;
+  }
+  if (!Array.isArray(json.fields)) throw new CrmError('unavailable', 'bad_answer');
+  return json.fields.filter(isObject);
+}
+/** Values that are not one line of text: a file, or a compound address or place. */
+const NOT_SHOWN: readonly unknown[] = ['base64', 'address', 'location'];
+
 // ---------------------------------------------------------------------------
 // Records
 
@@ -118,13 +135,13 @@ async function insert(session: CrmSession, name: string, kind: 'lead' | 'contact
 }
 
 /** The record to read or write on: a converted lead takes no new activity, so its contact is used. */
-async function livePerson(session: CrmSession, object: string, id: string): Promise<{ path: string; id: string }> {
+async function livePerson(session: CrmSession, object: string, id: string): Promise<{ path: string; id: string; followed?: true }> {
   const path = recordPath(object, id);
   if (object !== 'lead') return { path, id };
   const lead = await salesforceCall(session, 'GET', `${path}?fields=${['Id', ...CONVERTED].join(',')}`);
   if (lead.IsConverted !== true) return { path, id };
   if (!isIdOf('contact', lead.ConvertedContactId)) throw new CrmError('rejected', 'record_not_found');
-  return { path: recordPath('contact', lead.ConvertedContactId), id: lead.ConvertedContactId };
+  return { path: recordPath('contact', lead.ConvertedContactId), id: lead.ConvertedContactId, followed: true };
 }
 
 /**
@@ -170,18 +187,23 @@ export const salesforceAdapter: CrmAdapter = {
 
   refresh: (credentials) => salesforceToken(credentials.login_host, { grant_type: 'refresh_token', refresh_token: credentials.refresh_token }),
 
-  async listFields(session) {
-    const object = createAs(session);
-    let json: Json;
-    try {
-      json = await salesforceCall(session, 'GET', `/sobjects/${OBJECTS[object]}/describe`, undefined, DESCRIBE_MAX_BYTES);
-    } catch (error) {
-      throw error instanceof CrmError && error.code === 'bad_answer' ? new CrmError('rejected', 'too_many_fields') : error;
+  async listFields(session, purpose = 'map') {
+    if (purpose === 'display') {
+      // A linked person is a lead or a contact whatever new people become, and a converted lead is read on its contact: only a field both
+      // objects have can be shown on either.
+      const [leads, contacts] = await Promise.all([describeFields(session, 'lead'), describeFields(session, 'contact')]);
+      const onContact = new Set(contacts.map((raw) => raw.name));
+      const fields: CrmField[] = [];
+      for (const raw of leads) {
+        const { name, label } = raw;
+        if (raw.deprecatedAndHidden === true || NOT_SHOWN.includes(raw.type) || !isFieldName(name) || !onContact.has(name)) continue;
+        fields.push({ name, label: typeof label === 'string' && label ? label.slice(0, 200) : name, type: 'text' });
+      }
+      return fields.sort((a, b) => a.label.localeCompare(b.label)).slice(0, 1000);
     }
-    if (!Array.isArray(json.fields)) throw new CrmError('unavailable', 'bad_answer');
     const core = new Set<string>([...Object.values(CORE), 'MailingCity']);
     const fields: CrmField[] = [];
-    for (const raw of json.fields.filter(isObject)) {
+    for (const raw of await describeFields(session, createAs(session))) {
       if (raw.createable !== true || raw.calculated === true || raw.deprecatedAndHidden === true || !TEXT_TYPES.includes(raw.type)) continue;
       const { name, label } = raw;
       if (!isFieldName(name) || core.has(name)) continue;
@@ -242,8 +264,10 @@ export const salesforceAdapter: CrmAdapter = {
     if (fields.length > 50 || !fields.every(isFieldName)) throw new CrmError('rejected', 'bad_field');
     let row: Json;
     try {
-      const { path } = await livePerson(session, object, id);
-      row = await salesforceCall(session, 'GET', `${path}?fields=${['Id', ...fields].join(',')}`);
+      const { path, followed } = await livePerson(session, object, id);
+      // A converted lead is read on its contact, which has no Status or Company: asked for, Salesforce refuses the whole read. They stay empty.
+      const asked = followed ? fields.filter((name) => !LEAD_ONLY.has(name)) : fields;
+      row = await salesforceCall(session, 'GET', `${path}?fields=${['Id', ...asked].join(',')}`);
     } catch (error) {
       if (error instanceof CrmError && error.code === 'record_not_found') return null;
       throw error;

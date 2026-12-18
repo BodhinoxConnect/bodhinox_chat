@@ -9,7 +9,7 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { maskPhonesInText } from '@/lib/inbox/masking';
 import { loadPhoneMask } from '@/lib/inbox/masking-apply';
 import { auditTx } from '@/lib/payments/ledger';
-import { CrmRequestError, type CrmActor } from './connection';
+import { CrmRequestError, crmWorkerTx, type CrmActor } from './connection';
 import { EMPTY_CORE, cleanValue, safeRecordUrl, type CrmCoreRow } from './panel-fields';
 import {
   CRM_PANEL_ERRORS, CRM_PROVIDERS, type CrmConnectionStatus, type CrmDisplayField, type CrmLogStatus, type CrmPanelError, type CrmPanelRecord, type CrmProvider,
@@ -79,6 +79,10 @@ const openRow = (rows: Row[] | null, provider: CrmProvider): Row | null => rows?
 export async function getCrmPanel(actor: CrmActor, contactId: string): Promise<CrmPanelRecord[] | null> {
   // Switched off: no query at all.
   if (!anyCrmAvailable()) return [];
+  // LeadSquared's record links need its region, which is part of the API address. The app role may not read that column, so it comes
+  // through the worker, as in log.ts; it never reaches the browser.
+  const [lsq] = crmAvailable('leadsquared') ? await crmWorkerTx(actor.accountId, (tx) => tx.$queryRaw<{ api_base: string | null }[]>`
+    SELECT api_base FROM crm_connections WHERE account_id=${actor.accountId}::uuid AND provider='leadsquared'`) : [];
   return withTenant(tenantOf(actor), async (tx) => {
     const rows = await contactRows(tx, actor.accountId, contactId);
     if (!rows) return null;
@@ -89,7 +93,7 @@ export async function getCrmPanel(actor: CrmActor, contactId: string): Promise<C
     return shown.map((row): CrmPanelRecord => {
       const cached = row.link_id ? parseCached(row.cached_fields) : null;
       const core = cached?.core ?? EMPTY_CORE;
-      const account = { externalAccountId: row.external_account_id, externalLabel: row.external_label };
+      const account = { externalAccountId: row.external_account_id, externalLabel: row.external_label, apiBase: row.provider === 'leadsquared' ? lsq?.api_base ?? null : null };
       return {
         provider: row.provider, connection: row.status, linked: !!row.link_id,
         name: text(core.name), owner: text(core.owner), stage: text(core.stage), company: text(core.company), last_activity: core.last_activity,

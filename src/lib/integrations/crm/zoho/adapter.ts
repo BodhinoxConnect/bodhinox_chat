@@ -58,7 +58,7 @@ const search = (session: CrmSession, object: ZohoObject, by: Record<string, stri
   zohoCall(session, 'GET', `/${moduleOf(object)}/search?${new URLSearchParams({
     // Zoho's default is approved records only, which leaves out a web-form lead waiting for review and would add that person twice.
     ...by, approved: 'both', fields: ['id', ...names.slice(0, SEARCH_FIELDS_MAX), 'Created_Time'].join(','), per_page: '50',
-  })}}`,
+  })}`,
     undefined, pass);
 
 function recordPath(object: string, id: string): string {
@@ -95,7 +95,20 @@ export const zohoAdapter: CrmAdapter = {
   exchangeCode: async ({ code, redirectUri, params }) => zohoExchange(dataCentreFromAccountsServer(params.get('accounts-server')), code, redirectUri),
   refresh: zohoRefresh,
 
-  async listFields(session) {
+  async listFields(session, purpose = 'map') {
+    if (purpose === 'display') {
+      // A linked person may be a lead or a contact: only a field both modules have can be shown on either.
+      const [leads, contacts] = await Promise.all(OBJECTS.map(async (object) =>
+        rowsOf(await zohoCall(session, 'GET', `/settings/fields?module=${moduleOf(object)}`), 'fields').filter((raw) => raw.visible === true)));
+      const onContact = new Set(contacts.map((raw) => raw.api_name));
+      const fields: CrmField[] = [];
+      for (const raw of leads) {
+        const name = raw.api_name;
+        if (typeof name !== 'string' || !NAME.test(name) || !onContact.has(name)) continue;
+        fields.push({ name, label: typeof raw.field_label === 'string' && raw.field_label ? raw.field_label.slice(0, 200) : name, type: 'text' });
+      }
+      return fields.sort((a, b) => a.label.localeCompare(b.label)).slice(0, 1000);
+    }
     const core = new Set<string>(Object.values(CORE));
     const fields: CrmField[] = [];
     for (const raw of rowsOf(await zohoCall(session, 'GET', '/settings/fields?module=Leads'), 'fields')) {

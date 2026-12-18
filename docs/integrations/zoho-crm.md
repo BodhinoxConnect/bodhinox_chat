@@ -35,6 +35,7 @@ Only writable single-line text and text area fields of leads can be chosen. Numb
 
 - Zoho's search can be a little behind. A lead typed into Zoho seconds before the same person writes to you may be missed and added again.
 - A lead that is converted in Zoho after we linked it keeps its old link.
+- **Fields to show** beside the chat offers only fields that leads and contacts both have, since a linked person can be either.
 - Zoho keeps 20 sign-ins per Zoho user and drops the oldest. An agency that connects more than 20 workspaces with one Zoho user will see the oldest one ask for a new sign-in. Use a different Zoho user.
 - Our calls use the organisation's daily Zoho API credits, which its other tools use too.
 

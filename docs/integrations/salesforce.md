@@ -30,10 +30,14 @@ To change them later, choose **Change sign-in choices** in the card's menu and s
 - We look for the person by phone, then by email, among contacts and leads. Someone already there is **linked and never changed**. A contact wins over a lead, and the oldest wins when several match. A **converted lead** is linked as the contact it became.
 - Otherwise one lead or contact is created. Salesforce requires a last name, and a company on a lead: without them we send the first name or number, and `[not provided]`.
 - Long names, companies and cities are cut to Salesforce's limits. **Chosen custom fields are not cut**: a value longer than the Salesforce field holds (often 255 characters) makes Salesforce refuse the whole person, and "Try again" will not help until the value is shorter or the field is mapped elsewhere. Map long answers to a Long Text Area field. Email and number fields cannot be chosen, because free text would be refused there.
-- Choosing **Leads** or **Contacts** again with a different answer clears the chosen fields, because they belong to one object. Signing in to another organisation, including a sandbox, removes the links, the log and the chosen fields; the dialog says so before sign-in.
+- Choosing **Leads** or **Contacts** again with a different answer clears the chosen fields and the fields to show, because they belong to one object. Signing in to another organisation, including a sandbox, removes the links, the log and the chosen fields; the dialog says so before sign-in.
 - Notes and calls (from v2.1-i and v2.1-j) are dated by their UTC day, since a Salesforce task has a date and no time. Those batches should pass the workspace's local day.
 
 Salesforce's search can lag a few seconds behind. A person added in Salesforce moments before they write to you can still be added a second time.
+
+## Details beside the chat
+
+The contact panel shows the linked lead or contact as described in `docs/integrations/hubspot.md`. **Fields to show** offers only fields that leads and contacts both have, since a linked person can be either. A **converted lead** is read on the contact it became; its status and company stay empty there.
 
 ## What is not sent
 

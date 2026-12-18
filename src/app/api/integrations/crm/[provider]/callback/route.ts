@@ -1,6 +1,6 @@
 // GET /api/integrations/crm/<provider>/callback (v2.1-d): where the CRM sends the admin back. The same person must still be signed in, with
 // the same session, workspace and admin role, as when the sign-in started. Redirects to Settings with ?crm=<provider>&crm_result=<code>; 404 while
-// the switch is off.
+// the switch is off, and for a CRM without an OAuth sign-in.
 // Nothing from the CRM's answer is logged. The pending sign-in's cookie goes only when the answer carries its state: another site can open this
 // address too, and must not end a sign-in that is under way. Left alone, the cookie lasts 10 minutes.
 import { NextResponse } from 'next/server';
@@ -12,7 +12,7 @@ import { PlanLimitError } from '@/lib/billing/entitlements';
 import { CrmRequestError, finishCrmConnect, isOwnCrmAnswer } from '@/lib/integrations/crm/connection';
 import { crmCookieName, crmCookiePath } from '@/lib/integrations/crm/oauth-state';
 import type { CrmErrorCode, CrmProvider } from '@/lib/integrations/crm/providers';
-import { crmAvailable } from '@/lib/integrations/crm/registry';
+import { crmAdapter, crmAvailable } from '@/lib/integrations/crm/registry';
 import { crmActorOf, crmNotFound, crmProviderOf } from '@/lib/integrations/crm/routes';
 
 export const runtime = 'nodejs';
@@ -30,6 +30,9 @@ function back(provider: CrmProvider, result: CrmErrorCode | 'connected', ended =
 export async function GET(request: Request, { params }: { params: Promise<{ provider: string }> }) {
   const provider = await crmProviderOf(params);
   if (!provider || !crmAvailable(provider)) return crmNotFound();
+  // A CRM connected with keys (LeadSquared) has no sign-in to come back from.
+  const adapter = crmAdapter(provider);
+  if (adapter.auth !== 'oauth' || !adapter.exchangeCode) return crmNotFound();
   let session;
   try { session = await requireSession(request); } catch { return back(provider, 'signed_out'); }
   if (!hasMinRole(session.role, 'admin')) return back(provider, 'forbidden');
