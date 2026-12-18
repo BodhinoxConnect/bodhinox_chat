@@ -693,6 +693,15 @@ export async function setMediaCommentsEnabled(mediaId: string, token: string, en
   assertModerated(await call('POST', graph(assertId(mediaId), { comment_enabled: String(enabled) }), token));
 }
 
+/**
+ * Who published a post (GET /{ig-media-id}?fields=owner,username), for v2.4-a's check that a post an admin named belongs
+ * to the chosen account. Meta returns `owner` only to the account that published the media, else just `username`.
+ */
+export async function getMediaOwner(mediaId: string, token: string): Promise<{ ownerId: string | null; username: string | null }> {
+  const row = await call<Record<string, unknown>>('GET', graph(assertId(mediaId), { fields: 'id,owner,username' }), token);
+  return { ownerId: igId((row.owner as { id?: unknown } | null | undefined)?.id), username: str(row.username, 64) };
+}
+
 /** Whether a post takes comments, or null when Meta does not say (it leaves the field out for album children). */
 export async function getMediaCommentsEnabled(mediaId: string, token: string): Promise<boolean | null> {
   const row = await call<Record<string, unknown>>('GET', graph(assertId(mediaId), { fields: 'id,is_comment_enabled' }), token);

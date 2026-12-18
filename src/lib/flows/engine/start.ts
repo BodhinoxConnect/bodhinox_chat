@@ -354,7 +354,9 @@ export async function startCommentFlow(args: {
       if (reply) {
         const posted = await postCommentPublicReply(accountId, eventId, reply).catch(() => "failed");
         // Skipped by one of the account's own limits (igp-b): not a failure, and the DM still goes.
-        if (posted.startsWith("capped_")) await logEvent(db, run.id, "limit_reached", flow.entry_node_id, { reason: `comment_reply_${posted}` });
+        // v2.4-a: a DM-only catch-up comment: the admin's choice, not a limit, so nothing is logged.
+        if (posted === "capped_catchup") { /* nothing to log */ }
+        else if (posted.startsWith("capped_")) await logEvent(db, run.id, "limit_reached", flow.entry_node_id, { reason: `comment_reply_${posted}` });
         else if (posted !== "posted") await logEvent(db, run.id, "error", flow.entry_node_id, { reason: `comment_reply_${posted}` });
       }
       return continueNewRun(db, run, flow, input, graph.nodes, replyDelay > 0);

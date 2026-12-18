@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  instagramAvailable, instagramBackupPublicReplyEnabled, instagramCommentAutoHideEnabled, instagramCommentModerationEnabled, instagramConfig, instagramEnabled, instagramIgnoreThreadRepliesEnabled, instagramLoginConfig, instagramOwnerLimitsEnabled, instagramScheduledAutomationsEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig,
+  igCommentCatchupEnabled, instagramAvailable, instagramBackupPublicReplyEnabled, instagramCommentAutoHideEnabled, instagramCommentModerationEnabled, instagramConfig, instagramEnabled, instagramIgnoreThreadRepliesEnabled, instagramLoginConfig, instagramOwnerLimitsEnabled, instagramScheduledAutomationsEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig,
 } from './config';
 
 const FULL = {
@@ -211,5 +211,16 @@ describe('ignoring replies under comments (igp-a)', () => {
     expect(instagramCommentAutoHideEnabled(on)).toBe(true);
     expect(instagramStatus({ ...FULL, ...on })).toMatchObject({ enabled: true, commentAutoHideEnabled: true });
     expect(instagramStatus({ ...FULL, INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED: 'true' })).not.toHaveProperty('commentAutoHideEnabled');
+  });
+});
+
+describe('comment catch-up switch (v2.4-a)', () => {
+  it('is on only for exactly "true" and only while INSTAGRAM_ENABLED is on', () => {
+    expect(igCommentCatchupEnabled({})).toBe(false);
+    expect(igCommentCatchupEnabled({ IG_COMMENT_CATCHUP_ENABLED: 'true' })).toBe(false);
+    expect(igCommentCatchupEnabled({ INSTAGRAM_ENABLED: 'true', IG_COMMENT_CATCHUP_ENABLED: '1' })).toBe(false);
+    expect(igCommentCatchupEnabled({ INSTAGRAM_ENABLED: 'true', IG_COMMENT_CATCHUP_ENABLED: 'TRUE' })).toBe(false);
+    expect(igCommentCatchupEnabled({ INSTAGRAM_ENABLED: 'false', IG_COMMENT_CATCHUP_ENABLED: 'true' })).toBe(false);
+    expect(igCommentCatchupEnabled({ INSTAGRAM_ENABLED: 'true', IG_COMMENT_CATCHUP_ENABLED: ' true ' })).toBe(true);
   });
 });

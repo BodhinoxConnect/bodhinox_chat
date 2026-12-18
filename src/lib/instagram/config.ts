@@ -196,6 +196,15 @@ export function instagramCommentAutoHideEnabled(env: Env = process.env): boolean
   return instagramCommentModerationEnabled(env) && env.INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED?.trim() === 'true';
 }
 
+/**
+ * v2.4-a: "Run on recent comments", an active ig_comment automation run again on the last 7 days of a post's comments
+ * (comment-catchup.ts). Off by default: the routes answer 503, the menu item is hidden and a queued run ends cancelled
+ * without recording anything, until IG_COMMENT_CATCHUP_ENABLED=true (with INSTAGRAM_ENABLED). Set it on web and worker.
+ */
+export function igCommentCatchupEnabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.IG_COMMENT_CATCHUP_ENABLED?.trim() === 'true';
+}
+
 const CONFIG_ID = /^\d{1,32}$/;
 
 /** The Meta app secret for code exchanges: META_APP_SECRET_PRIMARY, else the first META_APP_SECRET value. */
