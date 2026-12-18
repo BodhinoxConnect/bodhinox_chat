@@ -1,5 +1,6 @@
 // v2.4-j on PostgreSQL: hiding a message from the team. Agents hide, admins and owners still read and can unhide;
-// every agent and viewer read path (thread, search, chat export, message log text, agent-triggered AI context) leaves
+// every agent and viewer read path (thread, search, inbox list search, chat export, message log text, agent-triggered
+// AI transcript and context, voice transcripts) leaves
 // the row out; the worker, owners and admins keep it. Audited without content; tenant-isolated; the read filter does
 // not depend on HIDE_MESSAGE_ENABLED. Runs against the disposable test database only (CI and test:all:local).
 import { randomUUID } from 'node:crypto';
@@ -20,6 +21,11 @@ import { exportConversation } from './conversation-actions';
 import { HIDDEN_PREVIEW } from './hidden-message';
 import { hideMessage, unhideMessage } from './message-hide';
 import { parseInboxSearchParams, searchInboxMessages } from './search';
+import { loadTranscript } from '@/lib/ai/context-providers/conversation';
+import type { ContextRequest } from '@/lib/ai/context-providers/core';
+import { listConversationTranscripts, messageIsVisible } from '@/lib/ai/transcribe/repo';
+import { listInboxConversations } from './conversation-list';
+import { parseListQuery } from './inbox-filters';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -185,6 +191,37 @@ describe('hide a message from the team (v2.4-j)', () => {
     expect(agentAi).toContain(kept.word);
     const workerAi = (await buildConversationContext(createAdminClient({ accountId: A }), c, 20)).map((x) => x.content).join(' ');
     expect(workerAi).toContain(m.word);
+  });
+
+  it('leaves hidden rows out of the agent AI transcript, voice transcripts and the inbox list search', async () => {
+    const c = await chat(A, ownerA);
+    const m = await message(A, c);
+    const kept = await message(A, c);
+    await q("INSERT INTO message_transcripts(account_id,message_id,status,text) VALUES($1,$2,'ready',$3),($1,$4,'ready',$5)",
+      [A, m.id, `${m.word} spoken`, kept.id, `${kept.word} spoken`]);
+    await hide(asAgent, m.id);
+
+    // Agent-triggered assist (suggest, summarise, rewrite, translate) reads loadTranscript; the job path (userId null) keeps it.
+    const request = (userId: string | null, role: ContextRequest['role']): ContextRequest => ({ accountId: A, userId, role, audience: 'staff', conversationId: c });
+    const text = async (r: ContextRequest) => ((await loadTranscript(r))?.messages ?? []).map((x) => x.text).join(' ');
+    const agentText = await text(request(agentA, 'agent'));
+    expect(agentText).not.toContain(m.word);
+    expect(agentText).toContain(kept.word);
+    expect(await text(request(viewerA, 'viewer'))).not.toContain(m.word);
+    expect(await text(request(adminA, 'admin'))).toContain(m.word);
+    expect(await text(request(null, 'owner'))).toContain(m.word);
+
+    const transcripts = (ctx: TenantContext) => withTenant(ctx, (tx) => listConversationTranscripts(tx, A, c)).then((rows) => rows.map((r) => r.message_id));
+    expect(await transcripts(asAgent)).toEqual([kept.id]);
+    expect((await transcripts(asAdmin)).sort()).toEqual([m.id, kept.id].sort());
+    expect(await withTenant(asAgent, (tx) => messageIsVisible(tx, A, m.id))).toBe(false);
+    expect(await withTenant(asAdmin, (tx) => messageIsVisible(tx, A, m.id))).toBe(true);
+
+    const listed = async (ctx: TenantContext, word: string) => (await listInboxConversations(ctx,
+      { ...parseListQuery(new URLSearchParams()), search: word })).conversations.map((row) => String(row.id));
+    expect(await listed(asAgent, m.word)).not.toContain(c);
+    expect(await listed(asAdmin, m.word)).not.toContain(c);
+    expect(await listed(asAgent, kept.word)).toContain(c);
   });
 
   it('keeps hidden rows hidden with the switch off, and offers no hide then', async () => {

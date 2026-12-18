@@ -158,14 +158,15 @@ export function narrowingSql(query: InboxListQuery, maskPhones: boolean): Prisma
     // Older messages: the indexed full-text match (search.ts), for terms with three letters or digits.
     const meaningful = search.match(/[\p{L}\p{N}]/gu)?.length ?? 0;
     // While VOICE_TRANSCRIPTS_ENABLED is on, also what was said in voice notes (v1.5-a), read once for the whole list.
+    // v2.4-j: a message hidden from the team never makes a chat match, for anyone (as in search.ts).
     const inTranscripts = voiceTranscriptsEnabled()
       ? Prisma.sql` OR c.id IN (SELECT m.conversation_id FROM message_transcripts tr
           JOIN messages m ON m.account_id = tr.account_id AND m.id = tr.message_id
-          WHERE tr.account_id = app_account_id() AND ${transcriptSearchVector('tr')} @@ websearch_to_tsquery('simple', ${search}))`
+          WHERE tr.account_id = app_account_id() AND m.hidden_at IS NULL AND ${transcriptSearchVector('tr')} @@ websearch_to_tsquery('simple', ${search}))`
       : Prisma.empty;
     const inMessages = meaningful >= 3
       ? Prisma.sql`OR c.id IN (SELECT m.conversation_id FROM messages m WHERE m.account_id = c.account_id
-          AND ${messageSearchVector('m')} @@ websearch_to_tsquery('simple', ${search}))${inTranscripts}`
+          AND m.hidden_at IS NULL AND ${messageSearchVector('m')} @@ websearch_to_tsquery('simple', ${search}))${inTranscripts}`
       : Prisma.empty;
     parts.push(Prisma.sql`(ct.name ILIKE ${pattern} OR ${phone} OR c.last_message_text ILIKE ${pattern} ${inMessages})`);
   }
