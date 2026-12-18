@@ -82,8 +82,11 @@ vi.mock('./instagram-send', () => ({
 
 const ctx = vi.hoisted(() => ({ plain: vi.fn(), photos: vi.fn(), live: vi.fn() }))
 vi.mock('./customer-context', async (original) => ({
-  ...(await original<typeof import('./customer-context')>()), loadCustomerContext: ctx.plain, loadCustomerContextWithPhotos: ctx.photos, productPhotoLive: ctx.live,
+  ...(await original<typeof import('./customer-context')>()), loadCustomerContext: ctx.plain, loadCustomerContextForReply: ctx.photos, productPhotoLive: ctx.live,
 }))
+
+const sell = vi.hoisted(() => ({ plan: vi.fn() }))
+vi.mock('./reply-commerce', async (original) => ({ ...(await original<typeof import('./reply-commerce')>()), planCommerceReply: sell.plan }))
 
 import { dispatchInboundToAiReply } from './auto-reply'
 
@@ -194,7 +197,7 @@ describe('files and product photos (v1.5-e)', () => {
   beforeEach(() => {
     vi.stubEnv('AI_MEDIA_REPLIES_ENABLED', 'true')
     ctx.plain.mockResolvedValue('- Cotton Kurta: 499')
-    ctx.photos.mockResolvedValue({ block: '- Cotton Kurta: 499, photo P1', photos: [photo] })
+    ctx.photos.mockResolvedValue({ block: '- Cotton Kurta: 499, photo P1', photos: [photo], items: [] })
     ctx.live.mockResolvedValue(true)
     h.buildConversationContext.mockResolvedValue([{ role: 'user', content: 'cotton kurta?' }, { role: 'assistant', content: 'Yes, 499.' }, { role: 'user', content: 'send photo' }])
     h.generateReply.mockResolvedValue({ text: 'This is it.', handoff: false, usage: null, action: { type: 'photo', id: 'P1' } })
@@ -202,7 +205,7 @@ describe('files and product photos (v1.5-e)', () => {
 
   it("sends the product's photo with the answer, once, found from what was said before", async () => {
     await dispatchInboundToAiReply(ARGS)
-    expect(ctx.photos).toHaveBeenCalledWith('acct-1', 'contact-1', 'send photo', 'cotton kurta? Yes, 499.')
+    expect(ctx.photos).toHaveBeenCalledWith('acct-1', 'contact-1', 'conv-1', 'send photo', 'cotton kurta? Yes, 499.', { photos: true, items: false })
     expect(ctx.plain).not.toHaveBeenCalled()
     expect(prompt()).toContain('P1 (product photo) "Cotton Kurta"')
     expect(prompt()).not.toContain('k.jpg')
@@ -236,7 +239,7 @@ describe('files and product photos (v1.5-e)', () => {
   it('answers with text when the photo is gone or the shop could not be read', async () => {
     ctx.live.mockResolvedValue(false)
     await dispatchInboundToAiReply(ARGS)
-    ctx.photos.mockResolvedValue({ block: null, photos: [] })
+    ctx.photos.mockResolvedValue({ block: null, photos: [], items: [] })
     await dispatchInboundToAiReply(ARGS)
     expect(rich.send.mock.calls.map((c) => [c[0].text, c[0].plan])).toEqual([['This is it.', null], ['This is it.', null]])
   })
@@ -252,5 +255,55 @@ describe('files and product photos (v1.5-e)', () => {
     expect(ctx.plain).toHaveBeenCalledWith('acct-1', 'contact-1', 'send photo')
     expect(prompt()).not.toMatch(/photo|caption/)
     expect(rich.send.mock.calls[0][0]).toMatchObject({ text: 'This is it.', plan: null })
+  })
+})
+
+describe('selling from the catalogue (v1.5-f)', () => {
+  const tee = { id: 'S1', productId: REF, variantId: REF, name: 'Blue Tee (M)', sku: 'TEE-M', retailerId: 'TEE-M', productUrl: 'https://app.test/s/shop/p/1' }
+  const cards = { kind: 'products', text: 'Here it is.', options: [], asset: null, visible: 'Here it is.\n[Products: Blue Tee (M)]',
+    message: { kind: 'product', product: { retailerId: 'TEE-M' }, body: 'Here it is.' }, fallbackText: 'Here it is.\nhttps://app.test/s/shop/p/1' }
+  const PRODUCTS = { type: 'products', title: 'Picks', ids: ['S1'] }
+  beforeEach(() => {
+    vi.stubEnv('AI_SELLING_ENABLED', 'true')
+    h.pickAgent.mockResolvedValue(agent({ selling: true }))
+    ctx.photos.mockResolvedValue({ block: '- S1 Blue Tee (M): 499, card', photos: [], items: [tee] })
+    sell.plan.mockResolvedValue(cards)
+    h.generateReply.mockResolvedValue({ text: 'Here it is.', handoff: false, usage: null, action: PRODUCTS })
+  })
+
+  it('reads the shop items, teaches them, and sends the planned cards once with the customer message id', async () => {
+    await dispatchInboundToAiReply(ARGS)
+    expect(ctx.photos).toHaveBeenCalledWith('acct-1', 'contact-1', 'conv-1', QUESTION, '', { photos: false, items: true })
+    expect(ctx.plain).not.toHaveBeenCalled()
+    expect(prompt()).toContain('S1 "Blue Tee (M)" (card)')
+    expect(prompt()).not.toContain('TEE-M')
+    expect(sell.plan).toHaveBeenCalledTimes(1)
+    expect(sell.plan.mock.calls[0][1]).toMatchObject({ action: PRODUCTS, text: 'Here it is.', reply: { conversationId: 'conv-1', contactId: 'contact-1', inboundMessageId: 'wamid.1' } })
+    expect(rich.send).toHaveBeenCalledTimes(1)
+    expect(rich.send.mock.calls[0][0]).toMatchObject({ inboundMessageId: 'wamid.1', plan: cards, textFromFile: false })
+    expect(recorded()).toEqual([expect.objectContaining({ outcome: 'replied', replyText: cards.visible })])
+  })
+  it('a block-only reply whose plan cannot be made hands over instead of sending item names', async () => {
+    h.generateReply.mockResolvedValue({ text: '', handoff: false, usage: null, action: { type: 'cart_link', items: [{ id: 'S1', qty: 2 }] } })
+    sell.plan.mockResolvedValue(null)
+    await dispatchInboundToAiReply(ARGS)
+    expect(rich.send).not.toHaveBeenCalled()
+    expect(recorded()).toEqual([expect.objectContaining({ outcome: 'handed_off', reason: 'guard_blocked' })])
+  })
+  it('a block-only reply is marked as only names, so the sender never sends them alone', async () => {
+    h.generateReply.mockResolvedValue({ text: '', handoff: false, usage: null, action: PRODUCTS })
+    await dispatchInboundToAiReply(ARGS)
+    expect(rich.send.mock.calls[0][0]).toMatchObject({ text: 'Blue Tee (M)', textFromFile: true, plan: cards })
+  })
+  it.each([
+    ['the deployment', () => { vi.stubEnv('AI_SELLING_ENABLED', '') }],
+    ['the agent', () => { h.pickAgent.mockResolvedValue(agent({ selling: false })) }],
+  ])('with %s off: the old shop read and prompt, no plan, the plain text', async (_name, off) => {
+    off()
+    await dispatchInboundToAiReply(ARGS)
+    expect(ctx.photos).not.toHaveBeenCalled()
+    expect(prompt()).not.toMatch(/cart|"products"/)
+    expect(sell.plan).not.toHaveBeenCalled()
+    expect(rich.send.mock.calls[0][0]).toMatchObject({ text: 'Here it is.', plan: null })
   })
 })

@@ -17,6 +17,11 @@
  * A usable photo is a JPG or PNG in this workspace's own storage; a picture that is only a web address is left out,
  * because Meta reads an address after it accepted the message, and a bad one would lose the answer with it.
  *
+ * loadCustomerContextForReply (v1.5-f, while the agent may sell) also lists the sellable variants of those products as
+ * short ids S1 to S6 (in stock, priced, unarchived; at most 3 per product): the AI may show them as product cards or put
+ * them in a cart. Names and prices come from this read, never from the model. A variant is card-eligible when its SKU is
+ * the retailer id of a visible product in the newest catalogue linked to the conversation's number (catalog-send.ts).
+ *
  * Strictly the contact's own data: never another customer's, never staff notes, tags, costs, SKUs,
  * phone numbers or addresses. Every query filters on account_id and runs in the caller's tenant
  * transaction. A fixed number of queries whatever the message or the order count (no per-row queries).
@@ -109,6 +114,16 @@ interface ShopRow { handle: string | null; currency: string | null }
 /** A product's photo one reply may send. `link` is the private proxy address; it never reaches the model or a browser. */
 export interface ProductPhoto { id: string; name: string; productId: string; mediaId: string; link: string }
 interface ProductLine { id: string; name: string; line: string }
+/**
+ * A shop variant one reply may show as a card or put in a cart (v1.5-f). `retailerId` is set only when a product card can
+ * show it; `productUrl` is the public product page.
+ */
+export interface SellItem {
+  id: string; productId: string; variantId: string; name: string; sku: string; retailerId: string | null; productUrl: string
+}
+interface SellLine { item: SellItem; line: string }
+const MAX_ITEMS = 6;
+const MAX_VARIANTS_PER_PRODUCT = 3;
 interface ProductRow { id: string; name: string; min_minor: bigint; max_minor: bigint; in_stock: boolean }
 interface OrderRow {
   id: string; external_id: string | null; source: string; external_number: string | null; status: OrderStatus; refund_state: RefundState | null; payment_method: string | null;
@@ -174,6 +189,52 @@ export async function productPhotoLive(ctx: TenantContext, photo: ProductPhoto, 
   return rows.length > 0;
 }
 
+/**
+ * The sellable variants of these products as S1 to S6, in the order of the product lines. One query whatever the rows.
+ * The card's catalogue is the newest one linked to the conversation's own number, as catalog-send.ts prepare reads it;
+ * a conversation without a number gets no cards.
+ */
+async function sellItems(tx: TenantTransaction, accountId: string, conversationId: string, shop: ShopRow,
+  products: readonly { id: string; name: string }[]): Promise<SellLine[]> {
+  if (!products.length || !shop.handle || !shop.currency) return [];
+  const rows = await tx.$queryRaw<{ variant_id: string; product_id: string; sku: string; option_values: unknown; price_minor: bigint; retailer_id: string | null }[]>`
+    WITH catalog AS (
+      SELECT wc.id FROM conversations c
+      JOIN whatsapp_catalogs wc ON wc.account_id=c.account_id AND wc.whatsapp_config_id=c.whatsapp_config_id
+      WHERE c.account_id=${accountId}::uuid AND c.id=${conversationId}::uuid
+      ORDER BY wc.created_at DESC LIMIT 1
+    )
+    SELECT x.variant_id, x.product_id, x.sku, x.option_values, x.price_minor, m.retailer_id
+    FROM (
+      SELECT v.account_id, v.id::text AS variant_id, v.product_id::text AS product_id, v.sku, v.option_values, v.price_minor,
+        row_number() OVER (PARTITION BY v.product_id ORDER BY v.position, v.id) AS rn
+      FROM shop_variants v
+      WHERE v.account_id=${accountId}::uuid AND v.product_id = ANY(${products.map((p) => p.id)}::uuid[])
+        AND v.archived_at IS NULL AND v.price_minor IS NOT NULL
+        AND COALESCE(shop_variant_availability(v.account_id, v.id), 1) > 0
+    ) x
+    LEFT JOIN LATERAL (
+      SELECT pr.retailer_id FROM products pr
+      WHERE pr.account_id=x.account_id AND pr.retailer_id=x.sku AND NOT pr.is_hidden AND pr.catalog_row_id=(SELECT id FROM catalog)
+      LIMIT 1
+    ) m ON true
+    WHERE x.rn <= ${MAX_VARIANTS_PER_PRODUCT}`;
+  const origin = appOrigin();
+  const order = new Map(products.map((p, i) => [p.id, i]));
+  const sorted = rows.filter((r) => order.has(r.product_id))
+    .sort((a, b) => order.get(a.product_id)! - order.get(b.product_id)!);
+  return sorted.slice(0, MAX_ITEMS).map((r, i) => {
+    const product = products[order.get(r.product_id)!];
+    const options = Object.values((r.option_values ?? {}) as Record<string, unknown>).filter((v) => typeof v === 'string' && v.trim()).join(', ');
+    const name = plain(options ? `${product.name} (${options})` : product.name);
+    const item: SellItem = {
+      id: `S${i + 1}`, productId: r.product_id, variantId: r.variant_id, name, sku: r.sku, retailerId: r.retailer_id,
+      productUrl: `${origin}${PUBLIC_SHOP_PATH}${shop.handle}/p/${r.product_id}`,
+    };
+    return { item, line: `- ${item.id} ${name}: ${formatMoney(r.price_minor, shop.currency!)}${r.retailer_id ? ', card' : ''}` };
+  });
+}
+
 async function orderLines(tx: TenantTransaction, accountId: string, contactId: string, handle: string | null): Promise<string[]> {
   // The newest live parcel per order in the same query (split shipments: the newest one's courier is shown).
   const rows = await tx.$queryRaw<OrderRow[]>`
@@ -211,14 +272,19 @@ export async function buildCustomerContext(tx: TenantTransaction, accountId: str
 }
 
 export interface CustomerContextWithPhotos { block: string | null; photos: ProductPhoto[] }
+export interface CustomerContextForReply extends CustomerContextWithPhotos { items: SellItem[] }
 
 /** The same block with photo ids on the product lines, and the photos behind those ids. */
-export function buildCustomerContextWithPhotos(tx: TenantTransaction, accountId: string, contactId: string, latestText: string, earlierText: string): Promise<CustomerContextWithPhotos> {
-  return readCustomerContext(tx, accountId, contactId, latestText, { earlierText });
+export async function buildCustomerContextWithPhotos(tx: TenantTransaction, accountId: string, contactId: string, latestText: string, earlierText: string): Promise<CustomerContextWithPhotos> {
+  const { block, photos } = await readCustomerContext(tx, accountId, contactId, latestText, { earlierText, photos: true, items: null });
+  return { block, photos };
 }
 
+/** What a reply may read: `photos` adds photo ids (v1.5-e), `items` the shop items of this conversation (v1.5-f). */
+interface ReplyOptions { earlierText: string; photos: boolean; items: { conversationId: string } | null }
+
 async function readCustomerContext(tx: TenantTransaction, accountId: string, contactId: string, latestText: string,
-  withPhotos: { earlierText: string } | null): Promise<CustomerContextWithPhotos> {
+  opts: ReplyOptions | null): Promise<CustomerContextForReply> {
   // The shop a customer can reach: published and not "coming soon" (a password shop still sells over WhatsApp,
   // as visitorMayEnterTx 'inbound' allows), with the store currency.
   const [shop] = await tx.$queryRaw<ShopRow[]>`
@@ -228,7 +294,8 @@ async function readCustomerContext(tx: TenantTransaction, accountId: string, con
   let heading = 'Products matching the customer\'s message (price, stock, link):';
   let products: ProductLine[];
   let photos: ProductPhoto[] = [];
-  if (!withPhotos) {
+  let sell: SellLine[] = [];
+  if (!opts) {
     products = await productLines(tx, accountId, shopRow, productKeywords(latestText).map(likeContains));
   } else {
     // Photo-request and pointing words never search ("send pic" is not "Spicy Chips"); short words match word starts.
@@ -237,16 +304,20 @@ async function readCustomerContext(tx: TenantTransaction, accountId: string, con
     // "Send me the photo" names no product: the one talked about just before is meant.
     if (!products.length) {
       heading = 'Products talked about earlier in this chat (price, stock, link):';
-      products = await productLines(tx, accountId, shopRow, photoPathPatterns(photoPathKeywords(withPhotos.earlierText, MAX_EARLIER_KEYWORDS)));
+      products = await productLines(tx, accountId, shopRow, photoPathPatterns(photoPathKeywords(opts.earlierText, MAX_EARLIER_KEYWORDS)));
     }
-    photos = await productPhotos(tx, accountId, products);
-    products = products.map((p) => {
-      const photo = photos.find((x) => x.productId === p.id);
-      return photo ? { ...p, line: `${p.line}, photo ${photo.id}` } : p;
-    });
+    if (opts.photos) {
+      photos = await productPhotos(tx, accountId, products);
+      products = products.map((p) => {
+        const photo = photos.find((x) => x.productId === p.id);
+        return photo ? { ...p, line: `${p.line}, photo ${photo.id}` } : p;
+      });
+    }
+    if (opts.items) sell = await sellItems(tx, accountId, opts.items.conversationId, shopRow, products);
   }
   const sections: Array<[string, string[]]> = [
     [heading, products.map((p) => p.line)],
+    ['Items you may show as cards or put in a cart (id, item, price):', sell.map((s) => s.line)],
     ['This customer\'s latest orders (newest first):', await orderLines(tx, accountId, contactId, shopRow.handle)],
   ];
   const booking = (await customerBookingContext(tx, accountId, contactId) ?? '').split('\n').map((line) => plain(line, 300)).filter(Boolean);
@@ -254,7 +325,11 @@ async function readCustomerContext(tx: TenantTransaction, accountId: string, con
   const block = clampSections(sections);
   // Only a photo whose line the model can see.
   const lines = new Set(block?.split('\n'));
-  return { block, photos: photos.filter((photo) => products.some((p) => p.id === photo.productId && lines.has(p.line))) };
+  return {
+    block,
+    photos: photos.filter((photo) => products.some((p) => p.id === photo.productId && lines.has(p.line))),
+    items: sell.filter((s) => lines.has(s.line)).map((s) => s.item),
+  };
 }
 
 /** Whole lines only, within the cap: a section's heading is kept only with at least one of its lines. */
@@ -285,6 +360,21 @@ export async function loadCustomerContext(accountId: string, contactId: string, 
   } catch (error) {
     console.warn('[ai customer-context] unavailable', { error: error instanceof Error ? error.name : 'unknown' })
     return null
+  }
+}
+
+/**
+ * loadCustomerContext for a reply that may send a product photo (v1.5-e) or sell shop items (v1.5-f). Best-effort in
+ * the same way.
+ */
+export async function loadCustomerContextForReply(accountId: string, contactId: string, conversationId: string, latestText: string,
+  earlierText: string, wants: { photos: boolean; items: boolean }): Promise<CustomerContextForReply> {
+  try {
+    return await withTenant({ accountId, role: 'owner' }, (tx) => readCustomerContext(tx, accountId, contactId, latestText,
+      { earlierText, photos: wants.photos, items: wants.items ? { conversationId } : null }), getWorkerPrisma())
+  } catch (error) {
+    console.warn('[ai customer-context] unavailable', { error: error instanceof Error ? error.name : 'unknown' })
+    return { block: null, photos: [], items: [] }
   }
 }
 

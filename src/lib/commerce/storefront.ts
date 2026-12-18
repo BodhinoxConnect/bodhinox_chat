@@ -131,6 +131,8 @@ export interface IssueInput {
   orderId: string | null;
   ttlHours: number;
   createdBy: string | null;
+  /** Leave the contact's other live shop links open (the AI cart: revoked by revokeOtherShopLinksTx once the link went out). */
+  keepOtherLinks?: boolean;
 }
 
 /**
@@ -158,14 +160,18 @@ export async function issueSessionTx(tx: TenantTransaction, accountId: string, i
       expiresAt: existing.expires_at.toISOString(), purpose: existing.purpose, orderId: existing.order_id, created: false,
     };
   }
-  if (input.purpose === 'shop')
-    await tx.$executeRaw`UPDATE storefront_sessions SET revoked_at=now()
-      WHERE account_id=${accountId}::uuid AND contact_id=${input.contactId}::uuid AND purpose='shop' AND revoked_at IS NULL
-        AND order_id IS NULL AND id<>${input.sessionId}::uuid`;
+  if (input.purpose === 'shop' && !input.keepOtherLinks) await revokeOtherShopLinksTx(tx, accountId, input.contactId, input.sessionId);
   return {
     sessionId: input.sessionId, url: storefrontUrl(token), token, expiresAt: inserted[0].expires_at.toISOString(),
     purpose: input.purpose, orderId: input.orderId, created: true,
   };
+}
+
+/** Revoke the contact's other live, unordered shop links: one shop link is live at a time. */
+export async function revokeOtherShopLinksTx(tx: TenantTransaction, accountId: string, contactId: string, sessionId: string): Promise<void> {
+  await tx.$executeRaw`UPDATE storefront_sessions SET revoked_at=now()
+    WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid AND purpose='shop' AND revoked_at IS NULL
+      AND order_id IS NULL AND id<>${sessionId}::uuid`;
 }
 
 /** The contact's most recent order in this shop (for a status link), or null. A connected store's order is followed in that store. */
@@ -592,7 +598,11 @@ async function lockForChange(tx: TenantTransaction, accountId: string, sessionId
 }
 
 /** Replace the cart (shop sessions only). Every variant must be on sale in this store. */
-export async function updateCartTx(tx: TenantTransaction, accountId: string, sessionId: string, input: { expectedVersion: number; lines: unknown }): Promise<void> {
+export async function updateCartTx(tx: TenantTransaction, accountId: string, sessionId: string, input: {
+  expectedVersion: number; lines: unknown;
+  /** false: no abandoned-cart reminder now (the AI cart queues it once its link went out). */
+  queueReminder?: boolean;
+}): Promise<void> {
   const session = await lockForChange(tx, accountId, sessionId, input.expectedVersion);
   if (cartLocked(session)) throw new StoreError('cart_locked');
   if (!Array.isArray(input.lines) || input.lines.length > CART_LIMITS.maxLines) throw new StoreError('invalid_cart');
@@ -610,7 +620,7 @@ export async function updateCartTx(tx: TenantTransaction, accountId: string, ses
   }
   await bump(tx, accountId, sessionId, { cart: lines });
   // The cart just went from empty to filled: the one abandoned-cart reminder, when the store has a delay set.
-  if (lines.length > 0 && sessionCart(session).length === 0) await queueAbandonedCartTx(tx, accountId, sessionId);
+  if (input.queueReminder !== false && lines.length > 0 && sessionCart(session).length === 0) await queueAbandonedCartTx(tx, accountId, sessionId);
 }
 
 export async function setAddressTx(tx: TenantTransaction, accountId: string, sessionId: string, input: { expectedVersion: number; address: unknown }): Promise<void> {

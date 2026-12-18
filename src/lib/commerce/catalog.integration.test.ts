@@ -9,7 +9,7 @@ import type { MetaCatalogProduct } from '@/lib/whatsapp/meta-api';
 import { CatalogError, connectCatalog, deleteCatalog, listCatalogs, listProducts, requestCatalogSync } from './catalog';
 import { syncCatalog, type CatalogPageFetcher } from './catalog-sync';
 import { CommerceSendError, sendCommerceMessage } from './catalog-send';
-import { UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { NotDispatchedError, UncertainDispatchError } from '@/lib/jobs/dispatch';
 
 const meta = vi.hoisted(() => ({
   catalogs: vi.fn(async () => [{ id: '0', name: 'x' }]),
@@ -214,6 +214,43 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp catalogues on Post
     await expect(sendCommerceMessage(once)).rejects.toBeInstanceOf(UncertainDispatchError);
     await expect(sendCommerceMessage(once)).rejects.toBeInstanceOf(UncertainDispatchError);
     expect(meta.catalog).toHaveBeenCalledTimes(1);
+  });
+
+  it('an AI send (v1.5-f): its check runs first inside the intent, a stop is "not sent", and the row is marked as AI', async () => {
+    const base = { accountId: accountA, role: 'owner' as const, sender: 'bot' as const, conversationId: conversationA, message: { kind: 'catalog' as const, body: 'Shop' } };
+    const status = async (key: string) => (await owner.query('SELECT status FROM outbound_intents WHERE idempotency_key=$1', [`${accountA}:${key}`])).rows[0]?.status;
+    await owner.query('UPDATE conversations SET bot_paused=false, bot_paused_until=NULL WHERE id=$1', [conversationA]);
+    meta.catalog.mockClear();
+
+    // The reply's own check stood down: Meta is never called and the intent is failed, not unknown.
+    const stood = `ai-reply:${randomUUID()}`;
+    await expect(sendCommerceMessage({ ...base, intentKey: stood, beforeSend: async () => { throw new NotDispatchedError('handed over') } }))
+      .rejects.toBeInstanceOf(NotDispatchedError);
+    expect(meta.catalog).not.toHaveBeenCalled();
+    expect(await status(stood)).toBe('failed');
+
+    // Accepted: onAccepted once, and the row says the AI wrote it.
+    const onAccepted = vi.fn();
+    meta.catalog.mockResolvedValueOnce({ messageId: 'wamid.ai-catalog' });
+    const order: string[] = [];
+    await sendCommerceMessage({ ...base, intentKey: `ai-reply:${randomUUID()}`, aiGenerated: true,
+      beforeSend: async () => { order.push('check') }, onAccepted: () => { order.push('accepted'); onAccepted() } });
+    expect(order).toEqual(['check', 'accepted']);
+    expect((await owner.query("SELECT ai_generated, sender_type FROM messages WHERE conversation_id=$1 AND message_id='wamid.ai-catalog'", [conversationA])).rows)
+      .toEqual([{ ai_generated: true, sender_type: 'bot' }]);
+
+    // A chat an agent paused: with the AI's check it is "not sent"; the flow engine's send (no check) is unchanged.
+    await owner.query('UPDATE conversations SET bot_paused=true WHERE id=$1', [conversationA]);
+    const paused = `ai-reply:${randomUUID()}`;
+    await expect(sendCommerceMessage({ ...base, intentKey: paused, beforeSend: async () => {} })).rejects.toBeInstanceOf(NotDispatchedError);
+    expect(await status(paused)).toBe('failed');
+    const flow = `flow:${randomUUID()}`;
+    await expect(sendCommerceMessage({ ...base, intentKey: flow })).rejects.toBeInstanceOf(UncertainDispatchError);
+    expect(await status(flow)).toBe('unknown');
+    expect(meta.catalog).toHaveBeenCalledTimes(1);
+    // An inbox send without the flag stays a person's message.
+    expect((await owner.query("SELECT ai_generated FROM messages WHERE conversation_id=$1 AND message_id='wamid.list'", [conversationA])).rows)
+      .toEqual([{ ai_generated: false }]);
   });
 
   it('a disconnected number refuses sends and syncs, and unlinking ends the chain', async () => {

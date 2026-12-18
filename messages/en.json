@@ -23002,6 +23002,10 @@
         "label": "Let the AI use buttons and ready-made messages",
         "hint": "The AI can add buttons or a list on WhatsApp, add buttons on Instagram, and send the WhatsApp messages you choose below.",
         "saveFirst": "Save the agent first, then choose messages."
+      },
+      "selling": {
+        "label": "Let the AI show products and send a cart link",
+        "hint": "On WhatsApp the AI can send product cards from your catalogue and a link to a cart filled with what the customer asked for. Prices and stock always come from your shop."
       }
     },
     "test": {
