@@ -29,7 +29,7 @@ export interface ChatLogMessage {
 }
 
 const CHANNELS: Record<string, string> = { whatsapp: 'WhatsApp', instagram: 'Instagram', webchat: 'Website' };
-const stamp = (at: Date) => at.toISOString().slice(0, 16).replace('T', ' ');
+const stamp = (at: Date) => at.toISOString().slice(0, 16).replaceAll('T', ' ');
 const label = (m: ChatLogMessage) => (m.sender_type === 'customer' ? 'Customer' : m.ai_generated ? 'AI' : m.sender_type === 'bot' ? 'Bot' : 'Team');
 
 /** The chat's address in the inbox; null when the app address is not configured. */
