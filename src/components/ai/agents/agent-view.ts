@@ -25,6 +25,7 @@ export interface AgentView {
   instagram_quick_replies?: string[]
   answer_voice_notes?: boolean
   rich_replies?: boolean
+  selling?: boolean
   enabled: boolean
   is_default: boolean
   position: number
@@ -73,6 +74,8 @@ export interface AgentForm {
   answerVoiceNotes: boolean
   /** The agent may answer with buttons, lists and its chosen messages (v1.5-d). */
   richReplies: boolean
+  /** The agent may show products and send a filled cart link (v1.5-f). */
+  selling: boolean
 }
 
 export type AgentFormErrors = Partial<Record<'name' | 'goal' | 'channels' | 'maxTurns' | 'hours' | 'quickReplies' | 'handoff', true>>
@@ -102,6 +105,7 @@ export function formFrom(agent: AgentView | null): AgentForm {
     quickReplies: Array.from({ length: QUICK_REPLIES_MAX }, (_, i) => agent?.instagram_quick_replies?.[i] ?? ''),
     answerVoiceNotes: agent?.answer_voice_notes ?? false,
     richReplies: agent?.rich_replies ?? false,
+    selling: agent?.selling ?? false,
   }
 }
 
@@ -111,9 +115,10 @@ export function formFrom(agent: AgentView | null): AgentForm {
  * false` (editing): the body leaves channels alone; "Where this agent answers"
  * keeps them. `fallback`: the deployment offers the hand-over choices, so they
  * are checked and sent; without it the body never mentions them. `voice`: the
- * same for "Answer voice notes". `richReplies`: the same for "Buttons and ready-made messages".
+ * same for "Answer voice notes". `richReplies`: the same for "Buttons and ready-made messages", `selling` for
+ * "Let the AI show products and send a cart link".
  */
-export function formToBody(form: AgentForm, opts: { isDefault: boolean; takenNames: readonly string[]; channels?: boolean; fallback?: boolean; voice?: boolean; richReplies?: boolean }):
+export function formToBody(form: AgentForm, opts: { isDefault: boolean; takenNames: readonly string[]; channels?: boolean; fallback?: boolean; voice?: boolean; richReplies?: boolean; selling?: boolean }):
   { ok: true; body: Record<string, unknown> } | { ok: false; errors: AgentFormErrors } {
   const errors: AgentFormErrors = {}
   const name = form.name.replace(/\s+/g, ' ').trim()
@@ -147,6 +152,7 @@ export function formToBody(form: AgentForm, opts: { isDefault: boolean; takenNam
       instagram_quick_replies: quickReplies ?? [],
       ...(opts.voice ? { answer_voice_notes: form.answerVoiceNotes } : {}),
       ...(opts.richReplies ? { rich_replies: form.richReplies } : {}),
+      ...(opts.selling ? { selling: form.selling } : {}),
     },
   }
 }

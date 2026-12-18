@@ -4154,6 +4154,8 @@ model ai_agents {
   answer_voice_notes Boolean @default(false)
   /// 20270225100000: the agent may answer with buttons, lists and the messages in ai_agent_assets (v1.5-d).
   rich_replies Boolean @default(false)
+  /// 20270227100000: the agent may show catalogue products as cards and send a filled cart link (v1.5-f).
+  selling Boolean @default(false)
   enabled Boolean @default(false)
   is_default Boolean @default(false)
   position Int @default(0)

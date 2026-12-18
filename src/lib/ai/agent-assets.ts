@@ -5,6 +5,8 @@
 //                      v1.5-e (AI_MEDIA_REPLIES_ENABLED too): also ai_agent_files, pictures and documents of the media
 //                      library, in the same list of 10; a reply may also send a shop product's photo (customer-context.ts).
 //   planReply          turns the model's action into one exact message, or null for the plain text.
+//                      v1.5-f (AI_SELLING_ENABLED and the agent's `selling`): product cards and a cart link, planned
+//                      in reply-commerce.ts from the shop items the context gave this reply (S1 to S6).
 //
 // The model only picks a short id or writes labels. Template names, languages, payloads, links and button ids come from
 // the database or are made here, a file's address never leaves the server, and an allowed message is read and checked again right before it is sent: a member may
@@ -31,10 +33,12 @@ import { databaseAdmin } from './admin-client'
 import { defuseUntrustedText } from './agent-profile'
 import { AGENT_QUICK_REPLIES_MAX, AGENT_QUICK_REPLY_TITLE_MAX, AgentError, isAgentId } from './agents'
 import { guardCustomerText, type UrlAllowlist } from './assist/guards'
-import { PHOTO_TYPES, productPhotoLive, type ProductPhoto } from './customer-context'
+import { PHOTO_TYPES, productPhotoLive, type ProductPhoto, type SellItem } from './customer-context'
 import { logAiEvent } from './log'
 import { richReplyRule, type ReplyAction } from './reply-actions'
-import { aiMediaRepliesEnabled, aiRichRepliesEnabled } from './rich-replies-flag'
+import type { CommerceMessage } from '@/lib/commerce/catalog-send'
+import { chosenItems, isCommerceAction, planCommerceReply } from './reply-commerce'
+import { aiMediaRepliesEnabled, aiRichRepliesEnabled, aiSellingEnabled } from './rich-replies-flag'
 import { checkOutputClaims } from './safety/claims'
 import { hasUncoveredScript } from './safety/sensitive'
 
@@ -317,6 +321,10 @@ export interface RichContext {
   media?: true
   /** The product photos this reply may send; the caller adds them (it knows the customer). */
   photos?: ProductPhoto[]
+  /** Set only when this reply may sell (v1.5-f): the caller then reads the shop items. */
+  selling?: true
+  /** The shop items this reply may show as cards or put in a cart; the caller adds them. */
+  items?: SellItem[]
 }
 
 /**
@@ -338,7 +346,7 @@ export async function contactRefusesTemplates(accountId: string, contactId: stri
  * never costs the reply). The worker passes its own client; without one the caller's role reads. A live reply names its
  * contact: one who opted out is not offered templates.
  */
-export async function loadRichContext(ctx: TenantContext, agent: { id: string; rich_replies?: boolean } | null,
+export async function loadRichContext(ctx: TenantContext, agent: { id: string; rich_replies?: boolean; selling?: boolean } | null,
   channel: 'whatsapp' | 'instagram', db?: PrismaClient, contactId?: string): Promise<RichContext | null> {
   if (agent?.rich_replies !== true || !aiRichRepliesEnabled()) return null
   if (channel === 'instagram') return { channel, agentId: agent.id, assets: [] }
@@ -348,7 +356,11 @@ export async function loadRichContext(ctx: TenantContext, agent: { id: string; r
     if (contactId && usable.some((r) => r.kind === 'template') && await contactRefusesTemplates(ctx.accountId, contactId)) {
       usable = usable.filter((r) => r.kind !== 'template')
     }
-    return { channel, agentId: agent.id, assets: usable.map((r, i) => ({ ...r, id: `A${i + 1}` })), ...(aiMediaRepliesEnabled() ? { media: true as const } : {}) }
+    return {
+      channel, agentId: agent.id, assets: usable.map((r, i) => ({ ...r, id: `A${i + 1}` })),
+      ...(aiMediaRepliesEnabled() ? { media: true as const } : {}),
+      ...(agent.selling === true && aiSellingEnabled() ? { selling: true as const } : {}),
+    }
   } catch (error) {
     logAiEvent({ feature: 'auto_reply', reason: 'rich_context_failed', accountId: ctx.accountId, error })
     return null
@@ -366,6 +378,7 @@ export function richPromptSection(context: RichContext): string {
       says: promptLine(bodyOf(a)).slice(0, SAYS_CHARS),
     })),
     photos: context.photos?.map((p) => ({ id: p.id, name: promptLine(p.name).replace(/"/g, "'") })),
+    items: context.selling ? context.items?.map((i) => ({ id: i.id, name: promptLine(i.name).replace(/"/g, "'"), card: !!i.retailerId })) : undefined,
   })
 }
 
@@ -380,6 +393,7 @@ const photoFor = (action: ReplyAction | null, context: RichContext | null): Prod
  * message cannot, when the model wrote only the block.
  */
 export function assetText(action: ReplyAction | null, context: RichContext | null): string {
+  if (isCommerceAction(action)) return chosenItems(action, context)?.map((i) => i.name).join(', ') ?? ''
   const asset = assetFor(action, context)
   if (!asset) return photoFor(action, context)?.name ?? ''
   return isFileKind(asset.kind) ? nameOf(asset).replace(/\.[a-z0-9]{1,5}$/i, '') : bodyOf(asset)
@@ -387,6 +401,7 @@ export function assetText(action: ReplyAction | null, context: RichContext | nul
 
 /** Whether the model chose a file or a product photo: block-only, its text is only that file's or product's name. */
 export const choseFile = (action: ReplyAction | null, context: RichContext | null): boolean => {
+  if (isCommerceAction(action)) return true
   if (photoFor(action, context)) return true
   const asset = assetFor(action, context)
   return !!asset && isFileKind(asset.kind)
@@ -409,13 +424,18 @@ export type RichPlan = {
   | { kind: 'instagram'; titles: string[] }
   /** One picture or document with the answer as its caption. `link` stays on the server. */
   | { kind: 'file'; mediaKind: 'image' | 'document'; link: string; filename?: string }
+  /** v1.5-f: product cards; `fallbackText` (the text with the product links) goes once if they certainly cannot. */
+  | { kind: 'products'; message: CommerceMessage; fallbackText: string }
+  /** v1.5-f: `text` with server-made links (product pages or the cart), sent as text. */
+  | { kind: 'link'; fallbackText: string }
 )
 
 const shown = (text: string, options: string[]) => ({ text, options, visible: options.length ? `${text}\n\nOptions: ${options.join(', ')}` : text })
 
 /** The labels the model wrote, all of them, for the output guards. */
 const modelLabels = (action: ReplyAction): string[] => action.type === 'buttons' ? action.options
-  : action.type === 'list' ? [action.button, ...action.options.flatMap((o) => (o.description ? [o.title, o.description] : [o.title]))] : []
+  : action.type === 'list' ? [action.button, ...action.options.flatMap((o) => (o.description ? [o.title, o.description] : [o.title]))]
+  : action.type === 'products' ? [action.title] : []
 
 /** The file with the text as its caption, or null when the text is too long for one: then the text goes alone. */
 function filePlan(text: string, file: { kind: 'media' | 'document'; name: string; link: string }): RichPlan | null {
@@ -441,6 +461,8 @@ export function planRichReply(args: {
   guard: { allow: UrlAllowlist; healthWorkspace: boolean }
 }): RichPlan | null {
   const { action, channel, text, asset, photo, guard } = args
+  // Planned with the database in planCommerceReply.
+  if (isCommerceAction(action)) return null
   if (action.type === 'photo') {
     if (channel !== 'whatsapp' || !photo || !aiMediaRepliesEnabled()) return null
     return filePlan(text, { kind: 'media', name: photo.name, link: photo.link })
@@ -491,9 +513,17 @@ export async function planReply(ctx: TenantContext, args: {
   allow: UrlAllowlist
   /** Asked only when a label is in a script the guards cannot read. */
   healthWorkspace: () => Promise<boolean>
+  /** The live reply (v1.5-f): products and cart links need it; without it they are never planned. */
+  reply?: { conversationId: string; contactId: string; inboundMessageId: string | null | undefined }
 }, db?: PrismaClient): Promise<RichPlan | null> {
   const { action, context, text, allow } = args
   try {
+    if (isCommerceAction(action)) {
+      const healthWorkspace = hasUncoveredScript(`${text} ${modelLabels(action).join(' ')}`) ? await args.healthWorkspace() : false
+      const plan = args.reply && context.selling ? await planCommerceReply(ctx, { action, context, text, allow, healthWorkspace, reply: args.reply }, db) : null
+      if (!plan) logAiEvent({ feature: 'auto_reply', reason: 'rich_action_dropped', accountId: ctx.accountId })
+      return plan
+    }
     const chosen = assetFor(action, context)
     const asset = chosen
       ? (await withTenant(ctx, (tx) => selectAssets(tx, ctx.accountId, context.agentId, true), db)).find((a) => a.kind === chosen.kind && a.ref_id === chosen.ref_id) ?? null

@@ -37,7 +37,7 @@ const trigger = 'min-h-11 w-full sm:min-h-9';
 const HOURS_MODES: HoursMode[] = ['always', 'during', 'outside'];
 const MODE_LABEL = { always: 'editor.modeAlways', during: 'editor.modeDuring', outside: 'editor.modeOutside' } as const;
 
-export function AgentDialog({ open, agent, takenNames, fallbackAvailable = false, voiceNotes = null, richRepliesAvailable = false, onOpenChange, onSaved, onChannelsChange, onOpenSetup }: {
+export function AgentDialog({ open, agent, takenNames, fallbackAvailable = false, voiceNotes = null, richRepliesAvailable = false, sellingAvailable = false, onOpenChange, onSaved, onChannelsChange, onOpenSetup }: {
   open: boolean;
   /** null: a new agent. */
   agent: AgentView | null;
@@ -48,6 +48,8 @@ export function AgentDialog({ open, agent, takenNames, fallbackAvailable = false
   voiceNotes?: VoiceNotes | null;
   /** Show "Buttons and ready-made messages" (GET /api/ai/agents `rich_replies_available`). */
   richRepliesAvailable?: boolean;
+  /** Show "Let the AI show products and send a cart link" (GET /api/ai/agents `selling_available`). */
+  sellingAvailable?: boolean;
   onOpenChange: (open: boolean) => void;
   onSaved: (agent: AgentView, created: boolean) => void;
   /** Hears "Where this agent answers" changes (the cards' counts). */
@@ -62,7 +64,7 @@ export function AgentDialog({ open, agent, takenNames, fallbackAvailable = false
 
   const save = async () => {
     // An existing agent's channels follow "Where this agent answers", never this form.
-    const built = formToBody(form, { isDefault: agent?.is_default === true, takenNames: takenNames.filter((n) => n !== agent?.name), channels: !agent, fallback: fallbackAvailable, voice: voiceNotes !== null, richReplies: richRepliesAvailable });
+    const built = formToBody(form, { isDefault: agent?.is_default === true, takenNames: takenNames.filter((n) => n !== agent?.name), channels: !agent, fallback: fallbackAvailable, voice: voiceNotes !== null, richReplies: richRepliesAvailable, selling: sellingAvailable });
     if (!built.ok) { setErrors(built.errors); return; }
     setErrors({});
     setBusy(true);
@@ -243,6 +245,15 @@ export function AgentDialog({ open, agent, takenNames, fallbackAvailable = false
                 </span>
                 <Switch checked={form.richReplies} aria-labelledby="agent-rich-label" onCheckedChange={(v: boolean) => set('richReplies', v)} />
               </div>
+              {sellingAvailable && form.richReplies && (
+                <div className="flex items-start justify-between gap-3">
+                  <span className="min-w-0 text-sm">
+                    <span className="block font-medium" id="agent-selling-label">{t('editor.selling.label')}</span>
+                    <span className="block text-xs text-muted-foreground">{t('editor.selling.hint')}</span>
+                  </span>
+                  <Switch checked={form.selling} aria-labelledby="agent-selling-label" onCheckedChange={(v: boolean) => set('selling', v)} />
+                </div>
+              )}
               {form.richReplies && (agent && !agent.synthetic ? <AgentAssets agentId={agent.id} />
                 : <p className="text-xs text-muted-foreground">{t('editor.richReplies.saveFirst')}</p>)}
             </fieldset>

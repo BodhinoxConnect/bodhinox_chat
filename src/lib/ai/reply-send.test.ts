@@ -5,6 +5,9 @@ const h = vi.hoisted(() => ({ intents: new Map<string, string>(), text: vi.fn(),
 vi.mock('./agent-assets', () => ({ contactRefusesTemplates: h.refuses }))
 vi.mock('@/lib/flows/meta-send', () => ({ engineSendText: h.text, engineSendInteractiveButtons: h.buttons, engineSendInteractiveList: h.list, engineSendMedia: h.media }))
 vi.mock('@/lib/automations/meta-send', () => ({ engineSendTemplate: h.template }))
+const c = vi.hoisted(() => ({ commerce: vi.fn(), log: vi.fn() }))
+vi.mock('@/lib/commerce/catalog-send', async (original) => ({ ...(await original<typeof import('@/lib/commerce/catalog-send')>()), sendCommerceMessage: c.commerce }))
+vi.mock('./log', () => ({ logAiEvent: c.log }))
 vi.mock('@/lib/jobs/dispatch', async (original) => {
   const actual = await original<typeof import('@/lib/jobs/dispatch')>()
   return { ...actual, dispatchOnce: async (account: string, key: string, send: () => Promise<unknown>) => {
@@ -175,5 +178,68 @@ describe('a picture or document with the answer as its caption (v1.5-e)', () => 
     h.intents.clear()
     h.media.mockImplementation(ok)
     expect(await sendWhatsAppReply({ ...ids, inboundMessageId: 'wamid.1', textFromFile: true, text: 'price-list', plan: file, beforeSend, onSent })).toBe(file.visible)
+  })
+})
+
+describe('product cards and links (v1.5-f)', () => {
+  type CommerceArgs = { beforeSend: () => Promise<void>; onAccepted: () => void }
+  const products: RichPlan = {
+    kind: 'products', text: 'Here you go', options: [], asset: null, visible: 'Here you go\n[Products: Tee]',
+    message: { kind: 'product', product: { retailerId: 'TEE-M' }, body: 'Here you go' }, fallbackText: 'Here you go\nhttps://app.test/s/shop/p/1',
+  }
+  const link: RichPlan = { kind: 'link', text: 'Cart\nhttps://app.test/c/tok', options: [], asset: null, visible: 'Cart\n[Cart link]', fallbackText: 'Cart\nhttps://app.test/s/shop/p/1' }
+  const sendFile = (plan: RichPlan) => sendWhatsAppReply({ ...ids, inboundMessageId: 'wamid.1', text: 'Tee', textFromFile: true, plan, beforeSend, onSent })
+  const accepted = async (a: CommerceArgs) => { await a.beforeSend(); a.onAccepted(); return { whatsappMessageId: 'out', messageId: 'm' } }
+  beforeEach(() => { c.commerce.mockReset().mockImplementation(accepted); c.log.mockReset() })
+  const onlyCodes = () => {
+    for (const [event] of c.log.mock.calls) expect(Object.keys(event).sort()).toEqual(['accountId', 'feature', 'reason'])
+    expect(JSON.stringify(c.log.mock.calls)).not.toMatch(/https?:|Here you go|Cart/)
+  }
+
+  it('sends the cards once through the catalogue sender under the reply intent, as the bot and marked as AI', async () => {
+    expect(await sendFile(products)).toBe(products.visible)
+    expect(c.commerce).toHaveBeenCalledTimes(1)
+    expect(c.commerce.mock.calls[0][0]).toMatchObject({ accountId: 'acct-1', sender: 'bot', role: 'owner', conversationId: 'c', intentKey: 'ai-reply:wamid.1', aiGenerated: true, message: products.kind === 'products' ? products.message : null })
+    expect(onSent).toHaveBeenCalledWith(products.visible)
+    expect(h.text).not.toHaveBeenCalled()
+  })
+  it.each([
+    ['a product the catalogue does not have', async () => { const { CommerceSendError } = await import('@/lib/commerce/catalog-send'); return new CommerceSendError('product_not_found') }],
+    ["Meta's 131009", async () => new MetaApiError('Parameter value is not valid', { httpStatus: 400, code: 131009 })],
+  ])('%s: the text with the product links goes once instead', async (_name, error) => {
+    const thrown = await error()
+    c.commerce.mockImplementation(async (a: CommerceArgs) => { await a.beforeSend(); throw thrown })
+    expect(await sendFile(products)).toBe('Here you go\nhttps://app.test/s/shop/p/1')
+    expect(h.text).toHaveBeenCalledTimes(1)
+    expect(h.text.mock.calls[0][0]).toMatchObject({ text: 'Here you go\nhttps://app.test/s/shop/p/1', aiGenerated: true })
+    expect(c.log).toHaveBeenCalledWith({ feature: 'auto_reply', reason: 'commerce_send_refused', accountId: 'acct-1' })
+    onlyCodes()
+  })
+  it('an unclear send is kept for review: no text', async () => {
+    const { UncertainDispatchError } = await import('@/lib/jobs/dispatch')
+    c.commerce.mockRejectedValue(new UncertainDispatchError())
+    await expect(sendFile(products)).rejects.toBeInstanceOf(UncertainDispatchError)
+    expect(h.text).not.toHaveBeenCalled()
+  })
+  it('the chat changed hands: its own error, no text', async () => {
+    const paused = new BotRepliesPausedError()
+    beforeSend.mockRejectedValue(paused)
+    c.commerce.mockImplementation(async (a: CommerceArgs) => { await a.beforeSend() })
+    await expect(sendFile(products)).rejects.toBe(paused)
+    expect(h.text).not.toHaveBeenCalled()
+  })
+  it('after Meta accepted, a failed message row never sends the text', async () => {
+    c.commerce.mockImplementation(async (a: CommerceArgs) => { await a.beforeSend(); a.onAccepted(); throw new MetaApiError('x', { httpStatus: 400, code: 100 }) })
+    await expect(sendFile(products)).rejects.toBeInstanceOf(MetaApiError)
+    expect(h.text).not.toHaveBeenCalled()
+  })
+  it('a link plan goes as text inside the reply intent, once, and logs "[Cart link]"', async () => {
+    expect(await sendFile(link)).toBe('Cart\n[Cart link]')
+    expect(h.text).toHaveBeenCalledTimes(1)
+    expect(h.text.mock.calls[0][0]).toMatchObject({ text: 'Cart\nhttps://app.test/c/tok', aiGenerated: true })
+    expect(onSent).toHaveBeenCalledWith('Cart\n[Cart link]')
+    expect(status()).toBe('accepted')
+    await sendFile(link)
+    expect(h.text).toHaveBeenCalledTimes(1)
   })
 })

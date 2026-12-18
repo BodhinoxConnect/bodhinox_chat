@@ -6,6 +6,10 @@
 // after it, not even the text. Only when it is certain that nothing was sent (a check refused it, or Meta did) does the
 // same answer go once as plain text; that sender repeats every check. A template, and a text that is only a template's
 // own words, never goes to a contact who opted out meanwhile. Logs carry reason codes only.
+//
+// v1.5-f: product cards go through the catalogue sender under the same intent key (one intent per key, so not inside a
+// second dispatchOnce); a certain refusal (a check, a product the catalogue cannot serve, Meta's 4xx) sends the text with
+// the product links once instead. A link plan is text with server-made links, sent inside the same intent.
 
 import { engineSendInteractiveButtons, engineSendInteractiveList, engineSendMedia, engineSendText } from '@/lib/flows/meta-send'
 import { dispatchOnce, NotDispatchedError, refusedBeforeProvider } from '@/lib/jobs/dispatch'
@@ -55,10 +59,13 @@ export async function sendWhatsAppReply(args: {
     await args.beforeSend()
     if (await contactRefusesTemplates(accountId, args.contactId)) throw new TemplateConsentError()
   }
+  // A products or link plan falls back to its own text with the product links, never to the item names alone.
+  const fallback = plan && (plan.kind === 'products' || plan.kind === 'link') ? plan.fallbackText : null
   const sendText = async () => {
-    if (args.textFromFile) throw new FileNotSentError()
-    await engineSendText({ ...base, text, aiGenerated: true, beforeSend: args.textFromTemplate ? checkTemplateConsent : args.beforeSend, onSent: () => args.onSent(text) })
-    return text
+    if (args.textFromFile && fallback === null) throw new FileNotSentError()
+    const out = fallback ?? text
+    await engineSendText({ ...base, text: out, aiGenerated: true, beforeSend: args.textFromTemplate ? checkTemplateConsent : args.beforeSend, onSent: () => args.onSent(out) })
+    return out
   }
   if (!plan || plan.kind === 'instagram' || !inboundMessageId) return sendText()
 
@@ -76,7 +83,30 @@ export async function sendWhatsAppReply(args: {
     },
     onSent: () => { state.accepted = true; args.onSent(plan.visible) },
   }
+  if (plan.kind === 'products') {
+    // Loaded only for product cards, as the template sender is.
+    const { CommerceSendError, sendCommerceMessage } = await import('@/lib/commerce/catalog-send')
+    try {
+      await sendCommerceMessage({
+        accountId, sender: 'bot', role: 'owner', conversationId: args.conversationId, message: plan.message,
+        intentKey: replyIntentKey(inboundMessageId), aiGenerated: true,
+        beforeSend: async () => {
+          try { await args.beforeSend() } catch (error) { state.stoodDown = { error }; throw new NotDispatchedError('The AI no longer owns the chat') }
+        },
+        onAccepted: () => { state.accepted = true; args.onSent(plan.visible) },
+      })
+      return plan.visible
+    } catch (error) {
+      if (state.stoodDown) throw state.stoodDown.error
+      const refused = error instanceof CommerceSendError || refusedBeforeProvider(error)
+        || (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500)
+      if (state.accepted || !refused) throw error
+      logAiEvent({ feature: 'auto_reply', reason: 'commerce_send_refused', accountId })
+      return sendText()
+    }
+  }
   const send = async () => {
+    if (plan.kind === 'link') return engineSendText({ ...base, text: plan.text, ...hooks })
     if (plan.kind === 'template') {
       const { engineSendTemplate } = await import('@/lib/automations/meta-send')
       return engineSendTemplate({ ...base, templateName: plan.name, language: plan.language, bodyValuesOnly: true, ...hooks })

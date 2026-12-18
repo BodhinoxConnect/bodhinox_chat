@@ -11,3 +11,11 @@ export function aiRichRepliesEnabled(env: Record<string, string | undefined> = p
 export function aiMediaRepliesEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return aiRichRepliesEnabled(env) && env.AI_MEDIA_REPLIES_ENABLED === 'true'
 }
+
+// v1.5-f: the AI sells from the catalogue: product cards and a link to a cart it filled. AI_SELLING_ENABLED=true on web
+// and worker, and only together with AI_RICH_REPLIES_ENABLED (AI_MEDIA_REPLIES_ENABLED and Meta keys are not needed).
+// Off, no reply is offered shop items, a products or cart block is stripped and the plain text goes, no storefront
+// session is made, and the agent's "selling" switch is hidden and not saved.
+export function aiSellingEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return aiRichRepliesEnabled(env) && env.AI_SELLING_ENABLED === 'true'
+}

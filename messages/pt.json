@@ -23002,6 +23002,10 @@
         "label": "Permitir que a IA use botões e mensagens prontas",
         "hint": "A IA pode adicionar botões ou uma lista no WhatsApp, adicionar botões no Instagram e enviar as mensagens do WhatsApp que você escolher abaixo.",
         "saveFirst": "Salve o agente primeiro e depois escolha as mensagens."
+      },
+      "selling": {
+        "label": "Permitir que a IA mostre produtos e envie um link do carrinho",
+        "hint": "No WhatsApp, a IA pode enviar cartões de produtos do seu catálogo e um link para um carrinho com o que o cliente pediu. Preços e estoque sempre vêm da sua loja."
       }
     },
     "test": {

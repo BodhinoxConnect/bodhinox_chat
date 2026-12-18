@@ -20186,6 +20186,14 @@
         "default": "false",
         "reference": null,
         "definition": "rich_replies boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "selling",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "selling boolean NOT NULL DEFAULT false"
       }
     ],
     "ai_reply_ratings": [
