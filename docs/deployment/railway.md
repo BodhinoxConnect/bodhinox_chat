@@ -2026,3 +2026,13 @@ AI in the website chat, part 2 (v1.5-j, `feat/v1-5-j`): two additive migrations,
 - **WordPress plugin 1.2.0:** the committed zip (`public/downloads/bodhinox-connect.zip`) gains the chat widget setting; existing stores update by hand.
 - **Watch:** nothing new is logged; rule saves are audited `webchat.widget_updated` with `fields: ['agent_rules']` and a count.
 - **Rollback:** unset `WEBCHAT_AI_ENABLED` (as part 1); stored rules, names and avatars stay and do nothing; the migrations stay in.
+
+Hide a message from the team (v2.4-j, `feat/v2-4-j`): two additive migrations, applied by the normal CI `migrate` job before the code deploys. One new variable, `HIDE_MESSAGE_ENABLED` (off). No job, dependency, Meta call or permission.
+- **Migrations:** `20270303300000_message_hide` adds `messages.hidden_at` and `messages.hidden_by` (nullable, no default, no foreign key, so no table rewrite and no lock on `auth_users`) and `messages_hidden_pair_check` NOT VALID; `20270303300100_message_hide_validate` validates it (one scan of `messages` under SHARE UPDATE EXCLUSIVE, reads and writes continue). The existing forced RLS and grants on `messages` cover the columns.
+- **Check after deploy:** `SELECT conname FROM pg_constraint WHERE conrelid='messages'::regclass AND NOT convalidated;` returns no rows.
+- **Deploy order:** the migrations must be in before web (agent reads filter on `hidden_at` with the switch off too).
+- **Behaviour change with the variable unset:** none. Nothing is hidden, so the read filter changes no result; there is no Hide button and the route answers 404.
+- **Switch:** `HIDE_MESSAGE_ENABLED=true` (exactly) on Bodhinox-Web **and** Bodhinox-Worker, then restart both.
+- **Check:** as an agent, hide a message (hover > eye icon > Hide): it leaves the thread, search and the chat CSV; as an admin it shows collapsed with Show and Unhide; Settings > Audit log lists `inbox.message_hidden` without its text.
+- **Watch:** nothing new is logged; audit rows carry the conversation id only.
+- **Rollback:** unset the variable on both services. Messages already hidden stay hidden from agents and viewers (admins still see them collapsed; to give one back, turn the switch on again and Unhide, or clear `hidden_at` and `hidden_by` together in SQL). The columns and the check stay.

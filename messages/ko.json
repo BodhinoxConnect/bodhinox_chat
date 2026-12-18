@@ -538,6 +538,7 @@
       "bulkMark": "표시",
       "bulkMarkUnread": "읽지 않음으로 표시",
       "deletedMessage": "삭제된 메시지",
+      "hiddenMessage": "숨겨진 메시지",
       "bulkDone": "{count, plural, =0 {변경할 항목 없음} other {대화 #개 업데이트됨}}",
       "bulkRefused": "{count, plural, other {변경 권한이 없어 대화 #개를 건너뛰었습니다}}",
       "bulkFailed": "대화를 업데이트하지 못했습니다. 다시 시도하세요.",
@@ -803,7 +804,8 @@
       "nothingToCopy": "복사할 내용이 없습니다",
       "copied": "복사됨",
       "copyFailed": "복사 실패",
-      "createTask": "할 일 만들기"
+      "createTask": "할 일 만들기",
+      "hide": "팀에서 숨기기"
     },
     "replyQuote": {
       "photo": "[사진]",
@@ -815,7 +817,8 @@
       "location": "[위치]",
       "template": "[템플릿]",
       "message": "[메시지]",
-      "cancelReply": "답장 취소"
+      "cancelReply": "답장 취소",
+      "hidden": "숨겨진 메시지"
     },
     "templatePicker": {
       "allCategories": "전체",
@@ -1576,6 +1579,18 @@
         "suspended": "워크스페이스가 정지되어 WhatsApp에 아무것도 보내지 않았습니다.",
         "meta_error": "WhatsApp이 요청을 거부했습니다."
       }
+    },
+    "hiddenMessage": {
+      "hiddenBy": "{name}님이 팀에서 숨김",
+      "show": "보기",
+      "collapse": "접기",
+      "unhide": "숨김 해제",
+      "confirmTitle": "이 메시지를 팀에서 숨길까요?",
+      "confirmBody": "상담원은 더 이상 이 메시지를 볼 수 없습니다. 관리자는 계속 볼 수 있습니다. 고객에게는 메시지가 남아 있습니다. WhatsApp과 Instagram은 비즈니스가 고객의 메시지를 삭제하는 것을 허용하지 않습니다.",
+      "confirm": "숨기기",
+      "hidden": "메시지를 팀에서 숨겼습니다",
+      "shown": "메시지가 다시 팀에 표시됩니다",
+      "failed": "이 메시지를 변경할 수 없습니다. 다시 시도하세요."
     }
   },
   "Contacts": {

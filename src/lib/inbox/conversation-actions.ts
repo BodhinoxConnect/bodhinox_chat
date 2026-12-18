@@ -10,6 +10,7 @@ import { csvCell } from '@/lib/audience/csv-cell';
 import { loadPhoneMask, type PhoneMaskContext } from '@/lib/inbox/masking-apply';
 import { maskPhonesInText } from '@/lib/inbox/masking';
 import { conversationVisible } from '@/lib/inbox/visibility-sql';
+import { visibilityRestricted } from '@/lib/inbox/inbox-scope';
 import { eligibleMembers } from '@/lib/inbox/routing';
 import { toZonedIso } from '@/lib/time/workspace-time';
 import { workspaceTimezone } from '@/lib/analytics/range';
@@ -208,6 +209,8 @@ export async function exportConversation(
       FROM messages m
       LEFT JOIN profiles p ON p.user_id=m.sender_id AND p.account_id=m.account_id
       WHERE m.account_id=${accountId}::uuid AND m.conversation_id=${conversationId}::uuid
+        -- v2.4-j: agents and viewers do not get messages hidden from the team; owners and admins do.
+        AND (m.hidden_at IS NULL OR ${!visibilityRestricted(context.role)})
       ORDER BY m.created_at DESC, m.id DESC
       LIMIT ${EXPORT_MESSAGE_LIMIT + 1}
     ) recent ORDER BY created_at, sender_type`;

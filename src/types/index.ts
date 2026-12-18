@@ -562,6 +562,9 @@ export interface Message {
   /** v1.1-r: deleted by the customer, or by the business in the WhatsApp Business app; the content is cleared. */
   deleted_by_customer_at?: string | null;
   deleted_in_phone_app_at?: string | null;
+  /** v2.4-j: hidden from the team; only owners and admins ever receive such a row. */
+  hidden_at?: string | null;
+  hidden_by?: string | null;
 }
 
 export type ReactionActor = 'customer' | 'agent';
