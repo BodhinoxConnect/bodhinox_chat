@@ -3514,7 +3514,8 @@
         "shopify": "Shopify",
         "woocommerce": "WooCommerce",
         "manual": "Manual",
-        "storefront": "Loja"
+        "storefront": "Loja",
+        "ai": "Agente de IA"
       },
       "storeSourceHint": "Executa somente para pedidos salvos da sua loja {source}. As mensagens de pedido definidas em Configurações para essa loja também continuam sendo enviadas. Um comprador que ainda não tem um chat no WhatsApp não recebe nada: regras e fluxos só podem enviar mensagens em um chat existente."
     },
@@ -8120,7 +8121,8 @@
         "phone_app_number": "As respostas com IA estão desligadas nos números também usados no app WhatsApp Business do celular",
         "phone_app_reply": "Ignorado: você respondeu este chat pelo app WhatsApp Business do celular",
         "voice_unreadable": "A mensagem de voz não tinha palavras claras, então ficou para uma pessoa",
-        "voice_superseded": "A mensagem de voz não foi respondida separadamente: o cliente escreveu algo antes de ela ser transcrita"
+        "voice_superseded": "A mensagem de voz não foi respondida separadamente: o cliente escreveu algo antes de ela ser transcrita",
+        "payment_unclear": "Link de pagamento incerto: passado a uma pessoa"
       },
       "unknownReason": "Outro ({code})",
       "detailTitle": "Detalhes da atividade",
@@ -11768,7 +11770,8 @@
         "shopify": "Shopify",
         "woocommerce": "WooCommerce",
         "manual": "Manual",
-        "storefront": "Loja"
+        "storefront": "Loja",
+        "ai": "Agente de IA"
       },
       "detail": {
         "back": "Todos os pedidos",
@@ -11912,6 +11915,8 @@
           "shipment_pickup_requested": "Coleta da transportadora solicitada novamente",
           "return_refunded_outside": "Devolução reembolsada fora do Bodhinox",
           "manual_created": "Criado por um membro da equipe",
+          "ai_created": "Criado pelo agente de IA",
+          "ai_reply_not_sent": "Resposta da IA não enviada: pedido fechado",
           "cod_customer_confirmed": "O cliente confirmou o pedido com pagamento na entrega",
           "cod_customer_declined": "O cliente recusou o pedido com pagamento na entrega (não foi cancelado)",
           "buyer_tax_updated": "Os dados GST do comprador mudaram",
@@ -13790,6 +13795,7 @@
     "checkoutLinkFailed": {
       "title": "Falha no link de pagamento do checkout",
       "body": "O pedido {reference} foi fechado porque o Razorpay não conseguiu criar o link de pagamento ({reason}). O estoque e o cupom foram liberados, e o cliente foi avisado de que o pagamento não pôde ser preparado.",
+      "aiBody": "O pedido {reference}, feito pelo agente de IA, foi fechado porque o Razorpay não conseguiu criar o link de pagamento ({reason}). O estoque e o cupom foram liberados. A IA não enviou um link de pagamento; o cliente ainda pode pedir pela loja.",
       "reasons": {
         "not_connected": "O Razorpay não está conectado",
         "provider_auth": "O Razorpay não aceitou as chaves salvas",
@@ -23007,6 +23013,13 @@
       "selling": {
         "label": "Permitir que a IA mostre produtos e envie um link do carrinho",
         "hint": "No WhatsApp, a IA pode enviar cartões de produtos do seu catálogo e um link para um carrinho com o que o cliente pediu. Preços e estoque sempre vêm da sua loja."
+      },
+      "orderTaking": {
+        "maxLabel": "Links de pagamento até",
+        "maxHint": "A IA pode criar um pedido e enviar um link de pagamento Razorpay para carrinhos até este valor. Deixe vazio para desativar. Carrinhos maiores, e os que precisam de frete, endereço ou dados obrigatórios do checkout (tudo o que não for download), recebem um link do carrinho para o cliente concluir o checkout normal.",
+        "maxError": "Informe um valor acima de zero na moeda da loja, ou deixe vazio.",
+        "followupLabel": "Mensagem de acompanhamento",
+        "followupHint": "Enviada uma vez se o cliente não pagou nem respondeu. O link de pagamento é adicionado abaixo. Deixe vazio para não enviar."
       }
     },
     "test": {
@@ -26428,7 +26441,11 @@
       "logSummaries": "Enviar resumos de transferência da IA",
       "logSummariesText": "Quando a IA passa uma conversa para sua equipe, o resumo é adicionado como nota ao registro vinculado no {provider}.",
       "logConfirmTitle": "Enviar o texto das mensagens para o {provider}?",
-      "logConfirmText": "O texto das mensagens será copiado para o {provider} para contatos já vinculados lá. Só o texto é enviado: sem arquivos de mídia e sem notas internas."
+      "logConfirmText": "O texto das mensagens será copiado para o {provider} para contatos já vinculados lá. Só o texto é enviado: sem arquivos de mídia e sem notas internas.",
+      "logCalls": "Registrar chamadas do WhatsApp",
+      "logCallsText": "Cada chamada atendida ou perdida é adicionada à pessoa vinculada no CRM: direção, resultado, horário e duração. Sem áudio nem transcrição.",
+      "callRecordingLinks": "Adicionar um link da gravação",
+      "callRecordingLinksText": "Adiciona um link para a conversa no Bodhinox, onde membros da equipe conectados podem ouvir a gravação."
     },
     "errors": {
       "not_enabled": "Este CRM não está disponível neste servidor.",

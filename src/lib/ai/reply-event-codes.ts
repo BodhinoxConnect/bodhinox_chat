@@ -11,6 +11,8 @@ export const REPLY_EVENT_REASONS = {
   handed_off: [
     'handoff_keyword', 'max_turns', 'sensitive_topic', 'guard_blocked',
     'low_confidence', 'model_handoff', 'no_answer', 'empty_reply', 'no_knowledge',
+    // v1.5-g: the payment link of the order the AI took had an unclear outcome (AI_ORDER_TAKING_ENABLED).
+    'payment_unclear',
   ],
   skipped: [
     'automation_active', 'number_disconnected', 'reply_cap', 'no_messages', 'rate_limited',

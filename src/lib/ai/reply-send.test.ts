@@ -5,8 +5,8 @@ const h = vi.hoisted(() => ({ intents: new Map<string, string>(), text: vi.fn(),
 vi.mock('./agent-assets', () => ({ contactRefusesTemplates: h.refuses }))
 vi.mock('@/lib/flows/meta-send', () => ({ engineSendText: h.text, engineSendInteractiveButtons: h.buttons, engineSendInteractiveList: h.list, engineSendMedia: h.media }))
 vi.mock('@/lib/automations/meta-send', () => ({ engineSendTemplate: h.template }))
-const c = vi.hoisted(() => ({ commerce: vi.fn(), log: vi.fn(), openCart: vi.fn(), activateCart: vi.fn() }))
-vi.mock('./reply-commerce', () => ({ openAiCart: c.openCart, activateAiCart: c.activateCart }))
+const c = vi.hoisted(() => ({ commerce: vi.fn(), log: vi.fn(), openCart: vi.fn(), activateCart: vi.fn(), closeOrder: vi.fn() }))
+vi.mock('./reply-commerce', () => ({ openAiCart: c.openCart, activateAiCart: c.activateCart, closeAiOrderOfPlan: c.closeOrder }))
 vi.mock('@/lib/commerce/catalog-send', async (original) => ({ ...(await original<typeof import('@/lib/commerce/catalog-send')>()), sendCommerceMessage: c.commerce }))
 vi.mock('./log', () => ({ logAiEvent: c.log }))
 vi.mock('@/lib/jobs/dispatch', async (original) => {
@@ -289,5 +289,26 @@ describe('product cards and links (v1.5-f)', () => {
     expect(await sendFile(cartLink)).toBe('Cart\nhttps://app.test/s/shop/p/1')
     expect(c.openCart).toHaveBeenCalledTimes(1)
     expect(c.activateCart).not.toHaveBeenCalled()
+  })
+
+  // v1.5-g: a payment link plan's order is closed only when its message certainly did not go.
+  const payLink: RichPlan = { ...link, kind: 'link', text: 'Pay\nhttps://rzp.io/l/x', fallbackText: 'Pay\nhttps://app.test/s/shop/p/1', aiOrderId: 'order-1' }
+  it('a payment link: sent, the order stays; a chat that changed hands or a refusal closes it; an unclear send never does', async () => {
+    c.closeOrder.mockReset().mockResolvedValue(undefined)
+    expect(await sendFile(payLink)).toBe(payLink.visible)
+    expect(c.closeOrder).not.toHaveBeenCalled()
+    h.intents.clear()
+    const paused = new BotRepliesPausedError()
+    beforeSend.mockRejectedValueOnce(paused)
+    await expect(sendFile(payLink)).rejects.toBe(paused)
+    expect(c.closeOrder).toHaveBeenCalledWith('acct-1', payLink)
+    c.closeOrder.mockClear(); h.intents.clear()
+    h.text.mockImplementationOnce(fails(new MetaApiError('bad', { httpStatus: 400, code: 100 })))
+    expect(await sendFile(payLink)).toBe('Pay\nhttps://app.test/s/shop/p/1')
+    expect(c.closeOrder).toHaveBeenCalledTimes(1)
+    c.closeOrder.mockClear(); h.intents.clear()
+    h.text.mockImplementationOnce(fails(new Error('socket hang up')))
+    await expect(sendFile(payLink)).rejects.toThrow()
+    expect(c.closeOrder).not.toHaveBeenCalled()
   })
 })

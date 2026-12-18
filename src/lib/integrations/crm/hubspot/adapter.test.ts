@@ -126,6 +126,25 @@ describe('HubSpot chat notes (v2.1-i)', () => {
   });
 });
 
+describe('HubSpot call activities (v2.1-j)', () => {
+  it('escapes the call text with a <br> per line, marks a missed call NO_ANSWER and never sends a recording URL', async () => {
+    answer(201, { id: '77' });
+    const at = new Date('2027-01-02T03:04:05Z');
+    expect(await hub.logCall(SESSION, 'contact', '9', { at, direction: 'inbound', durationSeconds: 0, completed: false, title: 'Missed WhatsApp call',
+      text: 'Outcome: missed\nOpen the chat: https://app.test/inbox?c=1&x=<y>' })).toEqual({ id: '77' });
+    const properties = call().json().properties;
+    expect(properties).toMatchObject({ hs_call_status: 'NO_ANSWER', hs_call_direction: 'INBOUND', hs_call_duration: '0', hs_call_title: 'Missed WhatsApp call',
+      hs_call_body: 'Outcome: missed<br>Open the chat: https://app.test/inbox?c=1&amp;x=&lt;y&gt;' });
+    expect(properties).not.toHaveProperty('hs_call_recording_url');
+    expect(call().url).toMatch(/\/calls$/);
+  });
+  it('marks an answered call COMPLETED with its length in milliseconds', async () => {
+    answer(201, { id: '78' });
+    await hub.logCall(SESSION, 'contact', '9', { at: new Date(), direction: 'outbound', durationSeconds: 75, completed: true, title: 'Outgoing WhatsApp call' });
+    expect(call().json().properties).toMatchObject({ hs_call_status: 'COMPLETED', hs_call_direction: 'OUTBOUND', hs_call_duration: '75000', hs_call_body: '' });
+  });
+});
+
 describe('HubSpot details beside the chat (v2.1-h)', () => {
   it('names the owner and the stage from their own addresses', async () => {
     answer(200, { id: '123', firstName: 'Ravi', lastName: 'K', email: 'ravi@shop.example' });
