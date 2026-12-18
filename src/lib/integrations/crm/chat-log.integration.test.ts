@@ -199,6 +199,53 @@ describe.skipIf(!fixtureDatabaseUrls())('CRM chat notes (real database)', { time
       expect(hub.notes[1].body).not.toMatch(/first|second/);
     });
 
+    it('keeps microsecond bounds exact and leaves undelivered replies out', async () => {
+      // As the senders write them: created_at from the database default now(), with microseconds.
+      const live = async (conversationId: string, text: string, sender: string, status = 'sent') => (await q<{ id: string }>(
+        `INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,status) VALUES($1,$2,$3,'text',$4,$5) RETURNING id::text AS id`,
+        [pair.a.accountId, conversationId, sender, text, status]))[0].id;
+      const conn = await connection(pair.a);
+      const c = await chat(pair.a, conn, [`${MARKER} question`]);
+      const reply = await live(c.id, 'reply one', 'agent');
+      await live(c.id, 'never delivered', 'agent', 'failed');
+      await resolve(pair.a, c.id);
+      const [first] = await jobs(pair.a);
+      expect(first.payload.subjectId).toBe(reply);
+      await run(pair.a, first);
+      expect(hub.notes).toHaveLength(1);
+      expect(hub.notes[0].body).toContain('Team: reply one');
+      expect(hub.notes[0].body).not.toContain('never delivered');
+
+      await setState(pair.a, c.id, 'requesting');
+      await live(c.id, 'later question', 'customer');
+      await live(c.id, 'reply two', 'agent');
+      await resolve(pair.a, c.id);
+      const second = (await jobs(pair.a))[1];
+      await run(pair.a, second);
+      expect(hub.notes).toHaveLength(2);
+      expect(hub.notes[1].body).toContain('Customer: later question');
+      expect(hub.notes[1].body).toContain('Team: reply two');
+      expect(hub.notes[1].body).not.toMatch(/reply one|never delivered/);
+    });
+
+    it('never posts the same range again after the job and the intent were purged', async () => {
+      const conn = await connection(pair.a);
+      const c = await chat(pair.a, conn, [`${MARKER} once`]);
+      await resolve(pair.a, c.id);
+      await run(pair.a, (await jobs(pair.a))[0]);
+      expect(hub.notes).toHaveLength(1);
+      // What data retention does after 30 days; the crm_sync_log row stays (90 days).
+      await q("DELETE FROM jobs WHERE tenant_id=$1 AND type='crm.sync'", [pair.a.accountId]);
+      await q("DELETE FROM outbound_intents WHERE account_id=$1 AND idempotency_key LIKE '%:crm:%'", [pair.a.accountId]);
+      await setState(pair.a, c.id, 'requesting');
+      await resolve(pair.a, c.id);
+      const again = await jobs(pair.a);
+      expect(again).toHaveLength(1);
+      await run(pair.a, again[0]);
+      expect(hub.notes).toHaveLength(1);
+      expect(await logRows(pair.a)).toEqual([expect.objectContaining({ kind: 'chat_log', status: 'done', subject_id: c.last })]);
+    });
+
     it('sends the AI summary with the link; off queues nothing; a cleared summary is nothing new', async () => {
       const conn = await connection(pair.a, { logChats: false, logSummaries: true });
       const handoff = (c: { id: string; contactId: string }) => pauseConversationForStaff(

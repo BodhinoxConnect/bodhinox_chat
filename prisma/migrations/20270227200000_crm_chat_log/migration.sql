@@ -23,8 +23,12 @@ BEGIN
   IF current_user NOT IN ('bodhinox_app', 'bodhinox_worker') THEN RETURN NULL; END IF;
   IF NEW.spam_at IS NOT NULL THEN RETURN NULL; END IF;
   BEGIN
+    -- The cheap test first: most workspaces have no CRM that logs chats, and auto-resolve updates many rows in one statement.
+    IF NOT EXISTS (SELECT 1 FROM crm_connections c WHERE c.account_id = NEW.account_id AND c.status = 'active'
+                   AND (c.log_chats OR c.log_ai_summaries)) THEN RETURN NULL; END IF;
+    -- A reply that was never delivered is not the subject: it is left out of the note.
     SELECT m.id INTO v_last FROM messages m
-    WHERE m.account_id = NEW.account_id AND m.conversation_id = NEW.id AND m.content_type <> 'system'
+    WHERE m.account_id = NEW.account_id AND m.conversation_id = NEW.id AND m.content_type <> 'system' AND m.status <> 'failed'
     ORDER BY m.created_at DESC, m.arrival_sequence DESC LIMIT 1;
     IF v_last IS NULL THEN RETURN NULL; END IF;
 

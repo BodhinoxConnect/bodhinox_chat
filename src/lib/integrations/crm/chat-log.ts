@@ -75,8 +75,8 @@ export function buildSummaryNote(summary: string | null, chatUrl: string | null)
 }
 
 interface Subject {
-  created_at: Date; arrival_sequence: bigint; conversation_id: string; contact_id: string; channel: string | null; ai_handoff_summary: string | null;
-  opted_out: boolean;
+  created_at: Date; conversation_id: string; contact_id: string; channel: string | null; ai_handoff_summary: string | null;
+  opted_out: boolean; own_status: string | null; covered_later: boolean;
 }
 
 export async function logChatToCrm(input: {
@@ -88,9 +88,17 @@ export async function logChatToCrm(input: {
   const dedupeKey = `${kind}:${messageId}`;
 
   const found = await crmWorkerTx(accountId, async (tx) => {
-    const [subject] = await tx.$queryRaw<Subject[]>`SELECT m.created_at, m.arrival_sequence, c.id::text AS conversation_id, c.contact_id::text AS contact_id,
+    // own_status: this job's own log row. It outlives the job and the outbound intent (both purged after 30 days), so a chat resolved
+    // again later with no new message is not posted a second time. covered_later: a later chat note of the same chat was already
+    // added, and it carried this range's lines (a failed or skipped note is never a lower bound).
+    const [subject] = await tx.$queryRaw<Subject[]>`SELECT m.created_at, c.id::text AS conversation_id, c.contact_id::text AS contact_id,
         c.channel, c.ai_handoff_summary,
-        (p.opted_out_at IS NOT NULL OR p.instagram_opted_out_at IS NOT NULL) AS opted_out
+        (p.opted_out_at IS NOT NULL OR p.instagram_opted_out_at IS NOT NULL) AS opted_out,
+        (SELECT g.status FROM crm_sync_log g WHERE g.account_id=m.account_id AND g.connection_id=${connectionId}::uuid
+          AND g.dedupe_key=${dedupeKey}) AS own_status,
+        (${kind}='chat_log' AND EXISTS (SELECT 1 FROM crm_sync_log g JOIN messages lm ON lm.account_id=g.account_id AND lm.id=g.subject_id
+          WHERE g.account_id=m.account_id AND g.connection_id=${connectionId}::uuid AND g.kind='chat_log' AND g.status='done'
+            AND lm.conversation_id=m.conversation_id AND (lm.created_at, lm.arrival_sequence) > (m.created_at, m.arrival_sequence))) AS covered_later
       FROM messages m JOIN conversations c ON c.account_id=m.account_id AND c.id=m.conversation_id
       JOIN contacts p ON p.account_id=c.account_id AND p.id=c.contact_id
       WHERE m.account_id=${accountId}::uuid AND m.id=${messageId}::uuid`;
@@ -102,22 +110,26 @@ export async function logChatToCrm(input: {
     const paused = await suspensionReason(tx, accountId);
     let messages: ChatLogMessage[] = [];
     if (kind === 'chat_log') {
-      // Where the previous chat note of this chat ended: only the lines after it are sent.
-      const [lower] = await tx.$queryRaw<{ created_at: Date; arrival_sequence: bigint }[]>`SELECT pm.created_at, pm.arrival_sequence
-        FROM crm_sync_log g JOIN messages pm ON pm.account_id=g.account_id AND pm.id=g.subject_id
-        WHERE g.account_id=${accountId}::uuid AND g.connection_id=${connectionId}::uuid AND g.contact_id=${subject.contact_id}::uuid
-          AND g.kind='chat_log' AND g.status IN ('done','unknown','working') AND g.dedupe_key<>${dedupeKey}
-          AND pm.conversation_id=${subject.conversation_id}::uuid
-          AND (pm.created_at, pm.arrival_sequence) < (${subject.created_at}::timestamptz, ${subject.arrival_sequence}::bigint)
-        ORDER BY pm.created_at DESC, pm.arrival_sequence DESC LIMIT 1`;
-      const rows = await tx.$queryRaw<ChatLogMessage[]>`SELECT sender_type, content_type, content_text, interactive_payload, ai_generated, created_at
-        FROM messages
-        WHERE account_id=${accountId}::uuid AND conversation_id=${subject.conversation_id}::uuid
-          AND content_type<>'system' AND deleted_by_customer_at IS NULL AND deleted_in_phone_app_at IS NULL
-          AND (created_at, arrival_sequence) <= (${subject.created_at}::timestamptz, ${subject.arrival_sequence}::bigint)
-          AND (${lower?.created_at ?? null}::timestamptz IS NULL
-            OR (created_at, arrival_sequence) > (${lower?.created_at ?? null}::timestamptz, ${lower?.arrival_sequence ?? null}::bigint))
-        ORDER BY created_at DESC, arrival_sequence DESC LIMIT ${CHAT_LOG_MAX_MESSAGES}`;
+      // The bounds are compared inside SQL against the rows themselves: created_at has microseconds, a JS Date only milliseconds.
+      // lo is where the previous chat note of this chat ended: only the lines after it, up to the subject, are sent.
+      // Replies that were never delivered are left out: the CRM must not show a conversation that did not happen.
+      const rows = await tx.$queryRaw<ChatLogMessage[]>`WITH s AS (
+          SELECT created_at, arrival_sequence, conversation_id FROM messages WHERE account_id=${accountId}::uuid AND id=${messageId}::uuid
+        ), lo AS (
+          SELECT pm.created_at, pm.arrival_sequence
+          FROM crm_sync_log g JOIN messages pm ON pm.account_id=g.account_id AND pm.id=g.subject_id CROSS JOIN s
+          WHERE g.account_id=${accountId}::uuid AND g.connection_id=${connectionId}::uuid AND g.contact_id=${subject.contact_id}::uuid
+            AND g.kind='chat_log' AND g.status IN ('done','unknown','working') AND g.dedupe_key<>${dedupeKey}
+            AND pm.conversation_id=s.conversation_id AND (pm.created_at, pm.arrival_sequence) < (s.created_at, s.arrival_sequence)
+          ORDER BY pm.created_at DESC, pm.arrival_sequence DESC LIMIT 1
+        )
+        SELECT m.sender_type, m.content_type, m.content_text, m.interactive_payload, m.ai_generated, m.created_at
+        FROM messages m CROSS JOIN s
+        WHERE m.account_id=${accountId}::uuid AND m.conversation_id=s.conversation_id
+          AND m.content_type<>'system' AND m.status<>'failed' AND m.deleted_by_customer_at IS NULL AND m.deleted_in_phone_app_at IS NULL
+          AND (m.created_at, m.arrival_sequence) <= (s.created_at, s.arrival_sequence)
+          AND NOT EXISTS (SELECT 1 FROM lo WHERE (m.created_at, m.arrival_sequence) <= (lo.created_at, lo.arrival_sequence))
+        ORDER BY m.created_at DESC, m.arrival_sequence DESC LIMIT ${CHAT_LOG_MAX_MESSAGES}`;
       messages = rows.reverse();
     }
     return { subject, link, intent, paused, messages };
@@ -125,6 +137,8 @@ export async function logChatToCrm(input: {
   // The message or the chat is gone (erased, deleted): there is nothing to log and no contact to log it under.
   if (!found) return;
   const { subject, link, intent } = found;
+  // Already added to the CRM: the job and the intent may be gone (purged after 30 days), the row stays and is left as it is.
+  if (subject.own_status === 'done' && (!intent || intent.status === 'accepted')) return;
   const ref: LogRef = { accountId, connectionId, kind, dedupeKey, subjectId: messageId, contactId: subject.contact_id };
   if (input.status !== 'active') return writeCrmLog(ref, 'failed', 'reconnect_needed');
   if (found.paused) return writeCrmLog(ref, 'skipped', 'workspace_paused');
@@ -136,6 +150,8 @@ export async function logChatToCrm(input: {
     await writeCrmLog(ref, 'unknown', 'outcome_unknown');
     throw new UncertainDispatchError();
   }
+  // A later note of this chat already holds these lines (an admin's Try again after it): sending them again would repeat them.
+  if (subject.covered_later && intent?.status !== 'accepted') return writeCrmLog(ref, 'skipped', 'nothing_new');
   const url = chatLink(subject.conversation_id);
   const text = kind === 'chat_log'
     ? buildChatTranscript(found.messages, { channel: subject.channel, chatUrl: url })
