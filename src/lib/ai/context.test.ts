@@ -137,3 +137,15 @@ describe('voice notes (v1.5-b)', () => {
     expect(await contents(false)).toEqual(['typed', '[Voice note] spoken', 'bot reply'])
   })
 })
+
+it("keeps the AI's own answer that went out as a caption, and no other picture or file", async () => {
+  const rows = [
+    { sender_type: 'customer', content_type: 'image', content_text: 'look' },
+    { sender_type: 'agent', content_type: 'document', content_text: 'team.pdf', ai_generated: false },
+    { sender_type: 'bot', content_type: 'image', content_text: 'from a flow', ai_generated: false },
+    { sender_type: 'bot', content_type: 'document', content_text: 'Here is our brochure.', ai_generated: true },
+    { sender_type: 'bot', content_type: 'image', content_text: 'This is the kurta.', ai_generated: true },
+  ]
+  expect(await buildConversationContext(fakeDb(rows), 'conv-1')).toEqual([
+    { role: 'assistant', content: 'This is the kurta.' }, { role: 'assistant', content: 'Here is our brochure.' }])
+})

@@ -2,17 +2,19 @@
 //
 //   the allowed list   ai_agent_assets: up to 10 saved messages and approved templates per agent, chosen by an admin.
 //   loadRichContext    what one reply may use, read once before the prompt, with short ids (A1, A2, ...).
+//                      v1.5-e (AI_MEDIA_REPLIES_ENABLED too): also ai_agent_files, pictures and documents of the media
+//                      library, in the same list of 10; a reply may also send a shop product's photo (customer-context.ts).
 //   planReply          turns the model's action into one exact message, or null for the plain text.
 //
 // The model only picks a short id or writes labels. Template names, languages, payloads, links and button ids come from
-// the database or are made here, and an allowed message is read and checked again right before it is sent: a member may
+// the database or are made here, a file's address never leaves the server, and an allowed message is read and checked again right before it is sent: a member may
 // have edited the saved message, Meta may have paused the template, or an admin may have taken it off the list. The
 // owner's own words (links included) are sent unchanged. Nothing here sends.
 //
 // RLS: every member reads the list; admins write it (checked here first); the worker reads. Every query runs inside
 // withTenant with an explicit account_id. Logs and audit rows carry codes and counts, never content.
 
-import type { PrismaClient } from '@prisma/client'
+import { Prisma, type PrismaClient } from '@prisma/client'
 import { z } from 'zod'
 import { hasMinRole } from '@/lib/auth/roles'
 import { automationTemplateRefusal } from '@/lib/automations/template-check'
@@ -20,6 +22,8 @@ import { requireFeature } from '@/lib/billing/entitlements'
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant'
 import { INTERACTIVE_LIMITS } from '@/lib/whatsapp/interactive-limits'
 import { validateInteractivePayload, type InteractiveMessagePayload } from '@/lib/whatsapp/interactive'
+import { cleanFilename, MEDIA_LIBRARY_BUCKET, mediaKindOf } from '@/lib/inbox/media-library'
+import { mediaObjectUrl } from '@/lib/storage/client'
 import { isMessageTemplate } from '@/lib/whatsapp/template-row-guard'
 import { templateSendNeeds } from '@/lib/whatsapp/template-send-params'
 import type { MessageTemplate } from '@/types'
@@ -27,9 +31,10 @@ import { databaseAdmin } from './admin-client'
 import { defuseUntrustedText } from './agent-profile'
 import { AGENT_QUICK_REPLIES_MAX, AGENT_QUICK_REPLY_TITLE_MAX, AgentError, isAgentId } from './agents'
 import { guardCustomerText, type UrlAllowlist } from './assist/guards'
+import { PHOTO_TYPES, productPhotoLive, type ProductPhoto } from './customer-context'
 import { logAiEvent } from './log'
 import { richReplyRule, type ReplyAction } from './reply-actions'
-import { aiRichRepliesEnabled } from './rich-replies-flag'
+import { aiMediaRepliesEnabled, aiRichRepliesEnabled } from './rich-replies-flag'
 import { checkOutputClaims } from './safety/claims'
 import { hasUncoveredScript } from './safety/sensitive'
 
@@ -39,16 +44,20 @@ const PREVIEW_CHARS = 160
 const SAYS_CHARS = 120
 const MAX_AVAILABLE_SAVED = 100
 const MAX_AVAILABLE_TEMPLATES = 200
+/** WhatsApp's limit for a caption. A longer answer goes as text only: one AI turn is one message. */
+const CAPTION_MAX = 1024
 
-export type AssetKind = 'saved_message' | 'template'
+/** 'media' is a picture and 'document' any other file, both from the media library (v1.5-e). */
+export type AssetKind = 'saved_message' | 'template' | 'media' | 'document'
 export type AssetProblem = 'not_approved' | 'needs_values' | 'needs_media' | 'separate_media' | 'blocked_wording' | 'unavailable'
+  | 'file_missing' | 'unsupported_file'
 
-/** A saved message or template this workspace has, whether or not it is on a list. */
+/** A saved message, template or file this workspace has, whether or not it is on a list. */
 export interface AssetOption {
   kind: AssetKind
   ref_id: string
   name: string
-  /** A template's Meta category (it decides the price); null for a saved message. */
+  /** A template's Meta category (it decides the price); null for the others. */
   category: string | null
   preview: string
 }
@@ -65,10 +74,16 @@ export interface AgentAssetList {
   max: number
   /** What an admin can still add; absent for other members. */
   available?: AssetOption[]
+  /** Present, and true, only while the AI may send files: the editor offers the media library. */
+  files_available?: true
 }
 
-/** One message as the database has it now. `data`: the template row, or the quick reply's kind and payload. */
+/** One message as the database has it now. `data`: the template row, the quick reply's kind and payload, or the file's FileData. */
 export interface StoredAsset { kind: AssetKind; ref_id: string; title: string | null; data: unknown }
+
+interface FileData { content_type: string; bucket: string; object_key: string; deleted: boolean; in_library: boolean }
+
+const isFileKind = (kind: AssetKind): kind is 'media' | 'document' => kind === 'media' || kind === 'document'
 
 interface SavedMessageData { kind?: unknown; interactive_payload?: unknown }
 
@@ -91,6 +106,12 @@ const hasPlaceholder = (parts: unknown): boolean => JSON.stringify(parts ?? null
 
 /** Why the AI may not send this message, or null. Used when listing, when adding and right before a send. */
 export function assetProblem(asset: Pick<StoredAsset, 'kind' | 'data'>): AssetProblem | null {
+  if (isFileKind(asset.kind)) {
+    const file = asset.data as FileData | null
+    if (!file || file.deleted) return 'file_missing'
+    const type = file.content_type.split(';')[0].trim().toLowerCase()
+    return PHOTO_TYPES.includes(type) || mediaKindOf(type) === 'document' ? null : 'unsupported_file'
+  }
   if (asset.kind === 'saved_message') {
     const payload = savedPayload(asset)
     if (!payload) return 'unavailable'
@@ -135,11 +156,39 @@ const toOption = (asset: StoredAsset): AssetOption => ({
 
 // ------------------------------------------------------------ the allowed list
 
-type ListedRow = StoredAsset & { id: string; when_to_use: string }
+type ListedRow = StoredAsset & { id: string; when_to_use: string; position: number }
+type FileRow = FileData & { ref_id: string; title: string }
 
-function selectAssets(tx: TenantTransaction, accountId: string, agentId: string): Promise<ListedRow[]> {
+const FILE_COLUMNS = Prisma.sql`m.id::text AS ref_id, COALESCE(m.original_name, regexp_replace(m.object_key, '^.*/', '')) AS title,
+  m.content_type, m.bucket, m.object_key, m.deleted_at IS NOT NULL AS deleted, m.in_library`
+
+/** The kind always comes from the stored type, never from the caller. */
+const toFileAsset = ({ ref_id, title, content_type, bucket, object_key, deleted, in_library }: FileRow): StoredAsset => ({
+  kind: mediaKindOf(content_type) === 'image' ? 'media' : 'document', ref_id, title: cleanFilename(title),
+  data: { content_type, bucket, object_key, deleted, in_library } satisfies FileData,
+})
+
+/**
+ * The list in its order. The agent's files are read only while the AI may send them. The editor gets every row (files saved
+ * while messages were edited with the media switch off can make more than the cap, and the admin must see them to remove some);
+ * a live reply (`live`) keeps every message and then files up to the cap, so turning the switch on never drops a message.
+ */
+async function selectAssets(tx: TenantTransaction, accountId: string, agentId: string, live = false): Promise<ListedRow[]> {
+  const messages = await selectMessages(tx, accountId, agentId)
+  if (!aiMediaRepliesEnabled()) return messages
+  const files = await tx.$queryRaw<(FileRow & Pick<ListedRow, 'id' | 'when_to_use' | 'position'>)[]>`
+    SELECT f.id::text AS id, f.when_to_use, f.position, ${FILE_COLUMNS}
+    FROM ai_agent_files f JOIN media_objects m ON m.account_id = f.account_id AND m.id = f.media_id
+    WHERE f.account_id = ${accountId}::uuid AND f.agent_id = ${agentId}::uuid
+    ORDER BY f.position, f.id LIMIT ${MAX_AGENT_ASSETS}`
+  const kept = live ? files.slice(0, Math.max(0, MAX_AGENT_ASSETS - messages.length)) : files
+  return [...messages, ...kept.map((f) => ({ ...toFileAsset(f), id: f.id, when_to_use: f.when_to_use, position: f.position }))]
+    .sort((a, b) => a.position - b.position || (a.id < b.id ? -1 : 1))
+}
+
+function selectMessages(tx: TenantTransaction, accountId: string, agentId: string): Promise<ListedRow[]> {
   return tx.$queryRaw<ListedRow[]>`
-    SELECT a.id::text AS id, a.kind, COALESCE(a.quick_reply_id, a.template_id)::text AS ref_id, a.when_to_use,
+    SELECT a.id::text AS id, a.kind, COALESCE(a.quick_reply_id, a.template_id)::text AS ref_id, a.when_to_use, a.position,
       COALESCE(q.title, t.name) AS title,
       CASE WHEN a.kind = 'template' THEN to_jsonb(t) ELSE jsonb_build_object('kind', q.kind, 'interactive_payload', q.interactive_payload) END AS data
     FROM ai_agent_assets a
@@ -154,6 +203,7 @@ async function readList(tx: TenantTransaction, ctx: TenantContext, agentId: stri
   const list: AgentAssetList = {
     assets: rows.map((r) => ({ ...toOption(r), id: r.id, when_to_use: r.when_to_use, problem: assetProblem(r) })),
     max: MAX_AGENT_ASSETS,
+    ...(aiMediaRepliesEnabled() ? { files_available: true as const } : {}),
   }
   if (!ctx.role || !hasMinRole(ctx.role, 'admin')) return list
   const saved = await tx.$queryRaw<StoredAsset[]>`
@@ -178,7 +228,7 @@ export async function listAgentAssets(ctx: TenantContext, agentId: string): Prom
 
 const assetsInputSchema = z.object({
   assets: z.array(z.object({
-    kind: z.enum(['saved_message', 'template']),
+    kind: z.enum(['saved_message', 'template', 'media', 'document']),
     ref_id: z.string().refine(isAgentId).transform((v) => v.toLowerCase()),
     when_to_use: z.string().transform((v) => v.normalize('NFC').replace(/\s+/g, ' ').trim()).pipe(z.string().max(ASSET_WHEN_MAX)),
   }).strict()).max(MAX_AGENT_ASSETS).refine((list) => new Set(list.map((a) => `${a.kind}:${a.ref_id}`)).size === list.length),
@@ -186,16 +236,16 @@ const assetsInputSchema = z.object({
 
 export type AgentAssetsInput = z.infer<typeof assetsInputSchema>
 
-/** The PUT body; throws invalid_input. */
+/** The PUT body; throws invalid_input, also for a file while the AI may not send files. */
 export function parseAssetsInput(body: unknown): AgentAssetsInput {
   const parsed = assetsInputSchema.safeParse(body)
-  if (!parsed.success) throw new AgentError('invalid_input')
+  if (!parsed.success || (!aiMediaRepliesEnabled() && parsed.data.assets.some((a) => isFileKind(a.kind)))) throw new AgentError('invalid_input')
   return parsed.data
 }
 
 /**
  * Replaces the whole list (admin), all or nothing. A message already on the list may stay when it has a problem now; a
- * new one must have none.
+ * new one must have none. While the AI may not send files, the agent's stored files stay as they are.
  */
 export async function replaceAgentAssets(ctx: TenantContext, agentId: string, input: AgentAssetsInput): Promise<AgentAssetList> {
   if (!ctx.role || !hasMinRole(ctx.role, 'admin')) throw new AgentError('forbidden')
@@ -206,7 +256,13 @@ export async function replaceAgentAssets(ctx: TenantContext, agentId: string, in
     const locked = await tx.$queryRaw<unknown[]>`SELECT 1 FROM ai_agents WHERE account_id = ${accountId}::uuid AND id = ${agentId}::uuid FOR UPDATE`
     if (!locked.length) throw new AgentError('not_found')
     await requireFeature(tx, accountId, 'ai_assistant')
+    const withFiles = aiMediaRepliesEnabled()
     const refs = (kind: AssetKind) => input.assets.filter((a) => a.kind === kind).map((a) => a.ref_id)
+    const fileRefs = withFiles ? [...refs('media'), ...refs('document')] : []
+    // Locked against a delete from the media library, which takes the same row before it looks for what still uses the file.
+    const files = fileRefs.length ? (await tx.$queryRaw<FileRow[]>`
+      SELECT ${FILE_COLUMNS} FROM media_objects m
+      WHERE m.account_id = ${accountId}::uuid AND m.id = ANY(${fileRefs}::uuid[]) ORDER BY m.id FOR SHARE`).map(toFileAsset) : []
     const stored = await tx.$queryRaw<StoredAsset[]>`
       SELECT 'saved_message' AS kind, id::text AS ref_id, title, jsonb_build_object('kind', kind, 'interactive_payload', interactive_payload) AS data
       FROM quick_replies WHERE account_id = ${accountId}::uuid AND id = ANY(${refs('saved_message')}::uuid[])
@@ -214,22 +270,33 @@ export async function replaceAgentAssets(ctx: TenantContext, agentId: string, in
       SELECT 'template', t.id::text, t.name, to_jsonb(t) FROM message_templates t
       WHERE t.account_id = ${accountId}::uuid AND t.id = ANY(${refs('template')}::uuid[])`
     const key = (a: { kind: string; ref_id: string }) => `${a.kind}:${a.ref_id}`
-    const found = new Map(stored.map((a) => [key(a), a]))
+    const found = new Map([...stored, ...files].map((a) => [key(a), a]))
+    const fileIds = new Set(files.map((f) => f.ref_id))
+    // A new file comes from the media library; one that is only hidden there later stays on the list.
+    const outsideLibrary = (a: StoredAsset) => isFileKind(a.kind) && !((a.data as FileData).in_library && (a.data as FileData).bucket === MEDIA_LIBRARY_BUCKET)
     const listed = new Set((await selectAssets(tx, accountId, agentId)).map(key))
     for (const asset of input.assets) {
       const row = found.get(key(asset))
+      // The file exists but is of the other kind.
+      if (!row && fileIds.has(asset.ref_id) && isFileKind(asset.kind)) throw new AgentError('asset_unavailable')
       if (!row) throw new AgentError('not_found')
-      if (!listed.has(key(asset)) && assetProblem(row)) throw new AgentError('asset_unavailable')
+      if (!listed.has(key(asset)) && (assetProblem(row) || outsideLibrary(row))) throw new AgentError('asset_unavailable')
     }
     await tx.$executeRaw`DELETE FROM ai_agent_assets WHERE account_id = ${accountId}::uuid AND agent_id = ${agentId}::uuid`
+    if (withFiles) await tx.$executeRaw`DELETE FROM ai_agent_files WHERE account_id = ${accountId}::uuid AND agent_id = ${agentId}::uuid`
     for (const [position, asset] of input.assets.entries()) {
+      if (isFileKind(asset.kind)) {
+        await tx.$executeRaw`INSERT INTO ai_agent_files(account_id, agent_id, media_id, when_to_use, position, created_by)
+          VALUES (${accountId}::uuid, ${agentId}::uuid, ${asset.ref_id}::uuid, ${asset.when_to_use}, ${position}, ${ctx.userId ?? null}::uuid)`
+        continue
+      }
       await tx.$executeRaw`INSERT INTO ai_agent_assets(account_id, agent_id, kind, quick_reply_id, template_id, when_to_use, position, created_by)
         VALUES (${accountId}::uuid, ${agentId}::uuid, ${asset.kind}, ${asset.kind === 'saved_message' ? asset.ref_id : null}::uuid,
           ${asset.kind === 'template' ? asset.ref_id : null}::uuid, ${asset.when_to_use}, ${position}, ${ctx.userId ?? null}::uuid)`
     }
     await tx.$executeRaw`INSERT INTO audit_logs(account_id, user_id, action, resource_id, metadata)
       VALUES (${accountId}::uuid, ${ctx.userId ?? null}::uuid, 'ai.agent_assets_updated', ${agentId},
-        ${JSON.stringify({ saved_messages: refs('saved_message').length, templates: refs('template').length })}::jsonb)`
+        ${JSON.stringify({ saved_messages: refs('saved_message').length, templates: refs('template').length, ...(withFiles ? { files: fileRefs.length } : {}) })}::jsonb)`
     return readList(tx, ctx, agentId)
   })
 }
@@ -246,6 +313,10 @@ export interface RichContext {
   channel: 'whatsapp' | 'instagram'
   agentId: string
   assets: RichAsset[]
+  /** Set only when this reply may send files. */
+  media?: true
+  /** The product photos this reply may send; the caller adds them (it knows the customer). */
+  photos?: ProductPhoto[]
 }
 
 /**
@@ -272,12 +343,12 @@ export async function loadRichContext(ctx: TenantContext, agent: { id: string; r
   if (agent?.rich_replies !== true || !aiRichRepliesEnabled()) return null
   if (channel === 'instagram') return { channel, agentId: agent.id, assets: [] }
   try {
-    const rows = await withTenant(ctx, (tx) => selectAssets(tx, ctx.accountId, agent.id), db)
+    const rows = await withTenant(ctx, (tx) => selectAssets(tx, ctx.accountId, agent.id, true), db)
     let usable = rows.filter((r) => !assetProblem(r))
     if (contactId && usable.some((r) => r.kind === 'template') && await contactRefusesTemplates(ctx.accountId, contactId)) {
       usable = usable.filter((r) => r.kind !== 'template')
     }
-    return { channel, agentId: agent.id, assets: usable.map((r, i) => ({ ...r, id: `A${i + 1}` })) }
+    return { channel, agentId: agent.id, assets: usable.map((r, i) => ({ ...r, id: `A${i + 1}` })), ...(aiMediaRepliesEnabled() ? { media: true as const } : {}) }
   } catch (error) {
     logAiEvent({ feature: 'auto_reply', reason: 'rich_context_failed', accountId: ctx.accountId, error })
     return null
@@ -294,16 +365,31 @@ export function richPromptSection(context: RichContext): string {
       id: a.id, kind: a.kind, name: promptLine(nameOf(a)).replace(/"/g, "'"), whenToUse: promptLine(a.when_to_use),
       says: promptLine(bodyOf(a)).slice(0, SAYS_CHARS),
     })),
+    photos: context.photos?.map((p) => ({ id: p.id, name: promptLine(p.name).replace(/"/g, "'") })),
   })
 }
 
 const assetFor = (action: ReplyAction | null, context: RichContext | null): RichAsset | null =>
   action?.type === 'asset' ? context?.assets.find((a) => a.id === action.id) ?? null : null
 
-/** The chosen message's own words: what is guarded, and what goes as text if the message cannot, when the model wrote only the block. */
+const photoFor = (action: ReplyAction | null, context: RichContext | null): ProductPhoto | null =>
+  action?.type === 'photo' ? context?.photos?.find((p) => p.id === action.id) ?? null : null
+
+/**
+ * The chosen message's own words, or the name of the chosen file or product: what is guarded, and what goes as text if the
+ * message cannot, when the model wrote only the block.
+ */
 export function assetText(action: ReplyAction | null, context: RichContext | null): string {
   const asset = assetFor(action, context)
-  return asset ? bodyOf(asset) : ''
+  if (!asset) return photoFor(action, context)?.name ?? ''
+  return isFileKind(asset.kind) ? nameOf(asset).replace(/\.[a-z0-9]{1,5}$/i, '') : bodyOf(asset)
+}
+
+/** Whether the model chose a file or a product photo: block-only, its text is only that file's or product's name. */
+export const choseFile = (action: ReplyAction | null, context: RichContext | null): boolean => {
+  if (photoFor(action, context)) return true
+  const asset = assetFor(action, context)
+  return !!asset && isFileKind(asset.kind)
 }
 
 /** Whether the model chose an approved template. */
@@ -321,6 +407,8 @@ export type RichPlan = {
   | { kind: 'interactive'; payload: InteractiveMessagePayload }
   | { kind: 'template'; name: string; language: string }
   | { kind: 'instagram'; titles: string[] }
+  /** One picture or document with the answer as its caption. `link` stays on the server. */
+  | { kind: 'file'; mediaKind: 'image' | 'document'; link: string; filename?: string }
 )
 
 const shown = (text: string, options: string[]) => ({ text, options, visible: options.length ? `${text}\n\nOptions: ${options.join(', ')}` : text })
@@ -329,20 +417,41 @@ const shown = (text: string, options: string[]) => ({ text, options, visible: op
 const modelLabels = (action: ReplyAction): string[] => action.type === 'buttons' ? action.options
   : action.type === 'list' ? [action.button, ...action.options.flatMap((o) => (o.description ? [o.title, o.description] : [o.title]))] : []
 
+/** The file with the text as its caption, or null when the text is too long for one: then the text goes alone. */
+function filePlan(text: string, file: { kind: 'media' | 'document'; name: string; link: string }): RichPlan | null {
+  if (!text.trim() || text.length > CAPTION_MAX) return null
+  const picture = file.kind === 'media'
+  return {
+    kind: 'file', mediaKind: picture ? 'image' : 'document', link: file.link, ...(picture ? {} : { filename: file.name }),
+    asset: { kind: file.kind, name: file.name }, text, options: [], visible: `${text}\n[${picture ? 'Photo' : 'File'}: ${file.name}]`,
+  }
+}
+
 /**
  * The exact message for the model's action, or null: the plain text goes instead. `text` already passed the output
- * guards; every label must pass the same ones unchanged. `asset` is the chosen message as it is stored now.
+ * guards; every label must pass the same ones unchanged. `asset` is the chosen message and `photo` the chosen product photo as
+ * they are stored now.
  */
 export function planRichReply(args: {
   action: ReplyAction
   channel: 'whatsapp' | 'instagram'
   text: string
   asset: StoredAsset | null
+  photo?: ProductPhoto | null
   guard: { allow: UrlAllowlist; healthWorkspace: boolean }
 }): RichPlan | null {
-  const { action, channel, text, asset, guard } = args
+  const { action, channel, text, asset, photo, guard } = args
+  if (action.type === 'photo') {
+    if (channel !== 'whatsapp' || !photo || !aiMediaRepliesEnabled()) return null
+    return filePlan(text, { kind: 'media', name: photo.name, link: photo.link })
+  }
   if (action.type === 'asset') {
     if (channel !== 'whatsapp' || !asset || assetProblem(asset)) return null
+    if (isFileKind(asset.kind)) {
+      if (!aiMediaRepliesEnabled()) return null
+      const file = asset.data as FileData
+      return filePlan(text, { kind: asset.kind, name: nameOf(asset), link: mediaObjectUrl(file.bucket, file.object_key) })
+    }
     const named = { kind: asset.kind, name: nameOf(asset) }
     if (asset.kind === 'template') {
       const template = asset.data as MessageTemplate
@@ -372,7 +481,7 @@ export function planRichReply(args: {
 }
 
 /**
- * planRichReply with the chosen message read again: one taken off the list, edited into a problem or paused since the
+ * planRichReply with the chosen message, file or photo read again: one taken off the list, edited into a problem, deleted or paused since the
  * prompt was built is not sent. Never throws; null means the plain text goes.
  */
 export async function planReply(ctx: TenantContext, args: {
@@ -387,10 +496,12 @@ export async function planReply(ctx: TenantContext, args: {
   try {
     const chosen = assetFor(action, context)
     const asset = chosen
-      ? (await withTenant(ctx, (tx) => selectAssets(tx, ctx.accountId, context.agentId), db)).find((a) => a.kind === chosen.kind && a.ref_id === chosen.ref_id) ?? null
+      ? (await withTenant(ctx, (tx) => selectAssets(tx, ctx.accountId, context.agentId, true), db)).find((a) => a.kind === chosen.kind && a.ref_id === chosen.ref_id) ?? null
       : null
+    const offered = photoFor(action, context)
+    const photo = offered && await productPhotoLive(ctx, offered, db) ? offered : null
     const healthWorkspace = hasUncoveredScript(modelLabels(action).join(' ')) ? await args.healthWorkspace() : false
-    const plan = planRichReply({ action, channel: context.channel, text, asset, guard: { allow, healthWorkspace } })
+    const plan = planRichReply({ action, channel: context.channel, text, asset, photo, guard: { allow, healthWorkspace } })
     if (!plan) logAiEvent({ feature: 'auto_reply', reason: 'rich_action_dropped', accountId: ctx.accountId })
     return plan
   } catch (error) {

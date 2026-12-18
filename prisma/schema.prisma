@@ -4200,6 +4200,23 @@ model ai_agent_assets {
   @@index([account_id, agent_id, position], map: "ai_agent_assets_order_idx")
 }
 
+/// 20270226100000_ai_agent_files: the media library files one AI agent may send (v1.5-e). Composite FKs to ai_agents and
+/// media_objects, both ON DELETE CASCADE; forced RLS (members read, admins write, the worker reads).
+model ai_agent_files {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  agent_id String @db.Uuid
+  media_id String @db.Uuid
+  when_to_use String @default("")
+  position Int @default(0)
+  created_by String? @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, id])
+  @@unique([account_id, agent_id, media_id])
+  @@index([account_id, media_id], map: "ai_agent_files_media_idx")
+  @@index([account_id, agent_id, position], map: "ai_agent_files_order_idx")
+}
+
 /// 20261123009000_ai_reply_ratings: one helpful / not helpful rating per member per AI reply.
 model ai_reply_ratings {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid

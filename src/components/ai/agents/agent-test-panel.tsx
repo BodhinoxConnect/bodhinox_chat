@@ -99,10 +99,10 @@ export function AgentTestPanel({ agent, onClose }: { agent: AgentView; onClose: 
         next.push({ kind: 'event', text: to(handoffKey(data.reason)) });
         setHanded(true);
       } else {
-        const rich = data.rich as { kind: 'buttons' | 'saved_message' | 'template'; name: string | null; text: string; options: string[] } | undefined;
+        const rich = data.rich as { kind: 'buttons' | 'saved_message' | 'template' | 'file'; name: string | null; text: string; options: string[] } | undefined;
         next.push({ kind: 'ai', text: rich ? rich.text : typeof data.reply === 'string' ? data.reply : '', options: rich?.options, sources: Array.isArray(data.sources) ? data.sources : [], details });
         // The outcome in words: what the live agent would do with this answer.
-        next.push({ kind: 'event', text: rich?.name ? t(rich.kind === 'template' ? 'wouldSendTemplate' : 'wouldSendSaved', { name: rich.name }) : to('wouldSend'), tone: 'ok' });
+        next.push({ kind: 'event', text: rich?.name ? t(rich.kind === 'template' ? 'wouldSendTemplate' : rich.kind === 'file' ? 'wouldSendFile' : 'wouldSendSaved', { name: rich.name }) : to('wouldSend'), tone: 'ok' });
       }
       setTurns(next);
     } catch {

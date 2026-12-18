@@ -11,6 +11,7 @@ const API = 'https://api.hubapi.com';
 export const OBJECTS = `/crm/objects/${HUBSPOT_API_VERSION}`;
 export const CONTACTS = `${OBJECTS}/contacts`;
 export const PROPERTIES = `/crm/properties/${HUBSPOT_API_VERSION}/contacts`;
+export const OWNERS = `/crm/owners/${HUBSPOT_API_VERSION}`;
 const HOSTS = new Set(['api.hubspot.com', 'api.hubapi.com']);
 /** owners.read is for v2.1-h, so that nobody has to connect again. */
 export const HUBSPOT_SCOPES = ['crm.objects.contacts.read', 'crm.objects.contacts.write', 'crm.objects.owners.read'] as const;

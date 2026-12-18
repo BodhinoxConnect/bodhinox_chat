@@ -15312,6 +15312,7 @@
     "deleteConfirm": "Delete \"{name}\" from the library?",
     "deleted": "File deleted",
     "hidden": "Removed from the library. The file is kept because a recent message, template or flow still uses it.",
+    "hiddenByAgent": "Removed from the library, but an AI agent still sends this file. To stop that, remove it from the agent too.",
     "deleteForbidden": "Only an admin or the person who uploaded this file can delete it.",
     "deleteFailed": "Couldn't delete the file. Try again.",
     "settingsTitle": "Media library",
@@ -23036,7 +23037,8 @@
       },
       "phoneSubtitle": "Test chat",
       "wouldSendSaved": "Would send your saved message “{name}”",
-      "wouldSendTemplate": "Would send your template “{name}”"
+      "wouldSendTemplate": "Would send your template “{name}”",
+      "wouldSendFile": "Would send your file “{name}”"
     },
     "knowledge": {
       "askTitle": "Ask the knowledge base",
@@ -23544,6 +23546,12 @@
       "savedMessage": "Saved message",
       "template": "Template",
       "costNote": "Meta can charge for a template at the price of its category, also while the customer is chatting. Marketing templates usually cost the most.",
+      "addFile": "Add a file",
+      "picture": "Picture",
+      "document": "Document",
+      "unsupportedFile": "The AI can send JPG and PNG pictures and documents only.",
+      "fileHint": "Any customer who asks can get these files. Do not add private documents.",
+      "photosHint": "Shop product photos are sent automatically when they are JPG or PNG files uploaded here. Pictures added as a web address are not sent.",
       "full": "You can choose up to {max} messages.",
       "loadFailed": "The messages could not be loaded.",
       "saveFailed": "The change was not saved. Try again.",
@@ -23553,7 +23561,9 @@
         "needs_media": "Not sent: this template needs a picture, video or file link.",
         "separate_media": "Not sent: its picture, video, file or location goes out as a separate message.",
         "blocked_wording": "Not sent: its text has a claim the AI may not send.",
-        "unavailable": "Not sent: the AI cannot use this message."
+        "unavailable": "Not sent: the AI cannot use this message.",
+        "file_missing": "Not sent: this file was deleted.",
+        "unsupported_file": "Not sent: the AI cannot send this type of file."
       }
     }
   },
@@ -26369,6 +26379,21 @@
     }
   },
   "Crm": {
+    "salesforce": {
+      "where": "Where do you sign in?",
+      "production": "Production",
+      "productionText": "login.salesforce.com",
+      "sandbox": "Sandbox",
+      "sandboxText": "test.salesforce.com, for trying things out",
+      "addAs": "Add new people as",
+      "leads": "Leads",
+      "contacts": "Contacts",
+      "contactsText": "Contacts are created without an account, so only their owner and Salesforce admins may see them. The company is not sent.",
+      "adminHint": "A Salesforce admin may need to allow the Bodhinox Connect app first.",
+      "otherOrgWarning": "Signing in to another organisation, including a sandbox, removes the current record links, the log and the chosen fields.",
+      "fieldsClearWarning": "Changing between leads and contacts clears the chosen fields.",
+      "change": "Change sign-in choices"
+    },
     "card": {
       "connect": "Connect",
       "reconnect": "Reconnect",
@@ -26409,7 +26434,35 @@
       "reconnect_needed": "Reconnect the CRM first.",
       "invalid_request": "Some of these choices are not valid. Reload the page and try again.",
       "not_retryable": "This one cannot be sent again now.",
+      "api_disabled": "This CRM edition has no API access. Ask the CRM to turn it on, or use an edition that includes it.",
+      "missing_permission": "The person who signed in may not add these records in the CRM. Ask the CRM admin for permission, then connect again.",
+      "no_refresh_token": "The CRM did not allow lasting access. Ask the owner of this server to check the app's settings.",
+      "host_not_allowed": "The CRM sent an address we do not accept, so nothing was connected.",
+      "too_many_fields": "The CRM has too many fields to list them here.",
+      "invalid_host": "This is not a LeadSquared API host. Copy it from LeadSquared, for example api-in21.leadsquared.com.",
+      "invalid_keys": "The CRM did not accept these keys. Check the access key and the secret key.",
+      "invalid_activity_code": "LeadSquared has no activity with this code. Check the code or leave it empty.",
+      "activity_required_fields": "This activity has required fields, so calls could not be saved. Make them optional in LeadSquared or use another activity.",
+      "unexpected_answer": "The CRM gave an answer we could not read. Nothing was saved.",
+      "no_permission": "These keys do not have enough access. Use the keys of an admin user.",
+      "not_linked": "This contact is not linked to a record in the CRM yet.",
+      "no_phone": "This contact has no phone number, so it cannot be added.",
+      "needs_review": "An earlier try may have arrived. An admin must check it under Needs review first.",
       "generic": "Something went wrong. Try again."
+    },
+    "leadsquared": {
+      "where": "In LeadSquared, open My Account > Settings > API and Webhooks. Use an admin user's keys: they stop working when that user is deactivated.",
+      "host": "API host",
+      "accessKey": "Access key",
+      "secretKey": "Secret key",
+      "activityCode": "Activity code for calls (optional)",
+      "activityHint": "The code of your own activity type in LeadSquared. Without it, calls are saved as notes.",
+      "connect": "Test and connect",
+      "replace": "Test and replace keys",
+      "replaceKeys": "Replace keys",
+      "cancel": "Cancel",
+      "replaceTitle": "Replace the LeadSquared keys?",
+      "replaceWarning": "Enter the activity code again if you use one. Keys of a different LeadSquared account clear the links and the log here."
     },
     "fields": {
       "title": "Choose fields",
@@ -26469,11 +26522,56 @@
       "unreachable": "The CRM did not answer",
       "blocked": "The address was blocked",
       "outcome_unknown": "Not sure it arrived",
+      "missing_required_field": "The CRM requires a field we do not send. Make it optional there, or add it under Choose fields",
+      "invalid_value": "The CRM did not accept one of the values",
+      "unverified_match": "A record in the CRM may be this person, but we could not read its phone number. Link or add them there by hand",
+      "api_disabled": "This CRM edition has no API access",
+      "validation_rule": "A validation rule in the CRM refused it",
+      "field_not_found": "The CRM does not have one of the chosen fields, or hides it. Check Choose fields",
       "other": "Unknown reason"
     },
     "alert": {
       "title": "Reconnect {provider}",
       "text": "{provider} no longer accepts the sign-in, so new contacts are not sent. Open Settings to reconnect."
+    },
+    "panel": {
+      "linkedRecord": "Linked record",
+      "owner": "Owner",
+      "stage": "Stage",
+      "company": "Company",
+      "lastActivity": "Last activity",
+      "open": "Open in {provider}",
+      "refresh": "Refresh",
+      "updated": "Updated {when}",
+      "notRead": "Not read yet",
+      "missing": "This record is no longer in {provider}. These are the last details we read.",
+      "refused": "Some chosen fields could not be read.",
+      "unreachable": "{provider} did not answer. These are the last details we read.",
+      "slow": "This is taking longer than usual. Refresh later.",
+      "notLinked": "Not linked to a record in {provider}.",
+      "add": "Add to {provider}",
+      "addHint": "We look for this person first and only add them if they are not there.",
+      "adding": "Adding…",
+      "noPhone": "Only contacts with a phone number can be added.",
+      "failed": "Not added: {reason}",
+      "notFound": "Marked as sent, but this person was not found in {provider}.",
+      "tryAgain": "Try again",
+      "unknown": "Not sure it arrived. An admin must check it under Needs review.",
+      "attention": "{provider} needs a new sign-in. Ask an admin to reconnect.",
+      "failedToast": "That did not work. Try again."
+    },
+    "display": {
+      "row": "Fields beside the chat",
+      "rowCount": "{count, plural, =0 {Only the standard details} one {# extra field} other {# extra fields}}",
+      "title": "Fields beside the chat",
+      "text": "Choose up to {max} {provider} fields to show beside the chat and on the contact page. Everyone in this workspace can see them.",
+      "search": "Search fields",
+      "count": "{count} of {max}",
+      "noMatch": "No field matches.",
+      "missing": "Field no longer available",
+      "save": "Save",
+      "saved": "Fields saved.",
+      "choiceNote": "Choice fields show the value stored in {provider}, which can differ from the text people see there."
     }
   }
 }

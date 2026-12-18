@@ -10,11 +10,14 @@ export interface JobTurn { attempts: number; maxAttempts: number }
 /** One lane per connection: its jobs run one at a time, which also keeps us under the CRM's request limits. False: already queued. */
 export async function queueCrmSyncTx(tx: TenantTransaction, input: {
   accountId: string; connectionId: string; kind: CrmSyncKind; subjectId: string; dedupeKey: string; runAt?: Date;
+  /** v2.1-h: a person asked for this contact, so "Send new contacts" being off does not stop it. */
+  manual?: true;
+  maxAttempts?: number;
 }): Promise<boolean> {
   assertLiveEffects('job');
-  const payload = { connectionId: input.connectionId, kind: input.kind, subjectId: input.subjectId };
+  const payload = { connectionId: input.connectionId, kind: input.kind, subjectId: input.subjectId, ...(input.manual ? { manual: true } : {}) };
   return (await tx.$executeRaw`INSERT INTO jobs(type, tenant_id, payload, dedupe_key, lane_key, run_at, max_attempts)
     VALUES(${CRM_SYNC_JOB}, ${input.accountId}::uuid, ${JSON.stringify(payload)}::jsonb, ${input.dedupeKey}, ${`crm:${input.connectionId}`},
-      ${input.runAt ?? new Date()}, 5)
+      ${input.runAt ?? new Date()}, ${input.maxAttempts ?? 5})
     ON CONFLICT (dedupe_key) DO NOTHING`) > 0;
 }

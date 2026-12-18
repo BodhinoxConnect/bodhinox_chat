@@ -46,6 +46,7 @@ import { InstagramFacts } from '@/components/contacts/instagram-facts';
 import { ConsentSection } from '@/components/inbox/consent';
 import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import { WebsiteVisitSection } from '@/components/inbox/website-visit-section';
+import CrmSection from '@/components/inbox/crm-section';
 import { AdReferralBadge } from '@/components/inbox/ad-referral-badge';
 import { ChatSourceBadge } from '@/components/inbox/chat-source-badge';
 import { chatSourceTrackingUiEnabled } from '@/lib/chat-links/config';
@@ -792,6 +793,8 @@ export function ContactSidebar({
                   <div className="bg-muted h-9 animate-pulse rounded-lg" />
                 </div>
               )}
+              {/* v2.1-h: the linked CRM record; renders nothing unless a CRM is switched on and connected. */}
+              <CrmSection key={contact.id} contactId={contact.id} refreshToken={panelToken} variant="panel" />
               <ContactAppointmentsCard contactId={contact.id} conversationId={conversationId} contactName={contact.name} compact />
               <div aria-hidden className="studio-panel-gap" />
               {conversationId && (

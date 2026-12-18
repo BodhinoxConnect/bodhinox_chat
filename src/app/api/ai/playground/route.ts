@@ -42,7 +42,9 @@ const MAX_TURNS = 20
  * not an agent of this workspace. The reply names the knowledge sources it
  * was grounded in (`sources`: document titles) and the handoff `reason`.
  * `rich` { kind, name, text, options } is added when the live WhatsApp reply
- * would be buttons, a list or one of the agent's allowed messages.
+ * would be buttons, a list or one of the agent's allowed messages or files
+ * (kind 'file' with `file_kind`, never an address). No product photos: there
+ * is no customer here.
  */
 export async function POST(request: Request) {
   const startedAt = performance.now()
@@ -191,7 +193,7 @@ export async function POST(request: Request) {
       // On a handoff the live bot sends no answer (at most the agent's hand-over message, not shown here).
       reply: handingOff ? '' : confidence.text,
       handoff: handingOff,
-      ...(plan ? { rich: { kind: plan.asset?.kind ?? 'buttons', name: plan.asset?.name ?? null, text: plan.text, options: plan.options } } : {}),
+      ...(plan ? { rich: { ...(plan.kind === 'file' ? { kind: 'file', file_kind: plan.mediaKind } : { kind: plan.asset?.kind ?? 'buttons' }), name: plan.asset?.name ?? null, text: plan.text, options: plan.options } } : {}),
       reason: confidence.reason,
       score: confidence.score,
       // The documents the answer was grounded in (titles only), as the live log keeps them.

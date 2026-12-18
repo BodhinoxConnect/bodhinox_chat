@@ -9,6 +9,7 @@ interface DbMessage {
   content_text: string | null
   content_type?: string
   interactive_payload?: unknown
+  ai_generated?: boolean | null
   /** Read only for a history with voice notes. */
   id?: string
   created_at?: string | Date
@@ -41,6 +42,10 @@ function visibleText(message: DbMessage): string {
   if (message.content_type === 'story_reply') {
     return message.sender_type === 'customer' && isTypedStoryReply(message.content_type, text)
       ? `${STORY_REPLY_PREFIX}${text}`.slice(0, MAX_MESSAGE_CHARACTERS) : ''
+  }
+  // The AI's own answer that went out as the caption of a picture or document (v1.5-e).
+  if (message.sender_type === 'bot' && message.ai_generated === true && (message.content_type === 'image' || message.content_type === 'document')) {
+    return text.slice(0, MAX_MESSAGE_CHARACTERS)
   }
   if (message.content_type && !['text', 'interactive', 'interactive_reply', 'template'].includes(message.content_type)) return ''
   if (message.sender_type === 'customer' || message.content_type !== 'interactive') return text.slice(0, MAX_MESSAGE_CHARACTERS)
@@ -104,7 +109,7 @@ export async function buildConversationContext(
   const boundedLimit = Number.isFinite(limit) ? Math.max(1, Math.min(MAX_CONTEXT_MESSAGES, Math.floor(limit))) : aiContextMessageLimit()
   const { data, error } = await db
     .from('messages')
-    .select(`${options.voiceAccountId ? 'id, created_at, ' : ''}sender_type, content_type, content_text, interactive_payload`)
+    .select(`${options.voiceAccountId ? 'id, created_at, ' : ''}sender_type, content_type, content_text, interactive_payload, ai_generated`)
     .eq('conversation_id', conversationId)
     // v1.1-r: a deleted message is empty and must not use up one of the limited slots.
     .is('deleted_by_customer_at', null).is('deleted_in_phone_app_at', null)

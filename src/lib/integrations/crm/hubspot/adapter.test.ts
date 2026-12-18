@@ -116,3 +116,41 @@ describe('HubSpot contacts', () => {
     expect(hub.recordUrl({ externalAccountId: '4242' }, 'contact', 'javascript:1')).toBeNull();
   });
 });
+
+describe('HubSpot details beside the chat (v2.1-h)', () => {
+  it('names the owner and the stage from their own addresses', async () => {
+    answer(200, { id: '123', firstName: 'Ravi', lastName: 'K', email: 'ravi@shop.example' });
+    answer(200, { name: 'lifecyclestage', options: [{ label: 'Sales qualified lead', value: 'salesqualifiedlead' }] });
+    expect(await hub.describeRecord!(SESSION, 'contact', { hubspot_owner_id: '123', lifecyclestage: 'salesqualifiedlead' }))
+      .toEqual({ owner: 'Ravi K', stage: 'Sales qualified lead' });
+    expect(call(0).url).toBe('https://api.hubapi.com/crm/owners/2026-09/123?idProperty=id');
+    expect(call(1).url).toBe('https://api.hubapi.com/crm/properties/2026-09/contacts/lifecyclestage');
+  });
+  it('makes no owner call for an id that is not a number, and a refused part hides only itself', async () => {
+    answer(200, { options: [{ label: 'Lead', value: 'lead' }] });
+    expect(await hub.describeRecord!(SESSION, 'contact', { hubspot_owner_id: '1/../2', lifecyclestage: 'lead' })).toEqual({ owner: null, stage: 'Lead' });
+    expect(h.safeFetch).toHaveBeenCalledTimes(1);
+    answer(403, {}); answer(200, { options: [] });
+    expect(await hub.describeRecord!(SESSION, 'contact', { hubspot_owner_id: '5', lifecyclestage: 'lead' })).toEqual({ owner: null, stage: null });
+    answer(429, {});
+    await expect(hub.describeRecord!(SESSION, 'contact', { hubspot_owner_id: '5', lifecyclestage: null })).rejects.toMatchObject({ kind: 'rate_limited' });
+  });
+  it('a missing record is null, never an error', async () => {
+    answer(404, {});
+    expect(await hub.getRecord(SESSION, 'contact', '9', ['firstname'])).toBeNull();
+    answer(200, { properties: { firstname: 'Asha', size: 7 } });
+    expect(await hub.getRecord(SESSION, 'contact', '9', ['firstname', 'size'])).toEqual({ firstname: 'Asha', size: null });
+  });
+  it("'display' lists every field that is not hidden or sensitive; 'map' lists the same as before", async () => {
+    const row = (name: string, over = {}) => ({ name, label: name.toUpperCase(), type: 'string', modificationMetadata: { readOnlyValue: false }, ...over });
+    const rows = [row('b'), row('a', { type: 'number' }), row('c', { hidden: true }), row('d', { calculated: true }), row('e', { modificationMetadata: { readOnlyValue: true } }),
+      row('f', { type: 'enumeration' }), row('g', { type: 'datetime', dataSensitivity: 'non_sensitive' }), row('h', { dataSensitivity: 'sensitive' }), row('i', { dataSensitivity: 'highly_sensitive' })];
+    answer(200, { results: rows });
+    expect((await hub.listFields(SESSION, 'display')).map((f) => f.name)).toEqual(['a', 'b', 'd', 'e', 'f', 'g']);
+    answer(200, { results: rows });
+    const map = await hub.listFields(SESSION, 'map');
+    answer(200, { results: rows });
+    expect(await hub.listFields(SESSION)).toEqual(map);
+    expect(map.map((f) => f.name)).toEqual(['a', 'b', 'h', 'i']);
+  });
+});

@@ -235,6 +235,15 @@ describe('website chat state (V1.2, WEBCHAT_ENABLED)', () => {
     expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { AI_AUTOMATION_DOCTOR_ENABLED: 'true' })).toEqual({ ...off, automationHealth: true });
   });
 
+  it('adds crm: true only while a CRM is switched on and set up (v2.1-h)', async () => {
+    const off = await getWorkspaceChannels(fakeTx().tx, ACCOUNT, {});
+    expect(off).not.toHaveProperty('crm');
+    expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { CRM_HUBSPOT_ENABLED: 'true' })).not.toHaveProperty('crm');
+    expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { CRM_ZOHO_ENABLED: 'true' })).not.toHaveProperty('crm');
+    const on = { CRM_HUBSPOT_ENABLED: 'true', CRM_HUBSPOT_CLIENT_ID: 'id', CRM_HUBSPOT_CLIENT_SECRET: 'test-only', APP_URL: 'https://app.test' };
+    expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, on)).toEqual({ ...off, crm: true });
+  });
+
   it('adds tasks: true only while TASKS_ON_LEADS_ENABLED is exactly "true" (v1.3-h)', async () => {
     expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { TASKS_ON_LEADS_ENABLED: '1' })).not.toHaveProperty('tasks');
     const on = await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { TASKS_ON_LEADS_ENABLED: 'true' });
