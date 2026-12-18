@@ -9848,7 +9848,11 @@
       "wp_instrument_exists": "Este pedido ou agendamento já tem uma solicitação ou um link de pagamento aberto. Cancele ou verifique primeiro.",
       "wp_flow_default_body": "Revise e pague aqui no chat.",
       "external_readonly": "Este pedido é gerenciado na loja Shopify ou WooCommerce. Altere-o lá.",
-      "wp_external_readonly": "Este pedido é gerenciado na loja Shopify ou WooCommerce. Altere-o lá."
+      "wp_external_readonly": "Este pedido é gerenciado na loja Shopify ou WooCommerce. Altere-o lá.",
+      "payuInvalidSettings": "Informe a chave do comerciante, o salt, o ID e o segredo do cliente, o ID do comerciante e o modo.",
+      "payuKeyRejected": "O PayU não aceitou este ID e segredo do cliente.",
+      "payuNotEnabled": "O PayU não está disponível.",
+      "providerNotConnected": "Esse provedor de pagamento não está conectado."
     },
     "commerceEvents": {
       "resolution": "Indique se o cliente recebeu a mensagem.",
@@ -14689,6 +14693,33 @@
         "saveFailed": "Não foi possível salvar as configurações do WhatsApp Pay.",
         "razorpayNeeded": "Conecte o Razorpay acima antes de ativar o pagamento no chat.",
         "numberDisconnected": "Este número está desconectado. Reconecte-o para usar o WhatsApp Pay."
+      },
+      "payu": {
+        "title": "PayU",
+        "description": "Envie links de pagamento pelo PayU em vez do Razorpay. Os clientes pagam na página do PayU; os reembolsos são feitos no painel do PayU.",
+        "merchantKey": "Chave do comerciante",
+        "salt": "Salt",
+        "clientId": "ID do cliente",
+        "clientSecret": "Segredo do cliente",
+        "merchantId": "ID do comerciante (MID)",
+        "mode": "Modo",
+        "modeTest": "Teste",
+        "modeLive": "Produção",
+        "webhookUrl": "URL do webhook",
+        "webhookHelp": "No painel do PayU, abra Webhooks e adicione esta URL para os eventos de pagamento aprovado e recusado.",
+        "keysHelp": "Você encontra estes dados no painel do PayU, em Desenvolvedores. O salt e o segredo do cliente são guardados criptografados e não aparecem de novo. O primeiro pagamento verificado confirma o salt.",
+        "connect": "Conectar PayU",
+        "replace": "Substituir chaves",
+        "disconnect": "Desconectar PayU",
+        "disconnectConfirm": "Desconectar o PayU? Novos links de pagamento usarão o Razorpay, se estiver conectado. Links já enviados continuam funcionando no PayU.",
+        "disconnected": "PayU desconectado",
+        "saved": "PayU conectado",
+        "saveFailed": "Não foi possível salvar as configurações do PayU",
+        "defaultBadge": "Padrão",
+        "useForLinks": "Usar PayU para links de pagamento",
+        "useRazorpay": "Usar Razorpay",
+        "defaultSaved": "Provedor de links de pagamento atualizado",
+        "adminOnly": "Somente proprietários e administradores podem alterar as configurações do PayU."
       }
     },
     "list": {
@@ -14713,6 +14744,7 @@
       "copied": "Link copiado.",
       "copyFailed": "Não foi possível copiar.",
       "reconcile": "Verificar status no Razorpay",
+      "reconcilePayu": "Verificar status no PayU",
       "reconciled": "Status: {status}.",
       "cancel": "Cancelar link",
       "cancelConfirm": "Cancelar este link de pagamento? O cliente não poderá mais pagar com ele.",

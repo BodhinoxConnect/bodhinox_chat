@@ -1,0 +1,42 @@
+{
+  "source": "docs-derived",
+  "capturedAt": "2026-12-18",
+  "docsUrl": "https://docs.payu.in/reference/create-payment-link",
+  "request": {
+    "method": "POST",
+    "path": "/payment-links",
+    "headers": {
+      "authorization": "Bearer <redacted>",
+      "merchantid": "8800001"
+    },
+    "body": {
+      "subAmount": 499,
+      "source": "API",
+      "invoiceNumber": "co_fixturereference00000000000001",
+      "currency": "INR",
+      "isPartialPaymentAllowed": false,
+      "maxPaymentsAllowed": 1,
+      "viaEmail": false,
+      "viaSms": false,
+      "viaWhatsapp": false,
+      "udf": {
+        "udf1": "co_fixturereference00000000000001"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "status": 0,
+      "message": "paymentLink generated",
+      "result": {
+        "invoiceNumber": "co_fixturereference00000000000001",
+        "paymentLink": "https://u.payu.in/PAYUMN/fixture1",
+        "totalAmount": 499,
+        "active": true,
+        "expiryDate": "2027-06-30 23:59:59",
+        "currency": "INR"
+      }
+    }
+  }
+}

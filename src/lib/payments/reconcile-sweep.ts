@@ -18,10 +18,13 @@
  * A 'sent' request is swept for 30 days, or until a day after its expiry when
  * that is later (expiry can be up to 180 days out). Requests under review
  * (failure_code 'payment_review') are left to the re-check route and webhooks.
+ *
+ * v1.5-h: only links of the connected providers the switch allows are taken (PayU links wait while
+ * PAYU_ENABLED is off); refunds and WhatsApp Pay requests are Razorpay's and run only with it connected.
  */
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
-import { loadRazorpaySecrets, PaymentProviderError } from './providers';
+import { connectedLinkProviders } from './providers';
 import { reconcilePaymentLink, STALE_CREATING_MS } from './links';
 import { reconcileRefund, RefundError, STALE_SENDING_MS } from './refunds';
 import { verifyAndSettleWaPay } from './whatsapp-pay/verify';
@@ -82,19 +85,16 @@ export interface SweepSummary {
 /** One workspace's sweep. A single row's failure is counted and left for the next sweep. */
 export async function runReconcileSweep(accountId: string): Promise<SweepSummary> {
   const summary: SweepSummary = { links: 0, refunds: 0, requests: 0, failures: 0 };
-  try {
-    await loadRazorpaySecrets(accountId);
-  } catch (error) {
-    if (error instanceof PaymentProviderError) return summary;
-    throw error;
-  }
+  const providers = await connectedLinkProviders(accountId);
+  if (!providers.length) return summary;
+  const razorpay = providers.includes('razorpay');
   // Each class has its own limit, and rows are taken in random order within it: a row that keeps reconciling to
   // 'unchanged' (a refund still pending at Razorpay, a paid link skipped as merchant_changed) is never updated, so
   // ordering by updated_at would put the same rows first on every sweep and starve the rest.
   const { links, refunds, requests } = await withTenant({ accountId, role: 'owner' }, async (tx) => {
     const unclearLinks = await tx.$queryRaw<{ id: string }[]>`
       SELECT l.id::text AS id FROM payment_links l
-      WHERE l.account_id=${accountId}::uuid AND (
+      WHERE l.account_id=${accountId}::uuid AND l.provider = ANY(${providers}::text[]) AND (
         l.status='unknown'
         OR (l.status='creating' AND l.updated_at < now() - (${STALE_CREATING_MS}::int * interval '1 millisecond'))
         OR (l.status IN ('created','partially_paid') AND l.expires_at IS NOT NULL AND l.expires_at < now() - interval '5 minutes')
@@ -108,7 +108,7 @@ export async function runReconcileSweep(accountId: string): Promise<SweepSummary
       UPDATE payment_links SET reconcile_checked_at=now()
       WHERE account_id=${accountId}::uuid AND id IN (
         SELECT l.id FROM payment_links l
-        WHERE l.account_id=${accountId}::uuid AND l.status IN ('created','partially_paid')
+        WHERE l.account_id=${accountId}::uuid AND l.provider = ANY(${providers}::text[]) AND l.status IN ('created','partially_paid')
           AND l.created_at < now() - (${LIVE_LINK_MIN_AGE_MS}::int * interval '1 millisecond')
           AND (l.expires_at IS NULL OR l.expires_at >= now() - interval '5 minutes')
           AND (l.reconcile_checked_at IS NULL OR l.reconcile_checked_at < now()
@@ -118,12 +118,14 @@ export async function runReconcileSweep(accountId: string): Promise<SweepSummary
       RETURNING id::text AS id`;
     const paidLinks = await tx.$queryRaw<{ id: string }[]>`
       SELECT l.id::text AS id FROM payment_links l
-      WHERE l.account_id=${accountId}::uuid AND l.status='paid'
+      WHERE l.account_id=${accountId}::uuid AND l.provider = ANY(${providers}::text[]) AND l.status='paid'
         AND (l.order_id IS NOT NULL OR l.appointment_id IS NOT NULL OR l.updated_at > now() - interval '7 days')
         AND l.updated_at > now() - interval '30 days'
         AND NOT EXISTS (SELECT 1 FROM customer_payments p WHERE p.account_id=l.account_id AND p.payment_link_id=l.id
           AND p.status='captured' AND p.settlement<>'pending')
       ORDER BY random() LIMIT ${BATCH}`;
+    // Refunds and WhatsApp Pay requests are Razorpay's: skipped without a Razorpay connection.
+    if (!razorpay) return { links: [...unclearLinks, ...liveLinks, ...paidLinks], refunds: [], requests: [] };
     // Ambiguous sends first: an unknown or stale sending refund blocks retries and holds an exception open.
     const unclearRefunds = await tx.$queryRaw<{ id: string }[]>`
       SELECT id::text AS id FROM customer_refunds

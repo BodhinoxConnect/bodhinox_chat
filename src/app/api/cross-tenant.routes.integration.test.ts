@@ -468,6 +468,7 @@ export const EXEMPT: Record<string, string> = {
   'crm/[resource]': 'data gateway: covered resource by resource in cross-tenant.contracts.integration.test.ts',
   'crm/actions/[operation]': 'fixed RPCs: covered in cross-tenant.contracts.integration.test.ts',
   'payments/razorpay/webhook/[accountId]': 'signature-authenticated webhook: worker-db route test',
+  'payments/payu/webhook/[accountId]': 'signature-authenticated webhook: worker-db route test',
   'fulfilment/tracking/[accountId]': 'signature-authenticated webhook: worker-db route test',
   'integrations/woocommerce/webhook/[storeId]': 'signature-authenticated webhook: worker-db route test',
   'integrations/woocommerce/cart/[storeId]': 'signature-authenticated cart snapshots, no session: woocommerce/cart.integration.test.ts',
