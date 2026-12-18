@@ -104,6 +104,14 @@ export function rulesFromDrafts(drafts: readonly DraftRule[]): AgentRule[] {
   }));
 }
 
+/**
+ * A rule with no agent, no greeting and no starters does nothing and the server refuses it. It happens when the rule's
+ * agent is deleted (widget_agent_rules.agent_id SET NULL), so the tab flags it instead of failing the whole save.
+ */
+export function isEmptyDraft(draft: Pick<DraftRule, 'agent' | 'greeting' | 'starters'>): boolean {
+  return !draft.agent && !draft.greeting.trim() && !draft.starters.some((starter) => starter.trim());
+}
+
 export function PageAgentsSetting({ widget, canEdit }: Pick<WidgetTabProps, 'widget' | 'canEdit'>) {
   const t = useTranslations('Webchat.settings.ai');
   const tErrors = useTranslations('Webchat.errors');
@@ -145,7 +153,7 @@ export function PageAgentsSetting({ widget, canEdit }: Pick<WidgetTabProps, 'wid
 
   const options = [{ value: '', label: t('usualAgent') },
     ...agents.map((agent) => ({ value: agent.id, label: agent.webchat ? agent.name : `${agent.name} (${t('noWebchat')})` }))];
-  const invalid = drafts?.some((draft) => !normalizePattern(draft.pattern)) ?? false;
+  const invalid = drafts?.some((draft) => !normalizePattern(draft.pattern) || isEmptyDraft(draft)) ?? false;
 
   return (
     <SettingsGroup title={t('rulesTitle')} footer={t('rulesHint')} testId="webchat-ai-rules">
@@ -157,6 +165,7 @@ export function PageAgentsSetting({ widget, canEdit }: Pick<WidgetTabProps, 'wid
             {drafts.map((draft, index) => {
               const id = `webchat-ai-rule-${draft.key}`;
               const patternBad = !normalizePattern(draft.pattern);
+              const empty = isEmptyDraft(draft);
               return (
                 <li key={draft.key} className="space-y-2 rounded-lg border border-border p-3" data-testid="webchat-ai-rule">
                   <div className="flex items-end gap-2">
@@ -199,6 +208,7 @@ export function PageAgentsSetting({ widget, canEdit }: Pick<WidgetTabProps, 'wid
                         onClick={() => change(draft.key, { starters: [...draft.starters, ''] })}><Plus className="size-4" aria-hidden />{t('addStarter')}</Button>
                     )}
                   </fieldset>
+                  {empty && <p id={`${id}-empty-error`} role="alert" className="text-xs text-destructive" data-testid="webchat-ai-rule-empty">{t('ruleEmpty')}</p>}
                 </li>
               );
             })}

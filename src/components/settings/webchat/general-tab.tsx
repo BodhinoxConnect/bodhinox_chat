@@ -150,7 +150,13 @@ export function GeneralTab({ widget, canEdit, onSaved, onDeleted, onDuplicated, 
 
       <SettingsGroup title={t('snippetTitle')} footer={t('snippetHint')}
         action={<Button type="button" size="sm" variant="ghost" onClick={() => void copy()}><Copy className="size-4" aria-hidden />{t('copy')}</Button>}>
-        <InstallInstructions snippet={snippet} />
+        {/* v1.5-j: the install tabs show only while WEBCHAT_AI_ENABLED is on (ai_available); off keeps the plain snippet. */}
+        {widget.ai_available === true ? <InstallInstructions snippet={snippet} /> : (
+          <SettingsBlock>
+            <pre className="overflow-x-auto rounded-md bg-muted px-3 py-2 font-mono text-xs whitespace-pre-wrap break-all text-foreground"
+              data-testid="webchat-snippet"><code>{snippet}</code></pre>
+          </SettingsBlock>
+        )}
       </SettingsGroup>
 
       {/* v1.2-w4: the live preview and the install check (the tab is admin-only already). */}

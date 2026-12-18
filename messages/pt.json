@@ -25087,6 +25087,7 @@
         "rulesHint": "Cada regra envia os visitantes das páginas correspondentes para o próprio agente, saudação e perguntas iniciais. Vale a primeira regra que corresponde, de cima para baixo. * corresponde a qualquer coisa. As regras valem só em páginas dos seus domínios permitidos.",
         "pattern": "Página",
         "patternInvalid": "Digite um caminho como /precos ou /blog/*.",
+        "ruleEmpty": "Escolha um agente ou adicione uma saudação ou uma pergunta inicial. Uma regra cujo agente foi excluído precisa de outro agente ou ser removida.",
         "agent": "Agente",
         "usualAgent": "Agente habitual",
         "noWebchat": "sem chat do site",

@@ -25087,6 +25087,7 @@
         "rulesHint": "Cada regla envía a los visitantes de las páginas que coinciden a su propio agente, saludo y preguntas iniciales. Gana la primera regla que coincide, de arriba abajo. * coincide con cualquier cosa. Las reglas solo se aplican en páginas de tus dominios permitidos.",
         "pattern": "Página",
         "patternInvalid": "Escribe una ruta como /precios o /blog/*.",
+        "ruleEmpty": "Elige un agente o añade un saludo o una pregunta inicial. Una regla cuyo agente se eliminó necesita otro agente o borrarse.",
         "agent": "Agente",
         "usualAgent": "Agente habitual",
         "noWebchat": "sin chat web",

@@ -25087,6 +25087,7 @@
         "rulesHint": "Each rule sends visitors on matching pages to its own agent, greeting and starter questions. The first matching rule wins, top to bottom. * matches anything. Rules apply only on pages of your allowed domains.",
         "pattern": "Page",
         "patternInvalid": "Enter a path such as /pricing or /blog/*.",
+        "ruleEmpty": "Choose an agent, or add a greeting or a starter question. A rule whose agent was deleted needs a new agent or removing.",
         "agent": "Agent",
         "usualAgent": "Usual agent",
         "noWebchat": "no website chat",

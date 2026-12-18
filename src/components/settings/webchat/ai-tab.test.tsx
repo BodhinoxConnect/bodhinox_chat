@@ -16,7 +16,7 @@ vi.mock('@/hooks/use-can', () => ({ useCan: () => true }));
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ accountId: '11111111-1111-4111-8111-111111111111' }) }));
 
 import { ConfirmProvider } from '@/components/ui/confirm-dialog';
-import { AiTab, rulesFromDrafts } from './ai-tab';
+import { AiTab, isEmptyDraft, rulesFromDrafts } from './ai-tab';
 import { InstallInstructions } from './install-instructions';
 import { loadAgentRules, saveAgentRules, saveAiIdentity } from './webchat-actions';
 import { WidgetTabs } from './widget-tabs';
@@ -59,6 +59,15 @@ describe('the AI tab', () => {
     ]);
   });
 
+  it('flags a rule left empty after its agent was deleted, so Save is blocked instead of the whole list being refused', () => {
+    // GET returns the rule with agent_id null after the agent is deleted (FK SET NULL); the tab drafts it as agent ''.
+    expect(isEmptyDraft({ agent: '', greeting: '', starters: [] })).toBe(true);
+    expect(isEmptyDraft({ agent: '', greeting: '  ', starters: [' ', ''] })).toBe(true);
+    expect(isEmptyDraft({ agent: AGENT, greeting: '', starters: [] })).toBe(false);
+    expect(isEmptyDraft({ agent: '', greeting: 'Hi', starters: [] })).toBe(false);
+    expect(isEmptyDraft({ agent: '', greeting: '', starters: ['Help'] })).toBe(false);
+  });
+
   it('loads and saves the rules with one request each, mapping refusals', async () => {
     const rules = [{ pattern: '/pricing*', agent_id: AGENT, greeting: 'Hi', starters: [] }];
     const send = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => json(200, { rules, agents: [{ id: AGENT, name: 'Sales', webchat: true }] }));
@@ -84,6 +93,16 @@ describe('the AI tab', () => {
 });
 
 describe('install instructions', () => {
+  it('General keeps the plain snippet with the switch off and shows the tabs only while AI is available', () => {
+    const general = (w: WebWidgetDetail) => render(<WidgetTabs widget={w} canEdit onSaved={() => {}} onDeleted={() => {}} embedOrigin="https://app.example.com" />);
+    const off = general(widget());
+    expect(off).toContain('data-testid="webchat-snippet"');
+    expect(off).not.toContain(`>${t.install.wordpress}<`);
+    const on = general(widget({ ai_available: true }));
+    expect(on).toContain('data-testid="webchat-snippet"');
+    expect(on).toContain(`>${t.install.wordpress}<`);
+  });
+
   it('opens on the code tab with the same snippet block, and offers WordPress and Shopify', () => {
     const snippet = `<script async src="https://app.example.com/widget/v1.js" data-bodhinox-widget="${KEY}"></script>`;
     const html = render(<InstallInstructions snippet={snippet} />);
