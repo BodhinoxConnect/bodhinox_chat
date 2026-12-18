@@ -62,6 +62,16 @@ function automationKindTarget(url: URL): string | null {
   return channel === 'whatsapp' || channel === 'instagram' ? `${path}?channel=${channel}` : path;
 }
 
+/**
+ * The page to come back to after signing in: the path only, except /inbox/open (v2.1-k), which keeps its phone number as digits only, so a
+ * CRM link still opens the chat after the sign-in.
+ */
+function loginNextOf(url: URL): string {
+  if (url.pathname !== '/inbox/open') return url.pathname;
+  const digits = (url.searchParams.get('phone') ?? '').replace(/\D/g, '').slice(0, 15);
+  return digits ? `${url.pathname}?phone=${digits}` : url.pathname;
+}
+
 export async function proxy(request: NextRequest) {
   // A shop's own web address (v1.4-f): only that shop's pages and APIs exist there. Null = the app's own address, as always.
   if (shopCustomDomainEnabled()) {
@@ -166,7 +176,7 @@ export async function proxy(request: NextRequest) {
       const target = request.nextUrl.clone();
       target.pathname = '/mfa';
       target.search = '';
-      target.searchParams.set('next', postLoginPath(request.nextUrl.searchParams.get('invite'), request.nextUrl.searchParams.get('next') ?? (protectedPage ? pathname : null)));
+      target.searchParams.set('next', postLoginPath(request.nextUrl.searchParams.get('invite'), request.nextUrl.searchParams.get('next') ?? (protectedPage ? loginNextOf(request.nextUrl) : null)));
       return NextResponse.redirect(target);
     }
     if (
@@ -199,7 +209,7 @@ export async function proxy(request: NextRequest) {
       const target = request.nextUrl.clone();
       target.pathname = '/login';
       target.search = '';
-      target.searchParams.set('next', pathname);
+      target.searchParams.set('next', loginNextOf(request.nextUrl));
       return NextResponse.redirect(target);
     }
     // Answered here, not by redirect() in the page: the dashboard shell renders only its spinner on the server, so a

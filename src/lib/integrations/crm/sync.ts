@@ -1,4 +1,5 @@
 // The crm.sync job (v2.1-d): checks the ids and hands the work to its kind. Kinds that are not built yet are ignored.
+import { writeChatLink } from './chat-link';
 import { crmWorkerTx } from './connection';
 import { isCrmProvider, type CrmConnectionStatus } from './providers';
 import { pushContact } from './push-contact';
@@ -21,4 +22,5 @@ export async function handleCrmSyncJob(accountId: string, payload: Record<string
     await pushContact({ accountId, connectionId, contactId: subjectId, provider: row.provider, status: row.status, push: row.push_new_contacts || payload.manual === true,
       fieldMap: row.field_map, turn });
   else if (kind === 'record_refresh') await refreshRecord({ accountId, connectionId, linkId: subjectId, provider: row.provider, turn });
+  else if (kind === 'chat_link') await writeChatLink({ accountId, connectionId, contactId: subjectId, provider: row.provider, status: row.status, turn });
 }

@@ -1949,3 +1949,13 @@ CRM details beside the chat (v2.1-h, `feat/v2-1-h`): one additive migration, app
 - **Check with HubSpot on (test account):** open a linked contact in the inbox and see the record within a few seconds; press Refresh; pick two fields under Fields to show and see them; open an unlinked contact and press Add to HubSpot; as a viewer see values and no buttons.
 - **Watch:** `[crm]` worker lines (provider, kind, connection id and code only).
 - **Rollback:** the release before this one ignores `display_fields` and the policy; leave the migration in. Before redeploying an older worker, wait until no `record_refresh` job is left (`SELECT count(*) FROM jobs WHERE type='crm.sync' AND payload->>'kind'='record_refresh' AND status IN ('pending','running');` is 0).
+
+Use WhatsApp from the CRM (v2.1-k, `feat/v2-1-k`): one additive grant-only migration, applied by the normal CI `migrate` job before the code deploys. No new switch, table, variable, dependency, schedule entry or job type (a new `chat_link` kind of the existing `crm.sync` job).
+- **Migration:** `20270227300000_crm_chat_link_field`: `GRANT UPDATE (chat_link_field) ON crm_connections TO bodhinox_app` (the `admin_update` policy still requires an admin). If it aborts on `lock_timeout`: `prisma migrate resolve --rolled-back 20270227300000_crm_chat_link_field`, then deploy again.
+- **APP_URL:** must be the public app origin (`https://app.bodhinoxconnect.in`) on web **and** worker: the CRM chat links are built from it.
+- **Deploy order:** migration first, then web and worker together. An older worker ignores a `chat_link` job (no call to the CRM).
+- **Behaviour change:** `/inbox/open` is new (signed-in only, read-only). Nothing is written to any CRM until an admin picks a Chat link field.
+- **Zoho:** new sign-ins ask for `ZohoCRM.modules.leads.UPDATE` and `ZohoCRM.modules.contacts.UPDATE`; existing connections keep working and must connect again only to use the chat link (until then it fails as "not allowed").
+- **Check after deploy:** `SELECT has_column_privilege('bodhinox_app','crm_connections','chat_link_field','UPDATE');` is `true`; open `/inbox/open?phone=<a known number with country code>` signed in and land in that chat; an unknown number opens New message.
+- **Watch:** `[crm]` worker lines with `kind: 'chat_link'` (provider, connection id and code only) and Needs review (kind CRM).
+- **Rollback:** the release before this one ignores `chat_link_field`; leave the migration in. Before redeploying an older worker, wait until no `chat_link` job is left (`SELECT count(*) FROM jobs WHERE type='crm.sync' AND payload->>'kind'='chat_link' AND status IN ('pending','running');` is 0), or clear the field first.

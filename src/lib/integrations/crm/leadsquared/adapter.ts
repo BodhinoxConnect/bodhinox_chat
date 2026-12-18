@@ -170,6 +170,15 @@ export const leadsquaredAdapter: CrmAdapter = {
     } })) };
   },
 
+  // v2.1-k. UNCONFIRMED answer shape: only Status "Success" passes; anything else readable is bad_answer (reviewed, never re-sent).
+  async updateRecord(session, object, id, values) {
+    requireLead(object, id);
+    const json = await lsqCall(session, 'POST', PATHS.updateLead, {
+      query: { leadId: id }, body: Object.entries(values).map(([Attribute, Value]) => ({ Attribute, Value })),
+    });
+    if (!isObject(json) || json.Status !== 'Success') throw new CrmError('unavailable', 'bad_answer');
+  },
+
   // UNCONFIRMED address.
   recordUrl(connection, object, id) {
     const web = leadSquaredWebHost(parseLeadSquaredHost(connection.apiBase ?? '') ?? '');

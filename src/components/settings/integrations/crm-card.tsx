@@ -161,7 +161,7 @@ function CrmProviderGroup({ entry, canEdit, onChanged }: { entry: CrmProviderDto
           {available && !invalid && <GroupedListRow title={tDisplay('row')} subtitle={tDisplay('rowCount', { count: settings.display_fields.length })} chevron
             onClick={() => setSheet('display')} />}
           <GroupedListRow title={t('viewLog')} chevron onClick={() => setSheet('log')} />
-          <CrmFieldMapSheet provider={entry.provider} saved={settings.field_map} open={sheet === 'fields'} onClose={() => setSheet(null)}
+          <CrmFieldMapSheet provider={entry.provider} saved={settings.field_map} savedChatLink={settings.chat_link_field} open={sheet === 'fields'} onClose={() => setSheet(null)}
             onSaved={() => { setSheet(null); onChanged(); }} />
           <CrmDisplayFieldsSheet provider={entry.provider} saved={settings.display_fields} open={sheet === 'display'} onClose={() => setSheet(null)}
             onSaved={() => { setSheet(null); onChanged(); }} />

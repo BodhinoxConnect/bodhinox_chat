@@ -17,7 +17,7 @@ The keys are tested before they are saved. They are stored encrypted, never show
 ## What is sent
 
 - Each **new contact with a phone number**, about a minute after it is created: name, phone, email, company, city, and up to 20 text or number custom fields the admin chose (`mx_...` fields in LeadSquared).
-- We look for the person by phone, then by email. Someone already in LeadSquared is **linked and never changed**. Otherwise one lead is created.
+- We look for the person by phone, then by email. Someone already in LeadSquared is **linked and never changed** (apart from the optional chat link field, below). Otherwise one lead is created.
 - LeadSquared returns only one lead for a phone number, the one with the latest activity. If several leads share a number, that one is linked.
 
 Contacts from before connecting, imports, bulk additions, merges, contacts without a phone number and later changes are not sent. The rules are the same as in [HubSpot](hubspot.md).
@@ -25,6 +25,14 @@ Contacts from before connecting, imports, bulk additions, merges, contacts witho
 ## The log
 
 **View log** shows the last 90 days. A failed row has **Try again**. **Not sure** means LeadSquared gave no clear answer while we were creating the lead: nothing is sent again by itself. Check LeadSquared, then press **Try again** (it looks the person up first), or choose **It was sent** under **Settings > Needs review**. "The CRM requires a field we do not send" means a lead field is mandatory in LeadSquared: make it optional there or add it under **Choose fields**.
+
+## Chat link field (v2.1-k)
+
+Optional and off by default. Under **Choose fields**, an admin picks a text field of LeadSquared that is not filled from a custom field. Every
+contact linked after that gets a link that opens the person's chat in Bodhinox written into it, once (`APP_URL/inbox/open?phone=<digits>`).
+This is the only change Bodhinox makes to a record it found. Records linked earlier are not changed. The log shows it as kind "Chat link";
+an unclear outcome waits under Needs review. It uses `Lead.Update`; the keys need permission to edit leads. See [the recipes](crm-whatsapp-recipes.md) for the link without a write and for
+sending from LeadSquared.
 
 ## Replacing the keys
 

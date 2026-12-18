@@ -69,7 +69,7 @@ export async function hubspotToken(params: { grant_type: 'authorization_code'; c
 }
 
 /** One API call. Throws CrmError for everything but a readable 2xx and the statuses in `pass`. */
-export async function hubspotCall(session: CrmSession, method: 'GET' | 'POST', path: string, body?: unknown,
+export async function hubspotCall(session: CrmSession, method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown,
   options: { pass?: number[]; maxBytes?: number } = {}): Promise<CrmAnswer & { json: Record<string, unknown> | null }> {
   const answer = await crmFetch(host, `${API}${path}`, {
     method,

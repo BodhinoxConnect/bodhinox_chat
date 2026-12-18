@@ -307,3 +307,26 @@ describe('Salesforce records', () => {
     for (const bad of [url(undefined), url('evil.test/x'), url('acme', 'contact'), url('acme', 'lead', 'javascript:1'), url('acme', 'account')]) expect(bad).toBeNull();
   });
 });
+
+describe('Salesforce chat-link field (v2.1-k)', () => {
+  const LINK = { Bodhinox_Chat__c: 'https://app.test/inbox/open?phone=919876543210' };
+  it('patches a contact, and a 204 is success', async () => {
+    answer(204, '');
+    await sf.updateRecord(SESSION, 'contact', id('003', 1), LINK);
+    expect(call().init.method).toBe('PATCH');
+    expect(call().url).toBe(`${API}/sobjects/Contact/${id('003', 1)}`);
+    expect(call().json()).toEqual(LINK);
+  });
+  it('a converted lead patches its contact', async () => {
+    answer(200, { IsConverted: true, ConvertedContactId: id('003', 5) }); answer(204, '');
+    await sf.updateRecord(SESSION, 'lead', id('00Q', 1), LINK);
+    expect(call(1).init.method).toBe('PATCH');
+    expect(call(1).url).toBe(`${API}/sobjects/Contact/${id('003', 5)}`);
+  });
+  it('refuses a bad field name before any call, and maps a refusal', async () => {
+    await expect(sf.updateRecord(SESSION, 'contact', id('003', 1), { 'bad name': 'x' })).rejects.toMatchObject({ kind: 'rejected', code: 'bad_field' });
+    expect(h.safeFetch).not.toHaveBeenCalled();
+    refuse(400, 'INVALID_FIELD');
+    await expect(sf.updateRecord(SESSION, 'contact', id('003', 1), LINK)).rejects.toMatchObject({ kind: 'rejected' });
+  });
+});

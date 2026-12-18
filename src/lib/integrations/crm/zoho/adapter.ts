@@ -4,7 +4,7 @@ import { cleanEmail } from '../field-map';
 import { phoneMatch } from '../phone-match';
 import type { CrmField } from '../providers';
 import { CrmError, type CrmAdapter, type CrmRecord, type CrmSession } from '../types';
-import { host, isId, isObject, moduleOf, rowsOf, zohoAuthorizeUrl, zohoCall, zohoExchange, zohoInsert, zohoRefresh, type ZohoObject } from './api';
+import { host, isId, isObject, moduleOf, rowsOf, zohoAuthorizeUrl, zohoCall, zohoExchange, zohoInsert, zohoRefresh, zohoUpdate, type ZohoObject } from './api';
 import { dataCentreFromAccountsServer, requireZohoConfig, ZOHO_DATA_CENTRES, zohoStatus } from './config';
 
 /**
@@ -240,6 +240,11 @@ export const zohoAdapter: CrmAdapter = {
       ...(text ? { Description: text } : {}),
       ...(object === 'leads' ? { What_Id: { id }, $se_module: 'Leads' } : { Who_Id: { id } }),
     }) };
+  },
+
+  // v2.1-k. Needs ZOHO_UPDATE_SCOPES: a connection made before them gets not_allowed and must reconnect.
+  async updateRecord(session, object, id, values) {
+    await zohoUpdate(session, recordPath(object, id), values);
   },
 
   recordUrl(connection, object, id) {

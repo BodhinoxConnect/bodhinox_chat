@@ -2,7 +2,7 @@
 // A CrmError here holds our own fixed words; Zoho's text, an address, a token or a person's details never leave this file.
 import { crmFetch, parseObject } from '../http';
 import { CrmError, type CrmGrant, type CrmSession } from '../types';
-import { dataCentre, requireZohoConfig, zohoHostAllowed, ZOHO_API_VERSION, ZOHO_DATA_CENTRES, ZOHO_SCOPES, type ZohoDataCentre } from './config';
+import { dataCentre, requireZohoConfig, zohoHostAllowed, ZOHO_API_VERSION, ZOHO_DATA_CENTRES, ZOHO_SCOPES, ZOHO_UPDATE_SCOPES, type ZohoDataCentre } from './config';
 
 export const host = { hostAllowed: zohoHostAllowed };
 /** Lead and contact lists carry more than we ask for, and the field list is larger still. */
@@ -28,7 +28,7 @@ export const moduleOf = (object: string): (typeof MODULES)[ZohoObject] | null =>
 export function zohoAuthorizeUrl(input: { state: string; redirectUri: string }): string {
   const url = new URL(`${ZOHO_DATA_CENTRES[0].accounts}/oauth/v2/auth`);
   for (const [key, value] of Object.entries({
-    client_id: requireZohoConfig().clientId, response_type: 'code', redirect_uri: input.redirectUri, scope: ZOHO_SCOPES.join(','),
+    client_id: requireZohoConfig().clientId, response_type: 'code', redirect_uri: input.redirectUri, scope: [...ZOHO_SCOPES, ...ZOHO_UPDATE_SCOPES].join(','),
     access_type: 'offline', prompt: 'consent', state: input.state,
   })) url.searchParams.set(key, value);
   return url.toString();
@@ -117,7 +117,7 @@ export interface ZohoAnswer { status: number; json: Json | null }
  * One API call. Throws CrmError for everything but a readable 2xx, a 204 (json is null) and the statuses in `pass`.
  * A 5xx and a 408 say nothing about whether a write happened.
  */
-export async function zohoCall(session: Pick<CrmSession, 'credentials'>, method: 'GET' | 'POST', path: string, body?: unknown,
+export async function zohoCall(session: Pick<CrmSession, 'credentials'>, method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown,
   pass: readonly number[] = []): Promise<ZohoAnswer> {
   const { access_token: accessToken, dc } = session.credentials;
   const answer = await crmFetch(host, `${dataCentre(dc).api}/crm/${ZOHO_API_VERSION}${path}`, {
@@ -164,6 +164,22 @@ export async function zohoInsert(session: CrmSession, path: string, record: Json
     throw refusal(0, code) ?? new CrmError('rejected', Object.hasOwn(REFUSED_VALUES, code) ? REFUSED_VALUES[code] : 'rejected');
   }
   // A 4xx for the whole call: nothing was added.
+  if (status >= 400) throw new CrmError('rejected', 'rejected');
+  throw new CrmError('unavailable', 'bad_answer');
+}
+
+/**
+ * v2.1-k. Changes one record, read like zohoInsert: only 'success' passes, only 'error' is a refusal, and anything else is unclear.
+ * trigger [] (no workflow, approval or blueprint runs on our change) is from Zoho's guide and unconfirmed on a live account.
+ */
+export async function zohoUpdate(session: CrmSession, path: string, record: Json): Promise<void> {
+  const { status, json } = await zohoCall(session, 'PUT', path, { data: [record], trigger: [] }, [400, 404, 409, 413, 422]);
+  const result: unknown = Array.isArray(json?.data) ? json.data[0] : null;
+  if (isObject(result) && result.status === 'success') return;
+  if (isObject(result) && result.status === 'error' && result.code !== 'INTERNAL_ERROR') {
+    const code = typeof result.code === 'string' ? result.code : '';
+    throw refusal(0, code) ?? new CrmError('rejected', Object.hasOwn(REFUSED_VALUES, code) ? REFUSED_VALUES[code] : 'rejected');
+  }
   if (status >= 400) throw new CrmError('rejected', 'rejected');
   throw new CrmError('unavailable', 'bad_answer');
 }

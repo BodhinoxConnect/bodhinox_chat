@@ -5,7 +5,7 @@ vi.mock('@/lib/webhooks/safe-fetch', async (original) => ({ ...(await original<t
 
 import { definitelyNotSent, type CrmError } from '../types';
 import { zohoAdapter as zoho } from './adapter';
-import { ZOHO_SCOPES } from './config';
+import { ZOHO_SCOPES, ZOHO_UPDATE_SCOPES } from './config';
 
 const SESSION = {
   connectionId: 'c', credentials: { access_token: 'tok-ACCESS', refresh_token: 'tok-REFRESH', dc: 'in', org_id: '60001', org_name: 'Shop' },
@@ -43,10 +43,13 @@ describe('Zoho sign-in', () => {
     const url = new URL(zoho.authorizeUrl!({ state: 'st', codeChallenge: 'c', redirectUri: zoho.redirectUri!(), options: {} }));
     expect(`${url.origin}${url.pathname}`).toBe('https://accounts.zoho.com/oauth/v2/auth');
     expect(Object.fromEntries(url.searchParams)).toEqual({
-      client_id: 'cid', response_type: 'code', redirect_uri: 'https://app.test/api/integrations/crm/zoho/callback', scope: ZOHO_SCOPES.join(','),
+      client_id: 'cid', response_type: 'code', redirect_uri: 'https://app.test/api/integrations/crm/zoho/callback', scope: [...ZOHO_SCOPES, ...ZOHO_UPDATE_SCOPES].join(','),
       access_type: 'offline', prompt: 'consent', state: 'st',
     });
+    // v2.1-k: change access for leads and contacts only, asked for at sign-in; never delete or all.
     expect(ZOHO_SCOPES.join()).not.toMatch(/UPDATE|DELETE|ALL/);
+    expect(url.searchParams.get('scope')).not.toMatch(/DELETE|ALL/);
+    expect([...ZOHO_UPDATE_SCOPES]).toEqual(['ZohoCRM.modules.leads.UPDATE', 'ZohoCRM.modules.contacts.UPDATE']);
   });
 
   it('exchanges the code in the body, at the right data centre', async () => {
@@ -337,5 +340,36 @@ describe('other Zoho calls', () => {
     expect(lines).toEqual([]);
     const text = errors.map((e) => `${e.message} ${JSON.stringify(e)}`).join();
     expect(text).not.toMatch(/Secretname|9876543210|secret\.example|tok-|SECRET|https?:|private/);
+  });
+});
+
+describe('Zoho chat-link field (v2.1-k)', () => {
+  const LINK = { Bodhinox_Chat: 'https://app.test/inbox/open?phone=919876543210' };
+  it('puts the one field on the record without running its workflows', async () => {
+    answer(200, { data: [{ code: 'SUCCESS', status: 'success', details: { id: '9' } }] });
+    await zoho.updateRecord(SESSION, 'leads', '9', LINK);
+    expect(call().init.method).toBe('PUT');
+    expect(call().url.href).toBe(`${CRM}/Leads/9`);
+    expect(call().json()).toEqual({ data: [LINK], trigger: [] });
+  });
+  it('maps refusals like a create, and anything else is unclear', async () => {
+    answer(200, refusedWith('INVALID_DATA'));
+    await expect(zoho.updateRecord(SESSION, 'contacts', '9', LINK)).rejects.toMatchObject({ kind: 'rejected', code: 'invalid_value' });
+    answer(200, refusedWith('INTERNAL_ERROR'));
+    const unclear = await zoho.updateRecord(SESSION, 'contacts', '9', LINK).catch((e: CrmError) => e);
+    expect(unclear).toMatchObject({ kind: 'unavailable', code: 'bad_answer' });
+    expect(definitelyNotSent(unclear as CrmError)).toBe(false);
+    await expect(zoho.updateRecord(SESSION, 'deals', '9', LINK)).rejects.toMatchObject({ code: 'bad_record' });
+  });
+  it('a connection made before the change access is told not_allowed, not signed out', async () => {
+    answer(401, { code: 'OAUTH_SCOPE_MISMATCH' });
+    await expect(zoho.updateRecord(SESSION, 'leads', '9', LINK)).rejects.toMatchObject({ kind: 'rejected', code: 'not_allowed' });
+  });
+  it('a token answer without the change access is still accepted, at sign-in and on renewal', async () => {
+    answer(200, { ...TOKEN, scope: ZOHO_SCOPES.join(' ') }); answer(200, ORG);
+    const grant = await zoho.exchangeCode!({ code: 'code1', verifier: 'v', redirectUri: 'https://app.test/cb', params: new URLSearchParams({ 'accounts-server': 'https://accounts.zoho.in' }) });
+    expect(grant.scopes).toEqual([...ZOHO_SCOPES]);
+    answer(200, { access_token: 'new', expires_in: 3600, api_domain: 'https://www.zohoapis.in', scope: ZOHO_SCOPES.join(' ') });
+    expect(await zoho.refresh!(SESSION.credentials)).toMatchObject({ credentials: { access_token: 'new' } });
   });
 });

@@ -91,5 +91,7 @@ export interface CrmAdapter {
   addNote(session: CrmSession, object: string, id: string, note: { text: string; at: Date }): Promise<{ id: string }>;
   /** v2.1-j. */
   logCall(session: CrmSession, object: string, id: string, call: CrmCall): Promise<{ id: string }>;
+  /** v2.1-k. Writes these fields on a linked record (the chat link). */
+  updateRecord(session: CrmSession, object: string, id: string, values: Record<string, string>): Promise<void>;
   recordUrl(connection: { externalAccountId: string; externalLabel?: string; apiBase?: string | null }, object: string, id: string): string | null;
 }

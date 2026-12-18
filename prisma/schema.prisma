@@ -6058,6 +6058,7 @@ model automation_health_runs {
 }
 
 /// v2.1-d: one connected CRM per workspace and provider. The app role cannot read credentials_enc, token_expires_at or api_base.
+/// v2.1-k: 20270227300000 lets the app role (admins, by policy) update chat_link_field.
 model crm_connections {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))

@@ -1493,7 +1493,8 @@
       "started": "Conversa com {name} iniciada",
       "cancel": "Cancelar",
       "start": "Iniciar conversa",
-      "whatsappUser": "Usuário do WhatsApp"
+      "whatsappUser": "Usuário do WhatsApp",
+      "noChatYet": "Ainda não há chat com este número."
     },
     "whatsappPay": {
       "title": "WhatsApp Pay",
@@ -26475,7 +26476,10 @@
       "save": "Salvar",
       "saved": "Campos salvos.",
       "noCustom": "Este espaço de trabalho ainda não tem campos personalizados.",
-      "missing": "Campo não está mais disponível"
+      "missing": "Campo não está mais disponível",
+      "chatLink": "Campo do link do chat",
+      "chatLinkNone": "Nenhum",
+      "chatLinkHint": "Grava um link que abre o chat desta pessoa no Bodhinox. Altera o registro no {provider}."
     },
     "log": {
       "title": "Enviado ao {provider}",
@@ -26528,6 +26532,7 @@
       "api_disabled": "Esta edição do CRM não tem acesso por API",
       "validation_rule": "Uma regra de validação do CRM recusou",
       "field_not_found": "O CRM não tem um dos campos escolhidos ou o oculta. Confira Escolher campos",
+      "link_written": "Link do chat gravado",
       "other": "Motivo desconhecido"
     },
     "alert": {
@@ -26573,5 +26578,10 @@
       "saved": "Campos salvos.",
       "choiceNote": "Campos de escolha mostram o valor salvo no {provider}, que pode ser diferente do texto exibido lá."
     }
+  },
+  "InboxOpen": {
+    "opening": "Abrindo o chat…",
+    "failed": "Não foi possível abrir este chat.",
+    "goToInbox": "Ir para a caixa de entrada"
   }
 }

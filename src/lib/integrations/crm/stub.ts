@@ -12,7 +12,7 @@ export function stubAdapter(provider: CrmProvider): CrmAdapter {
     stateSecret: () => { throw new CrmError('rejected', 'not_available'); },
     hostAllowed: () => false,
     coreFields: { first_name: '', last_name: '', phone: '', email: '', company: '', city: '' },
-    listFields: refuse, findByPhone: refuse, findByEmail: refuse, createRecord: refuse, getRecord: refuse, addNote: refuse, logCall: refuse,
+    listFields: refuse, findByPhone: refuse, findByEmail: refuse, createRecord: refuse, getRecord: refuse, addNote: refuse, logCall: refuse, updateRecord: refuse,
     recordUrl: () => null,
   };
 }

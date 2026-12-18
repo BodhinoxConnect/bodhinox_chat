@@ -1493,7 +1493,8 @@
       "started": "{name}님과의 대화를 시작했습니다",
       "cancel": "취소",
       "start": "대화 시작",
-      "whatsappUser": "WhatsApp 사용자"
+      "whatsappUser": "WhatsApp 사용자",
+      "noChatYet": "이 번호와의 채팅이 아직 없습니다."
     },
     "whatsappPay": {
       "title": "WhatsApp Pay",
@@ -26475,7 +26476,10 @@
       "save": "저장",
       "saved": "필드를 저장했습니다.",
       "noCustom": "이 워크스페이스에는 아직 맞춤 필드가 없습니다.",
-      "missing": "더 이상 사용할 수 없는 필드"
+      "missing": "더 이상 사용할 수 없는 필드",
+      "chatLink": "채팅 링크 필드",
+      "chatLinkNone": "없음",
+      "chatLinkHint": "Bodhinox에서 이 사람의 채팅을 여는 링크를 기록합니다. {provider}의 레코드가 변경됩니다."
     },
     "log": {
       "title": "{provider}(으)로 보낸 항목",
@@ -26528,6 +26532,7 @@
       "api_disabled": "이 CRM 에디션에는 API 액세스가 없음",
       "validation_rule": "CRM의 유효성 검사 규칙에서 거부함",
       "field_not_found": "선택한 필드 중 하나가 CRM에 없거나 숨겨져 있음. 필드 선택을 확인하세요",
+      "link_written": "채팅 링크 기록됨",
       "other": "알 수 없는 이유"
     },
     "alert": {
@@ -26573,5 +26578,10 @@
       "saved": "필드를 저장했습니다.",
       "choiceNote": "선택 필드는 {provider}에 저장된 값을 표시하며, 그곳에서 보이는 텍스트와 다를 수 있습니다."
     }
+  },
+  "InboxOpen": {
+    "opening": "채팅을 여는 중…",
+    "failed": "이 채팅을 열 수 없습니다.",
+    "goToInbox": "받은편지함으로 이동"
   }
 }
