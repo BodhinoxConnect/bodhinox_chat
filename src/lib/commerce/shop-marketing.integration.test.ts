@@ -638,7 +638,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('store phase 8 batch 6: shop
     // A stored link that is not plain http(s) (written around the checks) is never shown; the table caps the list too.
     await db.query(`UPDATE shop_link_page SET links=$2::jsonb WHERE account_id=$1`, [account, JSON.stringify([{ label: 'Bad', url: 'javascript:alert(1)' }, { label: 'Good', url: 'https://example.com/x' }])]);
     expect((await loadPublicLinkPage(handle))!.links).toEqual([{ label: 'Good', url: 'https://example.com/x' }]);
-    await expect(db.query(`UPDATE shop_link_page SET links=$2::jsonb WHERE account_id=$1`, [account, JSON.stringify(Array.from({ length: 13 }, () => ({ label: 'x', url: 'https://example.com' })))])).rejects.toThrow();
+    // v2.4-e1 widened the database cap to 100 links (the app still holds a workspace without link_page_plus to 12).
+    await expect(db.query(`UPDATE shop_link_page SET links=$2::jsonb WHERE account_id=$1`, [account, JSON.stringify(Array.from({ length: 101 }, () => ({ label: 'x', url: 'https://example.com' })))])).rejects.toThrow(/shop_link_page_links_check/);
     // Another workspace's page is its own.
     expect(await getLinkPage(otherAdmin)).toMatchObject({ enabled: false, links: [] });
     // Locked shops and a page that is off show nothing.

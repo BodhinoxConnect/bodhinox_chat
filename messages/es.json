@@ -13438,7 +13438,15 @@
           "featured": "Productos destacados (hasta {max})",
           "noProducts": "Aún no hay productos publicados.",
           "save": "Guardar",
-          "saved": "Página de enlaces guardada"
+          "saved": "Página de enlaces guardada",
+          "linksMax": "Hasta {max} enlaces.",
+          "signupHeading": "Formulario de registro",
+          "signupEnable": "Mostrar un formulario de registro en la página de enlaces",
+          "signupPlanHint": "Tu plan no incluye los extras de la página de enlaces (más enlaces y el formulario de registro).",
+          "signupTitle": "Título del formulario (opcional)",
+          "signupAskPhone": "Pedir un número de teléfono",
+          "signupCount": "{count, plural, =0 {Ningún registro} one {# registro} other {# registros}} en los últimos 30 días.",
+          "signupNote": "Los registros se guardan solo en esta lista; no se convierten en contactos. Añade un contacto a mano si quieres escribir a alguien."
         },
         "cartSeries": {
           "title": "Serie de carrito abandonado",
@@ -24130,7 +24138,19 @@
     "linkPage": {
       "title": "Enlaces",
       "visitShop": "Visitar la tienda",
-      "featured": "Destacados"
+      "featured": "Destacados",
+      "signup": {
+        "heading": "Mantente en contacto",
+        "email": "Correo electrónico",
+        "name": "Nombre (opcional)",
+        "phone": "Teléfono (opcional)",
+        "consent": "Envíame novedades y ofertas de {shop} por correo",
+        "submit": "Registrarme",
+        "thanks": "Gracias por registrarte.",
+        "tooMany": "Demasiados intentos. Inténtalo más tarde.",
+        "invalid": "Revisa los datos e inténtalo de nuevo.",
+        "consentRequired": "Marca la casilla para aceptar los correos."
+      }
     },
     "unsubscribe": {
       "title": "Darse de baja de los correos",

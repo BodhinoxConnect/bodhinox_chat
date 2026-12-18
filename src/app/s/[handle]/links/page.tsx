@@ -3,6 +3,7 @@ import Link from '@/components/shop-public/shop-nav';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { ProductCard, ProductGrid } from '@/components/shop-public/product-card';
+import { LinkSignupForm } from '@/components/shop-public/link-signup-form';
 import { loadPublicLinkPage } from '@/lib/commerce/link-page';
 
 export const dynamic = 'force-dynamic';
@@ -46,6 +47,8 @@ export default async function ShopLinksPage({ params }: Props) {
           </Link>
         </li>
       </ul>
+      {/* v2.4-e1: only while LINK_PAGE_V2_ENABLED is on, the plan has link_page_plus and the block is switched on. */}
+      {page.signup && <LinkSignupForm handle={handle} shopName={shop.name} title={page.signup.title} askPhone={page.signup.askPhone} />}
       {page.products.length > 0 && (
         <section className="w-full text-left" aria-labelledby="featured-heading">
           <h2 id="featured-heading" className="mb-3 text-lg font-semibold" style={{ fontFamily: 'var(--shop-font-heading)' }}>{t('featured')}</h2>

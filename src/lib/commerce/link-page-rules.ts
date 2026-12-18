@@ -62,8 +62,8 @@ function parseSignupSettings(value: unknown): LinkPageSignupInput {
   let title: string | null = null;
   if (s.title !== null && s.title !== undefined && s.title !== '') {
     if (typeof s.title !== 'string') throw new StoreError('invalid', { field: 'signup.title' });
-    title = s.title.trim();
-    if (!title || title.length > LINK_PAGE_LIMITS.signupTitle || CONTROL.test(title)) throw new StoreError('invalid', { field: 'signup.title' });
+    title = s.title.trim() || null;
+    if (title && (title.length > LINK_PAGE_LIMITS.signupTitle || CONTROL.test(title))) throw new StoreError('invalid', { field: 'signup.title' });
   }
   return { enabled: s.enabled, title, askPhone: s.ask_phone };
 }

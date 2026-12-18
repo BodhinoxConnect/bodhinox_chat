@@ -13438,7 +13438,15 @@
           "featured": "Featured products (up to {max})",
           "noProducts": "No published products yet.",
           "save": "Save",
-          "saved": "Link page saved"
+          "saved": "Link page saved",
+          "linksMax": "Up to {max} links.",
+          "signupHeading": "Sign-up form",
+          "signupEnable": "Show a sign-up form on the link page",
+          "signupPlanHint": "Your plan does not include the link page extras (more links and the sign-up form).",
+          "signupTitle": "Form heading (optional)",
+          "signupAskPhone": "Ask for a phone number",
+          "signupCount": "{count, plural, =0 {No sign-ups} one {# sign-up} other {# sign-ups}} in the last 30 days.",
+          "signupNote": "Sign-ups are kept in this list only; they do not become contacts. Add a contact by hand if you want to reach someone."
         },
         "cartSeries": {
           "title": "Abandoned cart series",
@@ -24130,7 +24138,19 @@
     "linkPage": {
       "title": "Links",
       "visitShop": "Visit the shop",
-      "featured": "Featured"
+      "featured": "Featured",
+      "signup": {
+        "heading": "Stay in touch",
+        "email": "Email",
+        "name": "Name (optional)",
+        "phone": "Phone (optional)",
+        "consent": "Email me news and offers from {shop}",
+        "submit": "Sign up",
+        "thanks": "Thank you for signing up.",
+        "tooMany": "Too many attempts. Please try again later.",
+        "invalid": "Please check the details and try again.",
+        "consentRequired": "Please tick the box to agree to emails."
+      }
     },
     "unsubscribe": {
       "title": "Unsubscribe from emails",
