@@ -62,8 +62,8 @@ async function visitor(accountId: string, widgetId: string) {
   return visitorTokenHash((await openSession({ accountId, widgetId, tokenHash: null, page, referrerHost: null })).visitorToken!);
 }
 /** The visitor writes; returns the queued inbound.actions payload (what the worker would run). */
-async function write(accountId: string, widgetId: string, tokenHash: string, text: string): Promise<MessageActionsPayload> {
-  const { messageId } = await ingestWebchatMessage({ accountId, widgetId, tokenHash, clientMessageId: randomUUID(), text });
+async function write(accountId: string, widgetId: string, tokenHash: string, text: string, clientMessageId = randomUUID()): Promise<MessageActionsPayload> {
+  const { messageId } = await ingestWebchatMessage({ accountId, widgetId, tokenHash, clientMessageId, text });
   const [row] = (await owner.query("SELECT payload FROM jobs WHERE tenant_id=$1 AND type='inbound.actions' AND dedupe_key=$2",
     [accountId, `inbound:${messageId}`])).rows;
   return row.payload as MessageActionsPayload;
@@ -72,8 +72,10 @@ const burstJobs = async (accountId: string) => (await owner.query(
   'SELECT payload FROM jobs WHERE tenant_id=$1 AND type=$2 ORDER BY created_at', [accountId, AI_AUTO_REPLY_BURST_JOB])).rows.map((r) => r.payload as Record<string, unknown>);
 const aiMessages = async (conversationId: string) => (await owner.query(
   "SELECT content_text, message_id FROM messages WHERE conversation_id=$1 AND sender_type='bot' AND ai_generated ORDER BY created_at", [conversationId])).rows;
-const holds = async (accountId: string, mid: string) => (await owner.query(
-  "SELECT metric, state FROM usage_events WHERE account_id=$1 AND source_key=$2 AND metric='ai_credit_quarters'", [accountId, `inbound:${mid}`])).rows;
+/** The AI credit hold of one website chat message: keyed by its conversation and message id (inboundAiSourceKey). */
+const holds = async (accountId: string, p: Pick<MessageActionsPayload, 'conversationId' | 'metaMessageId'>) => (await owner.query(
+  "SELECT metric, state FROM usage_events WHERE account_id=$1 AND source_key=$2 AND metric='ai_credit_quarters'",
+  [accountId, `inbound:webchat:${p.conversationId}:${p.metaMessageId}`])).rows;
 const events = async (conversationId: string) => (await owner.query(
   'SELECT outcome, reason FROM ai_reply_events WHERE conversation_id=$1 ORDER BY created_at', [conversationId])).rows;
 /** Runs the visitor message through the pipeline and the burst job it queued. */
@@ -126,7 +128,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('website chat AI auto-reply 
     const replies = await aiMessages(payload.conversationId);
     expect(replies).toHaveLength(1);
     expect(replies[0].message_id).toBe(`ai:${payload.metaMessageId}`);
-    expect(await holds(accountA, payload.metaMessageId)).toEqual([{ metric: 'ai_credit_quarters', state: 'settled' }]);
+    expect(await holds(accountA, payload)).toEqual([{ metric: 'ai_credit_quarters', state: 'settled' }]);
 
     const chats = fakeCalls().filter((c) => c.kind === 'chat');
     expect(chats).toHaveLength(1);
@@ -232,5 +234,20 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('website chat AI auto-reply 
     expect(prompt).not.toContain('1,234');
     expect(prompt).not.toContain('SECRET-CONSULT');
     expect(prompt).not.toContain('bookings:');
+  });
+
+  it('a message id the browser reuses in another conversation is metered again: never a free replay of the first', async () => {
+    const reused = randomUUID();
+    const first = await write(accountC, widgetC, await visitor(accountC, widgetC), 'Do you ship abroad?', reused);
+    await run(accountC, first);
+    // Later (data retention has removed the first message's done jobs), a new visitor sends the same client id.
+    await owner.query('DELETE FROM jobs WHERE tenant_id=$1', [accountC]);
+    const second = await write(accountC, widgetC, await visitor(accountC, widgetC), 'Do you ship abroad?', reused);
+    expect(second.conversationId).not.toBe(first.conversationId);
+    expect(second.metaMessageId).toBe(first.metaMessageId);
+    await run(accountC, second);
+    expect(fakeCalls().filter((c) => c.kind === 'chat')).toHaveLength(2);
+    expect(await holds(accountC, first)).toEqual([{ metric: 'ai_credit_quarters', state: 'settled' }]);
+    expect(await holds(accountC, second)).toEqual([{ metric: 'ai_credit_quarters', state: 'settled' }]);
   });
 });

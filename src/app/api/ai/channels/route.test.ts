@@ -114,6 +114,15 @@ describe('/api/ai/agents/:id/accounts', () => {
 })
 
 describe('/api/ai/channels website chat switch (v1.5-i)', () => {
+  beforeEach(() => { vi.stubEnv('WEBCHAT_ENABLED', 'true'); vi.stubEnv('WEBCHAT_AI_ENABLED', 'true') })
+  afterEach(() => vi.unstubAllEnvs())
+  it.each([[true], [false]])('with WEBCHAT_AI_ENABLED off, { webchat_ai: %s } answers 400 invalid_input as before, with no write', async (on) => {
+    vi.stubEnv('WEBCHAT_AI_ENABLED', '')
+    const res = await PATCH(req({ webchat_ai: on }))
+    expect(res.status).toBe(400)
+    expect((await res.json()).code).toBe('invalid_input')
+    expect(h.setWebchatAi).not.toHaveBeenCalled()
+  })
   it('turns it on or off as an admin, rate limited, with a fixed body', async () => {
     expect((await PATCH(req({ webchat_ai: true }))).status).toBe(200)
     expect(h.requireRole).toHaveBeenCalledWith('admin')

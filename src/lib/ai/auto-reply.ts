@@ -99,6 +99,16 @@ interface DispatchArgs {
     messaged: boolean) => void
 }
 
+/**
+ * The AI meter's key for an inbound message (one meter per stored message). A WhatsApp or Instagram id is the
+ * platform's; a website chat's is the browser's own choice (wc_<client id>), unique only within its conversation
+ * (idx_messages_conversation_message_id), so its key also carries the server's conversation id: an id reused in
+ * another conversation meters afresh instead of replaying the first one's usage.
+ */
+export function inboundAiSourceKey(inboundMessageId: string, webchatConversationId: string | null): string {
+  return webchatConversationId ? `inbound:webchat:${webchatConversationId}:${inboundMessageId}` : `inbound:${inboundMessageId}`
+}
+
 /** The delayed AI reply to the newest message of a burst. */
 export const AI_AUTO_REPLY_BURST_JOB = 'ai.auto_reply_burst'
 /** How long the agent waits for more messages before it answers. */
@@ -517,7 +527,7 @@ export async function dispatchInboundToAiReply(
     // the output cap; it settles to the actual usage.
     let reservation: AiReservation
     try {
-      reservation = await reserveAi(accountId, inboundMessageId ? `inbound:${inboundMessageId}` : newRequestKey(),
+      reservation = await reserveAi(accountId, inboundMessageId ? inboundAiSourceKey(inboundMessageId, webchat ? conversationId : null) : newRequestKey(),
         { site: 'auto_reply', tokens: chatTokenEstimate(config.systemPrompt ?? '', messages), workspaceCap: true, keySource: config.keySource }, getWorkerPrisma())
     } catch (error) {
       if (!(error instanceof PlanLimitError)) throw error

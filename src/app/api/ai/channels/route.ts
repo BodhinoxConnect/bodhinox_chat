@@ -5,7 +5,8 @@
 //   { ai_active: boolean }                                   the master switch
 //   { channel, account_id, agent_id: uuid | null }           this agent alone answers the account, or nobody
 //   { webchat_ai: boolean }                                  v1.5-i: the website chat AI switch (on needs WEBCHAT_AI_ENABLED
-//                                                            and the plan's website chat, else 400; audited 'ai.webchat_toggled')
+//                                                            and the plan's website chat, else 400; audited 'ai.webchat_toggled').
+//                                                            With WEBCHAT_AI_ENABLED off it is an unknown body: 400 invalid_input.
 //   200 { view }; 400 invalid; 404 another workspace's agent or account; 409 not set up or disconnected.
 // Session and CSRF for mutations are enforced by the proxy.
 
@@ -16,6 +17,7 @@ import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit
 import { AgentError, isAgentId } from '@/lib/ai/agents'
 import { getAiChannels, parseTarget, setAccountAgent, setAiActive, setWebchatAi } from '@/lib/ai/agent-accounts'
 import { agentErrorResponse, NO_STORE } from '@/lib/ai/agents-http'
+import { webchatAiEnabled } from '@/lib/webchat/config'
 
 export async function GET() {
   try {
@@ -38,7 +40,7 @@ export async function PATCH(request: Request) {
       if (typeof body.ai_active !== 'boolean') throw new AgentError('invalid_input')
       return NextResponse.json({ view: await setAiActive(tenantOf(ctx), body.ai_active) }, { headers: NO_STORE })
     }
-    if (keys === 'webchat_ai') {
+    if (keys === 'webchat_ai' && webchatAiEnabled()) {
       if (typeof body.webchat_ai !== 'boolean') throw new AgentError('invalid_input')
       return NextResponse.json({ view: await setWebchatAi(tenantOf(ctx), body.webchat_ai) }, { headers: NO_STORE })
     }

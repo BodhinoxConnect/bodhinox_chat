@@ -41,6 +41,17 @@ describe('resolveLinkProvider', () => {
     expect(await resolveLinkProvider(ACCOUNT)).toBe('payu');
   });
 
+  it('a link in another currency never goes to PayU: Razorpay when connected, else none', async () => {
+    process.env.PAYU_ENABLED = 'true';
+    h.rows = [{ provider: 'payu', is_default: true }, { provider: 'razorpay', is_default: false }];
+    expect(await resolveLinkProvider(ACCOUNT, 'INR')).toBe('payu');
+    expect(await resolveLinkProvider(ACCOUNT, 'USD')).toBe('razorpay');
+    h.rows = [{ provider: 'payu', is_default: true }];
+    expect(await resolveLinkProvider(ACCOUNT, 'USD')).toBeNull();
+    h.rows = [];
+    await expect(resolveLinkProvider(ACCOUNT, 'USD')).rejects.toMatchObject({ reason: 'not_connected' });
+  });
+
   it('nothing connected (or only PayU while off) gives not_connected', async () => {
     await expect(resolveLinkProvider(ACCOUNT)).rejects.toMatchObject({ reason: 'not_connected' });
     h.rows = [{ provider: 'payu', is_default: true }];

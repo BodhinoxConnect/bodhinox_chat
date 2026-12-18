@@ -126,6 +126,14 @@ describe('the website chat auto-reply (v1.5-i)', () => {
     expect(reasons()).toEqual(['replied:answered'])
   })
 
+  it('meters the visitor message under its own conversation: a browser-chosen id reused elsewhere is a new meter', async () => {
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.reserveAi).toHaveBeenCalledWith('acct-1', 'inbound:webchat:conv-1:wc_in-1', expect.anything(), expect.anything())
+    h.reserveAi.mockClear()
+    await dispatchInboundToAiReply({ ...ARGS, conversationId: 'conv-2' })
+    expect(h.reserveAi).toHaveBeenCalledWith('acct-1', 'inbound:webchat:conv-2:wc_in-1', expect.anything(), expect.anything())
+  })
+
   it('makes no model call with any of the three switches off', async () => {
     vi.stubEnv('WEBCHAT_AI_ENABLED', '')
     await dispatchInboundToAiReply(ARGS)

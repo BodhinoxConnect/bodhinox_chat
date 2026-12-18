@@ -78,6 +78,7 @@ export type PaymentLinkErrorCode =
   | 'not_connected'
   | 'invalid_amount'
   | 'invalid_currency'
+  | 'currency_unsupported'
   | 'invalid_description'
   | 'invalid_expiry'
   | 'invalid_message'
@@ -105,6 +106,7 @@ const ERROR_STATUS: Record<PaymentLinkErrorCode, number> = {
   not_connected: 409,
   invalid_amount: 400,
   invalid_currency: 400,
+  currency_unsupported: 400,
   invalid_description: 400,
   invalid_expiry: 400,
   invalid_message: 400,
@@ -773,13 +775,15 @@ export async function createPaymentLinkRecord(input: CreateLinkInput): Promise<{
   validateCreateInput(input);
   if (!/^[A-Za-z0-9_-]{16,40}$/.test(input.referenceId)) throw new PaymentLinkError('reference_conflict');
   // A new link goes to the workspace's provider (the default one, else Razorpay, else PayU); a replay keeps its row's own.
-  let provider: LinkProviderName;
+  // PayU takes INR only: another currency goes to Razorpay, or is refused here, before any row is stored.
+  let provider: LinkProviderName | null;
   try {
-    provider = await resolveLinkProvider(input.accountId);
+    provider = await resolveLinkProvider(input.accountId, input.currency);
   } catch (error) {
     if (error instanceof PaymentProviderError) throw new PaymentLinkError('not_connected');
     throw error;
   }
+  if (!provider) throw new PaymentLinkError('currency_unsupported');
   let secrets = await secretsOrThrow(input.accountId, provider);
   const { row, inserted } = await claimReference(input, provider);
   if (!inserted) {

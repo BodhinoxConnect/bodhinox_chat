@@ -9778,6 +9778,7 @@
       "not_connected": "Conecte o Razorpay em Configurações → Pagamentos primeiro.",
       "invalid_amount": "Informe um valor acima de zero, sem mais casas decimais do que a moeda permite.",
       "invalid_currency": "Escolha um código de moeda válido de três letras, como INR.",
+      "currency_unsupported": "O PayU aceita pagamentos apenas em INR. Use INR ou conecte o Razorpay para outras moedas.",
       "invalid_description": "A descrição pode ter até 2048 caracteres.",
       "invalid_expiry": "Um link precisa ficar aberto por pelo menos 16 minutos e no máximo 180 dias.",
       "invalid_message": "A mensagem pode ter até 900 caracteres.",
@@ -14947,12 +14948,14 @@
       },
       "resolutions": {
         "refunded": "Marcar reembolsado",
+        "refunded_outside": "Marcar reembolsado no PayU",
         "restocked": "Repor e aceitar",
         "accepted": "Aceitar",
         "dismissed": "Descartar"
       },
       "confirm": {
         "refunded": "Marcar como resolvido pelo reembolso total?",
+        "refunded_outside": "Você reembolsou o valor total no painel do PayU? Isso registra esse reembolso aqui e encerra a exceção.",
         "restocked": "Repor os itens no estoque e creditar este pagamento ao pedido?",
         "accepted": "Aceitar este pagamento?",
         "dismissed": "Descartar esta exceção?"

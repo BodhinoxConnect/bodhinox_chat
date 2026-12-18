@@ -46,6 +46,7 @@ import { encrypt } from '@/lib/whatsapp/encryption';
 import { connectedLinkProviders, resolveLinkProvider, savePaymentProvider, savePayuProvider, setDefaultLinkProvider } from './providers';
 import { cancelPaymentLinkRecord, createPaymentLinkRecord, PAYU_EVENT_JOB, reconcilePaymentLink } from './links';
 import { handlePayuEventJob } from './payu-events';
+import { listPaymentExceptions, resolvePaymentException } from './exceptions';
 import { PayuError } from './payu';
 import { runReconcileSweep } from './reconcile-sweep';
 import { cancelAndRefund } from '@/lib/commerce/order-lifecycle';
@@ -248,17 +249,20 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('PayU payment links on Postg
     expect(h.fetch.mock.calls.every(([secrets]) => (secrets as { merchantKey: string }).merchantKey === KEY[accountA])).toBe(true);
   });
 
-  it('switched off: the webhook is 404, a queued job changes nothing, and only Razorpay is resolved or swept', async () => {
+  it('switched off: the webhook is 404, a queued job changes nothing and retries, and only Razorpay is resolved or swept', async () => {
     const order = await pricedOrder();
     const link = await payuLinkFor(order);
     const mihpayid = gatewayPays(link.reference_id);
     expect(await deliver(accountA, successFor(accountA, link.reference_id, mihpayid))).toBe(200);
     delete process.env.PAYU_ENABLED;
     expect(await deliver(accountA, successFor(accountA, link.reference_id, String(++mihpay)))).toBe(404);
-    expect(await runPayuJobs()).toBe(1);
+    const queued = await takePayuJobs();
+    expect(queued).toHaveLength(1);
+    // The job throws (so it retries) and the receipt stays unprocessed: never marked done unread.
+    await expect(runPayuJob(queued[0])).rejects.toThrow(/switched off/);
     expect(h.fetch).not.toHaveBeenCalled();
     expect(await one('SELECT status FROM payment_links WHERE id=$1', [link.id])).toEqual({ status: 'created' });
-    expect(await count("SELECT count(*) AS n FROM webhook_receipts WHERE provider='payu' AND payload->>'accountId'=$1 AND status<>'processed'", [accountA])).toBe(0);
+    expect(await count("SELECT count(*) AS n FROM webhook_receipts WHERE provider='payu' AND payload->>'accountId'=$1 AND status<>'processed'", [accountA])).toBe(1);
     expect(await connectedLinkProviders(accountA)).toEqual([]);
     await expect(resolveLinkProvider(accountA)).rejects.toMatchObject({ reason: 'not_connected' });
     // Razorpay connected alongside: it is the provider, whatever the default says.
@@ -271,7 +275,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('PayU payment links on Postg
     expect(await resolveLinkProvider(accountA)).toBe('razorpay');
     await owner.query("DELETE FROM payment_providers WHERE account_id=$1 AND provider='razorpay'", [accountA]);
     process.env.PAYU_ENABLED = 'true';
-    // On again: reconciling (as the sweep does) picks the paid link up.
+    // On again: the retried job reads the receipt and settles the paid link once; reconciling (as the sweep does) agrees.
+    await runPayuJob(queued[0]);
+    expect(await count("SELECT count(*) AS n FROM webhook_receipts WHERE provider='payu' AND payload->>'accountId'=$1 AND status<>'processed'", [accountA])).toBe(0);
+    expect(await count("SELECT count(*) AS n FROM customer_payments WHERE account_id=$1 AND payment_link_id=$2 AND settlement='settled'", [accountA, link.id])).toBe(1);
     const { reconcilePaymentLink } = await import('./links');
     expect((await reconcilePaymentLink(accountA, link.id)).link.status).toBe('paid');
   });
@@ -337,6 +344,15 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('PayU payment links on Postg
     await runPayuJobs();
     expect(await linkStatus(other.id)).toBe('expired');
     expect(await openExceptions('payment_unmatched', other.id)).toBe(1);
+
+    // A create we marked failed (no PayU link id) that PayU reports paid: surfaced as unverified, never dropped.
+    const failed = await payuLinkFor(await pricedOrder());
+    await owner.query("UPDATE payment_links SET status='failed', provider_link_id=NULL WHERE id=$1", [failed.id]);
+    expect(await deliver(accountA, successFor(accountA, failed.reference_id, String(++mihpay)))).toBe(200);
+    expect(await runPayuJobs()).toBe(1);
+    expect(await linkStatus(failed.id)).toBe('failed');
+    expect(await count("SELECT count(*) AS n FROM payment_exceptions WHERE account_id=$1 AND kind='payment_unmatched' AND subject_key=$2 AND detail='late_payment_unverified' AND status='open'",
+      [accountA, `link:${failed.id}`])).toBe(1);
   });
 
   it('a PayU cancel that does not take is an error, and a refused cancel reads the truth instead', async () => {
@@ -367,6 +383,48 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('PayU payment links on Postg
     await runPayuJobs();
     expect(await count('SELECT count(*) AS n FROM customer_payments WHERE account_id=$1 AND payment_link_id=$2', [accountA, moved.id])).toBe(0);
     expect(await openExceptions('merchant_changed', moved.id)).toBe(1);
+  });
+
+  it('a non-INR link is refused before any row is stored when only PayU is connected', async () => {
+    const before = await count('SELECT count(*) AS n FROM payment_links WHERE account_id=$1', [accountA]);
+    await expect(createPaymentLinkRecord({
+      accountId: accountA, actor: { kind: 'bot' }, amountMinor: 10000, currency: 'USD', referenceId: `co_${randomUUID().replace(/-/g, '')}`,
+      expireBy: new Date(Date.now() + 20 * 60_000),
+    })).rejects.toMatchObject({ code: 'currency_unsupported', status: 400 });
+    expect(h.create).not.toHaveBeenCalled();
+    expect(await count('SELECT count(*) AS n FROM payment_links WHERE account_id=$1', [accountA])).toBe(before);
+  });
+
+  it('a held PayU payment closes once an admin records the PayU dashboard refund: audited, and the order leaves payment review', async () => {
+    const order = await pricedOrder();
+    const link = await payuLinkFor(order);
+    gatewayPays(link.reference_id, 12000);
+    expect(await deliver(accountA, successFor(accountA, link.reference_id, String(mihpay), '120.00'))).toBe(200);
+    await runPayuJobs();
+    const exc = await one("SELECT id::text AS id, payment_id::text AS payment_id FROM payment_exceptions WHERE account_id=$1 AND kind='amount_mismatch' AND payment_link_id=$2",
+      [accountA, link.id]);
+    expect(exc.payment_id).toBeTruthy();
+    await owner.query("UPDATE orders SET status='payment_review' WHERE id=$1", [order]);
+    const views = await withTenant(asAdminA, (tx) => listPaymentExceptions(tx, accountA, { status: 'open', orderId: order }));
+    expect(views.map((v) => v.allowed_resolutions)).toEqual([['refunded_outside']]);
+    // Razorpay's in-app refund can never happen for PayU, and only an admin may record one.
+    await expect(resolvePaymentException(asAdminA, exc.id, 'refunded')).rejects.toMatchObject({ code: 'invalid_resolution' });
+    await expect(resolvePaymentException({ ...asAdminA, role: 'agent' }, exc.id, 'refunded_outside')).rejects.toThrow();
+    // Another workspace's admin cannot reach it.
+    await expect(resolvePaymentException(asAdminB, exc.id, 'refunded_outside')).rejects.toMatchObject({ code: 'not_found' });
+
+    await resolvePaymentException(asAdminA, exc.id, 'refunded_outside');
+    expect(await one('SELECT status,resolution,resolved_by::text AS by FROM payment_exceptions WHERE id=$1', [exc.id]))
+      .toEqual({ status: 'resolved', resolution: 'refunded', by: adminA });
+    expect((await owner.query('SELECT source,status,amount_minor::int AS amount,requested_by::text AS by FROM customer_refunds WHERE account_id=$1 AND payment_id=$2',
+      [accountA, exc.payment_id])).rows).toEqual([{ source: 'external', status: 'processed', amount: 12000, by: adminA }]);
+    expect(await one('SELECT refunded_minor::int AS r FROM customer_payments WHERE id=$1', [exc.payment_id])).toEqual({ r: 12000 });
+    expect(await one('SELECT status FROM orders WHERE id=$1', [order])).toEqual({ status: 'cancelled' });
+    expect(await one("SELECT user_id::text AS by, metadata FROM audit_logs WHERE account_id=$1 AND action='commerce.payment_exception_resolved' AND resource_id=$2",
+      [accountA, exc.id])).toEqual({ by: adminA, metadata: { kind: 'amount_mismatch', resolution: 'refunded_outside', payment_id: exc.payment_id, refunded_minor: 12000 } });
+    // Recorded once: a second try is refused and adds no refund.
+    await expect(resolvePaymentException(asAdminA, exc.id, 'refunded_outside')).rejects.toMatchObject({ code: 'not_open' });
+    expect(await count('SELECT count(*) AS n FROM customer_refunds WHERE account_id=$1 AND payment_id=$2', [accountA, exc.payment_id])).toBe(1);
   });
 
   it('cancelling an order paid through PayU takes the refunded-outside path: nothing is sent to a gateway', async () => {

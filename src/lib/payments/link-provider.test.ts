@@ -14,7 +14,7 @@ function serve(scenario: 'created' | 'duplicate' | 'rejected' | 'unknown') {
   vi.stubGlobal('fetch', vi.fn(async (input: string, init: RequestInit = {}) => {
     const url = String(input);
     if (url.endsWith('/oauth/token')) return json({ access_token: 'test-token', expires_in: 7199 });
-    const isRzp = url.startsWith('https://api.razorpay.com');
+    const isRzp = new URL(url).hostname === 'api.razorpay.com';
     const method = (init.method ?? 'GET').toUpperCase();
     if (method === 'GET') {
       // The lookup by reference after a duplicate.

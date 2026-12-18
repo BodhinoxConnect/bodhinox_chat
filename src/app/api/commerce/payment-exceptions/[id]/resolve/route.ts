@@ -1,7 +1,8 @@
 // POST /api/commerce/payment-exceptions/{id}/resolve — { resolution } (admin).
 // A held payment closes only once it is fully refunded ('refunded'), or, for a
 // late payment that found no stock, by taking the stock back and accepting it
-// ('restocked'); other kinds are 'dismissed' once handled. Audited.
+// ('restocked'); other kinds are 'dismissed' once handled. A PayU payment, refunded in the PayU dashboard,
+// closes with 'refunded_outside' (records the outside refund; exceptions.ts). Audited.
 
 import { NextResponse } from 'next/server';
 

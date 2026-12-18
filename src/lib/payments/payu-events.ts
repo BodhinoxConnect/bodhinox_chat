@@ -2,7 +2,8 @@
  * payments.payu_event (v1.5-h): applies one verified PayU webhook delivery. The webhook is only a hint:
  * the link is re-read from PayU with the workspace's own OAuth credentials (reconcilePaymentLink), and a
  * paid link is settled only after that authoritative fetch (settle.ts). Safe to run twice: the receipt is
- * marked processed and every step is idempotent. Ids and statuses only; nothing about the customer.
+ * marked processed and every step is idempotent. While this worker has PAYU_ENABLED off the job throws and
+ * retries; the receipt is never marked processed unread. Ids and statuses only; nothing about the customer.
  */
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
@@ -35,8 +36,8 @@ export async function handlePayuEventJob(accountId: string, payload: Record<stri
   const receipt = receipts[0];
   if (!receipt || receipt.status === 'processed') return;
   if (receipt.payload?.accountId !== accountId) throw new Error('PayU event tenant mismatch');
-  // Switched off: nothing changes; the reconcile sweep catches up once PayU is switched on again.
-  if (!payuEnabled()) return markProcessed(receiptId);
+  // Switched off on this worker: nothing changes and the receipt stays unprocessed; the job retries.
+  if (!payuEnabled()) throw new Error('PayU is switched off on this worker; the event will be retried');
 
   const event = receipt.payload;
   const row = event.udf1
@@ -46,16 +47,20 @@ export async function handlePayuEventJob(accountId: string, payload: Record<stri
     }, getWorkerPrisma())
     : null;
 
-  if (row && event.status === 'success' && row.provider_link_id && row.status !== 'paid' && TERMINAL_STATUSES.has(row.status as PaymentLinkStatus)) {
+  if (row && event.status === 'success' && row.status !== 'paid' && TERMINAL_STATUSES.has(row.status as PaymentLinkStatus)) {
     // Paid on a link we hold as expired, cancelled or failed (paid during a cancel, a wrong expiry assumption, or a
     // create we marked failed that PayU made). reconcilePaymentLink stops at terminal rows, so the fetch and settle run
     // directly: a fetched 'paid' wins over the ended status and the captured payment is settled (as Razorpay's job does).
-    const { verifyAndSettle } = await import('./settle');
-    const outcomes = await verifyAndSettle(accountId, row.id);
-    const handled = outcomes.some((o) => o.kind === 'settled' || o.kind === 'unattached' || o.kind === 'exception' || o.kind === 'duplicate'
-      || (o.kind === 'skipped' && (o.reason === 'merchant_changed' || o.reason === 'reference_mismatch')));
+    // A row with no PayU link id (a create we marked failed) has nothing to fetch by: surfaced below.
+    let handled = false;
+    if (row.provider_link_id) {
+      const { verifyAndSettle } = await import('./settle');
+      const outcomes = await verifyAndSettle(accountId, row.id);
+      handled = outcomes.some((o) => o.kind === 'settled' || o.kind === 'unattached' || o.kind === 'exception' || o.kind === 'duplicate'
+        || (o.kind === 'skipped' && (o.reason === 'merchant_changed' || o.reason === 'reference_mismatch')));
+    }
     if (!handled) {
-      // PayU says success but its own read shows no captured payment: surfaced for review, never cleared quietly.
+      // PayU says success but its own read shows no captured payment (or there is no PayU link to read): surfaced for review, never cleared quietly.
       await withTenant({ accountId, role: 'owner' }, (tx) => openExceptionTx(tx, {
         accountId, kind: 'payment_unmatched', subjectKey: `link:${row.id}`, paymentLinkId: row.id,
         orderId: row.order_id, appointmentId: row.appointment_id, detail: 'late_payment_unverified',

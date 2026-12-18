@@ -398,6 +398,30 @@ export async function recordExternalRefundTx(tx: TenantTransaction, accountId: s
 }
 
 /**
+ * A PayU payment's remainder that an admin says was refunded in the PayU dashboard
+ * (Bodhinox never sends PayU refunds): recorded as an 'external' refund by that admin
+ * and processed at once, so the payment, its order and its open exceptions move
+ * exactly as a processed Razorpay refund moves them. Returns the amount recorded
+ * (0 when nothing was left to refund). Only for source 'payu'; the caller holds the
+ * payment row lock and has checked the admin role.
+ */
+export async function recordOutsideRefundTx(tx: TenantTransaction, accountId: string, paymentId: string, actorUserId: string): Promise<number | null> {
+  const payment = await lockPayment(tx, accountId, paymentId);
+  if (!payment || payment.source !== 'payu') return null;
+  const remaining = await refundableTx(tx, accountId, payment);
+  if (remaining !== (minorFromDb(payment.amount_minor) ?? 0) - (minorFromDb(payment.refunded_minor) ?? 0)) return null; // a refund is in flight
+  if (remaining <= 0) return 0;
+  const rows = await tx.$queryRaw<{ id: string }[]>`INSERT INTO customer_refunds(account_id,payment_id,order_id,appointment_id,source,amount_minor,currency,
+      reason_code,status,attempt,requested_by,restock)
+    VALUES(${accountId}::uuid,${payment.id}::uuid,${payment.order_id}::uuid,${payment.appointment_id}::uuid,'external',${BigInt(remaining)},
+      ${payment.currency},'other','pending',1,${actorUserId}::uuid,false)
+    RETURNING id::text AS id`;
+  if (payment.order_id) await orderEventTx(tx, accountId, payment.order_id, 'refund_external', { actorUserId });
+  await applyRefundStateTx(tx, accountId, payment, rows[0].id, 'processed', null);
+  return remaining;
+}
+
+/**
  * Moves one refund to the provider's status. On the first 'processed': the
  * payment's and order's refunded amounts, the order's refund state, a restock
  * (once), the credit note job, the payment's open exceptions resolved when it

@@ -9778,6 +9778,7 @@
       "not_connected": "먼저 설정 → 결제에서 Razorpay를 연결하세요.",
       "invalid_amount": "0보다 크고 통화가 허용하는 소수 자릿수 이내의 금액을 입력하세요.",
       "invalid_currency": "INR처럼 유효한 세 글자 통화 코드를 선택하세요.",
+      "currency_unsupported": "PayU는 INR 결제만 받습니다. INR을 사용하거나 다른 통화는 Razorpay를 연결하세요.",
       "invalid_description": "설명은 최대 2048자까지 입력할 수 있습니다.",
       "invalid_expiry": "링크는 최소 16분, 최대 180일 동안 열려 있어야 합니다.",
       "invalid_message": "메시지는 최대 900자까지 입력할 수 있습니다.",
@@ -14947,12 +14948,14 @@
       },
       "resolutions": {
         "refunded": "환불됨으로 표시",
+        "refunded_outside": "PayU에서 환불됨으로 표시",
         "restocked": "재고 복원 후 수락",
         "accepted": "수락",
         "dismissed": "닫기"
       },
       "confirm": {
         "refunded": "전액 환불로 해결된 것으로 표시할까요?",
+        "refunded_outside": "PayU 대시보드에서 전액을 환불했나요? 이 환불을 여기에 기록하고 예외를 닫습니다.",
         "restocked": "상품을 재고로 되돌리고 이 결제를 주문에 반영할까요?",
         "accepted": "이 결제를 수락할까요?",
         "dismissed": "이 예외를 닫을까요?"

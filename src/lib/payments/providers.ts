@@ -174,11 +174,15 @@ export async function connectedLinkProviders(accountId: string): Promise<LinkPro
   return rows.sort((a, b) => rank(a) - rank(b)).map((r) => r.provider as LinkProviderName);
 }
 
-/** The provider a new link goes to. Throws PaymentProviderError('not_connected') when none is connected. */
-export async function resolveLinkProvider(accountId: string): Promise<LinkProviderName> {
-  const [first] = await connectedLinkProviders(accountId);
-  if (!first) throw new PaymentProviderError('not_connected');
-  return first;
+/**
+ * The provider a new link in `currency` goes to. PayU takes INR only, so a link in another currency skips it
+ * (Razorpay when connected); null when PayU is the only one connected. Throws PaymentProviderError('not_connected')
+ * when none is connected.
+ */
+export async function resolveLinkProvider(accountId: string, currency = 'INR'): Promise<LinkProviderName | null> {
+  const connected = await connectedLinkProviders(accountId);
+  if (!connected.length) throw new PaymentProviderError('not_connected');
+  return connected.find((p) => currency === 'INR' || p !== 'payu') ?? null;
 }
 
 /**
