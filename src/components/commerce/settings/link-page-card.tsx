@@ -4,9 +4,7 @@
  * Commerce → Settings → Marketing → Link page (store plan Phase 8, batch 6): the shop's link-in-bio page at /s/<handle>/links. A short
  * bio, up to 12 links (plain http or https addresses, in the order shown) and up to 6 featured products. Admins edit; agents read.
  * The page follows the shop's theme and its password or coming-soon lock.
- * v2.4-e1, only when the GET carries them (LINK_PAGE_V2_ENABLED on): the workspace's own link cap (max_links) and the sign-up
- * block (title, ask for phone), with the 30-day count and the newest sign-ups. Sign-ups are kept as a list only; staff add a
- * contact by hand.
+ * v2.4-e1, only when the GET carries it (LINK_PAGE_V2_ENABLED on): the workspace's own link cap (max_links: 100 with link_page_plus).
  */
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
@@ -39,25 +37,16 @@ export function LinkPageCard({ canEdit }: { canEdit: boolean }) {
   const setLink = (i: number, patch: Partial<PageLink>) => set({ links: page.links.map((l, j) => (j === i ? { ...l, ...patch } : l)) });
   const linksOk = page.links.every((l) => l.label.trim() && cleanLinkUrl(l.url));
   const maxLinks = page.max_links ?? LINK_PAGE_LIMITS.links;
-  const signup = page.signup;
-  const setSignup = (patch: Partial<NonNullable<LinkPageView["signup"]>>) => signup && set({ signup: { ...signup, ...patch } });
 
   const save = async () => {
     setBusy(true);
     const res = await authFetch("/api/commerce/link-page", {
       method: "PUT", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        enabled: page.enabled, bio: page.bio, links: page.links, featured_product_ids: page.featured_product_ids,
-        // v2.4-e1: sent only when the server offered the block (switch on).
-        ...(signup ? { signup: { enabled: signup.enabled, title: signup.title?.trim() || null, ask_phone: signup.ask_phone } } : {}),
-      }),
+      body: JSON.stringify({ enabled: page.enabled, bio: page.bio, links: page.links, featured_product_ids: page.featured_product_ids }),
     }).catch(() => null);
     setBusy(false);
     const data = (await res?.json().catch(() => ({}))) as { page?: LinkPageView; code?: string };
-    if (!res?.ok || !data.page) {
-      toast.error(res?.status === 402 ? t("signupPlanHint") : data.code && te.has(data.code as never) ? te(data.code as never) : te("invalid"));
-      return;
-    }
+    if (!res?.ok || !data.page) { toast.error(data.code && te.has(data.code as never) ? te(data.code as never) : te("invalid")); return; }
     setPage(data.page);
     toast.success(t("saved"));
   };
@@ -112,39 +101,6 @@ export function LinkPageCard({ canEdit }: { canEdit: boolean }) {
             {products.length === 0 && <span className="text-xs text-muted-foreground">{t("noProducts")}</span>}
           </div>
         </div>
-        {signup && (
-          <div className="space-y-2 border-t pt-4">
-            <h3 className="text-sm font-medium">{t("signupHeading")}</h3>
-            <div className="flex items-start gap-2">
-              <Checkbox id="lp-signup" checked={signup.enabled} disabled={!canEdit || (!signup.available && !signup.enabled)}
-                onCheckedChange={(v) => setSignup({ enabled: v === true })} />
-              <Label htmlFor="lp-signup" className="text-sm font-medium leading-snug">{t("signupEnable")}</Label>
-            </div>
-            {!signup.available && <p className="text-xs text-muted-foreground">{t("signupPlanHint")}</p>}
-            <div className="space-y-1">
-              <Label htmlFor="lp-signup-title">{t("signupTitle")}</Label>
-              <Input id="lp-signup-title" maxLength={LINK_PAGE_LIMITS.signupTitle} disabled={!canEdit} value={signup.title ?? ""}
-                onChange={(e) => setSignup({ title: e.target.value || null })} />
-            </div>
-            <div className="flex items-start gap-2">
-              <Checkbox id="lp-signup-phone" checked={signup.ask_phone} disabled={!canEdit} onCheckedChange={(v) => setSignup({ ask_phone: v === true })} />
-              <Label htmlFor="lp-signup-phone" className="text-sm leading-snug">{t("signupAskPhone")}</Label>
-            </div>
-            <p className="text-xs text-muted-foreground">{t("signupCount", { count: page.signups_30d ?? 0 })} {t("signupNote")}</p>
-            {(page.signups?.length ?? 0) > 0 && (
-              <ul className="max-h-64 divide-y overflow-y-auto rounded-md border text-xs">
-                {page.signups?.map((s) => (
-                  <li key={s.email} className="grid gap-1 px-2 py-1.5 sm:grid-cols-[2fr_1fr_1fr_auto]">
-                    <span className="break-all">{s.email}</span>
-                    <span>{s.name ?? ""}</span>
-                    <span>{s.phone ?? ""}</span>
-                    <span className="text-muted-foreground">{new Date(s.created_at).toLocaleDateString()}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
         {canEdit && (
           <Button onClick={save} disabled={busy || !linksOk}>
             {busy && <Loader2 className="size-4 animate-spin" />}{t("save")}

@@ -9,7 +9,7 @@ export const FEATURES = ['campaign_scheduling', 'contact_export', 'api_campaigns
   // 20270224200000_shop_white_label (v1.4-g): shop and order pages without the Bodhinox name. Shown to customers only while
   // SHOP_WHITE_LABEL_ENABLED.
   'shop_unbranded',
-  // 20270303100000_link_page_v2 (v2.4-e1): the link page's extras (up to 100 links and the sign-up block). On for every plan
+  // 20270303100000_link_page_v2 (v2.4-e1): the link page's extras (up to 100 links). On for every plan
   // (20270303100020_link_page_plus_all_plans, owner decision); shown to customers only while LINK_PAGE_V2_ENABLED.
   'link_page_plus'] as const;
 export const LIMITS = ['seats', 'segments', 'lists', 'campaign_recipients', 'active_flows', 'active_automations',

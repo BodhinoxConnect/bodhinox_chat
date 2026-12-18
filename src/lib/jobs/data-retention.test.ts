@@ -13,7 +13,7 @@ const h = vi.hoisted(() => ({
   deletedUsers: [] as { id: string }[],
 }));
 
-const KINDS: [string, string][] = [['link_page_signups', 'linkPageSignups'], ['shop_product_views', 'productViews'], ['crm_sync_log', 'crmSyncLog'], ['contact_nudges', 'contactNudges'], ['automation_health_runs', 'automationHealthRuns'], ['chat_link_clicks', 'chatLinkClicks'], ['UPDATE audit_logs', 'auditIps'], ['(created_at, id) <=', 'apiLogCap'], ['api_request_log', 'apiLog'], ['webhook_failed_payloads', 'failedPayloads'], ['instagram_comment_actions', 'commentActions'], ['DELETE FROM incoming_hook_receipts', 'hookReceipts'], ['incoming_hook_receipts', 'hookFields'], ['web_chat_sessions', 'webchatSessions'], ['web_visitors', 'webchatVisitors'], ['support_attachments', 'supportFiles'], ['support_drafts', 'supportDrafts'],
+const KINDS: [string, string][] = [['shop_product_views', 'productViews'], ['crm_sync_log', 'crmSyncLog'], ['contact_nudges', 'contactNudges'], ['automation_health_runs', 'automationHealthRuns'], ['chat_link_clicks', 'chatLinkClicks'], ['UPDATE audit_logs', 'auditIps'], ['(created_at, id) <=', 'apiLogCap'], ['api_request_log', 'apiLog'], ['webhook_failed_payloads', 'failedPayloads'], ['instagram_comment_actions', 'commentActions'], ['DELETE FROM incoming_hook_receipts', 'hookReceipts'], ['incoming_hook_receipts', 'hookFields'], ['web_chat_sessions', 'webchatSessions'], ['web_visitors', 'webchatVisitors'], ['support_attachments', 'supportFiles'], ['support_drafts', 'supportDrafts'],
   ['support_link_receipts', 'supportReceipts'], ['outbox_events', 'outbox'], ['outbound_intents', 'intents'], ['domain_events', 'events'],
   ['auth_sessions', 'sessions'], ['auth_known_devices', 'knownDevices'], ['auth_mfa_challenges', 'mfaChallenges'], ['status_subscribers', 'statusSubscribers'], ['status_deliveries', 'statusDeliveries'], ['auth_rate_limits', 'rateLimits'], ['webhook_receipts', 'receipts'], ['type = ANY', 'scheduleJobs'],
   ["status='failed'", 'failed'], ["status='done'", 'done']];
@@ -104,8 +104,7 @@ describe('[SEC-01] data retention sweep', () => {
     expect(result).toEqual({ doneJobs: DATA_RETENTION.batchSize + 7, scheduleJobs: 0, failedJobs: 3, webhookReceipts: 2 * DATA_RETENTION.batchSize,
       outboxEvents: 14, outboundIntents: 0, domainEvents: 0, supportFiles: 0, supportDrafts: 0, supportReceipts: 0,
       authSessions: 0, rateLimits: 0, webchatOrphans: 0, callRecordings: 0, revokedMedia: 0, incomingHookReceipts: 0, instagramCommentActions: 0,
-      apiRequestLogs: 0, webhookFailedPayloads: 0, auditIps: 0, chatLinkClicks: 0, productViews: 0, contactNudges: 0, automationHealthRuns: 0, crmSyncLog: 0, knownDevices: 0, mfaChallenges: 0, statusSubscribers: 0, statusDeliveries: 0,
-      linkPageSignups: 0 });
+      apiRequestLogs: 0, webhookFailedPayloads: 0, auditIps: 0, chatLinkClicks: 0, productViews: 0, contactNudges: 0, automationHealthRuns: 0, crmSyncLog: 0, knownDevices: 0, mfaChallenges: 0, statusSubscribers: 0, statusDeliveries: 0 });
     const sql = h.statements.map((s) => s.sql);
     expect(sql.filter((q) => q.includes('FROM jobs')).every((q) => /status='(done|failed)'/.test(q))).toBe(true);
     expect(sql.some((q) => /pending|running/.test(q))).toBe(false);
@@ -113,8 +112,8 @@ describe('[SEC-01] data retention sweep', () => {
     // Each workspace's events are deleted inside its own tenant scope, with its id in the filter.
     const a = { accountId: A, role: 'owner' }, b = { accountId: B, role: 'owner' };
     // outbox, send records, event feed, Khaga Support files (one empty look), Khaga Support drafts, website chat orphans,
-    // incoming webhook receipts, Instagram comment actions, chat link clicks, API request log (age, then cap), failed webhook payloads, audit IPs, shop product views, contact nudges, automation health runs, CRM log, link page sign-ups
-    expect(h.contexts).toEqual([...Array(18).fill(a), ...Array(18).fill(b)]);
+    // incoming webhook receipts, Instagram comment actions, chat link clicks, API request log (age, then cap), failed webhook payloads, audit IPs, shop product views, contact nudges, automation health runs, CRM log
+    expect(h.contexts).toEqual([...Array(17).fill(a), ...Array(17).fill(b)]);
     const outbox = h.statements.filter((s) => s.sql.includes('outbox_events'));
     expect(outbox.map((s) => s.values[0])).toEqual([A, B]);
   });
@@ -139,7 +138,7 @@ describe('[SEC-01] data retention sweep', () => {
       expect(values).toContain(DATA_RETENTION.outboundIntentDays);
     }
     expect(of('events').map((s) => s.values)).toEqual([[A, 400, DATA_RETENTION.batchSize], [B, 400, DATA_RETENTION.batchSize]]);
-    expect(h.contexts.filter((c) => (c as { accountId: string }).accountId === A)).toHaveLength(18);
+    expect(h.contexts.filter((c) => (c as { accountId: string }).accountId === A)).toHaveLength(17);
     expect(of('scheduleJobs')[0].values[0]).toEqual(expect.arrayContaining(['automation.schedule', 'inbox.notification_push']));
     expect(of('scheduleJobs')[0].values[1]).toBe(2);
     expect(of('scheduleJobs')[0].sql).toContain("status='done'");

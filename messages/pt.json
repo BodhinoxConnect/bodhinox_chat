@@ -13439,14 +13439,7 @@
           "noProducts": "Ainda não há produtos publicados.",
           "save": "Salvar",
           "saved": "Página de links salva",
-          "linksMax": "Até {max} links.",
-          "signupHeading": "Formulário de inscrição",
-          "signupEnable": "Mostrar um formulário de inscrição na página de links",
-          "signupPlanHint": "Seu plano não inclui os extras da página de links (mais links e o formulário de inscrição).",
-          "signupTitle": "Título do formulário (opcional)",
-          "signupAskPhone": "Pedir um número de telefone",
-          "signupCount": "{count, plural, =0 {Nenhuma inscrição} one {# inscrição} other {# inscrições}} nos últimos 30 dias.",
-          "signupNote": "As inscrições ficam apenas nesta lista; não viram contatos. Adicione um contato manualmente se quiser falar com alguém."
+          "linksMax": "Até {max} links."
         },
         "cartSeries": {
           "title": "Série de carrinho abandonado",
@@ -24138,19 +24131,7 @@
     "linkPage": {
       "title": "Links",
       "visitShop": "Visitar a loja",
-      "featured": "Em destaque",
-      "signup": {
-        "heading": "Fique em contato",
-        "email": "E-mail",
-        "name": "Nome (opcional)",
-        "phone": "Telefone (opcional)",
-        "consent": "Quero receber novidades e ofertas de {shop} por e-mail",
-        "submit": "Inscrever-me",
-        "thanks": "Obrigado por se inscrever.",
-        "tooMany": "Muitas tentativas. Tente novamente mais tarde.",
-        "invalid": "Confira os dados e tente novamente.",
-        "consentRequired": "Marque a caixa para aceitar os e-mails."
-      }
+      "featured": "Em destaque"
     },
     "unsubscribe": {
       "title": "Cancelar o recebimento de e-mails",

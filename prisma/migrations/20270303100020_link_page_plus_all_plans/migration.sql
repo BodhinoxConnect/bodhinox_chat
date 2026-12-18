@@ -1,5 +1,5 @@
 -- v2.4-e1, owner decision (master plan section 10.1, 18 December 2026): the link-in-bio page's extras (link_page_plus:
--- more than 12 links and the sign-up block) are free on every plan. The key is turned on for every plan through the plan
+-- more than 12 links) are free on every plan. The key is turned on for every plan through the plan
 -- versions, so the owner can change it later in the platform console without code.
 -- 1. Every plan publishes version current+1: its live terms plus link_page_plus = true (crm_platform_publish_plan_version,
 --    as 20270110000000_ai_knowledge_limits did). Nothing else changes, so a workspace on the live terms keeps every other

@@ -1,5 +1,5 @@
 /**
- * v2.4-e1: the link-in-bio page's extras (more than 12 links and a sign-up block), behind LINK_PAGE_V2_ENABLED, exactly
+ * v2.4-e1: the link-in-bio page's extra links (up to 100 instead of 12), behind LINK_PAGE_V2_ENABLED, exactly
  * 'true', read at run time on web and worker. Client-safe: no imports. Off = the page, its settings API and the public
  * routes behave exactly as before.
  */

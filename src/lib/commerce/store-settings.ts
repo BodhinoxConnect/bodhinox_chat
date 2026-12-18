@@ -50,9 +50,7 @@ export type StoreErrorCode =
   // Shop insights (store plan Phase 8, batch 7)
   | 'redirect_invalid_from' | 'redirect_invalid_to' | 'redirect_same' | 'redirect_loop' | 'redirect_duplicate' | 'redirect_limit'
   // The shop's own web address (v1.4-f)
-  | 'invalid_domain' | 'domain_needs_subdomain' | 'domain_taken' | 'domain_exists'
-  // The link page's sign-up form (v2.4-e1)
-  | 'consent_required';
+  | 'invalid_domain' | 'domain_needs_subdomain' | 'domain_taken' | 'domain_exists';
 
 const STATUS: Partial<Record<StoreErrorCode, number>> = {
   not_found: 404, no_order: 404, contact_not_found: 404, conflict: 409, currency_locked: 409, coupon_code_taken: 409,
