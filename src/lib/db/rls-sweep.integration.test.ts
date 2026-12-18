@@ -465,6 +465,28 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     expect(widgetPolicies.rows.map((row) => row.name)).toEqual(["admin_write", "tenant_read", "webchat_migration_owner"]);
   });
 
+  it("[TEN-01] covers the web form tables (v2.4-f): forced RLS, admins write forms, only the worker writes drafts, token_hash worker-only", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid ORDER BY 1) AS policies,
+        has_table_privilege('bodhinox_app', c.oid, 'INSERT') OR has_table_privilege('bodhinox_app', c.oid, 'DELETE')
+          OR has_any_column_privilege('bodhinox_app', c.oid, 'UPDATE') AS app_writes,
+        has_table_privilege('bodhinox_worker', c.oid, 'INSERT') AS worker_inserts
+      FROM pg_class c WHERE c.oid = ANY(ARRAY['web_forms','web_form_drafts']::regclass[]) ORDER BY 1`);
+    expect(rows).toEqual([
+      { name: "web_form_drafts", forced: true, policies: ["tenant_read", "worker_write"], app_writes: false, worker_inserts: true },
+      { name: "web_forms", forced: true, policies: ["tenant_read", "tenant_write", "web_forms_migration_owner"], app_writes: true, worker_inserts: false },
+    ]);
+    const hash = await pool.query<{ app: boolean; worker: boolean }>(`
+      SELECT has_column_privilege('bodhinox_app', 'web_form_drafts', 'token_hash', 'SELECT') AS app,
+        has_column_privilege('bodhinox_worker', 'web_form_drafts', 'token_hash', 'SELECT') AS worker`);
+    expect(hash.rows[0]).toEqual({ app: false, worker: true });
+    const resolver = await pool.query<{ app: boolean; worker: boolean }>(`
+      SELECT has_function_privilege('bodhinox_app', 'resolve_web_form(text)', 'EXECUTE') AS app,
+        has_function_privilege('bodhinox_worker', 'resolve_web_form(text)', 'EXECUTE') AS worker`);
+    expect(resolver.rows[0]).toEqual({ app: false, worker: true });
+  });
+
   it("[OPS-01] worker_heartbeats is writable by the worker role only", async () => {
     const id = `rls-sweep-${process.pid}-${Date.now()}`;
     const client = await pool.connect();

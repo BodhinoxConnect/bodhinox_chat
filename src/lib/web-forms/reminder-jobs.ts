@@ -138,7 +138,7 @@ function plan(accountId: string, draftId: string, now: Date): Promise<Plan> {
     }
 
     const refusal = await automatedConsentRefusal(accountId, { contactId: draft.contact_id }, 'automated');
-    if (refusal) return done('skipped', refusal);
+    if (refusal) return done('skipped', refusal === 'Contact is blocked' ? 'blocked' : 'opted_out');
 
     // Nothing can refuse it any more: claim the row (under the lock) before anything leaves.
     await tx.$executeRaw`UPDATE web_form_drafts SET reminder_status='sending', reminder_reason=NULL

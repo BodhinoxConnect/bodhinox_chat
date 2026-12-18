@@ -69,6 +69,9 @@ ARG NEXT_PUBLIC_MFA_WHATSAPP_CODE_ENABLED
 # "true" shows the allowed IP addresses in Settings > Login & security and the console's switch to turn a list off; the
 # server switches IP_ALLOWLIST_ENABLED and RATE_LIMIT_REAL_IP_ENABLED must be "true" too. Unset: off, as before.
 ARG NEXT_PUBLIC_IP_ALLOWLIST_ENABLED
+# v2.4-f: "true" shows the Web forms button on the Forms page; the server switch WEB_FORMS_ENABLED must be "true" too.
+# Unset: off, as before.
+ARG NEXT_PUBLIC_WEB_FORMS_ENABLED
 # The deployed commit, shown on Khaga Support page notes (next.config.ts env NEXT_PUBLIC_BUILD_SHA).
 ARG RAILWAY_GIT_COMMIT_SHA
 ENV NEXT_TELEMETRY_DISABLED=1

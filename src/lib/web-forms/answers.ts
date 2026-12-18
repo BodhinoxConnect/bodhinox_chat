@@ -106,7 +106,11 @@ export function publicDefinition(definition: FormDefinition): FormDefinition {
     ...definition,
     screens: definition.screens.map((screen) => ({
       ...screen,
-      fields: screen.fields.map(({ save_to: _saveTo, ...field }) => field),
+      fields: screen.fields.map((field) => {
+        const copy = { ...field };
+        delete copy.save_to;
+        return copy;
+      }),
     })),
   };
 }

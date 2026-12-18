@@ -24,7 +24,7 @@ CREATE TABLE web_forms (
   created_by uuid,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT web_forms_reminder_text_check CHECK (NOT reminder_enabled OR reminder_text IS NOT NULL),
+  CONSTRAINT web_forms_reminder_needs_text_check CHECK (NOT reminder_enabled OR reminder_text IS NOT NULL),
   UNIQUE (account_id, id)
 );
 CREATE INDEX web_forms_account_created_idx ON web_forms(account_id, created_at);
