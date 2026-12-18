@@ -41,7 +41,7 @@ type Extra = Record<'task' | 'list' | 'segment' | 'team' | 'paymentLink' | 'medi
   | 'platformImport' | 'metaSyncVariant'
   | 'variant' | 'customerGroup' | 'priceList' | 'discountRule' | 'giftRule' | 'emailCampaign' | 'purchaseOrder' | 'purchaseOrderLine'
   | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent' | 'supportConversation' | 'supportDraft' | 'supportAttachment' | 'webWidget'
-  | 'webConversation' | 'whatsappPayRequest' | 'call' | 'recordedCall' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite' | 'incomingHook' | 'chatLink' | 'crmLog', string>;
+  | 'webConversation' | 'whatsappPayRequest' | 'call' | 'recordedCall' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite' | 'incomingHook' | 'chatLink' | 'crmLog' | 'webForm', string>;
 type Ids = TenantFixture & { extra: Extra };
 
 type Case = {
@@ -101,6 +101,9 @@ const INCOMING_HOOKS_ON = { INCOMING_HOOKS_ENABLED: 'true' };
 const CHAT_LINKS_ON = { CHAT_SOURCE_TRACKING_ENABLED: 'true' };
 // Tasks on leads (v1.3-h): /api/tasks answers 404 while the switch is off, before any lookup.
 const TASKS_ON = { TASKS_ON_LEADS_ENABLED: 'true' };
+// v2.4-f and v2.4-j: both answer 404 to everyone while their switch is off, so their cases run with it on.
+const WEB_FORMS_ON = { WEB_FORMS_ENABLED: 'true' };
+const HIDE_MESSAGE_ON = { HIDE_MESSAGE_ENABLED: 'true' };
 const BRIDGE_SDP = 'v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=fingerprint:sha-256 AA:BB\r\n';
 
 const id = (key: keyof TenantFixture) => (b: Ids) => ({ id: b[key] as string });
@@ -108,6 +111,14 @@ const extra = (key: keyof Extra) => (b: Ids) => ({ id: b.extra[key] });
 const rid = (resource: string) => (b: Ids) => ({ id: b.ids[resource] });
 
 export const CASES: Case[] = [
+  // Web forms (v2.4-f): another workspace's form is not found; its name, status and drafts stay as they are.
+  { route: 'web-forms/[id]', method: 'GET', params: extra('webForm'), env: WEB_FORMS_ON },
+  { route: 'web-forms/[id]', method: 'PATCH', params: extra('webForm'), body: () => ({ name: 'p15 taken over' }), env: WEB_FORMS_ON },
+  { route: 'web-forms/[id]', method: 'DELETE', params: extra('webForm'), env: WEB_FORMS_ON },
+  { route: 'web-forms/[id]/responses', method: 'GET', params: extra('webForm'), env: WEB_FORMS_ON },
+  // Hide a message from the team (v2.4-j): another workspace's message is not found and keeps hidden_at NULL.
+  { route: 'inbox/messages/[messageId]/hide', method: 'POST', params: (b) => ({ messageId: b.messageId }), env: HIDE_MESSAGE_ON },
+  { route: 'inbox/messages/[messageId]/hide', method: 'DELETE', params: (b) => ({ messageId: b.messageId }), env: HIDE_MESSAGE_ON },
   // Contacts and conversations
   { route: 'contacts/[id]/tags', method: 'POST', params: id('contactId'), body: (a) => ({ tag_id: a.ids.tags }) },
   { route: 'contacts/[id]/tags', method: 'DELETE', params: id('contactId'), body: (_a, b) => ({ tag_id: b.ids.tags }) },
@@ -658,7 +669,7 @@ const TABLES = ['contacts', 'conversations', 'messages', 'tags', 'contact_tags',
   'shop_price_list_prices', 'shop_discount_rules', 'shop_gift_rules', 'shop_email_campaigns', 'shop_referral_codes', 'shop_redirects',
   'stock_locations', 'purchase_orders', 'purchase_order_lines', 'shop_bundle_parts', 'member_preferences',
   'support_conversations', 'support_messages', 'support_attachments', 'support_drafts', 'incoming_hooks', 'incoming_hook_receipts', 'chat_links',
-  'crm_connections', 'crm_record_links', 'crm_sync_log'];
+  'crm_connections', 'crm_record_links', 'crm_sync_log', 'web_forms', 'web_form_drafts'];
 
 async function existingTables(): Promise<string[]> {
   const rows = await fixtureOwnerPool().query<{ t: string }>(
@@ -793,6 +804,9 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
       return { bridgedCall, bridge: await join(bridgedCall, u, t.users.admin.userId, 'live'),
         bridgeInvite: await join(await live(t.users.agent.userId), t.users.agent.userId, u, 'invited') };
     })()),
+    webForm: await one(`INSERT INTO web_forms(account_id,public_key,name,definition,status,created_by) VALUES($1,$2,$3,$4::jsonb,'live',$5)`,
+      [a, randomUUID().replaceAll('-', '').slice(0, 12), `p15 form ${tag}`, JSON.stringify({ version: 1, screens: [{ id: 'ONE', title: 'One', button_label: 'Send',
+        fields: [{ id: 'name', type: 'short_text', label: 'Name', required: true }] }] }), u]),
     supportAttachment: await (async () => {
       const fileId = randomUUID();
       return one("INSERT INTO support_attachments(id,account_id,user_id,kind,name,mime,size,sha256,object_key) VALUES($1,$2,$3,'file','p15.txt','text/plain',3,$4,$5)",

@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { POST as draftRoute } from '@/app/api/public/forms/[key]/draft/route';
 import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
+import { mergeContacts } from '@/lib/contacts/merge';
 import { PlanLimitError } from '@/lib/billing/entitlements';
 import { runDataRetentionSweep } from '@/lib/jobs/data-retention';
 import type { FormDefinition } from '@/lib/whatsapp/forms/types';
@@ -264,5 +265,21 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('web form drafts on PostgreS
     for (const f of [fa, fb]) {
       expect((await draftsOf(f.id)).map((d) => d.status).sort()).toEqual(['finished', 'open']);
     }
+  });
+
+  it('merging two contacts with an open draft on the same form keeps the kept contact\'s draft and moves the only one', async () => {
+    const { id, publicKey } = await form(A);
+    const other = await form(A);
+    const f = await live(publicKey), g = await live(other.publicKey);
+    const keep = await contact(A, ownerA), gone = await contact(A, ownerA);
+    await q("UPDATE contacts SET phone='' WHERE id=$1", [gone.contactId]); // one number per contact: the merged one has none
+    for (const [lf, formId, who, name] of [[f, id, keep, 'Kept'], [f, id, gone, 'Gone'], [g, other.id, gone, 'Only']] as const) {
+      const ref = signFormRef({ formId, ...who });
+      await open(lf, { ref });
+      await save(lf, { ref }, 0, { name });
+    }
+    await mergeContacts({ accountId: A, userId: ownerA, role: 'owner' }, keep.contactId, gone.contactId);
+    expect((await draftsOf(id)).map((d) => [d.contact_id, d.answers])).toEqual([[keep.contactId, { name: 'Kept' }]]);
+    expect((await draftsOf(other.id)).map((d) => [d.contact_id, d.answers])).toEqual([[keep.contactId, { name: 'Only' }]]);
   });
 });
