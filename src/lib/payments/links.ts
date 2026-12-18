@@ -920,6 +920,10 @@ export async function cancelPaymentLinkRecord(accountId: string, linkId: string)
   const applied = await applyProviderState(accountId, row.id, { status, providerLinkId: link.id }, 'fetch');
   const final = applied?.row ?? row;
   await resumeFlowForLink(final);
+  // PayU's deactivate call is not confirmed by its answer: a link still live after the re-read was not cancelled,
+  // so the route answers an error and the cancel job retries instead of reporting a cancel that did not happen.
+  if (secrets.provider === 'payu' && !TERMINAL_STATUSES.has(final.status as PaymentLinkStatus))
+    throw new PaymentLinkError('provider_unreachable');
   return toView(final);
 }
 

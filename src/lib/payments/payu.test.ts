@@ -122,6 +122,12 @@ describe('fetch and status', () => {
     expect((await read(link(), txns({ mihpayid: '101', status: 'failure', amount: '499.00' }))).status).toBe('created');
     expect((await read(link({ active: false, expiryDate: '2020-01-01 00:00:00' }), txns())).status).toBe('expired');
     expect((await read(link({ active: false }), txns())).status).toBe('cancelled');
+    // Still active after its expiry: expired once past the one-hour IST margin, created within it.
+    expect((await read(link({ active: true, expiryDate: '2020-01-01 00:00:00' }), txns())).status).toBe('expired');
+    const ist = (ms: number) => new Date(ms + 5.5 * 3600_000).toISOString().slice(0, 19).replace('T', ' ');
+    expect((await read(link({ active: true, expiryDate: ist(Date.now() - 10 * 60_000) }), txns())).status).toBe('created');
+    // A captured payment still wins over an expiry.
+    expect((await read(link({ active: true, expiryDate: '2020-01-01 00:00:00' }), txns({ mihpayid: '101', status: 'success', amount: '499.00' }))).status).toBe('paid');
     expect((await read(link({ active: 'yes' }), txns())).status).toBe('unknown');
     const paid = await read(link(), txns({ mihpayid: '101', status: 'success', amount: '499.00' }, { mihpayid: '102', status: 'bounced', amount: '499.00' }));
     expect(paid).toMatchObject({ id: REF, referenceId: REF, amountMinor: 49900, amountPaidMinor: 49900, currency: 'INR',
@@ -139,8 +145,13 @@ describe('fetch and status', () => {
   });
 
   it('fetchByReference returns null only on a definite not-found and throws on anything unclear', async () => {
-    stub(() => json({}, 404));
+    stub(() => json({ status: -1, message: 'Payment link not found' }, 404));
     expect(await fetchPayuLinkByReference(SECRETS, REF)).toBeNull();
+    // A bare 404 (no PayU envelope, or one without a not-found message) is a route miss, not proof: never re-create on it.
+    for (const handler of [() => json({}, 404), () => new Response('Not Found', { status: 404 }), () => json(null, 404), () => json({ message: 'Resource missing' }, 404)] as Handler[]) {
+      stub(handler);
+      await expect(fetchPayuLinkByReference(SECRETS, REF)).rejects.toMatchObject({ reason: 'unknown' });
+    }
     stub(() => json({ status: -1, message: 'Invoice not found' }));
     expect(await fetchPayuLinkByReference(SECRETS, REF)).toBeNull();
     stub(() => json({ status: -1, message: 'Payment link does not exist' }, 400));

@@ -1,5 +1,5 @@
 // PUT /api/payments/providers/default — the provider new payment links go to (v1.5-h). Admin only.
-// Body: { provider: 'razorpay' | 'payu' }. 'payu' answers 404 while PAYU_ENABLED is off; a provider that is
+// Body: { provider: 'razorpay' | 'payu' }. Every request answers 404 while PAYU_ENABLED is off; a provider that is
 // not connected answers 404 not_connected. Existing links keep their own provider.
 
 import { NextResponse } from 'next/server';
@@ -19,11 +19,12 @@ const headers = { 'Cache-Control': 'private, no-store' };
 export async function PUT(request: Request) {
   try {
     const ctx = await requireRole('admin');
+    // Switched off: no write path at all (Razorpay is the only provider and nothing stores a default).
+    if (!payuEnabled()) return NextResponse.json({ error: t('payuNotEnabled'), code: 'not_enabled' }, { status: 404 });
     const limit = await checkRateLimit(`paymentDefault:${ctx.userId}`, RATE_LIMITS.adminAction);
     if (!limit.success) return rateLimitResponse(limit);
     const provider: unknown = await request.json().then((b: { provider?: unknown } | null) => b?.provider, () => null);
     if (!isLinkProviderName(provider)) return NextResponse.json({ error: t('providerNotConnected'), code: 'invalid_provider' }, { status: 400 });
-    if (provider === 'payu' && !payuEnabled()) return NextResponse.json({ error: t('payuNotEnabled'), code: 'not_enabled' }, { status: 404 });
     try {
       await withTenant(tenantOf(ctx), (tx) => setDefaultLinkProvider(tx, ctx.accountId, provider));
     } catch (error) {

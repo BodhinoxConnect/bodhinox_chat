@@ -13309,6 +13309,7 @@
       "copied": "लिंक कॉपी हो गया।",
       "copyFailed": "कॉपी नहीं हो सका।",
       "reconcile": "Razorpay से स्थिति जाँचें",
+      "reconcilePayu": "PayU से स्थिति जाँचें",
       "reconciled": "स्थिति: {status}।",
       "cancel": "लिंक रद्द करें",
       "cancelConfirm": "यह पेमेंट लिंक रद्द करें? ग्राहक इससे पेमेंट नहीं कर पाएगा।",

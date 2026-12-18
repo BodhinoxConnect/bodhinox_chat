@@ -14742,6 +14742,7 @@
       "copied": "Link copiado.",
       "copyFailed": "Não foi possível copiar.",
       "reconcile": "Verificar status no Razorpay",
+      "reconcilePayu": "Verificar status no PayU",
       "reconciled": "Status: {status}.",
       "cancel": "Cancelar link",
       "cancelConfirm": "Cancelar este link de pagamento? O cliente não poderá mais pagar com ele.",

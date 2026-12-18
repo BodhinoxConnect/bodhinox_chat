@@ -6,7 +6,8 @@
  */
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
-import { BODHINOX_REFERENCE, PaymentLinkError, reconcilePaymentLink, resumeFlowForLink, selectLink, type PaymentLinkStatus } from './links';
+import { BODHINOX_REFERENCE, PaymentLinkError, reconcilePaymentLink, resumeFlowForLink, selectLink, TERMINAL_STATUSES, type PaymentLinkStatus } from './links';
+import { openExceptionTx } from './ledger';
 import { payuEnabled } from './payu-enabled';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -45,7 +46,24 @@ export async function handlePayuEventJob(accountId: string, payload: Record<stri
     }, getWorkerPrisma())
     : null;
 
-  if (row) {
+  if (row && event.status === 'success' && row.provider_link_id && row.status !== 'paid' && TERMINAL_STATUSES.has(row.status as PaymentLinkStatus)) {
+    // Paid on a link we hold as expired, cancelled or failed (paid during a cancel, a wrong expiry assumption, or a
+    // create we marked failed that PayU made). reconcilePaymentLink stops at terminal rows, so the fetch and settle run
+    // directly: a fetched 'paid' wins over the ended status and the captured payment is settled (as Razorpay's job does).
+    const { verifyAndSettle } = await import('./settle');
+    const outcomes = await verifyAndSettle(accountId, row.id);
+    const handled = outcomes.some((o) => o.kind === 'settled' || o.kind === 'unattached' || o.kind === 'exception' || o.kind === 'duplicate'
+      || (o.kind === 'skipped' && (o.reason === 'merchant_changed' || o.reason === 'reference_mismatch')));
+    if (!handled) {
+      // PayU says success but its own read shows no captured payment: surfaced for review, never cleared quietly.
+      await withTenant({ accountId, role: 'owner' }, (tx) => openExceptionTx(tx, {
+        accountId, kind: 'payment_unmatched', subjectKey: `link:${row.id}`, paymentLinkId: row.id,
+        orderId: row.order_id, appointmentId: row.appointment_id, detail: 'late_payment_unverified',
+      }), getWorkerPrisma());
+    }
+    const fresh = await withTenant({ accountId, role: 'owner' }, (tx) => selectLink(tx, accountId, { id: row.id }), getWorkerPrisma());
+    if (fresh?.status === 'paid') await resumeFlowForLink(fresh);
+  } else if (row) {
     let status: PaymentLinkStatus;
     try {
       // PayU fetch (link and transactions), then the state machine; 'busy' while the row is still 'creating' throws, so the job retries.

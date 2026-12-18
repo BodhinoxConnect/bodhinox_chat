@@ -14742,6 +14742,7 @@
       "copied": "링크를 복사했습니다.",
       "copyFailed": "복사하지 못했습니다.",
       "reconcile": "Razorpay에서 상태 확인",
+      "reconcilePayu": "PayU에서 상태 확인",
       "reconciled": "상태: {status}.",
       "cancel": "링크 취소",
       "cancelConfirm": "이 결제 링크를 취소할까요? 고객은 더 이상 이 링크로 결제할 수 없습니다.",

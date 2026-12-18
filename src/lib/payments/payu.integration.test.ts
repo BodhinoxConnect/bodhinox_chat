@@ -44,8 +44,14 @@ vi.mock('@/lib/payments/payu', async (orig) => ({
 import { POST as webhook } from '@/app/api/payments/payu/webhook/[accountId]/route';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { connectedLinkProviders, resolveLinkProvider, savePaymentProvider, savePayuProvider, setDefaultLinkProvider } from './providers';
-import { createPaymentLinkRecord, PAYU_EVENT_JOB } from './links';
+import { cancelPaymentLinkRecord, createPaymentLinkRecord, PAYU_EVENT_JOB, reconcilePaymentLink } from './links';
 import { handlePayuEventJob } from './payu-events';
+import { PayuError } from './payu';
+import { runReconcileSweep } from './reconcile-sweep';
+import { cancelAndRefund } from '@/lib/commerce/order-lifecycle';
+import { onlinePaymentReady } from '@/lib/commerce/store-settings';
+import { paidBookingReady } from '@/lib/appointments/booking';
+import { readWorkspaceCapabilities } from '@/lib/flows/capabilities';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -102,6 +108,14 @@ async function deliver(accountId: string, raw: string): Promise<number> {
 }
 const successFor = (accountId: string, reference: string, mihpayid: string, amount = '100.00') =>
   signedForm(accountId, { mihpayid, status: 'success', unmappedstatus: 'captured', txnid: `t${mihpayid}`, amount, udf1: reference });
+async function takePayuJobs(accountId = accountA): Promise<Record<string, unknown>[]> {
+  return (await owner.query('DELETE FROM jobs WHERE tenant_id=$1 AND type=$2 RETURNING payload', [accountId, PAYU_EVENT_JOB])).rows.map((r) => r.payload);
+}
+const runPayuJob = (payload: Record<string, unknown>, accountId = accountA) =>
+  withJobScope({ accountId, role: 'owner' }, () => handlePayuEventJob(accountId, payload));
+const linkStatus = async (id: string) => (await one('SELECT status FROM payment_links WHERE id=$1', [id])).status as string;
+const openExceptions = async (kind: string, linkId: string) =>
+  count("SELECT count(*) AS n FROM payment_exceptions WHERE account_id=$1 AND kind=$2 AND subject_key=$3 AND status='open'", [accountA, kind, `link:${linkId}`]);
 async function runPayuJobs(accountId = accountA): Promise<number> {
   const jobs = (await owner.query('DELETE FROM jobs WHERE tenant_id=$1 AND type=$2 RETURNING payload', [accountId, PAYU_EVENT_JOB])).rows;
   for (const job of jobs) await withJobScope({ accountId, role: 'owner' }, () => handlePayuEventJob(accountId, job.payload));
@@ -260,5 +274,157 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('PayU payment links on Postg
     // On again: reconciling (as the sweep does) picks the paid link up.
     const { reconcilePaymentLink } = await import('./links');
     expect((await reconcilePaymentLink(accountA, link.id)).link.status).toBe('paid');
+  });
+  // ---------------------------------------------------------------- durability, ordering and late payments
+
+  it('durability: an unknown create is never re-created blind; a definite not-found re-creates exactly once, even under two reconciles', async () => {
+    const order = await pricedOrder();
+    h.create.mockResolvedValueOnce({ outcome: 'unknown' } as never);
+    const link = await payuLinkFor(order);
+    expect(await linkStatus(link.id)).toBe('unknown');
+    // The replay lookup fails: nothing is created again.
+    h.fetchByReference.mockRejectedValueOnce(new PayuError('unknown', 404));
+    await expect(reconcilePaymentLink(accountA, link.id)).rejects.toMatchObject({ code: 'provider_unreachable' });
+    expect(h.create).toHaveBeenCalledTimes(1);
+    expect(await linkStatus(link.id)).toBe('unknown');
+    // PayU definitely has none: two concurrent reconciles make one create between them.
+    const results = await Promise.allSettled([reconcilePaymentLink(accountA, link.id), reconcilePaymentLink(accountA, link.id)]);
+    expect(results.some((r) => r.status === 'fulfilled')).toBe(true);
+    expect(h.create).toHaveBeenCalledTimes(2);
+    expect(await one('SELECT status,provider_link_id FROM payment_links WHERE id=$1', [link.id])).toEqual({ status: 'created', provider_link_id: link.reference_id });
+    // Once it exists, a further reconcile reads it and creates nothing.
+    await reconcilePaymentLink(accountA, link.id);
+    expect(h.create).toHaveBeenCalledTimes(2);
+  });
+
+  it('ordering: a success while the row is still creating retries as busy, then settles once', async () => {
+    const order = await pricedOrder();
+    const link = await payuLinkFor(order);
+    await owner.query("UPDATE payment_links SET status='creating' WHERE id=$1", [link.id]);
+    const mihpayid = gatewayPays(link.reference_id);
+    expect(await deliver(accountA, successFor(accountA, link.reference_id, mihpayid))).toBe(200);
+    const [job] = await takePayuJobs();
+    await expect(runPayuJob(job)).rejects.toMatchObject({ code: 'busy' });
+    expect(await count('SELECT count(*) AS n FROM customer_payments WHERE account_id=$1 AND order_id=$2', [accountA, order])).toBe(0);
+    // The create finishes; the retried job settles, and a further retry changes nothing.
+    await owner.query("UPDATE payment_links SET status='created' WHERE id=$1", [link.id]);
+    await runPayuJob(job);
+    await runPayuJob(job);
+    expect(await count("SELECT count(*) AS n FROM customer_payments WHERE account_id=$1 AND order_id=$2 AND settlement='settled'", [accountA, order])).toBe(1);
+    expect(await one('SELECT status FROM orders WHERE id=$1', [order])).toEqual({ status: 'paid' });
+  });
+
+  it('a PayU payment on a link we hold as cancelled is settled once; a success PayU cannot show is surfaced', async () => {
+    const order = await pricedOrder();
+    const link = await payuLinkFor(order);
+    await cancelPaymentLinkRecord(accountA, link.id);
+    expect(await linkStatus(link.id)).toBe('cancelled');
+    // The customer paid during the cancel: PayU holds a captured payment on the link.
+    const mihpayid = gatewayPays(link.reference_id);
+    expect(await deliver(accountA, successFor(accountA, link.reference_id, mihpayid))).toBe(200);
+    expect(await runPayuJobs()).toBe(1);
+    expect(await linkStatus(link.id)).toBe('paid');
+    expect(await one('SELECT source,provider_payment_id,settlement FROM customer_payments WHERE account_id=$1 AND order_id=$2', [accountA, order]))
+      .toEqual({ source: 'payu', provider_payment_id: `payu_${mihpayid}`, settlement: 'settled' });
+    expect(await deliver(accountA, successFor(accountA, link.reference_id, mihpayid))).toBe(200);
+    await runPayuJobs();
+    expect(await count('SELECT count(*) AS n FROM customer_payments WHERE account_id=$1 AND order_id=$2', [accountA, order])).toBe(1);
+
+    // An expired link with a "success" PayU's own read does not show: an exception, never a quiet done.
+    const other = await payuLinkFor(await pricedOrder());
+    await owner.query("UPDATE payment_links SET status='expired' WHERE id=$1", [other.id]);
+    expect(await deliver(accountA, successFor(accountA, other.reference_id, String(++mihpay)))).toBe(200);
+    await runPayuJobs();
+    expect(await linkStatus(other.id)).toBe('expired');
+    expect(await openExceptions('payment_unmatched', other.id)).toBe(1);
+  });
+
+  it('a PayU cancel that does not take is an error, and a refused cancel reads the truth instead', async () => {
+    const link = await payuLinkFor(await pricedOrder());
+    // PayU answers but the link stays active.
+    h.cancel.mockImplementationOnce(async (_s: unknown, invoice: string) => structuredClone(h.links.get(invoice)!));
+    await expect(cancelPaymentLinkRecord(accountA, link.id)).rejects.toMatchObject({ code: 'provider_unreachable' });
+    expect(await linkStatus(link.id)).toBe('created');
+    // PayU refuses because the link was paid meanwhile: recorded as paid, never cancelled.
+    gatewayPays(link.reference_id);
+    h.cancel.mockRejectedValueOnce(new PayuError('invalid_request', 400));
+    await expect(cancelPaymentLinkRecord(accountA, link.id)).rejects.toMatchObject({ code: 'not_cancellable' });
+    expect(await linkStatus(link.id)).toBe('paid');
+  });
+
+  it('amount_mismatch and merchant_changed open exceptions for PayU instead of crediting', async () => {
+    const over = await payuLinkFor(await pricedOrder());
+    gatewayPays(over.reference_id, 12000);
+    expect(await deliver(accountA, successFor(accountA, over.reference_id, String(mihpay)))).toBe(200);
+    await runPayuJobs();
+    expect(await count("SELECT count(*) AS n FROM customer_payments WHERE account_id=$1 AND payment_link_id=$2 AND settlement='settled'", [accountA, over.id])).toBe(0);
+    expect(await count("SELECT count(*) AS n FROM payment_exceptions WHERE account_id=$1 AND kind='amount_mismatch' AND payment_link_id=$2", [accountA, over.id])).toBe(1);
+
+    const moved = await payuLinkFor(await pricedOrder());
+    await owner.query("UPDATE payment_links SET provider_key_id='PayuKeyZ99' WHERE id=$1", [moved.id]);
+    gatewayPays(moved.reference_id);
+    expect(await deliver(accountA, successFor(accountA, moved.reference_id, String(mihpay)))).toBe(200);
+    await runPayuJobs();
+    expect(await count('SELECT count(*) AS n FROM customer_payments WHERE account_id=$1 AND payment_link_id=$2', [accountA, moved.id])).toBe(0);
+    expect(await openExceptions('merchant_changed', moved.id)).toBe(1);
+  });
+
+  it('cancelling an order paid through PayU takes the refunded-outside path: nothing is sent to a gateway', async () => {
+    const order = await pricedOrder();
+    const link = await payuLinkFor(order);
+    expect(await deliver(accountA, successFor(accountA, link.reference_id, gatewayPays(link.reference_id)))).toBe(200);
+    await runPayuJobs();
+    expect(await one('SELECT status FROM orders WHERE id=$1', [order])).toEqual({ status: 'paid' });
+    await expect(cancelAndRefund(asAdminA, order)).rejects.toMatchObject({ code: 'offline_payment' });
+    expect(await cancelAndRefund(asAdminA, order, { refundedOutside: true })).toEqual({ refundIds: [], refundedOutside: true });
+    expect((await owner.query('SELECT source,status FROM customer_refunds WHERE account_id=$1 AND order_id=$2', [accountA, order])).rows)
+      .toEqual([{ source: 'external', status: 'processed' }]);
+    expect(await one('SELECT status FROM orders WHERE id=$1', [order])).toEqual({ status: 'cancelled' });
+  });
+
+  it('the sweep reads PayU links only while switched on, and skips refunds and WhatsApp Pay without Razorpay', async () => {
+    const order = await pricedOrder();
+    const link = await payuLinkFor(order);
+    await owner.query("UPDATE payment_links SET expires_at=now() - interval '10 minutes' WHERE id=$1", [link.id]);
+    h.links.get(link.reference_id)!.status = 'expired';
+    // A Razorpay-style refund in an unclear state: never looked at without a Razorpay connection.
+    const payment = (await one(`INSERT INTO customer_payments(account_id,source,provider_payment_id,order_id,amount_minor,currency,status,captured_at,settlement)
+      VALUES($1,'razorpay',$2,$3,100,'INR','captured',now(),'settled') RETURNING id`, [accountA, `pay_Sweep${seed}`, order])).id;
+    await owner.query(`INSERT INTO customer_refunds(account_id,payment_id,order_id,source,amount_minor,currency,reason_code,status)
+      VALUES($1,$2,$3,'bodhinox',100,'INR','other','unknown')`, [accountA, payment, order]);
+
+    delete process.env.PAYU_ENABLED;
+    expect(await runReconcileSweep(accountA)).toEqual({ links: 0, refunds: 0, requests: 0, failures: 0 });
+    expect(h.fetch).not.toHaveBeenCalled();
+    expect(await linkStatus(link.id)).toBe('created');
+
+    process.env.PAYU_ENABLED = 'true';
+    const summary = await runReconcileSweep(accountA);
+    expect(summary).toMatchObject({ refunds: 0, requests: 0 });
+    expect(h.fetch.mock.calls.some(([, invoice]) => invoice === link.reference_id)).toBe(true);
+    expect(await linkStatus(link.id)).toBe('expired');
+    expect(await one('SELECT status FROM customer_refunds WHERE payment_id=$1', [payment])).toEqual({ status: 'unknown' });
+    await owner.query('DELETE FROM customer_payments WHERE id=$1', [payment]);
+  });
+
+  it('readiness: with only PayU connected and the switch off, checkout, paid booking and flow payments are off', async () => {
+    delete process.env.PAYU_ENABLED;
+    await withTenant(asAdminA, async (tx) => {
+      expect(await onlinePaymentReady(tx, accountA)).toBe(false);
+      expect(await paidBookingReady(tx, accountA)).toBe(false);
+      expect((await readWorkspaceCapabilities(tx, accountA, {})).payments).toBe(false);
+    });
+    process.env.PAYU_ENABLED = 'true';
+    await withTenant(asAdminA, async (tx) => {
+      expect(await onlinePaymentReady(tx, accountA)).toBe(true);
+      expect((await readWorkspaceCapabilities(tx, accountA, { PAYU_ENABLED: 'true' })).payments).toBe(true);
+    });
+  });
+
+  it('setDefaultLinkProvider in A never changes B, and A cannot set B\'s default', async () => {
+    await withTenant(asAdminA, (tx) => setDefaultLinkProvider(tx, accountA, 'payu'));
+    expect(await one("SELECT is_default FROM payment_providers WHERE account_id=$1 AND provider='payu'", [accountB])).toEqual({ is_default: false });
+    await expect(withTenant(asAdminA, (tx) => setDefaultLinkProvider(tx, accountB, 'payu'))).rejects.toMatchObject({ reason: 'not_connected' });
+    expect(await one("SELECT is_default FROM payment_providers WHERE account_id=$1 AND provider='payu'", [accountB])).toEqual({ is_default: false });
   });
 });

@@ -4,7 +4,7 @@ import type { WaPayRequestStatus, WaPayRequestView } from "@/lib/payments/whatsa
 /** A payment link as the API returns it (lib/payments/links PaymentLinkView). */
 export interface PaymentLinkItem {
   id: string;
-  provider: "razorpay";
+  provider: "razorpay" | "payu";
   provider_link_id: string | null;
   short_url: string | null;
   amount_minor: number;

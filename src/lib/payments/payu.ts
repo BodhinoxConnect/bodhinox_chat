@@ -53,6 +53,8 @@ export class PayuError extends Error {
 export const PAYU_PAYMENT_ID = /^payu_[0-9]{1,30}$/;
 const MIHPAYID = /^\d{1,30}$/;
 const REFERENCE = /^[A-Za-z0-9_-]{16,40}$/;
+/** How long past a link's expiryDate an active:true link still counts as live (timezone assumption margin). */
+const EXPIRY_MARGIN_SEC = 3600;
 const NOT_FOUND = /not\s*found|does not exist|invalid invoice/i;
 const DUPLICATE = /already|duplicate|exist/i;
 const DECIMAL = /^\d+(\.\d{1,2})?$/;
@@ -151,9 +153,14 @@ async function accessToken(creds: PayuOAuth, now = Date.now(), fresh = false): P
 
 type Json = Record<string, unknown>;
 
-function rejection(status: number, message: unknown): PayuError {
-  const text = typeof message === 'string' ? message : '';
-  if (status === 404 || NOT_FOUND.test(text)) return new PayuError('not_found', status);
+/**
+ * A refusal with PayU's own answer. 'not_found' only when PayU's JSON envelope says so: a bare 404 (a wrong
+ * path or a gateway route miss) proves nothing about the link, so it is 'unknown' and nothing is re-created.
+ */
+function rejection(status: number, body: Json | null): PayuError {
+  const text = body && typeof body === 'object' && typeof body.message === 'string' ? body.message : '';
+  if (NOT_FOUND.test(text)) return new PayuError('not_found', status);
+  if (status === 404) return new PayuError('unknown', status);
   if (DUPLICATE.test(text)) return new PayuError('duplicate_reference', status);
   return new PayuError('invalid_request', status);
 }
@@ -185,12 +192,13 @@ async function call(secrets: PayuSecrets, path: string, init: { method?: string;
     throw new PayuError('auth', response.status);
   }
   if (response.status === 429) throw new PayuError('rate_limited', response.status);
-  if (!response.ok) throw rejection(response.status, body?.message);
-  if (!body || typeof body !== 'object') throw new PayuError('unknown', response.status);
+  const envelope = body && typeof body === 'object' && !Array.isArray(body) ? body : null;
+  if (!response.ok) throw rejection(response.status, envelope);
+  if (!envelope) throw new PayuError('unknown', response.status);
   // A refusal can come back with HTTP 200.
-  if (body.status === -1 || body.status === '-1') throw rejection(response.status, body.message);
-  if (body.status !== 0 && body.status !== '0') throw new PayuError('unknown', response.status);
-  return body;
+  if (envelope.status === -1 || envelope.status === '-1') throw rejection(response.status, envelope);
+  if (envelope.status !== 0 && envelope.status !== '0') throw new PayuError('unknown', response.status);
+  return envelope;
 }
 
 interface PayuTxn { mihpayid: string; amountMinor: number; captured: boolean; failed: boolean }
@@ -225,7 +233,12 @@ function parseTxns(body: Json): PayuTxn[] | null {
 function deriveStatus(link: Json, totalMinor: number | null, capturedMinor: number, nowSec: number): RazorpayLinkStatus | 'unknown' {
   if (totalMinor !== null && totalMinor > 0 && capturedMinor >= totalMinor) return 'paid';
   if (capturedMinor > 0) return 'partially_paid';
-  if (link.active === true) return 'created';
+  if (link.active === true) {
+    // PayU may leave active:true after the expiry date (undocumented). Past it by more than the IST-assumption
+    // margin, the link counts as expired; a late payment on it is still settled (payu-events, settle.ts).
+    const expiry = parseIstDateTime(link.expiryDate);
+    return expiry !== null && expiry + EXPIRY_MARGIN_SEC <= nowSec ? 'expired' : 'created';
+  }
   if (link.active === false) {
     const expiry = parseIstDateTime(link.expiryDate);
     return expiry !== null && expiry <= nowSec ? 'expired' : 'cancelled';
@@ -308,8 +321,8 @@ async function fetchTxns(secrets: PayuSecrets, invoice: string): Promise<PayuTxn
   try {
     body = await call(secrets, `/payment-links/${invoice}/txns`);
   } catch (error) {
-    // One docs page names the path /transactions instead.
-    if (!(error instanceof PayuError) || error.reason !== 'not_found') throw error;
+    // One docs page names the path /transactions instead (a bare 404 there is a route miss, now 'unknown').
+    if (!(error instanceof PayuError) || (error.reason !== 'not_found' && error.httpStatus !== 404)) throw error;
     try {
       body = await call(secrets, `/payment-links/${invoice}/transactions`);
     } catch (second) {

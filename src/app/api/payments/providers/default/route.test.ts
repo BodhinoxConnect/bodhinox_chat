@@ -46,9 +46,12 @@ it('sets the default for admins only', async () => {
   expect(h.set).toEqual(['payu']);
 });
 
-it('answers 404 for PayU while switched off and for a provider with no row; 400 for anything else', async () => {
+it('answers 404 for every provider while switched off (no write), 404 for a provider with no row; 400 for anything else', async () => {
   delete process.env.PAYU_ENABLED;
   expect((await put({ provider: 'payu' })).status).toBe(404);
+  expect((await put({ provider: 'razorpay' })).status).toBe(404);
+  expect(h.set).toEqual([]);
+  process.env.PAYU_ENABLED = 'true';
   expect((await put({ provider: 'razorpay' })).status).toBe(200);
   h.connected.delete('razorpay');
   expect((await put({ provider: 'razorpay' })).status).toBe(404);
