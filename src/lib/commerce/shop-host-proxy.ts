@@ -15,6 +15,7 @@ import { isStaging } from '@/lib/runtime/app-env';
 import { hostOf, isAppHost, isShopHostname, SHOP_DOMAIN_HEADER, shopDomainOrigin, shortShopPath } from './shop-domain-config';
 import { domainShop, handleDomain, type DomainShop } from './shop-domain-lookup';
 import { SHOP_HANDLE } from './shop-templates';
+import { webFormsEnabled } from '@/lib/web-forms/config';
 
 /** Public shop page views per client IP per minute (in memory, best effort). */
 export const STORE_PAGE_BURST = { limit: 240, windowMs: 60_000 };
@@ -30,6 +31,16 @@ export const APP_FOLDERS: ReadonlySet<string> = new Set([
   'pricing', 'privacy', 'r', 'reports', 'reset-password', 's', 'settings', 'shop', 'signup', 'status', 'support', 'tasks', 'templates',
   'terms', 'unsubscribe', 'verify-email', 'w', 'whatsapp', 'widget', 'workspaces',
 ]);
+
+/**
+ * 'f' (v2.4-f web forms) is the app's only while WEB_FORMS_ENABLED is on, and then only a form address (/f/<12-char key>), so
+ * a seller's own redirects under /f keep working on the shop's address.
+ */
+const WEB_FORM_PAGE = /^\/f\/[a-z0-9]{12}\/?$/;
+const isAppPath = (pathname: string) => {
+  const folder = pathname.split('/')[1];
+  return folder === 'f' ? webFormsEnabled() && WEB_FORM_PAGE.test(pathname) : APP_FOLDERS.has(folder);
+};
 
 const SHOP_PAGE = /^\/(?:(?:all|search|cart|account|links|sitemap\.xml)?|(?:c|p|collections|pages|checkout|account|track)\/.+)$/;
 const ACCOUNT_API = /^\/account\/api(?:\/|$)/;
@@ -111,7 +122,7 @@ function onShopHost(request: NextRequest, host: string, { handle }: DomainShop):
   if (!read || ACCOUNT_API.test(pathname)) return missing();
   if (pathname === '/robots.txt') return text(robots(host), 200);
   // Anything that is no page of the app goes to the shop as well: the seller's own redirects live there.
-  if (!SHOP_PAGE.test(pathname) && APP_FOLDERS.has(pathname.split('/')[1])) return missing();
+  if (!SHOP_PAGE.test(pathname) && isAppPath(pathname)) return missing();
   const limited = overLimit(request);
   if (limited) return limited;
   const target = request.nextUrl.clone();

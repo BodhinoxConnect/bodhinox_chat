@@ -2,8 +2,8 @@
  * Messages hidden from the team ("delete for me", v2.4-j).
  *
  * HIDE_MESSAGE_ENABLED (web and worker, off unless exactly "true"): agents and above can hide a message, admins and
- * owners can show it again. Off: there is no hide or unhide action. Messages hidden while it was on stay hidden from
- * agents and viewers (the read filter is not switch-gated). The customer always keeps the message: WhatsApp and
+ * owners can show it again. Off: there is no hide or unhide action and no read filter (every message query is the one
+ * before v2.4-j), so messages hidden while it was on show again until it is back on. The customer always keeps the message: WhatsApp and
  * Instagram do not let a business delete a message for the customer, and nothing here calls Meta.
  * Client-safe: no imports.
  */

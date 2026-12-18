@@ -8,6 +8,7 @@
 // Campaign sends Meta refused before a message existed are only in the campaign's own report.
 
 import { Prisma } from '@prisma/client';
+import { hideMessagesEnabled } from '@/lib/inbox/hidden-message';
 
 import { AnalyticsInputError } from '@/lib/analytics/queries';
 import { csvCell } from '@/lib/audience/csv-cell';
@@ -209,7 +210,7 @@ export async function messageLogRows(tx: TenantTransaction, accountId: string, f
       m.content_type, m.template_name,
       m.interactive_payload->>'broadcast_id' AS campaign_id, m.interactive_payload->>'broadcast_name' AS campaign_name,
       m.status, m.error_code, m.pricing_category, m.pricing_billable
-      ${opts.withText ? Prisma.sql`, CASE WHEN m.hidden_at IS NULL THEN m.content_text END AS content_text` : Prisma.empty}
+      ${opts.withText ? (hideMessagesEnabled() ? Prisma.sql`, CASE WHEN m.hidden_at IS NULL THEN m.content_text END AS content_text` : Prisma.sql`, m.content_text`) : Prisma.empty}
     FROM (SELECT m.* ${scanned} LIMIT ${scan}) m
     JOIN conversations c ON c.account_id = m.account_id AND c.id = m.conversation_id
     JOIN contacts ct ON ct.account_id = c.account_id AND ct.id = c.contact_id

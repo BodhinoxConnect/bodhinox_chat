@@ -28,7 +28,8 @@
 //     job did not remove (src/lib/whatsapp/message-revoke.ts);
 //   - shop product views (v1.4-b), per workspace: older than 30 days; contact nudges older than 400 days (never 'pending');
 //   - the log of what was sent to a CRM (v2.1-d), per workspace: older than 90 days, never 'unknown' (it waits for review);
-//   - web form drafts (v2.4-f), per workspace: open drafts past their expiry; finished ones stay until the form or contact goes;
+//   - web form drafts (v2.4-f), per workspace: open drafts past their expiry (a linked one that had its reminder only has
+//     its answers cleared, keeping the one-reminder history); finished ones stay until the form or contact goes;
 //   - the IP address on audit rows (v1.4-o), per workspace: cleared after 180 days, or at the next run once the
 //     person has deleted their account; the row itself stays;
 //   - status page (v1.4-n), no workspace: subscribers who never confirmed after 7 days; email send records after 90 days;
@@ -257,8 +258,14 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     crmSyncLog += await step('crm_sync_log', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM crm_sync_log WHERE id IN (
       SELECT id FROM crm_sync_log WHERE account_id=${accountId}::uuid AND status <> 'unknown'
         AND created_at < now() - make_interval(days => ${DATA_RETENTION.crmSyncLogDays}::int) LIMIT ${batchSize})`, db)));
-    webFormDrafts += await step('web_form_drafts', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM web_form_drafts WHERE id IN (
-      SELECT id FROM web_form_drafts WHERE account_id=${accountId}::uuid AND status='open' AND expires_at < now() LIMIT ${batchSize})`, db)));
+    // An expired linked draft that had its reminder is kept with its answers cleared: the row is the contact's
+    // "one reminder per contact and form" history (drafts.ts openDraft restarts on it), so it is never deleted here.
+    webFormDrafts += await step('web_form_drafts', failed, () => inBatches(() => withTenant(scope, async (tx) => await tx.$executeRaw`DELETE FROM web_form_drafts WHERE id IN (
+      SELECT id FROM web_form_drafts WHERE account_id=${accountId}::uuid AND status='open' AND expires_at < now()
+        AND (contact_id IS NULL OR reminder_status IS NULL) LIMIT ${batchSize})`
+      + await tx.$executeRaw`UPDATE web_form_drafts SET answers='{}'::jsonb, step=0 WHERE id IN (
+      SELECT id FROM web_form_drafts WHERE account_id=${accountId}::uuid AND status='open' AND expires_at < now()
+        AND contact_id IS NOT NULL AND reminder_status IS NOT NULL AND (answers <> '{}'::jsonb OR step <> 0) LIMIT ${batchSize})`, db)));
   }
   const supportReceipts = await step('support_receipts', failed, () => inBatches(() => db.$executeRaw`DELETE FROM support_link_receipts
     WHERE event_id IN (SELECT event_id FROM support_link_receipts

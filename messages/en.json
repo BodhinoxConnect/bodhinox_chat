@@ -6738,7 +6738,8 @@
         "instagram": "Instagram messaging",
         "web_chat": "Website chat",
         "web_chat_unbranded": "Website chat without Bodhinox branding",
-        "shop_unbranded": "Shop without Bodhinox branding"
+        "shop_unbranded": "Shop without Bodhinox branding",
+        "link_page_plus": "Link page: more links"
       },
       "limits": {
         "seats": "Team members and open invitations",

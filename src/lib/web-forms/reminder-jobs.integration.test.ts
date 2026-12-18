@@ -16,6 +16,7 @@ vi.mock('@/lib/api/v1/contacts', async (original) => ({
   ...(await original<typeof import('@/lib/api/v1/contacts')>()), resolveAuditUserId: sends.auditUser,
 }));
 
+import { appOrigin } from '@/lib/broadcasts/tracking';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import type { FormDefinition } from '@/lib/whatsapp/forms/types';
 import { inPublicFormTenant, loadLiveForm, openDraft, resolveLiveForm, saveStep, type LiveForm } from './drafts';
@@ -121,7 +122,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('web form reminders on Postg
     expect(sends.text).toHaveBeenCalledTimes(1);
     const [call] = sends.text.mock.calls[0] as [{ conversationId: string; contactId: string; text: string }];
     expect(call).toMatchObject({ conversationId: who.conversationId, contactId: who.contactId });
-    expect(call.text).toMatch(/^Please finish your form\nhttps:\/\/app\.example\.test\/f\/[a-z0-9]{12}\?r=/);
+    // The link uses the origin the code reads (appOrigin: APP_URL, which CI sets to http://localhost:3000).
+    expect(call.text).toMatch(/^Please finish your form\nhttps?:\/\/[^/\n]+\/f\/[a-z0-9]{12}\?r=/);
+    expect(call.text.startsWith(`Please finish your form\n${appOrigin()}/f/`)).toBe(true);
     expect(await draft(id)).toEqual({ reminder_status: 'sent', reminder_reason: null });
     expect(await intents(id)).toEqual([{ status: 'accepted' }]);
     // A re-run is decided by the accepted intent: it reports sent and sends nothing.

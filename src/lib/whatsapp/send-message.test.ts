@@ -310,8 +310,9 @@ function sendPathDb(
   return {
     from(table: string) {
       const filters: Record<string, unknown> = {};
+      let columns = '';
       const builder: Record<string, unknown> = {
-        select: () => builder,
+        select: (cols?: string) => { columns = cols ?? ''; return builder; },
         eq: (field: string, value: unknown) => {
           filters[field] = value;
           return builder;
@@ -330,10 +331,10 @@ function sendPathDb(
           if (table === 'whatsapp_config') {
             return { data: configs.find((c) => c.id === filters.id) ?? null, error: null };
           }
-          if (table === 'messages' && filters.sender_type === 'customer') {
+          if (table === 'conversations' && columns === 'last_customer_message_at') {
             customerWindow.reads++;
             const lastAt = customerWindow.lastAt === null ? anHourAgo() : customerWindow.lastAt;
-            return { data: lastAt === 'none' ? null : { created_at: lastAt }, error: null };
+            return { data: { last_customer_message_at: lastAt === 'none' ? null : lastAt }, error: null };
           }
           return { data: null, error: null };
         },

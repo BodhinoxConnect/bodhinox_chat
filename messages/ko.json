@@ -6738,7 +6738,8 @@
         "instagram": "Instagram 메시지",
         "web_chat": "웹사이트 채팅",
         "web_chat_unbranded": "Bodhinox 브랜드 표시 없는 웹사이트 채팅",
-        "shop_unbranded": "Bodhinox 브랜드 표시 없는 상점"
+        "shop_unbranded": "Bodhinox 브랜드 표시 없는 상점",
+        "link_page_plus": "링크 페이지: 더 많은 링크"
       },
       "limits": {
         "seats": "팀원 및 대기 중인 초대",

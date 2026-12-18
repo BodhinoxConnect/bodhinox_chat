@@ -44,8 +44,10 @@ export function projectRealtimePayload(payload: unknown): unknown {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload))
     return payload;
   const event = payload as Record<string, unknown>;
-  const next = event.new as Record<string, unknown> | null | undefined;
-  const hidden = event.table === 'messages' && !!next && typeof next === 'object' && !!next.hidden_at;
+  // Hidden on either side: a DELETE of a hidden message has no new row, and its old row must not carry the content.
+  const hiddenRow = (row: unknown) => !!row && typeof row === 'object' && !!(row as Record<string, unknown>).hidden_at;
+  // An unhide (UPDATE, new row not hidden) still carries the content again, as before.
+  const hidden = event.table === 'messages' && (hiddenRow(event.new) || (event.new == null && hiddenRow(event.old)));
   const keep = (key: string) =>
     !internalFields.has(key) &&
     (event.table !== 'conversation_notes' || NOTE_EVENT_FIELDS.has(key)) &&

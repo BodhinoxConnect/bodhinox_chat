@@ -138,8 +138,8 @@ export const SESSION_ROLE_SQL = `COALESCE(NULLIF(current_setting('app.account_ro
 
 /**
  * v2.4-j SQL boolean: the message row aliased `alias` is not hidden from the member of the current tenant transaction.
- * Agents and viewers never get a message hidden from the team; owners, admins and the worker (no role) do. Not gated by
- * HIDE_MESSAGE_ENABLED, so a message hidden while it was on stays hidden after it is off.
+ * Agents and viewers never get a message hidden from the team; owners, admins and the worker (no role) do. Used only
+ * while HIDE_MESSAGE_ENABLED is on (visibility-sql.ts messageNotHidden); off, hidden messages show again.
  */
 export function messageNotHiddenSql(alias: string): string {
   return `(${alias}.hidden_at IS NULL OR ${SESSION_ROLE_SQL} NOT IN ('agent','viewer'))`;

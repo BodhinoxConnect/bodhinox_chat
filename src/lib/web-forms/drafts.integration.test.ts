@@ -237,6 +237,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('web form drafts on PostgreS
       SELECT $1::uuid, $2::uuid, encode(sha256(($3 || g::text)::bytea),'hex'), now() + interval '1 day' FROM generate_series(1,2000) g`,
       [A, capped.id, capped.id]);
     expect(await code(open(await live(capped.publicKey), {}))).toBe('429:too_many');
+    // A signed personal link is not held by the anonymous daily cap (its signature and one draft per contact bound it).
+    const who = await contact(A, ownerA);
+    expect(await code(open(await live(capped.publicKey), { ref: signFormRef({ formId: capped.id, ...who }) }))).toBe('ok');
 
     const fields = Array.from({ length: 10 }, (_, i) => ({ id: `t${i}`, type: 'long_text' as const, label: `T${i}` }));
     const wide = await form(A, 'live', { version: 1, screens: [
@@ -265,6 +268,33 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('web form drafts on PostgreS
     for (const f of [fa, fb]) {
       expect((await draftsOf(f.id)).map((d) => d.status).sort()).toEqual(['finished', 'open']);
     }
+  });
+
+  it('keeps an expired linked draft that had its reminder (answers cleared), so no second reminder is queued', async () => {
+    vi.stubEnv('WEB_FORMS_ENABLED', 'true');
+    const { id } = await form(A);
+    await q("UPDATE web_forms SET reminder_enabled=true, reminder_text='Please finish' WHERE id=$1", [id]);
+    const who = await contact(A, ownerA);
+    await q(`INSERT INTO web_form_drafts(account_id,form_id,contact_id,conversation_id,answers,step,expires_at,reminder_status)
+      VALUES($1,$2,$3,$4,'{"name":"Asha"}'::jsonb,1,now() - interval '1 hour','sent')`, [A, id, who.contactId, who.conversationId]);
+    await runDataRetentionSweep();
+    expect((await draftsOf(id)).map((d) => [d.status, d.step, d.answers, d.reminder_status])).toEqual([['open', 0, {}, 'sent']]);
+    await open(await live((await q<{ public_key: string }>('SELECT public_key FROM web_forms WHERE id=$1', [id]))[0].public_key),
+      { ref: signFormRef({ formId: id, ...who }) });
+    expect(await q("SELECT count(*)::int AS n FROM jobs WHERE type='web_forms.reminder' AND payload->>'draftId' IN (SELECT id::text FROM web_form_drafts WHERE form_id=$1)", [id]))
+      .toEqual([{ n: 0 }]);
+  });
+
+  it('saves to the contact\'s open draft when a newer finished one exists (moved by a contact merge)', async () => {
+    const { id, publicKey } = await form(A);
+    const f = await live(publicKey);
+    const who = await contact(A, ownerA);
+    const ref = signFormRef({ formId: id, ...who });
+    await open(f, { ref });
+    await q(`INSERT INTO web_form_drafts(account_id,form_id,contact_id,conversation_id,status,finished_at,expires_at,created_at)
+      VALUES($1,$2,$3,$4,'finished',now(),now() + interval '1 day',now() + interval '1 minute')`, [A, id, who.contactId, who.conversationId]);
+    expect(await code(save(f, { ref }, 0, { name: 'Asha' }))).toBe('ok');
+    expect((await draftsOf(id)).find((d) => d.status === 'open')?.answers).toEqual({ name: 'Asha' });
   });
 
   it('merging two contacts with an open draft on the same form keeps the kept contact\'s draft and moves the only one', async () => {

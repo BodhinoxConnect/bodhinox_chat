@@ -24,7 +24,7 @@ export const REF_TTL_S = 14 * 24 * 3600;
 export const MAX_STEP_BODY_BYTES = 32_768;
 /** Stored answers of one draft (the column's own CHECK is 65,536 bytes). */
 export const MAX_ANSWERS_BYTES = 65_536;
-/** New drafts one form may start per day (anonymous and linked together). */
+/** New anonymous drafts one form may start per day (a signed personal link is not held by it). */
 export const NEW_DRAFTS_PER_FORM_PER_DAY = 2000;
 /** The public form key: 12 lowercase letters or digits (the column's CHECK). */
 export const PUBLIC_KEY = /^[a-z0-9]{12}$/;

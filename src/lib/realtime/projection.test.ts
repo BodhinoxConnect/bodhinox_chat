@@ -48,6 +48,18 @@ it('sends a hidden message event (v2.4-j) with only the allow-listed fields on b
   expect(out.old).toEqual({ ...base, hidden_at: null, hidden_by: null });
   expect(JSON.stringify(out)).not.toContain('secret');
 });
+it('sends the DELETE of a hidden message (v2.4-j) without its content', () => {
+  const old = { id: 'm', account_id: 'a', conversation_id: 'c', content_text: 'secret order 42', media_url: 'https://x/y.jpg', hidden_at: 'h', hidden_by: 'u1' };
+  const out = projectRealtimePayload({ table: 'messages', eventType: 'DELETE', new: null, old }) as Record<string, Record<string, unknown>>;
+  expect(out.new).toEqual({});
+  expect(out.old).toEqual({ id: 'm', account_id: 'a', conversation_id: 'c', hidden_at: 'h', hidden_by: 'u1' });
+  expect(JSON.stringify(out)).not.toContain('secret');
+});
+it('sends an unhide with its content again (the new row is not hidden)', () => {
+  const row = { id: 'm', content_text: 'hello', hidden_by: null };
+  const out = projectRealtimePayload({ table: 'messages', eventType: 'UPDATE', new: { ...row, hidden_at: null }, old: { ...row, hidden_at: 'h' } }) as Record<string, Record<string, unknown>>;
+  expect(out.new.content_text).toBe('hello');
+});
 it('leaves messages that are not hidden, and other tables, unchanged', () => {
   const row = { id: 'm', content_text: 'hello', media_url: 'u', hidden_at: null, hidden_by: null };
   expect(projectRealtimePayload({ table: 'messages', eventType: 'UPDATE', new: row, old: row })).toEqual({

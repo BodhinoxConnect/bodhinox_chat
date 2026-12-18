@@ -6205,4 +6205,6 @@ model web_form_drafts {
   updated_at DateTime @default(now()) @db.Timestamptz(6)
   @@unique([account_id, id])
   @@index([account_id, form_id, created_at], map: "web_form_drafts_form_created_idx")
+  @@index([account_id, contact_id], map: "web_form_drafts_contact_idx")
+  @@index([account_id, conversation_id], map: "web_form_drafts_conversation_idx")
 }

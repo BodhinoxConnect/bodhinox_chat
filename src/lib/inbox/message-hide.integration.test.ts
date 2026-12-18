@@ -1,12 +1,12 @@
 // v2.4-j on PostgreSQL: hiding a message from the team. Agents hide, admins and owners still read and can unhide;
 // every agent and viewer read path (thread, search, inbox list search, chat export, message log text, agent-triggered
 // AI transcript and context, voice transcripts) leaves
-// the row out; the worker, owners and admins keep it. Audited without content; tenant-isolated; the read filter does
-// not depend on HIDE_MESSAGE_ENABLED. Runs against the disposable test database only (CI and test:all:local).
+// the row out; the worker, owners and admins keep it. Audited without content; tenant-isolated; the read filters run
+// only while HIDE_MESSAGE_ENABLED is on (off: hidden rows show again). Runs against the disposable test database only (CI and test:all:local).
 import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import type { QuerySpec } from '@/lib/data/types';
@@ -82,7 +82,9 @@ describe('hide a message from the team (v2.4-j)', () => {
     await q(`INSERT INTO account_memberships(account_id,user_id,role) VALUES ($1,$2,'owner'),($1,$3,'admin'),($1,$4,'agent'),($1,$5,'viewer'),($6,$7,'owner')`,
       [A, ownerA, adminA, agentA, viewerA, B, ownerB]);
   });
+  beforeEach(() => { vi.stubEnv('HIDE_MESSAGE_ENABLED', 'true'); });
   afterAll(async () => {
+    vi.unstubAllEnvs();
     if (owner) {
       await q('DELETE FROM accounts WHERE id=ANY($1::uuid[])', [[A, B]]).catch(() => undefined);
       await q('DELETE FROM auth_users WHERE id=ANY($1::uuid[])', [users]).catch(() => undefined);
@@ -224,12 +226,13 @@ describe('hide a message from the team (v2.4-j)', () => {
     expect(await listed(asAgent, kept.word)).toContain(c);
   });
 
-  it('keeps hidden rows hidden with the switch off, and offers no hide then', async () => {
+  it('runs the pre-v2.4-j reads with the switch off (hidden rows show again), and offers no hide then', async () => {
     const c = await chat(A, ownerA);
     const m = await message(A, c);
     await hide(asAgent, m.id);
-    expect(process.env.HIDE_MESSAGE_ENABLED ?? '').not.toBe('true');
-    expect(await thread(asAgent, c)).toEqual([]);
+    vi.stubEnv('HIDE_MESSAGE_ENABLED', '');
+    expect((await thread(asAgent, c)).map((r) => r.id)).toEqual([m.id]);
+    expect((await search(asAgent, m.word)).results.map((hit) => hit.message_id)).toEqual([m.id]);
     expect(await withTenant(asAdmin, (tx) => getWorkspaceChannels(tx, A, {}))).not.toHaveProperty('hideMessages');
   });
 });

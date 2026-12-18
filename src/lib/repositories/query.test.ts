@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { compileMutation, compileSelect } from './query';
 
 const context = { accountId: '00000000-0000-0000-0000-000000000001', userId: '00000000-0000-0000-0000-000000000002', role: 'admin' } as never;
@@ -14,6 +14,8 @@ describe('compileMutation', () => {
 });
 
 describe('hidden messages in scope() (v2.4-j)', () => {
+  beforeEach(() => { vi.stubEnv('HIDE_MESSAGE_ENABLED', 'true'); });
+  afterEach(() => { vi.unstubAllEnvs(); });
   const spec = (resource: string) => ({ resource, operation: 'select', filters: [] }) as never;
   const as = (role: string | undefined) => ({ accountId: '00000000-0000-0000-0000-000000000001', userId: role ? '00000000-0000-0000-0000-000000000002' : null, role }) as never;
 
@@ -28,5 +30,15 @@ describe('hidden messages in scope() (v2.4-j)', () => {
       for (const browser of [true, false])
         expect(compileSelect(spec('messages'), as(role), browser).text).not.toContain('hidden_at IS NULL');
     expect(compileSelect(spec('message_reactions'), as('agent'), true).text).not.toContain('hidden_at IS NULL');
+  });
+
+  it('adds no hidden_at filter at all while HIDE_MESSAGE_ENABLED is off (the query main ran)', () => {
+    vi.stubEnv('HIDE_MESSAGE_ENABLED', '');
+    for (const role of ['agent', 'viewer'])
+      for (const browser of [true, false]) {
+        const text = compileSelect(spec('messages'), as(role), browser).text;
+        expect(text).not.toContain('hidden_at IS NULL');
+        expect(text).toContain('conversation_id');
+      }
   });
 });

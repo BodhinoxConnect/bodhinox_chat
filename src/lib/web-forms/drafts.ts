@@ -87,7 +87,8 @@ async function linkedContact(tx: TenantTransaction, form: LiveForm, ref: unknown
 
 async function underDailyCap(tx: TenantTransaction, form: LiveForm, now: Date): Promise<void> {
   const [row] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM web_form_drafts
-    WHERE account_id=${form.accountId}::uuid AND form_id=${form.formId}::uuid AND created_at > ${now}::timestamptz - interval '1 day'`;
+    WHERE account_id=${form.accountId}::uuid AND form_id=${form.formId}::uuid AND contact_id IS NULL
+      AND created_at > ${now}::timestamptz - interval '1 day'`;
   if ((row?.n ?? 0) >= NEW_DRAFTS_PER_FORM_PER_DAY) throw new PublicFormError('too_many', 429);
 }
 
@@ -126,7 +127,7 @@ export async function openDraft(tx: TenantTransaction, form: LiveForm, credentia
         WHERE account_id=${form.accountId}::uuid AND id=${existing.id}::uuid AND conversation_id IS DISTINCT FROM ${linked.conversationId}::uuid`;
       return { linked: true, step: existing.step, answers: existing.answers, finished: false, created: false };
     }
-    await underDailyCap(tx, form, now);
+    // No per-form daily cap here: a signed personal link is bounded by its signature and one open draft per contact.
     // A contact who already finished this form, or already had its reminder, gets no new one.
     const [history] = await tx.$queryRaw<{ seen: boolean }[]>`SELECT EXISTS (SELECT 1 FROM web_form_drafts
       WHERE account_id=${form.accountId}::uuid AND form_id=${form.formId}::uuid AND contact_id=${linked.contactId}::uuid
@@ -176,10 +177,11 @@ export async function saveStep(tx: TenantTransaction, form: LiveForm, credential
   let row: DraftRow | undefined;
   const linked = await linkedContact(tx, form, credential.ref, now);
   if (linked) {
-    // The contact's newest draft of this form: a finished one answers 409, not 410.
+    // The contact's open draft of this form (as openDraft picks it); with none, the newest finished one answers 409,
+    // not 410. A finished draft moved here by a contact merge never hides the open one.
     [row] = await tx.$queryRaw<DraftRow[]>`SELECT id::text AS id, step, answers, status, expires_at, contact_id::text AS contact_id
       FROM web_form_drafts WHERE account_id=${form.accountId}::uuid AND form_id=${form.formId}::uuid
-        AND contact_id=${linked.contactId}::uuid ORDER BY created_at DESC, id DESC LIMIT 1 FOR UPDATE`;
+        AND contact_id=${linked.contactId}::uuid ORDER BY (status='open') DESC, created_at DESC, id DESC LIMIT 1 FOR UPDATE`;
   } else if (typeof credential.token === 'string' && DRAFT_TOKEN.test(credential.token)) {
     [row] = await tx.$queryRaw<DraftRow[]>`SELECT id::text AS id, step, answers, status, expires_at, contact_id::text AS contact_id
       FROM web_form_drafts WHERE account_id=${form.accountId}::uuid AND form_id=${form.formId}::uuid

@@ -17,6 +17,7 @@ import {
   phoneSuffixPattern,
 } from '@/lib/inbox/masking-apply';
 import { conversationIdVisibleSql, conversationVisibleSql, visibilityRestricted } from '@/lib/inbox/inbox-scope';
+import { hideMessagesEnabled } from '@/lib/inbox/hidden-message';
 
 export interface CompiledQuery {
   text: string;
@@ -197,12 +198,12 @@ class Compiler {
     // under 'assigned_or_team', or limited to some channels (per-channel team access),
     // reads and changes only the conversations (and their reactions and
     // messages) they may see. Other roles get exactly the query they always had.
-    // v2.4-j: agents and viewers never get a message hidden from the team. Not gated by
-    // HIDE_MESSAGE_ENABLED, so a message hidden while it was on stays hidden after it is off.
+    // v2.4-j: while HIDE_MESSAGE_ENABLED is on, agents and viewers never get a message hidden from the team.
+    // Off: exactly the query main ran (no hidden_at filter), so hidden messages show again.
     if (visibilityRestricted(this.context.role)) {
       if (resource.table === 'conversations') return `${tenant} AND ${conversationVisibleSql(alias)}`;
       if (resource.table === 'messages')
-        return `${tenant} AND ${alias}.hidden_at IS NULL AND ${conversationIdVisibleSql(`${alias}.conversation_id`)}`;
+        return `${tenant} AND ${hideMessagesEnabled() ? `${alias}.hidden_at IS NULL AND ` : ''}${conversationIdVisibleSql(`${alias}.conversation_id`)}`;
       if (resource.table === 'message_reactions')
         return `${tenant} AND ${conversationIdVisibleSql(`${alias}.conversation_id`)}`;
       // A flow run's variables and its events' payloads quote the conversation.
