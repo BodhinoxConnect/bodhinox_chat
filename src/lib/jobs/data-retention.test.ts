@@ -138,7 +138,7 @@ describe('[SEC-01] data retention sweep', () => {
       expect(values).toContain(DATA_RETENTION.outboundIntentDays);
     }
     expect(of('events').map((s) => s.values)).toEqual([[A, 400, DATA_RETENTION.batchSize], [B, 400, DATA_RETENTION.batchSize]]);
-    expect(h.contexts.filter((c) => (c as { accountId: string }).accountId === A)).toHaveLength(19);
+    expect(h.contexts.filter((c) => (c as { accountId: string }).accountId === A)).toHaveLength(21);
     expect(of('scheduleJobs')[0].values[0]).toEqual(expect.arrayContaining(['automation.schedule', 'inbox.notification_push']));
     expect(of('scheduleJobs')[0].values[1]).toBe(2);
     expect(of('scheduleJobs')[0].sql).toContain("status='done'");
