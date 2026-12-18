@@ -14,6 +14,7 @@
  * order's own total and what was already credited, never from a value stored
  * when the link was made (the app role can insert links with any amount).
  */
+import { createHash } from 'node:crypto';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { minorFromDb } from '@/lib/commerce/money';
@@ -27,8 +28,10 @@ import { onOrderPaidTx } from '@/lib/commerce/referrals';
 import { confirmPaidHoldTx } from '@/lib/appointments/paid';
 import { queuePayRequestResumeTx, setPayBubbleStatusTx } from './whatsapp-pay/requests';
 import { applyProviderState, notifyPaid, queuePaidWebhooksTx, queuePurchase, queueWebhookTx, selectLink, type LinkRow, type PaidOrderRow } from './links';
-import { loadRazorpaySecrets, PaymentProviderError } from './providers';
-import { fetchPayment, fetchPaymentLink, isCaptured, PAYMENT_ID } from './razorpay';
+import { loadLinkSecrets, PaymentProviderError } from './providers';
+import { PAYMENT_ID } from './razorpay';
+import { isLinkProviderName, linkProvider, type LinkSecrets } from './link-provider';
+import { PAYU_PAYMENT_ID } from './payu';
 import { enqueueJobTx, openExceptionTx, orderEventTx, type ExceptionKind } from './ledger';
 
 /** A payment proven captured by authoritative fetches, for one of our links or WhatsApp Pay requests (exactly one is set). */
@@ -61,6 +64,9 @@ export type SettleOutcome =
 
 export const ISSUE_RECEIPT_JOB = 'commerce.issue_receipt';
 
+/** A link payment id: Razorpay's, or PayU's stored as 'payu_' + mihpayid (v1.5-h). */
+export const LINK_PAYMENT_ID = /^(pay_[A-Za-z0-9]{1,40}|payu_[0-9]{1,30})$/;
+
 const worker = <T>(accountId: string, op: (tx: TenantTransaction) => Promise<T>) =>
   withTenant({ accountId, role: 'owner' }, op, getWorkerPrisma());
 
@@ -73,23 +79,26 @@ export async function verifyAndSettle(accountId: string, linkId: string, hint: {
   const row = await worker(accountId, (tx) => selectLink(tx, accountId, { id: linkId }));
   if (!row) return [{ kind: 'skipped', reason: 'not_found' }];
   if (!row.provider_link_id) return [{ kind: 'skipped', reason: 'no_provider_link' }];
-  let secrets;
+  if (!isLinkProviderName(row.provider)) return [{ kind: 'skipped', reason: 'not_connected' }];
+  let secrets: LinkSecrets;
   try {
-    secrets = await loadRazorpaySecrets(accountId);
+    // The link's own provider (PayU only while PAYU_ENABLED is on).
+    secrets = await loadLinkSecrets(accountId, row.provider);
   } catch (error) {
     if (error instanceof PaymentProviderError) return [{ kind: 'skipped', reason: 'not_connected' }];
     throw error;
   }
+  const keyId = secrets.provider === 'razorpay' ? secrets.keyId : secrets.merchantKey;
   // E8: never fetch a link made under other keys with the keys connected now.
-  if (row.provider_key_id && row.provider_key_id !== secrets.keyId) {
+  if (row.provider_key_id && row.provider_key_id !== keyId) {
     await worker(accountId, (tx) => openExceptionTx(tx, {
       accountId, kind: 'merchant_changed', subjectKey: `link:${row.id}`, paymentLinkId: row.id,
       orderId: row.order_id, appointmentId: row.appointment_id, detail: 'key_changed',
     }));
     return [{ kind: 'skipped', reason: 'merchant_changed' }];
   }
-  const creds = { keyId: secrets.keyId, keySecret: secrets.keySecret };
-  const link = await fetchPaymentLink({ ...creds, id: row.provider_link_id });
+  const adapter = linkProvider(secrets.provider);
+  const link = await adapter.fetch(secrets, row);
   if (link.id !== row.provider_link_id || link.referenceId !== row.reference_id) {
     await worker(accountId, (tx) => openExceptionTx(tx, {
       accountId, kind: 'payment_unmatched', subjectKey: `link:${row.id}`, paymentLinkId: row.id,
@@ -104,11 +113,11 @@ export async function verifyAndSettle(accountId: string, linkId: string, hint: {
   const outcomes: SettleOutcome[] = [];
   const seen = new Set<string>();
   for (const entry of link.payments) {
-    if (seen.has(entry.paymentId) || !PAYMENT_ID.test(entry.paymentId)) continue;
+    if (seen.has(entry.paymentId) || !adapter.paymentIdPattern.test(entry.paymentId)) continue;
     seen.add(entry.paymentId);
     // (b) the payment itself, with the same keys; its id came from the link's own payments[].
-    const payment = await fetchPayment({ ...creds, id: entry.paymentId });
-    const status: VerifiedPayment['status'] | null = isCaptured(payment) ? 'captured' : payment.status === 'authorized' ? 'authorized' : null;
+    const payment = await adapter.payment(secrets, entry);
+    const status: VerifiedPayment['status'] | null = payment.status === 'captured' ? 'captured' : payment.status === 'authorized' ? 'authorized' : null;
     if (!status || payment.amountMinor <= 0) {
       outcomes.push({ kind: 'not_captured', paymentId: null });
       continue;
@@ -121,8 +130,8 @@ export async function verifyAndSettle(accountId: string, linkId: string, hint: {
     const outcome = await worker(accountId, (tx) => settlePaymentTx(tx, verified));
     outcomes.push(outcome);
     // A refund delivery that ran before this payment was recorded found no row and changed nothing;
-    // Razorpay's refund list is the truth, so it is applied now (idempotent per provider refund id).
-    if (payment.amountRefundedMinor > 0 && 'paymentId' in outcome && outcome.paymentId) {
+    // Razorpay's refund list is the truth, so it is applied now (idempotent per provider refund id). PayU refunds are made in its dashboard.
+    if (secrets.provider === 'razorpay' && payment.amountRefundedMinor > 0 && 'paymentId' in outcome && outcome.paymentId) {
       const { syncProviderRefunds } = await import('./refunds');
       await syncProviderRefunds(accountId, payment.id);
     }
@@ -325,7 +334,9 @@ async function markException(tx: TenantTransaction, accountId: string, paymentId
 /** Record and settle one verified payment inside the caller's worker transaction. */
 export async function settlePaymentTx(tx: TenantTransaction, verified: VerifiedPayment): Promise<SettleOutcome> {
   const accountId = verified.accountId;
-  if (!PAYMENT_ID.test(verified.providerPaymentId) || !Number.isSafeInteger(verified.amountMinor) || verified.amountMinor <= 0)
+  // WhatsApp Pay is Razorpay only; a link payment may also be PayU's (checked against the link's provider below).
+  const idPattern = verified.whatsappPayRequestId ? PAYMENT_ID : LINK_PAYMENT_ID;
+  if (!idPattern.test(verified.providerPaymentId) || !Number.isSafeInteger(verified.amountMinor) || verified.amountMinor <= 0)
     return { kind: 'skipped', reason: 'invalid_payment' };
   if (verified.status === 'failed') return { kind: 'not_captured', paymentId: null };
   if (Boolean(verified.paymentLinkId) === Boolean(verified.whatsappPayRequestId)) return { kind: 'skipped', reason: 'invalid_payment' };
@@ -333,11 +344,13 @@ export async function settlePaymentTx(tx: TenantTransaction, verified: VerifiedP
   if (!verified.paymentLinkId) return { kind: 'skipped', reason: 'invalid_payment' };
   const link = await selectLink(tx, accountId, { id: verified.paymentLinkId });
   if (!link) return { kind: 'skipped', reason: 'link_not_found' };
+  if (!isLinkProviderName(link.provider) || !(link.provider === 'payu' ? PAYU_PAYMENT_ID : PAYMENT_ID).test(verified.providerPaymentId))
+    return { kind: 'skipped', reason: 'invalid_payment' };
 
   // 1. One row per gateway payment, then its lock: the first holder settles, every later caller sees it done.
   await tx.$executeRaw`INSERT INTO customer_payments(account_id,source,provider_payment_id,provider_account_id,payment_link_id,order_id,appointment_id,
       amount_minor,currency,status,method,captured_at)
-    VALUES(${accountId}::uuid,'razorpay',${verified.providerPaymentId},${verified.providerAccountId},${link.id}::uuid,${link.order_id}::uuid,
+    VALUES(${accountId}::uuid,${link.provider},${verified.providerPaymentId},${verified.providerAccountId},${link.id}::uuid,${link.order_id}::uuid,
       ${link.appointment_id}::uuid,${BigInt(verified.amountMinor)},${verified.currency},${verified.status},${verified.method},
       ${verified.status === 'captured' ? verified.capturedAt ?? new Date() : null})
     ON CONFLICT (account_id,provider_payment_id) DO NOTHING`;
@@ -357,7 +370,7 @@ export async function settlePaymentTx(tx: TenantTransaction, verified: VerifiedP
   if (verified.currency !== link.currency) return markException(tx, accountId, payment.id, 'currency_mismatch', subject, 'link_currency');
   if (verified.amountMinor !== minorFromDb(link.amount_minor)) return markException(tx, accountId, payment.id, 'amount_mismatch', subject, 'link_amount');
   if (link.provider_key_id) {
-    const keys = await tx.$queryRaw<{ key_id: string }[]>`SELECT key_id FROM payment_providers WHERE account_id=${accountId}::uuid AND provider='razorpay'`;
+    const keys = await tx.$queryRaw<{ key_id: string }[]>`SELECT key_id FROM payment_providers WHERE account_id=${accountId}::uuid AND provider=${link.provider}`;
     if (keys[0]?.key_id !== link.provider_key_id) return markException(tx, accountId, payment.id, 'merchant_changed', subject, 'key_changed');
   }
 
@@ -543,8 +556,17 @@ async function settleWaPayPaymentTx(tx: TenantTransaction, verified: VerifiedPay
   return { kind: 'unattached', paymentId: payment.id };
 }
 
-/** A verified paid event for one of our reference prefixes with no row in this workspace: surfaced, never credited. */
+/**
+ * A verified paid event for one of our reference prefixes with no row in this workspace: surfaced, never credited.
+ * `providerLinkId` is a Razorpay plink_ id, or 'payu:<txnid>' for PayU (v1.5-h).
+ */
 export async function openUnmatchedLinkException(accountId: string, providerLinkId: string): Promise<void> {
-  if (!/^plink_[A-Za-z0-9]{1,40}$/.test(providerLinkId)) return;
-  await worker(accountId, (tx) => openExceptionTx(tx, { accountId, kind: 'payment_unmatched', subjectKey: `link:${providerLinkId}`, detail: 'no_link_row' }));
+  let subject: string;
+  if (/^plink_[A-Za-z0-9]{1,40}$/.test(providerLinkId)) subject = providerLinkId;
+  else if (/^payu:[A-Za-z0-9_.-]{1,100}$/.test(providerLinkId)) {
+    const txnid = providerLinkId.slice(5);
+    // subject_key allows [A-Za-z0-9_-]{1,64} after the prefix: a longer or dotted txnid is hashed.
+    subject = /^[A-Za-z0-9_-]{1,59}$/.test(txnid) ? `payu_${txnid}` : `payu_${createHash('sha256').update(txnid).digest('hex').slice(0, 40)}`;
+  } else return;
+  await worker(accountId, (tx) => openExceptionTx(tx, { accountId, kind: 'payment_unmatched', subjectKey: `link:${subject}`, detail: 'no_link_row' }));
 }

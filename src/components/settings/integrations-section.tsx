@@ -23,6 +23,7 @@ import { CrmCard, useCrmConnections } from './integrations/crm-card';
 import { GoogleSheetsCard } from './integrations/google-sheets-card';
 import { IntegrationHealthCard } from './integrations/health-card';
 import { PaymentsCard } from './payments-card';
+import { PayuCard } from './payu-card';
 import { WhatsAppPayCard } from './whatsapp-pay-card';
 import { incomingHooksUiEnabled } from '@/lib/integrations/incoming-hooks/config';
 import { whatsappPayUiEnabled } from '@/lib/payments/whatsapp-pay/enabled';
@@ -169,6 +170,7 @@ export function IntegrationsSection({ focus, onOpenApi, onOpenSection }: {
         </div>
       )}
       <div id="integration-razorpay" tabIndex={-1} className="scroll-mt-4 outline-none"><PaymentsCard /></div>
+      <div id="integration-payu" tabIndex={-1} className="scroll-mt-4 outline-none"><PayuCard /></div>
       {whatsappPayUiEnabled() && <div id="integration-whatsapp-pay" className="scroll-mt-4"><WhatsAppPayCard /></div>}
       <div id="integration-zoom" tabIndex={-1} className="scroll-mt-4 outline-none"><ZoomCard /></div>
       <div id="integration-shiprocket" tabIndex={-1} className="scroll-mt-4 outline-none"><ShiprocketCard /></div>

@@ -71,4 +71,31 @@ describe('settlePaymentTx source', () => {
     await expect(settlePaymentTx(noDb, { ...base, paymentLinkId: '00000000-0000-4000-8000-000000000002', whatsappPayRequestId: '00000000-0000-4000-8000-000000000003' }))
       .resolves.toEqual({ kind: 'skipped', reason: 'invalid_payment' });
   });
+
+  it('records a PayU link payment as source payu and checks the PayU merchant key (v1.5-h)', async () => {
+    const link = { id: '00000000-0000-4000-8000-000000000002', account_id: base.accountId, provider: 'payu', reference_id: 'co_x', amount_minor: BigInt(100),
+      currency: 'INR', order_id: null, appointment_id: null, provider_key_id: 'TestKey01', status: 'paid' };
+    const sql: { text: string; values: unknown[] }[] = [];
+    const tx = {
+      $queryRawUnsafe: async () => [link],
+      $executeRaw: async (s: TemplateStringsArray, ...values: unknown[]) => { sql.push({ text: s.join('?'), values }); return 1; },
+      $queryRaw: async (s: TemplateStringsArray, ...values: unknown[]) => {
+        const text = s.join('?');
+        sql.push({ text, values });
+        if (text.includes('FROM customer_payments')) return [{ id: 'cp1', status: 'captured', settlement: 'pending', amount_minor: BigInt(100), currency: 'INR' }];
+        if (text.includes('FROM payment_providers')) return [{ key_id: 'TestKey01' }];
+        return [];
+      },
+    } as never;
+    const payu = { ...base, paymentLinkId: link.id, providerPaymentId: 'payu_403993715531077182' };
+    await expect(settlePaymentTx(tx, payu)).resolves.toEqual({ kind: 'unattached', paymentId: 'cp1' });
+    expect(sql.find((q) => q.text.includes('INSERT INTO customer_payments'))!.values[1]).toBe('payu');
+    expect(sql.find((q) => q.text.includes('FROM payment_providers'))!.values).toContain('payu');
+    // A Razorpay id on a PayU link (or the reverse), or a PayU id for WhatsApp Pay, is refused before any write.
+    sql.length = 0;
+    await expect(settlePaymentTx(tx, { ...payu, providerPaymentId: 'pay_P1' })).resolves.toEqual({ kind: 'skipped', reason: 'invalid_payment' });
+    await expect(settlePaymentTx(noDb, { ...base, whatsappPayRequestId: link.id, providerPaymentId: 'payu_1' })).resolves.toEqual({ kind: 'skipped', reason: 'invalid_payment' });
+    await expect(settlePaymentTx(noDb, { ...payu, providerPaymentId: 'payu_12a' })).resolves.toEqual({ kind: 'skipped', reason: 'invalid_payment' });
+    expect(sql.some((q) => q.text.includes('INSERT'))).toBe(false);
+  });
 });

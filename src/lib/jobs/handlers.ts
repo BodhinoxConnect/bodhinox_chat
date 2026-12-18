@@ -643,6 +643,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'payments.razorpay_event')
       // One verified Razorpay delivery: link status; a paid link is settled only after an authoritative fetch.
       await (await import('@/lib/payments/links')).handlePaymentEventJob(accountId, job.payload);
+    else if (job.type === 'payments.payu_event')
+      // v1.5-h: one verified PayU delivery; the link is re-read from PayU and a paid one settled only after that fetch.
+      await (await import('@/lib/payments/payu-events')).handlePayuEventJob(accountId, job.payload);
     else if (job.type === 'payments.cancel_link')
       // Cancels the Razorpay link a flow run left unpaid when it ended (queued by the flow_runs trigger).
       await (await import('@/lib/payments/links')).handleCancelLinkJob(accountId, job.payload);

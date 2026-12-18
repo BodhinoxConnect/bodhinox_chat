@@ -77,7 +77,7 @@ export async function loadIntegrationHealth(tx: TenantTransaction, accountId: st
       WHERE account_id=${accountId}::uuid AND status <> 'disconnected' ORDER BY connected_at`;
   const courier = await tx.$queryRaw<Row[]>`SELECT id, provider, status, connected_at, last_error_code FROM courier_connections
       WHERE account_id=${accountId}::uuid AND status <> 'disconnected' ORDER BY connected_at`;
-  const razorpay = await tx.$queryRaw<Row[]>`SELECT id, mode, connected_at FROM payment_providers WHERE account_id=${accountId}::uuid ORDER BY connected_at`;
+  const razorpay = await tx.$queryRaw<Row[]>`SELECT id, mode, connected_at FROM payment_providers WHERE account_id=${accountId}::uuid AND provider='razorpay' ORDER BY connected_at`;
   const crm = await tx.$queryRaw<Row[]>`SELECT id, provider, status, connected_at, last_synced_at, last_error_code FROM crm_connections
       WHERE account_id=${accountId}::uuid ORDER BY connected_at`;
   const rows: IntegrationHealthRow[] = [];
