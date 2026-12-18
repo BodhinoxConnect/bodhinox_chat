@@ -1,4 +1,4 @@
-// HubSpot (v2.1-d). Adds and links contacts; a contact already there is never changed.
+// HubSpot (v2.1-d). Adds and links contacts. A contact already there is changed only by the opt-in chat-link field (v2.1-k).
 import { phoneMatch } from '../phone-match';
 import type { CrmField } from '../providers';
 import { CrmError, type CrmAdapter, type CrmSession } from '../types';
@@ -142,6 +142,12 @@ export const hubspotAdapter: CrmAdapter = {
     hs_call_duration: String(Math.max(0, Math.round(call.durationSeconds * 1000))),
     ...(call.recordingUrl ? { hs_call_recording_url: call.recordingUrl } : {}),
   }),
+
+  // v2.1-k. HubSpot answers a PATCH with the record (unconfirmed on a live account): any other answer is bad_answer, so it is reviewed, never re-sent.
+  async updateRecord(session, object, id, values) {
+    const { json } = await hubspotCall(session, 'PATCH', contactPath(object, id), { properties: values });
+    if (createdId(json) !== id) throw new CrmError('unavailable', 'bad_answer');
+  },
 
   recordUrl: (connection, object, id) => (object === OBJECT && isId(connection.externalAccountId) && isId(id)
     ? `https://app.hubspot.com/contacts/${connection.externalAccountId}/record/0-1/${id}` : null),

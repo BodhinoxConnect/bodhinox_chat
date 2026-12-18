@@ -1493,7 +1493,8 @@
       "started": "Conversación con {name} iniciada",
       "cancel": "Cancelar",
       "start": "Iniciar conversación",
-      "whatsappUser": "Usuario de WhatsApp"
+      "whatsappUser": "Usuario de WhatsApp",
+      "noChatYet": "Todavía no hay un chat con este número."
     },
     "whatsappPay": {
       "title": "WhatsApp Pay",
@@ -26485,7 +26486,12 @@
       "save": "Guardar",
       "saved": "Campos guardados.",
       "noCustom": "Este espacio de trabajo aún no tiene campos personalizados.",
-      "missing": "Campo ya no disponible"
+      "missing": "Campo ya no disponible",
+      "chatLink": "Campo del enlace al chat",
+      "chatLinkNone": "Ninguno",
+      "chatLinkHint": "Escribe una vez, al vincular un contacto por primera vez, un enlace que abre el chat de esta persona en Bodhinox. Sobrescribe el campo elegido, también en registros que ya estaban en {provider}: elige un campo de URL o de texto propio y vacío.",
+      "chatLinkReconnect": "Iniciar sesión para permitir el enlace",
+      "chatLinkReconnectHint": "{provider} se conectó sin acceso para cambiar registros. Inicia sesión de nuevo y permítelo para elegir un campo del enlace al chat."
     },
     "log": {
       "title": "Enviado a {provider}",
@@ -26541,6 +26547,7 @@
       "not_linked": "Sin vincular a un registro",
       "nothing_new": "Nada nuevo que enviar",
       "opted_out": "El contacto se dio de baja",
+      "link_written": "Enlace al chat escrito",
       "other": "Motivo desconocido"
     },
     "alert": {
@@ -26586,5 +26593,10 @@
       "saved": "Campos guardados.",
       "choiceNote": "Los campos de opción muestran el valor guardado en {provider}, que puede diferir del texto que se ve allí."
     }
+  },
+  "InboxOpen": {
+    "opening": "Abriendo el chat…",
+    "failed": "No se pudo abrir este chat.",
+    "goToInbox": "Ir a la bandeja de entrada"
   }
 }

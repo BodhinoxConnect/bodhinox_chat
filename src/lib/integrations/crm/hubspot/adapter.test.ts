@@ -163,3 +163,23 @@ describe('HubSpot details beside the chat (v2.1-h)', () => {
     expect(map.map((f) => f.name)).toEqual(['a', 'b', 'h', 'i']);
   });
 });
+
+describe('HubSpot chat-link field (v2.1-k)', () => {
+  const LINK = { bodhinox_chat: 'https://app.test/inbox/open?phone=919876543210' };
+  it('patches only the given field on the contact', async () => {
+    answer(200, { id: '501', properties: {} });
+    await hub.updateRecord(SESSION, 'contact', '501', LINK);
+    expect(call().init.method).toBe('PATCH');
+    expect(call().url).toBe('https://api.hubapi.com/crm/objects/2026-09/contacts/501');
+    expect(call().json()).toEqual({ properties: LINK });
+  });
+  it('an answer for another record is unclear, a 4xx is a refusal, and a bad record is refused before any call', async () => {
+    answer(200, { id: '502' });
+    await expect(hub.updateRecord(SESSION, 'contact', '501', LINK)).rejects.toMatchObject({ kind: 'unavailable', code: 'bad_answer' });
+    answer(400, { message: 'Property values were not valid' });
+    await expect(hub.updateRecord(SESSION, 'contact', '501', LINK)).rejects.toMatchObject({ kind: 'rejected' });
+    const calls = h.safeFetch.mock.calls.length;
+    await expect(hub.updateRecord(SESSION, 'deal', '501', LINK)).rejects.toMatchObject({ code: 'bad_record' });
+    expect(h.safeFetch.mock.calls.length).toBe(calls);
+  });
+});

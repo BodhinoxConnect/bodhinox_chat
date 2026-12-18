@@ -12,7 +12,7 @@ import { crmWorkerTx, withCrmSession } from './connection';
 import { buildCrmValues, cleanEmail, type CrmContact } from './field-map';
 import { closeCrmLog, writeCrmLog, type LogRef } from './log';
 import type { CrmConnectionStatus, CrmFieldMapEntry, CrmLogCode, CrmProvider } from './providers';
-import type { JobTurn } from './sync-queue';
+import { queueCrmSyncTx, type JobTurn } from './sync-queue';
 import { CrmError, definitelyNotSent, type CrmRecord } from './types';
 
 /** dispatchOnce puts the workspace id in front. The needs-review list reads the kind, connection and contact from it. */
@@ -66,13 +66,20 @@ export async function pushContact(input: {
   const email = cleanEmail(contact.email);
   const link = async (record: CrmRecord, origin: 'found' | 'created', code: CrmLogCode) => {
     await crmWorkerTx(accountId, async (tx) => {
-      // Selects from both rows: a connection or contact that is gone by now is simply not linked.
-      await tx.$executeRaw`INSERT INTO crm_record_links(account_id, connection_id, contact_id, external_object, external_id, origin)
+      // Selects from both rows: a connection or contact that is gone by now is simply not linked. This is the only writer of record links,
+      // so a new link is the one place the chat-link field is queued (v2.1-k), in the same transaction.
+      const inserted = await tx.$executeRaw`INSERT INTO crm_record_links(account_id, connection_id, contact_id, external_object, external_id, origin)
         SELECT c.account_id, c.id, p.id, ${record.object}, ${record.id}, ${origin}
         FROM crm_connections c JOIN contacts p ON p.account_id=c.account_id AND p.id=${contactId}::uuid
         WHERE c.account_id=${accountId}::uuid AND c.id=${connectionId}::uuid
         ON CONFLICT (connection_id, contact_id) DO NOTHING`;
       await tx.$executeRaw`UPDATE crm_connections SET last_synced_at=now() WHERE account_id=${accountId}::uuid AND id=${connectionId}::uuid`;
+      if (inserted > 0) {
+        const [settings] = await tx.$queryRaw<{ chat_link_field: string | null }[]>`SELECT chat_link_field FROM crm_connections
+          WHERE account_id=${accountId}::uuid AND id=${connectionId}::uuid`;
+        if (settings?.chat_link_field) await queueCrmSyncTx(tx, { accountId, connectionId, kind: 'chat_link', subjectId: contactId,
+          dedupeKey: `crm:chat_link:${connectionId}:${contactId}` });
+      }
     });
     await writeCrmLog(ref, 'done', code, record.id);
   };

@@ -207,6 +207,8 @@ export const RATE_LIMITS = {
   /** v2.1-h: refreshing the CRM details of a contact, per member and per workspace. */
   crmRefreshUser: { limit: 30, windowMs: 60_000 },
   crmRefreshAccount: { limit: 120, windowMs: 60_000 },
+  /** v2.1-k: opening a chat by phone number (/inbox/open), per member. */
+  inboxOpen: { limit: 60, windowMs: 60_000 },
   /** Campaign test sends (up to 3 real messages each), per user. */
   campaignTest: { limit: 10, windowMs: 60_000 },
   /** Flow API Request "Test request": each call reaches a third-party server. */

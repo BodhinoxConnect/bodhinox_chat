@@ -1493,7 +1493,8 @@
       "started": "Conversation with {name} started",
       "cancel": "Cancel",
       "start": "Start conversation",
-      "whatsappUser": "WhatsApp user"
+      "whatsappUser": "WhatsApp user",
+      "noChatYet": "No chat yet with this number."
     },
     "whatsappPay": {
       "title": "WhatsApp Pay",
@@ -26485,7 +26486,12 @@
       "save": "Save",
       "saved": "Fields saved.",
       "noCustom": "This workspace has no custom fields yet.",
-      "missing": "Field no longer available"
+      "missing": "Field no longer available",
+      "chatLink": "Chat link field",
+      "chatLinkNone": "None",
+      "chatLinkHint": "Writes a link that opens this person's chat in Bodhinox, once, when a contact is first linked. It overwrites the chosen field, even on records already in {provider}: pick a dedicated, empty URL or text field.",
+      "chatLinkReconnect": "Sign in to allow the chat link",
+      "chatLinkReconnectHint": "{provider} was connected without the access to change a record. Sign in again and allow it to choose a chat link field."
     },
     "log": {
       "title": "Sent to {provider}",
@@ -26541,6 +26547,7 @@
       "not_linked": "Not linked to a record",
       "nothing_new": "Nothing new to send",
       "opted_out": "Contact opted out",
+      "link_written": "Chat link written",
       "other": "Unknown reason"
     },
     "alert": {
@@ -26586,5 +26593,10 @@
       "saved": "Fields saved.",
       "choiceNote": "Choice fields show the value stored in {provider}, which can differ from the text people see there."
     }
+  },
+  "InboxOpen": {
+    "opening": "Opening the chat…",
+    "failed": "This chat could not be opened.",
+    "goToInbox": "Go to the inbox"
   }
 }

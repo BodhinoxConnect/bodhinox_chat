@@ -85,7 +85,7 @@ function errorCodeOf(body: string): string {
  * One API call at the customer's own address; `path` starts after the version. Throws CrmError for everything but a readable 2xx. A 5xx, a 408
  * and a 420 say nothing about whether a write happened.
  */
-export async function salesforceCall(session: Pick<CrmSession, 'credentials' | 'apiBase'>, method: 'GET' | 'POST', path: string, body?: unknown,
+export async function salesforceCall(session: Pick<CrmSession, 'credentials' | 'apiBase'>, method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown,
   maxBytes?: number): Promise<Json> {
   const origin = instanceOrigin(session.apiBase);
   if (!origin) throw new CrmError('blocked', 'host_not_allowed');
@@ -103,6 +103,8 @@ export async function salesforceCall(session: Pick<CrmSession, 'credentials' | '
     throw new CrmError('rejected', status === 404 ? 'record_not_found' : 'rejected');
   }
   if (status < 200 || status >= 300) throw new CrmError('unavailable', 'unreachable');
+  // A PATCH that worked answers 204 with no body (v2.1-k).
+  if (status === 204 && method === 'PATCH') return {};
   const json = parseObject(text);
   if (!json) throw new CrmError('unavailable', 'bad_answer');
   return json;

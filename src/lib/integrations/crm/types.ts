@@ -71,7 +71,9 @@ export interface CrmAdapter {
   coreFields: Record<CrmCoreSource, string>;
   redirectUri?(): string;
   /** Checks the choices an admin makes before signing in; they travel in the signed state. Throws 'invalid_options' on anything unexpected. */
-  parseConnectOptions?(input: unknown): Record<string, string>;
+  parseConnectOptions?(input: unknown): Record<string, string> | undefined;
+  /** v2.1-k: access a connection must hold before the chat-link field can be chosen (Zoho asks for it only on a chat-link sign-in). */
+  chatLinkScopes?: readonly string[];
   authorizeUrl?(input: { state: string; codeChallenge: string; redirectUri: string; options: Record<string, string> }): string;
   exchangeCode?(input: { code: string; verifier: string; redirectUri: string; params: URLSearchParams; options?: Record<string, string> }): Promise<CrmGrant>;
   /** auth = the sign-in is no longer valid. Any other error = try again later. */
@@ -91,5 +93,7 @@ export interface CrmAdapter {
   addNote(session: CrmSession, object: string, id: string, note: { text: string; at: Date }): Promise<{ id: string }>;
   /** v2.1-j. */
   logCall(session: CrmSession, object: string, id: string, call: CrmCall): Promise<{ id: string }>;
+  /** v2.1-k. Writes these fields on a linked record (the chat link). */
+  updateRecord(session: CrmSession, object: string, id: string, values: Record<string, string>): Promise<void>;
   recordUrl(connection: { externalAccountId: string; externalLabel?: string; apiBase?: string | null }, object: string, id: string): string | null;
 }

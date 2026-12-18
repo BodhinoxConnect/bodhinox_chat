@@ -14,7 +14,7 @@ HubSpot shows a warning on the sign-in page, and limits how many accounts can in
 ## What is sent
 
 - Each **new contact with a phone number**, about a minute after it is created: name, phone, email, company, city, and up to 20 custom fields the admin chose.
-- We look for the person by phone, then by email. Someone already in HubSpot is **linked and never changed**. Otherwise one contact is created.
+- We look for the person by phone, then by email. Someone already in HubSpot is **linked and never changed** (apart from the optional chat link field, below). Otherwise one contact is created.
 - When several match, the oldest is linked.
 - **Possible match:** a number in HubSpot without its country code (`98765 43210`) may belong to a person in another country, so a phone match like that is never linked. The same email still links. Otherwise nobody is linked or added, and the log says **Skipped**, "Possible match without a country code". Find the number in HubSpot, write it with its country code (`+91 98765 43210`), then press **Try again**: the same number is linked, another one is left alone and the contact is added. The same goes for a number of 11 digits or fewer that has its country code but no `+`.
 
@@ -41,6 +41,14 @@ When HubSpot is connected, the contact panel in the inbox and the contact page s
 - **Fields to show:** admins pick them under **Settings > Integrations > HubSpot > Fields to show**, from every HubSpot contact field that is not hidden or marked sensitive. A field removed in HubSpot is marked **No longer in HubSpot** until it is unticked.
 - **Add to HubSpot:** a contact that is not linked can be added by an agent or above, even while sending new contacts is off. We look for the person first, as above, and add them only when nobody matches. A contact without a phone number cannot be added. When an earlier try is **Not sure**, the button is replaced by a note: an admin checks it under **Needs review**.
 - **Privacy:** the copy is kept with the link. Deleting a person's data, disconnecting and the 90-day clean-up of the log remove it as before. The workspace export now includes the links with the copied values (`crm_record_links`), never the sign-in.
+
+## Chat link field (v2.1-k)
+
+Optional and off by default. Under **Choose fields**, an admin picks a text field of HubSpot that is not filled from a custom field. Every
+contact linked after that gets a link that opens the person's chat in Bodhinox written into it, once (`APP_URL/inbox/open?phone=<digits>`).
+This is the only change Bodhinox makes to a record it found, and it replaces whatever the field held: use a dedicated, empty URL or text field. Records linked earlier are not changed (no backfill), and a contact re-linked to another record does not get it again. The log shows it as kind "Chat link";
+an unclear outcome waits under Needs review. No new HubSpot scope: `crm.objects.contacts.write` covers it. See [the recipes](crm-whatsapp-recipes.md) for the link without a write and for
+sending from HubSpot.
 
 ## Signing in again
 

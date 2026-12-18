@@ -30,6 +30,8 @@ export const CRM_LOG_CODES = [
   'missing_required_field', 'invalid_value', 'unverified_match', 'api_disabled', 'validation_rule', 'field_not_found',
   // v2.1-i: chat and summary notes.
   'not_linked', 'nothing_new', 'opted_out',
+  // v2.1-k.
+  'link_written',
 ] as const;
 export type CrmLogCode = (typeof CRM_LOG_CODES)[number];
 
@@ -65,6 +67,10 @@ export interface CrmConnectionDto {
     push_new_contacts: boolean;
     field_map: CrmFieldMapEntry[];
     display_fields: CrmDisplayField[];
+    /** v2.1-k: the CRM text field that receives the open-chat link; null = off. */
+    chat_link_field: string | null;
+    /** v2.1-k: false when the connection lacks the access the chat link needs (Zoho: sign in again for it). */
+    chat_link_ready: boolean;
     last_error_code: string | null;
     last_synced_at: string | null;
     /** The choices made at sign-in, for a CRM that has them (Salesforce). */

@@ -28,14 +28,14 @@ vi.mock('next/navigation', async (original) => ({
 }));
 
 import { CRM_ERROR_CODES, CRM_LOG_CODES, CRM_LOG_STATUSES, CRM_SYNC_KINDS, type CrmConnectionDto, type CrmLogRow, type CrmProviderDto } from '@/lib/integrations/crm/providers';
-import { CrmCard, loadCrmConnections } from './crm-card';
+import { connectOptions, CrmCard, loadCrmConnections } from './crm-card';
 import { CrmSalesforceOptions, salesforceOptionsOf } from './crm-salesforce-options';
 import { CrmLogItem } from './crm-sync-log';
 
 const messages = (locale: string) => JSON.parse(readFileSync(`messages/${locale}.json`, 'utf8'));
 const render = (node: React.ReactNode, locale = 'en') => renderToStaticMarkup(
   <NextIntlClientProvider locale={locale} messages={messages(locale)} timeZone="Asia/Kolkata">{node}</NextIntlClientProvider>);
-const SETTINGS = { external_label: '4242', push_new_contacts: true, field_map: [], display_fields: [], last_error_code: null, last_synced_at: '2026-12-18T05:00:00.000Z' };
+const SETTINGS = { external_label: '4242', push_new_contacts: true, field_map: [], display_fields: [], chat_link_field: null, chat_link_ready: true, last_error_code: null, last_synced_at: '2026-12-18T05:00:00.000Z' };
 const entry = (connection: Partial<CrmConnectionDto> | null, available = true): CrmProviderDto => ({
   provider: 'hubspot', available, connection: connection && { status: 'active', connected_at: '2026-12-17T05:00:00.000Z', settings: SETTINGS, ...connection },
 });
@@ -208,5 +208,16 @@ describe('CRM card chat log (v2.1-i)', () => {
     await vi.waitFor(() => expect(h.fetch).toHaveBeenCalledTimes(1));
     expect(h.confirm).not.toHaveBeenCalled();
     expect(JSON.parse(h.fetch.mock.calls[0][1].body)).toEqual({ log_ai_summaries: false });
+  });
+});
+
+describe('Connect choices (v2.1-k)', () => {
+  it('asks Zoho for the change access only when the connection already holds it; other CRMs send no chat-link choice', () => {
+    expect(connectOptions('zoho', null, null)).toBeNull();
+    expect(connectOptions('zoho', null, { chat_link_ready: false })).toBeNull();
+    expect(connectOptions('zoho', null, { chat_link_ready: true })).toEqual({ chat_link: true });
+    expect(connectOptions('hubspot', null, { chat_link_ready: true })).toBeNull();
+    expect(connectOptions('salesforce', { environment: 'production', create_as: 'lead' }, { chat_link_ready: true }))
+      .toEqual({ environment: 'production', create_as: 'lead' });
   });
 });

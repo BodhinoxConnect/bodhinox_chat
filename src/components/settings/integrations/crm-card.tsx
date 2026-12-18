@@ -18,7 +18,7 @@ import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { authFetch } from '@/lib/auth/client';
 import { formatDate } from '@/lib/format/date';
 import {
-  CRM_ERROR_CODES, CRM_PROVIDER_AUTH, CRM_PROVIDER_NAMES, isCrmProvider, type CrmErrorCode, type CrmProviderDto,
+  CRM_ERROR_CODES, CRM_PROVIDER_AUTH, CRM_PROVIDER_NAMES, isCrmProvider, type CrmErrorCode, type CrmProvider, type CrmProviderDto,
 } from '@/lib/integrations/crm/providers';
 import { SettingsGroup, SettingsSwitchRow } from '../settings-row';
 import { CrmDisplayFieldsSheet } from './crm-display-fields';
@@ -70,6 +70,15 @@ export function CrmCard({ providers, canEdit, onChanged }: { providers: CrmProvi
   );
 }
 
+/**
+ * The sign-in choices sent with Connect: Salesforce's, and for Zoho { chat_link: true } when the connection already holds the change
+ * access, so signing in again keeps the chat link working (v2.1-k). Null: no body.
+ */
+export function connectOptions(provider: CrmProvider, salesforce: unknown, settings: { chat_link_ready: boolean } | null): unknown {
+  if (provider === 'salesforce') return salesforce;
+  return provider === 'zoho' && settings?.chat_link_ready ? { chat_link: true } : null;
+}
+
 function CrmProviderGroup({ entry, canEdit, onChanged }: { entry: CrmProviderDto; canEdit: boolean; onChanged: () => void }) {
   const t = useTranslations('Crm.card');
   const ts = useTranslations('Crm.salesforce');
@@ -110,8 +119,9 @@ function CrmProviderGroup({ entry, canEdit, onChanged }: { entry: CrmProviderDto
     const text = t('connectText', { provider });
     const body = salesforce ? <>{text}<CrmSalesforceOptions initial={chosen} connected={Boolean(connection)} onChange={(next) => { options = next; }} /></> : text;
     if (!(await confirm({ title: t('connectTitle', { provider }), body, confirmLabel: t('connect') }))) return;
+    const sent = connectOptions(entry.provider, options, settings);
     const answer = await send(`${url}/connect`, { method: 'POST',
-      ...(salesforce ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ options }) } : {}) });
+      ...(sent ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ options: sent }) } : {}) });
     if (typeof answer?.url === 'string') window.location.assign(answer.url);
   };
   const disconnect = async () => {
@@ -174,7 +184,7 @@ function CrmProviderGroup({ entry, canEdit, onChanged }: { entry: CrmProviderDto
           {available && !invalid && <GroupedListRow title={tDisplay('row')} subtitle={tDisplay('rowCount', { count: settings.display_fields.length })} chevron
             onClick={() => setSheet('display')} />}
           <GroupedListRow title={t('viewLog')} chevron onClick={() => setSheet('log')} />
-          <CrmFieldMapSheet provider={entry.provider} saved={settings.field_map} open={sheet === 'fields'} onClose={() => setSheet(null)}
+          <CrmFieldMapSheet provider={entry.provider} saved={settings.field_map} savedChatLink={settings.chat_link_field} chatLinkReady={settings.chat_link_ready} open={sheet === 'fields'} onClose={() => setSheet(null)}
             onSaved={() => { setSheet(null); onChanged(); }} />
           <CrmDisplayFieldsSheet provider={entry.provider} saved={settings.display_fields} open={sheet === 'display'} onClose={() => setSheet(null)}
             onSaved={() => { setSheet(null); onChanged(); }} />

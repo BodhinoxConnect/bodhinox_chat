@@ -4,8 +4,8 @@ import { cleanEmail } from '../field-map';
 import { phoneMatch } from '../phone-match';
 import type { CrmField } from '../providers';
 import { CrmError, type CrmAdapter, type CrmRecord, type CrmSession } from '../types';
-import { host, isId, isObject, moduleOf, rowsOf, zohoAuthorizeUrl, zohoCall, zohoExchange, zohoInsert, zohoRefresh, type ZohoObject } from './api';
-import { dataCentreFromAccountsServer, requireZohoConfig, ZOHO_DATA_CENTRES, zohoStatus } from './config';
+import { host, isId, isObject, moduleOf, rowsOf, zohoAuthorizeUrl, zohoCall, zohoExchange, zohoInsert, zohoRefresh, zohoUpdate, type ZohoObject } from './api';
+import { dataCentreFromAccountsServer, requireZohoConfig, ZOHO_DATA_CENTRES, ZOHO_UPDATE_SCOPES, zohoStatus } from './config';
 
 /**
  * Where a number usually is. WhatsApp numbers are mobiles, so we write Mobile. Zoho's phone search looks in every phone field, custom ones
@@ -90,9 +90,18 @@ export const zohoAdapter: CrmAdapter = {
   hostAllowed: host.hostAllowed,
   coreFields: CORE,
   redirectUri: () => requireZohoConfig().redirectUri,
+  // v2.1-k: { chat_link: true } asks for the change access the chat-link field needs; no body is an ordinary sign-in.
+  parseConnectOptions(raw) {
+    if (raw === undefined) return undefined;
+    if (!isObject(raw) || Object.keys(raw).some((key) => key !== 'chat_link') || (raw.chat_link !== undefined && typeof raw.chat_link !== 'boolean'))
+      throw new CrmError('rejected', 'invalid_options');
+    return raw.chat_link ? { chat_link: '1' } : undefined;
+  },
+  chatLinkScopes: ZOHO_UPDATE_SCOPES,
   authorizeUrl: zohoAuthorizeUrl,
   // The data centre is checked first: with a forged one, the code and the client secret never leave.
-  exchangeCode: async ({ code, redirectUri, params }) => zohoExchange(dataCentreFromAccountsServer(params.get('accounts-server')), code, redirectUri),
+  exchangeCode: async ({ code, redirectUri, params, options }) =>
+    zohoExchange(dataCentreFromAccountsServer(params.get('accounts-server')), code, redirectUri, options?.chat_link === '1'),
   refresh: zohoRefresh,
 
   async listFields(session, purpose = 'map') {
@@ -240,6 +249,11 @@ export const zohoAdapter: CrmAdapter = {
       ...(text ? { Description: text } : {}),
       ...(object === 'leads' ? { What_Id: { id }, $se_module: 'Leads' } : { Who_Id: { id } }),
     }) };
+  },
+
+  // v2.1-k. Needs ZOHO_UPDATE_SCOPES (a sign-in for the chat link): without them Zoho answers not_allowed.
+  async updateRecord(session, object, id, values) {
+    await zohoUpdate(session, recordPath(object, id), values);
   },
 
   recordUrl(connection, object, id) {

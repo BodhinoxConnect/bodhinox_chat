@@ -201,3 +201,25 @@ describe('LeadSquared, the rest', () => {
     expect([lsq.authorizeUrl, lsq.exchangeCode, lsq.refresh]).toEqual([undefined, undefined, undefined]);
   });
 });
+
+describe('LeadSquared chat-link field (v2.1-k)', () => {
+  const LINK = { mx_Bodhinox_Chat: 'https://app.test/inbox/open?phone=919876543210' };
+  it('updates the lead by its id with attribute pairs', async () => {
+    answer(200, { Status: 'Success', Message: { AffectedRows: 1 } });
+    await lsq.updateRecord(session(), 'lead', ID, LINK);
+    const url = new URL(call().url);
+    expect(url.pathname.endsWith('/v2/LeadManagement.svc/Lead.Update')).toBe(true);
+    expect(url.searchParams.get('leadId')).toBe(ID);
+    expect(call().init.method).toBe('POST');
+    expect(call().json()).toEqual([{ Attribute: 'mx_Bodhinox_Chat', Value: LINK.mx_Bodhinox_Chat }]);
+  });
+  it('an answer without Success is unclear; a bad record is refused before any call', async () => {
+    answer(200, { Status: 'Pending' });
+    await expect(lsq.updateRecord(session(), 'lead', ID, LINK)).rejects.toMatchObject({ kind: 'unavailable', code: 'bad_answer' });
+    answer(400, { Status: 'Error', ExceptionMessage: 'private words' });
+    await expect(lsq.updateRecord(session(), 'lead', ID, LINK)).rejects.toMatchObject({ kind: 'rejected', code: 'invalid_value' });
+    const calls = h.safeFetch.mock.calls.length;
+    await expect(lsq.updateRecord(session(), 'contact', ID, LINK)).rejects.toMatchObject({ kind: 'rejected' });
+    expect(h.safeFetch.mock.calls.length).toBe(calls);
+  });
+});

@@ -2,6 +2,7 @@
 // chat_log and ai_summary (v2.1-i) do nothing at all, not even a log row, while CRM_CHAT_LOG_ENABLED is off.
 import { logChatToCrm } from './chat-log';
 import { crmChatLogEnabled } from './config';
+import { writeChatLink } from './chat-link';
 import { crmWorkerTx } from './connection';
 import { isCrmProvider, type CrmConnectionStatus } from './providers';
 import { pushContact } from './push-contact';
@@ -31,4 +32,5 @@ export async function handleCrmSyncJob(accountId: string, payload: Record<string
     await logChatToCrm({ accountId, connectionId, provider: row.provider, status: row.status, kind, messageId: subjectId, turn,
       enabled: kind === 'chat_log' ? row.log_chats : row.log_ai_summaries });
   }
+  else if (kind === 'chat_link') await writeChatLink({ accountId, connectionId, contactId: subjectId, provider: row.provider, status: row.status, turn });
 }
