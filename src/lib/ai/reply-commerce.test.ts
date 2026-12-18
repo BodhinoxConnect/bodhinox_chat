@@ -174,7 +174,7 @@ describe('openAiCart and activateAiCart (send time)', () => {
   it('after Meta accepted: revokes the other shop links and queues the reminder; never throws', async () => {
     h.load.mockResolvedValue({ order_id: null, cart: [{ variant_id: item(1).variantId, qty: 1 }] })
     await activateAiCart('acct-1', aiCart)
-    expect(h.revoke).toHaveBeenCalledWith(expect.anything(), 'acct-1', 'contact-1', SESSION)
+    expect(h.revoke).toHaveBeenCalledWith(expect.anything(), 'acct-1', 'contact-1', SESSION, true)
     expect(h.remind).toHaveBeenCalledWith(expect.anything(), 'acct-1', SESSION)
     h.revoke.mockRejectedValue(new Error('boom'))
     await expect(activateAiCart('acct-1', aiCart)).resolves.toBeUndefined()
@@ -207,7 +207,7 @@ describe('openAiCart and activateAiCart (send time)', () => {
       h.intent = [{ status: 'accepted' }]
       h.load.mockResolvedValue({ order_id: null, cart: [{ variant_id: item(1).variantId, qty: 1 }] })
       await handleAiCartActivateJob('acct-1', payload)
-      expect(h.revoke).toHaveBeenCalledWith(expect.anything(), 'acct-1', payload.contactId, SESSION)
+      expect(h.revoke).toHaveBeenCalledWith(expect.anything(), 'acct-1', payload.contactId, SESSION, true)
       expect(h.remind).toHaveBeenCalledWith(expect.anything(), 'acct-1', SESSION)
     })
     it('does nothing for a reply that was refused or never sent, and waits for an unsettled one', async () => {
@@ -222,8 +222,19 @@ describe('openAiCart and activateAiCart (send time)', () => {
       }
       expect(h.revoke).not.toHaveBeenCalled()
     })
+    it('a session already revoked or ordered: revokes nothing and queues no reminder, and the job is done', async () => {
+      h.intent = [{ status: 'accepted' }]
+      for (const over of [{ revoked_at: new Date() }, { order_id: 'order-1' }]) {
+        h.load.mockResolvedValue({ revoked_at: null, order_id: null, cart: [{ variant_id: item(1).variantId, qty: 1 }], ...over })
+        await handleAiCartActivateJob('acct-1', payload)
+      }
+      expect(h.revoke).not.toHaveBeenCalled()
+      expect(h.remind).not.toHaveBeenCalled()
+      expect(h.exec.mock.calls.filter((call) => sqlOf(call).includes('DELETE FROM jobs'))).toHaveLength(2)
+    })
     it('throws when activation fails, so the job tries again; refuses a bad payload', async () => {
       h.intent = [{ status: 'accepted' }]
+      h.load.mockResolvedValue({ revoked_at: null, order_id: null, cart: [] })
       h.revoke.mockRejectedValue(new Error('boom'))
       await expect(handleAiCartActivateJob('acct-1', payload)).rejects.toThrow('boom')
       await expect(handleAiCartActivateJob('acct-1', { ...payload, sessionId: 'x' })).rejects.toThrow('Invalid')

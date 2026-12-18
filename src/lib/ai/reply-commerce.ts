@@ -171,13 +171,19 @@ export async function openAiCart(accountId: string, cart: AiCart, db?: PrismaCli
 export const AI_CART_ACTIVATE_JOB = 'ai.cart_activate'
 export const aiCartActivateJobKey = (sessionId: string) => `ai-cart-activate:${sessionId}`
 
-/** Revoke the contact's other shop links and queue the reminder (idempotent); then the safety-net job is not needed. Throws. */
+/**
+ * Revoke the contact's shop links made before this one and queue the reminder (idempotent); then the safety-net job is not
+ * needed. A session already revoked (a newer link replaced it) or ordered is left alone, and a newer link is never revoked,
+ * so a late activation cannot undo a newer one. Throws.
+ */
 async function activateAiCartTx(tx: TenantTransaction, accountId: string, sessionId: string, contactId: string): Promise<void> {
   const store = await import('@/lib/commerce/storefront')
   const { queueAbandonedCartTx } = await import('@/lib/commerce/cart-followups')
-  await store.revokeOtherShopLinksTx(tx, accountId, contactId, sessionId)
-  const session = await store.loadSession(tx, accountId, sessionId)
-  if (session && !session.order_id && store.sessionCart(session).length > 0) await queueAbandonedCartTx(tx, accountId, sessionId)
+  const session = await store.loadSession(tx, accountId, sessionId, true)
+  if (session && !session.revoked_at && !session.order_id) {
+    await store.revokeOtherShopLinksTx(tx, accountId, contactId, sessionId, true)
+    if (store.sessionCart(session).length > 0) await queueAbandonedCartTx(tx, accountId, sessionId)
+  }
   await tx.$executeRaw`DELETE FROM jobs WHERE dedupe_key=${aiCartActivateJobKey(sessionId)} AND status='pending'`
 }
 

@@ -11,6 +11,7 @@ import { suspensionReason } from '@/lib/billing/suspension';
 import { dispatchOnce, NotDispatchedError, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { crmWorkerTx, withCrmSession } from './connection';
 import { writeCrmLog, type LogRef } from './log';
+import type { TenantTransaction } from '@/lib/db/tenant';
 import type { CrmConnectionStatus, CrmProvider } from './providers';
 import { crmLogCode } from './push-contact';
 import type { JobTurn } from './sync-queue';
@@ -81,7 +82,26 @@ export function buildSummaryNote(summary: string | null, chatUrl: string | null)
 
 interface Subject {
   created_at: Date; conversation_id: string; contact_id: string; channel: string | null; ai_handoff_summary: string | null;
-  opted_out: boolean; own_status: string | null; covered_later: boolean; superseded: boolean;
+  opted_out: boolean; own_status: string | null; covered_later: boolean;
+}
+
+/**
+ * A later hand-over of this chat queued its own summary job (its subject is a newer message of the chat). The chat keeps only the
+ * newest summary, so the one this job was queued for is gone and the newer job sends the newer one, once. Looked up by key (the
+ * trigger's job dedupe_key, or the newer job's own crm_sync_log row once it ran or was retried), never by scanning job payloads.
+ */
+export async function summarySupersededTx(tx: TenantTransaction, accountId: string, connectionId: string, messageId: string): Promise<boolean> {
+  // Joins, not correlated EXISTS: a correlated EXISTS may be planned as one hashed scan of the whole jobs table.
+  const [row] = await tx.$queryRaw<{ superseded: boolean }[]>`WITH newer AS (
+      SELECT nm.id, nm.account_id FROM messages m JOIN messages nm ON nm.account_id=m.account_id AND nm.conversation_id=m.conversation_id
+        AND (nm.created_at, nm.arrival_sequence) > (m.created_at, m.arrival_sequence)
+      WHERE m.account_id=${accountId}::uuid AND m.id=${messageId}::uuid
+    )
+    SELECT EXISTS (SELECT 1 FROM newer JOIN jobs j ON j.dedupe_key='crm:' || ${connectionId} || ':ai_summary:' || newer.id::text
+        WHERE j.tenant_id=newer.account_id AND j.type='crm.sync')
+      OR EXISTS (SELECT 1 FROM newer JOIN crm_sync_log g ON g.connection_id=${connectionId}::uuid AND g.dedupe_key='ai_summary:' || newer.id::text
+        WHERE g.account_id=newer.account_id) AS superseded`;
+  return row?.superseded ?? false;
 }
 
 export async function logChatToCrm(input: {
@@ -95,21 +115,19 @@ export async function logChatToCrm(input: {
   const found = await crmWorkerTx(accountId, async (tx) => {
     // own_status: this job's own log row. It outlives the job and the outbound intent (both purged after 30 days), so a chat resolved
     // again later with no new message is not posted a second time. covered_later: a later chat note of the same chat was already
-    // added. A note's lower bound is only ever a note that is 'done' (a failed, skipped, still working or unknown one never is), so the
-    // nearest later done note started at or before this range's start and carried all of its lines.
-    // superseded: a later hand-over of this chat queued its own summary job (its subject is a newer message). The chat keeps only the
-    // newest summary, so the one this job was queued for is gone and the newer job sends the newer one, once. Payloads stay ids only.
+    // added. A note's lower bound is only ever a note the CRM took: 'done', or its intent 'accepted' (the worker died before writing
+    // 'done'). A failed, skipped, still working or unknown one whose intent is not accepted never is, so the nearest later note the CRM
+    // took started at or before this range's start and carried all of its lines.
     const [subject] = await tx.$queryRaw<Subject[]>`SELECT m.created_at, c.id::text AS conversation_id, c.contact_id::text AS contact_id,
         c.channel, c.ai_handoff_summary,
         (p.opted_out_at IS NOT NULL OR p.instagram_opted_out_at IS NOT NULL) AS opted_out,
         (SELECT g.status FROM crm_sync_log g WHERE g.account_id=m.account_id AND g.connection_id=${connectionId}::uuid
           AND g.dedupe_key=${dedupeKey}) AS own_status,
         (${kind}='chat_log' AND EXISTS (SELECT 1 FROM crm_sync_log g JOIN messages lm ON lm.account_id=g.account_id AND lm.id=g.subject_id
-          WHERE g.account_id=m.account_id AND g.connection_id=${connectionId}::uuid AND g.kind='chat_log' AND g.status='done'
-            AND lm.conversation_id=m.conversation_id AND (lm.created_at, lm.arrival_sequence) > (m.created_at, m.arrival_sequence))) AS covered_later,
-        (${kind}='ai_summary' AND EXISTS (SELECT 1 FROM jobs j JOIN messages nm ON nm.account_id=j.tenant_id AND nm.id::text=j.payload->>'subjectId'
-          WHERE j.tenant_id=m.account_id AND j.type='crm.sync' AND j.payload->>'kind'='ai_summary' AND j.payload->>'connectionId'=${connectionId}
-            AND nm.conversation_id=m.conversation_id AND (nm.created_at, nm.arrival_sequence) > (m.created_at, m.arrival_sequence))) AS superseded
+          WHERE g.account_id=m.account_id AND g.connection_id=${connectionId}::uuid AND g.kind='chat_log'
+            AND (g.status='done' OR EXISTS (SELECT 1 FROM outbound_intents oi WHERE oi.account_id=g.account_id AND oi.status='accepted'
+              AND oi.idempotency_key=${accountId} || ':crm:' || ${connectionId} || ':' || g.subject_id::text || ':chat_log'))
+            AND lm.conversation_id=m.conversation_id AND (lm.created_at, lm.arrival_sequence) > (m.created_at, m.arrival_sequence))) AS covered_later
       FROM messages m JOIN conversations c ON c.account_id=m.account_id AND c.id=m.conversation_id
       JOIN contacts p ON p.account_id=c.account_id AND p.id=c.contact_id
       WHERE m.account_id=${accountId}::uuid AND m.id=${messageId}::uuid`;
@@ -119,12 +137,14 @@ export async function logChatToCrm(input: {
     const [intent] = await tx.$queryRaw<{ status: string }[]>`SELECT status FROM outbound_intents
       WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:${key}`}`;
     const paused = await suspensionReason(tx, accountId);
+    const superseded = kind === 'ai_summary' && await summarySupersededTx(tx, accountId, connectionId, messageId);
     let messages: ChatLogMessage[] = [];
     if (kind === 'chat_log') {
       // The bounds are compared inside SQL against the rows themselves: created_at has microseconds, a JS Date only milliseconds.
-      // lo is where the previous chat note of this chat that was added ('done') ended: only the lines after it, up to the subject, are
-      // sent. A note still working (a retry pending) or unknown is never a bound: once this later note is done it covers that one
-      // (covered_later), so when that one is retried or sent again its lines are neither lost nor repeated.
+      // lo is where the previous chat note of this chat that the CRM took ended ('done', or its intent 'accepted' when the worker died
+      // before writing 'done'): only the lines after it, up to the subject, are sent. A note still working (a retry pending) or unknown
+      // whose intent is not accepted is never a bound: once this later note is done it covers that one (covered_later), so when that one
+      // is retried or sent again its lines are neither lost nor repeated.
       // Replies that were never delivered are left out: the CRM must not show a conversation that did not happen.
       const rows = await tx.$queryRaw<ChatLogMessage[]>`WITH s AS (
           SELECT created_at, arrival_sequence, conversation_id FROM messages WHERE account_id=${accountId}::uuid AND id=${messageId}::uuid
@@ -132,7 +152,9 @@ export async function logChatToCrm(input: {
           SELECT pm.created_at, pm.arrival_sequence
           FROM crm_sync_log g JOIN messages pm ON pm.account_id=g.account_id AND pm.id=g.subject_id CROSS JOIN s
           WHERE g.account_id=${accountId}::uuid AND g.connection_id=${connectionId}::uuid AND g.contact_id=${subject.contact_id}::uuid
-            AND g.kind='chat_log' AND g.status='done' AND g.dedupe_key<>${dedupeKey}
+            AND g.kind='chat_log' AND g.dedupe_key<>${dedupeKey}
+            AND (g.status='done' OR EXISTS (SELECT 1 FROM outbound_intents oi WHERE oi.account_id=g.account_id AND oi.status='accepted'
+              AND oi.idempotency_key=${accountId} || ':crm:' || ${connectionId} || ':' || g.subject_id::text || ':chat_log'))
             AND pm.conversation_id=s.conversation_id AND (pm.created_at, pm.arrival_sequence) < (s.created_at, s.arrival_sequence)
           ORDER BY pm.created_at DESC, pm.arrival_sequence DESC LIMIT 1
         )
@@ -145,7 +167,7 @@ export async function logChatToCrm(input: {
         ORDER BY m.created_at DESC, m.arrival_sequence DESC LIMIT ${CHAT_LOG_MAX_MESSAGES}`;
       messages = rows.reverse();
     }
-    return { subject, link, intent, paused, messages };
+    return { subject, link, intent, paused, superseded, messages };
   });
   // The message or the chat is gone (erased, deleted): there is nothing to log and no contact to log it under.
   if (!found) return;
@@ -166,7 +188,7 @@ export async function logChatToCrm(input: {
   // A later note of this chat already holds these lines (an admin's Try again after it): sending them again would repeat them.
   if (subject.covered_later && intent?.status !== 'accepted') return writeCrmLog(ref, 'skipped', 'nothing_new');
   // A newer hand-over replaced this one's summary: its own job sends that one, once.
-  if (subject.superseded && intent?.status !== 'accepted') return writeCrmLog(ref, 'skipped', 'nothing_new');
+  if (found.superseded && intent?.status !== 'accepted') return writeCrmLog(ref, 'skipped', 'nothing_new');
   const url = chatLink(subject.conversation_id);
   const text = kind === 'chat_log'
     ? buildChatTranscript(found.messages, { channel: subject.channel, chatUrl: url })

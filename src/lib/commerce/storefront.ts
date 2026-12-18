@@ -168,10 +168,13 @@ export async function issueSessionTx(tx: TenantTransaction, accountId: string, i
 }
 
 /** Revoke the contact's other live, unordered shop links: one shop link is live at a time. */
-export async function revokeOtherShopLinksTx(tx: TenantTransaction, accountId: string, contactId: string, sessionId: string): Promise<void> {
+export async function revokeOtherShopLinksTx(tx: TenantTransaction, accountId: string, contactId: string, sessionId: string,
+  olderOnly = false): Promise<void> {
+  // olderOnly: only links made before this session (an AI cart's late activation never revokes a newer link).
   await tx.$executeRaw`UPDATE storefront_sessions SET revoked_at=now()
     WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid AND purpose='shop' AND revoked_at IS NULL
-      AND order_id IS NULL AND id<>${sessionId}::uuid`;
+      AND order_id IS NULL AND id<>${sessionId}::uuid
+      AND (NOT ${olderOnly}::boolean OR created_at < (SELECT created_at FROM storefront_sessions WHERE account_id=${accountId}::uuid AND id=${sessionId}::uuid))`;
 }
 
 /** The contact's most recent order in this shop (for a status link), or null. A connected store's order is followed in that store. */

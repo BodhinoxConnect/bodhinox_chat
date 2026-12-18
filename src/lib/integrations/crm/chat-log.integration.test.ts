@@ -2,6 +2,7 @@
 // v2.1-i CRM chat notes on a real PostgreSQL, with a stand-in for HubSpot behind safeFetch: the resolve and hand-over trigger on every path,
 // one note at most per resolve, only new lines, unclear outcomes, retries, privacy, tenancy, roles and the switch. Nothing leaves this process.
 import { randomUUID } from 'node:crypto';
+import { Prisma } from '@prisma/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ safeFetch: vi.fn() }));
@@ -13,7 +14,7 @@ import { POST as RETRY } from '@/app/api/integrations/crm/[provider]/log/[id]/re
 import { pauseConversationForStaff } from '@/lib/ai/handoff';
 import { databaseAdmin } from '@/lib/automations/admin-client';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
-import { withTenant } from '@/lib/db/tenant';
+import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { withLeaseScope } from '@/lib/jobs/lease';
 import { autoResolveIdle } from '@/lib/inbox/lifecycle';
@@ -22,6 +23,8 @@ import { encrypt } from '@/lib/whatsapp/encryption';
 import {
   cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureRole, type TenantFixture, type TenantPair,
 } from '@/test/tenancy/fixtures';
+import { summarySupersededTx } from './chat-log';
+import { crmWorkerTx } from './connection';
 import { handleCrmSyncJob } from './sync';
 
 const ACCESS = `test-access-${randomUUID()}`, REFRESH = `test-refresh-${randomUUID()}`;
@@ -311,6 +314,84 @@ describe.skipIf(!fixtureDatabaseUrls())('CRM chat notes (real database)', { time
       await run(pair.a, first);
       expect(hub.notes).toHaveLength(1);
       expect((await logRows(pair.a)).find((r) => r.id === row.id)).toMatchObject({ status: 'skipped', code: 'nothing_new' });
+    });
+
+    it('a note the CRM took before the worker died (intent accepted, row still working) bounds the next note: no line repeated', async () => {
+      const conn = await connection(pair.a);
+      const c = await chat(pair.a, conn, [`${MARKER} taken`]);
+      await resolve(pair.a, c.id);
+      const [first] = await jobs(pair.a);
+      await run(pair.a, first);
+      expect(hub.notes).toHaveLength(1);
+      // The crash window: the CRM took the note and the intent is accepted, but 'done' was never written.
+      await q("UPDATE crm_sync_log SET status='working', external_id=NULL WHERE account_id=$1 AND subject_id=$2", [pair.a.accountId, first.payload.subjectId]);
+      await setState(pair.a, c.id, 'requesting');
+      await message(pair.a, c.id, 'after the crash');
+      await resolve(pair.a, c.id);
+      await run(pair.a, (await jobs(pair.a))[1]);
+      expect(hub.notes).toHaveLength(2);
+      expect(hub.notes[1].body).toContain('Customer: after the crash');
+      expect(hub.notes[1].body).not.toContain('taken');
+      // The first job's retry settles its row without a call.
+      await run(pair.a, first, 2);
+      expect(hub.notes).toHaveLength(2);
+      expect((await logRows(pair.a)).find((r) => r.subject_id === first.payload.subjectId)).toMatchObject({ status: 'done' });
+    });
+
+    it("a later note the CRM took before the worker died covers an earlier unknown one: its Send again repeats nothing", async () => {
+      const conn = await connection(pair.a);
+      const c = await chat(pair.a, conn, [`${MARKER} unclear again`]);
+      await resolve(pair.a, c.id);
+      const [first] = await jobs(pair.a);
+      hub.onNote = () => ({ ok: false as const, error: 'timeout' });
+      await expect(run(pair.a, first)).rejects.toBeInstanceOf(UncertainDispatchError);
+      const row = (await logRows(pair.a)).at(-1)!;
+      hub.onNote = null;
+      await setState(pair.a, c.id, 'requesting');
+      await message(pair.a, c.id, 'later and taken');
+      await resolve(pair.a, c.id);
+      const second = (await jobs(pair.a))[1];
+      await run(pair.a, second);
+      expect(hub.notes).toHaveLength(1);
+      await q("UPDATE crm_sync_log SET status='working', external_id=NULL WHERE account_id=$1 AND subject_id=$2", [pair.a.accountId, second.payload.subjectId]);
+      expect((await retry(pair.a, row.id)).status).toBe(200);
+      await run(pair.a, first);
+      expect(hub.notes).toHaveLength(1);
+      expect((await logRows(pair.a)).find((r) => r.id === row.id)).toMatchObject({ status: 'skipped', code: 'nothing_new' });
+    });
+
+    it('the newer-summary check finds jobs by key (an index), never by scanning job payloads', async () => {
+      const conn = await connection(pair.a, { logChats: false, logSummaries: true });
+      const c = await chat(pair.a, conn, [`${MARKER} one`, 'two']);
+      // Finished jobs are kept 30 days: with a realistic table the planner shows whether a lookup can use an index.
+      await q(`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,status) SELECT 'crm.sync',$1::uuid,
+        jsonb_build_object('kind','contact_push','connectionId',$2::text,'subjectId',gen_random_uuid()::text),'v21i-bulk:'||$1::text||':'||g,'done'
+        FROM generate_series(1,5000) g`, [pair.a.accountId, conn]);
+      await q('ANALYZE jobs');
+      const plan = await crmWorkerTx(pair.a.accountId, async (tx) => {
+        let out: unknown = null;
+        const explaining = { $queryRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => {
+          out = await tx.$queryRaw(Prisma.sql([`EXPLAIN (FORMAT JSON) ${strings[0]}`, ...strings.slice(1)], ...values));
+          return [{ superseded: false }];
+        } } as unknown as TenantTransaction;
+        await summarySupersededTx(explaining, pair.a.accountId, conn, c.last!);
+        return out;
+      });
+      const nodes: { type: string; relation?: string; cond?: string }[] = [];
+      const walk = (v: unknown): void => {
+        if (typeof v === 'string' && v.trim().startsWith('[')) return walk(JSON.parse(v));
+        if (Array.isArray(v)) return v.forEach(walk);
+        if (!v || typeof v !== 'object') return;
+        const o = v as Record<string, unknown>;
+        if (typeof o['Node Type'] === 'string') {
+          nodes.push({ type: o['Node Type'], relation: o['Relation Name'] as string | undefined, cond: o['Index Cond'] as string | undefined });
+        }
+        Object.values(o).forEach(walk);
+      };
+      walk(plan);
+      const onJobs = nodes.filter((n) => n.relation === 'jobs');
+      expect(onJobs.length).toBeGreaterThan(0);
+      expect(onJobs.every((n) => n.cond?.includes('dedupe_key'))).toBe(true);
     });
 
     it('each hand-over sends its own summary: an older job left behind by a newer hand-over sends nothing', async () => {

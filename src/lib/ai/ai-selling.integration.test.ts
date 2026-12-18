@@ -242,6 +242,40 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI selling on PostgreSQL', 
     expect(await jobsFor(refused.sessionId)).toBe(0);
   });
 
+  it("a late safety-net activation never revokes a newer live cart link and queues no reminder for a revoked one", async () => {
+    const list = (await items()).items;
+    const accept = (inbound: string) => db.query("INSERT INTO outbound_intents(account_id,idempotency_key,status) VALUES($1,$2,'accepted')",
+      [account, `${account}:ai-reply:${inbound}`]);
+    // Cart A: Meta accepted, but the worker died before activating it.
+    const a = cartOf(await plan({ type: 'cart_link', items: [{ id: 'S1', qty: 1 }] }, list, 'wamid.late-a'));
+    await openAiCart(account, a, getWorkerPrisma());
+    await accept('wamid.late-a');
+    const [netA] = (await db.query("SELECT payload FROM jobs WHERE tenant_id=$1 AND type='ai.cart_activate' AND payload->>'sessionId'=$2",
+      [account, a.sessionId])).rows;
+    // Cart B: sent and activated, which replaces A.
+    const b = cartOf(await plan({ type: 'cart_link', items: [{ id: 'S3', qty: 1 }] }, list, 'wamid.late-b'));
+    await openAiCart(account, b, getWorkerPrisma());
+    await accept('wamid.late-b');
+    await activateAiCart(account, b, getWorkerPrisma());
+    expect(await revokedAt(a.sessionId)).not.toBeNull();
+    expect(await jobsFor(b.sessionId)).toBe(1);
+    // A's safety net runs late: B stays live and A gets no reminder.
+    await handleAiCartActivateJob(account, netA.payload, getWorkerPrisma());
+    expect(await revokedAt(b.sessionId)).toBeNull();
+    expect(await jobsFor(a.sessionId)).toBe(0);
+    expect(await netFor(a.sessionId)).toBe(0);
+
+    // A not yet revoked when its job runs (B sent, not yet activated): A revokes only links made before it, never B.
+    const c = cartOf(await plan({ type: 'cart_link', items: [{ id: 'S1', qty: 2 }] }, list, 'wamid.late-c'));
+    await openAiCart(account, c, getWorkerPrisma());
+    const d = cartOf(await plan({ type: 'cart_link', items: [{ id: 'S3', qty: 2 }] }, list, 'wamid.late-d'));
+    await openAiCart(account, d, getWorkerPrisma());
+    await accept('wamid.late-c');
+    await handleAiCartActivateJob(account, { sessionId: c.sessionId, contactId: buyer, inboundMessageId: 'wamid.late-c' }, getWorkerPrisma());
+    expect(await revokedAt(b.sessionId)).not.toBeNull();
+    expect(await revokedAt(d.sessionId)).toBeNull();
+  });
+
   it('a store with checkout off gives the text with the product links and no session', async () => {
     const list = (await items()).items;
     await db.query('UPDATE commerce_settings SET checkout_enabled=false WHERE account_id=$1', [account]);

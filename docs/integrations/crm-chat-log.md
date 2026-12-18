@@ -8,8 +8,9 @@ connected CRM card in Settings > Integrations. Both start off for every connecti
 - **Log chats when resolved:** when a chat is resolved (by a person, the API, auto-resolve or the worker), one note is added to the CRM
   record the contact is already linked to. It holds a header (channel and time range, UTC), one line per message
   (`[YYYY-MM-DD HH:MM] Customer|Team|AI|Bot: text`) and a link to the chat in the inbox.
-  - Only the lines since the previous chat note of the same chat that was added (done) are sent. A note still waiting for a retry
-    (rate limit, outage) or with an unclear outcome is not a starting point: the next note also holds its lines, and that earlier note
+  - Only the lines since the previous chat note of the same chat that the CRM took are sent: one that is done, or whose send was
+    accepted while the worker stopped before marking it done. A note still waiting for a retry (rate limit, outage) or with an unclear
+    outcome is not a starting point: the next note also holds its lines, and that earlier note
     then sends nothing when it is retried or sent again, so no line is lost or repeated. (If an unclear note did arrive and an admin
     marks it "It was sent", its lines appear in both notes.) Resolving again with no new message sends nothing, also months later:
     the sync log row (kept 90 days) is checked, not only the job.
@@ -21,7 +22,8 @@ connected CRM card in Settings > Integrations. Both start off for every connecti
   - Labels in the note are fixed English.
 - **Send AI hand-over summaries:** when the AI hands a chat to the team, one note with its summary (at most 12,000 characters) and the link.
   The chat keeps only its newest summary and jobs hold ids only, so when the chat was handed over again before an older summary job ran,
-  that older job sends nothing ("Nothing new") and the newer hand-over's job sends the newer summary, once.
+  that older job sends nothing ("Nothing new") and the newer hand-over's job sends the newer summary, once. The newer job is found by
+  its key (the queued job, or its sync log row), never by scanning the job table.
 
 ## What is never sent
 
