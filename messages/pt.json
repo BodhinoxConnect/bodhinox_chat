@@ -13438,7 +13438,8 @@
           "featured": "Produtos em destaque (até {max})",
           "noProducts": "Ainda não há produtos publicados.",
           "save": "Salvar",
-          "saved": "Página de links salva"
+          "saved": "Página de links salva",
+          "linksMax": "Até {max} links."
         },
         "cartSeries": {
           "title": "Série de carrinho abandonado",
