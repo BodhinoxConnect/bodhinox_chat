@@ -11916,6 +11916,7 @@
           "return_refunded_outside": "Return refunded outside Bodhinox",
           "manual_created": "Created by a team member",
           "ai_created": "Created by the AI agent",
+          "ai_reply_not_sent": "AI reply not sent: order closed",
           "cod_customer_confirmed": "Customer confirmed the COD order",
           "cod_customer_declined": "Customer declined the COD order (not cancelled)",
           "buyer_tax_updated": "Buyer GST details changed",
@@ -13794,6 +13795,7 @@
     "checkoutLinkFailed": {
       "title": "Checkout payment link failed",
       "body": "Order {reference} was closed because Razorpay could not create its payment link ({reason}). Its stock and coupon were released, and the customer was told payment could not be set up.",
+      "aiBody": "Order {reference}, taken by the AI agent, was closed because Razorpay could not create its payment link ({reason}). Its stock and coupon were released. The AI did not send a payment link; the customer can still order through the shop.",
       "reasons": {
         "not_connected": "Razorpay is not connected",
         "provider_auth": "Razorpay did not accept the saved keys",
@@ -23014,7 +23016,7 @@
       },
       "orderTaking": {
         "maxLabel": "Payment links up to",
-        "maxHint": "The AI can create an order and send a Razorpay payment link for carts up to this amount. Leave empty to turn it off. Larger carts get a cart link instead.",
+        "maxHint": "The AI can create an order and send a Razorpay payment link for carts up to this amount. Leave empty to turn it off. Larger carts, and carts that need shipping, an address or required checkout details (anything that is not a download), get a cart link instead so the customer completes the normal checkout.",
         "maxError": "Enter an amount above zero in the store currency, or leave it empty.",
         "followupLabel": "Follow-up message",
         "followupHint": "Sent once if the customer has not paid or replied. The payment link is added below it. Leave empty for no follow-up."

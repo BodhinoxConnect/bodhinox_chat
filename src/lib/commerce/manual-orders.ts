@@ -40,7 +40,9 @@ import { CART_LIMITS, normaliseCart, priceCart, type CartLine, type PricingRefus
 import { loadBuyerPricingTx } from './price-rules-store';
 import { reserveTx, StockError } from './stock';
 import { assertStoreOpenTx, loadVariants, seededUuid } from './storefront';
-import { loadPricingSettings } from './store-settings';
+import { loadBuyerSettingsTx } from './buyer-settings';
+import { checkExtras } from './checkout-extras';
+import { loadPricingSettings, StoreError } from './store-settings';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -193,8 +195,19 @@ export async function insertPricedOrderTx(tx: TenantTransaction, o: {
 // ---------------------------------------------------------------------------
 // v1.5-g: the order an AI reply takes
 
+/** True when checkout would ask a cart of only downloads for nothing: no required custom field (the delivery date and slot skip such a cart). */
+function extrasNotRequired(config: Awaited<ReturnType<typeof loadBuyerSettingsTx>>, now: Date): boolean {
+  try {
+    checkExtras(config, null, now, { complete: true, physical: false });
+    return true;
+  } catch (error) {
+    if (error instanceof StoreError) return false;
+    throw error;
+  }
+}
+
 /** Why an AI reply could not take the order; the reply then sends the cart link instead (no row stays). */
-export type AiOrderRefusalCode = 'link_exists' | 'store_not_configured' | 'over_limit' | 'out_of_stock' | 'contact_not_found' | PricingRefusal;
+export type AiOrderRefusalCode = 'link_exists' | 'store_not_configured' | 'over_limit' | 'out_of_stock' | 'contact_not_found' | 'needs_checkout' | PricingRefusal;
 export class AiOrderRefusal extends Error {
   constructor(readonly code: AiOrderRefusalCode) {
     super(code);
@@ -212,8 +225,10 @@ const RESERVATION_EXPIRY_JOB = 'commerce.reservation_expiry';
  * The order an AI reply takes, in the caller's worker transaction (role owner; no member acted, so no audit row): priced
  * from the database for this customer, never from the model; at most `maxMinor` (the agent's limit); awaiting payment with
  * the store's own hold (reservation_minutes), released by the existing reservation expiry job, which also cancels its link.
- * One live AI link per chat. Every refusal throws AiOrderRefusal (or StoreError when the shop is closed) so nothing stays.
- * A replay (same customer message) returns the order already made with created false.
+ * One live AI link per chat. Every refusal throws AiOrderRefusal (or StoreError when the shop is closed or the contact is at
+ * checkout's hold caps) so nothing stays. Only a cart checkout would take with no address, no shipping charge and no
+ * buyer details (only downloads, and no required custom field): anything else is needs_checkout, so the customer
+ * completes the normal checkout from the cart link and pays shipping there. A replay (same customer message) returns the order already made with created false.
  */
 export async function createAiOrderTx(tx: TenantTransaction, a: {
   accountId: string; conversationId: string; inboundMessageId: string; lines: CartLine[]; maxMinor: number; now: Date;
@@ -244,7 +259,16 @@ export async function createAiOrderTx(tx: TenantTransaction, a: {
   if (!lines) throw new AiOrderRefusal('invalid_cart');
   const priced = await priceOrderTx(tx, accountId, conversation.contact_id, lines, now);
   if (!priced.ok) throw new AiOrderRefusal(priced.code);
+  // checkout.ts placeOrder needs an address (and a shipping rate) for anything physical, and the required buyer details
+  // for every cart: an AI order has neither, so it is only taken when checkout would need none of them.
+  if (!priced.quote.digitalOnly || priced.quote.shippingMinor !== 0 || !extrasNotRequired(await loadBuyerSettingsTx(tx, accountId), now))
+    throw new AiOrderRefusal('needs_checkout');
+  // The cap is checked against what the customer pays: with no shipping and no extras, the total.
   if (priced.quote.totalMinor > a.maxMinor) throw new AiOrderRefusal('over_limit');
+  // Checkout's per-contact hold caps (open orders, units of a variant), under the same contact lock.
+  const { assertContactHoldCapsTx } = await import('./checkout');
+  await assertContactHoldCapsTx(tx, accountId, conversation.contact_id,
+    priced.quote.lines.filter((l) => l.trackInventory).map((l) => ({ variantId: l.variantId, quantity: l.qty })), now);
   const holdEnd = new Date(now.getTime() + priced.settings.reservation_minutes * 60_000);
   let created: boolean;
   try {

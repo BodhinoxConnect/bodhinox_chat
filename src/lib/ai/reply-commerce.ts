@@ -190,7 +190,8 @@ const UNCLEAR_LINK_ERRORS: ReadonlySet<string> = new Set(['busy', 'provider_unre
  *  - Created: the text with the link (the AI activity log stores "[Payment link]"), and the owner's follow-up is queued.
  *    Unclear (outcome unknown, a create in flight, Razorpay unreachable): the handoff plan; the order keeps its hold, the
  *    reconcile sweep and the expiry job settle it, and staff can send the link from the order. Refused for certain: the
- *    order is closed at once (failCheckoutLink: stock released, owners told), then the cart link. A replay that finds the
+ *    order is closed at once when Razorpay refused it (closeAiOrder: stock released, owners told; any other refusal leaves it to its
+ *    hold, as checkout does), then the cart link. A replay that finds the
  *    order expired or cancelled: the cart link; paid: null, the plain text goes. A created link's order is closed again
  *    when its reply certainly does not go (closeAiOrderOfPlan, called by auto-reply.ts and reply-send.ts).
  * Never throws; logs reason codes only (never amounts, text, links or keys).
@@ -243,15 +244,11 @@ async function planPaymentLink(ctx: TenantContext, args: CartLinkArgs & { orderT
   if (order.status === 'expired' || order.status === 'cancelled') return cartLink()
   if (order.status !== 'awaiting_payment' || order.due <= 0) return null
 
-  const { failCheckoutLink } = await import('@/lib/commerce/checkout')
+  // No link was made. Razorpay refused it (checkout's LINK_IMPOSSIBLE codes): the order is closed and owners are told.
+  // Any other refusal (a reference or link conflict, a bad expiry, no target) leaves the order to its hold, as checkout does.
   const refusedForCertain = async (code: string) => {
     logAiEvent({ feature: 'auto_reply', reason: 'commerce_payment_link_refused', accountId })
-    try {
-      await failCheckoutLink(accountId, { orderId: order.orderId, attempt: 1 }, code)
-    } catch (error) {
-      // The hold still ends with its expiry job.
-      logAiEvent({ feature: 'auto_reply', reason: 'commerce_order_close_failed', accountId, error })
-    }
+    await closeAiOrder(accountId, order.orderId, code)
     return cartLink()
   }
   let link: Awaited<ReturnType<typeof links.createPaymentLinkRecord>>
@@ -307,14 +304,15 @@ async function planPaymentLink(ctx: TenantContext, args: CartLinkArgs & { orderT
 
 /**
  * v1.5-g: closes the order a payment link plan took when its reply certainly did not go (the slot was lost, the chat
- * changed hands, a check or Meta refused it): stock released, the order expired, its link cancelled (failCheckoutLink,
- * idempotent, skips a paid order), so the next request in the chat can take a new order. Never on an uncertain send.
+ * changed hands, a check or Meta refused it; `reason` 'reply_not_sent'), or when Razorpay refused its link (`reason` the
+ * PaymentLinkError code): stock released, the order expired, its link cancelled (checkout.ts closeAiOrder, idempotent,
+ * skips a paid order), so the next request in the chat can take a new order. Never on an uncertain send.
  * Never throws; the hold still ends with its expiry job if this fails.
  */
-export async function closeAiOrder(accountId: string, orderId: string): Promise<void> {
+export async function closeAiOrder(accountId: string, orderId: string, reason = 'reply_not_sent'): Promise<void> {
   try {
-    const { failCheckoutLink } = await import('@/lib/commerce/checkout')
-    await failCheckoutLink(accountId, { orderId, attempt: 1 }, 'reply_not_sent')
+    const checkout = await import('@/lib/commerce/checkout')
+    await checkout.closeAiOrder(accountId, orderId, reason)
   } catch (error) {
     logAiEvent({ feature: 'auto_reply', reason: 'commerce_order_close_failed', accountId, error })
   }

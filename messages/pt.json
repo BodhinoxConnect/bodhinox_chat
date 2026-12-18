@@ -11916,6 +11916,7 @@
           "return_refunded_outside": "Devolução reembolsada fora do Bodhinox",
           "manual_created": "Criado por um membro da equipe",
           "ai_created": "Criado pelo agente de IA",
+          "ai_reply_not_sent": "Resposta da IA não enviada: pedido fechado",
           "cod_customer_confirmed": "O cliente confirmou o pedido com pagamento na entrega",
           "cod_customer_declined": "O cliente recusou o pedido com pagamento na entrega (não foi cancelado)",
           "buyer_tax_updated": "Os dados GST do comprador mudaram",
@@ -13794,6 +13795,7 @@
     "checkoutLinkFailed": {
       "title": "Falha no link de pagamento do checkout",
       "body": "O pedido {reference} foi fechado porque o Razorpay não conseguiu criar o link de pagamento ({reason}). O estoque e o cupom foram liberados, e o cliente foi avisado de que o pagamento não pôde ser preparado.",
+      "aiBody": "O pedido {reference}, feito pelo agente de IA, foi fechado porque o Razorpay não conseguiu criar o link de pagamento ({reason}). O estoque e o cupom foram liberados. A IA não enviou um link de pagamento; o cliente ainda pode pedir pela loja.",
       "reasons": {
         "not_connected": "O Razorpay não está conectado",
         "provider_auth": "O Razorpay não aceitou as chaves salvas",
@@ -23014,7 +23016,7 @@
       },
       "orderTaking": {
         "maxLabel": "Links de pagamento até",
-        "maxHint": "A IA pode criar um pedido e enviar um link de pagamento Razorpay para carrinhos até este valor. Deixe vazio para desativar. Carrinhos maiores recebem um link do carrinho.",
+        "maxHint": "A IA pode criar um pedido e enviar um link de pagamento Razorpay para carrinhos até este valor. Deixe vazio para desativar. Carrinhos maiores, e os que precisam de frete, endereço ou dados obrigatórios do checkout (tudo o que não for download), recebem um link do carrinho para o cliente concluir o checkout normal.",
         "maxError": "Informe um valor acima de zero na moeda da loja, ou deixe vazio.",
         "followupLabel": "Mensagem de acompanhamento",
         "followupHint": "Enviada uma vez se o cliente não pagou nem respondeu. O link de pagamento é adicionado abaixo. Deixe vazio para não enviar."

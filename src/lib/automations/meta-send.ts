@@ -273,6 +273,8 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
         messageParams,
       }, { accountId: input.accountId, category: templateRow?.category })
     }
+    // Same last check for text, once per phone-variant attempt (v1.5-g sales follow-up stand-down).
+    await input.beforeSend?.()
     return sendTextMessage({
       phoneNumberId: config.phone_number_id,
       accessToken,

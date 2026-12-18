@@ -22,6 +22,8 @@ const KNOWN_EVENTS = new Set([
   "store_answer_saved", "store_answer_failed",
   // A team member created the order by hand (Sales → Orders → New order).
   "manual_created", "buyer_tax_updated",
+  // v1.5-g: the AI agent took the order; its reply certainly did not go, so the order was closed.
+  "ai_created", "ai_reply_not_sent",
   // A team member edited the order's lines before dispatch (Store Phase 5).
   "order_edited",
 ]);

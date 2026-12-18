@@ -29,13 +29,19 @@ const h = vi.hoisted(() => {
     fetchPayment: vi.fn(async (args: { id: string }) => { const p = payments.get(args.id); if (!p) throw new Error('not found'); return p; }),
     fetchByReference: vi.fn(async () => null as unknown),
     sendText: vi.fn<(args: Record<string, unknown>) => Promise<{ whatsapp_message_id: string }>>(async () => ({ whatsapp_message_id: `wamid.fu.${++n}` })),
+    /** The real automations sender, for the tests that run the whole send path (Meta's HTTP call stubbed). */
+    realSendText: null as null | ((args: Record<string, unknown>) => Promise<{ whatsapp_message_id: string }>),
   };
 });
 vi.mock('@/lib/payments/razorpay', async (orig) => ({
   ...(await orig<typeof import('@/lib/payments/razorpay')>()), createPaymentLink: h.create, fetchPaymentLinkByReference: h.fetchByReference,
   fetchPaymentLink: h.fetch, fetchPayment: h.fetchPayment,
 }));
-vi.mock('@/lib/automations/meta-send', async (orig) => ({ ...(await orig<typeof import('@/lib/automations/meta-send')>()), engineSendText: h.sendText }));
+vi.mock('@/lib/automations/meta-send', async (orig) => {
+  const actual = await orig<typeof import('@/lib/automations/meta-send')>();
+  h.realSendText = actual.engineSendText as unknown as typeof h.realSendText;
+  return { ...actual, engineSendText: h.sendText };
+});
 
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
@@ -44,7 +50,8 @@ import { aiOrderId, AiOrderRefusal, createAiOrderTx } from '@/lib/commerce/manua
 import { savePaymentProvider } from '@/lib/payments/providers';
 import { aiPaymentReference } from '@/lib/payments/links';
 import { verifyAndSettle } from '@/lib/payments/settle';
-import { expireReservation } from '@/lib/commerce/checkout';
+import { closeAiOrder, expireReservation } from '@/lib/commerce/checkout';
+import { StoreError } from '@/lib/commerce/store-settings';
 import { NotDispatchedError } from '@/lib/jobs/dispatch';
 import type { RichContext } from './agent-assets';
 import type { SellItem } from './customer-context';
@@ -64,6 +71,7 @@ process.env.ENCRYPTION_KEY ??= 'a'.repeat(64);
 const account = randomUUID(), other = randomUUID(), owner = randomUUID();
 const buyer = randomUUID(), buyer2 = randomUUID(), otherBuyer = randomUUID(), conv = randomUUID(), conv2 = randomUUID(), otherConv = randomUUID();
 const buyer3 = randomUUID(), buyer4 = randomUUID(), buyer5 = randomUUID(), conv3 = randomUUID(), conv4 = randomUUID(), conv5 = randomUUID();
+const buyer6 = randomUUID(), buyer7 = randomUUID(), conv6 = randomUUID(), conv7 = randomUUID();
 const number = randomUUID(), product = randomUUID(), variant = randomUUID(), agentId = randomUUID();
 let db: pg.Client;
 
@@ -96,7 +104,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI order taking on PostgreS
     await q(`INSERT INTO commerce_settings(account_id,currency,prices_include_tax,default_tax_rate_bps,checkout_enabled,reservation_minutes)
       VALUES($1,'INR',true,0,true,30),($2,'INR',true,0,true,30)`, [account, other]);
     await q("INSERT INTO shop_storefronts(account_id,handle,published,template) VALUES($1,$2,true,'wellness')", [account, `aiorder-${account.slice(0, 8)}`]);
-    await q("INSERT INTO shop_products(id,account_id,name,status,content_reviewed_at) VALUES($1,$2,'Face oil','published',now())", [product, account]);
+    // A download: an AI order is only taken for a cart checkout would take with no address, shipping or buyer details.
+    await q(`INSERT INTO shop_products(id,account_id,name,status,content_reviewed_at,is_digital,digital_url)
+      VALUES($1,$2,'Face oil','published',now(),true,'https://files.example.test/oil.pdf')`, [product, account]);
     await q("INSERT INTO shop_variants(id,account_id,product_id,sku,price_minor) VALUES($1,$2,$3,'OIL-15',129900)", [variant, account, product]);
     await q('INSERT INTO inventory_levels(account_id,variant_id,on_hand) VALUES($1,$2,10)', [account, variant]);
     await q(`INSERT INTO whatsapp_config(id,account_id,user_id,phone_number_id,waba_id,access_token,status,is_default)
@@ -110,6 +120,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI order taking on PostgreS
     await q('INSERT INTO conversations(id,account_id,user_id,contact_id) VALUES($1,$2,$3,$4)', [otherConv, other, owner, otherBuyer]);
     await q('INSERT INTO conversations(id,account_id,user_id,contact_id,whatsapp_config_id) VALUES($1,$2,$3,$4,$5),($6,$2,$3,$7,$5),($8,$2,$3,$9,$5)',
       [conv3, account, owner, buyer3, number, conv4, buyer4, conv5, buyer5]);
+    await q("INSERT INTO contacts(id,account_id,user_id,name,phone) VALUES($1,$3,$4,'Buyer six','919800000207'),($2,$3,$4,'Buyer seven','919800000208')",
+      [buyer6, buyer7, account, owner]);
+    await q('INSERT INTO conversations(id,account_id,user_id,contact_id,whatsapp_config_id) VALUES($1,$2,$3,$4,$5),($6,$2,$3,$7,$5)',
+      [conv6, account, owner, buyer6, number, conv7, buyer7]);
     await q("INSERT INTO ai_agents(id,account_id,name,role,instructions,channels,order_max_minor,sales_followup_text) VALUES($1,$2,'Shop','sales','Sell.',ARRAY['whatsapp'],1000000,'Still want it?')",
       [agentId, account]);
     await withTenant({ accountId: account, userId: owner, role: 'owner' }, (tx) => savePaymentProvider(tx, account, { keyId: 'rzp_test_AbCdEf123456', keySecret: 'test-only-secret' }));
@@ -261,6 +275,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI order taking on PostgreS
     expect(await orderState(orderId)).toEqual({ status: 'expired', holds: ['released'] });
     expect(await reserved()).toBe(before);
     expect(await cancelJobs(orderId)).toBe(1);
+    // Its own event, not a payment link failure, and nobody is told Razorpay refused anything.
+    expect((await db.query('SELECT kind, detail FROM order_events WHERE order_id=$1 AND kind = ANY($2) ORDER BY kind', [orderId, ['ai_reply_not_sent', 'released', 'payment_link_failed']])).rows)
+      .toEqual([{ kind: 'ai_reply_not_sent', detail: null }, { kind: 'released', detail: 'ai_reply_not_sent' }]);
+    expect((await db.query('SELECT count(*)::int AS n FROM notifications WHERE account_id=$1 AND link=$2', [account, `/commerce/orders/${orderId}`])).rows[0].n).toBe(0);
     await closeAiOrderOfPlan(account, planned);
     expect(await cancelJobs(orderId)).toBe(1);
     // The customer asks again: a new order and a payment link, not link_exists.
@@ -289,15 +307,23 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI order taking on PostgreS
     expect(await handleSalesFollowupJob(account, payload)).toBe('no_text');
     await db.query("UPDATE ai_agents SET sales_followup_text='Still want it?' WHERE id=$1", [agentId]);
     expect(h.sendText).not.toHaveBeenCalled();
-    // A member takes the chat between the decision and the send: the last check stands the send down.
-    h.sendText.mockImplementationOnce(async (args) => {
-      await db.query('UPDATE conversations SET bot_paused=true WHERE id=$1', [conv3]);
-      await (args.beforeSend as () => Promise<void>)();
-      return { whatsapp_message_id: 'never' };
-    });
-    expect(await handleSalesFollowupJob(account, payload)).toBe('taken_over');
+    // The order is paid between the decision and the send: the real sender's last check (beforeSend, right before Meta's
+    // call) stands the send down, and Meta is never called.
+    const meta = vi.fn(async () => new Response(JSON.stringify({ messages: [{ id: 'wamid.never' }] }), { status: 200 }));
+    vi.stubGlobal('fetch', meta);
+    try {
+      h.sendText.mockImplementationOnce(async (args) => {
+        await db.query("UPDATE orders SET status='paid' WHERE id=$1", [orderId]);
+        return h.realSendText!(args);
+      });
+      expect(await handleSalesFollowupJob(account, payload)).toBe('order_not_awaiting');
+      expect(meta).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+      await db.query("UPDATE orders SET status='awaiting_payment' WHERE id=$1", [orderId]);
+    }
     expect((await db.query('SELECT status FROM outbound_intents WHERE idempotency_key=$1', [intent])).rows[0].status).toBe('failed');
-    await db.query('UPDATE conversations SET bot_paused=false WHERE id=$1', [conv3]);
+    expect((await db.query("SELECT count(*)::int AS n FROM messages WHERE conversation_id=$1 AND sender_type='bot'", [conv3])).rows[0].n).toBe(0);
     // Refused before the provider: finished, not a failed job.
     await db.query('DELETE FROM outbound_intents WHERE idempotency_key=$1', [intent]);
     h.sendText.mockRejectedValueOnce(new NotDispatchedError('no number'));
@@ -368,5 +394,61 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI order taking on PostgreS
     expect(adopted).toMatchObject({ kind: 'link', text: 'Your order is ready\nhttps://rzp.io/l/u1' });
     expect(adopted).not.toHaveProperty('aiOrderId');
     expect(h.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('Razorpay refusing the link closes the order and tells the owner in words for an AI order; another refusal leaves it to its hold', async () => {
+    const before = await reserved();
+    h.create.mockResolvedValueOnce({ outcome: 'rejected', reason: 'invalid_request', httpStatus: 400 });
+    expect(await plan('wamid.r1', conv6)).toMatchObject({ kind: 'link', cart: expect.anything() });
+    const orderId = aiOrderId(account, 'wamid.r1');
+    expect(await orderState(orderId)).toEqual({ status: 'expired', holds: ['released'] });
+    expect(await reserved()).toBe(before);
+    expect((await db.query("SELECT detail FROM order_events WHERE order_id=$1 AND kind='payment_link_failed'", [orderId])).rows).toEqual([{ detail: 'provider_rejected' }]);
+    const bodies = (await db.query('SELECT body FROM notifications WHERE account_id=$1 AND link=$2', [account, `/commerce/orders/${orderId}`])).rows.map((r) => r.body as string);
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]).toContain('taken by the AI agent');
+    expect(bodies[0]).not.toContain('customer was told');
+    // Not a Razorpay refusal (a reference conflict, a link that exists, a bad expiry, no target): left to its hold, nobody told.
+    expect(await order('wamid.r2', { conversationId: conv6, qty: 1 })).toMatchObject({ created: true });
+    for (const code of ['reference_conflict', 'link_exists', 'invalid_expiry', 'target_not_found'])
+      expect(await closeAiOrder(account, aiOrderId(account, 'wamid.r2'), code)).toBe(false);
+    expect(await orderState(aiOrderId(account, 'wamid.r2'))).toEqual({ status: 'awaiting_payment', holds: ['held'] });
+    expect((await db.query('SELECT count(*)::int AS n FROM notifications WHERE account_id=$1 AND link=$2', [account, `/commerce/orders/${aiOrderId(account, 'wamid.r2')}`])).rows[0].n).toBe(0);
+    // A storefront order is never closed by the AI path.
+    expect(await closeAiOrder(account, randomUUID(), 'reply_not_sent')).toBe(false);
+    expect(await closeAiOrder(account, aiOrderId(account, 'wamid.r2'), 'reply_not_sent')).toBe(true);
+    expect(await reserved()).toBe(before);
+  });
+
+  it('a cart that needs shipping, an address or buyer details gets the cart link and no order', async () => {
+    await db.query('UPDATE shop_products SET is_digital=false, digital_url=NULL WHERE id=$1', [product]);
+    try {
+      expect(await refusal(order('wamid.s1', { conversationId: conv7, qty: 1 }))).toBe('needs_checkout');
+      h.create.mockClear();
+      expect(await plan('wamid.s2', conv7)).toMatchObject({ kind: 'link', cart: expect.anything() });
+      expect(h.create).not.toHaveBeenCalled();
+    } finally {
+      await db.query("UPDATE shop_products SET is_digital=true, digital_url='https://files.example.test/oil.pdf' WHERE id=$1", [product]);
+    }
+    await db.query(`INSERT INTO shop_buyer_settings(account_id,custom_fields) VALUES($1,$2::jsonb)`,
+      [account, JSON.stringify([{ id: 'f1', label: 'Licence holder', type: 'text', required: true, options: [] }])]);
+    try {
+      expect(await refusal(order('wamid.s3', { conversationId: conv7, qty: 1 }))).toBe('needs_checkout');
+    } finally {
+      await db.query('DELETE FROM shop_buyer_settings WHERE account_id=$1', [account]);
+    }
+    for (const inbound of ['wamid.s1', 'wamid.s2', 'wamid.s3']) expect(await ordersFor(inbound)).toBe(0);
+  });
+
+  it("applies checkout's per-contact hold caps", async () => {
+    const open = [randomUUID(), randomUUID(), randomUUID()];
+    for (const id of open)
+      await db.query(`INSERT INTO orders(id,account_id,source,contact_id,currency,subtotal_minor,shipping_minor,tax_minor,tax_inclusive,total_minor,status,priced_at,reservation_expires_at)
+        VALUES($1,$2,'storefront',$3,'INR',100,0,0,true,100,'awaiting_payment',now(),now() + interval '20 minutes')`, [id, account, buyer7]);
+    const code = await worker((tx) => createAiOrderTx(tx, { accountId: account, conversationId: conv7, inboundMessageId: 'wamid.h1',
+      lines: [{ variantId: variant, qty: 1 }], maxMinor: 1_000_000, now: new Date() })).then(() => 'ok', (e: unknown) => (e instanceof StoreError ? e.code : String(e)));
+    expect(code).toBe('too_many_open_orders');
+    expect(await ordersFor('wamid.h1')).toBe(0);
+    await db.query("UPDATE orders SET status='cancelled' WHERE id = ANY($1::uuid[])", [open]);
   });
 });

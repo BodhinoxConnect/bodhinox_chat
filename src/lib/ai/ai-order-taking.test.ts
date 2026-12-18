@@ -66,6 +66,11 @@ describe('aiPaymentReference', () => {
     expect(ref.length).toBeLessThanOrEqual(40)
     expect(BODHINOX_REFERENCE.test(ref)).toBe(true)
   })
+  it("does not claim a merchant's own ai_ reference", () => {
+    for (const ref of ['ai_order_1234', 'ai_12345678', `ai_${'a'.repeat(31)}`, `ai_${'a'.repeat(33)}`]) expect(BODHINOX_REFERENCE.test(ref)).toBe(false)
+    expect(BODHINOX_REFERENCE.test(`ai_${'a'.repeat(32)}`)).toBe(true)
+    expect(BODHINOX_REFERENCE.test('co_order1234')).toBe(true)
+  })
 })
 
 describe('the follow-up', () => {

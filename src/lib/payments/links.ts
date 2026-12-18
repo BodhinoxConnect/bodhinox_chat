@@ -970,8 +970,11 @@ export interface RefundEventReceipt {
   status: string;
 }
 
-/** Reference prefixes Bodhinox gives its links (flow, inbox, checkout, appointment, AI order). */
-export const BODHINOX_REFERENCE = /^(fl|in|co|ap|ai)_[A-Za-z0-9_-]{8,40}$/;
+/**
+ * Reference prefixes Bodhinox gives its links (flow, inbox, checkout, appointment), and the exact AI order format
+ * (aiPaymentReference: 'ai_' and a 32-character digest), so a merchant's own 'ai_...' reference is not claimed.
+ */
+export const BODHINOX_REFERENCE = /^(?:(?:fl|in|co|ap)_[A-Za-z0-9_-]{8,40}|ai_[A-Za-z0-9_-]{32})$/;
 
 /**
  * Applies one verified Razorpay delivery: finds the link by provider id (or

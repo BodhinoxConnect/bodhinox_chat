@@ -35,7 +35,7 @@ vi.mock('@/lib/commerce/manual-orders', async (original) => ({
   ...(await original<typeof import('@/lib/commerce/manual-orders')>()),
   createAiOrderTx: h.order,
 }))
-vi.mock('@/lib/commerce/checkout', () => ({ failCheckoutLink: h.fail }))
+vi.mock('@/lib/commerce/checkout', () => ({ closeAiOrder: h.fail }))
 vi.mock('./sales-followup', async (original) => ({
   ...(await original<typeof import('./sales-followup')>()),
   queueSalesFollowupTx: h.queue,
@@ -170,11 +170,11 @@ describe('payment_link', () => {
     h.createLink.mockResolvedValue(linkResult('failed', 'rejected', null))
     expect(await plan()).toMatchObject({ kind: 'link', text: `Here is your order\n${CART}` })
     expect(h.fail).toHaveBeenCalledTimes(1)
-    expect(h.fail).toHaveBeenCalledWith('acct-1', { orderId: ORDER, attempt: 1 }, 'provider_rejected')
+    expect(h.fail).toHaveBeenCalledWith('acct-1', ORDER, 'provider_rejected')
     h.fail.mockClear()
     h.createLink.mockRejectedValue(new PaymentLinkError('provider_auth'))
     expect(await plan()).toMatchObject({ kind: 'link', cart: expect.anything() })
-    expect(h.fail).toHaveBeenCalledWith('acct-1', { orderId: ORDER, attempt: 1 }, 'provider_auth')
+    expect(h.fail).toHaveBeenCalledWith('acct-1', ORDER, 'provider_auth')
     expect(h.queue).not.toHaveBeenCalled()
   })
 
@@ -182,7 +182,7 @@ describe('payment_link', () => {
     h.createLink.mockResolvedValue(linkResult('created', 'created', 'https://rzp.io/odd'))
     expect(await plan()).toMatchObject({ kind: 'link', text: `Here is your order\n${CART}` })
     expect(h.queue).not.toHaveBeenCalled()
-    expect(h.fail).toHaveBeenCalledWith('acct-1', { orderId: ORDER, attempt: 1 }, 'reply_not_sent')
+    expect(h.fail).toHaveBeenCalledWith('acct-1', ORDER, 'reply_not_sent')
     // A link found from an earlier attempt may already be with the customer: never closed here.
     h.fail.mockClear()
     h.createLink.mockResolvedValue(linkResult('created', 'existing', 'https://rzp.io/odd'))

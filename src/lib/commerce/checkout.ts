@@ -186,6 +186,16 @@ async function assertVariantHoldsTx(tx: TenantTransaction, accountId: string, co
       throw new StoreError('too_many_open_orders', { variantId: h.variant_id });
 }
 
+/**
+ * Checkout's per-contact hold caps for an order made outside checkout (v1.5-g, an AI order): the contact lock, then the
+ * open-order and units-per-variant caps. Throws StoreError('too_many_open_orders').
+ */
+export async function assertContactHoldCapsTx(tx: TenantTransaction, accountId: string, contactId: string,
+  lines: Array<{ variantId: string; quantity: number }>, now: Date): Promise<void> {
+  await lockContactHoldsTx(tx, accountId, contactId, null, now);
+  await assertVariantHoldsTx(tx, accountId, contactId, lines, now);
+}
+
 /** One priced line of a quote as an order item (the name carries the options; a gift line is marked). */
 async function insertItem(tx: TenantTransaction, accountId: string, orderId: string, currency: string, line: QuoteLine): Promise<void> {
   const options = Object.values(line.optionValues).filter(Boolean).join(' / ');
@@ -582,28 +592,65 @@ const LINK_IMPOSSIBLE: ReadonlySet<string> = new Set(['not_connected', 'provider
  */
 export async function failCheckoutLink(accountId: string, payload: CheckoutLinkJobPayload, code: string): Promise<boolean> {
   return worker(accountId, async (tx) => {
-    const order = await loadOrder(tx, accountId, payload.orderId, true);
-    if (!order || order.status !== 'awaiting_payment' || order.checkout_attempt !== payload.attempt) return false;
-    const [settled] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM customer_payments
-      WHERE account_id=${accountId}::uuid AND order_id=${order.id}::uuid AND settlement='settled'`;
-    if ((settled?.n ?? 0) > 0) return false;
     const reason = /^[a-z0-9_]{1,64}$/.test(code) ? code : 'provider_rejected';
-    await releaseTx(tx, accountId, order.id, 'expired');
-    await releaseCouponTx(tx, accountId, order.id);
-    await reverseOrderTenderTx(tx, accountId, order.id);
-    await tx.$executeRaw`UPDATE orders SET status='expired' WHERE account_id=${accountId}::uuid AND id=${order.id}::uuid`;
-    await orderEvent(tx, accountId, order.id, 'payment_link_failed', 'system', reason);
-    await orderEvent(tx, accountId, order.id, 'released', 'system', 'payment_link_failed');
-    await cancelLiveLinksTx(tx, accountId, order.id);
-    const t = getT('Commerce.checkoutLinkFailed');
-    const title = t('title').slice(0, 200);
-    const body = t('body', { reference: orderReference(order.id), reason: t(`reasons.${reason === 'not_connected' || reason === 'provider_auth' ? reason : 'other'}`) })
-      .slice(0, 1000);
-    await tx.$executeRaw`INSERT INTO notifications(account_id,user_id,type,title,body,link,dedupe_key)
-      SELECT ${accountId}::uuid, m.user_id, 'payment_exception', ${title}, ${body}, ${`/commerce/orders/${order.id}`},
-        ${`checkout-link-failed:${order.id}:${payload.attempt}`}
-      FROM account_memberships m WHERE m.account_id=${accountId}::uuid AND m.role IN ('owner','admin')
-      ON CONFLICT DO NOTHING`;
+    const order = await closeUnpaidOrderTx(tx, accountId, payload.orderId, payload.attempt, 'payment_link_failed', reason);
+    if (!order) return false;
+    await notifyLinkFailedTx(tx, accountId, order.id, payload.attempt, reason, 'body');
+    return true;
+  });
+}
+
+/**
+ * Close an order still awaiting payment (attempt `attempt`) with no settled payment, as an expired one would be: stock,
+ * coupon and tender released, status expired, events `kind` (detail) and 'released', live links cancelled. Null (and
+ * nothing changed) for anything else.
+ */
+async function closeUnpaidOrderTx(tx: TenantTransaction, accountId: string, orderId: string, attempt: number, kind: string, detail: string | null) {
+  const order = await loadOrder(tx, accountId, orderId, true);
+  if (!order || order.status !== 'awaiting_payment' || order.checkout_attempt !== attempt) return null;
+  const [settled] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM customer_payments
+    WHERE account_id=${accountId}::uuid AND order_id=${order.id}::uuid AND settlement='settled'`;
+  if ((settled?.n ?? 0) > 0) return null;
+  await releaseTx(tx, accountId, order.id, 'expired');
+  await releaseCouponTx(tx, accountId, order.id);
+  await reverseOrderTenderTx(tx, accountId, order.id);
+  await tx.$executeRaw`UPDATE orders SET status='expired' WHERE account_id=${accountId}::uuid AND id=${order.id}::uuid`;
+  await orderEvent(tx, accountId, order.id, kind, 'system', detail);
+  await orderEvent(tx, accountId, order.id, 'released', 'system', kind);
+  await cancelLiveLinksTx(tx, accountId, order.id);
+  return order;
+}
+
+/** One notification to the owners and admins that Razorpay refused an order's payment link. */
+async function notifyLinkFailedTx(tx: TenantTransaction, accountId: string, orderId: string, attempt: number, reason: string, bodyKey: 'body' | 'aiBody') {
+  const t = getT('Commerce.checkoutLinkFailed');
+  const title = t('title').slice(0, 200);
+  const body = t(bodyKey, { reference: orderReference(orderId), reason: t(`reasons.${reason === 'not_connected' || reason === 'provider_auth' ? reason : 'other'}`) })
+    .slice(0, 1000);
+  await tx.$executeRaw`INSERT INTO notifications(account_id,user_id,type,title,body,link,dedupe_key)
+    SELECT ${accountId}::uuid, m.user_id, 'payment_exception', ${title}, ${body}, ${`/commerce/orders/${orderId}`},
+      ${`checkout-link-failed:${orderId}:${attempt}`}
+    FROM account_memberships m WHERE m.account_id=${accountId}::uuid AND m.role IN ('owner','admin')
+    ON CONFLICT DO NOTHING`;
+}
+
+/**
+ * v1.5-g: close the order an AI reply took (source 'ai', its one attempt), idempotently, skipping a paid order:
+ *  - 'reply_not_sent': its reply certainly did not go. Event 'ai_reply_not_sent'; nobody is notified (nothing failed
+ *    that staff must fix, and the customer never saw the link).
+ *  - a LINK_IMPOSSIBLE code: Razorpay refused the link. Event 'payment_link_failed' (the code), and the owners and admins
+ *    are told, in words that fit an AI order (the AI offered the shop instead; nobody told the customer payment failed).
+ * True when this call closed it.
+ */
+export async function closeAiOrder(accountId: string, orderId: string, reason: 'reply_not_sent' | string): Promise<boolean> {
+  return worker(accountId, async (tx) => {
+    const [row] = await tx.$queryRaw<{ source: string }[]>`SELECT source FROM orders WHERE account_id=${accountId}::uuid AND id=${orderId}::uuid`;
+    if (row?.source !== 'ai') return false;
+    if (reason === 'reply_not_sent') return !!await closeUnpaidOrderTx(tx, accountId, orderId, 1, 'ai_reply_not_sent', null);
+    if (!LINK_IMPOSSIBLE.has(reason)) return false;
+    const order = await closeUnpaidOrderTx(tx, accountId, orderId, 1, 'payment_link_failed', reason);
+    if (!order) return false;
+    await notifyLinkFailedTx(tx, accountId, order.id, 1, reason, 'aiBody');
     return true;
   });
 }
