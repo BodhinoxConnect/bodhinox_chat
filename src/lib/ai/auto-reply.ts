@@ -660,6 +660,8 @@ export async function dispatchInboundToAiReply(
           reply: { conversationId, contactId, inboundMessageId },
         }, getWorkerPrisma())
       }
+      // v1.5-g: the payment link of the order this reply took has an unclear outcome: nothing is sent, a person takes over.
+      if (plan?.kind === 'handoff') { await handOff(undefined, { unknown: true }); await record('handed_off', 'payment_unclear'); return }
       // The model wrote only the block for a file or photo that cannot go now: its name alone would mean nothing to the customer.
       if (!plan && !rawText && choseFile(action, rich)) { await handOff('guard_blocked'); await record('handed_off', 'guard_blocked'); return }
     }

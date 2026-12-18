@@ -3514,7 +3514,8 @@
         "shopify": "Shopify",
         "woocommerce": "WooCommerce",
         "manual": "Manual",
-        "storefront": "Tienda"
+        "storefront": "Tienda",
+        "ai": "Agente de IA"
       },
       "storeSourceHint": "Se ejecuta solo con los pedidos guardados de tu tienda {source}. Los mensajes de pedido configurados en Ajustes para esa tienda también se siguen enviando. Un comprador que aún no tiene un chat de WhatsApp no recibe nada: las reglas y los flujos solo pueden escribir en un chat existente."
     },
@@ -8120,7 +8121,8 @@
         "phone_app_number": "Las respuestas con IA están desactivadas en los números que también se usan en la app WhatsApp Business del teléfono",
         "phone_app_reply": "Omitido: respondiste este chat desde la app WhatsApp Business del teléfono",
         "voice_unreadable": "La nota de voz no tenía palabras claras, así que se dejó para una persona",
-        "voice_superseded": "La nota de voz no se respondió por separado: el cliente escribió algo antes de que se transcribiera"
+        "voice_superseded": "La nota de voz no se respondió por separado: el cliente escribió algo antes de que se transcribiera",
+        "payment_unclear": "Enlace de pago incierto: pasado a una persona"
       },
       "unknownReason": "Otro ({code})",
       "detailTitle": "Detalles de la actividad",
@@ -11768,7 +11770,8 @@
         "shopify": "Shopify",
         "woocommerce": "WooCommerce",
         "manual": "Manual",
-        "storefront": "Tienda"
+        "storefront": "Tienda",
+        "ai": "Agente de IA"
       },
       "detail": {
         "back": "Todos los pedidos",
@@ -11912,6 +11915,7 @@
           "shipment_pickup_requested": "Recogida del mensajero solicitada de nuevo",
           "return_refunded_outside": "Devolución reembolsada fuera de Bodhinox",
           "manual_created": "Creado por un miembro del equipo",
+          "ai_created": "Creado por el agente de IA",
           "cod_customer_confirmed": "El cliente confirmó el pedido contra reembolso",
           "cod_customer_declined": "El cliente rechazó el pedido contra reembolso (no se canceló)",
           "buyer_tax_updated": "Cambiaron los datos GST del comprador",
@@ -23007,6 +23011,13 @@
       "selling": {
         "label": "Permitir que la IA muestre productos y envíe un enlace al carrito",
         "hint": "En WhatsApp, la IA puede enviar fichas de productos de tu catálogo y un enlace a un carrito con lo que pidió el cliente. Los precios y el stock siempre vienen de tu tienda."
+      },
+      "orderTaking": {
+        "maxLabel": "Enlaces de pago hasta",
+        "maxHint": "La IA puede crear un pedido y enviar un enlace de pago de Razorpay para carritos de hasta este importe. Déjalo vacío para desactivarlo. Los carritos mayores reciben un enlace al carrito.",
+        "maxError": "Introduce un importe mayor que cero en la moneda de la tienda, o déjalo vacío.",
+        "followupLabel": "Mensaje de seguimiento",
+        "followupHint": "Se envía una vez si el cliente no ha pagado ni respondido. El enlace de pago se añade debajo. Déjalo vacío para no enviar seguimiento."
       }
     },
     "test": {

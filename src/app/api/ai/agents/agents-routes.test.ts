@@ -20,7 +20,7 @@ vi.mock('@/lib/rate-limit', () => ({
   RATE_LIMITS: { adminAction: { limit: 30, windowMs: 60_000 } },
 }))
 const voice = vi.hoisted(() => ({ available: vi.fn(async () => true) }))
-vi.mock('@/lib/db/tenant', async (orig) => ({ ...(await orig<typeof import('@/lib/db/tenant')>()), withTenant: async (_c: unknown, fn: (tx: unknown) => unknown) => fn({}) }))
+vi.mock('@/lib/db/tenant', async (orig) => ({ ...(await orig<typeof import('@/lib/db/tenant')>()), withTenant: async (_c: unknown, fn: (tx: unknown) => unknown) => fn({ $queryRaw: async () => [{ currency: 'INR' }] }) }))
 vi.mock('@/lib/ai/transcribe/repo', () => ({ transcriptsAvailable: voice.available }))
 vi.mock('@/lib/ai/agents', async (orig) => ({
   ...(await orig<typeof import('@/lib/ai/agents')>()),
@@ -223,5 +223,57 @@ describe('buttons and ready-made messages (v1.5-d)', () => {
     const refused = await put({ assets: [entry] })
     expect(refused.status).toBe(400)
     expect(await refused.json()).toMatchObject({ code: 'asset_unavailable', error: expect.stringContaining('cannot send') })
+  })
+})
+
+describe('payment links and the follow-up (v1.5-g)', () => {
+  const on = () => { vi.stubEnv('AI_RICH_REPLIES_ENABLED', 'true'); vi.stubEnv('AI_SELLING_ENABLED', 'true'); vi.stubEnv('AI_ORDER_TAKING_ENABLED', 'true') }
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('with the switch off: the list has neither flag nor currency, and both fields are dropped from create and edit', async () => {
+    h.listAgents.mockResolvedValue({ agents: [], profile_saved: false })
+    const body = await (await list()).json()
+    expect(body).not.toHaveProperty('order_taking_available')
+    expect(body).not.toHaveProperty('store_currency')
+    h.createAgent.mockResolvedValue({ id })
+    await create(json({ name: 'A', instructions: 'B', order_max_minor: 5000, sales_followup_text: 'Hi' }))
+    expect(h.createAgent.mock.calls[0][1]).not.toHaveProperty('order_max_minor')
+    expect(h.createAgent.mock.calls[0][1]).not.toHaveProperty('sales_followup_text')
+    h.updateAgent.mockResolvedValue({ id })
+    expect((await patch(json({ order_max_minor: 5000, sales_followup_text: 'Hi' }, 'PATCH'), params)).status).toBe(200)
+    expect(h.updateAgent.mock.calls.at(-1)?.[2]).toEqual({})
+  })
+
+  it('with it on: offered with the store currency, saved, and an explicit null or empty text clears', async () => {
+    on()
+    h.listAgents.mockResolvedValue({ agents: [], profile_saved: false })
+    expect(await (await list()).json()).toMatchObject({ order_taking_available: true, store_currency: 'INR' })
+    h.updateAgent.mockResolvedValue({ id })
+    await patch(json({ order_max_minor: 5000, sales_followup_text: '  Still want it?  ' }, 'PATCH'), params)
+    expect(h.updateAgent).toHaveBeenLastCalledWith(tenant, id, { order_max_minor: 5000, sales_followup_text: 'Still want it?' })
+    await patch(json({ order_max_minor: null, sales_followup_text: '' }, 'PATCH'), params)
+    expect(h.updateAgent).toHaveBeenLastCalledWith(tenant, id, { order_max_minor: null, sales_followup_text: null })
+  })
+
+  it.each([
+    ['a zero limit', { order_max_minor: 0 }],
+    ['a negative limit', { order_max_minor: -5 }],
+    ['a fractional limit', { order_max_minor: 1.5 }],
+    ['a limit over the cap', { order_max_minor: 1_000_000_000_001 }],
+    ['a text over 300 characters', { sales_followup_text: 'x'.repeat(301) }],
+  ])('refuses %s', async (_label, body) => {
+    on()
+    expect((await patch(json(body, 'PATCH'), params)).status).toBe(400)
+    expect(h.updateAgent).not.toHaveBeenCalled()
+  })
+
+  it('only an admin may save them', async () => {
+    on()
+    refuse(403)
+    expect((await patch(json({ order_max_minor: 5000 }, 'PATCH'), params)).status).toBe(403)
+    refuse(403)
+    expect((await create(json({ name: 'A', instructions: 'B', order_max_minor: 5000 }))).status).toBe(403)
+    expect(h.updateAgent).not.toHaveBeenCalled()
+    expect(h.createAgent).not.toHaveBeenCalled()
   })
 })

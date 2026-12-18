@@ -3514,7 +3514,8 @@
         "shopify": "Shopify",
         "woocommerce": "WooCommerce",
         "manual": "수동",
-        "storefront": "스토어"
+        "storefront": "스토어",
+        "ai": "AI 에이전트"
       },
       "storeSourceHint": "{source} 스토어에서 저장된 주문에만 실행됩니다. 설정에서 해당 스토어에 설정한 주문 메시지도 계속 발송됩니다. 아직 WhatsApp 대화가 없는 구매자에게는 아무것도 발송되지 않습니다. 규칙과 플로우는 기존 대화에만 메시지를 보낼 수 있습니다."
     },
@@ -8120,7 +8121,8 @@
         "phone_app_number": "WhatsApp Business 휴대폰 앱에서도 사용하는 번호에서는 AI 답장이 꺼져 있음",
         "phone_app_reply": "건너뜀: WhatsApp Business 휴대폰 앱에서 이 채팅에 답장했습니다",
         "voice_unreadable": "음성 메시지에 알아들을 수 있는 말이 없어 담당자에게 남겼습니다",
-        "voice_superseded": "음성 메시지에 따로 답하지 않았습니다: 텍스트로 옮겨지기 전에 고객이 다른 메시지를 입력했습니다"
+        "voice_superseded": "음성 메시지에 따로 답하지 않았습니다: 텍스트로 옮겨지기 전에 고객이 다른 메시지를 입력했습니다",
+        "payment_unclear": "결제 링크 상태 불분명: 담당자에게 넘김"
       },
       "unknownReason": "기타({code})",
       "detailTitle": "활동 세부 정보",
@@ -11768,7 +11770,8 @@
         "shopify": "Shopify",
         "woocommerce": "WooCommerce",
         "manual": "수동",
-        "storefront": "스토어"
+        "storefront": "스토어",
+        "ai": "AI 에이전트"
       },
       "detail": {
         "back": "모든 주문",
@@ -11912,6 +11915,7 @@
           "shipment_pickup_requested": "택배 픽업 다시 요청함",
           "return_refunded_outside": "Bodhinox 외부에서 반품 환불함",
           "manual_created": "팀원이 만든 주문",
+          "ai_created": "AI 에이전트가 생성함",
           "cod_customer_confirmed": "고객이 착불 주문을 확인함",
           "cod_customer_declined": "고객이 착불 주문을 거절함(주문은 취소되지 않음)",
           "buyer_tax_updated": "구매자 GST 정보가 변경됨",
@@ -23007,6 +23011,13 @@
       "selling": {
         "label": "AI가 상품을 보여 주고 장바구니 링크를 보내도록 허용",
         "hint": "WhatsApp에서 AI가 카탈로그의 상품 카드와 고객이 요청한 상품이 담긴 장바구니 링크를 보낼 수 있습니다. 가격과 재고는 항상 스토어에서 가져옵니다."
+      },
+      "orderTaking": {
+        "maxLabel": "결제 링크 한도",
+        "maxHint": "이 금액 이하의 장바구니는 AI가 주문을 만들고 Razorpay 결제 링크를 보낼 수 있습니다. 비워 두면 꺼집니다. 더 큰 장바구니에는 장바구니 링크를 보냅니다.",
+        "maxError": "스토어 통화로 0보다 큰 금액을 입력하거나 비워 두세요.",
+        "followupLabel": "후속 메시지",
+        "followupHint": "고객이 결제하거나 답하지 않으면 한 번 보냅니다. 결제 링크는 아래에 붙습니다. 비워 두면 보내지 않습니다."
       }
     },
     "test": {

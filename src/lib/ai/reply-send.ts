@@ -69,6 +69,8 @@ export async function sendWhatsAppReply(args: {
     await engineSendText({ ...base, text: out, aiGenerated: true, beforeSend: args.textFromTemplate ? checkTemplateConsent : args.beforeSend, onSent: () => args.onSent(out) })
     return out
   }
+  // A hand-over plan (v1.5-g) is acted on by the caller and never sent.
+  if (plan?.kind === 'handoff') throw new Error('A hand-over plan is never sent')
   if (!plan || plan.kind === 'instagram' || !inboundMessageId) return sendText()
 
   // reached: this reply's last check passed. Cleared again for the sender's second attempt (another spelling of the

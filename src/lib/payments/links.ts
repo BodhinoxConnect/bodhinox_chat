@@ -254,6 +254,14 @@ export function requestPaymentReference(accountId: string, userId: string, clien
   return `in_${digest(`request:${accountId}:${userId}:${clientRequestId}`)}`;
 }
 
+/**
+ * The reference for the order an AI reply took (v1.5-g): one per account and customer message, so a replayed reply finds
+ * the same row instead of creating a second link. `ai_` plus 32 characters: within Razorpay's 40 and the table's check.
+ */
+export function aiPaymentReference(accountId: string, inboundMessageId: string): string {
+  return `ai_${digest(`ai:${accountId}:${inboundMessageId}`)}`;
+}
+
 /** The WhatsApp text that carries a link: the message, then the URL on its own line. */
 export function paymentLinkMessageText(message: string | null | undefined, shortUrl: string): string {
   const body = (message ?? '').trim();
@@ -401,6 +409,17 @@ async function secretsOrThrow(accountId: string): Promise<RazorpaySecrets> {
     return await loadRazorpaySecrets(accountId);
   } catch (error) {
     if (error instanceof PaymentProviderError) throw new PaymentLinkError('not_connected');
+    throw error;
+  }
+}
+
+/** Whether the workspace has Razorpay connected (v1.5-g: an AI reply offers a payment link only then). Other errors throw. */
+export async function razorpayConnected(accountId: string): Promise<boolean> {
+  try {
+    await secretsOrThrow(accountId);
+    return true;
+  } catch (error) {
+    if (error instanceof PaymentLinkError && error.code === 'not_connected') return false;
     throw error;
   }
 }
@@ -951,8 +970,8 @@ export interface RefundEventReceipt {
   status: string;
 }
 
-/** Reference prefixes Bodhinox gives its links (flow, inbox, checkout, appointment). */
-export const BODHINOX_REFERENCE = /^(fl|in|co|ap)_[A-Za-z0-9_-]{8,40}$/;
+/** Reference prefixes Bodhinox gives its links (flow, inbox, checkout, appointment, AI order). */
+export const BODHINOX_REFERENCE = /^(fl|in|co|ap|ai)_[A-Za-z0-9_-]{8,40}$/;
 
 /**
  * Applies one verified Razorpay delivery: finds the link by provider id (or

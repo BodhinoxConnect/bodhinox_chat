@@ -4157,6 +4157,10 @@ model ai_agents {
   rich_replies Boolean @default(false)
   /// 20270227100000: the agent may show catalogue products as cards and send a filled cart link (v1.5-f).
   selling Boolean @default(false)
+  /// 20270228100000: the largest cart (store currency, minor units) the agent may turn into an order with a payment link; NULL = never (v1.5-g).
+  order_max_minor BigInt?
+  /// 20270228100000: the owner's one follow-up text for an unpaid AI order link; NULL = no follow-up (v1.5-g).
+  sales_followup_text String?
   enabled Boolean @default(false)
   is_default Boolean @default(false)
   position Int @default(0)

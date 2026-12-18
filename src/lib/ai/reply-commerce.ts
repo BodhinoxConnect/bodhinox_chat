@@ -9,6 +9,9 @@
 // fails, that job activates the cart once the reply's intent is accepted. A successful activation removes the job. Prices are never written by
 // the model or carried in the link: the storefront reads them fresh at checkout.
 //
+// v1.5-g (AI_ORDER_TAKING_ENABLED and the agent's limit): a payment_link action takes the order at plan time and puts its
+// Razorpay link in the text (planPaymentLink); every refusal falls back to the cart link (planCartLink).
+//
 // Never throws; logs reason codes only (never text, links or tokens). Nothing here sends (reply-send.ts does). The
 // catalogue and storefront modules load only when a reply sells, so agent-assets.ts stays light for every other reply.
 
@@ -22,12 +25,12 @@ import { guardCustomerText, type UrlAllowlist } from './assist/guards'
 import type { SellItem } from './customer-context'
 import { logAiEvent } from './log'
 import type { ReplyAction } from './reply-actions'
-import { aiSellingEnabled } from './rich-replies-flag'
+import { aiOrderTakingEnabled, aiSellingEnabled } from './rich-replies-flag'
 
-export type CommerceAction = Extract<ReplyAction, { type: 'products' | 'cart_link' }>
+export type CommerceAction = Extract<ReplyAction, { type: 'products' | 'cart_link' | 'payment_link' }>
 
 export const isCommerceAction = (action: ReplyAction | null | undefined): action is CommerceAction =>
-  action?.type === 'products' || action?.type === 'cart_link'
+  action?.type === 'products' || action?.type === 'cart_link' || action?.type === 'payment_link'
 
 /** The chosen items, in the model's order, or null when one id is not this reply's. */
 export function chosenItems(action: CommerceAction, context: Pick<RichContext, 'items'> | null): SellItem[] | null {
@@ -38,6 +41,8 @@ export function chosenItems(action: CommerceAction, context: Pick<RichContext, '
 
 /** The visible text of a cart link plan: the bearer link never reaches the AI activity log. */
 export const CART_LINK_SHOWN = '[Cart link]'
+/** The same for a payment link plan (v1.5-g). */
+export const PAYMENT_LINK_SHOWN = '[Payment link]'
 
 /** The guarded text, or null when a guard refused it or would change it. */
 function guarded(text: string, allow: UrlAllowlist, extraUrls: string[], healthWorkspace: boolean): string | null {
@@ -65,10 +70,8 @@ export async function planCommerceReply(ctx: TenantContext, args: {
   const accountId = ctx.accountId
   try {
     if (!aiSellingEnabled() || context.channel !== 'whatsapp' || !context.selling || !context.items?.length || !reply.inboundMessageId) return null
-    const [{ COMMERCE_MESSAGE_LIMITS, commerceMessageRefusal }, store, { StoreError }, { deriveStorefrontToken, storefrontUrl }] = await Promise.all([
-      import('@/lib/commerce/catalog-send'), import('@/lib/commerce/storefront'), import('@/lib/commerce/store-settings'),
-      import('@/lib/commerce/storefront-token'),
-    ])
+    const inboundMessageId = reply.inboundMessageId
+    const { COMMERCE_MESSAGE_LIMITS, commerceMessageRefusal } = await import('@/lib/commerce/catalog-send')
     const items = chosenItems(action, context)
     if (!items) {
       logAiEvent({ feature: 'auto_reply', reason: 'commerce_unknown_item', accountId })
@@ -99,7 +102,40 @@ export async function planCommerceReply(ctx: TenantContext, args: {
     const qty = new Map<string, number>()
     action.items.forEach((line, i) => qty.set(items[i].variantId, (qty.get(items[i].variantId) ?? 0) + line.qty))
     const lines = [...qty].map(([variantId, n]) => ({ variantId, qty: n }))
-    let cart: AiCart
+    const cartArgs = { lines, text, allow, healthWorkspace, reply: { ...reply, inboundMessageId }, fallbackText }
+    if (action.type === 'payment_link') {
+      if (!aiOrderTakingEnabled() || !context.orderTaking) return null
+      return await planPaymentLink(ctx, { ...cartArgs, orderTaking: context.orderTaking }, db)
+    }
+    return await planCartLink(ctx, cartArgs, db)
+  } catch (error) {
+    logAiEvent({ feature: 'auto_reply', reason: 'commerce_plan_failed', accountId, error })
+    return null
+  }
+}
+
+interface CartLinkArgs {
+  lines: { variantId: string; qty: number }[]
+  text: string
+  allow: UrlAllowlist
+  healthWorkspace: boolean
+  reply: { conversationId: string; contactId: string; inboundMessageId: string }
+  /** The text with the product links: what goes when the cart cannot. */
+  fallbackText: string
+}
+
+/**
+ * The cart link plan for these lines (v1.5-f), or the product links when the store refuses the cart. Read only: the
+ * session is made at send time (openAiCart). Never throws. Also the fallback of every payment link refusal (v1.5-g).
+ */
+async function planCartLink(ctx: TenantContext, args: CartLinkArgs, db?: PrismaClient): Promise<RichPlan> {
+  const { lines, text, allow, healthWorkspace, reply, fallbackText } = args
+  const accountId = ctx.accountId
+  let cart: AiCart
+  try {
+    const [store, { StoreError }, { deriveStorefrontToken, storefrontUrl }] = await Promise.all([
+      import('@/lib/commerce/storefront'), import('@/lib/commerce/store-settings'), import('@/lib/commerce/storefront-token'),
+    ])
     try {
       // Read only: nothing is made, revoked or queued until the reply's own checks pass (openAiCart, at send time).
       cart = await withTenant({ accountId, role: 'owner' }, async (tx) => {
@@ -117,24 +153,148 @@ export async function planCommerceReply(ctx: TenantContext, args: {
         if (existing && existing.contact_id !== conversation.contact_id) throw new StoreError('conflict')
         return {
           sessionId, url: storefrontUrl(deriveStorefrontToken(sessionId, existing?.token_epoch ?? 1)), contactId: conversation.contact_id,
-          conversationId: reply.conversationId, whatsappConfigId: conversation.whatsapp_config_id, lines, inboundMessageId: reply.inboundMessageId!,
+          conversationId: reply.conversationId, whatsappConfigId: conversation.whatsapp_config_id, lines, inboundMessageId: reply.inboundMessageId,
         }
       }, db ?? getWorkerPrisma())
     } catch (error) {
       logAiEvent({ feature: 'auto_reply', reason: error instanceof StoreError ? 'commerce_cart_refused' : 'commerce_plan_failed', accountId, error })
       return linkPlan(fallbackText, fallbackText)
     }
-    const url = cart.url
-    const withCart = guarded(`${text}\n${url}`, allow, [url], healthWorkspace)
-    if (withCart === null) {
-      logAiEvent({ feature: 'auto_reply', reason: 'commerce_guard_blocked', accountId })
-      return linkPlan(fallbackText, fallbackText)
-    }
-    return { ...linkPlan(withCart, fallbackText, withCart.replace(url, CART_LINK_SHOWN)), cart }
   } catch (error) {
     logAiEvent({ feature: 'auto_reply', reason: 'commerce_plan_failed', accountId, error })
-    return null
+    return linkPlan(fallbackText, fallbackText)
   }
+  const url = cart.url
+  const withCart = guarded(`${text}\n${url}`, allow, [url], healthWorkspace)
+  if (withCart === null) {
+    logAiEvent({ feature: 'auto_reply', reason: 'commerce_guard_blocked', accountId })
+    return linkPlan(fallbackText, fallbackText)
+  }
+  return { ...linkPlan(withCart, fallbackText, withCart.replace(url, CART_LINK_SHOWN)), cart }
+}
+
+/** The plan when the payment link of the order this reply took has an unclear outcome: a person takes the chat. */
+const HANDOFF_PLAN: RichPlan = { kind: 'handoff', reason: 'payment_unclear', text: '', options: [], asset: null, visible: '' }
+
+/** PaymentLinkError codes after which a link may still exist or be made: unclear, never re-created blindly. */
+const UNCLEAR_LINK_ERRORS: ReadonlySet<string> = new Set(['busy', 'provider_unreachable'])
+
+/**
+ * v1.5-g: the order this reply takes and its Razorpay payment link (the payment_link action). Steps:
+ *  - Razorpay not connected: the cart link instead.
+ *  - The order (manual-orders.ts createAiOrderTx, one worker transaction): seeded from the customer message, priced from the
+ *    database, at most the agent's limit, holding stock for the store's hold time. A refusal (over the limit, out of stock,
+ *    another live AI link in this chat, the store closed): the cart link.
+ *  - The link (links.ts, reference ai_<digest> per customer message, so a replay finds it and never creates a second one),
+ *    for the amount still due read back from the order, never the model's.
+ *  - Created: the text with the link (the AI activity log stores "[Payment link]"), and the owner's follow-up is queued.
+ *    Unclear (outcome unknown, a create in flight, Razorpay unreachable): the handoff plan; the order keeps its hold, the
+ *    reconcile sweep and the expiry job settle it, and staff can send the link from the order. Refused for certain: the
+ *    order is closed at once (failCheckoutLink: stock released, owners told), then the cart link. A replay that finds the
+ *    order paid, expired or cancelled: null, the plain text goes.
+ * Never throws; logs reason codes only (never amounts, text, links or keys).
+ */
+async function planPaymentLink(ctx: TenantContext, args: CartLinkArgs & { orderTaking: NonNullable<RichContext['orderTaking']> }, db?: PrismaClient): Promise<RichPlan | null> {
+  const { lines, text, allow, healthWorkspace, reply, fallbackText, orderTaking } = args
+  const accountId = ctx.accountId
+  const cartLink = () => planCartLink(ctx, args, db)
+  const run = <T>(op: (tx: TenantTransaction) => Promise<T>) => withTenant({ accountId, role: 'owner' }, op, db ?? getWorkerPrisma())
+  const links = await import('@/lib/payments/links')
+  try {
+    if (!await links.razorpayConnected(accountId)) {
+      logAiEvent({ feature: 'auto_reply', reason: 'commerce_order_not_connected', accountId })
+      return cartLink()
+    }
+  } catch (error) {
+    logAiEvent({ feature: 'auto_reply', reason: 'commerce_order_failed', accountId, error })
+    return cartLink()
+  }
+
+  const [{ AiOrderRefusal, createAiOrderTx }, { StoreError }, { orderReference }, { getT }] = await Promise.all([
+    import('@/lib/commerce/manual-orders'), import('@/lib/commerce/store-settings'), import('@/lib/commerce/storefront'), import('@/lib/i18n/translate'),
+  ])
+  let order: { orderId: string; status: string; due: number; currency: string; holdEnd: number; holdMinutes: number; contactId: string | null; conversationId: string | null }
+  try {
+    order = await run(async (tx) => {
+      const { orderId } = await createAiOrderTx(tx, {
+        accountId, conversationId: reply.conversationId, inboundMessageId: reply.inboundMessageId, lines, maxMinor: orderTaking.maxMinor, now: new Date(),
+      })
+      const [row] = await tx.$queryRaw<{ status: string; total_minor: bigint; amount_paid_minor: bigint | null; currency: string;
+        reservation_expires_at: Date | null; contact_id: string | null; conversation_id: string | null; reservation_minutes: number | null }[]>`
+        SELECT o.status, o.total_minor, o.amount_paid_minor, o.currency, o.reservation_expires_at, o.contact_id::text AS contact_id,
+          o.conversation_id::text AS conversation_id,
+          (SELECT reservation_minutes FROM commerce_settings WHERE account_id=o.account_id) AS reservation_minutes
+        FROM orders o WHERE o.account_id=${accountId}::uuid AND o.id=${orderId}::uuid`
+      if (!row) throw new StoreError('not_found')
+      return {
+        orderId, status: row.status, due: Number(row.total_minor) - Number(row.amount_paid_minor ?? 0), currency: row.currency,
+        holdEnd: row.reservation_expires_at?.getTime() ?? 0, holdMinutes: row.reservation_minutes ?? 15,
+        contactId: row.contact_id, conversationId: row.conversation_id,
+      }
+    })
+  } catch (error) {
+    const refused = error instanceof AiOrderRefusal || error instanceof StoreError
+    logAiEvent({ feature: 'auto_reply', reason: refused ? `commerce_order_${error.code}` : 'commerce_order_failed', accountId, ...(refused ? {} : { error }) })
+    return cartLink()
+  }
+  // A replay after the order was paid, expired or cancelled: nothing more to offer, the plain text goes.
+  if (order.status !== 'awaiting_payment' || order.due <= 0) return null
+
+  const { failCheckoutLink } = await import('@/lib/commerce/checkout')
+  const refusedForCertain = async (code: string) => {
+    logAiEvent({ feature: 'auto_reply', reason: 'commerce_payment_link_refused', accountId })
+    try {
+      await failCheckoutLink(accountId, { orderId: order.orderId, attempt: 1 }, code)
+    } catch (error) {
+      // The hold still ends with its expiry job.
+      logAiEvent({ feature: 'auto_reply', reason: 'commerce_order_close_failed', accountId, error })
+    }
+    return cartLink()
+  }
+  let link: Awaited<ReturnType<typeof links.createPaymentLinkRecord>>
+  try {
+    link = await links.createPaymentLinkRecord({
+      accountId, actor: { kind: 'bot' }, amountMinor: order.due, currency: order.currency,
+      description: getT('Storefront.payment')('linkDescription', { reference: orderReference(order.orderId) }),
+      contactId: order.contactId, conversationId: order.conversationId, orderId: order.orderId,
+      referenceId: links.aiPaymentReference(accountId, reply.inboundMessageId),
+      expireBy: new Date(Math.max(order.holdEnd, Date.now() + links.MIN_EXPIRE_MINUTES * 60_000)),
+    })
+  } catch (error) {
+    if (error instanceof links.PaymentLinkError && !UNCLEAR_LINK_ERRORS.has(error.code)) return refusedForCertain(error.code)
+    // A create may have reached Razorpay: never made again here.
+    logAiEvent({ feature: 'auto_reply', reason: 'commerce_payment_link_unclear', accountId })
+    return HANDOFF_PLAN
+  }
+  const status = link.link.status
+  if (link.outcome === 'rejected' || status === 'failed') return refusedForCertain('provider_rejected')
+  if (link.outcome === 'unknown' || status === 'unknown' || status === 'creating') {
+    logAiEvent({ feature: 'auto_reply', reason: 'commerce_payment_link_unclear', accountId })
+    return HANDOFF_PLAN
+  }
+  if (status !== 'created' && status !== 'partially_paid') return null
+  const url = link.link.short_url
+  if (!url) {
+    logAiEvent({ feature: 'auto_reply', reason: 'commerce_payment_link_unclear', accountId })
+    return HANDOFF_PLAN
+  }
+  const withLink = guarded(`${text}\n${url}`, allow, [url], healthWorkspace)
+  if (withLink === null) {
+    // The order and its link stay until the hold ends (the expiry job cancels the link); no follow-up is queued.
+    logAiEvent({ feature: 'auto_reply', reason: 'commerce_guard_blocked', accountId })
+    return cartLink()
+  }
+  if (orderTaking.followupText) {
+    try {
+      const { followupDelayMinutes, queueSalesFollowupTx } = await import('./sales-followup')
+      await run((tx) => queueSalesFollowupTx(tx, accountId, { orderId: order.orderId, inboundMessageId: reply.inboundMessageId, agentId: orderTaking.agentId },
+        new Date(Date.now() + followupDelayMinutes(order.holdMinutes) * 60_000)))
+    } catch (error) {
+      // The reply still goes; only the reminder is missing.
+      logAiEvent({ feature: 'auto_reply', reason: 'commerce_followup_queue_failed', accountId, error })
+    }
+  }
+  return linkPlan(withLink, fallbackText, withLink.replace(url, PAYMENT_LINK_SHOWN))
 }
 
 /**
