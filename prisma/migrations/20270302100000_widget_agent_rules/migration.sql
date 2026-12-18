@@ -2,10 +2,10 @@
 -- widget_agent_rules: up to ten ordered page rules per widget. The first rule whose '*' pattern matches the visitor's
 -- page path picks the AI agent, the greeting and the starter questions (src/lib/webchat/agent-rules.ts). Patterns are
 -- plain text with '*', never regular expressions. Deleting the agent keeps the rule (agent_id becomes NULL).
--- web_chat_sessions.last_page_url: the newest page of a reused visit (origin + path), written only while the switch is on.
 -- Tenancy: composite foreign keys keep the widget and the agent inside the row's own workspace; forced row-level
--- security: members read, admins write, the worker reads. web_chat_sessions keeps its table-level grants.
--- Additive: a new table and a nullable column; its length check is NOT VALID here and validated in 20270302100100.
+-- security: members read, admins write, the worker reads.
+-- Additive: a new table. web_chat_sessions.last_page_url is added in 20270302100010, its own migration, so this
+-- transaction never locks web_chat_sessions together with accounts, web_widgets and ai_agents.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 
@@ -41,9 +41,5 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON widget_agent_rules TO bodhinox_app;
 GRANT SELECT ON widget_agent_rules TO bodhinox_worker;
 CREATE TRIGGER set_updated_at BEFORE UPDATE ON widget_agent_rules
   FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
-
-ALTER TABLE web_chat_sessions ADD COLUMN last_page_url text;
-ALTER TABLE web_chat_sessions ADD CONSTRAINT web_chat_sessions_last_page_url_check
-  CHECK (last_page_url IS NULL OR char_length(last_page_url) <= 2048) NOT VALID;
 
 COMMIT;
