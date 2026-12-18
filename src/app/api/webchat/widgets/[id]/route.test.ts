@@ -187,3 +187,25 @@ describe('DELETE /api/webchat/widgets/[id]', () => {
     expect((await del()).status).toBe(404);
   });
 });
+
+describe('AI replies (v1.5-i)', () => {
+  it('while WEBCHAT_AI_ENABLED is off: no ai_available, and both AI fields are refused before any write', async () => {
+    expect(await (await get()).json()).toEqual({ widget: detail });
+    for (const body of [{ ai_replies: true }, { ai_daily_cap: 50 }]) {
+      const res = await patch(body);
+      expect(res.status).toBe(400);
+    }
+    expect(h.update).not.toHaveBeenCalled();
+  });
+
+  it('while on: shows ai_available and passes the switch and a 1..5000 daily cap on', async () => {
+    vi.stubEnv('WEBCHAT_AI_ENABLED', 'true');
+    expect(await (await get()).json()).toEqual({ widget: { ...detail, ai_available: true } });
+    expect((await patch({ ai_replies: true, ai_daily_cap: 50 })).status).toBe(200);
+    expect(h.update).toHaveBeenCalledWith({ tx: true }, { accountId: ACCOUNT, userId: USER }, WIDGET, { ai_replies: true, ai_daily_cap: 50 });
+    for (const body of [{ ai_replies: 'yes' }, { ai_daily_cap: 0 }, { ai_daily_cap: 5001 }, { ai_daily_cap: 1.5 }]) {
+      expect((await patch(body)).status).toBe(400);
+    }
+    expect(h.update).toHaveBeenCalledTimes(1);
+  });
+});

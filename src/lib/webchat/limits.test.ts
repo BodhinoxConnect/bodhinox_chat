@@ -16,6 +16,7 @@ vi.mock('@/lib/rate-limit', async (importOriginal) => {
 import { __resetRateLimitForTests, RATE_LIMITS } from '@/lib/rate-limit';
 import {
   limitBurst, limitConfig, limitDetailsIp, limitDetailsVisitor, limitMessageIp, limitMessageVisitor, limitPoll, limitRead, limitSessionIp, limitSessionVisitor,
+  limitWebchatAi,
 } from './limits';
 
 const W = '22222222-2222-4222-8222-222222222222';
@@ -79,4 +80,23 @@ it('[v1.2-w5] details: 20/min per IP, then 10/hour per visitor, and a budget per
   for (let i = 0; i < RATE_LIMITS.webchatDetailsVisitor.limit; i += 1) expect(await limitDetailsVisitor(W, TOKEN_HASH)).toBeNull();
   expect((await limitDetailsVisitor(W, TOKEN_HASH))?.success).toBe(false);
   expect(await limitDetailsVisitor(W, 'b'.repeat(64))).toBeNull();
+});
+
+it('[v1.5-i] AI replies: visitor chat, widget and the widget\'s own daily cap, in that order', async () => {
+  __resetRateLimitForTests();
+  h.keys.length = 0;
+  const C1 = '33333333-3333-4333-8333-333333333333';
+  const C2 = '44444444-4444-4444-8444-444444444444';
+  expect(await limitWebchatAi(W, C1, 3)).toBeNull();
+  // Ids only (hashed again before storage, rateLimitStorageKey); never a token or text.
+  expect(h.keys).toEqual([`webchat:ai-visitor:${W}:${C1}`, `webchat:ai-widget:${W}:widget`, `webchat:ai-day:${W}:widget`]);
+  expect(await limitWebchatAi(W, C2, 3)).toBeNull();
+  expect(await limitWebchatAi(W, C2, 3)).toBeNull();
+  // The daily cap of 3 is used up across the widget's visitors.
+  expect((await limitWebchatAi(W, C1, 3))?.success).toBe(false);
+  // Per visitor chat: 20 an hour.
+  __resetRateLimitForTests();
+  for (let i = 0; i < RATE_LIMITS.webchatAiVisitor.limit; i += 1) expect(await limitWebchatAi(W, C1, 5000)).toBeNull();
+  expect((await limitWebchatAi(W, C1, 5000))?.success).toBe(false);
+  expect(await limitWebchatAi(W, C2, 5000)).toBeNull();
 });

@@ -8122,7 +8122,9 @@
         "phone_app_reply": "Skipped: you answered this chat from the WhatsApp Business phone app",
         "voice_unreadable": "Voice note had no clear words, so it was left for a person",
         "voice_superseded": "Voice note was not answered by itself: the customer typed something before it was written out",
-        "payment_unclear": "Payment link unclear: handed to a person"
+        "payment_unclear": "Payment link unclear: handed to a person",
+        "webchat_limit": "Skipped: the website chat AI limit for this visitor or widget was reached",
+        "message_too_long": "Skipped: the visitor's message was too long for the AI"
       },
       "unknownReason": "Other ({code})",
       "detailTitle": "Activity details",
@@ -22891,7 +22893,8 @@
       },
       "channels": {
         "whatsapp": "WhatsApp",
-        "instagram": "Instagram"
+        "instagram": "Instagram",
+        "webchat": "Website chat"
       },
       "hoursAlways": "Always on",
       "hoursDuring": "{from} to {to}",
@@ -23018,7 +23021,8 @@
         "maxError": "Enter an amount above zero in the store currency, or leave it empty.",
         "followupLabel": "Follow-up message",
         "followupHint": "Sent once if the customer has not paid or replied. The payment link is added below it. Leave empty for no follow-up."
-      }
+      },
+      "webchatToggle": "Answers in website chat"
     },
     "test": {
       "panelLabel": "Test {name}",
@@ -23522,6 +23526,12 @@
         "agentOnButOff": "Chosen, but this agent is switched off",
         "agentOff": "This agent does not answer here",
         "agentOffElse": "{agent} answers here"
+      },
+      "webchat": {
+        "title": "Website chat",
+        "description": "The AI answers visitors on your website. Each widget also has its own AI replies switch.",
+        "switch": "AI replies in website chat",
+        "settingsLink": "Website chat settings"
       }
     },
     "master": {
@@ -25021,7 +25031,14 @@
         "delayNote": "Your site shows saved changes after about a minute."
       },
       "duplicate": "Duplicate widget",
-      "duplicated": "Widget duplicated. The copy is off."
+      "duplicated": "Widget duplicated. The copy is off.",
+      "aiReplies": {
+        "label": "AI replies",
+        "help": "The AI answers visitors of this widget with your knowledge and product catalogue. It never sees orders, bookings or contact details.",
+        "dailyCap": "AI replies per day",
+        "dailyCapHelp": "At most this many AI replies every 24 hours for this widget (1 to 5,000).",
+        "planRequired": "Your plan does not include AI replies."
+      }
     },
     "errors": {
       "invalid_request": "Check the name and try again.",
@@ -25324,7 +25341,8 @@
     "filesOff": "Files cannot be sent in this chat right now.",
     "greeting": "Hi! How can we help you today?",
     "teaser": "Questions? Chat with us.",
-    "teaserDismiss": "Dismiss message"
+    "teaserDismiss": "Dismiss message",
+    "chipsLabel": "Suggested replies"
   },
   "Calls": {
     "incomingTitle": "Incoming WhatsApp call",

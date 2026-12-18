@@ -8122,7 +8122,9 @@
         "phone_app_reply": "건너뜀: WhatsApp Business 휴대폰 앱에서 이 채팅에 답장했습니다",
         "voice_unreadable": "음성 메시지에 알아들을 수 있는 말이 없어 담당자에게 남겼습니다",
         "voice_superseded": "음성 메시지에 따로 답하지 않았습니다: 텍스트로 옮겨지기 전에 고객이 다른 메시지를 입력했습니다",
-        "payment_unclear": "결제 링크 상태 불분명: 담당자에게 넘김"
+        "payment_unclear": "결제 링크 상태 불분명: 담당자에게 넘김",
+        "webchat_limit": "건너뜀: 이 방문자 또는 위젯의 웹사이트 채팅 AI 한도에 도달했습니다",
+        "message_too_long": "건너뜀: 방문자의 메시지가 AI가 처리하기에 너무 깁니다"
       },
       "unknownReason": "기타({code})",
       "detailTitle": "활동 세부 정보",
@@ -22891,7 +22893,8 @@
       },
       "channels": {
         "whatsapp": "WhatsApp",
-        "instagram": "Instagram"
+        "instagram": "Instagram",
+        "webchat": "웹사이트 채팅"
       },
       "hoursAlways": "항상 켜짐",
       "hoursDuring": "{from}~{to}",
@@ -23018,7 +23021,8 @@
         "maxError": "스토어 통화로 0보다 큰 금액을 입력하거나 비워 두세요.",
         "followupLabel": "후속 메시지",
         "followupHint": "고객이 결제하거나 답하지 않으면 한 번 보냅니다. 결제 링크는 아래에 붙습니다. 비워 두면 보내지 않습니다."
-      }
+      },
+      "webchatToggle": "웹사이트 채팅에서 답변"
     },
     "test": {
       "panelLabel": "{name} 테스트",
@@ -23522,6 +23526,12 @@
         "agentOnButOff": "선택되었지만 이 에이전트가 꺼져 있습니다",
         "agentOff": "이 에이전트는 여기서 답변하지 않습니다",
         "agentOffElse": "{agent}이(가) 여기서 답변합니다"
+      },
+      "webchat": {
+        "title": "웹사이트 채팅",
+        "description": "AI가 웹사이트 방문자에게 답변합니다. 위젯마다 AI 답변 스위치가 따로 있습니다.",
+        "switch": "웹사이트 채팅 AI 답변",
+        "settingsLink": "웹사이트 채팅 설정"
       }
     },
     "master": {
@@ -25021,7 +25031,14 @@
         "delayNote": "저장한 변경 사항은 약 1분 후 사이트에 반영됩니다."
       },
       "duplicate": "위젯 복제",
-      "duplicated": "위젯을 복제했습니다. 복제본은 꺼져 있습니다."
+      "duplicated": "위젯을 복제했습니다. 복제본은 꺼져 있습니다.",
+      "aiReplies": {
+        "label": "AI 답변",
+        "help": "AI가 지식과 상품 카탈로그로 이 위젯의 방문자에게 답변합니다. 주문, 예약, 연락처 정보는 절대 보지 않습니다.",
+        "dailyCap": "하루 AI 답변 수",
+        "dailyCapHelp": "이 위젯에서 24시간마다 보낼 수 있는 최대 AI 답변 수입니다(1~5,000).",
+        "planRequired": "현재 요금제에는 AI 답변이 포함되어 있지 않습니다."
+      }
     },
     "errors": {
       "invalid_request": "이름을 확인하고 다시 시도하세요.",
@@ -25324,7 +25341,8 @@
     "filesOff": "지금은 이 채팅에서 파일을 보낼 수 없습니다.",
     "greeting": "안녕하세요! 무엇을 도와드릴까요?",
     "teaser": "궁금한 점이 있으신가요? 채팅으로 문의하세요.",
-    "teaserDismiss": "메시지 닫기"
+    "teaserDismiss": "메시지 닫기",
+    "chipsLabel": "추천 답변"
   },
   "Calls": {
     "incomingTitle": "WhatsApp 수신 전화",

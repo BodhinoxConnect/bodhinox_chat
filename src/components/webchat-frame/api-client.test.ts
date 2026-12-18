@@ -80,3 +80,13 @@ describe('v1.2-w5', () => {
       .toEqual([{ ...row, file: { url, name: 'a.pdf', mime: 'application/pdf' } }, row]);
   });
 });
+
+describe('[v1.5-i] parseServerMessages chips', () => {
+  it('keeps at most four short strings and drops anything else', () => {
+    const row = { id: 'a', from: 'team', text: 'x', at: '1' };
+    expect(parseServerMessages({ messages: [{ ...row, chips: ['Yes', 'No'] }] })).toEqual([{ ...row, chips: ['Yes', 'No'] }]);
+    for (const chips of [['a', 'b', 'c', 'd', 'e'], ['x'.repeat(41)], [''], [1], 'Yes', {}]) {
+      expect(parseServerMessages({ messages: [{ ...row, chips }] })).toEqual([row]);
+    }
+  });
+});

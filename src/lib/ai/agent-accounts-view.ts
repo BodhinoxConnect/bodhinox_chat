@@ -57,6 +57,11 @@ export interface AiChannelsView {
   /** WhatsApp numbers first (default first), then Instagram accounts (live first). */
   accounts: ChannelAccountView[]
   bindings: BindingRow[]
+  /**
+   * v1.5-i: the website chat AI. `available`: WEBCHAT_AI_ENABLED is on and the plan has website chat; `on`: the workspace
+   * switch (ai_configs.webchat_auto_reply_enabled). Each widget also has its own switch (Settings > Website chat).
+   */
+  webchat: { available: boolean; on: boolean }
 }
 
 /** The stored choice for one agent on one account: true, false, or null (no row: the default). */

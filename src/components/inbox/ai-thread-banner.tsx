@@ -35,9 +35,11 @@ export interface AiAccountStatus {
   autoReplyOn: boolean;
   /** The Instagram inbox switch (Stage 2, ai_configs.instagram_auto_reply_enabled). */
   instagramAutoReplyOn: boolean;
+  /** v1.5-i: the website chat switch (ai_configs.webchat_auto_reply_enabled; sent only while WEBCHAT_AI_ENABLED is on). */
+  webchatAutoReplyOn: boolean;
 }
 const statusCache = new Map<string, AiAccountStatus>();
-const OFF: AiAccountStatus = { autoReplyOn: false, instagramAutoReplyOn: false };
+const OFF: AiAccountStatus = { autoReplyOn: false, instagramAutoReplyOn: false, webchatAutoReplyOn: false };
 
 /**
  * AI auto-reply is "live" on a channel only when the assistant is configured,
@@ -46,12 +48,13 @@ const OFF: AiAccountStatus = { autoReplyOn: false, instagramAutoReplyOn: false }
 export function aiAccountStatus(config: unknown): AiAccountStatus {
   const j = (config ?? {}) as Record<string, unknown>;
   const live = j.configured === true && j.is_active === true;
-  return { autoReplyOn: live && j.auto_reply_enabled === true, instagramAutoReplyOn: live && j.instagram_auto_reply_enabled === true };
+  return { autoReplyOn: live && j.auto_reply_enabled === true, instagramAutoReplyOn: live && j.instagram_auto_reply_enabled === true,
+    webchatAutoReplyOn: live && j.webchat_auto_reply_enabled === true };
 }
 
 /** The switch that applies to a conversation (legacy rows without a channel are WhatsApp). */
 export function autoReplyOnFor(status: AiAccountStatus, channel: string | null | undefined): boolean {
-  return channel === "instagram" ? status.instagramAutoReplyOn : status.autoReplyOn;
+  return channel === "instagram" ? status.instagramAutoReplyOn : channel === "webchat" ? status.webchatAutoReplyOn : status.autoReplyOn;
 }
 
 async function fetchAiAccountStatus(accountId: string): Promise<AiAccountStatus> {

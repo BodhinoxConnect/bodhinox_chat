@@ -18,6 +18,7 @@ import { logAiEvent } from '@/lib/ai/log'
 import { clearWorkspaceKeyFailures, readWorkspaceKeyAlert } from '@/lib/ai/workspace-key-alert'
 import { withTenant } from '@/lib/db/tenant'
 import type { AccountRole } from '@/lib/auth/roles'
+import { webchatAiEnabled } from '@/lib/webchat/config'
 
 /** Recorded on a first Bodhinox AI save, for reference only: the platform chat settings decide what runs. */
 const MANAGED_DEFAULT_MODEL = 'claude-haiku-5-5'
@@ -76,7 +77,9 @@ export async function GET() {
       // `api_key` is selected only to derive `has_key` — it is stripped
       // out below and never returned to the client.
       .select(
-        'provider, model, base_url, system_prompt, is_active, auto_reply_enabled, instagram_auto_reply_enabled, auto_reply_max_per_conversation, handoff_agent_id, api_key, embeddings_api_key, key_mode, phone_app_pause_minutes',
+        'provider, model, base_url, system_prompt, is_active, auto_reply_enabled, instagram_auto_reply_enabled, auto_reply_max_per_conversation, handoff_agent_id, api_key, embeddings_api_key, key_mode, phone_app_pause_minutes'
+        // v1.5-i: the website chat AI switch, read only (set from AI > Channels), only while WEBCHAT_AI_ENABLED is on.
+        + (webchatAiEnabled() ? ', webchat_auto_reply_enabled' : ''),
       )
       .eq('account_id', accountId)
       .maybeSingle()

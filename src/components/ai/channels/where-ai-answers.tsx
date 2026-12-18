@@ -58,11 +58,29 @@ export function WhereAiAnswers({ agentId, onChange, onOpenSetup }: {
   const t = useTranslations('AiStudio.where');
   const { view, failed, load, update } = useAiChannels(onChange);
   const [pending, setPending] = useState<string | null>(null);
+  // v1.5-i: the workspace's website chat AI switch (Channels tab only).
+  const saveWebchat = async (on: boolean) => {
+    setPending('webchat');
+    try {
+      const res = await authFetch('/api/ai/channels', {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ webchat_ai: on }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.view) { toast.error(data.error ?? t('failed')); return; }
+      update(data.view);
+      toast.success(t('saved'));
+    } catch {
+      toast.error(t('failed'));
+    } finally {
+      setPending(null);
+    }
+  };
 
   if (failed) return <InlineError message={t('loadFailed')} onRetry={() => void load()} />;
   if (!view) return <PageLoading rows={3} />;
   return (
     <WhereAiAnswersList view={view} agentId={agentId} pending={pending} onOpenSetup={onOpenSetup}
+      onWebchat={agentId ? undefined : saveWebchat}
       onSave={async (account, value) => {
         setPending(account.id);
         try {
@@ -93,12 +111,14 @@ export function WhereAiAnswers({ agentId, onChange, onOpenSetup }: {
  * in the editor a non-null value means "this agent on"; on Channels it is the
  * agent that alone answers there, null switches the AI off for the account.
  */
-export function WhereAiAnswersList({ view, agentId, pending = null, onSave, onOpenSetup }: {
+export function WhereAiAnswersList({ view, agentId, pending = null, onSave, onOpenSetup, onWebchat }: {
   view: AiChannelsView;
   agentId?: string;
   pending?: string | null;
   onSave: (account: ChannelAccountView, agentId: string | null) => void | Promise<void>;
   onOpenSetup?: () => void;
+  /** v1.5-i: the website chat AI switch; its card shows only on the Channels tab and while it is available. */
+  onWebchat?: (on: boolean) => void | Promise<void>;
 }) {
   const t = useTranslations('AiStudio.where');
   const blocked = switchesBlocked(view);
@@ -182,6 +202,19 @@ export function WhereAiAnswersList({ view, agentId, pending = null, onSave, onOp
           </GroupedList>
         );
       })}
+      {!agent && onWebchat && view.webchat?.available && (
+        <GroupedList header={t('webchat.title')}>
+          <GroupedListRow title={t('webchat.switch')}
+            subtitle={(
+              <span className="block whitespace-normal">
+                {t('webchat.description')}{' '}
+                <Link className="font-medium text-primary underline-offset-2 hover:underline" href="/settings?tab=webchat">{t('webchat.settingsLink')}</Link>
+              </span>
+            )}
+            trailing={<Switch checked={view.webchat.on} disabled={!view.can_edit || pending === 'webchat' || (blocked !== null && !view.webchat.on)}
+              aria-label={t('webchat.switch')} onCheckedChange={(on: boolean) => void onWebchat(on)} />} />
+        </GroupedList>
+      )}
       <p className="px-4 text-footnote text-muted-foreground">{t(agent ? 'agentDefaultNote' : 'defaultNote')}</p>
     </div>
   );

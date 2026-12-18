@@ -285,6 +285,9 @@ export const RATE_LIMITS = {
   webchatDetailsIp: { limit: 20, windowMs: 60_000 },
   webchatDetailsVisitor: { limit: 10, windowMs: 3_600_000 },
   webchatDetailsWidget: { limit: 600, windowMs: 3_600_000 },
+  /** v1.5-i: AI replies in website chat (shared): per visitor chat per hour, per widget per minute; the daily cap is the widget's own. */
+  webchatAiVisitor: { limit: 20, windowMs: 3_600_000 },
+  webchatAiWidget: { limit: 60, windowMs: 60_000 },
   /**
    * v1.4-n: the status page's subscribe form (shared). Ip: every request of a caller. CallerHour and CallerDay: its requests that
    * may send an email. Then per inbox (mailboxKey) and over everyone.

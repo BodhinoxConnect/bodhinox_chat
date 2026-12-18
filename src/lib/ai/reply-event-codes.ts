@@ -24,6 +24,8 @@ export const REPLY_EVENT_REASONS = {
     'voice_unreadable',
     // v1.5-b: the customer typed something before the voice note was written out, so only that message got a turn.
     'voice_superseded',
+    // v1.5-i: website chat limits (WEBCHAT_AI_ENABLED).
+    'webchat_limit', 'message_too_long',
   ],
   error: ['dispatch_failed'],
 } as const satisfies Record<ReplyEventOutcome, readonly string[]>

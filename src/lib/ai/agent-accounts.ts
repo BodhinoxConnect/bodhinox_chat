@@ -29,6 +29,7 @@ import { hasMinRole } from '@/lib/auth/roles'
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant'
 import { getEntitlements, requireFeature } from '@/lib/billing/entitlements'
 import { instagramEnabled } from '@/lib/instagram/config'
+import { webchatAiEnabled } from '@/lib/webchat/config'
 import { keyConfigured } from './runtime'
 import { AgentError, DEFAULT_AGENT_NAME, ensureDefaultAgent, isAgentId, LEGACY_AGENT_ID, selectAgents, type AgentRow } from './agents'
 import {
@@ -48,15 +49,16 @@ interface ConfigRow {
   is_active: boolean
   auto_reply_enabled: boolean
   instagram_auto_reply_enabled: boolean
+  webchat_auto_reply_enabled: boolean
   has_key: boolean
   key_mode: string
 }
 
 async function readConfig(tx: TenantTransaction, accountId: string, lock: boolean): Promise<ConfigRow | null> {
   const rows = lock
-    ? await tx.$queryRaw<ConfigRow[]>`SELECT provider, is_active, auto_reply_enabled, instagram_auto_reply_enabled,
+    ? await tx.$queryRaw<ConfigRow[]>`SELECT provider, is_active, auto_reply_enabled, instagram_auto_reply_enabled, webchat_auto_reply_enabled,
         COALESCE(api_key, '') <> '' AS has_key, key_mode FROM ai_configs WHERE account_id=${accountId}::uuid FOR UPDATE`
-    : await tx.$queryRaw<ConfigRow[]>`SELECT provider, is_active, auto_reply_enabled, instagram_auto_reply_enabled,
+    : await tx.$queryRaw<ConfigRow[]>`SELECT provider, is_active, auto_reply_enabled, instagram_auto_reply_enabled, webchat_auto_reply_enabled,
         COALESCE(api_key, '') <> '' AS has_key, key_mode FROM ai_configs WHERE account_id=${accountId}::uuid`
   return rows[0] ?? null
 }
@@ -123,8 +125,12 @@ async function readView(tx: TenantTransaction, ctx: TenantContext): Promise<AiCh
     agents: rows.length ? rows.map(agentView) : [LEGACY],
     accounts,
     bindings,
+    webchat: { available: webchatAiAvailable(entitlements), on: config?.webchat_auto_reply_enabled === true },
   }
 }
+
+const webchatAiAvailable = (entitlements: Awaited<ReturnType<typeof getEntitlements>>): boolean =>
+  webchatAiEnabled() && entitlements.features.web_chat === true
 
 /** Where the AI answers, for the whole workspace (any member). An admin's first visit creates the default agent. */
 export async function getAiChannels(ctx: TenantContext): Promise<AiChannelsView> {
@@ -275,6 +281,29 @@ export async function setAiActive(ctx: TenantContext, on: boolean): Promise<AiCh
         VALUES (${ctx.accountId}::uuid, ${ctx.userId ?? null}::uuid, 'ai.master_switch', ${ctx.accountId}, ${JSON.stringify({ on })}::jsonb)`
     }
     await ensureDefaultAgent(tx, ctx.accountId, ctx.userId ?? null)
+    return readView(tx, ctx)
+  })
+}
+
+/**
+ * v1.5-i: the website chat AI switch for the whole workspace (admin). Turning it on needs WEBCHAT_AI_ENABLED, the plan's
+ * website chat and AI replies, and a provider. Audited 'ai.webchat_toggled'. Each widget keeps its own switch.
+ */
+export async function setWebchatAi(ctx: TenantContext, on: boolean): Promise<AiChannelsView> {
+  if (!isAdmin(ctx)) throw new AgentError('forbidden')
+  return withTenant(ctx, async (tx) => {
+    const config = await readConfig(tx, ctx.accountId, true)
+    if (!config) throw new AgentError('not_configured')
+    if (on) {
+      if (!webchatAiAvailable(await getEntitlements(tx, ctx.accountId))) throw new AgentError('invalid_input')
+      if (!(await configured(config))) throw new AgentError('not_configured')
+      await requireFeature(tx, ctx.accountId, 'ai_assistant')
+    }
+    if (config.webchat_auto_reply_enabled !== on) {
+      await tx.$executeRaw`UPDATE ai_configs SET webchat_auto_reply_enabled=${on} WHERE account_id=${ctx.accountId}::uuid`
+      await tx.$executeRaw`INSERT INTO audit_logs(account_id, user_id, action, resource_id, metadata)
+        VALUES (${ctx.accountId}::uuid, ${ctx.userId ?? null}::uuid, 'ai.webchat_toggled', ${ctx.accountId}, ${JSON.stringify({ on })}::jsonb)`
+    }
     return readView(tx, ctx)
   })
 }

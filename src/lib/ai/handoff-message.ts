@@ -17,7 +17,10 @@ export const handoffIntentKey = (inboundMessageId: string): string => `ai-handof
 /** uncertain: the customer may have it, so it counts as sent for what happens next. */
 export type HandoffMessageResult = 'sent' | 'uncertain' | 'not_sent'
 
-/** Never throws. `instagramSend` is the Instagram sender for an Instagram chat, else null. */
+/**
+ * Never throws. `instagramSend` is the Instagram sender for an Instagram chat, else null. `webchat` (v1.5-i): a website
+ * chat, stored by the website chat sender keyed by handoffIntentKey (no provider call, so no outbound intent).
+ */
 export async function sendHandoffMessageOnce(args: {
   accountId: string
   userId: string
@@ -29,6 +32,7 @@ export async function sendHandoffMessageOnce(args: {
   instagramSend: Pick<typeof import('./instagram-send'), 'prepareInstagramAiReply' | 'sendInstagramAiReply' | 'instagramRefusalCode'> | null
   /** Throws when the AI no longer owns the chat, the 24-hour window closed or a newer message came in. */
   stillOwned: () => Promise<void>
+  webchat?: boolean
 }): Promise<HandoffMessageResult> {
   const { accountId, conversationId, rules, instagramSend } = args
   if (!args.inboundMessageId || !rules.handoff_message_mode) return 'not_sent'
@@ -40,6 +44,17 @@ export async function sendHandoffMessageOnce(args: {
     // The holding message always fits Instagram (holding-message-rules.ts).
     if (instagramSend && utf8Bytes(text) > INSTAGRAM_MESSAGE_MAX_BYTES) text = await resolveHoldingMessage(accountId)
     await args.stillOwned()
+    if (args.webchat) {
+      // Atomic and keyed: a replayed job stores the one row it already stored. A refusal stores nothing.
+      const { sendWebchatAiReply, WebchatAiRefusal } = await import('./webchat-send')
+      try {
+        await sendWebchatAiReply({ accountId, conversationId, contactId: args.contactId, text, key: handoffIntentKey(args.inboundMessageId), beforeSend: args.stillOwned })
+      } catch (error) {
+        if (error instanceof WebchatAiRefusal) { logAiEvent({ feature: 'handoff', reason: `webchat_${error.code}`, accountId }); return 'not_sent' }
+        throw error
+      }
+      return 'sent'
+    }
     let prepared: PreparedInstagramAiReply | null = null
     if (instagramSend) {
       try {
