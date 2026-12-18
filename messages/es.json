@@ -26439,7 +26439,11 @@
       "logSummaries": "Enviar resúmenes de traspaso de la IA",
       "logSummariesText": "Cuando la IA pasa un chat a tu equipo, su resumen se añade como nota al registro vinculado de {provider}.",
       "logConfirmTitle": "¿Enviar el texto de los mensajes a {provider}?",
-      "logConfirmText": "El texto de los mensajes se copiará en {provider} para los contactos que ya están vinculados allí. Solo se envía texto: ni archivos multimedia ni notas internas."
+      "logConfirmText": "El texto de los mensajes se copiará en {provider} para los contactos que ya están vinculados allí. Solo se envía texto: ni archivos multimedia ni notas internas.",
+      "logCalls": "Registrar llamadas de WhatsApp",
+      "logCallsText": "Cada llamada contestada o perdida se añade a la persona vinculada en el CRM: dirección, resultado, hora y duración. Sin audio ni transcripción.",
+      "callRecordingLinks": "Añadir un enlace a la grabación",
+      "callRecordingLinksText": "Añade un enlace al chat en Bodhinox, donde los miembros del equipo con sesión iniciada pueden reproducir la grabación."
     },
     "errors": {
       "not_enabled": "Este CRM no está disponible en este servidor.",

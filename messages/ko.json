@@ -26439,7 +26439,11 @@
       "logSummaries": "AI 인계 요약 보내기",
       "logSummariesText": "AI가 채팅을 팀에 넘기면 요약이 연결된 {provider} 레코드에 메모로 추가됩니다.",
       "logConfirmTitle": "메시지 내용을 {provider}(으)로 보낼까요?",
-      "logConfirmText": "이미 {provider}에 연결된 연락처의 메시지 내용이 {provider}에 복사됩니다. 텍스트만 보내며 미디어 파일과 내부 메모는 보내지 않습니다."
+      "logConfirmText": "이미 {provider}에 연결된 연락처의 메시지 내용이 {provider}에 복사됩니다. 텍스트만 보내며 미디어 파일과 내부 메모는 보내지 않습니다.",
+      "logCalls": "WhatsApp 통화 기록",
+      "logCallsText": "응답하거나 놓친 각 통화가 CRM의 연결된 사람에게 추가됩니다: 방향, 결과, 시간, 길이. 오디오나 녹취록은 포함되지 않습니다.",
+      "callRecordingLinks": "녹음 링크 추가",
+      "callRecordingLinksText": "Bodhinox의 채팅 링크를 추가합니다. 로그인한 팀원은 그곳에서 녹음을 재생할 수 있습니다."
     },
     "errors": {
       "not_enabled": "이 서버에서는 이 CRM을 사용할 수 없습니다.",

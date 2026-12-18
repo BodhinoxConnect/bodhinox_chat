@@ -137,7 +137,7 @@ export const hubspotAdapter: CrmAdapter = {
   addNote: (session, object, id, note) => activity(session, object, id, 'notes', { hs_timestamp: note.at.toISOString(), hs_note_body: noteHtml(note.text) }),
 
   logCall: (session, object, id, call) => activity(session, object, id, 'calls', {
-    hs_timestamp: call.at.toISOString(), hs_call_title: call.title, hs_call_body: call.text ?? '',
+    hs_timestamp: call.at.toISOString(), hs_call_title: call.title, hs_call_body: noteHtml(call.text ?? ''),
     hs_call_direction: call.direction === 'inbound' ? 'INBOUND' : 'OUTBOUND', hs_call_status: call.completed ? 'COMPLETED' : 'NO_ANSWER',
     hs_call_duration: String(Math.max(0, Math.round(call.durationSeconds * 1000))),
     ...(call.recordingUrl ? { hs_call_recording_url: call.recordingUrl } : {}),

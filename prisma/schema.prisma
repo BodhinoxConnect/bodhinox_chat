@@ -5352,6 +5352,7 @@ model whatsapp_calls {
   updated_at DateTime @db.Timestamptz(6) @default(now())
   /// v2.0-h (20270211800000): the members a ringing call was sent to; empty = the normal ring rule. Worker only.
   ring_user_ids String[] @db.Uuid
+  /// 20270228200000 (v2.1-j): the AFTER INSERT OR UPDATE OF status trigger whatsapp_calls_crm_call_log (queue_crm_call_log) queues crm.sync call_log jobs; owned by the SQL.
   @@unique([account_id, id])
   @@unique([account_id, meta_call_id])
   @@index([account_id, started_at(sort: Desc)])
