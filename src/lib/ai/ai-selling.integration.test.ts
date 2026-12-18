@@ -13,10 +13,11 @@ vi.mock('@/lib/billing/entitlements', async (original) => ({
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { encrypt } from '@/lib/whatsapp/encryption';
-import { loadSession, seededUuid, updateCartTx } from '@/lib/commerce/storefront';
+import { issueSessionTx, loadSession, seededUuid, updateCartTx } from '@/lib/commerce/storefront';
 import { loadRichContext, planReply, type RichContext } from './agent-assets';
 import { loadCustomerContextForReply, type SellItem } from './customer-context';
-import { planCommerceReply, type CommerceAction } from './reply-commerce';
+import { activateAiCart, openAiCart, planCommerceReply, type CommerceAction } from './reply-commerce';
+import type { AiCart } from './agent-assets';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -43,6 +44,11 @@ const context = (list: SellItem[]): RichContext => ({ channel: 'whatsapp', agent
 const plan = (action: CommerceAction, list: SellItem[], inbound: string) => planCommerceReply({ accountId: account, role: 'owner' },
   { action, context: context(list), text: 'Here you go', allow: { urls: [], origins: [] }, healthWorkspace: false,
     reply: { conversationId: conv, contactId: buyer, inboundMessageId: inbound } }, getWorkerPrisma());
+const cartOf = (planned: unknown): AiCart => (planned as { cart: AiCart }).cart;
+const jobsFor = async (sessionId: string) =>
+  (await db.query("SELECT count(*)::int AS n FROM jobs WHERE tenant_id=$1 AND payload->>'sessionId'=$2", [account, sessionId])).rows[0].n as number;
+const revokedAt = async (sessionId: string) =>
+  (await db.query('SELECT revoked_at FROM storefront_sessions WHERE id=$1', [sessionId])).rows[0].revoked_at as Date | null;
 const sessionsFor = async (inbound: string) =>
   (await db.query('SELECT id::text AS id, cart FROM storefront_sessions WHERE id=$1', [seededUuid(`storefront:ai:${account}:${inbound}`)])).rows;
 
@@ -134,26 +140,56 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI selling on PostgreSQL', 
     expect(plain.block).not.toContain('Items you may show');
   });
 
-  it('a cart link is one seeded session: a replay gives the same link and never resets the cart; one reminder job', async () => {
+  it('a cart link is one seeded session made only at send time: a replay gives the same link and never resets the cart', async () => {
     const list = (await items()).items;
     const action: CommerceAction = { type: 'cart_link', items: [{ id: 'S1', qty: 2 }, { id: 'S3', qty: 1 }] };
     const first = await plan(action, list, 'wamid.cart-1');
     expect(first).toMatchObject({ kind: 'link', visible: 'Here you go\n[Cart link]' });
     const url = first!.text.split('\n')[1];
     expect(url.startsWith(origin)).toBe(true);
+    // Planning only reads.
+    expect(await sessionsFor('wamid.cart-1')).toEqual([]);
+    await openAiCart(account, cartOf(first), getWorkerPrisma());
     const [session] = await sessionsFor('wamid.cart-1');
     expect(session.cart).toHaveLength(2);
     expect(session.cart).toEqual(expect.arrayContaining([{ variant_id: list[0].variantId, qty: 2 }, { variant_id: list[2].variantId, qty: 1 }]));
+    expect(await jobsFor(session.id)).toBe(0);
+    await activateAiCart(account, cartOf(first), getWorkerPrisma());
+    expect(await jobsFor(session.id)).toBe(1);
 
-    // The customer edits the cart; the same turn planned again finds the same session and leaves the cart alone.
+    // The customer edits the cart; the same turn planned and opened again finds the same session and leaves the cart alone.
     await withTenant({ accountId: account, role: 'owner' }, async (tx) => {
       const s = (await loadSession(tx, account, session.id))!;
       await updateCartTx(tx, account, session.id, { expectedVersion: s.version, lines: [{ variantId: list[1].variantId, qty: 5 }] });
     }, getWorkerPrisma());
     const again = await plan(action, list, 'wamid.cart-1');
     expect(again!.text).toBe(first!.text);
+    await openAiCart(account, cartOf(again), getWorkerPrisma());
+    await activateAiCart(account, cartOf(again), getWorkerPrisma());
     expect((await sessionsFor('wamid.cart-1'))[0].cart).toEqual([{ variant_id: list[1].variantId, qty: 5 }]);
-    expect((await db.query("SELECT count(*)::int AS n FROM jobs WHERE tenant_id=$1 AND payload->>'sessionId'=$2", [account, session.id])).rows[0].n).toBe(1);
+    expect(await jobsFor(session.id)).toBe(1);
+  });
+
+  it("a cart link that is not sent leaves the customer's earlier shop link live and queues no reminder", async () => {
+    const list = (await items()).items;
+    const earlier = randomUUID();
+    await withTenant({ accountId: account, role: 'owner' }, (tx) => issueSessionTx(tx, account, {
+      sessionId: earlier, contactId: buyer, conversationId: conv, whatsappConfigId: number, purpose: 'shop', orderId: null, ttlHours: 24, createdBy: null,
+    }), getWorkerPrisma());
+    const planned = await plan({ type: 'cart_link', items: [{ id: 'S1', qty: 1 }] }, list, 'wamid.not-sent');
+    // Planned but never sent (reply cap, a person took the chat): nothing exists.
+    expect(await sessionsFor('wamid.not-sent')).toEqual([]);
+    expect(await revokedAt(earlier)).toBeNull();
+    // Opened at send time, then Meta refused the text: still no revoke and no reminder.
+    await openAiCart(account, cartOf(planned), getWorkerPrisma());
+    const id = seededUuid(`storefront:ai:${account}:wamid.not-sent`);
+    expect(await revokedAt(earlier)).toBeNull();
+    expect(await jobsFor(id)).toBe(0);
+    // Once Meta accepted: the earlier link is revoked and the one reminder queued.
+    await activateAiCart(account, cartOf(planned), getWorkerPrisma());
+    expect(await revokedAt(earlier)).not.toBeNull();
+    expect(await revokedAt(id)).toBeNull();
+    expect(await jobsFor(id)).toBe(1);
   });
 
   it('a store with checkout off gives the text with the product links and no session', async () => {
@@ -175,7 +211,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI selling on PostgreSQL', 
     expect(out).toMatchObject({ kind: 'link', text: `Here you go\n${own.productUrl}` });
     expect(await sessionsFor('wamid.forged')).toEqual([]);
 
-    await plan({ type: 'cart_link', items: [{ id: 'S1', qty: 1 }] }, [own], 'wamid.mine');
+    await openAiCart(account, cartOf(await plan({ type: 'cart_link', items: [{ id: 'S1', qty: 1 }] }, [own], 'wamid.mine')), getWorkerPrisma());
     const id = seededUuid(`storefront:ai:${account}:wamid.mine`);
     expect(await withTenant({ accountId: other, role: 'owner' }, (tx) => tx.$queryRaw<unknown[]>`SELECT id FROM storefront_sessions WHERE id=${id}::uuid`, getWorkerPrisma())).toEqual([]);
     expect(await withTenant({ accountId: account, role: 'owner' }, (tx) => tx.$queryRaw<unknown[]>`SELECT id FROM storefront_sessions WHERE id=${id}::uuid`, getWorkerPrisma())).toHaveLength(1);

@@ -3,7 +3,8 @@
 // The model picks shop items by the short ids this reply gave them (S1 to S6, customer-context.ts SellItem) and, for a
 // cart, the quantities. Everything else is made here from the database: the product cards' catalogue ids, the product
 // links and the cart link. A cart link is a storefront session seeded from the customer message, so a replayed turn
-// finds the same session and URL and never resets a cart the customer has edited since. Prices are never written by
+// finds the same session and URL and never resets a cart the customer has edited since. The plan only reads: the session
+// is written at send time (openAiCart) and replaces other links only once Meta accepted (activateAiCart). Prices are never written by
 // the model or carried in the link: the storefront reads them fresh at checkout.
 //
 // Never throws; logs reason codes only (never text, links or tokens). Nothing here sends (reply-send.ts does). The
@@ -13,7 +14,7 @@ import type { PrismaClient } from '@prisma/client'
 import type { CommerceMessage } from '@/lib/commerce/catalog-send'
 import { getWorkerPrisma } from '@/lib/db/prisma'
 import { withTenant, type TenantContext } from '@/lib/db/tenant'
-import type { RichContext, RichPlan } from './agent-assets'
+import type { AiCart, RichContext, RichPlan } from './agent-assets'
 import { guardCustomerText, type UrlAllowlist } from './assist/guards'
 import type { SellItem } from './customer-context'
 import { logAiEvent } from './log'
@@ -41,7 +42,7 @@ function guarded(text: string, allow: UrlAllowlist, extraUrls: string[], healthW
   return result.ok && result.text === text && !result.flags.length ? text : null
 }
 
-const linkPlan = (text: string, fallbackText: string, visible = text): RichPlan =>
+const linkPlan = (text: string, fallbackText: string, visible = text): RichPlan & { kind: 'link' } =>
   ({ kind: 'link', text, fallbackText, options: [], asset: null, visible })
 
 /**
@@ -61,8 +62,9 @@ export async function planCommerceReply(ctx: TenantContext, args: {
   const accountId = ctx.accountId
   try {
     if (!aiSellingEnabled() || context.channel !== 'whatsapp' || !context.selling || !context.items?.length || !reply.inboundMessageId) return null
-    const [{ COMMERCE_MESSAGE_LIMITS, commerceMessageRefusal }, store, { StoreError }] = await Promise.all([
+    const [{ COMMERCE_MESSAGE_LIMITS, commerceMessageRefusal }, store, { StoreError }, { deriveStorefrontToken, storefrontUrl }] = await Promise.all([
       import('@/lib/commerce/catalog-send'), import('@/lib/commerce/storefront'), import('@/lib/commerce/store-settings'),
+      import('@/lib/commerce/storefront-token'),
     ])
     const items = chosenItems(action, context)
     if (!items) {
@@ -94,40 +96,83 @@ export async function planCommerceReply(ctx: TenantContext, args: {
     const qty = new Map<string, number>()
     action.items.forEach((line, i) => qty.set(items[i].variantId, (qty.get(items[i].variantId) ?? 0) + line.qty))
     const lines = [...qty].map(([variantId, n]) => ({ variantId, qty: n }))
-    let url: string
+    let cart: AiCart
     try {
-      url = await withTenant({ accountId, role: 'owner' }, async (tx) => {
+      // Read only: nothing is made, revoked or queued until the reply's own checks pass (openAiCart, at send time).
+      cart = await withTenant({ accountId, role: 'owner' }, async (tx) => {
         await store.assertStoreOpenTx(tx, accountId, 'shop')
         const [conversation] = await tx.$queryRaw<{ contact_id: string; whatsapp_config_id: string | null }[]>`
           SELECT contact_id::text AS contact_id, whatsapp_config_id::text AS whatsapp_config_id FROM conversations
           WHERE account_id=${accountId}::uuid AND id=${reply.conversationId}::uuid`
         if (!conversation) throw new StoreError('not_found')
+        const variants = await store.loadVariants(tx, accountId, lines.map((l) => l.variantId))
+        if (lines.some((l) => { const v = variants.get(l.variantId); return !v || !v.sellable || v.priceMinor === null }))
+          throw new StoreError('variant_unavailable')
         const sessionId = store.seededUuid(`storefront:ai:${accountId}:${reply.inboundMessageId}`)
-        const issued = await store.issueSessionTx(tx, accountId, {
-          sessionId, contactId: conversation.contact_id, conversationId: reply.conversationId,
-          whatsappConfigId: conversation.whatsapp_config_id, purpose: 'shop', orderId: null,
-          ttlHours: store.STOREFRONT_TTL.defaultHours, createdBy: null,
-        })
-        // A replay finds the session it made: the cart is the customer's now and is left alone.
-        if (issued.created) {
-          const session = await store.loadSession(tx, accountId, sessionId)
-          if (!session) throw new StoreError('not_found')
-          await store.updateCartTx(tx, accountId, sessionId, { expectedVersion: session.version, lines })
+        // A replay finds the session an earlier attempt made, with its own link.
+        const existing = await store.loadSession(tx, accountId, sessionId)
+        if (existing && existing.contact_id !== conversation.contact_id) throw new StoreError('conflict')
+        return {
+          sessionId, url: storefrontUrl(deriveStorefrontToken(sessionId, existing?.token_epoch ?? 1)), contactId: conversation.contact_id,
+          conversationId: reply.conversationId, whatsappConfigId: conversation.whatsapp_config_id, lines,
         }
-        return issued.url
       }, db ?? getWorkerPrisma())
     } catch (error) {
       logAiEvent({ feature: 'auto_reply', reason: error instanceof StoreError ? 'commerce_cart_refused' : 'commerce_plan_failed', accountId, error })
       return linkPlan(fallbackText, fallbackText)
     }
+    const url = cart.url
     const withCart = guarded(`${text}\n${url}`, allow, [url], healthWorkspace)
     if (withCart === null) {
       logAiEvent({ feature: 'auto_reply', reason: 'commerce_guard_blocked', accountId })
       return linkPlan(fallbackText, fallbackText)
     }
-    return linkPlan(withCart, fallbackText, withCart.replace(url, CART_LINK_SHOWN))
+    return { ...linkPlan(withCart, fallbackText, withCart.replace(url, CART_LINK_SHOWN)), cart }
   } catch (error) {
     logAiEvent({ feature: 'auto_reply', reason: 'commerce_plan_failed', accountId, error })
     return null
+  }
+}
+
+/**
+ * Make the planned cart: the seeded session with its lines, at send time, after the reply's checks passed and just
+ * before the provider call. The contact's other shop links stay open and no reminder is queued yet (activateAiCart does
+ * both once Meta accepted). A replay finds the session it made and leaves its cart alone. Throws StoreError when the store
+ * refuses or the link would differ from the planned one: then nothing was sent and the product links go instead.
+ */
+export async function openAiCart(accountId: string, cart: AiCart, db?: PrismaClient): Promise<void> {
+  const store = await import('@/lib/commerce/storefront')
+  const { StoreError } = await import('@/lib/commerce/store-settings')
+  await withTenant({ accountId, role: 'owner' }, async (tx) => {
+    await store.assertStoreOpenTx(tx, accountId, 'shop')
+    const issued = await store.issueSessionTx(tx, accountId, {
+      sessionId: cart.sessionId, contactId: cart.contactId, conversationId: cart.conversationId,
+      whatsappConfigId: cart.whatsappConfigId, purpose: 'shop', orderId: null,
+      ttlHours: store.STOREFRONT_TTL.defaultHours, createdBy: null, keepOtherLinks: true,
+    })
+    if (issued.url !== cart.url) throw new StoreError('conflict')
+    if (issued.created) {
+      const session = await store.loadSession(tx, accountId, cart.sessionId)
+      if (!session) throw new StoreError('not_found')
+      await store.updateCartTx(tx, accountId, cart.sessionId, { expectedVersion: session.version, lines: cart.lines, queueReminder: false })
+    }
+  }, db ?? getWorkerPrisma())
+}
+
+/**
+ * Once Meta accepted the cart link: it becomes the contact's one live shop link and its abandoned-cart reminder is queued
+ * (same dedupe as a staff link's). Never throws: the customer has the link either way; a failure is logged by code.
+ */
+export async function activateAiCart(accountId: string, cart: AiCart, db?: PrismaClient): Promise<void> {
+  try {
+    const store = await import('@/lib/commerce/storefront')
+    const { queueAbandonedCartTx } = await import('@/lib/commerce/cart-followups')
+    await withTenant({ accountId, role: 'owner' }, async (tx) => {
+      await store.revokeOtherShopLinksTx(tx, accountId, cart.contactId, cart.sessionId)
+      const session = await store.loadSession(tx, accountId, cart.sessionId)
+      if (session && !session.order_id && store.sessionCart(session).length > 0) await queueAbandonedCartTx(tx, accountId, cart.sessionId)
+    }, db ?? getWorkerPrisma())
+  } catch (error) {
+    logAiEvent({ feature: 'auto_reply', reason: 'commerce_cart_activate_failed', accountId, error })
   }
 }

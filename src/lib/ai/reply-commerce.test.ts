@@ -8,6 +8,9 @@ const h = vi.hoisted(() => ({
   issue: vi.fn(),
   load: vi.fn(),
   cart: vi.fn(),
+  variants: vi.fn(),
+  revoke: vi.fn(),
+  remind: vi.fn(),
   conversation: [{ contact_id: 'contact-1', whatsapp_config_id: 'cfg-1' }] as unknown[],
 }))
 vi.mock('./log', () => ({ logAiEvent: h.log }))
@@ -15,14 +18,19 @@ vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({ worker: true }) })
 vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_ctx: unknown, fn: (tx: unknown) => unknown) => fn({ $queryRaw: async () => h.conversation }) }))
 vi.mock('@/lib/commerce/storefront', async (original) => ({
   ...(await original<typeof import('@/lib/commerce/storefront')>()),
-  assertStoreOpenTx: h.open, issueSessionTx: h.issue, loadSession: h.load, updateCartTx: h.cart,
+  assertStoreOpenTx: h.open, issueSessionTx: h.issue, loadSession: h.load, updateCartTx: h.cart, loadVariants: h.variants,
+  revokeOtherShopLinksTx: h.revoke,
 }))
+vi.mock('@/lib/commerce/storefront-token', () => ({
+  deriveStorefrontToken: (id: string, epoch: number) => `${id}.${epoch}`, storefrontUrl: (token: string) => `https://app.test/c/secret-${token}`,
+}))
+vi.mock('@/lib/commerce/cart-followups', () => ({ queueAbandonedCartTx: h.remind }))
 
 import { StoreError } from '@/lib/commerce/store-settings'
 import { seededUuid } from '@/lib/commerce/storefront'
 import type { RichContext } from './agent-assets'
 import type { SellItem } from './customer-context'
-import { planCommerceReply, type CommerceAction } from './reply-commerce'
+import { activateAiCart, openAiCart, planCommerceReply, type CommerceAction } from './reply-commerce'
 
 const ORIGIN = 'https://app.test'
 const item = (n: number, over: Partial<SellItem> = {}): SellItem => ({
@@ -33,7 +41,8 @@ const context = (items: SellItem[] = [item(1), item(2), item(3, { retailerId: nu
   ({ channel: 'whatsapp', agentId: 'agent-1', assets: [], selling: true, items })
 const allow = { urls: [], origins: [] }
 const reply = { conversationId: 'conv-1', contactId: 'contact-1', inboundMessageId: 'wamid.1' }
-const CART = `${ORIGIN}/c/secret-token`
+const SESSION = seededUuid('storefront:ai:acct-1:wamid.1')
+const CART = `${ORIGIN}/c/secret-${SESSION}.1`
 const plan = (action: CommerceAction, over: { context?: RichContext; text?: string; inbound?: string | null } = {}) => planCommerceReply(
   { accountId: 'acct-1', role: 'owner' },
   { action, context: over.context ?? context(), text: over.text ?? 'Here you go', allow, healthWorkspace: false,
@@ -47,12 +56,13 @@ const logsOnlyCodes = () => {
 beforeEach(() => {
   vi.stubEnv('AI_RICH_REPLIES_ENABLED', 'true')
   vi.stubEnv('AI_SELLING_ENABLED', 'true')
-  for (const fn of [h.log, h.open, h.issue, h.load, h.cart]) fn.mockReset()
+  for (const fn of [h.log, h.open, h.issue, h.load, h.cart, h.variants, h.revoke, h.remind]) fn.mockReset()
   h.conversation = [{ contact_id: 'contact-1', whatsapp_config_id: 'cfg-1' }]
   h.open.mockResolvedValue(undefined)
   h.issue.mockResolvedValue({ sessionId: 's', url: CART, created: true })
-  h.load.mockResolvedValue({ version: 4 })
+  h.load.mockResolvedValue(null)
   h.cart.mockResolvedValue(undefined)
+  h.variants.mockImplementation(async (_tx: unknown, _a: string, ids: string[]) => new Map(ids.map((id) => [id, { sellable: true, priceMinor: 500 }])))
 })
 afterEach(() => { vi.unstubAllEnvs() })
 
@@ -101,35 +111,69 @@ describe('products', () => {
   })
 })
 
+const lines = [{ variantId: item(2).variantId, qty: 3 }, { variantId: item(1).variantId, qty: 1 }]
+const aiCart = { sessionId: SESSION, url: CART, contactId: 'contact-1', conversationId: 'conv-1', whatsappConfigId: 'cfg-1', lines }
+
 describe('cart_link', () => {
-  it('issues one seeded shop session, fills it with the quantities, and hides the link in what is logged', async () => {
+  it('only reads: plans the seeded session and its link, makes nothing, and hides the link in what is logged', async () => {
     const out = await plan({ type: 'cart_link', items: [{ id: 'S2', qty: 3 }, { id: 'S1', qty: 1 }] })
     expect(h.open).toHaveBeenCalledWith(expect.anything(), 'acct-1', 'shop')
-    expect(h.issue).toHaveBeenCalledWith(expect.anything(), 'acct-1', {
-      sessionId: seededUuid('storefront:ai:acct-1:wamid.1'), contactId: 'contact-1', conversationId: 'conv-1', whatsappConfigId: 'cfg-1',
-      purpose: 'shop', orderId: null, ttlHours: 24, createdBy: null,
-    })
-    expect(h.cart).toHaveBeenCalledWith(expect.anything(), 'acct-1', seededUuid('storefront:ai:acct-1:wamid.1'), {
-      expectedVersion: 4, lines: [{ variantId: item(2).variantId, qty: 3 }, { variantId: item(1).variantId, qty: 1 }],
-    })
+    expect(h.issue).not.toHaveBeenCalled()
+    expect(h.cart).not.toHaveBeenCalled()
+    expect(h.revoke).not.toHaveBeenCalled()
+    expect(h.remind).not.toHaveBeenCalled()
     expect(out).toEqual({
       kind: 'link', text: `Here you go\n${CART}`, visible: 'Here you go\n[Cart link]', options: [], asset: null,
-      fallbackText: `Here you go\n${ORIGIN}/s/shop/p/p2\n${ORIGIN}/s/shop/p/p1`,
+      fallbackText: `Here you go\n${ORIGIN}/s/shop/p/p2\n${ORIGIN}/s/shop/p/p1`, cart: aiCart,
     })
   })
-  it('a replay finds the session it made and leaves its cart alone', async () => {
-    h.issue.mockResolvedValue({ sessionId: 's', url: CART, created: false })
-    expect(await plan({ type: 'cart_link', items: [{ id: 'S1', qty: 2 }] })).toMatchObject({ text: `Here you go\n${CART}` })
-    expect(h.cart).not.toHaveBeenCalled()
+  it('a replay plans the link of the session an earlier attempt made', async () => {
+    h.load.mockResolvedValue({ id: SESSION, contact_id: 'contact-1', token_epoch: 2 })
+    expect(await plan({ type: 'cart_link', items: [{ id: 'S1', qty: 2 }] })).toMatchObject({ text: `Here you go\n${ORIGIN}/c/secret-${SESSION}.2` })
   })
   it.each([
     ['the store is closed', () => h.open.mockRejectedValue(new StoreError('checkout_disabled'))],
-    ['an item is no longer sellable', () => h.cart.mockRejectedValue(new StoreError('variant_unavailable'))],
-    ['the database failed', () => h.issue.mockRejectedValue(new Error('boom'))],
+    ['an item is no longer sellable', () => h.variants.mockResolvedValue(new Map())],
+    ['the seeded session is another contact\'s', () => h.load.mockResolvedValue({ id: SESSION, contact_id: 'other', token_epoch: 1 })],
+    ['the database failed', () => h.load.mockRejectedValue(new Error('boom'))],
   ])('%s: the text with the product links instead', async (_name, setup) => {
     setup()
-    expect(await plan({ type: 'cart_link', items: [{ id: 'S1', qty: 1 }] }))
-      .toMatchObject({ kind: 'link', text: `Here you go\n${ORIGIN}/s/shop/p/p1`, visible: `Here you go\n${ORIGIN}/s/shop/p/p1` })
+    const out = await plan({ type: 'cart_link', items: [{ id: 'S1', qty: 1 }] })
+    expect(out).toMatchObject({ kind: 'link', text: `Here you go\n${ORIGIN}/s/shop/p/p1`, visible: `Here you go\n${ORIGIN}/s/shop/p/p1` })
+    expect(out).not.toHaveProperty('cart')
+    logsOnlyCodes()
+  })
+})
+
+describe('openAiCart and activateAiCart (send time)', () => {
+  it('opens the session with its lines, leaving other links open and queueing no reminder', async () => {
+    h.load.mockResolvedValue({ version: 4 })
+    await openAiCart('acct-1', aiCart)
+    expect(h.issue).toHaveBeenCalledWith(expect.anything(), 'acct-1', {
+      sessionId: SESSION, contactId: 'contact-1', conversationId: 'conv-1', whatsappConfigId: 'cfg-1',
+      purpose: 'shop', orderId: null, ttlHours: 24, createdBy: null, keepOtherLinks: true,
+    })
+    expect(h.cart).toHaveBeenCalledWith(expect.anything(), 'acct-1', SESSION, { expectedVersion: 4, lines, queueReminder: false })
+  })
+  it('a replay finds the session it made and leaves its cart alone', async () => {
+    h.issue.mockResolvedValue({ sessionId: SESSION, url: CART, created: false })
+    await openAiCart('acct-1', aiCart)
+    expect(h.cart).not.toHaveBeenCalled()
+  })
+  it('refuses when the store closed or the link would differ', async () => {
+    h.issue.mockResolvedValue({ sessionId: SESSION, url: `${ORIGIN}/c/other`, created: false })
+    await expect(openAiCart('acct-1', aiCart)).rejects.toBeInstanceOf(StoreError)
+    h.open.mockRejectedValue(new StoreError('checkout_disabled'))
+    await expect(openAiCart('acct-1', aiCart)).rejects.toBeInstanceOf(StoreError)
+  })
+  it('after Meta accepted: revokes the other shop links and queues the reminder; never throws', async () => {
+    h.load.mockResolvedValue({ order_id: null, cart: [{ variant_id: item(1).variantId, qty: 1 }] })
+    await activateAiCart('acct-1', aiCart)
+    expect(h.revoke).toHaveBeenCalledWith(expect.anything(), 'acct-1', 'contact-1', SESSION)
+    expect(h.remind).toHaveBeenCalledWith(expect.anything(), 'acct-1', SESSION)
+    h.revoke.mockRejectedValue(new Error('boom'))
+    await expect(activateAiCart('acct-1', aiCart)).resolves.toBeUndefined()
+    expect(h.log).toHaveBeenCalledWith(expect.objectContaining({ reason: 'commerce_cart_activate_failed' }))
     logsOnlyCodes()
   })
 })

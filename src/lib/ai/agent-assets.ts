@@ -426,9 +426,20 @@ export type RichPlan = {
   | { kind: 'file'; mediaKind: 'image' | 'document'; link: string; filename?: string }
   /** v1.5-f: product cards; `fallbackText` (the text with the product links) goes once if they certainly cannot. */
   | { kind: 'products'; message: CommerceMessage; fallbackText: string }
-  /** v1.5-f: `text` with server-made links (product pages or the cart), sent as text. */
-  | { kind: 'link'; fallbackText: string }
+  /** v1.5-f: `text` with server-made links (product pages or the cart), sent as text. `cart` is made only at send time. */
+  | { kind: 'link'; fallbackText: string; cart?: AiCart }
 )
+
+/** v1.5-f: a planned AI cart link. Nothing exists in the database until reply-send.ts opens it (openAiCart). */
+export interface AiCart {
+  sessionId: string
+  /** The link `text` carries; derived from the seeded session id, so the plan makes nothing. */
+  url: string
+  contactId: string
+  conversationId: string
+  whatsappConfigId: string | null
+  lines: { variantId: string; qty: number }[]
+}
 
 const shown = (text: string, options: string[]) => ({ text, options, visible: options.length ? `${text}\n\nOptions: ${options.join(', ')}` : text })
 

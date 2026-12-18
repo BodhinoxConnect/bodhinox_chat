@@ -9,10 +9,12 @@
 //
 // v1.5-f: product cards go through the catalogue sender under the same intent key (one intent per key, so not inside a
 // second dispatchOnce); a certain refusal (a check, a product the catalogue cannot serve, Meta's 4xx) sends the text with
-// the product links once instead. A link plan is text with server-made links, sent inside the same intent.
+// the product links once instead. A link plan is text with server-made links, sent inside the same intent. A cart link's
+// session is made only after the last check passed (openAiCart); it replaces the contact's other shop links and queues
+// its reminder only once Meta accepted (activateAiCart). A refused cart sends the product links instead.
 
 import { engineSendInteractiveButtons, engineSendInteractiveList, engineSendMedia, engineSendText } from '@/lib/flows/meta-send'
-import { dispatchOnce, NotDispatchedError, refusedBeforeProvider } from '@/lib/jobs/dispatch'
+import { dispatchOnce, NotDispatchedError, refusedBeforeProvider, UncertainDispatchError } from '@/lib/jobs/dispatch'
 import { WorkspaceSuspendedError } from '@/lib/billing/suspension'
 import { BotRepliesPausedError } from '@/lib/whatsapp/bot-pause-error'
 import { MetaApiError } from '@/lib/whatsapp/meta-api'
@@ -73,12 +75,17 @@ export async function sendWhatsAppReply(args: {
   // phone number), which it makes only after Meta refused the first. The sender's own checks run before the hook, so
   // their refusals are also recognised by type (stoppedBeforeProvider).
   const state: { reached: boolean; accepted: boolean; stoodDown?: { error: unknown } } = { reached: false, accepted: false }
+  const cart = plan.kind === 'link' ? plan.cart : undefined
+  // Once Meta accepted the cart link: it becomes the contact's one live shop link and its reminder is queued.
+  const activateCart = async () => { if (cart && state.accepted) await (await import('./reply-commerce')).activateAiCart(accountId, cart) }
   const hooks = {
     aiGenerated: true,
     beforeSend: async () => {
       state.reached = false
       try { await args.beforeSend() } catch (error) { state.stoodDown = { error }; throw error }
       if (plan.kind === 'template' && await contactRefusesTemplates(accountId, args.contactId)) throw new TemplateConsentError()
+      // The cart is made only now, after every check and just before the provider call (a replay finds it made).
+      if (cart) await (await import('./reply-commerce')).openAiCart(accountId, cart)
       state.reached = true
     },
     onSent: () => { state.accepted = true; args.onSent(plan.visible) },
@@ -101,6 +108,16 @@ export async function sendWhatsAppReply(args: {
       const refused = error instanceof CommerceSendError || refusedBeforeProvider(error)
         || (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500)
       if (state.accepted || !refused) throw error
+      // The catalogue refused before the sender claimed the reply intent: claim it as refused first, so a replay of this
+      // job (the text sent, then a crash) finds it and sends nothing again.
+      if (error instanceof CommerceSendError) {
+        let claimed = false
+        await dispatchOnce(accountId, replyIntentKey(inboundMessageId), async () => {
+          claimed = true
+          throw new NotDispatchedError('The catalogue refused the AI reply')
+        }).catch(() => {})
+        if (!claimed) throw new UncertainDispatchError()
+      }
       logAiEvent({ feature: 'auto_reply', reason: 'commerce_send_refused', accountId })
       return sendText()
     }
@@ -126,8 +143,10 @@ export async function sendWhatsAppReply(args: {
         throw error
       }
     })
+    await activateCart()
     return plan.visible
   } catch (error) {
+    await activateCart()
     // The chat changed hands: no text either. The caller records why.
     if (state.stoodDown) throw state.stoodDown.error
     const refused = refusedBeforeProvider(error) || (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500)
