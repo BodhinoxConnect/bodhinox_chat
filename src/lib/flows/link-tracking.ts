@@ -25,6 +25,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { markCommentFunnelStepTx } from '@/lib/instagram/comment-funnel';
 import { isDryRun } from '@/lib/runtime/dry-run-guard';
+import { withWebFormRef } from '@/lib/web-forms/flow-link';
 import type { FlowRunRow } from './types';
 
 /** The run fields link tracking needs. */
@@ -106,7 +107,9 @@ async function resolveFlowToken(token: string): Promise<ResolvedFlowLink | null>
 
 /** The destination of a flow token without recording anything (rate-limited repeat hits). */
 export async function flowClickDestination(token: string): Promise<string | null> {
-  return (await resolveFlowToken(token))?.url ?? null;
+  const hit = await resolveFlowToken(token);
+  // v2.4-f: an own /f/<key> web form link gets the contact's signed ref (unchanged while WEB_FORMS_ENABLED is off).
+  return hit ? withWebFormRef(hit) : null;
 }
 
 /**
@@ -123,7 +126,7 @@ export async function recordFlowClick(token: string): Promise<string | null> {
       WHERE account_id=${hit.account_id}::uuid AND id=${hit.link_id}::uuid`;
     await markCommentFunnelStepTx(tx, hit.account_id, hit.flow_run_id, 'link_clicked');
   }, getWorkerPrisma());
-  return hit.url;
+  return withWebFormRef(hit);
 }
 
 /** Runs that were sent a tracked link, and how many of them had a click. */

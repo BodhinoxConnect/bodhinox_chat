@@ -730,6 +730,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       if (typeof key !== 'string' || !/^[0-9a-f-]{36}:\d{8}$/.test(key) || !key.startsWith(`${contactId}:`)) throw new Error('Invalid browse reminder');
       await (await import('@/lib/commerce/browse-reminder-jobs')).handleBrowseReminderJob(accountId, { contactId, key });
     }
+    else if (job.type === 'web_forms.reminder')
+      // v2.4-f: one "finish your form" reminder for a draft opened from a personal flow link (WEB_FORMS_ENABLED).
+      await (await import('@/lib/web-forms/reminder-jobs')).handleWebFormReminderJob(accountId, { draftId: uuid(job.payload.draftId) });
     else if (job.type === 'commerce.winback_scan')
       // Buyers whose last order just became N days old: queues one win-back each (v1.4-j).
       await (await import('@/lib/commerce/winback')).runWinbackScan(accountId);
