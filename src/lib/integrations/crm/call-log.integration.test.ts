@@ -15,7 +15,7 @@ import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { withLeaseScope } from '@/lib/jobs/lease';
-import { resolveNeedsReview } from '@/lib/needs-review/review';
+import { listNeedsReview, resolveNeedsReview } from '@/lib/needs-review/review';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import {
   cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureRole, type TenantFixture, type TenantPair,
@@ -228,6 +228,18 @@ describe.skipIf(!fixtureDatabaseUrls())('CRM call activities (real database)', {
       await end(pair.a, off);
       await run(pair.a, (await jobs(pair.a)).at(-1)!);
       expect(hub.calls[2].properties.hs_call_body).not.toContain('Recording');
+
+      // A recording still being made counts; a failed one does not.
+      await q('UPDATE crm_connections SET call_recording_links=true WHERE id=$1', [conn]);
+      for (const status of ['recording', 'failed']) {
+        const id = await ring(pair.a, who);
+        await answerCall(pair.a, id);
+        await q('INSERT INTO whatsapp_call_recordings(account_id,call_id,recorded_by,status,mime_type) VALUES($1,$2,$3,$4,$5)',
+          [pair.a.accountId, id, pair.a.users.agent.userId, status, 'audio/webm']);
+        await end(pair.a, id);
+        await run(pair.a, (await jobs(pair.a)).at(-1)!);
+      }
+      expect(hub.calls.slice(3).map((c) => c.properties.hs_call_body.includes('Recording: play it'))).toEqual([true, false]);
     });
 
     it('skips when turned off after queueing, while paused, or no longer linked (Try again works once linked)', async () => {
@@ -266,11 +278,15 @@ describe.skipIf(!fixtureDatabaseUrls())('CRM call activities (real database)', {
       const conn = await connection(pair.a);
       for (const fail of [() => ({ ok: false as const, error: 'timeout' }), () => reply(503, {})]) {
         hub.reset();
-        const { id, job } = await finished(pair.a, conn);
+        const { id, who, job } = await finished(pair.a, conn);
         hub.onCall = fail;
         await expect(run(pair.a, job)).rejects.toBeInstanceOf(UncertainDispatchError);
         const row = (await logRows(pair.a)).at(-1)!;
         expect(row).toMatchObject({ status: 'unknown', code: 'outcome_unknown' });
+        // Needs review names the person and the chat from the call, not from the key's call id.
+        const review = await listNeedsReview({ accountId: pair.a.accountId, role: 'owner' }, { kind: 'crm' });
+        expect(review.items).toHaveLength(1);
+        expect(review.items[0]).toMatchObject({ contact: { id: who.contactId, name: 'Asha Secretname' }, conversation_id: who.conversationId });
         const key = `${pair.a.accountId}:crm:${conn}:${id}:call_log`;
         expect((await q<{ status: string }>('SELECT status FROM outbound_intents WHERE idempotency_key=$1', [key]))[0].status).toBe('unknown');
         hub.onCall = null;
@@ -396,6 +412,22 @@ describe.skipIf(!fixtureDatabaseUrls())('CRM call activities (real database)', {
       await run(pair.a, job);
       expect(h.safeFetch).not.toHaveBeenCalled();
       expect(await logRows(pair.a)).toEqual([]);
+    });
+
+    it('refuses Try again on a call row without changing it or queuing a job', async () => {
+      const conn = await connection(pair.a);
+      const { job } = await finished(pair.a, conn);
+      hub.onCall = () => reply(400, { category: 'VALIDATION_ERROR' });
+      await run(pair.a, job);
+      const [row] = await logRows(pair.a);
+      expect(row.status).toBe('failed');
+      const before = (await jobs(pair.a)).length;
+      vi.stubEnv('WHATSAPP_CALLING_ENABLED', '');
+      const refused = await retry(pair.a, row.id);
+      expect(refused.status).toBe(503);
+      expect((await refused.json()).code).toBe('not_enabled');
+      expect((await logRows(pair.a))[0]).toMatchObject({ status: 'failed', code: row.code });
+      expect(await jobs(pair.a)).toHaveLength(before);
     });
   });
 });

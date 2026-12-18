@@ -130,18 +130,14 @@ function CrmProviderGroup({ entry, canEdit, onChanged }: { entry: CrmProviderDto
     toast.success(t('disconnectedToast', { provider }));
     onChanged();
   };
-  const setPush = async (on: boolean) => {
-    const answer = await send(url, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ push_new_contacts: on }) });
+  /** A plain on/off connection setting (no confirmation). */
+  const setSwitch = async (field: 'push_new_contacts' | 'log_calls' | 'call_recording_links', on: boolean) => {
+    const answer = await send(url, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [field]: on }) });
     if (answer) onChanged();
   };
   /** v2.1-i: turning a chat-log switch on copies message text to the CRM, so it is confirmed first; turning it off is not. */
   const setChatLog = async (field: 'log_chats' | 'log_ai_summaries', on: boolean) => {
     if (on && !(await confirm({ title: t('logConfirmTitle', { provider }), body: t('logConfirmText', { provider }) }))) return;
-    const answer = await send(url, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [field]: on }) });
-    if (answer) onChanged();
-  };
-  /** v2.1-j: the call-log switches. No message text leaves, so there is no confirmation. */
-  const setCallLog = async (field: 'log_calls' | 'call_recording_links', on: boolean) => {
     const answer = await send(url, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [field]: on }) });
     if (answer) onChanged();
   };
@@ -177,7 +173,7 @@ function CrmProviderGroup({ entry, canEdit, onChanged }: { entry: CrmProviderDto
       {canEdit && settings && (
         <>
           <SettingsSwitchRow title={t('push')} description={t('pushText')}
-            control={<Switch checked={settings.push_new_contacts} disabled={busy} onCheckedChange={(on) => void setPush(on)} aria-label={t('push')} />} />
+            control={<Switch checked={settings.push_new_contacts} disabled={busy} onCheckedChange={(on) => void setSwitch('push_new_contacts', on)} aria-label={t('push')} />} />
           {available && !invalid && settings.chat_log && <>
             <SettingsSwitchRow title={t('logChats')} description={t('logChatsText', { provider })}
               control={<Switch checked={settings.chat_log.log_chats} disabled={busy} onCheckedChange={(on) => void setChatLog('log_chats', on)} aria-label={t('logChats')} />} />
@@ -187,10 +183,10 @@ function CrmProviderGroup({ entry, canEdit, onChanged }: { entry: CrmProviderDto
           </>}
           {available && !invalid && settings.call_log && <>
             <SettingsSwitchRow title={t('logCalls')} description={t('logCallsText')}
-              control={<Switch checked={settings.call_log.log_calls} disabled={busy} onCheckedChange={(on) => void setCallLog('log_calls', on)} aria-label={t('logCalls')} />} />
+              control={<Switch checked={settings.call_log.log_calls} disabled={busy} onCheckedChange={(on) => void setSwitch('log_calls', on)} aria-label={t('logCalls')} />} />
             <SettingsSwitchRow title={t('callRecordingLinks')} description={t('callRecordingLinksText')}
               control={<Switch checked={settings.call_log.call_recording_links} disabled={busy || !settings.call_log.log_calls}
-                onCheckedChange={(on) => void setCallLog('call_recording_links', on)} aria-label={t('callRecordingLinks')} />} />
+                onCheckedChange={(on) => void setSwitch('call_recording_links', on)} aria-label={t('callRecordingLinks')} />} />
           </>}
           {available && !invalid && <GroupedListRow title={t('chooseFields')} subtitle={t('fieldsCount', { count: settings.field_map.length })} chevron onClick={() => setSheet('fields')} />}
           {available && !invalid && <GroupedListRow title={tDisplay('row')} subtitle={tDisplay('rowCount', { count: settings.display_fields.length })} chevron

@@ -92,7 +92,7 @@ export async function logCallToCrm(input: {
     let recording = false;
     if (connection.call_recording_links) {
       const [r] = await tx.$queryRaw<{ ok: boolean }[]>`SELECT EXISTS (SELECT 1 FROM whatsapp_call_recordings
-        WHERE account_id=${accountId}::uuid AND call_id=${callId}::uuid AND status IN ('ready', 'processing')) AS ok`;
+        WHERE account_id=${accountId}::uuid AND call_id=${callId}::uuid AND status <> 'failed') AS ok`;
       recording = r?.ok ?? false;
     }
     return { call, ...connection, link, intent, own_status: own?.status ?? null, paused, recording };
