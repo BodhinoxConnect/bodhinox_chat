@@ -38,7 +38,8 @@ const IG_ROW = '22222222-2222-4222-8222-222222222222';
 const NOW = Date.parse('2026-12-19T10:00:00Z');
 const fetchMock = vi.fn();
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
-const metaError = (code: number, status = 400) => json({ error: { code, message: 'secret meta text' } }, status);
+const metaError = (code: number, status = 400, subcode?: number) =>
+  json({ error: { code, message: 'secret meta text', ...(subcode ? { error_subcode: subcode } : {}) } }, status);
 const series = {
   data: [
     { name: 'reach', period: 'day', values: [{ value: 40, end_time: '2026-12-17T08:00:00+0000' }, { value: 55, end_time: '2026-12-18T08:00:00+0000' }] },
@@ -112,6 +113,8 @@ describe('parsers', () => {
     expect(classifyInsightsError(err(100))).toBe('unsupported');
     expect(classifyInsightsError(err(4))).toBe('throttle');
     expect(classifyInsightsError(err(1, 429))).toBe('throttle');
+    expect(classifyInsightsError(err(80002))).toBe('throttle');
+    expect(classifyInsightsError(new MetaApiError('Meta API error', { code: 10, subcode: 2108006, httpStatus: 400 }))).toBe('unsupported');
     expect(classifyInsightsError(err(190, 401))).toBe('token');
     expect(classifyInsightsError(new Error('x'))).toBe('other');
   });
@@ -175,6 +178,16 @@ describe('runInsightsSync', () => {
     expect(kinds()).toEqual(['followers', 'series']);
     expect(h.writes).toHaveLength(1);
     expect(h.writes[0].values.slice(2)).toEqual(['2026-12-19', 'no_permission', 250, null, null, null]);
+  });
+
+  it('keeps reach, new followers and the ok status when a breakdown is refused with code 10 after the series succeeded', async () => {
+    meta({ age: () => metaError(10, 400, 2108006), gender: () => metaError(10, 403) });
+    await runInsightsSync(A, NOW);
+    expect(kinds()).toEqual(['followers', 'series', 'age', 'gender', 'city']);
+    expect(h.writes).toHaveLength(3);
+    expect(rowFor('2026-12-19')!.values.slice(3)).toEqual(['ok', 250, null, null, JSON.stringify({ city: [{ k: 'Pune', v: 10 }] })]);
+    expect(rowFor('2026-12-17')!.values.slice(3)).toEqual(['ok', null, 3, 55, null]);
+    expect(rowFor('2026-12-16')!.values.slice(3)).toEqual(['ok', null, null, 40, null]);
   });
 
   it('keeps the other breakdowns when one gives code 100', async () => {

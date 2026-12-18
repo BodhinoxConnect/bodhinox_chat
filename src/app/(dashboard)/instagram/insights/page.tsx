@@ -13,14 +13,13 @@
 // Account control appears; Account hides By post / By flow and shows the account's followers, reach and
 // audience (src/components/instagram/account-insights.tsx) in place of the panels below.
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useFormatter, useTranslations } from 'next-intl';
 
 import { RangePicker, rangeParams, type RangeValue } from '@/components/analytics/range-picker';
 import { AccountInsightsPanel, accountViewActive, InsightsViewControl, type InsightsView } from '@/components/instagram/account-insights';
-import { instagramCall } from '@/components/instagram/comment-rules-editor';
 import { effectiveAccountFilter, InstagramAccountFilter } from '@/components/instagram/conversation-account';
-import { useInstagramAccounts } from '@/components/instagram/use-instagram-accounts';
+import { useAccountInsightsEnabled, useInstagramAccounts } from '@/components/instagram/use-instagram-accounts';
 import { ChartWithTable, DataTable, Panel, ReportState, reportQuery, useReport } from '@/components/analytics/shared';
 import { BarChart } from '@/components/tremor/bar-chart';
 import { PageHeader } from '@/components/ui/page-header';
@@ -52,15 +51,9 @@ export default function InstagramInsightsPage() {
   const accounts = useInstagramAccounts();
   const [chosenAccount, setChosenAccount] = useState<string | null>(null);
   const account = effectiveAccountFilter(accounts, chosenAccount);
-  const [accountInsights, setAccountInsights] = useState(false);
+  // Read from the status request useInstagramAccounts already makes (shared, cached): no extra request.
+  const accountInsights = useAccountInsightsEnabled();
   const [view, setView] = useState<InsightsView>('automations');
-  useEffect(() => {
-    let live = true;
-    instagramCall('/api/instagram/status')
-      .then(({ ok, json }) => { if (live && ok) setAccountInsights((json as { accountInsightsEnabled?: unknown }).accountInsightsEnabled === true); })
-      .catch(() => {});
-    return () => { live = false; };
-  }, []);
   const showAccount = accountViewActive(accountInsights, view);
   const report = useReport<InsightsReport>('instagram', reportQuery({ ...rangeParams(range), by, account }));
   const funnel = report.data?.funnel ?? null;

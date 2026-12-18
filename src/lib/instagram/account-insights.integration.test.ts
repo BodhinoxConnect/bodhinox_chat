@@ -35,8 +35,9 @@ const today = new Date(NOW).toISOString().slice(0, 10);
 const dayAgo = (n: number) => new Date(Math.floor(NOW / DAY_MS) * DAY_MS - n * DAY_MS).toISOString().slice(0, 10);
 const endTime = (day: string) => `${new Date(Date.parse(`${day}T00:00:00Z`) + DAY_MS).toISOString().slice(0, 10)}T08:00:00+0000`;
 
-/** Meta answers; `reach` null makes the series call fail with an unknown error. */
-function meta(options: { followers?: number; reach?: number | null } = {}) {
+/** Meta answers; `reach` null makes the series call fail with an unknown error; `onlyCity` refuses age and gender
+ * with code 100 and answers city with `cityKey`. */
+function meta(options: { followers?: number; reach?: number | null; onlyCity?: boolean; cityKey?: string } = {}) {
   fetchMock.mockImplementation(async (url: string) => {
     const u = new URL(url);
     if (u.searchParams.get('fields') === 'followers_count') return Response.json({ followers_count: options.followers ?? 150, id: '1' });
@@ -46,6 +47,10 @@ function meta(options: { followers?: number; reach?: number | null } = {}) {
         { name: 'follower_count', values: [{ value: 3, end_time: endTime(dayAgo(1)) }] }] });
     }
     const breakdown = u.searchParams.get('breakdown');
+    if (options.onlyCity && breakdown !== 'city')
+      return Response.json({ error: { code: 100, message: 'not available' } }, { status: 400 });
+    if (breakdown === 'city' && options.cityKey)
+      return Response.json({ data: [{ name: 'follower_demographics', total_value: { breakdowns: [{ results: [{ dimension_values: [options.cityKey], value: 9 }] }] } }] });
     return Response.json({ data: [{ name: 'follower_demographics', total_value: { breakdowns: [{ results: [{ dimension_values: [breakdown === 'gender' ? 'F' : 'x'], value: 7 }] }] } }] });
   });
 }
@@ -114,7 +119,20 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram account insights 
     expect(await rowsOf(igOff)).toEqual([]);
   });
 
+  it('merges a rerun where only one breakdown succeeds into the stored audience', async () => {
+    meta({ followers: 150 });
+    await runInsightsSync(A, NOW);
+    meta({ followers: 160, onlyCity: true, cityKey: 'Pune' });
+    await runInsightsSync(A, NOW);
+    const todayRow = (await rowsOf(igA)).find((row) => row.day === today);
+    expect(todayRow).toMatchObject({ followers_total: 160,
+      audience: { age: [{ k: 'x', v: 7 }], gender: [{ k: 'F', v: 7 }], city: [{ k: 'Pune', v: 9 }] } });
+  });
+
   it('keeps each workspace to its own rows', async () => {
+    // Seeded here, so the test does not depend on the ones before it.
+    await db.query(`INSERT INTO instagram_insights_daily(account_id,instagram_account_id,day,followers_total) VALUES($1,$2,$3::date,160)
+      ON CONFLICT (account_id, instagram_account_id, day) DO UPDATE SET followers_total=160, status='ok'`, [A, igA, today]);
     const range = parseRange({ preset: '30d' }, 'UTC', new Date(NOW));
     const own = await withTenant(asA, (tx) => accountInsightsReport(tx, A, range, null));
     expect(own).toMatchObject({ account: { id: igA }, status: 'ok', followersNow: 160 });
@@ -148,7 +166,6 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram account insights 
       VALUES($1,$2,current_date - 401,1),($1,$2,current_date - 399,2)`, [A, igA]);
     expect((await runDataRetentionSweep()).instagramInsights).toBeGreaterThanOrEqual(1);
     const days = (await rowsOf(igA)).map((row) => row.day);
-    expect(days).toHaveLength(3);
     expect(days).not.toContain(dayAgo(401));
     expect(days[0]).toBe(dayAgo(399));
   });

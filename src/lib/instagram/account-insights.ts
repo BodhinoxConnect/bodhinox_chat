@@ -8,8 +8,10 @@
 // instagram_insights_daily. Read-only toward Meta (no send, so no outbound intent); a retry is safe.
 //
 // Each Meta call is caught on its own: an invalid token skips the account (the token sweep owns its health), a
-// missing permission marks today's row no_permission and skips the rest, code 100 or an empty set stores null for
-// that figure, a throttle rethrows so the job retries, anything else logs the error name only. Meta's own shapes
+// missing permission marks today's row no_permission and skips the rest (figures already read are still stored), code
+// 100 or an empty set stores null for that figure, a throttle rethrows so the job retries, anything else logs the error
+// name only. Once an insights call has succeeded the permission is proven, so a later code 10/200 on a demographics
+// call (Meta's "not enough followers" refusal, e.g. subcode 2108006) is a null figure, not a missing permission. Meta's own shapes
 // are parsed defensively: an unknown shape is null, never an exception. No token, username or figure is logged.
 import { Prisma } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -98,8 +100,11 @@ export type InsightsErrorKind = 'token' | 'permission' | 'unsupported' | 'thrott
 /** How a failed insights call is handled (see the header). */
 export function classifyInsightsError(error: unknown): InsightsErrorKind {
   if (isMetaTokenInvalid(error)) return 'token';
-  if (isMetaThrottle(error)) return 'throttle';
+  // 80002 is Instagram's own rate limit (Meta's Instagram Platform rate-limiting reference).
+  if (isMetaThrottle(error) || (error instanceof MetaApiError && error.code === 80002)) return 'throttle';
   const code = error instanceof MetaApiError ? error.code : null;
+  // Code 10 with subcode 2108006: the account is too small for this figure (permission is present).
+  if (code === 10 && error instanceof MetaApiError && error.subcode === 2108006) return 'unsupported';
   if (code === 10 || code === 200) return 'permission';
   if (code === 100) return 'unsupported';
   return 'other';
@@ -154,13 +159,14 @@ interface DayRow {
 type Outcome<T> = { value: T | null } | { stop: 'token' | 'permission' };
 
 /** One Meta call: a value (null when Meta gave nothing usable), or why the account stops. A throttle rethrows. */
-async function attempt<T>(run: () => Promise<T>): Promise<Outcome<T>> {
+async function attempt<T>(run: () => Promise<T>, permissionProven = false): Promise<Outcome<T>> {
   try {
     return { value: await run() };
   } catch (error) {
     const kind = classifyInsightsError(error);
     if (kind === 'throttle') throw error;
-    if (kind === 'token' || kind === 'permission') return { stop: kind };
+    if (kind === 'token' || (kind === 'permission' && !permissionProven)) return { stop: kind };
+    if (kind === 'permission') return { value: null };
     if (kind === 'other') console.error('[instagram] insights call failed', error instanceof Error ? error.name : 'unknown');
     return { value: null };
   }
@@ -179,7 +185,11 @@ async function collect(row: InsightsAccountRow, token: string, now: number): Pro
     return found;
   };
   const stopped = (outcome: Outcome<unknown>): 'token' | 'permission' | null => ('stop' in outcome ? outcome.stop : null);
-  const noPermission = () => [{ ...at(today), status: 'no_permission' as const }];
+  // Today's row is marked; the figures already read (earlier days' reach and new followers) are still stored.
+  const noPermission = () => {
+    at(today).status = 'no_permission';
+    return [...rows.values()];
+  };
 
   const followers = await attempt(() => onConnection(kind, () => getFollowersCount(id, token)));
   if (stopped(followers) === 'token') return null;
@@ -192,6 +202,8 @@ async function collect(row: InsightsAccountRow, token: string, now: number): Pro
   if (stopped(series) === 'token') return null;
   if (stopped(series) === 'permission') return noPermission();
   const window = new Set(Array.from({ length: SERIES_DAYS }, (_, i) => utcDay(start - (i + 1) * DAY_MS)));
+  // A successful insights call proves the grant includes the insights permission.
+  const permissionProven = 'value' in series && series.value !== null;
   if ('value' in series) for (const [day, figures] of parseDailySeries(series.value)) {
     if (!window.has(day)) continue;
     if (figures.reach !== undefined) at(day).reach = figures.reach;
@@ -199,7 +211,7 @@ async function collect(row: InsightsAccountRow, token: string, now: number): Pro
   }
 
   for (const breakdown of AUDIENCE_BREAKDOWNS) {
-    const result = await attempt(() => onConnection(kind, () => getAccountInsights(id, token, { metrics: ['follower_demographics'], period: 'lifetime', metricType: 'total_value', timeframe: 'this_month', breakdown })));
+    const result = await attempt(() => onConnection(kind, () => getAccountInsights(id, token, { metrics: ['follower_demographics'], period: 'lifetime', metricType: 'total_value', timeframe: 'this_month', breakdown })), permissionProven);
     if (stopped(result) === 'token') return null;
     if (stopped(result) === 'permission') return noPermission();
     const entries = 'value' in result ? parseBreakdown(result.value) : null;
