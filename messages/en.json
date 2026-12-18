@@ -538,6 +538,7 @@
       "bulkMark": "Mark",
       "bulkMarkUnread": "Mark unread",
       "deletedMessage": "Message deleted",
+      "hiddenMessage": "Message hidden",
       "bulkDone": "{count, plural, =0 {Nothing to change} one {# conversation updated} other {# conversations updated}}",
       "bulkRefused": "{count, plural, one {# conversation was skipped because you can't change it} other {# conversations were skipped because you can't change them}}",
       "bulkFailed": "Couldn't update the conversations. Try again.",
@@ -803,7 +804,8 @@
       "nothingToCopy": "Nothing to copy",
       "copied": "Copied",
       "copyFailed": "Copy failed",
-      "createTask": "Create task"
+      "createTask": "Create task",
+      "hide": "Hide from team"
     },
     "replyQuote": {
       "photo": "[Photo]",
@@ -815,7 +817,8 @@
       "location": "[Location]",
       "template": "[Template]",
       "message": "[Message]",
-      "cancelReply": "Cancel reply"
+      "cancelReply": "Cancel reply",
+      "hidden": "Hidden message"
     },
     "templatePicker": {
       "allCategories": "All",
@@ -1576,6 +1579,18 @@
         "suspended": "Your workspace is suspended, so nothing was sent to WhatsApp.",
         "meta_error": "WhatsApp refused the request."
       }
+    },
+    "hiddenMessage": {
+      "hiddenBy": "Hidden from the team by {name}",
+      "show": "Show",
+      "collapse": "Collapse",
+      "unhide": "Unhide",
+      "confirmTitle": "Hide this message from the team?",
+      "confirmBody": "Agents will no longer see it. Admins can still show it. The customer still has it: WhatsApp and Instagram do not let a business delete a message for the customer.",
+      "confirm": "Hide",
+      "hidden": "Message hidden from the team",
+      "shown": "Message visible to the team again",
+      "failed": "Could not change this message. Try again."
     }
   },
   "Contacts": {

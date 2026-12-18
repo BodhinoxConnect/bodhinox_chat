@@ -4,7 +4,7 @@
 
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
-import { conversationVisible } from '@/lib/inbox/visibility-sql';
+import { conversationVisible, messageNotHidden } from '@/lib/inbox/visibility-sql';
 import type { AssistMember } from '../assist/assist';
 import { aiDeploymentEnabled } from '../gate';
 import { readAiSettings } from '../settings';
@@ -38,7 +38,7 @@ export async function listConversationTranscripts(tx: TenantTransaction, account
     FROM conversations c
     JOIN messages m ON m.account_id=c.account_id AND m.conversation_id=c.id
     JOIN message_transcripts tr ON tr.account_id=m.account_id AND tr.message_id=m.id
-    WHERE c.account_id=${accountId}::uuid AND c.id=${conversationId}::uuid AND ${conversationVisible('c')}
+    WHERE c.account_id=${accountId}::uuid AND c.id=${conversationId}::uuid AND ${conversationVisible('c')} AND ${messageNotHidden('m')}
     ORDER BY m.created_at DESC, m.id DESC LIMIT 500`;
   // A stuck row reads as failed, so staff can ask again.
   return rows.map(({ stale, ...row }) => (stale ? { ...row, status: 'failed', error_code: 'timeout' } : row));
@@ -51,7 +51,7 @@ export async function readVisibleTranscript(member: AssistMember, conversationId
     JOIN messages m ON m.account_id=tr.account_id AND m.id=tr.message_id
     JOIN conversations c ON c.account_id=m.account_id AND c.id=m.conversation_id
     WHERE tr.account_id=${member.accountId}::uuid AND tr.message_id=${messageId}::uuid AND tr.status='ready'
-      AND c.id=${conversationId}::uuid AND ${conversationVisible('c')}`);
+      AND c.id=${conversationId}::uuid AND ${conversationVisible('c')} AND ${messageNotHidden('m')}`);
   return rows[0]?.text ?? null;
 }
 
@@ -59,7 +59,7 @@ export async function readVisibleTranscript(member: AssistMember, conversationId
 export async function messageIsVisible(tx: TenantTransaction, accountId: string, messageId: string): Promise<boolean> {
   const rows = await tx.$queryRaw<unknown[]>`
     SELECT 1 FROM messages m JOIN conversations c ON c.account_id=m.account_id AND c.id=m.conversation_id
-    WHERE m.account_id=${accountId}::uuid AND m.id=${messageId}::uuid AND ${conversationVisible('c')}`;
+    WHERE m.account_id=${accountId}::uuid AND m.id=${messageId}::uuid AND ${conversationVisible('c')} AND ${messageNotHidden('m')}`;
   return rows.length > 0;
 }
 

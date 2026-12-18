@@ -34,3 +34,27 @@ it('sends note events without the note text or mentions', () => {
     expect(JSON.stringify(side)).not.toContain('VIP');
   }
 });
+it('sends a hidden message event (v2.4-j) with only the allow-listed fields on both sides', () => {
+  const row = {
+    id: 'm', account_id: 'a', conversation_id: 'c', created_at: 't', arrival_sequence: 3, sender_type: 'customer',
+    status: 'read', updated_at: 'u', content_text: 'secret order 42', media_url: 'https://x/y.jpg',
+    interactive_payload: { body: 'secret' }, sender_id: 's',
+  };
+  const out = projectRealtimePayload({
+    table: 'messages', eventType: 'UPDATE', new: { ...row, hidden_at: 'h', hidden_by: 'u1' }, old: { ...row, hidden_at: null, hidden_by: null },
+  }) as Record<string, Record<string, unknown>>;
+  const base = { id: 'm', account_id: 'a', conversation_id: 'c', created_at: 't', arrival_sequence: 3, sender_type: 'customer', status: 'read', updated_at: 'u' };
+  expect(out.new).toEqual({ ...base, hidden_at: 'h', hidden_by: 'u1' });
+  expect(out.old).toEqual({ ...base, hidden_at: null, hidden_by: null });
+  expect(JSON.stringify(out)).not.toContain('secret');
+});
+it('leaves messages that are not hidden, and other tables, unchanged', () => {
+  const row = { id: 'm', content_text: 'hello', media_url: 'u', hidden_at: null, hidden_by: null };
+  expect(projectRealtimePayload({ table: 'messages', eventType: 'UPDATE', new: row, old: row })).toEqual({
+    table: 'messages', eventType: 'UPDATE', new: row, old: row,
+  });
+  const other = { id: 'x', content_text: 'kept', hidden_at: 'h' };
+  expect(projectRealtimePayload({ table: 'contacts', eventType: 'UPDATE', new: other, old: other })).toEqual({
+    table: 'contacts', eventType: 'UPDATE', new: other, old: other,
+  });
+});

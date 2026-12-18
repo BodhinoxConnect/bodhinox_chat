@@ -2045,3 +2045,13 @@ Web forms (v2.4-f, `feat/v2-4-f`): one additive migration, applied by the normal
 - **Check:** create a web form, set it live, open its link in a private window, save step 1, reload: the answers are back. Put the link on a flow URL button, tap it from a test WhatsApp chat, leave the form half done with the reminder on (15 minutes): one reminder arrives in that chat with the personal link, and the Responses tab shows it as Sent.
 - **Watch:** `[web-forms]` log lines (ids and error names only, never keys, tokens, refs or answers), `web_forms.reminder` job failures, Needs review for `web_form_reminder:` intents.
 - **Rollback:** unset `WEB_FORMS_ENABLED` on both services (and the build variable): routes answer 404 again, queued reminders settle `skipped`/`switch_off` and send nothing; stored forms and answers stay; the migration stays in.
+
+Hide a message from the team (v2.4-j, `feat/v2-4-j`): two additive migrations, applied by the normal CI `migrate` job before the code deploys. One new variable, `HIDE_MESSAGE_ENABLED` (off). No job, dependency, Meta call or permission.
+- **Migrations:** `20270303300000_message_hide` adds `messages.hidden_at` and `messages.hidden_by` (nullable, no default, no foreign key, so no table rewrite and no lock on `auth_users`) and `messages_hidden_pair_check` NOT VALID; `20270303300100_message_hide_validate` validates it (one scan of `messages` under SHARE UPDATE EXCLUSIVE, reads and writes continue). The existing forced RLS and grants on `messages` cover the columns.
+- **Check after deploy:** `SELECT conname FROM pg_constraint WHERE conrelid='messages'::regclass AND NOT convalidated;` returns no rows.
+- **Deploy order:** the migrations must be in before web (agent reads filter on `hidden_at` with the switch off too).
+- **Behaviour change with the variable unset:** none. Nothing is hidden, so the read filter changes no result; there is no Hide button and the route answers 404.
+- **Switch:** `HIDE_MESSAGE_ENABLED=true` (exactly) on Bodhinox-Web **and** Bodhinox-Worker, then restart both.
+- **Check:** as an agent, hide a message (hover > eye icon > Hide): it leaves the thread, search and the chat CSV; as an admin it shows collapsed with Show and Unhide; Settings > Audit log lists `inbox.message_hidden` without its text.
+- **Watch:** nothing new is logged; audit rows carry the conversation id only.
+- **Rollback:** unset the variable on both services. Messages already hidden stay hidden from agents and viewers (admins still see them collapsed; to give one back, turn the switch on again and Unhide, or clear `hidden_at` and `hidden_by` together in SQL). The columns and the check stay.
