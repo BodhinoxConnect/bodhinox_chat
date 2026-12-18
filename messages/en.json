@@ -13584,6 +13584,44 @@
             "templateHasCode": "This template uses variables that would go out empty. Without a code it may use only '{{'1'}}' and '{{'2'}}'; with a code, up to '{{'4'}}'.",
             "needsShop": "A shop link or a discount code needs your Bodhinox shop to be published with checkout on."
           }
+        },
+        "linkPageGrid": {
+          "title": "Link page: Instagram posts and form",
+          "description": "Show your latest 12 Instagram posts under the links, and one of your web forms at the bottom. Posts refresh every 6 hours; if they cannot be refreshed for 3 days they are hidden.",
+          "enabled": "Show Instagram posts on the link page",
+          "account": "Instagram account",
+          "accountNone": "No account",
+          "noAccounts": "Connect an Instagram account first.",
+          "tiles": "What each post opens",
+          "tileAlt": "Post {n}",
+          "target": "Post {n} opens",
+          "targetNone": "The post on Instagram",
+          "targetLink": "Link: {label}",
+          "targetProduct": "Product: {name}",
+          "form": "Web form on the link page",
+          "formNone": "No form",
+          "formHint": "Visitors fill it in without signing in. Their answers never create or change a contact.",
+          "save": "Save",
+          "saved": "Link page posts saved",
+          "staleNotice": "These posts could not be refreshed for more than 3 days, so the page hides them for now.",
+          "errors": {
+            "instagram_disconnected": "The Instagram account is disconnected. Reconnect it to refresh the posts.",
+            "instagram_token_invalid": "Instagram no longer accepts this account’s sign-in. Reconnect it to refresh the posts."
+          }
+        },
+        "linkPageStats": {
+          "title": "Link page clicks",
+          "description": "Clicks on your links, products, posts and the Visit shop button. Days are in UTC. Only counts are kept, nothing about visitors.",
+          "range": "Period",
+          "rangeDays": "Last {days} days",
+          "totalClicks": "{count, plural, one {# click} other {# clicks}}",
+          "byTarget": "Clicked",
+          "byDay": "Day",
+          "clicks": "Clicks",
+          "shopLabel": "Visit shop",
+          "postLabel": "Instagram post",
+          "removed": "Removed link or product",
+          "empty": "No clicks in this period yet."
         }
       },
       "states": "States",
@@ -24193,7 +24231,11 @@
     "linkPage": {
       "title": "Links",
       "visitShop": "Visit the shop",
-      "featured": "Featured"
+      "featured": "Featured",
+      "gridHeading": "On Instagram",
+      "postAlt": "Instagram post {n}",
+      "formHeading": "Form",
+      "formOpen": "Open the form"
     },
     "unsubscribe": {
       "title": "Unsubscribe from emails",

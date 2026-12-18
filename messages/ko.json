@@ -13584,6 +13584,44 @@
             "templateHasCode": "이 템플릿에는 비어 있는 채로 전송될 변수가 있습니다. 코드가 없으면 '{{'1'}}'과 '{{'2'}}'만, 코드가 있으면 '{{'4'}}'까지 사용할 수 있습니다.",
             "needsShop": "상점 링크나 할인 코드를 쓰려면 Bodhinox 상점이 공개되어 있고 결제가 켜져 있어야 합니다."
           }
+        },
+        "linkPageGrid": {
+          "title": "링크 페이지: Instagram 게시물과 양식",
+          "description": "링크 아래에 최근 Instagram 게시물 12개를, 맨 아래에 웹 양식 하나를 표시합니다. 게시물은 6시간마다 새로 고쳐지며, 3일 동안 새로 고칠 수 없으면 숨겨집니다.",
+          "enabled": "링크 페이지에 Instagram 게시물 표시",
+          "account": "Instagram 계정",
+          "accountNone": "계정 없음",
+          "noAccounts": "먼저 Instagram 계정을 연결하세요.",
+          "tiles": "각 게시물이 여는 곳",
+          "tileAlt": "게시물 {n}",
+          "target": "게시물 {n}이 여는 곳",
+          "targetNone": "Instagram의 게시물",
+          "targetLink": "링크: {label}",
+          "targetProduct": "상품: {name}",
+          "form": "링크 페이지의 웹 양식",
+          "formNone": "양식 없음",
+          "formHint": "방문자는 로그인하지 않고 작성합니다. 답변은 연락처를 만들거나 바꾸지 않습니다.",
+          "save": "저장",
+          "saved": "링크 페이지 게시물을 저장했습니다",
+          "staleNotice": "이 게시물을 3일 넘게 새로 고치지 못해 지금은 페이지에서 숨깁니다.",
+          "errors": {
+            "instagram_disconnected": "Instagram 계정 연결이 끊겼습니다. 게시물을 새로 고치려면 다시 연결하세요.",
+            "instagram_token_invalid": "Instagram이 이 계정의 로그인을 더 이상 받지 않습니다. 게시물을 새로 고치려면 다시 연결하세요."
+          }
+        },
+        "linkPageStats": {
+          "title": "링크 페이지 클릭",
+          "description": "링크, 상품, 게시물, 상점 방문 버튼의 클릭 수입니다. 날짜는 UTC 기준입니다. 방문자 정보 없이 횟수만 저장합니다.",
+          "range": "기간",
+          "rangeDays": "최근 {days}일",
+          "totalClicks": "클릭 {count}회",
+          "byTarget": "클릭한 항목",
+          "byDay": "날짜",
+          "clicks": "클릭",
+          "shopLabel": "상점 방문",
+          "postLabel": "Instagram 게시물",
+          "removed": "삭제된 링크 또는 상품",
+          "empty": "이 기간에는 아직 클릭이 없습니다."
         }
       },
       "states": "주",
@@ -24193,7 +24231,11 @@
     "linkPage": {
       "title": "링크",
       "visitShop": "스토어 방문",
-      "featured": "추천 상품"
+      "featured": "추천 상품",
+      "gridHeading": "Instagram에서",
+      "postAlt": "Instagram 게시물 {n}",
+      "formHeading": "양식",
+      "formOpen": "양식 열기"
     },
     "unsubscribe": {
       "title": "이메일 수신 거부",

@@ -1,4 +1,6 @@
+import type { ComponentProps } from 'react';
 import Link from '@/components/shop-public/shop-nav';
+import { LinkPageAnchor } from './link-page-anchor';
 import type { PublicProduct } from '@/lib/commerce/public-shop';
 import { CARD_IMAGE_SIZES, imageSrcSet } from '@/lib/commerce/shop-images';
 import { productPath } from '@/lib/commerce/shop-paths';
@@ -22,6 +24,11 @@ export const cardLabels = (t: ShopT): Required<CardLabels> => ({
 /** The one place a card builds its product link. */
 const productHref = (handle: string, product: PublicProduct) => productPath(handle, product);
 
+/** The card's link: next/link, or (v2.4-e2, the link page's click redirect) a plain anchor that nothing prefetches. */
+function CardLink({ tracked, ...rest }: ComponentProps<typeof Link> & { tracked: boolean }) {
+  return tracked ? <LinkPageAnchor href={String(rest.href)} className={rest.className}>{rest.children}</LinkPageAnchor> : <Link {...rest} />;
+}
+
 /**
  * One product in a grid, drawn the template's way (layout.card): `plain`
  * (image, name and price below), `bordered` (a bordered card with a quick add
@@ -29,8 +36,10 @@ const productHref = (handle: string, product: PublicProduct) => productPath(hand
  * with a round + button, for long grocery lists). Lowest price with the
  * compare-at price struck through, a sale badge, sold out, the rating.
  */
-export function ProductCard({ handle, product, currency, layout, locale, labels }: {
+export function ProductCard({ handle, product, currency, layout, locale, labels, trackedHref }: {
   handle: string; product: PublicProduct; currency: string | null; layout: ShopLayout; locale: string; labels: CardLabels;
+  /** v2.4-e2: the link page's redirect for this product, opened through a plain anchor. */
+  trackedHref?: string;
 }) {
   const cheapest = [...product.variants].sort((a, b) => a.priceMinor - b.priceMinor)[0];
   const varied = new Set(product.variants.map((v) => v.priceMinor)).size > 1;
@@ -41,7 +50,8 @@ export function ProductCard({ handle, product, currency, layout, locale, labels 
   // Quick add only when there is nothing to choose: one variant, in stock.
   const only = product.variants.length === 1 && product.variants[0].inStock ? product.variants[0] : null;
   const quick = only && labels.add ? { variantId: only.id, available: only.available, label: labels.add, added: labels.added ?? labels.add } : null;
-  const href = productHref(handle, product);
+  const href = trackedHref ?? productHref(handle, product);
+  const tracked = trackedHref !== undefined;
   const card = layout.card;
 
   const badges = (
@@ -72,7 +82,7 @@ export function ProductCard({ handle, product, currency, layout, locale, labels 
 
   if (card === 'row') return (
     <div className="flex items-center gap-3 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-2 ring-1 ring-black/5">
-      <Link href={href} className="flex min-w-0 flex-1 items-center gap-3">
+      <CardLink tracked={tracked} href={href} className="flex min-w-0 flex-1 items-center gap-3">
         <div className="relative size-20 shrink-0 overflow-hidden rounded-[var(--shop-radius)] bg-black/5">{picture('size-full object-cover')}</div>
         <div className="flex min-w-0 flex-col gap-0.5">
           <h3 className="line-clamp-2 text-sm font-medium">{product.name}</h3>
@@ -80,13 +90,13 @@ export function ProductCard({ handle, product, currency, layout, locale, labels 
           {soldOut ? <span className="text-xs opacity-70">{labels.soldOut}</span>
             : onSale && percent > 0 && labels.sale && <span className="text-xs font-semibold text-[var(--shop-primary)]">{labels.sale(percent)}</span>}
         </div>
-      </Link>
+      </CardLink>
       {quick && <QuickAdd handle={handle} variantId={quick.variantId} available={quick.available} label={`${quick.label}: ${product.name}`} addedLabel={quick.added} round />}
     </div>
   );
 
   if (card === 'overlay') return (
-    <Link href={href} className={`group relative isolate flex ${aspect} flex-col justify-end overflow-hidden rounded-[var(--shop-radius)] bg-black/5`}>
+    <CardLink tracked={tracked} href={href} className={`group relative isolate flex ${aspect} flex-col justify-end overflow-hidden rounded-[var(--shop-radius)] bg-black/5`}>
       <div className="absolute inset-0 -z-10">{picture('size-full object-cover transition group-hover:scale-[1.03]')}</div>
       <div className="absolute inset-0 -z-10 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
       {badges}
@@ -94,14 +104,14 @@ export function ProductCard({ handle, product, currency, layout, locale, labels 
         <h3 className="line-clamp-2 text-sm font-semibold @2xl:text-base">{product.name}</h3>
         {price('text-white')}
       </div>
-    </Link>
+    </CardLink>
   );
 
   const bordered = card === 'bordered';
   return (
     <div className={`group flex flex-col overflow-hidden ${bordered
       ? 'rounded-[var(--shop-radius)] bg-[var(--shop-surface)] ring-1 ring-black/10 transition hover:shadow-md' : ''}`}>
-      <Link href={href} className="flex flex-1 flex-col">
+      <CardLink tracked={tracked} href={href} className="flex flex-1 flex-col">
         <div className={`relative w-full overflow-hidden bg-black/5 ${aspect} ${bordered ? '' : 'rounded-[var(--shop-radius)]'}`}>
           {picture('size-full object-cover transition group-hover:scale-[1.03]')}
           {badges}
@@ -111,7 +121,7 @@ export function ProductCard({ handle, product, currency, layout, locale, labels 
           {rating}
           <div className="mt-auto">{price('text-[var(--shop-primary)]')}</div>
         </div>
-      </Link>
+      </CardLink>
       {bordered && quick && <div className="px-3 pb-3"><QuickAdd handle={handle} variantId={quick.variantId} available={quick.available} label={quick.label} addedLabel={quick.added} /></div>}
     </div>
   );

@@ -37,6 +37,8 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   'commerce.product_import', 'commerce.platform_import',
   // Store plan Phase 4: an admin's "Sync now" of the full Meta catalogue sync (changes queue it from database triggers).
   'commerce.meta_catalogue_sync',
+  // v2.4-e2: the link page's Instagram grid refresh (also inserted directly by the sweep and the settings save).
+  'commerce.link_page_grid',
   // Khaga Support: one support-link event to the SOP app (queued by the outbox trigger; requeued after the event before it).
   'support.link_deliver',
   // Batch 5: the daily per-workspace template sync from Meta (lib/whatsapp/template-sync-job).
