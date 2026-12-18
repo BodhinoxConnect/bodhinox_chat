@@ -8122,7 +8122,9 @@
         "phone_app_reply": "건너뜀: WhatsApp Business 휴대폰 앱에서 이 채팅에 답장했습니다",
         "voice_unreadable": "음성 메시지에 알아들을 수 있는 말이 없어 담당자에게 남겼습니다",
         "voice_superseded": "음성 메시지에 따로 답하지 않았습니다: 텍스트로 옮겨지기 전에 고객이 다른 메시지를 입력했습니다",
-        "payment_unclear": "결제 링크 상태 불분명: 담당자에게 넘김"
+        "payment_unclear": "결제 링크 상태 불분명: 담당자에게 넘김",
+        "webchat_limit": "건너뜀: 이 방문자 또는 위젯의 웹사이트 채팅 AI 한도에 도달했습니다",
+        "message_too_long": "건너뜀: 방문자의 메시지가 AI가 처리하기에 너무 깁니다"
       },
       "unknownReason": "기타({code})",
       "detailTitle": "활동 세부 정보",
@@ -9776,6 +9778,7 @@
       "not_connected": "먼저 설정 → 결제에서 Razorpay를 연결하세요.",
       "invalid_amount": "0보다 크고 통화가 허용하는 소수 자릿수 이내의 금액을 입력하세요.",
       "invalid_currency": "INR처럼 유효한 세 글자 통화 코드를 선택하세요.",
+      "currency_unsupported": "PayU는 INR 결제만 받습니다. INR을 사용하거나 다른 통화는 Razorpay를 연결하세요.",
       "invalid_description": "설명은 최대 2048자까지 입력할 수 있습니다.",
       "invalid_expiry": "링크는 최소 16분, 최대 180일 동안 열려 있어야 합니다.",
       "invalid_message": "메시지는 최대 900자까지 입력할 수 있습니다.",
@@ -9848,7 +9851,11 @@
       "wp_instrument_exists": "이 주문 또는 예약에는 이미 열려 있는 결제 요청이나 링크가 있습니다. 먼저 취소하거나 확인하세요.",
       "wp_flow_default_body": "이 채팅에서 내용을 확인하고 결제해 주세요.",
       "external_readonly": "이 주문은 Shopify 또는 WooCommerce 스토어에서 관리됩니다. 그곳에서 변경하세요.",
-      "wp_external_readonly": "이 주문은 Shopify 또는 WooCommerce 스토어에서 관리됩니다. 그곳에서 변경하세요."
+      "wp_external_readonly": "이 주문은 Shopify 또는 WooCommerce 스토어에서 관리됩니다. 그곳에서 변경하세요.",
+      "payuInvalidSettings": "가맹점 키, 솔트, 클라이언트 ID, 클라이언트 시크릿, 가맹점 ID, 모드를 입력하세요.",
+      "payuKeyRejected": "PayU가 이 클라이언트 ID와 시크릿을 승인하지 않았습니다.",
+      "payuNotEnabled": "PayU를 사용할 수 없습니다.",
+      "providerNotConnected": "해당 결제 제공업체가 연결되어 있지 않습니다."
     },
     "commerceEvents": {
       "resolution": "고객이 메시지를 받았는지 선택하세요.",
@@ -14689,6 +14696,33 @@
         "saveFailed": "WhatsApp Pay 설정을 저장하지 못했습니다.",
         "razorpayNeeded": "채팅 결제를 켜기 전에 위에서 Razorpay를 연결하세요.",
         "numberDisconnected": "이 번호는 연결이 끊겼습니다. WhatsApp Pay를 사용하려면 다시 연결하세요."
+      },
+      "payu": {
+        "title": "PayU",
+        "description": "Razorpay 대신 PayU로 결제 링크를 보냅니다. 고객은 PayU 페이지에서 결제하며, 환불은 PayU 대시보드에서 처리합니다.",
+        "merchantKey": "가맹점 키",
+        "salt": "솔트",
+        "clientId": "클라이언트 ID",
+        "clientSecret": "클라이언트 시크릿",
+        "merchantId": "가맹점 ID(MID)",
+        "mode": "모드",
+        "modeTest": "테스트",
+        "modeLive": "실거래",
+        "webhookUrl": "웹훅 URL",
+        "webhookHelp": "PayU 대시보드에서 웹훅을 열고 결제 성공 및 실패 이벤트에 이 URL을 추가하세요.",
+        "keysHelp": "PayU 대시보드의 개발자 메뉴에서 확인할 수 있습니다. 솔트와 클라이언트 시크릿은 암호화되어 저장되며 다시 표시되지 않습니다. 첫 번째로 확인된 결제가 솔트를 검증합니다.",
+        "connect": "PayU 연결",
+        "replace": "키 교체",
+        "disconnect": "PayU 연결 해제",
+        "disconnectConfirm": "PayU 연결을 해제할까요? 새 결제 링크는 Razorpay가 연결되어 있으면 Razorpay를 사용합니다. 이미 보낸 링크는 PayU에서 계속 작동합니다.",
+        "disconnected": "PayU 연결이 해제되었습니다",
+        "saved": "PayU가 연결되었습니다",
+        "saveFailed": "PayU 설정을 저장하지 못했습니다",
+        "defaultBadge": "기본값",
+        "useForLinks": "결제 링크에 PayU 사용",
+        "useRazorpay": "Razorpay 사용",
+        "defaultSaved": "결제 링크 제공업체가 변경되었습니다",
+        "adminOnly": "소유자와 관리자만 PayU 설정을 변경할 수 있습니다."
       }
     },
     "list": {
@@ -14713,6 +14747,7 @@
       "copied": "링크를 복사했습니다.",
       "copyFailed": "복사하지 못했습니다.",
       "reconcile": "Razorpay에서 상태 확인",
+      "reconcilePayu": "PayU에서 상태 확인",
       "reconciled": "상태: {status}.",
       "cancel": "링크 취소",
       "cancelConfirm": "이 결제 링크를 취소할까요? 고객은 더 이상 이 링크로 결제할 수 없습니다.",
@@ -14913,12 +14948,14 @@
       },
       "resolutions": {
         "refunded": "환불됨으로 표시",
+        "refunded_outside": "PayU에서 환불됨으로 표시",
         "restocked": "재고 복원 후 수락",
         "accepted": "수락",
         "dismissed": "닫기"
       },
       "confirm": {
         "refunded": "전액 환불로 해결된 것으로 표시할까요?",
+        "refunded_outside": "PayU 대시보드에서 전액을 환불했나요? 이 환불을 여기에 기록하고 예외를 닫습니다.",
         "restocked": "상품을 재고로 되돌리고 이 결제를 주문에 반영할까요?",
         "accepted": "이 결제를 수락할까요?",
         "dismissed": "이 예외를 닫을까요?"
@@ -22893,7 +22930,8 @@
       },
       "channels": {
         "whatsapp": "WhatsApp",
-        "instagram": "Instagram"
+        "instagram": "Instagram",
+        "webchat": "웹사이트 채팅"
       },
       "hoursAlways": "항상 켜짐",
       "hoursDuring": "{from}~{to}",
@@ -23020,7 +23058,8 @@
         "maxError": "스토어 통화로 0보다 큰 금액을 입력하거나 비워 두세요.",
         "followupLabel": "후속 메시지",
         "followupHint": "고객이 결제하거나 답하지 않으면 한 번 보냅니다. 결제 링크는 아래에 붙습니다. 비워 두면 보내지 않습니다."
-      }
+      },
+      "webchatToggle": "웹사이트 채팅에서 답변"
     },
     "test": {
       "panelLabel": "{name} 테스트",
@@ -23524,6 +23563,12 @@
         "agentOnButOff": "선택되었지만 이 에이전트가 꺼져 있습니다",
         "agentOff": "이 에이전트는 여기서 답변하지 않습니다",
         "agentOffElse": "{agent}이(가) 여기서 답변합니다"
+      },
+      "webchat": {
+        "title": "웹사이트 채팅",
+        "description": "AI가 웹사이트 방문자에게 답변합니다. 위젯마다 AI 답변 스위치가 따로 있습니다.",
+        "switch": "웹사이트 채팅 AI 답변",
+        "settingsLink": "웹사이트 채팅 설정"
       }
     },
     "master": {
@@ -25023,7 +25068,14 @@
         "delayNote": "저장한 변경 사항은 약 1분 후 사이트에 반영됩니다."
       },
       "duplicate": "위젯 복제",
-      "duplicated": "위젯을 복제했습니다. 복제본은 꺼져 있습니다."
+      "duplicated": "위젯을 복제했습니다. 복제본은 꺼져 있습니다.",
+      "aiReplies": {
+        "label": "AI 답변",
+        "help": "AI가 지식과 상품 카탈로그로 이 위젯의 방문자에게 답변합니다. 주문, 예약, 연락처 정보는 절대 보지 않습니다.",
+        "dailyCap": "하루 AI 답변 수",
+        "dailyCapHelp": "이 위젯에서 24시간마다 보낼 수 있는 최대 AI 답변 수입니다(1~5,000).",
+        "planRequired": "현재 요금제에는 AI 답변이 포함되어 있지 않습니다."
+      }
     },
     "errors": {
       "invalid_request": "이름을 확인하고 다시 시도하세요.",
@@ -25326,7 +25378,8 @@
     "filesOff": "지금은 이 채팅에서 파일을 보낼 수 없습니다.",
     "greeting": "안녕하세요! 무엇을 도와드릴까요?",
     "teaser": "궁금한 점이 있으신가요? 채팅으로 문의하세요.",
-    "teaserDismiss": "메시지 닫기"
+    "teaserDismiss": "메시지 닫기",
+    "chipsLabel": "추천 답변"
   },
   "Calls": {
     "incomingTitle": "WhatsApp 수신 전화",

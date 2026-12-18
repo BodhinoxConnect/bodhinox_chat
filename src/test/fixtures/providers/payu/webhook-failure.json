@@ -1,0 +1,44 @@
+{
+  "source": "docs-derived",
+  "capturedAt": "2026-12-18",
+  "docsUrl": "https://docs.payu.in/docs/webhook-events-and-sample-payloads",
+  "note": "Form-urlencoded on the wire; the hash is computed by the tests.",
+  "request": {
+    "method": "POST",
+    "path": "/api/payments/payu/webhook/<accountId>",
+    "headers": {
+      "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": {
+      "mihpayid": "403993715531077183",
+      "mode": "UPI",
+      "status": "failure",
+      "unmappedstatus": "failed",
+      "key": "TestKey01",
+      "txnid": "fixturetxn0002",
+      "amount": "499.00",
+      "productinfo": "Payment",
+      "firstname": "Test Buyer",
+      "email": "buyer@example.com",
+      "phone": "9800000001",
+      "address1": "1 Test Street",
+      "udf1": "co_fixturereference00000000000001",
+      "udf2": "",
+      "udf3": "",
+      "udf4": "",
+      "udf5": "",
+      "udf6": "",
+      "udf7": "",
+      "udf8": "",
+      "udf9": "",
+      "udf10": "",
+      "hash": "<computed in the test with the test salt>"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "ok": true
+    }
+  }
+}

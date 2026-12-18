@@ -35,6 +35,8 @@ interface AiConfigRow {
   is_active: boolean
   auto_reply_enabled: boolean
   instagram_auto_reply_enabled: boolean | null
+  /** v1.5-i (20270301200000); absent in older test fixtures. */
+  webchat_auto_reply_enabled?: boolean | null
   auto_reply_max_per_conversation: number
   handoff_agent_id: string | null
   embeddings_api_key: string | null
@@ -43,7 +45,7 @@ interface AiConfigRow {
 }
 
 const CONFIG_COLUMNS =
-  'provider, model, base_url, api_key, system_prompt, is_active, auto_reply_enabled, instagram_auto_reply_enabled, auto_reply_max_per_conversation, handoff_agent_id, embeddings_api_key, key_mode'
+  'provider, model, base_url, api_key, system_prompt, is_active, auto_reply_enabled, instagram_auto_reply_enabled, webchat_auto_reply_enabled, auto_reply_max_per_conversation, handoff_agent_id, embeddings_api_key, key_mode'
 
 /** Whether the workspace's plan includes the AI assistant (read on the worker client, inside its tenant). */
 async function planIncludesAi(accountId: string): Promise<boolean> {
@@ -93,6 +95,7 @@ export async function resolveAiRuntime(
     isActive: row.is_active,
     autoReplyEnabled: row.auto_reply_enabled,
     instagramAutoReplyEnabled: row.instagram_auto_reply_enabled === true,
+    webchatAutoReplyEnabled: row.webchat_auto_reply_enabled === true,
     autoReplyMaxPerConversation: row.auto_reply_max_per_conversation,
     handoffAgentId: row.handoff_agent_id,
     embeddingsApiKey: embeddingsKeyOf(row, accountId),

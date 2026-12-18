@@ -121,3 +121,11 @@ describe('files (v1.2-w5)', () => {
     expect(state.items).toHaveLength(2);
   });
 });
+
+describe('[v1.5-i] chips', () => {
+  it('carries the chips of an AI answer, and none otherwise', () => {
+    const s = run(initialChat(), { type: 'polled', rows: [{ ...row(A, 'team', 't1'), chips: ['Yes', 'No'] }, row(B, 'team', 't2')] });
+    expect(s.items[0].chips).toEqual(['Yes', 'No']);
+    expect(s.items[1]).not.toHaveProperty('chips');
+  });
+});

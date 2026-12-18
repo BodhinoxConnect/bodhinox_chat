@@ -14,7 +14,7 @@ import { addDays, localMidnight, workspaceTimezone } from '@/lib/analytics/range
 
 export interface CustomerPaymentView {
   id: string;
-  source: 'razorpay' | 'offline';
+  source: 'razorpay' | 'offline' | 'payu';
   provider_payment_id: string | null;
   payment_link_id: string | null;
   order_id: string | null;

@@ -256,19 +256,32 @@ export async function ingestWebchatMessage(input: IngestWebchatInput): Promise<{
 }
 
 export interface VisitorFile { url: string; name: string; mime: string }
-export interface VisitorMessage { id: string; from: 'visitor' | 'team'; text: string; at: string; file?: VisitorFile }
+/** `chips` (v1.5-i): tappable suggestions on an AI reply; a tap is an ordinary visitor message. */
+export interface VisitorMessage { id: string; from: 'visitor' | 'team'; text: string; at: string; file?: VisitorFile; chips?: string[] }
 
 type ListedRow = {
   id: string; sender_type: string; content_text: string | null; created_at: Date;
-  content_type: string; media_type: string | null; status: string | null;
+  content_type: string; media_type: string | null; status: string | null; interactive_payload?: unknown;
 };
+
+/** v1.5-i: the chips an AI reply stored (webchat-send.ts): 1..4 strings of 1..40 characters, else null. */
+export function webchatChips(payload: unknown): string[] | null {
+  if (!payload || typeof payload !== 'object') return null;
+  const { wc, chips } = payload as { wc?: unknown; chips?: unknown };
+  if (!wc || typeof wc !== 'object' || (wc as { chips?: unknown }).chips !== true) return null;
+  if (!Array.isArray(chips) || chips.length < 1 || chips.length > 4) return null;
+  return chips.every((c) => typeof c === 'string' && c.length >= 1 && [...c].length <= 40) ? [...chips] as string[] : null;
+}
 
 const FILE_EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'application/pdf': 'pdf' };
 
 /** A listed row as the visitor sees it; a file row carries a signed link (media-url.ts) and text = caption or name. */
 function visitorMessage(row: ListedRow, key: string, widgetId: string, now: number): VisitorMessage {
   const base = { id: row.id, from: row.sender_type === 'customer' ? 'visitor' as const : 'team' as const, at: row.created_at.toISOString() };
-  if (row.content_type !== 'image' && row.content_type !== 'document') return { ...base, text: row.content_text ?? '' };
+  if (row.content_type !== 'image' && row.content_type !== 'document') {
+    const chips = row.sender_type === 'bot' ? webchatChips(row.interactive_payload) : null;
+    return { ...base, text: row.content_text ?? '', ...(chips ? { chips } : {}) };
+  }
   const mime = (row.media_type ?? '').toLowerCase();
   const name = row.content_type === 'document' ? (row.content_text || 'file.pdf') : `image.${FILE_EXT[mime] ?? 'img'}`;
   const text = row.content_type === 'image' && row.content_text ? row.content_text : name;
@@ -298,7 +311,7 @@ export async function listVisitorMessages(input: WidgetRef & { tokenHash: string
     let rows: ListedRow[];
     if (input.after === null) {
       rows = (await tx.$queryRaw<typeof rows>`SELECT m.id::text AS id, m.sender_type, m.content_text, m.created_at,
-          m.content_type, m.media_type, m.status FROM messages m
+          m.content_type, m.media_type, m.status, m.interactive_payload FROM messages m
         WHERE ${visible} ORDER BY m.created_at DESC, m.id DESC LIMIT ${LIST_MAX}`).reverse();
     } else {
       const [cursor] = await tx.$queryRaw<{ created_at: Date }[]>`SELECT created_at FROM messages
@@ -307,15 +320,15 @@ export async function listVisitorMessages(input: WidgetRef & { tokenHash: string
       // Two bounded parts, so the client always advances: up to 50 rows of the 5-second overlap up to
       // the cursor (newest first), and up to 50 rows after the cursor in (created_at, id) order. A burst
       // of more than 50 rows inside the overlap can no longer pin the client to the same page.
-      rows = await tx.$queryRaw<typeof rows>`SELECT id, sender_type, content_text, created_at, content_type, media_type, status FROM (
+      rows = await tx.$queryRaw<typeof rows>`SELECT id, sender_type, content_text, created_at, content_type, media_type, status, interactive_payload FROM (
         (SELECT m.id::text AS id, m.sender_type, m.content_text, m.created_at, m.content_type, m.media_type, m.status,
-            m.id AS sort_id FROM messages m
+            m.interactive_payload, m.id AS sort_id FROM messages m
           WHERE ${visible} AND m.created_at >= ${cursor.created_at}::timestamptz - make_interval(secs => ${OVERLAP_SECONDS}::int)
             AND (m.created_at, m.id) <= (${cursor.created_at}::timestamptz, ${input.after}::uuid)
           ORDER BY m.created_at DESC, m.id DESC LIMIT ${LIST_MAX})
         UNION ALL
         (SELECT m.id::text AS id, m.sender_type, m.content_text, m.created_at, m.content_type, m.media_type, m.status,
-            m.id AS sort_id FROM messages m
+            m.interactive_payload, m.id AS sort_id FROM messages m
           WHERE ${visible} AND (m.created_at, m.id) > (${cursor.created_at}::timestamptz, ${input.after}::uuid)
           ORDER BY m.created_at ASC, m.id ASC LIMIT ${LIST_MAX})
       ) page ORDER BY created_at ASC, sort_id ASC`;

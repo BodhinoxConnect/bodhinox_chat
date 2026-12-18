@@ -8122,7 +8122,9 @@
         "phone_app_reply": "Ignorado: você respondeu este chat pelo app WhatsApp Business do celular",
         "voice_unreadable": "A mensagem de voz não tinha palavras claras, então ficou para uma pessoa",
         "voice_superseded": "A mensagem de voz não foi respondida separadamente: o cliente escreveu algo antes de ela ser transcrita",
-        "payment_unclear": "Link de pagamento incerto: passado a uma pessoa"
+        "payment_unclear": "Link de pagamento incerto: passado a uma pessoa",
+        "webchat_limit": "Ignorado: o limite de IA do chat do site para este visitante ou widget foi atingido",
+        "message_too_long": "Ignorado: a mensagem do visitante era longa demais para a IA"
       },
       "unknownReason": "Outro ({code})",
       "detailTitle": "Detalhes da atividade",
@@ -9776,6 +9778,7 @@
       "not_connected": "Conecte o Razorpay em Configurações → Pagamentos primeiro.",
       "invalid_amount": "Informe um valor acima de zero, sem mais casas decimais do que a moeda permite.",
       "invalid_currency": "Escolha um código de moeda válido de três letras, como INR.",
+      "currency_unsupported": "O PayU aceita pagamentos apenas em INR. Use INR ou conecte o Razorpay para outras moedas.",
       "invalid_description": "A descrição pode ter até 2048 caracteres.",
       "invalid_expiry": "Um link precisa ficar aberto por pelo menos 16 minutos e no máximo 180 dias.",
       "invalid_message": "A mensagem pode ter até 900 caracteres.",
@@ -9848,7 +9851,11 @@
       "wp_instrument_exists": "Este pedido ou agendamento já tem uma solicitação ou um link de pagamento aberto. Cancele ou verifique primeiro.",
       "wp_flow_default_body": "Revise e pague aqui no chat.",
       "external_readonly": "Este pedido é gerenciado na loja Shopify ou WooCommerce. Altere-o lá.",
-      "wp_external_readonly": "Este pedido é gerenciado na loja Shopify ou WooCommerce. Altere-o lá."
+      "wp_external_readonly": "Este pedido é gerenciado na loja Shopify ou WooCommerce. Altere-o lá.",
+      "payuInvalidSettings": "Informe a chave do comerciante, o salt, o ID e o segredo do cliente, o ID do comerciante e o modo.",
+      "payuKeyRejected": "O PayU não aceitou este ID e segredo do cliente.",
+      "payuNotEnabled": "O PayU não está disponível.",
+      "providerNotConnected": "Esse provedor de pagamento não está conectado."
     },
     "commerceEvents": {
       "resolution": "Indique se o cliente recebeu a mensagem.",
@@ -14689,6 +14696,33 @@
         "saveFailed": "Não foi possível salvar as configurações do WhatsApp Pay.",
         "razorpayNeeded": "Conecte o Razorpay acima antes de ativar o pagamento no chat.",
         "numberDisconnected": "Este número está desconectado. Reconecte-o para usar o WhatsApp Pay."
+      },
+      "payu": {
+        "title": "PayU",
+        "description": "Envie links de pagamento pelo PayU em vez do Razorpay. Os clientes pagam na página do PayU; os reembolsos são feitos no painel do PayU.",
+        "merchantKey": "Chave do comerciante",
+        "salt": "Salt",
+        "clientId": "ID do cliente",
+        "clientSecret": "Segredo do cliente",
+        "merchantId": "ID do comerciante (MID)",
+        "mode": "Modo",
+        "modeTest": "Teste",
+        "modeLive": "Produção",
+        "webhookUrl": "URL do webhook",
+        "webhookHelp": "No painel do PayU, abra Webhooks e adicione esta URL para os eventos de pagamento aprovado e recusado.",
+        "keysHelp": "Você encontra estes dados no painel do PayU, em Desenvolvedores. O salt e o segredo do cliente são guardados criptografados e não aparecem de novo. O primeiro pagamento verificado confirma o salt.",
+        "connect": "Conectar PayU",
+        "replace": "Substituir chaves",
+        "disconnect": "Desconectar PayU",
+        "disconnectConfirm": "Desconectar o PayU? Novos links de pagamento usarão o Razorpay, se estiver conectado. Links já enviados continuam funcionando no PayU.",
+        "disconnected": "PayU desconectado",
+        "saved": "PayU conectado",
+        "saveFailed": "Não foi possível salvar as configurações do PayU",
+        "defaultBadge": "Padrão",
+        "useForLinks": "Usar PayU para links de pagamento",
+        "useRazorpay": "Usar Razorpay",
+        "defaultSaved": "Provedor de links de pagamento atualizado",
+        "adminOnly": "Somente proprietários e administradores podem alterar as configurações do PayU."
       }
     },
     "list": {
@@ -14713,6 +14747,7 @@
       "copied": "Link copiado.",
       "copyFailed": "Não foi possível copiar.",
       "reconcile": "Verificar status no Razorpay",
+      "reconcilePayu": "Verificar status no PayU",
       "reconciled": "Status: {status}.",
       "cancel": "Cancelar link",
       "cancelConfirm": "Cancelar este link de pagamento? O cliente não poderá mais pagar com ele.",
@@ -14913,12 +14948,14 @@
       },
       "resolutions": {
         "refunded": "Marcar reembolsado",
+        "refunded_outside": "Marcar reembolsado no PayU",
         "restocked": "Repor e aceitar",
         "accepted": "Aceitar",
         "dismissed": "Descartar"
       },
       "confirm": {
         "refunded": "Marcar como resolvido pelo reembolso total?",
+        "refunded_outside": "Você reembolsou o valor total no painel do PayU? Isso registra esse reembolso aqui e encerra a exceção.",
         "restocked": "Repor os itens no estoque e creditar este pagamento ao pedido?",
         "accepted": "Aceitar este pagamento?",
         "dismissed": "Descartar esta exceção?"
@@ -22893,7 +22930,8 @@
       },
       "channels": {
         "whatsapp": "WhatsApp",
-        "instagram": "Instagram"
+        "instagram": "Instagram",
+        "webchat": "Chat do site"
       },
       "hoursAlways": "Sempre ligado",
       "hoursDuring": "Das {from} às {to}",
@@ -23020,7 +23058,8 @@
         "maxError": "Informe um valor acima de zero na moeda da loja, ou deixe vazio.",
         "followupLabel": "Mensagem de acompanhamento",
         "followupHint": "Enviada uma vez se o cliente não pagou nem respondeu. O link de pagamento é adicionado abaixo. Deixe vazio para não enviar."
-      }
+      },
+      "webchatToggle": "Responde no chat do site"
     },
     "test": {
       "panelLabel": "Testar {name}",
@@ -23524,6 +23563,12 @@
         "agentOnButOff": "Escolhido, mas este agente está desativado",
         "agentOff": "Este agente não responde aqui",
         "agentOffElse": "{agent} responde aqui"
+      },
+      "webchat": {
+        "title": "Chat do site",
+        "description": "A IA responde aos visitantes do seu site. Cada widget também tem sua própria chave de respostas de IA.",
+        "switch": "Respostas de IA no chat do site",
+        "settingsLink": "Configurações do chat do site"
       }
     },
     "master": {
@@ -25023,7 +25068,14 @@
         "delayNote": "Seu site mostra as alterações salvas em cerca de um minuto."
       },
       "duplicate": "Duplicar widget",
-      "duplicated": "Widget duplicado. A cópia está desativada."
+      "duplicated": "Widget duplicado. A cópia está desativada.",
+      "aiReplies": {
+        "label": "Respostas de IA",
+        "help": "A IA responde aos visitantes deste widget com seu conhecimento e catálogo de produtos. Ela nunca vê pedidos, reservas ou dados de contato.",
+        "dailyCap": "Respostas de IA por dia",
+        "dailyCapHelp": "No máximo esta quantidade de respostas de IA a cada 24 horas para este widget (de 1 a 5.000).",
+        "planRequired": "Seu plano não inclui respostas de IA."
+      }
     },
     "errors": {
       "invalid_request": "Verifique o nome e tente novamente.",
@@ -25326,7 +25378,8 @@
     "filesOff": "No momento não é possível enviar arquivos nesta conversa.",
     "greeting": "Olá! Como podemos ajudar você hoje?",
     "teaser": "Dúvidas? Fale conosco pelo chat.",
-    "teaserDismiss": "Fechar mensagem"
+    "teaserDismiss": "Fechar mensagem",
+    "chipsLabel": "Respostas sugeridas"
   },
   "Calls": {
     "incomingTitle": "Chamada de WhatsApp recebida",

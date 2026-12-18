@@ -20,6 +20,7 @@ import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup } from '../settings
 import type { WidgetTabProps } from './widget-tabs';
 import { copyText, deleteWithConfirm, duplicateWidgetRequest, saveWidgetRequest, widgetPatch } from './webchat-actions';
 import { VisitorUploadsSetting } from './visitor-uploads-setting';
+import { AiRepliesSetting } from './ai-replies-setting';
 import { InstallCheck } from './install-check';
 import { WidgetPreview } from './widget-preview';
 
@@ -144,6 +145,7 @@ export function GeneralTab({ widget, canEdit, onSaved, onDeleted, onDuplicated, 
       )}
 
       <VisitorUploadsSetting widget={widget} canEdit={canEdit} onSaved={onSaved} />
+      {widget.ai_available && <AiRepliesSetting widget={widget} canEdit={canEdit} onSaved={onSaved} />}
 
       <SettingsGroup title={t('snippetTitle')} footer={t('snippetHint')}
         action={<Button type="button" size="sm" variant="ghost" onClick={() => void copy()}><Copy className="size-4" aria-hidden />{t('copy')}</Button>}>

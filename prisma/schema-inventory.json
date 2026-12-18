@@ -4468,6 +4468,14 @@
         "default": "240",
         "reference": null,
         "definition": "phone_app_pause_minutes integer NOT NULL DEFAULT 240 CHECK (phone_app_pause_minutes BETWEEN 15 AND 1440)"
+      },
+      {
+        "name": "webchat_auto_reply_enabled",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "webchat_auto_reply_enabled boolean NOT NULL DEFAULT false"
       }
     ],
     "ai_knowledge_documents": [

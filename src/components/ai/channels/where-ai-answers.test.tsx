@@ -18,7 +18,7 @@ const render = (node: React.ReactNode) => renderToStaticMarkup(
 const noop = () => {};
 const view = (over: Partial<AiChannelsView> = {}): AiChannelsView => ({
   can_edit: true, ai_active: true, configured: true, plan_ai: true, instagram_available: true,
-  channel_on: { whatsapp: true, instagram: true },
+  channel_on: { whatsapp: true, instagram: true }, webchat: { available: false, on: false },
   agents: [
     { id: 'a1', name: 'Assistant', enabled: true, is_default: true, channels: ['whatsapp', 'instagram'] },
     { id: 'a2', name: 'Sales agent', enabled: true, is_default: false, channels: ['whatsapp'] },

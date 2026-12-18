@@ -15,6 +15,7 @@ import { getT } from '@/lib/i18n/translate';
 import { queueCatalogPush } from './catalog-push';
 import { isCurrencyCode, MAX_MINOR, minorFromDb } from './money';
 import type { PricingSettings, PricingShippingRate } from './pricing';
+import { enabledLinkProviderNames } from '@/lib/payments/payu-enabled';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const isUuid = (value: unknown): value is string => typeof value === 'string' && UUID.test(value);
@@ -162,8 +163,9 @@ export async function loadPricingSettings(tx: TenantTransaction, accountId: stri
  */
 /** Whether a checkout payment link can be made: the workspace has a Razorpay connection. */
 export async function onlinePaymentReady(tx: TenantTransaction, accountId: string): Promise<boolean> {
+  // Razorpay, or PayU while PAYU_ENABLED is on (v1.5-h).
   const [row] = await tx.$queryRaw<{ ok: boolean }[]>`SELECT EXISTS(SELECT 1 FROM payment_providers
-    WHERE account_id=${accountId}::uuid AND provider='razorpay') AS ok`;
+    WHERE account_id=${accountId}::uuid AND provider = ANY(${enabledLinkProviderNames()}::text[])) AS ok`;
   return Boolean(row?.ok);
 }
 

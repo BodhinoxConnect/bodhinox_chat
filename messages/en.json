@@ -8122,7 +8122,9 @@
         "phone_app_reply": "Skipped: you answered this chat from the WhatsApp Business phone app",
         "voice_unreadable": "Voice note had no clear words, so it was left for a person",
         "voice_superseded": "Voice note was not answered by itself: the customer typed something before it was written out",
-        "payment_unclear": "Payment link unclear: handed to a person"
+        "payment_unclear": "Payment link unclear: handed to a person",
+        "webchat_limit": "Skipped: the website chat AI limit for this visitor or widget was reached",
+        "message_too_long": "Skipped: the visitor's message was too long for the AI"
       },
       "unknownReason": "Other ({code})",
       "detailTitle": "Activity details",
@@ -9776,6 +9778,7 @@
       "not_connected": "Connect Razorpay in Settings → Payments first.",
       "invalid_amount": "Enter an amount above zero with no more decimals than the currency allows.",
       "invalid_currency": "Choose a valid three-letter currency code, such as INR.",
+      "currency_unsupported": "PayU takes payments in INR only. Use INR, or connect Razorpay for other currencies.",
       "invalid_description": "The description can be up to 2048 characters.",
       "invalid_expiry": "A link must stay open for at least 16 minutes and at most 180 days.",
       "invalid_message": "The message can be up to 900 characters.",
@@ -9848,7 +9851,11 @@
       "wp_instrument_exists": "This order or booking already has an open payment request or link. Cancel or check that one first.",
       "wp_flow_default_body": "Please review and pay here in the chat.",
       "external_readonly": "This order is managed in its Shopify or WooCommerce store. Change it there.",
-      "wp_external_readonly": "This order is managed in its Shopify or WooCommerce store. Change it there."
+      "wp_external_readonly": "This order is managed in its Shopify or WooCommerce store. Change it there.",
+      "payuInvalidSettings": "Enter the merchant key, salt, client ID, client secret, merchant ID and mode.",
+      "payuKeyRejected": "PayU did not accept this client ID and secret.",
+      "payuNotEnabled": "PayU is not available.",
+      "providerNotConnected": "That payment provider is not connected."
     },
     "commerceEvents": {
       "resolution": "Choose whether the customer got the message.",
@@ -14689,6 +14696,33 @@
         "saveFailed": "Could not save the WhatsApp Pay settings.",
         "razorpayNeeded": "Connect Razorpay above before turning on pay in chat.",
         "numberDisconnected": "This number is disconnected. Reconnect it to use WhatsApp Pay."
+      },
+      "payu": {
+        "title": "PayU",
+        "description": "Send payment links through PayU instead of Razorpay. Customers pay on PayU’s page; refunds are made in the PayU dashboard.",
+        "merchantKey": "Merchant key",
+        "salt": "Salt",
+        "clientId": "Client ID",
+        "clientSecret": "Client secret",
+        "merchantId": "Merchant ID (MID)",
+        "mode": "Mode",
+        "modeTest": "Test",
+        "modeLive": "Live",
+        "webhookUrl": "Webhook URL",
+        "webhookHelp": "In the PayU Dashboard, open Webhooks and add this URL for Successful and Failed payment events.",
+        "keysHelp": "Find these in the PayU Dashboard under Developers. The salt and client secret are stored encrypted and never shown again. The first verified payment confirms the salt.",
+        "connect": "Connect PayU",
+        "replace": "Replace keys",
+        "disconnect": "Disconnect PayU",
+        "disconnectConfirm": "Disconnect PayU? New payment links will use Razorpay if it is connected. Links already sent keep working at PayU.",
+        "disconnected": "PayU disconnected",
+        "saved": "PayU connected",
+        "saveFailed": "Could not save the PayU settings",
+        "defaultBadge": "Default",
+        "useForLinks": "Use PayU for payment links",
+        "useRazorpay": "Use Razorpay",
+        "defaultSaved": "Payment link provider updated",
+        "adminOnly": "Only owners and admins can change PayU settings."
       }
     },
     "list": {
@@ -14713,6 +14747,7 @@
       "copied": "Link copied.",
       "copyFailed": "Could not copy.",
       "reconcile": "Check status with Razorpay",
+      "reconcilePayu": "Check status with PayU",
       "reconciled": "Status: {status}.",
       "cancel": "Cancel link",
       "cancelConfirm": "Cancel this payment link? The customer will no longer be able to pay with it.",
@@ -14913,12 +14948,14 @@
       },
       "resolutions": {
         "refunded": "Mark refunded",
+        "refunded_outside": "Mark refunded in PayU",
         "restocked": "Restock and accept",
         "accepted": "Accept",
         "dismissed": "Dismiss"
       },
       "confirm": {
         "refunded": "Mark this as resolved by the full refund?",
+        "refunded_outside": "Did you refund the full amount in the PayU dashboard? This records that refund here and closes the exception.",
         "restocked": "Take the items back into stock and credit this payment to the order?",
         "accepted": "Accept this payment?",
         "dismissed": "Dismiss this exception?"
@@ -22893,7 +22930,8 @@
       },
       "channels": {
         "whatsapp": "WhatsApp",
-        "instagram": "Instagram"
+        "instagram": "Instagram",
+        "webchat": "Website chat"
       },
       "hoursAlways": "Always on",
       "hoursDuring": "{from} to {to}",
@@ -23020,7 +23058,8 @@
         "maxError": "Enter an amount above zero in the store currency, or leave it empty.",
         "followupLabel": "Follow-up message",
         "followupHint": "Sent once if the customer has not paid or replied. The payment link is added below it. Leave empty for no follow-up."
-      }
+      },
+      "webchatToggle": "Answers in website chat"
     },
     "test": {
       "panelLabel": "Test {name}",
@@ -23524,6 +23563,12 @@
         "agentOnButOff": "Chosen, but this agent is switched off",
         "agentOff": "This agent does not answer here",
         "agentOffElse": "{agent} answers here"
+      },
+      "webchat": {
+        "title": "Website chat",
+        "description": "The AI answers visitors on your website. Each widget also has its own AI replies switch.",
+        "switch": "AI replies in website chat",
+        "settingsLink": "Website chat settings"
       }
     },
     "master": {
@@ -25023,7 +25068,14 @@
         "delayNote": "Your site shows saved changes after about a minute."
       },
       "duplicate": "Duplicate widget",
-      "duplicated": "Widget duplicated. The copy is off."
+      "duplicated": "Widget duplicated. The copy is off.",
+      "aiReplies": {
+        "label": "AI replies",
+        "help": "The AI answers visitors of this widget with your knowledge and product catalogue. It never sees orders, bookings or contact details.",
+        "dailyCap": "AI replies per day",
+        "dailyCapHelp": "At most this many AI replies every 24 hours for this widget (1 to 5,000).",
+        "planRequired": "Your plan does not include AI replies."
+      }
     },
     "errors": {
       "invalid_request": "Check the name and try again.",
@@ -25326,7 +25378,8 @@
     "filesOff": "Files cannot be sent in this chat right now.",
     "greeting": "Hi! How can we help you today?",
     "teaser": "Questions? Chat with us.",
-    "teaserDismiss": "Dismiss message"
+    "teaserDismiss": "Dismiss message",
+    "chipsLabel": "Suggested replies"
   },
   "Calls": {
     "incomingTitle": "Incoming WhatsApp call",
