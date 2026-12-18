@@ -55,7 +55,7 @@ type Tab = "orders" | "returns" | "quotes";
  * Sales → Orders: the order list (filters run on the server, with a count and the matching CSV export), the
  * returns queue and the quotes sent. Admins can select orders to create courier shipments or print labels in bulk.
  */
-export function OrdersList() {
+export function OrdersList({ aiSource = false }: { aiSource?: boolean } = {}) {
   const t = useTranslations("Commerce.orders");
   const tl = useTranslations("Commerce.orders.listing");
   const ts = useTranslations("Sales.orders");
@@ -114,7 +114,7 @@ export function OrdersList() {
       </Tabs>
 
       {tab === "orders" && (
-        <OrdersTab reloadKey={reloadKey} onOpenOrder={openOrder} onNewOrder={() => setCreating("order")} onQueryChange={setExportQuery} />
+        <OrdersTab reloadKey={reloadKey} aiSource={aiSource} onOpenOrder={openOrder} onNewOrder={() => setCreating("order")} onQueryChange={setExportQuery} />
       )}
       {tab === "returns" && <ReturnsQueue reloadKey={reloadKey} onOpenOrder={(id) => openOrder(id)} />}
       {tab === "quotes" && <QuotesList reloadKey={reloadKey} onNewQuote={() => setCreating("quote")} />}
@@ -130,8 +130,9 @@ export function OrdersList() {
 }
 
 /** The filtered order list, paged by "Load more", with row selection for bulk dispatch (admins). */
-function OrdersTab({ reloadKey, onOpenOrder, onNewOrder, onQueryChange }: {
+function OrdersTab({ reloadKey, aiSource, onOpenOrder, onNewOrder, onQueryChange }: {
   reloadKey: number;
+  aiSource: boolean;
   onOpenOrder: (id: string, intent?: OrderIntent | null) => void;
   onNewOrder: () => void;
   onQueryChange: (query: OrderQuery) => void;
@@ -292,7 +293,7 @@ function OrdersTab({ reloadKey, onOpenOrder, onNewOrder, onQueryChange }: {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={ALL}>{t("allSources")}</SelectItem>
-            {ORDER_SOURCES.map((s) => <SelectItem key={s} value={s}>{tSource(s)}</SelectItem>)}
+            {ORDER_SOURCES.filter((s) => aiSource || s !== "ai").map((s) => <SelectItem key={s} value={s}>{tSource(s)}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={codConfirmation || ALL} onValueChange={(v) => setCodConfirmation(v === ALL ? "" : (v as "pending" | "declined"))}>

@@ -3514,7 +3514,8 @@
         "shopify": "Shopify",
         "woocommerce": "WooCommerce",
         "manual": "Manual",
-        "storefront": "Storefront"
+        "storefront": "Storefront",
+        "ai": "AI agent"
       },
       "storeSourceHint": "Runs only for orders saved from your {source} store. Order messages set up in Settings for that store still send as well. A buyer with no WhatsApp chat yet gets nothing from it: rules and flows can only message an existing chat."
     },
@@ -8120,7 +8121,8 @@
         "phone_app_number": "AI replies are off on numbers also used in the WhatsApp Business phone app",
         "phone_app_reply": "Skipped: you answered this chat from the WhatsApp Business phone app",
         "voice_unreadable": "Voice note had no clear words, so it was left for a person",
-        "voice_superseded": "Voice note was not answered by itself: the customer typed something before it was written out"
+        "voice_superseded": "Voice note was not answered by itself: the customer typed something before it was written out",
+        "payment_unclear": "Payment link unclear: handed to a person"
       },
       "unknownReason": "Other ({code})",
       "detailTitle": "Activity details",
@@ -11768,7 +11770,8 @@
         "shopify": "Shopify",
         "woocommerce": "WooCommerce",
         "manual": "Manual",
-        "storefront": "Storefront"
+        "storefront": "Storefront",
+        "ai": "AI agent"
       },
       "detail": {
         "back": "All orders",
@@ -11912,6 +11915,8 @@
           "shipment_pickup_requested": "Courier pickup requested again",
           "return_refunded_outside": "Return refunded outside Bodhinox",
           "manual_created": "Created by a team member",
+          "ai_created": "Created by the AI agent",
+          "ai_reply_not_sent": "AI reply not sent: order closed",
           "cod_customer_confirmed": "Customer confirmed the COD order",
           "cod_customer_declined": "Customer declined the COD order (not cancelled)",
           "buyer_tax_updated": "Buyer GST details changed",
@@ -13790,6 +13795,7 @@
     "checkoutLinkFailed": {
       "title": "Checkout payment link failed",
       "body": "Order {reference} was closed because Razorpay could not create its payment link ({reason}). Its stock and coupon were released, and the customer was told payment could not be set up.",
+      "aiBody": "Order {reference}, taken by the AI agent, was closed because Razorpay could not create its payment link ({reason}). Its stock and coupon were released. The AI did not send a payment link; the customer can still order through the shop.",
       "reasons": {
         "not_connected": "Razorpay is not connected",
         "provider_auth": "Razorpay did not accept the saved keys",
@@ -23007,6 +23013,13 @@
       "selling": {
         "label": "Let the AI show products and send a cart link",
         "hint": "On WhatsApp the AI can send product cards from your catalogue and a link to a cart filled with what the customer asked for. Prices and stock always come from your shop."
+      },
+      "orderTaking": {
+        "maxLabel": "Payment links up to",
+        "maxHint": "The AI can create an order and send a Razorpay payment link for carts up to this amount. Leave empty to turn it off. Larger carts, and carts that need shipping, an address or required checkout details (anything that is not a download), get a cart link instead so the customer completes the normal checkout.",
+        "maxError": "Enter an amount above zero in the store currency, or leave it empty.",
+        "followupLabel": "Follow-up message",
+        "followupHint": "Sent once if the customer has not paid or replied. The payment link is added below it. Leave empty for no follow-up."
       }
     },
     "test": {
@@ -26428,7 +26441,11 @@
       "logSummaries": "Send AI hand-over summaries",
       "logSummariesText": "When the AI hands a chat to your team, its summary is added to the linked {provider} record as a note.",
       "logConfirmTitle": "Send message text to {provider}?",
-      "logConfirmText": "Message text will be copied to {provider} for contacts already linked there. Only text is sent: no media files and no internal notes."
+      "logConfirmText": "Message text will be copied to {provider} for contacts already linked there. Only text is sent: no media files and no internal notes.",
+      "logCalls": "Log WhatsApp calls",
+      "logCallsText": "Each answered or missed call is added to the linked person in the CRM: direction, outcome, time and length. No audio or transcript.",
+      "callRecordingLinks": "Add a recording link",
+      "callRecordingLinksText": "Adds a link to the chat in Bodhinox, where signed-in team members can play the recording."
     },
     "errors": {
       "not_enabled": "This CRM is not available on this server.",

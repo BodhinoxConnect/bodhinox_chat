@@ -1,5 +1,7 @@
 // The crm.sync job (v2.1-d): checks the ids and hands the work to its kind. Kinds that are not built yet are ignored.
 // chat_log and ai_summary (v2.1-i) do nothing at all, not even a log row, while CRM_CHAT_LOG_ENABLED is off.
+// call_log (v2.1-j) does nothing at all while WHATSAPP_CALLING_ENABLED is off; logCallToCrm reads its own switches.
+import { logCallToCrm } from './call-log';
 import { logChatToCrm } from './chat-log';
 import { crmChatLogEnabled } from './config';
 import { writeChatLink } from './chat-link';
@@ -32,5 +34,6 @@ export async function handleCrmSyncJob(accountId: string, payload: Record<string
     await logChatToCrm({ accountId, connectionId, provider: row.provider, status: row.status, kind, messageId: subjectId, turn,
       enabled: kind === 'chat_log' ? row.log_chats : row.log_ai_summaries });
   }
+  else if (kind === 'call_log') await logCallToCrm({ accountId, connectionId, callId: subjectId, provider: row.provider, status: row.status, turn });
   else if (kind === 'chat_link') await writeChatLink({ accountId, connectionId, contactId: subjectId, provider: row.provider, status: row.status, turn });
 }

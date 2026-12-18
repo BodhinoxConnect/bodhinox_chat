@@ -7,13 +7,15 @@
 //         voice_notes? ('ready' | 'transcripts_off': the workspace does not write voice notes out), and answer_voice_notes on
 //         each agent, only while AI_VOICE_REPLIES_ENABLED is on; rich_replies_available: true and rich_replies on each
 //         agent, only while AI_RICH_REPLIES_ENABLED is on; selling_available: true and selling on each agent, only while
-//         AI_SELLING_ENABLED is on }
+//         AI_SELLING_ENABLED is on; order_taking_available: true, store_currency (the store's currency or null) and
+//         order_max_minor and sales_followup_text on each agent, only while AI_ORDER_TAKING_ENABLED is on (v1.5-g) }
 // POST /api/ai/agents — add an agent, switched off (admin, rate limited, audited 'ai.agent_created').
 //   { name, instructions, role?, tone?, channels?, hours?, handoff_rules?, answer_voice_notes? (ignored while
 //   AI_VOICE_REPLIES_ENABLED is off), rich_replies? (ignored while AI_RICH_REPLIES_ENABLED is off),
-//   selling? (ignored while AI_SELLING_ENABLED is off), enabled? }
+//   selling? (ignored while AI_SELLING_ENABLED is off), order_max_minor? (positive minor units, null = off) and
+//   sales_followup_text? (1 to 300 characters, empty or null = none), both ignored while AI_ORDER_TAKING_ENABLED is off, enabled? }
 //   201 { agent }; 400 invalid; 409 name taken or 20 agents already.
-// Session and CSRF for mutations are enforced by the proxy.
+// Session, current membership and role (requireRole), and CSRF/origin for mutations (the proxy) are enforced.
 
 import { NextResponse } from 'next/server'
 import { requireRole } from '@/lib/auth/account'
@@ -22,7 +24,7 @@ import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit
 import { createAgent, listAgents, parseAgentInput } from '@/lib/ai/agents'
 import { agentErrorResponse, NO_STORE } from '@/lib/ai/agents-http'
 import { aiFallbackMessageEnabled } from '@/lib/ai/fallback-flag'
-import { aiRichRepliesEnabled, aiSellingEnabled } from '@/lib/ai/rich-replies-flag'
+import { aiOrderTakingEnabled, aiRichRepliesEnabled, aiSellingEnabled } from '@/lib/ai/rich-replies-flag'
 import { transcriptsAvailable } from '@/lib/ai/transcribe/repo'
 import { voiceRepliesEnabled } from '@/lib/ai/voice-flag'
 import { withTenant } from '@/lib/db/tenant'
@@ -36,6 +38,8 @@ export async function GET() {
       ...(voiceRepliesEnabled() ? { voice_notes: await withTenant(tenant, (tx) => transcriptsAvailable(tx, tenant.accountId)) ? 'ready' : 'transcripts_off' } : {}),
       ...(aiRichRepliesEnabled() ? { rich_replies_available: true } : {}),
       ...(aiSellingEnabled() ? { selling_available: true } : {}),
+      ...(aiOrderTakingEnabled() ? { order_taking_available: true, store_currency: await withTenant(tenant, async (tx) =>
+        (await tx.$queryRaw<{ currency: string | null }[]>`SELECT currency FROM commerce_settings WHERE account_id=${tenant.accountId}::uuid`)[0]?.currency ?? null) } : {}),
     }, { headers: NO_STORE })
   } catch (error) {
     return agentErrorResponse(error)

@@ -28,7 +28,7 @@ import { WhereAiAnswers } from '@/components/ai/channels/where-ai-answers';
 import type { AiChannelsView } from '@/lib/ai/agent-accounts-view';
 import { optionsError } from '@/lib/ai/handoff-options';
 import {
-  AGENT_CHANNELS, AGENT_ROLES, AGENT_TONES, QUICK_REPLY_TITLE_MAX, draftFromSentence, formFrom, formToBody,
+  AGENT_CHANNELS, AGENT_ROLES, AGENT_TONES, FOLLOWUP_MAX, QUICK_REPLY_TITLE_MAX, draftFromSentence, formFrom, formToBody,
   type AgentForm, type AgentFormErrors, type AgentView, type HoursMode, type VoiceNotes,
 } from './agent-view';
 import { AgentAssets } from './agent-assets';
@@ -37,7 +37,7 @@ const trigger = 'min-h-11 w-full sm:min-h-9';
 const HOURS_MODES: HoursMode[] = ['always', 'during', 'outside'];
 const MODE_LABEL = { always: 'editor.modeAlways', during: 'editor.modeDuring', outside: 'editor.modeOutside' } as const;
 
-export function AgentDialog({ open, agent, takenNames, fallbackAvailable = false, voiceNotes = null, richRepliesAvailable = false, sellingAvailable = false, onOpenChange, onSaved, onChannelsChange, onOpenSetup }: {
+export function AgentDialog({ open, agent, takenNames, fallbackAvailable = false, voiceNotes = null, richRepliesAvailable = false, sellingAvailable = false, orderTaking = null, onOpenChange, onSaved, onChannelsChange, onOpenSetup }: {
   open: boolean;
   /** null: a new agent. */
   agent: AgentView | null;
@@ -50,6 +50,8 @@ export function AgentDialog({ open, agent, takenNames, fallbackAvailable = false
   richRepliesAvailable?: boolean;
   /** Show "Let the AI show products and send a cart link" (GET /api/ai/agents `selling_available`). */
   sellingAvailable?: boolean;
+  /** Show "Payment links up to" and "Follow-up message" (GET /api/ai/agents `order_taking_available`, v1.5-g), with `store_currency`. */
+  orderTaking?: { currency: string | null } | null;
   onOpenChange: (open: boolean) => void;
   onSaved: (agent: AgentView, created: boolean) => void;
   /** Hears "Where this agent answers" changes (the cards' counts). */
@@ -57,14 +59,14 @@ export function AgentDialog({ open, agent, takenNames, fallbackAvailable = false
   onOpenSetup?: () => void;
 }) {
   const t = useTranslations('AiStudio');
-  const [form, setForm] = useState<AgentForm>(() => formFrom(agent));
+  const [form, setForm] = useState<AgentForm>(() => formFrom(agent, orderTaking?.currency));
   const [errors, setErrors] = useState<AgentFormErrors>({});
   const [busy, setBusy] = useState(false);
   const set = <K extends keyof AgentForm>(key: K, value: AgentForm[K]) => setForm((f) => ({ ...f, [key]: value }));
 
   const save = async () => {
     // An existing agent's channels follow "Where this agent answers", never this form.
-    const built = formToBody(form, { isDefault: agent?.is_default === true, takenNames: takenNames.filter((n) => n !== agent?.name), channels: !agent, fallback: fallbackAvailable, voice: voiceNotes !== null, richReplies: richRepliesAvailable, selling: sellingAvailable });
+    const built = formToBody(form, { isDefault: agent?.is_default === true, takenNames: takenNames.filter((n) => n !== agent?.name), channels: !agent, fallback: fallbackAvailable, voice: voiceNotes !== null, richReplies: richRepliesAvailable, selling: sellingAvailable, ...(orderTaking ? { orderTaking } : {}) });
     if (!built.ok) { setErrors(built.errors); return; }
     setErrors({});
     setBusy(true);
@@ -253,6 +255,23 @@ export function AgentDialog({ open, agent, takenNames, fallbackAvailable = false
                   </span>
                   <Switch checked={form.selling} aria-labelledby="agent-selling-label" onCheckedChange={(v: boolean) => set('selling', v)} />
                 </div>
+              )}
+              {sellingAvailable && orderTaking && form.richReplies && form.selling && (
+                <>
+                  <div className="space-y-1">
+                    <Label htmlFor="agent-order-max">{t('editor.orderTaking.maxLabel')}{orderTaking.currency ? ` (${orderTaking.currency})` : ''}</Label>
+                    <Input id="agent-order-max" inputMode="decimal" className="max-w-[12rem]" value={form.orderMax} maxLength={20}
+                      aria-invalid={errors.orderMax ? true : undefined} onChange={(e) => set('orderMax', e.target.value)} />
+                    <p className="text-xs text-muted-foreground">{t('editor.orderTaking.maxHint')}</p>
+                    {err('orderMax', t('editor.orderTaking.maxError'))}
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="agent-followup">{t('editor.orderTaking.followupLabel')}</Label>
+                    <Textarea id="agent-followup" rows={3} maxLength={FOLLOWUP_MAX} value={form.salesFollowupText}
+                      aria-invalid={errors.followup ? true : undefined} onChange={(e) => set('salesFollowupText', e.target.value)} />
+                    <p className="text-xs text-muted-foreground">{t('editor.orderTaking.followupHint')}</p>
+                  </div>
+                </>
               )}
               {form.richReplies && (agent && !agent.synthetic ? <AgentAssets agentId={agent.id} />
                 : <p className="text-xs text-muted-foreground">{t('editor.richReplies.saveFirst')}</p>)}

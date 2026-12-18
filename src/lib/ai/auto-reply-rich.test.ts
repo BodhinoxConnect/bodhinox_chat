@@ -69,7 +69,7 @@ vi.mock('./admin-client', () => ({
       }
       return chain
     },
-    rpc: () => Promise.resolve({ data: true, error: null }),
+    rpc: () => Promise.resolve({ data: sell.claimed, error: null }),
   }),
 }))
 
@@ -85,8 +85,8 @@ vi.mock('./customer-context', async (original) => ({
   ...(await original<typeof import('./customer-context')>()), loadCustomerContext: ctx.plain, loadCustomerContextForReply: ctx.photos, productPhotoLive: ctx.live,
 }))
 
-const sell = vi.hoisted(() => ({ plan: vi.fn() }))
-vi.mock('./reply-commerce', async (original) => ({ ...(await original<typeof import('./reply-commerce')>()), planCommerceReply: sell.plan }))
+const sell = vi.hoisted(() => ({ plan: vi.fn(), close: vi.fn(async () => {}), claimed: true }))
+vi.mock('./reply-commerce', async (original) => ({ ...(await original<typeof import('./reply-commerce')>()), planCommerceReply: sell.plan, closeAiOrderOfPlan: sell.close }))
 
 import { dispatchInboundToAiReply } from './auto-reply'
 
@@ -305,5 +305,63 @@ describe('selling from the catalogue (v1.5-f)', () => {
     expect(prompt()).not.toMatch(/cart|"products"/)
     expect(sell.plan).not.toHaveBeenCalled()
     expect(rich.send.mock.calls[0][0]).toMatchObject({ text: 'Here it is.', plan: null })
+  })
+})
+
+describe('auto-reply taking the order (v1.5-g)', () => {
+  const tee = { id: 'S1', productId: REF, variantId: REF, name: 'Blue Tee (M)', sku: 'TEE-M', retailerId: null, productUrl: 'https://app.test/s/shop/p/1' }
+  const PAY = { type: 'payment_link', items: [{ id: 'S1', qty: 2 }] }
+  beforeEach(() => {
+    vi.stubEnv('AI_SELLING_ENABLED', 'true')
+    vi.stubEnv('AI_ORDER_TAKING_ENABLED', 'true')
+    h.pickAgent.mockResolvedValue(agent({ selling: true, order_max_minor: 500_000, sales_followup_text: null }))
+    ctx.photos.mockResolvedValue({ block: '- S1 Blue Tee (M): 499', photos: [], items: [tee] })
+    h.generateReply.mockResolvedValue({ text: 'Your order is ready.', handoff: false, usage: null, action: PAY })
+  })
+
+  it('teaches payment_link only for an agent with a limit', async () => {
+    sell.plan.mockResolvedValue(null)
+    await dispatchInboundToAiReply(ARGS)
+    expect(prompt()).toContain('"type":"payment_link"')
+    expect(sell.plan.mock.calls[0][1].context.orderTaking).toEqual({ maxMinor: 500_000, followupText: null, agentId: REF })
+    vi.clearAllMocks()
+    h.pickAgent.mockResolvedValue(agent({ selling: true, order_max_minor: null }))
+    h.generateReply.mockResolvedValue({ text: 'Your order is ready.', handoff: false, usage: null, action: PAY })
+    await dispatchInboundToAiReply(ARGS)
+    expect(prompt()).not.toContain('payment_link')
+  })
+
+  it('a payment link reply that lost its slot is never sent and its order is closed at once', async () => {
+    const planned = { kind: 'link', text: 'Pay\nhttps://rzp.io/l/x', fallbackText: 'Pay', options: [], asset: null, visible: 'Pay\n[Payment link]', aiOrderId: 'o1' }
+    sell.plan.mockResolvedValue(planned)
+    sell.claimed = false
+    try {
+      await dispatchInboundToAiReply(ARGS)
+    } finally {
+      sell.claimed = true
+    }
+    expect(rich.send).not.toHaveBeenCalled()
+    expect(sell.close).toHaveBeenCalledWith(expect.any(String), planned)
+    expect(recorded()).toEqual([expect.objectContaining({ outcome: 'skipped', reason: 'slot_lost' })])
+  })
+
+  it('an unclear payment link: hands over, records payment_unclear and sends nothing', async () => {
+    sell.plan.mockResolvedValue({ kind: 'handoff', reason: 'payment_unclear', text: '', options: [], asset: null, visible: '' })
+    await dispatchInboundToAiReply(ARGS)
+    expect(rich.send).not.toHaveBeenCalled()
+    expect(h.engineSendText).not.toHaveBeenCalled()
+    expect(recorded()).toEqual([expect.objectContaining({ outcome: 'handed_off', reason: 'payment_unclear' })])
+  })
+
+  it('with the switch off: no payment_link in the prompt, the block is dropped and the plain text goes, nothing is made', async () => {
+    vi.stubEnv('AI_ORDER_TAKING_ENABLED', '')
+    const actual = await vi.importActual<typeof import('./reply-commerce')>('./reply-commerce')
+    sell.plan.mockImplementation((...args: Parameters<typeof actual.planCommerceReply>) => actual.planCommerceReply(...args))
+    await dispatchInboundToAiReply(ARGS)
+    expect(prompt()).not.toContain('payment_link')
+    expect(sell.plan.mock.calls[0][1].context.orderTaking).toBeUndefined()
+    expect(rich.send).toHaveBeenCalledTimes(1)
+    expect(rich.send.mock.calls[0][0]).toMatchObject({ text: 'Your order is ready.', plan: null })
+    expect(recorded()).toEqual([expect.objectContaining({ outcome: 'replied' })])
   })
 })

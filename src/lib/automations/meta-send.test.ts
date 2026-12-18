@@ -63,7 +63,7 @@ vi.mock('./admin-client', () => ({
   }),
 }));
 
-import { engineSendTemplate } from './meta-send';
+import { engineSendTemplate, engineSendText } from './meta-send';
 import { TemplateSendRefusedError } from '@/lib/whatsapp/template-send-params';
 
 type FetchResult = { ok: boolean; json: () => Promise<unknown> };
@@ -267,5 +267,25 @@ describe('engineSendTemplate as an AI reply (v1.5-d)', () => {
     expect(fetchMock).not.toHaveBeenCalled();
     await engineSendTemplate(args);
     expect(state.insertedMessage).not.toHaveProperty('ai_generated');
+  });
+});
+
+describe('engineSendText with a last check (v1.5-g)', () => {
+  const args = { accountId: 'acct-1', userId: 'u-1', conversationId: 'cv-1', contactId: 'ct-1', text: 'Still want it?' };
+  it('runs the check right before the provider call', async () => {
+    const order: string[] = [];
+    await engineSendText({ ...args, beforeSend: async () => { order.push(`check:${fetchMock.mock.calls.length}`); } });
+    expect(order).toEqual(['check:0']);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+  it('sends nothing and stores nothing when the check refuses', async () => {
+    await expect(engineSendText({ ...args, beforeSend: async () => { throw new Error('Stood down'); } })).rejects.toThrow('Stood down');
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(state.insertedMessage).toBeNull();
+  });
+  it('sends as before without a check', async () => {
+    await engineSendText(args);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(state.insertedMessage).toMatchObject({ content_text: 'Still want it?' });
   });
 });

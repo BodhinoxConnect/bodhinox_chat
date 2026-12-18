@@ -1,6 +1,7 @@
 // crm_sync_log: what was sent to a CRM and how it ended (v2.1-d). Ids and codes only.
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { NeedsReviewError, resolveNeedsReview } from '@/lib/needs-review/review';
+import { callingEnabled } from '@/lib/whatsapp/calling/flag';
 import { crmChatLogEnabled } from './config';
 import { crmConnectionRow, CrmRequestError, crmWorkerTx, type CrmActor } from './connection';
 import type { CrmLogCode, CrmLogPage, CrmLogStatus, CrmProvider, CrmSyncKind } from './providers';
@@ -109,6 +110,8 @@ export async function retryCrmLog(actor: CrmActor, provider: CrmProvider, id: st
     if (!crmAvailable(provider)) throw new CrmRequestError('not_enabled');
     // v2.1-i: with the switch off the job would do nothing and leave the row working.
     if ((found.kind === 'chat_log' || found.kind === 'ai_summary') && !crmChatLogEnabled()) throw new CrmRequestError('not_enabled');
+    // v2.1-j: the same for a call while WhatsApp calling is off.
+    if (found.kind === 'call_log' && !callingEnabled()) throw new CrmRequestError('not_enabled');
     if (connection.status !== 'active') throw new CrmRequestError('reconnect_needed');
     if (!canRetry(found)) throw new CrmRequestError('not_retryable');
     return found;

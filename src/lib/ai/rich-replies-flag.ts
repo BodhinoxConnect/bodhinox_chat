@@ -19,3 +19,12 @@ export function aiMediaRepliesEnabled(env: Record<string, string | undefined> = 
 export function aiSellingEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return aiRichRepliesEnabled(env) && env.AI_SELLING_ENABLED === 'true'
 }
+
+// v1.5-g: the AI takes the order: a draft order priced from the database and a Razorpay payment link, for an agent whose
+// owner set a cart limit (ai_agents.order_max_minor). AI_ORDER_TAKING_ENABLED=true on web and worker, and only together
+// with AI_SELLING_ENABLED (so AI_RICH_REPLIES_ENABLED too). Off, the prompt never offers a payment link, a payment_link
+// block is stripped and the plain text goes, no order, link, follow-up or branch line is made, the agent's limit and
+// follow-up text are hidden and not saved, and an already queued follow-up job skips.
+export function aiOrderTakingEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return aiSellingEnabled(env) && env.AI_ORDER_TAKING_ENABLED === 'true'
+}

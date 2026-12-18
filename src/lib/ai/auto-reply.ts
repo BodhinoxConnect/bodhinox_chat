@@ -51,6 +51,7 @@ import { isTypedStoryReply } from '@/lib/instagram/ai-readable'
 import { isWebchat, WEBCHAT_UNSUPPORTED } from '@/lib/webchat/channel-guard'
 import { assetText, choseFile, choseTemplate, loadRichContext, planReply, richPromptSection, type RichPlan } from './agent-assets'
 import { FileNotSentError, sendWhatsAppReply, TemplateConsentError } from './reply-send'
+import { closeAiOrderOfPlan } from './reply-commerce'
 
 /** The delayed retry of an inbound the account-wide AI rate limit deferred. */
 export const AI_AUTO_REPLY_RETRY_JOB = 'ai.auto_reply_retry'
@@ -660,6 +661,8 @@ export async function dispatchInboundToAiReply(
           reply: { conversationId, contactId, inboundMessageId },
         }, getWorkerPrisma())
       }
+      // v1.5-g: the payment link of the order this reply took has an unclear outcome: nothing is sent, a person takes over.
+      if (plan?.kind === 'handoff') { await handOff(undefined, { unknown: true }); await record('handed_off', 'payment_unclear'); return }
       // The model wrote only the block for a file or photo that cannot go now: its name alone would mean nothing to the customer.
       if (!plan && !rawText && choseFile(action, rich)) { await handOff('guard_blocked'); await record('handed_off', 'guard_blocked'); return }
     }
@@ -696,13 +699,15 @@ export async function dispatchInboundToAiReply(
       // service role, or the migration not applied. Log it loudly: a
       // silent return makes "auto-reply never fires" undiagnosable.
       console.error('[ai auto-reply] claim_ai_reply_slot failed', { code: (claimErr as { code?: string }).code ?? null })
+      await closeAiOrderOfPlan(accountId, plan)
       await unavailable()
       await record('skipped', 'claim_failed')
       return
     }
-    if (claimed !== true) { await unavailable(); await record('skipped', 'slot_lost'); return }
+    // v1.5-g: the reply certainly does not go, so the order a payment link plan took is closed (closeAiOrderOfPlan).
+    if (claimed !== true) { await closeAiOrderOfPlan(accountId, plan); await unavailable(); await record('skipped', 'slot_lost'); return }
 
-    if (!await eligible()) { await record('skipped', await staleReason()); return }
+    if (!await eligible()) { await closeAiOrderOfPlan(accountId, plan); await record('skipped', await staleReason()); return }
     // The sender repeats this after credentials/recipient lookup and on retries.
     const beforeSend = async () => {
       if (!await eligible()) {

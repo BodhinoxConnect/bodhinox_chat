@@ -69,6 +69,8 @@ interface SendTextArgs {
   serviceMessage?: true
   /** A message about an order: it still goes to a chat in Spam, and waits only for an agent's pause. Never for marketing. */
   orderNotice?: true
+  /** The caller's last check, directly before the provider call (v1.5-g, the AI sales follow-up). */
+  beforeSend?: () => Promise<void>
 }
 
 interface SendTemplateArgs {
@@ -271,6 +273,8 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
         messageParams,
       }, { accountId: input.accountId, category: templateRow?.category })
     }
+    // Same last check for text, once per phone-variant attempt (v1.5-g sales follow-up stand-down).
+    await input.beforeSend?.()
     return sendTextMessage({
       phoneNumberId: config.phone_number_id,
       accessToken,
