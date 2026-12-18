@@ -6206,3 +6206,38 @@ model web_form_drafts {
   @@unique([account_id, id])
   @@index([account_id, form_id, created_at], map: "web_form_drafts_form_created_idx")
 }
+
+/// v2.4-e2: the link page's post grid choices and the web form it shows (LINK_PAGE_V2_ENABLED). Checks, foreign keys
+/// (instagram_accounts, web_forms; SET NULL), forced RLS and column grants live in 20270304200000_link_page_analytics.
+model shop_link_page_grid_settings {
+  account_id String @id @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  enabled Boolean @default(false)
+  instagram_account_id String? @db.Uuid
+  web_form_id String? @db.Uuid
+  refreshed_at DateTime? @db.Timestamptz(6)
+  /// instagram_disconnected | instagram_token_invalid
+  error_code String?
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+}
+
+/// v2.4-e2: up to 12 cached Instagram posts of the link page. Written by the worker; admins change target_key only.
+model shop_link_page_grid {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  media_id String
+  position Int @db.SmallInt
+  preview_url String
+  permalink String
+  taken_at DateTime? @db.Timestamptz(6)
+  target_key String?
+  @@id([account_id, media_id])
+}
+
+/// v2.4-e2: link page clicks per UTC day and target key (counts only, no visitor data). Written by the worker role only.
+model shop_link_page_clicks {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  day DateTime @db.Date
+  target_key String
+  clicks Int
+  @@id([account_id, day, target_key])
+}

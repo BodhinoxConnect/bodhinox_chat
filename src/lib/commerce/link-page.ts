@@ -12,6 +12,7 @@
 import { assertFeature, getEntitlements } from '@/lib/billing/entitlements';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { linkPageV2Enabled } from './link-page-config';
+import type { PublicLinkPageExtras } from './link-page-grid';
 import { shopBaseUrlTx } from './shop-base-url';
 import { LINK_PAGE_LIMITS, readStoredLinks, type LinkPageInput, type PageLink } from './link-page-rules';
 import { loadPublicShopTx, withPublicShop, type PublicProduct, type PublicShop } from './public-shop';
@@ -87,10 +88,13 @@ export async function saveLinkPage(ctx: TenantContext & { userId: string }, inpu
   return getLinkPage(ctx);
 }
 
-export interface PublicLinkPage { shop: PublicShop; bio: string | null; links: PageLink[]; products: PublicProduct[] }
+export interface PublicLinkPage { shop: PublicShop; bio: string | null; links: PageLink[]; products: PublicProduct[]; extras?: PublicLinkPageExtras }
 
-/** What a visitor sees; null when the shop is not open to them or the page is off. */
-export function loadPublicLinkPage(handle: string): Promise<PublicLinkPage | null> {
+/**
+ * What a visitor sees; null when the shop is not open to them or the page is off. v2.4-e2: `extras` (the page passes
+ * loadPublicExtrasTx only while LINK_PAGE_V2_ENABLED is on) adds the grid and the web form block in the same transaction.
+ */
+export function loadPublicLinkPage(handle: string, extras?: (tx: TenantTransaction, accountId: string) => Promise<PublicLinkPageExtras>): Promise<PublicLinkPage | null> {
   return withPublicShop(handle, async (tx, accountId) => {
     const [row] = await tx.$queryRaw<Row[]>`SELECT enabled, bio, links, featured_product_ids FROM shop_link_page WHERE account_id=${accountId}::uuid`;
     if (!row?.enabled) return null;
@@ -101,6 +105,15 @@ export function loadPublicLinkPage(handle: string): Promise<PublicLinkPage | nul
     const found = wanted.length ? await loadProductsWith(tx, accountId, { productIds: wanted, limit: LINK_PAGE_LIMITS.featured }, (image) => shopImageUrl(handle, image.id)) : [];
     // The admin's order; a product that is no longer on sale is left out.
     const products = wanted.flatMap((id) => found.filter((p) => p.id === id));
-    return { shop, bio: row.bio, links: readStoredLinks(row.links, maxLinksFor(plus)), products };
+    const page: PublicLinkPage = { shop, bio: row.bio, links: readStoredLinks(row.links, maxLinksFor(plus)), products };
+    return extras ? { ...page, extras: await extras(tx, accountId) } : page;
   }).then((page) => page ?? null);
+}
+
+/** v2.4-e2: the page as stored, links capped as the public page shows them; null when there is no row. */
+export async function readLinkPageTx(tx: TenantTransaction, accountId: string): Promise<{ enabled: boolean; links: PageLink[]; featuredProductIds: string[] } | null> {
+  const [row] = await tx.$queryRaw<Row[]>`SELECT enabled, bio, links, featured_product_ids FROM shop_link_page WHERE account_id=${accountId}::uuid`;
+  if (!row) return null;
+  const plus = await linkPagePlusTx(tx, accountId);
+  return { enabled: row.enabled, links: readStoredLinks(row.links, maxLinksFor(plus)), featuredProductIds: ids(row.featured_product_ids) };
 }

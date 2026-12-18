@@ -13538,6 +13538,44 @@
             "templateHasCode": "Esta plantilla usa variables que saldrían vacías. Sin código solo puede usar '{{'1'}}' y '{{'2'}}'; con código, hasta '{{'4'}}'.",
             "needsShop": "Un enlace a la tienda o un código de descuento necesita que tu tienda Bodhinox esté publicada y con el pago activado."
           }
+        },
+        "linkPageGrid": {
+          "title": "Página de enlaces: publicaciones de Instagram y formulario",
+          "description": "Muestra tus 12 publicaciones más recientes de Instagram bajo los enlaces y uno de tus formularios web al final. Las publicaciones se actualizan cada 6 horas; si no se pueden actualizar durante 3 días, se ocultan.",
+          "enabled": "Mostrar publicaciones de Instagram en la página de enlaces",
+          "account": "Cuenta de Instagram",
+          "accountNone": "Ninguna cuenta",
+          "noAccounts": "Primero conecta una cuenta de Instagram.",
+          "tiles": "Qué abre cada publicación",
+          "tileAlt": "Publicación {n}",
+          "target": "La publicación {n} abre",
+          "targetNone": "La publicación en Instagram",
+          "targetLink": "Enlace: {label}",
+          "targetProduct": "Producto: {name}",
+          "form": "Formulario web en la página de enlaces",
+          "formNone": "Ningún formulario",
+          "formHint": "Los visitantes lo rellenan sin iniciar sesión. Sus respuestas nunca crean ni cambian un contacto.",
+          "save": "Guardar",
+          "saved": "Publicaciones de la página de enlaces guardadas",
+          "staleNotice": "Estas publicaciones no se han podido actualizar durante más de 3 días, así que la página las oculta por ahora.",
+          "errors": {
+            "instagram_disconnected": "La cuenta de Instagram está desconectada. Vuelve a conectarla para actualizar las publicaciones.",
+            "instagram_token_invalid": "Instagram ya no acepta el inicio de sesión de esta cuenta. Vuelve a conectarla para actualizar las publicaciones."
+          }
+        },
+        "linkPageStats": {
+          "title": "Clics en la página de enlaces",
+          "description": "Clics en tus enlaces, productos, publicaciones y el botón Visitar tienda. Los días están en UTC. Solo se guardan recuentos, nada sobre los visitantes.",
+          "range": "Periodo",
+          "rangeDays": "Últimos {days} días",
+          "totalClicks": "{count, plural, one {# clic} other {# clics}}",
+          "byTarget": "Clicado",
+          "byDay": "Día",
+          "clicks": "Clics",
+          "shopLabel": "Visitar tienda",
+          "postLabel": "Publicación de Instagram",
+          "removed": "Enlace o producto eliminado",
+          "empty": "Aún no hay clics en este periodo."
         }
       },
       "states": "Estados",
@@ -24147,7 +24185,11 @@
     "linkPage": {
       "title": "Enlaces",
       "visitShop": "Visitar la tienda",
-      "featured": "Destacados"
+      "featured": "Destacados",
+      "gridHeading": "En Instagram",
+      "postAlt": "Publicación de Instagram {n}",
+      "formHeading": "Formulario",
+      "formOpen": "Abrir el formulario"
     },
     "unsubscribe": {
       "title": "Darse de baja de los correos",

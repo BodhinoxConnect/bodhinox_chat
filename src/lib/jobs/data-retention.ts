@@ -74,6 +74,8 @@ export const DATA_RETENTION = {
   statusDeliveryDays: 90,
   automationHealthRunDays: 90,
   crmSyncLogDays: 90,
+  /** v2.4-e2: link page click day counts. */
+  linkPageClickDays: 400,
   batchSize: 5000,
   maxBatches: 20,
   // The API request log grows with the callers' traffic: its sweep must always catch up, so this is only a safety stop.
@@ -91,6 +93,7 @@ export const SCHEDULE_JOB_TYPES = [
   'tasks.reminders_due',
   'deals.closing_reminders',
   'commerce.winback_scan',
+  'commerce.link_page_grid',
 ];
 
 const SCHEDULE_INTERVAL_MS = 60 * 60_000;
@@ -129,7 +132,7 @@ export interface RetentionResult {
   authSessions: number; rateLimits: number; webchatOrphans: number; callRecordings: number; revokedMedia: number;
   incomingHookReceipts: number; instagramCommentActions: number;
   apiRequestLogs: number; webhookFailedPayloads: number; auditIps: number; chatLinkClicks: number;
-  productViews: number; contactNudges: number; automationHealthRuns: number; webFormDrafts: number;
+  productViews: number; contactNudges: number; automationHealthRuns: number; webFormDrafts: number; linkPageClicks: number;
 }
 
 /** A clean-up step that failed: its name and the PostgreSQL error code only (never row content). */
@@ -186,6 +189,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   let automationHealthRuns = 0;
   let crmSyncLog = 0;
   let webFormDrafts = 0;
+  let linkPageClicks = 0;
   // Only the auth role reads identities. Older deletions need no look-up: every address from then is past its 180 days.
   let deletedUsers: string[] = [];
   await step('deleted_users', failed, async () => {
@@ -259,6 +263,9 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
         AND created_at < now() - make_interval(days => ${DATA_RETENTION.crmSyncLogDays}::int) LIMIT ${batchSize})`, db)));
     webFormDrafts += await step('web_form_drafts', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM web_form_drafts WHERE id IN (
       SELECT id FROM web_form_drafts WHERE account_id=${accountId}::uuid AND status='open' AND expires_at < now() LIMIT ${batchSize})`, db)));
+    linkPageClicks += await step('shop_link_page_clicks', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM shop_link_page_clicks
+      WHERE (account_id, day, target_key) IN (SELECT account_id, day, target_key FROM shop_link_page_clicks WHERE account_id=${accountId}::uuid
+        AND day < (now() AT TIME ZONE 'UTC')::date - ${DATA_RETENTION.linkPageClickDays}::int LIMIT ${batchSize})`, db)));
   }
   const supportReceipts = await step('support_receipts', failed, () => inBatches(() => db.$executeRaw`DELETE FROM support_link_receipts
     WHERE event_id IN (SELECT event_id FROM support_link_receipts
@@ -284,7 +291,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     SELECT id FROM auth_mfa_challenges WHERE expires_at < now() - interval '1 day' LIMIT ${batchSize})`));
   const result = { doneJobs, scheduleJobs, failedJobs, webhookReceipts, outboxEvents, outboundIntents, domainEvents,
     supportFiles, supportDrafts, supportReceipts, authSessions, rateLimits, webchatOrphans, callRecordings, revokedMedia, incomingHookReceipts, instagramCommentActions,
-    apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks, productViews, contactNudges, automationHealthRuns, crmSyncLog, webFormDrafts, knownDevices, mfaChallenges, statusSubscribers, statusDeliveries };
+    apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks, productViews, contactNudges, automationHealthRuns, crmSyncLog, webFormDrafts, linkPageClicks, knownDevices, mfaChallenges, statusSubscribers, statusDeliveries };
   console.info('[data-retention] sweep', JSON.stringify(result));
   if (failed.length) throw new RetentionStepsFailedError([...new Set(failed)]);
   return result;
