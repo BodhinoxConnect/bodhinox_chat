@@ -12,7 +12,7 @@ const ANY: IgCommentTriggerConfig = { post_scope: 'any' };
 let seq = 100;
 const comment = (over: Partial<CatchupComment> = {}): CatchupComment => {
   seq++;
-  return { id: String(seq), mediaId: '900', text: 'price please', timestamp: ago(60 * MIN), fromId: String(5000 + seq), username: `user${seq}`, ...over };
+  return { id: String(seq), mediaId: '900', text: 'price please', timestamp: ago(60 * MIN), fromId: String(5000 + seq), username: `user${seq}`, hidden: false, ...over };
 };
 const select = (comments: CatchupComment[], over: Partial<SelectInput> = {}) => selectCatchupComments({
   comments, triggers: [ANY], instagramAccountId: IG, accountIgId: '1', accountUsername: 'shop', recorded: new Set(), earlierPersons: new Set(), now: NOW, ...over,
@@ -37,6 +37,14 @@ describe('selectCatchupComments', () => {
     const { selected, skipped } = select([recorded, byId, byName, anonymous, ok], { recorded: new Set([recorded.id]) });
     expect(selected.map((c) => c.id)).toEqual([ok.id]);
     expect(skipped).toMatchObject({ handled: 1, own: 2, notMatching: 1 });
+  });
+
+  it('skips a comment hidden on Instagram (by the business or Meta\'s filter)', () => {
+    const hidden = comment({ hidden: true });
+    const ok = comment();
+    const { selected, skipped } = select([hidden, ok]);
+    expect(selected.map((c) => c.id)).toEqual([ok.id]);
+    expect(skipped.notMatching).toBe(1);
   });
 
   it('applies include and exclude keywords and the post scope', () => {

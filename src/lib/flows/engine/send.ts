@@ -300,7 +300,8 @@ async function postBackupReply(db: AdminClient, run: FlowRunRow, node: FlowNodeR
     // The outcome of the stage that threw.
   }
   if (outcome === "posted") await logEvent(db, run.id, "message_sent", node.node_key, { node_type: "ig_backup_reply" });
-  else await logEvent(db, run.id, outcome.startsWith("capped_") ? "limit_reached" : "error", node.node_key, { reason: `backup_reply_${outcome}` });
+  // v2.4-a: a DM-only catch-up comment: the admin's choice, not a limit, so nothing is logged.
+  else if (outcome !== "capped_catchup") await logEvent(db, run.id, outcome.startsWith("capped_") ? "limit_reached" : "error", node.node_key, { reason: `backup_reply_${outcome}` });
 }
 
 /** igp-d: a person's own reply to this comment is waiting, posted or may have been posted, so the backup would be a second one. */

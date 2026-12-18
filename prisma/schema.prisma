@@ -3372,8 +3372,10 @@ model instagram_comment_events {
   public_reply_at DateTime? @db.Timestamptz(6)
   /// 20270218500500 (igp-b): the slot a comment DM held back by the owner's hourly limit has reserved.
   private_reply_wait_until DateTime? @db.Timestamptz(6)
-  /// 20270304100000 (v2.4-a): the catch-up run that recorded this comment; null for live comments (FK owned by the SQL).
+  /// 20270304100000 (v2.4-a): the catch-up run that recorded or took this comment; null for live comments (FK owned by the SQL).
   catchup_run_id String? @db.Uuid
+  /// 20270304100000 (v2.4-a): the comment's Meta time, set by a catch-up run; the 7-day window counts from it.
+  commented_at DateTime? @db.Timestamptz(6)
   // instagram_comment_events_catchup_idx (partial, 20270304100020),
   // instagram_comment_events_dm_idx (partial), instagram_comment_events_rate_idx (partial), _public_reply_hour_idx (partial), _public_reply_post_idx (partial), _dm_wait_idx (partial), _first_idx, _run_idx (partial) and _received_idx are owned by the SQL.
   @@unique([account_id, id])

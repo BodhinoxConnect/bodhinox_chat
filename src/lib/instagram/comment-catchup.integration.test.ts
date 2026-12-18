@@ -1,7 +1,9 @@
 // v2.4-a on a real PostgreSQL: "Run on recent comments". Meta is a stubbed fetch; everything else is real. Proves that
 // the preview freezes the comment ids and the job sends exactly those through the live comment path (one event and
-// one igpr job per comment, the comment's own time as received_at), DM only unless the public reply was ticked;
-// that two runs, or a run and the webhook, answer a comment once; the durability edges (abandoned runs, expired
+// one igpr job per comment, the comment's own time as commented_at, received_at the insertion time), DM only unless
+// the public reply was ticked; that a comment the webhook stored while nothing took it is caught up exactly once; that
+// two runs, or a run and the webhook, answer a comment once; that hidden comments and other accounts' posts are left
+// alone; that catch-up DMs never jump the owner's DM queue; the durability edges (abandoned runs, expired
 // previews, a changed flow, Meta throttling, the 7-day expiry, the switch off); tenancy, RLS, grants and the guard
 // trigger; and the retention sweep.
 import { randomUUID } from 'node:crypto';
@@ -15,7 +17,7 @@ import { runDataRetentionSweep } from '@/lib/jobs/data-retention';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { asWorker } from './connection';
 import { handleCommentCatchupJob, listCatchupRuns, previewCatchup, startCatchup } from './comment-catchup';
-import { handlePrivateReplyJob, PRIVATE_REPLY_WINDOW_MS } from './private-reply';
+import { handlePrivateReplyJob, PRIVATE_REPLY_WINDOW_MS, respreadWaitingReplies } from './private-reply';
 import { processInstagramWebhookJob, recordCatchupComment } from './process-webhook';
 import { persistInstagramWebhook } from './webhook';
 
@@ -48,8 +50,10 @@ const next = (prefix: string) => `${prefix}${seed}${String(++n).padStart(4, '0')
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
 
 /** A post's comments as Graph lists them, keyed by media id; every call is recorded. */
-interface GraphComment { id: string; text: string; timestamp: string; from: { id: string; username: string } | null; username?: string }
+interface GraphComment { id: string; text: string; timestamp: string; from: { id: string; username: string } | null; username?: string; hidden?: boolean }
 let posts = new Map<string, GraphComment[]>();
+/** Who published a post (default: account A's first Instagram account); '999' is another account the token can read. */
+let owners = new Map<string, string>();
 let throttle = false;
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const fetchMock = vi.fn(async (input: string | URL, init?: RequestInit) => {
@@ -57,8 +61,10 @@ const fetchMock = vi.fn(async (input: string | URL, init?: RequestInit) => {
   const media = /\/(\d+)\/comments\?/.exec(url)?.[1];
   if (media) {
     if (throttle) return json(400, { error: { message: 'too many calls', code: 4 } });
-    return json(200, { data: (posts.get(media) ?? []).map((c) => ({ ...c, username: c.username ?? c.from?.username, hidden: false, like_count: 0 })) });
+    return json(200, { data: (posts.get(media) ?? []).map((c) => ({ ...c, username: c.username ?? c.from?.username, hidden: c.hidden ?? false, like_count: 0 })) });
   }
+  const owned = /\/(\d+)\?.*fields=id(?:%2C|,)owner/.exec(url)?.[1];
+  if (owned) return json(200, { id: owned, owner: { id: owners.get(owned) ?? igUserA }, username: 'shop' });
   if (url.includes('/replies')) return json(200, { id: next('179') });
   if (url.includes('/messages')) {
     const to = (JSON.parse(String(init?.body ?? '{}')) as { recipient?: { id?: string } }).recipient?.id;
@@ -89,8 +95,9 @@ async function addFlow(account: string, user: string, trigger: Record<string, un
 const graphComment = (text: string, msAgo: number, from: string | null = next('7')): GraphComment =>
   ({ id: next('18'), text, timestamp: ago(msAgo), from: from ? { id: from, username: `fan${from.slice(-4)}` } : null });
 const runRow = async (runId: string) => (await db.query('SELECT * FROM instagram_comment_catchup_runs WHERE id=$1', [runId])).rows[0];
-const eventsOf = async (ids: string[]) => (await db.query(`SELECT id::text AS id, comment_id, received_at, catchup_run_id::text AS run, private_reply_status AS status,
-  public_reply_id FROM instagram_comment_events WHERE comment_id = ANY($1::text[]) ORDER BY received_at`, [ids])).rows;
+const eventsOf = async (ids: string[]) => (await db.query(`SELECT id::text AS id, comment_id, received_at, commented_at, catchup_run_id::text AS run,
+  private_reply_status AS status, public_reply_id, private_reply_wait_until FROM instagram_comment_events WHERE comment_id = ANY($1::text[])
+  ORDER BY length(comment_id), comment_id`, [ids])).rows;
 const prJobs = async (eventIds: string[]) => (await db.query(`SELECT payload FROM jobs WHERE type='instagram.private_reply'
   AND dedupe_key = ANY($1::text[])`, [eventIds.map((e) => `igpr:${e}`)])).rows.map((r) => r.payload as Record<string, unknown>);
 const runJob = (runId: string, account = A) => handleCommentCatchupJob(account, { accountId: account, runId });
@@ -98,8 +105,8 @@ const replyJob = (payload: Record<string, unknown>) => withJobScope({ accountId:
 /** Ends every active run of igA, so each test starts with the account free. */
 const freeAccount = () => db.query(`UPDATE instagram_comment_catchup_runs SET status='cancelled' WHERE instagram_account_id=ANY($1::uuid[])
   AND status IN ('queued','running')`, [[igA, igA2, igB]]);
-async function deliver(commentId: string, mediaId: string, fromId: string, text: string): Promise<void> {
-  const body = { object: 'instagram', entry: [{ id: igUserA, time: Date.now(), changes: [{ field: 'comments',
+async function deliver(commentId: string, mediaId: string, fromId: string, text: string, igUser = igUserA): Promise<void> {
+  const body = { object: 'instagram', entry: [{ id: igUser, time: Date.now(), changes: [{ field: 'comments',
     value: { id: commentId, text, from: { id: fromId, username: 'fan' }, media: { id: mediaId } } }] }] };
   const receiptId = await persistInstagramWebhook(JSON.stringify(body), body);
   receipts.push(receiptId);
@@ -141,6 +148,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram comment catch-up 
     fetchMock.mockClear();
     throttle = false;
     posts = new Map();
+    owners = new Map();
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     vi.spyOn(console, 'info').mockImplementation(() => undefined);
     await freeAccount();
@@ -178,10 +186,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram comment catch-up 
     expect((await db.query('SELECT action, user_id::text AS user_id, metadata FROM audit_logs WHERE resource_id=$1', [preview.runId])).rows)
       .toEqual([{ action: 'instagram.comment_catchup_started', user_id: userA, metadata: { flow_id: flowA, comments: 2, posts: 1 } }]);
 
+    const ranAt = Date.now();
     await runJob(preview.runId);
     const events = await eventsOf(matching.map((c) => c.id));
-    expect(events.map((e) => [e.comment_id, e.run, e.status, new Date(e.received_at).toISOString()]))
+    expect(events.map((e) => [e.comment_id, e.run, e.status, new Date(e.commented_at).toISOString()]))
       .toEqual(matching.map((c) => [c.id, preview.runId, 'queued', c.timestamp]));
+    // received_at stays the insertion time, so the owner's DM queue and analytics keep their order.
+    for (const e of events) expect(new Date(e.received_at).getTime()).toBeGreaterThanOrEqual(ranAt - 5_000);
     const jobs = await prJobs(events.map((e) => e.id));
     expect(jobs).toHaveLength(2);
     for (const job of jobs) expect(job).toMatchObject({ flows: [{ flowId: flowA, check: false }], fallbackRuleId: null });
@@ -233,8 +244,111 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram comment catch-up 
     await startCatchup(asA, flowA, p2.runId);
     await runJob(p2.runId);
     const lateEvents = await eventsOf(late.matching.map((c) => c.id));
-    expect(lateEvents.map((e) => e.run)).toEqual([p2.runId, null]);
+    expect(lateEvents.map((e) => e.run)).toEqual([null, p2.runId]);
     expect(await runRow(p2.runId)).toMatchObject({ queued_count: 1, skipped_at_run: 1 });
+  });
+
+  it('catches up a comment the webhook stored before the automation existed, exactly once, racing jobs and the webhook', async () => {
+    const media = next('9');
+    const early = graphComment('price please', 2 * HOUR);
+    posts.set(media, [early]);
+    // Delivered while the automation was paused: stored, nothing took it.
+    await db.query("UPDATE flows SET status='paused' WHERE id=$1", [flowA]);
+    try {
+      await deliver(early.id, media, early.from!.id, early.text);
+    } finally {
+      await db.query("UPDATE flows SET status='active' WHERE id=$1", [flowA]);
+    }
+    const [stored] = await eventsOf([early.id]);
+    expect(stored).toMatchObject({ status: 'no_rule', run: null });
+    expect(await prJobs([stored.id])).toEqual([]);
+
+    const preview = await previewCatchup(asA, flowA, { media_ids: [media] });
+    expect(preview).toMatchObject({ total: 1, skipped: { handled: 0 } });
+    await startCatchup(asA, flowA, preview.runId);
+    // Two jobs and a second webhook delivery at once.
+    await Promise.all([runJob(preview.runId), runJob(preview.runId), deliver(early.id, media, early.from!.id, early.text)]);
+    const events = await eventsOf([early.id]);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ id: stored.id, run: preview.runId, status: 'queued' });
+    // The webhook's received_at is kept; the window counts from the comment's own time.
+    expect(new Date(events[0].received_at).toISOString()).toBe(new Date(stored.received_at).toISOString());
+    expect(new Date(events[0].commented_at).toISOString()).toBe(early.timestamp);
+    const jobs = await prJobs([stored.id]);
+    expect(jobs).toHaveLength(1);
+    expect(await runRow(preview.runId)).toMatchObject({ status: 'done', queued_count: 1, skipped_at_run: 0 });
+    for (const job of jobs) await replyJob(job);
+    expect(callsTo('/messages')).toHaveLength(1);
+
+    // Claimed once: a second run finds it handled, and recording it again changes nothing.
+    expect(await previewCatchup(asA, flowA, { media_ids: [media] })).toMatchObject({ total: 0, skipped: { handled: 1 } });
+    expect(await recordCatchupComment({ accountId: A, instagramAccountId: igA },
+      { commentId: early.id, mediaId: media, fromIgsid: early.from!.id, text: early.text, parentCommentId: null },
+      { flowId: flowA, runId: preview.runId, commentedAt: new Date(early.timestamp) })).toBe('exists');
+    expect(await prJobs([stored.id])).toHaveLength(1);
+    expect(callsTo('/messages')).toHaveLength(1);
+  });
+
+  it('leaves hidden comments alone and refuses a post of another account', async () => {
+    const media = next('9');
+    const hidden = { ...graphComment('price?', HOUR), hidden: true }, shown = graphComment('price!', HOUR);
+    posts.set(media, [hidden, shown]);
+    const preview = await previewCatchup(asA, flowA, { media_ids: [media] });
+    expect(preview).toMatchObject({ total: 1, skipped: { notMatching: 1 } });
+    // Hidden after the preview: the job skips it too.
+    const run = await runRow(preview.runId);
+    expect(run.comment_ids).toEqual([shown.id]);
+    posts.set(media, [hidden, { ...shown, hidden: true }]);
+    await startCatchup(asA, flowA, preview.runId);
+    await runJob(preview.runId);
+    expect(await eventsOf([hidden.id, shown.id])).toEqual([]);
+    expect(await runRow(preview.runId)).toMatchObject({ status: 'done', queued_count: 0, skipped_at_run: 1 });
+
+    const theirs = next('9');
+    posts.set(theirs, [graphComment('price', HOUR)]);
+    owners.set(theirs, '999');
+    await expect(previewCatchup(asA, flowA, { media_ids: [theirs] })).rejects.toMatchObject({ code: 'invalid_request' });
+    expect((await db.query('SELECT count(*)::int AS n FROM instagram_comment_catchup_runs WHERE $1 = ANY(media_ids)', [theirs])).rows[0].n).toBe(0);
+  });
+
+  it('never puts catch-up DMs ahead of live comments waiting for the owner\'s hourly limit', async () => {
+    vi.stubEnv('INSTAGRAM_OWNER_LIMITS_ENABLED', 'true');
+    const [flowC] = await addFlow(A, userA, { instagram_account_id: igA2, post_scope: 'any', include_keywords: ['price'] });
+    await db.query('UPDATE instagram_accounts SET dm_hourly_limit=1 WHERE id=$1', [igA2]);
+    try {
+      // The hour is full: one DM went out ten minutes ago.
+      await db.query(`INSERT INTO instagram_comment_events(account_id,instagram_account_id,comment_id,media_id,from_igsid,private_reply_status,private_reply_at)
+        VALUES($1,$2,$3,$4,$5,'sent',now() - interval '10 minutes')`, [A, igA2, next('18'), next('9'), next('7')]);
+      // A live comment waits for its slot.
+      const liveMedia = next('9');
+      const live = graphComment('price live', 60_000);
+      await deliver(live.id, liveMedia, live.from!.id, live.text, igUserA2);
+      const [liveEvent] = await eventsOf([live.id]);
+      for (const job of await prJobs([liveEvent.id])) await replyJob(job);
+      const [liveWaiting] = await eventsOf([live.id]);
+      expect(liveWaiting).toMatchObject({ status: 'queued' });
+      expect(liveWaiting.private_reply_wait_until).not.toBeNull();
+
+      // Then a catch-up run on a two-day-old comment.
+      const media = next('9');
+      const old = graphComment('price old', 48 * HOUR);
+      posts.set(media, [old]);
+      owners.set(media, igUserA2);
+      const preview = await previewCatchup(asA, flowC, { instagram_account_id: igA2, media_ids: [media] });
+      await startCatchup(asA, flowC, preview.runId);
+      await runJob(preview.runId);
+      const [oldEvent] = await eventsOf([old.id]);
+      for (const job of await prJobs([oldEvent.id])) await replyJob(job);
+      expect(callsTo('/messages')).toHaveLength(0);
+
+      // The owner raises the limit: the waiting DMs keep the order they were queued in, the live comment first.
+      await asWorker(A, (tx) => respreadWaitingReplies(tx, A, igA2, 2));
+      const [liveAfter, oldAfter] = [(await eventsOf([live.id]))[0], (await eventsOf([old.id]))[0]];
+      expect(new Date(liveAfter.private_reply_wait_until).getTime()).toBeLessThan(new Date(oldAfter.private_reply_wait_until).getTime());
+    } finally {
+      await db.query('UPDATE instagram_accounts SET dm_hourly_limit=NULL WHERE id=$1', [igA2]);
+      await db.query("UPDATE flows SET status='paused' WHERE id=$1", [flowC]);
+    }
   });
 
   it('starts one run per account at a time, refuses old previews and settles abandoned runs', async () => {
@@ -285,7 +399,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram comment catch-up 
     // Recorded through catch-up on account igA (the run row only names it), dated 8 days back.
     const outcome = await recordCatchupComment({ accountId: A, instagramAccountId: igA },
       { commentId: old, mediaId: next('9'), fromIgsid: next('7'), text: 'price', parentCommentId: null },
-      { flowId: flowA, runId, receivedAt: new Date(Date.now() - PRIVATE_REPLY_WINDOW_MS - 24 * HOUR) });
+      { flowId: flowA, runId, commentedAt: new Date(Date.now() - PRIVATE_REPLY_WINDOW_MS - 24 * HOUR) });
     expect(outcome).toBe('queued');
     const [event] = await eventsOf([old]);
     for (const job of await prJobs([event.id])) await replyJob(job);
@@ -295,7 +409,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram comment catch-up 
     const other = next('18');
     expect(await recordCatchupComment({ accountId: A, instagramAccountId: igA },
       { commentId: other, mediaId: next('9'), fromIgsid: next('7'), text: 'hello', parentCommentId: null },
-      { flowId: flowA, runId, receivedAt: new Date() })).toBe('not_taken');
+      { flowId: flowA, runId, commentedAt: new Date() })).toBe('not_taken');
     expect(await eventsOf([other])).toEqual([]);
   });
 
