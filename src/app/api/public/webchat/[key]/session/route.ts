@@ -4,11 +4,16 @@
 //   http(s) on the widget's allowed domains (hygiene for honest browsers; frame-ancestors in w4 is the
 //   enforcement). A filled honeypot (`website`) gets a success-shaped answer and nothing is written.
 //   Anonymous: Origin is checked here. Off: 404 first thing.
+//   v1.5-j: while WEBCHAT_AI_ENABLED is on and the widget's AI replies are on, both answers add `page_agent`
+//   { greeting, starters } when one of the widget's page rules matches page_url and has a greeting or starters. The
+//   rule is matched here from the widget key's own rules; agent ids and patterns never reach the browser.
 import { assertOrigin } from '@/lib/auth/csrf';
 import { countryOf } from '@/lib/geo/country';
 import { classifyUserAgent } from '@/lib/webchat/device';
 import { openSession, WebchatPublicError } from '@/lib/webchat/ingest';
 import { limitSessionIp, limitSessionVisitor } from '@/lib/webchat/limits';
+import { pickPageRule, publicPageAgent } from '@/lib/webchat/agent-rules';
+import { webchatAiEnabled } from '@/lib/webchat/config';
 import { parsePageUrl, referrerHost } from '@/lib/webchat/page-url';
 import { widgetGate } from '@/lib/webchat/public-config';
 import { bearerToken, visitorTokenHash } from '@/lib/webchat/visitor-token';
@@ -42,9 +47,12 @@ export async function POST(request: Request, { params }: Params) {
       referrerHost: referrerHost(body.referrer),
       client: { ...classifyUserAgent(request.headers.get('user-agent')), country: countryOf(request.headers) },
       limit: (creating) => limitSessionVisitor(request, gate.widgetId, tokenHash, creating) });
+    const pageAgent = webchatAiEnabled() && gate.aiReplies
+      ? publicPageAgent(pickPageRule(gate.agentRules, page.pageUrl, gate.allowedDomains)) : null;
+    const extra = pageAgent ? { page_agent: pageAgent } : {};
     return result.visitorToken
-      ? json({ visitor_token: result.visitorToken, has_chat: false }, 201)
-      : json({ has_chat: result.hasChat });
+      ? json({ visitor_token: result.visitorToken, has_chat: false, ...extra }, 201)
+      : json({ has_chat: result.hasChat, ...extra });
   } catch (error) {
     return publicError(error, 'session');
   }

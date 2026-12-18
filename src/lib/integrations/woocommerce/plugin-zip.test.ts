@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 import { WOO_CART_SIGNATURE_PREFIX, WOO_PLUGIN_META } from './cart-config';
 import { WOO_COD_SIGNATURE_PREFIX } from './cod-writeback';
+import { embedSnippet } from '@/lib/webchat/config';
 
 const require = createRequire(import.meta.url);
 const { buildPluginZip, pluginFiles, OUT } = require('../../../../scripts/build-wordpress-plugin.cjs') as {
@@ -33,7 +34,8 @@ describe('the WordPress plugin', () => {
     expect(committed).toEqual(unzip(buildPluginZip()));
     expect(Object.keys(committed)).toEqual([
       'bodhinox-connect/assets/checkout.js', 'bodhinox-connect/bodhinox-connect.php', 'bodhinox-connect/includes/class-bodhinox-connect-cart.php',
-      'bodhinox-connect/includes/class-bodhinox-connect-cod.php', 'bodhinox-connect/includes/class-bodhinox-connect-settings.php', 'bodhinox-connect/readme.txt', 'bodhinox-connect/uninstall.php',
+      'bodhinox-connect/includes/class-bodhinox-connect-cod.php', 'bodhinox-connect/includes/class-bodhinox-connect-settings.php',
+      'bodhinox-connect/includes/class-bodhinox-connect-widget.php', 'bodhinox-connect/readme.txt', 'bodhinox-connect/uninstall.php',
     ]);
   });
 
@@ -191,5 +193,23 @@ describe('the WordPress plugin', () => {
     expect(source('settings.php').match(/self::guard\( '/g)).toHaveLength(3);
     expect(source('settings.php')).toContain('check_admin_referer( $action )');
     expect(source('cart.php')).toContain("check_ajax_referer( 'bodhinox_cart', 'nonce' )");
+  });
+
+  it('v1.5-j: the chat widget setting accepts exactly the app\'s install code and prints only that tag', () => {
+    const widget = source('widget.php');
+    const php = /const SNIPPET = '#(.+)#';/.exec(widget)![1];
+    const pattern = new RegExp(php.replace(/\\#/g, '#'));
+    expect(pattern.test(embedSnippet('https://app.bodhinoxconnect.in', 'wk_abcdefghijklmnopqrstuvwx'))).toBe(true);
+    for (const bad of [embedSnippet('http://app.example.com', 'wk_abcdefghijklmnopqrstuvwx'), embedSnippet('https://app.example.com', 'wk_short'),
+      `${embedSnippet('https://app.example.com', 'wk_abcdefghijklmnopqrstuvwx')}<script>alert(1)</script>`,
+      embedSnippet('https://evil.example.com/x?', 'wk_abcdefghijklmnopqrstuvwx'), '<script src="https://a.example.com/widget/v1.js"></script>']) {
+      expect(pattern.test(bad), bad).toBe(false);
+    }
+    expect(widget).toContain("check_admin_referer( 'bodhinox_connect_widget' )");
+    expect(widget).toContain('current_user_can( Bodhinox_Connect_Settings::CAPABILITY )');
+    expect(widget).toContain('wp_print_script_tag(');
+    expect(widget).not.toMatch(/\becho\s+\$/);
+    expect(source('bodhinox-connect.php')).toContain('Bodhinox_Connect_Widget::init();');
+    expect(source('uninstall.php')).toContain("delete_option( 'bodhinox_connect_widget' );");
   });
 });

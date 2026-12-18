@@ -318,6 +318,8 @@ class Bodhinox_Connect_Settings {
 			'clock'        => array( 'error', __( 'This server\'s clock is wrong by more than an hour. Ask your host to correct it.', 'bodhinox-connect' ) ),
 			'not_on'       => array( 'warning', __( 'Cart reminders are not switched on for this workspace yet, or the store was disconnected in Bodhinox Connect.', 'bodhinox-connect' ) ),
 			'unreachable'  => array( 'error', __( 'Bodhinox Connect could not be reached. Try again in a few minutes.', 'bodhinox-connect' ) ),
+			'widget_saved'   => array( 'success', __( 'Chat widget saved.', 'bodhinox-connect' ) ),
+			'widget_invalid' => array( 'error', __( 'Paste the website chat install code exactly as Bodhinox Connect shows it (Settings > Website chat).', 'bodhinox-connect' ) ),
 		);
 	}
 
@@ -381,6 +383,7 @@ class Bodhinox_Connect_Settings {
 					<?php submit_button( __( 'Disconnect', 'bodhinox-connect' ), 'delete', 'submit', false ); ?>
 				</form>
 			<?php endif; ?>
+			<?php Bodhinox_Connect_Widget::render_form(); ?>
 		</div>
 		<?php
 	}

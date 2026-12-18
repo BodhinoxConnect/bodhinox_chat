@@ -4,6 +4,8 @@
 // web_chat and not suspended. Every refusal is the same null (the routes answer a plain 404).
 // The gate result is cached per process for 15 s (GET config, GET messages, POST read); POST session
 // and POST messages re-check inside their own transaction. Nothing here logs.
+// v1.5-j: with WEBCHAT_AI_ENABLED on and the widget's AI replies on, the gate also carries the AI's display name and
+// avatar and the page rules (server only; the session route hands the browser a matching rule's greeting and starters).
 import { assertFeature, getEntitlements, PlanLimitError } from '@/lib/billing/entitlements';
 import { requireSendingAllowed } from '@/lib/billing/suspension';
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -12,7 +14,9 @@ import { readInboxSettings } from '@/lib/inbox/inbox-settings';
 import { isWithinWorkingHours } from '@/lib/inbox/working-hours';
 import { parseAppearance, pickLocale, publicAppearance, type WidgetAppearance } from './appearance';
 import { WEBCHAT_FILE_TYPES, WEBCHAT_VISITOR_MAX } from './capabilities';
-import { WEBCHAT_MAX_TEXT } from './config';
+import { aiDisplayName, type AgentRule } from './agent-rules';
+import { loadAgentRulesTx } from './agent-rules-store';
+import { WEBCHAT_MAX_TEXT, webchatAiEnabled } from './config';
 import { parseDisplayRules, publicDisplay, type DisplayRules } from './display-rules';
 import { hostAllowed } from './page-url';
 import { parsePrechatForm, publicPrechat, type PublicPrechat } from './prechat';
@@ -40,6 +44,14 @@ export interface WidgetGate {
   unbranded: boolean;
   /** v1.2-w7: where, when and how the widget appears. Display only: nothing here or in a route enforces it. */
   displayRules: DisplayRules;
+  /** v1.5-j: WEBCHAT_AI_ENABLED is on and settings.ai_replies === true; every field below is empty or null otherwise. */
+  aiReplies: boolean;
+  /** v1.5-j: settings.ai_display_name read through aiDisplayName (owner text: the frame renders it as plain text). */
+  aiName: string | null;
+  /** v1.5-j: settings.ai_avatar, a media id (lower-case uuid) the asset route may serve. */
+  aiAvatar: string | null;
+  /** v1.5-j: the page rules in order (server only: never sent to the browser as they are). */
+  agentRules: AgentRule[];
 }
 
 export const isWidgetKey = (value: unknown): value is string => typeof value === 'string' && WIDGET_KEY.test(value);
@@ -52,6 +64,7 @@ export async function resolveWidget(key: string): Promise<{ accountId: string; w
   return hit ? { accountId: hit.account_id, widgetId: hit.widget_id } : null;
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const GATE_TTL_MS = 15_000;
 const GATE_MAX = 5_000;
 const gateCache = new Map<string, { value: WidgetGate | null; expiresAt: number }>();
@@ -75,14 +88,20 @@ async function loadGate(key: string): Promise<WidgetGate | null> {
       assertFeature(entitlements, 'web_chat');
       await requireSendingAllowed(tx, widget.accountId);
       const [row] = await tx.$queryRaw<{ allowed_domains: string[]; visitor_uploads: boolean | null; prechat_form: unknown; appearance: unknown;
-        display_rules: unknown }[]>`SELECT allowed_domains, prechat_form, appearance, display_rules,
-          (settings->>'visitor_uploads')='true' AS visitor_uploads FROM web_widgets
+        display_rules: unknown; ai_replies: boolean | null; ai_display_name: string | null; ai_avatar: string | null }[]>`SELECT allowed_domains,
+          prechat_form, appearance, display_rules, (settings->>'visitor_uploads')='true' AS visitor_uploads,
+          (settings->>'ai_replies')='true' AS ai_replies, settings->>'ai_display_name' AS ai_display_name,
+          settings->>'ai_avatar' AS ai_avatar FROM web_widgets
         WHERE account_id=${widget.accountId}::uuid AND id=${widget.widgetId}::uuid AND enabled AND deleted_at IS NULL`;
       if (!row) return null;
       const away = !isWithinWorkingHours(await readInboxSettings(tx, widget.accountId));
+      const aiReplies = webchatAiEnabled() && row.ai_replies === true;
+      const avatar = aiReplies && typeof row.ai_avatar === 'string' && UUID.test(row.ai_avatar) ? row.ai_avatar.toLowerCase() : null;
+      const ai = { aiReplies, aiName: aiReplies ? aiDisplayName(row.ai_display_name) : null, aiAvatar: avatar,
+        agentRules: aiReplies ? await loadAgentRulesTx(tx, widget.accountId, widget.widgetId) : [] };
       return { ...widget, allowedDomains: row.allowed_domains ?? [], visitorUploads: row.visitor_uploads === true, away,
         prechat: publicPrechat(parsePrechatForm(row.prechat_form)), appearance: parseAppearance(row.appearance),
-        unbranded: entitlements.features.web_chat_unbranded === true, displayRules: parseDisplayRules(row.display_rules) };
+        unbranded: entitlements.features.web_chat_unbranded === true, displayRules: parseDisplayRules(row.display_rules), ...ai };
     }, getWorkerPrisma());
   } catch (error) {
     // No web_chat on the plan, or a suspended workspace (WorkspaceSuspendedError extends PlanLimitError).

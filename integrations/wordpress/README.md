@@ -2,6 +2,11 @@
 
 `bodhinox-connect/` is the one WordPress plugin of this project (PHP 7.4+, WordPress 6.4+, WooCommerce 9.2+). It creates
 the order webhooks, adds the WhatsApp box to the checkout, and sends signed cart snapshots for abandoned cart reminders.
+Since 1.2.0 it can also show the website chat widget: WooCommerce > Bodhinox Connect > Website chat takes the install code
+from Settings > Website chat, keeps only its https origin and public key (option `bodhinox_connect_widget`, not a secret),
+and prints the same `<script async … data-bodhinox-widget>` tag in `wp_footer` (front end only) while "Show the chat
+widget" is ticked. A pasted text that is not exactly that tag is refused. Disconnecting the store keeps the widget;
+deleting the plugin removes the option.
 
 - **Build:** `npm run build:wordpress-plugin` writes `public/downloads/bodhinox-connect.zip`, the file the WooCommerce
   settings card offers. The zip is committed: run it after every change here (a unit test fails when it is out of date).
@@ -90,6 +95,9 @@ Cash on delivery, before `WOOCOMMERCE_COD_CONFIRM_ENABLED` is turned on for cust
 
 Last:
 
+- [ ] Website chat: paste a widget's install code, tick "Show the chat widget", save: the tag shows once in a shop page's
+  source (not in wp-admin) and the chat opens (the site's domain is on the widget's Allowed domains). Paste other text:
+  the "Paste the website chat install code" error, nothing saved. Empty the code and save: the tag is gone.
 - [ ] Delete the plugin: the webhooks and the `bodhinox_connect*` options are gone.
 
 ## WordPress.org (optional, owner)

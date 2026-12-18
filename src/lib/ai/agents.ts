@@ -3,9 +3,12 @@
 // role, its own instructions, tone and handoff rules, the channels it
 // answers on and its working hours.
 //
-// Exactly one agent answers a customer message (pickAgentTx): the agent that
-// already replied in the conversation if it is still eligible, otherwise the
-// first enabled agent (by position, then age) whose channel and hours match.
+// Exactly one agent answers a customer message (pickAgentTx). A website chat
+// whose page matches one of the widget's page rules (v1.5-j) gets that rule's
+// agent first, while it is enabled, answers website chats and is within its
+// hours. Otherwise the agent that already replied in the conversation if it
+// is still eligible, else the first enabled agent (by position, then age)
+// whose channel and hours match.
 // None eligible: nobody answers and the message waits for a person.
 //
 // The default agent (is_default) is the workspace's original single agent:
@@ -32,6 +35,7 @@ import { voiceRepliesEnabled } from './voice-flag'
 import { aiOrderTakingEnabled, aiRichRepliesEnabled, aiSellingEnabled } from './rich-replies-flag'
 import { withoutFallbackKeys } from './handoff-options'
 import { webchatAiEnabled } from '@/lib/webchat/config'
+import { pageAgentIdTx } from '@/lib/webchat/agent-rules-store'
 import {
   AGENT_TONES, DEFAULT_HANDOFF_RULES, assertHandoffPersonTx, assertHandoffRulesFit, handoffRulesSchema, loadAgentProfileTx, parseHandoffRules, saveAgentProfileTx,
   type AgentProfile, type AgentTone, type HandoffRules,
@@ -703,6 +707,9 @@ export async function pickAgentTx(tx: TenantTransaction, accountId: string, chan
   const profile = await loadAgentProfileTx(tx, accountId)
   const agents = rows.map((r) => toAgent(r, profile))
   const minutes = localMinutes(now, timeZone)
+  const pageAgentId = channel === 'webchat' ? await pageAgentIdTx(tx, accountId, conversationId) : null
+  const paged = pageAgentId ? agents.find((a) => a.id === pageAgentId && a.enabled && a.channels.includes('webchat') && withinHours(a.hours, minutes)) : undefined
+  if (paged) return { kind: 'agent', agent: paged }
   const chosen = chooseAgent(agents, channel, minutes, previous?.agent_id ?? null, bindings)
   if (chosen) return { kind: 'agent', agent: chosen }
   return bindings.size && chooseAgent(agents, channel, minutes, null) ? { kind: 'none', accountOff: true } : { kind: 'none' }

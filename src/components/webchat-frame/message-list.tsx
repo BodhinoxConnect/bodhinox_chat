@@ -7,15 +7,17 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import type { ChatItem } from './chat-state';
-import { MessageItem } from './message-item';
+import { MessageItem, type AiIdentity } from './message-item';
 
 const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
-export function MessageList({ items, title, greeting, onRetry, onRenewFile }: {
+export function MessageList({ items, title, greeting, onRetry, onRenewFile, ai }: {
   items: ChatItem[];
   /** v1.2-w6: the owner's header text, and a first team message that is not part of the chat (no unread, no state). */
   title?: string | null; greeting?: string | null;
   onRetry?: (clientId: string) => void; onRenewFile?: (id: string) => Promise<string | null>;
+  /** v1.5-j: the AI's name and avatar on its replies (live frame, WEBCHAT_AI_ENABLED only). */
+  ai?: AiIdentity | null;
 }) {
   const t = useTranslations('WebchatWidget');
   const ref = useRef<HTMLDivElement>(null);
@@ -59,7 +61,7 @@ export function MessageList({ items, title, greeting, onRetry, onRenewFile }: {
           : <ul className="flex flex-col gap-3">
             {greeting && <MessageItem item={{ id: 'greeting', clientId: null, from: 'team', text: greeting, at: '', state: 'sent' }} />}
             {items.map((item) => (
-              <MessageItem key={item.clientId ?? item.id} item={item} onRetry={onRetry} onRenewFile={onRenewFile} />))}
+              <MessageItem key={item.clientId ?? item.id} item={item} onRetry={onRetry} onRenewFile={onRenewFile} ai={ai} />))}
           </ul>}
       </div>
       {behind && (

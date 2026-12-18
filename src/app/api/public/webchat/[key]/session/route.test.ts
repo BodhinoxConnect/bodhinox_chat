@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { calledAny, expectNoLeak, KEY, mocks, params, post, resetMocks, TOKEN } from '../../_lib/route-mocks';
+import { calledAny, expectNoLeak, GATE, KEY, mocks, params, post, resetMocks, TOKEN } from '../../_lib/route-mocks';
 
 vi.mock('@/lib/webchat/public-config', async (orig) => ({ ...(await orig<object>()), widgetGate: (...a: unknown[]) => mocks.widgetGate(...a) }));
 vi.mock('@/lib/webchat/ingest', async (orig) => ({ ...(await orig<object>()), openSession: (...a: unknown[]) => mocks.openSession(...a) }));
@@ -95,5 +95,48 @@ describe('[SEC-01] POST /api/public/webchat/[key]/session', () => {
     expect(mocks.openSession).not.toHaveBeenCalled();
     mocks.widgetGate.mockResolvedValue(null);
     expect((await call()).status).toBe(404);
+  });
+});
+
+describe('[SEC-01] POST session page_agent (v1.5-j)', () => {
+  const AGENT = '44444444-4444-4444-8444-444444444444';
+  const rules = [
+    { pattern: '/blog/*', agent_id: AGENT, greeting: null, starters: [] },
+    { pattern: '/pricing*', agent_id: AGENT, greeting: 'Questions about plans?', starters: ['Which plan?', 'Is there a trial?'] },
+  ];
+  const aiGate = (over: Record<string, unknown> = {}) => ({ ...GATE, allowedDomains: ['shop.example.com'], aiReplies: true, aiName: null,
+    aiAvatar: null, agentRules: rules, ...over });
+  beforeEach(() => vi.stubEnv('WEBCHAT_AI_ENABLED', 'true'));
+
+  it('adds the matching rule\'s greeting and starters to the 201 and the 200 answers, never ids or patterns', async () => {
+    mocks.widgetGate.mockResolvedValue(aiGate());
+    const created = await call();
+    const text = await created.text();
+    expect(JSON.parse(text)).toEqual({ visitor_token: TOKEN, has_chat: false,
+      page_agent: { greeting: 'Questions about plans?', starters: ['Which plan?', 'Is there a trial?'] } });
+    expect(text).not.toContain(AGENT);
+    expect(text).not.toContain('/pricing*');
+    mocks.openSession.mockResolvedValue({ hasChat: true, created: false });
+    expect(await (await call(body, { authorization: `Bearer ${TOKEN}` })).json()).toMatchObject({ has_chat: true,
+      page_agent: { greeting: 'Questions about plans?' } });
+  });
+
+  it('leaves the answer exactly as before when the switch or AI replies are off, nothing matches or the rule has no texts', async () => {
+    const plain = { visitor_token: TOKEN, has_chat: false };
+    mocks.widgetGate.mockResolvedValue(aiGate({ aiReplies: false }));
+    expect(await (await call()).json()).toEqual(plain);
+    mocks.widgetGate.mockResolvedValue(aiGate());
+    expect(await (await call({ page_url: 'https://shop.example.com/about' })).json()).toEqual(plain);
+    expect(await (await call({ page_url: 'https://shop.example.com/blog/a' })).json()).toEqual(plain);
+    vi.stubEnv('WEBCHAT_AI_ENABLED', '');
+    expect(await (await call()).json()).toEqual(plain);
+  });
+
+  it('still refuses a page whose domain is not allowed (403), with no page_agent', async () => {
+    mocks.widgetGate.mockResolvedValue(aiGate());
+    mocks.openSession.mockRejectedValue(new WebchatPublicError('domain_not_allowed'));
+    const response = await call({ page_url: 'https://evil.example.org/pricing' });
+    expect(response.status).toBe(403);
+    expect(JSON.stringify(await response.json())).not.toContain('page_agent');
   });
 });
