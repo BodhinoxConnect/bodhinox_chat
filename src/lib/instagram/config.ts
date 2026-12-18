@@ -92,6 +92,8 @@ export type InstagramStatus =
     backupPublicReplyEnabled?: true;
     /** igp-e: comments can be hidden automatically, per account. */
     commentAutoHideEnabled?: true;
+    /** v2.4-h: Instagram › Insights › Account. */
+    accountInsightsEnabled?: true;
   }
   | { enabled: false; reason: InstagramDisabledReason };
 
@@ -194,6 +196,21 @@ export function instagramBackupPublicReplyEnabled(env: Env = process.env): boole
  */
 export function instagramCommentAutoHideEnabled(env: Env = process.env): boolean {
   return instagramCommentModerationEnabled(env) && env.INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED?.trim() === 'true';
+}
+
+/** v2.4-h: the insights permission the Instagram Login asks for while IG_INSIGHTS_ENABLED is on. */
+export const INSIGHTS_SCOPE = 'instagram_business_manage_insights';
+/** v2.4-h: the insights permissions the Facebook Page login asks for while IG_INSIGHTS_ENABLED is on. */
+export const PAGE_INSIGHTS_SCOPES = ['instagram_manage_insights', 'pages_read_engagement'] as const;
+
+/**
+ * v2.4-h: account and audience insights (followers, reach, audience; read-only, a daily job). Off by default: the
+ * Account tab is hidden, the route answers 503, no job is queued, a queued job ends without a Meta call and the login
+ * URLs ask for exactly the permissions they did before, until IG_INSIGHTS_ENABLED=true (with INSTAGRAM_ENABLED).
+ * Set it on web and worker.
+ */
+export function instagramInsightsEnabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.IG_INSIGHTS_ENABLED?.trim() === 'true';
 }
 
 const CONFIG_ID = /^\d{1,32}$/;
@@ -316,6 +333,7 @@ export function instagramStatus(env: Env = process.env): InstagramStatus {
     ...(instagramOwnerLimitsEnabled(env) ? { ownerLimitsEnabled: true as const } : {}),
     ...(instagramBackupPublicReplyEnabled(env) ? { backupPublicReplyEnabled: true as const } : {}),
     ...(instagramCommentAutoHideEnabled(env) ? { commentAutoHideEnabled: true as const } : {}),
+    ...(instagramInsightsEnabled(env) ? { accountInsightsEnabled: true as const } : {}),
   };
 }
 

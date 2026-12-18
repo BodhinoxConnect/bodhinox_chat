@@ -27,7 +27,7 @@ import { ensureChannelEnabled } from '@/lib/channels/workspace';
 import { auditTx } from '@/lib/payments/ledger';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
-import { COMMENTS_SCOPE, instagramConfig, instagramLoginConfig, missingScopes, REQUIRED_SCOPES, type InstagramConfig } from './config';
+import { COMMENTS_SCOPE, instagramConfig, instagramInsightsEnabled, instagramLoginConfig, missingScopes, REQUIRED_SCOPES, type InstagramConfig } from './config';
 import { InstagramError } from './errors';
 import {
   buildAuthorizeUrl, connectionKindOf, exchangeCode, exchangeLongLived, getMe, InstagramGraphInputError, isMetaTokenInvalid, linkedPage, metaErrorCode,
@@ -261,7 +261,7 @@ export async function startConnect(actor: InstagramActor, options: { comments?: 
   requireAdmin(actor);
   await requireEntitled(actor.accountId);
   const nonce = randomBytes(24).toString('base64url');
-  const url = buildAuthorizeUrl(config, { state: nonce, comments: options.comments === true });
+  const url = buildAuthorizeUrl(config, { state: nonce, comments: options.comments === true, insights: instagramInsightsEnabled() });
   const stateCookie = signInstagramState(config.appSecret, {
     nonce, accountId: actor.accountId, userId: actor.userId, expiresAt: Date.now() + INSTAGRAM_STATE_TTL_MS,
     comments: options.comments === true,

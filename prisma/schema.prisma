@@ -6206,3 +6206,26 @@ model web_form_drafts {
   @@unique([account_id, id])
   @@index([account_id, form_id, created_at], map: "web_form_drafts_form_created_idx")
 }
+
+/// v2.4-h (20270304300000_instagram_insights_daily): one row per Instagram account and UTC day of account insights
+/// (counts only: followers, new followers, reach, the audience breakdowns). Members read; only the worker writes
+/// (instagram.insights_sync). Null is "Meta gave nothing", never 0. Swept after 400 days.
+model instagram_insights_daily {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  instagram_account_id String @db.Uuid
+  day DateTime @db.Date
+  /// 'ok' | 'no_permission'
+  status String @default("ok")
+  followers_total Int?
+  new_followers Int?
+  reach Int?
+  /// {"age":[{"k","v"}],"gender":[...],"city":[...]}; a breakdown Meta did not give is left out
+  audience Json?
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([account_id, instagram_account_id, day])
+  @@unique([account_id, id])
+  @@index([day], map: "instagram_insights_daily_day_idx")
+}

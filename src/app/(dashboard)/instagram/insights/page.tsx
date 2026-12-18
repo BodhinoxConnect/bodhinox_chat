@@ -9,11 +9,16 @@
 // Apple's way (b7): one large title with the range and a By post / By flow
 // segmented control under it; with two or more Instagram accounts, an account
 // filter beside them narrows every figure (`account`).
+// v2.4-h: while GET /api/instagram/status says accountInsightsEnabled (IG_INSIGHTS_ENABLED), an Automations /
+// Account control appears; Account hides By post / By flow and shows the account's followers, reach and
+// audience (src/components/instagram/account-insights.tsx) in place of the panels below.
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useFormatter, useTranslations } from 'next-intl';
 
 import { RangePicker, rangeParams, type RangeValue } from '@/components/analytics/range-picker';
+import { AccountInsightsPanel, accountViewActive, InsightsViewControl, type InsightsView } from '@/components/instagram/account-insights';
+import { instagramCall } from '@/components/instagram/comment-rules-editor';
 import { effectiveAccountFilter, InstagramAccountFilter } from '@/components/instagram/conversation-account';
 import { useInstagramAccounts } from '@/components/instagram/use-instagram-accounts';
 import { ChartWithTable, DataTable, Panel, ReportState, reportQuery, useReport } from '@/components/analytics/shared';
@@ -47,6 +52,16 @@ export default function InstagramInsightsPage() {
   const accounts = useInstagramAccounts();
   const [chosenAccount, setChosenAccount] = useState<string | null>(null);
   const account = effectiveAccountFilter(accounts, chosenAccount);
+  const [accountInsights, setAccountInsights] = useState(false);
+  const [view, setView] = useState<InsightsView>('automations');
+  useEffect(() => {
+    let live = true;
+    instagramCall('/api/instagram/status')
+      .then(({ ok, json }) => { if (live && ok) setAccountInsights((json as { accountInsightsEnabled?: unknown }).accountInsightsEnabled === true); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, []);
+  const showAccount = accountViewActive(accountInsights, view);
   const report = useReport<InsightsReport>('instagram', reportQuery({ ...rangeParams(range), by, account }));
   const funnel = report.data?.funnel ?? null;
   const rate = (row: { optIns: number; comments: number }) => {
@@ -65,10 +80,14 @@ export default function InstagramInsightsPage() {
     <div data-support-area="instagram.insights" className="studio-dashboard space-y-6">
       <PageHeader className="mb-0" title={t('title')} subtitle={t('description')}>
         <RangePicker value={range} onChange={setRange} today={range.preset === 'custom' ? undefined : report.data?.range.endDay} />
-        <SegmentedControl aria-label={t('range')} value={by} onValueChange={setBy}
-          options={[{ value: 'post', label: t('byPost') }, { value: 'flow', label: t('byFlow') }]} />
+        <InsightsViewControl enabled={accountInsights} value={view} onChange={setView} />
+        {!showAccount && (
+          <SegmentedControl aria-label={t('range')} value={by} onValueChange={setBy}
+            options={[{ value: 'post', label: t('byPost') }, { value: 'flow', label: t('byFlow') }]} />
+        )}
         <InstagramAccountFilter accounts={accounts} value={account} onChange={setChosenAccount} />
       </PageHeader>
+      {showAccount ? <AccountInsightsPanel range={range} account={account} /> : (<>
       <Panel title={by === 'post' ? t('byPost') : t('byFlow')} description={t('clicksNote')}>
         <ReportState loading={report.loading} error={report.error} onRetry={report.retry} empty={!!funnel && funnel.totals.comments === 0}>
           {funnel && (
@@ -87,6 +106,7 @@ export default function InstagramInsightsPage() {
       <ContactsPanel report={report} />
       <RevenuePanel report={report} />
       <ConversionsPanel report={report} />
+      </>)}
     </div>
   );
 }
