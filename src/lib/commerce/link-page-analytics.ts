@@ -36,8 +36,9 @@ async function resolveTx(tx: TenantTransaction, accountId: string, handle: strin
     return link ? { target: link.url, internal: false } : null;
   }
   if (parsed.kind === 'post') {
+    // Any cached post, targeted or not: the page falls back to the post when a tile's saved target stops resolving.
     const [tile] = await tx.$queryRaw<{ permalink: string }[]>`SELECT permalink FROM shop_link_page_grid
-      WHERE account_id=${accountId}::uuid AND media_id=${parsed.ref} AND target_key IS NULL`;
+      WHERE account_id=${accountId}::uuid AND media_id=${parsed.ref}`;
     return tile && INSTAGRAM_POST.test(tile.permalink) ? { target: tile.permalink, internal: false } : null;
   }
   // A product: only one the owner put on the page (featured, or a grid tile's target), and only while it is on sale.
@@ -56,12 +57,17 @@ export async function recordLinkPageClickTx(tx: TenantTransaction, accountId: st
     ON CONFLICT (account_id, day, target_key) DO UPDATE SET clicks = shop_link_page_clicks.clicks + 1`;
 }
 
-/** Where the key goes, counted when `record`; null for the switch off, a hidden shop or page, or anything not saved. */
-export async function resolveLinkPageClick(handle: string, key: string, record: boolean): Promise<ClickTarget | null> {
+/**
+ * Where the key goes; null for the switch off, a hidden shop or page, or anything not saved. `record` (true, or a check
+ * given the workspace, such as its rate limit) is asked only once a target is found, so an unknown shop or key writes
+ * nothing anywhere; the click is then counted in the same transaction.
+ */
+export async function resolveLinkPageClick(handle: string, key: string,
+  record: boolean | ((accountId: string) => Promise<boolean>)): Promise<ClickTarget | null> {
   if (!linkPageV2Enabled() || !parseTargetKey(key)) return null;
   return withPublicShop(handle, async (tx, accountId) => {
     const target = await resolveTx(tx, accountId, handle, key);
-    if (target && record) await recordLinkPageClickTx(tx, accountId, key);
+    if (target && (typeof record === 'function' ? await record(accountId) : record)) await recordLinkPageClickTx(tx, accountId, key);
     return target;
   });
 }

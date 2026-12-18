@@ -136,7 +136,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl)('link page grid 
     const kept = media(5).id, dropped = media(0).id;
     await saveLinkPageGrid(asAdmin, { enabled: true, instagramAccountId: igAccount, targets: { [kept]: productKey(product), [dropped]: linkKey(MENU) } });
     expect(await resolveLinkPageClick(handle, `t-${media(1).id}`, true)).toEqual({ target: 'https://www.instagram.com/p/1/', internal: false });
-    expect(await resolveLinkPageClick(handle, `t-${kept}`, true)).toBeNull();
+    // A targeted tile's post key still opens the post (the page's fallback when the target stops resolving).
+    expect(await resolveLinkPageClick(handle, `t-${kept}`, true)).toEqual({ target: `https://www.instagram.com/p/5/`, internal: false });
     h.media = Array.from({ length: 14 }, (_, i) => media(i + 3));
     await refreshLinkPageGrid(account);
     const rows = await q<{ media_id: string; target_key: string | null }>('SELECT media_id, target_key FROM shop_link_page_grid WHERE account_id=$1', [account]);
@@ -163,7 +164,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl)('link page grid 
 
   it('lists only enabled workspaces with an account for the sweep, and queues one refresh per minute on save', async () => {
     const listed = async () => (await getWorkerPrisma().$queryRaw<{ account_id: string }[]>`SELECT account_id::text AS account_id FROM crm_accounts_for_link_page_grid()`)
-      .map((r) => r.account_id).filter((id) => all.includes(id));
+      .map((r) => r.account_id).filter((id) => (all as string[]).includes(id));
     expect(await listed()).toEqual([]);
     const now = Date.now();
     await saveLinkPageGrid(asAdmin, { enabled: true, instagramAccountId: igAccount, targets: {} }, now);
@@ -193,6 +194,65 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl)('link page grid 
     await q("UPDATE web_forms SET status='live' WHERE id=$1", [form]);
     vi.stubEnv('WEB_FORMS_ENABLED', '');
     expect((await extras()).formKey).toBeNull();
+  });
+
+  it('opens the post instead of a 404 when a tile\'s saved link is removed or its product goes off sale', async () => {
+    await saveLinkPageGrid(asAdmin, { enabled: true, instagramAccountId: igAccount, targets: {} });
+    await refreshLinkPageGrid(account);
+    const toLink = media(0).id, toProduct = media(1).id;
+    await saveLinkPageGrid(asAdmin, { enabled: true, instagramAccountId: igAccount, targets: { [toLink]: linkKey(MENU), [toProduct]: productKey(product) } });
+    const extras = () => withTenant({ accountId: account, role: 'owner' }, (tx) => loadPublicExtrasTx(tx, account), getWorkerPrisma());
+    const before = (await extras()).grid;
+    expect(before[0]).toMatchObject({ key: linkKey(MENU), external: true });
+    expect(before[1]).toMatchObject({ key: productKey(product), external: false });
+    await q("UPDATE shop_link_page SET links='[]'::jsonb, featured_product_ids='[]'::jsonb WHERE account_id=$1", [account]);
+    await q("UPDATE shop_products SET status='draft' WHERE id=$1", [product]);
+    try {
+      const after = (await extras()).grid;
+      expect(after[0]).toMatchObject({ key: `t-${toLink}`, external: true });
+      expect(after[1]).toMatchObject({ key: `t-${toProduct}`, external: true });
+      expect(await resolveLinkPageClick(handle, after[0].key, true)).toEqual({ target: 'https://www.instagram.com/p/0/', internal: false });
+      expect(await resolveLinkPageClick(handle, after[1].key, true)).toEqual({ target: 'https://www.instagram.com/p/1/', internal: false });
+    } finally {
+      await q("UPDATE shop_products SET status='published' WHERE id=$1", [product]);
+    }
+  });
+
+  it('hides the previous account\'s posts after a switch, also when the new account\'s refresh fails', async () => {
+    const second = randomUUID();
+    await q("INSERT INTO instagram_accounts(id,account_id,ig_user_id,username,access_token_enc) VALUES($1,$2,$3,'veda2','enc')", [second, account, String(randomInt(2e9, 3e9))]);
+    try {
+      await saveLinkPageGrid(asAdmin, { enabled: true, instagramAccountId: igAccount, targets: {} });
+      await refreshLinkPageGrid(account);
+      const extras = () => withTenant({ accountId: account, role: 'owner' }, (tx) => loadPublicExtrasTx(tx, account), getWorkerPrisma());
+      expect((await extras()).grid).toHaveLength(12);
+      // Saving the same account again keeps the grid.
+      await saveLinkPageGrid(asAdmin, { enabled: true, instagramAccountId: igAccount, targets: {} });
+      expect((await extras()).grid).toHaveLength(12);
+      await saveLinkPageGrid(asAdmin, { enabled: true, instagramAccountId: second, targets: {} });
+      expect((await extras()).grid).toEqual([]);
+      await q("UPDATE instagram_accounts SET status='disconnected' WHERE id=$1", [second]);
+      expect(await refreshLinkPageGrid(account)).toBe('instagram_disconnected');
+      expect((await extras()).grid).toEqual([]);
+      const [s] = await q<{ refreshed_at: Date | null; error_code: string | null }>('SELECT refreshed_at, error_code FROM shop_link_page_grid_settings WHERE account_id=$1', [account]);
+      expect(s).toEqual({ refreshed_at: null, error_code: 'instagram_disconnected' });
+    } finally {
+      await q('UPDATE shop_link_page_grid_settings SET instagram_account_id=NULL WHERE account_id=$1', [account]);
+      await q('DELETE FROM instagram_accounts WHERE id=$1', [second]);
+    }
+  });
+
+  it('shows no grid and calls nobody once the plan loses Instagram', async () => {
+    await saveLinkPageGrid(asAdmin, { enabled: true, instagramAccountId: igAccount, targets: {} });
+    await refreshLinkPageGrid(account);
+    await q(`UPDATE account_entitlement_overrides SET features='{"storefront":true,"instagram":false}'::jsonb WHERE account_id=$1`, [account]);
+    try {
+      const extras = await withTenant({ accountId: account, role: 'owner' }, (tx) => loadPublicExtrasTx(tx, account), getWorkerPrisma());
+      expect(extras.grid).toEqual([]);
+      expect(await refreshLinkPageGrid(account)).toBe('no_feature');
+    } finally {
+      await q(`UPDATE account_entitlement_overrides SET features='{"storefront":true,"instagram":true}'::jsonb WHERE account_id=$1`, [account]);
+    }
   });
 
   it('reports clicks per day and target with current labels', async () => {

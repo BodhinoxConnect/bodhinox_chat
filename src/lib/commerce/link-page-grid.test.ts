@@ -3,13 +3,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   settings: [] as unknown[], secret: null as unknown, token: 'tok' as string | null, list: vi.fn(), config: vi.fn(),
-  writes: [] as string[], tokenInvalid: vi.fn(),
+  writes: [] as string[], tokenInvalid: vi.fn(), instagram: true, updated: 1,
 }));
 vi.mock('@/lib/instagram/config', () => ({ instagramConfig: h.config }));
+vi.mock('@/lib/billing/entitlements', async (original) => ({
+  ...(await original<typeof import('@/lib/billing/entitlements')>()), getEntitlements: async () => ({ features: { instagram: h.instagram } }),
+}));
 vi.mock('@/lib/instagram/connection', () => ({
   asWorker: async (_id: string, work: (tx: unknown) => unknown) => work({
     $queryRaw: async () => h.settings,
-    $executeRaw: async (sql: TemplateStringsArray) => { h.writes.push(sql.join('?').replace(/\s+/g, ' ').trim()); return 1; },
+    $executeRaw: async (sql: TemplateStringsArray) => {
+      const text = sql.join('?').replace(/\s+/g, ' ').trim();
+      h.writes.push(text);
+      return text.startsWith('UPDATE shop_link_page_grid_settings SET refreshed_at') ? h.updated : 1;
+    },
   }),
   loadAccountSecretTx: async () => h.secret,
   readToken: () => h.token,
@@ -36,6 +43,8 @@ beforeEach(() => {
   h.settings = [{ enabled: true, instagram_account_id: ACCOUNT, web_form_id: null, refreshed_at: null, error_code: null }];
   h.secret = { id: ACCOUNT, ig_user_id: '1789', status: 'active', access_token_enc: 'x', connection_kind: 'instagram_login' };
   h.token = 'tok';
+  h.instagram = true;
+  h.updated = 1;
   h.writes = [];
   h.tokenInvalid.mockReturnValue(false);
 });
@@ -99,7 +108,23 @@ describe('refreshLinkPageGrid', () => {
     expect(h.list).toHaveBeenCalledWith('1789', 'tok');
     expect(h.writes.filter((w) => w.startsWith('INSERT INTO shop_link_page_grid'))).toHaveLength(3);
     expect(h.writes.some((w) => w.startsWith('DELETE FROM shop_link_page_grid') && w.includes('NOT (media_id = ANY'))).toBe(true);
-    expect(h.writes.at(-1)).toContain('refreshed_at=now(), error_code=NULL');
+    // The mark comes first and names the account read, so a switch meanwhile writes nothing.
+    expect(h.writes[0]).toContain('refreshed_at=now(), error_code=NULL');
+    expect(h.writes[0]).toContain('instagram_account_id=?::uuid');
+  });
+
+  it('writes no tiles when the admin chose another account during the fetch', async () => {
+    h.list.mockResolvedValue({ media: [media(0)], next: null });
+    h.updated = 0;
+    expect(await refreshLinkPageGrid(ACCOUNT)).toBe('superseded');
+    expect(h.writes).toHaveLength(1);
+  });
+
+  it('calls nobody when the plan no longer includes Instagram', async () => {
+    h.instagram = false;
+    expect(await refreshLinkPageGrid(ACCOUNT)).toBe('no_feature');
+    expect(h.list).not.toHaveBeenCalled();
+    expect(h.writes).toEqual([]);
   });
 
   it('writes the error and keeps the tiles for a disconnected account or an invalid token, without throwing', async () => {
@@ -112,7 +137,7 @@ describe('refreshLinkPageGrid', () => {
     h.list.mockRejectedValue(new Error('OAuthException'));
     h.tokenInvalid.mockReturnValue(true);
     expect(await refreshLinkPageGrid(ACCOUNT)).toBe('instagram_token_invalid');
-    expect(h.writes.every((w) => w.startsWith('UPDATE shop_link_page_grid_settings SET error_code='))).toBe(true);
+    expect(h.writes.every((w) => w.startsWith('UPDATE shop_link_page_grid_settings SET error_code=') && w.includes('instagram_account_id='))).toBe(true);
   });
 
   it('rethrows a throttle or outage so the job retries, logging the category only', async () => {

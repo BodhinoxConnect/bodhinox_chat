@@ -30,8 +30,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ hand
   const { handle, key } = await params;
   if (!isShopHandleFormat(handle) || !parseTargetKey(key)) return notFound();
   try {
-    let record = isClick(request);
-    if (record) record = (await checkRateLimit(`linkPageClick:${handle}`, LINK_PAGE_CLICK_LIMIT)).success;
+    // Counted per workspace, and only once the key resolved: an unknown shop or key writes no rate-limit row.
+    const record = isClick(request)
+      && (async (accountId: string) => (await checkRateLimit(`linkPageClick:${accountId}`, LINK_PAGE_CLICK_LIMIT)).success);
     const found = await resolveLinkPageClick(handle, key, record);
     if (!found) return notFound();
     // A shop page keeps the visitor's address: relative, and short on the shop's own address.

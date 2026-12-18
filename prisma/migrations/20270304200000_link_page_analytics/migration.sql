@@ -46,6 +46,18 @@ GRANT SELECT ON shop_link_page_grid_settings TO bodhinox_worker;
 GRANT UPDATE (refreshed_at, error_code, updated_at) ON shop_link_page_grid_settings TO bodhinox_worker;
 CREATE TRIGGER set_updated_at BEFORE UPDATE ON shop_link_page_grid_settings
   FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+-- Another Instagram account (or none) makes the grid unrefreshed, so the public page hides the previous account's posts
+-- until the worker has fetched the new one's; admins still cannot set refreshed_at themselves.
+CREATE FUNCTION shop_link_page_grid_account_changed() RETURNS trigger LANGUAGE plpgsql SET search_path=public,pg_temp AS $$
+BEGIN
+  IF NEW.instagram_account_id IS DISTINCT FROM OLD.instagram_account_id THEN
+    NEW.refreshed_at := NULL;
+    NEW.error_code := NULL;
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER grid_account_changed BEFORE UPDATE ON shop_link_page_grid_settings
+  FOR EACH ROW EXECUTE FUNCTION shop_link_page_grid_account_changed();
 
 CREATE TABLE shop_link_page_grid (
   account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid
