@@ -3,6 +3,7 @@
  * the confirm dialog and the clipboard), so their order and bodies are testable without a browser.
  */
 import { parseAllowedDomain } from '@/lib/webchat/config';
+import type { AgentRule } from '@/lib/webchat/agent-rules';
 import type { WidgetAppearance } from '@/lib/webchat/appearance';
 import type { DisplayRules } from '@/lib/webchat/display-rules';
 import type { PrechatInput } from '@/lib/webchat/prechat';
@@ -134,4 +135,38 @@ export async function installCheckRequest(send: Send, id: string): Promise<Actio
 /** The allowed domains a person can open directly (wildcards have no single address). */
 export function openableDomains(domains: readonly string[]): string[] {
   return domains.filter((domain) => !domain.startsWith('*.'));
+}
+
+/** v1.5-j: a widget's page rules and the agents a rule may pick. */
+export interface RuleAgent { id: string; name: string; webchat: boolean }
+export interface AgentRulesPayload { rules: AgentRule[]; agents: RuleAgent[] }
+
+/** v1.5-j: GET agent-rules (read-only). */
+export async function loadAgentRules(send: Send, widgetId: string): Promise<ActionResult<AgentRulesPayload>> {
+  try {
+    const res = await send(`/api/webchat/widgets/${widgetId}/agent-rules`, { cache: 'no-store' });
+    const body = (await res.json().catch(() => null)) as (Partial<AgentRulesPayload> & { error?: string }) | null;
+    if (!res.ok || !Array.isArray(body?.rules) || !Array.isArray(body?.agents)) return { ok: false, key: errorMessageKey(body?.error, 'loadFailed') };
+    return { ok: true, value: { rules: body.rules, agents: body.agents } };
+  } catch {
+    return { ok: false, key: 'loadFailed' };
+  }
+}
+
+/** v1.5-j: PUT agent-rules, the whole ordered list. */
+export async function saveAgentRules(send: Send, widgetId: string, rules: AgentRule[]): Promise<ActionResult<AgentRule[]>> {
+  try {
+    const res = await send(`/api/webchat/widgets/${widgetId}/agent-rules`, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify({ rules }) });
+    const body = (await res.json().catch(() => null)) as { rules?: AgentRule[]; error?: string } | null;
+    if (!res.ok || !Array.isArray(body?.rules)) return { ok: false, key: errorMessageKey(body?.error, 'saveFailed') };
+    return { ok: true, value: body.rules };
+  } catch {
+    return { ok: false, key: 'saveFailed' };
+  }
+}
+
+/** v1.5-j: the AI's name and avatar in the widget (PATCH ai_display_name / ai_avatar; null clears). */
+export function saveAiIdentity(send: Send, id: string, identity: { ai_display_name: string | null; ai_avatar: string | null }):
+  Promise<ActionResult<WebWidgetDetail>> {
+  return saveWidgetRequest(send, id, identity);
 }

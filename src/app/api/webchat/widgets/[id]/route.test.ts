@@ -209,3 +209,33 @@ describe('AI replies (v1.5-i)', () => {
     expect(h.update).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('AI name and avatar (v1.5-j)', () => {
+  const AVATAR = '88888888-8888-4888-8888-888888888888';
+
+  it('refuses both fields while WEBCHAT_AI_ENABLED is off, before any write', async () => {
+    for (const body of [{ ai_display_name: 'Maya' }, { ai_avatar: AVATAR }, { ai_display_name: null }]) expect((await patch(body)).status).toBe(400);
+    expect(h.update).not.toHaveBeenCalled();
+  });
+
+  it('while on: passes a trimmed name and a lower-case avatar on, clears with null or an empty name, refuses bad values', async () => {
+    vi.stubEnv('WEBCHAT_AI_ENABLED', 'true');
+    expect((await patch({ ai_display_name: '  Maya ', ai_avatar: AVATAR.toUpperCase() })).status).toBe(200);
+    expect(h.update).toHaveBeenLastCalledWith({ tx: true }, { accountId: ACCOUNT, userId: USER }, WIDGET, { ai_display_name: 'Maya', ai_avatar: AVATAR });
+    expect((await patch({ ai_display_name: '  ', ai_avatar: null })).status).toBe(200);
+    expect(h.update).toHaveBeenLastCalledWith({ tx: true }, { accountId: ACCOUNT, userId: USER }, WIDGET, { ai_display_name: null, ai_avatar: null });
+    for (const body of [{ ai_display_name: 'x'.repeat(41) }, { ai_display_name: 'a\u0007b' }, { ai_display_name: 'a\nb' }, { ai_display_name: 7 },
+      { ai_avatar: 'not-a-uuid' }, { ai_avatar: 7 }]) {
+      expect((await patch(body)).status).toBe(400);
+    }
+    expect(h.update).toHaveBeenCalledTimes(2);
+  });
+
+  it('maps a picture that is not a library image to invalid_image', async () => {
+    vi.stubEnv('WEBCHAT_AI_ENABLED', 'true');
+    h.update.mockRejectedValueOnce(new WebchatError('invalid_image'));
+    const res = await patch({ ai_avatar: AVATAR });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'invalid_image' });
+  });
+});

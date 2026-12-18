@@ -13,6 +13,8 @@ export interface ChatItem {
   file?: ItemFile;
   /** v1.5-i: suggested replies on an AI answer. */
   chips?: string[];
+  /** v1.5-j: the AI wrote this reply. */
+  ai?: boolean;
 }
 export interface ChatState { items: ChatItem[]; held: ServerMessage[]; open: boolean; readAt: string | null; cursor: string | null }
 
@@ -33,7 +35,7 @@ export const initialChat = (readAt: string | null = null): ChatState => ({ items
 const inFlight = (items: ChatItem[]) => items.some((item) => item.state === 'sending');
 const hasId = (items: ChatItem[], id: string) => items.some((item) => item.id === id);
 const fromServer = (row: ServerMessage): ChatItem => ({ id: row.id, clientId: null, from: row.from, text: row.text, at: row.at, state: 'sent',
-  ...(row.file ? { file: row.file } : {}), ...(row.chips?.length ? { chips: row.chips } : {}) });
+  ...(row.file ? { file: row.file } : {}), ...(row.chips?.length ? { chips: row.chips } : {}), ...(row.ai === true ? { ai: true } : {}) });
 
 // How much older than the local copy a stored row may look (clock difference) and still be that send.
 const ADOPT_SKEW_MS = 5000;

@@ -16,6 +16,13 @@ until these steps are done.
 `EXTERNAL_ORDERS_ENABLED`). Before it: one approved Utility template with exactly two quick-reply buttons (the first confirms, the
 second cancels) set under Commerce > Settings, the plugin updated to 1.1.0 on each store, and the cash on delivery part of the checklist.
 
+**Website chat widget** (plugin 1.2.0, v1.5-j): WooCommerce > Bodhinox Connect > Website chat takes a widget's install code
+(Settings > Website chat > a widget > General > Install code) and prints the same script tag on every shop page while
+**Show the chat widget** is ticked. It needs no app switch beyond `WEBCHAT_ENABLED` (the widget itself); the site's domain
+must be on the widget's Allowed domains. Only the code's https origin and the widget's public key are stored (option
+`bodhinox_connect_widget`); any other pasted text is refused. Before offering it, run the website chat item of the checklist
+on the test site and rebuild the zip (`npm run build:wordpress-plugin`).
+
 Optional: list the plugin on WordPress.org. That needs a WordPress.org account of the company and their review.
 
 What a customer does: connect the store in Bodhinox Connect, install the zip, paste the delivery URL and the secret, press

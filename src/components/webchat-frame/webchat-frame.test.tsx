@@ -8,7 +8,9 @@ import { describe, expect, it } from 'vitest';
 import en from '../../../messages/en.json';
 import { DEFAULT_APPEARANCE, publicAppearance, type WidgetAppearance } from '@/lib/webchat/appearance';
 import { offForm, publicPrechat } from '@/lib/webchat/prechat';
-import { ChatView, WebchatFrame } from './webchat-frame';
+import { ChatView, WebchatFrame, withPageAgent } from './webchat-frame';
+import { Starters } from './starters';
+import { parsePageAgent } from '@/lib/webchat/agent-rules';
 import type { ChatItem } from './chat-state';
 
 const render = (node: React.ReactNode) => renderToStaticMarkup(<NextIntlClientProvider locale="en" messages={en}>{node}</NextIntlClientProvider>);
@@ -96,5 +98,52 @@ describe('WebchatFrame', () => {
     const dir = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
     for (const file of readdirSync(dir).filter((name) => name.endsWith('.tsx') && !name.endsWith('.test.tsx')))
       expect(readFileSync(path.join(dir, file), 'utf8'), file).not.toContain('dangerouslySetInnerHTML');
+  });
+});
+
+describe('page agents and the AI label (v1.5-j)', () => {
+  const prechat = { ...publicPrechat(offForm()), starters: ['Where is my order?'] };
+  const view = (pageAgent: unknown, items: ChatItem[] = []) => {
+    const shown = withPageAgent(prechat, look({ greeting: true, texts: { en: { greeting: 'Welcome!' } } }), parsePageAgent(pageAgent));
+    return render(<ChatView items={items} look={shown.look} away={false} maxLength={4000} onSend={() => {}}
+      starters={<Starters items={shown.prechat.starters} onPick={() => {}} />} />);
+  };
+
+  it('replaces the greeting and the starters with the page rule\'s on an empty chat', () => {
+    const html = view({ greeting: 'Questions about plans?', starters: ['Which plan?'] });
+    expect(html).toContain('Questions about plans?');
+    expect(html).not.toContain('Welcome!');
+    expect(html).toContain('Which plan?');
+    expect(html).not.toContain('Where is my order?');
+  });
+
+  it('keeps the form\'s greeting and starters without a page agent or with a malformed one', () => {
+    for (const bad of [undefined, null, { greeting: 'x', starters: [], agent_id: 'a' }, { greeting: 1, starters: [] }]) {
+      const html = view(bad);
+      expect(html).toContain('Welcome!');
+      expect(html).toContain('Where is my order?');
+    }
+    // A greeting alone keeps the form's starters; starters alone keep the owner's greeting.
+    expect(view({ greeting: 'Hello pricing', starters: [] })).toContain('Where is my order?');
+    expect(view({ greeting: null, starters: ['Only this'] })).toContain('Welcome!');
+  });
+
+  it('labels AI replies with the name and avatar, escaped, and nothing changes without ai', () => {
+    const items = [item({ id: 'b', text: 'Our plans start at 499.', ai: true }), item({ id: 'c', text: 'From a person' })];
+    const chat = (ai: React.ComponentProps<typeof ChatView>['ai']) => render(
+      <ChatView items={items} look={look()} away={false} maxLength={4000} onSend={() => {}} ai={ai} />);
+    const named = chat({ name: '<b>Maya</b>', avatarUrl: `/api/public/webchat/${KEY}/asset/88888888-8888-4888-8888-888888888888` });
+    expect(named).toContain('data-testid="webchat-ai-label"');
+    expect(named).toContain('&lt;b&gt;Maya&lt;/b&gt;');
+    expect(named).not.toContain('<b>Maya');
+    expect(named).toContain('data-testid="webchat-ai-avatar"');
+    expect(named).toContain('<span class="sr-only">&lt;b&gt;Maya&lt;/b&gt;:</span>');
+    expect(named.match(/webchat-ai-label/g)).toHaveLength(1);
+    const unnamed = chat({ name: null, avatarUrl: null });
+    expect(unnamed).toContain(`<span class="sr-only">${en.WebchatWidget.aiDefaultName}:</span>`);
+    expect(unnamed).not.toContain('webchat-ai-avatar');
+    const plain = chat(null);
+    expect(plain).not.toContain('webchat-ai-label');
+    expect(plain).toBe(render(<ChatView items={items.map((entry) => ({ ...entry, ai: undefined }))} look={look()} away={false} maxLength={4000} onSend={() => {}} />));
   });
 });
