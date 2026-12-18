@@ -26428,7 +26428,11 @@
       "logSummaries": "Send AI hand-over summaries",
       "logSummariesText": "When the AI hands a chat to your team, its summary is added to the linked {provider} record as a note.",
       "logConfirmTitle": "Send message text to {provider}?",
-      "logConfirmText": "Message text will be copied to {provider} for contacts already linked there. Only text is sent: no media files and no internal notes."
+      "logConfirmText": "Message text will be copied to {provider} for contacts already linked there. Only text is sent: no media files and no internal notes.",
+      "logCalls": "Log WhatsApp calls",
+      "logCallsText": "Each answered or missed call is added to the linked person in the CRM: direction, outcome, time and length. No audio or transcript.",
+      "callRecordingLinks": "Add a recording link",
+      "callRecordingLinksText": "Adds a link to the chat in Bodhinox, where signed-in team members can play the recording."
     },
     "errors": {
       "not_enabled": "This CRM is not available on this server.",

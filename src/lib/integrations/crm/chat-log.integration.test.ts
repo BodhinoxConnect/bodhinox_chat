@@ -553,7 +553,7 @@ describe.skipIf(!fixtureDatabaseUrls())('CRM chat notes (real database)', { time
       expect((await ok.json()).settings.chat_log).toEqual({ log_chats: true, log_ai_summaries: false });
       expect((await q('SELECT metadata FROM audit_logs WHERE account_id=$1 AND action=$2 ORDER BY created_at DESC LIMIT 1',
         [pair.a.accountId, 'integrations.crm_settings']))[0]).toMatchObject({ metadata: expect.objectContaining({ log_chats: true }) });
-      for (const column of ['log_calls', 'status', 'credentials_enc'] as const)
+      for (const column of ['status', 'credentials_enc'] as const)
         await expect(withTenant(pair.a.users.admin.context, (tx) => tx.$executeRawUnsafe(`UPDATE crm_connections SET ${column}=${column} WHERE account_id=$1::uuid`,
           pair.a.accountId)), column).rejects.toThrow(/permission denied/);
     });

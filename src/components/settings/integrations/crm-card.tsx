@@ -140,6 +140,11 @@ function CrmProviderGroup({ entry, canEdit, onChanged }: { entry: CrmProviderDto
     const answer = await send(url, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [field]: on }) });
     if (answer) onChanged();
   };
+  /** v2.1-j: the call-log switches. No message text leaves, so there is no confirmation. */
+  const setCallLog = async (field: 'log_calls' | 'call_recording_links', on: boolean) => {
+    const answer = await send(url, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [field]: on }) });
+    if (answer) onChanged();
+  };
 
   return (
     <SettingsGroup
@@ -179,6 +184,13 @@ function CrmProviderGroup({ entry, canEdit, onChanged }: { entry: CrmProviderDto
             <SettingsSwitchRow title={t('logSummaries')} description={t('logSummariesText', { provider })}
               control={<Switch checked={settings.chat_log.log_ai_summaries} disabled={busy} onCheckedChange={(on) => void setChatLog('log_ai_summaries', on)}
                 aria-label={t('logSummaries')} />} />
+          </>}
+          {available && !invalid && settings.call_log && <>
+            <SettingsSwitchRow title={t('logCalls')} description={t('logCallsText')}
+              control={<Switch checked={settings.call_log.log_calls} disabled={busy} onCheckedChange={(on) => void setCallLog('log_calls', on)} aria-label={t('logCalls')} />} />
+            <SettingsSwitchRow title={t('callRecordingLinks')} description={t('callRecordingLinksText')}
+              control={<Switch checked={settings.call_log.call_recording_links} disabled={busy || !settings.call_log.log_calls}
+                onCheckedChange={(on) => void setCallLog('call_recording_links', on)} aria-label={t('callRecordingLinks')} />} />
           </>}
           {available && !invalid && <GroupedListRow title={t('chooseFields')} subtitle={t('fieldsCount', { count: settings.field_map.length })} chevron onClick={() => setSheet('fields')} />}
           {available && !invalid && <GroupedListRow title={tDisplay('row')} subtitle={tDisplay('rowCount', { count: settings.display_fields.length })} chevron

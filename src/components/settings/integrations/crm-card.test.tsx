@@ -211,6 +211,37 @@ describe('CRM card chat log (v2.1-i)', () => {
   });
 });
 
+describe('CRM card call log (v2.1-j)', () => {
+  const callLog = { log_calls: false, call_recording_links: false };
+  const find = (label: string) => h.switches.find((s) => s['aria-label'] === label) as { disabled?: boolean; onCheckedChange: (on: boolean) => void };
+
+  it('hides the two switches without settings.call_log, and while the connection needs attention', () => {
+    expect(card(entry({}))).not.toMatch(/Log WhatsApp calls|Add a recording link/);
+    expect(card(entry({ status: 'token_invalid', settings: { ...SETTINGS, call_log: callLog } }))).not.toContain('Log WhatsApp calls');
+    const html = card(entry({ settings: { ...SETTINGS, call_log: callLog } }));
+    for (const text of ['Log WhatsApp calls', 'Add a recording link', 'No audio or transcript']) expect(html).toContain(text);
+  });
+
+  it('keeps the recording switch disabled while calls are not logged', () => {
+    card(entry({ settings: { ...SETTINGS, call_log: callLog } }));
+    expect(find('Add a recording link').disabled).toBe(true);
+    h.switches = [];
+    card(entry({ settings: { ...SETTINGS, call_log: { log_calls: true, call_recording_links: false } } }));
+    expect(find('Add a recording link').disabled).toBe(false);
+  });
+
+  it('sends the one field without asking', async () => {
+    card(entry({ settings: { ...SETTINGS, call_log: callLog } }));
+    h.fetch.mockResolvedValueOnce(Response.json({}));
+    find('Log WhatsApp calls').onCheckedChange(true);
+    await vi.waitFor(() => expect(h.fetch).toHaveBeenCalledTimes(1));
+    expect(h.confirm).not.toHaveBeenCalled();
+    expect(h.fetch.mock.calls[0][0]).toBe('/api/integrations/crm/hubspot');
+    expect(h.fetch.mock.calls[0][1].method).toBe('PATCH');
+    expect(JSON.parse(h.fetch.mock.calls[0][1].body)).toEqual({ log_calls: true });
+  });
+});
+
 describe('Connect choices (v2.1-k)', () => {
   it('asks Zoho for the change access only when the connection already holds it; other CRMs send no chat-link choice', () => {
     expect(connectOptions('zoho', null, null)).toBeNull();

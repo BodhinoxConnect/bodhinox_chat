@@ -15,7 +15,7 @@ export const CRM_PROVIDER_AUTH: Record<CrmProvider, 'oauth' | 'keys'> = {
 export const isCrmProvider = (value: unknown): value is CrmProvider =>
   typeof value === 'string' && (CRM_PROVIDERS as readonly string[]).includes(value);
 
-/** contact_push, record_refresh (v2.1-h), chat_log and ai_summary (v2.1-i) have a job today; the others are for later batches. */
+/** contact_push, record_refresh (v2.1-h), chat_log and ai_summary (v2.1-i), call_log (v2.1-j) have a job today; the others are for later batches. */
 export const CRM_SYNC_KINDS = ['contact_push', 'record_refresh', 'chat_log', 'ai_summary', 'call_log', 'chat_link'] as const;
 export type CrmSyncKind = (typeof CRM_SYNC_KINDS)[number];
 
@@ -77,6 +77,8 @@ export interface CrmConnectionDto {
     provider_options?: Record<string, string>;
     /** v2.1-i: present only while CRM_CHAT_LOG_ENABLED is on. */
     chat_log?: { log_chats: boolean; log_ai_summaries: boolean };
+    /** v2.1-j: present only while WhatsApp calling is on. */
+    call_log?: { log_calls: boolean; call_recording_links: boolean };
   } | null;
 }
 export interface CrmProviderDto { provider: CrmProvider; available: boolean; connection: CrmConnectionDto | null }

@@ -50,3 +50,5 @@ Each note is one row in the CRM sync log (kinds "Chat log" and "AI summary"). Th
 - Confirm that a contact who opted out of marketing should also get no chat notes in the CRM (built that way, the conservative choice).
 - Erasing a contact in Bodhinox does not remove notes already added to the CRM record: delete them in the CRM too. Say so in the
   privacy policy and DPA, and in the support answer to erasure requests.
+
+See also `docs/integrations/crm-call-log.md` (v2.1-j): WhatsApp calls as call activities on the same linked record.

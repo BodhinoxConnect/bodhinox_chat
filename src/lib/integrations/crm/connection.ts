@@ -13,6 +13,7 @@ import { workspaceAdmins } from '@/lib/notifications/emit';
 import { auditTx } from '@/lib/payments/ledger';
 import { validateFieldMap } from './field-map';
 import { crmChatLogEnabled } from './config';
+import { callingEnabled } from '@/lib/whatsapp/calling/flag';
 import { crmUrlAllowed } from './http';
 import { checkCrmState, claimCrmState, newCrmState, pkceChallenge, signCrmState } from './oauth-state';
 import {
@@ -53,6 +54,7 @@ interface PublicRow {
   id: string; provider: CrmProvider; status: CrmConnectionStatus; external_account_id: string; external_label: string;
   push_new_contacts: boolean; field_map: CrmFieldMapEntry[]; display_fields: CrmDisplayField[]; last_error_code: string | null; last_synced_at: Date | null;
   connected_at: Date; provider_options: Record<string, string>; log_chats: boolean; log_ai_summaries: boolean; chat_link_field: string | null; scopes: string[];
+  log_calls: boolean; call_recording_links: boolean;
 }
 
 /** v2.1-k: whether this connection holds the access the chat-link field needs (Zoho: a sign-in for it). */
@@ -68,13 +70,16 @@ function toDto(row: PublicRow, admin: boolean): CrmConnectionDto {
       chat_link_field: row.chat_link_field, chat_link_ready: chatLinkReady(row), last_error_code: row.last_error_code, last_synced_at: row.last_synced_at?.toISOString() ?? null,
       ...(Object.keys(row.provider_options).length ? { provider_options: row.provider_options } : {}),
       ...(crmChatLogEnabled() ? { chat_log: { log_chats: row.log_chats, log_ai_summaries: row.log_ai_summaries } } : {}),
+      // v2.1-j: the call-log switches, only while WhatsApp calling is on.
+      ...(callingEnabled() ? { call_log: { log_calls: row.log_calls, call_recording_links: row.call_recording_links } } : {}),
     } : null,
   };
 }
 
 const publicRows = (tx: TenantTransaction, accountId: string) => tx.$queryRaw<PublicRow[]>`
   SELECT id::text AS id, provider, status, external_account_id, external_label, push_new_contacts, field_map, display_fields, last_error_code,
-    last_synced_at, connected_at, provider_options, log_chats, log_ai_summaries, chat_link_field, scopes
+    last_synced_at, connected_at, provider_options, log_chats, log_ai_summaries, chat_link_field, scopes,
+    log_calls, call_recording_links
   FROM crm_connections WHERE account_id=${accountId}::uuid`;
 
 export async function crmConnectionRow(tx: TenantTransaction, accountId: string, provider: CrmProvider): Promise<PublicRow | null> {
@@ -274,12 +279,17 @@ export async function updateCrmSettings(actor: CrmActor, provider: CrmProvider, 
   const logChats = input.log_chats, logSummaries = input.log_ai_summaries;
   const chatLogGiven = logChats !== undefined || logSummaries !== undefined;
   const linkGiven = input.chat_link_field !== undefined;
-  if ((push === undefined && input.field_map === undefined && input.display_fields === undefined && !chatLogGiven && !linkGiven)
+  // v2.1-j: the two call-log switches, only while WhatsApp calling is on.
+  const logCalls = input.log_calls, recordingLinks = input.call_recording_links;
+  const callLogGiven = logCalls !== undefined || recordingLinks !== undefined;
+  if ((push === undefined && input.field_map === undefined && input.display_fields === undefined && !chatLogGiven && !linkGiven && !callLogGiven)
     || (push !== undefined && typeof push !== 'boolean')) throw new CrmRequestError('invalid_request');
   if ((logChats !== undefined && typeof logChats !== 'boolean') || (logSummaries !== undefined && typeof logSummaries !== 'boolean')) throw new CrmRequestError('invalid_request');
   if (linkGiven && input.chat_link_field !== null && (typeof input.chat_link_field !== 'string' || !input.chat_link_field || input.chat_link_field.length > 200))
     throw new CrmRequestError('invalid_request');
   if (chatLogGiven && !crmChatLogEnabled()) throw new CrmRequestError('not_enabled');
+  if ((logCalls !== undefined && typeof logCalls !== 'boolean') || (recordingLinks !== undefined && typeof recordingLinks !== 'boolean')) throw new CrmRequestError('invalid_request');
+  if (callLogGiven && !callingEnabled()) throw new CrmRequestError('not_enabled');
   let map: CrmFieldMapEntry[] | null = null;
   if (input.field_map !== undefined) {
     const custom = await withTenant(tenantOf(actor), (tx) => tx.$queryRaw<{ id: string }[]>`
@@ -304,6 +314,8 @@ export async function updateCrmSettings(actor: CrmActor, provider: CrmProvider, 
         display_fields=COALESCE(${shown ? JSON.stringify(shown) : null}::jsonb, display_fields)
         , log_chats=COALESCE(${typeof logChats === 'boolean' ? logChats : null}::boolean, log_chats)
         , log_ai_summaries=COALESCE(${typeof logSummaries === 'boolean' ? logSummaries : null}::boolean, log_ai_summaries)
+        , log_calls=COALESCE(${typeof logCalls === 'boolean' ? logCalls : null}::boolean, log_calls)
+        , call_recording_links=COALESCE(${typeof recordingLinks === 'boolean' ? recordingLinks : null}::boolean, call_recording_links)
         , chat_link_field=CASE WHEN ${linkGiven}::boolean THEN ${link ?? null}::text ELSE chat_link_field END
       WHERE account_id=${actor.accountId}::uuid AND provider=${provider} RETURNING id::text AS id`;
     const saved = row ? await crmConnectionRow(tx, actor.accountId, provider) : null;
@@ -311,6 +323,7 @@ export async function updateCrmSettings(actor: CrmActor, provider: CrmProvider, 
     await auditTx(tx, actor.accountId, actor.userId, 'integrations.crm_settings', saved.id,
       { provider, ...(typeof push === 'boolean' ? { push_new_contacts: push } : {}), ...(map ? { fields: map.length } : {}), ...(shown ? { display_fields: shown.length } : {}),
         ...(typeof logChats === 'boolean' ? { log_chats: logChats } : {}), ...(typeof logSummaries === 'boolean' ? { log_ai_summaries: logSummaries } : {}),
+        ...(typeof logCalls === 'boolean' ? { log_calls: logCalls } : {}), ...(typeof recordingLinks === 'boolean' ? { call_recording_links: recordingLinks } : {}),
         ...(linkGiven ? { chat_link: !!link } : {}) });
     return toDto(saved, true);
   });
