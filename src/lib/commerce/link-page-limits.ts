@@ -1,6 +1,10 @@
 /** Client-safe parts of the link-in-bio page rules (link-page-rules.ts holds the validators and pulls in server code). */
 
-export const LINK_PAGE_LIMITS = { bio: 280, links: 12, label: 60, url: 500, featured: 6 } as const;
+// linksPlus and the signup* caps are v2.4-e1 (LINK_PAGE_V2_ENABLED with the plan key link_page_plus); links stays the default.
+export const LINK_PAGE_LIMITS = {
+  bio: 280, links: 12, label: 60, url: 500, featured: 6,
+  linksPlus: 100, signupTitle: 80, signupName: 100, signupEmail: 254,
+} as const;
 
 const CONTROL = /[\u0000-\u001f\u007f]/;
 

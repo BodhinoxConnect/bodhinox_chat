@@ -5116,6 +5116,10 @@ model shop_link_page {
   featured_product_ids Json @default("[]")
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
+  /// v2.4-e1: the sign-up block (LINK_PAGE_V2_ENABLED and the plan key link_page_plus).
+  signup_enabled Boolean @default(false)
+  signup_title String?
+  signup_ask_phone Boolean @default(false)
 }
 
 model shop_email_prefs {
@@ -6160,4 +6164,17 @@ model widget_agent_rules {
   updated_at DateTime @default(now()) @db.Timestamptz(6)
   @@unique([account_id, id])
   @@unique([account_id, web_widget_id, position], map: "widget_agent_rules_position_key")
+}
+
+/// v2.4-e1: sign-ups from the link-in-bio page's form. Unverified leads kept here only: never a contact, a tag or an opt-in.
+model link_page_signups {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  email String
+  name String?
+  typed_phone String?
+  consent_at DateTime @db.Timestamptz(6)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, email], map: "link_page_signups_account_id_email_key")
+  @@index([account_id, created_at(sort: Desc)], map: "link_page_signups_list_idx")
 }

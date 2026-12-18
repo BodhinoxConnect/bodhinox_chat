@@ -655,6 +655,10 @@ export const PUBLIC_SHOP_LIMITS = {
   customerMutate: { action: 'shop_customer_mutate', maximum: 60, windowSeconds: 600 },
   /** identity: sha256 of the buyer's account cookie; product views kept for browse reminders (v1.4-b) */
   browseView: { action: 'shop_browse_view', maximum: 60, windowSeconds: 600 },
+  /** identity: client IP; link page sign-ups (v2.4-e1) */
+  linkSignupIp: { action: 'shop_link_signup_ip', maximum: 5, windowSeconds: 3600 },
+  /** identity: account id; link page sign-ups per shop per day (v2.4-e1) */
+  linkSignupShop: { action: 'shop_link_signup_shop', maximum: 500, windowSeconds: 86400 },
 } as const;
 
 export function enforceShopLimit(kind: keyof typeof PUBLIC_SHOP_LIMITS, identity: string): Promise<void> {
