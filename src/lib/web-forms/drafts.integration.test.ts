@@ -208,7 +208,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('web form drafts on PostgreS
 
     const capped = await form(A);
     await q(`INSERT INTO web_form_drafts(account_id,form_id,token_hash,expires_at)
-      SELECT $1, $2, encode(sha256(($2::text || g)::bytea),'hex'), now() + interval '1 day' FROM generate_series(1,2000) g`, [A, capped.id]);
+      SELECT $1::uuid, $2::uuid, encode(sha256(($3 || g::text)::bytea),'hex'), now() + interval '1 day' FROM generate_series(1,2000) g`,
+      [A, capped.id, capped.id]);
     expect(await code(open(await live(capped.publicKey), {}))).toBe('429:too_many');
 
     const fields = Array.from({ length: 10 }, (_, i) => ({ id: `t${i}`, type: 'long_text' as const, label: `T${i}` }));

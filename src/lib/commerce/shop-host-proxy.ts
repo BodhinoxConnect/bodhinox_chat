@@ -25,7 +25,7 @@ export const STORE_PAGE_BURST = { limit: 240, windowMs: 60_000 };
  */
 export const APP_FOLDERS: ReadonlySet<string> = new Set([
   'ads', 'agents', 'analytics', 'api', 'appointments', 'auth', 'automation', 'automations', 'book', 'broadcasts', 'c', 'commerce',
-  'contact', 'contacts', 'dashboard', 'data-deletion', 'device-approval', 'flows', 'fonts', 'forgot-password', 'forms', 'help',
+  'contact', 'contacts', 'dashboard', 'data-deletion', 'device-approval', 'f', 'flows', 'fonts', 'forgot-password', 'forms', 'help',
   'inbox', 'instagram', 'join', 'login', 'manifest.webmanifest', 'mfa', 'my-booking', 'notifications', 'pipelines', 'platform',
   'pricing', 'privacy', 'r', 'reports', 'reset-password', 's', 'settings', 'shop', 'signup', 'status', 'support', 'tasks', 'templates',
   'terms', 'unsubscribe', 'verify-email', 'w', 'whatsapp', 'widget', 'workspaces',
