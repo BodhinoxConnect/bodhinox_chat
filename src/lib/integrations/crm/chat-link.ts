@@ -5,7 +5,7 @@
 // intent 'failed' (the job may try again), an unclear answer leaves it 'unknown' for an admin in Needs review.
 // Logs hold the provider, the connection id and a code; never the link, the number or a token.
 import { suspensionReason } from '@/lib/billing/suspension';
-import { openByPhoneUrl } from '@/lib/inbox/open-by-phone';
+import { openByPhoneUrl, openPhoneDigits } from '@/lib/inbox/open-by-phone';
 import { dispatchOnce, NotDispatchedError, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { crmWorkerTx, withCrmSession } from './connection';
 import { closeCrmLog, writeCrmLog, type LogRef } from './log';
@@ -39,7 +39,9 @@ export async function writeChatLink(input: {
   if (input.status !== 'active') return writeCrmLog(ref, 'failed', 'reconnect_needed');
   if (found.paused) return writeCrmLog(ref, 'skipped', 'workspace_paused');
   if (!found.field) return writeCrmLog(ref, 'skipped', 'turned_off');
-  if (!found.contact.digits) return writeCrmLog(ref, 'skipped', 'no_phone');
+  // The same check /inbox/open makes: a number it could never open (a local or short number) gets no link at all.
+  const digits = openPhoneDigits(found.contact.digits);
+  if (!digits) return writeCrmLog(ref, 'skipped', 'no_phone');
   const { intent, link, field } = found;
   if (intent && (intent.status === 'unknown' || intent.status === 'dispatching')) {
     await writeCrmLog(ref, 'unknown', 'outcome_unknown');
@@ -48,7 +50,7 @@ export async function writeChatLink(input: {
   if (intent?.status === 'accepted') return writeCrmLog(ref, 'done', 'link_written', link.external_id);
   await writeCrmLog(ref, 'working');
 
-  const url = openByPhoneUrl(found.contact.digits);
+  const url = openByPhoneUrl(digits);
   try {
     const refused: { error?: CrmError } = {};
     try {

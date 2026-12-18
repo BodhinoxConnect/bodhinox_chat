@@ -43,8 +43,8 @@ Only writable single-line text and text area fields of leads can be chosen. Numb
 
 Optional and off by default. Under **Choose fields**, an admin picks a text field of Zoho CRM that is not filled from a custom field. Every
 contact linked after that gets a link that opens the person's chat in Bodhinox written into it, once (`APP_URL/inbox/open?phone=<digits>`).
-This is the only change Bodhinox makes to a record it found. Records linked earlier are not changed. The log shows it as kind "Chat link";
-an unclear outcome waits under Needs review. It needs `ZohoCRM.modules.leads.UPDATE` and `ZohoCRM.modules.contacts.UPDATE`, which are asked for at sign-in from v2.1-k on. A connection made before must **connect again** to grant them; until then the write fails with "not allowed" and nothing else changes. Workflows on the record are not started by this write (`trigger: []`). See [the recipes](crm-whatsapp-recipes.md) for the link without a write and for
+This is the only change Bodhinox makes to a record it found, and it replaces whatever the field held: use a dedicated, empty URL or text field. Records linked earlier are not changed (no backfill), and a contact re-linked to another record does not get it again. The log shows it as kind "Chat link";
+an unclear outcome waits under Needs review. It needs `ZohoCRM.modules.leads.UPDATE` and `ZohoCRM.modules.contacts.UPDATE`. An ordinary sign-in never asks for them, so a workspace that does not use the chat link keeps the read-and-create consent only. **Choose fields** offers **Sign in to allow the chat link** instead of the field list until the connection holds them; that sign-in asks for the two UPDATE scopes too, and the field can be picked once Zoho granted them. Connecting again from the card later keeps asking for them while the connection has them. Workflows on the record are not started by this write (`trigger: []`). See [the recipes](crm-whatsapp-recipes.md) for the link without a write and for
 sending from Zoho CRM.
 
 ## Disconnecting and deleting

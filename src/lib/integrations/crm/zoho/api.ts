@@ -25,16 +25,21 @@ export const moduleOf = (object: string): (typeof MODULES)[ZohoObject] | null =>
  * Zoho moves the person to their own data centre from here. prompt=consent: without it Zoho gives a refresh token the first time only, and a
  * reconnect would fail.
  */
-export function zohoAuthorizeUrl(input: { state: string; redirectUri: string }): string {
+/** The access asked for: ZOHO_SCOPES, plus ZOHO_UPDATE_SCOPES only on a sign-in for the chat-link field (v2.1-k). */
+export const zohoAskedScopes = (chatLink: boolean): string[] => [...ZOHO_SCOPES, ...(chatLink ? ZOHO_UPDATE_SCOPES : [])];
+
+export function zohoAuthorizeUrl(input: { state: string; redirectUri: string; options?: Record<string, string> }): string {
   const url = new URL(`${ZOHO_DATA_CENTRES[0].accounts}/oauth/v2/auth`);
   for (const [key, value] of Object.entries({
-    client_id: requireZohoConfig().clientId, response_type: 'code', redirect_uri: input.redirectUri, scope: [...ZOHO_SCOPES, ...ZOHO_UPDATE_SCOPES].join(','),
+    client_id: requireZohoConfig().clientId, response_type: 'code', redirect_uri: input.redirectUri,
+    scope: zohoAskedScopes(input.options?.chat_link === '1').join(','),
     access_type: 'offline', prompt: 'consent', state: input.state,
   })) url.searchParams.set(key, value);
   return url.toString();
 }
 
-interface Token { access: string; refresh: string | null; expiresAt: Date }
+/** granted: the scopes the answer lists, lower case; null when it lists none. */
+interface Token { access: string; refresh: string | null; expiresAt: Date; granted: Set<string> | null }
 
 /** One call to the token address of a data centre. The client secret, the code and the tokens travel in the body only. */
 async function token(dc: ZohoDataCentre, params: { grant_type: 'authorization_code'; code: string; redirect_uri: string }
@@ -64,23 +69,25 @@ async function token(dc: ZohoDataCentre, params: { grant_type: 'authorization_co
     throw new CrmError('unavailable', 'bad_answer');
   // Only ever compared with the table, never used. This also refuses Zoho's sandbox and developer organisations.
   if (body.api_domain !== undefined && body.api_domain !== dc.api) throw new CrmError('blocked', 'unexpected_host');
-  if (typeof body.scope === 'string' && body.scope) {
-    const given = new Set(body.scope.toLowerCase().split(/[\s,]+/));
-    if (ZOHO_SCOPES.some((scope) => !given.has(scope.toLowerCase()))) throw new CrmError('rejected', 'missing_scopes');
-  }
+  const granted = typeof body.scope === 'string' && body.scope ? new Set(body.scope.toLowerCase().split(/[\s,]+/)) : null;
+  if (granted && ZOHO_SCOPES.some((scope) => !granted.has(scope.toLowerCase()))) throw new CrmError('rejected', 'missing_scopes');
   return {
     access: body.access_token, refresh: typeof body.refresh_token === 'string' && body.refresh_token ? body.refresh_token : null,
-    expiresAt: new Date(Date.now() + seconds * 1000),
+    expiresAt: new Date(Date.now() + seconds * 1000), granted,
   };
 }
 
 /** The account is '<data centre>:<organisation>': unique across data centres, and enough to build a record's link. */
-const grantOf = (dc: ZohoDataCentre, issued: Token, refresh: string, org: { id: string; name: string }): CrmGrant => ({
+const grantOf = (dc: ZohoDataCentre, issued: Token, refresh: string, org: { id: string; name: string }, scopes: string[] = [...ZOHO_SCOPES]): CrmGrant => ({
   credentials: { access_token: issued.access, refresh_token: refresh, dc: dc.code, org_id: org.id, org_name: org.name },
-  expiresAt: issued.expiresAt, externalAccountId: `${dc.code}:${org.id}`, externalLabel: org.name || org.id, apiBase: dc.api, scopes: [...ZOHO_SCOPES],
+  expiresAt: issued.expiresAt, externalAccountId: `${dc.code}:${org.id}`, externalLabel: org.name || org.id, apiBase: dc.api, scopes,
 });
 
-export async function zohoExchange(dc: ZohoDataCentre, code: string, redirectUri: string): Promise<CrmGrant> {
+/**
+ * chatLink: the sign-in asked for ZOHO_UPDATE_SCOPES (v2.1-k). They are stored only when asked for and not missing from the answer (an
+ * answer that lists no scopes gives what was asked); the chat-link field needs them stored.
+ */
+export async function zohoExchange(dc: ZohoDataCentre, code: string, redirectUri: string, chatLink = false): Promise<CrmGrant> {
   const issued = await token(dc, { grant_type: 'authorization_code', code, redirect_uri: redirectUri });
   if (!issued.refresh) throw new CrmError('rejected', 'no_refresh_token');
   const { json } = await zohoCall({ credentials: { access_token: issued.access, dc: dc.code } }, 'GET', '/org').catch((error: unknown) => {
@@ -89,7 +96,8 @@ export async function zohoExchange(dc: ZohoDataCentre, code: string, redirectUri
   const org: unknown = Array.isArray(json?.org) ? json.org[0] : null;
   if (!isObject(org) || !isId(org.zgid)) throw new CrmError('unavailable', 'bad_answer');
   const name = typeof org.company_name === 'string' ? [...org.company_name.trim()].slice(0, 200).join('') : '';
-  return grantOf(dc, issued, issued.refresh, { id: org.zgid, name });
+  const update = chatLink && ZOHO_UPDATE_SCOPES.every((scope) => !issued.granted || issued.granted.has(scope.toLowerCase()));
+  return grantOf(dc, issued, issued.refresh, { id: org.zgid, name }, zohoAskedScopes(update));
 }
 
 /** Zoho keeps the same refresh token, so the rest of the sign-in comes from what is stored. */

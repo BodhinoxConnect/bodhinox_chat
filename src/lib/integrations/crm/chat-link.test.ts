@@ -76,9 +76,13 @@ describe('writeChatLink (v2.1-k)', () => {
     await run();
     expect(h.close).toHaveBeenCalledWith(expect.anything(), 'contact_gone');
     h.rows.crm_record_links = [{ external_object: 'contact', external_id: '501' }];
-    h.rows.contacts = [{ digits: '' }];
-    await run();
-    expect(h.log).toHaveBeenLastCalledWith(expect.anything(), 'skipped', 'no_phone');
+    // No number, a number in local format (trunk zero) and a short code: /inbox/open could never open them, so nothing is written.
+    for (const digits of ['', '09876543210', '12345']) {
+      h.rows.contacts = [{ digits }];
+      await run();
+      expect(h.log, digits).toHaveBeenLastCalledWith(expect.anything(), 'skipped', 'no_phone');
+    }
+    expect(h.dispatch).not.toHaveBeenCalled();
     h.paused = 'billing';
     await run();
     expect(h.log).toHaveBeenLastCalledWith(expect.anything(), 'skipped', 'workspace_paused');

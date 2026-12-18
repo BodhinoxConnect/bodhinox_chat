@@ -13,13 +13,18 @@ digits are used, and it must include the country code.
 - It opens that member's latest chat with **exactly** that number. A number written without its country code, or with a trunk zero, finds
   nothing: the link never guesses, so it never opens somebody else's chat.
 - When there is no chat, or the member may not see it (inbox visibility or per-number access), New message opens with the number in the
-  search and "No chat yet with this number". Both cases look the same, so the link does not tell anybody whether a number is known.
+  search and "No chat yet with this number". Both cases look the same, so the link does not tell anybody whether a number is known. New
+  message matches a whole number exactly against the workspace's contacts (as well as names), so a saved contact is listed and the member
+  can start the chat from there; a number with no contact yet lists nobody. The number travels on from the link in the browser tab only
+  (`/inbox?compose=1`), never in a second URL.
 
 ### Let Bodhinox write the link (per connection, off by default)
 
 In **Settings > Integrations > <CRM> > Choose fields**, pick a text field under **Chat link field**. From then on, every contact Bodhinox
 links to a CRM record (found or created) gets the link written into that field once. Records linked before the field was picked are not
-changed. Make a dedicated field (for example "Bodhinox chat", type URL or single-line text): whatever it held is replaced. Choose **None** to
+changed (there is no backfill), and a contact later linked to a different CRM record does not get the link again on the new record: the
+write is once per contact and connection. A contact whose number is not a full international number (for example with a trunk zero) gets no
+link, because the link could never open its chat. Make a dedicated field (for example "Bodhinox chat", type URL or single-line text): whatever it held is replaced. Choose **None** to
 stop. The write is logged like a contact (kind "Chat link"); an unclear outcome waits under Needs review and is never repeated by itself.
 
 ### Or build the link in the CRM, with no write from us

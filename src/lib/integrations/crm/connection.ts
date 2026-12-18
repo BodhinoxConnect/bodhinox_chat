@@ -51,8 +51,12 @@ const lock = (tx: TenantTransaction, key: string) => tx.$executeRaw`SELECT pg_ad
 interface PublicRow {
   id: string; provider: CrmProvider; status: CrmConnectionStatus; external_account_id: string; external_label: string;
   push_new_contacts: boolean; field_map: CrmFieldMapEntry[]; display_fields: CrmDisplayField[]; last_error_code: string | null; last_synced_at: Date | null;
-  connected_at: Date; provider_options: Record<string, string>; chat_link_field: string | null;
+  connected_at: Date; provider_options: Record<string, string>; chat_link_field: string | null; scopes: string[];
 }
+
+/** v2.1-k: whether this connection holds the access the chat-link field needs (Zoho: a sign-in for it). */
+export const chatLinkReady = (row: Pick<PublicRow, 'provider' | 'scopes'>): boolean =>
+  (crmAdapter(row.provider).chatLinkScopes ?? []).every((scope) => row.scopes.includes(scope));
 
 function toDto(row: PublicRow, admin: boolean): CrmConnectionDto {
   return {
@@ -60,7 +64,7 @@ function toDto(row: PublicRow, admin: boolean): CrmConnectionDto {
     connected_at: row.connected_at.toISOString(),
     settings: admin ? {
       external_label: row.external_label, push_new_contacts: row.push_new_contacts, field_map: row.field_map, display_fields: row.display_fields,
-      chat_link_field: row.chat_link_field, last_error_code: row.last_error_code, last_synced_at: row.last_synced_at?.toISOString() ?? null,
+      chat_link_field: row.chat_link_field, chat_link_ready: chatLinkReady(row), last_error_code: row.last_error_code, last_synced_at: row.last_synced_at?.toISOString() ?? null,
       ...(Object.keys(row.provider_options).length ? { provider_options: row.provider_options } : {}),
     } : null,
   };
@@ -68,7 +72,7 @@ function toDto(row: PublicRow, admin: boolean): CrmConnectionDto {
 
 const publicRows = (tx: TenantTransaction, accountId: string) => tx.$queryRaw<PublicRow[]>`
   SELECT id::text AS id, provider, status, external_account_id, external_label, push_new_contacts, field_map, display_fields, last_error_code,
-    last_synced_at, connected_at, provider_options, chat_link_field
+    last_synced_at, connected_at, provider_options, chat_link_field, scopes
   FROM crm_connections WHERE account_id=${accountId}::uuid`;
 
 export async function crmConnectionRow(tx: TenantTransaction, accountId: string, provider: CrmProvider): Promise<PublicRow | null> {
@@ -254,6 +258,8 @@ async function chatLinkField(actor: CrmActor, provider: CrmProvider, input: stri
   }
   if (input === null) return null;
   if (targets.has(input)) throw new CrmRequestError('invalid_request');
+  // Zoho: an ordinary sign-in has no change access; the settings offer a sign-in for the chat link instead.
+  if (input !== saved.chat_link_field && !chatLinkReady(saved)) throw new CrmRequestError('missing_scopes');
   const field = (await listCrmFields(actor, provider, 'map')).find((f) => f.name === input);
   if (!field || field.type !== 'text') throw new CrmRequestError('invalid_request');
   return input;
@@ -280,6 +286,12 @@ export async function updateCrmSettings(actor: CrmActor, provider: CrmProvider, 
   const link = linkGiven || map ? await chatLinkField(actor, provider, linkGiven ? input.chat_link_field as string | null : undefined, map) : undefined;
   // The app role: its policy asks for an admin again, and it may change these four columns only.
   return withTenant(tenantOf(actor), async (tx) => {
+    // Checked again on the locked row: two admins saving at once (one the map, one the link field) cannot leave the link on a mapped field.
+    const [locked] = await tx.$queryRaw<{ field_map: CrmFieldMapEntry[]; chat_link_field: string | null }[]>`SELECT field_map, chat_link_field
+      FROM crm_connections WHERE account_id=${actor.accountId}::uuid AND provider=${provider} FOR UPDATE`;
+    if (!locked) throw new CrmRequestError('not_connected');
+    const finalLink = linkGiven ? link ?? null : locked.chat_link_field;
+    if (finalLink && (map ?? locked.field_map).some((entry) => entry.target === finalLink)) throw new CrmRequestError('invalid_request');
     const [row] = await tx.$queryRaw<{ id: string }[]>`UPDATE crm_connections
       SET push_new_contacts=COALESCE(${push ?? null}::boolean, push_new_contacts), field_map=COALESCE(${map ? JSON.stringify(map) : null}::jsonb, field_map),
         display_fields=COALESCE(${shown ? JSON.stringify(shown) : null}::jsonb, display_fields),

@@ -18,15 +18,35 @@ export async function requestOpenPath(send: (input: string, init: RequestInit) =
   return response.ok && typeof path === 'string' && path.startsWith('/') && !path.startsWith('//') && !path.includes('\\') ? path : null;
 }
 
+const COMPOSE_KEY = 'bodhinox.inbox.compose';
+const COMPOSE_DIGITS = /^[1-9]\d{7,14}$/;
+type ComposeStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+/** Before following '/inbox?compose=1': keeps the number for the inbox in this tab only, so it never travels in a URL. */
+export function rememberComposeDigits(path: string, phone: string, store: ComposeStore): void {
+  const digits = phone.replace(/\D/g, '');
+  if (path.endsWith('?compose=1') && COMPOSE_DIGITS.test(digits)) store.setItem(COMPOSE_KEY, digits);
+}
+
 /**
- * The inbox's ?compose=<digits> (where /inbox/open sends a number without a visible chat): the digits to fill in, and the same URL
- * without it.
+ * The inbox's ?compose=1 (where /inbox/open sends a number without a visible chat): the remembered digits, read once and cleared, and the
+ * same URL without the flag.
  */
-export function composeTarget(search: URLSearchParams, basePath: string): { digits: string | null; path: string } {
-  const raw = search.get('compose') ?? '';
+export function composeTarget(search: URLSearchParams, basePath: string, store: ComposeStore | null): { digits: string | null; path: string } {
   const params = new URLSearchParams(search.toString());
   params.delete('compose');
-  return { digits: /^[1-9]\d{7,14}$/.test(raw) ? raw : null, path: `${basePath}${params.size ? `?${params}` : ''}` };
+  let digits: string | null = null;
+  if (search.get('compose') === '1' && store) {
+    const stored = store.getItem(COMPOSE_KEY);
+    store.removeItem(COMPOSE_KEY);
+    digits = stored && COMPOSE_DIGITS.test(stored) ? stored : null;
+  }
+  return { digits, path: `${basePath}${params.size ? `?${params}` : ''}` };
+}
+
+/** sessionStorage, or null where it is not there or refused. */
+export function composeStore(): ComposeStore | null {
+  try { return typeof window === 'undefined' ? null : window.sessionStorage; } catch { return null; }
 }
 
 export function OpenByPhoneFailed() {
@@ -50,7 +70,11 @@ export function OpenByPhone() {
     if (started.current) return;
     started.current = true;
     requestOpenPath(authFetch, phone).then((path) => {
-      if (path) router.replace(path);
+      if (path) {
+        const store = composeStore();
+        if (store) try { rememberComposeDigits(path, phone, store); } catch { /* storage full or refused: New message opens empty */ }
+        router.replace(path);
+      }
       else setFailed(true);
     }, () => setFailed(true));
   }, [phone, router]);

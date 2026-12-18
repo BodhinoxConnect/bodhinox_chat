@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
 
-import { composeTarget, OpenByPhoneFailed, requestOpenPath } from './open-by-phone';
+import { composeTarget, OpenByPhoneFailed, rememberComposeDigits, requestOpenPath } from './open-by-phone';
 
 const messages = JSON.parse(readFileSync('messages/en.json', 'utf8'));
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
@@ -26,9 +26,19 @@ describe('/inbox/open in the browser (v2.1-k)', () => {
     expect(html).toContain('href="/inbox"');
     expect(html).toContain('This chat could not be opened.');
   });
-  it('?compose= gives the digits once and a URL without it', () => {
-    expect(composeTarget(new URLSearchParams('compose=919876543210&filter=open'), '/whatsapp/inbox')).toEqual({ digits: '919876543210', path: '/whatsapp/inbox?filter=open' });
-    expect(composeTarget(new URLSearchParams('compose=<b>'), '/inbox')).toEqual({ digits: null, path: '/inbox' });
-    expect(composeTarget(new URLSearchParams('compose=0123456789'), '/inbox').digits).toBeNull();
+  it('?compose=1 gives the remembered digits once and a URL without it; the digits never sit in a URL', () => {
+    const data = new Map<string, string>();
+    const store = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) };
+    rememberComposeDigits('/inbox?compose=1', '+91 98765 43210', store);
+    expect(composeTarget(new URLSearchParams('compose=1&filter=open'), '/whatsapp/inbox', store)).toEqual({ digits: '919876543210', path: '/whatsapp/inbox?filter=open' });
+    expect(composeTarget(new URLSearchParams('compose=1'), '/inbox', store)).toEqual({ digits: null, path: '/inbox' });
+    // Only for the compose answer, and only an E.164-like number.
+    rememberComposeDigits('/whatsapp/inbox?c=x', '919876543210', store);
+    rememberComposeDigits('/inbox?compose=1', '0123456789', store);
+    expect(data.size).toBe(0);
+    // A number in the URL is ignored.
+    data.set('bodhinox.inbox.compose', '919876543210');
+    expect(composeTarget(new URLSearchParams('compose=919876543210'), '/inbox', store).digits).toBeNull();
+    expect(composeTarget(new URLSearchParams('compose=1'), '/inbox', null)).toEqual({ digits: null, path: '/inbox' });
   });
 });

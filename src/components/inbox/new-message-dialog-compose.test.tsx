@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
 vi.mock('@/lib/data/client', () => ({ createClient: vi.fn() }));
 
-import { NewMessageSearchField } from './new-message-dialog';
+import { contactPhoneTerm, NewMessageSearchField } from './new-message-dialog';
 
 const messages = JSON.parse(readFileSync('messages/en.json', 'utf8'));
 const render = (props: { search: string; notice?: string }) => renderToStaticMarkup(
@@ -28,5 +28,11 @@ describe('New message opened from an /inbox/open link (v2.1-k)', () => {
     const source = readFileSync('src/components/inbox/new-message-dialog.tsx', 'utf8');
     expect(source).toContain('useState(initialSearch ?? "")');
     expect(source).toMatch(/if \(open && initialSearch\) setSearch\(initialSearch\)/);
+  });
+  it('a whole phone number is searched exactly by its digits; a name or a part of a number is not', () => {
+    expect(contactPhoneTerm('919876543210')).toBe('919876543210');
+    expect(contactPhoneTerm(' +91 98765-43210 ')).toBe('919876543210');
+    for (const raw of ['', 'Asha', '98765', '09876543210', '91987654321012345', 'Asha 919876543210']) expect(contactPhoneTerm(raw), raw).toBeNull();
+    expect(readFileSync('src/components/inbox/new-message-dialog.tsx', 'utf8')).toContain('q.eq("phone_normalized", phone)');
   });
 });

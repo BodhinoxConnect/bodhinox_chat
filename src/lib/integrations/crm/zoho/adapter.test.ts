@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({ safeFetch: vi.fn() }));
 vi.mock('@/lib/webhooks/safe-fetch', async (original) => ({ ...(await original<typeof import('@/lib/webhooks/safe-fetch')>()), safeFetch: h.safeFetch }));
 
+import { chatLinkReady } from '../connection';
 import { definitelyNotSent, type CrmError } from '../types';
 import { zohoAdapter as zoho } from './adapter';
 import { ZOHO_SCOPES, ZOHO_UPDATE_SCOPES } from './config';
@@ -43,13 +44,40 @@ describe('Zoho sign-in', () => {
     const url = new URL(zoho.authorizeUrl!({ state: 'st', codeChallenge: 'c', redirectUri: zoho.redirectUri!(), options: {} }));
     expect(`${url.origin}${url.pathname}`).toBe('https://accounts.zoho.com/oauth/v2/auth');
     expect(Object.fromEntries(url.searchParams)).toEqual({
-      client_id: 'cid', response_type: 'code', redirect_uri: 'https://app.test/api/integrations/crm/zoho/callback', scope: [...ZOHO_SCOPES, ...ZOHO_UPDATE_SCOPES].join(','),
+      client_id: 'cid', response_type: 'code', redirect_uri: 'https://app.test/api/integrations/crm/zoho/callback', scope: ZOHO_SCOPES.join(','),
       access_type: 'offline', prompt: 'consent', state: 'st',
     });
-    // v2.1-k: change access for leads and contacts only, asked for at sign-in; never delete or all.
+    // v2.1-k: an ordinary sign-in asks for no change access; only a sign-in for the chat link adds leads and contacts UPDATE. Never delete or all.
     expect(ZOHO_SCOPES.join()).not.toMatch(/UPDATE|DELETE|ALL/);
-    expect(url.searchParams.get('scope')).not.toMatch(/DELETE|ALL/);
+    expect(url.searchParams.get('scope')).not.toMatch(/UPDATE|DELETE|ALL/);
+    const forLink = new URL(zoho.authorizeUrl!({ state: 'st', codeChallenge: 'c', redirectUri: zoho.redirectUri!(), options: { chat_link: '1' } }));
+    expect(forLink.searchParams.get('scope')).toBe([...ZOHO_SCOPES, ...ZOHO_UPDATE_SCOPES].join(','));
+    expect(forLink.searchParams.get('scope')).not.toMatch(/DELETE|ALL/);
     expect([...ZOHO_UPDATE_SCOPES]).toEqual(['ZohoCRM.modules.leads.UPDATE', 'ZohoCRM.modules.contacts.UPDATE']);
+  });
+  it('reads the sign-in choice: nothing, or { chat_link: true }; anything else is refused', () => {
+    expect(zoho.parseConnectOptions!(undefined)).toBeUndefined();
+    expect(zoho.parseConnectOptions!({})).toBeUndefined();
+    expect(zoho.parseConnectOptions!({ chat_link: false })).toBeUndefined();
+    expect(zoho.parseConnectOptions!({ chat_link: true })).toEqual({ chat_link: '1' });
+    for (const raw of [null, 'x', [], { chat_link: 'yes' }, { chat_link: true, scope: 'ZohoCRM.modules.ALL' }])
+      expect(() => zoho.parseConnectOptions!(raw)).toThrow(expect.objectContaining({ code: 'invalid_options' }));
+  });
+  it('the chat-link field needs the stored change access on Zoho only', () => {
+    expect(chatLinkReady({ provider: 'zoho', scopes: [...ZOHO_SCOPES] })).toBe(false);
+    expect(chatLinkReady({ provider: 'zoho', scopes: [...ZOHO_SCOPES, ...ZOHO_UPDATE_SCOPES] })).toBe(true);
+    expect(chatLinkReady({ provider: 'hubspot', scopes: [] })).toBe(true);
+  });
+  it('stores the change access only for a sign-in that asked for it and got it', async () => {
+    const signIn = (options?: Record<string, string>) => zoho.exchangeCode!({ code: 'code1', verifier: 'v', redirectUri: 'https://app.test/cb',
+      params: new URLSearchParams({ 'accounts-server': 'https://accounts.zoho.in' }), ...(options ? { options } : {}) });
+    const all = [...ZOHO_SCOPES, ...ZOHO_UPDATE_SCOPES];
+    answer(200, { ...TOKEN, scope: all.join(' ') }); answer(200, ORG);
+    expect((await signIn()).scopes).toEqual([...ZOHO_SCOPES]);
+    answer(200, { ...TOKEN, scope: all.join(' ') }); answer(200, ORG);
+    expect((await signIn({ chat_link: '1' })).scopes).toEqual(all);
+    answer(200, { ...TOKEN, scope: ZOHO_SCOPES.join(' ') }); answer(200, ORG);
+    expect((await signIn({ chat_link: '1' })).scopes).toEqual([...ZOHO_SCOPES]);
   });
 
   it('exchanges the code in the body, at the right data centre', async () => {

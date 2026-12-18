@@ -67,6 +67,8 @@ export interface CrmConnectionDto {
     display_fields: CrmDisplayField[];
     /** v2.1-k: the CRM text field that receives the open-chat link; null = off. */
     chat_link_field: string | null;
+    /** v2.1-k: false when the connection lacks the access the chat link needs (Zoho: sign in again for it). */
+    chat_link_ready: boolean;
     last_error_code: string | null;
     last_synced_at: string | null;
     /** The choices made at sign-in, for a CRM that has them (Salesforce). */

@@ -28,11 +28,16 @@ export function chatLinkOptions(fields: CrmField[], pairs: Pair[], current: stri
   ];
 }
 
-/** What Save sends: the map and the chat-link field, null for None. */
-export const fieldMapBody = (pairs: Pair[], chatLink: string) => ({ field_map: pairs, chat_link_field: chatLink || null });
+/**
+ * What Save sends: the map, and the chat-link field (null for None) only when it changed, so a saved field the CRM no longer lists does
+ * not block saving the map, and the audit records a chat-link change only when there is one.
+ */
+export const fieldMapBody = (pairs: Pair[], chatLink: string, savedChatLink: string | null) =>
+  ({ field_map: pairs, ...(chatLink !== (savedChatLink ?? '') ? { chat_link_field: chatLink || null } : {}) });
 
 export function CrmFieldMapSheet(props: {
-  provider: CrmProvider; saved: CrmFieldMapEntry[]; savedChatLink: string | null; open: boolean; onClose: () => void; onSaved: () => void;
+  provider: CrmProvider; saved: CrmFieldMapEntry[]; savedChatLink: string | null; chatLinkReady: boolean; open: boolean; onClose: () => void;
+  onSaved: () => void;
 }) {
   const t = useTranslations('Crm.fields');
   return (
@@ -48,8 +53,8 @@ export function CrmFieldMapSheet(props: {
   );
 }
 
-function FieldMapForm({ provider, saved, savedChatLink, onSaved }: {
-  provider: CrmProvider; saved: CrmFieldMapEntry[]; savedChatLink: string | null; onSaved: () => void;
+function FieldMapForm({ provider, saved, savedChatLink, chatLinkReady, onSaved }: {
+  provider: CrmProvider; saved: CrmFieldMapEntry[]; savedChatLink: string | null; chatLinkReady: boolean; onSaved: () => void;
 }) {
   const t = useTranslations('Crm.fields');
   const errorText = useCrmErrorText();
@@ -92,11 +97,28 @@ function FieldMapForm({ provider, saved, savedChatLink, onSaved }: {
   const linkFree = !chatLink || !pairs.some((pair) => pair.target === chatLink);
   const complete = linkFree && pairs.every((pair) => custom.some((o) => o.value === pair.custom_field_id) && targets.some((o) => o.value === pair.target));
 
+  // Zoho (v2.1-k): a sign-in that also asks for the access to change a record; only this one does.
+  const signInForChatLink = async () => {
+    setBusy(true);
+    try {
+      const res = await authFetch(`/api/integrations/crm/${provider}/connect`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ options: { chat_link: true } }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { url?: unknown; code?: unknown };
+      if (res.ok && typeof json.url === 'string') return window.location.assign(json.url);
+      toast.error(errorText(json.code));
+    } catch {
+      toast.error(errorText(null));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const save = async () => {
     setBusy(true);
     try {
       const res = await authFetch(`/api/integrations/crm/${provider}`, {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(fieldMapBody(pairs, chatLink)),
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(fieldMapBody(pairs, chatLink, savedChatLink)),
       });
       if (!res.ok) return void toast.error(errorText((await res.json().catch(() => ({}))).code));
       toast.success(t('saved'));
@@ -137,8 +159,15 @@ function FieldMapForm({ provider, saved, savedChatLink, onSaved }: {
       )}
       <div className="space-y-1.5">
         <p className="text-sm font-medium">{t('chatLink')}</p>
-        <OptionSelect value={chatLink} placeholder={t('chatLinkNone')} aria-label={t('chatLink')} options={linkOptions} onValueChange={setChatLink} />
-        <p className="text-muted-foreground text-xs">{t('chatLinkHint', { provider: name })}</p>
+        {chatLinkReady || savedChatLink ? <>
+          <OptionSelect value={chatLink} placeholder={t('chatLinkNone')} aria-label={t('chatLink')} options={linkOptions} onValueChange={setChatLink} />
+          <p className="text-muted-foreground text-xs">{t('chatLinkHint', { provider: name })}</p>
+        </> : <>
+          <p className="text-muted-foreground text-xs">{t('chatLinkReconnectHint', { provider: name })}</p>
+          <Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-8" onClick={() => void signInForChatLink()} disabled={busy}>
+            {t('chatLinkReconnect')}
+          </Button>
+        </>}
       </div>
       <SheetFooter className="flex-row justify-end p-0">
         <Button type="button" className="min-h-11 sm:min-h-9" onClick={() => void save()} disabled={busy || !complete}>

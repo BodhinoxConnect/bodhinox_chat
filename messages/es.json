@@ -26479,7 +26479,9 @@
       "missing": "Campo ya no disponible",
       "chatLink": "Campo del enlace al chat",
       "chatLinkNone": "Ninguno",
-      "chatLinkHint": "Escribe un enlace que abre el chat de esta persona en Bodhinox. Cambia el registro en {provider}."
+      "chatLinkHint": "Escribe una vez, al vincular un contacto por primera vez, un enlace que abre el chat de esta persona en Bodhinox. Sobrescribe el campo elegido, también en registros que ya estaban en {provider}: elige un campo de URL o de texto propio y vacío.",
+      "chatLinkReconnect": "Iniciar sesión para permitir el enlace",
+      "chatLinkReconnectHint": "{provider} se conectó sin acceso para cambiar registros. Inicia sesión de nuevo y permítelo para elegir un campo del enlace al chat."
     },
     "log": {
       "title": "Enviado a {provider}",

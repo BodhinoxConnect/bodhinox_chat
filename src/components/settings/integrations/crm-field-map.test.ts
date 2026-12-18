@@ -21,8 +21,11 @@ describe('chat-link field choice (v2.1-k)', () => {
   it('keeps a saved field the CRM no longer lists so it can be cleared', () => {
     expect(chatLinkOptions(FIELDS, [], 'old_field', LABELS).at(-1)).toEqual({ value: 'old_field', label: 'Gone' });
   });
-  it('saves the field, or null for None', () => {
-    expect(fieldMapBody([], 'bodhinox_chat')).toEqual({ field_map: [], chat_link_field: 'bodhinox_chat' });
-    expect(fieldMapBody([], '')).toEqual({ field_map: [], chat_link_field: null });
+  it('saves the field, or null for None, only when it changed', () => {
+    expect(fieldMapBody([], 'bodhinox_chat', null)).toEqual({ field_map: [], chat_link_field: 'bodhinox_chat' });
+    expect(fieldMapBody([], '', 'bodhinox_chat')).toEqual({ field_map: [], chat_link_field: null });
+    // Unchanged (also a saved field the CRM no longer lists): the map saves on its own.
+    expect(fieldMapBody([], 'old_field', 'old_field')).toEqual({ field_map: [] });
+    expect(fieldMapBody([], '', null)).toEqual({ field_map: [] });
   });
 });

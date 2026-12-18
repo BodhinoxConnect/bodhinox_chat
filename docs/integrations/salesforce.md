@@ -53,7 +53,7 @@ A row that says **Not sure** means Salesforce did not answer while we were creat
 
 Optional and off by default. Under **Choose fields**, an admin picks a text field of Salesforce that is not filled from a custom field. Every
 contact linked after that gets a link that opens the person's chat in Bodhinox written into it, once (`APP_URL/inbox/open?phone=<digits>`).
-This is the only change Bodhinox makes to a record it found. Records linked earlier are not changed. The log shows it as kind "Chat link";
+This is the only change Bodhinox makes to a record it found, and it replaces whatever the field held: use a dedicated, empty URL or text field. Records linked earlier are not changed (no backfill), and a contact re-linked to another record does not get it again. The log shows it as kind "Chat link";
 an unclear outcome waits under Needs review. A converted lead gets it on its contact. The field must be editable for the connected user. See [the recipes](crm-whatsapp-recipes.md) for the link without a write and for
 sending from Salesforce.
 

@@ -35,7 +35,8 @@ export async function openByPhonePath(tenant: Required<Pick<TenantContext, 'acco
       WHERE c.account_id = ${accountId}::uuid AND p.phone_normalized = ${digits} AND ${Prisma.raw(conversationVisibleSql('c'))}
       ORDER BY (c.spam_at IS NOT NULL), c.last_message_at DESC NULLS LAST, c.created_at DESC, c.id
       LIMIT 1`);
-    if (!row) return `/inbox?compose=${digits}`;
+    // The digits stay in the page (sessionStorage), never in a URL the server or an edge logs.
+    if (!row) return '/inbox?compose=1';
     return conversationInboxPath(row.channel, (await getWorkspaceChannels(tx, accountId)).enabled, row.id);
   });
 }

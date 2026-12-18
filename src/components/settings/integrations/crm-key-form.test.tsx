@@ -22,7 +22,7 @@ const render = (node: React.ReactNode) => renderToStaticMarkup(
 const form = (status: CrmConnectionStatus | null) => render(<CrmKeyForm provider="leadsquared" status={status} onConnected={() => {}} />);
 const card = (status: CrmConnectionStatus | null, canEdit = true, available = true) => {
   const entry: CrmProviderDto = { provider: 'leadsquared', available, connection: status && { status, connected_at: '2026-12-17T05:00:00.000Z',
-    settings: canEdit ? { external_label: 'Asha Homes', push_new_contacts: true, field_map: [], display_fields: [], chat_link_field: null, last_error_code: null, last_synced_at: null } : null } };
+    settings: canEdit ? { external_label: 'Asha Homes', push_new_contacts: true, field_map: [], display_fields: [], chat_link_field: null, chat_link_ready: true, last_error_code: null, last_synced_at: null } : null } };
   return render(<CrmCard providers={[entry]} canEdit={canEdit} onChanged={() => {}} />);
 };
 const KEYS = { host: ' api-in21.leadsquared.com ', access_key: 'ACCESSKEY1', secret_key: 'SECRETKEY1', activity_code: '' };

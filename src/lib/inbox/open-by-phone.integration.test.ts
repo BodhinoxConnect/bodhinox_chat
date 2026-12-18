@@ -51,16 +51,16 @@ describe.skipIf(!fixtureDatabaseUrls())('open a chat by phone (real database)', 
   it('matches the whole number only, and refuses what is not one', async () => {
     const p = await person(pair.a);
     await chat(pair.a, p.id);
-    expect(await openByPhonePath(as(pair.a, 'owner'), p.digits.slice(2))).toBe(`/inbox?compose=${p.digits.slice(2)}`);
-    expect(await openByPhonePath(as(pair.a, 'owner'), `${p.digits}1`)).toBe(`/inbox?compose=${p.digits}1`);
+    expect(await openByPhonePath(as(pair.a, 'owner'), p.digits.slice(2))).toBe('/inbox?compose=1');
+    expect(await openByPhonePath(as(pair.a, 'owner'), `${p.digits}1`)).toBe('/inbox?compose=1');
     for (const raw of ['', '1234567', '0' + p.digits, 42, null, 'x'.repeat(100)]) expect(await openByPhonePath(as(pair.a, 'owner'), raw)).toBe('/inbox');
   });
 
   it("another workspace's number gets the same answer as an unknown one", async () => {
     const theirs = await person(pair.b);
     await chat(pair.b, theirs.id);
-    expect(await openByPhonePath(as(pair.a, 'owner'), theirs.digits)).toBe(`/inbox?compose=${theirs.digits}`);
-    expect(await openByPhonePath(as(pair.a, 'owner'), '919999999999')).toBe('/inbox?compose=919999999999');
+    expect(await openByPhonePath(as(pair.a, 'owner'), theirs.digits)).toBe('/inbox?compose=1');
+    expect(await openByPhonePath(as(pair.a, 'owner'), '919999999999')).toBe('/inbox?compose=1');
   });
 
   it("an agent who may not see the chat (another team's) gets exactly the unknown-number answer", async () => {
@@ -68,8 +68,8 @@ describe.skipIf(!fixtureDatabaseUrls())('open a chat by phone (real database)', 
     await chat(pair.a, p.id, { assigned: pair.a.users.admin.userId });
     await q("INSERT INTO workspace_inbox_settings(account_id,agent_visibility) VALUES($1,'assigned_or_team') ON CONFLICT (account_id) DO UPDATE SET agent_visibility='assigned_or_team'",
       [pair.a.accountId]);
-    expect(await openByPhonePath(as(pair.a, 'agent'), p.digits)).toBe(`/inbox?compose=${p.digits}`);
-    expect(await openByPhonePath(as(pair.a, 'agent'), '919999999998')).toBe('/inbox?compose=919999999998');
+    expect(await openByPhonePath(as(pair.a, 'agent'), p.digits)).toBe('/inbox?compose=1');
+    expect(await openByPhonePath(as(pair.a, 'agent'), '919999999998')).toBe('/inbox?compose=1');
     // The admin it is assigned to still opens it.
     expect((await openByPhonePath(as(pair.a, 'admin'), p.digits)).startsWith('/whatsapp/')).toBe(true);
   });
@@ -80,7 +80,7 @@ describe.skipIf(!fixtureDatabaseUrls())('open a chat by phone (real database)', 
     const other = await number(pair.a);
     await q('INSERT INTO member_channel_scopes(account_id,user_id) VALUES($1,$2)', [pair.a.accountId, pair.a.users.agent.userId]);
     await q('INSERT INTO member_channel_grants(account_id,user_id,whatsapp_config_id) VALUES($1,$2,$3)', [pair.a.accountId, pair.a.users.agent.userId, other]);
-    expect(await openByPhonePath(as(pair.a, 'agent'), p.digits)).toBe(`/inbox?compose=${p.digits}`);
+    expect(await openByPhonePath(as(pair.a, 'agent'), p.digits)).toBe('/inbox?compose=1');
     // A chat on the number they have is opened.
     const theirs = await chat(pair.a, p.id, { config: other, at: new Date(Date.now() - 86_400_000) });
     expect(await openByPhonePath(as(pair.a, 'agent'), p.digits)).toBe(conversationInboxPath('whatsapp', ['whatsapp'], theirs));

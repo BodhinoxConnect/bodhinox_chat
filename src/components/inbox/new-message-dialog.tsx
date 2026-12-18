@@ -59,6 +59,14 @@ function initialsOf(name: string): string {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "?";
 }
 
+/** v2.1-k: a search that is a whole phone number (8 to 15 digits, spaces, dashes and a leading + allowed): its digits, else null. */
+export function contactPhoneTerm(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!/^\+?[\d\s().-]+$/.test(trimmed)) return null;
+  const digits = trimmed.replace(/\D/g, "");
+  return /^[1-9]\d{7,14}$/.test(digits) ? digits : null;
+}
+
 /** A contact search term made safe for an ilike pattern. */
 export function contactSearchTerm(raw: string): string {
   return raw.trim().replace(/[%_,()\\]/g, "").slice(0, 80);
@@ -146,7 +154,10 @@ export function NewMessageDialog({
     const timer = setTimeout(() => {
       setSearching(true);
       let q = createClient().from("contacts").select("id,name,phone,wa_user_id,wa_username,blocked_at").order("name").limit(20);
-      if (term) q = q.ilike("name", `%${term}%`);
+      // A whole number is matched exactly against the stored number, never a part of it (v2.1-k: /inbox/open without a chat yet).
+      const phone = contactPhoneTerm(search);
+      if (phone) q = q.eq("phone_normalized", phone);
+      else if (term) q = q.ilike("name", `%${term}%`);
       void q.then(({ data }) => {
         if (!live) return;
         setContacts(((data ?? []) as ContactOption[]).filter((c) => !c.blocked_at));

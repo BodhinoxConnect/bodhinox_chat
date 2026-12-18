@@ -39,8 +39,9 @@ export const ZOHO_SCOPES = [
 ] as const;
 
 /**
- * v2.1-k: change access for the opt-in chat-link field. Asked for at sign-in only: the required check and the stored scopes stay on
- * ZOHO_SCOPES, so a connection made before keeps renewing. Such a connection gets OAUTH_SCOPE_MISMATCH (not_allowed) and must reconnect.
+ * v2.1-k: change access for the opt-in chat-link field. Asked for only on a sign-in started with { chat_link: true } (the chat-link setting
+ * offers it), so an ordinary sign-in keeps ZOHO_SCOPES and its consent screen. The required check stays on ZOHO_SCOPES. The stored scopes
+ * list these only when that sign-in granted them, and the chat-link field cannot be chosen for Zoho before then.
  */
 export const ZOHO_UPDATE_SCOPES = ['ZohoCRM.modules.leads.UPDATE', 'ZohoCRM.modules.contacts.UPDATE'] as const;
 
