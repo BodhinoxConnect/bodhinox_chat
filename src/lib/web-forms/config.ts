@@ -1,0 +1,44 @@
+// v2.4-f web forms: the switches and limits (no node imports; the proxy and the browser read this too).
+// While WEB_FORMS_ENABLED is anything but exactly 'true', every /api/web-forms and /api/public/forms route
+// answers 404, /f/<key> is not found, flow links are sent unchanged and a queued reminder sends nothing.
+// NEXT_PUBLIC_WEB_FORMS_ENABLED (a build variable) only shows the 'Web forms' button on the Forms page.
+
+type Env = Record<string, string | undefined>;
+
+/** Web forms are on only when WEB_FORMS_ENABLED is exactly 'true'. */
+export function webFormsEnabled(env: Env = process.env): boolean {
+  return env.WEB_FORMS_ENABLED === 'true';
+}
+
+/** The entry button: NEXT_PUBLIC_WEB_FORMS_ENABLED, inlined at build time. */
+export function webFormsUiEnabled(): boolean {
+  return process.env.NEXT_PUBLIC_WEB_FORMS_ENABLED === 'true';
+}
+
+export const MAX_FORMS_PER_WORKSPACE = 100;
+/** An open draft is kept this long after its last save. */
+export const DRAFT_TTL_MS = 7 * 24 * 3_600_000;
+/** A personal link (signed ref) is valid this long. */
+export const REF_TTL_S = 14 * 24 * 3600;
+/** Public request bodies above this are refused unread. */
+export const MAX_STEP_BODY_BYTES = 32_768;
+/** Stored answers of one draft (the column's own CHECK is 65,536 bytes). */
+export const MAX_ANSWERS_BYTES = 65_536;
+/** New drafts one form may start per day (anonymous and linked together). */
+export const NEW_DRAFTS_PER_FORM_PER_DAY = 2000;
+/** The public form key: 12 lowercase letters or digits (the column's CHECK). */
+export const PUBLIC_KEY = /^[a-z0-9]{12}$/;
+
+/** Burst limits per client IP (database counted, src/lib/rate-limit.ts). */
+export const WEB_FORM_LIMITS = {
+  page: { limit: 120, windowMs: 60_000 },
+  step: { limit: 120, windowMs: 60_000 },
+} as const;
+/** Durable per-IP limit on new anonymous drafts (hashed key in auth_rate_limits). */
+export const WEB_FORM_DRAFT_OPEN_LIMIT = { action: 'webforms:draft:ip', maximum: 30, windowSeconds: 3600 } as const;
+
+export const WEB_FORM_REMINDER_JOB = 'web_forms.reminder';
+export const webFormReminderKey = (draftId: string) => `web_form_reminder:${draftId}`;
+/** Writes a finished linked draft's save_to fields on the contact; queued with the finish (inbound lane). */
+export const WEB_FORM_SAVE_TO_JOB = 'web_forms.save_to';
+export const webFormSaveToKey = (draftId: string) => `web_form_save_to:${draftId}`;

@@ -10,6 +10,7 @@ import { requestIpKey } from '@/lib/auth/request-ip';
 import { postLoginPath } from '@/lib/auth/callback';
 import { checkLocalRateLimit } from '@/lib/rate-limit';
 import { webchatEnabled } from '@/lib/webchat/config';
+import { webFormsEnabled } from '@/lib/web-forms/config';
 import { incomingHooksEnabled } from '@/lib/integrations/incoming-hooks/config';
 import { chatSourceTrackingEnabled, CLICK_BURST_PER_IP, UNCOUNTED_HEADER } from '@/lib/chat-links/config';
 import { DENY, frameGuard } from '@/lib/webchat/frame-headers';
@@ -125,6 +126,8 @@ export async function proxy(request: NextRequest) {
     // Website chat visitor API (v1.2-w2, only while WEBCHAT_ENABLED is on): anonymous, the credential is a
     // bearer visitor token in a header, and each POST checks its own Origin.
     (webchatEnabled() && pathname.startsWith('/api/public/webchat/')) ||
+    // Web forms (v2.4-f, only while WEB_FORMS_ENABLED is on): anonymous; each POST checks its own Origin.
+    (webFormsEnabled() && pathname.startsWith('/api/public/forms/')) ||
     // Incoming webhook links (v1.2-d, only while INCOMING_HOOKS_ENABLED is on): server to server, the token in the
     // path is the only credential, so a stray staff cookie must neither 401 nor demand the CSRF header.
     (incomingHooksEnabled() && pathname.startsWith('/api/hooks/in/')) ||
