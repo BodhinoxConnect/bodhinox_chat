@@ -180,6 +180,7 @@ model conversations {
   @@unique([account_id, id])
   /// 20270220300200: conversations_spam_idx (account_id, last_message_at DESC NULLS LAST, id) WHERE spam_at IS NOT NULL, built CONCURRENTLY by the SQL.
   /// 20261207050100: conversations_account_resolved_idx (account_id, resolved_at) WHERE resolved_at IS NOT NULL, built CONCURRENTLY by the SQL.
+  /// 20270227200000 (v2.1-i): the AFTER UPDATE trigger conversations_crm_chat_log (queue_crm_chat_log) queues crm.sync chat_log and ai_summary jobs; owned by the SQL.
   /// 20261207040000: conversations_list_order_idx (account_id, last_message_at DESC NULLS LAST, id), the inbox list's keyset order, built CONCURRENTLY by the SQL.
   @@index([account_id, created_at], map: "conversations_account_created_idx")
 }
@@ -4154,6 +4155,8 @@ model ai_agents {
   answer_voice_notes Boolean @default(false)
   /// 20270225100000: the agent may answer with buttons, lists and the messages in ai_agent_assets (v1.5-d).
   rich_replies Boolean @default(false)
+  /// 20270227100000: the agent may show catalogue products as cards and send a filled cart link (v1.5-f).
+  selling Boolean @default(false)
   enabled Boolean @default(false)
   is_default Boolean @default(false)
   position Int @default(0)
@@ -6058,6 +6061,7 @@ model automation_health_runs {
 }
 
 /// v2.1-d: one connected CRM per workspace and provider. The app role cannot read credentials_enc, token_expires_at or api_base.
+/// v2.1-k: 20270227300000 lets the app role (admins, by policy) update chat_link_field.
 model crm_connections {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))

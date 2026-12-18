@@ -1,4 +1,4 @@
-// HubSpot (v2.1-d). Adds and links contacts; a contact already there is never changed.
+// HubSpot (v2.1-d). Adds and links contacts. A contact already there is changed only by the opt-in chat-link field (v2.1-k).
 import { phoneMatch } from '../phone-match';
 import type { CrmField } from '../providers';
 import { CrmError, type CrmAdapter, type CrmSession } from '../types';
@@ -40,6 +40,9 @@ async function activity(session: CrmSession, object: string, id: string, kind: '
   });
   return { id: createdId(json) };
 }
+
+/** hs_note_body is rich text (v2.1-i): customer text is escaped so it is never read as HTML, and each line stays a line. */
+const noteHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\r?\n/g, '<br>');
 
 /** One read whose refusal (no access, not there) only hides that part. */
 async function readable(session: CrmSession, path: string): Promise<Record<string, unknown> | null> {
@@ -131,7 +134,7 @@ export const hubspotAdapter: CrmAdapter = {
     return { owner: [text(person?.firstName), text(person?.lastName)].filter(Boolean).join(' ') || text(person?.email) || null, stage: text(option?.label) || null };
   },
 
-  addNote: (session, object, id, note) => activity(session, object, id, 'notes', { hs_timestamp: note.at.toISOString(), hs_note_body: note.text }),
+  addNote: (session, object, id, note) => activity(session, object, id, 'notes', { hs_timestamp: note.at.toISOString(), hs_note_body: noteHtml(note.text) }),
 
   logCall: (session, object, id, call) => activity(session, object, id, 'calls', {
     hs_timestamp: call.at.toISOString(), hs_call_title: call.title, hs_call_body: call.text ?? '',
@@ -139,6 +142,12 @@ export const hubspotAdapter: CrmAdapter = {
     hs_call_duration: String(Math.max(0, Math.round(call.durationSeconds * 1000))),
     ...(call.recordingUrl ? { hs_call_recording_url: call.recordingUrl } : {}),
   }),
+
+  // v2.1-k. HubSpot answers a PATCH with the record (unconfirmed on a live account): any other answer is bad_answer, so it is reviewed, never re-sent.
+  async updateRecord(session, object, id, values) {
+    const { json } = await hubspotCall(session, 'PATCH', contactPath(object, id), { properties: values });
+    if (createdId(json) !== id) throw new CrmError('unavailable', 'bad_answer');
+  },
 
   recordUrl: (connection, object, id) => (object === OBJECT && isId(connection.externalAccountId) && isId(id)
     ? `https://app.hubspot.com/contacts/${connection.externalAccountId}/record/0-1/${id}` : null),

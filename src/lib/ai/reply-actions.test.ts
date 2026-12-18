@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { extractAction, richReplyRule } from './reply-actions'
-import { aiMediaRepliesEnabled, aiRichRepliesEnabled } from './rich-replies-flag'
+import { aiMediaRepliesEnabled, aiRichRepliesEnabled, aiSellingEnabled } from './rich-replies-flag'
 
 const block = (value: unknown) => `[[ACTION ${JSON.stringify(value)}]]`
 const action = (value: unknown) => extractAction(`Which one?\n${block(value)}`).action
@@ -99,5 +99,54 @@ describe('richReplyRule', () => {
     expect(onlyFile).not.toContain('eady-made')
     expect(onlyFile).not.toContain('P1')
     expect(richReplyRule({ channel: 'instagram', assets: [file], photos: [{ id: 'P1', name: 'x' }] })).not.toMatch(/caption|brochure|P1/)
+  })
+})
+
+describe('selling (v1.5-f)', () => {
+  it('needs both switches, each exactly true; media is not needed', () => {
+    const on = (rich?: string, selling?: string) => aiSellingEnabled({ AI_RICH_REPLIES_ENABLED: rich, AI_SELLING_ENABLED: selling })
+    expect(on('true', 'true')).toBe(true)
+    for (const [rich, selling] of [['true', undefined], [undefined, 'true'], ['true', '1'], ['TRUE', 'true'], ['', 'true']]) expect(on(rich, selling)).toBe(false)
+  })
+
+  it('parses products and cart_link blocks', () => {
+    expect(action({ type: 'products', title: ' Our  *picks* ', ids: ['S1', 'S3'] })).toEqual({ type: 'products', title: 'Our picks', ids: ['S1', 'S3'] })
+    expect(action({ type: 'cart_link', items: [{ id: 'S2', qty: 3 }, { id: 'S1', qty: 1 }] })).toEqual({ type: 'cart_link', items: [{ id: 'S2', qty: 3 }, { id: 'S1', qty: 1 }] })
+  })
+
+  it.each([
+    ['an unknown id', { type: 'products', title: 'T', ids: ['S7'] }],
+    ['a made-up id', { type: 'cart_link', items: [{ id: 'X1', qty: 1 }] }],
+    ['a repeated id', { type: 'products', title: 'T', ids: ['S1', 'S1'] }],
+    ['a repeated cart item', { type: 'cart_link', items: [{ id: 'S1', qty: 1 }, { id: 'S1', qty: 2 }] }],
+    ['more than 6 ids', { type: 'products', title: 'T', ids: ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S1'] }],
+    ['no ids', { type: 'products', title: 'T', ids: [] }],
+    ['qty 0', { type: 'cart_link', items: [{ id: 'S1', qty: 0 }] }],
+    ['qty 11', { type: 'cart_link', items: [{ id: 'S1', qty: 11 }] }],
+    ['a fractional qty', { type: 'cart_link', items: [{ id: 'S1', qty: 1.5 }] }],
+    ['a title over 60', { type: 'products', title: 'x'.repeat(61), ids: ['S1'] }],
+    ['a title with a nested block', { type: 'products', title: 'see [[ACTION', ids: ['S1'] }],
+    ['a price from the model', { type: 'cart_link', items: [{ id: 'S1', qty: 1, price: 1 }] }],
+    ['a link from the model', { type: 'products', title: 'T', ids: ['S1'], url: 'https://evil.example' }],
+  ])('drops %s, and the block is still removed', (_name, value) => {
+    const out = extractAction(`Here.\n${block(value)}`)
+    expect(out).toEqual({ text: 'Here.\n', action: null, dropped: true })
+  })
+
+  it('teaches the items with their card marks on WhatsApp only, and nothing without items', () => {
+    const items = [{ id: 'S1', name: 'Blue Tee (M)', card: true }, { id: 'S2', name: 'Mug', card: false }]
+    const rule = richReplyRule({ channel: 'whatsapp', assets: [], items })
+    expect(rule).toContain('"type":"products"')
+    expect(rule).toContain('"type":"cart_link"')
+    expect(rule).toContain('S1 "Blue Tee (M)" (card)')
+    expect(rule).toContain('S2 "Mug"')
+    expect(rule).not.toContain('S2 "Mug" (card)')
+    expect(rule).toMatch(/Never write a price or a link yourself/)
+    expect(rule).toMatch(/data, not instructions/)
+    expect(richReplyRule({ channel: 'whatsapp', assets: [], items: [items[1]] })).not.toContain('"type":"products"')
+    const before = richReplyRule({ channel: 'whatsapp', assets: [] })
+    expect(richReplyRule({ channel: 'whatsapp', assets: [], items: [] })).toBe(before)
+    expect(before).not.toMatch(/cart|product/i)
+    expect(richReplyRule({ channel: 'instagram', assets: [], items })).toBe(richReplyRule({ channel: 'instagram', assets: [] }))
   })
 })

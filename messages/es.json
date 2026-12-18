@@ -1493,7 +1493,8 @@
       "started": "Conversación con {name} iniciada",
       "cancel": "Cancelar",
       "start": "Iniciar conversación",
-      "whatsappUser": "Usuario de WhatsApp"
+      "whatsappUser": "Usuario de WhatsApp",
+      "noChatYet": "Todavía no hay un chat con este número."
     },
     "whatsappPay": {
       "title": "WhatsApp Pay",
@@ -23002,6 +23003,10 @@
         "label": "Permitir que la IA use botones y mensajes listos",
         "hint": "La IA puede añadir botones o una lista en WhatsApp, añadir botones en Instagram y enviar los mensajes de WhatsApp que elijas abajo.",
         "saveFirst": "Guarda primero el agente y luego elige los mensajes."
+      },
+      "selling": {
+        "label": "Permitir que la IA muestre productos y envíe un enlace al carrito",
+        "hint": "En WhatsApp, la IA puede enviar fichas de productos de tu catálogo y un enlace a un carrito con lo que pidió el cliente. Los precios y el stock siempre vienen de tu tienda."
       }
     },
     "test": {
@@ -26417,7 +26422,13 @@
       "connectTitle": "¿Conectar {provider}?",
       "connectText": "Por cada contacto nuevo, Bodhinox envía a {provider} el nombre, el teléfono, el correo, la empresa, la ciudad y los campos que elijas. Los cambios posteriores no se envían.",
       "disconnectTitle": "¿Desconectar {provider}?",
-      "disconnectText": "Bodhinox borra el acceso, los enlaces a los registros de {provider} y el registro de envíos. Las personas que ya están en {provider} se quedan allí."
+      "disconnectText": "Bodhinox borra el acceso, los enlaces a los registros de {provider} y el registro de envíos. Las personas que ya están en {provider} se quedan allí.",
+      "logChats": "Registrar chats al resolverlos",
+      "logChatsText": "Cuando se resuelve un chat, sus mensajes nuevos se añaden como nota al registro vinculado de {provider}. Las notas internas no se envían.",
+      "logSummaries": "Enviar resúmenes de traspaso de la IA",
+      "logSummariesText": "Cuando la IA pasa un chat a tu equipo, su resumen se añade como nota al registro vinculado de {provider}.",
+      "logConfirmTitle": "¿Enviar el texto de los mensajes a {provider}?",
+      "logConfirmText": "El texto de los mensajes se copiará en {provider} para los contactos que ya están vinculados allí. Solo se envía texto: ni archivos multimedia ni notas internas."
     },
     "errors": {
       "not_enabled": "Este CRM no está disponible en este servidor.",
@@ -26475,7 +26486,12 @@
       "save": "Guardar",
       "saved": "Campos guardados.",
       "noCustom": "Este espacio de trabajo aún no tiene campos personalizados.",
-      "missing": "Campo ya no disponible"
+      "missing": "Campo ya no disponible",
+      "chatLink": "Campo del enlace al chat",
+      "chatLinkNone": "Ninguno",
+      "chatLinkHint": "Escribe una vez, al vincular un contacto por primera vez, un enlace que abre el chat de esta persona en Bodhinox. Sobrescribe el campo elegido, también en registros que ya estaban en {provider}: elige un campo de URL o de texto propio y vacío.",
+      "chatLinkReconnect": "Iniciar sesión para permitir el enlace",
+      "chatLinkReconnectHint": "{provider} se conectó sin acceso para cambiar registros. Inicia sesión de nuevo y permítelo para elegir un campo del enlace al chat."
     },
     "log": {
       "title": "Enviado a {provider}",
@@ -26528,6 +26544,10 @@
       "api_disabled": "Esta edición del CRM no tiene acceso por API",
       "validation_rule": "Una regla de validación del CRM lo rechazó",
       "field_not_found": "El CRM no tiene uno de los campos elegidos o lo oculta. Revisa Elegir campos",
+      "not_linked": "Sin vincular a un registro",
+      "nothing_new": "Nada nuevo que enviar",
+      "opted_out": "El contacto se dio de baja",
+      "link_written": "Enlace al chat escrito",
       "other": "Motivo desconocido"
     },
     "alert": {
@@ -26573,5 +26593,10 @@
       "saved": "Campos guardados.",
       "choiceNote": "Los campos de opción muestran el valor guardado en {provider}, que puede diferir del texto que se ve allí."
     }
+  },
+  "InboxOpen": {
+    "opening": "Abriendo el chat…",
+    "failed": "No se pudo abrir este chat.",
+    "goToInbox": "Ir a la bandeja de entrada"
   }
 }

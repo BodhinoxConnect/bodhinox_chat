@@ -2,7 +2,7 @@
 // A CrmError here holds our own fixed words; Zoho's text, an address, a token or a person's details never leave this file.
 import { crmFetch, parseObject } from '../http';
 import { CrmError, type CrmGrant, type CrmSession } from '../types';
-import { dataCentre, requireZohoConfig, zohoHostAllowed, ZOHO_API_VERSION, ZOHO_DATA_CENTRES, ZOHO_SCOPES, type ZohoDataCentre } from './config';
+import { dataCentre, requireZohoConfig, zohoHostAllowed, ZOHO_API_VERSION, ZOHO_DATA_CENTRES, ZOHO_SCOPES, ZOHO_UPDATE_SCOPES, type ZohoDataCentre } from './config';
 
 export const host = { hostAllowed: zohoHostAllowed };
 /** Lead and contact lists carry more than we ask for, and the field list is larger still. */
@@ -25,16 +25,21 @@ export const moduleOf = (object: string): (typeof MODULES)[ZohoObject] | null =>
  * Zoho moves the person to their own data centre from here. prompt=consent: without it Zoho gives a refresh token the first time only, and a
  * reconnect would fail.
  */
-export function zohoAuthorizeUrl(input: { state: string; redirectUri: string }): string {
+/** The access asked for: ZOHO_SCOPES, plus ZOHO_UPDATE_SCOPES only on a sign-in for the chat-link field (v2.1-k). */
+export const zohoAskedScopes = (chatLink: boolean): string[] => [...ZOHO_SCOPES, ...(chatLink ? ZOHO_UPDATE_SCOPES : [])];
+
+export function zohoAuthorizeUrl(input: { state: string; redirectUri: string; options?: Record<string, string> }): string {
   const url = new URL(`${ZOHO_DATA_CENTRES[0].accounts}/oauth/v2/auth`);
   for (const [key, value] of Object.entries({
-    client_id: requireZohoConfig().clientId, response_type: 'code', redirect_uri: input.redirectUri, scope: ZOHO_SCOPES.join(','),
+    client_id: requireZohoConfig().clientId, response_type: 'code', redirect_uri: input.redirectUri,
+    scope: zohoAskedScopes(input.options?.chat_link === '1').join(','),
     access_type: 'offline', prompt: 'consent', state: input.state,
   })) url.searchParams.set(key, value);
   return url.toString();
 }
 
-interface Token { access: string; refresh: string | null; expiresAt: Date }
+/** granted: the scopes the answer lists, lower case; null when it lists none. */
+interface Token { access: string; refresh: string | null; expiresAt: Date; granted: Set<string> | null }
 
 /** One call to the token address of a data centre. The client secret, the code and the tokens travel in the body only. */
 async function token(dc: ZohoDataCentre, params: { grant_type: 'authorization_code'; code: string; redirect_uri: string }
@@ -64,23 +69,25 @@ async function token(dc: ZohoDataCentre, params: { grant_type: 'authorization_co
     throw new CrmError('unavailable', 'bad_answer');
   // Only ever compared with the table, never used. This also refuses Zoho's sandbox and developer organisations.
   if (body.api_domain !== undefined && body.api_domain !== dc.api) throw new CrmError('blocked', 'unexpected_host');
-  if (typeof body.scope === 'string' && body.scope) {
-    const given = new Set(body.scope.toLowerCase().split(/[\s,]+/));
-    if (ZOHO_SCOPES.some((scope) => !given.has(scope.toLowerCase()))) throw new CrmError('rejected', 'missing_scopes');
-  }
+  const granted = typeof body.scope === 'string' && body.scope ? new Set(body.scope.toLowerCase().split(/[\s,]+/)) : null;
+  if (granted && ZOHO_SCOPES.some((scope) => !granted.has(scope.toLowerCase()))) throw new CrmError('rejected', 'missing_scopes');
   return {
     access: body.access_token, refresh: typeof body.refresh_token === 'string' && body.refresh_token ? body.refresh_token : null,
-    expiresAt: new Date(Date.now() + seconds * 1000),
+    expiresAt: new Date(Date.now() + seconds * 1000), granted,
   };
 }
 
 /** The account is '<data centre>:<organisation>': unique across data centres, and enough to build a record's link. */
-const grantOf = (dc: ZohoDataCentre, issued: Token, refresh: string, org: { id: string; name: string }): CrmGrant => ({
+const grantOf = (dc: ZohoDataCentre, issued: Token, refresh: string, org: { id: string; name: string }, scopes: string[] = [...ZOHO_SCOPES]): CrmGrant => ({
   credentials: { access_token: issued.access, refresh_token: refresh, dc: dc.code, org_id: org.id, org_name: org.name },
-  expiresAt: issued.expiresAt, externalAccountId: `${dc.code}:${org.id}`, externalLabel: org.name || org.id, apiBase: dc.api, scopes: [...ZOHO_SCOPES],
+  expiresAt: issued.expiresAt, externalAccountId: `${dc.code}:${org.id}`, externalLabel: org.name || org.id, apiBase: dc.api, scopes,
 });
 
-export async function zohoExchange(dc: ZohoDataCentre, code: string, redirectUri: string): Promise<CrmGrant> {
+/**
+ * chatLink: the sign-in asked for ZOHO_UPDATE_SCOPES (v2.1-k). They are stored only when asked for and not missing from the answer (an
+ * answer that lists no scopes gives what was asked); the chat-link field needs them stored.
+ */
+export async function zohoExchange(dc: ZohoDataCentre, code: string, redirectUri: string, chatLink = false): Promise<CrmGrant> {
   const issued = await token(dc, { grant_type: 'authorization_code', code, redirect_uri: redirectUri });
   if (!issued.refresh) throw new CrmError('rejected', 'no_refresh_token');
   const { json } = await zohoCall({ credentials: { access_token: issued.access, dc: dc.code } }, 'GET', '/org').catch((error: unknown) => {
@@ -89,7 +96,8 @@ export async function zohoExchange(dc: ZohoDataCentre, code: string, redirectUri
   const org: unknown = Array.isArray(json?.org) ? json.org[0] : null;
   if (!isObject(org) || !isId(org.zgid)) throw new CrmError('unavailable', 'bad_answer');
   const name = typeof org.company_name === 'string' ? [...org.company_name.trim()].slice(0, 200).join('') : '';
-  return grantOf(dc, issued, issued.refresh, { id: org.zgid, name });
+  const update = chatLink && ZOHO_UPDATE_SCOPES.every((scope) => !issued.granted || issued.granted.has(scope.toLowerCase()));
+  return grantOf(dc, issued, issued.refresh, { id: org.zgid, name }, zohoAskedScopes(update));
 }
 
 /** Zoho keeps the same refresh token, so the rest of the sign-in comes from what is stored. */
@@ -117,7 +125,7 @@ export interface ZohoAnswer { status: number; json: Json | null }
  * One API call. Throws CrmError for everything but a readable 2xx, a 204 (json is null) and the statuses in `pass`.
  * A 5xx and a 408 say nothing about whether a write happened.
  */
-export async function zohoCall(session: Pick<CrmSession, 'credentials'>, method: 'GET' | 'POST', path: string, body?: unknown,
+export async function zohoCall(session: Pick<CrmSession, 'credentials'>, method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown,
   pass: readonly number[] = []): Promise<ZohoAnswer> {
   const { access_token: accessToken, dc } = session.credentials;
   const answer = await crmFetch(host, `${dataCentre(dc).api}/crm/${ZOHO_API_VERSION}${path}`, {
@@ -164,6 +172,22 @@ export async function zohoInsert(session: CrmSession, path: string, record: Json
     throw refusal(0, code) ?? new CrmError('rejected', Object.hasOwn(REFUSED_VALUES, code) ? REFUSED_VALUES[code] : 'rejected');
   }
   // A 4xx for the whole call: nothing was added.
+  if (status >= 400) throw new CrmError('rejected', 'rejected');
+  throw new CrmError('unavailable', 'bad_answer');
+}
+
+/**
+ * v2.1-k. Changes one record, read like zohoInsert: only 'success' passes, only 'error' is a refusal, and anything else is unclear.
+ * trigger [] (no workflow, approval or blueprint runs on our change) is from Zoho's guide and unconfirmed on a live account.
+ */
+export async function zohoUpdate(session: CrmSession, path: string, record: Json): Promise<void> {
+  const { status, json } = await zohoCall(session, 'PUT', path, { data: [record], trigger: [] }, [400, 404, 409, 413, 422]);
+  const result: unknown = Array.isArray(json?.data) ? json.data[0] : null;
+  if (isObject(result) && result.status === 'success') return;
+  if (isObject(result) && result.status === 'error' && result.code !== 'INTERNAL_ERROR') {
+    const code = typeof result.code === 'string' ? result.code : '';
+    throw refusal(0, code) ?? new CrmError('rejected', Object.hasOwn(REFUSED_VALUES, code) ? REFUSED_VALUES[code] : 'rejected');
+  }
   if (status >= 400) throw new CrmError('rejected', 'rejected');
   throw new CrmError('unavailable', 'bad_answer');
 }

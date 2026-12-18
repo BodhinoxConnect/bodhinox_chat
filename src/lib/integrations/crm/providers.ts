@@ -15,7 +15,7 @@ export const CRM_PROVIDER_AUTH: Record<CrmProvider, 'oauth' | 'keys'> = {
 export const isCrmProvider = (value: unknown): value is CrmProvider =>
   typeof value === 'string' && (CRM_PROVIDERS as readonly string[]).includes(value);
 
-/** contact_push and record_refresh (v2.1-h) have a job today; the others are for v2.1-i and j. */
+/** contact_push, record_refresh (v2.1-h), chat_log and ai_summary (v2.1-i) have a job today; the others are for later batches. */
 export const CRM_SYNC_KINDS = ['contact_push', 'record_refresh', 'chat_log', 'ai_summary', 'call_log', 'chat_link'] as const;
 export type CrmSyncKind = (typeof CRM_SYNC_KINDS)[number];
 
@@ -28,6 +28,10 @@ export const CRM_LOG_CODES = [
   'linked', 'several_matches', 'created', 'marked_sent', 'no_phone', 'turned_off', 'workspace_paused', 'possible_match', 'contact_gone', 'reconnect_needed',
   'already_exists', 'rejected', 'not_allowed', 'rate_limited', 'unreachable', 'blocked', 'outcome_unknown',
   'missing_required_field', 'invalid_value', 'unverified_match', 'api_disabled', 'validation_rule', 'field_not_found',
+  // v2.1-i: chat and summary notes.
+  'not_linked', 'nothing_new', 'opted_out',
+  // v2.1-k.
+  'link_written',
 ] as const;
 export type CrmLogCode = (typeof CRM_LOG_CODES)[number];
 
@@ -63,10 +67,16 @@ export interface CrmConnectionDto {
     push_new_contacts: boolean;
     field_map: CrmFieldMapEntry[];
     display_fields: CrmDisplayField[];
+    /** v2.1-k: the CRM text field that receives the open-chat link; null = off. */
+    chat_link_field: string | null;
+    /** v2.1-k: false when the connection lacks the access the chat link needs (Zoho: sign in again for it). */
+    chat_link_ready: boolean;
     last_error_code: string | null;
     last_synced_at: string | null;
     /** The choices made at sign-in, for a CRM that has them (Salesforce). */
     provider_options?: Record<string, string>;
+    /** v2.1-i: present only while CRM_CHAT_LOG_ENABLED is on. */
+    chat_log?: { log_chats: boolean; log_ai_summaries: boolean };
   } | null;
 }
 export interface CrmProviderDto { provider: CrmProvider; available: boolean; connection: CrmConnectionDto | null }

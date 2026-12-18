@@ -43,8 +43,9 @@ const MAX_TURNS = 20
  * was grounded in (`sources`: document titles) and the handoff `reason`.
  * `rich` { kind, name, text, options } is added when the live WhatsApp reply
  * would be buttons, a list or one of the agent's allowed messages or files
- * (kind 'file' with `file_kind`, never an address). No product photos: there
- * is no customer here.
+ * (kind 'file' with `file_kind`, never an address). No product photos and no
+ * shop items: there is no customer here, so a selling agent (v1.5-f) is never
+ * offered product cards or a cart link in the test console (plain text only).
  */
 export async function POST(request: Request) {
   const startedAt = performance.now()

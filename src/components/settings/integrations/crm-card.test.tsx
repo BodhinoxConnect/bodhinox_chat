@@ -5,7 +5,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ fetch: vi.fn(), confirm: vi.fn(), buttons: [] as { children: unknown; onClick?: () => void }[] }));
+const h = vi.hoisted(() => ({ fetch: vi.fn(), confirm: vi.fn(), buttons: [] as { children: unknown; onClick?: () => void }[],
+  switches: [] as { 'aria-label'?: string; onCheckedChange?: (on: boolean) => void }[] }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('@/lib/auth/client', async (original) => ({ ...(await original<typeof import('@/lib/auth/client')>()), authFetch: h.fetch }));
 vi.mock('@/components/ui/confirm-dialog', async (original) => ({ ...(await original<typeof import('@/components/ui/confirm-dialog')>()), useConfirm: () => h.confirm }));
@@ -14,26 +15,33 @@ vi.mock('@/components/ui/button', async (original) => ({
   ...(await original<typeof import('@/components/ui/button')>()),
   Button: (props: { children: React.ReactNode; onClick?: () => void }) => { h.buttons.push(props); return <button type="button">{props.children}</button>; },
 }));
+vi.mock('@/components/ui/switch', async (original) => ({
+  ...(await original<typeof import('@/components/ui/switch')>()),
+  Switch: (props: { 'aria-label'?: string; checked?: boolean; onCheckedChange?: (on: boolean) => void }) => {
+    h.switches.push(props);
+    return <button type="button" role="switch" aria-checked={props.checked} aria-label={props['aria-label']} />;
+  },
+}));
 vi.mock('next/navigation', async (original) => ({
   ...(await original<typeof import('next/navigation')>()),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }), usePathname: () => '/settings', useSearchParams: () => new URLSearchParams(),
 }));
 
 import { CRM_ERROR_CODES, CRM_LOG_CODES, CRM_LOG_STATUSES, CRM_SYNC_KINDS, type CrmConnectionDto, type CrmLogRow, type CrmProviderDto } from '@/lib/integrations/crm/providers';
-import { CrmCard, loadCrmConnections } from './crm-card';
+import { connectOptions, CrmCard, loadCrmConnections } from './crm-card';
 import { CrmSalesforceOptions, salesforceOptionsOf } from './crm-salesforce-options';
 import { CrmLogItem } from './crm-sync-log';
 
 const messages = (locale: string) => JSON.parse(readFileSync(`messages/${locale}.json`, 'utf8'));
 const render = (node: React.ReactNode, locale = 'en') => renderToStaticMarkup(
   <NextIntlClientProvider locale={locale} messages={messages(locale)} timeZone="Asia/Kolkata">{node}</NextIntlClientProvider>);
-const SETTINGS = { external_label: '4242', push_new_contacts: true, field_map: [], display_fields: [], last_error_code: null, last_synced_at: '2026-12-18T05:00:00.000Z' };
+const SETTINGS = { external_label: '4242', push_new_contacts: true, field_map: [], display_fields: [], chat_link_field: null, chat_link_ready: true, last_error_code: null, last_synced_at: '2026-12-18T05:00:00.000Z' };
 const entry = (connection: Partial<CrmConnectionDto> | null, available = true): CrmProviderDto => ({
   provider: 'hubspot', available, connection: connection && { status: 'active', connected_at: '2026-12-17T05:00:00.000Z', settings: SETTINGS, ...connection },
 });
 const card = (value: CrmProviderDto, canEdit = true) => render(<CrmCard providers={[value]} canEdit={canEdit} onChanged={() => {}} />);
 
-beforeEach(() => { h.fetch.mockReset(); h.confirm.mockReset(); h.buttons = []; });
+beforeEach(() => { h.fetch.mockReset(); h.confirm.mockReset(); h.buttons = []; h.switches = []; });
 afterEach(() => vi.unstubAllGlobals());
 
 describe('CRM card', () => {
@@ -162,5 +170,54 @@ describe('CRM card', () => {
     expect(Object.keys(codes).sort()).toEqual([...CRM_LOG_CODES, 'other'].sort());
     expect(Object.keys(statuses).sort()).toEqual([...CRM_LOG_STATUSES].sort());
     expect(Object.keys(kinds).sort()).toEqual([...CRM_SYNC_KINDS].sort());
+  });
+});
+
+describe('CRM card chat log (v2.1-i)', () => {
+  const chatLog = { log_chats: false, log_ai_summaries: true };
+  const toggle = (label: string) => h.switches.find((s) => s['aria-label'] === label)!.onCheckedChange!;
+
+  it('hides the two switches without settings.chat_log, and while the connection needs attention', () => {
+    expect(card(entry({}))).not.toMatch(/Log chats when resolved|Send AI hand-over summaries/);
+    expect(card(entry({ status: 'token_invalid', settings: { ...SETTINGS, chat_log: chatLog } }))).not.toContain('Log chats when resolved');
+    const html = card(entry({ settings: { ...SETTINGS, chat_log: chatLog } }));
+    for (const text of ['Log chats when resolved', 'Send AI hand-over summaries', 'linked HubSpot record']) expect(html).toContain(text);
+  });
+
+  it('asks before turning one on, and sends nothing after a no', async () => {
+    card(entry({ settings: { ...SETTINGS, chat_log: chatLog } }));
+    h.confirm.mockResolvedValueOnce(false);
+    toggle('Log chats when resolved')(true);
+    await vi.waitFor(() => expect(h.confirm).toHaveBeenCalledTimes(1));
+    expect(h.confirm.mock.calls[0][0]).toMatchObject({ title: 'Send message text to HubSpot?' });
+    expect(h.confirm.mock.calls[0][0].body).toContain('no internal notes');
+    await Promise.resolve();
+    expect(h.fetch).not.toHaveBeenCalled();
+    h.confirm.mockResolvedValueOnce(true);
+    h.fetch.mockResolvedValueOnce(Response.json({}));
+    toggle('Log chats when resolved')(true);
+    await vi.waitFor(() => expect(h.fetch).toHaveBeenCalledTimes(1));
+    expect(h.fetch.mock.calls[0][0]).toBe('/api/integrations/crm/hubspot');
+    expect(JSON.parse(h.fetch.mock.calls[0][1].body)).toEqual({ log_chats: true });
+  });
+
+  it('turns one off without asking', async () => {
+    card(entry({ settings: { ...SETTINGS, chat_log: chatLog } }));
+    h.fetch.mockResolvedValueOnce(Response.json({}));
+    toggle('Send AI hand-over summaries')(false);
+    await vi.waitFor(() => expect(h.fetch).toHaveBeenCalledTimes(1));
+    expect(h.confirm).not.toHaveBeenCalled();
+    expect(JSON.parse(h.fetch.mock.calls[0][1].body)).toEqual({ log_ai_summaries: false });
+  });
+});
+
+describe('Connect choices (v2.1-k)', () => {
+  it('asks Zoho for the change access only when the connection already holds it; other CRMs send no chat-link choice', () => {
+    expect(connectOptions('zoho', null, null)).toBeNull();
+    expect(connectOptions('zoho', null, { chat_link_ready: false })).toBeNull();
+    expect(connectOptions('zoho', null, { chat_link_ready: true })).toEqual({ chat_link: true });
+    expect(connectOptions('hubspot', null, { chat_link_ready: true })).toBeNull();
+    expect(connectOptions('salesforce', { environment: 'production', create_as: 'lead' }, { chat_link_ready: true }))
+      .toEqual({ environment: 'production', create_as: 'lead' });
   });
 });

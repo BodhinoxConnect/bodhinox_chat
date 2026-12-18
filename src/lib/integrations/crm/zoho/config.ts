@@ -31,12 +31,19 @@ export function requireZohoConfig(): ZohoConfig {
 
 /**
  * Notes and calls are asked for now, so that nobody has to connect again for v2.1-i and v2.1-j. Adding a note to a contact needs the create
- * access of contacts. There is no access to change or delete anything.
+ * access of contacts. Nothing here can change or delete a record (see ZOHO_UPDATE_SCOPES).
  */
 export const ZOHO_SCOPES = [
   'ZohoCRM.modules.leads.READ', 'ZohoCRM.modules.leads.CREATE', 'ZohoCRM.modules.contacts.READ', 'ZohoCRM.modules.contacts.CREATE',
   'ZohoCRM.modules.notes.CREATE', 'ZohoCRM.modules.calls.CREATE', 'ZohoCRM.settings.fields.READ', 'ZohoCRM.org.READ', 'ZohoSearch.securesearch.READ',
 ] as const;
+
+/**
+ * v2.1-k: change access for the opt-in chat-link field. Asked for only on a sign-in started with { chat_link: true } (the chat-link setting
+ * offers it), so an ordinary sign-in keeps ZOHO_SCOPES and its consent screen. The required check stays on ZOHO_SCOPES. The stored scopes
+ * list these only when that sign-in granted them, and the chat-link field cannot be chosen for Zoho before then.
+ */
+export const ZOHO_UPDATE_SCOPES = ['ZohoCRM.modules.leads.UPDATE', 'ZohoCRM.modules.contacts.UPDATE'] as const;
 
 export interface ZohoDataCentre { code: string; accounts: string; api: string; web: string }
 

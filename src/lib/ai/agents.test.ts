@@ -186,3 +186,35 @@ describe('answer voice notes (v1.5-b)', () => {
     expect(() => parseAgentInput({ answer_voice_notes: 'yes' }, false)).toThrow(AgentError)
   })
 })
+
+describe('selling (v1.5-f)', () => {
+  const row = {
+    id: 'a', name: 'Maya', role: 'sales', instructions: 'x', tone: null, channels: ['whatsapp'], hours_mode: 'always',
+    hours_from: null, hours_to: null, handoff_rules: {}, enabled: true, is_default: false, position: 0,
+    created_at: new Date(0), updated_at: new Date(0), rich_replies: true, selling: true,
+  }
+  afterEach(() => { vi.unstubAllEnvs() })
+
+  it('with the switch off, `selling` is dropped from input and absent from the view', () => {
+    vi.stubEnv('AI_RICH_REPLIES_ENABLED', 'true')
+    vi.stubEnv('AI_SELLING_ENABLED', '')
+    expect(parseAgentInput({ name: 'A', instructions: 'x', selling: true }, true)).not.toHaveProperty('selling')
+    expect(() => parseAgentInput({ selling: true }, false)).not.toThrow()
+    expect(toAgent(row, null)).not.toHaveProperty('selling')
+    expect(legacyAgent(null)).not.toHaveProperty('selling')
+    // Rich replies off turns selling off too.
+    vi.stubEnv('AI_RICH_REPLIES_ENABLED', '')
+    vi.stubEnv('AI_SELLING_ENABLED', 'true')
+    expect(toAgent(row, null)).not.toHaveProperty('selling')
+  })
+
+  it('with the switch on, it is kept and shown', () => {
+    vi.stubEnv('AI_RICH_REPLIES_ENABLED', 'true')
+    vi.stubEnv('AI_SELLING_ENABLED', 'true')
+    expect(parseAgentInput({ selling: true }, false)).toEqual({ selling: true })
+    expect(() => parseAgentInput({ selling: 'yes' }, false)).toThrow(AgentError)
+    expect(toAgent(row, null).selling).toBe(true)
+    expect(toAgent({ ...row, selling: undefined }, null).selling).toBe(false)
+    expect(legacyAgent(null).selling).toBe(false)
+  })
+})

@@ -124,6 +124,31 @@ describe('proxy cookie protections', () => {
     expect(location.searchParams.get('next')).toBe(`/reports/shared/${id}`);
   });
 });
+describe('open-chat links keep their number through sign-in (v2.1-k)', () => {
+  const nextOf = (response: Response) => new URL(response.headers.get('location')!).searchParams.get('next');
+  it('keeps only the digits of ?phone= for /inbox/open', async () => {
+    const response = await proxy(new NextRequest('https://crm.test/inbox/open?phone=%2B91%2098765-43210&x=1'));
+    expect(response.status).toBe(307);
+    expect(new URL(response.headers.get('location')!).pathname).toBe('/login');
+    expect(nextOf(response)).toBe('/inbox/open?phone=919876543210');
+  });
+  it('caps the digits and drops an empty number', async () => {
+    expect(nextOf(await proxy(new NextRequest(`https://crm.test/inbox/open?phone=${'9'.repeat(40)}`)))).toBe(`/inbox/open?phone=${'9'.repeat(15)}`);
+    expect(nextOf(await proxy(new NextRequest('https://crm.test/inbox/open?phone=abc')))).toBe('/inbox/open');
+  });
+  it('other protected pages still keep only their path', async () => {
+    expect(nextOf(await proxy(new NextRequest('https://crm.test/inbox?phone=919876543210&c=x')))).toBe('/inbox');
+    expect(nextOf(await proxy(new NextRequest('https://crm.test/contacts?phone=919876543210')))).toBe('/contacts');
+  });
+  it('the two-step login redirect keeps it too', async () => {
+    mocks.enrollment.mockResolvedValue({ userId: 'user', enrollmentOnly: true });
+    const response = await proxy(new NextRequest('https://crm.test/inbox/open?phone=+91%2098765', { headers: { cookie: 'bnx_access=jwt' } }));
+    const location = new URL(response.headers.get('location')!);
+    expect(location.pathname).toBe('/mfa');
+    expect(location.searchParams.get('next')).toBe('/inbox/open?phone=9198765');
+  });
+});
+
 describe('old Automation links (?kind=)', () => {
   const open = (query: string) => proxy(new NextRequest(`https://crm.test/automation${query}`, { headers: { cookie: 'bnx_access=jwt' } }));
   it.each([

@@ -19,7 +19,7 @@ United States, Europe, India, Australia, Japan, Saudi Arabia and Canada. Zoho se
 ## What is sent
 
 - Each **new contact with a phone number**, about a minute after it is created: name, phone (in Zoho's **Mobile**), email, company, city, and up to 20 custom fields the admin chose.
-- We look for the person by phone, then by email, each time in **Leads** and then in **Contacts**, including leads still waiting for approval (for example from a web form). Someone already in Zoho is **linked and never changed**. Otherwise one **lead** is created.
+- We look for the person by phone, then by email, each time in **Leads** and then in **Contacts**, including leads still waiting for approval (for example from a web form). Someone already in Zoho is **linked and never changed** (apart from the optional chat link field, below). Otherwise one **lead** is created.
 - The phone lookup reads Phone and Mobile (and Home and Other phone on contacts). When Zoho finds someone by another phone field, such as a custom **WhatsApp number**, we read the module's phone fields and check those too. If Zoho finds someone whose numbers we cannot read (for example because the organisation hides them from the API), nothing is added: the log says **A record in the CRM may be this person** and an admin links or adds them in Zoho.
 - When several match, the oldest is linked.
 - Zoho needs a last name. A contact with one name gets it as the last name; a contact without a name gets the phone number.
@@ -38,6 +38,14 @@ Only writable single-line text and text area fields of leads can be chosen. Numb
 - **Fields to show** beside the chat offers only fields that leads and contacts both have, since a linked person can be either.
 - Zoho keeps 20 sign-ins per Zoho user and drops the oldest. An agency that connects more than 20 workspaces with one Zoho user will see the oldest one ask for a new sign-in. Use a different Zoho user.
 - Our calls use the organisation's daily Zoho API credits, which its other tools use too.
+
+## Chat link field (v2.1-k)
+
+Optional and off by default. Under **Choose fields**, an admin picks a text field of Zoho CRM that is not filled from a custom field. Every
+contact linked after that gets a link that opens the person's chat in Bodhinox written into it, once (`APP_URL/inbox/open?phone=<digits>`).
+This is the only change Bodhinox makes to a record it found, and it replaces whatever the field held: use a dedicated, empty URL or text field. Records linked earlier are not changed (no backfill), and a contact re-linked to another record does not get it again. The log shows it as kind "Chat link";
+an unclear outcome waits under Needs review. It needs `ZohoCRM.modules.leads.UPDATE` and `ZohoCRM.modules.contacts.UPDATE`. An ordinary sign-in never asks for them, so a workspace that does not use the chat link keeps the read-and-create consent only. **Choose fields** offers **Sign in to allow the chat link** instead of the field list until the connection holds them; that sign-in asks for the two UPDATE scopes too, and the field can be picked once Zoho granted them. Connecting again from the card later keeps asking for them while the connection has them. Workflows on the record are not started by this write (`trigger: []`). See [the recipes](crm-whatsapp-recipes.md) for the link without a write and for
+sending from Zoho CRM.
 
 ## Disconnecting and deleting
 

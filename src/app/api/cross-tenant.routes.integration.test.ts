@@ -915,6 +915,21 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     expect([403, 404]).toContain(response.status);
   }, 30000);
 
+  it('POST /api/inbox/open (v2.1-k): tenant B\'s phone gives tenant A the compose path, never B\'s chat; A\'s own phone opens A\'s chat', async () => {
+    const mod = (await routeModules['/src/app/api/inbox/open/route.ts']()) as { POST: (r: Request) => Promise<Response> };
+    const phoneOf = async (t: Ids) => String((await fixtureOwnerPool().query<{ phone: string }>(
+      'SELECT phone FROM contacts WHERE id=$1::uuid', [t.contactId])).rows[0].phone);
+    const open = async (phone: string) => {
+      const response = await callRoute(mod.POST, await signedRequest(a.users.owner, 'POST', '/api/inbox/open', { phone: `+${phone}` }));
+      expect(response.status).toBe(200);
+      return ((await response.json()) as { path: string }).path;
+    };
+    const theirs = await open(await phoneOf(b));
+    expect(theirs).toBe('/inbox?compose=1');
+    expect(theirs).not.toContain(b.conversationId);
+    expect(await open(await phoneOf(a))).toContain(a.conversationId);
+  }, 30000);
+
   it('list routes return no tenant B ids to tenant A', async () => {
     const lists: [string, string, string?][] = [['lists', 'GET'], ['segments', 'GET'], ['teams', 'GET'], ['account/webhooks', 'GET'],
       ['workspace-attributes', 'GET'], ['notifications/preferences', 'GET'], ['inbox/saved-filters', 'GET'], ['whatsapp/forms', 'GET'],

@@ -1493,7 +1493,8 @@
       "started": "Conversation with {name} started",
       "cancel": "Cancel",
       "start": "Start conversation",
-      "whatsappUser": "WhatsApp user"
+      "whatsappUser": "WhatsApp user",
+      "noChatYet": "No chat yet with this number."
     },
     "whatsappPay": {
       "title": "WhatsApp Pay",
@@ -23002,6 +23003,10 @@
         "label": "Let the AI use buttons and ready-made messages",
         "hint": "The AI can add buttons or a list on WhatsApp, add buttons on Instagram, and send the WhatsApp messages you choose below.",
         "saveFirst": "Save the agent first, then choose messages."
+      },
+      "selling": {
+        "label": "Let the AI show products and send a cart link",
+        "hint": "On WhatsApp the AI can send product cards from your catalogue and a link to a cart filled with what the customer asked for. Prices and stock always come from your shop."
       }
     },
     "test": {
@@ -26417,7 +26422,13 @@
       "connectTitle": "Connect {provider}?",
       "connectText": "For each new contact, Bodhinox sends the name, phone, email, company, city and the fields you choose to {provider}. Later changes are not sent.",
       "disconnectTitle": "Disconnect {provider}?",
-      "disconnectText": "Bodhinox deletes the sign-in, the links to {provider} records and the log. People already in {provider} stay there."
+      "disconnectText": "Bodhinox deletes the sign-in, the links to {provider} records and the log. People already in {provider} stay there.",
+      "logChats": "Log chats when resolved",
+      "logChatsText": "When a chat is resolved, its new messages are added to the linked {provider} record as a note. Internal notes are not sent.",
+      "logSummaries": "Send AI hand-over summaries",
+      "logSummariesText": "When the AI hands a chat to your team, its summary is added to the linked {provider} record as a note.",
+      "logConfirmTitle": "Send message text to {provider}?",
+      "logConfirmText": "Message text will be copied to {provider} for contacts already linked there. Only text is sent: no media files and no internal notes."
     },
     "errors": {
       "not_enabled": "This CRM is not available on this server.",
@@ -26475,7 +26486,12 @@
       "save": "Save",
       "saved": "Fields saved.",
       "noCustom": "This workspace has no custom fields yet.",
-      "missing": "Field no longer available"
+      "missing": "Field no longer available",
+      "chatLink": "Chat link field",
+      "chatLinkNone": "None",
+      "chatLinkHint": "Writes a link that opens this person's chat in Bodhinox, once, when a contact is first linked. It overwrites the chosen field, even on records already in {provider}: pick a dedicated, empty URL or text field.",
+      "chatLinkReconnect": "Sign in to allow the chat link",
+      "chatLinkReconnectHint": "{provider} was connected without the access to change a record. Sign in again and allow it to choose a chat link field."
     },
     "log": {
       "title": "Sent to {provider}",
@@ -26528,6 +26544,10 @@
       "api_disabled": "This CRM edition has no API access",
       "validation_rule": "A validation rule in the CRM refused it",
       "field_not_found": "The CRM does not have one of the chosen fields, or hides it. Check Choose fields",
+      "not_linked": "Not linked to a record",
+      "nothing_new": "Nothing new to send",
+      "opted_out": "Contact opted out",
+      "link_written": "Chat link written",
       "other": "Unknown reason"
     },
     "alert": {
@@ -26573,5 +26593,10 @@
       "saved": "Fields saved.",
       "choiceNote": "Choice fields show the value stored in {provider}, which can differ from the text people see there."
     }
+  },
+  "InboxOpen": {
+    "opening": "Opening the chat…",
+    "failed": "This chat could not be opened.",
+    "goToInbox": "Go to the inbox"
   }
 }

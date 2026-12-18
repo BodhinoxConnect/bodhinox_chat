@@ -13,6 +13,8 @@ export const PATHS = {
   leadFields: 'LeadManagement.svc/LeadsMetaData.Get',
   createNote: 'LeadManagement.svc/CreateNote',
   createActivity: 'ProspectActivity.svc/Create',
+  // v2.1-k.
+  updateLead: 'LeadManagement.svc/Lead.Update',
 } as const;
 
 /** LeadSquared answered "Error" for a reason we do not know. After a write we cannot tell whether it happened. */

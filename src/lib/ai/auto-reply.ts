@@ -3,7 +3,7 @@ import { aiUnavailableReason, loadAiConfig } from './config'
 import { buildConversationContext } from './context'
 import { retrieveKnowledgeScored } from './knowledge'
 import { KNOWLEDGE_REPLY_CANDIDATES } from './defaults'
-import { earlierProductText, loadCustomerContext, loadCustomerContextWithPhotos } from './customer-context'
+import { earlierProductText, loadCustomerContext, loadCustomerContextForReply } from './customer-context'
 import { generateReply } from './generate'
 import { toInstagramText, toWhatsAppText } from './whatsapp-format'
 import { buildAgentSystemPrompt, loadAgentProfileTx, loadReplyContextTokens, matchHandoffKeyword, quotedKnowledge, type AgentProfile } from './agent-profile'
@@ -547,11 +547,14 @@ export async function dispatchInboundToAiReply(
     // and bookings), quoted as data in the prompt. Best-effort: a failed read never costs the reply.
     // v1.5-d: buttons, lists and the agent's allowed messages. Null, without a query, unless the switch and the agent's own are on.
     const allowedRich = await loadRichContext({ accountId, role: 'owner' }, agent, instagram ? 'instagram' : 'whatsapp', getWorkerPrisma(), contactId)
-    // v1.5-e: when files may be sent too, the products' photos come with their lines.
-    const { block: customerData, photos } = allowedRich?.media
-      ? await loadCustomerContextWithPhotos(accountId, contactId, question, earlierProductText(messages))
-      : { block: await loadCustomerContext(accountId, contactId, question), photos: [] }
-    const rich = allowedRich && photos.length ? { ...allowedRich, photos } : allowedRich
+    // v1.5-e: when files may be sent too, the products' photos come with their lines. v1.5-f: when the agent may sell,
+    // the shop items (S1 to S6) too.
+    const { block: customerData, photos, items } = allowedRich?.media || allowedRich?.selling
+      ? await loadCustomerContextForReply(accountId, contactId, conversationId, question, earlierProductText(messages),
+        { photos: !!allowedRich.media, items: !!allowedRich.selling })
+      : { block: await loadCustomerContext(accountId, contactId, question), photos: [], items: [] }
+    const rich = allowedRich && (photos.length || items.length)
+      ? { ...allowedRich, ...(photos.length ? { photos } : {}), ...(items.length ? { items } : {}) } : allowedRich
 
     // Platform rules first, then the operator's profile, then knowledge
     // quoted as untrusted reference material (see agent-profile.ts).
@@ -654,6 +657,7 @@ export async function dispatchInboundToAiReply(
       if (rich && action) {
         plan = await planReply({ accountId, role: 'owner' }, {
           action, context: rich, text, allow: allowed, healthWorkspace: () => healthWorkspace(accountId, profile),
+          reply: { conversationId, contactId, inboundMessageId },
         }, getWorkerPrisma())
       }
       // The model wrote only the block for a file or photo that cannot go now: its name alone would mean nothing to the customer.

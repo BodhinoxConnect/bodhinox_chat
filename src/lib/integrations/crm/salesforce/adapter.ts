@@ -287,6 +287,13 @@ export const salesforceAdapter: CrmAdapter = {
     }),
 
   // The label is the organisation's own part of its address.
+  // v2.1-k. A converted lead takes the change on its contact.
+  async updateRecord(session, object, id, values) {
+    if (!Object.keys(values).every(isFieldName)) throw new CrmError('rejected', 'bad_field');
+    const { path } = await livePerson(session, object, id);
+    await salesforceCall(session, 'PATCH', path, values);
+  },
+
   recordUrl({ externalLabel }, object, id) {
     const origin = externalLabel ? originOfLabel(externalLabel) : null;
     return origin && isSalesforceObject(object) && isIdOf(object, id) ? `${origin}/lightning/r/${OBJECTS[object]}/${id}/view` : null;

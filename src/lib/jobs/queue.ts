@@ -19,6 +19,8 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   'ai.auto_reply_retry',
   // An inbound AI auto-reply waiting a few seconds for the rest of a burst of messages.
   'ai.auto_reply_burst',
+  // v1.5-f: activates an AI cart link once Meta accepted it (inserted directly by lib/ai/reply-commerce openAiCart).
+  'ai.cart_activate',
   // Auto-labelling of a new conversation (one job per conversation).
   'ai.auto_label',
   // v1.5-k: "Check again" on the automation health page (lib/automations/doctor/scan).
