@@ -26421,7 +26421,13 @@
       "connectTitle": "Connect {provider}?",
       "connectText": "For each new contact, Bodhinox sends the name, phone, email, company, city and the fields you choose to {provider}. Later changes are not sent.",
       "disconnectTitle": "Disconnect {provider}?",
-      "disconnectText": "Bodhinox deletes the sign-in, the links to {provider} records and the log. People already in {provider} stay there."
+      "disconnectText": "Bodhinox deletes the sign-in, the links to {provider} records and the log. People already in {provider} stay there.",
+      "logChats": "Log chats when resolved",
+      "logChatsText": "When a chat is resolved, its new messages are added to the linked {provider} record as a note. Internal notes are not sent.",
+      "logSummaries": "Send AI hand-over summaries",
+      "logSummariesText": "When the AI hands a chat to your team, its summary is added to the linked {provider} record as a note.",
+      "logConfirmTitle": "Send message text to {provider}?",
+      "logConfirmText": "Message text will be copied to {provider} for contacts already linked there. Only text is sent: no media files and no internal notes."
     },
     "errors": {
       "not_enabled": "This CRM is not available on this server.",
@@ -26532,6 +26538,9 @@
       "api_disabled": "This CRM edition has no API access",
       "validation_rule": "A validation rule in the CRM refused it",
       "field_not_found": "The CRM does not have one of the chosen fields, or hides it. Check Choose fields",
+      "not_linked": "Not linked to a record",
+      "nothing_new": "Nothing new to send",
+      "opted_out": "Contact opted out",
       "other": "Unknown reason"
     },
     "alert": {

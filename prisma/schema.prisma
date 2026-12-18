@@ -180,6 +180,7 @@ model conversations {
   @@unique([account_id, id])
   /// 20270220300200: conversations_spam_idx (account_id, last_message_at DESC NULLS LAST, id) WHERE spam_at IS NOT NULL, built CONCURRENTLY by the SQL.
   /// 20261207050100: conversations_account_resolved_idx (account_id, resolved_at) WHERE resolved_at IS NOT NULL, built CONCURRENTLY by the SQL.
+  /// 20270227200000 (v2.1-i): the AFTER UPDATE trigger conversations_crm_chat_log (queue_crm_chat_log) queues crm.sync chat_log and ai_summary jobs; owned by the SQL.
   /// 20261207040000: conversations_list_order_idx (account_id, last_message_at DESC NULLS LAST, id), the inbox list's keyset order, built CONCURRENTLY by the SQL.
   @@index([account_id, created_at], map: "conversations_account_created_idx")
 }

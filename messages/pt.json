@@ -26421,7 +26421,13 @@
       "connectTitle": "Conectar {provider}?",
       "connectText": "Para cada novo contato, o Bodhinox envia ao {provider} o nome, o telefone, o e-mail, a empresa, a cidade e os campos que você escolher. Alterações posteriores não são enviadas.",
       "disconnectTitle": "Desconectar {provider}?",
-      "disconnectText": "O Bodhinox apaga o acesso, os vínculos com os registros do {provider} e o registro de envios. As pessoas que já estão no {provider} continuam lá."
+      "disconnectText": "O Bodhinox apaga o acesso, os vínculos com os registros do {provider} e o registro de envios. As pessoas que já estão no {provider} continuam lá.",
+      "logChats": "Registrar conversas ao resolver",
+      "logChatsText": "Quando uma conversa é resolvida, as mensagens novas são adicionadas como nota ao registro vinculado no {provider}. Notas internas não são enviadas.",
+      "logSummaries": "Enviar resumos de transferência da IA",
+      "logSummariesText": "Quando a IA passa uma conversa para sua equipe, o resumo é adicionado como nota ao registro vinculado no {provider}.",
+      "logConfirmTitle": "Enviar o texto das mensagens para o {provider}?",
+      "logConfirmText": "O texto das mensagens será copiado para o {provider} para contatos já vinculados lá. Só o texto é enviado: sem arquivos de mídia e sem notas internas."
     },
     "errors": {
       "not_enabled": "Este CRM não está disponível neste servidor.",
@@ -26532,6 +26538,9 @@
       "api_disabled": "Esta edição do CRM não tem acesso por API",
       "validation_rule": "Uma regra de validação do CRM recusou",
       "field_not_found": "O CRM não tem um dos campos escolhidos ou o oculta. Confira Escolher campos",
+      "not_linked": "Não vinculado a um registro",
+      "nothing_new": "Nada novo para enviar",
+      "opted_out": "O contato cancelou o recebimento",
       "other": "Motivo desconhecido"
     },
     "alert": {

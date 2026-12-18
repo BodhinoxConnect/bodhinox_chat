@@ -24,7 +24,7 @@ const REFUSALS: Record<string, CrmLogCode> = {
   missing_required_field: 'missing_required_field', invalid_value: 'invalid_value', unverified_match: 'unverified_match',
   api_disabled: 'api_disabled', validation_rule: 'validation_rule', field_not_found: 'field_not_found',
 };
-function logCode(error: CrmError): CrmLogCode {
+export function crmLogCode(error: CrmError): CrmLogCode {
   return error.kind === 'auth' ? 'reconnect_needed' : REFUSALS[error.code] ?? 'rejected';
 }
 
@@ -124,7 +124,7 @@ export async function pushContact(input: {
       });
       if (same) return link(same, 'found', 'linked');
     }
-    const code = logCode(error);
+    const code = crmLogCode(error);
     console.warn('[crm] not sent', { provider: input.provider, kind: 'contact_push', connectionId, code });
     // Worth another attempt later; the last one leaves the reason in the log.
     if ((error.kind === 'rate_limited' || error.kind === 'unavailable') && input.turn.attempts < input.turn.maxAttempts) throw error;

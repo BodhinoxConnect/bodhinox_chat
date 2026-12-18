@@ -1,5 +1,6 @@
 // /api/integrations/crm/<provider> (v2.1-d), admin with Origin and CSRF proof.
 //   PATCH   { push_new_contacts?, field_map?, display_fields?: names[] (v2.1-h) }
+//           log_chats?, log_ai_summaries?: boolean (v2.1-i; 503 not_enabled while CRM_CHAT_LOG_ENABLED is off)
 //   DELETE  removes the connection with its credentials, links and log. Works while the switch is off.
 import { NextResponse } from 'next/server';
 import { disconnectCrm, updateCrmSettings } from '@/lib/integrations/crm/connection';

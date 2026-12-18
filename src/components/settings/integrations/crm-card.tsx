@@ -124,6 +124,12 @@ function CrmProviderGroup({ entry, canEdit, onChanged }: { entry: CrmProviderDto
     const answer = await send(url, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ push_new_contacts: on }) });
     if (answer) onChanged();
   };
+  /** v2.1-i: turning a chat-log switch on copies message text to the CRM, so it is confirmed first; turning it off is not. */
+  const setChatLog = async (field: 'log_chats' | 'log_ai_summaries', on: boolean) => {
+    if (on && !(await confirm({ title: t('logConfirmTitle', { provider }), body: t('logConfirmText', { provider }) }))) return;
+    const answer = await send(url, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [field]: on }) });
+    if (answer) onChanged();
+  };
 
   return (
     <SettingsGroup
@@ -157,6 +163,13 @@ function CrmProviderGroup({ entry, canEdit, onChanged }: { entry: CrmProviderDto
         <>
           <SettingsSwitchRow title={t('push')} description={t('pushText')}
             control={<Switch checked={settings.push_new_contacts} disabled={busy} onCheckedChange={(on) => void setPush(on)} aria-label={t('push')} />} />
+          {available && !invalid && settings.chat_log && <>
+            <SettingsSwitchRow title={t('logChats')} description={t('logChatsText', { provider })}
+              control={<Switch checked={settings.chat_log.log_chats} disabled={busy} onCheckedChange={(on) => void setChatLog('log_chats', on)} aria-label={t('logChats')} />} />
+            <SettingsSwitchRow title={t('logSummaries')} description={t('logSummariesText', { provider })}
+              control={<Switch checked={settings.chat_log.log_ai_summaries} disabled={busy} onCheckedChange={(on) => void setChatLog('log_ai_summaries', on)}
+                aria-label={t('logSummaries')} />} />
+          </>}
           {available && !invalid && <GroupedListRow title={t('chooseFields')} subtitle={t('fieldsCount', { count: settings.field_map.length })} chevron onClick={() => setSheet('fields')} />}
           {available && !invalid && <GroupedListRow title={tDisplay('row')} subtitle={tDisplay('rowCount', { count: settings.display_fields.length })} chevron
             onClick={() => setSheet('display')} />}

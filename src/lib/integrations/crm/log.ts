@@ -1,6 +1,7 @@
 // crm_sync_log: what was sent to a CRM and how it ended (v2.1-d). Ids and codes only.
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { NeedsReviewError, resolveNeedsReview } from '@/lib/needs-review/review';
+import { crmChatLogEnabled } from './config';
 import { crmConnectionRow, CrmRequestError, crmWorkerTx, type CrmActor } from './connection';
 import type { CrmLogCode, CrmLogPage, CrmLogStatus, CrmProvider, CrmSyncKind } from './providers';
 import { crmAdapter, crmAvailable } from './registry';
@@ -42,9 +43,13 @@ type Row = {
   external_object: string | null; created_at: Date; updated_at: Date; stuck: boolean; total: number;
 };
 
-/** Skipped while the workspace was paused, or over a possible match, counts too: nothing else would ever send that contact. The job checks every condition again. */
-const canRetry = (row: { status: CrmLogStatus; code: string | null; stuck: boolean }) => row.status === 'failed' || row.status === 'unknown'
-  || (row.status === 'working' && row.stuck) || (row.status === 'skipped' && (row.code === 'workspace_paused' || row.code === 'possible_match'));
+/**
+ * Skipped while the workspace was paused, or over a possible match, counts too: nothing else would ever send that contact. So does a chat
+ * whose contact was not linked (v2.1-i): it can be sent once the contact is. The job checks every condition again.
+ */
+export const canRetry = (row: { status: CrmLogStatus; code: string | null; stuck: boolean }) => row.status === 'failed' || row.status === 'unknown'
+  || (row.status === 'working' && row.stuck)
+  || (row.status === 'skipped' && (row.code === 'workspace_paused' || row.code === 'possible_match' || row.code === 'not_linked'));
 
 /** One page, newest first. The route has checked the admin role; the table's own policy asks for it too. */
 export async function listCrmLog(actor: CrmActor, provider: CrmProvider, page: number): Promise<CrmLogPage> {
@@ -102,6 +107,8 @@ export async function retryCrmLog(actor: CrmActor, provider: CrmProvider, id: st
     const found = connection ? await lockRow(tx, actor, connection.id, id) : null;
     if (!connection || !found) return null;
     if (!crmAvailable(provider)) throw new CrmRequestError('not_enabled');
+    // v2.1-i: with the switch off the job would do nothing and leave the row working.
+    if ((found.kind === 'chat_log' || found.kind === 'ai_summary') && !crmChatLogEnabled()) throw new CrmRequestError('not_enabled');
     if (connection.status !== 'active') throw new CrmRequestError('reconnect_needed');
     if (!canRetry(found)) throw new CrmRequestError('not_retryable');
     return found;
