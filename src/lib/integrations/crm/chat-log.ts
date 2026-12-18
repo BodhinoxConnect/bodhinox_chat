@@ -1,0 +1,179 @@
+// Resolved chats and AI hand-over summaries as notes on the linked CRM record (v2.1-i).
+//
+// The job comes from the conversations_crm_chat_log trigger (ids only); its subject is the newest message of the chat when it was resolved
+// or handed over. A chat note holds the lines since the last chat note of the same chat, so a reopened chat only adds what is new.
+// Only the record already linked in this workspace is written to: nobody is looked up or created here. Internal notes are never read.
+// The note goes through dispatchOnce: it can never be posted twice by itself. A timeout or a 5xx leaves it 'unknown' for an admin.
+// Message text and the summary never go into a log, a payload, an error or a crm_sync_log row.
+import { appOrigin } from '@/lib/auth/csrf';
+import { visibleMessageText } from '@/lib/ai/context-providers/conversation';
+import { suspensionReason } from '@/lib/billing/suspension';
+import { dispatchOnce, NotDispatchedError, UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { crmWorkerTx, withCrmSession } from './connection';
+import { writeCrmLog, type LogRef } from './log';
+import type { CrmConnectionStatus, CrmProvider } from './providers';
+import { crmLogCode } from './push-contact';
+import type { JobTurn } from './sync-queue';
+import { CrmError, definitelyNotSent } from './types';
+
+export type ChatLogKind = 'chat_log' | 'ai_summary';
+export const CHAT_LOG_MAX_MESSAGES = 200;
+export const CHAT_LOG_MAX_CHARS = 12_000;
+const LEFT_OUT = '(earlier messages left out)';
+
+/** dispatchOnce puts the workspace id in front. Read back by the log's retry and by the needs-review list (ref2 = the message). */
+export const chatLogIntent = (connectionId: string, messageId: string, kind: ChatLogKind) => `crm:${connectionId}:${messageId}:${kind}`;
+
+export interface ChatLogMessage {
+  sender_type: string; content_type: string | null; content_text: string | null; interactive_payload: unknown; ai_generated: boolean; created_at: Date;
+}
+
+const CHANNELS: Record<string, string> = { whatsapp: 'WhatsApp', instagram: 'Instagram', webchat: 'Website' };
+const stamp = (at: Date) => at.toISOString().slice(0, 16).replace('T', ' ');
+const label = (m: ChatLogMessage) => (m.sender_type === 'customer' ? 'Customer' : m.ai_generated ? 'AI' : m.sender_type === 'bot' ? 'Bot' : 'Team');
+
+/** The chat's address in the inbox; null when the app address is not configured. */
+export function chatLink(conversationId: string): string | null {
+  try {
+    return `${appOrigin()}/inbox?c=${conversationId}`;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * One note for a run of messages, oldest first: a header, a line per message and the link. At most 200 messages and 12,000 characters; the
+ * oldest lines go first, and the note says so. Null when no message has visible text. Labels are fixed English.
+ */
+export function buildChatTranscript(messages: ChatLogMessage[], options: { channel: string | null; chatUrl: string | null }): string | null {
+  const all = messages.flatMap((m) => {
+    const text = visibleMessageText(m);
+    return text ? [{ at: m.created_at, line: `[${stamp(m.created_at)}] ${label(m)}: ${text}` }] : [];
+  });
+  if (!all.length) return null;
+  let kept = all.slice(-CHAT_LOG_MAX_MESSAGES);
+  const compose = () => {
+    const header = `${CHANNELS[options.channel ?? 'whatsapp'] ?? 'WhatsApp'} chat, ${stamp(kept[0].at)} to ${stamp(kept[kept.length - 1].at)} UTC`;
+    return [header, ...(kept.length < all.length ? [LEFT_OUT] : []), ...kept.map((k) => k.line),
+      ...(options.chatUrl ? [`Open the chat: ${options.chatUrl}`] : [])].join('\n');
+  };
+  let text = compose();
+  while (text.length > CHAT_LOG_MAX_CHARS && kept.length > 1) {
+    kept = kept.slice(1);
+    text = compose();
+  }
+  return text.length > CHAT_LOG_MAX_CHARS ? text.slice(0, CHAT_LOG_MAX_CHARS) : text;
+}
+
+/** The AI hand-over summary as one note. Null when there is none. */
+export function buildSummaryNote(summary: string | null, chatUrl: string | null): string | null {
+  const body = summary?.trim();
+  if (!body) return null;
+  const link = chatUrl ? `\nOpen the chat: ${chatUrl}` : '';
+  const head = 'AI hand-over summary\n';
+  return head + body.slice(0, CHAT_LOG_MAX_CHARS - head.length - link.length) + link;
+}
+
+interface Subject {
+  created_at: Date; arrival_sequence: bigint; conversation_id: string; contact_id: string; channel: string | null; ai_handoff_summary: string | null;
+  opted_out: boolean;
+}
+
+export async function logChatToCrm(input: {
+  accountId: string; connectionId: string; provider: CrmProvider; status: CrmConnectionStatus; enabled: boolean; kind: ChatLogKind; messageId: string;
+  turn: JobTurn;
+}): Promise<void> {
+  const { accountId, connectionId, kind, messageId } = input;
+  const key = chatLogIntent(connectionId, messageId, kind);
+  const dedupeKey = `${kind}:${messageId}`;
+
+  const found = await crmWorkerTx(accountId, async (tx) => {
+    const [subject] = await tx.$queryRaw<Subject[]>`SELECT m.created_at, m.arrival_sequence, c.id::text AS conversation_id, c.contact_id::text AS contact_id,
+        c.channel, c.ai_handoff_summary,
+        (p.opted_out_at IS NOT NULL OR p.instagram_opted_out_at IS NOT NULL) AS opted_out
+      FROM messages m JOIN conversations c ON c.account_id=m.account_id AND c.id=m.conversation_id
+      JOIN contacts p ON p.account_id=c.account_id AND p.id=c.contact_id
+      WHERE m.account_id=${accountId}::uuid AND m.id=${messageId}::uuid`;
+    if (!subject) return null;
+    const [link] = await tx.$queryRaw<{ external_object: string; external_id: string }[]>`SELECT external_object, external_id FROM crm_record_links
+      WHERE account_id=${accountId}::uuid AND connection_id=${connectionId}::uuid AND contact_id=${subject.contact_id}::uuid`;
+    const [intent] = await tx.$queryRaw<{ status: string }[]>`SELECT status FROM outbound_intents
+      WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:${key}`}`;
+    const paused = await suspensionReason(tx, accountId);
+    let messages: ChatLogMessage[] = [];
+    if (kind === 'chat_log') {
+      // Where the previous chat note of this chat ended: only the lines after it are sent.
+      const [lower] = await tx.$queryRaw<{ created_at: Date; arrival_sequence: bigint }[]>`SELECT pm.created_at, pm.arrival_sequence
+        FROM crm_sync_log g JOIN messages pm ON pm.account_id=g.account_id AND pm.id=g.subject_id
+        WHERE g.account_id=${accountId}::uuid AND g.connection_id=${connectionId}::uuid AND g.contact_id=${subject.contact_id}::uuid
+          AND g.kind='chat_log' AND g.status IN ('done','unknown','working') AND g.dedupe_key<>${dedupeKey}
+          AND pm.conversation_id=${subject.conversation_id}::uuid
+          AND (pm.created_at, pm.arrival_sequence) < (${subject.created_at}::timestamptz, ${subject.arrival_sequence}::bigint)
+        ORDER BY pm.created_at DESC, pm.arrival_sequence DESC LIMIT 1`;
+      const rows = await tx.$queryRaw<ChatLogMessage[]>`SELECT sender_type, content_type, content_text, interactive_payload, ai_generated, created_at
+        FROM messages
+        WHERE account_id=${accountId}::uuid AND conversation_id=${subject.conversation_id}::uuid
+          AND content_type<>'system' AND deleted_by_customer_at IS NULL AND deleted_in_phone_app_at IS NULL
+          AND (created_at, arrival_sequence) <= (${subject.created_at}::timestamptz, ${subject.arrival_sequence}::bigint)
+          AND (${lower?.created_at ?? null}::timestamptz IS NULL
+            OR (created_at, arrival_sequence) > (${lower?.created_at ?? null}::timestamptz, ${lower?.arrival_sequence ?? null}::bigint))
+        ORDER BY created_at DESC, arrival_sequence DESC LIMIT ${CHAT_LOG_MAX_MESSAGES}`;
+      messages = rows.reverse();
+    }
+    return { subject, link, intent, paused, messages };
+  });
+  // The message or the chat is gone (erased, deleted): there is nothing to log and no contact to log it under.
+  if (!found) return;
+  const { subject, link, intent } = found;
+  const ref: LogRef = { accountId, connectionId, kind, dedupeKey, subjectId: messageId, contactId: subject.contact_id };
+  if (input.status !== 'active') return writeCrmLog(ref, 'failed', 'reconnect_needed');
+  if (found.paused) return writeCrmLog(ref, 'skipped', 'workspace_paused');
+  if (!input.enabled) return writeCrmLog(ref, 'skipped', 'turned_off');
+  // A contact who opted out is never sent, whatever the CRM settings say.
+  if (subject.opted_out) return writeCrmLog(ref, 'skipped', 'opted_out');
+  if (!link) return writeCrmLog(ref, 'skipped', 'not_linked');
+  if (intent && (intent.status === 'unknown' || intent.status === 'dispatching')) {
+    await writeCrmLog(ref, 'unknown', 'outcome_unknown');
+    throw new UncertainDispatchError();
+  }
+  const url = chatLink(subject.conversation_id);
+  const text = kind === 'chat_log'
+    ? buildChatTranscript(found.messages, { channel: subject.channel, chatUrl: url })
+    : buildSummaryNote(subject.ai_handoff_summary, url);
+  if (!text) return writeCrmLog(ref, 'skipped', 'nothing_new');
+  await writeCrmLog(ref, 'working');
+
+  try {
+    const refused: { error?: CrmError } = {};
+    try {
+      await dispatchOnce(accountId, key, async () => {
+        try {
+          return await withCrmSession(accountId, connectionId, (adapter, session) =>
+            adapter.addNote(session, link.external_object, link.external_id, { text, at: subject.created_at }));
+        } catch (error) {
+          if (!(error instanceof CrmError) || !definitelyNotSent(error)) throw error;
+          refused.error = error;
+          throw new NotDispatchedError(error.code);
+        }
+      }, { retryRejected: true });
+    } catch (error) {
+      throw error instanceof NotDispatchedError && refused.error ? refused.error : error;
+    }
+    await crmWorkerTx(accountId, (tx) => tx.$executeRaw`UPDATE crm_connections SET last_synced_at=now()
+      WHERE account_id=${accountId}::uuid AND id=${connectionId}::uuid`);
+    // The record, not the note: the log's link opens the person.
+    await writeCrmLog(ref, 'done', null, link.external_id);
+  } catch (error) {
+    if (error instanceof UncertainDispatchError) {
+      console.warn('[crm] outcome unknown', { provider: input.provider, kind, connectionId });
+      await writeCrmLog(ref, 'unknown', 'outcome_unknown');
+      throw error;
+    }
+    if (!(error instanceof CrmError)) throw error;
+    const code = crmLogCode(error);
+    console.warn('[crm] not sent', { provider: input.provider, kind, connectionId, code });
+    // Worth another attempt later; the last one leaves the reason in the log.
+    if ((error.kind === 'rate_limited' || error.kind === 'unavailable') && input.turn.attempts < input.turn.maxAttempts) throw error;
+    await writeCrmLog(ref, 'failed', code);
+  }
+}

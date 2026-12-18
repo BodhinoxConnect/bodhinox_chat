@@ -117,6 +117,15 @@ describe('HubSpot contacts', () => {
   });
 });
 
+describe('HubSpot chat notes (v2.1-i)', () => {
+  it('escapes the note text and keeps its lines', async () => {
+    answer(201, { id: '55' });
+    const at = new Date('2027-01-02T03:04:05Z');
+    expect(await hub.addNote(SESSION, 'contact', '9', { text: 'a <b>&</b>\nnext > line', at })).toEqual({ id: '55' });
+    expect(call().json().properties).toEqual({ hs_timestamp: at.toISOString(), hs_note_body: 'a &lt;b&gt;&amp;&lt;/b&gt;<br>next &gt; line' });
+  });
+});
+
 describe('HubSpot details beside the chat (v2.1-h)', () => {
   it('names the owner and the stage from their own addresses', async () => {
     answer(200, { id: '123', firstName: 'Ravi', lastName: 'K', email: 'ravi@shop.example' });

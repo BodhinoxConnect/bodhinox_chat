@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hubspotConfig, hubspotStatus } from './hubspot/config';
+import { crmChatLogEnabled } from './config';
 import { CRM_PROVIDERS } from './providers';
 import { crmAdapter } from './registry';
 
@@ -20,4 +21,11 @@ describe('CRM switches', () => {
   it('keeps every CRM unavailable while its switch is off', () => {
     for (const provider of CRM_PROVIDERS) expect(crmAdapter(provider).status({ APP_URL: 'https://app.test/' }).enabled, provider).toBe(false);
   });
+});
+
+describe('CRM chat log switch (v2.1-i)', () => {
+  it.each(['TRUE', '1', 'yes', ' true', 'true ', '', undefined])('%j keeps it off', (value) => {
+    expect(crmChatLogEnabled({ CRM_CHAT_LOG_ENABLED: value })).toBe(false);
+  });
+  it('is on only with exactly true', () => expect(crmChatLogEnabled({ CRM_CHAT_LOG_ENABLED: 'true' })).toBe(true));
 });
