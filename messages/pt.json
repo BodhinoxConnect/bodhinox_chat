@@ -21841,7 +21841,42 @@
         "count": "Quantidade",
         "empty": "Nenhum evento de conversão registrado neste período."
       },
-      "ctr": "CTR"
+      "ctr": "CTR",
+      "account": {
+        "viewLabel": "Visualização de insights",
+        "viewAutomations": "Automações",
+        "viewAccount": "Conta",
+        "growth": "Crescimento",
+        "followersHelp": "O total de seguidores é registrado uma vez por dia desde que os insights foram ativados. A Meta mostra números de seguidores a partir de 100 seguidores, com até 2 dias de atraso.",
+        "followersNow": "Seguidores",
+        "followersChange": "Variação no período",
+        "newFollowers": "Novos seguidores",
+        "followers": "Seguidores",
+        "day": "Dia",
+        "reach": "Alcance",
+        "reachHelp": "Contas que viram seu conteúdo a cada dia. Estimado pela Meta e com até 2 dias de atraso.",
+        "audience": "Público",
+        "audienceHelp": "Seus seguidores por idade, gênero e cidade, conforme a Meta. A Meta só mostra isso para contas com 100 seguidores ou mais.",
+        "age": "Idade",
+        "gender": "Gênero",
+        "city": "Cidade",
+        "share": "Participação",
+        "genderF": "Mulheres",
+        "genderM": "Homens",
+        "genderU": "Não informado",
+        "noData": {
+          "title": "Ainda não há números da conta",
+          "body": "Os números são coletados uma vez por dia. Volte amanhã."
+        },
+        "smallAccount": {
+          "title": "Exibido a partir de 100 seguidores",
+          "body": "A Meta só mostra o público e os números de seguidores para contas com 100 seguidores ou mais."
+        },
+        "noPermission": {
+          "title": "Reconecte e permita os insights",
+          "body": "Esta conta foi conectada sem a permissão de insights. Reconecte-a nas configurações do Instagram e permita os insights."
+        }
+      }
     },
     "shareToStory": {
       "help": "Começa quando alguém compartilha uma de suas publicações ou reels no story. Cada pessoa pode iniciar sempre ou uma vez por dia.",

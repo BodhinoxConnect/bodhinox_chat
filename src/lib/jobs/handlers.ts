@@ -161,6 +161,9 @@ export async function scheduleWork() {
   // Instagram token refresh and health, daily per workspace with a live account; nothing while INSTAGRAM_ENABLED is off.
   await import('@/lib/instagram/token-sweep').then((m) => m.scheduleInstagramSweeps())
     .catch(() => console.error('[worker] instagram sweep scheduling failed'));
+  // v2.4-h: daily account insights per workspace with a live account; nothing while IG_INSIGHTS_ENABLED is off.
+  await import('@/lib/instagram/account-insights').then((m) => m.scheduleInstagramInsights())
+    .catch(() => console.error('[worker] instagram insights scheduling failed'));
   // Stage 3: subscribe accounts connected earlier to live_comments, once per workspace; nothing while the flag is off.
   await import('@/lib/instagram/resubscribe').then((m) => m.scheduleInstagramResubscribe())
     .catch(() => console.error('[worker] instagram resubscribe scheduling failed'));

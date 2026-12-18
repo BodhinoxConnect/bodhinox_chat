@@ -21841,7 +21841,42 @@
         "count": "Count",
         "empty": "No conversion events logged in this period."
       },
-      "ctr": "CTR"
+      "ctr": "CTR",
+      "account": {
+        "viewLabel": "Insights view",
+        "viewAutomations": "Automations",
+        "viewAccount": "Account",
+        "growth": "Growth",
+        "followersHelp": "Total followers are recorded once a day from the day insights were turned on. Meta shows follower figures from 100 followers, up to 2 days late.",
+        "followersNow": "Followers",
+        "followersChange": "Change in this period",
+        "newFollowers": "New followers",
+        "followers": "Followers",
+        "day": "Day",
+        "reach": "Reach",
+        "reachHelp": "Accounts that saw your content each day. Estimated by Meta and up to 2 days late.",
+        "audience": "Audience",
+        "audienceHelp": "Your followers by age, gender and city, as Meta reports them. Meta shows this only for accounts with 100 or more followers.",
+        "age": "Age",
+        "gender": "Gender",
+        "city": "City",
+        "share": "Share",
+        "genderF": "Women",
+        "genderM": "Men",
+        "genderU": "Not given",
+        "noData": {
+          "title": "No account figures yet",
+          "body": "Figures are collected once a day. Check back tomorrow."
+        },
+        "smallAccount": {
+          "title": "Shown from 100 followers",
+          "body": "Meta shows audience and follower figures only for accounts with 100 or more followers."
+        },
+        "noPermission": {
+          "title": "Reconnect and allow insights",
+          "body": "This account was connected without the insights permission. Reconnect it in Instagram settings and allow insights."
+        }
+      }
     },
     "shareToStory": {
       "help": "Starts when someone shares one of your posts or reels to their story. Each person can start it every time or once a day.",

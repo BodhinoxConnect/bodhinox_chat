@@ -21841,7 +21841,42 @@
         "count": "Cantidad",
         "empty": "No se registraron eventos de conversión en este periodo."
       },
-      "ctr": "CTR"
+      "ctr": "CTR",
+      "account": {
+        "viewLabel": "Vista de estadísticas",
+        "viewAutomations": "Automatizaciones",
+        "viewAccount": "Cuenta",
+        "growth": "Crecimiento",
+        "followersHelp": "El total de seguidores se registra una vez al día desde que se activaron las estadísticas. Meta muestra las cifras de seguidores a partir de 100 seguidores, con hasta 2 días de retraso.",
+        "followersNow": "Seguidores",
+        "followersChange": "Cambio en este periodo",
+        "newFollowers": "Nuevos seguidores",
+        "followers": "Seguidores",
+        "day": "Día",
+        "reach": "Alcance",
+        "reachHelp": "Cuentas que vieron tu contenido cada día. Estimado por Meta y con hasta 2 días de retraso.",
+        "audience": "Audiencia",
+        "audienceHelp": "Tus seguidores por edad, género y ciudad, según Meta. Meta solo lo muestra en cuentas con 100 seguidores o más.",
+        "age": "Edad",
+        "gender": "Género",
+        "city": "Ciudad",
+        "share": "Porcentaje",
+        "genderF": "Mujeres",
+        "genderM": "Hombres",
+        "genderU": "Sin indicar",
+        "noData": {
+          "title": "Aún no hay cifras de la cuenta",
+          "body": "Las cifras se recogen una vez al día. Vuelve mañana."
+        },
+        "smallAccount": {
+          "title": "Disponible desde 100 seguidores",
+          "body": "Meta solo muestra la audiencia y las cifras de seguidores en cuentas con 100 seguidores o más."
+        },
+        "noPermission": {
+          "title": "Vuelve a conectar y permite las estadísticas",
+          "body": "Esta cuenta se conectó sin el permiso de estadísticas. Vuelve a conectarla en la configuración de Instagram y permite las estadísticas."
+        }
+      }
     },
     "shareToStory": {
       "help": "Se inicia cuando alguien comparte una de tus publicaciones o reels en su historia. Cada persona puede iniciarlo siempre o una vez al día.",
