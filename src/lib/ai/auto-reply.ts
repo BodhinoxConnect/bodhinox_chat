@@ -34,7 +34,7 @@ import {
 } from '@/lib/flows/meta-send'
 import { sendTypingIndicator } from '@/lib/whatsapp/meta-api'
 import type { PreparedInstagramAiReply } from './instagram-send'
-import type { AiConfig } from './types'
+import type { AiConfig, ChatMessage } from './types'
 import { BotRepliesPausedError } from '@/lib/whatsapp/bot-pause-error'
 import { automatedConsentRefusal } from '@/lib/contacts/send-suppression'
 import { aiOnPhoneAppNumbersEnabled, phoneAppReplyPaused } from './phone-app'
@@ -49,7 +49,7 @@ import { enqueueJob } from '@/lib/jobs/queue'
 import { chatSourceTrackingEnabled } from '@/lib/chat-links/config'
 import { isTypedStoryReply } from '@/lib/instagram/ai-readable'
 import { isWebchat, WEBCHAT_UNSUPPORTED } from '@/lib/webchat/channel-guard'
-import { WEBCHAT_AI_INPUT_MAX, webchatAiEnabled } from '@/lib/webchat/config'
+import { WEBCHAT_AI_INPUT_MAX, WEBCHAT_AI_INPUT_TOTAL_MAX, webchatAiEnabled } from '@/lib/webchat/config'
 import { limitWebchatAi } from '@/lib/webchat/limits'
 import { sendWebchatAiReply, WebchatAiRefusal, webchatAiReady } from './webchat-send'
 import { assetText, choseFile, choseTemplate, loadRichContext, planReply, richPromptSection, type RichPlan } from './agent-assets'
@@ -407,18 +407,6 @@ export async function dispatchInboundToAiReply(
       ? await buildConversationContext(db, conversationId, undefined, { voiceAccountId: accountId, claimedOnly: true })
       : await buildConversationContext(db, conversationId)
     if (messages.length === 0) { await unavailable(); await record('skipped', 'no_messages'); return }
-    // v1.5-i: a visitor cannot spend the workspace's AI credits: a long message, and the visitor, widget and daily limits,
-    // stop here, after the burst wait (so its re-run counts once) and before any credit or model call. No hand-off: inbox
-    // routing has already queued the chat for a person.
-    if (webchatReady) {
-      if (latestUserMessage(messages).length > WEBCHAT_AI_INPUT_MAX) { await unavailable(); await record('skipped', 'message_too_long'); return }
-      if (await limitWebchatAi(webchatReady.widgetId, conversationId, webchatReady.dailyCap)) {
-        await unavailable()
-        await record('skipped', 'webchat_limit')
-        return
-      }
-    }
-
     // The workspace's agent profile (setup wizard). Missing or unreadable
     // means the defaults: no keywords, no turn limit.
     const profile = await loadProfile(accountId)
@@ -428,6 +416,19 @@ export async function dispatchInboundToAiReply(
       await unavailable()
       await record('skipped', 'no_agent')
       return
+    }
+    // v1.5-i: a visitor cannot spend the workspace's AI credits: long messages, and the visitor, widget and daily limits,
+    // stop here, after the burst wait (so its re-run counts once), after the agent pick (a turn no agent answers uses no
+    // limit) and before any credit or model call. Every customer turn since the last reply goes into the prompt, so the
+    // newest turn and all of them together are measured. No hand-off: inbox routing has already queued the chat for a person.
+    if (webchatReady) {
+      if (webchatInputTooLong(messages)) { await unavailable(); await record('skipped', 'message_too_long'); return }
+      if (await limitWebchatAi(webchatReady.widgetId, conversationId, webchatReady.dailyCap)) {
+        await unavailable()
+        // Once per conversation per day: a scripted visitor past the cap cannot flood the activity log.
+        await recordDailySkip({ accountId, conversationId, contactId, reason: 'webchat_limit' })
+        return
+      }
     }
     const agent = pick.kind === 'agent' ? pick.agent : null
     event.agentId = agent?.id ?? null
@@ -837,6 +838,17 @@ export async function dispatchInboundToAiReply(
 }
 
 /**
+ * v1.5-i: a website chat turn the AI does not answer because of its size: the newest visitor turn is over
+ * WEBCHAT_AI_INPUT_MAX, or every visitor turn since the last reply (all of them reach the prompt) is over
+ * WEBCHAT_AI_INPUT_TOTAL_MAX together. Stops one AI credit paying for a burst of long messages ending in "hi".
+ */
+export function webchatInputTooLong(messages: ChatMessage[]): boolean {
+  let total = 0
+  for (let i = messages.length - 1; i >= 0 && messages[i].role === 'user'; i--) total += messages[i].content.length
+  return latestUserMessage(messages).length > WEBCHAT_AI_INPUT_MAX || total > WEBCHAT_AI_INPUT_TOTAL_MAX
+}
+
+/**
  * The conversation when the AI may answer in it: no person owns it, it is not in
  * Spam (spam-a: a queued reply stops before the model call), the bot is on, the 24-hour window is open (the same window on WhatsApp and Instagram) and the
  * contact did not opt out of every automated message.
@@ -884,6 +896,8 @@ export async function recordUnreadableInbound(args: Pick<DispatchArgs, 'accountI
     if (!config || (!config.autoReplyEnabled && !config.instagramAutoReplyEnabled && !(config.webchatAutoReplyEnabled && webchatAiEnabled()))) return
     const conversation = await aiOwnedConversation(db, accountId, conversationId, contactId)
     if (!conversation || !autoReplyOn(config, conversation.channel)) return
+    // v1.5-i: a website chat whose widget has AI replies off (or no longer serves) would never be answered: no row.
+    if (isWebchat(conversation.channel) && !(await webchatAiReady(accountId, conversationId))) return
     await recordReplyEvent({ accountId, conversationId, contactId, inboundMessageId: inboundMessageId ?? null, outcome: 'skipped', reason })
   } catch (error) {
     logAiEvent({ feature: 'auto_reply', reason: 'media_only_record_failed', accountId, error })

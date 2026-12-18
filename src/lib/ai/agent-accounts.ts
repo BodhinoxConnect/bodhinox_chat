@@ -125,7 +125,8 @@ async function readView(tx: TenantTransaction, ctx: TenantContext): Promise<AiCh
     agents: rows.length ? rows.map(agentView) : [LEGACY],
     accounts,
     bindings,
-    webchat: { available: webchatAiAvailable(entitlements), on: config?.webchat_auto_reply_enabled === true },
+    // Only while WEBCHAT_AI_ENABLED is on: off, the response is exactly as before this batch.
+    ...(webchatAiEnabled() ? { webchat: { available: webchatAiAvailable(entitlements), on: config?.webchat_auto_reply_enabled === true } } : {}),
   }
 }
 
@@ -303,6 +304,17 @@ export async function setWebchatAi(ctx: TenantContext, on: boolean): Promise<AiC
       await tx.$executeRaw`UPDATE ai_configs SET webchat_auto_reply_enabled=${on} WHERE account_id=${ctx.accountId}::uuid`
       await tx.$executeRaw`INSERT INTO audit_logs(account_id, user_id, action, resource_id, metadata)
         VALUES (${ctx.accountId}::uuid, ${ctx.userId ?? null}::uuid, 'ai.webchat_toggled', ${ctx.accountId}, ${JSON.stringify({ on })}::jsonb)`
+    }
+    if (on) {
+      // The default agent (created on an admin's first visit with WhatsApp and Instagram only) answers website chats too,
+      // so the switch works without editing an agent. Other agents keep their own channels.
+      await ensureDefaultAgent(tx, ctx.accountId, ctx.userId ?? null)
+      const added = await tx.$queryRaw<{ id: string; channels: string[] }[]>`UPDATE ai_agents SET channels=array_append(channels, 'webchat'), updated_at=now()
+        WHERE account_id=${ctx.accountId}::uuid AND is_default AND NOT ('webchat' = ANY(channels)) RETURNING id::text AS id, channels`
+      for (const { id, channels } of added) {
+        await tx.$executeRaw`INSERT INTO audit_logs(account_id, user_id, action, resource_id, metadata)
+          VALUES (${ctx.accountId}::uuid, ${ctx.userId ?? null}::uuid, 'ai.agent_updated', ${id}, ${JSON.stringify({ fields: ['webchat'], channels })}::jsonb)`
+      }
     }
     return readView(tx, ctx)
   })

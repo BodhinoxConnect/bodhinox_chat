@@ -35,7 +35,8 @@ export type ReplyEventReason = (typeof REPLY_EVENT_REASONS)[ReplyEventOutcome][n
 export const ALL_REPLY_EVENT_REASONS: readonly ReplyEventReason[] = REPLY_EVENT_OUTCOMES.flatMap((o) => REPLY_EVENT_REASONS[o])
 
 /** Why the AI stayed quiet because it is switched off or not set up: at most one row per conversation per day. */
-export const DAILY_SKIP_REASONS = ['ai_off', 'channel_off', 'not_configured', 'phone_app_number'] as const
+// v1.5-i: 'webchat_limit' too, so a visitor past a website chat limit leaves one row a day, not one per message.
+export const DAILY_SKIP_REASONS = ['ai_off', 'channel_off', 'not_configured', 'phone_app_number', 'webchat_limit'] as const
 export type DailySkipReason = (typeof DAILY_SKIP_REASONS)[number]
 
 export const REASON_CODE = /^[a-z0-9_]{1,64}$/

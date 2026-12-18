@@ -4,7 +4,10 @@
 //   - Durability: replayed inbound.actions and burst jobs store one reply and hold one AI credit.
 //   - Anonymous: the visitor's prompt carries the website chat rule, never a contact's orders.
 //   - Limits: with the widget's daily cap used up, the next message is skipped before any model call.
-//   - Off: with WEBCHAT_AI_ENABLED unset nothing is generated.
+//   - Off: with WEBCHAT_AI_ENABLED unset nothing is generated, and AI -> Channels has no website chat key.
+//   - Default agent: an admin's first visit created it for WhatsApp and Instagram; the website chat switch adds website chat.
+//   - A team reply pauses the AI: the visitor's next message gets no model call.
+//   - A visitor whose contact has orders and bookings: neither reaches the prompt.
 // No network: the model is the in-process fake.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
@@ -18,6 +21,8 @@ import { parsePageUrl } from '@/lib/webchat/page-url';
 import { visitorTokenHash } from '@/lib/webchat/visitor-token';
 import { AI_AUTO_REPLY_BURST_JOB, handleAutoReplyBurstJob } from './auto-reply';
 import { WEBCHAT_REPLY_RULE } from './agent-profile';
+import { getAiChannels, setWebchatAi } from './agent-accounts';
+import { sendWebchatFromComposer } from '@/lib/webchat/composer-send';
 import { createFakeTransport, fakeCalls, resetFakeCalls, setAiTransportForTests } from './providers/fake';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
@@ -28,16 +33,16 @@ if (appUrl) process.env.DATABASE_URL = appUrl;
 if (workerUrl) process.env.WORKER_DATABASE_URL = workerUrl;
 
 const ENV = { WEBCHAT_ENABLED: 'true', WEBCHAT_AI_ENABLED: 'true', APP_URL: 'https://app.example.test', GEMINI_API_KEY: 'test-only-gemini-key' };
-const accountA = randomUUID(), accountB = randomUUID();
-const ownerA = randomUUID(), ownerB = randomUUID();
+const accountA = randomUUID(), accountB = randomUUID(), accountC = randomUUID(), accountD = randomUUID();
+const ownerA = randomUUID(), ownerB = randomUUID(), ownerC = randomUUID(), ownerD = randomUUID();
 const PROMPT_A = 'Workspace A answers about A-only bakery hours.';
 const PROMPT_B = 'Workspace B secret instructions B-ONLY-MARKER.';
 const page = parsePageUrl('https://shop.example.com/')!;
 const LIST_KEY = 'wk_abcdefghijklmnopqrstuvwx';
 let owner: pg.Client;
-let widgetA = '', widgetB = '';
+let widgetA = '', widgetB = '', widgetC = '', widgetD = '';
 
-async function addWorkspace(accountId: string, userId: string, prompt: string, settings: Record<string, unknown>) {
+async function addWorkspace(accountId: string, userId: string, prompt: string, settings: Record<string, unknown>, webchatOn = true) {
   await owner.query("INSERT INTO auth_users(id,email,full_name,password_hash) VALUES($1::uuid,$2,'Web AI test','test-only-hash')", [userId, `${userId}@example.invalid`]);
   await owner.query("INSERT INTO accounts(id,name,owner_user_id) VALUES($1,'Web AI',$2)", [accountId, userId]);
   await owner.query("INSERT INTO account_memberships(account_id,user_id,role) VALUES($1,$2,'owner')", [accountId, userId]);
@@ -47,7 +52,7 @@ async function addWorkspace(accountId: string, userId: string, prompt: string, s
     VALUES ($1, '{"web_chat":true}'::jsonb, '{}'::jsonb, 'web chat ai test', 'ops@bodhinox.test')`, [accountId]);
   await owner.query(`INSERT INTO ai_configs(account_id,provider,model,system_prompt,is_active,auto_reply_enabled,instagram_auto_reply_enabled,
       webchat_auto_reply_enabled,created_by)
-    VALUES($1,'gemini','gemini-test',$2,true,false,false,true,$3)`, [accountId, prompt, userId]);
+    VALUES($1,'gemini','gemini-test',$2,true,false,false,$4,$3)`, [accountId, prompt, userId, webchatOn]);
   return (await owner.query(
     'INSERT INTO web_widgets(account_id,name,public_key,allowed_domains,settings) VALUES($1,$2,$3,$4,$5::jsonb) RETURNING id',
     [accountId, 'Site', `wk_${randomBytes(18).toString('base64url')}`, ['shop.example.com'], JSON.stringify(settings)])).rows[0].id as string;
@@ -88,6 +93,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('website chat AI auto-reply 
     if (!/test/i.test(app[0].name) || app[0].role !== 'bodhinox_app') throw new Error('Requires constrained test app credentials');
     widgetA = await addWorkspace(accountA, ownerA, PROMPT_A, { ai_replies: true, ai_daily_cap: 2 });
     widgetB = await addWorkspace(accountB, ownerB, PROMPT_B, { ai_replies: true });
+    widgetC = await addWorkspace(accountC, ownerC, 'Workspace C prompt.', { ai_replies: true }, false);
+    widgetD = await addWorkspace(accountD, ownerD, 'Workspace D prompt.', { ai_replies: true });
   });
   beforeEach(() => {
     for (const [k, v] of Object.entries(ENV)) vi.stubEnv(k, v);
@@ -97,9 +104,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('website chat AI auto-reply 
   afterEach(() => { setAiTransportForTests(null); vi.unstubAllEnvs(); });
   afterAll(async () => {
     if (owner) {
-      await owner.query('DELETE FROM jobs WHERE tenant_id=ANY($1::uuid[])', [[accountA, accountB]]);
-      await owner.query('DELETE FROM accounts WHERE id=ANY($1::uuid[])', [[accountA, accountB]]);
-      await owner.query('DELETE FROM auth_users WHERE id=ANY($1::uuid[])', [[ownerA, ownerB]]);
+      await owner.query('DELETE FROM jobs WHERE tenant_id=ANY($1::uuid[])', [[accountA, accountB, accountC, accountD]]);
+      await owner.query('DELETE FROM accounts WHERE id=ANY($1::uuid[])', [[accountA, accountB, accountC, accountD]]);
+      await owner.query('DELETE FROM auth_users WHERE id=ANY($1::uuid[])', [[ownerA, ownerB, ownerC, ownerD]]);
       await owner.end();
     }
     await disconnectDatabases();
@@ -166,5 +173,64 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('website chat AI auto-reply 
     }).catch(() => undefined);
     expect(fakeCalls()).toHaveLength(0);
     expect(await aiMessages(payload.conversationId)).toHaveLength(0);
+  });
+  it('the default agent an admin\'s first visit created answers website chats once the switch is on; off, no website chat key', async () => {
+    const ctx = { accountId: accountC, userId: ownerC, role: 'owner' as const };
+    vi.stubEnv('WEBCHAT_AI_ENABLED', '');
+    const off = await getAiChannels(ctx);
+    expect('webchat' in off).toBe(false);
+    vi.stubEnv('WEBCHAT_AI_ENABLED', 'true');
+    // The first visit made the default agent for WhatsApp and Instagram only (the column default).
+    const [agent] = (await owner.query('SELECT id, channels FROM ai_agents WHERE account_id=$1 AND is_default', [accountC])).rows;
+    expect(agent.channels).toEqual(['whatsapp', 'instagram']);
+    const on = await setWebchatAi(ctx, true);
+    expect(on.webchat).toEqual({ available: true, on: true });
+    expect((await owner.query('SELECT channels FROM ai_agents WHERE id=$1', [agent.id])).rows[0].channels).toEqual(['whatsapp', 'instagram', 'webchat']);
+    expect((await owner.query("SELECT count(*)::int AS n FROM audit_logs WHERE account_id=$1 AND action='ai.agent_updated' AND resource_id=$2",
+      [accountC, agent.id])).rows[0].n).toBe(1);
+    // A second switch-on adds nothing more.
+    await setWebchatAi(ctx, false);
+    await setWebchatAi(ctx, true);
+    expect((await owner.query('SELECT channels FROM ai_agents WHERE id=$1', [agent.id])).rows[0].channels).toEqual(['whatsapp', 'instagram', 'webchat']);
+
+    const tokenC = await visitor(accountC, widgetC);
+    const payload = await write(accountC, widgetC, tokenC, 'Do you deliver?');
+    await run(accountC, payload);
+    expect(await aiMessages(payload.conversationId)).toHaveLength(1);
+    expect((await events(payload.conversationId)).map((e) => `${e.outcome}:${e.reason}`)).not.toContain('skipped:no_agent');
+  });
+
+  it('a team reply from the inbox pauses the AI: the visitor\'s next message gets no model call', async () => {
+    const tokenD = await visitor(accountD, widgetD);
+    const first = await write(accountD, widgetD, tokenD, 'Is the shop open?');
+    await run(accountD, first);
+    expect(fakeCalls().filter((c) => c.kind === 'chat')).toHaveLength(1);
+    await sendWebchatFromComposer({ accountId: accountD, userId: ownerD, conversationId: first.conversationId, messageType: 'text',
+      contentText: 'A person here, yes we are.' }, ENV.APP_URL);
+    await run(accountD, await write(accountD, widgetD, tokenD, 'Great, and tomorrow?'));
+    expect(fakeCalls().filter((c) => c.kind === 'chat')).toHaveLength(1);
+    expect(await aiMessages(first.conversationId)).toHaveLength(1);
+  });
+
+  it('a visitor whose contact has real orders and bookings: neither reaches the prompt', async () => {
+    const tokenD = await visitor(accountD, widgetD);
+    const first = await write(accountD, widgetD, tokenD, 'Where is my order?');
+    await owner.query(`INSERT INTO orders(account_id,source,contact_id,currency,subtotal_minor,total_minor) VALUES($1,'manual',$2,'INR',123400,123400)`,
+      [accountD, first.contactId]);
+    const service = (await owner.query("INSERT INTO appointment_services(account_id,name,mode,duration_minutes) VALUES($1,'SECRET-CONSULT','offline',30) RETURNING id",
+      [accountD])).rows[0].id;
+    const location = (await owner.query("INSERT INTO appointment_locations(account_id,name,timezone) VALUES($1,'Office','Asia/Kolkata') RETURNING id",
+      [accountD])).rows[0].id;
+    await owner.query(`INSERT INTO appointments(account_id,contact_id,service_id,location_id,start_at,end_at,timezone,status,source,service_name)
+      VALUES($1,$2,$3,$4,date_trunc('hour',NOW())+interval '3 days',date_trunc('hour',NOW())+interval '3 days 30 minutes','Asia/Kolkata','confirmed','staff','SECRET-CONSULT')`,
+      [accountD, first.contactId, service, location]);
+    await run(accountD, first);
+    const chats = fakeCalls().filter((c) => c.kind === 'chat');
+    expect(chats).toHaveLength(1);
+    const prompt = JSON.stringify(chats[0]);
+    expect(prompt).not.toContain('latest orders');
+    expect(prompt).not.toContain('1,234');
+    expect(prompt).not.toContain('SECRET-CONSULT');
+    expect(prompt).not.toContain('bookings:');
   });
 });

@@ -44,6 +44,7 @@ import type { OrderStatus, RefundState } from '@/lib/commerce/order-format';
 import { isStoreOrderSource } from '@/lib/commerce/store-order';
 import { defaultLocationQuantity } from '@/lib/commerce/stock-rules';
 import { aiOrderTakingEnabled } from './rich-replies-flag';
+import { logAiEvent } from './log';
 import { mediaObjectUrl } from '@/lib/storage/client';
 import type { ChatMessage } from './types';
 
@@ -455,7 +456,7 @@ export async function loadPublicCatalogueContext(accountId: string, latestText: 
       return clampSections([['Products matching the visitor\'s message (price, stock, link):', products.map((p) => p.line)]]);
     }, getWorkerPrisma())
   } catch (error) {
-    console.warn('[ai customer-context] catalogue unavailable', { error: error instanceof Error ? error.name : 'unknown' })
+    logAiEvent({ feature: 'auto_reply', reason: 'catalogue_context_failed', accountId, error })
     return null
   }
 }

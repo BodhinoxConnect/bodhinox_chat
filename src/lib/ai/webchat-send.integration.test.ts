@@ -11,6 +11,7 @@ import {
 import { ingestWebchatMessage, listVisitorMessages, openSession } from '@/lib/webchat/ingest';
 import { parsePageUrl } from '@/lib/webchat/page-url';
 import { visitorTokenHash } from '@/lib/webchat/visitor-token';
+import { sendWebchatFromComposer } from '@/lib/webchat/composer-send';
 import { sendWebchatAiReply, WebchatAiRefusal, webchatAiReady } from './webchat-send';
 
 const databases = fixtureDatabaseUrls();
@@ -98,6 +99,41 @@ describe.skipIf(!databases)('website chat AI sender on PostgreSQL (v1.5-i)', { t
     const stop = new Error('chat changed hands');
     await expect(sendWebchatAiReply({ accountId: c.accountId, conversationId: c.conversationId, contactId: c.contactId, text: 'Hi', key: 'ai:wc_b1',
       beforeSend: async () => { throw stop; } })).rejects.toBe(stop);
+    expect(await botRows(c.conversationId)).toEqual([]);
+  });
+
+  it('a team reply committed after the last ownership check still stops the AI: the send re-checks under the lock', async () => {
+    process.env.WEBCHAT_AI_ENABLED = 'true';
+    try {
+      const c = await chat(a);
+      const base = { accountId: c.accountId, conversationId: c.conversationId, contactId: c.contactId, text: 'AI answer', key: 'ai:wc_r1' };
+      // beforeSend passes, then a person replies from the inbox (pausing the AI) before the AI's insert.
+      const result = await refusal(sendWebchatAiReply({ ...base, beforeSend: async () => {
+        await sendWebchatFromComposer({ accountId: c.accountId, userId: a.users.owner.userId, conversationId: c.conversationId,
+          messageType: 'text', contentText: 'A person here' }, 'https://app.example.test');
+      } }));
+      expect(result).toBe('stale');
+      expect(await botRows(c.conversationId)).toEqual([]);
+      const [conv] = await q<{ bot_paused: boolean }>('SELECT bot_paused FROM conversations WHERE id=$1', [c.conversationId]);
+      expect(conv.bot_paused).toBe(true);
+
+      // Assigned to a person, or the AI switched off for the chat: also refused under the lock.
+      const assigned = await chat(a);
+      await q('UPDATE conversations SET assigned_agent_id=$2 WHERE id=$1', [assigned.conversationId, a.users.owner.userId]);
+      expect(await refusal(sendWebchatAiReply({ ...base, conversationId: assigned.conversationId, contactId: assigned.contactId }))).toBe('stale');
+      const disabled = await chat(a);
+      await q('UPDATE conversations SET ai_autoreply_disabled=true WHERE id=$1', [disabled.conversationId]);
+      expect(await refusal(sendWebchatAiReply({ ...base, conversationId: disabled.conversationId, contactId: disabled.contactId }))).toBe('stale');
+    } finally {
+      delete process.env.WEBCHAT_AI_ENABLED;
+    }
+  });
+
+  it('a widget whose AI replies were switched off during generation gets nothing', async () => {
+    const c = await chat(a);
+    await q(`UPDATE web_widgets SET settings='{"ai_replies":false}'::jsonb WHERE id=$1`, [c.widgetId]);
+    expect(await refusal(sendWebchatAiReply({ accountId: c.accountId, conversationId: c.conversationId, contactId: c.contactId, text: 'Hi', key: 'ai:wc_o1' })))
+      .toBe('widget_off');
     expect(await botRows(c.conversationId)).toEqual([]);
   });
 

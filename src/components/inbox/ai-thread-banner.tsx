@@ -35,11 +35,14 @@ export interface AiAccountStatus {
   autoReplyOn: boolean;
   /** The Instagram inbox switch (Stage 2, ai_configs.instagram_auto_reply_enabled). */
   instagramAutoReplyOn: boolean;
-  /** v1.5-i: the website chat switch (ai_configs.webchat_auto_reply_enabled; sent only while WEBCHAT_AI_ENABLED is on). */
-  webchatAutoReplyOn: boolean;
+  /**
+   * v1.5-i: the website chat switch (ai_configs.webchat_auto_reply_enabled), null when the server did not send it
+   * (WEBCHAT_AI_ENABLED off): a web chat thread then shows what it showed before. The widget's own switch is not shown.
+   */
+  webchatAutoReplyOn: boolean | null;
 }
 const statusCache = new Map<string, AiAccountStatus>();
-const OFF: AiAccountStatus = { autoReplyOn: false, instagramAutoReplyOn: false, webchatAutoReplyOn: false };
+const OFF: AiAccountStatus = { autoReplyOn: false, instagramAutoReplyOn: false, webchatAutoReplyOn: null };
 
 /**
  * AI auto-reply is "live" on a channel only when the assistant is configured,
@@ -49,12 +52,13 @@ export function aiAccountStatus(config: unknown): AiAccountStatus {
   const j = (config ?? {}) as Record<string, unknown>;
   const live = j.configured === true && j.is_active === true;
   return { autoReplyOn: live && j.auto_reply_enabled === true, instagramAutoReplyOn: live && j.instagram_auto_reply_enabled === true,
-    webchatAutoReplyOn: live && j.webchat_auto_reply_enabled === true };
+    webchatAutoReplyOn: 'webchat_auto_reply_enabled' in j ? live && j.webchat_auto_reply_enabled === true : null };
 }
 
 /** The switch that applies to a conversation (legacy rows without a channel are WhatsApp). */
 export function autoReplyOnFor(status: AiAccountStatus, channel: string | null | undefined): boolean {
-  return channel === "instagram" ? status.instagramAutoReplyOn : channel === "webchat" ? status.webchatAutoReplyOn : status.autoReplyOn;
+  if (channel === "instagram") return status.instagramAutoReplyOn;
+  return channel === "webchat" && status.webchatAutoReplyOn !== null ? status.webchatAutoReplyOn : status.autoReplyOn;
 }
 
 async function fetchAiAccountStatus(accountId: string): Promise<AiAccountStatus> {

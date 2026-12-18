@@ -10,7 +10,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma'
 import { withTenant } from '@/lib/db/tenant'
 import { cleanChatText, WEBCHAT_AI_DAILY_CAP_DEFAULT, WEBCHAT_AI_DAILY_CAP_MAX } from '@/lib/webchat/config'
 
-export type WebchatAiRefusalCode = 'invalid' | 'not_found' | 'widget_off'
+export type WebchatAiRefusalCode = 'invalid' | 'not_found' | 'widget_off' | 'stale'
 
 /** A certain "not sent": nothing was stored. */
 export class WebchatAiRefusal extends Error {
@@ -61,14 +61,20 @@ export async function sendWebchatAiReply(input: WebchatAiReplyInput): Promise<'s
   await input.beforeSend?.()
   const payload = input.chips?.length ? JSON.stringify({ wc: { chips: true }, chips: input.chips }) : null
   return withTenant({ accountId: input.accountId, role: 'owner' }, async (tx) => {
-    const [conversation] = await tx.$queryRaw<{ serving: boolean }[]>`
-      SELECT (w.enabled AND w.deleted_at IS NULL) AS serving
+    // Under the conversation lock a team reply takes too (composer-send.ts pauses the AI in its own locked transaction),
+    // so a reply stored there first is seen here and the AI never talks over a person. The widget's AI switch is read
+    // again: switched off during generation, nothing is stored.
+    const [conversation] = await tx.$queryRaw<{ serving: boolean; ai: boolean; owned: boolean }[]>`
+      SELECT (w.enabled AND w.deleted_at IS NULL) AS serving,
+        COALESCE(w.settings->'ai_replies' = 'true'::jsonb, false) AS ai,
+        (NOT c.bot_paused AND c.assigned_agent_id IS NULL AND NOT c.ai_autoreply_disabled) AS owned
       FROM conversations c JOIN web_widgets w ON w.account_id=c.account_id AND w.id=c.web_widget_id
       WHERE c.account_id=${input.accountId}::uuid AND c.id=${input.conversationId}::uuid AND c.channel='webchat'
         AND c.contact_id=${input.contactId}::uuid
       FOR UPDATE OF c`
     if (!conversation) throw new WebchatAiRefusal('not_found')
-    if (!conversation.serving) throw new WebchatAiRefusal('widget_off')
+    if (!conversation.serving || !conversation.ai) throw new WebchatAiRefusal('widget_off')
+    if (!conversation.owned) throw new WebchatAiRefusal('stale')
     const inserted = await tx.$queryRaw<{ id: string }[]>`INSERT INTO messages(account_id,conversation_id,sender_type,sender_id,
         content_type,content_text,status,sent_at,ai_generated,message_id,interactive_payload)
       VALUES(${input.accountId}::uuid,${input.conversationId}::uuid,'bot',NULL,'text',${text},'sent',now(),true,${input.key},

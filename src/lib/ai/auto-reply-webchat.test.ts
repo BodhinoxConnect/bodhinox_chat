@@ -26,14 +26,16 @@ const h = vi.hoisted(() => ({
   customer: vi.fn(),
   igSend: vi.fn(),
   question: 'Do you have the blue tee?',
+  history: null as { role: 'user' | 'assistant'; content: string }[] | null,
+  pick: { kind: 'legacy' } as Record<string, unknown>,
   conv: null as Record<string, unknown> | null,
 }))
 
 vi.mock('./config', () => ({ loadAiConfig: h.loadAiConfig, aiUnavailableReason: vi.fn(async () => null) }))
-vi.mock('./context', () => ({ buildConversationContext: async () => [{ role: 'user', content: h.question }] }))
+vi.mock('./context', () => ({ buildConversationContext: async () => h.history ?? [{ role: 'user', content: h.question }] }))
 vi.mock('./knowledge', () => ({ retrieveKnowledgeScored: async () => ({ chunks: [], retrieval: null }) }))
 vi.mock('./generate', () => ({ generateReply: h.generateReply }))
-vi.mock('./agents', async (importOriginal) => ({ ...(await importOriginal<typeof import('./agents')>()), pickAgent: async () => ({ kind: 'legacy' as const }) }))
+vi.mock('./agents', async (importOriginal) => ({ ...(await importOriginal<typeof import('./agents')>()), pickAgent: async () => h.pick }))
 vi.mock('./reply-events', () => ({ recordReplyEvent: h.recordReplyEvent, recordDailySkip: h.recordDailySkip }))
 vi.mock('./budget', () => ({ reserveAi: h.reserveAi, settleAi: async () => {}, failAi: async () => {}, chatTokenEstimate: () => 1 }))
 vi.mock('./customer-context', async (importOriginal) => ({
@@ -92,6 +94,8 @@ beforeEach(() => {
   vi.stubEnv('WEBCHAT_ENABLED', 'true')
   vi.stubEnv('WEBCHAT_AI_ENABLED', 'true')
   h.question = 'Do you have the blue tee?'
+  h.history = null
+  h.pick = { kind: 'legacy' }
   h.conv = {
     channel: 'webchat', assigned_agent_id: null, bot_paused: false, ai_autoreply_disabled: false, ai_reply_count: 0,
     last_customer_message_at: new Date().toISOString(),
@@ -157,7 +161,39 @@ describe('the website chat auto-reply (v1.5-i)', () => {
     await dispatchInboundToAiReply(ARGS)
     expect(h.reserveAi).not.toHaveBeenCalled()
     expect(h.generateReply).not.toHaveBeenCalled()
-    expect(reasons()).toEqual(['skipped:webchat_limit'])
+    // Once per conversation per day, not one activity row per message.
+    expect(reasons()).toEqual([])
+    expect(h.recordDailySkip.mock.calls.map(([input]) => input.reason)).toEqual(['webchat_limit'])
+  })
+
+  it('long messages followed by a short "hi" are skipped: every turn since the last reply is measured', async () => {
+    h.history = [
+      { role: 'user', content: 'hello' }, { role: 'assistant', content: 'Hi! How can we help?' },
+      { role: 'user', content: 'y'.repeat(900) }, { role: 'user', content: 'z'.repeat(900) }, { role: 'user', content: 'w'.repeat(900) },
+      { role: 'user', content: 'hi' },
+    ]
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.reserveAi).not.toHaveBeenCalled()
+    expect(h.generateReply).not.toHaveBeenCalled()
+    expect(reasons()).toEqual(['skipped:message_too_long'])
+  })
+
+  it('earlier answered turns do not count toward the burst size', async () => {
+    h.history = [
+      { role: 'user', content: 'y'.repeat(900) }, { role: 'assistant', content: 'Sure.' },
+      { role: 'user', content: 'z'.repeat(900) }, { role: 'assistant', content: 'Yes.' },
+      { role: 'user', content: 'Do you have the blue tee?' },
+    ]
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.generateReply).toHaveBeenCalledTimes(1)
+  })
+
+  it('a turn no agent answers uses none of the visitor, widget or daily limits', async () => {
+    h.pick = { kind: 'none' }
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.limit).not.toHaveBeenCalled()
+    expect(h.generateReply).not.toHaveBeenCalled()
+    expect(reasons()).toEqual(['skipped:no_agent'])
   })
 
   it('a widget turned off between the model and the store sends nothing and is recorded', async () => {
