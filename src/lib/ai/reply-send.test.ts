@@ -255,7 +255,7 @@ describe('product cards and links (v1.5-f)', () => {
     await sendFile(link)
     expect(h.text).toHaveBeenCalledTimes(1)
   })
-  const cart = { sessionId: 's1', url: 'https://app.test/c/tok', contactId: 'k', conversationId: 'c', whatsappConfigId: null, lines: [{ variantId: 'v', qty: 1 }] }
+  const cart = { sessionId: 's1', url: 'https://app.test/c/tok', contactId: 'k', conversationId: 'c', whatsappConfigId: null, lines: [{ variantId: 'v', qty: 1 }], inboundMessageId: 'wamid.1' }
   const cartLink: RichPlan = { ...link, kind: 'link', fallbackText: 'Cart\nhttps://app.test/s/shop/p/1', cart }
   it('a cart is made only after the checks passed, and replaces other links only once Meta accepted', async () => {
     const order: string[] = []

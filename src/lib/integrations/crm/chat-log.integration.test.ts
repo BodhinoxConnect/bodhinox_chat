@@ -268,6 +268,69 @@ describe.skipIf(!fixtureDatabaseUrls())('CRM chat notes (real database)', { time
       expect(await jobs(pair.a)).toHaveLength(2);
     });
 
+    it('a note whose retry waits (429) is covered by the next note after a reopen: no line lost or repeated', async () => {
+      const conn = await connection(pair.a);
+      const c = await chat(pair.a, conn, [`${MARKER} early`]);
+      await resolve(pair.a, c.id);
+      const [first] = await jobs(pair.a);
+      hub.onNote = () => reply(429, {});
+      await expect(run(pair.a, first, 1)).rejects.toMatchObject({ kind: 'rate_limited' });
+      expect((await logRows(pair.a)).at(-1)).toMatchObject({ status: 'working' });
+      hub.onNote = null;
+      await setState(pair.a, c.id, 'requesting');
+      await message(pair.a, c.id, 'later line');
+      await resolve(pair.a, c.id);
+      await run(pair.a, (await jobs(pair.a))[1]);
+      expect(hub.notes).toHaveLength(1);
+      expect(hub.notes[0].body).toContain(`Customer: ${MARKER} early`);
+      expect(hub.notes[0].body).toContain('Customer: later line');
+      // The first job's retry adds nothing: the later note holds its lines.
+      await run(pair.a, first, 2);
+      expect(hub.notes).toHaveLength(1);
+      expect((await logRows(pair.a)).find((r) => r.subject_id === first.payload.subjectId)).toMatchObject({ status: 'skipped', code: 'nothing_new' });
+    });
+
+    it('an unknown note is no bound for the next one, and its Send again after that note repeats nothing', async () => {
+      const conn = await connection(pair.a);
+      const c = await chat(pair.a, conn, [`${MARKER} unclear`]);
+      await resolve(pair.a, c.id);
+      const [first] = await jobs(pair.a);
+      hub.onNote = () => ({ ok: false as const, error: 'timeout' });
+      await expect(run(pair.a, first)).rejects.toBeInstanceOf(UncertainDispatchError);
+      const row = (await logRows(pair.a)).at(-1)!;
+      expect(row).toMatchObject({ status: 'unknown' });
+      hub.onNote = null;
+      await setState(pair.a, c.id, 'requesting');
+      await message(pair.a, c.id, 'after the unclear one');
+      await resolve(pair.a, c.id);
+      await run(pair.a, (await jobs(pair.a))[1]);
+      expect(hub.notes).toHaveLength(1);
+      expect(hub.notes[0].body).toContain(`Customer: ${MARKER} unclear`);
+      expect(hub.notes[0].body).toContain('Customer: after the unclear one');
+      expect((await retry(pair.a, row.id)).status).toBe(200);
+      await run(pair.a, first);
+      expect(hub.notes).toHaveLength(1);
+      expect((await logRows(pair.a)).find((r) => r.id === row.id)).toMatchObject({ status: 'skipped', code: 'nothing_new' });
+    });
+
+    it('each hand-over sends its own summary: an older job left behind by a newer hand-over sends nothing', async () => {
+      const conn = await connection(pair.a, { logChats: false, logSummaries: true });
+      const admin = databaseAdmin({ accountId: pair.a.accountId, userId: pair.a.users.owner.userId, role: 'owner' });
+      const c = await chat(pair.a, conn);
+      await pauseConversationForStaff(admin, { accountId: pair.a.accountId, conversationId: c.id, contactId: c.contactId, summary: 'first summary' });
+      // The team gave the chat back to the AI; the customer asked again and the AI handed over again.
+      await q('UPDATE conversations SET bot_paused=false, ai_autoreply_disabled=false WHERE id=$1', [c.id]);
+      await message(pair.a, c.id, 'one more question');
+      await pauseConversationForStaff(admin, { accountId: pair.a.accountId, conversationId: c.id, contactId: c.contactId, summary: SUMMARY });
+      const [older, newer] = await jobs(pair.a);
+      expect(newer.payload.subjectId).not.toBe(older.payload.subjectId);
+      await run(pair.a, older);
+      expect(hub.notes).toHaveLength(0);
+      expect((await logRows(pair.a)).at(-1)).toMatchObject({ kind: 'ai_summary', status: 'skipped', code: 'nothing_new' });
+      await run(pair.a, newer);
+      expect(hub.notes.map((n) => n.body)).toEqual([`AI hand-over summary<br>${SUMMARY}<br>Open the chat: https://app.test/inbox?c=${c.id}`]);
+    });
+
     it('skips a contact who is no longer linked (Try again works once linked) or who opted out', async () => {
       const conn = await connection(pair.a);
       const c = await chat(pair.a, conn);

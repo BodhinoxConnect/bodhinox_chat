@@ -32,6 +32,7 @@ describe.skipIf(!fixtureDatabaseUrls())('open a chat by phone (real database)', 
     await q('DELETE FROM workspace_inbox_settings WHERE account_id=$1', [pair.a.accountId]);
     await q('DELETE FROM member_channel_grants WHERE account_id=$1', [pair.a.accountId]);
     await q('DELETE FROM member_channel_scopes WHERE account_id=$1', [pair.a.accountId]);
+    await q('UPDATE account_memberships SET mask_phone_numbers=false WHERE account_id=$1', [pair.a.accountId]);
   });
   afterAll(async () => {
     if (pair) await cleanupTenants([pair.a.accountId, pair.b.accountId]);
@@ -84,5 +85,17 @@ describe.skipIf(!fixtureDatabaseUrls())('open a chat by phone (real database)', 
     // A chat on the number they have is opened.
     const theirs = await chat(pair.a, p.id, { config: other, at: new Date(Date.now() - 86_400_000) });
     expect(await openByPhonePath(as(pair.a, 'agent'), p.digits)).toBe(conversationInboxPath('whatsapp', ['whatsapp'], theirs));
+  });
+
+  it('a member whose numbers are masked gets the unknown-number answer for a hit; an unmasked one opens it', async () => {
+    const p = await person(pair.a);
+    const id = await chat(pair.a, p.id);
+    expect(await openByPhonePath(as(pair.a, 'agent'), p.digits)).toBe(expected(id));
+    await q('UPDATE account_memberships SET mask_phone_numbers=true WHERE account_id=$1 AND user_id=$2', [pair.a.accountId, pair.a.users.agent.userId]);
+    expect(await openByPhonePath(as(pair.a, 'agent'), p.digits)).toBe('/inbox?compose=1');
+    expect(await openByPhonePath(as(pair.a, 'agent'), '919999999997')).toBe('/inbox?compose=1');
+    // Owners and admins are never masked.
+    await q('UPDATE account_memberships SET mask_phone_numbers=true WHERE account_id=$1 AND user_id=$2', [pair.a.accountId, pair.a.users.admin.userId]);
+    expect(await openByPhonePath(as(pair.a, 'admin'), p.digits)).toBe(expected(id));
   });
 });

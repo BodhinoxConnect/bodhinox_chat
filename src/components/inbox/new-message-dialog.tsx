@@ -72,6 +72,18 @@ export function contactSearchTerm(raw: string): string {
   return raw.trim().replace(/[%_,()\\]/g, "").slice(0, 80);
 }
 
+/**
+ * The contact filter for a search: the name, as always, and for a whole number also the exact stored number (v2.1-k), never a part of it.
+ * The number is an OR beside the name, so names with digits are still found; for a member whose numbers are masked the server compiles
+ * that comparison to FALSE (repositories/query.ts), so they get exactly the name search they had before.
+ */
+export function applyContactSearch<Q extends { ilike(field: string, pattern: string): Q; or(expression: string): Q }>(q: Q, raw: string): Q {
+  const term = contactSearchTerm(raw);
+  if (!term) return q;
+  const phone = contactPhoneTerm(raw);
+  return phone ? q.or(`name.ilike.*${term}*,phone_normalized.eq.${phone}`) : q.ilike("name", `%${term}%`);
+}
+
 /** The search row of New message, with the optional notice above it (v2.1-k). */
 export function NewMessageSearchField({ search, searching, notice, onChange }: {
   search: string; searching: boolean; notice?: string; onChange: (value: string) => void;
@@ -150,14 +162,12 @@ export function NewMessageDialog({
   useEffect(() => {
     if (!open) return;
     let live = true;
-    const term = contactSearchTerm(search);
     const timer = setTimeout(() => {
       setSearching(true);
-      let q = createClient().from("contacts").select("id,name,phone,wa_user_id,wa_username,blocked_at").order("name").limit(20);
-      // A whole number is matched exactly against the stored number, never a part of it (v2.1-k: /inbox/open without a chat yet).
-      const phone = contactPhoneTerm(search);
-      if (phone) q = q.eq("phone_normalized", phone);
-      else if (term) q = q.ilike("name", `%${term}%`);
+      const q = applyContactSearch(
+        createClient().from("contacts").select("id,name,phone,wa_user_id,wa_username,blocked_at").order("name").limit(20),
+        search,
+      );
       void q.then(({ data }) => {
         if (!live) return;
         setContacts(((data ?? []) as ContactOption[]).filter((c) => !c.blocked_at));

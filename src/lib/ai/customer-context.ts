@@ -20,7 +20,10 @@
  * loadCustomerContextForReply (v1.5-f, while the agent may sell) also lists the sellable variants of those products as
  * short ids S1 to S6 (in stock, priced, unarchived; at most 3 per product): the AI may show them as product cards or put
  * them in a cart. Names and prices come from this read, never from the model. A variant is card-eligible when its SKU is
- * the retailer id of a visible product in the newest catalogue linked to the conversation's number (catalog-send.ts).
+ * the retailer id of a visible product in the newest catalogue linked to the conversation's number (catalog-send.ts), and that
+ * catalogue product's stored price is the shop price (same amount; the store currency when it has one). A card shows Meta's
+ * catalogue price while the AI's text quotes the shop price, so a card whose price is unknown or differs is never offered: the
+ * item can still go as a cart or product link, whose page reads the shop price.
  *
  * Strictly the contact's own data: never another customer's, never staff notes, tags, costs, SKUs,
  * phone numbers or addresses. Every query filters on account_id and runs in the caller's tenant
@@ -216,6 +219,7 @@ async function sellItems(tx: TenantTransaction, accountId: string, conversationI
     LEFT JOIN LATERAL (
       SELECT pr.retailer_id FROM products pr
       WHERE pr.account_id=x.account_id AND pr.retailer_id=x.sku AND NOT pr.is_hidden AND pr.catalog_row_id=(SELECT id FROM catalog)
+        AND pr.price_minor = x.price_minor AND (pr.currency IS NULL OR upper(pr.currency) = upper(${shop.currency}))
       LIMIT 1
     ) m ON true
     WHERE x.rn <= ${MAX_VARIANTS_PER_PRODUCT}`;

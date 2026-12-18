@@ -16,7 +16,7 @@ import { encrypt } from '@/lib/whatsapp/encryption';
 import { issueSessionTx, loadSession, seededUuid, updateCartTx } from '@/lib/commerce/storefront';
 import { loadRichContext, planReply, type RichContext } from './agent-assets';
 import { loadCustomerContextForReply, type SellItem } from './customer-context';
-import { activateAiCart, openAiCart, planCommerceReply, type CommerceAction } from './reply-commerce';
+import { activateAiCart, handleAiCartActivateJob, openAiCart, planCommerceReply, type CommerceAction } from './reply-commerce';
 import type { AiCart } from './agent-assets';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
@@ -45,8 +45,11 @@ const plan = (action: CommerceAction, list: SellItem[], inbound: string) => plan
   { action, context: context(list), text: 'Here you go', allow: { urls: [], origins: [] }, healthWorkspace: false,
     reply: { conversationId: conv, contactId: buyer, inboundMessageId: inbound } }, getWorkerPrisma());
 const cartOf = (planned: unknown): AiCart => (planned as { cart: AiCart }).cart;
+/** The reminder jobs of a session (not the activation safety net, counted by netFor). */
 const jobsFor = async (sessionId: string) =>
-  (await db.query("SELECT count(*)::int AS n FROM jobs WHERE tenant_id=$1 AND payload->>'sessionId'=$2", [account, sessionId])).rows[0].n as number;
+  (await db.query("SELECT count(*)::int AS n FROM jobs WHERE tenant_id=$1 AND payload->>'sessionId'=$2 AND type<>'ai.cart_activate'", [account, sessionId])).rows[0].n as number;
+const netFor = async (sessionId: string) =>
+  (await db.query("SELECT count(*)::int AS n FROM jobs WHERE tenant_id=$1 AND payload->>'sessionId'=$2 AND type='ai.cart_activate'", [account, sessionId])).rows[0].n as number;
 const revokedAt = async (sessionId: string) =>
   (await db.query('SELECT revoked_at FROM storefront_sessions WHERE id=$1', [sessionId])).rows[0].revoked_at as Date | null;
 const sessionsFor = async (inbound: string) =>
@@ -99,8 +102,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI selling on PostgreSQL', 
     const oldCatalog = randomUUID(), newCatalog = randomUUID();
     await q(`INSERT INTO whatsapp_catalogs(id,account_id,whatsapp_config_id,catalog_id) VALUES
       ($1,$3,$5,$6),($2,$3,$4,$7)`, [oldCatalog, newCatalog, account, number, number2, `${Date.now()}1`, `${Date.now()}2`]);
-    await q(`INSERT INTO products(account_id,catalog_row_id,retailer_id,name,is_hidden) VALUES
-      ($1,$2,'TEE-M','Blue Tee M',false),($1,$2,'TEE-L','Blue Tee L',true),($1,$3,'TEE-XL','Blue Tee XL',false),($1,$2,'MUG-1','Mug',false)`,
+    // Card prices as Meta's catalogue holds them: TEE-M as the shop's, MUG-1 at another price, MUG-2 with none.
+    await q(`INSERT INTO products(account_id,catalog_row_id,retailer_id,name,is_hidden,price_minor,currency) VALUES
+      ($1,$2,'TEE-M','Blue Tee M',false,49900,'INR'),($1,$2,'TEE-L','Blue Tee L',true,54900,'INR'),($1,$3,'TEE-XL','Blue Tee XL',false,59900,'INR'),
+      ($1,$2,'MUG-1','Mug',false,25900,'INR'),($1,$2,'MUG-2','Mug blue',false,NULL,NULL)`,
     [account, newCatalog, oldCatalog]);
   });
 
@@ -134,6 +139,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI selling on PostgreSQL', 
     // Six at most over all products; a conversation without a number gets no cards.
     expect((await items(true, 'tee mug cap')).items).toHaveLength(6);
     expect((await items(true, 'tee', legacyConv)).items.every((i) => i.retailerId === null)).toBe(true);
+    // A card shows Meta's price: one whose catalogue price differs from the shop's, or is unknown, is never offered.
+    const mugs = (await items(true, 'mug')).items;
+    expect(mugs.map((i) => [i.sku, i.retailerId])).toEqual([['MUG-1', null], ['MUG-2', null], ['MUG-3', null]]);
+    await db.query("UPDATE products SET price_minor=19900 WHERE account_id=$1 AND retailer_id='MUG-1'", [account]);
+    expect((await items(true, 'mug')).items[0].retailerId).toBe('MUG-1');
+    await db.query("UPDATE products SET currency='USD' WHERE account_id=$1 AND retailer_id='MUG-1'", [account]);
+    expect((await items(true, 'mug')).items[0].retailerId).toBeNull();
     // Not asked for: no items and the old block.
     const plain = await items(false);
     expect(plain.items).toEqual([]);
@@ -185,11 +197,49 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI selling on PostgreSQL', 
     const id = seededUuid(`storefront:ai:${account}:wamid.not-sent`);
     expect(await revokedAt(earlier)).toBeNull();
     expect(await jobsFor(id)).toBe(0);
-    // Once Meta accepted: the earlier link is revoked and the one reminder queued.
+    // The activation safety net is queued with the session, before the send.
+    expect(await netFor(id)).toBe(1);
+    // Once Meta accepted: the earlier link is revoked and the one reminder queued; the safety net is no longer needed.
     await activateAiCart(account, cartOf(planned), getWorkerPrisma());
     expect(await revokedAt(earlier)).not.toBeNull();
     expect(await revokedAt(id)).toBeNull();
     expect(await jobsFor(id)).toBe(1);
+    expect(await netFor(id)).toBe(0);
+  });
+
+  it('the worker died after Meta accepted the cart link: the safety-net job activates it; a refused reply activates nothing', async () => {
+    const list = (await items()).items;
+    const earlier = randomUUID();
+    await withTenant({ accountId: account, role: 'owner' }, (tx) => issueSessionTx(tx, account, {
+      sessionId: earlier, contactId: buyer, conversationId: conv, whatsappConfigId: number, purpose: 'shop', orderId: null, ttlHours: 24, createdBy: null,
+    }), getWorkerPrisma());
+    const cart = cartOf(await plan({ type: 'cart_link', items: [{ id: 'S1', qty: 1 }] }, list, 'wamid.crash'));
+    await openAiCart(account, cart, getWorkerPrisma());
+    const [net] = (await db.query("SELECT payload, run_at > now() AS later FROM jobs WHERE tenant_id=$1 AND type='ai.cart_activate' AND payload->>'sessionId'=$2",
+      [account, cart.sessionId])).rows;
+    expect(net).toEqual({ payload: { sessionId: cart.sessionId, contactId: buyer, inboundMessageId: 'wamid.crash' }, later: true });
+    // Still dispatching: the job waits.
+    await db.query("INSERT INTO outbound_intents(account_id,idempotency_key,status) VALUES($1,$2,'dispatching')", [account, `${account}:ai-reply:wamid.crash`]);
+    await expect(handleAiCartActivateJob(account, net.payload, getWorkerPrisma())).rejects.toThrow('not settled');
+    expect(await revokedAt(earlier)).toBeNull();
+    // Meta accepted, then the worker died before activateAiCart: the job does it.
+    await db.query("UPDATE outbound_intents SET status='accepted' WHERE idempotency_key=$1", [`${account}:ai-reply:wamid.crash`]);
+    await handleAiCartActivateJob(account, net.payload, getWorkerPrisma());
+    expect(await revokedAt(earlier)).not.toBeNull();
+    expect(await revokedAt(cart.sessionId)).toBeNull();
+    expect(await jobsFor(cart.sessionId)).toBe(1);
+
+    // A refused reply: its job leaves every link as it was.
+    const kept = randomUUID();
+    await withTenant({ accountId: account, role: 'owner' }, (tx) => issueSessionTx(tx, account, {
+      sessionId: kept, contactId: buyer, conversationId: conv, whatsappConfigId: number, purpose: 'shop', orderId: null, ttlHours: 24, createdBy: null,
+    }), getWorkerPrisma());
+    const refused = cartOf(await plan({ type: 'cart_link', items: [{ id: 'S1', qty: 1 }] }, list, 'wamid.refused'));
+    await openAiCart(account, refused, getWorkerPrisma());
+    await db.query("INSERT INTO outbound_intents(account_id,idempotency_key,status) VALUES($1,$2,'failed')", [account, `${account}:ai-reply:wamid.refused`]);
+    await handleAiCartActivateJob(account, { sessionId: refused.sessionId, contactId: buyer, inboundMessageId: 'wamid.refused' }, getWorkerPrisma());
+    expect(await revokedAt(kept)).toBeNull();
+    expect(await jobsFor(refused.sessionId)).toBe(0);
   });
 
   it('a store with checkout off gives the text with the product links and no session', async () => {

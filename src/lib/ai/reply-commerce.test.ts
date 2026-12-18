@@ -11,11 +11,15 @@ const h = vi.hoisted(() => ({
   variants: vi.fn(),
   revoke: vi.fn(),
   remind: vi.fn(),
+  exec: vi.fn(),
+  intent: [] as unknown[],
   conversation: [{ contact_id: 'contact-1', whatsapp_config_id: 'cfg-1' }] as unknown[],
 }))
 vi.mock('./log', () => ({ logAiEvent: h.log }))
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({ worker: true }) }))
-vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_ctx: unknown, fn: (tx: unknown) => unknown) => fn({ $queryRaw: async () => h.conversation }) }))
+vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_ctx: unknown, fn: (tx: unknown) => unknown) => fn({
+  $queryRaw: async (sql: TemplateStringsArray) => (sql.join('?').includes('outbound_intents') ? h.intent : h.conversation), $executeRaw: h.exec,
+}) }))
 vi.mock('@/lib/commerce/storefront', async (original) => ({
   ...(await original<typeof import('@/lib/commerce/storefront')>()),
   assertStoreOpenTx: h.open, issueSessionTx: h.issue, loadSession: h.load, updateCartTx: h.cart, loadVariants: h.variants,
@@ -30,7 +34,7 @@ import { StoreError } from '@/lib/commerce/store-settings'
 import { seededUuid } from '@/lib/commerce/storefront'
 import type { RichContext } from './agent-assets'
 import type { SellItem } from './customer-context'
-import { activateAiCart, openAiCart, planCommerceReply, type CommerceAction } from './reply-commerce'
+import { activateAiCart, aiCartActivateJobKey, handleAiCartActivateJob, openAiCart, planCommerceReply, type CommerceAction } from './reply-commerce'
 
 const ORIGIN = 'https://app.test'
 const item = (n: number, over: Partial<SellItem> = {}): SellItem => ({
@@ -56,7 +60,8 @@ const logsOnlyCodes = () => {
 beforeEach(() => {
   vi.stubEnv('AI_RICH_REPLIES_ENABLED', 'true')
   vi.stubEnv('AI_SELLING_ENABLED', 'true')
-  for (const fn of [h.log, h.open, h.issue, h.load, h.cart, h.variants, h.revoke, h.remind]) fn.mockReset()
+  for (const fn of [h.log, h.open, h.issue, h.load, h.cart, h.variants, h.revoke, h.remind, h.exec]) fn.mockReset()
+  h.intent = []
   h.conversation = [{ contact_id: 'contact-1', whatsapp_config_id: 'cfg-1' }]
   h.open.mockResolvedValue(undefined)
   h.issue.mockResolvedValue({ sessionId: 's', url: CART, created: true })
@@ -112,7 +117,7 @@ describe('products', () => {
 })
 
 const lines = [{ variantId: item(2).variantId, qty: 3 }, { variantId: item(1).variantId, qty: 1 }]
-const aiCart = { sessionId: SESSION, url: CART, contactId: 'contact-1', conversationId: 'conv-1', whatsappConfigId: 'cfg-1', lines }
+const aiCart = { sessionId: SESSION, url: CART, contactId: 'contact-1', conversationId: 'conv-1', whatsappConfigId: 'cfg-1', lines, inboundMessageId: 'wamid.1' }
 
 describe('cart_link', () => {
   it('only reads: plans the seeded session and its link, makes nothing, and hides the link in what is logged', async () => {
@@ -175,5 +180,53 @@ describe('openAiCart and activateAiCart (send time)', () => {
     await expect(activateAiCart('acct-1', aiCart)).resolves.toBeUndefined()
     expect(h.log).toHaveBeenCalledWith(expect.objectContaining({ reason: 'commerce_cart_activate_failed' }))
     logsOnlyCodes()
+  })
+
+  const sqlOf = (call: unknown[]) => (call[0] as TemplateStringsArray).join('?')
+  it('openAiCart queues the activation safety net (ids only) in its own transaction, before the send', async () => {
+    h.load.mockResolvedValue({ version: 4 })
+    await openAiCart('acct-1', aiCart)
+    const insert = h.exec.mock.calls.find((call) => sqlOf(call).includes('INSERT INTO jobs'))!
+    expect(insert).toBeDefined()
+    expect(insert.slice(1)).toEqual(expect.arrayContaining(['ai.cart_activate', 'acct-1', aiCartActivateJobKey(SESSION)]))
+    expect(JSON.parse(insert.find((v) => typeof v === 'string' && v.startsWith('{')) as string))
+      .toEqual({ sessionId: SESSION, contactId: 'contact-1', inboundMessageId: 'wamid.1' })
+  })
+  it('a successful activation removes the safety net; a failed one leaves it to try again', async () => {
+    h.load.mockResolvedValue({ order_id: null, cart: [] })
+    await activateAiCart('acct-1', aiCart)
+    expect(h.exec.mock.calls.some((call) => sqlOf(call).includes('DELETE FROM jobs') && call.includes(aiCartActivateJobKey(SESSION)))).toBe(true)
+    h.exec.mockReset()
+    h.revoke.mockRejectedValue(new Error('boom'))
+    await activateAiCart('acct-1', aiCart)
+    expect(h.exec).not.toHaveBeenCalled()
+  })
+  describe('the ai.cart_activate job', () => {
+    const payload = { sessionId: SESSION, contactId: '00000000-0000-4000-8000-0000000000c1', inboundMessageId: 'wamid.1' }
+    it('activates once the reply was accepted (a replay after a crash never activates by itself)', async () => {
+      h.intent = [{ status: 'accepted' }]
+      h.load.mockResolvedValue({ order_id: null, cart: [{ variant_id: item(1).variantId, qty: 1 }] })
+      await handleAiCartActivateJob('acct-1', payload)
+      expect(h.revoke).toHaveBeenCalledWith(expect.anything(), 'acct-1', payload.contactId, SESSION)
+      expect(h.remind).toHaveBeenCalledWith(expect.anything(), 'acct-1', SESSION)
+    })
+    it('does nothing for a reply that was refused or never sent, and waits for an unsettled one', async () => {
+      for (const intent of [[], [{ status: 'failed' }]]) {
+        h.intent = intent
+        await handleAiCartActivateJob('acct-1', payload)
+      }
+      expect(h.revoke).not.toHaveBeenCalled()
+      for (const status of ['dispatching', 'unknown']) {
+        h.intent = [{ status }]
+        await expect(handleAiCartActivateJob('acct-1', payload)).rejects.toThrow('not settled')
+      }
+      expect(h.revoke).not.toHaveBeenCalled()
+    })
+    it('throws when activation fails, so the job tries again; refuses a bad payload', async () => {
+      h.intent = [{ status: 'accepted' }]
+      h.revoke.mockRejectedValue(new Error('boom'))
+      await expect(handleAiCartActivateJob('acct-1', payload)).rejects.toThrow('boom')
+      await expect(handleAiCartActivateJob('acct-1', { ...payload, sessionId: 'x' })).rejects.toThrow('Invalid')
+    })
   })
 })

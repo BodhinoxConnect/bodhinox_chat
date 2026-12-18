@@ -439,6 +439,8 @@ export interface AiCart {
   conversationId: string
   whatsappConfigId: string | null
   lines: { variantId: string; qty: number }[]
+  /** Meta's id of the customer message: the reply's intent key, read by the 'ai.cart_activate' safety net. */
+  inboundMessageId: string
 }
 
 const shown = (text: string, options: string[]) => ({ text, options, visible: options.length ? `${text}\n\nOptions: ${options.join(', ')}` : text })

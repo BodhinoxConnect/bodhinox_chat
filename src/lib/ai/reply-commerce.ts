@@ -4,7 +4,9 @@
 // cart, the quantities. Everything else is made here from the database: the product cards' catalogue ids, the product
 // links and the cart link. A cart link is a storefront session seeded from the customer message, so a replayed turn
 // finds the same session and URL and never resets a cart the customer has edited since. The plan only reads: the session
-// is written at send time (openAiCart) and replaces other links only once Meta accepted (activateAiCart). Prices are never written by
+// is written at send time (openAiCart) and replaces other links only once Meta accepted (activateAiCart). openAiCart also queues an
+// 'ai.cart_activate' job in its own transaction, before the send: if the worker dies after Meta accepted the link, or the activation
+// fails, that job activates the cart once the reply's intent is accepted. A successful activation removes the job. Prices are never written by
 // the model or carried in the link: the storefront reads them fresh at checkout.
 //
 // Never throws; logs reason codes only (never text, links or tokens). Nothing here sends (reply-send.ts does). The
@@ -13,7 +15,8 @@
 import type { PrismaClient } from '@prisma/client'
 import type { CommerceMessage } from '@/lib/commerce/catalog-send'
 import { getWorkerPrisma } from '@/lib/db/prisma'
-import { withTenant, type TenantContext } from '@/lib/db/tenant'
+import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant'
+import { LONG_RETRY_ATTEMPTS } from '@/lib/jobs/retry'
 import type { AiCart, RichContext, RichPlan } from './agent-assets'
 import { guardCustomerText, type UrlAllowlist } from './assist/guards'
 import type { SellItem } from './customer-context'
@@ -114,7 +117,7 @@ export async function planCommerceReply(ctx: TenantContext, args: {
         if (existing && existing.contact_id !== conversation.contact_id) throw new StoreError('conflict')
         return {
           sessionId, url: storefrontUrl(deriveStorefrontToken(sessionId, existing?.token_epoch ?? 1)), contactId: conversation.contact_id,
-          conversationId: reply.conversationId, whatsappConfigId: conversation.whatsapp_config_id, lines,
+          conversationId: reply.conversationId, whatsappConfigId: conversation.whatsapp_config_id, lines, inboundMessageId: reply.inboundMessageId!,
         }
       }, db ?? getWorkerPrisma())
     } catch (error) {
@@ -156,23 +159,58 @@ export async function openAiCart(accountId: string, cart: AiCart, db?: PrismaCli
       if (!session) throw new StoreError('not_found')
       await store.updateCartTx(tx, accountId, cart.sessionId, { expectedVersion: session.version, lines: cart.lines, queueReminder: false })
     }
+    // The safety net, queued before the send (ids only). A few minutes late, so the reply's own activation normally removes it first.
+    await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,run_at,max_attempts)
+      VALUES(${AI_CART_ACTIVATE_JOB},${accountId}::uuid,${JSON.stringify({ sessionId: cart.sessionId, contactId: cart.contactId,
+        inboundMessageId: cart.inboundMessageId })}::jsonb,${aiCartActivateJobKey(cart.sessionId)},now() + interval '2 minutes',${LONG_RETRY_ATTEMPTS})
+      ON CONFLICT(dedupe_key) DO NOTHING`
   }, db ?? getWorkerPrisma())
+}
+
+/** The job that activates an AI cart whose reply Meta accepted, when the reply's own activation did not happen or failed. */
+export const AI_CART_ACTIVATE_JOB = 'ai.cart_activate'
+export const aiCartActivateJobKey = (sessionId: string) => `ai-cart-activate:${sessionId}`
+
+/** Revoke the contact's other shop links and queue the reminder (idempotent); then the safety-net job is not needed. Throws. */
+async function activateAiCartTx(tx: TenantTransaction, accountId: string, sessionId: string, contactId: string): Promise<void> {
+  const store = await import('@/lib/commerce/storefront')
+  const { queueAbandonedCartTx } = await import('@/lib/commerce/cart-followups')
+  await store.revokeOtherShopLinksTx(tx, accountId, contactId, sessionId)
+  const session = await store.loadSession(tx, accountId, sessionId)
+  if (session && !session.order_id && store.sessionCart(session).length > 0) await queueAbandonedCartTx(tx, accountId, sessionId)
+  await tx.$executeRaw`DELETE FROM jobs WHERE dedupe_key=${aiCartActivateJobKey(sessionId)} AND status='pending'`
 }
 
 /**
  * Once Meta accepted the cart link: it becomes the contact's one live shop link and its abandoned-cart reminder is queued
- * (same dedupe as a staff link's). Never throws: the customer has the link either way; a failure is logged by code.
+ * (same dedupe as a staff link's). Never throws: the customer has the link either way. A failure is logged by code and rolls
+ * back, so the 'ai.cart_activate' job openAiCart queued stays and tries again.
  */
 export async function activateAiCart(accountId: string, cart: AiCart, db?: PrismaClient): Promise<void> {
   try {
-    const store = await import('@/lib/commerce/storefront')
-    const { queueAbandonedCartTx } = await import('@/lib/commerce/cart-followups')
-    await withTenant({ accountId, role: 'owner' }, async (tx) => {
-      await store.revokeOtherShopLinksTx(tx, accountId, cart.contactId, cart.sessionId)
-      const session = await store.loadSession(tx, accountId, cart.sessionId)
-      if (session && !session.order_id && store.sessionCart(session).length > 0) await queueAbandonedCartTx(tx, accountId, cart.sessionId)
-    }, db ?? getWorkerPrisma())
+    await withTenant({ accountId, role: 'owner' }, (tx) => activateAiCartTx(tx, accountId, cart.sessionId, cart.contactId), db ?? getWorkerPrisma())
   } catch (error) {
     logAiEvent({ feature: 'auto_reply', reason: 'commerce_cart_activate_failed', accountId, error })
   }
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * The 'ai.cart_activate' job: activate the cart once its reply's intent is accepted (a replay after a crash finds the intent
+ * accepted and never sends, so this is the only activation then). Refused or never sent: nothing to do. Still dispatching or
+ * unknown: throws, so the job tries again later (an admin's "It was sent" settles an unknown one). Throws when activation fails.
+ */
+export async function handleAiCartActivateJob(accountId: string, payload: Record<string, unknown>, db?: PrismaClient): Promise<void> {
+  const { sessionId, contactId, inboundMessageId } = payload
+  if (typeof sessionId !== 'string' || !UUID.test(sessionId) || typeof contactId !== 'string' || !UUID.test(contactId)
+    || typeof inboundMessageId !== 'string' || !inboundMessageId || inboundMessageId.length > 256) throw new Error('Invalid ai.cart_activate payload')
+  const { replyIntentKey } = await import('./reply-send')
+  await withTenant({ accountId, role: 'owner' }, async (tx) => {
+    const [intent] = await tx.$queryRaw<{ status: string }[]>`SELECT status FROM outbound_intents
+      WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:${replyIntentKey(inboundMessageId)}`}`
+    if (!intent || intent.status === 'failed') return
+    if (intent.status !== 'accepted') throw new Error('The AI cart reply is not settled yet')
+    await activateAiCartTx(tx, accountId, sessionId, contactId)
+  }, db ?? getWorkerPrisma())
 }

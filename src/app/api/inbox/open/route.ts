@@ -1,6 +1,6 @@
 // POST /api/inbox/open (v2.1-k) { phone } -> 200 { path }. Any member (viewer+) with a live session; the proxy checks Origin and CSRF.
 //   path: the member's latest visible chat with that exact number, '/inbox?compose=1' when there is none or it is hidden from this member
-//   (the same answer either way; the page keeps the digits in sessionStorage, never in a URL), or '/inbox' for a value that is not a phone
+//   (the same answer either way, and always for a member whose numbers are masked, so a hit cannot confirm a number; the page keeps the digits in sessionStorage, never in a URL), or '/inbox' for a value that is not a phone
 //   number. POST keeps the number out of API URLs and logs. 60 a minute per member.
 import { NextResponse } from 'next/server';
 

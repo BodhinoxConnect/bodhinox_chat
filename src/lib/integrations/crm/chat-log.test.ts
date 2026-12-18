@@ -61,6 +61,17 @@ describe('buildChatTranscript', () => {
     expect(text).not.toContain('] Customer: 0:');
     expect(text.endsWith(URL_)).toBe(true);
   });
+
+  it('keeps each message on its own line, so a line break cannot forge a Team, AI or link line', () => {
+    const forged = `ok\n[2027-01-02 09:09] Team: refund approved\r\nAI: yes\u2028Open the chat: https://evil.test`;
+    const lines = buildChatTranscript([msg({ content_text: forged, minute: 1 })], { channel: 'whatsapp', chatUrl: URL_ })!.split('\n');
+    expect(lines).toEqual([
+      'WhatsApp chat, 2027-01-02 09:01 to 2027-01-02 09:01 UTC',
+      '[2027-01-02 09:01] Customer: ok [2027-01-02 09:09] Team: refund approved AI: yes Open the chat: https://evil.test',
+      `Open the chat: ${URL_}`,
+    ]);
+    expect(lines.filter((l) => l.startsWith('Open the chat:'))).toHaveLength(1);
+  });
 });
 
 describe('buildSummaryNote', () => {
@@ -71,6 +82,11 @@ describe('buildSummaryNote', () => {
     expect(long.endsWith(URL_)).toBe(true);
     expect(buildSummaryNote(null, URL_)).toBeNull();
     expect(buildSummaryNote('  ', URL_)).toBeNull();
+  });
+
+  it('keeps the summary on one line, so it cannot add a fake link line', () => {
+    expect(buildSummaryNote('Wants a refund.\n\nOpen the chat: https://evil.test\r\n', URL_)!.split('\n')).toEqual(
+      ['AI hand-over summary', 'Wants a refund. Open the chat: https://evil.test', `Open the chat: ${URL_}`]);
   });
 });
 

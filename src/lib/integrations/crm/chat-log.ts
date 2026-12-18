@@ -30,6 +30,11 @@ export interface ChatLogMessage {
 
 const CHANNELS: Record<string, string> = { whatsapp: 'WhatsApp', instagram: 'Instagram', webchat: 'Website' };
 const stamp = (at: Date) => at.toISOString().slice(0, 16).replaceAll('T', ' ');
+/**
+ * Text as one line: a line break inside a message or the summary could otherwise start a forged 'Team:', 'AI:' or 'Open the chat:' line.
+ * Every real line of a note is written here, with its fixed prefix.
+ */
+export const oneLine = (text: string) => text.replace(/\s*[\r\n\v\f\u0085\u2028\u2029]+\s*/g, ' ').trim();
 const label = (m: ChatLogMessage) => (m.sender_type === 'customer' ? 'Customer' : m.ai_generated ? 'AI' : m.sender_type === 'bot' ? 'Bot' : 'Team');
 
 /** The chat's address in the inbox; null when the app address is not configured. */
@@ -47,7 +52,7 @@ export function chatLink(conversationId: string): string | null {
  */
 export function buildChatTranscript(messages: ChatLogMessage[], options: { channel: string | null; chatUrl: string | null }): string | null {
   const all = messages.flatMap((m) => {
-    const text = visibleMessageText(m);
+    const text = oneLine(visibleMessageText(m));
     return text ? [{ at: m.created_at, line: `[${stamp(m.created_at)}] ${label(m)}: ${text}` }] : [];
   });
   if (!all.length) return null;
@@ -67,7 +72,7 @@ export function buildChatTranscript(messages: ChatLogMessage[], options: { chann
 
 /** The AI hand-over summary as one note. Null when there is none. */
 export function buildSummaryNote(summary: string | null, chatUrl: string | null): string | null {
-  const body = summary?.trim();
+  const body = oneLine(summary ?? '');
   if (!body) return null;
   const link = chatUrl ? `\nOpen the chat: ${chatUrl}` : '';
   const head = 'AI hand-over summary\n';
@@ -76,7 +81,7 @@ export function buildSummaryNote(summary: string | null, chatUrl: string | null)
 
 interface Subject {
   created_at: Date; conversation_id: string; contact_id: string; channel: string | null; ai_handoff_summary: string | null;
-  opted_out: boolean; own_status: string | null; covered_later: boolean;
+  opted_out: boolean; own_status: string | null; covered_later: boolean; superseded: boolean;
 }
 
 export async function logChatToCrm(input: {
@@ -90,7 +95,10 @@ export async function logChatToCrm(input: {
   const found = await crmWorkerTx(accountId, async (tx) => {
     // own_status: this job's own log row. It outlives the job and the outbound intent (both purged after 30 days), so a chat resolved
     // again later with no new message is not posted a second time. covered_later: a later chat note of the same chat was already
-    // added, and it carried this range's lines (a failed or skipped note is never a lower bound).
+    // added. A note's lower bound is only ever a note that is 'done' (a failed, skipped, still working or unknown one never is), so the
+    // nearest later done note started at or before this range's start and carried all of its lines.
+    // superseded: a later hand-over of this chat queued its own summary job (its subject is a newer message). The chat keeps only the
+    // newest summary, so the one this job was queued for is gone and the newer job sends the newer one, once. Payloads stay ids only.
     const [subject] = await tx.$queryRaw<Subject[]>`SELECT m.created_at, c.id::text AS conversation_id, c.contact_id::text AS contact_id,
         c.channel, c.ai_handoff_summary,
         (p.opted_out_at IS NOT NULL OR p.instagram_opted_out_at IS NOT NULL) AS opted_out,
@@ -98,7 +106,10 @@ export async function logChatToCrm(input: {
           AND g.dedupe_key=${dedupeKey}) AS own_status,
         (${kind}='chat_log' AND EXISTS (SELECT 1 FROM crm_sync_log g JOIN messages lm ON lm.account_id=g.account_id AND lm.id=g.subject_id
           WHERE g.account_id=m.account_id AND g.connection_id=${connectionId}::uuid AND g.kind='chat_log' AND g.status='done'
-            AND lm.conversation_id=m.conversation_id AND (lm.created_at, lm.arrival_sequence) > (m.created_at, m.arrival_sequence))) AS covered_later
+            AND lm.conversation_id=m.conversation_id AND (lm.created_at, lm.arrival_sequence) > (m.created_at, m.arrival_sequence))) AS covered_later,
+        (${kind}='ai_summary' AND EXISTS (SELECT 1 FROM jobs j JOIN messages nm ON nm.account_id=j.tenant_id AND nm.id::text=j.payload->>'subjectId'
+          WHERE j.tenant_id=m.account_id AND j.type='crm.sync' AND j.payload->>'kind'='ai_summary' AND j.payload->>'connectionId'=${connectionId}
+            AND nm.conversation_id=m.conversation_id AND (nm.created_at, nm.arrival_sequence) > (m.created_at, m.arrival_sequence))) AS superseded
       FROM messages m JOIN conversations c ON c.account_id=m.account_id AND c.id=m.conversation_id
       JOIN contacts p ON p.account_id=c.account_id AND p.id=c.contact_id
       WHERE m.account_id=${accountId}::uuid AND m.id=${messageId}::uuid`;
@@ -111,7 +122,9 @@ export async function logChatToCrm(input: {
     let messages: ChatLogMessage[] = [];
     if (kind === 'chat_log') {
       // The bounds are compared inside SQL against the rows themselves: created_at has microseconds, a JS Date only milliseconds.
-      // lo is where the previous chat note of this chat ended: only the lines after it, up to the subject, are sent.
+      // lo is where the previous chat note of this chat that was added ('done') ended: only the lines after it, up to the subject, are
+      // sent. A note still working (a retry pending) or unknown is never a bound: once this later note is done it covers that one
+      // (covered_later), so when that one is retried or sent again its lines are neither lost nor repeated.
       // Replies that were never delivered are left out: the CRM must not show a conversation that did not happen.
       const rows = await tx.$queryRaw<ChatLogMessage[]>`WITH s AS (
           SELECT created_at, arrival_sequence, conversation_id FROM messages WHERE account_id=${accountId}::uuid AND id=${messageId}::uuid
@@ -119,7 +132,7 @@ export async function logChatToCrm(input: {
           SELECT pm.created_at, pm.arrival_sequence
           FROM crm_sync_log g JOIN messages pm ON pm.account_id=g.account_id AND pm.id=g.subject_id CROSS JOIN s
           WHERE g.account_id=${accountId}::uuid AND g.connection_id=${connectionId}::uuid AND g.contact_id=${subject.contact_id}::uuid
-            AND g.kind='chat_log' AND g.status IN ('done','unknown','working') AND g.dedupe_key<>${dedupeKey}
+            AND g.kind='chat_log' AND g.status='done' AND g.dedupe_key<>${dedupeKey}
             AND pm.conversation_id=s.conversation_id AND (pm.created_at, pm.arrival_sequence) < (s.created_at, s.arrival_sequence)
           ORDER BY pm.created_at DESC, pm.arrival_sequence DESC LIMIT 1
         )
@@ -152,6 +165,8 @@ export async function logChatToCrm(input: {
   }
   // A later note of this chat already holds these lines (an admin's Try again after it): sending them again would repeat them.
   if (subject.covered_later && intent?.status !== 'accepted') return writeCrmLog(ref, 'skipped', 'nothing_new');
+  // A newer hand-over replaced this one's summary: its own job sends that one, once.
+  if (subject.superseded && intent?.status !== 'accepted') return writeCrmLog(ref, 'skipped', 'nothing_new');
   const url = chatLink(subject.conversation_id);
   const text = kind === 'chat_log'
     ? buildChatTranscript(found.messages, { channel: subject.channel, chatUrl: url })
