@@ -42,7 +42,7 @@ vi.mock('./sales-followup', async (original) => ({
 }))
 // A guard that changes any text holding "rzp.io/odd" (the real guards are tested on their own).
 vi.mock('./assist/guards', () => ({
-  guardCustomerText: (text: string) => ({ ok: true, text: text.includes('rzp.io/odd') ? text.replace('rzp.io/odd', '') : text, flags: [] }),
+  guardCustomerText: (text: string) => ({ ok: true, text: text.includes('rzp.io/odd') ? text.replaceAll('rzp.io/odd', '') : text, flags: [] }),
 }))
 
 import { AiOrderRefusal } from '@/lib/commerce/manual-orders'
