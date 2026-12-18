@@ -124,7 +124,7 @@ describe('fetch and status', () => {
     expect((await read(link({ active: false }), txns())).status).toBe('cancelled');
     // Still active after its expiry: expired once past the one-hour IST margin, created within it.
     expect((await read(link({ active: true, expiryDate: '2020-01-01 00:00:00' }), txns())).status).toBe('expired');
-    const ist = (ms: number) => new Date(ms + 5.5 * 3600_000).toISOString().slice(0, 19).replace('T', ' ');
+    const ist = (ms: number) => new Date(ms + 5.5 * 3600_000).toISOString().slice(0, 19).replaceAll('T', ' ');
     expect((await read(link({ active: true, expiryDate: ist(Date.now() - 10 * 60_000) }), txns())).status).toBe('created');
     // A captured payment still wins over an expiry.
     expect((await read(link({ active: true, expiryDate: '2020-01-01 00:00:00' }), txns({ mihpayid: '101', status: 'success', amount: '499.00' }))).status).toBe('paid');

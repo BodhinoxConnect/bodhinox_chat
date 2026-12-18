@@ -13,6 +13,7 @@ import {
   type FixtureRole, type TenantFixture, type TenantPair,
 } from '@/test/tenancy/fixtures';
 import { callRoute } from '@/test/tenancy/request-scope';
+import { encrypt } from '@/lib/whatsapp/encryption';
 
 vi.mock('next/headers', async () => (await import('@/test/tenancy/request-scope')).nextHeadersMock);
 // The date calendar's setup publishes a form on Meta: the positive control publishes against these, never the network.
@@ -1054,4 +1055,43 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     expect(wrong).toEqual([]);
     expect(await snapshot(a.accountId, tables)).toEqual(before);
   }, 120000);
+
+  it("PayU settings and default provider (v1.5-h): A never reads, defaults to or removes B's PayU row, and every write is 404 while the switch is off", async () => {
+    type Handler = (r: Request, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>;
+    const settings = (await routeModules['/src/app/api/payments/payu/settings/route.ts']()) as Record<string, Handler>;
+    const dflt = (await routeModules['/src/app/api/payments/providers/default/route.ts']()) as Record<string, Handler>;
+    const pool = fixtureOwnerPool();
+    const bKey = `P15PB${randomUUID().slice(0, 8)}`;
+    const bMerchant = `88${String(Date.now()).slice(-7)}`;
+    await pool.query(`INSERT INTO payment_providers(account_id,provider,mode,key_id,key_secret_enc,merchant_id,client_id,client_secret_enc)
+      VALUES($1,'payu','test',$2,$3,$4,'test-client',$5) ON CONFLICT (account_id,provider) DO NOTHING`,
+    [b.accountId, bKey, encrypt('test-salt-b'), bMerchant, encrypt('test-client-secret')]);
+    const bRows = async () => (await pool.query("SELECT key_id, merchant_id, is_default FROM payment_providers WHERE account_id=$1::uuid AND provider='payu'", [b.accountId])).rows;
+    const before = await bRows();
+    const saved = process.env.PAYU_ENABLED;
+    const call = async (handler: Handler, method: string, path: string, body?: unknown) =>
+      callRoute(handler, await signedRequest(a.users.owner, method, path, body));
+    try {
+      delete process.env.PAYU_ENABLED;
+      const off = await call(settings.GET, 'GET', '/api/payments/payu/settings');
+      expect(off.status).toBe(200);
+      expect(await off.json()).toEqual({ enabled: false });
+      expect((await call(settings.DELETE, 'DELETE', '/api/payments/payu/settings', {})).status).toBe(404);
+      expect((await call(dflt.PUT, 'PUT', '/api/payments/providers/default', { provider: 'payu' })).status).toBe(404);
+      process.env.PAYU_ENABLED = 'true';
+      const on = await call(settings.GET, 'GET', '/api/payments/payu/settings');
+      expect(on.status).toBe(200);
+      const text = await on.text();
+      for (const value of [b.accountId, bKey, bMerchant]) expect(text).not.toContain(value);
+      // A has no PayU connection of its own: B's row does not count for A's default.
+      expect((await call(dflt.PUT, 'PUT', '/api/payments/providers/default', { provider: 'payu' })).status).toBe(404);
+      await call(settings.DELETE, 'DELETE', '/api/payments/payu/settings', {});
+      expect(await bRows()).toEqual(before);
+      expect(before).toHaveLength(1);
+    } finally {
+      if (saved === undefined) delete process.env.PAYU_ENABLED;
+      else process.env.PAYU_ENABLED = saved;
+      await pool.query("DELETE FROM payment_providers WHERE provider='payu' AND account_id=$1::uuid", [b.accountId]);
+    }
+  }, 60000);
 });
