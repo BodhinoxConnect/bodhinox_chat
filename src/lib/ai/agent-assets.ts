@@ -437,7 +437,7 @@ export type RichPlan = {
   /** v1.5-f: product cards; `fallbackText` (the text with the product links) goes once if they certainly cannot. */
   | { kind: 'products'; message: CommerceMessage; fallbackText: string }
   /** v1.5-f: `text` with server-made links (product pages or the cart), sent as text. `cart` is made only at send time. */
-  | { kind: 'link'; fallbackText: string; cart?: AiCart }
+  | { kind: 'link'; fallbackText: string; cart?: AiCart; /** v1.5-g: the AI order whose payment link `text` carries. */ aiOrderId?: string }
   /**
    * v1.5-g: the payment link of the order this reply took has an unclear outcome: nothing is sent, a person takes the chat
    * (auto-reply.ts). Never reaches the sender.

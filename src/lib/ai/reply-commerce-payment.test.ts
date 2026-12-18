@@ -107,7 +107,7 @@ describe('payment_link', () => {
   it('created: an order for the model ids and quantities, the link for the due amount read back, the URL in the text only', async () => {
     const result = await plan()
     expect(result).toMatchObject({ kind: 'link', text: `Here is your order\n${SHORT}`, visible: `Here is your order\n${PAYMENT_LINK_SHOWN}`,
-      fallbackText: `Here is your order\n${ORIGIN}/s/shop/p/p1` })
+      fallbackText: `Here is your order\n${ORIGIN}/s/shop/p/p1`, aiOrderId: ORDER })
     expect(result?.visible).not.toContain('rzp.io')
     expect(h.order).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
       accountId: 'acct-1', conversationId: 'conv-1', inboundMessageId: 'wamid.1', maxMinor: 100_000,
@@ -178,25 +178,35 @@ describe('payment_link', () => {
     expect(h.queue).not.toHaveBeenCalled()
   })
 
-  it('a guard that would change the text with the link: the cart link, no follow-up', async () => {
+  it('a guard that would change the text with the link: the order is closed, the cart link, no follow-up', async () => {
     h.createLink.mockResolvedValue(linkResult('created', 'created', 'https://rzp.io/odd'))
     expect(await plan()).toMatchObject({ kind: 'link', text: `Here is your order\n${CART}` })
     expect(h.queue).not.toHaveBeenCalled()
+    expect(h.fail).toHaveBeenCalledWith('acct-1', { orderId: ORDER, attempt: 1 }, 'reply_not_sent')
+    // A link found from an earlier attempt may already be with the customer: never closed here.
+    h.fail.mockClear()
+    h.createLink.mockResolvedValue(linkResult('created', 'existing', 'https://rzp.io/odd'))
+    await plan()
+    expect(h.fail).not.toHaveBeenCalled()
   })
 
-  it('a replay that finds the order paid, expired or cancelled: null, no link call', async () => {
-    for (const status of ['paid', 'expired', 'cancelled']) {
-      h.order.mockResolvedValue({ orderId: ORDER, created: false })
+  it('a replay that finds the order paid: null; expired or cancelled: the cart link; no link call', async () => {
+    h.order.mockResolvedValue({ orderId: ORDER, created: false })
+    h.orderRow = [{ ...(h.orderRow[0] as object), status: 'paid' }]
+    expect(await plan()).toBeNull()
+    for (const status of ['expired', 'cancelled']) {
       h.orderRow = [{ ...(h.orderRow[0] as object), status }]
-      expect(await plan()).toBeNull()
+      expect(await plan()).toMatchObject({ kind: 'link', text: `Here is your order\n${CART}` })
     }
     expect(h.createLink).not.toHaveBeenCalled()
   })
 
-  it('a replay of a created link gives the same link plan', async () => {
+  it('a replay of a created link gives the same link plan, without the order to close', async () => {
     h.order.mockResolvedValue({ orderId: ORDER, created: false })
     h.createLink.mockResolvedValue(linkResult('created', 'existing'))
-    expect(await plan()).toMatchObject({ kind: 'link', text: `Here is your order\n${SHORT}` })
+    const result = await plan()
+    expect(result).toMatchObject({ kind: 'link', text: `Here is your order\n${SHORT}` })
+    expect(result).not.toHaveProperty('aiOrderId')
   })
 
   it('never throws', async () => {

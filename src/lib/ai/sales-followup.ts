@@ -5,7 +5,8 @@
 // transaction whether to send (followupSkip, pure): only for an AI order still awaiting payment, its link still open, the
 // reply that carried the link accepted by Meta, no newer customer message, the chat still the AI's, inside the 24-hour
 // window, the contact not opted out or blocked, and the agent still has a text. Then it sends once: the owner's text with
-// the link on its own line, as plain WhatsApp text under the outbound intent ai-followup:<order>. An unclear send stays in
+// the link on its own line, as plain WhatsApp text under the outbound intent ai-followup:<order>; the same decision is read
+// again just before the provider call (beforeSend), and a change stands the send down. An unclear send stays in
 // "Needs review" and is never sent again. Outside the window it is skipped, never sent as a template.
 //
 // Logs carry codes only (never text, links or amounts).
@@ -90,12 +91,7 @@ export async function handleSalesFollowupJob(accountId: string, payload: Record<
   const [{ aiPaymentReference }, { replyIntentKey }, { consentRefusal }, { spamProtectionEnabled }] = await Promise.all([
     import('@/lib/payments/links'), import('./reply-send'), import('@/lib/commerce/order-followup'), import('@/lib/inbox/spam/config'),
   ])
-  const plan = await withTenant({ accountId, role: 'owner' }, async (tx): Promise<Plan> => {
-    // An earlier attempt already claimed the send: its intent decides, never a fresh plan.
-    const [own] = await tx.$queryRaw<{ status: string }[]>`SELECT status FROM outbound_intents
-      WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:${aiFollowupIntentKey(orderId)}`}`
-    if (own?.status === 'accepted') return { kind: 'skip', reason: 'already_sent' }
-    if (own) return { kind: 'skip', reason: 'outcome_unknown' }
+  const decide = async (tx: TenantTransaction): Promise<Plan> => {
     const [order] = await tx.$queryRaw<{ source: string; status: string; contact_id: string | null; conversation_id: string | null }[]>`
       SELECT source, status, contact_id::text AS contact_id, conversation_id::text AS conversation_id FROM orders
       WHERE account_id=${accountId}::uuid AND id=${orderId}::uuid`
@@ -126,22 +122,44 @@ export async function handleSalesFollowupJob(accountId: string, payload: Record<
     })
     if (skip) return { kind: 'skip', reason: skip }
     return { kind: 'send', contactId: order!.contact_id!, conversationId: order!.conversation_id!, text: `${agent!.sales_followup_text!.trim()}\n${link!.short_url}` }
+  }
+  const plan = await withTenant({ accountId, role: 'owner' }, async (tx): Promise<Plan> => {
+    // An earlier attempt already claimed the send: its intent decides, never a fresh plan.
+    const [own] = await tx.$queryRaw<{ status: string }[]>`SELECT status FROM outbound_intents
+      WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:${aiFollowupIntentKey(orderId)}`}`
+    if (own?.status === 'accepted') return { kind: 'skip', reason: 'already_sent' }
+    if (own) return { kind: 'skip', reason: 'outcome_unknown' }
+    return decide(tx)
   }, db ?? getWorkerPrisma())
   if (plan.kind === 'skip') return done(accountId, plan.reason)
 
-  const [{ dispatchOnce, UncertainDispatchError }, { engineSendText }, { createAdminClient }, { resolveAuditUserId }, { MetaApiError }, { isConsentSuppressed }] = await Promise.all([
+  const [{ dispatchOnce, NotDispatchedError, refusedBeforeProvider, UncertainDispatchError }, { engineSendText }, { createAdminClient }, { resolveAuditUserId }, { MetaApiError }, { isConsentSuppressed }] = await Promise.all([
     import('@/lib/jobs/dispatch'), import('@/lib/automations/meta-send'), import('@/lib/data/admin'), import('@/lib/api/v1/contacts'),
     import('@/lib/whatsapp/meta-api'), import('@/lib/whatsapp/bot-pause-error'),
   ])
   const userId = await resolveAuditUserId(createAdminClient({ accountId, role: 'owner' }), accountId)
+  // The last check, just before the provider call (also on the sender's second attempt): the same decision read again,
+  // so a customer who paid or wrote, or a member who took the chat, meanwhile gets nothing.
+  let stoodDown: string | null = null
+  const beforeSend = async () => {
+    const again = await withTenant({ accountId, role: 'owner' }, decide, db ?? getWorkerPrisma())
+    if (again.kind === 'skip' || again.text !== plan.text || again.conversationId !== plan.conversationId || again.contactId !== plan.contactId) {
+      stoodDown = again.kind === 'skip' ? again.reason : 'changed'
+      throw new NotDispatchedError('The AI sales follow-up is no longer due')
+    }
+  }
   try {
     await dispatchOnce(accountId, aiFollowupIntentKey(orderId), () => engineSendText({
-      accountId, userId, conversationId: plan.conversationId, contactId: plan.contactId, text: plan.text,
+      accountId, userId, conversationId: plan.conversationId, contactId: plan.contactId, text: plan.text, beforeSend,
     }))
   } catch (error) {
+    if (stoodDown) return done(accountId, stoodDown)
     // Kept for review, never sent again.
     if (error instanceof UncertainDispatchError) return done(accountId, 'outcome_unknown')
-    if (isConsentSuppressed(error) || (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500)) return done(accountId, 'provider_rejected')
+    // Certainly not sent (refused before the provider, opted out, Meta's 4xx): finished, not a failed job.
+    if (refusedBeforeProvider(error) || isConsentSuppressed(error) || (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500)) {
+      return done(accountId, 'provider_rejected')
+    }
     throw error
   }
   return done(accountId, 'sent')

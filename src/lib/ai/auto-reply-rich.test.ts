@@ -69,7 +69,7 @@ vi.mock('./admin-client', () => ({
       }
       return chain
     },
-    rpc: () => Promise.resolve({ data: true, error: null }),
+    rpc: () => Promise.resolve({ data: sell.claimed, error: null }),
   }),
 }))
 
@@ -85,8 +85,8 @@ vi.mock('./customer-context', async (original) => ({
   ...(await original<typeof import('./customer-context')>()), loadCustomerContext: ctx.plain, loadCustomerContextForReply: ctx.photos, productPhotoLive: ctx.live,
 }))
 
-const sell = vi.hoisted(() => ({ plan: vi.fn() }))
-vi.mock('./reply-commerce', async (original) => ({ ...(await original<typeof import('./reply-commerce')>()), planCommerceReply: sell.plan }))
+const sell = vi.hoisted(() => ({ plan: vi.fn(), close: vi.fn(async () => {}), claimed: true }))
+vi.mock('./reply-commerce', async (original) => ({ ...(await original<typeof import('./reply-commerce')>()), planCommerceReply: sell.plan, closeAiOrderOfPlan: sell.close }))
 
 import { dispatchInboundToAiReply } from './auto-reply'
 
@@ -329,6 +329,20 @@ describe('auto-reply taking the order (v1.5-g)', () => {
     h.generateReply.mockResolvedValue({ text: 'Your order is ready.', handoff: false, usage: null, action: PAY })
     await dispatchInboundToAiReply(ARGS)
     expect(prompt()).not.toContain('payment_link')
+  })
+
+  it('a payment link reply that lost its slot is never sent and its order is closed at once', async () => {
+    const planned = { kind: 'link', text: 'Pay\nhttps://rzp.io/l/x', fallbackText: 'Pay', options: [], asset: null, visible: 'Pay\n[Payment link]', aiOrderId: 'o1' }
+    sell.plan.mockResolvedValue(planned)
+    sell.claimed = false
+    try {
+      await dispatchInboundToAiReply(ARGS)
+    } finally {
+      sell.claimed = true
+    }
+    expect(rich.send).not.toHaveBeenCalled()
+    expect(sell.close).toHaveBeenCalledWith(expect.any(String), planned)
+    expect(recorded()).toEqual([expect.objectContaining({ outcome: 'skipped', reason: 'slot_lost' })])
   })
 
   it('an unclear payment link: hands over, records payment_unclear and sends nothing', async () => {

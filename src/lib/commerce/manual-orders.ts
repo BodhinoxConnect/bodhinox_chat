@@ -227,10 +227,18 @@ export async function createAiOrderTx(tx: TenantTransaction, a: {
     SELECT id::text AS id, contact_id::text AS contact_id, whatsapp_config_id::text AS whatsapp_config_id FROM conversations
     WHERE account_id=${accountId}::uuid AND id=${a.conversationId}::uuid FOR UPDATE`;
   if (!conversation?.contact_id) throw new AiOrderRefusal('contact_not_found');
-  // One live AI link per chat: a second order could be paid twice for one wish.
-  const live = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM payment_links
-    WHERE account_id=${accountId}::uuid AND conversation_id=${a.conversationId}::uuid AND reference_id LIKE 'ai\_%'
-      AND status = ANY(${[...LIVE_LINK_STATUSES]}::text[]) AND order_id IS DISTINCT FROM ${orderId}::uuid LIMIT 1`;
+  // One live AI order per chat: a second order could be paid twice for one wish. A link whose order was already closed
+  // (expired or cancelled, its cancel job queued) no longer counts. Also an AI order still awaiting payment without a
+  // link row (its create threw, or it is between its own commit and the link insert): it still holds stock.
+  const live = await tx.$queryRaw<{ id: string }[]>`SELECT l.id::text AS id FROM payment_links l
+    WHERE l.account_id=${accountId}::uuid AND l.conversation_id=${a.conversationId}::uuid AND l.reference_id LIKE 'ai\_%'
+      AND l.status = ANY(${[...LIVE_LINK_STATUSES]}::text[]) AND l.order_id IS DISTINCT FROM ${orderId}::uuid
+      AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.account_id=l.account_id AND o.id=l.order_id AND o.status IN ('expired','cancelled'))
+    UNION ALL
+    SELECT id::text AS id FROM orders
+    WHERE account_id=${accountId}::uuid AND conversation_id=${a.conversationId}::uuid AND source='ai'
+      AND status='awaiting_payment' AND id <> ${orderId}::uuid
+    LIMIT 1`;
   if (live[0]) throw new AiOrderRefusal('link_exists');
   const lines = normaliseCart(a.lines);
   if (!lines) throw new AiOrderRefusal('invalid_cart');

@@ -149,11 +149,14 @@ export async function sendWhatsAppReply(args: {
     return plan.visible
   } catch (error) {
     await activateCart()
+    // The payment link (v1.5-g) certainly did not go: its order is closed, so it neither holds stock nor blocks the next one.
+    const closeOrder = async () => { if (!state.accepted) await (await import('./reply-commerce')).closeAiOrderOfPlan(accountId, plan) }
     // The chat changed hands: no text either. The caller records why.
-    if (state.stoodDown) throw state.stoodDown.error
+    if (state.stoodDown) { await closeOrder(); throw state.stoodDown.error }
     const refused = refusedBeforeProvider(error) || (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500)
     if (state.accepted || !refused) throw error
     logAiEvent({ feature: 'auto_reply', reason: 'rich_send_refused', accountId })
+    await closeOrder()
     return sendText()
   }
 }

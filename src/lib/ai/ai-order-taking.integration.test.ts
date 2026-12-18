@@ -11,17 +11,29 @@ vi.mock('@/lib/billing/entitlements', async (original) => ({
 }));
 const h = vi.hoisted(() => {
   let n = 0;
+  type Link = { id: string; shortUrl: string; status: string; amountMinor: number; amountPaidMinor: number; currency: string; referenceId: string;
+    expireBy: null; payments: { paymentId: string; amountMinor: number; status: string }[] };
+  const links = new Map<string, Link>();
+  const payments = new Map<string, Record<string, unknown>>();
   return {
-    create: vi.fn(async (args: { referenceId: string; amountMinor: number }) => ({ outcome: 'created' as const, link: {
-      id: `plink_A${++n}x${Date.now() % 100000}`, shortUrl: `https://rzp.io/l/t${n}`, status: 'created', amountMinor: args.amountMinor, amountPaidMinor: 0,
-      currency: 'INR', referenceId: args.referenceId, expireBy: null, payments: [],
-    } }) as unknown),
+    links,
+    payments,
+    next: () => ++n,
+    create: vi.fn(async (args: { referenceId: string; amountMinor: number }) => {
+      const link: Link = { id: `plink_A${++n}x${Date.now() % 100000}`, shortUrl: `https://rzp.io/l/t${n}`, status: 'created', amountMinor: args.amountMinor,
+        amountPaidMinor: 0, currency: 'INR', referenceId: args.referenceId, expireBy: null, payments: [] };
+      links.set(link.id, link);
+      return { outcome: 'created' as const, link } as unknown;
+    }),
+    fetch: vi.fn(async (args: { id: string }) => { const link = links.get(args.id); if (!link) throw new Error('not found'); return link; }),
+    fetchPayment: vi.fn(async (args: { id: string }) => { const p = payments.get(args.id); if (!p) throw new Error('not found'); return p; }),
     fetchByReference: vi.fn(async () => null as unknown),
     sendText: vi.fn<(args: Record<string, unknown>) => Promise<{ whatsapp_message_id: string }>>(async () => ({ whatsapp_message_id: `wamid.fu.${++n}` })),
   };
 });
 vi.mock('@/lib/payments/razorpay', async (orig) => ({
   ...(await orig<typeof import('@/lib/payments/razorpay')>()), createPaymentLink: h.create, fetchPaymentLinkByReference: h.fetchByReference,
+  fetchPaymentLink: h.fetch, fetchPayment: h.fetchPayment,
 }));
 vi.mock('@/lib/automations/meta-send', async (orig) => ({ ...(await orig<typeof import('@/lib/automations/meta-send')>()), engineSendText: h.sendText }));
 
@@ -31,10 +43,13 @@ import { encrypt } from '@/lib/whatsapp/encryption';
 import { aiOrderId, AiOrderRefusal, createAiOrderTx } from '@/lib/commerce/manual-orders';
 import { savePaymentProvider } from '@/lib/payments/providers';
 import { aiPaymentReference } from '@/lib/payments/links';
+import { verifyAndSettle } from '@/lib/payments/settle';
+import { expireReservation } from '@/lib/commerce/checkout';
+import { NotDispatchedError } from '@/lib/jobs/dispatch';
 import type { RichContext } from './agent-assets';
 import type { SellItem } from './customer-context';
 import { loadCustomerContextForReply } from './customer-context';
-import { planCommerceReply } from './reply-commerce';
+import { closeAiOrderOfPlan, planCommerceReply } from './reply-commerce';
 import { aiFollowupIntentKey, handleSalesFollowupJob } from './sales-followup';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
@@ -48,6 +63,7 @@ process.env.ENCRYPTION_KEY ??= 'a'.repeat(64);
 
 const account = randomUUID(), other = randomUUID(), owner = randomUUID();
 const buyer = randomUUID(), buyer2 = randomUUID(), otherBuyer = randomUUID(), conv = randomUUID(), conv2 = randomUUID(), otherConv = randomUUID();
+const buyer3 = randomUUID(), buyer4 = randomUUID(), buyer5 = randomUUID(), conv3 = randomUUID(), conv4 = randomUUID(), conv5 = randomUUID();
 const number = randomUUID(), product = randomUUID(), variant = randomUUID(), agentId = randomUUID();
 let db: pg.Client;
 
@@ -87,9 +103,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI order taking on PostgreS
       VALUES($1,$2,$3,$4,'waba-aiorder',$5,'connected',true)`, [number, account, owner, `pn-${account.slice(0, 8)}`, encrypt('token-test')]);
     await q("INSERT INTO contacts(id,account_id,user_id,name,phone) VALUES($1,$2,$3,'Buyer','919800000201'),($4,$5,$3,'Other','919800000202'),($6,$2,$3,'Buyer two','919800000203')",
       [buyer, account, owner, otherBuyer, other, buyer2]);
+    await q("INSERT INTO contacts(id,account_id,user_id,name,phone) VALUES($1,$4,$5,'Buyer three','919800000204'),($2,$4,$5,'Buyer four','919800000205'),($3,$4,$5,'Buyer five','919800000206')",
+      [buyer3, buyer4, buyer5, account, owner]);
     await q('INSERT INTO conversations(id,account_id,user_id,contact_id,whatsapp_config_id) VALUES($1,$2,$3,$4,$5),($6,$2,$3,$7,$5)',
       [conv, account, owner, buyer, number, conv2, buyer2]);
     await q('INSERT INTO conversations(id,account_id,user_id,contact_id) VALUES($1,$2,$3,$4)', [otherConv, other, owner, otherBuyer]);
+    await q('INSERT INTO conversations(id,account_id,user_id,contact_id,whatsapp_config_id) VALUES($1,$2,$3,$4,$5),($6,$2,$3,$7,$5),($8,$2,$3,$9,$5)',
+      [conv3, account, owner, buyer3, number, conv4, buyer4, conv5, buyer5]);
     await q("INSERT INTO ai_agents(id,account_id,name,role,instructions,channels,order_max_minor,sales_followup_text) VALUES($1,$2,'Shop','sales','Sell.',ARRAY['whatsapp'],1000000,'Still want it?')",
       [agentId, account]);
     await withTenant({ accountId: account, userId: owner, role: 'owner' }, (tx) => savePaymentProvider(tx, account, { keyId: 'rzp_test_AbCdEf123456', keySecret: 'test-only-secret' }));
@@ -153,7 +173,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI order taking on PostgreS
     expect(h.create.mock.calls[0][0]).toMatchObject({ amountMinor: 129900, referenceId: aiPaymentReference(account, 'wamid.p1') });
     expect((await db.query("SELECT count(*)::int AS n FROM jobs WHERE type='ai.sales_followup' AND dedupe_key=$1", [`ai-fu:${orderId}`])).rows[0].n).toBe(1);
     // A retry of the same turn: the same order and link, Razorpay not called again.
-    expect(await plan('wamid.p1')).toEqual(planned);
+    // (without the order id: a link found from an earlier attempt may be with the customer, so it is never closed).
+    const { aiOrderId: _made, ...rest } = planned as Record<string, unknown>;
+    expect(_made).toBe(orderId);
+    expect(await plan('wamid.p1')).toEqual(rest);
     expect(h.create).toHaveBeenCalledTimes(1);
     expect((await db.query('SELECT count(*)::int AS n FROM orders WHERE account_id=$1 AND id=$2', [account, orderId])).rows[0].n).toBe(1);
     // A new message in the same chat while that link is open: no second order, the cart link instead.
@@ -218,5 +241,132 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI order taking on PostgreS
       { conname: 'ai_agents_sales_followup_text_check', convalidated: true },
       { conname: 'orders_source_check', convalidated: true },
     ]);
+  });
+
+  const orderState = async (orderId: string) => (await db.query(
+    'SELECT status, (SELECT array_agg(DISTINCT status) FROM stock_reservations r WHERE r.order_id=o.id) AS holds FROM orders o WHERE id=$1', [orderId])).rows[0];
+  const cancelJobs = async (orderId: string) => (await db.query(`SELECT count(*)::int AS n FROM jobs j JOIN payment_links l ON l.id::text = j.payload->>'linkId'
+    WHERE j.type='payments.cancel_link' AND l.order_id=$1`, [orderId])).rows[0].n as number;
+  const linkOf = async (inbound: string) => (await db.query('SELECT id::text AS id, status, provider_link_id FROM payment_links WHERE reference_id=$1',
+    [aiPaymentReference(account, inbound)])).rows[0] as { id: string; status: string; provider_link_id: string | null } | undefined;
+
+  it('a payment link reply that certainly did not go closes its order at once, so the next request in the chat gets a payment link', async () => {
+    const before = await reserved();
+    const planned = await plan('wamid.c1', conv3);
+    const orderId = aiOrderId(account, 'wamid.c1');
+    expect(planned).toMatchObject({ kind: 'link', aiOrderId: orderId });
+    expect(await reserved()).toBe(before + 1);
+    // What auto-reply.ts does when the slot is lost (and reply-send.ts when the chat changed hands or Meta refused it).
+    await closeAiOrderOfPlan(account, planned);
+    expect(await orderState(orderId)).toEqual({ status: 'expired', holds: ['released'] });
+    expect(await reserved()).toBe(before);
+    expect(await cancelJobs(orderId)).toBe(1);
+    await closeAiOrderOfPlan(account, planned);
+    expect(await cancelJobs(orderId)).toBe(1);
+    // The customer asks again: a new order and a payment link, not link_exists.
+    h.create.mockClear();
+    const again = await plan('wamid.c2', conv3);
+    expect(again).toMatchObject({ kind: 'link', text: expect.stringMatching(/https:\/\/rzp\.io\/l\/t\d+$/), aiOrderId: aiOrderId(account, 'wamid.c2') });
+    expect(h.create).toHaveBeenCalledTimes(1);
+    // A replay of the closed turn offers the cart link, never a second order.
+    expect(await plan('wamid.c1', conv3)).toMatchObject({ kind: 'link', cart: expect.anything() });
+    expect(h.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('the follow-up stands down for a member who took the chat, a cleared text, and a change just before the send; an unclear send is never repeated', async () => {
+    const orderId = aiOrderId(account, 'wamid.c2');
+    const payload = { orderId, inboundMessageId: 'wamid.c2', agentId };
+    await db.query("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,message_id,created_at) VALUES($1,$2,'customer','text','buy','wamid.c2',now() - interval '5 minutes')", [account, conv3]);
+    await db.query("INSERT INTO outbound_intents(account_id,idempotency_key,status) VALUES($1,$2,'accepted')", [account, `${account}:ai-reply:wamid.c2`]);
+    const intent = `${account}:${aiFollowupIntentKey(orderId)}`;
+    for (const [set, reset] of [['bot_paused=true', 'bot_paused=false'], ['ai_autoreply_disabled=true', 'ai_autoreply_disabled=false'],
+      ['assigned_agent_id=$2', 'assigned_agent_id=NULL']] as const) {
+      await db.query(`UPDATE conversations SET ${set} WHERE id=$1`, set.includes('$2') ? [conv3, owner] : [conv3]);
+      expect(await handleSalesFollowupJob(account, payload)).toBe('taken_over');
+      await db.query(`UPDATE conversations SET ${reset} WHERE id=$1`, [conv3]);
+    }
+    await db.query('UPDATE ai_agents SET sales_followup_text=NULL WHERE id=$1', [agentId]);
+    expect(await handleSalesFollowupJob(account, payload)).toBe('no_text');
+    await db.query("UPDATE ai_agents SET sales_followup_text='Still want it?' WHERE id=$1", [agentId]);
+    expect(h.sendText).not.toHaveBeenCalled();
+    // A member takes the chat between the decision and the send: the last check stands the send down.
+    h.sendText.mockImplementationOnce(async (args) => {
+      await db.query('UPDATE conversations SET bot_paused=true WHERE id=$1', [conv3]);
+      await (args.beforeSend as () => Promise<void>)();
+      return { whatsapp_message_id: 'never' };
+    });
+    expect(await handleSalesFollowupJob(account, payload)).toBe('taken_over');
+    expect((await db.query('SELECT status FROM outbound_intents WHERE idempotency_key=$1', [intent])).rows[0].status).toBe('failed');
+    await db.query('UPDATE conversations SET bot_paused=false WHERE id=$1', [conv3]);
+    // Refused before the provider: finished, not a failed job.
+    await db.query('DELETE FROM outbound_intents WHERE idempotency_key=$1', [intent]);
+    h.sendText.mockRejectedValueOnce(new NotDispatchedError('no number'));
+    expect(await handleSalesFollowupJob(account, payload)).toBe('provider_rejected');
+    // An unclear send: kept for review, and the job's next run sends nothing.
+    await db.query('DELETE FROM outbound_intents WHERE idempotency_key=$1', [intent]);
+    h.sendText.mockClear();
+    h.sendText.mockRejectedValueOnce(new Error('socket hang up'));
+    expect(await handleSalesFollowupJob(account, payload)).toBe('outcome_unknown');
+    expect((await db.query('SELECT status FROM outbound_intents WHERE idempotency_key=$1', [intent])).rows[0].status).toBe('unknown');
+    expect(await handleSalesFollowupJob(account, payload)).toBe('outcome_unknown');
+    expect(h.sendText).toHaveBeenCalledTimes(1);
+  });
+
+  it('a paid Razorpay link settles the AI order and commits its stock', async () => {
+    const orderId = aiOrderId(account, 'wamid.c2');
+    const link = (await linkOf('wamid.c2'))!;
+    const remote = h.links.get(link.provider_link_id!)!;
+    const paymentId = `pay_A${h.next()}x${Date.now() % 100000}`;
+    h.payments.set(paymentId, { id: paymentId, amountMinor: remote.amountMinor, currency: 'INR', status: 'captured', captured: true, method: 'upi',
+      amountRefundedMinor: 0, createdAt: Math.floor(Date.now() / 1000) });
+    remote.payments.push({ paymentId, amountMinor: remote.amountMinor, status: 'captured' });
+    remote.status = 'paid';
+    remote.amountPaidMinor = remote.amountMinor;
+    await verifyAndSettle(account, link.id);
+    expect(await orderState(orderId)).toEqual({ status: 'paid', holds: ['committed'] });
+    expect((await linkOf('wamid.c2'))!.status).toBe('paid');
+  });
+
+  it('an AI order awaiting payment without a link still blocks a second one; the hold expiry releases it and cancels its link', async () => {
+    const before = await reserved();
+    // The link create threw before its row existed: only the order shows the chat already has one.
+    expect(await order('wamid.d1', { conversationId: conv4, qty: 1 })).toMatchObject({ created: true });
+    expect(await plan('wamid.d2', conv4)).toMatchObject({ kind: 'link', cart: expect.anything() });
+    expect(await ordersFor('wamid.d2')).toBe(0);
+    await db.query("UPDATE orders SET reservation_expires_at=now() - interval '1 minute' WHERE id=$1", [aiOrderId(account, 'wamid.d1')]);
+    await expireReservation(account, { orderId: aiOrderId(account, 'wamid.d1'), attempt: 1 });
+    expect(await orderState(aiOrderId(account, 'wamid.d1'))).toEqual({ status: 'expired', holds: ['released'] });
+    expect(await reserved()).toBe(before);
+    // Now the chat may take an order with a link; its expiry releases the stock and queues the link's cancel once.
+    const planned = await plan('wamid.d3', conv4);
+    const orderId = aiOrderId(account, 'wamid.d3');
+    expect(planned).toMatchObject({ kind: 'link', aiOrderId: orderId });
+    await db.query("UPDATE orders SET reservation_expires_at=now() - interval '1 minute' WHERE id=$1", [orderId]);
+    await expireReservation(account, { orderId, attempt: 1 });
+    expect(await orderState(orderId)).toEqual({ status: 'expired', holds: ['released'] });
+    expect(await reserved()).toBe(before);
+    expect(await cancelJobs(orderId)).toBe(1);
+  });
+
+  it('an unknown Razorpay create hands the chat over, keeps the hold, and a replay adopts the link Razorpay holds instead of creating again', async () => {
+    const before = await reserved();
+    h.create.mockClear();
+    h.fetchByReference.mockClear();
+    h.create.mockResolvedValueOnce({ outcome: 'unknown' });
+    expect(await plan('wamid.u1', conv5)).toMatchObject({ kind: 'handoff', reason: 'payment_unclear' });
+    expect((await linkOf('wamid.u1'))!.status).toBe('unknown');
+    expect(await orderState(aiOrderId(account, 'wamid.u1'))).toEqual({ status: 'awaiting_payment', holds: ['held'] });
+    expect(await reserved()).toBe(before + 1);
+    expect((await db.query("SELECT count(*)::int AS n FROM jobs WHERE type='ai.sales_followup' AND dedupe_key=$1", [`ai-fu:${aiOrderId(account, 'wamid.u1')}`])).rows[0].n).toBe(0);
+    // Still unclear while Razorpay cannot be asked: the hand-over again, no create.
+    h.fetchByReference.mockRejectedValueOnce(new Error('timeout'));
+    expect(await plan('wamid.u1', conv5)).toMatchObject({ kind: 'handoff' });
+    // Razorpay did make it: the replay looks it up by reference and adopts it, no second create, nothing to close.
+    h.fetchByReference.mockResolvedValueOnce({ id: `plink_U${h.next()}`, shortUrl: 'https://rzp.io/l/u1', status: 'created', amountMinor: 129900,
+      amountPaidMinor: 0, currency: 'INR', referenceId: aiPaymentReference(account, 'wamid.u1'), expireBy: null, payments: [] });
+    const adopted = await plan('wamid.u1', conv5);
+    expect(adopted).toMatchObject({ kind: 'link', text: 'Your order is ready\nhttps://rzp.io/l/u1' });
+    expect(adopted).not.toHaveProperty('aiOrderId');
+    expect(h.create).toHaveBeenCalledTimes(1);
   });
 });

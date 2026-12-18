@@ -191,7 +191,8 @@ const UNCLEAR_LINK_ERRORS: ReadonlySet<string> = new Set(['busy', 'provider_unre
  *    Unclear (outcome unknown, a create in flight, Razorpay unreachable): the handoff plan; the order keeps its hold, the
  *    reconcile sweep and the expiry job settle it, and staff can send the link from the order. Refused for certain: the
  *    order is closed at once (failCheckoutLink: stock released, owners told), then the cart link. A replay that finds the
- *    order paid, expired or cancelled: null, the plain text goes.
+ *    order expired or cancelled: the cart link; paid: null, the plain text goes. A created link's order is closed again
+ *    when its reply certainly does not go (closeAiOrderOfPlan, called by auto-reply.ts and reply-send.ts).
  * Never throws; logs reason codes only (never amounts, text, links or keys).
  */
 async function planPaymentLink(ctx: TenantContext, args: CartLinkArgs & { orderTaking: NonNullable<RichContext['orderTaking']> }, db?: PrismaClient): Promise<RichPlan | null> {
@@ -237,7 +238,9 @@ async function planPaymentLink(ctx: TenantContext, args: CartLinkArgs & { orderT
     logAiEvent({ feature: 'auto_reply', reason: refused ? `commerce_order_${error.code}` : 'commerce_order_failed', accountId, ...(refused ? {} : { error }) })
     return cartLink()
   }
-  // A replay after the order was paid, expired or cancelled: nothing more to offer, the plain text goes.
+  // A replay after the order was expired or cancelled (also by a reply that did not go): the cart link, so a text that
+  // promises a link still carries one. Paid: nothing more to offer, the plain text goes.
+  if (order.status === 'expired' || order.status === 'cancelled') return cartLink()
   if (order.status !== 'awaiting_payment' || order.due <= 0) return null
 
   const { failCheckoutLink } = await import('@/lib/commerce/checkout')
@@ -274,14 +277,18 @@ async function planPaymentLink(ctx: TenantContext, args: CartLinkArgs & { orderT
   }
   if (status !== 'created' && status !== 'partially_paid') return null
   const url = link.link.short_url
+  // Made by this call: no earlier attempt can have sent it, so a reply that certainly does not go may close the order.
+  const fresh = link.outcome === 'created'
   if (!url) {
     logAiEvent({ feature: 'auto_reply', reason: 'commerce_payment_link_unclear', accountId })
     return HANDOFF_PLAN
   }
   const withLink = guarded(`${text}\n${url}`, allow, [url], healthWorkspace)
   if (withLink === null) {
-    // The order and its link stay until the hold ends (the expiry job cancels the link); no follow-up is queued.
+    // The link certainly never goes: an order whose link this call made is closed at once (stock back, link cancelled).
+    // A link found from an earlier attempt may already be with the customer: it stays. No follow-up is queued.
     logAiEvent({ feature: 'auto_reply', reason: 'commerce_guard_blocked', accountId })
+    if (fresh) await closeAiOrder(accountId, order.orderId)
     return cartLink()
   }
   if (orderTaking.followupText) {
@@ -294,7 +301,28 @@ async function planPaymentLink(ctx: TenantContext, args: CartLinkArgs & { orderT
       logAiEvent({ feature: 'auto_reply', reason: 'commerce_followup_queue_failed', accountId, error })
     }
   }
-  return linkPlan(withLink, fallbackText, withLink.replace(url, PAYMENT_LINK_SHOWN))
+  const planned = linkPlan(withLink, fallbackText, withLink.replace(url, PAYMENT_LINK_SHOWN))
+  return fresh ? { ...planned, aiOrderId: order.orderId } : planned
+}
+
+/**
+ * v1.5-g: closes the order a payment link plan took when its reply certainly did not go (the slot was lost, the chat
+ * changed hands, a check or Meta refused it): stock released, the order expired, its link cancelled (failCheckoutLink,
+ * idempotent, skips a paid order), so the next request in the chat can take a new order. Never on an uncertain send.
+ * Never throws; the hold still ends with its expiry job if this fails.
+ */
+export async function closeAiOrder(accountId: string, orderId: string): Promise<void> {
+  try {
+    const { failCheckoutLink } = await import('@/lib/commerce/checkout')
+    await failCheckoutLink(accountId, { orderId, attempt: 1 }, 'reply_not_sent')
+  } catch (error) {
+    logAiEvent({ feature: 'auto_reply', reason: 'commerce_order_close_failed', accountId, error })
+  }
+}
+
+/** closeAiOrder for a plan, when it is a payment link plan. */
+export async function closeAiOrderOfPlan(accountId: string, plan: RichPlan | null | undefined): Promise<void> {
+  if (plan?.kind === 'link' && plan.aiOrderId) await closeAiOrder(accountId, plan.aiOrderId)
 }
 
 /**
