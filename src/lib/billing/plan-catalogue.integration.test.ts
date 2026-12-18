@@ -191,8 +191,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('pricing-page plan catalogue
     const [scale] = await q<{ name: string; sort: number; features: Record<string, unknown>; limits: Record<string, unknown> }>(
       "SELECT p.name, p.sort, v.features, v.limits FROM plans p JOIN plan_versions v ON v.plan_id=p.id AND v.version=1 WHERE p.id='scale'");
     expect(scale).toMatchObject({ name: 'Scale', sort: 3, limits: { seats: 20, active_flows: 100, ai_agents: 10, segments: null, storage_bytes: 53687091200 } });
-    // Version 1 has every feature that existed then (the keys before the feature locks of 20261229000000).
-    expect(scale.features).toEqual(Object.fromEntries(FEATURES.slice(0, FEATURES.indexOf('broadcasts')).map((f) => [f, true])));
+    // Version 1 has every feature that existed then (the keys before the feature locks of 20261229000000), plus link_page_plus,
+    // which 20270303100020_link_page_plus_all_plans added to every earlier version (owner decision, v2.4-e1).
+    expect(scale.features).toEqual({ ...Object.fromEntries(FEATURES.slice(0, FEATURES.indexOf('broadcasts')).map((f) => [f, true])), link_page_plus: true });
     expect((await q<{ sort: number }>("SELECT sort FROM plans WHERE id='enterprise'"))[0].sort).toBeGreaterThan(3);
   });
 

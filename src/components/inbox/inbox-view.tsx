@@ -46,6 +46,7 @@ import { ConversationList, type RowAction } from '@/components/inbox/conversatio
 import { NewMessageDialog } from '@/components/inbox/new-message-dialog';
 import { composeStore, composeTarget } from '@/components/inbox/open-by-phone';
 import { useAuth } from '@/hooks/use-auth';
+import { isHiddenMessage } from '@/lib/inbox/hidden-message';
 import { MessageThread } from '@/components/inbox/message-thread';
 import { ContactSidebar } from '@/components/inbox/contact-sidebar';
 import { conversationChannel } from '@/components/inbox/channel-badge';
@@ -508,13 +509,19 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
       }
 
       if (event.eventType === 'UPDATE') {
+        // v2.4-j: a message hidden from the team leaves an agent's or viewer's thread; owners and admins keep
+        // their copy (the event no longer carries its content, so the merge keeps what they already have).
+        if (isHiddenMessage(newMsg) && accountRole !== 'owner' && accountRole !== 'admin') {
+          setMessages((prev) => prev.filter((m) => m.id !== newMsg.id));
+          return;
+        }
         // Update message status
         setMessages((prev) =>
           prev.map((m) => (m.id === newMsg.id ? { ...m, ...newMsg } : m))
         );
       }
     },
-    [activeConversation, hydrateConversation]
+    [activeConversation, hydrateConversation, accountRole]
   );
 
   // Handle realtime conversation events

@@ -42,7 +42,7 @@ describe('service worker', () => {
     ['an API call made by a page', '/contacts', { mode: 'cors', destination: '' }],
     ['a frame', '/contacts', { destination: 'iframe' }],
     ['another site', 'https://other.example.test/contacts', {}],
-    ...['/api/x', '/api', '/widget/frame/k', '/_next/x', '/s/shop', '/book/x', '/shop/x', '/r/x', '/w/x', '/join/x', '/my-booking/x', '/unsubscribe/x', '/c/x']
+    ...['/api/x', '/api', '/widget/frame/k', '/_next/x', '/s/shop', '/book/x', '/shop/x', '/r/x', '/w/x', '/join/x', '/my-booking/x', '/unsubscribe/x', '/c/x', '/f/x']
       .map((path) => [path, path, {}] as const),
   ] as [string, string, Record<string, unknown>][])('never answers %s', (_name, path, over) => {
     const worker = load(PWA);

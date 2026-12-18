@@ -491,18 +491,18 @@ export async function sendMessageToConversation(
   // Anything but a template needs the 24-hour customer service window (the
   // catalogue, form and payment-link sends apply the same rule). Refused here
   // with a clear 409, before the bot is paused or Meta is called.
+  // The newest customer message comes from conversations.last_customer_message_at, a subquery over every
+  // message: a message hidden from the team (v2.4-j) still opened the window, so an agent's
+  // reply is not refused because the agent no longer sees the customer's latest message.
   if (messageType !== 'template') {
-    const { data: lastInbound, error: windowError } = await db
-      .from('messages')
-      .select('created_at')
+    const { data: windowRow, error: windowError } = await db
+      .from('conversations')
+      .select('last_customer_message_at')
       .eq('account_id', accountId)
-      .eq('conversation_id', conversationId)
-      .eq('sender_type', 'customer')
-      .order('created_at', { ascending: false })
-      .limit(1)
+      .eq('id', conversationId)
       .maybeSingle();
     if (windowError) throw new SendMessageError('internal', 'Could not check the customer service window', 503);
-    const lastAt = (lastInbound as { created_at?: string | null } | null)?.created_at ?? null;
+    const lastAt = (windowRow as { last_customer_message_at?: string | null } | null)?.last_customer_message_at ?? null;
     if (!getSessionWindow(lastAt ? new Date(lastAt).toISOString() : null, Date.now()).active) {
       throw new SendMessageError(
         'window_closed',

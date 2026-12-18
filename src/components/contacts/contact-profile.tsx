@@ -35,6 +35,7 @@ import { ConversationNumberBadge } from '@/components/settings/numbers/conversat
 import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { authFetch } from '@/lib/auth/client';
 import { DELETED_PREVIEW } from '@/lib/inbox/deleted-message';
+import { HIDDEN_PREVIEW } from '@/lib/inbox/hidden-message';
 import { createClient } from '@/lib/data/client';
 import { addContactTag, deleteContactTag } from '@/lib/contacts/tag-api';
 import { formatCurrency } from '@/lib/currency';
@@ -792,7 +793,7 @@ export function ContactProfile({ contactId, shopStats }: { contactId: string; sh
                       className="flex items-center gap-2.5 rounded-lg p-2 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
                       <span aria-hidden className={cn('size-2 shrink-0 rounded-full', c.channel === 'instagram' ? 'bg-pink-500' : c.channel === 'webchat' ? 'bg-sky-500' : 'bg-emerald-500')} />
                       <span className="min-w-0 flex-1">
-                        <strong className="block truncate text-[13px] font-semibold text-foreground">{c.last_message_text === DELETED_PREVIEW ? tl('deletedMessage') : c.last_message_text || (c.channel === 'instagram' ? 'Instagram' : 'WhatsApp')}</strong>
+                        <strong className="block truncate text-[13px] font-semibold text-foreground">{c.last_message_text === DELETED_PREVIEW ? tl('deletedMessage') : c.last_message_text === HIDDEN_PREVIEW ? tl('hiddenMessage') : c.last_message_text || (c.channel === 'instagram' ? 'Instagram' : 'WhatsApp')}</strong>
                         <small className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
                           <span className="shrink-0">
                             {[c.channel === 'instagram' ? 'Instagram' : 'WhatsApp', c.last_message_at ? formatLastSeen(c.last_message_at, locale, timeZone, t) : null].filter(Boolean).join(' · ')}

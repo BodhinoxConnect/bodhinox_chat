@@ -1294,6 +1294,22 @@
         "default": null,
         "reference": null,
         "definition": "send_route text"
+      },
+      {
+        "name": "hidden_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "hidden_at timestamptz"
+      },
+      {
+        "name": "hidden_by",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "hidden_by uuid"
       }
     ],
     "whatsapp_config": [

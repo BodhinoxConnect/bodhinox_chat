@@ -117,6 +117,9 @@ import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { ChatTasksChip } from '@/components/tasks/chat-tasks-chip';
 import { TaskDialog } from '@/components/tasks/task-dialog';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { HiddenMessageRow } from './hidden-message-row';
+import { isHiddenMessage } from '@/lib/inbox/hidden-message';
 import { addDays } from '@/lib/analytics/range';
 import { formatDate } from '@/lib/format/date';
 import { dayInZone } from '@/lib/time/workspace-time';
@@ -411,7 +414,13 @@ export function MessageThread({
   const [blockOpen, setBlockOpen] = useState(false);
   const spam = useThreadSpam(conversation, features, onConversationPatch);
   // v1.3-i: tasks on leads, and the message a new task is about.
-  const tasksOn = useWorkspaceChannels().data?.tasks === true;
+  const workspaceChannels = useWorkspaceChannels().data;
+  const tasksOn = workspaceChannels?.tasks === true;
+  // v2.4-j: hide a message from the team (HIDE_MESSAGE_ENABLED); the message Hide asks about, and those shown here.
+  const hideOn = workspaceChannels?.hideMessages === true;
+  const tHidden = useTranslations('Inbox.hiddenMessage');
+  const [hideFor, setHideFor] = useState<Message | null>(null);
+  const [revealed, setRevealed] = useState<ReadonlySet<string>>(() => new Set());
   const tTasks = useTranslations('Tasks');
   const [taskFor, setTaskFor] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState(false);
@@ -1399,6 +1408,23 @@ export function MessageThread({
     [conversation, user?.id, t]
   );
 
+  // v2.4-j: hide (POST) or show to the team again (DELETE, admins). Owners and admins keep the row, collapsed;
+  // for anyone else it is marked hidden here and no longer rendered.
+  const changeHidden = useCallback(
+    async (message: Message, hide: boolean) => {
+      try {
+        const res = await authFetch(`/api/inbox/messages/${encodeURIComponent(message.id)}/hide`, { method: hide ? 'POST' : 'DELETE' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        onUpdateMessage(message.id, hide ? { hidden_at: new Date().toISOString(), hidden_by: user?.id ?? null } : { hidden_at: null, hidden_by: null });
+        if (!hide) setRevealed((prev) => { const next = new Set(prev); next.delete(message.id); return next; });
+        toast.success(tHidden(hide ? 'hidden' : 'shown'));
+      } catch {
+        toast.error(tHidden('failed'));
+      }
+    },
+    [onUpdateMessage, tHidden, user?.id]
+  );
+
   const handleAssignChange = useCallback(
     async (agentId: string | null) => {
       if (!conversation) return;
@@ -2238,6 +2264,26 @@ export function MessageThread({
                         : own?.emoji === emoji ? '' : emoji;
                       void postReaction(msg.id, next);
                     };
+                    // v2.4-j: only owners and admins keep a hidden message, collapsed until they show it.
+                    const hidden = isHiddenMessage(msg);
+                    if (hidden && !isAdmin) return null;
+                    const shown = !hidden || revealed.has(msg.id);
+                    const hiddenRow = hidden ? (
+                      <HiddenMessageRow
+                        hiddenByName={msg.hidden_by === user?.id ? t('you') : (msg.hidden_by && memberNames.get(msg.hidden_by)) || t('senderFormerMember')}
+                        hiddenAt={msg.hidden_at as string}
+                        revealed={shown}
+                        onToggle={() => setRevealed((prev) => {
+                          const next = new Set(prev);
+                          if (next.has(msg.id)) next.delete(msg.id); else next.add(msg.id);
+                          return next;
+                        })}
+                        onUnhide={hideOn ? () => void changeHidden(msg, false) : undefined}
+                      />
+                    ) : null;
+                    if (!shown) return (
+                      <div key={msg.id} {...{ [MESSAGE_ID_ATTRIBUTE]: msg.id }}>{hiddenRow}</div>
+                    );
                     return (
                       <div
                         key={msg.id}
@@ -2259,6 +2305,7 @@ export function MessageThread({
                           <span aria-hidden className="h-px flex-1 bg-amber-300/60 dark:bg-amber-500/30" />
                         </div>
                       )}
+                      {hiddenRow}
                       {showSender && (
                         <p className="studio-sender text-muted-foreground mb-0.5 truncate pe-2 text-end text-[11px] font-medium" data-sender={msg.sender_id ?? msg.sender_type}>
                           {label}
@@ -2273,6 +2320,7 @@ export function MessageThread({
                         }}
                         emojis={isInstagram ? INSTAGRAM_EMOJIS : undefined}
                         onCreateTask={tasksOn && canSendMessages && !msg.id.startsWith('temp-') ? () => setTaskFor(msg.id) : undefined}
+                        onHide={hideOn && canSendMessages && !msg.id.startsWith('temp-') && !hidden ? () => setHideFor(msg) : undefined}
                       >
                         {isInstagram ? (
                           <MessageBubble
@@ -2404,6 +2452,19 @@ export function MessageThread({
         <TaskDialog task={null} link={{ message_id: taskFor }} onClose={() => setTaskFor(null)} onSaved={() => toast.success(tTasks('created'))} />
       )}
       <ReminderDialog conversationId={conversation.id} open={reminderOpen} onOpenChange={setReminderOpen} />
+      <ConfirmDialog
+        open={hideFor !== null}
+        onOpenChange={(open) => { if (!open) setHideFor(null); }}
+        title={tHidden('confirmTitle')}
+        body={tHidden('confirmBody')}
+        confirmLabel={tHidden('confirm')}
+        destructive
+        onConfirm={async () => {
+          const target = hideFor;
+          setHideFor(null);
+          if (target) await changeHidden(target, true);
+        }}
+      />
       <Dialog open={blockOpen} onOpenChange={setBlockOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>

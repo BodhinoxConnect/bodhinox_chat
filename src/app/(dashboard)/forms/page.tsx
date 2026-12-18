@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { ClipboardList, Copy, Loader2, Pencil, Plus, Search, Trash2 } from "lucide-react";
 
 import { useCan } from "@/hooks/use-can";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { GatedButton } from "@/components/ui/gated-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -30,6 +31,7 @@ import {
 } from "@/components/forms/form-api";
 import { singleFlight } from "@/components/forms/form-editing";
 import { FORM_CATEGORIES, type FormCategory } from "@/lib/whatsapp/forms/types";
+import { webFormsUiEnabled } from "@/lib/web-forms/config";
 
 /**
  * WhatsApp Forms list. Every member can browse forms and their responses;
@@ -165,10 +167,18 @@ export default function FormsPage() {
         title={tSection("forms")}
         description={tc("blurbs.forms")}
         actions={
-          <GatedButton canAct={canManage} gateReason={tGate("reasons.manageForms")} onClick={openCreate} className="h-9 px-4">
-            <Plus className="h-4 w-4" />
-            {t("newForm")}
-          </GatedButton>
+          <>
+            {/* v2.4-f: web forms entry (NEXT_PUBLIC_WEB_FORMS_ENABLED, off by default). */}
+            {webFormsUiEnabled() && (
+              <Link href="/forms/web" className={buttonVariants({ variant: "outline", className: "h-9 px-4" })}>
+                {t("webForms")}
+              </Link>
+            )}
+            <GatedButton canAct={canManage} gateReason={tGate("reasons.manageForms")} onClick={openCreate} className="h-9 px-4">
+              <Plus className="h-4 w-4" />
+              {t("newForm")}
+            </GatedButton>
+          </>
         }
       />
 

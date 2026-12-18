@@ -62,6 +62,7 @@ import {
   type InboxFeatures,
 } from '@/components/inbox/inbox-list-api';
 import { DELETED_PREVIEW } from '@/lib/inbox/deleted-message';
+import { HIDDEN_PREVIEW } from '@/lib/inbox/hidden-message';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { toast } from 'sonner';
@@ -2502,7 +2503,9 @@ export function ConversationItem({
                 )
               : conversation.last_message_text === DELETED_PREVIEW
                 ? t('deletedMessage')
-                : conversation.last_message_text || t('noMessagesYet')}
+                : conversation.last_message_text === HIDDEN_PREVIEW
+                  ? t('hiddenMessage')
+                  : conversation.last_message_text || t('noMessagesYet')}
           </p>
         </div>
         {reminderAt && (
