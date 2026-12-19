@@ -174,7 +174,7 @@ describe.skipIf(!ownerUrl || !workerUrl)('DM wordings (PostgreSQL)', { timeout: 
     const intent = (await q("SELECT id, substr(idempotency_key, 38) AS k FROM outbound_intents WHERE idempotency_key LIKE $1", [`%:flow:${run}:say_hi:%`]))[0];
     // A newer reviewed send of another step whose key differs only where "_" stands: an unescaped LIKE would take its wording.
     await q("INSERT INTO outbound_intents(account_id,idempotency_key,status,variant_index,created_at) VALUES($1,$2,'accepted',0,now() + interval '1 minute')",
-      [A, `${A}:${(intent.k as string).replace('say_hi', 'sayXhi')}#reviewed:${randomUUID()}`]);
+      [A, `${A}:${(intent.k as string).replaceAll('say_hi', 'sayXhi')}#reviewed:${randomUUID()}`]);
     await resolveNeedsReview({ accountId: A, role: 'owner', userId: userA }, intent.id, 'send_again');
     await died(run, 'say_hi');
     expect(await fire(run, A, 'say_hi')).toBe('fired');
