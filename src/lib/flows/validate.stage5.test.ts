@@ -40,6 +40,15 @@ describe('Record consent on WhatsApp (v1.1-i)', () => {
   });
 });
 
+describe('Add to Mailchimp list (v2.4-g)', () => {
+  const step = (action: Record<string, unknown>) => via(n('act', 'actions', { actions: [action], next_node_key: 'end' }));
+  it('takes no settings: a plain one is valid on both channels, one with extra keys is refused', () => {
+    expect(errors(validateFlowForActivation(wa, step({ type: 'add_to_email_list' })))).toEqual([]);
+    expect(errors(validateFlowForActivation(ig, step({ type: 'add_to_email_list' })))).toEqual([]);
+    expect(errors(validateFlowForActivation(wa, step({ type: 'add_to_email_list', list_id: 'abc' })))).not.toEqual([]);
+  });
+});
+
 describe('multiple triggers', () => {
   const nodes = via(n('msg', 'send_message', { text: 'Hi', next_node_key: 'end' }));
 

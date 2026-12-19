@@ -5169,7 +5169,8 @@
           "set_conversation_status": "대화를 열림 또는 해결됨으로 표시",
           "notify_team": "팀에 알림",
           "create_deal": "리드 생성",
-          "move_deal_stage": "리드 단계 이동"
+          "move_deal_stage": "리드 단계 이동",
+          "add_to_email_list": "Mailchimp 목록에 추가"
         },
         "increment": "숫자에 더하기",
         "set": "다음으로 설정",
@@ -5196,7 +5197,8 @@
         "dealNeedsStage": "파이프라인과 단계를 선택하세요",
         "dealNeedsTitle": "리드 제목을 입력하세요 (최대 200자)",
         "recordConsent": "수신 동의 기록",
-        "recordConsentHelp": "WhatsApp에서는 고객이 버튼을 누른 직후에만 수신 동의가 기록됩니다. 이 단계를 해당 버튼 바로 뒤에 두세요."
+        "recordConsentHelp": "WhatsApp에서는 고객이 버튼을 누른 직후에만 수신 동의가 기록됩니다. 이 단계를 해당 버튼 바로 뒤에 두세요.",
+        "addToEmailListHelp": "고객이 이메일 수신에 동의하는 버튼 뒤에 두세요. Mailchimp가 먼저 확인 이메일을 보냅니다."
       },
       "randomizer": {
         "title": "트래픽 나누기",
@@ -27014,6 +27016,72 @@
         "draft_gone": "저장된 답변이 만료되었습니다. 다시 시작하세요.",
         "finished": "이 양식은 이미 제출되었습니다."
       }
+    },
+    "emailTool": {
+      "title": "Mailchimp로 보내기",
+      "help": "Mailchimp가 먼저 확인 이메일을 보냅니다. 동의 항목에 체크하지 않으면 아무것도 보내지 않습니다.",
+      "emailField": "이메일 항목",
+      "consentField": "동의 항목",
+      "none": "보내지 않음"
+    }
+  },
+  "EmailTools": {
+    "card": {
+      "connected": "연결됨",
+      "attention": "확인 필요",
+      "description": "웹 양식과 플로우 단계의 새 리드는 하나의 Mailchimp 대상으로 갑니다. 각 사람은 구독 전에 이메일로 확인합니다.",
+      "connectedAs": "{account}에 연결됨",
+      "keyInvalid": "Mailchimp가 키를 거부했습니다. 새 키를 붙여 넣으세요.",
+      "listMissing": "선택한 대상이 없어졌습니다. 다른 대상을 고르세요.",
+      "where": "Mailchimp에서 프로필 > Extras > API keys를 열고 키를 만드세요. 키는 암호화되어 저장되며 다시 표시되지 않습니다.",
+      "apiKey": "API 키",
+      "connect": "연결",
+      "replace": "새 키 저장",
+      "connectedToast": "Mailchimp가 연결되었습니다",
+      "disconnect": "연결 해제",
+      "disconnectTitle": "Mailchimp 연결을 해제할까요?",
+      "disconnectText": "키와 전송 기록이 삭제됩니다. 이미 보낸 사람은 Mailchimp에 남습니다.",
+      "disconnectedToast": "Mailchimp 연결이 해제되었습니다",
+      "list": "대상",
+      "listHint": "새 리드가 추가되는 곳입니다.",
+      "loading": "불러오는 중…",
+      "choose": "대상 선택",
+      "recent": "최근 전송",
+      "noPushes": "아직 보낸 것이 없습니다.",
+      "when": "시간",
+      "source": "출처",
+      "status": "결과",
+      "sources": {
+        "web_form": "웹 양식",
+        "flow": "플로우 단계"
+      },
+      "statuses": {
+        "working": "보내는 중",
+        "done": "보냄",
+        "skipped": "보내지 않음",
+        "failed": "실패"
+      }
+    },
+    "errors": {
+      "invalid_request": "요청을 읽을 수 없습니다.",
+      "invalid_key": "사용할 수 있는 Mailchimp API 키가 아닙니다.",
+      "unreachable": "Mailchimp가 응답하지 않았습니다. 잠시 후 다시 시도하세요.",
+      "not_connected": "Mailchimp가 연결되어 있지 않습니다.",
+      "list_unknown": "이 Mailchimp 계정에 없는 대상입니다.",
+      "unexpected_answer": "Mailchimp가 예상하지 못한 응답을 보냈습니다.",
+      "generic": "문제가 발생했습니다. 다시 시도하세요."
+    },
+    "reasons": {
+      "no_consent": "이메일 수신 동의 없음",
+      "no_email": "이메일 주소 없음",
+      "form_changed": "양식이 바뀜",
+      "refused_by_tool": "Mailchimp가 이 주소를 거부함",
+      "key_invalid": "API 키가 더 이상 작동하지 않음",
+      "list_missing": "대상이 없어짐",
+      "unreachable": "Mailchimp가 응답하지 않음",
+      "unexpected_answer": "Mailchimp의 예상치 못한 응답",
+      "not_connected": "연결되지 않음",
+      "email_tools_off": "꺼져 있음"
     }
   }
 }

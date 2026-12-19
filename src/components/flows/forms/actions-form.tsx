@@ -29,6 +29,7 @@ import {
   type FlowActionType,
 } from "@/lib/flows/types";
 import { useConsentV2 } from "@/hooks/use-consent-v2";
+import { emailToolsUiEnabled } from "@/lib/integrations/email-tools/config";
 import { useFlowEditor } from "../flow-editor-state";
 import type { BuilderNode } from "../shared";
 import { NextNodeRow, TextRow } from "./fields";
@@ -73,6 +74,8 @@ export function defaultAction(type: FlowActionType, whatsapp = false): FlowActio
       return { type, pipeline_id: "", stage_id: "", title: "" };
     case "move_deal_stage":
       return { type, pipeline_id: "", stage_id: "" };
+    case "add_to_email_list":
+      return { type };
   }
 }
 
@@ -85,12 +88,17 @@ export function moveItem<T>(list: readonly T[], i: number, dir: -1 | 1): T[] {
   return next;
 }
 
-/** The actions an author may add on this channel, grouped for the picker. `recordConsent`: a WhatsApp flow with the v1.1-i switch on. */
-export function actionPickerGroups(instagram: boolean, recordConsent = false): Array<{ group: FlowActionGroup; types: FlowActionType[] }> {
+/**
+ * The actions an author may add on this channel, grouped for the picker. `recordConsent`: a WhatsApp flow with the v1.1-i switch on.
+ * `emailTools`: v2.4-g's "Add to Mailchimp list" (NEXT_PUBLIC_EMAIL_TOOLS_ENABLED), not in Instagram-only flows (an Instagram quick reply
+ * is not linked to the message it answers, so the step's tap proof never passes there); one already in the flow is shown either way.
+ */
+export function actionPickerGroups(instagram: boolean, recordConsent = false, emailTools = emailToolsUiEnabled()): Array<{ group: FlowActionGroup; types: FlowActionType[] }> {
   return ACTION_GROUP_ORDER.map((group) => ({
     group,
     types: FLOW_ACTION_TYPES.filter((type) => FLOW_ACTION_GROUPS[type] === group
-      && (instagram || !INSTAGRAM_ONLY_ACTIONS.has(type)) && (type !== "set_channel_consent" || instagram || recordConsent)),
+      && (instagram || !INSTAGRAM_ONLY_ACTIONS.has(type)) && (type !== "set_channel_consent" || instagram || recordConsent)
+      && (type !== "add_to_email_list" || (emailTools && !instagram))),
   })).filter((g) => g.types.length > 0);
 }
 
@@ -284,6 +292,8 @@ function ActionFields({ id, action, onChange, allNodes, currentKey }: {
       );
     case "resume_automations":
       return null;
+    case "add_to_email_list":
+      return <p className={help}>{t("addToEmailListHelp")}</p>;
     case "log_conversion":
       return picker(action.event_type_id, eventTypes, (event_type_id) => onChange({ ...action, event_type_id }), t("types.log_conversion"));
     case "set_conversation_status":

@@ -6187,6 +6187,10 @@ model web_forms {
   created_by String? @db.Uuid
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
+  /// v2.4-g: the 'email' field whose answer is sent to Mailchimp.
+  email_tool_email_field String?
+  /// v2.4-g: the 'opt_in' field that must be true before anything is sent.
+  email_tool_consent_field String?
   @@unique([account_id, id])
   @@index([account_id, created_at], map: "web_forms_account_created_idx")
 }
@@ -6317,4 +6321,50 @@ model flow_wording_cursors {
   next_index Int @default(0) @db.SmallInt
   updated_at DateTime @default(now()) @db.Timestamptz(6)
   @@id([account_id, flow_id, node_key])
+}
+
+/// v2.4-g (20270305300000_email_tools): one connected Mailchimp account per workspace. credentials_enc (the encrypted API key) and dc are
+/// readable by the worker role only; the app role writes nothing. Checks, forced RLS and grants are owned by the SQL.
+model email_tool_connections {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  /// mailchimp
+  provider String
+  /// active | key_invalid
+  status String @default("active")
+  credentials_enc String
+  dc String
+  external_account_id String
+  external_label String
+  list_id String?
+  list_name String?
+  list_has_fname Boolean @default(false)
+  last_error_code String?
+  last_pushed_at DateTime? @db.Timestamptz(6)
+  connected_by String? @db.Uuid
+  connected_at DateTime @db.Timestamptz(6) @default(now())
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, provider])
+  @@unique([account_id, id])
+}
+
+/// v2.4-g: one lead sent (or not) to Mailchimp: ids and codes only. 90 days, except rows still working.
+model email_tool_pushes {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  connection_id String @db.Uuid
+  /// web_form | flow
+  source String
+  subject_id String @db.Uuid
+  dedupe_key String
+  /// working | done | skipped | failed
+  status String @default("working")
+  code String?
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  settled_at DateTime? @db.Timestamptz(6)
+  @@unique([account_id, id])
+  @@unique([connection_id, dedupe_key])
+  @@index([account_id, connection_id, created_at(sort: Desc)], map: "email_tool_pushes_connection_idx")
 }

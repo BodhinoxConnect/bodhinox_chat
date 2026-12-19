@@ -5169,7 +5169,8 @@
           "set_conversation_status": "Marcar conversación abierta o resuelta",
           "notify_team": "Avisar al equipo",
           "create_deal": "Crear lead",
-          "move_deal_stage": "Mover etapa del lead"
+          "move_deal_stage": "Mover etapa del lead",
+          "add_to_email_list": "Añadir a la lista de Mailchimp"
         },
         "increment": "Sumar al número",
         "set": "Definir como",
@@ -5196,7 +5197,8 @@
         "dealNeedsStage": "Elige un embudo y una etapa",
         "dealNeedsTitle": "Ponle un título al lead (máximo 200 caracteres)",
         "recordConsent": "Registrar consentimiento",
-        "recordConsentHelp": "En WhatsApp, el consentimiento solo se registra justo después de que el cliente toque un botón. Coloca este paso directamente después de ese botón."
+        "recordConsentHelp": "En WhatsApp, el consentimiento solo se registra justo después de que el cliente toque un botón. Coloca este paso directamente después de ese botón.",
+        "addToEmailListHelp": "Ponlo después de un botón con el que el cliente acepta recibir emails. Mailchimp le envía primero un email para confirmar."
       },
       "randomizer": {
         "title": "Repartir el tráfico",
@@ -27014,6 +27016,72 @@
         "draft_gone": "Tus respuestas guardadas caducaron. Empieza de nuevo.",
         "finished": "Este formulario ya se envió."
       }
+    },
+    "emailTool": {
+      "title": "Enviar a Mailchimp",
+      "help": "Las personas reciben primero un email de confirmación de Mailchimp. No se envía nada si no marcan el campo de consentimiento.",
+      "emailField": "Campo de email",
+      "consentField": "Campo de consentimiento",
+      "none": "No enviar"
+    }
+  },
+  "EmailTools": {
+    "card": {
+      "connected": "Conectado",
+      "attention": "Requiere atención",
+      "description": "Los nuevos contactos de formularios web y pasos de flujo van a una audiencia de Mailchimp. Cada persona confirma por email antes de suscribirse.",
+      "connectedAs": "Conectado a {account}",
+      "keyInvalid": "Mailchimp rechazó la clave. Pega una nueva.",
+      "listMissing": "La audiencia elegida ya no existe. Elige otra.",
+      "where": "En Mailchimp, abre Perfil > Extras > Claves API y crea una clave. Se guarda cifrada y no se vuelve a mostrar.",
+      "apiKey": "Clave API",
+      "connect": "Conectar",
+      "replace": "Guardar clave nueva",
+      "connectedToast": "Mailchimp conectado",
+      "disconnect": "Desconectar",
+      "disconnectTitle": "¿Desconectar Mailchimp?",
+      "disconnectText": "Se borran la clave y el historial de envíos. Las personas ya enviadas siguen en Mailchimp.",
+      "disconnectedToast": "Mailchimp desconectado",
+      "list": "Audiencia",
+      "listHint": "Dónde se añaden los nuevos contactos.",
+      "loading": "Cargando…",
+      "choose": "Elige una audiencia",
+      "recent": "Envíos recientes",
+      "noPushes": "Aún no se ha enviado nada.",
+      "when": "Cuándo",
+      "source": "Origen",
+      "status": "Resultado",
+      "sources": {
+        "web_form": "Formulario web",
+        "flow": "Paso de flujo"
+      },
+      "statuses": {
+        "working": "Enviando",
+        "done": "Enviado",
+        "skipped": "No enviado",
+        "failed": "Falló"
+      }
+    },
+    "errors": {
+      "invalid_request": "No se pudo leer la solicitud.",
+      "invalid_key": "No es una clave API de Mailchimp válida.",
+      "unreachable": "Mailchimp no respondió. Inténtalo de nuevo en un momento.",
+      "not_connected": "Mailchimp no está conectado.",
+      "list_unknown": "Esa audiencia no está en esta cuenta de Mailchimp.",
+      "unexpected_answer": "Mailchimp dio una respuesta inesperada.",
+      "generic": "Algo salió mal. Inténtalo de nuevo."
+    },
+    "reasons": {
+      "no_consent": "Sin consentimiento para emails",
+      "no_email": "Sin dirección de email",
+      "form_changed": "El formulario cambió",
+      "refused_by_tool": "Mailchimp rechazó esta dirección",
+      "key_invalid": "La clave API dejó de funcionar",
+      "list_missing": "La audiencia ya no existe",
+      "unreachable": "Mailchimp no respondió",
+      "unexpected_answer": "Respuesta inesperada de Mailchimp",
+      "not_connected": "No conectado",
+      "email_tools_off": "Desactivado"
     }
   }
 }

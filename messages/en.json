@@ -5169,7 +5169,8 @@
           "set_conversation_status": "Mark conversation open or resolved",
           "notify_team": "Notify the team",
           "create_deal": "Create lead",
-          "move_deal_stage": "Move lead stage"
+          "move_deal_stage": "Move lead stage",
+          "add_to_email_list": "Add to Mailchimp list"
         },
         "increment": "Add to the number",
         "set": "Set to",
@@ -5196,7 +5197,8 @@
         "dealNeedsStage": "Choose a pipeline and a stage",
         "dealNeedsTitle": "Give the lead a title (at most 200 characters)",
         "recordConsent": "Record consent",
-        "recordConsentHelp": "On WhatsApp, an opt-in is recorded only right after the customer taps a button. Place this step directly after that button."
+        "recordConsentHelp": "On WhatsApp, an opt-in is recorded only right after the customer taps a button. Place this step directly after that button.",
+        "addToEmailListHelp": "Put this after a button where the customer agrees to emails. Mailchimp emails them to confirm first."
       },
       "randomizer": {
         "title": "Split the traffic",
@@ -27014,6 +27016,72 @@
         "draft_gone": "Your saved answers expired. Please start again.",
         "finished": "This form was already sent."
       }
+    },
+    "emailTool": {
+      "title": "Send to Mailchimp",
+      "help": "People get a confirmation email from Mailchimp first. Nothing is sent unless they tick the consent field.",
+      "emailField": "Email field",
+      "consentField": "Consent field",
+      "none": "Don't send"
+    }
+  },
+  "EmailTools": {
+    "card": {
+      "connected": "Connected",
+      "attention": "Needs attention",
+      "description": "New leads from web forms and flow steps go to one Mailchimp audience. Each person confirms by email before they are subscribed.",
+      "connectedAs": "Connected to {account}",
+      "keyInvalid": "Mailchimp refused the key. Paste a new one.",
+      "listMissing": "The chosen audience is gone. Choose another one.",
+      "where": "In Mailchimp, open Profile > Extras > API keys and create a key. It is stored encrypted and never shown again.",
+      "apiKey": "API key",
+      "connect": "Connect",
+      "replace": "Save new key",
+      "connectedToast": "Mailchimp connected",
+      "disconnect": "Disconnect",
+      "disconnectTitle": "Disconnect Mailchimp?",
+      "disconnectText": "The key and the push history are deleted. People already sent stay in Mailchimp.",
+      "disconnectedToast": "Mailchimp disconnected",
+      "list": "Audience",
+      "listHint": "Where new leads are added.",
+      "loading": "Loading…",
+      "choose": "Choose an audience",
+      "recent": "Recent pushes",
+      "noPushes": "Nothing sent yet.",
+      "when": "When",
+      "source": "From",
+      "status": "Result",
+      "sources": {
+        "web_form": "Web form",
+        "flow": "Flow step"
+      },
+      "statuses": {
+        "working": "Sending",
+        "done": "Sent",
+        "skipped": "Not sent",
+        "failed": "Failed"
+      }
+    },
+    "errors": {
+      "invalid_request": "That request could not be read.",
+      "invalid_key": "That is not a working Mailchimp API key.",
+      "unreachable": "Mailchimp did not answer. Try again in a moment.",
+      "not_connected": "Mailchimp is not connected.",
+      "list_unknown": "That audience is not in this Mailchimp account.",
+      "unexpected_answer": "Mailchimp gave an answer we did not expect.",
+      "generic": "Something went wrong. Try again."
+    },
+    "reasons": {
+      "no_consent": "No consent to emails",
+      "no_email": "No email address",
+      "form_changed": "The form changed",
+      "refused_by_tool": "Mailchimp refused this address",
+      "key_invalid": "The API key stopped working",
+      "list_missing": "The audience is gone",
+      "unreachable": "Mailchimp did not answer",
+      "unexpected_answer": "Unexpected answer from Mailchimp",
+      "not_connected": "Not connected",
+      "email_tools_off": "Switched off"
     }
   }
 }

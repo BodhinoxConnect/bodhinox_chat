@@ -186,6 +186,13 @@ describe("actions step", () => {
     expect(wa).toContain("add_tag");
   });
 
+  it("offers Add to Mailchimp list only with the v2.4-g build switch, with no settings, and not in Instagram-only flows", () => {
+    expect(actionPickerGroups(false).flatMap((g) => g.types)).not.toContain("add_to_email_list");
+    expect(actionPickerGroups(false, false, true).find((g) => g.group === "contact")?.types).toContain("add_to_email_list");
+    expect(actionPickerGroups(true, false, true).flatMap((g) => g.types)).not.toContain("add_to_email_list");
+    expect(defaultAction("add_to_email_list")).toEqual({ type: "add_to_email_list" });
+  });
+
   it("offers Record consent on a WhatsApp flow only with the v1.1-i switch, on the WhatsApp channel", () => {
     expect(actionPickerGroups(false, true).flatMap((g) => g.types)).toContain("set_channel_consent");
     expect(actionPickerGroups(false, true).flatMap((g) => g.types)).not.toContain("subscribe_sequence");

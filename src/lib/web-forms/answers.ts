@@ -16,6 +16,10 @@ export const TEXT_ANSWER_MAX = 4096;
 const EMAIL = /^[^\s@]{1,64}@[^\s@.]+(\.[^\s@.]+)+$/;
 const PHONE_DIGITS = /^\+?\d{7,15}$/;
 
+/** v2.4-g: the same email check the form applies (trimmed, at most 254 characters). */
+export const isFormEmail = (value: unknown): value is string =>
+  typeof value === 'string' && value.trim().length <= 254 && EMAIL.test(value.trim());
+
 const record = (value: unknown): Record<string, unknown> | null =>
   value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
 
