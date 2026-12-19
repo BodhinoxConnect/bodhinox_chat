@@ -17,6 +17,8 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { normaliseFormDefinition } from '@/lib/whatsapp/forms/definition';
 import { applyFormSaveTo, type FormAnswers } from '@/lib/whatsapp/forms/responses';
 import type { FormDefinition } from '@/lib/whatsapp/forms/types';
+import { emailToolsEnabled } from '@/lib/integrations/email-tools/config';
+import { queueEmailToolPushTx } from '@/lib/integrations/email-tools/queue';
 import { validateAllAnswers, validateStepAnswers, type AnswerError } from './answers';
 import {
   DRAFT_TTL_MS, MAX_ANSWERS_BYTES, NEW_DRAFTS_PER_FORM_PER_DAY, PUBLIC_KEY, WEB_FORM_REMINDER_JOB, WEB_FORM_SAVE_TO_JOB, webFormReminderKey,
@@ -37,6 +39,9 @@ export interface LiveForm extends LiveFormRef {
   definition: FormDefinition;
   reminderEnabled: boolean;
   reminderAfterMinutes: number;
+  /** v2.4-g: the 'email' and 'opt_in' fields whose answers go to Mailchimp (both or nothing is sent). */
+  emailToolEmailField: string | null;
+  emailToolConsentField: string | null;
 }
 
 /** Tenant work for an anonymous caller: worker client, owner role, and the suspension check first. */
@@ -57,13 +62,15 @@ export async function resolveLiveForm(key: string): Promise<LiveFormRef | null> 
 
 /** The live form inside the tenant transaction (status checked again), or null. */
 export async function loadLiveForm(tx: TenantTransaction, ref: LiveFormRef): Promise<LiveForm | null> {
-  const [row] = await tx.$queryRaw<{ name: string; definition: unknown; reminder_enabled: boolean; reminder_after_minutes: number }[]>`
-    SELECT name, definition, reminder_enabled, reminder_after_minutes FROM web_forms
+  const [row] = await tx.$queryRaw<{ name: string; definition: unknown; reminder_enabled: boolean; reminder_after_minutes: number;
+    email_tool_email_field: string | null; email_tool_consent_field: string | null }[]>`
+    SELECT name, definition, reminder_enabled, reminder_after_minutes, email_tool_email_field, email_tool_consent_field FROM web_forms
     WHERE account_id=${ref.accountId}::uuid AND id=${ref.formId}::uuid AND status='live'`;
   if (!row) return null;
   return {
     ...ref, name: row.name, definition: normaliseFormDefinition(row.definition),
     reminderEnabled: row.reminder_enabled, reminderAfterMinutes: row.reminder_after_minutes,
+    emailToolEmailField: row.email_tool_email_field, emailToolConsentField: row.email_tool_consent_field,
   };
 }
 
@@ -216,6 +223,10 @@ export async function saveStep(tx: TenantTransaction, form: LiveForm, credential
       await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key)
         VALUES(${WEB_FORM_SAVE_TO_JOB},${form.accountId}::uuid,${JSON.stringify({ draftId: row.id })}::jsonb,${webFormSaveToKey(row.id)})
         ON CONFLICT(dedupe_key) DO NOTHING`;
+    }
+    // v2.4-g: the lead goes to Mailchimp only with the visitor's own consent answer; queued with the finish, checked again by the job.
+    if (emailToolsEnabled() && form.emailToolEmailField && form.emailToolConsentField && all.answers[form.emailToolConsentField] === true) {
+      await queueEmailToolPushTx(tx, { accountId: form.accountId, source: 'web_form', subjectId: row.id, dedupeKey: `etp:wf:${row.id}` });
     }
     return { step, finished: true };
   }

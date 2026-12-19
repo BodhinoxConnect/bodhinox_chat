@@ -5141,7 +5141,8 @@
           "set_conversation_status": "बातचीत को खुली या हल की गई मार्क करें",
           "notify_team": "टीम को सूचना दें",
           "create_deal": "लीड बनाएँ",
-          "move_deal_stage": "लीड का चरण बदलें"
+          "move_deal_stage": "लीड का चरण बदलें",
+          "add_to_email_list": "Mailchimp सूची में जोड़ें"
         },
         "increment": "संख्या में जोड़ें",
         "set": "यह वैल्यू रखें",
@@ -5168,7 +5169,8 @@
         "dealNeedsStage": "पाइपलाइन और चरण चुनें",
         "dealNeedsTitle": "लीड को टाइटल दें (ज़्यादा से ज़्यादा 200 अक्षर)",
         "recordConsent": "सहमति दर्ज करें",
-        "recordConsentHelp": "WhatsApp पर ऑप्ट-इन तभी दर्ज होता है जब ग्राहक ने ठीक पहले बटन दबाया हो। यह चरण सीधे उस बटन के बाद रखें।"
+        "recordConsentHelp": "WhatsApp पर ऑप्ट-इन तभी दर्ज होता है जब ग्राहक ने ठीक पहले बटन दबाया हो। यह चरण सीधे उस बटन के बाद रखें।",
+        "addToEmailListHelp": "इसे उस बटन के बाद रखें जिससे ग्राहक ईमेल पाने के लिए सहमत होता है। Mailchimp पहले पुष्टि के लिए ईमेल भेजता है।"
       },
       "randomizer": {
         "title": "ट्रैफ़िक बाँटें",
@@ -25315,6 +25317,72 @@
         "draft_gone": "आपके सेव किए जवाबों की समय सीमा खत्म हो गई। फिर से शुरू करें।",
         "finished": "यह फ़ॉर्म पहले ही भेजा जा चुका है।"
       }
+    },
+    "emailTool": {
+      "title": "Mailchimp पर भेजें",
+      "help": "लोगों को पहले Mailchimp से पुष्टि का ईमेल मिलता है। सहमति वाला फ़ील्ड टिक न करने पर कुछ नहीं भेजा जाता।",
+      "emailField": "ईमेल फ़ील्ड",
+      "consentField": "सहमति फ़ील्ड",
+      "none": "न भेजें"
+    }
+  },
+  "EmailTools": {
+    "card": {
+      "connected": "जुड़ा है",
+      "attention": "ध्यान दें",
+      "description": "वेब फ़ॉर्म और फ़्लो स्टेप से आए नए लीड एक Mailchimp ऑडियंस में जाते हैं। हर व्यक्ति सब्सक्राइब होने से पहले ईमेल से पुष्टि करता है।",
+      "connectedAs": "{account} से जुड़ा है",
+      "keyInvalid": "Mailchimp ने key अस्वीकार कर दी। नई key डालें।",
+      "listMissing": "चुनी गई ऑडियंस अब नहीं है। कोई दूसरी चुनें।",
+      "where": "Mailchimp में Profile > Extras > API keys खोलें और एक key बनाएँ। यह एन्क्रिप्ट करके रखी जाती है और फिर कभी नहीं दिखाई जाती।",
+      "apiKey": "API key",
+      "connect": "जोड़ें",
+      "replace": "नई key सेव करें",
+      "connectedToast": "Mailchimp जुड़ गया",
+      "disconnect": "डिस्कनेक्ट करें",
+      "disconnectTitle": "Mailchimp डिस्कनेक्ट करें?",
+      "disconnectText": "key और भेजने का इतिहास मिटा दिया जाता है। जो लोग भेजे जा चुके हैं वे Mailchimp में रहते हैं।",
+      "disconnectedToast": "Mailchimp डिस्कनेक्ट हो गया",
+      "list": "ऑडियंस",
+      "listHint": "नए लीड यहाँ जोड़े जाते हैं।",
+      "loading": "लोड हो रहा है…",
+      "choose": "ऑडियंस चुनें",
+      "recent": "हाल में भेजे गए",
+      "noPushes": "अभी तक कुछ नहीं भेजा गया।",
+      "when": "कब",
+      "source": "कहाँ से",
+      "status": "नतीजा",
+      "sources": {
+        "web_form": "वेब फ़ॉर्म",
+        "flow": "फ़्लो स्टेप"
+      },
+      "statuses": {
+        "working": "भेजा जा रहा है",
+        "done": "भेजा गया",
+        "skipped": "नहीं भेजा गया",
+        "failed": "विफल"
+      }
+    },
+    "errors": {
+      "invalid_request": "अनुरोध पढ़ा नहीं जा सका।",
+      "invalid_key": "यह काम करने वाली Mailchimp API key नहीं है।",
+      "unreachable": "Mailchimp ने जवाब नहीं दिया। थोड़ी देर में फिर कोशिश करें।",
+      "not_connected": "Mailchimp जुड़ा नहीं है।",
+      "list_unknown": "यह ऑडियंस इस Mailchimp खाते में नहीं है।",
+      "unexpected_answer": "Mailchimp ने अनपेक्षित जवाब दिया।",
+      "generic": "कुछ गलत हो गया। फिर कोशिश करें।"
+    },
+    "reasons": {
+      "no_consent": "ईमेल के लिए सहमति नहीं",
+      "no_email": "ईमेल पता नहीं",
+      "form_changed": "फ़ॉर्म बदल गया",
+      "refused_by_tool": "Mailchimp ने यह पता अस्वीकार किया",
+      "key_invalid": "API key ने काम करना बंद कर दिया",
+      "list_missing": "ऑडियंस अब नहीं है",
+      "unreachable": "Mailchimp ने जवाब नहीं दिया",
+      "unexpected_answer": "Mailchimp से अनपेक्षित जवाब",
+      "not_connected": "जुड़ा नहीं",
+      "email_tools_off": "बंद है"
     }
   }
 }

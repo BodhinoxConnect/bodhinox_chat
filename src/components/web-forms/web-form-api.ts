@@ -19,6 +19,9 @@ export interface WebFormItem {
   reminder_text: string | null;
   created_at: string;
   updated_at: string;
+  /** v2.4-g, present only while EMAIL_TOOLS_ENABLED is on. */
+  email_tool_email_field?: string | null;
+  email_tool_consent_field?: string | null;
 }
 export interface WebFormSummary extends WebFormItem { finished_count: number; open_count: number }
 export interface WebForm extends WebFormItem { definition: FormDefinition }

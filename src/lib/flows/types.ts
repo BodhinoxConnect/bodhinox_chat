@@ -755,6 +755,7 @@ export const FLOW_ACTION_TYPES = [
   "notify_team",
   "create_deal",
   "move_deal_stage",
+  "add_to_email_list",
 ] as const;
 export type FlowActionType = (typeof FLOW_ACTION_TYPES)[number];
 
@@ -777,6 +778,7 @@ export const FLOW_ACTION_GROUPS = {
   // Batch 5: the deal actions rules have (src/lib/actions/deals.ts).
   create_deal: "contact",
   move_deal_stage: "contact",
+  add_to_email_list: "contact",
 } as const satisfies Record<FlowActionType, "contact" | "automation" | "inbox" | "ads">;
 export type FlowActionGroup = (typeof FLOW_ACTION_GROUPS)[FlowActionType];
 
@@ -809,7 +811,8 @@ export type FlowAction =
   /** An open deal for the contact in the pipeline's stage; skipped when the contact already has one there. Title may use placeholders. */
   | { type: "create_deal"; pipeline_id: string; stage_id: string; title: string; value?: number }
   /** The contact's newest open deal in the pipeline goes to the stage; `status` also marks it won or lost. */
-  | { type: "move_deal_stage"; pipeline_id: string; stage_id: string; status?: "won" | "lost" };
+  | { type: "move_deal_stage"; pipeline_id: string; stage_id: string; status?: "won" | "lost" }
+  | { type: "add_to_email_list" };
 
 /** Pause lengths an action or the inbox may choose, in minutes (null = until resumed). */
 export const PAUSE_MINUTES_CHOICES = [30, 60, 180, 360, 720, 1440, null] as const;

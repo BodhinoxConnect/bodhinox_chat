@@ -29,6 +29,8 @@ import { pauseAutomations, resumeAutomations } from '@/lib/inbox/automation-paus
 import { logConversion } from '@/lib/analytics/conversion-log';
 import { writeWorkspaceAttribute } from '@/lib/workspace/attribute-write';
 import type { Channel } from '@/lib/channels/capabilities';
+import { emailToolsEnabled } from '@/lib/integrations/email-tools/config';
+import { queueEmailToolPushTx } from '@/lib/integrations/email-tools/queue';
 import { FLOW_ACTION_TYPES, FLOW_STEP_LIMITS, PAUSE_MINUTES_CHOICES, type FlowAction, type FlowRunRow } from '../types';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -249,6 +251,37 @@ async function recordWhatsAppConsent({ run, channel }: ActionsContext, state: un
   }));
 }
 
+/**
+ * v2.4-g: the customer's newest message in the run's conversation is their own button or list tap on a message the bot sent since this
+ * run started, within CONSENT_TAP_MINUTES (the proof recordWhatsAppConsent uses, without its opt-out checks: this records nothing).
+ * A typed message, a tap on the campaign that started the run, or an old tap is no proof.
+ */
+export async function customerTappedInRun(tx: TenantTransaction, run: Pick<FlowRunRow, 'id' | 'account_id' | 'conversation_id'>): Promise<boolean> {
+  if (!run.conversation_id) return false;
+  const [newest] = await tx.$queryRaw<{ tapped: boolean }[]>(Prisma.sql`
+    SELECT m.interactive_reply_id IS NOT NULL AND m.created_at > now() - make_interval(mins => ${CONSENT_TAP_MINUTES}::int)
+      AND EXISTS (SELECT 1 FROM messages asked JOIN flow_runs r ON r.account_id=asked.account_id AND r.id=${run.id}::uuid
+        WHERE asked.account_id=m.account_id AND asked.conversation_id=m.conversation_id AND asked.id=m.reply_to_message_id
+          AND asked.sender_type='bot' AND asked.created_at >= r.started_at) AS tapped
+    FROM messages m
+    WHERE m.account_id=${run.account_id}::uuid AND m.conversation_id=${run.conversation_id}::uuid AND m.sender_type='customer'
+    ORDER BY m.created_at DESC, (m.interactive_reply_id IS NULL) DESC LIMIT 1`);
+  return newest?.tapped === true;
+}
+
+/** v2.4-g, "Add to Mailchimp list": queued with the proof of the customer's tap; the job reads the contact's email and sends it as pending. */
+async function addToEmailList({ run, nodeKey }: ActionsContext, index: number): Promise<Outcome> {
+  if (!emailToolsEnabled()) return skip('email_tools_off');
+  if (!run.contact_id) return skip('contact_missing');
+  const contactId = run.contact_id;
+  return worker(run.account_id, async (tx) => {
+    if (!(await customerTappedInRun(tx, run))) return skip('consent_needs_button_tap');
+    await queueEmailToolPushTx(tx, { accountId: run.account_id, source: 'flow', subjectId: run.id, contactId,
+      dedupeKey: `etp:flow:${run.id}:${nodeKey}:${index}:${run.transition_seq ?? 0}` });
+    return ok;
+  });
+}
+
 async function runOne(ctx: ActionsContext, action: FlowAction, index: number): Promise<Outcome> {
   const { run, db } = ctx;
   const accountId = run.account_id;
@@ -358,6 +391,8 @@ async function runOne(ctx: ActionsContext, action: FlowAction, index: number): P
       });
       return notified.length ? ok : skip('nobody_to_notify');
     }
+    case 'add_to_email_list':
+      return addToEmailList(ctx, index);
     default:
       return skip('action_unknown');
   }

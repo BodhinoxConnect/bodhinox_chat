@@ -82,6 +82,8 @@ export const DATA_RETENTION = {
   /** v2.4-e2: link page click day counts. */
   linkPageClickDays: 400,
   instagramInsightsDays: 400,
+  /** v2.4-g: the Mailchimp push log (ids and codes only), except rows still working. */
+  emailToolPushDays: 90,
   batchSize: 5000,
   maxBatches: 20,
   // The API request log grows with the callers' traffic: its sweep must always catch up, so this is only a safety stop.
@@ -199,6 +201,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   let webFormDrafts = 0;
   let linkPageClicks = 0;
   let instagramInsights = 0;
+  let emailToolPushes = 0;
   // Only the auth role reads identities. Older deletions need no look-up: every address from then is past its 180 days.
   let deletedUsers: string[] = [];
   await step('deleted_users', failed, async () => {
@@ -290,6 +293,9 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     instagramInsights += await step('instagram_insights_daily', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM instagram_insights_daily WHERE id IN (
       SELECT id FROM instagram_insights_daily WHERE account_id=${accountId}::uuid
         AND day < current_date - ${DATA_RETENTION.instagramInsightsDays}::int LIMIT ${batchSize})`, db)));
+    emailToolPushes += await step('email_tool_pushes', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM email_tool_pushes WHERE id IN (
+      SELECT id FROM email_tool_pushes WHERE account_id=${accountId}::uuid AND status <> 'working'
+        AND created_at < now() - make_interval(days => ${DATA_RETENTION.emailToolPushDays}::int) LIMIT ${batchSize})`, db)));
   }
   const supportReceipts = await step('support_receipts', failed, () => inBatches(() => db.$executeRaw`DELETE FROM support_link_receipts
     WHERE event_id IN (SELECT event_id FROM support_link_receipts
@@ -315,7 +321,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     SELECT id FROM auth_mfa_challenges WHERE expires_at < now() - interval '1 day' LIMIT ${batchSize})`));
   const result = { doneJobs, scheduleJobs, failedJobs, webhookReceipts, outboxEvents, outboundIntents, domainEvents,
     supportFiles, supportDrafts, supportReceipts, authSessions, rateLimits, webchatOrphans, callRecordings, revokedMedia, incomingHookReceipts, instagramCommentActions, instagramCommentCatchupRuns,
-    apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks, productViews, contactNudges, automationHealthRuns, crmSyncLog, webFormDrafts, linkPageClicks, instagramInsights, knownDevices, mfaChallenges, statusSubscribers, statusDeliveries };
+    apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks, productViews, contactNudges, automationHealthRuns, crmSyncLog, webFormDrafts, linkPageClicks, instagramInsights, emailToolPushes, knownDevices, mfaChallenges, statusSubscribers, statusDeliveries };
   console.info('[data-retention] sweep', JSON.stringify(result));
   if (failed.length) throw new RetentionStepsFailedError([...new Set(failed)]);
   return result;
