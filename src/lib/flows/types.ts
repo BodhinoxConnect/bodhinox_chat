@@ -1185,6 +1185,19 @@ export interface IgShareToStoryTriggerConfig {
   frequency: TriggerFrequency;
 }
 
+/**
+ * v2.4-b: someone shares any post or reel into an Instagram DM (master plan
+ * 10.1: any shared post, no chosen post). Exists only while
+ * IG_SHARE_TRIGGER_ENABLED (and INSTAGRAM_ENABLED) is on; Meta's ig_post /
+ * ig_reel payloads need live capture before it is turned on.
+ * reply_delay_seconds (0..600) holds the first step like a comment trigger.
+ */
+export interface IgSharedPostTriggerConfig {
+  instagram_account_id?: string;
+  frequency: TriggerFrequency;
+  reply_delay_seconds?: number;
+}
+
 /** Sizes the trigger editors and the validator enforce. */
 export const IG_TRIGGER_LIMITS = {
   mediaIds: 50,
@@ -1293,6 +1306,7 @@ export type FlowTriggerConfig =
   | { trigger_type: "ig_live_comment"; config: IgLiveCommentTriggerConfig }
   | { trigger_type: "ig_ref"; config: IgRefTriggerConfig }
   | { trigger_type: "ig_share_to_story"; config: IgShareToStoryTriggerConfig }
+  | { trigger_type: "ig_shared_post"; config: IgSharedPostTriggerConfig }
   | { trigger_type: "contact_created"; config: ContactCreatedTriggerConfig }
   | { trigger_type: "tag_added"; config: TagAddedTriggerConfig }
   | { trigger_type: "outside_hours"; config: OutsideHoursTriggerConfig }
@@ -1321,6 +1335,7 @@ export const FLOW_TRIGGER_TYPES = Object.keys({
   ig_live_comment: true,
   ig_ref: true,
   ig_share_to_story: true,
+  ig_shared_post: true,
   contact_created: true,
   tag_added: true,
   outside_hours: true,

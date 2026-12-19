@@ -33,6 +33,7 @@ export function defaultTriggerConfig(type: FlowTriggerType): Config {
     case "default_reply":
     case "ig_story_mention":
     case "ig_share_to_story":
+    case "ig_shared_post":
       return { frequency: "every_time" satisfies TriggerFrequency };
     case "ig_comment":
       return {
@@ -221,3 +222,18 @@ export function addRefKeys(existing: readonly string[], text: string): string[] 
   return out;
 }
 
+
+/**
+ * The triggers the picker offers: Share-to-Story and v2.4-b's shared post
+ * only while their switch is on, unless the flow already uses them (so an
+ * existing flow keeps showing its trigger). Shared by the builder and the canvas.
+ */
+export function offeredTriggerTypes<T extends string>(
+  all: readonly T[],
+  flags: { shareToStoryOn: boolean; sharedPostOn: boolean },
+  used: (trigger: T) => boolean,
+): T[] {
+  return all.filter((trigger) => used(trigger)
+    || ((trigger !== "ig_share_to_story" || flags.shareToStoryOn)
+      && (trigger !== "ig_shared_post" || flags.sharedPostOn)));
+}

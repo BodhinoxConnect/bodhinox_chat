@@ -111,6 +111,18 @@ describe("Instagram triggers", () => {
     expect(fields({ frequency: "every_time" }, "whatsapp")).toContain("trigger_type");
     expect(fields({ frequency: "every_time" }, "any")).toContain("trigger_type");
   });
+
+  it("ig_shared_post (v2.4-b): a frequency, a valid account and a whole reply delay of 0-600 seconds", () => {
+    const fields = (config: Record<string, unknown>, channel_scope: FlowChannelScope = "instagram") =>
+      errors(dm, { trigger_type: "ig_shared_post", trigger_config: config, channel_scope }).map((i) => i.field);
+    expect(fields({ frequency: "every_time" })).toEqual([]);
+    expect(fields({ frequency: "once_per_24h", instagram_account_id: "3f1c2a4e-9b7d-4c1a-8e2f-0a1b2c3d4e5f", reply_delay_seconds: 600 })).toEqual([]);
+    expect(fields({ frequency: "every_time", reply_delay_seconds: 0 })).toEqual([]);
+    expect(fields({ frequency: "sometimes" })).toContain("trigger_config.frequency");
+    expect(fields({ frequency: "every_time", instagram_account_id: "x" })).toContain("trigger_config.instagram_account_id");
+    for (const delay of [601, -1, 1.5, "60"]) expect(fields({ frequency: "every_time", reply_delay_seconds: delay })).toContain("trigger_config.reply_delay_seconds");
+    expect(fields({ frequency: "every_time" }, "whatsapp")).toContain("trigger_type");
+  });
 });
 
 describe("cards, galleries, link buttons and profile conditions", () => {

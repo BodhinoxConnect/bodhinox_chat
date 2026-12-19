@@ -46,7 +46,9 @@ describe('Stage 4A migration inventory', () => {
     // The automation list's event triggers came later (20261122003000, flow-event-triggers-schema.test.ts).
     const later: string[] = ['contact_created', 'tag_added', 'outside_hours', ...EVENT_TRIGGER_TYPES,
       // P3 row 10 (20270127100000, 20270127100900).
-      ...RULES_INTO_FLOWS_TRIGGERS];
+      ...RULES_INTO_FLOWS_TRIGGERS,
+      // v2.4-b (20270305100000).
+      'ig_shared_post'];
     expect(values.sort()).toEqual([...FLOW_TRIGGER_TYPES].filter((type) => !later.includes(type)).sort());
     expect(values).toContain('ig_share_to_story');
     expect(columnsDefinition('flows', 'trigger_type')).toContain("'ig_share_to_story'");

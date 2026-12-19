@@ -11,6 +11,7 @@ import { decodePostback } from "@/lib/instagram/postback-payloads";
 import { postCommentPublicReply, recordCommentOptIn } from "@/lib/instagram/private-reply";
 import { pickPublicReply } from "@/lib/instagram/comment-matching";
 import { validCommentReply } from "@/lib/instagram/graph-limits";
+import { instagramSharedPostTriggerEnabled } from "@/lib/instagram/config";
 import { instagramAutomatedWindowOpen } from "@/lib/channels/sender";
 import { needsMessagingWindow } from "./instagram-validation";
 import { sendOnChannel } from "@/lib/actions/send";
@@ -37,7 +38,7 @@ import { evaluateConditionNode, executeApiRequest, executeAssignAgent, executeCo
 import { catchUpPaymentStep, errorDetail, handleAppointmentReply, paymentEnd, resumeInterruptedBooking, sendPaymentLinkText, setRunVars, startAppointmentStep, startPaymentLinkNode } from "./engine/commerce";
 import { aiReplyTurn, channelFailurePort, continueAiReplyNode, endRun, goalTurn, handOffUnavailable, interpolateVars, planSmartDelayFor, runActionsNode, runConversionEvent, scheduleDelay, scheduleReplyTimeout, textValues } from "./engine/control";
 import { isLimitWait } from "./limit-wait";
-import { holdCommentRun, startIceBreakerFlow } from "./engine/start";
+import { COMMENT_DELAY_VAR, holdCommentRun, startIceBreakerFlow } from "./engine/start";
 import { contactEventOptions } from "./contact-event-origin";
 import { queueFlowMessageEvent } from "./contact-event-start";
 import { aiReplyHasGoals } from "./ai-reply-node";
@@ -1054,6 +1055,12 @@ export async function dispatchInboundToFlows(
         await endRun(db, activeRun.id, "cancelled", "contact_opted_out");
         return { consumed: false, outcome: "no_match" };
       }
+      // v2.4-b (switch on): a delayed run whose job crashed after the insert but before its timer was
+      // queued is still unparked at its entry; park it now instead of taking this message as its answer.
+      if (!closure && instagramSharedPostTriggerEnabled() && runFlow && activeRun.current_node_key === runFlow.entry_node_id
+        && (activeRun.transition_seq ?? 0) === 0 && !activeRun.delay_until && typeof activeRun.vars?.[COMMENT_DELAY_VAR] === "number") {
+        return await guardCommitted(activeRun, () => holdCommentRun(db, activeRun, nodes));
+      }
       if (!closure) return await guardCommitted(activeRun, () => handleReplyForActiveRun(db, activeRun, runFlow!, input.message, nodes));
       if (!(await closeActiveRun(db, activeRun, closure, now))) {
         return { consumed: true, flow_run_id: activeRun.id, outcome: "duplicate_inbound_ignored" };
@@ -1081,6 +1088,10 @@ export async function dispatchInboundToFlows(
       return { consumed: false, outcome: "no_match" };
     }
     const nodes = entry.version ? versionNodeMap(entry.version) : await loadAllNodes(db, entry.flow.id);
+    // v2.4-b: a shared-post trigger's reply delay parks the new run on its timer, like a comment run's.
+    if (entry.delaySeconds) {
+      return await startNewRun(db, entry.flow, input, nodes, { ...entry.vars, [COMMENT_DELAY_VAR]: entry.delaySeconds }, undefined, true);
+    }
     return await startNewRun(db, entry.flow, input, nodes, entry.vars);
   } catch (err) {
     if (err instanceof FlowAdvanceInterrupted) return endInterruptedRun(db, err.run);
@@ -1630,6 +1641,8 @@ export async function startNewRun(
   vars: Record<string, unknown> = {},
   /** P3 row 10a: an event run (send and end, alongside a chat run) and its unique start key. */
   event?: { startKey: string },
+  /** v2.4-b: park the run on its entry for vars[COMMENT_DELAY_VAR] seconds (a shared-post reply delay). */
+  hold = false,
 ): Promise<DispatchInboundResult> {
   // INSERT — partial unique index `idx_one_active_run_per_conversation`
   // catches concurrent inserts with 23505. We catch and return as
@@ -1670,7 +1683,7 @@ export async function startNewRun(
   }
   const run = inserted as FlowRunRow;
   committedRuns.add(run);
-  return guardCommitted(run, () => continueNewRun(db, run, flow, input, nodes));
+  return guardCommitted(run, () => continueNewRun(db, run, flow, input, nodes, hold && !event));
 }
 
 export async function continueNewRun(
@@ -1679,7 +1692,7 @@ export async function continueNewRun(
   flow: EffectiveFlow,
   input: DispatchInboundInput,
   nodes: Map<string, FlowNodeRow>,
-  /** Stage 5: a comment run with a reply delay is parked on its timer instead of advancing now. */
+  /** Stage 5: a comment (or v2.4-b shared-post) run with a reply delay is parked on its timer instead of advancing now. */
   hold = false,
 ): Promise<DispatchInboundResult> {
   await logEvent(db, run.id, "started", flow.entry_node_id, {
