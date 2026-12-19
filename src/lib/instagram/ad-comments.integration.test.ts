@@ -229,6 +229,28 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram ad comments (v2.4
     expect((await jobPayload((await eventOf(real))!.id))?.flows).toEqual([{ flowId: flow, check: true, trigger: 1 }]);
   });
 
+  it('switch on: a "next post" flow resolves to a boosted new post whose first comment comes through the ad', async () => {
+    vi.stubEnv('IG_AD_COMMENTS_ENABLED', 'true');
+    const nextAfter = new Date(Date.now() - 60_000).toISOString();
+    const post = next('17');
+    vi.stubGlobal('fetch', graphStub([{ id: post, timestamp: new Date().toISOString() }]));
+    const flow = await addFlow(accountA, ownerA, { post_scope: 'next', next_after: nextAfter });
+    const ad = next('18');
+    await deliver(adComment(igUserA, ad, post, next('7')));
+    const adPayload = (await jobPayload((await eventOf(ad))!.id))!;
+    expect(adPayload.flows).toMatchObject([{ flowId: flow, check: true }]);
+    await runJob(accountA, adPayload);
+    const linked = (await eventOf(ad))!;
+    expect(linked.flow_run_id).not.toBeNull();
+    // The run came from the "next post" trigger, not an any-ad one: no ad marker, so it resolves the next post.
+    const run = (await owner.query('SELECT vars FROM flow_runs WHERE id=$1', [linked.flow_run_id])).rows[0];
+    expect(run.vars).not.toHaveProperty('ig_ad_id');
+
+    const later = next('18');
+    await deliver(adComment(igUserA, later, post, next('7')));
+    expect((await jobPayload((await eventOf(later))!.id))?.flows).toEqual([{ flowId: flow, check: false }]);
+  });
+
   it('the ad id starts only the flow of the workspace that owns the account, and RLS hides the row from others', async () => {
     vi.stubEnv('IG_AD_COMMENTS_ENABLED', 'true');
     vi.stubGlobal('fetch', graphStub());

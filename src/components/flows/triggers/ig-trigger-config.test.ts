@@ -115,10 +115,11 @@ describe("keyword, post and story lists", () => {
     expect(setPostScope({ post_scope: "any" }, "specific")).toEqual({ post_scope: "specific", media_ids: [] });
   });
 
-  it("v2.4-c: setAnyAd stores any post with any_ad, and off removes any_ad only", () => {
+  it("v2.4-c: setAnyAd stores any post with any_ad, and off asks for posts instead of every post", () => {
     const on = setAnyAd({ post_scope: "next", next_after: "2026-11-10T10:00:00.000Z", resolved_media_id: "9", media_ids: ["1"], include_keywords: ["a"] }, true);
     expect(on).toEqual({ post_scope: "any", any_ad: true, include_keywords: ["a"] });
-    expect(setAnyAd(on, false)).toEqual({ post_scope: "any", include_keywords: ["a"] });
+    expect(setAnyAd(on, false)).toEqual({ post_scope: "specific", media_ids: [], include_keywords: ["a"] });
+    expect(setAnyAd({ post_scope: "any" }, false)).toEqual({ post_scope: "any" });
     expect(setAnyAd({ post_scope: "specific", media_ids: ["1"] }, false)).toEqual({ post_scope: "specific", media_ids: ["1"] });
   });
 

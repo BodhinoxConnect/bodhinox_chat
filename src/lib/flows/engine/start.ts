@@ -4,7 +4,7 @@ import { automatedConsentRefusal } from "@/lib/contacts/send-suppression";
 import { isTestUsername } from "../triggers";
 import { decodePostback } from "@/lib/instagram/postback-payloads";
 import { postCommentPublicReply } from "@/lib/instagram/private-reply";
-import { igAdCommentsEnabled, instagramBackupPublicReplyEnabled } from "@/lib/instagram/config";
+import { instagramBackupPublicReplyEnabled } from "@/lib/instagram/config";
 import { BACKUP_REPLY_VAR, pickPublicReply } from "@/lib/instagram/comment-matching";
 import { validCommentReply } from "@/lib/instagram/graph-limits";
 import { getWorkerPrisma } from "@/lib/db/prisma";
@@ -313,8 +313,8 @@ export async function startCommentFlow(args: {
     current_node_key: flow.entry_node_id,
     // Ids only (no comment text): the private reply and comment reply steps answer this comment.
     vars: { ig_comment_event_id: eventId, ig_comment_id: event.comment_id, ...(event.media_id ? { ig_media_id: event.media_id } : {}),
-      // v2.4-c: the ad's id (an id only) while the switch is on; such a run never resolves a "next post" trigger.
-      ...(event.ad_id && igAdCommentsEnabled() ? { ig_ad_id: event.ad_id } : {}),
+      // v2.4-c: the ad's id (an id only) when an "any of my ads" trigger matched; such a run never resolves a "next post" trigger.
+      ...(event.ad_id && comment?.any_ad === true ? { ig_ad_id: event.ad_id } : {}),
       ...(replyDelay ? { [COMMENT_DELAY_VAR]: replyDelay } : {}),
       ...(backupOnly && instagramBackupPublicReplyEnabled() ? { [BACKUP_REPLY_VAR]: args.trigger ?? 0 } : {}) },
     ...(flow.version_id ? { flow_version_id: flow.version_id } : {}),

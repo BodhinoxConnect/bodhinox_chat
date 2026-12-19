@@ -187,12 +187,13 @@ export function setPostScope(config: Config, scope: IgPostScope, now: Date = new
 
 /**
  * v2.4-c: turns "only comments on any of my ads" on or off. On, the trigger is stored as any post with `any_ad`, and
- * the chosen posts or next-post time are dropped; off removes `any_ad` only.
+ * the chosen posts or next-post time are dropped. Off removes `any_ad`; an ad-only trigger (stored as any post) moves to
+ * "specific posts" with none chosen, so saving asks for posts instead of silently answering every post.
  */
 export function setAnyAd(config: Config, on: boolean): Config {
   const { any_ad: _anyAd, ...withoutAd } = config;
   void _anyAd;
-  if (!on) return withoutAd;
+  if (!on) return config.any_ad === true && withoutAd.post_scope === "any" ? { ...withoutAd, post_scope: "specific", media_ids: [] } : withoutAd;
   const { media_ids: _ids, next_after: _after, resolved_media_id: _resolved, ...rest } = withoutAd;
   void _ids;
   void _after;
