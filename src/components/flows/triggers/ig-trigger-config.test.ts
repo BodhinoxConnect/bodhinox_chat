@@ -3,7 +3,7 @@ import { FLOW_TRIGGER_TYPES } from "@/lib/flows/types";
 import { resolveFallbackPolicy } from "@/lib/flows/fallback";
 import type { BuilderState } from "../flow-editor-state";
 import {
-  addIds, addKeywords, addRefKeys, applyTriggerType, defaultTriggerConfig, setPostScope, setPublicReplies, setTriggerAccount, toggleMedia,
+  addIds, addKeywords, addRefKeys, applyTriggerType, defaultTriggerConfig, setAnyAd, setPostScope, setPublicReplies, setTriggerAccount, toggleMedia,
 } from "./ig-trigger-config";
 
 const state = (patch: Partial<BuilderState> = {}): BuilderState => ({
@@ -113,6 +113,14 @@ describe("keyword, post and story lists", () => {
     expect(next).toEqual({ post_scope: "next", next_after: "2026-11-10T10:00:00.000Z", include_keywords: ["a"] });
     expect(setPostScope({ ...next, resolved_media_id: "9" }, "any")).toEqual({ post_scope: "any", include_keywords: ["a"] });
     expect(setPostScope({ post_scope: "any" }, "specific")).toEqual({ post_scope: "specific", media_ids: [] });
+  });
+
+  it("v2.4-c: setAnyAd stores any post with any_ad, and off asks for posts instead of every post", () => {
+    const on = setAnyAd({ post_scope: "next", next_after: "2026-11-10T10:00:00.000Z", resolved_media_id: "9", media_ids: ["1"], include_keywords: ["a"] }, true);
+    expect(on).toEqual({ post_scope: "any", any_ad: true, include_keywords: ["a"] });
+    expect(setAnyAd(on, false)).toEqual({ post_scope: "specific", media_ids: [], include_keywords: ["a"] });
+    expect(setAnyAd({ post_scope: "any" }, false)).toEqual({ post_scope: "any" });
+    expect(setAnyAd({ post_scope: "specific", media_ids: ["1"] }, false)).toEqual({ post_scope: "specific", media_ids: ["1"] });
   });
 
   it("drops posts chosen on one account when the trigger moves to another", () => {

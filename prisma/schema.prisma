@@ -3376,6 +3376,8 @@ model instagram_comment_events {
   catchup_run_id String? @db.Uuid
   /// 20270304100005 (v2.4-a): the comment's Meta time, set by a catch-up run; the 7-day window counts from it.
   commented_at DateTime? @db.Timestamptz(6)
+  /// 20270306100000 (v2.4-c): Meta's ad id when the comment was on an ad (digits; check owned by the SQL).
+  ad_id String?
   // instagram_comment_events_catchup_idx (partial, 20270304100020),
   // instagram_comment_events_dm_idx (partial), instagram_comment_events_rate_idx (partial), _public_reply_hour_idx (partial), _public_reply_post_idx (partial), _dm_wait_idx (partial), _first_idx, _run_idx (partial) and _received_idx are owned by the SQL.
   @@unique([account_id, id])

@@ -23,9 +23,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { IG_TRIGGER_LIMITS, type IgCommentFrequency, type IgKeywordMode, type IgPostScope, type IgPublicReplyWhen, type TriggerFrequency } from "@/lib/flows/types";
 import { refLinkUrl } from "@/lib/instagram/ref-links";
 import { IgKeywordEditor } from "./ig-keyword-editor";
-import { IgPostPicker, useBackupPublicReplyEnabled, useInstagramAccounts, type PickerAccount } from "./ig-post-picker";
+import { IgPostPicker, useAdCommentsEnabled, useBackupPublicReplyEnabled, useInstagramAccounts, type PickerAccount } from "./ig-post-picker";
 import { IgReplyVariants } from "./ig-reply-variants";
-import { addIds, addRefKeys, readStrings, replyDelayParts, setPostScope, setPublicReplies, setReplyDelay, setTriggerAccount, toggleMedia, type ReplyDelayUnit } from "./ig-trigger-config";
+import { addIds, addRefKeys, readStrings, replyDelayParts, setAnyAd, setPostScope, setPublicReplies, setReplyDelay, setTriggerAccount, toggleMedia, type ReplyDelayUnit } from "./ig-trigger-config";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { FLOW_TRIGGER_LIMITS } from "@/lib/flows/types";
@@ -229,6 +229,9 @@ export function IgCommentTriggerFields({ config, onChange }: Props) {
   // A trigger already set to "only if refused" keeps the choice while the switch is off, so it can be set back.
   const backupEnabled = useBackupPublicReplyEnabled();
   const showWhen = backupEnabled || backup;
+  // v2.4-c: "any of my ads" shows while the switch is on, or when the trigger already has it (marked inactive).
+  const adsOn = useAdCommentsEnabled();
+  const anyAd = config.any_ad === true;
   return (
     <div className="space-y-4 md:col-span-2">
       <p className="text-muted-foreground text-xs">{t("help")}</p>
@@ -236,7 +239,7 @@ export function IgCommentTriggerFields({ config, onChange }: Props) {
         <AccountSelect id="trigger-ig-account" config={config} onChange={onChange} accounts={accounts} />
         <div>
           <label htmlFor="trigger-post-scope" className={label}>{t("postScope")}</label>
-          <Select value={scope} onValueChange={(v) => onChange(setPostScope(config, v as IgPostScope))}>
+          <Select value={scope} disabled={anyAd} onValueChange={(v) => onChange(setPostScope(config, v as IgPostScope))}>
             <SelectTrigger id="trigger-post-scope" className="bg-muted"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="any">{t("postAny")}</SelectItem>
@@ -245,10 +248,20 @@ export function IgCommentTriggerFields({ config, onChange }: Props) {
             </SelectContent>
           </Select>
           {scope === "next" && <p className={help}>{t("postNextHelp")}</p>}
+          {(adsOn === true || anyAd) && (
+            <div className="mt-2">
+              <label className="flex items-center gap-2 text-xs">
+                <Checkbox checked={anyAd} onCheckedChange={(c) => onChange(setAnyAd(config, c === true))} />
+                {t("anyAd")}
+              </label>
+              <p className={help}>{t("anyAdHelp")}</p>
+              {anyAd && adsOn === false && <p className={help}>{t("anyAdInactive")}</p>}
+            </div>
+          )}
         </div>
       </div>
 
-      {scope === "specific" && (
+      {scope === "specific" && !anyAd && (
         <div>
           <div className="mb-1 flex items-center justify-between">
             <span className={label}>{t("choosePosts")}</span>

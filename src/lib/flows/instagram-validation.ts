@@ -86,6 +86,9 @@ export function igTriggerIssues(triggerType: FlowTriggerType, config: Record<str
     if (scope !== "any" && scope !== "specific" && scope !== "next") at("post_scope", tTriggers("igComment.badPostScope"));
     if (config.comment_frequency !== undefined && !(IG_COMMENT_FREQUENCIES as readonly unknown[]).includes(config.comment_frequency))
       at("comment_frequency", tTriggers("igComment.badCommentFrequency"));
+    // v2.4-c: "any of my ads" is stored with post_scope 'any'. Saving is allowed while IG_AD_COMMENTS_ENABLED is off (inert).
+    if (config.any_ad !== undefined && typeof config.any_ad !== "boolean") at("any_ad", tTriggers("igComment.badAnyAd"));
+    if (config.any_ad === true && scope !== "any") at("any_ad", tTriggers("igComment.anyAdNeedsAnyPost"));
     if (scope === "specific") {
       const ids = config.media_ids;
       if (!Array.isArray(ids) || ids.length === 0) at("media_ids", tTriggers("igComment.needsPosts"));

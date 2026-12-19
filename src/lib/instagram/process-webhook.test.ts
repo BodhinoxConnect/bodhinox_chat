@@ -164,6 +164,17 @@ describe('comments', () => {
     expect(parseCommentChange({ field: 'live_comments', value: { id: 'x' } })).toBeNull();
   });
 
+  it('v2.4-c: reads Meta\'s media.ad_id when it is a valid id, and nothing else changes', () => {
+    const value = (adId: unknown) => ({ id: '560', text: 'Price?', media: { id: '777', ad_id: adId, ad_title: 'Sale', original_media_id: '776' }, from: { id: '9001' } });
+    const base = { commentId: '560', mediaId: '777', fromIgsid: '9001', text: 'Price?', parentCommentId: null };
+    expect(parseCommentChange({ field: 'comments', value: value('120200000000001') })).toEqual({ ...base, adId: '120200000000001' });
+    expect(parseCommentChange({ field: 'comments', value: value(120200000000001) })).toEqual({ ...base, adId: '120200000000001' });
+    expect(parseCommentChange({ field: 'live_comments', value: value('42') })).toEqual({ ...base, live: true, adId: '42' });
+    for (const bad of [undefined, 'abc', '1'.repeat(33), '', 1.5]) {
+      expect(parseCommentChange({ field: 'comments', value: value(bad) })).toEqual(base);
+    }
+  });
+
   it('parses a Live comment (live_comments, Stage 3) like a comment, marked live', () => {
     expect(parseCommentChange({ field: 'live_comments', value: { id: '556', text: 'Link?', media: { id: '888', media_product_type: 'LIVE' }, from: { id: '9002', username: 'u' } } }))
       .toEqual({ commentId: '556', mediaId: '888', fromIgsid: '9002', text: 'Link?', live: true, parentCommentId: null, fromUsername: 'u' });

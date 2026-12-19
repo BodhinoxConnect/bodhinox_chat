@@ -134,6 +134,8 @@ export function catchupTriggers(version: { trigger_type: string; trigger_config:
     if (t.trigger_type !== 'ig_comment') return [];
     const cfg = t.config as unknown as IgCommentTriggerConfig;
     if (cfg.post_scope === 'next' && !(typeof cfg.resolved_media_id === 'string' && cfg.resolved_media_id)) return [];
+    // v2.4-c: an "any ad" trigger listens to live ad comments only, never to a post's older comments.
+    if (cfg.any_ad === true) return [];
     return [cfg];
   });
 }

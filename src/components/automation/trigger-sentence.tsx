@@ -22,7 +22,7 @@ export type WhenKey =
   | 'tagRemoved' | 'fieldChanged' | 'conversationAssigned' | 'contactDate' | 'messageReceived' | 'buttonReply' | 'schedule';
 
 /** A chip: a word from the trigger, or a counted phrase ("2 posts"). */
-export type Chip = { text: string } | { key: 'anyPost' | 'nextPost' | 'posts' | 'ads' | 'messages'; count?: number };
+export type Chip = { text: string } | { key: 'anyPost' | 'nextPost' | 'anyAd' | 'posts' | 'ads' | 'messages'; count?: number };
 
 export interface Sentence {
   /** The sentence's start; null uses the trigger type's short label. */
@@ -66,7 +66,8 @@ export function triggerSentence(type: string, config: Record<string, unknown> | 
   }
   if (type === 'ig_comment') {
     const posts = cfg.post_scope === 'specific' && Array.isArray(cfg.media_ids) ? cfg.media_ids.length : 0;
-    const scope: Chip = cfg.post_scope === 'next' ? { key: 'nextPost' } : posts ? { key: 'posts', count: posts } : { key: 'anyPost' };
+    const scope: Chip = cfg.any_ad === true ? { key: 'anyAd' }
+      : cfg.post_scope === 'next' ? { key: 'nextPost' } : posts ? { key: 'posts', count: posts } : { key: 'anyPost' };
     return { ...base, when: 'igComment', chips: [scope], words: list(cfg.include_keywords ?? cfg.keywords) };
   }
   if (type === 'ig_story_reply') return { ...base, when: 'igStoryReply', words: list(cfg.keywords) };

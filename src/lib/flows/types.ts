@@ -1053,6 +1053,8 @@ export interface IgCommentTriggerConfig {
   next_after?: string;
   /** The post `next` resolved to (set by the engine on that post's first comment). */
   resolved_media_id?: string;
+  /** v2.4-c: only comments on any of the account's ads (Meta's webhook ad id); stored with post_scope 'any'. Matches nothing while IG_AD_COMMENTS_ENABLED is off. */
+  any_ad?: boolean;
   include_keywords?: string[];
   include_mode?: IgKeywordMode;
   exclude_keywords?: string[];

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  igCommentCatchupEnabled, instagramAvailable, instagramBackupPublicReplyEnabled, instagramCommentAutoHideEnabled, instagramCommentModerationEnabled, instagramConfig, instagramEnabled, instagramIgnoreThreadRepliesEnabled, instagramInsightsEnabled, instagramLoginConfig, instagramOwnerLimitsEnabled, instagramScheduledAutomationsEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig,
+  igAdCommentsEnabled, igCommentCatchupEnabled, instagramAvailable, instagramBackupPublicReplyEnabled, instagramCommentAutoHideEnabled, instagramCommentModerationEnabled, instagramConfig, instagramEnabled, instagramIgnoreThreadRepliesEnabled, instagramInsightsEnabled, instagramLoginConfig, instagramOwnerLimitsEnabled, instagramScheduledAutomationsEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig,
 } from './config';
 
 const FULL = {
@@ -230,5 +230,20 @@ describe('comment catch-up switch (v2.4-a)', () => {
     expect(igCommentCatchupEnabled({ INSTAGRAM_ENABLED: 'true', IG_COMMENT_CATCHUP_ENABLED: 'TRUE' })).toBe(false);
     expect(igCommentCatchupEnabled({ INSTAGRAM_ENABLED: 'false', IG_COMMENT_CATCHUP_ENABLED: 'true' })).toBe(false);
     expect(igCommentCatchupEnabled({ INSTAGRAM_ENABLED: 'true', IG_COMMENT_CATCHUP_ENABLED: ' true ' })).toBe(true);
+  });
+});
+
+describe('ad comments switch (v2.4-c)', () => {
+  it('is on only for exactly "true" and only while INSTAGRAM_ENABLED is on', () => {
+    expect(igAdCommentsEnabled({})).toBe(false);
+    expect(igAdCommentsEnabled({ IG_AD_COMMENTS_ENABLED: 'true' })).toBe(false);
+    expect(igAdCommentsEnabled({ INSTAGRAM_ENABLED: 'true', IG_AD_COMMENTS_ENABLED: '1' })).toBe(false);
+    expect(igAdCommentsEnabled({ INSTAGRAM_ENABLED: 'true', IG_AD_COMMENTS_ENABLED: 'TRUE' })).toBe(false);
+    expect(igAdCommentsEnabled({ INSTAGRAM_ENABLED: 'true', IG_AD_COMMENTS_ENABLED: 'true' })).toBe(true);
+  });
+  it('instagramStatus says adCommentsEnabled only while the switch is on', () => {
+    const off = instagramStatus(FULL);
+    expect(off.enabled && 'adCommentsEnabled' in off).toBe(false);
+    expect(instagramStatus({ ...FULL, IG_AD_COMMENTS_ENABLED: 'true' })).toMatchObject({ enabled: true, adCommentsEnabled: true });
   });
 });

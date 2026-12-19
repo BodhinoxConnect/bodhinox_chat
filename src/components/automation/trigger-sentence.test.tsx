@@ -28,6 +28,7 @@ describe('triggerSentence', () => {
   it('names the posts and the words of a comment trigger', () => {
     expect(triggerSentence('ig_comment', { post_scope: 'any', include_keywords: ['link'] })).toMatchObject({ chips: [{ key: 'anyPost' }], words: ['link'] });
     expect(triggerSentence('ig_comment', { post_scope: 'next' }).chips).toEqual([{ key: 'nextPost' }]);
+    expect(triggerSentence('ig_comment', { post_scope: 'any', any_ad: true }).chips).toEqual([{ key: 'anyAd' }]);
     expect(triggerSentence('ig_comment', { post_scope: 'specific', media_ids: ['1', '2'] }).chips).toEqual([{ key: 'posts', count: 2 }]);
   });
 

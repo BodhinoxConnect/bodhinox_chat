@@ -58,6 +58,14 @@ describe('selectCatchupComments', () => {
     expect(skipped.notMatching).toBe(3);
   });
 
+  it('v2.4-c: catchupTriggers drops an "any ad" trigger', () => {
+    const anyAd: IgCommentTriggerConfig = { post_scope: 'any', any_ad: true };
+    expect(catchupTriggers({ trigger_type: 'ig_comment', trigger_config: anyAd, extra_triggers: [] })).toEqual([]);
+    const anyPost: IgCommentTriggerConfig = { post_scope: 'any' };
+    expect(catchupTriggers({ trigger_type: 'ig_comment', trigger_config: anyAd, extra_triggers: [{ trigger_type: 'ig_comment', config: anyPost }] }))
+      .toEqual([anyPost]);
+  });
+
   it('never matches an unresolved "next post" trigger, and catchupTriggers drops it', () => {
     const next: IgCommentTriggerConfig = { post_scope: 'next', next_after: '2027-03-01T00:00:00.000Z' };
     expect(select([comment()], { triggers: [next] }).selected).toEqual([]);
