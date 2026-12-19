@@ -141,7 +141,7 @@ export interface RetentionResult {
   incomingHookReceipts: number; instagramCommentActions: number; instagramCommentCatchupRuns: number;
   apiRequestLogs: number; webhookFailedPayloads: number; auditIps: number; chatLinkClicks: number;
   productViews: number; contactNudges: number; automationHealthRuns: number; webFormDrafts: number; linkPageClicks: number;
-  instagramInsights: number;
+  instagramInsights: number; emailToolPushes: number;
 }
 
 /** A clean-up step that failed: its name and the PostgreSQL error code only (never row content). */
