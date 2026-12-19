@@ -14,6 +14,9 @@
 //             back). Until then a comment needs the post's publish time from
 //             Graph, which only the private-reply job may fetch: such a flow is
 //             a 'check' candidate, decided by isNextPost.
+//   any_ad    (v2.4-c) stored with post_scope 'any': only comments Meta's
+//             webhook marks with an ad id, and only while IG_AD_COMMENTS_ENABLED
+//             is on. A post id alone never matches it.
 // Keywords: include (empty matches any comment) and exclude (wins over a
 // match), each with its own mode, case-insensitive and trimmed.
 import type { IgCommentTriggerConfig, IgKeywordMode } from '@/lib/flows/types';
@@ -25,6 +28,10 @@ export interface CommentFacts {
   mediaId: string | null;
   /** The comment text (memory only). */
   text: string;
+  /** v2.4-c: Meta's media.ad_id when the comment was on an ad. Callers without it (catch-up) never match an any_ad trigger. */
+  adId?: string | null;
+  /** v2.4-c: IG_AD_COMMENTS_ENABLED at match time. */
+  adCommentsEnabled?: boolean;
 }
 
 const MEDIA_ID = /^\d{1,32}$/;
@@ -53,6 +60,7 @@ export const hasKeywords = (value: unknown): boolean => words(value).length > 0;
  * `next` flow already started on (read from its linked comment events).
  */
 export function postScopeMatch(cfg: IgCommentTriggerConfig, mediaId: string | null, resolvedNext: string | null = null): PostMatch {
+  if (cfg.any_ad === true) return 'no';
   if (cfg.post_scope === 'any') return 'yes';
   if (!mediaId || !MEDIA_ID.test(mediaId)) return 'no';
   if (cfg.post_scope === 'specific') return Array.isArray(cfg.media_ids) && cfg.media_ids.includes(mediaId) ? 'yes' : 'no';
@@ -62,10 +70,15 @@ export function postScopeMatch(cfg: IgCommentTriggerConfig, mediaId: string | nu
   return typeof cfg.next_after === 'string' && Number.isFinite(Date.parse(cfg.next_after)) ? 'check' : 'no';
 }
 
+/** v2.4-c: whether a comment fits an 'any ad' trigger: the switch is on and Meta marked the comment with an ad id. */
+export function adScopeMatch(facts: Pick<CommentFacts, 'adId' | 'adCommentsEnabled'>): PostMatch {
+  return facts.adCommentsEnabled === true && typeof facts.adId === 'string' && MEDIA_ID.test(facts.adId) ? 'yes' : 'no';
+}
+
 /** Whether a comment fits an ig_comment trigger ('check': only if its post is the next post). */
 export function commentMatchesTrigger(cfg: IgCommentTriggerConfig, comment: CommentFacts, resolvedNext: string | null = null): PostMatch {
   if (cfg.instagram_account_id && cfg.instagram_account_id !== comment.instagramAccountId) return 'no';
-  const post = postScopeMatch(cfg, comment.mediaId, resolvedNext);
+  const post = cfg.any_ad === true ? adScopeMatch(comment) : postScopeMatch(cfg, comment.mediaId, resolvedNext);
   if (post === 'no') return 'no';
   if (hasKeywords(cfg.include_keywords) && !keywordListMatches(comment.text, cfg.include_keywords, cfg.include_mode)) return 'no';
   if (keywordListMatches(comment.text, cfg.exclude_keywords, cfg.exclude_mode)) return 'no';
@@ -78,12 +91,18 @@ export interface CommentFlowCandidate {
   config: IgCommentTriggerConfig;
 }
 
-const SCOPE_RANK: Record<string, number> = { specific: 0, next: 1, any: 2 };
+const SCOPE_RANK: Record<string, number> = { specific: 0, next: 2, any: 3 };
 
-/** Specific posts first, then the next post, then any post; the oldest flow first within each. */
+/** Rank of a trigger's scope: specific posts 0, any ad 1, the next post 2, any post 3, unknown 9. */
+export function scopeRank(cfg: IgCommentTriggerConfig): number {
+  if (cfg.any_ad === true) return 1;
+  return SCOPE_RANK[cfg.post_scope] ?? 9;
+}
+
+/** Specific posts first, then any ad, then the next post, then any post; the oldest flow first within each. */
 export function rankCommentFlows<T extends CommentFlowCandidate>(flows: readonly T[]): T[] {
   return [...flows].sort((a, b) =>
-    (SCOPE_RANK[a.config.post_scope] ?? 9) - (SCOPE_RANK[b.config.post_scope] ?? 9)
+    scopeRank(a.config) - scopeRank(b.config)
     || a.createdAt.localeCompare(b.createdAt) || a.flowId.localeCompare(b.flowId));
 }
 

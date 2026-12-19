@@ -15,9 +15,11 @@ vi.mock("next-intl", async (original) => ({
 }));
 vi.mock("@/lib/auth/client", () => ({ authFetch: vi.fn(async () => new Response("{}", { status: 503 })) }));
 const backupSwitch = vi.hoisted(() => ({ on: false as boolean | null }));
+const adSwitch = vi.hoisted(() => ({ on: false as boolean | null }));
 vi.mock("../triggers/ig-post-picker", async (original) => ({
   ...(await original<typeof import("../triggers/ig-post-picker")>()),
   useBackupPublicReplyEnabled: () => backupSwitch.on,
+  useAdCommentsEnabled: () => adSwitch.on,
 }));
 
 import { IgCardForm } from "./ig-card-form";
@@ -145,6 +147,33 @@ describe("comment trigger editor", () => {
     expect(set).toContain("igComment.backupReplies");
     expect(set).toContain("igComment.backupRepliesHelp(max=3)");
     expect(set).not.toContain("igComment.publicRepliesHelp");
+  });
+
+  it("v2.4-c: shows the any-ad toggle with the switch on, or as inactive on a trigger that already has it", () => {
+    const html = (config: Record<string, unknown>) =>
+      renderToStaticMarkup(<IgCommentTriggerFields config={{ post_scope: "any", ...config }} onChange={noop} />);
+    expect(html({})).not.toContain("igComment.anyAd");
+    const off = html({ any_ad: true });
+    expect(off).toContain("igComment.anyAdHelp");
+    expect(off).toContain("igComment.anyAdInactive");
+    adSwitch.on = true;
+    try {
+      expect(html({})).toContain("igComment.anyAdHelp");
+      expect(html({})).not.toContain("igComment.anyAdInactive");
+      const on = html({ any_ad: true });
+      expect(on).not.toContain("igComment.anyAdInactive");
+      // Ticked: the post choice is disabled and no post picker shows.
+      const scopeTrigger = (markup: string) => /<button[^>]*id="trigger-post-scope"[^>]*>/.exec(markup)?.[0] ?? "";
+      expect(scopeTrigger(on)).toContain('disabled=""');
+      expect(scopeTrigger(html({}))).toContain('id="trigger-post-scope"');
+      expect(scopeTrigger(html({}))).not.toContain('disabled=""');
+      expect(html({ post_scope: "specific", any_ad: true })).not.toContain("igComment.choosePosts");
+      expect(html({ post_scope: "specific" })).toContain("igComment.choosePosts");
+      adSwitch.on = null;
+      expect(html({ any_ad: true })).not.toContain("igComment.anyAdInactive");
+    } finally {
+      adSwitch.on = false;
+    }
   });
 
   it("explains the next-post choice", () => {

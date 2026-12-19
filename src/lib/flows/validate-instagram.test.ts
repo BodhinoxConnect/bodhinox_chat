@@ -84,6 +84,15 @@ describe("Instagram triggers", () => {
     expect(fields({ post_scope: "next", next_after: "2026-11-10T00:00:00Z", include_keywords: ["price"], public_replies: ["DM sent!"] })).toEqual([]);
   });
 
+  it("ig_comment any_ad (v2.4-c): a boolean, and only with post_scope any", () => {
+    const fields = (config: Record<string, unknown>) => errors(nodes, { trigger_config: config }).map((i) => i.field);
+    expect(fields({ post_scope: "any", any_ad: "yes" })).toContain("trigger_config.any_ad");
+    expect(fields({ post_scope: "specific", media_ids: ["1"], any_ad: true })).toContain("trigger_config.any_ad");
+    expect(fields({ post_scope: "next", next_after: "2026-11-10T00:00:00Z", any_ad: true })).toContain("trigger_config.any_ad");
+    expect(fields({ post_scope: "any", any_ad: true })).toEqual([]);
+    expect(fields({ post_scope: "specific", media_ids: ["1"], any_ad: false })).toEqual([]);
+  });
+
   const dm: N[] = [start("hi"), { node_key: "hi", node_type: "send_message", config: { text: "Hi", next_node_key: "done" } }, end];
   it("ig_story_reply, ig_story_mention and default_reply", () => {
     const fields = (trigger_type: FlowTriggerType, config: Record<string, unknown>) =>

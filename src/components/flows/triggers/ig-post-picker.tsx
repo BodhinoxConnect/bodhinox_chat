@@ -44,7 +44,15 @@ export function useBackupPublicReplyEnabled(): boolean | null {
   return useInstagramSwitch("backupPublicReplyEnabled");
 }
 
-function useInstagramSwitch(name: "shareToStoryEnabled" | "backupPublicReplyEnabled"): boolean | null {
+/**
+ * v2.4-c: whether a comment trigger may listen to any of the account's ads (IG_AD_COMMENTS_ENABLED).
+ * Null while loading and on failure.
+ */
+export function useAdCommentsEnabled(): boolean | null {
+  return useInstagramSwitch("adCommentsEnabled");
+}
+
+function useInstagramSwitch(name: "shareToStoryEnabled" | "backupPublicReplyEnabled" | "adCommentsEnabled"): boolean | null {
   const [enabled, setEnabled] = useState<boolean | null>(null);
   useEffect(() => {
     let cancelled = false;

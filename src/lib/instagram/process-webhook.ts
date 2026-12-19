@@ -52,7 +52,7 @@ import { withJobScope } from '@/lib/jobs/scope';
 import { getEntitlements } from '@/lib/billing/entitlements';
 import { ingestInboundMessage } from '@/lib/whatsapp/ingest';
 import { autoHideReason, queueAutoHide, type AutoHideSettings } from './comment-auto-hide';
-import { instagramCommentAutoHideEnabled, instagramConfig, instagramIgnoreThreadRepliesEnabled, missingScopes } from './config';
+import { igAdCommentsEnabled, instagramCommentAutoHideEnabled, instagramConfig, instagramIgnoreThreadRepliesEnabled, missingScopes } from './config';
 import { INSTAGRAM_PRIVATE_REPLY_JOB, INSTAGRAM_PROFILE_FETCH_JOB } from './jobs';
 import { lockInstagramSender } from '@/lib/contacts/identity-link';
 import { isOwnComment, ownCommentsKnown } from './own-comment';
@@ -108,6 +108,8 @@ export interface ParsedComment {
   parentCommentId: string | null;
   /** The commenter's username, in memory only (isOwnComment): never stored, queued or logged. */
   fromUsername?: string;
+  /** v2.4-c: Meta's media.ad_id when the comment was on an ad (digits only). Stored, never logged. */
+  adId?: string;
 }
 
 const obj = (value: unknown): Record<string, unknown> | null =>
@@ -278,6 +280,8 @@ export function parseCommentChange(raw: unknown): ParsedComment | 'unsupported' 
   const commentId = igId(value?.id);
   if (!value || !commentId) return null;
   const fromUsername = str(obj(value.from)?.username, 64);
+  // v2.4-c: Meta adds media.ad_id (with ad_title and original_media_id, never kept) to a comment on an ad.
+  const adId = igId(obj(value.media)?.ad_id);
   return {
     commentId,
     mediaId: igId(obj(value.media)?.id),
@@ -286,6 +290,7 @@ export function parseCommentChange(raw: unknown): ParsedComment | 'unsupported' 
     ...(change.field === 'live_comments' ? { live: true } : {}),
     parentCommentId: igId(value.parent_id),
     ...(fromUsername ? { fromUsername } : {}),
+    ...(adId ? { adId } : {}),
   };
 }
 
@@ -684,7 +689,8 @@ async function commentFlowChoices(tx: TenantTransaction, owner: Owner, comment: 
     repeat = earlier?.found === true;
     repeatTaken = earlier?.flow_taken === true;
   }
-  const facts = { instagramAccountId: owner.instagramAccountId, mediaId: comment.mediaId, text: comment.text };
+  const facts = { instagramAccountId: owner.instagramAccountId, mediaId: comment.mediaId, text: comment.text,
+    adId: comment.adId ?? null, adCommentsEnabled: igAdCommentsEnabled() };
   const candidates: Array<CommentFlowCandidate & { match: PostMatch; trigger: number; draft: boolean }> = [];
   for (const flow of flows) {
     // Stage 5: each of the flow's ig_comment triggers (primary or extra); the best match speaks for the flow.
@@ -698,6 +704,7 @@ async function commentFlowChoices(tx: TenantTransaction, owner: Owner, comment: 
         const [first] = await tx.$queryRaw<{ media_id: string | null }[]>`SELECT vars->>'ig_media_id' AS media_id
           FROM flow_runs WHERE account_id=${owner.accountId}::uuid AND flow_id=${flow.id}::uuid
             AND started_at >= ${new Date(config.next_after)} AND vars->>'ig_media_id' IS NOT NULL
+            AND vars->>'ig_ad_id' IS NULL
           ORDER BY started_at, id LIMIT 1`;
         resolvedNext = first?.media_id ?? null;
       }
@@ -766,8 +773,8 @@ async function recordComment(owner: Owner, comment: ParsedComment, automate = tr
     const [event] = catchup
       ? await recordCatchupEvent(tx, owner, comment, catchup)
       : await tx.$queryRaw<{ id: string }[]>`
-      INSERT INTO instagram_comment_events(account_id,instagram_account_id,comment_id,media_id,from_igsid,parent_comment_id)
-      VALUES(${owner.accountId}::uuid,${owner.instagramAccountId}::uuid,${comment.commentId},${comment.mediaId},${comment.fromIgsid},${comment.parentCommentId})
+      INSERT INTO instagram_comment_events(account_id,instagram_account_id,comment_id,media_id,from_igsid,parent_comment_id,ad_id)
+      VALUES(${owner.accountId}::uuid,${owner.instagramAccountId}::uuid,${comment.commentId},${comment.mediaId},${comment.fromIgsid},${comment.parentCommentId},${comment.adId ?? null})
       ON CONFLICT DO NOTHING RETURNING id::text AS id`;
     if (!event) return 'exists';
     // Unified Login names a commenter by an id that differs from their DM IGSID; a

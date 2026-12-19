@@ -186,6 +186,21 @@ export function setPostScope(config: Config, scope: IgPostScope, now: Date = new
 }
 
 /**
+ * v2.4-c: turns "only comments on any of my ads" on or off. On, the trigger is stored as any post with `any_ad`, and
+ * the chosen posts or next-post time are dropped; off removes `any_ad` only.
+ */
+export function setAnyAd(config: Config, on: boolean): Config {
+  const { any_ad: _anyAd, ...withoutAd } = config;
+  void _anyAd;
+  if (!on) return withoutAd;
+  const { media_ids: _ids, next_after: _after, resolved_media_id: _resolved, ...rest } = withoutAd;
+  void _ids;
+  void _after;
+  void _resolved;
+  return { ...rest, post_scope: "any" satisfies IgPostScope, any_ad: true };
+}
+
+/**
  * Sets which Instagram account a trigger listens on (`null`: every connected
  * account). Posts belong to one account, so moving from one account to
  * another drops the posts chosen on the first; they would never be

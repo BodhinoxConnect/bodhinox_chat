@@ -1816,6 +1816,7 @@ export function describeTrigger(trigger: FlowTriggerConfig | { trigger_type: str
   }
   if (type === "default_reply") return t("triggerDefaultReply");
   if (type === "ig_comment") {
+    if (cfg.any_ad === true) return t("triggerIgCommentAnyAd");
     if (cfg.post_scope === "next") return t("triggerIgCommentNext");
     const posts = cfg.post_scope === "specific" && Array.isArray(cfg.media_ids) ? cfg.media_ids.length : 0;
     return posts ? t("triggerIgCommentSpecific", { count: posts }) : t("triggerIgCommentAny");
