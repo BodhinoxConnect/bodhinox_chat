@@ -5598,6 +5598,48 @@
       "title": "Modo de prueba",
       "body": "Ejecuta este borrador solo para tus contactos de prueba antes de activarlo.",
       "done": "Listo"
+    },
+    "catchup": {
+      "menu": "Ejecutar en comentarios recientes",
+      "title": "Ejecutar en comentarios recientes",
+      "description": "Envía la respuesta de esta automatización a los comentarios que coinciden de los últimos 7 días.",
+      "pickAccount": "Cuenta de Instagram",
+      "pickPosts": "Publicaciones",
+      "pickPostsHint": "Elige hasta 10 publicaciones. Los comentarios de hace más de 7 días no pueden recibir una respuesta privada.",
+      "publicReply": "Publicar también la respuesta pública bajo estos comentarios",
+      "publicReplyHint": "Desactivado: solo reciben el mensaje directo.",
+      "check": "Revisar comentarios",
+      "checking": "Revisando…",
+      "previewCount": "{count, plural, =0 {Ningún comentario recibirá la respuesta de esta automatización} one {# comentario recibirá la respuesta de esta automatización} other {# comentarios recibirán la respuesta de esta automatización}}",
+      "sampleTitle": "Ejemplos",
+      "skippedWindow": "{count} de hace más de 7 días (límite de Instagram)",
+      "skippedHandled": "{count} ya respondidos",
+      "skippedOwn": "{count} escritos por ti",
+      "skippedNotMatching": "{count} no coinciden con esta automatización",
+      "skippedOverCap": "{count} superan el límite de 200 comentarios",
+      "onceNote": "Nadie recibe dos respuestas y se aplican los mismos límites que a los comentarios en vivo.",
+      "run": "{count, plural, one {Ejecutar en # comentario} other {Ejecutar en # comentarios}}",
+      "expired": "Esta vista previa caducó. Revisa los comentarios de nuevo.",
+      "checkAgain": "Revisar de nuevo",
+      "queued": "Iniciado. Las respuestas saldrán en los próximos minutos.",
+      "resultsTitle": "Ejecuciones recientes",
+      "noRuns": "Aún no hay ejecuciones.",
+      "statusPreview": "Vista previa",
+      "statusQueued": "En cola",
+      "statusRunning": "En curso",
+      "statusDone": "Terminado",
+      "statusFailed": "Falló",
+      "statusCancelled": "Cancelado",
+      "total": "{count} comentarios",
+      "sent": "{count} enviados",
+      "expiredReplies": "{count} caducados",
+      "rejected": "{count} rechazados",
+      "unknown": "{count} sin confirmar",
+      "skippedAtRun": "{count} omitidos",
+      "noComments": "No hay comentarios para ejecutar.",
+      "back": "Atrás",
+      "close": "Cerrar",
+      "failed": "Algo salió mal. Inténtalo de nuevo."
     }
   },
   "Settings": {
@@ -10473,7 +10515,10 @@
       "identity_busy": "Hay un flujo en curso en esta conversación; inténtalo cuando termine",
       "state_mismatch": "El inicio de sesión de Instagram caducó; intenta conectar de nuevo",
       "meta_error": "Instagram devolvió un error",
-      "delivery_uncertain": "Entrega incierta; revisa Instagram antes de reenviar"
+      "delivery_uncertain": "Entrega incierta; revisa Instagram antes de reenviar",
+      "catchup_in_progress": "Ya hay otra ejecución en comentarios recientes para esta cuenta de Instagram",
+      "catchup_expired": "Esta vista previa caducó; vuelve a revisar los comentarios",
+      "flow_not_eligible": "Solo una automatización activa con un disparador de comentarios en una publicación conocida puede ejecutarse en comentarios recientes"
     },
     "v1": {
       "instagram": {
@@ -13539,6 +13584,44 @@
             "templateHasCode": "Esta plantilla usa variables que saldrían vacías. Sin código solo puede usar '{{'1'}}' y '{{'2'}}'; con código, hasta '{{'4'}}'.",
             "needsShop": "Un enlace a la tienda o un código de descuento necesita que tu tienda Bodhinox esté publicada y con el pago activado."
           }
+        },
+        "linkPageGrid": {
+          "title": "Página de enlaces: publicaciones de Instagram y formulario",
+          "description": "Muestra tus 12 publicaciones más recientes de Instagram bajo los enlaces y uno de tus formularios web al final. Las publicaciones se actualizan cada 6 horas; si no se pueden actualizar durante 3 días, se ocultan.",
+          "enabled": "Mostrar publicaciones de Instagram en la página de enlaces",
+          "account": "Cuenta de Instagram",
+          "accountNone": "Ninguna cuenta",
+          "noAccounts": "Primero conecta una cuenta de Instagram.",
+          "tiles": "Qué abre cada publicación",
+          "tileAlt": "Publicación {n}",
+          "target": "La publicación {n} abre",
+          "targetNone": "La publicación en Instagram",
+          "targetLink": "Enlace: {label}",
+          "targetProduct": "Producto: {name}",
+          "form": "Formulario web en la página de enlaces",
+          "formNone": "Ningún formulario",
+          "formHint": "Los visitantes lo rellenan sin iniciar sesión. Sus respuestas nunca crean ni cambian un contacto.",
+          "save": "Guardar",
+          "saved": "Publicaciones de la página de enlaces guardadas",
+          "staleNotice": "Estas publicaciones no se han podido actualizar durante más de 3 días, así que la página las oculta por ahora.",
+          "errors": {
+            "instagram_disconnected": "La cuenta de Instagram está desconectada. Vuelve a conectarla para actualizar las publicaciones.",
+            "instagram_token_invalid": "Instagram ya no acepta el inicio de sesión de esta cuenta. Vuelve a conectarla para actualizar las publicaciones."
+          }
+        },
+        "linkPageStats": {
+          "title": "Clics en la página de enlaces",
+          "description": "Clics en tus enlaces, productos, publicaciones y el botón Visitar tienda. Los días están en UTC. Solo se guardan recuentos, nada sobre los visitantes.",
+          "range": "Periodo",
+          "rangeDays": "Últimos {days} días",
+          "totalClicks": "{count, plural, one {# clic} other {# clics}}",
+          "byTarget": "Clicado",
+          "byDay": "Día",
+          "clicks": "Clics",
+          "shopLabel": "Visitar tienda",
+          "postLabel": "Publicación de Instagram",
+          "removed": "Enlace o producto eliminado",
+          "empty": "Aún no hay clics en este periodo."
         }
       },
       "states": "Estados",
@@ -21758,7 +21841,42 @@
         "count": "Cantidad",
         "empty": "No se registraron eventos de conversión en este periodo."
       },
-      "ctr": "CTR"
+      "ctr": "CTR",
+      "account": {
+        "viewLabel": "Vista de estadísticas",
+        "viewAutomations": "Automatizaciones",
+        "viewAccount": "Cuenta",
+        "growth": "Crecimiento",
+        "followersHelp": "El total de seguidores se registra una vez al día desde que se activaron las estadísticas. Meta muestra las cifras de seguidores a partir de 100 seguidores, con hasta 2 días de retraso.",
+        "followersNow": "Seguidores",
+        "followersChange": "Cambio en este periodo",
+        "newFollowers": "Nuevos seguidores",
+        "followers": "Seguidores",
+        "day": "Día",
+        "reach": "Alcance",
+        "reachHelp": "Cuentas que vieron tu contenido cada día. Estimado por Meta y con hasta 2 días de retraso.",
+        "audience": "Audiencia",
+        "audienceHelp": "Tus seguidores por edad, género y ciudad, según Meta. Meta solo lo muestra en cuentas con 100 seguidores o más.",
+        "age": "Edad",
+        "gender": "Género",
+        "city": "Ciudad",
+        "share": "Porcentaje",
+        "genderF": "Mujeres",
+        "genderM": "Hombres",
+        "genderU": "Sin indicar",
+        "noData": {
+          "title": "Aún no hay cifras de la cuenta",
+          "body": "Las cifras se recogen una vez al día. Vuelve mañana."
+        },
+        "smallAccount": {
+          "title": "Disponible desde 100 seguidores",
+          "body": "Meta solo muestra la audiencia y las cifras de seguidores en cuentas con 100 seguidores o más."
+        },
+        "noPermission": {
+          "title": "Vuelve a conectar y permite las estadísticas",
+          "body": "Esta cuenta se conectó sin el permiso de estadísticas. Vuelve a conectarla en la configuración de Instagram y permite las estadísticas."
+        }
+      }
     },
     "shareToStory": {
       "help": "Se inicia cuando alguien comparte una de tus publicaciones o reels en su historia. Cada persona puede iniciarlo siempre o una vez al día.",
@@ -24148,7 +24266,11 @@
     "linkPage": {
       "title": "Enlaces",
       "visitShop": "Visitar la tienda",
-      "featured": "Destacados"
+      "featured": "Destacados",
+      "gridHeading": "En Instagram",
+      "postAlt": "Publicación de Instagram {n}",
+      "formHeading": "Formulario",
+      "formOpen": "Abrir el formulario"
     },
     "unsubscribe": {
       "title": "Darse de baja de los correos",

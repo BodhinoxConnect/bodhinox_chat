@@ -5598,6 +5598,48 @@
       "title": "Test mode",
       "body": "Run this draft only for your testers before it goes live.",
       "done": "Done"
+    },
+    "catchup": {
+      "menu": "Run on recent comments",
+      "title": "Run on recent comments",
+      "description": "Send this automation's reply to matching comments from the last 7 days.",
+      "pickAccount": "Instagram account",
+      "pickPosts": "Posts",
+      "pickPostsHint": "Pick up to 10 posts. Comments older than 7 days can't get a private reply.",
+      "publicReply": "Also post the public reply under these comments",
+      "publicReplyHint": "Off: people get the DM only.",
+      "check": "Check comments",
+      "checking": "Checking…",
+      "previewCount": "{count, plural, =0 {No comments will get this automation's reply} one {# comment will get this automation's reply} other {# comments will get this automation's reply}}",
+      "sampleTitle": "Examples",
+      "skippedWindow": "{count} older than 7 days (Instagram's limit)",
+      "skippedHandled": "{count} already answered",
+      "skippedOwn": "{count} written by you",
+      "skippedNotMatching": "{count} not matching this automation",
+      "skippedOverCap": "{count} over the 200-comment limit",
+      "onceNote": "Nobody is answered twice, and replies follow the same limits as live comments.",
+      "run": "{count, plural, one {Run on # comment} other {Run on # comments}}",
+      "expired": "This preview expired. Check the comments again.",
+      "checkAgain": "Check again",
+      "queued": "Started. Replies go out over the next few minutes.",
+      "resultsTitle": "Recent runs",
+      "noRuns": "No runs yet.",
+      "statusPreview": "Preview",
+      "statusQueued": "Queued",
+      "statusRunning": "Running",
+      "statusDone": "Done",
+      "statusFailed": "Failed",
+      "statusCancelled": "Cancelled",
+      "total": "{count} comments",
+      "sent": "{count} sent",
+      "expiredReplies": "{count} expired",
+      "rejected": "{count} refused",
+      "unknown": "{count} unclear",
+      "skippedAtRun": "{count} skipped",
+      "noComments": "No comments to run on.",
+      "back": "Back",
+      "close": "Close",
+      "failed": "Something went wrong. Try again."
     }
   },
   "Settings": {
@@ -10473,7 +10515,10 @@
       "identity_busy": "A flow is running in this conversation; try again when it ends",
       "state_mismatch": "The Instagram sign-in expired; try connecting again",
       "meta_error": "Instagram returned an error",
-      "delivery_uncertain": "Delivery uncertain; check Instagram before resending"
+      "delivery_uncertain": "Delivery uncertain; check Instagram before resending",
+      "catchup_in_progress": "Another run on recent comments is still going for this Instagram account",
+      "catchup_expired": "This preview expired; check the comments again",
+      "flow_not_eligible": "Only a live automation with a comment trigger on a known post can run on recent comments"
     },
     "v1": {
       "instagram": {
@@ -13539,6 +13584,44 @@
             "templateHasCode": "This template uses variables that would go out empty. Without a code it may use only '{{'1'}}' and '{{'2'}}'; with a code, up to '{{'4'}}'.",
             "needsShop": "A shop link or a discount code needs your Bodhinox shop to be published with checkout on."
           }
+        },
+        "linkPageGrid": {
+          "title": "Link page: Instagram posts and form",
+          "description": "Show your latest 12 Instagram posts under the links, and one of your web forms at the bottom. Posts refresh every 6 hours; if they cannot be refreshed for 3 days they are hidden.",
+          "enabled": "Show Instagram posts on the link page",
+          "account": "Instagram account",
+          "accountNone": "No account",
+          "noAccounts": "Connect an Instagram account first.",
+          "tiles": "What each post opens",
+          "tileAlt": "Post {n}",
+          "target": "Post {n} opens",
+          "targetNone": "The post on Instagram",
+          "targetLink": "Link: {label}",
+          "targetProduct": "Product: {name}",
+          "form": "Web form on the link page",
+          "formNone": "No form",
+          "formHint": "Visitors fill it in without signing in. Their answers never create or change a contact.",
+          "save": "Save",
+          "saved": "Link page posts saved",
+          "staleNotice": "These posts could not be refreshed for more than 3 days, so the page hides them for now.",
+          "errors": {
+            "instagram_disconnected": "The Instagram account is disconnected. Reconnect it to refresh the posts.",
+            "instagram_token_invalid": "Instagram no longer accepts this account’s sign-in. Reconnect it to refresh the posts."
+          }
+        },
+        "linkPageStats": {
+          "title": "Link page clicks",
+          "description": "Clicks on your links, products, posts and the Visit shop button. Days are in UTC. Only counts are kept, nothing about visitors.",
+          "range": "Period",
+          "rangeDays": "Last {days} days",
+          "totalClicks": "{count, plural, one {# click} other {# clicks}}",
+          "byTarget": "Clicked",
+          "byDay": "Day",
+          "clicks": "Clicks",
+          "shopLabel": "Visit shop",
+          "postLabel": "Instagram post",
+          "removed": "Removed link or product",
+          "empty": "No clicks in this period yet."
         }
       },
       "states": "States",
@@ -21758,7 +21841,42 @@
         "count": "Count",
         "empty": "No conversion events logged in this period."
       },
-      "ctr": "CTR"
+      "ctr": "CTR",
+      "account": {
+        "viewLabel": "Insights view",
+        "viewAutomations": "Automations",
+        "viewAccount": "Account",
+        "growth": "Growth",
+        "followersHelp": "Total followers are recorded once a day from the day insights were turned on. Meta shows follower figures from 100 followers, up to 2 days late.",
+        "followersNow": "Followers",
+        "followersChange": "Change in this period",
+        "newFollowers": "New followers",
+        "followers": "Followers",
+        "day": "Day",
+        "reach": "Reach",
+        "reachHelp": "Accounts that saw your content each day. Estimated by Meta and up to 2 days late.",
+        "audience": "Audience",
+        "audienceHelp": "Your followers by age, gender and city, as Meta reports them. Meta shows this only for accounts with 100 or more followers.",
+        "age": "Age",
+        "gender": "Gender",
+        "city": "City",
+        "share": "Share",
+        "genderF": "Women",
+        "genderM": "Men",
+        "genderU": "Not given",
+        "noData": {
+          "title": "No account figures yet",
+          "body": "Figures are collected once a day. Check back tomorrow."
+        },
+        "smallAccount": {
+          "title": "Shown from 100 followers",
+          "body": "Meta shows audience and follower figures only for accounts with 100 or more followers."
+        },
+        "noPermission": {
+          "title": "Reconnect and allow insights",
+          "body": "This account was connected without the insights permission. Reconnect it in Instagram settings and allow insights."
+        }
+      }
     },
     "shareToStory": {
       "help": "Starts when someone shares one of your posts or reels to their story. Each person can start it every time or once a day.",
@@ -24148,7 +24266,11 @@
     "linkPage": {
       "title": "Links",
       "visitShop": "Visit the shop",
-      "featured": "Featured"
+      "featured": "Featured",
+      "gridHeading": "On Instagram",
+      "postAlt": "Instagram post {n}",
+      "formHeading": "Form",
+      "formOpen": "Open the form"
     },
     "unsubscribe": {
       "title": "Unsubscribe from emails",

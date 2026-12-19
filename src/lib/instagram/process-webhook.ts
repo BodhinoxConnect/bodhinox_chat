@@ -28,6 +28,12 @@
 //      ig_ref and ad_click flows from it) and its ref is saved on the
 //      contact's Instagram identity (last_ref); a referral that arrives alone,
 //      with no message, only updates an identity that already exists;
+//   3d. v2.4-a: "Run on recent comments" (comment-catchup.ts) records an older comment through the same
+//      recordComment (recordCatchupComment): the same unique row, sender lock, repeat rule, blocked check and
+//      igpr job, offered to the one automation the admin chose only (no legacy rule, no auto-hide). The row
+//      keeps the comment's own Meta time as commented_at (the 7-day private-reply window is measured from it;
+//      received_at stays the insertion time) and names the run (catchup_run_id). A comment the webhook stored
+//      while nothing took it (no_rule) is claimed instead. A comment that automation does not take is left as it was;
 //   4. counts every other event type as "unsupported" on the account.
 // Identity (CRM-02): a sender is found ONLY by (instagram_account_id, IGSID). A
 // new IGSID always gets a new phone-less contact; no phone, name, username,
@@ -296,7 +302,7 @@ export function matchCommentRule(rules: readonly CommentRule[], comment: { media
 
 // ---------------------------------------------------------------- job
 
-interface Owner { accountId: string; instagramAccountId: string }
+export interface Owner { accountId: string; instagramAccountId: string }
 /**
  * `automate`: the plan includes Instagram. Without it inbound is still stored and routed, but no comment reply is queued.
  * `ignoreThreadReplies` (igp-a): the switch and the account's setting are on.
@@ -652,7 +658,7 @@ export interface CommentFlowOffer { choices: CommentFlowChoice[]; ruleSkipped: b
  * igp-e: a comment that was hidden automatically started nothing, so it never makes this comment a repeat either.
  */
 async function commentFlowChoices(tx: TenantTransaction, owner: Owner, comment: ParsedComment, eventId: string,
-  person: string, ignoreReplies: boolean): Promise<CommentFlowOffer> {
+  person: string, ignoreReplies: boolean, catchup = false): Promise<CommentFlowOffer> {
   const flows = await commentFlowRows(tx, owner, 'ig_comment', ['instagram', 'any'], person);
   if (!flows.length) return { choices: [], ruleSkipped: false };
   // A person's repeat comment on a post starts only the flows set to every matching comment.
@@ -665,6 +671,10 @@ async function commentFlowChoices(tx: TenantTransaction, owner: Owner, comment: 
           AND media_id=${comment.mediaId} AND from_igsid=${comment.fromIgsid} AND id<>${eventId}::uuid
           AND (parent_comment_id IS NULL OR flow_run_id IS NOT NULL
             OR NOT (private_reply_status='none' OR (${ignoreReplies}::boolean AND private_reply_status='no_rule')))
+          -- v2.4-a: for a catch-up, only a comment something took is earlier: comments stored before the automation
+          -- existed (no_rule) are what the run catches up, oldest first, so they never make each other repeats.
+          AND (NOT ${catchup}::boolean OR flow_run_id IS NOT NULL OR catchup_run_id IS NOT NULL
+            OR private_reply_status NOT IN ('no_rule','none'))
           AND NOT (private_reply_status='none' AND EXISTS(SELECT 1 FROM instagram_comment_actions x WHERE x.account_id=e.account_id
             AND x.instagram_account_id=e.instagram_account_id AND x.comment_id=e.comment_id AND x.source='auto'))) AS found,
       EXISTS(SELECT 1 FROM instagram_comment_events
@@ -748,16 +758,18 @@ async function liveCommentFlowChoices(tx: TenantTransaction, owner: Owner, comme
  * still queued: those go on as usual.
  */
 async function recordComment(owner: Owner, comment: ParsedComment, automate = true, ignoreReplies = false,
-  autoHide: AutoHideSettings | null = null): Promise<void> {
+  autoHide: AutoHideSettings | null = null, catchup?: CatchupTarget): Promise<RecordOutcome> {
   const ignored = ignoreReplies && comment.parentCommentId !== null;
   const active = automate && !ignored;
-  await tenant(owner.accountId, async (tx) => {
+  return tenant(owner.accountId, async (tx): Promise<RecordOutcome> => {
     if (comment.fromIgsid) await lockInstagramSender(tx, owner.instagramAccountId, comment.fromIgsid);
-    const [event] = await tx.$queryRaw<{ id: string }[]>`
+    const [event] = catchup
+      ? await recordCatchupEvent(tx, owner, comment, catchup)
+      : await tx.$queryRaw<{ id: string }[]>`
       INSERT INTO instagram_comment_events(account_id,instagram_account_id,comment_id,media_id,from_igsid,parent_comment_id)
       VALUES(${owner.accountId}::uuid,${owner.instagramAccountId}::uuid,${comment.commentId},${comment.mediaId},${comment.fromIgsid},${comment.parentCommentId})
       ON CONFLICT DO NOTHING RETURNING id::text AS id`;
-    if (!event) return;
+    if (!event) return 'exists';
     // Unified Login names a commenter by an id that differs from their DM IGSID; a
     // private reply taught us the IGSID once (adoptCommenterIgsid), so this
     // comment carries it and every identity lookup below uses it.
@@ -766,36 +778,96 @@ async function recordComment(owner: Owner, comment: ParsedComment, automate = tr
       WHERE account_id=${owner.accountId}::uuid AND id=${event.id}::uuid`;
     const hideReason = autoHide && !comment.live && comment.mediaId ? autoHideReason(comment.text, autoHide) : null;
     // Not queued (an admin's action on this comment is still waiting): it goes on as any other comment.
-    if (hideReason && await queueAutoHide(tx, { ...owner, mediaId: comment.mediaId!, commentId: comment.commentId, reason: hideReason })) return;
+    if (hideReason && await queueAutoHide(tx, { ...owner, mediaId: comment.mediaId!, commentId: comment.commentId, reason: hideReason })) return 'other';
     const person = known ?? comment.fromIgsid;
     // Legacy comment rules are for posts: a Live comment never matches one. A plan without
     // Instagram stores the comment and queues no private reply (no rule, no flow).
-    const rules = comment.live || !active ? [] : await tx.$queryRaw<CommentRule[]>`SELECT id::text AS id, media_id, keywords FROM instagram_comment_rules
+    const rules = comment.live || !active || catchup ? [] : await tx.$queryRaw<CommentRule[]>`SELECT id::text AS id, media_id, keywords FROM instagram_comment_rules
       WHERE account_id=${owner.accountId}::uuid AND instagram_account_id=${owner.instagramAccountId}::uuid AND active
       ORDER BY created_at, id LIMIT 200`;
     // A comment without a sender id cannot get a private reply.
     const noFlows: CommentFlowOffer = { choices: [], ruleSkipped: false };
     const offer = !comment.fromIgsid || !active ? noFlows
       : comment.live ? await liveCommentFlowChoices(tx, owner, comment, event.id, person!)
-        : await commentFlowChoices(tx, owner, comment, event.id, person!, ignoreReplies);
+        : await commentFlowChoices(tx, owner, comment, event.id, person!, ignoreReplies, Boolean(catchup));
     // A flow already answered this person on this post: the rule never adds a second DM.
     const rule = comment.fromIgsid && !offer.ruleSkipped ? matchCommentRule(rules, comment) : null;
-    const flows = offer.choices;
+    // Catch-up: only the automation the admin chose, and only where the post is already known to fit.
+    const flows = catchup ? offer.choices.filter((c) => c.flowId === catchup.flowId && !c.check) : offer.choices;
+    // Not taken: the transaction rolls back, so no row is left and the comment stays free for live automations.
+    if (catchup && !flows.length) throw new CatchupNotTaken();
     const wanted = Boolean(rule) || flows.length > 0;
     // A contact the business blocked gets no automated DM (the private reply job checks again at send time).
     const blocked = wanted ? await senderBlocked(tx, owner, person!) : false;
     await tx.$executeRaw`UPDATE instagram_comment_events SET rule_id=${flows.length ? null : rule?.id ?? null}::uuid,
       private_reply_status=${ignored ? 'none' : wanted ? (blocked ? 'rejected' : 'queued') : 'no_rule'}
       WHERE account_id=${owner.accountId}::uuid AND id=${event.id}::uuid`;
-    if (!wanted || blocked) return;
+    if (!wanted || blocked) return blocked ? 'blocked' : 'other';
     // Ids only: the comment text never leaves this transaction.
     const payload = flows.length
       ? { accountId: owner.accountId, eventId: event.id, flows, fallbackRuleId: rule?.id ?? null }
       : { accountId: owner.accountId, eventId: event.id };
     await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key)
       VALUES(${INSTAGRAM_PRIVATE_REPLY_JOB},${owner.accountId}::uuid,${JSON.stringify(payload)}::jsonb,
-        ${`igpr:${event.id}`}) ON CONFLICT(dedupe_key) DO NOTHING`;
+        ${catchup ? catchupJobKey(event.id, catchup.runId) : `igpr:${event.id}`}) ON CONFLICT(dedupe_key) DO NOTHING`;
+    return 'queued';
   });
+}
+
+/**
+ * v2.4-a: a catch-up comment's private reply job. Its own key, because a claimed no_rule comment may already have a
+ * finished igpr:<event id> job (kept 30 days) that would swallow the insert and leave the comment queued for good.
+ * The DM itself stays once per comment (dispatchOnce ig_private_reply:<comment_id>); the run's queued_count reads this key.
+ */
+export const catchupJobKey = (eventId: string, runId: string): string => `igpr:${eventId}:catchup:${runId}`;
+
+/** v2.4-a: what a catch-up run asks of recordComment (comment-catchup.ts). `commentedAt`: the comment's Meta time. */
+export interface CatchupTarget { flowId: string; runId: string; commentedAt: Date }
+
+/**
+ * v2.4-a: the event a catch-up run answers, under the sender lock. A comment never stored is inserted (received_at now,
+ * commented_at its Meta time, so the owner's DM queue keeps insertion order while the 7-day window counts from the
+ * comment). A comment the webhook stored while nothing took it (no_rule: no flow run, no rule, no run, no private-reply
+ * intent) is claimed for the run, keeping its received_at. Anything else was handled: no row. The UPDATE locks the row,
+ * so a second run or job retry finds it claimed; a CatchupNotTaken later rolls the claim back.
+ */
+async function recordCatchupEvent(tx: TenantTransaction, owner: Owner, comment: ParsedComment, catchup: CatchupTarget): Promise<{ id: string }[]> {
+  const inserted = await tx.$queryRaw<{ id: string }[]>`
+    INSERT INTO instagram_comment_events(account_id,instagram_account_id,comment_id,media_id,from_igsid,parent_comment_id,commented_at,catchup_run_id)
+    VALUES(${owner.accountId}::uuid,${owner.instagramAccountId}::uuid,${comment.commentId},${comment.mediaId},${comment.fromIgsid},${comment.parentCommentId},
+      ${catchup.commentedAt}::timestamptz,${catchup.runId}::uuid)
+    ON CONFLICT DO NOTHING RETURNING id::text AS id`;
+  if (inserted.length) return inserted;
+  return tx.$queryRaw<{ id: string }[]>`
+    UPDATE instagram_comment_events e SET catchup_run_id=${catchup.runId}::uuid, commented_at=COALESCE(e.commented_at, ${catchup.commentedAt}::timestamptz)
+    WHERE e.account_id=${owner.accountId}::uuid AND e.instagram_account_id=${owner.instagramAccountId}::uuid AND e.comment_id=${comment.commentId}
+      AND e.private_reply_status='no_rule' AND e.flow_run_id IS NULL AND e.rule_id IS NULL AND e.catchup_run_id IS NULL
+      AND NOT EXISTS (SELECT 1 FROM outbound_intents o WHERE o.account_id=e.account_id
+        AND o.idempotency_key=${`${owner.accountId}:ig_private_reply:`} || e.comment_id)
+    RETURNING e.id::text AS id`;
+}
+/**
+ * 'exists': already recorded (a live webhook or an earlier run); 'queued': its private reply job is queued;
+ * 'blocked': a blocked contact; 'not_taken' (catch-up only): the chosen automation does not take it, nothing kept;
+ * 'other': recorded, nothing queued (hidden automatically, no rule or flow).
+ */
+export type RecordOutcome = 'exists' | 'queued' | 'blocked' | 'not_taken' | 'other';
+
+class CatchupNotTaken extends Error {
+  constructor() { super('catch-up comment not taken'); this.name = 'CatchupNotTaken'; }
+}
+
+/**
+ * v2.4-a: records one older comment for a catch-up run through the live path (recordComment), offered to the run's
+ * automation only. Ids only: the comment text is matched in memory and never stored or logged.
+ */
+export async function recordCatchupComment(owner: Owner, comment: ParsedComment, catchup: CatchupTarget): Promise<RecordOutcome> {
+  try {
+    return await recordComment(owner, { ...comment, live: false }, true, false, null, catchup);
+  } catch (error) {
+    if (error instanceof CatchupNotTaken) return 'not_taken';
+    throw error;
+  }
 }
 
 /**

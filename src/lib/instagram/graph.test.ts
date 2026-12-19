@@ -7,6 +7,8 @@ import {
   buildAuthorizeUrl,
   exchangeCode,
   exchangeLongLived,
+  getAccountInsights,
+  getFollowersCount,
   getMe,
   isMetaThrottle,
   listMedia,
@@ -220,5 +222,62 @@ describe('instagram graph client', () => {
     expect(quickRepliesFit([{ title: 'Yes', payload: 'y' }])).toBe(true);
     expect(quickRepliesFit([])).toBe(false);
     expect(quickRepliesFit([{ title: 'x'.repeat(21), payload: 'y' }])).toBe(false);
+  });
+});
+
+describe('account insights (v2.4-h)', () => {
+  const CFG = { appId: '123', redirectUri: 'https://app.example.test/cb' };
+
+  it('builds /{id}/insights with the given params, the token only in the Authorization header', async () => {
+    fetchMock.mockResolvedValueOnce(json({ data: [{ name: 'reach', values: [] }] }));
+    const data = await getAccountInsights('17841400000000001', TOKEN, {
+      metrics: ['reach', 'follower_count'], period: 'day', metricType: 'time_series', since: 1_766_000_000, until: 1_766_259_200,
+    });
+    expect(data).toEqual([{ name: 'reach', values: [] }]);
+    const { url, headers } = call();
+    expect(url.pathname).toBe(`/${INSTAGRAM_GRAPH_VERSION}/17841400000000001/insights`);
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      metric: 'reach,follower_count', period: 'day', metric_type: 'time_series', since: '1766000000', until: '1766259200',
+    });
+    expect(headers.Authorization).toBe(`Bearer ${TOKEN}`);
+    expect(url.toString()).not.toContain(TOKEN);
+    fetchMock.mockResolvedValueOnce(json({ data: [] }));
+    await getAccountInsights('1', TOKEN, { metrics: ['follower_demographics'], period: 'lifetime', metricType: 'total_value', timeframe: 'this_month', breakdown: 'city' });
+    expect(Object.fromEntries(call(1).url.searchParams)).toEqual({
+      metric: 'follower_demographics', period: 'lifetime', metric_type: 'total_value', breakdown: 'city', timeframe: 'this_month',
+    });
+  });
+
+  it('refuses an unknown metric, a non-integer since or a bad id before any fetch', async () => {
+    for (const q of [
+      { metrics: ['online_followers'], period: 'lifetime' as const },
+      { metrics: [], period: 'day' as const },
+      { metrics: ['reach'], period: 'day' as const, since: 1.5 },
+      { metrics: ['reach'], period: 'day' as const, until: -1 },
+    ]) await expect(getAccountInsights('1', TOKEN, q)).rejects.toBeInstanceOf(InstagramGraphInputError);
+    await expect(getAccountInsights('../me', TOKEN, { metrics: ['reach'], period: 'day' })).rejects.toBeInstanceOf(InstagramGraphInputError);
+    await expect(getFollowersCount('me?x', TOKEN)).rejects.toBeInstanceOf(InstagramGraphInputError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('reads followers_count as a non-negative integer, else null', async () => {
+    fetchMock.mockResolvedValueOnce(json({ followers_count: 250, id: '1' }));
+    expect(await getFollowersCount('1', TOKEN)).toBe(250);
+    expect(call().url.searchParams.get('fields')).toBe('followers_count');
+    expect(call().url.toString()).not.toContain(TOKEN);
+    for (const body of [{ id: '1' }, { followers_count: -3 }, { followers_count: '12' }, { followers_count: 1.5 }]) {
+      fetchMock.mockResolvedValueOnce(json(body));
+      expect(await getFollowersCount('1', TOKEN)).toBeNull();
+    }
+  });
+
+  it('asks for instagram_business_manage_insights only with insights: true; otherwise the URL is as before', () => {
+    const before = buildAuthorizeUrl(CFG, { state: 'a'.repeat(32), comments: true });
+    expect(buildAuthorizeUrl(CFG, { state: 'a'.repeat(32), comments: true, insights: false })).toBe(before);
+    expect(before).toBe('https://www.instagram.com/oauth/authorize?client_id=123&redirect_uri=https%3A%2F%2Fapp.example.test%2Fcb'
+      + '&response_type=code&scope=instagram_business_basic%2Cinstagram_business_manage_messages%2Cinstagram_business_manage_comments'
+      + `&state=${'a'.repeat(32)}`);
+    const on = new URL(buildAuthorizeUrl(CFG, { state: 'a'.repeat(32), insights: true }));
+    expect(on.searchParams.get('scope')).toBe('instagram_business_basic,instagram_business_manage_messages,instagram_business_manage_insights');
   });
 });

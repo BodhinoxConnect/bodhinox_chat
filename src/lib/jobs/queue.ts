@@ -10,7 +10,7 @@ export { BULK_JOB_TYPES, TIMER_JOB_TYPES, type JobLane };
 export interface Job { id: string; type: string; tenant_id: string | null; payload: Record<string, unknown>; attempts: number; max_attempts: number; lease_token: string; lane_key?: string | null }
 export interface JobOptions { tenantId?: string; runAt?: Date; dedupeKey?: string; maxAttempts?: number; requeueCompleted?: boolean }
 const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigger', 'broadcast.dispatch', 'webhook.delivery', 'automation.resume', 'automation.schedule', 'flow.sweep', 'flow.timer', 'whatsapp.health_sync', 'inbox.notification_digest', 'inbox.notification_push', 'whatsapp.status_retry',
-  'instagram.token_sweep', 'instagram.profile_fetch', 'instagram.private_reply', 'instagram.resubscribe',
+  'instagram.token_sweep', 'instagram.insights_sync', 'instagram.profile_fetch', 'instagram.private_reply', 'instagram.resubscribe',
   // Phase 12: replay of a failed flow run, and due scheduled reports per workspace.
   'flow.replay', 'analytics.report_schedules',
   // Phase 13: AI assessment (debounced per conversation), insight runs and daily AI data retention.
@@ -37,6 +37,8 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   'commerce.product_import', 'commerce.platform_import',
   // Store plan Phase 4: an admin's "Sync now" of the full Meta catalogue sync (changes queue it from database triggers).
   'commerce.meta_catalogue_sync',
+  // v2.4-e2: the link page's Instagram grid refresh (also inserted directly by the sweep and the settings save).
+  'commerce.link_page_grid',
   // Khaga Support: one support-link event to the SOP app (queued by the outbox trigger; requeued after the event before it).
   'support.link_deliver',
   // Batch 5: the daily per-workspace template sync from Meta (lib/whatsapp/template-sync-job).
