@@ -358,11 +358,13 @@ function StepFields({
 export function switchSendMode(node: BuilderNode, mode: "window" | "private_reply", optInLabel: string): Partial<BuilderNode> | null {
   const text = typeof node.config.text === "string" ? node.config.text : "";
   const next = typeof node.config.next_node_key === "string" ? node.config.next_node_key : "";
+  // Both step types carry extra wordings; keep them, and add no key when there are none.
+  const alts = Array.isArray(node.config.alt_texts) ? { alt_texts: node.config.alt_texts } : {};
   if (mode === "private_reply" && node.node_type === "send_message") {
-    return { node_type: "ig_private_reply", config: { text, opt_in_label: optInLabel, next_node_key: next } };
+    return { node_type: "ig_private_reply", config: { text, opt_in_label: optInLabel, next_node_key: next, ...alts } };
   }
   if (mode === "window" && node.node_type === "ig_private_reply") {
-    return { node_type: "send_message", config: { text, next_node_key: next } };
+    return { node_type: "send_message", config: { text, next_node_key: next, ...alts } };
   }
   return null;
 }
