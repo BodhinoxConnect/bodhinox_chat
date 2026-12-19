@@ -42,10 +42,12 @@ describe('Record consent on WhatsApp (v1.1-i)', () => {
 
 describe('Add to Mailchimp list (v2.4-g)', () => {
   const step = (action: Record<string, unknown>) => via(n('act', 'actions', { actions: [action], next_node_key: 'end' }));
-  it('takes no settings: a plain one is valid on both channels, one with extra keys is refused', () => {
-    expect(errors(validateFlowForActivation(wa, step({ type: 'add_to_email_list' })))).toEqual([]);
-    expect(errors(validateFlowForActivation(ig, step({ type: 'add_to_email_list' })))).toEqual([]);
-    expect(errors(validateFlowForActivation(wa, step({ type: 'add_to_email_list', list_id: 'abc' })))).not.toEqual([]);
+  it('needs its consent button: one naming it is valid on both channels; none, a blank one or extra keys are refused', () => {
+    expect(errors(validateFlowForActivation(wa, step({ type: 'add_to_email_list', consent_reply_id: 'yes_emails' })))).toEqual([]);
+    expect(errors(validateFlowForActivation(ig, step({ type: 'add_to_email_list', consent_reply_id: 'yes_emails' })))).toEqual([]);
+    for (const bad of [{}, { consent_reply_id: '' }, { consent_reply_id: '  ' }, { consent_reply_id: 7 }, { consent_reply_id: 'y'.repeat(257) }])
+      expect(errors(validateFlowForActivation(wa, step({ type: 'add_to_email_list', ...bad })))).not.toEqual([]);
+    expect(errors(validateFlowForActivation(wa, step({ type: 'add_to_email_list', consent_reply_id: 'yes_emails', list_id: 'abc' })))).not.toEqual([]);
   });
 });
 

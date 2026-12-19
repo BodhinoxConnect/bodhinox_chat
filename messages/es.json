@@ -5198,7 +5198,9 @@
         "dealNeedsTitle": "Ponle un título al lead (máximo 200 caracteres)",
         "recordConsent": "Registrar consentimiento",
         "recordConsentHelp": "En WhatsApp, el consentimiento solo se registra justo después de que el cliente toque un botón. Coloca este paso directamente después de ese botón.",
-        "addToEmailListHelp": "Ponlo después de un botón con el que el cliente acepta recibir emails. Mailchimp le envía primero un email para confirmar."
+        "addToEmailListHelp": "Elige el botón con el que el cliente acepta recibir emails. Solo un toque en ese botón en esta ejecución envía su email. Mailchimp le envía primero un email para confirmar.",
+        "emailListButton": "Botón de consentimiento",
+        "emailListNeedsButton": "Elige el botón con el que el cliente acepta recibir emails"
       },
       "randomizer": {
         "title": "Repartir el tráfico",

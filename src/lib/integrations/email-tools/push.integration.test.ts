@@ -4,8 +4,17 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ safeFetch: vi.fn() }));
+const h = vi.hoisted(() => ({ safeFetch: vi.fn(), txCalls: 0, beforeTx: null as null | ((call: number) => Promise<void>) }));
 vi.mock('@/lib/webhooks/safe-fetch', async (original) => ({ ...(await original<typeof import('@/lib/webhooks/safe-fetch')>()), safeFetch: h.safeFetch }));
+// Counts the job's worker transactions, so a test can change the connection between the claim and the Mailchimp call.
+vi.mock('./connection', async (original) => {
+  const real = await original<typeof import('./connection')>();
+  return { ...real, emailToolWorkerTx: (async (accountId: string, work: never) => {
+    h.txCalls += 1;
+    if (h.beforeTx) await h.beforeTx(h.txCalls);
+    return (real.emailToolWorkerTx as (a: string, w: never) => Promise<unknown>)(accountId, work);
+  }) as typeof real.emailToolWorkerTx };
+});
 
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { encrypt } from '@/lib/whatsapp/encryption';
@@ -65,6 +74,8 @@ describe.skipIf(!fixtureDatabaseUrls())('email_tools.push (v2.4-g, real database
     onAdd = () => reply(200, { status: 'pending' });
     h.safeFetch.mockReset();
     h.safeFetch.mockImplementation(async () => onAdd());
+    h.txCalls = 0;
+    h.beforeTx = null;
     const accounts = [pair.a.accountId, pair.b.accountId];
     await q('DELETE FROM email_tool_connections WHERE account_id=ANY($1::uuid[])', [accounts]);
     await q('DELETE FROM web_forms WHERE account_id=ANY($1::uuid[])', [accounts]);
@@ -193,6 +204,39 @@ describe.skipIf(!fixtureDatabaseUrls())('email_tools.push (v2.4-g, real database
     expect(h.safeFetch).toHaveBeenCalledTimes(1);
     expect(h.safeFetch.mock.calls.every(([, init]) => (init as { method: string }).method === 'POST')).toBe(true);
     expect(await pushes(pair.a)).toEqual([{ status: 'done', code: null, source: 'web_form' }]);
+  });
+
+  it('(k) each flow step is its own push: a later step of the same run is sent after an earlier step skipped, once per step', async () => {
+    await connection(pair.a, { fname: false });
+    const { runId, contactId } = await flowRun(pair.a, null);
+    expect(await handleEmailToolPush(pair.a.accountId, { source: 'flow', subjectId: runId, contactId, nodeKey: 'first' }, TURN)).toBe('skipped');
+    await q('UPDATE contacts SET email=$2 WHERE id=$1', [contactId, 'later@example.com']);
+    expect(await handleEmailToolPush(pair.a.accountId, { source: 'flow', subjectId: runId, contactId, nodeKey: 'second' }, TURN)).toBe('done');
+    expect(await handleEmailToolPush(pair.a.accountId, { source: 'flow', subjectId: runId, contactId, nodeKey: 'second' }, TURN)).toBeNull();
+    expect(posts()).toHaveLength(1);
+    expect((await pushes(pair.a)).map((p) => [p.status, p.code])).toEqual([['skipped', 'no_email'], ['done', null]]);
+    for (const nodeKey of ['', 'a\nb', 'x'.repeat(101), 7])
+      expect(await handleEmailToolPush(pair.a.accountId, { source: 'flow', subjectId: runId, contactId, nodeKey }, TURN)).toBeNull();
+    const { draftId } = await finishedDraft(pair.a, { name: 'A', email: 'a@example.com', agree: true });
+    expect(await handleEmailToolPush(pair.a.accountId, { source: 'web_form', subjectId: draftId, nodeKey: 'act' }, TURN)).toBeNull();
+  });
+
+  it('(l) a disconnect, new key or new audience after the claim stops the push before the Mailchimp call', async () => {
+    const id = await connection(pair.a);
+    const first = await finishedDraft(pair.a, { name: 'A', email: 'a@example.com', agree: true });
+    h.beforeTx = async (call) => { if (call === 2) await q("UPDATE email_tool_connections SET credentials_enc=$2 WHERE id=$1", [id, encrypt(KEY)]); };
+    expect(await handleEmailToolPush(pair.a.accountId, { source: 'web_form', subjectId: first.draftId }, TURN)).toBe('skipped');
+    expect(await pushes(pair.a)).toEqual([{ status: 'skipped', code: 'not_connected', source: 'web_form' }]);
+    h.txCalls = 0;
+    const second = await finishedDraft(pair.a, { name: 'A', email: 'b@example.com', agree: true });
+    h.beforeTx = async (call) => { if (call === 2) await q("UPDATE email_tool_connections SET list_id='list2' WHERE id=$1", [id]); };
+    expect(await handleEmailToolPush(pair.a.accountId, { source: 'web_form', subjectId: second.draftId }, TURN)).toBe('skipped');
+    h.txCalls = 0;
+    const third = await finishedDraft(pair.a, { name: 'A', email: 'c@example.com', agree: true });
+    h.beforeTx = async (call) => { if (call === 2) await q('DELETE FROM email_tool_connections WHERE id=$1', [id]); };
+    expect(await handleEmailToolPush(pair.a.accountId, { source: 'web_form', subjectId: third.draftId }, TURN)).toBe('skipped');
+    expect(h.safeFetch).not.toHaveBeenCalled();
+    expect(await pushes(pair.a)).toEqual([]);
   });
 
   it("a job of A that names B's draft or run finds nothing and sends nothing", async () => {

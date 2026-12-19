@@ -254,12 +254,15 @@ async function recordWhatsAppConsent({ run, channel }: ActionsContext, state: un
 /**
  * v2.4-g: the customer's newest message in the run's conversation is their own button or list tap on a message the bot sent since this
  * run started, within CONSENT_TAP_MINUTES (the proof recordWhatsAppConsent uses, without its opt-out checks: this records nothing).
- * A typed message, a tap on the campaign that started the run, or an old tap is no proof.
+ * A typed message, a tap on the campaign that started the run, or an old tap is no proof. With `replyId`, only a tap on exactly that
+ * button or list row counts (the "Add to Mailchimp list" step's consent button), so a "No" or any other tap is no proof either.
  */
-export async function customerTappedInRun(tx: TenantTransaction, run: Pick<FlowRunRow, 'id' | 'account_id' | 'conversation_id'>): Promise<boolean> {
+export async function customerTappedInRun(tx: TenantTransaction, run: Pick<FlowRunRow, 'id' | 'account_id' | 'conversation_id'>,
+  replyId?: string): Promise<boolean> {
   if (!run.conversation_id) return false;
   const [newest] = await tx.$queryRaw<{ tapped: boolean }[]>(Prisma.sql`
-    SELECT m.interactive_reply_id IS NOT NULL AND m.created_at > now() - make_interval(mins => ${CONSENT_TAP_MINUTES}::int)
+    SELECT m.interactive_reply_id IS NOT NULL ${replyId === undefined ? Prisma.empty : Prisma.sql`AND m.interactive_reply_id = ${replyId}`}
+      AND m.created_at > now() - make_interval(mins => ${CONSENT_TAP_MINUTES}::int)
       AND EXISTS (SELECT 1 FROM messages asked JOIN flow_runs r ON r.account_id=asked.account_id AND r.id=${run.id}::uuid
         WHERE asked.account_id=m.account_id AND asked.conversation_id=m.conversation_id AND asked.id=m.reply_to_message_id
           AND asked.sender_type='bot' AND asked.created_at >= r.started_at) AS tapped
@@ -269,15 +272,19 @@ export async function customerTappedInRun(tx: TenantTransaction, run: Pick<FlowR
   return newest?.tapped === true;
 }
 
-/** v2.4-g, "Add to Mailchimp list": queued with the proof of the customer's tap; the job reads the contact's email and sends it as pending. */
-async function addToEmailList({ run, nodeKey }: ActionsContext, index: number): Promise<Outcome> {
+/**
+ * v2.4-g, "Add to Mailchimp list": queued with the proof of the customer's tap on the step's consent button; the job reads the contact's
+ * email and sends it as pending. A step without a consent button (saved before it was required) never queues anything.
+ */
+async function addToEmailList({ run, nodeKey }: ActionsContext, consentReplyId: unknown, index: number): Promise<Outcome> {
   if (!emailToolsEnabled()) return skip('email_tools_off');
   if (!run.contact_id) return skip('contact_missing');
   const contactId = run.contact_id;
   return worker(run.account_id, async (tx) => {
     // A code of its own, not in CONSENT_NOT_RECORDED: nothing was promised to the customer, so the run goes on to its next step.
-    if (!(await customerTappedInRun(tx, run))) return skip('email_consent_needs_button_tap');
-    await queueEmailToolPushTx(tx, { accountId: run.account_id, source: 'flow', subjectId: run.id, contactId,
+    if (typeof consentReplyId !== 'string' || !consentReplyId.trim() || !(await customerTappedInRun(tx, run, consentReplyId)))
+      return skip('email_consent_needs_button_tap');
+    await queueEmailToolPushTx(tx, { accountId: run.account_id, source: 'flow', subjectId: run.id, contactId, nodeKey,
       dedupeKey: `etp:flow:${run.id}:${nodeKey}:${index}:${run.transition_seq ?? 0}` });
     return ok;
   });
@@ -393,7 +400,7 @@ async function runOne(ctx: ActionsContext, action: FlowAction, index: number): P
       return notified.length ? ok : skip('nobody_to_notify');
     }
     case 'add_to_email_list':
-      return addToEmailList(ctx, index);
+      return addToEmailList(ctx, action.consent_reply_id, index);
     default:
       return skip('action_unknown');
   }

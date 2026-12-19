@@ -48,6 +48,9 @@ describe('member', () => {
     expect(addMemberBody('a@b.co', 'Asha', true)).toEqual({ email_address: 'a@b.co', status: 'pending', merge_fields: { FNAME: 'Asha' } });
     expect(addMemberBody('a@b.co', 'Asha', false)).toEqual({ email_address: 'a@b.co', status: 'pending' });
     expect(addMemberBody('a@b.co', null, true)).toEqual({ email_address: 'a@b.co', status: 'pending' });
+    // FNAME is the first name only: the first word of the contact's full name.
+    expect(addMemberBody('a@b.co', '  Asha   Rao Kumar ', true)).toEqual({ email_address: 'a@b.co', status: 'pending', merge_fields: { FNAME: 'Asha' } });
+    expect(addMemberBody('a@b.co', '   ', true)).toEqual({ email_address: 'a@b.co', status: 'pending' });
     expect(JSON.stringify(addMemberBody('a@b.co', 'Asha', true))).not.toMatch(/"status"\s*:\s*"subscribed"/);
   });
 

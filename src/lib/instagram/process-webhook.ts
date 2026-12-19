@@ -52,7 +52,7 @@ import { withJobScope } from '@/lib/jobs/scope';
 import { getEntitlements } from '@/lib/billing/entitlements';
 import { ingestInboundMessage } from '@/lib/whatsapp/ingest';
 import { autoHideReason, queueAutoHide, type AutoHideSettings } from './comment-auto-hide';
-import { instagramCommentAutoHideEnabled, instagramConfig, instagramIgnoreThreadRepliesEnabled, missingScopes } from './config';
+import { instagramCommentAutoHideEnabled, instagramConfig, instagramIgnoreThreadRepliesEnabled, instagramSharedPostTriggerEnabled, missingScopes } from './config';
 import { INSTAGRAM_PRIVATE_REPLY_JOB, INSTAGRAM_PROFILE_FETCH_JOB } from './jobs';
 import { lockInstagramSender } from '@/lib/contacts/identity-link';
 import { isOwnComment, ownCommentsKnown } from './own-comment';
@@ -218,7 +218,8 @@ function messageItems(message: Record<string, unknown>, baseMid: string): IgItem
           ig: withExtra({ story_mention: true, ...(url ? { url } : {}) }) };
       // A shared post or reel: stores the url and the shared_post marker only, never the title or media id.
       if (SHARED_POST_TYPES.has(type)) {
-        const mediaId = igId(payload?.ig_post_media_id) ?? igId(payload?.reel_video_id);
+        // Switched off, a share without an https url stays 'unsupported' exactly as before v2.4-b.
+        const mediaId = instagramSharedPostTriggerEnabled() ? igId(payload?.ig_post_media_id) ?? igId(payload?.reel_video_id) : null;
         if (url || mediaId) {
           const first = !sharedMarked;
           sharedMarked = true;

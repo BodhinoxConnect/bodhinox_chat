@@ -107,10 +107,31 @@ describe('parseMessagingEvent', () => {
       expect(pair[1].ig).toEqual({ url: 'https://cdn.example/p' });
     });
 
-    it('keeps a share with a media id but no url, without a url', () => {
-      const [item] = items('sp6', [{ type: 'ig_post', payload: { ig_post_media_id: '17900004', title: 'x' } }]);
-      expect(item.contentType).toBe('share');
-      expect(item.ig).toEqual({ shared_post: true });
+    it('with IG_SHARE_TRIGGER_ENABLED on, keeps a share with a media id but no url, without a url', () => {
+      vi.stubEnv('INSTAGRAM_ENABLED', 'true');
+      vi.stubEnv('IG_SHARE_TRIGGER_ENABLED', 'true');
+      try {
+        const [item] = items('sp6', [{ type: 'ig_post', payload: { ig_post_media_id: '17900004', title: 'x' } }]);
+        expect(item.contentType).toBe('share');
+        expect(item.ig).toEqual({ shared_post: true });
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it('switched off, a share with a media id but no url stays unsupported exactly as before', () => {
+      vi.stubEnv('IG_SHARE_TRIGGER_ENABLED', '');
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        for (const payload of [{ ig_post_media_id: '17900005', title: 'x' }, { reel_video_id: '17900006' }]) {
+          const [item] = items('sp6b', [{ type: 'ig_post', payload }]);
+          expect(item).toMatchObject({ contentType: 'unsupported', mediaUrl: null });
+          expect(item.ig).toEqual({ type: 'ig_post' });
+        }
+      } finally {
+        warn.mockRestore();
+        vi.unstubAllEnvs();
+      }
     });
 
     it('logs a share with no media by type only, and keeps it unsupported', () => {

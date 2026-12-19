@@ -1,5 +1,5 @@
 // v2.4-g on PostgreSQL: the "Add to Mailchimp list" flow action. It queues one push (ids only) only after the customer's own fresh tap on
-// a message the bot sent in this run; a replayed step queues no second job; a typed message, a campaign tap or an old tap skip
+// the step's consent button, on a message the bot sent in this run; a replayed step queues no second job; a typed message, a campaign tap or an old tap skip
 // email_consent_needs_button_tap and the run still goes on to its next step (it is not the consent step's cancelling skip); switched
 // off it skips email_tools_off and the run carries on.
 import { randomUUID } from 'node:crypto';
@@ -36,17 +36,18 @@ describe.skipIf(!fixtureDatabaseUrls())('Add to Mailchimp list flow action (v2.4
       VALUES($1,$2,$3,$4,'x',$5,$6,now()-$7::interval,$8) RETURNING id`,
     [a.accountId, conversationId, sender, replyId ? 'interactive' : 'text', `wamid.${randomUUID()}`, replyId, ago, parent]))[0].id;
   /** The customer taps "Yes" `ago` on a bot question sent `asked` ago; runs start 30 minutes ago. */
-  const tap = async (conversationId: string, ago = '0 seconds', asked = '20 minutes') =>
-    message(conversationId, 'customer', ago, 'yes', await message(conversationId, 'bot', asked));
+  const tap = async (conversationId: string, ago = '0 seconds', asked = '20 minutes', replyId = 'yes') =>
+    message(conversationId, 'customer', ago, replyId, await message(conversationId, 'bot', asked));
   const newRun = async (c: { contactId: string; conversationId: string }) => {
     const [{ id: flow }] = await q<{ id: string }>("INSERT INTO flows(account_id,user_id,name,trigger_type) VALUES($1,$2,'Leads','manual') RETURNING id",
       [a.accountId, a.users.owner.userId]);
     return (await q(`INSERT INTO flow_runs(account_id,flow_id,user_id,contact_id,conversation_id,status,current_node_key,started_at)
       VALUES($1,$2,$3,$4,$5,'active','act',now()-interval '30 minutes') RETURNING *`, [a.accountId, flow, a.users.owner.userId, c.contactId, c.conversationId]))[0];
   };
-  const step = async (run: Record<string, unknown>) => (await runActions({ db: databaseAdmin({ accountId: a.accountId, role: 'owner' }),
-    run: { ...run } as unknown as FlowRunRow, nodeKey: 'act', channel: 'whatsapp', flowName: 'Leads', interpolate: async (t) => t },
-  [{ type: 'add_to_email_list' } as FlowAction])).skipped.map((s) => s.reason);
+  const step = async (run: Record<string, unknown>, action: Record<string, unknown> = { type: 'add_to_email_list', consent_reply_id: 'yes' }) =>
+    (await runActions({ db: databaseAdmin({ accountId: a.accountId, role: 'owner' }),
+      run: { ...run } as unknown as FlowRunRow, nodeKey: 'act', channel: 'whatsapp', flowName: 'Leads', interpolate: async (t) => t },
+    [action as FlowAction])).skipped.map((s) => s.reason);
   const jobs = (runId: unknown) => q<{ payload: Record<string, unknown>; dedupe_key: string }>(
     "SELECT payload, dedupe_key FROM jobs WHERE type='email_tools.push' AND tenant_id=$1 AND payload->>'subjectId'=$2", [a.accountId, String(runId)]);
 
@@ -59,7 +60,7 @@ describe.skipIf(!fixtureDatabaseUrls())('Add to Mailchimp list flow action (v2.4
     expect(await step(run)).toEqual([]);
     const queued = await jobs(run.id);
     expect(queued).toHaveLength(1);
-    expect(queued[0].payload).toEqual({ source: 'flow', subjectId: run.id, contactId: c.contactId });
+    expect(queued[0].payload).toEqual({ source: 'flow', subjectId: run.id, contactId: c.contactId, nodeKey: 'act' });
     expect(JSON.stringify(queued)).not.toContain('lead@example.com');
   });
 
@@ -81,6 +82,20 @@ describe.skipIf(!fixtureDatabaseUrls())('Add to Mailchimp list flow action (v2.4
     }
   });
 
+  it("only a tap on the step's own consent button counts: a 'No' or other button, or a step without one, queues nothing", async () => {
+    vi.stubEnv('EMAIL_TOOLS_ENABLED', 'true');
+    const no = await chat();
+    await tap(no.conversationId, '1 minute', '20 minutes', 'no');
+    const noRun = await newRun(no);
+    expect(await step(noRun)).toEqual(['email_consent_needs_button_tap']);
+    const yes = await chat();
+    await tap(yes.conversationId, '1 minute');
+    const yesRun = await newRun(yes);
+    for (const action of [{ type: 'add_to_email_list' }, { type: 'add_to_email_list', consent_reply_id: '' }])
+      expect(await step(yesRun, action)).toEqual(['email_consent_needs_button_tap']);
+    for (const run of [noRun, yesRun]) expect(await jobs(run.id)).toEqual([]);
+  });
+
   it('through the engine, without a fresh tap the run skips the step, goes on to the next one and completes; nothing is queued', async () => {
     vi.stubEnv('EMAIL_TOOLS_ENABLED', 'true');
     const c = await chat();
@@ -89,7 +104,7 @@ describe.skipIf(!fixtureDatabaseUrls())('Add to Mailchimp list flow action (v2.4
       VALUES($1,$2,'Leads','active','manual','start') RETURNING id`, [a.accountId, a.users.owner.userId]);
     const nodes: [string, string, Record<string, unknown>][] = [
       ['start', 'start', { next_node_key: 'email' }],
-      ['email', 'actions', { actions: [{ type: 'add_to_email_list' }], next_node_key: 'after' }],
+      ['email', 'actions', { actions: [{ type: 'add_to_email_list', consent_reply_id: 'yes' }], next_node_key: 'after' }],
       ['after', 'actions', { actions: [{ type: 'set_field', target: 'contact_field', key: 'name', value: 'Reached' }], next_node_key: 'done' }],
       ['done', 'end', {}]];
     for (const [key, type, config] of nodes) {

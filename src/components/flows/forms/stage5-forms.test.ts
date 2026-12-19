@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { IG_PROFILE_FACTS, SYSTEM_FACTS } from "@/lib/flows/types";
 import type { BuilderNode } from "../shared";
 import { replyDelayParts, setReplyDelay } from "../triggers/ig-trigger-config";
-import { actionPickerGroups, defaultAction, moveItem, readActions } from "./actions-form";
+import { actionPickerGroups, defaultAction, moveItem, readActions, tappableButtons } from "./actions-form";
 import { freeGoalTypes, readGoals, toggleLeadField } from "./ai-goals-editor";
 import {
   BASE_SUBJECTS,
@@ -190,7 +190,17 @@ describe("actions step", () => {
     expect(actionPickerGroups(false).flatMap((g) => g.types)).not.toContain("add_to_email_list");
     expect(actionPickerGroups(false, false, true).find((g) => g.group === "contact")?.types).toContain("add_to_email_list");
     expect(actionPickerGroups(true, false, true).flatMap((g) => g.types)).not.toContain("add_to_email_list");
-    expect(defaultAction("add_to_email_list")).toEqual({ type: "add_to_email_list" });
+    expect(defaultAction("add_to_email_list")).toEqual({ type: "add_to_email_list", consent_reply_id: "" });
+  });
+
+  it("lists the flow's buttons and list rows as the Mailchimp step's consent button choices", () => {
+    const nodes = [
+      { node_key: "ask", node_type: "send_buttons", config: { text: "Can we email you?", buttons: [{ reply_id: "yes", title: "Yes" }, { reply_id: "no", title: "No" }] } },
+      { node_key: "menu", node_type: "send_list", config: { text: "Pick", sections: [{ rows: [{ reply_id: "news", title: "News" }, { reply_id: "yes", title: "Dup" }] }] } },
+      { node_key: "msg", node_type: "send_message", config: { text: "Hi" } },
+    ] as unknown as BuilderNode[];
+    expect(tappableButtons(nodes)).toEqual([
+      { id: "yes", name: "Can we email you? > Yes" }, { id: "no", name: "Can we email you? > No" }, { id: "news", name: "Pick > News" }]);
   });
 
   it("offers Record consent on a WhatsApp flow only with the v1.1-i switch, on the WhatsApp channel", () => {

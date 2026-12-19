@@ -114,11 +114,13 @@ export async function mailchimpListHasFname(auth: MailchimpKey, listId: string):
 
 /**
  * The body of the one write: a new member is 'pending' (Mailchimp's double opt-in: the person confirms by email first), with FNAME when
- * the audience has it. It only ever creates: an existing member (also an unsubscribed one) is never changed, not even its name.
+ * the audience has it (the first word of the name: contacts keep one full-name field). It only ever creates: an existing member (also an
+ * unsubscribed one) is never changed, not even its name.
  */
 export function addMemberBody(email: string, name: string | null, listHasFname: boolean): Record<string, unknown> {
   const body: Record<string, unknown> = { email_address: email, status: 'pending' };
-  if (listHasFname && name) body.merge_fields = { FNAME: name.slice(0, 255) };
+  const firstName = name?.trim().split(/\s+/)[0] ?? '';
+  if (listHasFname && firstName) body.merge_fields = { FNAME: firstName.slice(0, 255) };
   return body;
 }
 

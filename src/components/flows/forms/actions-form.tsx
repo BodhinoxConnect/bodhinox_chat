@@ -75,8 +75,31 @@ export function defaultAction(type: FlowActionType, whatsapp = false): FlowActio
     case "move_deal_stage":
       return { type, pipeline_id: "", stage_id: "" };
     case "add_to_email_list":
-      return { type };
+      return { type, consent_reply_id: "" };
   }
+}
+
+/** The flow's buttons and list rows a customer can tap, as "step text > button" (the Mailchimp step's consent button choices). */
+export function tappableButtons(nodes: readonly BuilderNode[]): Array<{ id: string; name: string }> {
+  const seen = new Set<string>();
+  const out: Array<{ id: string; name: string }> = [];
+  const add = (replyId: unknown, title: unknown, step: unknown) => {
+    if (typeof replyId !== "string" || !replyId || seen.has(replyId)) return;
+    seen.add(replyId);
+    const stepText = typeof step === "string" && step.trim() ? `${step.trim().slice(0, 40)} > ` : "";
+    out.push({ id: replyId, name: `${stepText}${typeof title === "string" && title ? title : replyId}` });
+  };
+  for (const node of nodes) {
+    const cfg = node.config as { text?: unknown; buttons?: unknown; sections?: unknown };
+    if (node.node_type === "send_buttons" && Array.isArray(cfg.buttons)) {
+      for (const b of cfg.buttons as Array<{ reply_id?: unknown; title?: unknown }>) add(b?.reply_id, b?.title, cfg.text);
+    } else if (node.node_type === "send_list" && Array.isArray(cfg.sections)) {
+      for (const section of cfg.sections as Array<{ rows?: unknown }>) {
+        for (const r of Array.isArray(section?.rows) ? (section.rows as Array<{ reply_id?: unknown; title?: unknown }>) : []) add(r?.reply_id, r?.title, cfg.text);
+      }
+    }
+  }
+  return out;
 }
 
 /** Moves item `i` one place up (-1) or down (+1); out of range leaves the list as it is. */
@@ -293,7 +316,12 @@ function ActionFields({ id, action, onChange, allNodes, currentKey }: {
     case "resume_automations":
       return null;
     case "add_to_email_list":
-      return <p className={help}>{t("addToEmailListHelp")}</p>;
+      return (
+        <div>
+          {picker(action.consent_reply_id ?? "", tappableButtons(allNodes), (consent_reply_id) => onChange({ ...action, consent_reply_id }), t("emailListButton"))}
+          <p className={help}>{t("addToEmailListHelp")}</p>
+        </div>
+      );
     case "log_conversion":
       return picker(action.event_type_id, eventTypes, (event_type_id) => onChange({ ...action, event_type_id }), t("types.log_conversion"));
     case "set_conversation_status":

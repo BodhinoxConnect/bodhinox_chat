@@ -17,6 +17,8 @@ import { mailchimpAddMember, parseMailchimpKey } from './mailchimp';
 import type { EmailToolPushPayload } from './queue';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** A flow step's key (flow_nodes.node_key; any text up to 100 characters, no line breaks), kept short for the push's dedupe key. */
+const NODE_KEY = /^[^\r\n]{1,100}$/;
 
 export interface PushTurn { attempts: number; maxAttempts: number }
 export type PushOutcome = 'done' | 'skipped' | 'failed' | null;
@@ -26,7 +28,9 @@ export function parsePushPayload(raw: unknown): EmailToolPushPayload | null {
   const p = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : null;
   if (!p || (p.source !== 'web_form' && p.source !== 'flow') || typeof p.subjectId !== 'string' || !UUID.test(p.subjectId)) return null;
   if (p.contactId !== undefined && (typeof p.contactId !== 'string' || !UUID.test(p.contactId))) return null;
-  return { source: p.source, subjectId: p.subjectId, ...(typeof p.contactId === 'string' ? { contactId: p.contactId } : {}) };
+  if (p.nodeKey !== undefined && (p.source !== 'flow' || typeof p.nodeKey !== 'string' || !NODE_KEY.test(p.nodeKey))) return null;
+  return { source: p.source, subjectId: p.subjectId, ...(typeof p.contactId === 'string' ? { contactId: p.contactId } : {}),
+    ...(typeof p.nodeKey === 'string' ? { nodeKey: p.nodeKey } : {}) };
 }
 
 /** What the lead says: the member to send, or why not. */
@@ -82,7 +86,9 @@ export async function handleEmailToolPush(accountId: string, rawPayload: unknown
     if (!connection) return null;
     const lead = await readLead(tx, accountId, payload);
     if (!lead) return null;
-    const dedupeKey = `${payload.source}:${payload.subjectId}`;
+    // One push per form draft, and per flow run and step: a second "Add to Mailchimp list" step of a run (say after the contact gave an
+    // email) is not lost behind an earlier step's skip. Mailchimp's create-only add keeps a repeat harmless per contact and audience.
+    const dedupeKey = payload.nodeKey ? `${payload.source}:${payload.subjectId}:${payload.nodeKey}` : `${payload.source}:${payload.subjectId}`;
     await tx.$executeRaw`INSERT INTO email_tool_pushes(account_id, connection_id, source, subject_id, dedupe_key)
       VALUES(${accountId}::uuid, ${connection.id}::uuid, ${payload.source}, ${payload.subjectId}::uuid, ${dedupeKey})
       ON CONFLICT (connection_id, dedupe_key) DO NOTHING`;
@@ -110,6 +116,14 @@ export async function handleEmailToolPush(accountId: string, rawPayload: unknown
   if (!auth || auth.dc !== connection.dc) {
     await settle(accountId, pushId, 'failed', 'key_invalid');
     return 'failed';
+  }
+  // Right before the call: an admin who disconnected (or changed the key or audience) since the claim stops this push.
+  const current = await emailToolWorkerTx(accountId, (tx) => tx.$queryRaw<{ same: boolean }[]>`
+    SELECT status='active' AND credentials_enc=${connection.credentials_enc} AND list_id=${connection.list_id} AS same
+    FROM email_tool_connections WHERE account_id=${accountId}::uuid AND id=${connection.id}::uuid`);
+  if (current[0]?.same !== true) {
+    await settle(accountId, pushId, 'skipped', 'not_connected');
+    return 'skipped';
   }
   const result = await mailchimpAddMember(auth, connection.list_id, { email: lead.email, name: lead.name, listHasFname: connection.list_has_fname });
   if (result.ok) {

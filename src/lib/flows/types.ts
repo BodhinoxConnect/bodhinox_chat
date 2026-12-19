@@ -816,7 +816,11 @@ export type FlowAction =
   | { type: "create_deal"; pipeline_id: string; stage_id: string; title: string; value?: number }
   /** The contact's newest open deal in the pipeline goes to the stage; `status` also marks it won or lost. */
   | { type: "move_deal_stage"; pipeline_id: string; stage_id: string; status?: "won" | "lost" }
-  | { type: "add_to_email_list" };
+  /**
+   * v2.4-g: sends the contact's email to Mailchimp only when the customer's newest message is their tap on exactly this button
+   * (a send_buttons button or send_list row `reply_id`) on a message the bot sent in this run. Required: any other tap is no consent.
+   */
+  | { type: "add_to_email_list"; consent_reply_id: string };
 
 /** Pause lengths an action or the inbox may choose, in minutes (null = until resumed). */
 export const PAUSE_MINUTES_CHOICES = [30, 60, 180, 360, 720, 1440, null] as const;

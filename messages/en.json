@@ -5198,7 +5198,9 @@
         "dealNeedsTitle": "Give the lead a title (at most 200 characters)",
         "recordConsent": "Record consent",
         "recordConsentHelp": "On WhatsApp, an opt-in is recorded only right after the customer taps a button. Place this step directly after that button.",
-        "addToEmailListHelp": "Put this after a button where the customer agrees to emails. Mailchimp emails them to confirm first."
+        "addToEmailListHelp": "Choose the button where the customer agrees to emails. Only a tap on that button in this run sends their email. Mailchimp emails them to confirm first.",
+        "emailListButton": "Consent button",
+        "emailListNeedsButton": "Choose the button where the customer agrees to emails"
       },
       "randomizer": {
         "title": "Split the traffic",

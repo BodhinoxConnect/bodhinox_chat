@@ -19,11 +19,13 @@ Only keys of the exact form `<32 hex digits>-us<number>` are accepted. Bodhinox 
 - **Web forms.** In a web form's **Settings**, under **Send to Mailchimp**, choose the form's email field and its opt-in field
   ("Email me news", type *opt-in*). A finished form is sent only when the visitor ticked the opt-in. Nothing else about the form changes,
   and the contact in Bodhinox is not updated by this.
-- **Flows.** The action **Add to Mailchimp list** sends the contact's email. Put it right after a button where the customer agrees to
-  emails ("Can we email you?"): it only runs when the customer's newest message is their own tap on a button the bot sent in this
-  run, within 15 minutes. Otherwise the step is skipped (`email_consent_needs_button_tap`) and the flow goes on to its next step. Any
-  button tap counts, so place the step only on the "Yes" path. A contact without an email is skipped. On Instagram the step is always
-  skipped for now (an Instagram quick reply is not linked to the message it answers).
+- **Flows.** The action **Add to Mailchimp list** sends the contact's email. Ask first with a button or list step ("Can we email you?"),
+  then in the action choose its **Consent button** (the "Yes" button); the step cannot be saved without one. It only runs when the
+  customer's newest message is their own tap on exactly that button, on a message the bot sent in this run, within 15 minutes. A tap on
+  any other button ("No"), a typed answer or an old tap skips the step (`email_consent_needs_button_tap`) and the flow goes on to its
+  next step. A contact without an email is skipped. Each step is its own push, so a later step in the same run still sends after an
+  earlier one was skipped (say, before the contact gave an email). On Instagram the step is always skipped for now (an Instagram quick
+  reply is not linked to the message it answers).
 
 ## Double opt-in
 
@@ -31,7 +33,7 @@ Every new person is added as **pending**: Mailchimp sends them its own confirmat
 confirm. Bodhinox never adds anyone as subscribed. Bodhinox only adds new people: someone already in the audience is left exactly as
 they are (status and name), so a person who unsubscribed is never subscribed again and nobody can rename an existing subscriber through
 a form. Sending the same lead twice changes nothing and sends no second email. Audiences with other required fields still take the
-lead (only email and first name are sent).
+lead (only email and first name are sent: the first word of the contact's or form's name, as FNAME).
 
 ## What Bodhinox keeps
 
@@ -53,7 +55,8 @@ reason code (never the email, name or answers), for 90 days.
 ## What it does not do
 
 - Deleting a contact, or a contact opting out here, does **not** remove or unsubscribe them in Mailchimp. Do that in Mailchimp.
-- Disconnecting deletes the key and the push log; people already sent stay in Mailchimp.
+- Disconnecting deletes the key and the push log; people already sent stay in Mailchimp. A push that was already being sent checks the
+  connection again right before the call, so after a disconnect (or a new key or audience) it sends nothing.
 - Only the first 100 audiences of the Mailchimp account can be chosen.
 - No tags, no fields other than email and first name (FNAME, when the audience has it), no audience per form or per flow step, no bulk
   export of existing contacts and no retry button.
