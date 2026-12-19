@@ -809,10 +809,17 @@ async function recordComment(owner: Owner, comment: ParsedComment, automate = tr
       : { accountId: owner.accountId, eventId: event.id };
     await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key)
       VALUES(${INSTAGRAM_PRIVATE_REPLY_JOB},${owner.accountId}::uuid,${JSON.stringify(payload)}::jsonb,
-        ${`igpr:${event.id}`}) ON CONFLICT(dedupe_key) DO NOTHING`;
+        ${catchup ? catchupJobKey(event.id, catchup.runId) : `igpr:${event.id}`}) ON CONFLICT(dedupe_key) DO NOTHING`;
     return 'queued';
   });
 }
+
+/**
+ * v2.4-a: a catch-up comment's private reply job. Its own key, because a claimed no_rule comment may already have a
+ * finished igpr:<event id> job (kept 30 days) that would swallow the insert and leave the comment queued for good.
+ * The DM itself stays once per comment (dispatchOnce ig_private_reply:<comment_id>); the run's queued_count reads this key.
+ */
+export const catchupJobKey = (eventId: string, runId: string): string => `igpr:${eventId}:catchup:${runId}`;
 
 /** v2.4-a: what a catch-up run asks of recordComment (comment-catchup.ts). `commentedAt`: the comment's Meta time. */
 export interface CatchupTarget { flowId: string; runId: string; commentedAt: Date }

@@ -2,7 +2,8 @@
 //
 // The webhook processor (process-webhook.ts) records each comment once in
 // instagram_comment_events (UNIQUE (instagram_account_id, comment_id)) and
-// queues this job once per comment (dedupe igpr:<event id>) with status 'queued':
+// queues this job once per comment (dedupe igpr:<event id>; a catch-up run's igpr:<event id>:catchup:<run id>,
+// v2.4-a) with status 'queued':
 //   - { eventId }: a legacy comment rule matched. This job sends that rule's
 //     text as ONE private reply (runPrivateReply).
 //   - { eventId, flows, fallbackRuleId }: live ig_comment flows may take the
@@ -537,7 +538,7 @@ async function liveCommentTrigger(accountId: string, flowId: string, index: numb
 
 export type PublicReplyOutcome = 'posted' | 'unknown' | 'rejected' | 'disabled' | 'unavailable'
   | 'capped_sample' | 'capped_post' | 'capped_hour'
-  /** v2.4-a: a comment recorded by a "run on recent comments" whose admin did not tick the public reply (DM only). */
+  /** v2.4-a: a comment recorded by a "run on recent comments" whose admin did not tick the public reply (DM only), or already answered. */
   | 'capped_catchup';
 
 interface PublicReplyRow {
@@ -545,7 +546,10 @@ interface PublicReplyRow {
   instagram_account_id: string; account_status: string; scopes: string[] | null; access_token_enc: string | null;
   connection_kind: string | null; public_reply_hourly_limit: number | null; public_reply_post_limit: number | null;
   public_reply_every_n: number | null; attempted: boolean;
-  /** False only for a comment a catch-up run recorded without the public reply option (v2.4-a). */
+  /**
+   * False only for a comment a catch-up run recorded without the public reply option, or one staff (a Moderate page
+   * reply) or the account itself (answered_comment_ids) already answered (v2.4-a).
+   */
   public_allowed: boolean;
 }
 
@@ -591,7 +595,7 @@ async function publicReplyCap(tx: TenantTransaction, accountId: string, row: Pub
  * dispatchOnce alone decides, so an unclear outcome stays 'unknown'.
  */
 export async function postCommentPublicReply(accountId: string, eventId: string, text: string,
-  opts: { sample?: boolean; now?: Date } = {}): Promise<PublicReplyOutcome> {
+  opts: { sample?: boolean; now?: Date; approved?: boolean } = {}): Promise<PublicReplyOutcome> {
   if (!instagramConfig()) return 'disabled';
   if (!UUID.test(accountId) || !UUID.test(eventId)) throw new Error('Invalid comment reply request');
   if (!validCommentReply(text)) return 'rejected';
@@ -603,8 +607,10 @@ export async function postCommentPublicReply(accountId: string, eventId: string,
         a.public_reply_hourly_limit, a.public_reply_post_limit, a.public_reply_every_n,
         EXISTS (SELECT 1 FROM outbound_intents o WHERE o.account_id=e.account_id
           AND o.idempotency_key=${`${accountId}:ig-comment-reply:`} || e.comment_id) AS attempted,
-        NOT EXISTS (SELECT 1 FROM instagram_comment_catchup_runs r WHERE r.account_id=e.account_id
-          AND r.id=e.catchup_run_id AND NOT r.public_reply) AS public_allowed
+        NOT EXISTS (SELECT 1 FROM instagram_comment_catchup_runs r WHERE r.account_id=e.account_id AND r.id=e.catchup_run_id
+          AND (NOT r.public_reply OR e.comment_id = ANY(r.answered_comment_ids)
+            OR EXISTS (SELECT 1 FROM instagram_comment_actions x WHERE x.account_id=e.account_id AND x.instagram_account_id=e.instagram_account_id
+              AND x.comment_id=e.comment_id AND x.action='reply' AND x.status IN ('queued','done','unknown')))) AS public_allowed
       FROM instagram_comment_events e JOIN instagram_accounts a ON a.account_id=e.account_id AND a.id=e.instagram_account_id
       WHERE e.account_id=${accountId}::uuid AND e.id=${eventId}::uuid
       FOR UPDATE OF e`);
@@ -615,8 +621,9 @@ export async function postCommentPublicReply(accountId: string, eventId: string,
     // Decrypt before the reservation: a failure here takes no slot.
     const token = decrypt(row.access_token_enc);
     if (!row.public_reply_at && !row.attempted) {
-      // v2.4-a: old comments get the DM only, unless the admin asked for the public reply too.
-      if (!row.public_allowed) return 'capped_catchup';
+      // v2.4-a: old comments get the DM only, unless the admin asked for the public reply too, and never one under a
+      // comment staff or the account already answered. A reply a person approved (opts.approved) is theirs to send.
+      if (!row.public_allowed && !opts.approved) return 'capped_catchup';
       const capped = await publicReplyCap(tx, accountId, row, opts.sample !== false, now);
       if (capped) return capped;
       await tx.$executeRaw`UPDATE instagram_comment_events SET public_reply_at=${now}::timestamptz

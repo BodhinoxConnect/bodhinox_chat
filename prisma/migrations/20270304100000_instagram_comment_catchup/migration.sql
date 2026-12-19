@@ -10,8 +10,10 @@
 --   - At most one queued or running run per Instagram account.
 -- Members read; admins insert previews as themselves and move a preview to queued or cancelled; only the worker
 -- runs it. requested_by is audit identity (SET NULL when the user is removed). Additive: a new, empty table, so
--- plain indexes are fine. instagram_comment_events.catchup_run_id names the run that recorded or took a comment
--- (FK NOT VALID here, validated in 20270304100010; its index is built concurrently in 20270304100020).
+-- plain indexes are fine. instagram_comment_events gets its columns in 20270304100005, in a transaction of its own
+-- that locks no other busy table.
+--   - answered_comment_ids: comments of the run the account itself had already replied to on Instagram when the
+--     job read them (the worker sets it); a ticked public reply is never posted under those.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 
@@ -28,6 +30,9 @@ CREATE TABLE instagram_comment_catchup_runs (
     CHECK (cardinality(comment_ids) <= 200
       AND (cardinality(comment_ids) = 0 OR array_to_string(comment_ids, ',') ~ '^\d{1,32}(,\d{1,32})*$')),
   public_reply boolean NOT NULL DEFAULT false,
+  answered_comment_ids text[] NOT NULL DEFAULT '{}'
+    CHECK (cardinality(answered_comment_ids) <= 200
+      AND (cardinality(answered_comment_ids) = 0 OR array_to_string(answered_comment_ids, ',') ~ '^\d{1,32}(,\d{1,32})*$')),
   status text NOT NULL DEFAULT 'preview' CHECK (status IN ('preview','queued','running','done','failed','cancelled')),
   skipped_window int NOT NULL DEFAULT 0 CHECK (skipped_window >= 0),
   skipped_handled int NOT NULL DEFAULT 0 CHECK (skipped_handled >= 0),
@@ -103,15 +108,5 @@ END $$;
 REVOKE ALL ON FUNCTION instagram_comment_catchup_runs_guard() FROM PUBLIC;
 CREATE TRIGGER instagram_comment_catchup_runs_guard BEFORE UPDATE ON instagram_comment_catchup_runs
   FOR EACH ROW EXECUTE FUNCTION instagram_comment_catchup_runs_guard();
-
--- The run that recorded or took a comment (null for every live comment). Grants on the events table are table-level.
--- commented_at: the comment's own Meta time, set only by a catch-up run. received_at stays the insertion time, so
--- the owner's DM queue and analytics keep their order; the 7-day private-reply window counts from
--- COALESCE(commented_at, received_at).
-ALTER TABLE instagram_comment_events ADD COLUMN catchup_run_id uuid;
-ALTER TABLE instagram_comment_events ADD COLUMN commented_at timestamptz;
-ALTER TABLE instagram_comment_events ADD CONSTRAINT instagram_comment_events_catchup_run_fkey
-  FOREIGN KEY (account_id, catchup_run_id) REFERENCES instagram_comment_catchup_runs(account_id, id)
-  ON DELETE SET NULL (catchup_run_id) NOT VALID;
 
 COMMIT;
