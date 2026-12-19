@@ -52,7 +52,7 @@ import { withJobScope } from '@/lib/jobs/scope';
 import { getEntitlements } from '@/lib/billing/entitlements';
 import { ingestInboundMessage } from '@/lib/whatsapp/ingest';
 import { autoHideReason, queueAutoHide, type AutoHideSettings } from './comment-auto-hide';
-import { instagramCommentAutoHideEnabled, instagramConfig, instagramIgnoreThreadRepliesEnabled, missingScopes } from './config';
+import { igCaptionCodeEnabled, instagramCommentAutoHideEnabled, instagramConfig, instagramIgnoreThreadRepliesEnabled, missingScopes } from './config';
 import { INSTAGRAM_PRIVATE_REPLY_JOB, INSTAGRAM_PROFILE_FETCH_JOB } from './jobs';
 import { lockInstagramSender } from '@/lib/contacts/identity-link';
 import { isOwnComment, ownCommentsKnown } from './own-comment';
@@ -65,6 +65,7 @@ import { isEmojiOnly } from './ai-readable';
 import { queueEchoPauseCheck } from './echo-pause';
 import type { FlowRow, IgCommentTriggerConfig, IgLiveCommentTriggerConfig } from '@/lib/flows/types';
 import { isAiQuickReplyPayload } from './postback-payloads';
+import { captionCodeBinding } from './caption-codes';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const IG_ID = /^\d{1,32}$/;
@@ -701,6 +702,9 @@ async function commentFlowChoices(tx: TenantTransaction, owner: Owner, comment: 
           ORDER BY started_at, id LIMIT 1`;
         resolvedNext = first?.media_id ?? null;
       }
+      // v2.4-d: a caption-code trigger matches only the post the worker bound it to (never while the switch is off).
+      if (config.post_scope === 'caption_code') resolvedNext = igCaptionCodeEnabled() && typeof config.caption_code === 'string'
+        ? await captionCodeBinding(tx, owner.accountId, flow.id, index, config.caption_code, owner.instagramAccountId) : null;
       const match = commentMatchesTrigger(config, facts, resolvedNext);
       if (match === 'no' || (best && (best.match === 'yes' || match === 'check'))) continue;
       best = { flowId: flow.id, createdAt: new Date(flow.created_at).toISOString(), config, match, trigger: index, draft: flow.status === 'draft' };

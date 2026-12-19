@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  igCommentCatchupEnabled, instagramAvailable, instagramBackupPublicReplyEnabled, instagramCommentAutoHideEnabled, instagramCommentModerationEnabled, instagramConfig, instagramEnabled, instagramIgnoreThreadRepliesEnabled, instagramInsightsEnabled, instagramLoginConfig, instagramOwnerLimitsEnabled, instagramScheduledAutomationsEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig,
+  igCaptionCodeEnabled, igCommentCatchupEnabled, instagramAvailable, instagramBackupPublicReplyEnabled, instagramCommentAutoHideEnabled, instagramCommentModerationEnabled, instagramConfig, instagramEnabled, instagramIgnoreThreadRepliesEnabled, instagramInsightsEnabled, instagramLoginConfig, instagramOwnerLimitsEnabled, instagramScheduledAutomationsEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig,
 } from './config';
 
 const FULL = {
@@ -219,6 +219,14 @@ describe('ignoring replies under comments (igp-a)', () => {
     expect(instagramInsightsEnabled(on)).toBe(true);
     expect(instagramStatus({ ...FULL, ...on })).toMatchObject({ enabled: true, accountInsightsEnabled: true });
     expect(instagramStatus(FULL)).not.toHaveProperty('accountInsightsEnabled');
+  });
+  it('caption codes need IG_CAPTION_CODE_ENABLED and INSTAGRAM_ENABLED (v2.4-d)', () => {
+    const on = { INSTAGRAM_ENABLED: 'true', IG_CAPTION_CODE_ENABLED: 'true' };
+    for (const env of [{}, { INSTAGRAM_ENABLED: 'true' }, { IG_CAPTION_CODE_ENABLED: 'true' }, { ...on, IG_CAPTION_CODE_ENABLED: '1' }])
+      expect(igCaptionCodeEnabled(env)).toBe(false);
+    expect(igCaptionCodeEnabled(on)).toBe(true);
+    expect(instagramStatus({ ...FULL, ...on })).toMatchObject({ enabled: true, captionCodeEnabled: true });
+    expect(instagramStatus(FULL)).not.toHaveProperty('captionCodeEnabled');
   });
 });
 

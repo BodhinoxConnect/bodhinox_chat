@@ -3,7 +3,7 @@
 /**
  * Settings for the Stage 2 triggers, mounted by the trigger panel:
  * - a comment on a post (`ig_comment`): account, which posts (any, chosen,
- *   the next one), include / exclude keywords with their modes, and 0–3
+ *   the next one, or (v2.4-d) the post with a caption code), include / exclude keywords with their modes, and 0–3
  *   public replies;
  * - a reply to a story (`ig_story_reply`): stories, keywords, reactions;
  * - a story mention (`ig_story_mention`) and the default reply
@@ -23,7 +23,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { IG_TRIGGER_LIMITS, type IgCommentFrequency, type IgKeywordMode, type IgPostScope, type IgPublicReplyWhen, type TriggerFrequency } from "@/lib/flows/types";
 import { refLinkUrl } from "@/lib/instagram/ref-links";
 import { IgKeywordEditor } from "./ig-keyword-editor";
-import { IgPostPicker, useBackupPublicReplyEnabled, useInstagramAccounts, type PickerAccount } from "./ig-post-picker";
+import { IgPostPicker, useBackupPublicReplyEnabled, useCaptionCodeEnabled, useInstagramAccounts, type PickerAccount } from "./ig-post-picker";
+import { CaptionCodeStatus } from "./caption-code-status";
+import { useOptionalFlowEditor } from "../flow-editor-state";
+import { Button } from "@/components/ui/button";
 import { IgReplyVariants } from "./ig-reply-variants";
 import { addIds, addRefKeys, readStrings, replyDelayParts, setPostScope, setPublicReplies, setReplyDelay, setTriggerAccount, toggleMedia, type ReplyDelayUnit } from "./ig-trigger-config";
 import { Input } from "@/components/ui/input";
@@ -219,7 +222,17 @@ export function IgStoryReplyTriggerFields({ config, onChange }: Props) {
 export function IgCommentTriggerFields({ config, onChange }: Props) {
   const t = useTranslations("Flows.triggers.igComment");
   const accounts = useInstagramAccounts();
-  const scope: IgPostScope = config.post_scope === "specific" || config.post_scope === "next" ? config.post_scope : "any";
+  const scope: IgPostScope = config.post_scope === "specific" || config.post_scope === "next" || config.post_scope === "caption_code"
+    ? config.post_scope : "any";
+  // v2.4-d: the caption-code choice shows while the switch is on, or when this trigger already uses it.
+  const captionCodeEnabled = useCaptionCodeEnabled();
+  const flowId = useOptionalFlowEditor()?.flow.id ?? null;
+  const tRef = useTranslations("Flows.triggers.igRef");
+  const captionCode = typeof config.caption_code === "string" ? config.caption_code : "";
+  const copyCode = () => {
+    if (!navigator.clipboard) { toast.error(tRef("copyFailed")); return; }
+    void navigator.clipboard.writeText(`#${captionCode}`).then(() => toast.success(tRef("copied")), () => toast.error(tRef("copyFailed")));
+  };
   const mediaIds = readStrings(config.media_ids);
   const chosenAccount = typeof config.instagram_account_id === "string" ? config.instagram_account_id : null;
   // Posts belong to one account: the chosen one, or the only one connected.
@@ -242,11 +255,32 @@ export function IgCommentTriggerFields({ config, onChange }: Props) {
               <SelectItem value="any">{t("postAny")}</SelectItem>
               <SelectItem value="specific">{t("postSpecific")}</SelectItem>
               <SelectItem value="next">{t("postNext")}</SelectItem>
+              {(captionCodeEnabled || scope === "caption_code") && <SelectItem value="caption_code">{t("postCaptionCode")}</SelectItem>}
             </SelectContent>
           </Select>
           {scope === "next" && <p className={help}>{t("postNextHelp")}</p>}
         </div>
       </div>
+
+      {scope === "caption_code" && (
+        <div>
+          <span className={label}>{t("captionCode")}</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <code className="bg-muted rounded px-2 py-1 font-mono text-sm">#{captionCode}</code>
+            <Button type="button" variant="outline" size="sm" onClick={copyCode}>
+              <Copy className="size-3.5" /> {t("copyCode")}
+            </Button>
+            <Button type="button" variant="ghost" size="sm" onClick={() => onChange(setPostScope(config, "caption_code"))}>
+              {t("newCode")}
+            </Button>
+          </div>
+          <p className={help}>{t("postCaptionCodeHelp", { code: `#${captionCode}` })}</p>
+          {!captionCodeEnabled && <p className="text-xs text-amber-600 dark:text-amber-400" role="status">{t("captionCodeOff")}</p>}
+          {captionCodeEnabled && captionCode && (
+            <CaptionCodeStatus flowId={flowId} code={captionCode} codeAfter={typeof config.code_after === "string" ? config.code_after : undefined} />
+          )}
+        </div>
+      )}
 
       {scope === "specific" && (
         <div>

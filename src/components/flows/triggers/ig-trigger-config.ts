@@ -23,6 +23,16 @@ import { clipChars, firstPrivateReplies, withPrivateReplyEntry } from "../nodes/
 
 type Config = Record<string, unknown>;
 
+/** v2.4-d: the letters and digits of a caption code, without the confusable o, l, i, 0 and 1. */
+const CAPTION_CODE_CHARS = "abcdefghjkmnpqrstuvwxyz23456789";
+
+/** v2.4-d: a new caption code, 'bx' plus 4 random characters (crypto.getRandomValues), e.g. bx4k2p. */
+export function newCaptionCode(): string {
+  const bytes = new Uint8Array(4);
+  crypto.getRandomValues(bytes);
+  return "bx" + Array.from(bytes, (b) => CAPTION_CODE_CHARS[b % CAPTION_CODE_CHARS.length]).join("");
+}
+
 /** The settings a trigger starts with when the author picks it. */
 export function defaultTriggerConfig(type: FlowTriggerType): Config {
   switch (type) {
@@ -177,11 +187,15 @@ export function toggleMedia(config: Config, mediaId: string): Config {
  * use are dropped.
  */
 export function setPostScope(config: Config, scope: IgPostScope, now: Date = new Date()): Config {
-  const { media_ids: mediaIds, next_after: _after, resolved_media_id: _resolved, ...rest } = config;
+  const { media_ids: mediaIds, next_after: _after, resolved_media_id: _resolved, caption_code: _code, code_after: _codeAfter, ...rest } = config;
   void _after;
   void _resolved;
+  void _code;
+  void _codeAfter;
   if (scope === "specific") return { ...rest, post_scope: scope, media_ids: strings(mediaIds) };
   if (scope === "next") return { ...rest, post_scope: scope, next_after: now.toISOString() };
+  // v2.4-d: a fresh code each time (also "New code"), chosen now.
+  if (scope === "caption_code") return { ...rest, post_scope: scope, caption_code: newCaptionCode(), code_after: now.toISOString() };
   return { ...rest, post_scope: scope };
 }
 

@@ -44,7 +44,15 @@ export function useBackupPublicReplyEnabled(): boolean | null {
   return useInstagramSwitch("backupPublicReplyEnabled");
 }
 
-function useInstagramSwitch(name: "shareToStoryEnabled" | "backupPublicReplyEnabled"): boolean | null {
+/**
+ * v2.4-d: whether a comment trigger may wait for a post with a caption code (IG_CAPTION_CODE_ENABLED). False while
+ * loading, so the choice appears only once the switch is known to be on.
+ */
+export function useCaptionCodeEnabled(): boolean {
+  return useInstagramSwitch("captionCodeEnabled") === true;
+}
+
+function useInstagramSwitch(name: "shareToStoryEnabled" | "backupPublicReplyEnabled" | "captionCodeEnabled"): boolean | null {
   const [enabled, setEnabled] = useState<boolean | null>(null);
   useEffect(() => {
     let cancelled = false;

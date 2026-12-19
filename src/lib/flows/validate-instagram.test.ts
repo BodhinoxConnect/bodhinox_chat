@@ -82,6 +82,12 @@ describe("Instagram triggers", () => {
     expect(fields({ post_scope: "any", public_replies: ["a", "b", "c", "d"] })).toContain("trigger_config.public_replies");
     expect(fields({ post_scope: "any", public_replies: [""] })).toContain("trigger_config.public_replies");
     expect(fields({ post_scope: "next", next_after: "2026-11-10T00:00:00Z", include_keywords: ["price"], public_replies: ["DM sent!"] })).toEqual([]);
+    // v2.4-d: a caption code needs a valid code and the time it was chosen.
+    expect(fields({ post_scope: "caption_code", caption_code: "bx4k2p", code_after: "2026-12-19T00:00:00Z" })).toEqual([]);
+    expect(fields({ post_scope: "caption_code", code_after: "2026-12-19T00:00:00Z" })).toContain("trigger_config.caption_code");
+    expect(fields({ post_scope: "caption_code", caption_code: "BX4K2P", code_after: "2026-12-19T00:00:00Z" })).toContain("trigger_config.caption_code");
+    expect(fields({ post_scope: "caption_code", caption_code: "bx4k2p.*", code_after: "2026-12-19T00:00:00Z" })).toContain("trigger_config.caption_code");
+    expect(fields({ post_scope: "caption_code", caption_code: "bx4k2p", code_after: "soon" })).toEqual(["trigger_config.code_after"]);
   });
 
   const dm: N[] = [start("hi"), { node_key: "hi", node_type: "send_message", config: { text: "Hi", next_node_key: "done" } }, end];

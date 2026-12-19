@@ -14,7 +14,7 @@ import { getT } from "@/lib/i18n/translate";
 import { INSTAGRAM_LIMITS, charLength, utf8Bytes, validCommentReply, validHttpsUrl } from "@/lib/instagram/graph-limits";
 import { scopeIncludes } from "@/lib/channels/capabilities";
 import { isRefKey } from "@/lib/instagram/ref-links";
-import { FLOW_TRIGGER_LIMITS, IG_COMMENT_FREQUENCIES, IG_PROFILE_FACTS, IG_PUBLIC_REPLY_WHEN, IG_TRIGGER_LIMITS, startsFromComment, type FlowChannelScope, type FlowTriggerType } from "./types";
+import { CAPTION_CODE_PATTERN, FLOW_TRIGGER_LIMITS, IG_COMMENT_FREQUENCIES, IG_PROFILE_FACTS, IG_PUBLIC_REPLY_WHEN, IG_TRIGGER_LIMITS, startsFromComment, type FlowChannelScope, type FlowTriggerType } from "./types";
 import { effectiveTriggerTypes } from "./flow-triggers";
 
 const tTriggers = getT("Flows.triggers");
@@ -83,7 +83,7 @@ export function igTriggerIssues(triggerType: FlowTriggerType, config: Record<str
     if (config.instagram_account_id !== undefined && (typeof config.instagram_account_id !== "string" || !UUID.test(config.instagram_account_id)))
       at("instagram_account_id", tTriggers("igComment.badAccount"));
     const scope = config.post_scope;
-    if (scope !== "any" && scope !== "specific" && scope !== "next") at("post_scope", tTriggers("igComment.badPostScope"));
+    if (scope !== "any" && scope !== "specific" && scope !== "next" && scope !== "caption_code") at("post_scope", tTriggers("igComment.badPostScope"));
     if (config.comment_frequency !== undefined && !(IG_COMMENT_FREQUENCIES as readonly unknown[]).includes(config.comment_frequency))
       at("comment_frequency", tTriggers("igComment.badCommentFrequency"));
     if (scope === "specific") {
@@ -94,6 +94,13 @@ export function igTriggerIssues(triggerType: FlowTriggerType, config: Record<str
     }
     if (scope === "next" && !(typeof config.next_after === "string" && Number.isFinite(Date.parse(config.next_after))))
       at("next_after", tTriggers("igComment.needsNextAfter"));
+    // v2.4-d: no switch check here (the runtime and the editor gate it), so existing flows stay editable.
+    if (scope === "caption_code") {
+      if (typeof config.caption_code !== "string" || !CAPTION_CODE_PATTERN.test(config.caption_code))
+        at("caption_code", tTriggers("igComment.needsCaptionCode"));
+      if (!(typeof config.code_after === "string" && Number.isFinite(Date.parse(config.code_after))))
+        at("code_after", tTriggers("igComment.needsCaptionCode"));
+    }
     if (config.resolved_media_id !== undefined && (typeof config.resolved_media_id !== "string" || !IG_ID.test(config.resolved_media_id)))
       at("resolved_media_id", tTriggers("igComment.badPostIds", { max: 1 }));
     for (const list of ["include_keywords", "exclude_keywords"] as const) {

@@ -75,6 +75,28 @@ describe('next-post resolution', () => {
   });
 });
 
+describe('caption-code posts (v2.4-d)', () => {
+  const code = cfg({ post_scope: 'caption_code', caption_code: 'bx4k2p', code_after: '2026-12-19T00:00:00Z' });
+  it('matches only the bound post and never asks for a check', () => {
+    expect(postScopeMatch(code, '1700', '1700')).toBe('yes');
+    expect(postScopeMatch(code, '1800', '1700')).toBe('no');
+    expect(postScopeMatch(code, '1700')).toBe('no');
+    expect(postScopeMatch(code, '1700', null)).toBe('no');
+    expect(postScopeMatch(code, null, '1700')).toBe('no');
+    expect(commentMatchesTrigger(code, comment('hi'), '1700')).toBe('yes');
+    expect(commentMatchesTrigger(code, comment('hi'))).toBe('no');
+  });
+  it('ranks a caption-code flow with specific posts, ahead of next and any', () => {
+    const ranked = rankCommentFlows([
+      { flowId: 'a', createdAt: '2026-01-01T00:00:00Z', config: cfg() },
+      { flowId: 'c', createdAt: '2026-01-02T00:00:00Z', config: cfg({ post_scope: 'next' }) },
+      { flowId: 'k', createdAt: '2026-03-01T00:00:00Z', config: code },
+      { flowId: 'd', createdAt: '2026-02-01T00:00:00Z', config: cfg({ post_scope: 'specific', media_ids: ['1'] }) },
+    ]);
+    expect(ranked.map((f) => f.flowId)).toEqual(['d', 'k', 'c', 'a']);
+  });
+});
+
 describe('ranking and public replies', () => {
   it('ranks specific, then next, then any; oldest first within a scope', () => {
     const ranked = rankCommentFlows([

@@ -16,7 +16,7 @@ describe('worker lanes', () => {
       expect(jobLane(type)).toBe('timers');
     for (const type of ['broadcast.dispatch', 'workspace.export', 'instagram.profile_fetch', 'instagram.token_sweep',
       'instagram.resubscribe', 'meta.insights_sync', 'commerce.meta_catalogue_sync', 'whatsapp.call_recording_finalize', 'whatsapp.call_transcribe',
-      'hooks.incoming', 'whatsapp.mark_read', 'commerce.store_cod_answer', 'automations.health_scan']) expect(jobLane(type)).toBe('bulk');
+      'hooks.incoming', 'whatsapp.mark_read', 'commerce.store_cod_answer', 'automations.health_scan', 'instagram.caption_code_poll']) expect(jobLane(type)).toBe('bulk');
   });
 
   it('reads per-lane slot counts (1 to 8) and keeps the defaults inside a pool of 10', () => {
