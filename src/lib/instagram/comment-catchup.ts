@@ -9,10 +9,13 @@
 //   listCatchupRuns         the flow's newest runs with their reply outcomes (from the comment events).
 //   handleCommentCatchupJob the worker reads the comments again and sends exactly the ids frozen at preview, oldest
 //        first, each through the live path (process-webhook.ts recordCatchupComment): one comment event per comment
-//        (UNIQUE, ON CONFLICT DO NOTHING), the sender lock, repeat rule and blocked check, one igpr job per comment,
+//        (UNIQUE, ON CONFLICT DO NOTHING), the sender lock, repeat rule and blocked check, one igpr job per comment
+//        and run (dedupe igpr:<event id>:catchup:<run id>, so a claimed comment's finished live job never swallows it),
 //        and private-reply.ts's one DM per comment (dispatchOnce), 700/hour guard, owner limits and 7-day expiry. A
 //        comment something already took (a flow, a rule, another run) is skipped; one the webhook stored while
-//        nothing took it is claimed. Two runs, or a run racing the webhook, answer each comment at most once. The public reply under old comments goes only when the admin ticked it.
+//        nothing took it is claimed. Two runs, or a run racing the webhook, answer each comment at most once. The public reply under old comments goes only when the admin ticked it,
+//        and never under a comment staff answered (a Moderate page reply) or the account itself already replied to on Instagram
+//        (answered_comment_ids, read by the job).
 //
 // No comment text, username or token is stored or logged: run rows keep digit ids, logs keep counts.
 import { hasMinRole } from '@/lib/auth/roles';
@@ -59,6 +62,8 @@ export interface CatchupComment {
   username: string | null;
   /** Hidden on Instagram (by the business or Meta's filter): never answered. */
   hidden: boolean;
+  /** The account itself already replied under it on Instagram: a ticked public reply is not posted there. */
+  ownReplied?: boolean;
 }
 
 export interface CatchupSkipped { window: number; handled: number; own: number; notMatching: number; overCap: number }
@@ -180,7 +185,8 @@ function graphErrorCode(error: unknown): InstagramErrorCode {
 }
 
 /** The posts' top-level comments, within the page budget; a post stops at a page wholly outside the window. */
-async function fetchComments(kind: string | null, token: string, mediaIds: readonly string[], now: Date): Promise<CatchupComment[]> {
+async function fetchComments(secret: AccountSecret, token: string, mediaIds: readonly string[], now: Date): Promise<CatchupComment[]> {
+  const kind = secret.connection_kind;
   const out: CatchupComment[] = [];
   let budget = CATCHUP_PAGE_BUDGET;
   for (const mediaId of mediaIds) {
@@ -189,7 +195,8 @@ async function fetchComments(kind: string | null, token: string, mediaIds: reado
       budget--;
       const result = await onConnection(kind, () => listMediaComments(mediaId, token, after));
       for (const c of result.comments) {
-        out.push({ id: c.id, mediaId, text: c.text, timestamp: c.timestamp, fromId: c.fromId, username: c.username, hidden: c.hidden === true });
+        const ownReplied = c.replies.some((r) => isOwnComment({ fromIgsid: r.fromId, fromUsername: r.username ?? undefined }, secret.ig_user_id, secret.username, true));
+        out.push({ id: c.id, mediaId, text: c.text, timestamp: c.timestamp, fromId: c.fromId, username: c.username, hidden: c.hidden === true, ownReplied });
       }
       const allOld = result.comments.length > 0 && result.comments.every((c) => c.timestamp !== null
         && now.getTime() - Date.parse(c.timestamp) > CATCHUP_WINDOW_MS);
@@ -271,15 +278,16 @@ export async function previewCatchup(actor: InstagramActor, flowId: string, body
   const now = new Date();
   let comments: CatchupComment[];
   try {
-    // An "any post" trigger accepts any id: a post the triggers do not name must be this account's own, or a token
-    // that reads several accounts' media would DM another account's commenters from this one.
-    for (const mediaId of mediaIds.filter((id) => !triggerPosts.has(id))) {
+    // Every post must be this account's own: an "any post" trigger accepts any id, and a trigger with no account may
+    // name another connected account's post, so a token that reads several accounts' media would otherwise DM
+    // another account's commenters from this one.
+    for (const mediaId of mediaIds) {
       const media = await onConnection(loaded.secret.connection_kind, () => getMediaOwner(mediaId, loaded.token));
       const mine = media.ownerId ? media.ownerId === loaded.secret.ig_user_id
         : Boolean(media.username && loaded.secret.username && media.username.toLowerCase() === loaded.secret.username.toLowerCase());
       if (!mine) throw new InstagramGraphInputError('Post of another account');
     }
-    comments = await fetchComments(loaded.secret.connection_kind, loaded.token, mediaIds, now);
+    comments = await fetchComments(loaded.secret, loaded.token, mediaIds, now);
   } catch (error) {
     throw new InstagramError(graphErrorCode(error));
   }
@@ -423,7 +431,7 @@ export async function handleCommentCatchupJob(accountId: string, payload: Record
   if (typeof loaded === 'string') return void await end('failed', loaded);
   let comments: CatchupComment[];
   try {
-    comments = await fetchComments(loaded.secret.connection_kind, loaded.token, run.media_ids, new Date());
+    comments = await fetchComments(loaded.secret, loaded.token, run.media_ids, new Date());
   } catch (error) {
     // Nothing was recorded or sent: the admin can run it again.
     return void await end('failed', graphErrorCode(error));
@@ -431,6 +439,10 @@ export async function handleCommentCatchupJob(accountId: string, payload: Record
   const wanted = new Set(run.comment_ids);
   const found = [...new Map(comments.filter((c) => wanted.has(c.id)).map((c) => [c.id, c])).values()].sort(oldestFirst);
   const owner = { accountId, instagramAccountId: run.instagram_account_id };
+  // The comments the account itself already replied to: postCommentPublicReply posts no ticked public reply there.
+  const answered = found.filter((c) => c.ownReplied).map((c) => c.id);
+  await asWorker(accountId, (tx) => tx.$executeRaw`UPDATE instagram_comment_catchup_runs SET answered_comment_ids=${answered}::text[]
+    WHERE account_id=${accountId}::uuid AND id=${run.id}::uuid AND status='running'`);
   let queued = 0;
   for (const comment of found) {
     const at = timeOf(comment);
@@ -448,7 +460,7 @@ export async function handleCommentCatchupJob(accountId: string, payload: Record
     SET status='done', finished_at=now(),
       queued_count=q.n, skipped_at_run=GREATEST(cardinality(r.comment_ids) - q.n, 0)
     FROM (SELECT count(*)::int AS n FROM instagram_comment_events e WHERE e.account_id=${accountId}::uuid
-      AND e.catchup_run_id=${run.id}::uuid AND EXISTS (SELECT 1 FROM jobs j WHERE j.dedupe_key='igpr:' || e.id::text)) q
+      AND e.catchup_run_id=${run.id}::uuid AND EXISTS (SELECT 1 FROM jobs j WHERE j.dedupe_key='igpr:' || e.id::text || ':catchup:' || ${run.id}::text)) q
     WHERE r.account_id=${accountId}::uuid AND r.id=${run.id}::uuid AND r.status='running'`);
   console.info('[instagram] comment catch-up done', { comments: run.comment_ids.length, found: found.length, queued });
 }

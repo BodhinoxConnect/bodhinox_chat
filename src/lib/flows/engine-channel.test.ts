@@ -858,6 +858,11 @@ describe("Instagram Phase 1 engine (Stage 2C)", () => {
       await start();
       expect(logged()).toEqual([["limit_reached", "comment_reply_capped_hour"], ["limit_reached", "comment_reply_capped_hour"]]);
       expect(h.privateReply).toHaveBeenCalledTimes(1);
+      // v2.4-a: a DM-only catch-up comment is the admin's choice: neither the trigger's reply nor the step logs a limit.
+      h.publicReply.mockResolvedValue("capped_catchup");
+      await start();
+      expect(logged()).toEqual([]);
+      expect(h.privateReply).toHaveBeenCalledTimes(2);
       h.publicReply.mockResolvedValue("rejected");
       await start();
       expect(logged()).toEqual([["error", "comment_reply_rejected"], ["error", "comment_reply_rejected"]]);
