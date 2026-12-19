@@ -637,6 +637,26 @@ describe("Instagram Phase 1 engine (Stage 2C)", () => {
       expect(h.igText).not.toHaveBeenCalled();
     });
 
+    it("a delayed run left unparked at its entry by a crashed job is parked on a retry, not answered", async () => {
+      const unparked = [{ id: RUN, account_id: "acct-1", user_id: "u-1", flow_id: "flow-sp", contact_id: "ct-1", conversation_id: "cv-1",
+        status: "active", current_node_key: "start", vars: { ig_reply_delay: 120 }, reprompt_count: 0, transition_seq: 0, delay_until: null,
+        started_at: new Date().toISOString(), last_advanced_at: new Date().toISOString() }];
+      h.messages = [SHARED];
+      h.state.flows = [shared({ reply_delay_seconds: 120 })];
+      h.sharedFlag = true;
+      h.state.activeRuns = unparked;
+      const result = await inbound({ kind: "text", text: "" });
+      expect(result).toMatchObject({ consumed: true, flow_run_id: RUN, outcome: "started" });
+      expect(h.enqueue).toHaveBeenCalledWith("flow.timer", expect.objectContaining({ runId: RUN, nodeKey: "start", kind: "delay" }), expect.anything());
+      expect(runs()).toHaveLength(0);
+      expect(h.igText).not.toHaveBeenCalled();
+      // Switch off: the retry is handled exactly as before (no timer is queued for it here).
+      h.enqueue.mockClear();
+      h.sharedFlag = false;
+      await inbound({ kind: "text", text: "" });
+      expect(h.enqueue).not.toHaveBeenCalledWith("flow.timer", expect.objectContaining({ runId: RUN, nodeKey: "start" }), expect.anything());
+    });
+
     it("no reply delay (0 or absent) advances at once, with no timer", async () => {
       h.sharedFlag = true;
       h.messages = [SHARED];

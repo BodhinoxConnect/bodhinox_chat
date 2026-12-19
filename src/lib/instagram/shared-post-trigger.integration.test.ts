@@ -8,7 +8,7 @@
 //     workspace's own flow, and a redelivery starts no second one;
 //   - nothing crosses workspaces, in either direction;
 //   - a reply delay parks the run with a durable flow.timer before dispatch
-//     returns, and nothing is sent yet;
+//     returns, and nothing is sent yet; when it fires the first step is sent once;
 //   - with the switch off the flow never starts and the default reply answers
 //     as before; an Instagram-unsubscribed contact gets no run.
 import { randomUUID } from 'node:crypto';
@@ -19,7 +19,7 @@ import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { withJobScope } from '@/lib/jobs/scope';
 import { encrypt } from '@/lib/whatsapp/encryption';
-import { dispatchInboundToFlows } from '@/lib/flows/engine';
+import { dispatchInboundToFlows, handleFlowTimer } from '@/lib/flows/engine';
 import { persistInstagramWebhook } from './webhook';
 import { processInstagramWebhookJob } from './process-webhook';
 
@@ -210,6 +210,18 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram shared-post trigg
     expect((await owner.query("SELECT count(*)::int AS n FROM jobs WHERE type='flow.timer' AND payload->>'runId'=$1", [runs[0].id])).rows[0].n).toBe(1);
     expect(sends(fetchMock)).toHaveLength(0);
     expect((await owner.query('SELECT count(*)::int AS n FROM outbound_intents WHERE account_id=$1', [accountC])).rows[0].n).toBe(0);
+    // The timer comes due: the held shared-post run sends its first step exactly once.
+    await owner.query("UPDATE flow_runs SET delay_until=now() - interval '1 second' WHERE id=$1", [runs[0].id]);
+    const job = (await owner.query("SELECT payload FROM jobs WHERE type='flow.timer' AND payload->>'runId'=$1", [runs[0].id])).rows[0].payload as
+      { runId: string; nodeKey: string; seq: number; kind: 'delay' | 'timeout' };
+    const fire = () => withJobScope({ accountId: accountC, role: 'owner' }, () => handleFlowTimer({ accountId: accountC, ...job }));
+    expect(await fire()).toBe('fired');
+    expect(sends(fetchMock)).toHaveLength(1);
+    expect((await owner.query('SELECT count(*)::int AS n FROM outbound_intents WHERE account_id=$1', [accountC])).rows[0].n).toBe(1);
+    expect((await runsOf(delayFlowC)).find((r) => r.id === runs[0].id)?.current_node_key).not.toBe('hello');
+    // The same timer again (a retried job) does nothing.
+    expect(await fire()).toBe('stale');
+    expect(sends(fetchMock)).toHaveLength(1);
   });
 
   it('switch off: the shared-post flow never starts and the default reply answers as before', async () => {

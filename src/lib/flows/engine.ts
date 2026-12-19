@@ -11,6 +11,7 @@ import { decodePostback } from "@/lib/instagram/postback-payloads";
 import { postCommentPublicReply, recordCommentOptIn } from "@/lib/instagram/private-reply";
 import { pickPublicReply } from "@/lib/instagram/comment-matching";
 import { validCommentReply } from "@/lib/instagram/graph-limits";
+import { instagramSharedPostTriggerEnabled } from "@/lib/instagram/config";
 import { instagramAutomatedWindowOpen } from "@/lib/channels/sender";
 import { needsMessagingWindow } from "./instagram-validation";
 import { sendOnChannel } from "@/lib/actions/send";
@@ -1053,6 +1054,12 @@ export async function dispatchInboundToFlows(
         && !(await instagramAutomationAllowed(input.accountId, input.contactId))) {
         await endRun(db, activeRun.id, "cancelled", "contact_opted_out");
         return { consumed: false, outcome: "no_match" };
+      }
+      // v2.4-b (switch on): a delayed run whose job crashed after the insert but before its timer was
+      // queued is still unparked at its entry; park it now instead of taking this message as its answer.
+      if (!closure && instagramSharedPostTriggerEnabled() && runFlow && activeRun.current_node_key === runFlow.entry_node_id
+        && (activeRun.transition_seq ?? 0) === 0 && !activeRun.delay_until && typeof activeRun.vars?.[COMMENT_DELAY_VAR] === "number") {
+        return await guardCommitted(activeRun, () => holdCommentRun(db, activeRun, nodes));
       }
       if (!closure) return await guardCommitted(activeRun, () => handleReplyForActiveRun(db, activeRun, runFlow!, input.message, nodes));
       if (!(await closeActiveRun(db, activeRun, closure, now))) {

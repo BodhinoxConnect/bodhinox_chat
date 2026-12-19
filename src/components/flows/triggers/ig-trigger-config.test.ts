@@ -3,7 +3,7 @@ import { FLOW_TRIGGER_TYPES } from "@/lib/flows/types";
 import { resolveFallbackPolicy } from "@/lib/flows/fallback";
 import type { BuilderState } from "../flow-editor-state";
 import {
-  addIds, addKeywords, addRefKeys, applyTriggerType, defaultTriggerConfig, setPostScope, setPublicReplies, setTriggerAccount, toggleMedia,
+  addIds, addKeywords, addRefKeys, applyTriggerType, defaultTriggerConfig, offeredTriggerTypes, setPostScope, setPublicReplies, setTriggerAccount, toggleMedia,
 } from "./ig-trigger-config";
 
 const state = (patch: Partial<BuilderState> = {}): BuilderState => ({
@@ -128,5 +128,25 @@ describe("keyword, post and story lists", () => {
   it("keeps at most 3 public replies within the comment length", () => {
     expect(setPublicReplies(["a", "b", "c", "d"])).toEqual(["a", "b", "c"]);
     expect([...setPublicReplies(["x".repeat(2500)])[0]].length).toBe(2200);
+  });
+});
+
+describe("offered trigger types", () => {
+  const all = ["new_message", "ig_share_to_story", "ig_shared_post"] as const;
+  const none = () => false;
+  it("hides the shared post trigger while its switch is off", () => {
+    expect(offeredTriggerTypes(all, { shareToStoryOn: true, sharedPostOn: false }, none)).toEqual(["new_message", "ig_share_to_story"]);
+  });
+  it("offers the shared post trigger while its switch is on", () => {
+    expect(offeredTriggerTypes(all, { shareToStoryOn: true, sharedPostOn: true }, none)).toEqual([...all]);
+  });
+  it("keeps a trigger the flow already uses while its switch is off", () => {
+    expect(offeredTriggerTypes(all, { shareToStoryOn: false, sharedPostOn: false }, (t) => t === "ig_shared_post"))
+      .toEqual(["new_message", "ig_shared_post"]);
+    expect(offeredTriggerTypes(all, { shareToStoryOn: false, sharedPostOn: false }, (t) => t === "ig_share_to_story"))
+      .toEqual(["new_message", "ig_share_to_story"]);
+  });
+  it("leaves Share-to-Story on its own switch", () => {
+    expect(offeredTriggerTypes(all, { shareToStoryOn: false, sharedPostOn: true }, none)).toEqual(["new_message", "ig_shared_post"]);
   });
 });
