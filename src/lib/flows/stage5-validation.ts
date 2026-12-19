@@ -111,6 +111,11 @@ export function actionProblem(raw: unknown, flowId?: string, consent: ConsentSte
     case "move_deal_stage":
       if (!isUuid(a.pipeline_id) || !isUuid(a.stage_id)) return tActions("dealNeedsStage");
       return a.status === undefined || a.status === "won" || a.status === "lost" ? null : tActions("invalid");
+    case "add_to_email_list":
+      // v2.4-g: the audience is the workspace's Mailchimp connection; the step names the one button that counts as email consent.
+      if (Object.keys(a).some((k) => k !== "type" && k !== "consent_reply_id")) return tActions("invalid");
+      return typeof a.consent_reply_id === "string" && a.consent_reply_id.trim() && a.consent_reply_id.length <= 256
+        ? null : tActions("emailListNeedsButton");
     case "notify_team":
       if (a.target !== "assignee" && a.target !== "admins") return tActions("invalid");
       return a.note === undefined || (typeof a.note === "string" && a.note.length <= FLOW_STEP_LIMITS.notifyNoteChars) ? null : tActions("invalid");

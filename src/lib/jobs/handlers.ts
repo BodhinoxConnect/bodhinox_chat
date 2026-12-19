@@ -879,6 +879,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'crm.sync')
       // One contact to a connected CRM (v2.1-d, ids only): looked up first, created at most once; an unclear outcome waits for an admin.
       await (await import('@/lib/integrations/crm/sync')).handleCrmSyncJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type === 'email_tools.push')
+      // v2.4-g: one lead to Mailchimp (ids only), as a pending member; the push row and Mailchimp's idempotent upsert make a retry harmless.
+      await (await import('@/lib/integrations/email-tools/push')).handleEmailToolPush(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
     else if (job.type === 'sequences.due')
       // Due sequence messages (Stage 5): claimed per subscription, 24-hour window re-checked before each send.
       await (await import('@/lib/sequences/jobs')).handleSequenceJob(accountId);

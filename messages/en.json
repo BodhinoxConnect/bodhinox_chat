@@ -3676,6 +3676,7 @@
       "triggerIgRef": "Triggers on: ref link {refs}",
       "triggerIgRefNone": "Triggers on: a ref link (no keys yet)",
       "triggerIgShareToStory": "Triggers on: a post shared to someone’s story",
+      "triggerIgSharedPost": "Triggers on: a post or reel shared into your DMs",
       "unifiedTitle": "Automation",
       "unifiedDescription": "Every automation for WhatsApp and Instagram in one place. Pick the channel when you create one.",
       "channelFilterLabel": "Channel",
@@ -4105,7 +4106,11 @@
         "paymentMethod": "How the customer pays",
         "paymentMethodLink": "Payment link",
         "paymentMethodPayInChat": "Pay in chat on WhatsApp",
-        "paymentMethodHelp": "The customer pays inside the WhatsApp chat, in INR. If that is not possible, the payment link is sent instead."
+        "paymentMethodHelp": "The customer pays inside the WhatsApp chat, in INR. If that is not possible, the payment link is sent instead.",
+        "wordingsHint": "Add up to 4 more wordings. Each send uses the next one in turn, so repeated DMs look less alike. Same variables as the first text.",
+        "wordingN": "Wording {n}",
+        "addWording": "Add a wording",
+        "removeWording": "Remove wording"
       },
       "categories": {
         "messaging": "Messaging",
@@ -4430,6 +4435,7 @@
       "triggerIgRefTitle": "Someone opens a chat from your ref link",
       "adClickTriggerHelpInstagram": "Starts when someone messages you from an ad that opens Instagram Direct, before any keyword flow. An active conversation flow keeps running.",
       "triggerIgShareToStoryTitle": "Someone shares your post to their story",
+      "triggerIgSharedPostTitle": "Someone shares a post or reel with you in a DM",
       "nextStep": "Next step",
       "composer": {
         "textPlaceholder": "Text…",
@@ -5163,7 +5169,8 @@
           "set_conversation_status": "Mark conversation open or resolved",
           "notify_team": "Notify the team",
           "create_deal": "Create lead",
-          "move_deal_stage": "Move lead stage"
+          "move_deal_stage": "Move lead stage",
+          "add_to_email_list": "Add to Mailchimp list"
         },
         "increment": "Add to the number",
         "set": "Set to",
@@ -5190,7 +5197,10 @@
         "dealNeedsStage": "Choose a pipeline and a stage",
         "dealNeedsTitle": "Give the lead a title (at most 200 characters)",
         "recordConsent": "Record consent",
-        "recordConsentHelp": "On WhatsApp, an opt-in is recorded only right after the customer taps a button. Place this step directly after that button."
+        "recordConsentHelp": "On WhatsApp, an opt-in is recorded only right after the customer taps a button. Place this step directly after that button.",
+        "addToEmailListHelp": "Choose the button where the customer agrees to emails. Only a tap on that button in this run sends their email. Mailchimp emails them to confirm first.",
+        "emailListButton": "Consent button",
+        "emailListNeedsButton": "Choose the button where the customer agrees to emails"
       },
       "randomizer": {
         "title": "Split the traffic",
@@ -5490,6 +5500,7 @@
         "ig_live_comment": "Live comment",
         "ig_ref": "Ref link",
         "ig_share_to_story": "Share to story",
+        "ig_shared_post": "Shared post in DM",
         "contact_created": "New contact",
         "tag_added": "Tag added",
         "outside_hours": "Outside hours",
@@ -9548,7 +9559,11 @@
       "eventFlowScheduleNeedsTemplate": "A scheduled flow messages people outside the 24-hour window, so it needs a template step.",
       "paymentInvalidMethod": "“How the customer pays” must be a payment link or pay in chat.",
       "paymentPayInChatInrOnly": "Pay in chat works in INR only. This step will send a payment link instead.",
-      "consentStepUnavailable": "Record consent works only in a WhatsApp flow, and is not available yet on this workspace."
+      "consentStepUnavailable": "Record consent works only in a WhatsApp flow, and is not available yet on this workspace.",
+      "wordingsTooMany": "Up to {max} wordings (the text and 4 more).",
+      "wordingEmpty": "Wording {n} is empty.",
+      "wordingTooLong": "Wording {n} is longer than {max}.",
+      "wordingsOff": "Extra wordings are saved but not sent: DM wordings are turned off, so only the first text goes."
     },
     "automations": {
       "needsStep": "active automations need at least one step",
@@ -21878,6 +21893,10 @@
         }
       }
     },
+    "sharedPost": {
+      "help": "Starts when someone sends you a post or reel in a direct message. Each person can start it every time or once a day, and you can wait up to 10 minutes before the first reply.",
+      "notAvailable": "Not switched on yet: Instagram has not confirmed how it sends shared posts. The flow is saved but will not start until this is turned on."
+    },
     "shareToStory": {
       "help": "Starts when someone shares one of your posts or reels to their story. Each person can start it every time or once a day.",
       "notAvailable": "Share-to-Story is not available yet: Instagram has not confirmed it sends this event. The flow is saved but will not start until it is turned on."
@@ -22334,6 +22353,7 @@
       "igLiveComment": "Someone comments on your Live",
       "igRef": "Someone opens ref link",
       "igShareToStory": "Someone shares your post to a story",
+      "igSharedPost": "Someone shares a post or reel in a DM",
       "manual": "Started by hand",
       "sequence": "Sequence of",
       "withWords": "with",
@@ -26998,6 +27018,72 @@
         "draft_gone": "Your saved answers expired. Please start again.",
         "finished": "This form was already sent."
       }
+    },
+    "emailTool": {
+      "title": "Send to Mailchimp",
+      "help": "People get a confirmation email from Mailchimp first. Nothing is sent unless they tick the consent field.",
+      "emailField": "Email field",
+      "consentField": "Consent field",
+      "none": "Don't send"
+    }
+  },
+  "EmailTools": {
+    "card": {
+      "connected": "Connected",
+      "attention": "Needs attention",
+      "description": "New leads from web forms and flow steps go to one Mailchimp audience. Each person confirms by email before they are subscribed.",
+      "connectedAs": "Connected to {account}",
+      "keyInvalid": "Mailchimp refused the key. Paste a new one.",
+      "listMissing": "The chosen audience is gone. Choose another one.",
+      "where": "In Mailchimp, open Profile > Extras > API keys and create a key. It is stored encrypted and never shown again.",
+      "apiKey": "API key",
+      "connect": "Connect",
+      "replace": "Save new key",
+      "connectedToast": "Mailchimp connected",
+      "disconnect": "Disconnect",
+      "disconnectTitle": "Disconnect Mailchimp?",
+      "disconnectText": "The key and the push history are deleted. People already sent stay in Mailchimp.",
+      "disconnectedToast": "Mailchimp disconnected",
+      "list": "Audience",
+      "listHint": "Where new leads are added.",
+      "loading": "Loading…",
+      "choose": "Choose an audience",
+      "recent": "Recent pushes",
+      "noPushes": "Nothing sent yet.",
+      "when": "When",
+      "source": "From",
+      "status": "Result",
+      "sources": {
+        "web_form": "Web form",
+        "flow": "Flow step"
+      },
+      "statuses": {
+        "working": "Sending",
+        "done": "Sent",
+        "skipped": "Not sent",
+        "failed": "Failed"
+      }
+    },
+    "errors": {
+      "invalid_request": "That request could not be read.",
+      "invalid_key": "That is not a working Mailchimp API key.",
+      "unreachable": "Mailchimp did not answer. Try again in a moment.",
+      "not_connected": "Mailchimp is not connected.",
+      "list_unknown": "That audience is not in this Mailchimp account.",
+      "unexpected_answer": "Mailchimp gave an answer we did not expect.",
+      "generic": "Something went wrong. Try again."
+    },
+    "reasons": {
+      "no_consent": "No consent to emails",
+      "no_email": "No email address",
+      "form_changed": "The form changed",
+      "refused_by_tool": "Mailchimp refused this address",
+      "key_invalid": "The API key stopped working",
+      "list_missing": "The audience is gone",
+      "unreachable": "Mailchimp did not answer",
+      "unexpected_answer": "Unexpected answer from Mailchimp",
+      "not_connected": "Not connected",
+      "email_tools_off": "Switched off"
     }
   }
 }

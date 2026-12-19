@@ -16,6 +16,7 @@ import { scopeIncludes } from "@/lib/channels/capabilities";
 import { isRefKey } from "@/lib/instagram/ref-links";
 import { FLOW_TRIGGER_LIMITS, IG_COMMENT_FREQUENCIES, IG_PROFILE_FACTS, IG_PUBLIC_REPLY_WHEN, IG_TRIGGER_LIMITS, startsFromComment, type FlowChannelScope, type FlowTriggerType } from "./types";
 import { effectiveTriggerTypes } from "./flow-triggers";
+import { wordingIssues } from "./wording-rules";
 
 const tTriggers = getT("Flows.triggers");
 const tNodes = getT("Flows.nodes");
@@ -74,7 +75,7 @@ export function igTriggerIssues(triggerType: FlowTriggerType, config: Record<str
   const issues: IgIssue[] = [];
   const at = (field: string, message: string) => issues.push({ severity: "error", scope: "trigger", field: `trigger_config.${field}`, message });
   // Stage 5: "wait before replying" on comment triggers, 0 to 10 minutes (whole seconds).
-  if ((triggerType === "ig_comment" || triggerType === "ig_live_comment") && config.reply_delay_seconds !== undefined) {
+  if ((triggerType === "ig_comment" || triggerType === "ig_live_comment" || triggerType === "ig_shared_post") && config.reply_delay_seconds !== undefined) {
     const delay = config.reply_delay_seconds;
     if (typeof delay !== "number" || !Number.isInteger(delay) || delay < 0 || delay > FLOW_TRIGGER_LIMITS.replyDelaySecondsMax)
       at("reply_delay_seconds", tTriggers("replyDelay.invalid"));
@@ -143,6 +144,10 @@ export function igTriggerIssues(triggerType: FlowTriggerType, config: Record<str
   } else if (triggerType === "ig_story_mention") {
     if (!FREQUENCIES.includes(config.frequency as string)) at("frequency", tTriggers("igStoryMention.badFrequency"));
   } else if (triggerType === "ig_share_to_story") {
+    if (config.instagram_account_id !== undefined && (typeof config.instagram_account_id !== "string" || !UUID.test(config.instagram_account_id)))
+      at("instagram_account_id", tTriggers("igComment.badAccount"));
+    if (!FREQUENCIES.includes(config.frequency as string)) at("frequency", tTriggers("igStoryMention.badFrequency"));
+  } else if (triggerType === "ig_shared_post") {
     if (config.instagram_account_id !== undefined && (typeof config.instagram_account_id !== "string" || !UUID.test(config.instagram_account_id)))
       at("instagram_account_id", tTriggers("igComment.badAccount"));
     if (!FREQUENCIES.includes(config.frequency as string)) at("frequency", tTriggers("igStoryMention.badFrequency"));
@@ -255,6 +260,7 @@ export function igNodeIssues(node: NodeInput, knownKeys: ReadonlySet<string>): I
     case "ig_private_reply": {
       if (typeof cfg.text !== "string" || !cfg.text.trim()) at("text", tNodes("igPrivateReply.textRequired"));
       else if (utf8Bytes(cfg.text) > INSTAGRAM_LIMITS.textBytes) at("text", tNodes("igPrivateReply.textTooLong", { max: INSTAGRAM_LIMITS.textBytes }));
+      issues.push(...wordingIssues(node.node_key, cfg, { bytes: INSTAGRAM_LIMITS.textBytes }));
       const label = cfg.opt_in_label;
       if (label !== undefined && label !== "" && (typeof label !== "string" || charLength(label.trim()) > INSTAGRAM_LIMITS.quickReplyTitleChars))
         at("opt_in_label", tNodes("igPrivateReply.optInTooLong", { max: INSTAGRAM_LIMITS.quickReplyTitleChars }));

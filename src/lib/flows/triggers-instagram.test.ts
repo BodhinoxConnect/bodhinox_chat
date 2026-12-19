@@ -1,6 +1,6 @@
 // Stage 2C: the story and default-reply trigger rules (pure).
 import { describe, expect, it } from "vitest";
-import { byPrecedence, defaultReplyApplies, defaultReplyForAccount, instagramFactsFrom, shareToStoryMatches, storyReplyMatches } from "./triggers";
+import { byPrecedence, defaultReplyApplies, defaultReplyForAccount, instagramFactsFrom, sharedPostMatches, shareToStoryMatches, storyReplyMatches } from "./triggers";
 
 const text = (t: string) => ({ kind: "text" as const, text: t, meta_message_id: "m" });
 
@@ -67,6 +67,29 @@ describe("share to story", () => {
     expect(shareToStoryMatches({ shareToStory: true }, { frequency: every, instagram_account_id: "acct-1" }, "acct-1")).toBe(true);
     expect(shareToStoryMatches({ storyMention: true }, { frequency: every }, "acct-1")).toBe(false);
     expect(defaultReplyApplies(text("hi"), { shareToStory: true }, false)).toBe(false);
+  });
+});
+
+describe("shared post in a DM (v2.4-b)", () => {
+  it("reads the fixed flag only, keeps a referral, and ranks after share to story, before story replies and keywords", () => {
+    expect(instagramFactsFrom({ ig: { shared_post: true, url: "https://cdn.example/p" } })).toEqual({ sharedPost: true });
+    expect(instagramFactsFrom({ ig: { shared_post: "yes" } })).toEqual({});
+    expect(instagramFactsFrom({ ig: { shared_post: true, referral: { ref: "promo" } } }))
+      .toEqual({ sharedPost: true, referral: { ref: "promo", fromAd: false, adId: null, adTitle: null } });
+    const flow = (trigger_type: string) => ({ trigger_type, created_at: "2026-01-01", status: "active" }) as never;
+    const order = byPrecedence([flow("keyword"), flow("ig_story_reply"), flow("ig_shared_post"), flow("ig_share_to_story")])
+      .map((f: { trigger_type: string }) => f.trigger_type);
+    expect(order).toEqual(["ig_share_to_story", "ig_shared_post", "ig_story_reply", "keyword"]);
+  });
+  it("matches only a shared post, on the trigger's account (or any); the default reply still answers it", () => {
+    const every = "every_time" as const;
+    expect(sharedPostMatches({ sharedPost: true }, { frequency: every }, "acct-1")).toBe(true);
+    expect(sharedPostMatches({ sharedPost: true }, null, "acct-1")).toBe(true);
+    expect(sharedPostMatches({ sharedPost: true }, { frequency: every, instagram_account_id: "acct-2" }, "acct-1")).toBe(false);
+    expect(sharedPostMatches({ sharedPost: true }, { frequency: every, instagram_account_id: "acct-1" }, "acct-1")).toBe(true);
+    expect(sharedPostMatches({}, { frequency: every }, "acct-1")).toBe(false);
+    expect(sharedPostMatches({ shareToStory: true }, { frequency: every }, "acct-1")).toBe(false);
+    expect(defaultReplyApplies(text("hi"), { sharedPost: true }, false)).toBe(true);
   });
 });
 

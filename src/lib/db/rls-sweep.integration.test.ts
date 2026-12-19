@@ -497,6 +497,27 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     expect(resolver.rows[0]).toEqual({ app: false, worker: true });
   });
 
+  it("[TEN-01] covers the Mailchimp tables (v2.4-g): forced RLS, the app role writes neither, the key and data centre are worker-only", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid ORDER BY 1) AS policies,
+        (SELECT bool_and(pg_get_expr(p.polqual, p.polrelid) LIKE '%app_account_id()%') FROM pg_policy p WHERE p.polrelid = c.oid) AS scoped,
+        has_table_privilege('bodhinox_app', c.oid, 'INSERT') OR has_table_privilege('bodhinox_app', c.oid, 'DELETE')
+          OR has_any_column_privilege('bodhinox_app', c.oid, 'UPDATE') AS app_writes,
+        has_table_privilege('bodhinox_worker', c.oid, 'INSERT') AS worker_inserts,
+        has_any_column_privilege('bodhinox_auth', c.oid, 'SELECT') OR has_any_column_privilege('bodhinox_platform', c.oid, 'SELECT') AS others_read
+      FROM pg_class c WHERE c.oid = ANY(ARRAY['email_tool_connections','email_tool_pushes']::regclass[]) ORDER BY 1`);
+    const all = { forced: true, scoped: true, app_writes: false, worker_inserts: true, others_read: false };
+    expect(rows).toEqual([
+      { name: "email_tool_connections", ...all, policies: ["tenant_read", "worker_all"] },
+      { name: "email_tool_pushes", ...all, policies: ["admin_read", "worker_all"] },
+    ]);
+    const secrets = await pool.query(`SELECT column_name AS name, has_column_privilege('bodhinox_app', 'email_tool_connections', column_name, 'SELECT') AS app,
+        has_column_privilege('bodhinox_worker', 'email_tool_connections', column_name, 'SELECT') AS worker
+      FROM unnest(ARRAY['credentials_enc','dc']) AS column_name ORDER BY 1`);
+    expect(secrets.rows).toEqual(["credentials_enc", "dc"].map((name) => ({ name, app: false, worker: true })));
+  });
+
   it("[TEN-01] covers the link page grid and click tables (v2.4-e2): forced RLS, admins choose, only the worker counts and fills the grid", async () => {
     const { rows } = await pool.query(`
       SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,
@@ -520,6 +541,18 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
       SELECT has_function_privilege('bodhinox_app', 'crm_accounts_for_link_page_grid()', 'EXECUTE') AS app,
         has_function_privilege('bodhinox_worker', 'crm_accounts_for_link_page_grid()', 'EXECUTE') AS worker`);
     expect(lookup.rows[0]).toEqual({ app: false, worker: true });
+  });
+
+  it("[TEN-01] covers flow_wording_cursors (v2.4-i): forced RLS, members read, only the worker writes", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid ORDER BY 1) AS policies,
+        has_table_privilege('bodhinox_app', c.oid, 'SELECT') AS app_reads,
+        has_table_privilege('bodhinox_app', c.oid, 'INSERT') OR has_table_privilege('bodhinox_app', c.oid, 'DELETE')
+          OR has_any_column_privilege('bodhinox_app', c.oid, 'UPDATE') AS app_writes,
+        has_table_privilege('bodhinox_worker', c.oid, 'INSERT') AS worker_inserts
+      FROM pg_class c WHERE c.oid = 'flow_wording_cursors'::regclass`);
+    expect(rows).toEqual([{ name: "flow_wording_cursors", forced: true, policies: ["tenant_read", "worker_write"], app_reads: true, app_writes: false, worker_inserts: true }]);
   });
 
   it("[OPS-01] worker_heartbeats is writable by the worker role only", async () => {

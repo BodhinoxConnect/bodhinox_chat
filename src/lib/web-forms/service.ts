@@ -10,6 +10,7 @@ import { withTenant } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
 import { emptyFormDefinition, normaliseFormDefinition, validateFormDefinition } from '@/lib/whatsapp/forms/definition';
 import type { FormDefinition, FormValidationError } from '@/lib/whatsapp/forms/types';
+import { EMAIL_TOOL_FIELD_ID, emailToolsEnabled } from '@/lib/integrations/email-tools/config';
 import { MAX_FORMS_PER_WORKSPACE } from './config';
 
 export const WEB_FORM_STATUSES = ['draft', 'live', 'closed'] as const;
@@ -44,8 +45,11 @@ export interface WebForm {
   reminder_text: string | null;
   created_at: Date;
   updated_at: Date;
+  /** v2.4-g, only while EMAIL_TOOLS_ENABLED is on: the 'email' and 'opt_in' fields whose answers go to Mailchimp. */
+  email_tool_email_field?: string | null;
+  email_tool_consent_field?: string | null;
 }
-export interface WebFormSummary extends Omit<WebForm, 'definition'> { finished_count: number; open_count: number }
+export interface WebFormSummary extends Omit<WebForm, 'definition' | 'email_tool_email_field' | 'email_tool_consent_field'> { finished_count: number; open_count: number }
 
 export interface WebFormDraftRow {
   id: string;
@@ -87,6 +91,8 @@ const FORM_COLUMNS = {
   id: true, public_key: true, name: true, definition: true, status: true, reminder_enabled: true,
   reminder_after_minutes: true, reminder_text: true, created_at: true, updated_at: true,
 } as const;
+/** v2.4-g: the email tool fields join the form only while the switch is on (the answer is unchanged while it is off). */
+const formColumns = () => (emailToolsEnabled() ? { ...FORM_COLUMNS, email_tool_email_field: true, email_tool_consent_field: true } as const : FORM_COLUMNS);
 
 export async function listWebForms(ctx: TenantContext): Promise<WebFormSummary[]> {
   return withTenant(ctx, async (tx) => {
@@ -118,7 +124,7 @@ export async function createWebForm(ctx: TenantContext, input: { name: unknown; 
         VALUES(${ctx.accountId}::uuid, ${publicKey()}, ${name}, ${JSON.stringify(definition)}::jsonb, ${ctx.userId ?? null}::uuid)
         ON CONFLICT (public_key) DO NOTHING RETURNING id::text AS id`;
       if (row) {
-        const created = await tx.web_forms.findFirst({ where: { account_id: ctx.accountId, id: row.id }, select: FORM_COLUMNS });
+        const created = await tx.web_forms.findFirst({ where: { account_id: ctx.accountId, id: row.id }, select: formColumns() });
         return toForm(created as Parameters<typeof toForm>[0]);
       }
     }
@@ -128,7 +134,7 @@ export async function createWebForm(ctx: TenantContext, input: { name: unknown; 
 
 export async function getWebForm(ctx: TenantContext, id: string): Promise<WebForm | null> {
   if (!UUID.test(id)) return null;
-  const row = await withTenant(ctx, (tx) => tx.web_forms.findFirst({ where: { account_id: ctx.accountId, id }, select: FORM_COLUMNS }));
+  const row = await withTenant(ctx, (tx) => tx.web_forms.findFirst({ where: { account_id: ctx.accountId, id }, select: formColumns() }));
   return row ? toForm(row as Parameters<typeof toForm>[0]) : null;
 }
 
@@ -139,6 +145,8 @@ export interface WebFormPatch {
   reminder_enabled?: unknown;
   reminder_after_minutes?: unknown;
   reminder_text?: unknown;
+  email_tool_email_field?: unknown;
+  email_tool_consent_field?: unknown;
 }
 
 /** Parse a PATCH body; anything malformed is a 400 with a code, a bad definition a 422 with its errors. */
@@ -166,21 +174,57 @@ export function parseWebFormPatch(body: unknown): Record<string, unknown> {
     if (text === undefined || (text !== null && text.length > 500)) throw new WebFormError('invalid_reminder', 400);
     data.reminder_text = text === '' ? null : text;
   }
+  // v2.4-g: ignored while the switch is off, as any unknown key is.
+  if (emailToolsEnabled()) {
+    for (const key of ['email_tool_email_field', 'email_tool_consent_field'] as const) {
+      const value = input[key];
+      if (value === undefined) continue;
+      if (value !== null && (typeof value !== 'string' || !EMAIL_TOOL_FIELD_ID.test(value))) throw new WebFormError('invalid', 400);
+      data[key] = value;
+    }
+  }
   return data;
+}
+
+/**
+ * v2.4-g: the email tool fields against the form's definition. A field set in this change must be an 'email' (or 'opt_in') field of it;
+ * a stored one the new definition no longer has with that type is cleared.
+ */
+export function emailToolFieldsFor(definition: FormDefinition, data: Record<string, unknown>,
+  current: { email_tool_email_field: string | null; email_tool_consent_field: string | null }): Record<string, string | null> {
+  const fields = definition.screens.flatMap((s) => s.fields);
+  const typeOf = (id: unknown) => fields.find((f) => f.id === id)?.type;
+  const out: Record<string, string | null> = {};
+  for (const [key, type] of [['email_tool_email_field', 'email'], ['email_tool_consent_field', 'opt_in']] as const) {
+    if (data[key] !== undefined) {
+      if (data[key] !== null && typeOf(data[key]) !== type) throw new WebFormError('invalid', 400);
+      out[key] = data[key] as string | null;
+    } else if (current[key] !== null && typeOf(current[key]) !== type) {
+      out[key] = null;
+    }
+  }
+  return out;
 }
 
 export async function updateWebForm(ctx: TenantContext, id: string, body: unknown): Promise<WebForm | null> {
   if (!UUID.test(id)) return null;
   const data = parseWebFormPatch(body);
   return withTenant(ctx, async (tx) => {
-    const current = await tx.web_forms.findFirst({ where: { account_id: ctx.accountId, id }, select: { reminder_enabled: true, reminder_text: true } });
+    const current = await tx.web_forms.findFirst({ where: { account_id: ctx.accountId, id }, select: {
+      reminder_enabled: true, reminder_text: true, definition: true, email_tool_email_field: true, email_tool_consent_field: true,
+    } });
     if (!current) return null;
+    if (data.email_tool_email_field !== undefined || data.email_tool_consent_field !== undefined
+      || (data.definition !== undefined && (current.email_tool_email_field || current.email_tool_consent_field))) {
+      const definition = (data.definition ?? normaliseFormDefinition(current.definition)) as FormDefinition;
+      Object.assign(data, emailToolFieldsFor(definition, data, current));
+    }
     const enabled = (data.reminder_enabled ?? current.reminder_enabled) as boolean;
     const text = (data.reminder_text !== undefined ? data.reminder_text : current.reminder_text) as string | null;
     if (enabled && !text) throw new WebFormError('reminder_text', 422);
     if (data.definition !== undefined) data.definition = JSON.parse(JSON.stringify(data.definition));
     await tx.web_forms.updateMany({ where: { account_id: ctx.accountId, id }, data });
-    const row = await tx.web_forms.findFirst({ where: { account_id: ctx.accountId, id }, select: FORM_COLUMNS });
+    const row = await tx.web_forms.findFirst({ where: { account_id: ctx.accountId, id }, select: formColumns() });
     return row ? toForm(row as Parameters<typeof toForm>[0]) : null;
   });
 }

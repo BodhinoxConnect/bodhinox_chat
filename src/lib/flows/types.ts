@@ -36,6 +36,8 @@ export interface SendFailurePort {
 export interface SendMessageNodeConfig extends SendFailurePort {
   /** Plain text sent to the customer; can interpolate {{vars.X}}. */
   text: string;
+  /** v2.4-i: extra wordings (0-4), rotated per step when DM_VARIATIONS_ENABLED; `text` is wording 1. */
+  alt_texts?: string[];
   /** Auto-advance target after the message lands at Meta. */
   next_node_key: string;
 }
@@ -712,6 +714,8 @@ export interface IgCommentReplyNodeConfig {
 export interface IgPrivateReplyNodeConfig {
   /** ≤ 1000 UTF-8 bytes; may use {{vars.x}}. */
   text: string;
+  /** v2.4-i: extra wordings (0-4), rotated per step when DM_VARIATIONS_ENABLED; `text` is wording 1. */
+  alt_texts?: string[];
   /** Quick-reply title (≤ 20 characters). */
   opt_in_label?: string;
   next_node_key: string;
@@ -755,6 +759,7 @@ export const FLOW_ACTION_TYPES = [
   "notify_team",
   "create_deal",
   "move_deal_stage",
+  "add_to_email_list",
 ] as const;
 export type FlowActionType = (typeof FLOW_ACTION_TYPES)[number];
 
@@ -777,6 +782,7 @@ export const FLOW_ACTION_GROUPS = {
   // Batch 5: the deal actions rules have (src/lib/actions/deals.ts).
   create_deal: "contact",
   move_deal_stage: "contact",
+  add_to_email_list: "contact",
 } as const satisfies Record<FlowActionType, "contact" | "automation" | "inbox" | "ads">;
 export type FlowActionGroup = (typeof FLOW_ACTION_GROUPS)[FlowActionType];
 
@@ -809,7 +815,12 @@ export type FlowAction =
   /** An open deal for the contact in the pipeline's stage; skipped when the contact already has one there. Title may use placeholders. */
   | { type: "create_deal"; pipeline_id: string; stage_id: string; title: string; value?: number }
   /** The contact's newest open deal in the pipeline goes to the stage; `status` also marks it won or lost. */
-  | { type: "move_deal_stage"; pipeline_id: string; stage_id: string; status?: "won" | "lost" };
+  | { type: "move_deal_stage"; pipeline_id: string; stage_id: string; status?: "won" | "lost" }
+  /**
+   * v2.4-g: sends the contact's email to Mailchimp only when the customer's newest message is their tap on exactly this button
+   * (a send_buttons button or send_list row `reply_id`) on a message the bot sent in this run. Required: any other tap is no consent.
+   */
+  | { type: "add_to_email_list"; consent_reply_id: string };
 
 /** Pause lengths an action or the inbox may choose, in minutes (null = until resumed). */
 export const PAUSE_MINUTES_CHOICES = [30, 60, 180, 360, 720, 1440, null] as const;
@@ -1185,6 +1196,19 @@ export interface IgShareToStoryTriggerConfig {
   frequency: TriggerFrequency;
 }
 
+/**
+ * v2.4-b: someone shares any post or reel into an Instagram DM (master plan
+ * 10.1: any shared post, no chosen post). Exists only while
+ * IG_SHARE_TRIGGER_ENABLED (and INSTAGRAM_ENABLED) is on; Meta's ig_post /
+ * ig_reel payloads need live capture before it is turned on.
+ * reply_delay_seconds (0..600) holds the first step like a comment trigger.
+ */
+export interface IgSharedPostTriggerConfig {
+  instagram_account_id?: string;
+  frequency: TriggerFrequency;
+  reply_delay_seconds?: number;
+}
+
 /** Sizes the trigger editors and the validator enforce. */
 export const IG_TRIGGER_LIMITS = {
   mediaIds: 50,
@@ -1293,6 +1317,7 @@ export type FlowTriggerConfig =
   | { trigger_type: "ig_live_comment"; config: IgLiveCommentTriggerConfig }
   | { trigger_type: "ig_ref"; config: IgRefTriggerConfig }
   | { trigger_type: "ig_share_to_story"; config: IgShareToStoryTriggerConfig }
+  | { trigger_type: "ig_shared_post"; config: IgSharedPostTriggerConfig }
   | { trigger_type: "contact_created"; config: ContactCreatedTriggerConfig }
   | { trigger_type: "tag_added"; config: TagAddedTriggerConfig }
   | { trigger_type: "outside_hours"; config: OutsideHoursTriggerConfig }
@@ -1321,6 +1346,7 @@ export const FLOW_TRIGGER_TYPES = Object.keys({
   ig_live_comment: true,
   ig_ref: true,
   ig_share_to_story: true,
+  ig_shared_post: true,
   contact_created: true,
   tag_added: true,
   outside_hours: true,

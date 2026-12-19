@@ -312,4 +312,65 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('web form drafts on PostgreS
     expect((await draftsOf(id)).map((d) => [d.contact_id, d.answers])).toEqual([[keep.contactId, { name: 'Kept' }]]);
     expect((await draftsOf(other.id)).map((d) => [d.contact_id, d.answers])).toEqual([[keep.contactId, { name: 'Only' }]]);
   });
+
+  describe('Mailchimp push (v2.4-g)', () => {
+    const MC_DEF: FormDefinition = { version: 1, screens: [
+      { id: 'ONE', title: 'One', button_label: 'Next', fields: [{ id: 'name', type: 'short_text', label: 'Name', required: true }] },
+      { id: 'TWO', title: 'Two', button_label: 'Send', fields: [
+        { id: 'email', type: 'email', label: 'Email', required: true }, { id: 'agree', type: 'opt_in', label: 'Email me', required: false },
+      ] },
+    ] };
+    const mcForm = async (fields = true) => {
+      const created = await form(A, 'live', MC_DEF);
+      if (fields) await q("UPDATE web_forms SET email_tool_email_field='email', email_tool_consent_field='agree' WHERE id=$1", [created.id]);
+      return { ...created, f: await live(created.publicKey) };
+    };
+    const jobsFor = (draftIds: string[]) => q<{ payload: Record<string, unknown>; dedupe_key: string; lane_key: string }>(
+      "SELECT payload, dedupe_key, lane_key FROM jobs WHERE type='email_tools.push' AND tenant_id=$1 AND payload->>'subjectId' = ANY($2::text[])", [A, draftIds]);
+    const fill = async (f: LiveForm, agree: unknown, finish = true) => {
+      const token = (await open(f, {}))!.token!;
+      await save(f, { token }, 0, { name: 'Asha' });
+      if (finish) await save(f, { token }, 1, { email: 'asha@example.com', ...(agree === undefined ? {} : { agree }) }, true);
+      return token;
+    };
+    const draftIds = async (formId: string) => (await q<{ id: string }>('SELECT id::text AS id FROM web_form_drafts WHERE form_id=$1', [formId])).map((r) => r.id);
+
+    it('finishing with consent queues exactly one push in the same transaction, ids only', async () => {
+      vi.stubEnv('EMAIL_TOOLS_ENABLED', 'true');
+      const { id, f } = await mcForm();
+      await fill(f, true);
+      const ids = await draftIds(id);
+      expect(await jobsFor(ids)).toEqual([{ payload: { source: 'web_form', subjectId: ids[0] }, dedupe_key: `etp:wf:${ids[0]}`, lane_key: `email_tools:${A}` }]);
+      expect(JSON.stringify(await jobsFor(ids))).not.toContain('asha@example.com');
+    });
+
+    it('a finish that rolls back queues nothing', async () => {
+      vi.stubEnv('EMAIL_TOOLS_ENABLED', 'true');
+      const { id, f } = await mcForm();
+      const token = await fill(f, true, false);
+      await expect(inPublicFormTenant(f.accountId, async (tx) => {
+        await saveStep(tx, f, { token }, 1, { email: 'asha@example.com', agree: true }, true);
+        throw new Error('rolled back');
+      })).rejects.toThrow('rolled back');
+      expect(await jobsFor(await draftIds(id))).toEqual([]);
+    });
+
+    it('no consent, the switch off, a form without the fields or a step that does not finish queue nothing', async () => {
+      vi.stubEnv('EMAIL_TOOLS_ENABLED', 'true');
+      const noConsent = await mcForm();
+      await fill(noConsent.f, false);
+      const notAnswered = await mcForm();
+      await fill(notAnswered.f, undefined);
+      const noFields = await mcForm(false);
+      await fill(noFields.f, true);
+      const notFinished = await mcForm();
+      await fill(notFinished.f, true, false);
+      vi.stubEnv('EMAIL_TOOLS_ENABLED', 'false');
+      const off = await mcForm();
+      await fill(off.f, true);
+      const all = (await Promise.all([noConsent, notAnswered, noFields, notFinished, off].map((m) => draftIds(m.id)))).flat();
+      expect(all).toHaveLength(5);
+      expect(await jobsFor(all)).toEqual([]);
+    });
+  });
 });

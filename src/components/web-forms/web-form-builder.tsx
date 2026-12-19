@@ -18,6 +18,7 @@ import { OptionSelect } from "@/components/ui/option-select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { emailToolsUiEnabled } from "@/lib/integrations/email-tools/config";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { useCustomFields } from "@/components/flows/forms/use-pickers";
@@ -54,6 +55,9 @@ interface Draft {
   reminder_enabled: boolean;
   reminder_after_minutes: number;
   reminder_text: string;
+  /** v2.4-g: only with NEXT_PUBLIC_EMAIL_TOOLS_ENABLED. */
+  email_tool_email_field?: string | null;
+  email_tool_consent_field?: string | null;
 }
 
 const draftOf = (form: WebForm): Draft => ({
@@ -63,7 +67,15 @@ const draftOf = (form: WebForm): Draft => ({
   reminder_enabled: form.reminder_enabled,
   reminder_after_minutes: form.reminder_after_minutes,
   reminder_text: form.reminder_text ?? "",
+  ...(emailToolsUiEnabled() ? { email_tool_email_field: form.email_tool_email_field ?? null, email_tool_consent_field: form.email_tool_consent_field ?? null } : {}),
 });
+
+const NO_FIELD = "__none";
+/** v2.4-g: the form's fields of one type, for the "Send to Mailchimp" choices. */
+export const fieldsOfType = (definition: FormDefinition, type: "email" | "opt_in") =>
+  definition.screens.flatMap((s) => s.fields).filter((f) => f.type === type);
+const keepField = (definition: FormDefinition, id: string | null | undefined, type: "email" | "opt_in") =>
+  id && fieldsOfType(definition, type).some((f) => f.id === id) ? id : null;
 
 export function WebFormBuilder({ initialForm, url, canManage }: { initialForm: WebForm; url: string; canManage: boolean }) {
   const t = useTranslations("WebForms.builder");
@@ -139,6 +151,11 @@ export function WebFormBuilder({ initialForm, url, canManage }: { initialForm: W
         reminder_enabled: draft.reminder_enabled,
         reminder_after_minutes: draft.reminder_after_minutes,
         reminder_text: draft.reminder_text.trim() || null,
+        // A chosen field the form no longer has (or that changed type) is cleared rather than refused.
+        ...(emailToolsUiEnabled() ? {
+          email_tool_email_field: keepField(local.definition, draft.email_tool_email_field, "email"),
+          email_tool_consent_field: keepField(local.definition, draft.email_tool_consent_field, "opt_in"),
+        } : {}),
       });
       if (!result.ok) {
         setErrors(result.errors.length ? result.errors : [{ message: result.code === "reminder_text" ? ts("reminderTextRequired") : t("saveError") }]);
@@ -333,6 +350,7 @@ export function WebFormBuilder({ initialForm, url, canManage }: { initialForm: W
                 </div>
               </>
             )}
+            {emailToolsUiEnabled() && <EmailToolSection draft={draft} readOnly={readOnly} onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))} />}
           </section>
         </TabsContent>
 
@@ -426,6 +444,32 @@ function WebFormResponses({ formId, definition }: { formId: string; definition: 
       )}
       {loading && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-label={t("loading")} />}
       {next && !loading && <Button variant="outline" size="sm" onClick={() => void load(next)}>{t("loadMore")}</Button>}
+    </div>
+  );
+}
+
+/** v2.4-g: which answers go to Mailchimp. Both an email field and a consent field are needed; the person confirms by email first. */
+function EmailToolSection({ draft, readOnly, onChange }: {
+  draft: Draft; readOnly: boolean; onChange: (patch: Pick<Draft, "email_tool_email_field" | "email_tool_consent_field">) => void;
+}) {
+  const t = useTranslations("WebForms.emailTool");
+  const choice = (id: string, label: string, type: "email" | "opt_in", key: "email_tool_email_field" | "email_tool_consent_field") => (
+    <div className="space-y-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <OptionSelect id={id} value={draft[key] ?? NO_FIELD} disabled={readOnly}
+        options={[{ value: NO_FIELD, label: t("none") }, ...fieldsOfType(draft.definition, type).map((f) => ({ value: f.id, label: f.label || f.id }))]}
+        onValueChange={(v) => onChange({ email_tool_email_field: draft.email_tool_email_field ?? null, email_tool_consent_field: draft.email_tool_consent_field ?? null,
+          [key]: v === NO_FIELD ? null : v })} />
+    </div>
+  );
+  return (
+    <div className="space-y-3 border-t border-border/60 pt-4">
+      <div className="space-y-0.5">
+        <h3 className="text-sm font-medium">{t("title")}</h3>
+        <p className="text-xs text-muted-foreground">{t("help")}</p>
+      </div>
+      {choice("wf-email-tool-email", t("emailField"), "email", "email_tool_email_field")}
+      {choice("wf-email-tool-consent", t("consentField"), "opt_in", "email_tool_consent_field")}
     </div>
   );
 }

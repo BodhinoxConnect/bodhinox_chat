@@ -231,6 +231,8 @@ const FLOW_TRIGGER_CHANNELS = {
   ig_ref: ['instagram'],
   // Stage 4: only while INSTAGRAM_SHARE_TO_STORY_ENABLED is on (the picker hides it and the webhook path ignores it while off; this map is pure and a flag-off flow is stored but never fires).
   ig_share_to_story: ['instagram'],
+  // v2.4-b: only while IG_SHARE_TRIGGER_ENABLED is on (hidden from the picker and ignored by the engine while off).
+  ig_shared_post: ['instagram'],
   // The automation list's triggers: a new contact's first message, a tag added, a message after hours.
   contact_created: ['whatsapp', 'instagram'],
   tag_added: ['whatsapp', 'instagram'],

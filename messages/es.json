@@ -3676,6 +3676,7 @@
       "triggerIgRef": "Se activa con: enlace ref {refs}",
       "triggerIgRefNone": "Se activa con: un enlace ref (todavía sin claves)",
       "triggerIgShareToStory": "Se activa con: una publicación compartida en la historia de alguien",
+      "triggerIgSharedPost": "Se activa con: una publicación o reel compartido en tus mensajes",
       "unifiedTitle": "Automatización",
       "unifiedDescription": "Todas las automatizaciones de WhatsApp e Instagram en un solo lugar. Elige el canal al crear una.",
       "channelFilterLabel": "Canal",
@@ -4105,7 +4106,11 @@
         "paymentMethod": "Cómo paga el cliente",
         "paymentMethodLink": "Enlace de pago",
         "paymentMethodPayInChat": "Pagar en el chat de WhatsApp",
-        "paymentMethodHelp": "El cliente paga dentro del chat de WhatsApp, en INR. Si no es posible, se envía el enlace de pago."
+        "paymentMethodHelp": "El cliente paga dentro del chat de WhatsApp, en INR. Si no es posible, se envía el enlace de pago.",
+        "wordingsHint": "Añade hasta 4 redacciones más. Cada envío usa la siguiente por turno, para que los DM repetidos se parezcan menos. Las mismas variables que el primer texto.",
+        "wordingN": "Redacción {n}",
+        "addWording": "Añadir una redacción",
+        "removeWording": "Quitar redacción"
       },
       "categories": {
         "messaging": "Mensajería",
@@ -4430,6 +4435,7 @@
       "triggerIgRefTitle": "Alguien abre un chat desde tu enlace ref",
       "adClickTriggerHelpInstagram": "Empieza cuando alguien te escribe desde un anuncio que abre Instagram Direct, antes de cualquier flujo por palabra clave. Un flujo activo en la conversación sigue en marcha.",
       "triggerIgShareToStoryTitle": "Alguien comparte tu publicación en su historia",
+      "triggerIgSharedPostTitle": "Alguien te comparte una publicación o reel por mensaje directo",
       "nextStep": "Siguiente paso",
       "composer": {
         "textPlaceholder": "Texto…",
@@ -5163,7 +5169,8 @@
           "set_conversation_status": "Marcar conversación abierta o resuelta",
           "notify_team": "Avisar al equipo",
           "create_deal": "Crear lead",
-          "move_deal_stage": "Mover etapa del lead"
+          "move_deal_stage": "Mover etapa del lead",
+          "add_to_email_list": "Añadir a la lista de Mailchimp"
         },
         "increment": "Sumar al número",
         "set": "Definir como",
@@ -5190,7 +5197,10 @@
         "dealNeedsStage": "Elige un embudo y una etapa",
         "dealNeedsTitle": "Ponle un título al lead (máximo 200 caracteres)",
         "recordConsent": "Registrar consentimiento",
-        "recordConsentHelp": "En WhatsApp, el consentimiento solo se registra justo después de que el cliente toque un botón. Coloca este paso directamente después de ese botón."
+        "recordConsentHelp": "En WhatsApp, el consentimiento solo se registra justo después de que el cliente toque un botón. Coloca este paso directamente después de ese botón.",
+        "addToEmailListHelp": "Elige el botón con el que el cliente acepta recibir emails. Solo un toque en ese botón en esta ejecución envía su email. Mailchimp le envía primero un email para confirmar.",
+        "emailListButton": "Botón de consentimiento",
+        "emailListNeedsButton": "Elige el botón con el que el cliente acepta recibir emails"
       },
       "randomizer": {
         "title": "Repartir el tráfico",
@@ -5490,6 +5500,7 @@
         "ig_live_comment": "Comentario en directo",
         "ig_ref": "Enlace ref",
         "ig_share_to_story": "Compartir en historia",
+        "ig_shared_post": "Publicación compartida por MD",
         "contact_created": "Contacto nuevo",
         "tag_added": "Etiqueta agregada",
         "outside_hours": "Fuera de horario",
@@ -9548,7 +9559,11 @@
       "eventFlowScheduleNeedsTemplate": "Un flujo programado escribe fuera de la ventana de 24 horas, así que necesita un paso de plantilla.",
       "paymentInvalidMethod": "«Cómo paga el cliente» debe ser un enlace de pago o pago en el chat.",
       "paymentPayInChatInrOnly": "El pago en el chat solo funciona en INR. Este paso enviará un enlace de pago.",
-      "consentStepUnavailable": "Registrar consentimiento solo funciona en un flujo de WhatsApp y aún no está disponible en este espacio de trabajo."
+      "consentStepUnavailable": "Registrar consentimiento solo funciona en un flujo de WhatsApp y aún no está disponible en este espacio de trabajo.",
+      "wordingsTooMany": "Hasta {max} redacciones (el texto y 4 más).",
+      "wordingEmpty": "La redacción {n} está vacía.",
+      "wordingTooLong": "La redacción {n} supera {max}.",
+      "wordingsOff": "Las redacciones extra se guardan pero no se envían: las redacciones de DM están desactivadas, así que solo se envía el primer texto."
     },
     "automations": {
       "needsStep": "las automatizaciones activas necesitan al menos un paso",
@@ -21878,6 +21893,10 @@
         }
       }
     },
+    "sharedPost": {
+      "help": "Empieza cuando alguien te envía una publicación o un reel por mensaje directo. Cada persona puede iniciarlo cada vez o una vez al día, y puedes esperar hasta 10 minutos antes de la primera respuesta.",
+      "notAvailable": "Aún no está activado: Instagram no ha confirmado cómo envía las publicaciones compartidas. El flujo se guarda, pero no empezará hasta que se active."
+    },
     "shareToStory": {
       "help": "Se inicia cuando alguien comparte una de tus publicaciones o reels en su historia. Cada persona puede iniciarlo siempre o una vez al día.",
       "notAvailable": "Compartir en historia aún no está disponible: Instagram no ha confirmado que envíe este evento. El flujo se guarda pero no se iniciará hasta que se active."
@@ -22334,6 +22353,7 @@
       "igLiveComment": "Alguien comenta en tu directo",
       "igRef": "Alguien abre el enlace ref",
       "igShareToStory": "Alguien comparte tu publicación en una historia",
+      "igSharedPost": "Alguien comparte una publicación o reel por MD",
       "manual": "Se inicia a mano",
       "sequence": "Secuencia de",
       "withWords": "con",
@@ -26998,6 +27018,72 @@
         "draft_gone": "Tus respuestas guardadas caducaron. Empieza de nuevo.",
         "finished": "Este formulario ya se envió."
       }
+    },
+    "emailTool": {
+      "title": "Enviar a Mailchimp",
+      "help": "Las personas reciben primero un email de confirmación de Mailchimp. No se envía nada si no marcan el campo de consentimiento.",
+      "emailField": "Campo de email",
+      "consentField": "Campo de consentimiento",
+      "none": "No enviar"
+    }
+  },
+  "EmailTools": {
+    "card": {
+      "connected": "Conectado",
+      "attention": "Requiere atención",
+      "description": "Los nuevos contactos de formularios web y pasos de flujo van a una audiencia de Mailchimp. Cada persona confirma por email antes de suscribirse.",
+      "connectedAs": "Conectado a {account}",
+      "keyInvalid": "Mailchimp rechazó la clave. Pega una nueva.",
+      "listMissing": "La audiencia elegida ya no existe. Elige otra.",
+      "where": "En Mailchimp, abre Perfil > Extras > Claves API y crea una clave. Se guarda cifrada y no se vuelve a mostrar.",
+      "apiKey": "Clave API",
+      "connect": "Conectar",
+      "replace": "Guardar clave nueva",
+      "connectedToast": "Mailchimp conectado",
+      "disconnect": "Desconectar",
+      "disconnectTitle": "¿Desconectar Mailchimp?",
+      "disconnectText": "Se borran la clave y el historial de envíos. Las personas ya enviadas siguen en Mailchimp.",
+      "disconnectedToast": "Mailchimp desconectado",
+      "list": "Audiencia",
+      "listHint": "Dónde se añaden los nuevos contactos.",
+      "loading": "Cargando…",
+      "choose": "Elige una audiencia",
+      "recent": "Envíos recientes",
+      "noPushes": "Aún no se ha enviado nada.",
+      "when": "Cuándo",
+      "source": "Origen",
+      "status": "Resultado",
+      "sources": {
+        "web_form": "Formulario web",
+        "flow": "Paso de flujo"
+      },
+      "statuses": {
+        "working": "Enviando",
+        "done": "Enviado",
+        "skipped": "No enviado",
+        "failed": "Falló"
+      }
+    },
+    "errors": {
+      "invalid_request": "No se pudo leer la solicitud.",
+      "invalid_key": "No es una clave API de Mailchimp válida.",
+      "unreachable": "Mailchimp no respondió. Inténtalo de nuevo en un momento.",
+      "not_connected": "Mailchimp no está conectado.",
+      "list_unknown": "Esa audiencia no está en esta cuenta de Mailchimp.",
+      "unexpected_answer": "Mailchimp dio una respuesta inesperada.",
+      "generic": "Algo salió mal. Inténtalo de nuevo."
+    },
+    "reasons": {
+      "no_consent": "Sin consentimiento para emails",
+      "no_email": "Sin dirección de email",
+      "form_changed": "El formulario cambió",
+      "refused_by_tool": "Mailchimp rechazó esta dirección",
+      "key_invalid": "La clave API dejó de funcionar",
+      "list_missing": "La audiencia ya no existe",
+      "unreachable": "Mailchimp no respondió",
+      "unexpected_answer": "Respuesta inesperada de Mailchimp",
+      "not_connected": "No conectado",
+      "email_tools_off": "Desactivado"
     }
   }
 }

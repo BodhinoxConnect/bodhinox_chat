@@ -782,3 +782,18 @@ describe("channel scope (Phase 11)", () => {
     expect(channelScopeIssues("whatsapp", "order_received", validNodes)).toEqual([]);
   });
 });
+
+describe("v2.4-i: extra wordings of send_message", () => {
+  const nodesWith = (alt_texts: unknown) => [
+    { node_key: "start", node_type: "start", config: { next_node_key: "say" } },
+    { node_key: "say", node_type: "send_message", config: { text: "Hi", alt_texts, next_node_key: "ho" } },
+    { node_key: "ho", node_type: "handoff", config: {} },
+  ];
+  const errs = (alt_texts: unknown) => validateFlowForActivation(validFlow, nodesWith(alt_texts)).filter((i) => i.severity === "error");
+  it("refuses an empty wording", () => {
+    expect(errs(["Hello", ""])).toContainEqual(expect.objectContaining({ node_key: "say", field: "alt_texts.1" }));
+  });
+  it("accepts valid wordings", () => {
+    expect(errs(["Hello", "Hey there {{vars.name}}"])).toEqual([]);
+  });
+});

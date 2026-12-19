@@ -16,6 +16,7 @@ import {
   IgLiveCommentTriggerFields,
   IgRefTriggerFields,
   IgShareToStoryTriggerFields,
+  IgSharedPostTriggerFields,
   IgStoryMentionTriggerFields,
   IgStoryReplyTriggerFields,
 } from "./ig-trigger-fields";
@@ -52,6 +53,7 @@ export const TRIGGER_TITLE_KEYS: Record<FlowTriggerType, string> = {
   ig_live_comment: "triggerIgLiveCommentTitle",
   ig_ref: "triggerIgRefTitle",
   ig_share_to_story: "triggerIgShareToStoryTitle",
+  ig_shared_post: "triggerIgSharedPostTitle",
   contact_created: "triggerContactCreatedTitle",
   tag_added: "triggerTagAddedTitle",
   outside_hours: "triggerOutsideHoursTitle",
@@ -144,6 +146,8 @@ function TriggerFields({ type, config, onChange, instagramOnly, shareToStoryOn }
       return <IgRefTriggerFields config={config} onChange={onChange} />;
     case "ig_share_to_story":
       return <IgShareToStoryTriggerFields config={config} onChange={onChange} enabled={shareToStoryOn} />;
+    case "ig_shared_post":
+      return <IgSharedPostTriggerFields config={config} onChange={onChange} />;
     case "contact_created":
       return <ContactCreatedTriggerFields />;
     case "tag_added":

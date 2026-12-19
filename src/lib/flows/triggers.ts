@@ -14,6 +14,8 @@
 //   keyword: a story reply that also contains a keyword starts the story flow.
 //   4. default_reply  only when nothing above matched (lowest tier)
 //   (Instagram, Stage 4) ig_share_to_story sits between the two, behind its flag.
+//   (v2.4-b) ig_shared_post (a post or reel shared into the DM) sits just after
+//   it, behind IG_SHARE_TRIGGER_ENABLED.
 // ig_comment and ig_live_comment flows never start from a message: comments
 // start them (process-webhook.ts and private-reply.ts).
 // Within a tier a draft being tested wins for its testers, then the oldest
@@ -35,12 +37,12 @@ import { hasKeywords, keywordListMatches } from "@/lib/instagram/comment-matchin
 import { normalizeInboundRef, refKeyMatches } from "@/lib/instagram/ref-links";
 import { IG_TEST_USERNAME } from "./types";
 import type {
-  AdClickTriggerConfig, FlowRow, IgLiveCommentTriggerConfig, IgRefTriggerConfig, IgShareToStoryTriggerConfig, IgStoryReplyTriggerConfig, KeywordTriggerConfig,
+  AdClickTriggerConfig, FlowRow, IgLiveCommentTriggerConfig, IgRefTriggerConfig, IgShareToStoryTriggerConfig, IgSharedPostTriggerConfig, IgStoryReplyTriggerConfig, KeywordTriggerConfig,
   ParsedInbound, TemplateReplyTriggerConfig,
 } from "./types";
 
 const TIER: Record<string, number> = {
-  order_received: -1, ad_click: -0.5, ig_ref: -0.4, template_reply: 0, button_reply: 0, ig_story_mention: 0.5, ig_share_to_story: 0.55, ig_story_reply: 0.6, keyword: 1,
+  order_received: -1, ad_click: -0.5, ig_ref: -0.4, template_reply: 0, button_reply: 0, ig_story_mention: 0.5, ig_share_to_story: 0.55, ig_shared_post: 0.56, ig_story_reply: 0.6, keyword: 1,
   contact_created: 1.9, first_inbound_message: 2, outside_hours: 2.5, default_reply: 3,
 };
 
@@ -151,6 +153,11 @@ export interface InstagramInboundFacts {
    */
   shareToStory?: boolean;
   /**
+   * The customer shared a post or reel into the DM (v2.4-b). Needs live
+   * capture; only acted on while IG_SHARE_TRIGGER_ENABLED is on.
+   */
+  sharedPost?: boolean;
+  /**
    * The ref link or ad the chat was opened from (Stage 3). `ref` is already
    * checked against what we store (normalizeInboundRef); `fromAd` is a
    * click-to-Direct ad (Meta's referral source ADS). Needs live capture: built
@@ -174,6 +181,7 @@ export function instagramFactsFrom(payload: unknown): InstagramInboundFacts {
     if (ref || fromAd) facts.referral = { ref, fromAd, adId, adTitle };
   }
   if (row.share_to_story === true) return { ...facts, shareToStory: true };
+  if (row.shared_post === true) return { ...facts, sharedPost: true };
   if (row.story_mention === true) return { ...facts, storyMention: true };
   if (row.story === true) {
     const storyId = typeof row.story_id === "string" && /^\d{1,32}$/.test(row.story_id) ? row.story_id : null;
@@ -229,6 +237,17 @@ export function liveCommentMatches(cfg: IgLiveCommentTriggerConfig | null | unde
 export function shareToStoryMatches(facts: InstagramInboundFacts, cfg: IgShareToStoryTriggerConfig | null | undefined,
   instagramAccountId: string | null): boolean {
   if (!facts.shareToStory) return false;
+  return !cfg?.instagram_account_id || cfg.instagram_account_id === instagramAccountId;
+}
+
+/**
+ * Whether a post or reel shared into the DM starts an ig_shared_post flow: the
+ * message is a shared post and the trigger is for this account (or any). The
+ * caller checks the IG_SHARE_TRIGGER_ENABLED switch and the frequency.
+ */
+export function sharedPostMatches(facts: InstagramInboundFacts, cfg: IgSharedPostTriggerConfig | null | undefined,
+  instagramAccountId: string | null): boolean {
+  if (!facts.sharedPost) return false;
   return !cfg?.instagram_account_id || cfg.instagram_account_id === instagramAccountId;
 }
 
