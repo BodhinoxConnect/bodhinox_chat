@@ -33,6 +33,7 @@ export function defaultTriggerConfig(type: FlowTriggerType): Config {
     case "default_reply":
     case "ig_story_mention":
     case "ig_share_to_story":
+    case "ig_shared_post":
       return { frequency: "every_time" satisfies TriggerFrequency };
     case "ig_comment":
       return {

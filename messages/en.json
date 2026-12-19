@@ -3676,6 +3676,7 @@
       "triggerIgRef": "Triggers on: ref link {refs}",
       "triggerIgRefNone": "Triggers on: a ref link (no keys yet)",
       "triggerIgShareToStory": "Triggers on: a post shared to someone’s story",
+      "triggerIgSharedPost": "Triggers on: a post or reel shared into your DMs",
       "unifiedTitle": "Automation",
       "unifiedDescription": "Every automation for WhatsApp and Instagram in one place. Pick the channel when you create one.",
       "channelFilterLabel": "Channel",
@@ -4430,6 +4431,7 @@
       "triggerIgRefTitle": "Someone opens a chat from your ref link",
       "adClickTriggerHelpInstagram": "Starts when someone messages you from an ad that opens Instagram Direct, before any keyword flow. An active conversation flow keeps running.",
       "triggerIgShareToStoryTitle": "Someone shares your post to their story",
+      "triggerIgSharedPostTitle": "Someone shares a post or reel with you in a DM",
       "nextStep": "Next step",
       "composer": {
         "textPlaceholder": "Text…",
@@ -5490,6 +5492,7 @@
         "ig_live_comment": "Live comment",
         "ig_ref": "Ref link",
         "ig_share_to_story": "Share to story",
+        "ig_shared_post": "Shared post in DM",
         "contact_created": "New contact",
         "tag_added": "Tag added",
         "outside_hours": "Outside hours",
@@ -21878,6 +21881,10 @@
         }
       }
     },
+    "sharedPost": {
+      "help": "Starts when someone sends you a post or reel in a direct message. Each person can start it every time or once a day, and you can wait up to 10 minutes before the first reply.",
+      "notAvailable": "Not switched on yet: Instagram has not confirmed how it sends shared posts. The flow is saved but will not start until this is turned on."
+    },
     "shareToStory": {
       "help": "Starts when someone shares one of your posts or reels to their story. Each person can start it every time or once a day.",
       "notAvailable": "Share-to-Story is not available yet: Instagram has not confirmed it sends this event. The flow is saved but will not start until it is turned on."
@@ -22334,6 +22341,7 @@
       "igLiveComment": "Someone comments on your Live",
       "igRef": "Someone opens ref link",
       "igShareToStory": "Someone shares your post to a story",
+      "igSharedPost": "Someone shares a post or reel in a DM",
       "manual": "Started by hand",
       "sequence": "Sequence of",
       "withWords": "with",

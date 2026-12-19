@@ -1824,6 +1824,7 @@ export function describeTrigger(trigger: FlowTriggerConfig | { trigger_type: str
   if (type === "ig_story_mention") return t("triggerIgStoryMention");
   if (type === "ig_live_comment") return t("triggerIgLiveComment");
   if (type === "ig_share_to_story") return t("triggerIgShareToStory");
+  if (type === "ig_shared_post") return t("triggerIgSharedPost");
   if (type === "ig_ref") {
     const refs = Array.isArray(cfg.refs) ? cfg.refs.filter((r): r is string => typeof r === "string") : [];
     return refs.length ? t("triggerIgRef", { refs: refs.join(", ") }) : t("triggerIgRefNone");

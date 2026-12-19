@@ -94,6 +94,8 @@ export type InstagramStatus =
     commentAutoHideEnabled?: true;
     /** v2.4-h: Instagram › Insights › Account. */
     accountInsightsEnabled?: true;
+    /** v2.4-b: the "shares a post or reel in a DM" flow trigger may start; absent while the switch is off. */
+    sharedPostTriggerEnabled?: true;
   }
   | { enabled: false; reason: InstagramDisabledReason };
 
@@ -343,6 +345,7 @@ export function instagramStatus(env: Env = process.env): InstagramStatus {
     ...(instagramBackupPublicReplyEnabled(env) ? { backupPublicReplyEnabled: true as const } : {}),
     ...(instagramCommentAutoHideEnabled(env) ? { commentAutoHideEnabled: true as const } : {}),
     ...(instagramInsightsEnabled(env) ? { accountInsightsEnabled: true as const } : {}),
+    ...(instagramSharedPostTriggerEnabled(env) ? { sharedPostTriggerEnabled: true as const } : {}),
   };
 }
 
@@ -350,4 +353,14 @@ export function instagramStatus(env: Env = process.env): InstagramStatus {
 export function missingScopes(granted: readonly string[], feature: InstagramFeature): string[] {
   const have = new Set(granted);
   return REQUIRED_SCOPES[feature].filter((scope) => !have.has(scope));
+}
+
+/**
+ * v2.4-b: flows with the ig_shared_post trigger ("someone shares a post or reel with you in a DM") may
+ * start. Off unless Instagram is on and IG_SHARE_TRIGGER_ENABLED is exactly 'true'. Set on web (the
+ * editor reads it through /api/instagram/status) and worker (inbound jobs start the runs). Meta's
+ * ig_post / ig_reel payloads are not yet confirmed on a live account, so it stays off until captured.
+ */
+export function instagramSharedPostTriggerEnabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.IG_SHARE_TRIGGER_ENABLED?.trim() === 'true';
 }

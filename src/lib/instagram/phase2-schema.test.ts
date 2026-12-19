@@ -47,7 +47,9 @@ describe('Stage 3A migration inventory', () => {
     // Later migrations add ig_share_to_story (20261117190300) and the event triggers (20261123014000).
     const later: string[] = ['ig_share_to_story', 'contact_created', 'tag_added', 'outside_hours', ...EVENT_TRIGGER_TYPES,
       // P3 row 10 (20270127100000, 20270127100900).
-      ...RULES_INTO_FLOWS_TRIGGERS];
+      ...RULES_INTO_FLOWS_TRIGGERS,
+      // v2.4-b (20270305100000).
+      'ig_shared_post'];
     expect(values.sort()).toEqual(FLOW_TRIGGER_TYPES.filter((type) => !later.includes(type)).sort());
     expect(values).toEqual(expect.arrayContaining(['ig_live_comment', 'ig_ref']));
   });

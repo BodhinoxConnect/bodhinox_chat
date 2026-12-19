@@ -3676,6 +3676,7 @@
       "triggerIgRef": "Se activa con: enlace ref {refs}",
       "triggerIgRefNone": "Se activa con: un enlace ref (todavía sin claves)",
       "triggerIgShareToStory": "Se activa con: una publicación compartida en la historia de alguien",
+      "triggerIgSharedPost": "Se activa con: una publicación o reel compartido en tus mensajes",
       "unifiedTitle": "Automatización",
       "unifiedDescription": "Todas las automatizaciones de WhatsApp e Instagram en un solo lugar. Elige el canal al crear una.",
       "channelFilterLabel": "Canal",
@@ -4430,6 +4431,7 @@
       "triggerIgRefTitle": "Alguien abre un chat desde tu enlace ref",
       "adClickTriggerHelpInstagram": "Empieza cuando alguien te escribe desde un anuncio que abre Instagram Direct, antes de cualquier flujo por palabra clave. Un flujo activo en la conversación sigue en marcha.",
       "triggerIgShareToStoryTitle": "Alguien comparte tu publicación en su historia",
+      "triggerIgSharedPostTitle": "Alguien te comparte una publicación o reel por mensaje directo",
       "nextStep": "Siguiente paso",
       "composer": {
         "textPlaceholder": "Texto…",
@@ -5490,6 +5492,7 @@
         "ig_live_comment": "Comentario en directo",
         "ig_ref": "Enlace ref",
         "ig_share_to_story": "Compartir en historia",
+        "ig_shared_post": "Publicación compartida por MD",
         "contact_created": "Contacto nuevo",
         "tag_added": "Etiqueta agregada",
         "outside_hours": "Fuera de horario",
@@ -21878,6 +21881,10 @@
         }
       }
     },
+    "sharedPost": {
+      "help": "Empieza cuando alguien te envía una publicación o un reel por mensaje directo. Cada persona puede iniciarlo cada vez o una vez al día, y puedes esperar hasta 10 minutos antes de la primera respuesta.",
+      "notAvailable": "Aún no está activado: Instagram no ha confirmado cómo envía las publicaciones compartidas. El flujo se guarda, pero no empezará hasta que se active."
+    },
     "shareToStory": {
       "help": "Se inicia cuando alguien comparte una de tus publicaciones o reels en su historia. Cada persona puede iniciarlo siempre o una vez al día.",
       "notAvailable": "Compartir en historia aún no está disponible: Instagram no ha confirmado que envíe este evento. El flujo se guarda pero no se iniciará hasta que se active."
@@ -22334,6 +22341,7 @@
       "igLiveComment": "Alguien comenta en tu directo",
       "igRef": "Alguien abre el enlace ref",
       "igShareToStory": "Alguien comparte tu publicación en una historia",
+      "igSharedPost": "Alguien comparte una publicación o reel por MD",
       "manual": "Se inicia a mano",
       "sequence": "Secuencia de",
       "withWords": "con",

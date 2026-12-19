@@ -28,9 +28,13 @@ const h = vi.hoisted(() => ({
     conversationLookupFails: false,
     /** The next flow_runs insert fails with this message (e.g. the one-active-run unique index). */
     runInsertError: null as string | null,
+    /** How many runs frequencyAllows' 24-hour count finds (once_per_24h). */
+    recentRunCount: 0,
   },
   /** INSTAGRAM_SHARE_TO_STORY_ENABLED as instagramConfig() would report it. */
   shareFlag: false,
+  /** IG_SHARE_TRIGGER_ENABLED as instagramSharedPostTriggerEnabled() would report it (v2.4-b). */
+  sharedFlag: false,
   dispatch: vi.fn(async (_account: string, _key: string, send: () => Promise<unknown>) => send()),
   waText: vi.fn(async () => ({ whatsapp_message_id: "wamid.1" })),
   waTemplate: vi.fn(async () => ({ whatsapp_message_id: "wamid.t" })),
@@ -69,6 +73,7 @@ vi.mock("@/lib/instagram/config", async (original) => {
   return {
     ...real,
     instagramConfig: (env?: Parameters<typeof real.instagramConfig>[0]) => (h.shareFlag ? { shareToStoryEnabled: true } as never : real.instagramConfig(env)),
+    instagramSharedPostTriggerEnabled: () => h.sharedFlag,
   };
 });
 vi.mock("@/lib/jobs/queue", () => ({ enqueueJob: h.enqueue }));
@@ -164,7 +169,8 @@ vi.mock("./admin-client", () => {
         return { data: table === "flow_runs" ? h.state.insertedRun : (matching()[0] ?? null), error: null };
       },
       single: async () => ({ data: matching()[0] ?? null, error: null }),
-      then: (resolve: (r: { data: unknown[]; error: null; count: number }) => unknown) => resolve({ data: matching(), error: null, count: 0 }),
+      then: (resolve: (r: { data: unknown[]; error: null; count: number }) => unknown) =>
+        resolve({ data: matching(), error: null, count: table === "flow_runs" ? h.state.recentRunCount : 0 }),
     };
     return b;
   }
@@ -200,6 +206,8 @@ const ENV = {
 
 beforeEach(() => {
   h.shareFlag = false;
+  h.sharedFlag = false;
+  h.state.recentRunCount = 0;
   h.state.activeRuns = [];
   h.state.flows = [];
   h.state.contact = {};
@@ -568,6 +576,91 @@ describe("Instagram Phase 1 engine (Stage 2C)", () => {
     await inbound({ kind: "text", text: "" });
     expect(runs()).toHaveLength(1);
     expect(runs()[0].row.flow_id).toBe("flow-s");
+  });
+
+  describe("a post or reel shared into the DM (v2.4-b)", () => {
+    const SHARED = { interactive_payload: { ig: { shared_post: true, url: "https://cdn.example/p" } } };
+    const reset = () => { h.state.activeRuns = []; h.state.inserted = []; h.state.insertedRun = null; };
+    const shared = (config: Record<string, unknown> = {}) =>
+      igFlow({ id: "flow-sp", trigger_type: "ig_shared_post", trigger_config: { frequency: "every_time", ...config } });
+
+    it("switch off: the shared-post flow never starts and the default reply answers as before", async () => {
+      h.messages = [SHARED];
+      h.state.flows = [igFlow({ id: "flow-d", trigger_type: "default_reply", trigger_config: { frequency: "every_time" } }), shared()];
+      await inbound({ kind: "text", text: "" });
+      expect(runs().map((r) => r.row.flow_id)).toEqual(["flow-d"]);
+      expect(h.igText).toHaveBeenCalledTimes(1);
+    });
+
+    it("switch on: it starts, outranks the default reply and a keyword on the share's text, and not for another account", async () => {
+      h.sharedFlag = true;
+      h.messages = [SHARED];
+      h.state.flows = [shared({ instagram_account_id: "00000000-0000-4000-8000-0000000000ff" })];
+      await inbound({ kind: "text", text: "" });
+      expect(runs()).toHaveLength(0);
+      h.state.flows = [
+        igFlow({ id: "flow-d", trigger_type: "default_reply", trigger_config: { frequency: "every_time" } }),
+        igFlow({ id: "flow-k", trigger_type: "keyword", trigger_config: { keywords: ["hi"] } }),
+        shared(),
+      ];
+      await inbound({ kind: "text", text: "hi" });
+      expect(runs().map((r) => r.row.flow_id)).toEqual(["flow-sp"]);
+      expect(h.igText).toHaveBeenCalledTimes(1);
+      // A plain message is not a share: the keyword flow answers it.
+      reset();
+      h.messages = [{ interactive_payload: null }];
+      await inbound({ kind: "text", text: "hi" });
+      expect(runs().map((r) => r.row.flow_id)).toEqual(["flow-k"]);
+    });
+
+    it("once_per_24h: a second share within a day starts nothing", async () => {
+      h.sharedFlag = true;
+      h.messages = [SHARED];
+      h.state.flows = [shared({ frequency: "once_per_24h" })];
+      h.state.recentRunCount = 1;
+      await inbound({ kind: "text", text: "" });
+      expect(runs()).toHaveLength(0);
+      h.state.recentRunCount = 0;
+      await inbound({ kind: "text", text: "" });
+      expect(runs()).toHaveLength(1);
+    });
+
+    it("a reply delay parks the new run on a durable flow.timer before dispatch returns, and sends nothing yet", async () => {
+      h.sharedFlag = true;
+      h.messages = [SHARED];
+      h.state.flows = [shared({ reply_delay_seconds: 120 })];
+      const result = await inbound({ kind: "text", text: "" });
+      expect(result).toMatchObject({ consumed: true, outcome: "started" });
+      expect(runs()).toHaveLength(1);
+      expect(runs()[0].row.vars).toMatchObject({ ig_reply_delay: 120 });
+      expect(h.enqueue).toHaveBeenCalledWith("flow.timer", expect.objectContaining({ nodeKey: "start", kind: "delay" }), expect.anything());
+      expect(h.igText).not.toHaveBeenCalled();
+    });
+
+    it("no reply delay (0 or absent) advances at once, with no timer", async () => {
+      h.sharedFlag = true;
+      h.messages = [SHARED];
+      for (const config of [{ reply_delay_seconds: 0 }, {}]) {
+        reset();
+        h.igText.mockClear();
+        h.enqueue.mockClear();
+        h.state.flows = [shared(config)];
+        await inbound({ kind: "text", text: "" });
+        expect(runs()).toHaveLength(1);
+        expect(runs()[0].row.vars).not.toHaveProperty("ig_reply_delay");
+        expect(h.enqueue).not.toHaveBeenCalledWith("flow.timer", expect.anything(), expect.anything());
+        expect(h.igText).toHaveBeenCalledTimes(1);
+      }
+    });
+
+    it("never matches on a WhatsApp conversation", async () => {
+      h.sharedFlag = true;
+      h.messages = [SHARED];
+      h.state.conversation = { channel: "whatsapp", whatsapp_config_id: null };
+      h.state.flows = [{ ...FLOW, id: "flow-sp", channel_scope: "any", trigger_type: "ig_shared_post", trigger_config: { frequency: "every_time" } }];
+      await dispatch();
+      expect(runs()).toHaveLength(0);
+    });
   });
 
   it("the default reply runs only when no other flow matched, on WhatsApp too", async () => {

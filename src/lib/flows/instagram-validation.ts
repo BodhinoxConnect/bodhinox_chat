@@ -74,7 +74,7 @@ export function igTriggerIssues(triggerType: FlowTriggerType, config: Record<str
   const issues: IgIssue[] = [];
   const at = (field: string, message: string) => issues.push({ severity: "error", scope: "trigger", field: `trigger_config.${field}`, message });
   // Stage 5: "wait before replying" on comment triggers, 0 to 10 minutes (whole seconds).
-  if ((triggerType === "ig_comment" || triggerType === "ig_live_comment") && config.reply_delay_seconds !== undefined) {
+  if ((triggerType === "ig_comment" || triggerType === "ig_live_comment" || triggerType === "ig_shared_post") && config.reply_delay_seconds !== undefined) {
     const delay = config.reply_delay_seconds;
     if (typeof delay !== "number" || !Number.isInteger(delay) || delay < 0 || delay > FLOW_TRIGGER_LIMITS.replyDelaySecondsMax)
       at("reply_delay_seconds", tTriggers("replyDelay.invalid"));
@@ -143,6 +143,10 @@ export function igTriggerIssues(triggerType: FlowTriggerType, config: Record<str
   } else if (triggerType === "ig_story_mention") {
     if (!FREQUENCIES.includes(config.frequency as string)) at("frequency", tTriggers("igStoryMention.badFrequency"));
   } else if (triggerType === "ig_share_to_story") {
+    if (config.instagram_account_id !== undefined && (typeof config.instagram_account_id !== "string" || !UUID.test(config.instagram_account_id)))
+      at("instagram_account_id", tTriggers("igComment.badAccount"));
+    if (!FREQUENCIES.includes(config.frequency as string)) at("frequency", tTriggers("igStoryMention.badFrequency"));
+  } else if (triggerType === "ig_shared_post") {
     if (config.instagram_account_id !== undefined && (typeof config.instagram_account_id !== "string" || !UUID.test(config.instagram_account_id)))
       at("instagram_account_id", tTriggers("igComment.badAccount"));
     if (!FREQUENCIES.includes(config.frequency as string)) at("frequency", tTriggers("igStoryMention.badFrequency"));
