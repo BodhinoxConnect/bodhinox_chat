@@ -4105,7 +4105,11 @@
         "paymentMethod": "How the customer pays",
         "paymentMethodLink": "Payment link",
         "paymentMethodPayInChat": "Pay in chat on WhatsApp",
-        "paymentMethodHelp": "The customer pays inside the WhatsApp chat, in INR. If that is not possible, the payment link is sent instead."
+        "paymentMethodHelp": "The customer pays inside the WhatsApp chat, in INR. If that is not possible, the payment link is sent instead.",
+        "wordingsHint": "Add up to 4 more wordings. Each send uses the next one in turn, so repeated DMs look less alike. Same variables as the first text.",
+        "wordingN": "Wording {n}",
+        "addWording": "Add a wording",
+        "removeWording": "Remove wording"
       },
       "categories": {
         "messaging": "Messaging",
@@ -9548,7 +9552,11 @@
       "eventFlowScheduleNeedsTemplate": "A scheduled flow messages people outside the 24-hour window, so it needs a template step.",
       "paymentInvalidMethod": "“How the customer pays” must be a payment link or pay in chat.",
       "paymentPayInChatInrOnly": "Pay in chat works in INR only. This step will send a payment link instead.",
-      "consentStepUnavailable": "Record consent works only in a WhatsApp flow, and is not available yet on this workspace."
+      "consentStepUnavailable": "Record consent works only in a WhatsApp flow, and is not available yet on this workspace.",
+      "wordingsTooMany": "Up to {max} wordings (the text and 4 more).",
+      "wordingEmpty": "Wording {n} is empty.",
+      "wordingTooLong": "Wording {n} is longer than {max}.",
+      "wordingsOff": "Extra wordings are saved but not sent: DM wordings are turned off, so only the first text goes."
     },
     "automations": {
       "needsStep": "active automations need at least one step",

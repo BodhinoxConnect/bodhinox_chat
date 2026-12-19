@@ -4105,7 +4105,11 @@
         "paymentMethod": "Cómo paga el cliente",
         "paymentMethodLink": "Enlace de pago",
         "paymentMethodPayInChat": "Pagar en el chat de WhatsApp",
-        "paymentMethodHelp": "El cliente paga dentro del chat de WhatsApp, en INR. Si no es posible, se envía el enlace de pago."
+        "paymentMethodHelp": "El cliente paga dentro del chat de WhatsApp, en INR. Si no es posible, se envía el enlace de pago.",
+        "wordingsHint": "Añade hasta 4 redacciones más. Cada envío usa la siguiente por turno, para que los DM repetidos se parezcan menos. Las mismas variables que el primer texto.",
+        "wordingN": "Redacción {n}",
+        "addWording": "Añadir una redacción",
+        "removeWording": "Quitar redacción"
       },
       "categories": {
         "messaging": "Mensajería",
@@ -9548,7 +9552,11 @@
       "eventFlowScheduleNeedsTemplate": "Un flujo programado escribe fuera de la ventana de 24 horas, así que necesita un paso de plantilla.",
       "paymentInvalidMethod": "«Cómo paga el cliente» debe ser un enlace de pago o pago en el chat.",
       "paymentPayInChatInrOnly": "El pago en el chat solo funciona en INR. Este paso enviará un enlace de pago.",
-      "consentStepUnavailable": "Registrar consentimiento solo funciona en un flujo de WhatsApp y aún no está disponible en este espacio de trabajo."
+      "consentStepUnavailable": "Registrar consentimiento solo funciona en un flujo de WhatsApp y aún no está disponible en este espacio de trabajo.",
+      "wordingsTooMany": "Hasta {max} redacciones (el texto y 4 más).",
+      "wordingEmpty": "La redacción {n} está vacía.",
+      "wordingTooLong": "La redacción {n} supera {max}.",
+      "wordingsOff": "Las redacciones extra se guardan pero no se envían: las redacciones de DM están desactivadas, así que solo se envía el primer texto."
     },
     "automations": {
       "needsStep": "las automatizaciones activas necesitan al menos un paso",

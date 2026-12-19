@@ -1209,6 +1209,8 @@ model outbound_intents {
   result Json? @db.JsonB
   /// The job that claimed the send (null outside a job and before 20261205003000).
   job_id String? @db.Uuid
+  /// v2.4-i: which DM wording (0-4) this send used, so a retry sends the same text. Null for every other send.
+  variant_index Int? @db.SmallInt
   @@unique([account_id, id])
 }
 
@@ -6305,4 +6307,14 @@ model instagram_insights_daily {
   @@unique([account_id, instagram_account_id, day])
   @@unique([account_id, id])
   @@index([day], map: "instagram_insights_daily_day_idx")
+}
+
+/// v2.4-i: round-robin position of a DM step with several wordings (DM_VARIATIONS_ENABLED). Worker writes only.
+model flow_wording_cursors {
+  account_id String @db.Uuid
+  flow_id String @db.Uuid
+  node_key String
+  next_index Int @default(0) @db.SmallInt
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@id([account_id, flow_id, node_key])
 }
