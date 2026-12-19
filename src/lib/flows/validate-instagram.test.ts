@@ -88,6 +88,12 @@ describe("Instagram triggers", () => {
     expect(fields({ post_scope: "caption_code", caption_code: "BX4K2P", code_after: "2026-12-19T00:00:00Z" })).toContain("trigger_config.caption_code");
     expect(fields({ post_scope: "caption_code", caption_code: "bx4k2p.*", code_after: "2026-12-19T00:00:00Z" })).toContain("trigger_config.caption_code");
     expect(fields({ post_scope: "caption_code", caption_code: "bx4k2p", code_after: "soon" })).toEqual(["trigger_config.code_after"]);
+    // Only toISOString's shape (the scheduler compares it as text), and no more than a day ahead.
+    expect(fields({ post_scope: "caption_code", caption_code: "bx4k2p", code_after: "Dec 19 2026" })).toEqual(["trigger_config.code_after"]);
+    const later = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString();
+    expect(fields({ post_scope: "caption_code", caption_code: "bx4k2p", code_after: later })).toEqual(["trigger_config.code_after"]);
+    const soon = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    expect(fields({ post_scope: "caption_code", caption_code: "bx4k2p", code_after: soon })).toEqual([]);
   });
 
   const dm: N[] = [start("hi"), { node_key: "hi", node_type: "send_message", config: { text: "Hi", next_node_key: "done" } }, end];

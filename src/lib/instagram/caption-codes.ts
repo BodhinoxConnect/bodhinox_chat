@@ -7,8 +7,10 @@
 //             workspace that crm_instagram_caption_code_accounts() lists (an active flow with an unbound code and a
 //             live Instagram account), deduped per 2-minute bucket.
 //   poll      reads the newest 25 posts of each needed Instagram account and binds each waiting trigger to the OLDEST
-//             post published at or after code_after whose caption has '#'+code as a whole token. One insert per
-//             trigger, ON CONFLICT DO NOTHING: a trigger binds once, and a retried or parallel job binds nothing new.
+//             post published at or after code_after (less CODE_AFTER_GRACE_MS, for a fast browser clock) whose caption
+//             has '#'+code as a whole token. One insert per trigger, ON CONFLICT DO NOTHING: a code binds once per flow,
+//             and a retried or parallel job binds nothing new. A binding is keyed by (flow, code), never by the trigger's
+//             position: the code is random per trigger, and positions move when an earlier extra trigger is removed.
 //   webhook   process-webhook.ts commentFlowChoices reads the binding (captionCodeBinding) and postScopeMatch answers
 //             'yes' only for that post. No Graph call per comment.
 //
@@ -35,6 +37,11 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const SCHEDULE_INTERVAL_MS = 2 * 60 * 1000;
 /** Matches the binding table's CHECK, so a permalink that would be refused is stored as null instead. */
 const PERMALINK = /^https:\/\/(www\.)?instagram\.com\//;
+/**
+ * code_after is stamped by the author's browser clock and compared with Instagram's publish time: a post up to 10
+ * minutes "before" it still binds. The code is random and new, so an older post carrying it is very unlikely.
+ */
+export const CODE_AFTER_GRACE_MS = 10 * 60 * 1000;
 
 // ---------------------------------------------------------------- matching (pure)
 
@@ -48,9 +55,9 @@ export function captionHasCode(caption: string | null, code: string): boolean {
   return new RegExp(`(?:^|[^\\p{L}\\p{N}_])#${code}(?![\\p{L}\\p{N}_])`, 'u').test(text);
 }
 
-/** The oldest post published at or after `after` whose caption has the code; null when none does. */
+/** The oldest post published at or after `after` (less the grace) whose caption has the code; null when none does. */
 export function pickCodePost(media: readonly CaptionMedia[], code: string, after: Date): CaptionMedia | null {
-  const from = after.getTime();
+  const from = after.getTime() - CODE_AFTER_GRACE_MS;
   let best: { item: CaptionMedia; at: number } | null = null;
   for (const item of media) {
     const at = item.timestamp ? Date.parse(item.timestamp) : NaN;
@@ -63,8 +70,8 @@ export function pickCodePost(media: readonly CaptionMedia[], code: string, after
 export interface CaptionTriggerSource { flow_id: string; trigger_type: string; trigger_config: unknown; extra_triggers: unknown }
 export interface WaitingCaptionTrigger { flowId: string; index: number; code: string; after: Date; instagramAccountId: string | null }
 
-/** The key of a binding in the `bound` set of waitingCaptionTriggers. */
-export const bindingKey = (flowId: string, index: number, code: string) => `${flowId}:${index}:${code}`;
+/** The key of a binding in the `bound` set of waitingCaptionTriggers: (flow, code), never the trigger's position. */
+export const bindingKey = (flowId: string, code: string) => `${flowId}:${code}`;
 
 /**
  * The caption-code triggers still waiting for their post: ig_comment triggers (primary or extra, by their
@@ -83,7 +90,7 @@ export function waitingCaptionTriggers(rows: readonly CaptionTriggerSource[], bo
         if (typeof code !== 'string' || !CAPTION_CODE_PATTERN.test(code)) return;
         const at = typeof config.code_after === 'string' ? Date.parse(config.code_after) : NaN;
         if (!Number.isFinite(at) || at < oldest) return;
-        if (bound.has(bindingKey(row.flow_id, index, code))) return;
+        if (bound.has(bindingKey(row.flow_id, code))) return;
         const account = typeof config.instagram_account_id === 'string' && UUID.test(config.instagram_account_id)
           ? config.instagram_account_id : null;
         out.push({ flowId: row.flow_id, index, code, after: new Date(at), instagramAccountId: account });
@@ -94,12 +101,12 @@ export function waitingCaptionTriggers(rows: readonly CaptionTriggerSource[], bo
 
 // ---------------------------------------------------------------- the webhook's read
 
-/** The post a caption-code trigger is bound to on this Instagram account, or null while it waits. */
-export async function captionCodeBinding(tx: TenantTransaction, accountId: string, flowId: string, index: number, code: string,
+/** The post a caption-code trigger is bound to on this Instagram account, or null while it waits. Keyed by (flow, code). */
+export async function captionCodeBinding(tx: TenantTransaction, accountId: string, flowId: string, code: string,
   instagramAccountId: string): Promise<string | null> {
   if (!CAPTION_CODE_PATTERN.test(code)) return null;
   const [row] = await tx.$queryRaw<{ media_id: string }[]>`SELECT media_id FROM instagram_caption_code_bindings
-    WHERE account_id=${accountId}::uuid AND flow_id=${flowId}::uuid AND trigger_index=${index}
+    WHERE account_id=${accountId}::uuid AND flow_id=${flowId}::uuid
       AND code=${code} AND instagram_account_id=${instagramAccountId}::uuid
     LIMIT 1`;
   return row?.media_id ?? null;
@@ -160,14 +167,14 @@ export async function runCaptionCodePoll(accountId: string, now: Date = new Date
       SELECT f.id::text AS flow_id, v.trigger_type, v.trigger_config, v.extra_triggers
       FROM flows f JOIN flow_versions v ON v.account_id=f.account_id AND v.id=f.published_version_id AND v.flow_id=f.id
       WHERE f.account_id=${accountId}::uuid AND f.status='active'`;
-    const bindings = await tx.$queryRaw<{ flow_id: string; trigger_index: number; code: string }[]>`
-      SELECT flow_id::text AS flow_id, trigger_index, code FROM instagram_caption_code_bindings WHERE account_id=${accountId}::uuid`;
+    const bindings = await tx.$queryRaw<{ flow_id: string; code: string }[]>`
+      SELECT flow_id::text AS flow_id, code FROM instagram_caption_code_bindings WHERE account_id=${accountId}::uuid`;
     const accounts = await tx.$queryRaw<AccountRow[]>`
       SELECT id::text AS id, ig_user_id, access_token_enc, connection_kind FROM instagram_accounts
       WHERE account_id=${accountId}::uuid AND status='active'`;
     return { flows, bindings, accounts };
   });
-  const bound = new Set(state.bindings.map((b) => bindingKey(b.flow_id, b.trigger_index, b.code)));
+  const bound = new Set(state.bindings.map((b) => bindingKey(b.flow_id, b.code)));
   const waiting = waitingCaptionTriggers(state.flows, bound, now);
   if (!waiting.length) return { bound: 0 };
 
@@ -207,7 +214,7 @@ export async function runCaptionCodePoll(accountId: string, now: Date = new Date
         (account_id, flow_id, trigger_index, code, instagram_account_id, media_id, media_published_at, permalink)
       VALUES (${accountId}::uuid, ${trigger.flowId}::uuid, ${trigger.index}, ${trigger.code}, ${account.id}::uuid, ${post.id},
         ${post.timestamp ? new Date(post.timestamp) : null}, ${permalink})
-      ON CONFLICT (account_id, flow_id, trigger_index, code) DO NOTHING`);
+      ON CONFLICT (account_id, flow_id, code) DO NOTHING`);
   }
   console.info('[instagram] caption codes', { waiting: waiting.length, bound: count });
   return { bound: count };

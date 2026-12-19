@@ -22,7 +22,7 @@ import { effectiveTriggers } from '@/lib/flows/flow-triggers';
 import type { IgCommentTriggerConfig } from '@/lib/flows/types';
 import { auditTx, enqueueJobTx } from '@/lib/payments/ledger';
 import { commentMatchesTrigger, postScopeMatch } from './comment-matching';
-import { igCommentCatchupEnabled, instagramConfig, missingScopes } from './config';
+import { igCaptionCodeEnabled, igCommentCatchupEnabled, instagramConfig, missingScopes } from './config';
 import { asWorker, isUniqueViolation, readToken, type InstagramActor } from './connection';
 import { InstagramError, type InstagramErrorCode } from './errors';
 import { getMediaOwner, InstagramGraphInputError, isMetaThrottle, isMetaTokenInvalid, listMediaComments, onConnection } from './graph';
@@ -133,6 +133,24 @@ export function catchupTriggers(version: { trigger_type: string; trigger_config:
   });
 }
 
+/** v2.4-d: a caption-code binding, as withCaptionCodeBindings needs it. */
+export interface CaptionCodeBound { code: string; instagram_account_id: string; media_id: string }
+
+/**
+ * v2.4-d: a caption-code trigger catches up on the post the worker bound it to, as a 'specific' trigger on that post's
+ * Instagram account (its keywords and other settings kept). One still waiting for its post, or any while
+ * IG_CAPTION_CODE_ENABLED is off, is left out, as the webhook would never match it either.
+ */
+export function withCaptionCodeBindings(triggers: readonly IgCommentTriggerConfig[], bindings: readonly CaptionCodeBound[],
+  enabled: boolean): IgCommentTriggerConfig[] {
+  return triggers.flatMap((cfg) => {
+    if (cfg.post_scope !== 'caption_code') return [cfg];
+    const bound = enabled ? bindings.find((b) => b.code === cfg.caption_code
+      && (!cfg.instagram_account_id || cfg.instagram_account_id === b.instagram_account_id)) : undefined;
+    return bound ? [{ ...cfg, post_scope: 'specific' as const, media_ids: [bound.media_id], instagram_account_id: bound.instagram_account_id }] : [];
+  });
+}
+
 interface FlowVersion { status: string; published_version_id: string | null; trigger_type: string | null; trigger_config: unknown;
   extra_triggers: unknown; channel_scope: string | null }
 
@@ -152,7 +170,13 @@ async function loadFlowTriggers(actor: InstagramActor, flowId: string): Promise<
     if (!flow) throw new InstagramError('not_found');
     if (flow.status !== 'active' || !flow.published_version_id || !flow.trigger_type
       || !['instagram', 'any'].includes(flow.channel_scope ?? '')) throw new InstagramError('flow_not_eligible');
-    const triggers = catchupTriggers({ trigger_type: flow.trigger_type, trigger_config: flow.trigger_config, extra_triggers: flow.extra_triggers });
+    let triggers = catchupTriggers({ trigger_type: flow.trigger_type, trigger_config: flow.trigger_config, extra_triggers: flow.extra_triggers });
+    if (triggers.some((t) => t.post_scope === 'caption_code')) {
+      const bindings = igCaptionCodeEnabled() ? await tx.$queryRaw<CaptionCodeBound[]>`
+        SELECT code, instagram_account_id::text AS instagram_account_id, media_id FROM instagram_caption_code_bindings
+        WHERE account_id=${actor.accountId}::uuid AND flow_id=${flowId}::uuid` : [];
+      triggers = withCaptionCodeBindings(triggers, bindings, igCaptionCodeEnabled());
+    }
     if (!triggers.length) throw new InstagramError('flow_not_eligible');
     return { versionId: flow.published_version_id, triggers };
   });

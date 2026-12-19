@@ -15,6 +15,10 @@ import { INSTAGRAM_LIMITS, charLength, utf8Bytes, validCommentReply, validHttpsU
 import { scopeIncludes } from "@/lib/channels/capabilities";
 import { isRefKey } from "@/lib/instagram/ref-links";
 import { CAPTION_CODE_PATTERN, FLOW_TRIGGER_LIMITS, IG_COMMENT_FREQUENCIES, IG_PROFILE_FACTS, IG_PUBLIC_REPLY_WHEN, IG_TRIGGER_LIMITS, startsFromComment, type FlowChannelScope, type FlowTriggerType } from "./types";
+
+/** v2.4-d: code_after as toISOString writes it. */
+const CODE_AFTER_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
+const DAY_MS = 24 * 60 * 60 * 1000;
 import { effectiveTriggerTypes } from "./flow-triggers";
 
 const tTriggers = getT("Flows.triggers");
@@ -98,7 +102,9 @@ export function igTriggerIssues(triggerType: FlowTriggerType, config: Record<str
     if (scope === "caption_code") {
       if (typeof config.caption_code !== "string" || !CAPTION_CODE_PATTERN.test(config.caption_code))
         at("caption_code", tTriggers("igComment.needsCaptionCode"));
-      if (!(typeof config.code_after === "string" && Number.isFinite(Date.parse(config.code_after))))
+      // An ISO UTC time (the scheduler compares it as text) no more than a day ahead: a later one could never bind.
+      const after = typeof config.code_after === "string" && CODE_AFTER_ISO.test(config.code_after) ? Date.parse(config.code_after) : NaN;
+      if (!Number.isFinite(after) || after > Date.now() + DAY_MS)
         at("code_after", tTriggers("igComment.needsCaptionCode"));
     }
     if (config.resolved_media_id !== undefined && (typeof config.resolved_media_id !== "string" || !IG_ID.test(config.resolved_media_id)))

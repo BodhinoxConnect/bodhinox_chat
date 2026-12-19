@@ -106,6 +106,11 @@ describe('pickCodePost', () => {
     expect(pickCodePost([post('1', null)], 'bx4k2p', after)).toBeNull();
     expect(pickCodePost([], 'bx4k2p', after)).toBeNull();
   });
+  it('allows 10 minutes before the code was chosen, for a fast browser clock', () => {
+    const at = (minutes: number) => new Date(after.getTime() + minutes * 60_000).toISOString();
+    expect(pickCodePost([post('6', at(-9))], 'bx4k2p', after)?.id).toBe('6');
+    expect(pickCodePost([post('7', at(-11))], 'bx4k2p', after)).toBeNull();
+  });
 });
 
 describe('waitingCaptionTriggers', () => {
@@ -126,7 +131,7 @@ describe('waitingCaptionTriggers', () => {
       row({ post_scope: 'any' }, [{ trigger_type: 'keyword', config: codeTrigger('bx4444') }], FLOW2),
       row(codeTrigger('bx5555'), [], FLOW2, 'keyword'),
     ];
-    expect(waitingCaptionTriggers(rows, new Set([bindingKey(FLOW, 0, 'bx4k2p')]), NOW)).toEqual([]);
+    expect(waitingCaptionTriggers(rows, new Set([bindingKey(FLOW, 'bx4k2p')]), NOW)).toEqual([]);
   });
 });
 

@@ -704,7 +704,7 @@ async function commentFlowChoices(tx: TenantTransaction, owner: Owner, comment: 
       }
       // v2.4-d: a caption-code trigger matches only the post the worker bound it to (never while the switch is off).
       if (config.post_scope === 'caption_code') resolvedNext = igCaptionCodeEnabled() && typeof config.caption_code === 'string'
-        ? await captionCodeBinding(tx, owner.accountId, flow.id, index, config.caption_code, owner.instagramAccountId) : null;
+        ? await captionCodeBinding(tx, owner.accountId, flow.id, config.caption_code, owner.instagramAccountId) : null;
       const match = commentMatchesTrigger(config, facts, resolvedNext);
       if (match === 'no' || (best && (best.match === 'yes' || match === 'check'))) continue;
       best = { flowId: flow.id, createdAt: new Date(flow.created_at).toISOString(), config, match, trigger: index, draft: flow.status === 'draft' };

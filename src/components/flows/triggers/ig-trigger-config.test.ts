@@ -144,6 +144,19 @@ describe("keyword, post and story lists", () => {
     expect(setTriggerAccount({ story_ids: ["5"] }, "a")).toEqual({ story_ids: ["5"], instagram_account_id: "a" });
   });
 
+  it("gives a caption-code trigger a new code when its account changes (v2.4-d)", () => {
+    const now = new Date("2026-12-19T10:00:00.000Z");
+    const coded = { post_scope: "caption_code", caption_code: "bx4k2p", code_after: "2026-12-18T00:00:00.000Z", instagram_account_id: "a" };
+    expect(setTriggerAccount(coded, "a", now)).toEqual(coded);
+    for (const target of ["b", null]) {
+      const moved = setTriggerAccount(coded, target, now);
+      expect(moved.caption_code).toMatch(CAPTION_CODE_PATTERN);
+      expect(moved.caption_code).not.toBe("bx4k2p");
+      expect(moved.code_after).toBe(now.toISOString());
+      expect(moved.instagram_account_id).toBe(target ?? undefined);
+    }
+  });
+
   it("keeps at most 3 public replies within the comment length", () => {
     expect(setPublicReplies(["a", "b", "c", "d"])).toEqual(["a", "b", "c"]);
     expect([...setPublicReplies(["x".repeat(2500)])[0]].length).toBe(2200);

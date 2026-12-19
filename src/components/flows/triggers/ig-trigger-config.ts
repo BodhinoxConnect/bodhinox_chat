@@ -202,13 +202,16 @@ export function setPostScope(config: Config, scope: IgPostScope, now: Date = new
 /**
  * Sets which Instagram account a trigger listens on (`null`: every connected
  * account). Posts belong to one account, so moving from one account to
- * another drops the posts chosen on the first; they would never be
- * commented on through the second.
+ * another drops the posts chosen on the first, and a caption-code trigger
+ * gets a new code; they would never be commented on through the second.
  */
-export function setTriggerAccount(config: Config, accountId: string | null): Config {
+export function setTriggerAccount(config: Config, accountId: string | null, now: Date = new Date()): Config {
   const { instagram_account_id: previous, ...rest } = config;
-  if (accountId === null) return rest;
-  const next: Config = { ...rest, instagram_account_id: accountId };
+  const changed = (typeof previous === "string" ? previous : null) !== accountId;
+  // v2.4-d: a code bound on the old account would never match on the new one, so a changed account gets a new code.
+  const base = changed && rest.post_scope === "caption_code" ? setPostScope(rest, "caption_code", now) : rest;
+  if (accountId === null) return base;
+  const next: Config = { ...base, instagram_account_id: accountId };
   if (typeof previous === "string" && previous !== accountId && "media_ids" in next) next.media_ids = [];
   return next;
 }

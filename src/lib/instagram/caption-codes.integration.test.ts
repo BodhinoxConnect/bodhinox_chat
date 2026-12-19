@@ -1,7 +1,9 @@
 // v2.4-d on a real PostgreSQL: caption codes. Meta is a mocked fetch; everything else is real.
 // Proves a waiting trigger binds once (also with two polls in parallel), tenancy (RLS, the worker's WITH CHECK), the
 // grants (the app only reads; only the worker inserts), the cascade, crm_instagram_caption_code_accounts(), and the
-// webhook: a comment on the bound post starts the caption-code flow, other posts and the switch off do not.
+// webhook: a comment on the bound post starts the caption-code flow, other posts and the switch off do not. A binding
+// is keyed by its code, so it keeps matching when the trigger's position moves on republish; and the v2.4-a catch-up
+// answers a comment made in the gap between the post going live and the binding.
 import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
 import pg from 'pg';
@@ -9,6 +11,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { listCaptionCodeBindings, runCaptionCodePoll } from './caption-codes';
+import { handleCommentCatchupJob, previewCatchup, startCatchup } from './comment-catchup';
 import { persistInstagramWebhook } from './webhook';
 import { processInstagramWebhookJob } from './process-webhook';
 
@@ -20,7 +23,7 @@ if (appUrl) process.env.DATABASE_URL = appUrl;
 if (workerUrl) process.env.WORKER_DATABASE_URL = workerUrl;
 
 const ENV = {
-  INSTAGRAM_ENABLED: 'true', IG_CAPTION_CODE_ENABLED: 'true', INSTAGRAM_APP_ID: '123456', INSTAGRAM_APP_SECRET: 'test-only-secret',
+  INSTAGRAM_ENABLED: 'true', IG_CAPTION_CODE_ENABLED: 'true', IG_COMMENT_CATCHUP_ENABLED: 'true', INSTAGRAM_APP_ID: '123456', INSTAGRAM_APP_SECRET: 'test-only-secret',
   INSTAGRAM_WEBHOOK_VERIFY_TOKEN: 'test-only-verify', APP_URL: 'https://app.example.test',
 };
 const A = randomUUID(), B = randomUUID(), C = randomUUID(), userA = randomUUID(), userB = randomUUID(), userC = randomUUID();
@@ -32,6 +35,8 @@ const chosen = new Date(Date.now() - 60 * 60_000);
 const at = (minutesAfterChosen: number) => new Date(chosen.getTime() + minutesAfterChosen * 60_000).toISOString();
 let owner: pg.Client, app: pg.Client, worker: pg.Client;
 let igA = '', igB = '', flowA = '', flowB = '';
+/** The comment made before the binding (the gap the catch-up answers). */
+let gap = { id: '', from: '', at: '' };
 const receipts: string[] = [];
 let n = 0;
 const next = (prefix: string) => `${prefix}${seed}${String(++n).padStart(4, '0')}`;
@@ -59,10 +64,13 @@ async function addFlow(account: string, user: string, trigger: unknown, extra: u
 }
 
 const media = new Map<string, unknown[]>();
+/** A post's comments as Graph lists them, keyed by media id (for the catch-up). */
+const comments = new Map<string, unknown[]>();
 const graphCalls: string[] = [];
 const fetchMock = vi.fn(async (input: string | URL) => {
   const url = new URL(String(input));
   const user = url.pathname.split('/').at(-2) ?? '';
+  if (url.pathname.endsWith('/comments')) return Response.json({ data: comments.get(user) ?? [] });
   if (url.pathname.endsWith('/media')) {
     graphCalls.push(user);
     return Response.json({ data: media.get(user) ?? [] });
@@ -125,7 +133,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram caption codes on 
     media.set(igUserA, [
       { id: mediaA.later, caption: caption(CODE_A), timestamp: at(40), permalink: `https://www.instagram.com/p/${mediaA.later}/` },
       { id: mediaA.first, caption: caption(CODE_A), timestamp: at(20), permalink: `https://www.instagram.com/p/${mediaA.first}/` },
-      { id: mediaA.early, caption: caption(CODE_A), timestamp: at(-10), permalink: `https://www.instagram.com/p/${mediaA.early}/` },
+      { id: mediaA.early, caption: caption(CODE_A), timestamp: at(-30), permalink: `https://www.instagram.com/p/${mediaA.early}/` },
       // A's code in B's caption elsewhere never matters: B's poll reads B's account only.
     ]);
     media.set(igUserB, [{ id: mediaB, caption: `${caption(CODE_B)} also #${CODE_A}`, timestamp: at(5), permalink: null }]);
@@ -165,10 +173,24 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram caption codes on 
     await owner.query('DELETE FROM flows WHERE id=$1', [bad]);
   });
 
+  it('stops listing a workspace whose only waiting code is older than 30 days', async () => {
+    const old = new Date(Date.now() - 31 * 24 * 60 * 60_000).toISOString();
+    const expired = await addFlow(C, userC, { post_scope: 'caption_code', caption_code: 'bx3131', code_after: old });
+    await owner.query("UPDATE instagram_accounts SET status='active' WHERE account_id=$1", [C]);
+    try {
+      // C's other flow still waits (a fresh code), so it is listed; with only the expired one it is not.
+      expect(await accountsFn()).toEqual([A, B, C].sort());
+      await owner.query('DELETE FROM flows WHERE account_id=$1 AND id<>$2', [C, expired]);
+      expect(await accountsFn()).toEqual([A, B].sort());
+    } finally {
+      await owner.query("UPDATE instagram_accounts SET status='disconnected' WHERE account_id=$1", [C]);
+    }
+  });
+
   it('a comment before the binding starts nothing from the caption-code flow', async () => {
-    const commentId = next('18');
-    await deliver(igUserA, { id: commentId, text: 'link', media: { id: mediaA.first }, from: { id: next('7') } });
-    expect(await offered(commentId) ?? []).not.toContain(flowA);
+    gap = { id: next('18'), from: next('7'), at: new Date(Date.now() - 5 * 60_000).toISOString() };
+    await deliver(igUserA, { id: gap.id, text: 'link', media: { id: mediaA.first }, from: { id: gap.from } });
+    expect(await offered(gap.id) ?? []).not.toContain(flowA);
   });
 
   it('binds A to the oldest matching post exactly once, even with two polls in parallel', async () => {
@@ -219,6 +241,48 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram caption codes on 
     const crossed = next('18');
     await deliver(igUserA, { id: crossed, text: 'link', media: { id: mediaB }, from: { id: next('7') } });
     expect(await offered(crossed) ?? []).not.toContain(flowA);
+  });
+
+  it('catches up the comment made before the binding, on the bound post, exactly once', async () => {
+    comments.set(mediaA.first, [{ id: gap.id, text: 'link', timestamp: gap.at, from: { id: gap.from, username: 'fan' }, username: 'fan',
+      hidden: false, like_count: 0 }]);
+    const asOwner = { accountId: A, userId: userA, role: 'owner' as const };
+    const preview = await previewCatchup(asOwner, flowA, {});
+    expect(preview).toMatchObject({ total: 1 });
+    expect((await owner.query('SELECT media_ids, instagram_account_id::text AS ig FROM instagram_comment_catchup_runs WHERE id=$1',
+      [preview.runId])).rows[0]).toEqual({ media_ids: [mediaA.first], ig: igA });
+    await startCatchup(asOwner, flowA, preview.runId);
+    await handleCommentCatchupJob(A, { accountId: A, runId: preview.runId });
+    expect(await offered(gap.id)).toEqual([flowA]);
+    expect((await previewCatchup(asOwner, flowA, {})).total).toBe(0);
+    // A post the code is not bound to cannot be caught up through this flow.
+    await expect(previewCatchup(asOwner, flowA, { media_ids: [mediaA.later] })).rejects.toMatchObject({ code: 'invalid_request' });
+  });
+
+  it('keeps matching when the trigger moves to another position on republish', async () => {
+    const extra = (code: string) => [{ trigger_type: 'ig_comment', config: { post_scope: 'specific', media_ids: ['1'] } },
+      { trigger_type: 'ig_comment', config: codeTrigger(code) }];
+    const moved = await addFlow(A, userA, { post_scope: 'specific', media_ids: ['2'] }, extra('bx8888'));
+    const post = next('17');
+    media.set(igUserA, [...(media.get(igUserA) ?? []), { id: post, caption: '#bx8888', timestamp: at(30), permalink: null }]);
+    expect(await runCaptionCodePoll(A)).toEqual({ bound: 1 });
+    expect(await bindingsOf(moved)).toMatchObject([{ trigger_index: 2, code: 'bx8888', media_id: post }]);
+    // Republished without the earlier extra trigger: the code trigger is now index 1.
+    const [code] = extra('bx8888').slice(1);
+    const version = (await owner.query(`INSERT INTO flow_versions(account_id,flow_id,version,trigger_type,trigger_config,extra_triggers,
+        entry_node_id,fallback_policy,channel_scope,nodes,published_by)
+      VALUES($1,$2,2,'ig_comment',$3,$4,'start','{}'::jsonb,'instagram',$5,$6) RETURNING id::text AS id`,
+    [A, moved, { post_scope: 'specific', media_ids: ['2'] }, JSON.stringify([code]), JSON.stringify(NODES), userA])).rows[0].id as string;
+    await owner.query('UPDATE flows SET published_version_id=$1 WHERE id=$2', [version, moved]);
+    // Still bound: not listed, nothing re-bound, and a comment on the post still starts the flow.
+    expect(await accountsFn()).toEqual([]);
+    graphCalls.length = 0;
+    expect(await runCaptionCodePoll(A)).toEqual({ bound: 0 });
+    expect(graphCalls).toEqual([]);
+    const commentId = next('18');
+    await deliver(igUserA, { id: commentId, text: 'hi', media: { id: post }, from: { id: next('7') } });
+    expect(await offered(commentId)).toContain(moved);
+    await owner.query('DELETE FROM flows WHERE id=$1', [moved]);
   });
 
   it('with the switch off a comment on the bound post does not match, and the poll does nothing', async () => {
