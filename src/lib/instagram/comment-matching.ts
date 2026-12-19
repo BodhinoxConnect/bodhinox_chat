@@ -17,6 +17,7 @@
 //   any_ad    (v2.4-c) stored with post_scope 'any': only comments Meta's
 //             webhook marks with an ad id, and only while IG_AD_COMMENTS_ENABLED
 //             is on. A post id alone never matches it.
+//   caption_code  (v2.4-d) the post the worker bound by its caption code; never 'check'.
 // Keywords: include (empty matches any comment) and exclude (wins over a
 // match), each with its own mode, case-insensitive and trimmed.
 import type { IgCommentTriggerConfig, IgKeywordMode } from '@/lib/flows/types';
@@ -57,13 +58,15 @@ export const hasKeywords = (value: unknown): boolean => words(value).length > 0;
 
 /**
  * Whether the post fits the trigger's scope. `resolvedNext` is the post a
- * `next` flow already started on (read from its linked comment events).
+ * `next` or caption-code trigger is bound to (for `next`, read from its linked
+ * comment events; for `caption_code`, its binding row).
  */
 export function postScopeMatch(cfg: IgCommentTriggerConfig, mediaId: string | null, resolvedNext: string | null = null): PostMatch {
   if (cfg.any_ad === true) return 'no';
   if (cfg.post_scope === 'any') return 'yes';
   if (!mediaId || !MEDIA_ID.test(mediaId)) return 'no';
   if (cfg.post_scope === 'specific') return Array.isArray(cfg.media_ids) && cfg.media_ids.includes(mediaId) ? 'yes' : 'no';
+  if (cfg.post_scope === 'caption_code') return resolvedNext !== null && resolvedNext === mediaId ? 'yes' : 'no';
   if (cfg.post_scope !== 'next') return 'no';
   const resolved = (typeof cfg.resolved_media_id === 'string' && cfg.resolved_media_id) || resolvedNext;
   if (resolved) return resolved === mediaId ? 'yes' : 'no';
@@ -91,15 +94,15 @@ export interface CommentFlowCandidate {
   config: IgCommentTriggerConfig;
 }
 
-const SCOPE_RANK: Record<string, number> = { specific: 0, next: 2, any: 3 };
+const SCOPE_RANK: Record<string, number> = { specific: 0, caption_code: 0, next: 2, any: 3 };
 
-/** Rank of a trigger's scope: specific posts 0, any ad 1, the next post 2, any post 3, unknown 9. */
+/** Rank of a trigger's scope: specific posts and caption code 0, any ad 1, the next post 2, any post 3, unknown 9. */
 export function scopeRank(cfg: IgCommentTriggerConfig): number {
   if (cfg.any_ad === true) return 1;
   return SCOPE_RANK[cfg.post_scope] ?? 9;
 }
 
-/** Specific posts first, then any ad, then the next post, then any post; the oldest flow first within each. */
+/** Specific posts (and caption-code posts) first, then any ad, then the next post, then any post; the oldest flow first within each. */
 export function rankCommentFlows<T extends CommentFlowCandidate>(flows: readonly T[]): T[] {
   return [...flows].sort((a, b) =>
     scopeRank(a.config) - scopeRank(b.config)

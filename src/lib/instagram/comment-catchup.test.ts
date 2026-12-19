@@ -1,7 +1,7 @@
 // v2.4-a: which older comments a catch-up run picks (selectCatchupComments, pure), and which comment triggers can run.
 import { describe, expect, it } from 'vitest';
 import type { IgCommentTriggerConfig } from '@/lib/flows/types';
-import { CATCHUP_MAX_COMMENTS, CATCHUP_WINDOW_MS, catchupTriggers, selectCatchupComments, type CatchupComment, type SelectInput } from './comment-catchup';
+import { CATCHUP_MAX_COMMENTS, CATCHUP_WINDOW_MS, catchupTriggers, selectCatchupComments, withCaptionCodeBindings, type CatchupComment, type SelectInput } from './comment-catchup';
 
 const IG = '44444444-4444-4444-8444-444444444444';
 const NOW = new Date('2027-03-10T12:00:00.000Z');
@@ -74,6 +74,19 @@ describe('selectCatchupComments', () => {
     expect(catchupTriggers({ trigger_type: 'ig_comment', trigger_config: resolved, extra_triggers: [{ trigger_type: 'keyword', config: { keywords: ['hi'] } }] }))
       .toEqual([resolved]);
     expect(select([comment()], { triggers: [resolved] }).selected).toHaveLength(1);
+  });
+
+  it('catches up a caption-code trigger on its bound post only, and leaves out one still waiting (v2.4-d)', () => {
+    const code: IgCommentTriggerConfig = { post_scope: 'caption_code', caption_code: 'bx4k2p', code_after: '2027-03-01T00:00:00.000Z' };
+    const waiting: IgCommentTriggerConfig = { ...code, caption_code: 'bx9999' };
+    const bindings = [{ code: 'bx4k2p', instagram_account_id: IG, media_id: '900' }];
+    const triggers = withCaptionCodeBindings([code, waiting], bindings, true);
+    expect(triggers).toEqual([{ ...code, post_scope: 'specific', media_ids: ['900'], instagram_account_id: IG }]);
+    expect(select([comment(), comment({ mediaId: '901' })], { triggers }).selected).toHaveLength(1);
+    // Another account's binding, or the switch off: nothing to catch up.
+    expect(withCaptionCodeBindings([{ ...code, instagram_account_id: '00000000-0000-4000-8000-0000000000b2' }], bindings, true)).toEqual([]);
+    expect(withCaptionCodeBindings([code], bindings, false)).toEqual([]);
+    expect(select([comment()], { triggers: [code] }).selected).toEqual([]);
   });
 
   it('first_per_post: one comment per person per post, none for a person with an earlier event there', () => {

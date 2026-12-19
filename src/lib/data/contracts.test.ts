@@ -387,6 +387,8 @@ describe('fixed CRM resource authorization', () => {
     // v2.4-h: account insights are read through their own report route only.
     expect(() => getResource('instagram_insights_daily', true)).toThrow();
     expect(() => getResource('instagram_insights_daily')).toThrow();
+    expect(() => getResource('instagram_caption_code_bindings', true)).toThrow();
+    expect(() => getResource('instagram_caption_code_bindings')).toThrow();
     // v1.3-p: which campaign added a tag is the worker's bookkeeping.
     expect(() => getResource('broadcast_failed_tags', true)).toThrow();
     expect(() => getResource('broadcast_failed_tags')).toThrow();

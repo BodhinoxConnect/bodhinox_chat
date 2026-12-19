@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { FLOW_TRIGGER_TYPES } from "@/lib/flows/types";
+import { CAPTION_CODE_PATTERN, FLOW_TRIGGER_TYPES } from "@/lib/flows/types";
 import { resolveFallbackPolicy } from "@/lib/flows/fallback";
 import type { BuilderState } from "../flow-editor-state";
 import {
-  addIds, addKeywords, addRefKeys, applyTriggerType, defaultTriggerConfig, setAnyAd, setPostScope, setPublicReplies, setTriggerAccount, toggleMedia,
+  addIds, addKeywords, addRefKeys, applyTriggerType, defaultTriggerConfig, newCaptionCode, setAnyAd, setPostScope, setPublicReplies, setTriggerAccount, toggleMedia,
 } from "./ig-trigger-config";
 
 const state = (patch: Partial<BuilderState> = {}): BuilderState => ({
@@ -121,6 +121,28 @@ describe("keyword, post and story lists", () => {
     expect(setAnyAd(on, false)).toEqual({ post_scope: "specific", media_ids: [], include_keywords: ["a"] });
     expect(setAnyAd({ post_scope: "any" }, false)).toEqual({ post_scope: "any" });
     expect(setAnyAd({ post_scope: "specific", media_ids: ["1"] }, false)).toEqual({ post_scope: "specific", media_ids: ["1"] });
+    // Wave 28: an ad-only trigger never keeps a caption code.
+    expect(setAnyAd({ post_scope: "caption_code", caption_code: "bx4k2p", code_after: "2026-12-19T10:00:00.000Z" }, true))
+      .toEqual({ post_scope: "any", any_ad: true });
+  });
+
+  it("v2.4-d: a caption code is made, replaced, and dropped with the scope", () => {
+    const now = new Date("2026-12-19T10:00:00Z");
+    const coded = setPostScope({ post_scope: "specific", media_ids: ["1"], include_keywords: ["a"] }, "caption_code", now);
+    expect(coded).toEqual({ post_scope: "caption_code", caption_code: expect.stringMatching(CAPTION_CODE_PATTERN),
+      code_after: "2026-12-19T10:00:00.000Z", include_keywords: ["a"] });
+    for (let i = 0; i < 200; i++) {
+      const code = newCaptionCode();
+      expect(code).toMatch(CAPTION_CODE_PATTERN);
+      expect(code.slice(2)).not.toMatch(/[oli01]/);
+    }
+    const codes = new Set(Array.from({ length: 20 }, () => setPostScope(coded, "caption_code", now).caption_code));
+    expect(codes.size).toBeGreaterThan(1);
+    for (const scope of ["any", "specific", "next"] as const) {
+      const other = setPostScope(coded, scope, now);
+      expect(other).not.toHaveProperty("caption_code");
+      expect(other).not.toHaveProperty("code_after");
+    }
   });
 
   it("drops posts chosen on one account when the trigger moves to another", () => {
@@ -131,6 +153,19 @@ describe("keyword, post and story lists", () => {
     expect(setTriggerAccount(pinned, null)).toEqual({ post_scope: "specific", media_ids: ["1"] });
     // Narrowing from every account keeps what was there; a story trigger has no posts to drop.
     expect(setTriggerAccount({ story_ids: ["5"] }, "a")).toEqual({ story_ids: ["5"], instagram_account_id: "a" });
+  });
+
+  it("gives a caption-code trigger a new code when its account changes (v2.4-d)", () => {
+    const now = new Date("2026-12-19T10:00:00.000Z");
+    const coded = { post_scope: "caption_code", caption_code: "bx4k2p", code_after: "2026-12-18T00:00:00.000Z", instagram_account_id: "a" };
+    expect(setTriggerAccount(coded, "a", now)).toEqual(coded);
+    for (const target of ["b", null]) {
+      const moved = setTriggerAccount(coded, target, now);
+      expect(moved.caption_code).toMatch(CAPTION_CODE_PATTERN);
+      expect(moved.caption_code).not.toBe("bx4k2p");
+      expect(moved.code_after).toBe(now.toISOString());
+      expect(moved.instagram_account_id).toBe(target ?? undefined);
+    }
   });
 
   it("keeps at most 3 public replies within the comment length", () => {

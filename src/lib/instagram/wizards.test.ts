@@ -104,6 +104,8 @@ describe('parseWizardInput', () => {
     expect(refused({ ...commentLinks, post_scope: 'specific' })).toEqual({ field: 'media_ids', problem: 'posts' });
     expect(refused({ ...commentLinks, post_scope: 'specific', media_ids: ['abc'] })).toEqual({ field: 'media_ids', problem: 'posts' });
     expect(refused({ ...commentLinks, post_scope: 'any', media_ids: ['1789'] })).toEqual({ field: 'media_ids', problem: 'posts' });
+    // v2.4-d: caption codes are set in the builder only.
+    expect(refused({ ...commentLinks, post_scope: 'caption_code' })).toEqual({ field: 'post_scope', problem: 'posts' });
     expect(refused({ ...commentLinks, post_scope: 'last' })).toEqual({ field: 'post_scope', problem: 'posts' });
   });
 });

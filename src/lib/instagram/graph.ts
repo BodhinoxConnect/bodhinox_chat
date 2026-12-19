@@ -406,6 +406,38 @@ function mediaRows(data: unknown): InstagramMedia[] {
   return media;
 }
 
+/** v2.4-d: a recent post's caption, for matching a caption code. The caption lives in memory only: never stored or logged. */
+export interface CaptionMedia { id: string; caption: string | null; timestamp: string | null; permalink: string | null }
+
+const CAPTION_PAGE_SIZE = 25;
+/** Instagram's caption maximum, so a code at the end of a long caption is still seen. */
+const CAPTION_MAX = 2200;
+
+/**
+ * v2.4-d: the account's newest 25 posts with their full caption, publish time and permalink (GET /{ig-user-id}/media,
+ * the read the post picker already makes). Rows with a bad id are dropped; captions are kept in memory only.
+ */
+export async function listRecentCaptions(igUserId: string, token: string): Promise<CaptionMedia[]> {
+  const result = await call<{ data?: unknown }>('GET', graph(`${assertId(igUserId)}/media`, {
+    fields: 'id,caption,timestamp,permalink', limit: CAPTION_PAGE_SIZE,
+  }), token);
+  const rows = Array.isArray(result.data) ? result.data.slice(0, CAPTION_PAGE_SIZE) : [];
+  const media: CaptionMedia[] = [];
+  for (const raw of rows) {
+    const row = (raw ?? {}) as Record<string, unknown>;
+    const id = igId(row.id);
+    if (!id) continue;
+    media.push({
+      id,
+      caption: str(row.caption, CAPTION_MAX),
+      timestamp: typeof row.timestamp === 'string' && !Number.isNaN(Date.parse(row.timestamp))
+        ? new Date(row.timestamp).toISOString() : null,
+      permalink: httpsUrl(row.permalink, /^(www\.)?instagram\.com$/),
+    });
+  }
+  return media;
+}
+
 // ---------------------------------------------------------------- messaging
 
 export interface SendOptions {

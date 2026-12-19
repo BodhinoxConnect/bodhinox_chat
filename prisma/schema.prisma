@@ -6310,3 +6310,21 @@ model instagram_insights_daily {
   @@unique([account_id, id])
   @@index([day], map: "instagram_insights_daily_day_idx")
 }
+
+/// v2.4-d (20270307100000_instagram_caption_codes): the post a caption-code ig_comment trigger was bound to
+/// (IG_CAPTION_CODE_ENABLED). No caption is stored. Members read, only the worker inserts; rows go with their flow or
+/// Instagram account (no update or delete grant). SQL only: the composite FKs to flows and instagram_accounts, and
+/// crm_instagram_caption_code_accounts() (worker only).
+model instagram_caption_code_bindings {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  flow_id String @db.Uuid
+  trigger_index Int @db.SmallInt
+  code String
+  instagram_account_id String @db.Uuid
+  media_id String
+  media_published_at DateTime? @db.Timestamptz(6)
+  permalink String?
+  bound_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, flow_id, code], map: "instagram_caption_code_bindings_code_key")
+}

@@ -14,7 +14,11 @@ import { getT } from "@/lib/i18n/translate";
 import { INSTAGRAM_LIMITS, charLength, utf8Bytes, validCommentReply, validHttpsUrl } from "@/lib/instagram/graph-limits";
 import { scopeIncludes } from "@/lib/channels/capabilities";
 import { isRefKey } from "@/lib/instagram/ref-links";
-import { FLOW_TRIGGER_LIMITS, IG_COMMENT_FREQUENCIES, IG_PROFILE_FACTS, IG_PUBLIC_REPLY_WHEN, IG_TRIGGER_LIMITS, startsFromComment, type FlowChannelScope, type FlowTriggerType } from "./types";
+import { CAPTION_CODE_PATTERN, FLOW_TRIGGER_LIMITS, IG_COMMENT_FREQUENCIES, IG_PROFILE_FACTS, IG_PUBLIC_REPLY_WHEN, IG_TRIGGER_LIMITS, startsFromComment, type FlowChannelScope, type FlowTriggerType } from "./types";
+
+/** v2.4-d: code_after as toISOString writes it. */
+const CODE_AFTER_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
+const DAY_MS = 24 * 60 * 60 * 1000;
 import { effectiveTriggerTypes } from "./flow-triggers";
 
 const tTriggers = getT("Flows.triggers");
@@ -83,7 +87,7 @@ export function igTriggerIssues(triggerType: FlowTriggerType, config: Record<str
     if (config.instagram_account_id !== undefined && (typeof config.instagram_account_id !== "string" || !UUID.test(config.instagram_account_id)))
       at("instagram_account_id", tTriggers("igComment.badAccount"));
     const scope = config.post_scope;
-    if (scope !== "any" && scope !== "specific" && scope !== "next") at("post_scope", tTriggers("igComment.badPostScope"));
+    if (scope !== "any" && scope !== "specific" && scope !== "next" && scope !== "caption_code") at("post_scope", tTriggers("igComment.badPostScope"));
     if (config.comment_frequency !== undefined && !(IG_COMMENT_FREQUENCIES as readonly unknown[]).includes(config.comment_frequency))
       at("comment_frequency", tTriggers("igComment.badCommentFrequency"));
     // v2.4-c: "any of my ads" is stored with post_scope 'any'. Saving is allowed while IG_AD_COMMENTS_ENABLED is off (inert).
@@ -97,6 +101,15 @@ export function igTriggerIssues(triggerType: FlowTriggerType, config: Record<str
     }
     if (scope === "next" && !(typeof config.next_after === "string" && Number.isFinite(Date.parse(config.next_after))))
       at("next_after", tTriggers("igComment.needsNextAfter"));
+    // v2.4-d: no switch check here (the runtime and the editor gate it), so existing flows stay editable.
+    if (scope === "caption_code") {
+      if (typeof config.caption_code !== "string" || !CAPTION_CODE_PATTERN.test(config.caption_code))
+        at("caption_code", tTriggers("igComment.needsCaptionCode"));
+      // An ISO UTC time (the scheduler compares it as text) no more than a day ahead: a later one could never bind.
+      const after = typeof config.code_after === "string" && CODE_AFTER_ISO.test(config.code_after) ? Date.parse(config.code_after) : NaN;
+      if (!Number.isFinite(after) || after > Date.now() + DAY_MS)
+        at("code_after", tTriggers("igComment.needsCaptionCode"));
+    }
     if (config.resolved_media_id !== undefined && (typeof config.resolved_media_id !== "string" || !IG_ID.test(config.resolved_media_id)))
       at("resolved_media_id", tTriggers("igComment.badPostIds", { max: 1 }));
     for (const list of ["include_keywords", "exclude_keywords"] as const) {

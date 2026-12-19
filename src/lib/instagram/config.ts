@@ -96,6 +96,8 @@ export type InstagramStatus =
     accountInsightsEnabled?: true;
     /** v2.4-c: a comment trigger can listen to comments on any of the account's ads; absent while the switch is off. */
     adCommentsEnabled?: true;
+    /** v2.4-d: a comment trigger can wait for a post with a caption code; absent while the switch is off. */
+    captionCodeEnabled?: true;
   }
   | { enabled: false; reason: InstagramDisabledReason };
 
@@ -188,6 +190,15 @@ export function instagramOwnerLimitsEnabled(env: Env = process.env): boolean {
  */
 export function instagramBackupPublicReplyEnabled(env: Env = process.env): boolean {
   return instagramEnabled(env) && env.INSTAGRAM_BACKUP_PUBLIC_REPLY_ENABLED?.trim() === 'true';
+}
+
+/**
+ * v2.4-d: a comment trigger can wait for the first new post whose caption has its code (#bx....). Off by default (web
+ * and worker): codes never bind or match, the poll job does nothing and the editor hides the choice, until
+ * IG_CAPTION_CODE_ENABLED=true (and INSTAGRAM_ENABLED). Existing bindings are kept and work again when it is turned on.
+ */
+export function igCaptionCodeEnabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.IG_CAPTION_CODE_ENABLED?.trim() === 'true';
 }
 
 /**
@@ -356,6 +367,7 @@ export function instagramStatus(env: Env = process.env): InstagramStatus {
     ...(instagramCommentAutoHideEnabled(env) ? { commentAutoHideEnabled: true as const } : {}),
     ...(instagramInsightsEnabled(env) ? { accountInsightsEnabled: true as const } : {}),
     ...(igAdCommentsEnabled(env) ? { adCommentsEnabled: true as const } : {}),
+    ...(igCaptionCodeEnabled(env) ? { captionCodeEnabled: true as const } : {}),
   };
 }
 
