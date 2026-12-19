@@ -190,3 +190,31 @@ describe('any ad (v2.4-c)', () => {
     }
   });
 });
+
+describe('ad comment on a caption-code post (wave 28: v2.4-c with v2.4-d)', () => {
+  const bound = '1700';
+  const code = cfg({ post_scope: 'caption_code', caption_code: 'bx4k2p', code_after: '2026-12-19T00:00:00Z' });
+  const anyAd = cfg({ any_ad: true });
+  const adComment = (over: { adCommentsEnabled?: boolean } = {}) =>
+    ({ ...comment('hi', bound), adId: '120200000000001', adCommentsEnabled: true, ...over });
+
+  it('the caption-code trigger still matches its bound post when the comment arrives through an ad', () => {
+    expect(commentMatchesTrigger(code, adComment(), bound)).toBe('yes');
+    expect(commentMatchesTrigger(code, adComment({ adCommentsEnabled: false }), bound)).toBe('yes');
+    // Not bound yet (or IG_CAPTION_CODE_ENABLED off, so no binding is read): the ad id alone never matches it.
+    expect(commentMatchesTrigger(code, adComment(), null)).toBe('no');
+  });
+  it('the caption-code flow ranks ahead of an any-ad flow that also matches', () => {
+    expect(commentMatchesTrigger(anyAd, adComment())).toBe('yes');
+    const ranked = rankCommentFlows([
+      { flowId: 'ad', createdAt: '2026-01-01T00:00:00Z', config: anyAd },
+      { flowId: 'code', createdAt: '2026-12-19T00:00:00Z', config: code },
+    ]);
+    expect(ranked.map((f) => f.flowId)).toEqual(['code', 'ad']);
+  });
+  it('with the caption code unbound, the any-ad flow answers the ad comment alone', () => {
+    const offers = [{ flowId: 'ad', config: anyAd }, { flowId: 'code', config: code }]
+      .filter((f) => commentMatchesTrigger(f.config, adComment(), null) !== 'no');
+    expect(offers.map((f) => f.flowId)).toEqual(['ad']);
+  });
+});

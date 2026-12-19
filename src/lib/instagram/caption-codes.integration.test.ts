@@ -75,6 +75,12 @@ const fetchMock = vi.fn(async (input: string | URL) => {
     graphCalls.push(user);
     return Response.json({ data: media.get(user) ?? [] });
   }
+  // Catch-up checks each post's owner first (v2.4-a review fix): the account whose media list holds the post.
+  if (url.searchParams.get('fields')?.includes('owner')) {
+    const id = url.pathname.split('/').at(-1) ?? '';
+    const ownerId = [...media.entries()].find(([, list]) => list.some((m) => (m as { id?: string }).id === id))?.[0];
+    if (ownerId) return Response.json({ id, owner: { id: ownerId } });
+  }
   return Response.json({ error: { message: 'unexpected', code: 100 } }, { status: 404 });
 });
 const caption = (code: string) => `Launching today! Comment LINK for details #${code} #sale`;
@@ -102,7 +108,9 @@ async function deliver(accountIgId: string, value: Record<string, unknown>): Pro
 const offered = async (commentId: string) => {
   const event = (await owner.query('SELECT id::text AS id FROM instagram_comment_events WHERE comment_id=$1', [commentId])).rows[0];
   if (!event) return null;
-  const job = (await owner.query("SELECT payload FROM jobs WHERE type='instagram.private_reply' AND dedupe_key=$1", [`igpr:${event.id}`])).rows[0];
+  // A catch-up run queues igpr:<event id>:catchup:<run id> (v2.4-a review fix); the live webhook igpr:<event id>.
+  const job = (await owner.query(`SELECT payload FROM jobs WHERE type='instagram.private_reply'
+    AND (dedupe_key=$1 OR dedupe_key LIKE $1 || ':catchup:%') ORDER BY created_at LIMIT 1`, [`igpr:${event.id}`])).rows[0];
   return ((job?.payload?.flows ?? []) as { flowId: string }[]).map((f) => f.flowId);
 };
 
