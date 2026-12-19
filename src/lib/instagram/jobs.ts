@@ -12,6 +12,10 @@ export const INSTAGRAM_AI_COMMENTS_JOB = 'instagram.ai_comments';
 export const INSTAGRAM_ECHO_PAUSE_JOB = 'instagram.echo_pause';
 /** igp-d: one comment moderation action an admin asked for (comment-moderation.ts). */
 export const INSTAGRAM_COMMENT_ACTION_JOB = 'instagram.comment_action';
+/** v2.4-a: one "run on recent comments" an admin started (comment-catchup.ts). */
+export const INSTAGRAM_COMMENT_CATCHUP_JOB = 'instagram.comment_catchup';
+/** v2.4-h: the daily read-only account insights sync (account-insights.ts). */
+export const INSTAGRAM_INSIGHTS_SYNC_JOB = 'instagram.insights_sync';
 
 /** Pre-scope: one verified webhook delivery; each entry is resolved to its workspace by entry[].id. */
 export async function handleInstagramWebhookJob(payload: Record<string, unknown>, assertLease: () => void = () => {}): Promise<void> {
@@ -39,6 +43,11 @@ export async function handleInstagramJob(accountId: string, type: string, payloa
       return;
     case INSTAGRAM_COMMENT_ACTION_JOB:
       return (await import('./comment-moderation')).handleCommentActionJob(accountId, payload);
+    case INSTAGRAM_COMMENT_CATCHUP_JOB:
+      return (await import('./comment-catchup')).handleCommentCatchupJob(accountId, payload);
+    case INSTAGRAM_INSIGHTS_SYNC_JOB:
+      await (await import('./account-insights')).runInsightsSync(accountId);
+      return;
     default:
       throw new Error('Unknown Instagram job');
   }

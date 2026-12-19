@@ -27,8 +27,9 @@ import { ensureChannelEnabled } from '@/lib/channels/workspace';
 import { auditTx } from '@/lib/payments/ledger';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
-import { COMMENTS_SCOPE, instagramConfig, instagramLoginConfig, missingScopes, REQUIRED_SCOPES, type InstagramConfig } from './config';
+import { COMMENTS_SCOPE, instagramConfig, instagramInsightsEnabled, instagramLoginConfig, missingScopes, REQUIRED_SCOPES, type InstagramConfig } from './config';
 import { InstagramError } from './errors';
+import { INSTAGRAM_INSIGHTS_SYNC_JOB } from './jobs';
 import {
   buildAuthorizeUrl, connectionKindOf, exchangeCode, exchangeLongLived, getMe, InstagramGraphInputError, isMetaTokenInvalid, linkedPage, metaErrorCode,
   onConnection, subscribe, unsubscribe, unsubscribePage, type SubscribedField,
@@ -261,7 +262,7 @@ export async function startConnect(actor: InstagramActor, options: { comments?: 
   requireAdmin(actor);
   await requireEntitled(actor.accountId);
   const nonce = randomBytes(24).toString('base64url');
-  const url = buildAuthorizeUrl(config, { state: nonce, comments: options.comments === true });
+  const url = buildAuthorizeUrl(config, { state: nonce, comments: options.comments === true, insights: instagramInsightsEnabled() });
   const stateCookie = signInstagramState(config.appSecret, {
     nonce, accountId: actor.accountId, userId: actor.userId, expiresAt: Date.now() + INSTAGRAM_STATE_TTL_MS,
     comments: options.comments === true,
@@ -404,6 +405,14 @@ export async function saveConnection(actor: InstagramActor, input: SaveConnectio
       await ensureChannelEnabled(tx, actor.accountId, 'instagram', actor.userId);
       await auditTx(tx, actor.accountId, actor.userId, 'instagram.connect', row.id,
         { status, comments: scopes.includes(COMMENTS_SCOPE), kind });
+      // v2.4-h: a (re)connect may have just granted insights; sync now rather than at tomorrow's daily run, so the
+      // Account view stops asking to reconnect. Read-only job, keyed to this connect so it never collides with the day's.
+      if (instagramInsightsEnabled()) {
+        await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts)
+          VALUES(${INSTAGRAM_INSIGHTS_SYNC_JOB},${actor.accountId}::uuid,'{}'::jsonb,
+            ${`iginsights:${actor.accountId}:connect:${row.id}:${Date.now()}`},2)
+          ON CONFLICT(dedupe_key) DO NOTHING`;
+      }
       return row.id;
     });
   } catch (error) {

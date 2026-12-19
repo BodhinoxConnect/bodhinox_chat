@@ -28,7 +28,7 @@ import { PlanLimitError } from '@/lib/billing/entitlements';
 import { leaseFetch } from '@/lib/jobs/lease';
 import { MetaApiError, readMetaError } from '@/lib/whatsapp/meta-api';
 import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
-import { BASIC_SCOPE, COMMENTS_SCOPE, MESSAGES_SCOPE, pageLoginConfig, type PageLoginConfig } from './config';
+import { BASIC_SCOPE, COMMENTS_SCOPE, instagramInsightsEnabled, MESSAGES_SCOPE, pageLoginConfig, type PageLoginConfig } from './config';
 import {
   asWorker, metaFailure, ownerOf, requireAdmin, requireEntitled, requireRoomUnlessHeld, saveConnection, type InstagramActor,
 } from './connection';
@@ -180,7 +180,7 @@ export async function startPageLogin(actor: InstagramActor): Promise<PageLoginSt
   requireAdmin(actor);
   await requireEntitled(actor.accountId);
   const nonce = randomBytes(24).toString('base64url');
-  const url = buildFacebookLoginUrl(config, { state: nonce });
+  const url = buildFacebookLoginUrl(config, { state: nonce, insights: instagramInsightsEnabled() });
   const stateCookie = signPageLoginState(config.appSecret, {
     nonce, accountId: actor.accountId, userId: actor.userId, expiresAt: Date.now() + PAGE_LOGIN_TTL_MS,
   });

@@ -384,6 +384,9 @@ describe('fixed CRM resource authorization', () => {
   it('keeps the Instagram comment actions off the generic API (igp-d)', () => {
     expect(() => getResource('instagram_comment_actions', true)).toThrow();
     expect(() => getResource('instagram_comment_actions')).toThrow();
+    // v2.4-h: account insights are read through their own report route only.
+    expect(() => getResource('instagram_insights_daily', true)).toThrow();
+    expect(() => getResource('instagram_insights_daily')).toThrow();
     // v1.3-p: which campaign added a tag is the worker's bookkeeping.
     expect(() => getResource('broadcast_failed_tags', true)).toThrow();
     expect(() => getResource('broadcast_failed_tags')).toThrow();

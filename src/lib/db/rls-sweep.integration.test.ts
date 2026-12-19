@@ -367,6 +367,16 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     expect(rows).toEqual([{ forced: true, policies: ["tenant_read", "worker_all"], scoped: true, app_reads: true, app_writes: false }]);
   });
 
+  it("[TEN-01] covers the Instagram account insights (v2.4-h): forced RLS, members read, only the worker writes", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid ORDER BY 1) AS policies,
+        (SELECT bool_and(pg_get_expr(p.polqual, p.polrelid) LIKE '%app_account_id()%') FROM pg_policy p WHERE p.polrelid = c.oid) AS scoped,
+        has_table_privilege('bodhinox_app', c.oid, 'SELECT') AS app_reads, has_table_privilege('bodhinox_app', c.oid, 'INSERT,UPDATE,DELETE,TRUNCATE') AS app_writes
+      FROM pg_class c WHERE c.oid = 'instagram_insights_daily'::regclass`);
+    expect(rows).toEqual([{ forced: true, policies: ["tenant_read", "worker_write"], scoped: true, app_reads: true, app_writes: false }]);
+  });
+
   it("[TEN-01] covers the store reminder steps (v1.4-c): forced RLS, members read, only the worker writes and it never deletes", async () => {
     const { rows } = await pool.query(`
       SELECT c.relrowsecurity AND c.relforcerowsecurity AS forced,
@@ -485,6 +495,31 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
       SELECT has_function_privilege('bodhinox_app', 'resolve_web_form(text)', 'EXECUTE') AS app,
         has_function_privilege('bodhinox_worker', 'resolve_web_form(text)', 'EXECUTE') AS worker`);
     expect(resolver.rows[0]).toEqual({ app: false, worker: true });
+  });
+
+  it("[TEN-01] covers the link page grid and click tables (v2.4-e2): forced RLS, admins choose, only the worker counts and fills the grid", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid ORDER BY 1) AS policies,
+        has_table_privilege('bodhinox_app', c.oid, 'INSERT') OR has_table_privilege('bodhinox_app', c.oid, 'DELETE') AS app_inserts,
+        has_table_privilege('bodhinox_worker', c.oid, 'INSERT') AS worker_inserts
+      FROM pg_class c WHERE c.oid = ANY(ARRAY['shop_link_page_grid_settings','shop_link_page_grid','shop_link_page_clicks']::regclass[]) ORDER BY 1`);
+    expect(rows).toEqual([
+      { name: "shop_link_page_clicks", forced: true, policies: ["tenant_read", "worker_write"], app_inserts: false, worker_inserts: true },
+      { name: "shop_link_page_grid", forced: true, policies: ["admin_update", "tenant_read", "worker_write"], app_inserts: false, worker_inserts: true },
+      { name: "shop_link_page_grid_settings", forced: true, policies: ["link_page_grid_migration_owner", "tenant_read", "tenant_write", "worker_update"], app_inserts: true, worker_inserts: false },
+    ]);
+    const columns = await pool.query<{ app_target: boolean; app_preview: boolean; app_refreshed: boolean; worker_enabled: boolean; worker_error: boolean }>(`
+      SELECT has_column_privilege('bodhinox_app', 'shop_link_page_grid', 'target_key', 'UPDATE') AS app_target,
+        has_column_privilege('bodhinox_app', 'shop_link_page_grid', 'preview_url', 'UPDATE') AS app_preview,
+        has_column_privilege('bodhinox_app', 'shop_link_page_grid_settings', 'refreshed_at', 'UPDATE') AS app_refreshed,
+        has_column_privilege('bodhinox_worker', 'shop_link_page_grid_settings', 'enabled', 'UPDATE') AS worker_enabled,
+        has_column_privilege('bodhinox_worker', 'shop_link_page_grid_settings', 'error_code', 'UPDATE') AS worker_error`);
+    expect(columns.rows[0]).toEqual({ app_target: true, app_preview: false, app_refreshed: false, worker_enabled: false, worker_error: true });
+    const lookup = await pool.query<{ app: boolean; worker: boolean }>(`
+      SELECT has_function_privilege('bodhinox_app', 'crm_accounts_for_link_page_grid()', 'EXECUTE') AS app,
+        has_function_privilege('bodhinox_worker', 'crm_accounts_for_link_page_grid()', 'EXECUTE') AS worker`);
+    expect(lookup.rows[0]).toEqual({ app: false, worker: true });
   });
 
   it("[OPS-01] worker_heartbeats is writable by the worker role only", async () => {

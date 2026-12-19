@@ -10,6 +10,8 @@ import { BrowseReminderCard } from "./browse-reminder-card";
 import { CartSeriesCard } from "./cart-series-card";
 import { EmailCampaignsCard } from "./email-campaigns-card";
 import { LinkPageCard } from "./link-page-card";
+import { LinkPageGridCard } from "./link-page-grid-card";
+import { LinkPageStatsCard } from "./link-page-stats-card";
 import { MarketingSettingsCard } from "./marketing-settings-card";
 import { ReferralsCard } from "./referrals-card";
 import { WinbackCard } from "./winback-card";
@@ -28,6 +30,8 @@ export function MarketingPanel({ canEdit, currency }: { canEdit: boolean; curren
       <EmailCampaignsCard canEdit={canEdit} connected={connected} />
       <ReferralsCard canEdit={canEdit} refreshKey={version} />
       <LinkPageCard canEdit={canEdit} />
+      <LinkPageGridCard canEdit={canEdit} />
+      <LinkPageStatsCard />
     </>
   );
 }

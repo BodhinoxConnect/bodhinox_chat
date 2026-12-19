@@ -161,6 +161,9 @@ export async function scheduleWork() {
   // Instagram token refresh and health, daily per workspace with a live account; nothing while INSTAGRAM_ENABLED is off.
   await import('@/lib/instagram/token-sweep').then((m) => m.scheduleInstagramSweeps())
     .catch(() => console.error('[worker] instagram sweep scheduling failed'));
+  // v2.4-h: daily account insights per workspace with a live account; nothing while IG_INSIGHTS_ENABLED is off.
+  await import('@/lib/instagram/account-insights').then((m) => m.scheduleInstagramInsights())
+    .catch(() => console.error('[worker] instagram insights scheduling failed'));
   // Stage 3: subscribe accounts connected earlier to live_comments, once per workspace; nothing while the flag is off.
   await import('@/lib/instagram/resubscribe').then((m) => m.scheduleInstagramResubscribe())
     .catch(() => console.error('[worker] instagram resubscribe scheduling failed'));
@@ -201,6 +204,9 @@ export async function scheduleWork() {
   // v1.4-f: proven shop addresses are checked once a day; nothing while SHOP_CUSTOM_DOMAIN_ENABLED is off.
   await import('@/lib/commerce/shop-domains').then((m) => m.scheduleShopDomainChecks())
     .catch(() => console.error('[worker] shop address check scheduling failed'));
+  // v2.4-e2: the link page's Instagram grid, every 6 hours per workspace that has it on; nothing while LINK_PAGE_V2_ENABLED is off.
+  await import('@/lib/commerce/link-page-grid-sweep').then((m) => m.scheduleLinkPageGridRefresh())
+    .catch(() => console.error('[worker] link page grid scheduling failed'));
   // Closed workspaces past their grace period: a dry run unless WORKSPACE_PURGE_ENABLED=true.
   await import('@/lib/privacy/workspace-purge').then((m) => m.scheduleWorkspacePurges())
     .catch(() => console.error('[worker] workspace purge scheduling failed'));
@@ -752,6 +758,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'shop.referral_reward')
       // Settle a referral once the order is paid and the hold has passed: store credit for a customer's code, a commission figure for an affiliate's.
       await (await import('@/lib/commerce/referrals')).handleReferralRewardJob(accountId, { orderId: uuid(job.payload.orderId) });
+    else if (job.type === 'commerce.link_page_grid')
+      // v2.4-e2: one GET of the link page's Instagram posts into its 12-tile cache (LINK_PAGE_V2_ENABLED); safe to repeat, sends nothing.
+      await (await import('@/lib/commerce/link-page-grid')).refreshLinkPageGrid(accountId);
     else if (job.type === 'shop.domain_verify') {
       // v1.4-f: looks for the TXT record of a claimed or proven shop address (DNS only) and queues its own next check; safe to repeat, sends nothing.
       const attempt = job.payload.attempt;
