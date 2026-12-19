@@ -2,8 +2,15 @@ import type { Metadata } from 'next';
 import Link from '@/components/shop-public/shop-nav';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
+import { LinkPageAnchor } from '@/components/shop-public/link-page-anchor';
 import { ProductCard, ProductGrid } from '@/components/shop-public/product-card';
+import { PublicWebForm } from '@/components/web-forms/public-web-form';
 import { loadPublicLinkPage } from '@/lib/commerce/link-page';
+import { linkPageV2Enabled } from '@/lib/commerce/link-page-config';
+import { loadPublicExtrasTx } from '@/lib/commerce/link-page-grid';
+import { goPath, linkKey, productKey, SHOP_KEY } from '@/lib/commerce/link-page-keys';
+import { foreignPageHost } from '@/lib/commerce/shop-page-host';
+import { webFormUrl } from '@/lib/web-forms/service';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,15 +21,26 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: (await getTranslations('ShopPublic.linkPage'))('title'), description: page?.bio ?? undefined };
 }
 
-/** /s/<handle>/links: the shop's link-in-bio page. Inside the shop layout, so a password or coming-soon shop shows its lock screen instead. */
+/**
+ * /s/<handle>/links: the shop's link-in-bio page. Inside the shop layout, so a password or coming-soon shop shows its lock screen instead.
+ * v2.4-e2, only while LINK_PAGE_V2_ENABLED is on: every link, Visit shop and featured product goes through the click redirect
+ * (/links/go/<key>), the Instagram grid shows below the links (when on and refreshed within 72 hours), and the chosen live web
+ * form shows last (v2.4-f's own public form; on the shop's own address a button to it, since its API lives on the app's address).
+ * Switch off: the page exactly as before.
+ */
 export default async function ShopLinksPage({ params }: Props) {
   const { handle } = await params;
-  const page = await loadPublicLinkPage(handle);
+  const v2 = linkPageV2Enabled();
+  const page = await loadPublicLinkPage(handle, v2 ? loadPublicExtrasTx : undefined);
   if (!page) notFound();
   const t = await getTranslations('ShopPublic.linkPage');
   const ts = await getTranslations('ShopPublic');
   const locale = await getLocale();
   const { shop } = page;
+  const extras = v2 ? page.extras : undefined;
+  const linkClass = 'flex min-h-12 w-full items-center justify-center rounded-[var(--shop-radius)] border border-[var(--shop-primary)] px-4 py-3 text-sm font-semibold text-[var(--shop-primary)] hover:bg-[var(--shop-primary)] hover:text-[var(--shop-on-primary)]';
+  const shopClass = 'flex min-h-12 w-full items-center justify-center rounded-[var(--shop-radius)] bg-[var(--shop-primary)] px-4 py-3 text-sm font-semibold text-[var(--shop-on-primary)]';
+  const onShopHost = extras?.formKey ? (await foreignPageHost()) !== null : false;
   return (
     <div className="mx-auto flex w-full max-w-md flex-col items-center gap-6 py-4 text-center">
       {shop.logoUrl
@@ -34,25 +52,52 @@ export default async function ShopLinksPage({ params }: Props) {
       <ul className="flex w-full flex-col gap-3">
         {page.links.map((link) => (
           <li key={link.url + link.label}>
-            <a href={link.url} target="_blank" rel="noopener noreferrer nofollow"
-              className="flex min-h-12 w-full items-center justify-center rounded-[var(--shop-radius)] border border-[var(--shop-primary)] px-4 py-3 text-sm font-semibold text-[var(--shop-primary)] hover:bg-[var(--shop-primary)] hover:text-[var(--shop-on-primary)]">
-              {link.label}
-            </a>
+            {v2
+              ? <LinkPageAnchor href={goPath(handle, linkKey(link.url))} external className={linkClass}>{link.label}</LinkPageAnchor>
+              : <a href={link.url} target="_blank" rel="noopener noreferrer nofollow"
+                  className="flex min-h-12 w-full items-center justify-center rounded-[var(--shop-radius)] border border-[var(--shop-primary)] px-4 py-3 text-sm font-semibold text-[var(--shop-primary)] hover:bg-[var(--shop-primary)] hover:text-[var(--shop-on-primary)]">
+                  {link.label}
+                </a>}
           </li>
         ))}
         <li>
-          <Link href={`/s/${handle}`} className="flex min-h-12 w-full items-center justify-center rounded-[var(--shop-radius)] bg-[var(--shop-primary)] px-4 py-3 text-sm font-semibold text-[var(--shop-on-primary)]">
-            {t('visitShop')}
-          </Link>
+          {v2
+            ? <LinkPageAnchor href={goPath(handle, SHOP_KEY)} className={shopClass}>{t('visitShop')}</LinkPageAnchor>
+            : <Link href={`/s/${handle}`} className="flex min-h-12 w-full items-center justify-center rounded-[var(--shop-radius)] bg-[var(--shop-primary)] px-4 py-3 text-sm font-semibold text-[var(--shop-on-primary)]">
+                {t('visitShop')}
+              </Link>}
         </li>
       </ul>
+      {extras && extras.grid.length > 0 && (
+        <section className="w-full" aria-labelledby="grid-heading">
+          <h2 id="grid-heading" className="mb-3 text-lg font-semibold" style={{ fontFamily: 'var(--shop-font-heading)' }}>{t('gridHeading')}</h2>
+          <ul className="grid grid-cols-3 gap-1">
+            {extras.grid.map((tile, i) => (
+              <li key={tile.mediaId}>
+                <LinkPageAnchor href={goPath(handle, tile.key)} external={tile.external} className="block aspect-square overflow-hidden rounded-[var(--shop-radius)] bg-black/5">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- Instagram's own image address, refreshed by the worker */}
+                  <img src={tile.previewUrl} alt={t('postAlt', { n: i + 1 })} loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
+                </LinkPageAnchor>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {page.products.length > 0 && (
         <section className="w-full text-left" aria-labelledby="featured-heading">
           <h2 id="featured-heading" className="mb-3 text-lg font-semibold" style={{ fontFamily: 'var(--shop-font-heading)' }}>{t('featured')}</h2>
           <ProductGrid columns={3}>
             {page.products.map((p) => <ProductCard key={p.id} handle={handle} product={p} currency={shop.currency}
-              layout={shop.theme.layout} locale={locale} labels={{ soldOut: ts('soldOut'), from: ts('from') }} />)}
+              layout={shop.theme.layout} locale={locale} labels={{ soldOut: ts('soldOut'), from: ts('from') }}
+              {...(v2 ? { trackedHref: goPath(handle, productKey(p.id)) } : {})} />)}
           </ProductGrid>
+        </section>
+      )}
+      {extras?.formKey && (
+        <section className="w-full text-left" aria-label={t('formHeading')}>
+          {onShopHost
+            ? <a href={webFormUrl(extras.formKey)} target="_blank" rel="noopener noreferrer" className={shopClass}>{t('formOpen')}</a>
+            : <div className="flex justify-center"><PublicWebForm formKey={extras.formKey} /></div>}
         </section>
       )}
     </div>

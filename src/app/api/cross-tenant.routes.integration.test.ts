@@ -104,6 +104,8 @@ const TASKS_ON = { TASKS_ON_LEADS_ENABLED: 'true' };
 // v2.4-f and v2.4-j: both answer 404 to everyone while their switch is off, so their cases run with it on.
 const WEB_FORMS_ON = { WEB_FORMS_ENABLED: 'true' };
 const HIDE_MESSAGE_ON = { HIDE_MESSAGE_ENABLED: 'true' };
+// v2.4-a: the comment catch-up routes answer 503 unless both switches are on, before any lookup.
+const CATCHUP_ON = { ...INSTAGRAM_ON, IG_COMMENT_CATCHUP_ENABLED: 'true' };
 const BRIDGE_SDP = 'v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=fingerprint:sha-256 AA:BB\r\n';
 
 const id = (key: keyof TenantFixture) => (b: Ids) => ({ id: b[key] as string });
@@ -119,6 +121,10 @@ export const CASES: Case[] = [
   // Hide a message from the team (v2.4-j): another workspace's message is not found and keeps hidden_at NULL.
   { route: 'inbox/messages/[messageId]/hide', method: 'POST', params: (b) => ({ messageId: b.messageId }), env: HIDE_MESSAGE_ON },
   { route: 'inbox/messages/[messageId]/hide', method: 'DELETE', params: (b) => ({ messageId: b.messageId }), env: HIDE_MESSAGE_ON },
+  // Run on recent comments (v2.4-a): another workspace's flow is not found before any Meta call; A's own non-Instagram
+  // flow answers 409 flow_not_eligible, so the positive control is not a 404.
+  { route: 'instagram/flows/[id]/comment-catchup', method: 'GET', params: rid('flows'), env: CATCHUP_ON },
+  { route: 'instagram/flows/[id]/comment-catchup', method: 'POST', params: rid('flows'), body: () => ({}), env: CATCHUP_ON },
   // Contacts and conversations
   { route: 'contacts/[id]/tags', method: 'POST', params: id('contactId'), body: (a) => ({ tag_id: a.ids.tags }) },
   { route: 'contacts/[id]/tags', method: 'DELETE', params: id('contactId'), body: (_a, b) => ({ tag_id: b.ids.tags }) },
@@ -497,6 +503,7 @@ export const EXEMPT: Record<string, string> = {
   'whatsapp/forms/endpoint/[accountId]': 'Meta-encrypted data exchange endpoint, key per account',
   'reports/shared/[shareId]': 'public share link (token-authorized)',
   'reports/shared/[shareId]/info': 'public share link (token-authorized)',
+  'instagram/flows/[id]/comment-catchup/[runId]/start': 'needs a preview run, which needs Meta; another workspace\'s flow or run is not_found: src/lib/instagram/comment-catchup.integration.test.ts (keeps workspaces apart)',
 };
 const EXEMPT_PREFIXES = ['public/', 'platform/', 'v1/'];
 
@@ -956,15 +963,18 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
       ['appointments', 'GET', `from=${new Date(Date.now() - 86400000).toISOString()}&to=${new Date(Date.now() + 30 * 86400000).toISOString()}`],
       ['payments/links', 'GET'], ['analytics/reports/schedules', 'GET'], ['flows', 'GET'], ['automations', 'GET'],
       ['inbox/pins', 'GET'], ['presence/away', 'GET'], ['support/conversations', 'GET'], ['support/drafts', 'GET'],
-      ['support/attachments', 'GET'], ['account/preferences/inbox-strip', 'GET']];
+      ['support/attachments', 'GET'], ['account/preferences/inbox-strip', 'GET'],
+      // v2.4-e2 and v2.4-h: the link page grid and click counts, and Instagram account insights (switches set below).
+      ['commerce/link-page/grid', 'GET'], ['commerce/link-page/stats', 'GET', 'days=30'], ['analytics/instagram-account', 'GET', 'preset=30d']];
     const bIds = [...Object.values(b.ids), ...Object.values(b.extra),
       ...Object.values(b.users).map((u) => u.userId)];
     const leaks: string[] = [];
     const checked: string[] = [];
     const wrong: string[] = [];
     const bodies: string[] = [];
-    const savedSupport = process.env.KHAGA_SUPPORT_ENABLED;
-    process.env.KHAGA_SUPPORT_ENABLED = 'true';
+    const listEnv: Record<string, string> = { KHAGA_SUPPORT_ENABLED: 'true', LINK_PAGE_V2_ENABLED: 'true', IG_INSIGHTS_ENABLED: 'true', ...INSTAGRAM_ON };
+    const savedEnv = Object.fromEntries(Object.keys(listEnv).map((key) => [key, process.env[key]]));
+    Object.assign(process.env, listEnv);
     try {
     for (const [route, method, query] of lists) {
       const loader = routeModules[`/src/app/api/${route}/route.ts`];
@@ -980,8 +990,10 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
       for (const value of bIds) if (text.includes(value)) leaks.push(`${route} leaked ${value === b.accountId ? 'B account' : 'a B id'}`);
     }
     } finally {
-      if (savedSupport === undefined) delete process.env.KHAGA_SUPPORT_ENABLED;
-      else process.env.KHAGA_SUPPORT_ENABLED = savedSupport;
+      for (const [key, value] of Object.entries(savedEnv)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
     }
     expect(checked).toHaveLength(lists.length);
     expect(wrong).toEqual([]);

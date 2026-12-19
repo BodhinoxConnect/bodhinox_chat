@@ -282,3 +282,12 @@ describe('hide messages switch (v2.4-j)', () => {
     expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { HIDE_MESSAGE_ENABLED: 'true' })).toMatchObject({ hideMessages: true });
   });
 });
+
+describe('comment catch-up switch (v2.4-a)', () => {
+  it('adds commentCatchup only while IG_COMMENT_CATCHUP_ENABLED and INSTAGRAM_ENABLED are on', async () => {
+    expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, {})).not.toHaveProperty('commentCatchup');
+    expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { IG_COMMENT_CATCHUP_ENABLED: 'true' })).not.toHaveProperty('commentCatchup');
+    expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { INSTAGRAM_ENABLED: 'true', IG_COMMENT_CATCHUP_ENABLED: '1' })).not.toHaveProperty('commentCatchup');
+    expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { INSTAGRAM_ENABLED: 'true', IG_COMMENT_CATCHUP_ENABLED: 'true' })).toMatchObject({ commentCatchup: true });
+  });
+});

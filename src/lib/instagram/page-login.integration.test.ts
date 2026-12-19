@@ -151,6 +151,23 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Facebook Page login on Post
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('a connect queues an insights sync only while IG_INSIGHTS_ENABLED is on (v2.4-h)', async () => {
+    const input = {
+      me: { userId: igUser, username: 'shoppage', name: null }, token: 'IGAA-test-only-token', expiresAt: new Date(Date.now() + 60 * 24 * 3600_000),
+      scopes: ['instagram_business_basic', 'instagram_business_manage_messages'], status: 'active' as const, subscribed: true,
+      kind: 'instagram_login' as const, facebookPageId: null, release: async () => undefined,
+    };
+    const syncs = async () => Number((await owner.query(
+      "SELECT count(*)::int AS n FROM jobs WHERE tenant_id=$1 AND type='instagram.insights_sync' AND dedupe_key LIKE $2",
+      [accountA, `iginsights:${accountA}:connect:%`])).rows[0].n);
+    const before = await syncs();
+    await saveConnection(actor('admin'), input);
+    expect(await syncs()).toBe(before);
+    vi.stubEnv('IG_INSIGHTS_ENABLED', 'true');
+    await saveConnection(actor('admin'), input);
+    expect(await syncs()).toBe(before + 1);
+  });
+
   it('reconnecting through Instagram Login switches the row back consistently', async () => {
     await saveConnection(actor('admin'), {
       me: { userId: igUser, username: 'shoppage', name: null }, token: 'IGAA-test-only-token', expiresAt: new Date(Date.now() + 60 * 24 * 3600_000),
