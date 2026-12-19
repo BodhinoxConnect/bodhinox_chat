@@ -377,6 +377,21 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     expect(rows).toEqual([{ forced: true, policies: ["tenant_read", "worker_write"], scoped: true, app_reads: true, app_writes: false }]);
   });
 
+  it("[TEN-01] covers the caption-code bindings (v2.4-d): forced RLS, members read, only the worker inserts, nobody updates or deletes", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid ORDER BY 1) AS policies,
+        has_table_privilege('bodhinox_app', c.oid, 'SELECT') AS app_reads,
+        has_table_privilege('bodhinox_app', c.oid, 'INSERT,UPDATE,DELETE,TRUNCATE') AS app_writes,
+        has_table_privilege('bodhinox_worker', c.oid, 'INSERT') AS worker_inserts,
+        has_table_privilege('bodhinox_worker', c.oid, 'UPDATE,DELETE,TRUNCATE') AS worker_changes,
+        has_function_privilege('bodhinox_app', 'crm_instagram_caption_code_accounts()', 'EXECUTE') AS app_lists,
+        has_function_privilege('bodhinox_worker', 'crm_instagram_caption_code_accounts()', 'EXECUTE') AS worker_lists
+      FROM pg_class c WHERE c.oid = 'instagram_caption_code_bindings'::regclass`);
+    expect(rows).toEqual([{ forced: true, policies: ["tenant_read", "worker_insert"], app_reads: true, app_writes: false,
+      worker_inserts: true, worker_changes: false, app_lists: false, worker_lists: true }]);
+  });
+
   it("[TEN-01] covers the store reminder steps (v1.4-c): forced RLS, members read, only the worker writes and it never deletes", async () => {
     const { rows } = await pool.query(`
       SELECT c.relrowsecurity AND c.relforcerowsecurity AS forced,

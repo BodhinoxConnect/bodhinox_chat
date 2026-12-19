@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/data/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { consentStatusV2Enabled } from '@/lib/contacts/consent-status-flag';
+import { igAdCommentsEnabled } from '@/lib/instagram/config';
 import { flowSendFailurePathEnabled } from '@/lib/flows/send-failure-flag';
 import { parseChannelScope, validateFlowForActivation } from '@/lib/flows/validate';
 import { CANVAS_NOTE_LIMITS, FLOW_TRIGGER_LIMITS, IG_TEST_USERNAME, type CanvasNote, type FlowRow, type FlowNodeRow, type FlowTriggerConfig, type FlowTriggerType } from '@/lib/flows/types';
@@ -323,7 +324,7 @@ export async function PUT(
       fallback_policy: body.fallback_policy ?? flow.fallback_policy,
       channel_scope: channelScope ?? flow.channel_scope,
       id,
-    }, (existing.data ?? []) as FlowNodeRow[], { consentV2: consentStatusV2Enabled(), sendFailurePath: flowSendFailurePathEnabled() });
+    }, (existing.data ?? []) as FlowNodeRow[], { consentV2: consentStatusV2Enabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled() });
     if (issues.some((issue) => issue.severity === 'error')) {
       return NextResponse.json({ error: t('flows.cannotSaveActive'), issues }, { status: 422 });
     }

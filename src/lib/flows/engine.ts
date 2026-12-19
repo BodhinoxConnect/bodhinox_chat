@@ -149,7 +149,7 @@ export async function advanceFromNodeKey(
     }
     // ---- Stage 5 logic steps (send nothing themselves) ----
     if (node.node_type === "actions") {
-      const result = await runActionsNode(db, run, node, (node.config as unknown as ActionsNodeConfig).actions, "");
+      const result = await runActionsNode(db, run, node, (node.config as unknown as ActionsNodeConfig).actions, "", nodes);
       if (result.paused) {
         // The step paused automations on this conversation: this run sends nothing more.
         await endRun(db, run.id, "completed", "automations_paused");
@@ -1329,7 +1329,7 @@ async function handleReplyForActiveRun(
         await saveAnswer(db, run, currentNode, captured[cfg.var_key]);
         const onSuccess = (currentNode.config as unknown as CollectInputNodeConfig).on_success_actions;
         if (Array.isArray(onSuccess) && onSuccess.length) {
-          const result = await runActionsNode(db, run, currentNode, onSuccess, ":ok");
+          const result = await runActionsNode(db, run, currentNode, onSuccess, ":ok", nodes);
           if (result.paused) {
             await endRun(db, run.id, "completed", "automations_paused");
             return { consumed: true, flow_run_id: run.id, outcome: "completed" };

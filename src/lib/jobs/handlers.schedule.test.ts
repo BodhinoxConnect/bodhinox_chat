@@ -54,10 +54,12 @@ vi.mock('@/lib/whatsapp/phone-app-inactivity', () => ({ schedulePhoneAppInactivi
 vi.mock('@/lib/automations/failure-summary', () => ({ scheduleFailureSummaries: vi.fn(async () => 0), runFailureSummary: vi.fn() }));
 vi.mock('@/lib/automations/doctor/scan', () => ({ scheduleHealthScans: vi.fn(async () => 0), runHealthScan: vi.fn() }));
 vi.mock('@/lib/tasks/deal-closing', () => ({ scheduleDealClosingReminders: vi.fn(async () => 0), runDealClosingReminders: vi.fn() }));
+vi.mock('@/lib/instagram/caption-codes', () => ({ scheduleCaptionCodePolls: vi.fn(async () => 0) }));
 
 import { scheduleFailureSummaries } from '@/lib/automations/failure-summary';
 import { scheduleHealthScans } from '@/lib/automations/doctor/scan';
 import { scheduleDealClosingReminders } from '@/lib/tasks/deal-closing';
+import { scheduleCaptionCodePolls } from '@/lib/instagram/caption-codes';
 import { scheduleWork } from './handlers';
 import { schedulePhoneAppInactivity } from '@/lib/whatsapp/phone-app-inactivity';
 import { scheduleSequenceSweeps } from '@/lib/sequences/jobs';
@@ -132,6 +134,17 @@ describe('[audit-50/56] scheduleWork catch-up', () => {
     vi.mocked(scheduleSequenceSweeps).mockClear();
     await scheduleWork();
     expect(console.error).toHaveBeenCalledWith('[worker] deal closing scheduling failed');
+    expect(scheduleSequenceSweeps).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers the caption-code polls on every pass, and keeps scheduling when they fail (v2.4-d)', async () => {
+    vi.mocked(scheduleCaptionCodePolls).mockClear();
+    await scheduleWork();
+    expect(scheduleCaptionCodePolls).toHaveBeenCalledTimes(1);
+    vi.mocked(scheduleCaptionCodePolls).mockRejectedValueOnce(new Error('database unavailable'));
+    vi.mocked(scheduleSequenceSweeps).mockClear();
+    await scheduleWork();
+    expect(console.error).toHaveBeenCalledWith('[worker] instagram caption code scheduling failed');
     expect(scheduleSequenceSweeps).toHaveBeenCalledTimes(1);
   });
 

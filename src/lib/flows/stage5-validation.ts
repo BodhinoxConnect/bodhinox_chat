@@ -124,6 +124,43 @@ export function actionProblem(raw: unknown, flowId?: string, consent: ConsentSte
   }
 }
 
+/** The keys of the send_buttons and send_list steps that have a button or list row with this reply id. */
+export function stepsWithReplyId(nodes: Iterable<{ node_key: string; node_type: string; config: unknown }>, replyId: string): string[] {
+  const keys: string[] = [];
+  for (const node of nodes) {
+    const cfg = (node.config ?? {}) as { buttons?: unknown; sections?: unknown };
+    const items = node.node_type === "send_buttons" && Array.isArray(cfg.buttons) ? cfg.buttons
+      : node.node_type === "send_list" && Array.isArray(cfg.sections)
+        ? (cfg.sections as Array<{ rows?: unknown }>).flatMap((s) => (Array.isArray(s?.rows) ? s.rows : []))
+        : [];
+    if ((items as Array<{ reply_id?: unknown }>).some((item) => item?.reply_id === replyId)) keys.push(node.node_key);
+  }
+  return keys;
+}
+
+/**
+ * v2.4-g: an "Add to Mailchimp list" consent button must be on exactly one step. Reply ids are only unique within a step
+ * (btn_1, btn_2...), so a "Yes" with the same id on another question would otherwise count as email consent.
+ */
+export function emailConsentIssues(nodes: readonly NodeInput[]): Stage5Issue[] {
+  const issues: Stage5Issue[] = [];
+  for (const node of nodes) {
+    for (const field of ["actions", "on_success_actions"] as const) {
+      const list = node.config?.[field];
+      if (!Array.isArray(list)) continue;
+      list.slice(0, FLOW_STEP_LIMITS.actionsMax).forEach((raw, i) => {
+        const a = (raw ?? {}) as { type?: unknown; consent_reply_id?: unknown };
+        // A missing or malformed id is already reported by actionProblem.
+        if (a.type !== "add_to_email_list" || typeof a.consent_reply_id !== "string" || !a.consent_reply_id.trim()) return;
+        const steps = stepsWithReplyId(nodes, a.consent_reply_id).length;
+        if (steps !== 1) issues.push({ severity: "error", scope: "node", node_key: node.node_key, field: `${field}.${i}`,
+          message: tActions(steps === 0 ? "emailListNeedsButton" : "emailListButtonNotUnique") });
+      });
+    }
+  }
+  return issues;
+}
+
 /** A list of actions (the Actions step, or a question's actions on a valid answer). */
 export function actionListIssues(nodeKey: string, field: string, raw: unknown, required: boolean, flowId?: string, consent: ConsentStepContext = {}): Stage5Issue[] {
   const issues: Stage5Issue[] = [];

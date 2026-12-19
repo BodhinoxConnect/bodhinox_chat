@@ -23,7 +23,7 @@ export const BULK_JOB_TYPES = [
   // Meta Graph batches: catalogue pushes, ads sync, audience sync, Instagram profiles and tokens.
   'commerce.meta_catalogue_sync', 'commerce.catalog_push', 'meta.insights_sync', 'meta.leads_sync',
   'meta.ad_objects_sync', 'meta.audience_sync', 'instagram.profile_fetch', 'instagram.token_sweep', 'instagram.insights_sync',
-  'instagram.resubscribe',
+  'instagram.resubscribe', 'instagram.caption_code_poll',
   // v2.4-e2: the link page's Instagram grid (one Graph media page per workspace).
   'commerce.link_page_grid',
   // Fan-outs to many buyers: back-in-stock and price-drop runs (200 per run), one email-campaign recipient each.

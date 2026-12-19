@@ -23,6 +23,16 @@ import { clipChars, firstPrivateReplies, withPrivateReplyEntry } from "../nodes/
 
 type Config = Record<string, unknown>;
 
+/** v2.4-d: the letters and digits of a caption code, without the confusable o, l, i, 0 and 1. */
+const CAPTION_CODE_CHARS = "abcdefghjkmnpqrstuvwxyz23456789";
+
+/** v2.4-d: a new caption code, 'bx' plus 4 random characters (crypto.getRandomValues), e.g. bx4k2p. */
+export function newCaptionCode(): string {
+  const bytes = new Uint8Array(4);
+  crypto.getRandomValues(bytes);
+  return "bx" + Array.from(bytes, (b) => CAPTION_CODE_CHARS[b % CAPTION_CODE_CHARS.length]).join("");
+}
+
 /** The settings a trigger starts with when the author picks it. */
 export function defaultTriggerConfig(type: FlowTriggerType): Config {
   switch (type) {
@@ -178,24 +188,51 @@ export function toggleMedia(config: Config, mediaId: string): Config {
  * use are dropped.
  */
 export function setPostScope(config: Config, scope: IgPostScope, now: Date = new Date()): Config {
-  const { media_ids: mediaIds, next_after: _after, resolved_media_id: _resolved, ...rest } = config;
+  const { media_ids: mediaIds, next_after: _after, resolved_media_id: _resolved, caption_code: _code, code_after: _codeAfter, ...rest } = config;
   void _after;
   void _resolved;
+  void _code;
+  void _codeAfter;
   if (scope === "specific") return { ...rest, post_scope: scope, media_ids: strings(mediaIds) };
   if (scope === "next") return { ...rest, post_scope: scope, next_after: now.toISOString() };
+  // v2.4-d: a fresh code each time (also "New code"), chosen now.
+  if (scope === "caption_code") return { ...rest, post_scope: scope, caption_code: newCaptionCode(), code_after: now.toISOString() };
   return { ...rest, post_scope: scope };
+}
+
+/**
+ * v2.4-c: turns "only comments on any of my ads" on or off. On, the trigger is stored as post_scope 'ad' with `any_ad`
+ * (code from before v2.4-c matches no post for that scope), and the chosen posts, next-post time or caption code are
+ * dropped. Off removes `any_ad`; an ad-only trigger moves to "specific posts" with none chosen, so saving asks for posts
+ * instead of silently answering every post.
+ */
+export function setAnyAd(config: Config, on: boolean): Config {
+  const { any_ad: _anyAd, ...withoutAd } = config;
+  void _anyAd;
+  if (!on) return withoutAd.post_scope === "ad" || (config.any_ad === true && withoutAd.post_scope === "any")
+    ? { ...withoutAd, post_scope: "specific", media_ids: [] } : withoutAd;
+  const { media_ids: _ids, next_after: _after, resolved_media_id: _resolved, caption_code: _code, code_after: _codeAfter, ...rest } = withoutAd;
+  void _ids;
+  void _after;
+  void _resolved;
+  void _code;
+  void _codeAfter;
+  return { ...rest, post_scope: "ad" satisfies IgPostScope, any_ad: true };
 }
 
 /**
  * Sets which Instagram account a trigger listens on (`null`: every connected
  * account). Posts belong to one account, so moving from one account to
- * another drops the posts chosen on the first; they would never be
- * commented on through the second.
+ * another drops the posts chosen on the first, and a caption-code trigger
+ * gets a new code; they would never be commented on through the second.
  */
-export function setTriggerAccount(config: Config, accountId: string | null): Config {
+export function setTriggerAccount(config: Config, accountId: string | null, now: Date = new Date()): Config {
   const { instagram_account_id: previous, ...rest } = config;
-  if (accountId === null) return rest;
-  const next: Config = { ...rest, instagram_account_id: accountId };
+  const changed = (typeof previous === "string" ? previous : null) !== accountId;
+  // v2.4-d: a code bound on the old account would never match on the new one, so a changed account gets a new code.
+  const base = changed && rest.post_scope === "caption_code" ? setPostScope(rest, "caption_code", now) : rest;
+  if (accountId === null) return base;
+  const next: Config = { ...base, instagram_account_id: accountId };
   if (typeof previous === "string" && previous !== accountId && "media_ids" in next) next.media_ids = [];
   return next;
 }

@@ -13,6 +13,7 @@ import {
   isMetaThrottle,
   listMedia,
   listMediaPage,
+  listRecentCaptions,
   quickRepliesFit,
   refreshToken,
   sendAttachment,
@@ -62,6 +63,27 @@ function call(index = 0) {
   const [url, init] = fetchMock.mock.calls[index] as [string, RequestInit];
   return { url: new URL(url), init, headers: (init.headers ?? {}) as Record<string, string> };
 }
+
+describe('listRecentCaptions (v2.4-d)', () => {
+  it('asks for id, caption, timestamp and permalink of 25 posts and keeps the whole caption', async () => {
+    const long = `${'a'.repeat(2100)} #bx4k2p`;
+    fetchMock.mockResolvedValueOnce(json({ data: [
+      { id: '101', caption: long, timestamp: '2026-12-19T10:00:00+0000', permalink: 'https://www.instagram.com/p/ABC/' },
+      { id: 'bad', caption: 'x' },
+      { id: '102', caption: 'hi', timestamp: 'nope', permalink: 'https://evil.test/p/1' },
+    ] }));
+    const media = await listRecentCaptions('111', TOKEN);
+    const { url } = call();
+    expect(url.pathname).toBe(`/${INSTAGRAM_GRAPH_VERSION}/111/media`);
+    expect(url.searchParams.get('fields')).toBe('id,caption,timestamp,permalink');
+    expect(url.searchParams.get('limit')).toBe('25');
+    expect(media).toEqual([
+      { id: '101', caption: long, timestamp: '2026-12-19T10:00:00.000Z', permalink: 'https://www.instagram.com/p/ABC/' },
+      { id: '102', caption: 'hi', timestamp: null, permalink: null },
+    ]);
+    expect(media[0].caption).toContain('#bx4k2p');
+  });
+});
 
 describe('listMedia', () => {
   it('reads recent posts with the token in the header and keeps only checked fields', async () => {

@@ -16,6 +16,8 @@ export const INSTAGRAM_COMMENT_ACTION_JOB = 'instagram.comment_action';
 export const INSTAGRAM_COMMENT_CATCHUP_JOB = 'instagram.comment_catchup';
 /** v2.4-h: the daily read-only account insights sync (account-insights.ts). */
 export const INSTAGRAM_INSIGHTS_SYNC_JOB = 'instagram.insights_sync';
+/** v2.4-d: bind waiting caption-code comment triggers to their new post (caption-codes.ts). */
+export const INSTAGRAM_CAPTION_CODE_POLL_JOB = 'instagram.caption_code_poll';
 
 /** Pre-scope: one verified webhook delivery; each entry is resolved to its workspace by entry[].id. */
 export async function handleInstagramWebhookJob(payload: Record<string, unknown>, assertLease: () => void = () => {}): Promise<void> {
@@ -47,6 +49,9 @@ export async function handleInstagramJob(accountId: string, type: string, payloa
       return (await import('./comment-catchup')).handleCommentCatchupJob(accountId, payload);
     case INSTAGRAM_INSIGHTS_SYNC_JOB:
       await (await import('./account-insights')).runInsightsSync(accountId);
+      return;
+    case INSTAGRAM_CAPTION_CODE_POLL_JOB:
+      await (await import('./caption-codes')).runCaptionCodePoll(accountId);
       return;
     default:
       throw new Error('Unknown Instagram job');

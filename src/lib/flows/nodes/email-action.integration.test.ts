@@ -44,9 +44,18 @@ describe.skipIf(!fixtureDatabaseUrls())('Add to Mailchimp list flow action (v2.4
     return (await q(`INSERT INTO flow_runs(account_id,flow_id,user_id,contact_id,conversation_id,status,current_node_key,started_at)
       VALUES($1,$2,$3,$4,$5,'active','act',now()-interval '30 minutes') RETURNING *`, [a.accountId, flow, a.users.owner.userId, c.contactId, c.conversationId]))[0];
   };
-  const step = async (run: Record<string, unknown>, action: Record<string, unknown> = { type: 'add_to_email_list', consent_reply_id: 'yes' }) =>
+  const buttons = (key: string, ...ids: string[]) =>
+    ({ node_key: key, node_type: 'send_buttons', config: { text: 'Q', buttons: ids.map((id) => ({ reply_id: id, title: id, next_node_key: 'act' })) } });
+  /** The run's graph: 'ask' has the consent button "yes"; 'other' asks something else with its own btn_1. */
+  const graph = (...steps: ReturnType<typeof buttons>[]) => new Map(steps.map((s) => [s.node_key, s]));
+  const NODES = graph(buttons('ask', 'yes', 'no'), buttons('other', 'btn_1'));
+  /** Records every bot message of the chat as sent by `nodeKey` in this run (the engine's message_sent event). */
+  const askedBy = (run: Record<string, unknown>, nodeKey: string, conversationId: string) => q(`INSERT INTO flow_run_events(account_id,flow_run_id,event_type,node_key,payload)
+    SELECT account_id, $1, 'message_sent', $2, jsonb_build_object('node_type','send_buttons','whatsapp_message_id',message_id)
+    FROM messages WHERE account_id=$3 AND conversation_id=$4 AND sender_type='bot'`, [run.id, nodeKey, a.accountId, conversationId]);
+  const step = async (run: Record<string, unknown>, action: Record<string, unknown> = { type: 'add_to_email_list', consent_reply_id: 'yes' }, nodes = NODES) =>
     (await runActions({ db: databaseAdmin({ accountId: a.accountId, role: 'owner' }),
-      run: { ...run } as unknown as FlowRunRow, nodeKey: 'act', channel: 'whatsapp', flowName: 'Leads', interpolate: async (t) => t },
+      run: { ...run } as unknown as FlowRunRow, nodeKey: 'act', channel: 'whatsapp', flowName: 'Leads', interpolate: async (t) => t, nodes },
     [action as FlowAction])).skipped.map((s) => s.reason);
   const jobs = (runId: unknown) => q<{ payload: Record<string, unknown>; dedupe_key: string }>(
     "SELECT payload, dedupe_key FROM jobs WHERE type='email_tools.push' AND tenant_id=$1 AND payload->>'subjectId'=$2", [a.accountId, String(runId)]);
@@ -56,6 +65,7 @@ describe.skipIf(!fixtureDatabaseUrls())('Add to Mailchimp list flow action (v2.4
     const c = await chat();
     await tap(c.conversationId, '1 minute');
     const run = await newRun(c);
+    await askedBy(run, 'ask', c.conversationId);
     expect(await step(run)).toEqual([]);
     expect(await step(run)).toEqual([]);
     const queued = await jobs(run.id);
@@ -77,6 +87,7 @@ describe.skipIf(!fixtureDatabaseUrls())('Add to Mailchimp list flow action (v2.4
     await tap(old.conversationId, '16 minutes');
     for (const c of [typed, before, campaign, old]) {
       const run = await newRun(c);
+      await askedBy(run, 'ask', c.conversationId);
       expect(await step(run)).toEqual(['email_consent_needs_button_tap']);
       expect(await jobs(run.id)).toEqual([]);
     }
@@ -87,13 +98,43 @@ describe.skipIf(!fixtureDatabaseUrls())('Add to Mailchimp list flow action (v2.4
     const no = await chat();
     await tap(no.conversationId, '1 minute', '20 minutes', 'no');
     const noRun = await newRun(no);
+    await askedBy(noRun, 'ask', no.conversationId);
     expect(await step(noRun)).toEqual(['email_consent_needs_button_tap']);
     const yes = await chat();
     await tap(yes.conversationId, '1 minute');
     const yesRun = await newRun(yes);
+    await askedBy(yesRun, 'ask', yes.conversationId);
     for (const action of [{ type: 'add_to_email_list' }, { type: 'add_to_email_list', consent_reply_id: '' }])
       expect(await step(yesRun, action)).toEqual(['email_consent_needs_button_tap']);
     for (const run of [noRun, yesRun]) expect(await jobs(run.id)).toEqual([]);
+  });
+
+  it("wave 27 review: the tap counts only on the one step that has the consent button", async () => {
+    vi.stubEnv('EMAIL_TOOLS_ENABLED', 'true');
+    const consent = { type: 'add_to_email_list', consent_reply_id: 'btn_1' };
+    // Two steps both use btn_1: a "Yes" on either proves nothing.
+    const twice = await chat();
+    await tap(twice.conversationId, '1 minute', '20 minutes', 'btn_1');
+    const twiceRun = await newRun(twice);
+    await askedBy(twiceRun, 'other', twice.conversationId);
+    expect(await step(twiceRun, consent, graph(buttons('ask', 'btn_1'), buttons('other', 'btn_1')))).toEqual(['email_consent_needs_button_tap']);
+    // btn_1 is only on 'ask', but the tapped message was sent by 'other' (or by no step of this run).
+    const elsewhere = await chat();
+    await tap(elsewhere.conversationId, '1 minute', '20 minutes', 'btn_1');
+    const elsewhereRun = await newRun(elsewhere);
+    expect(await step(elsewhereRun, consent, graph(buttons('ask', 'btn_1'), buttons('other', 'btn_2')))).toEqual(['email_consent_needs_button_tap']);
+    await askedBy(elsewhereRun, 'other', elsewhere.conversationId);
+    expect(await step(elsewhereRun, consent, graph(buttons('ask', 'btn_1'), buttons('other', 'btn_2')))).toEqual(['email_consent_needs_button_tap']);
+    // No graph at all proves nothing either.
+    expect(await step(elsewhereRun, consent, new Map())).toEqual(['email_consent_needs_button_tap']);
+    for (const run of [twiceRun, elsewhereRun]) expect(await jobs(run.id)).toEqual([]);
+    // The same tap on the message 'ask' sent counts.
+    const right = await chat();
+    await tap(right.conversationId, '1 minute', '20 minutes', 'btn_1');
+    const rightRun = await newRun(right);
+    await askedBy(rightRun, 'ask', right.conversationId);
+    expect(await step(rightRun, consent, graph(buttons('ask', 'btn_1'), buttons('other', 'btn_2')))).toEqual([]);
+    expect(await jobs(rightRun.id)).toHaveLength(1);
   });
 
   it('through the engine, without a fresh tap the run skips the step, goes on to the next one and completes; nothing is queued', async () => {

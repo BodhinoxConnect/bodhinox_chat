@@ -14,7 +14,11 @@ import { getT } from "@/lib/i18n/translate";
 import { INSTAGRAM_LIMITS, charLength, utf8Bytes, validCommentReply, validHttpsUrl } from "@/lib/instagram/graph-limits";
 import { scopeIncludes } from "@/lib/channels/capabilities";
 import { isRefKey } from "@/lib/instagram/ref-links";
-import { FLOW_TRIGGER_LIMITS, IG_COMMENT_FREQUENCIES, IG_PROFILE_FACTS, IG_PUBLIC_REPLY_WHEN, IG_TRIGGER_LIMITS, startsFromComment, type FlowChannelScope, type FlowTriggerType } from "./types";
+import { CAPTION_CODE_PATTERN, FLOW_TRIGGER_LIMITS, IG_COMMENT_FREQUENCIES, IG_PROFILE_FACTS, IG_PUBLIC_REPLY_WHEN, IG_TRIGGER_LIMITS, startsFromComment, type FlowChannelScope, type FlowTriggerType } from "./types";
+
+/** v2.4-d: code_after as toISOString writes it. */
+const CODE_AFTER_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
+const DAY_MS = 24 * 60 * 60 * 1000;
 import { effectiveTriggerTypes } from "./flow-triggers";
 import { wordingIssues } from "./wording-rules";
 
@@ -70,8 +74,11 @@ const stringList = (value: unknown): value is string[] => Array.isArray(value) &
 const keywordsFit = (value: unknown): boolean => value === undefined || (stringList(value) &&
   value.length <= IG_TRIGGER_LIMITS.keywords && value.every((k) => charLength(k) <= IG_TRIGGER_LIMITS.keywordChars));
 
-/** Trigger config checks for the Stage 2 triggers; other triggers get none here. */
-export function igTriggerIssues(triggerType: FlowTriggerType, config: Record<string, unknown>): IgIssue[] {
+/**
+ * Trigger config checks for the Stage 2 triggers; other triggers get none here. `adCommentsEnabled` is
+ * IG_AD_COMMENTS_ENABLED, given by the server: when false, an "any of my ads" trigger is refused.
+ */
+export function igTriggerIssues(triggerType: FlowTriggerType, config: Record<string, unknown>, adCommentsEnabled?: boolean): IgIssue[] {
   const issues: IgIssue[] = [];
   const at = (field: string, message: string) => issues.push({ severity: "error", scope: "trigger", field: `trigger_config.${field}`, message });
   // Stage 5: "wait before replying" on comment triggers, 0 to 10 minutes (whole seconds).
@@ -84,9 +91,14 @@ export function igTriggerIssues(triggerType: FlowTriggerType, config: Record<str
     if (config.instagram_account_id !== undefined && (typeof config.instagram_account_id !== "string" || !UUID.test(config.instagram_account_id)))
       at("instagram_account_id", tTriggers("igComment.badAccount"));
     const scope = config.post_scope;
-    if (scope !== "any" && scope !== "specific" && scope !== "next") at("post_scope", tTriggers("igComment.badPostScope"));
+    if (scope !== "any" && scope !== "specific" && scope !== "next" && scope !== "caption_code" && scope !== "ad") at("post_scope", tTriggers("igComment.badPostScope"));
     if (config.comment_frequency !== undefined && !(IG_COMMENT_FREQUENCIES as readonly unknown[]).includes(config.comment_frequency))
       at("comment_frequency", tTriggers("igComment.badCommentFrequency"));
+    // v2.4-c: "any of my ads" is stored as post_scope 'ad' with any_ad, a scope code from before v2.4-c reads as no match.
+    // It cannot go live while IG_AD_COMMENTS_ENABLED is off.
+    if (config.any_ad !== undefined && typeof config.any_ad !== "boolean") at("any_ad", tTriggers("igComment.badAnyAd"));
+    if ((config.any_ad === true) !== (scope === "ad")) at("any_ad", tTriggers("igComment.anyAdNeedsAnyPost"));
+    else if (config.any_ad === true && adCommentsEnabled === false) at("any_ad", tTriggers("igComment.anyAdOff"));
     if (scope === "specific") {
       const ids = config.media_ids;
       if (!Array.isArray(ids) || ids.length === 0) at("media_ids", tTriggers("igComment.needsPosts"));
@@ -95,6 +107,15 @@ export function igTriggerIssues(triggerType: FlowTriggerType, config: Record<str
     }
     if (scope === "next" && !(typeof config.next_after === "string" && Number.isFinite(Date.parse(config.next_after))))
       at("next_after", tTriggers("igComment.needsNextAfter"));
+    // v2.4-d: no switch check here (the runtime and the editor gate it), so existing flows stay editable.
+    if (scope === "caption_code") {
+      if (typeof config.caption_code !== "string" || !CAPTION_CODE_PATTERN.test(config.caption_code))
+        at("caption_code", tTriggers("igComment.needsCaptionCode"));
+      // An ISO UTC time (the scheduler compares it as text) no more than a day ahead: a later one could never bind.
+      const after = typeof config.code_after === "string" && CODE_AFTER_ISO.test(config.code_after) ? Date.parse(config.code_after) : NaN;
+      if (!Number.isFinite(after) || after > Date.now() + DAY_MS)
+        at("code_after", tTriggers("igComment.needsCaptionCode"));
+    }
     if (config.resolved_media_id !== undefined && (typeof config.resolved_media_id !== "string" || !IG_ID.test(config.resolved_media_id)))
       at("resolved_media_id", tTriggers("igComment.badPostIds", { max: 1 }));
     for (const list of ["include_keywords", "exclude_keywords"] as const) {

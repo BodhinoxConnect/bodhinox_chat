@@ -1042,13 +1042,20 @@ export interface AdClickTriggerConfig {
 export type IgKeywordMode = "contains" | "exact";
 
 /** Which posts a comment trigger listens on. */
-export type IgPostScope = "any" | "specific" | "next";
+export type IgPostScope = "any" | "specific" | "next" | "caption_code" | "ad";
+
+/** v2.4-d: a caption code is 'bx' plus 4 lowercase letters or digits. */
+export const CAPTION_CODE_PATTERN = /^bx[a-z0-9]{4}$/;
+/** v2.4-d: a caption code stops being polled this many days after it was chosen. */
+export const CAPTION_CODE_WAIT_DAYS = 30;
 
 /**
  * A comment on a post. Fires on a person's first comment per post only.
  * - `post_scope`: `any` post; `specific` posts (`media_ids`); or the `next`
  *   post published after `next_after`, resolved on its first comment and kept
- *   in `resolved_media_id`.
+ *   in `resolved_media_id`; or (v2.4-d) `caption_code`, the first post published
+ *   after `code_after` whose caption has `#caption_code` (bound by the worker);
+ *   or (v2.4-c) `ad` with `any_ad`, any of the account's ads.
  * - `include_keywords`: empty or absent matches any comment; `exclude_keywords`
  *   wins over a match. Each list has its own mode.
  * - `public_replies`: 0–3 variants; one is posted under the comment (rotated),
@@ -1064,6 +1071,12 @@ export interface IgCommentTriggerConfig {
   next_after?: string;
   /** The post `next` resolved to (set by the engine on that post's first comment). */
   resolved_media_id?: string;
+  /** v2.4-c: only comments on any of the account's ads (Meta's webhook ad id); stored with post_scope 'ad' (both or neither). Matches nothing while IG_AD_COMMENTS_ENABLED is off. */
+  any_ad?: boolean;
+  /** v2.4-d: 'bx' + 4 lowercase letters/digits; the trigger binds to the first post whose caption has #code (caption_code only). */
+  caption_code?: string;
+  /** v2.4-d: ISO time the code was chosen; only posts published at or after it bind. */
+  code_after?: string;
   include_keywords?: string[];
   include_mode?: IgKeywordMode;
   exclude_keywords?: string[];

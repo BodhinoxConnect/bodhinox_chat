@@ -82,6 +82,44 @@ describe("Instagram triggers", () => {
     expect(fields({ post_scope: "any", public_replies: ["a", "b", "c", "d"] })).toContain("trigger_config.public_replies");
     expect(fields({ post_scope: "any", public_replies: [""] })).toContain("trigger_config.public_replies");
     expect(fields({ post_scope: "next", next_after: "2026-11-10T00:00:00Z", include_keywords: ["price"], public_replies: ["DM sent!"] })).toEqual([]);
+    // v2.4-d: a caption code needs a valid code and the time it was chosen.
+    expect(fields({ post_scope: "caption_code", caption_code: "bx4k2p", code_after: "2026-12-19T00:00:00Z" })).toEqual([]);
+    expect(fields({ post_scope: "caption_code", code_after: "2026-12-19T00:00:00Z" })).toContain("trigger_config.caption_code");
+    expect(fields({ post_scope: "caption_code", caption_code: "BX4K2P", code_after: "2026-12-19T00:00:00Z" })).toContain("trigger_config.caption_code");
+    expect(fields({ post_scope: "caption_code", caption_code: "bx4k2p.*", code_after: "2026-12-19T00:00:00Z" })).toContain("trigger_config.caption_code");
+    expect(fields({ post_scope: "caption_code", caption_code: "bx4k2p", code_after: "soon" })).toEqual(["trigger_config.code_after"]);
+    // Only toISOString's shape (the scheduler compares it as text), and no more than a day ahead.
+    expect(fields({ post_scope: "caption_code", caption_code: "bx4k2p", code_after: "Dec 19 2026" })).toEqual(["trigger_config.code_after"]);
+    const later = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString();
+    expect(fields({ post_scope: "caption_code", caption_code: "bx4k2p", code_after: later })).toEqual(["trigger_config.code_after"]);
+    const soon = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    expect(fields({ post_scope: "caption_code", caption_code: "bx4k2p", code_after: soon })).toEqual([]);
+  });
+
+  it("ig_comment any_ad (v2.4-c): a boolean, and only with post_scope any", () => {
+    const fields = (config: Record<string, unknown>) => errors(nodes, { trigger_config: config }).map((i) => i.field);
+    expect(fields({ post_scope: "any", any_ad: "yes" })).toContain("trigger_config.any_ad");
+    expect(fields({ post_scope: "specific", media_ids: ["1"], any_ad: true })).toContain("trigger_config.any_ad");
+    expect(fields({ post_scope: "next", next_after: "2026-11-10T00:00:00Z", any_ad: true })).toContain("trigger_config.any_ad");
+    expect(fields({ post_scope: "ad", any_ad: true })).toEqual([]);
+    expect(fields({ post_scope: "specific", media_ids: ["1"], any_ad: false })).toEqual([]);
+  });
+
+  it("wave 28 review: an ad-only trigger is stored as post_scope 'ad' and refused while IG_AD_COMMENTS_ENABLED is off", () => {
+    const fields = (config: Record<string, unknown>, adComments?: boolean) =>
+      validateFlowForActivation({ ...commentFlow, trigger_config: config }, nodes, { adComments })
+        .filter((i) => i.severity === "error").map((i) => i.field);
+    // 'any' with any_ad would read as "every post" in code from before v2.4-c.
+    expect(fields({ post_scope: "any", any_ad: true })).toContain("trigger_config.any_ad");
+    expect(fields({ post_scope: "ad" })).toContain("trigger_config.any_ad");
+    expect(fields({ post_scope: "ad", any_ad: false })).toContain("trigger_config.any_ad");
+    expect(fields({ post_scope: "ad", any_ad: true }, false)).toEqual(["trigger_config.any_ad"]);
+    expect(fields({ post_scope: "ad", any_ad: true }, true)).toEqual([]);
+    expect(fields({ post_scope: "any" }, false)).toEqual([]);
+    // An extra trigger gets the same check.
+    const extra = validateFlowForActivation({ ...commentFlow, extra_triggers: [{ trigger_type: "ig_comment", config: { post_scope: "ad", any_ad: true } }] },
+      nodes, { adComments: false }).filter((i) => i.severity === "error").map((i) => i.field);
+    expect(extra).toContain("extra_triggers.0.config.any_ad");
   });
 
   const dm: N[] = [start("hi"), { node_key: "hi", node_type: "send_message", config: { text: "Hi", next_node_key: "done" } }, end];

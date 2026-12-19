@@ -41,7 +41,29 @@ describe('Record consent on WhatsApp (v1.1-i)', () => {
 });
 
 describe('Add to Mailchimp list (v2.4-g)', () => {
-  const step = (action: Record<string, unknown>) => via(n('act', 'actions', { actions: [action], next_node_key: 'end' }));
+  const ask = (key: string, yesId: string, next: string) => n(key, 'send_buttons', { text: 'Emails too?', buttons: [
+    { reply_id: yesId, title: 'Yes', next_node_key: next }, { reply_id: `${key}_no`, title: 'No', next_node_key: 'end' }] });
+  const act = (action: Record<string, unknown>) => n('act', 'actions', { actions: [action], next_node_key: 'end' });
+  const step = (action: Record<string, unknown>) => [n('start', 'start', { next_node_key: 'ask' }), ask('ask', 'yes_emails', 'act'), act(action), end];
+  it('wave 27 review: the consent button must be on exactly one step', () => {
+    const tA = getT('Flows.nodes.actions');
+    const action = { type: 'add_to_email_list', consent_reply_id: 'btn_1' };
+    // Two questions both use btn_1 (reply ids are only unique within a step): a "Yes" on the other one must not count.
+    const two = [n('start', 'start', { next_node_key: 'q1' }), ask('q1', 'btn_1', 'q2'), ask('q2', 'btn_1', 'act'), act(action), end];
+    const issues = errors(validateFlowForActivation(wa, two));
+    expect(issues).toContainEqual(expect.objectContaining({ node_key: 'act', field: 'actions.0', message: tA('emailListButtonNotUnique') }));
+    // No step has the id.
+    const none = [n('start', 'start', { next_node_key: 'act' }), act(action), end];
+    expect(errors(validateFlowForActivation(wa, none))).toContainEqual(expect.objectContaining({ node_key: 'act', field: 'actions.0', message: tA('emailListNeedsButton') }));
+    // A list row counts as a step too.
+    const list = n('q2', 'send_list', { text: 'Pick', button_label: 'Open', sections: [{ title: 'S', rows: [{ reply_id: 'btn_1', title: 'Yes', next_node_key: 'act' }] }] });
+    expect(errors(validateFlowForActivation(wa, [n('start', 'start', { next_node_key: 'q1' }), ask('q1', 'btn_1', 'q2'), list, act(action), end])))
+      .toContainEqual(expect.objectContaining({ message: tA('emailListButtonNotUnique') }));
+    // A question's actions on a valid answer get the same check.
+    const q = n('q', 'collect_input', { text: 'Email?', var_key: 'email', next_node_key: 'end', on_success_actions: [action] });
+    expect(errors(validateFlowForActivation(wa, [n('start', 'start', { next_node_key: 'q' }), q, end])))
+      .toContainEqual(expect.objectContaining({ node_key: 'q', field: 'on_success_actions.0', message: tA('emailListNeedsButton') }));
+  });
   it('needs its consent button: one naming it is valid on both channels; none, a blank one or extra keys are refused', () => {
     expect(errors(validateFlowForActivation(wa, step({ type: 'add_to_email_list', consent_reply_id: 'yes_emails' })))).toEqual([]);
     expect(errors(validateFlowForActivation(ig, step({ type: 'add_to_email_list', consent_reply_id: 'yes_emails' })))).toEqual([]);

@@ -20,8 +20,10 @@ Only keys of the exact form `<32 hex digits>-us<number>` are accepted. Bodhinox 
   ("Email me news", type *opt-in*). A finished form is sent only when the visitor ticked the opt-in. Nothing else about the form changes,
   and the contact in Bodhinox is not updated by this.
 - **Flows.** The action **Add to Mailchimp list** sends the contact's email. Ask first with a button or list step ("Can we email you?"),
-  then in the action choose its **Consent button** (the "Yes" button); the step cannot be saved without one. It only runs when the
-  customer's newest message is their own tap on exactly that button, on a message the bot sent in this run, within 15 minutes. A tap on
+  then in the action choose its **Consent button** (the "Yes" button); the step cannot be saved without one. Give that button a reply id
+  no other button or list row in the flow uses: a flow where several steps share it (say two questions with `btn_1`) cannot go live. It
+  only runs when the customer's newest message is their own tap on exactly that button, on the message that step sent in this run,
+  within 15 minutes. A tap on
   any other button ("No"), a typed answer or an old tap skips the step (`email_consent_needs_button_tap`) and the flow goes on to its
   next step. A contact without an email is skipped. Each step is its own push, so a later step in the same run still sends after an
   earlier one was skipped (say, before the contact gave an email). On Instagram the step is always skipped for now (an Instagram quick

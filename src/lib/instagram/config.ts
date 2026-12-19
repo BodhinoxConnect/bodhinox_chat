@@ -94,6 +94,10 @@ export type InstagramStatus =
     commentAutoHideEnabled?: true;
     /** v2.4-h: Instagram › Insights › Account. */
     accountInsightsEnabled?: true;
+    /** v2.4-c: a comment trigger can listen to comments on any of the account's ads; absent while the switch is off. */
+    adCommentsEnabled?: true;
+    /** v2.4-d: a comment trigger can wait for a post with a caption code; absent while the switch is off. */
+    captionCodeEnabled?: true;
     /** v2.4-b: the "shares a post or reel in a DM" flow trigger may start; absent while the switch is off. */
     sharedPostTriggerEnabled?: true;
   }
@@ -191,6 +195,15 @@ export function instagramBackupPublicReplyEnabled(env: Env = process.env): boole
 }
 
 /**
+ * v2.4-d: a comment trigger can wait for the first new post whose caption has its code (#bx....). Off by default (web
+ * and worker): codes never bind or match, the poll job does nothing and the editor hides the choice, until
+ * IG_CAPTION_CODE_ENABLED=true (and INSTAGRAM_ENABLED). Existing bindings are kept and work again when it is turned on.
+ */
+export function igCaptionCodeEnabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.IG_CAPTION_CODE_ENABLED?.trim() === 'true';
+}
+
+/**
  * igp-e: hiding comments automatically, per account (a link, a blocked word, AI spam; every rule off by default). Off by
  * default: no comment is checked, a queued automatic hide ends as failed without a Meta call, the settings route refuses
  * the rules and the card hides them, until INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED=true (with INSTAGRAM_ENABLED and
@@ -207,6 +220,16 @@ export function instagramCommentAutoHideEnabled(env: Env = process.env): boolean
  */
 export function igCommentCatchupEnabled(env: Env = process.env): boolean {
   return instagramEnabled(env) && env.IG_COMMENT_CATCHUP_ENABLED?.trim() === 'true';
+}
+
+/**
+ * v2.4-c: an ig_comment trigger may listen to "any of my ads", matched by the ad id Meta puts in the comment webhook
+ * (no Meta Ads API use, so META_ADS_ENABLED is not needed). Needs IG_AD_COMMENTS_ENABLED=true exactly, with
+ * INSTAGRAM_ENABLED; set it on web and worker. While it is off an "any ad" trigger starts nothing (it never falls back
+ * to "any post"), and the ad id is still stored on every comment event.
+ */
+export function igAdCommentsEnabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.IG_AD_COMMENTS_ENABLED?.trim() === 'true';
 }
 
 /** v2.4-h: the insights permission the Instagram Login asks for while IG_INSIGHTS_ENABLED is on. */
@@ -345,6 +368,8 @@ export function instagramStatus(env: Env = process.env): InstagramStatus {
     ...(instagramBackupPublicReplyEnabled(env) ? { backupPublicReplyEnabled: true as const } : {}),
     ...(instagramCommentAutoHideEnabled(env) ? { commentAutoHideEnabled: true as const } : {}),
     ...(instagramInsightsEnabled(env) ? { accountInsightsEnabled: true as const } : {}),
+    ...(igAdCommentsEnabled(env) ? { adCommentsEnabled: true as const } : {}),
+    ...(igCaptionCodeEnabled(env) ? { captionCodeEnabled: true as const } : {}),
     ...(instagramSharedPostTriggerEnabled(env) ? { sharedPostTriggerEnabled: true as const } : {}),
   };
 }
