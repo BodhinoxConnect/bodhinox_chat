@@ -43,6 +43,7 @@ import { isEventTriggerType } from "@/lib/events/types";
 import { dormantOrderSource, eventFilterProblems } from "@/lib/events/trigger-filters";
 import { FLOW_CHANNEL_SCOPES, FLOW_TRIGGER_LIMITS, FLOW_TRIGGER_TYPES, STAGE5_CONDITION_SUBJECTS, isCombinableTrigger, isEventRunTrigger, type ConditionRule, type FlowChannelScope, type FlowNodeType, type FlowTriggerType, type NodeTiming } from "./types";
 import { buyButtonIssues, stage5NodeIssues, stage5SubjectProblem } from "./stage5-validation";
+import { wordingIssues } from "./wording-rules";
 import { nodeCapabilityBlock, type WorkspaceCapabilities } from "./node-registry";
 import { cardRouteTargets, igFlowIssues, igNodeIssues, igTriggerIssues, privateReplyWaits } from "./instagram-validation";
 import { SEND_FAILURE_VAR, sendFailureNext } from "./send-failure-port";
@@ -737,7 +738,7 @@ function validateNode(
     }
 
     case "send_message": {
-      const cfg = node.config as { text?: string; next_node_key?: string };
+      const cfg = node.config as { text?: string; alt_texts?: unknown; next_node_key?: string };
       if (!cfg.text?.trim()) {
         issues.push({
           severity: "error",
@@ -747,6 +748,7 @@ function validateNode(
           message: t("sendMessageNeedsText"),
         });
       }
+      issues.push(...wordingIssues(node.node_key, cfg, { chars: 4096 }));
       if (!cfg.next_node_key) {
         issues.push({
           severity: "error",

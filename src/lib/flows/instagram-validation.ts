@@ -16,6 +16,7 @@ import { scopeIncludes } from "@/lib/channels/capabilities";
 import { isRefKey } from "@/lib/instagram/ref-links";
 import { FLOW_TRIGGER_LIMITS, IG_COMMENT_FREQUENCIES, IG_PROFILE_FACTS, IG_PUBLIC_REPLY_WHEN, IG_TRIGGER_LIMITS, startsFromComment, type FlowChannelScope, type FlowTriggerType } from "./types";
 import { effectiveTriggerTypes } from "./flow-triggers";
+import { wordingIssues } from "./wording-rules";
 
 const tTriggers = getT("Flows.triggers");
 const tNodes = getT("Flows.nodes");
@@ -259,6 +260,7 @@ export function igNodeIssues(node: NodeInput, knownKeys: ReadonlySet<string>): I
     case "ig_private_reply": {
       if (typeof cfg.text !== "string" || !cfg.text.trim()) at("text", tNodes("igPrivateReply.textRequired"));
       else if (utf8Bytes(cfg.text) > INSTAGRAM_LIMITS.textBytes) at("text", tNodes("igPrivateReply.textTooLong", { max: INSTAGRAM_LIMITS.textBytes }));
+      issues.push(...wordingIssues(node.node_key, cfg, { bytes: INSTAGRAM_LIMITS.textBytes }));
       const label = cfg.opt_in_label;
       if (label !== undefined && label !== "" && (typeof label !== "string" || charLength(label.trim()) > INSTAGRAM_LIMITS.quickReplyTitleChars))
         at("opt_in_label", tNodes("igPrivateReply.optInTooLong", { max: INSTAGRAM_LIMITS.quickReplyTitleChars }));

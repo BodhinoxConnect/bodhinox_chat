@@ -237,3 +237,12 @@ describe("ad_click on Instagram (Stage 3)", () => {
     expect(errors([start("hello"), hello, end], { ...ad, channel_scope: "whatsapp" })).toEqual([]);
   });
 });
+
+describe("v2.4-i: extra wordings of the private reply", () => {
+  it("refuses an empty wording and accepts valid ones", () => {
+    const nodes = (alt_texts: unknown) => [start("pr"), privateReply({ alt_texts }), link, end];
+    expect(errors(nodes(["Here you go", "Check your DMs"]))).toEqual([]);
+    expect(errors(nodes(["Here you go", "  "]))).toContainEqual(expect.objectContaining({ node_key: "pr", field: "alt_texts.1" }));
+    expect(errors(nodes(["ह".repeat(334)]))).toContainEqual(expect.objectContaining({ node_key: "pr", field: "alt_texts.0" }));
+  });
+});

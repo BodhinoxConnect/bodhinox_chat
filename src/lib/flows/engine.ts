@@ -44,6 +44,8 @@ import { queueFlowMessageEvent } from "./contact-event-start";
 import { aiReplyHasGoals } from "./ai-reply-node";
 import { divertSendFailure, recordedFailurePath, takeSendFailurePath, windowClosedFailurePath } from "./engine/send-failure";
 import { dateReplyFor, isOwnCalendarSubmission, sendDatePicker } from "./engine/date-step";
+import { nodeWordings, pickWording } from "./wordings";
+import { withIntentVariant } from "@/lib/jobs/intent-variant";
 
 // ============================================================
 // Pure helpers — extracted so engine.test.ts can exercise them
@@ -231,17 +233,21 @@ export async function advanceFromNodeKey(
     if (node.node_type === "send_message") {
       const cfg = node.config as unknown as SendMessageNodeConfig;
       try {
-        const ws = await textValues(run, cfg.text);
-        const { whatsapp_message_id } = await sendOnChannel({ ref: run, key: `flow:${run.id}:${node.node_key}:${run.transition_seq ?? 0}:${run.reprompt_count}`, send: { kind: "text", args: {
+        const key = `flow:${run.id}:${node.node_key}:${run.transition_seq ?? 0}:${run.reprompt_count}`;
+        // v2.4-i: one of the step's wordings (only `text` with DM_VARIATIONS_ENABLED off: no database work).
+        const pick = await pickWording({ accountId: run.account_id, flowId: run.flow_id, nodeKey: node.node_key, intentKey: key, wordings: nodeWordings(cfg) });
+        const ws = await textValues(run, pick.text);
+        const { whatsapp_message_id } = await withIntentVariant(key, pick.index, () => sendOnChannel({ ref: run, key, send: { kind: "text", args: {
           accountId: run.account_id,
           userId: run.user_id,
           conversationId: run.conversation_id!,
           contactId: run.contact_id!,
-          text: interpolateVars(cfg.text, run.vars, ws),
-        } } });
+          text: interpolateVars(pick.text, run.vars, ws),
+        } } }));
         await logEvent(db, run.id, "message_sent", node.node_key, {
           node_type: "send_message",
           whatsapp_message_id,
+          ...(pick.index !== null ? { wording: pick.index } : {}),
         });
       } catch (err) {
         const failure = await divertSendFailure(db, run, node, err);

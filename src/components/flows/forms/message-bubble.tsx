@@ -119,10 +119,10 @@ export function ReplyRow({ title, onTitle, titleLabel, maxLength, next, onNext, 
 }
 
 /** The dashed "+ Add …" that closes a bubble. */
-export function AddRowButton({ label, onClick }: { label: string; onClick: () => void }) {
+export function AddRowButton({ label, onClick, disabled }: { label: string; onClick: () => void; disabled?: boolean }) {
   return (
-    <button type="button" onClick={onClick}
-      className="flex w-full items-center justify-center gap-1.5 border-t border-dashed border-border bg-card/40 py-2 text-[13px] text-muted-foreground transition-colors hover:bg-primary/5 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary">
+    <button type="button" onClick={onClick} disabled={disabled}
+      className="flex w-full items-center justify-center gap-1.5 border-t border-dashed border-border bg-card/40 py-2 text-[13px] text-muted-foreground transition-colors hover:bg-primary/5 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary disabled:pointer-events-none disabled:opacity-50">
       <Plus className="h-3.5 w-3.5" />{label}
     </button>
   );

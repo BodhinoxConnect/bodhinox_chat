@@ -36,6 +36,8 @@ export interface SendFailurePort {
 export interface SendMessageNodeConfig extends SendFailurePort {
   /** Plain text sent to the customer; can interpolate {{vars.X}}. */
   text: string;
+  /** v2.4-i: extra wordings (0-4), rotated per step when DM_VARIATIONS_ENABLED; `text` is wording 1. */
+  alt_texts?: string[];
   /** Auto-advance target after the message lands at Meta. */
   next_node_key: string;
 }
@@ -712,6 +714,8 @@ export interface IgCommentReplyNodeConfig {
 export interface IgPrivateReplyNodeConfig {
   /** ≤ 1000 UTF-8 bytes; may use {{vars.x}}. */
   text: string;
+  /** v2.4-i: extra wordings (0-4), rotated per step when DM_VARIATIONS_ENABLED; `text` is wording 1. */
+  alt_texts?: string[];
   /** Quick-reply title (≤ 20 characters). */
   opt_in_label?: string;
   next_node_key: string;

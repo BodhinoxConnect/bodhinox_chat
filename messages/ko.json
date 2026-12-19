@@ -4106,7 +4106,11 @@
         "paymentMethod": "고객 결제 방식",
         "paymentMethodLink": "결제 링크",
         "paymentMethodPayInChat": "WhatsApp 채팅 내 결제",
-        "paymentMethodHelp": "고객이 WhatsApp 채팅 안에서 INR로 결제합니다. 불가능하면 결제 링크를 대신 보냅니다."
+        "paymentMethodHelp": "고객이 WhatsApp 채팅 안에서 INR로 결제합니다. 불가능하면 결제 링크를 대신 보냅니다.",
+        "wordingsHint": "문구를 최대 4개 더 추가하세요. 보낼 때마다 다음 문구를 차례로 사용하므로 반복되는 DM이 덜 비슷해 보입니다. 첫 번째 텍스트와 같은 변수를 사용할 수 있습니다.",
+        "wordingN": "문구 {n}",
+        "addWording": "문구 추가",
+        "removeWording": "문구 삭제"
       },
       "categories": {
         "messaging": "메시징",
@@ -9551,7 +9555,11 @@
       "eventFlowScheduleNeedsTemplate": "예약 플로우는 24시간 창 밖에서 메시지를 보내므로 템플릿 단계가 필요합니다.",
       "paymentInvalidMethod": "‘고객 결제 방식’은 결제 링크 또는 채팅 내 결제여야 합니다.",
       "paymentPayInChatInrOnly": "채팅 내 결제는 INR만 지원합니다. 이 단계는 대신 결제 링크를 보냅니다.",
-      "consentStepUnavailable": "수신 동의 기록은 WhatsApp 플로우에서만 작동하며 이 워크스페이스에서는 아직 사용할 수 없습니다."
+      "consentStepUnavailable": "수신 동의 기록은 WhatsApp 플로우에서만 작동하며 이 워크스페이스에서는 아직 사용할 수 없습니다.",
+      "wordingsTooMany": "문구는 최대 {max}개까지 가능합니다(본문과 추가 4개).",
+      "wordingEmpty": "문구 {n}이(가) 비어 있습니다.",
+      "wordingTooLong": "문구 {n}이(가) {max}을(를) 넘습니다.",
+      "wordingsOff": "추가 문구는 저장되지만 전송되지 않습니다. DM 문구 기능이 꺼져 있어 첫 번째 텍스트만 전송됩니다."
     },
     "automations": {
       "needsStep": "활성 자동화에는 단계가 하나 이상 필요합니다",

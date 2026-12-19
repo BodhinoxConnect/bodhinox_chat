@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { INSTAGRAM_LIMITS } from "@/lib/instagram/graph-limits";
 import { NextNodeRow } from "../forms/fields";
+import { WordingsField } from "../forms/wordings-field";
 import { insertAtCursor, VariablePicker } from "../forms/variable-picker";
 import type { BuilderNode } from "../shared";
 import { bytesLeft, clipBytes, clipChars } from "./ig-node-config";
@@ -60,6 +61,8 @@ export function IgPrivateReplyForm({ node, allNodes, onUpdateConfig, notice, t }
           onChange={(e) => onUpdateConfig({ text: clipBytes(e.target.value) })} />
         <p className={left < 50 ? "mt-1 text-[10px] text-amber-500" : help}>{tn("bytesLeft", { count: Math.max(left, 0) })}</p>
       </div>
+      <WordingsField value={Array.isArray(cfg.alt_texts) ? (cfg.alt_texts as string[]) : undefined} onChange={(v) => onUpdateConfig({ alt_texts: v })}
+        maxLength={INSTAGRAM_LIMITS.textBytes} bytes variables={{ nodes: allNodes, currentKey: key }} />
       <div>
         <label htmlFor={`private-optin-${key}`} className={label}>{tn("optIn")}</label>
         <Input id={`private-optin-${key}`} value={optIn} placeholder={tn("optInPlaceholder")} className="bg-muted"

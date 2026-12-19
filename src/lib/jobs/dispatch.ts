@@ -4,6 +4,7 @@ import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { NoNumberError } from '@/lib/whatsapp/numbers';
 import { assertLiveEffects } from '@/lib/runtime/dry-run-guard';
 import { currentJobId } from './lease';
+import { intentVariantFor } from './intent-variant';
 export class UncertainDispatchError extends Error { constructor() { super('Provider outcome needs reconciliation before another send'); this.name = 'UncertainDispatchError'; } }
 /**
  * Thrown by a checkpointed stage or a dispatchOnce send that failed before it could have sent or queued
@@ -36,9 +37,11 @@ export async function dispatchOnce<T>(accountId: string, key: string, send: () =
   const idempotencyKey = `${accountId}:${key}`;
   // The claiming job, so the "needs review" list can queue it again after an admin's "send again".
   const jobId = currentJobId() ?? null;
+  // v2.4-i: the DM wording a flow step chose for exactly this key (null for every other send); a reclaim keeps the first.
+  const variant = intentVariantFor(key);
   const claim = await withTenant(context, tx => tx.$queryRaw<{ id: string }[]>`
-    INSERT INTO outbound_intents(account_id,idempotency_key,status,job_id) VALUES(${accountId}::uuid,${idempotencyKey},'dispatching',${jobId}::uuid)
-    ON CONFLICT(idempotency_key) DO UPDATE SET status='dispatching',last_error=NULL,updated_at=NOW(),job_id=EXCLUDED.job_id
+    INSERT INTO outbound_intents(account_id,idempotency_key,status,job_id,variant_index) VALUES(${accountId}::uuid,${idempotencyKey},'dispatching',${jobId}::uuid,${variant}::smallint)
+    ON CONFLICT(idempotency_key) DO UPDATE SET status='dispatching',last_error=NULL,updated_at=NOW(),job_id=EXCLUDED.job_id,variant_index=COALESCE(outbound_intents.variant_index,EXCLUDED.variant_index)
       WHERE outbound_intents.status='failed' AND ${options.retryRejected === true}
     RETURNING id`, getWorkerPrisma());
   if (!claim.length) {
