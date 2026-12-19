@@ -275,7 +275,8 @@ async function addToEmailList({ run, nodeKey }: ActionsContext, index: number): 
   if (!run.contact_id) return skip('contact_missing');
   const contactId = run.contact_id;
   return worker(run.account_id, async (tx) => {
-    if (!(await customerTappedInRun(tx, run))) return skip('consent_needs_button_tap');
+    // A code of its own, not in CONSENT_NOT_RECORDED: nothing was promised to the customer, so the run goes on to its next step.
+    if (!(await customerTappedInRun(tx, run))) return skip('email_consent_needs_button_tap');
     await queueEmailToolPushTx(tx, { accountId: run.account_id, source: 'flow', subjectId: run.id, contactId,
       dedupeKey: `etp:flow:${run.id}:${nodeKey}:${index}:${run.transition_seq ?? 0}` });
     return ok;

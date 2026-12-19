@@ -2,7 +2,6 @@
 // crmFetch: https only, no redirects, no private addresses, a 10 s timeout and a size cap. The host is built from the API key's data
 // centre after a strict check (usN only), never from free text, so a key cannot point a request anywhere else.
 // Nothing here logs, and no error message carries the key, the address, the email or the answer.
-import { createHash } from 'node:crypto';
 import { crmFetch, parseObject, type CrmAnswer } from '@/lib/integrations/crm/http';
 import { CrmError } from '@/lib/integrations/crm/types';
 
@@ -30,13 +29,13 @@ export function mailchimpBase(dc: string): string {
   return `https://${dc}.api.mailchimp.com/3.0`;
 }
 
-/** Mailchimp's member id: md5 of the lowercased email. */
-export const subscriberHash = (email: string): string => createHash('md5').update(email.trim().toLowerCase()).digest('hex');
-
-export type MailchimpFailure = 'refused' | 'key_invalid' | 'list_missing' | 'retry' | 'unexpected';
+export type MailchimpFailure = 'refused' | 'exists' | 'key_invalid' | 'list_missing' | 'retry' | 'unexpected';
 export type MailchimpResult<T> = { ok: true; value: T } | { ok: false; status: MailchimpFailure };
 
-/** A 400 Mailchimp answers for an address it will not take: compliance state (unsubscribed or cleaned), forgotten, or not a real address. */
+/**
+ * A 400 Mailchimp answers for an address it will not take: compliance state (unsubscribed or cleaned), forgotten, or not a real address
+ * ('Invalid Resource'; missing required merge fields would give the same title, which skip_merge_validation on the add rules out).
+ */
 const REFUSED_TITLES = new Set(['member in compliance state', 'forgotten email not subscribed', 'invalid resource']);
 
 /** What an answer means, without its body. */
@@ -46,13 +45,15 @@ export function classifyMailchimpAnswer(answer: CrmAnswer): MailchimpFailure | '
   if (answer.status === 404) return 'list_missing';
   if (answer.status === 429 || answer.status >= 500) return 'retry';
   if (answer.status === 400) {
-    const title = parseObject(answer.body)?.title;
-    return typeof title === 'string' && REFUSED_TITLES.has(title.trim().toLowerCase()) ? 'refused' : 'unexpected';
+    const raw = parseObject(answer.body)?.title;
+    const title = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+    if (title === 'member exists') return 'exists';
+    return REFUSED_TITLES.has(title) ? 'refused' : 'unexpected';
   }
   return 'unexpected';
 }
 
-async function call(auth: MailchimpKey, path: string, init: { method: 'GET' | 'PUT'; body?: unknown }): Promise<MailchimpResult<Record<string, unknown>>> {
+async function call(auth: MailchimpKey, path: string, init: { method: 'GET' | 'POST'; body?: unknown }): Promise<MailchimpResult<Record<string, unknown>>> {
   let answer: CrmAnswer;
   try {
     answer = await crmFetch(ADAPTER, `${mailchimpBase(auth.dc)}${path}`, {
@@ -112,20 +113,23 @@ export async function mailchimpListHasFname(auth: MailchimpKey, listId: string):
 }
 
 /**
- * The body of the one write: a new member is 'pending' (Mailchimp's double opt-in: the person confirms by email first). status_if_new
- * never changes an existing member, so someone who unsubscribed is never subscribed again.
+ * The body of the one write: a new member is 'pending' (Mailchimp's double opt-in: the person confirms by email first), with FNAME when
+ * the audience has it. It only ever creates: an existing member (also an unsubscribed one) is never changed, not even its name.
  */
-export function upsertMemberBody(email: string, name: string | null, listHasFname: boolean): Record<string, unknown> {
-  const body: Record<string, unknown> = { email_address: email, status_if_new: 'pending' };
+export function addMemberBody(email: string, name: string | null, listHasFname: boolean): Record<string, unknown> {
+  const body: Record<string, unknown> = { email_address: email, status: 'pending' };
   if (listHasFname && name) body.merge_fields = { FNAME: name.slice(0, 255) };
   return body;
 }
 
-/** PUT /3.0/lists/{id}/members/{hash}: add or update one member. Idempotent, so a retry never adds a second member or a second email. */
-export async function mailchimpUpsertMember(auth: MailchimpKey, listId: string, member: { email: string; name: string | null; listHasFname: boolean }):
+/**
+ * POST /3.0/lists/{id}/members?skip_merge_validation=true: add one new member. 'Member Exists' counts as done, so a retry after an unclear
+ * answer finds the member it added and never adds a second one or sends a second confirmation email; an existing member is left as it is.
+ */
+export async function mailchimpAddMember(auth: MailchimpKey, listId: string, member: { email: string; name: string | null; listHasFname: boolean }):
   Promise<MailchimpResult<true>> {
   if (!LIST_ID.test(listId)) return { ok: false, status: 'list_missing' };
-  const result = await call(auth, `/lists/${listId}/members/${subscriberHash(member.email)}`,
-    { method: 'PUT', body: upsertMemberBody(member.email, member.name, member.listHasFname) });
-  return result.ok ? { ok: true, value: true } : result;
+  const result = await call(auth, `/lists/${listId}/members?skip_merge_validation=true`,
+    { method: 'POST', body: addMemberBody(member.email, member.name, member.listHasFname) });
+  return result.ok || result.status === 'exists' ? { ok: true, value: true } : result;
 }

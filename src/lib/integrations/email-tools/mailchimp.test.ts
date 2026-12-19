@@ -1,13 +1,12 @@
 // v2.4-g: the Mailchimp client. The strict key and host checks (no SSRF), the member id, the double opt-in body, and what each answer means.
-import { createHash } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ safeFetch: vi.fn() }));
 vi.mock('@/lib/webhooks/safe-fetch', async (original) => ({ ...(await original<typeof import('@/lib/webhooks/safe-fetch')>()), safeFetch: h.safeFetch }));
 
 import {
-  classifyMailchimpAnswer, mailchimpAccount, mailchimpBase, mailchimpHostAllowed, mailchimpListHasFname, mailchimpLists, mailchimpUpsertMember,
-  parseMailchimpKey, subscriberHash, upsertMemberBody,
+  classifyMailchimpAnswer, mailchimpAccount, mailchimpBase, mailchimpHostAllowed, mailchimpListHasFname, mailchimpLists, mailchimpAddMember,
+  parseMailchimpKey, addMemberBody,
 } from './mailchimp';
 
 const HEX = '0123456789abcdef0123456789abcdef';
@@ -45,30 +44,33 @@ describe('hosts', () => {
 });
 
 describe('member', () => {
-  it('is addressed by the md5 of the lowercased email', () => {
-    expect(subscriberHash(' Asha@Example.COM ')).toBe(createHash('md5').update('asha@example.com').digest('hex'));
+  it('is always a new pending (double opt-in) member, with FNAME only when the audience has it', () => {
+    expect(addMemberBody('a@b.co', 'Asha', true)).toEqual({ email_address: 'a@b.co', status: 'pending', merge_fields: { FNAME: 'Asha' } });
+    expect(addMemberBody('a@b.co', 'Asha', false)).toEqual({ email_address: 'a@b.co', status: 'pending' });
+    expect(addMemberBody('a@b.co', null, true)).toEqual({ email_address: 'a@b.co', status: 'pending' });
+    expect(JSON.stringify(addMemberBody('a@b.co', 'Asha', true))).not.toMatch(/"status"\s*:\s*"subscribed"/);
   });
 
-  it('is always a pending (double opt-in) member, with FNAME only when the audience has it', () => {
-    expect(upsertMemberBody('a@b.co', 'Asha', true)).toEqual({ email_address: 'a@b.co', status_if_new: 'pending', merge_fields: { FNAME: 'Asha' } });
-    expect(upsertMemberBody('a@b.co', 'Asha', false)).toEqual({ email_address: 'a@b.co', status_if_new: 'pending' });
-    expect(upsertMemberBody('a@b.co', null, true)).toEqual({ email_address: 'a@b.co', status_if_new: 'pending' });
-    expect(JSON.stringify(upsertMemberBody('a@b.co', 'Asha', true))).not.toMatch(/"status"\s*:\s*"subscribed"/);
-  });
-
-  it('sends one PUT to the data centre host with basic auth and the pending body', async () => {
+  it('sends one create-only POST to the data centre host with basic auth, skip_merge_validation and the pending body', async () => {
     h.safeFetch.mockResolvedValue(reply(200, { id: 'x', status: 'pending' }));
-    expect(await mailchimpUpsertMember(AUTH, 'abc123', { email: 'asha@example.com', name: 'Asha', listHasFname: true })).toEqual({ ok: true, value: true });
+    expect(await mailchimpAddMember(AUTH, 'abc123', { email: 'asha@example.com', name: 'Asha', listHasFname: true })).toEqual({ ok: true, value: true });
     expect(h.safeFetch).toHaveBeenCalledTimes(1);
     const [url, init] = h.safeFetch.mock.calls[0] as [string, { method: string; headers: Record<string, string>; body: string }];
-    expect(url).toBe(`https://us21.api.mailchimp.com/3.0/lists/abc123/members/${subscriberHash('asha@example.com')}`);
-    expect(init.method).toBe('PUT');
+    expect(url).toBe('https://us21.api.mailchimp.com/3.0/lists/abc123/members?skip_merge_validation=true');
+    expect(init.method).toBe('POST');
     expect(init.headers.Authorization).toBe(`Basic ${Buffer.from(`bodhinox:${HEX}-us21`).toString('base64')}`);
-    expect(JSON.parse(init.body)).toEqual({ email_address: 'asha@example.com', status_if_new: 'pending', merge_fields: { FNAME: 'Asha' } });
+    expect(JSON.parse(init.body)).toEqual({ email_address: 'asha@example.com', status: 'pending', merge_fields: { FNAME: 'Asha' } });
+  });
+
+  it("never updates an existing member: 'Member Exists' is done after one call, with no PUT or PATCH", async () => {
+    h.safeFetch.mockResolvedValue(reply(400, { title: 'Member Exists', detail: 'asha@example.com is already a list member.' }));
+    expect(await mailchimpAddMember(AUTH, 'abc123', { email: 'asha@example.com', name: 'Someone Else', listHasFname: true })).toEqual({ ok: true, value: true });
+    expect(h.safeFetch).toHaveBeenCalledTimes(1);
+    expect(h.safeFetch.mock.calls.every(([, init]) => (init as { method: string }).method === 'POST')).toBe(true);
   });
 
   it('never calls with a list id that is not plain', async () => {
-    expect(await mailchimpUpsertMember(AUTH, '../evil', { email: 'a@b.co', name: null, listHasFname: false })).toEqual({ ok: false, status: 'list_missing' });
+    expect(await mailchimpAddMember(AUTH, '../evil', { email: 'a@b.co', name: null, listHasFname: false })).toEqual({ ok: false, status: 'list_missing' });
     expect(h.safeFetch).not.toHaveBeenCalled();
   });
 });
@@ -79,6 +81,8 @@ describe('answers', () => {
     [400, { title: 'Member In Compliance State' }, 'refused'],
     [400, { title: 'Forgotten Email Not Subscribed' }, 'refused'],
     [400, { title: 'Invalid Resource' }, 'refused'],
+    [400, { title: 'Invalid Resource', detail: 'Your merge fields were invalid.', errors: [{ field: 'LNAME', message: 'Please enter a value' }] }, 'refused'],
+    [400, { title: 'Member Exists' }, 'exists'],
     [400, { title: 'Something Else' }, 'unexpected'],
     [400, 'not json', 'unexpected'],
     [401, {}, 'key_invalid'],

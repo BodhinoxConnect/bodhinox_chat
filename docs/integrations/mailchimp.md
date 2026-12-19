@@ -21,13 +21,17 @@ Only keys of the exact form `<32 hex digits>-us<number>` are accepted. Bodhinox 
   and the contact in Bodhinox is not updated by this.
 - **Flows.** The action **Add to Mailchimp list** sends the contact's email. Put it right after a button where the customer agrees to
   emails ("Can we email you?"): it only runs when the customer's newest message is their own tap on a button the bot sent in this
-  run, within 15 minutes. Otherwise it is skipped with "needs a button tap". A contact without an email is skipped.
+  run, within 15 minutes. Otherwise the step is skipped (`email_consent_needs_button_tap`) and the flow goes on to its next step. Any
+  button tap counts, so place the step only on the "Yes" path. A contact without an email is skipped. On Instagram the step is always
+  skipped for now (an Instagram quick reply is not linked to the message it answers).
 
 ## Double opt-in
 
 Every new person is added as **pending**: Mailchimp sends them its own confirmation email, and they join the audience only after they
-confirm. Bodhinox never adds anyone as subscribed. Someone already in the audience is left exactly as they are, so a person who
-unsubscribed is never subscribed again. Sending the same lead twice changes nothing and sends no second email.
+confirm. Bodhinox never adds anyone as subscribed. Bodhinox only adds new people: someone already in the audience is left exactly as
+they are (status and name), so a person who unsubscribed is never subscribed again and nobody can rename an existing subscriber through
+a form. Sending the same lead twice changes nothing and sends no second email. Audiences with other required fields still take the
+lead (only email and first name are sent).
 
 ## What Bodhinox keeps
 
@@ -40,7 +44,8 @@ reason code (never the email, name or answers), for 90 days.
 | `no_email` | No valid email (form answer or the contact's email). |
 | `form_changed` | The form's chosen email or opt-in field no longer exists or changed type. Choose the fields again. |
 | `refused_by_tool` | Mailchimp would not take this address (it unsubscribed or was cleaned, was permanently deleted, or is not a real address). |
-| `key_invalid` | Mailchimp refused the key. Paste a new key. Pushes stop until then. |
+| `key_invalid` | Mailchimp refused the key (or it can no longer be read). Paste a new key. Leads collected until then are listed with this reason and are not sent later. |
+| `not_connected` | No audience was chosen. Leads collected until then are listed with this reason and are not sent later. |
 | `list_missing` | The chosen audience no longer exists. Choose another. |
 | `unreachable` | Mailchimp did not answer after 6 tries. |
 | `unexpected_answer` | Mailchimp answered something Bodhinox does not recognise. Nothing was guessed. |
@@ -49,5 +54,6 @@ reason code (never the email, name or answers), for 90 days.
 
 - Deleting a contact, or a contact opting out here, does **not** remove or unsubscribe them in Mailchimp. Do that in Mailchimp.
 - Disconnecting deletes the key and the push log; people already sent stay in Mailchimp.
+- Only the first 100 audiences of the Mailchimp account can be chosen.
 - No tags, no fields other than email and first name (FNAME, when the audience has it), no audience per form or per flow step, no bulk
   export of existing contacts and no retry button.

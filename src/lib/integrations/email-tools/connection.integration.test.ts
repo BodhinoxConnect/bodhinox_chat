@@ -25,14 +25,14 @@ type Reply = { ok: true; status: number; body: string } | { ok: false; error: st
 const reply = (status: number, body: unknown): Reply => ({ ok: true, status, body: JSON.stringify(body) });
 
 /** The stand-in for Mailchimp: the account follows the key's data centre. */
-const mc = { accountFor: (dc: string) => (dc === 'us21' ? 'acct21' : 'acct7'), onRoot: null as null | (() => Reply), puts: 0 };
+const mc = { accountFor: (dc: string) => (dc === 'us21' ? 'acct21' : 'acct7'), onRoot: null as null | (() => Reply), adds: 0 };
 async function answer(url: string, init: { method?: string }): Promise<Reply> {
   const u = new URL(url);
   const dc = u.hostname.split('.')[0];
   if (u.pathname === '/3.0/') return mc.onRoot ? mc.onRoot() : reply(200, { account_id: mc.accountFor(dc), account_name: `Shop ${dc}` });
   if (u.pathname === '/3.0/lists') return reply(200, { lists: [{ id: 'list1', name: 'Leads' }, { id: 'list2', name: 'News' }] });
   if (u.pathname.endsWith('/merge-fields')) return reply(200, { merge_fields: [{ tag: 'FNAME' }, { tag: 'LNAME' }] });
-  if (init.method === 'PUT') { mc.puts += 1; return reply(200, { status: 'pending' }); }
+  if (init.method === 'POST') { mc.adds += 1; return reply(200, { status: 'pending' }); }
   return reply(404, {});
 }
 
@@ -51,7 +51,7 @@ describe.skipIf(!fixtureDatabaseUrls())('Mailchimp connection (v2.4-g, real data
   beforeEach(async () => {
     vi.stubEnv('EMAIL_TOOLS_ENABLED', 'true');
     process.env.ENCRYPTION_KEY ??= 'ab'.repeat(32);
-    mc.onRoot = null; mc.puts = 0;
+    mc.onRoot = null; mc.adds = 0;
     h.safeFetch.mockReset();
     h.safeFetch.mockImplementation(answer);
     await q('DELETE FROM email_tool_connections WHERE account_id=ANY($1::uuid[])', [[pair.a.accountId, pair.b.accountId]]);

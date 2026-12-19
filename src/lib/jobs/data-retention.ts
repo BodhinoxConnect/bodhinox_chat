@@ -82,7 +82,7 @@ export const DATA_RETENTION = {
   /** v2.4-e2: link page click day counts. */
   linkPageClickDays: 400,
   instagramInsightsDays: 400,
-  /** v2.4-g: the Mailchimp push log (ids and codes only), except rows still working. */
+  /** v2.4-g: the Mailchimp push log (ids and codes only), also a row a dead job left working (no job lasts 90 days). */
   emailToolPushDays: 90,
   batchSize: 5000,
   maxBatches: 20,
@@ -294,7 +294,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
       SELECT id FROM instagram_insights_daily WHERE account_id=${accountId}::uuid
         AND day < current_date - ${DATA_RETENTION.instagramInsightsDays}::int LIMIT ${batchSize})`, db)));
     emailToolPushes += await step('email_tool_pushes', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM email_tool_pushes WHERE id IN (
-      SELECT id FROM email_tool_pushes WHERE account_id=${accountId}::uuid AND status <> 'working'
+      SELECT id FROM email_tool_pushes WHERE account_id=${accountId}::uuid
         AND created_at < now() - make_interval(days => ${DATA_RETENTION.emailToolPushDays}::int) LIMIT ${batchSize})`, db)));
   }
   const supportReceipts = await step('support_receipts', failed, () => inBatches(() => db.$executeRaw`DELETE FROM support_link_receipts

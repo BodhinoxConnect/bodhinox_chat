@@ -186,10 +186,10 @@ describe("actions step", () => {
     expect(wa).toContain("add_tag");
   });
 
-  it("offers Add to Mailchimp list only with the v2.4-g build switch, with no settings", () => {
+  it("offers Add to Mailchimp list only with the v2.4-g build switch, with no settings, and not in Instagram-only flows", () => {
     expect(actionPickerGroups(false).flatMap((g) => g.types)).not.toContain("add_to_email_list");
     expect(actionPickerGroups(false, false, true).find((g) => g.group === "contact")?.types).toContain("add_to_email_list");
-    expect(actionPickerGroups(true, false, true).flatMap((g) => g.types)).toContain("add_to_email_list");
+    expect(actionPickerGroups(true, false, true).flatMap((g) => g.types)).not.toContain("add_to_email_list");
     expect(defaultAction("add_to_email_list")).toEqual({ type: "add_to_email_list" });
   });
 

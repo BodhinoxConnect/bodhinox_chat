@@ -25,11 +25,11 @@ const DEF = { version: 1, screens: [{ id: 'ONE', title: 'One', button_label: 'Se
 ] }] };
 
 const q = async <T = Record<string, unknown>>(sql: string, values: unknown[] = []) => (await fixtureOwnerPool().query(sql, values)).rows as T[];
-const puts = () => h.safeFetch.mock.calls.filter(([, init]) => (init as { method: string }).method === 'PUT') as [string, { body: string }][];
+const posts = () => h.safeFetch.mock.calls.filter(([, init]) => (init as { method: string }).method === 'POST') as [string, { body: string }][];
 
 describe.skipIf(!fixtureDatabaseUrls())('email_tools.push (v2.4-g, real database)', { timeout: 120_000 }, () => {
   let pair: TenantPair;
-  let onPut: () => Reply = () => reply(200, { status: 'pending' });
+  let onAdd: () => Reply = () => reply(200, { status: 'pending' });
 
   const connection = async (t: TenantFixture, over: { list?: string | null; fname?: boolean } = {}) => (await q<{ id: string }>(
     `INSERT INTO email_tool_connections(account_id,provider,credentials_enc,dc,external_account_id,external_label,list_id,list_name,list_has_fname)
@@ -62,9 +62,9 @@ describe.skipIf(!fixtureDatabaseUrls())('email_tools.push (v2.4-g, real database
   beforeEach(async () => {
     vi.stubEnv('EMAIL_TOOLS_ENABLED', 'true');
     process.env.ENCRYPTION_KEY ??= 'ab'.repeat(32);
-    onPut = () => reply(200, { status: 'pending' });
+    onAdd = () => reply(200, { status: 'pending' });
     h.safeFetch.mockReset();
-    h.safeFetch.mockImplementation(async () => onPut());
+    h.safeFetch.mockImplementation(async () => onAdd());
     const accounts = [pair.a.accountId, pair.b.accountId];
     await q('DELETE FROM email_tool_connections WHERE account_id=ANY($1::uuid[])', [accounts]);
     await q('DELETE FROM web_forms WHERE account_id=ANY($1::uuid[])', [accounts]);
@@ -76,18 +76,18 @@ describe.skipIf(!fixtureDatabaseUrls())('email_tools.push (v2.4-g, real database
     await disconnectDatabases();
   }, 60_000);
 
-  it('(a) a web form lead with consent makes one pending PUT, and a second job for it sends nothing', async () => {
+  it('(a) a web form lead with consent makes one pending create-only POST, and a second job for it sends nothing', async () => {
     await connection(pair.a);
     const { draftId } = await finishedDraft(pair.a, { name: 'Asha', email: 'Asha@Example.com', agree: true });
     expect(await handleEmailToolPush(pair.a.accountId, { source: 'web_form', subjectId: draftId }, TURN)).toBe('done');
-    expect(puts()).toHaveLength(1);
-    const [url, init] = puts()[0];
-    expect(url).toBe(`https://us21.api.mailchimp.com/3.0/lists/list1/members/${createHash('md5').update('asha@example.com').digest('hex')}`);
-    expect(JSON.parse(init.body)).toEqual({ email_address: 'asha@example.com', status_if_new: 'pending', merge_fields: { FNAME: 'Asha' } });
+    expect(posts()).toHaveLength(1);
+    const [url, init] = posts()[0];
+    expect(url).toBe('https://us21.api.mailchimp.com/3.0/lists/list1/members?skip_merge_validation=true');
+    expect(JSON.parse(init.body)).toEqual({ email_address: 'asha@example.com', status: 'pending', merge_fields: { FNAME: 'Asha' } });
     expect(await pushes(pair.a)).toEqual([{ status: 'done', code: null, source: 'web_form' }]);
     expect((await conn(pair.a)).last_pushed_at).not.toBeNull();
     expect(await handleEmailToolPush(pair.a.accountId, { source: 'web_form', subjectId: draftId }, TURN)).toBeNull();
-    expect(puts()).toHaveLength(1);
+    expect(posts()).toHaveLength(1);
     expect(await pushes(pair.a)).toHaveLength(1);
   });
 
@@ -97,38 +97,39 @@ describe.skipIf(!fixtureDatabaseUrls())('email_tools.push (v2.4-g, real database
       const { draftId } = await finishedDraft(pair.a, answers);
       expect(await handleEmailToolPush(pair.a.accountId, { source: 'web_form', subjectId: draftId }, TURN)).toBe('skipped');
     }
-    expect(puts()).toHaveLength(0);
+    expect(posts()).toHaveLength(0);
     expect((await pushes(pair.a)).map((p) => p.code)).toEqual(['no_consent', 'no_consent']);
   });
 
-  it('(c) an unreachable Mailchimp is retried with the same PUT, one row, and the last attempt fails unreachable', async () => {
+  it('(c) an unreachable Mailchimp is retried with the same POST, one row, and the last attempt fails unreachable', async () => {
     await connection(pair.a);
     const { draftId } = await finishedDraft(pair.a, { name: 'A', email: 'a@example.com', agree: true });
-    onPut = () => reply(503, {});
+    onAdd = () => reply(503, {});
     await expect(handleEmailToolPush(pair.a.accountId, { source: 'web_form', subjectId: draftId }, { attempts: 1, maxAttempts: 6 })).rejects.toThrow();
     await expect(handleEmailToolPush(pair.a.accountId, { source: 'web_form', subjectId: draftId }, { attempts: 2, maxAttempts: 6 })).rejects.toThrow();
     expect(await handleEmailToolPush(pair.a.accountId, { source: 'web_form', subjectId: draftId }, { attempts: 6, maxAttempts: 6 })).toBe('failed');
-    expect(puts()).toHaveLength(3);
-    expect(new Set(puts().map(([url, init]) => url + init.body)).size).toBe(1);
+    expect(posts()).toHaveLength(3);
+    expect(new Set(posts().map(([url, init]) => url + init.body)).size).toBe(1);
     expect(await pushes(pair.a)).toEqual([{ status: 'failed', code: 'unreachable', source: 'web_form' }]);
     h.safeFetch.mockClear();
-    onPut = () => ({ ok: false, error: 'timeout' });
+    onAdd = () => ({ ok: false, error: 'timeout' });
     const second = await finishedDraft(pair.a, { name: 'A', email: 'b@example.com', agree: true });
     await expect(handleEmailToolPush(pair.a.accountId, { source: 'web_form', subjectId: second.draftId }, TURN)).rejects.toThrow();
-    onPut = () => reply(200, {});
+    onAdd = () => reply(200, {});
     expect(await handleEmailToolPush(pair.a.accountId, { source: 'web_form', subjectId: second.draftId }, { attempts: 2, maxAttempts: 6 })).toBe('done');
   });
 
   it('(d) a refused key marks the connection key_invalid and fails the push; later pushes send nothing', async () => {
     await connection(pair.a);
     const { draftId } = await finishedDraft(pair.a, { name: 'A', email: 'a@example.com', agree: true });
-    onPut = () => reply(401, { title: 'API Key Invalid' });
+    onAdd = () => reply(401, { title: 'API Key Invalid' });
     expect(await handleEmailToolPush(pair.a.accountId, { source: 'web_form', subjectId: draftId }, TURN)).toBe('failed');
     expect(await conn(pair.a)).toMatchObject({ status: 'key_invalid', last_error_code: 'key_invalid' });
     expect(await pushes(pair.a)).toEqual([{ status: 'failed', code: 'key_invalid', source: 'web_form' }]);
     const next = await finishedDraft(pair.a, { name: 'A', email: 'c@example.com', agree: true });
-    expect(await handleEmailToolPush(pair.a.accountId, { source: 'web_form', subjectId: next.draftId }, TURN)).toBeNull();
-    expect(puts()).toHaveLength(1);
+    expect(await handleEmailToolPush(pair.a.accountId, { source: 'web_form', subjectId: next.draftId }, TURN)).toBe('skipped');
+    expect(posts()).toHaveLength(1);
+    expect((await pushes(pair.a)).map((p) => [p.status, p.code])).toEqual([['failed', 'key_invalid'], ['skipped', 'key_invalid']]);
   });
 
   it('(e) a form whose consent field is no longer an opt-in skips form_changed; a refused address skips refused_by_tool', async () => {
@@ -136,8 +137,8 @@ describe.skipIf(!fixtureDatabaseUrls())('email_tools.push (v2.4-g, real database
     const changed = { ...DEF, screens: [{ ...DEF.screens[0], fields: DEF.screens[0].fields.map((f) => (f.id === 'agree' ? { ...f, type: 'short_text' } : f)) }] };
     const { draftId } = await finishedDraft(pair.a, { name: 'A', email: 'a@example.com', agree: true }, changed);
     expect(await handleEmailToolPush(pair.a.accountId, { source: 'web_form', subjectId: draftId }, TURN)).toBe('skipped');
-    expect(puts()).toHaveLength(0);
-    onPut = () => reply(400, { title: 'Member In Compliance State' });
+    expect(posts()).toHaveLength(0);
+    onAdd = () => reply(400, { title: 'Member In Compliance State' });
     const refused = await finishedDraft(pair.a, { name: 'A', email: 'gone@example.com', agree: true });
     expect(await handleEmailToolPush(pair.a.accountId, { source: 'web_form', subjectId: refused.draftId }, TURN)).toBe('skipped');
     expect((await pushes(pair.a)).map((p) => p.code)).toEqual(['form_changed', 'refused_by_tool']);
@@ -147,10 +148,10 @@ describe.skipIf(!fixtureDatabaseUrls())('email_tools.push (v2.4-g, real database
     await connection(pair.a, { fname: false });
     const none = await flowRun(pair.a, null);
     expect(await handleEmailToolPush(pair.a.accountId, { source: 'flow', subjectId: none.runId, contactId: none.contactId }, TURN)).toBe('skipped');
-    expect(puts()).toHaveLength(0);
+    expect(posts()).toHaveLength(0);
     const some = await flowRun(pair.a, 'Lead@Example.com');
     expect(await handleEmailToolPush(pair.a.accountId, { source: 'flow', subjectId: some.runId, contactId: some.contactId }, TURN)).toBe('done');
-    expect(JSON.parse(puts()[0][1].body)).toEqual({ email_address: 'lead@example.com', status_if_new: 'pending' });
+    expect(JSON.parse(posts()[0][1].body)).toEqual({ email_address: 'lead@example.com', status: 'pending' });
     expect((await pushes(pair.a)).map((p) => [p.source, p.code])).toEqual([['flow', 'no_email'], ['flow', null]]);
   });
 
@@ -163,15 +164,35 @@ describe.skipIf(!fixtureDatabaseUrls())('email_tools.push (v2.4-g, real database
     expect(await pushes(pair.a)).toEqual([]);
   });
 
-  it('(h) no connection, no audience or a malformed payload: nothing is sent and no row is written', async () => {
+  it('(h) no connection or a malformed payload: nothing is sent and no row is written; no audience records the lead as skipped not_connected', async () => {
     const { draftId } = await finishedDraft(pair.a, { name: 'A', email: 'a@example.com', agree: true });
-    expect(await handleEmailToolPush(pair.a.accountId, { source: 'web_form', subjectId: draftId }, TURN)).toBeNull();
-    await connection(pair.a, { list: null });
     expect(await handleEmailToolPush(pair.a.accountId, { source: 'web_form', subjectId: draftId }, TURN)).toBeNull();
     for (const bad of [null, {}, { source: 'web_form', subjectId: 'x' }, { source: 'sms', subjectId: draftId }])
       expect(await handleEmailToolPush(pair.a.accountId, bad, TURN)).toBeNull();
-    expect(h.safeFetch).not.toHaveBeenCalled();
     expect(await pushes(pair.a)).toEqual([]);
+    await connection(pair.a, { list: null });
+    expect(await handleEmailToolPush(pair.a.accountId, { source: 'web_form', subjectId: draftId }, TURN)).toBe('skipped');
+    expect(h.safeFetch).not.toHaveBeenCalled();
+    expect(await pushes(pair.a)).toEqual([{ status: 'skipped', code: 'not_connected', source: 'web_form' }]);
+  });
+
+  it('(i) a key that cannot be decrypted settles the push as failed key_invalid, never left working', async () => {
+    const id = await connection(pair.a);
+    await q("UPDATE email_tool_connections SET credentials_enc='not-encrypted' WHERE id=$1", [id]);
+    const { draftId } = await finishedDraft(pair.a, { name: 'A', email: 'a@example.com', agree: true });
+    expect(await handleEmailToolPush(pair.a.accountId, { source: 'web_form', subjectId: draftId }, TURN)).toBe('failed');
+    expect(h.safeFetch).not.toHaveBeenCalled();
+    expect(await pushes(pair.a)).toEqual([{ status: 'failed', code: 'key_invalid', source: 'web_form' }]);
+  });
+
+  it("(j) a member Mailchimp already has is done after one POST and is never updated", async () => {
+    await connection(pair.a);
+    onAdd = () => reply(400, { title: 'Member Exists' });
+    const { draftId } = await finishedDraft(pair.a, { name: 'Someone Else', email: 'known@example.com', agree: true });
+    expect(await handleEmailToolPush(pair.a.accountId, { source: 'web_form', subjectId: draftId }, TURN)).toBe('done');
+    expect(h.safeFetch).toHaveBeenCalledTimes(1);
+    expect(h.safeFetch.mock.calls.every(([, init]) => (init as { method: string }).method === 'POST')).toBe(true);
+    expect(await pushes(pair.a)).toEqual([{ status: 'done', code: null, source: 'web_form' }]);
   });
 
   it("a job of A that names B's draft or run finds nothing and sends nothing", async () => {

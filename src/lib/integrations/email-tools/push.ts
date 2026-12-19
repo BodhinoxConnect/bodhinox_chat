@@ -1,8 +1,9 @@
 // v2.4-g, job email_tools.push: one lead to the workspace's Mailchimp audience.
 //
 // A push row (unique per connection and lead) is claimed before the call, so a second job for the same lead finds it settled and sends
-// nothing. The one call is Mailchimp's idempotent "add or update member" with status_if_new 'pending' (double opt-in), so a retry after
-// an unclear answer cannot add a second member or send a second confirmation email: that is why no outbound intent is needed here.
+// nothing. The one call is Mailchimp's create-only "add member" with status 'pending' (double opt-in), and 'Member Exists' counts as
+// done, so a retry after an unclear answer cannot add a second member, send a second confirmation email or change an existing member:
+// that is why no outbound intent is needed here. A connection whose key was refused or that has no audience records the lead as skipped.
 // Consent is checked again when the job runs: a web form's consent answer must be true and its fields still the right types.
 // Logs carry codes and ids only: never the email, the name, the key, the address or the answer.
 import { decrypt } from '@/lib/whatsapp/encryption';
@@ -12,7 +13,7 @@ import { normaliseFormDefinition } from '@/lib/whatsapp/forms/definition';
 import type { FormAnswers } from '@/lib/whatsapp/forms/responses';
 import { emailToolsEnabled, type EmailToolPushCode } from './config';
 import { emailToolWorkerTx, markKeyInvalid } from './connection';
-import { mailchimpUpsertMember, parseMailchimpKey } from './mailchimp';
+import { mailchimpAddMember, parseMailchimpKey } from './mailchimp';
 import type { EmailToolPushPayload } from './queue';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -65,7 +66,7 @@ async function readLead(tx: TenantTransaction, accountId: string, payload: Email
   return { email: row.email.trim().toLowerCase(), name: row.name?.trim() ? row.name.trim().slice(0, 255) : null };
 }
 
-interface ConnectionRow { id: string; credentials_enc: string; dc: string; list_id: string; list_has_fname: boolean }
+interface ConnectionRow { id: string; status: string; credentials_enc: string; dc: string; list_id: string | null; list_has_fname: boolean }
 
 const settle = (accountId: string, pushId: string, status: 'done' | 'skipped' | 'failed', code: EmailToolPushCode | null) =>
   emailToolWorkerTx(accountId, (tx) => tx.$executeRaw`UPDATE email_tool_pushes SET status=${status}, code=${code}, settled_at=now()
@@ -76,8 +77,8 @@ export async function handleEmailToolPush(accountId: string, rawPayload: unknown
   if (!payload || !emailToolsEnabled()) return null;
   const claimed = await emailToolWorkerTx(accountId, async (tx) => {
     const [connection] = await tx.$queryRaw<ConnectionRow[]>`
-      SELECT id::text AS id, credentials_enc, dc, list_id, list_has_fname FROM email_tool_connections
-      WHERE account_id=${accountId}::uuid AND provider='mailchimp' AND status='active' AND list_id IS NOT NULL`;
+      SELECT id::text AS id, status, credentials_enc, dc, list_id, list_has_fname FROM email_tool_connections
+      WHERE account_id=${accountId}::uuid AND provider='mailchimp'`;
     if (!connection) return null;
     const lead = await readLead(tx, accountId, payload);
     if (!lead) return null;
@@ -95,12 +96,22 @@ export async function handleEmailToolPush(accountId: string, rawPayload: unknown
     await settle(accountId, pushId, 'skipped', lead.skip);
     return 'skipped';
   }
-  const auth = parseMailchimpKey(decrypt(connection.credentials_enc));
+  // A connection whose key was refused or that has no audience keeps the lead's trace, so the admin sees what was not sent.
+  if (connection.status !== 'active' || !connection.list_id) {
+    await settle(accountId, pushId, 'skipped', connection.status !== 'active' ? 'key_invalid' : 'not_connected');
+    return 'skipped';
+  }
+  let auth: ReturnType<typeof parseMailchimpKey> = null;
+  try {
+    auth = parseMailchimpKey(decrypt(connection.credentials_enc));
+  } catch {
+    // A rotated or wrong encryption key: the row is settled, never left working.
+  }
   if (!auth || auth.dc !== connection.dc) {
     await settle(accountId, pushId, 'failed', 'key_invalid');
     return 'failed';
   }
-  const result = await mailchimpUpsertMember(auth, connection.list_id, { email: lead.email, name: lead.name, listHasFname: connection.list_has_fname });
+  const result = await mailchimpAddMember(auth, connection.list_id, { email: lead.email, name: lead.name, listHasFname: connection.list_has_fname });
   if (result.ok) {
     await emailToolWorkerTx(accountId, async (tx) => {
       await tx.$executeRaw`UPDATE email_tool_pushes SET status='done', code=NULL, settled_at=now()
@@ -128,7 +139,7 @@ export async function handleEmailToolPush(accountId: string, rawPayload: unknown
         await settle(accountId, pushId, 'failed', 'unreachable');
         return 'failed';
       }
-      // The queue tries again later; the same PUT is harmless.
+      // The queue tries again later; the same add answers 'Member Exists' if the first one got through.
       throw new Error('email_tools.push: unreachable');
     default:
       await settle(accountId, pushId, 'failed', 'unexpected_answer');

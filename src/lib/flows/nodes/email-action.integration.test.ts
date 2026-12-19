@@ -1,12 +1,15 @@
 // v2.4-g on PostgreSQL: the "Add to Mailchimp list" flow action. It queues one push (ids only) only after the customer's own fresh tap on
 // a message the bot sent in this run; a replayed step queues no second job; a typed message, a campaign tap or an old tap skip
-// consent_needs_button_tap; switched off it skips email_tools_off and the run carries on.
+// email_consent_needs_button_tap and the run still goes on to its next step (it is not the consent step's cancelling skip); switched
+// off it skips email_tools_off and the run carries on.
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { databaseAdmin } from '@/lib/flows/admin-client';
 import type { FlowAction, FlowRunRow } from '@/lib/flows/types';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantFixture } from '@/test/tenancy/fixtures';
+import { startFlowById } from '@/lib/flows/engine';
+import { withJobScope } from '@/lib/jobs/scope';
 import { runActions } from './actions';
 
 const q = async <T = Record<string, unknown>>(sql: string, values: unknown[] = []) => (await fixtureOwnerPool().query(sql, values)).rows as T[];
@@ -60,7 +63,7 @@ describe.skipIf(!fixtureDatabaseUrls())('Add to Mailchimp list flow action (v2.4
     expect(JSON.stringify(queued)).not.toContain('lead@example.com');
   });
 
-  it('a typed message, a tap on a message from before the run, or a tap older than 15 minutes skip consent_needs_button_tap', async () => {
+  it('a typed message, a tap on a message from before the run, or a tap older than 15 minutes skip email_consent_needs_button_tap', async () => {
     vi.stubEnv('EMAIL_TOOLS_ENABLED', 'true');
     const typed = await chat();
     await tap(typed.conversationId, '2 minutes');
@@ -73,9 +76,33 @@ describe.skipIf(!fixtureDatabaseUrls())('Add to Mailchimp list flow action (v2.4
     await tap(old.conversationId, '16 minutes');
     for (const c of [typed, before, campaign, old]) {
       const run = await newRun(c);
-      expect(await step(run)).toEqual(['consent_needs_button_tap']);
+      expect(await step(run)).toEqual(['email_consent_needs_button_tap']);
       expect(await jobs(run.id)).toEqual([]);
     }
+  });
+
+  it('through the engine, without a fresh tap the run skips the step, goes on to the next one and completes; nothing is queued', async () => {
+    vi.stubEnv('EMAIL_TOOLS_ENABLED', 'true');
+    const c = await chat();
+    await message(c.conversationId, 'customer', '1 minute');
+    const [{ id: flowId }] = await q<{ id: string }>(`INSERT INTO flows(account_id,user_id,name,status,trigger_type,entry_node_id)
+      VALUES($1,$2,'Leads','active','manual','start') RETURNING id`, [a.accountId, a.users.owner.userId]);
+    const nodes: [string, string, Record<string, unknown>][] = [
+      ['start', 'start', { next_node_key: 'email' }],
+      ['email', 'actions', { actions: [{ type: 'add_to_email_list' }], next_node_key: 'after' }],
+      ['after', 'actions', { actions: [{ type: 'set_field', target: 'contact_field', key: 'name', value: 'Reached' }], next_node_key: 'done' }],
+      ['done', 'end', {}]];
+    for (const [key, type, config] of nodes) {
+      await q('INSERT INTO flow_nodes(account_id,flow_id,node_key,node_type,config) VALUES($1,$2,$3,$4,$5)', [a.accountId, flowId, key, type, config]);
+    }
+    await withJobScope({ accountId: a.accountId, role: 'owner' }, () => startFlowById({ accountId: a.accountId, userId: a.users.owner.userId,
+      contactId: c.contactId, conversationId: c.conversationId, flowId, message: { kind: 'text', text: '', meta_message_id: `manual.${randomUUID()}` } }));
+    const [run] = await q<{ id: string; status: string; end_reason: string | null }>(
+      'SELECT id, status, end_reason FROM flow_runs WHERE account_id=$1 AND flow_id=$2', [a.accountId, flowId]);
+    expect(run.status).toBe('completed');
+    expect(run.end_reason).not.toBe('consent_not_recorded');
+    expect((await q<{ name: string }>('SELECT name FROM contacts WHERE id=$1', [c.contactId]))[0].name).toBe('Reached');
+    expect(await jobs(run.id)).toEqual([]);
   });
 
   it('switched off it skips email_tools_off, queues nothing and the run carries on', async () => {

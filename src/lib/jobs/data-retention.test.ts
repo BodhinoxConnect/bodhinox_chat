@@ -233,13 +233,16 @@ describe('[SEC-01] data retention sweep', () => {
     for (const { sql } of steps) expect(sql).toMatch(/DELETE FROM instagram_insights_daily[\s\S]*day < current_date - \?::int/);
   });
 
-  it('removes settled Mailchimp pushes after 90 days, per workspace, never a working one (v2.4-g)', async () => {
+  it('removes Mailchimp pushes after 90 days, per workspace, also one a dead job left working (v2.4-g)', async () => {
     h.accounts = [{ account_id: A }, { account_id: B }];
     h.results.set('emailToolPushes', [3, 1]);
     expect((await runDataRetentionSweep()).emailToolPushes).toBe(4);
     const steps = h.statements.filter((s) => kind(s.sql) === 'emailToolPushes');
     expect(steps.map((s) => s.values)).toEqual([[A, 90, DATA_RETENTION.batchSize], [B, 90, DATA_RETENTION.batchSize]]);
-    for (const { sql } of steps) expect(sql).toMatch(/DELETE FROM email_tool_pushes[\s\S]*status <> 'working'[\s\S]*created_at < now\(\)/);
+    for (const { sql } of steps) {
+      expect(sql).toMatch(/DELETE FROM email_tool_pushes[\s\S]*created_at < now\(\)/);
+      expect(sql).not.toContain('working');
+    }
   });
 
   it('removes clicks on tracked chat links after 90 days, per workspace, with the switch off (v1.3-j)', async () => {
