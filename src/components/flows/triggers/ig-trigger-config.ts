@@ -43,6 +43,7 @@ export function defaultTriggerConfig(type: FlowTriggerType): Config {
     case "default_reply":
     case "ig_story_mention":
     case "ig_share_to_story":
+    case "ig_shared_post":
       return { frequency: "every_time" satisfies TriggerFrequency };
     case "ig_comment":
       return {
@@ -200,21 +201,23 @@ export function setPostScope(config: Config, scope: IgPostScope, now: Date = new
 }
 
 /**
- * v2.4-c: turns "only comments on any of my ads" on or off. On, the trigger is stored as any post with `any_ad`, and
- * the chosen posts, next-post time or caption code are dropped. Off removes `any_ad`; an ad-only trigger (stored as any post) moves to
- * "specific posts" with none chosen, so saving asks for posts instead of silently answering every post.
+ * v2.4-c: turns "only comments on any of my ads" on or off. On, the trigger is stored as post_scope 'ad' with `any_ad`
+ * (code from before v2.4-c matches no post for that scope), and the chosen posts, next-post time or caption code are
+ * dropped. Off removes `any_ad`; an ad-only trigger moves to "specific posts" with none chosen, so saving asks for posts
+ * instead of silently answering every post.
  */
 export function setAnyAd(config: Config, on: boolean): Config {
   const { any_ad: _anyAd, ...withoutAd } = config;
   void _anyAd;
-  if (!on) return config.any_ad === true && withoutAd.post_scope === "any" ? { ...withoutAd, post_scope: "specific", media_ids: [] } : withoutAd;
+  if (!on) return withoutAd.post_scope === "ad" || (config.any_ad === true && withoutAd.post_scope === "any")
+    ? { ...withoutAd, post_scope: "specific", media_ids: [] } : withoutAd;
   const { media_ids: _ids, next_after: _after, resolved_media_id: _resolved, caption_code: _code, code_after: _codeAfter, ...rest } = withoutAd;
   void _ids;
   void _after;
   void _resolved;
   void _code;
   void _codeAfter;
-  return { ...rest, post_scope: "any" satisfies IgPostScope, any_ad: true };
+  return { ...rest, post_scope: "ad" satisfies IgPostScope, any_ad: true };
 }
 
 /**
@@ -256,3 +259,18 @@ export function addRefKeys(existing: readonly string[], text: string): string[] 
   return out;
 }
 
+
+/**
+ * The triggers the picker offers: Share-to-Story and v2.4-b's shared post
+ * only while their switch is on, unless the flow already uses them (so an
+ * existing flow keeps showing its trigger). Shared by the builder and the canvas.
+ */
+export function offeredTriggerTypes<T extends string>(
+  all: readonly T[],
+  flags: { shareToStoryOn: boolean; sharedPostOn: boolean },
+  used: (trigger: T) => boolean,
+): T[] {
+  return all.filter((trigger) => used(trigger)
+    || ((trigger !== "ig_share_to_story" || flags.shareToStoryOn)
+      && (trigger !== "ig_shared_post" || flags.sharedPostOn)));
+}

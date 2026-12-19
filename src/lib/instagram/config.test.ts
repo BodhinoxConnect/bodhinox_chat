@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  igAdCommentsEnabled, igCaptionCodeEnabled, igCommentCatchupEnabled, instagramAvailable, instagramBackupPublicReplyEnabled, instagramCommentAutoHideEnabled, instagramCommentModerationEnabled, instagramConfig, instagramEnabled, instagramIgnoreThreadRepliesEnabled, instagramInsightsEnabled, instagramLoginConfig, instagramOwnerLimitsEnabled, instagramScheduledAutomationsEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig,
+  igAdCommentsEnabled, igCaptionCodeEnabled, igCommentCatchupEnabled, instagramAvailable, instagramBackupPublicReplyEnabled, instagramCommentAutoHideEnabled, instagramCommentModerationEnabled, instagramConfig, instagramEnabled, instagramIgnoreThreadRepliesEnabled, instagramInsightsEnabled, instagramLoginConfig, instagramOwnerLimitsEnabled, instagramScheduledAutomationsEnabled, instagramSharedPostTriggerEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig,
 } from './config';
 
 const FULL = {
@@ -227,6 +227,15 @@ describe('ignoring replies under comments (igp-a)', () => {
     expect(igCaptionCodeEnabled(on)).toBe(true);
     expect(instagramStatus({ ...FULL, ...on })).toMatchObject({ enabled: true, captionCodeEnabled: true });
     expect(instagramStatus(FULL)).not.toHaveProperty('captionCodeEnabled');
+  });
+  it('the shared-post trigger needs IG_SHARE_TRIGGER_ENABLED and INSTAGRAM_ENABLED (v2.4-b)', () => {
+    const on = { INSTAGRAM_ENABLED: 'true', IG_SHARE_TRIGGER_ENABLED: 'true' };
+    for (const env of [{}, { INSTAGRAM_ENABLED: 'true' }, { IG_SHARE_TRIGGER_ENABLED: 'true' }, { ...on, IG_SHARE_TRIGGER_ENABLED: '1' }])
+      expect(instagramSharedPostTriggerEnabled(env)).toBe(false);
+    expect(instagramSharedPostTriggerEnabled(on)).toBe(true);
+    expect(instagramSharedPostTriggerEnabled({ ...on, IG_SHARE_TRIGGER_ENABLED: ' true ' })).toBe(true);
+    expect(instagramStatus({ ...FULL, ...on })).toMatchObject({ enabled: true, sharedPostTriggerEnabled: true });
+    expect(instagramStatus(FULL)).not.toHaveProperty('sharedPostTriggerEnabled');
   });
 });
 

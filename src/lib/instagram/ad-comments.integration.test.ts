@@ -138,7 +138,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram ad comments (v2.4
     vi.stubEnv('IG_AD_COMMENTS_ENABLED', 'true');
     const fetchMock = graphStub();
     vi.stubGlobal('fetch', fetchMock);
-    const adFlow = await addFlow(accountA, ownerA, { post_scope: 'any', any_ad: true });
+    const adFlow = await addFlow(accountA, ownerA, { post_scope: 'ad', any_ad: true });
     const commentId = next('18'), media = next('17');
     const body = adComment(igUserA, commentId, media, next('7'));
     await deliver(body);
@@ -169,7 +169,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram ad comments (v2.4
     vi.stubEnv('IG_AD_COMMENTS_ENABLED', 'true');
     vi.stubGlobal('fetch', graphStub());
     const media = next('17');
-    const adFlow = await addFlow(accountA, ownerA, { post_scope: 'any', any_ad: true });
+    const adFlow = await addFlow(accountA, ownerA, { post_scope: 'ad', any_ad: true });
     const anyFlow = await addFlow(accountA, ownerA, { post_scope: 'any' });
     const specificFlow = await addFlow(accountA, ownerA, { post_scope: 'specific', media_ids: [media] });
 
@@ -189,7 +189,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram ad comments (v2.4
 
   it('switch off: an ad comment starts no any-ad flow, still stores the ad id, and any post works as today', async () => {
     vi.stubGlobal('fetch', graphStub());
-    const adFlow = await addFlow(accountA, ownerA, { post_scope: 'any', any_ad: true });
+    const adFlow = await addFlow(accountA, ownerA, { post_scope: 'ad', any_ad: true });
     const lone = next('18');
     await deliver(adComment(igUserA, lone, next('17'), next('7')));
     const loneEvent = (await eventOf(lone))!;
@@ -214,7 +214,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram ad comments (v2.4
     vi.stubEnv('IG_AD_COMMENTS_ENABLED', 'true');
     vi.stubGlobal('fetch', graphStub());
     const nextAfter = new Date(Date.now() - 60_000).toISOString();
-    const flow = await addFlow(accountA, ownerA, { post_scope: 'any', any_ad: true },
+    const flow = await addFlow(accountA, ownerA, { post_scope: 'ad', any_ad: true },
       [{ trigger_type: 'ig_comment', config: { post_scope: 'next', next_after: nextAfter } }]);
     const ad = next('18'), adMedia = next('17');
     await deliver(adComment(igUserA, ad, adMedia, next('7')));
@@ -254,8 +254,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram ad comments (v2.4
   it('the ad id starts only the flow of the workspace that owns the account, and RLS hides the row from others', async () => {
     vi.stubEnv('IG_AD_COMMENTS_ENABLED', 'true');
     vi.stubGlobal('fetch', graphStub());
-    const flowA = await addFlow(accountA, ownerA, { post_scope: 'any', any_ad: true });
-    const flowB = await addFlow(accountB, ownerB, { post_scope: 'any', any_ad: true });
+    const flowA = await addFlow(accountA, ownerA, { post_scope: 'ad', any_ad: true });
+    const flowB = await addFlow(accountB, ownerB, { post_scope: 'ad', any_ad: true });
     const commentId = next('18');
     await deliver(adComment(igUserA, commentId, next('17'), next('7')));
     const event = (await eventOf(commentId))!;

@@ -153,14 +153,14 @@ describe("comment trigger editor", () => {
     const html = (config: Record<string, unknown>) =>
       renderToStaticMarkup(<IgCommentTriggerFields config={{ post_scope: "any", ...config }} onChange={noop} />);
     expect(html({})).not.toContain("igComment.anyAd");
-    const off = html({ any_ad: true });
+    const off = html({ post_scope: "ad", any_ad: true });
     expect(off).toContain("igComment.anyAdHelp");
     expect(off).toContain("igComment.anyAdInactive");
     adSwitch.on = true;
     try {
       expect(html({})).toContain("igComment.anyAdHelp");
       expect(html({})).not.toContain("igComment.anyAdInactive");
-      const on = html({ any_ad: true });
+      const on = html({ post_scope: "ad", any_ad: true });
       expect(on).not.toContain("igComment.anyAdInactive");
       // Ticked: the post choice is disabled and no post picker shows.
       const scopeTrigger = (markup: string) => /<button[^>]*id="trigger-post-scope"[^>]*>/.exec(markup)?.[0] ?? "";
@@ -170,7 +170,7 @@ describe("comment trigger editor", () => {
       expect(html({ post_scope: "specific", any_ad: true })).not.toContain("igComment.choosePosts");
       expect(html({ post_scope: "specific" })).toContain("igComment.choosePosts");
       adSwitch.on = null;
-      expect(html({ any_ad: true })).not.toContain("igComment.anyAdInactive");
+      expect(html({ post_scope: "ad", any_ad: true })).not.toContain("igComment.anyAdInactive");
     } finally {
       adSwitch.on = false;
     }

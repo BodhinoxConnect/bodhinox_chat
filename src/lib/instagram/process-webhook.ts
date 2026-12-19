@@ -52,7 +52,7 @@ import { withJobScope } from '@/lib/jobs/scope';
 import { getEntitlements } from '@/lib/billing/entitlements';
 import { ingestInboundMessage } from '@/lib/whatsapp/ingest';
 import { autoHideReason, queueAutoHide, type AutoHideSettings } from './comment-auto-hide';
-import { igAdCommentsEnabled, igCaptionCodeEnabled, instagramCommentAutoHideEnabled, instagramConfig, instagramIgnoreThreadRepliesEnabled, missingScopes } from './config';
+import { igAdCommentsEnabled, igCaptionCodeEnabled, instagramCommentAutoHideEnabled, instagramConfig, instagramIgnoreThreadRepliesEnabled, instagramSharedPostTriggerEnabled, missingScopes } from './config';
 import { INSTAGRAM_PRIVATE_REPLY_JOB, INSTAGRAM_PROFILE_FETCH_JOB } from './jobs';
 import { lockInstagramSender } from '@/lib/contacts/identity-link';
 import { isOwnComment, ownCommentsKnown } from './own-comment';
@@ -143,6 +143,14 @@ const ATTACHMENT_TYPES: Record<string, IgContentType> = {
 /** Attachment types that mean "shared one of the account's posts to their story" (needs live capture). */
 const SHARE_TO_STORY_TYPES = new Set(['story_share', 'share_to_story']);
 
+/**
+ * v2.4-b: attachment types that mean "shared a post or reel into the DM". Meta: ig_post
+ * {ig_post_media_id, title, url}, ig_reel / reel {reel_video_id?, title, url}; the legacy share
+ * type is deprecated after 1 Feb 2026, and transition payloads carried both (share plus ig_post)
+ * in one message. Needs live capture; only the engine acts on it, behind IG_SHARE_TRIGGER_ENABLED.
+ */
+const SHARED_POST_TYPES = new Set(['ig_post', 'ig_reel', 'reel', 'share']);
+
 function referralOf(value: unknown): Record<string, string> | null {
   const r = obj(value);
   if (!r) return null;
@@ -190,10 +198,13 @@ function messageItems(message: Record<string, unknown>, baseMid: string): IgItem
       ig: withExtra({ quick_reply: true }) }];
   const attachments = Array.isArray(message.attachments) ? message.attachments.slice(0, MAX_ATTACHMENTS) : [];
   if (attachments.length) {
+    // Only the first shared post of a message is marked, so a transition [share, ig_post] pair starts one run.
+    let sharedMarked = false;
     return attachments.map((raw, index) => {
       const a = obj(raw);
       const type = typeof a?.type === 'string' ? a.type : '';
-      const url = httpsUrl(obj(a?.payload)?.url);
+      const payload = obj(a?.payload);
+      const url = httpsUrl(payload?.url);
       const mapped = ATTACHMENT_TYPES[type];
       const messageId = index === 0 ? baseMid : `${baseMid}#${index}`;
       const caption = index === 0 ? text : null;
@@ -208,6 +219,19 @@ function messageItems(message: Record<string, unknown>, baseMid: string): IgItem
       if (type === 'story_mention')
         return { messageId, contentType: 'share' as const, text: caption, mediaUrl: null, interactiveReplyId: null,
           ig: withExtra({ story_mention: true, ...(url ? { url } : {}) }) };
+      // A shared post or reel: stores the url and the shared_post marker only, never the title or media id.
+      if (SHARED_POST_TYPES.has(type)) {
+        // Switched off, a share without an https url stays 'unsupported' exactly as before v2.4-b.
+        const mediaId = instagramSharedPostTriggerEnabled() ? igId(payload?.ig_post_media_id) ?? igId(payload?.reel_video_id) : null;
+        if (url || mediaId) {
+          const first = !sharedMarked;
+          sharedMarked = true;
+          return { messageId, contentType: 'share' as const, text: caption, mediaUrl: null, interactiveReplyId: null,
+            ig: withExtra({ ...(url ? { url } : {}), ...(first ? { shared_post: true } : {}) }) };
+        }
+        // Logged by type only: never the title, url or caption.
+        console.warn('[instagram] shared post without media', { type });
+      }
       if (!mapped || !url)
         return { messageId, contentType: 'unsupported' as const, text: caption, mediaUrl: null, interactiveReplyId: null,
           ig: withExtra({ type: /^[a-z_]{1,32}$/.test(type) ? type : 'unknown' }) };

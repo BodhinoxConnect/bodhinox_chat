@@ -71,8 +71,92 @@ describe('parseMessagingEvent', () => {
       ['m2#3', 'unsupported', null],
       ['m2#4', 'unsupported', null],
     ]);
-    expect(event.items[2].ig).toEqual({ url: 'https://cdn.example/reel' });
+    expect(event.items[2].ig).toEqual({ url: 'https://cdn.example/reel', shared_post: true });
     expect(event.items[3].ig).toEqual({ type: 'sticker_pack' });
+  });
+
+  describe('shared posts and reels (v2.4-b)', () => {
+    const items = (mid: string, attachments: unknown[], text?: string) => {
+      const event = parseMessagingEvent(ACCOUNT_IG, msg({ mid, attachments, ...(text ? { text } : {}) }), NOW);
+      if (event.kind !== 'message') throw new Error('expected a message');
+      return event.items;
+    };
+
+    it('marks an ig_post share, storing only the url (no title or media id)', () => {
+      const [item] = items('sp1', [{ type: 'ig_post', payload: { ig_post_media_id: '17900001', title: 'Secret caption', url: 'https://cdn.example/p' } }]);
+      expect(item).toMatchObject({ messageId: 'sp1', contentType: 'share', mediaUrl: null });
+      expect(item.ig).toEqual({ url: 'https://cdn.example/p', shared_post: true });
+    });
+
+    it('marks ig_reel, reel and the legacy share type', () => {
+      expect(items('sp2', [{ type: 'ig_reel', payload: { reel_video_id: '17900002', url: 'https://cdn.example/r' } }])[0].ig)
+        .toEqual({ url: 'https://cdn.example/r', shared_post: true });
+      expect(items('sp3', [{ type: 'reel', payload: { url: 'https://cdn.example/r' } }])[0].ig)
+        .toEqual({ url: 'https://cdn.example/r', shared_post: true });
+      expect(items('sp4', [{ type: 'share', payload: { url: 'https://cdn.example/s' } }])[0].ig)
+        .toEqual({ url: 'https://cdn.example/s', shared_post: true });
+    });
+
+    it('marks only the first of a transition [share, ig_post] pair, so one share starts one run', () => {
+      const pair = items('sp5', [
+        { type: 'share', payload: { url: 'https://cdn.example/p' } },
+        { type: 'ig_post', payload: { ig_post_media_id: '17900003', url: 'https://cdn.example/p' } },
+      ], 'look');
+      expect(pair.map((i) => [i.messageId, i.contentType, i.text])).toEqual([['sp5', 'share', 'look'], ['sp5#1', 'share', null]]);
+      expect(pair[0].ig).toEqual({ url: 'https://cdn.example/p', shared_post: true });
+      expect(pair[1].ig).toEqual({ url: 'https://cdn.example/p' });
+    });
+
+    it('with IG_SHARE_TRIGGER_ENABLED on, keeps a share with a media id but no url, without a url', () => {
+      vi.stubEnv('INSTAGRAM_ENABLED', 'true');
+      vi.stubEnv('IG_SHARE_TRIGGER_ENABLED', 'true');
+      try {
+        const [item] = items('sp6', [{ type: 'ig_post', payload: { ig_post_media_id: '17900004', title: 'x' } }]);
+        expect(item.contentType).toBe('share');
+        expect(item.ig).toEqual({ shared_post: true });
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it('switched off, a share with a media id but no url stays unsupported exactly as before', () => {
+      vi.stubEnv('IG_SHARE_TRIGGER_ENABLED', '');
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        for (const payload of [{ ig_post_media_id: '17900005', title: 'x' }, { reel_video_id: '17900006' }]) {
+          const [item] = items('sp6b', [{ type: 'ig_post', payload }]);
+          expect(item).toMatchObject({ contentType: 'unsupported', mediaUrl: null });
+          expect(item.ig).toEqual({ type: 'ig_post' });
+        }
+      } finally {
+        warn.mockRestore();
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it('logs a share with no media by type only, and keeps it unsupported', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        const [item] = items('sp7', [{ type: 'ig_post', payload: { title: 'Private title' } }], 'my caption');
+        expect(item.contentType).toBe('unsupported');
+        expect(item.ig).toEqual({ type: 'ig_post' });
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(warn.mock.calls[0][1]).toEqual({ type: 'ig_post' });
+        const logged = JSON.stringify(warn.mock.calls);
+        for (const secret of ['Private title', 'my caption', 'cdn.example']) expect(logged).not.toContain(secret);
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it('leaves an echo of a shared post an echo, and other attachment types unsupported', () => {
+      const echo = parseMessagingEvent(ACCOUNT_IG, msg({ mid: 'sp8', is_echo: true,
+        attachments: [{ type: 'ig_post', payload: { ig_post_media_id: '1', url: 'https://cdn.example/p' } }] }, ACCOUNT_IG, '9001'), NOW);
+      expect(echo.kind).toBe('echo');
+      const [story] = items('sp9', [{ type: 'ig_story', payload: { url: 'https://cdn.example/st' } }]);
+      expect(story.contentType).toBe('unsupported');
+      expect(story.ig).toEqual({ type: 'ig_story' });
+    });
   });
 
   it('parses story replies, quick replies and Meta-flagged unsupported messages', () => {

@@ -17,7 +17,7 @@ import type { AutomationItem } from './automation-items';
 export type WhenKey =
   | 'keyword' | 'keywordNot' | 'keywordNone' | 'regex' | 'templateReply' | 'firstInbound' | 'defaultReply'
   | 'outsideHours' | 'contactCreated' | 'tagAdded' | 'orderReceived' | 'adClick' | 'igComment' | 'igStoryReply'
-  | 'igStoryMention' | 'igLiveComment' | 'igRef' | 'igShareToStory' | 'manual' | 'sequence'
+  | 'igStoryMention' | 'igLiveComment' | 'igRef' | 'igShareToStory' | 'igSharedPost' | 'manual' | 'sequence'
   // P3 row 10c: the Rules-into-Flows triggers.
   | 'tagRemoved' | 'fieldChanged' | 'conversationAssigned' | 'contactDate' | 'messageReceived' | 'buttonReply' | 'schedule';
 
@@ -43,7 +43,7 @@ const list = (value: unknown): string[] =>
 const FIXED: Record<string, WhenKey> = {
   first_inbound_message: 'firstInbound', default_reply: 'defaultReply', outside_hours: 'outsideHours',
   contact_created: 'contactCreated', new_contact_created: 'contactCreated', tag_added: 'tagAdded',
-  order_received: 'orderReceived', ig_story_mention: 'igStoryMention', ig_share_to_story: 'igShareToStory', manual: 'manual',
+  order_received: 'orderReceived', ig_story_mention: 'igStoryMention', ig_share_to_story: 'igShareToStory', ig_shared_post: 'igSharedPost', manual: 'manual',
   tag_removed: 'tagRemoved', field_changed: 'fieldChanged', conversation_assigned: 'conversationAssigned',
   contact_date: 'contactDate', message_received: 'messageReceived',
 };

@@ -14,9 +14,10 @@
 //             back). Until then a comment needs the post's publish time from
 //             Graph, which only the private-reply job may fetch: such a flow is
 //             a 'check' candidate, decided by isNextPost.
-//   any_ad    (v2.4-c) stored with post_scope 'any': only comments Meta's
-//             webhook marks with an ad id, and only while IG_AD_COMMENTS_ENABLED
-//             is on. A post id alone never matches it.
+//   ad        (v2.4-c, with any_ad: true) only comments Meta's webhook marks
+//             with an ad id, and only while IG_AD_COMMENTS_ENABLED is on. A post
+//             id alone never matches it, and code from before v2.4-c reads the
+//             unknown scope as no match. any_ad with any other scope matches nothing.
 //   caption_code  (v2.4-d) the post the worker bound by its caption code; never 'check'.
 // Keywords: include (empty matches any comment) and exclude (wins over a
 // match), each with its own mode, case-insensitive and trimmed.
@@ -62,7 +63,7 @@ export const hasKeywords = (value: unknown): boolean => words(value).length > 0;
  * comment events; for `caption_code`, its binding row).
  */
 export function postScopeMatch(cfg: IgCommentTriggerConfig, mediaId: string | null, resolvedNext: string | null = null): PostMatch {
-  if (cfg.any_ad === true) return 'no';
+  if (cfg.any_ad === true || cfg.post_scope === 'ad') return 'no';
   if (cfg.post_scope === 'any') return 'yes';
   if (!mediaId || !MEDIA_ID.test(mediaId)) return 'no';
   if (cfg.post_scope === 'specific') return Array.isArray(cfg.media_ids) && cfg.media_ids.includes(mediaId) ? 'yes' : 'no';
@@ -81,7 +82,7 @@ export function adScopeMatch(facts: Pick<CommentFacts, 'adId' | 'adCommentsEnabl
 /** Whether a comment fits an ig_comment trigger ('check': only if its post is the next post). */
 export function commentMatchesTrigger(cfg: IgCommentTriggerConfig, comment: CommentFacts, resolvedNext: string | null = null): PostMatch {
   if (cfg.instagram_account_id && cfg.instagram_account_id !== comment.instagramAccountId) return 'no';
-  const post = cfg.any_ad === true ? adScopeMatch(comment) : postScopeMatch(cfg, comment.mediaId, resolvedNext);
+  const post = cfg.any_ad === true && cfg.post_scope === 'ad' ? adScopeMatch(comment) : postScopeMatch(cfg, comment.mediaId, resolvedNext);
   if (post === 'no') return 'no';
   if (hasKeywords(cfg.include_keywords) && !keywordListMatches(comment.text, cfg.include_keywords, cfg.include_mode)) return 'no';
   if (keywordListMatches(comment.text, cfg.exclude_keywords, cfg.exclude_mode)) return 'no';

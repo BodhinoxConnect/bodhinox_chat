@@ -59,8 +59,10 @@ describe('selectCatchupComments', () => {
   });
 
   it('v2.4-c: catchupTriggers drops an "any ad" trigger', () => {
-    const anyAd: IgCommentTriggerConfig = { post_scope: 'any', any_ad: true };
+    const anyAd: IgCommentTriggerConfig = { post_scope: 'ad', any_ad: true };
     expect(catchupTriggers({ trigger_type: 'ig_comment', trigger_config: anyAd, extra_triggers: [] })).toEqual([]);
+    // Wave 28 review: the 'ad' scope alone is never treated as a post scope.
+    expect(catchupTriggers({ trigger_type: 'ig_comment', trigger_config: { post_scope: 'ad' }, extra_triggers: [] })).toEqual([]);
     const anyPost: IgCommentTriggerConfig = { post_scope: 'any' };
     expect(catchupTriggers({ trigger_type: 'ig_comment', trigger_config: anyAd, extra_triggers: [{ trigger_type: 'ig_comment', config: anyPost }] }))
       .toEqual([anyPost]);

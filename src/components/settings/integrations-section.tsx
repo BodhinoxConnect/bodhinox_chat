@@ -20,6 +20,8 @@ import type { HealthState, IntegrationHealthRow, IntegrationKind } from '@/lib/p
 import { AutomationToolsCard, useAutomationTools } from './automation-tools-card';
 import { IncomingHooksCard } from './incoming-hooks-card';
 import { CrmCard, useCrmConnections } from './integrations/crm-card';
+import { EmailToolsCard } from './integrations/email-tools-card';
+import { emailToolsUiEnabled } from '@/lib/integrations/email-tools/config';
 import { GoogleSheetsCard } from './integrations/google-sheets-card';
 import { IntegrationHealthCard } from './integrations/health-card';
 import { PaymentsCard } from './payments-card';
@@ -183,6 +185,8 @@ export function IntegrationsSection({ focus, onOpenApi, onOpenSection }: {
           <CrmCard providers={crm.providers} canEdit={canEditSettings} onChanged={crm.reload} />
         </div>
       )}
+      {/* v2.4-g: Mailchimp, behind NEXT_PUBLIC_EMAIL_TOOLS_ENABLED; the card hides itself while the server switch is off. */}
+      {emailToolsUiEnabled() && <div id="integration-mailchimp" tabIndex={-1} className="scroll-mt-4 outline-none"><EmailToolsCard /></div>}
     </div>
   );
 }

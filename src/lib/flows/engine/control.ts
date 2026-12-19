@@ -548,11 +548,12 @@ export async function runConversionEvent(run: FlowRunRow, node: FlowNodeRow): Pr
  * answer (':ok'). Skipped actions are logged with a reason code, the ones that
  * ran with their types only (never a value).
  */
-export async function runActionsNode(db: AdminClient, run: FlowRunRow, node: FlowNodeRow, raw: unknown, suffix: "" | ":ok"): Promise<ActionsResult> {
+export async function runActionsNode(db: AdminClient, run: FlowRunRow, node: FlowNodeRow, raw: unknown, suffix: "" | ":ok",
+  nodes?: ReadonlyMap<string, FlowNodeRow>): Promise<ActionsResult> {
   const actions = actionList(raw);
   const flowName = actions.some((a) => a.type === "notify_team") ? (await loadFlow(db, run.flow_id))?.name ?? "" : "";
   const result = await runActions({
-    db, run, nodeKey: node.node_key, channel: await runChannel(run), flowName, cursorSuffix: suffix,
+    db, run, nodeKey: node.node_key, channel: await runChannel(run), flowName, cursorSuffix: suffix, nodes,
     interpolate: async (text) => interpolateVars(text, run.vars, await textValues(run, text)),
   }, actions);
   for (const s of result.skipped) {

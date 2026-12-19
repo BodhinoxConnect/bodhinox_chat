@@ -42,7 +42,8 @@ import { nodeAvailableOn, scopeChannels, triggerAvailableOn } from "@/lib/channe
 import { isEventTriggerType } from "@/lib/events/types";
 import { dormantOrderSource, eventFilterProblems } from "@/lib/events/trigger-filters";
 import { FLOW_CHANNEL_SCOPES, FLOW_TRIGGER_LIMITS, FLOW_TRIGGER_TYPES, STAGE5_CONDITION_SUBJECTS, isCombinableTrigger, isEventRunTrigger, type ConditionRule, type FlowChannelScope, type FlowNodeType, type FlowTriggerType, type NodeTiming } from "./types";
-import { buyButtonIssues, stage5NodeIssues, stage5SubjectProblem } from "./stage5-validation";
+import { buyButtonIssues, emailConsentIssues, stage5NodeIssues, stage5SubjectProblem } from "./stage5-validation";
+import { wordingIssues } from "./wording-rules";
 import { nodeCapabilityBlock, type WorkspaceCapabilities } from "./node-registry";
 import { cardRouteTargets, igFlowIssues, igNodeIssues, igTriggerIssues, privateReplyWaits } from "./instagram-validation";
 import { SEND_FAILURE_VAR, sendFailureNext } from "./send-failure-port";
@@ -134,6 +135,8 @@ export interface FlowValidationContext {
   consentV2?: boolean;
   /** v1.3-f: FLOW_SEND_FAILURE_PATH_ENABLED, given by the server and the builder. Without it a connected Failed path gets a warning, never an error. */
   sendFailurePath?: boolean;
+  /** v2.4-c: IG_AD_COMMENTS_ENABLED, given by the server. False refuses an "any of my ads" comment trigger. */
+  adComments?: boolean;
 }
 
 /** A flow as the cross-flow loop check sees it: its published (or, for this flow, publishing) graph. */
@@ -162,8 +165,9 @@ export function validateFlowForActivation(
   }
 
   // ---- trigger ----
-  issues.push(...validateTrigger(flow.trigger_type, flow.trigger_config, context.aiConfigured), ...igTriggerIssues(flow.trigger_type, flow.trigger_config ?? {}));
-  issues.push(...extraTriggerIssues(flow, context.aiConfigured));
+  issues.push(...validateTrigger(flow.trigger_type, flow.trigger_config, context.aiConfigured),
+    ...igTriggerIssues(flow.trigger_type, flow.trigger_config ?? {}, context.adComments));
+  issues.push(...extraTriggerIssues(flow, context.aiConfigured, context.adComments));
 
   // ---- graph integrity ----
   if (!flow.entry_node_id) {
@@ -227,6 +231,7 @@ export function validateFlowForActivation(
     if (n.node_type === "ai_reply") issues.push(...aiReplyIssues(n, keys, context.aiConfigured));
     if (n.node_type === "book_appointment") issues.push(...bookAppointmentPaidIssues(n, context.paidServices));
   }
+  issues.push(...emailConsentIssues(nodes));
   issues.push(...channelScopeIssues(flow.channel_scope, flow.trigger_type, nodes));
   issues.push(...igFlowIssues(flow, nodes, outgoingEdges));
   issues.push(...eventFlowIssues(flow, nodes));
@@ -551,7 +556,8 @@ export function channelScopeIssues(
  * FLOW_TRIGGER_LIMITS.extraTriggers more, and each extra trigger passes the
  * same checks as a primary one. A flow without extra triggers gets none.
  */
-export function extraTriggerIssues(flow: Pick<FlowInput, "trigger_type" | "extra_triggers" | "channel_scope">, aiConfigured?: boolean): ValidationIssue[] {
+export function extraTriggerIssues(flow: Pick<FlowInput, "trigger_type" | "extra_triggers" | "channel_scope">, aiConfigured?: boolean,
+  adComments?: boolean): ValidationIssue[] {
   const raw = flow.extra_triggers;
   if (raw === undefined || raw === null || (Array.isArray(raw) && raw.length === 0)) return [];
   const issues: ValidationIssue[] = [];
@@ -574,7 +580,7 @@ export function extraTriggerIssues(flow: Pick<FlowInput, "trigger_type" | "extra
     }
     const base = `extra_triggers.${i}.config`;
     issues.push(...validateTrigger(type as FlowTriggerType, config, aiConfigured, base));
-    issues.push(...igTriggerIssues(type as FlowTriggerType, config).map((issue) => ({
+    issues.push(...igTriggerIssues(type as FlowTriggerType, config, adComments).map((issue) => ({
       ...issue, field: issue.field?.replace(/^trigger_config/, base),
     })));
   });
@@ -737,7 +743,7 @@ function validateNode(
     }
 
     case "send_message": {
-      const cfg = node.config as { text?: string; next_node_key?: string };
+      const cfg = node.config as { text?: string; alt_texts?: unknown; next_node_key?: string };
       if (!cfg.text?.trim()) {
         issues.push({
           severity: "error",
@@ -747,6 +753,7 @@ function validateNode(
           message: t("sendMessageNeedsText"),
         });
       }
+      issues.push(...wordingIssues(node.node_key, cfg, { chars: 4096 }));
       if (!cfg.next_node_key) {
         issues.push({
           severity: "error",

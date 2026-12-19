@@ -41,7 +41,7 @@ type Extra = Record<'task' | 'list' | 'segment' | 'team' | 'paymentLink' | 'medi
   | 'platformImport' | 'metaSyncVariant'
   | 'variant' | 'customerGroup' | 'priceList' | 'discountRule' | 'giftRule' | 'emailCampaign' | 'purchaseOrder' | 'purchaseOrderLine'
   | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent' | 'supportConversation' | 'supportDraft' | 'supportAttachment' | 'webWidget'
-  | 'webConversation' | 'whatsappPayRequest' | 'call' | 'recordedCall' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite' | 'incomingHook' | 'chatLink' | 'crmLog' | 'webForm', string>;
+  | 'webConversation' | 'whatsappPayRequest' | 'call' | 'recordedCall' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite' | 'incomingHook' | 'chatLink' | 'crmLog' | 'webForm' | 'emailToolPush' | 'emailToolLabel', string>;
 type Ids = TenantFixture & { extra: Extra };
 
 type Case = {
@@ -679,7 +679,8 @@ const TABLES = ['contacts', 'conversations', 'messages', 'tags', 'contact_tags',
   'shop_price_list_prices', 'shop_discount_rules', 'shop_gift_rules', 'shop_email_campaigns', 'shop_referral_codes', 'shop_redirects',
   'stock_locations', 'purchase_orders', 'purchase_order_lines', 'shop_bundle_parts', 'member_preferences',
   'support_conversations', 'support_messages', 'support_attachments', 'support_drafts', 'incoming_hooks', 'incoming_hook_receipts', 'chat_links',
-  'crm_connections', 'crm_record_links', 'crm_sync_log', 'web_forms', 'web_form_drafts'];
+  'crm_connections', 'crm_record_links', 'crm_sync_log', 'web_forms', 'web_form_drafts',
+  'email_tool_connections', 'email_tool_pushes'];
 
 async function existingTables(): Promise<string[]> {
   const rows = await fixtureOwnerPool().query<{ t: string }>(
@@ -703,6 +704,7 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
   const one = async (sql: string, values: unknown[]) => String((await pool.query<{ id: string }>(`${sql} RETURNING id`, values)).rows[0].id);
   const u = t.users.owner.userId, a = t.accountId;
   const mediaKey = `account-${a}/library/${randomUUID()}.png`;
+  const emailToolLabel = `p15 mailchimp ${tag} ${randomUUID()}`;
   // Makes the workspace's campaign an A/B campaign, so its results route has something to answer.
   await one("INSERT INTO broadcast_variants(account_id,broadcast_id,position,template_name) VALUES($1,$2,0,$3)", [a, t.broadcastId, `p15 version ${tag}`]);
   // ... whose held back people wait for a choice (v1.4-m).
@@ -814,6 +816,12 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
       return { bridgedCall, bridge: await join(bridgedCall, u, t.users.admin.userId, 'live'),
         bridgeInvite: await join(await live(t.users.agent.userId), t.users.agent.userId, u, 'invited') };
     })()),
+    // v2.4-g: a connected Mailchimp account with one recorded push; the list routes must show only the caller's own.
+    emailToolLabel,
+    emailToolPush: await one(`WITH c AS (INSERT INTO email_tool_connections(account_id,provider,credentials_enc,dc,external_account_id,external_label)
+      VALUES($1,'mailchimp','test-only','us1','p15',$2) RETURNING id)
+      INSERT INTO email_tool_pushes(account_id,connection_id,source,subject_id,dedupe_key,status,code) SELECT $1,c.id,'web_form',gen_random_uuid(),$3,'skipped','no_list' FROM c`,
+      [a, emailToolLabel, `p15:${tag}:${randomUUID()}`]),
     webForm: await one(`INSERT INTO web_forms(account_id,public_key,name,definition,status,created_by) VALUES($1,$2,$3,$4::jsonb,'live',$5)`,
       [a, randomUUID().replaceAll('-', '').slice(0, 12), `p15 form ${tag}`, JSON.stringify({ version: 1, screens: [{ id: 'ONE', title: 'One', button_label: 'Send',
         fields: [{ id: 'name', type: 'short_text', label: 'Name', required: true }] }] }), u]),
@@ -968,14 +976,16 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
       ['inbox/pins', 'GET'], ['presence/away', 'GET'], ['support/conversations', 'GET'], ['support/drafts', 'GET'],
       ['support/attachments', 'GET'], ['account/preferences/inbox-strip', 'GET'],
       // v2.4-e2 and v2.4-h: the link page grid and click counts, and Instagram account insights (switches set below).
-      ['commerce/link-page/grid', 'GET'], ['commerce/link-page/stats', 'GET', 'days=30'], ['analytics/instagram-account', 'GET', 'preset=30d']];
+      ['commerce/link-page/grid', 'GET'], ['commerce/link-page/stats', 'GET', 'days=30'], ['analytics/instagram-account', 'GET', 'preset=30d'],
+      // v2.4-g: the Mailchimp connection and its push log (EMAIL_TOOLS_ENABLED set below).
+      ['integrations/email-tools', 'GET'], ['integrations/email-tools/pushes', 'GET']];
     const bIds = [...Object.values(b.ids), ...Object.values(b.extra),
       ...Object.values(b.users).map((u) => u.userId)];
     const leaks: string[] = [];
     const checked: string[] = [];
     const wrong: string[] = [];
     const bodies: string[] = [];
-    const listEnv: Record<string, string> = { KHAGA_SUPPORT_ENABLED: 'true', LINK_PAGE_V2_ENABLED: 'true', IG_INSIGHTS_ENABLED: 'true', ...INSTAGRAM_ON };
+    const listEnv: Record<string, string> = { KHAGA_SUPPORT_ENABLED: 'true', LINK_PAGE_V2_ENABLED: 'true', IG_INSIGHTS_ENABLED: 'true', EMAIL_TOOLS_ENABLED: 'true', ...INSTAGRAM_ON };
     const savedEnv = Object.fromEntries(Object.keys(listEnv).map((key) => [key, process.env[key]]));
     Object.assign(process.env, listEnv);
     try {
@@ -1005,7 +1015,8 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     const all = bodies.join('\n');
     const ownIds = { list: a.extra.list, segment: a.extra.segment, team: a.extra.team, schedule: a.extra.schedule,
       savedFilter: a.extra.savedFilter, form: a.extra.form, flow: a.ids.flows, automation: a.ids.automations, appointment: a.appointmentId,
-      supportConversation: a.extra.supportConversation, supportDraft: a.extra.supportDraft, supportAttachment: a.extra.supportAttachment };
+      supportConversation: a.extra.supportConversation, supportDraft: a.extra.supportDraft, supportAttachment: a.extra.supportAttachment,
+      emailToolLabel: a.extra.emailToolLabel, emailToolPush: a.extra.emailToolPush };
     expect(Object.entries(ownIds).filter(([, value]) => !all.includes(value)).map(([key]) => key)).toEqual([]);
   }, 120000);
 

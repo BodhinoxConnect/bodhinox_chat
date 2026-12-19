@@ -102,7 +102,7 @@ describe('ranking and public replies', () => {
     const ranked = rankCommentFlows([
       { flowId: 'any', createdAt: '2026-01-01T00:00:00Z', config: cfg() },
       { flowId: 'next', createdAt: '2026-01-01T00:00:00Z', config: cfg({ post_scope: 'next' }) },
-      { flowId: 'ad', createdAt: '2026-03-01T00:00:00Z', config: cfg({ any_ad: true }) },
+      { flowId: 'ad', createdAt: '2026-03-01T00:00:00Z', config: cfg({ post_scope: 'ad', any_ad: true }) },
       { flowId: 'specific', createdAt: '2026-04-01T00:00:00Z', config: cfg({ post_scope: 'specific', media_ids: ['1'] }) },
     ]);
     expect(ranked.map((f) => f.flowId)).toEqual(['specific', 'ad', 'next', 'any']);
@@ -156,7 +156,7 @@ describe('backup public reply (igp-c)', () => {
 describe('any ad (v2.4-c)', () => {
   const ad = (text: string, over: { adId?: string | null; adCommentsEnabled?: boolean } = {}) =>
     ({ ...comment(text), adId: '120200000000001', adCommentsEnabled: true, ...over });
-  const anyAd = cfg({ any_ad: true });
+  const anyAd = cfg({ post_scope: 'ad', any_ad: true });
 
   it('matches only a comment with a valid ad id while the switch is on', () => {
     expect(commentMatchesTrigger(anyAd, ad('hi'))).toBe('yes');
@@ -174,12 +174,21 @@ describe('any ad (v2.4-c)', () => {
   it('postScopeMatch never matches an any-ad trigger by post id', () => {
     for (const id of ['1700', '1', null]) expect(postScopeMatch(anyAd, id)).toBe('no');
   });
+  it('wave 28 review: fails closed on the scope alone, and on any_ad with another scope', () => {
+    // Code that ignores any_ad (before v2.4-c) still sees the 'ad' scope, which matches no post.
+    for (const id of ['1700', '1', null]) expect(postScopeMatch(cfg({ post_scope: 'ad' }), id)).toBe('no');
+    expect(commentMatchesTrigger(cfg({ post_scope: 'ad' }), ad('hi'))).toBe('no');
+    // The pre-review shape (any post with any_ad) never answers every comment, nor ad comments.
+    const old = cfg({ post_scope: 'any', any_ad: true });
+    expect(commentMatchesTrigger(old, ad('hi'))).toBe('no');
+    expect(commentMatchesTrigger(old, comment('hi'))).toBe('no');
+  });
   it('keywords and the account filter still apply to ad matches', () => {
-    const kw = cfg({ any_ad: true, include_keywords: ['price'], exclude_keywords: ['spam'] });
+    const kw = cfg({ post_scope: 'ad', any_ad: true, include_keywords: ['price'], exclude_keywords: ['spam'] });
     expect(commentMatchesTrigger(kw, ad('Price?'))).toBe('yes');
     expect(commentMatchesTrigger(kw, ad('hello'))).toBe('no');
     expect(commentMatchesTrigger(kw, ad('price spam'))).toBe('no');
-    expect(commentMatchesTrigger(cfg({ any_ad: true, instagram_account_id: '22222222-2222-4222-8222-222222222222' }), ad('hi'))).toBe('no');
+    expect(commentMatchesTrigger(cfg({ post_scope: 'ad', any_ad: true, instagram_account_id: '22222222-2222-4222-8222-222222222222' }), ad('hi'))).toBe('no');
   });
   it('existing scopes give the same answer with or without an ad id', () => {
     const configs = [cfg(), cfg({ post_scope: 'specific', media_ids: ['1700'] }), cfg({ post_scope: 'specific', media_ids: ['9'] }),
@@ -194,7 +203,7 @@ describe('any ad (v2.4-c)', () => {
 describe('ad comment on a caption-code post (wave 28: v2.4-c with v2.4-d)', () => {
   const bound = '1700';
   const code = cfg({ post_scope: 'caption_code', caption_code: 'bx4k2p', code_after: '2026-12-19T00:00:00Z' });
-  const anyAd = cfg({ any_ad: true });
+  const anyAd = cfg({ post_scope: 'ad', any_ad: true });
   const adComment = (over: { adCommentsEnabled?: boolean } = {}) =>
     ({ ...comment('hi', bound), adId: '120200000000001', adCommentsEnabled: true, ...over });
 

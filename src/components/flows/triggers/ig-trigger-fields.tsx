@@ -11,6 +11,8 @@
  *   can be one account's own (2+ accounts);
  * - (Stage 3) a comment on a Live broadcast (`ig_live_comment`): account and
  *   keywords; a ref link (`ig_ref`): account, ref keys and the links to share.
+ * - (v2.4-b) a post or reel shared into the DM (`ig_shared_post`): account,
+ *   how often per person and a wait before the first reply.
  * Every list is capped as the author types (ig-trigger-config.ts).
  */
 
@@ -23,7 +25,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { IG_TRIGGER_LIMITS, type IgCommentFrequency, type IgKeywordMode, type IgPostScope, type IgPublicReplyWhen, type TriggerFrequency } from "@/lib/flows/types";
 import { refLinkUrl } from "@/lib/instagram/ref-links";
 import { IgKeywordEditor } from "./ig-keyword-editor";
-import { IgPostPicker, useAdCommentsEnabled, useBackupPublicReplyEnabled, useCaptionCodeEnabled, useInstagramAccounts, type PickerAccount } from "./ig-post-picker";
+import { IgPostPicker, useAdCommentsEnabled, useBackupPublicReplyEnabled, useCaptionCodeEnabled, useInstagramAccounts, useSharedPostTriggerEnabled, type PickerAccount } from "./ig-post-picker";
 import { CaptionCodeStatus } from "./caption-code-status";
 import { useOptionalFlowEditor } from "../flow-editor-state";
 import { Button } from "@/components/ui/button";
@@ -139,6 +141,28 @@ export function IgShareToStoryTriggerFields({ config, onChange, enabled }: Props
         <AccountSelect id="trigger-ig-account" config={config} onChange={onChange} accounts={accounts} />
         <FrequencyField id="trigger-frequency" config={config} onChange={onChange} />
       </div>
+      <MessageAccessNote />
+    </div>
+  );
+}
+
+/**
+ * v2.4-b: someone shares any post or reel into a DM. Meta's payload is not yet confirmed on a live
+ * account, so while IG_SHARE_TRIGGER_ENABLED is off the editor says it cannot start yet.
+ */
+export function IgSharedPostTriggerFields({ config, onChange }: Props) {
+  const t = useTranslations("Instagram.sharedPost");
+  const enabled = useSharedPostTriggerEnabled();
+  const accounts = useInstagramAccounts();
+  return (
+    <div className="space-y-3 md:col-span-2">
+      <p className="text-muted-foreground text-xs">{t("help")}</p>
+      {!enabled && <p className="text-xs text-amber-600 dark:text-amber-400" role="status">{t("notAvailable")}</p>}
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <AccountSelect id="trigger-ig-account" config={config} onChange={onChange} accounts={accounts} />
+        <FrequencyField id="trigger-frequency" config={config} onChange={onChange} />
+      </div>
+      <ReplyDelayField id="trigger-shared-reply-delay" config={config} onChange={onChange} />
       <MessageAccessNote />
     </div>
   );

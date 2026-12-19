@@ -20,6 +20,7 @@ import { CAPTION_CODE_PATTERN, FLOW_TRIGGER_LIMITS, IG_COMMENT_FREQUENCIES, IG_P
 const CODE_AFTER_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
 import { effectiveTriggerTypes } from "./flow-triggers";
+import { wordingIssues } from "./wording-rules";
 
 const tTriggers = getT("Flows.triggers");
 const tNodes = getT("Flows.nodes");
@@ -73,12 +74,15 @@ const stringList = (value: unknown): value is string[] => Array.isArray(value) &
 const keywordsFit = (value: unknown): boolean => value === undefined || (stringList(value) &&
   value.length <= IG_TRIGGER_LIMITS.keywords && value.every((k) => charLength(k) <= IG_TRIGGER_LIMITS.keywordChars));
 
-/** Trigger config checks for the Stage 2 triggers; other triggers get none here. */
-export function igTriggerIssues(triggerType: FlowTriggerType, config: Record<string, unknown>): IgIssue[] {
+/**
+ * Trigger config checks for the Stage 2 triggers; other triggers get none here. `adCommentsEnabled` is
+ * IG_AD_COMMENTS_ENABLED, given by the server: when false, an "any of my ads" trigger is refused.
+ */
+export function igTriggerIssues(triggerType: FlowTriggerType, config: Record<string, unknown>, adCommentsEnabled?: boolean): IgIssue[] {
   const issues: IgIssue[] = [];
   const at = (field: string, message: string) => issues.push({ severity: "error", scope: "trigger", field: `trigger_config.${field}`, message });
   // Stage 5: "wait before replying" on comment triggers, 0 to 10 minutes (whole seconds).
-  if ((triggerType === "ig_comment" || triggerType === "ig_live_comment") && config.reply_delay_seconds !== undefined) {
+  if ((triggerType === "ig_comment" || triggerType === "ig_live_comment" || triggerType === "ig_shared_post") && config.reply_delay_seconds !== undefined) {
     const delay = config.reply_delay_seconds;
     if (typeof delay !== "number" || !Number.isInteger(delay) || delay < 0 || delay > FLOW_TRIGGER_LIMITS.replyDelaySecondsMax)
       at("reply_delay_seconds", tTriggers("replyDelay.invalid"));
@@ -87,12 +91,14 @@ export function igTriggerIssues(triggerType: FlowTriggerType, config: Record<str
     if (config.instagram_account_id !== undefined && (typeof config.instagram_account_id !== "string" || !UUID.test(config.instagram_account_id)))
       at("instagram_account_id", tTriggers("igComment.badAccount"));
     const scope = config.post_scope;
-    if (scope !== "any" && scope !== "specific" && scope !== "next" && scope !== "caption_code") at("post_scope", tTriggers("igComment.badPostScope"));
+    if (scope !== "any" && scope !== "specific" && scope !== "next" && scope !== "caption_code" && scope !== "ad") at("post_scope", tTriggers("igComment.badPostScope"));
     if (config.comment_frequency !== undefined && !(IG_COMMENT_FREQUENCIES as readonly unknown[]).includes(config.comment_frequency))
       at("comment_frequency", tTriggers("igComment.badCommentFrequency"));
-    // v2.4-c: "any of my ads" is stored with post_scope 'any'. Saving is allowed while IG_AD_COMMENTS_ENABLED is off (inert).
+    // v2.4-c: "any of my ads" is stored as post_scope 'ad' with any_ad, a scope code from before v2.4-c reads as no match.
+    // It cannot go live while IG_AD_COMMENTS_ENABLED is off.
     if (config.any_ad !== undefined && typeof config.any_ad !== "boolean") at("any_ad", tTriggers("igComment.badAnyAd"));
-    if (config.any_ad === true && scope !== "any") at("any_ad", tTriggers("igComment.anyAdNeedsAnyPost"));
+    if ((config.any_ad === true) !== (scope === "ad")) at("any_ad", tTriggers("igComment.anyAdNeedsAnyPost"));
+    else if (config.any_ad === true && adCommentsEnabled === false) at("any_ad", tTriggers("igComment.anyAdOff"));
     if (scope === "specific") {
       const ids = config.media_ids;
       if (!Array.isArray(ids) || ids.length === 0) at("media_ids", tTriggers("igComment.needsPosts"));
@@ -159,6 +165,10 @@ export function igTriggerIssues(triggerType: FlowTriggerType, config: Record<str
   } else if (triggerType === "ig_story_mention") {
     if (!FREQUENCIES.includes(config.frequency as string)) at("frequency", tTriggers("igStoryMention.badFrequency"));
   } else if (triggerType === "ig_share_to_story") {
+    if (config.instagram_account_id !== undefined && (typeof config.instagram_account_id !== "string" || !UUID.test(config.instagram_account_id)))
+      at("instagram_account_id", tTriggers("igComment.badAccount"));
+    if (!FREQUENCIES.includes(config.frequency as string)) at("frequency", tTriggers("igStoryMention.badFrequency"));
+  } else if (triggerType === "ig_shared_post") {
     if (config.instagram_account_id !== undefined && (typeof config.instagram_account_id !== "string" || !UUID.test(config.instagram_account_id)))
       at("instagram_account_id", tTriggers("igComment.badAccount"));
     if (!FREQUENCIES.includes(config.frequency as string)) at("frequency", tTriggers("igStoryMention.badFrequency"));
@@ -271,6 +281,7 @@ export function igNodeIssues(node: NodeInput, knownKeys: ReadonlySet<string>): I
     case "ig_private_reply": {
       if (typeof cfg.text !== "string" || !cfg.text.trim()) at("text", tNodes("igPrivateReply.textRequired"));
       else if (utf8Bytes(cfg.text) > INSTAGRAM_LIMITS.textBytes) at("text", tNodes("igPrivateReply.textTooLong", { max: INSTAGRAM_LIMITS.textBytes }));
+      issues.push(...wordingIssues(node.node_key, cfg, { bytes: INSTAGRAM_LIMITS.textBytes }));
       const label = cfg.opt_in_label;
       if (label !== undefined && label !== "" && (typeof label !== "string" || charLength(label.trim()) > INSTAGRAM_LIMITS.quickReplyTitleChars))
         at("opt_in_label", tNodes("igPrivateReply.optInTooLong", { max: INSTAGRAM_LIMITS.quickReplyTitleChars }));

@@ -240,7 +240,7 @@ describe("channel palettes (Stage 1)", () => {
     // Stage 3: Live comments, ref links and click-to-Direct ads (ad_click).
     expect(triggerTypesForScope("instagram")).toEqual(["keyword", "ig_comment", "ig_live_comment", "ig_story_reply", "ig_story_mention",
       "ig_ref", "first_inbound_message", "contact_created", "tag_added", "outside_hours", "ad_click", "default_reply", "manual",
-      "ig_share_to_story"]);
+      "ig_share_to_story", "ig_shared_post"]);
   });
 
   it("offers a legacy flow on both channels only what both run", () => {
