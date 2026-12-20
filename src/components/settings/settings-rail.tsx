@@ -52,7 +52,8 @@ const linkClass = (isActive: boolean) =>
     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50',
     isActive
       ? 'border-transparent bg-foreground/[0.08] font-semibold text-foreground'
-      : 'border-border bg-grouped-surface text-foreground hover:bg-foreground/[0.05] lg:bg-transparent',
+      // A lighter hover than the chosen row's fill, so the two never look alike.
+      : 'border-border bg-grouped-surface text-foreground hover:bg-foreground/[0.035] lg:bg-transparent',
   );
 
 /** A rail entry's icon: the section's soft colour icon. WhatsApp and Instagram keep their own logo. */

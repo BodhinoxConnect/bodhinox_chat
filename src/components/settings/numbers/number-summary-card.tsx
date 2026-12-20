@@ -48,7 +48,7 @@ export function CopyValue({ value, label }: { value: string; label: string }) {
       aria-label={t('copy', { label })}
       title={value}
       // A quiet grey value on one line, like a System Settings info row; it darkens on hover and copies the whole value.
-      className="group/copy inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-md text-left text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary sm:min-h-0"
+      className="group/copy inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-md text-left text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary sm:min-h-6"
     >
       <span className="min-w-0 truncate tabular-nums">{value}</span>
       <Copy className="size-3.5 shrink-0 opacity-70 group-hover/copy:opacity-100" aria-hidden />
