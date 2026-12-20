@@ -7,7 +7,7 @@ import { useTranslations } from 'next-intl';
 import { useAuth } from '@/hooks/use-auth';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { useConfirm } from '@/components/ui/confirm-dialog';
-import { PageHeader } from '@/components/ui/page-header';
+import { CircleAlert, Sparkles } from 'lucide-react';
 import { SettingsPanelHead } from '@/components/settings/settings-panel-head';
 import { SettingsRail, type RailExtraItem } from '@/components/settings/settings-rail';
 import { SettingsOverview } from '@/components/settings/settings-overview';
@@ -45,6 +45,7 @@ import { NeedsReviewPanel } from '@/components/settings/needs-review-panel';
 import { authFetch } from '@/lib/auth/client';
 import { HelpLink } from '@/components/help/help-link';
 import { SettingsSearch } from '@/components/settings/settings-search';
+import { SettingsSectionProvider } from '@/components/settings/settings-tile';
 import { SETTINGS_INDEX, type SettingsIndexEntry } from '@/lib/settings/settings-index';
 import {
   hiddenSections,
@@ -160,8 +161,8 @@ function SettingsPageInner() {
   // state; reload it when leaving a section so the nav and banners agree.
   useEffect(() => () => { void refreshChannels(); }, [section, refreshChannels]);
   const extraItems: RailExtraItem[] = [
-    ...(canEditSettings ? [{ id: AI_SECTION, label: tAi('railLabel'), group: 'connections' as const }] : []),
-    ...(canManageMembers ? [{ id: REVIEW_SECTION, label: tReview('railLabel'), group: 'inbox' as const,
+    ...(canEditSettings ? [{ id: AI_SECTION, label: tAi('railLabel'), group: 'connections' as const, icon: Sparkles, tone: 'purple' as const }] : []),
+    ...(canManageMembers ? [{ id: REVIEW_SECTION, label: tReview('railLabel'), group: 'inbox' as const, icon: CircleAlert, tone: 'orange' as const,
       badge: reviewCount ? reviewCount : undefined }] : []),
   ];
   const extra: ExtraSection | null = showAi ? AI_SECTION : showReview ? REVIEW_SECTION : null;
@@ -320,17 +321,18 @@ function SettingsPageInner() {
 
   return (
     <div>
-      <PageHeader title={t('pageTitle')} className="mb-0">
-        <SettingsSearch entries={searchable} onOpen={openEntry} />
-      </PageHeader>
+      {/* macOS System Settings: the window's name is not shown; search sits at the top of the sidebar. */}
+      <h1 className="sr-only">{t('pageTitle')}</h1>
 
-      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[224px_minmax(0,1fr)] lg:items-start lg:gap-8 xl:grid-cols-[232px_minmax(0,1fr)]">
-        <div className="min-w-0 lg:self-stretch lg:border-e lg:border-border lg:pe-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[248px_minmax(0,1fr)] lg:items-start lg:gap-8">
+        <div className="min-w-0 space-y-3 lg:rounded-[20px] lg:border lg:border-separator lg:bg-grouped-surface lg:p-2 lg:shadow-[0_1px_2px_rgb(0_0_0/0.04),0_8px_28px_rgb(0_0_0/0.06)]">
+          <SettingsSearch entries={searchable} onOpen={openEntry} />
           <SettingsRail active={extra ?? railSection(section)} onSelect={select} hints={hints}
             extraItems={extraItems} onSelectExtra={(id) => select(id === REVIEW_SECTION ? REVIEW_SECTION : AI_SECTION)}
             hidden={hidden} unsaved={unsaved} />
         </div>
-        <div className="mx-auto w-full min-w-0 max-w-[880px] pb-16">
+        <div className="settings-mac mx-auto w-full min-w-0 max-w-[760px] pb-16">
+          <SettingsSectionProvider section={extra ?? section}>
           {showAi ? (
             <div key={accountId} className="space-y-10" data-support-area="settings.ai">
               <AiAssistantSettings />
@@ -339,6 +341,7 @@ function SettingsPageInner() {
           ) : showReview ? (
             <NeedsReviewPanel key={accountId} onCountChange={setReviewCount} />
           ) : panel[section]}
+          </SettingsSectionProvider>
           <SettingsSaveBar />
         </div>
       </div>

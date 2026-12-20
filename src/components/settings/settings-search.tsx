@@ -63,7 +63,7 @@ export function SettingsSearch({ entries, onOpen }: {
   };
 
   return (
-    <div className="relative w-full sm:max-w-sm">
+    <div className="relative w-full">
       <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
       <Input
         type="search"
@@ -77,7 +77,7 @@ export function SettingsSearch({ entries, onOpen }: {
         value={query}
         onChange={(e) => { setQuery(e.target.value); setActive(0); }}
         onKeyDown={onKeyDown}
-        className="h-11 ps-9 sm:h-9"
+        className="h-11 rounded-full border-transparent bg-foreground/[0.06] ps-9 shadow-none focus-visible:bg-grouped-surface lg:h-8"
       />
       {open && (
         <div className="absolute inset-x-0 top-full z-30 mt-1 overflow-hidden rounded-xl border border-border bg-popover shadow-lg">

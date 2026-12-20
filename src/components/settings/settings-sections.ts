@@ -94,6 +94,44 @@ export const DEFAULT_SECTION: SettingsSection = 'workspace';
  * groups) and Connections (Integrations, Payment providers, API and webhooks, Conversion events). `top` is
  * the Overview, which the rail no longer lists.
  */
+/** The colour of a section's macOS-style icon tile (a --tile-* variable). */
+export type TileTone = 'blue' | 'gray' | 'red' | 'orange' | 'green' | 'purple' | 'pink' | 'indigo' | 'teal' | 'brown';
+
+/** Each section's tile colour, chosen the way System Settings colours its panes. */
+export const SECTION_TONE: Record<SettingsSection, TileTone> = {
+  overview: 'gray',
+  profile: 'blue',
+  security: 'gray',
+  notifications: 'red',
+  privacy: 'blue',
+  workspace: 'gray',
+  whatsapp: 'green',
+  instagram: 'pink',
+  webchat: 'teal',
+  members: 'blue',
+  inbox: 'indigo',
+  assignment: 'orange',
+  media: 'pink',
+  templates: 'teal',
+  'quick-replies': 'orange',
+  fields: 'purple',
+  'conversion-events': 'red',
+  deals: 'green',
+  plan: 'indigo',
+  invoices: 'gray',
+  'billing-details': 'brown',
+  integrations: 'purple',
+  payments: 'green',
+  connections: 'brown',
+  ads: 'orange',
+  api: 'gray',
+  'audit-log': 'gray',
+  'shop-store': 'blue',
+  'shop-selling': 'green',
+  'shop-customers': 'orange',
+  'shop-other': 'gray',
+};
+
 export interface SectionMeta {
   id: SettingsSection;
   label: string;

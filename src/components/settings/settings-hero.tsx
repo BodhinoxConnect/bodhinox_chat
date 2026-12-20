@@ -18,13 +18,14 @@ export function SettingsHero({ media, title, titleTestId, meta, action, facts, c
 }) {
   return (
     <div className="@container overflow-hidden rounded-group border border-separator bg-grouped-surface" data-testid={testId}>
-      <div className="flex flex-col gap-3 p-4 @md:flex-row @md:items-center @md:gap-4 @md:px-6 @md:py-4">
+      {/* Centred like the Apple Account pane: the picture, the name, one line under it. */}
+      <div className="flex flex-col items-center gap-3 px-4 pt-6 pb-5 text-center">
         <div className="relative w-fit shrink-0">{media}</div>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[17px] font-semibold text-foreground" title={title} data-testid={titleTestId}>{title}</p>
+        <div className="min-w-0 max-w-full">
+          <p className="truncate text-xl font-semibold text-foreground" title={title} data-testid={titleTestId}>{title}</p>
           {meta ? <div className="mt-0.5 text-sm text-muted-foreground">{meta}</div> : null}
         </div>
-        {action ? <div className="flex shrink-0 items-center gap-1">{action}</div> : null}
+        {action ? <div className="flex shrink-0 flex-wrap items-center justify-center gap-1">{action}</div> : null}
       </div>
       {/* Facts as Apple's info rows: the label on the left, the value on the right in grey. */}
       {facts.length > 0 && <dl className="border-t border-separator">

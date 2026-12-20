@@ -248,6 +248,20 @@ html[data-mode="light"] {
   --grouped-surface: var(--card);
 }
 
+/* macOS System Settings icon tiles: Apple's system colours behind a white symbol. */
+:root {
+  --tile-blue: #0a84ff;
+  --tile-gray: #8e8e93;
+  --tile-red: #ff3b30;
+  --tile-orange: #ff9500;
+  --tile-green: #34c759;
+  --tile-purple: #af52de;
+  --tile-pink: #ff2d55;
+  --tile-indigo: #5e5ce6;
+  --tile-teal: #30b0c7;
+  --tile-brown: #a2845e;
+}
+
 :root,
 html[data-theme="blue"] {
   --primary: #0071e3;
@@ -394,4 +408,24 @@ html[data-theme="rose"] {
 }
 @media (min-width: 48rem) {
   body:has([data-shop-buy-bar='wide'], [data-shop-buy-bar='both']) .shop-a11y > [data-part='footer'] { padding-bottom: var(--shop-buy-bar, 4rem); }
+}
+
+/*
+ * Settings, macOS System Settings (Tahoe) controls: text fields and pop-up buttons are soft grey fills with no outline
+ * until focused. Scoped to the Settings content so other pages keep their own fields.
+ */
+.settings-mac :is([data-slot="input"], [data-slot="select-trigger"], [data-slot="textarea"]) {
+  border-color: transparent;
+  border-radius: 9px;
+  background-color: color-mix(in srgb, var(--foreground) 6%, transparent);
+}
+.settings-mac :is([data-slot="input"], [data-slot="select-trigger"], [data-slot="textarea"]):hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--foreground) 9%, transparent);
+}
+.settings-mac :is([data-slot="input"], [data-slot="select-trigger"], [data-slot="textarea"]):focus-visible {
+  border-color: var(--ring);
+  background-color: var(--grouped-surface);
+}
+.settings-mac :is([data-slot="input"], [data-slot="select-trigger"], [data-slot="textarea"])[aria-invalid="true"] {
+  border-color: var(--destructive);
 }

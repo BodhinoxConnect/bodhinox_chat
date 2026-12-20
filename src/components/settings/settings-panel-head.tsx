@@ -1,7 +1,11 @@
+'use client';
+
 import { isValidElement, type ReactNode } from 'react';
 
 import { cn } from '@/lib/utils';
 import { InfoHint } from '@/components/ui/info-hint';
+import { SECTION_META, SECTION_TONE, type SettingsSection } from './settings-sections';
+import { SettingsTile, useSettingsSection } from './settings-tile';
 
 /**
  * Section header shown at the top of every settings panel — a title,
@@ -24,17 +28,21 @@ export function SettingsPanelHead({
   className?: string;
 }) {
   const folded = textOf(description).trim() || null;
+  // Like a macOS System Settings pane: the section's coloured tile beside its name.
+  const section = useSettingsSection();
+  const meta = section && section in SECTION_META ? SECTION_META[section as SettingsSection] : null;
+  const lead = icon ?? (meta ? <SettingsTile size="md" icon={meta.icon} tone={SECTION_TONE[meta.id]} /> : null);
   return (
     <div
       className={cn(
-        'mb-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between',
+        'mb-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between',
         className,
       )}
     >
       <div className="min-w-0 sm:flex-[1_1_16rem]">
         <div className="flex items-center gap-1">
-          {icon ? <span className="me-1.5 flex size-8 shrink-0 items-center justify-center">{icon}</span> : null}
-          <h2 className="text-2xl font-bold tracking-tight text-foreground">
+          {lead ? <span className="me-1.5 flex size-8 shrink-0 items-center justify-center">{lead}</span> : null}
+          <h2 className="text-[22px] font-bold tracking-[-0.01em] text-foreground">
             {title}
           </h2>
           {folded ? <InfoHint text={folded} /> : null}

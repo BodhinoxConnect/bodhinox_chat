@@ -2,16 +2,23 @@
 
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
+import type { LucideIcon } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 import { useEdgeFade } from '@/components/ui/use-edge-fade';
 import { ChannelGlyph } from '@/components/inbox/channel-glyph';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { useAuth } from '@/hooks/use-auth';
+import { SettingsTile } from './settings-tile';
 import {
   isRailSection,
   railSection,
   RAIL_GROUPS,
+  SECTION_META,
+  SECTION_TONE,
   SETTINGS_SECTIONS,
   type SectionMeta,
+  type TileTone,
   type SettingsSection,
 } from './settings-sections';
 
@@ -23,6 +30,9 @@ export interface RailExtraItem {
   id: string;
   label: string;
   group: SectionMeta['group'];
+  /** Its macOS-style icon tile. */
+  icon?: LucideIcon;
+  tone?: TileTone;
   /** A count shown at the row's end (e.g. sends that need review). */
   badge?: ReactNode;
 }
@@ -32,18 +42,26 @@ export interface RailExtraItem {
 // drives the row→column switch in the markup below — keep the two in sync.
 const RAIL_DESKTOP_MIN_PX = 1024;
 
-// One look for every rail entry, ManyChat's way: plain text (a channel shows its small logo). A quiet row on desktop, a soft
-// pill in the horizontal scroller; the active one is in accent text (ManyChat's green, our blue).
+// macOS System Settings (Tahoe): every entry is its coloured icon tile and its name; the chosen one is filled with the
+// accent colour. On a phone the entries are pills in a strip that scrolls sideways.
 const linkClass = (isActive: boolean) =>
   cn(
-    'flex min-h-[34px] pointer-coarse:min-h-11 shrink-0 items-center gap-2.5 rounded-full border px-3 py-1.5 text-start text-sm font-medium whitespace-nowrap transition-colors duration-150',
-    'lg:w-full lg:rounded-lg lg:border-0 lg:px-2.5',
+    'group/rail flex min-h-9 pointer-coarse:min-h-11 shrink-0 items-center gap-2 rounded-full border py-1 ps-1.5 pe-3 text-start text-sm whitespace-nowrap transition-colors duration-150',
+    'lg:min-h-8 lg:w-full lg:rounded-[9px] lg:border-0 lg:px-1.5',
     // An inset ring: the rail scrolls, so an outer outline would be cut off at its edges.
     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50',
     isActive
-      ? 'border-transparent bg-muted font-medium text-[color-mix(in_srgb,var(--primary)_80%,black)] lg:bg-transparent lg:hover:bg-muted/60 dark:text-primary'
-      : 'border-border text-muted-foreground hover:bg-muted/60 hover:text-foreground',
+      ? 'border-transparent bg-primary font-medium text-primary-foreground focus-visible:ring-primary-foreground/70'
+      : 'border-border bg-grouped-surface text-foreground hover:bg-foreground/[0.06] lg:bg-transparent',
   );
+
+/** A rail entry's icon: the channel's own logo, or the section's coloured tile. */
+function RailIcon({ section }: { section: SettingsSection }) {
+  if (section === 'whatsapp' || section === 'instagram') {
+    return <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-[7px] bg-white shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.12)]"><ChannelGlyph channel={section} /></span>;
+  }
+  return <SettingsTile icon={SECTION_META[section].icon} tone={SECTION_TONE[section]} />;
+}
 
 /**
  * The settings left rail — grouped, vertical on desktop and a
@@ -71,6 +89,7 @@ export function SettingsRail({
   unsaved?: ReadonlySet<string>;
 }) {
   const t = useTranslations('Settings');
+  const { profile } = useAuth();
   const activeRef = useRef<HTMLButtonElement>(null);
   const fadeRef = useEdgeFade<HTMLElement>();
   const headingId = useId();
@@ -92,9 +111,8 @@ export function SettingsRail({
       ref={fadeRef}
       aria-label={t('sectionsNav')}
       className={cn(
-        'edge-fade-x flex gap-1 overflow-x-auto pb-3 max-lg:[scrollbar-width:none] max-lg:[&::-webkit-scrollbar]:hidden',
-        'border-b border-border',
-        'lg:flex-col lg:overflow-visible lg:border-b-0 lg:pb-4',
+        'edge-fade-x flex gap-1.5 overflow-x-auto pb-1 max-lg:[scrollbar-width:none] max-lg:[&::-webkit-scrollbar]:hidden',
+        'lg:flex-col lg:gap-0 lg:overflow-visible lg:pb-0',
       )}
     >
       {RAIL_GROUPS.map(({ group, sections }) => {
@@ -108,9 +126,10 @@ export function SettingsRail({
             key={group}
             role="group"
             aria-labelledby={`${headingId}-${group}`}
-            className="flex shrink-0 gap-1 lg:flex-col lg:gap-0.5 lg:not-first:mt-5"
+            className="flex shrink-0 gap-1.5 lg:flex-col lg:gap-px lg:not-first:mt-4"
           >
-            <div id={`${headingId}-${group}`} className="hidden px-2.5 pb-1 text-base font-medium text-foreground lg:block">{t(`groups.${group}`)}</div>
+            {/* macOS separates groups by space alone; the name stays for screen readers. */}
+            <div id={`${headingId}-${group}`} className="sr-only">{t(`groups.${group}`)}</div>
             {items.map((s) => {
               const isActive = s === activeEntry;
               const isUnsaved = unsaved?.has(s) ?? false;
@@ -121,12 +140,30 @@ export function SettingsRail({
                   type="button"
                   onClick={() => onSelect(s)}
                   aria-current={isActive ? 'page' : undefined}
-                  className={linkClass(isActive)}
+                  className={cn(linkClass(isActive), s === 'profile' && 'lg:mb-3 lg:py-1.5')}
                 >
-                  {s === 'whatsapp' || s === 'instagram' ? <ChannelGlyph channel={s} /> : null}
-                  <span className="flex-1">{t(`sections.${s}`)}</span>
+                  {s === 'profile' ? (
+                    // The account row at the top of the sidebar, like the Apple Account row.
+                    <>
+                      <Avatar className="size-6 lg:size-10">
+                        {profile?.avatar_url ? <AvatarImage src={profile.avatar_url} alt="" /> : null}
+                        <AvatarFallback className="bg-[var(--tile-blue)] text-xs font-semibold text-white lg:text-base">
+                          {(profile?.full_name || profile?.email || '?').trim().charAt(0).toUpperCase()}
+                        </AvatarFallback>
+                      </Avatar>
+                      <span className="min-w-0 flex-1">
+                        {profile?.full_name ? <span className="hidden truncate font-semibold lg:block">{profile.full_name}</span> : null}
+                        <span className={cn('block truncate', profile?.full_name && 'lg:text-xs', profile?.full_name && (isActive ? 'lg:text-primary-foreground/85' : 'lg:text-muted-foreground'))}>{t(`sections.${s}`)}</span>
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <RailIcon section={s} />
+                      <span className="flex-1">{t(`sections.${s}`)}</span>
+                    </>
+                  )}
                   {isUnsaved ? (
-                    <span className="size-2 shrink-0 rounded-full bg-primary" title={t('unsavedChanges')}>
+                    <span className={cn('size-2 shrink-0 rounded-full', isActive ? 'bg-primary-foreground' : 'bg-primary')} title={t('unsavedChanges')}>
                       <span className="sr-only">{t('unsavedChanges')}</span>
                     </span>
                   ) : null}
@@ -134,7 +171,7 @@ export function SettingsRail({
                     <span
                       className={cn(
                         'hidden items-center gap-1.5 text-xs lg:inline-flex',
-                        'text-muted-foreground',
+                        isActive ? 'text-primary-foreground/85' : 'text-muted-foreground',
                       )}
                     >
                       {hints[s]}
@@ -156,9 +193,10 @@ export function SettingsRail({
                     aria-current={isActive ? 'page' : undefined}
                     className={linkClass(isActive)}
                   >
+                    {item.icon ? <SettingsTile icon={item.icon} tone={item.tone ?? 'gray'} /> : null}
                     <span className="flex-1">{item.label}</span>
                     {item.badge != null ? (
-                      <span className="min-w-5 shrink-0 rounded-full bg-destructive px-1.5 text-center text-xs font-semibold tabular-nums text-white">
+                      <span className={cn('min-w-5 shrink-0 rounded-full bg-destructive px-1.5 text-center text-xs font-semibold tabular-nums text-white', isActive && 'ring-2 ring-primary-foreground')}>
                         {item.badge}
                       </span>
                     ) : null}
