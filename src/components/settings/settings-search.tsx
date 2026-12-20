@@ -80,7 +80,7 @@ export function SettingsSearch({ entries, onOpen }: {
         className="h-11 rounded-full border-transparent bg-foreground/[0.06] ps-9 shadow-none focus-visible:bg-grouped-surface lg:h-8"
       />
       {open && (
-        <div className="absolute inset-x-0 top-full z-30 mt-1 overflow-hidden rounded-xl border border-border bg-popover shadow-lg">
+        <div className="settings-pop absolute inset-x-0 top-full z-30 mt-1 overflow-hidden rounded-xl border border-border bg-popover shadow-lg">
           {results.length ? (
             <ul id={listId} role="listbox" aria-label={t('label')} className="max-h-80 overflow-y-auto py-1">
               {results.map((entry, i) => {

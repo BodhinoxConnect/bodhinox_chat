@@ -336,6 +336,8 @@ function SettingsPageInner() {
         </div>
         <div className="settings-mac mx-auto w-full min-w-0 max-w-[760px] pb-16">
           <SettingsSectionProvider section={extra ?? section}>
+          {/* Keyed by section so each new pane fades up into place. */}
+          <div key={extra ?? section} className="settings-pane">
           {showAi ? (
             <div key={accountId} className="space-y-10" data-support-area="settings.ai">
               <AiAssistantSettings />
@@ -344,6 +346,7 @@ function SettingsPageInner() {
           ) : showReview ? (
             <NeedsReviewPanel key={accountId} onCountChange={setReviewCount} />
           ) : panel[section]}
+          </div>
           </SettingsSectionProvider>
           <SettingsSaveBar />
         </div>

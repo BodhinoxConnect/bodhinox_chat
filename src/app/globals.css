@@ -467,3 +467,70 @@ html[data-theme="rose"] {
 .settings-mac [data-slot="switch"][data-unchecked] {
   background-color: color-mix(in srgb, var(--foreground) 18%, transparent);
 }
+
+/*
+ * Settings motion, Apple's way (HIG Motion): brief, precise, never in the way, softer for a mouse than for touch.
+ * Everything here stops for people who ask their system for reduced motion.
+ */
+@keyframes settings-pane-in {
+  from { opacity: 0; transform: translateY(6px); }
+}
+@keyframes settings-pop-in {
+  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+}
+/* A new pane fades up into place, like switching panes in System Settings. */
+.settings-pane {
+  animation: settings-pane-in 240ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+/* The search results drop in from the field. */
+.settings-pop {
+  transform-origin: top center;
+  animation: settings-pop-in 160ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+/* Sidebar rows: the highlight and the tile settle softly; a press dims the row the way a Mac sidebar does. */
+.settings-sidebar nav button {
+  transition: background-color 160ms ease, color 160ms ease;
+}
+.settings-sidebar nav button:active:not([aria-current]) {
+  background-color: color-mix(in srgb, var(--foreground) 12%, transparent);
+}
+/* Fields: the focus ring grows in rather than snapping on. */
+.settings-mac :is([data-slot="input"], [data-slot="select-trigger"], [data-slot="textarea"]) {
+  transition: box-shadow 180ms ease, background-color 180ms ease, border-color 180ms ease;
+}
+/*
+ * Switches, Liquid Glass style: pressing stretches the knob into a pill, letting go springs it across with a small
+ * overshoot, and the track colour cross-fades.
+ */
+.settings-mac [data-slot="switch"] {
+  transition: background-color 220ms ease;
+}
+.settings-mac [data-slot="switch-thumb"] {
+  transition: translate 380ms cubic-bezier(0.3, 1.4, 0.55, 1), width 180ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.settings-mac [data-slot="switch"]:active:not([data-disabled]) [data-slot="switch-thumb"] {
+  width: 1.25rem;
+}
+.settings-mac [data-slot="switch"][data-checked]:active:not([data-disabled]) [data-slot="switch-thumb"] {
+  translate: 0.75rem 0;
+}
+.settings-mac [data-slot="switch"][data-checked]:active:not([data-disabled]):dir(rtl) [data-slot="switch-thumb"] {
+  translate: -0.75rem 0;
+}
+/* Buttons in Settings sink slightly while pressed and spring back. */
+.settings-mac [data-slot="button"] {
+  transition: transform 220ms cubic-bezier(0.3, 1.4, 0.55, 1), background-color 160ms ease, box-shadow 160ms ease, opacity 160ms ease;
+}
+.settings-mac [data-slot="button"]:active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: 90ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .settings-pane, .settings-pop { animation: none; }
+  .settings-sidebar nav button,
+  .settings-mac [data-slot="switch"],
+  .settings-mac [data-slot="switch-thumb"],
+  .settings-mac [data-slot="button"],
+  .settings-mac :is([data-slot="input"], [data-slot="select-trigger"], [data-slot="textarea"]) { transition: none; }
+  .settings-mac [data-slot="button"]:active:not(:disabled) { transform: none; }
+}
