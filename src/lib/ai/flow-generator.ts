@@ -29,7 +29,7 @@ import { flowSendFailurePathEnabled } from '@/lib/flows/send-failure-flag'
 import { generateReply } from './generate'
 import { AiError, type AiConfig, type AiUsage, type ChatMessage, type GenerateResult } from './types'
 
-export const FLOW_GOAL_MAX = 2000
+export const FLOW_GOAL_MAX = 5000
 /**
  * "Start with AI chat" (row 8, P3 B5): the follow-up turns a chat may send
  * with its first goal. The server keeps no chat: the client sends the goal
