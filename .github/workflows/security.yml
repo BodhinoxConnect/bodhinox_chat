@@ -2,6 +2,7 @@ name: Security scans
 # Free stand-ins for GitHub's code scanning and secret scanning, which private repos only get
 # with the paid GitHub Code Security / Secret Protection add-ons.
 # - Pull requests: a new finding fails the check, so it is fixed before merging.
+# - They run only while the repo is private: a public repo still gets GitHub's own free scans.
 # - main: the scans only report. Railway waits for every check, and a deploy should never be
 #   held up by a finding that is already in the code.
 on:
@@ -17,6 +18,7 @@ concurrency:
 jobs:
   secrets:
     name: secret scan (gitleaks)
+    if: github.event.repository.private
     runs-on: ubuntu-latest
     continue-on-error: ${{ github.event_name == 'push' }}
     steps:
@@ -45,6 +47,7 @@ jobs:
 
   code:
     name: code scan (semgrep)
+    if: github.event.repository.private
     runs-on: ubuntu-latest
     continue-on-error: ${{ github.event_name == 'push' }}
     container: semgrep/semgrep:1.190.0
