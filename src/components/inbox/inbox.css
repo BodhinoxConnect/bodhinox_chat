@@ -25,8 +25,8 @@ html[data-mode='dark'] .studio-inbox {
   --inbox-note: #3a3210;
   --inbox-note-fg: #f3dc8a;
   --inbox-thread-bg: var(--background);
-  --inbox-in-bubble: #3a3a3c;
-  --inbox-muted: #3a3a3c;
+  --inbox-in-bubble: #262628;
+  --inbox-muted: #262628;
 }
 
 /* The open chat (header, messages, reply box) on the chat colour. */
