@@ -37,6 +37,15 @@ export function useShareToStoryEnabled(): boolean {
 }
 
 /**
+ * Whether the shared-post trigger is on for this deployment (IG_SHARE_TRIGGER_ENABLED, v2.4-b, from
+ * GET /api/instagram/status). False while loading and on failure, so the picker never offers a trigger
+ * that cannot fire; a flow that already has it keeps showing it.
+ */
+export function useSharedPostTriggerEnabled(): boolean {
+  return useInstagramSwitch("sharedPostTriggerEnabled") === true;
+}
+
+/**
  * Whether a comment trigger may keep its public reply for a refused DM (INSTAGRAM_BACKUP_PUBLIC_REPLY_ENABLED, igp-c).
  * Null while loading and on failure, so the editor calls the choice inactive only when it is known to be.
  */
@@ -44,7 +53,25 @@ export function useBackupPublicReplyEnabled(): boolean | null {
   return useInstagramSwitch("backupPublicReplyEnabled");
 }
 
-function useInstagramSwitch(name: "shareToStoryEnabled" | "backupPublicReplyEnabled"): boolean | null {
+/**
+ * v2.4-d: whether a comment trigger may wait for a post with a caption code (IG_CAPTION_CODE_ENABLED). False while
+ * loading, so the choice appears only once the switch is known to be on.
+ */
+export function useCaptionCodeEnabled(): boolean {
+  return useInstagramSwitch("captionCodeEnabled") === true;
+}
+
+/**
+ * v2.4-c: whether a comment trigger may listen to any of the account's ads (IG_AD_COMMENTS_ENABLED).
+ * Null while loading and on failure.
+ */
+export function useAdCommentsEnabled(): boolean | null {
+  return useInstagramSwitch("adCommentsEnabled");
+}
+
+function useInstagramSwitch(
+  name: "shareToStoryEnabled" | "backupPublicReplyEnabled" | "adCommentsEnabled" | "captionCodeEnabled" | "sharedPostTriggerEnabled",
+): boolean | null {
   const [enabled, setEnabled] = useState<boolean | null>(null);
   useEffect(() => {
     let cancelled = false;

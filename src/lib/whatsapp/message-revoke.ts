@@ -130,6 +130,8 @@ async function tombstone(input: RevokeInput<Person | null>, side: Side): Promise
         deleted_in_phone_app_at=CASE WHEN ${!customer} THEN LEAST(COALESCE(${at}::timestamptz, now()), now()) END,
         content_text=NULL, media_url=NULL, media_type=NULL, interactive_payload=NULL
       WHERE account_id=${accountId}::uuid AND id=${target.id}::uuid`;
+    // What was said in a voice note goes with it (v1.5-a); a transcript still being made finds no row and is dropped.
+    await tx.$executeRaw`DELETE FROM message_transcripts WHERE account_id=${accountId}::uuid AND message_id=${target.id}::uuid`;
     await tx.$executeRaw`UPDATE conversations SET last_message_text=${DELETED_PREVIEW}, updated_at=now()
       WHERE account_id=${accountId}::uuid AND id=${target.conversation_id}::uuid AND NOT EXISTS (
         SELECT 1 FROM messages d JOIN messages n ON n.account_id=d.account_id AND n.conversation_id=d.conversation_id

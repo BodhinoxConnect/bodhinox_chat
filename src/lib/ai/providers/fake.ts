@@ -19,7 +19,7 @@
 //   invalid_json             malformed JSON
 // Otherwise a short neutral reply. Usage is reported as characters / 4.
 
-import { AiError, type ChatMessage, type ProviderResult } from '../types';
+import { AiError, type AiUsage, type ChatMessage, type ProviderResult } from '../types';
 import { HANDOFF_SENTINEL } from '../defaults';
 
 export interface FakeChatArgs {
@@ -30,13 +30,17 @@ export interface FakeChatArgs {
   timeoutMs: number;
 }
 
+export interface FakeTranscribeArgs { provider: string; model: string; mime: string; byteLength: number }
+
 export interface FakeTransport {
   chat(args: FakeChatArgs): Promise<ProviderResult>;
   embed(inputs: string[]): Promise<number[][]>;
+  /** Speech to text (v1.5-a). The audio bytes are never recorded. */
+  transcribe?(args: FakeTranscribeArgs): Promise<{ text: string; language: string | null; usage: AiUsage | null; seconds: number | null }>;
 }
 
 export interface FakeCall {
-  kind: 'chat' | 'embed';
+  kind: 'chat' | 'embed' | 'transcribe';
   systemPrompt: string;
   messages: ChatMessage[];
   inputs: string[];
@@ -127,6 +131,10 @@ export function createFakeTransport(): FakeTransport {
     async embed(inputs) {
       calls.push({ kind: 'embed', systemPrompt: '', messages: [], inputs: [...inputs] });
       return inputs.map(fakeEmbedding);
+    },
+    async transcribe({ provider, model, mime, byteLength }) {
+      calls.push({ kind: 'transcribe', systemPrompt: '', messages: [], inputs: [`${provider}:${model}:${mime}:${byteLength}`] });
+      return { text: 'Synthetic voice note text', language: 'en', usage: { promptTokens: 320, completionTokens: 8, totalTokens: 328 }, seconds: null };
     },
   };
 }

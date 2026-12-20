@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import type { IgCommentTriggerConfig } from '@/lib/flows/types';
 import {
-  BACKUP_REPLY_VAR, backupReplyText, commentMatchesTrigger, isNextPost, keywordListMatches, pickPublicReply, postScopeMatch, rankCommentFlows,
+  BACKUP_REPLY_VAR, adScopeMatch, backupReplyText, commentMatchesTrigger, isNextPost, keywordListMatches, pickPublicReply, postScopeMatch, rankCommentFlows,
 } from './comment-matching';
 
 const IG = '11111111-1111-4111-8111-111111111111';
@@ -75,7 +75,38 @@ describe('next-post resolution', () => {
   });
 });
 
+describe('caption-code posts (v2.4-d)', () => {
+  const code = cfg({ post_scope: 'caption_code', caption_code: 'bx4k2p', code_after: '2026-12-19T00:00:00Z' });
+  it('matches only the bound post and never asks for a check', () => {
+    expect(postScopeMatch(code, '1700', '1700')).toBe('yes');
+    expect(postScopeMatch(code, '1800', '1700')).toBe('no');
+    expect(postScopeMatch(code, '1700')).toBe('no');
+    expect(postScopeMatch(code, '1700', null)).toBe('no');
+    expect(postScopeMatch(code, null, '1700')).toBe('no');
+    expect(commentMatchesTrigger(code, comment('hi'), '1700')).toBe('yes');
+    expect(commentMatchesTrigger(code, comment('hi'))).toBe('no');
+  });
+  it('ranks a caption-code flow with specific posts, ahead of next and any', () => {
+    const ranked = rankCommentFlows([
+      { flowId: 'a', createdAt: '2026-01-01T00:00:00Z', config: cfg() },
+      { flowId: 'c', createdAt: '2026-01-02T00:00:00Z', config: cfg({ post_scope: 'next' }) },
+      { flowId: 'k', createdAt: '2026-03-01T00:00:00Z', config: code },
+      { flowId: 'd', createdAt: '2026-02-01T00:00:00Z', config: cfg({ post_scope: 'specific', media_ids: ['1'] }) },
+    ]);
+    expect(ranked.map((f) => f.flowId)).toEqual(['d', 'k', 'c', 'a']);
+  });
+});
+
 describe('ranking and public replies', () => {
+  it('ranks specific, then any ad (v2.4-c), then next, then any', () => {
+    const ranked = rankCommentFlows([
+      { flowId: 'any', createdAt: '2026-01-01T00:00:00Z', config: cfg() },
+      { flowId: 'next', createdAt: '2026-01-01T00:00:00Z', config: cfg({ post_scope: 'next' }) },
+      { flowId: 'ad', createdAt: '2026-03-01T00:00:00Z', config: cfg({ post_scope: 'ad', any_ad: true }) },
+      { flowId: 'specific', createdAt: '2026-04-01T00:00:00Z', config: cfg({ post_scope: 'specific', media_ids: ['1'] }) },
+    ]);
+    expect(ranked.map((f) => f.flowId)).toEqual(['specific', 'ad', 'next', 'any']);
+  });
   it('ranks specific, then next, then any; oldest first within a scope', () => {
     const ranked = rankCommentFlows([
       { flowId: 'a', createdAt: '2026-01-01T00:00:00Z', config: cfg() },
@@ -119,5 +150,80 @@ describe('backup public reply (igp-c)', () => {
     for (const index of [0, 2, 3, 4, 5, 6, -1, 1.5, NaN, '1', 'Customer text', ['One'], null, undefined]) expect(text(index), String(index)).toBeNull();
     for (const id of [undefined, '', 18]) expect(text(1, { ig_comment_id: id })).toBeNull();
     for (const vars of [null, undefined, { ig_comment_id: '1800' }]) expect(backupReplyText(triggers, vars, valid)).toBeNull();
+  });
+});
+
+describe('any ad (v2.4-c)', () => {
+  const ad = (text: string, over: { adId?: string | null; adCommentsEnabled?: boolean } = {}) =>
+    ({ ...comment(text), adId: '120200000000001', adCommentsEnabled: true, ...over });
+  const anyAd = cfg({ post_scope: 'ad', any_ad: true });
+
+  it('matches only a comment with a valid ad id while the switch is on', () => {
+    expect(commentMatchesTrigger(anyAd, ad('hi'))).toBe('yes');
+    expect(commentMatchesTrigger(anyAd, ad('hi', { adId: null }))).toBe('no');
+    expect(commentMatchesTrigger(anyAd, ad('hi', { adId: 'abc' }))).toBe('no');
+    expect(commentMatchesTrigger(anyAd, ad('hi', { adId: '1'.repeat(33) }))).toBe('no');
+    expect(commentMatchesTrigger(anyAd, comment('hi'))).toBe('no');
+  });
+  it('switch off: matches nothing and never falls back to any post', () => {
+    expect(commentMatchesTrigger(anyAd, ad('hi', { adCommentsEnabled: false }))).toBe('no');
+    expect(commentMatchesTrigger(anyAd, { ...comment('hi'), adId: '120200000000001' })).toBe('no');
+    expect(adScopeMatch({ adId: '1' })).toBe('no');
+    expect(adScopeMatch({ adId: '1', adCommentsEnabled: true })).toBe('yes');
+  });
+  it('postScopeMatch never matches an any-ad trigger by post id', () => {
+    for (const id of ['1700', '1', null]) expect(postScopeMatch(anyAd, id)).toBe('no');
+  });
+  it('wave 28 review: fails closed on the scope alone, and on any_ad with another scope', () => {
+    // Code that ignores any_ad (before v2.4-c) still sees the 'ad' scope, which matches no post.
+    for (const id of ['1700', '1', null]) expect(postScopeMatch(cfg({ post_scope: 'ad' }), id)).toBe('no');
+    expect(commentMatchesTrigger(cfg({ post_scope: 'ad' }), ad('hi'))).toBe('no');
+    // The pre-review shape (any post with any_ad) never answers every comment, nor ad comments.
+    const old = cfg({ post_scope: 'any', any_ad: true });
+    expect(commentMatchesTrigger(old, ad('hi'))).toBe('no');
+    expect(commentMatchesTrigger(old, comment('hi'))).toBe('no');
+  });
+  it('keywords and the account filter still apply to ad matches', () => {
+    const kw = cfg({ post_scope: 'ad', any_ad: true, include_keywords: ['price'], exclude_keywords: ['spam'] });
+    expect(commentMatchesTrigger(kw, ad('Price?'))).toBe('yes');
+    expect(commentMatchesTrigger(kw, ad('hello'))).toBe('no');
+    expect(commentMatchesTrigger(kw, ad('price spam'))).toBe('no');
+    expect(commentMatchesTrigger(cfg({ post_scope: 'ad', any_ad: true, instagram_account_id: '22222222-2222-4222-8222-222222222222' }), ad('hi'))).toBe('no');
+  });
+  it('existing scopes give the same answer with or without an ad id', () => {
+    const configs = [cfg(), cfg({ post_scope: 'specific', media_ids: ['1700'] }), cfg({ post_scope: 'specific', media_ids: ['9'] }),
+      cfg({ post_scope: 'next', next_after: '2026-01-01T00:00:00Z' }), cfg({ post_scope: 'next', resolved_media_id: '1700' })];
+    for (const c of configs) {
+      expect(commentMatchesTrigger(c, ad('hi'))).toBe(commentMatchesTrigger(c, comment('hi')));
+      expect(commentMatchesTrigger(c, ad('hi', { adCommentsEnabled: false }))).toBe(commentMatchesTrigger(c, comment('hi')));
+    }
+  });
+});
+
+describe('ad comment on a caption-code post (wave 28: v2.4-c with v2.4-d)', () => {
+  const bound = '1700';
+  const code = cfg({ post_scope: 'caption_code', caption_code: 'bx4k2p', code_after: '2026-12-19T00:00:00Z' });
+  const anyAd = cfg({ post_scope: 'ad', any_ad: true });
+  const adComment = (over: { adCommentsEnabled?: boolean } = {}) =>
+    ({ ...comment('hi', bound), adId: '120200000000001', adCommentsEnabled: true, ...over });
+
+  it('the caption-code trigger still matches its bound post when the comment arrives through an ad', () => {
+    expect(commentMatchesTrigger(code, adComment(), bound)).toBe('yes');
+    expect(commentMatchesTrigger(code, adComment({ adCommentsEnabled: false }), bound)).toBe('yes');
+    // Not bound yet (or IG_CAPTION_CODE_ENABLED off, so no binding is read): the ad id alone never matches it.
+    expect(commentMatchesTrigger(code, adComment(), null)).toBe('no');
+  });
+  it('the caption-code flow ranks ahead of an any-ad flow that also matches', () => {
+    expect(commentMatchesTrigger(anyAd, adComment())).toBe('yes');
+    const ranked = rankCommentFlows([
+      { flowId: 'ad', createdAt: '2026-01-01T00:00:00Z', config: anyAd },
+      { flowId: 'code', createdAt: '2026-12-19T00:00:00Z', config: code },
+    ]);
+    expect(ranked.map((f) => f.flowId)).toEqual(['code', 'ad']);
+  });
+  it('with the caption code unbound, the any-ad flow answers the ad comment alone', () => {
+    const offers = [{ flowId: 'ad', config: anyAd }, { flowId: 'code', config: code }]
+      .filter((f) => commentMatchesTrigger(f.config, adComment(), null) !== 'no');
+    expect(offers.map((f) => f.flowId)).toEqual(['ad']);
   });
 });

@@ -10,7 +10,8 @@ import { requireItemRoom } from '@/lib/billing/limits';
 import { dataError } from '@/lib/data/errors';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { APPEARANCE_IMAGE_MAX, mediaIdsOf, parseAppearance, parseAppearanceInput, type WidgetAppearance } from './appearance';
-import { normalizeAllowedDomains, WIDGET_NAME_MAX } from './config';
+import { normalizeAllowedDomains, WEBCHAT_AI_DAILY_CAP_MAX, webchatAiEnabled, WIDGET_NAME_MAX } from './config';
+import { aiDisplayName } from './agent-rules';
 import { parseDisplayRules, parseDisplayRulesInput, type DisplayRules } from './display-rules';
 import { fieldType } from '@/lib/contacts/custom-field-types';
 import { MAX_CONSENT_HISTORY, parsePrechatForm, parsePrechatInput, type PrechatForm, type PrechatInput } from './prechat';
@@ -46,11 +47,17 @@ export interface WebWidgetDetail extends WebWidgetSummary {
   appearance: Record<string, unknown>;
   display_rules: Record<string, unknown>;
   prechat_form: Record<string, unknown>;
+  /** v1.5-i: set by the route (true) only while WEBCHAT_AI_ENABLED is on: the settings page offers AI replies. */
+  ai_available?: boolean;
 }
 
 export interface WidgetCreate { name: string; allowed_domains: string[] }
 export interface WidgetPatch { name?: string; enabled?: boolean; allowed_domains?: string[]; visitor_uploads?: boolean;
-  prechat_form?: PrechatInput; appearance?: WidgetAppearance; display_rules?: DisplayRules }
+  prechat_form?: PrechatInput; appearance?: WidgetAppearance; display_rules?: DisplayRules;
+  /** v1.5-i: the AI answers visitors of this widget, and its replies per 24 hours (WEBCHAT_AI_ENABLED only). */
+  ai_replies?: boolean; ai_daily_cap?: number;
+  /** v1.5-j: the AI's name and avatar (a media library image) in the widget; null clears (WEBCHAT_AI_ENABLED only). */
+  ai_display_name?: string | null; ai_avatar?: string | null }
 
 // Control characters (NUL makes PostgreSQL refuse the text with 22021) answer 400, not 500.
 const Name = z.string().trim().min(1).max(WIDGET_NAME_MAX).regex(/^[^\u0000-\u001f\u007f]+$/);
@@ -58,7 +65,9 @@ const Domains = z.array(z.string().max(300)).max(100);
 const CreateBody = z.object({ name: Name, allowed_domains: Domains.optional() }).strict();
 const PatchBody = z.object({ name: Name.optional(), enabled: z.boolean().optional(), allowed_domains: Domains.optional(),
   visitor_uploads: z.boolean().optional(), prechat_form: z.unknown().optional(), appearance: z.unknown().optional(),
-  display_rules: z.unknown().optional() })
+  display_rules: z.unknown().optional(), ai_replies: z.boolean().optional(),
+  ai_daily_cap: z.number().int().min(1).max(WEBCHAT_AI_DAILY_CAP_MAX).optional(),
+  ai_display_name: z.string().max(200).nullable().optional(), ai_avatar: z.string().uuid().nullable().optional() })
   .strict().refine((value) => Object.keys(value).length > 0);
 
 const DISPLAY_RULES_BYTES = 14_000;
@@ -77,7 +86,12 @@ export function parseWidgetCreate(body: unknown): WidgetCreate {
   return { name: parsed.data.name, allowed_domains: domainsOf(parsed.data.allowed_domains) ?? [] };
 }
 
-/** PATCH body: any of `{ name, enabled, allowed_domains, visitor_uploads, prechat_form, appearance, display_rules }`, at least one. */
+/**
+ * PATCH body: any of `{ name, enabled, allowed_domains, visitor_uploads, prechat_form, appearance, display_rules }`, at least one.
+ * v1.5-i: also `ai_replies` and `ai_daily_cap` (1..5000), refused while WEBCHAT_AI_ENABLED is off.
+ * v1.5-j: also `ai_display_name` (1..40 characters, '' or null clears) and `ai_avatar` (a media id, null clears), refused
+ * while WEBCHAT_AI_ENABLED is off.
+ */
 export function parseWidgetPatch(body: unknown): WidgetPatch {
   const parsed = PatchBody.safeParse(body);
   if (!parsed.success) throw new WebchatError('invalid_request');
@@ -86,6 +100,22 @@ export function parseWidgetPatch(body: unknown): WidgetPatch {
   if (parsed.data.enabled !== undefined) patch.enabled = parsed.data.enabled;
   if (parsed.data.allowed_domains !== undefined) patch.allowed_domains = domainsOf(parsed.data.allowed_domains);
   if (parsed.data.visitor_uploads !== undefined) patch.visitor_uploads = parsed.data.visitor_uploads;
+  if (parsed.data.ai_replies !== undefined || parsed.data.ai_daily_cap !== undefined) {
+    if (!webchatAiEnabled()) throw new WebchatError('invalid_request');
+    if (parsed.data.ai_replies !== undefined) patch.ai_replies = parsed.data.ai_replies;
+    if (parsed.data.ai_daily_cap !== undefined) patch.ai_daily_cap = parsed.data.ai_daily_cap;
+  }
+  if (parsed.data.ai_display_name !== undefined || parsed.data.ai_avatar !== undefined) {
+    if (!webchatAiEnabled()) throw new WebchatError('invalid_request');
+    const name = parsed.data.ai_display_name;
+    if (name !== undefined) {
+      const cleared = name === null || !name.trim();
+      const clean = cleared ? null : aiDisplayName(name);
+      if (!cleared && !clean) throw new WebchatError('invalid_request');
+      patch.ai_display_name = clean;
+    }
+    if (parsed.data.ai_avatar !== undefined) patch.ai_avatar = parsed.data.ai_avatar?.toLowerCase() ?? null;
+  }
   if (parsed.data.prechat_form !== undefined) {
     const form = parsePrechatInput(parsed.data.prechat_form);
     if (!form) throw new WebchatError('invalid_request');
@@ -283,10 +313,38 @@ export async function updateWidget(tx: TenantTransaction, ctx: { accountId: stri
     fields.push('allowed_domains');
   }
   // v1.2-w3: visitor uploads, off unless settings.visitor_uploads is exactly true.
+  // Every settings key changes in one assignment (a column can be set once per UPDATE).
+  let settings: Prisma.Sql | null = null;
   if (patch.visitor_uploads !== undefined && patch.visitor_uploads !== (current.settings?.visitor_uploads === true)) {
-    sets.push(Prisma.sql`settings=jsonb_set(settings,'{visitor_uploads}',to_jsonb(${patch.visitor_uploads}::boolean))`);
+    settings = Prisma.sql`jsonb_set(${settings ?? Prisma.sql`settings`},'{visitor_uploads}',to_jsonb(${patch.visitor_uploads}::boolean))`;
     fields.push('visitor_uploads');
   }
+  // v1.5-i: AI replies (off unless settings.ai_replies is exactly true; turning on needs the plan's AI replies) and the
+  // widget's daily AI reply cap; audited as the field names only.
+  if (patch.ai_replies !== undefined && patch.ai_replies !== (current.settings?.ai_replies === true)) {
+    if (patch.ai_replies && entitlements) assertFeature(entitlements, 'ai_assistant');
+    settings = Prisma.sql`jsonb_set(${settings ?? Prisma.sql`settings`},'{ai_replies}',to_jsonb(${patch.ai_replies}::boolean))`;
+    fields.push('ai_replies');
+  }
+  if (patch.ai_daily_cap !== undefined && patch.ai_daily_cap !== current.settings?.ai_daily_cap) {
+    settings = Prisma.sql`jsonb_set(${settings ?? Prisma.sql`settings`},'{ai_daily_cap}',to_jsonb(${patch.ai_daily_cap}::int))`;
+    fields.push('ai_daily_cap');
+  }
+  // v1.5-j: the AI's name and avatar in the widget; a new avatar must be a live library image (assertImages). Field names only.
+  const storedName = typeof current.settings?.ai_display_name === 'string' ? current.settings.ai_display_name : null;
+  if (patch.ai_display_name !== undefined && patch.ai_display_name !== storedName) {
+    settings = patch.ai_display_name === null ? Prisma.sql`(${settings ?? Prisma.sql`settings`}) - 'ai_display_name'`
+      : Prisma.sql`jsonb_set(${settings ?? Prisma.sql`settings`},'{ai_display_name}',to_jsonb(${patch.ai_display_name}::text))`;
+    fields.push('ai_display_name');
+  }
+  const storedAvatar = typeof current.settings?.ai_avatar === 'string' ? current.settings.ai_avatar : null;
+  if (patch.ai_avatar !== undefined && patch.ai_avatar !== storedAvatar) {
+    if (patch.ai_avatar) await assertImages(tx, ctx.accountId, [patch.ai_avatar], storedAvatar ? [storedAvatar] : []);
+    settings = patch.ai_avatar === null ? Prisma.sql`(${settings ?? Prisma.sql`settings`}) - 'ai_avatar'`
+      : Prisma.sql`jsonb_set(${settings ?? Prisma.sql`settings`},'{ai_avatar}',to_jsonb(${patch.ai_avatar}::text))`;
+    fields.push('ai_avatar');
+  }
+  if (settings) sets.push(Prisma.sql`settings=${settings}`);
   // v1.2-w5: the pre-chat form; audited as the field name only, never its text.
   if (patch.prechat_form !== undefined) {
     const stored = parsePrechatForm(current.prechat_form);

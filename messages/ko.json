@@ -90,7 +90,10 @@
     "deviceApprovalRequired": "이 워크스페이스는 새 기기를 승인합니다. 이메일로 보낸 링크를 연 다음 여기서 다시 로그인하세요. 링크는 10분 동안 유효합니다.",
     "emailCodeSent": "6자리 코드를 이메일로 보냈습니다. 10분 동안 유효합니다. 복구 코드를 사용할 수도 있습니다.",
     "emailCodeNotSent": "코드를 이메일로 보내지 못했습니다. 1분 뒤에 새 코드를 보내거나 복구 코드를 사용하세요.",
-    "sendNewCode": "새 코드 보내기"
+    "sendNewCode": "새 코드 보내기",
+    "ipNotAllowed": "이 워크스페이스는 승인된 IP 주소에서만 열 수 있습니다. 승인된 네트워크에서 접속하거나 워크스페이스 소유자에게 문의하세요.",
+    "whatsappCodeSent": "WhatsApp으로 6자리 코드를 보냈습니다. 10분 동안 유효합니다. 복구 코드를 사용할 수도 있습니다.",
+    "codeNotDelivered": "코드가 전달되지 않았습니다. 복구 코드를 사용하거나 1분 뒤에 다시 시도하세요."
   },
   "Sidebar": {
     "availability": {
@@ -675,7 +678,8 @@
       "bulkMark": "표시",
       "bulkMarkUnread": "읽지 않음으로 표시",
       "deletedMessage": "삭제된 메시지",
-      "websiteVisitor": "웹사이트 방문자"
+      "websiteVisitor": "웹사이트 방문자",
+      "hiddenMessage": "숨겨진 메시지"
     },
     "messageThread": {
       "backToConversations": "대화 목록으로 돌아가기",
@@ -932,7 +936,8 @@
       "nothingToCopy": "복사할 내용이 없습니다",
       "copied": "복사됨",
       "copyFailed": "복사 실패",
-      "createTask": "할 일 만들기"
+      "createTask": "할 일 만들기",
+      "hide": "팀에서 숨기기"
     },
     "replyQuote": {
       "photo": "[사진]",
@@ -944,7 +949,8 @@
       "template": "[템플릿]",
       "message": "[메시지]",
       "cancelReply": "답장 취소",
-      "deleted": "삭제된 메시지"
+      "deleted": "삭제된 메시지",
+      "hidden": "숨겨진 메시지"
     },
     "templatePicker": {
       "allCategories": "전체",
@@ -1619,7 +1625,8 @@
       "started": "{name}님과의 대화를 시작했습니다",
       "cancel": "취소",
       "start": "대화 시작",
-      "whatsappUser": "WhatsApp 사용자"
+      "whatsappUser": "WhatsApp 사용자",
+      "noChatYet": "이 번호와의 채팅이 아직 없습니다."
     },
     "collision": {
       "alsoHere": "{name}님도 보고 있습니다",
@@ -1717,6 +1724,18 @@
         "suspended": "워크스페이스가 정지되어 WhatsApp에 아무것도 보내지 않았습니다.",
         "meta_error": "WhatsApp이 요청을 거부했습니다."
       }
+    },
+    "hiddenMessage": {
+      "hiddenBy": "{name}님이 팀에서 숨김",
+      "show": "보기",
+      "collapse": "접기",
+      "unhide": "숨김 해제",
+      "confirmTitle": "이 메시지를 팀에서 숨길까요?",
+      "confirmBody": "상담원은 더 이상 이 메시지를 볼 수 없습니다. 관리자는 계속 볼 수 있습니다. 고객에게는 메시지가 남아 있습니다. WhatsApp과 Instagram은 비즈니스가 고객의 메시지를 삭제하는 것을 허용하지 않습니다.",
+      "confirm": "숨기기",
+      "hidden": "메시지를 팀에서 숨겼습니다",
+      "shown": "메시지가 다시 팀에 표시됩니다",
+      "failed": "이 메시지를 변경할 수 없습니다. 다시 시도하세요."
     }
   },
   "Contacts": {
@@ -2883,7 +2902,8 @@
       "replied": "응답함",
       "unknown": "알 수 없음",
       "cancelled": "취소됨",
-      "paused": "일시 중지됨"
+      "paused": "일시 중지됨",
+      "held": "보류 중"
     },
     "detail": {
       "backToBroadcasts": "브로드캐스트로 돌아가기",
@@ -2988,7 +3008,9 @@
         "template": "템플릿",
         "audience": "대상",
         "personalize": "개인화",
-        "send": "전송"
+        "send": "전송",
+        "templateB": "템플릿 B",
+        "personalizeB": "개인화 B"
       },
       "toastGiveName": "초안을 저장하기 전에 브로드캐스트 이름을 입력하세요.",
       "toastNotSignedIn": "로그인되어 있지 않습니다.",
@@ -3666,7 +3688,8 @@
         "shopify": "Shopify",
         "woocommerce": "WooCommerce",
         "manual": "수동",
-        "storefront": "스토어"
+        "storefront": "스토어",
+        "ai": "AI 에이전트"
       },
       "storeSourceHint": "{source} 스토어에서 저장된 주문에만 실행됩니다. 설정에서 해당 스토어에 설정한 주문 메시지도 계속 발송됩니다. 아직 WhatsApp 대화가 없는 구매자에게는 아무것도 발송되지 않습니다. 규칙과 플로우는 기존 대화에만 메시지를 보낼 수 있습니다."
     },
@@ -3835,7 +3858,10 @@
         "appointment_rescheduled": "예약 변경",
         "appointment_completed": "예약 완료",
         "appointment_no_show": "예약 노쇼"
-      }
+      },
+      "triggerIgCommentAnyAd": "트리거: 내 광고의 댓글",
+      "triggerIgCommentCaptionCode": "트리거: {code}가 있는 게시물의 댓글",
+      "triggerIgSharedPost": "트리거: DM으로 공유된 게시물 또는 릴스"
     },
     "edit": {
       "notFound": "플로우를 찾을 수 없습니다.",
@@ -4241,7 +4267,11 @@
         "paymentMethod": "고객 결제 방식",
         "paymentMethodLink": "결제 링크",
         "paymentMethodPayInChat": "WhatsApp 채팅 내 결제",
-        "paymentMethodHelp": "고객이 WhatsApp 채팅 안에서 INR로 결제합니다. 불가능하면 결제 링크를 대신 보냅니다."
+        "paymentMethodHelp": "고객이 WhatsApp 채팅 안에서 INR로 결제합니다. 불가능하면 결제 링크를 대신 보냅니다.",
+        "wordingsHint": "문구를 최대 4개 더 추가하세요. 보낼 때마다 다음 문구를 차례로 사용하므로 반복되는 DM이 덜 비슷해 보입니다. 첫 번째 텍스트와 같은 변수를 사용할 수 있습니다.",
+        "wordingN": "문구 {n}",
+        "addWording": "문구 추가",
+        "removeWording": "문구 삭제"
       },
       "categories": {
         "messaging": "메시징",
@@ -4647,7 +4677,8 @@
       "triggerContactDateTitle": "연락처 필드의 날짜",
       "triggerMessageReceivedTitle": "메시지를 받을 때마다",
       "triggerButtonReplyTitle": "버튼 또는 목록 옵션을 누름",
-      "triggerScheduleTitle": "일정에 따라"
+      "triggerScheduleTitle": "일정에 따라",
+      "triggerIgSharedPostTitle": "누군가 DM으로 게시물이나 릴스를 공유함"
     },
     "validation": {
       "noIssues": "문제가 없습니다. 활성화할 준비가 되었습니다.",
@@ -5038,7 +5069,24 @@
         "backupReplies": "대체 답글",
         "backupRepliesHelp": "상대방이 메시지를 받지 않는 경우처럼 Instagram이 DM을 전달하지 않을 때만 댓글 아래에 게시됩니다. 누구나 볼 수 있습니다. 매번 하나를 고릅니다. 최대 {max}개.",
         "badPublicReplyWhen": "공개 답글을 언제 게시할지 선택하세요.",
-        "needsBackupReply": "대체 답글을 하나 이상 추가하세요."
+        "needsBackupReply": "대체 답글을 하나 이상 추가하세요.",
+        "postCaptionCode": "내 코드가 있는 게시물(게시 전에 설정)",
+        "postCaptionCodeHelp": "다음 게시물의 캡션 아무 곳에나 {code}를 넣으세요. 게시되면 이 자동화가 그 게시물에서 시작됩니다. 2분마다 확인하며, 연결되기 전에 달린 댓글에는 답하지 않습니다.",
+        "captionCode": "내 코드",
+        "copyCode": "복사",
+        "newCode": "새 코드",
+        "captionCodeOff": "캡션 코드가 꺼져 있습니다. 켜질 때까지 이 자동화는 새 게시물에서 시작되지 않습니다.",
+        "captionCodeWaiting": "{code}가 있는 게시물을 기다리는 중",
+        "captionCodeLinked": "{date}에 게시물과 연결됨",
+        "viewPost": "게시물 보기",
+        "captionCodeExpired": "30일 동안 {code}가 있는 게시물이 없습니다. 새 코드를 고르세요.",
+        "badAnyAd": "이 트리거가 광고 댓글에 반응할지 선택하세요.",
+        "anyAdNeedsAnyPost": "광고 댓글 트리거는 게시물을 함께 선택할 수 없습니다.",
+        "anyAdOff": "이 워크스페이스에서 광고 댓글이 꺼져 있습니다. 활성화하려면 \"내 광고의 댓글만\"을 선택 해제하세요.",
+        "anyAd": "내 광고의 댓글만 (모든 광고)",
+        "anyAdHelp": "누군가 내 광고나 홍보 게시물에 댓글을 달면 시작됩니다. 일반 게시물은 다른 자동화가 처리합니다.",
+        "anyAdInactive": "아직 활성화되지 않음: 이 워크스페이스에서 광고 댓글이 꺼져 있어 이 트리거는 아무것도 시작하지 않습니다.",
+        "needsCaptionCode": "캡션 코드를 고르세요"
       },
       "igStoryReply": {
         "help": "누군가 내 스토리에 답장하면 시작됩니다.",
@@ -5306,7 +5354,8 @@
           "set_conversation_status": "대화를 열림 또는 해결됨으로 표시",
           "notify_team": "팀에 알림",
           "create_deal": "리드 생성",
-          "move_deal_stage": "리드 단계 이동"
+          "move_deal_stage": "리드 단계 이동",
+          "add_to_email_list": "Mailchimp 목록에 추가"
         },
         "increment": "숫자에 더하기",
         "set": "다음으로 설정",
@@ -5333,7 +5382,11 @@
         "dealNeedsStage": "파이프라인과 단계를 선택하세요",
         "dealNeedsTitle": "리드 제목을 입력하세요 (최대 200자)",
         "recordConsent": "수신 동의 기록",
-        "recordConsentHelp": "WhatsApp에서는 고객이 버튼을 누른 직후에만 수신 동의가 기록됩니다. 이 단계를 해당 버튼 바로 뒤에 두세요."
+        "recordConsentHelp": "WhatsApp에서는 고객이 버튼을 누른 직후에만 수신 동의가 기록됩니다. 이 단계를 해당 버튼 바로 뒤에 두세요.",
+        "addToEmailListHelp": "고객이 이메일 수신에 동의하는 버튼을 선택하세요. 이번 실행에서 그 버튼을 눌렀을 때만 이메일이 전송됩니다. Mailchimp가 먼저 확인 이메일을 보냅니다.",
+        "emailListButton": "동의 버튼",
+        "emailListNeedsButton": "고객이 이메일 수신에 동의하는 버튼을 선택하세요",
+        "emailListButtonNotUnique": "동의 버튼이 여러 단계에 있습니다. 이 플로우의 다른 버튼이나 목록 행이 쓰지 않는 응답 ID를 지정하세요"
       },
       "randomizer": {
         "title": "트래픽 나누기",
@@ -5656,7 +5709,8 @@
         "contact_date": "연락처 날짜",
         "message_received": "모든 메시지",
         "button_reply": "버튼 탭",
-        "schedule": "일정"
+        "schedule": "일정",
+        "ig_shared_post": "DM 게시물 공유"
       }
     },
     "canvas": {
@@ -5741,6 +5795,48 @@
       "title": "테스트 모드",
       "body": "라이브로 전환하기 전에 테스트 대상에게만 이 초안을 실행합니다.",
       "done": "완료"
+    },
+    "catchup": {
+      "menu": "최근 댓글에 실행",
+      "title": "최근 댓글에 실행",
+      "description": "최근 7일 동안 조건에 맞는 댓글에 이 자동화의 답장을 보냅니다.",
+      "pickAccount": "Instagram 계정",
+      "pickPosts": "게시물",
+      "pickPostsHint": "게시물을 최대 10개까지 선택하세요. 7일이 지난 댓글에는 비공개 답장을 보낼 수 없습니다.",
+      "publicReply": "이 댓글 아래에 공개 답글도 게시",
+      "publicReplyHint": "끄면 DM만 보냅니다.",
+      "check": "댓글 확인",
+      "checking": "확인 중…",
+      "previewCount": "{count, plural, =0 {이 자동화의 답장을 받을 댓글이 없습니다} other {댓글 #개가 이 자동화의 답장을 받습니다}}",
+      "sampleTitle": "예시",
+      "skippedWindow": "7일이 지난 댓글 {count}개 (Instagram 제한)",
+      "skippedHandled": "이미 답장한 댓글 {count}개",
+      "skippedOwn": "내가 쓴 댓글 {count}개",
+      "skippedNotMatching": "이 자동화와 맞지 않는 댓글 {count}개",
+      "skippedOverCap": "200개 제한을 넘은 댓글 {count}개",
+      "onceNote": "누구도 두 번 답장을 받지 않으며, 실시간 댓글과 같은 제한이 적용됩니다.",
+      "run": "{count, plural, other {댓글 #개에 실행}}",
+      "expired": "미리보기가 만료되었습니다. 댓글을 다시 확인하세요.",
+      "checkAgain": "다시 확인",
+      "queued": "시작했습니다. 몇 분 안에 답장이 나갑니다.",
+      "resultsTitle": "최근 실행",
+      "noRuns": "아직 실행 기록이 없습니다.",
+      "statusPreview": "미리보기",
+      "statusQueued": "대기 중",
+      "statusRunning": "실행 중",
+      "statusDone": "완료",
+      "statusFailed": "실패",
+      "statusCancelled": "취소됨",
+      "total": "댓글 {count}개",
+      "sent": "{count}개 전송",
+      "expiredReplies": "{count}개 만료",
+      "rejected": "{count}개 거부",
+      "unknown": "{count}개 불확실",
+      "skippedAtRun": "{count}개 건너뜀",
+      "noComments": "실행할 댓글이 없습니다.",
+      "back": "뒤로",
+      "close": "닫기",
+      "failed": "문제가 발생했습니다. 다시 시도하세요."
     }
   },
   "Settings": {
@@ -5832,6 +5928,27 @@
         "badgeNone": "채널 없음",
         "webchat": "웹사이트 채팅",
         "webchatAll": "모든 웹사이트 채팅"
+      },
+      "loginPhone": {
+        "menu": "로그인 전화번호",
+        "title": "{name}님의 로그인 전화번호",
+        "description": "{name}님이 WhatsApp으로 로그인 코드를 받을 수 있게 합니다. 본인이 번호를 확인하기 전까지는 아무것도 바뀌지 않습니다.",
+        "phone": "전화번호",
+        "hint": "국가 코드를 포함하세요. 예: +91…",
+        "codeCovers": "코드 하나로 앞으로 5분 동안 다른 멤버의 로그인 전화번호를 설정할 수 있습니다. 그때는 코드를 비워 두세요.",
+        "status": "상태",
+        "status_none": "설정 안 됨",
+        "status_pending": "{name}님의 확인 대기 중",
+        "status_confirmed": "확인됨",
+        "save": "저장",
+        "cancel": "취소",
+        "remove": "삭제",
+        "removeTitle": "{name}님의 로그인 전화번호를 삭제할까요?",
+        "removeBody": "{name}님은 더 이상 이 번호로 로그인 코드를 받도록 선택할 수 없습니다.",
+        "removeInUse": "이 번호로 보내는 코드가 바로 중단됩니다. {name}님은 로그인하려면 복구 코드가 필요합니다.",
+        "savedToast": "{name}님의 로그인 전화번호를 저장했습니다",
+        "removedToast": "{name}님의 로그인 전화번호를 삭제했습니다",
+        "loadFailed": "로그인 전화번호를 불러오지 못했습니다. 닫고 다시 시도하세요."
       }
     },
     "invite": {
@@ -6410,17 +6527,47 @@
         "failed": "저장하지 못했습니다. 다시 시도하세요.",
         "methodApp": "인증 앱",
         "methodEmail": "이메일 코드",
-        "methodNone": "설정 안 함"
+        "methodNone": "설정 안 함",
+        "badgeWhatsApp": "WhatsApp",
+        "appOnlyNoCodes": "인증 앱만 허용(이메일·WhatsApp 코드 불가)"
       },
       "emailCode": {
         "send": "이메일로 코드 받기",
         "sent": "코드를 이메일로 보냈습니다. 10분 동안 유효합니다.",
-        "failed": "코드를 보내지 못했습니다. 1분 뒤에 다시 시도하세요."
+        "failed": "코드를 보내지 못했습니다. 1분 뒤에 다시 시도하세요.",
+        "whatsappSend": "WhatsApp으로 코드 보내기",
+        "whatsappSent": "WhatsApp으로 코드를 보냈습니다. 10분 동안 유효합니다.",
+        "whatsappFailed": "코드가 전달되지 않았습니다. 복구 코드를 사용하거나 1분 뒤에 다시 시도하세요.",
+        "limited": "코드를 보내지 못했습니다. 코드 한도에 도달했습니다. 복구 코드를 사용하거나 나중에 다시 시도하세요."
       },
       "twoStepDue": {
         "banner": "워크스페이스에서 2단계 로그인을 요구합니다. {date}까지 설정하세요. 그때 로그아웃됩니다.",
         "setUp": "설정",
         "later": "나중에"
+      },
+      "ipAllowlist": {
+        "title": "허용된 IP 주소",
+        "description": "이 주소에서만 워크스페이스를 열 수 있습니다. 변경 사항은 1분 안에 모두에게 적용되며, 다른 곳에 있는 사람은 로그아웃됩니다. 집과 모바일 주소는 자주 바뀌므로 사무실의 고정 주소를 사용하세요.",
+        "readOnly": "소유자만 변경할 수 있습니다.",
+        "currentIp": "현재 내 주소",
+        "currentIpHint": "추가하기 전에 사무실의 공인 주소와 일치하는지 확인하세요.",
+        "currentIpUnknown": "알 수 없음",
+        "enabled": "이 주소에서만 로그인 허용",
+        "address": "IP 주소 또는 범위",
+        "label": "이름(선택 사항)",
+        "add": "추가",
+        "addCurrent": "현재 내 주소 추가",
+        "remove": "{address} 제거",
+        "count": "{max}개 중 {count}개",
+        "apiKeys": "API 키에도 적용",
+        "apiKeysHint": "API 키를 사용하는 Zapier, Make, n8n 및 웹사이트 플러그인은 해당 서버가 목록에 없으면 작동하지 않습니다.",
+        "save": "저장",
+        "saved": "저장했습니다.",
+        "failed": "저장하지 못했습니다. 다시 시도하세요.",
+        "invalidRange": "올바른 IP 주소 또는 범위가 아닙니다.",
+        "listEmpty": "켜기 전에 주소를 하나 이상 추가하세요.",
+        "ipUnknown": "내 주소를 확인할 수 없어 여기서는 목록을 켤 수 없습니다.",
+        "currentIpExcluded": "먼저 현재 내 주소를 추가하세요. 그러지 않으면 본인도 접속할 수 없게 됩니다."
       }
     },
     "browserNotifications": {
@@ -6791,7 +6938,9 @@
         "courier_shipping": "택배 배송(Shiprocket)",
         "instagram": "Instagram 메시지",
         "web_chat": "웹사이트 채팅",
-        "web_chat_unbranded": "Bodhinox 브랜드 표시 없는 웹사이트 채팅"
+        "web_chat_unbranded": "Bodhinox 브랜드 표시 없는 웹사이트 채팅",
+        "shop_unbranded": "Bodhinox 브랜드 표시 없는 상점",
+        "link_page_plus": "링크 페이지: 더 많은 링크"
       },
       "limits": {
         "seats": "팀원 및 대기 중인 초대",
@@ -7672,7 +7821,8 @@
         "woocommerce": "WooCommerce",
         "meetings": "회의",
         "courier": "배송",
-        "razorpay": "Razorpay 결제"
+        "razorpay": "Razorpay 결제",
+        "crm": "CRM"
       },
       "states": {
         "ok": "정상",
@@ -7765,7 +7915,9 @@
         "active_subscription": "유료 요금제를 사용하는 워크스페이스의 삭제를 먼저 요청하세요. 그러면 요금제가 해지됩니다.",
         "invalid_slug": "링크 이름에는 영문 소문자, 숫자, 하이픈 하나로 3~32자를 사용하세요.",
         "reserved_slug": "예약된 링크 이름입니다. 다른 이름을 선택하세요.",
-        "slug_taken": "다른 워크스페이스가 이미 이 링크 이름을 사용하고 있습니다."
+        "slug_taken": "다른 워크스페이스가 이미 이 링크 이름을 사용하고 있습니다.",
+        "code_limit": "코드를 보내지 못했습니다. 코드 한도에 도달했습니다. 복구 코드를 사용하거나 나중에 다시 시도하세요.",
+        "phone_invalid": "국가 코드를 포함한 전화번호를 입력하세요. 예: +919876543210"
       },
       "export": {
         "title": "워크스페이스 데이터 내보내기",
@@ -8235,7 +8387,12 @@
         "channel_off": "이 채널에서 AI 답장이 꺼져 있음",
         "not_configured": "AI가 아직 설정되지 않음(모델 또는 키 없음)",
         "phone_app_number": "WhatsApp Business 휴대폰 앱에서도 사용하는 번호에서는 AI 답장이 꺼져 있음",
-        "phone_app_reply": "건너뜀: WhatsApp Business 휴대폰 앱에서 이 채팅에 답장했습니다"
+        "phone_app_reply": "건너뜀: WhatsApp Business 휴대폰 앱에서 이 채팅에 답장했습니다",
+        "voice_unreadable": "음성 메시지에 알아들을 수 있는 말이 없어 담당자에게 남겼습니다",
+        "voice_superseded": "음성 메시지에 따로 답하지 않았습니다: 텍스트로 옮겨지기 전에 고객이 다른 메시지를 입력했습니다",
+        "payment_unclear": "결제 링크 상태 불분명: 담당자에게 넘김",
+        "webchat_limit": "건너뜀: 이 방문자 또는 위젯의 웹사이트 채팅 AI 한도에 도달했습니다",
+        "message_too_long": "건너뜀: 방문자의 메시지가 AI가 처리하기에 너무 깁니다"
       },
       "unknownReason": "기타({code})",
       "detailTitle": "활동 세부 정보",
@@ -9607,7 +9764,11 @@
       "failurePathOff": "이 배포에서는 실패 경로가 꺼져 있습니다. 전송에 실패하면 이전처럼 실행이 중단됩니다.",
       "paymentInvalidMethod": "‘고객 결제 방식’은 결제 링크 또는 채팅 내 결제여야 합니다.",
       "paymentPayInChatInrOnly": "채팅 내 결제는 INR만 지원합니다. 이 단계는 대신 결제 링크를 보냅니다.",
-      "consentStepUnavailable": "수신 동의 기록은 WhatsApp 플로우에서만 작동하며 이 워크스페이스에서는 아직 사용할 수 없습니다."
+      "consentStepUnavailable": "수신 동의 기록은 WhatsApp 플로우에서만 작동하며 이 워크스페이스에서는 아직 사용할 수 없습니다.",
+      "wordingsTooMany": "문구는 최대 {max}개까지 가능합니다(본문과 추가 4개).",
+      "wordingEmpty": "문구 {n}이(가) 비어 있습니다.",
+      "wordingTooLong": "문구 {n}이(가) {max}을(를) 넘습니다.",
+      "wordingsOff": "추가 문구는 저장되지만 전송되지 않습니다. DM 문구 기능이 꺼져 있어 첫 번째 텍스트만 전송됩니다."
     },
     "automations": {
       "needsStep": "활성 자동화에는 단계가 하나 이상 필요합니다",
@@ -9967,7 +10128,12 @@
       "wp_instrument_exists": "이 주문 또는 예약에는 이미 열려 있는 결제 요청이나 링크가 있습니다. 먼저 취소하거나 확인하세요.",
       "wp_flow_default_body": "이 채팅에서 내용을 확인하고 결제해 주세요.",
       "external_readonly": "이 주문은 Shopify 또는 WooCommerce 스토어에서 관리됩니다. 그곳에서 변경하세요.",
-      "wp_external_readonly": "이 주문은 Shopify 또는 WooCommerce 스토어에서 관리됩니다. 그곳에서 변경하세요."
+      "wp_external_readonly": "이 주문은 Shopify 또는 WooCommerce 스토어에서 관리됩니다. 그곳에서 변경하세요.",
+      "currency_unsupported": "PayU는 INR 결제만 받습니다. INR을 사용하거나 다른 통화는 Razorpay를 연결하세요.",
+      "payuInvalidSettings": "가맹점 키, 솔트, 클라이언트 ID, 클라이언트 시크릿, 가맹점 ID, 모드를 입력하세요.",
+      "payuKeyRejected": "PayU가 이 클라이언트 ID와 시크릿을 승인하지 않았습니다.",
+      "payuNotEnabled": "PayU를 사용할 수 없습니다.",
+      "providerNotConnected": "해당 결제 제공업체가 연결되어 있지 않습니다."
     },
     "commerceEvents": {
       "resolution": "고객이 메시지를 받았는지 선택하세요.",
@@ -10571,7 +10737,10 @@
       "identity_busy": "이 대화에서 플로우가 실행 중입니다. 종료된 후 다시 시도하세요",
       "state_mismatch": "Instagram 로그인이 만료되었습니다. 다시 연결해 보세요",
       "meta_error": "Instagram에서 오류를 반환했습니다",
-      "delivery_uncertain": "전송 여부가 불확실합니다. 다시 보내기 전에 Instagram을 확인하세요"
+      "delivery_uncertain": "전송 여부가 불확실합니다. 다시 보내기 전에 Instagram을 확인하세요",
+      "catchup_in_progress": "이 Instagram 계정에서 최근 댓글 실행이 아직 진행 중입니다",
+      "catchup_expired": "미리보기가 만료되었습니다. 댓글을 다시 확인하세요",
+      "flow_not_eligible": "알려진 게시물의 댓글 트리거가 있는 활성 자동화만 최근 댓글에 실행할 수 있습니다"
     },
     "v1": {
       "instagram": {
@@ -11274,7 +11443,8 @@
       "deleteError": "양식을 삭제하지 못했습니다.",
       "open": "열기",
       "duplicate": "복제",
-      "delete": "삭제"
+      "delete": "삭제",
+      "webForms": "웹 양식"
     },
     "edit": {
       "loading": "양식을 불러오는 중",
@@ -11901,7 +12071,8 @@
         "shopify": "Shopify",
         "woocommerce": "WooCommerce",
         "manual": "수동",
-        "storefront": "스토어"
+        "storefront": "스토어",
+        "ai": "AI 에이전트"
       },
       "detail": {
         "back": "모든 주문",
@@ -12048,7 +12219,11 @@
           "cod_customer_confirmed": "고객이 착불 주문을 확인함",
           "cod_customer_declined": "고객이 착불 주문을 거절함(주문은 취소되지 않음)",
           "buyer_tax_updated": "구매자 GST 정보가 변경됨",
-          "order_edited": "주문 수정됨"
+          "order_edited": "주문 수정됨",
+          "ai_created": "AI 에이전트가 생성함",
+          "ai_reply_not_sent": "AI 답장 미전송: 주문 종료",
+          "store_answer_saved": "답변을 WooCommerce에 저장함",
+          "store_answer_failed": "답변을 WooCommerce에 저장하지 못했습니다. 그곳에서 주문을 업데이트하세요."
         },
         "documents": "문서",
         "documentKinds": {
@@ -12077,7 +12252,18 @@
           "failed": "실패",
           "outcome_unknown": "확인 필요"
         },
-        "digitalNeedsTemplate": "전송되지 않음 - 템플릿 필요"
+        "digitalNeedsTemplate": "전송되지 않음 - 템플릿 필요",
+        "storeAnswerReasons": {
+          "store_unreachable": "쇼핑몰에 연결할 수 없음",
+          "store_redirected": "쇼핑몰 주소가 다른 주소로 이동됨",
+          "signature_refused": "쇼핑몰이 서명을 거부함",
+          "plugin_missing": "플러그인이 없거나 오래됨",
+          "order_not_found": "쇼핑몰에서 주문을 찾을 수 없음",
+          "store_blocked": "허용되지 않는 쇼핑몰 주소",
+          "store_bad_answer": "쇼핑몰이 예상하지 못한 응답을 보냄",
+          "store_disconnected": "스토어 연결이 해제됨",
+          "status_kept": "답변 이후 쇼핑몰에서 주문이 변경되어 메모만 추가되고 상태는 그대로입니다. 그곳에서 확인하세요."
+        }
       },
       "cod": {
         "badge": "착불",
@@ -13240,7 +13426,11 @@
         "redirect_limit": "리디렉션은 최대 200개까지 만들 수 있습니다.",
         "signed_out": "다시 로그인해 주세요.",
         "address_limit": "주소는 5개까지 저장할 수 있습니다. 하나를 삭제한 뒤 추가하세요.",
-        "other_shop": "이 브라우저가 다른 스토어로 전환되었습니다. 바뀐 내용은 없습니다."
+        "other_shop": "이 브라우저가 다른 스토어로 전환되었습니다. 바뀐 내용은 없습니다.",
+        "invalid_domain": "shop.yourbrand.com 같은 웹 주소를 경로 없이 입력하세요.",
+        "domain_needs_subdomain": "shop.yourbrand.com처럼 앞에 이름이 붙은 주소를 사용하세요. 도메인만으로는 연결할 수 없습니다.",
+        "domain_taken": "이 웹 주소는 이미 다른 상점에 연결되어 있습니다.",
+        "domain_exists": "상점에 이미 웹 주소가 있습니다. 먼저 삭제하세요."
       },
       "title": "스토어 설정",
       "subtitle": "온라인 스토어의 통화, 세금, 결제, 판매자 정보, 배송, 쿠폰입니다.",
@@ -13545,7 +13735,8 @@
           "featured": "추천 상품(최대 {max}개)",
           "noProducts": "게시된 상품이 아직 없습니다.",
           "save": "저장",
-          "saved": "링크 페이지가 저장되었습니다"
+          "saved": "링크 페이지가 저장되었습니다",
+          "linksMax": "링크는 최대 {max}개입니다."
         },
         "cartSeries": {
           "title": "장바구니 알림 시리즈",
@@ -13595,6 +13786,77 @@
             "variables": "템플릿에는 '{{'1'}}', '{{'2'}}', '{{'3'}}'만 사용할 수 있습니다.",
             "invalid": "설정을 확인하세요. 대기 시간은 범위 안의 정수여야 합니다."
           }
+        },
+        "winback": {
+          "title": "재방문 유도 메시지",
+          "help": "한동안 주문하지 않은 구매자에게 마케팅 메시지를 한 번 보냅니다.",
+          "enabled": "재방문 유도 메시지 보내기",
+          "afterDays": "마지막 주문 후 일수({min}~{max})",
+          "template": "마케팅 템플릿",
+          "noTemplate": "템플릿 없음",
+          "templateNotUsable": "저장된 템플릿이 WhatsApp에서 승인되지 않아 아무것도 보내지 않습니다.",
+          "addCoupon": "한 번만 쓸 수 있는 할인 코드 추가",
+          "percent": "할인율(%)",
+          "validHours": "유효 시간(시간, {min}~{max})",
+          "couponNote": "코드는 Bodhinox 상점 결제에서만 사용할 수 있습니다. 코드가 설정되어 있으면 마지막 주문이 Shopify 또는 WooCommerce인 구매자는 제외됩니다.",
+          "variablesHelp": "템플릿 변수: {name} 고객 이름, {link} 상점 링크, {code} 할인 코드, {hours} 코드 유효 시간.",
+          "rules": "최근 {window}일 안에 이 기간이 지난 구매자에게만 보내므로, 켜더라도 더 오래된 고객에게는 보내지 않습니다. 마케팅 수신에 동의한 구매자에게만 {cap}일에 최대 한 번 보내며, 다시 주문했거나 상담원이 채팅을 맡은 경우에는 보내지 않습니다.",
+          "segmentsOff": "구매자는 연락처 > 세그먼트의 우수 고객 그룹으로 찾습니다. 이 그룹이 꺼져 있거나 아직 계산되지 않아 메시지를 보내지 않습니다.",
+          "statsSent": "최근 30일: {count}건 전송",
+          "statsNotSent": "{count}건 미전송",
+          "statsReview": "{count}건 검토 필요",
+          "reorderTitle": "Shopify 및 WooCommerce 주문의 재주문 알림",
+          "reorderHelp": "스토어에서 주문을 발송 또는 완료로 표시한 날부터 계산해 다시 주문하도록 알립니다. 이미 다시 주문했거나 마케팅 수신에 동의하지 않은 경우에는 보내지 않습니다.",
+          "reorderDays": "발송 후 일수({min}~{max}, 비워 두면 꺼짐)",
+          "reorderNoTemplate": "주문 알림 템플릿에서 재주문 알림 템플릿을 선택하세요. 선택하지 않으면 아무것도 보내지 않습니다.",
+          "externalOrdersOff": "연결된 스토어의 주문이 이 워크스페이스에 저장되지 않아 알림을 보내지 않습니다.",
+          "save": "저장",
+          "saved": "재방문 유도 설정을 저장했습니다",
+          "errors": {
+            "invalid": "설정을 확인하세요. 모든 숫자가 범위 안에 있어야 합니다.",
+            "template": "이 워크스페이스에 있는 마케팅 템플릿을 선택하세요.",
+            "templateNeedsCode": "할인 코드가 있는 메시지에는 '{{'3'}}'을 쓰는 템플릿이 필요합니다. 없으면 코드가 고객에게 전달되지 않습니다.",
+            "templateHasCode": "이 템플릿에는 비어 있는 채로 전송될 변수가 있습니다. 코드가 없으면 '{{'1'}}'과 '{{'2'}}'만, 코드가 있으면 '{{'4'}}'까지 사용할 수 있습니다.",
+            "needsShop": "상점 링크나 할인 코드를 쓰려면 Bodhinox 상점이 공개되어 있고 결제가 켜져 있어야 합니다."
+          }
+        },
+        "linkPageGrid": {
+          "title": "링크 페이지: Instagram 게시물과 양식",
+          "description": "링크 아래에 최근 Instagram 게시물 12개를, 맨 아래에 웹 양식 하나를 표시합니다. 게시물은 6시간마다 새로 고쳐지며, 3일 동안 새로 고칠 수 없으면 숨겨집니다.",
+          "enabled": "링크 페이지에 Instagram 게시물 표시",
+          "account": "Instagram 계정",
+          "accountNone": "계정 없음",
+          "noAccounts": "먼저 Instagram 계정을 연결하세요.",
+          "tiles": "각 게시물이 여는 곳",
+          "tileAlt": "게시물 {n}",
+          "target": "게시물 {n}이 여는 곳",
+          "targetNone": "Instagram의 게시물",
+          "targetLink": "링크: {label}",
+          "targetProduct": "상품: {name}",
+          "form": "링크 페이지의 웹 양식",
+          "formNone": "양식 없음",
+          "formHint": "방문자는 로그인하지 않고 작성합니다. 답변은 연락처를 만들거나 바꾸지 않습니다.",
+          "save": "저장",
+          "saved": "링크 페이지 게시물을 저장했습니다",
+          "staleNotice": "이 게시물을 3일 넘게 새로 고치지 못해 지금은 페이지에서 숨깁니다.",
+          "errors": {
+            "instagram_disconnected": "Instagram 계정 연결이 끊겼습니다. 게시물을 새로 고치려면 다시 연결하세요.",
+            "instagram_token_invalid": "Instagram이 이 계정의 로그인을 더 이상 받지 않습니다. 게시물을 새로 고치려면 다시 연결하세요."
+          }
+        },
+        "linkPageStats": {
+          "title": "링크 페이지 클릭",
+          "description": "링크, 상품, 게시물, 상점 방문 버튼의 클릭 수입니다. 날짜는 UTC 기준입니다. 방문자 정보 없이 횟수만 저장합니다.",
+          "range": "기간",
+          "rangeDays": "최근 {days}일",
+          "totalClicks": "클릭 {count}회",
+          "byTarget": "클릭한 항목",
+          "byDay": "날짜",
+          "clicks": "클릭",
+          "shopLabel": "상점 방문",
+          "postLabel": "Instagram 게시물",
+          "removed": "삭제된 링크 또는 상품",
+          "empty": "이 기간에는 아직 클릭이 없습니다."
         }
       },
       "states": "주",
@@ -13870,7 +14132,8 @@
       "backInStockHelp": "승인된 마케팅 템플릿으로, 고객의 24시간 창이 닫힌 뒤에 사용됩니다. WhatsApp으로 알림을 요청한 사람에게만 발송됩니다. 변수: '{{'1'}}' 고객 이름, '{{'2'}}' 상품, '{{'3'}}' 상품 링크. 템플릿이 없으면 창 밖에서는 보내지 않고 다음 재입고를 기다립니다.",
       "reviewRequestHelp": "고객의 24시간 창이 닫혔을 때 사용하는 승인된 마케팅 템플릿입니다. 고객에게 1에서 5 사이의 숫자로 답하도록 요청하는 내용만 담을 수 있으며, 답은 7일 동안 인정됩니다. 변수: '{{'1'}}' 고객 이름, '{{'2'}}' 상품, '{{'3'}}' 주문 번호. 템플릿이 없으면 24시간 창 밖에서는 요청을 보내지 않습니다.",
       "digitalDeliveryHelp": "고객의 24시간 창이 닫혔을 때 사용하는 승인된 유틸리티 템플릿입니다. 변수: '{{'1'}}' 고객 이름, '{{'2'}}' 상품, '{{'3'}}' 주문 번호, '{{'4'}}' 다운로드 링크(14일간 유효). 템플릿이 없으면 창 밖에서는 링크가 전송되지 않으며 주문에 템플릿이 필요하다고 표시됩니다.",
-      "priceDropHelp": "고객의 24시간 창이 지났을 때 사용하는 승인된 마케팅 템플릿입니다. 변수: '{{'1'}}' 고객 이름, '{{'2'}}' 상품, '{{'3'}}' 새 가격, '{{'4'}}' 상품 링크. 없으면 창 밖의 구매자에게는 메시지를 보내지 않습니다."
+      "priceDropHelp": "고객의 24시간 창이 지났을 때 사용하는 승인된 마케팅 템플릿입니다. 변수: '{{'1'}}' 고객 이름, '{{'2'}}' 상품, '{{'3'}}' 새 가격, '{{'4'}}' 상품 링크. 없으면 창 밖의 구매자에게는 메시지를 보내지 않습니다.",
+      "codConfirmWooHelp": "고객에게 착불 주문 확인을 요청하는 승인된 유틸리티 템플릿입니다. 변수: '{{'1'}}' 고객 이름, '{{'2'}}' 주문 번호. WooCommerce 주문에는 빠른 답장 버튼이 정확히 두 개 있는 템플릿이 필요합니다. 첫 번째 버튼은 확인, 두 번째 버튼은 취소입니다. 버튼이 없으면 열린 채팅이 없는 구매자에게는 질문을 보내지 않습니다. Bodhinox 스토어 주문에서는 템플릿 버튼을 눌러도 채팅으로만 전달되므로 주문은 대기 상태로 남고 담당자가 직접 확인합니다."
     },
     "checkoutLinkFailed": {
       "title": "결제 링크 생성 실패",
@@ -13879,7 +14142,8 @@
         "not_connected": "Razorpay가 연결되어 있지 않음",
         "provider_auth": "Razorpay가 저장된 키를 거부함",
         "other": "Razorpay가 요청을 거부함"
-      }
+      },
+      "aiBody": "AI 에이전트가 받은 주문 {reference}은(는) Razorpay가 결제 링크를 만들지 못해 종료되었습니다({reason}). 재고와 쿠폰은 해제되었습니다. AI는 결제 링크를 보내지 않았으며, 고객은 여전히 스토어에서 주문할 수 있습니다."
     },
     "storeSite": {
       "title": "온라인 스토어",
@@ -14119,7 +14383,56 @@
       "startTitle": "스토어 주소부터 시작하세요",
       "page": "{page} / {pages}",
       "prev": "이전",
-      "next": "다음"
+      "next": "다음",
+      "branding": {
+        "title": "Bodhinox 브랜드 표시 제거",
+        "hint": "주문 페이지, 수신 거부 페이지, 브라우저 탭 아이콘에 Bodhinox 대신 내 상점이 표시됩니다.",
+        "label": "구매자에게 Bodhinox 이름 숨기기",
+        "iconHint": "로고가 미디어 라이브러리에 있으면 탭 아이콘으로 사용됩니다. 그렇지 않으면 구매자에게 기본 상점 아이콘이 표시됩니다.",
+        "addressNote": "링크와 발신 이메일 주소에는 계속 저희 웹 주소가 사용됩니다.",
+        "needsPlan": "현재 요금제에는 포함되어 있지 않습니다.",
+        "needsShop": "먼저 위에서 상점 주소를 저장하세요.",
+        "saved": "저장되었습니다"
+      },
+      "domain": {
+        "title": "내 웹 주소",
+        "hint": "shop.yourbrand.com처럼 내가 소유한 주소로 상점을 여세요. 기존 /s/ 주소도 계속 작동합니다.",
+        "needsShop": "먼저 상점을 저장한 다음 웹 주소를 추가하세요.",
+        "address": "웹 주소",
+        "addressHint": "shop.yourbrand.com처럼 도메인 앞에 이름을 붙이세요. 도메인의 DNS 설정에 접근할 수 있어야 합니다.",
+        "add": "주소 추가",
+        "none": "추가된 웹 주소가 없습니다.",
+        "status": {
+          "pending": "DNS 레코드를 기다리는 중입니다. 3일 동안 자동으로 다시 확인합니다.",
+          "verified": "주소 소유가 확인되었습니다. 저희 팀이 연결하는 중이며, 추가할 새 레코드가 아래에 표시될 수 있습니다.",
+          "active": "연결되었습니다. 이 주소에서 상점이 열립니다. /s/ 주소의 장바구니와 로그인은 옮겨지지 않으므로 구매자는 여기서 새로 시작합니다.",
+          "stopped": "중지되었습니다. 상점이 더 이상 이 주소에서 열리지 않으며 다시 /s/ 주소를 사용합니다. 다시 사용하려면 아래 TXT 레코드를 추가하고 지금 확인을 누르세요. 그러면 저희 팀이 연결합니다."
+        },
+        "checkError": {
+          "not_found": "아직 TXT 레코드를 찾지 못했습니다. 새 레코드가 표시되기까지 몇 시간이 걸릴 수 있습니다.",
+          "mismatch": "TXT 레코드를 찾았지만 값이 다릅니다. 값을 다시 복사하세요.",
+          "dns_error": "이 도메인의 DNS가 응답하지 않았습니다. 다시 시도하겠습니다.",
+          "taken": "다른 상점이 이미 이 주소의 소유를 확인했습니다. 삭제하고 다른 주소를 사용하세요."
+        },
+        "stoppedNotFound": "두 번 확인했지만 TXT 레코드가 없었습니다.",
+        "stoppedMismatch": "두 번 확인했을 때 TXT 레코드의 값이 달랐습니다.",
+        "recordMissing": "마지막 확인에서 TXT 레코드를 찾지 못했습니다. 오늘 다시 추가하지 않으면 이 주소가 작동을 멈춥니다.",
+        "lastChecked": "마지막 확인: {time}.",
+        "recordsHint": "도메인의 DNS 설정에 이 레코드를 추가하고 그대로 두세요. TXT 레코드는 매일 확인하며, 없으면 주소가 작동을 멈춥니다.",
+        "recordName": "이름",
+        "recordValue": "값",
+        "copy": "{value} 복사",
+        "copied": "복사했습니다.",
+        "copyFailed": "복사하지 못했습니다. 텍스트를 선택해 직접 복사하세요.",
+        "open": "상점 열기",
+        "checkNow": "지금 확인",
+        "checking": "확인 중입니다. 잠시 후 결과가 여기에 표시됩니다.",
+        "remove": "주소 삭제",
+        "removed": "웹 주소를 삭제했습니다.",
+        "removeTitle": "{address} 주소를 삭제할까요?",
+        "removeBody": "이 주소를 사용하는 링크가 작동하지 않게 됩니다. 상점은 /s/ 주소에서 계속 열려 있습니다.",
+        "failed": "문제가 발생했습니다. 다시 시도하세요."
+      }
     },
     "storeEditor": {
       "loadError": "상점 빌더를 불러오지 못했습니다.",
@@ -16568,6 +16881,48 @@
         "value": "가치",
         "truncated": "목록은 잘렸으며 합계는 처음 5,000개 상품을 기준으로 합니다.",
         "basis": "원가는 이 상품을 입고한 가장 최근 발주서 줄의 단위 원가입니다."
+      },
+      "automations": {
+        "title": "자동화",
+        "description": "이 기간에 각 쇼핑몰 자동화가 보낸 메시지와 이후 7일 안에 들어온 주문입니다.",
+        "download": "CSV 다운로드",
+        "automation": "자동화",
+        "sent": "발송",
+        "failed": "실패",
+        "orders": "주문",
+        "revenue": "매출",
+        "cost": "메시지 비용(추정)",
+        "rate": "회수율",
+        "total": "합계",
+        "unclear": "메시지 {count}건은 결과가 불확실하며 도착하지 않았을 수 있습니다.",
+        "unclearLink": "검토 필요 열기",
+        "costKnown": "발송한 메시지 {sent}건 중 {known}건의 비용을 알 수 있습니다.",
+        "notMeasured": "측정하지 않음",
+        "names": {
+          "cart_reminder": "장바구니 알림 {step}",
+          "browse_reminder": "둘러보기 알림",
+          "winback": "재방문 유도 메시지",
+          "repeat_purchase": "재주문 알림",
+          "review_request": "리뷰 요청",
+          "cod_confirm": "착불 결제 확인",
+          "checkout_abandoned": "{store}: 결제 미완료 알림 {step}",
+          "order_created": "{store}: 주문 생성",
+          "order_paid": "{store}: 주문 결제 완료",
+          "order_fulfilled": "{store}: 주문 발송",
+          "order_cancelled": "{store}: 주문 취소"
+        },
+        "rulesTitle": "주문 집계 방식",
+        "rules": {
+          "lastTouch": "주문은 고객이 주문 전에 마지막으로 받은 메시지에 한 번만 집계됩니다.",
+          "window": "메시지가 주문 전 7일 안에 도착했어야 합니다.",
+          "stores": "장바구니 알림과 둘러보기 알림은 자체 쇼핑몰과 채팅 주문만 집계합니다. Shopify와 WooCommerce 결제 미완료 알림은 해당 종류의 스토어 주문만 집계합니다. 재방문 유도, 재주문, 리뷰 메시지는 모든 주문을 집계합니다.",
+          "cod": "착불 결제 확인은 고객이 주문을 확인했고 주문이 결제되었거나 발송되었을 때 해당 주문을 집계합니다. 다른 메시지가 이미 가져온 주문은 제외합니다.",
+          "updates": "“주문 발송” 같은 스토어 주문 알림은 주문을 만들지 않으므로 줄표로 표시됩니다.",
+          "refunds": "결제되었거나 발송된 주문만 집계합니다. 환불액은 매출에서 빼며 서로 다른 통화는 합산하지 않습니다.",
+          "recent": "메시지 발송 후 7일 동안 주문을 추적하므로 최근 날짜의 수치는 더 늘어날 수 있습니다.",
+          "cost": "메시지 비용은 추정치입니다. 고객과 시간으로 메시지를 찾고, 최근 30일 동안 Meta에서 낸 평균 단가로 계산합니다.",
+          "campaigns": "브로드캐스트에 표시되는 매출은 별도 보고서입니다. 같은 주문이 그곳에도 나올 수 있으니 두 값을 더하지 마세요."
+        }
       }
     },
     "counter": {
@@ -16998,6 +17353,33 @@
         "saveFailed": "WhatsApp Pay 설정을 저장하지 못했습니다.",
         "razorpayNeeded": "채팅 결제를 켜기 전에 위에서 Razorpay를 연결하세요.",
         "numberDisconnected": "이 번호는 연결이 끊겼습니다. WhatsApp Pay를 사용하려면 다시 연결하세요."
+      },
+      "payu": {
+        "title": "PayU",
+        "description": "Razorpay 대신 PayU로 결제 링크를 보냅니다. 고객은 PayU 페이지에서 결제하며, 환불은 PayU 대시보드에서 처리합니다.",
+        "merchantKey": "가맹점 키",
+        "salt": "솔트",
+        "clientId": "클라이언트 ID",
+        "clientSecret": "클라이언트 시크릿",
+        "merchantId": "가맹점 ID(MID)",
+        "mode": "모드",
+        "modeTest": "테스트",
+        "modeLive": "실거래",
+        "webhookUrl": "웹훅 URL",
+        "webhookHelp": "PayU 대시보드에서 웹훅을 열고 결제 성공 및 실패 이벤트에 이 URL을 추가하세요.",
+        "keysHelp": "PayU 대시보드의 개발자 메뉴에서 확인할 수 있습니다. 솔트와 클라이언트 시크릿은 암호화되어 저장되며 다시 표시되지 않습니다. 첫 번째로 확인된 결제가 솔트를 검증합니다.",
+        "connect": "PayU 연결",
+        "replace": "키 교체",
+        "disconnect": "PayU 연결 해제",
+        "disconnectConfirm": "PayU 연결을 해제할까요? 새 결제 링크는 Razorpay가 연결되어 있으면 Razorpay를 사용합니다. 이미 보낸 링크는 PayU에서 계속 작동합니다.",
+        "disconnected": "PayU 연결이 해제되었습니다",
+        "saved": "PayU가 연결되었습니다",
+        "saveFailed": "PayU 설정을 저장하지 못했습니다",
+        "defaultBadge": "기본값",
+        "useForLinks": "결제 링크에 PayU 사용",
+        "useRazorpay": "Razorpay 사용",
+        "defaultSaved": "결제 링크 제공업체가 변경되었습니다",
+        "adminOnly": "소유자와 관리자만 PayU 설정을 변경할 수 있습니다."
       }
     },
     "list": {
@@ -17028,7 +17410,8 @@
       "cancelled": "링크를 취소했습니다.",
       "actionFailed": "처리하지 못했습니다. 다시 시도하세요.",
       "loadFailed": "결제 링크를 불러오지 못했습니다.",
-      "loadMore": "더 보기"
+      "loadMore": "더 보기",
+      "reconcilePayu": "PayU에서 상태 확인"
     },
     "create": {
       "title": "새 결제 링크",
@@ -17225,13 +17608,15 @@
         "refunded": "환불됨으로 표시",
         "restocked": "재고 복원 후 수락",
         "accepted": "수락",
-        "dismissed": "닫기"
+        "dismissed": "닫기",
+        "refunded_outside": "PayU에서 환불됨으로 표시"
       },
       "confirm": {
         "refunded": "전액 환불로 해결된 것으로 표시할까요?",
         "restocked": "상품을 재고로 되돌리고 이 결제를 주문에 반영할까요?",
         "accepted": "이 결제를 수락할까요?",
-        "dismissed": "이 예외를 닫을까요?"
+        "dismissed": "이 예외를 닫을까요?",
+        "refunded_outside": "PayU 대시보드에서 전액을 환불했나요? 이 환불을 여기에 기록하고 예외를 닫습니다."
       },
       "errors": {
         "not_found": "해당 예외를 찾을 수 없습니다.",
@@ -17343,7 +17728,22 @@
       "pluginStep1": "WordPress에서 플러그인 → 새로 추가 → 플러그인 업로드를 열고 파일을 선택한 뒤 활성화하세요.",
       "pluginStep2": "WooCommerce → Bodhinox Connect를 열고 이 스토어의 전송 URL과 시크릿을 붙여넣으세요. 웹훅을 직접 추가했다면 삭제하세요.",
       "pluginStep3": "Test connection을 누르세요.",
-      "cartNote": "WhatsApp 체크박스를 선택한 고객에게만 장바구니 알림이 발송됩니다. 주문하거나, 장바구니를 비우거나, 체크를 해제하면 중단됩니다. 아래 결제 이탈에서 설정하세요."
+      "cartNote": "WhatsApp 체크박스를 선택한 고객에게만 장바구니 알림이 발송됩니다. 주문하거나, 장바구니를 비우거나, 체크를 해제하면 중단됩니다. 아래 결제 이탈에서 설정하세요.",
+      "codConfirm": {
+        "title": "고객에게 착불 주문 확인 요청",
+        "help": "새 착불 주문이 들어오면 버튼 두 개가 있는 WhatsApp 질문을 한 번 보냅니다. 답변은 여기와 WooCommerce에 저장됩니다.",
+        "declined": "고객이 취소하면",
+        "declinedNote": "메모만 추가",
+        "declinedHold": "주문 보류",
+        "declinedCancel": "주문 취소",
+        "templateReady": "\"{yes}\"은(는) 확인, \"{no}\"은(는) 취소입니다.",
+        "templateMissing": "새 구매자에게는 아직 질문을 보내지 않습니다. 답장 버튼이 정확히 두 개(첫 번째는 확인, 두 번째는 취소)인 승인된 유틸리티 템플릿이 필요합니다.",
+        "templateLink": "템플릿 선택",
+        "pluginNote": "답변을 WooCommerce에 저장하려면 쇼핑몰에 최신 버전의 플러그인이 필요합니다.",
+        "pluginLink": "플러그인 다운로드",
+        "saved": "착불 설정을 저장했습니다",
+        "saveFailed": "착불 설정을 저장하지 못했습니다"
+      }
     },
     "commerceRules": {
       "loadFailed": "주문 메시지를 불러오지 못했습니다",
@@ -17627,7 +18027,8 @@
     "manage": "파일 관리",
     "manageTitle": "미디어 라이브러리 관리",
     "manageDescription": "상담원은 자신이 업로드한 파일을, 관리자는 모든 파일을 삭제할 수 있습니다. 최근 {days}일 이내 메시지, 템플릿 또는 플로우에서 사용 중인 파일은 라이브러리에서만 제거됩니다.",
-    "deleteAction": "삭제"
+    "deleteAction": "삭제",
+    "hiddenByAgent": "라이브러리에서 제거했지만 AI 에이전트가 이 파일을 계속 보냅니다. 중지하려면 에이전트에서도 제거하세요."
   },
   "NotificationPreferences": {
     "title": "알림",
@@ -21916,7 +22317,9 @@
       "aiUsage": "AI 사용량과 비용",
       "aiPrices": "AI 가격",
       "tickets": "고객 티켓",
-      "whatsapp": "WhatsApp 계정"
+      "whatsapp": "WhatsApp 계정",
+      "shopDomains": "상점 웹 주소",
+      "status": "상태 페이지"
     },
     "overview": {
       "intro": "여기서 한 모든 작업은 플랫폼 감사 기록과 해당 워크스페이스의 감사 로그에 기록됩니다.",
@@ -23158,6 +23561,125 @@
           "trace": "추적 ID"
         }
       }
+    },
+    "ipAllowlist": {
+      "title": "허용된 IP 주소",
+      "help": "워크스페이스가 자체 허용 주소 목록 때문에 접속할 수 없게 되었다면 여기서 목록을 끄세요. 먼저 소유자가 요청한 것인지 확인하세요. 항목은 유지되며 두 감사 기록에 모두 남습니다.",
+      "reason": "사유(10자 이상)",
+      "confirm": "주소 목록 끄기",
+      "done": "목록을 껐습니다. 1분 안에 어떤 주소에서든 로그인할 수 있습니다.",
+      "none": "이미 꺼져 있습니다. 변경된 내용이 없습니다.",
+      "errors": {
+        "invalid": "사유를 10~500자로 입력하세요.",
+        "not_found": "해당 워크스페이스가 없거나 이 기능이 꺼져 있습니다.",
+        "reason_required": "사유를 10자 이상 입력하세요.",
+        "unknown_account": "해당 워크스페이스가 없습니다.",
+        "rate_limited": "시도가 너무 많습니다. 1분 뒤에 다시 시도하세요.",
+        "failed": "목록을 끄지 못했습니다. 다시 시도하세요."
+      }
+    },
+    "shopDomains": {
+      "title": "상점 웹 주소",
+      "intro": "판매자가 소유를 증명한 주소입니다. 호스팅 콘솔에 각 주소를 추가하고, 제공된 레코드를 입력한 뒤 인증서를 기다렸다가 활성화하세요.",
+      "empty": "상점 웹 주소 없음",
+      "emptyHelp": "판매자가 DNS 레코드를 추가하면 주소가 여기에 표시됩니다.",
+      "loadFailed": "상점 웹 주소를 불러오지 못했습니다.",
+      "status": {
+        "verified": "연결 대기",
+        "active": "활성",
+        "stopped": "중지됨",
+        "removing": "제거 대기"
+      },
+      "proven": "증명됨",
+      "since": "활성 시작",
+      "record": {
+        "not_found": "TXT 레코드가 없습니다.",
+        "mismatch": "TXT 레코드의 값이 다릅니다.",
+        "taken": "다른 상점이 이 주소의 소유를 증명했습니다."
+      },
+      "lastChecked": "마지막 확인",
+      "stoppedHelp": "두 번의 확인에서 판매자의 TXT 레코드가 없어 이 주소가 중지되었습니다. 주소의 주인이 바뀌었을 수 있습니다. 판매자가 레코드를 다시 추가하고 지금 확인을 누르면 연결 대기로 돌아갑니다. 상점이 방치되었다면 소유권을 해제하세요.",
+      "cname": "CNAME 대상",
+      "txtName": "TXT 이름(있는 경우)",
+      "txtValue": "TXT 값(있는 경우)",
+      "saveRecords": "레코드 저장",
+      "saved": "레코드를 저장했습니다. 판매자에게 바로 표시됩니다.",
+      "activate": "활성화",
+      "activateHelp": "호스팅 콘솔에 주소가 인증서와 함께 연결된 것으로 표시될 때만 활성화하세요. 구매자에게 바로 상점이 표시됩니다.",
+      "reason": "이유(10자 이상)",
+      "deactivate": "끄기",
+      "release": "소유권 해제",
+      "releaseHelp": "소유권을 해제하면 이 상점에서 주소가 완전히 빠지고 다른 상점이 소유를 증명할 수 있습니다. 주소의 주인이 바뀌었거나 상점이 방치된 경우에 사용하세요.",
+      "removeHelp": "이 주소는 해제되었습니다. 호스팅 콘솔에서 삭제한 다음 여기에서 확인하세요.",
+      "liveElsewhere": "지금은 다른 상점이 이 주소를 사용합니다. 호스팅 콘솔에서 삭제하지 말고 여기에서 확인만 하세요.",
+      "purge": "완료, 목록에서 제거",
+      "errors": {
+        "invalid": "입력한 내용을 확인하고 다시 시도하세요.",
+        "reason_required": "10자 이상의 이유를 입력하세요.",
+        "invalid_shop_domain_records": "올바른 레코드를 입력하세요. CNAME 대상은 호스트 이름이며, TXT 이름과 값은 함께 입력해야 합니다.",
+        "unknown_shop_domain": "이 주소는 더 이상 목록에 없습니다. 페이지를 새로고침하세요.",
+        "shop_domain_state": "이 주소의 상태가 바뀌었거나 레코드가 없습니다. 페이지를 새로고침하세요.",
+        "rate_limited": "요청이 너무 많습니다. 잠시 기다리세요.",
+        "failed": "문제가 발생했습니다. 다시 시도하세요."
+      }
+    },
+    "status": {
+      "title": "상태 페이지",
+      "intro": "공개 상태 페이지와 앱 상단에서 모두에게 장애를 알립니다. 모든 변경은 플랫폼 감사 기록에 남습니다.",
+      "loadFailed": "장애 목록을 불러오지 못했습니다.",
+      "empty": "아직 장애가 없습니다",
+      "emptyBody": "먼저 초안을 작성하세요. 게시하기 전에는 공개되지 않습니다.",
+      "noSmtp": "이메일이 설정되지 않아 아무도 구독할 수 없고 장애 이메일도 발송되지 않습니다.",
+      "hint": "자동 점검에서 처리가 느린 것이 확인되었습니다. 진행 중인 장애가 없는 동안 상태 페이지에 표시됩니다.",
+      "columns": {
+        "incident": "장애",
+        "phase": "상태",
+        "emails": "마지막 업데이트 이메일",
+        "actions": "작업"
+      },
+      "started": "시작: {start}",
+      "draft": "초안",
+      "emails": "발송 {sent}, 대기 {queued}, 불확실 {unclear}, 실패 {failed}, 건너뜀 {skipped}",
+      "noEmails": "이메일 없음",
+      "newTitle": "새 장애",
+      "editTitle": "초안 편집",
+      "newHelp": "쉬운 말로 쓰세요. 고객이나 내부 시스템 이름은 쓰지 마세요. 누구나 읽을 수 있습니다.",
+      "fields": {
+        "title": "제목",
+        "components": "영향받는 기능",
+        "impact": "심각도",
+        "startedAt": "시작 시각",
+        "body": "메시지",
+        "phase": "상태"
+      },
+      "startedHelp": "현지 시각입니다. 최대 7일 전까지 가능합니다.",
+      "bodyHelp": "일반 텍스트이며 입력한 그대로 표시됩니다. 번역되지 않습니다.",
+      "saveDraft": "초안 저장",
+      "draftSaved": "초안을 저장했습니다.",
+      "edit": "편집",
+      "discard": "삭제",
+      "discarded": "초안을 삭제했습니다.",
+      "cancel": "취소",
+      "publish": "게시",
+      "published": "장애를 게시했습니다.",
+      "publishTitle": "이 장애를 게시할까요?",
+      "publishBody": "공개 상태 페이지와 모든 워크스페이스 상단에 표시됩니다. 게시한 뒤에는 편집할 수 없고 업데이트만 올릴 수 있습니다.",
+      "saveFirst": "먼저 편집 내용을 저장하거나 취소하세요.",
+      "postUpdate": "업데이트 올리기",
+      "post": "올리기",
+      "updatePosted": "업데이트를 올렸습니다.",
+      "resolveHelp": "장애를 종료합니다. 다시 열 수 없습니다.",
+      "notify": "{count, plural, other {구독자 #명에게 이메일 보내기}}",
+      "notifyWarning": "{count, plural, other {#명이 이 메시지를 이메일로 받습니다. 취소할 수 없습니다.}}",
+      "errors": {
+        "invalid": "입력란을 확인한 뒤 다시 시도하세요.",
+        "invalid_incident": "제목, 메시지, 시작 시각을 확인한 뒤 다시 시도하세요.",
+        "unknown_incident": "해당 장애가 더 이상 없습니다.",
+        "incident_not_draft": "이미 게시된 장애입니다. 페이지를 새로 고치세요.",
+        "incident_not_open": "이미 해결된 장애입니다. 페이지를 새로 고치세요.",
+        "stale_version": "그 사이 다른 사람이 이 장애를 변경했습니다. 페이지를 새로 고치세요.",
+        "failed": "문제가 발생했습니다. 다시 시도하세요."
+      }
     }
   },
   "Marketing": {
@@ -23170,7 +23692,8 @@
       "terms": "약관",
       "contact": "문의",
       "dataDeletion": "데이터 삭제",
-      "acceptableUse": "허용되는 사용"
+      "acceptableUse": "허용되는 사용",
+      "status": "서비스 상태"
     },
     "landing": {
       "headline": "모든 고객 대화를 한곳에서",
@@ -23867,7 +24390,42 @@
         "count": "횟수",
         "empty": "이 기간에 기록된 전환 이벤트가 없습니다."
       },
-      "ctr": "CTR"
+      "ctr": "CTR",
+      "account": {
+        "viewLabel": "인사이트 보기",
+        "viewAutomations": "자동화",
+        "viewAccount": "계정",
+        "growth": "성장",
+        "followersHelp": "전체 팔로워 수는 인사이트를 켠 날부터 하루에 한 번 기록됩니다. Meta는 팔로워 100명부터 팔로워 수치를 보여 주며 최대 2일 늦을 수 있습니다.",
+        "followersNow": "팔로워",
+        "followersChange": "이 기간의 변화",
+        "newFollowers": "새 팔로워",
+        "followers": "팔로워",
+        "day": "날짜",
+        "reach": "도달",
+        "reachHelp": "매일 콘텐츠를 본 계정 수입니다. Meta의 추정치이며 최대 2일 늦을 수 있습니다.",
+        "audience": "오디언스",
+        "audienceHelp": "Meta가 보고한 연령, 성별, 도시별 팔로워입니다. Meta는 팔로워가 100명 이상인 계정에만 보여 줍니다.",
+        "age": "연령",
+        "gender": "성별",
+        "city": "도시",
+        "share": "비율",
+        "genderF": "여성",
+        "genderM": "남성",
+        "genderU": "미제공",
+        "noData": {
+          "title": "아직 계정 수치가 없습니다",
+          "body": "수치는 하루에 한 번 수집됩니다. 내일 다시 확인하세요."
+        },
+        "smallAccount": {
+          "title": "팔로워 100명부터 표시",
+          "body": "Meta는 팔로워가 100명 이상인 계정에만 오디언스와 팔로워 수치를 보여 줍니다."
+        },
+        "noPermission": {
+          "title": "다시 연결하고 인사이트를 허용하세요",
+          "body": "이 계정은 인사이트 권한 없이 연결되었습니다. Instagram 설정에서 다시 연결하고 인사이트를 허용하세요."
+        }
+      }
     },
     "shareToStory": {
       "help": "누군가 내 게시물이나 릴스를 스토리에 공유하면 시작됩니다. 한 사람이 매번 또는 하루에 한 번 시작할 수 있습니다.",
@@ -24226,6 +24784,10 @@
       "autoHideSaved": "숨기기 규칙을 저장했습니다.",
       "autoHiddenLastDay": "{count, plural, other {지난 24시간 동안 자동으로 숨긴 댓글 #개}}",
       "autoHideFooter": "숨겨진 댓글은 자동화를 시작하지 않습니다. “댓글 관리”에서 찾아 다시 표시할 수 있습니다. 라이브 댓글은 링크나 단어로 숨기지 않습니다."
+    },
+    "sharedPost": {
+      "help": "누군가 다이렉트 메시지로 게시물이나 릴스를 보내면 시작됩니다. 한 사람당 매번 또는 하루에 한 번 시작할 수 있으며, 첫 답장 전에 최대 10분까지 기다릴 수 있습니다.",
+      "notAvailable": "아직 켜지지 않았습니다: Instagram이 공유된 게시물을 보내는 방식을 아직 확인하지 않았습니다. 플로우는 저장되지만 켜지기 전까지 시작되지 않습니다."
     }
   },
   "AutomationList": {
@@ -24340,7 +24902,10 @@
       "contactDate": "연락처 필드의 날짜가 되었을 때",
       "messageReceived": "메시지가 올 때마다",
       "buttonReply": "누군가 탭할 때",
-      "schedule": "일정에 따라"
+      "schedule": "일정에 따라",
+      "igSharedPost": "누군가 DM으로 게시물이나 릴스를 공유함",
+      "anyAd": "모든 광고",
+      "captionCode": "{code}가 있는 게시물"
     },
     "gallery": {
       "goalFilter": "목표",
@@ -24646,6 +25211,72 @@
         "replied": "답장함",
         "clicked": "클릭함",
         "failed": "실패"
+      }
+    },
+    "abTest": {
+      "title": "메시지 두 개 테스트 (A/B)",
+      "hint": "절반은 메시지 A를, 나머지 절반은 메시지 B를 받습니다. 캠페인 페이지에서 결과를 비교하세요.",
+      "refused": {
+        "pending": "A/B 테스트에는 승인된 템플릿 두 개가 필요합니다. 이 템플릿은 아직 검토 중입니다.",
+        "category": "메시지 A와 같은 카테고리의 템플릿을 선택하세요.",
+        "account": "메시지 A와 같은 WhatsApp 계정의 템플릿을 선택하세요."
+      },
+      "versionLabel": "버전 {label}",
+      "confirm": "이 사람들 중 절반은 {a}, 나머지 절반은 {b} 메시지를 받습니다.",
+      "smallAudience": "{count}명보다 적으면 결과를 신뢰하기 어려울 수 있습니다.",
+      "results": "버전별 결과",
+      "result": "결과",
+      "few": "받은 사람이 {count}명보다 적은 버전이 있어 차이가 우연일 수 있습니다.",
+      "version": "버전",
+      "clicks": "링크 클릭",
+      "orders": "주문",
+      "sales": "매출",
+      "holdout": {
+        "title": "일부 대상 보류하기",
+        "hint": "먼저 일부 사람에게 두 버전을 보냅니다. 대기 시간이 지나면 보류된 사람들이 결과가 더 좋은 버전을 받습니다.",
+        "share": "보류 비율",
+        "metric": "승자 선택 기준",
+        "wait": "대기 시간",
+        "hours": "{count}시간",
+        "metrics": {
+          "read": "읽음",
+          "click": "링크 클릭",
+          "reply": "답장"
+        },
+        "readHint": "WhatsApp에서 읽음 확인을 끈 사람은 읽음 수에 포함되지 않습니다.",
+        "clickNeedsLink": "링크 클릭을 사용하려면 두 버전 모두 추적 링크 버튼이 필요합니다.",
+        "split": "약 {a}명이 버전 A, {b}명이 버전 B를 받고 {held}명은 보류됩니다.",
+        "tooFew": "자동으로 선택하기에는 사람이 너무 적습니다. 승자를 직접 선택하게 됩니다.",
+        "summary": "{held}명이 {hours}시간 동안 보류된 뒤 더 좋은 버전을 받습니다.",
+        "confirm": "{held}명이 보류됩니다. 나머지의 절반은 {a}, 다른 절반은 {b} 메시지를 받습니다. {hours}시간 후 보류된 사람들이 결과가 더 좋은 버전을 받습니다.",
+        "sampling": "첫 메시지를 보내는 중입니다. {count}명은 전송이 끝난 후 {hours}시간 동안 보류됩니다.",
+        "waiting": "{count}명이 보류 중입니다. {when}에 다음 기준으로 더 좋은 버전이 선택됩니다: {metric}.",
+        "overdue": "자동 선택이 실행되지 않았습니다. 보낼 버전을 선택하세요.",
+        "reasons": {
+          "small_sample": "첫 메시지를 받은 사람이 너무 적어 자동으로 선택할 수 없습니다. 보낼 버전을 선택하세요.",
+          "template_unavailable": "Meta가 템플릿을 승인하지 않아 더 좋은 버전을 보낼 수 없습니다. 보낼 버전을 선택하세요.",
+          "offer_ended": "혜택이 종료되어 더 좋은 버전을 보낼 수 없습니다. 보낼 버전을 선택하세요."
+        },
+        "stopped": "보류된 사람들이 메시지를 받기 전에 이 캠페인이 중단되었습니다.",
+        "releasedAuto": "{version}의 결과가 더 좋아 보류된 사람들에게 보낼 버전으로 자동 선택되었습니다.",
+        "releasedTie": "두 버전의 결과가 같아 {version}이(가) 보류된 사람들에게 보낼 버전으로 자동 선택되었습니다.",
+        "releasedManual": "팀원이 보류된 사람들에게 보낼 버전으로 {version}을(를) 선택했습니다.",
+        "decidedOn": "선택 당시 {metric}: 버전 A {a}, 버전 B {b}.",
+        "heldNow": "현재 보류: {count}명",
+        "pausedNote": "이 캠페인은 일시 중지되어 자동으로 선택되지 않습니다. 버전을 선택하면 다시 시작됩니다.",
+        "sendA": "A 보내기",
+        "sendB": "B 보내기",
+        "confirmTitle": "보류된 사람들에게 {version}을(를) 보낼까요?",
+        "confirmBody": "{count}명이 이 버전을 받습니다. 이후에는 변경할 수 없습니다.",
+        "sentToast": "이제 {count}명이 이 버전을 받습니다.",
+        "errors": {
+          "sample_sending": "첫 메시지를 아직 보내는 중입니다. 전송이 끝나면 다시 시도하세요.",
+          "already_released": "이미 버전이 선택되었습니다.",
+          "not_active": "이 캠페인은 더 이상 진행 중이 아닙니다.",
+          "template_unavailable": "Meta가 이 버전의 템플릿을 승인하지 않았습니다. 다른 버전을 선택하세요.",
+          "offer_ended": "이 버전의 혜택이 종료되었습니다. 다른 버전을 선택하세요.",
+          "failed": "이 버전을 보낼 수 없습니다. 다시 시도하세요."
+        }
       }
     }
   },
@@ -24995,7 +25626,8 @@
       },
       "channels": {
         "whatsapp": "WhatsApp",
-        "instagram": "Instagram"
+        "instagram": "Instagram",
+        "webchat": "웹사이트 채팅"
       },
       "hoursAlways": "항상 켜짐",
       "hoursDuring": "{from}~{to}",
@@ -25041,7 +25673,8 @@
         "not_found": "이 에이전트는 더 이상 없습니다.",
         "name_taken": "다른 에이전트가 이미 이 이름을 사용합니다.",
         "limit_reached": "워크스페이스에는 에이전트를 최대 20개까지 둘 수 있습니다.",
-        "default_agent": "기본 에이전트는 삭제할 수 없습니다. 대신 끄세요."
+        "default_agent": "기본 에이전트는 삭제할 수 없습니다. 대신 끄세요.",
+        "asset_unavailable": "AI가 보낼 수 없는 메시지가 있습니다. 다른 메시지를 선택하세요."
       },
       "legacyHint": "현재 모든 채널에서 언제든지 고객에게 답하는 에이전트입니다. 관리자가 이 페이지를 열면 편집 가능한 에이전트로 바뀝니다.",
       "count": "{channel} {total}개 중 {on}개"
@@ -25099,7 +25732,30 @@
         "label": "버튼 {n}",
         "placeholder": "예: 가격 보기",
         "error": "버튼마다 서로 다른 20자 이하의 문구가 필요합니다."
-      }
+      },
+      "voiceNotes": {
+        "label": "음성 메시지에 답변",
+        "hint": "음성 메시지를 먼저 텍스트로 옮긴 뒤 문자 메시지로 답변합니다.",
+        "transcriptsOff": "아직 음성 메시지를 텍스트로 옮기지 않습니다. 어시스턴트 기능에서 ‘음성 메시지를 텍스트로’를 켜세요."
+      },
+      "richReplies": {
+        "legend": "버튼과 준비된 메시지",
+        "label": "AI가 버튼과 준비된 메시지를 사용하도록 허용",
+        "hint": "AI가 WhatsApp에서는 버튼이나 목록을, Instagram에서는 버튼을 추가하고, 아래에서 선택한 WhatsApp 메시지를 보낼 수 있습니다.",
+        "saveFirst": "먼저 에이전트를 저장한 다음 메시지를 선택하세요."
+      },
+      "selling": {
+        "label": "AI가 상품을 보여 주고 장바구니 링크를 보내도록 허용",
+        "hint": "WhatsApp에서 AI가 카탈로그의 상품 카드와 고객이 요청한 상품이 담긴 장바구니 링크를 보낼 수 있습니다. 가격과 재고는 항상 스토어에서 가져옵니다."
+      },
+      "orderTaking": {
+        "maxLabel": "결제 링크 한도",
+        "maxHint": "이 금액 이하의 장바구니는 AI가 주문을 만들고 Razorpay 결제 링크를 보낼 수 있습니다. 비워 두면 꺼집니다. 더 큰 장바구니와 배송, 주소 또는 필수 결제 정보가 필요한 장바구니(다운로드가 아닌 모든 상품)에는 장바구니 링크를 보내 고객이 일반 결제를 마치게 합니다.",
+        "maxError": "스토어 통화로 0보다 큰 금액을 입력하거나 비워 두세요.",
+        "followupLabel": "후속 메시지",
+        "followupHint": "고객이 결제하거나 답하지 않으면 한 번 보냅니다. 결제 링크는 아래에 붙습니다. 비워 두면 보내지 않습니다."
+      },
+      "webchatToggle": "웹사이트 채팅에서 답변"
     },
     "test": {
       "panelLabel": "{name} 테스트",
@@ -25132,7 +25788,10 @@
         "general2": "가격이 얼마인가요?",
         "general3": "급한 일이에요"
       },
-      "phoneSubtitle": "테스트 채팅"
+      "phoneSubtitle": "테스트 채팅",
+      "wouldSendSaved": "저장된 메시지 ‘{name}’을(를) 보냅니다",
+      "wouldSendTemplate": "템플릿 ‘{name}’을(를) 보냅니다",
+      "wouldSendFile": "파일 ‘{name}’을(를) 보냅니다"
     },
     "knowledge": {
       "askTitle": "지식 베이스에 질문하기",
@@ -25314,6 +25973,10 @@
         "rewrite": {
           "name": "메시지 다듬기",
           "desc": "받은편지함에서 요청하면 입력한 메시지를 고치거나 다시 씁니다. 문법, 길이, 말투 또는 직접 만든 지시문을 쓸 수 있습니다. 확인 후 직접 보냅니다."
+        },
+        "transcribe": {
+          "name": "음성 메시지를 텍스트로",
+          "desc": "고객의 음성 메시지를 받은편지함의 오디오 아래에 텍스트로 적어 팀이 읽고 검색할 수 있게 합니다. 변환을 위해 음성 메시지가 AI 제공업체로 전송됩니다."
         }
       }
     },
@@ -25385,7 +26048,8 @@
         "label": "자동 라벨",
         "translate": "번역",
         "other": "테스트 및 기타",
-        "rewrite": "메시지 다듬기"
+        "rewrite": "메시지 다듬기",
+        "transcribe": "음성 메시지를 텍스트로"
       }
     },
     "quality": {
@@ -25538,6 +26202,12 @@
         "agentOnButOff": "선택되었지만 이 에이전트가 꺼져 있습니다",
         "agentOff": "이 에이전트는 여기서 답변하지 않습니다",
         "agentOffElse": "{agent}이(가) 여기서 답변합니다"
+      },
+      "webchat": {
+        "title": "웹사이트 채팅",
+        "description": "AI가 웹사이트 방문자에게 답변합니다. 위젯마다 AI 답변 스위치가 따로 있습니다.",
+        "switch": "웹사이트 채팅 AI 답변",
+        "settingsLink": "웹사이트 채팅 설정"
       }
     },
     "master": {
@@ -25628,6 +26298,36 @@
           "not_found": "이미 삭제된 지시문입니다.",
           "failed": "실패했습니다. 다시 시도하세요."
         }
+      }
+    },
+    "assets": {
+      "title": "AI가 보낼 수 있는 메시지",
+      "add": "메시지 추가",
+      "empty": "아직 선택한 메시지가 없습니다.",
+      "whenLabel": "{name} 사용 시점",
+      "whenPlaceholder": "사용할 때(예: 고객이 가격을 물을 때)",
+      "remove": "{name} 제거",
+      "savedMessage": "저장된 메시지",
+      "template": "템플릿",
+      "costNote": "고객과 대화 중이어도 Meta가 템플릿 카테고리별 요금을 청구할 수 있습니다. 보통 마케팅 템플릿이 가장 비쌉니다.",
+      "addFile": "파일 추가",
+      "picture": "이미지",
+      "document": "문서",
+      "unsupportedFile": "AI는 JPG·PNG 이미지와 문서만 보낼 수 있습니다.",
+      "fileHint": "요청하는 고객은 누구나 이 파일을 받을 수 있습니다. 비공개 문서는 추가하지 마세요.",
+      "photosHint": "여기에 업로드한 JPG 또는 PNG 파일인 상점 상품 사진은 자동으로 전송됩니다. 웹 주소로 추가한 사진은 전송되지 않습니다.",
+      "full": "메시지는 최대 {max}개까지 선택할 수 있습니다.",
+      "loadFailed": "메시지를 불러오지 못했습니다.",
+      "saveFailed": "변경 사항이 저장되지 않았습니다. 다시 시도하세요.",
+      "problems": {
+        "not_approved": "보내지 않음: Meta가 승인하지 않은 템플릿입니다.",
+        "needs_values": "보내지 않음: 값을 채워야 하는 메시지입니다.",
+        "needs_media": "보내지 않음: 이미지, 동영상 또는 파일 링크가 필요한 템플릿입니다.",
+        "separate_media": "보내지 않음: 이미지, 동영상, 파일 또는 위치가 별도 메시지로 전송됩니다.",
+        "blocked_wording": "보내지 않음: AI가 보낼 수 없는 주장이 문구에 있습니다.",
+        "unavailable": "보내지 않음: AI가 사용할 수 없는 메시지입니다.",
+        "file_missing": "보내지 않음: 삭제된 파일입니다.",
+        "unsupported_file": "보내지 않음: AI가 보낼 수 없는 파일 형식입니다."
       }
     }
   },
@@ -25843,6 +26543,10 @@
         "automationTools": {
           "name": "자동화 도구",
           "text": "Zapier, Make, n8n 등"
+        },
+        "crm": {
+          "name": "CRM",
+          "text": "새 연락처를 CRM으로 보냅니다."
         }
       },
       "connect": "연결"
@@ -26299,7 +27003,11 @@
     "linkPage": {
       "title": "링크",
       "visitShop": "스토어 방문",
-      "featured": "추천 상품"
+      "featured": "추천 상품",
+      "gridHeading": "Instagram에서",
+      "postAlt": "Instagram 게시물 {n}",
+      "formHeading": "양식",
+      "formOpen": "양식 열기"
     },
     "unsubscribe": {
       "title": "이메일 수신 거부",
@@ -26623,7 +27331,8 @@
       "campaign": "캠페인 메시지",
       "scheduled_reply": "예약된 답장",
       "other": "메시지",
-      "instagram_comment": "Instagram 댓글 작업"
+      "instagram_comment": "Instagram 댓글 작업",
+      "crm": "CRM으로 보낸 연락처"
     },
     "reasons": {
       "outcome_unknown": "제공업체 응답 없음",
@@ -26724,7 +27433,8 @@
     "settings": "워크스페이스 설정",
     "deviceApprovalRequired": "이 워크스페이스는 새 기기를 승인합니다. 이메일로 보낸 링크를 연 다음 다시 시도하세요. 이메일이 오지 않으면 이 기기에서 로그아웃한 뒤 다시 로그인하세요.",
     "mfaEnrollmentRequired": "이 워크스페이스는 2단계 로그인을 요구합니다. 설정한 다음 전환하세요.",
-    "setUpTwoStep": "설정"
+    "setUpTwoStep": "설정",
+    "ipNotAllowed": "이 워크스페이스는 승인된 IP 주소에서만 열 수 있습니다. 승인된 네트워크에서 접속하거나 워크스페이스 소유자에게 문의하세요."
   },
   "WorkspaceLink": {
     "checking": "워크스페이스를 여는 중…",
@@ -26768,7 +27478,13 @@
     "label": "Bodhinox 공지",
     "learnMore": "자세히 보기",
     "newTab": "(새 탭에서 열림)",
-    "dismiss": "공지 닫기"
+    "dismiss": "공지 닫기",
+    "incident": {
+      "degraded": "일부 기능이 느립니다",
+      "partial_outage": "일부 기능이 작동하지 않습니다",
+      "major_outage": "심각한 장애가 앱에 영향을 주고 있습니다",
+      "link": "상태 페이지 보기"
+    }
   },
   "AiUsage": {
     "title": "이번 달 사용량",
@@ -27896,7 +28612,8 @@
         "general": "일반",
         "appearance": "모양",
         "rules": "표시 규칙",
-        "form": "채팅 전 양식"
+        "form": "채팅 전 양식",
+        "ai": "AI"
       },
       "enabledLabel": "위젯 사용",
       "enabledHint": "끄면 어떤 사이트에도 위젯이 표시되지 않습니다.",
@@ -28098,7 +28815,61 @@
         "delayNote": "저장한 변경 사항은 약 1분 후 사이트에 반영됩니다."
       },
       "duplicate": "위젯 복제",
-      "duplicated": "위젯을 복제했습니다. 복제본은 꺼져 있습니다."
+      "duplicated": "위젯을 복제했습니다. 복제본은 꺼져 있습니다.",
+      "aiReplies": {
+        "label": "AI 답변",
+        "help": "AI가 지식과 상품 카탈로그로 이 위젯의 방문자에게 답변합니다. 주문, 예약, 연락처 정보는 절대 보지 않습니다.",
+        "dailyCap": "하루 AI 답변 수",
+        "dailyCapHelp": "이 위젯에서 24시간마다 보낼 수 있는 최대 AI 답변 수입니다(1~5,000).",
+        "planRequired": "현재 요금제에는 AI 답변이 포함되어 있지 않습니다."
+      },
+      "ai": {
+        "identityTitle": "위젯의 AI",
+        "name": "표시 이름",
+        "nameHint": "AI 답장 위에 표시됩니다. 비워 두면 \"어시스턴트\"로 표시됩니다.",
+        "avatar": "아바타",
+        "avatarHint": "이름 옆에 표시할 미디어 라이브러리의 작은 이미지입니다.",
+        "chooseAvatar": "이미지 선택",
+        "changeAvatar": "이미지 변경",
+        "removeAvatar": "삭제",
+        "rulesTitle": "페이지별 에이전트",
+        "rulesHint": "각 규칙은 일치하는 페이지의 방문자를 해당 에이전트, 인사말, 시작 질문으로 연결합니다. 위에서부터 처음 일치하는 규칙이 적용됩니다. *는 모든 문자와 일치합니다. 규칙은 허용된 도메인의 페이지에서만 적용됩니다.",
+        "pattern": "페이지",
+        "patternInvalid": "/pricing 또는 /blog/* 같은 경로를 입력하세요.",
+        "ruleEmpty": "에이전트를 선택하거나 인사말 또는 시작 질문을 추가하세요. 에이전트가 삭제된 규칙은 새 에이전트를 지정하거나 삭제해야 합니다.",
+        "agent": "에이전트",
+        "usualAgent": "기본 에이전트",
+        "noWebchat": "웹사이트 채팅 없음",
+        "greeting": "인사말",
+        "starters": "시작 질문",
+        "addStarter": "질문 추가",
+        "addRule": "규칙 추가",
+        "moveUp": "위로 이동",
+        "moveDown": "아래로 이동",
+        "remove": "삭제",
+        "save": "저장",
+        "saved": "저장됨",
+        "empty": "아직 페이지 규칙이 없습니다. 모든 페이지에서 기본 에이전트, 인사말, 시작 질문을 사용합니다.",
+        "planRequired": "요금제에 AI 답장이 포함되어 있지 않습니다."
+      },
+      "install": {
+        "label": "설치 위치",
+        "code": "코드",
+        "wordpress": "WordPress",
+        "shopify": "Shopify",
+        "wpSteps1": "Bodhinox Connect 플러그인을 설치하거나 업데이트하세요.",
+        "wpSteps2": "WooCommerce > Bodhinox Connect를 여세요.",
+        "wpSteps3": "\"Website chat\"에 코드를 붙여 넣으세요.",
+        "wpSteps4": "\"Show the chat widget\"을 선택하세요.",
+        "wpSteps5": "저장하세요.",
+        "wpNoWoo": "WooCommerce가 없다면 테마 푸터나 코드 스니펫 플러그인에 코드를 붙여 넣으세요.",
+        "shopifySteps1": "온라인 스토어 > 테마를 여세요.",
+        "shopifySteps2": "현재 테마에서 ... > 코드 편집을 선택하고 layout/theme.liquid를 여세요.",
+        "shopifySteps3": "닫는 body 태그 바로 앞에 코드를 붙여 넣으세요.",
+        "shopifySteps4": "저장하세요.",
+        "shopifyCheckout": "Shopify 결제 페이지는 테마를 불러오지 않으므로 그곳에는 채팅이 표시되지 않습니다.",
+        "domainsNote": "사이트 도메인을 허용된 도메인에 추가하세요(Shopify에서는 myshopify.com 도메인과 자체 도메인 모두)."
+      }
     },
     "errors": {
       "invalid_request": "이름을 확인하고 다시 시도하세요.",
@@ -28398,7 +29169,9 @@
     "filesOff": "지금은 이 채팅에서 파일을 보낼 수 없습니다.",
     "greeting": "안녕하세요! 무엇을 도와드릴까요?",
     "teaser": "궁금한 점이 있으신가요? 채팅으로 문의하세요.",
-    "teaserDismiss": "메시지 닫기"
+    "teaserDismiss": "메시지 닫기",
+    "chipsLabel": "추천 답변",
+    "aiDefaultName": "어시스턴트"
   },
   "Calls": {
     "incomingTitle": "WhatsApp 수신 전화",
@@ -28526,7 +29299,9 @@
           "off": "끔",
           "all": "모든 통화 녹음",
           "ask": "상담원이 선택"
-        }
+        },
+        "transcripts": "녹음된 통화를 텍스트로 변환",
+        "transcriptsHint": "오디오가 AI 제공업체로 전송되고 통화 아래에 텍스트가 표시됩니다. 20분이 넘는 통화는 변환되지 않습니다. AI 크레딧을 사용합니다."
       }
     },
     "outbound": {
@@ -28652,6 +29427,26 @@
       "failed": "팀원을 연결하지 못했습니다. 통화는 계속됩니다.",
       "micDenied": "통화에 참여하려면 브라우저에서 마이크 접근을 허용하세요",
       "busy": "두 사람 중 한 명이 이미 다른 통화 중입니다"
+    },
+    "transcript": {
+      "transcribe": "텍스트로 변환",
+      "pending": "통화를 텍스트로 변환하는 중…",
+      "show": "변환된 텍스트 보기",
+      "hide": "변환된 텍스트 숨기기",
+      "empty": "말소리를 찾지 못했습니다",
+      "tryAgain": "다시 시도",
+      "loadFailed": "변환된 텍스트를 불러올 수 없습니다.",
+      "requestFailed": "텍스트 변환을 시작할 수 없습니다.",
+      "limit": "이 통화는 시도 횟수를 초과했습니다.",
+      "notAvailable": "통화 텍스트 변환이 꺼져 있습니다.",
+      "reasons": {
+        "tooLong": "통화가 너무 길어서 변환할 수 없습니다. 최대 20분까지 가능합니다.",
+        "tooLarge": "녹음이 너무 커서 변환할 수 없습니다.",
+        "unsupported": "변환할 수 없는 녹음 형식입니다.",
+        "missing": "녹음을 더 이상 사용할 수 없습니다.",
+        "quota": "이번 달 AI 한도에 도달했습니다.",
+        "other": "통화를 텍스트로 변환하지 못했습니다."
+      }
     }
   },
   "Pwa": {
@@ -29173,6 +29968,734 @@
     "signOut": "로그아웃",
     "signOutAll": "모든 기기에서 로그아웃",
     "continue": "계속",
-    "backToSettings": "설정으로 돌아가기"
+    "backToSettings": "설정으로 돌아가기",
+    "whatsapp": {
+      "status": "사용 중(WhatsApp 코드)",
+      "setUp": "WhatsApp으로 코드 받기",
+      "ending": "끝자리가 {digits}인 번호로 코드를 보냅니다.",
+      "askOwner": "워크스페이스 소유자에게 설정 > 팀에서 전화번호를 추가해 달라고 요청하세요.",
+      "confirmNew": "새 번호 확인",
+      "code": "WhatsApp으로 받은 6자리 코드",
+      "codeOrRecovery": "WhatsApp 코드 또는 복구 코드",
+      "send": "WhatsApp으로 코드 보내기",
+      "sent": "WhatsApp으로 6자리 코드를 보냈습니다. 10분 동안 유효합니다.",
+      "notSent": "코드가 전달되지 않았습니다. 1분 뒤에 다시 시도하거나 다른 방법을 사용하세요.",
+      "errors": {
+        "login_phone_missing": "먼저 워크스페이스 소유자에게 전화번호를 추가해 달라고 요청하세요.",
+        "login_phone_changed": "그사이 전화번호가 변경되었습니다. 처음부터 다시 시작하세요.",
+        "whatsapp_unavailable": "지금은 WhatsApp 코드를 사용할 수 없습니다. 다른 방법을 사용하세요."
+      }
+    }
+  },
+  "InboxTranscripts": {
+    "transcribe": "텍스트로 변환",
+    "pending": "음성 메시지를 텍스트로 변환하는 중…",
+    "label": "변환된 텍스트",
+    "empty": "이 음성 메시지에서 말소리를 찾지 못했습니다.",
+    "showMore": "더 보기",
+    "showLess": "접기",
+    "translate": "번역",
+    "translating": "번역 중…",
+    "translation": "번역문",
+    "tryAgain": "다시 시도",
+    "limit": "이 음성 메시지는 시도 횟수를 초과했습니다.",
+    "notAvailable": "지금은 음성 메시지 텍스트 변환을 사용할 수 없습니다.",
+    "requestFailed": "음성 메시지 변환을 요청하지 못했습니다. 다시 시도하세요.",
+    "translateFailed": "텍스트를 번역하지 못했습니다. 다시 시도하세요.",
+    "reasons": {
+      "too_large": "음성 메시지가 너무 커서 변환할 수 없습니다.",
+      "too_long": "음성 메시지가 너무 길어서 변환할 수 없습니다.",
+      "unsupported": "변환할 수 없는 오디오 형식입니다.",
+      "media_missing": "오디오 파일을 찾을 수 없습니다.",
+      "media_expired": "오디오 파일을 더 이상 사용할 수 없습니다.",
+      "not_configured": "텍스트 변환이 설정되지 않았습니다.",
+      "switched_off": "음성 메시지 텍스트 변환이 꺼져 있습니다.",
+      "quota": "이번 달 AI 한도를 모두 사용했습니다.",
+      "timeout": "변환 시간이 너무 오래 걸렸습니다.",
+      "unavailable": "텍스트 변환 서비스가 바쁩니다.",
+      "provider_error": "음성 메시지를 변환하지 못했습니다."
+    }
+  },
+  "AiHandoffOptions": {
+    "title": "에이전트가 인계할 때",
+    "messageLabel": "고객에게 보낼 메시지",
+    "messageHint": "에이전트가 답을 모르거나 고객이 상담원을 요청하면, 채팅이 사람에게 넘어가기 전에 한 번 전송됩니다. 상담원 연결 키워드나 답장 한도로 채팅이 넘어갈 때는 전송되지 않습니다.",
+    "modeNone": "없음",
+    "modeWorkspace": "대기 메시지",
+    "modeWorkspaceHint": "AI > 동작 방식의 대기 메시지를 사용합니다.",
+    "modeCustom": "직접 작성",
+    "customLabel": "직접 작성한 메시지",
+    "customPlaceholder": "문의해 주셔서 감사합니다. 담당자가 곧 여기에서 답변드리겠습니다.",
+    "counter": "{count}/{max}",
+    "onSensitive": "안전상의 이유로 AI가 멈출 때도 보내기",
+    "onSensitiveHint": "예: 건강 관련 질문을 받았거나 안전 검사에서 답변이 보류된 경우입니다.",
+    "toLabel": "채팅을 넘길 대상",
+    "toHint": "해당 담당자가 채팅을 맡을 수 없으면 AI 설정의 담당자 또는 팀 대기열로 넘어갑니다. 안전상의 인계는 항상 AI 설정의 담당자에게 넘어갑니다.",
+    "toDefault": "AI 설정과 동일",
+    "toPerson": "특정 담당자",
+    "toQueue": "팀 대기열",
+    "toLastHandler": "이 고객을 마지막으로 응대한 담당자",
+    "toLastHandlerHint": "이 고객에게 마지막으로 답장했거나 채팅을 맡았던 담당자입니다. 지금 맡을 수 있는 경우에만 넘어갑니다.",
+    "personLabel": "담당자",
+    "personPlaceholder": "담당자 선택",
+    "formerMember": "이전 멤버",
+    "instagramTooLong": "Instagram에는 너무 깁니다. Instagram 고객에게는 대기 메시지가 대신 전송됩니다.",
+    "errors": {
+      "message_empty": "메시지를 입력하거나 다른 옵션을 선택하세요.",
+      "message_too_long": "{max}자 이하로 입력하세요.",
+      "message_content": "'{{'name'}}' 같은 자리표시자와 특수 문자를 제거하세요.",
+      "person_missing": "담당자를 선택하세요."
+    }
+  },
+  "StatusPage": {
+    "title": "서비스 상태",
+    "overall": {
+      "operational": "알려진 문제가 없습니다",
+      "degraded": "일부 기능이 느립니다",
+      "partial_outage": "일부 기능이 작동하지 않습니다",
+      "major_outage": "심각한 장애"
+    },
+    "states": {
+      "operational": "정상",
+      "degraded": "느림",
+      "partial_outage": "일부 중단",
+      "major_outage": "중단"
+    },
+    "phases": {
+      "investigating": "조사 중",
+      "identified": "원인 확인",
+      "monitoring": "조치 후 확인 중",
+      "resolved": "해결됨"
+    },
+    "components": {
+      "app": "앱 및 로그인",
+      "whatsapp": "WhatsApp 메시지",
+      "instagram": "Instagram 메시지",
+      "web_chat": "웹사이트 채팅",
+      "automations": "자동화 및 AI",
+      "shop": "온라인 쇼핑몰",
+      "api": "API 및 웹훅"
+    },
+    "hint": "자동 점검에서 처리 속도가 느린 것이 확인되었습니다. 확인하고 있습니다.",
+    "stale": "지금 이 페이지를 새로 고치지 못했습니다. 마지막으로 확인된 상태입니다.",
+    "unavailable": "지금 상태를 읽을 수 없습니다. 일부 기능이 중단되었을 수 있습니다.",
+    "openTitle": "현재 진행 중",
+    "componentsTitle": "서비스 구성",
+    "historyHelp": "최근 90일이며 오래된 날부터 표시됩니다. 색이 있는 날은 여기에 장애가 게시된 날입니다. 측정된 가동 시간이 아닙니다.",
+    "historyDays": "{count, plural, =0 {90일 동안 게시된 장애 없음} other {90일 중 장애가 있었던 날 #일}}",
+    "noIncident": "게시된 장애 없음",
+    "pastTitle": "지난 장애",
+    "noPast": "최근 90일 동안 장애가 없었습니다.",
+    "since": "{start}부터",
+    "period": "{start} ~ {end}",
+    "subscribe": {
+      "title": "장애 이메일 받기",
+      "help": "장애가 시작되거나 바뀌거나 끝나면 이메일을 보내 드립니다. 언제든지 그만 받을 수 있습니다.",
+      "email": "이메일 주소",
+      "button": "구독",
+      "done": "받은 편지함을 확인하세요. 아직 구독하지 않은 주소라면 확인 링크를 보냈습니다.",
+      "invalid": "올바른 이메일 주소를 입력하세요.",
+      "tooMany": "요청이 너무 많습니다. 나중에 다시 시도하세요.",
+      "error": "문제가 발생했습니다. 다시 시도하세요."
+    },
+    "confirm": {
+      "title": "구독 확인",
+      "help": "버튼을 누르면 장애가 있을 때 이메일을 받습니다.",
+      "button": "확인",
+      "done": "완료되었습니다. 장애가 있으면 이메일을 보내 드립니다.",
+      "invalid": "만료되었거나 올바르지 않은 링크입니다. 상태 페이지에서 다시 구독하세요.",
+      "error": "문제가 발생했습니다. 다시 시도하세요."
+    },
+    "unsubscribe": {
+      "title": "장애 이메일 그만 받기",
+      "help": "버튼을 누르면 상태 페이지 목록에서 주소를 삭제합니다.",
+      "button": "구독 취소",
+      "done": "완료되었습니다. 더 이상 장애 이메일을 받지 않습니다.",
+      "invalid": "올바르지 않은 링크입니다.",
+      "error": "문제가 발생했습니다. 다시 시도하세요."
+    }
+  },
+  "StatusEmails": {
+    "confirmSubject": "Bodhinox Connect 상태 이메일 구독 확인",
+    "confirmIntro": "Bodhinox Connect에 장애가 있을 때 이 주소로 이메일을 보내 달라는 요청을 받았습니다.",
+    "confirmLink": "확인하려면 48시간 안에 이 링크를 열고 버튼을 누르세요: {link}",
+    "confirmIgnore": "직접 요청하지 않았다면 이 이메일을 무시하세요. 장애 이메일은 발송되지 않습니다.",
+    "incidentSubject": "Bodhinox Connect 상태: {phase}: {title}",
+    "phase": "상태: {phase}",
+    "impact": "영향: {impact}",
+    "components": "영향받는 기능: {components}",
+    "seeStatus": "상태 페이지 보기: {link}",
+    "unsubscribe": "이 이메일 그만 받기: {link}"
+  },
+  "AutomationHealth": {
+    "title": "자동화 상태",
+    "open": "상태",
+    "checkedAt": "{time}에 확인했어요. 최근 7일 기준이에요.",
+    "checkAgain": "다시 확인",
+    "checking": "확인 중…",
+    "stillChecking": "아직 확인하고 있어요. 몇 분 뒤에 이 페이지를 다시 여세요.",
+    "checkFailed": "확인을 시작하지 못했어요. 잠시 후 다시 시도하세요.",
+    "incomplete": "일부를 확인하지 못했어요. 빠진 항목: {checks}.",
+    "truncated": "가장 중요한 문제만 보여요. 먼저 해결한 다음 다시 확인하세요.",
+    "step": "단계: {step}",
+    "related": "관련 항목: {names}",
+    "lastFailed": "마지막 실패: {time}",
+    "reasonCode": "사유 코드: {code}",
+    "whyFailing": "왜 실패하나요?",
+    "sheetNote": "최근 7일과 현재 사용 중인 버전 기준이에요. 저장하지 않은 변경은 포함되지 않아요. 실패는 켜져 있을 때만 세고, 플로우는 현재 버전을 게시한 뒤의 실패만 세요.",
+    "notChecked": {
+      "title": "아직 확인하지 않았어요",
+      "body": "사용 중인 자동화가 있으면 하루에 한 번 확인해요. 지금 시작할 수도 있어요."
+    },
+    "empty": {
+      "title": "문제가 없어요",
+      "itemTitle": "여기에는 문제가 없어요",
+      "body": "마지막 확인에서 고칠 것이 없었어요."
+    },
+    "severity": {
+      "critical": "지금 해결",
+      "warning": "확인 필요",
+      "info": "참고"
+    },
+    "kinds": {
+      "flow": "이름 없는 플로우",
+      "automation": "이름 없는 규칙",
+      "sequence": "이름 없는 시퀀스",
+      "number": "WhatsApp 번호",
+      "instagram": "Instagram 계정",
+      "ai": "Khaga"
+    },
+    "signals": {
+      "flow_failures": "실패한 플로우",
+      "rule_failures": "실패한 규칙과 시퀀스",
+      "stuck": "멈춘 실행",
+      "drop_off": "고객이 멈추는 단계",
+      "publish_checks": "설정 문제",
+      "keyword_clash": "중복된 키워드",
+      "templates": "템플릿",
+      "numbers": "연결된 계정",
+      "ai_skips": "AI 답장"
+    },
+    "rules": {
+      "flow_step_failing": {
+        "title": "오류로 실행이 중단돼요",
+        "body": "실행 {failed, plural, other {#건}}이 실패했어요. 시작된 실행: {started, number}건."
+      },
+      "rule_step_failing": {
+        "title": "규칙 실행이 실패해요",
+        "body": "실행 {failed, plural, other {#건}}이 실패했어요. 시작된 실행: {started, number}건."
+      },
+      "sequence_failing": {
+        "title": "시퀀스 메시지가 전송되지 않아요",
+        "body": "메시지 {failed, plural, other {#개}}를 보내지 못했어요."
+      },
+      "flow_runs_stuck": {
+        "title": "실행이 멈춰 있어요",
+        "body": "실행 {stuck, plural, other {#건}}이 플로우에 정해진 시간보다 오래 기다리고 있어요."
+      },
+      "rule_runs_stuck": {
+        "title": "대기 중인 실행이 이어지지 않았어요",
+        "body": "실행 {stuck, plural, other {#건}}이 한 시간 넘게 늦어졌어요."
+      },
+      "step_drop_off": {
+        "title": "고객이 이 단계에서 멈춰요",
+        "body": "이 단계에 온 고객의 {percent, number}%가 답하지 않았어요({entered, number}명 중 {timed_out, number}명)."
+      },
+      "publish_check_failed": {
+        "title": "설정 문제가 있는 채로 사용 중이에요",
+        "body": "문제 {problems, plural, other {#개}} 때문에 지금은 새로 사용 설정할 수 없어요. 열어서 고칠 부분을 확인하세요."
+      },
+      "keyword_clash": {
+        "title": "키워드가 겹쳐요"
+      },
+      "template_unsendable": {
+        "title": "템플릿을 보낼 수 없어요",
+        "body": "WhatsApp이 ‘{template}’ 템플릿을 막았어요. 수정하거나 다른 템플릿을 선택하세요."
+      },
+      "template_missing": {
+        "title": "템플릿을 찾을 수 없어요",
+        "body": "이 워크스페이스에 ‘{template}’ 템플릿이 없어요. 다른 템플릿을 선택하거나 템플릿을 동기화하세요."
+      },
+      "number_disconnected": {
+        "title": "WhatsApp 번호가 연결되지 않았어요",
+        "body": "다시 연결할 때까지 이 번호로는 자동화가 메시지를 보낼 수 없어요."
+      },
+      "number_problem": {
+        "title": "Meta가 이 번호에 문제가 있다고 알렸어요",
+        "body": "메시지가 전달되지 않을 수 있어요. 번호를 열어 Meta의 안내를 확인하세요."
+      },
+      "instagram_disconnected": {
+        "title": "Instagram 계정이 연결되지 않았어요",
+        "body": "다시 연결할 때까지 이 계정에서는 자동화가 답할 수 없어요."
+      },
+      "ai_not_replying": {
+        "title": "AI가 답하지 않았어요",
+        "body": "{events, plural, other {#번}} 발생했어요."
+      }
+    },
+    "sequenceTemplate": {
+      "other_language": "‘{template}’ 템플릿이 있지만 이 시퀀스가 요청하는 언어로는 없어요. 이 메시지는 건너뛰어요.",
+      "not_approved": "‘{template}’ 템플릿이 아직 승인되지 않았어요. 승인될 때까지 시퀀스가 이 메시지를 건너뛰어요."
+    },
+    "clash": {
+      "flow_first": "키워드 {keywords, plural, other {#개}}가 더 오래된 플로우에도 있어요. 오래된 플로우만 실행될 수 있어요.",
+      "flow_blocks_rule": "키워드 {keywords, plural, other {#개}}가 플로우에도 있어요. 플로우가 먼저 답하므로 이 규칙은 실행되지 않을 수 있어요.",
+      "both_run": "키워드 {keywords, plural, other {#개}}가 다른 규칙에도 있어요. 고객이 두 답을 모두 받을 수 있어요."
+    },
+    "reasons": {
+      "token": "Meta가 저장된 접근 권한을 더 이상 받지 않아요. 다시 연결해 갱신하세요.",
+      "paused": "고객 반응이 좋지 않아 WhatsApp이 일시 중지했어요.",
+      "disabled": "WhatsApp이 사용을 중지했어요.",
+      "rejected": "WhatsApp이 승인하지 않았어요.",
+      "permission_missing": "권한이 하나 빠져 있어요."
+    },
+    "fix": {
+      "open_step": "단계 열기",
+      "open_runs": "실행 보기",
+      "open_item": "열기",
+      "change_keyword": "키워드 바꾸기",
+      "open_templates": "템플릿 열기",
+      "reconnect_number": "번호 설정 열기",
+      "reconnect_instagram": "Instagram 다시 연결",
+      "open_ai_settings": "AI 설정 열기",
+      "open_billing": "요금제 열기",
+      "add_knowledge": "지식 추가"
+    },
+    "ai": {
+      "explain": "Khaga에게 설명 듣기",
+      "working": "Khaga가 생각하고 있어요…",
+      "hint": "한 번에 최대 5개 문제를 설명해요. 숫자만 보고 메시지나 이름은 보지 않아요.",
+      "label": "Khaga의 설명이에요. 틀릴 수 있어요.",
+      "open": "AI 설정 열기",
+      "failed": "설명을 받지 못했어요. 잠시 후 다시 시도하세요."
+    }
+  },
+  "Crm": {
+    "salesforce": {
+      "where": "어디에서 로그인하나요?",
+      "production": "프로덕션",
+      "productionText": "login.salesforce.com",
+      "sandbox": "샌드박스",
+      "sandboxText": "test.salesforce.com, 테스트용",
+      "addAs": "새로운 사람을 추가할 유형",
+      "leads": "리드",
+      "contacts": "연락처",
+      "contactsText": "연락처는 계정 없이 생성되므로 소유자와 Salesforce 관리자만 볼 수 있습니다. 회사는 보내지 않습니다.",
+      "adminHint": "먼저 Salesforce 관리자가 Bodhinox Connect 앱을 허용해야 할 수 있습니다.",
+      "otherOrgWarning": "샌드박스를 포함해 다른 조직에 로그인하면 현재 레코드 연결, 기록, 선택한 필드가 삭제됩니다.",
+      "fieldsClearWarning": "리드와 연락처 사이에서 바꾸면 선택한 필드가 지워집니다.",
+      "change": "로그인 선택 사항 변경"
+    },
+    "card": {
+      "connect": "연결",
+      "reconnect": "다시 연결",
+      "disconnect": "연결 해제",
+      "connected": "연결됨",
+      "attention": "확인 필요",
+      "description": "새 연락처를 {provider}에 한 번씩 보냅니다. 이후 변경 사항은 보내지 않습니다.",
+      "readOnly": "관리자만 변경할 수 있습니다.",
+      "connectedAs": "{account}에 연결됨",
+      "reconnectText": "{provider}에서 이 로그인을 더 이상 허용하지 않습니다. 연락처를 다시 보내려면 다시 연결하세요.",
+      "off": "이 서버에서 {provider}이(가) 꺼져 있습니다. 아무것도 보내지 않으며, 연결 해제는 할 수 있습니다.",
+      "push": "새 연락처 보내기",
+      "pushText": "전화번호가 있는 새 연락처만 보냅니다. 가져오기와 일괄 추가는 보내지 않습니다.",
+      "chooseFields": "필드 선택",
+      "fieldsCount": "{count, plural, =0 {추가 필드 없음} other {추가 필드 #개}}",
+      "viewLog": "기록 보기",
+      "lastSent": "마지막 전송: {when}",
+      "connectedToast": "{provider}이(가) 연결되었습니다.",
+      "disconnectedToast": "{provider} 연결이 해제되었습니다.",
+      "loadFailed": "CRM 연결을 불러오지 못했습니다.",
+      "connectTitle": "{provider}을(를) 연결할까요?",
+      "connectText": "새 연락처마다 이름, 전화번호, 이메일, 회사, 도시와 선택한 필드를 {provider}(으)로 보냅니다. 이후 변경 사항은 보내지 않습니다.",
+      "disconnectTitle": "{provider} 연결을 해제할까요?",
+      "disconnectText": "로그인 정보, {provider} 레코드와의 연결, 기록을 삭제합니다. 이미 {provider}에 있는 사람은 그대로 남습니다.",
+      "logChats": "해결된 채팅 기록",
+      "logChatsText": "채팅이 해결되면 새 메시지가 연결된 {provider} 레코드에 메모로 추가됩니다. 내부 메모는 보내지 않습니다.",
+      "logSummaries": "AI 인계 요약 보내기",
+      "logSummariesText": "AI가 채팅을 팀에 넘기면 요약이 연결된 {provider} 레코드에 메모로 추가됩니다.",
+      "logConfirmTitle": "메시지 내용을 {provider}(으)로 보낼까요?",
+      "logConfirmText": "이미 {provider}에 연결된 연락처의 메시지 내용이 {provider}에 복사됩니다. 텍스트만 보내며 미디어 파일과 내부 메모는 보내지 않습니다.",
+      "logCalls": "WhatsApp 통화 기록",
+      "logCallsText": "응답하거나 놓친 각 통화가 CRM의 연결된 사람에게 추가됩니다: 방향, 결과, 시간, 길이. 오디오나 녹취록은 포함되지 않습니다.",
+      "callRecordingLinks": "녹음 링크 추가",
+      "callRecordingLinksText": "Bodhinox의 채팅 링크를 추가합니다. 로그인한 팀원은 그곳에서 녹음을 재생할 수 있습니다."
+    },
+    "errors": {
+      "not_enabled": "이 서버에서는 이 CRM을 사용할 수 없습니다.",
+      "signed_out": "Bodhinox에 다시 로그인한 후 연결하세요.",
+      "forbidden": "관리자만 CRM을 연결할 수 있습니다.",
+      "denied": "액세스를 허용하지 않아 CRM이 연결되지 않았습니다.",
+      "invalid_state": "이 로그인은 만료되었거나 이미 사용되었습니다. 다시 시작하세요.",
+      "auth": "CRM에서 로그인을 허용하지 않았습니다. 다시 시도하세요.",
+      "missing_scopes": "필요한 권한을 모두 받지 못했습니다. 다시 연결하고 모든 항목을 허용하세요.",
+      "plan_limit": "현재 요금제에서는 통합을 더 추가할 수 없습니다.",
+      "provider_unreachable": "CRM이 응답하지 않았습니다. 몇 분 후 다시 시도하세요.",
+      "save_failed": "연결을 저장하지 못했습니다. 다시 시도하세요.",
+      "not_connected": "이 CRM은 연결되어 있지 않습니다.",
+      "reconnect_needed": "먼저 CRM을 다시 연결하세요.",
+      "invalid_request": "잘못된 선택 항목이 있습니다. 페이지를 새로 고친 후 다시 시도하세요.",
+      "not_retryable": "지금은 다시 보낼 수 없습니다.",
+      "api_disabled": "이 CRM 에디션에는 API 액세스가 없습니다. CRM에 활성화를 요청하거나 API가 포함된 에디션을 사용하세요.",
+      "missing_permission": "로그인한 사용자는 CRM에서 이 레코드를 추가할 수 없습니다. CRM 관리자에게 권한을 요청한 후 다시 연결하세요.",
+      "no_refresh_token": "CRM이 지속적인 액세스를 허용하지 않았습니다. 이 서버의 소유자에게 앱 설정 확인을 요청하세요.",
+      "host_not_allowed": "CRM이 허용되지 않는 주소를 보내 연결하지 않았습니다.",
+      "too_many_fields": "CRM에 필드가 너무 많아 여기에 표시할 수 없습니다.",
+      "invalid_host": "LeadSquared API 호스트가 아닙니다. LeadSquared에서 복사하세요(예: api-in21.leadsquared.com).",
+      "invalid_keys": "CRM에서 이 키를 받아들이지 않았습니다. 액세스 키와 비밀 키를 확인하세요.",
+      "invalid_activity_code": "LeadSquared에 이 코드의 활동이 없습니다. 코드를 확인하거나 비워 두세요.",
+      "activity_required_fields": "이 활동에는 필수 필드가 있어 통화를 저장할 수 없습니다. LeadSquared에서 선택 항목으로 바꾸거나 다른 활동을 사용하세요.",
+      "unexpected_answer": "CRM의 응답을 읽을 수 없습니다. 저장된 내용이 없습니다.",
+      "no_permission": "이 키의 권한이 부족합니다. 관리자 사용자의 키를 사용하세요.",
+      "not_linked": "이 연락처는 아직 CRM 레코드와 연결되지 않았습니다.",
+      "no_phone": "이 연락처에는 전화번호가 없어 추가할 수 없습니다.",
+      "needs_review": "이전 시도가 전달되었을 수 있습니다. 관리자가 먼저 검토 필요에서 확인해야 합니다.",
+      "generic": "문제가 발생했습니다. 다시 시도하세요."
+    },
+    "leadsquared": {
+      "where": "LeadSquared에서 My Account > Settings > API and Webhooks를 여세요. 관리자 사용자의 키를 사용하세요. 그 사용자가 비활성화되면 키가 작동하지 않습니다.",
+      "host": "API 호스트",
+      "accessKey": "액세스 키",
+      "secretKey": "비밀 키",
+      "activityCode": "통화용 활동 코드(선택 사항)",
+      "activityHint": "LeadSquared에서 만든 활동 유형의 코드입니다. 없으면 통화가 메모로 저장됩니다.",
+      "connect": "테스트 후 연결",
+      "replace": "테스트 후 키 교체",
+      "replaceKeys": "키 교체",
+      "cancel": "취소",
+      "replaceTitle": "LeadSquared 키를 교체할까요?",
+      "replaceWarning": "활동 코드를 사용한다면 다시 입력하세요. 다른 LeadSquared 계정의 키를 입력하면 여기의 연결과 기록이 지워집니다."
+    },
+    "fields": {
+      "title": "필드 선택",
+      "text": "이름, 전화번호, 이메일, 회사, 도시는 항상 보냅니다. 맞춤 필드를 최대 {max}개까지 추가하세요.",
+      "custom": "맞춤 필드",
+      "target": "{provider} 필드",
+      "choose": "선택",
+      "add": "필드 추가",
+      "remove": "필드 제거",
+      "save": "저장",
+      "saved": "필드를 저장했습니다.",
+      "noCustom": "이 워크스페이스에는 아직 맞춤 필드가 없습니다.",
+      "missing": "더 이상 사용할 수 없는 필드",
+      "chatLink": "채팅 링크 필드",
+      "chatLinkNone": "없음",
+      "chatLinkHint": "연락처가 처음 연결될 때 한 번, Bodhinox에서 이 사람의 채팅을 여는 링크를 기록합니다. {provider}에 이미 있던 레코드에서도 선택한 필드를 덮어쓰므로, 전용 빈 URL 또는 텍스트 필드를 선택하세요.",
+      "chatLinkReconnect": "채팅 링크 허용을 위해 로그인",
+      "chatLinkReconnectHint": "{provider}이(가) 레코드 변경 권한 없이 연결되었습니다. 채팅 링크 필드를 선택하려면 다시 로그인하여 허용하세요."
+    },
+    "log": {
+      "title": "{provider}(으)로 보낸 항목",
+      "text": "최근 90일, 최신순입니다.",
+      "empty": "아직 보낸 항목이 없습니다.",
+      "retry": "다시 시도",
+      "retried": "다시 시도하는 중입니다.",
+      "open": "{provider}에서 열기",
+      "deleted": "삭제된 연락처",
+      "unnamed": "이름 없는 연락처",
+      "summary": "{count, plural, other {항목 #개}}",
+      "unknownHint": "도착했는지 확실하지 않습니다. 다시 시도하기 전에 {provider}을(를) 확인하세요."
+    },
+    "kinds": {
+      "contact_push": "새 연락처",
+      "record_refresh": "레코드 새로 고침",
+      "chat_log": "채팅",
+      "ai_summary": "채팅 요약",
+      "call_log": "통화",
+      "chat_link": "채팅 링크"
+    },
+    "statuses": {
+      "working": "보내는 중",
+      "done": "완료",
+      "skipped": "건너뜀",
+      "failed": "보내지 못함",
+      "unknown": "확실하지 않음"
+    },
+    "codes": {
+      "linked": "이미 있어 연결함",
+      "several_matches": "여러 명이 일치해 가장 오래된 항목에 연결함",
+      "created": "추가됨",
+      "marked_sent": "보낸 것으로 표시함",
+      "no_phone": "전화번호 없음",
+      "turned_off": "보내기가 꺼져 있었음",
+      "workspace_paused": "워크스페이스가 일시 중지됨",
+      "possible_match": "국가 번호가 없는 비슷한 항목이 있음. CRM에서 번호를 확인한 뒤 다시 시도하세요",
+      "contact_gone": "연락처가 삭제되었거나 병합됨",
+      "reconnect_needed": "CRM에 다시 로그인해야 함",
+      "already_exists": "이미 있지만 연결하지 못함",
+      "rejected": "CRM에서 거부함",
+      "not_allowed": "이 작업에 대한 권한이 없음",
+      "rate_limited": "CRM에 요청이 너무 많음",
+      "unreachable": "CRM이 응답하지 않음",
+      "blocked": "주소가 차단됨",
+      "outcome_unknown": "도착했는지 확실하지 않음",
+      "missing_required_field": "CRM에서 보내지 않는 필드를 필수로 요구함. 해당 필드를 선택 항목으로 바꾸거나 필드 선택에서 추가하세요",
+      "invalid_value": "CRM에서 값 중 하나를 받지 않음",
+      "unverified_match": "CRM의 레코드가 이 사람일 수 있지만 전화번호를 읽을 수 없음. CRM에서 직접 연결하거나 추가하세요",
+      "api_disabled": "이 CRM 에디션에는 API 액세스가 없음",
+      "validation_rule": "CRM의 유효성 검사 규칙에서 거부함",
+      "field_not_found": "선택한 필드 중 하나가 CRM에 없거나 숨겨져 있음. 필드 선택을 확인하세요",
+      "not_linked": "레코드에 연결되지 않음",
+      "nothing_new": "보낼 새 내용 없음",
+      "opted_out": "연락처가 수신을 거부함",
+      "link_written": "채팅 링크 기록됨",
+      "other": "알 수 없는 이유"
+    },
+    "alert": {
+      "title": "{provider} 다시 연결",
+      "text": "{provider}에서 로그인을 더 이상 허용하지 않아 새 연락처를 보내지 못합니다. 설정에서 다시 연결하세요."
+    },
+    "panel": {
+      "linkedRecord": "연결된 레코드",
+      "owner": "담당자",
+      "stage": "단계",
+      "company": "회사",
+      "lastActivity": "마지막 활동",
+      "open": "{provider}에서 열기",
+      "refresh": "새로고침",
+      "updated": "{when} 업데이트됨",
+      "notRead": "아직 읽지 않음",
+      "missing": "이 레코드는 더 이상 {provider}에 없습니다. 마지막으로 읽은 정보입니다.",
+      "refused": "선택한 일부 필드를 읽을 수 없습니다.",
+      "unreachable": "{provider}가 응답하지 않았습니다. 마지막으로 읽은 정보입니다.",
+      "slow": "평소보다 오래 걸리고 있습니다. 나중에 새로고침하세요.",
+      "notLinked": "{provider} 레코드와 연결되지 않았습니다.",
+      "add": "{provider}에 추가",
+      "addHint": "먼저 이 사람을 찾아보고, 없을 때만 추가합니다.",
+      "adding": "추가하는 중…",
+      "noPhone": "전화번호가 있는 연락처만 추가할 수 있습니다.",
+      "failed": "추가되지 않음: {reason}",
+      "notFound": "보낸 것으로 표시되었지만 {provider}에서 이 사람을 찾지 못했습니다.",
+      "tryAgain": "다시 시도",
+      "unknown": "전달되었는지 확실하지 않습니다. 관리자가 검토 필요에서 확인해야 합니다.",
+      "attention": "{provider}에 다시 로그인해야 합니다. 관리자에게 다시 연결을 요청하세요.",
+      "failedToast": "실패했습니다. 다시 시도하세요."
+    },
+    "display": {
+      "row": "채팅 옆 필드",
+      "rowCount": "{count, plural, =0 {기본 정보만} other {추가 필드 #개}}",
+      "title": "채팅 옆 필드",
+      "text": "채팅 옆과 연락처 페이지에 표시할 {provider} 필드를 최대 {max}개까지 선택하세요. 이 워크스페이스의 모든 사람이 볼 수 있습니다.",
+      "search": "필드 검색",
+      "count": "{count} / {max}",
+      "noMatch": "일치하는 필드가 없습니다.",
+      "missing": "더 이상 사용할 수 없는 필드",
+      "save": "저장",
+      "saved": "필드를 저장했습니다.",
+      "choiceNote": "선택 필드는 {provider}에 저장된 값을 표시하며, 그곳에서 보이는 텍스트와 다를 수 있습니다."
+    }
+  },
+  "InboxOpen": {
+    "opening": "채팅을 여는 중…",
+    "failed": "이 채팅을 열 수 없습니다.",
+    "goToInbox": "받은편지함으로 이동"
+  },
+  "WebForms": {
+    "defaults": {
+      "screenTitle": "내 정보",
+      "fieldLabel": "이름",
+      "buttonLabel": "제출"
+    },
+    "status": {
+      "draft": "초안",
+      "live": "게시됨",
+      "closed": "마감됨"
+    },
+    "list": {
+      "back": "양식",
+      "title": "웹 양식",
+      "description": "누구나 웹 페이지에서 작성할 수 있는 양식입니다. 답변은 작성하는 동안 저장됩니다.",
+      "newForm": "새 웹 양식",
+      "emptyTitle": "아직 웹 양식이 없습니다",
+      "emptyDesc": "웹 양식을 만들어 링크를 공유하거나 플로우 버튼으로 보내세요.",
+      "colName": "이름",
+      "colStatus": "상태",
+      "colFinished": "완료",
+      "colOpen": "작성 중",
+      "colUpdated": "업데이트",
+      "colActions": "작업",
+      "copyLink": "링크 복사",
+      "linkCopied": "링크를 복사했습니다",
+      "copyError": "링크를 복사하지 못했습니다",
+      "delete": "삭제",
+      "deleteTitle": "이 웹 양식을 삭제할까요?",
+      "deleteDesc": "\"{name}\"과(와) 모든 답변이 삭제됩니다. 되돌릴 수 없습니다.",
+      "deleteConfirm": "삭제",
+      "deleteSuccess": "웹 양식을 삭제했습니다",
+      "deleteError": "웹 양식을 삭제하지 못했습니다",
+      "loadError": "웹 양식을 불러오지 못했습니다",
+      "createTitle": "새 웹 양식",
+      "createDesc": "이름을 지정하세요. 다음 단계에서 질문을 만들 수 있습니다.",
+      "nameLabel": "이름",
+      "create": "만들기",
+      "cancel": "취소",
+      "createError": "웹 양식을 만들지 못했습니다",
+      "limit": "이 워크스페이스는 웹 양식 100개 한도에 도달했습니다."
+    },
+    "builder": {
+      "back": "웹 양식으로 돌아가기",
+      "copyLink": "링크 복사",
+      "linkCopied": "링크를 복사했습니다",
+      "copyError": "링크를 복사하지 못했습니다",
+      "save": "저장",
+      "saved": "저장했습니다",
+      "saveError": "웹 양식을 저장하지 못했습니다",
+      "fixErrors": "표시된 문제를 먼저 해결하세요",
+      "nameRequired": "이름을 입력하세요",
+      "tabBuild": "구성",
+      "tabSettings": "설정",
+      "tabResponses": "응답",
+      "screens": "단계",
+      "notFound": "웹 양식을 찾을 수 없습니다",
+      "notFoundDesc": "삭제되었거나 다른 워크스페이스의 양식일 수 있습니다."
+    },
+    "settings": {
+      "name": "이름",
+      "status": "상태",
+      "statusHint": "게시된 양식만 방문자에게 열립니다. 마감해도 모든 답변은 유지됩니다.",
+      "reminder": "완료 알림 보내기",
+      "reminderNote": "알림은 WhatsApp 또는 Instagram 플로우 버튼의 개인 링크를 연 사람에게만, 채팅 창이 열려 있는 동안에만, 한 번만 보내집니다.",
+      "reminderMinutes": "진행이 없을 때 보내기까지(분)",
+      "reminderText": "알림 메시지",
+      "reminderTextHint": "개인 링크가 새 줄에 추가됩니다.",
+      "reminderTextRequired": "알림 메시지를 입력하세요"
+    },
+    "responses": {
+      "filter": "표시",
+      "finished": "완료",
+      "open": "작성 중",
+      "all": "전체",
+      "loadError": "응답을 불러오지 못했습니다",
+      "empty": "아직 응답이 없습니다",
+      "colWhen": "시간",
+      "colContact": "연락처",
+      "colStatus": "상태",
+      "colReminder": "알림",
+      "unnamed": "이름 없는 연락처",
+      "anonymous": "익명",
+      "stepN": "{n}단계 저장됨",
+      "yes": "예",
+      "no": "아니요",
+      "loading": "불러오는 중",
+      "loadMore": "더 보기"
+    },
+    "reminderStatus": {
+      "queued": "대기 중",
+      "sending": "보내는 중",
+      "sent": "보냄",
+      "skipped": "보내지 않음",
+      "failed": "실패",
+      "outcome_unknown": "검토 필요"
+    },
+    "reminderReason": {
+      "switch_off": "웹 양식 꺼짐",
+      "finished": "이미 완료",
+      "expired": "만료됨",
+      "form_off": "알림 꺼짐",
+      "no_conversation": "대화 없음",
+      "workspace_suspended": "워크스페이스 정지",
+      "bot_paused": "자동화 일시 중지",
+      "window_closed": "채팅 창 닫힘",
+      "no_address": "주소 없음",
+      "number_unavailable": "번호 사용 불가",
+      "opted_out": "수신 거부",
+      "blocked": "연락처 차단됨",
+      "refused": "거부됨",
+      "provider_rejected": "Meta에서 거부",
+      "uncertain": "결과 불확실"
+    },
+    "public": {
+      "metaTitle": "양식",
+      "loading": "양식을 불러오는 중",
+      "notFound": "이 양식은 사용할 수 없습니다.",
+      "done": "감사합니다. 답변을 보냈습니다.",
+      "tryAgain": "다시 시도",
+      "stepOf": "{total}단계 중 {n}단계",
+      "back": "이전",
+      "savedNote": "답변은 작성하는 동안 저장됩니다.",
+      "optional": "(선택)",
+      "choose": "하나를 선택하세요",
+      "errors": {
+        "required": "필수 항목입니다.",
+        "too_short": "너무 짧습니다.",
+        "too_long": "너무 깁니다.",
+        "invalid": "답변을 확인하세요.",
+        "out_of_range": "숫자가 범위를 벗어났습니다.",
+        "invalid_option": "옵션 중 하나를 선택하세요.",
+        "too_few": "더 많은 옵션을 선택하세요.",
+        "too_many": "더 적은 옵션을 선택하세요.",
+        "screen": "이전 단계를 먼저 완료하세요.",
+        "generic": "문제가 발생했습니다. 다시 시도하세요.",
+        "too_many_requests": "시도가 너무 많습니다. 잠시 후 다시 시도하세요.",
+        "draft_gone": "저장된 답변이 만료되었습니다. 다시 시작하세요.",
+        "finished": "이 양식은 이미 제출되었습니다."
+      }
+    },
+    "emailTool": {
+      "title": "Mailchimp로 보내기",
+      "help": "Mailchimp가 먼저 확인 이메일을 보냅니다. 동의 항목에 체크하지 않으면 아무것도 보내지 않습니다.",
+      "emailField": "이메일 항목",
+      "consentField": "동의 항목",
+      "none": "보내지 않음"
+    }
+  },
+  "EmailTools": {
+    "card": {
+      "connected": "연결됨",
+      "attention": "확인 필요",
+      "description": "웹 양식과 플로우 단계의 새 리드는 하나의 Mailchimp 대상으로 갑니다. 각 사람은 구독 전에 이메일로 확인합니다.",
+      "connectedAs": "{account}에 연결됨",
+      "keyInvalid": "Mailchimp가 키를 거부했습니다. 새 키를 붙여 넣으세요.",
+      "listMissing": "선택한 대상이 없어졌습니다. 다른 대상을 고르세요.",
+      "where": "Mailchimp에서 프로필 > Extras > API keys를 열고 키를 만드세요. 키는 암호화되어 저장되며 다시 표시되지 않습니다.",
+      "apiKey": "API 키",
+      "connect": "연결",
+      "replace": "새 키 저장",
+      "connectedToast": "Mailchimp가 연결되었습니다",
+      "disconnect": "연결 해제",
+      "disconnectTitle": "Mailchimp 연결을 해제할까요?",
+      "disconnectText": "키와 전송 기록이 삭제됩니다. 이미 보낸 사람은 Mailchimp에 남습니다.",
+      "disconnectedToast": "Mailchimp 연결이 해제되었습니다",
+      "list": "대상",
+      "listHint": "새 리드가 추가되는 곳입니다.",
+      "loading": "불러오는 중…",
+      "choose": "대상 선택",
+      "recent": "최근 전송",
+      "noPushes": "아직 보낸 것이 없습니다.",
+      "when": "시간",
+      "source": "출처",
+      "status": "결과",
+      "sources": {
+        "web_form": "웹 양식",
+        "flow": "플로우 단계"
+      },
+      "statuses": {
+        "working": "보내는 중",
+        "done": "보냄",
+        "skipped": "보내지 않음",
+        "failed": "실패"
+      }
+    },
+    "errors": {
+      "invalid_request": "요청을 읽을 수 없습니다.",
+      "invalid_key": "사용할 수 있는 Mailchimp API 키가 아닙니다.",
+      "unreachable": "Mailchimp가 응답하지 않았습니다. 잠시 후 다시 시도하세요.",
+      "not_connected": "Mailchimp가 연결되어 있지 않습니다.",
+      "list_unknown": "이 Mailchimp 계정에 없는 대상입니다.",
+      "unexpected_answer": "Mailchimp가 예상하지 못한 응답을 보냈습니다.",
+      "generic": "문제가 발생했습니다. 다시 시도하세요."
+    },
+    "reasons": {
+      "no_consent": "이메일 수신 동의 없음",
+      "no_email": "이메일 주소 없음",
+      "form_changed": "양식이 바뀜",
+      "refused_by_tool": "Mailchimp가 이 주소를 거부함",
+      "key_invalid": "API 키가 더 이상 작동하지 않음",
+      "list_missing": "대상이 없어짐",
+      "unreachable": "Mailchimp가 응답하지 않음",
+      "unexpected_answer": "Mailchimp의 예상치 못한 응답",
+      "not_connected": "연결되지 않음",
+      "email_tools_off": "꺼져 있음"
+    }
   }
 }

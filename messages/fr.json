@@ -50,7 +50,10 @@
     "deviceApprovalRequired": "Cet espace de travail approuve les nouveaux appareils. Ouvrez le lien que nous vous avons envoyé par e-mail, puis reconnectez-vous ici. Le lien fonctionne pendant 10 minutes.",
     "emailCodeSent": "Nous vous avons envoyé un code à six chiffres par e-mail. Il fonctionne pendant 10 minutes. Vous pouvez aussi utiliser un code de récupération.",
     "emailCodeNotSent": "Nous n’avons pas pu vous envoyer de code. Attendez une minute et demandez-en un nouveau, ou utilisez un code de récupération.",
-    "sendNewCode": "Envoyer un nouveau code"
+    "sendNewCode": "Envoyer un nouveau code",
+    "ipNotAllowed": "Cet espace de travail ne s’ouvre que depuis des adresses IP approuvées. Connectez-vous depuis un réseau approuvé ou demandez au propriétaire de l’espace de travail.",
+    "whatsappCodeSent": "Nous avons envoyé un code à 6 chiffres sur votre WhatsApp. Il fonctionne pendant 10 minutes. Vous pouvez aussi utiliser un code de récupération.",
+    "codeNotDelivered": "Le code n’a pas été remis. Utilisez un code de récupération ou réessayez dans une minute."
   },
   "Sidebar": {
     "availability": {
@@ -2731,17 +2734,47 @@
         "failed": "Impossible d’enregistrer. Réessayez.",
         "methodApp": "Application d’authentification",
         "methodEmail": "Codes par e-mail",
-        "methodNone": "Non configurée"
+        "methodNone": "Non configurée",
+        "badgeWhatsApp": "WhatsApp",
+        "appOnlyNoCodes": "Application d’authentification uniquement (aucun code par e-mail ou WhatsApp)"
       },
       "emailCode": {
         "send": "M’envoyer un code par e-mail",
         "sent": "Nous vous avons envoyé un code par e-mail. Il fonctionne pendant 10 minutes.",
-        "failed": "Impossible d’envoyer le code. Attendez une minute et réessayez."
+        "failed": "Impossible d’envoyer le code. Attendez une minute et réessayez.",
+        "whatsappSend": "M’envoyer un code sur WhatsApp",
+        "whatsappSent": "Nous avons envoyé un code sur votre WhatsApp. Il fonctionne pendant 10 minutes.",
+        "whatsappFailed": "Le code n’a pas été remis. Utilisez un code de récupération ou réessayez dans une minute.",
+        "limited": "Aucun code n’a été envoyé : la limite de codes est atteinte. Utilisez un code de récupération ou réessayez plus tard."
       },
       "twoStepDue": {
         "banner": "Votre espace de travail exige la connexion en deux étapes. Configurez-la avant le {date}. Vous serez alors déconnecté.",
         "setUp": "Configurer",
         "later": "Plus tard"
+      },
+      "ipAllowlist": {
+        "title": "Adresses IP autorisées",
+        "description": "Cet espace de travail ne s’ouvre que depuis ces adresses. Les changements s’appliquent à tous en une minute, et les personnes situées ailleurs sont déconnectées. Les adresses à domicile et sur mobile changent souvent : utilisez l’adresse fixe de votre bureau.",
+        "readOnly": "Seul le propriétaire peut modifier ce réglage.",
+        "currentIp": "Votre adresse actuelle",
+        "currentIpHint": "Vérifiez qu’elle correspond à l’adresse publique de votre bureau avant de l’ajouter.",
+        "currentIpUnknown": "Inconnue",
+        "enabled": "Autoriser la connexion uniquement depuis ces adresses",
+        "address": "Adresse IP ou plage",
+        "label": "Nom (facultatif)",
+        "add": "Ajouter",
+        "addCurrent": "Ajouter mon adresse actuelle",
+        "remove": "Retirer {address}",
+        "count": "{count} sur {max}",
+        "apiKeys": "Appliquer aussi aux clés API",
+        "apiKeysHint": "Zapier, Make, n8n et les extensions de site qui utilisent une clé API cessent de fonctionner si leurs serveurs ne sont pas dans la liste.",
+        "save": "Enregistrer",
+        "saved": "Enregistré.",
+        "failed": "Enregistrement impossible. Réessayez.",
+        "invalidRange": "Ce n’est pas une adresse IP ou une plage valide.",
+        "listEmpty": "Ajoutez au moins une adresse avant d’activer ce réglage.",
+        "ipUnknown": "Votre adresse n’est pas visible, la liste ne peut donc pas être activée d’ici.",
+        "currentIpExcluded": "Ajoutez d’abord votre adresse actuelle, sinon vous perdriez l’accès."
       }
     },
     "browserNotifications": {
@@ -3281,6 +3314,35 @@
     "customRange": "Période personnalisée",
     "jumpNotFound": "Ce message est trop ancien dans l’historique pour être affiché ici."
   },
+  "InboxTranscripts": {
+    "transcribe": "Transcrire",
+    "pending": "Transcription de cette note vocale…",
+    "label": "Transcription",
+    "empty": "Aucune parole trouvée dans cette note vocale.",
+    "showMore": "Afficher plus",
+    "showLess": "Afficher moins",
+    "translate": "Traduire",
+    "translating": "Traduction en cours…",
+    "translation": "Traduction",
+    "tryAgain": "Réessayer",
+    "limit": "Trop de tentatives pour cette note vocale.",
+    "notAvailable": "Les transcriptions de notes vocales ne sont pas disponibles pour le moment.",
+    "requestFailed": "La note vocale n’a pas pu être envoyée pour transcription. Réessayez.",
+    "translateFailed": "La transcription n’a pas pu être traduite. Réessayez.",
+    "reasons": {
+      "too_large": "Cette note vocale est trop volumineuse pour être transcrite.",
+      "too_long": "Cette note vocale est trop longue pour être transcrite.",
+      "unsupported": "Ce format audio ne peut pas être transcrit.",
+      "media_missing": "Le fichier audio est introuvable.",
+      "media_expired": "Le fichier audio n’est plus disponible.",
+      "not_configured": "La transcription n’est pas configurée.",
+      "switched_off": "Les transcriptions de notes vocales sont désactivées.",
+      "quota": "La limite d’IA de ce mois est épuisée.",
+      "timeout": "La transcription a pris trop de temps.",
+      "unavailable": "Le service de transcription est occupé.",
+      "provider_error": "La note vocale n’a pas pu être transcrite."
+    }
+  },
   "SettingsRedesign": {
     "saveBar": {
       "label": "Modifications non enregistrées",
@@ -3683,7 +3745,8 @@
     "settings": "Paramètres de l’espace de travail",
     "deviceApprovalRequired": "Cet espace de travail approuve les nouveaux appareils. Ouvrez le lien que nous vous avons envoyé par e-mail, puis réessayez. Si aucun e-mail n’arrive, déconnectez-vous puis reconnectez-vous sur cet appareil.",
     "mfaEnrollmentRequired": "Cet espace de travail exige la connexion en deux étapes. Configurez-la, puis changez d’espace.",
-    "setUpTwoStep": "Configurer"
+    "setUpTwoStep": "Configurer",
+    "ipNotAllowed": "Cet espace de travail ne s’ouvre que depuis des adresses IP approuvées. Connectez-vous depuis un réseau approuvé ou demandez au propriétaire de l’espace de travail."
   },
   "WorkspaceLink": {
     "checking": "Ouverture de votre espace de travail…",
@@ -3953,6 +4016,23 @@
     "signOut": "Se déconnecter",
     "signOutAll": "Déconnecter tous les appareils",
     "continue": "Continuer",
-    "backToSettings": "Retour aux paramètres"
+    "backToSettings": "Retour aux paramètres",
+    "whatsapp": {
+      "status": "Activée (codes sur WhatsApp)",
+      "setUp": "Code sur WhatsApp",
+      "ending": "Les codes sont envoyés à votre numéro se terminant par {digits}.",
+      "askOwner": "Demandez au propriétaire de l’espace de travail d’ajouter votre numéro dans Paramètres > Équipe.",
+      "confirmNew": "Confirmer votre nouveau numéro",
+      "code": "Code à six chiffres reçu sur WhatsApp",
+      "codeOrRecovery": "Code WhatsApp ou code de récupération",
+      "send": "M’envoyer un code sur WhatsApp",
+      "sent": "Nous avons envoyé un code à 6 chiffres sur votre WhatsApp. Il fonctionne pendant 10 minutes.",
+      "notSent": "Le code n’a pas été remis. Réessayez dans une minute ou utilisez une autre méthode.",
+      "errors": {
+        "login_phone_missing": "Demandez d’abord au propriétaire de l’espace de travail d’ajouter votre numéro de téléphone.",
+        "login_phone_changed": "Votre numéro de téléphone a été modifié entre-temps. Recommencez.",
+        "whatsapp_unavailable": "Les codes sur WhatsApp ne sont pas disponibles pour le moment. Utilisez une autre méthode."
+      }
+    }
   }
 }

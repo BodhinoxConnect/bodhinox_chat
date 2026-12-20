@@ -1,7 +1,7 @@
 // v1.4-b browse reminders without a database: the switch, the keys, who may get one, the 7-day cap and what an admin may save.
 import { describe, expect, it } from 'vitest';
 
-import { browseConsentRefusal, browseDay, browseIntentKey, browseJobKey, browseSubjectKey, inBrowseCooldown } from './browse-reminder';
+import { browseDay, browseIntentKey, browseJobKey, browseSubjectKey, inBrowseCooldown } from './browse-reminder';
 import { browseReminderEnabled, shouldReportBrowse } from './browse-reminder-config';
 import { parseBrowseSettings } from './marketing-settings';
 import { CUSTOMER_COOKIE } from './shop-customer-cookie';
@@ -25,15 +25,6 @@ describe('browse reminders', () => {
     expect(browseDay(new Date('2027-02-21T23:59:59Z'))).toBe('20270221');
     const key = browseSubjectKey(CONTACT, '20270221');
     expect([key, browseJobKey(key), browseIntentKey(key)]).toEqual([`${CONTACT}:20270221`, `browse:${CONTACT}:20270221`, `browse_reminder:${CONTACT}:20270221`]);
-  });
-
-  it('need an explicit marketing opt-in, and a block or an opt-out always wins', () => {
-    const at = new Date(), contact = { blocked_at: null, opted_out_at: null, opted_in_at: null };
-    expect(browseConsentRefusal(contact, false)).toBe('no_marketing_consent');
-    expect(browseConsentRefusal(contact, true)).toBeNull();
-    expect(browseConsentRefusal({ ...contact, opted_in_at: at }, false)).toBeNull();
-    expect(browseConsentRefusal({ ...contact, opted_in_at: at, opted_out_at: at }, true)).toBe('opted_out');
-    expect(browseConsentRefusal({ ...contact, opted_in_at: at, blocked_at: at }, true)).toBe('contact_blocked');
   });
 
   it('wait 7 full days', () => {

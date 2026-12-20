@@ -68,6 +68,19 @@ class Bodhinox_Connect_Settings {
 	}
 
 	/**
+	 * The signature of a message with this store's secret; '' while no store is connected.
+	 *
+	 * @param string $prefix Keeps one kind of message apart from the others, which use the same secret.
+	 * @param string $body   The exact body.
+	 * @return string
+	 */
+	public static function sign( $prefix, $body ) {
+		$secret = self::connection()['secret'];
+		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
+		return '' === $secret ? '' : base64_encode( hash_hmac( 'sha256', $prefix . $body, $secret, true ) );
+	}
+
+	/**
 	 * Sends one signed message to the cart address.
 	 *
 	 * @param array $data     The message, without version and time.
@@ -92,8 +105,7 @@ class Bodhinox_Connect_Settings {
 			return null;
 		}
 		// The prefix keeps this signature apart from an order webhook's, which uses the same secret.
-		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
-		$signature = base64_encode( hash_hmac( 'sha256', "bodhinox-cart-v1\n" . $body, $connection['secret'], true ) );
+		$signature = self::sign( "bodhinox-cart-v1\n", $body );
 		return wp_remote_post(
 			str_replace( '/webhook/', '/cart/', $connection['url'] ),
 			array(
@@ -306,6 +318,8 @@ class Bodhinox_Connect_Settings {
 			'clock'        => array( 'error', __( 'This server\'s clock is wrong by more than an hour. Ask your host to correct it.', 'bodhinox-connect' ) ),
 			'not_on'       => array( 'warning', __( 'Cart reminders are not switched on for this workspace yet, or the store was disconnected in Bodhinox Connect.', 'bodhinox-connect' ) ),
 			'unreachable'  => array( 'error', __( 'Bodhinox Connect could not be reached. Try again in a few minutes.', 'bodhinox-connect' ) ),
+			'widget_saved'   => array( 'success', __( 'Chat widget saved.', 'bodhinox-connect' ) ),
+			'widget_invalid' => array( 'error', __( 'Paste the website chat install code exactly as Bodhinox Connect shows it (Settings > Website chat).', 'bodhinox-connect' ) ),
 		);
 	}
 
@@ -369,6 +383,7 @@ class Bodhinox_Connect_Settings {
 					<?php submit_button( __( 'Disconnect', 'bodhinox-connect' ), 'delete', 'submit', false ); ?>
 				</form>
 			<?php endif; ?>
+			<?php Bodhinox_Connect_Widget::render_form(); ?>
 		</div>
 		<?php
 	}

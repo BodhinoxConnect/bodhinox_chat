@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
+import Link from '@/components/shop-public/shop-nav';
 import { ShoppingBag } from 'lucide-react';
 import { CART_EVENT, cartCount, openSideCart, readCart } from './cart-store';
 

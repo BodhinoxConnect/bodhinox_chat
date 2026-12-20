@@ -84,8 +84,9 @@ export async function switchWorkspace(accountId: string): Promise<{ code?: strin
 }
 
 /** The `Workspaces` message for a refused switch the person can do something about; null for any other failure. */
-export function switchRefusal(code: string | undefined): 'deviceApprovalRequired' | 'mfaEnrollmentRequired' | null {
+export function switchRefusal(code: string | undefined): 'deviceApprovalRequired' | 'mfaEnrollmentRequired' | 'ipNotAllowed' | null {
   if (code === 'device_approval_required') return 'deviceApprovalRequired';
+  if (code === 'ip_not_allowed') return 'ipNotAllowed';
   return code === 'mfa_enrollment_required' ? 'mfaEnrollmentRequired' : null;
 }
 /** Says why a switch was refused. Two-step login (v1.4-q) is set up from where the person is now, so it links there. */

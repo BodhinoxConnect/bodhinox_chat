@@ -73,3 +73,17 @@ describe('[SEC-01] GET /api/public/webchat/[key]/asset/[mediaId]', () => {
     expect(h.stream).not.toHaveBeenCalled();
   });
 });
+
+describe('[SEC-01] asset route: the AI avatar (v1.5-j)', () => {
+  it('serves the AI avatar only while the gate names it; other ids stay 404', async () => {
+    mocks.widgetGate.mockResolvedValue({ ...GATE, aiAvatar: OTHER });
+    expect((await get(OTHER)).status).toBe(200);
+    expect(h.stream).toHaveBeenLastCalledWith(GATE.accountId, null, OTHER);
+    await refused(await get(LAUNCHER));
+    h.stream.mockClear();
+    mocks.widgetGate.mockResolvedValue({ ...GATE, aiAvatar: null });
+    await refused(await get(OTHER));
+    await refused(await get('null'));
+    expect(h.stream).not.toHaveBeenCalled();
+  });
+});

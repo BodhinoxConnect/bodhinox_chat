@@ -341,3 +341,16 @@ describe('generateReply — output token cap', () => {
     })
   }
 })
+
+describe('parseGeneration with a control block (v1.5-d)', () => {
+  const BLOCK = '[[ACTION {"type":"buttons","options":["Yes","No"]}]]'
+  it('always takes the block out and hands the action on', () => {
+    expect(parseGeneration(`Ready?\n${BLOCK}`)).toEqual({ text: 'Ready?', handoff: false, usage: null, action: { type: 'buttons', options: ['Yes', 'No'] } })
+    expect(parseGeneration('Ready? [[ACTION {"type":"but')).toEqual({ text: 'Ready?', handoff: false, usage: null })
+  })
+  it('never with a handoff or no answer, also when a broken block swallows the phrase', () => {
+    expect(parseGeneration(`${BLOCK} [[HANDOFF]]`)).toEqual({ text: '', handoff: true, usage: null })
+    expect(parseGeneration(`[[NO_ANSWER]]${BLOCK}`)).toEqual({ text: '', handoff: false, usage: null, noAnswer: true })
+    expect(parseGeneration('Hm [[ACTION { [[HANDOFF]]')).toMatchObject({ text: 'Hm', handoff: true })
+  })
+})

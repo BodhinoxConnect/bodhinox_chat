@@ -17,12 +17,14 @@ import type { AutomationItem } from './automation-items';
 export type WhenKey =
   | 'keyword' | 'keywordNot' | 'keywordNone' | 'regex' | 'templateReply' | 'firstInbound' | 'defaultReply'
   | 'outsideHours' | 'contactCreated' | 'tagAdded' | 'orderReceived' | 'adClick' | 'igComment' | 'igStoryReply'
-  | 'igStoryMention' | 'igLiveComment' | 'igRef' | 'igShareToStory' | 'manual' | 'sequence'
+  | 'igStoryMention' | 'igLiveComment' | 'igRef' | 'igShareToStory' | 'igSharedPost' | 'manual' | 'sequence'
   // P3 row 10c: the Rules-into-Flows triggers.
   | 'tagRemoved' | 'fieldChanged' | 'conversationAssigned' | 'contactDate' | 'messageReceived' | 'buttonReply' | 'schedule';
 
 /** A chip: a word from the trigger, or a counted phrase ("2 posts"). */
-export type Chip = { text: string } | { key: 'anyPost' | 'nextPost' | 'posts' | 'ads' | 'messages'; count?: number };
+export type Chip = { text: string } | { key: 'anyPost' | 'nextPost' | 'anyAd' | 'posts' | 'ads' | 'messages'; count?: number }
+  // v2.4-d: the post with a caption code.
+  | { key: 'captionCode'; code: string };
 
 export interface Sentence {
   /** The sentence's start; null uses the trigger type's short label. */
@@ -41,7 +43,7 @@ const list = (value: unknown): string[] =>
 const FIXED: Record<string, WhenKey> = {
   first_inbound_message: 'firstInbound', default_reply: 'defaultReply', outside_hours: 'outsideHours',
   contact_created: 'contactCreated', new_contact_created: 'contactCreated', tag_added: 'tagAdded',
-  order_received: 'orderReceived', ig_story_mention: 'igStoryMention', ig_share_to_story: 'igShareToStory', manual: 'manual',
+  order_received: 'orderReceived', ig_story_mention: 'igStoryMention', ig_share_to_story: 'igShareToStory', ig_shared_post: 'igSharedPost', manual: 'manual',
   tag_removed: 'tagRemoved', field_changed: 'fieldChanged', conversation_assigned: 'conversationAssigned',
   contact_date: 'contactDate', message_received: 'messageReceived',
 };
@@ -66,7 +68,10 @@ export function triggerSentence(type: string, config: Record<string, unknown> | 
   }
   if (type === 'ig_comment') {
     const posts = cfg.post_scope === 'specific' && Array.isArray(cfg.media_ids) ? cfg.media_ids.length : 0;
-    const scope: Chip = cfg.post_scope === 'next' ? { key: 'nextPost' } : posts ? { key: 'posts', count: posts } : { key: 'anyPost' };
+    const scope: Chip = cfg.any_ad === true ? { key: 'anyAd' }
+      : cfg.post_scope === 'next' ? { key: 'nextPost' }
+        : cfg.post_scope === 'caption_code' && typeof cfg.caption_code === 'string' ? { key: 'captionCode', code: `#${cfg.caption_code}` }
+          : posts ? { key: 'posts', count: posts } : { key: 'anyPost' };
     return { ...base, when: 'igComment', chips: [scope], words: list(cfg.include_keywords ?? cfg.keywords) };
   }
   if (type === 'ig_story_reply') return { ...base, when: 'igStoryReply', words: list(cfg.keywords) };
@@ -107,7 +112,8 @@ export function TriggerSentence({ sentence, className }: { sentence: Sentence; c
     ? t(sentence.when)
     : tRow.has(`triggerTypes.${sentence.type}`) ? tRow(`triggerTypes.${sentence.type}`)
       : isKnownTrigger(sentence.type) ? tRules(`${sentence.type}.label`) : sentence.type;
-  const chipText = (chip: Chip) => ('text' in chip ? chip.text : t(chip.key, { count: chip.count ?? 0 }));
+  const chipText = (chip: Chip) => ('text' in chip ? chip.text
+    : chip.key === 'captionCode' ? t('captionCode', { code: chip.code }) : t(chip.key, { count: chip.count ?? 0 }));
   const all = [...sentence.chips.map(chipText), ...sentence.words];
   const shown = all.slice(0, MAX_CHIPS);
   const firstWord = sentence.chips.length;

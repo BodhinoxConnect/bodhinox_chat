@@ -14,8 +14,11 @@
 import { Prisma } from '@prisma/client';
 import { getEntitlements } from '@/lib/billing/entitlements';
 import type { TenantTransaction } from '@/lib/db/tenant';
-import { instagramEnabled } from '@/lib/instagram/config';
+import { anyCrmAvailable } from '@/lib/integrations/crm/registry';
+import { igCommentCatchupEnabled, instagramEnabled } from '@/lib/instagram/config';
+import { automationDoctorEnabled } from '@/lib/automations/doctor/flag';
 import { tasksOnLeadsEnabled } from '@/lib/tasks/flag';
+import { hideMessagesEnabled } from '@/lib/inbox/hidden-message';
 import { webchatEnabled } from '@/lib/webchat/config';
 import type { Channel } from '@/types';
 import { CHANNELS, isChannel } from './capabilities';
@@ -56,6 +59,14 @@ export interface WorkspaceChannels {
   };
   /** v1.3-h: present only while TASKS_ON_LEADS_ENABLED is on; Sales then has the Tasks tab. */
   tasks?: true;
+  /** v1.5-k: present only while AI_AUTOMATION_DOCTOR_ENABLED is on; the Health button and "Why is this failing?" read it. */
+  automationHealth?: true;
+  /** v2.1-h: present only while a CRM is switched on here; the chat panel and the contact page then ask for CRM details. */
+  crm?: true;
+  /** v2.4-j: present only while HIDE_MESSAGE_ENABLED is on; the thread then offers hide and unhide. */
+  hideMessages?: true;
+  /** v2.4-a: present only while IG_COMMENT_CATCHUP_ENABLED (and INSTAGRAM_ENABLED) is on; the automation menu then offers "Run on recent comments". */
+  commentCatchup?: true;
 }
 
 /** The raw inputs the effective state is computed from. */
@@ -153,7 +164,9 @@ export async function readChannelFacts(tx: TenantTransaction, accountId: string,
 export async function getWorkspaceChannels(tx: TenantTransaction, accountId: string,
   env: Record<string, string | undefined> = process.env): Promise<WorkspaceChannels> {
   const facts = await readChannelFacts(tx, accountId, env);
-  const state: WorkspaceChannels = { ...effectiveChannels(facts), ...(tasksOnLeadsEnabled(env) ? { tasks: true } : {}) };
+  const state: WorkspaceChannels = { ...effectiveChannels(facts), ...(tasksOnLeadsEnabled(env) ? { tasks: true } : {}),
+    ...(automationDoctorEnabled(env) ? { automationHealth: true } : {}), ...(anyCrmAvailable(env) ? { crm: true } : {}),
+    ...(hideMessagesEnabled(env) ? { hideMessages: true } : {}), ...(igCommentCatchupEnabled(env) ? { commentCatchup: true } : {}) };
   if (!webchatEnabled(env)) return state;
   const available = facts.webchatPlan === true;
   // v1.2-w3: any widget ever made (deleted ones too, their chats stay) puts web chats in the All view.

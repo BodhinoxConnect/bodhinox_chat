@@ -14,7 +14,8 @@ import { forgetCachedSessions } from './session-cache';
  * most, so none outlives the grace and no request needs an extra check. After a change to "Authenticator app only" once
  * the grace is over, people with email codes keep the sessions they have (7 days at most).
  */
-export type MfaMethod = 'totp' | 'email';
+export type MfaMethod = 'totp' | 'email' | 'whatsapp';
+/** `allowEmail` covers every code that is sent to the person: by email and, since v1.4-r, on WhatsApp. */
 export interface MfaPolicy {
   required: boolean;
   satisfied: boolean;
@@ -34,7 +35,7 @@ export function decideMfaPolicy(input: {
 }): MfaPolicy {
   const { allowEmail, method, from, now = Date.now() } = input;
   const required = input.switchOn && input.required;
-  const satisfied = method === 'totp' || (method === 'email' && allowEmail);
+  const satisfied = method === 'totp' || (!!method && allowEmail);
   const inGrace = !!from && now < from.getTime();
   const open = required && !satisfied;
   return { required, satisfied, enrollmentOnly: open && !inGrace, dueAt: open && inGrace ? from : null, allowEmail };
@@ -139,7 +140,7 @@ export async function saveMfaRule(tenant: TenantContext & { userId: string }, ne
   if (!saved.requireMfa || saved.allowEmail)
     await getAuthPrisma().$executeRaw`UPDATE auth_sessions s SET enrollment_only=false
       WHERE s.account_id=${tenant.accountId}::uuid AND s.enrollment_only AND (${!saved.requireMfa}::boolean
-        OR EXISTS(SELECT 1 FROM auth_mfa_factors f WHERE f.user_id=s.user_id AND f.kind='email' AND f.verified_at IS NOT NULL))`;
+        OR EXISTS(SELECT 1 FROM auth_mfa_factors f WHERE f.user_id=s.user_id AND f.kind IN ('email','whatsapp') AND f.verified_at IS NOT NULL))`;
   forgetCachedSessions({ accountId: tenant.accountId });
   return saved;
 }

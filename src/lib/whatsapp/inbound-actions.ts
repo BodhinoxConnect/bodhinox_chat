@@ -34,9 +34,14 @@ import { parseStockAlertMessage } from "@/lib/commerce/stock-alerts";
 import { handleStockAlertCode } from "@/lib/commerce/stock-alert-jobs";
 import { parseReviewReplyId } from "@/lib/commerce/reviews";
 import { handleReviewRating, handleReviewText } from "@/lib/commerce/review-jobs";
+import { recipientTemplateName } from "@/lib/broadcasts/ab-variants";
 import { aiDeploymentEnabled } from "@/lib/ai/gate";
 import { enqueueAssessmentForInbound } from "@/lib/ai/assess/enqueue";
 import { enqueueAutoLabelForInbound } from "@/lib/ai/auto-label";
+import { enqueueTranscriptionForInbound, enqueueVoiceFollowUp } from "@/lib/ai/transcribe/enqueue";
+import { voiceTranscriptsEnabled } from "@/lib/ai/transcribe/flag";
+import { voiceRepliesEnabled } from "@/lib/ai/voice-flag";
+import { isAiTap, isOwnAiReplyId } from "@/lib/ai/ai-tap";
 import { routeSensitiveInbound } from "@/lib/ai/route-to-staff";
 import { planIncludes } from "@/lib/billing/feature-gate";
 import { attributeChatLink, type ChatLinkMatch } from "@/lib/chat-links/attribute";
@@ -46,6 +51,7 @@ import { spamProtectionEnabled } from "@/lib/inbox/spam/config";
 import { NotDispatchedError } from "@/lib/jobs/dispatch";
 import { addContactTagAndDispatch } from "@/lib/contacts/tag-events";
 import { ContactTagWriteError } from "@/lib/contacts/tag-write";
+import { webchatAiEnabled } from "@/lib/webchat/config";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function validatePayload(input: InboundActionsPayload): void {
@@ -222,10 +228,10 @@ export async function processInboundActions(input: InboundActionsPayload, assert
       // After the flow and automations, so an unresolved confirmation never holds them back.
       if(order) await stage("order_confirmation",()=>sendOrderConfirmation({accountId:input.accountId,userId:input.userId,
         conversationId:input.conversationId,contactId:input.contactId,order}));
-      // Lifecycle and routing once the bots had their turn. Local and
+      // Lifecycle and routing once the bots had their turn (a voice note being written out: held back for its follow-up job). Local and
       // transactional, so a retried job repeats it safely without a checkpoint.
       const lifecycle=await applyInboundLifecycle({accountId:input.accountId,conversationId:input.conversationId,
-        contactId:input.contactId,messageId:input.messageId,text,...(aiDeferred ? {aiTurn:"deferred" as const} : {})});
+        contactId:input.contactId,messageId:input.messageId,text,...(aiDeferred ? {aiTurn:aiDeferred} : {})});
       await alertTeam(input);
       // Out of hours and nobody automatic answered: the away message, once per window.
       if(!aiDeferred&&!booking.handled&&!reminderTap.handled&&!shopOrder.handled&&!stockAlert.handled&&!codConfirm.handled&&!review&&!lifecycle.botOwned&&!lifecycle.botReplied) await stage("away_message",()=>sendAwayMessage({accountId:input.accountId,
@@ -246,6 +252,7 @@ export async function processInboundActions(input: InboundActionsPayload, assert
     // stage off the hot path when the deployment kill switch is off.
     if(!keyword&&!contact?.blocked_at&&!spam&&input.contentType==="text"&&!input.interactiveReplyId&&text.trim()&&aiDeploymentEnabled())
       await stage("ai_assess",()=>enqueueAssessmentForInbound(input.accountId,input.conversationId));
+    if(!keyword&&!contact?.blocked_at&&!spam) await transcribeStage(input,stage);
     if(!keyword&&!contact?.blocked_at&&!spam&&input.contentType==="text"&&!input.interactiveReplyId&&text.trim()&&aiDeploymentEnabled())
       await aiAssistantStages(input,text,stage);
   });
@@ -269,6 +276,20 @@ async function aiAssistantStages(input:MessageInput,text:string,stage:Stage): Pr
     contactId:input.contactId,configOwnerUserId:input.userId,text}));
   if(input.wasConversationCreated||input.isFirstInboundMessage)
     await stage("ai_label",()=>enqueueAutoLabelForInbound(input.accountId,input.conversationId));
+}
+
+/** v1.5-a: queues a customer voice note to be written out for the team. Never throws, calls no provider and sends nothing. */
+async function transcribeStage(input:MessageInput,stage:Stage): Promise<void> {
+  if(voiceTranscriptsEnabled()&&input.contentType==="audio"&&aiDeploymentEnabled())
+    await stage("ai_transcribe",()=>enqueueTranscriptionForInbound(input.accountId,input.messageId));
+}
+
+/** v1.5-b: a voice note nothing answered is written out and gets its bots' turn in its own job, which also routes the chat and
+ * sends the away message. Never throws, calls no provider and sends nothing. False: the note stays unreadable, as before. */
+async function voiceFollowUpStage(input:MessageInput,stage:Stage,aiFallback:boolean): Promise<boolean> {
+  if(!voiceRepliesEnabled()||input.contentType!=="audio"||input.interactiveReplyId) return false;
+  return await stage("voice_followup",()=>enqueueVoiceFollowUp({accountId:input.accountId,conversationId:input.conversationId,messageId:input.messageId,
+    inboundMessageId:input.metaMessageId,configOwnerUserId:input.userId,requireHandoffOnUnavailable:aiFallback}))===true;
 }
 
 type Stage=<T>(name:string,action:()=>Promise<T>)=>Promise<T>;
@@ -304,8 +325,10 @@ async function storedConversation(db:Db,input:MessageInput): Promise<{channel:"i
 /**
  * Website chat inbound (v1.2-w2): the conversation.created webhook, lifecycle and routing (assignment,
  * SLA, alerts) unless the contact is blocked, and the message.received webhook, each webhook behind its
- * own stage checkpoint and sent only to endpoints that opted into 'webchat'. Nothing else runs on a web
- * chat: no consent keywords, flows, automations, AI (reply, assessment, labels, routing to staff), away
+ * own stage checkpoint and sent only to endpoints that opted into 'webchat'. v1.5-i: with WEBCHAT_AI_ENABLED
+ * on, the AI auto-reply runs for a visitor's text (its own stage, before lifecycle, as on Instagram; it reads
+ * the workspace and widget switches itself), and an image or document is recorded as unreadable. Nothing else
+ * runs on a web chat: no consent keywords, flows, automations, AI assessment, labels or routing to staff, away
  * message, campaign reply credit, forms, orders or booking codes.
  */
 async function processWebchatActions(db:Db,input:MessageInput,stage:Stage): Promise<void> {
@@ -316,6 +339,14 @@ async function processWebchatActions(db:Db,input:MessageInput,stage:Stage): Prom
     .eq("id",input.contactId).eq("account_id",input.accountId).maybeSingle();
   if(error) throw new Error("Contact lookup failed");
   if(!(contact as {blocked_at?:string|null}|null)?.blocked_at) {
+    if(webchatAiEnabled()) {
+      const ai={accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
+        configOwnerUserId:input.userId,inboundMessageId:input.metaMessageId};
+      if(input.contentType==="text"&&(input.contentText??"").trim()) await stage("ai_reply",()=>dispatchInboundToAiReply({
+        ...ai,inboundRowId:input.messageId,routingChecked:true,requireHandoffOnUnavailable:false,waitForBurst:true,
+      }));
+      else if(input.contentType==="image"||input.contentType==="document") await stage("ai_media_skip",()=>recordUnreadableInbound(ai));
+    }
     await applyInboundLifecycle({accountId:input.accountId,
       conversationId:input.conversationId,contactId:input.contactId,messageId:input.messageId,text:input.contentText??""});
     await alertTeam(input);
@@ -385,22 +416,23 @@ async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Pr
     const unanswered=!flow?.consumed&&!automations.replied&&!automations.matched;
     // As on WhatsApp, the AI waits a few seconds for the rest of a burst ("deferred"): its job then
     // answers once and takes over the away message for this inbound.
-    let aiDeferred=false;
+    let aiDeferred=false, transcribing=false;
     if((aiFallback||unanswered)&&!input.interactiveReplyId&&instagramAiReadable(input.contentType,text)) aiDeferred=(await stage("ai_reply",()=>dispatchInboundToAiReply({
       accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
       configOwnerUserId:input.userId,inboundMessageId:input.metaMessageId,inboundRowId:input.messageId,
       routingChecked:true,requireHandoffOnUnavailable:aiFallback,waitForBurst:true,
     })))==="deferred";
+    else if((aiFallback||unanswered)&&await voiceFollowUpStage(input,stage,aiFallback)) transcribing=true;
     else if((aiFallback||unanswered)&&!input.interactiveReplyId&&instagramAiUnreadable(input.contentType,text)) await stage("ai_media_skip",()=>recordUnreadableInbound({
       accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
       configOwnerUserId:input.userId,inboundMessageId:input.metaMessageId,
     }));
     const lifecycle=await applyInboundLifecycle({accountId:input.accountId,conversationId:input.conversationId,
-      contactId:input.contactId,messageId:input.messageId,text});
+      contactId:input.contactId,messageId:input.messageId,text,...(transcribing ? {aiTurn:"transcribing" as const} : {})});
     // Before the away message, as on WhatsApp: a failed or unclear away send must not hold the alert back.
     await alertTeam(input);
     // Out of hours and nobody automatic answered: the away message, once per window.
-    if(!aiDeferred&&!lifecycle.botOwned&&!lifecycle.botReplied) await stage("away_message",()=>sendAwayMessage({accountId:input.accountId,
+    if(!aiDeferred&&!transcribing&&!lifecycle.botOwned&&!lifecycle.botReplied) await stage("away_message",()=>sendAwayMessage({accountId:input.accountId,
       userId:input.userId,conversationId:input.conversationId,contactId:input.contactId,messageId:input.messageId}));
   }
   await stage("message_webhook",()=>dispatchWebhookEvent(db,input.accountId,"message.received",{
@@ -409,6 +441,7 @@ async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Pr
   },{channel:"instagram"}));
   if(planned&&!keyword&&!contact?.blocked_at&&!unsubscribed&&instagramAiReadable(input.contentType,text)&&!input.interactiveReplyId&&aiDeploymentEnabled())
     await aiAssistantStages(input,text,stage);
+  if(planned&&!keyword&&!contact?.blocked_at&&!unsubscribed) await transcribeStage(input,stage);
 }
 
 /** Records an Instagram STOP or START: on Instagram only, or on every channel when the workspace chose that (v1.1-h, switch on). */
@@ -612,10 +645,13 @@ async function repliedTemplate(db:ReturnType<typeof createAdminClient>,input:Mes
   if(!parent) {
     // Broadcast sends are recorded on their recipient row, not as messages.
     if(!input.contextMetaId) return undefined;
-    const {data:recipients,error:recipientError}=await db.from("broadcast_recipients").select("id,broadcasts!inner(account_id,template_name)")
+    const {data:recipients,error:recipientError}=await db.from("broadcast_recipients").select("id,variant_id,broadcasts!inner(account_id,template_name)")
       .eq("whatsapp_message_id",input.contextMetaId).eq("broadcasts.account_id",input.accountId).limit(1);
     if(recipientError) throw new Error("Broadcast reply lookup failed");
-    const broadcast=(recipients as Array<{broadcasts:{template_name:string|null}|Array<{template_name:string|null}>}>|null)?.[0]?.broadcasts;
+    const recipient=(recipients as Array<{id:string;variant_id?:string|null;broadcasts:{template_name:string|null}|Array<{template_name:string|null}>}>|null)?.[0];
+    // An A/B campaign: the tap answers this person's own version.
+    if(recipient?.variant_id) return recipientTemplateName(input.accountId,recipient.id);
+    const broadcast=recipient?.broadcasts;
     const name=Array.isArray(broadcast)?broadcast[0]?.template_name:broadcast?.template_name;
     return name||undefined;
   }
@@ -627,12 +663,16 @@ async function repliedTemplate(db:ReturnType<typeof createAdminClient>,input:Mes
 }
 
 /** Quick-reply actions, flows, automations and the AI fallback, in that order. */
-/** True when the AI reply was deferred to its burst job. */
-async function respondAutomatically(db:ReturnType<typeof createAdminClient>,input:MessageInput,text:string,stage:Stage,isForm=false): Promise<boolean> {
+/** 'deferred' when the AI answers later in its burst job; 'transcribing' when a voice note's follow-up job decides (v1.5-b). */
+async function respondAutomatically(db:ReturnType<typeof createAdminClient>,input:MessageInput,text:string,stage:Stage,isForm=false): Promise<false|"deferred"|"transcribing"> {
     const explicit=await stage("quick_reply_action",()=>dispatchQuickReplyAction(db,input));
+    // v1.5-d: a tap on a message the AI sent goes back to the AI as typed text, unless something below takes it first.
+    const aiTap=!explicit.handled&&await isAiTap(db,input);
     // The stored-message reads run before the flow stage claims its checkpoint: a DB blip there
     // sent nothing, so the job retries instead of ending every later stage as uncertain.
-    const message=explicit.handled ? null : await flowMessage(db,input,text);
+    // The AI's own buttons are text for the flows too; a button of an allowed message still starts the flow made for it.
+    const message=explicit.handled ? null : aiTap&&isOwnAiReplyId(input.interactiveReplyId)
+      ? {kind:"text" as const,text,meta_message_id:input.metaMessageId} : await flowMessage(db,input,text);
     const flow=!message ? {consumed:true,outcome:undefined} : await stage("flow",()=>dispatchInboundToFlows({
       accountId:input.accountId,userId:input.userId,contactId:input.contactId,conversationId:input.conversationId,
       message,
@@ -640,7 +680,7 @@ async function respondAutomatically(db:ReturnType<typeof createAdminClient>,inpu
       isNewContact:input.wasContactCreated===true,
     }));
     const replied=flow.consumed ? false : await stage("reply_resume",()=>resumeAwaitingReply({
-      accountId:input.accountId,contactId:input.contactId,channel:"whatsapp",reserveMenuTextForAi:input.contentType==="text",context:{message_text:text,conversation_id:input.conversationId,interactive_reply_id:input.interactiveReplyId??undefined},
+      accountId:input.accountId,contactId:input.contactId,channel:"whatsapp",reserveMenuTextForAi:input.contentType==="text"||aiTap,context:{message_text:text,conversation_id:input.conversationId,interactive_reply_id:aiTap ? undefined : input.interactiveReplyId??undefined},
     }));
     const consumed=flow.consumed||replied;
     const triggers: Array<"new_contact_created"|"first_inbound_message"|"new_message_received"|"keyword_match"|"interactive_reply"|"ad_click">=[];
@@ -668,13 +708,14 @@ async function respondAutomatically(db:ReturnType<typeof createAdminClient>,inpu
     }
     // The AI waits a few seconds for the rest of a burst ("deferred"): its job then answers once,
     // and takes over the away message for this inbound.
-    if((aiFallback||(!consumed&&!automationMatched))&&!input.interactiveReplyId&&input.contentType==="text"&&text.trim()) return (await stage("ai_reply",()=>dispatchInboundToAiReply({
+    if((aiFallback||(!consumed&&!automationMatched))&&(aiTap||(!input.interactiveReplyId&&input.contentType==="text"))&&text.trim()) return (await stage("ai_reply",()=>dispatchInboundToAiReply({
       accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
       configOwnerUserId:input.userId,inboundMessageId:input.metaMessageId,inboundRowId:input.messageId,
       routingChecked:true,requireHandoffOnUnavailable:aiFallback,waitForBurst:true,
-    })))==="deferred";
+    })))==="deferred" ? "deferred" : false;
+    if((aiFallback||(!consumed&&!automationMatched))&&await voiceFollowUpStage(input,stage,aiFallback)) return "transcribing";
     // A photo, voice note or location the AI cannot read: logged in the AI activity log, never answered.
-    else if((aiFallback||(!consumed&&!automationMatched))&&!input.interactiveReplyId&&UNREADABLE_FOR_AI.has(input.contentType)) await stage("ai_media_skip",()=>recordUnreadableInbound({
+    if((aiFallback||(!consumed&&!automationMatched))&&!input.interactiveReplyId&&UNREADABLE_FOR_AI.has(input.contentType)) await stage("ai_media_skip",()=>recordUnreadableInbound({
       accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
       configOwnerUserId:input.userId,inboundMessageId:input.metaMessageId,
     }));

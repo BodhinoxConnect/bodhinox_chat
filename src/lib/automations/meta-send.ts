@@ -69,6 +69,8 @@ interface SendTextArgs {
   serviceMessage?: true
   /** A message about an order: it still goes to a chat in Spam, and waits only for an agent's pause. Never for marketing. */
   orderNotice?: true
+  /** The caller's last check, directly before the provider call (v1.5-g, the AI sales follow-up). */
+  beforeSend?: () => Promise<void>
 }
 
 interface SendTemplateArgs {
@@ -86,6 +88,12 @@ interface SendTemplateArgs {
   /** See SendTextArgs. */
   serviceMessage?: true
   orderNotice?: true
+  /** An AI reply (v1.5-d): marks the stored message as the AI's. */
+  aiGenerated?: boolean
+  /** The caller's last check, directly before the provider call (after the pacing wait). */
+  beforeSend?: () => Promise<void>
+  /** Called once Meta has accepted the message, before it is saved locally. */
+  onSent?: () => void
 }
 
 export async function engineSendText(args: SendTextArgs): Promise<{ whatsapp_message_id: string }> {
@@ -253,6 +261,7 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
       // A business-initiated template from a rule or flow can run for a whole audience: it shares the
       // number's bulk rate with campaigns (lib/whatsapp/send-pacing). Free-text replies are not paced.
       await paceBulkSend(input.accountId, config.phone_number_id)
+      await input.beforeSend?.()
       return sendTemplateRouted({
         phoneNumberId: config.phone_number_id,
         accessToken,
@@ -264,6 +273,8 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
         messageParams,
       }, { accountId: input.accountId, category: templateRow?.category })
     }
+    // Same last check for text, once per phone-variant attempt (v1.5-g sales follow-up stand-down).
+    await input.beforeSend?.()
     return sendTextMessage({
       phoneNumberId: config.phone_number_id,
       accessToken,
@@ -295,6 +306,7 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
     }
   }
   if (lastError) throw lastError
+  if (input.kind === 'template') input.onSent?.()
 
   if (sendTarget.isPhone && workingPhone !== sanitized) {
     await db.from('contacts').update({ phone: workingPhone }).eq('id', contact.id)
@@ -325,6 +337,7 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
         : null,
     message_id: waMessageId,
     status: 'sent',
+    ...(input.kind === 'template' && input.aiGenerated ? { ai_generated: true } : {}),
   })
   if (msgErr) {
     // Meta already has the message; record the DB error but don't pretend

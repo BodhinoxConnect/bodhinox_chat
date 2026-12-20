@@ -36,11 +36,13 @@ import {
   FlaskConical,
   GitBranch,
   GitFork,
+  HeartPulse,
   History,
   List,
   Loader2,
   MoreHorizontal,
   Redo2,
+  RotateCcw,
   Save,
   Settings2,
   Smartphone,
@@ -62,6 +64,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { DryRunPanel } from "./dry-run-panel";
+import { WhyFailingSheet } from "@/components/automation/health/why-failing-sheet";
+import { CommentCatchupDialog, showCommentCatchup, type CatchupTrigger } from "@/components/instagram/comment-catchup-dialog";
 import { cn } from "@/lib/utils";
 import { channelPath } from "@/lib/channels/routes";
 import { useFlowEditor } from "./flow-editor-state";
@@ -179,6 +183,15 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
   };
   // ManyChat's "Convert channels": a copy of this flow on the other channel, opened in its editor.
   const { data: channelData } = useWorkspaceChannels();
+  const tHealth = useTranslations("AutomationHealth");
+  const [whyOpen, setWhyOpen] = useState(false);
+  // v2.4-a: "Run on recent comments" on a live Instagram automation with a comment trigger (IG_COMMENT_CATCHUP_ENABLED).
+  const tCatchup = useTranslations("Flows.catchup");
+  const [catchupOpen, setCatchupOpen] = useState(false);
+  const stack = stackTriggers(state);
+  const commentTriggers = stack.filter((tr) => tr.trigger_type === "ig_comment").map((tr) => tr.config as CatchupTrigger);
+  const canCatchup = showCommentCatchup({ commentCatchup: channelData?.commentCatchup, section, status: flow.status,
+    triggerTypes: stack.map((tr) => tr.trigger_type) });
   const otherChannel = section === "whatsapp" ? "instagram" : section === "instagram" ? "whatsapp" : null;
   // The copy keeps the trigger and steps and drops extra triggers (the duplicate route): offer it only
   // when the other channel has this flow's one trigger and every one of its steps.
@@ -254,6 +267,16 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
         <History className="h-4 w-4" />{t("runs")}
         <span className="ml-auto font-mono text-xs text-muted-foreground">{flow.execution_count}</span>
       </DropdownMenuItem>
+      {canCatchup && (
+        <DropdownMenuItem onClick={() => setCatchupOpen(true)}>
+          <RotateCcw className="h-4 w-4" />{tCatchup("menu")}
+        </DropdownMenuItem>
+      )}
+      {channelData?.automationHealth && (
+        <DropdownMenuItem onClick={() => setWhyOpen(true)}>
+          <HeartPulse className="h-4 w-4" />{tHealth("whyFailing")}
+        </DropdownMenuItem>
+      )}
     </>
   );
   const menuBottom = (
@@ -404,6 +427,8 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
           </SheetContent>
         </Sheet>
       )}
+      {channelData?.automationHealth && <WhyFailingSheet item={{ kind: "flow", id: flow.id }} open={whyOpen} onOpenChange={setWhyOpen} />}
+      {canCatchup && <CommentCatchupDialog flowId={flow.id} triggers={commentTriggers} open={catchupOpen} onOpenChange={setCatchupOpen} />}
 
       {/* Test mode: the test numbers (Instagram: usernames), saved with the draft. */}
       <Dialog open={testOpen} onOpenChange={setTestOpen}>

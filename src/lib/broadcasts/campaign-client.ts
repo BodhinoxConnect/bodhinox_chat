@@ -3,6 +3,7 @@
 // Every route checks the session, role and campaigns.send on the server.
 import { authFetch } from '@/lib/auth/client';
 import type { AudienceConfig } from '@/lib/broadcast-audience';
+import type { AbHoldoutChoice } from '@/lib/broadcast-create';
 
 export interface InstagramAudienceCount {
   onInstagram: number;
@@ -118,6 +119,11 @@ export interface CampaignDraftPayload {
   sendWindow?: { start: number; end: number } | null;
   /** Tag contacts whose message fails (v1.3-p). */
   failedTag?: { tagId: string; onlyNotOnWhatsapp?: boolean } | null;
+  /** Version B of an A/B test (v1.4-l), as far as it is filled in. */
+  abTest?: {
+    templateId: string | null; variables: Record<string, { type: string; value: string }>;
+    headerMediaUrl?: string; sendExtras?: Record<string, unknown>; holdout?: AbHoldoutChoice;
+  } | null;
   audience: AudienceConfig;
 }
 
@@ -140,6 +146,11 @@ export function deleteCampaignDraft(id: string): Promise<unknown> {
 
 export async function loadCampaignDraft(id: string): Promise<CampaignDraftPayload> {
   return (await call<{ draft: CampaignDraftPayload }>(`/api/broadcasts/drafts/${encodeURIComponent(id)}`, { method: 'GET' }, 'Could not open the draft')).draft;
+}
+
+/** Send version A or B to the held back people of an A/B campaign (v1.4-m). */
+export function releaseAbWinner(id: string, version: 'A' | 'B'): Promise<{ released: number }> {
+  return call(`/api/broadcasts/${encodeURIComponent(id)}/ab-release`, { method: 'POST', body: JSON.stringify({ version }) }, 'Could not send this version');
 }
 
 /** "Create segment from this result" on a campaign report. */

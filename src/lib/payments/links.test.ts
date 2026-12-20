@@ -8,7 +8,9 @@ import {
   paymentLinkMessageText,
   requestPaymentReference,
   statusForEvent,
+  toView,
   validateCreateInput,
+  type LinkRow,
 } from './links';
 
 const REFERENCE = /^[A-Za-z0-9_-]{16,40}$/;
@@ -120,6 +122,13 @@ describe('helpers', () => {
     expect(flowOutcomeFor('cancelled')).toBe('expired');
     expect(flowOutcomeFor('failed')).toBe('failed');
     for (const open of ['creating', 'created', 'partially_paid', 'unknown'] as const) expect(flowOutcomeFor(open)).toBeNull();
+  });
+  it('reports each link with its own provider (v1.5-h)', () => {
+    const row = { id: RUN, account_id: ACCOUNT, provider: 'payu', provider_link_id: 'co_x', reference_id: 'co_x', short_url: null, amount_minor: BigInt(100),
+      currency: 'INR', description: null, contact_id: null, conversation_id: null, order_id: null, appointment_id: null, provider_key_id: null,
+      flow_run_id: null, node_key: null, status: 'created', paid_at: null, expires_at: null, created_by: null, created_at: new Date(), updated_at: new Date() } as LinkRow;
+    expect(toView(row).provider).toBe('payu');
+    expect(toView({ ...row, provider: 'razorpay' }).provider).toBe('razorpay');
   });
   it('treats only an old creating row as abandoned', () => {
     const now = Date.parse('2026-11-02T10:00:00Z');

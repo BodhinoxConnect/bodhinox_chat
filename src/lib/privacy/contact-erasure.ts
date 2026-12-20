@@ -13,7 +13,8 @@
 //   4. in one transaction: blanks campaign parameters and errors, flow run variables,
 //      automation step logs and pending-step context; tombstones ad leads; deletes
 //      unanswered AI questions, tasks on its chats, WhatsApp form sessions and answers and its notifications;
-//      deletes the contact (conversations, messages, notes, tags, identities cascade);
+//      deletes the contact (conversations, messages with their message_transcripts, notes, tags, identities cascade);
+//      the link to the person's CRM record goes with the contact, and the CRM fields copied into it (v2.1-h); the CRM itself is not touched;
 //      deletes the realtime outbox copies of those rows; writes an audit row (counts only);
 //   5. expires the workspace's message log exports (best effort).
 // Orders, payments, payment links, appointments and coupon redemptions are kept as
@@ -192,6 +193,10 @@ export async function runContactErasure(accountId: string, payload: Record<strin
     // Consent history is append-only (no role may delete it): counted here, removed by the contact's FK cascade below.
     const [{ n: consentEvents }] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM contact_consent_events WHERE ${where}`;
     c.consentEvents = consentEvents;
+    // v2.1-d: what was sent to a CRM, and the link to the record there (removed by the cascade below). The person stays in the CRM itself.
+    c.crmLog = await tx.$executeRaw`DELETE FROM crm_sync_log WHERE account_id=${accountId}::uuid AND (contact_id=${contactId}::uuid OR subject_id=${contactId}::uuid)`;
+    const [links] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM crm_record_links WHERE ${where}`;
+    c.crmLinks = links?.n ?? 0;
     c.contacts = await tx.$executeRaw`DELETE FROM contacts WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid`;
     // Realtime copies of the contact, its conversations and messages, including the delete events just written.
     const refs = [contactId, ...conversations.map((r) => r.id)];

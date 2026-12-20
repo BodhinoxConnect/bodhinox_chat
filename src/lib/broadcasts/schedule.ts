@@ -9,6 +9,7 @@ import { AuthError } from '@/lib/auth/errors';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { assertFeature, getEntitlements } from '@/lib/billing/entitlements';
+import { lostVersionUnavailable, versionTemplateUnavailable } from './ab-variants';
 import { parseSchedule } from './create-campaign';
 import { templateUnavailable } from '@/lib/whatsapp/send-refusal-codes';
 
@@ -69,12 +70,15 @@ export async function prepareFailedRetry(accountId: string, broadcastId: string,
         AND retry_request_id IS DISTINCT FROM ${retryId}::uuid
       RETURNING id`;
     if (!claimed.length) return 0;
+    // Not sent by this request (planBroadcastResume), so they keep their message id.
+    const skipped = await lostVersionUnavailable(tx, accountId, broadcastId);
     return tx.$executeRaw`
       UPDATE broadcast_recipients SET retry_generation=retry_generation+1, whatsapp_message_id=NULL
       WHERE account_id=${accountId}::uuid AND broadcast_id=${broadcastId}::uuid
         AND status='failed' AND whatsapp_message_id IS NOT NULL AND outcome_uncertain_at IS NULL
         -- Meta's final refusals for a person (lib/whatsapp/send-refusals FINAL_RECIPIENT_CODES) are not retried.
-        AND (error_code IS NULL OR error_code NOT IN (131049, 131026))`;
+        AND (error_code IS NULL OR error_code NOT IN (131049, 131026))
+        AND (${skipped}::uuid IS NULL OR variant_id IS DISTINCT FROM ${skipped}::uuid)`;
   }, getWorkerPrisma());
 }
 
@@ -129,7 +133,7 @@ async function assertCampaignTemplateUsable(tx: TenantTransaction, accountId: st
       AND t.language IS NOT DISTINCT FROM b.template_language
     WHERE b.account_id=${accountId}::uuid AND b.id=${broadcastId}::uuid AND b.channel='whatsapp'
     ORDER BY t.updated_at DESC NULLS LAST LIMIT 1`;
-  if (templateUnavailable(row))
+  if (templateUnavailable(row) || await versionTemplateUnavailable(tx, accountId, broadcastId))
     throw new AuthError('This campaign\'s template is paused, disabled or rejected in Meta, so it cannot be sent. Wait for Meta to approve it again, or duplicate the campaign with an approved template.', 409, 'template_unavailable');
 }
 

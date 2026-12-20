@@ -45,7 +45,7 @@ import {
   type IssueSessionOptions,
   type NewSession,
 } from './service';
-import { startEmailChallenge } from './mfa';
+import { startCodeChallenge } from './mfa';
 import { verifiedMethod, type MfaMethod } from './mfa-policy';
 import type { SignInClient } from './device-trust';
 import type { AuthContext } from './session';
@@ -436,7 +436,7 @@ async function createGoogleUser(identity: GoogleIdentity, invite: string | null,
 
 export type GoogleSignInResult =
   | { kind: 'session'; session: NewSession; created: boolean; joinedInvite: boolean }
-  /** `sent`: for a second step by email, whether the code is on its way. */
+  /** `sent`: for a second step by email or WhatsApp, whether the code is on its way. */
   | { kind: 'mfa'; userId: string; method: MfaMethod; sent?: boolean };
 export async function signInWithGoogle(
   identity: GoogleIdentity,
@@ -469,7 +469,7 @@ export async function signInWithGoogle(
     created = true;
   }
   const method = await verifiedMethod(userId);
-  if (method === 'email') return { kind: 'mfa', userId, method, sent: await startEmailChallenge(userId) };
+  if (method === 'email' || method === 'whatsapp') return { kind: 'mfa', userId, method, sent: await startCodeChallenge(userId) };
   if (method) return { kind: 'mfa', userId, method };
   return {
     kind: 'session',
@@ -506,13 +506,13 @@ function pendingUser(pending: (PendingMfa & { jti?: unknown }) | null): { userId
   return { userId: pending.userId, jti: pending.jti };
 }
 /**
- * "Send a new code" on that second step (v1.4-q); false for someone whose second step is not email. Its own limit:
+ * "Send a new code" on that second step (v1.4-q); false for someone with an authenticator. Its own limit:
  * asking for a code does not use up the tries to enter one.
  */
 export async function resendGooglePendingCode(pending: (PendingMfa & { jti?: unknown }) | null): Promise<boolean> {
   const { userId, jti } = pendingUser(pending);
   await enforceAuthRateLimit('google-mfa-resend', jti, 5, MFA_TTL_SECONDS);
-  return startEmailChallenge(userId);
+  return startCodeChallenge(userId);
 }
 
 export async function linkGoogleIdentity(

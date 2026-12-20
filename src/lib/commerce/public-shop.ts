@@ -27,7 +27,7 @@
 import { createHmac, hkdfSync, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { cache } from 'react';
 import { AuthError } from '@/lib/auth/errors';
-import { appOrigin, hashToken } from '@/lib/auth/csrf';
+import { hashToken } from '@/lib/auth/csrf';
 import { enforceAuthRateLimit } from '@/lib/auth/service';
 import { findOrCreateContact, resolveAuditUserId } from '@/lib/api/v1/contacts';
 import { PlanLimitError, requireFeature } from '@/lib/billing/entitlements';
@@ -59,6 +59,8 @@ import { readShopKey } from './shop-paths';
 import { PUBLIC_SHOP_PATH, resolveTheme, SHOP_HANDLE, type ResolvedShopTheme } from './shop-templates';
 import { allSections, designFor, drawnContent, isCustomPageSlug, pagesOn, partIsOn, PRODUCT_SORTS, readShopContent, reviewParts, reviewsKey, shownBlocks, shownLinks, showsAt, type ShopCustomPage, type ShopContent, type DesignedPage, type ListPage, type ListPart, type ProductPage, type ShopFooter, type ShopMenuLink, type ShopModules, type ShopSection } from './shop-sections';
 import { shopCached } from './shop-cache';
+import { shopBaseUrlTx } from './shop-base-url';
+import { shopUnbrandedTx } from './shop-branding';
 import { shownFooter } from './shop-menu';
 import { shopImageUrl, themeImageUrl } from './shop-images';
 import {
@@ -69,6 +71,7 @@ import {
   assertStoreOpenTx, issueSessionTx, linkMessageText, loadCatalogueCategories, loadVariants, seededUuid,
   sendStorefrontText, STOREFRONT_TTL,
 } from './storefront';
+import { shopShownHere } from './shop-page-host';
 import { deriveStorefrontToken, isStorefrontTokenFormat, shopCheckoutUrl, storefrontTokenHash } from './storefront-token';
 import { isUuid, loadPricingSettings, onlinePaymentReady, StoreError } from './store-settings';
 import { lookupReferralCodeTx } from './referrals';
@@ -155,6 +158,8 @@ export interface PublicShop {
   stockOff?: true;
   /** The campaign words that sections for some visitors ask for, in small letters; left out when every section is for everyone. */
   visitorWords?: string[];
+  /** v1.4-g: no Bodhinox name on this shop's pages. Present only when true. */
+  unbranded?: boolean;
 }
 
 export type { PublicProduct } from './shop-products';
@@ -213,6 +218,7 @@ export async function loadPublicShopWithContent(tx: TenantTransaction, accountId
     ...(content.pageSections?.missing?.some((s) => !s.hidden) && { missing: true as const }),
     ...(content.productPage?.off?.includes('stock') && { stockOff: true as const }),
     ...(aimed.length && { visitorWords: [...new Set(aimed.flatMap(({ words = [] }) => words.map((word) => word.toLowerCase())))] }),
+    ...(await shopUnbrandedTx(tx, accountId) ? { unbranded: true } : {}),
   };
   return { shop, content };
 }
@@ -1063,7 +1069,7 @@ export async function verifyOtp(handle: string, input: OtpVerifyInput): Promise<
       if (issued.created) await seedSessionCart(tx, accountId, sessionId, storedCart(checked.row.cart));
       await tx.$executeRaw`UPDATE shop_otp_challenges SET session_id=${sessionId}::uuid
         WHERE account_id=${accountId}::uuid AND id=${challengeId}::uuid`;
-      return shopCheckoutUrl(handle, issued.token);
+      return shopCheckoutUrl(handle, issued.token, await shopBaseUrlTx(tx, accountId, handle));
     });
     return { url };
   } catch (error) {
@@ -1073,11 +1079,13 @@ export async function verifyOtp(handle: string, input: OtpVerifyInput): Promise<
 }
 
 async function sessionUrl(accountId: string, handle: string, sessionId: string): Promise<string> {
-  const [row] = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ token_epoch: number; revoked: boolean }[]>`
-    SELECT token_epoch, revoked_at IS NOT NULL AS revoked FROM storefront_sessions WHERE account_id=${accountId}::uuid AND id=${sessionId}::uuid`,
-  getWorkerPrisma());
+  const { row, base } = await withTenant({ accountId, role: 'owner' }, async (tx) => {
+    const [found] = await tx.$queryRaw<{ token_epoch: number; revoked: boolean }[]>`
+      SELECT token_epoch, revoked_at IS NOT NULL AS revoked FROM storefront_sessions WHERE account_id=${accountId}::uuid AND id=${sessionId}::uuid`;
+    return { row: found, base: await shopBaseUrlTx(tx, accountId, handle) };
+  }, getWorkerPrisma());
   if (!row || row.revoked) throw new StoreError('session_expired');
-  return shopCheckoutUrl(handle, deriveStorefrontToken(sessionId, row.token_epoch));
+  return shopCheckoutUrl(handle, deriveStorefrontToken(sessionId, row.token_epoch), base);
 }
 
 /**
@@ -1256,7 +1264,7 @@ export async function handleShopCartCode(input: ShopCartCodeInput,
     const [hit] = await tx.$queryRaw<{ id: string; cart: unknown; expires_at: Date; contact_id: string | null; session_id: string | null }[]>`
       SELECT id::text AS id, cart, expires_at, contact_id::text AS contact_id, session_id::text AS session_id FROM shop_cart_codes
       WHERE account_id=${accountId}::uuid AND code=${input.code}`;
-    return { row, hit: hit ?? null };
+    return { row, hit: hit ?? null, shopLink: await shopBaseUrlTx(tx, accountId, row.handle) };
   }, worker);
   if (!scope) return { handled: false, outcome: 'not_shop' };
   if (await codeLimitReached(input.contactId)) return { handled: false, outcome: 'rate_limited' };
@@ -1266,12 +1274,11 @@ export async function handleShopCartCode(input: ShopCartCodeInput,
     await countMiss(input.contactId);
     return { handled: false, outcome: 'code_unknown' };
   }
-  const shopLink = `${appOrigin()}${PUBLIC_SHOP_PATH}${scope.row.handle}`;
   const t = getT('ShopPublic.whatsapp');
   if (!hit.contact_id && hit.expires_at.getTime() <= Date.now()) {
     return runSend(() => replyOnce(() => sendStorefrontText({
       accountId, contactId: input.contactId, conversationId: input.conversationId, intentKey: `shop-cart:${hit.id}:expired:${input.contactId}`,
-      text: linkMessageText(t('expired'), shopLink), sender: { kind: 'bot', service: true },
+      text: linkMessageText(t('expired'), scope.shopLink), sender: { kind: 'bot', service: true },
     }), 'expired'));
   }
 
@@ -1291,7 +1298,7 @@ export async function handleShopCartCode(input: ShopCartCodeInput,
       // An open shop: the link opens its own themed checkout. A password or coming-soon shop would show its lock screen to the
       // buyer's cookieless WhatsApp browser, so it gets the plain /shop/<token> link instead.
       const access = await loadShopAccessTx(tx, accountId);
-      return access?.mode === 'open' ? shopCheckoutUrl(scope.row.handle, issued.token) : issued.url;
+      return access?.mode === 'open' ? shopCheckoutUrl(scope.row.handle, issued.token, scope.shopLink) : issued.url;
     }, 'inbound');
   } catch (error) {
     // The store closed (checkout off, plan, suspension) since the code was made: ordinary text.
@@ -1341,9 +1348,10 @@ type GateState = { accountId: string } & ({ open: true } | { open: false; mode: 
 /**
  * The gate, on every request (never cached): the handle resolves (resolve_public_shop), the plan feature and the suspension check
  * pass, and the visitor may enter (access mode; a password shop needs this visitor's cookie). Once per request (React cache), so
- * the layout and the page share one check. null when there is no such shop for the public.
+ * the layout and the page share one check. On a shop's own address every other shop is missing (v1.4-f). null when there is no such shop for the public.
  */
 const gateState = cache(async (handle: string): Promise<GateState | null> => {
+  if (!(await shopShownHere(handle))) return null;
   const accountId = await resolvePublicShop(handle);
   if (!accountId) return null;
   try {

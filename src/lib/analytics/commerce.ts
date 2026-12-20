@@ -99,7 +99,7 @@ export async function commerceStats(tx: TenantTransaction, accountId: string, ra
     FROM cohort GROUP BY currency`);
 
   const payments = await tx.$queryRaw<{ currency: string; gateway: bigint; offline: bigint }[]>(Prisma.sql`
-    SELECT currency, COALESCE(sum(amount_minor) FILTER (WHERE source='razorpay'), 0)::bigint AS gateway,
+    SELECT currency, COALESCE(sum(amount_minor) FILTER (WHERE source IN ('razorpay','payu')), 0)::bigint AS gateway,
       COALESCE(sum(amount_minor) FILTER (WHERE source='offline'), 0)::bigint AS offline
     FROM customer_payments
     WHERE account_id=${accountId}::uuid AND status='captured' AND captured_at >= ${from(range)} AND captured_at < ${to(range)}

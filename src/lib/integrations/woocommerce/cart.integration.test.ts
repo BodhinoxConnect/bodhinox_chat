@@ -4,6 +4,7 @@ import { config } from 'dotenv';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { engineSendTemplate } from '@/lib/automations/meta-send';
+import { contactMarketingRefusalTx } from '@/lib/commerce/contact-marketing-consent';
 import { handleCommerceEventJob } from '@/lib/commerce/event-rules';
 import { listNeedsReview, resolveNeedsReview } from '@/lib/needs-review/review';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
@@ -39,11 +40,22 @@ const snapshot = (token: string, phone: string, over: Record<string, unknown> = 
 });
 const send = (raw: string, key = secret, id = storeId) => processWooCart({ storeId: id, rawBody: raw,
   headers: new Headers({ 'x-bodhinox-signature': createHmac('sha256', key).update(`bodhinox-cart-v1\n${raw}`).digest('base64') }) });
-const order = (id: number, token: string, phone: string) => {
+const order = (id: number, token: string, phone: string, over: Record<string, unknown> = {}, delivery: string | number = id, topic = 'order.created') => {
   const raw = JSON.stringify({ id, number: String(id), status: 'processing', currency: 'INR', total: '250.00', billing: { first_name: 'Ravi', phone, country: 'IN' },
-    line_items: [{ quantity: 2 }], meta_data: [{ key: 'bodhinox_cart_token', value: token }, { key: 'bodhinox_whatsapp_optin', value: 'yes' }] });
-  return processWooWebhook({ storeId, rawBody: raw, headers: new Headers({ 'x-wc-webhook-topic': 'order.created', 'x-wc-webhook-delivery-id': `c-${id}-${seed}`,
+    line_items: [{ quantity: 2 }], meta_data: [{ key: 'bodhinox_cart_token', value: token }, { key: 'bodhinox_whatsapp_optin', value: 'yes' }], ...over });
+  return processWooWebhook({ storeId, rawBody: raw, headers: new Headers({ 'x-wc-webhook-topic': topic, 'x-wc-webhook-delivery-id': `c-${delivery}-${seed}`,
     'x-wc-webhook-signature': createHmac('sha256', secret).update(raw).digest('base64') }) });
+};
+/** A message as class-bodhinox-connect-cart.php and -settings.php build it: these fields, in this order, with PHP's "\/". */
+const plugin = (fields: Record<string, unknown>, sentAt = now()) => send(JSON.stringify({ v: 1, sent_at: sentAt, ...fields }).replaceAll('/', '\\/'));
+const pluginTick = (token: string, phone: string, sentAt?: number) => plugin({ type: 'cart', cart_token: token, phone, country: 'IN', first_name: 'Ravi', last_name: 'K',
+  marketing_consent: true, currency: 'INR', total: '250.00', item_count: 2, first_item: 'Blue shirt', recovery_url: `https://${host}/?bodhinox_cart=${token}` }, sentAt);
+/** The plugin has one message for an unticked box and an emptied cart. */
+const pluginStop = (token: string, type: 'emptied' | 'ordered', sentAt?: number) => plugin({ type, cart_token: token }, sentAt);
+/** Why win-back and the reorder reminder may not go to this phone, or null. */
+const marketingRefusal = async (phone: string) => {
+  const contact = (await owner.query('SELECT id,blocked_at,opted_out_at FROM contacts WHERE account_id=$1 AND phone LIKE $2', [accountA, `%${phone}`])).rows[0];
+  return withTenant({ accountId: accountA, role: 'owner' }, (tx) => contactMarketingRefusalTx(tx, accountA, contact), getWorkerPrisma());
 };
 const eventOf = async (token: string) => (await owner.query('SELECT * FROM commerce_events WHERE account_id=$1 AND external_id=$2', [accountA, token])).rows[0];
 const jobsOf = async (eventId: string) => (await owner.query("SELECT payload,dedupe_key,run_at FROM jobs WHERE tenant_id=$1 AND payload->>'eventId'=$2 ORDER BY created_at", [accountA, eventId])).rows;
@@ -136,7 +148,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WooCommerce carts from the 
   });
 
   it('records a consented cart once, refreshes it and ignores a replay', async () => {
-    const token = newToken(), phone = newPhone(), first = snapshot(token, phone);
+    const token = newToken(), phone = newPhone(), seen = now() - 900, first = snapshot(token, phone, { sent_at: seen });
     expect(await send(first)).toEqual({ status: 200, body: { status: 'received' } });
     expect((await send(first)).body).toEqual({ status: 'duplicate' });
     expect((await send(snapshot(token, phone, { total: '990.00' }))).body).toEqual({ status: 'updated' });
@@ -144,7 +156,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WooCommerce carts from the 
     expect((await send(snapshot(token, phone, { total: '1.00', sent_at: now() - 600 }))).status).toBe(200);
     const event = await eventOf(token);
     expect(event).toMatchObject({ source: 'woocommerce', event: 'checkout_abandoned', status: 'scheduled', reason: null, marketing_consent: true, dedupe_key: `woocommerce:${storeId}:cart:${token}` });
-    expect(event.payload).toMatchObject({ total_minor: 99000, checkout_token: token, first_item: 'Blue shirt', customer_name: 'Ravi K' });
+    expect(event.payload).toMatchObject({ total_minor: 99000, checkout_token: token, first_item: 'Blue shirt', customer_name: 'Ravi K',
+      // The yes counts from the first snapshot, however often the cart changes.
+      consent_at: new Date(seen * 1000).toISOString() });
     expect(JSON.stringify(event.payload)).not.toContain(phone);
     expect(await jobsOf(event.id)).toHaveLength(1);
     expect(await contactsOf(phone)).toBe(1);
@@ -170,11 +184,72 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WooCommerce carts from the 
       await send(snapshot(token, phone));
       expect((await send(snapshot(token, phone, over))).body).toEqual({ status: 'stopped' });
       const event = await eventOf(token);
-      expect(event).toMatchObject({ status: 'skipped', reason });
+      // Both also end the yes for win-back and the other marketing messages: the plugin reports an untick as 'emptied'.
+      expect(event).toMatchObject({ status: 'skipped', reason, marketing_consent: false });
       await quiet(event.id);
       await handleCommerceEventJob(accountA, { eventId: event.id });
     }
     expect(engineSendTemplate).not.toHaveBeenCalled();
+  });
+
+  it('the plugin\'s untick ("emptied") ends the yes from the moment it came, "ordered" keeps it', async () => {
+    const unticked = newToken(), ordered = newToken(), phones = [newPhone(), newPhone()], ticked = now() - 600;
+    for (const [i, token] of [unticked, ordered].entries()) {
+      expect((await pluginTick(token, phones[i], ticked)).body).toEqual({ status: 'received' });
+      expect(await marketingRefusal(phones[i])).toBeNull();
+    }
+    const before = Date.now();
+    expect((await pluginStop(unticked, 'emptied', now() - 60)).body).toEqual({ status: 'stopped' });
+    const event = await eventOf(unticked);
+    expect(event).toMatchObject({ status: 'skipped', reason: 'cart_emptied', marketing_consent: false });
+    expect(Date.parse(event.payload.consent_at)).toBeGreaterThanOrEqual(before);
+    expect(await marketingRefusal(phones[0])).toBe('no_marketing_consent');
+    // Action Scheduler sends it once more: the date stays.
+    expect((await pluginStop(unticked, 'emptied')).body).toEqual({ status: 'stopped' });
+    expect((await eventOf(unticked)).payload.consent_at).toBe(event.payload.consent_at);
+
+    expect((await pluginStop(ordered, 'ordered')).body).toEqual({ status: 'stopped' });
+    expect(await eventOf(ordered)).toMatchObject({ status: 'skipped', reason: 'checkout_completed', marketing_consent: true,
+      payload: { consent_at: new Date(ticked * 1000).toISOString() } });
+    expect(await marketingRefusal(phones[1])).toBeNull();
+  });
+
+  it('block checkout: ticked after the draft order was created, unticked, ordered: a no, whichever message comes first', async () => {
+    for (const [i, stopFirst] of [true, false].entries()) {
+      const token = newToken(), phone = newPhone();
+      expect((await pluginTick(token, phone, now() - 300)).body).toEqual({ status: 'received' });
+      // The order keeps the draft's date, which is before the tick, and has the token of the new cart the untick started.
+      const placed = () => order(7100 + i, newToken(), phone, { date_created_gmt: new Date(Date.now() - 600_000).toISOString().slice(0, 19),
+        meta_data: [{ key: 'bodhinox_cart_token', value: newToken() }, { key: 'bodhinox_whatsapp_optin', value: 'no' }] });
+      const steps = [() => pluginStop(token, 'emptied'), placed];
+      for (const step of stopFirst ? steps : steps.reverse()) expect((await step()).status).toBe(200);
+      expect(await marketingRefusal(phone)).toBe('no_marketing_consent');
+    }
+  });
+
+  it('a repeated order event ends its yes only when the buyer said no, not when it says nothing (every switch off)', async () => {
+    vi.stubEnv('WOOCOMMERCE_CART_ENABLED', '');
+    await owner.query("UPDATE woocommerce_stores SET consent_meta_key='wa_ok' WHERE id=$1", [storeId]);
+    await owner.query(`INSERT INTO commerce_event_rules(account_id,source,event,enabled,template_name,template_language,delay_minutes,variable_map)
+      VALUES($1,'woocommerce','order_paid',true,'cart_1','en',30,'{"1":"order_number"}')`, [accountA]);
+    try {
+      // The order itself creates the contact, so process.ts passes a missing answer on as false.
+      for (const [id, repeat, sent] of [[7201, [{ key: 'wa_ok', value: 'no' }], false], [7202, [], true]] as const) {
+        vi.mocked(engineSendTemplate).mockClear();
+        const phone = newPhone(), body = { date_paid_gmt: new Date().toISOString().slice(0, 19) };
+        expect((await order(id, newToken(), phone, { ...body, meta_data: [{ key: 'wa_ok', value: 'yes' }] }, `${id}-1`, 'order.updated')).status).toBe(200);
+        const paid = async () => (await owner.query("SELECT * FROM commerce_events WHERE account_id=$1 AND external_id=$2 AND event='order_paid'", [accountA, String(id)])).rows[0];
+        expect(await paid()).toMatchObject({ status: 'scheduled', marketing_consent: true });
+        expect((await order(id, newToken(), phone, { ...body, meta_data: repeat }, `${id}-2`, 'order.updated')).status).toBe(200);
+        expect((await paid()).marketing_consent).toBe(sent);
+        await handleCommerceEventJob(accountA, { eventId: (await paid()).id });
+        expect(await paid()).toMatchObject(sent ? { status: 'sent', reason: null } : { status: 'skipped', reason: 'no_marketing_consent' });
+        expect(engineSendTemplate).toHaveBeenCalledTimes(sent ? 1 : 0);
+      }
+    } finally {
+      await owner.query("DELETE FROM commerce_event_rules WHERE account_id=$1 AND event='order_paid'", [accountA]);
+      await owner.query('UPDATE woocommerce_stores SET consent_meta_key=NULL WHERE id=$1', [storeId]);
+    }
   });
 
   it('waits for the shopper to be quiet, then sends once', async () => {

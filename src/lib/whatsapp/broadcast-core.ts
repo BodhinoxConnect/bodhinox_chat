@@ -140,6 +140,8 @@ interface PlannedRecipient {
   retryGeneration?: number;
   /** The Meta message id already on the row; a send returning it again is a replay, not a new send. */
   previousMessageId?: string | null;
+  /** The A/B version this person gets (broadcast_recipients.variant_id, a key of BroadcastPlan.versions); none without a test. */
+  versionId?: string | null;
 }
 
 /** The outbound-intent key of one recipient variant; generation 0 keeps the original key. */
@@ -149,6 +151,17 @@ export function broadcastIntentKey(broadcastId: string, recipientRowId: string, 
 
 /** Stored on a recipient whose send outcome is unknown; staff resolve it on the campaign page. */
 export { UNCERTAIN_SEND_MESSAGE };
+
+/** What one message version sends: the campaign's own content, or one version of an A/B test. */
+export interface BroadcastContent {
+  templateName: string;
+  templateLanguage: string;
+  templateRow: MessageTemplate | null;
+  /** Values fixed for every recipient (location, offer end, coupon); dashboard campaigns only. */
+  sendExtras?: CampaignSendExtras;
+  /** A version's own header link; the campaign's own content takes it from the pass options instead. */
+  headerMediaUrl?: string | null;
+}
 
 export interface BroadcastPlan {
   broadcastId: string;
@@ -164,6 +177,8 @@ export interface BroadcastPlan {
   whatsappConfigId?: string | null;
   /** The campaign's name, for the thread's "Broadcast · <name>" label. */
   broadcastName?: string | null;
+  /** The versions of an A/B campaign by id (lib/broadcasts/ab-variants); absent without a test. */
+  versions?: Map<string, BroadcastContent>;
   /** Phones rejected up front (invalid E.164) — counted as failed. */
   rejected: number;
 }
@@ -449,21 +464,40 @@ export async function deliverBroadcast(
      */
     pace?: () => Promise<void>;
   }
-): Promise<{ throttled: boolean; sent: number; stopped?: boolean; timedOut?: boolean; halted?: CampaignHaltReason }> {
+): Promise<{ throttled: boolean; sent: number; stopped?: boolean; timedOut?: boolean; halted?: CampaignHaltReason;
+  /** The A/B version's template the halt is about; without it, the campaign's own. */
+  haltedTemplate?: { name: string; language: string } }> {
   // Meta refuses every send of a paused, disabled or rejected template: halt before the first one.
   if (options && templateUnavailable(plan.templateRow)) return { throttled: false, sent: 0, halted: 'template_unavailable' };
+  for (const version of plan.versions?.values() ?? [])
+    if (options && templateUnavailable(version.templateRow))
+      return { throttled: false, sent: 0, halted: 'template_unavailable', haltedTemplate: { name: version.templateName, language: version.templateLanguage } };
   let sent = 0;
   let index = 0;
-  const tracked = trackedButtonIndex(plan.templateRow);
-  // Location, offer end and coupon are the same for every recipient.
-  const extras = plan.sendExtras ?? {};
-  const carousel = !!plan.templateRow && templateKindOf(plan.templateRow) === 'carousel';
-  const flowButtons = (plan.templateRow?.buttons ?? []).some((b) => b.type === 'FLOW');
+  // Everything that depends on the template, worked out once per message version.
+  const prepare = (content: BroadcastContent, chosenHeader: string | null | undefined) => ({
+    ...content,
+    headerMediaUrl: chosenHeader || content.templateRow?.header_media_url,
+    tracked: trackedButtonIndex(content.templateRow),
+    // Location, offer end and coupon are the same for every recipient.
+    extras: content.sendExtras ?? {},
+    carousel: !!content.templateRow && templateKindOf(content.templateRow) === 'carousel',
+    flowButtons: (content.templateRow?.buttons ?? []).some((b) => b.type === 'FLOW'),
+  });
+  const ownContent = prepare(plan, options?.headerMediaUrl);
+  const versionContent = new Map([...(plan.versions ?? [])].map(([id, version]) => [id, prepare(version, version.headerMediaUrl)]));
+  const contentFor = (recipient: PlannedRecipient) => {
+    if (!recipient.versionId) return ownContent;
+    const version = versionContent.get(recipient.versionId);
+    // Never falls back to another version: its values were frozen for this one.
+    if (!version) throw new BroadcastError('internal', 'Campaign version missing', 500);
+    return version;
+  };
   // v1.4-e: marketing templates may take Meta's marketing route; the number's state is read once per pass.
   const marketingCache: MarketingRouteCache = {};
   let routeMarked = false;
-  const sendTemplate = (args: SendTemplateMessageArgs): Promise<MetaSendResult> => options
-    ? sendTemplateRouted(args, { accountId: options.accountId, category: plan.templateRow?.category, cache: marketingCache })
+  const sendTemplate = (args: SendTemplateMessageArgs, category: string | null | undefined): Promise<MetaSendResult> => options
+    ? sendTemplateRouted(args, { accountId: options.accountId, category, cache: marketingCache })
     : sendTemplateMessage(args);
   // Thread records that failed this pass (a count only: never ids or content in logs).
   let unrecorded = 0;
@@ -480,6 +514,7 @@ export async function deliverBroadcast(
     // Pause, cancel and the send window are read after the pacing wait, right before the send starts.
     if (options?.shouldStop && index % STOP_CHECK_EVERY === 0 && await options.shouldStop()) return done({ throttled: false, sent, stopped: true });
     index++;
+    const { templateName, templateLanguage, templateRow, headerMediaUrl, tracked, extras, carousel, flowButtons } = contentFor(recipient);
     // A BSUID is opaque and has one correct form: no trunk-prefix variants.
     const variants = isBusinessScopedUserId(recipient.phone) ? [recipient.phone] : phoneVariants(recipient.phone);
     let sentMessageId: string | null = null;
@@ -499,17 +534,16 @@ export async function deliverBroadcast(
       // Outside the try: a lost lease aborts the pass and leaves recipients pending, not failed.
       options?.assertLease();
       try {
-        const headerMediaUrl = options?.headerMediaUrl || plan.templateRow?.header_media_url;
         // Carousels freeze each card's values after the top body values;
         // cut them apart and sign every card's media like the header's.
-        const frozen = carousel ? splitFrozenParams(plan.templateRow!, recipient.params) : null;
+        const frozen = carousel ? splitFrozenParams(templateRow!, recipient.params) : null;
         // The campaign's fixed card values (new-arrivals image and link per card) join each recipient's body values.
         const merged = frozen ? mergeCampaignCards(frozen.cards, extras.cards) : undefined;
         const cards = frozen && options
-          ? (await resolveTemplateMediaParams(options.accountId, plan.templateRow, { cards: merged }))?.cards
+          ? (await resolveTemplateMediaParams(options.accountId, templateRow, { cards: merged }))?.cards
           : merged;
         if (!flowTokensReady && options) {
-          flowTokens = await templateFlowTokens({ accountId: options.accountId, buttons: plan.templateRow?.buttons,
+          flowTokens = await templateFlowTokens({ accountId: options.accountId, buttons: templateRow?.buttons,
             contactId: recipient.contactId ?? null, conversationId: null,
             intentKey: `broadcast:${plan.broadcastId}:${recipient.recipientRowId}:form-sessions` });
           flowTokensReady = true;
@@ -518,9 +552,9 @@ export async function deliverBroadcast(
           phoneNumberId: plan.phoneNumberId,
           accessToken: plan.accessToken,
           to: variant,
-          templateName: plan.templateName,
-          language: plan.templateLanguage,
-          template: plan.templateRow ?? undefined,
+          templateName,
+          language: templateLanguage,
+          template: templateRow ?? undefined,
           params: frozen?.body ?? recipient.params,
           ...((options && (headerMediaUrl || (tracked >= 0 && recipient.clickToken))) || cards || flowTokens || Object.keys(extras).length
             ? { messageParams: {
@@ -533,7 +567,7 @@ export async function deliverBroadcast(
                 ...(options && tracked >= 0 && recipient.clickToken ? { buttonParams: { [tracked]: recipient.clickToken } } : {}),
               } }
             : {}),
-        });
+        }, templateRow?.category);
         const result = options
           ? await dispatchOnce(options.accountId, broadcastIntentKey(plan.broadcastId, recipient.recipientRowId, variant, recipient.retryGeneration), send, { retryRejected: options.retryRejected })
           : await send();
@@ -571,7 +605,8 @@ export async function deliverBroadcast(
       return done({ throttled: true, sent });
     }
     // Likewise pending: the caller pauses the campaign and Resume sends to it.
-    if (halted) return done({ throttled: false, sent, halted });
+    if (halted) return done({ throttled: false, sent, halted,
+      ...(recipient.versionId ? { haltedTemplate: { name: templateName, language: templateLanguage } } : {}) });
 
     // The intent replayed the message already on the row (Meta accepted it and a
     // status webhook later failed it): nothing new was sent, so the row keeps
@@ -596,10 +631,10 @@ export async function deliverBroadcast(
             contactId: recipient.contactId,
             whatsappConfigId: plan.whatsappConfigId,
             messageId: sentMessageId,
-            templateName: plan.templateName,
-            contentText: templateContentText(plan.templateRow,
-              (carousel ? splitFrozenParams(plan.templateRow!, recipient.params).body : undefined) ?? recipient.params),
-            mediaUrl: carousel ? null : (options.headerMediaUrl || plan.templateRow?.header_media_url || null),
+            templateName,
+            contentText: templateContentText(templateRow,
+              (carousel ? splitFrozenParams(templateRow!, recipient.params).body : undefined) ?? recipient.params),
+            mediaUrl: carousel ? null : (headerMediaUrl || null),
             sendRoute,
           });
         } catch {
@@ -692,9 +727,20 @@ export async function finalizeBroadcastStatus(
     return count ?? 0;
   };
 
+  // People held back by an A/B test (v1.4-m). Read before 'pending': a release between the two reads
+  // then shows up as pending people, never as a finished campaign.
+  const held = await countWhere('held');
   // Still work outstanding (a capped resume pass) — leave it 'sending'
   // so the UI keeps offering Resume.
   if ((await countWhere('pending')) > 0) return;
+  if (held > 0) {
+    // Not finished: the wait for the better version starts, and the campaign stays 'sending'.
+    const { data, error } = await db.from('broadcasts').select('account_id').eq('id', broadcastId).maybeSingle();
+    if (error || !data) throw new Error('Broadcast workspace read failed');
+    // Loaded here: ab-winner reaches this file again through the campaign gates.
+    await (await import('@/lib/broadcasts/ab-winner')).beginAbWait(data.account_id as string, broadcastId);
+    return;
+  }
 
   const failed = await countWhere('failed');
   const { count: total, error: totalError } = await db

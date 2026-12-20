@@ -7,8 +7,8 @@ import { FEATURES, LIMITS, SWITCHED_PLAN_KEYS } from '@/lib/billing/entitlements
 import en from '../../../messages/en.json';
 
 // The plan as the workspace's plan read returns it: API access off, everything else on, no limits.
-// h.env is the WEBCHAT_ENABLED the route stripped the payload with (plan-keys.ts).
-const h = vi.hoisted(() => ({ env: { WEBCHAT_ENABLED: 'true' } as Record<string, string | undefined> }));
+// h.env holds the switches the route stripped the payload with (plan-keys.ts).
+const h = vi.hoisted(() => ({ env: { WEBCHAT_ENABLED: 'true', SHOP_WHITE_LABEL_ENABLED: 'true', LINK_PAGE_V2_ENABLED: 'true' } as Record<string, string | undefined> }));
 vi.mock('@/lib/billing/client', async (original) => {
   const { withoutSwitchedPlanKeys } = await import('@/lib/webchat/plan-keys');
   return {
@@ -47,11 +47,19 @@ describe('PlanPanel with the website chat switch (V1.2)', () => {
     const html = render();
     expect(html).not.toContain('Website chat');
     expect(html.match(/<span class="sr-only">, (?:<!-- -->)?(?:Not included|Included)<\/span>/g)).toHaveLength(FEATURES.length - SWITCHED_PLAN_KEYS.features.length);
+    expect(html).not.toContain('Bodhinox branding');
     h.env = { WEBCHAT_ENABLED: 'true' };
   });
 
   it('shows the Website chat row while the payload carries it (switch on)', () => {
     h.env = { WEBCHAT_ENABLED: 'true' };
     expect(render()).toContain('Website chat');
+    expect(render()).not.toContain('Shop without Bodhinox branding');
+    h.env = { SHOP_WHITE_LABEL_ENABLED: 'true' };
+    expect(render()).toContain('Shop without Bodhinox branding');
+    expect(render()).not.toContain('Link page: more links');
+    h.env = { LINK_PAGE_V2_ENABLED: 'true' };
+    expect(render()).toContain('Link page: more links');
+    h.env = { WEBCHAT_ENABLED: 'true', SHOP_WHITE_LABEL_ENABLED: 'true', LINK_PAGE_V2_ENABLED: 'true' };
   });
 });

@@ -384,6 +384,11 @@ describe('fixed CRM resource authorization', () => {
   it('keeps the Instagram comment actions off the generic API (igp-d)', () => {
     expect(() => getResource('instagram_comment_actions', true)).toThrow();
     expect(() => getResource('instagram_comment_actions')).toThrow();
+    // v2.4-h: account insights are read through their own report route only.
+    expect(() => getResource('instagram_insights_daily', true)).toThrow();
+    expect(() => getResource('instagram_insights_daily')).toThrow();
+    expect(() => getResource('instagram_caption_code_bindings', true)).toThrow();
+    expect(() => getResource('instagram_caption_code_bindings')).toThrow();
     // v1.3-p: which campaign added a tag is the worker's bookkeeping.
     expect(() => getResource('broadcast_failed_tags', true)).toThrow();
     expect(() => getResource('broadcast_failed_tags')).toThrow();
@@ -412,12 +417,17 @@ describe('fixed CRM resource authorization', () => {
       expect(() => validateWrite('conversations', { web_widget_id: '33333333-3333-4333-8333-333333333333' }, owner, true, operation))
         .toThrow(/server-managed|permission/);
   });
-  it('keeps call recordings and their settings off the generic API (v2.0-e)', () => {
-    for (const table of ['whatsapp_call_recordings', 'whatsapp_call_recording_settings']) {
+  it('keeps call recordings, their settings and transcripts off the generic API (v2.0-e, v2.0-e2)', () => {
+    for (const table of ['whatsapp_call_recordings', 'whatsapp_call_recording_settings', 'whatsapp_call_transcripts']) {
       expect(() => getResource(table, true), table).toThrow();
       expect(() => getResource(table), table).toThrow();
       expect(() => resourceBySlug(table.replaceAll('_', '-')), table).toThrow();
     }
+  });
+  it('keeps voice note transcripts off the generic API (v1.5-a)', () => {
+    expect(() => getResource('message_transcripts', true)).toThrow();
+    expect(() => getResource('message_transcripts')).toThrow();
+    expect(() => resourceBySlug('message-transcripts')).toThrow();
   });
   it('keeps calls and the teammates on them off the generic API (v2.0-h)', () => {
     for (const table of ['whatsapp_calls', 'whatsapp_call_bridges']) {

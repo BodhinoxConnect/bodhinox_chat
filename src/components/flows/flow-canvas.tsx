@@ -160,8 +160,8 @@ import {
   TriggerTypeOptions,
 } from './triggers/trigger-stack';
 import { triggerTitleKey, TriggerForm } from './triggers/trigger-form';
-import { applyTriggerType } from './triggers/ig-trigger-config';
-import { useShareToStoryEnabled } from './triggers/ig-post-picker';
+import { applyTriggerType, offeredTriggerTypes } from './triggers/ig-trigger-config';
+import { useSharedPostTriggerEnabled, useShareToStoryEnabled } from './triggers/ig-post-picker';
 import { useTagNames } from './forms/use-pickers';
 
 // React-Flow node `data` payload — the bits our custom renderer needs.
@@ -571,8 +571,10 @@ function FlowCanvasInner() {
   const triggers = useMemo(() => stackTriggers(state), [state]);
   // Share-to-Story is offered only while its flag is on (as the list view); a flow that already uses it keeps it.
   const shareToStoryOn = useShareToStoryEnabled();
-  const triggerTypes = useMemo(() => allTriggerTypes.filter((trigger) => trigger !== 'ig_share_to_story' || shareToStoryOn || triggers.some((x) => x.trigger_type === trigger)),
-    [allTriggerTypes, shareToStoryOn, triggers]);
+  const sharedPostOn = useSharedPostTriggerEnabled();
+  const triggerTypes = useMemo(() => offeredTriggerTypes(allTriggerTypes, { shareToStoryOn, sharedPostOn },
+    (trigger) => triggers.some((x) => x.trigger_type === trigger)),
+    [allTriggerTypes, shareToStoryOn, sharedPostOn, triggers]);
   // A comment flow starts with its private reply; that entry cannot be moved (ig-node-config.ts).
   const entryIsLocked = entryLocked(commentTriggerOf(state), state.nodes, entryNodeId);
   // ManyChat has no Start node: the When… card is the start. An older flow that begins with a

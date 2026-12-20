@@ -125,3 +125,15 @@ export function limitDetailsVisitor(widgetId: string, tokenHash: string): Promis
     [key('details-widget', widgetId, 'widget'), RATE_LIMITS.webchatDetailsWidget],
   ]);
 }
+
+/**
+ * v1.5-i: an AI reply in a website chat, checked in the AI job before any credit or model call: 20/hour
+ * per visitor chat, 60/min per widget, and the widget's own daily cap per 24-hour fixed window.
+ */
+export function limitWebchatAi(widgetId: string, conversationId: string, dailyCap: number): Promise<RateLimitResult | null> {
+  return firstShared([
+    [key('ai-visitor', widgetId, conversationId), RATE_LIMITS.webchatAiVisitor],
+    [key('ai-widget', widgetId, 'widget'), RATE_LIMITS.webchatAiWidget],
+    [key('ai-day', widgetId, 'widget'), { limit: dailyCap, windowMs: 86_400_000 }],
+  ]);
+}

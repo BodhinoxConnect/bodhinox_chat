@@ -27,8 +27,13 @@
 //   - files of messages the customer deleted (v1.1-r, WHATSAPP_MESSAGE_DELETE_ENABLED on), per workspace, that their own
 //     job did not remove (src/lib/whatsapp/message-revoke.ts);
 //   - shop product views (v1.4-b), per workspace: older than 30 days; contact nudges older than 400 days (never 'pending');
+//   - the log of what was sent to a CRM (v2.1-d), per workspace: older than 90 days, never 'unknown' (it waits for review);
+//   - web form drafts (v2.4-f), per workspace: open drafts past their expiry (a linked one that had its reminder only has
+//     its answers cleared, keeping the one-reminder history); finished ones stay until the form or contact goes;
+//   - Instagram account insights (v2.4-h), per workspace: daily rows older than 400 days;
 //   - the IP address on audit rows (v1.4-o), per workspace: cleared after 180 days, or at the next run once the
 //     person has deleted their account; the row itself stays;
+//   - status page (v1.4-n), no workspace: subscribers who never confirmed after 7 days; email send records after 90 days;
 //   - on the auth role (the only one with those grants): expired sign-in sessions (their
 //     refresh tokens cascade) and request rate-limit rows past their window.
 // Pending and running jobs are never deleted. A job's dedupe key is freed with its row;
@@ -60,6 +65,9 @@ export const DATA_RETENTION = {
   incomingHookReceiptDays: 30,
   incomingHookFieldDays: 7,
   instagramCommentActionDays: 90,
+  /** v2.4-a: comment catch-up runs; a preview or cancelled run after 1 day, a finished one after 90 (queued or running: never). */
+  instagramCatchupPreviewDays: 1,
+  instagramCatchupRunDays: 90,
   chatLinkClickDays: CLICK_RETENTION_DAYS,
   apiRequestLogDays: 30,
   apiRequestLogMaxRows: 100_000,
@@ -67,6 +75,15 @@ export const DATA_RETENTION = {
   auditIpDays: 180,
   productViewDays: 30,
   contactNudgeDays: 400,
+  statusUnconfirmedDays: 7,
+  statusDeliveryDays: 90,
+  automationHealthRunDays: 90,
+  crmSyncLogDays: 90,
+  /** v2.4-e2: link page click day counts. */
+  linkPageClickDays: 400,
+  instagramInsightsDays: 400,
+  /** v2.4-g: the Mailchimp push log (ids and codes only), also a row a dead job left working (no job lasts 90 days). */
+  emailToolPushDays: 90,
   batchSize: 5000,
   maxBatches: 20,
   // The API request log grows with the callers' traffic: its sweep must always catch up, so this is only a safety stop.
@@ -80,8 +97,11 @@ export const SCHEDULE_JOB_TYPES = [
   'payments.reconcile_sweep', 'analytics.report_schedules', 'whatsapp.health_sync', 'whatsapp.template_sync',
   'whatsapp.message_cost_sync', 'whatsapp.calls_sweep', 'whatsapp.phone_app_inactivity', DATA_RETENTION_JOB,
   'automations.failure_summary',
+  'automations.health_scan',
   'tasks.reminders_due',
   'deals.closing_reminders',
+  'commerce.winback_scan',
+  'commerce.link_page_grid',
 ];
 
 const SCHEDULE_INTERVAL_MS = 60 * 60_000;
@@ -118,9 +138,10 @@ export interface RetentionResult {
   doneJobs: number; scheduleJobs: number; failedJobs: number; webhookReceipts: number; outboxEvents: number;
   outboundIntents: number; domainEvents: number; supportFiles: number; supportDrafts: number; supportReceipts: number;
   authSessions: number; rateLimits: number; webchatOrphans: number; callRecordings: number; revokedMedia: number;
-  incomingHookReceipts: number; instagramCommentActions: number;
+  incomingHookReceipts: number; instagramCommentActions: number; instagramCommentCatchupRuns: number;
   apiRequestLogs: number; webhookFailedPayloads: number; auditIps: number; chatLinkClicks: number;
-  productViews: number; contactNudges: number;
+  productViews: number; contactNudges: number; automationHealthRuns: number; webFormDrafts: number; linkPageClicks: number;
+  instagramInsights: number; emailToolPushes: number;
 }
 
 /** A clean-up step that failed: its name and the PostgreSQL error code only (never row content). */
@@ -168,12 +189,19 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   let revokedMedia = 0;
   let incomingHookReceipts = 0;
   let instagramCommentActions = 0;
+  let instagramCommentCatchupRuns = 0;
   let apiRequestLogs = 0;
   let webhookFailedPayloads = 0;
   let auditIps = 0;
   let chatLinkClicks = 0;
   let productViews = 0;
   let contactNudges = 0;
+  let automationHealthRuns = 0;
+  let crmSyncLog = 0;
+  let webFormDrafts = 0;
+  let linkPageClicks = 0;
+  let instagramInsights = 0;
+  let emailToolPushes = 0;
   // Only the auth role reads identities. Older deletions need no look-up: every address from then is past its 180 days.
   let deletedUsers: string[] = [];
   await step('deleted_users', failed, async () => {
@@ -223,6 +251,12 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     instagramCommentActions += await step('instagram_comment_actions', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM instagram_comment_actions WHERE id IN (
       SELECT id FROM instagram_comment_actions WHERE account_id=${accountId}::uuid AND status <> 'queued'
         AND created_at < now() - make_interval(days => ${DATA_RETENTION.instagramCommentActionDays}::int) LIMIT ${batchSize})`, db)));
+    // The comments a run recorded keep their rows; ON DELETE SET NULL clears their catchup_run_id.
+    instagramCommentCatchupRuns += await step('instagram_comment_catchup_runs', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM instagram_comment_catchup_runs WHERE id IN (
+      SELECT id FROM instagram_comment_catchup_runs WHERE account_id=${accountId}::uuid AND (
+        (status IN ('preview','cancelled') AND created_at < now() - make_interval(days => ${DATA_RETENTION.instagramCatchupPreviewDays}::int))
+        OR (status IN ('done','failed') AND created_at < now() - make_interval(days => ${DATA_RETENTION.instagramCatchupRunDays}::int)))
+      LIMIT ${batchSize})`, db)));
     chatLinkClicks += await step('chat_link_clicks', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM chat_link_clicks WHERE id IN (
       SELECT id FROM chat_link_clicks WHERE account_id=${accountId}::uuid
         AND clicked_at < now() - make_interval(days => ${DATA_RETENTION.chatLinkClickDays}::int) LIMIT ${batchSize})`, db)));
@@ -239,10 +273,40 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     contactNudges += await step('contact_nudges', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM contact_nudges WHERE id IN (
       SELECT id FROM contact_nudges WHERE account_id=${accountId}::uuid AND status IN ('sent','skipped','failed','outcome_unknown')
         AND created_at < now() - make_interval(days => ${DATA_RETENTION.contactNudgeDays}::int) LIMIT ${batchSize})`, db)));
+    automationHealthRuns += await step('automation_health_runs', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM automation_health_runs WHERE id IN (
+      SELECT id FROM automation_health_runs WHERE account_id=${accountId}::uuid
+        AND created_at < now() - make_interval(days => ${DATA_RETENTION.automationHealthRunDays}::int) LIMIT ${batchSize})`, db)));
+    crmSyncLog += await step('crm_sync_log', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM crm_sync_log WHERE id IN (
+      SELECT id FROM crm_sync_log WHERE account_id=${accountId}::uuid AND status <> 'unknown'
+        AND created_at < now() - make_interval(days => ${DATA_RETENTION.crmSyncLogDays}::int) LIMIT ${batchSize})`, db)));
+    // An expired linked draft that had its reminder is kept with its answers cleared: the row is the contact's
+    // "one reminder per contact and form" history (drafts.ts openDraft restarts on it), so it is never deleted here.
+    webFormDrafts += await step('web_form_drafts', failed, () => inBatches(() => withTenant(scope, async (tx) => await tx.$executeRaw`DELETE FROM web_form_drafts WHERE id IN (
+      SELECT id FROM web_form_drafts WHERE account_id=${accountId}::uuid AND status='open' AND expires_at < now()
+        AND (contact_id IS NULL OR reminder_status IS NULL) LIMIT ${batchSize})`
+      + await tx.$executeRaw`UPDATE web_form_drafts SET answers='{}'::jsonb, step=0 WHERE id IN (
+      SELECT id FROM web_form_drafts WHERE account_id=${accountId}::uuid AND status='open' AND expires_at < now()
+        AND contact_id IS NOT NULL AND reminder_status IS NOT NULL AND (answers <> '{}'::jsonb OR step <> 0) LIMIT ${batchSize})`, db)));
+    linkPageClicks += await step('shop_link_page_clicks', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM shop_link_page_clicks
+      WHERE (account_id, day, target_key) IN (SELECT account_id, day, target_key FROM shop_link_page_clicks WHERE account_id=${accountId}::uuid
+        AND day < (now() AT TIME ZONE 'UTC')::date - ${DATA_RETENTION.linkPageClickDays}::int LIMIT ${batchSize})`, db)));
+    instagramInsights += await step('instagram_insights_daily', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM instagram_insights_daily WHERE id IN (
+      SELECT id FROM instagram_insights_daily WHERE account_id=${accountId}::uuid
+        AND day < current_date - ${DATA_RETENTION.instagramInsightsDays}::int LIMIT ${batchSize})`, db)));
+    emailToolPushes += await step('email_tool_pushes', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM email_tool_pushes WHERE id IN (
+      SELECT id FROM email_tool_pushes WHERE account_id=${accountId}::uuid
+        AND created_at < now() - make_interval(days => ${DATA_RETENTION.emailToolPushDays}::int) LIMIT ${batchSize})`, db)));
   }
   const supportReceipts = await step('support_receipts', failed, () => inBatches(() => db.$executeRaw`DELETE FROM support_link_receipts
     WHERE event_id IN (SELECT event_id FROM support_link_receipts
       WHERE received_at < now() - make_interval(days => ${DATA_RETENTION.supportReceiptDays}::int) LIMIT ${batchSize})`));
+  // v1.4-n: whatever the switch says, so turning the status page off never keeps addresses longer.
+  const statusSubscribers = await step('status_subscribers', failed, () => inBatches(() => db.$executeRaw`DELETE FROM status_subscribers WHERE id IN (
+    SELECT id FROM status_subscribers WHERE confirmed_at IS NULL
+      AND confirm_requested_at < now() - make_interval(days => ${DATA_RETENTION.statusUnconfirmedDays}::int) LIMIT ${batchSize})`));
+  const statusDeliveries = await step('status_deliveries', failed, () => inBatches(() => db.$executeRaw`DELETE FROM status_deliveries
+    WHERE (update_id, subscriber_id) IN (SELECT update_id, subscriber_id FROM status_deliveries
+      WHERE created_at < now() - make_interval(days => ${DATA_RETENTION.statusDeliveryDays}::int) LIMIT ${batchSize})`));
   // Identity tables: the auth role. A session past expires_at can never be used or refreshed again.
   const authSessions = await step('auth_sessions', failed, () => inBatches(() => getAuthPrisma().$executeRaw`DELETE FROM auth_sessions WHERE id IN (
     SELECT id FROM auth_sessions WHERE expires_at < now() LIMIT ${batchSize})`));
@@ -256,8 +320,8 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   const mfaChallenges = await step('auth_mfa_challenges', failed, () => inBatches(() => getAuthPrisma().$executeRaw`DELETE FROM auth_mfa_challenges WHERE id IN (
     SELECT id FROM auth_mfa_challenges WHERE expires_at < now() - interval '1 day' LIMIT ${batchSize})`));
   const result = { doneJobs, scheduleJobs, failedJobs, webhookReceipts, outboxEvents, outboundIntents, domainEvents,
-    supportFiles, supportDrafts, supportReceipts, authSessions, rateLimits, webchatOrphans, callRecordings, revokedMedia, incomingHookReceipts, instagramCommentActions,
-    apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks, productViews, contactNudges, knownDevices, mfaChallenges };
+    supportFiles, supportDrafts, supportReceipts, authSessions, rateLimits, webchatOrphans, callRecordings, revokedMedia, incomingHookReceipts, instagramCommentActions, instagramCommentCatchupRuns,
+    apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks, productViews, contactNudges, automationHealthRuns, crmSyncLog, webFormDrafts, linkPageClicks, instagramInsights, emailToolPushes, knownDevices, mfaChallenges, statusSubscribers, statusDeliveries };
   console.info('[data-retention] sweep', JSON.stringify(result));
   if (failed.length) throw new RetentionStepsFailedError([...new Set(failed)]);
   return result;

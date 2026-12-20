@@ -7,7 +7,7 @@
  *   (rules, flows, away messages and AI replies started by a message), instagram.webhook,
  *   instagram.private_reply, meta.page_webhook, meta.leadgen_fetch, meta.capi_event, events.dispatch
  *   (rules, flows and webhooks fired by a domain event), webhook.delivery, api.start_flow,
- *   flow.replay, ai.auto_reply_retry, ai.auto_reply_burst, ai.assess_conversation, ai.auto_label, whatsapp.status_retry,
+ *   flow.replay, ai.auto_reply_retry, ai.auto_reply_burst, ai.voice_followup, ai.assess_conversation, ai.auto_label, whatsapp.status_retry,
  *   payment, billing and Zoom provider events, order and appointment notices, refunds and shipments.
  * - 'timers': everything periodic or due at a time: TIMER_JOB_TYPES.
  * - 'bulk': long-running passes, Graph API batches and work that may come in bursts nobody waits on: BULK_JOB_TYPES.
@@ -22,8 +22,10 @@ export const BULK_JOB_TYPES = [
   'commerce.catalog_sync', 'commerce.product_import', 'commerce.platform_import',
   // Meta Graph batches: catalogue pushes, ads sync, audience sync, Instagram profiles and tokens.
   'commerce.meta_catalogue_sync', 'commerce.catalog_push', 'meta.insights_sync', 'meta.leads_sync',
-  'meta.ad_objects_sync', 'meta.audience_sync', 'instagram.profile_fetch', 'instagram.token_sweep',
-  'instagram.resubscribe',
+  'meta.ad_objects_sync', 'meta.audience_sync', 'instagram.profile_fetch', 'instagram.token_sweep', 'instagram.insights_sync',
+  'instagram.resubscribe', 'instagram.caption_code_poll',
+  // v2.4-e2: the link page's Instagram grid (one Graph media page per workspace).
+  'commerce.link_page_grid',
   // Fan-outs to many buyers: back-in-stock and price-drop runs (200 per run), one email-campaign recipient each.
   'commerce.back_in_stock', 'commerce.price_drop', 'shop.email_send',
   // The nightly per-workspace analytics_daily rollup.
@@ -36,15 +38,33 @@ export const BULK_JOB_TYPES = [
   'whatsapp.message_cost_sync',
   // v2.0-e: joins one call recording's chunks (up to 32 MiB read and written).
   'whatsapp.call_recording_finalize',
+  // v2.0-e2: one call recording written out: up to 16 MiB read and a provider call of up to 3 minutes.
+  'whatsapp.call_transcribe',
   // v1.2-d: one post to an incoming webhook link. One link accepts hundreds of posts a minute, so a burst must not hold
   // the inbound slots every workspace's customer messages wait for; this lane prefers workspaces with nothing running.
   'hooks.incoming',
+  // v1.4-d: a buyer's cash on delivery answer written to WooCommerce; it waits up to 10 s on a merchant's own server.
+  'commerce.store_cod_answer',
   // v1.3-q: blue ticks for one chat. A bulk mark-as-read queues up to 5,000, due one a second so the workspace's campaign keeps its turns.
   'whatsapp.mark_read',
   // v1.4-i: best-customer groups, nightly and after each change to a paid order (a trigger inserts the second); bursts nobody waits on.
   'commerce.rfm_refresh', 'commerce.rfm_refresh_contact',
+  // v1.4-j: the daily win-back scan and its messages, up to 500 per workspace and day.
+  'commerce.winback_scan', 'commerce.winback',
+  // v1.4-f: one DNS question about a shop's own address; a slow DNS server can take seconds to answer.
+  'shop.domain_verify',
+  // v1.5-a: one voice note written out: a download (up to 30 s) and a provider call (up to 60 s).
+  'ai.transcribe_audio',
+  // v1.5-k: the daily automation health check per workspace (read-only, up to 5 s a check).
+  'automations.health_scan',
   // The demo workspace's sample data (seed or reset).
   'platform.demo_seed',
+  // v1.4-n: one incident email per status page subscriber, about 30 s per pass.
+  'status.notify',
+  // v2.1-d: one contact to a CRM: a few calls of up to 10 s each to someone else's server, after every new contact.
+  'crm.sync',
+  // v2.4-g: one lead to Mailchimp: one call of up to 10 s to someone else's server, after a form or a flow step.
+  'email_tools.push',
 ] as const;
 
 export const TIMER_JOB_TYPES = [
@@ -59,7 +79,7 @@ export const TIMER_JOB_TYPES = [
   'inbox.notification_digest', 'inbox.notification_push', 'instagram.ai_comments',
   // Reminders, holds and follow-ups due at a time.
   'appointments.reminder', 'appointments.hold_expire', 'appointments.followup', 'commerce.reservation_expiry',
-  'commerce.abandoned_cart', 'commerce.browse_reminder', 'commerce.order_followup', 'commerce.review_request', 'commerce.shipment_track',
+  'commerce.abandoned_cart', 'commerce.browse_reminder', 'web_forms.reminder', 'commerce.order_followup', 'commerce.review_request', 'commerce.shipment_track',
   'shop.referral_reward',
   // Periodic sweeps, reconciliation, schedules, health and retention.
   'whatsapp.health_sync', 'analytics.report_schedules', 'analytics.report_sweep', 'payments.reconcile_sweep',
@@ -76,7 +96,17 @@ export const TIMER_JOB_TYPES = [
   'tasks.reminders_due',
   // v1.3-i: tasks for deals closing soon (only queued while TASKS_ON_LEADS_ENABLED is on).
   'deals.closing_reminders',
+  // v1.4-m: picks the better version of an A/B campaign once its wait is over.
+  'broadcast.ab_decide',
 ] as const;
+
+/**
+ * The key whose advisory lock a run holds, null for none. The lock pins a second connection for the whole run, which workerConnections counts for
+ * the inbound slots only. A crm.sync job (and v2.4-g's email_tools.push) waits on someone else's server, so it runs without one: the claim still takes one job per connection at a
+ * time, and should a run outlive its lease, its create goes through dispatchOnce and its token renewal holds its own lock.
+ */
+export const runLockKey = (job: { type: string; lane_key?: string | null }): string | null =>
+  (job.type === 'crm.sync' || job.type === 'email_tools.push' ? null : job.lane_key ?? null);
 
 /** 'all': any due job (one-lane worker and tests); otherwise the lane's own types. */
 export type JobLane = 'all' | 'inbound' | 'timers' | 'bulk';

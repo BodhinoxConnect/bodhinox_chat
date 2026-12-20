@@ -77,14 +77,14 @@ describe('cart rules', () => {
       accountId: 'acc', source: 'woocommerce', event: 'checkout_abandoned', externalId: TOKEN, dedupeKey: `woocommerce:store:cart:${TOKEN}`,
       phone: '+919876543210', name: 'Ravi K', marketingConsent: true,
       payload: { checkout_token: TOKEN, checkout_url: `https://shop.example.com/?bodhinox_cart=${TOKEN}`, store_url: STORE.storeUrl, item_count: 2,
-        cart_seen_at: 1_800_000_000, first_item: 'Blue shirt', currency: 'INR', total_minor: 125050 },
+        cart_seen_at: 1_800_000_000, consent_at: '2027-01-15T08:00:00.000Z', first_item: 'Blue shirt', currency: 'INR', total_minor: 125050 },
     });
     expect(minimiseCommercePayload(input.payload, input.name)).toMatchObject({ customer_name: 'Ravi K', total: expect.stringContaining('1,250.50') });
     expect(wooCartDedupeKey('s', TOKEN)).toBe(`woocommerce:s:cart:${TOKEN}`);
   });
 
   it('never lets a fast store clock push the reminder back', () => {
-    expect(wooCartEventInput(STORE, cart(), 'x', 1_799_999_000_000).payload.cart_seen_at).toBe(1_799_999_000);
+    expect(wooCartEventInput(STORE, cart(), 'x', 1_799_999_000_000).payload).toMatchObject({ cart_seen_at: 1_799_999_000, consent_at: '2027-01-15T07:43:20.000Z' });
   });
 });
 

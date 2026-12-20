@@ -11,6 +11,7 @@ vi.mock('./google-oidc', async (original) => ({
 vi.mock('./service', () => ({ enforceAuthRateLimit: vi.fn() }));
 
 import { DeviceApprovalRequiredError } from './device-trust';
+import { IpNotAllowedError } from './ip-allowlist';
 import { handleGoogleCallback, handleGoogleMfa } from './google-http';
 import { googleConfig, googleCookieNames, sealCookie } from './google-oidc';
 
@@ -56,6 +57,13 @@ it('a device that needs approval goes back to sign-in with its cookie and no ses
   expect(refused.status).toBe(403);
   expect((await refused.json()).error.code).toBe('device_approval_required');
   expect(refused.cookies.get('bnx_device')?.value).toBe(DEVICE);
+});
+
+it('an address the workspace does not allow (v1.4-s) goes back to sign-in with that reason and no session', async () => {
+  h.signIn.mockRejectedValue(new IpNotAllowedError());
+  const response = await callback();
+  expect(response.headers.get('location')).toContain('/login?error=ip_not_allowed');
+  expect(response.cookies.getAll().filter((cookie) => cookie.value)).toEqual([]);
 });
 
 it('is as before with the switch off', async () => {

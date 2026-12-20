@@ -22,6 +22,8 @@ import { UUID_RE, errorDetail } from "./commerce";
 import { endRun, interpolateOptionalVars, interpolateVars, scheduleDelay, scheduleReplyTimeout, textValues } from "./control";
 import { LIMIT_WAIT_VAR, limitWaitMark } from "../limit-wait";
 import { advanceCurrentNodeKey } from "../engine";
+import { nodeWordings, pickWording, privateReplyIntentKey } from "../wordings";
+import { withIntentVariant } from "@/lib/jobs/intent-variant";
 
 export async function sendButtonsAndSuspend(
   db: AdminClient,
@@ -223,13 +225,24 @@ export async function runPrivateReplyStep(db: AdminClient, run: FlowRunRow, node
     await endRun(db, run.id, "failed", reason);
     return { next: null, outcome: "completed" as const };
   };
-  const ws = await textValues(run, JSON.stringify([cfg.text, cfg.opt_in_label ?? ""]));
+  // v2.4-i: one of the step's wordings, kept the same on a retry of the same intent (only `text` when off).
+  const wordings = nodeWordings(cfg);
+  const flowKey = `flow:${run.id}:${node.node_key}:${run.transition_seq ?? 0}:${run.reprompt_count}`;
+  let pick: { text: string; index: number | null };
+  let intentKey: string | null = null;
+  try {
+    intentKey = wordings.length > 1 ? (eventId ? await privateReplyIntentKey(run.account_id, eventId) : flowKey) : null;
+    pick = await pickWording({ accountId: run.account_id, flowId: run.flow_id, nodeKey: node.node_key, intentKey, wordings });
+  } catch {
+    return fail("private_reply_failed");
+  }
+  const ws = await textValues(run, JSON.stringify([pick.text, cfg.opt_in_label ?? ""]));
   const label = cfg.opt_in_label?.trim() ? interpolateVars(cfg.opt_in_label, run.vars, ws).trim() : "";
   // Stage 5: a flow that also starts from a message (a keyword next to a comment
   // trigger) reaches this step without a comment. It then goes out as an
   // ordinary message through flowSend (the 24-hour window is re-checked there),
   // with the opening button as a quick reply, and waits for it the same way.
-  if (!eventId) return sendPrivateReplyAsMessage(db, run, node, interpolateVars(cfg.text, run.vars, ws), label);
+  if (!eventId) return withIntentVariant(flowKey, pick.index, () => sendPrivateReplyAsMessage(db, run, node, interpolateVars(pick.text, run.vars, ws), label, pick.index));
   let quickReplies: QuickReply[] | undefined;
   try {
     quickReplies = label ? [{ title: label, payload: encodePostback({ kind: "opt_in", runId: run.id, nodeKey: node.node_key }) }] : undefined;
@@ -239,8 +252,8 @@ export async function runPrivateReplyStep(db: AdminClient, run: FlowRunRow, node
   let outcome: string;
   const held: { until?: Date } = {};
   try {
-    outcome = await sendCommentPrivateReply({ accountId: run.account_id, eventId, runId: run.id, text: interpolateVars(cfg.text, run.vars, ws), quickReplies,
-      onLimitWait: (until) => { held.until = until; } });
+    outcome = await withIntentVariant(intentKey ?? "", pick.index, () => sendCommentPrivateReply({ accountId: run.account_id, eventId, runId: run.id, text: interpolateVars(pick.text, run.vars, ws), quickReplies,
+      onLimitWait: (until) => { held.until = until; } }));
   } catch (err) {
     await logEvent(db, run.id, "error", node.node_key, { reason: "private_reply_failed", detail: errorDetail(err) });
     await endRun(db, run.id, "failed", "private_reply_failed");
@@ -265,7 +278,7 @@ export async function runPrivateReplyStep(db: AdminClient, run: FlowRunRow, node
   // (adoptCommenterIgsid); later steps and the reply wait use where it lives now.
   if (outcome === "sent") await refreshRunThread(db, run);
   // 'unknown' may have reached the commenter: never re-sent, and the run carries on as if it had.
-  await logEvent(db, run.id, "message_sent", node.node_key, { node_type: "ig_private_reply", outcome });
+  await logEvent(db, run.id, "message_sent", node.node_key, { node_type: "ig_private_reply", outcome, ...(pick.index !== null ? { wording: pick.index } : {}) });
   if (!label) {
     if (cfg.next_node_key) return { next: cfg.next_node_key };
     await endRun(db, run.id, "completed", "end_node");
@@ -300,7 +313,8 @@ async function postBackupReply(db: AdminClient, run: FlowRunRow, node: FlowNodeR
     // The outcome of the stage that threw.
   }
   if (outcome === "posted") await logEvent(db, run.id, "message_sent", node.node_key, { node_type: "ig_backup_reply" });
-  else await logEvent(db, run.id, outcome.startsWith("capped_") ? "limit_reached" : "error", node.node_key, { reason: `backup_reply_${outcome}` });
+  // v2.4-a: a DM-only catch-up comment: the admin's choice, not a limit, so nothing is logged.
+  else if (outcome !== "capped_catchup") await logEvent(db, run.id, outcome.startsWith("capped_") ? "limit_reached" : "error", node.node_key, { reason: `backup_reply_${outcome}` });
 }
 
 /** igp-d: a person's own reply to this comment is waiting, posted or may have been posted, so the backup would be a second one. */
@@ -323,7 +337,7 @@ async function refreshRunThread(db: AdminClient, run: FlowRunRow): Promise<void>
 }
 
 /** An ig_private_reply step in a run that did not start from a comment (Stage 5): an ordinary message. */
-export async function sendPrivateReplyAsMessage(db: AdminClient, run: FlowRunRow, node: FlowNodeRow, text: string, label: string):
+export async function sendPrivateReplyAsMessage(db: AdminClient, run: FlowRunRow, node: FlowNodeRow, text: string, label: string, wording: number | null = null):
   Promise<{ next: string; outcome?: undefined } | { next: null; outcome: "advanced" | "completed" }> {
   const cfg = node.config as unknown as IgPrivateReplyNodeConfig;
   const key = `flow:${run.id}:${node.node_key}:${run.transition_seq ?? 0}:${run.reprompt_count}`;
@@ -341,7 +355,7 @@ export async function sendPrivateReplyAsMessage(db: AdminClient, run: FlowRunRow
     const sent = label
       ? await flowSend(run, key, { kind: "buttons", args: { ...base, bodyText: text, buttons: [{ id: payload, title: label }] } })
       : await flowSend(run, key, { kind: "text", args: { ...base, text } });
-    await logEvent(db, run.id, "message_sent", node.node_key, { node_type: "ig_private_reply", as_message: true, whatsapp_message_id: sent.whatsapp_message_id });
+    await logEvent(db, run.id, "message_sent", node.node_key, { node_type: "ig_private_reply", as_message: true, whatsapp_message_id: sent.whatsapp_message_id, ...(wording !== null ? { wording } : {}) });
   } catch (err) {
     await logEvent(db, run.id, "error", node.node_key, { reason: "private_reply_message_failed", detail: errorDetail(err) });
     await endRun(db, run.id, "failed", "private_reply_message_failed");

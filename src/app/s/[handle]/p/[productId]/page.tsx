@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
-import Link from 'next/link';
+import Link from '@/components/shop-public/shop-nav';
 import { permanentRedirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { BrowseBeacon } from '@/components/shop-public/browse-beacon';
@@ -11,11 +11,12 @@ import { RecordRecentlyViewed } from '@/components/shop-public/recently-viewed';
 import type { ShopT } from '@/components/shop-public/shop-link';
 import { shouldReportBrowse } from '@/lib/commerce/browse-reminder-config';
 import { loadShopProduct } from '@/lib/commerce/public-shop';
+import { shopLinker } from '@/lib/commerce/shop-base-url';
 import { notFoundOrRedirect } from '@/lib/commerce/shop-not-found';
 import { runningOffers } from '@/lib/commerce/shop-offers';
 import { moduleOf, type ShopModuleId } from '@/lib/commerce/shop-sections';
 import { categoryPath, isUuidShaped, jsonLdScript, productPath, withCampaign, type AddressQuery } from '@/lib/commerce/shop-paths';
-import { absoluteUrl, productJsonLd, productListing } from '@/lib/commerce/shop-seo';
+import { absoluteUrl, productJsonLd, productListing, shopOrigin } from '@/lib/commerce/shop-seo';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,7 +29,7 @@ export async function generateMetadata({ params }: Pick<Props, 'params'>): Promi
   if (!page) return { robots: { index: false, follow: false } };
   // Store Batch 6: the seller's search listing (else name, description, first image); canonical and og:url are the slug address.
   const listing = productListing({ handle, shopName: page.shop.name, currency: page.shop.currency, product: page.product, seo: page.seo });
-  const url = absoluteUrl(productPath(handle, page.product));
+  const url = (await shopLinker(handle))(productPath(handle, page.product));
   const image = listing.image ? absoluteUrl(listing.image) : undefined;
   return {
     title: listing.title, description: listing.description,
@@ -45,6 +46,7 @@ export default async function ShopProductPage({ params, searchParams }: Props) {
   // An old id link moves for good to the readable address (308), keeping its campaign words.
   if (isUuidShaped(productId) && page.product.slug) permanentRedirect(withCampaign(productPath(handle, page.product), await searchParams));
   const t = await getTranslations('ShopPublic') as unknown as ShopT;
+  const link = await shopLinker(handle);
   const locale = await getLocale();
   const { product, reviews } = page;
   const on = (id: ShopModuleId) => moduleOf(page.shop.modules, id).on;
@@ -54,7 +56,7 @@ export default async function ShopProductPage({ params, searchParams }: Props) {
     <div className="flex flex-col gap-10">
       {/* JSON is escaped for a script body (no "</script>" break-out): jsonLdScript. */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{
-        __html: jsonLdScript(productJsonLd({ handle, shopName: page.shop.name, currency: page.shop.currency, product, seo: page.seo })) }} />
+        __html: jsonLdScript(productJsonLd({ handle, shopName: page.shop.name, currency: page.shop.currency, product, seo: page.seo }, shopOrigin(), link)) }} />
       <PageSections handle={handle} page="product" design={page.design} above />
       <nav aria-label={t('breadcrumb')} className="text-sm opacity-70">
         <Link href={`/s/${handle}`} className="hover:underline">{t('home')}</Link>

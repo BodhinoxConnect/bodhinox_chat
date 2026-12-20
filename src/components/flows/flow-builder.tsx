@@ -82,8 +82,8 @@ import { NodeConfigForm } from './forms/node-config-form';
 import { addStepGroups } from './canvas-extras';
 import { triggerTitleKey, TriggerForm } from './triggers/trigger-form';
 import { addExtraTrigger, addTriggerBlock, MAX_TRIGGERS, removeTrigger, setTriggerConfig, stackTriggers, TriggerPickerDialog, TriggerTypeOptions } from './triggers/trigger-stack';
-import { useShareToStoryEnabled } from './triggers/ig-post-picker';
-import { applyTriggerType } from './triggers/ig-trigger-config';
+import { useSharedPostTriggerEnabled, useShareToStoryEnabled } from './triggers/ig-post-picker';
+import { applyTriggerType, offeredTriggerTypes } from './triggers/ig-trigger-config';
 import { entryLocked } from './nodes/ig-node-config';
 import { IssueLine, shownInPlace } from './validation-panel';
 import { commentTriggerOf, uniqueNodeKey, useFlowEditor, type BuilderState } from './flow-editor-state';
@@ -571,9 +571,11 @@ function TriggerPanel({
   t: ReturnType<typeof useTranslations>;
 }) {
   const shareToStoryOn = useShareToStoryEnabled();
-  // Share-to-Story is offered only while its flag is on; a flow that already has it keeps showing it.
-  const offered = (triggerTypes.includes(state.trigger_type) ? triggerTypes : [...triggerTypes, state.trigger_type])
-    .filter((trigger) => trigger !== 'ig_share_to_story' || shareToStoryOn || trigger === state.trigger_type);
+  const sharedPostOn = useSharedPostTriggerEnabled();
+  // Share-to-Story (and v2.4-b's shared post) is offered only while its flag is on; a flow that already has it keeps showing it.
+  const offered = offeredTriggerTypes(
+    triggerTypes.includes(state.trigger_type) ? triggerTypes : [...triggerTypes, state.trigger_type],
+    { shareToStoryOn, sharedPostOn }, (trigger) => trigger === state.trigger_type);
   const setConfig = (trigger_config: Record<string, unknown>) => setState((s) => ({ ...s, trigger_config }));
   return (
     <section className="border-border bg-card rounded-lg border p-4">

@@ -3,7 +3,7 @@
 /**
  * Settings for the Stage 2 triggers, mounted by the trigger panel:
  * - a comment on a post (`ig_comment`): account, which posts (any, chosen,
- *   the next one), include / exclude keywords with their modes, and 0–3
+ *   the next one, or (v2.4-d) the post with a caption code), include / exclude keywords with their modes, and 0–3
  *   public replies;
  * - a reply to a story (`ig_story_reply`): stories, keywords, reactions;
  * - a story mention (`ig_story_mention`) and the default reply
@@ -11,6 +11,8 @@
  *   can be one account's own (2+ accounts);
  * - (Stage 3) a comment on a Live broadcast (`ig_live_comment`): account and
  *   keywords; a ref link (`ig_ref`): account, ref keys and the links to share.
+ * - (v2.4-b) a post or reel shared into the DM (`ig_shared_post`): account,
+ *   how often per person and a wait before the first reply.
  * Every list is capped as the author types (ig-trigger-config.ts).
  */
 
@@ -23,9 +25,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { IG_TRIGGER_LIMITS, type IgCommentFrequency, type IgKeywordMode, type IgPostScope, type IgPublicReplyWhen, type TriggerFrequency } from "@/lib/flows/types";
 import { refLinkUrl } from "@/lib/instagram/ref-links";
 import { IgKeywordEditor } from "./ig-keyword-editor";
-import { IgPostPicker, useBackupPublicReplyEnabled, useInstagramAccounts, type PickerAccount } from "./ig-post-picker";
+import { IgPostPicker, useAdCommentsEnabled, useBackupPublicReplyEnabled, useCaptionCodeEnabled, useInstagramAccounts, useSharedPostTriggerEnabled, type PickerAccount } from "./ig-post-picker";
+import { CaptionCodeStatus } from "./caption-code-status";
+import { useOptionalFlowEditor } from "../flow-editor-state";
+import { Button } from "@/components/ui/button";
 import { IgReplyVariants } from "./ig-reply-variants";
-import { addIds, addRefKeys, readStrings, replyDelayParts, setPostScope, setPublicReplies, setReplyDelay, setTriggerAccount, toggleMedia, type ReplyDelayUnit } from "./ig-trigger-config";
+import { addIds, addRefKeys, readStrings, replyDelayParts, setAnyAd, setPostScope, setPublicReplies, setReplyDelay, setTriggerAccount, toggleMedia, type ReplyDelayUnit } from "./ig-trigger-config";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { FLOW_TRIGGER_LIMITS } from "@/lib/flows/types";
@@ -141,6 +146,28 @@ export function IgShareToStoryTriggerFields({ config, onChange, enabled }: Props
   );
 }
 
+/**
+ * v2.4-b: someone shares any post or reel into a DM. Meta's payload is not yet confirmed on a live
+ * account, so while IG_SHARE_TRIGGER_ENABLED is off the editor says it cannot start yet.
+ */
+export function IgSharedPostTriggerFields({ config, onChange }: Props) {
+  const t = useTranslations("Instagram.sharedPost");
+  const enabled = useSharedPostTriggerEnabled();
+  const accounts = useInstagramAccounts();
+  return (
+    <div className="space-y-3 md:col-span-2">
+      <p className="text-muted-foreground text-xs">{t("help")}</p>
+      {!enabled && <p className="text-xs text-amber-600 dark:text-amber-400" role="status">{t("notAvailable")}</p>}
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <AccountSelect id="trigger-ig-account" config={config} onChange={onChange} accounts={accounts} />
+        <FrequencyField id="trigger-frequency" config={config} onChange={onChange} />
+      </div>
+      <ReplyDelayField id="trigger-shared-reply-delay" config={config} onChange={onChange} />
+      <MessageAccessNote />
+    </div>
+  );
+}
+
 /** Instagram ids as chips (stories have no picker: Meta lists only live stories). */
 function IdChips({ id, ids, max, onChange, placeholder }: {
   id: string; ids: string[]; max: number; onChange: (ids: string[]) => void; placeholder: string;
@@ -219,7 +246,17 @@ export function IgStoryReplyTriggerFields({ config, onChange }: Props) {
 export function IgCommentTriggerFields({ config, onChange }: Props) {
   const t = useTranslations("Flows.triggers.igComment");
   const accounts = useInstagramAccounts();
-  const scope: IgPostScope = config.post_scope === "specific" || config.post_scope === "next" ? config.post_scope : "any";
+  const scope: IgPostScope = config.post_scope === "specific" || config.post_scope === "next" || config.post_scope === "caption_code"
+    ? config.post_scope : "any";
+  // v2.4-d: the caption-code choice shows while the switch is on, or when this trigger already uses it.
+  const captionCodeEnabled = useCaptionCodeEnabled();
+  const flowId = useOptionalFlowEditor()?.flow.id ?? null;
+  const tRef = useTranslations("Flows.triggers.igRef");
+  const captionCode = typeof config.caption_code === "string" ? config.caption_code : "";
+  const copyCode = () => {
+    if (!navigator.clipboard) { toast.error(tRef("copyFailed")); return; }
+    void navigator.clipboard.writeText(`#${captionCode}`).then(() => toast.success(tRef("copied")), () => toast.error(tRef("copyFailed")));
+  };
   const mediaIds = readStrings(config.media_ids);
   const chosenAccount = typeof config.instagram_account_id === "string" ? config.instagram_account_id : null;
   // Posts belong to one account: the chosen one, or the only one connected.
@@ -229,6 +266,9 @@ export function IgCommentTriggerFields({ config, onChange }: Props) {
   // A trigger already set to "only if refused" keeps the choice while the switch is off, so it can be set back.
   const backupEnabled = useBackupPublicReplyEnabled();
   const showWhen = backupEnabled || backup;
+  // v2.4-c: "any of my ads" shows while the switch is on, or when the trigger already has it (marked inactive).
+  const adsOn = useAdCommentsEnabled();
+  const anyAd = config.any_ad === true;
   return (
     <div className="space-y-4 md:col-span-2">
       <p className="text-muted-foreground text-xs">{t("help")}</p>
@@ -236,19 +276,50 @@ export function IgCommentTriggerFields({ config, onChange }: Props) {
         <AccountSelect id="trigger-ig-account" config={config} onChange={onChange} accounts={accounts} />
         <div>
           <label htmlFor="trigger-post-scope" className={label}>{t("postScope")}</label>
-          <Select value={scope} onValueChange={(v) => onChange(setPostScope(config, v as IgPostScope))}>
+          <Select value={scope} disabled={anyAd} onValueChange={(v) => onChange(setPostScope(config, v as IgPostScope))}>
             <SelectTrigger id="trigger-post-scope" className="bg-muted"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="any">{t("postAny")}</SelectItem>
               <SelectItem value="specific">{t("postSpecific")}</SelectItem>
               <SelectItem value="next">{t("postNext")}</SelectItem>
+              {(captionCodeEnabled || scope === "caption_code") && <SelectItem value="caption_code">{t("postCaptionCode")}</SelectItem>}
             </SelectContent>
           </Select>
           {scope === "next" && <p className={help}>{t("postNextHelp")}</p>}
+          {(adsOn === true || anyAd) && (
+            <div className="mt-2">
+              <label className="flex items-center gap-2 text-xs">
+                <Checkbox checked={anyAd} onCheckedChange={(c) => onChange(setAnyAd(config, c === true))} />
+                {t("anyAd")}
+              </label>
+              <p className={help}>{t("anyAdHelp")}</p>
+              {anyAd && adsOn === false && <p className={help}>{t("anyAdInactive")}</p>}
+            </div>
+          )}
         </div>
       </div>
 
-      {scope === "specific" && (
+      {scope === "caption_code" && (
+        <div>
+          <span className={label}>{t("captionCode")}</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <code className="bg-muted rounded px-2 py-1 font-mono text-sm">#{captionCode}</code>
+            <Button type="button" variant="outline" size="sm" onClick={copyCode}>
+              <Copy className="size-3.5" /> {t("copyCode")}
+            </Button>
+            <Button type="button" variant="ghost" size="sm" onClick={() => onChange(setPostScope(config, "caption_code"))}>
+              {t("newCode")}
+            </Button>
+          </div>
+          <p className={help}>{t("postCaptionCodeHelp", { code: `#${captionCode}` })}</p>
+          {!captionCodeEnabled && <p className="text-xs text-amber-600 dark:text-amber-400" role="status">{t("captionCodeOff")}</p>}
+          {captionCodeEnabled && captionCode && (
+            <CaptionCodeStatus flowId={flowId} code={captionCode} codeAfter={typeof config.code_after === "string" ? config.code_after : undefined} />
+          )}
+        </div>
+      )}
+
+      {scope === "specific" && !anyAd && (
         <div>
           <div className="mb-1 flex items-center justify-between">
             <span className={label}>{t("choosePosts")}</span>

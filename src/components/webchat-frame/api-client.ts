@@ -4,7 +4,17 @@
 import { fileNameHeader, parseFile } from './file-link';
 
 /** `file`: a photo or PDF with its signed link (v1.2-w5). */
-export interface ServerMessage { id: string; from: 'visitor' | 'team'; text: string; at: string; file?: { url: string; name: string; mime: string } }
+export interface ServerMessage { id: string; from: 'visitor' | 'team'; text: string; at: string; file?: { url: string; name: string; mime: string };
+  /** v1.5-i: suggested replies on an AI answer. */
+  chips?: string[];
+  /** v1.5-j: the AI wrote this reply (kept only when exactly true). */
+  ai?: true }
+
+/** At most 4 non-empty strings of at most 40 characters, else none. */
+function parseChips(raw: unknown): string[] | null {
+  return Array.isArray(raw) && raw.length >= 1 && raw.length <= 4
+    && raw.every((c) => typeof c === 'string' && c.length >= 1 && [...c].length <= 40) ? [...raw] as string[] : null;
+}
 export interface ApiResult<T> { ok: boolean; status: number; code: string | null; retryAfterMs: number | null; body: T | null }
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
@@ -45,7 +55,8 @@ export function createApi(widgetKey: string, getToken: () => string | null, fetc
   return {
     config: () => call<{ away?: boolean; uploads?: { enabled?: boolean } }>('/config'),
     session: (body: { page_url: string; referrer: string | null; website: string }) =>
-      call<{ visitor_token?: string; has_chat?: boolean }>('/session', { method: 'POST', body }),
+      // v1.5-j: page_agent is read only through parsePageAgent (agent-rules.ts).
+      call<{ visitor_token?: string; has_chat?: boolean; page_agent?: unknown }>('/session', { method: 'POST', body }),
     messages: (after: string | null) =>
       call<{ messages?: ServerMessage[] }>(`/messages${after ? `?after=${encodeURIComponent(after)}` : ''}`),
     send: (body: { text: string; client_message_id: string; website: string }) =>
@@ -79,8 +90,9 @@ export function parseServerMessages(body: unknown): ServerMessage[] {
     && typeof row.id === 'string' && (row.from === 'visitor' || row.from === 'team')
     && typeof row.text === 'string' && typeof row.at === 'string')
     .map((row) => {
-      const { file: raw, ...rest } = row;
+      const { file: raw, chips: rawChips, ai, ...rest } = row;
       const file = parseFile(raw);
-      return file ? { ...rest, file } : rest;
+      const chips = parseChips(rawChips);
+      return { ...rest, ...(file ? { file } : {}), ...(chips ? { chips } : {}), ...(ai === true ? { ai: true as const } : {}) };
     });
 }

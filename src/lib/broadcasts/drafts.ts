@@ -14,8 +14,9 @@ import { AuthError, ForbiddenError } from '@/lib/auth/errors';
 import { hasMinRole } from '@/lib/auth/roles';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { CAMPAIGN_SEND_EXTRAS_KEY } from '@/lib/whatsapp/template-send-params';
-import { audienceBaseSchema, failedTagSchema, sendWindowSchema, variableMapping, CAMPAIGN_LIMITS } from './create-campaign';
+import { abTestSchema, audienceBaseSchema, failedTagSchema, sendWindowSchema, variableMapping, CAMPAIGN_LIMITS } from './create-campaign';
 import { campaignFailureTagEnabled } from './failure-tag-flag';
+import { campaignAbTestEnabled } from './ab-test-flag';
 
 const draftAudience = audienceBaseSchema.extend({
   /** The CSV file's name, shown again when the draft reopens. */
@@ -38,6 +39,13 @@ export const draftSchema = z.object({
   sendWindow: sendWindowSchema.nullish(),
   /** The tag for contacts whose message fails; checked when the campaign is created. */
   failedTag: failedTagSchema.nullish(),
+  /** Version B of an A/B test, as far as it is filled in; checked when the campaign is created. */
+  abTest: abTestSchema.extend({
+    templateId: z.string().uuid().nullable(),
+    variables: z.record(z.string().max(16), variableMapping).refine((v) => Object.keys(v).length <= CAMPAIGN_LIMITS.variables, 'Too many variables'),
+    headerMediaUrl: z.string().trim().max(2048).optional(),
+    sendExtras: z.record(z.string().max(64), z.unknown()).optional(),
+  }).nullish(),
   audience: draftAudience,
 }).strict();
 export type CampaignDraft = z.infer<typeof draftSchema>;
@@ -55,6 +63,7 @@ function stateOf(draft: CampaignDraft) {
     whatsappConfigId: draft.whatsappConfigId ?? null,
     sendWindow: draft.sendWindow ?? null,
     ...(draft.failedTag && campaignFailureTagEnabled() ? { failedTag: draft.failedTag } : {}),
+    ...(draft.abTest && campaignAbTestEnabled() ? { abTest: draft.abTest } : {}),
     audience,
   };
 }
@@ -145,12 +154,17 @@ export async function loadCampaignDraft(scope: TenantContext, draftId: string): 
       whatsappConfigId: (state.whatsappConfigId as string | null | undefined) ?? null,
       sendWindow: (state.sendWindow as { start: number; end: number } | null | undefined) ?? null,
       ...(state.failedTag && campaignFailureTagEnabled() ? { failedTag: state.failedTag as { tagId: string; onlyNotOnWhatsapp?: boolean } } : {}),
+      ...(state.abTest && campaignAbTestEnabled() ? { abTest: state.abTest as CampaignDraft['abTest'] } : {}),
       audience,
     };
     // Rows saved before this module (or edited since) are read leniently: unknown fields are dropped, not fatal.
     const parsed = draftSchema.safeParse(draft);
     if (parsed.success) return parsed.data;
-    const loose = { ...draft, variables: {}, sendExtras: {}, audience: { type: 'all' } };
+    const loose = {
+      ...draft, variables: {}, sendExtras: {}, audience: { type: 'all' },
+      // The test stays on with version B to pick again; dropping it would send version A to everyone.
+      ...(draft.abTest ? { abTest: { templateId: null, variables: {} } } : {}),
+    };
     const fallback = draftSchema.safeParse(loose);
     return fallback.success ? fallback.data : null;
   });

@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { engineSendInteractiveButtons, engineSendText } from './meta-send'
+import { engineSendInteractiveButtons, engineSendInteractiveList, engineSendMedia, engineSendText } from './meta-send'
 import { engineSendInteractive } from '@/lib/automations/meta-send'
 import { assertBotRepliesEnabled } from '@/lib/whatsapp/bot-pause'
 import { assertOutboundAllowed } from '@/lib/billing/suspension'
+import { providerMediaUrl } from '@/lib/storage/server'
 import { sendInteractiveButtons, sendMediaMessage, sendTextMessage } from '@/lib/whatsapp/meta-api'
 
 const h = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[], active: true,
@@ -106,5 +107,54 @@ describe('engine interactive delivery', () => {
       await engineSendText({ ...base, text: 'Hi' })
       expect(sendTextMessage).toHaveBeenCalledWith(expect.objectContaining({ phoneNumberId: 'pn-default' }))
     })
+  })
+})
+
+describe('an AI reply with buttons or a list (v1.5-d)', () => {
+  const base = { accountId: 'account', userId: 'user', conversationId: 'conversation', contactId: 'contact', bodyText: 'Pick' }
+  beforeEach(() => { h.rows = []; h.active = true; h.numbers = null; h.insertError = null; vi.clearAllMocks() })
+  it('marks the message, checks right before the send and reports it before saving', async () => {
+    const order: string[] = []
+    const hooks = { aiGenerated: true, beforeSend: async () => { order.push('check') }, onSent: () => { order.push(`sent:${h.rows.length}`) } }
+    await engineSendInteractiveButtons({ ...base, ...hooks, buttons: [{ id: 'ai:b1', title: 'Yes' }] })
+    await engineSendInteractiveList({ ...base, ...hooks, buttonLabel: 'Go', sections: [{ rows: [{ id: 'ai:r1', title: 'A' }] }] })
+    expect(order).toEqual(['check', 'sent:0', 'check', 'sent:1'])
+    expect(h.rows.map((r) => r.ai_generated)).toEqual([true, true])
+    expect(vi.mocked(sendInteractiveButtons).mock.calls[0][0].buttons[0].id).toBe('ai:b1')
+  })
+  it('sends nothing when the check refuses, and a flow message stores no AI mark', async () => {
+    const onSent = vi.fn()
+    const buttons = [{ id: 'a', title: 'A' }]
+    await expect(engineSendInteractiveButtons({ ...base, buttons, onSent, beforeSend: async () => { throw new Error('Human takeover') } })).rejects.toThrow('Human takeover')
+    expect(sendInteractiveButtons).not.toHaveBeenCalled()
+    expect(onSent).not.toHaveBeenCalled()
+    await engineSendInteractiveButtons({ ...base, buttons })
+    expect(h.rows[0]).not.toHaveProperty('ai_generated')
+  })
+})
+
+describe('an AI reply with a picture or document (v1.5-e)', () => {
+  const base = { accountId: 'account', userId: 'user', conversationId: 'conversation', contactId: 'contact', kind: 'document' as const, link: '/api/media/object?k', caption: 'Here', filename: 'a.pdf' }
+  beforeEach(() => { h.rows = []; h.active = true; h.numbers = null; h.insertError = null; vi.clearAllMocks() })
+  it('signs the link first, checks right before the send, and stores the file with the AI mark', async () => {
+    const order: string[] = []
+    vi.mocked(providerMediaUrl).mockImplementationOnce(async (_a, url) => { order.push('link'); return `signed:${url}` })
+    vi.mocked(sendMediaMessage).mockImplementationOnce(async () => { order.push('send'); return { messageId: 'media' } })
+    await engineSendMedia({ ...base, aiGenerated: true, beforeSend: async () => { order.push('check') }, onSent: () => { order.push(`sent:${h.rows.length}`) } })
+    expect(order).toEqual(['link', 'check', 'send', 'sent:0'])
+    expect(vi.mocked(sendMediaMessage).mock.calls[0][0]).toMatchObject({ link: 'signed:/api/media/object?k', caption: 'Here', filename: 'a.pdf' })
+    expect(h.rows).toEqual([expect.objectContaining({ content_type: 'document', content_text: 'Here', ai_generated: true, media_url: '/api/media/object?k' })])
+  })
+  it('sends nothing without a link or when the check refuses', async () => {
+    const beforeSend = vi.fn(async () => { throw new Error('Human takeover') })
+    vi.mocked(providerMediaUrl).mockRejectedValueOnce(new Error('Media not found in this workspace'))
+    await expect(engineSendMedia({ ...base, beforeSend })).rejects.toThrow('Media not found')
+    expect(beforeSend).not.toHaveBeenCalled()
+    await expect(engineSendMedia({ ...base, beforeSend })).rejects.toThrow('Human takeover')
+    expect(sendMediaMessage).not.toHaveBeenCalled()
+  })
+  it('a flow or sequence message is stored as before', async () => {
+    await engineSendMedia(base)
+    expect(h.rows).toEqual([{ conversation_id: 'conversation', sender_type: 'bot', content_type: 'document', content_text: 'Here', message_id: 'media', status: 'sent' }])
   })
 })

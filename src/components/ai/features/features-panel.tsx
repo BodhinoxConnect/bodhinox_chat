@@ -3,7 +3,8 @@
 // AI page, Assistant features tab (admins with 'ai.settings'): the feature
 // switches (suggested replies, summaries, lead scoring, auto-labelling,
 // translation with the team language, Polish with its brand tone and saved
-// prompts while the deployment offers it, route to staff, business insights),
+// prompts while the deployment offers it, voice note transcripts likewise, route to
+// staff, business insights),
 // the monthly token budget card (used of limit, state, reset date, limit
 // presets, "pause the AI when the budget is used up") and where this month's
 // tokens went. Saves through PUT /api/ai/settings; reads GET /api/ai/budget.
@@ -15,7 +16,7 @@ import Link from 'next/link';
 import { useFormatter, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import {
-  BarChart3, FileText, Globe, Loader2, MessageSquare, Pencil, ShieldCheck, Star, Tag, Wand2,
+  BarChart3, FileText, Globe, Loader2, MessageSquare, Mic, Pencil, ShieldCheck, Star, Tag, Wand2,
 } from 'lucide-react';
 import { authFetch } from '@/lib/auth/client';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
@@ -46,6 +47,8 @@ interface SettingsView {
   holding_message_default: string;
   /** AI_REWRITE_ENABLED is on for this deployment. */
   rewrite_available?: boolean;
+  /** VOICE_TRANSCRIPTS_ENABLED is on and a speech-to-text provider is set up. */
+  transcripts_available?: boolean;
 }
 
 interface BudgetView {
@@ -55,12 +58,12 @@ interface BudgetView {
 }
 
 const ICONS: Record<FeatureKey, typeof Tag> = {
-  suggest: MessageSquare, summary: FileText, assess: Star, label: Tag, translate: Globe, rewrite: Wand2, route: ShieldCheck, insights: BarChart3,
+  suggest: MessageSquare, summary: FileText, assess: Star, label: Tag, translate: Globe, rewrite: Wand2, transcribe: Mic, route: ShieldCheck, insights: BarChart3,
 };
 /** Usage modes that belong to a feature switch (for the "off" note in Where tokens went). */
 const MODE_SETTING: Record<string, SettingKey> = {
   suggest: 'suggestions_enabled', summary: 'summaries_enabled', assess: 'assessment_enabled', insights: 'insights_enabled',
-  label: 'labelling_enabled', translate: 'translation_enabled', rewrite: 'rewrite_enabled',
+  label: 'labelling_enabled', translate: 'translation_enabled', rewrite: 'rewrite_enabled', transcribe: 'transcripts_enabled',
 };
 const NO_GOALS: AiGoal[] = [];
 
@@ -130,7 +133,7 @@ export function FeaturesPanel({ onOpenSetup }: { onOpenSetup?: () => void } = {}
   if (!view) return <PageLoading rows={5} />;
 
   const s = view.settings;
-  const features = visibleFeatures(view.rewrite_available === true);
+  const features = visibleFeatures(view.rewrite_available === true, view.transcripts_available === true);
   const onCount = features.filter((f) => s[f.setting]).length;
   const pct = budget ? usedPct(budget.used, budget.limit) : 0;
   const stateTone = { ok: 'secondary', warn: 'outline', over: 'destructive', none: 'outline' } as const;

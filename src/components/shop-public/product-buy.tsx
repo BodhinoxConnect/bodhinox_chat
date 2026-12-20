@@ -18,6 +18,7 @@
  */
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
+import { useShopPath } from '@/components/shop-public/shop-nav';
 import { useLocale, useTranslations } from 'next-intl';
 import { Bell, Heart, Loader2, MessageCircle, Share2 } from 'lucide-react';
 import type { PublicProduct } from '@/lib/commerce/public-shop';
@@ -67,6 +68,7 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
   const t = useTranslations('ShopPublic');
   const locale = useLocale();
   const router = useRouter();
+  const shopPath = useShopPath();
   const optionNames = useMemo(() => optionNamesOf(product.variants), [product.variants]);
   const first = product.variants.find((v) => v.inStock) ?? product.variants[0];
   const [picked, setPicked] = useState<Record<string, string>>(first?.options ?? {});
@@ -158,7 +160,7 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
   };
   const goBuy = () => {
     if (preview || !variant || !canAdd) return;
-    router.push(`/s/${handle}/cart?buy=${variant.id}&qty=${qty}`);
+    router.push(shopPath(`/s/${handle}/cart?buy=${variant.id}&qty=${qty}`));
   };
   const allPhotos = showsAllPhotos(photos.show) && images.length > 1;
   const arrangement = productArrangement(layout.product, main?.side, allPhotos, photos);

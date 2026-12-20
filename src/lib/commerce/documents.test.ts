@@ -106,6 +106,10 @@ describe('renderCommerceDocumentHtml', () => {
     expect(html).not.toMatch(/<[^>]+\s(src|href)=/);
   });
 
+  it('never names Bodhinox, in any kind of document (v1.4-g)', () => {
+    for (const kind of ['receipt', 'tax_invoice', 'credit_note'] as const) expect(renderCommerceDocumentHtml({ ...doc, kind }, labels)).not.toMatch(/bodhinox/i);
+  });
+
   it('titles a receipt with a GSTIN as a tax invoice and prints the split', () => {
     const html = renderCommerceDocumentHtml(doc, labels);
     expect(html).toContain('<h1>taxInvoice</h1>');

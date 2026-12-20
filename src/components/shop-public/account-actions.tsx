@@ -2,7 +2,7 @@
 
 /** Small buttons of the buyer's account pages (store plan Phase 5): sign out, and "Order again". */
 import { useState } from 'react';
-import Link from 'next/link';
+import Link from '@/components/shop-public/shop-nav';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Loader2 } from 'lucide-react';

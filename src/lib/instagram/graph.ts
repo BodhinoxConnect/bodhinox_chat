@@ -23,7 +23,7 @@ import { assertStagingRecipient } from '@/lib/runtime/staging-guard';
 import { MetaApiError, readMetaError } from '@/lib/whatsapp/meta-api';
 import type { InstagramConnectionKind } from '@/types';
 import {
-  BASIC_SCOPE, COMMENTS_SCOPE, MESSAGES_SCOPE, PAGE_LOGIN_SCOPES, REQUIRED_SCOPES, type InstagramConfig, type PageLoginConfig,
+  BASIC_SCOPE, COMMENTS_SCOPE, INSIGHTS_SCOPE, MESSAGES_SCOPE, PAGE_INSIGHTS_SCOPES, PAGE_LOGIN_SCOPES, REQUIRED_SCOPES, type InstagramConfig, type PageLoginConfig,
   type UnifiedLoginConfig,
 } from './config';
 import {
@@ -178,11 +178,12 @@ const seconds = (value: unknown): number | null =>
 
 // ---------------------------------------------------------------- login and tokens
 
-/** The Instagram Login authorize URL (DM scopes, plus comments when asked). */
+/** The Instagram Login authorize URL (DM scopes, plus comments when asked, plus insights while v2.4-h is on). */
 export function buildAuthorizeUrl(config: Pick<InstagramConfig, 'appId' | 'redirectUri'>,
-  input: { state: string; comments?: boolean }): string {
+  input: { state: string; comments?: boolean; insights?: boolean }): string {
   if (!/^[A-Za-z0-9_-]{16,128}$/.test(input.state)) throw new InstagramGraphInputError('Invalid OAuth state');
-  const scopes = new Set<string>([...REQUIRED_SCOPES.dm, ...(input.comments ? REQUIRED_SCOPES.comments : [])]);
+  const scopes = new Set<string>([...REQUIRED_SCOPES.dm, ...(input.comments ? REQUIRED_SCOPES.comments : []),
+    ...(input.insights ? [INSIGHTS_SCOPE] : [])]);
   return withQuery(AUTHORIZE_URL, {
     client_id: config.appId,
     redirect_uri: config.redirectUri,
@@ -400,6 +401,38 @@ function mediaRows(data: unknown): InstagramMedia[] {
       timestamp: typeof row.timestamp === 'string' && !Number.isNaN(Date.parse(row.timestamp))
         ? new Date(row.timestamp).toISOString() : null,
       isReel: row.media_product_type === 'REELS',
+    });
+  }
+  return media;
+}
+
+/** v2.4-d: a recent post's caption, for matching a caption code. The caption lives in memory only: never stored or logged. */
+export interface CaptionMedia { id: string; caption: string | null; timestamp: string | null; permalink: string | null }
+
+const CAPTION_PAGE_SIZE = 25;
+/** Instagram's caption maximum, so a code at the end of a long caption is still seen. */
+const CAPTION_MAX = 2200;
+
+/**
+ * v2.4-d: the account's newest 25 posts with their full caption, publish time and permalink (GET /{ig-user-id}/media,
+ * the read the post picker already makes). Rows with a bad id are dropped; captions are kept in memory only.
+ */
+export async function listRecentCaptions(igUserId: string, token: string): Promise<CaptionMedia[]> {
+  const result = await call<{ data?: unknown }>('GET', graph(`${assertId(igUserId)}/media`, {
+    fields: 'id,caption,timestamp,permalink', limit: CAPTION_PAGE_SIZE,
+  }), token);
+  const rows = Array.isArray(result.data) ? result.data.slice(0, CAPTION_PAGE_SIZE) : [];
+  const media: CaptionMedia[] = [];
+  for (const raw of rows) {
+    const row = (raw ?? {}) as Record<string, unknown>;
+    const id = igId(row.id);
+    if (!id) continue;
+    media.push({
+      id,
+      caption: str(row.caption, CAPTION_MAX),
+      timestamp: typeof row.timestamp === 'string' && !Number.isNaN(Date.parse(row.timestamp))
+        ? new Date(row.timestamp).toISOString() : null,
+      permalink: httpsUrl(row.permalink, /^(www\.)?instagram\.com$/),
     });
   }
   return media;
@@ -693,6 +726,15 @@ export async function setMediaCommentsEnabled(mediaId: string, token: string, en
   assertModerated(await call('POST', graph(assertId(mediaId), { comment_enabled: String(enabled) }), token));
 }
 
+/**
+ * Who published a post (GET /{ig-media-id}?fields=owner,username), for v2.4-a's check that a post an admin named belongs
+ * to the chosen account. Meta returns `owner` only to the account that published the media, else just `username`.
+ */
+export async function getMediaOwner(mediaId: string, token: string): Promise<{ ownerId: string | null; username: string | null }> {
+  const row = await call<Record<string, unknown>>('GET', graph(assertId(mediaId), { fields: 'id,owner,username' }), token);
+  return { ownerId: igId((row.owner as { id?: unknown } | null | undefined)?.id), username: str(row.username, 64) };
+}
+
 /** Whether a post takes comments, or null when Meta does not say (it leaves the field out for album children). */
 export async function getMediaCommentsEnabled(mediaId: string, token: string): Promise<boolean | null> {
   const row = await call<Record<string, unknown>>('GET', graph(assertId(mediaId), { fields: 'id,is_comment_enabled' }), token);
@@ -759,13 +801,14 @@ export async function setPersistentMenu(igUserId: string, token: string, items: 
 // are stored only encrypted by the caller, and never reach a browser API or a log.
 
 /** The Facebook Login dialog (Page permissions; the Instagram account is chosen from the Pages afterwards). */
-export function buildFacebookLoginUrl(config: Pick<PageLoginConfig, 'appId' | 'redirectUri'>, input: { state: string }): string {
+export function buildFacebookLoginUrl(config: Pick<PageLoginConfig, 'appId' | 'redirectUri'>,
+  input: { state: string; insights?: boolean }): string {
   if (!/^[A-Za-z0-9_-]{16,128}$/.test(input.state)) throw new InstagramGraphInputError('Invalid OAuth state');
   return withQuery(`https://www.facebook.com/${INSTAGRAM_GRAPH_VERSION}/dialog/oauth`, {
     client_id: config.appId,
     redirect_uri: config.redirectUri,
     response_type: 'code',
-    scope: PAGE_LOGIN_SCOPES.join(','),
+    scope: [...PAGE_LOGIN_SCOPES, ...(input.insights ? PAGE_INSIGHTS_SCOPES : [])].join(','),
     state: input.state,
   });
 }
@@ -957,3 +1000,45 @@ export function scopesFromUnifiedPermissions(granted: readonly string[]): string
 // Error classification shared with Phase 10 (same MetaApiError shape).
 import { isMetaDmRefusal, isMetaThrottle, isMetaTokenInvalid, metaErrorCode } from '@/lib/meta-ads/graph';
 export { isMetaDmRefusal, isMetaThrottle, isMetaTokenInvalid, metaErrorCode };
+
+// ---------------------------------------------------------------- account insights (v2.4-h)
+// GET /{ig-user-id}/insights (Meta's Instagram User Insights reference, checked 2026-12-18). Read-only; callers run it
+// inside onConnection and keep it behind IG_INSIGHTS_ENABLED. The response's data array is returned unparsed: the
+// parsers in account-insights.ts read it defensively (missing data is an empty set, not 0).
+const INSIGHT_METRICS = new Set(['reach', 'follower_count', 'follower_demographics']);
+
+export interface InsightsQuery {
+  metrics: string[];
+  period: 'day' | 'lifetime';
+  metricType?: 'time_series' | 'total_value';
+  breakdown?: 'age' | 'gender' | 'city';
+  timeframe?: 'this_month';
+  /** Unix seconds. */
+  since?: number;
+  until?: number;
+}
+
+const unixSeconds = (value: number | undefined): number | undefined => {
+  if (value !== undefined && (!Number.isSafeInteger(value) || value < 0)) throw new InstagramGraphInputError('Invalid insights range');
+  return value;
+};
+
+/** Account insights: the `data` array of /{id}/insights, or null when Meta sends none. */
+export async function getAccountInsights(igUserId: string, token: string, q: InsightsQuery): Promise<unknown> {
+  if (q.metrics.length === 0 || q.metrics.some((metric) => !INSIGHT_METRICS.has(metric))) {
+    throw new InstagramGraphInputError('Unsupported insights metric');
+  }
+  const since = unixSeconds(q.since);
+  const until = unixSeconds(q.until);
+  const result = await call<{ data?: unknown }>('GET', graph(`${assertId(igUserId)}/insights`, {
+    metric: q.metrics.join(','), period: q.period, metric_type: q.metricType, breakdown: q.breakdown, timeframe: q.timeframe,
+    since, until,
+  }), token);
+  return result && typeof result === 'object' ? result.data ?? null : null;
+}
+
+/** The account's total followers (node field followers_count), or null when absent or not a count. */
+export async function getFollowersCount(igUserId: string, token: string): Promise<number | null> {
+  const row = await call<Record<string, unknown>>('GET', graph(assertId(igUserId), { fields: 'followers_count' }), token);
+  return row && typeof row === 'object' ? count(row.followers_count) : null;
+}

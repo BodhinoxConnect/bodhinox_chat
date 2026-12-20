@@ -16,7 +16,7 @@
  * previews lay out exactly like the live shop at those widths.
  */
 import type { CSSProperties, MouseEvent, ReactNode } from 'react';
-import Link from 'next/link';
+import Link from '@/components/shop-public/shop-nav';
 import { getTranslations } from 'next-intl/server';
 import { ChevronDown, Menu, Search, User } from 'lucide-react';
 import type { PublicShop } from '@/lib/commerce/public-shop';

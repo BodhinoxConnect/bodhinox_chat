@@ -14,7 +14,7 @@
  * for the browser cart.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import Link from 'next/link';
+import Link, { useShopPath } from '@/components/shop-public/shop-nav';
 import { useTranslations } from 'next-intl';
 import { shopApi, type StorefrontProduct, type StorefrontView } from '@/components/storefront/api';
 import { CheckoutDone } from '@/components/storefront/checkout-done';
@@ -35,9 +35,10 @@ const THEMED = {
 
 /** Where Razorpay returns a buyer of the public shop (/s/<handle>/checkout/<token>/done): the order's status, in the shop's theme. */
 export function ShopCheckoutDone({ handle, token }: { handle: string; token: string }) {
+  const shopPath = useShopPath();
   return (
     <div style={THEMED} className="mx-auto flex w-full max-w-2xl flex-col gap-6 text-[var(--shop-text)]">
-      <CheckoutDone token={token} backHref={`/s/${handle}/checkout/${encodeURIComponent(token)}`} />
+      <CheckoutDone token={token} backHref={shopPath(`/s/${handle}/checkout/${encodeURIComponent(token)}`)} />
     </div>
   );
 }

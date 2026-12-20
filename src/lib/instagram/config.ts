@@ -92,6 +92,14 @@ export type InstagramStatus =
     backupPublicReplyEnabled?: true;
     /** igp-e: comments can be hidden automatically, per account. */
     commentAutoHideEnabled?: true;
+    /** v2.4-h: Instagram › Insights › Account. */
+    accountInsightsEnabled?: true;
+    /** v2.4-c: a comment trigger can listen to comments on any of the account's ads; absent while the switch is off. */
+    adCommentsEnabled?: true;
+    /** v2.4-d: a comment trigger can wait for a post with a caption code; absent while the switch is off. */
+    captionCodeEnabled?: true;
+    /** v2.4-b: the "shares a post or reel in a DM" flow trigger may start; absent while the switch is off. */
+    sharedPostTriggerEnabled?: true;
   }
   | { enabled: false; reason: InstagramDisabledReason };
 
@@ -187,6 +195,15 @@ export function instagramBackupPublicReplyEnabled(env: Env = process.env): boole
 }
 
 /**
+ * v2.4-d: a comment trigger can wait for the first new post whose caption has its code (#bx....). Off by default (web
+ * and worker): codes never bind or match, the poll job does nothing and the editor hides the choice, until
+ * IG_CAPTION_CODE_ENABLED=true (and INSTAGRAM_ENABLED). Existing bindings are kept and work again when it is turned on.
+ */
+export function igCaptionCodeEnabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.IG_CAPTION_CODE_ENABLED?.trim() === 'true';
+}
+
+/**
  * igp-e: hiding comments automatically, per account (a link, a blocked word, AI spam; every rule off by default). Off by
  * default: no comment is checked, a queued automatic hide ends as failed without a Meta call, the settings route refuses
  * the rules and the card hides them, until INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED=true (with INSTAGRAM_ENABLED and
@@ -194,6 +211,40 @@ export function instagramBackupPublicReplyEnabled(env: Env = process.env): boole
  */
 export function instagramCommentAutoHideEnabled(env: Env = process.env): boolean {
   return instagramCommentModerationEnabled(env) && env.INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED?.trim() === 'true';
+}
+
+/**
+ * v2.4-a: "Run on recent comments", an active ig_comment automation run again on the last 7 days of a post's comments
+ * (comment-catchup.ts). Off by default: the routes answer 503, the menu item is hidden and a queued run ends cancelled
+ * without recording anything, until IG_COMMENT_CATCHUP_ENABLED=true (with INSTAGRAM_ENABLED). Set it on web and worker.
+ */
+export function igCommentCatchupEnabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.IG_COMMENT_CATCHUP_ENABLED?.trim() === 'true';
+}
+
+/**
+ * v2.4-c: an ig_comment trigger may listen to "any of my ads", matched by the ad id Meta puts in the comment webhook
+ * (no Meta Ads API use, so META_ADS_ENABLED is not needed). Needs IG_AD_COMMENTS_ENABLED=true exactly, with
+ * INSTAGRAM_ENABLED; set it on web and worker. While it is off an "any ad" trigger starts nothing (it never falls back
+ * to "any post"), and the ad id is still stored on every comment event.
+ */
+export function igAdCommentsEnabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.IG_AD_COMMENTS_ENABLED?.trim() === 'true';
+}
+
+/** v2.4-h: the insights permission the Instagram Login asks for while IG_INSIGHTS_ENABLED is on. */
+export const INSIGHTS_SCOPE = 'instagram_business_manage_insights';
+/** v2.4-h: the insights permissions the Facebook Page login asks for while IG_INSIGHTS_ENABLED is on. */
+export const PAGE_INSIGHTS_SCOPES = ['instagram_manage_insights', 'pages_read_engagement'] as const;
+
+/**
+ * v2.4-h: account and audience insights (followers, reach, audience; read-only, a daily job). Off by default: the
+ * Account tab is hidden, the route answers 503, no job is queued, a queued job ends without a Meta call and the login
+ * URLs ask for exactly the permissions they did before, until IG_INSIGHTS_ENABLED=true (with INSTAGRAM_ENABLED).
+ * Set it on web and worker.
+ */
+export function instagramInsightsEnabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.IG_INSIGHTS_ENABLED?.trim() === 'true';
 }
 
 const CONFIG_ID = /^\d{1,32}$/;
@@ -316,6 +367,10 @@ export function instagramStatus(env: Env = process.env): InstagramStatus {
     ...(instagramOwnerLimitsEnabled(env) ? { ownerLimitsEnabled: true as const } : {}),
     ...(instagramBackupPublicReplyEnabled(env) ? { backupPublicReplyEnabled: true as const } : {}),
     ...(instagramCommentAutoHideEnabled(env) ? { commentAutoHideEnabled: true as const } : {}),
+    ...(instagramInsightsEnabled(env) ? { accountInsightsEnabled: true as const } : {}),
+    ...(igAdCommentsEnabled(env) ? { adCommentsEnabled: true as const } : {}),
+    ...(igCaptionCodeEnabled(env) ? { captionCodeEnabled: true as const } : {}),
+    ...(instagramSharedPostTriggerEnabled(env) ? { sharedPostTriggerEnabled: true as const } : {}),
   };
 }
 
@@ -323,4 +378,14 @@ export function instagramStatus(env: Env = process.env): InstagramStatus {
 export function missingScopes(granted: readonly string[], feature: InstagramFeature): string[] {
   const have = new Set(granted);
   return REQUIRED_SCOPES[feature].filter((scope) => !have.has(scope));
+}
+
+/**
+ * v2.4-b: flows with the ig_shared_post trigger ("someone shares a post or reel with you in a DM") may
+ * start. Off unless Instagram is on and IG_SHARE_TRIGGER_ENABLED is exactly 'true'. Set on web (the
+ * editor reads it through /api/instagram/status) and worker (inbound jobs start the runs). Meta's
+ * ig_post / ig_reel payloads are not yet confirmed on a live account, so it stays off until captured.
+ */
+export function instagramSharedPostTriggerEnabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.IG_SHARE_TRIGGER_ENABLED?.trim() === 'true';
 }

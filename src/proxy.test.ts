@@ -134,6 +134,31 @@ describe('public shop pages', () => {
     expect(response.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
   });
 });
+describe('open-chat links keep their number through sign-in (v2.1-k)', () => {
+  const nextOf = (response: Response) => new URL(response.headers.get('location')!).searchParams.get('next');
+  it('keeps only the digits of ?phone= for /inbox/open', async () => {
+    const response = await proxy(new NextRequest('https://crm.test/inbox/open?phone=%2B91%2098765-43210&x=1'));
+    expect(response.status).toBe(307);
+    expect(new URL(response.headers.get('location')!).pathname).toBe('/login');
+    expect(nextOf(response)).toBe('/inbox/open?phone=919876543210');
+  });
+  it('caps the digits and drops an empty number', async () => {
+    expect(nextOf(await proxy(new NextRequest(`https://crm.test/inbox/open?phone=${'9'.repeat(40)}`)))).toBe(`/inbox/open?phone=${'9'.repeat(15)}`);
+    expect(nextOf(await proxy(new NextRequest('https://crm.test/inbox/open?phone=abc')))).toBe('/inbox/open');
+  });
+  it('other protected pages still keep only their path', async () => {
+    expect(nextOf(await proxy(new NextRequest('https://crm.test/inbox?phone=919876543210&c=x')))).toBe('/inbox');
+    expect(nextOf(await proxy(new NextRequest('https://crm.test/contacts?phone=919876543210')))).toBe('/contacts');
+  });
+  it('the two-step login redirect keeps it too', async () => {
+    mocks.enrollment.mockResolvedValue({ userId: 'user', enrollmentOnly: true });
+    const response = await proxy(new NextRequest('https://crm.test/inbox/open?phone=+91%2098765', { headers: { cookie: 'bnx_access=jwt' } }));
+    const location = new URL(response.headers.get('location')!);
+    expect(location.pathname).toBe('/mfa');
+    expect(location.searchParams.get('next')).toBe('/inbox/open?phone=9198765');
+  });
+});
+
 describe('old Automation links (?kind=)', () => {
   const open = (query: string) => proxy(new NextRequest(`https://crm.test/automation${query}`, { headers: { cookie: 'bnx_access=jwt' } }));
   it.each([
@@ -213,6 +238,26 @@ describe('incoming webhook link exemption (v1.2-d)', () => {
     mocks.resolve.mockResolvedValue({ userId: 'user' });
     mocks.mutation.mockRejectedValue(new ForbiddenError('Invalid CSRF token'));
     expect((await post(path)).status).toBe(403);
+  });
+});
+
+describe('public status page exemption (v1.4-n)', () => {
+  const post = (url: string) => proxy(new NextRequest(`https://crm.test${url}`, { method: 'POST', headers: { cookie: 'bnx_access=stale' } }));
+  afterEach(() => vi.unstubAllEnvs());
+  it('passes one-click unsubscribe with a stale staff cookie to the route while the page is served in the app', async () => {
+    vi.stubEnv('STATUS_PAGE_ENABLED', 'true');
+    expect((await post('/api/public/status/unsubscribe?t=x')).status).toBe(200);
+    expect(mocks.resolve).not.toHaveBeenCalled();
+    // Look-alikes and the console API keep the session checks.
+    expect((await post('/api/public/statusx')).status).toBe(401);
+    expect((await post('/api/platform/status/incidents')).status).toBe(401);
+  });
+  it('handles the same request exactly as before while the switch is off or an outside page is used', async () => {
+    vi.stubEnv('STATUS_PAGE_ENABLED', '');
+    expect((await post('/api/public/status/unsubscribe?t=x')).status).toBe(401);
+    vi.stubEnv('STATUS_PAGE_ENABLED', 'true');
+    vi.stubEnv('STATUS_PAGE_URL', 'https://status.example.test');
+    expect((await post('/api/public/status/unsubscribe?t=x')).status).toBe(401);
   });
 });
 

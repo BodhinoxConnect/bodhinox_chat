@@ -6,6 +6,8 @@
 // whether the account is on OpenAI or Anthropic.
 // ============================================================
 
+import type { ReplyAction } from './reply-actions'
+
 export type AiProvider = 'openai' | 'anthropic' | 'openai_compatible' | 'gemini'
 
 /** Whose key a call runs on: Bodhinox's (managed AI, or Gemini's server key) or the workspace's own. */
@@ -39,6 +41,8 @@ export interface AiConfig {
   autoReplyEnabled: boolean
   /** The Instagram inbox auto-reply switch (Stage 2; absent or false = off). */
   instagramAutoReplyEnabled?: boolean
+  /** v1.5-i: the website chat AI switch (absent or false = off; also needs WEBCHAT_AI_ENABLED and the widget's ai_replies). */
+  webchatAutoReplyEnabled?: boolean
   autoReplyMaxPerConversation: number
   /** Where auto-reply hands a conversation off when the model bails: an
    *  agent's `auth.users.id`, or null to leave it unassigned (drop into
@@ -82,6 +86,8 @@ export interface GenerateResult {
   /** True when the model said the knowledge does not cover the question
    *  (NO_ANSWER_SENTINEL, stripped from `text`). */
   noAnswer?: boolean
+  /** The message the model asked for (v1.5-d, stripped from `text`): only with an answer, never with `handoff` or `noAnswer`. */
+  action?: ReplyAction
   /** Provider token usage for this call, or null when unavailable. */
   usage: AiUsage | null
 }
@@ -111,7 +117,7 @@ export const AI_ASSIST_FEATURES = ['summary', 'suggest', 'assess', 'insights', '
 export type AiAssistFeature = (typeof AI_ASSIST_FEATURES)[number]
 
 /** ai_usage_log.mode values (DB CHECK ai_usage_log_mode_check). 'embedding' is knowledge indexing and search: platform cost only, never credits or the workspace's AI tokens. */
-export const AI_USAGE_MODES = ['auto_reply', 'draft', 'summary', 'suggest', 'assess', 'insights', 'label', 'translate', 'rewrite', 'embedding'] as const
+export const AI_USAGE_MODES = ['auto_reply', 'draft', 'summary', 'suggest', 'assess', 'insights', 'label', 'translate', 'rewrite', 'transcribe', 'embedding'] as const
 export type AiUsageMode = (typeof AI_USAGE_MODES)[number]
 
 /** Why an assistant task produced no model output (each has an AiFallback.<reason> message). */

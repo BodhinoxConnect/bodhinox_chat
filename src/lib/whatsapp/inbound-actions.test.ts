@@ -18,6 +18,7 @@ vi.mock('@/lib/contacts/consent-settings', async (original) => ({
 vi.mock('@/lib/contacts/whatsapp-consent-inbound', () => ({ resolveWhatsAppInboundConsent: h.resolveConsent, recordWhatsAppConsent: h.recordConsent, replyToWhatsAppConsent: h.replyConsent }));
 vi.mock('@/lib/commerce/review-jobs', () => ({ handleReviewRating: async () => ({ handled: false }), handleReviewText: async () => ({ handled: false }) }));
 vi.mock('@/lib/jobs/scope', () => ({ withJobScope: (_scope: unknown, action: () => unknown) => action() }));
+vi.mock('@/lib/broadcasts/ab-variants', () => ({ recipientTemplateName: async (_account: string, recipient: string) => `version_of_${recipient}` }));
 vi.mock('./quick-reply-actions', () => ({ dispatchQuickReplyAction: h.explicit }));
 vi.mock('@/lib/automations/engine', () => ({ resumeAwaitingReply: h.resume, runAutomationsForTrigger: h.automations }));
 vi.mock('@/lib/flows/engine', () => ({ dispatchInboundToFlows: h.flow }));
@@ -183,6 +184,12 @@ it('tells flows which template a button tap answers: a saved template message, o
   h.recipients = [{ id: 'r1', broadcasts: { template_name: 'spring_sale' } }];
   await processInboundActions({ ...tap, contextMetaId: 'wamid.broadcast' });
   expect(h.flow.mock.calls[0][0].message).toMatchObject({ context_template: 'spring_sale' });
+
+  // An A/B campaign (v1.4-l): the template of this person's own version.
+  h.flow.mockClear(); h.stages.clear();
+  h.recipients = [{ id: 'r2', variant_id: 'vb', broadcasts: { template_name: 'spring_sale' } }];
+  await processInboundActions({ ...tap, contextMetaId: 'wamid.broadcast' });
+  expect(h.flow.mock.calls[0][0].message).toMatchObject({ context_template: 'version_of_r2' });
 
   h.flow.mockClear(); h.stages.clear();
   await processInboundActions(tap);
@@ -467,5 +474,37 @@ describe('tracked chat links (v1.3-j)', () => {
     h.conversation = { channel, contact_id: id };
     await processInboundActions({ ...hello, metaMessageId: 'other' }).catch(() => undefined);
     expect(link.attribute).not.toHaveBeenCalled();
+  });
+});
+
+describe('a tap on an AI message (v1.5-d)', () => {
+  const tap = (interactiveReplyId: string) => ({ ...input, interactiveReplyId, contentText: 'Large', wasContactCreated: false, isFirstInboundMessage: false });
+  beforeEach(() => { vi.stubEnv('AI_RICH_REPLIES_ENABLED', 'true'); h.explicit.mockResolvedValue({ handled: false }); h.automations.mockResolvedValue(false); });
+  afterEach(() => vi.unstubAllEnvs());
+  it("gives the AI's own button to the flows as text, keeps a waiting menu for the AI, then lets the AI answer once", async () => {
+    await processInboundActions(tap('ai:b2')); await processInboundActions(tap('ai:b2'));
+    expect(h.flow).toHaveBeenCalledWith(expect.objectContaining({ message: { kind: 'text', text: 'Large', meta_message_id: 'wamid.tap' } }));
+    expect(h.resume.mock.calls[0][0]).toMatchObject({ reserveMenuTextForAi: true });
+    expect(h.resume.mock.calls[0][0].context.interactive_reply_id).toBeUndefined();
+    expect(h.ai).toHaveBeenCalledOnce();
+  });
+  it('a button of an allowed message still starts its flow; only an untaken tap goes to the AI', async () => {
+    h.message = { reply_to_message_id: id, sender_type: 'bot', ai_generated: true };
+    await processInboundActions(tap('order'));
+    expect(h.flow.mock.calls[0][0].message).toMatchObject({ kind: 'interactive_reply', reply_id: 'order' });
+    expect(h.ai).toHaveBeenCalledOnce();
+    h.stages.clear(); h.ai.mockClear(); h.flow.mockResolvedValue({ consumed: true });
+    await processInboundActions(tap('order'));
+    expect(h.ai).not.toHaveBeenCalled();
+  });
+  it("a flow's buttons, a workflow button and the switch off stay as they were", async () => {
+    h.message = { reply_to_message_id: id, sender_type: 'bot', ai_generated: false };
+    await processInboundActions(tap('order')); h.stages.clear();
+    await processInboundActions(tap('qr_token')); h.stages.clear();
+    vi.stubEnv('AI_RICH_REPLIES_ENABLED', '');
+    h.message = { reply_to_message_id: id, sender_type: 'bot', ai_generated: true };
+    await processInboundActions(tap('ai:b1'));
+    expect(h.ai).not.toHaveBeenCalled();
+    expect(h.resume.mock.calls.map((c) => [c[0].reserveMenuTextForAi, c[0].context.interactive_reply_id])).toEqual([[false, 'order'], [false, 'qr_token'], [false, 'ai:b1']]);
   });
 });

@@ -4,6 +4,7 @@ import { PasswordForm } from './password-form';
 import { DeviceSessionsCard } from './device-sessions-card';
 import { MemberSessionsCard, NewDeviceApprovalCard } from './workspace-devices-card';
 import { TeamTwoStepCard } from './team-two-step-card';
+import { IpAllowlistCard } from './ip-allowlist-card';
 import { GoogleLinkCard } from './google-link-card';
 import { SettingsPanelHead } from './settings-panel-head';
 import { SettingsGroup } from './settings-row';
@@ -13,6 +14,7 @@ import Link from 'next/link';
 import { ShieldCheck } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
 import { loginDeviceAlertsUiEnabled } from '@/lib/auth/device-alerts-config';
+import { ipAllowlistUiEnabled } from '@/lib/auth/ip-allowlist-config';
 import { mfaTeamEnforcementUiEnabled } from '@/lib/auth/mfa-config';
 import { Button } from '@/components/ui/button';
 
@@ -56,6 +58,7 @@ export function SecurityPanel() {
         <GoogleLinkCard />
         <DeviceSessionsCard />
         {mfaTeamEnforcementUiEnabled() && canManageMembers && <TeamTwoStepCard canEdit={accountRole === 'owner'} />}
+        {ipAllowlistUiEnabled() && canManageMembers && <IpAllowlistCard canEdit={accountRole === 'owner'} />}
         {loginDeviceAlertsUiEnabled() && canManageMembers && (
           <>
             <NewDeviceApprovalCard canEdit={accountRole === 'owner'} />

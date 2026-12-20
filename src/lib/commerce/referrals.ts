@@ -13,7 +13,7 @@
  */
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
-import { appOrigin } from '@/lib/auth/csrf';
+import { shopBaseUrlTx } from './shop-base-url';
 import { ledgerLockTx } from './customer-ledger';
 import { referralJobKey } from './email-rules';
 import { minorFromDb } from './money';
@@ -176,12 +176,12 @@ export async function listReferralCodes(ctx: TenantContext): Promise<ReferralOve
       LEFT JOIN shop_referrals r ON r.account_id=c.account_id AND r.code_id=c.id
       WHERE c.account_id=${ctx.accountId}::uuid GROUP BY c.id, ct.name
       ORDER BY (c.kind='affiliate') DESC, count(r.id) DESC, c.created_at DESC LIMIT 500`;
-    const origin = shop?.published ? appOrigin() : null;
+    const address = shop?.published ? await shopBaseUrlTx(tx, ctx.accountId, shop.handle) : null;
     return {
       enabled: settings.referral_enabled, currency: store?.currency ?? null,
       codes: rows.map((r) => ({
         id: r.id, code: r.code, kind: r.kind, name: r.name, contact_name: r.contact_name, commission_bps: r.commission_bps, active: r.active,
-        link: origin && shop ? `${origin}/s/${shop.handle}?ref=${r.code}` : null, orders: r.orders, rewarded: r.rewarded, pending: r.pending,
+        link: address ? `${address}?ref=${r.code}` : null, orders: r.orders, rewarded: r.rewarded, pending: r.pending,
         net_minor: minorFromDb(r.net) ?? 0, credit_minor: minorFromDb(r.credit) ?? 0, commission_minor: minorFromDb(r.commission) ?? 0,
       })),
     };

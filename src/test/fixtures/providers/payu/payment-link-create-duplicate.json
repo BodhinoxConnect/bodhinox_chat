@@ -1,0 +1,18 @@
+{
+  "source": "docs-derived",
+  "capturedAt": "2026-12-18",
+  "docsUrl": "https://docs.payu.in/reference/create-payment-link",
+  "note": "The exact wording of a duplicate-invoiceNumber refusal is not confirmed.",
+  "request": {
+    "method": "POST",
+    "path": "/payment-links"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "status": -1,
+      "message": "Invoice number already exists",
+      "result": null
+    }
+  }
+}

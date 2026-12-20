@@ -9,7 +9,8 @@ import { randomUUID } from 'node:crypto'
 import { unpauseBroadcast } from '@/lib/broadcasts/pause'
 import { releaseAwaitingCampaignNow } from '@/lib/broadcasts/awaiting-template'
 import { templateApprovalAutosendEnabled } from '@/lib/broadcasts/template-autosend-flag'
-import type { TenantContext } from '@/lib/db/tenant'
+import { lostVersionUnavailable, versionTemplateUnavailable } from '@/lib/broadcasts/ab-variants'
+import { withTenant, type TenantContext } from '@/lib/db/tenant'
 import { requirePlanFeature } from '@/lib/billing/feature-gate'
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body'
 import { RETRYABLE_RECIPIENT_FILTER, templateUnavailable } from '@/lib/whatsapp/send-refusal-codes'
@@ -47,20 +48,29 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }
     // Meta refuses every send of a paused, disabled or rejected template: say so instead of resuming
     // into an immediate pause.
+    const templateRefused = () => NextResponse.json({ error: 'This campaign\'s template is paused, disabled or rejected in Meta. Resume once Meta approves it again, or duplicate the campaign with an approved template.', code: 'template_unavailable' }, { status: 409 })
     if (!instagram && typeof data.template_name === 'string' &&
-      templateUnavailable((await resolveTemplateRow(db, accountId, data.template_name, data.template_language as string | null)).row))
-      return NextResponse.json({ error: 'This campaign\'s template is paused, disabled or rejected in Meta. Resume once Meta approves it again, or duplicate the campaign with an approved template.', code: 'template_unavailable' }, { status: 409 })
+      (templateUnavailable((await resolveTemplateRow(db, accountId, data.template_name, data.template_language as string | null)).row) ||
+        // An A/B campaign needs every version's template.
+        await withTenant({ accountId, userId, role }, (tx) => versionTemplateUnavailable(tx, accountId, id))))
+      return templateRefused()
     const headerMediaUrl = !instagram && typeof body.headerMediaUrl === 'string' ? body.headerMediaUrl.trim() : undefined
     if (headerMediaUrl && headerMediaUrl.length > 2048) return NextResponse.json({ error: 'Invalid media URL' }, { status: 400 })
     // The recipients this request covers, for the confirmation. Uncertain sends are
     // left out: they wait for reconciliation on the campaign page.
     if (scope !== 'pending') await flagLegacyUncertain(db, id)
-    const counted = await db.from('broadcast_recipients').select('id', { count: 'exact', head: true })
+    // Failed recipients of the version that lost a hold-out test are left out while its template cannot be sent.
+    const lostVersion = scope === 'pending' || instagram ? null
+      : await withTenant({ accountId, userId, role }, (tx) => lostVersionUnavailable(tx, accountId, id))
+    let query = db.from('broadcast_recipients').select('id', { count: 'exact', head: true })
       .eq('broadcast_id', id).in('status', scopeStatuses(scope)).is('outcome_uncertain_at', null)
       // Meta's final refusals (131049, 131026) are never retried.
       .or(RETRYABLE_RECIPIENT_FILTER)
+    if (lostVersion) query = query.neq('variant_id', lostVersion)
+    const counted = await query
     if (counted.error) throw new Error('Broadcast recipient count failed')
     const inScope = counted.count ?? 0
+    if (lostVersion && inScope === 0) return templateRefused()
     // A campaign set up on a template in review (v1.3-b) starts only through the release, never the unpause below:
     // it has no job yet, and its template may have been refused or changed. Not behind the switch on purpose.
     if (data.status === 'paused' && (data.pause_reason === 'awaiting_template' || data.pause_reason === 'template_changed'))

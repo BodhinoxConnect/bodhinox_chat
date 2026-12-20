@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Search } from 'lucide-react';
+import { useShopPath } from '@/components/shop-public/shop-nav';
 import { productPath } from '@/lib/commerce/shop-paths';
 
 export const SEARCH_DEBOUNCE_MS = 250;
@@ -17,6 +18,7 @@ interface Suggestion { id: string; slug: string | null; name: string; category: 
  */
 export function ShopSearch({ handle, labels, preview = false }: { handle: string; labels: SearchLabels; preview?: boolean }) {
   const router = useRouter();
+  const shopPath = useShopPath();
   const uid = useId();
   const listId = `${uid}-list`;
   const [value, setValue] = useState('');
@@ -47,7 +49,7 @@ export function ShopSearch({ handle, labels, preview = false }: { handle: string
 
   // The list is shown only for a query long enough to have been asked (the effect leaves stale answers alone).
   const showList = open && !preview && value.trim().length >= SEARCH_MIN_CHARS;
-  const go = (path: string) => { setOpen(false); router.push(path); };
+  const go = (path: string) => { setOpen(false); router.push(shopPath(path)); };
   const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Escape') { setOpen(false); setActive(-1); return; }
     if (!showList || !items.length) return;
@@ -57,7 +59,7 @@ export function ShopSearch({ handle, labels, preview = false }: { handle: string
   };
 
   return (
-    <form role="search" action={`/s/${handle}/search`} method="get" className="relative" onSubmit={(e) => { if (preview) e.preventDefault(); }}>
+    <form role="search" action={shopPath(`/s/${handle}/search`)} method="get" className="relative" onSubmit={(e) => { if (preview) e.preventDefault(); }}>
       <label htmlFor={`${uid}-q`} className="sr-only">{labels.label}</label>
       <div className="flex items-center gap-2 rounded-[var(--shop-radius)] border border-black/20 bg-[var(--shop-surface)] px-3">
         <Search className="size-4 shrink-0 opacity-70" aria-hidden />
@@ -72,7 +74,7 @@ export function ShopSearch({ handle, labels, preview = false }: { handle: string
         className="absolute inset-x-0 top-full z-30 mt-1 max-h-80 overflow-auto rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-1 shadow-lg ring-1 ring-black/15">
         {items.map((item, i) => (
           <li key={item.id} id={`${uid}-o${i}`} role="option" aria-selected={i === active}>
-            <a href={productPath(handle, item)} tabIndex={-1} onMouseDown={(e) => e.preventDefault()}
+            <a href={shopPath(productPath(handle, item))} tabIndex={-1} onMouseDown={(e) => e.preventDefault()}
               onClick={(e) => { e.preventDefault(); go(productPath(handle, item)); }}
               className={`flex min-h-11 flex-col justify-center rounded-[var(--shop-radius)] px-3 py-1.5 text-sm ${i === active ? 'bg-black/10' : 'hover:bg-black/5'}`}>
               <span className="font-medium">{item.name}</span>

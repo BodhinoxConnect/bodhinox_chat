@@ -44,7 +44,9 @@ import type {
 import { useRealtime } from '@/hooks/use-realtime';
 import { ConversationList, type RowAction } from '@/components/inbox/conversation-list';
 import { NewMessageDialog } from '@/components/inbox/new-message-dialog';
+import { composeStore, composeTarget } from '@/components/inbox/open-by-phone';
 import { useAuth } from '@/hooks/use-auth';
+import { isHiddenMessage } from '@/lib/inbox/hidden-message';
 import { MessageThread } from '@/components/inbox/message-thread';
 import { ContactSidebar } from '@/components/inbox/contact-sidebar';
 import { InboxBanners, type InboxBannerRow } from '@/components/inbox/inbox-banners';
@@ -93,8 +95,12 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   const tChannel = useTranslations('Inbox.channel');
   const tSearch = useTranslations('InboxSearch');
   const tRow = useTranslations('Inbox.rowMenu');
-  const { user, canSendMessages } = useAuth();
+  const { user, canSendMessages, accountRole } = useAuth();
+  const tNew = useTranslations('Inbox.newMessage');
   const [newMessageOpen, setNewMessageOpen] = useState(false);
+  // v2.1-k: an /inbox/open link with no visible chat for its number lands on ?compose=1 (the digits wait in sessionStorage).
+  const [composeDigits, setComposeDigits] = useState<string | null>(null);
+  const composeHandledRef = useRef(false);
   const router = useRouter();
   const searchParams = useSearchParams();
   const basePath = inboxPath(scope);
@@ -238,6 +244,21 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
     },
     [scope]
   );
+
+  // v2.1-k: ?compose=1 opens New message once with the number filled in, then leaves the URL.
+  const composeParam = searchParams.get('compose');
+  // Waits for the role, and in the All view for the channels: with one channel the effect below moves to that inbox, keeping the query.
+  const composeWaits = !accountRole || (scope === 'all' && (!enabledChannels || (!deepLinkConvId && !webchatInUse && enabledChannels.length === 1)));
+  useEffect(() => {
+    if (!composeParam || composeHandledRef.current || composeWaits) return;
+    composeHandledRef.current = true;
+    const { digits, path } = composeTarget(searchParams, basePath, composeStore());
+    if (digits && canSendMessages) {
+      setComposeDigits(digits);
+      setNewMessageOpen(true);
+    }
+    router.replace(path, { scroll: false });
+  }, [composeParam, composeWaits, canSendMessages, searchParams, router, basePath]);
 
   // The server page sends /inbox to the one enabled channel's inbox; this
   // covers a request it could not resolve (an access cookie refreshed later).
@@ -489,13 +510,19 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
       }
 
       if (event.eventType === 'UPDATE') {
+        // v2.4-j: a message hidden from the team leaves an agent's or viewer's thread; owners and admins keep
+        // their copy (the event no longer carries its content, so the merge keeps what they already have).
+        if (isHiddenMessage(newMsg) && accountRole !== 'owner' && accountRole !== 'admin') {
+          setMessages((prev) => prev.filter((m) => m.id !== newMsg.id));
+          return;
+        }
         // Update message status
         setMessages((prev) =>
           prev.map((m) => (m.id === newMsg.id ? { ...m, ...newMsg } : m))
         );
       }
     },
-    [activeConversation, hydrateConversation]
+    [activeConversation, hydrateConversation, accountRole]
   );
 
   // Handle realtime conversation events
@@ -1188,9 +1215,14 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
 
       <NewMessageDialog
         open={newMessageOpen}
-        onOpenChange={setNewMessageOpen}
+        onOpenChange={(next) => {
+          setNewMessageOpen(next);
+          if (!next) setComposeDigits(null);
+        }}
         channels={(scope === 'all' ? (enabledChannels?.length ? enabledChannels : ['whatsapp']) : [scope]) as ('whatsapp' | 'instagram')[]}
         onOpen={handleOpenConversation}
+        initialSearch={composeDigits ?? undefined}
+        notice={composeDigits ? tNew('noChatYet') : undefined}
       />
 
       <Dialog open={searchOpen} onOpenChange={setSearchOpen}>

@@ -3,7 +3,7 @@
 // without JavaScript and every filtered view has its own link.
 
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import Link from '@/components/shop-public/shop-nav';
 import { permanentRedirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { moduleOf } from '@/lib/commerce/shop-sections';
@@ -13,8 +13,8 @@ import type { ShopT } from '@/components/shop-public/shop-link';
 import { CATEGORY_SORTS, loadShopCategory } from '@/lib/commerce/public-shop';
 import { notFoundOrRedirect } from '@/lib/commerce/shop-not-found';
 import { categoryPath, isUuidShaped } from '@/lib/commerce/shop-paths';
-import { absoluteUrl } from '@/lib/commerce/shop-seo';
 import css from '@/components/shop-public/shop.module.css';
+import { shopLinker } from '@/lib/commerce/shop-base-url';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,7 +26,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { handle, categoryId } = await params;
   const page = await loadShopCategory(handle, categoryId);
   if (!page) return { robots: { index: false, follow: false } };
-  const url = absoluteUrl(categoryPath(handle, page.category));
+  const url = (await shopLinker(handle))(categoryPath(handle, page.category));
   return {
     title: page.category.name, alternates: { canonical: url },
     openGraph: { type: 'website', url, siteName: page.shop.name, title: page.category.name },

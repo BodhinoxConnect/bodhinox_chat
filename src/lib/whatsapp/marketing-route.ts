@@ -106,11 +106,11 @@ export async function loadMarketingNumberState(accountId: string, phoneNumberId:
   return row ? { enabled: row.enabled, activitySharing: row.sharing, status: row.status, refusedAt: row.refused_at } : null;
 }
 
-/** One campaign pass's memory (one number, one template), so it reads the number's state once. */
+/** One campaign pass's memory (one number; one template, or two in an A/B test), so it reads the number's state once. */
 export interface MarketingRouteCache {
   state?: MarketingNumberState | null;
-  /** Meta refused this pass's template on the marketing route: its other recipients go straight to `/messages`. */
-  templateRefused?: boolean;
+  /** Templates Meta refused on the marketing route in this pass: their other recipients go straight to `/messages`. */
+  refusedTemplates?: Set<string>;
   /** The terms alert was already tried in this pass. */
   termsAlerted?: boolean;
 }
@@ -125,7 +125,8 @@ export async function sendTemplateRouted(
 ): Promise<MetaSendResult> {
   if (!marketingApiEnabled() || !isMarketing(ctx.category) || isBusinessScopedUserId(args.to)) return sendTemplateMessage(args);
   const cache = ctx.cache ?? {};
-  if (cache.templateRefused) return sendTemplateMessage(args);
+  const template = `${args.templateName}:${args.language ?? ''}`;
+  if (cache.refusedTemplates?.has(template)) return sendTemplateMessage(args);
   if (cache.state === undefined) {
     try {
       cache.state = await loadMarketingNumberState(ctx.accountId, args.phoneNumberId);
@@ -143,7 +144,7 @@ export async function sendTemplateRouted(
     return await sendTemplateMessage({ ...args, marketing: { activitySharing: state.activitySharing } });
   } catch (error) {
     if (isMarketingTemplateRefusal(error)) {
-      cache.templateRefused = true;
+      (cache.refusedTemplates ??= new Set()).add(template);
       console.warn('[marketing-route] template refused by Meta', { code: (error as MetaApiError).code });
     } else if (isMarketingRouteRefusal(error)) {
       state.refusedAt = new Date();

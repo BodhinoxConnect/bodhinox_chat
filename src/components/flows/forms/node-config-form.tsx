@@ -55,6 +55,7 @@ import { INTERACTIVE_LIMITS } from "@/lib/whatsapp/interactive-limits";
 import { INSTAGRAM_LIMITS } from "@/lib/instagram/graph-limits";
 import { NextNodeRow, TextRow } from "./fields";
 import { AddRowButton, BubbleInput, MessageBubble, ReplyRow, SendWindowLine, WINDOW_STEPS } from "./message-bubble";
+import { WordingsField } from "./wordings-field";
 import { ConditionForm, QuestionForm, SetAttributeForm, TimingFields } from "./question-forms";
 import { useUserTags } from "./use-pickers";
 import { ApiRequestForm, AssignAgentForm, ConnectFlowForm, SendTemplateForm } from "./integration-forms";
@@ -190,6 +191,9 @@ function StepFields({
               bytes={channelScope === "instagram"}
             />
           </MessageBubble>
+          <WordingsField value={(cfg as { alt_texts?: string[] }).alt_texts} onChange={(v) => onUpdateConfig({ alt_texts: v })}
+            maxLength={channelScope === "instagram" ? INSTAGRAM_LIMITS.textBytes : 4096} bytes={channelScope === "instagram"}
+            variables={{ nodes: allNodes, currentKey: node.node_key }} />
           <NextNodeRow
             value={(cfg as { next_node_key?: string }).next_node_key ?? ""}
             allNodes={allNodes}
@@ -354,11 +358,13 @@ function StepFields({
 export function switchSendMode(node: BuilderNode, mode: "window" | "private_reply", optInLabel: string): Partial<BuilderNode> | null {
   const text = typeof node.config.text === "string" ? node.config.text : "";
   const next = typeof node.config.next_node_key === "string" ? node.config.next_node_key : "";
+  // Both step types carry extra wordings; keep them, and add no key when there are none.
+  const alts = Array.isArray(node.config.alt_texts) ? { alt_texts: node.config.alt_texts } : {};
   if (mode === "private_reply" && node.node_type === "send_message") {
-    return { node_type: "ig_private_reply", config: { text, opt_in_label: optInLabel, next_node_key: next } };
+    return { node_type: "ig_private_reply", config: { text, opt_in_label: optInLabel, next_node_key: next, ...alts } };
   }
   if (mode === "window" && node.node_type === "ig_private_reply") {
-    return { node_type: "send_message", config: { text, next_node_key: next } };
+    return { node_type: "send_message", config: { text, next_node_key: next, ...alts } };
   }
   return null;
 }

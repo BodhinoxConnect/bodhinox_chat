@@ -29,7 +29,7 @@ import { AgentTestPanel } from './agent-test-panel';
 import { AiMasterSwitch } from '@/components/ai/channels/ai-master-switch';
 import { useAiChannels } from '@/components/ai/channels/where-ai-answers';
 import { agentCounts, BINDING_CHANNELS } from '@/lib/ai/agent-accounts-view';
-import { filterAgents, solvedPct, type AgentFilter, type AgentView } from './agent-view';
+import { filterAgents, solvedPct, type AgentFilter, type AgentView, type VoiceNotes } from './agent-view';
 
 export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
   /** Admins: create, edit, switch, duplicate, reorder and delete. */
@@ -44,6 +44,14 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
   const t = useTranslations('AiStudio');
   const [agents, setAgents] = useState<AgentView[] | null>(null);
   const [failed, setFailed] = useState(false);
+  // The hand-over message and "hand the chat to" can be set (the deployment's switch).
+  const [fallbackAvailable, setFallbackAvailable] = useState(false);
+  const [voiceNotes, setVoiceNotes] = useState<VoiceNotes | null>(null);
+  const [richReplies, setRichReplies] = useState(false);
+  const [selling, setSelling] = useState(false);
+  // v1.5-g: "Payment links up to" and the follow-up, with the store currency; null while the deployment does not offer them.
+  const [orderTaking, setOrderTaking] = useState<{ currency: string | null } | null>(null);
+  const [webchatAvailable, setWebchatAvailable] = useState(false);
   const [filter, setFilter] = useState<AgentFilter>('all');
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<{ agent: AgentView | null; key: string } | null>(null);
@@ -60,6 +68,12 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error();
       setAgents(data.agents ?? []);
+      setFallbackAvailable(data.fallback_available === true);
+      setVoiceNotes(data.voice_notes === 'ready' || data.voice_notes === 'transcripts_off' ? data.voice_notes : null);
+      setRichReplies(data.rich_replies_available === true);
+      setSelling(data.selling_available === true);
+      setWebchatAvailable(data.webchat_available === true);
+      setOrderTaking(data.order_taking_available === true ? { currency: typeof data.store_currency === 'string' ? data.store_currency : null } : null);
     } catch {
       setFailed(true);
     }
@@ -265,7 +279,7 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
       {testing && <AgentTestPanel key={testing.id} agent={testing} onClose={() => setTestingId(null)} />}
 
       {editing && (
-        <AgentDialog key={editing.key} open agent={editing.agent} takenNames={agents.map((a) => a.name)}
+        <AgentDialog key={editing.key} open agent={editing.agent} takenNames={agents.map((a) => a.name)} fallbackAvailable={fallbackAvailable} voiceNotes={voiceNotes} richRepliesAvailable={richReplies} sellingAvailable={selling} orderTaking={orderTaking} webchatAvailable={webchatAvailable}
           onChannelsChange={channels.update} onOpenSetup={onOpenSetup}
           onOpenChange={(open) => { if (!open) setEditing(null); }}
           onSaved={(agent, created) => {

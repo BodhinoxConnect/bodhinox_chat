@@ -262,10 +262,10 @@ export async function startCommentFlow(args: {
   const tenantRead = <T,>(work: (tx: TenantTransaction) => Promise<T>) =>
     withTenant({ accountId, role: "owner" }, work, getWorkerPrisma());
   const [event] = await tenantRead((tx) => tx.$queryRaw<{ comment_id: string; media_id: string | null; from_igsid: string | null;
-    instagram_account_id: string; status: string; flow_run_id: string | null }[]>`
+    instagram_account_id: string; status: string; flow_run_id: string | null; ad_id: string | null }[]>`
     -- The commenter's DM IGSID when a private reply taught it (Unified Login), else the commenter id.
     SELECT comment_id, media_id, COALESCE(dm_igsid, from_igsid) AS from_igsid, instagram_account_id::text AS instagram_account_id,
-      private_reply_status AS status, flow_run_id::text AS flow_run_id
+      private_reply_status AS status, flow_run_id::text AS flow_run_id, ad_id
     FROM instagram_comment_events WHERE account_id=${accountId}::uuid AND id=${eventId}::uuid`);
   if (!event) return "unavailable";
   if (event.flow_run_id) return (await resumeCommentRun(db, accountId, event.flow_run_id)) ? "started" : "taken";
@@ -313,6 +313,8 @@ export async function startCommentFlow(args: {
     current_node_key: flow.entry_node_id,
     // Ids only (no comment text): the private reply and comment reply steps answer this comment.
     vars: { ig_comment_event_id: eventId, ig_comment_id: event.comment_id, ...(event.media_id ? { ig_media_id: event.media_id } : {}),
+      // v2.4-c: the ad's id (an id only) when an "any of my ads" trigger matched; such a run never resolves a "next post" trigger.
+      ...(event.ad_id && comment?.any_ad === true ? { ig_ad_id: event.ad_id } : {}),
       ...(replyDelay ? { [COMMENT_DELAY_VAR]: replyDelay } : {}),
       ...(backupOnly && instagramBackupPublicReplyEnabled() ? { [BACKUP_REPLY_VAR]: args.trigger ?? 0 } : {}) },
     ...(flow.version_id ? { flow_version_id: flow.version_id } : {}),
@@ -354,7 +356,9 @@ export async function startCommentFlow(args: {
       if (reply) {
         const posted = await postCommentPublicReply(accountId, eventId, reply).catch(() => "failed");
         // Skipped by one of the account's own limits (igp-b): not a failure, and the DM still goes.
-        if (posted.startsWith("capped_")) await logEvent(db, run.id, "limit_reached", flow.entry_node_id, { reason: `comment_reply_${posted}` });
+        // v2.4-a: a DM-only catch-up comment: the admin's choice, not a limit, so nothing is logged.
+        if (posted === "capped_catchup") { /* nothing to log */ }
+        else if (posted.startsWith("capped_")) await logEvent(db, run.id, "limit_reached", flow.entry_node_id, { reason: `comment_reply_${posted}` });
         else if (posted !== "posted") await logEvent(db, run.id, "error", flow.entry_node_id, { reason: `comment_reply_${posted}` });
       }
       return continueNewRun(db, run, flow, input, graph.nodes, replyDelay > 0);

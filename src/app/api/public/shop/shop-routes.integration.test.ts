@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { issueSessionTx } from '@/lib/commerce/storefront';
@@ -86,6 +86,18 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('public storefront routes on
     expect(JSON.stringify(body)).not.toContain('14155559001');
     expect((await view(req('GET'), params('A'.repeat(43)))).status).toBe(404);
     expect((await view(req('GET'), params('not-a-token'))).status).toBe(404);
+  });
+
+  it('is never subject to the workspace’s list of allowed addresses (v1.4-s)', async () => {
+    await db.query(`INSERT INTO account_ip_allowlist(account_id,enabled,apply_to_api_keys,entries) VALUES($1,true,true,'[{"range":"198.51.100.0/24","label":""}]')`, [account]);
+    vi.stubEnv('IP_ALLOWLIST_ENABLED', 'true');
+    vi.stubEnv('RATE_LIMIT_REAL_IP_ENABLED', 'true');
+    try {
+      expect((await view(req('GET'), params(token))).status).toBe(200);
+    } finally {
+      vi.unstubAllEnvs();
+      await db.query('DELETE FROM account_ip_allowlist WHERE account_id=$1', [account]);
+    }
   });
 
   it('checks Origin and version, and refuses another workspace’s or archived variants', async () => {

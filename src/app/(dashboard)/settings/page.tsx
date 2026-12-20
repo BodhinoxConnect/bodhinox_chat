@@ -25,6 +25,7 @@ import { WorkspaceSection } from '@/components/settings/workspace-section';
 import { ChannelsSection } from '@/components/settings/channels-section';
 import { IntegrationsSection } from '@/components/settings/integrations-section';
 import { WhatsAppPayCard } from '@/components/settings/whatsapp-pay-card';
+import { PayuCard } from '@/components/settings/payu-card';
 import { whatsappPayUiEnabled } from '@/lib/payments/whatsapp-pay/enabled';
 import { SettingsDraftProvider, SettingsSaveBar, useUnsavedSections } from '@/components/settings/settings-draft';
 import { ApiKeysSettings } from '@/components/settings/api-keys-settings';
@@ -268,6 +269,7 @@ function SettingsPageInner() {
       <div data-support-area="settings.payments" key={accountId}>
         <SettingsPanelHead title={t('sections.payments')} description={t('paymentsDescription')} />
         <PaymentsCard />
+        <div id="integration-payu" tabIndex={-1} className="mt-10 scroll-mt-4 outline-none"><PayuCard /></div>
         {whatsappPayUiEnabled() && <div id="integration-whatsapp-pay" className="mt-10 scroll-mt-4"><WhatsAppPayCard /></div>}
       </div>
     ),

@@ -404,8 +404,8 @@ async function postApproved(accountId: string, summary: AiCommentRunSummary): Pr
     let outcome: Awaited<ReturnType<typeof postCommentPublicReply>>;
     try {
       outcome = await postCommentPublicReply(accountId, row.comment_event_id, row.reply_text,
-        // Someone (or the auto-approve rule) chose this reply, so "1 in N comments" does not apply to it.
-        { sample: false });
+        // Someone (or the auto-approve rule) chose this reply, so "1 in N comments" and the catch-up gate do not apply to it.
+        { sample: false, approved: true });
     } catch (error) {
       // The next run asks again: the outbound intent decides whether Meta may be called.
       console.error('[instagram] ai comment post failed', error instanceof Error ? error.name : 'unknown');

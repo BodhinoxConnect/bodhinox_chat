@@ -61,7 +61,7 @@ export interface NodeStops {
   failure_path?: Array<{ code: string; count: number }>;
 }
 
-const safeReason = (reason: string | null): string => (reason && REASON.test(reason) ? reason : 'other');
+export const safeReason = (reason: string | null): string => (reason && REASON.test(reason) ? reason : 'other');
 
 /** Runs of this workspace's flow that stopped at `nodeKey` within the range. Null when the flow is not this workspace's. */
 export async function readNodeStops(tx: TenantTransaction, accountId: string, flowId: string, nodeKey: string,

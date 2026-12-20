@@ -38,6 +38,7 @@ import {
 } from "@/components/forms/form-api";
 import { singleFlight } from "@/components/forms/form-editing";
 import { FORM_CATEGORIES, type FormCategory } from "@/lib/whatsapp/forms/types";
+import { webFormsUiEnabled } from "@/lib/web-forms/config";
 
 /**
  * WhatsApp Forms list. Every member can browse forms and their responses;
@@ -162,6 +163,8 @@ export default function FormsPage() {
           {t("newForm")}
         </GatedButton>
       }
+      // v2.4-f: web forms (NEXT_PUBLIC_WEB_FORMS_ENABLED, off by default) sit in the header's ⋮ menu.
+      moreActions={webFormsUiEnabled() ? [{ label: t("webForms"), href: "/forms/web" }] : undefined}
     />
   );
 

@@ -41,6 +41,8 @@ export type DomainSubjectKind = (typeof DOMAIN_SUBJECT_KINDS)[number];
  */
 export const CALL_EVENT_TYPES = [
   'call.ringing', 'call.answered', 'call.ended', 'call.missed', 'call.permission_updated', 'call.recording_ready',
+  // v2.0-e2, by the trigger of 20270224500000_call_transcripts.
+  'call.transcript_ready',
 ] as const;
 export type CallEventType = (typeof CALL_EVENT_TYPES)[number];
 /** The subject kinds of CALL_EVENT_TYPES; no other event uses them. */

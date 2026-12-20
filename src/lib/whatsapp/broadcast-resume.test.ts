@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { RETRYABLE_RECIPIENT_FILTER } from '@/lib/whatsapp/send-refusal-codes';
+import { CAMPAIGN_SEND_EXTRAS_KEY } from '@/lib/whatsapp/template-send-params';
 import type { DataClient } from '@/lib/data/types';
 
 import { BroadcastError, UNCERTAIN_SEND_MESSAGE } from './broadcast-core';
@@ -13,6 +14,11 @@ import {
 vi.mock('@/lib/whatsapp/encryption', () => ({
   decrypt: (v: string) => `decrypted:${v}`,
 }));
+
+const versions = vi.hoisted(() => ({ load: vi.fn(), lost: vi.fn(async (): Promise<string | null> => null) }));
+vi.mock('@/lib/broadcasts/ab-variants', () => ({ loadBroadcastVersions: versions.load, lostVersionUnavailable: versions.lost }));
+vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
+vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_scope: unknown, fn: (tx: unknown) => unknown) => fn({}) }));
 
 // ============================================================
 // Claim / release — the mutex that stops a double-send.
@@ -551,6 +557,35 @@ describe('planBroadcastResume: retries and uncertain sends (audit findings 11, 1
     expect(plan.planned[0]).not.toHaveProperty('previousMessageId');
     expect(plan.planned[1]).toMatchObject({ recipientRowId: 'r2', previousMessageId: 'wamid.OLD' });
     expect(plan.planned[1]).not.toHaveProperty('retryGeneration');
+  });
+});
+
+describe('planBroadcastResume: A/B versions (v1.4-l)', () => {
+  const stored = (id: string, name: string, extra = {}) => ({ id, template_name: name, template_language: 'en_US', template_variables: {}, header_media_url: null, ...extra });
+  const rows = [{ ...recipient('r1', '+15551234567'), variant_id: 'va' }, { ...recipient('r2', '+15559876543'), variant_id: 'vb' }];
+  const run = (recipients: Record<string, unknown>[]) => planBroadcastResume(planDb({ broadcast: BROADCAST, config: CONFIG, recipients }), 'acct-1', 'bc-1', 'pending');
+
+  it('keeps each recipient on the stored version and loads what it sends', async () => {
+    versions.load.mockReset().mockResolvedValue([stored('va', 'order_update'), stored('vb', 'order_b', {
+      header_media_url: 'https://x.example/b.png', template_variables: { [CAMPAIGN_SEND_EXTRAS_KEY]: { couponCode: 'B10' } } })]);
+    const { plan } = await run(rows);
+    expect(versions.load).toHaveBeenCalledWith('acct-1', 'bc-1');
+    expect(plan.planned.map((p) => p.versionId)).toEqual(['va', 'vb']);
+    expect([...plan.versions!.keys()]).toEqual(['va', 'vb']);
+    expect(plan.versions!.get('vb')).toMatchObject({ templateName: 'order_b', headerMediaUrl: 'https://x.example/b.png', sendExtras: { couponCode: 'B10' } });
+  });
+
+  it('loads no versions for a campaign without a test', async () => {
+    versions.load.mockReset();
+    const { plan } = await run([recipient('r1', '+15551234567')]);
+    expect(versions.load).not.toHaveBeenCalled();
+    expect(plan).not.toHaveProperty('versions');
+    expect(plan.planned[0]).not.toHaveProperty('versionId');
+  });
+
+  it('refuses to plan when a version is missing: never sent as version A', async () => {
+    versions.load.mockReset().mockResolvedValue([stored('va', 'order_update')]);
+    await expect(run(rows)).rejects.toMatchObject({ code: 'internal' });
   });
 });
 

@@ -102,6 +102,15 @@ describe('marketing consent', () => {
     expect(mapShopifyEvent('orders/create', unknown, shop, { marketingOptInOnly: true })!.marketingConsent).toBe(false);
     expect(mapShopifyEvent('orders/create', unknown, shop, { marketingOptInOnly: false })!.marketingConsent).toBeNull();
   });
+  it('tells a buyer\'s own no from an unknown answer', () => {
+    const declined = (over: Record<string, unknown>) =>
+      mapShopifyEvent('orders/create', { ...order, customer: undefined, ...over }, shop, { marketingOptInOnly: true })!.marketingDeclined;
+    const never = { sms_marketing_consent: { state: 'not_subscribed' } };
+    for (const no of [{ buyer_accepts_marketing: false }, { customer: { email_marketing_consent: { state: 'unsubscribed' } } },
+      { customer: never, buyer_accepts_marketing: false }, { customer: { accepts_marketing: false }, buyer_accepts_marketing: false }]) expect(declined(no)).toBe(true);
+    for (const other of [{}, { buyer_accepts_marketing: true }, { customer: { sms_marketing_consent: { state: 'pending' } } }, { customer: never },
+      { customer: never, buyer_accepts_marketing: true }, { customer: { accepts_marketing: false } }]) expect(declined(other)).toBe(false);
+  });
 });
 
 describe('admin API', () => {

@@ -14,7 +14,7 @@
 
 import type { DataClient } from '@/lib/data/types';
 
-import { BroadcastError, broadcastNumberError, UNCERTAIN_SEND_MESSAGE, type BroadcastPlan } from '@/lib/whatsapp/broadcast-core';
+import { BroadcastError, broadcastNumberError, UNCERTAIN_SEND_MESSAGE, type BroadcastContent, type BroadcastPlan } from '@/lib/whatsapp/broadcast-core';
 import { assertTemplateOnNumber, loadSenderConfig, type SenderConfigRow } from '@/lib/whatsapp/sender-config';
 import { assertNumberConnected } from '@/lib/whatsapp/numbers';
 import { chunk } from '@/lib/data/paged-query';
@@ -23,6 +23,9 @@ import { resolveTemplateRow } from '@/lib/whatsapp/template-body';
 import { CAMPAIGN_SEND_EXTRAS_KEY, storedCampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity';
 import { recordSkippedRecipients } from '@/lib/broadcasts/failed-tags';
+import { loadBroadcastVersions, lostVersionUnavailable } from '@/lib/broadcasts/ab-variants';
+import { getWorkerPrisma } from '@/lib/db/prisma';
+import { withTenant } from '@/lib/db/tenant';
 import { campaignFailureTagEnabled } from '@/lib/broadcasts/failure-tag-flag';
 import { sendSuppression, type ConsentState } from '@/lib/contacts/consent';
 import { RETRYABLE_RECIPIENT_FILTER } from '@/lib/whatsapp/send-refusal-codes';
@@ -134,6 +137,7 @@ interface RecipientRow {
   whatsapp_message_id?: string | null;
   template_params: unknown;
   click_token?: string | null;
+  variant_id?: string | null;
   contact: RecipientContact | RecipientContact[] | null;
 }
 type RecipientContact = { phone?: string | null; wa_user_id?: string | null } & ConsentState;
@@ -177,19 +181,23 @@ export async function planBroadcastResume(
 
   const statuses = scopeStatuses(scope);
   if (scope !== 'pending') await flagLegacyUncertain(db, broadcastId);
-  const {
-    data: rawRows,
-    count: inScopeCount,
-    error: recError,
-  } = await db
+  const lostVersion = scope === 'pending' ? null
+    : await withTenant({ accountId, role: 'owner' }, (tx) => lostVersionUnavailable(tx, accountId, broadcastId), getWorkerPrisma());
+  let query = db
     .from('broadcast_recipients')
-    .select('id, contact_id, template_params, click_token, retry_generation, whatsapp_message_id, contact:contacts(phone,wa_user_id,opted_out_at,blocked_at)', { count: 'exact' })
+    .select('id, contact_id, template_params, click_token, variant_id, retry_generation, whatsapp_message_id, contact:contacts(phone,wa_user_id,opted_out_at,blocked_at)', { count: 'exact' })
     .eq('broadcast_id', broadcastId)
     .in('status', statuses)
     // An uncertain send waits for staff to reconcile it; never resent blindly.
     .is('outcome_uncertain_at', null)
     // Meta's final refusals for a person (131049 marketing limit, 131026 cannot receive) are not retried.
-    .or(RETRYABLE_RECIPIENT_FILTER)
+    .or(RETRYABLE_RECIPIENT_FILTER);
+  if (lostVersion) query = query.neq('variant_id', lostVersion);
+  const {
+    data: rawRows,
+    count: inScopeCount,
+    error: recError,
+  } = await query
     // Oldest first, so repeated capped passes chew through the backlog
     // in a stable order instead of re-picking the same slice.
     .order('created_at', { ascending: true })
@@ -264,19 +272,46 @@ export async function planBroadcastResume(
     broadcast.template_name,
     broadcast.template_language
   );
-  if (resolvedTemplate.malformed) {
-    throw new BroadcastError(
-      'template_malformed',
-      'Template row is malformed locally — run "Sync from Meta" in Settings to repair it before resuming.',
-      500
-    );
-  }
+  const malformedTemplate = () => new BroadcastError(
+    'template_malformed',
+    'Template row is malformed locally — run "Sync from Meta" in Settings to repair it before resuming.',
+    500
+  );
+  if (resolvedTemplate.malformed) throw malformedTemplate();
 
   // A template synced from another WABA cannot go out from this number.
   try {
     assertTemplateOnNumber(resolvedTemplate.row, config);
   } catch (error) {
     throw broadcastNumberError(error);
+  }
+
+  // An A/B campaign: each recipient's own version, with the same checks as the campaign's template.
+  let versions: Map<string, BroadcastContent> | undefined;
+  if (slice.some((row) => row.variant_id)) {
+    versions = new Map();
+    const used = new Set(slice.map((row) => row.variant_id));
+    for (const stored of await loadBroadcastVersions(accountId, broadcastId)) {
+      // Only the versions this pass sends: after a hold-out test the loser's template no longer matters (v1.4-m).
+      if (!used.has(stored.id)) continue;
+      const resolved = await resolveTemplateRow(db, accountId, stored.template_name, stored.template_language);
+      if (resolved.malformed) throw malformedTemplate();
+      try {
+        assertTemplateOnNumber(resolved.row, config);
+      } catch (error) {
+        throw broadcastNumberError(error);
+      }
+      versions.set(stored.id, {
+        templateName: stored.template_name,
+        templateLanguage: resolved.language,
+        templateRow: resolved.row,
+        sendExtras: storedCampaignSendExtras(stored.template_variables?.[CAMPAIGN_SEND_EXTRAS_KEY]),
+        headerMediaUrl: stored.header_media_url,
+      });
+    }
+    // Never sent as another version: its values were frozen for this one.
+    if (slice.some((row) => row.variant_id && !versions!.has(row.variant_id)))
+      throw new BroadcastError('internal', 'Campaign version missing', 500);
   }
 
   const plan: BroadcastPlan = {
@@ -292,6 +327,7 @@ export async function planBroadcastResume(
     sendExtras: storedCampaignSendExtras(
       (broadcast.template_variables as Record<string, unknown> | null)?.[CAMPAIGN_SEND_EXTRAS_KEY]
     ),
+    ...(versions ? { versions } : {}),
     planned: slice.map((row) => ({
       recipientRowId: row.id,
       phone: contactTarget(row) ?? '',
@@ -300,6 +336,7 @@ export async function planBroadcastResume(
         : [],
       clickToken: row.click_token ?? null,
       contactId: row.contact_id ?? undefined,
+      ...(row.variant_id ? { versionId: row.variant_id } : {}),
       ...(row.retry_generation ? { retryGeneration: row.retry_generation } : {}),
       ...(row.whatsapp_message_id ? { previousMessageId: row.whatsapp_message_id } : {}),
     })),

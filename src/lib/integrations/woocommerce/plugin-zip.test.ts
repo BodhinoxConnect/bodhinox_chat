@@ -6,6 +6,8 @@ import { inflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 
 import { WOO_CART_SIGNATURE_PREFIX, WOO_PLUGIN_META } from './cart-config';
+import { WOO_COD_SIGNATURE_PREFIX } from './cod-writeback';
+import { embedSnippet } from '@/lib/webchat/config';
 
 const require = createRequire(import.meta.url);
 const { buildPluginZip, pluginFiles, OUT } = require('../../../../scripts/build-wordpress-plugin.cjs') as {
@@ -32,7 +34,8 @@ describe('the WordPress plugin', () => {
     expect(committed).toEqual(unzip(buildPluginZip()));
     expect(Object.keys(committed)).toEqual([
       'bodhinox-connect/assets/checkout.js', 'bodhinox-connect/bodhinox-connect.php', 'bodhinox-connect/includes/class-bodhinox-connect-cart.php',
-      'bodhinox-connect/includes/class-bodhinox-connect-settings.php', 'bodhinox-connect/readme.txt', 'bodhinox-connect/uninstall.php',
+      'bodhinox-connect/includes/class-bodhinox-connect-cod.php', 'bodhinox-connect/includes/class-bodhinox-connect-settings.php',
+      'bodhinox-connect/includes/class-bodhinox-connect-widget.php', 'bodhinox-connect/readme.txt', 'bodhinox-connect/uninstall.php',
     ]);
   });
 
@@ -47,6 +50,36 @@ describe('the WordPress plugin', () => {
   it('signs and marks as the server expects', () => {
     expect(source('settings.php')).toContain(JSON.stringify(WOO_CART_SIGNATURE_PREFIX));
     for (const key of Object.values(WOO_PLUGIN_META)) expect(source('cart.php')).toContain(`'${key}'`);
+  });
+
+  it('takes a cash on delivery answer only when signed with its own prefix and fresh, before it loads an order', () => {
+    const cod = source('cod.php');
+    expect(cod).toContain(JSON.stringify(WOO_COD_SIGNATURE_PREFIX));
+    expect(cod).toContain("'permission_callback' => array( __CLASS__, 'allowed' )");
+    const allowed = cod.slice(cod.indexOf('function allowed'), cod.indexOf('function answer'));
+    expect(allowed).toContain('hash_equals( $expected, $given )');
+    expect(allowed).toContain('self::MAX_AGE');
+    expect(allowed).not.toContain('wc_get_order');
+    expect(source('bodhinox-connect.php')).toContain('Bodhinox_Connect_Cod::init()');
+    // One version everywhere, so WordPress offers the update.
+    const version = /\* Version: ([\d.]+)/.exec(source('bodhinox-connect.php'))![1];
+    expect(source('bodhinox-connect.php')).toContain(`'BODHINOX_CONNECT_VERSION', '${version}'`);
+    expect(source('readme.txt')).toContain(`Stable tag: ${version}`);
+  });
+
+  it('changes a status only on an order nobody touched since the answer, and says so otherwise', () => {
+    const cod = source('cod.php');
+    expect(cod.match(/update_status\( /g)).toHaveLength(1);
+    expect(cod).toMatch(/if \( \$wanted && self::untouched\( \$order, \$data \) \) \{[^}]*update_status\( \$set_status, \$note \)/);
+    // Compared before our own changes are saved, and by the sender's clock alone.
+    const untouched = cod.slice(cod.indexOf('function untouched'), cod.indexOf('function saved'));
+    expect(untouched).toContain('$order->get_date_modified()');
+    expect(untouched).toMatch(/! isset\( \$data\['answered_at'\] \)[\s\S]*has_status\( array\( 'pending', 'on-hold', 'processing' \) \) \) \{\s+return false;/);
+    expect(untouched).toContain("$modified->getTimestamp() <= time() - max( 0, $data['sent_at'] - $data['answered_at'] )");
+    // A repeated message gets the same reply as the first one.
+    expect(cod).toContain("$order->update_meta_data( self::KEPT, 'yes' );");
+    expect(cod).toContain("self::saved( 'already', false, 'yes' === $order->get_meta( self::KEPT ) )");
+    expect(cod).toMatch(/'status_kept'\s+=> \$status_kept/);
   });
 
   it('takes no cart on a WooCommerce older than it declares, and never assumes the shop’s country', () => {
@@ -160,5 +193,23 @@ describe('the WordPress plugin', () => {
     expect(source('settings.php').match(/self::guard\( '/g)).toHaveLength(3);
     expect(source('settings.php')).toContain('check_admin_referer( $action )');
     expect(source('cart.php')).toContain("check_ajax_referer( 'bodhinox_cart', 'nonce' )");
+  });
+
+  it('v1.5-j: the chat widget setting accepts exactly the app\'s install code and prints only that tag', () => {
+    const widget = source('widget.php');
+    const php = /const SNIPPET = '#(.+)#';/.exec(widget)![1];
+    const pattern = new RegExp(php.replace(/\\#/g, '#'));
+    expect(pattern.test(embedSnippet('https://app.bodhinoxconnect.in', 'wk_abcdefghijklmnopqrstuvwx'))).toBe(true);
+    for (const bad of [embedSnippet('http://app.example.com', 'wk_abcdefghijklmnopqrstuvwx'), embedSnippet('https://app.example.com', 'wk_short'),
+      `${embedSnippet('https://app.example.com', 'wk_abcdefghijklmnopqrstuvwx')}<script>alert(1)</script>`,
+      embedSnippet('https://evil.example.com/x?', 'wk_abcdefghijklmnopqrstuvwx'), '<script src="https://a.example.com/widget/v1.js"></script>']) {
+      expect(pattern.test(bad), bad).toBe(false);
+    }
+    expect(widget).toContain("check_admin_referer( 'bodhinox_connect_widget' )");
+    expect(widget).toContain('current_user_can( Bodhinox_Connect_Settings::CAPABILITY )');
+    expect(widget).toContain('wp_print_script_tag(');
+    expect(widget).not.toMatch(/\becho\s+\$/);
+    expect(source('bodhinox-connect.php')).toContain('Bodhinox_Connect_Widget::init();');
+    expect(source('uninstall.php')).toContain("delete_option( 'bodhinox_connect_widget' );");
   });
 });

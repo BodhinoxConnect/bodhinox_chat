@@ -284,7 +284,7 @@ export function PaymentLinksList() {
               <DropdownMenuItem onClick={() => void recordPayment(link)}><Banknote className="h-4 w-4" /> {ts("recordPayment")}</DropdownMenuItem>
             )}
             {canAct && RECONCILABLE.has(link.status) && (
-              <DropdownMenuItem onClick={() => void act(link, "reconcile")}><RefreshCw className="h-4 w-4" /> {t("reconcile")}</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => void act(link, "reconcile")}><RefreshCw className="h-4 w-4" /> {link.provider === "payu" ? t("reconcilePayu") : t("reconcile")}</DropdownMenuItem>
             )}
             {canAct && closedUnpaid && (
               <DropdownMenuItem onClick={() => void sendAgain(link)}><Send className="h-4 w-4" /> {ts("sendAgain")}</DropdownMenuItem>

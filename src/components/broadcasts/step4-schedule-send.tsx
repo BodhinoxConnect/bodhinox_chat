@@ -26,7 +26,9 @@ import { formatTtl } from '@/components/templates/template-ttl-note';
 import type { CampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 import { toast } from 'sonner';
 import { authFetch } from '@/lib/auth/client';
-import type { VariableMapping } from '@/lib/broadcast-create';
+import type { AbHoldoutChoice, VariableMapping } from '@/lib/broadcast-create';
+import { AbHoldoutFields } from '@/components/broadcasts/ab-holdout-fields';
+import { holdoutSplit } from '@/components/broadcasts/ab-test-ui';
 
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { UpgradeBadge } from '@/components/ui/upgrade-badge';
@@ -36,6 +38,7 @@ import { CampaignCostEstimate } from '@/components/broadcasts/campaign-cost';
 import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { campaignReach, fetchWorkspaceTimeZone } from '@/lib/broadcasts/campaign-client';
 import { scheduleLocalToUtc } from '@/lib/broadcasts/schedule-time';
+import { AB_MIN_RECIPIENTS } from '@/lib/broadcasts/ab-test-flag';
 import { campaignFailureTagPublicEnabled } from '@/lib/broadcasts/failure-tag-flag';
 import { createClient } from '@/lib/data/client';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -63,6 +66,13 @@ interface Step4Props {
   headerMediaUrl?: string;
   /** Location, offer end and coupon code chosen in step 3. */
   sendExtras?: CampaignSendExtras;
+  /** Version B of an A/B test (v1.4-l): half of the people get it instead. */
+  versionB?: { template: MessageTemplate; variables: Record<string, VariableMapping>; headerMediaUrl?: string; sendExtras?: CampaignSendExtras };
+  /** Hold back a share for the better version (v1.4-m); null = off. Only with versionB. */
+  holdout?: AbHoldoutChoice | null;
+  onHoldoutChange?: (holdout: AbHoldoutChoice | null) => void;
+  /** Both versions track link clicks, so clicks can pick the winner. */
+  clicksTracked?: boolean;
   onSaveDraft?: () => void;
   /** Lifted to the wizard so a saved draft keeps them: send later, its time (datetime-local), the number. */
   later: boolean;
@@ -90,6 +100,10 @@ export function Step4ScheduleSend({
   variables,
   headerMediaUrl,
   sendExtras,
+  versionB,
+  holdout = null,
+  onHoldoutChange,
+  clicksTracked = false,
   onSaveDraft,
   later: chosenLater,
   onLaterChange: setLater,
@@ -107,6 +121,7 @@ export function Step4ScheduleSend({
   const t = useTranslations('Broadcasts.wizard');
   const tUi = useTranslations('UiPrimitives');
   const tc = useTranslations('Campaigns.sendControls');
+  const tAb = useTranslations('Campaigns.abTest');
   const tn = useTranslations('whatsappNumbers');
   const tt = useTranslations('Settings.templates');
   const { numbers: allNumbers } = useWhatsAppNumbers();
@@ -165,23 +180,26 @@ export function Step4ScheduleSend({
     try { localStorage.setItem(TEST_NUMBERS_KEY, phones.join(', ')); } catch { /* not remembered */ }
     setTesting(true);
     try {
-      const res = await authFetch('/api/broadcasts/test', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          templateId: template.id, phones, variables, headerMediaUrl: headerMediaUrl?.trim() || undefined,
-          ...(fromNumberId ? { whatsappConfigId: fromNumberId } : {}),
-          ...(sendExtras && Object.keys(sendExtras).length ? { sendExtras } : {}),
-        }),
-      });
-      const payload = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        toast.error(payload.error || t('scheduleSend.testFailed'));
-        return;
-      }
-      for (const r of (payload as { results: { phone: string; ok: boolean; error?: string }[] }).results) {
-        if (r.ok) toast.success(t('scheduleSend.testSent', { phone: r.phone }));
-        else toast.error(t('scheduleSend.testNotSent', { phone: r.phone, error: r.error ?? '' }));
+      // An A/B test sends both messages, A then B.
+      for (const message of [{ template, variables, headerMediaUrl, sendExtras }, ...(versionB ? [versionB] : [])]) {
+        const res = await authFetch('/api/broadcasts/test', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            templateId: message.template.id, phones, variables: message.variables, headerMediaUrl: message.headerMediaUrl?.trim() || undefined,
+            ...(fromNumberId ? { whatsappConfigId: fromNumberId } : {}),
+            ...(message.sendExtras && Object.keys(message.sendExtras).length ? { sendExtras: message.sendExtras } : {}),
+          }),
+        });
+        const payload = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          toast.error(payload.error || t('scheduleSend.testFailed'));
+          return;
+        }
+        for (const r of (payload as { results: { phone: string; ok: boolean; error?: string }[] }).results) {
+          if (r.ok) toast.success(t('scheduleSend.testSent', { phone: r.phone }));
+          else toast.error(t('scheduleSend.testNotSent', { phone: r.phone, error: r.error ?? '' }));
+        }
       }
     } catch {
       toast.error(t('scheduleSend.testFailed'));
@@ -211,6 +229,8 @@ export function Step4ScheduleSend({
   // Warned before sending, not discovered halfway: Meta refuses business-initiated messages past the limit.
   const roomToday = dailyLimit ? Math.max(0, dailyLimit.perDay - dailyLimit.sentLast24h) : null;
   const overDailyLimit = reachState === 'ready' && roomToday !== null && estimatedReach > roomToday;
+
+  const heldBack = versionB && holdout && reachState === 'ready' ? { held: holdoutSplit(estimatedReach, holdout.percent).held, hours: holdout.waitHours } : null;
 
   const audienceLabel =
     audience.type === 'all'
@@ -274,7 +294,8 @@ export function Step4ScheduleSend({
         <div className="grid grid-cols-2 gap-3 text-sm">
           <div>
             <p className="text-xs text-muted-foreground">{t('scheduleSend.template')}</p>
-            <p className="text-foreground">{template.name}</p>
+            <p className="text-foreground">{versionB ? `${tAb('versionLabel', { label: 'A' })}: ${template.name}` : template.name}</p>
+            {versionB && <p className="text-foreground">{`${tAb('versionLabel', { label: 'B' })}: ${versionB.template.name}`}</p>}
           </div>
           <div>
             <p className="text-xs text-muted-foreground">{t('scheduleSend.audience')}</p>
@@ -318,6 +339,12 @@ export function Step4ScheduleSend({
             </div>
           )}
         </div>
+        {heldBack && (
+          <p className="text-xs text-muted-foreground">{tAb('holdout.summary', { held: heldBack.held.toLocaleString(), hours: heldBack.hours })}</p>
+        )}
+        {versionB && !heldBack && reachState === 'ready' && estimatedReach < 2 * AB_MIN_RECIPIENTS && (
+          <p className="text-xs text-muted-foreground">{tAb('smallAudience', { count: 2 * AB_MIN_RECIPIENTS })}</p>
+        )}
         <CampaignCostEstimate templateId={template.id} audience={audience} />
         {overDailyLimit && dailyLimit && (
           <p role="alert" className="rounded-md border border-amber-500/30 bg-amber-500/5 p-2 text-xs text-amber-700 dark:text-amber-400">
@@ -329,6 +356,10 @@ export function Step4ScheduleSend({
           </p>
         )}
       </div>
+
+      {versionB && onHoldoutChange && (
+        <AbHoldoutFields value={holdout} onChange={onHoldoutChange} clicksTracked={clicksTracked} people={reachState === 'ready' ? estimatedReach : null} />
+      )}
 
       {/* Test send */}
       <div className="rounded-xl border border-border bg-card p-4 space-y-2">
@@ -515,6 +546,12 @@ export function Step4ScheduleSend({
                     <span className="font-medium text-popover-foreground">{chunks}</span>
                   ),
                 })}
+                {versionB && !holdout && <span className="mt-2 block">{tAb('confirm', { a: template.name, b: versionB.template.name })}</span>}
+                {versionB && heldBack && (
+                  <span className="mt-2 block">
+                    {tAb('holdout.confirm', { held: heldBack.held.toLocaleString(), a: template.name, b: versionB.template.name, hours: heldBack.hours })}
+                  </span>
+                )}
                 {sendFromLabel && (
                   <span className="mt-2 block">{t('scheduleSend.confirmSendFrom', { number: sendFromLabel })}</span>
                 )}

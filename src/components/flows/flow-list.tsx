@@ -36,6 +36,7 @@ import {
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import { useCan } from "@/hooks/use-can";
 import { Button } from "@/components/ui/button";
+import { HealthLink } from "@/components/automation/health/health-link";
 import { GatedButton } from "@/components/ui/gated-button";
 import { InlineError } from "@/components/ui/inline-error";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -964,6 +965,7 @@ export function FlowList({ channel, kind, aside }: {
             ))}
           </div>
         )}
+        {(kind === "flow" || kind === "rule") && <HealthLink />}
         {moreActions.length > 0 && (
           <DropdownMenu>
             <DropdownMenuTrigger aria-label={tUi("more")}
@@ -1875,7 +1877,9 @@ export function describeTrigger(trigger: FlowTriggerConfig | { trigger_type: str
   }
   if (type === "default_reply") return t("triggerDefaultReply");
   if (type === "ig_comment") {
+    if (cfg.any_ad === true) return t("triggerIgCommentAnyAd");
     if (cfg.post_scope === "next") return t("triggerIgCommentNext");
+    if (cfg.post_scope === "caption_code") return t("triggerIgCommentCaptionCode", { code: `#${String(cfg.caption_code ?? "")}` });
     const posts = cfg.post_scope === "specific" && Array.isArray(cfg.media_ids) ? cfg.media_ids.length : 0;
     return posts ? t("triggerIgCommentSpecific", { count: posts }) : t("triggerIgCommentAny");
   }
@@ -1883,6 +1887,7 @@ export function describeTrigger(trigger: FlowTriggerConfig | { trigger_type: str
   if (type === "ig_story_mention") return t("triggerIgStoryMention");
   if (type === "ig_live_comment") return t("triggerIgLiveComment");
   if (type === "ig_share_to_story") return t("triggerIgShareToStory");
+  if (type === "ig_shared_post") return t("triggerIgSharedPost");
   if (type === "ig_ref") {
     const refs = Array.isArray(cfg.refs) ? cfg.refs.filter((r): r is string => typeof r === "string") : [];
     return refs.length ? t("triggerIgRef", { refs: refs.join(", ") }) : t("triggerIgRefNone");

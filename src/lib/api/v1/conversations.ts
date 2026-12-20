@@ -9,6 +9,7 @@
 // ============================================================
 
 import { DELETED_PREVIEW, isDeletedMessage, messageDeleteEnabled } from '@/lib/inbox/deleted-message';
+import { HIDDEN_PREVIEW } from '@/lib/inbox/hidden-message';
 import type { Conversation, Message } from '@/types';
 
 export interface ApiConversation {
@@ -62,7 +63,7 @@ export function serializeConversation(conv: Conversation): ApiConversation {
     status: conv.status,
     assigned_agent_id: conv.assigned_agent_id ?? null,
     // v1.1-r: the newest message was deleted; the stored marker is for the inbox only.
-    last_message_text: conv.last_message_text === DELETED_PREVIEW ? null : conv.last_message_text ?? null,
+    last_message_text: conv.last_message_text === DELETED_PREVIEW || conv.last_message_text === HIDDEN_PREVIEW ? null : conv.last_message_text ?? null,
     last_message_at: conv.last_message_at ?? null,
     unread_count: conv.unread_count ?? 0,
     created_at: conv.created_at,

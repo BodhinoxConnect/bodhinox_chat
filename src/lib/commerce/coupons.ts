@@ -110,7 +110,7 @@ export async function releaseCouponTx(tx: TenantTransaction, accountId: string, 
 // ---------------------------------------------------------------------------
 // Codes made by a feature (worker role)
 
-export const AUTO_COUPON_SOURCES = ['cart_reminder'] as const;
+export const AUTO_COUPON_SOURCES = ['cart_reminder', 'winback'] as const;
 export type AutoCouponSource = (typeof AUTO_COUPON_SOURCES)[number];
 
 // No 0, O, 1 or I: customers type the code by hand. 32^10 = 50 bits.

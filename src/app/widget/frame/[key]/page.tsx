@@ -4,6 +4,8 @@
 // frame it is decided in src/proxy.ts (frame-ancestors from the widget's allowed domains).
 // v1.2-w6: the widget's language (fixed, or the visitor's Accept-Language) and look are chosen here, on
 // the server, with whether the plan may hide the "Powered by" line; the client gets only the result.
+// v1.5-j: the live frame (not the Settings preview) gets the AI's name and avatar address while WEBCHAT_AI_ENABLED and
+// the widget's AI replies are on; null otherwise, and the frame renders exactly as before.
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
@@ -11,7 +13,7 @@ import { NextIntlClientProvider, type AbstractIntlMessages } from 'next-intl';
 import { getTranslations } from 'next-intl/server';
 import { WebchatFrame } from '@/components/webchat-frame/webchat-frame';
 import { pickLocale, publicAppearance } from '@/lib/webchat/appearance';
-import { webchatEnabled } from '@/lib/webchat/config';
+import { webchatAiEnabled, webchatEnabled } from '@/lib/webchat/config';
 import { isWidgetKey, POLL_CLOSED_MS, POLL_OPEN_MS, WEBCHAT_MAX_TEXT, widgetGate, type WidgetGate } from '@/lib/webchat/public-config';
 import { widgetStrings, widgetTranslator } from '@/lib/webchat/widget-strings';
 
@@ -38,11 +40,13 @@ export default async function WidgetFramePage({ params, searchParams }: Props) {
   if (!gate) notFound();
   const { preview } = await searchParams;
   const locale = await visitorLocale(gate);
+  const ai = preview !== '1' && webchatAiEnabled() && gate.aiReplies
+    ? { name: gate.aiName, avatarUrl: gate.aiAvatar ? `/api/public/webchat/${key}/asset/${gate.aiAvatar}` : null } : null;
   return (
     <NextIntlClientProvider locale={locale} messages={{ WebchatWidget: await widgetStrings(locale) } as AbstractIntlMessages}>
       <WebchatFrame widgetKey={key} maxLength={WEBCHAT_MAX_TEXT} pollOpenMs={POLL_OPEN_MS} pollClosedMs={POLL_CLOSED_MS}
         away={gate.away} allowedDomains={gate.allowedDomains}
-        prechat={gate.prechat} uploads={gate.visitorUploads} preview={preview === '1'}
+        prechat={gate.prechat} uploads={gate.visitorUploads} preview={preview === '1'} ai={ai}
         appearance={publicAppearance(gate.appearance, { key, unbranded: gate.unbranded, locale })} />
     </NextIntlClientProvider>
   );

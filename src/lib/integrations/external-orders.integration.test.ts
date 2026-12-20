@@ -323,6 +323,28 @@ describe.skipIf(!db)('store orders on PostgreSQL', { timeout: 180_000 }, () => {
       getWorkerPrisma())).orders).toEqual([]);
   });
 
+  it('with win-back reminders on, every notice except the reorder reminder still does nothing', async () => {
+    const id = nextId();
+    const key = `${stores[0].id}:${id}`;
+    process.env.WINBACK_REMINDERS_ENABLED = 'true';
+    try {
+      await woo('order.updated', id, { status: 'completed', date_paid_gmt: '2026-11-02T10:02:00' });
+      const [placed] = await orders(key);
+      for (const kind of ['dispatched', 'delivered', 'feedback', 'product_follow_up', 'digital_delivery'] as const)
+        await handleOrderFollowupJob(accountA, { orderId: placed.id, kind }, meta);
+      await handleReviewRequestJob(accountA, { orderId: placed.id }, meta);
+      expect(await handleOrderEmailJob(accountA, { orderId: placed.id })).toBe('done');
+      expect(await count('FROM order_messages WHERE order_id=$1', [placed.id])).toBe(0);
+      // The workspace never asked for the reorder reminder, so that one only records why it stopped.
+      await handleOrderFollowupJob(accountA, { orderId: placed.id, kind: 'repeat_purchase' }, meta);
+      expect((await owner.query('SELECT kind, status, reason FROM order_messages WHERE order_id=$1', [placed.id])).rows)
+        .toEqual([{ kind: 'repeat_purchase', status: 'skipped', reason: 'reorder_off' }]);
+      expect(await count("FROM jobs WHERE tenant_id=$1 AND type='commerce.order_followup'", [accountA])).toBe(0);
+    } finally {
+      delete process.env.WINBACK_REMINDERS_ENABLED;
+    }
+  });
+
   it('the source is what stops those jobs: the same order placed by hand does leave rows', async () => {
     const contact = (await one("INSERT INTO contacts(account_id,user_id,name,phone) VALUES($1,$2,'Meera',$3) RETURNING id", [accountA, ownerA, phoneOf(nextId())])).id;
     const result: Record<string, unknown> = {};

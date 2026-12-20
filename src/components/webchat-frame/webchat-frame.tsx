@@ -14,6 +14,9 @@
  *
  * v1.2-w6: the owner's look (theme.ts) and texts, in the language the server picked. The owner's texts are
  * plain strings. The "Powered by" line follows the server's `branded`.
+ *
+ * v1.5-j: a session answer's page_agent (the widget's page rule for this page) replaces the greeting and the starter
+ * questions; the AI's name and avatar label its replies. Without either, the frame renders exactly as before.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode, type Ref } from 'react';
 import { useTranslations } from 'next-intl';
@@ -22,6 +25,7 @@ import { chatReducer, cursorOf, initialChat, unreadCount, type ChatItem } from '
 import { Composer } from './composer';
 import { FrameHeader } from './frame-header';
 import { MessageList } from './message-list';
+import type { AiIdentity } from './message-item';
 import { createApi, newClientMessageId, parseServerMessages, type ApiResult } from './api-client';
 import { fileProblem, RETRY_AFTER_MS, staleFileId } from './file-link';
 import { createParentBridge, pageUrlFor, parentOriginFromHash, type ParentBridge } from './parent-bridge';
@@ -31,6 +35,7 @@ import { Starters } from './starters';
 import { followFrameMode, frameStyle } from './theme';
 import { createTokenStore } from './token-store';
 import { cn } from '@/lib/utils';
+import { parsePageAgent, type PublicPageAgent } from '@/lib/webchat/agent-rules';
 import type { PublicAppearance } from '@/lib/webchat/appearance';
 import type { PublicPrechat } from '@/lib/webchat/prechat';
 import type { ParentMessage, WidgetIdentity } from '@/lib/webchat/widget-protocol';
@@ -47,6 +52,8 @@ export interface WebchatFrameProps {
   uploads: boolean;
   appearance: PublicAppearance;
   preview?: boolean;
+  /** v1.5-j: the AI's name and avatar (live frame, WEBCHAT_AI_ENABLED and the widget's AI replies on); null otherwise. */
+  ai?: AiIdentity | null;
 }
 
 const SEND_RETRIES = 3;
@@ -55,9 +62,21 @@ const DEFAULT_RETRY_MS = 2000;
 const DETAILS_WAIT_MAX_MS = 10_000;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/**
+ * v1.5-j: the page rule's starters replace the form's starters and its greeting replaces the look's greeting (shown even
+ * when the owner switched the greeting off); without a page agent both are returned unchanged.
+ */
+export function withPageAgent(prechat: PublicPrechat, appearance: PublicAppearance, pageAgent: PublicPageAgent | null):
+  { prechat: PublicPrechat; look: PublicAppearance } {
+  return {
+    prechat: pageAgent?.starters.length ? { ...prechat, starters: pageAgent.starters } : prechat,
+    look: pageAgent?.greeting ? { ...appearance, greeting: { on: true, text: pageAgent.greeting } } : appearance,
+  };
+}
+
 /** The frame's look, without any network or window wiring (also what the tests render). */
 export function ChatView({ items, away, look, unavailable, maxLength, onClose, onSend, onRetry, onAttach, onRenewFile,
-  composerRef, gate, card, starters, notice, className }: {
+  composerRef, gate, card, starters, notice, className, ai }: {
   items: ChatItem[]; away: boolean; look: PublicAppearance; unavailable?: boolean; maxLength: number;
   onClose?: () => void; onSend(text: string, website: string): void; onRetry?: (clientId: string) => void;
   onAttach?: (file: File) => void; onRenewFile?: (id: string) => Promise<string | null>;
@@ -70,6 +89,8 @@ export function ChatView({ items, away, look, unavailable, maxLength, onClose, o
   notice?: string | null;
   /** The Settings preview gives it a fixed height. */
   className?: string;
+  /** v1.5-j: the AI's name and avatar on its replies. */
+  ai?: AiIdentity | null;
 }) {
   const t = useTranslations('WebchatWidget');
   return (
@@ -84,7 +105,7 @@ export function ChatView({ items, away, look, unavailable, maxLength, onClose, o
           {gate ? <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">{gate}</div> : (
             <>
               <MessageList items={items} title={look.title} greeting={look.greeting.on ? look.greeting.text ?? t('greeting') : null}
-                onRetry={onRetry} onRenewFile={onRenewFile} />
+                onRetry={onRetry} onRenewFile={onRenewFile} ai={ai} />
               {card && <div className="max-h-[60%] shrink-0 overflow-y-auto border-t border-border px-4 py-4">{card}</div>}
               {starters}
               {notice && <p role="alert" className="px-4 pb-2 text-sm text-destructive" data-testid="webchat-notice">{notice}</p>}
@@ -139,7 +160,7 @@ export function WebchatFrame(props: WebchatFrameProps) {
 }
 
 function LiveFrame({ widgetKey, maxLength, pollOpenMs, pollClosedMs, away: initialAway, allowedDomains, prechat,
-  uploads: initialUploads, appearance }: WebchatFrameProps) {
+  uploads: initialUploads, appearance, ai = null }: WebchatFrameProps) {
   const t = useTranslations('WebchatWidget');
   const tokens = useMemo(() => createTokenStore(widgetKey), [widgetKey]);
   const [chat, dispatch] = useReducer(chatReducer, undefined, () => initialChat(tokens.readAt()));
@@ -155,6 +176,8 @@ function LiveFrame({ widgetKey, maxLength, pollOpenMs, pollClosedMs, away: initi
   const [dismissed, setDismissed] = useState(false);
   const [sentNow, setSentNow] = useState(false);
   const [identity, setIdentity] = useState<WidgetIdentity | null>(null);
+  // v1.5-j: the page rule's greeting and starters for this page, from the session answer.
+  const [pageAgent, setPageAgent] = useState<PublicPageAgent | null>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   // Set when the visitor sends the form: the message box exists only once that is rendered.
   const focusComposer = useRef(false);
@@ -186,6 +209,7 @@ function LiveFrame({ widgetKey, maxLength, pollOpenMs, pollClosedMs, away: initi
       for (let attempt = 0; attempt < 2; attempt += 1) {
         const result = await api.session({ page_url: pageUrlFor(origin, init), referrer: init.referrer, website: '' });
         if (result.status === 201 && typeof result.body?.visitor_token === 'string') {
+          setPageAgent(parsePageAgent(result.body.page_agent));
           // Clearing first also forgets that an earlier visitor sent the form.
           tokens.clear();
           tokens.set(result.body.visitor_token);
@@ -198,6 +222,7 @@ function LiveFrame({ widgetKey, maxLength, pollOpenMs, pollClosedMs, away: initi
           return;
         }
         if (result.status === 200) {
+          setPageAgent(parsePageAgent(result.body?.page_agent));
           setHasToken(Boolean(tokens.get()));
           if (typeof result.body?.has_chat === 'boolean' && (result.body.has_chat || !sentOnce.current)) {
             setHasChat(result.body.has_chat);
@@ -412,15 +437,20 @@ function LiveFrame({ widgetKey, maxLength, pollOpenMs, pollClosedMs, away: initi
     else void deliverText(clientId, item.text, '');
   }, [deliverFile, deliverText]);
 
-  const view = prechatView({ prechat, hasChat, done: detailsDone, dismissed, sentNow, items: chat.items.length });
+  const { prechat: shownPrechat, look } = withPageAgent(prechat, appearance, pageAgent);
+  const view = prechatView({ prechat: shownPrechat, hasChat, done: detailsDone, dismissed, sentNow, items: chat.items.length });
+  // v1.5-i: the AI's suggested replies, under its newest answer while it is the last message. A tap is an ordinary message.
+  const last = chat.items[chat.items.length - 1];
+  const chips = last?.from === 'team' && last.chips?.length ? last.chips : null;
 
   return (
-    <ChatView items={chat.items} away={away} look={appearance} unavailable={unavailable} maxLength={maxLength} composerRef={composerRef}
+    <ChatView items={chat.items} away={away} look={look} unavailable={unavailable} maxLength={maxLength} composerRef={composerRef} ai={ai}
       onClose={unavailable ? undefined : () => bridgeRef.current?.post({ type: 'close' })} onSend={send} onRetry={retry}
       onAttach={uploads ? attach : undefined} onRenewFile={renewFile} notice={notice}
       gate={view.gate === 'form' ? <PrechatForm prechat={prechat} prefill={identity} onSubmit={submitDetails} focus={chat.open} />
         : view.gate === 'wait' ? <div aria-busy="true" data-testid="webchat-details-wait" /> : undefined}
       card={view.card && <PrechatForm prechat={prechat} prefill={identity} onSubmit={submitDetails} onDismiss={() => setDismissed(true)} />}
-      starters={view.starters && <Starters items={prechat.starters} onPick={(text) => send(text, '')} />} />
+      starters={view.starters ? <Starters items={shownPrechat.starters} onPick={(text) => send(text, '')} />
+        : chips && <Starters items={chips} label={t('chipsLabel')} onPick={(text) => send(text, '')} />} />
   );
 }

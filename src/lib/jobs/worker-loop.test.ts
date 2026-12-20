@@ -7,10 +7,10 @@ const queue = vi.hoisted(() => ({
   claims: 0,
 }));
 vi.mock('./queue', () => ({
-  // Lanes as in claimJob: 'bulk' takes only campaign passes here, 'timers' flow timers, 'inbound' the rest, 'all' any.
+  // Lanes as in claimJob: 'bulk' takes only campaign passes and CRM jobs here, 'timers' flow timers, 'inbound' the rest, 'all' any.
   claimJob: vi.fn(async (lane: string = 'all') => {
     queue.claims += 1;
-    const laneOf = (type: string) => (type === 'broadcast.dispatch' ? 'bulk' : type === 'flow.timer' ? 'timers' : 'inbound');
+    const laneOf = (type: string) => (type === 'broadcast.dispatch' || type === 'crm.sync' ? 'bulk' : type === 'flow.timer' ? 'timers' : 'inbound');
     const index = queue.pending.findIndex((j) => lane === 'all' || laneOf(j.type) === lane);
     return index < 0 ? null : queue.pending.splice(index, 1)[0];
   }),
@@ -135,6 +135,17 @@ describe('[audit-10/37] concurrent job slots', () => {
     const controller = new AbortController();
     await runWorkerLoop({ signal: controller.signal, heartbeat: false, scheduleWork: null, idleMs: 5, lanes: ['inbound'], handleJob: async () => { controller.abort(); } });
     expect(withLaneLock).toHaveBeenCalledWith('conversation:c1', expect.any(Function));
+  });
+
+  it('runs a keyed CRM job without the lock, which would pin an uncounted connection per bulk slot', async () => {
+    const { withLaneLock } = await import('./queue');
+    vi.mocked(withLaneLock).mockClear();
+    queue.pending = [{ ...job('crm', 'crm.sync'), lane_key: 'crm:c1' }];
+    const controller = new AbortController();
+    await runWorkerLoop({ signal: controller.signal, heartbeat: false, scheduleWork: null, idleMs: 5, lanes: ['bulk'], handleJob: async () => { controller.abort(); } });
+    expect(withLaneLock).toHaveBeenCalledTimes(1);
+    expect(withLaneLock).toHaveBeenCalledWith(null, expect.any(Function));
+    expect(queue.finished.map((f) => f.id)).toContain('crm');
   });
 
   it('backs off polling while idle and polls at once again after a job', async () => {

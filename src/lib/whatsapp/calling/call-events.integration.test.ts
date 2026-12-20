@@ -120,6 +120,24 @@ describe.skipIf(!fixtureDatabaseUrls())('call events on PostgreSQL', { timeout: 
     expect((await all("SELECT count(*)::int AS n FROM domain_events WHERE type='call.recording_ready' AND account_id=$1", [a.accountId]))[0].n).toBe(before);
   });
 
+  it('records a transcript once, when it is ready, with ids only (v2.0-e2)', async () => {
+    const add = async () => {
+      const callId = await call('completed'), id = randomUUID();
+      await write(a, "INSERT INTO whatsapp_call_recordings(id,account_id,call_id,recorded_by,status,mime_type) VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,'ready','audio/webm')",
+        id, a.accountId, callId, a.users.owner.userId);
+      await write(a, 'INSERT INTO whatsapp_call_transcripts(account_id,recording_id,call_id) VALUES($1::uuid,$2::uuid,$3::uuid)', a.accountId, id, callId);
+      return { callId, id };
+    };
+    const set = (id: string, status: string) => write(a, `UPDATE whatsapp_call_transcripts SET status=$3, text=CASE WHEN $3='ready' THEN 'spoken secret' END, duration_seconds=5, language='en'
+      WHERE account_id=$1::uuid AND recording_id=$2::uuid`, a.accountId, id, status);
+    const done = await add(), silent = await add();
+    for (const status of ['ready', 'ready', 'pending', 'ready']) await set(done.id, status);
+    for (const status of ['empty', 'failed']) await set(silent.id, status);
+    const rows = (await events(done.callId)).filter((e) => e.type === 'call.transcript_ready');
+    expect(rows.map((e) => [e.contact_id, e.data])).toEqual([[a.contactId, { call_id: done.callId, recording_id: done.id, duration_seconds: 5, language: 'en' }]]);
+    expect((await events(silent.callId)).some((e) => e.type === 'call.transcript_ready')).toBe(false);
+  });
+
   it('goes only to the own WhatsApp endpoints of the workspace, and starts no rule or flow', async () => {
     const endpoint = async (t: TenantFixture, channels: string[]) => (await all(
       `INSERT INTO webhook_endpoints(account_id,created_by,url,secret,events,channels)

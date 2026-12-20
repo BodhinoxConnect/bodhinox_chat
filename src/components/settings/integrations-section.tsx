@@ -17,6 +17,9 @@ import type { HealthState, IntegrationHealthRow, IntegrationKind } from '@/lib/p
 import { AutomationToolsCard, useAutomationTools } from './automation-tools-card';
 import { IncomingHooksCard } from './incoming-hooks-card';
 import { incomingHooksUiEnabled } from '@/lib/integrations/incoming-hooks/config';
+import { CrmCard, useCrmConnections } from './integrations/crm-card';
+import { EmailToolsCard } from './integrations/email-tools-card';
+import { emailToolsUiEnabled } from '@/lib/integrations/email-tools/config';
 import { GoogleSheetsCard } from './integrations/google-sheets-card';
 import { IntegrationHealthCard } from './integrations/health-card';
 import { SettingsPanelHead } from './settings-panel-head';
@@ -47,6 +50,8 @@ export function IntegrationsSection({ focus, onOpenSection }: {
   const { accountId, canEditSettings } = useAuth();
   const plan = usePlan();
   const automationTools = useAutomationTools();
+  // v2.1-d: shown only while GET /api/integrations/crm answers.
+  const crm = useCrmConnections();
 
   // An old link to Meetings & shipping or Ads lands on that card.
   useEffect(() => {
@@ -74,6 +79,13 @@ export function IntegrationsSection({ focus, onOpenSection }: {
         </div>
         {/* Stage 5 (5G): Google Sheets, behind GOOGLE_SHEETS_ENABLED. */}
         <div id="integration-sheets" tabIndex={-1} className="scroll-mt-4 outline-none"><GoogleSheetsCard canEdit={canEditSettings} /></div>
+        {crm.providers && (
+          <div id="integration-crm" tabIndex={-1} className="scroll-mt-4 outline-none">
+            <CrmCard providers={crm.providers} canEdit={canEditSettings} onChanged={crm.reload} />
+          </div>
+        )}
+        {/* v2.4-g: Mailchimp, behind NEXT_PUBLIC_EMAIL_TOOLS_ENABLED; the card hides itself while the server switch is off. */}
+        {emailToolsUiEnabled() && <div id="integration-mailchimp" tabIndex={-1} className="scroll-mt-4 outline-none"><EmailToolsCard /></div>}
         {incomingHooksUiEnabled() && <div id="integration-incomingHooks" tabIndex={-1} className="scroll-mt-4 outline-none"><IncomingHooksCard /></div>}
         {automationTools && (
           <div id="integration-automationTools" tabIndex={-1} className="scroll-mt-4 outline-none">

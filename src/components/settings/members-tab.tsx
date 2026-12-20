@@ -30,6 +30,8 @@ import {
   Mail,
   Radio,
   MailX,
+  Phone,
+  Plus,
   Trash2,
   Users,
 } from 'lucide-react';
@@ -71,6 +73,8 @@ import { InviteMemberDialog } from './invite-member-dialog';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsMoreMenu } from './settings-row';
 import { ROLE_META } from './role-meta';
 import { channelCount, MemberChannelsDialog, type MemberChannelList } from './member-channels-dialog';
+import { MemberLoginPhoneDialog } from './member-login-phone-dialog';
+import { whatsappCodesUiEnabled } from '@/lib/auth/mfa-whatsapp-config';
 import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { useInstagramAccounts } from '@/components/instagram/use-instagram-accounts';
 
@@ -121,7 +125,7 @@ export function MembersTab({ inviteOpen, onInviteOpenChange }: { inviteOpen: boo
   const t = useTranslations('Settings.members');
   const tRoles = useTranslations('Settings.roles');
   const tTeam = useTranslations('SettingsRedesign.team');
-  const { user, canManageMembers } = useAuth();
+  const { user, canManageMembers, accountRole } = useAuth();
   const { formatWith } = useWorkspaceTime();
   const fmtDate = (iso: string) => formatWith(iso, { year: 'numeric', month: 'short', day: 'numeric' });
   const { getPresence, getRow, now } = usePresence();
@@ -140,6 +144,9 @@ export function MembersTab({ inviteOpen, onInviteOpenChange }: { inviteOpen: boo
   const instagramAccounts = useInstagramAccounts();
   const hasChannelChoice = numbers.length + instagramAccounts.length >= 2;
   const [channelsMember, setChannelsMember] = useState<Member | null>(null);
+  // v1.4-r: the number for sign-in codes on WhatsApp.
+  const tLoginPhone = useTranslations('Settings.members.loginPhone');
+  const [phoneMember, setPhoneMember] = useState<Member | null>(null);
 
   const loadEverything = useCallback(async () => {
     try {
@@ -497,6 +504,14 @@ export function MembersTab({ inviteOpen, onInviteOpenChange }: { inviteOpen: boo
                             onSelect: () => setChannelsMember(member),
                           },
                           {
+                            label: tLoginPhone('menu'),
+                            icon: Phone,
+                            disabled: isBusy,
+                            // An owner sets anyone's and their own; an admin only an agent's or a viewer's.
+                            hidden: !whatsappCodesUiEnabled() || (accountRole !== 'owner' && member.role !== 'agent' && member.role !== 'viewer'),
+                            onSelect: () => setPhoneMember(member),
+                          },
+                          {
                             label: t('removeBtn'),
                             icon: Trash2,
                             destructive: true,
@@ -574,6 +589,13 @@ export function MembersTab({ inviteOpen, onInviteOpenChange }: { inviteOpen: boo
           onSaved={(channels) =>
             setMembers((prev) => prev.map((m) => (m.user_id === channelsMember.user_id ? { ...m, channels } : m)))
           }
+        />
+      )}
+
+      {phoneMember && (
+        <MemberLoginPhoneDialog
+          member={{ user_id: phoneMember.user_id, name: phoneMember.full_name || t('unnamed') }}
+          onClose={() => setPhoneMember(null)}
         />
       )}
 

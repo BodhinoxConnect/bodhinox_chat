@@ -14,10 +14,12 @@ const SRC = resolve(__dirname, '../..');
 const ROOTS = [
   'lib/ai/assist', 'lib/ai/assess', 'lib/ai/insights', 'lib/ai/safety', 'lib/ai/context-providers', 'lib/ai/evals',
   'lib/ai/task.ts', 'lib/ai/retention.ts', 'lib/ai/settings.ts', 'lib/ai/budget.ts', 'lib/ai/gate.ts', 'lib/ai/log.ts',
-  'lib/ai/feature-budgets.ts',
+  'lib/ai/feature-budgets.ts', 'lib/ai/transcribe',
   'app/api/ai/assist', 'app/api/ai/assess', 'app/api/ai/insights', 'app/api/ai/quality', 'app/api/ai/settings',
   'components/inbox/ai-assist', 'components/inbox/ai-assessment', 'components/analytics/ai-insights',
   'components/settings/ai-assistant-settings.tsx', 'components/settings/ai-quality.tsx',
+  // The automation health check (v1.5-k) reads automations and never changes or runs one.
+  'lib/automations/doctor', 'app/api/automations/health',
 ];
 
 /** Modules that send to customers, dispatch outbound work or mutate payments, orders, shipments, appointments or attendance. */
@@ -43,6 +45,10 @@ const WRITABLE_TABLES = new Set([
   'ai_reply_events',
   // Saved Polish prompts (v1.3-g): an admin writes them in the settings, never the model.
   'ai_rewrite_prompts',
+  // What a customer's voice note says (v1.5-a): written by the transcription job.
+  'message_transcripts',
+  // What the automation health check found (v1.5-k): written by its own scan, and Explain's words.
+  'automation_health_runs',
 ]);
 
 const isTest = (file: string) => /\.test\.tsx?$/.test(file);
@@ -120,11 +126,13 @@ describe('AI assistant boundaries', () => {
     expect(violations).toEqual([]);
   });
 
-  it('reaches providers only through generateReply / embedTexts (no adapter imports, no raw fetch)', () => {
+  it('reaches providers only through generateReply / embedTexts / transcribeAudio (no adapter imports, no raw fetch)', () => {
     const adapters = [...reached.entries()].filter(([id]) => /^@\/lib\/ai\/providers\/(?!fake$)/.test(id))
-      .filter(([, from]) => !/^@\/lib\/ai\/(?:generate|embeddings)$/.test(from));
+      .filter(([, from]) => !/^@\/lib\/ai\/(?:generate|embeddings|transcribe\/(?:adapter|openai|gemini))$/.test(from));
     expect(adapters).toEqual([]);
     const fetching = files.filter((f) => !/[\\/](?:generate|embeddings|openrouter|openrouter-catalogue|crawler|validate)\.ts$/.test(f)
+      // Reads a stored voice note from Meta's own hosts; never a provider.
+      && !/[\\/]transcribe[\\/]fetch-audio\.ts$/.test(f)
       && !/[\\/]components[\\/]/.test(f) && !/[\\/]providers[\\/]/.test(f))
       .filter((f) => /(?<![\w.])fetch\s*\(/.test(readFileSync(f, 'utf8')))
       .map(moduleId);

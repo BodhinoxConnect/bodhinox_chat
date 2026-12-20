@@ -10,7 +10,7 @@ export { BULK_JOB_TYPES, TIMER_JOB_TYPES, type JobLane };
 export interface Job { id: string; type: string; tenant_id: string | null; payload: Record<string, unknown>; attempts: number; max_attempts: number; lease_token: string; lane_key?: string | null }
 export interface JobOptions { tenantId?: string; runAt?: Date; dedupeKey?: string; maxAttempts?: number; requeueCompleted?: boolean }
 const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigger', 'broadcast.dispatch', 'webhook.delivery', 'automation.resume', 'automation.schedule', 'flow.sweep', 'flow.timer', 'whatsapp.health_sync', 'inbox.notification_digest', 'inbox.notification_push', 'whatsapp.status_retry',
-  'instagram.token_sweep', 'instagram.profile_fetch', 'instagram.private_reply', 'instagram.resubscribe',
+  'instagram.token_sweep', 'instagram.insights_sync', 'instagram.caption_code_poll', 'instagram.profile_fetch', 'instagram.private_reply', 'instagram.resubscribe',
   // Phase 12: replay of a failed flow run, and due scheduled reports per workspace.
   'flow.replay', 'analytics.report_schedules',
   // Phase 13: AI assessment (debounced per conversation), insight runs and daily AI data retention.
@@ -19,14 +19,26 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   'ai.auto_reply_retry',
   // An inbound AI auto-reply waiting a few seconds for the rest of a burst of messages.
   'ai.auto_reply_burst',
+  // v1.5-f: activates an AI cart link once Meta accepted it (inserted directly by lib/ai/reply-commerce openAiCart).
+  'ai.cart_activate',
+  // v1.5-g: the one follow-up of an order the AI took (inserted directly by lib/ai/sales-followup queueSalesFollowupTx).
+  'ai.sales_followup',
   // Auto-labelling of a new conversation (one job per conversation).
   'ai.auto_label',
+  // v1.5-k: "Check again" on the automation health page (lib/automations/doctor/scan).
+  'automations.health_scan',
+  // v1.5-a: writes out one voice note (inserted directly with its message_transcripts row by lib/ai/transcribe/enqueue.ts).
+  'ai.transcribe_audio',
+  // v1.5-b: the bots' turn for a written-out voice note (inserted directly with its transcript by lib/ai/transcribe/enqueue.ts).
+  'ai.voice_followup',
   // Stage 5: public API flow starts and due sequence messages (both also inserted directly with their own dedupe keys).
   'api.start_flow', 'sequences.due',
   // Store plan Phase 4: a queued product CSV import.
   'commerce.product_import', 'commerce.platform_import',
   // Store plan Phase 4: an admin's "Sync now" of the full Meta catalogue sync (changes queue it from database triggers).
   'commerce.meta_catalogue_sync',
+  // v2.4-e2: the link page's Instagram grid refresh (also inserted directly by the sweep and the settings save).
+  'commerce.link_page_grid',
   // Khaga Support: one support-link event to the SOP app (queued by the outbox trigger; requeued after the event before it).
   'support.link_deliver',
   // Batch 5: the daily per-workspace template sync from Meta (lib/whatsapp/template-sync-job).
@@ -43,6 +55,8 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   'whatsapp.call_orphan_terminate',
   // v2.0-e: joins a call recording's chunks, and the optional "this call is recorded" text (payloads hold ids only).
   'whatsapp.call_recording_finalize', 'whatsapp.call_recording_notice',
+  // v2.0-e2: writes out one call recording (inserted directly with its row by lib/calls/transcripts.ts).
+  'whatsapp.call_transcribe',
   // v1.1-r: deletes the stored file of a message the customer deleted (queued in SQL by message-revoke.ts).
   'whatsapp.revoked_media_delete',
   // v1.1-r: a delete notice handled before its message was stored, tried again.
@@ -58,7 +72,17 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   // v1.4-p: the "new device signed in" email, claimed on the device before it is sent.
   'auth.device_alert_email',
   // v1.4-i: best-customer groups, nightly per workspace and one buyer after a paid order changed (the second is queued by a trigger on orders).
-  'commerce.rfm_refresh', 'commerce.rfm_refresh_contact']);
+  'commerce.rfm_refresh', 'commerce.rfm_refresh_contact',
+  // v1.4-m: picks the better version of an A/B campaign (also inserted directly by lib/broadcasts/ab-winner).
+  'broadcast.ab_decide',
+  // v1.4-f: looks for a shop address's TXT record (queued by the claim, "Check now", itself until it is found, and daily once it is proven).
+  'shop.domain_verify',
+  // v1.4-n: status page emails (both first inserted by the database functions that cause them).
+  'status.confirm_email', 'status.notify',
+  // v2.1-d: one contact sent to a connected CRM (queued by a trigger on contacts and by lib/integrations/crm/sync-queue).
+  'crm.sync',
+  // v2.4-g: one lead to Mailchimp (inserted directly by lib/integrations/email-tools/queue).
+  'email_tools.push']);
 export async function enqueueJob(type: string, payload: Record<string, unknown>, options: JobOptions = {}): Promise<string> {
   assertLiveEffects('job');
   if (!types.has(type) || JSON.stringify(payload).length > 2 * 1024 * 1024) throw new Error('Invalid job contract');

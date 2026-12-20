@@ -204,6 +204,11 @@ export const RATE_LIMITS = {
    *  while still bounding accidental abuse from a script run in a
    *  loop or a compromised admin session spamming role flips. */
   adminAction: { limit: 30, windowMs: 60_000 },
+  /** v2.1-h: refreshing the CRM details of a contact, per member and per workspace. */
+  crmRefreshUser: { limit: 30, windowMs: 60_000 },
+  crmRefreshAccount: { limit: 120, windowMs: 60_000 },
+  /** v2.1-k: opening a chat by phone number (/inbox/open), per member. */
+  inboxOpen: { limit: 60, windowMs: 60_000 },
   /** Campaign test sends (up to 3 real messages each), per user. */
   campaignTest: { limit: 10, windowMs: 60_000 },
   /** Flow API Request "Test request": each call reaches a third-party server. */
@@ -280,6 +285,18 @@ export const RATE_LIMITS = {
   webchatDetailsIp: { limit: 20, windowMs: 60_000 },
   webchatDetailsVisitor: { limit: 10, windowMs: 3_600_000 },
   webchatDetailsWidget: { limit: 600, windowMs: 3_600_000 },
+  /** v1.5-i: AI replies in website chat (shared): per visitor chat per hour, per widget per minute; the daily cap is the widget's own. */
+  webchatAiVisitor: { limit: 20, windowMs: 3_600_000 },
+  webchatAiWidget: { limit: 60, windowMs: 60_000 },
+  /**
+   * v1.4-n: the status page's subscribe form (shared). Ip: every request of a caller. CallerHour and CallerDay: its requests that
+   * may send an email. Then per inbox (mailboxKey) and over everyone.
+   */
+  statusSubscribeIp: { limit: 30, windowMs: 600_000 },
+  statusSubscribeCallerHour: { limit: 5, windowMs: 3_600_000 },
+  statusSubscribeCallerDay: { limit: 10, windowMs: 86_400_000 },
+  statusSubscribeEmail: { limit: 3, windowMs: 86_400_000 },
+  statusSubscribeAll: { limit: 300, windowMs: 3_600_000 },
 } as const;
 
 /**

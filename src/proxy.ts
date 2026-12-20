@@ -10,14 +10,15 @@ import { requestIpKey } from '@/lib/auth/request-ip';
 import { postLoginPath } from '@/lib/auth/callback';
 import { checkLocalRateLimit } from '@/lib/rate-limit';
 import { webchatEnabled } from '@/lib/webchat/config';
+import { webFormsEnabled } from '@/lib/web-forms/config';
 import { incomingHooksEnabled } from '@/lib/integrations/incoming-hooks/config';
 import { chatSourceTrackingEnabled, CLICK_BURST_PER_IP, UNCOUNTED_HEADER } from '@/lib/chat-links/config';
 import { DENY, frameGuard } from '@/lib/webchat/frame-headers';
 import { isStaging } from '@/lib/runtime/app-env';
+import { shopCustomDomainEnabled } from '@/lib/commerce/shop-domain-config';
+import { customShopResponse, STORE_PAGE_BURST } from '@/lib/commerce/shop-host-proxy';
+import { statusPageMode } from '@/lib/status/config';
 import { AUTOMATION_RULES_PATH, AUTOMATION_SEQUENCES_PATH } from '@/components/layout/sections';
-
-/** Public shop page views per client IP per minute (in memory, best effort). */
-const STORE_PAGE_BURST = { limit: 240, windowMs: 60_000 };
 
 const protectedPaths = [
   '/dashboard',
@@ -62,7 +63,22 @@ function automationKindTarget(url: URL): string | null {
   return channel === 'whatsapp' || channel === 'instagram' ? `${path}?channel=${channel}` : path;
 }
 
+/**
+ * The page to come back to after signing in: the path only, except /inbox/open (v2.1-k), which keeps its phone number as digits only, so a
+ * CRM link still opens the chat after the sign-in.
+ */
+function loginNextOf(url: URL): string {
+  if (url.pathname !== '/inbox/open') return url.pathname;
+  const digits = (url.searchParams.get('phone') ?? '').replace(/\D/g, '').slice(0, 15);
+  return digits ? `${url.pathname}?phone=${digits}` : url.pathname;
+}
+
 export async function proxy(request: NextRequest) {
+  // A shop's own web address (v1.4-f): only that shop's pages and APIs exist there. Null = the app's own address, as always.
+  if (shopCustomDomainEnabled()) {
+    const shop = await customShopResponse(request);
+    if (shop) return shop;
+  }
   const pathname = request.nextUrl.pathname;
   const response = NextResponse.next();
   response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -110,9 +126,14 @@ export async function proxy(request: NextRequest) {
     // Website chat visitor API (v1.2-w2, only while WEBCHAT_ENABLED is on): anonymous, the credential is a
     // bearer visitor token in a header, and each POST checks its own Origin.
     (webchatEnabled() && pathname.startsWith('/api/public/webchat/')) ||
+    // Web forms (v2.4-f, only while WEB_FORMS_ENABLED is on): anonymous; each POST checks its own Origin.
+    (webFormsEnabled() && pathname.startsWith('/api/public/forms/')) ||
     // Incoming webhook links (v1.2-d, only while INCOMING_HOOKS_ENABLED is on): server to server, the token in the
     // path is the only credential, so a stray staff cookie must neither 401 nor demand the CSRF header.
     (incomingHooksEnabled() && pathname.startsWith('/api/hooks/in/')) ||
+    // The public status page (v1.4-n, only while it is served in the app): anonymous. Subscribe and confirm check their own Origin;
+    // one-click unsubscribe is posted by mail providers, and its signed token can only unsubscribe.
+    (pathname.startsWith('/api/public/status/') && statusPageMode() === 'in_app') ||
     // The SOP support app (server to server): the HMAC signature is the only authentication, checked by the route.
     pathname.startsWith('/api/support-link/'))
     return response;
@@ -163,7 +184,7 @@ export async function proxy(request: NextRequest) {
       const target = request.nextUrl.clone();
       target.pathname = '/mfa';
       target.search = '';
-      target.searchParams.set('next', postLoginPath(request.nextUrl.searchParams.get('invite'), request.nextUrl.searchParams.get('next') ?? (protectedPage ? pathname : null)));
+      target.searchParams.set('next', postLoginPath(request.nextUrl.searchParams.get('invite'), request.nextUrl.searchParams.get('next') ?? (protectedPage ? loginNextOf(request.nextUrl) : null)));
       return NextResponse.redirect(target);
     }
     if (
@@ -196,7 +217,7 @@ export async function proxy(request: NextRequest) {
       const target = request.nextUrl.clone();
       target.pathname = '/login';
       target.search = '';
-      target.searchParams.set('next', pathname);
+      target.searchParams.set('next', loginNextOf(request.nextUrl));
       return NextResponse.redirect(target);
     }
     // Answered here, not by redirect() in the page: the dashboard shell renders only its spinner on the server, so a

@@ -228,6 +228,22 @@ describe('website chat state (V1.2, WEBCHAT_ENABLED)', () => {
     }
   });
 
+  it('adds automationHealth: true only while AI_AUTOMATION_DOCTOR_ENABLED is exactly "true" (v1.5-k)', async () => {
+    const off = await getWorkspaceChannels(fakeTx().tx, ACCOUNT, {});
+    for (const value of ['1', 'TRUE', ''])
+      expect(JSON.stringify(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { AI_AUTOMATION_DOCTOR_ENABLED: value }))).toBe(JSON.stringify(off));
+    expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { AI_AUTOMATION_DOCTOR_ENABLED: 'true' })).toEqual({ ...off, automationHealth: true });
+  });
+
+  it('adds crm: true only while a CRM is switched on and set up (v2.1-h)', async () => {
+    const off = await getWorkspaceChannels(fakeTx().tx, ACCOUNT, {});
+    expect(off).not.toHaveProperty('crm');
+    expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { CRM_HUBSPOT_ENABLED: 'true' })).not.toHaveProperty('crm');
+    expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { CRM_ZOHO_ENABLED: 'true' })).not.toHaveProperty('crm');
+    const on = { CRM_HUBSPOT_ENABLED: 'true', CRM_HUBSPOT_CLIENT_ID: 'id', CRM_HUBSPOT_CLIENT_SECRET: 'test-only', APP_URL: 'https://app.test' };
+    expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, on)).toEqual({ ...off, crm: true });
+  });
+
   it('adds tasks: true only while TASKS_ON_LEADS_ENABLED is exactly "true" (v1.3-h)', async () => {
     expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { TASKS_ON_LEADS_ENABLED: '1' })).not.toHaveProperty('tasks');
     const on = await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { TASKS_ON_LEADS_ENABLED: 'true' });
@@ -256,5 +272,22 @@ describe('website chat state (V1.2, WEBCHAT_ENABLED)', () => {
     const off = fakeTx({ widgets: true });
     expect((await getWorkspaceChannels(off.tx, ACCOUNT, {})).webchat).toBeUndefined();
     expect(off.calls.some((call) => call.sql.includes('web_widgets'))).toBe(false);
+  });
+});
+
+describe('hide messages switch (v2.4-j)', () => {
+  it('adds hideMessages only while HIDE_MESSAGE_ENABLED is exactly true', async () => {
+    expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, {})).not.toHaveProperty('hideMessages');
+    expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { HIDE_MESSAGE_ENABLED: '1' })).not.toHaveProperty('hideMessages');
+    expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { HIDE_MESSAGE_ENABLED: 'true' })).toMatchObject({ hideMessages: true });
+  });
+});
+
+describe('comment catch-up switch (v2.4-a)', () => {
+  it('adds commentCatchup only while IG_COMMENT_CATCHUP_ENABLED and INSTAGRAM_ENABLED are on', async () => {
+    expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, {})).not.toHaveProperty('commentCatchup');
+    expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { IG_COMMENT_CATCHUP_ENABLED: 'true' })).not.toHaveProperty('commentCatchup');
+    expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { INSTAGRAM_ENABLED: 'true', IG_COMMENT_CATCHUP_ENABLED: '1' })).not.toHaveProperty('commentCatchup');
+    expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { INSTAGRAM_ENABLED: 'true', IG_COMMENT_CATCHUP_ENABLED: 'true' })).toMatchObject({ commentCatchup: true });
   });
 });

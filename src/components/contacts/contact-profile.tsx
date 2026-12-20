@@ -35,6 +35,7 @@ import { ConversationNumberBadge } from '@/components/settings/numbers/conversat
 import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { authFetch } from '@/lib/auth/client';
 import { DELETED_PREVIEW } from '@/lib/inbox/deleted-message';
+import { HIDDEN_PREVIEW } from '@/lib/inbox/hidden-message';
 import { createClient } from '@/lib/data/client';
 import { addContactTag, deleteContactTag } from '@/lib/contacts/tag-api';
 import { formatCurrency } from '@/lib/currency';
@@ -53,6 +54,7 @@ import { useCan } from '@/hooks/use-can';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import type { ContactOverview, TimelineEvent } from '@/lib/contacts/profile';
 import type { Channel, Contact, ContactNote, Deal, MessageTemplate, Tag } from '@/types';
+import CrmSection from '@/components/inbox/crm-section';
 import { ContactForm } from './contact-form';
 import { ContactIdentities } from './contact-identities';
 import { InstagramFacts } from './instagram-facts';
@@ -802,7 +804,7 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
                       className="flex items-center gap-2.5 rounded-lg p-2 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
                       <span aria-hidden className={cn('size-2 shrink-0 rounded-full', c.channel === 'instagram' ? 'bg-pink-500' : c.channel === 'webchat' ? 'bg-sky-500' : 'bg-emerald-500')} />
                       <span className="min-w-0 flex-1">
-                        <strong className="block truncate text-[13px] font-semibold text-foreground">{c.last_message_text === DELETED_PREVIEW ? tl('deletedMessage') : c.last_message_text || (c.channel === 'instagram' ? 'Instagram' : 'WhatsApp')}</strong>
+                        <strong className="block truncate text-[13px] font-semibold text-foreground">{c.last_message_text === DELETED_PREVIEW ? tl('deletedMessage') : c.last_message_text === HIDDEN_PREVIEW ? tl('hiddenMessage') : c.last_message_text || (c.channel === 'instagram' ? 'Instagram' : 'WhatsApp')}</strong>
                         <small className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
                           <span className="shrink-0">
                             {[c.channel === 'instagram' ? 'Instagram' : 'WhatsApp', c.last_message_at ? formatLastSeen(c.last_message_at, locale, timeZone, t) : null].filter(Boolean).join(' · ')}
@@ -860,6 +862,9 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
           {canEdit && <ContactPayments contactId={contactId} className={CARD} titleClassName={CARD_TITLE} />}
 
           <ContactAppointmentsCard contactId={contact.id} contactName={contact.name} />
+
+          {/* v2.1-h: the linked CRM record; renders nothing unless a CRM is switched on and connected. */}
+          <CrmSection key={contact.id} contactId={contact.id} variant="card" className={CARD} titleClassName={CARD_TITLE} />
 
           {/* Deals */}
           <section className={CARD} aria-labelledby="ct-deals" data-support-area="contacts.profile.deals">

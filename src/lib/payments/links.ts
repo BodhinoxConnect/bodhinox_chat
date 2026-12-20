@@ -18,6 +18,10 @@
  *
  * Customer details are never sent to Razorpay (we deliver the link over
  * WhatsApp) and never logged.
+ *
+ * v1.5-h: the same state machine serves PayU (behind PAYU_ENABLED). Each step
+ * picks the adapter (link-provider.ts) by the row's own provider; a new link
+ * goes to the workspace's default provider (providers.resolveLinkProvider).
  */
 
 import { conversationVisible } from '@/lib/inbox/visibility-sql';
@@ -44,17 +48,9 @@ import { isRecipientNotAllowedError, phoneVariants } from '@/lib/whatsapp/phone-
 import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity';
 import { orderWebhookData, paymentLinkWebhookData, type CommerceWebhookEvent } from '@/lib/webhooks/commerce-events';
 import { capiValue, queueConversionEventTx } from '@/lib/meta-ads/capi';
-import {
-  cancelPaymentLink as razorpayCancel,
-  createPaymentLink as razorpayCreate,
-  fetchPaymentLink as razorpayFetch,
-  fetchPaymentLinkByReference as razorpayFetchByReference,
-  RazorpayError,
-  type CreatePaymentLinkResult,
-  type RazorpayLinkStatus,
-  type RazorpayPaymentLink,
-} from './razorpay';
-import { loadRazorpaySecrets, PaymentProviderError, type RazorpaySecrets } from './providers';
+import type { CreatePaymentLinkResult, RazorpayLinkStatus } from './razorpay';
+import { connectedLinkProviders, loadLinkSecrets, PaymentProviderError, resolveLinkProvider } from './providers';
+import { isLinkProviderName, linkProvider, providerFailure, type LinkProviderName, type LinkSecrets, type ProviderLink } from './link-provider';
 
 export const PAYMENT_LINK_STATUSES = ['creating', 'created', 'paid', 'partially_paid', 'expired', 'cancelled', 'failed', 'unknown'] as const;
 export type PaymentLinkStatus = (typeof PAYMENT_LINK_STATUSES)[number];
@@ -64,6 +60,8 @@ export const TERMINAL_STATUSES: ReadonlySet<PaymentLinkStatus> = new Set(['paid'
 
 /** Job that applies one verified Razorpay webhook delivery. */
 export const PAYMENT_EVENT_JOB = 'payments.razorpay_event';
+/** Job that applies one verified PayU webhook delivery (v1.5-h, payu-events.ts). */
+export const PAYU_EVENT_JOB = 'payments.payu_event';
 
 /** A creating row older than this is treated as an unknown outcome (the provider call times out at 15 s). */
 export const STALE_CREATING_MS = 2 * 60_000;
@@ -80,6 +78,7 @@ export type PaymentLinkErrorCode =
   | 'not_connected'
   | 'invalid_amount'
   | 'invalid_currency'
+  | 'currency_unsupported'
   | 'invalid_description'
   | 'invalid_expiry'
   | 'invalid_message'
@@ -107,6 +106,7 @@ const ERROR_STATUS: Record<PaymentLinkErrorCode, number> = {
   not_connected: 409,
   invalid_amount: 400,
   invalid_currency: 400,
+  currency_unsupported: 400,
   invalid_description: 400,
   invalid_expiry: 400,
   invalid_message: 400,
@@ -143,7 +143,7 @@ export class PaymentLinkError extends Error {
 /** One payment link as members (agent and above) may see it. Never contains secrets. */
 export interface PaymentLinkView {
   id: string;
-  provider: 'razorpay';
+  provider: LinkProviderName;
   provider_link_id: string | null;
   short_url: string | null;
   amount_minor: number;
@@ -194,7 +194,7 @@ const iso = (d: Date | string | null): string | null => (d ? new Date(d).toISOSt
 export function toView(row: LinkRow): PaymentLinkView {
   return {
     id: row.id,
-    provider: 'razorpay',
+    provider: isLinkProviderName(row.provider) ? row.provider : 'razorpay',
     provider_link_id: row.provider_link_id,
     short_url: row.short_url,
     amount_minor: minorFromDb(row.amount_minor) ?? 0,
@@ -252,6 +252,14 @@ export function flowPaymentReference(runId: string, nodeKey: string, seq: number
 /** The reference for an inbox/API request: one per account, user and client request id. */
 export function requestPaymentReference(accountId: string, userId: string, clientRequestId: string): string {
   return `in_${digest(`request:${accountId}:${userId}:${clientRequestId}`)}`;
+}
+
+/**
+ * The reference for the order an AI reply took (v1.5-g): one per account and customer message, so a replayed reply finds
+ * the same row instead of creating a second link. `ai_` plus 32 characters: within Razorpay's 40 and the table's check.
+ */
+export function aiPaymentReference(accountId: string, inboundMessageId: string): string {
+  return `ai_${digest(`ai:${accountId}:${inboundMessageId}`)}`;
 }
 
 /** The WhatsApp text that carries a link: the message, then the URL on its own line. */
@@ -396,19 +404,30 @@ export async function paymentLinkStatusCounts(tx: TenantTransaction, accountId: 
   return Object.fromEntries(rows.map((r) => [r.status, r.n]));
 }
 
-async function secretsOrThrow(accountId: string): Promise<RazorpaySecrets> {
+/** The credentials of the link's own provider; not_connected when it has none (or PayU is switched off). */
+async function secretsOrThrow(accountId: string, provider: string): Promise<LinkSecrets> {
   try {
-    return await loadRazorpaySecrets(accountId);
+    if (!isLinkProviderName(provider)) throw new PaymentProviderError('not_connected');
+    return await loadLinkSecrets(accountId, provider);
   } catch (error) {
     if (error instanceof PaymentProviderError) throw new PaymentLinkError('not_connected');
     throw error;
   }
 }
 
+/**
+ * Whether the workspace has a payment-link provider connected (v1.5-g: an AI reply offers a payment link only then).
+ * Razorpay, or PayU while PAYU_ENABLED is on (v1.5-h; the name is kept). Other errors throw.
+ */
+export async function razorpayConnected(accountId: string): Promise<boolean> {
+  return (await connectedLinkProviders(accountId)).length > 0;
+}
+
 function providerError(error: unknown): PaymentLinkError {
-  if (error instanceof RazorpayError) {
-    if (error.reason === 'auth') return new PaymentLinkError('provider_auth');
-    if (error.reason === 'unknown' || error.reason === 'rate_limited') return new PaymentLinkError('provider_unreachable');
+  const failure = providerFailure(error);
+  if (failure) {
+    if (failure.reason === 'auth') return new PaymentLinkError('provider_auth');
+    if (failure.reason === 'unknown' || failure.reason === 'rate_limited') return new PaymentLinkError('provider_unreachable');
     return new PaymentLinkError('provider_rejected');
   }
   return new PaymentLinkError('provider_unreachable');
@@ -497,7 +516,7 @@ async function assertNoLiveLink(tx: TenantTransaction, accountId: string, target
  * reference. The insert runs with the caller's own role, so RLS decides
  * whether an agent may create links at all.
  */
-async function claimReference(input: CreateLinkInput): Promise<{ row: LinkRow; inserted: boolean }> {
+async function claimReference(input: CreateLinkInput, provider: LinkProviderName): Promise<{ row: LinkRow; inserted: boolean }> {
   const agent = input.actor.kind === 'agent' ? input.actor : null;
   const context: TenantContext = agent ? { accountId: input.accountId, userId: agent.userId, role: agent.role } : { accountId: input.accountId, role: 'owner' };
   const prisma: PrismaClient = agent ? getPrisma() : getWorkerPrisma();
@@ -509,11 +528,11 @@ async function claimReference(input: CreateLinkInput): Promise<{ row: LinkRow; i
       await assertNoLiveLink(tx, input.accountId, targets, input.referenceId);
       const inserted = await tx.$queryRawUnsafe<LinkRow[]>(
         `INSERT INTO payment_links(account_id,provider,reference_id,amount_minor,currency,description,contact_id,conversation_id,order_id,appointment_id,flow_run_id,node_key,status,expires_at,created_by)
-         VALUES($1::uuid,'razorpay',$2,$3,$4,$5,$6::uuid,$7::uuid,$8::uuid,$9::uuid,$10::uuid,$11,'creating',$12,$13::uuid)
+         VALUES($1::uuid,$14,$2,$3,$4,$5,$6::uuid,$7::uuid,$8::uuid,$9::uuid,$10::uuid,$11,'creating',$12,$13::uuid)
          ON CONFLICT(reference_id) DO NOTHING RETURNING ${LINK_COLUMNS}`,
         input.accountId, input.referenceId, BigInt(input.amountMinor), input.currency, input.description || null,
         targets.contactId, targets.conversationId, targets.orderId, targets.appointmentId, input.flowRunId ?? null, input.nodeKey ?? null,
-        input.expireBy ?? null, agent?.userId ?? null,
+        input.expireBy ?? null, agent?.userId ?? null, provider,
       );
       if (inserted[0]) return { row: inserted[0], inserted: true };
       existing = await selectLink(tx, input.accountId, { referenceId: input.referenceId });
@@ -706,7 +725,7 @@ async function markUnknown(accountId: string, linkId: string): Promise<LinkRow |
   });
 }
 
-async function applyCreated(accountId: string, linkId: string, link: RazorpayPaymentLink): Promise<LinkRow | null> {
+async function applyCreated(accountId: string, linkId: string, link: ProviderLink): Promise<LinkRow | null> {
   const applied = await applyProviderState(accountId, linkId, {
     status: link.status === 'unknown' ? 'created' : link.status, providerLinkId: link.id, shortUrl: link.shortUrl, expireBy: link.expireBy,
   }, 'fetch');
@@ -716,7 +735,8 @@ async function applyCreated(accountId: string, linkId: string, link: RazorpayPay
 export type CreateOutcome = 'created' | 'existing' | 'rejected' | 'unknown';
 
 /** Calls Razorpay for a row this process has claimed (status 'creating') and records what happened. */
-async function createAtProvider(row: LinkRow, secrets: RazorpaySecrets, callbackUrl?: string | null): Promise<{ row: LinkRow; outcome: CreateOutcome; reason?: string }> {
+async function createAtProvider(row: LinkRow, secrets: LinkSecrets, callbackUrl?: string | null): Promise<{ row: LinkRow; outcome: CreateOutcome; reason?: string }> {
+  const adapter = linkProvider(secrets.provider);
   const expiresAt = row.expires_at ? new Date(row.expires_at) : undefined;
   if (expiresAt && expiresAt.getTime() < Date.now() + 15 * 60_000) {
     // Too late to create: the link would expire before Razorpay accepts it.
@@ -724,8 +744,7 @@ async function createAtProvider(row: LinkRow, secrets: RazorpaySecrets, callback
   }
   let result: CreatePaymentLinkResult;
   try {
-    result = await razorpayCreate({
-      keyId: secrets.keyId, keySecret: secrets.keySecret,
+    result = await adapter.create(secrets, {
       amountMinor: minorFromDb(row.amount_minor) ?? 0, currency: row.currency,
       description: row.description ?? undefined, referenceId: row.reference_id, expireBy: expiresAt,
       ...(callbackUrl ? { callbackUrl } : {}),
@@ -736,8 +755,8 @@ async function createAtProvider(row: LinkRow, secrets: RazorpaySecrets, callback
   }
   if (result.outcome === 'created') return { row: (await applyCreated(row.account_id, row.id, result.link)) ?? row, outcome: 'created' };
   if (result.outcome === 'rejected' && result.reason === 'duplicate_reference') {
-    // Razorpay already holds a link for this reference: adopt it.
-    const found = await razorpayFetchByReference({ keyId: secrets.keyId, keySecret: secrets.keySecret, referenceId: row.reference_id }).catch(() => null);
+    // The provider already holds a link for this reference: adopt it.
+    const found = await adapter.fetchByReference(secrets, row.reference_id).catch(() => null);
     if (found) return { row: (await applyCreated(row.account_id, row.id, found)) ?? row, outcome: 'created' };
     return { row: (await markUnknown(row.account_id, row.id)) ?? row, outcome: 'unknown' };
   }
@@ -755,9 +774,20 @@ async function createAtProvider(row: LinkRow, secrets: RazorpaySecrets, callback
 export async function createPaymentLinkRecord(input: CreateLinkInput): Promise<{ link: PaymentLinkView; outcome: CreateOutcome; reason?: string }> {
   validateCreateInput(input);
   if (!/^[A-Za-z0-9_-]{16,40}$/.test(input.referenceId)) throw new PaymentLinkError('reference_conflict');
-  const secrets = await secretsOrThrow(input.accountId);
-  const { row, inserted } = await claimReference(input);
+  // A new link goes to the workspace's provider (the default one, else Razorpay, else PayU); a replay keeps its row's own.
+  // PayU takes INR only: another currency goes to Razorpay, or is refused here, before any row is stored.
+  let provider: LinkProviderName | null;
+  try {
+    provider = await resolveLinkProvider(input.accountId, input.currency);
+  } catch (error) {
+    if (error instanceof PaymentProviderError) throw new PaymentLinkError('not_connected');
+    throw error;
+  }
+  if (!provider) throw new PaymentLinkError('currency_unsupported');
+  let secrets = await secretsOrThrow(input.accountId, provider);
+  const { row, inserted } = await claimReference(input, provider);
   if (!inserted) {
+    if (row.provider !== secrets.provider) secrets = await secretsOrThrow(input.accountId, row.provider);
     const settled = await settleExisting(row, secrets);
     return { link: toView(settled), outcome: 'existing' };
   }
@@ -766,7 +796,7 @@ export async function createPaymentLinkRecord(input: CreateLinkInput): Promise<{
 }
 
 /** A replayed create: an unknown or abandoned one is reconciled; anything else is returned as stored. */
-async function settleExisting(row: LinkRow, secrets: RazorpaySecrets): Promise<LinkRow> {
+async function settleExisting(row: LinkRow, secrets: LinkSecrets): Promise<LinkRow> {
   if (row.status === 'unknown' || (row.status === 'creating' && isStaleCreating(row))) {
     try {
       return (await reconcileRow(row, secrets)).row;
@@ -788,13 +818,13 @@ export function isStaleCreating(row: { status: string; updated_at: Date | string
  * re-read by id, which may show it paid. Throws PaymentLinkError('busy') when
  * a create is in flight and provider errors as PaymentLinkError.
  */
-async function reconcileRow(row: LinkRow, secrets: RazorpaySecrets): Promise<{ row: LinkRow; changed: boolean }> {
-  const creds = { keyId: secrets.keyId, keySecret: secrets.keySecret };
+async function reconcileRow(row: LinkRow, secrets: LinkSecrets): Promise<{ row: LinkRow; changed: boolean }> {
+  const adapter = linkProvider(secrets.provider);
   if (row.status === 'creating' && !isStaleCreating(row)) throw new PaymentLinkError('busy');
   if (row.status === 'unknown' || row.status === 'creating') {
-    let found: RazorpayPaymentLink | null;
+    let found: ProviderLink | null;
     try {
-      found = await razorpayFetchByReference({ ...creds, referenceId: row.reference_id });
+      found = await adapter.fetchByReference(secrets, row.reference_id);
     } catch (error) {
       throw providerError(error);
     }
@@ -815,9 +845,9 @@ async function reconcileRow(row: LinkRow, secrets: RazorpaySecrets): Promise<{ r
     return { row: created.row, changed: true };
   }
   if ((row.status === 'created' || row.status === 'partially_paid') && row.provider_link_id) {
-    let fetched: RazorpayPaymentLink;
+    let fetched: ProviderLink;
     try {
-      fetched = await razorpayFetch({ ...creds, id: row.provider_link_id });
+      fetched = await adapter.fetch(secrets, row);
     } catch (error) {
       throw providerError(error);
     }
@@ -865,7 +895,7 @@ export async function reconcilePaymentLink(accountId: string, linkId: string): P
     return { link: toView(row), changed: false };
   }
   if (TERMINAL_STATUSES.has(row.status as PaymentLinkStatus)) return { link: toView(row), changed: false };
-  const secrets = await secretsOrThrow(accountId);
+  const secrets = await secretsOrThrow(accountId, row.provider);
   const result = await reconcileRow(row, secrets);
   await resumeFlowForLink(result.row);
   return { link: toView(result.row), changed: result.changed };
@@ -875,13 +905,12 @@ export async function reconcilePaymentLink(accountId: string, linkId: string): P
 export async function cancelPaymentLinkRecord(accountId: string, linkId: string): Promise<PaymentLinkView> {
   const row = await loadForAction(accountId, linkId);
   if (!(row.status === 'created' || row.status === 'partially_paid') || !row.provider_link_id) throw new PaymentLinkError('not_cancellable');
-  const secrets = await secretsOrThrow(accountId);
-  const creds = { keyId: secrets.keyId, keySecret: secrets.keySecret };
-  let link: RazorpayPaymentLink;
+  const secrets = await secretsOrThrow(accountId, row.provider);
+  let link: ProviderLink;
   try {
-    link = await razorpayCancel({ ...creds, id: row.provider_link_id });
+    link = await linkProvider(secrets.provider).cancel(secrets, row);
   } catch (error) {
-    if (error instanceof RazorpayError && error.reason === 'invalid_request') {
+    if (providerFailure(error)?.reason === 'invalid_request') {
       // Usually already paid or expired: read the truth instead.
       const settled = await reconcileRow(row, secrets);
       await resumeFlowForLink(settled.row);
@@ -890,9 +919,15 @@ export async function cancelPaymentLinkRecord(accountId: string, linkId: string)
     }
     throw providerError(error);
   }
-  const applied = await applyProviderState(accountId, row.id, { status: link.status === 'unknown' ? 'cancelled' : link.status, providerLinkId: link.id }, 'fetch');
+  // Razorpay's cancel answers with the cancelled link; a PayU read we cannot parse changes nothing (the sweep reads it again).
+  const status = link.status === 'unknown' && secrets.provider === 'razorpay' ? 'cancelled' : link.status;
+  const applied = await applyProviderState(accountId, row.id, { status, providerLinkId: link.id }, 'fetch');
   const final = applied?.row ?? row;
   await resumeFlowForLink(final);
+  // PayU's deactivate call is not confirmed by its answer: a link still live after the re-read was not cancelled,
+  // so the route answers an error and the cancel job retries instead of reporting a cancel that did not happen.
+  if (secrets.provider === 'payu' && !TERMINAL_STATUSES.has(final.status as PaymentLinkStatus))
+    throw new PaymentLinkError('provider_unreachable');
   return toView(final);
 }
 
@@ -951,8 +986,11 @@ export interface RefundEventReceipt {
   status: string;
 }
 
-/** Reference prefixes Bodhinox gives its links (flow, inbox, checkout, appointment). */
-export const BODHINOX_REFERENCE = /^(fl|in|co|ap)_[A-Za-z0-9_-]{8,40}$/;
+/**
+ * Reference prefixes Bodhinox gives its links (flow, inbox, checkout, appointment), and the exact AI order format
+ * (aiPaymentReference: 'ai_' and a 32-character digest), so a merchant's own 'ai_...' reference is not claimed.
+ */
+export const BODHINOX_REFERENCE = /^(?:(?:fl|in|co|ap)_[A-Za-z0-9_-]{8,40}|ai_[A-Za-z0-9_-]{32})$/;
 
 /**
  * Applies one verified Razorpay delivery: finds the link by provider id (or

@@ -613,4 +613,25 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Stage 5 flow engine on Post
       expect(row).toEqual({ test_usernames: [], extra_triggers: [{ trigger_type: 'ig_story_reply', config: {} }] });
     });
   });
+
+  it('v2.4-i: a private reply with two wordings stores the choice on the comment\'s intent and gives the next comment the other one', async () => {
+    vi.stubEnv('DM_VARIATIONS_ENABLED', 'true');
+    const fetchMock = graphStub();
+    vi.stubGlobal('fetch', fetchMock);
+    const flow = await liveIgFlow(A, ownerA, { type: 'ig_comment', config: { post_scope: 'any', include_keywords: ['wording'] } }, [],
+      [COMMENT_NODES[0], COMMENT_NODES[1], { node_key: 'pr', node_type: 'ig_private_reply', config: { text: 'Link one', alt_texts: ['Link two'], next_node_key: '' } }]);
+    const sent: string[] = [];
+    for (const commentId of [next('18'), next('18')]) {
+      await deliver(comment({ id: commentId, text: 'wording please', media: { id: next('17') }, from: { id: next('7') } }));
+      await runJob((await jobPayload((await eventOf(commentId))!.id))!);
+      const intent = (await q('SELECT status, variant_index FROM outbound_intents WHERE idempotency_key=$1', [`${A}:ig_private_reply:${commentId}`])).rows[0];
+      sent.push(`${intent.status}:${intent.variant_index}`);
+    }
+    expect(posted(fetchMock, '/messages').map((m) => m.message.text)).toEqual(['Link one', 'Link two']);
+    expect(sent).toEqual(['accepted:0', 'accepted:1']);
+    expect((await q("SELECT next_index FROM flow_wording_cursors WHERE flow_id=$1 AND node_key='pr'", [flow])).rows[0].next_index).toBe(2);
+    const events = (await q("SELECT e.payload FROM flow_run_events e JOIN flow_runs r ON r.id=e.flow_run_id WHERE r.flow_id=$1 AND e.event_type='message_sent' AND e.node_key='pr' ORDER BY e.created_at", [flow])).rows;
+    expect(events.map((e) => e.payload.wording)).toEqual([0, 1]);
+    expect(JSON.stringify(events)).not.toContain('Link');
+  });
 });

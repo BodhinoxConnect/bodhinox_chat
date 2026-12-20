@@ -3,7 +3,7 @@
  * the order list and one order. Server-rendered from data that holds only
  * this buyer's own orders in this shop.
  */
-import Link from 'next/link';
+import Link from '@/components/shop-public/shop-nav';
 import { getTranslations } from 'next-intl/server';
 import { formatMoney } from '@/lib/format/money';
 import type { AccountOrderDetail, AccountOrders } from '@/lib/commerce/shop-customer';

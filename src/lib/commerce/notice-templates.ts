@@ -14,6 +14,7 @@ import { NextResponse } from 'next/server';
 import { toErrorResponse } from '@/lib/auth/account';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
+import { wooCodConfirmEnabled } from '@/lib/integrations/woocommerce/cod';
 import { NOTICE_TEMPLATE_CATEGORY, NOTICE_TEMPLATE_KINDS, type NoticeTemplateKind } from './order-followup';
 
 export type NoticeTemplateErrorCode = 'invalid' | 'template_not_found' | 'wrong_category';
@@ -52,6 +53,8 @@ export interface NoticeTemplatesView {
   settings: NoticeTemplateSetting[];
   /** Approved UTILITY and MARKETING templates to choose from. */
   options: NoticeTemplateOption[];
+  /** Only while WooCommerce orders use the COD template too (v1.4-d): it then needs two quick replies. */
+  woo_cod_confirm?: true;
 }
 
 export const isNoticeTemplateKind = (value: unknown): value is NoticeTemplateKind =>
@@ -104,6 +107,7 @@ export async function getNoticeTemplates(ctx: TenantContext): Promise<NoticeTemp
         };
       }),
       options: options.map((o) => ({ name: o.name, language: o.language, category: o.category as 'UTILITY' | 'MARKETING' })),
+      ...(wooCodConfirmEnabled() ? { woo_cod_confirm: true as const } : {}),
     };
   });
 }

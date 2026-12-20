@@ -1,8 +1,8 @@
 // DELETE /api/media/library/<id> — remove a library file (admins, or the agent who uploaded it).
 //   200 { outcome: 'deleted' } when nothing uses it: the row is soft-deleted and the stored object removed.
 //   200 { outcome: 'hidden', references: MediaReferenceSource[], retained: boolean } when a message sent in the
-//   last MEDIA_REFERENCE_DAYS days, a template, flow, automation, quick reply, product or form still points at it,
-//   or its retain_until date is in the future: it leaves the library but its object stays so those keep working.
+//   last MEDIA_REFERENCE_DAYS days, a template, flow, automation, quick reply, product, form or AI agent's list of files
+//   ('ai_agent') still points at it, or its retain_until date is in the future: it leaves the library but its object stays so those keep working.
 //   403 not allowed; 404 unknown or not in this workspace's library.
 
 import { NextResponse } from 'next/server';

@@ -11,6 +11,7 @@ import { decodePostback } from "@/lib/instagram/postback-payloads";
 import { postCommentPublicReply, recordCommentOptIn } from "@/lib/instagram/private-reply";
 import { pickPublicReply } from "@/lib/instagram/comment-matching";
 import { validCommentReply } from "@/lib/instagram/graph-limits";
+import { instagramSharedPostTriggerEnabled } from "@/lib/instagram/config";
 import { instagramAutomatedWindowOpen } from "@/lib/channels/sender";
 import { needsMessagingWindow } from "./instagram-validation";
 import { sendOnChannel } from "@/lib/actions/send";
@@ -37,12 +38,14 @@ import { evaluateConditionNode, executeApiRequest, executeAssignAgent, executeCo
 import { catchUpPaymentStep, errorDetail, handleAppointmentReply, paymentEnd, resumeInterruptedBooking, sendPaymentLinkText, setRunVars, startAppointmentStep, startPaymentLinkNode } from "./engine/commerce";
 import { aiReplyTurn, channelFailurePort, continueAiReplyNode, endRun, goalTurn, handOffUnavailable, interpolateVars, planSmartDelayFor, runActionsNode, runConversionEvent, scheduleDelay, scheduleReplyTimeout, textValues } from "./engine/control";
 import { isLimitWait } from "./limit-wait";
-import { holdCommentRun, startIceBreakerFlow } from "./engine/start";
+import { COMMENT_DELAY_VAR, holdCommentRun, startIceBreakerFlow } from "./engine/start";
 import { contactEventOptions } from "./contact-event-origin";
 import { queueFlowMessageEvent } from "./contact-event-start";
 import { aiReplyHasGoals } from "./ai-reply-node";
 import { divertSendFailure, recordedFailurePath, takeSendFailurePath, windowClosedFailurePath } from "./engine/send-failure";
 import { dateReplyFor, isOwnCalendarSubmission, sendDatePicker } from "./engine/date-step";
+import { nodeWordings, pickWording } from "./wordings";
+import { withIntentVariant } from "@/lib/jobs/intent-variant";
 
 // ============================================================
 // Pure helpers — extracted so engine.test.ts can exercise them
@@ -146,7 +149,7 @@ export async function advanceFromNodeKey(
     }
     // ---- Stage 5 logic steps (send nothing themselves) ----
     if (node.node_type === "actions") {
-      const result = await runActionsNode(db, run, node, (node.config as unknown as ActionsNodeConfig).actions, "");
+      const result = await runActionsNode(db, run, node, (node.config as unknown as ActionsNodeConfig).actions, "", nodes);
       if (result.paused) {
         // The step paused automations on this conversation: this run sends nothing more.
         await endRun(db, run.id, "completed", "automations_paused");
@@ -230,17 +233,21 @@ export async function advanceFromNodeKey(
     if (node.node_type === "send_message") {
       const cfg = node.config as unknown as SendMessageNodeConfig;
       try {
-        const ws = await textValues(run, cfg.text);
-        const { whatsapp_message_id } = await sendOnChannel({ ref: run, key: `flow:${run.id}:${node.node_key}:${run.transition_seq ?? 0}:${run.reprompt_count}`, send: { kind: "text", args: {
+        const key = `flow:${run.id}:${node.node_key}:${run.transition_seq ?? 0}:${run.reprompt_count}`;
+        // v2.4-i: one of the step's wordings (only `text` with DM_VARIATIONS_ENABLED off: no database work).
+        const pick = await pickWording({ accountId: run.account_id, flowId: run.flow_id, nodeKey: node.node_key, intentKey: key, wordings: nodeWordings(cfg) });
+        const ws = await textValues(run, pick.text);
+        const { whatsapp_message_id } = await withIntentVariant(key, pick.index, () => sendOnChannel({ ref: run, key, send: { kind: "text", args: {
           accountId: run.account_id,
           userId: run.user_id,
           conversationId: run.conversation_id!,
           contactId: run.contact_id!,
-          text: interpolateVars(cfg.text, run.vars, ws),
-        } } });
+          text: interpolateVars(pick.text, run.vars, ws),
+        } } }));
         await logEvent(db, run.id, "message_sent", node.node_key, {
           node_type: "send_message",
           whatsapp_message_id,
+          ...(pick.index !== null ? { wording: pick.index } : {}),
         });
       } catch (err) {
         const failure = await divertSendFailure(db, run, node, err);
@@ -750,6 +757,8 @@ export async function advanceFromNodeKey(
         }
       }
       if (outcome === "posted") await logEvent(db, run.id, "message_sent", node.node_key, { node_type: "ig_comment_reply" });
+      // v2.4-a: a DM-only or already answered catch-up comment: the admin's choice, not a limit, so nothing is logged.
+      else if (outcome === "capped_catchup") { /* nothing to log */ }
       // Skipped by one of the account's own limits (igp-b): not a failure, and the DM still goes.
       else if (outcome.startsWith("capped_")) await logEvent(db, run.id, "limit_reached", node.node_key, { reason: `comment_reply_${outcome}` });
       else await logEvent(db, run.id, "error", node.node_key, { reason: `comment_reply_${outcome}` });
@@ -986,7 +995,8 @@ export async function closeActiveRun(
 // ============================================================
 
 export async function dispatchInboundToFlows(
-  input: DispatchInboundInput & { isFirstInboundMessage: boolean; /** This message created the contact. */ isNewContact?: boolean },
+  input: DispatchInboundInput & { isFirstInboundMessage: boolean; /** This message created the contact. */ isNewContact?: boolean;
+    /** The text of a voice note whose audio was dispatched before (v1.5-b): it may start a keyword flow and nothing else. */ spoken?: true },
 ): Promise<DispatchInboundResult> {
   const db = databaseAdmin();
   // The contact's number is needed only when a draft flow is being tested; read it at most once.
@@ -1008,7 +1018,7 @@ export async function dispatchInboundToFlows(
     }
     // P3 row 10 (Rules into Flows): message_received flows get every message as an event run, next to
     // whatever chat run takes it; queued before the message is handled (nothing while the flag is off).
-    await queueFlowMessageEvent({ accountId: input.accountId, contactId: input.contactId, conversationId: input.conversationId,
+    if (!input.spoken) await queueFlowMessageEvent({ accountId: input.accountId, contactId: input.contactId, conversationId: input.conversationId,
       messageId: input.message.meta_message_id });
     const activeRun = await loadActiveRunForConversation(
       db,
@@ -1016,6 +1026,9 @@ export async function dispatchInboundToFlows(
       input.contactId,
       input.conversationId,
     );
+
+    // A run that started after the voice note is never fed this older answer.
+    if (input.spoken && activeRun) return { consumed: !isLimitWait(activeRun), flow_run_id: activeRun.id, outcome: "no_match" };
 
     // Idempotency — only matters if there's already a run on this
     // conversation. For new runs, the partial unique index catches duplicate
@@ -1050,6 +1063,12 @@ export async function dispatchInboundToFlows(
         await endRun(db, activeRun.id, "cancelled", "contact_opted_out");
         return { consumed: false, outcome: "no_match" };
       }
+      // v2.4-b (switch on): a delayed run whose job crashed after the insert but before its timer was
+      // queued is still unparked at its entry; park it now instead of taking this message as its answer.
+      if (!closure && instagramSharedPostTriggerEnabled() && runFlow && activeRun.current_node_key === runFlow.entry_node_id
+        && (activeRun.transition_seq ?? 0) === 0 && !activeRun.delay_until && typeof activeRun.vars?.[COMMENT_DELAY_VAR] === "number") {
+        return await guardCommitted(activeRun, () => holdCommentRun(db, activeRun, nodes));
+      }
       if (!closure) return await guardCommitted(activeRun, () => handleReplyForActiveRun(db, activeRun, runFlow!, input.message, nodes));
       if (!(await closeActiveRun(db, activeRun, closure, now))) {
         return { consumed: true, flow_run_id: activeRun.id, outcome: "duplicate_inbound_ignored" };
@@ -1071,11 +1090,16 @@ export async function dispatchInboundToFlows(
       contactDigits,
       contactUsername,
       input.isNewContact === true,
+      input.spoken === true,
     );
     if (!entry || !entry.flow.entry_node_id) {
       return { consumed: false, outcome: "no_match" };
     }
     const nodes = entry.version ? versionNodeMap(entry.version) : await loadAllNodes(db, entry.flow.id);
+    // v2.4-b: a shared-post trigger's reply delay parks the new run on its timer, like a comment run's.
+    if (entry.delaySeconds) {
+      return await startNewRun(db, entry.flow, input, nodes, { ...entry.vars, [COMMENT_DELAY_VAR]: entry.delaySeconds }, undefined, true);
+    }
     return await startNewRun(db, entry.flow, input, nodes, entry.vars);
   } catch (err) {
     if (err instanceof FlowAdvanceInterrupted) return endInterruptedRun(db, err.run);
@@ -1305,7 +1329,7 @@ async function handleReplyForActiveRun(
         await saveAnswer(db, run, currentNode, captured[cfg.var_key]);
         const onSuccess = (currentNode.config as unknown as CollectInputNodeConfig).on_success_actions;
         if (Array.isArray(onSuccess) && onSuccess.length) {
-          const result = await runActionsNode(db, run, currentNode, onSuccess, ":ok");
+          const result = await runActionsNode(db, run, currentNode, onSuccess, ":ok", nodes);
           if (result.paused) {
             await endRun(db, run.id, "completed", "automations_paused");
             return { consumed: true, flow_run_id: run.id, outcome: "completed" };
@@ -1625,6 +1649,8 @@ export async function startNewRun(
   vars: Record<string, unknown> = {},
   /** P3 row 10a: an event run (send and end, alongside a chat run) and its unique start key. */
   event?: { startKey: string },
+  /** v2.4-b: park the run on its entry for vars[COMMENT_DELAY_VAR] seconds (a shared-post reply delay). */
+  hold = false,
 ): Promise<DispatchInboundResult> {
   // INSERT — partial unique index `idx_one_active_run_per_conversation`
   // catches concurrent inserts with 23505. We catch and return as
@@ -1665,7 +1691,7 @@ export async function startNewRun(
   }
   const run = inserted as FlowRunRow;
   committedRuns.add(run);
-  return guardCommitted(run, () => continueNewRun(db, run, flow, input, nodes));
+  return guardCommitted(run, () => continueNewRun(db, run, flow, input, nodes, hold && !event));
 }
 
 export async function continueNewRun(
@@ -1674,7 +1700,7 @@ export async function continueNewRun(
   flow: EffectiveFlow,
   input: DispatchInboundInput,
   nodes: Map<string, FlowNodeRow>,
-  /** Stage 5: a comment run with a reply delay is parked on its timer instead of advancing now. */
+  /** Stage 5: a comment (or v2.4-b shared-post) run with a reply delay is parked on its timer instead of advancing now. */
   hold = false,
 ): Promise<DispatchInboundResult> {
   await logEvent(db, run.id, "started", flow.entry_node_id, {

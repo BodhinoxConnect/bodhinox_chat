@@ -16,8 +16,13 @@ import { defaultCampaignName, prefillFromBroadcast } from '@/components/broadcas
 import { useBroadcastSending } from '@/hooks/use-broadcast-sending';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import type { AudienceConfig, CsvAudienceRow } from '@/lib/broadcast-audience';
-import type { VariableMapping } from '@/lib/broadcast-create';
+import type { AbHoldoutChoice, VariableMapping } from '@/lib/broadcast-create';
+import { trackedButtonIndex } from '@/lib/broadcasts/tracking';
 import { createInstagramCampaign, deleteCampaignDraft, loadCampaignDraft, saveCampaignDraft } from '@/lib/broadcasts/campaign-client';
+import { campaignAbTestPublicEnabled } from '@/lib/broadcasts/ab-test-flag';
+import { usableHoldout, versionBRefusal, whatsappSteps } from '@/components/broadcasts/ab-test-ui';
+import { InfoHint } from '@/components/ui/info-hint';
+import { Switch } from '@/components/ui/switch';
 import { campaignFailureTagPublicEnabled } from '@/lib/broadcasts/failure-tag-flag';
 import type { CampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 import { csvValueColumns } from '@/lib/broadcast-csv';
@@ -39,11 +44,10 @@ import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 const allowPending = templateApprovalAutosendPublicEnabled();
 const USABLE_STATUSES = allowPending ? ['APPROVED', 'PENDING'] : ['APPROVED'];
 
-type StepKey = 'details' | 'template' | 'audience' | 'personalize' | 'send' | 'message' | 'review';
+type StepKey = 'details' | 'template' | 'audience' | 'personalize' | 'templateB' | 'personalizeB' | 'send' | 'message' | 'review';
 // Details (the channel) comes first only when the workspace has two channels to choose from.
-// WhatsApp keeps its four template steps; Instagram writes a text and reviews who is inside
+// WhatsApp keeps its four template steps (whatsappSteps; an A/B test adds two); Instagram writes a text and reviews who is inside
 // their 24-hour window. The name is asked once, on the last step, already filled in.
-const WHATSAPP_STEPS: StepKey[] = ['template', 'audience', 'personalize', 'send'];
 const INSTAGRAM_STEPS: StepKey[] = ['audience', 'message', 'review'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -102,6 +106,37 @@ function NewBroadcastWizard() {
   const [sendWindow, setSendWindow] = useState<{ start: number; end: number } | null>(null);
   // The tag for contacts whose message fails; on with no tag chosen yet is tagId ''.
   const [failedTag, setFailedTag] = useState<{ tagId: string; onlyNotOnWhatsapp?: boolean } | null>(null);
+  // Version B of an A/B test (v1.4-l); version A is the campaign's own template. The tracked link is shared.
+  const [abOn, setAbOn] = useState(false);
+  const [templateB, setTemplateB] = useState<MessageTemplate | null>(null);
+  const [variablesB, setVariablesB] = useState<Record<string, VariableMapping>>({});
+  const [headerMediaUrlB, setHeaderMediaUrlB] = useState('');
+  const [sendExtrasB, setSendExtrasB] = useState<CampaignSendExtras>({});
+  // Hold back a share of the people for the better version (v1.4-m); null = off.
+  const [holdoutChoice, setHoldout] = useState<AbHoldoutChoice | null>(null);
+  const tracksClicks = (t: MessageTemplate | null) => !!t && typeof window !== 'undefined' && trackedButtonIndex(t, window.location.origin) >= 0;
+  const clicksTracked = tracksClicks(template) && tracksClicks(templateB);
+  const holdout = usableHoldout(holdoutChoice, clicksTracked);
+  const abOffered = campaignAbTestPublicEnabled() && channel === 'whatsapp';
+  // A campaign that waits for its template's approval cannot run a test.
+  const abTest = abOffered && abOn && template?.status !== 'PENDING';
+  const pickTemplateB = (picked: MessageTemplate | null) => {
+    setTemplateB(picked);
+    if (picked && picked.id === templateB?.id) return;
+    // Values, header and extras belong to one template.
+    setVariablesB({});
+    setHeaderMediaUrlB('');
+    setSendExtrasB({});
+  };
+  // Version A changed to a template B cannot be compared with: B is picked again.
+  const refusalB = template && templateB ? versionBRefusal(template, templateB) : null;
+  useEffect(() => {
+    if (!refusalB) return;
+    setTemplateB(null);
+    setVariablesB({});
+    setHeaderMediaUrlB('');
+    setSendExtrasB({});
+  }, [refusalB]);
   const draftId = editingDraft && fromId && UUID.test(fromId) ? fromId : null;
 
   // An Instagram-only workspace starts on Instagram (and a WhatsApp-only one on WhatsApp),
@@ -116,7 +151,7 @@ function NewBroadcastWizard() {
   }, [channelsKnown, channel, whatsappOn, instagramOn]);
 
   const showDetails = whatsappOn && instagramOn;
-  const steps: StepKey[] = [...(showDetails ? ['details' as const] : []), ...(channel === 'instagram' ? INSTAGRAM_STEPS : WHATSAPP_STEPS)];
+  const steps: StepKey[] = [...(showDetails ? ['details' as const] : []), ...(channel === 'instagram' ? INSTAGRAM_STEPS : whatsappSteps(abTest))];
   const step = stepKey && steps.includes(stepKey) ? stepKey : steps[0];
   const currentStep = steps.indexOf(step);
   const go = (key: StepKey) => setStepKey(key);
@@ -187,6 +222,18 @@ function NewBroadcastWizard() {
         if (data && campaignSelectable(data as MessageTemplate, { allowPending })) setTemplate(data as MessageTemplate);
         else toast.error(tc('wizard.templateGone'));
       }
+      if (campaignAbTestPublicEnabled() && draft.abTest) {
+        setAbOn(true);
+        setHoldout(draft.abTest.holdout ?? null);
+        if (!draft.abTest.templateId) return;
+        const { data } = await createClient().from('message_templates').select('*').eq('id', draft.abTest.templateId).eq('status', 'APPROVED').maybeSingle();
+        if (cancelled) return;
+        if (!data || !campaignSelectable(data as MessageTemplate)) { toast.error(tc('wizard.templateGone')); return; }
+        setTemplateB(data as MessageTemplate);
+        setVariablesB(draft.abTest.variables as Record<string, VariableMapping>);
+        setHeaderMediaUrlB(draft.abTest.headerMediaUrl ?? '');
+        setSendExtrasB((draft.abTest.sendExtras ?? {}) as CampaignSendExtras);
+      }
     })().catch(() => toast.error(tc('wizard.loadFailed')));
     return () => { cancelled = true; };
   }, [draftId, tc]);
@@ -235,9 +282,13 @@ function NewBroadcastWizard() {
   }, [channel, audience.type]);
 
   const csvSample = audience.type === 'csv' ? audience.csvContacts?.[0]?.values : undefined;
+  // The phone shows version B on version B's steps.
+  const onVersionB = step === 'templateB' || step === 'personalizeB';
+  const previewedTemplate = onVersionB ? templateB : template;
+  const previewedVariables = onVersionB ? variablesB : variables;
   const preview = useMemo(
-    () => (template ? previewTemplate(template, variables, { contact: sample.contact, customValues: sample.customValues, csv: csvSample }) : null),
-    [template, variables, sample.contact, sample.customValues, csvSample],
+    () => (previewedTemplate ? previewTemplate(previewedTemplate, previewedVariables, { contact: sample.contact, customValues: sample.customValues, csv: csvSample }) : null),
+    [previewedTemplate, previewedVariables, sample.contact, sample.customValues, csvSample],
   );
 
   const audienceLabel = useMemo(() => {
@@ -246,9 +297,9 @@ function NewBroadcastWizard() {
   }, [audience.type, tc]);
 
   async function handleSend(scheduledAt?: string, options?: { whatsappConfigId: string | null }) {
-    if (!template) return;
+    if (!template || (abTest && !templateB)) return;
     // Only the CSV columns a variable uses travel to the server, so unused columns cannot block the campaign.
-    const used = new Set(Object.values(variables).flatMap((v) => (v.type === 'csv_column' ? [v.value] : [])));
+    const used = new Set([...Object.values(variables), ...(abTest ? Object.values(variablesB) : [])].flatMap((v) => (v.type === 'csv_column' ? [v.value] : [])));
     const csvContacts = audience.csvContacts?.map(({ values, ...row }): CsvAudienceRow => {
       const kept = Object.fromEntries(Object.entries(values ?? {}).filter(([column]) => used.has(column)));
       return Object.keys(kept).length ? { ...row, values: kept } : row;
@@ -284,6 +335,11 @@ function NewBroadcastWizard() {
         clientRequestId,
         sendWindow,
         ...(campaignFailureTagPublicEnabled() && failedTag?.tagId ? { failedTag } : {}),
+        ...(abTest && templateB ? { abTest: {
+          templateId: templateB.id, variables: variablesB, headerMediaUrl: headerMediaUrlB,
+          ...(Object.keys(sendExtrasB).length ? { sendExtras: sendExtrasB } : {}),
+          ...(holdout ? { holdout } : {}),
+        } } : {}),
       });
       await retireDraft().catch(() => undefined);
       router.push(`/broadcasts/${broadcastId}`);
@@ -332,6 +388,11 @@ function NewBroadcastWizard() {
         whatsappConfigId: fromNumberId,
         sendWindow,
         ...(campaignFailureTagPublicEnabled() && failedTag?.tagId ? { failedTag } : {}),
+        ...(abTest ? { abTest: {
+          templateId: templateB?.id ?? null, variables: variablesB, headerMediaUrl: headerMediaUrlB, sendExtras: sendExtrasB as Record<string, unknown>,
+          // As chosen: version B's template may still be missing here.
+          ...(holdoutChoice ? { holdout: holdoutChoice } : {}),
+        } } : {}),
         audience,
       }, draftId);
     } catch (err) {
@@ -426,6 +487,18 @@ function NewBroadcastWizard() {
               }}
             />
           )}
+          {step === 'template' && abOffered && (
+            <div className="mb-6 rounded-xl border border-border bg-card p-4">
+              <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm text-foreground">
+                <span className="flex items-center gap-1">
+                  {tc('abTest.title')}
+                  <InfoHint text={tc('abTest.hint')} />
+                </span>
+                <Switch checked={abTest} disabled={template?.status === 'PENDING'} onCheckedChange={setAbOn} />
+              </label>
+              {template?.status === 'PENDING' && <p className="text-xs text-muted-foreground">{tc('abTest.refused.pending')}</p>}
+            </div>
+          )}
           {step === 'template' && (
             <Step1ChooseTemplate
               selectedTemplate={template}
@@ -460,11 +533,40 @@ function NewBroadcastWizard() {
               onTrackedUrlChange={setTrackedUrl}
               sendExtras={sendExtras}
               onSendExtrasChange={setSendExtras}
-              onNext={() => go('send')}
+              onNext={() => go(abTest ? 'templateB' : 'send')}
               onBack={() => go('audience')}
             />
           )}
-          {step === 'send' && template && (
+          {step === 'templateB' && template && (
+            <Step1ChooseTemplate
+              selectedTemplate={templateB}
+              onSelect={(picked) => {
+                const refusal = versionBRefusal(template, picked);
+                if (refusal) toast.error(tc(`abTest.refused.${refusal}`));
+                else pickTemplateB(picked);
+              }}
+              onNext={() => go('personalizeB')}
+              onBack={() => go('personalize')}
+            />
+          )}
+          {step === 'personalizeB' && templateB && (
+            <Step3Personalize
+              key={templateB.id}
+              template={templateB}
+              variables={variablesB}
+              onUpdate={setVariablesB}
+              headerMediaUrl={headerMediaUrlB}
+              onHeaderMediaUrlChange={setHeaderMediaUrlB}
+              csvColumns={audience.type === 'csv' ? csvValueColumns(audience.csvContacts ?? []) : []}
+              trackedUrl={trackedUrl}
+              onTrackedUrlChange={setTrackedUrl}
+              sendExtras={sendExtrasB}
+              onSendExtrasChange={setSendExtrasB}
+              onNext={() => go('send')}
+              onBack={() => go('templateB')}
+            />
+          )}
+          {step === 'send' && template && (!abTest || templateB) && (
             <Step4ScheduleSend
               name={name}
               onNameChange={changeName}
@@ -474,6 +576,10 @@ function NewBroadcastWizard() {
               variables={variables}
               headerMediaUrl={headerMediaUrl}
               sendExtras={sendExtras}
+              versionB={abTest && templateB ? { template: templateB, variables: variablesB, headerMediaUrl: headerMediaUrlB, sendExtras: sendExtrasB } : undefined}
+              holdout={holdout}
+              onHoldoutChange={setHoldout}
+              clicksTracked={clicksTracked}
               onSaveDraft={handleSaveDraft}
               later={later}
               onLaterChange={setLater}
@@ -485,7 +591,7 @@ function NewBroadcastWizard() {
               onSendWindowChange={setSendWindow}
               failedTag={failedTag}
               onFailedTagChange={setFailedTag}
-              onBack={() => go('personalize')}
+              onBack={() => go(abTest ? 'personalizeB' : 'personalize')}
               isProcessing={isProcessing}
             />
           )}

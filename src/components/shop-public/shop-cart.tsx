@@ -18,7 +18,7 @@
  * checkout opened before for that cart is left alone.
  */
 import { useRef, useState, useSyncExternalStore } from 'react';
-import Link from 'next/link';
+import Link, { useShopPath } from '@/components/shop-public/shop-nav';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { ChevronDown, Loader2, MessageCircle } from 'lucide-react';
@@ -56,6 +56,7 @@ export function ShopCart({ buy, qty = '1', ...props }: { shop: CartShopInfo; buy
 function CartPage({ shop, buyer = null, one }: { shop: CartShopInfo; buyer?: CartBuyer | null; one: BrowserCartLine | null }) {
   const t = useTranslations('ShopPublic');
   const router = useRouter();
+  const shopPath = useShopPath();
   const locale = useLocale();
   const api = `/api/public/store/${shop.handle}`;
   const [error, setError] = useState<string | null>(null);
@@ -109,7 +110,7 @@ function CartPage({ shop, buyer = null, one }: { shop: CartShopInfo; buyer?: Car
     if (!openCheckout) return;
     carry();
     markReplaceCart(shop.handle);
-    router.push(`/s/${shop.handle}/checkout/${openCheckout}`);
+    router.push(shopPath(`/s/${shop.handle}/checkout/${openCheckout}`));
   };
 
   const sendCode = async () => {

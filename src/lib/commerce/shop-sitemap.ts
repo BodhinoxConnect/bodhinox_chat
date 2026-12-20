@@ -59,8 +59,8 @@ export async function loadShopSitemap(handle: string): Promise<SitemapEntry[] | 
 
 const xmlEscape = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 
-/** A urlset document; `origin` makes every path absolute (sitemaps need full addresses). */
-export function sitemapXml(entries: readonly SitemapEntry[], origin: string): string {
-  const urls = entries.map((e) => `<url><loc>${xmlEscape(`${origin}${e.path}`)}</loc>${e.lastModified ? `<lastmod>${xmlEscape(e.lastModified)}</lastmod>` : ''}</url>`);
+/** A urlset document; `link` makes every path absolute (sitemaps need full addresses; shopLinker). */
+export function sitemapXml(entries: readonly SitemapEntry[], link: (path: string) => string): string {
+  const urls = entries.map((e) => `<url><loc>${xmlEscape(link(e.path))}</loc>${e.lastModified ? `<lastmod>${xmlEscape(e.lastModified)}</lastmod>` : ''}</url>`);
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
 }

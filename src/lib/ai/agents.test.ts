@@ -1,8 +1,13 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+const pageAgent = vi.hoisted(() => ({ id: vi.fn<() => Promise<string | null>>(async () => null) }))
+vi.mock('@/lib/webchat/agent-rules-store', () => ({ pageAgentIdTx: () => pageAgent.id() }))
+
 import {
   AgentError, AGENT_NAME_MAX, parseQuickReplies, toAgent, agentProfileFor, chooseAgent, copyName, isAgentId, legacyAgent, LEGACY_AGENT_ID, localMinutes, parseAgentInput, withinHours,
-  type AgentChoice,
+  pickAgentTx, type AgentChoice, type AgentRow,
 } from './agents'
+import type { TenantTransaction } from '@/lib/db/tenant'
 import type { AgentProfile } from './agent-profile'
 
 const agent = (id: string, over: Partial<AgentChoice> = {}): AgentChoice => ({
@@ -174,5 +179,131 @@ describe('Instagram quick replies (agent input)', () => {
     }
     expect(toAgent(row, null).instagram_quick_replies).toEqual([])
     expect(toAgent({ ...row, instagram_quick_replies: ['Prices'] }, null).instagram_quick_replies).toEqual(['Prices'])
+  })
+})
+
+describe('answer voice notes (v1.5-b)', () => {
+  afterEach(() => { vi.unstubAllEnvs() })
+  it('is an option of the agent only while the switch is on', () => {
+    expect(parseAgentInput({ answer_voice_notes: true }, false)).toEqual({})
+    vi.stubEnv('AI_VOICE_REPLIES_ENABLED', 'true')
+    expect(parseAgentInput({ answer_voice_notes: true }, false)).toEqual({ answer_voice_notes: true })
+    expect(() => parseAgentInput({ answer_voice_notes: 'yes' }, false)).toThrow(AgentError)
+  })
+})
+
+describe('selling (v1.5-f)', () => {
+  const row = {
+    id: 'a', name: 'Maya', role: 'sales', instructions: 'x', tone: null, channels: ['whatsapp'], hours_mode: 'always',
+    hours_from: null, hours_to: null, handoff_rules: {}, enabled: true, is_default: false, position: 0,
+    created_at: new Date(0), updated_at: new Date(0), rich_replies: true, selling: true,
+  }
+  afterEach(() => { vi.unstubAllEnvs() })
+
+  it('with the switch off, `selling` is dropped from input and absent from the view', () => {
+    vi.stubEnv('AI_RICH_REPLIES_ENABLED', 'true')
+    vi.stubEnv('AI_SELLING_ENABLED', '')
+    expect(parseAgentInput({ name: 'A', instructions: 'x', selling: true }, true)).not.toHaveProperty('selling')
+    expect(() => parseAgentInput({ selling: true }, false)).not.toThrow()
+    expect(toAgent(row, null)).not.toHaveProperty('selling')
+    expect(legacyAgent(null)).not.toHaveProperty('selling')
+    // Rich replies off turns selling off too.
+    vi.stubEnv('AI_RICH_REPLIES_ENABLED', '')
+    vi.stubEnv('AI_SELLING_ENABLED', 'true')
+    expect(toAgent(row, null)).not.toHaveProperty('selling')
+  })
+
+  it('with the switch on, it is kept and shown', () => {
+    vi.stubEnv('AI_RICH_REPLIES_ENABLED', 'true')
+    vi.stubEnv('AI_SELLING_ENABLED', 'true')
+    expect(parseAgentInput({ selling: true }, false)).toEqual({ selling: true })
+    expect(() => parseAgentInput({ selling: 'yes' }, false)).toThrow(AgentError)
+    expect(toAgent(row, null).selling).toBe(true)
+    expect(toAgent({ ...row, selling: undefined }, null).selling).toBe(false)
+    expect(legacyAgent(null).selling).toBe(false)
+  })
+})
+
+describe('website chat (v1.5-i)', () => {
+  afterEach(() => { vi.unstubAllEnvs() })
+  const on = () => { vi.stubEnv('WEBCHAT_ENABLED', 'true'); vi.stubEnv('WEBCHAT_AI_ENABLED', 'true') }
+  it('accepts all three channels while the switch is on, in a fixed order', () => {
+    on()
+    expect(parseAgentInput({ name: 'A', instructions: 'x', channels: ['webchat', 'instagram', 'whatsapp'] }, true).channels)
+      .toEqual(['whatsapp', 'instagram', 'webchat'])
+    expect(parseAgentInput({ name: 'A', instructions: 'x', channels: ['webchat'] }, true).channels).toEqual(['webchat'])
+    expect(legacyAgent(null).channels).toEqual(['whatsapp', 'instagram', 'webchat'])
+  })
+  it('drops website chat while the switch is off, and refuses a list left empty', () => {
+    vi.stubEnv('WEBCHAT_ENABLED', 'true')
+    vi.stubEnv('WEBCHAT_AI_ENABLED', '')
+    expect(parseAgentInput({ name: 'A', instructions: 'x', channels: ['whatsapp', 'webchat'] }, true).channels).toEqual(['whatsapp'])
+    expect(() => parseAgentInput({ name: 'A', instructions: 'x', channels: ['webchat'] }, true)).toThrow(AgentError)
+    expect(legacyAgent(null).channels).toEqual(['whatsapp', 'instagram'])
+  })
+  it('an edit gains or loses website chat only through `webchat`, and only while the switch is on', () => {
+    expect(parseAgentInput({ webchat: true }, false)).toEqual({})
+    expect(() => parseAgentInput({ webchat: 'yes' }, false)).toThrow(AgentError)
+    // `channels` on an edit sets WhatsApp and Instagram only.
+    on()
+    expect(parseAgentInput({ webchat: true }, false)).toEqual({ webchat: true })
+    expect(parseAgentInput({ channels: ['whatsapp', 'webchat'] }, false).channels).toEqual(['whatsapp'])
+    expect(() => parseAgentInput({ channels: ['webchat'] }, false)).toThrow(AgentError)
+    // Never on create.
+    expect(parseAgentInput({ name: 'A', instructions: 'x', webchat: true }, true)).not.toHaveProperty('webchat')
+  })
+})
+
+describe('page agents in pickAgentTx (v1.5-j)', () => {
+  const ACCOUNT = '11111111-1111-4111-8111-111111111111'
+  const CONV = '22222222-2222-4222-8222-222222222222'
+  const A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  const B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+  const row = (id: string, position: number, over: Partial<AgentRow> = {}): AgentRow => ({
+    id, name: id, role: 'general', instructions: 'x', tone: null, channels: ['whatsapp', 'instagram', 'webchat'], hours_mode: 'always',
+    hours_from: null, hours_to: null, handoff_rules: {}, instagram_quick_replies: [], enabled: true, is_default: position === 0, position,
+    created_at: new Date(0), updated_at: new Date(0), ...over,
+  })
+  // A fake transaction: the agents list, the conversation's channel, the workspace zone, the previous agent and the profile.
+  const tx = (rows: AgentRow[], previous: string | null, channel = 'webchat') => ({
+    $queryRawUnsafe: async () => rows,
+    $queryRaw: async (strings: TemplateStringsArray) => {
+      const sql = strings.join('?')
+      if (sql.includes('FROM conversations')) return [{ channel, whatsapp_config_id: null, instagram_account_id: null }]
+      if (sql.includes('FROM whatsapp_config')) return []
+      if (sql.includes('workspace_inbox_settings')) return [{ timezone: 'UTC' }]
+      if (sql.includes('ai_reply_events')) return previous ? [{ agent_id: previous }] : []
+      return []
+    },
+  }) as unknown as TenantTransaction
+  const pick = async (rows: AgentRow[], previous: string | null, channel: 'webchat' | 'whatsapp' | 'instagram' = 'webchat') => {
+    const result = await pickAgentTx(tx(rows, previous, channel), ACCOUNT, channel, CONV, new Date('2026-12-18T12:00:00Z'))
+    return result.kind === 'agent' ? result.agent.id : result.kind
+  }
+
+  afterEach(() => { pageAgent.id.mockReset(); pageAgent.id.mockResolvedValue(null) })
+
+  it('prefers the page rule\'s agent over the agent that answered before', async () => {
+    pageAgent.id.mockResolvedValue(B)
+    expect(await pick([row(A, 0), row(B, 1)], A)).toBe(B)
+  })
+
+  it('falls back to the usual pick when the page agent is off, out of hours, lacks website chat, or no rule names one', async () => {
+    pageAgent.id.mockResolvedValue(B)
+    expect(await pick([row(A, 0), row(B, 1, { enabled: false })], null)).toBe(A)
+    expect(await pick([row(A, 0), row(B, 1, { hours_mode: 'during', hours_from: '01:00', hours_to: '02:00' })], null)).toBe(A)
+    expect(await pick([row(A, 0), row(B, 1, { channels: ['whatsapp'] })], null)).toBe(A)
+    pageAgent.id.mockResolvedValue(null)
+    expect(await pick([row(A, 0), row(B, 1)], B)).toBe(B)
+    expect(await pick([row(A, 0), row(B, 1)], null)).toBe(A)
+  })
+
+  it('never asks for a page agent on WhatsApp or Instagram, nor without agents', async () => {
+    pageAgent.id.mockResolvedValue(B)
+    expect(await pick([row(A, 0), row(B, 1)], null, 'whatsapp')).toBe(A)
+    expect(await pick([row(A, 0), row(B, 1)], null, 'instagram')).toBe(A)
+    expect(pageAgent.id).not.toHaveBeenCalled()
+    expect(await pick([], null)).toBe('legacy')
+    expect(pageAgent.id).not.toHaveBeenCalled()
   })
 })

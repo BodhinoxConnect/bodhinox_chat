@@ -28,7 +28,7 @@ vi.mock('@/lib/billing/usage', async (original) => ({
 
 import { GET } from './route';
 
-beforeEach(() => vi.stubEnv('WEBCHAT_ENABLED', ''));
+beforeEach(() => { vi.stubEnv('WEBCHAT_ENABLED', ''); vi.stubEnv('SHOP_WHITE_LABEL_ENABLED', ''); vi.stubEnv('LINK_PAGE_V2_ENABLED', ''); });
 afterEach(() => vi.unstubAllEnvs());
 
 describe('GET /api/account/plan', () => {
@@ -37,11 +37,11 @@ describe('GET /api/account/plan', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toBe('private, no-store');
     const body = await res.json();
-    expect(Object.keys(body.features)).toEqual(FEATURES.filter((f) => !f.startsWith('web_chat')));
+    expect(Object.keys(body.features)).toEqual(FEATURES.filter((f) => !f.startsWith('web_chat') && f !== 'shop_unbranded' && f !== 'link_page_plus'));
     expect(Object.keys(body.limits)).toEqual(LIMITS.filter((k) => k !== 'web_widgets'));
     expect(Object.keys(body.usage)).toEqual(LIMITS.filter((k) => k !== 'web_widgets'));
     expect(body.overridden).toEqual({ features: [], limits: ['seats'] });
-    expect(JSON.stringify(body)).not.toMatch(/web_chat|web_widgets/);
+    expect(JSON.stringify(body)).not.toMatch(/web_chat|web_widgets|shop_unbranded|link_page_plus/);
   });
 
   it('includes them while WEBCHAT_ENABLED is on', async () => {
@@ -51,5 +51,12 @@ describe('GET /api/account/plan', () => {
     expect(body.features.web_chat_unbranded).toBe(true);
     expect(body.limits).toHaveProperty('web_widgets', null);
     expect(body.usage.web_widgets).toBe(1);
+    expect(body.features).not.toHaveProperty('link_page_plus');
+  });
+
+  it('includes link_page_plus only while LINK_PAGE_V2_ENABLED is on', async () => {
+    vi.stubEnv('LINK_PAGE_V2_ENABLED', 'true');
+    const body = await (await GET()).json();
+    expect(body.features).toHaveProperty('link_page_plus');
   });
 });

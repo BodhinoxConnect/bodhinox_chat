@@ -18,6 +18,7 @@ import { gateWithinLimit } from '@/lib/billing/limits';
 import { loadFlowFormLookup } from '@/lib/whatsapp/forms/flow-lookup';
 import { paidBookingReady } from '@/lib/appointments/booking';
 import { consentStatusV2Enabled } from '@/lib/contacts/consent-status-flag';
+import { igAdCommentsEnabled } from '@/lib/instagram/config';
 import { flowSendFailurePathEnabled } from './send-failure-flag';
 import { validateFlowForActivation, type CrossFlowSnapshot, type ValidationIssue } from './validate';
 import type { WorkspaceCapabilities } from './node-registry';
@@ -281,7 +282,7 @@ export interface PublishResult {
 }
 
 /** The account's paid appointment services, read only when the graph has a booking step. */
-async function paidServicesFor(tx: TenantTransaction, accountId: string, nodes: ReadonlyArray<{ node_type: string }>): Promise<ReadonlySet<string> | undefined> {
+export async function paidServicesFor(tx: TenantTransaction, accountId: string, nodes: ReadonlyArray<{ node_type: string }>): Promise<ReadonlySet<string> | undefined> {
   if (!nodes.some((n) => n.node_type === 'book_appointment')) return undefined;
   // A6: paid services become a paid hold in a flow once the workspace can take payment.
   if (await paidBookingReady(tx, accountId)) return undefined;
@@ -319,7 +320,7 @@ export async function publishFlow(tx: TenantTransaction, args: PublishArgs): Pro
     entry_node_id: flow.entry_node_id,
     fallback_policy: flow.fallback_policy ?? {},
     channel_scope: flow.channel_scope,
-  }, nodes, { forms, caps: args.caps, otherFlows, paidServices, consentV2: consentStatusV2Enabled(), sendFailurePath: flowSendFailurePathEnabled() });
+  }, nodes, { forms, caps: args.caps, otherFlows, paidServices, consentV2: consentStatusV2Enabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled() });
   if (issues.some((i) => i.severity === 'error')) throw new FlowVersionError('invalid', 422, { issues });
 
   // Plan cap on live flows (testing drafts count, they run too); this flow does not count twice.
@@ -454,7 +455,7 @@ export async function moveToDraft(tx: TenantTransaction, args: { accountId: stri
     const issues = validateFlowForActivation({
       id: args.flowId, name: flow.name, trigger_type: flow.trigger_type, trigger_config: flow.trigger_config ?? {},
       extra_triggers: flow.extra_triggers ?? [], entry_node_id: flow.entry_node_id, fallback_policy: flow.fallback_policy ?? {}, channel_scope: flow.channel_scope,
-    }, nodes, { forms, paidServices, consentV2: consentStatusV2Enabled(), sendFailurePath: flowSendFailurePathEnabled() });
+    }, nodes, { forms, paidServices, consentV2: consentStatusV2Enabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled() });
     if (issues.some((i) => i.severity === 'error')) throw new FlowVersionError('invalid', 422, { issues });
     const [{ n }] = await tx.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT count(*)::int AS n FROM flows
       WHERE account_id=${args.accountId}::uuid AND id<>${args.flowId}::uuid

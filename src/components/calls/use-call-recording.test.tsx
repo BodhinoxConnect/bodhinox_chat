@@ -26,7 +26,7 @@ const switchOn = (on: boolean) => {
   vi.stubEnv('NEXT_PUBLIC_WHATSAPP_CALL_RECORDING_ENABLED', on ? 'true' : '');
 };
 const ready = { status: 'ready' as const, duration_seconds: 65, partial: false };
-const settings = { mode: 'off' as const, retention_days: 90, consent_confirmed_at: null, notice_enabled: false, notice_text: null };
+const settings = { mode: 'off' as const, retention_days: 90, consent_confirmed_at: null, notice_enabled: false, notice_text: null, transcripts_enabled: false };
 
 beforeEach(() => { auth.role = 'agent'; switchOn(true); });
 afterEach(() => { recordingStore.set('c1', 'idle'); vi.unstubAllEnvs(); });
@@ -74,6 +74,13 @@ describe('call recording UI', () => {
     expect(form({ notice_enabled: true, notice_text: 'We record' })).toContain('We record');
     switchOn(false);
     expect(render(<CallRecordingCard canEdit />)).toBe('');
+  });
+
+  it('offers to write out calls only where the server can do it (v2.0-e2)', () => {
+    expect(render(<CallRecordingForm initial={settings} />)).not.toContain(r.settings.transcripts);
+    const form = render(<CallRecordingForm initial={settings} transcriptsAvailable />);
+    expect(form).toContain(r.settings.transcripts);
+    expect(form).toContain(r.settings.transcriptsHint);
   });
 
   it('is translated with the same keys in every language', () => {

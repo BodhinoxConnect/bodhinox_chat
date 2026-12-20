@@ -90,7 +90,10 @@
     "deviceApprovalRequired": "Este espaço de trabalho aprova novos dispositivos. Abra o link que enviamos por e-mail e entre novamente aqui. O link funciona por 10 minutos.",
     "emailCodeSent": "Enviamos um código de seis dígitos por e-mail. Ele funciona por 10 minutos. Você também pode usar um código de recuperação.",
     "emailCodeNotSent": "Não foi possível enviar um código. Espere um minuto e peça outro, ou use um código de recuperação.",
-    "sendNewCode": "Enviar um novo código"
+    "sendNewCode": "Enviar um novo código",
+    "ipNotAllowed": "Este espaço de trabalho só pode ser aberto a partir de endereços IP aprovados. Conecte-se a partir de uma rede aprovada ou fale com o proprietário do espaço de trabalho.",
+    "whatsappCodeSent": "Enviamos um código de 6 dígitos para o seu WhatsApp. Ele funciona por 10 minutos. Você também pode usar um código de recuperação.",
+    "codeNotDelivered": "O código não foi entregue. Use um código de recuperação ou tente novamente em um minuto."
   },
   "Sidebar": {
     "availability": {
@@ -675,7 +678,8 @@
       "bulkMark": "Marcar",
       "bulkMarkUnread": "Marcar como não lida",
       "deletedMessage": "Mensagem apagada",
-      "websiteVisitor": "Visitante do site"
+      "websiteVisitor": "Visitante do site",
+      "hiddenMessage": "Mensagem oculta"
     },
     "messageThread": {
       "backToConversations": "Voltar às conversas",
@@ -932,7 +936,8 @@
       "nothingToCopy": "Nada para copiar",
       "copied": "Copiado",
       "copyFailed": "Falha ao copiar",
-      "createTask": "Criar tarefa"
+      "createTask": "Criar tarefa",
+      "hide": "Ocultar da equipe"
     },
     "replyQuote": {
       "photo": "[Foto]",
@@ -944,7 +949,8 @@
       "template": "[Modelo]",
       "message": "[Mensagem]",
       "cancelReply": "Cancelar resposta",
-      "deleted": "Mensagem apagada"
+      "deleted": "Mensagem apagada",
+      "hidden": "Mensagem oculta"
     },
     "templatePicker": {
       "allCategories": "Todas",
@@ -1619,7 +1625,8 @@
       "started": "Conversa com {name} iniciada",
       "cancel": "Cancelar",
       "start": "Iniciar conversa",
-      "whatsappUser": "Usuário do WhatsApp"
+      "whatsappUser": "Usuário do WhatsApp",
+      "noChatYet": "Ainda não há chat com este número."
     },
     "collision": {
       "alsoHere": "{name} também está aqui",
@@ -1717,6 +1724,18 @@
         "suspended": "Seu espaço de trabalho está suspenso, então nada foi enviado ao WhatsApp.",
         "meta_error": "O WhatsApp recusou a solicitação."
       }
+    },
+    "hiddenMessage": {
+      "hiddenBy": "Ocultada da equipe por {name}",
+      "show": "Mostrar",
+      "collapse": "Recolher",
+      "unhide": "Reexibir",
+      "confirmTitle": "Ocultar esta mensagem da equipe?",
+      "confirmBody": "Os agentes não a verão mais. Os administradores ainda podem mostrá-la. O cliente continua com ela: o WhatsApp e o Instagram não permitem que uma empresa apague uma mensagem para o cliente.",
+      "confirm": "Ocultar",
+      "hidden": "Mensagem ocultada da equipe",
+      "shown": "Mensagem visível para a equipe novamente",
+      "failed": "Não foi possível alterar esta mensagem. Tente novamente."
     }
   },
   "Contacts": {
@@ -2883,7 +2902,8 @@
       "replied": "Respondida",
       "unknown": "Desconhecido",
       "cancelled": "Cancelada",
-      "paused": "Pausada"
+      "paused": "Pausada",
+      "held": "Em espera"
     },
     "detail": {
       "backToBroadcasts": "Voltar aos disparos",
@@ -2988,7 +3008,9 @@
         "template": "Modelo",
         "audience": "Público",
         "personalize": "Personalizar",
-        "send": "Enviar"
+        "send": "Enviar",
+        "templateB": "Modelo B",
+        "personalizeB": "Personalizar B"
       },
       "toastGiveName": "Dê um nome ao disparo antes de salvar um rascunho.",
       "toastNotSignedIn": "Você não está conectado.",
@@ -3666,7 +3688,8 @@
         "shopify": "Shopify",
         "woocommerce": "WooCommerce",
         "manual": "Manual",
-        "storefront": "Loja"
+        "storefront": "Loja",
+        "ai": "Agente de IA"
       },
       "storeSourceHint": "Executa somente para pedidos salvos da sua loja {source}. As mensagens de pedido definidas em Configurações para essa loja também continuam sendo enviadas. Um comprador que ainda não tem um chat no WhatsApp não recebe nada: regras e fluxos só podem enviar mensagens em um chat existente."
     },
@@ -3835,7 +3858,10 @@
         "appointment_rescheduled": "Agendamento remarcado",
         "appointment_completed": "Agendamento concluído",
         "appointment_no_show": "Não comparecimento"
-      }
+      },
+      "triggerIgCommentAnyAd": "Dispara com: um comentário em qualquer um dos seus anúncios",
+      "triggerIgCommentCaptionCode": "Dispara em: comentários na publicação com {code}",
+      "triggerIgSharedPost": "Dispara com: uma publicação ou reel compartilhado nas suas DMs"
     },
     "edit": {
       "notFound": "Fluxo não encontrado.",
@@ -4241,7 +4267,11 @@
         "paymentMethod": "Como o cliente paga",
         "paymentMethodLink": "Link de pagamento",
         "paymentMethodPayInChat": "Pagar no chat do WhatsApp",
-        "paymentMethodHelp": "O cliente paga dentro do chat do WhatsApp, em INR. Se não for possível, o link de pagamento é enviado."
+        "paymentMethodHelp": "O cliente paga dentro do chat do WhatsApp, em INR. Se não for possível, o link de pagamento é enviado.",
+        "wordingsHint": "Adicione até mais 4 redações. Cada envio usa a próxima, em rodízio, para que DMs repetidas pareçam menos iguais. As mesmas variáveis do primeiro texto.",
+        "wordingN": "Redação {n}",
+        "addWording": "Adicionar redação",
+        "removeWording": "Remover redação"
       },
       "categories": {
         "messaging": "Mensagens",
@@ -4647,7 +4677,8 @@
       "triggerContactDateTitle": "Data em um campo do contato",
       "triggerMessageReceivedTitle": "Qualquer mensagem é recebida",
       "triggerButtonReplyTitle": "Um botão ou opção de lista é tocado",
-      "triggerScheduleTitle": "Em um horário"
+      "triggerScheduleTitle": "Em um horário",
+      "triggerIgSharedPostTitle": "Alguém compartilha uma publicação ou reel com você por DM"
     },
     "validation": {
       "noIssues": "Nenhum problema. Pronto para ativar.",
@@ -5038,7 +5069,24 @@
         "backupReplies": "Respostas reserva",
         "backupRepliesHelp": "Publicada abaixo do comentário somente quando o Instagram não entrega a DM, por exemplo, quando a pessoa não aceita mensagens. Todos podem ver. A cada vez, uma é escolhida. Até {max}.",
         "badPublicReplyWhen": "Escolha quando a resposta pública é publicada.",
-        "needsBackupReply": "Adicione pelo menos uma resposta reserva."
+        "needsBackupReply": "Adicione pelo menos uma resposta reserva.",
+        "postCaptionCode": "Uma publicação com meu código (configurar antes de publicar)",
+        "postCaptionCodeHelp": "Coloque {code} em qualquer parte da legenda da sua próxima publicação. Quando ela for publicada, esta automação começa nessa publicação. Verificamos a cada 2 minutos; comentários feitos antes da vinculação não são respondidos.",
+        "captionCode": "Seu código",
+        "copyCode": "Copiar",
+        "newCode": "Novo código",
+        "captionCodeOff": "Os códigos de legenda estão desativados. Esta automação não começará em uma nova publicação até que sejam ativados.",
+        "captionCodeWaiting": "Aguardando uma publicação com {code}",
+        "captionCodeLinked": "Vinculada a uma publicação em {date}",
+        "viewPost": "Ver publicação",
+        "captionCodeExpired": "Nenhuma publicação com {code} em 30 dias. Escolha um novo código.",
+        "badAnyAd": "Escolha se este gatilho escuta comentários de anúncios.",
+        "anyAdNeedsAnyPost": "Um gatilho de comentários de anúncios não pode também escolher publicações.",
+        "anyAdOff": "Os comentários de anúncios estão desativados neste espaço de trabalho. Desmarque \"Só comentários nos meus anúncios\" para ativá-lo.",
+        "anyAd": "Só comentários nos meus anúncios (qualquer anúncio)",
+        "anyAdHelp": "Começa quando alguém comenta em qualquer um dos seus anúncios ou publicações impulsionadas. Publicações normais ficam com suas outras automações.",
+        "anyAdInactive": "Ainda não está ativo: os comentários de anúncios estão desligados neste espaço de trabalho, então este gatilho não inicia nada.",
+        "needsCaptionCode": "Escolha um código de legenda"
       },
       "igStoryReply": {
         "help": "Começa quando alguém responde a um dos seus stories.",
@@ -5306,7 +5354,8 @@
           "set_conversation_status": "Marcar conversa como aberta ou resolvida",
           "notify_team": "Avisar a equipe",
           "create_deal": "Criar lead",
-          "move_deal_stage": "Mover etapa do lead"
+          "move_deal_stage": "Mover etapa do lead",
+          "add_to_email_list": "Adicionar à lista do Mailchimp"
         },
         "increment": "Somar ao número",
         "set": "Definir como",
@@ -5333,7 +5382,11 @@
         "dealNeedsStage": "Escolha um funil e uma etapa",
         "dealNeedsTitle": "Dê um título ao lead (no máximo 200 caracteres)",
         "recordConsent": "Registrar consentimento",
-        "recordConsentHelp": "No WhatsApp, o consentimento só é registrado logo após o cliente tocar em um botão. Coloque esta etapa diretamente depois desse botão."
+        "recordConsentHelp": "No WhatsApp, o consentimento só é registrado logo após o cliente tocar em um botão. Coloque esta etapa diretamente depois desse botão.",
+        "addToEmailListHelp": "Escolha o botão em que o cliente aceita receber emails. Só um toque nesse botão nesta execução envia o email dele. O Mailchimp envia antes um email para confirmar.",
+        "emailListButton": "Botão de consentimento",
+        "emailListNeedsButton": "Escolha o botão em que o cliente aceita receber emails",
+        "emailListButtonNotUnique": "O botão de consentimento está em mais de um passo: dê a ele um id de resposta que nenhum outro botão ou linha de lista deste fluxo use"
       },
       "randomizer": {
         "title": "Dividir o tráfego",
@@ -5656,7 +5709,8 @@
         "contact_date": "Data do contato",
         "message_received": "Qualquer mensagem",
         "button_reply": "Botão tocado",
-        "schedule": "Agendamento"
+        "schedule": "Agendamento",
+        "ig_shared_post": "Publicação compartilhada por DM"
       }
     },
     "canvas": {
@@ -5741,6 +5795,48 @@
       "title": "Modo de teste",
       "body": "Execute este rascunho só para seus contatos de teste antes de ativá-lo.",
       "done": "Concluído"
+    },
+    "catchup": {
+      "menu": "Executar em comentários recentes",
+      "title": "Executar em comentários recentes",
+      "description": "Envia a resposta desta automação aos comentários correspondentes dos últimos 7 dias.",
+      "pickAccount": "Conta do Instagram",
+      "pickPosts": "Publicações",
+      "pickPostsHint": "Escolha até 10 publicações. Comentários com mais de 7 dias não podem receber resposta privada.",
+      "publicReply": "Publicar também a resposta pública sob estes comentários",
+      "publicReplyHint": "Desligado: as pessoas recebem só a DM.",
+      "check": "Verificar comentários",
+      "checking": "Verificando…",
+      "previewCount": "{count, plural, =0 {Nenhum comentário receberá a resposta desta automação} one {# comentário receberá a resposta desta automação} other {# comentários receberão a resposta desta automação}}",
+      "sampleTitle": "Exemplos",
+      "skippedWindow": "{count} com mais de 7 dias (limite do Instagram)",
+      "skippedHandled": "{count} já respondidos",
+      "skippedOwn": "{count} escritos por você",
+      "skippedNotMatching": "{count} não correspondem a esta automação",
+      "skippedOverCap": "{count} acima do limite de 200 comentários",
+      "onceNote": "Ninguém recebe duas respostas, e valem os mesmos limites dos comentários ao vivo.",
+      "run": "{count, plural, one {Executar em # comentário} other {Executar em # comentários}}",
+      "expired": "Esta prévia expirou. Verifique os comentários de novo.",
+      "checkAgain": "Verificar de novo",
+      "queued": "Iniciado. As respostas saem nos próximos minutos.",
+      "resultsTitle": "Execuções recentes",
+      "noRuns": "Nenhuma execução ainda.",
+      "statusPreview": "Prévia",
+      "statusQueued": "Na fila",
+      "statusRunning": "Em execução",
+      "statusDone": "Concluído",
+      "statusFailed": "Falhou",
+      "statusCancelled": "Cancelado",
+      "total": "{count} comentários",
+      "sent": "{count} enviados",
+      "expiredReplies": "{count} expirados",
+      "rejected": "{count} recusados",
+      "unknown": "{count} incertos",
+      "skippedAtRun": "{count} ignorados",
+      "noComments": "Nenhum comentário para executar.",
+      "back": "Voltar",
+      "close": "Fechar",
+      "failed": "Algo deu errado. Tente de novo."
     }
   },
   "Settings": {
@@ -5832,6 +5928,27 @@
         "badgeNone": "Sem canais",
         "webchat": "Chat do site",
         "webchatAll": "Todos os chats do site"
+      },
+      "loginPhone": {
+        "menu": "Telefone de login",
+        "title": "Telefone de login de {name}",
+        "description": "Permite que {name} receba códigos de login pelo WhatsApp. Nada muda até que a própria pessoa confirme o número.",
+        "phone": "Número de telefone",
+        "hint": "Inclua o código do país, por exemplo +91…",
+        "codeCovers": "Um código vale para os telefones de login de outros membros que você definir nos próximos 5 minutos. Deixe o código vazio para eles.",
+        "status": "Status",
+        "status_none": "Não definido",
+        "status_pending": "Aguardando a confirmação de {name}",
+        "status_confirmed": "Confirmado",
+        "save": "Salvar",
+        "cancel": "Cancelar",
+        "remove": "Remover",
+        "removeTitle": "Remover o telefone de login de {name}?",
+        "removeBody": "{name} não poderá mais escolher códigos de login neste número.",
+        "removeInUse": "Os códigos para este número param imediatamente. {name} precisará de um código de recuperação para entrar.",
+        "savedToast": "Telefone de login salvo para {name}",
+        "removedToast": "Telefone de login removido para {name}",
+        "loadFailed": "Não foi possível carregar o telefone de login. Feche e tente novamente."
       }
     },
     "invite": {
@@ -6410,17 +6527,47 @@
         "failed": "Não foi possível salvar. Tente novamente.",
         "methodApp": "App autenticador",
         "methodEmail": "Códigos por e-mail",
-        "methodNone": "Não configurado"
+        "methodNone": "Não configurado",
+        "badgeWhatsApp": "WhatsApp",
+        "appOnlyNoCodes": "Somente app autenticador (sem códigos por e-mail ou WhatsApp)"
       },
       "emailCode": {
         "send": "Enviar um código por e-mail",
         "sent": "Enviamos um código por e-mail. Ele funciona por 10 minutos.",
-        "failed": "Não foi possível enviar o código. Espere um minuto e tente novamente."
+        "failed": "Não foi possível enviar o código. Espere um minuto e tente novamente.",
+        "whatsappSend": "Enviar um código pelo WhatsApp",
+        "whatsappSent": "Enviamos um código para o seu WhatsApp. Ele funciona por 10 minutos.",
+        "whatsappFailed": "O código não foi entregue. Use um código de recuperação ou tente novamente em um minuto.",
+        "limited": "Nenhum código foi enviado: o limite de códigos foi atingido. Use um código de recuperação ou tente mais tarde."
       },
       "twoStepDue": {
         "banner": "Seu espaço de trabalho exige o login em duas etapas. Configure-o até {date}. Nesse dia sua sessão será encerrada.",
         "setUp": "Configurar",
         "later": "Mais tarde"
+      },
+      "ipAllowlist": {
+        "title": "Endereços IP permitidos",
+        "description": "Só é possível abrir este espaço de trabalho a partir destes endereços. As mudanças chegam a todos em um minuto, e quem estiver em outro lugar é desconectado. Endereços de casa e de celular mudam com frequência, então use o endereço fixo do seu escritório.",
+        "readOnly": "Só o proprietário pode mudar isso.",
+        "currentIp": "Seu endereço agora",
+        "currentIpHint": "Confira se ele é igual ao endereço público do seu escritório antes de adicioná-lo.",
+        "currentIpUnknown": "Desconhecido",
+        "enabled": "Permitir entrada somente a partir destes endereços",
+        "address": "Endereço IP ou intervalo",
+        "label": "Nome (opcional)",
+        "add": "Adicionar",
+        "addCurrent": "Adicionar meu endereço atual",
+        "remove": "Remover {address}",
+        "count": "{count} de {max}",
+        "apiKeys": "Aplicar também às chaves de API",
+        "apiKeysHint": "Zapier, Make, n8n e plugins de site que usam uma chave de API param de funcionar se os servidores deles não estiverem na lista.",
+        "save": "Salvar",
+        "saved": "Salvo.",
+        "failed": "Não foi possível salvar. Tente novamente.",
+        "invalidRange": "Este não é um endereço IP ou intervalo válido.",
+        "listEmpty": "Adicione pelo menos um endereço antes de ativar.",
+        "ipUnknown": "Não conseguimos ver o seu endereço, então a lista não pode ser ativada daqui.",
+        "currentIpExcluded": "Adicione primeiro o seu endereço atual, ou você ficaria sem acesso."
       }
     },
     "browserNotifications": {
@@ -6791,7 +6938,9 @@
         "courier_shipping": "Envios por transportadora (Shiprocket)",
         "instagram": "Mensagens do Instagram",
         "web_chat": "Chat do site",
-        "web_chat_unbranded": "Chat do site sem a marca Bodhinox"
+        "web_chat_unbranded": "Chat do site sem a marca Bodhinox",
+        "shop_unbranded": "Loja sem a marca Bodhinox",
+        "link_page_plus": "Página de links: mais links"
       },
       "limits": {
         "seats": "Membros e convites abertos",
@@ -7672,7 +7821,8 @@
         "woocommerce": "WooCommerce",
         "meetings": "Reuniões",
         "courier": "Transportadora",
-        "razorpay": "Pagamentos Razorpay"
+        "razorpay": "Pagamentos Razorpay",
+        "crm": "CRM"
       },
       "states": {
         "ok": "Saudável",
@@ -7765,7 +7915,9 @@
         "active_subscription": "Primeiro solicite a exclusão do seu espaço de trabalho com plano pago; isso cancela o plano.",
         "invalid_slug": "Use de 3 a 32 letras minúsculas, números e hifens simples no nome do link.",
         "reserved_slug": "Esse nome de link é reservado. Escolha outro.",
-        "slug_taken": "Outro espaço de trabalho já usa esse nome de link."
+        "slug_taken": "Outro espaço de trabalho já usa esse nome de link.",
+        "code_limit": "Nenhum código foi enviado: o limite de códigos foi atingido. Use um código de recuperação ou tente mais tarde.",
+        "phone_invalid": "Digite o número de telefone com o código do país, por exemplo +919876543210."
       },
       "export": {
         "title": "Exportar dados do espaço de trabalho",
@@ -8235,7 +8387,12 @@
         "channel_off": "As respostas com IA estão desligadas neste canal",
         "not_configured": "A IA ainda não está configurada (sem modelo ou chave)",
         "phone_app_number": "As respostas com IA estão desligadas nos números também usados no app WhatsApp Business do celular",
-        "phone_app_reply": "Ignorado: você respondeu este chat pelo app WhatsApp Business do celular"
+        "phone_app_reply": "Ignorado: você respondeu este chat pelo app WhatsApp Business do celular",
+        "voice_unreadable": "A mensagem de voz não tinha palavras claras, então ficou para uma pessoa",
+        "voice_superseded": "A mensagem de voz não foi respondida separadamente: o cliente escreveu algo antes de ela ser transcrita",
+        "payment_unclear": "Link de pagamento incerto: passado a uma pessoa",
+        "webchat_limit": "Ignorado: o limite de IA do chat do site para este visitante ou widget foi atingido",
+        "message_too_long": "Ignorado: a mensagem do visitante era longa demais para a IA"
       },
       "unknownReason": "Outro ({code})",
       "detailTitle": "Detalhes da atividade",
@@ -9607,7 +9764,11 @@
       "failurePathOff": "O caminho de falha está desativado nesta instalação. Uma falha no envio interrompe a execução como antes.",
       "paymentInvalidMethod": "“Como o cliente paga” deve ser link de pagamento ou pagamento no chat.",
       "paymentPayInChatInrOnly": "O pagamento no chat funciona só em INR. Esta etapa enviará um link de pagamento.",
-      "consentStepUnavailable": "Registrar consentimento só funciona em um fluxo do WhatsApp e ainda não está disponível neste espaço de trabalho."
+      "consentStepUnavailable": "Registrar consentimento só funciona em um fluxo do WhatsApp e ainda não está disponível neste espaço de trabalho.",
+      "wordingsTooMany": "Até {max} redações (o texto e mais 4).",
+      "wordingEmpty": "A redação {n} está vazia.",
+      "wordingTooLong": "A redação {n} passa de {max}.",
+      "wordingsOff": "As redações extras são salvas, mas não enviadas: as redações de DM estão desligadas, então só o primeiro texto é enviado."
     },
     "automations": {
       "needsStep": "automações ativas precisam de pelo menos uma etapa",
@@ -9967,7 +10128,12 @@
       "wp_instrument_exists": "Este pedido ou agendamento já tem uma solicitação ou um link de pagamento aberto. Cancele ou verifique primeiro.",
       "wp_flow_default_body": "Revise e pague aqui no chat.",
       "external_readonly": "Este pedido é gerenciado na loja Shopify ou WooCommerce. Altere-o lá.",
-      "wp_external_readonly": "Este pedido é gerenciado na loja Shopify ou WooCommerce. Altere-o lá."
+      "wp_external_readonly": "Este pedido é gerenciado na loja Shopify ou WooCommerce. Altere-o lá.",
+      "currency_unsupported": "O PayU aceita pagamentos apenas em INR. Use INR ou conecte o Razorpay para outras moedas.",
+      "payuInvalidSettings": "Informe a chave do comerciante, o salt, o ID e o segredo do cliente, o ID do comerciante e o modo.",
+      "payuKeyRejected": "O PayU não aceitou este ID e segredo do cliente.",
+      "payuNotEnabled": "O PayU não está disponível.",
+      "providerNotConnected": "Esse provedor de pagamento não está conectado."
     },
     "commerceEvents": {
       "resolution": "Indique se o cliente recebeu a mensagem.",
@@ -10571,7 +10737,10 @@
       "identity_busy": "Há um fluxo em andamento nesta conversa; tente novamente quando ele terminar",
       "state_mismatch": "O login do Instagram expirou; tente conectar novamente",
       "meta_error": "O Instagram retornou um erro",
-      "delivery_uncertain": "Entrega incerta; verifique o Instagram antes de reenviar"
+      "delivery_uncertain": "Entrega incerta; verifique o Instagram antes de reenviar",
+      "catchup_in_progress": "Já há outra execução em comentários recentes para esta conta do Instagram",
+      "catchup_expired": "Esta prévia expirou; verifique os comentários de novo",
+      "flow_not_eligible": "Só uma automação ativa com gatilho de comentário em uma publicação conhecida pode rodar em comentários recentes"
     },
     "v1": {
       "instagram": {
@@ -11274,7 +11443,8 @@
       "deleteError": "Não foi possível excluir o formulário.",
       "open": "Abrir",
       "duplicate": "Duplicar",
-      "delete": "Excluir"
+      "delete": "Excluir",
+      "webForms": "Formulários web"
     },
     "edit": {
       "loading": "Carregando formulário",
@@ -11901,7 +12071,8 @@
         "shopify": "Shopify",
         "woocommerce": "WooCommerce",
         "manual": "Manual",
-        "storefront": "Loja"
+        "storefront": "Loja",
+        "ai": "Agente de IA"
       },
       "detail": {
         "back": "Todos os pedidos",
@@ -12048,7 +12219,11 @@
           "cod_customer_confirmed": "O cliente confirmou o pedido com pagamento na entrega",
           "cod_customer_declined": "O cliente recusou o pedido com pagamento na entrega (não foi cancelado)",
           "buyer_tax_updated": "Os dados GST do comprador mudaram",
-          "order_edited": "Pedido editado"
+          "order_edited": "Pedido editado",
+          "ai_created": "Criado pelo agente de IA",
+          "ai_reply_not_sent": "Resposta da IA não enviada: pedido fechado",
+          "store_answer_saved": "Resposta salva no WooCommerce",
+          "store_answer_failed": "Não foi possível salvar a resposta no WooCommerce. Atualize o pedido lá."
         },
         "documents": "Documentos",
         "documentKinds": {
@@ -12077,7 +12252,18 @@
           "failed": "Falhou",
           "outcome_unknown": "Precisa de verificação"
         },
-        "digitalNeedsTemplate": "Não enviado: falta um modelo"
+        "digitalNeedsTemplate": "Não enviado: falta um modelo",
+        "storeAnswerReasons": {
+          "store_unreachable": "não foi possível acessar a loja",
+          "store_redirected": "o endereço da loja redireciona para outro",
+          "signature_refused": "a loja recusou a assinatura",
+          "plugin_missing": "o plugin está ausente ou é antigo demais",
+          "order_not_found": "o pedido não foi encontrado na loja",
+          "store_blocked": "o endereço da loja não é permitido",
+          "store_bad_answer": "a loja deu uma resposta inesperada",
+          "store_disconnected": "a loja está desconectada",
+          "status_kept": "o pedido foi alterado na loja depois da resposta, por isso só foi adicionada uma nota e o status não mudou. Verifique lá."
+        }
       },
       "cod": {
         "badge": "Na entrega",
@@ -13240,7 +13426,11 @@
         "redirect_limit": "Você pode ter no máximo 200 redirecionamentos.",
         "signed_out": "Entre novamente.",
         "address_limit": "Você pode salvar até 5 endereços. Exclua um para adicionar outro.",
-        "other_shop": "Este navegador mudou para outra loja. Nada foi alterado."
+        "other_shop": "Este navegador mudou para outra loja. Nada foi alterado.",
+        "invalid_domain": "Digite um endereço web como loja.suamarca.com, sem caminho.",
+        "domain_needs_subdomain": "Use um endereço com um nome na frente, como loja.suamarca.com. O domínio sozinho não pode ser conectado.",
+        "domain_taken": "Este endereço web já está conectado a outra loja.",
+        "domain_exists": "Sua loja já tem um endereço web. Remova-o primeiro."
       },
       "title": "Configurações da loja",
       "subtitle": "Moeda, impostos, checkout, dados do vendedor, frete e cupons da sua loja online.",
@@ -13545,7 +13735,8 @@
           "featured": "Produtos em destaque (até {max})",
           "noProducts": "Ainda não há produtos publicados.",
           "save": "Salvar",
-          "saved": "Página de links salva"
+          "saved": "Página de links salva",
+          "linksMax": "Até {max} links."
         },
         "cartSeries": {
           "title": "Série de carrinho abandonado",
@@ -13595,6 +13786,77 @@
             "variables": "O modelo só pode usar '{{'1'}}', '{{'2'}}' e '{{'3'}}'.",
             "invalid": "Confira as configurações: a espera deve ser um número inteiro dentro do intervalo."
           }
+        },
+        "winback": {
+          "title": "Mensagens para reconquistar clientes",
+          "help": "Envie uma mensagem de marketing a um comprador que não faz pedidos há algum tempo.",
+          "enabled": "Enviar mensagens para reconquistar clientes",
+          "afterDays": "Dias após o último pedido (de {min} a {max})",
+          "template": "Modelo de marketing",
+          "noTemplate": "Sem modelo",
+          "templateNotUsable": "O WhatsApp não aprovou o modelo salvo, então nada é enviado.",
+          "addCoupon": "Adicionar um código de desconto de uso único",
+          "percent": "Desconto (%)",
+          "validHours": "Válido por (horas, de {min} a {max})",
+          "couponNote": "O código só funciona no checkout da sua loja Bodhinox. Enquanto houver um código, os compradores cujo último pedido foi na Shopify ou no WooCommerce são ignorados.",
+          "variablesHelp": "Variáveis do modelo: {name} nome do cliente, {link} link da sua loja, {code} código de desconto, {hours} horas de validade do código.",
+          "rules": "Enviada aos compradores que completaram essa espera nos últimos {window} dias, então clientes mais antigos não recebem nada quando você ativa. Só recebe quem aceitou marketing, no máximo uma a cada {cap} dias, e ninguém que já pediu de novo ou cuja conversa um agente assumiu.",
+          "segmentsOff": "Os compradores são encontrados pelos grupos de melhores clientes em Contatos > Segmentos. Eles estão desativados ou ainda não foram calculados, então nenhuma mensagem é enviada.",
+          "statsSent": "Últimos 30 dias: {count} enviados",
+          "statsNotSent": "{count} não enviados",
+          "statsReview": "{count} para revisar",
+          "reorderTitle": "Lembrete de recompra para pedidos da Shopify e do WooCommerce",
+          "reorderHelp": "Lembre um comprador de pedir de novo, contando do dia em que a loja marca o pedido como enviado ou concluído. Não é enviado se ele já pediu de novo ou não aceitou marketing.",
+          "reorderDays": "Dias após o envio (de {min} a {max}, vazio = desativado)",
+          "reorderNoTemplate": "Escolha um modelo de lembrete de recompra nos modelos de avisos de pedidos; sem isso, nada é enviado.",
+          "externalOrdersOff": "Os pedidos de lojas conectadas não são salvos neste espaço de trabalho, então nenhum lembrete é enviado.",
+          "save": "Salvar",
+          "saved": "Configurações de reconquista salvas",
+          "errors": {
+            "invalid": "Confira as configurações: todos os números devem estar dentro do intervalo.",
+            "template": "Escolha um modelo de marketing que exista neste espaço de trabalho.",
+            "templateNeedsCode": "Uma mensagem com código de desconto precisa de um modelo que use '{{'3'}}'; sem isso, o código não chegaria ao cliente.",
+            "templateHasCode": "Este modelo usa variáveis que sairiam vazias. Sem código, só pode usar '{{'1'}}' e '{{'2'}}'; com código, até '{{'4'}}'.",
+            "needsShop": "Um link da loja ou um código de desconto exige que sua loja Bodhinox esteja publicada e com o checkout ativado."
+          }
+        },
+        "linkPageGrid": {
+          "title": "Página de links: posts do Instagram e formulário",
+          "description": "Mostre seus 12 posts mais recentes do Instagram abaixo dos links e um dos seus formulários web no final. Os posts são atualizados a cada 6 horas; se não puderem ser atualizados por 3 dias, ficam ocultos.",
+          "enabled": "Mostrar posts do Instagram na página de links",
+          "account": "Conta do Instagram",
+          "accountNone": "Nenhuma conta",
+          "noAccounts": "Conecte primeiro uma conta do Instagram.",
+          "tiles": "O que cada post abre",
+          "tileAlt": "Post {n}",
+          "target": "O post {n} abre",
+          "targetNone": "O post no Instagram",
+          "targetLink": "Link: {label}",
+          "targetProduct": "Produto: {name}",
+          "form": "Formulário web na página de links",
+          "formNone": "Nenhum formulário",
+          "formHint": "Os visitantes preenchem sem entrar. As respostas nunca criam nem alteram um contato.",
+          "save": "Salvar",
+          "saved": "Posts da página de links salvos",
+          "staleNotice": "Não foi possível atualizar estes posts por mais de 3 dias, então a página os oculta por enquanto.",
+          "errors": {
+            "instagram_disconnected": "A conta do Instagram está desconectada. Reconecte-a para atualizar os posts.",
+            "instagram_token_invalid": "O Instagram não aceita mais o login desta conta. Reconecte-a para atualizar os posts."
+          }
+        },
+        "linkPageStats": {
+          "title": "Cliques na página de links",
+          "description": "Cliques nos seus links, produtos, posts e no botão Visitar loja. Os dias estão em UTC. Só são guardadas contagens, nada sobre os visitantes.",
+          "range": "Período",
+          "rangeDays": "Últimos {days} dias",
+          "totalClicks": "{count, plural, one {# clique} other {# cliques}}",
+          "byTarget": "Clicado",
+          "byDay": "Dia",
+          "clicks": "Cliques",
+          "shopLabel": "Visitar loja",
+          "postLabel": "Post do Instagram",
+          "removed": "Link ou produto removido",
+          "empty": "Ainda não há cliques neste período."
         }
       },
       "states": "Estados",
@@ -13870,7 +14132,8 @@
       "backInStockHelp": "Um modelo de marketing aprovado, usado quando a janela de 24 horas do cliente já fechou. Enviado apenas a quem pediu o aviso pelo WhatsApp. Variáveis: '{{'1'}}' nome do cliente, '{{'2'}}' produto, '{{'3'}}' link do produto. Sem um modelo, a mensagem não é enviada fora da janela e aguarda a próxima reposição.",
       "reviewRequestHelp": "Um modelo de marketing aprovado, usado quando a janela de 24 horas do cliente já fechou. Ele só pode pedir que o cliente responda com um número de 1 a 5, aceito por 7 dias. Variáveis: '{{'1'}}' nome do cliente, '{{'2'}}' produto, '{{'3'}}' número do pedido. Sem modelo, o pedido não é enviado fora da janela.",
       "digitalDeliveryHelp": "Um modelo de utilidade aprovado, usado quando a janela de 24 horas do cliente se fecha. Variáveis: '{{'1'}}' nome do cliente, '{{'2'}}' produto, '{{'3'}}' número do pedido, '{{'4'}}' link de download (válido por 14 dias). Sem um modelo, o link não é enviado fora da janela e o pedido mostra que um modelo é necessário.",
-      "priceDropHelp": "Um modelo de marketing aprovado, usado quando a janela de 24 horas do cliente terminou. Variáveis: '{{'1'}}' nome do cliente, '{{'2'}}' produto, '{{'3'}}' novo preço, '{{'4'}}' link do produto. Sem ele, os compradores fora da janela não recebem mensagem."
+      "priceDropHelp": "Um modelo de marketing aprovado, usado quando a janela de 24 horas do cliente terminou. Variáveis: '{{'1'}}' nome do cliente, '{{'2'}}' produto, '{{'3'}}' novo preço, '{{'4'}}' link do produto. Sem ele, os compradores fora da janela não recebem mensagem.",
+      "codConfirmWooHelp": "Um modelo de utilidade aprovado que pede ao cliente para confirmar um pedido com pagamento na entrega. Variáveis: '{{'1'}}' nome do cliente, '{{'2'}}' número do pedido. Pedidos do WooCommerce precisam de um modelo com exatamente dois botões de resposta rápida: o primeiro confirma e o segundo cancela. Sem eles, compradores sem um chat aberto não recebem a pergunta. Nos pedidos da sua loja Bodhinox, um toque em um botão do modelo só chega ao chat, então o pedido fica aguardando e sua equipe faz o acompanhamento."
     },
     "checkoutLinkFailed": {
       "title": "Falha no link de pagamento do checkout",
@@ -13879,7 +14142,8 @@
         "not_connected": "O Razorpay não está conectado",
         "provider_auth": "O Razorpay não aceitou as chaves salvas",
         "other": "O Razorpay recusou a solicitação"
-      }
+      },
+      "aiBody": "O pedido {reference}, feito pelo agente de IA, foi fechado porque o Razorpay não conseguiu criar o link de pagamento ({reason}). O estoque e o cupom foram liberados. A IA não enviou um link de pagamento; o cliente ainda pode pedir pela loja."
     },
     "storeSite": {
       "title": "Loja online",
@@ -14119,7 +14383,56 @@
       "startTitle": "Comece pelo endereço da loja",
       "page": "{page} de {pages}",
       "prev": "Anterior",
-      "next": "Próxima"
+      "next": "Próxima",
+      "branding": {
+        "title": "Remover a marca Bodhinox",
+        "hint": "As páginas de pedido, a página de cancelamento de inscrição e os ícones da aba do navegador mostram sua loja em vez de Bodhinox.",
+        "label": "Ocultar o nome Bodhinox dos compradores",
+        "iconHint": "O ícone da aba usa seu logotipo quando ele vem da sua biblioteca de mídia. Caso contrário, os compradores veem um ícone de loja simples.",
+        "addressNote": "Os links e o endereço de e-mail de envio continuam usando nosso endereço web.",
+        "needsPlan": "Seu plano não inclui isso.",
+        "needsShop": "Primeiro salve o endereço da loja, acima.",
+        "saved": "Salvo"
+      },
+      "domain": {
+        "title": "Seu próprio endereço web",
+        "hint": "Abra sua loja em um endereço seu, como loja.suamarca.com. Seu endereço /s/ continua funcionando.",
+        "needsShop": "Salve sua loja primeiro e depois adicione um endereço web.",
+        "address": "Endereço web",
+        "addressHint": "Use um nome na frente do seu domínio, como loja.suamarca.com. Você precisa de acesso às configurações de DNS dele.",
+        "add": "Adicionar endereço",
+        "none": "Nenhum endereço web foi adicionado.",
+        "status": {
+          "pending": "Aguardando o registro DNS. Verificamos de novo automaticamente por 3 dias.",
+          "verified": "Você provou que o endereço é seu. Nossa equipe está conectando agora; novos registros para adicionar podem aparecer abaixo.",
+          "active": "Conectado. Sua loja abre neste endereço. Carrinhos e logins do endereço /s/ não são transferidos, então os compradores começam do zero aqui.",
+          "stopped": "Parado. Sua loja não abre mais neste endereço e voltou a usar o endereço /s/. Para usá-lo de novo, adicione o registro TXT abaixo e toque em Verificar agora; depois nossa equipe o conecta."
+        },
+        "checkError": {
+          "not_found": "Ainda não encontramos o registro TXT. Novos registros podem levar algumas horas para aparecer.",
+          "mismatch": "Encontramos um registro TXT, mas o valor é diferente. Copie o valor novamente.",
+          "dns_error": "O DNS deste domínio não respondeu. Vamos tentar de novo.",
+          "taken": "Outra loja já provou que este endereço é dela. Remova-o e use outro."
+        },
+        "stoppedNotFound": "O registro TXT não estava lá em duas verificações.",
+        "stoppedMismatch": "O registro TXT tinha outro valor em duas verificações.",
+        "recordMissing": "Não encontramos seu registro TXT na última verificação. Adicione-o de volta hoje ou este endereço deixará de funcionar.",
+        "lastChecked": "Última verificação: {time}.",
+        "recordsHint": "Adicione estes registros nas configurações de DNS do seu domínio e mantenha-os lá. Verificamos o registro TXT todos os dias; sem ele, o endereço deixa de funcionar.",
+        "recordName": "Nome",
+        "recordValue": "Valor",
+        "copy": "Copiar {value}",
+        "copied": "Copiado.",
+        "copyFailed": "Não foi possível copiar. Selecione o texto e copie você mesmo.",
+        "open": "Abrir loja",
+        "checkNow": "Verificar agora",
+        "checking": "Verificando. O resultado aparece aqui em instantes.",
+        "remove": "Remover endereço",
+        "removed": "Endereço web removido.",
+        "removeTitle": "Remover {address}?",
+        "removeBody": "Os links que usam este endereço param de funcionar. Sua loja continua aberta no endereço /s/.",
+        "failed": "Algo deu errado. Tente novamente."
+      }
     },
     "storeEditor": {
       "loadError": "Não foi possível carregar o construtor da loja.",
@@ -16568,6 +16881,48 @@
         "value": "Valor",
         "truncated": "As listas estão cortadas; os totais cobrem os primeiros 5000 itens.",
         "basis": "O custo é o custo unitário da linha de pedido de compra mais recente que recebeu este item."
+      },
+      "automations": {
+        "title": "Automações",
+        "description": "O que cada automação da loja enviou neste período e os pedidos que vieram nos 7 dias seguintes.",
+        "download": "Baixar CSV",
+        "automation": "Automação",
+        "sent": "Enviadas",
+        "failed": "Com falha",
+        "orders": "Pedidos",
+        "revenue": "Receita",
+        "cost": "Custo das mensagens (estimativa)",
+        "rate": "Taxa de recuperação",
+        "total": "Total",
+        "unclear": "{count, plural, one {# mensagem tem} other {# mensagens têm}} um resultado incerto e talvez não tenha chegado.",
+        "unclearLink": "Abrir Para revisar",
+        "costKnown": "Custo conhecido de {known} de {sent} mensagens enviadas.",
+        "notMeasured": "Não medido",
+        "names": {
+          "cart_reminder": "Lembrete de carrinho {step}",
+          "browse_reminder": "Lembrete de navegação",
+          "winback": "Mensagem para reconquistar clientes",
+          "repeat_purchase": "Lembrete de recompra",
+          "review_request": "Pedido de avaliação",
+          "cod_confirm": "Confirmação de pagamento na entrega",
+          "checkout_abandoned": "{store}: lembrete de compra {step}",
+          "order_created": "{store}: pedido criado",
+          "order_paid": "{store}: pedido pago",
+          "order_fulfilled": "{store}: pedido enviado",
+          "order_cancelled": "{store}: pedido cancelado"
+        },
+        "rulesTitle": "Como os pedidos são contados",
+        "rules": {
+          "lastTouch": "Um pedido é contado uma única vez, para a última destas mensagens que o cliente recebeu antes de comprar.",
+          "window": "A mensagem precisa ter chegado nos 7 dias anteriores ao pedido.",
+          "stores": "Os lembretes de carrinho e de navegação contam os pedidos da sua própria loja e do chat. Os lembretes de compra do Shopify e do WooCommerce contam só os pedidos desse tipo de loja. As mensagens de reconquista, recompra e avaliação contam qualquer pedido.",
+          "cod": "Uma confirmação de pagamento na entrega conta o próprio pedido quando o cliente o confirmou e o pedido está pago ou enviado, a menos que outra mensagem já o tenha trazido.",
+          "updates": "Os avisos de pedido de uma loja, como “pedido enviado”, não trazem pedidos, por isso mostram um traço.",
+          "refunds": "Só contam pedidos pagos ou enviados. Os reembolsos são descontados da receita e moedas diferentes nunca são somadas.",
+          "recent": "Os pedidos são acompanhados por 7 dias após a mensagem, então os números dos dias recentes ainda podem crescer.",
+          "cost": "O custo das mensagens é uma estimativa: elas são associadas por cliente e horário e calculadas pelo seu próprio preço médio na Meta nos últimos 30 dias.",
+          "campaigns": "As vendas mostradas em Disparos são outro relatório. O mesmo pedido pode aparecer lá também, então não some os dois."
+        }
       }
     },
     "counter": {
@@ -16998,6 +17353,33 @@
         "saveFailed": "Não foi possível salvar as configurações do WhatsApp Pay.",
         "razorpayNeeded": "Conecte o Razorpay acima antes de ativar o pagamento no chat.",
         "numberDisconnected": "Este número está desconectado. Reconecte-o para usar o WhatsApp Pay."
+      },
+      "payu": {
+        "title": "PayU",
+        "description": "Envie links de pagamento pelo PayU em vez do Razorpay. Os clientes pagam na página do PayU; os reembolsos são feitos no painel do PayU.",
+        "merchantKey": "Chave do comerciante",
+        "salt": "Salt",
+        "clientId": "ID do cliente",
+        "clientSecret": "Segredo do cliente",
+        "merchantId": "ID do comerciante (MID)",
+        "mode": "Modo",
+        "modeTest": "Teste",
+        "modeLive": "Produção",
+        "webhookUrl": "URL do webhook",
+        "webhookHelp": "No painel do PayU, abra Webhooks e adicione esta URL para os eventos de pagamento aprovado e recusado.",
+        "keysHelp": "Você encontra estes dados no painel do PayU, em Desenvolvedores. O salt e o segredo do cliente são guardados criptografados e não aparecem de novo. O primeiro pagamento verificado confirma o salt.",
+        "connect": "Conectar PayU",
+        "replace": "Substituir chaves",
+        "disconnect": "Desconectar PayU",
+        "disconnectConfirm": "Desconectar o PayU? Novos links de pagamento usarão o Razorpay, se estiver conectado. Links já enviados continuam funcionando no PayU.",
+        "disconnected": "PayU desconectado",
+        "saved": "PayU conectado",
+        "saveFailed": "Não foi possível salvar as configurações do PayU",
+        "defaultBadge": "Padrão",
+        "useForLinks": "Usar PayU para links de pagamento",
+        "useRazorpay": "Usar Razorpay",
+        "defaultSaved": "Provedor de links de pagamento atualizado",
+        "adminOnly": "Somente proprietários e administradores podem alterar as configurações do PayU."
       }
     },
     "list": {
@@ -17028,7 +17410,8 @@
       "cancelled": "Link cancelado.",
       "actionFailed": "Não deu certo. Tente novamente.",
       "loadFailed": "Não foi possível carregar os links de pagamento.",
-      "loadMore": "Carregar mais"
+      "loadMore": "Carregar mais",
+      "reconcilePayu": "Verificar status no PayU"
     },
     "create": {
       "title": "Novo link de pagamento",
@@ -17225,13 +17608,15 @@
         "refunded": "Marcar reembolsado",
         "restocked": "Repor e aceitar",
         "accepted": "Aceitar",
-        "dismissed": "Descartar"
+        "dismissed": "Descartar",
+        "refunded_outside": "Marcar reembolsado no PayU"
       },
       "confirm": {
         "refunded": "Marcar como resolvido pelo reembolso total?",
         "restocked": "Repor os itens no estoque e creditar este pagamento ao pedido?",
         "accepted": "Aceitar este pagamento?",
-        "dismissed": "Descartar esta exceção?"
+        "dismissed": "Descartar esta exceção?",
+        "refunded_outside": "Você reembolsou o valor total no painel do PayU? Isso registra esse reembolso aqui e encerra a exceção."
       },
       "errors": {
         "not_found": "Essa exceção não foi encontrada.",
@@ -17343,7 +17728,22 @@
       "pluginStep1": "No WordPress, abra Plugins → Adicionar novo → Enviar plugin, escolha o arquivo e ative-o.",
       "pluginStep2": "Abra WooCommerce → Bodhinox Connect e cole a URL de entrega e o segredo desta loja. Se você adicionou os webhooks manualmente, exclua-os.",
       "pluginStep3": "Clique em Test connection.",
-      "cartNote": "Só recebe um lembrete quem marca a caixa do WhatsApp. Um pedido, um carrinho esvaziado ou a caixa desmarcada interrompe o envio. Configure abaixo, em Checkout abandonado."
+      "cartNote": "Só recebe um lembrete quem marca a caixa do WhatsApp. Um pedido, um carrinho esvaziado ou a caixa desmarcada interrompe o envio. Configure abaixo, em Checkout abandonado.",
+      "codConfirm": {
+        "title": "Pedir aos clientes que confirmem pedidos com pagamento na entrega",
+        "help": "Um novo pedido com pagamento na entrega recebe uma pergunta no WhatsApp com dois botões. A resposta é salva aqui e no WooCommerce.",
+        "declined": "Quando o cliente cancela",
+        "declinedNote": "Só adicionar uma nota",
+        "declinedHold": "Colocar o pedido em espera",
+        "declinedCancel": "Cancelar o pedido",
+        "templateReady": "\"{yes}\" confirma, \"{no}\" cancela.",
+        "templateMissing": "Novos compradores ainda não recebem a pergunta: ela precisa de um modelo de utilidade aprovado com exatamente dois botões de resposta, o primeiro para confirmar e o segundo para cancelar.",
+        "templateLink": "Escolher o modelo",
+        "pluginNote": "Para salvar a resposta no WooCommerce, a loja precisa da versão mais recente do nosso plugin.",
+        "pluginLink": "Baixar plugin",
+        "saved": "Configurações de pagamento na entrega salvas",
+        "saveFailed": "Não foi possível salvar as configurações de pagamento na entrega"
+      }
     },
     "commerceRules": {
       "loadFailed": "Não foi possível carregar as mensagens de pedidos",
@@ -17627,7 +18027,8 @@
     "manage": "Gerenciar arquivos",
     "manageTitle": "Gerenciar biblioteca de mídia",
     "manageDescription": "Agentes podem excluir os próprios envios; administradores podem excluir qualquer arquivo. Arquivos usados por uma mensagem dos últimos {days} dias, um modelo ou um fluxo são apenas removidos da biblioteca.",
-    "deleteAction": "Excluir"
+    "deleteAction": "Excluir",
+    "hiddenByAgent": "Removido da biblioteca, mas um agente de IA ainda envia este arquivo. Para parar, remova-o também do agente."
   },
   "NotificationPreferences": {
     "title": "Notificações",
@@ -21916,7 +22317,9 @@
       "aiUsage": "Uso e custo de IA",
       "aiPrices": "Preços de IA",
       "tickets": "Tickets de clientes",
-      "whatsapp": "Contas do WhatsApp"
+      "whatsapp": "Contas do WhatsApp",
+      "shopDomains": "Endereços das lojas",
+      "status": "Página de status"
     },
     "overview": {
       "intro": "Cada ação aqui é registrada na auditoria da plataforma e no registro de auditoria do espaço de trabalho afetado.",
@@ -23158,6 +23561,125 @@
           "trace": "Id de rastreio"
         }
       }
+    },
+    "ipAllowlist": {
+      "title": "Endereços IP permitidos",
+      "help": "Se este espaço de trabalho ficou sem acesso por causa da própria lista de endereços permitidos, desative a lista aqui. Antes, confira se o pedido vem do proprietário. As entradas são mantidas, e a ação fica nos dois registros de auditoria.",
+      "reason": "Motivo (pelo menos 10 caracteres)",
+      "confirm": "Desativar a lista de endereços",
+      "done": "Desativada. Em um minuto será possível entrar de qualquer endereço.",
+      "none": "Já estava desativada. Nada mudou.",
+      "errors": {
+        "invalid": "Informe um motivo de 10 a 500 caracteres.",
+        "not_found": "Esse espaço de trabalho não existe ou este recurso está desativado.",
+        "reason_required": "Informe um motivo com pelo menos 10 caracteres.",
+        "unknown_account": "Esse espaço de trabalho não existe.",
+        "rate_limited": "Muitas tentativas. Espere um minuto e tente novamente.",
+        "failed": "Não foi possível desativar a lista. Tente novamente."
+      }
+    },
+    "shopDomains": {
+      "title": "Endereços das lojas",
+      "intro": "Endereços que os vendedores provaram ser deles. Adicione cada um no console de hospedagem, insira os registros que ele fornecer, aguarde o certificado e ative.",
+      "empty": "Nenhum endereço de loja",
+      "emptyHelp": "Um endereço aparece aqui quando o vendedor adiciona nosso registro DNS.",
+      "loadFailed": "Não foi possível carregar os endereços das lojas.",
+      "status": {
+        "verified": "Para conectar",
+        "active": "Ativo",
+        "stopped": "Parado",
+        "removing": "Para remover"
+      },
+      "proven": "Provado",
+      "since": "Ativo desde",
+      "record": {
+        "not_found": "O registro TXT está faltando.",
+        "mismatch": "O registro TXT tem outro valor.",
+        "taken": "Outra loja provou que este endereço é dela."
+      },
+      "lastChecked": "Última verificação",
+      "stoppedHelp": "Este endereço foi parado porque o registro TXT do vendedor não estava lá em duas verificações. Ele pode ter um novo dono. Se o vendedor adicionar o registro de novo e tocar em Verificar agora, ele volta para Para conectar. Se a loja foi abandonada, libere-o.",
+      "cname": "Destino CNAME",
+      "txtName": "Nome TXT (se houver)",
+      "txtValue": "Valor TXT (se houver)",
+      "saveRecords": "Salvar registros",
+      "saved": "Registros salvos. O vendedor já pode vê-los.",
+      "activate": "Ativar",
+      "activateHelp": "Ative somente quando o console de hospedagem mostrar o endereço conectado e com certificado. Os compradores verão a loja lá imediatamente.",
+      "reason": "Motivo (pelo menos 10 caracteres)",
+      "deactivate": "Desativar",
+      "release": "Liberar",
+      "releaseHelp": "Liberar tira o endereço desta loja de forma definitiva, para que outra loja possa provar que é dela. Use quando o endereço tiver um novo dono ou a loja tiver sido abandonada.",
+      "removeHelp": "Este endereço foi retirado. Exclua-o no console de hospedagem e confirme aqui.",
+      "liveElsewhere": "Outra loja usa este endereço agora. Não o exclua no console de hospedagem; apenas confirme aqui.",
+      "purge": "Feito, tirar da lista",
+      "errors": {
+        "invalid": "Verifique o que você digitou e tente novamente.",
+        "reason_required": "Digite um motivo com pelo menos 10 caracteres.",
+        "invalid_shop_domain_records": "Digite registros válidos. O destino CNAME é um nome de host, e o nome e o valor TXT andam juntos.",
+        "unknown_shop_domain": "Este endereço não está mais na lista. Recarregue a página.",
+        "shop_domain_state": "O status deste endereço mudou ou faltam os registros. Recarregue a página.",
+        "rate_limited": "Muitas solicitações. Aguarde um momento.",
+        "failed": "Algo deu errado. Tente novamente."
+      }
+    },
+    "status": {
+      "title": "Página de status",
+      "intro": "Avise a todos sobre uma interrupção na página pública de status e no topo do aplicativo. Cada alteração fica registrada na auditoria da plataforma.",
+      "loadFailed": "Não foi possível carregar os incidentes.",
+      "empty": "Nenhum incidente ainda",
+      "emptyBody": "Escreva primeiro um rascunho. Nada é público até você publicar.",
+      "noSmtp": "O e-mail não está configurado: ninguém pode se inscrever e nenhum e-mail de incidente é enviado.",
+      "hint": "As verificações automáticas mostram processamento lento. A página de status informa isso enquanto não há incidente aberto.",
+      "columns": {
+        "incident": "Incidente",
+        "phase": "Status",
+        "emails": "E-mails da última atualização",
+        "actions": "Ações"
+      },
+      "started": "Começou em {start}",
+      "draft": "Rascunho",
+      "emails": "{sent} enviados, {queued} aguardando, {unclear} incertos, {failed} com falha, {skipped} ignorados",
+      "noEmails": "Sem e-mail",
+      "newTitle": "Novo incidente",
+      "editTitle": "Editar rascunho",
+      "newHelp": "Use palavras simples. Não cite clientes nem sistemas internos: todos podem ler.",
+      "fields": {
+        "title": "Título",
+        "components": "O que foi afetado",
+        "impact": "Gravidade",
+        "startedAt": "Começou",
+        "body": "Mensagem",
+        "phase": "Status"
+      },
+      "startedHelp": "Seu horário local. No máximo 7 dias atrás.",
+      "bodyHelp": "Texto simples, mostrado como digitado. Não é traduzido.",
+      "saveDraft": "Salvar rascunho",
+      "draftSaved": "Rascunho salvo.",
+      "edit": "Editar",
+      "discard": "Descartar",
+      "discarded": "Rascunho descartado.",
+      "cancel": "Cancelar",
+      "publish": "Publicar",
+      "published": "Incidente publicado.",
+      "publishTitle": "Publicar este incidente?",
+      "publishBody": "Ele aparece na página pública de status e no topo de todos os espaços de trabalho. Depois não é possível editar, só publicar atualizações.",
+      "saveFirst": "Primeiro salve ou cancele suas alterações.",
+      "postUpdate": "Publicar atualização",
+      "post": "Publicar",
+      "updatePosted": "Atualização publicada.",
+      "resolveHelp": "Isto encerra o incidente. Ele não pode ser reaberto.",
+      "notify": "{count, plural, one {Enviar e-mail a # inscrito} other {Enviar e-mail a # inscritos}}",
+      "notifyWarning": "{count, plural, one {# pessoa recebe um e-mail com esta mensagem. Não é possível desfazer.} other {# pessoas recebem um e-mail com esta mensagem. Não é possível desfazer.}}",
+      "errors": {
+        "invalid": "Verifique os campos e tente novamente.",
+        "invalid_incident": "Verifique o título, a mensagem e o horário de início e tente novamente.",
+        "unknown_incident": "Esse incidente não existe mais.",
+        "incident_not_draft": "Este incidente já foi publicado. Recarregue a página.",
+        "incident_not_open": "Este incidente já foi resolvido. Recarregue a página.",
+        "stale_version": "Alguém alterou este incidente nesse meio-tempo. Recarregue a página.",
+        "failed": "Algo deu errado. Tente novamente."
+      }
     }
   },
   "Marketing": {
@@ -23170,7 +23692,8 @@
       "terms": "Termos",
       "contact": "Contato",
       "dataDeletion": "Exclusão de dados",
-      "acceptableUse": "Uso aceitável"
+      "acceptableUse": "Uso aceitável",
+      "status": "Status"
     },
     "landing": {
       "headline": "Todas as conversas com clientes em um só lugar",
@@ -23867,7 +24390,42 @@
         "count": "Quantidade",
         "empty": "Nenhum evento de conversão registrado neste período."
       },
-      "ctr": "CTR"
+      "ctr": "CTR",
+      "account": {
+        "viewLabel": "Visualização de insights",
+        "viewAutomations": "Automações",
+        "viewAccount": "Conta",
+        "growth": "Crescimento",
+        "followersHelp": "O total de seguidores é registrado uma vez por dia desde que os insights foram ativados. A Meta mostra números de seguidores a partir de 100 seguidores, com até 2 dias de atraso.",
+        "followersNow": "Seguidores",
+        "followersChange": "Variação no período",
+        "newFollowers": "Novos seguidores",
+        "followers": "Seguidores",
+        "day": "Dia",
+        "reach": "Alcance",
+        "reachHelp": "Contas que viram seu conteúdo a cada dia. Estimado pela Meta e com até 2 dias de atraso.",
+        "audience": "Público",
+        "audienceHelp": "Seus seguidores por idade, gênero e cidade, conforme a Meta. A Meta só mostra isso para contas com 100 seguidores ou mais.",
+        "age": "Idade",
+        "gender": "Gênero",
+        "city": "Cidade",
+        "share": "Participação",
+        "genderF": "Mulheres",
+        "genderM": "Homens",
+        "genderU": "Não informado",
+        "noData": {
+          "title": "Ainda não há números da conta",
+          "body": "Os números são coletados uma vez por dia. Volte amanhã."
+        },
+        "smallAccount": {
+          "title": "Exibido a partir de 100 seguidores",
+          "body": "A Meta só mostra o público e os números de seguidores para contas com 100 seguidores ou mais."
+        },
+        "noPermission": {
+          "title": "Reconecte e permita os insights",
+          "body": "Esta conta foi conectada sem a permissão de insights. Reconecte-a nas configurações do Instagram e permita os insights."
+        }
+      }
     },
     "shareToStory": {
       "help": "Começa quando alguém compartilha uma de suas publicações ou reels no story. Cada pessoa pode iniciar sempre ou uma vez por dia.",
@@ -24226,6 +24784,10 @@
       "autoHideSaved": "Regras salvas.",
       "autoHiddenLastDay": "{count, plural, one {# comentário ocultado automaticamente nas últimas 24 horas} other {# comentários ocultados automaticamente nas últimas 24 horas}}",
       "autoHideFooter": "Um comentário oculto não inicia nenhuma automação. Encontre-o em Moderar para mostrá-lo de novo. Em uma live, comentários não são ocultados por links ou palavras."
+    },
+    "sharedPost": {
+      "help": "Começa quando alguém envia uma publicação ou reel por mensagem direta. Cada pessoa pode iniciá-lo toda vez ou uma vez por dia, e você pode esperar até 10 minutos antes da primeira resposta.",
+      "notAvailable": "Ainda não ativado: o Instagram não confirmou como envia publicações compartilhadas. O fluxo fica salvo, mas não começa até ser ativado."
     }
   },
   "AutomationList": {
@@ -24340,7 +24902,10 @@
       "contactDate": "Chega uma data de um campo do contato",
       "messageReceived": "Chega qualquer mensagem",
       "buttonReply": "Alguém toca",
-      "schedule": "Em um agendamento"
+      "schedule": "Em um agendamento",
+      "igSharedPost": "Alguém compartilha uma publicação ou reel por DM",
+      "anyAd": "qualquer anúncio",
+      "captionCode": "a publicação com {code}"
     },
     "gallery": {
       "goalFilter": "Objetivo",
@@ -24646,6 +25211,72 @@
         "replied": "Respondidas",
         "clicked": "Cliques",
         "failed": "Com falha"
+      }
+    },
+    "abTest": {
+      "title": "Testar duas mensagens (A/B)",
+      "hint": "Metade das pessoas recebe a mensagem A e a outra metade a mensagem B. Compare os resultados na página da campanha.",
+      "refused": {
+        "pending": "Um teste A/B precisa de dois modelos aprovados. Este ainda está em análise.",
+        "category": "Escolha um modelo da mesma categoria da mensagem A.",
+        "account": "Escolha um modelo da mesma conta do WhatsApp da mensagem A."
+      },
+      "versionLabel": "Versão {label}",
+      "confirm": "Metade destas pessoas recebe {a} e a outra metade {b}.",
+      "smallAudience": "Com menos de {count} pessoas o resultado pode não ser confiável.",
+      "results": "Resultados por versão",
+      "result": "Resultado",
+      "few": "Menos de {count} pessoas receberam pelo menos uma das versões, então a diferença pode ser acaso.",
+      "version": "Versão",
+      "clicks": "Cliques no link",
+      "orders": "Pedidos",
+      "sales": "Vendas",
+      "holdout": {
+        "title": "Reservar parte do público",
+        "hint": "Envie primeiro as duas versões para algumas pessoas. Depois da espera, as pessoas reservadas recebem a versão que teve o melhor resultado.",
+        "share": "Parte reservada",
+        "metric": "Escolher a vencedora por",
+        "wait": "Espera",
+        "hours": "{count, plural, one {# hora} other {# horas}}",
+        "metrics": {
+          "read": "Leituras",
+          "click": "Cliques no link",
+          "reply": "Respostas"
+        },
+        "readHint": "As leituras não contam quem desativou as confirmações de leitura no WhatsApp.",
+        "clickNeedsLink": "Para usar cliques, as duas versões precisam de um botão com link rastreado.",
+        "split": "Cerca de {a} pessoas recebem a versão A, {b} a versão B e {held} ficam reservadas.",
+        "tooFew": "Há poucas pessoas para uma escolha automática. Você vai escolher a vencedora.",
+        "summary": "{held} pessoas ficam reservadas por {hours, plural, one {# hora} other {# horas}} e depois recebem a melhor versão.",
+        "confirm": "{held} pessoas ficam reservadas. Metade das outras recebe {a} e a outra metade {b}. Depois de {hours, plural, one {# hora} other {# horas}}, as pessoas reservadas recebem a versão que teve o melhor resultado.",
+        "sampling": "As primeiras mensagens estão sendo enviadas. {count, plural, one {# pessoa fica reservada} other {# pessoas ficam reservadas}} até {hours, plural, one {# hora} other {# horas}} depois disso.",
+        "waiting": "{count, plural, one {# pessoa está reservada} other {# pessoas estão reservadas}}. A melhor versão será escolhida em {when}, por esta medida: {metric}.",
+        "overdue": "A escolha automática não aconteceu. Escolha a versão a enviar.",
+        "reasons": {
+          "small_sample": "Poucas pessoas receberam as primeiras mensagens para uma escolha automática. Escolha a versão a enviar.",
+          "template_unavailable": "A melhor versão não pode ser enviada porque a Meta não aprovou o modelo dela. Escolha a versão a enviar.",
+          "offer_ended": "A melhor versão não pode ser enviada porque a oferta dela terminou. Escolha a versão a enviar."
+        },
+        "stopped": "Esta campanha foi interrompida antes que as pessoas reservadas recebessem uma mensagem.",
+        "releasedAuto": "{version} teve o melhor resultado e foi escolhida automaticamente para as pessoas reservadas.",
+        "releasedTie": "As duas versões tiveram o mesmo resultado, então {version} foi escolhida automaticamente para as pessoas reservadas.",
+        "releasedManual": "{version} foi escolhida por alguém da equipe para as pessoas reservadas.",
+        "decidedOn": "{metric} no momento da escolha: versão A {a}, versão B {b}.",
+        "heldNow": "Reservadas agora: {count}",
+        "pausedNote": "Esta campanha está pausada, então nada é escolhido automaticamente. Escolher uma versão faz o envio continuar.",
+        "sendA": "Enviar A",
+        "sendB": "Enviar B",
+        "confirmTitle": "Enviar {version} para as pessoas reservadas?",
+        "confirmBody": "{count, plural, one {# pessoa recebe} other {# pessoas recebem}} esta versão. Não é possível mudar depois.",
+        "sentToast": "{count, plural, one {# pessoa recebe} other {# pessoas recebem}} esta versão agora.",
+        "errors": {
+          "sample_sending": "As primeiras mensagens ainda estão sendo enviadas. Tente de novo quando terminarem.",
+          "already_released": "Uma versão já foi escolhida.",
+          "not_active": "Esta campanha não está mais ativa.",
+          "template_unavailable": "A Meta não aprovou o modelo desta versão. Escolha a outra.",
+          "offer_ended": "A oferta desta versão terminou. Escolha a outra.",
+          "failed": "Não foi possível enviar esta versão. Tente de novo."
+        }
       }
     }
   },
@@ -24995,7 +25626,8 @@
       },
       "channels": {
         "whatsapp": "WhatsApp",
-        "instagram": "Instagram"
+        "instagram": "Instagram",
+        "webchat": "Chat do site"
       },
       "hoursAlways": "Sempre ligado",
       "hoursDuring": "Das {from} às {to}",
@@ -25041,7 +25673,8 @@
         "not_found": "Este agente não existe mais.",
         "name_taken": "Outro agente já tem este nome.",
         "limit_reached": "Um espaço de trabalho pode ter até 20 agentes.",
-        "default_agent": "O agente padrão não pode ser excluído. Desligue-o."
+        "default_agent": "O agente padrão não pode ser excluído. Desligue-o.",
+        "asset_unavailable": "A IA não pode enviar uma destas mensagens. Escolha outra."
       },
       "legacyHint": "Este é o agente que responde aos seus clientes hoje, em todos os canais e a qualquer hora. Um administrador pode transformá-lo em um agente editável ao abrir esta página.",
       "count": "{channel} {on} de {total}"
@@ -25099,7 +25732,30 @@
         "label": "Botão {n}",
         "placeholder": "Por exemplo, Ver preços",
         "error": "Cada botão precisa de um texto próprio com até 20 caracteres."
-      }
+      },
+      "voiceNotes": {
+        "label": "Responder a mensagens de voz",
+        "hint": "Primeiro a mensagem de voz é transcrita. A resposta vem como mensagem de texto.",
+        "transcriptsOff": "As mensagens de voz ainda não são transcritas. Ative “Notas de voz em texto” em Recursos do assistente."
+      },
+      "richReplies": {
+        "legend": "Botões e mensagens prontas",
+        "label": "Permitir que a IA use botões e mensagens prontas",
+        "hint": "A IA pode adicionar botões ou uma lista no WhatsApp, adicionar botões no Instagram e enviar as mensagens do WhatsApp que você escolher abaixo.",
+        "saveFirst": "Salve o agente primeiro e depois escolha as mensagens."
+      },
+      "selling": {
+        "label": "Permitir que a IA mostre produtos e envie um link do carrinho",
+        "hint": "No WhatsApp, a IA pode enviar cartões de produtos do seu catálogo e um link para um carrinho com o que o cliente pediu. Preços e estoque sempre vêm da sua loja."
+      },
+      "orderTaking": {
+        "maxLabel": "Links de pagamento até",
+        "maxHint": "A IA pode criar um pedido e enviar um link de pagamento Razorpay para carrinhos até este valor. Deixe vazio para desativar. Carrinhos maiores, e os que precisam de frete, endereço ou dados obrigatórios do checkout (tudo o que não for download), recebem um link do carrinho para o cliente concluir o checkout normal.",
+        "maxError": "Informe um valor acima de zero na moeda da loja, ou deixe vazio.",
+        "followupLabel": "Mensagem de acompanhamento",
+        "followupHint": "Enviada uma vez se o cliente não pagou nem respondeu. O link de pagamento é adicionado abaixo. Deixe vazio para não enviar."
+      },
+      "webchatToggle": "Responde no chat do site"
     },
     "test": {
       "panelLabel": "Testar {name}",
@@ -25132,7 +25788,10 @@
         "general2": "Quanto custa?",
         "general3": "É urgente"
       },
-      "phoneSubtitle": "Chat de teste"
+      "phoneSubtitle": "Chat de teste",
+      "wouldSendSaved": "Enviaria sua mensagem salva “{name}”",
+      "wouldSendTemplate": "Enviaria seu modelo “{name}”",
+      "wouldSendFile": "Enviaria seu arquivo “{name}”"
     },
     "knowledge": {
       "askTitle": "Pergunte à base de conhecimento",
@@ -25314,6 +25973,10 @@
         "rewrite": {
           "name": "Aprimorar minha mensagem",
           "desc": "Corrige ou reescreve a mensagem que você digitou, quando você pede na caixa de entrada: gramática, tamanho, tom ou suas próprias instruções. Você confere e envia."
+        },
+        "transcribe": {
+          "name": "Notas de voz em texto",
+          "desc": "Escreve as notas de voz dos clientes abaixo do áudio na caixa de entrada, para sua equipe ler e pesquisar. As notas de voz são enviadas ao provedor de IA para serem transcritas."
         }
       }
     },
@@ -25385,7 +26048,8 @@
         "label": "Etiquetas automáticas",
         "translate": "Tradução",
         "other": "Testes e outros",
-        "rewrite": "Aprimorar minha mensagem"
+        "rewrite": "Aprimorar minha mensagem",
+        "transcribe": "Notas de voz em texto"
       }
     },
     "quality": {
@@ -25538,6 +26202,12 @@
         "agentOnButOff": "Escolhido, mas este agente está desativado",
         "agentOff": "Este agente não responde aqui",
         "agentOffElse": "{agent} responde aqui"
+      },
+      "webchat": {
+        "title": "Chat do site",
+        "description": "A IA responde aos visitantes do seu site. Cada widget também tem sua própria chave de respostas de IA.",
+        "switch": "Respostas de IA no chat do site",
+        "settingsLink": "Configurações do chat do site"
       }
     },
     "master": {
@@ -25628,6 +26298,36 @@
           "not_found": "Esta instrução já foi excluída.",
           "failed": "Não funcionou. Tente de novo."
         }
+      }
+    },
+    "assets": {
+      "title": "Mensagens que a IA pode enviar",
+      "add": "Adicionar uma mensagem",
+      "empty": "Nenhuma mensagem escolhida ainda.",
+      "whenLabel": "Quando usar {name}",
+      "whenPlaceholder": "Quando usar, por exemplo: o cliente pergunta os preços",
+      "remove": "Remover {name}",
+      "savedMessage": "Mensagem salva",
+      "template": "Modelo",
+      "costNote": "A Meta pode cobrar um modelo pelo preço da categoria dele, também enquanto o cliente está conversando. Modelos de marketing costumam ser os mais caros.",
+      "addFile": "Adicionar um arquivo",
+      "picture": "Imagem",
+      "document": "Documento",
+      "unsupportedFile": "A IA só pode enviar imagens JPG e PNG e documentos.",
+      "fileHint": "Qualquer cliente que pedir pode receber estes arquivos. Não adicione documentos privados.",
+      "photosHint": "As fotos dos produtos da loja são enviadas automaticamente quando são arquivos JPG ou PNG enviados aqui. Imagens adicionadas como endereço da web não são enviadas.",
+      "full": "Você pode escolher até {max} mensagens.",
+      "loadFailed": "Não foi possível carregar as mensagens.",
+      "saveFailed": "A alteração não foi salva. Tente de novo.",
+      "problems": {
+        "not_approved": "Não é enviada: a Meta não aprovou este modelo.",
+        "needs_values": "Não é enviada: esta mensagem precisa de valores preenchidos.",
+        "needs_media": "Não é enviada: este modelo precisa do link de uma imagem, vídeo ou arquivo.",
+        "separate_media": "Não é enviada: a imagem, o vídeo, o arquivo ou a localização sai como uma mensagem separada.",
+        "blocked_wording": "Não é enviada: o texto tem uma afirmação que a IA não pode enviar.",
+        "unavailable": "Não é enviada: a IA não pode usar esta mensagem.",
+        "file_missing": "Não é enviado: este arquivo foi excluído.",
+        "unsupported_file": "Não é enviado: a IA não pode enviar este tipo de arquivo."
       }
     }
   },
@@ -25843,6 +26543,10 @@
         "automationTools": {
           "name": "Ferramentas de automação",
           "text": "Zapier, Make, n8n e outras"
+        },
+        "crm": {
+          "name": "CRM",
+          "text": "Envie os novos contatos para o seu CRM."
         }
       },
       "connect": "Conectar"
@@ -26299,7 +27003,11 @@
     "linkPage": {
       "title": "Links",
       "visitShop": "Visitar a loja",
-      "featured": "Em destaque"
+      "featured": "Em destaque",
+      "gridHeading": "No Instagram",
+      "postAlt": "Post do Instagram {n}",
+      "formHeading": "Formulário",
+      "formOpen": "Abrir o formulário"
     },
     "unsubscribe": {
       "title": "Cancelar o recebimento de e-mails",
@@ -26623,7 +27331,8 @@
       "campaign": "Mensagem de campanha",
       "scheduled_reply": "Resposta agendada",
       "other": "Mensagem",
-      "instagram_comment": "Ação em comentário do Instagram"
+      "instagram_comment": "Ação em comentário do Instagram",
+      "crm": "Contato enviado ao seu CRM"
     },
     "reasons": {
       "outcome_unknown": "Sem resposta do provedor",
@@ -26724,7 +27433,8 @@
     "settings": "Configurações do espaço de trabalho",
     "deviceApprovalRequired": "Este espaço de trabalho aprova novos dispositivos. Abra o link que enviamos por e-mail e tente novamente. Se nenhum e-mail chegar, saia e entre novamente neste dispositivo.",
     "mfaEnrollmentRequired": "Este espaço de trabalho exige o login em duas etapas. Configure-o e depois troque.",
-    "setUpTwoStep": "Configurar"
+    "setUpTwoStep": "Configurar",
+    "ipNotAllowed": "Este espaço de trabalho só pode ser aberto a partir de endereços IP aprovados. Conecte-se a partir de uma rede aprovada ou fale com o proprietário do espaço de trabalho."
   },
   "WorkspaceLink": {
     "checking": "Abrindo seu espaço de trabalho…",
@@ -26768,7 +27478,13 @@
     "label": "Anúncio da Bodhinox",
     "learnMore": "Saiba mais",
     "newTab": "(abre em uma nova aba)",
-    "dismiss": "Fechar anúncio"
+    "dismiss": "Fechar anúncio",
+    "incident": {
+      "degraded": "Alguns recursos estão lentos",
+      "partial_outage": "Alguns recursos não estão funcionando",
+      "major_outage": "Uma interrupção grave afeta o aplicativo",
+      "link": "Ver a página de status"
+    }
   },
   "AiUsage": {
     "title": "Uso deste mês",
@@ -27896,7 +28612,8 @@
         "general": "Geral",
         "appearance": "Aparência",
         "rules": "Regras de exibição",
-        "form": "Formulário pré-chat"
+        "form": "Formulário pré-chat",
+        "ai": "IA"
       },
       "enabledLabel": "Widget ativado",
       "enabledHint": "Quando desativado, o widget não aparece em nenhum site.",
@@ -28098,7 +28815,61 @@
         "delayNote": "Seu site mostra as alterações salvas em cerca de um minuto."
       },
       "duplicate": "Duplicar widget",
-      "duplicated": "Widget duplicado. A cópia está desativada."
+      "duplicated": "Widget duplicado. A cópia está desativada.",
+      "aiReplies": {
+        "label": "Respostas de IA",
+        "help": "A IA responde aos visitantes deste widget com seu conhecimento e catálogo de produtos. Ela nunca vê pedidos, reservas ou dados de contato.",
+        "dailyCap": "Respostas de IA por dia",
+        "dailyCapHelp": "No máximo esta quantidade de respostas de IA a cada 24 horas para este widget (de 1 a 5.000).",
+        "planRequired": "Seu plano não inclui respostas de IA."
+      },
+      "ai": {
+        "identityTitle": "IA no widget",
+        "name": "Nome exibido",
+        "nameHint": "Aparece acima das respostas da IA. Deixe vazio para \"Assistente\".",
+        "avatar": "Avatar",
+        "avatarHint": "Uma imagem pequena da sua biblioteca de mídia ao lado do nome.",
+        "chooseAvatar": "Escolher imagem",
+        "changeAvatar": "Trocar imagem",
+        "removeAvatar": "Remover",
+        "rulesTitle": "Agentes por página",
+        "rulesHint": "Cada regra envia os visitantes das páginas correspondentes para o próprio agente, saudação e perguntas iniciais. Vale a primeira regra que corresponde, de cima para baixo. * corresponde a qualquer coisa. As regras valem só em páginas dos seus domínios permitidos.",
+        "pattern": "Página",
+        "patternInvalid": "Digite um caminho como /precos ou /blog/*.",
+        "ruleEmpty": "Escolha um agente ou adicione uma saudação ou uma pergunta inicial. Uma regra cujo agente foi excluído precisa de outro agente ou ser removida.",
+        "agent": "Agente",
+        "usualAgent": "Agente habitual",
+        "noWebchat": "sem chat do site",
+        "greeting": "Saudação",
+        "starters": "Perguntas iniciais",
+        "addStarter": "Adicionar pergunta",
+        "addRule": "Adicionar regra",
+        "moveUp": "Mover para cima",
+        "moveDown": "Mover para baixo",
+        "remove": "Remover",
+        "save": "Salvar",
+        "saved": "Salvo",
+        "empty": "Ainda não há regras de página. Todas as páginas usam o agente, a saudação e as perguntas habituais.",
+        "planRequired": "Seu plano não inclui respostas de IA."
+      },
+      "install": {
+        "label": "Instalar em",
+        "code": "Código",
+        "wordpress": "WordPress",
+        "shopify": "Shopify",
+        "wpSteps1": "Instale ou atualize o plugin Bodhinox Connect.",
+        "wpSteps2": "Abra WooCommerce > Bodhinox Connect.",
+        "wpSteps3": "Cole o código em \"Website chat\".",
+        "wpSteps4": "Marque \"Show the chat widget\".",
+        "wpSteps5": "Salve.",
+        "wpNoWoo": "Sem WooCommerce, cole o código no rodapé do tema ou em um plugin de trechos de código.",
+        "shopifySteps1": "Abra Loja virtual > Temas.",
+        "shopifySteps2": "No tema atual escolha ... > Editar código e abra layout/theme.liquid.",
+        "shopifySteps3": "Cole o código logo antes da tag de fechamento body.",
+        "shopifySteps4": "Salve.",
+        "shopifyCheckout": "As páginas de checkout da Shopify não carregam o seu tema, então o chat não aparece nelas.",
+        "domainsNote": "Adicione o domínio do seu site em Domínios permitidos (na Shopify, o domínio myshopify.com e o seu próprio domínio)."
+      }
     },
     "errors": {
       "invalid_request": "Verifique o nome e tente novamente.",
@@ -28398,7 +29169,9 @@
     "filesOff": "No momento não é possível enviar arquivos nesta conversa.",
     "greeting": "Olá! Como podemos ajudar você hoje?",
     "teaser": "Dúvidas? Fale conosco pelo chat.",
-    "teaserDismiss": "Fechar mensagem"
+    "teaserDismiss": "Fechar mensagem",
+    "chipsLabel": "Respostas sugeridas",
+    "aiDefaultName": "Assistente"
   },
   "Calls": {
     "incomingTitle": "Chamada de WhatsApp recebida",
@@ -28526,7 +29299,9 @@
           "off": "Desativado",
           "all": "Gravar todas as chamadas",
           "ask": "O agente escolhe"
-        }
+        },
+        "transcripts": "Transcrever chamadas gravadas",
+        "transcriptsHint": "O áudio é enviado ao nosso provedor de IA e o texto aparece abaixo da chamada. Chamadas com mais de 20 minutos não são transcritas. Usa créditos de IA."
       }
     },
     "outbound": {
@@ -28652,6 +29427,26 @@
       "failed": "Não foi possível conectar o colega. A chamada continua.",
       "micDenied": "Permita o acesso ao microfone no navegador para entrar na chamada",
       "busy": "Um de vocês já está em outra chamada"
+    },
+    "transcript": {
+      "transcribe": "Transcrever",
+      "pending": "Transcrevendo esta chamada…",
+      "show": "Mostrar transcrição",
+      "hide": "Ocultar transcrição",
+      "empty": "Nenhuma fala encontrada",
+      "tryAgain": "Tentar de novo",
+      "loadFailed": "Não foi possível carregar a transcrição.",
+      "requestFailed": "Não foi possível iniciar a transcrição.",
+      "limit": "Esta chamada já foi tentada vezes demais.",
+      "notAvailable": "As transcrições estão desativadas.",
+      "reasons": {
+        "tooLong": "Esta chamada é longa demais para transcrever. O limite é de 20 minutos.",
+        "tooLarge": "Esta gravação é grande demais para transcrever.",
+        "unsupported": "Este formato de gravação não pode ser transcrito.",
+        "missing": "A gravação não está mais disponível.",
+        "quota": "O limite de IA deste mês foi atingido.",
+        "other": "Não foi possível fazer a transcrição."
+      }
     }
   },
   "Pwa": {
@@ -28830,7 +29625,7 @@
       "flow_unavailable": "O fluxo está desativado ou foi excluído.",
       "flow_busy": "Outro fluxo já está em andamento nesta conversa.",
       "provider_rejected": "O WhatsApp recusou a mensagem.",
-      "outcome_unknown": "Não está claro se a mensagem foi enviada. Verifique em Precisa de revisão.",
+      "outcome_unknown": "Não está claro se a mensagem foi enviada. Verifique em Para revisar.",
       "hook_disabled": "O link estava desativado.",
       "plan_locked": "Seu plano não inclui este recurso.",
       "switched_off": "Os links de entrada estão desativados.",
@@ -29173,6 +29968,734 @@
     "signOut": "Sair",
     "signOutAll": "Sair de todos os dispositivos",
     "continue": "Continuar",
-    "backToSettings": "Voltar às configurações"
+    "backToSettings": "Voltar às configurações",
+    "whatsapp": {
+      "status": "Ativada (códigos pelo WhatsApp)",
+      "setUp": "Código pelo WhatsApp",
+      "ending": "Os códigos vão para o seu número com final {digits}.",
+      "askOwner": "Peça ao proprietário do espaço de trabalho para adicionar seu número em Configurações > Equipe.",
+      "confirmNew": "Confirmar seu novo número",
+      "code": "Código de seis dígitos do WhatsApp",
+      "codeOrRecovery": "Código do WhatsApp ou de recuperação",
+      "send": "Enviar um código pelo WhatsApp",
+      "sent": "Enviamos um código de 6 dígitos para o seu WhatsApp. Ele funciona por 10 minutos.",
+      "notSent": "O código não foi entregue. Tente novamente em um minuto ou use outro método.",
+      "errors": {
+        "login_phone_missing": "Peça primeiro ao proprietário do espaço de trabalho para adicionar seu número de telefone.",
+        "login_phone_changed": "Seu número de telefone foi alterado nesse meio-tempo. Comece de novo.",
+        "whatsapp_unavailable": "Os códigos pelo WhatsApp não estão disponíveis agora. Use outro método."
+      }
+    }
+  },
+  "InboxTranscripts": {
+    "transcribe": "Transcrever",
+    "pending": "Transcrevendo esta nota de voz…",
+    "label": "Transcrição",
+    "empty": "Nenhuma fala encontrada nesta nota de voz.",
+    "showMore": "Mostrar mais",
+    "showLess": "Mostrar menos",
+    "translate": "Traduzir",
+    "translating": "Traduzindo…",
+    "translation": "Tradução",
+    "tryAgain": "Tentar de novo",
+    "limit": "Esta nota de voz já foi tentada vezes demais.",
+    "notAvailable": "As transcrições de notas de voz não estão disponíveis agora.",
+    "requestFailed": "Não foi possível enviar a nota de voz para transcrição. Tente de novo.",
+    "translateFailed": "Não foi possível traduzir a transcrição. Tente de novo.",
+    "reasons": {
+      "too_large": "Esta nota de voz é grande demais para transcrever.",
+      "too_long": "Esta nota de voz é longa demais para transcrever.",
+      "unsupported": "Este formato de áudio não pode ser transcrito.",
+      "media_missing": "O arquivo de áudio não foi encontrado.",
+      "media_expired": "O arquivo de áudio não está mais disponível.",
+      "not_configured": "A transcrição não está configurada.",
+      "switched_off": "As transcrições de notas de voz estão desativadas.",
+      "quota": "O limite de IA deste mês acabou.",
+      "timeout": "A transcrição demorou demais.",
+      "unavailable": "O serviço de transcrição está ocupado.",
+      "provider_error": "Não foi possível transcrever a nota de voz."
+    }
+  },
+  "AiHandoffOptions": {
+    "title": "Quando o agente transfere o chat",
+    "messageLabel": "Mensagem para o cliente",
+    "messageHint": "Enviada uma vez, antes de o chat ir para uma pessoa, quando o agente não sabe a resposta ou o cliente pede para falar com uma pessoa. Não é enviada quando uma palavra-chave de transferência ou o limite de respostas transfere o chat.",
+    "modeNone": "Nenhuma",
+    "modeWorkspace": "Mensagem de espera",
+    "modeWorkspaceHint": "Usa a mensagem de espera de IA > Comportamento.",
+    "modeCustom": "Mensagem própria",
+    "customLabel": "Mensagem própria",
+    "customPlaceholder": "Obrigado pela pergunta. Um colega vai responder aqui em breve.",
+    "counter": "{count}/{max}",
+    "onSensitive": "Enviar também quando a IA para por segurança",
+    "onSensitiveHint": "Por exemplo, após uma pergunta de saúde ou quando uma verificação de segurança reteve a resposta.",
+    "toLabel": "Transferir o chat para",
+    "toHint": "Se essa pessoa não puder atender o chat, ele vai para a pessoa das configurações de IA ou para a fila da equipe. Transferências por segurança sempre vão para a pessoa das configurações de IA.",
+    "toDefault": "Igual às configurações de IA",
+    "toPerson": "Uma pessoa",
+    "toQueue": "Fila da equipe",
+    "toLastHandler": "Última pessoa que atendeu este cliente",
+    "toLastHandlerHint": "A última pessoa que respondeu a este cliente ou ficou com o chat, se puder atender agora.",
+    "personLabel": "Pessoa",
+    "personPlaceholder": "Escolha uma pessoa",
+    "formerMember": "Ex-membro",
+    "instagramTooLong": "Longa demais para o Instagram. Lá os clientes recebem a mensagem de espera.",
+    "errors": {
+      "message_empty": "Escreva a mensagem ou escolha outra opção.",
+      "message_too_long": "Use até {max} caracteres.",
+      "message_content": "Remova marcadores como '{{'name'}}' e caracteres incomuns.",
+      "person_missing": "Escolha uma pessoa."
+    }
+  },
+  "StatusPage": {
+    "title": "Status do serviço",
+    "overall": {
+      "operational": "Nenhum problema conhecido",
+      "degraded": "Alguns recursos estão lentos",
+      "partial_outage": "Alguns recursos não estão funcionando",
+      "major_outage": "Interrupção grave"
+    },
+    "states": {
+      "operational": "Funcionando",
+      "degraded": "Lento",
+      "partial_outage": "Fora do ar em parte",
+      "major_outage": "Fora do ar"
+    },
+    "phases": {
+      "investigating": "Investigando",
+      "identified": "Causa encontrada",
+      "monitoring": "Acompanhando a correção",
+      "resolved": "Resolvido"
+    },
+    "components": {
+      "app": "Aplicativo e login",
+      "whatsapp": "Mensagens do WhatsApp",
+      "instagram": "Mensagens do Instagram",
+      "web_chat": "Chat do site",
+      "automations": "Automações e IA",
+      "shop": "Loja online",
+      "api": "API e webhooks"
+    },
+    "hint": "Nossas verificações automáticas mostram um processamento mais lento. Estamos analisando.",
+    "stale": "Não foi possível atualizar esta página agora. Este é o último status que temos.",
+    "unavailable": "Não conseguimos ler nosso status agora. Algumas partes podem estar fora do ar.",
+    "openTitle": "Acontecendo agora",
+    "componentsTitle": "Partes do serviço",
+    "historyHelp": "Os últimos 90 dias, do mais antigo ao mais recente. Um dia colorido teve um incidente publicado aqui. Não é um tempo de atividade medido.",
+    "historyDays": "{count, plural, =0 {Nenhum incidente publicado em 90 dias} one {# dia com incidente em 90 dias} other {# dias com incidente em 90 dias}}",
+    "noIncident": "Nenhum incidente publicado",
+    "pastTitle": "Incidentes anteriores",
+    "noPast": "Nenhum incidente nos últimos 90 dias.",
+    "since": "Desde {start}",
+    "period": "De {start} a {end}",
+    "subscribe": {
+      "title": "Receber e-mails de incidentes",
+      "help": "Enviamos um e-mail quando um incidente começa, muda ou termina. Você pode parar quando quiser.",
+      "email": "Endereço de e-mail",
+      "button": "Assinar",
+      "done": "Verifique sua caixa de entrada. Se este endereço ainda não está inscrito, enviamos um link para confirmar.",
+      "invalid": "Digite um endereço de e-mail válido.",
+      "tooMany": "Muitas solicitações. Tente mais tarde.",
+      "error": "Algo deu errado. Tente novamente."
+    },
+    "confirm": {
+      "title": "Confirme sua inscrição",
+      "help": "Pressione o botão para receber um e-mail quando houver um incidente.",
+      "button": "Confirmar",
+      "done": "Pronto. Enviaremos um e-mail quando houver um incidente.",
+      "invalid": "Este link expirou ou não é válido. Inscreva-se novamente na página de status.",
+      "error": "Algo deu errado. Tente novamente."
+    },
+    "unsubscribe": {
+      "title": "Parar de receber e-mails de incidentes",
+      "help": "Pressione o botão e apagaremos seu endereço da lista da página de status.",
+      "button": "Cancelar inscrição",
+      "done": "Pronto. Você não receberá mais e-mails de incidentes.",
+      "invalid": "Este link não é válido.",
+      "error": "Algo deu errado. Tente novamente."
+    }
+  },
+  "StatusEmails": {
+    "confirmSubject": "Confirme os e-mails de status do Bodhinox Connect",
+    "confirmIntro": "Alguém nos pediu para avisar este endereço quando o Bodhinox Connect tiver um incidente.",
+    "confirmLink": "Para confirmar, abra este link em até 48 horas e pressione o botão: {link}",
+    "confirmIgnore": "Se não foi você, ignore este e-mail. Você não receberá e-mails de incidentes.",
+    "incidentSubject": "Status do Bodhinox Connect: {phase}: {title}",
+    "phase": "Status: {phase}",
+    "impact": "Impacto: {impact}",
+    "components": "Afetado: {components}",
+    "seeStatus": "Ver a página de status: {link}",
+    "unsubscribe": "Parar de receber estes e-mails: {link}"
+  },
+  "AutomationHealth": {
+    "title": "Saúde das automações",
+    "open": "Saúde",
+    "checkedAt": "Verificado em {time}. Cobre os últimos 7 dias.",
+    "checkAgain": "Verificar de novo",
+    "checking": "Verificando…",
+    "stillChecking": "Ainda verificando. Abra esta página de novo em alguns minutos.",
+    "checkFailed": "Não foi possível iniciar a verificação. Tente de novo em um minuto.",
+    "incomplete": "Não foi possível verificar tudo. Faltou: {checks}.",
+    "truncated": "Só os problemas mais importantes aparecem. Corrija-os e verifique de novo.",
+    "step": "Etapa: {step}",
+    "related": "Também envolve: {names}",
+    "lastFailed": "Última falha: {time}",
+    "reasonCode": "Código do motivo: {code}",
+    "whyFailing": "Por que isto está falhando?",
+    "sheetNote": "Cobre os últimos 7 dias e a versão ativa, não as edições não salvas. As falhas só contam enquanto está ativo e, em um fluxo, desde a publicação da versão ativa.",
+    "notChecked": {
+      "title": "Ainda não verificado",
+      "body": "A verificação roda uma vez por dia enquanto houver algo ativo. Você também pode iniciar agora."
+    },
+    "empty": {
+      "title": "Nenhum problema encontrado",
+      "itemTitle": "Nenhum problema encontrado aqui",
+      "body": "A última verificação não encontrou nada para corrigir."
+    },
+    "severity": {
+      "critical": "Corrigir agora",
+      "warning": "Precisa de atenção",
+      "info": "Bom saber"
+    },
+    "kinds": {
+      "flow": "Fluxo sem nome",
+      "automation": "Regra sem nome",
+      "sequence": "Sequência sem nome",
+      "number": "Número do WhatsApp",
+      "instagram": "Conta do Instagram",
+      "ai": "Khaga"
+    },
+    "signals": {
+      "flow_failures": "fluxos com falha",
+      "rule_failures": "regras e sequências com falha",
+      "stuck": "execuções paradas",
+      "drop_off": "etapas onde as pessoas param",
+      "publish_checks": "problemas de configuração",
+      "keyword_clash": "palavras-chave repetidas",
+      "templates": "modelos",
+      "numbers": "contas conectadas",
+      "ai_skips": "respostas da IA"
+    },
+    "rules": {
+      "flow_step_failing": {
+        "title": "Execuções param com erro",
+        "body": "{failed, plural, one {# execução falhou} other {# execuções falharam}}. Execuções iniciadas: {started, number}."
+      },
+      "rule_step_failing": {
+        "title": "A regra falha",
+        "body": "{failed, plural, one {# execução falhou} other {# execuções falharam}}. Execuções iniciadas: {started, number}."
+      },
+      "sequence_failing": {
+        "title": "Mensagens da sequência falham",
+        "body": "{failed, plural, one {# mensagem não pôde ser enviada} other {# mensagens não puderam ser enviadas}}."
+      },
+      "flow_runs_stuck": {
+        "title": "Há execuções paradas",
+        "body": "{stuck, plural, one {# execução espera} other {# execuções esperam}} há mais tempo do que o fluxo permite."
+      },
+      "rule_runs_stuck": {
+        "title": "Execuções em espera não continuaram",
+        "body": "{stuck, plural, one {# execução está} other {# execuções estão}} com mais de uma hora de atraso."
+      },
+      "step_drop_off": {
+        "title": "As pessoas param nesta etapa",
+        "body": "{percent, number}% das pessoas que chegaram a esta etapa não responderam ({timed_out, number} de {entered, number})."
+      },
+      "publish_check_failed": {
+        "title": "Ativo com um problema de configuração",
+        "body": "{problems, plural, one {# problema impediria} other {# problemas impediriam}} a ativação hoje. Abra para ver o que corrigir."
+      },
+      "keyword_clash": {
+        "title": "Palavra-chave repetida"
+      },
+      "template_unsendable": {
+        "title": "O modelo não pode ser enviado",
+        "body": "O WhatsApp bloqueou o modelo “{template}”. Corrija-o ou escolha outro."
+      },
+      "template_missing": {
+        "title": "Modelo não encontrado",
+        "body": "Este espaço não tem um modelo chamado “{template}”. Escolha outro ou sincronize seus modelos."
+      },
+      "number_disconnected": {
+        "title": "Número do WhatsApp desconectado",
+        "body": "As automações não podem enviar por este número até você reconectá-lo."
+      },
+      "number_problem": {
+        "title": "A Meta informou um problema com este número",
+        "body": "As mensagens podem não ser entregues. Abra o número para ver o que a Meta diz."
+      },
+      "instagram_disconnected": {
+        "title": "Conta do Instagram desconectada",
+        "body": "As automações não podem responder nesta conta até você reconectá-la."
+      },
+      "ai_not_replying": {
+        "title": "A IA não respondeu",
+        "body": "Isso aconteceu {events, plural, one {# vez} other {# vezes}}."
+      }
+    },
+    "sequenceTemplate": {
+      "other_language": "O modelo “{template}” existe, mas não no idioma que esta sequência pede. A mensagem é ignorada.",
+      "not_approved": "O modelo “{template}” ainda não foi aprovado. A sequência ignora esta mensagem até a aprovação."
+    },
+    "clash": {
+      "flow_first": "{keywords, plural, one {# palavra-chave também inicia} other {# palavras-chave também iniciam}} um fluxo mais antigo. Talvez só o mais antigo rode.",
+      "flow_blocks_rule": "{keywords, plural, one {# palavra-chave também inicia} other {# palavras-chave também iniciam}} um fluxo. O fluxo responde primeiro, então esta regra pode não rodar.",
+      "both_run": "{keywords, plural, one {# palavra-chave também inicia} other {# palavras-chave também iniciam}} outra regra. O cliente pode receber as duas respostas."
+    },
+    "reasons": {
+      "token": "A Meta não aceita mais o acesso salvo. Reconecte para renová-lo.",
+      "paused": "O WhatsApp o pausou por reações negativas dos clientes.",
+      "disabled": "O WhatsApp o desativou.",
+      "rejected": "O WhatsApp não o aprovou.",
+      "permission_missing": "Falta uma permissão."
+    },
+    "fix": {
+      "open_step": "Abrir a etapa",
+      "open_runs": "Ver as execuções",
+      "open_item": "Abrir",
+      "change_keyword": "Trocar a palavra-chave",
+      "open_templates": "Abrir modelos",
+      "reconnect_number": "Abrir ajustes do número",
+      "reconnect_instagram": "Reconectar o Instagram",
+      "open_ai_settings": "Abrir ajustes da IA",
+      "open_billing": "Abrir seu plano",
+      "add_knowledge": "Adicionar conhecimento"
+    },
+    "ai": {
+      "explain": "Explicar com o Khaga",
+      "working": "O Khaga está pensando…",
+      "hint": "Explica até 5 problemas por vez. Ele vê só quantidades, nunca mensagens nem nomes.",
+      "label": "Explicação do Khaga. Pode estar errada.",
+      "open": "Abrir ajustes da IA",
+      "failed": "Não foi possível obter uma explicação. Tente de novo em instantes."
+    }
+  },
+  "Crm": {
+    "salesforce": {
+      "where": "Onde você entra?",
+      "production": "Produção",
+      "productionText": "login.salesforce.com",
+      "sandbox": "Sandbox",
+      "sandboxText": "test.salesforce.com, para fazer testes",
+      "addAs": "Adicionar novas pessoas como",
+      "leads": "Leads",
+      "contacts": "Contatos",
+      "contactsText": "Os contatos são criados sem conta, por isso talvez só o proprietário deles e os administradores do Salesforce possam vê-los. A empresa não é enviada.",
+      "adminHint": "Um administrador do Salesforce talvez precise permitir o app Bodhinox Connect antes.",
+      "otherOrgWarning": "Entrar em outra organização, incluindo um sandbox, remove os vínculos atuais com os registros, o histórico de envios e os campos escolhidos.",
+      "fieldsClearWarning": "Alternar entre leads e contatos limpa os campos escolhidos.",
+      "change": "Alterar opções de acesso"
+    },
+    "card": {
+      "connect": "Conectar",
+      "reconnect": "Reconectar",
+      "disconnect": "Desconectar",
+      "connected": "Conectado",
+      "attention": "Requer atenção",
+      "description": "Envia cada novo contato ao {provider} uma única vez. Alterações posteriores não são enviadas.",
+      "readOnly": "Só administradores podem alterar isto.",
+      "connectedAs": "Conectado a {account}",
+      "reconnectText": "O {provider} não aceita mais este acesso. Reconecte para voltar a enviar contatos.",
+      "off": "O {provider} está desativado neste servidor. Nada é enviado. Você ainda pode desconectá-lo.",
+      "push": "Enviar novos contatos",
+      "pushText": "Novos contatos com número de telefone. Importações e inclusões em massa não são enviadas.",
+      "chooseFields": "Escolher campos",
+      "fieldsCount": "{count, plural, =0 {Sem campos extras} one {# campo extra} other {# campos extras}}",
+      "viewLog": "Ver registro",
+      "lastSent": "Último envio: {when}",
+      "connectedToast": "{provider} conectado.",
+      "disconnectedToast": "{provider} desconectado.",
+      "loadFailed": "Não foi possível carregar as conexões de CRM.",
+      "connectTitle": "Conectar {provider}?",
+      "connectText": "Para cada novo contato, o Bodhinox envia ao {provider} o nome, o telefone, o e-mail, a empresa, a cidade e os campos que você escolher. Alterações posteriores não são enviadas.",
+      "disconnectTitle": "Desconectar {provider}?",
+      "disconnectText": "O Bodhinox apaga o acesso, os vínculos com os registros do {provider} e o registro de envios. As pessoas que já estão no {provider} continuam lá.",
+      "logChats": "Registrar conversas ao resolver",
+      "logChatsText": "Quando uma conversa é resolvida, as mensagens novas são adicionadas como nota ao registro vinculado no {provider}. Notas internas não são enviadas.",
+      "logSummaries": "Enviar resumos de transferência da IA",
+      "logSummariesText": "Quando a IA passa uma conversa para sua equipe, o resumo é adicionado como nota ao registro vinculado no {provider}.",
+      "logConfirmTitle": "Enviar o texto das mensagens para o {provider}?",
+      "logConfirmText": "O texto das mensagens será copiado para o {provider} para contatos já vinculados lá. Só o texto é enviado: sem arquivos de mídia e sem notas internas.",
+      "logCalls": "Registrar chamadas do WhatsApp",
+      "logCallsText": "Cada chamada atendida ou perdida é adicionada à pessoa vinculada no CRM: direção, resultado, horário e duração. Sem áudio nem transcrição.",
+      "callRecordingLinks": "Adicionar um link da gravação",
+      "callRecordingLinksText": "Adiciona um link para a conversa no Bodhinox, onde membros da equipe conectados podem ouvir a gravação."
+    },
+    "errors": {
+      "not_enabled": "Este CRM não está disponível neste servidor.",
+      "signed_out": "Entre no Bodhinox novamente e depois conecte.",
+      "forbidden": "Só administradores podem conectar um CRM.",
+      "denied": "O CRM não foi conectado porque o acesso não foi permitido.",
+      "invalid_state": "Este acesso expirou ou já foi usado. Comece de novo.",
+      "auth": "O CRM não aceitou o acesso. Tente novamente.",
+      "missing_scopes": "O CRM não concedeu todas as permissões necessárias. Conecte de novo e permita todas.",
+      "plan_limit": "Seu plano não tem espaço para outra integração.",
+      "provider_unreachable": "O CRM não respondeu. Tente novamente em alguns minutos.",
+      "save_failed": "Não foi possível salvar a conexão. Tente novamente.",
+      "not_connected": "Este CRM não está conectado.",
+      "reconnect_needed": "Reconecte o CRM primeiro.",
+      "invalid_request": "Algumas escolhas não são válidas. Recarregue a página e tente novamente.",
+      "not_retryable": "Este não pode ser enviado de novo agora.",
+      "api_disabled": "Esta edição do CRM não tem acesso por API. Peça ao CRM para ativá-lo ou use uma edição que o inclua.",
+      "missing_permission": "A pessoa que entrou não pode adicionar estes registros no CRM. Peça permissão ao administrador do CRM e conecte de novo.",
+      "no_refresh_token": "O CRM não permitiu acesso duradouro. Peça ao proprietário deste servidor para conferir as configurações do app.",
+      "host_not_allowed": "O CRM enviou um endereço que não aceitamos, por isso nada foi conectado.",
+      "too_many_fields": "O CRM tem campos demais para listá-los aqui.",
+      "invalid_host": "Este não é um host de API do LeadSquared. Copie-o do LeadSquared, por exemplo api-in21.leadsquared.com.",
+      "invalid_keys": "O CRM não aceitou estas chaves. Verifique a chave de acesso e a chave secreta.",
+      "invalid_activity_code": "O LeadSquared não tem nenhuma atividade com este código. Verifique o código ou deixe-o vazio.",
+      "activity_required_fields": "Esta atividade tem campos obrigatórios, então as chamadas não poderiam ser salvas. Torne-os opcionais no LeadSquared ou use outra atividade.",
+      "unexpected_answer": "O CRM deu uma resposta que não conseguimos ler. Nada foi salvo.",
+      "no_permission": "Estas chaves não têm acesso suficiente. Use as chaves de um usuário administrador.",
+      "not_linked": "Este contato ainda não está vinculado a um registro no CRM.",
+      "no_phone": "Este contato não tem número de telefone, então não pode ser adicionado.",
+      "needs_review": "Uma tentativa anterior pode ter chegado. Um administrador precisa verificar primeiro em Para revisar.",
+      "generic": "Algo deu errado. Tente novamente."
+    },
+    "leadsquared": {
+      "where": "No LeadSquared, abra My Account > Settings > API and Webhooks. Use as chaves de um usuário administrador: elas param de funcionar quando esse usuário é desativado.",
+      "host": "Host da API",
+      "accessKey": "Chave de acesso",
+      "secretKey": "Chave secreta",
+      "activityCode": "Código de atividade para chamadas (opcional)",
+      "activityHint": "O código do seu próprio tipo de atividade no LeadSquared. Sem ele, as chamadas são salvas como notas.",
+      "connect": "Testar e conectar",
+      "replace": "Testar e substituir chaves",
+      "replaceKeys": "Substituir chaves",
+      "cancel": "Cancelar",
+      "replaceTitle": "Substituir as chaves do LeadSquared?",
+      "replaceWarning": "Se você usa um código de atividade, digite-o novamente. Chaves de outra conta do LeadSquared apagam aqui os vínculos e o registro."
+    },
+    "fields": {
+      "title": "Escolher campos",
+      "text": "Nome, telefone, e-mail, empresa e cidade são sempre enviados. Adicione até {max} campos personalizados.",
+      "custom": "Campo personalizado",
+      "target": "Campo no {provider}",
+      "choose": "Escolher",
+      "add": "Adicionar campo",
+      "remove": "Remover campo",
+      "save": "Salvar",
+      "saved": "Campos salvos.",
+      "noCustom": "Este espaço de trabalho ainda não tem campos personalizados.",
+      "missing": "Campo não está mais disponível",
+      "chatLink": "Campo do link do chat",
+      "chatLinkNone": "Nenhum",
+      "chatLinkHint": "Grava uma vez, quando um contato é vinculado pela primeira vez, um link que abre o chat desta pessoa no Bodhinox. Substitui o campo escolhido, também em registros que já estavam no {provider}: escolha um campo de URL ou de texto próprio e vazio.",
+      "chatLinkReconnect": "Entrar para permitir o link",
+      "chatLinkReconnectHint": "O {provider} foi conectado sem acesso para alterar registros. Entre de novo e permita para escolher um campo do link do chat."
+    },
+    "log": {
+      "title": "Enviado ao {provider}",
+      "text": "Os últimos 90 dias, do mais recente ao mais antigo.",
+      "empty": "Nada foi enviado ainda.",
+      "retry": "Tentar novamente",
+      "retried": "Tentando novamente.",
+      "open": "Abrir no {provider}",
+      "deleted": "Contato excluído",
+      "unnamed": "Contato sem nome",
+      "summary": "{count, plural, one {# item} other {# itens}}",
+      "unknownHint": "Não há certeza de que chegou. Verifique o {provider} antes de tentar novamente."
+    },
+    "kinds": {
+      "contact_push": "Novo contato",
+      "record_refresh": "Atualização de registro",
+      "chat_log": "Conversa",
+      "ai_summary": "Resumo da conversa",
+      "call_log": "Chamada",
+      "chat_link": "Link da conversa"
+    },
+    "statuses": {
+      "working": "Enviando",
+      "done": "Concluído",
+      "skipped": "Ignorado",
+      "failed": "Não enviado",
+      "unknown": "Sem confirmação"
+    },
+    "codes": {
+      "linked": "Já estava lá, vinculado",
+      "several_matches": "Mais de uma correspondência, vinculado ao mais antigo",
+      "created": "Adicionado",
+      "marked_sent": "Marcado como enviado",
+      "no_phone": "Sem número de telefone",
+      "turned_off": "O envio estava desativado",
+      "workspace_paused": "O espaço de trabalho estava pausado",
+      "possible_match": "Possível correspondência sem código do país. Verifique o número no CRM e tente novamente",
+      "contact_gone": "O contato foi excluído ou mesclado",
+      "reconnect_needed": "O CRM precisa de um novo acesso",
+      "already_exists": "Já estava lá, mas não foi possível vincular",
+      "rejected": "O CRM recusou",
+      "not_allowed": "A conexão não tem permissão para isto",
+      "rate_limited": "O CRM recebeu solicitações demais",
+      "unreachable": "O CRM não respondeu",
+      "blocked": "O endereço foi bloqueado",
+      "outcome_unknown": "Não há certeza de que chegou",
+      "missing_required_field": "O CRM exige um campo que não enviamos. Torne-o opcional lá ou adicione-o em Escolher campos",
+      "invalid_value": "O CRM não aceitou um dos valores",
+      "unverified_match": "Um registro no CRM pode ser esta pessoa, mas não conseguimos ler o telefone. Vincule ou adicione por lá manualmente",
+      "api_disabled": "Esta edição do CRM não tem acesso por API",
+      "validation_rule": "Uma regra de validação do CRM recusou",
+      "field_not_found": "O CRM não tem um dos campos escolhidos ou o oculta. Confira Escolher campos",
+      "not_linked": "Não vinculado a um registro",
+      "nothing_new": "Nada novo para enviar",
+      "opted_out": "O contato cancelou o recebimento",
+      "link_written": "Link do chat gravado",
+      "other": "Motivo desconhecido"
+    },
+    "alert": {
+      "title": "Reconecte o {provider}",
+      "text": "O {provider} não aceita mais o acesso, então os novos contatos não são enviados. Abra as Configurações para reconectar."
+    },
+    "panel": {
+      "linkedRecord": "Registro vinculado",
+      "owner": "Proprietário",
+      "stage": "Etapa",
+      "company": "Empresa",
+      "lastActivity": "Última atividade",
+      "open": "Abrir no {provider}",
+      "refresh": "Atualizar",
+      "updated": "Atualizado {when}",
+      "notRead": "Ainda não lido",
+      "missing": "Este registro não está mais no {provider}. Estes são os últimos dados que lemos.",
+      "refused": "Alguns campos escolhidos não puderam ser lidos.",
+      "unreachable": "O {provider} não respondeu. Estes são os últimos dados que lemos.",
+      "slow": "Isso está demorando mais que o normal. Atualize mais tarde.",
+      "notLinked": "Não vinculado a um registro no {provider}.",
+      "add": "Adicionar ao {provider}",
+      "addHint": "Primeiro procuramos esta pessoa e só a adicionamos se ela não estiver lá.",
+      "adding": "Adicionando…",
+      "noPhone": "Só contatos com número de telefone podem ser adicionados.",
+      "failed": "Não adicionado: {reason}",
+      "notFound": "Marcado como enviado, mas esta pessoa não foi encontrada no {provider}.",
+      "tryAgain": "Tentar de novo",
+      "unknown": "Não há certeza de que chegou. Um administrador precisa verificar em Para revisar.",
+      "attention": "O {provider} precisa de um novo login. Peça a um administrador para reconectar.",
+      "failedToast": "Não funcionou. Tente de novo."
+    },
+    "display": {
+      "row": "Campos ao lado do chat",
+      "rowCount": "{count, plural, =0 {Só os dados padrão} one {# campo extra} other {# campos extras}}",
+      "title": "Campos ao lado do chat",
+      "text": "Escolha até {max} campos do {provider} para mostrar ao lado do chat e na página do contato. Todos neste espaço de trabalho podem vê-los.",
+      "search": "Buscar campos",
+      "count": "{count} de {max}",
+      "noMatch": "Nenhum campo corresponde.",
+      "missing": "Campo não está mais disponível",
+      "save": "Salvar",
+      "saved": "Campos salvos.",
+      "choiceNote": "Campos de escolha mostram o valor salvo no {provider}, que pode ser diferente do texto exibido lá."
+    }
+  },
+  "InboxOpen": {
+    "opening": "Abrindo o chat…",
+    "failed": "Não foi possível abrir este chat.",
+    "goToInbox": "Ir para a caixa de entrada"
+  },
+  "WebForms": {
+    "defaults": {
+      "screenTitle": "Seus dados",
+      "fieldLabel": "Seu nome",
+      "buttonLabel": "Enviar"
+    },
+    "status": {
+      "draft": "Rascunho",
+      "live": "Publicado",
+      "closed": "Fechado"
+    },
+    "list": {
+      "back": "Formulários",
+      "title": "Formulários web",
+      "description": "Formulários que qualquer pessoa pode preencher numa página web. As respostas são salvas durante o preenchimento.",
+      "newForm": "Novo formulário web",
+      "emptyTitle": "Nenhum formulário web ainda",
+      "emptyDesc": "Crie um formulário web e compartilhe o link, ou envie-o por um botão de fluxo.",
+      "colName": "Nome",
+      "colStatus": "Status",
+      "colFinished": "Concluídos",
+      "colOpen": "Em andamento",
+      "colUpdated": "Atualizado",
+      "colActions": "Ações",
+      "copyLink": "Copiar link",
+      "linkCopied": "Link copiado",
+      "copyError": "Não foi possível copiar o link",
+      "delete": "Excluir",
+      "deleteTitle": "Excluir este formulário web?",
+      "deleteDesc": "\"{name}\" e todas as respostas serão excluídos. Isso não pode ser desfeito.",
+      "deleteConfirm": "Excluir",
+      "deleteSuccess": "Formulário web excluído",
+      "deleteError": "Não foi possível excluir o formulário web",
+      "loadError": "Não foi possível carregar os formulários web",
+      "createTitle": "Novo formulário web",
+      "createDesc": "Dê um nome. Depois você monta as perguntas.",
+      "nameLabel": "Nome",
+      "create": "Criar",
+      "cancel": "Cancelar",
+      "createError": "Não foi possível criar o formulário web",
+      "limit": "Este espaço de trabalho atingiu o limite de 100 formulários web."
+    },
+    "builder": {
+      "back": "Voltar aos formulários web",
+      "copyLink": "Copiar link",
+      "linkCopied": "Link copiado",
+      "copyError": "Não foi possível copiar o link",
+      "save": "Salvar",
+      "saved": "Salvo",
+      "saveError": "Não foi possível salvar o formulário web",
+      "fixErrors": "Corrija primeiro os problemas destacados",
+      "nameRequired": "Digite um nome",
+      "tabBuild": "Montar",
+      "tabSettings": "Configurações",
+      "tabResponses": "Respostas",
+      "screens": "Etapas",
+      "notFound": "Formulário web não encontrado",
+      "notFoundDesc": "Ele pode ter sido excluído ou pertencer a outro espaço de trabalho."
+    },
+    "settings": {
+      "name": "Nome",
+      "status": "Status",
+      "statusHint": "Só um formulário publicado abre para os visitantes. Fechá-lo mantém todas as respostas.",
+      "reminder": "Lembrar de concluir",
+      "reminderNote": "Os lembretes vão apenas para quem abriu um link pessoal de um botão de fluxo do WhatsApp ou Instagram, apenas enquanto a janela de conversa está aberta, uma única vez.",
+      "reminderMinutes": "Enviar após (minutos sem progresso)",
+      "reminderText": "Mensagem de lembrete",
+      "reminderTextHint": "O link pessoal é adicionado numa nova linha.",
+      "reminderTextRequired": "Escreva a mensagem de lembrete"
+    },
+    "responses": {
+      "filter": "Mostrar",
+      "finished": "Concluídos",
+      "open": "Em andamento",
+      "all": "Todos",
+      "loadError": "Não foi possível carregar as respostas",
+      "empty": "Nenhuma resposta ainda",
+      "colWhen": "Quando",
+      "colContact": "Contato",
+      "colStatus": "Status",
+      "colReminder": "Lembrete",
+      "unnamed": "Contato sem nome",
+      "anonymous": "Anônimo",
+      "stepN": "Etapa {n} salva",
+      "yes": "Sim",
+      "no": "Não",
+      "loading": "Carregando",
+      "loadMore": "Carregar mais"
+    },
+    "reminderStatus": {
+      "queued": "Aguardando",
+      "sending": "Enviando",
+      "sent": "Enviado",
+      "skipped": "Não enviado",
+      "failed": "Falhou",
+      "outcome_unknown": "Precisa de revisão"
+    },
+    "reminderReason": {
+      "switch_off": "formulários web desativados",
+      "finished": "já concluído",
+      "expired": "expirado",
+      "form_off": "lembrete desativado",
+      "no_conversation": "sem conversa",
+      "workspace_suspended": "espaço suspenso",
+      "bot_paused": "automação pausada",
+      "window_closed": "janela de conversa fechada",
+      "no_address": "sem endereço",
+      "number_unavailable": "número indisponível",
+      "opted_out": "descadastrado",
+      "blocked": "contato bloqueado",
+      "refused": "recusado",
+      "provider_rejected": "rejeitado pela Meta",
+      "uncertain": "resultado incerto"
+    },
+    "public": {
+      "metaTitle": "Formulário",
+      "loading": "Carregando o formulário",
+      "notFound": "Este formulário não está disponível.",
+      "done": "Obrigado. Suas respostas foram enviadas.",
+      "tryAgain": "Tentar novamente",
+      "stepOf": "Etapa {n} de {total}",
+      "back": "Voltar",
+      "savedNote": "Suas respostas são salvas durante o preenchimento.",
+      "optional": "(opcional)",
+      "choose": "Escolha uma opção",
+      "errors": {
+        "required": "Campo obrigatório.",
+        "too_short": "Muito curto.",
+        "too_long": "Muito longo.",
+        "invalid": "Confira esta resposta.",
+        "out_of_range": "O número está fora do intervalo.",
+        "invalid_option": "Escolha uma das opções.",
+        "too_few": "Escolha mais opções.",
+        "too_many": "Escolha menos opções.",
+        "screen": "Conclua primeiro as etapas anteriores.",
+        "generic": "Algo deu errado. Tente novamente.",
+        "too_many_requests": "Muitas tentativas. Tente novamente em instantes.",
+        "draft_gone": "Suas respostas salvas expiraram. Comece de novo.",
+        "finished": "Este formulário já foi enviado."
+      }
+    },
+    "emailTool": {
+      "title": "Enviar para o Mailchimp",
+      "help": "As pessoas recebem primeiro um email de confirmação do Mailchimp. Nada é enviado se não marcarem o campo de consentimento.",
+      "emailField": "Campo de email",
+      "consentField": "Campo de consentimento",
+      "none": "Não enviar"
+    }
+  },
+  "EmailTools": {
+    "card": {
+      "connected": "Conectado",
+      "attention": "Requer atenção",
+      "description": "Novos leads de formulários web e etapas de fluxo vão para um público do Mailchimp. Cada pessoa confirma por email antes de ser inscrita.",
+      "connectedAs": "Conectado a {account}",
+      "keyInvalid": "O Mailchimp recusou a chave. Cole uma nova.",
+      "listMissing": "O público escolhido não existe mais. Escolha outro.",
+      "where": "No Mailchimp, abra Perfil > Extras > Chaves de API e crie uma chave. Ela é guardada criptografada e nunca mais é mostrada.",
+      "apiKey": "Chave de API",
+      "connect": "Conectar",
+      "replace": "Salvar nova chave",
+      "connectedToast": "Mailchimp conectado",
+      "disconnect": "Desconectar",
+      "disconnectTitle": "Desconectar o Mailchimp?",
+      "disconnectText": "A chave e o histórico de envios são apagados. As pessoas já enviadas continuam no Mailchimp.",
+      "disconnectedToast": "Mailchimp desconectado",
+      "list": "Público",
+      "listHint": "Onde os novos leads são adicionados.",
+      "loading": "Carregando…",
+      "choose": "Escolha um público",
+      "recent": "Envios recentes",
+      "noPushes": "Nada enviado ainda.",
+      "when": "Quando",
+      "source": "Origem",
+      "status": "Resultado",
+      "sources": {
+        "web_form": "Formulário web",
+        "flow": "Etapa de fluxo"
+      },
+      "statuses": {
+        "working": "Enviando",
+        "done": "Enviado",
+        "skipped": "Não enviado",
+        "failed": "Falhou"
+      }
+    },
+    "errors": {
+      "invalid_request": "Não foi possível ler a solicitação.",
+      "invalid_key": "Não é uma chave de API do Mailchimp válida.",
+      "unreachable": "O Mailchimp não respondeu. Tente de novo em instantes.",
+      "not_connected": "O Mailchimp não está conectado.",
+      "list_unknown": "Esse público não está nesta conta do Mailchimp.",
+      "unexpected_answer": "O Mailchimp deu uma resposta inesperada.",
+      "generic": "Algo deu errado. Tente de novo."
+    },
+    "reasons": {
+      "no_consent": "Sem consentimento para emails",
+      "no_email": "Sem endereço de email",
+      "form_changed": "O formulário mudou",
+      "refused_by_tool": "O Mailchimp recusou este endereço",
+      "key_invalid": "A chave de API parou de funcionar",
+      "list_missing": "O público não existe mais",
+      "unreachable": "O Mailchimp não respondeu",
+      "unexpected_answer": "Resposta inesperada do Mailchimp",
+      "not_connected": "Não conectado",
+      "email_tools_off": "Desativado"
+    }
   }
 }

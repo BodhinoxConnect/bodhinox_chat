@@ -64,7 +64,7 @@ describe('productJsonLd', () => {
 
 describe('sitemapXml', () => {
   it('escapes addresses and writes lastmod', () => {
-    const xml = sitemapXml([{ path: '/s/shop' }, { path: '/s/shop/p/a&b', lastModified: '2026-11-19T00:00:00.000Z' }], ORIGIN);
+    const xml = sitemapXml([{ path: '/s/shop' }, { path: '/s/shop/p/a&b', lastModified: '2026-11-19T00:00:00.000Z' }], (path) => `${ORIGIN}${path}`);
     expect(xml).toContain(`<loc>${ORIGIN}/s/shop</loc>`);
     expect(xml).toContain(`<loc>${ORIGIN}/s/shop/p/a&amp;b</loc><lastmod>2026-11-19T00:00:00.000Z</lastmod>`);
     expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);

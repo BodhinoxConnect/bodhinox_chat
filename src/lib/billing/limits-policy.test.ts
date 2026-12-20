@@ -195,7 +195,7 @@ describe('campaign send gate: messages_monthly and monthly_active_contacts (audi
     await requireCampaignSendRoom(tx, ACCOUNT, 5);
     const counted = statements.find((s) => s.includes('broadcast_recipients'));
     expect(counted).toContain("sender_type IN ('agent','bot')");
-    expect(counted).toContain("r.status='pending'");
+    expect(counted).toContain("r.status IN ('pending','held')");
     await expect(requireCampaignSendRoom(tx, ACCOUNT, 6)).rejects.toThrow(/allows up to 100 messages this month/);
     expect(h.notify).toHaveBeenCalledWith(ACCOUNT, 'messages_monthly');
   });

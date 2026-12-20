@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ resolveCalls: 0, hit: true, feature: true, unbranded: false, entitlementReads: 0, appearance: {} as unknown, display: {} as unknown, uploads: false as boolean | null, prechat: {} as unknown, hours: null as unknown }));
+const h = vi.hoisted(() => ({ resolveCalls: 0, hit: true, feature: true, unbranded: false, entitlementReads: 0, appearance: {} as unknown, display: {} as unknown, uploads: false as boolean | null, prechat: {} as unknown, hours: null as unknown,
+  ai: { ai_replies: null, ai_display_name: null, ai_avatar: null } as Record<string, unknown>, ruleLoads: 0 }));
 vi.mock('@/lib/db/prisma', () => ({
   getWorkerPrisma: () => ({
     $queryRaw: async () => {
@@ -10,7 +11,7 @@ vi.mock('@/lib/db/prisma', () => ({
   }),
 }));
 vi.mock('@/lib/db/tenant', () => ({
-  withTenant: async (_ctx: unknown, fn: (tx: unknown) => unknown) => fn({ $queryRaw: async () => [{ allowed_domains: ['shop.example.com'], visitor_uploads: h.uploads, prechat_form: h.prechat, appearance: h.appearance, display_rules: h.display }] }),
+  withTenant: async (_ctx: unknown, fn: (tx: unknown) => unknown) => fn({ $queryRaw: async () => [{ allowed_domains: ['shop.example.com'], visitor_uploads: h.uploads, prechat_form: h.prechat, appearance: h.appearance, display_rules: h.display, ...h.ai }] }),
 }));
 vi.mock('@/lib/billing/entitlements', async () => {
   class PlanLimitError extends Error {}
@@ -20,6 +21,9 @@ vi.mock('@/lib/billing/entitlements', async () => {
     assertFeature: (e: { features: Record<string, boolean> }, name: string) => { if (!e.features[name]) throw new PlanLimitError('plan'); },
   };
 });
+vi.mock('./agent-rules-store', () => ({
+  loadAgentRulesTx: async () => { h.ruleLoads += 1; return [{ pattern: '/pricing*', agent_id: null, greeting: 'Hi', starters: [] }]; },
+}));
 vi.mock('@/lib/billing/suspension', () => ({ requireSendingAllowed: async () => undefined }));
 vi.mock('@/lib/inbox/inbox-settings', () => ({
   readInboxSettings: async () => ({ timezone: 'UTC', working_hours: h.hours ?? {} }),
@@ -83,7 +87,8 @@ describe('website chat public config', () => {
     const gate = await widgetGate(KEY, now);
     expect(gate).toEqual({ accountId: '11111111-1111-4111-8111-111111111111', widgetId: '22222222-2222-4222-8222-222222222222',
       allowedDomains: ['shop.example.com'], visitorUploads: false, away: false, prechat: publicPrechat(offForm()),
-      appearance: DEFAULT_APPEARANCE, unbranded: false, displayRules: DEFAULT_DISPLAY_RULES });
+      appearance: DEFAULT_APPEARANCE, unbranded: false, displayRules: DEFAULT_DISPLAY_RULES,
+      aiReplies: false, aiName: null, aiAvatar: null, agentRules: [] });
     expect(h.entitlementReads).toBe(1);
     await widgetGate(KEY, now + 14_999);
     expect(h.resolveCalls).toBe(1);
@@ -152,4 +157,29 @@ it('[v1.2-w7] serves the display rules with the teaser in the visitor language, 
   expect((await publicConfig(KEY, { ...gate, away: false }, 'es')).display.off_hours).toBe(false);
   expect((await publicConfig(KEY, { ...plain, away: true }, null)).display.off_hours).toBe(false);
   h.display = {};
+});
+
+it('[v1.5-j] loads the AI name, avatar and page rules only while WEBCHAT_AI_ENABLED and the widget\'s AI replies are on', async () => {
+  const avatar = 'AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA';
+  h.ai = { ai_replies: true, ai_display_name: '  Maya  ', ai_avatar: avatar };
+  h.ruleLoads = 0;
+  vi.stubEnv('WEBCHAT_ENABLED', 'true');
+  vi.stubEnv('WEBCHAT_AI_ENABLED', '');
+  expect(await widgetGate(KEY)).toMatchObject({ aiReplies: false, aiName: null, aiAvatar: null, agentRules: [] });
+  expect(h.ruleLoads).toBe(0);
+  clearWidgetGateCache();
+  vi.stubEnv('WEBCHAT_AI_ENABLED', 'true');
+  expect(await widgetGate(KEY)).toMatchObject({ aiReplies: true, aiName: 'Maya', aiAvatar: avatar.toLowerCase(),
+    agentRules: [{ pattern: '/pricing*', agent_id: null, greeting: 'Hi', starters: [] }] });
+  expect(h.ruleLoads).toBe(1);
+  clearWidgetGateCache();
+  h.ai = { ai_replies: true, ai_display_name: 'x'.repeat(41), ai_avatar: 'not-a-uuid' };
+  expect(await widgetGate(KEY)).toMatchObject({ aiReplies: true, aiName: null, aiAvatar: null });
+  clearWidgetGateCache();
+  h.ai = { ai_replies: false, ai_display_name: 'Maya', ai_avatar: avatar };
+  h.ruleLoads = 0;
+  expect(await widgetGate(KEY)).toMatchObject({ aiReplies: false, aiName: null, aiAvatar: null, agentRules: [] });
+  expect(h.ruleLoads).toBe(0);
+  h.ai = { ai_replies: null, ai_display_name: null, ai_avatar: null };
+  vi.unstubAllEnvs();
 });

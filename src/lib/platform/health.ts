@@ -18,10 +18,11 @@
 import { AuthError } from '@/lib/auth/errors';
 import { billingConfigured } from '@/lib/billing/razorpay-billing';
 import type { TenantTransaction } from '@/lib/db/tenant';
+import { CRM_PROVIDER_NAMES, isCrmProvider } from '@/lib/integrations/crm/providers';
 import type { PlatformAdmin, PlatformFailedJobRow, PlatformIntegrationHealthRow, PlatformJobBacklogRow, PlatformSlowQueryRow, PlatformUnroutableWebhookRow } from '@/types/platform';
 import { platformDismissJob, platformFailedJobs, platformIntegrationHealth, platformJobBacklog, platformRequeueJob, platformSlowQueries, platformUnroutableWebhooks } from './db';
 
-export type IntegrationKind = 'whatsapp' | 'instagram' | 'meta_ads' | 'shopify' | 'woocommerce' | 'meetings' | 'courier' | 'razorpay';
+export type IntegrationKind = 'whatsapp' | 'instagram' | 'meta_ads' | 'shopify' | 'woocommerce' | 'meetings' | 'courier' | 'razorpay' | 'crm';
 export type HealthState = 'ok' | 'attention' | 'disconnected';
 
 export interface IntegrationHealthRow {
@@ -42,7 +43,7 @@ export interface IntegrationHealthRow {
 const HREF: Record<IntegrationKind, string> = {
   whatsapp: '/settings?tab=whatsapp', instagram: '/settings?tab=instagram', meta_ads: '/settings?tab=ads',
   shopify: '/settings?tab=connections', woocommerce: '/settings?tab=connections', meetings: '/settings?tab=connections',
-  courier: '/settings?tab=connections', razorpay: '/settings?tab=payments',
+  courier: '/settings?tab=connections', razorpay: '/settings?tab=payments', crm: '/settings?tab=connections',
 };
 
 const EXPIRY_WARNING_MS = 7 * 86_400_000;
@@ -76,7 +77,9 @@ export async function loadIntegrationHealth(tx: TenantTransaction, accountId: st
       WHERE account_id=${accountId}::uuid AND status <> 'disconnected' ORDER BY connected_at`;
   const courier = await tx.$queryRaw<Row[]>`SELECT id, provider, status, connected_at, last_error_code FROM courier_connections
       WHERE account_id=${accountId}::uuid AND status <> 'disconnected' ORDER BY connected_at`;
-  const razorpay = await tx.$queryRaw<Row[]>`SELECT id, mode, connected_at FROM payment_providers WHERE account_id=${accountId}::uuid ORDER BY connected_at`;
+  const razorpay = await tx.$queryRaw<Row[]>`SELECT id, mode, connected_at FROM payment_providers WHERE account_id=${accountId}::uuid AND provider='razorpay' ORDER BY connected_at`;
+  const crm = await tx.$queryRaw<Row[]>`SELECT id, provider, status, connected_at, last_synced_at, last_error_code FROM crm_connections
+      WHERE account_id=${accountId}::uuid ORDER BY connected_at`;
   const rows: IntegrationHealthRow[] = [];
   for (const r of numbers) {
     const status = String(r.status);
@@ -115,6 +118,11 @@ export async function loadIntegrationHealth(tx: TenantTransaction, accountId: st
   for (const r of razorpay)
     rows.push({ kind: 'razorpay', id: String(r.id), label: text(r.mode), status: 'active', state: 'ok',
       lastSuccessAt: iso(date(r.connected_at)), lastErrorCode: null, tokenExpiresAt: null, href: HREF.razorpay });
+  for (const r of crm) {
+    const status = String(r.status), code = text(r.last_error_code);
+    rows.push({ kind: 'crm', id: String(r.id), label: isCrmProvider(r.provider) ? CRM_PROVIDER_NAMES[r.provider] : null, status, state: oauthState(status, code, null, now),
+      lastSuccessAt: iso(date(r.last_synced_at) ?? date(r.connected_at)), lastErrorCode: code, tokenExpiresAt: null, href: HREF.crm });
+  }
   return rows;
 }
 

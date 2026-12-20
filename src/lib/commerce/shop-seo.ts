@@ -32,8 +32,9 @@ export function clip(text: string | null | undefined, max: number): string | und
 }
 
 /** Next's metadata for a listing. `name`: the shop's name, added to a page's title in the tab. */
-export function listingMetadata(listing: Listing, at: { handle: string; path: string; parent: ResolvedMetadata; name?: string }): Metadata {
-  const url = absoluteUrl(at.path);
+export function listingMetadata(listing: Listing, at: { handle: string; path: string; parent: ResolvedMetadata; name?: string; url?: string }): Metadata {
+  // url: the page's address from shopLinker (the shop's own domain when it has one, v1.4-f); else on this app's origin.
+  const url = at.url ?? absoluteUrl(at.path);
   const image = themeImageUrl(at.handle, listing.image);
   // As long as the builder lets the owner write it.
   const description = clip(listing.description, 170);
@@ -65,10 +66,14 @@ export function productListing({ product, seo }: ProductSeoInput): { title: stri
   };
 }
 
-/** schema.org Product with its offer (or price range), availability, SKU and rating, plus the page's BreadcrumbList. */
-export function productJsonLd(input: ProductSeoInput, origin = shopOrigin()): object[] {
+/**
+ * `link` makes a page path absolute (shopLinker: the shop's own address when it has one); images always stay on `origin`.
+ *
+ * schema.org Product with its offer (or price range), availability, SKU and rating, plus the page's BreadcrumbList.
+ */
+export function productJsonLd(input: ProductSeoInput, origin = shopOrigin(), link: (path: string) => string = (path) => absoluteUrl(path, origin)): object[] {
   const { handle, product, currency, seo, shopName } = input;
-  const url = absoluteUrl(productPath(handle, product), origin);
+  const url = link(productPath(handle, product));
   const listing = productListing(input);
   const prices = product.variants.map((v) => v.priceMinor);
   const low = Math.min(...prices), high = Math.max(...prices);
@@ -91,9 +96,9 @@ export function productJsonLd(input: ProductSeoInput, origin = shopOrigin()): ob
       : {}),
   };
   const crumbs = [
-    { name: shopName, url: absoluteUrl(`/s/${handle}`, origin) },
+    { name: shopName, url: link(`/s/${handle}`) },
     ...(product.categoryId && product.categoryName
-      ? [{ name: product.categoryName, url: absoluteUrl(categoryPath(handle, { id: product.categoryId, slug: product.categorySlug }), origin) }] : []),
+      ? [{ name: product.categoryName, url: link(categoryPath(handle, { id: product.categoryId, slug: product.categorySlug })) }] : []),
     { name: product.name, url },
   ];
   const breadcrumbLd = {

@@ -22,6 +22,16 @@ export function messageSearchVector(alias = 'messages'): Prisma.Sql {
 }
 
 /**
+ * The same for the written text of voice notes (message_transcripts, v1.5-a). It has no
+ * index: under row security the app role narrows by workspace and would not use one.
+ * Only queried while VOICE_TRANSCRIPTS_ENABLED is on.
+ */
+export function transcriptSearchVector(alias = 'message_transcripts'): Prisma.Sql {
+  if (!ALIAS.test(alias)) throw new Error('Invalid table alias');
+  return Prisma.raw(`to_tsvector('simple'::regconfig, COALESCE(${alias}.text, ''))`);
+}
+
+/**
  * Normalise user input for websearch_to_tsquery: trims, collapses whitespace,
  * caps the length. Returns null when nothing searchable is left.
  */

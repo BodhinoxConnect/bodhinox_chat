@@ -13,7 +13,8 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { authorizeObject } from '@/lib/storage/policy';
 import { mediaObjectUrl } from '@/lib/storage/client';
 import { cleanUploadName, webchatFileAllowed, type WebchatFileMime } from './capabilities';
-import { cleanChatText } from './config';
+import { pauseForAgentReply } from '@/lib/inbox/automation-pause';
+import { cleanChatText, webchatAiEnabled } from './config';
 
 export type WebchatSendCode = 'not_found' | 'widget_off' | 'invalid_request' | 'unsupported_media' | 'channel_not_supported';
 
@@ -146,7 +147,9 @@ export async function sendWebchatFromComposer(input: WebchatComposerInput, origi
       VALUES(${input.accountId}::uuid,${input.conversationId}::uuid,'agent',${input.userId}::uuid,${row.contentType},
         ${row.text},${row.mediaUrl},${row.mediaType},'sent',now(),${replyTo}::uuid)
       RETURNING id::text AS id`;
-    // No pauseForAgentReply: no bot, flow or AI runs on a web chat in this version.
+    // v1.5-i: with the website chat AI on, a team reply makes the AI stand down in this chat (as on WhatsApp). Off: no bot,
+    // flow or AI runs on a web chat, so nothing is paused.
+    if (webchatAiEnabled()) await pauseForAgentReply(tx, input.accountId, input.conversationId, input.userId);
     await tx.$executeRaw`UPDATE conversations SET last_message_text=${row.preview}, last_message_at=now(), updated_at=now()
       WHERE account_id=${input.accountId}::uuid AND id=${input.conversationId}::uuid`;
     return { messageId: stored.id };

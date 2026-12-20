@@ -1,6 +1,6 @@
 // Flow engine, entry group: moved out of engine.ts (batch 5) without changes; engine.ts re-exports the public names.
-import { adClickMatch, byPrecedence, defaultReplyApplies, defaultReplyForAccount, igAdClickMatch, isTestContact, isTestUsername, keywordTriggerMatches, orderReceivedMatch, outsideHoursApplies, refTriggerMatch, shareToStoryMatches, storyReplyMatches, templateReplyMatch, type InstagramInboundFacts } from "../triggers";
-import { instagramConfig } from "@/lib/instagram/config";
+import { adClickMatch, byPrecedence, defaultReplyApplies, defaultReplyForAccount, igAdClickMatch, isTestContact, isTestUsername, keywordTriggerMatches, orderReceivedMatch, outsideHoursApplies, refTriggerMatch, shareToStoryMatches, sharedPostMatches, storyReplyMatches, templateReplyMatch, type InstagramInboundFacts } from "../triggers";
+import { instagramConfig, instagramSharedPostTriggerEnabled } from "@/lib/instagram/config";
 import { decodePostback } from "@/lib/instagram/postback-payloads";
 import { getWorkerPrisma } from "@/lib/db/prisma";
 import { withTenant } from "@/lib/db/tenant";
@@ -11,11 +11,12 @@ import { effectiveTriggers } from "../flow-triggers";
 import { intentMatches, type IntentCandidate } from "@/lib/ai/intent-match";
 import { instagramAutomationAllowed } from "@/lib/contacts/channel-consent";
 import { triggerAvailableOn, type Channel } from "@/lib/channels/capabilities";
-import { type ButtonReplyTriggerConfig, type FlowRow, type ParsedInbound, type KeywordTriggerConfig, type TemplateReplyTriggerConfig, type AdClickTriggerConfig, type DefaultReplyTriggerConfig, type OutsideHoursTriggerConfig, type IgShareToStoryTriggerConfig, type IgStoryMentionTriggerConfig, type IgRefTriggerConfig, type IgStoryReplyTriggerConfig } from "../types";
+import { type ButtonReplyTriggerConfig, type FlowRow, type ParsedInbound, type KeywordTriggerConfig, type TemplateReplyTriggerConfig, type AdClickTriggerConfig, type DefaultReplyTriggerConfig, type OutsideHoursTriggerConfig, type IgShareToStoryTriggerConfig, type IgSharedPostTriggerConfig, type IgStoryMentionTriggerConfig, type IgRefTriggerConfig, type IgStoryReplyTriggerConfig } from "../types";
 import { entryTriggerTexts, messageText } from "./helpers";
 import { rulesIntoFlowsEnabled } from "../contact-event-start";
 import { type AdminClient, flowListensOnConversation, frequencyAllows, storedInstagramFacts } from "./run";
 import { isWebchat } from "@/lib/webchat/channel-guard";
+import { commentReplyDelaySeconds } from "./start";
 
 export async function findEntryFlow(
   db: AdminClient,
@@ -29,7 +30,9 @@ export async function findEntryFlow(
   contactUsername: () => Promise<string> = async () => "",
   /** This message created the contact (contact_created triggers). */
   isNewContact = false,
-): Promise<{ flow: EffectiveFlow; vars: Record<string, string>; version?: FlowVersionRow } | null> {
+  /** Only keyword triggers: a written-out voice note, whose audio the other triggers already saw (v1.5-b). */
+  keywordsOnly = false,
+): Promise<{ flow: EffectiveFlow; vars: Record<string, string>; version?: FlowVersionRow; delaySeconds?: number } | null> {
   // A tap used to be rejected outright here, on the reasoning that
   // interactive replies are responses to existing prompts. That holds
   // only while a prompt is outstanding — and this function runs solely
@@ -121,16 +124,21 @@ export async function findEntryFlow(
   const typed = byPrecedence(candidatesByStatus.filter((f) => flowListensOnConversation(f, conversation)).flatMap((flow) =>
     effectiveTriggers(flow)
       .filter((trigger, i) => i === 0 || triggerAvailableOn(trigger.trigger_type, conversation.channel))
-      .map((trigger) => ({ flow, trigger, trigger_type: trigger.trigger_type, created_at: flow.created_at, status: flow.status }))));
+      .map((trigger) => ({ flow, trigger, trigger_type: trigger.trigger_type, created_at: flow.created_at, status: flow.status }))))
+    .filter((p) => !keywordsOnly || p.trigger_type === "keyword");
   const found = (flow: EffectiveFlow, vars: Record<string, string>) => ({ flow, vars, version: versionOf.get(flow.id) });
   // Story replies and mentions, and (Stage 3) the ref link or ad a chat was opened from, are read from the stored message (Instagram only).
   const needsFacts = instagram &&
     typed.some((p) => p.trigger_type === "ig_story_reply" || p.trigger_type === "ig_story_mention" || p.trigger_type === "default_reply"
-      || p.trigger_type === "ig_ref" || p.trigger_type === "ad_click" || p.trigger_type === "ig_share_to_story");
+      || p.trigger_type === "ig_ref" || p.trigger_type === "ad_click" || p.trigger_type === "ig_share_to_story"
+      || p.trigger_type === "ig_shared_post");
   const storedFacts: InstagramInboundFacts = needsFacts ? await storedInstagramFacts(db, accountId, conversationId, message.meta_message_id) : {};
   // Flag off: a share to story is treated as any other unrecognised attachment (the default reply still applies), exactly as before Stage 4.
-  const igFacts: InstagramInboundFacts = storedFacts.shareToStory && !instagramConfig()?.shareToStoryEnabled
+  const shareFacts: InstagramInboundFacts = storedFacts.shareToStory && !instagramConfig()?.shareToStoryEnabled
     ? { ...storedFacts, shareToStory: undefined } : storedFacts;
+  // v2.4-b: switch off, a shared post is any other share (the default reply still applies), exactly as before.
+  const igFacts: InstagramInboundFacts = shareFacts.sharedPost && !instagramSharedPostTriggerEnabled()
+    ? { ...shareFacts, sharedPost: undefined } : shareFacts;
   // An Instagram account with a live default reply of its own skips the workspace-wide one.
   const accountHasOwnDefaultReply = instagramAccountId !== null && typed.some((p) => p.trigger_type === "default_reply"
     && (p.trigger.config as DefaultReplyTriggerConfig | null)?.instagram_account_id === instagramAccountId);
@@ -173,6 +181,14 @@ export async function findEntryFlow(
       const cfg = config as IgShareToStoryTriggerConfig;
       if (instagramConfig()?.shareToStoryEnabled && shareToStoryMatches(igFacts, cfg, instagramAccountId)
         && await frequencyAllows(db, accountId, flow.id, contactId, cfg?.frequency)) return found(flow, {});
+    } else if (trigger.trigger_type === "ig_shared_post") {
+      // v2.4-b: any post or reel shared into the DM, behind IG_SHARE_TRIGGER_ENABLED (a flow stored while it is off never fires).
+      // The trigger's reply delay holds the first step like a comment trigger's (engine.ts startNewRun).
+      const cfg = config as IgSharedPostTriggerConfig;
+      if (instagramSharedPostTriggerEnabled() && sharedPostMatches(igFacts, cfg, instagramAccountId)
+        && await frequencyAllows(db, accountId, flow.id, contactId, cfg?.frequency)) {
+        return { ...found(flow, {}), delaySeconds: commentReplyDelaySeconds(cfg ?? {}) };
+      }
     } else if (trigger.trigger_type === "default_reply") {
       // Lowest tier (triggers.ts): reached only when no other flow matched (and no intent).
       const meant = await askIntents();

@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { homeListing } from '@/lib/commerce/shop-listing';
 import { listingMetadata } from '@/lib/commerce/shop-seo';
 import { sectionContext } from '@/components/shop-public/page-sections';
+import { shopLinker } from '@/lib/commerce/shop-base-url';
 import { ShopSectionsView } from '@/components/shop-public/shop-sections';
 import { isShopHandleFormat, loadShopHome } from '@/lib/commerce/public-shop';
 
@@ -12,9 +13,10 @@ export const dynamic = 'force-dynamic';
 export async function generateMetadata({ params }: { params: Promise<{ handle: string }> }, parent: ResolvingMetadata): Promise<Metadata> {
   const { handle } = await params;
   if (!isShopHandleFormat(handle)) return {};
-  const [home, parentData] = await Promise.all([loadShopHome(handle), parent]);
+  const [home, parentData, link] = await Promise.all([loadShopHome(handle), parent, shopLinker(handle)]);
   if (!home) return {};
-  return listingMetadata(homeListing(home.content, home.shop.theme), { handle, path: `/s/${handle}`, parent: parentData });
+  const path = `/s/${handle}`;
+  return listingMetadata(homeListing(home.content, home.shop.theme), { handle, path, parent: parentData, url: link(path) });
 }
 
 export default async function ShopHomePage({ params }: { params: Promise<{ handle: string }> }) {

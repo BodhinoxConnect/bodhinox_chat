@@ -17,6 +17,8 @@ import { authFetch } from "@/lib/auth/client";
 import { useCan } from "@/hooks/use-can";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { InlineError } from "@/components/ui/inline-error";
+import { ShopBrandingCard } from "./shop-branding-card";
+import { ShopDomainCard } from "./shop-domain-card";
 import { PageHeader } from "@/components/ui/page-header";
 import { FeatureLocked } from "@/components/billing/feature-locked";
 import { Skeleton } from "@/components/dashboard/skeleton";
@@ -77,7 +79,7 @@ export function StoreSitePanel() {
     return () => { live = false; };
   }, []);
 
-  if (planLocked) return <FeatureLocked feature="storefront" />;
+  if (planLocked) return <div className="space-y-4"><FeatureLocked feature="storefront" /><ShopDomainCard canEdit={canEdit} locked /></div>;
   if (loadError) return <div data-support-area="commerce.store"><InlineError message={t("loadError")} onRetry={() => void load()} /></div>;
   if (!view) return (
     <div className="mx-auto w-full max-w-5xl space-y-6" role="status" aria-label={t("loading")}>
@@ -203,6 +205,11 @@ export function StoreSitePanel() {
             action={detailButton("redirects", site.saved && !!redirects)} />
         </div>
       </section>
+
+      {/* v1.4-f: the shop on its own domain; v1.4-g: without the Bodhinox name. Each card shows only while its switch is on. */}
+      <ShopDomainCard canEdit={canEdit} />
+      {view.branding && <ShopBrandingCard branding={view.branding} shopSaved={view.site.saved} canEdit={canEdit}
+        onSaved={(branding) => setView((now) => now && { ...now, branding })} />}
 
       {open === "address" && <AddressDialog view={view} canEdit={canEdit} onSave={saveSite} onClose={close} />}
       {open === "ordering" && site.saved && <OrderingDialog view={view} canEdit={canEdit} onSave={saveSite} onClose={close} />}

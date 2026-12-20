@@ -1,0 +1,29 @@
+{
+  "source": "docs-derived",
+  "capturedAt": "2026-12-18",
+  "docsUrl": "https://docs.payu.in/reference/fetch-transaction-details",
+  "note": "Shape assumed: PayU documents no response schema for this call. Replace with a sandbox capture before switching PAYU_ENABLED on (runbook).",
+  "request": {
+    "method": "GET",
+    "path": "/payment-links/co_fixturereference00000000000001/txns"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "status": 0,
+      "message": "success",
+      "result": {
+        "data": [
+          {
+            "mihpayid": "403993715531077182",
+            "txnid": "fixturetxn0001",
+            "status": "success",
+            "unmappedstatus": "captured",
+            "amount": "499.00",
+            "mode": "UPI"
+          }
+        ]
+      }
+    }
+  }
+}

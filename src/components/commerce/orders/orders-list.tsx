@@ -56,7 +56,7 @@ type Tab = (typeof TABS)[number];
  * Orders: one switch between the order list (search and one Filters panel run on the server, with a count and the
  * matching CSV export), the returns queue and the quotes sent. Admins can select orders to create courier shipments or print labels in bulk.
  */
-export function OrdersList({ banners }: { banners?: ReactNode } = {}) {
+export function OrdersList({ banners, aiSource = false }: { banners?: ReactNode; aiSource?: boolean } = {}) {
   const t = useTranslations("Commerce.orders");
   const tl = useTranslations("Commerce.orders.listing");
   const ts = useTranslations("Sales.orders");
@@ -112,7 +112,7 @@ export function OrdersList({ banners }: { banners?: ReactNode } = {}) {
         options={TABS.map((key) => ({ value: key, label: tl(`tabs.${key}`) }))} />
 
       {tab === "orders" && (
-        <OrdersTab reloadKey={reloadKey} onOpenOrder={openOrder} onNewOrder={() => setCreating("order")} onQueryChange={setExportQuery} />
+        <OrdersTab reloadKey={reloadKey} aiSource={aiSource} onOpenOrder={openOrder} onNewOrder={() => setCreating("order")} onQueryChange={setExportQuery} />
       )}
       {tab === "returns" && <ReturnsQueue reloadKey={reloadKey} onOpenOrder={(id) => openOrder(id)} />}
       {tab === "quotes" && <QuotesList reloadKey={reloadKey} onNewQuote={() => setCreating("quote")} />}
@@ -128,8 +128,9 @@ export function OrdersList({ banners }: { banners?: ReactNode } = {}) {
 }
 
 /** The filtered order list, paged by "Load more", with row selection for bulk dispatch (admins). */
-function OrdersTab({ reloadKey, onOpenOrder, onNewOrder, onQueryChange }: {
+function OrdersTab({ reloadKey, aiSource, onOpenOrder, onNewOrder, onQueryChange }: {
   reloadKey: number;
+  aiSource: boolean;
   onOpenOrder: (id: string, intent?: OrderIntent | null) => void;
   onNewOrder: () => void;
   onQueryChange: (query: OrderQuery) => void;
@@ -283,7 +284,7 @@ function OrdersTab({ reloadKey, onOpenOrder, onNewOrder, onQueryChange }: {
             </FilterField>
             <FilterField label={t("filterSource")}>
               <OptionSelect aria-label={t("filterSource")} value={source} onValueChange={(v) => setSource(v as OrderSource | "")}
-                options={[{ value: "", label: t("allSources") }, ...ORDER_SOURCES.map((s) => ({ value: s, label: tSource(s) }))]} />
+                options={[{ value: "", label: t("allSources") }, ...ORDER_SOURCES.filter((s) => aiSource || s !== "ai").map((s) => ({ value: s, label: tSource(s) }))]} />
             </FilterField>
             <FilterField label={t("filterCodConfirmation")}>
               <OptionSelect aria-label={t("filterCodConfirmation")} value={codConfirmation} onValueChange={(v) => setCodConfirmation(v as "pending" | "declined" | "")}

@@ -13,6 +13,7 @@ import {
   type FixtureRole, type TenantFixture, type TenantPair,
 } from '@/test/tenancy/fixtures';
 import { callRoute } from '@/test/tenancy/request-scope';
+import { encrypt } from '@/lib/whatsapp/encryption';
 
 vi.mock('next/headers', async () => (await import('@/test/tenancy/request-scope')).nextHeadersMock);
 // The date calendar's setup publishes a form on Meta: the positive control publishes against these, never the network.
@@ -36,11 +37,11 @@ const routeModules = import.meta.glob('/src/app/api/**/route.ts');
 const databases = fixtureDatabaseUrls();
 
 type Extra = Record<'task' | 'list' | 'segment' | 'team' | 'paymentLink' | 'media' | 'note' | 'attribute' | 'schedule'
-  | 'savedFilter' | 'form' | 'mediaKey' | 'igTemplate' | 'igAccount' | 'customField' | 'dealNote' | 'shopProduct' | 'aiAgent' | 'rewritePrompt' | 'aiSource' | 'savedReport' | 'autoDiscount' | 'review' | 'collection'
+  | 'savedFilter' | 'form' | 'mediaKey' | 'igTemplate' | 'igAccount' | 'customField' | 'dealNote' | 'shopProduct' | 'aiAgent' | 'rewritePrompt' | 'voiceMessage' | 'aiSource' | 'savedReport' | 'autoDiscount' | 'review' | 'collection'
   | 'platformImport' | 'metaSyncVariant'
   | 'variant' | 'customerGroup' | 'priceList' | 'discountRule' | 'giftRule' | 'emailCampaign' | 'purchaseOrder' | 'purchaseOrderLine'
   | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent' | 'supportConversation' | 'supportDraft' | 'supportAttachment' | 'webWidget'
-  | 'webConversation' | 'whatsappPayRequest' | 'call' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite' | 'incomingHook' | 'chatLink', string>;
+  | 'webConversation' | 'whatsappPayRequest' | 'call' | 'recordedCall' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite' | 'incomingHook' | 'chatLink' | 'crmLog' | 'webForm' | 'emailToolPush' | 'emailToolLabel', string>;
 type Ids = TenantFixture & { extra: Extra };
 
 type Case = {
@@ -76,6 +77,8 @@ const WHATSAPP_PAY_ON = { WHATSAPP_PAY_ENABLED: 'true' };
 const RULES_INTO_FLOWS_ON = { AUTOMATION_RULES_INTO_FLOWS_ENABLED: 'true' };
 // Website chat (V1.2): every /api/webchat route answers 404 while the switch is off, before any lookup.
 const WEBCHAT_ON = { WEBCHAT_ENABLED: 'true' };
+// A/B test results (v1.4-l): the route answers 404 while the switch is off.
+const AB_TEST_ON = { CAMPAIGN_AB_TEST_ENABLED: 'true' };
 // Answering calls (v2.0-b): every /api/calls route answers 404 while the switch is off, before any lookup.
 const CALLING_ON = { WHATSAPP_CALLING_ENABLED: 'true' };
 // Calling the customer (v2.0-c): its routes answer 404 unless both switches are on, before any lookup.
@@ -90,10 +93,20 @@ const BRIDGE_ON = {
 // Incoming webhook links (v1.2-d): every settings route answers 404 while the switch is off, before any lookup.
 const API_LOGS_ON = { API_LOGS_ENABLED: 'true' };
 const AI_REWRITE_ON = { AI_REWRITE_ENABLED: 'true' };
+// Voice note transcripts (v1.5-a): the route answers 404 while the switch is off, before any lookup.
+const VOICE_TRANSCRIPTS_ON = { VOICE_TRANSCRIPTS_ENABLED: 'true', AI_TRANSCRIBE_PROVIDER: 'openai', AI_TRANSCRIBE_API_KEY: 'test-only-key' };
+const CRM_ON = { CRM_HUBSPOT_ENABLED: 'true', CRM_HUBSPOT_CLIENT_ID: 'test-client', CRM_HUBSPOT_CLIENT_SECRET: 'tenancy-test-secret' };
+const RICH_REPLIES_ON = { AI_RICH_REPLIES_ENABLED: 'true' };
 const INCOMING_HOOKS_ON = { INCOMING_HOOKS_ENABLED: 'true' };
 const CHAT_LINKS_ON = { CHAT_SOURCE_TRACKING_ENABLED: 'true' };
 // Tasks on leads (v1.3-h): /api/tasks answers 404 while the switch is off, before any lookup.
 const TASKS_ON = { TASKS_ON_LEADS_ENABLED: 'true' };
+// v2.4-f and v2.4-j: both answer 404 to everyone while their switch is off, so their cases run with it on.
+const WEB_FORMS_ON = { WEB_FORMS_ENABLED: 'true' };
+const HIDE_MESSAGE_ON = { HIDE_MESSAGE_ENABLED: 'true' };
+// v2.4-a: the comment catch-up routes answer 503 unless both switches are on, before any lookup.
+const CATCHUP_ON = { ...INSTAGRAM_ON, IG_COMMENT_CATCHUP_ENABLED: 'true' };
+const CAPTION_CODE_ON = { ...INSTAGRAM_ON, IG_CAPTION_CODE_ENABLED: 'true' };
 const BRIDGE_SDP = 'v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=fingerprint:sha-256 AA:BB\r\n';
 
 const id = (key: keyof TenantFixture) => (b: Ids) => ({ id: b[key] as string });
@@ -105,6 +118,20 @@ export const CASES: Case[] = [
   { route: 'support/conversations/[id]', method: 'GET', params: extra('supportConversation') },
   { route: 'support/conversations/[id]', method: 'PATCH', params: extra('supportConversation'), body: () => ({ action: 'handoff' }) },
   { route: 'support/conversations/[id]/messages', method: 'POST', params: extra('supportConversation'), body: () => ({ message: 'p15 taken over' }) },
+  // Web forms (v2.4-f): another workspace's form is not found; its name, status and drafts stay as they are.
+  { route: 'web-forms/[id]', method: 'GET', params: extra('webForm'), env: WEB_FORMS_ON },
+  { route: 'web-forms/[id]', method: 'PATCH', params: extra('webForm'), body: () => ({ name: 'p15 taken over' }), env: WEB_FORMS_ON },
+  { route: 'web-forms/[id]', method: 'DELETE', params: extra('webForm'), env: WEB_FORMS_ON },
+  { route: 'web-forms/[id]/responses', method: 'GET', params: extra('webForm'), env: WEB_FORMS_ON },
+  // Hide a message from the team (v2.4-j): another workspace's message is not found and keeps hidden_at NULL.
+  { route: 'inbox/messages/[messageId]/hide', method: 'POST', params: (b) => ({ messageId: b.messageId }), env: HIDE_MESSAGE_ON },
+  { route: 'inbox/messages/[messageId]/hide', method: 'DELETE', params: (b) => ({ messageId: b.messageId }), env: HIDE_MESSAGE_ON },
+  // Run on recent comments (v2.4-a): another workspace's flow is not found before any Meta call; A's own non-Instagram
+  // flow answers 409 flow_not_eligible, so the positive control is not a 404.
+  { route: 'instagram/flows/[id]/comment-catchup', method: 'GET', params: rid('flows'), env: CATCHUP_ON },
+  { route: 'instagram/flows/[id]/comment-catchup', method: 'POST', params: rid('flows'), body: () => ({}), env: CATCHUP_ON },
+  // v2.4-d: another workspace's flow is not_found.
+  { route: 'instagram/flows/[id]/caption-code', method: 'GET', params: rid('flows'), env: CAPTION_CODE_ON },
   // Contacts and conversations
   { route: 'contacts/[id]/tags', method: 'POST', params: id('contactId'), body: (a) => ({ tag_id: a.ids.tags }) },
   { route: 'contacts/[id]/tags', method: 'DELETE', params: id('contactId'), body: (_a, b) => ({ tag_id: b.ids.tags }) },
@@ -268,6 +295,8 @@ export const CASES: Case[] = [
   { route: 'broadcasts/[id]/segment', method: 'POST', params: id('broadcastId'), body: () => ({ result: 'failed' }) },
   // Automatic-retry summary (Batch D): another workspace's campaign is not found.
   { route: 'broadcasts/[id]/retries', method: 'GET', params: id('broadcastId') },
+  { route: 'broadcasts/[id]/ab-results', method: 'GET', params: id('broadcastId'), env: AB_TEST_ON },
+  { route: 'broadcasts/[id]/ab-release', method: 'POST', params: id('broadcastId'), body: () => ({ version: 'A' }), env: AB_TEST_ON },
   { route: 'broadcasts/drafts/[id]', method: 'GET', params: id('broadcastId') },
   { route: 'broadcasts/drafts/[id]', method: 'PUT', params: id('broadcastId'),
     body: () => ({ name: 'p15 taken over', channel: 'whatsapp', audience: { type: 'all' } }) },
@@ -311,6 +340,12 @@ export const CASES: Case[] = [
   { route: 'chat-links/[id]', method: 'GET', params: extra('chatLink'), env: CHAT_LINKS_ON },
   { route: 'chat-links/[id]', method: 'PATCH', params: extra('chatLink'), body: () => ({ name: 'x' }), env: CHAT_LINKS_ON },
   { route: 'conversations/[id]/chat-link', method: 'GET', params: id('conversationId'), env: CHAT_LINKS_ON },
+  // v2.1-d: one row of the CRM log, sent again.
+  { route: 'integrations/crm/[provider]/log/[id]/retry', method: 'POST', params: (b) => ({ provider: 'hubspot', id: b.extra.crmLog }), env: CRM_ON },
+  // v2.1-h: the CRM details of another workspace's contact are not found, and nothing is queued for it.
+  { route: 'contacts/[id]/crm', method: 'GET', params: id('contactId'), env: CRM_ON },
+  { route: 'contacts/[id]/crm/[provider]/refresh', method: 'POST', params: (b) => ({ id: b.contactId, provider: 'hubspot' }), body: () => ({ auto: false }), env: CRM_ON },
+  { route: 'contacts/[id]/crm/[provider]/add', method: 'POST', params: (b) => ({ id: b.contactId, provider: 'hubspot' }), env: CRM_ON },
   { route: 'account/incoming-hooks/[id]', method: 'PATCH', params: extra('incomingHook'), body: () => ({ enabled: false }), env: INCOMING_HOOKS_ON },
   { route: 'account/incoming-hooks/[id]', method: 'DELETE', params: extra('incomingHook'), env: INCOMING_HOOKS_ON },
   { route: 'account/incoming-hooks/[id]/receipts', method: 'GET', params: extra('incomingHook'), env: INCOMING_HOOKS_ON },
@@ -339,8 +374,13 @@ export const CASES: Case[] = [
   // Where an agent answers: another workspace's agent is not found, even with the caller's own number.
   { route: 'ai/agents/[id]/accounts', method: 'GET', params: extra('aiAgent') },
   { route: 'ai/agents/[id]/accounts', method: 'PUT', params: extra('aiAgent'), body: (a) => ({ channel: 'whatsapp', account_id: a.whatsappConfigId, on: false }) },
+  // What an agent may send (v1.5-d): the body names the caller's own saved message, so only the agent is foreign.
+  { route: 'ai/agents/[id]/assets', method: 'GET', params: extra('aiAgent'), env: RICH_REPLIES_ON },
+  { route: 'ai/agents/[id]/assets', method: 'PUT', params: extra('aiAgent'), env: RICH_REPLIES_ON,
+    body: (a) => ({ assets: [{ kind: 'saved_message', ref_id: a.ids.quick_replies, when_to_use: 'p15 tamper' }] }) },
   { route: 'ai/assist/rewrite/prompts/[id]', method: 'PATCH', params: extra('rewritePrompt'), env: AI_REWRITE_ON, body: () => ({ label: 'p15 tamper', instruction: 'Tampered' }) },
   { route: 'ai/assist/rewrite/prompts/[id]', method: 'DELETE', params: extra('rewritePrompt'), env: AI_REWRITE_ON },
+  { route: 'inbox/transcripts/[messageId]', method: 'POST', params: (b) => ({ messageId: b.extra.voiceMessage }), env: VOICE_TRANSCRIPTS_ON },
   { route: 'ai/knowledge/sources/[id]', method: 'GET', params: extra('aiSource') },
   { route: 'ai/knowledge/sources/[id]', method: 'POST', params: extra('aiSource'), body: () => ({}) },
   { route: 'ai/knowledge/sources/[id]', method: 'PATCH', params: extra('aiSource'), body: () => ({ min_role: 'admin' }) },
@@ -389,6 +429,9 @@ export const CASES: Case[] = [
   // V1.2 wave 3: the install check of a widget (w4) and the Website visit facts of a web chat (w3).
   { route: 'webchat/widgets/[id]/duplicate', method: 'POST', params: extra('webWidget'), env: WEBCHAT_ON },
   { route: 'webchat/widgets/[id]/install-check', method: 'GET', params: extra('webWidget'), env: WEBCHAT_ON },
+  // v1.5-j: a widget's page agents (admin), behind WEBCHAT_AI_ENABLED.
+  { route: 'webchat/widgets/[id]/agent-rules', method: 'GET', params: extra('webWidget'), env: { ...WEBCHAT_ON, WEBCHAT_AI_ENABLED: 'true' } },
+  { route: 'webchat/widgets/[id]/agent-rules', method: 'PUT', params: extra('webWidget'), body: () => ({ rules: [] }), env: { ...WEBCHAT_ON, WEBCHAT_AI_ENABLED: 'true' } },
   { route: 'webchat/conversations/[id]/visit', method: 'GET', params: extra('webConversation'), env: WEBCHAT_ON, as: 'viewer' },
   // v2.0-b: claim (the only route that returns a call's SDP offer) and its release; no Meta call.
   { route: 'calls/[id]/claim', method: 'POST', params: extra('call'), env: CALLING_ON, as: 'agent' },
@@ -403,6 +446,9 @@ export const CASES: Case[] = [
   { route: 'calls/[id]/recording', method: 'POST', params: extra('call'), body: () => ({ mime_type: 'audio/webm' }), env: RECORDING_ON, as: 'agent' },
   { route: 'calls/[id]/recording', method: 'DELETE', params: extra('call'), env: RECORDING_ON },
   { route: 'calls/[id]/recording/complete', method: 'POST', params: extra('call'), body: () => ({}), env: RECORDING_ON, as: 'agent' },
+  // v2.0-e2: the written text of a recorded call.
+  { route: 'calls/[id]/transcript', method: 'GET', params: extra('recordedCall'), env: RECORDING_ON, as: 'agent' },
+  { route: 'calls/[id]/transcript', method: 'POST', params: extra('recordedCall'), env: RECORDING_ON, as: 'agent' },
   // v2.0-h: send a ringing call to a teammate (calling switch); a teammate joins a live call (bridge switch). No Meta call.
   { route: 'calls/[id]/redirect', method: 'POST', params: extra('call'), body: () => ({ take: true }), env: CALLING_ON },
   { route: 'calls/[id]/targets', method: 'GET', params: extra('call'), env: CALLING_ON, as: 'agent' },
@@ -450,14 +496,21 @@ export const EXEMPT: Record<string, string> = {
   'crm/[resource]': 'data gateway: covered resource by resource in cross-tenant.contracts.integration.test.ts',
   'crm/actions/[operation]': 'fixed RPCs: covered in cross-tenant.contracts.integration.test.ts',
   'payments/razorpay/webhook/[accountId]': 'signature-authenticated webhook: worker-db route test',
+  'payments/payu/webhook/[accountId]': 'signature-authenticated webhook: worker-db route test',
   'fulfilment/tracking/[accountId]': 'signature-authenticated webhook: worker-db route test',
   'integrations/woocommerce/webhook/[storeId]': 'signature-authenticated webhook: worker-db route test',
   'integrations/woocommerce/cart/[storeId]': 'signature-authenticated cart snapshots, no session: woocommerce/cart.integration.test.ts',
+  'integrations/crm/[provider]': 'fixed CRM name, not an id; the workspace comes from the session: crm.integration.test.ts',
+  'integrations/crm/[provider]/connect': 'fixed CRM name, not an id; the workspace comes from the session: crm.integration.test.ts',
+  'integrations/crm/[provider]/callback': 'fixed CRM name, not an id; the workspace comes from the session: crm.integration.test.ts',
+  'integrations/crm/[provider]/fields': 'fixed CRM name, not an id; the workspace comes from the session: crm.integration.test.ts',
+  'integrations/crm/[provider]/log': 'fixed CRM name, not an id; the workspace comes from the session: crm.integration.test.ts',
   'integrations/couriers/[provider]': 'fixed courier name (delhivery or shipway), not an id; the workspace comes from the session: couriers.integration.test.ts',
   'integrations/couriers/[provider]/test': 'fixed courier name (delhivery or shipway), not an id; the workspace comes from the session: couriers.integration.test.ts',
   'whatsapp/forms/endpoint/[accountId]': 'Meta-encrypted data exchange endpoint, key per account',
   'reports/shared/[shareId]': 'public share link (token-authorized)',
   'reports/shared/[shareId]/info': 'public share link (token-authorized)',
+  'instagram/flows/[id]/comment-catchup/[runId]/start': 'needs a preview run, which needs Meta; another workspace\'s flow or run is not_found: src/lib/instagram/comment-catchup.integration.test.ts (keeps workspaces apart)',
 };
 const EXEMPT_PREFIXES = ['public/', 'platform/', 'v1/'];
 
@@ -574,6 +627,9 @@ export const KNOWN_UNMAPPED = [
   'inbox/labels/[id]',
   'inbox/labels/[id]/conversations/[conversationId]',
   'account/members/[id]/capacity',
+  // Off by default; needs the password step-up. Another workspace's member is the same 404 as an unknown one, and
+  // nothing is written: src/lib/auth/member-phones.integration.test.ts.
+  'account/members/[id]/login-phone',
   // Folders: folders.integration.test.ts; conversion event types: conversion-events.integration.test.ts.
   'flows/folders/[id]',
   'flows/[id]/folder',
@@ -617,16 +673,18 @@ describe('[TEN-01][SEC-03] cross-tenant route coverage', () => {
 });
 
 const TABLES = ['contacts', 'conversations', 'messages', 'tags', 'contact_tags', 'orders', 'appointments', 'appointment_services',
-  'appointment_locations', 'broadcasts', 'broadcast_recipients', 'broadcast_drafts', 'flows', 'flow_nodes', 'flow_runs', 'automations', 'automation_steps',
+  'appointment_locations', 'broadcasts', 'broadcast_recipients', 'broadcast_variants', 'broadcast_ab_holdouts', 'broadcast_drafts', 'flows', 'flow_nodes', 'flow_runs', 'automations', 'automation_steps',
   'contact_lists', 'contact_list_members', 'segments', 'teams', 'payment_links', 'media_objects', 'conversation_notes',
   'workspace_attributes', 'report_schedules', 'analytics_saved_reports', 'saved_filters', 'whatsapp_forms', 'webhook_endpoints', 'api_keys',
   'account_memberships', 'quick_replies', 'message_templates', 'ai_knowledge_documents', 'whatsapp_config', 'accounts',
   'instagram_message_templates', 'instagram_accounts', 'custom_fields', 'contact_custom_values', 'contact_activity',
-  'deal_notes', 'shop_reviews', 'shop_products', 'shop_variants', 'shop_collections', 'shop_platform_imports', 'shop_meta_sync_items', 'ai_agents',
+  'deal_notes', 'shop_reviews', 'shop_products', 'shop_variants', 'shop_collections', 'shop_platform_imports', 'shop_meta_sync_items', 'ai_agents', 'ai_agent_assets', 'ai_agent_files',
   'ai_knowledge_sources', 'shop_auto_discounts', 'shop_customer_groups', 'shop_customer_group_members', 'shop_price_lists',
   'shop_price_list_prices', 'shop_discount_rules', 'shop_gift_rules', 'shop_email_campaigns', 'shop_referral_codes', 'shop_redirects',
   'stock_locations', 'purchase_orders', 'purchase_order_lines', 'shop_bundle_parts', 'member_preferences',
-  'support_conversations', 'support_messages', 'support_attachments', 'support_drafts', 'incoming_hooks', 'incoming_hook_receipts', 'chat_links'];
+  'support_conversations', 'support_messages', 'support_attachments', 'support_drafts', 'incoming_hooks', 'incoming_hook_receipts', 'chat_links',
+  'crm_connections', 'crm_record_links', 'crm_sync_log', 'web_forms', 'web_form_drafts',
+  'email_tool_connections', 'email_tool_pushes'];
 
 async function existingTables(): Promise<string[]> {
   const rows = await fixtureOwnerPool().query<{ t: string }>(
@@ -650,6 +708,11 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
   const one = async (sql: string, values: unknown[]) => String((await pool.query<{ id: string }>(`${sql} RETURNING id`, values)).rows[0].id);
   const u = t.users.owner.userId, a = t.accountId;
   const mediaKey = `account-${a}/library/${randomUUID()}.png`;
+  const emailToolLabel = `p15 mailchimp ${tag} ${randomUUID()}`;
+  // Makes the workspace's campaign an A/B campaign, so its results route has something to answer.
+  await one("INSERT INTO broadcast_variants(account_id,broadcast_id,position,template_name) VALUES($1,$2,0,$3)", [a, t.broadcastId, `p15 version ${tag}`]);
+  // ... whose held back people wait for a choice (v1.4-m).
+  await pool.query("INSERT INTO broadcast_ab_holdouts(account_id,broadcast_id,hold_percent,metric,wait_hours,split_at,state) VALUES($1,$2,20,'read',4,0,'needs_choice')", [a, t.broadcastId]);
   const groupId = await one('INSERT INTO shop_customer_groups(account_id,name,created_by) VALUES($1,$2,$3)', [a, `p15 group ${tag}`, u]);
   const poId = await one("INSERT INTO purchase_orders(account_id,supplier_name,currency,created_by) VALUES($1,$2,'INR',$3)", [a, `p15 supplier ${tag}`, u]);
   const webWidget = await one('INSERT INTO web_widgets(account_id,name,public_key) VALUES($1,$2,$3)',
@@ -684,6 +747,7 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
     aiAgent: await one("INSERT INTO ai_agents(account_id,name,role,instructions,channels) VALUES($1,$2,'support','Synthetic agent',ARRAY['whatsapp'])",
       [a, `p15 agent ${tag}`]),
     rewritePrompt: await one("INSERT INTO ai_rewrite_prompts(account_id,position,label,instruction) VALUES($1,0,$2,'Synthetic prompt')", [a, `p15 prompt ${tag}`]),
+    voiceMessage: await one("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,media_url) VALUES($1,$2,'customer','audio','/api/whatsapp/media/1')", [a, t.conversationId]),
     // A ready text source (a queued one would make the re-index case a 409 busy).
     aiSource: await one("INSERT INTO ai_knowledge_sources(account_id,kind,title,status) VALUES($1,'text',$2,'ready')", [a, `p15 source ${tag}`]),
     savedReport: await savedReportWithSchedule(a, u, tag),
@@ -718,6 +782,9 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
     webWidget,
     chatLink: await one("INSERT INTO chat_links(account_id,code,name) VALUES($1,$2,$3)",
       [a, randomUUID().replace(/[^2-9a-f]/g, 'Z').slice(0, 7).toUpperCase(), `p15 link ${tag}`]),
+    crmLog: await one(`WITH c AS (INSERT INTO crm_connections(account_id,provider,credentials_enc,external_account_id,external_label) VALUES($1,'hubspot','test-only','1',$2) RETURNING id)
+      INSERT INTO crm_sync_log(account_id,connection_id,kind,dedupe_key,subject_id,status,code) SELECT $1,c.id,'contact_push','p15:crm',gen_random_uuid(),'failed','rejected' FROM c`,
+      [a, `p15 crm ${tag}`]),
     incomingHook: await one("INSERT INTO incoming_hooks(account_id,name,token_hash,token_prefix,action,mapping) VALUES($1,$2,$3,'bhk_p15test','save_contact','{\"phone\":\"phone\"}')",
       [a, `p15 hook ${tag}`, randomUUID().replace(/-/g, '').repeat(2)]),
     webConversation: await one("INSERT INTO conversations(account_id,user_id,contact_id,channel,web_widget_id) VALUES($1,$2,$3,'webchat',$4)",
@@ -733,6 +800,13 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
       return one(`INSERT INTO whatsapp_calls(account_id,whatsapp_config_id,meta_call_id,direction,status,started_at,last_event_at,sdp_offer)
         VALUES($1,$2,$3,'inbound','ringing',now(),now(),'v=0')`, [a, t.whatsappConfigId, `wacid.p15.${tag}.${randomUUID()}`]);
     })(),
+    // An ended call the agent answered, with a finished recording.
+    recordedCall: await (async () => {
+      const id = await one(`INSERT INTO whatsapp_calls(account_id,whatsapp_config_id,meta_call_id,direction,status,answered_by,started_at,accepted_at,ended_at,last_event_at)
+        VALUES($1,$2,$3,'inbound','completed',$4,now(),now(),now(),now())`, [a, t.whatsappConfigId, `wacid.p15.rec.${tag}.${randomUUID()}`, t.users.agent.userId]);
+      await pool.query("INSERT INTO whatsapp_call_recordings(account_id,call_id,recorded_by,status,mime_type) VALUES($1,$2,$3,'ready','audio/webm')", [a, id, t.users.agent.userId]);
+      return id;
+    })(),
     // A call the owner placed that Meta has not answered yet.
     outboundCall: await one(`INSERT INTO whatsapp_calls(account_id,whatsapp_config_id,meta_call_id,direction,status,answered_by,started_at,last_event_at)
       VALUES($1,$2,$3,'outbound','dialing',$4,now(),now())`, [a, t.whatsappConfigId, `wacid.p15.out.${tag}.${randomUUID()}`, u]),
@@ -746,6 +820,15 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
       return { bridgedCall, bridge: await join(bridgedCall, u, t.users.admin.userId, 'live'),
         bridgeInvite: await join(await live(t.users.agent.userId), t.users.agent.userId, u, 'invited') };
     })()),
+    // v2.4-g: a connected Mailchimp account with one recorded push; the list routes must show only the caller's own.
+    emailToolLabel,
+    emailToolPush: await one(`WITH c AS (INSERT INTO email_tool_connections(account_id,provider,credentials_enc,dc,external_account_id,external_label)
+      VALUES($1,'mailchimp','test-only','us1','p15',$2) RETURNING id)
+      INSERT INTO email_tool_pushes(account_id,connection_id,source,subject_id,dedupe_key,status,code) SELECT $1,c.id,'web_form',gen_random_uuid(),$3,'skipped','no_list' FROM c`,
+      [a, emailToolLabel, `p15:${tag}:${randomUUID()}`]),
+    webForm: await one(`INSERT INTO web_forms(account_id,public_key,name,definition,status,created_by) VALUES($1,$2,$3,$4::jsonb,'live',$5)`,
+      [a, randomUUID().replaceAll('-', '').slice(0, 12), `p15 form ${tag}`, JSON.stringify({ version: 1, screens: [{ id: 'ONE', title: 'One', button_label: 'Send',
+        fields: [{ id: 'name', type: 'short_text', label: 'Name', required: true }] }] }), u]),
     supportAttachment: await (async () => {
       const fileId = randomUUID();
       return one("INSERT INTO support_attachments(id,account_id,user_id,kind,name,mime,size,sha256,object_key) VALUES($1,$2,$3,'file','p15.txt','text/plain',3,$4,$5)",
@@ -873,6 +956,21 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     expect([403, 404]).toContain(response.status);
   }, 30000);
 
+  it('POST /api/inbox/open (v2.1-k): tenant B\'s phone gives tenant A the compose path, never B\'s chat; A\'s own phone opens A\'s chat', async () => {
+    const mod = (await routeModules['/src/app/api/inbox/open/route.ts']()) as { POST: (r: Request) => Promise<Response> };
+    const phoneOf = async (t: Ids) => String((await fixtureOwnerPool().query<{ phone: string }>(
+      'SELECT phone FROM contacts WHERE id=$1::uuid', [t.contactId])).rows[0].phone);
+    const open = async (phone: string) => {
+      const response = await callRoute(mod.POST, await signedRequest(a.users.owner, 'POST', '/api/inbox/open', { phone: `+${phone}` }));
+      expect(response.status).toBe(200);
+      return ((await response.json()) as { path: string }).path;
+    };
+    const theirs = await open(await phoneOf(b));
+    expect(theirs).toBe('/inbox?compose=1');
+    expect(theirs).not.toContain(b.conversationId);
+    expect(await open(await phoneOf(a))).toContain(a.conversationId);
+  }, 30000);
+
   it('list routes return no tenant B ids to tenant A', async () => {
     const lists: [string, string, string?][] = [['lists', 'GET'], ['segments', 'GET'], ['teams', 'GET'], ['account/webhooks', 'GET'],
       ['workspace-attributes', 'GET'], ['notifications/preferences', 'GET'], ['inbox/saved-filters', 'GET'], ['whatsapp/forms', 'GET'],
@@ -880,15 +978,20 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
       ['appointments', 'GET', `from=${new Date(Date.now() - 86400000).toISOString()}&to=${new Date(Date.now() + 30 * 86400000).toISOString()}`],
       ['payments/links', 'GET'], ['analytics/reports/schedules', 'GET'], ['flows', 'GET'], ['automations', 'GET'],
       ['inbox/pins', 'GET'], ['presence/away', 'GET'], ['support/conversations', 'GET'], ['support/drafts', 'GET'],
-      ['support/attachments', 'GET'], ['account/preferences/inbox-strip', 'GET']];
+      ['support/attachments', 'GET'], ['account/preferences/inbox-strip', 'GET'],
+      // v2.4-e2 and v2.4-h: the link page grid and click counts, and Instagram account insights (switches set below).
+      ['commerce/link-page/grid', 'GET'], ['commerce/link-page/stats', 'GET', 'days=30'], ['analytics/instagram-account', 'GET', 'preset=30d'],
+      // v2.4-g: the Mailchimp connection and its push log (EMAIL_TOOLS_ENABLED set below).
+      ['integrations/email-tools', 'GET'], ['integrations/email-tools/pushes', 'GET']];
     const bIds = [...Object.values(b.ids), ...Object.values(b.extra),
       ...Object.values(b.users).map((u) => u.userId)];
     const leaks: string[] = [];
     const checked: string[] = [];
     const wrong: string[] = [];
     const bodies: string[] = [];
-    const savedSupport = process.env.KHAGA_SUPPORT_ENABLED;
-    process.env.KHAGA_SUPPORT_ENABLED = 'true';
+    const listEnv: Record<string, string> = { KHAGA_SUPPORT_ENABLED: 'true', LINK_PAGE_V2_ENABLED: 'true', IG_INSIGHTS_ENABLED: 'true', EMAIL_TOOLS_ENABLED: 'true', ...INSTAGRAM_ON };
+    const savedEnv = Object.fromEntries(Object.keys(listEnv).map((key) => [key, process.env[key]]));
+    Object.assign(process.env, listEnv);
     try {
     for (const [route, method, query] of lists) {
       const loader = routeModules[`/src/app/api/${route}/route.ts`];
@@ -904,8 +1007,10 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
       for (const value of bIds) if (text.includes(value)) leaks.push(`${route} leaked ${value === b.accountId ? 'B account' : 'a B id'}`);
     }
     } finally {
-      if (savedSupport === undefined) delete process.env.KHAGA_SUPPORT_ENABLED;
-      else process.env.KHAGA_SUPPORT_ENABLED = savedSupport;
+      for (const [key, value] of Object.entries(savedEnv)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
     }
     expect(checked).toHaveLength(lists.length);
     expect(wrong).toEqual([]);
@@ -914,7 +1019,8 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     const all = bodies.join('\n');
     const ownIds = { list: a.extra.list, segment: a.extra.segment, team: a.extra.team, schedule: a.extra.schedule,
       savedFilter: a.extra.savedFilter, form: a.extra.form, flow: a.ids.flows, automation: a.ids.automations, appointment: a.appointmentId,
-      supportConversation: a.extra.supportConversation, supportDraft: a.extra.supportDraft, supportAttachment: a.extra.supportAttachment };
+      supportConversation: a.extra.supportConversation, supportDraft: a.extra.supportDraft, supportAttachment: a.extra.supportAttachment,
+      emailToolLabel: a.extra.emailToolLabel, emailToolPush: a.extra.emailToolPush };
     expect(Object.entries(ownIds).filter(([, value]) => !all.includes(value)).map(([key]) => key)).toEqual([]);
   }, 120000);
 
@@ -956,6 +1062,9 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
   const ROLE_CASES: (Case & { permission?: keyof typeof FEATURE_PERMISSIONS; target: (a: Ids) => Record<string, string> })[] = [
     { route: 'account/webhooks/[id]', method: 'DELETE', as: 'agent', params: id('webhookEndpointId'), target: id('webhookEndpointId') },
     { route: 'account/incoming-hooks/[id]', method: 'DELETE', as: 'agent', params: extra('incomingHook'), env: INCOMING_HOOKS_ON, target: extra('incomingHook') },
+    { route: 'integrations/crm/[provider]/log/[id]/retry', method: 'POST', as: 'agent', params: (b) => ({ provider: 'hubspot', id: b.extra.crmLog }), env: CRM_ON,
+      target: (a) => ({ provider: 'hubspot', id: a.extra.crmLog }) },
+    { route: 'ai/agents/[id]/assets', method: 'PUT', as: 'agent', params: extra('aiAgent'), env: RICH_REPLIES_ON, body: () => ({ assets: [] }), target: extra('aiAgent') },
     { route: 'account/api-keys/[id]', method: 'DELETE', as: 'agent', params: id('apiKeyId'), target: id('apiKeyId') },
     { route: 'teams/[id]', method: 'DELETE', as: 'agent', params: extra('team'), target: extra('team') },
     { route: 'inbox/spam', method: 'POST', as: 'viewer', params: () => ({}), env: SPAM_ON, body: (_a, b) => ({ conversation_id: b.conversationId, action: 'mark' }), target: () => ({}) },
@@ -993,4 +1102,43 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     expect(wrong).toEqual([]);
     expect(await snapshot(a.accountId, tables)).toEqual(before);
   }, 120000);
+
+  it("PayU settings and default provider (v1.5-h): A never reads, defaults to or removes B's PayU row, and every write is 404 while the switch is off", async () => {
+    type Handler = (r: Request, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>;
+    const settings = (await routeModules['/src/app/api/payments/payu/settings/route.ts']()) as Record<string, Handler>;
+    const dflt = (await routeModules['/src/app/api/payments/providers/default/route.ts']()) as Record<string, Handler>;
+    const pool = fixtureOwnerPool();
+    const bKey = `P15PB${randomUUID().slice(0, 8)}`;
+    const bMerchant = `88${String(Date.now()).slice(-7)}`;
+    await pool.query(`INSERT INTO payment_providers(account_id,provider,mode,key_id,key_secret_enc,merchant_id,client_id,client_secret_enc)
+      VALUES($1,'payu','test',$2,$3,$4,'test-client',$5) ON CONFLICT (account_id,provider) DO NOTHING`,
+    [b.accountId, bKey, encrypt('test-salt-b'), bMerchant, encrypt('test-client-secret')]);
+    const bRows = async () => (await pool.query("SELECT key_id, merchant_id, is_default FROM payment_providers WHERE account_id=$1::uuid AND provider='payu'", [b.accountId])).rows;
+    const before = await bRows();
+    const saved = process.env.PAYU_ENABLED;
+    const call = async (handler: Handler, method: string, path: string, body?: unknown) =>
+      callRoute(handler, await signedRequest(a.users.owner, method, path, body));
+    try {
+      delete process.env.PAYU_ENABLED;
+      const off = await call(settings.GET, 'GET', '/api/payments/payu/settings');
+      expect(off.status).toBe(200);
+      expect(await off.json()).toEqual({ enabled: false });
+      expect((await call(settings.DELETE, 'DELETE', '/api/payments/payu/settings', {})).status).toBe(404);
+      expect((await call(dflt.PUT, 'PUT', '/api/payments/providers/default', { provider: 'payu' })).status).toBe(404);
+      process.env.PAYU_ENABLED = 'true';
+      const on = await call(settings.GET, 'GET', '/api/payments/payu/settings');
+      expect(on.status).toBe(200);
+      const text = await on.text();
+      for (const value of [b.accountId, bKey, bMerchant]) expect(text).not.toContain(value);
+      // A has no PayU connection of its own: B's row does not count for A's default.
+      expect((await call(dflt.PUT, 'PUT', '/api/payments/providers/default', { provider: 'payu' })).status).toBe(404);
+      await call(settings.DELETE, 'DELETE', '/api/payments/payu/settings', {});
+      expect(await bRows()).toEqual(before);
+      expect(before).toHaveLength(1);
+    } finally {
+      if (saved === undefined) delete process.env.PAYU_ENABLED;
+      else process.env.PAYU_ENABLED = saved;
+      await pool.query("DELETE FROM payment_providers WHERE provider='payu' AND account_id=$1::uuid", [b.accountId]);
+    }
+  }, 60000);
 });

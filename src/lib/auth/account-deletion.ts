@@ -63,6 +63,8 @@ export async function deleteMyAccount(context: AuthContext, input: { password?: 
     await tx.$executeRaw`UPDATE auth_verifications SET consumed_at=COALESCE(consumed_at,NOW()) WHERE user_id=${context.userId}::uuid`;
     await tx.$executeRaw`DELETE FROM auth_mfa_factors WHERE user_id=${context.userId}::uuid`;
     await tx.$executeRaw`DELETE FROM auth_mfa_challenges WHERE user_id=${context.userId}::uuid`;
+    // An owner keeps the membership row, so the foreign key does not remove the number.
+    await tx.$executeRaw`DELETE FROM auth_member_phones WHERE user_id=${context.userId}::uuid`;
     await tx.$executeRaw`DELETE FROM auth_identities WHERE user_id=${context.userId}::uuid`;
     const anonymous = deletedEmail(context.userId);
     await tx.$executeRaw`UPDATE profiles SET full_name='',email=${anonymous},updated_at=NOW() WHERE user_id=${context.userId}::uuid`;

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ForbiddenError, UnauthorizedError } from '@/lib/auth/errors';
 
 const h = vi.hoisted(() => ({
@@ -7,6 +7,9 @@ const h = vi.hoisted(() => ({
   listWooStores: vi.fn(),
   createWooStore: vi.fn(),
   updateWooStoreConsentKey: vi.fn(),
+  updateWooStoreCod: vi.fn(),
+  noticeTemplate: vi.fn(),
+  loadTemplate: vi.fn(),
   deleteWooStore: vi.fn(),
   stopWooStore: vi.fn(async () => 0),
   rateLimitOk: true,
@@ -45,6 +48,7 @@ vi.mock('@/lib/integrations/woocommerce/stores', async () => {
     listWooStores: h.listWooStores,
     createWooStore: h.createWooStore,
     updateWooStoreConsentKey: h.updateWooStoreConsentKey,
+    updateWooStoreCod: h.updateWooStoreCod,
     deleteWooStore: h.deleteWooStore,
     stopWooStore: h.stopWooStore,
   };
@@ -53,6 +57,7 @@ vi.mock('@/lib/integrations/commerce-rules', async () => {
   const actual = await vi.importActual<typeof import('@/lib/integrations/commerce-rules')>('@/lib/integrations/commerce-rules');
   return { ...actual, listCommerceRules: h.listCommerceRules, saveCommerceRule: h.saveCommerceRule, deleteCommerceRule: h.deleteCommerceRule, stopRemindersOfRule: h.stopRemindersOfRule };
 });
+vi.mock('@/lib/commerce/order-followup', async (actual) => ({ ...(await actual<object>()), noticeTemplate: h.noticeTemplate, loadTemplate: h.loadTemplate }));
 vi.mock('@/lib/integrations/woocommerce/process', () => ({ processWooWebhook: h.processWooWebhook }));
 
 import { DELETE, GET, PATCH, POST } from './route';
@@ -149,6 +154,63 @@ describe('/api/integrations/woocommerce', () => {
     h.updateWooStoreConsentKey.mockResolvedValue(null);
     expect((await DELETE(new Request(`http://localhost/api/integrations/woocommerce?id=${STORE}`, { method: 'DELETE' }))).status).toBe(404);
     expect((await PATCH(json('http://localhost/api/integrations/woocommerce', 'PATCH', { id: STORE, consentMetaKey: null }))).status).toBe(404);
+  });
+});
+
+describe('/api/integrations/woocommerce: cash on delivery confirmation (v1.4-d)', () => {
+  const on = () => { vi.stubEnv('WOOCOMMERCE_COD_CONFIRM_ENABLED', 'true'); vi.stubEnv('EXTERNAL_ORDERS_ENABLED', 'true'); };
+  const patch = (body: object) => PATCH(json('http://localhost/api/integrations/woocommerce', 'PATCH', { id: STORE, ...body }));
+  const cod = { enabled: true, declinedStatus: 'on-hold' };
+  const template = { name: 'woo_cod', language: 'en', status: 'APPROVED', category: 'Utility', body_text: 'Hi {{1}}', waba_id: null, template_kind: null,
+    header_type: null, buttons: [{ type: 'QUICK_REPLY', text: 'Confirm' }, { type: 'QUICK_REPLY', text: 'Cancel order' }] };
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it('says it is not available while the switch is off, and takes no setting', async () => {
+    expect(await (await GET()).json()).toMatchObject({ cod_confirm_available: false, cod_template: null });
+    expect(h.noticeTemplate).not.toHaveBeenCalled();
+    expect((await patch({ cod })).status).toBe(404);
+    expect(h.updateWooStoreCod).not.toHaveBeenCalled();
+  });
+
+  it('shows what the template’s two buttons do, and when it cannot be used', async () => {
+    on();
+    h.noticeTemplate.mockResolvedValue(null);
+    expect(await (await GET()).json()).toMatchObject({ cod_confirm_available: true, cod_template: null });
+    h.noticeTemplate.mockResolvedValue({ name: 'woo_cod', language: 'en' });
+    h.loadTemplate.mockResolvedValue(template);
+    expect((await (await GET()).json()).cod_template).toEqual({ name: 'woo_cod', yes_label: 'Confirm', no_label: 'Cancel order', ready: true });
+    h.loadTemplate.mockResolvedValue({ ...template, status: 'PENDING' });
+    expect((await (await GET()).json()).cod_template.ready).toBe(false);
+    for (const row of [null, { ...template, buttons: null }]) {
+      h.loadTemplate.mockResolvedValue(row);
+      expect((await (await GET()).json()).cod_template).toEqual({ name: 'woo_cod', yes_label: null, no_label: null, ready: false });
+    }
+  });
+
+  it('saves the setting for an admin, within the limit, strictly checked', async () => {
+    on();
+    h.updateWooStoreCod.mockResolvedValue({ ...store, cod_confirm_enabled: true, cod_declined_status: 'on-hold' });
+    const saved = await patch({ cod });
+    expect((await saved.json()).store).toMatchObject({ id: STORE, cod_confirm_enabled: true, cod_declined_status: 'on-hold' });
+    expect(h.updateWooStoreCod).toHaveBeenCalledWith({ tx: true }, ACCOUNT, STORE, cod);
+    expect(h.updateWooStoreConsentKey).not.toHaveBeenCalled();
+    const bad = await patch({ cod: { enabled: true, declinedStatus: 'completed' } });
+    expect([bad.status, (await bad.json()).code]).toEqual([400, 'cod_invalid']);
+    h.updateWooStoreCod.mockResolvedValue(null);
+    expect((await patch({ cod })).status).toBe(404);
+    h.rateLimitOk = false;
+    expect((await patch({ cod })).status).toBe(429);
+    h.requireRole.mockRejectedValue(new ForbiddenError('Insufficient workspace role'));
+    expect((await patch({ cod })).status).toBe(403);
+    expect(h.updateWooStoreCod).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves it alone when only the consent key changes', async () => {
+    on();
+    h.updateWooStoreConsentKey.mockResolvedValue(store);
+    expect((await patch({ consentMetaKey: '_wa' })).status).toBe(200);
+    expect(h.updateWooStoreCod).not.toHaveBeenCalled();
+    expect(h.rateKeys).toEqual([]);
   });
 });
 

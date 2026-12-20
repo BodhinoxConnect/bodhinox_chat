@@ -47,7 +47,7 @@ export const EXCEPTION_KINDS = [
   "amount_mismatch", "currency_mismatch", "merchant_changed", "payment_unmatched", "refund_unknown", "refund_failed",
 ] as const;
 export type ExceptionKind = (typeof EXCEPTION_KINDS)[number];
-export type Resolution = "refunded" | "restocked" | "accepted" | "dismissed";
+export type Resolution = "refunded" | "restocked" | "accepted" | "dismissed" | "refunded_outside";
 
 /** lib/payments/exceptions PaymentExceptionView. */
 export interface PaymentExceptionItem {

@@ -104,6 +104,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "inbox.contact-sidebar.tasks": { crumbs: ["Conversation", "Contact sidebar", "Tasks"], files: ["src/components/tasks/lead-tasks.tsx", "src/components/inbox/contact-sidebar.tsx"] },
   "inbox.contact-sidebar.lead-stage": { crumbs: ["Conversation", "Contact sidebar", "Lead stage"], files: ["src/components/inbox/lead-stage-section.tsx", "src/components/inbox/sidebar-commerce.tsx", "src/components/inbox/contact-sidebar.tsx"] },
   "inbox.contact-sidebar.handling-history": { crumbs: ["Conversation", "Contact sidebar", "Handling history"], files: ["src/components/inbox/handling-history.tsx", "src/components/inbox/contact-sidebar.tsx"] },
+  "inbox.contact-sidebar.crm": { crumbs: ["Conversation", "Contact sidebar", "CRM"], files: ["src/components/inbox/crm-section.tsx", "src/components/inbox/contact-sidebar.tsx"] },
 
   // Contacts
   "contacts.page": { crumbs: ["People"], files: ["src/app/(dashboard)/contacts/page.tsx"] },
@@ -129,6 +130,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "contacts.profile.orders": { crumbs: ["Contact profile", "Orders"], files: ["src/components/contacts/contact-profile.tsx"] },
   "contacts.profile.payments": { crumbs: ["Contact profile", "Payments"], files: ["src/components/contacts/contact-payments.tsx", "src/components/contacts/contact-profile.tsx"] },
   "contacts.profile.deals": { crumbs: ["Contact profile", "Deals"], files: ["src/components/contacts/contact-profile.tsx"] },
+  "contacts.profile.crm": { crumbs: ["Contact profile", "CRM"], files: ["src/components/inbox/crm-section.tsx", "src/components/contacts/contact-profile.tsx"] },
   "contacts.lists": { crumbs: ["Lists"], files: ["src/components/contacts/lists-tab.tsx", "src/app/(dashboard)/contacts/lists/page.tsx"] },
   "contacts.lists.new-list": { crumbs: ["Lists", "New list"], files: ["src/components/contacts/new-list-dialog.tsx", "src/components/contacts/lists-tab.tsx"] },
   "contacts.segments": { crumbs: ["Segments"], files: ["src/components/contacts/segments-tab.tsx", "src/app/(dashboard)/contacts/segments/page.tsx"] },
@@ -157,6 +159,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   // Automation (flows, rules, sequences, run logs)
   "automation.list": { crumbs: ["Automations"], files: ["src/components/flows/flow-list.tsx", "src/app/(dashboard)/automation/page.tsx", "src/app/(dashboard)/automation/sequences/page.tsx", "src/app/(dashboard)/automation/rules/page.tsx", "src/components/automation/automation-items.ts"] },
   "automation.list.toolbar": { crumbs: ["Automations", "Filters and search"], files: ["src/components/flows/flow-list.tsx", "src/app/(dashboard)/automation/page.tsx"] },
+  "automation.health": { crumbs: ["Automations", "Health"], files: ["src/components/automation/health/health-panel.tsx", "src/components/automation/health/finding-text.ts", "src/app/(dashboard)/automation/health/page.tsx", "src/lib/automations/doctor/signals.ts", "src/lib/automations/doctor/rules.ts"] },
   "automation.list.folders": { crumbs: ["Automations", "Folders"], files: ["src/components/flows/flow-list.tsx"] },
   "automation.list.items": { crumbs: ["Automations", "Automation list"], files: ["src/components/flows/flow-list.tsx", "src/components/automation/trigger-sentence.tsx", "src/components/automation/automation-items.ts"] },
   "automation.rules-moving": { crumbs: ["Rules", "Rules are moving into Flows"], files: ["src/components/automation/rules-moving-banner.tsx", "src/components/flows/flow-list.tsx", "src/hooks/use-rules-into-flows.ts"] },
@@ -264,6 +267,8 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "forms.builder.fields": { crumbs: ["Form builder", "Fields"], files: ["src/components/forms/form-builder.tsx", "src/components/forms/field-editor.tsx"] },
   "forms.builder.palette": { crumbs: ["Form builder", "Add field"], files: ["src/components/forms/form-builder.tsx"] },
   "forms.builder.settings": { crumbs: ["Form builder", "Form settings"], files: ["src/components/forms/form-builder.tsx"] },
+  "webforms.list": { crumbs: ["Forms", "Web forms"], files: ["src/app/(dashboard)/forms/web/page.tsx"] },
+  "webforms.builder": { crumbs: ["Web form builder"], files: ["src/components/web-forms/web-form-builder.tsx", "src/app/(dashboard)/forms/web/[id]/page.tsx"] },
   "forms.builder.preview": { crumbs: ["Form builder", "Preview"], files: ["src/components/forms/form-builder.tsx", "src/components/forms/form-preview.tsx"] },
   "forms.builder.responses": { crumbs: ["Form builder", "Responses"], files: ["src/components/forms/form-responses.tsx", "src/components/forms/form-builder.tsx"] },
 
@@ -330,7 +335,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "commerce.catalogue.product": { crumbs: ["Products", "Product"], files: ["src/components/commerce/catalogue-admin/product-editor.tsx", "src/components/commerce/catalogue-admin/product-form.tsx", "src/app/(dashboard)/commerce/catalogue/[id]/page.tsx"] },
   "commerce.products": { crumbs: ["WhatsApp products"], files: ["src/components/commerce/catalog/products-view.tsx", "src/app/(dashboard)/commerce/products/page.tsx"] },
   "commerce.reviews": { crumbs: ["Reviews"], files: ["src/components/commerce/reviews/reviews-panel.tsx", "src/app/(dashboard)/commerce/reviews/page.tsx"] },
-  "commerce.insights": { crumbs: ["Analytics", "Store"], files: ["src/components/commerce/insights/insights-panel.tsx", "src/app/(dashboard)/commerce/insights/page.tsx"] },
+  "commerce.insights": { crumbs: ["Analytics", "Store"], files: ["src/components/commerce/insights/insights-panel.tsx", "src/components/commerce/insights/automations-panel.tsx", "src/app/(dashboard)/commerce/insights/page.tsx"] },
   "commerce.store": { crumbs: ["Online store"], files: ["src/components/commerce/store-site/store-site-panel.tsx", "src/app/(dashboard)/commerce/store/page.tsx"] },
   "commerce.store.editor": { crumbs: ["Online store", "Store editor"], files: ["src/components/commerce/store-site/theme-editor.tsx", "src/app/(dashboard)/commerce/store/editor/page.tsx"] },
   "commerce.settings": { crumbs: ["Store settings"], files: ["src/components/commerce/settings/store-settings-panel.tsx", "src/app/(dashboard)/commerce/settings/page.tsx"] },
@@ -411,6 +416,8 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "platform.health": { crumbs: ["Health"], files: ["src/app/(platform)/platform/health/page.tsx"] },
   "platform.support": { crumbs: ["Support access"], files: ["src/app/(platform)/platform/support/page.tsx"] },
   "platform.whatsapp": { crumbs: ["WhatsApp accounts"], files: ["src/app/(platform)/platform/whatsapp/page.tsx"] },
+  "platform.shop-domains": { crumbs: ["Shop web addresses"], files: ["src/app/(platform)/platform/shop-domains/page.tsx"] },
+  "platform.status": { crumbs: ["Status page"], files: ["src/app/(platform)/platform/status/page.tsx"] },
   "platform.team": { crumbs: ["Team"], files: ["src/app/(platform)/platform/team/page.tsx"] },
   "platform.tickets": { crumbs: ["Tickets"], files: ["src/app/(platform)/platform/tickets/page.tsx", "src/app/(platform)/_components/support-tickets-summary.tsx"] },
 };

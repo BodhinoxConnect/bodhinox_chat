@@ -254,4 +254,13 @@ describe('payments and refunds', () => {
       .rejects.toMatchObject({ reason: 'invalid_request' });
     vi.unstubAllEnvs();
   });
+
+  it("accepts the public shop's own after-payment page (orderReturnUrl of an open shop), on the app's origin only", () => {
+    const origin = 'https://app.example.test', token = 'A'.repeat(43);
+    expect(isAllowedCallbackUrl(`${origin}/s/my-shop/checkout/${token}/done`, origin)).toBe(true);
+    for (const bad of [`https://shop.brand.com/s/my-shop/checkout/${token}/done`, `https://shop.brand.com/checkout/${token}/done`,
+      `${origin}/s/my-shop/checkout/${token}`, `${origin}/s/my-shop/checkout/short/done`, `${origin}/s/My_Shop/checkout/${token}/done`,
+      `${origin}/s/my-shop/checkout/${token}/done?x=1`, `${origin}/s/my-shop/checkout/${token}/done/more`, `${origin}/s/my-shop/p/${token}/done`])
+      expect(isAllowedCallbackUrl(bad, origin), bad).toBe(false);
+  });
 });

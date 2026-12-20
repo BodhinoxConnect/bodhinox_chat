@@ -1,5 +1,5 @@
 import React from 'react';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it, vi } from 'vitest';
@@ -17,9 +17,10 @@ const step = { template_name: 'cart_2', template_language: 'en', delay_minutes: 
 const list = (view: Partial<FollowupsView>, canEdit = true, locale = 'en') =>
   render(<FollowupsList view={{ enabled: true, rule_exists: true, steps: [], ...view }} canEdit={canEdit} onOpen={() => {}} />, locale);
 
-it('template labels replace every "|", not only the first', () => {
-  for (const file of ['settings/commerce-followups-editor', 'settings/commerce-rules-editor', 'commerce/settings/browse-reminder-card', 'appointments/settings-panel'])
-    expect(readFileSync(`src/components/${file}.tsx`, 'utf8'), file).not.toMatch(/\.replace\(['"]\|['"]/);
+it('template labels replace every "|", not only the first', { timeout: 60_000 }, () => {
+  const files = readdirSync('src', { recursive: true, encoding: 'utf8' }).filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file));
+  expect(files.length).toBeGreaterThan(1000);
+  expect(files.filter((file) => /\.replace\(\s*(['"`])\|\1/.test(readFileSync(`src/${file}`, 'utf8')))).toEqual([]);
 });
 
 describe('reminders 2 and 3 editor', () => {

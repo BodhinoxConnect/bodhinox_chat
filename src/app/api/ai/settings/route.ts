@@ -2,14 +2,16 @@
 //   assistant switches: 200 { settings, deployment_enabled, configured,
 //   holding_message_default } (the standard holding message in the workspace
 //   language, shown when settings.holding_message is null), rewrite_available (AI_REWRITE_ENABLED is
-//   on, so the Polish switch is worth showing).
+//   on, so the Polish switch is worth showing) and, only while VOICE_TRANSCRIPTS_ENABLED is on,
+//   settings.transcripts_enabled and transcripts_available (a speech-to-text provider is set up too).
 //   A workspace that never saved has every feature off.
 // PUT /api/ai/settings (admins and owners, 'ai.settings') — any of
 //   { summaries_enabled, suggestions_enabled, assessment_enabled,
 //     insights_enabled: boolean, monthly_token_cap: positive integer | null,
 //     holding_message: string (1-300 characters, no placeholders) | null,
 //     rewrite_enabled: boolean, rewrite_brand_tone: string (1-300 characters) | null }
-//   (the two rewrite keys are ignored while AI_REWRITE_ENABLED is off).
+//   (the two rewrite keys are ignored while AI_REWRITE_ENABLED is off), transcripts_enabled: boolean
+//   (ignored while VOICE_TRANSCRIPTS_ENABLED is off).
 //   Audited as 'ai.settings_updated'. Turning a feature on calls no provider:
 //   it still needs the deployment switch and a configured key. 200 (same shape
 //   as GET); 400 invalid. Session and CSRF are enforced by the proxy.
@@ -21,20 +23,29 @@ import { tenantOf } from '@/lib/audience/http';
 import { withTenant } from '@/lib/db/tenant';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 import { aiDeploymentEnabled } from '@/lib/ai/gate';
-import { aiConfigured, parseSettingsPatch, readAiSettings, writeAiSettings } from '@/lib/ai/settings';
+import { aiConfigured, parseSettingsPatch, readAiSettings, writeAiSettings, type AiWorkspaceSettings } from '@/lib/ai/settings';
 import { aiRewriteEnabled } from '@/lib/ai/assist/rewrite-flag';
+import { voiceTranscriptsEnabled } from '@/lib/ai/transcribe/flag';
+import { transcribeConfigured } from '@/lib/ai/transcribe/runtime';
 import { holdingMessageDefaultFor } from '@/lib/ai/holding-message';
 import { getT } from '@/lib/i18n/translate';
 
 const t = getT('Api');
 const noStore = { 'Cache-Control': 'private, no-store' };
 
+/** While VOICE_TRANSCRIPTS_ENABLED is off the answer has no trace of transcripts (v1.5-a). */
+function settingsView({ transcripts_enabled, ...settings }: AiWorkspaceSettings) {
+  return voiceTranscriptsEnabled()
+    ? { settings: { ...settings, transcripts_enabled }, transcripts_available: transcribeConfigured() }
+    : { settings };
+}
+
 export async function GET() {
   try {
     const ctx = await requireRole('admin');
     await requirePermission(tenantOf(ctx), 'ai.settings');
     const view = await withTenant(tenantOf(ctx), async (tx) => ({
-      settings: await readAiSettings(tx, ctx.accountId),
+      ...settingsView(await readAiSettings(tx, ctx.accountId)),
       deployment_enabled: aiDeploymentEnabled(),
       configured: await aiConfigured(tx, ctx.accountId),
       holding_message_default: await holdingMessageDefaultFor(tx, ctx.accountId),
@@ -55,7 +66,7 @@ export async function PUT(request: Request) {
     const patch = parseSettingsPatch(await request.json().catch(() => null));
     if (!patch) return NextResponse.json({ error: t('common.invalidRequestBody'), code: 'invalid' }, { status: 400 });
     const view = await withTenant(tenantOf(ctx), async (tx) => ({
-      settings: await writeAiSettings(tx, { accountId: ctx.accountId, userId: ctx.userId }, patch),
+      ...settingsView(await writeAiSettings(tx, { accountId: ctx.accountId, userId: ctx.userId }, patch)),
       deployment_enabled: aiDeploymentEnabled(),
       configured: await aiConfigured(tx, ctx.accountId),
       holding_message_default: await holdingMessageDefaultFor(tx, ctx.accountId),

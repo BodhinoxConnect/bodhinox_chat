@@ -20,7 +20,7 @@ export interface InstagramAccountOption {
 interface StatusAccount { id: string; username: string | null; name: string | null; igUserId: string; status: string }
 
 const SHARE_MS = 30_000;
-let cached: Promise<InstagramAccountOption[]> | null = null;
+let cached: Promise<unknown> | null = null;
 let cachedAt = 0;
 
 export function toAccountOptions(json: unknown): InstagramAccountOption[] {
@@ -34,15 +34,34 @@ export function toAccountOptions(json: unknown): InstagramAccountOption[] {
   }));
 }
 
-function load(): Promise<InstagramAccountOption[]> {
+/** The shared GET /api/instagram/status body (null on failure). */
+function loadStatus(): Promise<unknown> {
   if (!cached || Date.now() - cachedAt > SHARE_MS) {
     cachedAt = Date.now();
     cached = authFetch('/api/instagram/status', { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
-      .then(toAccountOptions)
-      .catch(() => []);
+      .catch(() => null);
   }
   return cached;
+}
+
+function load(): Promise<InstagramAccountOption[]> {
+  return loadStatus().then(toAccountOptions);
+}
+
+/** v2.4-h: true when the status says accountInsightsEnabled (IG_INSIGHTS_ENABLED); from the same shared request. */
+export function useAccountInsightsEnabled(): boolean {
+  const [enabled, setEnabled] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void loadStatus().then((json) => {
+      if (live) setEnabled((json as { accountInsightsEnabled?: unknown } | null)?.accountInsightsEnabled === true);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  return enabled;
 }
 
 /** Empty while loading, while Instagram is off and on failure. */

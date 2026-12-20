@@ -50,7 +50,10 @@
     "deviceApprovalRequired": "Dieser Arbeitsbereich genehmigt neue Geräte. Öffnen Sie den Link, den wir Ihnen per E-Mail gesendet haben, und melden Sie sich dann hier erneut an. Der Link gilt 10 Minuten.",
     "emailCodeSent": "Wir haben Ihnen einen sechsstelligen Code per E-Mail gesendet. Er gilt 10 Minuten. Sie können auch einen Wiederherstellungscode verwenden.",
     "emailCodeNotSent": "Wir konnten Ihnen keinen Code senden. Warten Sie eine Minute und senden Sie einen neuen, oder verwenden Sie einen Wiederherstellungscode.",
-    "sendNewCode": "Neuen Code senden"
+    "sendNewCode": "Neuen Code senden",
+    "ipNotAllowed": "Dieser Arbeitsbereich lässt sich nur von genehmigten IP-Adressen aus öffnen. Verbinden Sie sich über ein genehmigtes Netzwerk oder fragen Sie den Inhaber des Arbeitsbereichs.",
+    "whatsappCodeSent": "Wir haben einen 6-stelligen Code an Ihr WhatsApp gesendet. Er gilt 10 Minuten. Sie können auch einen Wiederherstellungscode verwenden.",
+    "codeNotDelivered": "Der Code wurde nicht zugestellt. Verwenden Sie einen Wiederherstellungscode oder versuchen Sie es in einer Minute erneut."
   },
   "Sidebar": {
     "availability": {
@@ -2731,17 +2734,47 @@
         "failed": "Das konnte nicht gespeichert werden. Versuchen Sie es erneut.",
         "methodApp": "Authenticator-App",
         "methodEmail": "Codes per E-Mail",
-        "methodNone": "Nicht eingerichtet"
+        "methodNone": "Nicht eingerichtet",
+        "badgeWhatsApp": "WhatsApp",
+        "appOnlyNoCodes": "Nur Authenticator-App (keine Codes per E-Mail oder WhatsApp)"
       },
       "emailCode": {
         "send": "Code per E-Mail senden",
         "sent": "Wir haben Ihnen einen Code per E-Mail gesendet. Er gilt 10 Minuten.",
-        "failed": "Der Code konnte nicht gesendet werden. Warten Sie eine Minute und versuchen Sie es erneut."
+        "failed": "Der Code konnte nicht gesendet werden. Warten Sie eine Minute und versuchen Sie es erneut.",
+        "whatsappSend": "Code per WhatsApp senden",
+        "whatsappSent": "Wir haben einen Code an Ihr WhatsApp gesendet. Er gilt 10 Minuten.",
+        "whatsappFailed": "Der Code wurde nicht zugestellt. Verwenden Sie einen Wiederherstellungscode oder versuchen Sie es in einer Minute erneut.",
+        "limited": "Es wurde kein Code gesendet: Das Limit für Codes ist erreicht. Nutze einen Wiederherstellungscode oder versuche es später erneut."
       },
       "twoStepDue": {
         "banner": "Ihr Arbeitsbereich verlangt die Anmeldung in zwei Schritten. Richten Sie sie bis zum {date} ein. Dann werden Sie abgemeldet.",
         "setUp": "Einrichten",
         "later": "Später"
+      },
+      "ipAllowlist": {
+        "title": "Erlaubte IP-Adressen",
+        "description": "Dieser Arbeitsbereich lässt sich nur von diesen Adressen aus öffnen. Änderungen gelten innerhalb einer Minute für alle, und Personen an anderen Orten werden abgemeldet. Adressen zu Hause und im Mobilfunk ändern sich oft. Verwenden Sie daher die feste Adresse Ihres Büros.",
+        "readOnly": "Nur der Inhaber kann dies ändern.",
+        "currentIp": "Ihre aktuelle Adresse",
+        "currentIpHint": "Prüfen Sie vor dem Hinzufügen, ob sie mit der öffentlichen Adresse Ihres Büros übereinstimmt.",
+        "currentIpUnknown": "Unbekannt",
+        "enabled": "Anmeldung nur von diesen Adressen erlauben",
+        "address": "IP-Adresse oder Bereich",
+        "label": "Name (optional)",
+        "add": "Hinzufügen",
+        "addCurrent": "Meine aktuelle Adresse hinzufügen",
+        "remove": "{address} entfernen",
+        "count": "{count} von {max}",
+        "apiKeys": "Auch für API-Schlüssel anwenden",
+        "apiKeysHint": "Zapier, Make, n8n und Website-Plugins mit API-Schlüssel funktionieren nicht mehr, wenn ihre Server nicht auf der Liste stehen.",
+        "save": "Speichern",
+        "saved": "Gespeichert.",
+        "failed": "Speichern fehlgeschlagen. Versuchen Sie es erneut.",
+        "invalidRange": "Dies ist keine gültige IP-Adresse und kein gültiger Bereich.",
+        "listEmpty": "Fügen Sie vor dem Einschalten mindestens eine Adresse hinzu.",
+        "ipUnknown": "Ihre eigene Adresse ist nicht sichtbar, daher lässt sich die Liste von hier aus nicht einschalten.",
+        "currentIpExcluded": "Fügen Sie zuerst Ihre aktuelle Adresse hinzu, sonst sperren Sie sich selbst aus."
       }
     },
     "browserNotifications": {
@@ -3281,6 +3314,35 @@
     "customRange": "Eigener Zeitraum",
     "jumpNotFound": "Diese Nachricht liegt zu weit zurück, um sie hier anzuzeigen."
   },
+  "InboxTranscripts": {
+    "transcribe": "Transkribieren",
+    "pending": "Diese Sprachnachricht wird transkribiert…",
+    "label": "Transkript",
+    "empty": "In dieser Sprachnachricht wurde keine Sprache gefunden.",
+    "showMore": "Mehr anzeigen",
+    "showLess": "Weniger anzeigen",
+    "translate": "Übersetzen",
+    "translating": "Wird übersetzt…",
+    "translation": "Übersetzung",
+    "tryAgain": "Erneut versuchen",
+    "limit": "Diese Sprachnachricht wurde zu oft versucht.",
+    "notAvailable": "Transkripte von Sprachnachrichten sind gerade nicht verfügbar.",
+    "requestFailed": "Die Sprachnachricht konnte nicht zur Transkription gesendet werden. Versuche es erneut.",
+    "translateFailed": "Das Transkript konnte nicht übersetzt werden. Versuche es erneut.",
+    "reasons": {
+      "too_large": "Diese Sprachnachricht ist zu groß für die Transkription.",
+      "too_long": "Diese Sprachnachricht ist zu lang für die Transkription.",
+      "unsupported": "Dieses Audioformat kann nicht transkribiert werden.",
+      "media_missing": "Die Audiodatei wurde nicht gefunden.",
+      "media_expired": "Die Audiodatei ist nicht mehr verfügbar.",
+      "not_configured": "Die Transkription ist nicht eingerichtet.",
+      "switched_off": "Transkripte von Sprachnachrichten sind ausgeschaltet.",
+      "quota": "Das KI-Limit dieses Monats ist aufgebraucht.",
+      "timeout": "Die Transkription hat zu lange gedauert.",
+      "unavailable": "Der Transkriptionsdienst ist ausgelastet.",
+      "provider_error": "Die Sprachnachricht konnte nicht transkribiert werden."
+    }
+  },
   "SettingsRedesign": {
     "saveBar": {
       "label": "Nicht gespeicherte Änderungen",
@@ -3683,7 +3745,8 @@
     "settings": "Workspace-Einstellungen",
     "deviceApprovalRequired": "Dieser Arbeitsbereich genehmigt neue Geräte. Öffnen Sie den Link, den wir Ihnen per E-Mail gesendet haben, und versuchen Sie es erneut. Wenn keine E-Mail ankommt, melden Sie sich auf diesem Gerät ab und wieder an.",
     "mfaEnrollmentRequired": "Dieser Arbeitsbereich verlangt die Anmeldung in zwei Schritten. Richten Sie sie ein und wechseln Sie dann.",
-    "setUpTwoStep": "Einrichten"
+    "setUpTwoStep": "Einrichten",
+    "ipNotAllowed": "Dieser Arbeitsbereich lässt sich nur von genehmigten IP-Adressen aus öffnen. Verbinden Sie sich über ein genehmigtes Netzwerk oder fragen Sie den Inhaber des Arbeitsbereichs."
   },
   "WorkspaceLink": {
     "checking": "Ihr Workspace wird geöffnet…",
@@ -3953,6 +4016,23 @@
     "signOut": "Abmelden",
     "signOutAll": "Alle Geräte abmelden",
     "continue": "Weiter",
-    "backToSettings": "Zurück zu den Einstellungen"
+    "backToSettings": "Zurück zu den Einstellungen",
+    "whatsapp": {
+      "status": "Aktiviert (Codes per WhatsApp)",
+      "setUp": "Code per WhatsApp",
+      "ending": "Codes gehen an Ihre Nummer mit den Endziffern {digits}.",
+      "askOwner": "Bitten Sie den Inhaber des Arbeitsbereichs, Ihre Telefonnummer unter Einstellungen > Team hinzuzufügen.",
+      "confirmNew": "Neue Nummer bestätigen",
+      "code": "Sechsstelliger Code aus WhatsApp",
+      "codeOrRecovery": "WhatsApp-Code oder Wiederherstellungscode",
+      "send": "Code per WhatsApp senden",
+      "sent": "Wir haben einen 6-stelligen Code an Ihr WhatsApp gesendet. Er gilt 10 Minuten.",
+      "notSent": "Der Code wurde nicht zugestellt. Versuchen Sie es in einer Minute erneut oder verwenden Sie eine andere Methode.",
+      "errors": {
+        "login_phone_missing": "Bitten Sie zuerst den Inhaber des Arbeitsbereichs, Ihre Telefonnummer hinzuzufügen.",
+        "login_phone_changed": "Ihre Telefonnummer wurde inzwischen geändert. Beginnen Sie von vorn.",
+        "whatsapp_unavailable": "Codes per WhatsApp sind gerade nicht verfügbar. Verwenden Sie eine andere Methode."
+      }
+    }
   }
 }

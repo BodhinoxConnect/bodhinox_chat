@@ -85,6 +85,12 @@ describe('Facebook Page login', () => {
     expect(() => buildFacebookLoginUrl(CONFIG, { state: 'short' })).toThrow(InstagramGraphInputError);
   });
 
+  it('adds instagram_manage_insights and pages_read_engagement only with insights: true (v2.4-h)', () => {
+    expect(buildFacebookLoginUrl(CONFIG, { state, insights: false })).toBe(buildFacebookLoginUrl(CONFIG, { state }));
+    expect(new URL(buildFacebookLoginUrl(CONFIG, { state, insights: true })).searchParams.get('scope'))
+      .toBe([...PAGE_LOGIN_SCOPES, 'instagram_manage_insights', 'pages_read_engagement'].join(','));
+  });
+
   it('exchanges the code, then the short-lived token, with the query parameters Meta defines', async () => {
     fetchMock.mockResolvedValueOnce(json({ access_token: USER_TOKEN, expires_in: 5000 }));
     expect(await exchangeFacebookCode(CONFIG, 'code-1')).toEqual({ accessToken: USER_TOKEN, expiresInSeconds: 5000 });

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { authFetch } from '@/lib/auth/client';
+import { codeNoteKey } from '@/lib/auth/code-note';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
@@ -45,8 +46,9 @@ export function GoogleSignIn({ terms }: {
   const tLogin = useTranslations('LoginPage');
   const searchParams = useSearchParams();
   const pendingMfa = searchParams.get('google') === 'mfa';
-  // v1.4-q: the second step is a code by email, which the callback sent (&sent=0: it could not).
-  const byEmail = pendingMfa && searchParams.get('method') === 'email';
+  // v1.4-q, v1.4-r: the second step is a code by email or on WhatsApp, which the callback sent (&sent=0: it could not).
+  const method = searchParams.get('method');
+  const sentCode = pendingMfa && (method === 'email' || method === 'whatsapp');
   const [codeSent, setCodeSent] = useState(searchParams.get('sent') !== '0');
   const errorCode = searchParams.get('error');
   const [configured, setConfigured] = useState(false);
@@ -107,6 +109,8 @@ export function GoogleSignIn({ terms }: {
                   ? t('mfaExpired')
                   : result.error?.code === 'device_approval_required'
                     ? tLogin('deviceApprovalRequired')
+                    : result.error?.code === 'ip_not_allowed'
+                    ? tLogin('ipNotAllowed')
                     : (result.error?.message ?? t('failed'))
               );
               return;
@@ -119,7 +123,7 @@ export function GoogleSignIn({ terms }: {
           }
         }}
       >
-        <p className="text-sm">{byEmail ? tLogin(codeSent ? 'emailCodeSent' : 'emailCodeNotSent') : t('mfaPrompt')}</p>
+        <p className="text-sm">{sentCode ? tLogin(codeNoteKey(method, codeSent)) : t('mfaPrompt')}</p>
         <Label htmlFor="google-mfa-code">{t('mfaLabel')}</Label>
         <Input
           id="google-mfa-code"
@@ -137,7 +141,7 @@ export function GoogleSignIn({ terms }: {
         <Button type="submit" disabled={busy || !code} className="h-11">
           {busy ? t('verifying') : t('mfaSubmit')}
         </Button>
-        {byEmail && (
+        {sentCode && (
           <Button type="button" variant="ghost" disabled={busy} onClick={() => void resend()}>
             {tLogin('sendNewCode')}
           </Button>

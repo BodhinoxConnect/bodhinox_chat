@@ -15,6 +15,7 @@ import { getT } from '@/lib/i18n/translate';
 import { queueCatalogPush } from './catalog-push';
 import { isCurrencyCode, MAX_MINOR, minorFromDb } from './money';
 import type { PricingSettings, PricingShippingRate } from './pricing';
+import { enabledLinkProviderNames } from '@/lib/payments/payu-enabled';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const isUuid = (value: unknown): value is string => typeof value === 'string' && UUID.test(value);
@@ -47,7 +48,9 @@ export type StoreErrorCode =
   // Shop marketing (store plan Phase 8, batch 6)
   | 'email_not_connected' | 'campaign_locked' | 'no_recipients' | 'too_many_recipients' | 'sender_details_required' | 'affiliate_limit'
   // Shop insights (store plan Phase 8, batch 7)
-  | 'redirect_invalid_from' | 'redirect_invalid_to' | 'redirect_same' | 'redirect_loop' | 'redirect_duplicate' | 'redirect_limit';
+  | 'redirect_invalid_from' | 'redirect_invalid_to' | 'redirect_same' | 'redirect_loop' | 'redirect_duplicate' | 'redirect_limit'
+  // The shop's own web address (v1.4-f)
+  | 'invalid_domain' | 'domain_needs_subdomain' | 'domain_taken' | 'domain_exists';
 
 const STATUS: Partial<Record<StoreErrorCode, number>> = {
   not_found: 404, no_order: 404, contact_not_found: 404, conflict: 409, currency_locked: 409, coupon_code_taken: 409,
@@ -62,6 +65,7 @@ const STATUS: Partial<Record<StoreErrorCode, number>> = {
   wishlist_full: 409, repeat_unavailable: 409,
   email_not_connected: 409, campaign_locked: 409, no_recipients: 409, too_many_recipients: 409, sender_details_required: 409, affiliate_limit: 409,
   redirect_duplicate: 409, redirect_loop: 409, redirect_limit: 409,
+  domain_taken: 409, domain_exists: 409,
 };
 
 export class StoreError extends Error {
@@ -159,8 +163,9 @@ export async function loadPricingSettings(tx: TenantTransaction, accountId: stri
  */
 /** Whether a checkout payment link can be made: the workspace has a Razorpay connection. */
 export async function onlinePaymentReady(tx: TenantTransaction, accountId: string): Promise<boolean> {
+  // Razorpay, or PayU while PAYU_ENABLED is on (v1.5-h).
   const [row] = await tx.$queryRaw<{ ok: boolean }[]>`SELECT EXISTS(SELECT 1 FROM payment_providers
-    WHERE account_id=${accountId}::uuid AND provider='razorpay') AS ok`;
+    WHERE account_id=${accountId}::uuid AND provider = ANY(${enabledLinkProviderNames()}::text[])) AS ok`;
   return Boolean(row?.ok);
 }
 

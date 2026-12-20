@@ -129,6 +129,8 @@ describe('processWooWebhook', () => {
     h.predates = false;
     await run();
     expect(h.recordCommerceEvent.mock.calls.map((c) => c[1].marketingConsent)).toEqual([false, false]);
+    // Unknown, so it must not end a yes recorded earlier.
+    expect(h.recordCommerceEvent.mock.calls.map((c) => c[1].marketingDeclined)).toEqual([false, false]);
     h.recordCommerceEvent.mockClear();
     h.predates = true;
     await run();

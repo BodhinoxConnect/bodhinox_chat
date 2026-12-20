@@ -1,5 +1,6 @@
-import { Fragment, type CSSProperties, type ReactNode } from 'react';
-import Link from 'next/link';
+import { Fragment, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
+import Link from '@/components/shop-public/shop-nav';
+import { LinkPageAnchor } from './link-page-anchor';
 import { ChevronRight } from 'lucide-react';
 import type { PublicProduct } from '@/lib/commerce/public-shop';
 import { CARD_IMAGE_SIZES, imageSrcSet } from '@/lib/commerce/shop-images';
@@ -77,6 +78,11 @@ function Colors({ product, className, like }: { product: PublicProduct; classNam
 /** The one place a card builds its product link. */
 const productHref = (handle: string, product: PublicProduct) => productPath(handle, product);
 
+/** The card's link: next/link, or (v2.4-e2, the link page's click redirect) a plain anchor that nothing prefetches. */
+function CardLink({ tracked, ...rest }: ComponentProps<typeof Link> & { tracked: boolean }) {
+  return tracked ? <LinkPageAnchor href={String(rest.href)} className={rest.className}>{rest.children}</LinkPageAnchor> : <Link {...rest} />;
+}
+
 /**
  * One product in a grid, drawn the template's way (layout.card): `plain`
  * (image, name and price below), `bordered` (a bordered card with a quick add
@@ -91,11 +97,13 @@ const productHref = (handle: string, product: PublicProduct) => productPath(hand
  * The shop's own design (layout.look, shop-design.ts) changes what is in
  * the card, its colors, edge, letters and badge, and wins over all of this.
  */
-export function ProductCard({ handle, product, currency, layout, locale, labels, choose: asked, phone }: {
+export function ProductCard({ handle, product, currency, layout, locale, labels, choose: asked, phone, trackedHref }: {
   handle: string; product: PublicProduct; currency: string | null; layout: DrawnLayout; locale: string; labels: CardLabels;
   choose?: string;
   /** The card fills the row on phones (ProductGrid), so its picture is asked for twice as wide there. */
   phone?: 1;
+  /** v2.4-e2: the link page's redirect for this product, opened through a plain anchor. */
+  trackedHref?: string;
 }) {
   const cheapest = [...product.variants].sort((a, b) => a.priceMinor - b.priceMinor)[0];
   const varied = new Set(product.variants.map((v) => v.priceMinor)).size > 1;
@@ -111,7 +119,8 @@ export function ProductCard({ handle, product, currency, layout, locale, labels,
   const choose = own.button === 'hide' ? undefined : own.button === 'show' ? asked || labels.choose : asked;
   const withButton = own.button === 'hide' ? false : own.button === 'show' || !!choose;
   const pick = choose && !soldOut && product.variants.length > 1 ? choose : null;
-  const href = productHref(handle, product);
+  const href = trackedHref ?? productHref(handle, product);
+  const tracked = trackedHref !== undefined;
   const card = layout.card;
   // The link looks like QuickAdd, which is client code and so cannot lend its classes.
   const press = (round: boolean, note?: 'left' | 'right' | 'before') => (quick
@@ -120,11 +129,11 @@ export function ProductCard({ handle, product, currency, layout, locale, labels,
       <QuickView handle={handle} product={{ name: product.name, images: product.images, variants: product.variants, digital: product.digital }} currency={currency}
         href={href} portrait={layout.image === 'portrait'} label={pick} round={round} />
     ) : (
-      <Link href={href} aria-label={`${pick}: ${product.name}`} className={round
+      <CardLink tracked={tracked} href={href} aria-label={`${pick}: ${product.name}`} className={round
         ? 'grid size-11 shrink-0 place-items-center rounded-full bg-[var(--shop-primary)] text-[var(--shop-on-primary)]'
         : 'flex h-11 w-full items-center justify-center rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-3 text-center text-sm font-semibold leading-tight text-[var(--shop-on-primary)]'}>
         {round ? <ChevronRight className="size-4" aria-hidden /> : pick}
-      </Link>
+      </CardLink>
     )));
   // The button's own colors take the place of the main color and of the shop's main button, for it alone.
   const { buttonFill, buttonText = buttonFill && readableOn(buttonFill) } = own;
@@ -222,14 +231,14 @@ export function ProductCard({ handle, product, currency, layout, locale, labels,
 
   if (card === 'row') return (
     <div data-product-card style={boxStyle} className="flex items-center gap-3 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-2 ring-1 ring-black/5">
-      <Link href={href} className="flex min-w-0 flex-1 items-center gap-3">
+      <CardLink tracked={tracked} href={href} className="flex min-w-0 flex-1 items-center gap-3">
         <div style={photoStyle} className={`relative size-20 shrink-0 overflow-hidden rounded-[var(--shop-radius)] ${quiet}`}>{picture('size-full object-cover')}</div>
         <div style={wordsStyle} className={`flex min-w-0 ${aligned ? `flex-1 ${aligned} ` : ''}flex-col gap-0.5`}>
           {words({ name: name('line-clamp-2 text-sm font-medium'), price: price('text-[var(--shop-primary)]') })}
           {soldOut ? <span style={styled({ textTransform: letterCase })} className="text-xs opacity-70">{labels.soldOut}</span>
             : onSale && percent > 0 && labels.sale && <span style={styled({ textTransform: letterCase })} className="text-xs font-semibold text-[var(--shop-primary)]">{labels.sale(percent)}</span>}
         </div>
-      </Link>
+      </CardLink>
       {own.button !== 'hide' && button(true, 'before')}
     </div>
   );
@@ -248,12 +257,12 @@ export function ProductCard({ handle, product, currency, layout, locale, labels,
     // The button lies beside the link, never inside it. It is at the top: the name and the price are at the bottom.
     if (withButton && (quick || pick)) return (
       <div data-product-card style={boxStyle} className={`group relative flex ${aspect} rounded-[var(--shop-radius)]`}>
-        <Link href={href} style={own.corners === undefined ? undefined : { borderRadius: 'inherit' }} className="relative isolate flex w-full min-w-0 flex-col justify-end overflow-hidden rounded-[var(--shop-radius)] bg-black/5">{inside}</Link>
+        <CardLink tracked={tracked} href={href} style={own.corners === undefined ? undefined : { borderRadius: 'inherit' }} className="relative isolate flex w-full min-w-0 flex-col justify-end overflow-hidden rounded-[var(--shop-radius)] bg-black/5">{inside}</CardLink>
         <div className={`absolute ${corner.endsWith('right') ? 'left-2' : 'right-2'} top-2`}>{button(true, corner.endsWith('right') ? 'left' : 'right')}</div>
       </div>
     );
     return (
-      <Link href={href} data-product-card style={boxStyle} className={`group relative isolate flex ${aspect} flex-col justify-end overflow-hidden rounded-[var(--shop-radius)] bg-black/5`}>{inside}</Link>
+      <CardLink tracked={tracked} href={href} data-product-card style={boxStyle} className={`group relative isolate flex ${aspect} flex-col justify-end overflow-hidden rounded-[var(--shop-radius)] bg-black/5`}>{inside}</CardLink>
     );
   }
 
@@ -261,7 +270,7 @@ export function ProductCard({ handle, product, currency, layout, locale, labels,
   return (
     <div data-product-card style={boxStyle} className={`group flex flex-col overflow-hidden ${bordered
       ? 'rounded-[var(--shop-radius)] bg-[var(--shop-surface)] ring-1 ring-black/10 transition hover:shadow-md' : boxed ? 'rounded-[var(--shop-radius)]' : ''}`}>
-      <Link href={href} className="flex flex-1 flex-col">
+      <CardLink tracked={tracked} href={href} className="flex flex-1 flex-col">
         {framed(
           <div style={photoStyle} className={`relative w-full overflow-hidden ${quiet} ${aspect} ${boxed && !own.photoPad ? '' : 'rounded-[var(--shop-radius)]'}`}>
             {picture('size-full object-cover transition group-hover:scale-[1.03]')}
@@ -274,7 +283,7 @@ export function ProductCard({ handle, product, currency, layout, locale, labels,
             price: parts.at(-1) === 'price' ? <div className="mt-auto">{price('text-[var(--shop-primary)]')}</div> : price('text-[var(--shop-primary)]'),
           })}
         </div>
-      </Link>
+      </CardLink>
       {(withButton || (bordered && own.button !== 'hide')) && (quick || pick) && <div style={styled({ padding: own.pad === undefined || !boxed ? undefined : `0 ${own.pad}px ${own.pad}px` })} className={`${boxed ? 'px-3 pb-3' : 'px-1 pb-1 pt-2'}${onPhones}`}>{button(false)}</div>}
     </div>
   );

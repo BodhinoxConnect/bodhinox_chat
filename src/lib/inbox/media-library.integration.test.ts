@@ -7,6 +7,7 @@ import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { mediaObjectUrl } from '@/lib/storage/client';
 import {
   addToLibrary,
+  assertDirectObjectChange,
   findMediaReferences,
   getStorageUsage,
   listLibraryMedia,
@@ -196,6 +197,53 @@ describe.skipIf(!ownerUrl || !appUrl)('media library on PostgreSQL', { timeout: 
     expect(await app(asAgent, (tx) => prepareLibraryDelete(tx, accountA, header, viewer(asAgent)))).toEqual({ outcome: 'hidden', references: ['campaign'], retained: false });
     expect(await row(header)).toMatchObject({ in_library: false, deleted_at: null });
     await owner.query('DELETE FROM jobs WHERE tenant_id=ANY($1::uuid[])', [[accountA, accountB]]);
+  });
+
+  it("keeps the media of either version of an A/B campaign while it can still send", async () => {
+    const header = await media('ab-header.png', 'image/png', agentA), card = await media('ab-card.png', 'image/png', agentA);
+    const urlOf = (name: string) => mediaObjectUrl('chat-media', key(name));
+    const broadcast = (await owner.query(`INSERT INTO broadcasts(account_id,user_id,name,template_name,status,scheduled_at)
+      VALUES($1,$2,'AB','tpl_a','scheduled',now() + interval '1 day') RETURNING id`, [accountA, adminA])).rows[0].id;
+    // Shaped like create-campaign: version B's media is only in its broadcast_variants row.
+    await owner.query(`INSERT INTO broadcast_variants(account_id,broadcast_id,position,template_name,template_variables,header_media_url)
+      VALUES($1,$2,0,'tpl_a','{}',NULL),($1,$2,1,'tpl_b',$3::jsonb,$4)`,
+      [accountA, broadcast, JSON.stringify({ extras: { cards: [{ headerMediaUrl: `https://app.example.invalid${urlOf('ab-card.png')}` }] } }), urlOf('ab-header.png')]);
+    const refs = (name: string) => app(asAgent, (tx) => findMediaReferences(tx, accountA, 'chat-media', key(name)));
+    for (const status of ['scheduled', 'sending', 'paused']) {
+      await owner.query('UPDATE broadcasts SET status=$2 WHERE id=$1', [broadcast, status]);
+      expect([await refs('ab-header.png'), await refs('ab-card.png')]).toEqual([['campaign'], ['campaign']]);
+    }
+    expect(await app(asB, (tx) => findMediaReferences(tx, accountB, 'chat-media', key('ab-header.png')))).toEqual([]);
+    expect(await app(asAgent, (tx) => prepareLibraryDelete(tx, accountA, header, viewer(asAgent)))).toEqual({ outcome: 'hidden', references: ['campaign'], retained: false });
+    expect(await row(header)).toMatchObject({ in_library: false, deleted_at: null });
+    await owner.query("UPDATE broadcasts SET status='sent' WHERE id=$1", [broadcast]);
+    expect(await app(asAgent, (tx) => prepareLibraryDelete(tx, accountA, card, viewer(asAgent)))).toMatchObject({ outcome: 'remove' });
+    await owner.query('DELETE FROM broadcasts WHERE id=$1', [broadcast]);
+  });
+
+  it('keeps a file an AI agent may send until it leaves the agent, also against a direct delete', async () => {
+    const file = await media('brochure.pdf', 'application/pdf', adminA);
+    const agentOf = async (account: string) => (await owner.query(
+      "INSERT INTO ai_agents(account_id,name,role) VALUES($1,'Shop','general') RETURNING id", [account])).rows[0].id;
+    const refs = () => app(asAgent, (tx) => findMediaReferences(tx, accountA, 'chat-media', key('brochure.pdf')));
+    const agent = await agentOf(accountA);
+    // Another workspace's agent with a file of the same name does not count, and it cannot point at this one.
+    const foreign = await agentOf(accountB);
+    await expect(owner.query('INSERT INTO ai_agent_files(account_id,agent_id,media_id) VALUES($1,$2,$3)', [accountB, foreign, file])).rejects.toThrow(/media_fkey/);
+    expect(await refs()).toEqual([]);
+    await owner.query('INSERT INTO ai_agent_files(account_id,agent_id,media_id) VALUES($1,$2,$3)', [accountA, agent, file]);
+    expect(await refs()).toEqual(['ai_agent']);
+    expect(await app(asB, (tx) => findMediaReferences(tx, accountB, 'chat-media', key('brochure.pdf')))).toEqual([]);
+    expect(await app(asAdmin, (tx) => prepareLibraryDelete(tx, accountA, file, viewer(asAdmin)))).toEqual({ outcome: 'hidden', references: ['ai_agent'], retained: false });
+    expect(await row(file)).toMatchObject({ in_library: false, deleted_at: null });
+    const loose = `account-${accountA}/${seed}-loose.pdf`;
+    const looseId = (await owner.query(`INSERT INTO media_objects(account_id,uploaded_by,bucket,object_key,content_type,byte_size) VALUES($1,$2,'chat-media',$3,'application/pdf',1) RETURNING id`, [accountA, adminA, loose])).rows[0].id;
+    await owner.query('INSERT INTO ai_agent_files(account_id,agent_id,media_id) VALUES($1,$2,$3)', [accountA, agent, looseId]);
+    await expect(app(asAdmin, (tx) => assertDirectObjectChange(tx, accountA, 'chat-media', loose, viewer(asAdmin)))).rejects.toMatchObject({ code: 'in_use', status: 409 });
+    await owner.query('DELETE FROM ai_agent_files WHERE agent_id=$1', [agent]);
+    await app(asAdmin, (tx) => assertDirectObjectChange(tx, accountA, 'chat-media', loose, viewer(asAdmin)));
+    await owner.query('UPDATE media_objects SET in_library=true WHERE id=$1', [file]);
+    expect(await app(asAdmin, (tx) => prepareLibraryDelete(tx, accountA, file, viewer(asAdmin)))).toMatchObject({ outcome: 'remove' });
   });
 
   it('keeps a picture a website chat widget uses until the widget is deleted', async () => {
