@@ -58,6 +58,7 @@ import {
 import { useTranslations } from "next-intl";
 import { getT } from "@/lib/i18n/translate";
 import { unlinkNodeReferences } from "@/lib/flows/edges";
+import { withoutEndSteps } from "@/lib/flows/end-steps";
 import { RULES_INTO_FLOWS_TRIGGERS, startsFromComment, type CanvasNote, type FlowChannelScope, type FlowNodeRow, type FlowNodeType, type FlowRow, type FlowTriggerType } from "@/lib/flows/types";
 import { focusedFieldKey, historyShortcut, isTextEditingTarget, useHistory } from "./use-history";
 import { useAutosave, type AutosaveStatus, type SaveOutcome } from "./use-autosave";
@@ -607,13 +608,15 @@ export function FlowEditorProvider({
     test_numbers: initialFlow.test_numbers ?? [],
     test_usernames: initialFlow.test_usernames ?? [],
     canvas_notes: initialFlow.canvas_notes ?? [],
-    nodes: initialNodes.map((n) => ({
+    // End steps are optional: an old flow opens without the ones it does not need (end-steps.ts).
+    // Not an edit, so the flow is not dirty until the author changes something and it is saved.
+    nodes: withoutEndSteps(initialNodes.map((n) => ({
       node_key: n.node_key,
       node_type: n.node_type as NodeType,
       config: n.config as Record<string, unknown>,
       position_x: n.position_x,
       position_y: n.position_y,
-    })),
+    })), initialFlow.entry_node_id),
   }));
   const state = history.present;
   const { record, replace } = history;

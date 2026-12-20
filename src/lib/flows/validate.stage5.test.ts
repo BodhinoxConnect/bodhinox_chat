@@ -177,7 +177,8 @@ describe('new steps', () => {
     expect(errors(split([{ id: 'A', weight: 50, next_node_key: 'end' }, { id: 'B', weight: 50, next_node_key: 'b' }]))).toEqual([]);
     expect(fields(split([{ id: 'A', weight: 60, next_node_key: 'end' }, { id: 'B', weight: 30, next_node_key: 'b' }]))).toEqual(['paths']);
     expect(fields(split([{ id: 'A', weight: 100, next_node_key: 'end' }]))).toEqual(['paths']);
-    expect(fields(split([{ id: 'A', weight: 50, next_node_key: 'end' }, { id: 'B', weight: 50, next_node_key: '' }]))).toEqual(['paths.1.next_node_key']);
+    expect(fields(split([{ id: 'A', weight: 50, next_node_key: 'end' }, { id: 'B', weight: 50, next_node_key: '' }]))).toEqual([]);
+    expect(fields(split([{ id: 'A', weight: 50, next_node_key: 'end' }, { id: 'B', weight: 50, next_node_key: 'gone' }]))).toEqual(['paths.1.next_node_key']);
   });
 
   it('Smart delay: a valid wait and next step; on Instagram and WhatsApp a long wait is a warning, not a block', () => {
@@ -198,7 +199,7 @@ describe('new steps', () => {
     expect(fields(delay({ mode: 'until_date', date: 'soon' }, wa))).toEqual(['date']);
     expect(fields(delay({ mode: 'duration', amount: 1, unit: 'hours', send_window: { from: '25:00', to: '10:00', weekdays: [] } }, wa))).toEqual(['send_window']);
     expect(fields(delay({ mode: 'duration', amount: 1, unit: 'hours', timezone: 'Mars/Base' }, wa))).toEqual(['timezone']);
-    expect(fields(validateFlowForActivation(wa, via(n('d', 'smart_delay', { mode: 'duration', amount: 1, unit: 'hours' }))))).toEqual(['next_node_key']);
+    expect(fields(validateFlowForActivation(wa, via(n('d', 'smart_delay', { mode: 'duration', amount: 1, unit: 'hours' }))))).toEqual([]);
   });
 
   it('Google Sheets: an operation, a sheet, columns and a next step', () => {
@@ -253,7 +254,9 @@ describe('conditions, save to, goals and buy buttons', () => {
       n('ai', 'ai_reply', { next_node_key: 'end', handoff_next: 'end', ...config }), end]));
     expect(ai({ goals: [{ type: 'share_link', url: 'https://shop.example/x' }, { type: 'capture_lead', fields: ['email', `custom:${UUID}`], on_refusal: 'continue' }],
       finish_next: 'end' })).not.toEqual(expect.arrayContaining(['goals', 'finish_next']));
-    expect(ai({ goals: [{ type: 'grow_followers' }] })).toContain('finish_next');
+    // No finish step: the run ends when the goals are done.
+    expect(ai({ goals: [{ type: 'grow_followers' }] })).not.toContain('finish_next');
+    expect(ai({ goals: [{ type: 'grow_followers' }], finish_next: 'gone' })).toContain('finish_next');
     expect(ai({ goals: Array.from({ length: 4 }, () => ({ type: 'grow_followers' })), finish_next: 'end' })).toContain('goals');
     expect(ai({ goals: [{ type: 'capture_lead', fields: ['password'], on_refusal: 'maybe' }], finish_next: 'end' }))
       .toEqual(expect.arrayContaining(['goals.0.fields', 'goals.0.on_refusal']));
@@ -263,7 +266,8 @@ describe('conditions, save to, goals and buy buttons', () => {
     const ai = (config: Record<string, unknown>) => fields(validateFlowForActivation(wa, [n('start', 'start', { next_node_key: 'ai' }),
       n('ai', 'ai_reply', { next_node_key: 'end', handoff_next: 'end', ...config }), end]));
     const tasks = [{ text: 'Ask for their email', save_to: { target: 'contact_field', key: 'email' } }];
-    expect(ai({ tasks })).toContain('finish_next');
+    expect(ai({ tasks })).not.toContain('finish_next');
+    expect(ai({ tasks, finish_next: 'gone' })).toContain('finish_next');
     expect(ai({ tasks, finish_next: 'end' })).not.toContain('finish_next');
     // Tasks that save nothing keep the plain AI step (no finish port).
     expect(ai({ tasks: [{ text: 'Be kind' }] })).not.toContain('finish_next');

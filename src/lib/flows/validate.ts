@@ -45,7 +45,8 @@ import { FLOW_CHANNEL_SCOPES, FLOW_TRIGGER_LIMITS, FLOW_TRIGGER_TYPES, STAGE5_CO
 import { buyButtonIssues, emailConsentIssues, stage5NodeIssues, stage5SubjectProblem } from "./stage5-validation";
 import { wordingIssues } from "./wording-rules";
 import { nodeCapabilityBlock, type WorkspaceCapabilities } from "./node-registry";
-import { cardRouteTargets, igFlowIssues, igNodeIssues, igTriggerIssues, privateReplyWaits } from "./instagram-validation";
+import { END_WHEN_EMPTY_PORTS } from "./end-steps";
+import { cardHasPostbacks, cardRouteTargets, igFlowIssues, igNodeIssues, igTriggerIssues, privateReplyWaits } from "./instagram-validation";
 import { SEND_FAILURE_VAR, sendFailureNext } from "./send-failure-port";
 import { offersDateTaps, readDateAnswer, usesDateAnswer } from "./date-answer";
 
@@ -334,7 +335,33 @@ export function validateFlowForActivation(
     }
   }
 
-  return issues;
+  return withoutEmptyNextIssues(issues, nodes);
+}
+
+/**
+ * Whether `field` of this node is a port left empty, so the run ends there: the End step is optional
+ * (end-steps.ts). Skip, timeout and answer-expiry ports still need a target (unset, they mean "not
+ * offered"), and the Start step still needs its first step. A port naming a missing step is an error.
+ */
+export function portEndsRun(node: NodeInput, field: string): boolean {
+  if (node.node_type === "start") return false;
+  const path = field.split(".");
+  if (!END_WHEN_EMPTY_PORTS.has(path[path.length - 1])) return false;
+  let value: unknown = node.config;
+  for (const part of path) {
+    if (!value || typeof value !== "object") return false;
+    value = (value as Record<string, unknown>)[part];
+  }
+  return value === undefined || value === null || value === "";
+}
+
+function withoutEmptyNextIssues(issues: ValidationIssue[], nodes: NodeInput[]): ValidationIssue[] {
+  const byKey = new Map(nodes.map((n) => [n.node_key, n]));
+  return issues.filter((issue) => {
+    if (issue.severity !== "error" || issue.scope !== "node" || !issue.node_key || !issue.field) return true;
+    const node = byKey.get(issue.node_key);
+    return !node || !portEndsRun(node, issue.field);
+  });
 }
 
 /**
@@ -1605,7 +1632,7 @@ function waitsForReply(node: NodeInput): boolean {
   if (node.node_type === "ai_reply") return aiReplyWaits(node.config);
   // A private reply waits for its opening button; a card for a tap on a "go to a step" button.
   if (node.node_type === "ig_private_reply") return privateReplyWaits(node.config);
-  if (node.node_type === "send_card" || node.node_type === "send_gallery") return cardRouteTargets(node).length > 0;
+  if (node.node_type === "send_card" || node.node_type === "send_gallery") return cardHasPostbacks(node);
   return WAITING_TYPES.includes(node.node_type);
 }
 /** Config keys that hold routing or patterns rather than customer-visible text. */

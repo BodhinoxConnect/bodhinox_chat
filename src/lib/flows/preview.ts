@@ -374,7 +374,8 @@ function walk(start: PreviewState, firstKey: string): PreviewState {
   let key = firstKey;
   for (let steps = 0; ; steps += 1) {
     if (steps >= PREVIEW_STEP_LIMIT) return stop("loop");
-    if (!key) return stop("dead_end");
+    // No next step: the run ends there (the End step is optional).
+    if (!key) return stop("end");
     const node = byKey.get(key);
     if (!node) return stop("missing_node", key);
     const cfg = node.config as Cfg;

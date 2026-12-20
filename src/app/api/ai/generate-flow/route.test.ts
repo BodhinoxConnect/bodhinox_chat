@@ -99,7 +99,8 @@ describe('POST /api/ai/generate-flow', () => {
     expect(mocks.requireRole).toHaveBeenCalledWith('agent')
     expect(db.writes[0]).toMatchObject({ table: 'flows', payload: { status: 'draft', account_id: 'acc-1', user_id: 'user-1', channel_scope: 'whatsapp' } })
     const nodes = db.writes[1].payload as Array<{ node_key: string; position_x: number }>
-    expect(nodes.map((n) => n.node_key)).toEqual(['start', 'hello', 'done'])
+    // The model's End step is dropped: the last message ends the run.
+    expect(nodes.map((n) => n.node_key)).toEqual(['start', 'hello'])
     expect(nodes.every((n) => n.position_x > 0)).toBe(true)
     expect(mocks.requestMeter).toHaveBeenCalledWith('acc-1', 20_000, expect.objectContaining({ mode: 'draft', conversationId: null }))
     expect(mocks.beforeAttempt).toHaveBeenCalledTimes(1)
@@ -112,7 +113,7 @@ describe('POST /api/ai/generate-flow', () => {
 
   it('rejects a missing or oversized goal before calling the model', async () => {
     expect((await POST(req({}))).status).toBe(400)
-    expect((await POST(req({ goal: 'x'.repeat(2001) }))).status).toBe(400)
+    expect((await POST(req({ goal: 'x'.repeat(5001) }))).status).toBe(400)
     expect(mocks.generateReply).not.toHaveBeenCalled()
   })
 

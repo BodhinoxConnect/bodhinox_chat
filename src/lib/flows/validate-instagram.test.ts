@@ -50,13 +50,13 @@ describe("comment flows: the private reply comes first", () => {
     expect(errors([start("pr"), privateReply({ opt_in_label: "", next_node_key: "tag" }), tag, end])).toEqual([]);
   });
 
-  it("checks the private reply's sizes and its next step", () => {
+  it("checks the private reply's sizes; no next step ends the run after the tap", () => {
     const issues = errors([start("pr"), privateReply({ text: "x".repeat(1001), opt_in_label: "This label is far too long", next_node_key: "" }), end]);
     expect(issues).toEqual(expect.arrayContaining([
       expect.objectContaining({ node_key: "pr", field: "text" }),
       expect.objectContaining({ node_key: "pr", field: "opt_in_label" }),
-      expect.objectContaining({ node_key: "pr", field: "next_node_key" }),
     ]));
+    expect(issues).not.toContainEqual(expect.objectContaining({ node_key: "pr", field: "next_node_key" }));
   });
 
   it("keeps the comment steps out of every other flow", () => {

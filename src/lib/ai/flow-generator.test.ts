@@ -74,13 +74,15 @@ describe('normalizeGeneratedFlow', () => {
     expect(activationErrors(value!)).toEqual([])
   })
 
-  it('replaces disallowed node types and unknown tags with end steps and reports them', () => {
+  it('drops disallowed node types and unknown tags (the run ends there) and reports them', () => {
     const input = structuredClone(goodFlow) as typeof goodFlow
     input.nodes[3] = { key: 'thanks', type: 'api_request', config: { url: 'http://169.254.169.254/' } as never }
     input.nodes[2] = { key: 'tag', type: 'set_tag', config: { mode: 'add', tag_id: '22222222-2222-4222-8222-222222222222', next: 'thanks' } }
     const { value, errors } = normalizeGeneratedFlow(input, { ...ctx, nodeTypes: [...ctx.nodeTypes] })
-    expect(value!.nodes.find((n) => n.node_key === 'thanks')).toMatchObject({ node_type: 'end', config: {} })
-    expect(value!.nodes.find((n) => n.node_key === 'tag')).toMatchObject({ node_type: 'end' })
+    // Each became an End step, and End steps are dropped: the step before them ends the run.
+    expect(value!.nodes.find((n) => n.node_key === 'thanks')).toBeUndefined()
+    expect(value!.nodes.find((n) => n.node_key === 'tag')).toBeUndefined()
+    expect(value!.nodes.some((n) => n.node_type === 'end')).toBe(false)
     expect(errors.some((e) => e.includes('api_request'))).toBe(true)
     expect(errors.some((e) => e.includes('tag_id'))).toBe(true)
     expect(JSON.stringify(value)).not.toContain('169.254')
@@ -94,14 +96,16 @@ describe('normalizeGeneratedFlow', () => {
         entry: 'a',
         nodes: [
           { key: 'a', type: 'send_message', config: { text: 'hi', next: 'missing' } },
-          { key: 'a', type: 'end', config: {} },
-          { key: 'start', type: 'end', config: {} },
+          { key: 'a', type: 'send_message', config: { text: 'again' } },
+          { key: 'start', type: 'send_message', config: { text: 'and again' } },
         ],
       },
       { ...ctx, nodeTypes: [...ctx.nodeTypes] },
     )
     expect(value!.nodes.map((n) => n.node_key)).toEqual(['start', 'a', 'a_2', 'start_2'])
-    expect(errors.length).toBeGreaterThan(0)
+    // A next step the model named but did not write is reported (an empty next would end the run).
+    expect(errors).toContain('"missing" is not a node key')
+    expect(value!.nodes.find((n) => n.node_key === 'a')!.config.next_node_key).toBe('')
   })
 
   it('returns null for an unusable shape', () => {
@@ -298,7 +302,8 @@ describe('ai_reply nodes', () => {
       ] },
       { tags: [], nodeTypes: ['ai_reply', 'end', 'handoff'] },
     )
-    expect(value!.nodes.find((n) => n.node_key === 'ai')!.config).toEqual({ instructions: 'Answer FAQs', use_knowledge: true, next_node_key: 'done', handoff_next: 'human' })
+    // "done" was an End step: dropped, so the AI step's next is empty (the run ends there).
+    expect(value!.nodes.find((n) => n.node_key === 'ai')!.config).toEqual({ instructions: 'Answer FAQs', use_knowledge: true, next_node_key: '', handoff_next: 'human' })
   })
   it('is rejected when not in the allowed set', () => {
     const { errors } = normalizeGeneratedFlow(
@@ -399,7 +404,7 @@ describe('channel (Instagram)', () => {
     expect(issues).toEqual([])
     expect(flow.channel_scope).toBe('instagram')
     expect(flow.trigger_type).toBe('keyword')
-    expect(flow.nodes.map((n) => n.node_type)).toEqual(['start', 'send_buttons', 'end'])
+    expect(flow.nodes.map((n) => n.node_type)).toEqual(['start', 'send_buttons'])
     const retry = generate.mock.calls[1][0].messages.at(-1).content as string
     expect(retry).toContain('send_template')
     expect(retry).toContain('order_received')
@@ -539,7 +544,8 @@ describe('Instagram triggers and comment steps (igp-f)', () => {
   it('refuses Instagram triggers and steps on WhatsApp', () => {
     const { value, errors } = normalizeGeneratedFlow(commentFlow, { tags: [] })
     expect(value!.trigger_type).toBe('manual')
-    expect(value!.nodes.find((n) => n.node_key === 'dm')!.node_type).toBe('end')
+    expect(value!.nodes.find((n) => n.node_key === 'dm')).toBeUndefined()
+    // The first step stays an End step (Start must lead somewhere), so the draft is reported and retried.
     expect(value!.nodes.find((n) => n.node_key === 'pub')!.node_type).toBe('end')
     expect(errors.some((e) => e.includes('ig_comment'))).toBe(true)
     expect(normalizeGeneratedFlow({ ...commentFlow, trigger: { type: 'default_reply' } }, { tags: [] }).value!.trigger_type).toBe('manual')

@@ -148,6 +148,14 @@ describe("matchReplyId", () => {
     expect(matchReplyId(node, "no")).toBe("declined");
   });
 
+  it("returns \"\" for a tapped option with no next step (the run ends after the tap)", () => {
+    expect(matchReplyId({ node_type: "send_buttons", config: { buttons: [{ reply_id: "a", title: "A", next_node_key: "" }, { reply_id: "b", title: "B" }] } }, "b")).toBe("");
+    expect(matchReplyId({ node_type: "send_list", config: { sections: [{ rows: [{ reply_id: "r", title: "R" }] }] } }, "r")).toBe("");
+    expect(matchReplyId({ node_type: "send_template", config: { buttons: [{ reply_id: "y", title: "Yes" }] } }, "Yes")).toBe("");
+    expect(matchReplyId({ node_type: "send_card", config: { card: { title: "C", buttons: [{ type: "postback", reply_id: "p", title: "Go" }] } } }, "p")).toBe("");
+    expect(matchReplyId({ node_type: "send_buttons", config: { buttons: [{ reply_id: "a", title: "A" }] } }, "zzz")).toBeNull();
+  });
+
   it("returns null when no button reply_id matches", () => {
     const node = {
       node_type: "send_buttons",

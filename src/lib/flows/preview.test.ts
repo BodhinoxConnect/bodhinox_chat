@@ -40,7 +40,7 @@ describe("flow preview", () => {
     expect(after.messages.slice(1).map((m) => [m.from, m.text ?? m.note])).toEqual([
       ["customer", "No"],
       ["bot", "Sad"],
-      ["system", "dead_end"],
+      ["system", "end"],
     ]);
     expect(after.ended).toBe(true);
     // An unknown choice changes nothing.
@@ -71,7 +71,7 @@ describe("flow preview", () => {
     expect(typed.messages.slice(1).map((m) => [m.from, m.text ?? m.note])).toEqual([
       ["customer", "Ana"],
       ["bot", "Thanks {{vars.name}}"],
-      ["system", "dead_end"],
+      ["system", "end"],
     ]);
     expect(choose(first, "skip").messages.slice(1).map((m) => m.text ?? m.note)).toEqual(["Skip", "handoff"]);
   });
@@ -88,7 +88,7 @@ describe("flow preview", () => {
     expect(after.messages.map((m) => [m.from, m.text ?? m.note])).toEqual([
       ["system", "condition"],
       ["bot", "Regular"],
-      ["system", "dead_end"],
+      ["system", "end"],
     ]);
   });
 
@@ -183,11 +183,11 @@ describe("flow preview", () => {
     expect(after.messages.slice(1).map((m) => [m.from, m.text ?? m.note, m.detail])).toEqual([
       ["system", "timeout", "30"],
       ["bot", "Still there?", undefined],
-      ["system", "dead_end", undefined],
+      ["system", "end", undefined],
     ]);
     expect(startPreview(nodes, "t").waiting?.simulate.map((o) => o.id)).toEqual(["timeout"]);
     // A template without quick replies never waits, so it has no timeout to walk.
-    expect(startPreview(nodes, "plain").messages.map((m) => m.text ?? m.note ?? m.template)).toEqual(["promo", "dead_end"]);
+    expect(startPreview(nodes, "plain").messages.map((m) => m.text ?? m.note ?? m.template)).toEqual(["promo", "end"]);
     // The engine ignores a timeout with no after_timeout port.
     expect(startPreview(nodes, "unwired").waiting?.simulate).toEqual([]);
   });

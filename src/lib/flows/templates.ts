@@ -55,6 +55,7 @@ import { consentStatusV2Enabled } from "@/lib/contacts/consent-status-flag";
 import { getT } from "@/lib/i18n/translate";
 import { CHANNELS, nodeAvailableOn, triggerAvailableOn } from "@/lib/channels/capabilities";
 import type { Channel } from "@/types";
+import { withoutEndSteps } from "@/lib/flows/end-steps";
 
 export type FlowTemplateNodeType =
   | "start"
@@ -2262,7 +2263,8 @@ const TEMPLATES: Record<string, FlowTemplate> = Object.fromEntries(
     bookKeyword(),
     igStoryBook(),
     igCommentBook(),
-  ].map((template) => [template.slug, template]),
+  // No End steps: a step with no next step ends the run (end-steps.ts). The ones written above are dropped here.
+  ].map((template) => [template.slug, { ...template, nodes: withoutEndSteps(template.nodes, template.entry_node_id) }]),
 );
 
 const templateAvailable = (slug: string) => !CONSENT_V2_TEMPLATE_SLUGS.has(slug) || consentStatusV2Enabled();

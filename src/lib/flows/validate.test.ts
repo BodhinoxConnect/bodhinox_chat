@@ -670,7 +670,7 @@ describe("validateFlowForActivation — conversion_event", () => {
     expect(fields({ event_name: "Refund", next_node_key: "ho" })).toEqual(["event_name"]);
     expect(fields({ event_name: "AddToCart", value_var: "order total", currency: "INR", next_node_key: "ho" })).toEqual(["value_var"]);
     expect(fields({ event_name: "AddToCart", value_var: "total", currency: "inr", next_node_key: "ho" })).toEqual(["currency"]);
-    expect(fields({ event_name: "AddToCart" })).toEqual(["next_node_key"]);
+    expect(fields({ event_name: "AddToCart" })).toEqual([]);
     expect(fields({ event_name: "AddToCart", next_node_key: "gone" })).toEqual(["next_node_key"]);
   });
 

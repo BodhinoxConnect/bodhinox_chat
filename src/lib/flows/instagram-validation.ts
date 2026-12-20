@@ -202,6 +202,12 @@ export function cardRouteTargets(node: NodeInput): string[] {
     .map((b) => b.next_node_key as string);
 }
 
+/** Whether a card node has "go to a step" (postback) buttons: it then waits for a tap (one with no next step ends the run). */
+export function cardHasPostbacks(node: NodeInput): boolean {
+  return configCards(node).some((card) => Array.isArray(card.buttons)
+    && (card.buttons as Array<Record<string, unknown>>).some((b) => b && b.type === "postback"));
+}
+
 /** A private reply with an opening button waits for the tap. */
 export const privateReplyWaits = (config: Record<string, unknown>): boolean =>
   typeof config.opt_in_label === "string" && config.opt_in_label.trim() !== "";
@@ -257,7 +263,7 @@ function cardIssues(node: NodeInput, knownKeys: ReadonlySet<string>): IgIssue[] 
       }
     });
   });
-  const routed = cardRouteTargets(node).length > 0;
+  const routed = cardHasPostbacks(node);
   if (routed && node.config.next_node_key) at("next_node_key", tNodes("card.routesAndNext"));
   if (!routed) issues.push(...nextIssues(node, knownKeys, "next_node_key", false));
   return issues;
