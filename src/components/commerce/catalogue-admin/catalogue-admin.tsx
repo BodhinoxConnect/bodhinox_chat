@@ -14,12 +14,14 @@
  * rows go Live, Hidden, archived or into a category with one server call.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Archive, ArchiveRestore, ChevronLeft, ChevronRight, Copy, ExternalLink, Eye, EyeOff, LayoutGrid, Link2, List, MessageCircle, MoreHorizontal,
-  Package, Pencil, Plus, Search, Store, Tag,
+  Package, Pencil, Plus, Search, Store, Tag, Download, Upload,
 } from "lucide-react";
+
+type HeadActions = { moreActions?: PageHeaderAction[]; primaryAction?: ReactNode };
 import { useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
 
@@ -51,7 +53,7 @@ import {
   type ApiResult, type BulkAction, type ProductListFilter, type ProductPage, type ShopCategory, type ShopProductSummary,
 } from "./catalogue-api";
 import { OptionSelect } from "@/components/ui/option-select";
-import { PageHeader } from "@/components/ui/page-header";
+import { PageHeader, type PageHeaderAction } from "@/components/ui/page-header";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { EmptyState } from "@/components/ui/empty-state";
 import { InlineError } from "@/components/ui/inline-error";
@@ -112,13 +114,19 @@ export function CatalogueAdmin() {
   const [tab, setTab] = useState<Tab>("products");
   const [stockSection, setStockSection] = useState<StockSection>("inventory");
   const canManage = useCan("edit-settings");
-  return (
-    <div className="space-y-5" data-support-area="commerce.catalogue">
-      <PageHeader className="mb-0" title={t("title")} subtitle={t("description")} />
+  // The page title (with the tab's own actions) and the tabs; the Products tab adds its menu and Add product.
+  const head = (actions?: HeadActions) => (
+    <>
+      <PageHeader className="mb-0" title={t("title")} subtitle={t("description")} {...actions} />
       <SegmentedControl aria-label={t("title")} value={tab} onValueChange={setTab}
         options={TABS.map((key) => ({ value: key, label: t(`tabs.${key}`) }))} />
+    </>
+  );
+  return (
+    <div className="space-y-5" data-support-area="commerce.catalogue">
+      {tab !== "products" && head()}
       <div>
-        {tab === "products" && <ProductsTab canManage={canManage} onOpenCategories={() => setTab("categories")} />}
+        {tab === "products" && <ProductsTab canManage={canManage} onOpenCategories={() => setTab("categories")} head={head} />}
         {tab === "categories" && <CategoriesPanel canManage={canManage} />}
         {tab === "collections" && <CollectionsPanel canManage={canManage} />}
         {tab === "stock" && (
@@ -185,7 +193,7 @@ function InlineEdit({ text, initial, label, inputMode, error, onCommit }: {
   );
 }
 
-function ProductsTab({ canManage, onOpenCategories }: { canManage: boolean; onOpenCategories: () => void }) {
+function ProductsTab({ canManage, onOpenCategories, head }: { canManage: boolean; onOpenCategories: () => void; head: (actions?: HeadActions) => ReactNode }) {
   const t = useTranslations("Commerce.catalogue.products");
   const ts = useTranslations("Sales.products");
   const tl = useTranslations("Commerce.catalogue.list");
@@ -405,7 +413,23 @@ function ProductsTab({ canManage, onOpenCategories }: { canManage: boolean; onOp
   ];
   const arrivalsReady = pickedProducts.length > 0 && pickedProducts.length <= 10 && pickedProducts.every((p) => p.status === "published");
 
+  // Its menu and Add product sit beside the page title, as on Orders and Leads.
+  const header = head({
+    moreActions: [
+      ...(canManage ? [
+        { label: tCsv("export"), icon: Download, onSelect: () => void exportCsv() },
+        { label: tCsv("import"), icon: Upload, onSelect: () => setCsvOpen(true) },
+        { label: tPlatform("open"), icon: Link2, onSelect: () => setPlatformOpen(true) },
+      ] : []),
+      { label: ts("categories"), icon: Tag, onSelect: onOpenCategories },
+      { label: tTabs("meta"), icon: Store, onSelect: () => setMetaOpen(true) },
+    ],
+    primaryAction: canManage ? <Button className="min-h-11 sm:min-h-9" onClick={() => setEditing(null)}><Plus className="h-4 w-4" /> {t("create")}</Button> : undefined,
+  });
+
   return (
+    <div className="space-y-5">
+    {header}
     <section className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-0 flex-1 basis-48 sm:max-w-xs">
@@ -436,25 +460,6 @@ function ProductsTab({ canManage, onOpenCategories }: { canManage: boolean; onOp
             label: <>{v === "grid" ? <LayoutGrid className="h-4 w-4" aria-hidden /> : <List className="h-4 w-4" aria-hidden />}<span className="sr-only">{v === "grid" ? ts("gridView") : ts("tableView")}</span></>,
           }))}
         />
-        <DropdownMenu>
-          <DropdownMenuTrigger aria-label={tl("moreActions")}
-            className="inline-flex size-11 items-center justify-center rounded-full border border-border bg-card text-muted-foreground hover:bg-muted sm:size-9">
-            <MoreHorizontal className="h-4 w-4" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56">
-            {canManage && (
-              <>
-                <DropdownMenuItem onClick={() => void exportCsv()}>{tCsv("export")}</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setCsvOpen(true)}>{tCsv("import")}</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setPlatformOpen(true)}>{tPlatform("open")}</DropdownMenuItem>
-                <DropdownMenuSeparator />
-              </>
-            )}
-            <DropdownMenuItem onClick={onOpenCategories}><Tag className="h-4 w-4" /> {ts("categories")}</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setMetaOpen(true)}><Store className="h-4 w-4" /> {tTabs("meta")}</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        {canManage && <Button className="min-h-11 sm:min-h-9" onClick={() => setEditing(null)}><Plus className="h-4 w-4" /> {t("create")}</Button>}
       </div>
       <FilterChips chips={chips} onClearAll={clearFilters} />
 
@@ -626,5 +631,6 @@ function ProductsTab({ canManage, onOpenCategories }: { canManage: boolean; onOp
       <ProductSheet productId={editing ?? null} open={editing !== undefined} currency={page?.currency ?? null}
         onOpenChange={(o) => { if (!o) setEditing(undefined); }} onSaved={refresh} />
     </section>
+    </div>
   );
 }
