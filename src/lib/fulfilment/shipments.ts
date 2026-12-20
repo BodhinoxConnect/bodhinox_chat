@@ -21,7 +21,7 @@
 // (GET /orders?search=<reference> matching channel_order_id) and the order
 // detail shape (GET /orders/show/<id>). The parsers below accept the shapes we
 // know of and treat anything else as "not found" (never as success).
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { requirePermission } from '@/lib/auth/permissions';
 import { requireFeature } from '@/lib/billing/entitlements';
@@ -47,9 +47,9 @@ const ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
 
 /** A shipment reference: `bx` + 12 random lower-case letters and digits (fits the CHECK). */
 export function newShipmentReference(): string {
-  const bytes = randomBytes(12);
+  // randomInt draws each character evenly; `byte % 36` favoured the first four.
   let out = 'bx';
-  for (const b of bytes) out += ALPHABET[b % ALPHABET.length];
+  for (let i = 0; i < 12; i++) out += ALPHABET[randomInt(ALPHABET.length)];
   return out;
 }
 

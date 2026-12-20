@@ -113,9 +113,9 @@ describe('subscribeWabaToApp', () => {
   });
 
   it('POSTs to /{waba_id}/subscribed_apps with bearer token', async () => {
-    await subscribeWabaToApp({ wabaId: 'WABA_1', accessToken: 'tok' });
+    await subscribeWabaToApp({ wabaId: '101010101', accessToken: 'tok' });
     const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toContain('/WABA_1/subscribed_apps');
+    expect(url).toContain('/101010101/subscribed_apps');
     expect(init.method).toBe('POST');
     expect(init.headers.Authorization).toBe('Bearer tok');
   });
@@ -125,7 +125,7 @@ describe('subscribeWabaToApp', () => {
       errorResponse(403, { error: { message: 'Insufficient permissions' } }),
     );
     await expect(
-      subscribeWabaToApp({ wabaId: 'WABA_1', accessToken: 'tok' }),
+      subscribeWabaToApp({ wabaId: '101010101', accessToken: 'tok' }),
     ).rejects.toThrow(/Insufficient permissions/);
   });
 });
@@ -155,7 +155,7 @@ describe('getSubscribedApps', () => {
       }),
     );
     const apps = await getSubscribedApps({
-      wabaId: 'WABA_1',
+      wabaId: '101010101',
       accessToken: 'tok',
     });
     expect(apps).toHaveLength(1);
@@ -165,7 +165,7 @@ describe('getSubscribedApps', () => {
   it('returns empty array when Meta returns no data field', async () => {
     fetchMock.mockResolvedValueOnce(okResponse({}));
     const apps = await getSubscribedApps({
-      wabaId: 'WABA_1',
+      wabaId: '101010101',
       accessToken: 'tok',
     });
     expect(apps).toEqual([]);
@@ -176,7 +176,7 @@ describe('getSubscribedApps', () => {
       errorResponse(401, { error: { message: 'Invalid OAuth token' } }),
     );
     await expect(
-      getSubscribedApps({ wabaId: 'WABA_1', accessToken: 'tok' }),
+      getSubscribedApps({ wabaId: '101010101', accessToken: 'tok' }),
     ).rejects.toThrow(/Invalid OAuth token/);
   });
 });

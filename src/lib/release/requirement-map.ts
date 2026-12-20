@@ -197,7 +197,7 @@ export function validateRows(rows: RequirementRow[], input: Pick<BuildInput, 're
   return errors;
 }
 
-const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+const cell = (s: string) => s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
 const list = (files: string[]) => (files.length ? files.map((f) => `\`${f}\``).join('<br>') : '—');
 
 export interface RenderMeta { commit: string; date: string; runs: string[]; notes: string[] }

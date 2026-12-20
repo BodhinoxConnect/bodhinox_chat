@@ -3,8 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('./meta-api', () => ({
   uploadResumableMedia: vi.fn(async () => ({ handle: 'CARD_HANDLE' })),
 }));
-vi.mock('@/lib/webhooks/ssrf', () => ({
-  isDeliverableUrl: vi.fn(async () => true),
+// safeFetch dials through a DNS-checked socket, which the `.test` fixture
+// hosts would never resolve. The stub hands each request to the global fetch
+// each test stubs; a test that wants a refusal overrides the stub.
+vi.mock('@/lib/webhooks/safe-fetch', () => ({
+  safeFetch: vi.fn(async (url: string) => {
+    const r = await fetch(url);
+    return { ok: true, status: r.status, contentType: r.headers.get('content-type') ?? '', body: '', bytes: Buffer.from(await r.arrayBuffer()) };
+  }),
 }));
 vi.mock('@/lib/storage/server', () => ({
   providerMediaUrl: vi.fn(async (_account: string, url: string) => `https://storage.test/signed?u=${encodeURIComponent(url)}`),
@@ -12,7 +18,7 @@ vi.mock('@/lib/storage/server', () => ({
 
 import { ensureCarouselCardHandles } from './template-header-handle';
 import { uploadResumableMedia } from './meta-api';
-import { isDeliverableUrl } from '@/lib/webhooks/ssrf';
+import { safeFetch } from '@/lib/webhooks/safe-fetch';
 import type { TemplatePayload } from './template-validators';
 import type { CarouselCard } from '@/types';
 import { getT } from '@/lib/i18n/translate';
@@ -49,7 +55,6 @@ describe('ensureCarouselCardHandles', () => {
   beforeEach(() => {
     vi.stubEnv('META_APP_ID', 'app-1');
     vi.mocked(uploadResumableMedia).mockClear();
-    vi.mocked(isDeliverableUrl).mockResolvedValue(true);
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -80,7 +85,9 @@ describe('ensureCarouselCardHandles', () => {
 
   it('names the card whose sample fails the SSRF guard', async () => {
     vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(response('image/jpeg')));
-    vi.mocked(isDeliverableUrl).mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    vi.mocked(safeFetch).mockClear();
+    const real = vi.mocked(safeFetch).getMockImplementation()!;
+    vi.mocked(safeFetch).mockImplementationOnce(real).mockResolvedValueOnce({ ok: false, error: 'blocked' });
     const p = carousel([card(), card({ header_media_url: 'https://internal.test/x.jpg' })]);
     await expect(ensureCarouselCardHandles(p, 'tok')).rejects.toThrow(
       t('cardError', { n: 2, message: t('headerUrlUnreachable') }),

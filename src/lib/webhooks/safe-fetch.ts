@@ -16,7 +16,7 @@ export const SAFE_FETCH_TIMEOUT_MS = 10_000
 export const SAFE_FETCH_MAX_BYTES = 256 * 1024
 
 export type SafeFetchResult =
-  | { ok: true; status: number; contentType: string; body: string; retryAfter?: string }
+  | { ok: true; status: number; contentType: string; body: string; bytes?: Buffer; retryAfter?: string }
   | { ok: false; error: 'invalid_url' | 'blocked' | 'timeout' | 'too_large' | 'network' }
 
 type LookupCallback = (err: NodeJS.ErrnoException | null, address: string | LookupAddress[], family?: number) => void
@@ -41,8 +41,9 @@ function isLocalName(host: string): boolean {
 export async function safeFetch(
   rawUrl: string,
   init: { method: string; headers: Record<string, string>; body?: string },
-  { timeoutMs = SAFE_FETCH_TIMEOUT_MS, maxBytes = SAFE_FETCH_MAX_BYTES, discardBody = false }:
-    { timeoutMs?: number; maxBytes?: number; discardBody?: boolean } = {},
+  { timeoutMs = SAFE_FETCH_TIMEOUT_MS, maxBytes = SAFE_FETCH_MAX_BYTES, discardBody = false, asBytes = false }:
+    // asBytes: binary bodies (media samples) come back as `bytes`; `body` is '' then.
+    { timeoutMs?: number; maxBytes?: number; discardBody?: boolean; asBytes?: boolean } = {},
 ): Promise<SafeFetchResult> {
   assertLiveEffects('fetch')
   let url: URL
@@ -92,7 +93,7 @@ export async function safeFetch(
         ok: true,
         status: res.statusCode ?? 0,
         contentType: String(res.headers['content-type'] ?? ''),
-        body: Buffer.concat(chunks).toString('utf8'),
+        ...(asBytes ? { body: '', bytes: Buffer.concat(chunks) } : { body: Buffer.concat(chunks).toString('utf8') }),
         ...(typeof res.headers['retry-after'] === 'string' ? { retryAfter: res.headers['retry-after'] } : {}),
       }))
       res.on('error', () => done({ ok: false, error: 'network' }))

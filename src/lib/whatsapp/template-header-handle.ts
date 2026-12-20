@@ -5,7 +5,7 @@ import {
   type MediaHeaderKind,
 } from '@/lib/whatsapp/media-header-types'
 import type { TemplatePayload } from '@/lib/whatsapp/template-validators'
-import { isDeliverableUrl } from '@/lib/webhooks/ssrf'
+import { safeFetch } from '@/lib/webhooks/safe-fetch'
 import { providerMediaUrl } from '@/lib/storage/server'
 import { getT } from '@/lib/i18n/translate'
 
@@ -90,42 +90,37 @@ async function uploadHeaderSample(
   }
 
   // SSRF guard: `header_media_url` is caller-supplied (any authenticated
-  // member can submit a template) and the fetch below happens server-side,
-  // so refuse any destination that resolves to a private / loopback /
-  // link-local / reserved address. Same guard as the two other
-  // outbound-fetch call sites (see lib/webhooks/ssrf.ts) — matching the
-  // unreachable-host message keeps the failure from being an oracle.
+  // member can submit a template) and the fetch below happens server-side.
+  // safeFetch checks the address it actually connects to (so a host that
+  // resolves public at check time and private at connect time is still
+  // refused), never follows redirects, reads at most the kind's size limit
+  // and gives up after 10 seconds. Every refusal and network failure gets
+  // the same message, so the error is not an oracle for internal hosts.
   const mediaUrl = accountId
     ? await providerMediaUrl(accountId, headerMediaUrl)
     : headerMediaUrl
-  if (!(await isDeliverableUrl(mediaUrl))) {
-    throw new Error(unreachableMessage())
-  }
-
-  // Fetch the sample bytes (works for our uploaded chat-media URL and for
-  // a manually-pasted public link).
-  let res: Response
-  try {
-    res = await fetch(mediaUrl, {
-      // Do NOT follow redirects — a public URL could 3xx-bounce to an
-      // internal address, defeating the guard above. Bound the request so
-      // a hung host can't tie up the template-submit handler.
-      redirect: 'manual',
-      signal: AbortSignal.timeout(10_000),
-    })
-  } catch {
-    throw new Error(unreachableMessage())
-  }
+  const res = await safeFetch(mediaUrl, { method: 'GET', headers: {} }, {
+    timeoutMs: 10_000,
+    maxBytes: spec.maxBytes,
+    asBytes: true,
+  })
   if (!res.ok) {
+    if (res.error === 'too_large') {
+      const max = spec.maxBytes / 1024 / 1024
+      throw new Error(t('headerTooLarge', { kind, size: `> ${max}`, max }))
+    }
+    throw new Error(unreachableMessage())
+  }
+  if (res.status < 200 || res.status >= 300) {
     throw new Error(t('headerUrlStatus', { kind, status: res.status }))
   }
 
-  const contentType = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase()
+  const contentType = res.contentType.split(';')[0].trim().toLowerCase()
   if (contentType && !spec.mimeTypes.includes(contentType)) {
     throw new Error(t('headerWrongType', { kind, formats: spec.formats, contentType }))
   }
 
-  const bytes = new Uint8Array(await res.arrayBuffer())
+  const bytes = new Uint8Array(res.bytes ?? Buffer.alloc(0))
   if (bytes.byteLength === 0) {
     throw new Error(t('headerEmpty', { kind }))
   }

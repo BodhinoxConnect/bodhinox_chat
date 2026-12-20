@@ -98,7 +98,7 @@ describe('renderCommerceDocumentHtml', () => {
 
   it('escapes every value and has no script or external resource', () => {
     const html = renderCommerceDocumentHtml(doc, labels);
-    expect(html).not.toMatch(/<script|<img|onerror=alert\(1\)>/);
+    expect(html).not.toMatch(/<script|<img|onerror=alert\(1\)>/i);
     expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
     expect(html).toContain('&lt;b&gt;Tea&lt;/b&gt;');
     expect(html).toContain('Veda &amp; Co');
