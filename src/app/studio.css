@@ -148,7 +148,14 @@ button:not(:disabled), a { touch-action: manipulation; }
 [data-slot="table-header"] { background: var(--card-2); }
 [data-slot="table-head"] { white-space: nowrap; color: var(--muted-foreground); font-size: .75rem; letter-spacing: .04em; font-weight: 600; }
 [data-slot="table-cell"] { padding-block: 1rem; }
-[data-slot="tabs-list"] { border: 1px solid var(--border); background: var(--card-2); }
+[data-slot="tabs-list"][data-variant="line"] { border: 1px solid var(--border); background: var(--card-2); }
+/* Apple's segmented control: a soft grey groove with no outline, a touch darker than the page in both modes,
+   and a white pill whose corners sit 3px inside the groove's so the gap around it is even. */
+[data-slot="tabs-list"][data-variant="default"] { border: 0; border-radius: 12px; background: color-mix(in srgb, var(--foreground) 7%, transparent); }
+[data-slot="tabs-list"][data-variant="default"] > [data-slot="tabs-trigger"] { border-radius: 9px; }
+/* The hand-built bars of the same kind (page section tabs, filter bars, the date-range picker) match it. */
+.bg-muted.inline-flex.rounded-xl.p-\[3px\] { border-radius: 12px; background: color-mix(in srgb, var(--foreground) 7%, transparent); }
+[data-slot="tabs-list"][data-variant="default"] > [data-slot="tabs-trigger"][data-active] { box-shadow: 0 0 0 .5px rgb(0 0 0 / .04), 0 1px 3px rgb(0 0 0 / .12); }
 [data-slot="badge"] { font-weight: 550; }
 .studio-main .react-flow { background: var(--card-2); }
 /* Step cards draw their own rounded shadow; a shadow on the square node box showed as square corners behind them. */
