@@ -1,0 +1,67 @@
+name: Security scans
+# Free stand-ins for GitHub's code scanning and secret scanning, which private repos only get
+# with the paid GitHub Code Security / Secret Protection add-ons.
+# - Pull requests: a new finding fails the check, so it is fixed before merging.
+# - They run only while the repo is private: a public repo still gets GitHub's own free scans.
+# - main: the scans only report. Railway waits for every check, and a deploy should never be
+#   held up by a finding that is already in the code.
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  secrets:
+    name: secret scan (gitleaks)
+    if: github.event.repository.private
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ github.event_name == 'push' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks 8.30.1
+        run: |
+          curl -sSfL -o gitleaks.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf gitleaks.tar.gz gitleaks
+          sudo mv gitleaks /usr/local/bin/gitleaks
+      # Only the commits this push or pull request adds: the older history holds known
+      # placeholders (see .gitleaks.toml). --redact keeps any secret out of the log.
+      - name: Scan the new commits
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
+            range="-1 $HEAD_SHA"
+          else
+            range="$BASE..$HEAD_SHA"
+          fi
+          gitleaks git --redact --no-banner --log-opts="$range" .
+
+  code:
+    name: code scan (semgrep)
+    if: github.event.repository.private
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ github.event_name == 'push' }}
+    container: semgrep/semgrep:1.190.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: New findings fail the pull request
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          semgrep scan --config p/default --metrics off --error --baseline-commit "$BASE"
+      - name: Full report on main
+        if: github.event_name == 'push'
+        run: semgrep scan --config p/default --metrics off || true
