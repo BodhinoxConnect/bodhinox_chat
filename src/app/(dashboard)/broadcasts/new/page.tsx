@@ -412,10 +412,10 @@ function NewBroadcastWizard() {
       {/* Header */}
       <PageHeader className="mb-0" title={t('title')} subtitle={t('subtitle')} />
 
-      {/* Steps down the left on a computer (like AiSensy), the step in the middle, the phone preview on the right;
+      {/* Steps down the left on a wide screen (like AiSensy), the step in the middle, the phone preview on the right;
           on smaller screens the steps are an underlined row above. Finished steps can be revisited. */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[172px_minmax(0,1fr)_300px]">
-      <ol data-support-area="campaigns.new-broadcast.steps" className="flex gap-1 overflow-x-auto [scrollbar-width:none] lg:sticky lg:top-4 lg:flex-col lg:gap-0.5 lg:self-start lg:overflow-visible">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_300px] min-[75rem]:grid-cols-[172px_minmax(0,1fr)_300px]">
+      <ol data-support-area="campaigns.new-broadcast.steps" className="flex gap-1 overflow-x-auto [scrollbar-width:none] lg:col-span-2 min-[75rem]:sticky min-[75rem]:top-4 min-[75rem]:col-span-1 min-[75rem]:flex-col min-[75rem]:gap-0.5 min-[75rem]:self-start min-[75rem]:overflow-visible">
         {steps.map((key, index) => {
           const isActive = index === currentStep;
           const isCompleted = index < currentStep;
@@ -424,7 +424,7 @@ function NewBroadcastWizard() {
             <li
               key={key}
               aria-current={isActive ? 'step' : undefined}
-              className={`flex min-w-0 border-b-2 text-[13px] font-medium whitespace-nowrap transition-colors duration-150 lg:flex-none lg:border-b-0 ${
+              className={`flex min-w-0 border-b-2 text-[13px] font-medium whitespace-nowrap transition-colors duration-150 min-[75rem]:flex-none min-[75rem]:border-b-0 ${
                 isActive ? 'flex-1 border-primary text-foreground' : isCompleted ? 'flex-1 border-primary text-muted-foreground' : 'flex-none border-border text-muted-foreground sm:flex-1'
               }`}
             >
@@ -432,7 +432,7 @@ function NewBroadcastWizard() {
                 type="button"
                 disabled={!isCompleted || isProcessing || igSending}
                 onClick={() => setStepKey(key)}
-                className={`flex min-w-0 items-center gap-2 rounded-sm px-1 pt-1.5 pb-2.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring enabled:hover:text-foreground disabled:cursor-default lg:w-full lg:rounded-[10px] lg:px-2.5 lg:py-2 ${isActive ? 'lg:bg-card lg:shadow-[var(--depth)]' : 'lg:enabled:hover:bg-foreground/[0.04]'}`}
+                className={`flex min-w-0 items-center gap-2 rounded-sm px-1 pt-1.5 pb-2.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring enabled:hover:text-foreground disabled:cursor-default min-[75rem]:w-full min-[75rem]:rounded-[10px] min-[75rem]:px-2.5 min-[75rem]:py-2 ${isActive ? 'min-[75rem]:bg-card min-[75rem]:shadow-[var(--depth)]' : 'min-[75rem]:enabled:hover:bg-foreground/[0.04]'}`}
               >
                 <span
                   className={`inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${
@@ -445,7 +445,7 @@ function NewBroadcastWizard() {
                 >
                   {isCompleted ? <Check className="size-3" /> : index + 1}
                 </span>
-                <span className={isActive ? 'truncate' : 'hidden truncate sm:inline lg:inline'}>
+                <span className={isActive ? 'truncate' : 'hidden truncate sm:inline min-[75rem]:inline'}>
                   {stepLabel(key)}
                 </span>
               </button>
