@@ -17,7 +17,7 @@ export function SettingsHero({ media, title, titleTestId, meta, action, facts, c
   testId?: string;
 }) {
   return (
-    <div className="@container overflow-hidden rounded-group border border-separator bg-grouped-surface" data-testid={testId}>
+    <div data-slot="grouped-list-group" className="@container overflow-hidden rounded-group border border-separator bg-grouped-surface" data-testid={testId}>
       {/* Centred like the Apple Account pane: the picture, the name, one line under it. */}
       <div className="flex flex-col items-center gap-3 px-4 pt-6 pb-5 text-center">
         <div className="relative w-fit shrink-0">{media}</div>

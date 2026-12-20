@@ -411,21 +411,51 @@ html[data-theme="rose"] {
 }
 
 /*
- * Settings, macOS System Settings (Tahoe) controls: text fields and pop-up buttons are soft grey fills with no outline
- * until focused. Scoped to the Settings content so other pages keep their own fields.
+ * Settings in the macOS System Settings (Tahoe) look, scoped to the Settings page so other pages keep theirs:
+ * groups are soft grey boxes with no outline, and fields and pop-up buttons are crisp white controls with a faint
+ * shadow until focused.
  */
+.settings-mac :is([data-slot="grouped-list-group"], [data-slot="card"], .rounded-group.border, .rounded-2xl.border) {
+  border-color: transparent;
+  border-radius: 14px;
+  background-color: color-mix(in srgb, var(--foreground) 3.5%, var(--background-settings, var(--card)));
+  box-shadow: none;
+}
 .settings-mac :is([data-slot="input"], [data-slot="select-trigger"], [data-slot="textarea"]) {
   border-color: transparent;
-  border-radius: 9px;
-  background-color: color-mix(in srgb, var(--foreground) 6%, transparent);
+  border-radius: 8px;
+  background-color: var(--card);
+  box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--foreground) 16%, transparent), 0 1px 2px color-mix(in srgb, var(--foreground) 8%, transparent);
 }
-.settings-mac :is([data-slot="input"], [data-slot="select-trigger"], [data-slot="textarea"]):hover:not(:disabled) {
-  background-color: color-mix(in srgb, var(--foreground) 9%, transparent);
+.settings-mac :is([data-slot="input"], [data-slot="select-trigger"], [data-slot="textarea"]):disabled {
+  background-color: color-mix(in srgb, var(--foreground) 4%, transparent);
+  box-shadow: none;
 }
 .settings-mac :is([data-slot="input"], [data-slot="select-trigger"], [data-slot="textarea"]):focus-visible {
   border-color: var(--ring);
-  background-color: var(--grouped-surface);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 30%, transparent);
 }
 .settings-mac :is([data-slot="input"], [data-slot="select-trigger"], [data-slot="textarea"])[aria-invalid="true"] {
   border-color: var(--destructive);
+}
+/* Bordered buttons inside a group: white like the fields, so they stand off the grey box. */
+.settings-mac :is([data-slot="grouped-list-group"], [data-slot="card"], .rounded-group.border, .rounded-2xl.border) [data-slot="button"][data-variant="outline"] {
+  background-color: var(--card);
+  border-color: transparent;
+  box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--foreground) 16%, transparent), 0 1px 2px color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+/* The Settings sidebar on wide screens: a tinted floating panel. */
+@media (width >= 64rem) {
+.settings-sidebar {
+  background-color: color-mix(in srgb, var(--foreground) 5.5%, var(--card));
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--foreground) 10%, transparent), inset 0 1px 0 rgb(255 255 255 / 0.6), 0 1px 2px rgb(0 0 0 / 0.06), 0 14px 36px -14px rgb(0 0 0 / 0.22);
+}
+.settings-sidebar input[type="search"] {
+  background-color: var(--card);
+  box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--foreground) 12%, transparent);
+}
+}
+/* An off switch keeps a visible grey track on the grey group boxes. */
+.settings-mac [data-slot="switch"][data-unchecked] {
+  background-color: color-mix(in srgb, var(--foreground) 18%, transparent);
 }

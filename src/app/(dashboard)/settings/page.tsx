@@ -325,7 +325,7 @@ function SettingsPageInner() {
       <h1 className="sr-only">{t('pageTitle')}</h1>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[248px_minmax(0,1fr)] lg:items-start lg:gap-8">
-        <div className="min-w-0 space-y-3 lg:rounded-[20px] lg:border lg:border-separator lg:bg-grouped-surface lg:p-2 lg:shadow-[0_1px_2px_rgb(0_0_0/0.04),0_8px_28px_rgb(0_0_0/0.06)]">
+        <div className="min-w-0 space-y-3 settings-sidebar lg:rounded-[22px] lg:p-2.5">
           <SettingsSearch entries={searchable} onOpen={openEntry} />
           <SettingsRail active={extra ?? railSection(section)} onSelect={select} hints={hints}
             extraItems={extraItems} onSelectExtra={(id) => select(id === REVIEW_SECTION ? REVIEW_SECTION : AI_SECTION)}
