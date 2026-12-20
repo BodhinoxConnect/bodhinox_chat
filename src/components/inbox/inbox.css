@@ -24,7 +24,7 @@
 html[data-mode='dark'] .studio-inbox {
   --inbox-note: #3a3210;
   --inbox-note-fg: #f3dc8a;
-  --inbox-thread-bg: #1c1c1e;
+  --inbox-thread-bg: var(--background);
   --inbox-in-bubble: #3a3a3c;
   --inbox-muted: #3a3a3c;
 }

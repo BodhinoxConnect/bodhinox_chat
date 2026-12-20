@@ -179,44 +179,45 @@
 
 /* ---- MODE: neutral surfaces ---- */
 
+/* Apple's dark mode: layered greys, never pure black - a grey frame (#242426), the window grey page (#1c1c1e),
+   boxes a step lighter (#2c2c2e) and menus a step lighter again (#3a3a3c), edged with a faint light hairline. */
 html[data-mode="dark"] {
-  --background: #0f0f10;
+  --background: #1c1c1e;
   --foreground: #f5f5f7;
-  --card: #232326;
-  --card-2: #2a2a2d;
+  --card: #2c2c2e;
+  --card-2: #323234;
   --card-foreground: #f5f5f7;
-  --popover: #2c2c2e;
+  --popover: #3a3a3c;
   --popover-foreground: #f5f5f7;
-  --secondary: #2c2c2f;
+  --secondary: #333336;
   --secondary-foreground: #f5f5f7;
-  --muted: #2a2a2d;
+  --muted: #333336;
   --muted-foreground: #a1a1a8;
-  --accent: #2c2c2f;
+  --accent: #333336;
   --accent-foreground: #f5f5f7;
   --destructive: #ff6961;
-  --border: #2f2f33;
-  --input: #3a3a3e;
+  --border: #3a3a3d;
+  --input: #48484a;
   --chart-2: #64d2ff;
   --chart-3: #30d158;
   --chart-4: #ffd60a;
   --chart-5: #bf5af2;
   --radius: 0.75rem;
-  --sidebar: #0b0b0c;
+  --sidebar: #242426;
   --sidebar-foreground: #f5f5f7;
-  --sidebar-accent: #232326;
+  --sidebar-accent: #2c2c2e;
   --sidebar-accent-foreground: #f5f5f7;
-  --sidebar-border: #2f2f33;
+  --sidebar-border: #3a3a3d;
   --studio-glass: #1c1c1ef0;
   --studio-shadow: 0 1px 2px #0006, 0 8px 24px #0005;
-  --separator: #54545899;
+  --separator: #545458a6;
   --grouped-background: var(--background);
   --grouped-surface: var(--card);
   /* The frame around the content sheet, the sheet itself, and the soft layered shadow of a raised box. */
-  /* Apple's dark mode: boxes (--card) a little lighter than the sheet they sit on, so they lift off it. */
-  --shell-bg: #0b0b0c;
-  --panel-bg: #151517;
-  --depth: 0 1px 2px #0000004d, 0 4px 14px #00000033;
-  --depth-hover: 0 2px 4px #00000059, 0 10px 28px #00000047;
+  --shell-bg: #242426;
+  --panel-bg: #1c1c1e;
+  --depth: 0 0 0 .5px #ffffff12, 0 1px 2px #0000004d, 0 6px 16px #00000038;
+  --depth-hover: 0 0 0 .5px #ffffff1a, 0 2px 4px #00000059, 0 10px 28px #00000047;
 }
 
 :root,
