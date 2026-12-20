@@ -153,6 +153,13 @@ button:not(:disabled), a { touch-action: manipulation; }
    and a white pill whose corners sit 3px inside the groove's so the gap around it is even. */
 [data-slot="tabs-list"][data-variant="default"] { border: 0; border-radius: 12px; background: color-mix(in srgb, var(--foreground) 7%, transparent); }
 [data-slot="tabs-list"][data-variant="default"] > [data-slot="tabs-trigger"] { border-radius: 9px; }
+/* Like Apple, every label reads in near-full text colour; the white pill alone marks the chosen one. */
+[data-slot="tabs-list"][data-variant="default"] > [data-slot="tabs-trigger"]:not([data-active]):not(:disabled) { color: color-mix(in srgb, var(--foreground) 82%, transparent); }
+[data-slot="tabs-list"][data-variant="default"] > [data-slot="tabs-trigger"]:not([data-active]):not(:disabled):hover { color: var(--foreground); background: color-mix(in srgb, var(--foreground) 4%, transparent); }
+/* The same 36px height as the buttons, fields and pop-up buttons beside it, so a toolbar lines up (touch screens keep 48px). */
+@media (pointer: fine) {
+  [data-slot="tabs"][data-orientation="horizontal"] > [data-slot="tabs-list"][data-variant="default"] { height: 36px; }
+}
 /* A search field or info strip sitting straight on the grey sheet is white with a hairline edge, like Apple's
    search fields; one inside a white box keeps its grey. */
 .studio-main :is(label.bg-muted, input.bg-muted, .bg-muted.rounded-xl.px-4):not(.animate-pulse):not(:is(.bg-card, .bg-popover, [data-slot="card"], [data-slot="grouped-list-group"], [role="dialog"]) *) {
