@@ -11799,7 +11799,19 @@
       "buttonTitle": "Botón para el sitio web",
       "buttonLabel": "Chatear por WhatsApp",
       "copySnippet": "Copiar código del botón",
-      "snippetHint": "Pega este código donde quieras que aparezca el botón en tu sitio web."
+      "snippetHint": "Pega este código donde quieras que aparezca el botón en tu sitio web.",
+      "buttonStyle": "Estilo del botón",
+      "floatingHint": "Flota en la esquina inferior derecha de cada página donde lo añadas.",
+      "styles": {
+        "pill": "Clásico",
+        "icon": "Con logo",
+        "rounded": "Redondeado",
+        "dark": "Oscuro",
+        "outline": "Contorno",
+        "light": "Claro",
+        "floating": "Icono flotante",
+        "floatingLabel": "Botón flotante"
+      }
     },
     "summary": {
       "title": "{name} de un vistazo",

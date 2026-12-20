@@ -11799,7 +11799,19 @@
       "buttonTitle": "Website button",
       "buttonLabel": "Chat on WhatsApp",
       "copySnippet": "Copy button code",
-      "snippetHint": "Paste this code where the button should appear on your website."
+      "snippetHint": "Paste this code where the button should appear on your website.",
+      "buttonStyle": "Button style",
+      "floatingHint": "Floats in the bottom-right corner of every page it is added to.",
+      "styles": {
+        "pill": "Classic",
+        "icon": "With logo",
+        "rounded": "Rounded",
+        "dark": "Dark",
+        "outline": "Outline",
+        "light": "Light",
+        "floating": "Floating icon",
+        "floatingLabel": "Floating button"
+      }
     },
     "summary": {
       "title": "{name} at a glance",

@@ -11799,7 +11799,19 @@
       "buttonTitle": "Botão para o site",
       "buttonLabel": "Conversar no WhatsApp",
       "copySnippet": "Copiar código do botão",
-      "snippetHint": "Cole este código onde o botão deve aparecer no seu site."
+      "snippetHint": "Cole este código onde o botão deve aparecer no seu site.",
+      "buttonStyle": "Estilo do botão",
+      "floatingHint": "Fica no canto inferior direito de cada página onde for adicionado.",
+      "styles": {
+        "pill": "Clássico",
+        "icon": "Com logo",
+        "rounded": "Arredondado",
+        "dark": "Escuro",
+        "outline": "Contorno",
+        "light": "Claro",
+        "floating": "Ícone flutuante",
+        "floatingLabel": "Botão flutuante"
+      }
     },
     "summary": {
       "title": "{name} em resumo",

@@ -16,7 +16,8 @@ import { SettingsBlock, SettingsGroup } from '../settings-row';
 import { numberLabel } from './use-whatsapp-numbers';
 import type { WhatsAppNumberDto } from '@/lib/whatsapp/number-admin';
 import { encodeQr, qrSvgMarkup, qrSvgPath, QrTooLongError } from '@/lib/qr/encode';
-import { CHAT_LINK_MESSAGE_MAX, chatButtonSnippet, waMeDigits, waMeLink } from '@/lib/whatsapp/chat-link';
+import { CHAT_BUTTON_STYLES, CHAT_LINK_MESSAGE_MAX, chatButtonSnippet, waMeDigits, waMeLink, type ChatButtonStyle } from '@/lib/whatsapp/chat-link';
+import { cn } from '@/lib/utils';
 
 export function saveBlob(blob: Blob, fileName: string) {
   const href = URL.createObjectURL(blob);
@@ -52,6 +53,7 @@ export function WhatsAppLinkCard({ numbers }: { numbers: WhatsAppNumberDto[] }) 
   const [numberId, setNumberId] = useState(() => (usable.find((n) => n.is_default) ?? usable[0])?.id ?? '');
   const [message, setMessage] = useState('');
   const [manualPhone, setManualPhone] = useState('');
+  const [buttonStyle, setButtonStyle] = useState<ChatButtonStyle>('pill');
 
   const selected = usable.find((n) => n.id === numberId) ?? usable[0];
   const knownDigits = selected ? waMeDigits(selected.display_phone_number) : null;
@@ -72,7 +74,8 @@ export function WhatsAppLinkCard({ numbers }: { numbers: WhatsAppNumberDto[] }) 
   if (!selected) return null;
 
   const buttonLabel = t('link.buttonLabel');
-  const snippet = link ? chatButtonSnippet(link, buttonLabel) : '';
+  const snippet = link ? chatButtonSnippet(link, buttonLabel, { style: buttonStyle }) : '';
+  const floating = buttonStyle === 'floating' || buttonStyle === 'floatingLabel';
   const copy = async (value: string) => {
     try {
       await navigator.clipboard.writeText(value);
@@ -190,14 +193,31 @@ export function WhatsAppLinkCard({ numbers }: { numbers: WhatsAppNumberDto[] }) 
       {link && (
         <SettingsBlock className="space-y-2">
           <p className="text-xs font-medium text-muted-foreground">{t('link.buttonTitle')}</p>
-          <a
-            href={link}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 rounded-full bg-[#25D366] px-[18px] py-2.5 text-[15px] leading-tight font-semibold text-white no-underline"
-          >
-            {buttonLabel}
-          </a>
+          {/* Pick a look; the preview and the code below follow it. */}
+          <div role="radiogroup" aria-label={t('link.buttonStyle')} className="flex flex-wrap gap-1.5">
+            {CHAT_BUTTON_STYLES.map((style) => (
+              <button
+                key={style}
+                type="button"
+                role="radio"
+                aria-checked={buttonStyle === style}
+                onClick={() => setButtonStyle(style)}
+                className={cn(
+                  'min-h-8 rounded-full px-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:min-h-11',
+                  buttonStyle === style ? 'bg-foreground text-background' : 'bg-foreground/[0.06] text-foreground hover:bg-foreground/[0.1]',
+                )}
+              >
+                {t(`link.styles.${style}`)}
+              </button>
+            ))}
+          </div>
+          {/* A small page mock-up. transform makes it the frame for the floating styles, so they float in its corner
+              rather than over Settings. The markup is the generated code itself (url and label escaped). */}
+          <div
+            className={cn('relative flex items-center rounded-xl border border-separator bg-white p-4 [transform:translateZ(0)]', floating ? 'h-28' : 'min-h-20')}
+            dangerouslySetInnerHTML={{ __html: snippet }}
+          />
+          {floating ? <p className="text-xs text-muted-foreground">{t('link.floatingHint')}</p> : null}
           <textarea
             readOnly
             value={snippet}

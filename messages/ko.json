@@ -11799,7 +11799,19 @@
       "buttonTitle": "웹사이트 버튼",
       "buttonLabel": "WhatsApp으로 채팅",
       "copySnippet": "버튼 코드 복사",
-      "snippetHint": "웹사이트에서 버튼이 보일 위치에 이 코드를 붙여 넣으세요."
+      "snippetHint": "웹사이트에서 버튼이 보일 위치에 이 코드를 붙여 넣으세요.",
+      "buttonStyle": "버튼 스타일",
+      "floatingHint": "추가한 모든 페이지의 오른쪽 아래 모서리에 떠 있습니다.",
+      "styles": {
+        "pill": "기본",
+        "icon": "로고 포함",
+        "rounded": "둥근 모서리",
+        "dark": "어두운",
+        "outline": "테두리",
+        "light": "밝은",
+        "floating": "플로팅 아이콘",
+        "floatingLabel": "플로팅 버튼"
+      }
     },
     "summary": {
       "title": "{name} 한눈에 보기",
