@@ -6318,7 +6318,15 @@
       "numberDisconnectedHint": "Nada é enviado deste número. Para usá-lo novamente, conecte-o com \"{action}\". Suas conversas, campanhas e fluxos são mantidos.",
       "connectionCheckFailed": "A verificação da conexão falhou",
       "notRegisteredNote": "A Meta ainda não entrega as mensagens deste número.",
-      "lastAttemptFailedNote": "A última tentativa de registro falhou."
+      "lastAttemptFailedNote": "A última tentativa de registro falhou.",
+      "tabs": {
+        "label": "Configurações do WhatsApp",
+        "numbers": "Números",
+        "links": "Links de chat",
+        "conversations": "Conversas",
+        "calls": "Chamadas",
+        "advanced": "Avançado"
+      }
     },
     "sections": {
       "overview": "Visão geral",
@@ -11870,7 +11878,8 @@
         "onboarded": "Sua conta do WhatsApp está pronta para a entrega otimizada.",
         "eligible": "Para usar, aceite os termos do Marketing Messages no Gerenciador do WhatsApp > Visão geral e toque em Verificar. Até lá, as mensagens usam a entrega normal.",
         "unknown": "A Meta ainda não confirmou se este número pode usar. Até lá, as mensagens usam a entrega normal.",
-        "refused": "Em pausa: a Meta recusou a entrega otimizada. As mensagens usam a entrega normal por 24 horas. Para tentar antes, desative e ative novamente."
+        "refused": "Em pausa: a Meta recusou a entrega otimizada. As mensagens usam a entrega normal por 24 horas. Para tentar antes, desative e ative novamente.",
+        "unknownShort": "A Meta ainda não confirmou."
       },
       "check": "Verificar",
       "checked": "Status atualizado",
@@ -29812,7 +29821,7 @@
   },
   "ChatLinks": {
     "title": "Links de chat e códigos QR rastreados",
-    "footer": "Um chat só é contado quando o cliente envia a mensagem sem remover a parte (ref ...). Os cliques são guardados por 90 dias.",
+    "footer": "Um chat só conta se o cliente enviar a mensagem sem apagar o código curto no final. Os cliques são guardados por 90 dias.",
     "newLink": "Novo link rastreado",
     "editLink": "Editar link rastreado",
     "formDesc": "Crie um link para cada cartaz, post ou página e veja qual traz clientes.",

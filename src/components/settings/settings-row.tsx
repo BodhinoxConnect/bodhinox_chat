@@ -294,7 +294,6 @@ export function SettingsSwitchRow({ title, description, control, className }: {
           <div className="min-w-0 text-sm font-medium text-foreground @2xl:text-base">{title}</div>
           {folded ? <InfoHint text={folded} className="-my-1.5" /> : null}
         </div>
-        {folded && typeof description !== "string" ? <span className="sr-only">{description}</span> : null}
         {description && !folded ? <div className="mt-0.5 text-xs text-muted-foreground">{description}</div> : null}
       </div>
       <div className="shrink-0">{control}</div>

@@ -7,7 +7,7 @@
  * display-name step done or rejected when known; everything else is guidance.
  */
 
-import { CheckCircle2, Circle, ExternalLink, XCircle } from "lucide-react";
+import { CheckCircle2, ChevronRight, Circle, ExternalLink, XCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup } from "../settings-row";
@@ -33,7 +33,13 @@ export function GreenTickChecklist({ nameStatus }: { nameStatus?: string | null 
     key !== "displayName" || !name ? "todo" : APPROVED_NAMES.has(name) ? "done" : REJECTED_NAMES.has(name) ? "rejected" : "todo";
 
   return (
-    <SettingsGroup title={t("title")} footer={`${t("description")} ${t("footnote")}`}>
+    <SettingsGroup footer={`${t("description")} ${t("footnote")}`}>
+      <details className="group/tick">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+          {t("title")}
+          <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground transition-transform group-open/tick:rotate-90" />
+        </summary>
+        <div className="ms-4 border-t border-separator" />
         <ol className="contents">
           {STEPS.map(({ key, href }) => {
             const status = state(key);
@@ -67,6 +73,7 @@ export function GreenTickChecklist({ nameStatus }: { nameStatus?: string | null 
             );
           })}
         </ol>
+      </details>
     </SettingsGroup>
   );
 }

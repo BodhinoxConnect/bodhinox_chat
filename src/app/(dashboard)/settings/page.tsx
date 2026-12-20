@@ -214,7 +214,11 @@ function SettingsPageInner() {
     const anchor = entry.anchor;
     void go(entry.section).then((opened) => {
       if (opened && anchor) {
-        window.setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
+        // A page with its own tabs (WhatsApp) first opens the tab that holds the card.
+        window.setTimeout(() => {
+          window.dispatchEvent(new CustomEvent('settings:reveal', { detail: anchor }));
+          window.setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+        }, 150);
       }
     });
   };

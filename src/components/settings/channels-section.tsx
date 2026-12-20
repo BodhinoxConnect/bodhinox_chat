@@ -33,7 +33,8 @@ function MessagingChannel({ active, accountId }: { active: 'whatsapp' | 'instagr
       {active === 'whatsapp' ? <WhatsAppConfig /> : <InstagramCard key={accountId} />}
       {/* WhatsApp shows its keywords among its own settings rows. */}
       {enabled && active === 'instagram' && <ConsentKeywordsCard key={`${accountId}-${active}`} channel={active} />}
-      {enabled && <ChannelShortcuts channel={active} />}
+      {/* WhatsApp's shortcuts are dropped: the same pages are in the main menu. */}
+      {enabled && active === 'instagram' && <ChannelShortcuts channel={active} />}
     </div>
   );
 }

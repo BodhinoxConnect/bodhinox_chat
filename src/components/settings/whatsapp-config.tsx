@@ -2,6 +2,7 @@
 import { authFetch } from '@/lib/auth/client';
 
 import { useEffect, useRef, useState, useCallback } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import {
   CheckCircle2,
@@ -21,6 +22,7 @@ import { IceBreakersCard } from './ice-breakers-card';
 import { FormsEncryptionCard } from './forms-encryption-card';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Switch } from '@/components/ui/switch';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { SettingsPanelHead } from './settings-panel-head';
 import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import { ChannelEnableRow, useChannelEnabled } from './channel-enable-row';
@@ -29,6 +31,7 @@ import { CallRecordingCard } from './numbers/call-recording-card';
 import { NumbersList } from './numbers/numbers-list';
 import { NumberSummaryCard } from './numbers/number-summary-card';
 import { ConsentKeywordsCard } from './consent-keywords-card';
+import { ConsentPolicySection } from './consent-policy-section';
 import type { EmbeddedSignupConnected } from './numbers/embedded-signup-button';
 import { WhatsAppLinkCard } from './numbers/whatsapp-link-card';
 import { FinishSetupChecklist, showsSetupChecklist } from './numbers/finish-setup-checklist';
@@ -68,6 +71,38 @@ function healthResetReason(payload: { needs_reset?: boolean; reason?: string }):
   return null;
 }
 
+/** The WhatsApp page's tabs, kept in the address as ?section= (Numbers, the first, leaves it out). */
+const WHATSAPP_TABS = ['numbers', 'links', 'conversations', 'calls', 'advanced'] as const;
+type WhatsAppTab = (typeof WHATSAPP_TABS)[number];
+
+function useWhatsAppTab() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const fromUrl = searchParams.get('section');
+  // Local state switches at once; the address follows with replace, so Back leaves the page, not the tab.
+  const [tab, setTabState] = useState<WhatsAppTab>(
+    (WHATSAPP_TABS as readonly string[]).includes(fromUrl ?? '') ? (fromUrl as WhatsAppTab) : 'numbers',
+  );
+  const setTab = useCallback((next: WhatsAppTab) => {
+    setTabState(next);
+    const params = new URLSearchParams(window.location.search);
+    if (next === 'numbers') params.delete('section');
+    else params.set('section', next);
+    router.replace(`/settings?${params.toString()}`, { scroll: false });
+  }, [router]);
+  // A settings search result whose card sits on another tab opens that tab before it scrolls.
+  useEffect(() => {
+    const reveal = (event: Event) => {
+      const id = (event as CustomEvent<string>).detail;
+      const owner = document.getElementById(id)?.closest<HTMLElement>('[data-wa-tab]')?.dataset.waTab;
+      if (owner) setTab(owner as WhatsAppTab);
+    };
+    window.addEventListener('settings:reveal', reveal);
+    return () => window.removeEventListener('settings:reveal', reveal);
+  }, [setTab]);
+  return [tab, setTab] as const;
+}
+
 export function WhatsAppConfig() {
   const t = useTranslations('Settings.whatsapp');
   const enabled = useChannelEnabled('whatsapp');
@@ -91,6 +126,7 @@ function WhatsAppConfigBody() {
   const t = useTranslations('Settings.whatsapp');
   const tn = useTranslations('whatsappNumbers');
   const confirm = useConfirm();
+  const [tab, setTab] = useWhatsAppTab();
   const db = createClient();
   // A workspace can connect several numbers (whatsapp_config rows keyed by
   // account_id). The list at the top picks which one the page shows; numbers
@@ -108,6 +144,15 @@ function WhatsAppConfigBody() {
   const [resetting, setResetting] = useState(false);
   const [config, setConfig] = useState<WhatsAppConfigType | null>(null);
   const { numbers, reload: reloadNumbers } = useWhatsAppNumbers();
+  // On a narrow screen the tab bar scrolls sideways: keep the open tab in view.
+  useEffect(() => {
+    const list = document.querySelector<HTMLElement>('[data-wa-tabs]');
+    const active = list?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!list || !active) return;
+    const l = list.getBoundingClientRect();
+    const a = active.getBoundingClientRect();
+    list.scrollTo({ left: list.scrollLeft + a.left - l.left - (l.width - a.width) / 2 });
+  }, [tab, loading, config, numbers.length]);
   const selectedNumber = config ? numbers.find((n) => n.id === config.id) ?? null : null;
   // The business profile dialog of the number the page is showing.
   const [profileOpen, setProfileOpen] = useState(false);
@@ -457,37 +502,25 @@ function WhatsAppConfigBody() {
     </div>
   );
 
+  // No tabs before a number is connected: only the list and its Add number button.
+  const showTabs = Boolean(config) || numbers.length > 0;
+  // The list of numbers heads the Numbers tab, or stands alone before any number is connected.
+  const numbersList = (
+    <NumbersList
+      numbers={numbers}
+      selectedId={config?.id ?? null}
+      canEdit={canEditSettings}
+      onSelect={(id) => {
+        if (accountId) void fetchConfig(accountId, id);
+      }}
+      onChanged={handleNumbersChanged}
+      action={canEditSettings ? <WhatsAppConnectChooser onConnected={handleConnected} label={numbers.length > 0 ? tn('chooser.addNumber') : undefined} /> : undefined}
+    />
+  );
+
   return (
       <div className="space-y-6">
-        {/* Every connected number; picks which one the page shows below. */}
-        <NumbersList
-          numbers={numbers}
-          selectedId={config?.id ?? null}
-          canEdit={canEditSettings}
-          onSelect={(id) => {
-            if (accountId) void fetchConfig(accountId, id);
-          }}
-          onChanged={handleNumbersChanged}
-          action={canEditSettings ? <WhatsAppConnectChooser onConnected={handleConnected} label={numbers.length > 0 ? tn('chooser.addNumber') : undefined} /> : undefined}
-        />
-
-        {/* The shown number at a glance (ManyChat's account card). */}
-        {config && selectedNumber && (
-          <NumberSummaryCard
-            number={selectedNumber}
-            registered={isRegistered}
-            verifying={verifyingRegistration}
-            onVerify={handleVerifyRegistration}
-            registrationNote={registrationNote}
-            registrationDetails={registrationDetails}
-          />
-        )}
-
-        {/* Numbers connected through Embedded Signup: what is left before they can send. */}
-        {numbers.filter(showsSetupChecklist).map((n) => (
-          <FinishSetupChecklist key={n.id} number={n} canEdit={canEditSettings} onChanged={reloadNumbers} />
-        ))}
-
+        {/* Problems show above the tabs, so they are seen whichever tab is open. */}
         {/* Corrupted-token reset banner */}
         {showResetBanner && (
           <Alert className="border-amber-500/30 bg-amber-500/10">
@@ -557,71 +590,112 @@ function WhatsAppConfigBody() {
           </Alert>
         )}
 
-        {/* The business profile of the number the page is showing (Meta's copy).
-            Hidden for a removed number: it has no token, so the route answers 409. */}
-        {config && selectedNumber && !selectedNumber.removed && (
-          <SettingsGroup>
-            <SettingsRow label={t('businessProfileTitle')} hint={t('businessProfileDesc', { name: numberLabel(selectedNumber, tn) })}>
-              <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={() => setProfileOpen(true)}>
-                {canEditSettings ? t('businessProfileEdit') : t('businessProfileView')}
-              </Button>
-            </SettingsRow>
-            <BusinessProfileDialog
-              key={selectedNumber.id}
-              numberId={selectedNumber.id}
-              numberLabel={numberLabel(selectedNumber, tn)}
-              open={profileOpen}
-              onOpenChange={setProfileOpen}
-              canEdit={canEditSettings}
-            />
-          </SettingsGroup>
-        )}
+        {/* Numbers connected through Embedded Signup: what is left before they can send. */}
+        {numbers.filter(showsSetupChecklist).map((n) => (
+          <FinishSetupChecklist key={n.id} number={n} canEdit={canEditSettings} onChanged={reloadNumbers} />
+        ))}
 
-        {/* A chat link, QR code and website button for a number (built in the browser). */}
-        {numbers.length > 0 && <CallRecordingCard canEdit={canEditSettings} />}
-        {numbers.length > 0 && <WhatsAppLinkCard numbers={numbers} />}
-        {/* v1.3-j: links and QR codes that say which one brought the customer. Admins only. */}
-        {numbers.length > 0 && chatSourceTrackingUiEnabled() && canEditSettings && <TrackedLinksCard numbers={numbers} />}
-
-        {/* STOP / START words: who stops getting marketing and who comes back. */}
-        {config && <ConsentKeywordsCard channel="whatsapp" className="" />}
-
-        {/* Both are per number; they start on the number the page is showing. */}
-        {config && <IceBreakersCard key={`ice-${config.id}`} numberId={config.id} canEdit={canEditSettings} />}
-
-        {config && <FormsEncryptionCard key={`forms-${config.id}`} numberId={config.id} canEdit={canEditSettings} />}
-
-        {/* Attachment retention. Only meaningful once a number is
-          connected, since it governs what the webhook does with
-          inbound media. */}
-        {config && (
-          <SettingsGroup title={t('mediaTitle')}>
-            <SettingsSwitchRow
-              title={t('mirrorInbound')}
-              description={
-                <>
-                  {t('mirrorInboundDesc')}
-                  {!mirrorMedia && (
-                    <span className="mt-1 block text-amber-600 dark:text-amber-500">
-                      {t('mirrorInboundOffWarning')}
-                    </span>
-                  )}
-                </>
-              }
-              control={
-                <Switch
-                  checked={mirrorMedia}
-                  onCheckedChange={handleToggleMirrorMedia}
-                  disabled={savingMirror || !canEditSettings}
-                  aria-label={t('mirrorInbound')}
+        {showTabs ? (
+          <Tabs value={tab} onValueChange={(v) => setTab(v as WhatsAppTab)} className="gap-6">
+            <TabsList data-wa-tabs aria-label={t('tabs.label')} className="no-scrollbar max-w-full overflow-x-auto overflow-y-hidden">
+              {WHATSAPP_TABS.map((id) => (
+                <TabsTrigger key={id} value={id} className="px-3">
+                  {t(`tabs.${id}`)}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+            {/* Every tab stays mounted: a switch keeps unsaved edits in its forms. */}
+            <TabsContent value="numbers" keepMounted data-wa-tab="numbers" className="space-y-6">
+              {numbersList}
+              {/* The shown number at a glance (ManyChat's account card). */}
+              {config && selectedNumber && (
+                <NumberSummaryCard
+                  number={selectedNumber}
+                  registered={isRegistered}
+                  verifying={verifyingRegistration}
+                  onVerify={handleVerifyRegistration}
+                  registrationNote={registrationNote}
+                  registrationDetails={registrationDetails}
                 />
-              }
-            />
-          </SettingsGroup>
-          )}
+              )}
 
-        {/* Green tick guidance; the display-name step follows the shown number's name status. */}
-        {config && <GreenTickChecklist nameStatus={selectedNumber?.name_status ?? null} />}
+              {/* The business profile of the number the page is showing (Meta's copy).
+                  Hidden for a removed number: it has no token, so the route answers 409. */}
+              {config && selectedNumber && !selectedNumber.removed && (
+                <SettingsGroup>
+                  <SettingsRow label={t('businessProfileTitle')} hint={t('businessProfileDesc', { name: numberLabel(selectedNumber, tn) })}>
+                    <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={() => setProfileOpen(true)}>
+                      {canEditSettings ? t('businessProfileEdit') : t('businessProfileView')}
+                    </Button>
+                  </SettingsRow>
+                  <BusinessProfileDialog
+                    key={selectedNumber.id}
+                    numberId={selectedNumber.id}
+                    numberLabel={numberLabel(selectedNumber, tn)}
+                    open={profileOpen}
+                    onOpenChange={setProfileOpen}
+                    canEdit={canEditSettings}
+                  />
+                </SettingsGroup>
+              )}
+
+              {/* Green tick guidance; the display-name step follows the shown number's name status. */}
+              {config && <GreenTickChecklist nameStatus={selectedNumber?.name_status ?? null} />}
+            </TabsContent>
+            <TabsContent value="links" keepMounted data-wa-tab="links" className="space-y-6">
+              {/* A chat link, QR code and website button for a number (built in the browser). */}
+              {numbers.length > 0 && <WhatsAppLinkCard numbers={numbers} />}
+              {/* v1.3-j: links and QR codes that say which one brought the customer. Admins only. */}
+              {numbers.length > 0 && chatSourceTrackingUiEnabled() && canEditSettings && <TrackedLinksCard numbers={numbers} />}
+            </TabsContent>
+            <TabsContent value="conversations" keepMounted data-wa-tab="conversations" className="space-y-6">
+              {/* STOP / START words: who stops getting marketing and who comes back. */}
+              {config && <ConsentKeywordsCard channel="whatsapp" className="" withPolicy={false} />}
+
+              {/* Both are per number; they start on the number the page is showing. */}
+              {config && <IceBreakersCard key={`ice-${config.id}`} numberId={config.id} canEdit={canEditSettings} />}
+
+              {/* Attachment retention. Only meaningful once a number is
+                connected, since it governs what the webhook does with
+                inbound media. */}
+              {config && (
+                <SettingsGroup title={t('mediaTitle')}>
+                  <SettingsSwitchRow
+                    title={t('mirrorInbound')}
+                    description={
+                      <>
+                        {t('mirrorInboundDesc')}
+                        {!mirrorMedia && (
+                          <span className="mt-1 block text-amber-600 dark:text-amber-500">
+                            {t('mirrorInboundOffWarning')}
+                          </span>
+                        )}
+                      </>
+                    }
+                    control={
+                      <Switch
+                        checked={mirrorMedia}
+                        onCheckedChange={handleToggleMirrorMedia}
+                        disabled={savingMirror || !canEditSettings}
+                        aria-label={t('mirrorInbound')}
+                      />
+                    }
+                  />
+                </SettingsGroup>
+                )}
+            </TabsContent>
+            <TabsContent value="calls" keepMounted data-wa-tab="calls" className="space-y-6">
+              {numbers.length > 0 && <CallRecordingCard canEdit={canEditSettings} />}
+            </TabsContent>
+            <TabsContent value="advanced" keepMounted data-wa-tab="advanced" className="space-y-6">
+              {/* Who stops getting what after an opt-out, and the privacy wording label: rarely changed. */}
+              {config && <ConsentPolicySection className="" />}
+              {config && <FormsEncryptionCard key={`forms-${config.id}`} numberId={config.id} canEdit={canEditSettings} />}
+            </TabsContent>
+          </Tabs>
+        ) : (
+          numbersList
+        )}
       </div>
   );
 }

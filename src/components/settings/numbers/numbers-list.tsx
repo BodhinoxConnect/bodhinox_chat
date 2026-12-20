@@ -185,6 +185,9 @@ export function NumbersList({ numbers, selectedId, canEdit, onSelect, onChanged,
     await onChanged({ removedId: n.id });
   }
 
+  // The marketing-delivery explanations show under the first connected number only.
+  const firstLiveId = numbers.find((n) => !n.removed && n.status === 'connected')?.id;
+
   return (
     <SettingsGroup
       title={t('settings.title')}
@@ -196,6 +199,7 @@ export function NumbersList({ numbers, selectedId, canEdit, onSelect, onChanged,
         )}
         {numbers.length === 0 && <div className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center px-4 py-3 text-sm text-muted-foreground')}>{t('settings.empty')}</div>}
         {numbers.map((n) => {
+          const explain = n.id === firstLiveId;
           const selected = n.id === selectedId;
           const busy = busyId === n.id;
           return (
@@ -293,7 +297,7 @@ export function NumbersList({ numbers, selectedId, canEdit, onSelect, onChanged,
               {!n.removed && (
                 <div className="mt-2 divide-y divide-separator border-t border-separator empty:hidden">
                   <NumberCallingRow number={n} canEdit={canEdit} onChanged={() => void onChanged({})} />
-                  <NumberMarketingRouteRow number={n} canEdit={canEdit} />
+                  <NumberMarketingRouteRow number={n} canEdit={canEdit} explain={explain} />
                 </div>
               )}
               <div className="mt-2 space-y-1 empty:hidden">

@@ -6318,7 +6318,15 @@
       "numberDisconnectedHint": "Nothing sends from this number. To use it again, connect it with \"{action}\". Its conversations, campaigns and flows are kept.",
       "connectionCheckFailed": "Connection check failed",
       "notRegisteredNote": "Meta is not delivering this number's messages yet.",
-      "lastAttemptFailedNote": "The last registration attempt failed."
+      "lastAttemptFailedNote": "The last registration attempt failed.",
+      "tabs": {
+        "label": "WhatsApp settings",
+        "numbers": "Numbers",
+        "links": "Chat links",
+        "conversations": "Conversations",
+        "calls": "Calls",
+        "advanced": "Advanced"
+      }
     },
     "sections": {
       "overview": "Overview",
@@ -11870,7 +11878,8 @@
         "onboarded": "Your WhatsApp account is ready for optimised delivery.",
         "eligible": "To use it, accept the Marketing Messages terms in WhatsApp Manager > Overview, then press Check. Until then messages use normal delivery.",
         "unknown": "Meta has not confirmed yet whether this number can use it. Until then messages use normal delivery.",
-        "refused": "Paused: Meta refused optimised delivery. Messages use normal delivery for 24 hours. To try sooner, turn it off and on again."
+        "refused": "Paused: Meta refused optimised delivery. Messages use normal delivery for 24 hours. To try sooner, turn it off and on again.",
+        "unknownShort": "Not confirmed by Meta yet."
       },
       "check": "Check",
       "checked": "Status updated",
@@ -29812,7 +29821,7 @@
   },
   "ChatLinks": {
     "title": "Tracked chat links and QR codes",
-    "footer": "A chat is counted only when the customer sends the message with the (ref ...) part left in. Clicks are kept for 90 days.",
+    "footer": "A chat counts only if the customer sends the message without deleting the short code at its end. Clicks are kept for 90 days.",
     "newLink": "New tracked link",
     "editLink": "Edit tracked link",
     "formDesc": "Make one link for each poster, post or page, then see which one brings customers.",

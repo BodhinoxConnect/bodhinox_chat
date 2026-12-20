@@ -106,37 +106,47 @@ export function NumberSummaryCard({
   const quality = qualityKey(number.quality_rating);
   const nameStatus = number.name_status?.toUpperCase() ?? null;
 
+  const approved = nameStatus === 'APPROVED';
+  const declined = !!nameStatus && (nameStatus.includes('DECLINED') || nameStatus.includes('REJECTED'));
+  // Only what needs attention shows up front: an unapproved display name and an unregistered number.
+  const showNameStatus = !!nameStatus && !approved;
+  const showProblems = showNameStatus || !registered;
+  const hasIds = !!number.phone_number_id || !!number.waba_id;
+
   return (
     <SummaryCard label={t('title', { name })}>
+      {/* Name takes two columns; limit and quality fill the rest, so 4-up, 2-up and 1-up all pack without holes. */}
       <SummaryRow>
         <SummaryName label={t('displayName')} name={name} initial={name.trim().charAt(0).toUpperCase() || '#'} />
-        <Cell label={t('phoneNumberId')}><CopyValue value={number.phone_number_id} label={t('phoneNumberId')} /></Cell>
-        <Cell label={t('limit')}>{tierText(number.messaging_limit_tier, tn)}</Cell>
-      </SummaryRow>
-      <div className="mx-4 border-t border-separator" />
-      <SummaryRow>
-        <Cell label={t('wabaId')}>{number.waba_id ? <CopyValue value={number.waba_id} label={t('wabaId')} /> : '—'}</Cell>
+        <Cell label={t('limit')} className="sm:border-l-0 @3xl:border-l">{tierText(number.messaging_limit_tier, tn)}</Cell>
         <Cell label={t('quality')}>
           <span className={cn(PILL, QUALITY_CLASSES[quality])}>{tn(`settings.ratings.${quality}`)}</span>
         </Cell>
-        <Cell label={t('nameStatus')}>
-          {nameStatus ? (
-            <span className={cn(PILL, nameStatus === 'APPROVED' ? GOOD : nameStatus.includes('DECLINED') || nameStatus.includes('REJECTED') ? BAD : WAIT)}>
-              {nameStatus === 'APPROVED' ? t('approved') : nameStatus.includes('DECLINED') || nameStatus.includes('REJECTED') ? t('declined') : t('inReview')}
-            </span>
-          ) : '—'}
-        </Cell>
-        <Cell label={t('registration')}>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className={cn(PILL, registered ? GOOD : WAIT)}>{registered ? t('registered') : t('notRegistered')}</span>
-            <Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-8" onClick={onVerify} disabled={verifying}>
-              {verifying ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <RefreshCw className="size-4" aria-hidden />}
-              {t('verify')}
-            </Button>
-          </div>
-          {registrationNote && <p className="mt-1 text-xs text-muted-foreground">{registrationNote}</p>}
-        </Cell>
       </SummaryRow>
+      {showProblems && (
+        <>
+          <div className="mx-4 border-t border-separator" />
+          <SummaryRow>
+            {showNameStatus && (
+              <Cell label={t('nameStatus')}>
+                <span className={cn(PILL, declined ? BAD : WAIT)}>{declined ? t('declined') : t('inReview')}</span>
+              </Cell>
+            )}
+            {!registered && (
+              <Cell label={t('registration')}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className={cn(PILL, WAIT)}>{t('notRegistered')}</span>
+                  <Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-8" onClick={onVerify} disabled={verifying}>
+                    {verifying ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <RefreshCw className="size-4" aria-hidden />}
+                    {t('verify')}
+                  </Button>
+                </div>
+                {registrationNote && <p className="mt-1 text-xs text-muted-foreground">{registrationNote}</p>}
+              </Cell>
+            )}
+          </SummaryRow>
+        </>
+      )}
       {/* WhatsApp account status from the health sync; shown once known. */}
       {(number.payment_method_status || number.business_verification_status || number.account_review_status) && (
         <>
@@ -158,10 +168,24 @@ export function NumberSummaryCard({
           </SummaryRow>
         </>
       )}
-      {registrationDetails && (
+      {(hasIds || registrationDetails) && (
         <details className="mx-4 border-t border-separator py-3 text-sm">
-          <summary className="cursor-pointer text-muted-foreground hover:text-foreground">{t('details')}</summary>
-          <div className="mt-2">{registrationDetails}</div>
+          <summary className="cursor-pointer text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary">{t('details')}</summary>
+          <div className="mt-2 space-y-2">
+            {number.phone_number_id && (
+              <div className="min-w-0">
+                <p className="text-xs text-muted-foreground">{t('phoneNumberId')}</p>
+                <CopyValue value={number.phone_number_id} label={t('phoneNumberId')} />
+              </div>
+            )}
+            {number.waba_id && (
+              <div className="min-w-0">
+                <p className="text-xs text-muted-foreground">{t('wabaId')}</p>
+                <CopyValue value={number.waba_id} label={t('wabaId')} />
+              </div>
+            )}
+            {registrationDetails && <div>{registrationDetails}</div>}
+          </div>
         </details>
       )}
     </SummaryCard>

@@ -6318,7 +6318,15 @@
       "numberDisconnectedHint": "이 번호에서는 아무것도 발송되지 않습니다. 다시 사용하려면 \"{action}\" 버튼으로 연결하세요. 대화, 캠페인, 플로우는 그대로 유지됩니다.",
       "connectionCheckFailed": "연결 확인 실패",
       "notRegisteredNote": "Meta가 아직 이 번호의 메시지를 전달하지 않습니다.",
-      "lastAttemptFailedNote": "마지막 등록 시도가 실패했습니다."
+      "lastAttemptFailedNote": "마지막 등록 시도가 실패했습니다.",
+      "tabs": {
+        "label": "WhatsApp 설정",
+        "numbers": "번호",
+        "links": "채팅 링크",
+        "conversations": "대화",
+        "calls": "통화",
+        "advanced": "고급"
+      }
     },
     "sections": {
       "overview": "개요",
@@ -11870,7 +11878,8 @@
         "onboarded": "WhatsApp 계정이 최적화된 전송을 사용할 준비가 되었습니다.",
         "eligible": "사용하려면 WhatsApp 관리자 > 개요에서 Marketing Messages 약관에 동의한 다음 확인을 누르세요. 그때까지 메시지는 일반 전송을 사용합니다.",
         "unknown": "Meta가 이 번호의 사용 가능 여부를 아직 확인하지 않았습니다. 그때까지 메시지는 일반 전송을 사용합니다.",
-        "refused": "일시 중지됨: Meta가 최적화된 전송을 거부했습니다. 24시간 동안 메시지는 일반 전송을 사용합니다. 더 빨리 다시 시도하려면 껐다가 다시 켜세요."
+        "refused": "일시 중지됨: Meta가 최적화된 전송을 거부했습니다. 24시간 동안 메시지는 일반 전송을 사용합니다. 더 빨리 다시 시도하려면 껐다가 다시 켜세요.",
+        "unknownShort": "Meta에서 아직 확인하지 않았어요."
       },
       "check": "확인",
       "checked": "상태가 업데이트되었습니다",
@@ -29812,7 +29821,7 @@
   },
   "ChatLinks": {
     "title": "추적 채팅 링크 및 QR 코드",
-    "footer": "고객이 (ref ...) 부분을 지우지 않고 메시지를 보낸 경우에만 채팅으로 집계됩니다. 클릭 기록은 90일 동안 보관됩니다.",
+    "footer": "고객이 메시지 끝의 짧은 코드를 지우지 않고 보낸 경우에만 채팅으로 집계됩니다. 클릭 기록은 90일 동안 보관됩니다.",
     "newLink": "새 추적 링크",
     "editLink": "추적 링크 편집",
     "formDesc": "포스터, 게시물, 페이지마다 링크를 하나씩 만들고 어떤 링크로 고객이 오는지 확인하세요.",

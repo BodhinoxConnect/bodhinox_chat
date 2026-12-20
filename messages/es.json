@@ -6318,7 +6318,15 @@
       "numberDisconnectedHint": "No se envía nada desde este número. Para volver a usarlo, conéctalo con \"{action}\". Sus conversaciones, campañas y flujos se conservan.",
       "connectionCheckFailed": "Falló la comprobación de conexión",
       "notRegisteredNote": "Meta aún no entrega los mensajes de este número.",
-      "lastAttemptFailedNote": "El último intento de registro falló."
+      "lastAttemptFailedNote": "El último intento de registro falló.",
+      "tabs": {
+        "label": "Ajustes de WhatsApp",
+        "numbers": "Números",
+        "links": "Enlaces de chat",
+        "conversations": "Conversaciones",
+        "calls": "Llamadas",
+        "advanced": "Avanzado"
+      }
     },
     "sections": {
       "overview": "Resumen",
@@ -11870,7 +11878,8 @@
         "onboarded": "Tu cuenta de WhatsApp está lista para la entrega optimizada.",
         "eligible": "Para usarla, acepta las condiciones de Marketing Messages en el Administrador de WhatsApp > Resumen y pulsa Comprobar. Hasta entonces, los mensajes usan la entrega normal.",
         "unknown": "Meta aún no ha confirmado si este número puede usarla. Hasta entonces, los mensajes usan la entrega normal.",
-        "refused": "En pausa: Meta rechazó la entrega optimizada. Los mensajes usan la entrega normal durante 24 horas. Para probar antes, desactívala y vuelve a activarla."
+        "refused": "En pausa: Meta rechazó la entrega optimizada. Los mensajes usan la entrega normal durante 24 horas. Para probar antes, desactívala y vuelve a activarla.",
+        "unknownShort": "Meta aún no lo ha confirmado."
       },
       "check": "Comprobar",
       "checked": "Estado actualizado",
@@ -29812,7 +29821,7 @@
   },
   "ChatLinks": {
     "title": "Enlaces de chat y códigos QR con seguimiento",
-    "footer": "Un chat solo se cuenta si el cliente envía el mensaje sin quitar la parte (ref ...). Los clics se guardan 90 días.",
+    "footer": "Un chat solo cuenta si el cliente envía el mensaje sin borrar el código corto del final. Los clics se guardan 90 días.",
     "newLink": "Nuevo enlace con seguimiento",
     "editLink": "Editar enlace con seguimiento",
     "formDesc": "Crea un enlace para cada cartel, publicación o página y mira cuál trae clientes.",

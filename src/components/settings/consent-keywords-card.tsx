@@ -115,7 +115,7 @@ export function WhatsAppConsentForm({ data, className = 'mt-10' }: { data: Conse
   const hasOptOutReply = Boolean(form.opt_out_reply?.trim());
   const button = hasOptOutReply && form.resubscribe_button;
 
-  const replyField = (id: string, key: 'opt_out_reply' | 'opt_in_reply', label: string, suggested: string) => (
+  const replyField = (id: string, key: 'opt_out_reply' | 'opt_in_reply', label: string, suggested: string, showHelp = false) => (
     <SettingsBlock className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Label htmlFor={id}>{label}</Label>
@@ -126,7 +126,7 @@ export function WhatsAppConsentForm({ data, className = 'mt-10' }: { data: Conse
       </div>
       <Textarea id={id} value={form[key] ?? ''} disabled={!editable} maxLength={data.limits.reply_chars} rows={3}
         onChange={(e) => set({ [key]: e.target.value === '' ? null : e.target.value })} />
-      <p className="text-xs text-muted-foreground">{t('replyHelp')}</p>
+      {showHelp && <p className="text-xs text-muted-foreground">{t('replyHelp')}</p>}
     </SettingsBlock>
   );
 
@@ -137,7 +137,7 @@ export function WhatsAppConsentForm({ data, className = 'mt-10' }: { data: Conse
           builtInText={t('builtInWords', { words: BUILT_IN_OPT_OUT.join(', ') })} helpText={t('keywordsHelp')}
           onChange={(words) => set({ opt_out_keywords: words })} />
       </SettingsBlock>
-      {replyField('wa-opt-out-reply', 'opt_out_reply', t('optOutReply'), t('suggestedOptOut'))}
+      {replyField('wa-opt-out-reply', 'opt_out_reply', t('optOutReply'), t('suggestedOptOut'), true)}
       <SettingsSwitchRow title={t('resubscribeButton')} description={t('resubscribeButtonHelp')}
         control={<Switch checked={button} disabled={!editable || !hasOptOutReply} aria-label={t('resubscribeButton')}
           onCheckedChange={(on) => set({ resubscribe_button: on })} />} />
@@ -150,7 +150,7 @@ export function WhatsAppConsentForm({ data, className = 'mt-10' }: { data: Conse
       )}
       <SettingsBlock>
         <KeywordEditor id="wa-opt-in-words" label={t('ownOptIn')} words={form.opt_in_keywords} disabled={!editable}
-          builtInText={t('builtInWords', { words: BUILT_IN_OPT_IN.join(', ') })} helpText={t('keywordsHelp')}
+          builtInText={t('builtInWords', { words: BUILT_IN_OPT_IN.join(', ') })}
           onChange={(words) => set({ opt_in_keywords: words })} />
       </SettingsBlock>
       {replyField('wa-opt-in-reply', 'opt_in_reply', t('optInReply'), t('suggestedOptIn'))}
@@ -194,12 +194,13 @@ export function InstagramAllChannels({ data }: { data: ConsentSettingsData }) {
   );
 }
 
-/** The card; the WhatsApp tab also gets the opt-out strength (v1.1-i, nothing while that switch is off). */
-export function ConsentKeywordsCard({ channel, className = 'mt-10' }: { channel: Channel; className?: string }) {
+/** The card; on WhatsApp it also gets the opt-out strength (v1.1-i, nothing while that switch is off) unless
+ *  `withPolicy` is false, where the page shows that part on its own (the WhatsApp page's Advanced tab). */
+export function ConsentKeywordsCard({ channel, className = 'mt-10', withPolicy = true }: { channel: Channel; className?: string; withPolicy?: boolean }) {
   return (
     <>
       <KeywordsCard channel={channel} className={className} />
-      {channel === 'whatsapp' && <ConsentPolicySection />}
+      {channel === 'whatsapp' && withPolicy && <ConsentPolicySection />}
     </>
   );
 }
