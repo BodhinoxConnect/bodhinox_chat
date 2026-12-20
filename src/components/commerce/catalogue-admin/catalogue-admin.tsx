@@ -408,28 +408,6 @@ function ProductsTab({ canManage, onOpenCategories }: { canManage: boolean; onOp
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="flex-1" />
-        <DropdownMenu>
-          <DropdownMenuTrigger aria-label={tl("moreActions")}
-            className="inline-flex size-11 items-center justify-center rounded-lg border border-border text-muted-foreground hover:bg-muted sm:size-9">
-            <MoreHorizontal className="h-4 w-4" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56">
-            {canManage && (
-              <>
-                <DropdownMenuItem onClick={() => void exportCsv()}>{tCsv("export")}</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setCsvOpen(true)}>{tCsv("import")}</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setPlatformOpen(true)}>{tPlatform("open")}</DropdownMenuItem>
-                <DropdownMenuSeparator />
-              </>
-            )}
-            <DropdownMenuItem onClick={onOpenCategories}><Tag className="h-4 w-4" /> {ts("categories")}</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setMetaOpen(true)}><Store className="h-4 w-4" /> {tTabs("meta")}</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        {canManage && <Button className="min-h-11 sm:min-h-9" onClick={() => setEditing(null)}><Plus className="h-4 w-4" /> {t("create")}</Button>}
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-0 flex-1 basis-48 sm:max-w-xs">
           <Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input type="search" value={filter.q ?? ""} onChange={(e) => update({ q: e.target.value })} placeholder={t("search")} aria-label={t("search")} className="min-h-11 pl-8 sm:min-h-9" />
@@ -458,6 +436,25 @@ function ProductsTab({ canManage, onOpenCategories }: { canManage: boolean; onOp
             label: <>{v === "grid" ? <LayoutGrid className="h-4 w-4" aria-hidden /> : <List className="h-4 w-4" aria-hidden />}<span className="sr-only">{v === "grid" ? ts("gridView") : ts("tableView")}</span></>,
           }))}
         />
+        <DropdownMenu>
+          <DropdownMenuTrigger aria-label={tl("moreActions")}
+            className="inline-flex size-11 items-center justify-center rounded-full border border-border bg-card text-muted-foreground hover:bg-muted sm:size-9">
+            <MoreHorizontal className="h-4 w-4" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-56">
+            {canManage && (
+              <>
+                <DropdownMenuItem onClick={() => void exportCsv()}>{tCsv("export")}</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setCsvOpen(true)}>{tCsv("import")}</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setPlatformOpen(true)}>{tPlatform("open")}</DropdownMenuItem>
+                <DropdownMenuSeparator />
+              </>
+            )}
+            <DropdownMenuItem onClick={onOpenCategories}><Tag className="h-4 w-4" /> {ts("categories")}</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setMetaOpen(true)}><Store className="h-4 w-4" /> {tTabs("meta")}</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        {canManage && <Button className="min-h-11 sm:min-h-9" onClick={() => setEditing(null)}><Plus className="h-4 w-4" /> {t("create")}</Button>}
       </div>
       <FilterChips chips={chips} onClearAll={clearFilters} />
 

@@ -7,10 +7,13 @@ import Link from 'next/link';
 import { MessageCircle } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
+import { StateBadge } from '@/components/commerce/orders/state-badge';
+import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { TableCell, TableRow } from '@/components/ui/table';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import type { CallListItem } from '@/lib/calls/call-list';
+import type { Tone } from '@/lib/commerce/order-state';
 import { avatarTone, initials } from '@/lib/ui/avatar-tone';
 import { cn } from '@/lib/utils';
 import { CallIcon } from './call-line';
@@ -20,19 +23,9 @@ import { RecordingPlayer } from './recording-player';
 
 type Status = 'answered' | Exclude<CallLineKind, 'incoming' | 'outgoing'>;
 
-const PILL = 'inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap';
-const TONE: Record<string, string> = {
-  answered: 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300',
-  missed: 'bg-red-500/10 text-red-700 dark:text-red-300',
-  notConnected: 'bg-red-500/10 text-red-700 dark:text-red-300',
-  declined: 'bg-amber-500/15 text-amber-800 dark:text-amber-300',
-  noAnswer: 'bg-amber-500/15 text-amber-800 dark:text-amber-300',
-  ringing: 'bg-sky-500/12 text-sky-700 dark:text-sky-300',
-  inCall: 'bg-sky-500/12 text-sky-700 dark:text-sky-300',
-};
-const DOT: Record<string, string> = {
-  answered: 'bg-emerald-500', missed: 'bg-red-500', notConnected: 'bg-red-500',
-  declined: 'bg-amber-500', noAnswer: 'bg-amber-500', ringing: 'bg-sky-500', inCall: 'bg-sky-500',
+// The same soft state label as orders and payments (StateBadge), so every list names a state the same way.
+const TONE: Record<Status, Tone> = {
+  answered: 'ok', missed: 'bad', notConnected: 'bad', declined: 'warn', noAnswer: 'warn', ringing: 'accent', inCall: 'accent',
 };
 
 export function CallRow({ call, chatHref }: { call: CallListItem; chatHref: string | null }) {
@@ -47,11 +40,11 @@ export function CallRow({ call, chatHref }: { call: CallListItem; chatHref: stri
   const duration = formatCallDuration(call.duration_seconds, tLine);
   const missed = status === 'missed' || status === 'notConnected';
   return (
-    <TableRow data-call-row={call.id} className="hover:bg-muted/40">
-      <TableCell className="max-w-44 py-3 ps-3 sm:max-w-80 sm:ps-4">
+    <TableRow data-call-row={call.id}>
+      <TableCell className="max-w-44 sm:max-w-80">
         <span className="flex min-w-0 items-center gap-3">
           <span className="relative shrink-0">
-            <span aria-hidden className={cn('flex size-10 items-center justify-center rounded-full text-sm font-semibold', avatarTone(name))}>
+            <span aria-hidden className={cn('flex size-8 items-center justify-center rounded-full text-xs font-semibold', avatarTone(name))}>
               {initials(call.contact?.name || null)}
             </span>
             <span className="bg-card ring-card absolute -end-1.5 -bottom-1 flex size-[18px] items-center justify-center rounded-full ring-2">
@@ -67,21 +60,18 @@ export function CallRow({ call, chatHref }: { call: CallListItem; chatHref: stri
           </span>
         </span>
       </TableCell>
-      <TableCell className="py-3">
+      <TableCell>
         <span className="flex flex-wrap items-center gap-1.5">
-          <span className={cn(PILL, TONE[status])}>
-            <span aria-hidden className={cn('size-1.5 rounded-full', DOT[status])} />
-            {t(`statuses.${status}`)}
-          </span>
+          <StateBadge tone={TONE[status]}>{t(`statuses.${status}`)}</StateBadge>
           {call.returned === false && (
-            <span data-call-not-returned className={cn(PILL, 'border border-red-500/30 text-red-700 dark:text-red-300')}>{t('notReturned')}</span>
+            <Badge variant="outline" data-call-not-returned>{t('notReturned')}</Badge>
           )}
         </span>
       </TableCell>
-      <TableCell className="text-muted-foreground hidden py-3 lg:table-cell">{call.answered_by ? (call.answered_by.name ?? t('formerMember')) : '–'}</TableCell>
-      <TableCell className="text-muted-foreground hidden py-3 tabular-nums md:table-cell">{duration || '–'}</TableCell>
-      <TableCell className="text-muted-foreground hidden py-3 tabular-nums sm:table-cell">{time}</TableCell>
-      <TableCell className="py-3 ps-0 pe-1 text-end sm:ps-2 sm:pe-4">
+      <TableCell className="text-muted-foreground hidden lg:table-cell">{call.answered_by ? (call.answered_by.name ?? t('formerMember')) : '–'}</TableCell>
+      <TableCell className="text-muted-foreground hidden tabular-nums md:table-cell">{duration || '–'}</TableCell>
+      <TableCell className="text-muted-foreground hidden tabular-nums sm:table-cell">{time}</TableCell>
+      <TableCell className="text-end">
         {chatHref && (
           <Link href={chatHref} className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'text-primary min-h-11 min-w-11 px-0 sm:min-h-0 sm:min-w-0 sm:px-2.5')}>
             <MessageCircle aria-hidden />

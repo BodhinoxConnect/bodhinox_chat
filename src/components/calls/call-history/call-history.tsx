@@ -222,10 +222,10 @@ export function CallHistoryView({
       ) : failed ? (
         <InlineError message={t('failed')} onRetry={onRetry} />
       ) : calls === null ? (
-        <div aria-hidden data-calls-loading className="border-border bg-card divide-border divide-y overflow-hidden rounded-2xl border">
+        <div aria-hidden data-calls-loading className="border-border bg-card divide-border divide-y overflow-hidden rounded-xl border">
           {[0, 1, 2, 3].map((n) => (
-            <div key={n} className="flex items-center gap-3 px-4 py-3">
-              <div className="bg-muted size-10 animate-pulse rounded-full" />
+            <div key={n} className="flex items-center gap-3 px-3.5 py-2.5">
+              <div className="bg-muted size-8 animate-pulse rounded-full" />
               <div className="flex-1 space-y-2">
                 <div className="bg-muted h-3 w-40 animate-pulse rounded" />
                 <div className="bg-muted h-3 w-24 animate-pulse rounded" />
@@ -237,23 +237,23 @@ export function CallHistoryView({
         <EmptyState icon={Phone} title={t(filters.tab === 'missed' ? 'emptyMissed' : 'empty')} />
       ) : (
         <>
-          <div className="border-border bg-card overflow-hidden rounded-2xl border">
-            <Table>
-              <TableHeader>
-                <TableRow className="bg-muted/40 hover:bg-muted/40">
-                  <TableHead className="ps-3 sm:ps-4">{t('contact')}</TableHead>
+          <div className="border-border bg-card overflow-x-auto rounded-xl border">
+            <Table className="[&_td]:px-3.5 [&_td]:py-2.5">
+              <TableHeader className="bg-muted [&_th]:text-muted-foreground [&_th]:h-9 [&_th]:px-3.5 [&_th]:text-xs [&_th]:font-semibold">
+                <TableRow>
+                  <TableHead>{t('contact')}</TableHead>
                   <TableHead>{t('status')}</TableHead>
                   <TableHead className="hidden lg:table-cell">{t('answeredBy')}</TableHead>
                   <TableHead className="hidden md:table-cell">{t('duration')}</TableHead>
                   <TableHead className="hidden sm:table-cell">{t('time')}</TableHead>
-                  <TableHead className="ps-0 pe-1 sm:ps-2 sm:pe-4"><span className="sr-only">{t('openChat')}</span></TableHead>
+                  <TableHead><span className="sr-only">{t('openChat')}</span></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {groups.map((group) => (
                   <Fragment key={group.day}>
                     <TableRow data-calls-day={group.day} className="hover:bg-transparent">
-                      <th colSpan={6} scope="colgroup" className="text-muted-foreground bg-background/60 px-4 pt-4 pb-1.5 text-start text-xs font-semibold">
+                      <th colSpan={6} scope="colgroup" className="text-muted-foreground px-3.5 pt-4 pb-1.5 text-start text-xs font-semibold">
                         {group.label}
                       </th>
                     </TableRow>
