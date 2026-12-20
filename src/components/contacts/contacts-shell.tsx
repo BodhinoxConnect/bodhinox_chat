@@ -13,7 +13,9 @@ import { cn } from '@/lib/utils';
 import { useCan } from '@/hooks/use-can';
 import { PreviewPill } from '@/components/preview/preview-kit';
 
-const ROW = 'flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-start text-[13px] transition-colors duration-150 outline-none focus-visible:ring-3 focus-visible:ring-ring/50';
+// Apple's sidebar (Mail, Finder): icons in the accent blue, text in the text colour, a soft grey pill on the
+// open view, no boxes. The list sits on a sheet a step darker than the page beside it.
+const ROW = 'flex h-8 w-full min-w-0 items-center gap-2 rounded-[8px] px-2 text-start text-[13px] text-foreground transition-colors duration-150 outline-none focus-visible:ring-3 focus-visible:ring-ring/50';
 
 export function ContactsShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -41,11 +43,11 @@ export function ContactsShell({ children }: { children: ReactNode }) {
         <Link
           href={item.href}
           aria-current={active ? 'page' : undefined}
-          className={cn(ROW, item.preview && 'gap-1.5', active ? 'bg-muted text-foreground font-semibold' : 'text-foreground/85 hover:bg-muted/60')}
+          className={cn(ROW, item.preview && 'gap-1.5', active ? 'bg-foreground/[0.08] font-medium dark:bg-foreground/[0.12]' : 'hover:bg-foreground/[0.04] dark:hover:bg-foreground/[0.06]')}
         >
-          <item.icon className="text-muted-foreground size-4 shrink-0" aria-hidden />
+          <item.icon className="text-primary size-4 shrink-0" aria-hidden />
           <span className="truncate">{item.label}</span>
-          {item.preview && <PreviewPill className="ms-auto px-1.5" />}
+          {item.preview && <PreviewPill className="ms-auto bg-foreground/[0.06] px-1.5 text-muted-foreground dark:text-muted-foreground" />}
         </Link>
       </li>
     );
@@ -53,10 +55,11 @@ export function ContactsShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="studio-fill bg-card flex min-h-0 min-w-0 flex-1" data-testid="contacts-shell">
-      <nav aria-label={ts('contacts')} data-contacts-rail className="border-border bg-card hidden h-full w-[200px] shrink-0 flex-col border-e lg:flex">
+      <nav aria-label={ts('contacts')} data-contacts-rail className="border-separator hidden h-full w-[200px] shrink-0 flex-col border-e bg-[color-mix(in_srgb,var(--foreground)_3%,var(--card))] lg:flex">
         <div className="slim-scroll min-h-0 flex-1 overflow-y-auto px-2 py-2">
           <ul className="space-y-px">{items.map(row)}</ul>
-          <ul className="bg-muted/50 mt-3 space-y-px rounded-xl p-1">{more.map(row)}</ul>
+          <p aria-hidden className="text-muted-foreground mt-4 px-2 pb-1 text-xs font-semibold">{ts('more')}</p>
+          <ul className="space-y-px">{more.map(row)}</ul>
         </div>
       </nav>
       {people ? (
