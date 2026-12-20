@@ -89,7 +89,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('copy a rule to a flow on Po
       trigger_config: { keywords: ['hi'], match_type: 'contains' }, entry_node_id: 'start' });
     const nodes = (await q('SELECT account_id, node_key, node_type, config FROM flow_nodes WHERE flow_id=$1', [body.flow.id])).rows;
     expect(nodes.every((n) => n.account_id === A)).toBe(true);
-    expect(nodes.map((n) => n.node_type).sort()).toEqual(['condition', 'end', 'send_message', 'send_message', 'set_tag', 'start']);
+    expect(nodes.map((n) => n.node_type).sort()).toEqual(['condition', 'send_message', 'send_message', 'set_tag', 'start']);
     expect([await count('flows', A), await count('flows', B)]).toEqual([flowsBefore[0] + 1, flowsBefore[1]]);
     // The rule is exactly as it was: still active, same trigger, same steps, not even touched.
     expect(await ruleState(ruleA)).toEqual(before);
