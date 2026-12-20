@@ -160,9 +160,10 @@ describe("Phase 4.2 nodes", () => {
       end,
     ];
     expect(errors(nodes).map((i) => `${i.node_key}.${i.field}`).sort()).toEqual([
-      "api.body", "api.fallback_next", "api.headers.0", "api.method", "api.routes.0.status", "api.url",
+      // An empty next step (the API fallback, the button's route) ends the run: not an issue.
+      "api.body", "api.headers.0", "api.method", "api.routes.0.status", "api.url",
       "assign.agent_id", "go.flow_id",
-      "tpl.body_params.0", "tpl.buttons.0.next_node_key", "tpl.buttons.0.reply_id", "tpl.template_name",
+      "tpl.body_params.0", "tpl.buttons.0.reply_id", "tpl.template_name",
     ]);
   });
 

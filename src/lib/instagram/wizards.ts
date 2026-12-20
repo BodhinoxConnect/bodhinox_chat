@@ -18,6 +18,7 @@ import { Prisma } from '@prisma/client';
 
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
+import { withoutEndSteps } from '@/lib/flows/end-steps';
 import {
   commentLinkNodes,
   emailLeadNodes,
@@ -315,6 +316,12 @@ function flowName(input: WizardInput): string {
 
 /** The answers → a draft Instagram flow (pure; `now` fixes the "next post" cut-off). */
 export function buildWizardFlow(input: WizardInput, now: Date = new Date()): WizardFlowDraft {
+  const draft = wizardFlowShape(input, now);
+  // No End step: the last message ends the run (end-steps.ts); the read-back adds it back to match.
+  return { ...draft, nodes: withoutEndSteps(draft.nodes, draft.entry_node_id) };
+}
+
+function wizardFlowShape(input: WizardInput, now: Date): WizardFlowDraft {
   const base = {
     name: flowName(input),
     description: tWizard(`${WIZARD_TITLE_KEY[input.wizard]}.description`),

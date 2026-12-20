@@ -14,7 +14,7 @@ vi.mock('@/lib/webhooks/deliver', async (importOriginal) => ({
 }));
 
 import { dispatchInboundToFlows, handleFlowTimer } from './engine';
-import { FlowVersionError, publishFlow } from './versions';
+import { publishFlow } from './versions';
 import { ALL_CAPABILITIES } from './node-registry';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
@@ -97,24 +97,18 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('End step on PostgreSQL', { 
     expect(await runsOf(flow)).toEqual([{ status: 'completed', end_reason: 'end_node' }]);
   });
 
-  it('a step with a required next left empty is refused at publish, so no published run meets it', async () => {
+  it('the End step is optional: a step with no next publishes and its run completes with end_node', async () => {
     const flow = await flowWith(`end${seed}c`, [
       { node_key: 'start', node_type: 'start', config: { next_node_key: 'note' } },
       { node_key: 'note', node_type: 'set_attribute', config: { target: 'var', key: 'seen', value: 'yes' } },
     ]);
-    const refused = await publish(flow).then(() => null, (err: unknown) => err);
-    expect(refused).toBeInstanceOf(FlowVersionError);
-    expect(refused).toMatchObject({ code: 'invalid', status: 422 });
-    expect((refused as FlowVersionError).detail).toMatchObject({
-      issues: expect.arrayContaining([expect.objectContaining({ severity: 'error', node_key: 'note', field: 'next_node_key' })]),
-    });
-    expect((await q('SELECT status, published_version_id FROM flows WHERE id=$1', [flow])).rows[0]).toEqual({ status: 'draft', published_version_id: null });
+    await publish(flow);
     await say(await contact(), `end${seed}c`);
-    expect(await runsOf(flow)).toEqual([]);
+    expect(await runsOf(flow)).toEqual([{ status: 'completed', end_reason: 'end_node' }]);
   });
 
-  it('a run on an unvalidated row with an empty next still fails with missing_next_node (unchanged defensive outcome)', async () => {
-    // Only a row written outside publish (an older live flow, or direct SQL) can get here.
+  it('a run on an unvalidated row with an empty next completes too (the End step is optional)', async () => {
+    // A row written outside publish (an older live flow, or direct SQL).
     const flow = await flowWith(`end${seed}d`, [
       { node_key: 'start', node_type: 'start', config: { next_node_key: 'note' } },
       { node_key: 'note', node_type: 'set_attribute', config: { target: 'var', key: 'seen', value: 'yes', delay_seconds: 60 } },
@@ -123,7 +117,22 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('End step on PostgreSQL', { 
     const run = (await q(`INSERT INTO flow_runs(account_id,flow_id,user_id,contact_id,conversation_id,status,current_node_key,transition_seq,delay_until)
       VALUES($1,$2,$3,$4,$5,'active','note',1,now()) RETURNING id`, [A, flow, user, c.contact, c.conversation])).rows[0].id as string;
     expect(await withJobScope({ accountId: A, role: 'owner' }, () => handleFlowTimer({ accountId: A, runId: run, nodeKey: 'note', seq: 1, kind: 'delay' }))).toBe('fired');
-    expect((await q('SELECT status, end_reason FROM flow_runs WHERE id=$1', [run])).rows[0]).toEqual({ status: 'failed', end_reason: 'missing_next_node' });
+    expect((await q('SELECT status, end_reason FROM flow_runs WHERE id=$1', [run])).rows[0]).toEqual({ status: 'completed', end_reason: 'end_node' });
+  });
+
+  it('a question with no next step waits for the answer, saves it, then ends the run', async () => {
+    const flow = await flowWith(`end${seed}f`, [
+      { node_key: 'start', node_type: 'start', config: { next_node_key: 'ask' } },
+      { node_key: 'ask', node_type: 'collect_input', config: { prompt_text: 'Your name?', var_key: 'name' } },
+    ], A, 'active');
+    const c = await contact();
+    // The run is waiting on the question (its prompt was sent earlier).
+    const run = (await q(`INSERT INTO flow_runs(account_id,flow_id,user_id,contact_id,conversation_id,status,current_node_key,transition_seq)
+      VALUES($1,$2,$3,$4,$5,'active','ask',1) RETURNING id`, [A, flow, user, c.contact, c.conversation])).rows[0].id as string;
+    await say(c, 'Ana');
+    const row = (await q('SELECT status, end_reason, current_node_key, vars FROM flow_runs WHERE id=$1', [run])).rows[0];
+    expect(row).toMatchObject({ status: 'completed', end_reason: 'end_node', current_node_key: 'ask' });
+    expect(row.vars).toMatchObject({ name: 'Ana' });
   });
 
   it('runs stay in their own workspace', async () => {

@@ -16,7 +16,8 @@ import { authFetch } from '@/lib/auth/client';
 import { isChannel } from '@/lib/channels/capabilities';
 import type { Channel } from '@/types';
 
-export const GOAL_MAX = 2000;
+/** Must match FLOW_GOAL_MAX in src/lib/ai/flow-generator.ts (checked by a test). */
+export const GOAL_MAX = 5000;
 
 export interface AiGenerateDialogProps {
   open: boolean;

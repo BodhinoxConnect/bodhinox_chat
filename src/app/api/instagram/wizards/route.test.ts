@@ -131,12 +131,12 @@ describe('POST /api/instagram/wizards', () => {
     const res = await post({ ...body, ask_follow_up: true, follow_up_text: 'Still keen?', follow_up_hours: 6 });
     expect(res.status).toBe(201);
     const { draft } = h.creates[0] as { draft: { nodes: { node_key: string; node_type: string; config: Record<string, unknown> }[] } };
-    expect(draft.nodes.map((n) => n.node_key)).toEqual(['start', 'opening', 'link', 'wait', 'clicked', 'reminder', 'end']);
+    expect(draft.nodes.map((n) => n.node_key)).toEqual(['start', 'opening', 'link', 'wait', 'clicked', 'reminder']);
     const byKey = Object.fromEntries(draft.nodes.map((n) => [n.node_key, n]));
     expect(byKey.link.config).toMatchObject({ track_clicks: true, next_node_key: 'wait' });
     expect(byKey.wait.config).toMatchObject({ mode: 'duration', amount: 6, unit: 'hours', next_node_key: 'clicked' });
-    expect(byKey.clicked.config).toMatchObject({ subject: 'link_click', subject_key: 'link', true_next: 'end', false_next: 'reminder' });
-    expect(byKey.reminder.config).toMatchObject({ text: 'Still keen?', next_node_key: 'end' });
+    expect(byKey.clicked.config).toMatchObject({ subject: 'link_click', subject_key: 'link', true_next: '', false_next: 'reminder' });
+    expect(byKey.reminder.config).toMatchObject({ text: 'Still keen?', next_node_key: '' });
   });
 
   it('keeps the old graph with the follow-up off and still refuses every other unknown field', async () => {

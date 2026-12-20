@@ -2,6 +2,8 @@
 // which boxes each guided setup shows, and which box a field refused by
 // POST /api/instagram/wizards belongs to. Client-safe (no server imports).
 
+import { withEndStep } from '@/lib/flows/end-steps';
+
 export type WizardId = 'comment_links' | 'grow_followers' | 'story_leads';
 
 /**
@@ -168,7 +170,8 @@ export function wizardAnswersFromFlow(flow: WizardFlowSource, nodes: readonly Wi
   if (Array.isArray(flow.extra_triggers) ? flow.extra_triggers.length > 0 : flow.extra_triggers != null) return null;
   if (!isObj(flow.trigger_config)) return null;
   const byKey = new Map<string, WizardNodeSource>();
-  for (const n of nodes) {
+  // A setup saved without its End step (the End step is optional) reads back as the shape it was built with.
+  for (const n of withEndStep(nodes)) {
     if (byKey.has(n.node_key) || !isObj(n.config)) return null;
     byKey.set(n.node_key, n);
   }

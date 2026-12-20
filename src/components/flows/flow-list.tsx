@@ -102,6 +102,7 @@ import {
 } from "@/components/automation/automation-items";
 import { duplicateRule, removeItem, rename, setLive } from "@/components/automation/automation-actions";
 import { KIND_ICON, NewAutomationDialog, type NewAutomationInput } from "@/components/automation/new-automation-dialog";
+import { isEmptyFolderView, newAutomationFolder } from "@/components/flows/new-in-folder";
 import { RenameDialog } from "@/components/automation/rename-dialog";
 import { CopyToFlowDialog, type CopyToFlowRule } from "@/components/automation/copy-to-flow-dialog";
 import { RulesMovingBanner } from "@/components/automation/rules-moving-banner";
@@ -405,6 +406,19 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
     return () => { live = false; };
   }, [instagramOn, unified]);
 
+  /** Files a just-made flow in the folder picked in the rail (when it is on that folder's channel). */
+  async function fileInPickedFolder(flowId: string, section: Channel) {
+    const folderId = newAutomationFolder({ foldersOn, folderFilter, folderChannel, channel: section });
+    if (!folderId) return;
+    const res = await authFetch(`/api/flows/${flowId}/folder`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ folder_id: folderId }),
+    }).catch(() => null);
+    // The flow is made either way; only the filing failed.
+    if (!res?.ok) toast.error(tFolders("fileFailed", { name: folderName.get(folderId) ?? "" }));
+  }
+
   async function createFlow(name: string, section: Channel) {
     const res = await authFetch("/api/flows", {
       method: "POST",
@@ -413,6 +427,7 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
     });
     if (!res.ok) throw new Error(await errorText(res, t("createError")));
     const json = (await res.json()) as { flow: FlowRow };
+    await fileInPickedFolder(json.flow.id, section);
     router.push(editorPath(json.flow.id, section));
   }
 
@@ -462,6 +477,7 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
         throw new Error(json.error ?? t("cloneFailedStatus", { status: res.status }));
       }
       const json = (await res.json()) as { flow: FlowRow };
+      await fileInPickedFolder(json.flow.id, section);
       setCreateOpen(false);
       router.push(editorPath(json.flow.id, section));
     } catch (err) {
@@ -772,6 +788,11 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
   // Desktop: New sits at the header's right like the Inbox's New message (see header-slot.tsx).
   const inHeader = headerActions ? "lg:hidden" : undefined;
   const inTrash = statusFilter === "archived";
+  // Only a folder is picked and it holds nothing: offer to make one there instead of "clear the filters".
+  const emptyFolder = isEmptyFolderView({
+    folderId: folderChannel ? newAutomationFolder({ foldersOn, folderFilter, folderChannel, channel: folderChannel }) : null,
+    query, statusFilter, triggerFilter, kindTab,
+  });
   const channelCount = (value: "all" | Channel) =>
     items.filter((item) => item.status !== "archived" && itemMatches(item, { kind: kindTab, status: "all", trigger: "all", folder: "all", query: "", channel: value })).length;
   const pickChannel = (value: "all" | Channel) => {
@@ -974,7 +995,16 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
           )}
 
           <div className="slim-scroll min-h-0 flex-1 overflow-y-auto">
-          {visibleItems.length === 0 ? (
+          {visibleItems.length === 0 && emptyFolder ? (
+            <div className="p-4 sm:p-6" data-testid="empty-folder"><UiEmptyState
+              icon={FolderOpen}
+              title={tFolders("emptyTitle", { name: folderName.get(folderFilter) ?? "" })}
+              body={tFolders("emptyBody")}
+              action={canCreate ? (
+                <Button size="sm" onClick={() => setCreateOpen(true)}><Plus className="h-4 w-4" />{tFolders("emptyCreate")}</Button>
+              ) : undefined}
+            /></div>
+          ) : visibleItems.length === 0 ? (
             <div className="p-4 sm:p-6"><UiEmptyState
               icon={inTrash && !query.trim() ? Trash2 : Search}
               title={statusFilter === "archived" && !query.trim() ? tList("trashEmpty") : unified ? tList("noMatches") : t("noMatches")}
@@ -1051,11 +1081,15 @@ export function FlowList({ channel, kind }: { channel: Channel | "all"; kind?: A
         sequencesOn={instagramOn}
         onUseFlowTemplate={(slug, section) => void handleUseTemplate(slug, section)}
         onCreate={handleCreateNew}
-        onAiCreated={(id, aiChannel) => { setCreateOpen(false); router.push(editorPath(id, aiChannel)); }}
+        onAiCreated={async (id, aiChannel) => {
+          await fileInPickedFolder(id, aiChannel);
+          setCreateOpen(false);
+          router.push(editorPath(id, aiChannel));
+        }}
         onGuidedSetup={(wizard) => openGuided({ wizard })}
       />
 
-      {unified && <GuidedSetupSheet request={guided} onClose={closeGuided} />}
+      {unified && <GuidedSetupSheet request={guided} onClose={closeGuided} onCreated={(id) => fileInPickedFolder(id, "instagram")} />}
 
       <DeleteDialog item={deleting} busy={!!deleting && busyKey === deleting.key} onCancel={() => setDeleting(null)}
         onConfirm={(item) => void confirmDelete(item)} />

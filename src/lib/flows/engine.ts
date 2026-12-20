@@ -74,10 +74,9 @@ export async function advanceFromNodeKey(
   // SHOULD catch but doesn't yet in v1), we bail rather than loop.
   for (let safety = 0; safety < 64; safety += 1) {
     if (!currentKey) {
-      await logEvent(db, run.id, "error", null, {
-        reason: "next_node_key was null mid-advance",
-      });
-      await endRun(db, run.id, "failed", "missing_next_node");
+      // A step with no next step ends the run: the End step is optional.
+      await logEvent(db, run.id, "completed", null, { reason: "no_next_step" });
+      await endRun(db, run.id, "completed", "end_node");
       return { outcome: "completed" };
     }
     const node: FlowNodeRow | null = nodes.get(currentKey) ?? null;
@@ -169,7 +168,7 @@ export async function advanceFromNodeKey(
     }
     if (node.node_type === "randomizer") {
       const choice = chooseRandomizerPath({ config: node.config, nodeKey: node.node_key, contactId: run.contact_id, vars: run.vars });
-      if (!choice || !choice.path.next_node_key) {
+      if (!choice) {
         await logEvent(db, run.id, "error", node.node_key, { reason: "randomizer_no_path" });
         await endRun(db, run.id, "failed", "randomizer_no_path");
         return { outcome: "completed" };
@@ -872,7 +871,8 @@ export async function advanceCurrentNodeKey(
 export async function claimReplyTransition(
   db: AdminClient,
   run: FlowRunRow,
-  nextNodeKey: string,
+  /** Empty: the step has no next step, so the run stays on it and the advance that follows ends it. */
+  nextNodeKey: string | null | undefined,
   extra: Record<string, unknown> = {},
 ): Promise<boolean> {
   const fromKey = run.current_node_key;
@@ -882,7 +882,7 @@ export async function claimReplyTransition(
     .from("flow_runs")
     .update({
       ...extra,
-      current_node_key: nextNodeKey,
+      current_node_key: nextNodeKey || fromKey,
       transition_seq: nextSeq,
       reprompt_count: 0,
       wait_until: null,
@@ -900,7 +900,7 @@ export async function claimReplyTransition(
     return false;
   }
   if (!Array.isArray(data) || data.length !== 1) return false;
-  run.current_node_key = nextNodeKey;
+  run.current_node_key = nextNodeKey || fromKey;
   run.transition_seq = nextSeq;
   run.reprompt_count = 0;
   committedRuns.add(run);
@@ -1180,7 +1180,8 @@ async function handleReplyForActiveRun(
     const cfg = currentNode.config as unknown as IgPrivateReplyNodeConfig;
     const tapped = code?.kind === "opt_in" && code.runId === run.id && code.nodeKey === currentNode.node_key;
     const typed = message.kind === "text" && message.text.trim() !== "";
-    if (!(tapped || typed) || !cfg.next_node_key) return { consumed: true, flow_run_id: run.id, outcome: "waiting" };
+    // No next step: the opt-in still counts, then the run ends.
+    if (!(tapped || typed)) return { consumed: true, flow_run_id: run.id, outcome: "waiting" };
     if (!(await claimReplyTransition(db, run, cfg.next_node_key))) return lostReplyRace(db, run, currentNode.node_key);
     const eventId = commentEventOf(run);
     if (eventId) await recordCommentOptIn(run.account_id, eventId, run.id).catch(() => console.error("[flows] opt-in record failed", { runId: run.id }));
@@ -1211,7 +1212,8 @@ async function handleReplyForActiveRun(
     const cfg = currentNode.config as unknown as SendFormNodeConfig;
     const ours = currentNode.node_type === "send_form" && message.trusted &&
       message.flow_run_id === run.id && message.node_key === currentNode.node_key;
-    if (!ours || !cfg.var_key || !cfg.next_node_key) return { consumed: true, flow_run_id: run.id, outcome: "waiting" };
+    // No next step: the answers are kept, then the run ends.
+    if (!ours || !cfg.var_key) return { consumed: true, flow_run_id: run.id, outcome: "waiting" };
     const newVars = { ...run.vars, ...formAnswerVars(cfg.var_key, message.answers) };
     if (!(await claimReplyTransition(db, run, cfg.next_node_key, { vars: newVars }))) {
       return lostReplyRace(db, run, currentNode.node_key);
@@ -1348,7 +1350,8 @@ async function handleReplyForActiveRun(
     }
   }
 
-  if (matched) {
+  // "" is a tapped option with no next step: the run ends after the tap.
+  if (matched !== null) {
     if (!(await claimReplyTransition(db, run, matched))) {
       return lostReplyRace(db, run, currentNode.node_key);
     }

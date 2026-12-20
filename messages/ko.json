@@ -5472,7 +5472,11 @@
       "moved": "{name}(으)로 옮겼어요.",
       "movedTop": "최상위로 옮겼어요.",
       "saveFailed": "폴더를 저장하지 못했어요. 다시 시도해 주세요.",
-      "count": "자동화 {count}개"
+      "count": "자동화 {count}개",
+      "fileFailed": "자동화는 만들어졌지만 {name}에 넣지 못했습니다. 폴더로 이동을 사용하세요.",
+      "emptyTitle": "{name} 폴더가 비어 있습니다",
+      "emptyBody": "여기에서 만든 새 자동화는 이 폴더에 저장됩니다.",
+      "emptyCreate": "자동화 만들기"
     },
     "listRow": {
       "runs": "실행",

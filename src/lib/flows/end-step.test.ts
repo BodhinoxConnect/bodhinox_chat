@@ -2,19 +2,18 @@ import { describe, expect, it } from "vitest";
 import { validateFlowForActivation } from "./validate";
 import { IMPLEMENTED_NODE_TYPES } from "./node-registry";
 
-// P3 row 5: the End step. The engine fails a run with `missing_next_node` when
-// it is handed an empty next step mid-run (engine.ts, advanceFromNodeKey). A
-// published flow never reaches that path: every step either has a next port the
-// publish validator requires, or the engine itself ends the run as completed
-// (end_node) when its optional port is empty. This file checks that for every
-// step type, so a new type has to pick one of the two.
+// The End step is optional (as in AiSensy and ManyChat): a step whose next port
+// is empty ends the run as completed (engine.ts, advanceFromNodeKey). Publish
+// accepts an empty port on every step type; a port that names a step that does
+// not exist is still refused. Skip, timeout and answer-expiry ports keep their
+// own rules. This file checks that for every step type.
 
 const flow = { name: "End check", trigger_type: "manual" as const, trigger_config: {}, entry_node_id: "start" };
 
 type Case = { config: Record<string, unknown>; field: string };
 
-/** Step types whose empty next is refused at publish: the port named in `field` is required. */
-const REQUIRED: Record<string, Case[]> = {
+/** Step types and the port (`field`) that may be left empty: the run ends there. */
+const ENDS_WHEN_EMPTY: Record<string, Case[]> = {
   send_message: [{ config: { text: "Hi" }, field: "next_node_key" }],
   send_media: [{ config: { media_type: "image", media_url: "https://example.test/a.png" }, field: "next_node_key" }],
   send_buttons: [{ config: { text: "Pick", buttons: [{ reply_id: "a", title: "A" }] }, field: "buttons.0.next_node_key" }],
@@ -53,14 +52,14 @@ const REQUIRED: Record<string, Case[]> = {
   randomizer: [{ config: { paths: [{ id: "a", weight: 50, next_node_key: "done" }, { id: "b", weight: 50 }] }, field: "paths.1.next_node_key" }],
   smart_delay: [{ config: { mode: "for", amount: 1, unit: "hours" }, field: "next_node_key" }],
   google_sheets: [{ config: { op: "insert_row", spreadsheet_id: "abc", sheet: "S", columns: [{ column: "A", value: "1" }] }, field: "next_node_key" }],
-  // A private reply that waits for the "open DM" tap must say where the run goes next.
+  // A private reply that waits for the "open DM" tap: the tap ends the run.
   ig_private_reply: [{ config: { text: "Hi", opt_in_label: "Open" }, field: "next_node_key" }],
 };
 
 /**
  * Step types whose next port may be empty at publish. The engine ends the run
  * as completed / end_node there (engine.ts and engine/send.ts), never as
- * failed / missing_next_node.
+ * failed.
  */
 const OPTIONAL_END: Record<string, Record<string, unknown>> = {
   actions: { actions: [{ type: "set_workspace_field", key: "orders", mode: "increment", value: "1" }] },
@@ -79,20 +78,31 @@ function issuesFor(nodeType: string, config: Record<string, unknown>) {
   return validateFlowForActivation(flow, [
     { node_key: "start", node_type: "start", config: { next_node_key: "x" } },
     { node_key: "x", node_type: nodeType, config },
-    { node_key: "done", node_type: "end", config: {} },
+    { node_key: "done", node_type: "send_message", config: { text: "Bye" } },
   ]);
 }
 
-describe("End step: an empty next is refused at publish or ends the run cleanly", () => {
+/** The same config with `field` pointing at a step that does not exist. */
+function dangling(config: Record<string, unknown>, field: string): Record<string, unknown> {
+  const copy = structuredClone(config);
+  const path = field.split(".");
+  let at: Record<string, unknown> = copy;
+  for (const part of path.slice(0, -1)) at = at[part] as Record<string, unknown>;
+  at[path[path.length - 1]] = "ghost";
+  return copy;
+}
+
+describe("End step is optional: an empty next publishes and ends the run", () => {
   it("covers every step type", () => {
-    const classified = new Set([...Object.keys(REQUIRED), ...Object.keys(OPTIONAL_END), ...TERMINAL, ...ENTRY]);
+    const classified = new Set([...Object.keys(ENDS_WHEN_EMPTY), ...Object.keys(OPTIONAL_END), ...TERMINAL, ...ENTRY]);
     expect(IMPLEMENTED_NODE_TYPES.filter((type) => !classified.has(type))).toEqual([]);
   });
 
-  for (const [type, cases] of Object.entries(REQUIRED)) {
+  for (const [type, cases] of Object.entries(ENDS_WHEN_EMPTY)) {
     for (const { config, field } of cases) {
-      it(`${type}: an empty ${field} is refused at publish`, () => {
-        expect(issuesFor(type, config)).toContainEqual(expect.objectContaining({ severity: "error", node_key: "x", field }));
+      it(`${type}: an empty ${field} publishes; one naming a missing step is refused`, () => {
+        expect(issuesFor(type, config).filter((i) => i.severity === "error" && i.node_key === "x" && i.field === field)).toEqual([]);
+        expect(issuesFor(type, dangling(config, field))).toContainEqual(expect.objectContaining({ severity: "error", node_key: "x", field }));
       });
     }
   }
@@ -107,12 +117,26 @@ describe("End step: an empty next is refused at publish or ends the run cleanly"
   it("the entry step must point somewhere", () => {
     const issues = validateFlowForActivation(flow, [
       { node_key: "start", node_type: "start", config: {} },
-      { node_key: "done", node_type: "end", config: {} },
+      { node_key: "done", node_type: "send_message", config: { text: "Hi" } },
     ]);
     expect(issues).toContainEqual(expect.objectContaining({ severity: "error", node_key: "start", field: "next_node_key" }));
   });
 
-  it("an End step needs no next and publishes", () => {
+  it("a flow with no End step publishes", () => {
+    expect(validateFlowForActivation(flow, [
+      { node_key: "start", node_type: "start", config: { next_node_key: "hi" } },
+      { node_key: "hi", node_type: "send_message", config: { text: "Hi" } },
+    ]).filter((i) => i.severity === "error")).toEqual([]);
+  });
+
+  it("a question's skip, timeout and expiry ports still need a step when offered", () => {
+    const q = (config: Record<string, unknown>) => issuesFor("collect_input", { prompt_text: "Name?", var_key: "name", ...config })
+      .filter((i) => i.severity === "error" && i.node_key === "x").map((i) => i.field);
+    expect(q({ skip_label: "Skip" })).toContain("skip_next");
+    expect(q({ timeout_minutes: 30 })).toContain("after_timeout");
+  });
+
+  it("an old flow's End step still publishes", () => {
     expect(validateFlowForActivation(flow, [
       { node_key: "start", node_type: "start", config: { next_node_key: "done" } },
       { node_key: "done", node_type: "end", config: {} },

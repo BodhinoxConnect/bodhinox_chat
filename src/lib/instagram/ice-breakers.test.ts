@@ -81,8 +81,8 @@ describe('commentRuleFlowDraft', () => {
     expect(draft.entry_node_id).toBe('start');
     expect(draft.nodes.map((n) => [n.node_key, n.node_type, n.config])).toEqual([
       ['start', 'start', { next_node_key: 'private_reply' }],
-      ['private_reply', 'ig_private_reply', { text: 'Here it is', next_node_key: 'end' }],
-      ['end', 'end', {}],
+      // No End step: the run ends after the reply.
+      ['private_reply', 'ig_private_reply', { text: 'Here it is', next_node_key: '' }],
     ]);
     expect(draft.name).toContain('price, link');
   });

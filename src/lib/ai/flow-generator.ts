@@ -26,10 +26,11 @@ import { flowNodesFor, flowTriggersFor, isChannel, nodeAvailableOn, type Channel
 import type { FlowNodeType } from '@/lib/flows/types'
 import { INSTAGRAM_LIMITS } from '@/lib/instagram/graph-limits'
 import { flowSendFailurePathEnabled } from '@/lib/flows/send-failure-flag'
+import { withoutEndSteps } from '@/lib/flows/end-steps'
 import { generateReply } from './generate'
 import { AiError, type AiConfig, type AiUsage, type ChatMessage, type GenerateResult } from './types'
 
-export const FLOW_GOAL_MAX = 2000
+export const FLOW_GOAL_MAX = 5000
 /**
  * "Start with AI chat" (row 8, P3 B5): the follow-up turns a chat may send
  * with its first goal. The server keeps no chat: the client sends the goal
@@ -348,13 +349,13 @@ export function buildFlowGeneratorPrompt(ctx: FlowGeneratorContext): string {
     ' "nodes": [{"key": unique snake_case id (not "start"), "type": one of the types below, "config": object}] (at most ' + GENERATED_NODE_LIMIT + ' nodes)}',
     '',
     'Node types and their config ("next" and *_next values are keys of other nodes in this flow):',
-    ...types.map((type) => `- ${type}: ${nodeShape(type)}`),
+    ...types.filter((type) => type !== 'end').map((type) => `- ${type}: ${nodeShape(type)}`),
     ...(instagram && types.includes('send_list')
       ? ['On Instagram a send_list is shown as quick replies: at most 11 rows, each title at most 20 chars, no descriptions.']
       : []),
     ...(instagram ? instagramRules(types) : []),
     '',
-    'Rules: every non-terminal step must lead somewhere; every path must finish at an "end" or "handoff" node;',
+    'Rules: a step with no next step ends the conversation, so leave its "next" empty where the flow is done; do not add "end" nodes;',
     'every node must be reachable from the entry; keep messages short, friendly and in the language of the goal;',
     'refer to collected answers as {{vars.<var_key>}}; use set_tag and tag conditions only with the tag ids listed below.',
     '',
@@ -522,7 +523,11 @@ export function normalizeGeneratedFlow(input: unknown, ctx: FlowGeneratorContext
   }
   const ref = (target: string | undefined): string => {
     if (!target) return ''
-    return keyMap.get(target) ?? keyMap.get(target.trim()) ?? ''
+    const key = keyMap.get(target) ?? keyMap.get(target.trim())
+    // An empty next ends the run (the End step is optional), so a step the model named but did not write is an error, not an end.
+    // "end" is read as "no next step".
+    if (key === undefined && target.trim().toLowerCase() !== 'end') errors.push(`"${target.slice(0, 60)}" is not a node key`)
+    return key ?? ''
   }
 
   const failurePath = (target: string | undefined) => (target && flowSendFailurePathEnabled() ? { failure_next: ref(target) } : {})
@@ -698,11 +703,12 @@ export function normalizeGeneratedFlow(input: unknown, ctx: FlowGeneratorContext
     trigger_type: triggerType,
     trigger_config: triggerConfig,
     entry_node_id: 'start',
-    nodes,
+    // The End step is optional: a step with no next step ends the run, so a draft carries none (end-steps.ts).
+    nodes: withoutEndSteps(nodes, 'start'),
     channel_scope: channel,
   }
   let activation = activationErrors(flow)
-  if (activation.length && nodes.some((n) => n.config.failure_next)) {
+  if (activation.length && flow.nodes.some((n) => n.config.failure_next)) {
     // A Failed path that breaks the flow (a loop back, for example) is dropped, never a reason to fail the draft.
     const kept = flow.nodes
     flow.nodes = kept.map((n) => (n.config.failure_next ? { ...n, config: { ...n.config, failure_next: '' } } : n))
