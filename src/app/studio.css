@@ -153,6 +153,12 @@ button:not(:disabled), a { touch-action: manipulation; }
    and a white pill whose corners sit 3px inside the groove's so the gap around it is even. */
 [data-slot="tabs-list"][data-variant="default"] { border: 0; border-radius: 12px; background: color-mix(in srgb, var(--foreground) 7%, transparent); }
 [data-slot="tabs-list"][data-variant="default"] > [data-slot="tabs-trigger"] { border-radius: 9px; }
+/* A search field or info strip sitting straight on the grey sheet is white with a hairline edge, like Apple's
+   search fields; one inside a white box keeps its grey. */
+.studio-main :is(label.bg-muted, input.bg-muted, .bg-muted.rounded-xl.px-4):not(.animate-pulse):not(:is(.bg-card, .bg-popover, [data-slot="card"], [data-slot="grouped-list-group"], [role="dialog"]) *) {
+  background-color: var(--card);
+  box-shadow: 0 0 0 .5px color-mix(in srgb, var(--foreground) 12%, transparent), 0 1px 2px color-mix(in srgb, var(--foreground) 6%, transparent);
+}
 /* The hand-built bars of the same kind (page section tabs, filter bars, the date-range picker) match it. */
 .bg-muted.inline-flex.rounded-xl.p-\[3px\] { border-radius: 12px; background: color-mix(in srgb, var(--foreground) 7%, transparent); }
 [data-slot="tabs-list"][data-variant="default"] > [data-slot="tabs-trigger"][data-active] { box-shadow: 0 0 0 .5px rgb(0 0 0 / .04), 0 1px 3px rgb(0 0 0 / .12); }
