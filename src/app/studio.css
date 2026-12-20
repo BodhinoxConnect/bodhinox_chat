@@ -251,8 +251,8 @@ html[data-mode="dark"] input:is([type="date"], [type="datetime-local"], [type="t
 }
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .studio-sidebar, .studio-header { background-color: color-mix(in srgb, var(--material-tint, var(--background)) 76%, transparent); -webkit-backdrop-filter: var(--material-blur); backdrop-filter: var(--material-blur); }
-  /* In dark mode the app menu is solid, the same black as the frame around the page. */
-  html[data-mode="dark"] .studio-sidebar { background-color: var(--sidebar); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  /* The app menu is solid, the same colour as the frame around the page (white, or black in dark mode). */
+  .studio-sidebar { background-color: var(--sidebar); -webkit-backdrop-filter: none; backdrop-filter: none; }
   [data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"] { background-color: var(--material-popover); -webkit-backdrop-filter: var(--material-blur); backdrop-filter: var(--material-blur); }
 }
 /* Below lg an open inbox chat is full screen: its own header (back arrow) replaces the app bar, like a phone chat app. */
