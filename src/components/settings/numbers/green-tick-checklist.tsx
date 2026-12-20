@@ -33,7 +33,7 @@ export function GreenTickChecklist({ nameStatus }: { nameStatus?: string | null 
     key !== "displayName" || !name ? "todo" : APPROVED_NAMES.has(name) ? "done" : REJECTED_NAMES.has(name) ? "rejected" : "todo";
 
   return (
-    <SettingsGroup footer={`${t("description")} ${t("footnote")}`}>
+    <SettingsGroup>
       <details className="group/tick">
         <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
           {t("title")}
@@ -73,6 +73,8 @@ export function GreenTickChecklist({ nameStatus }: { nameStatus?: string | null 
             );
           })}
         </ol>
+        {/* The note about how Meta decides shows only with the steps, so the closed row is just one line. */}
+        <p className="border-t border-separator px-4 py-3 text-xs text-muted-foreground">{`${t("description")} ${t("footnote")}`}</p>
       </details>
     </SettingsGroup>
   );
