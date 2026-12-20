@@ -1,23 +1,22 @@
 'use client';
 
-import { isValidElement, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
-import { InfoHint } from '@/components/ui/info-hint';
 
 /**
- * Section header shown at the top of every settings panel — a title,
- * its description behind an info button beside it (never a grey subtitle,
- * so every page starts the same way), and an optional right-aligned action
- * (e.g. "New template", "Invite member").
+ * Section header shown at the top of every settings panel: back and forward arrows, the title, and an optional
+ * right-aligned action (e.g. "New template", "Invite member"). Like macOS, there is no info button. The description
+ * shows only where it holds something the page says nowhere else (`note`): a small grey line under the bar.
  */
 export function SettingsPanelHead({
   title,
   icon,
   description,
+  note = false,
   action,
   className,
 }: {
@@ -25,14 +24,16 @@ export function SettingsPanelHead({
   /** A logo before the title (a channel page shows its channel's mark, ManyChat's way). */
   icon?: ReactNode;
   description?: ReactNode;
+  /** Show the description as a grey line under the bar; only where it says something the page does not. */
+  note?: boolean;
   action?: ReactNode;
   className?: string;
 }) {
-  const folded = textOf(description).trim() || null;
   const router = useRouter();
   const t = useTranslations('Settings');
   const arrow = 'grid size-7 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/[0.07] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:size-11';
   return (
+    <>
     <div
       className={cn(
         // macOS System Settings toolbar: back and forward arrows, then the pane's name in small bold type. It stays at
@@ -57,18 +58,11 @@ export function SettingsPanelHead({
           <h2 className="text-[17px] font-semibold text-foreground">
             {title}
           </h2>
-          {folded ? <InfoHint text={folded} /> : null}
         </div>
       </div>
       {action ? <div className="max-w-full">{action}</div> : null}
     </div>
+    {note && description ? <p className="-mt-2 mb-4 text-[13px] text-muted-foreground">{description}</p> : null}
+    </>
   );
-}
-
-/** The plain text inside a string or a small tree of elements (a rich description), for the info button. */
-function textOf(node: ReactNode): string {
-  if (typeof node === 'string' || typeof node === 'number') return String(node);
-  if (Array.isArray(node)) return node.map(textOf).join('');
-  if (isValidElement<{ children?: ReactNode }>(node)) return textOf(node.props.children);
-  return '';
 }

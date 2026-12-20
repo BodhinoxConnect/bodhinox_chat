@@ -97,7 +97,7 @@ export function NeedsReviewPanel({ onCountChange }: { onCountChange?: (count: nu
   }
 
   const next = () => void load(Math.floor((items?.length ?? 0) / pageSize));
-  const head = <SettingsPanelHead title={t('title')} description={t('subtitle')} />;
+  const head = <SettingsPanelHead title={t('title')} description={t('subtitle')} note />;
   if (failed && !items) return <div>{head}<InlineError message={t('failed')} onRetry={() => void load(0)} /></div>;
   if (!items) return <div>{head}<PageLoading rows={4} /></div>;
   if (!items.length) return <div>{head}<EmptyState icon={CircleCheck} title={t('empty')} body={t('emptyBody')} /></div>;

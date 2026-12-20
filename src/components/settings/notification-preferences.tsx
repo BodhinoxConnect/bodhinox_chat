@@ -303,7 +303,7 @@ export function NotificationPreferences({ className }: { className?: string }) {
 
   return (
     <section data-support-area="settings.notifications" className={cn('space-y-6', className)}>
-      <SettingsPanelHead title={t('title')} description={t('description')} />
+      <SettingsPanelHead title={t('title')} description={t('description')} note />
       {loading ? (
         <PageLoading rows={5} />
       ) : error || !draft || !loaded ? (

@@ -288,7 +288,7 @@ export function AiAssistantSettings() {
 
   return (
     <div className="space-y-6">
-      <SettingsPanelHead title={t('railLabel')} description={t('description')} />
+      <SettingsPanelHead title={t('railLabel')} description={t('description')} note />
       <SettingsGroup
         title={t('featuresTitle')}
         footer={view ? ts('staffReviewNote') : undefined}

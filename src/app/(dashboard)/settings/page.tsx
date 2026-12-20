@@ -304,7 +304,7 @@ function SettingsPageInner() {
     ),
     'billing-details': (
       <div className="space-y-4" key={accountId}>
-        <SettingsPanelHead title={t('sections.billing-details')} description={tBilling('profile.description')} />
+        <SettingsPanelHead title={t('sections.billing-details')} description={tBilling('profile.description')} note />
         <BillingSection view="details" onDetailsSaved={() => {
           if (!backToPlans.current) return;
           backToPlans.current = false;

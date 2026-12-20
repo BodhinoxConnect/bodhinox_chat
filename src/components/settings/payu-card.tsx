@@ -142,7 +142,7 @@ export function PayuCard() {
 
   return (
     <div>
-      <SettingsPanelHead title={tp("title")} description={tp("description")} />
+      <SettingsPanelHead title={tp("title")} description={tp("description")} note />
       <SettingsGroup
         title={
           <span className="inline-flex items-center gap-2">
