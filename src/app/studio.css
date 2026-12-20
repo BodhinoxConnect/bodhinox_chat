@@ -82,14 +82,41 @@ button:not(:disabled), a { touch-action: manipulation; }
 .studio-sidebar-link { transition: background var(--studio-duration), color var(--studio-duration); }
 /* The content sits on one raised sheet beside the sidebar, as in macOS apps. */
 @media (min-width: 1024px) {
-  .studio-shell > div:has(> .studio-header) { margin: 8px 8px 8px 0; border: 1px solid var(--border); border-radius: 18px; background: var(--card); box-shadow: var(--studio-shadow); }
-  .studio-shell > div:has(> .studio-header) > .studio-header { border-radius: 18px 18px 0 0; --material-tint: var(--card); }
+  .studio-shell { background: var(--shell-bg); }
+  .studio-shell > div:has(> .studio-header) { --page-surface: var(--panel-bg); margin: 8px 8px 8px 0; border: 1px solid var(--border); border-radius: 18px; background: var(--panel-bg); box-shadow: var(--studio-shadow); }
+  .studio-shell > div:has(> .studio-header) > .studio-header { border-radius: 18px 18px 0 0; --material-tint: var(--panel-bg); }
 }
-[data-slot="card"] { border: 1px solid var(--border); box-shadow: none; --tw-ring-shadow: 0 0 #0000; }
+/* Boxes are raised off the grey sheet by a soft layered shadow (Apple's depth), with only a faint outline. */
+[data-slot="card"], [data-slot="grouped-list-group"] { border-color: color-mix(in srgb, var(--border) 60%, transparent); box-shadow: var(--depth); --tw-ring-shadow: 0 0 #0000; }
+/* A sidebar stays flat, as in macOS. */
+.settings-sidebar :is([data-slot="card"], [data-slot="grouped-list-group"], .bg-card.border, .bg-grouped-surface.border) { box-shadow: none !important; }
+/* The same for hand-built white boxes on a page; a box inside another box stays flat. */
+.studio-main :is(.bg-card, .bg-grouped-surface).border:not([data-slot="button"], :is(.bg-card, .bg-grouped-surface, [data-slot="card"], [data-slot="grouped-list-group"]) *) { border-color: color-mix(in srgb, var(--border) 60%, transparent); box-shadow: var(--depth); }
+.studio-main a:is(.bg-card, .bg-grouped-surface).border:not(:is(.bg-card, .bg-grouped-surface, [data-slot="card"]) *) { transition: box-shadow 220ms var(--studio-ease), transform 220ms var(--studio-ease), background-color 150ms; }
+@media (hover: hover) {
+  .studio-main a:is(.bg-card, .bg-grouped-surface).border:not(:is(.bg-card, .bg-grouped-surface, [data-slot="card"]) *):hover { box-shadow: var(--depth-hover); transform: translateY(-1px); }
+}
+.studio-main a:is(.bg-card, .bg-grouped-surface).border:not(:is(.bg-card, .bg-grouped-surface, [data-slot="card"]) *):active { transform: scale(.99); }
+[data-slot="card"] { border-width: 1px; border-style: solid; }
+/* A box you can click lifts a little under the pointer, and presses back down. */
+:is(a, button)[data-slot="card"], [data-slot="card"]:has(> a.absolute, > button.absolute) { transition: box-shadow 220ms var(--studio-ease), transform 220ms var(--studio-ease); }
+@media (hover: hover) {
+  :is(a, button)[data-slot="card"]:hover, [data-slot="card"]:has(> a.absolute, > button.absolute):hover { box-shadow: var(--depth-hover); transform: translateY(-1px); }
+}
+:is(a, button)[data-slot="card"]:active { transform: scale(.99); }
+/* A page eases in when it opens, the way macOS fades a new pane in. */
+@keyframes page-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.studio-main > :not(.studio-inbox):not(.studio-fill):not(.flow-studio-page):not(.fixed) { animation: page-in 260ms var(--studio-ease) both; }
+@media (prefers-reduced-motion: reduce) {
+  .studio-main > * { animation: none !important; }
+  :is(a, button)[data-slot="card"], [data-slot="card"]:has(> a.absolute, > button.absolute), .studio-main a:is(.bg-card, .bg-grouped-surface).border { transition: none; transform: none !important; }
+}
 [data-slot="card-header"] { padding-top: .3rem; }
 [data-slot="card-title"] { letter-spacing: -.02em; }
 [data-slot="button"] { transition-duration: var(--studio-duration); transition-timing-function: var(--studio-ease); }
-[data-slot="button"]:not(:disabled):active { transform: translateY(1px); }
+/* Buttons give a small press, like a macOS push button. */
+[data-slot="button"] { transition-property: color, background-color, border-color, box-shadow, opacity, transform; }
+[data-slot="button"]:not(:disabled):active { transform: scale(.97); }
 [data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"] { background-color: var(--card); box-shadow: 0 1px 2px #0000000a; }
 [data-slot="input"]::placeholder, [data-slot="textarea"]::placeholder { opacity: .85; }
 /* Toasts (sonner): a frosted card with rounded corners and a soft layered shadow, the icon a coloured round
