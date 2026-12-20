@@ -25004,6 +25004,11 @@
       "orders": "Orders",
       "revenue": "Revenue"
     },
+    "summary": {
+      "title": "Last 30 days",
+      "readRate": "Read rate",
+      "people": "{count, plural, one {# recipient} other {# recipients}}"
+    },
     "when": {
       "draft": "Not sent yet",
       "scheduled": "Sends {when}",

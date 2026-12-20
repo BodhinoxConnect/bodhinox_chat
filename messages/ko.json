@@ -25004,6 +25004,11 @@
       "orders": "주문",
       "revenue": "매출"
     },
+    "summary": {
+      "title": "최근 30일",
+      "readRate": "읽음률",
+      "people": "{count, plural, other {# 수신자}}"
+    },
     "when": {
       "draft": "아직 발송 안 됨",
       "scheduled": "{when} 발송 예정",

@@ -412,8 +412,10 @@ function NewBroadcastWizard() {
       {/* Header */}
       <PageHeader className="mb-0" title={t('title')} subtitle={t('subtitle')} />
 
-      {/* Step Indicator: underlined steps, numbered dots; finished steps can be revisited. */}
-      <ol data-support-area="campaigns.new-broadcast.steps" className="flex gap-1 overflow-x-auto [scrollbar-width:none]">
+      {/* Steps down the left on a computer (like AiSensy), the step in the middle, the phone preview on the right;
+          on smaller screens the steps are an underlined row above. Finished steps can be revisited. */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[172px_minmax(0,1fr)_300px]">
+      <ol data-support-area="campaigns.new-broadcast.steps" className="flex gap-1 overflow-x-auto [scrollbar-width:none] lg:sticky lg:top-4 lg:flex-col lg:gap-0.5 lg:self-start lg:overflow-visible">
         {steps.map((key, index) => {
           const isActive = index === currentStep;
           const isCompleted = index < currentStep;
@@ -422,7 +424,7 @@ function NewBroadcastWizard() {
             <li
               key={key}
               aria-current={isActive ? 'step' : undefined}
-              className={`flex min-w-0 border-b-2 text-[13px] font-medium whitespace-nowrap transition-colors duration-150 ${
+              className={`flex min-w-0 border-b-2 text-[13px] font-medium whitespace-nowrap transition-colors duration-150 lg:flex-none lg:border-b-0 ${
                 isActive ? 'flex-1 border-primary text-foreground' : isCompleted ? 'flex-1 border-primary text-muted-foreground' : 'flex-none border-border text-muted-foreground sm:flex-1'
               }`}
             >
@@ -430,7 +432,7 @@ function NewBroadcastWizard() {
                 type="button"
                 disabled={!isCompleted || isProcessing || igSending}
                 onClick={() => setStepKey(key)}
-                className="flex min-w-0 items-center gap-2 rounded-sm px-1 pt-1.5 pb-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring enabled:hover:text-foreground disabled:cursor-default"
+                className={`flex min-w-0 items-center gap-2 rounded-sm px-1 pt-1.5 pb-2.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring enabled:hover:text-foreground disabled:cursor-default lg:w-full lg:rounded-[10px] lg:px-2.5 lg:py-2 ${isActive ? 'lg:bg-card lg:shadow-[var(--depth)]' : 'lg:enabled:hover:bg-foreground/[0.04]'}`}
               >
                 <span
                   className={`inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${
@@ -443,7 +445,7 @@ function NewBroadcastWizard() {
                 >
                   {isCompleted ? <Check className="size-3" /> : index + 1}
                 </span>
-                <span className={isActive ? 'truncate' : 'hidden truncate sm:inline'}>
+                <span className={isActive ? 'truncate' : 'hidden truncate sm:inline lg:inline'}>
                   {stepLabel(key)}
                 </span>
               </button>
@@ -452,9 +454,7 @@ function NewBroadcastWizard() {
         })}
       </ol>
 
-      {/* Step content on the left; the phone preview stays in view on the right. */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
-      <div data-support-area="campaigns.new-broadcast.step" className="relative min-h-[400px] min-w-0 rounded-xl border border-border bg-card p-4 sm:p-6">
+      <div data-support-area="campaigns.new-broadcast.step" className="relative min-h-[400px] min-w-0 rounded-2xl bg-card p-4 shadow-[var(--depth)] sm:p-6">
         <div
           className="transition-all duration-300 ease-in-out"
           style={{
@@ -614,7 +614,7 @@ function NewBroadcastWizard() {
 
       <aside data-support-area="campaigns.new-broadcast.preview" aria-label={tc('wizard.preview')} className="space-y-3 lg:sticky lg:top-4 lg:self-start">
         {audienceCount !== null && (
-          <p className="flex items-baseline justify-center gap-2 rounded-xl border border-border bg-card px-4 py-3" aria-live="polite">
+          <p className="flex items-baseline justify-center gap-2 rounded-2xl bg-card px-4 py-3 shadow-[var(--depth)]" aria-live="polite">
             <Users className="size-4 self-center text-primary" aria-hidden />
             <strong className="text-2xl font-bold tracking-tight tabular-nums text-foreground">{audienceCount.toLocaleString()}</strong>
             <span className="text-sm text-muted-foreground">{t('recipients', { count: audienceCount })}</span>

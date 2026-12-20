@@ -20815,6 +20815,11 @@
       "orders": "ऑर्डर",
       "revenue": "आय"
     },
+    "summary": {
+      "title": "पिछले 30 दिन",
+      "readRate": "पढ़े जाने की दर",
+      "people": "{count, plural, one {# पाने वाला} other {# पाने वाले}}"
+    },
     "when": {
       "draft": "अभी नहीं भेजा गया",
       "scheduled": "{when} भेजा जाएगा",

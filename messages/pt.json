@@ -25004,6 +25004,11 @@
       "orders": "Pedidos",
       "revenue": "Receita"
     },
+    "summary": {
+      "title": "Últimos 30 dias",
+      "readRate": "Taxa de leitura",
+      "people": "{count, plural, one {# destinatário} other {# destinatários}}"
+    },
     "when": {
       "draft": "Ainda não enviada",
       "scheduled": "Envia {when}",

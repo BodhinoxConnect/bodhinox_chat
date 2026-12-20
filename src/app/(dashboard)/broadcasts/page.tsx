@@ -20,6 +20,7 @@ import { ChannelDot, broadcastStarted, broadcastWhen, sentPercent, shouldRefresh
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { NumberHealthBar } from '@/components/broadcasts/number-health-bar';
 import { revenueText, useCampaignSales } from '@/components/broadcasts/campaign-sales';
+import type { CampaignSales } from '@/lib/broadcasts/attribution';
 import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { ApiCampaignDialog } from '@/components/broadcasts/api-campaign-dialog';
 import { CombinedReportDialog } from '@/components/broadcasts/combined-report-dialog';
@@ -50,14 +51,44 @@ const MAIN_TABS: Tab[] = ['all', 'draft', 'scheduled', 'sending', 'sent', 'pause
 const MORE_STATUSES: Tab[] = ['failed', 'cancelled'];
 const TABS: Tab[] = [...MAIN_TABS, ...MORE_STATUSES];
 
+// The totals strip reads the newest campaigns of the last 30 days, as many as one sales request takes
+// (MAX_SALES_CAMPAIGNS in lib/broadcasts/attribution, a server module).
+const SUMMARY_DAYS = 30;
+const SUMMARY_LIMIT = 50;
+type RecentCampaign = Pick<Broadcast, 'id' | 'sent_count' | 'read_count' | 'replied_count'>;
+
+/** One number in a row: the value over a small grey label, right-aligned like Apple's lists. */
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <span className="flex min-w-0 flex-col leading-tight">
+    <span className="flex min-w-0 flex-col text-end leading-tight">
       <b className="text-sm font-semibold tabular-nums text-foreground">{value}</b>
       <small className="truncate text-xs text-muted-foreground">{label}</small>
     </span>
   );
 }
+
+/** A total at the top of the page: a white box with a grey label and a large number. */
+function SummaryTile({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="min-w-0 rounded-2xl bg-card px-4 py-3 shadow-[var(--depth)]">
+      <p className="truncate text-xs text-muted-foreground">{label}</p>
+      <p className="mt-0.5 truncate text-xl font-semibold tracking-tight tabular-nums text-foreground">{value}</p>
+    </div>
+  );
+}
+
+/** Orders and revenue of several campaigns together; revenue stays one amount per currency. */
+function addSales(all: CampaignSales[]): CampaignSales {
+  const byCurrency = new Map<string, number>();
+  let orders = 0;
+  for (const s of all) {
+    orders += s.orders;
+    for (const r of s.revenue) byCurrency.set(r.currency, (byCurrency.get(r.currency) ?? 0) + r.minor);
+  }
+  return { orders, revenue: [...byCurrency].map(([currency, minor]) => ({ currency, minor })).sort((a, b) => b.minor - a.minor) };
+}
+
+const readRate = (read: number, sent: number) => (sent ? `${Math.round((read / sent) * 100)}%` : '–');
 
 export default function BroadcastsPage() {
   const router = useRouter();
@@ -150,6 +181,24 @@ export default function BroadcastsPage() {
 
   // Orders and revenue for the visible page: one request, re-read when the page's campaigns change.
   const sales = useCampaignSales(useMemo(() => broadcasts.map((b) => b.id), [broadcasts]));
+  // The last 30 days at a glance (sent, read rate, replies, revenue), read once when the page opens.
+  const [recent, setRecent] = useState<RecentCampaign[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      const since = new Date(Date.now() - SUMMARY_DAYS * 86_400_000).toISOString();
+      const { data } = await createClient().from('broadcasts').select('id,sent_count,read_count,replied_count')
+        .gte('created_at', since).order('created_at', { ascending: false }).limit(SUMMARY_LIMIT);
+      if (live) setRecent((data ?? []) as RecentCampaign[]);
+    })().catch(() => { if (live) setRecent([]); });
+    return () => { live = false; };
+  }, []);
+  const recentSales = useCampaignSales(useMemo(() => (recent ?? []).map((b) => b.id), [recent]));
+  const summary = useMemo(() => {
+    if (!recent?.length) return null;
+    const sum = (key: 'sent_count' | 'read_count' | 'replied_count') => recent.reduce((n, b) => n + (b[key] ?? 0), 0);
+    return { sent: sum('sent_count'), read: sum('read_count'), replied: sum('replied_count'), sales: addSales(Object.values(recentSales)) };
+  }, [recent, recentSales]);
   const totalPages = Math.ceil(total / PAGE_SIZE);
   const actions = useBroadcastActions({ onChanged: refetch });
   const num = (n: number) => n.toLocaleString();
@@ -243,6 +292,18 @@ export default function BroadcastsPage() {
 
       <NumberHealthBar />
 
+      {summary && (
+        <section aria-label={tc('summary.title')} data-support-area="campaigns.broadcasts.summary" className="space-y-2">
+          <h2 className="text-xs font-semibold text-muted-foreground">{tc('summary.title')}</h2>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <SummaryTile label={tc('stats.sent')} value={num(summary.sent)} />
+            <SummaryTile label={tc('summary.readRate')} value={readRate(summary.read, summary.sent)} />
+            <SummaryTile label={tc('stats.replied')} value={num(summary.replied)} />
+            <SummaryTile label={tc('stats.revenue')} value={revenueText(summary.sales, { compact: true })} />
+          </div>
+        </section>
+      )}
+
       {showCombined && <CombinedReportDialog open={combinedOpen} onOpenChange={setCombinedOpen} />}
 
       <ApiCampaignDialog open={apiOpen} onOpenChange={setApiOpen} onCreated={(id) => router.push(`/broadcasts/${id}`)} />
@@ -299,69 +360,66 @@ export default function BroadcastsPage() {
         />
       ) : (
         <GroupedList>
-        <ul data-support-area="campaigns.broadcasts.list" className="@container" aria-label={t('title')}>
+        <ul data-support-area="campaigns.broadcasts.list" aria-label={t('title')}>
           {broadcasts.map((broadcast) => {
             const status = getBroadcastStatus(broadcast.status);
             const started = broadcastStarted(broadcast.status);
             const pct = sentPercent(broadcast);
-            const v = (n: number) => (started ? num(n) : '–');
             const instagram = broadcast.channel === 'instagram';
             return (
               <li
                 key={broadcast.id}
-                className="flex cursor-pointer flex-wrap items-center gap-x-4 gap-y-2.5 border-t border-border/70 px-3 py-3 transition-colors duration-150 first:border-t-0 hover:bg-muted/60 sm:px-4 @5xl:flex-nowrap"
+                className="flex cursor-pointer items-center gap-3 border-t border-border/70 px-3 py-2.5 transition-colors duration-150 first:border-t-0 hover:bg-foreground/[0.03] sm:px-4"
                 onClick={(e) => {
                   if ((e.target as HTMLElement).closest('a,button,[role="menu"]')) return;
                   router.push(`/broadcasts/${broadcast.id}`);
                 }}
               >
-                <div className="order-1 flex min-w-0 flex-[1_1_calc(100%-60px)] items-center gap-3 @5xl:order-none @5xl:flex-[1_1_220px]">
-                  <IconTile icon={Radio} />
-                  <div className="flex min-w-0 flex-col leading-snug">
-                    <Link href={`/broadcasts/${broadcast.id}`} className="-my-1 truncate rounded-sm py-1 font-semibold text-foreground outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring">
-                      {broadcast.name}
-                    </Link>
-                    <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                      <ChannelDot channel={instagram ? 'instagram' : 'whatsapp'} />
-                      <span className="truncate">
-                        {instagram ? tc('textMessage') : broadcast.template_name}
-                        {' · '}
-                        {broadcastWhen(broadcast, tc, timeZone)}
-                        {showSendFrom && !instagram ? ` · ${tn('picker.sendFrom')}: ${sendFromOf(broadcast)}` : ''}
-                      </span>
+                <IconTile icon={Radio} className="hidden sm:inline-flex" />
+                <div className="flex min-w-0 flex-1 flex-col leading-snug">
+                  <Link href={`/broadcasts/${broadcast.id}`} className="-my-1 truncate rounded-sm py-1 text-[15px] font-semibold text-foreground outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring">
+                    {broadcast.name}
+                  </Link>
+                  <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                    <ChannelDot channel={instagram ? 'instagram' : 'whatsapp'} />
+                    <span className="truncate">
+                      {broadcastWhen(broadcast, tc, timeZone)}
+                      {' · '}
+                      {instagram ? tc('textMessage') : broadcast.template_name}
+                      {' · '}
+                      {tc('summary.people', { count: broadcast.total_recipients })}
+                      {showSendFrom && !instagram ? ` · ${tn('picker.sendFrom')}: ${sendFromOf(broadcast)}` : ''}
                     </span>
-                  </div>
+                  </span>
+                  {(broadcast.status === 'sending' || broadcast.status === 'paused') && (
+                    <span className="mt-1.5 flex items-center gap-2">
+                      <span
+                        className="h-1 w-32 overflow-hidden rounded-full bg-foreground/10"
+                        role="progressbar"
+                        aria-label={tc('sentProgress')}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={pct}
+                      >
+                        <span className="block h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${pct}%` }} />
+                      </span>
+                      <span className="text-xs tabular-nums text-muted-foreground">{pct}%</span>
+                    </span>
+                  )}
                 </div>
-                <span className="order-3 shrink-0 @5xl:order-none @5xl:w-24">
+                <div className="hidden shrink-0 grid-cols-[64px_80px] gap-3 sm:grid">
+                  <Stat label={tc('summary.readRate')} value={started ? readRate(broadcast.read_count, broadcast.sent_count) : '–'} />
+                  <Stat label={tc('stats.revenue')} value={started ? revenueText(sales[broadcast.id], { compact: true }) : '–'} />
+                </div>
+                <span className="shrink-0 sm:w-24 sm:text-end">
                   <StatusPill tone={STATUS_TONE[broadcast.status] ?? 'neutral'} pulse={status.pulse}>
                     {tStatus(status.label)}
                   </StatusPill>
                 </span>
-                <div className="order-6 grid flex-[1_1_100%] grid-cols-4 gap-2 sm:grid-cols-7 sm:pl-12 @5xl:order-none @5xl:flex-none @5xl:grid-cols-[repeat(5,64px)_56px_80px] @5xl:pl-0">
-                  <Stat label={tc('stats.audience')} value={num(broadcast.total_recipients)} />
-                  <Stat label={tc('stats.sent')} value={v(broadcast.sent_count)} />
-                  <Stat label={tc('stats.delivered')} value={v(broadcast.delivered_count)} />
-                  <Stat label={tc('stats.read')} value={v(broadcast.read_count)} />
-                  <Stat label={tc('stats.replied')} value={v(broadcast.replied_count)} />
-                  <Stat label={tc('stats.orders')} value={started && sales[broadcast.id] ? num(sales[broadcast.id].orders) : '–'} />
-                  <Stat label={tc('stats.revenue')} value={started ? revenueText(sales[broadcast.id], { compact: true }) : '–'} />
-                </div>
-                <div
-                  className="order-4 h-1.5 min-w-12 max-w-60 flex-1 overflow-hidden rounded-full bg-muted @5xl:order-none @5xl:w-20 @5xl:flex-none"
-                  role="progressbar"
-                  aria-label={tc('sentProgress')}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={started ? pct : 0}
-                >
-                  <div className="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${started ? pct : 0}%` }} />
-                </div>
-                <span className="order-5 mr-auto w-9 text-xs tabular-nums text-muted-foreground @5xl:order-none @5xl:mr-0 @5xl:text-right">
-                  {started ? `${pct}%` : '–'}
-                </span>
-                <span className="order-2 shrink-0 @5xl:order-none">
+                <span className="shrink-0">
                   <BroadcastActionsMenu broadcast={broadcast} actions={actions} />
                 </span>
+                <ChevronRight aria-hidden className="hidden size-4 shrink-0 text-muted-foreground/60 sm:block rtl:-scale-x-100" />
               </li>
             );
           })}
