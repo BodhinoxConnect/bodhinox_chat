@@ -45,7 +45,7 @@ const ALLOWED_MIME = new Set([
 const INHERIT = '__workspace__';
 /** The round camera button on the photo (a 44px target on touch). */
 const CAMERA =
-  'absolute -end-1 -bottom-1 grid size-9 place-items-center rounded-full border-2 border-grouped-surface bg-foreground text-background transition-opacity outline-none hover:opacity-85 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 pointer-coarse:size-11';
+  'absolute -end-1 -bottom-1 grid size-7 place-items-center rounded-full border-2 border-grouped-surface bg-foreground text-background transition-opacity outline-none hover:opacity-85 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 pointer-coarse:size-11';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function ProfileForm() {
@@ -318,18 +318,18 @@ export function ProfileForm() {
   return (
     <section data-support-area="settings.profile" className="animate-in fade-in-50 duration-200">
       <SettingsPanelHead title={t('title')} description={t('description')} />
-      <form onSubmit={onSubmit} className="space-y-8">
+      <form onSubmit={onSubmit} className="space-y-4">
         {/* Who you are: the photo with its camera button, name, workspace role and join date. */}
         <SettingsHero
           testId="profile-card"
           title={fullName || profile?.email || '—'}
           media={
             <>
-              <Avatar size="lg" className="size-24 data-[size=lg]:size-24">
+              <Avatar size="lg" className="size-16 data-[size=lg]:size-16">
                 {currentAvatar ? (
                   <AvatarImage src={currentAvatar} alt={fullName || t('avatarAlt')} />
                 ) : null}
-                <AvatarFallback className="bg-primary text-3xl font-semibold text-primary-foreground">
+                <AvatarFallback className="bg-primary text-xl font-semibold text-primary-foreground">
                   {initial}
                 </AvatarFallback>
               </Avatar>

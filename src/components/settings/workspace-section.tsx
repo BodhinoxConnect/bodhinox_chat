@@ -273,7 +273,7 @@ export function WorkspaceSection() {
             testId="workspace-card"
             title={draft.name || '—'}
             media={
-              <span aria-hidden className="grid size-20 place-items-center rounded-2xl bg-primary text-3xl font-bold text-primary-foreground">
+              <span aria-hidden className="grid size-14 place-items-center rounded-xl bg-primary text-xl font-bold text-primary-foreground">
                 {(draft.name.trim() || '—').charAt(0).toUpperCase()}
               </span>
             }

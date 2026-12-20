@@ -178,7 +178,7 @@ export function SettingsGroup({
 function SettingsActionRow({ children }: { children: ReactNode }) {
   return (
     <div className={cn(SETTINGS_ROW_HAIRLINE, '@container')}>
-      <div className="grid gap-x-6 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] @2xl:grid-cols-[minmax(0,3fr)_minmax(0,4fr)_minmax(0,3fr)] @2xl:px-6 @2xl:py-5">
+      <div className="grid gap-x-6 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] @2xl:grid-cols-[minmax(0,3fr)_minmax(0,4fr)_minmax(0,3fr)] @2xl:px-6 @2xl:py-3.5">
         <div className="flex min-w-0 sm:col-start-2 [&>*]:w-full">{children}</div>
       </div>
     </div>
@@ -247,10 +247,10 @@ export function SettingsRow({
       : children;
   return (
     <div className={cn(SETTINGS_ROW_HAIRLINE, '@container', className)}>
-      <div className={cn('grid min-h-11 gap-x-6 gap-y-1 px-4 py-3 @2xl:px-6 @2xl:py-5', !stacked && 'sm:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] sm:items-center @2xl:items-start @2xl:grid-cols-[minmax(0,3fr)_minmax(0,4fr)_minmax(0,3fr)]')}>
+      <div className={cn('grid min-h-11 gap-x-6 gap-y-1 px-4 py-3 @2xl:px-6 @2xl:py-3.5', !stacked && 'sm:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] sm:items-center @2xl:items-start @2xl:grid-cols-[minmax(0,3fr)_minmax(0,4fr)_minmax(0,3fr)]')}>
         <div className={cn('flex min-w-0 items-center gap-1', !stacked && 'sm:col-start-1 sm:row-start-1 @2xl:min-h-9')}>
           <Label {...(htmlFor ? { htmlFor } : {})} className="min-w-0">
-            <span className="block text-sm font-medium text-foreground @2xl:text-base">{label}</span>
+            <span className="block text-sm font-medium text-foreground @2xl:text-[15px]">{label}</span>
           </Label>
           {folded && !stacked ? <InfoHint text={folded} className="-my-1.5 @2xl:hidden" /> : null}
         </div>
@@ -283,7 +283,7 @@ export function SettingsSwitchRow({ title, description, control, className }: {
   const folded = descriptionText.length > 48 ? descriptionText : null;
   return (
     <div className={cn(SETTINGS_ROW_HAIRLINE, '@container', className)}>
-    <div className="flex min-h-11 items-center gap-4 px-4 py-3 @2xl:px-6 @2xl:py-5">
+    <div className="flex min-h-11 items-center gap-4 px-4 py-3 @2xl:px-6 @2xl:py-3.5">
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-1">
           <div className="min-w-0 text-sm font-medium text-foreground @2xl:text-base">{title}</div>
