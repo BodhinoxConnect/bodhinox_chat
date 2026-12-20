@@ -28,6 +28,8 @@ export interface Section {
   tabs: SectionTab[];
   /** The page is a full-bleed frame (Contacts): below lg the tab row above it brings its own padding. */
   framed?: boolean;
+  /** From lg the tabs are a left list inside the page (Contacts, like the Inbox), so the header shows no tab row. */
+  railTabs?: boolean;
   /** The unread badge: one channel's conversations, or every channel's. */
   unread?: Channel | 'all';
 }
@@ -68,7 +70,7 @@ export function buildSections(enabled: readonly Channel[] | null | undefined, op
       : { id: 'inbox', href: channelPath(channels[0], 'inbox'), labelKey: 'inbox', tabs: [], unread: channels[0] },
     {
       // Four tabs and More, like every section; Find duplicates (admins) is in All contacts' menu.
-      id: 'contacts', href: '/contacts', labelKey: 'contacts', framed: true,
+      id: 'contacts', href: '/contacts', labelKey: 'contacts', framed: true, railTabs: true,
       tabs: [
         { href: '/contacts', labelKey: 'people' },
         { href: '/contacts/segments', labelKey: 'segments' },

@@ -34,6 +34,8 @@ export function SectionTabs({ placement }: { placement: 'toolbar' | 'page' }) {
     ? { ...found, tabs: found.tabs.filter((tab) => tab.href !== AUTOMATION_RULES_PATH) }
     : found;
   if (!section || section.tabs.length < 2) return null;
+  // Contacts lists its views on the left from lg (contacts-shell.tsx), like the Inbox; below lg the tab row stays.
+  if (section.railTabs && placement === 'toolbar') return null;
   const current = activeTab(pathname, section);
   const label = (tab: (typeof section.tabs)[number]) =>
     tab.channel ? `${t(tab.labelKey)} · ${t(`groups.${tab.channel}`)}` : t(tab.labelKey);
