@@ -8088,7 +8088,9 @@
       "noMatches": "No models match.",
       "showing": "Showing {shown} of {total}. Search to narrow the list."
     },
-    "paymentsDescription": "Connect a provider to take payments in chats and in your store."
+    "paymentsDescription": "Connect a provider to take payments in chats and in your store.",
+    "paneBack": "Back",
+    "paneForward": "Forward"
   },
   "SignupPage": {
     "passwordsMismatch": "Passwords do not match",

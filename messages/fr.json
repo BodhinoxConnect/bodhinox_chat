@@ -2809,7 +2809,9 @@
         "inbox": "Boîte de réception"
       }
     },
-    "unsavedChanges": "Modifications non enregistrées"
+    "unsavedChanges": "Modifications non enregistrées",
+    "paneBack": "Précédent",
+    "paneForward": "Suivant"
   },
   "SignupPage": {
     "passwordsMismatch": "Les mots de passe ne correspondent pas",

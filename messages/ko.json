@@ -8088,7 +8088,9 @@
       "noMatches": "일치하는 모델이 없습니다.",
       "showing": "{total}개 중 {shown}개 표시. 검색해서 목록을 좁히세요."
     },
-    "paymentsDescription": "제공업체를 연결해 채팅과 스토어에서 결제를 받으세요."
+    "paymentsDescription": "제공업체를 연결해 채팅과 스토어에서 결제를 받으세요.",
+    "paneBack": "뒤로",
+    "paneForward": "앞으로"
   },
   "SignupPage": {
     "passwordsMismatch": "비밀번호가 일치하지 않습니다",

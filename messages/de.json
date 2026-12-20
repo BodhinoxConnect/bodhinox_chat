@@ -2809,7 +2809,9 @@
         "inbox": "Posteingang"
       }
     },
-    "unsavedChanges": "Nicht gespeicherte Änderungen"
+    "unsavedChanges": "Nicht gespeicherte Änderungen",
+    "paneBack": "Zurück",
+    "paneForward": "Vorwärts"
   },
   "SignupPage": {
     "passwordsMismatch": "Die Passwörter stimmen nicht überein",

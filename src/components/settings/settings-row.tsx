@@ -133,10 +133,10 @@ export function SettingsGroup({
       <div id={id} data-testid={testId} className={cn('@container', id && 'scroll-mt-4', className)}>
         <GroupedList>
           <div>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 px-4 py-3 @2xl:px-6">
-              <SettingsIcon icon={icon} tone={tone} />
+            {/* Like a macOS System Settings row: the name, a grey line under it, the button on the right; no icon. */}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 px-4 py-3 @2xl:px-5">
               <div className="min-w-0 flex-[1_1_12rem]">
-                <h3 className="text-[15px] font-medium text-foreground">{title}</h3>
+                <h3 className={cn('text-[15px] font-medium', tone === 'danger' ? 'text-destructive' : 'text-foreground')}>{title}</h3>
                 {footer ? <div className="mt-0.5 text-[13px] text-muted-foreground">{footer}</div> : null}
               </div>
               {(action && actionAt === 'header') || hasMore ? (

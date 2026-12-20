@@ -2808,7 +2808,9 @@
         "inbox": "صندوق الوارد"
       }
     },
-    "unsavedChanges": "تغييرات غير محفوظة"
+    "unsavedChanges": "تغييرات غير محفوظة",
+    "paneBack": "رجوع",
+    "paneForward": "تقدّم"
   },
   "SignupPage": {
     "passwordsMismatch": "كلمتا المرور غير متطابقتين",

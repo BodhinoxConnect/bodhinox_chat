@@ -21,12 +21,12 @@ export function SettingsTile({ icon: Icon, tone, size = 'sm', className }: {
       aria-hidden
       className={cn(
         'grid shrink-0 place-items-center text-white shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.08)]',
-        size === 'sm' ? 'size-6 rounded-[7px]' : 'size-8 rounded-[9px]',
+        size === 'sm' ? 'size-5 rounded-[5px]' : 'size-8 rounded-[9px]',
         className,
       )}
       style={{ backgroundColor: `var(--tile-${tone})` }}
     >
-      <Icon className={size === 'sm' ? 'size-3.5' : 'size-[18px]'} strokeWidth={2.25} />
+      <Icon className={size === 'sm' ? 'size-3' : 'size-[18px]'} strokeWidth={2.5} />
     </span>
   );
 }

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { BellRing, CalendarDays, Loader2, Megaphone, MessageSquare, Monitor, Moon, Workflow, type LucideIcon } from 'lucide-react';
+import { BellRing, Loader2, Monitor, Moon } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { useAuth } from '@/hooks/use-auth';
@@ -20,7 +20,7 @@ import { BrowserNotificationRows } from './browser-notifications-card';
 import { FailureSummaryCard } from './failure-summary-card';
 import { InstantAlertsCard } from './instant-alerts-card';
 import { SettingsPanelHead } from './settings-panel-head';
-import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsIcon, SettingsSwitchRow } from './settings-row';
+import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsSwitchRow } from './settings-row';
 import { useSettingsDraft } from './settings-draft';
 
 const ENDPOINT = '/api/notifications/preferences';
@@ -29,11 +29,11 @@ const CHANNELS: Channel[] = ['in_app', 'email', 'push'];
 
 type GroupKey = 'chats' | 'campaigns' | 'bookings' | 'workspace';
 /** One card per topic. An event not named here lands in the last card, so a new one is never hidden. */
-const GROUPS: { key: GroupKey; icon: LucideIcon; events: NotificationPreference['event'][] }[] = [
-  { key: 'chats', icon: MessageSquare, events: ['assigned_message', 'mention', 'sla_breach'] },
-  { key: 'campaigns', icon: Megaphone, events: ['campaign_finished', 'template_rejected', 'number_quality'] },
-  { key: 'bookings', icon: CalendarDays, events: ['appointment_booked', 'appointment_cancelled', 'appointment_rescheduled', 'appointment_no_show'] },
-  { key: 'workspace', icon: Workflow, events: [] },
+const GROUPS: { key: GroupKey; events: NotificationPreference['event'][] }[] = [
+  { key: 'chats', events: ['assigned_message', 'mention', 'sla_breach'] },
+  { key: 'campaigns', events: ['campaign_finished', 'template_rejected', 'number_quality'] },
+  { key: 'bookings', events: ['appointment_booked', 'appointment_cancelled', 'appointment_rescheduled', 'appointment_no_show'] },
+  { key: 'workspace', events: [] },
 ];
 const GROUPED = new Set(GROUPS.flatMap((group) => group.events));
 
@@ -320,7 +320,6 @@ export function NotificationPreferences({ className }: { className?: string }) {
               <div key={group.key} role="table" aria-label={title} className="@container overflow-hidden rounded-group border border-separator bg-grouped-surface">
                 <div role="row" className="flex items-center gap-2 px-4 py-4 sm:gap-3 @2xl:px-6">
                   <span role="columnheader" className="flex min-w-0 flex-1 items-center gap-3.5 text-base font-semibold text-foreground">
-                    <SettingsIcon icon={group.icon} className="max-sm:hidden" />
                     <span className="min-w-0 [overflow-wrap:anywhere]">{title}</span>
                   </span>
                   {columns.map((channel) => (

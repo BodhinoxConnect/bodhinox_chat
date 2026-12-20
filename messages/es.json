@@ -8088,7 +8088,9 @@
       "noMatches": "Ningún modelo coincide.",
       "showing": "Se muestran {shown} de {total}. Busca para acotar la lista."
     },
-    "paymentsDescription": "Conecta un proveedor para cobrar en los chats y en tu tienda."
+    "paymentsDescription": "Conecta un proveedor para cobrar en los chats y en tu tienda.",
+    "paneBack": "Atrás",
+    "paneForward": "Adelante"
   },
   "SignupPage": {
     "passwordsMismatch": "Las contraseñas no coinciden",

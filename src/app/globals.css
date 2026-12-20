@@ -438,11 +438,21 @@ html[data-theme="rose"] {
 .settings-mac :is([data-slot="input"], [data-slot="select-trigger"], [data-slot="textarea"])[aria-invalid="true"] {
   border-color: var(--destructive);
 }
-/* Bordered buttons inside a group: white like the fields, so they stand off the grey box. */
+/* Bordered buttons inside a group: Apple's grey push buttons ("Details…"), a soft fill with no outline. */
 .settings-mac :is([data-slot="grouped-list-group"], [data-slot="card"], .rounded-group.border, .rounded-2xl.border) [data-slot="button"][data-variant="outline"] {
-  background-color: var(--card);
+  background-color: color-mix(in srgb, var(--foreground) 7%, transparent);
   border-color: transparent;
-  box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--foreground) 16%, transparent), 0 1px 2px color-mix(in srgb, var(--foreground) 8%, transparent);
+  border-radius: 8px;
+  box-shadow: none;
+}
+.settings-mac :is([data-slot="grouped-list-group"], [data-slot="card"], .rounded-group.border, .rounded-2xl.border) [data-slot="button"][data-variant="outline"]:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--foreground) 11%, transparent);
+}
+/* The pane's toolbar stays at the top while the pane scrolls under it, frosted like a Mac toolbar. */
+.settings-toolbar {
+  background-color: color-mix(in srgb, var(--card) 86%, transparent);
+  backdrop-filter: saturate(1.6) blur(14px);
+  -webkit-backdrop-filter: saturate(1.6) blur(14px);
 }
 /* The Settings sidebar on wide screens, like macOS 27: flush to the edge, a faint tint, split off by a hairline. */
 @media (width >= 64rem) {

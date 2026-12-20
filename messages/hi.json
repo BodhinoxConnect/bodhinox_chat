@@ -7883,7 +7883,9 @@
       "copyFailed": "मॉडल ID कॉपी नहीं हो सकी।",
       "noMatches": "कोई मेल खाता मॉडल नहीं।",
       "showing": "{total} में से {shown} दिख रहे हैं। लिस्ट छोटी करने के लिए खोजें।"
-    }
+    },
+    "paneBack": "पीछे",
+    "paneForward": "आगे"
   },
   "SignupPage": {
     "passwordsMismatch": "पासवर्ड मेल नहीं खाते",

@@ -2809,7 +2809,9 @@
         "inbox": "收件箱"
       }
     },
-    "unsavedChanges": "未保存的更改"
+    "unsavedChanges": "未保存的更改",
+    "paneBack": "后退",
+    "paneForward": "前进"
   },
   "SignupPage": {
     "passwordsMismatch": "两次输入的密码不一致",

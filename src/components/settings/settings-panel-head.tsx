@@ -1,11 +1,12 @@
 'use client';
 
 import { isValidElement, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 import { InfoHint } from '@/components/ui/info-hint';
-import { SECTION_META, SECTION_TONE, type SettingsSection } from './settings-sections';
-import { SettingsTile, useSettingsSection } from './settings-tile';
 
 /**
  * Section header shown at the top of every settings panel — a title,
@@ -28,21 +29,31 @@ export function SettingsPanelHead({
   className?: string;
 }) {
   const folded = textOf(description).trim() || null;
-  // Like a macOS System Settings pane: the section's coloured tile beside its name.
-  const section = useSettingsSection();
-  const meta = section && section in SECTION_META ? SECTION_META[section as SettingsSection] : null;
-  const lead = icon ?? (meta ? <SettingsTile size="md" icon={meta.icon} tone={SECTION_TONE[meta.id]} /> : null);
+  const router = useRouter();
+  const t = useTranslations('Settings');
+  const arrow = 'grid size-7 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/[0.07] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:size-11';
   return (
     <div
       className={cn(
-        'mb-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between',
+        // macOS System Settings toolbar: back and forward arrows, then the pane's name in small bold type. It stays at
+        // the top while the pane scrolls under it.
+        'settings-toolbar sticky top-0 z-20 -mt-2 mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-2',
         className,
       )}
     >
       <div className="min-w-0 sm:flex-[1_1_16rem]">
         <div className="flex items-center gap-1">
-          {lead ? <span className="me-1.5 flex size-8 shrink-0 items-center justify-center">{lead}</span> : null}
-          <h2 className="text-[22px] font-bold tracking-[-0.01em] text-foreground">
+          <span className="me-2 inline-flex shrink-0 items-center rounded-full bg-foreground/[0.05] p-0.5">
+            <button type="button" onClick={() => router.back()} aria-label={t('paneBack')} className={arrow}>
+              <ChevronLeft className="size-4 rtl:-scale-x-100" aria-hidden />
+            </button>
+            <span aria-hidden className="h-4 w-px bg-separator" />
+            <button type="button" onClick={() => router.forward()} aria-label={t('paneForward')} className={arrow}>
+              <ChevronRight className="size-4 rtl:-scale-x-100" aria-hidden />
+            </button>
+          </span>
+          {icon ? <span className="me-1 flex size-5 shrink-0 items-center justify-center [&_svg]:size-5">{icon}</span> : null}
+          <h2 className="text-[17px] font-semibold text-foreground">
             {title}
           </h2>
           {folded ? <InfoHint text={folded} /> : null}
