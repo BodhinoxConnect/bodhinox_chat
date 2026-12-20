@@ -101,7 +101,7 @@ export type TileTone = 'blue' | 'gray' | 'red' | 'orange' | 'green' | 'purple' |
 export const SECTION_TONE: Record<SettingsSection, TileTone> = {
   overview: 'gray',
   profile: 'blue',
-  security: 'gray',
+  security: 'red',
   notifications: 'red',
   privacy: 'blue',
   workspace: 'gray',
@@ -118,18 +118,18 @@ export const SECTION_TONE: Record<SettingsSection, TileTone> = {
   'conversion-events': 'red',
   deals: 'green',
   plan: 'indigo',
-  invoices: 'gray',
-  'billing-details': 'brown',
+  invoices: 'green',
+  'billing-details': 'teal',
   integrations: 'purple',
   payments: 'green',
-  connections: 'brown',
+  connections: 'orange',
   ads: 'orange',
   api: 'gray',
-  'audit-log': 'gray',
+  'audit-log': 'indigo',
   'shop-store': 'blue',
   'shop-selling': 'green',
   'shop-customers': 'orange',
-  'shop-other': 'gray',
+  'shop-other': 'purple',
 };
 
 export interface SectionMeta {

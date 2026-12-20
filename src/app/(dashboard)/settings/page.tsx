@@ -166,6 +166,12 @@ function SettingsPageInner() {
       badge: reviewCount ? reviewCount : undefined }] : []),
   ];
   const extra: ExtraSection | null = showAi ? AI_SECTION : showReview ? REVIEW_SECTION : null;
+  const paneKey = extra ?? section;
+  // Each pane opens at its top, like System Settings (a link to a card scrolls to it a moment later).
+  const paneRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    paneRef.current?.closest('main')?.scrollTo({ top: 0 });
+  }, [paneKey]);
 
   /** Opens a section. Resolves false when the person chose to stay (unsaved changes). */
   const go = async (next: SettingsSection | ExtraSection): Promise<boolean> => {
@@ -335,9 +341,9 @@ function SettingsPageInner() {
           </div>
         </div>
         <div className="settings-mac mx-auto w-full min-w-0 max-w-[760px] pb-16">
-          <SettingsSectionProvider section={extra ?? section}>
+          <SettingsSectionProvider section={paneKey}>
           {/* Keyed by section so each new pane fades up into place. */}
-          <div key={extra ?? section} className="settings-pane">
+          <div key={paneKey} ref={paneRef} className="settings-pane">
           {showAi ? (
             <div key={accountId} className="space-y-10" data-support-area="settings.ai">
               <AiAssistantSettings />

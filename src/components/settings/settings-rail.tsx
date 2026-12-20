@@ -148,7 +148,7 @@ export function SettingsRail({
                     <>
                       <Avatar className="size-6 lg:size-10">
                         {profile?.avatar_url ? <AvatarImage src={profile.avatar_url} alt="" /> : null}
-                        <AvatarFallback className="bg-[var(--tile-blue)] text-xs font-semibold text-white lg:text-base">
+                        <AvatarFallback className={cn('text-xs font-semibold text-white lg:text-base', profile ? 'bg-[var(--tile-blue)]' : 'animate-pulse bg-muted')}>
                           {(profile?.full_name || profile?.email || '').trim().charAt(0).toUpperCase()}
                         </AvatarFallback>
                       </Avatar>

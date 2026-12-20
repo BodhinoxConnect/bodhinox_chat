@@ -6,6 +6,8 @@ import { MoreHorizontal, type LucideIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { cn } from '@/lib/utils';
+import { useSettingsSection } from './settings-tile';
+import { SECTION_TONE, type SettingsSection } from './settings-sections';
 import { Button } from '@/components/ui/button';
 import { GroupedList } from '@/components/ui/grouped-list';
 import { InfoHint, isLongText } from '@/components/ui/info-hint';
@@ -71,14 +73,18 @@ export function SettingsMoreMenu({ actions, label, className }: {
 
 /** The rounded icon tile that opens a section card, in the accent colour (red for a destructive section, grey for a list item). */
 export function SettingsIcon({ icon: Icon, tone = 'accent', className }: { icon: LucideIcon; tone?: 'accent' | 'danger' | 'neutral'; className?: string }) {
+  // Like a System Settings pane, the tiles inside a section share that section's colour.
+  const section = useSettingsSection();
+  const paneTone = section && section in SECTION_TONE ? SECTION_TONE[section as SettingsSection] : null;
   return (
     <span
       aria-hidden
       className={cn(
-        'grid size-7 shrink-0 place-items-center rounded-[7px] text-white',
-        tone === 'danger' ? 'bg-destructive' : tone === 'neutral' ? 'bg-muted-foreground' : 'bg-primary',
+        'grid size-7 shrink-0 place-items-center rounded-[7px] text-white shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.08)]',
+        tone === 'danger' ? 'bg-destructive' : tone === 'neutral' ? 'bg-muted-foreground' : !paneTone && 'bg-primary',
         className,
       )}
+      style={tone === 'accent' && paneTone ? { backgroundColor: `var(--tile-${paneTone})` } : undefined}
     >
       <Icon className="size-4" />
     </span>
