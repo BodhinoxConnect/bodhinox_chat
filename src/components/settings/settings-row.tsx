@@ -75,8 +75,8 @@ export function SettingsIcon({ icon: Icon, tone = 'accent', className }: { icon:
     <span
       aria-hidden
       className={cn(
-        'grid size-8 shrink-0 place-items-center rounded-lg',
-        tone === 'danger' ? 'bg-destructive/10 text-destructive' : tone === 'neutral' ? 'bg-muted text-muted-foreground' : 'bg-primary/10 text-primary',
+        'grid size-7 shrink-0 place-items-center rounded-[7px] text-white',
+        tone === 'danger' ? 'bg-destructive' : tone === 'neutral' ? 'bg-muted-foreground' : 'bg-primary',
         className,
       )}
     >
@@ -130,7 +130,7 @@ export function SettingsGroup({
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 px-4 py-3 @2xl:px-6">
               <SettingsIcon icon={icon} tone={tone} />
               <div className="min-w-0 flex-[1_1_12rem]">
-                <h3 className="text-[15px] font-semibold text-foreground">{title}</h3>
+                <h3 className="text-[15px] font-medium text-foreground">{title}</h3>
                 {footer ? <div className="mt-0.5 text-[13px] text-muted-foreground">{footer}</div> : null}
               </div>
               {(action && actionAt === 'header') || hasMore ? (
@@ -178,8 +178,8 @@ export function SettingsGroup({
 function SettingsActionRow({ children }: { children: ReactNode }) {
   return (
     <div className={cn(SETTINGS_ROW_HAIRLINE, '@container')}>
-      <div className="grid gap-x-6 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] @2xl:grid-cols-[minmax(0,3fr)_minmax(0,4fr)_minmax(0,3fr)] @2xl:px-6 @2xl:py-3.5">
-        <div className="flex min-w-0 sm:col-start-2 [&>*]:w-full">{children}</div>
+      <div className="grid gap-x-6 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] @2xl:px-6">
+        <div className="flex min-w-0 sm:col-start-2 sm:justify-end">{children}</div>
       </div>
     </div>
   );
@@ -238,7 +238,7 @@ export function SettingsRow({
 }) {
   const Label = htmlFor ? 'label' : 'span';
   const hintText = textOf(hint);
-  const folded = fold && hintText.length > 48 ? hintText : null;
+  const folded = fold && hintText.length > 90 ? hintText : null;
   const hintId = useId();
   // A screen reader reads the hint with the control (WCAG 1.3.1, 3.3.2): a lone control element gets aria-describedby.
   const control =
@@ -247,22 +247,22 @@ export function SettingsRow({
       : children;
   return (
     <div className={cn(SETTINGS_ROW_HAIRLINE, '@container', className)}>
-      <div className={cn('grid min-h-11 gap-x-6 gap-y-1 px-4 py-3 @2xl:px-6 @2xl:py-3.5', !stacked && 'sm:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] sm:items-center @2xl:items-start @2xl:grid-cols-[minmax(0,3fr)_minmax(0,4fr)_minmax(0,3fr)]')}>
-        <div className={cn('flex min-w-0 items-center gap-1', !stacked && 'sm:col-start-1 sm:row-start-1 @2xl:min-h-9')}>
+      <div className={cn('grid min-h-11 gap-x-6 gap-y-0.5 px-4 py-2.5 @2xl:px-6', !stacked && 'sm:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] sm:items-center')}>
+        <div className={cn('flex min-w-0 items-center gap-1', !stacked && 'sm:col-start-1 sm:row-start-1 sm:self-end')}>
           <Label {...(htmlFor ? { htmlFor } : {})} className="min-w-0">
-            <span className="block text-sm font-medium text-foreground @2xl:text-[15px]">{label}</span>
+            <span className="block text-sm text-foreground @2xl:text-[15px]">{label}</span>
           </Label>
-          {folded && !stacked ? <InfoHint text={folded} className="-my-1.5 @2xl:hidden" /> : null}
+          {folded && !stacked ? <InfoHint text={folded} className="-my-1.5" /> : null}
         </div>
         {/* The hint is rendered once (so an id inside it stays unique) and moves: under the title, or the third column. */}
         {hint ? (
-          <span id={hintId} className={cn('min-w-0 text-xs text-muted-foreground', !stacked && 'sm:col-start-1 sm:row-start-2 @2xl:col-start-3 @2xl:row-start-1 @2xl:pt-2 @2xl:text-sm', folded && !stacked ? 'hidden @2xl:block' : 'block')}>
+          <span id={hintId} className={cn('min-w-0 text-xs text-muted-foreground @2xl:text-[13px]', !stacked && 'sm:col-start-1 sm:row-start-2 sm:self-start', folded && !stacked ? 'sr-only' : 'block')}>
             {hint}
           </span>
         ) : null}
-        <div className={cn('flex min-w-0 flex-col [&>*:not([data-slot=switch])]:w-full @2xl:[&>[data-slot=switch]]:mt-2', !stacked && 'sm:col-start-2 sm:row-start-1 sm:items-end @2xl:row-span-1 @2xl:items-start', !stacked && hint && 'sm:row-span-2')}>
+        <div className={cn('flex min-w-0 flex-col [&>*:not([data-slot=switch])]:w-full', !stacked && 'sm:col-start-2 sm:row-start-1 sm:items-end', !stacked && hint && 'sm:row-span-2')}>
           {control}
-          {error ? <p id={errorId} role="alert" className={cn('mt-1.5 text-xs text-destructive', !stacked && 'sm:text-end @2xl:text-start')}>{error}</p> : null}
+          {error ? <p id={errorId} role="alert" className={cn('mt-1.5 text-xs text-destructive', !stacked && 'sm:text-end')}>{error}</p> : null}
         </div>
       </div>
     </div>

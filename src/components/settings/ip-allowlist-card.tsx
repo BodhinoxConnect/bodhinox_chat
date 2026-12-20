@@ -115,7 +115,7 @@ export function IpAllowlistForm({ loaded, canEdit }: { loaded: IpAllowlistAnswer
   return (
     <SettingsGroup icon={Globe} title={t('title')} footer={canEdit ? t('description') : `${t('description')} ${t('readOnly')}`} testId="ip-allowlist">
       <SettingsRow label={t('currentIp')} hint={t('currentIpHint')}>
-        <p className="text-sm font-medium tabular-nums sm:text-end @2xl:pt-2 @2xl:text-start">{state.currentIp ? <Ltr>{state.currentIp}</Ltr> : t('currentIpUnknown')}</p>
+        <p className="text-sm tabular-nums text-muted-foreground sm:text-end">{state.currentIp ? <Ltr>{state.currentIp}</Ltr> : t('currentIpUnknown')}</p>
       </SettingsRow>
       <SettingsRow label={t('enabled')} htmlFor="ip-allowlist-enabled">
         <Switch id="ip-allowlist-enabled" checked={state.enabled} disabled={!canEdit || saving}
