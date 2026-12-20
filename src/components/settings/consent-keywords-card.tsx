@@ -51,16 +51,18 @@ const ERROR_KEYS: Record<string, string> = {
 
 function WordRow({ label, builtIn, own }: { label: string; builtIn: readonly string[]; own: readonly string[] }) {
   return (
-    <div className={`${SETTINGS_ROW_HAIRLINE} flex flex-col gap-1.5 px-4 py-3 sm:flex-row sm:items-start sm:gap-4`}>
-      <span className="w-40 shrink-0 pt-0.5 text-sm font-medium text-foreground">{label}</span>
+    <div className={`${SETTINGS_ROW_HAIRLINE} @container`}>
+    <div className="flex flex-col gap-1.5 px-4 py-3 sm:flex-row sm:items-start sm:gap-4 @2xl:gap-6 @2xl:px-6 @2xl:py-5">
+      <span className="w-40 shrink-0 pt-0.5 text-sm font-medium text-foreground @2xl:w-[calc(30%-0.9rem)] @2xl:text-base">{label}</span>
       <ul className="flex min-w-0 flex-1 flex-wrap gap-1.5">
         {builtIn.map((word) => (
           <li key={`b-${word}`} className="rounded-full bg-muted px-2.5 py-0.5 font-mono text-xs text-muted-foreground">{word}</li>
         ))}
         {own.map((word) => (
-          <li key={`o-${word}`} className="rounded-full bg-primary-soft px-2.5 py-0.5 font-mono text-xs text-primary">{word}</li>
+          <li key={`o-${word}`} className="rounded-full bg-primary-soft px-2.5 py-0.5 font-mono text-xs text-[color-mix(in_srgb,var(--primary)_70%,black)] dark:text-primary">{word}</li>
         ))}
       </ul>
+    </div>
     </div>
   );
 }
@@ -107,7 +109,7 @@ function AllChannelsRow({ checked, disabled, onChange }: { checked: boolean; dis
 }
 
 /** The WhatsApp form. Members see the values; admins and owners change them. */
-export function WhatsAppConsentForm({ data }: { data: ConsentSettingsData }) {
+export function WhatsAppConsentForm({ data, className = 'mt-10' }: { data: ConsentSettingsData; className?: string }) {
   const { t, canEdit, form, setForm, saving, save, editable } = useConsentForm(data);
   const set = (patch: Partial<WhatsAppConsentSettings>) => setForm((current) => ({ ...current, ...patch }));
   const hasOptOutReply = Boolean(form.opt_out_reply?.trim());
@@ -129,7 +131,7 @@ export function WhatsAppConsentForm({ data }: { data: ConsentSettingsData }) {
   );
 
   return (
-    <SettingsGroup id="consent-keywords" className="mt-10" title={t('title')} footer={t('whatsappNoteEditable')}>
+    <SettingsGroup id="consent-keywords" className={className} title={t('title')} footer={t('whatsappNoteEditable')}>
       <SettingsBlock>
         <KeywordEditor id="wa-opt-out-words" label={t('ownOptOut')} words={form.opt_out_keywords} disabled={!editable}
           builtInText={t('builtInWords', { words: BUILT_IN_OPT_OUT.join(', ') })} helpText={t('keywordsHelp')}
@@ -193,16 +195,16 @@ export function InstagramAllChannels({ data }: { data: ConsentSettingsData }) {
 }
 
 /** The card; the WhatsApp tab also gets the opt-out strength (v1.1-i, nothing while that switch is off). */
-export function ConsentKeywordsCard({ channel }: { channel: Channel }) {
+export function ConsentKeywordsCard({ channel, className = 'mt-10' }: { channel: Channel; className?: string }) {
   return (
     <>
-      <KeywordsCard channel={channel} />
+      <KeywordsCard channel={channel} className={className} />
       {channel === 'whatsapp' && <ConsentPolicySection />}
     </>
   );
 }
 
-function KeywordsCard({ channel }: { channel: Channel }) {
+function KeywordsCard({ channel, className }: { channel: Channel; className: string }) {
   const t = useTranslations('SettingsRedesign.consentKeywords');
   const [own, setOwn] = useState<Words>({ optOut: [], optIn: [] });
   const [data, setData] = useState<ConsentSettingsData | null>(null);
@@ -235,9 +237,9 @@ function KeywordsCard({ channel }: { channel: Channel }) {
     return () => { live = false; };
   }, []);
 
-  if (channel === 'whatsapp' && data) return <WhatsAppConsentForm data={data} />;
+  if (channel === 'whatsapp' && data) return <WhatsAppConsentForm data={data} className={className} />;
   return (
-    <SettingsGroup id="consent-keywords" className="mt-10" title={t('title')} footer={t(channel === 'instagram' ? 'instagramNote' : 'whatsappNote')}>
+    <SettingsGroup id="consent-keywords" className={className} title={t('title')} footer={t(channel === 'instagram' ? 'instagramNote' : 'whatsappNote')}>
       <WordRow label={t('optOut')} builtIn={BUILT_IN_OPT_OUT} own={own.optOut} />
       <WordRow label={t('optIn')} builtIn={BUILT_IN_OPT_IN} own={own.optIn} />
       {channel === 'instagram' && (

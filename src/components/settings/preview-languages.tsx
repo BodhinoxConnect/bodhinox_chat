@@ -14,11 +14,11 @@ import { PreviewPill } from "@/components/preview/preview-kit";
 const PREVIEW_LANGUAGES = ["hi", "ta", "te", "mr", "bn", "kn"] as const;
 
 /** Disabled language items for a Select; the value prefix keeps them apart from real locales. */
-export function PreviewLanguageItems() {
+export function PreviewLanguageItems({ exclude = [] }: { exclude?: readonly string[] }) {
   const t = useTranslations("P4Preview.integrations");
   return (
     <>
-      {PREVIEW_LANGUAGES.map((code) => (
+      {PREVIEW_LANGUAGES.filter((code) => !exclude.includes(code)).map((code) => (
         <SelectItem key={code} value={`preview-${code}`} disabled>
           <span className="truncate">{t(`languages.${code}`)}</span>
           <PreviewPill />

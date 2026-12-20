@@ -584,7 +584,7 @@ function WhatsAppConfigBody() {
         {numbers.length > 0 && chatSourceTrackingUiEnabled() && canEditSettings && <TrackedLinksCard numbers={numbers} />}
 
         {/* STOP / START words: who stops getting marketing and who comes back. */}
-        {config && <ConsentKeywordsCard channel="whatsapp" />}
+        {config && <ConsentKeywordsCard channel="whatsapp" className="" />}
 
         {/* Both are per number; they start on the number the page is showing. */}
         {config && <IceBreakersCard key={`ice-${config.id}`} numberId={config.id} canEdit={canEditSettings} />}
