@@ -74,7 +74,8 @@ export function WhatsAppLinkCard({ numbers }: { numbers: WhatsAppNumberDto[] }) 
   if (!selected) return null;
 
   const buttonLabel = t('link.buttonLabel');
-  const snippet = link ? chatButtonSnippet(link, buttonLabel, { style: buttonStyle }) : '';
+  const buttonNote = t('link.buttonNote');
+  const snippet = link ? chatButtonSnippet(link, buttonLabel, { style: buttonStyle, note: buttonNote }) : '';
   const floating = buttonStyle === 'floating' || buttonStyle === 'floatingLabel';
   const copy = async (value: string) => {
     try {
@@ -194,22 +195,33 @@ export function WhatsAppLinkCard({ numbers }: { numbers: WhatsAppNumberDto[] }) 
         <SettingsBlock className="space-y-2">
           <p className="text-xs font-medium text-muted-foreground">{t('link.buttonTitle')}</p>
           {/* Pick a look; the preview and the code below follow it. */}
-          <div role="radiogroup" aria-label={t('link.buttonStyle')} className="flex flex-wrap gap-1.5">
-            {CHAT_BUTTON_STYLES.map((style) => (
-              <button
-                key={style}
-                type="button"
-                role="radio"
-                aria-checked={buttonStyle === style}
-                onClick={() => setButtonStyle(style)}
-                className={cn(
-                  'min-h-8 rounded-full px-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:min-h-11',
-                  buttonStyle === style ? 'bg-foreground text-background' : 'bg-foreground/[0.06] text-foreground hover:bg-foreground/[0.1]',
-                )}
-              >
-                {t(`link.styles.${style}`)}
-              </button>
-            ))}
+          {/* A gallery: each choice shows a small picture of its own style (a plain span, not a second link), its name under it. */}
+          <div role="radiogroup" aria-label={t('link.buttonStyle')} className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+            {CHAT_BUTTON_STYLES.map((style) => {
+              const on = buttonStyle === style;
+              return (
+                <button
+                  key={style}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => setButtonStyle(style)}
+                  className={cn(
+                    'group/style flex flex-col overflow-hidden rounded-xl text-start transition-shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+                    on ? 'ring-2 ring-primary' : 'ring-1 ring-separator hover:ring-foreground/25',
+                  )}
+                >
+                  <span
+                    aria-hidden
+                    className="pointer-events-none relative flex h-24 items-center justify-center overflow-hidden bg-white px-2 [transform:translateZ(0)] [&>span]:shrink-0 [&>span]:origin-center [&>span]:scale-50 [&>span]:whitespace-nowrap"
+                    dangerouslySetInnerHTML={{ __html: chatButtonSnippet('#', buttonLabel, { style, note: buttonNote, preview: true }) }}
+                  />
+                  <span className={cn('px-2.5 py-2 text-xs', on ? 'font-semibold text-foreground' : 'text-muted-foreground')}>
+                    {t(`link.styles.${style}`)}
+                  </span>
+                </button>
+              );
+            })}
           </div>
           {/* A small page mock-up. transform makes it the frame for the floating styles, so they float in its corner
               rather than over Settings. The markup is the generated code itself (url and label escaped). */}

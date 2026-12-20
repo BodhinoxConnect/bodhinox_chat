@@ -11805,13 +11805,16 @@
       "styles": {
         "pill": "Classic",
         "icon": "With logo",
-        "rounded": "Rounded",
         "dark": "Dark",
         "outline": "Outline",
-        "light": "Light",
+        "tile": "Tile",
+        "card": "Card",
+        "bar": "Full-width bar",
+        "text": "Text link",
         "floating": "Floating icon",
         "floatingLabel": "Floating button"
-      }
+      },
+      "buttonNote": "We usually reply in minutes"
     },
     "summary": {
       "title": "{name} at a glance",

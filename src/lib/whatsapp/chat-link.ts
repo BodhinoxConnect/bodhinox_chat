@@ -40,33 +40,66 @@ const TRACKED_URL = /^https:\/\/[A-Za-z0-9.-]+(:\d+)?\/c\/[A-HJKMNP-Z2-9]{7}$/;
  * A self-contained <a> button for any website. `trackPage` (tracked links only): the click also names the page's path,
  * and the browser may name the site. Where a site's policy blocks the inline handler, the plain link still works.
  */
-export function chatButtonSnippet(url: string, label: string, { trackPage = false, style = 'pill' }: { trackPage?: boolean; style?: ChatButtonStyle } = {}): string {
+export function chatButtonSnippet(
+  url: string,
+  label: string,
+  { trackPage = false, style = 'pill', note = '', preview = false }: { trackPage?: boolean; style?: ChatButtonStyle; note?: string; preview?: boolean } = {},
+): string {
   const track = trackPage && TRACKED_URL.test(url);
   const rel = track ? 'noopener' : 'noopener noreferrer';
   const onclick = track ? ` onclick="${escapeHtml(`this.href='${url}?p='+encodeURIComponent(location.pathname)`)}"` : '';
   const look = BUTTON_LOOKS[style] ?? BUTTON_LOOKS.pill;
   // The round floating button shows only the logo, so its name moves to aria-label and title.
   const named = look.iconOnly ? ` aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"` : '';
-  const icon = look.icon ? waIcon(look.icon === true ? null : look.icon, look.iconOnly ? 28 : 18) : '';
-  const text = look.iconOnly ? '' : escapeHtml(label);
-  return `<a href="${escapeHtml(url)}" target="_blank" rel="${rel}"${onclick}${named} style="${look.css}">${icon}${text}</a>`;
+  const inner = look.body(escapeHtml(label), escapeHtml(note));
+  // A picker thumbnail must not be a second link inside its button: the same markup as a plain span.
+  // In a thumbnail a floating button sits in the middle (only the real one floats in the page corner), and the bar
+  // gets a set width (its real one fills the page).
+  if (preview) return `<span style="${look.css.replace(FLOAT, FLOAT_SHADOW).replace('width:100%', 'width:250px')}">${inner}</span>`;
+  return `<a href="${escapeHtml(url)}" target="_blank" rel="${rel}"${onclick}${named} style="${look.css}">${inner}</a>`;
 }
 
 /** The website button's looks, picked in Settings. `pill` is the original button and stays byte-for-byte the same. */
-export const CHAT_BUTTON_STYLES = ['pill', 'icon', 'rounded', 'dark', 'outline', 'light', 'floating', 'floatingLabel'] as const;
+export const CHAT_BUTTON_STYLES = ['pill', 'icon', 'dark', 'outline', 'tile', 'card', 'bar', 'text', 'floating', 'floatingLabel'] as const;
 export type ChatButtonStyle = (typeof CHAT_BUTTON_STYLES)[number];
 
+const GREEN = '#25D366';
 const FONT = 'font:600 15px/1.2 system-ui,-apple-system,sans-serif;text-decoration:none';
-const FLOAT = 'position:fixed;right:20px;bottom:20px;z-index:2147483000;box-shadow:0 6px 20px rgba(0,0,0,.22)';
-const BUTTON_LOOKS: Record<ChatButtonStyle, { css: string; icon?: true | string; iconOnly?: boolean }> = {
-  pill: { css: `display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:999px;background:#25D366;color:#fff;${FONT}` },
-  icon: { css: `display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:999px;background:#25D366;color:#fff;${FONT}`, icon: true },
-  rounded: { css: `display:inline-flex;align-items:center;gap:8px;padding:12px 20px;border-radius:10px;background:#25D366;color:#fff;${FONT}`, icon: true },
-  dark: { css: `display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:999px;background:#111;color:#fff;${FONT}`, icon: '#25D366' },
-  outline: { css: `display:inline-flex;align-items:center;gap:8px;padding:9px 17px;border-radius:999px;border:1.5px solid #25D366;background:transparent;color:#128C7E;${FONT}`, icon: true },
-  light: { css: `display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:999px;background:#fff;color:#111;box-shadow:0 2px 10px rgba(0,0,0,.14);${FONT}`, icon: '#25D366' },
-  floating: { css: `display:inline-flex;align-items:center;justify-content:center;width:58px;height:58px;border-radius:50%;background:#25D366;color:#fff;${FLOAT};text-decoration:none`, icon: true, iconOnly: true },
-  floatingLabel: { css: `display:inline-flex;align-items:center;gap:8px;padding:12px 20px;border-radius:999px;background:#25D366;color:#fff;${FLOAT};${FONT}`, icon: true },
+const FLOAT_SHADOW = 'box-shadow:0 6px 20px rgba(0,0,0,.22)';
+const FLOAT = `position:fixed;right:20px;bottom:20px;z-index:2147483000;${FLOAT_SHADOW}`;
+const ROW = 'display:inline-flex;align-items:center;gap:8px';
+type Look = { css: string; body: (label: string, note: string) => string; iconOnly?: boolean };
+const BUTTON_LOOKS: Record<ChatButtonStyle, Look> = {
+  // Green pill, text only (the original).
+  pill: { css: `${ROW};padding:10px 18px;border-radius:999px;background:${GREEN};color:#fff;${FONT}`, body: (l) => l },
+  // Green pill with the logo.
+  icon: { css: `${ROW};padding:10px 18px;border-radius:999px;background:${GREEN};color:#fff;${FONT}`, body: (l) => waIcon(null, 18) + l },
+  // Black, squarer, green logo.
+  dark: { css: `${ROW};gap:10px;padding:12px 20px;border-radius:12px;background:#111;color:#fff;${FONT}`, body: (l) => waIcon(GREEN, 20) + l },
+  // Green outline, no fill.
+  outline: { css: `${ROW};padding:9px 17px;border-radius:999px;border:2px solid ${GREEN};background:transparent;color:#128C7E;${FONT}`, body: (l) => waIcon(null, 18) + l },
+  // A square app-style tile: big logo on top, the label under it.
+  tile: {
+    css: `display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;width:112px;height:112px;border-radius:24px;background:${GREEN};color:#fff;font:600 13px/1.2 system-ui,-apple-system,sans-serif;text-align:center;text-decoration:none;box-shadow:0 4px 14px rgba(37,211,102,.35)`,
+    body: (l) => waIcon(null, 40) + `<span>${l}</span>`,
+  },
+  // A white card: green logo circle, the label and a grey note, an arrow.
+  card: {
+    css: `display:inline-flex;align-items:center;gap:12px;padding:12px 16px 12px 12px;border-radius:16px;background:#fff;color:#111;border:1px solid rgba(0,0,0,.08);box-shadow:0 4px 16px rgba(0,0,0,.08);font:400 13px/1.3 system-ui,-apple-system,sans-serif;text-decoration:none`,
+    body: (l, n) => `<span style="display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;background:${GREEN};color:#fff;flex:none">${waIcon(null, 22)}</span><span style="display:flex;flex-direction:column;text-align:left"><strong style="font-size:15px;font-weight:600">${l}</strong>${n ? `<span style="color:#6b7280">${n}</span>` : ''}</span><span aria-hidden="true" style="margin-left:6px;color:#9ca3af;font-size:18px">&rsaquo;</span>`,
+  },
+  // A full-width bar, for the top or bottom of a page.
+  bar: { css: `display:flex;width:100%;box-sizing:border-box;align-items:center;justify-content:center;gap:10px;padding:14px 20px;background:${GREEN};color:#fff;${FONT}`, body: (l) => waIcon(null, 20) + l },
+  // A plain text link with the logo.
+  text: { css: `${ROW};gap:6px;color:#128C7E;font:600 15px/1.2 system-ui,-apple-system,sans-serif;text-decoration:underline;text-underline-offset:3px`, body: (l) => waIcon(GREEN, 18) + l },
+  // A round bubble in the page's corner.
+  floating: {
+    css: `display:inline-flex;align-items:center;justify-content:center;width:58px;height:58px;border-radius:50%;background:${GREEN};color:#fff;${FLOAT};text-decoration:none`,
+    body: () => waIcon(null, 30),
+    iconOnly: true,
+  },
+  // A labelled pill in the page's corner.
+  floatingLabel: { css: `${ROW};padding:12px 20px;border-radius:999px;background:${GREEN};color:#fff;${FLOAT};${FONT}`, body: (l) => waIcon(null, 20) + l },
 };
 
 /** The WhatsApp mark as inline SVG, in the text colour or in `color`. */

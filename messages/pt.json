@@ -11805,13 +11805,16 @@
       "styles": {
         "pill": "Clássico",
         "icon": "Com logo",
-        "rounded": "Arredondado",
         "dark": "Escuro",
         "outline": "Contorno",
-        "light": "Claro",
+        "tile": "Bloco",
+        "card": "Cartão",
+        "bar": "Barra inteira",
+        "text": "Link de texto",
         "floating": "Ícone flutuante",
         "floatingLabel": "Botão flutuante"
-      }
+      },
+      "buttonNote": "Costumamos responder em minutos"
     },
     "summary": {
       "title": "{name} em resumo",

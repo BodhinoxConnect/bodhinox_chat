@@ -11805,13 +11805,16 @@
       "styles": {
         "pill": "Clásico",
         "icon": "Con logo",
-        "rounded": "Redondeado",
         "dark": "Oscuro",
         "outline": "Contorno",
-        "light": "Claro",
+        "tile": "Mosaico",
+        "card": "Tarjeta",
+        "bar": "Barra completa",
+        "text": "Enlace de texto",
         "floating": "Icono flotante",
         "floatingLabel": "Botón flotante"
-      }
+      },
+      "buttonNote": "Solemos responder en minutos"
     },
     "summary": {
       "title": "{name} de un vistazo",
