@@ -53,7 +53,7 @@ export function ContactsShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="studio-fill bg-card flex min-h-0 min-w-0 flex-1" data-testid="contacts-shell">
-      <nav aria-label={ts('contacts')} data-contacts-rail className="border-border bg-card hidden h-full w-[200px] shrink-0 flex-col border-r lg:flex">
+      <nav aria-label={ts('contacts')} data-contacts-rail className="border-border bg-card hidden h-full w-[200px] shrink-0 flex-col border-e lg:flex">
         <div className="slim-scroll min-h-0 flex-1 overflow-y-auto px-2 py-2">
           <ul className="space-y-px">{items.map(row)}</ul>
           <ul className="bg-muted/50 mt-3 space-y-px rounded-xl p-1">{more.map(row)}</ul>
