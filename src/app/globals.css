@@ -448,11 +448,10 @@ html[data-theme="rose"] {
 .settings-mac :is([data-slot="grouped-list-group"], [data-slot="card"], .rounded-group.border, .rounded-2xl.border) [data-slot="button"][data-variant="outline"]:hover:not(:disabled) {
   background-color: color-mix(in srgb, var(--foreground) 11%, transparent);
 }
-/* The pane's toolbar stays at the top while the pane scrolls under it, frosted like a Mac toolbar. */
+/* The pane's toolbar stays at the top while the pane scrolls under it. Solid, so text scrolling under it never shows
+   through behind the title. */
 .settings-toolbar {
-  background-color: color-mix(in srgb, var(--card) 86%, transparent);
-  backdrop-filter: saturate(1.6) blur(14px);
-  -webkit-backdrop-filter: saturate(1.6) blur(14px);
+  background-color: var(--card);
 }
 /* The Settings sidebar on wide screens, like macOS 27: flush to the edge, a faint tint, split off by a hairline. */
 @media (width >= 64rem) {
