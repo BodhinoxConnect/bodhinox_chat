@@ -6478,7 +6478,9 @@
         "signOut": "로그아웃",
         "signOutOthers": "{count, plural, other {다른 세션 #개에서 로그아웃}}",
         "showAll": "기기 {count}대 모두 보기",
-        "ip": "IP {ip}"
+        "ip": "IP {ip}",
+        "confirmOthers": "{count, plural, other {다른 세션 #개에서 로그아웃할까요?}}",
+        "confirmOthersBody": "해당 브라우저는 다시 로그인해야 합니다. 이 기기는 로그인 상태로 유지됩니다."
       },
       "twoStep": {
         "title": "2단계 인증",
@@ -6505,7 +6507,9 @@
         "loadFailed": "팀의 세션을 불러오지 못했습니다.",
         "revokeFailed": "해당 세션에서 로그아웃하지 못했습니다. 다시 시도하세요.",
         "signOut": "로그아웃",
-        "signOutNamed": "{name} 로그아웃"
+        "signOutNamed": "{name} 로그아웃",
+        "confirmSignOut": "{name} 님을 로그아웃할까요?",
+        "confirmSignOutBody": "해당 브라우저는 모든 워크스페이스에서 다시 로그인해야 합니다."
       },
       "manageTwoStep": "2단계 인증 및 복구 코드 관리",
       "teamTwoStep": {

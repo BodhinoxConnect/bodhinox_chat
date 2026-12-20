@@ -6478,7 +6478,9 @@
         "signOut": "Sair",
         "signOutOthers": "{count, plural, one {Sair de # outra sessão} other {Sair de # outras sessões}}",
         "showAll": "Mostrar todos os {count} dispositivos",
-        "ip": "IP {ip}"
+        "ip": "IP {ip}",
+        "confirmOthers": "{count, plural, one {Sair de # outra sessão?} other {Sair de # outras sessões?}}",
+        "confirmOthersBody": "Esses navegadores vão precisar entrar de novo. Este dispositivo continua conectado."
       },
       "twoStep": {
         "title": "Verificação em duas etapas",
@@ -6505,7 +6507,9 @@
         "loadFailed": "Não foi possível carregar as sessões da sua equipe.",
         "revokeFailed": "Não foi possível encerrar essa sessão. Tente novamente.",
         "signOut": "Sair",
-        "signOutNamed": "Desconectar {name}"
+        "signOutNamed": "Desconectar {name}",
+        "confirmSignOut": "Desconectar {name}?",
+        "confirmSignOutBody": "Esse navegador vai precisar entrar de novo, em todos os espaços de trabalho."
       },
       "manageTwoStep": "Gerenciar a verificação em duas etapas e os códigos de recuperação",
       "teamTwoStep": {

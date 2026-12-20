@@ -10,6 +10,7 @@ import { toast } from 'sonner';
 import { Bdi, Ltr } from '@/components/ui/bdi';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { authFetch } from '@/lib/auth/client';
 import type { IpAllowlist, IpEntry } from '@/lib/auth/ip-allowlist';
@@ -126,12 +127,19 @@ export function IpAllowlistForm({ loaded, canEdit }: { loaded: IpAllowlistAnswer
       ))}
       {canEdit && (
         <SettingsBlock>
-          <form className="flex flex-wrap items-center gap-2" onSubmit={(event) => { event.preventDefault(); add(draft); setDraft(EMPTY); }}>
-            <Input dir="ltr" className="min-w-40 flex-1" aria-label={t('address')} placeholder="203.0.113.0/24" maxLength={50}
-              value={draft.range} disabled={full} onChange={(event) => setDraft({ ...draft, range: event.target.value })} />
-            <Input className="min-w-40 flex-1" aria-label={t('label')} placeholder={t('label')} maxLength={60}
-              value={draft.label} disabled={full} onChange={(event) => setDraft({ ...draft, label: event.target.value })} />
-            <Button type="submit" variant="outline" disabled={saving || full || !draft.range.trim()}>{t('add')}</Button>
+          {/* Visible labels above each field (a placeholder alone disappears while typing). */}
+          <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); add(draft); setDraft(EMPTY); }}>
+            <div className="flex min-w-40 flex-1 flex-col gap-1.5">
+              <Label htmlFor="ip-allowlist-range">{t('address')}</Label>
+              <Input id="ip-allowlist-range" dir="ltr" placeholder="203.0.113.0/24" maxLength={50}
+                value={draft.range} disabled={full} onChange={(event) => setDraft({ ...draft, range: event.target.value })} />
+            </div>
+            <div className="flex min-w-40 flex-1 flex-col gap-1.5">
+              <Label htmlFor="ip-allowlist-name">{t('label')}</Label>
+              <Input id="ip-allowlist-name" maxLength={60}
+                value={draft.label} disabled={full} onChange={(event) => setDraft({ ...draft, label: event.target.value })} />
+            </div>
+            <Button type="submit" variant="outline" className="min-h-11 sm:min-h-9" disabled={saving || full || !draft.range.trim()}>{t('add')}</Button>
           </form>
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
             {state.suggestedRange && (

@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 
 import { Bdi } from '@/components/ui/bdi';
 import { Button } from '@/components/ui/button';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Switch } from '@/components/ui/switch';
 import { authFetch } from '@/lib/auth/client';
 import type { MemberSession } from '@/lib/auth/device-sessions';
@@ -67,6 +68,7 @@ export function NewDeviceApprovalCard({ canEdit }: { canEdit: boolean }) {
 export function MemberSessionsCard() {
   const t = useTranslations('Settings.security.memberSessions');
   const tDevices = useTranslations('Settings.security.devices');
+  const confirm = useConfirm();
   const tRoles = useTranslations('Settings.roles');
   const format = useFormatter();
   const locale = useLocale();
@@ -130,7 +132,12 @@ export function MemberSessionsCard() {
             className="min-h-11 text-destructive sm:min-h-8"
             disabled={busy}
             aria-label={t('signOutNamed', { name: session.name || session.email })}
-            onClick={() => void revoke(session.id)}
+            onClick={async () => {
+              // Someone else's browser: ask first.
+              const name = session.name || session.email;
+              const ok = await confirm({ title: t('confirmSignOut', { name }), body: t('confirmSignOutBody'), confirmLabel: t('signOut'), destructive: true });
+              if (ok) void revoke(session.id);
+            }}
           >
             {t('signOut')}
           </Button>

@@ -6478,7 +6478,9 @@
         "signOut": "Cerrar sesión",
         "signOutOthers": "{count, plural, one {Cerrar # otra sesión} other {Cerrar # otras sesiones}}",
         "showAll": "Mostrar los {count} dispositivos",
-        "ip": "IP {ip}"
+        "ip": "IP {ip}",
+        "confirmOthers": "{count, plural, one {¿Cerrar # otra sesión?} other {¿Cerrar # otras sesiones?}}",
+        "confirmOthersBody": "Esos navegadores tendrán que volver a iniciar sesión. Este dispositivo seguirá con la sesión iniciada."
       },
       "twoStep": {
         "title": "Verificación en dos pasos",
@@ -6505,7 +6507,9 @@
         "loadFailed": "No se pudieron cargar las sesiones de tu equipo.",
         "revokeFailed": "No se pudo cerrar esa sesión. Inténtalo de nuevo.",
         "signOut": "Cerrar sesión",
-        "signOutNamed": "Cerrar la sesión de {name}"
+        "signOutNamed": "Cerrar la sesión de {name}",
+        "confirmSignOut": "¿Cerrar la sesión de {name}?",
+        "confirmSignOutBody": "Ese navegador tendrá que volver a iniciar sesión, en todos los espacios de trabajo."
       },
       "manageTwoStep": "Gestionar la verificación en dos pasos y los códigos de recuperación",
       "teamTwoStep": {

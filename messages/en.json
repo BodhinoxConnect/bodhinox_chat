@@ -6478,7 +6478,9 @@
         "signOut": "Sign out",
         "signOutOthers": "{count, plural, one {Sign out of # other session} other {Sign out of # other sessions}}",
         "showAll": "Show all {count} devices",
-        "ip": "IP {ip}"
+        "ip": "IP {ip}",
+        "confirmOthers": "{count, plural, one {Sign out of # other session?} other {Sign out of # other sessions?}}",
+        "confirmOthersBody": "Those browsers will need to sign in again. This device stays signed in."
       },
       "twoStep": {
         "title": "Two-step verification",
@@ -6505,7 +6507,9 @@
         "loadFailed": "Couldn’t load your team’s sessions.",
         "revokeFailed": "Couldn’t sign out that session. Try again.",
         "signOut": "Sign out",
-        "signOutNamed": "Sign out {name}"
+        "signOutNamed": "Sign out {name}",
+        "confirmSignOut": "Sign out {name}?",
+        "confirmSignOutBody": "That browser will need to sign in again, in every workspace."
       },
       "manageTwoStep": "Manage two-step verification and recovery codes",
       "teamTwoStep": {

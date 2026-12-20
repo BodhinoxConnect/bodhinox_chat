@@ -7,6 +7,7 @@ import { ChevronDown, Laptop, Smartphone, Tablet, MonitorSmartphone } from 'luci
 import { authFetch } from '@/lib/auth/client';
 import { countryName } from '@/lib/geo/country';
 import { Button } from '@/components/ui/button';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { GroupedListRow } from '@/components/ui/grouped-list';
 import { cn } from '@/lib/utils';
 import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsIcon } from './settings-row';
@@ -30,6 +31,7 @@ const ICONS = { desktop: Laptop, mobile: Smartphone, tablet: Tablet, unknown: Mo
 /** Active sessions for the signed-in user, with per-device, "all other devices" and "all devices" sign-out. */
 export function DeviceSessionsCard() {
   const t = useTranslations('Settings.security.devices');
+  const confirm = useConfirm();
   const format = useFormatter();
   const locale = useLocale();
   const [sessions, setSessions] = useState<DeviceSession[] | null>(null);
@@ -134,7 +136,11 @@ export function DeviceSessionsCard() {
           className="@2xl:px-6"
           destructive
           title={t('signOutOthers', { count: others })}
-          onClick={busy !== null ? undefined : () => void revoke('scope=others', 'others')}
+          onClick={busy !== null ? undefined : async () => {
+            // Many browsers at once: ask first (the single Sign out beside a session acts at once).
+            const ok = await confirm({ title: t('confirmOthers', { count: others }), body: t('confirmOthersBody'), confirmLabel: t('signOutOthers', { count: others }), destructive: true });
+            if (ok) void revoke('scope=others', 'others');
+          }}
         />
       )}
       <SignOutAllRow />
