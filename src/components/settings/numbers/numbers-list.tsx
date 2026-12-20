@@ -202,13 +202,12 @@ export function NumbersList({ numbers, selectedId, canEdit, onSelect, onChanged,
             <div
               key={n.id}
               data-testid="whatsapp-number-row"
-              className={cn(
-                SETTINGS_ROW_HAIRLINE,
-                'flex min-h-11 flex-wrap items-center gap-3 px-4 py-3',
-                selected && 'bg-primary/5'
-              )}
+              // Like a macOS System Settings group: the number's name and actions on one line, then each of its
+              // settings as its own row (name and grey note on the left, the switch on the right).
+              className={cn(SETTINGS_ROW_HAIRLINE, 'px-4 py-3', selected && 'bg-foreground/[0.03]')}
             >
-              <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex min-h-9 flex-wrap items-center gap-3">
+              <div className="min-w-0 flex-1">
                 {renamingId === n.id ? (
                   <form
                     className="flex items-center gap-2"
@@ -250,42 +249,8 @@ export function NumbersList({ numbers, selectedId, canEdit, onSelect, onChanged,
                     </span>
                   </div>
                 )}
-                {n.removed && <p className="text-muted-foreground text-xs">{t('settings.removedHint')}</p>}
-                {n.needs_reconnect && !n.removed && (
-                  <div role="status" data-testid="whatsapp-number-reconnect" className="flex flex-wrap items-center gap-2 text-xs text-red-600 dark:text-red-400">
-                    <span className="font-medium">{t('settings.reconnectNeeded')}</span>
-                    <span>{t('settings.reconnectHint')}</span>
-                    {canEdit && canReconnect && (
-                      <Button size="sm" variant="secondary" className="h-7" disabled={busy} onClick={() => reconnectRef.current?.()}>
-                        {t('settings.reconnectWithFacebook')}
-                      </Button>
-                    )}
-                  </div>
-                )}
-                {n.coexistence && !n.removed && <CoexistenceStatus coexistence={n.coexistence} />}
-                {!n.removed && <NumberCallingRow number={n} canEdit={canEdit} onChanged={() => void onChanged({})} />}
-                {!n.removed && <NumberMarketingRouteRow number={n} canEdit={canEdit} />}
-                {n.account_issue && ACCOUNT_ISSUE_EVENTS.has(n.account_issue.event) && (
-                  <p role="status" data-testid="whatsapp-number-meta-issue" className="text-xs text-red-600 dark:text-red-400">
-                    {t(`settings.metaIssue.${n.account_issue.event}`)}
-                    {n.account_issue.detail ? ` ${t('settings.metaIssue.detail', { detail: n.account_issue.detail })}` : ''}
-                    {n.account_issue.until
-                      ? ` ${t('settings.metaIssue.until', { date: formatWith(n.account_issue.until, { dateStyle: 'medium', timeStyle: 'short' }) })}`
-                      : ''}
-                    {n.coexistence && COEXISTENCE_OFFBOARD_EVENTS.has(n.account_issue.event) ? ` ${t('coexistence.disconnectHint')}` : ''}
-                  </p>
-                )}
-                {n.payment_method_status === 'missing' && !n.removed && (
-                  <p role="status" data-testid="whatsapp-number-payment-missing" className="text-xs text-red-600 dark:text-red-400">
-                    {t('settings.paymentMissing')}{' '}
-                    <a href={WHATSAPP_MANAGER_URL} target="_blank" rel="noopener noreferrer" className="font-medium underline-offset-2 hover:underline">
-                      {t('settings.openWhatsAppManager')}
-                      <span className="sr-only"> {t('setup.opensInNewTab')}</span>
-                    </a>
-                  </p>
-                )}
               </div>
-              {/* Select is the row's one action; default, rename and disconnect sit in its more menu. */}
+              {/* View is the row's one action; default, rename and disconnect sit in its more menu. */}
               <div className="flex items-center gap-1">
                 {busy && <Loader2 className="text-muted-foreground size-4 animate-spin" />}
                 <Button
@@ -307,6 +272,49 @@ export function NumbersList({ numbers, selectedId, canEdit, onSelect, onChanged,
                       { label: t('settings.releaseNumber'), icon: Unplug, destructive: true, disabled: busy, hidden: n.removed, onSelect: () => void disconnect(n, true) },
                     ]}
                   />
+                )}
+              </div>
+              </div>
+              <div className="mt-1 space-y-1 empty:hidden">
+                {n.removed && <p className="text-muted-foreground text-xs">{t('settings.removedHint')}</p>}
+                {n.needs_reconnect && !n.removed && (
+                  <div role="status" data-testid="whatsapp-number-reconnect" className="flex flex-wrap items-center gap-2 text-xs text-red-600 dark:text-red-400">
+                    <span className="font-medium">{t('settings.reconnectNeeded')}</span>
+                    <span>{t('settings.reconnectHint')}</span>
+                    {canEdit && canReconnect && (
+                      <Button size="sm" variant="secondary" className="h-7" disabled={busy} onClick={() => reconnectRef.current?.()}>
+                        {t('settings.reconnectWithFacebook')}
+                      </Button>
+                    )}
+                  </div>
+                )}
+                {n.coexistence && !n.removed && <CoexistenceStatus coexistence={n.coexistence} />}
+              </div>
+              {!n.removed && (
+                <div className="mt-2 divide-y divide-separator border-t border-separator empty:hidden">
+                  <NumberCallingRow number={n} canEdit={canEdit} onChanged={() => void onChanged({})} />
+                  <NumberMarketingRouteRow number={n} canEdit={canEdit} />
+                </div>
+              )}
+              <div className="mt-2 space-y-1 empty:hidden">
+                {n.account_issue && ACCOUNT_ISSUE_EVENTS.has(n.account_issue.event) && (
+                  <p role="status" data-testid="whatsapp-number-meta-issue" className="text-xs text-red-600 dark:text-red-400">
+                    {t(`settings.metaIssue.${n.account_issue.event}`)}
+                    {n.account_issue.detail ? ` ${t('settings.metaIssue.detail', { detail: n.account_issue.detail })}` : ''}
+                    {n.account_issue.until
+                      ? ` ${t('settings.metaIssue.until', { date: formatWith(n.account_issue.until, { dateStyle: 'medium', timeStyle: 'short' }) })}`
+                      : ''}
+                    {n.coexistence && COEXISTENCE_OFFBOARD_EVENTS.has(n.account_issue.event) ? ` ${t('coexistence.disconnectHint')}` : ''}
+                  </p>
+                )}
+                {n.payment_method_status === 'missing' && !n.removed && (
+                  <p role="status" data-testid="whatsapp-number-payment-missing" className="text-xs text-red-600 dark:text-red-400">
+                    {t('settings.paymentMissing')}{' '}
+                    <a href={WHATSAPP_MANAGER_URL} target="_blank" rel="noopener noreferrer" className="font-medium underline-offset-2 hover:underline">
+                      {t('settings.openWhatsAppManager')}
+                      <span className="sr-only"> {t('setup.opensInNewTab')}</span>
+                    </a>
+                  </p>
                 )}
               </div>
             </div>

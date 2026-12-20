@@ -105,29 +105,31 @@ export function CallingRowView({ view, canEdit, busy, onToggle, onCheck }: {
   const warn = unsure || view.state === 'failed';
 
   return (
-    <div data-testid="whatsapp-number-calling" className="text-muted-foreground space-y-0.5 text-xs">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-foreground">{t('label')}</span>
+    // One settings row: the name (and a note) on the left; the state, Check and the switch on the right.
+    <div data-testid="whatsapp-number-calling" className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2.5">
+      <div className="min-w-0 flex-[1_1_12rem]">
+        <p className="text-sm text-foreground">{t('label')}</p>
+        {view.reason === 'coexistence' && <p className="text-muted-foreground text-xs">{t('coexistenceHint')}</p>}
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        <span
+          data-testid="whatsapp-number-calling-status"
+          className={warn ? 'text-xs text-amber-600 dark:text-amber-400' : 'text-muted-foreground text-xs'}
+        >
+          {chip}
+        </span>
+        {canEdit && (view.state === 'uncertain' || view.state === 'failed') && (
+          <Button size="sm" variant="outline" className="h-7" disabled={busy} onClick={onCheck}>
+            {t('check')}
+          </Button>
+        )}
         <Switch
           aria-label={t('label')}
           checked={view.enabled}
           disabled={!canEdit || busy || !view.eligible}
           onCheckedChange={onToggle}
         />
-        <span
-          data-testid="whatsapp-number-calling-status"
-          className={warn ? 'rounded-full border border-amber-500/40 px-2 py-0.5 text-[10px] text-amber-600 dark:text-amber-400'
-            : 'border-border text-foreground rounded-full border px-2 py-0.5 text-[10px]'}
-        >
-          {chip}
-        </span>
-        {canEdit && (view.state === 'uncertain' || view.state === 'failed') && (
-          <Button size="sm" variant="secondary" className="h-7" disabled={busy} onClick={onCheck}>
-            {t('check')}
-          </Button>
-        )}
       </div>
-      {view.reason === 'coexistence' && <p>{t('coexistenceHint')}</p>}
     </div>
   );
 }
@@ -162,7 +164,7 @@ export function PermissionSettings({ url, view, canEdit, onSaved }: {
   }
 
   return (
-    <div data-testid="whatsapp-number-call-permission" className="text-muted-foreground mt-2 space-y-2 text-xs">
+    <div data-testid="whatsapp-number-call-permission" className="text-muted-foreground space-y-2 py-2.5 text-xs">
       <label className="flex items-center gap-2">
         <Switch aria-label={t('auto')} checked={auto} disabled={!canEdit || busy} onCheckedChange={setAuto} />
         <span className="text-foreground">{t('auto')}</span>

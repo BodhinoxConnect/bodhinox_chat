@@ -54,7 +54,7 @@ export function SettingsPanelHead({
               <ChevronRight className="size-4 rtl:-scale-x-100" aria-hidden />
             </button>
           </span>
-          {icon ? <span className="me-1 flex size-5 shrink-0 items-center justify-center [&_svg]:size-5">{icon}</span> : null}
+          {icon ? <span className="me-1.5 flex size-6 shrink-0 items-center justify-center [&>*]:size-6 [&_svg]:size-6">{icon}</span> : null}
           <h2 className="text-[17px] font-semibold text-foreground">
             {title}
           </h2>

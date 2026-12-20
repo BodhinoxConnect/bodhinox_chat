@@ -79,24 +79,31 @@ export function MarketingRouteRowView({ view, canEdit, busy, onChange, onCheck }
   const t = useTranslations('whatsappNumbers.marketingRoute');
   const status = marketingRouteStatus(view);
   return (
-    <div data-testid="whatsapp-number-marketing-route" className="text-muted-foreground space-y-1 text-xs">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-foreground">{t('title')}</span>
-        <Switch aria-label={t('title')} checked={view.enabled} disabled={!canEdit || busy} onCheckedChange={(enabled) => onChange({ enabled })} />
-        {canEdit && (
-          <Button size="sm" variant="secondary" className="h-7" disabled={busy} onClick={onCheck}>{t('check')}</Button>
-        )}
+    // Two settings rows, like the calls row above: the name and grey notes on the left, Check and the switch on the right.
+    <div data-testid="whatsapp-number-marketing-route" className="divide-y divide-separator text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2.5">
+        <div className="min-w-0 flex-[1_1_16rem] space-y-0.5">
+          <p className="text-sm text-foreground">{t('title')}</p>
+          <p>{t('description')}</p>
+          <p role="status" data-testid="whatsapp-number-marketing-route-status" className={status === 'onboarded' ? undefined : 'text-amber-600 dark:text-amber-400'}>
+            {t(`status.${status}`)}
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          {canEdit && (
+            <Button size="sm" variant="outline" className="h-7" disabled={busy} onClick={onCheck}>{t('check')}</Button>
+          )}
+          <Switch aria-label={t('title')} checked={view.enabled} disabled={!canEdit || busy} onCheckedChange={(enabled) => onChange({ enabled })} />
+        </div>
       </div>
-      <p>{t('description')}</p>
-      <p role="status" data-testid="whatsapp-number-marketing-route-status" className={status === 'onboarded' ? undefined : 'text-amber-600 dark:text-amber-400'}>
-        {t(`status.${status}`)}
-      </p>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-foreground">{t('activitySharing')}</span>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2.5">
+        <div className="min-w-0 flex-[1_1_16rem] space-y-0.5">
+          <p className="text-sm text-foreground">{t('activitySharing')}</p>
+          <p>{t('activitySharingHelp')}</p>
+        </div>
         <Switch aria-label={t('activitySharing')} checked={view.activity_sharing} disabled={!canEdit || busy}
           onCheckedChange={(activity_sharing) => onChange({ activity_sharing })} />
       </div>
-      <p>{t('activitySharingHelp')}</p>
     </div>
   );
 }
