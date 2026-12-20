@@ -82,8 +82,9 @@ export function TeamSection() {
         }
       />
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="max-w-full overflow-x-auto pb-1.5">
-          <TabsList variant="line" aria-label={t('tabs')}>
+        {/* The grey pill tabs used everywhere else in the app (Call history and the section tabs). */}
+        <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="max-w-full overflow-x-auto">
+          <TabsList aria-label={t('tabs')}>
             {tabs.map((item) => (
               <TabsTrigger key={item.id} value={item.id} className="px-3">
                 {item.label}
