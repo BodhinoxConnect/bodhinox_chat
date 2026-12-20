@@ -3,7 +3,7 @@
 // Settings > Login & security, for admins and owners (v1.4-p, LOGIN_DEVICE_ALERTS_ENABLED and its build-time
 // mirror): whether new devices need approval (the owner changes it), and where lower-role members are signed in.
 import { useCallback, useEffect, useState } from 'react';
-import { MonitorSmartphone } from 'lucide-react';
+import { MonitorSmartphone, ShieldCheck } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
@@ -56,7 +56,7 @@ export function NewDeviceApprovalCard({ canEdit }: { canEdit: boolean }) {
 
   if (on === null) return null;
   return (
-    <SettingsGroup title={t('title')} footer={canEdit ? t('description') : `${t('description')} ${t('readOnly')}`}>
+    <SettingsGroup icon={ShieldCheck} title={t('title')} footer={canEdit ? t('description') : `${t('description')} ${t('readOnly')}`}>
       <SettingsRow label={t('label')} htmlFor="approve-new-devices">
         <Switch id="approve-new-devices" checked={on} onCheckedChange={(next) => void save(next)} disabled={!canEdit || saving} />
       </SettingsRow>
@@ -99,9 +99,9 @@ export function MemberSessionsCard() {
   }
 
   return (
-    <SettingsGroup title={t('title')} footer={t('description')}>
+    <SettingsGroup icon={MonitorSmartphone} title={t('title')} footer={t('description')}>
       {sessions?.map((session) => (
-        <div key={session.id} className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center gap-3 px-4 py-2')}>
+        <div key={session.id} className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center gap-3 px-4 py-2.5 @2xl:px-6')}>
           <MonitorSmartphone className="text-muted-foreground size-5 shrink-0" aria-hidden />
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">

@@ -3,7 +3,7 @@
 // Settings > Login & security, for admins and owners (v1.4-s, IP_ALLOWLIST_ENABLED and its build-time mirror): the
 // addresses the team may sign in from. Only the owner changes them; the list is saved as a whole.
 import { useEffect, useState } from 'react';
-import { X } from 'lucide-react';
+import { Globe, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
@@ -53,7 +53,7 @@ export function IpAllowlistCard({ canEdit }: { canEdit: boolean }) {
 export function IpEntryRow({ entry, error, disabled, onRemove }: { entry: IpEntry; error?: string; disabled?: boolean; onRemove?: () => void }) {
   const t = useTranslations('Settings.security.ipAllowlist');
   return (
-    <div className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center gap-3 px-4 py-2')}>
+    <div className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center gap-3 px-4 py-2.5 @2xl:px-6')}>
       <div className="min-w-0 flex-1">
         <p className={cn('truncate text-sm font-medium', error && 'text-destructive')}><Ltr>{entry.range}</Ltr></p>
         {entry.label && <p className="text-muted-foreground truncate text-xs"><Bdi>{entry.label}</Bdi></p>}
@@ -112,9 +112,9 @@ export function IpAllowlistForm({ loaded, canEdit }: { loaded: IpAllowlistAnswer
   }
 
   return (
-    <SettingsGroup title={t('title')} footer={canEdit ? t('description') : `${t('description')} ${t('readOnly')}`} testId="ip-allowlist">
+    <SettingsGroup icon={Globe} title={t('title')} footer={canEdit ? t('description') : `${t('description')} ${t('readOnly')}`} testId="ip-allowlist">
       <SettingsRow label={t('currentIp')} hint={t('currentIpHint')}>
-        <p className="text-sm sm:text-end">{state.currentIp ? <Ltr>{state.currentIp}</Ltr> : t('currentIpUnknown')}</p>
+        <p className="text-sm font-medium tabular-nums sm:text-end @2xl:pt-2 @2xl:text-start">{state.currentIp ? <Ltr>{state.currentIp}</Ltr> : t('currentIpUnknown')}</p>
       </SettingsRow>
       <SettingsRow label={t('enabled')} htmlFor="ip-allowlist-enabled">
         <Switch id="ip-allowlist-enabled" checked={state.enabled} disabled={!canEdit || saving}

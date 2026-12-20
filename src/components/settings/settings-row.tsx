@@ -260,7 +260,7 @@ export function SettingsRow({
             {hint}
           </span>
         ) : null}
-        <div className={cn('flex min-w-0 flex-col [&>*]:w-full', !stacked && 'sm:col-start-2 sm:row-start-1 sm:items-end @2xl:row-span-1 @2xl:items-start', !stacked && hint && 'sm:row-span-2')}>
+        <div className={cn('flex min-w-0 flex-col [&>*:not([data-slot=switch])]:w-full @2xl:[&>[data-slot=switch]]:mt-2', !stacked && 'sm:col-start-2 sm:row-start-1 sm:items-end @2xl:row-span-1 @2xl:items-start', !stacked && hint && 'sm:row-span-2')}>
           {control}
           {error ? <p id={errorId} role="alert" className={cn('mt-1.5 text-xs text-destructive', !stacked && 'sm:text-end @2xl:text-start')}>{error}</p> : null}
         </div>
