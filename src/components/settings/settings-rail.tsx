@@ -42,16 +42,17 @@ export interface RailExtraItem {
 // drives the row→column switch in the markup below — keep the two in sync.
 const RAIL_DESKTOP_MIN_PX = 1024;
 
-// macOS System Settings (Tahoe): every entry is its coloured icon tile and its name; the chosen one is filled with the
-// accent colour. On a phone the entries are pills in a strip that scrolls sideways.
+// macOS System Settings (27 Golden Gate): every entry is its coloured icon tile and its name; the chosen one gets a soft
+// grey highlight and bolder text. On a phone the entries are pills in a strip that scrolls sideways, the chosen one in
+// the accent colour.
 const linkClass = (isActive: boolean) =>
   cn(
     'group/rail flex min-h-9 pointer-coarse:min-h-11 shrink-0 items-center gap-2 rounded-full border py-1 ps-1.5 pe-3 text-start text-sm whitespace-nowrap transition-colors duration-150',
-    'lg:min-h-8 lg:w-full lg:rounded-[9px] lg:border-0 lg:px-1.5',
+    'lg:min-h-9 lg:w-full lg:gap-2.5 lg:rounded-[10px] lg:border-0 lg:px-2',
     // An inset ring: the rail scrolls, so an outer outline would be cut off at its edges.
     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50',
     isActive
-      ? 'border-transparent bg-primary font-medium text-primary-foreground focus-visible:ring-primary-foreground/70'
+      ? 'border-transparent bg-primary font-medium text-primary-foreground focus-visible:ring-primary-foreground/70 lg:bg-foreground/[0.08] lg:font-semibold lg:text-foreground lg:focus-visible:ring-ring/50'
       : 'border-border bg-grouped-surface text-foreground hover:bg-foreground/[0.06] lg:bg-transparent',
   );
 
@@ -153,7 +154,7 @@ export function SettingsRail({
                       </Avatar>
                       <span className="min-w-0 flex-1">
                         {profile?.full_name ? <span className="hidden truncate font-semibold lg:block">{profile.full_name}</span> : null}
-                        <span className={cn('block truncate', profile?.full_name && 'lg:text-xs', profile?.full_name && (isActive ? 'lg:text-primary-foreground/85' : 'lg:text-muted-foreground'))}>{t(`sections.${s}`)}</span>
+                        <span className={cn('block truncate', profile?.full_name && 'lg:text-xs', profile?.full_name && 'lg:font-normal lg:text-muted-foreground')}>{t(`sections.${s}`)}</span>
                       </span>
                     </>
                   ) : (
@@ -163,7 +164,7 @@ export function SettingsRail({
                     </>
                   )}
                   {isUnsaved ? (
-                    <span className={cn('size-2 shrink-0 rounded-full', isActive ? 'bg-primary-foreground' : 'bg-primary')} title={t('unsavedChanges')}>
+                    <span className={cn('size-2 shrink-0 rounded-full', isActive ? 'bg-primary-foreground lg:bg-primary' : 'bg-primary')} title={t('unsavedChanges')}>
                       <span className="sr-only">{t('unsavedChanges')}</span>
                     </span>
                   ) : null}
@@ -171,7 +172,7 @@ export function SettingsRail({
                     <span
                       className={cn(
                         'hidden items-center gap-1.5 text-xs lg:inline-flex',
-                        isActive ? 'text-primary-foreground/85' : 'text-muted-foreground',
+                        isActive ? 'text-primary-foreground/85 lg:font-normal lg:text-muted-foreground' : 'text-muted-foreground',
                       )}
                     >
                       {hints[s]}
@@ -196,7 +197,7 @@ export function SettingsRail({
                     {item.icon ? <SettingsTile icon={item.icon} tone={item.tone ?? 'gray'} /> : null}
                     <span className="flex-1">{item.label}</span>
                     {item.badge != null ? (
-                      <span className={cn('min-w-5 shrink-0 rounded-full bg-destructive px-1.5 text-center text-xs font-semibold tabular-nums text-white', isActive && 'ring-2 ring-primary-foreground')}>
+                      <span className={cn('min-w-5 shrink-0 rounded-full bg-destructive px-1.5 text-center text-xs font-semibold tabular-nums text-white', isActive && 'ring-2 ring-primary-foreground lg:ring-0')}>
                         {item.badge}
                       </span>
                     ) : null}
