@@ -22,7 +22,7 @@ import { GroupedList } from "@/components/ui/grouped-list";
 import { PageLoading } from "@/components/ui/page-loading";
 import { InlineError } from "@/components/ui/inline-error";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { CampaignHeader } from "@/components/broadcasts/campaign-ui";
+import { PageHeader } from "@/components/ui/page-header";
 import { WebFormStatusBadge } from "@/components/web-forms/web-form-builder";
 import { createWebForm, deleteWebForm, listWebForms, type WebFormSummary } from "@/components/web-forms/web-form-api";
 
@@ -113,7 +113,7 @@ export default function WebFormsPage() {
         <ArrowLeft className="h-4 w-4" />
         {t("back")}
       </Link>
-      <CampaignHeader title={t("title")} description={t("description")} actions={newButton} />
+      <PageHeader title={t("title")} subtitle={t("description")} primaryAction={newButton} />
 
       {forms.length === 0 ? (
         <EmptyState icon={Globe} title={t("emptyTitle")} body={t("emptyDesc")} action={newButton} />
