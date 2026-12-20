@@ -1,19 +1,16 @@
 'use client';
 
-// One call in the call history table (v2.0-d). The phone number is already masked by the server when it has to be.
-// A phone call log's look: the contact's initials with a small direction mark (red for a missed call), a coloured
-// status pill that still says its status in words, and the time of day (the day is the group heading above).
+// One call in the call history list (v2.0-d). The phone number is already masked by the server when it has to be.
+// Apple's Recents look: the contact's initials with a small direction mark (red for a missed call), the name (red
+// when missed), a grey line under it that still says the status in words, the time of day on the right (the day is
+// the group heading above) and a round chat button.
 import Link from 'next/link';
 import { MessageCircle } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
-import { StateBadge } from '@/components/commerce/orders/state-badge';
 import { Badge } from '@/components/ui/badge';
-import { buttonVariants } from '@/components/ui/button';
-import { TableCell, TableRow } from '@/components/ui/table';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import type { CallListItem } from '@/lib/calls/call-list';
-import type { Tone } from '@/lib/commerce/order-state';
 import { avatarTone, initials } from '@/lib/ui/avatar-tone';
 import { cn } from '@/lib/utils';
 import { CallIcon } from './call-line';
@@ -22,11 +19,6 @@ import { callLineKind, formatCallDuration, type CallLineKind } from './format';
 import { RecordingPlayer } from './recording-player';
 
 type Status = 'answered' | Exclude<CallLineKind, 'incoming' | 'outgoing'>;
-
-// The same soft state label as orders and payments (StateBadge), so every list names a state the same way.
-const TONE: Record<Status, Tone> = {
-  answered: 'ok', missed: 'bad', notConnected: 'bad', declined: 'warn', noAnswer: 'warn', ringing: 'accent', inCall: 'accent',
-};
 
 export function CallRow({ call, chatHref }: { call: CallListItem; chatHref: string | null }) {
   const t = useTranslations('Calls.history');
@@ -39,46 +31,53 @@ export function CallRow({ call, chatHref }: { call: CallListItem; chatHref: stri
   const time = formatDate(call.started_at, 'time');
   const duration = formatCallDuration(call.duration_seconds, tLine);
   const missed = status === 'missed' || status === 'notConnected';
+  const answeredBy = call.answered_by ? (call.answered_by.name ?? t('formerMember')) : null;
   return (
-    <TableRow data-call-row={call.id}>
-      <TableCell className="max-w-44 sm:max-w-80">
-        <span className="flex min-w-0 items-center gap-3">
-          <span className="relative shrink-0">
-            <span aria-hidden className={cn('flex size-8 items-center justify-center rounded-full text-xs font-semibold', avatarTone(name))}>
-              {initials(call.contact?.name || null)}
-            </span>
-            <span className="bg-card ring-card absolute -end-1.5 -bottom-1 flex size-[18px] items-center justify-center rounded-full ring-2">
-              <CallIcon call={call} className={cn('size-2.5', !missed && 'text-muted-foreground')} />
-            </span>
-          </span>
-          <span className="min-w-0">
-            <span className={cn('block truncate text-sm font-medium', missed ? 'text-red-700 dark:text-red-300' : 'text-foreground')}>{name}</span>
-            <span className="text-muted-foreground block truncate text-xs">{call.number.label}</span>
-            <span className="text-muted-foreground block text-xs tabular-nums sm:hidden">{time}{duration && ` · ${duration}`}</span>
-            <RecordingPlayer call={call} />
-            <CallTranscript call={call} />
-          </span>
+    <div
+      role="listitem"
+      data-call-row={call.id}
+      className="relative flex min-h-16 items-center gap-3 px-3 py-2.5 sm:px-4 transition-colors duration-(--motion-fast) hover:bg-foreground/[0.025] not-first:before:absolute not-first:before:end-0 not-first:before:top-0 not-first:before:start-16 sm:not-first:before:start-[68px] not-first:before:h-px not-first:before:bg-separator"
+    >
+      <span className="relative shrink-0">
+        <span aria-hidden className={cn('flex size-10 items-center justify-center rounded-full text-sm font-semibold', avatarTone(name))}>
+          {initials(call.contact?.name || null)}
         </span>
-      </TableCell>
-      <TableCell>
-        <span className="flex flex-wrap items-center gap-1.5">
-          <StateBadge tone={TONE[status]}>{t(`statuses.${status}`)}</StateBadge>
-          {call.returned === false && (
-            <Badge variant="outline" data-call-not-returned>{t('notReturned')}</Badge>
-          )}
+        <span className="bg-card ring-card absolute -end-1 -bottom-0.5 flex size-[18px] items-center justify-center rounded-full ring-2">
+          <CallIcon call={call} className={cn('size-2.5', !missed && 'text-muted-foreground')} />
         </span>
-      </TableCell>
-      <TableCell className="text-muted-foreground hidden lg:table-cell">{call.answered_by ? (call.answered_by.name ?? t('formerMember')) : '–'}</TableCell>
-      <TableCell className="text-muted-foreground hidden tabular-nums md:table-cell">{duration || '–'}</TableCell>
-      <TableCell className="text-muted-foreground hidden tabular-nums sm:table-cell">{time}</TableCell>
-      <TableCell className="text-end">
-        {chatHref && (
-          <Link href={chatHref} className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'text-primary min-h-11 min-w-11 px-0 sm:min-h-0 sm:min-w-0 sm:px-2.5')}>
-            <MessageCircle aria-hidden />
-            <span className="sr-only sm:not-sr-only">{t('openChat')}</span>
-          </Link>
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className={cn('block truncate text-[15px] font-medium', missed ? 'text-red-600 dark:text-red-400' : 'text-foreground')}>{name}</span>
+        {/* One line that shortens with "…" on a narrow screen, as in Apple's Recents; who answered shows from sm up. */}
+        <span className="text-muted-foreground block truncate text-[13px]">
+          <span className={cn(missed && 'font-medium text-red-600 dark:text-red-400', status !== 'answered' && !missed && 'text-amber-700 dark:text-amber-400')}>
+            {t(`statuses.${status}`)}
+          </span>
+          {' · '}{call.number.label}
+          {answeredBy && <span className="hidden sm:inline">{' · '}{answeredBy}</span>}
+        </span>
+        {call.returned === false && (
+          <Badge variant="outline" data-call-not-returned className="mt-1 h-5 text-xs">{t('notReturned')}</Badge>
         )}
-      </TableCell>
-    </TableRow>
+        <RecordingPlayer call={call} />
+        <CallTranscript call={call} />
+      </span>
+      <span className="shrink-0 text-end tabular-nums">
+        <span className="text-muted-foreground block text-[13px]">{time}</span>
+        {duration && <span className="text-muted-foreground/80 hidden text-xs sm:block">{duration}</span>}
+      </span>
+      {chatHref ? (
+        <Link
+          href={chatHref}
+          aria-label={t('openChat')}
+          title={t('openChat')}
+          className="text-primary hover:bg-primary/10 focus-visible:ring-ring/50 flex size-9 shrink-0 items-center justify-center rounded-full transition-colors outline-none focus-visible:ring-3 pointer-coarse:size-11"
+        >
+          <MessageCircle aria-hidden className="size-[18px]" />
+        </Link>
+      ) : (
+        <span aria-hidden className="size-9 shrink-0 pointer-coarse:size-11" />
+      )}
+    </div>
   );
 }

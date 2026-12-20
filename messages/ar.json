@@ -4032,5 +4032,13 @@
         "whatsapp_unavailable": "رموز واتساب غير متاحة الآن. استخدم طريقة أخرى."
       }
     }
+  },
+  "DatePicker": {
+    "choose": "اختر تاريخًا",
+    "anyDate": "أي تاريخ",
+    "today": "اليوم",
+    "clear": "مسح",
+    "previousMonth": "الشهر السابق",
+    "nextMonth": "الشهر التالي"
   }
 }

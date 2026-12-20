@@ -6,7 +6,7 @@
  * filters, and a CSV export for admins. Reached from the phone icon above the conversation list.
  */
 
-import { Fragment, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ChevronLeft, Download, Phone, ShieldCheck } from 'lucide-react';
 import { useLocale, useNow, useTranslations } from 'next-intl';
@@ -18,10 +18,10 @@ import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/u
 import { Button, buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { InlineError } from '@/components/ui/inline-error';
-import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Table, TableBody, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { GroupedList } from '@/components/ui/grouped-list';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { DatePicker } from '@/components/ui/date-picker';
 import { useAuth } from '@/hooks/use-auth';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
@@ -41,6 +41,8 @@ const TABS: CallTab[] = ['all', 'missed', 'incoming', 'outgoing'];
 const ALL = '__all';
 /** A toolbar button that is a round icon (like the ... button) until the screen is wide enough for its words. */
 const ICON_UNTIL_WIDE = 'size-11 px-0 sm:size-9 2xl:h-9 2xl:w-auto 2xl:px-3.5';
+// Soft grey, no outline: the same fill as the tab bar and pop-up buttons beside them, like an Apple toolbar.
+const TOOLBAR_GREY = 'border-transparent bg-foreground/[0.07] shadow-none hover:bg-foreground/[0.1] dark:border-transparent dark:bg-foreground/[0.1] dark:hover:bg-foreground/[0.14]';
 
 interface Option { id: string; label: string }
 
@@ -168,6 +170,7 @@ export function CallHistoryView({
   chatHref: (conversationId: string) => string;
 }) {
   const t = useTranslations('Calls.history');
+  const tDate = useTranslations('DatePicker');
   const valid = datesValid(filters);
   const groups = useDayGroups(calls ?? []);
   const permissions = callingOutboundPublicEnabled();
@@ -193,20 +196,22 @@ export function CallHistoryView({
           <FilterSelect label={t('answeredBy')} all={t('allMembers')} options={members} value={filters.agent} onChange={(agent) => onFilters({ agent })} />
         )}
         {(['from', 'to'] as const).map((key) => (
-          <label key={key} className="text-muted-foreground flex flex-1 items-center gap-2 text-xs sm:flex-none">
-            {t(key)}
-            <Input type="date" value={filters[key]} onChange={(e) => onFilters({ [key]: e.target.value })} aria-invalid={!valid} className="min-h-11 flex-1 sm:min-h-9 sm:w-40 sm:flex-none" />
-          </label>
+          <span key={key} className="text-muted-foreground flex flex-1 items-center gap-2 text-xs sm:flex-none">
+            <span aria-hidden>{t(key)}</span>
+            {/* Apple's compact date picker: a grey pill with the date in words that opens a month calendar. */}
+            <DatePicker value={filters[key]} onChange={(next) => onFilters({ [key]: next })} label={t(key)} placeholder={tDate('anyDate')}
+              invalid={!valid} className="flex-1 sm:flex-none" />
+          </span>
         ))}
         <span className="flex flex-wrap items-center gap-2 sm:ms-auto">
           {permissions && (
-            <Link href="/inbox/calls/permissions" data-call-permissions-link title={t('permissionsLink')} className={cn(buttonVariants({ variant: 'outline' }), ICON_UNTIL_WIDE)}>
+            <Link href="/inbox/calls/permissions" data-call-permissions-link title={t('permissionsLink')} className={cn(buttonVariants({ variant: 'outline' }), ICON_UNTIL_WIDE, TOOLBAR_GREY)}>
               <ShieldCheck aria-hidden />
               <span className="sr-only 2xl:not-sr-only">{t('permissionsLink')}</span>
             </Link>
           )}
           {onExport && (
-            <Button type="button" variant="outline" title={t('export')} className={ICON_UNTIL_WIDE} onClick={onExport} disabled={exporting || !valid} data-calls-export>
+            <Button type="button" variant="outline" title={t('export')} className={cn(ICON_UNTIL_WIDE, TOOLBAR_GREY)} onClick={onExport} disabled={exporting || !valid} data-calls-export>
               <Download aria-hidden />
               <span className="sr-only 2xl:not-sr-only">{t(exporting ? 'exporting' : 'export')}</span>
             </Button>
@@ -219,10 +224,10 @@ export function CallHistoryView({
         ) : failed ? (
           <div className="p-4"><InlineError message={t('failed')} onRetry={onRetry} /></div>
         ) : calls === null ? (
-          <div aria-hidden data-calls-loading className="divide-border divide-y">
+          <div aria-hidden data-calls-loading className="bg-grouped-surface border-separator mx-auto my-4 w-[calc(100%-1.5rem)] max-w-4xl divide-y divide-separator overflow-hidden rounded-group border sm:my-6 sm:w-[calc(100%-3rem)]">
             {[0, 1, 2, 3, 4, 5].map((n) => (
-              <div key={n} className="flex items-center gap-3 px-4 py-2.5">
-                <div className="bg-muted size-8 animate-pulse rounded-full" />
+              <div key={n} className="flex min-h-16 items-center gap-3 px-4 py-2.5">
+                <div className="bg-muted size-10 animate-pulse rounded-full" />
                 <div className="flex-1 space-y-2">
                   <div className="bg-muted h-3 w-40 animate-pulse rounded" />
                   <div className="bg-muted h-3 w-24 animate-pulse rounded" />
@@ -233,37 +238,21 @@ export function CallHistoryView({
         ) : calls.length === 0 ? (
           <EmptyState className="py-16" icon={Phone} title={t(filters.tab === 'missed' ? 'emptyMissed' : 'empty')} />
         ) : (
-          <>
-            <Table className="[&_td]:px-3.5 [&_td]:py-2.5 [&_td:first-child]:ps-4">
-              <TableHeader className="bg-card sticky top-0 z-10">
-                <TableRow className="border-border bg-muted/50 hover:bg-muted/50 [&_th]:text-muted-foreground [&_th]:h-11 [&_th]:px-3.5 [&_th]:text-xs [&_th]:font-semibold [&_th:first-child]:ps-4">
-                  <TableHead>{t('contact')}</TableHead>
-                  <TableHead>{t('status')}</TableHead>
-                  <TableHead className="hidden lg:table-cell">{t('answeredBy')}</TableHead>
-                  <TableHead className="hidden md:table-cell">{t('duration')}</TableHead>
-                  <TableHead className="hidden sm:table-cell">{t('time')}</TableHead>
-                  <TableHead><span className="sr-only">{t('openChat')}</span></TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {groups.map((group) => (
-                  <Fragment key={group.day}>
-                    <TableRow data-calls-day={group.day} className="hover:bg-transparent">
-                      <th colSpan={6} scope="colgroup" className="text-muted-foreground px-4 pt-4 pb-1.5 text-start text-xs font-semibold">
-                        {group.label}
-                      </th>
-                    </TableRow>
-                    {group.calls.map((call) => <CallRow key={call.id} call={call} chatHref={call.conversation_id ? chatHref(call.conversation_id) : null} />)}
-                  </Fragment>
-                ))}
-              </TableBody>
-            </Table>
+          // Apple's Recents: one white rounded group per day under a small day heading, on the grey sheet.
+          <div className="mx-auto w-full max-w-4xl space-y-6 px-3 py-4 sm:px-6 sm:py-6">
+            {groups.map((group) => (
+              <GroupedList key={group.day} header={<h2 data-calls-day={group.day} className="text-[13px] font-semibold">{group.label}</h2>}>
+                <div role="list" aria-label={group.label}>
+                  {group.calls.map((call) => <CallRow key={call.id} call={call} chatHref={call.conversation_id ? chatHref(call.conversation_id) : null} />)}
+                </div>
+              </GroupedList>
+            ))}
             {hasMore && (
-              <div className="flex justify-center p-4">
+              <div className="flex justify-center">
                 <Button type="button" variant="outline" onClick={onMore} disabled={loadingMore} data-calls-more>{t('loadMore')}</Button>
               </div>
             )}
-          </>
+          </div>
         )}
       </div>
     </div>

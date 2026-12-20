@@ -4037,5 +4037,13 @@
         "whatsapp_unavailable": "WhatsApp 代码目前不可用。请使用其他方式。"
       }
     }
+  },
+  "DatePicker": {
+    "choose": "选择日期",
+    "anyDate": "任意日期",
+    "today": "今天",
+    "clear": "清除",
+    "previousMonth": "上个月",
+    "nextMonth": "下个月"
   }
 }

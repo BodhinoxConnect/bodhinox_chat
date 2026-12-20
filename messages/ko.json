@@ -30728,5 +30728,13 @@
       "not_connected": "연결되지 않음",
       "email_tools_off": "꺼져 있음"
     }
+  },
+  "DatePicker": {
+    "choose": "날짜 선택",
+    "anyDate": "모든 날짜",
+    "today": "오늘",
+    "clear": "지우기",
+    "previousMonth": "이전 달",
+    "nextMonth": "다음 달"
   }
 }

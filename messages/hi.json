@@ -25451,5 +25451,13 @@
       "not_connected": "जुड़ा नहीं",
       "email_tools_off": "बंद है"
     }
+  },
+  "DatePicker": {
+    "choose": "तारीख चुनें",
+    "anyDate": "कोई भी तारीख",
+    "today": "आज",
+    "clear": "हटाएँ",
+    "previousMonth": "पिछला महीना",
+    "nextMonth": "अगला महीना"
   }
 }

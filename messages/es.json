@@ -30728,5 +30728,13 @@
       "not_connected": "No conectado",
       "email_tools_off": "Desactivado"
     }
+  },
+  "DatePicker": {
+    "choose": "Elige una fecha",
+    "anyDate": "Cualquier fecha",
+    "today": "Hoy",
+    "clear": "Borrar",
+    "previousMonth": "Mes anterior",
+    "nextMonth": "Mes siguiente"
   }
 }

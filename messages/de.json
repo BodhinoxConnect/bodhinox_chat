@@ -4037,5 +4037,13 @@
         "whatsapp_unavailable": "Codes per WhatsApp sind gerade nicht verfügbar. Verwenden Sie eine andere Methode."
       }
     }
+  },
+  "DatePicker": {
+    "choose": "Datum wählen",
+    "anyDate": "Beliebiges Datum",
+    "today": "Heute",
+    "clear": "Löschen",
+    "previousMonth": "Vorheriger Monat",
+    "nextMonth": "Nächster Monat"
   }
 }

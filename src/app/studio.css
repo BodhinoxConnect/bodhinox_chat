@@ -153,9 +153,38 @@ button:not(:disabled), a { touch-action: manipulation; }
    and a white pill whose corners sit 3px inside the groove's so the gap around it is even. */
 [data-slot="tabs-list"][data-variant="default"] { border: 0; border-radius: 12px; background: color-mix(in srgb, var(--foreground) 7%, transparent); }
 [data-slot="tabs-list"][data-variant="default"] > [data-slot="tabs-trigger"] { border-radius: 9px; }
+/* Apple's dark mode: the chosen segment is a lighter grey pill, clearly above the groove. */
+html[data-mode="dark"] [data-slot="tabs-list"][data-variant="default"] > [data-slot="tabs-trigger"][data-active] { border-color: transparent; background-color: color-mix(in srgb, var(--foreground) 24%, var(--card)); }
 /* Like Apple, every label reads in near-full text colour; the white pill alone marks the chosen one. */
 [data-slot="tabs-list"][data-variant="default"] > [data-slot="tabs-trigger"]:not([data-active]):not(:disabled) { color: color-mix(in srgb, var(--foreground) 82%, transparent); }
 [data-slot="tabs-list"][data-variant="default"] > [data-slot="tabs-trigger"]:not([data-active]):not(:disabled):hover { color: var(--foreground); background: color-mix(in srgb, var(--foreground) 4%, transparent); }
+/* In a toolbar with a tab bar or segmented picker, the pop-up buttons and date fields beside it match it: soft grey,
+   no outline, like the pop-up buttons in an Apple toolbar. Form fields elsewhere keep their white look. */
+:has(> [data-slot="tabs"], > .bg-muted.inline-flex.rounded-xl.p-\[3px\]) > :is([data-slot="select-trigger"], [data-slot="combobox-trigger"]),
+:has(> [data-slot="tabs"], > .bg-muted.inline-flex.rounded-xl.p-\[3px\]) > label > [data-slot="input"] {
+  border-color: transparent;
+  border-radius: 10px;
+  background-color: color-mix(in srgb, var(--foreground) 7%, transparent);
+  box-shadow: none;
+}
+:has(> [data-slot="tabs"], > .bg-muted.inline-flex.rounded-xl.p-\[3px\]) > :is(span, div) > [data-slot="button"][data-variant="outline"] {
+  border-color: transparent;
+  background-color: color-mix(in srgb, var(--foreground) 7%, transparent);
+  box-shadow: none;
+}
+:has(> [data-slot="tabs"], > .bg-muted.inline-flex.rounded-xl.p-\[3px\]) > :is(span, div) > [data-slot="button"][data-variant="outline"]:hover:not(:disabled),
+:has(> [data-slot="tabs"], > .bg-muted.inline-flex.rounded-xl.p-\[3px\]) > :is([data-slot="select-trigger"], [data-slot="combobox-trigger"]):hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--foreground) 10%, transparent);
+}
+:has(> [data-slot="tabs"], > .bg-muted.inline-flex.rounded-xl.p-\[3px\]) > :is([data-slot="select-trigger"], [data-slot="combobox-trigger"]):focus-visible,
+:has(> [data-slot="tabs"], > .bg-muted.inline-flex.rounded-xl.p-\[3px\]) > label > [data-slot="input"]:focus-visible {
+  border-color: var(--ring);
+  background-color: var(--card);
+}
+/* Date and time fields: the browser's calendar icon in clear text colour (it is faint by default), easy to hit. */
+input:is([type="date"], [type="datetime-local"], [type="time"], [type="month"])::-webkit-calendar-picker-indicator { opacity: .7; cursor: pointer; border-radius: 6px; padding: 2px; }
+input:is([type="date"], [type="datetime-local"], [type="time"], [type="month"])::-webkit-calendar-picker-indicator:hover { opacity: 1; background-color: color-mix(in srgb, var(--foreground) 8%, transparent); }
+html[data-mode="dark"] input:is([type="date"], [type="datetime-local"], [type="time"], [type="month"]) { color-scheme: dark; }
 /* The same 36px height as the buttons, fields and pop-up buttons beside it, so a toolbar lines up (touch screens keep 48px). */
 @media (pointer: fine) {
   [data-slot="tabs"][data-orientation="horizontal"] > [data-slot="tabs-list"][data-variant="default"] { height: 36px; }
