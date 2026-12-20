@@ -75,12 +75,12 @@ export function SettingsIcon({ icon: Icon, tone = 'accent', className }: { icon:
     <span
       aria-hidden
       className={cn(
-        'grid size-10 shrink-0 place-items-center rounded-xl',
+        'grid size-8 shrink-0 place-items-center rounded-lg',
         tone === 'danger' ? 'bg-destructive/10 text-destructive' : tone === 'neutral' ? 'bg-muted text-muted-foreground' : 'bg-primary/10 text-primary',
         className,
       )}
     >
-      <Icon className="size-5" />
+      <Icon className="size-4" />
     </span>
   );
 }
@@ -127,7 +127,7 @@ export function SettingsGroup({
       <div id={id} data-testid={testId} className={cn('@container', id && 'scroll-mt-4', className)}>
         <GroupedList>
           <div>
-            <div className="flex flex-wrap items-center gap-x-3.5 gap-y-3 px-4 py-4 @2xl:px-6">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 px-4 py-3 @2xl:px-6">
               <SettingsIcon icon={icon} tone={tone} />
               <div className="min-w-0 flex-[1_1_12rem]">
                 <h3 className="text-base font-semibold text-foreground">{title}</h3>
