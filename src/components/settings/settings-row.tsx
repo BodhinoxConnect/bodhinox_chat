@@ -130,8 +130,8 @@ export function SettingsGroup({
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 px-4 py-3 @2xl:px-6">
               <SettingsIcon icon={icon} tone={tone} />
               <div className="min-w-0 flex-[1_1_12rem]">
-                <h3 className="text-base font-semibold text-foreground">{title}</h3>
-                {footer ? <div className="mt-0.5 text-sm text-muted-foreground">{footer}</div> : null}
+                <h3 className="text-[15px] font-semibold text-foreground">{title}</h3>
+                {footer ? <div className="mt-0.5 text-[13px] text-muted-foreground">{footer}</div> : null}
               </div>
               {(action && actionAt === 'header') || hasMore ? (
                 <div className="ms-auto flex shrink-0 items-center gap-1">
