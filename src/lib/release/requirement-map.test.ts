@@ -70,6 +70,9 @@ describe('[OPS-03] requirement-to-test map', () => {
     const md = renderMarkdown(rows, { commit: 'abc', date: '2026-11-05', runs: ['unit'], notes: [] });
     expect(md).toContain('| AA-01 | One, quoted "x" | `verified` |');
     expect(md).toContain('0/0/3');
+    // A backslash before a pipe must not undo the pipe's escape and split the cell.
+    const tricky = renderMarkdown([{ ...rows[0], title: 'a\\|b' }], { commit: 'abc', date: '2026-11-05', runs: [], notes: [] });
+    expect(tricky).toContain('| a\\\\\\|b |');
     const csv = csvWithReleaseColumns(CSV, rows);
     expect(csv.split('\r\n')[0]).toBe('requirement_id,requirement,release,priority,status,release_status,tests');
     expect(csv).toContain('AA-01,"One, quoted ""x""",A,P0,Planned,verified,src/a.test.ts');

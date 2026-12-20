@@ -23,6 +23,7 @@ beforeAll(async () => {
   server = http.createServer((req, res) => {
     if (req.url === "/json") return res.writeHead(201, { "content-type": "application/json" }).end('{"ok":true}');
     if (req.url === "/redirect") return res.writeHead(302, { location: "http://169.254.169.254/" }).end();
+    if (req.url === "/bytes") return res.writeHead(200, { "content-type": "image/png" }).end(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0xff, 0x00]));
     if (req.url === "/big") return res.writeHead(200).end("x".repeat(2048));
     if (req.url === "/slowbody") { res.writeHead(200, { "content-length": "999999" }); res.write("x".repeat(4096)); return void setTimeout(() => res.end(), 500); }
     if (req.url === "/slow") return setTimeout(() => res.end("late"), 500);
@@ -42,6 +43,12 @@ describe("safeFetch", () => {
   it("sends the body and headers it is given", async () => {
     const result = await safeFetch(`${base}/echo`, { method: "POST", headers: { authorization: "Bearer k" }, body: '{"a":1}' });
     expect(result.ok && JSON.parse(result.body)).toEqual({ body: '{"a":1}', auth: "Bearer k" });
+  });
+
+  it("returns binary bodies untouched with asBytes", async () => {
+    const result = await safeFetch(`${base}/bytes`, { method: "GET", headers: {} }, { asBytes: true });
+    expect(result).toMatchObject({ ok: true, status: 200, contentType: "image/png", body: "" });
+    expect(result.ok && [...(result.bytes ?? [])]).toEqual([0x89, 0x50, 0x4e, 0x47, 0xff, 0x00]);
   });
 
   it("never follows a redirect", async () => {

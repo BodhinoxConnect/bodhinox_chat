@@ -5,10 +5,14 @@ vi.mock('./meta-api', () => ({
   uploadResumableMedia: vi.fn(async () => ({ handle: 'HANDLE123' })),
 }));
 
-// The SSRF guard does a real DNS lookup, so stub it — the fixtures below use
-// a `.test` hostname that would never resolve. Each test sets the verdict.
-vi.mock('@/lib/webhooks/ssrf', () => ({
-  isDeliverableUrl: vi.fn(async () => true),
+// safeFetch dials through a DNS-checked socket, which the `.test` fixture
+// hosts would never resolve. The stub hands each request to the global fetch
+// each test stubs; a test that wants a refusal overrides the stub.
+vi.mock('@/lib/webhooks/safe-fetch', () => ({
+  safeFetch: vi.fn(async (url: string) => {
+    const r = await fetch(url);
+    return { ok: true, status: r.status, contentType: r.headers.get('content-type') ?? '', body: '', bytes: Buffer.from(await r.arrayBuffer()) };
+  }),
 }));
 vi.mock('@/lib/storage/server', () => ({
   providerMediaUrl: vi.fn(async () => 'https://storage.test/signed-header.png'),
@@ -16,7 +20,7 @@ vi.mock('@/lib/storage/server', () => ({
 
 import { ensureMediaHeaderHandle } from './template-header-handle';
 import { uploadResumableMedia } from './meta-api';
-import { isDeliverableUrl } from '@/lib/webhooks/ssrf';
+import { safeFetch } from '@/lib/webhooks/safe-fetch';
 import { providerMediaUrl } from '@/lib/storage/server';
 import type { TemplatePayload } from './template-validators';
 
@@ -63,8 +67,7 @@ describe('ensureMediaHeaderHandle', () => {
   });
   beforeEach(() => {
     vi.mocked(uploadResumableMedia).mockClear();
-    vi.mocked(isDeliverableUrl).mockClear();
-    vi.mocked(isDeliverableUrl).mockResolvedValue(true);
+    vi.mocked(safeFetch).mockClear();
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -236,37 +239,41 @@ describe('ensureMediaHeaderHandle', () => {
   });
 
   // Regression: `header_media_url` is caller-supplied and any authenticated
-  // member can submit a template, so a non-public destination has to be
-  // refused *before* the server issues the request — otherwise the status
-  // and content-type carried back in the thrown error are an SSRF oracle for
-  // loopback, RFC1918 and cloud-metadata addresses.
-  it('refuses a non-public header URL without fetching it', async () => {
+  // member can submit a template, so the download goes through safeFetch,
+  // which refuses loopback, RFC1918 and cloud-metadata addresses at connect
+  // time. Every refusal reads the same, so the error is not an SSRF oracle.
+  it('downloads the sample through safeFetch, capped at the kind limit', async () => {
     vi.stubEnv('META_APP_ID', 'app-1');
-    vi.mocked(isDeliverableUrl).mockResolvedValue(false);
-    const fetchSpy = vi.fn(async () => mediaResponse('application/json'));
-    vi.stubGlobal('fetch', fetchSpy);
-
-    const p = payload({ header_media_url: 'http://169.254.169.254/latest/meta-data/' });
-    await expect(ensureMediaHeaderHandle(p, 'tok')).rejects.toThrow(/publicly reachable/);
-
-    expect(isDeliverableUrl).toHaveBeenCalledWith('http://169.254.169.254/latest/meta-data/');
-    expect(fetchSpy).not.toHaveBeenCalled();
-    expect(uploadResumableMedia).not.toHaveBeenCalled();
-    expect(p.header_handle).toBeUndefined();
+    vi.stubGlobal('fetch', vi.fn(async () => mediaResponse('application/pdf', 1024)));
+    await ensureMediaHeaderHandle(payload({ header_type: 'document', header_media_url: 'https://x.test/a.pdf' }), 'tok');
+    expect(safeFetch).toHaveBeenCalledWith('https://x.test/a.pdf', { method: 'GET', headers: {} },
+      { timeoutMs: 10_000, maxBytes: 100 * MB, asBytes: true });
   });
 
-  it('applies the same guard to document and video headers', async () => {
+  it('refuses a non-public header URL with the unreachable message', async () => {
     vi.stubEnv('META_APP_ID', 'app-1');
-    vi.mocked(isDeliverableUrl).mockResolvedValue(false);
-    const fetchSpy = vi.fn(async () => mediaResponse('application/pdf'));
-    vi.stubGlobal('fetch', fetchSpy);
-
-    for (const header_type of ['document', 'video'] as const) {
-      const p = payload({ header_type, header_media_url: 'http://10.0.0.5/internal.pdf' });
+    for (const error of ['blocked', 'network', 'timeout', 'invalid_url'] as const) {
+      vi.mocked(safeFetch).mockResolvedValueOnce({ ok: false, error });
+      const p = payload({ header_media_url: 'http://169.254.169.254/latest/meta-data/' });
       await expect(ensureMediaHeaderHandle(p, 'tok')).rejects.toThrow(/publicly reachable/);
+      expect(p.header_handle).toBeUndefined();
     }
-    expect(fetchSpy).not.toHaveBeenCalled();
     expect(uploadResumableMedia).not.toHaveBeenCalled();
+  });
+
+  it('names the limit when the download stops at the size cap', async () => {
+    vi.stubEnv('META_APP_ID', 'app-1');
+    vi.mocked(safeFetch).mockResolvedValueOnce({ ok: false, error: 'too_large' });
+    await expect(ensureMediaHeaderHandle(payload({ header_type: 'video', header_media_url: 'https://x.test/v.mp4' }), 'tok'))
+      .rejects.toThrow(/Meta's limit is 16 MB/);
+    expect(uploadResumableMedia).not.toHaveBeenCalled();
+  });
+
+  it('reports a redirect as a bad status instead of following it', async () => {
+    vi.stubEnv('META_APP_ID', 'app-1');
+    vi.mocked(safeFetch).mockResolvedValueOnce({ ok: true, status: 302, contentType: '', body: '', bytes: Buffer.alloc(0) });
+    await expect(ensureMediaHeaderHandle(payload(), 'tok')).rejects.toThrow(/302/);
+    expect(safeFetch).toHaveBeenCalledOnce();
   });
 
   it('reports a blocked URL exactly like an unreachable one, for every media kind', async () => {
@@ -274,19 +281,12 @@ describe('ensureMediaHeaderHandle', () => {
 
     const messages = new Set<string>();
     for (const header_type of ['image', 'video', 'document'] as const) {
-      vi.mocked(isDeliverableUrl).mockResolvedValue(false);
-      vi.stubGlobal('fetch', vi.fn(async () => mediaResponse()));
+      vi.mocked(safeFetch).mockResolvedValueOnce({ ok: false, error: 'blocked' });
       const blocked = await ensureMediaHeaderHandle(payload({ header_type }), 'tok').catch(
         (e: Error) => e.message,
       );
 
-      vi.mocked(isDeliverableUrl).mockResolvedValue(true);
-      vi.stubGlobal(
-        'fetch',
-        vi.fn(async () => {
-          throw new Error('ECONNREFUSED');
-        }),
-      );
+      vi.mocked(safeFetch).mockResolvedValueOnce({ ok: false, error: 'network' });
       const unreachable = await ensureMediaHeaderHandle(payload({ header_type }), 'tok').catch(
         (e: Error) => e.message,
       );
@@ -299,14 +299,4 @@ describe('ensureMediaHeaderHandle', () => {
     expect(messages.size).toBe(1);
   });
 
-  it('does not follow redirects, so a public URL cannot bounce to an internal one', async () => {
-    vi.stubEnv('META_APP_ID', 'app-1');
-    const fetchSpy = vi.fn(async () => mediaResponse('image/jpeg', 1024));
-    vi.stubGlobal('fetch', fetchSpy);
-
-    await ensureMediaHeaderHandle(payload(), 'tok');
-
-    const init = (fetchSpy.mock.calls[0] as unknown[])[1] as RequestInit;
-    expect(init).toMatchObject({ redirect: 'manual' });
-  });
 });

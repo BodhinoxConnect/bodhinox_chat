@@ -303,6 +303,7 @@ export async function subscribeWabaToApp(
   args: SubscribeWabaToAppArgs
 ): Promise<void> {
   const { wabaId, accessToken } = args
+  if (!META_NUMERIC_ID.test(wabaId)) throw new Error(tc('wabaIdInvalid'))
   const url = `${META_API_BASE}/${wabaId}/subscribed_apps`
   const response = await fetch(url, {
     signal: AbortSignal.timeout(15_000),
@@ -312,6 +313,15 @@ export async function subscribeWabaToApp(
   if (!response.ok) {
     await throwMetaError(response, `Meta API error: ${response.status}`)
   }
+}
+
+/**
+ * A `paging.next` link, only when it points back at the Graph API: the
+ * request carries the access token, so it must never follow a link to any
+ * other host.
+ */
+function graphNextPage(link: unknown): string | undefined {
+  return typeof link === 'string' && link.startsWith(`${META_API_BASE}/`) ? link : undefined
 }
 
 export interface ListWabaPhoneNumbersArgs {
@@ -339,6 +349,7 @@ export async function listWabaPhoneNumbers(
   args: ListWabaPhoneNumbersArgs
 ): Promise<WabaPhoneNumber[]> {
   const { wabaId, accessToken } = args
+  if (!META_NUMERIC_ID.test(wabaId)) throw new Error(tc('wabaIdInvalid'))
   const out: WabaPhoneNumber[] = []
   let url: string | undefined =
     `${META_API_BASE}/${wabaId}/phone_numbers?fields=id,display_phone_number,verified_name&limit=100`
@@ -355,7 +366,7 @@ export async function listWabaPhoneNumbers(
       paging?: { next?: string }
     }
     out.push(...(data.data ?? []))
-    url = data.paging?.next
+    url = graphNextPage(data.paging?.next)
   }
   return out
 }
@@ -2178,7 +2189,7 @@ export async function getWabaCatalogs(args: {
     for (const row of data.data ?? []) {
       if (typeof row.id === 'string') out.push({ id: row.id, name: typeof row.name === 'string' ? row.name : '' })
     }
-    url = data.paging?.next
+    url = graphNextPage(data.paging?.next)
   }
   return out
 }
