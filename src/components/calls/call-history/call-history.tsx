@@ -6,16 +6,16 @@
  * filters, and a CSV export for admins. Reached from the phone icon above the conversation list.
  */
 
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ChevronLeft, Download, Phone } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { ChevronLeft, Download, Phone, ShieldCheck } from 'lucide-react';
+import { useLocale, useNow, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
 import { saveBlob } from '@/components/analytics/insights/csv';
 import { memberLabel, useMembers } from '@/components/appointments/shared';
 import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { InlineError } from '@/components/ui/inline-error';
 import { Input } from '@/components/ui/input';
@@ -33,6 +33,7 @@ import { ALL_INBOXES_PATH } from '@/lib/channels/routes';
 import { callingOutboundPublicEnabled } from '@/lib/whatsapp/calling/flag';
 import { conversationInboxPath } from '@/lib/inbox/inbox-scope';
 import { dayInZone } from '@/lib/time/workspace-time';
+import { cn } from '@/lib/utils';
 import { appendCalls, callsQuery, datesValid, fetchCallPage, fetchCallsExport, NO_FILTERS, type CallFilters } from './call-api';
 import { CallRow } from './call-row';
 
@@ -128,6 +129,25 @@ function FilterSelect({ label, all, options, value, onChange }: {
   );
 }
 
+/** Calls in order, cut into one group per workspace day ("Today", "Yesterday", then the date), like a phone's call log. */
+function useDayGroups(calls: CallListItem[]): { day: string; label: string; calls: CallListItem[] }[] {
+  const { timeZone, formatDate } = useWorkspaceTime();
+  const locale = useLocale();
+  const now = useNow();
+  const today = dayInZone(now, timeZone);
+  const yesterday = dayInZone(new Date(now.getTime() - 86_400_000), timeZone);
+  const groups: { day: string; label: string; calls: CallListItem[] }[] = [];
+  for (const call of calls) {
+    const day = dayInZone(new Date(call.started_at), timeZone);
+    const last = groups[groups.length - 1];
+    if (last?.day === day) { last.calls.push(call); continue; }
+    const relative = day === today ? 0 : day === yesterday ? -1 : null;
+    const words = relative === null ? formatDate(call.started_at, 'date') : new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(relative, 'day');
+    groups.push({ day, label: words.charAt(0).toLocaleUpperCase() + words.slice(1), calls: [call] });
+  }
+  return groups;
+}
+
 /** The page body. `calls: null` while loading; `onExport` only for admins. */
 export function CallHistoryView({
   filters, onFilters, numbers, members, calls, failed, onRetry, hasMore, loadingMore, onMore, onExport, exporting, chatHref,
@@ -148,6 +168,8 @@ export function CallHistoryView({
 }) {
   const t = useTranslations('Calls.history');
   const valid = datesValid(filters);
+  const groups = useDayGroups(calls ?? []);
+  const permissions = callingOutboundPublicEnabled();
   return (
     <div data-support-area="inbox.calls" className="mx-auto w-full max-w-6xl">
       <Link href={ALL_INBOXES_PATH} data-calls-back className="text-primary mb-2 inline-flex min-h-11 items-center gap-0.5 text-sm hover:underline sm:min-h-0">
@@ -156,23 +178,31 @@ export function CallHistoryView({
       </Link>
       <PageHeader
         title={t('title')}
-        primaryAction={onExport && (
-          <Button type="button" variant="outline" onClick={onExport} disabled={exporting || !valid} data-calls-export>
-            <Download aria-hidden />
-            {t(exporting ? 'exporting' : 'export')}
-          </Button>
+        primaryAction={(permissions || onExport) && (
+          <span className="flex flex-wrap items-center gap-2">
+            {permissions && (
+              <Link href="/inbox/calls/permissions" data-call-permissions-link className={cn(buttonVariants({ variant: 'outline' }))}>
+                <ShieldCheck aria-hidden />
+                {t('permissionsLink')}
+              </Link>
+            )}
+            {onExport && (
+              <Button type="button" variant="outline" onClick={onExport} disabled={exporting || !valid} data-calls-export>
+                <Download aria-hidden />
+                {t(exporting ? 'exporting' : 'export')}
+              </Button>
+            )}
+          </span>
         )}
       />
-      {callingOutboundPublicEnabled() && (
-        <Link href="/inbox/calls/permissions" data-call-permissions-link className="text-primary mb-3 inline-block text-sm hover:underline">{t('permissionsLink')}</Link>
-      )}
-      <div className="mb-4 flex flex-wrap items-end gap-3">
+      {/* One even row: the tabs, then the filters, every control the same height. */}
+      <div className="mb-4 flex flex-wrap items-center gap-3">
         <Tabs value={filters.tab} onValueChange={(tab) => onFilters({ tab: tab as CallTab })}>
           <TabsList aria-label={t('title')}>
             {TABS.map((tab) => <TabsTrigger key={tab} value={tab} className="px-3">{t(`tabs.${tab}`)}</TabsTrigger>)}
           </TabsList>
         </Tabs>
-        <div className="flex w-full flex-wrap items-end gap-2 sm:ml-auto sm:w-auto">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:ms-auto sm:w-auto">
           {(numbers.length > 1 || filters.number) && (
             <FilterSelect label={t('number')} all={t('allNumbers')} options={numbers} value={filters.number} onChange={(number) => onFilters({ number })} />
           )}
@@ -180,9 +210,9 @@ export function CallHistoryView({
             <FilterSelect label={t('answeredBy')} all={t('allMembers')} options={members} value={filters.agent} onChange={(agent) => onFilters({ agent })} />
           )}
           {(['from', 'to'] as const).map((key) => (
-            <label key={key} className="text-muted-foreground flex flex-1 flex-col gap-1 text-xs sm:flex-none">
+            <label key={key} className="text-muted-foreground flex flex-1 items-center gap-2 text-xs sm:flex-none">
               {t(key)}
-              <Input type="date" value={filters[key]} onChange={(e) => onFilters({ [key]: e.target.value })} aria-invalid={!valid} className="min-h-11 sm:min-h-9 sm:w-40" />
+              <Input type="date" value={filters[key]} onChange={(e) => onFilters({ [key]: e.target.value })} aria-invalid={!valid} className="min-h-11 flex-1 sm:min-h-9 sm:w-40 sm:flex-none" />
             </label>
           ))}
         </div>
@@ -192,28 +222,47 @@ export function CallHistoryView({
       ) : failed ? (
         <InlineError message={t('failed')} onRetry={onRetry} />
       ) : calls === null ? (
-        <div aria-hidden data-calls-loading className="space-y-2">
-          {[0, 1, 2, 3].map((n) => <div key={n} className="bg-muted h-12 animate-pulse rounded-lg" />)}
+        <div aria-hidden data-calls-loading className="border-border bg-card divide-border divide-y overflow-hidden rounded-2xl border">
+          {[0, 1, 2, 3].map((n) => (
+            <div key={n} className="flex items-center gap-3 px-4 py-3">
+              <div className="bg-muted size-10 animate-pulse rounded-full" />
+              <div className="flex-1 space-y-2">
+                <div className="bg-muted h-3 w-40 animate-pulse rounded" />
+                <div className="bg-muted h-3 w-24 animate-pulse rounded" />
+              </div>
+            </div>
+          ))}
         </div>
       ) : calls.length === 0 ? (
         <EmptyState icon={Phone} title={t(filters.tab === 'missed' ? 'emptyMissed' : 'empty')} />
       ) : (
         <>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t('contact')}</TableHead>
-                <TableHead>{t('status')}</TableHead>
-                <TableHead className="hidden lg:table-cell">{t('answeredBy')}</TableHead>
-                <TableHead className="hidden md:table-cell">{t('duration')}</TableHead>
-                <TableHead className="hidden sm:table-cell">{t('time')}</TableHead>
-                <TableHead><span className="sr-only">{t('openChat')}</span></TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {calls.map((call) => <CallRow key={call.id} call={call} chatHref={call.conversation_id ? chatHref(call.conversation_id) : null} />)}
-            </TableBody>
-          </Table>
+          <div className="border-border bg-card overflow-hidden rounded-2xl border">
+            <Table>
+              <TableHeader>
+                <TableRow className="bg-muted/40 hover:bg-muted/40">
+                  <TableHead className="ps-3 sm:ps-4">{t('contact')}</TableHead>
+                  <TableHead>{t('status')}</TableHead>
+                  <TableHead className="hidden lg:table-cell">{t('answeredBy')}</TableHead>
+                  <TableHead className="hidden md:table-cell">{t('duration')}</TableHead>
+                  <TableHead className="hidden sm:table-cell">{t('time')}</TableHead>
+                  <TableHead className="ps-0 pe-1 sm:ps-2 sm:pe-4"><span className="sr-only">{t('openChat')}</span></TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {groups.map((group) => (
+                  <Fragment key={group.day}>
+                    <TableRow data-calls-day={group.day} className="hover:bg-transparent">
+                      <th colSpan={6} scope="colgroup" className="text-muted-foreground bg-background/60 px-4 pt-4 pb-1.5 text-start text-xs font-semibold">
+                        {group.label}
+                      </th>
+                    </TableRow>
+                    {group.calls.map((call) => <CallRow key={call.id} call={call} chatHref={call.conversation_id ? chatHref(call.conversation_id) : null} />)}
+                  </Fragment>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
           {hasMore && (
             <div className="mt-4 flex justify-center">
               <Button type="button" variant="outline" onClick={onMore} disabled={loadingMore} data-calls-more>{t('loadMore')}</Button>
