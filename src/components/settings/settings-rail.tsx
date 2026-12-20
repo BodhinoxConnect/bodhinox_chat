@@ -42,8 +42,8 @@ export interface RailExtraItem {
 // drives the row→column switch in the markup below — keep the two in sync.
 const RAIL_DESKTOP_MIN_PX = 1024;
 
-// macOS System Settings (27 Golden Gate): every entry is its small coloured icon tile and its name; the chosen one is
-// filled with the accent colour. On a phone the entries are pills in a strip that scrolls sideways.
+// A calm sidebar: every entry is a soft colour icon and its name; the chosen one gets a soft grey fill and bolder
+// text, never a bright colour. On a phone the entries are pills in a strip that scrolls sideways.
 const linkClass = (isActive: boolean) =>
   cn(
     'group/rail flex min-h-9 pointer-coarse:min-h-11 shrink-0 items-center gap-2 rounded-full border py-1 ps-1.5 pe-3 text-start text-sm whitespace-nowrap transition-colors duration-150',
@@ -51,14 +51,14 @@ const linkClass = (isActive: boolean) =>
     // An inset ring: the rail scrolls, so an outer outline would be cut off at its edges.
     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50',
     isActive
-      ? 'border-transparent bg-primary font-medium text-primary-foreground focus-visible:ring-primary-foreground/70'
-      : 'border-border bg-grouped-surface text-foreground hover:bg-foreground/[0.06] lg:bg-transparent',
+      ? 'border-transparent bg-foreground/[0.08] font-semibold text-foreground'
+      : 'border-border bg-grouped-surface text-foreground hover:bg-foreground/[0.05] lg:bg-transparent',
   );
 
-/** A rail entry's icon: the channel's own logo, or the section's coloured tile. */
+/** A rail entry's icon: the section's soft colour icon. WhatsApp and Instagram keep their own logo. */
 function RailIcon({ section }: { section: SettingsSection }) {
   if (section === 'whatsapp' || section === 'instagram') {
-    return <span aria-hidden className="grid size-5 shrink-0 place-items-center rounded-[5px] bg-white shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.12)] [&_svg]:size-3.5"><ChannelGlyph channel={section} /></span>;
+    return <span aria-hidden className="grid size-5 shrink-0 place-items-center [&_svg]:size-4"><ChannelGlyph channel={section} /></span>;
   }
   return <SettingsTile icon={SECTION_META[section].icon} tone={SECTION_TONE[section]} />;
 }
@@ -162,7 +162,7 @@ export function SettingsRail({
                       </Avatar>
                       <span className="min-w-0 flex-1">
                         {profile?.full_name ? <span className="hidden truncate font-semibold lg:block">{profile.full_name}</span> : null}
-                        <span className={cn('block truncate', profile?.full_name && 'lg:text-xs', profile?.full_name && (isActive ? 'lg:text-primary-foreground/85' : 'lg:text-muted-foreground'))}>{t(`sections.${s}`)}</span>
+                        <span className={cn('block truncate', profile?.full_name && 'lg:text-xs', profile?.full_name && 'lg:font-normal lg:text-muted-foreground')}>{t(`sections.${s}`)}</span>
                       </span>
                     </>
                   ) : (
@@ -172,15 +172,14 @@ export function SettingsRail({
                     </>
                   )}
                   {isUnsaved ? (
-                    <span className={cn('size-2 shrink-0 rounded-full', isActive ? 'bg-primary-foreground' : 'bg-primary')} title={t('unsavedChanges')}>
+                    <span className={cn('size-2 shrink-0 rounded-full', 'bg-primary')} title={t('unsavedChanges')}>
                       <span className="sr-only">{t('unsavedChanges')}</span>
                     </span>
                   ) : null}
                   {hints?.[s] != null ? (
                     <span
                       className={cn(
-                        'hidden items-center gap-1.5 text-xs lg:inline-flex',
-                        isActive ? 'text-primary-foreground/85' : 'text-muted-foreground',
+                        'hidden items-center gap-1.5 text-xs font-normal text-muted-foreground lg:inline-flex',
                       )}
                     >
                       {hints[s]}
@@ -205,7 +204,7 @@ export function SettingsRail({
                     {item.icon ? <SettingsTile icon={item.icon} tone={item.tone ?? 'gray'} /> : null}
                     <span className="flex-1">{item.label}</span>
                     {item.badge != null ? (
-                      <span className={cn('min-w-5 shrink-0 rounded-full bg-destructive px-1.5 text-center text-xs font-semibold tabular-nums text-white', isActive && 'ring-2 ring-primary-foreground')}>
+                      <span className={cn('min-w-5 shrink-0 rounded-full bg-destructive px-1.5 text-center text-xs font-semibold tabular-nums text-white')}>
                         {item.badge}
                       </span>
                     ) : null}

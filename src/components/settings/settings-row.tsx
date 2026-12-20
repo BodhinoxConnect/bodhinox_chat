@@ -71,20 +71,19 @@ export function SettingsMoreMenu({ actions, label, className }: {
   );
 }
 
-/** The rounded icon tile that opens a section card, in the accent colour (red for a destructive section, grey for a list item). */
+/** The icon tile beside a list item: the pane's colour, softly tinted (soft red for a destructive item, grey for a neutral one). */
 export function SettingsIcon({ icon: Icon, tone = 'accent', className }: { icon: LucideIcon; tone?: 'accent' | 'danger' | 'neutral'; className?: string }) {
-  // Like a System Settings pane, the tiles inside a section share that section's colour.
   const section = useSettingsSection();
-  const paneTone = section && section in SECTION_TONE ? SECTION_TONE[section as SettingsSection] : null;
+  const paneTone = section && section in SECTION_TONE ? SECTION_TONE[section as SettingsSection] : 'blue';
   return (
     <span
       aria-hidden
       className={cn(
-        'grid size-7 shrink-0 place-items-center rounded-[7px] text-white shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.08)]',
-        tone === 'danger' ? 'bg-destructive' : tone === 'neutral' ? 'bg-muted-foreground' : !paneTone && 'bg-primary',
+        'grid size-7 shrink-0 place-items-center rounded-[7px]',
+        tone === 'danger' ? 'bg-destructive/10 text-destructive' : tone === 'neutral' && 'bg-foreground/[0.06] text-muted-foreground',
         className,
       )}
-      style={tone === 'accent' && paneTone ? { backgroundColor: `var(--tile-${paneTone})` } : undefined}
+      style={tone === 'accent' ? { color: `var(--tile-${paneTone})`, backgroundColor: `color-mix(in srgb, var(--tile-${paneTone}) 14%, transparent)` } : undefined}
     >
       <Icon className="size-4" />
     </span>

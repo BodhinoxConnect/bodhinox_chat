@@ -7,8 +7,8 @@ import { cn } from '@/lib/utils';
 import type { SettingsSection, TileTone } from './settings-sections';
 
 /**
- * A macOS System Settings icon: a white symbol on a rounded square in one of Apple's system colours.
- * `sm` sits in the sidebar, `md` beside a pane's title.
+ * A soft colour icon: the symbol in one of Apple's system colours on a light tint of that colour, so the sidebar keeps
+ * its colours without shouting. `sm` sits in the sidebar, `md` beside a pane's title.
  */
 export function SettingsTile({ icon: Icon, tone, size = 'sm', className }: {
   icon: LucideIcon;
@@ -20,13 +20,13 @@ export function SettingsTile({ icon: Icon, tone, size = 'sm', className }: {
     <span
       aria-hidden
       className={cn(
-        'grid shrink-0 place-items-center text-white shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.08)]',
+        'grid shrink-0 place-items-center',
         size === 'sm' ? 'size-5 rounded-[5px]' : 'size-8 rounded-[9px]',
         className,
       )}
-      style={{ backgroundColor: `var(--tile-${tone})` }}
+      style={{ color: `var(--tile-${tone})`, backgroundColor: `color-mix(in srgb, var(--tile-${tone}) 14%, transparent)` }}
     >
-      <Icon className={size === 'sm' ? 'size-3' : 'size-[18px]'} strokeWidth={2.5} />
+      <Icon className={size === 'sm' ? 'size-3.5' : 'size-[18px]'} strokeWidth={2} />
     </span>
   );
 }
