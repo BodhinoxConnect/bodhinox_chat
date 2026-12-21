@@ -2323,6 +2323,7 @@
         "anyOwner": "모든 담당자",
         "consent": "수신 동의",
         "anyConsent": "동의 여부 전체",
+        "anyScore": "모든 점수",
         "optedIn": "수신 동의",
         "optedOut": "수신 거부",
         "clear": "지우기",

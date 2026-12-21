@@ -2323,6 +2323,7 @@
         "anyOwner": "Any owner",
         "consent": "Consent",
         "anyConsent": "Opted in or out",
+        "anyScore": "Any score",
         "optedIn": "Opted in",
         "optedOut": "Opted out",
         "clear": "Clear",

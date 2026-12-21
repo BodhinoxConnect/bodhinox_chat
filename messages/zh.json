@@ -2158,6 +2158,7 @@
         "anyOwner": "任意负责人",
         "consent": "同意授权",
         "anyConsent": "已同意或已退订",
+        "anyScore": "任意评分",
         "optedIn": "已同意接收",
         "optedOut": "已退订",
         "clear": "清除",

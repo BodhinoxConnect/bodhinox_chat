@@ -17,6 +17,8 @@
 
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
+import { requirePermission } from '@/lib/auth/permissions';
+import { LEAD_BOUNDS, LEAD_TEMPERATURES, type LeadTemperature } from '@/lib/ai/assess/temperature';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { AudienceFilterError, AudienceNotFoundError, assertFilterReferences, compileAudienceFilter, type AudienceFilter } from '@/lib/audience/filter';
 import { listFilter } from '@/lib/audience/lists';
@@ -57,6 +59,8 @@ export const bulkScopeSchema = z.object({
   ownerId: z.union([uuid, z.literal('none')]).optional(),
   /** Contacts redesign: WhatsApp consent; opted_in is "not opted out" (marketing allowed). */
   consent: z.enum(['opted_in', 'opted_out']).optional(),
+  /** Khaga's lead score as the badge shows it. Needs 'ai.assist', like the badges (requireLeadAccess). */
+  lead: z.enum(LEAD_TEMPERATURES).optional(),
 }).strict().refine((s) => [s.segmentId, s.listId, s.tagIds, s.contactIds].filter(Boolean).length <= 1, 'Choose one view');
 export type BulkScope = z.infer<typeof bulkScopeSchema>;
 
@@ -109,6 +113,8 @@ export function scopeFromQuery(query: URLSearchParams): Record<string, unknown> 
   const consent = query.get('consent');
   if (ownerId) scope.ownerId = ownerId;
   if (consent) scope.consent = consent;
+  const lead = query.get('lead');
+  if (lead) scope.lead = lead;
   return scope;
 }
 
@@ -175,6 +181,26 @@ async function viewFilter(tx: TenantTransaction, accountId: string, scope: BulkS
   return { conditions: [] };
 }
 
+/** Scores are for agents and above who may use Khaga; filtering by one would reveal it to anyone else. */
+async function requireLeadAccess(ctx: TenantContext, scope: BulkScope): Promise<void> {
+  if (scope.lead) await requirePermission(ctx, 'ai.assist');
+}
+
+/**
+ * Contacts whose badge has this temperature: the newest current assessment among the conversations
+ * the member may see (as readContactAssessments picks it). A health topic shows no score, so it never matches.
+ */
+const leadSql = (accountId: string, lead: LeadTemperature) => Prisma.sql`AND c.id IN (
+  SELECT latest.contact_id FROM (
+    SELECT DISTINCT ON (a.contact_id) a.contact_id, a.lead_score, a.qualification FROM ai_assessments a
+    WHERE a.account_id=${accountId}::uuid AND a.superseded_at IS NULL
+      AND EXISTS (SELECT 1 FROM conversations v WHERE v.account_id=a.account_id AND v.id=a.conversation_id
+        AND ${Prisma.raw(conversationVisibleSql('v'))})
+    ORDER BY a.contact_id, a.created_at DESC
+  ) latest
+  WHERE latest.lead_score BETWEEN ${LEAD_BOUNDS[lead][0]} AND ${LEAD_BOUNDS[lead][1]}
+    AND latest.qualification->'route_to_staff' IS DISTINCT FROM 'true'::jsonb)`;
+
 /** The WHERE over `contacts c` of a scope: the view, the channel narrowing and the search box. */
 async function scopeWhere(tx: TenantTransaction, ctx: TenantContext, scope: BulkScope, maskPhones: boolean): Promise<Prisma.Sql> {
   const filter = await viewFilter(tx, ctx.accountId, scope);
@@ -188,7 +214,8 @@ async function scopeWhere(tx: TenantTransaction, ctx: TenantContext, scope: Bulk
     : scope.ownerId ? Prisma.sql`AND c.owner_id = ${scope.ownerId}::uuid` : Prisma.empty;
   const consent = scope.consent === 'opted_out' ? Prisma.sql`AND c.opted_out_at IS NOT NULL`
     : scope.consent === 'opted_in' ? Prisma.sql`AND c.opted_out_at IS NULL` : Prisma.empty;
-  return Prisma.sql`${compileAudienceFilter(ctx.accountId, filter)} ${picked} ${narrowed} ${owner} ${consent} ${contactSearchSql(search, maskPhones)}`;
+  const lead = scope.lead ? leadSql(ctx.accountId, scope.lead) : Prisma.empty;
+  return Prisma.sql`${compileAudienceFilter(ctx.accountId, filter)} ${picked} ${narrowed} ${owner} ${consent} ${lead} ${contactSearchSql(search, maskPhones)}`;
 }
 
 const CONTACT_COLUMNS = Prisma.sql`c.id::text, c.user_id::text, c.account_id::text, c.phone, c.name, c.email, c.company,
@@ -208,6 +235,7 @@ export async function scopeContacts(ctx: TenantContext, rawScope: unknown,
   Promise<{ contacts: Record<string, unknown>[]; total: number }> {
   const parsed = bulkScopeSchema.safeParse(rawScope);
   if (!parsed.success) throw new AudienceFilterError(parsed.error.issues[0]?.message ?? 'Invalid request');
+  await requireLeadAccess(ctx, parsed.data);
   const sort = page.sort ?? 'created';
   const dir = page.dir ?? (sort === 'created' || sort === 'seen' ? 'desc' : 'asc');
   return withTenant(ctx, async (tx) => {
@@ -269,6 +297,7 @@ export async function bulkContactAction(ctx: TenantContext, input: unknown): Pro
   const parsed = bulkSchema.safeParse(input);
   if (!parsed.success) throw new AudienceFilterError(parsed.error.issues[0]?.message ?? 'Invalid request');
   const { scope, action, expected } = parsed.data;
+  await requireLeadAccess(ctx, scope);
 
   return withTenant(ctx, async (tx) => {
     // v1.2-c: a bulk action sends no contact webhooks.

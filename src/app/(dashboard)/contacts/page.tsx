@@ -62,6 +62,7 @@ import {
   ArrowUp,
   ArrowDown,
   UserRound,
+  Flame,
   Send,
   UserPlus,
   UsersRound,
@@ -83,6 +84,7 @@ import { ImportModal } from '@/components/contacts/import-modal';
 import { NewListDialog } from '@/components/contacts/new-list-dialog';
 import { filtersAsSegmentConditions } from '@/components/contacts/filter-segment';
 import { LeadScoreCell, useLeadScores } from '@/components/contacts/lead-score-cell';
+import { LEAD_BOUNDS, LEAD_TEMPERATURES, type LeadTemperature } from '@/lib/ai/assess/temperature';
 import { ContactsHeader } from '@/components/contacts/contacts-header';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { InlineError } from '@/components/ui/inline-error';
@@ -252,6 +254,8 @@ function ContactsPeople() {
   // Contacts redesign: owner and consent filters, and the table's sort.
   const [ownerFilter, setOwnerFilter] = useState<OwnerFilter>('');
   const [consentFilter, setConsentFilter] = useState<ConsentFilter>('');
+  const [leadFilter, setLeadFilter] = useState<'' | LeadTemperature>('');
+  const tAssess = useTranslations('AiAssessment');
   const [sort, setSort] = useState<{ key: ContactSort; dir: 'asc' | 'desc' }>({ key: 'created', dir: 'desc' });
 
   // Modals
@@ -336,6 +340,7 @@ function ContactsPeople() {
     if (subscribedOnly) query.set('subscribed', '1');
     if (ownerFilter) query.set('ownerId', ownerFilter);
     if (consentFilter) query.set('consent', consentFilter);
+    if (leadFilter) query.set('lead', leadFilter);
     const res = await authFetch(`/api/contacts/bulk/view?${query}`, { cache: 'no-store' }).catch(() => null);
     if (seq !== fetchSeq.current) return;
     const payload = res?.ok
@@ -376,7 +381,7 @@ function ContactsPeople() {
       tags: (tagsByContact[c.id] ?? []).map((tid) => tagsMap[tid]).filter(Boolean),
     })));
     setLoading(false);
-  }, [db, page, searchTerm, selectedTagIds, segmentId, listId, tagsMap, channelView, subscribedOnly, ownerFilter, consentFilter, sort]);
+  }, [db, page, searchTerm, selectedTagIds, segmentId, listId, tagsMap, channelView, subscribedOnly, ownerFilter, consentFilter, leadFilter, sort]);
 
   // Stage 5: the Instagram status of the rows on screen, read from stored state.
   const contactIdsKey = contacts.map((c) => c.id).join(',');
@@ -445,6 +450,7 @@ function ContactsPeople() {
       ...(subscribedOnly ? { subscribedOnly: true } : {}),
       ...(ownerFilter ? { ownerId: ownerFilter } : {}),
       ...(consentFilter ? { consent: consentFilter } : {}),
+      ...(leadFilter ? { lead: leadFilter } : {}),
     };
   }
 
@@ -728,7 +734,7 @@ function ContactsPeople() {
   );
   const tagGroups = groupTagsByCategory(allTags);
   const filtersOn = selectedTagIds.length > 0 || segmentId !== '' || listId !== ''
-    || channelView !== '' || subscribedOnly || ownerFilter !== '' || consentFilter !== '';
+    || channelView !== '' || subscribedOnly || ownerFilter !== '' || consentFilter !== '' || leadFilter !== '';
   const hasActiveFilters = search.trim().length > 0 || filtersOn;
   const showChannelFilters = instagramOn || channelView !== '' || subscribedOnly;
 
@@ -744,7 +750,7 @@ function ContactsPeople() {
   /** Every filter in use from the Filters panel (segment and list included); each shows as a chip. */
   const filterCount =
     (segmentId ? 1 : 0) + (listId ? 1 : 0)
-    + selectedTagIds.length + (ownerFilter ? 1 : 0) + (consentFilter ? 1 : 0) + (channelView ? 1 : 0) + (subscribedOnly ? 1 : 0);
+    + selectedTagIds.length + (ownerFilter ? 1 : 0) + (consentFilter ? 1 : 0) + (leadFilter ? 1 : 0) + (channelView ? 1 : 0) + (subscribedOnly ? 1 : 0);
   // A segment or list already decides who is shown, so tags apply only to everyone.
   const tagsLocked = segmentId !== '' || listId !== '';
 
@@ -756,6 +762,7 @@ function ContactsPeople() {
     setSubscribedOnly(false);
     setOwnerFilter('');
     setConsentFilter('');
+    setLeadFilter('');
     setPage(0);
   }
 
@@ -765,6 +772,7 @@ function ContactsPeople() {
     setPage(0);
   };
   const ownerName = (id: string) => (id === 'none' ? tr('owner.noOne') : members.find((m) => m.user_id === id)?.full_name || tr('owner.unnamedMember'));
+  const leadLabel = (value: LeadTemperature) => `${tAssess(`temperatureShort.${value}`)} (${LEAD_BOUNDS[value].join('–')})`;
   const filterCategories: FilterCategory[] = [
     {
       id: 'segment',
@@ -811,6 +819,25 @@ function ContactsPeople() {
         onSelect: () => resetPage(setConsentFilter)(value),
       })),
     },
+    // Khaga's score, for the members who see the badges.
+    ...(canEdit
+      ? [
+          {
+            id: 'lead',
+            label: tAssess('leadScore'),
+            icon: <Flame />,
+            options: [
+              { id: '', label: tr('filters.anyScore'), reset: true, selected: leadFilter === '', onSelect: () => resetPage(setLeadFilter)('') },
+              ...LEAD_TEMPERATURES.map((value) => ({
+                id: value,
+                label: leadLabel(value),
+                selected: leadFilter === value,
+                onSelect: () => resetPage(setLeadFilter)(value),
+              })),
+            ],
+          },
+        ]
+      : []),
     ...(showChannelFilters
       ? [
           {
@@ -864,6 +891,7 @@ function ContactsPeople() {
     tagIds: selectedTagIds,
     owner: ownerFilter,
     consent: consentFilter,
+    lead: leadFilter,
     channel: channelView,
     subscribedOnly,
     search,
@@ -1066,6 +1094,13 @@ function ContactsPeople() {
               <FilterChip
                 label={consentFilter === 'opted_in' ? tr('filters.optedIn') : tr('filters.optedOut')}
                 onRemove={() => { setConsentFilter(''); setPage(0); }}
+                removeLabel={tr('filters.clear')}
+              />
+            )}
+            {leadFilter && (
+              <FilterChip
+                label={`${tAssess('leadScore')}: ${leadLabel(leadFilter)}`}
+                onRemove={() => { setLeadFilter(''); setPage(0); }}
                 removeLabel={tr('filters.clear')}
               />
             )}

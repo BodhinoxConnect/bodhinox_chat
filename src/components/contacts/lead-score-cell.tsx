@@ -12,6 +12,7 @@ import { useTranslations } from 'next-intl';
 import { Flame, ShieldAlert, Snowflake, Sun } from 'lucide-react';
 import { authFetch } from '@/lib/auth/client';
 import { useCan } from '@/hooks/use-can';
+import { leadTemperature, type LeadTemperature } from '@/lib/ai/assess/temperature';
 import { cn } from '@/lib/utils';
 
 export interface LeadScoreEntry {
@@ -49,9 +50,8 @@ export function useLeadScores(contactIds: readonly string[]): Record<string, Lea
   return canUse && key ? scores : {};
 }
 
-/** Khaga's lead temperature: hot from 70, warm from 40, cold below. Shared by the list chip and the panel ring. */
-export type LeadTemperature = 'hot' | 'warm' | 'cold';
-export const leadTemperature = (score: number): LeadTemperature => (score >= 70 ? 'hot' : score >= 40 ? 'warm' : 'cold');
+export { leadTemperature, type LeadTemperature };
+/** The look of each temperature. Shared by the list chip and the panel ring. */
 export const TEMPERATURE_STYLE: Record<LeadTemperature, { chip: string; ring: string; icon: typeof Flame }> = {
   hot: { chip: 'bg-orange-500/12 text-orange-700 ring-orange-500/25 dark:text-orange-300', ring: '#f97316', icon: Flame },
   warm: { chip: 'bg-amber-400/15 text-amber-700 ring-amber-500/25 dark:text-amber-300', ring: '#f59e0b', icon: Sun },

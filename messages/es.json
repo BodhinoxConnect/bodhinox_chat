@@ -2323,6 +2323,7 @@
         "anyOwner": "Cualquier responsable",
         "consent": "Consentimiento",
         "anyConsent": "Con o sin consentimiento",
+        "anyScore": "Cualquier puntuación",
         "optedIn": "Acepta mensajes",
         "optedOut": "Dado de baja",
         "clear": "Borrar",

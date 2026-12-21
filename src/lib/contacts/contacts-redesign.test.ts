@@ -134,6 +134,7 @@ describe('contacts table owner and consent filters, and sorting', () => {
   it('reads the owner and consent filters from the query string', () => {
     expect(scopeFromQuery(new URLSearchParams(`ownerId=${USER}&consent=opted_out`))).toEqual({ ownerId: USER, consent: 'opted_out' });
     expect(scopeFromQuery(new URLSearchParams('ownerId=none'))).toEqual({ ownerId: 'none' });
+    expect(scopeFromQuery(new URLSearchParams('lead=hot'))).toEqual({ lead: 'hot' });
   });
 
   it('only sorts by fixed columns, newest first by default', () => {
