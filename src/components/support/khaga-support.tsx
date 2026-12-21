@@ -45,7 +45,6 @@ import {
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/use-auth";
 import { KhagaIcon } from "@/components/agents/khaga-icon";
-import { KhagaMini } from "@/components/ai/alive/khaga-mini";
 import { SUPPORT_FILE_LIMITS } from "@/lib/support/file-sniff";
 import { SUPPORT_LIMITS } from "@/lib/support/support-input";
 import { cn } from "@/lib/utils";
@@ -563,7 +562,7 @@ function HomeView({ firstName, list, listError, notes, pathname, onClose, onOpen
       {/* One compact row: Khaga, the greeting and Close. Home fits the panel without scrolling. */}
       <div className="bg-[linear-gradient(160deg,rgb(0_113_227/0.22),rgb(0_113_227/0.08)_45%,rgb(242_138_36/0.12)_75%,var(--background))] px-4 pt-4 pb-9">
         <div className="flex items-center gap-3">
-          <KhagaMini />
+          <KhagaIcon character="support" className="size-10" />
           <h2 className="min-w-0 flex-1 leading-tight">
             <span className="text-muted-foreground block truncate text-[12px] font-medium">{firstName ? t("greeting", { name: firstName }) : t("greetingAnonymous")}</span>
             <span className="block text-[17px] font-semibold tracking-tight">{t("headline")}</span>

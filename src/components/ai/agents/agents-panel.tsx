@@ -234,7 +234,7 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
                       if (!editable || !e.currentTarget.contains(target) || target.closest('button,a,input,[role="switch"]')) return;
                       openEditor();
                     }}>
-                    <KhagaMini role={a.role} order={index} className="self-start"
+                    <KhagaMini order={index} className="self-start"
                       state={testingId === a.id && phase === 'thinking' ? 'thinking' : a.enabled && !paused ? 'idle' : 'asleep'} />
                     <div className="flex min-w-0 flex-1 flex-col gap-0.5 leading-snug">
                       <span className="flex min-w-0 flex-wrap items-center gap-x-2 @md:flex-nowrap">

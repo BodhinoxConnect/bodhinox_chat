@@ -1,20 +1,18 @@
+import { KhagaSun3D } from '@/components/support/khaga-sun-3d';
 import { cn } from '@/lib/utils';
-import type { AgentRole } from '@/components/ai/agents/agent-view';
 import styles from './khaga-alive.module.css';
 
-/** A small living Khaga in CSS only, for rows and headers: a small burning sun, each role a star of its own colour. Decorative. */
-export function KhagaMini({ role = 'general', state = 'idle', order = 0, className }: {
-  role?: AgentRole;
+/** The 3D Khaga, small, for rows and headers. Decorative. */
+export function KhagaMini({ state = 'idle', order = 0, className }: {
   state?: 'asleep' | 'idle' | 'thinking';
   /** Its place in the list, so neighbours do not blink together. */
   order?: number;
   className?: string;
 }) {
   return (
-    <span aria-hidden data-role={role} data-state={state} className={cn(styles.mini, className)}
-      style={{ '--khaga-offset': `${-(order * 1.7) % 11}s` } as React.CSSProperties}>
-      <span className={styles.miniBall}><span className={styles.miniLight} /></span>
-      <span className={styles.miniEyes}><i /><i /></span>
+    <span aria-hidden data-khaga-mini data-state={state} className={cn(styles.mini, className)}
+      style={{ '--khaga-offset': `${-(order * 1.7) % 5}s` } as React.CSSProperties}>
+      <KhagaSun3D headset={false} className="size-full" />
     </span>
   );
 }

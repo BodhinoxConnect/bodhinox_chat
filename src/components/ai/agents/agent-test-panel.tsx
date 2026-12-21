@@ -141,9 +141,9 @@ export function AgentTestPanel({ agent, asked = null, onPhase, onClose }: {
 
   return (
     <aside aria-label={t('panelLabel', { name: agent.name })} data-thinking={sending || undefined}
-      className={cn(alive.edge, "fixed inset-y-0 right-0 z-40 flex w-full flex-col border-l border-border bg-card shadow-[-16px_0_48px_rgb(0_0_0/0.12)] sm:w-[380px] xl:sticky xl:top-4 xl:z-auto xl:h-[calc(100dvh-7rem)] xl:w-auto xl:rounded-xl xl:border xl:shadow-none")}>
+      className={cn(alive.edge, "fixed inset-y-0 right-0 z-40 flex w-full flex-col border-l border-border bg-card shadow-[-16px_0_48px_rgb(0_0_0/0.12)] sm:w-[380px] xl:sticky xl:top-4 xl:z-auto xl:h-[min(calc(100dvh-7rem),48.5rem)] xl:w-auto xl:rounded-xl xl:border xl:shadow-none")}>
       <header className="flex items-center gap-2 py-2 pr-2 pl-4">
-        <KhagaMini role={agent.role} state={sending ? 'thinking' : 'idle'} className="scale-80" />
+        <KhagaMini state={sending ? 'thinking' : 'idle'} className="scale-80" />
         <strong className="min-w-0 flex-1 truncate text-[13px] font-semibold">{t('panelLabel', { name: agent.name })}</strong>
         <InfoHint text={t('subtitle')} />
         <Button type="button" variant="ghost" size="icon-sm" aria-label={t('reset')} title={t('reset')} onClick={reset} disabled={sending}>
@@ -154,9 +154,10 @@ export function AgentTestPanel({ agent, asked = null, onPhase, onClose }: {
         </Button>
       </header>
 
-      {/* The shared phone preview: the chat as the customer would see it. */}
-      <div className="flex min-h-0 flex-1 justify-center px-3 pb-3">
-        <PhoneFrame who={agent.name} subtitle={t('phoneSubtitle')} fill live bodyRef={box} className="max-w-[340px]"
+      {/* The shared phone preview: the chat as the customer would see it, in a real iPhone's proportions, as
+          large as the panel allows. */}
+      <div className="slim-scroll min-h-0 flex-1 overflow-y-auto px-3 pb-3 [container-type:size]">
+        <PhoneFrame who={agent.name} subtitle={t('phoneSubtitle')} fill live bodyRef={box} className="aspect-[715/1496] h-auto w-[min(100cqw,340px,max(280px,calc(100cqh*715/1496)))]"
           footer={(
             <div className="space-y-2">
               {error && <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-[13px] text-destructive">{error}</p>}
@@ -187,7 +188,7 @@ export function AgentTestPanel({ agent, asked = null, onPhase, onClose }: {
             </div>
           )}>
           {turns.length === 0 && (
-            <p className="my-auto rounded-xl bg-card px-3 py-2.5 text-center text-xs text-muted-foreground">
+            <p className="my-auto rounded-xl bg-card px-3 py-2.5 text-center text-[13px] text-muted-foreground">
               {t('hint', { name: agent.name })}{agent.enabled ? '' : ` ${t('hintOff')}`}
             </p>
           )}
@@ -216,7 +217,7 @@ export function AgentTestPanel({ agent, asked = null, onPhase, onClose }: {
           ))}
           {sending && (
             <div className="inline-flex items-center gap-2 self-start rounded-2xl rounded-bl-sm bg-card px-3 py-2 text-xs text-muted-foreground" aria-label={t('typing')}>
-              <KhagaMini role={agent.role} state="thinking" className="-my-1.5 -ms-2 scale-65" /> {t('typing')}
+              <KhagaMini state="thinking" className="-my-1.5 -ms-2 scale-65" /> {t('typing')}
             </div>
           )}
         </PhoneFrame>
