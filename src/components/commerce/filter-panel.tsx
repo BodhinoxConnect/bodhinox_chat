@@ -1,8 +1,8 @@
 "use client";
 
-import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { SlidersHorizontal, X } from "lucide-react";
+import { useId, type ReactNode } from "react";
+import { Check, SlidersHorizontal, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -22,10 +22,12 @@ export function FiltersPanel({ count, onClear, children }: { count: number; onCl
         <SlidersHorizontal className="h-4 w-4" aria-hidden /> {tf("title")}
         {count > 0 && <span className="ml-1 rounded-full bg-primary px-1.5 text-xs font-semibold tabular-nums text-primary-foreground">{count}</span>}
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-[min(20rem,calc(100vw-1.5rem))] gap-3 rounded-xl p-3">
-        <p className="text-sm font-semibold text-foreground">{tf("title")}</p>
+      <PopoverContent align="start" className="slim-scroll max-h-(--available-height) w-[min(20rem,calc(100vw-1.5rem))] gap-4 overflow-y-auto rounded-2xl bg-popover! p-4">
+        <div className="flex min-h-7 items-center justify-between gap-2">
+          <p className="text-[15px] font-semibold text-foreground">{tf("title")}</p>
+          {count > 0 && <Button type="button" variant="ghost" size="sm" className="-me-2 text-primary" onClick={onClear}>{tf("clear")}</Button>}
+        </div>
         {children}
-        {count > 0 && <Button type="button" variant="ghost" size="sm" className="self-start" onClick={onClear}>{tf("clear")}</Button>}
       </PopoverContent>
     </Popover>
   );
@@ -37,6 +39,32 @@ export function FilterField({ label, children }: { label: string; children: Reac
     <div className="space-y-1.5">
       <p className="text-xs font-medium text-muted-foreground">{label}</p>
       {children}
+    </div>
+  );
+}
+
+/** One choice of a Filters panel with every option in sight: rows with a tick on the picked one, as iOS lists. */
+export function FilterOptions({ label, value, options, onChange }: {
+  label: string;
+  value: string;
+  options: { value: string; label: string }[];
+  onChange: (value: string) => void;
+}) {
+  const name = useId();
+  return (
+    <div className="space-y-1.5">
+      <p className="px-1 text-[13px] font-medium text-muted-foreground">{label}</p>
+      <div role="radiogroup" aria-label={label}
+        className="slim-scroll divide-separator border-separator max-h-60 divide-y overflow-y-auto rounded-xl border bg-foreground/[0.03]">
+        {options.map((option) => (
+          <label key={option.value}
+            className="has-focus-visible:ring-ring flex min-h-10 cursor-pointer items-center gap-3 px-3 text-sm text-foreground transition-colors duration-150 first:rounded-t-xl last:rounded-b-xl hover:bg-foreground/[0.04] has-focus-visible:ring-2 has-focus-visible:ring-inset pointer-coarse:min-h-11">
+            <input type="radio" name={name} value={option.value} checked={option.value === value} onChange={() => onChange(option.value)} className="sr-only" />
+            <span className="min-w-0 flex-1 truncate">{option.label}</span>
+            {option.value === value && <Check aria-hidden className="size-4 shrink-0 text-primary" strokeWidth={2.5} />}
+          </label>
+        ))}
+      </div>
     </div>
   );
 }

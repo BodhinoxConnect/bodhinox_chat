@@ -162,7 +162,7 @@ export function TemplateLibraryDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent data-support-area="campaigns.templates.library" className="flex max-h-[90vh] flex-col sm:max-w-5xl">
+      <DialogContent data-support-area="campaigns.templates.library" className="flex max-h-[90vh] flex-col sm:max-w-5xl lg:grid lg:h-[90vh] lg:grid-cols-[minmax(0,1fr)_18rem] lg:grid-rows-[auto_auto_minmax(0,1fr)] lg:gap-x-6">
         <DialogHeader>
           <div className="flex items-center gap-0.5">
             <DialogTitle>{t('title')}</DialogTitle>
@@ -218,9 +218,9 @@ export function TemplateLibraryDialog({
           </div>
         </div>
 
-        <div className="-m-1 grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto p-1 lg:grid-cols-[minmax(0,1fr)_18rem]">
+        <div className="-m-1 grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-4 overflow-y-auto p-1">
           {failed ? (
-            <div className="flex items-center gap-2 py-6 text-sm text-destructive lg:col-span-2" role="alert">
+            <div className="flex items-center gap-2 py-6 text-sm text-destructive" role="alert">
               {t('loadFailed')}
               <Button
                 variant="outline"
@@ -234,11 +234,11 @@ export function TemplateLibraryDialog({
               </Button>
             </div>
           ) : !data ? (
-            <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground lg:col-span-2" role="status">
+            <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground" role="status">
               <Loader2 className="size-4 animate-spin" aria-hidden /> {t('loading')}
             </div>
           ) : shown.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted-foreground lg:col-span-2">{t('noMatch')}</p>
+            <p className="py-6 text-center text-sm text-muted-foreground">{t('noMatch')}</p>
           ) : (
             <>
               <ul className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-3 sm:grid-cols-2" data-testid="template-library-list">
@@ -307,25 +307,28 @@ export function TemplateLibraryDialog({
                   );
                 })}
               </ul>
-              {previewed && (
-                <aside
-                  className="hidden space-y-3 self-start lg:sticky lg:top-0 lg:block"
-                  aria-label={t('previewOf', { title: previewed.title })}
-                  data-testid="template-library-preview"
-                >
-                  {/* The phone fits the dialog: its chat area shrinks with the window, so Use stays in view. */}
-                  <TemplatePhonePreview template={libraryDraft(previewed, data.language)} bodyClassName="h-[clamp(14rem,calc(90vh-23rem),460px)]" />
-                  <Button
-                    className="w-full"
-                    onClick={() => use(previewed)}
-                  >
-                    {t('use')}
-                  </Button>
-                </aside>
-              )}
             </>
           )}
         </div>
+
+        {/* Beside everything, the dialog's full height: the phone keeps a phone's shape (about twice as tall as
+            wide) and gets narrower, not squashed, in a short window. */}
+        {previewed && data && (
+          <aside
+            className="col-start-2 row-start-1 row-end-4 hidden space-y-3 self-center pt-6 lg:block"
+            aria-label={t('previewOf', { title: previewed.title })}
+            data-testid="template-library-preview"
+          >
+            <TemplatePhonePreview
+              template={libraryDraft(previewed, data.language)}
+              className="max-w-[clamp(236px,calc(43vh-44px),280px)]"
+              bodyClassName="h-[clamp(14rem,calc(90vh-16rem),460px)]"
+            />
+            <div className="flex justify-center">
+              <Button onClick={() => use(previewed)}>{t('use')}</Button>
+            </div>
+          </aside>
+        )}
       </DialogContent>
     </Dialog>
   );
