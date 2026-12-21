@@ -49,6 +49,9 @@ jobs:
       DATABASE_ENV_FILE: .env.test
     steps:
       - uses: actions/checkout@v7
+      # The type check inside next build may use a 6 GB heap, about all the memory of a private
+      # repository's machine; without spare swap the machine sometimes died there.
+      - run: sudo fallocate -l 8G /ci-swap && sudo chmod 600 /ci-swap && sudo mkswap /ci-swap && sudo swapon /ci-swap && free -h && df -h /
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
@@ -175,6 +178,8 @@ jobs:
         dockerfile: [Dockerfile, Dockerfile.worker]
     steps:
       - uses: actions/checkout@v7
+      # Spare swap for the type check, as in the checks job.
+      - run: sudo fallocate -l 8G /ci-swap && sudo chmod 600 /ci-swap && sudo mkswap /ci-swap && sudo swapon /ci-swap && free -h && df -h /
       - run: docker build -f ${{ matrix.dockerfile }} .
 
   # Railway waits for these checks, so a green push to main migrates the
