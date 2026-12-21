@@ -1040,6 +1040,7 @@
       "views": "视图",
       "empty": "暂无已保存的视图",
       "saveCurrent": "保存当前视图…",
+      "pickFirst": "请先选择所需的筛选条件，然后按 + 将其保存为视图。",
       "manage": "管理视图…",
       "dialogTitle": "已保存的视图",
       "dialogDescription": "为当前筛选条件命名并保存，即可一键重新打开。只有您能看到自己的视图。",

@@ -1040,6 +1040,7 @@
       "views": "Ansichten",
       "empty": "Noch keine gespeicherten Ansichten",
       "saveCurrent": "Aktuelle Ansicht speichern…",
+      "pickFirst": "Wählen Sie zuerst die gewünschten Filter und drücken Sie dann +, um sie als Ansicht zu speichern.",
       "manage": "Ansichten verwalten…",
       "dialogTitle": "Gespeicherte Ansichten",
       "dialogDescription": "Speichern Sie die aktuellen Filter unter einem Namen, um sie mit einem Klick wieder zu öffnen. Nur Sie sehen Ihre Ansichten.",

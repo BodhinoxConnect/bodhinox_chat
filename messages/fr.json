@@ -1040,6 +1040,7 @@
       "views": "Vues",
       "empty": "Aucune vue enregistrée pour le moment",
       "saveCurrent": "Enregistrer la vue actuelle…",
+      "pickFirst": "Choisissez d’abord les filtres voulus, puis appuyez sur + pour les enregistrer comme vue.",
       "manage": "Gérer les vues…",
       "dialogTitle": "Vues enregistrées",
       "dialogDescription": "Enregistrez les filtres actuels sous un nom pour les rouvrir en un clic. Vous seul voyez vos vues.",

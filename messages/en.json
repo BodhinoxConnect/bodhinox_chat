@@ -1175,6 +1175,7 @@
       "views": "Views",
       "empty": "No saved views yet",
       "saveCurrent": "Save current view…",
+      "pickFirst": "Pick the filters you want first, then press + to save them as a view.",
       "manage": "Manage views…",
       "dialogTitle": "Saved views",
       "dialogDescription": "Save the current filters under a name to reopen them in one click. Only you can see your views.",

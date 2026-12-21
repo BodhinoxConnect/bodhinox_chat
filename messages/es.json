@@ -1175,6 +1175,7 @@
       "views": "Vistas",
       "empty": "Aún no hay vistas guardadas",
       "saveCurrent": "Guardar vista actual…",
+      "pickFirst": "Elige primero los filtros que quieras y pulsa + para guardarlos como vista.",
       "manage": "Gestionar vistas…",
       "dialogTitle": "Vistas guardadas",
       "dialogDescription": "Guarda los filtros actuales con un nombre para volver a abrirlos con un clic. Solo tú puedes ver tus vistas.",

@@ -1175,6 +1175,7 @@
       "views": "Visualizações",
       "empty": "Nenhuma visualização salva ainda",
       "saveCurrent": "Salvar visualização atual…",
+      "pickFirst": "Escolha primeiro os filtros desejados e depois toque em + para salvá-los como visualização.",
       "manage": "Gerenciar visualizações…",
       "dialogTitle": "Visualizações salvas",
       "dialogDescription": "Salve os filtros atuais com um nome para reabri-los com um clique. Só você vê suas visualizações.",

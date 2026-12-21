@@ -15,11 +15,11 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { inboxPath, inScope, type InboxScope } from '@/lib/inbox/inbox-scope';
 import {
   filtersInScope,
-  isDefaultInboxFilters,
   MAX_SAVED_FILTER_NAME,
   sameInboxFilters,
   savedViewChannel,
   viewsForScope,
+  type SavedFilter,
 } from '@/lib/inbox/saved-filters';
 import {
   labelFilter,
@@ -644,7 +644,7 @@ export function ConversationList({
   const tLabels = useTranslations('Inbox.labels');
   const tTags = useTranslations('Settings.tagsAndFields');
   const tNewMessage = useTranslations('Inbox.newMessage');
-  const [creating, setCreating] = useState<'label' | 'tag' | null>(null);
+  const [creating, setCreating] = useState<'label' | 'tag' | 'view' | null>(null);
   const createLabel = async (name: string, color: string) => {
     const res = await authFetch('/api/inbox/labels', {
       method: 'POST',
@@ -680,6 +680,10 @@ export function ConversationList({
     toast.success(tTags('tagCreated'));
     setTagsVersion((v) => v + 1);
     return true;
+  };
+  const deleteView = async (view: SavedFilter) => {
+    if (!(await confirm({ title: tSaved('deleteTitle'), body: tSaved('deleteBody', { name: view.name }), confirmLabel: tSaved('deleteConfirm'), destructive: true }))) return;
+    await savedStore.remove(view);
   };
   const deleteTag = async (tag: Tag) => {
     if (!(await confirm({ title: tTags('deleteConfirm', { name: tag.name }), confirmLabel: tLabels('deleteAction'), destructive: true }))) return;
@@ -1573,7 +1577,7 @@ export function ConversationList({
   // The folder rail shows from xl up.
   const wide = useMatchMedia('(min-width: 1280px)');
   const railShown = wide && railSlot !== null;
-  // Call history sits in the folder rail; where there is no rail (phones), it is a button among the pills.
+  // Call history and Views sit in the folder rail; where there is no rail (phones), they are buttons among the pills.
   const callsOn = scope !== 'instagram' && callingPublicEnabled();
   const callsLink = callsOn && !railShown && (
     <Link
@@ -1595,7 +1599,7 @@ export function ConversationList({
       {channelMenu}
       {filterPicker}
       {resetButton}
-      {viewsMenu}
+      {!railShown && viewsMenu}
       {callsLink}
     </>
   );
@@ -1610,7 +1614,7 @@ export function ConversationList({
       {channelMenu}
       {filterPicker}
       {withReset && resetButton}
-      {viewsMenu}
+      {!railShown && viewsMenu}
       {callsLink}
       {headerAction}
     </>
@@ -1791,21 +1795,24 @@ export function ConversationList({
       icon: Bookmark,
       tone: 'blue',
       title: t('views'),
-      // A view that is only "Unread" repeats the toolbar's Unread toggle, so the rail leaves it out.
-      items: viewsForScope(savedStore.allViews, scope).flatMap((view) => {
+      items: viewsForScope(savedStore.allViews, scope).map((view) => {
         const viewFilters = filtersInScope(view.filters, scope);
-        // (A channel inbox's own channel is not something the member chose.)
-        const rest: InboxFilters = { ...viewFilters, filter: 'all', channel: scope === 'all' ? viewFilters.channel : null };
-        if (viewFilters.filter === 'unread' && isDefaultInboxFilters(rest)) return [];
-        return [{
+        return {
           key: `view-${view.id}`,
           label: view.name,
           title: tSaved('apply', { name: view.name }),
           mark: <Bookmark className="text-muted-foreground size-3.5 shrink-0" aria-hidden />,
           selected: sameInboxFilters(viewFilters, currentFilters),
           onPick: () => applySavedFilters(viewFilters),
-        }];
+          onDelete: () => void deleteView(view),
+          deleteLabel: tSaved('delete', { name: view.name }),
+        };
       }),
+      add: {
+        label: tSaved('saveCurrent'),
+        // Nothing picked, or already saved: say what to do instead of opening an empty window.
+        onAdd: () => (viewSave ? setCreating('view') : toast.info(tSaved('pickFirst'))),
+      },
     },
     {
       key: 'team',
@@ -1932,7 +1939,19 @@ export function ConversationList({
       {toolbarInSlot && toolbarSlot && createPortal(combinedHeader ? underHeader : toolbar, toolbarSlot)}
       {railShown && railSlot && createPortal(rail, railSlot)}
       <RailCreateDialog
-        open={creating !== null}
+        key={creating === 'view' ? 'view' : 'view-closed'}
+        open={creating === 'view'}
+        onOpenChange={(open) => !open && setCreating(null)}
+        title={tSaved('dialogTitle')}
+        nameLabel={tSaved('nameLabel')}
+        note={tSaved('dialogDescription')}
+        submitLabel={tSaved('save')}
+        cancelLabel={tNewMessage('cancel')}
+        maxLength={MAX_SAVED_FILTER_NAME}
+        onCreate={(name) => savedStore.save(name, currentFilters)}
+      />
+      <RailCreateDialog
+        open={creating === 'label' || creating === 'tag'}
         onOpenChange={(open) => !open && setCreating(null)}
         title={creating === 'tag' ? tTags('addTag') : tLabels('add')}
         nameLabel={creating === 'tag' ? tTags('tagNameLabel') : tLabels('name')}
