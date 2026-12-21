@@ -240,7 +240,7 @@ interface MessageComposerProps {
    * thread (never sent to the customer). Resolves false when it was refused.
    */
   onAddNote?: (body: string) => Promise<boolean>;
-  /** WhatsApp: share a place (Attach > Location). */
+  /** WhatsApp: share a place (Attach or + > Location). */
   onSendLocation?: (location: SendLocationPayload, replyToId?: string) => void;
   /** The thread shows reminders in its own banner; the follow-up bar keeps scheduled replies. */
   remindersInBanner?: boolean;
@@ -1259,6 +1259,12 @@ export function MessageComposer({
                   {t("sendStorefrontLink")}
                 </DropdownMenuItem>
               )}
+              {!isInstagram && !isWebchat && onSendLocation && (
+                <DropdownMenuItem disabled={windowClosed} onClick={() => setLocationOpen(true)}>
+                  <PanelIcon icon={MapPin} tone="amber" className="size-6 rounded-md" />
+                  {t("location")}
+                </DropdownMenuItem>
+              )}
               </DropdownMenuGroup>
               {!readOnly && (!wc || assistInMenu) && <DropdownMenuSeparator />}
               {!readOnly && (!wc || assistInMenu) && (
@@ -1437,6 +1443,7 @@ export function MessageComposer({
 
       {onSendLocation && !isInstagram && !isWebchat && (
         <LocationDialog
+          accountId={accountId}
           open={locationOpen}
           onOpenChange={setLocationOpen}
           onSend={(location) => {
