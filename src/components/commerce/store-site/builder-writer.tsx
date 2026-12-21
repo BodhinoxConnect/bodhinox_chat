@@ -6,9 +6,10 @@
  *
  * "Write my shop": the owner describes the business, the AI store writer picks a theme and writes the texts, and they land in the open draft.
  */
+import { AiSparkles } from '@/components/ui/ai-sparkles';
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Loader2, Sparkles } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -73,7 +74,7 @@ export function SectionWriter({ writer: { id, title, change, open, setOpen, idea
   const t = useTranslations("Commerce.storeEditor.writer");
   return (
     <div>
-      {!open ? <Button type="button" variant="outline" className="w-full" onClick={() => setOpen(true)}><Sparkles />{title}</Button> : (
+      {!open ? <Button type="button" variant="outline" data-ai="" className="w-full" onClick={() => setOpen(true)}><AiSparkles />{title}</Button> : (
         <div className="space-y-2">
           <Label htmlFor={id} className="text-[13px] font-medium">{title}</Label>
           <Textarea id={id} autoFocus rows={3} value={idea} maxLength={SECTION_IDEA_LIMITS.max} disabled={busy} placeholder={t(change ? "changePlaceholder" : "buildPlaceholder")} onChange={(e) => setIdea(e.target.value)} />
@@ -81,8 +82,8 @@ export function SectionWriter({ writer: { id, title, change, open, setOpen, idea
           {problem && <p role="alert" className="text-xs text-destructive">{problem}</p>}
           <div className="flex justify-end gap-2">
             <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setOpen(false)}>{t("cancel")}</Button>
-            <Button type="button" size="sm" variant="outline" disabled={busy || idea.trim().length < SECTION_IDEA_LIMITS.min} onClick={() => void write()}>
-              {busy ? <Loader2 className="animate-spin" /> : <Sparkles />}{busy ? t("writing") : t("sectionWrite")}
+            <Button type="button" size="sm" variant="outline" data-ai={busy ? 'busy' : ''} disabled={busy || idea.trim().length < SECTION_IDEA_LIMITS.min} onClick={() => void write()}>
+              {busy ? <Loader2 className="animate-spin" /> : <AiSparkles />}{busy ? t("writing") : t("sectionWrite")}
             </Button>
           </div>
         </div>
@@ -137,8 +138,8 @@ export function StoreWriterDialog({ open, onOpenChange }: { open: boolean; onOpe
         </div>
         <DialogFooter>
           <Button type="button" variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>{t("cancel")}</Button>
-          <Button type="button" disabled={busy || idea.trim().length < STORE_IDEA_LIMITS.min} onClick={() => void write()}>
-            {busy ? <Loader2 className="animate-spin" /> : <Sparkles />}{busy ? t("writing") : t("write")}
+          <Button type="button" data-ai={busy ? 'busy' : ''} disabled={busy || idea.trim().length < STORE_IDEA_LIMITS.min} onClick={() => void write()}>
+            {busy ? <Loader2 className="animate-spin" /> : <AiSparkles />}{busy ? t("writing") : t("write")}
           </Button>
         </DialogFooter>
       </DialogContent>

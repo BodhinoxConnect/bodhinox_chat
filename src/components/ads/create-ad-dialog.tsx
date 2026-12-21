@@ -14,8 +14,10 @@
 // ad is then queued (POST /api/meta-ads/drafts) and made by the worker; its
 // progress shows in "Ads created in Bodhinox".
 
+import { AiSparkles } from '@/components/ui/ai-sparkles';
+import { DatePicker } from '@/components/ui/date-picker';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AtSign, Bookmark, Check, Film, Globe, ImagePlus, Images, Loader2, MessageCircle, MessagesSquare, Plus, Sparkles, Trash2, UserPlus } from 'lucide-react';
+import { AtSign, Bookmark, Check, Film, Globe, ImagePlus, Images, Loader2, MessageCircle, MessagesSquare, Plus, Trash2, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
@@ -571,11 +573,11 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
             </div>
             <div className="space-y-1">
               <Label htmlFor="create-ad-start">{t('start')}</Label>
-              <Input id="create-ad-start" type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} />
+              <DatePicker id="create-ad-start" time label={t('start')} value={start} onChange={setStart} className="h-9 w-full rounded-lg border border-input bg-transparent hover:bg-foreground/[0.04] dark:bg-input/30" />
             </div>
             <div className="space-y-1">
               <Label htmlFor="create-ad-end">{t('end')}</Label>
-              <Input id="create-ad-end" type="datetime-local" value={end} min={start} onChange={(e) => setEnd(e.target.value)} />
+              <DatePicker id="create-ad-end" time label={t('end')} value={end} min={start} onChange={setEnd} className="h-9 w-full rounded-lg border border-input bg-transparent hover:bg-foreground/[0.04] dark:bg-input/30" />
               <p className="text-xs text-muted-foreground">{t('endHint')}</p>
             </div>
             <div className="space-y-1">
@@ -682,18 +684,18 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
               ))}
             </div>
             <div className="space-y-4">
-              <div className="rounded-xl border border-dashed border-primary/40 bg-primary/5 p-3" data-testid="create-ad-ai-copy">
+              <div className={aiCopyOpen ? 'rounded-2xl p-3' : ''} data-ai={aiCopyOpen ? (aiBusy === 'copy' ? 'busy' : '') : undefined} data-testid="create-ad-ai-copy">
                 {!aiCopyOpen ? (
-                  <button type="button" onClick={() => setAiCopyOpen(true)} className="inline-flex items-center gap-1.5 text-sm font-medium text-primary">
-                    <Sparkles className="size-4" /> {t('ai.writeCopy')}
+                  <button type="button" data-ai="" onClick={() => setAiCopyOpen(true)} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-full px-4 text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+                    <AiSparkles className="size-4" /> {t('ai.writeCopy')}
                   </button>
                 ) : (
                   <div className="space-y-2">
                     <Label htmlFor="create-ad-brief">{t('ai.brief')}</Label>
                     <Textarea id="create-ad-brief" rows={2} maxLength={1000} value={brief} onChange={(e) => setBrief(e.target.value)} placeholder={t('ai.briefPlaceholder')} />
                     <div className="flex flex-wrap gap-2">
-                      <Button type="button" size="sm" onClick={() => void writeCopy()} disabled={!brief.trim() || aiBusy !== null}>
-                        {aiBusy === 'copy' ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} {variants ? t('ai.again') : t('ai.generate')}
+                      <Button type="button" size="sm" data-ai={aiBusy === 'copy' ? 'busy' : ''} onClick={() => void writeCopy()} disabled={!brief.trim() || aiBusy !== null}>
+                        {aiBusy === 'copy' ? <Loader2 className="size-4 animate-spin" /> : <AiSparkles className="size-4" />} {variants ? t('ai.again') : t('ai.generate')}
                       </Button>
                       <Button type="button" size="sm" variant="ghost" onClick={() => setAiCopyOpen(false)}>{t('ai.close')}</Button>
                     </div>
@@ -794,17 +796,17 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
                 onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); e.target.value = ''; }} />
               <p className="text-xs text-muted-foreground">{t('imageRules')}</p>
               {format === 'image' && (
-                <div className="space-y-1.5" data-testid="create-ad-ai-image">
+                <div className="space-y-1.5 pt-1.5" data-testid="create-ad-ai-image">
                   {!aiImageOpen ? (
-                    <button type="button" onClick={() => setAiImageOpen(true)} className="inline-flex items-center gap-1 text-xs font-medium text-primary">
-                      <Sparkles className="size-3.5" /> {t('ai.makeImage')}
+                    <button type="button" data-ai="" onClick={() => setAiImageOpen(true)} className="flex min-h-9 w-full items-center justify-center gap-1.5 rounded-full px-3 text-[13px] font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-11">
+                      <AiSparkles className="size-3.5" /> {t('ai.makeImage')}
                     </button>
                   ) : (
                     <>
                       <Textarea aria-label={t('ai.imagePrompt')} rows={3} maxLength={1000} value={imagePrompt}
                         onChange={(e) => setImagePrompt(e.target.value)} placeholder={t('ai.imagePromptPlaceholder')} />
-                      <Button type="button" size="sm" className="w-full" onClick={() => void makeImage()} disabled={!imagePrompt.trim() || aiBusy !== null}>
-                        {aiBusy === 'image' ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} {t('ai.generateImage')}
+                      <Button type="button" size="sm" data-ai={aiBusy === 'image' ? 'busy' : ''} className="w-full" onClick={() => void makeImage()} disabled={!imagePrompt.trim() || aiBusy !== null}>
+                        {aiBusy === 'image' ? <Loader2 className="size-4 animate-spin" /> : <AiSparkles className="size-4" />} {t('ai.generateImage')}
                       </Button>
                       <p className="text-xs text-muted-foreground">{t('ai.imageHelp')}</p>
                     </>

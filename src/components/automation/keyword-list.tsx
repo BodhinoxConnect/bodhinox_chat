@@ -9,6 +9,7 @@
  * the word and opens it. Reads the same APIs as the Automation list; they enforce role and tenancy.
  */
 
+import { SlidingPill } from '@/components/ui/sliding-pill';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
@@ -308,7 +309,8 @@ function NewKeywordDialog({ open, channels, onOpenChange, onCreated }: {
           {channels.length > 1 && (
             <div className="flex flex-col gap-1.5">
               <span className="text-[13px] font-semibold text-foreground">{t('channel')}</span>
-              <div role="radiogroup" aria-label={t('channel')} className="inline-flex w-fit gap-0.5 rounded-xl bg-muted p-[3px]">
+              <div role="radiogroup" aria-label={t('channel')} className="relative inline-flex w-fit gap-0.5 rounded-xl bg-muted p-[3px]">
+                <SlidingPill />
                 {channels.map((c) => (
                   <button key={c} type="button" role="radio" aria-checked={channel === c} onClick={() => setChannel(c)}
                     className={cn('inline-flex h-[30px] items-center gap-2 rounded-[9px] px-3 text-[13px] font-medium transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-primary',

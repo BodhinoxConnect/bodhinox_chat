@@ -5,8 +5,9 @@
 // staff-facing text, rendered as plain text (never HTML or markdown), and is
 // never sent to the customer.
 
+import { AiSparkles } from '@/components/ui/ai-sparkles';
 import { useCallback, useState, useSyncExternalStore } from "react";
-import { AlertTriangle, FileText, Loader2, StickyNote, X } from "lucide-react";
+import { AlertTriangle, Loader2, StickyNote, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { authFetch } from "@/lib/auth/client";
@@ -134,12 +135,13 @@ export function AiSummaryPanelView({ state, onRun, onClose, onAddNote, embedded 
             variant="ghost"
             size="sm"
             className={embedded
-              ? "h-8 w-full gap-1.5 rounded-lg bg-transparent text-[12px] font-medium text-orange-800 ring-1 ring-orange-200/80 hover:bg-orange-100 hover:text-orange-900 dark:bg-orange-500/10 dark:text-orange-200 dark:ring-orange-500/25 dark:hover:bg-orange-500/15"
+              ? "h-9 w-full gap-1.5 rounded-full text-[13px] font-medium"
               : "h-7 gap-1.5 px-2 text-xs"}
+            data-ai={state.kind === "loading" ? "busy" : ""}
             disabled={state.kind === "loading"}
             onClick={onRun}
           >
-            {state.kind === "loading" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileText className="h-3.5 w-3.5" />}
+            {state.kind === "loading" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <AiSparkles className="h-3.5 w-3.5" />}
             {state.kind === "loading" ? t("summarizing") : t("summarize")}
           </Button>
           {state.kind === "error" && <p role="status" className="text-muted-foreground min-w-0 text-xs break-words">{message(state.reason)}</p>}

@@ -112,10 +112,12 @@ export function FormBuilder({
   initialForm,
   canManage,
   encryptionConfigured,
+  initialTab = "build",
 }: {
   initialForm: WhatsAppForm;
   canManage: boolean;
   encryptionConfigured: boolean;
+  initialTab?: "build" | "responses";
 }) {
   const router = useRouter();
   const t = useTranslations("Forms.builder");
@@ -131,7 +133,7 @@ export function FormBuilder({
   const [screenIndex, setScreenIndex] = useState(0);
   const [errors, setErrors] = useState<FormApiError[]>([]);
   const [busy, setBusy] = useState<"save" | "publish" | "duplicate" | null>(null);
-  const [tab, setTab] = useState<"build" | "responses">("build");
+  const [tab, setTab] = useState<"build" | "responses">(initialTab);
 
   const locked = isLockedStatus(form.status);
   const readOnly = locked || !canManage;

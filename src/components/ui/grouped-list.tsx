@@ -45,6 +45,41 @@ export function GroupedList({ header, footer, children, className, inset = true 
   )
 }
 
+/** Strips a field of its own box, for a control that sits in a GroupedListField. */
+export const groupedControl = "border-transparent! bg-transparent! shadow-none!"
+
+/**
+ * A form row of a grouped list: the label (and a hint) at the start, its control at the end. `stacked`
+ * puts the control below at full width. Give `htmlFor` for a field, or `labelId` for a control that is
+ * labelled with aria-labelledby (a switch).
+ */
+export function GroupedListField({ label, hint, error, htmlFor, labelId, stacked = false, children }: {
+  label: React.ReactNode
+  hint?: React.ReactNode
+  error?: React.ReactNode
+  htmlFor?: string
+  labelId?: string
+  stacked?: boolean
+  children?: React.ReactNode
+}) {
+  const LabelTag = htmlFor ? "label" : "span"
+  return (
+    <div
+      data-slot="grouped-field"
+      className="relative px-4 py-2.5 not-first:before:absolute not-first:before:top-0 not-first:before:end-0 not-first:before:start-4 not-first:before:h-px not-first:before:bg-separator"
+    >
+      <div className={cn("flex min-h-8", stacked ? "flex-col gap-2" : "items-center justify-between gap-4")}>
+        <span className={cn("min-w-0", !stacked && "max-w-[70%] shrink-0")}>
+          <LabelTag htmlFor={htmlFor} id={labelId} className="block text-body">{label}</LabelTag>
+          {hint ? <span className="mt-0.5 block text-footnote text-muted-foreground">{hint}</span> : null}
+        </span>
+        {children}
+      </div>
+      {error ? <p role="alert" className="mt-1 text-footnote font-medium text-destructive">{error}</p> : null}
+    </div>
+  )
+}
+
 export type GroupedListRowProps = {
   title: React.ReactNode
   subtitle?: React.ReactNode

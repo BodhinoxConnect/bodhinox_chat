@@ -4056,6 +4056,8 @@
     "today": "今天",
     "clear": "清除",
     "previousMonth": "上个月",
-    "nextMonth": "下个月"
+    "nextMonth": "下个月",
+    "time": "时间",
+    "done": "完成"
   }
 }

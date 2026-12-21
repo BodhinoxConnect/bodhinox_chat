@@ -247,6 +247,7 @@
   .pill-tabs > [role="radiogroup"] > button { height: 38px; padding-inline: 14px; border-radius: 999px; background: var(--card); color: var(--foreground); font-size: 15px; box-shadow: none; transition: background-color 220ms, color 220ms, transform 260ms var(--spring); }
   .pill-tabs > [role="radiogroup"] > button:active { transform: scale(.94); }
   .pill-tabs > [role="radiogroup"] > button[aria-checked="true"], .pill-tabs > [role="radiogroup"] > button:not([role="radio"]).text-foreground { background: var(--foreground); color: var(--background); }
+  .pill-tabs > [role="radiogroup"] > [data-slot="segmented-pill"] { background: var(--foreground); box-shadow: none; }
   .pill-tabs > [role="radiogroup"] > button[aria-checked="true"] > span { color: inherit; opacity: .7; }
 
   .studio-main label.bg-muted:has(> input[type="search"]) { height: 44px; border-radius: 999px; padding-inline: 14px; }

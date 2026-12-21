@@ -8,6 +8,7 @@ const TONES = {
   green: 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400',
   pink: 'bg-pink-500/12 text-pink-600 dark:text-pink-400',
   orange: 'bg-orange-500/12 text-orange-600 dark:text-orange-400',
+  ai: 'bg-linear-to-br from-orange-500/14 via-pink-500/14 to-violet-500/18',
   slate: 'bg-muted text-muted-foreground',
 } as const;
 

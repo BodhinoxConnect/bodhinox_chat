@@ -61,7 +61,7 @@ export function AskBox({ onWriteAnswer, canWrite }: { onWriteAnswer: (question: 
           <input value={q} maxLength={200} onChange={(e) => setQ(e.target.value)} placeholder={t('askPlaceholder')} aria-label={t('askLabel')}
             className="h-9 w-full rounded-full border border-border bg-card pr-3 pl-9 text-sm outline-none transition-colors duration-150 placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30" />
         </label>
-        <Button type="submit" variant="outline" className="h-9 shrink-0 px-4" disabled={busy}>
+        <Button type="submit" variant="outline" data-ai={busy ? 'busy' : ''} className="h-9 shrink-0 px-4" disabled={busy}>
           {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}{t('ask')}
         </Button>
       </div>

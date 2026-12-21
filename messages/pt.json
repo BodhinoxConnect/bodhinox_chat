@@ -25811,7 +25811,14 @@
         "followupLabel": "Mensagem de acompanhamento",
         "followupHint": "Enviada uma vez se o cliente não pagou nem respondeu. O link de pagamento é adicionado abaixo. Deixe vazio para não enviar."
       },
-      "webchatToggle": "Responde no chat do site"
+      "webchatToggle": "Responde no chat do site",
+      "sections": {
+        "label": "Seções do agente",
+        "about": "Sobre",
+        "where": "Onde e quando",
+        "replies": "Respostas",
+        "handover": "Transferência"
+      }
     },
     "test": {
       "panelLabel": "Testar {name}",
@@ -30785,6 +30792,8 @@
     "today": "Hoje",
     "clear": "Limpar",
     "previousMonth": "Mês anterior",
-    "nextMonth": "Próximo mês"
+    "nextMonth": "Próximo mês",
+    "time": "Hora",
+    "done": "Concluir"
   }
 }

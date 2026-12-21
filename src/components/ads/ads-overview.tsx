@@ -4,6 +4,7 @@
 // daily trend (switchable metric), the split by platform and the top
 // campaigns. Reads GET /api/meta-ads/overview (stored rows only).
 
+import { SlidingPill } from '@/components/ui/sliding-pill';
 import { useCallback, useEffect, useState } from 'react';
 import { LoadingRows } from '@/components/ads/ads-ui';
 import { AdsBreakdowns } from '@/components/ads/ads-breakdowns';
@@ -133,7 +134,8 @@ export function AdsOverview({ range, adAccountId }: { range: AdsRange; adAccount
       <section aria-labelledby="ads-trend-title" className="rounded-group border border-separator bg-grouped-surface p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 id="ads-trend-title" className="text-[15px] font-semibold text-foreground">{t('trend')}</h2>
-          <div role="tablist" aria-label={t('metric')} className="flex flex-wrap gap-0.5 rounded-xl bg-muted p-[3px]">
+          <div role="tablist" aria-label={t('metric')} className="relative flex flex-wrap gap-0.5 rounded-xl bg-muted p-[3px]">
+            <SlidingPill />
             {TREND.map((m) => (
               <button key={m} type="button" role="tab" aria-selected={metric === m} onClick={() => setMetric(m)}
                 className={cn('h-7 rounded-[9px] px-2.5 text-xs font-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring',

@@ -11,6 +11,7 @@
  * Instagram when the server says so (AI_FLOW_GENERATOR_INSTAGRAM_ENABLED, GET /api/ai/generate-flow).
  */
 
+import { SlidingPill } from '@/components/ui/sliding-pill';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -79,7 +80,8 @@ function Segmented<T extends string>({ label, value, options, onChange, testId }
 }) {
   return (
     <div role="radiogroup" aria-label={label} data-testid={testId}
-      className="inline-flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-xl bg-muted p-[3px] [scrollbar-width:none]">
+      className="relative inline-flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-xl bg-muted p-[3px] [scrollbar-width:none]">
+      <SlidingPill />
       {options.map((option) => (
         <button key={option.value} type="button" role="radio" aria-checked={value === option.value} disabled={option.disabled}
           title={option.title} onClick={() => onChange(option.value)}

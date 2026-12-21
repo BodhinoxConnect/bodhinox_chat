@@ -3,6 +3,7 @@ import { authFetch } from "@/lib/auth/client";
 
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { AiSparkles } from '@/components/ui/ai-sparkles';
 import {
   Plus,
   Trash2,
@@ -14,7 +15,6 @@ import {
   Copy,
   History,
   BookOpen,
-  Sparkles,
   Clock,
   Send,
   BarChart3,
@@ -599,7 +599,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
           { label: t('fromLibrary'), icon: BookOpen, onSelect: () => setLibraryOpen(true) },
           {
             label: t('writeWithAi'),
-            icon: Sparkles,
+            icon: AiSparkles,
             onSelect: () => {
               setAiKey((k) => k + 1);
               setAiOpen(true);

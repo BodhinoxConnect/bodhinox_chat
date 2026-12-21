@@ -6,8 +6,9 @@
  * replaced when the staff member presses "Use this draft"; they still press Save on the product themselves. The request carries
  * no customer data, and it counts as one AI message against the plan.
  */
+import { AiSparkles } from '@/components/ui/ai-sparkles';
 import { useState } from "react";
-import { Loader2, Sparkles } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
@@ -46,13 +47,13 @@ export function ProductWriter({ name, onUse }: { name: string; onUse: (text: str
 
   if (!open) {
     return (
-      <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)} disabled={!name.trim()}>
-        <Sparkles className="size-4" />{t("open")}
+      <Button type="button" variant="outline" size="sm" data-ai="" onClick={() => setOpen(true)} disabled={!name.trim()}>
+        <AiSparkles className="size-4" />{t("open")}
       </Button>
     );
   }
   return (
-    <div className="space-y-2 rounded-lg border border-dashed border-border p-3">
+    <div data-ai={busy ? 'busy' : ''} className="space-y-2 rounded-2xl p-3">
       <div className="space-y-1">
         <Label htmlFor="pw-facts">{t("facts")}</Label>
         <Textarea id="pw-facts" rows={3} value={facts} onChange={(e) => setFacts(e.target.value)} placeholder={t("factsPlaceholder")} />
@@ -70,8 +71,8 @@ export function ProductWriter({ name, onUse }: { name: string; onUse: (text: str
             ]}
           />
         </div>
-        <Button type="button" size="sm" onClick={write} disabled={busy || !name.trim() || tooMany}>
-          {busy ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}{t("write")}
+        <Button type="button" size="sm" data-ai={busy ? 'busy' : ''} onClick={write} disabled={busy || !name.trim() || tooMany}>
+          {busy ? <Loader2 className="size-4 animate-spin" /> : <AiSparkles className="size-4" />}{t("write")}
         </Button>
         <Button type="button" size="sm" variant="ghost" onClick={() => { setOpen(false); setDraft(null); }}>{t("close")}</Button>
       </div>

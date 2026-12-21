@@ -4056,6 +4056,8 @@
     "today": "Heute",
     "clear": "Löschen",
     "previousMonth": "Vorheriger Monat",
-    "nextMonth": "Nächster Monat"
+    "nextMonth": "Nächster Monat",
+    "time": "Uhrzeit",
+    "done": "Fertig"
   }
 }

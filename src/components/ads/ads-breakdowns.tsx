@@ -6,6 +6,7 @@
 // when the section is opened or the split is changed. Used on the Overview
 // (the ad account) and in an ad's detail drawer (objectId).
 
+import { SlidingPill } from '@/components/ui/sliding-pill';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
@@ -61,7 +62,8 @@ export function AdsBreakdowns({ range, adAccountId, objectId = null, compact = f
 
   const body = (
     <div className="space-y-3">
-      <div role="radiogroup" aria-label={t('split')} className="inline-flex flex-wrap gap-0.5 rounded-xl bg-muted p-[3px]">
+      <div role="radiogroup" aria-label={t('split')} className="relative inline-flex flex-wrap gap-0.5 rounded-xl bg-muted p-[3px]">
+        <SlidingPill />
         {SPLITS.map((s) => (
           <button key={s} type="button" role="radio" aria-checked={split === s} onClick={() => setSplit(s)}
             className={cn('h-7 rounded-[9px] px-2.5 text-xs font-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring',

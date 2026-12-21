@@ -1,5 +1,6 @@
 "use client";
 
+import { AiSparkles } from '@/components/ui/ai-sparkles';
 import { useId, useMemo, useState, type ComponentType, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import {
@@ -243,7 +244,7 @@ function UsesAiBadge() {
   const t = useTranslations("StarterFlows.instagram5");
   return (
     <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
-      <Sparkles className="h-3 w-3" aria-hidden />
+      <AiSparkles className="h-3 w-3" aria-hidden />
       {t("usesAi")}
     </span>
   );
@@ -306,7 +307,7 @@ function TemplateDetail({ template, creating, onBack, onUse }: {
               <li className="rounded-full bg-muted px-2 py-0.5"><KindLabel template={template} /> · {t(`levels.${meta.level}`)}</li>
               <li className="rounded-full bg-muted px-2 py-0.5">{meta.trigger ? t(`triggers.${meta.trigger}`) : t("noTrigger")}</li>
               {meta.goals.map((goal) => <li key={goal} className="rounded-full border border-border px-2 py-0.5">{t(`goals.${goal}`)}</li>)}
-              {meta.uses_ai && <li className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-primary"><Sparkles className="h-3 w-3" aria-hidden />{t("usesAi")}</li>}
+              {meta.uses_ai && <li className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-primary"><AiSparkles className="h-3 w-3" aria-hidden />{t("usesAi")}</li>}
               {meta.needs_payments && <li className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5"><CreditCard className="h-3 w-3" aria-hidden />{t("needsPayments")}</li>}
             </ul>
           )}
@@ -721,7 +722,7 @@ export function GalleryCard({ entry, creating, onUse, onDetails, guided = false,
   const label = (
     <>
       {entry.name}
-      {template?.meta?.uses_ai && <Sparkles className="ml-1 inline h-3.5 w-3.5 align-[-2px] text-primary" role="img" aria-label={tStarter("usesAi")} />}
+      {template?.meta?.uses_ai && <AiSparkles className="ml-1 inline h-3.5 w-3.5 align-[-2px] text-primary" role="img" aria-label={tStarter("usesAi")} />}
     </>
   );
   const name = (

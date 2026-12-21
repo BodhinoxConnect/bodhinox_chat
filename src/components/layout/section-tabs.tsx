@@ -7,6 +7,7 @@
  * fewer than two tabs or for a page outside every section. Links, not buttons: every tab is its own URL.
  */
 
+import { SlidingPill } from '@/components/ui/sliding-pill';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -48,7 +49,8 @@ export function SectionTabs({ placement }: { placement: 'toolbar' | 'page' }) {
   );
   return (
     <nav ref={fadeRef} aria-label={t(section.labelKey)} data-testid="section-tabs" className={cn('studio-section-tabs edge-fade-x overflow-x-auto [scrollbar-width:none]', placement === 'toolbar' ? 'hidden min-w-0 lg:block' : section.framed ? 'mb-0 px-3 pt-3 lg:hidden' : '-mx-1 mb-5 px-1 lg:hidden')}>
-      <ul className="bg-muted inline-flex min-w-max gap-0.5 rounded-xl p-[3px]">
+      <ul className="bg-muted relative inline-flex min-w-max gap-0.5 rounded-xl p-[3px]">
+        <SlidingPill as="li" />
         {row.map((tab) => {
           const active = current?.href === tab.href;
           const feature = featureForPath(tab.href);
@@ -69,7 +71,7 @@ export function SectionTabs({ placement }: { placement: 'toolbar' | 'page' }) {
         {overflow.length > 0 && (
           <li>
             <DropdownMenu>
-              <DropdownMenuTrigger render={<button type="button" className={cn(pill(moreActive), 'gap-1')} />}>
+              <DropdownMenuTrigger render={<button type="button" data-pill-on={moreActive} className={cn(pill(moreActive), 'gap-1')} />}>
                 {t('more')}
                 <ChevronDown className="size-3.5" aria-hidden />
               </DropdownMenuTrigger>

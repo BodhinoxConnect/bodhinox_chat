@@ -5,6 +5,7 @@
 // credits as the AI replies) that drafts pairs from the account's bio, recent captions and common comment
 // questions, and saves the approved pairs as the knowledge the AI replies answer from.
 
+import { AiSparkles } from '@/components/ui/ai-sparkles';
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Check, Loader2, Sparkles, Trash2 } from 'lucide-react';
@@ -43,8 +44,8 @@ export function FaqWriterPreview() {
     <PreviewCard icon={Sparkles} title={t('faq.title')} hint={t('faq.hint')}>
       <div className="flex flex-wrap items-center gap-3">
         {pairs.length === 0 && <p className="min-w-[9rem] flex-1 text-xs text-muted-foreground">{t('faq.empty')}</p>}
-        <Button className="rounded-full" onClick={write} disabled={writing}>
-          {writing ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Sparkles className="size-4" aria-hidden />}
+        <Button className="rounded-full" data-ai={writing ? 'busy' : ''} onClick={write} disabled={writing}>
+          {writing ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <AiSparkles className="size-4" aria-hidden />}
           {pairs.length ? t('faq.rewrite') : t('faq.write')}
         </Button>
       </div>

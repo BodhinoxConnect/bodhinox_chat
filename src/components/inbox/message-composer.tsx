@@ -2,6 +2,7 @@
 import { authFetch } from "@/lib/auth/client";
 import { useAuth } from "@/hooks/use-auth";
 
+import { AiSparkles } from '@/components/ui/ai-sparkles';
 import {
   useState,
   useRef,
@@ -21,7 +22,6 @@ import {
   Square,
   X,
   Loader2,
-  Sparkles,
   Plus,
   MessageSquareDashed,
   Zap,
@@ -1282,7 +1282,7 @@ export function MessageComposer({
                   disabled={drafting || windowClosed}
                   onClick={() => void (assistSuggest ? handleSuggest() : handleDraft())}
                 >
-                  {drafting ? <span className="flex size-6 items-center justify-center"><Loader2 className="size-3.5 animate-spin" /></span> : <PanelIcon icon={Sparkles} tone="violet" className="size-6 rounded-md" />}
+                  {drafting ? <span className="flex size-6 items-center justify-center"><Loader2 className="size-3.5 animate-spin" /></span> : <PanelIcon icon={AiSparkles} tone="ai" className="size-6 rounded-md" />}
                   {assistSuggest ? tAssist("suggestReplies") : t("draftWithAI")}
                 </DropdownMenuItem>
               )}

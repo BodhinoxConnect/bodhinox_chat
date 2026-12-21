@@ -6,9 +6,10 @@
 // suggested audience as a segment through the normal segments API so the
 // audience step can select it; nothing is created or sent otherwise.
 
+import { AiSparkles } from '@/components/ui/ai-sparkles';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { ChevronDown, ChevronUp, Loader2, Sparkles } from 'lucide-react';
+import { ChevronDown, ChevronUp, Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
@@ -171,7 +172,7 @@ export function AiCampaignAssistant({ onApply }: AiCampaignAssistantProps) {
 
   const d = suggestion?.draft;
   return (
-    <div data-support-area="campaigns.new-broadcast.ai-assistant" className="mb-4 rounded-lg border border-border bg-card p-4">
+    <div data-support-area="campaigns.new-broadcast.ai-assistant" data-ai={busy ? 'busy' : ''} className="mb-4 rounded-2xl p-4">
       <button
         type="button"
         className="flex w-full items-center justify-between gap-2 text-left text-sm font-medium text-foreground"
@@ -179,7 +180,7 @@ export function AiCampaignAssistant({ onApply }: AiCampaignAssistantProps) {
         aria-expanded={open}
       >
         <span className="flex items-center gap-2">
-          <Sparkles className="size-4 text-primary" />
+          <AiSparkles className="size-4 text-primary" />
           {t('title')}
         </span>
         {open ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
@@ -198,8 +199,8 @@ export function AiCampaignAssistant({ onApply }: AiCampaignAssistantProps) {
             <Textarea id="ai-campaign-audience" rows={2} maxLength={AUDIENCE_MAX} value={audienceText} disabled={busy}
               placeholder={t('audiencePlaceholder')} onChange={(e) => setAudienceText(e.target.value)} className="bg-muted" />
           </div>
-          <Button type="button" onClick={suggest} disabled={busy || !goal.trim()}>
-            {busy ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
+          <Button type="button" data-ai={busy ? 'busy' : ''} onClick={suggest} disabled={busy || !goal.trim()}>
+            {busy ? <Loader2 className="size-4 animate-spin" /> : <AiSparkles className="size-4" />}
             {busy ? t('suggesting') : t('suggest')}
           </Button>
 

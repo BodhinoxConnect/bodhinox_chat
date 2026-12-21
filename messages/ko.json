@@ -25811,7 +25811,14 @@
         "followupLabel": "후속 메시지",
         "followupHint": "고객이 결제하거나 답하지 않으면 한 번 보냅니다. 결제 링크는 아래에 붙습니다. 비워 두면 보내지 않습니다."
       },
-      "webchatToggle": "웹사이트 채팅에서 답변"
+      "webchatToggle": "웹사이트 채팅에서 답변",
+      "sections": {
+        "label": "에이전트 섹션",
+        "about": "정보",
+        "where": "위치와 시간",
+        "replies": "답변",
+        "handover": "담당자 연결"
+      }
     },
     "test": {
       "panelLabel": "{name} 테스트",
@@ -30785,6 +30792,8 @@
     "today": "오늘",
     "clear": "지우기",
     "previousMonth": "이전 달",
-    "nextMonth": "다음 달"
+    "nextMonth": "다음 달",
+    "time": "시간",
+    "done": "완료"
   }
 }

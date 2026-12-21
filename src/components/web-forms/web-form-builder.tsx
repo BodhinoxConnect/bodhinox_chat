@@ -77,7 +77,7 @@ export const fieldsOfType = (definition: FormDefinition, type: "email" | "opt_in
 const keepField = (definition: FormDefinition, id: string | null | undefined, type: "email" | "opt_in") =>
   id && fieldsOfType(definition, type).some((f) => f.id === id) ? id : null;
 
-export function WebFormBuilder({ initialForm, url, canManage }: { initialForm: WebForm; url: string; canManage: boolean }) {
+export function WebFormBuilder({ initialForm, url, canManage, initialTab = "build" }: { initialForm: WebForm; url: string; canManage: boolean; initialTab?: "build" | "responses" }) {
   const t = useTranslations("WebForms.builder");
   const ts = useTranslations("WebForms.settings");
   const tst = useTranslations("WebForms.status");
@@ -90,7 +90,7 @@ export function WebFormBuilder({ initialForm, url, canManage }: { initialForm: W
   const [screenIndex, setScreenIndex] = useState(0);
   const [errors, setErrors] = useState<ApiError[]>([]);
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState<"build" | "settings" | "responses">("build");
+  const [tab, setTab] = useState<"build" | "settings" | "responses">(initialTab);
 
   const readOnly = !canManage;
   const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(draftOf(form)), [draft, form]);

@@ -3,9 +3,10 @@
 // "Generate with AI": describe a goal, get a new DRAFT flow (never active).
 // The server builds, validates and saves it; we just open it in the builder.
 
+import { AiSparkles } from '@/components/ui/ai-sparkles';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Loader2, Sparkles } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
@@ -115,8 +116,8 @@ export function AiGoalField({ goal, setGoal, busy, autoFocus }: { goal: string; 
 export function AiGenerateButton({ busy, disabled, onClick, className }: { busy: boolean; disabled?: boolean; onClick: () => void; className?: string }) {
   const t = useTranslations('AiFlowGenerator');
   return (
-    <Button onClick={onClick} disabled={busy || disabled} className={className}>
-      {busy ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
+    <Button data-ai={busy ? 'busy' : ''} onClick={onClick} disabled={busy || disabled} className={className}>
+      {busy ? <Loader2 className="size-4 animate-spin" /> : <AiSparkles className="size-4" />}
       {busy ? t('generating') : t('generate')}
     </Button>
   );
@@ -149,8 +150,8 @@ export function AiGenerateFlowButton({ onCreated, disabled }: { onCreated: (flow
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button type="button" variant="outline" onClick={() => setOpen(true)} disabled={disabled}>
-        <Sparkles className="size-4" />
+      <Button type="button" variant="outline" data-ai="" onClick={() => setOpen(true)} disabled={disabled}>
+        <AiSparkles className="size-4" />
         {t('button')}
       </Button>
       <AiGenerateDialog open={open} onOpenChange={setOpen} onCreated={onCreated} />

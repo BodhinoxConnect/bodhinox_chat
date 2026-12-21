@@ -7,6 +7,7 @@
 // insights; pausing, budgets and edits stay in the Campaigns tab (behind its
 // confirmation) and in Meta Ads Manager.
 
+import { SlidingPill } from '@/components/ui/sliding-pill';
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { ExternalLink, Loader2 } from 'lucide-react';
@@ -141,7 +142,8 @@ export function AdDetailDrawer({ row, level, adAccountId, range, onClose }: {
               <section aria-labelledby="ad-chart-title" className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 id="ad-chart-title" className="text-sm font-semibold text-foreground">{t('last14')}</h3>
-                  <div role="tablist" aria-label={t('metric')} className="flex gap-0.5 rounded-xl bg-muted p-[3px]">
+                  <div role="tablist" aria-label={t('metric')} className="relative flex gap-0.5 rounded-xl bg-muted p-[3px]">
+                    <SlidingPill />
                     {METRICS.map((m) => (
                       <button
                         key={m}

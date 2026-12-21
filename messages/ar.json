@@ -4051,6 +4051,8 @@
     "today": "اليوم",
     "clear": "مسح",
     "previousMonth": "الشهر السابق",
-    "nextMonth": "الشهر التالي"
+    "nextMonth": "الشهر التالي",
+    "time": "الوقت",
+    "done": "تم"
   }
 }

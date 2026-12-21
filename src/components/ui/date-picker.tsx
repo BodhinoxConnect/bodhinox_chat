@@ -3,10 +3,12 @@
 /**
  * A date field in Apple's style: a soft grey pill that shows the date in words ("20 Dec 2026") and opens a small
  * month calendar, like the compact date picker in macOS and iOS. The value is a plain "YYYY-MM-DD" string, the same
- * as <input type="date">, so it can replace one without changing what a page stores or sends.
+ * as <input type="date">, so it can replace one without changing what a page stores or sends. With `time` the value is
+ * "YYYY-MM-DDTHH:mm", as <input type="datetime-local">: a time under the calendar opens the wheel, like iOS.
  */
 import { useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { useLocale, useTranslations } from "next-intl"
+import { TimeWheel } from "@/components/ui/time-wheel"
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react"
 
 import { cn } from "@/lib/utils"
@@ -21,6 +23,11 @@ type Props = {
   placeholder?: string
   invalid?: boolean
   className?: string
+  id?: string
+  /** Pick a time too. */
+  time?: boolean
+  /** The first day that can be picked (a date, or a date and time). */
+  min?: string
 }
 
 const pad = (n: number) => String(n).padStart(2, "0")
@@ -41,10 +48,13 @@ function monthGrid(year: number, month: number): Date[] {
   return Array.from({ length: 42 }, (_, i) => new Date(year, month, 1 - lead + i))
 }
 
-export function DatePicker({ value, onChange, label, placeholder, invalid, className }: Props) {
+export function DatePicker({ value, onChange, label, placeholder, invalid, className, id, time = false, min }: Props) {
   const t = useTranslations("DatePicker")
   const locale = useLocale()
-  const selected = fromIso(value)
+  const selected = fromIso(value.slice(0, 10))
+  const clock = /T(\d{2}:\d{2})/.exec(value)?.[1] ?? /T(\d{2}:\d{2})/.exec(min ?? "")?.[1] ?? "09:00"
+  const minDay = min?.slice(0, 10) ?? ""
+  const [wheel, setWheel] = useState(false)
   const today = new Date()
   const [open, setOpen] = useState(false)
   const [view, setView] = useState(() => {
@@ -59,8 +69,10 @@ export function DatePicker({ value, onChange, label, placeholder, invalid, class
     month: new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }),
     weekday: new Intl.DateTimeFormat(locale, { weekday: "narrow" }),
     full: new Intl.DateTimeFormat(locale, { dateStyle: "full" }),
+    clock: new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }),
   }), [locale])
   const days = monthGrid(view.year, view.month)
+  const clockText = fmt.clock.format(new Date(2026, 0, 1, Number(clock.slice(0, 2)), Number(clock.slice(3))))
   const weekdays = days.slice(0, 7).map((d) => fmt.weekday.format(d))
 
   const openAt = (next: boolean) => {
@@ -68,6 +80,7 @@ export function DatePicker({ value, onChange, label, placeholder, invalid, class
       const base = selected ?? today
       setView({ year: base.getFullYear(), month: base.getMonth() })
       setFocusDay(base)
+      setWheel(false)
     }
     setOpen(next)
   }
@@ -75,7 +88,11 @@ export function DatePicker({ value, onChange, label, placeholder, invalid, class
     const d = new Date(v.year, v.month + by, 1)
     return { year: d.getFullYear(), month: d.getMonth() }
   })
-  const pick = (d: Date) => { onChange(toIso(d)); setOpen(false) }
+  const pick = (d: Date) => {
+    if (minDay && toIso(d) < minDay) return
+    if (time) { onChange(`${toIso(d)}T${clock}`); setFocusDay(d); setView({ year: d.getFullYear(), month: d.getMonth() }) }
+    else { onChange(toIso(d)); setOpen(false) }
+  }
 
   // Arrow keys move a day or a week, Page Up/Down a month, Home/End to the week's ends (the grid pattern).
   const onGridKey = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -95,7 +112,8 @@ export function DatePicker({ value, onChange, label, placeholder, invalid, class
   return (
     <Popover open={open} onOpenChange={openAt}>
       <PopoverTrigger
-        aria-label={selected ? `${label}: ${fmt.full.format(selected)}` : `${label}: ${placeholder ?? t("choose")}`}
+        id={id}
+        aria-label={selected ? `${label}: ${fmt.full.format(selected)}${time ? `, ${clockText}` : ""}` : `${label}: ${placeholder ?? t("choose")}`}
         aria-invalid={invalid || undefined}
         className={cn(
           "inline-flex h-9 min-w-36 items-center gap-2 rounded-[10px] bg-foreground/[0.07] px-3 text-sm whitespace-nowrap transition-colors outline-none hover:bg-foreground/[0.1] focus-visible:ring-3 focus-visible:ring-ring/50 data-[popup-open]:bg-foreground/[0.1] pointer-coarse:h-11 aria-invalid:ring-2 aria-invalid:ring-destructive/40",
@@ -104,7 +122,7 @@ export function DatePicker({ value, onChange, label, placeholder, invalid, class
         )}
       >
         <CalendarDays aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-        <span className="truncate">{selected ? fmt.field.format(selected) : placeholder ?? t("choose")}</span>
+        <span className="truncate">{selected ? `${fmt.field.format(selected)}${time ? `, ${clockText}` : ""}` : placeholder ?? t("choose")}</span>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-[17.5rem] gap-1 rounded-[14px] p-3"
         // Focus starts on the picked day (or today), so the arrow keys work at once.
@@ -113,7 +131,7 @@ export function DatePicker({ value, onChange, label, placeholder, invalid, class
           <p className="text-sm font-semibold text-foreground" aria-live="polite">
             {fmt.month.format(new Date(view.year, view.month, 1))}
           </p>
-          <div className="flex items-center">
+          <div className={cn("flex items-center", wheel && "invisible")}>
             <button type="button" onClick={() => shiftMonth(-1)} aria-label={t("previousMonth")}
               className="inline-flex size-8 items-center justify-center rounded-full text-primary transition-colors hover:bg-foreground/[0.06] focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:size-11">
               <ChevronLeft aria-hidden className="size-4 rtl:rotate-180" />
@@ -124,7 +142,7 @@ export function DatePicker({ value, onChange, label, placeholder, invalid, class
             </button>
           </div>
         </div>
-        <div role="grid" aria-label={fmt.month.format(new Date(view.year, view.month, 1))} ref={gridRef} onKeyDown={onGridKey}>
+        <div role="grid" hidden={wheel} aria-label={fmt.month.format(new Date(view.year, view.month, 1))} ref={gridRef} onKeyDown={onGridKey}>
           <div role="row" className="grid grid-cols-7">
             {weekdays.map((w, i) => (
               <span key={i} role="columnheader" className="py-1 text-center text-xs font-semibold text-muted-foreground">{w}</span>
@@ -145,9 +163,10 @@ export function DatePicker({ value, onChange, label, placeholder, invalid, class
                       tabIndex={isFocus ? 0 : -1}
                       aria-label={fmt.full.format(d)}
                       aria-current={isToday ? "date" : undefined}
+                      disabled={!!minDay && toIso(d) < minDay}
                       onClick={() => pick(d)}
                       className={cn(
-                        "inline-flex size-9 items-center justify-center rounded-full text-sm tabular-nums transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary/60",
+                        "inline-flex size-9 items-center justify-center rounded-full text-sm tabular-nums transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-35",
                         isSelected
                           ? "bg-primary font-semibold text-primary-foreground"
                           : isToday
@@ -165,6 +184,22 @@ export function DatePicker({ value, onChange, label, placeholder, invalid, class
             </div>
           ))}
         </div>
+        {time && (
+          <div className="mt-1 border-t border-separator pt-2">
+            <div className="flex items-center justify-between ps-1.5">
+              <span className="text-sm font-medium">{t("time")}</span>
+              <button type="button" aria-expanded={wheel} aria-label={`${t("time")}: ${clockText}`} onClick={() => setWheel((on) => !on)}
+                className={cn("h-8 rounded-full bg-foreground/[0.07] px-3 text-sm font-medium tabular-nums transition-colors outline-none hover:bg-foreground/[0.1] focus-visible:ring-2 focus-visible:ring-primary/60 pointer-coarse:h-11", wheel && "text-primary")}>
+                {clockText}
+              </button>
+            </div>
+            {wheel && (
+              <div className="pt-1 motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-95">
+                <TimeWheel value={clock} onChange={(next) => onChange(`${toIso(selected ?? (minDay ? fromIso(minDay) : null) ?? today)}T${next}`)} />
+              </div>
+            )}
+          </div>
+        )}
         <div className="mt-1 flex items-center justify-between border-t border-separator pt-2">
           <button type="button" onClick={() => pick(new Date())}
             className="rounded-md px-1.5 py-1 text-sm font-medium text-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-primary">
@@ -174,6 +209,12 @@ export function DatePicker({ value, onChange, label, placeholder, invalid, class
             <button type="button" onClick={() => { onChange(""); setOpen(false) }}
               className="rounded-md px-1.5 py-1 text-sm text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary">
               {t("clear")}
+            </button>
+          )}
+          {time && (
+            <button type="button" onClick={() => setOpen(false)}
+              className="rounded-md px-1.5 py-1 text-sm font-semibold text-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-primary">
+              {t("done")}
             </button>
           )}
         </div>

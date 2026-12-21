@@ -9,7 +9,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { ArrowLeft, Copy, Globe, Loader2, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Copy, Globe, Inbox, Loader2, Plus, Trash2 } from "lucide-react";
 
 import { useCan } from "@/hooks/use-can";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -30,6 +30,7 @@ import { createWebForm, deleteWebForm, listWebForms, type WebFormSummary } from 
 export default function WebFormsPage() {
   const router = useRouter();
   const t = useTranslations("WebForms.list");
+  const tb = useTranslations("WebForms.builder");
   const tGate = useTranslations("GatedButton");
   const format = useFormatter();
   const canManage = useCan("edit-settings");
@@ -148,6 +149,10 @@ export default function WebFormsPage() {
                   </TableCell>
                   <TableCell className="px-3 pr-4 text-right">
                     <div className="flex justify-end gap-1">
+                      <Link href={`/forms/web/${form.id}?tab=responses`} aria-label={tb("tabResponses")} title={tb("tabResponses")}
+                        className={buttonVariants({ variant: "ghost", size: "icon-sm" })}>
+                        <Inbox />
+                      </Link>
                       <Button variant="ghost" size="icon-sm" aria-label={t("copyLink")} onClick={() => void copyLink(form)}>
                         <Copy />
                       </Button>

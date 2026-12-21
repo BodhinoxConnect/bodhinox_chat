@@ -14,6 +14,7 @@
  * rows go Live, Hidden, archived or into a category with one server call.
  */
 
+import { SlidingPill } from '@/components/ui/sliding-pill';
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
@@ -96,7 +97,8 @@ export function VisibilityControl({ status, disabled, onChange }: {
   const t = useTranslations("Commerce.catalogue.statuses");
   if (status === "archived") return <StatusBadge status={status} />;
   return (
-    <div className="inline-flex rounded-xl bg-muted p-[3px]" role="radiogroup" aria-label={t("visibility")}>
+    <div className="relative inline-flex rounded-xl bg-muted p-[3px]" role="radiogroup" aria-label={t("visibility")}>
+      <SlidingPill />
       {(["published", "draft"] as const).map((v) => (
         <button key={v} type="button" role="radio" aria-checked={status === v} disabled={disabled}
           onClick={() => { if (status !== v) onChange(v); }}

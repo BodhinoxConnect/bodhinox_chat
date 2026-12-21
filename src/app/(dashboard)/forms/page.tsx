@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import Link from "next/link";
-import { Check, ChevronRight, ClipboardList, Copy, Loader2, MoreHorizontal, Pencil, PencilLine, Plus, Search, Trash2, TriangleAlert, X, type LucideIcon } from "lucide-react";
+import { Check, ChevronRight, ClipboardList, Copy, Inbox, Loader2, MoreHorizontal, Pencil, PencilLine, Plus, Search, Trash2, TriangleAlert, X, type LucideIcon } from "lucide-react";
 
 import { useCan } from "@/hooks/use-can";
 import { Button } from "@/components/ui/button";
@@ -264,9 +264,12 @@ export default function FormsPage() {
                       {[tStatus(form.status), tCat(form.category), format.dateTime(new Date(form.updated_at), { dateStyle: "medium" })].join(" · ")}
                     </span>
                   </div>
-                  <span className="hidden w-24 shrink-0 text-end text-[15px] tabular-nums text-foreground sm:block">
-                    <span className="sr-only">{t("colResponses")} </span>
-                    {form.response_count ?? 0}
+                  <span className="hidden w-24 shrink-0 text-end sm:block">
+                    <Link href={`/forms/${form.id}?tab=responses`} title={t("colResponses")}
+                      className={cn("inline-flex h-8 min-w-8 items-center justify-center rounded-full px-2.5 text-[15px] tabular-nums outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring", form.response_count ? "bg-primary/10 font-medium text-primary hover:bg-primary/20" : "text-muted-foreground hover:bg-foreground/[0.06]")}>
+                      <span className="sr-only">{t("colResponses")} </span>
+                      {form.response_count ?? 0}
+                    </Link>
                   </span>
                   <DropdownMenu>
                     <DropdownMenuTrigger
@@ -285,6 +288,11 @@ export default function FormsPage() {
                       <DropdownMenuItem onClick={() => router.push(`/forms/${form.id}`)}>
                         <Pencil />
                         {t("open")}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => router.push(`/forms/${form.id}?tab=responses`)}>
+                        <Inbox />
+                        {t("colResponses")}
+                        <span className="ms-auto text-xs tabular-nums text-muted-foreground">{form.response_count ?? 0}</span>
                       </DropdownMenuItem>
                       <DropdownMenuItem
                         disabled={!canManage}

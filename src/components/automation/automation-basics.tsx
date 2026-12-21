@@ -22,6 +22,7 @@
  * (the APIs enforce role, CSRF and tenancy). `?channel=` opens that channel first.
  */
 
+import { SlidingPill } from '@/components/ui/sliding-pill';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -125,7 +126,8 @@ export function AutomationBasics() {
         <div className="flex min-w-0 flex-1 flex-col">
           <div data-tuck="" className="border-border bg-card flex min-h-12 shrink-0 items-center gap-3 border-b px-4 py-2">
             {enabled.length > 1 && (
-              <div role="radiogroup" aria-label={t('title')} className="inline-flex shrink-0 gap-0.5 rounded-xl bg-muted p-[3px] xl:hidden">
+              <div role="radiogroup" aria-label={t('title')} className="relative inline-flex shrink-0 gap-0.5 rounded-xl bg-muted p-[3px] xl:hidden">
+                <SlidingPill />
                 {enabled.map((c) => (
                   <button key={c} type="button" role="radio" aria-checked={c === channel} onClick={() => setPicked(c)}
                     className={cn('inline-flex h-[30px] items-center gap-2 rounded-[9px] px-3 text-[13px] font-medium transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-primary',

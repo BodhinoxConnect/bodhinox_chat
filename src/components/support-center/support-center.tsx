@@ -8,6 +8,7 @@
 // returned (at most 50); nothing typed here leaves the browser. The selected conversation is the only
 // thing in the URL (?c=<uuid>).
 
+import { SlidingPill } from '@/components/ui/sliding-pill';
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -164,7 +165,8 @@ function SupportCenterOn() {
             <Input type="search" value={filter.query} maxLength={200} onChange={(e) => setFilter({ ...filter, query: e.target.value })}
               placeholder={t("page.search")} aria-label={t("page.search")} data-testid="support-search" className="min-h-11 sm:min-h-9" />
             <div role="tablist" aria-label={t("page.statusLabel")} data-testid="support-status"
-              className="bg-muted flex max-w-full gap-0.5 overflow-x-auto rounded-xl p-[3px] [scrollbar-width:none]">
+              className="bg-muted relative flex max-w-full gap-0.5 overflow-x-auto rounded-xl p-[3px] [scrollbar-width:none]">
+              <SlidingPill />
               {(["all", ...BUCKETS] as const).map((s) => {
                 const on = filter.status === s;
                 const count = s === "all" ? others.length : counts[s].length;
@@ -187,7 +189,8 @@ function SupportCenterOn() {
                 {SUPPORT_TOPICS.map((topic) => <option key={topic} value={topic}>{t(`topic.${topic}`)}</option>)}
               </select>
               {teammates && (
-                <div role="radiogroup" aria-label={t("page.scopeLabel")} data-testid="support-scope" className="bg-muted flex shrink-0 gap-0.5 rounded-lg p-[3px]">
+                <div role="radiogroup" aria-label={t("page.scopeLabel")} data-testid="support-scope" className="bg-muted relative flex shrink-0 gap-0.5 rounded-lg p-[3px]">
+                  <SlidingPill />
                   {(["mine", "everyone"] as const).map((s) => (
                     <button key={s} type="button" role="radio" aria-checked={filter.scope === s} onClick={() => setFilter({ ...filter, scope: s })}
                       className={cn("min-h-11 rounded-md px-2.5 text-[12px] font-medium sm:min-h-7", FOCUS,

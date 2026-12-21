@@ -1,4 +1,5 @@
 "use client";
+import { SlidingPill } from '@/components/ui/sliding-pill';
 import { authFetch } from "@/lib/auth/client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -975,7 +976,8 @@ export function FlowList({ channel, kind, aside }: {
         )}
         </div>
         {!empty && (
-          <div role="radiogroup" aria-label={tList("viewLabel")} className="hidden shrink-0 gap-0.5 rounded-lg bg-muted p-[3px] sm:inline-flex" data-testid="view-toggle">
+          <div role="radiogroup" aria-label={tList("viewLabel")} className="relative hidden shrink-0 gap-0.5 rounded-lg bg-muted p-[3px] sm:inline-flex" data-testid="view-toggle">
+            <SlidingPill />
             {([["list", ListIcon, tList("listView")], ["grid", LayoutGrid, tList("gridView")]] as const).map(([value, Icon, label]) => (
               <button key={value} type="button" role="radio" aria-checked={view === value} aria-label={label} title={label}
                 onClick={() => pickView(value)}

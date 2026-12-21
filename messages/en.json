@@ -25811,7 +25811,14 @@
         "followupLabel": "Follow-up message",
         "followupHint": "Sent once if the customer has not paid or replied. The payment link is added below it. Leave empty for no follow-up."
       },
-      "webchatToggle": "Answers in website chat"
+      "webchatToggle": "Answers in website chat",
+      "sections": {
+        "label": "Agent sections",
+        "about": "About",
+        "where": "Where and when",
+        "replies": "Replies",
+        "handover": "Hand over"
+      }
     },
     "test": {
       "panelLabel": "Test {name}",
@@ -30785,6 +30792,8 @@
     "today": "Today",
     "clear": "Clear",
     "previousMonth": "Previous month",
-    "nextMonth": "Next month"
+    "nextMonth": "Next month",
+    "time": "Time",
+    "done": "Done"
   }
 }

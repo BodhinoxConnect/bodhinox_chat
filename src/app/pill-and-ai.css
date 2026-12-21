@@ -1,0 +1,37 @@
+/* ---- The sliding pill of segmented rows (src/components/ui/sliding-pill.tsx) ---- */
+[data-slot="segmented-pill"] {
+  position: absolute; z-index: 0; border-radius: 999px; pointer-events: none; opacity: 0;
+  background: var(--card); box-shadow: 0 0 0 .5px rgb(0 0 0 / .04), 0 1px 3px rgb(0 0 0 / .14);
+}
+html[data-mode="dark"] [data-slot="segmented-pill"] { background: color-mix(in srgb, var(--foreground) 24%, var(--card)); }
+[data-slid] > [data-slot="segmented-pill"] {
+  opacity: 1;
+  transition: left 420ms var(--pill-start, ease), right 420ms var(--pill-end, ease), top 300ms ease, height 300ms ease, scale 260ms cubic-bezier(.3, 1.4, .55, 1);
+}
+/* The edge in front leaves first, the one behind catches up with a small spring: the pill stretches as it goes. */
+[data-slot="segmented-pill"][data-to="right"] { --pill-end: cubic-bezier(.2, .95, .25, 1); --pill-start: cubic-bezier(.55, .02, .3, 1.12); }
+[data-slot="segmented-pill"][data-to="left"] { --pill-start: cubic-bezier(.2, .95, .25, 1); --pill-end: cubic-bezier(.55, .02, .3, 1.12); }
+[data-slid]:active > [data-slot="segmented-pill"] { scale: .96; }
+[data-slid] > :not([data-slot="segmented-pill"]) { position: relative; z-index: 1; }
+[data-slid][data-slid] :is([aria-current="page"], [aria-checked="true"], [aria-selected="true"], [data-pill-on="true"]) { background-color: transparent !important; border-color: transparent !important; box-shadow: none; }
+
+/* ---- AI actions: one look wherever Khaga does the work (data-ai; "busy" while it works) ---- */
+@property --ai-turn { syntax: '<angle>'; inherits: false; initial-value: 40deg; }
+@keyframes ai-turn { to { --ai-turn: 400deg; } }
+[data-ai][data-ai] {
+  border: 1.5px solid transparent; color: var(--foreground);
+  background:
+    linear-gradient(100deg, color-mix(in srgb, #f28a24 9%, var(--card)), color-mix(in srgb, #ec4a78 6%, var(--card)) 50%, color-mix(in srgb, #7a5cff 10%, var(--card))) padding-box,
+    conic-gradient(from var(--ai-turn), #ff8a1f, #ffc45c, #ff5f8f, #9a5cff, #4b8dff, #ff5f8f, #ff8a1f) border-box;
+  box-shadow: 0 2px 14px -4px rgb(236 74 120 / .35);
+}
+[data-ai]:is(button, a) { transition: box-shadow 220ms ease, scale 220ms cubic-bezier(.3, 1.4, .55, 1), opacity 160ms ease; }
+[data-ai]:is(button, a):hover:not(:disabled) { box-shadow: 0 4px 22px -4px rgb(154 92 255 / .5); animation: ai-turn 3.2s linear infinite; }
+[data-ai]:is(button, a):active:not(:disabled) { scale: .97; }
+[data-ai="busy"] { animation: ai-turn 1.6s linear infinite; }
+[data-ai="busy"]:disabled { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slid] > [data-slot="segmented-pill"] { transition: none; }
+  [data-ai][data-ai] { animation: none; }
+}

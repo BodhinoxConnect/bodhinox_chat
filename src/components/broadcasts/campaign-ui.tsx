@@ -5,6 +5,7 @@
 // row of status or tab pills with "More", empty state (a thin wrapper over the
 // shared EmptyState), search box, soft status pill. Markup only — no data, no handlers of their own.
 
+import { SlidingPill } from '@/components/ui/sliding-pill';
 import { useRef, type ComponentType, type KeyboardEvent, type ReactNode } from 'react';
 import { ChevronDown, Search } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -69,7 +70,8 @@ export function PillTabs<T extends string>({
   };
   return (
     <div ref={fadeRef} className={cn('pill-tabs edge-fade-x min-w-0 max-w-full overflow-x-auto [scrollbar-width:none]', className)}>
-      <div role="radiogroup" aria-label={ariaLabel} className="inline-flex min-w-max gap-0.5 rounded-xl bg-muted p-[3px]">
+      <div role="radiogroup" aria-label={ariaLabel} className="relative inline-flex min-w-max gap-0.5 rounded-xl bg-muted p-[3px]">
+        <SlidingPill />
         {options.map((option, index) => {
           const checked = index === selected;
           return (
@@ -91,7 +93,7 @@ export function PillTabs<T extends string>({
         })}
         {more.length > 0 && (
           <DropdownMenu>
-            <DropdownMenuTrigger render={<button type="button" className={cn(pill(!!picked), 'gap-1')} />}>
+            <DropdownMenuTrigger render={<button type="button" data-pill-on={!!picked} className={cn(pill(!!picked), 'gap-1')} />}>
               {picked ? (
                 <>
                   {picked.label}
