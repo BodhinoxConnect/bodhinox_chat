@@ -1570,7 +1570,12 @@ export function ConversationList({
     </button>
   );
 
-  const callsLink = scope !== 'instagram' && callingPublicEnabled() && (
+  // The folder rail shows from xl up.
+  const wide = useMatchMedia('(min-width: 1280px)');
+  const railShown = wide && railSlot !== null;
+  // Call history sits in the folder rail; where there is no rail (phones), it is a button among the pills.
+  const callsOn = scope !== 'instagram' && callingPublicEnabled();
+  const callsLink = callsOn && !railShown && (
     <Link
       href="/inbox/calls"
       aria-label={tCalls('history.headerLink')}
@@ -1638,10 +1643,7 @@ export function ConversationList({
   // avatars (centred, scrolling when short of room) and search + New message. The row under
   // the header then shows only while selecting or with filter chips in use.
   const combinedHeader = toolbarInSlot && stripInHeader;
-  // The folder rail shows from xl up.
-  const wide = useMatchMedia('(min-width: 1280px)');
   const [railCollapsed, setRailCollapsed] = useRailCollapsed();
-  const railShown = wide && railSlot !== null;
   const railOpen = railShown && !railCollapsed;
   // Each teammate's online / away / offline dot on the rail's Team list.
   const { getPresence } = usePresence(railOpen);
@@ -1741,6 +1743,7 @@ export function ConversationList({
             ]
           : []),
         { key: 'history', label: tFolders('history'), count: historyCount, icon: History, title: tFolders('historyHint'), selected: inHistory, onPick: pickHistory },
+        ...(callsOn ? [{ key: 'calls', label: tCalls('history.headerLink'), icon: Phone, selected: false, href: '/inbox/calls' }] : []),
         // Waiting, Expiring soon, Favourites and Failed have no count here: they are in the Status menu.
         ...(myTeam ? [folderItem('my-team', t('filterMyTeam'), undefined, Users)] : []),
       ],

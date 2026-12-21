@@ -4,6 +4,7 @@
 // then labels, tags, saved views and the team, each a filter the list already has.
 // Presentational only: the list builds the sections from its own state and counts.
 import { useEffect, useState, type ReactNode } from 'react';
+import Link from 'next/link';
 import {
   ChevronDown,
   ChevronsLeft,
@@ -28,7 +29,9 @@ export interface RailItem {
   icon?: LucideIcon;
   title?: string;
   selected: boolean;
-  onPick: () => void;
+  onPick?: () => void;
+  /** A page of its own (Call history): the row is a link instead of a filter button. */
+  href?: string;
   /** Offered on hover (a label or tag the member may delete); the caller confirms first. */
   onDelete?: () => void;
   /** The delete button's accessible name ("Delete label Urgent"). */
@@ -162,6 +165,21 @@ export function InboxFolderRail({
                 item.count !== undefined
                   ? `${item.label} (${item.count})`
                   : item.label;
+              if (item.href)
+                return (
+                  <li key={item.key}>
+                    <RailTip label={name}>
+                      <Link
+                        href={item.href}
+                        aria-label={name}
+                        data-rail-item={item.key}
+                        className="text-primary hover:bg-foreground/[0.05] inline-flex size-8 items-center justify-center rounded-lg transition-colors duration-150 focus-visible:outline-2"
+                      >
+                        <Icon className="size-4" aria-hidden />
+                      </Link>
+                    </RailTip>
+                  </li>
+                );
               return (
                 <li key={item.key}>
                   <RailTip label={name}>
@@ -327,7 +345,19 @@ export function InboxFolderRail({
                     <ul
                       className={cn('space-y-px', section.title && 'pb-1 ps-2')}
                     >
-                      {section.items.map((item) => (
+                      {section.items.map((item) => item.href ? (
+                        <li key={item.key}>
+                          <Link
+                            href={item.href}
+                            title={item.title ?? item.label}
+                            data-rail-item={item.key}
+                            className="text-foreground hover:bg-foreground/[0.04] dark:hover:bg-foreground/[0.06] flex h-8 w-full min-w-0 items-center gap-2 rounded-[8px] px-2 text-[13px] transition-colors duration-150 focus-visible:outline-2"
+                          >
+                            {item.icon && <item.icon className="text-primary size-4 shrink-0" aria-hidden />}
+                            <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                          </Link>
+                        </li>
+                      ) : (
                         <li key={item.key} className="group/item relative">
                           <button
                             type="button"
