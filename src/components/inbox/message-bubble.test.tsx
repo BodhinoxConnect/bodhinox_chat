@@ -183,3 +183,14 @@ it('lets a customer message keep its own direction on a right-to-left page', () 
   );
   expect(html).toMatch(/<p class="customer-text [^"]*">Hello/);
 });
+
+it('shows the quick replies sent under an Instagram answer, as text and not as buttons', () => {
+  const payload = (quick_replies: unknown) => ({ ...igText, interactive_payload: { ig: { quick_replies: true }, quick_replies } as unknown as Message['interactive_payload'] });
+  const html = igRender({ message: payload(['See prices', 'Talk to a person']) });
+  expect(html).toContain('See you there');
+  expect(html).toContain('See prices');
+  expect(html).toContain('Talk to a person');
+  expect(html).not.toContain('<button');
+  for (const none of [igRender({}), igRender({ message: payload([]) }), igRender({ message: payload('bad') })])
+    expect(none).not.toContain('data-quick-replies');
+});
