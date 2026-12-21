@@ -1,4 +1,4 @@
-// The picture of Khaga's glass ball (khaga-orb.tsx). The light is three waves, one red, one green, one blue,
+// The picture of Khaga's glass face (khaga-orb.tsx); the petals and ring over it are khaga-sun.tsx. The light is three waves, one red, one green, one blue,
 // moving slightly out of step: white where they meet, colour where they part (how Siri's light works since
 // iOS 27). Under it silk-like light, round it a bright rim, and a glow cast on the page.
 
@@ -26,19 +26,18 @@ vec3 spectrum(float a) {
 }
 
 void main() {
-  // The ball fills 0.66 of the picture; the rest is room for its glow.
-  vec2 p = vP / 0.66;
+  // The face fills 0.468 of the picture, just under the ring; the rest is room for the petals and the glow.
+  vec2 p = vP / 0.468;
   float r = length(p);
   float ang = atan(p.y, p.x);
   float t = uTime;
-  r *= 1.0 - uLevel * 0.014 * sin(ang * 3.0 + t * 5.0) - uThink * 0.012 * sin(ang * 2.0 - t * 4.0);
   float px = 0.012;
   float inside = 1.0 - smoothstep(1.0 - px, 1.0 + px, r);
   float z = sqrt(max(0.0, 1.0 - r * r));
 
   // The horizon: sinks when asleep, leans with the look, ripples with typing and speech.
-  float x = p.x - uGaze.x * 0.06;
-  float line = mix(-0.74, -0.20, uWake) - uGaze.y * 0.03;
+  float x = p.x * 1.1 - uGaze.x * 0.06;
+  float line = mix(-0.82, -0.46, uWake) - uGaze.y * 0.03;
   float voice = (0.30 + uListen * 0.35 + uSpeak * 0.70) * uLevel;
   float pace = t * 0.85 + uThink * sin(t * 2.2) * 0.8;
   // Thick in the middle, a thread where it meets the glass.
@@ -85,13 +84,13 @@ void main() {
   // A soft window of light on the top of the glass.
   c += bell(length((p - vec2(-0.30, 0.66)) * vec2(1.0, 2.6)), 0.36) * 0.10;
 
-  // Outside: the light it casts, strongest underneath.
-  float far = max(0.0, r - 1.0);
-  float edge = 1.0 - smoothstep(0.30, 0.50, far);
+  // Outside the ring: sunlight, strongest underneath, with a little rose in it.
+  float far = max(0.0, r - 1.18);
+  float edge = 1.0 - smoothstep(0.45, 0.93, far);
   float under = 0.35 + 0.65 * fall(0.3, -1.0, p.y);
-  vec3 shed = mix(vec3(1.0, 0.50, 0.16), vec3(0.16, 0.42, 1.0), fall(0.35, -0.75, p.y + 0.35 * sin(ang * 2.0 + t * 0.5)));
-  shed = mix(shed, spectrum(ang / 6.28318 + t * 0.12), 0.45 * uThink);
-  float glow = exp(-far * 7.5) * edge * under * (0.10 + 0.42 * uWake) * (0.85 + 0.12 * sin(t * 1.5) + 0.9 * uLevel);
+  vec3 shed = mix(vec3(1.0, 0.56, 0.16), vec3(1.0, 0.30, 0.26), fall(0.35, -0.75, p.y + 0.35 * sin(ang * 2.0 + t * 0.5)));
+  shed = mix(shed, spectrum(ang / 6.28318 + t * 0.12), 0.25 * uThink);
+  float glow = exp(-far * 2.9) * edge * under * (0.10 + 0.42 * uWake) * (0.85 + 0.12 * sin(t * 1.5) + 0.9 * uLevel);
 
   c = 1.0 - exp(-c * 1.35);
   c += (hash(gl_FragCoord.xy + t) - 0.5) / 160.0;
