@@ -18,8 +18,8 @@ export default defineConfig({
   workers: 1,
   retries: process.env.CI ? 1 : 0,
   // CI runs on 2-core machines (private repository), where a page's first compile can take
-  // most of a minute; twice the local limit keeps one cold compile from failing a test.
-  timeout: process.env.CI ? 120_000 : 60_000,
+  // most of a minute; a longer limit keeps cold compiles from failing a test.
+  timeout: process.env.CI ? 240_000 : 60_000,
   // The same machines also make a page's first load slower than the local 15 s check allows.
   expect: { timeout: process.env.CI ? 30_000 : 15_000 },
   forbidOnly: !!process.env.CI,
@@ -33,7 +33,8 @@ export default defineConfig({
     // Requests of a page under a service worker can slip past page.route, so the installable app's worker
     // (scripts/e2e-server.cjs turns it on) runs only in e2e/pwa.spec.ts.
     serviceWorkers: 'block',
-    trace: 'retain-on-failure',
+    // Recording every test costs CPU the CI machines lack, so there only a failed test's retry is recorded.
+    trace: process.env.CI ? 'on-first-retry' : 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],

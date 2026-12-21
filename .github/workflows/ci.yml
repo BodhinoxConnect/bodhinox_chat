@@ -29,8 +29,7 @@ on:
       - '!*.md'
       - '!.github/*.md'
       - '!graphify-out/**'
-  # Nightly browser tests on main keep the shared Turbopack cache warm for new pull requests
-  # (a pull request can only restore main's cache, and pushes to main skip the browser tests).
+  # Nightly browser tests on main, because pushes to main skip them (see the e2e job).
   schedule:
     - cron: '30 20 * * *'
 permissions:
@@ -116,7 +115,7 @@ jobs:
       - run: node --env-file=.env.test node_modules/vitest/vitest.mjs run --maxWorkers=1 integration.test load.test
 
   e2e:
-    name: browser tests (${{ matrix.shard }}/3)
+    name: browser tests (${{ matrix.shard }}/6)
     # Pull requests and the nightly run. A push to main does not repeat them: the pull request
     # already passed them on a branch kept up to date with main, and the deploy waits for CI.
     if: github.event_name != 'push'
@@ -124,7 +123,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5, 6]
     services:
       postgres:
         image: pgvector/pgvector:pg18
@@ -148,29 +147,15 @@ jobs:
       - run: node scripts/ci-environment.cjs
       - run: npm run db:migrate
       - run: npm run db:roles
-      # next dev keeps Turbopack's compiled pages in .next/dev/cache. Private repositories run on
-      # 2-core machines, where compiling every page from cold made browser tests time out, so each
-      # shard reuses the cache its last run left (or main's, on a new pull request).
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .next/dev/cache
-          key: e2e-turbopack-${{ matrix.shard }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
-          restore-keys: |
-            e2e-turbopack-${{ matrix.shard }}-${{ hashFiles('package-lock.json') }}-
       # The OS packages (mostly fonts) come from Ubuntu's mirrors, which are sometimes unreachable;
       # retry once, then install only the browser (the runner image already has Chromium's libraries).
       - run: |
           npx playwright install --with-deps chromium \
             || { sleep 30; npx playwright install --with-deps chromium; } \
             || { echo "::warning::OS packages unavailable; installing Chromium only"; npx playwright install chromium; }
-      # Each shard runs a third of the spec files against its own database and dev server.
-      - run: npm run test:e2e -- --shard=${{ matrix.shard }}/3
-      # Saved even when a test failed: the pages it compiled are still good for the next run.
-      - if: always()
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .next/dev/cache
-          key: e2e-turbopack-${{ matrix.shard }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
+      # Each shard runs a sixth of the tests against its own database and dev server: private
+      # repositories get 2-core machines, where next dev slows down the more pages it has compiled.
+      - run: npm run test:e2e -- --shard=${{ matrix.shard }}/6
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
