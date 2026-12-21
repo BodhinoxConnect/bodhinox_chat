@@ -1,7 +1,7 @@
 'use client';
 
 // Khaga, alive: the same 3D sun as the support launcher (support/khaga-sun-3d.tsx), large and without the
-// headset, and with a face that can smile, talk and sleep. Everything it does follows what is really happening: petals folded and eyes shut while the AI is
+// headset, and with eyes that blink softly and really close. Everything it does follows what is really happening: petals folded and eyes shut while the AI is
 // off, eyes on the words while someone types, petals lighting up one after another while an answer is on its
 // way, petals pulsing while its words appear. It stops when hidden or scrolled away and stands still for
 // people who ask for less motion.
@@ -38,13 +38,12 @@ export function KhagaOrb({ state, beat = 0, className }: {
     const pulse = box?.querySelector<SVGGElement>('.khaga-sun-pulse');
     const lids = [...(eyes?.querySelectorAll('rect') ?? [])];
     const closed = box?.querySelector<SVGPathElement>('[data-closed]');
-    const mouth = box?.querySelector<SVGPathElement>('[data-mouth]');
-    if (!box || !eyes || !crown || !pulse || !closed || !mouth) return;
+    if (!box || !eyes || !crown || !pulse || !closed) return;
     const petals = [...pulse.querySelectorAll('path')];
     const still = window.matchMedia('(prefers-reduced-motion: reduce)');
 
     // Eased values: where it is now, moving towards what the state asks for.
-    const now = { wake: 0, think: 0, level: 0, x: 0, y: 0, open: 0.1, wide: 1.4, smile: 1, talk: 0 };
+    const now = { wake: 0, think: 0, level: 0, x: 0, y: 0, open: 0.1 };
     const pointer = { x: 0, y: 0, at: -1e9 };
     const glance = { x: 0, y: 0, next: 0 };
     let blinkAt = 1.4;
@@ -100,24 +99,17 @@ export function KhagaOrb({ state, beat = 0, className }: {
       // The head follows the eyes.
       box.style.transform = `perspective(700px) rotateX(${(-now.y * 9).toFixed(2)}deg) rotateY(${(now.x * 13).toFixed(2)}deg)`;
       // A lid closes by getting shorter and a little wider, always round at the ends.
-      const tall = Math.max(1.3, 9.2 * now.open);
+      const tall = Math.max(1.3, 10 * now.open);
       const broad = 3.6 + (1 - Math.min(1, now.open)) * 0.9;
       lids.forEach((lid, i) => {
         lid.setAttribute('x', ((i ? 28 : 20) - broad / 2).toFixed(2));
-        lid.setAttribute('y', (22 - tall / 2).toFixed(2));
+        lid.setAttribute('y', (23.8 - tall / 2).toFixed(2));
         lid.setAttribute('width', broad.toFixed(2));
         lid.setAttribute('height', tall.toFixed(2));
         lid.setAttribute('rx', (Math.min(broad, tall) / 2).toFixed(2));
         lid.style.opacity = now.wake.toFixed(2);
       });
       closed.style.opacity = (1 - now.wake).toFixed(2);
-      // The mouth: a small smile, wider when pressed, thoughtful while thinking, moving with its words.
-      const [wide, smile] = mood === 'asleep' ? [1.1, 0.8] : mood === 'thinking' ? [1.3, 0.2] : mood === 'listening' ? [2, 1.8] : [2.7, 2.8];
-      now.wide = ease(now.wide, wide + (mood === 'speaking' ? 0 : now.level * 0.8), 9);
-      now.smile = ease(now.smile, smile + (mood === 'speaking' ? 0 : now.level * 1.2), 9);
-      now.talk = ease(now.talk, mood === 'speaking' ? now.level * 4.6 : 0, 20);
-      const [l, r2, m] = [24 - now.wide, 24 + now.wide, 30 - now.talk * 0.12];
-      mouth.setAttribute('d', `M${l.toFixed(2)} ${m.toFixed(2)}Q24 ${(m + now.smile).toFixed(2)} ${r2.toFixed(2)} ${m.toFixed(2)}Q24 ${(m + now.smile + now.talk).toFixed(2)} ${l.toFixed(2)} ${m.toFixed(2)}Z`);
 
       pulse.style.scale = (0.84 + now.wake * 0.16 + now.level * 0.07).toFixed(3);
       petals.forEach((petal, i) => {
@@ -173,10 +165,9 @@ export function KhagaOrb({ state, beat = 0, className }: {
           </defs>
           <circle cx="24" cy="24" r="11.4" fill={`url(#${id}-warm)`} className={styles.warm} />
           <g className="khaga-sun-eyes" fill={CREAM}>
-            <rect x="18.2" y="17.4" width="3.6" height="9.2" rx="1.8" />
-            <rect x="26.2" y="17.4" width="3.6" height="9.2" rx="1.8" />
-            <path data-closed d="M17.8 22Q20 24.4 22.2 22M25.8 22Q28 24.4 30.2 22" fill="none" stroke={CREAM} strokeWidth="1.3" strokeLinecap="round" opacity="0" />
-            <path data-mouth d="M21.3 30Q24 32.8 26.7 30Q24 32.8 21.3 30Z" stroke={CREAM} strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+            <rect x="18.2" y="18.8" width="3.6" height="10" rx="1.8" />
+            <rect x="26.2" y="18.8" width="3.6" height="10" rx="1.8" />
+            <path data-closed d="M17.8 23.4Q20 25.8 22.2 23.4M25.8 23.4Q28 25.8 30.2 23.4" fill="none" stroke={CREAM} strokeWidth="1.3" strokeLinecap="round" opacity="0" />
           </g>
         </>
       )} />
