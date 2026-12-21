@@ -6,13 +6,12 @@ import { createClient } from '@/lib/data/client';
 import { Broadcast, BroadcastStatus } from '@/types';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
-import { ChevronLeft, ChevronRight, Plus, Radio, Search } from 'lucide-react';
+import { CalendarClock, ChartColumn, Check, ChevronLeft, ChevronRight, Pause, PencilLine, Plus, Radio, Search, Send, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import {
   CampaignEmpty,
-  IconTile,
   PillTabs,
   SearchField,
-  StatusPill,
+  PILL_TONES,
   BROADCAST_STATUS_TONE as STATUS_TONE,
 } from '@/components/broadcasts/campaign-ui';
 import { BroadcastActionsMenu, useBroadcastActions } from '@/components/broadcasts/broadcast-actions';
@@ -31,6 +30,7 @@ import { UpgradeBadge } from '@/components/ui/upgrade-badge';
 import { useCan } from '@/hooks/use-can';
 import { GatedButton } from '@/components/ui/gated-button';
 import { getBroadcastStatus } from '@/lib/broadcast-status';
+import { cn } from '@/lib/utils';
 import { useTranslations } from 'next-intl';
 import { InlineError } from '@/components/ui/inline-error';
 import { GroupedList } from '@/components/ui/grouped-list';
@@ -55,24 +55,29 @@ const TABS: Tab[] = [...MAIN_TABS, ...MORE_STATUSES];
 // (MAX_SALES_CAMPAIGNS in lib/broadcasts/attribution, a server module).
 const SUMMARY_DAYS = 30;
 const SUMMARY_LIMIT = 50;
-type RecentCampaign = Pick<Broadcast, 'id' | 'sent_count' | 'read_count' | 'replied_count'>;
+type RecentCampaign = Pick<Broadcast, 'id' | 'sent_count' | 'delivered_count' | 'read_count' | 'replied_count'>;
 
-/** One number in a row: the value over a small grey label, right-aligned like Apple's lists. */
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <span className="flex min-w-0 flex-col text-end leading-tight">
-      <b className="text-sm font-semibold tabular-nums text-foreground">{value}</b>
-      <small className="truncate text-xs text-muted-foreground">{label}</small>
-    </span>
-  );
-}
+/** Each campaign's icon says where it stands; the line under its name says it in words. */
+const STATUS_ICON: Record<BroadcastStatus, LucideIcon> = {
+  draft: PencilLine,
+  scheduled: CalendarClock,
+  sending: Send,
+  sent: Check,
+  paused: Pause,
+  failed: TriangleAlert,
+  cancelled: X,
+};
 
-/** A total at the top of the page: a white box with a grey label and a large number. */
-function SummaryTile({ label, value }: { label: string; value: string }) {
+/** The figures' columns, shared by the list's heading and its rows. */
+const FIGURES = 'hidden shrink-0 grid-cols-[72px_88px] gap-4 text-end sm:grid';
+
+/** One total in the panel at the top: a label, a large number and the figure behind it. */
+function SummaryFigure({ label, value, detail }: { label: string; value: string; detail: string }) {
   return (
-    <div className="min-w-0 rounded-2xl bg-card px-4 py-3 shadow-[var(--depth)]">
-      <p className="truncate text-xs text-muted-foreground">{label}</p>
-      <p className="mt-0.5 truncate text-xl font-semibold tracking-tight tabular-nums text-foreground">{value}</p>
+    <div className="min-w-0 bg-grouped-surface px-5 py-4">
+      <dt className="truncate text-[13px] font-medium text-muted-foreground">{label}</dt>
+      <dd className="mt-1 truncate text-[28px] leading-8 font-semibold tracking-tight tabular-nums text-foreground">{value}</dd>
+      <dd className="mt-1 truncate text-xs tabular-nums text-muted-foreground">{detail}</dd>
     </div>
   );
 }
@@ -187,7 +192,7 @@ export default function BroadcastsPage() {
     let live = true;
     void (async () => {
       const since = new Date(Date.now() - SUMMARY_DAYS * 86_400_000).toISOString();
-      const { data } = await createClient().from('broadcasts').select('id,sent_count,read_count,replied_count')
+      const { data } = await createClient().from('broadcasts').select('id,sent_count,delivered_count,read_count,replied_count')
         .gte('created_at', since).order('created_at', { ascending: false }).limit(SUMMARY_LIMIT);
       if (live) setRecent((data ?? []) as RecentCampaign[]);
     })().catch(() => { if (live) setRecent([]); });
@@ -196,8 +201,8 @@ export default function BroadcastsPage() {
   const recentSales = useCampaignSales(useMemo(() => (recent ?? []).map((b) => b.id), [recent]));
   const summary = useMemo(() => {
     if (!recent?.length) return null;
-    const sum = (key: 'sent_count' | 'read_count' | 'replied_count') => recent.reduce((n, b) => n + (b[key] ?? 0), 0);
-    return { sent: sum('sent_count'), read: sum('read_count'), replied: sum('replied_count'), sales: addSales(Object.values(recentSales)) };
+    const sum = (key: 'sent_count' | 'delivered_count' | 'read_count' | 'replied_count') => recent.reduce((n, b) => n + (b[key] ?? 0), 0);
+    return { sent: sum('sent_count'), delivered: sum('delivered_count'), read: sum('read_count'), replied: sum('replied_count'), sales: addSales(Object.values(recentSales)) };
   }, [recent, recentSales]);
   const totalPages = Math.ceil(total / PAGE_SIZE);
   const actions = useBroadcastActions({ onChanged: refetch });
@@ -246,12 +251,12 @@ export default function BroadcastsPage() {
 
   const header = (
       <PageHeader
-        className="mb-0"
+        className="mb-0!"
         title={tSection('broadcasts')}
         subtitle={tc('blurbs.broadcasts')}
+        moreActions={showCombined ? [{ label: tc('combined.button'), icon: ChartColumn, onSelect: () => setCombinedOpen(true) }] : []}
         primaryAction={
           <>
-            {showCombined && <Button variant="outline" onClick={() => setCombinedOpen(true)}>{tc('combined.button')}</Button>}
             {canCreate ? (
               <>
                 {!canApi && <UpgradeBadge />}
@@ -274,7 +279,7 @@ export default function BroadcastsPage() {
   if (loading) {
     // The page's own shape while it loads: its header, then list rows.
     return (
-      <div className="space-y-6">
+      <div className="flex flex-col gap-6">
         {header}
         <PageLoading />
       </div>
@@ -287,20 +292,22 @@ export default function BroadcastsPage() {
 
   // Each row shows its own real sent progress; there is no page-wide bar.
   return (
-    <div data-support-area="campaigns.broadcasts" className="space-y-6">
-      {header}
-
-      <NumberHealthBar />
+    <div data-support-area="campaigns.broadcasts" className="flex flex-col gap-6">
+      <div className="flex flex-col gap-2">
+        {header}
+        <NumberHealthBar />
+      </div>
 
       {summary && (
         <section aria-label={tc('summary.title')} data-support-area="campaigns.broadcasts.summary" className="space-y-2">
-          <h2 className="text-xs font-semibold text-muted-foreground">{tc('summary.title')}</h2>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <SummaryTile label={tc('stats.sent')} value={num(summary.sent)} />
-            <SummaryTile label={tc('summary.readRate')} value={readRate(summary.read, summary.sent)} />
-            <SummaryTile label={tc('stats.replied')} value={num(summary.replied)} />
-            <SummaryTile label={tc('stats.revenue')} value={revenueText(summary.sales, { compact: true })} />
-          </div>
+          <h2 className="text-[15px] font-semibold text-foreground">{tc('summary.title')}</h2>
+          {/* One panel; the 1px gaps let the line colour through as hairlines. */}
+          <dl className="bg-separator border-separator grid grid-cols-2 gap-px overflow-hidden rounded-group border lg:grid-cols-4">
+            <SummaryFigure label={tc('stats.sent')} value={num(summary.sent)} detail={`${tc('stats.delivered')} ${num(summary.delivered)}`} />
+            <SummaryFigure label={tc('summary.readRate')} value={readRate(summary.read, summary.sent)} detail={`${tc('stats.read')} ${num(summary.read)}`} />
+            <SummaryFigure label={tc('stats.replied')} value={num(summary.replied)} detail={readRate(summary.replied, summary.sent)} />
+            <SummaryFigure label={tc('stats.revenue')} value={revenueText(summary.sales, { compact: true })} detail={`${tc('stats.orders')} ${num(summary.sales.orders)}`} />
+          </dl>
         </section>
       )}
 
@@ -315,8 +322,8 @@ export default function BroadcastsPage() {
           aria-label={t('tabsLabel')}
           value={tab}
           onValueChange={(key) => { setTab(key); setPage(0); }}
-          options={MAIN_TABS.map((key) => ({ value: key, label: key === 'all' ? t('tabAll') : tStatus(key), count: counts[key] }))}
-          more={MORE_STATUSES.map((key) => ({ value: key, label: tStatus(key), count: counts[key] }))}
+          options={MAIN_TABS.map((key) => ({ value: key, label: key === 'all' ? t('tabAll') : tStatus(key), count: counts[key] || undefined }))}
+          more={MORE_STATUSES.map((key) => ({ value: key, label: tStatus(key), count: counts[key] || undefined }))}
         />
         <SearchField
           ariaLabel={t('searchLabel')}
@@ -360,27 +367,39 @@ export default function BroadcastsPage() {
         />
       ) : (
         <GroupedList>
+        {/* The columns are named once, above the rows. */}
+        <div aria-hidden className="border-separator text-muted-foreground hidden items-center gap-3 border-b px-4 py-2 text-xs font-medium sm:flex">
+          <span className="min-w-0 flex-1 truncate">{t('title')}</span>
+          <span className={FIGURES}>
+            <span className="truncate">{tc('summary.readRate')}</span>
+            <span className="truncate">{tc('stats.revenue')}</span>
+          </span>
+          <span className="w-14 shrink-0" />
+        </div>
         <ul data-support-area="campaigns.broadcasts.list" aria-label={t('title')}>
           {broadcasts.map((broadcast) => {
             const status = getBroadcastStatus(broadcast.status);
+            const StatusIcon = STATUS_ICON[broadcast.status] ?? Radio;
             const started = broadcastStarted(broadcast.status);
             const pct = sentPercent(broadcast);
             const instagram = broadcast.channel === 'instagram';
             return (
               <li
                 key={broadcast.id}
-                className="flex cursor-pointer items-center gap-3 border-t border-border/70 px-3 py-2.5 transition-colors duration-150 first:border-t-0 hover:bg-foreground/[0.03] sm:px-4"
+                className="before:bg-separator relative flex cursor-pointer items-center gap-3 px-4 py-3 transition-colors duration-150 before:absolute before:start-16 before:end-0 before:top-0 before:h-px first:before:hidden hover:bg-foreground/[0.04]"
                 onClick={(e) => {
                   if ((e.target as HTMLElement).closest('a,button,[role="menu"]')) return;
                   router.push(`/broadcasts/${broadcast.id}`);
                 }}
               >
-                <IconTile icon={Radio} className="hidden sm:inline-flex" />
+                <span aria-hidden className={cn('grid size-9 shrink-0 place-items-center rounded-full', PILL_TONES[STATUS_TONE[broadcast.status] ?? 'neutral'])}>
+                  <StatusIcon className={cn('size-4', status.pulse && 'animate-pulse motion-reduce:animate-none')} />
+                </span>
                 <div className="flex min-w-0 flex-1 flex-col leading-snug">
-                  <Link href={`/broadcasts/${broadcast.id}`} className="-my-1 truncate rounded-sm py-1 text-[15px] font-semibold text-foreground outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring">
+                  <Link href={`/broadcasts/${broadcast.id}`} className="rounded-sm max-sm:line-clamp-2 sm:-my-1 sm:truncate sm:py-1 text-[15px] font-medium text-foreground outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring">
                     {broadcast.name}
                   </Link>
-                  <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                  <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] text-muted-foreground">
                     <ChannelDot channel={instagram ? 'instagram' : 'whatsapp'} />
                     <span className="truncate">
                       {broadcastWhen(broadcast, tc, timeZone)}
@@ -407,15 +426,11 @@ export default function BroadcastsPage() {
                     </span>
                   )}
                 </div>
-                <div className="hidden shrink-0 grid-cols-[64px_80px] gap-3 sm:grid">
-                  <Stat label={tc('summary.readRate')} value={started ? readRate(broadcast.read_count, broadcast.sent_count) : '–'} />
-                  <Stat label={tc('stats.revenue')} value={started ? revenueText(sales[broadcast.id], { compact: true }) : '–'} />
+                {/* Nothing sent yet, nothing to show. */}
+                <div className={cn(FIGURES, 'text-[15px] tabular-nums text-foreground')}>
+                  <span><span className="sr-only">{tc('summary.readRate')} </span>{started ? readRate(broadcast.read_count, broadcast.sent_count) : ''}</span>
+                  <span><span className="sr-only">{tc('stats.revenue')} </span>{started ? revenueText(sales[broadcast.id], { compact: true }) : ''}</span>
                 </div>
-                <span className="shrink-0 sm:w-24 sm:text-end">
-                  <StatusPill tone={STATUS_TONE[broadcast.status] ?? 'neutral'} pulse={status.pulse}>
-                    {tStatus(status.label)}
-                  </StatusPill>
-                </span>
                 <span className="shrink-0">
                   <BroadcastActionsMenu broadcast={broadcast} actions={actions} />
                 </span>

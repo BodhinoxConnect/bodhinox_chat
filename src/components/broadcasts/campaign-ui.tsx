@@ -157,7 +157,7 @@ export function SearchField({
 
 export type PillTone = 'neutral' | 'ok' | 'warn' | 'bad' | 'accent';
 
-const PILL_TONES: Record<PillTone, string> = {
+export const PILL_TONES: Record<PillTone, string> = {
   neutral: 'bg-muted text-foreground/80 dark:text-muted-foreground',
   ok: 'bg-emerald-500/12 text-emerald-800 dark:text-emerald-400',
   warn: 'bg-amber-500/12 text-amber-800 dark:text-amber-400',
