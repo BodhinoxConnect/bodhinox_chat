@@ -110,7 +110,7 @@ export function AiSummaryPanelView({ state, onRun, onClose, embedded = false }: 
   return (
     <div className={embedded ? "pt-1 pb-1" : "border-border border-t px-4 py-2"} data-ai-summary>
       {state.kind !== "done" && (
-        <div className="flex items-center gap-2">
+        <div className={embedded ? "space-y-1.5" : "flex items-center gap-2"}>
           <Button
             variant="ghost"
             size="sm"
@@ -123,7 +123,7 @@ export function AiSummaryPanelView({ state, onRun, onClose, embedded = false }: 
             {state.kind === "loading" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileText className="h-3.5 w-3.5" />}
             {state.kind === "loading" ? t("summarizing") : t("summarize")}
           </Button>
-          {state.kind === "error" && <p role="status" className="text-muted-foreground text-xs">{message(state.reason)}</p>}
+          {state.kind === "error" && <p role="status" className="text-muted-foreground min-w-0 text-xs break-words">{message(state.reason)}</p>}
         </div>
       )}
       {state.kind === "done" && (
