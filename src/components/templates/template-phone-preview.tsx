@@ -22,7 +22,7 @@ export function TemplatePhonePreview({ template, empty, className }: {
   const t = useTranslations('Campaigns.message');
   const { account } = useAuth();
   return (
-    <PhoneFrame who={account?.name || t('yourBusiness')} className={className}>
+    <PhoneFrame who={account?.name || t('yourBusiness')} className={className} chat={Boolean(template)}>
       {template ? <TemplatePreview template={template} bare /> : empty}
     </PhoneFrame>
   );

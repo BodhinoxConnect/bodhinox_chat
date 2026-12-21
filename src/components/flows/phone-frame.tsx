@@ -171,7 +171,7 @@ export function PhoneFrame({ channel, title, subtitle, children, footer, footerC
 }
 
 /** The customer's message bar, drawn when the preview has no reply box of its own. Decorative. */
-function MessageBar({ channel, placeholder }: { channel: PhoneChannel; placeholder: string }) {
+export function MessageBar({ channel, placeholder }: { channel: PhoneChannel; placeholder: string }) {
   if (channel === 'whatsapp') {
     return (
       <div aria-hidden className="flex shrink-0 items-center gap-1.5 bg-[#efeae2] px-2 pt-1.5 pb-1 dark:bg-[#0b141a]">
