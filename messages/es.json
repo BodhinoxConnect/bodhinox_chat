@@ -25815,7 +25815,7 @@
     },
     "test": {
       "panelLabel": "Probar {name}",
-      "subtitle": "Chat de prueba · no se envía nada a los clientes",
+      "safe": "Solo lo ves tú. No se envía nada.",
       "reset": "Empezar de nuevo",
       "close": "Cerrar chat de prueba",
       "hint": "Escribe un mensaje como lo haría un cliente. {name} responde con tu base de conocimiento.",

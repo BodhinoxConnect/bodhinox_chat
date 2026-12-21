@@ -25815,7 +25815,7 @@
     },
     "test": {
       "panelLabel": "Test {name}",
-      "subtitle": "Test chat · nothing is sent to customers",
+      "safe": "Only you see this. Nothing is sent.",
       "reset": "Start again",
       "close": "Close test chat",
       "hint": "Type a message as a customer would. {name} answers from your knowledge base.",

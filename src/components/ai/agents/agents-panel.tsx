@@ -24,6 +24,7 @@ import { PageLoading } from '@/components/ui/page-loading';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Switch } from '@/components/ui/switch';
+import { useMatchMedia } from '@/hooks/use-match-media';
 import { cn } from '@/lib/utils';
 import { AgentDialog } from './agent-dialog';
 import { AgentTestPanel } from './agent-test-panel';
@@ -109,6 +110,8 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
   const roleLabel = useCallback((role: AgentView['role']) => t(`agents.roles.${role}`), [t]);
   const list = useMemo(() => filterAgents(agents ?? [], filter, query, roleLabel), [agents, filter, query, roleLabel]);
   const onCount = (agents ?? []).filter((a) => a.enabled).length;
+  // Room for the test chat beside the cards, its whole phone on screen below the page's title and tabs.
+  const docked = useMatchMedia('(min-width: 1280px) and (min-height: 860px)');
   const testing = agents?.find((a) => a.id === testingId) ?? null;
 
   const patch = async (agent: AgentView, body: Record<string, unknown>, success?: string) => {
@@ -180,7 +183,7 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
   const paused = !!channels.view && !(channels.view.ai_active && channels.view.configured && channels.view.plan_ai);
 
   return (
-    <div className={cn('min-w-0', testing && 'xl:grid xl:grid-cols-[minmax(0,1fr)_360px] xl:items-start xl:gap-4')}>
+    <div className={cn('min-w-0', testing && docked && 'grid grid-cols-[minmax(0,1fr)_364px] items-start gap-4')}>
       <div className="min-w-0 space-y-4">
         <KhagaStage agents={agents} view={channels.view} phase={phase} onAsk={canTest ? (agent, text) => openTest(agent.id, text) : undefined}>
           {channels.view && <AiMasterSwitch view={channels.view} onChange={channels.update} onOpenSetup={onOpenSetup} />}
@@ -318,7 +321,7 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
         {!canEdit && <p className="text-xs text-muted-foreground">{t('agents.readOnly')}</p>}
       </div>
 
-      {testing && <AgentTestPanel key={testing.id} agent={testing} asked={asked} onPhase={setPhase} onClose={closeTest} />}
+      {testing && <AgentTestPanel key={testing.id} agent={testing} docked={docked} asked={asked} onPhase={setPhase} onClose={closeTest} />}
 
       {editing && (
         <AgentDialog key={editing.key} open agent={editing.agent} takenNames={agents.map((a) => a.name)} fallbackAvailable={fallbackAvailable} voiceNotes={voiceNotes} richRepliesAvailable={richReplies} sellingAvailable={selling} orderTaking={orderTaking} webchatAvailable={webchatAvailable}

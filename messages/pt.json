@@ -25815,7 +25815,7 @@
     },
     "test": {
       "panelLabel": "Testar {name}",
-      "subtitle": "Chat de teste · nada é enviado aos clientes",
+      "safe": "Só você vê isto. Nada é enviado.",
       "reset": "Começar de novo",
       "close": "Fechar chat de teste",
       "hint": "Digite uma mensagem como um cliente faria. {name} responde com base na sua base de conhecimento.",
