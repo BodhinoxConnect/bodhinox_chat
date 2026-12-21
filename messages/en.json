@@ -5638,7 +5638,11 @@
       "moved": "Moved to {name}.",
       "movedTop": "Moved to the top level.",
       "saveFailed": "Couldn’t save the folder. Try again.",
-      "count": "{count, plural, =1 {# automation} other {# automations}}"
+      "count": "{count, plural, =1 {# automation} other {# automations}}",
+      "fileFailed": "The automation was made, but it couldn’t be filed in {name}. Use Move to folder.",
+      "emptyTitle": "{name} is empty",
+      "emptyBody": "New automations you create here are saved in this folder.",
+      "emptyCreate": "Create automation"
     },
     "listRow": {
       "runs": "Runs",

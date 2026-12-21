@@ -18,7 +18,9 @@ describe("add-step menu groups", () => {
     expect(all).not.toContain("start");
     // Logic holds the flow-control steps only; the rest of the old logic group sits under Extras.
     expect([...groups.find((g) => g.group === "logic")!.types].sort()).toEqual(["actions", "condition", "randomizer", "smart_delay"]);
-    expect(groups.find((g) => g.group === "extras")?.types).toEqual(expect.arrayContaining(["set_tag", "api_request", "assign_agent", "handoff", "end"]));
+    expect(groups.find((g) => g.group === "extras")?.types).toEqual(expect.arrayContaining(["set_tag", "api_request", "assign_agent", "handoff"]));
+    // The End step is optional and no longer offered: a step with no next step ends the run.
+    expect(all).not.toContain("end");
     expect(groups.find((g) => g.group === "ai")?.types).toEqual(["ai_reply"]);
     // "Start another automation" closes the Content group.
     expect(groups.find((g) => g.group === "content")?.types.at(-1)).toBe("connect_flow");

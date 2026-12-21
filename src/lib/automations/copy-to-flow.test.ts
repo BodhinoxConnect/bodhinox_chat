@@ -120,12 +120,12 @@ describe('steps', () => {
     expect(draft.nodes.map((n) => [n.node_key, n.node_type])).toEqual([
       ['start', 'start'], ['step_1', 'send_message'], ['step_2', 'send_template'], ['step_3', 'set_tag'], ['step_4', 'set_tag'],
       ['step_5', 'assign_agent'], ['step_6', 'set_attribute'], ['step_7', 'set_attribute'], ['step_8', 'actions'],
-      ['step_9', 'actions'], ['step_10', 'actions'], ['step_11', 'actions'], ['step_12', 'actions'], ['step_13', 'smart_delay'], ['end', 'end'],
+      ['step_9', 'actions'], ['step_10', 'actions'], ['step_11', 'actions'], ['step_12', 'actions'], ['step_13', 'smart_delay'],
     ]);
-    // Each step continues to the next; the last to the end.
+    // Each step continues to the next; the last has no next step (the run ends there: no End step).
     expect(node(draft, 'start')!.config.next_node_key).toBe('step_1');
     for (let i = 1; i < 13; i++) expect(node(draft, `step_${i}`)!.config.next_node_key).toBe(`step_${i + 1}`);
-    expect(node(draft, 'step_13')!.config).toEqual({ mode: 'duration', amount: 2, unit: 'hours', next_node_key: 'end' });
+    expect(node(draft, 'step_13')!.config).toEqual({ mode: 'duration', amount: 2, unit: 'hours', next_node_key: '' });
     // Template values in the rules engine's numeric order.
     expect(node(draft, 'step_2')!.config.body_params).toEqual(['one', 'two', 'ten']);
     expect(node(draft, 'step_3')!.config).toMatchObject({ mode: 'add', tag_id: TAG });
@@ -168,7 +168,7 @@ describe('steps', () => {
     expect(yes.config).toMatchObject({ text: 'Tagged', next_node_key: after.node_key });
     expect(no.config.text).toBe('Not tagged');
     expect(node(draft, no.config.next_node_key as string)!.config).toMatchObject({ mode: 'add', next_node_key: after.node_key });
-    expect(after.config.next_node_key).toBe('end');
+    expect(after.config.next_node_key).toBe('');
     expect(errors(draft)).toEqual([]);
   });
 
@@ -180,7 +180,7 @@ describe('steps', () => {
     expect(first.config).toMatchObject({ rules: [{ subject: 'contact_field', subject_key: 'company', operator: 'equals', value: 'Acme' }],
       true_next: second.node_key, false_next: second.node_key });
     expect(second.config).toMatchObject({ rules: [{ subject: 'time', operator: 'between', value: '09:00', value2: '17:30' }],
-      timezone: 'Asia/Kolkata', true_next: 'end', false_next: 'end' });
+      timezone: 'Asia/Kolkata', true_next: '', false_next: '' });
     expect(draft.issues).toEqual([]);
   });
 
@@ -209,7 +209,7 @@ describe('steps', () => {
     expect(node(draft, 'step_1')!.config).toEqual({ text: 'Pick', header_text: 'Menu', footer_text: 'Bye',
       buttons: [{ reply_id: 'a', title: 'A', next_node_key: 'step_2' }, { reply_id: 'b', title: 'B', next_node_key: 'step_2' }] });
     expect(node(draft, 'step_2')!.config).toEqual({ text: 'Choose', button_label: 'Open',
-      sections: [{ title: 'S', rows: [{ reply_id: 'r1', title: 'Row', description: 'D', next_node_key: 'end' }] }] });
+      sections: [{ title: 'S', rows: [{ reply_id: 'r1', title: 'Row', description: 'D', next_node_key: '' }] }] });
     expect(draft.issues.map((i) => [i.code, i.node_key])).toEqual([
       ['mediaDropped', 'step_1'], ['buttonsWait', 'step_1'], ['buttonActionDropped', 'step_1'],
     ]);
@@ -228,7 +228,7 @@ describe('steps', () => {
     expect(api.config).toEqual({ method: 'POST', url: 'https://hooks.example.com/in',
       headers: [{ key: 'Content-Type', value: 'application/json' }, { key: 'X-Api-Key', value: '{{workspace.crm_key}}' }],
       body: '{"text":"{{message.text}}"}', mappings: [{ path: 'data.id', var_key: 'crm_id' }],
-      routes: [{ status: '2xx', next_node_key: 'step_2' }], fallback_next: 'end' });
+      routes: [{ status: '2xx', next_node_key: 'step_2' }], fallback_next: '' });
     // The typed secret is nowhere in the draft.
     expect(JSON.stringify(draft)).not.toContain('live-abc');
     expect(draft.issues.map((i) => [i.code, i.detail ?? null])).toEqual([
@@ -245,7 +245,7 @@ describe('steps', () => {
       step('notify_team', { audience: 'assignee', text: 'Lead {{contact.name}}' }, { position: 1 }),
     ]);
     expect(draft.issues.map((i) => [i.code, i.subject])).toEqual([['noticePlaceholder', 'notify_team'], ['stepUnknown', 'teleport']]);
-    expect(draft.nodes.map((n) => n.node_type)).toEqual(['start', 'actions', 'end']);
+    expect(draft.nodes.map((n) => n.node_type)).toEqual(['start', 'actions']);
   });
 
   it('copies a tag-removed rule with a wait; the validator refuses the wait in the event flow', () => {

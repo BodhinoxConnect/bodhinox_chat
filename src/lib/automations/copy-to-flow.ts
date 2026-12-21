@@ -11,6 +11,7 @@
 import { triggerAvailableOn } from '@/lib/channels/capabilities';
 import { FLOW_TRIGGER_TYPES, type FlowTriggerType } from '@/lib/flows/types';
 import type { Channel } from '@/types';
+import { withoutEndSteps } from '@/lib/flows/end-steps';
 
 export interface RuleSource {
   name: string;
@@ -445,7 +446,8 @@ export function ruleToFlowDraft(rule: RuleSource, steps: readonly RuleStepSource
   nodes.sort((a, b) => order(a.node_key) - order(b.node_key));
   // The steps were built back to front: the trigger first, then the steps in run order.
   const ordered = [...mapped.filter((m) => m.kind === 'trigger'), ...mapped.filter((m) => m.kind === 'step').reverse()];
-  return { trigger_type, trigger_config, channel_scope: channel, entry_node_id: 'start', nodes, mapped: ordered, issues };
+  // The End step is optional: the last step ends the run (end-steps.ts keeps it only for a rule with no steps).
+  return { trigger_type, trigger_config, channel_scope: channel, entry_node_id: 'start', nodes: withoutEndSteps(nodes, 'start'), mapped: ordered, issues };
 }
 
 /** Whether a draft's API request steps name one of the workspace's secret values (admin only, as for a flow copy). */

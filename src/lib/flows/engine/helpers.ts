@@ -7,7 +7,8 @@ import { type SendTemplateNodeConfig, type ConditionRule, type NodeTiming, type 
 
 /**
  * Given a node + the customer's reply_id, return the next_node_key
- * to advance to, or `null` if no option matches.
+ * to advance to, "" when the option has no next step (the run ends), or
+ * `null` if no option matches.
  */
 export function matchReplyId(
   node: { node_type: string; config: Record<string, unknown> },
@@ -16,13 +17,13 @@ export function matchReplyId(
   if (node.node_type === "send_buttons") {
     const cfg = node.config as unknown as SendButtonsNodeConfig;
     const hit = cfg.buttons?.find((b) => b.reply_id === reply_id);
-    return hit?.next_node_key ?? null;
+    return hit ? hit.next_node_key ?? "" : null;
   }
   if (node.node_type === "send_list") {
     const cfg = node.config as unknown as SendListNodeConfig;
     for (const section of cfg.sections ?? []) {
       const hit = section.rows?.find((r) => r.reply_id === reply_id);
-      if (hit) return hit.next_node_key;
+      if (hit) return hit.next_node_key ?? "";
     }
     return null;
   }
@@ -31,7 +32,7 @@ export function matchReplyId(
     // button text instead when a payload is missing, so match that too.
     const buttons = (node.config as unknown as SendTemplateNodeConfig).buttons ?? [];
     const hit = buttons.find((b) => b.reply_id === reply_id) ?? buttons.find((b) => b.title === reply_id);
-    return hit?.next_node_key ?? null;
+    return hit ? hit.next_node_key ?? "" : null;
   }
   if (node.node_type === "send_card" || node.node_type === "send_gallery") {
     return cardPostbackRoutes(node).find((b) => b.reply_id === reply_id)?.next_node_key ?? null;
@@ -47,13 +48,15 @@ export function nodeCards(node: { node_type: string; config: Record<string, unkn
   return [];
 }
 
-/** A card node's postback buttons that lead somewhere (a link button has no route: its tap never reaches us). */
+/**
+ * A card node's postback buttons (a link button has no route: its tap never reaches us). A button with no
+ * next step ("") still waits for the tap; the tap then ends the run.
+ */
 export function cardPostbackRoutes(node: { node_type: string; config: Record<string, unknown> }): Array<{ reply_id: string; next_node_key: string }> {
   return nodeCards(node).flatMap((card) => (Array.isArray(card.buttons) ? card.buttons : []))
     .filter((b): b is Extract<NonNullable<IgCard["buttons"]>[number], { type: "postback" }> =>
-      Boolean(b) && b.type === "postback" && typeof b.reply_id === "string" && b.reply_id !== "" &&
-      typeof b.next_node_key === "string" && b.next_node_key !== "")
-    .map((b) => ({ reply_id: b.reply_id, next_node_key: b.next_node_key }));
+      Boolean(b) && b.type === "postback" && typeof b.reply_id === "string" && b.reply_id !== "")
+    .map((b) => ({ reply_id: b.reply_id, next_node_key: typeof b.next_node_key === "string" ? b.next_node_key : "" }));
 }
 
 /** A card or gallery with routed postback buttons waits for the tap; without them it moves on to `next_node_key`. */

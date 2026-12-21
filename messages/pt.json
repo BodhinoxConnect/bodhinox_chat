@@ -5638,7 +5638,11 @@
       "moved": "Movida para {name}.",
       "movedTop": "Movida para o nível principal.",
       "saveFailed": "Não foi possível salvar a pasta. Tente de novo.",
-      "count": "{count, plural, =1 {# automação} other {# automações}}"
+      "count": "{count, plural, =1 {# automação} other {# automações}}",
+      "fileFailed": "A automação foi criada, mas não foi possível colocá-la em {name}. Use Mover para pasta.",
+      "emptyTitle": "{name} está vazia",
+      "emptyBody": "As novas automações criadas aqui ficam nesta pasta.",
+      "emptyCreate": "Criar automação"
     },
     "listRow": {
       "runs": "Execuções",

@@ -97,7 +97,7 @@ describe.skipIf(!databases)('AI flow generator on Instagram (real database)', ()
     const row = (await pool.query('SELECT account_id, user_id, status, channel_scope, trigger_type FROM flows WHERE id=$1', [flow.id])).rows[0];
     expect(row).toEqual({ account_id: a.accountId, user_id: a.users.agent.userId, status: 'draft', channel_scope: 'instagram', trigger_type: 'keyword' });
     const types = (await pool.query('SELECT node_type FROM flow_nodes WHERE flow_id=$1', [flow.id])).rows.map((r) => r.node_type);
-    expect(types.sort()).toEqual(['end', 'send_message', 'start']);
+    expect(types.sort()).toEqual(['send_message', 'start']);
 
     // Tenant B cannot read A's draft; A can.
     const cross = await callRoute(getFlow, await signedRequest(b.users.owner, 'GET', `/api/flows/${flow.id}`), { id: flow.id });
@@ -137,7 +137,7 @@ describe.skipIf(!databases)('AI flow generator on Instagram (real database)', ()
       trigger_config: { post_scope: 'any', include_keywords: ['price'], include_mode: 'contains' },
     });
     const nodes = (await pool.query('SELECT node_type, config FROM flow_nodes WHERE flow_id=$1', [flow.id])).rows;
-    expect(nodes.map((n) => n.node_type).sort()).toEqual(['end', 'ig_comment_reply', 'ig_private_reply', 'send_message', 'start']);
+    expect(nodes.map((n) => n.node_type).sort()).toEqual(['ig_comment_reply', 'ig_private_reply', 'send_message', 'start']);
     const publicReply = nodes.find((n) => n.node_type === 'ig_comment_reply').config.replies[0] as string;
     expect(publicReply).not.toMatch(/https?:|evil\.example/);
 

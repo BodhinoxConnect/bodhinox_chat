@@ -54,7 +54,8 @@ export function commentRuleFlowDraft(rule: LegacyCommentRule): CommentFlowDraft 
     include_keywords: [...rule.keywords],
     include_mode: 'contains',
   };
-  const reply: IgPrivateReplyNodeConfig = { text: rule.replyText, next_node_key: 'end' };
+  // No End step: the reply is the last step, so the run ends after it.
+  const reply: IgPrivateReplyNodeConfig = { text: rule.replyText, next_node_key: '' };
   return {
     name,
     trigger_type: 'ig_comment',
@@ -63,7 +64,6 @@ export function commentRuleFlowDraft(rule: LegacyCommentRule): CommentFlowDraft 
     nodes: [
       { node_key: 'start', node_type: 'start', config: { next_node_key: 'private_reply' }, position_y: 0 },
       { node_key: 'private_reply', node_type: 'ig_private_reply', config: { ...reply }, position_y: 160 },
-      { node_key: 'end', node_type: 'end', config: {}, position_y: 320 },
     ],
   };
 }

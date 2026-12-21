@@ -165,7 +165,7 @@ export const ADD_NODE_TYPES: NodeType[] = [
   'assign_agent',
   'connect_flow',
   'handoff',
-  'end',
+  // 'end' is not offered: a step with no next step ends the run (old flows' End steps still run).
 ];
 
 /**

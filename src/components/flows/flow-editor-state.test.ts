@@ -234,7 +234,8 @@ describe("channel palettes (Stage 1)", () => {
     const steps = nodeTypesForScope("instagram");
     for (const whatsappOnly of ["send_template", "send_form", "ask_location", "ask_address", "send_catalog"] as const)
       expect(steps).not.toContain(whatsappOnly);
-    expect(steps).toEqual(expect.arrayContaining(["send_message", "send_buttons", "condition", "ai_reply", "handoff", "end"]));
+    expect(steps).toEqual(expect.arrayContaining(["send_message", "send_buttons", "condition", "ai_reply", "handoff"]));
+    expect(steps).not.toContain("end");
     // Stage 2 (2D): the Instagram-only steps have their forms, so the Instagram palette offers them.
     for (const instagramOnly of INSTAGRAM_ONLY_NODE_TYPES) expect(steps).toContain(instagramOnly);
     // Stage 3: Live comments, ref links and click-to-Direct ads (ad_click).

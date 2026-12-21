@@ -82,11 +82,13 @@ export interface GuidedSetupRequest {
  * The guided setup sheet, opened over My Automations: `request.wizard` starts a new setup, `request.editId`
  * reads a flow's answers back (falling back to the flow builder when the form can't show it). Each request
  * opens once, even the same setup again. `onClose(changed)` clears the request; `changed` means a new draft
- * was saved and the list should reload.
+ * was saved and the list should reload. `onCreated` runs for a new setup's draft before the builder opens
+ * (My Automations files it in the picked folder).
  */
-export function GuidedSetupSheet({ request, onClose }: {
+export function GuidedSetupSheet({ request, onClose, onCreated }: {
   request: GuidedSetupRequest | null;
   onClose: (changed: boolean) => void;
+  onCreated?: (flowId: string) => Promise<void>;
 }) {
   const requested = request?.wizard ?? null;
   const editId = request?.editId ?? null;
@@ -207,6 +209,7 @@ export function GuidedSetupSheet({ request, onClose }: {
         close(true);
         return;
       }
+      await onCreated?.(json.flow.id);
       setWizard(null);
       toast.success(t('created'));
       router.push(channelPath('instagram', 'flows', json.flow.id));

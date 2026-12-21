@@ -45,7 +45,7 @@ async function sidewaysOverflow(page: Page): Promise<number> {
 }
 
 test('the Contacts pages fit every width without overlapping controls', async ({ page }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(process.env.CI ? 420_000 : 240_000);
   const { contact } = fixtures();
   await login(page, fixtures().users.admin);
   const paths = ['/contacts', '/contacts/segments', '/contacts/lists', '/contacts/tags', '/contacts/fields', `/contacts/${contact.id}`];

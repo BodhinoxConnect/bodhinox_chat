@@ -36,7 +36,8 @@ describe.skipIf(!fixtureDatabaseUrls())('automation health on PostgreSQL (v1.5-k
     const a = w.accountId, u = w.users.owner.userId;
     const flow = await one("INSERT INTO flows(account_id,user_id,name,status,trigger_type,created_at) VALUES($1,$2,$3,'draft','keyword',now()-interval '20 days')", [a, u, `Order help ${share}`]);
     const nodes = [
-      { node_key: 'ask', node_type: 'send_message', config: { text: SECRET } },
+      // Points at a step that does not exist, so the publish check fails (a step with no next step is allowed).
+      { node_key: 'ask', node_type: 'send_message', config: { text: SECRET, next_node_key: 'gone_step' } },
       { node_key: 'promo', node_type: 'send_template', config: { template_name: 'gone_template', language: 'en_US' } },
     ];
     const version = await one(`INSERT INTO flow_versions(account_id,flow_id,version,trigger_type,trigger_config,entry_node_id,fallback_policy,channel_scope,nodes)

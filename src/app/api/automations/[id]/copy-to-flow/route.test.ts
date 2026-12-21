@@ -134,7 +134,7 @@ it('makes one draft flow in the caller\'s workspace from the rule and leaves the
   expect(h.flows).toHaveLength(1);
   expect(h.flows[0]).toMatchObject({ account_id: ACCOUNT_A, status: 'draft', trigger_type: 'keyword', entry_node_id: 'start', test_numbers: [] });
   expect(h.nodes.every((n) => n.account_id === ACCOUNT_A && n.flow_id === h.flows[0].id)).toBe(true);
-  expect(h.nodes.map((n) => n.node_type)).toEqual(['start', 'send_message', 'set_tag', 'end']);
+  expect(h.nodes.map((n) => n.node_type)).toEqual(['start', 'send_message', 'set_tag']);
   // The rule and its steps are untouched: still active, same config.
   expect(JSON.stringify([h.automations, h.steps])).toBe(before);
 });

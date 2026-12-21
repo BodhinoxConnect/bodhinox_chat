@@ -84,7 +84,7 @@ import { FormSendError } from '@/lib/whatsapp/forms/send';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { NoNumberError } from '@/lib/whatsapp/numbers';
 import { StagingSendRefusedError } from '@/lib/runtime/staging-guard';
-import { advanceFromNodeKey } from '../engine';
+import { advanceFromNodeKey, claimReplyTransition } from '../engine';
 import type { FlowNodeRow, FlowRunRow } from '../types';
 import { divertSendFailure, recordedFailurePath, sendFailureCode, takeSendFailurePath, windowClosedFailurePath } from './send-failure';
 
@@ -107,6 +107,38 @@ beforeEach(() => {
   h.stop.mockReset().mockResolvedValue(null);
 });
 afterEach(() => vi.unstubAllEnvs());
+
+// The End step is optional: a step with no next step ends the run as completed, never as failed.
+// (Kept here for this file's fake senders and database.)
+describe('a step with no next step', () => {
+  it.each(['', undefined])('ends the run as completed after sending (next %j)', async (next) => {
+    await advanceFromNodeKey(db, run(), 'first', new Map([['first', step('send_message', { text: 'Hi', next_node_key: next })]]));
+    expect(h.send.mock.calls.map((c) => c[0])).toEqual(['first']);
+    expect(h.ended).toEqual([{ status: 'completed', reason: 'end_node' }]);
+    expect(h.events.filter((e) => e.type === 'error')).toEqual([]);
+  });
+
+  it('a randomizer path or condition branch with no next step ends the run as completed', async () => {
+    await advanceFromNodeKey(db, run(), 'first', new Map([['first', step('randomizer', { sticky: false, paths: [{ id: 'A', weight: 100, next_node_key: '' }] })]]));
+    await advanceFromNodeKey(db, run(), 'first', new Map([['first', step('condition', { subject: 'var', subject_key: 'x', operator: 'is_set', true_next: 'gone', false_next: '' })]]));
+    expect(h.ended).toEqual([{ status: 'completed', reason: 'end_node' }, { status: 'completed', reason: 'end_node' }]);
+  });
+
+  it("an old flow's End step still ends the run as before", async () => {
+    await advanceFromNodeKey(db, run(), 'first', new Map([
+      ['first', step('send_message', { text: 'Hi', next_node_key: 'done' })], ['done', step('end', {}, 'done')],
+    ]));
+    expect(h.ended).toEqual([{ status: 'completed', reason: 'end_node' }]);
+  });
+
+  it('a reply to a step with no next step keeps the run on that step (so the advance after it ends the run)', async () => {
+    const updates: Record<string, unknown>[] = [];
+    const rec = { ...chain, update: (row: Record<string, unknown>) => { updates.push(row); return rec; }, select: () => rec, eq: () => rec };
+    const waiting = { ...run(), current_node_key: 'ask' } as FlowRunRow;
+    expect(await claimReplyTransition({ from: () => rec } as never, waiting, '', { vars: { name: 'Ana' } })).toBe(true);
+    expect(updates[0]).toMatchObject({ current_node_key: 'ask', transition_seq: 5, vars: { name: 'Ana' } });
+  });
+});
 
 describe('sendFailureCode', () => {
   it.each<[string, unknown]>([

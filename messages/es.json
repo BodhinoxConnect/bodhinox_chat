@@ -5638,7 +5638,11 @@
       "moved": "Movida a {name}.",
       "movedTop": "Movida al nivel principal.",
       "saveFailed": "No se pudo guardar la carpeta. Inténtalo de nuevo.",
-      "count": "{count, plural, =1 {# automatización} other {# automatizaciones}}"
+      "count": "{count, plural, =1 {# automatización} other {# automatizaciones}}",
+      "fileFailed": "La automatización se creó, pero no se pudo guardar en {name}. Usa Mover a carpeta.",
+      "emptyTitle": "{name} está vacía",
+      "emptyBody": "Las automatizaciones nuevas que crees aquí se guardan en esta carpeta.",
+      "emptyCreate": "Crear automatización"
     },
     "listRow": {
       "runs": "Ejecuciones",
