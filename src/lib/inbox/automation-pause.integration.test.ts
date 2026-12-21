@@ -21,6 +21,7 @@ import {
   pauseAutomations,
   pauseForAgentReplyNow,
   resumeAutomations,
+  resumeFromInbox,
 } from './automation-pause';
 import { botRepliesPaused } from '@/lib/whatsapp/bot-pause';
 import { encrypt } from '@/lib/whatsapp/encryption';
@@ -102,6 +103,30 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('timed pause of automated re
     for (const id of [c.id, second]) expect(await state(id)).toEqual({ bot_paused: true, bot_paused_until: null, bot_paused_by: ownerA });
     expect(await resumeAutomations(A, { contactId: c.contact, byUserId: ownerA })).toBe(2);
     for (const id of [c.id, second]) expect(await state(id)).toEqual({ bot_paused: false, bot_paused_until: null, bot_paused_by: null });
+  });
+
+  it('a member’s Resume hands the chat back to the AI only where the AI answers the channel', async () => {
+    const c = await conversation(A, ownerA);
+    const held = () => q(`UPDATE conversations SET bot_paused=true, ai_autoreply_disabled=true, assigned_agent_id=$2, ai_reply_count=3,
+      ai_handoff_summary='note' WHERE id=$1`, [c.id, agentA]);
+    const row = async () => (await q(`SELECT bot_paused, ai_autoreply_disabled, assigned_agent_id::text AS assigned, ai_reply_count, ai_handoff_summary
+      FROM conversations WHERE id=$1`, [c.id])).rows[0];
+    const resume = (account = A) => withTenant({ accountId: account, userId: agentA, role: 'agent' }, (tx) =>
+      resumeFromInbox(account, { conversationId: c.id, byUserId: agentA }, tx), getPrisma());
+    const kept = { bot_paused: false, ai_autoreply_disabled: false, assigned: agentA, ai_reply_count: 3, ai_handoff_summary: 'note' };
+    // No AI in the workspace, then AI on for Instagram only: this WhatsApp chat keeps its person.
+    await held(); await resume(); expect(await row()).toEqual(kept);
+    await q(`INSERT INTO ai_configs(account_id,created_by,provider,model,api_key,is_active,auto_reply_enabled,instagram_auto_reply_enabled)
+      VALUES($1,$2,'openai','test','test-only',true,false,true)`, [A, ownerA]);
+    await held(); await resume(); expect(await row()).toEqual(kept);
+    await q('UPDATE ai_configs SET auto_reply_enabled=true WHERE account_id=$1', [A]);
+    // Another workspace's resume reaches nothing here.
+    await held(); await resume(B); expect((await row()).assigned).toBe(agentA);
+    // A flow's resume never unassigns.
+    await resumeAutomations(A, { conversationId: c.id, byUserId: null }); expect(await row()).toEqual(kept);
+    await held(); await resume();
+    expect(await row()).toEqual({ bot_paused: false, ai_autoreply_disabled: false, assigned: null, ai_reply_count: 0, ai_handoff_summary: null });
+    await q('DELETE FROM ai_configs WHERE account_id=$1', [A]);
   });
 
   it('reads an expired pause as not paused and clears it, so the next inbound reaches the bots', async () => {

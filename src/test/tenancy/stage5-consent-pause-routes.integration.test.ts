@@ -50,7 +50,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] Stage 5 consent and pause routes k
     expect(await pauseRow(pair.a.conversationId)).toMatchObject({ bot_paused: true, bot_paused_by: agent.userId });
     const resumed = await callRoute(POST, await signedRequest(agent, 'POST', '/api/inbox/pause',
       { conversation_id: pair.a.conversationId, action: 'resume' }));
-    expect(await resumed.json()).toEqual({ paused: false, until: null, paused_by: null });
+    expect(await resumed.json()).toEqual({ paused: false, until: null, assigned_agent_id: null, paused_by: null });
     expect(await pauseRow(pair.a.conversationId)).toEqual({ bot_paused: false, bot_paused_until: null, bot_paused_by: null });
   });
 
