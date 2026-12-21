@@ -26,6 +26,7 @@ test.describe('authentication', () => {
 
   test('a slow session answer keeps the member on the page they opened', async ({ page }) => {
     await login(page, fixtures().users.agent);
+    await page.waitForURL(/\/dashboard/); // login() returns before this navigation is over
     // Longer than the 3 seconds after which the app used to take a member for signed out.
     await page.route('**/api/auth/session', async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 5_000));

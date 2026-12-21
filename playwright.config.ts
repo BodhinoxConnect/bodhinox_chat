@@ -20,8 +20,8 @@ export default defineConfig({
   // CI runs on 2-core machines (private repository), where a page's first compile can take
   // most of a minute; a longer limit keeps cold compiles from failing a test.
   timeout: process.env.CI ? 240_000 : 60_000,
-  // The same machines also make a page's first load slower than the local 15 s check allows.
-  expect: { timeout: process.env.CI ? 30_000 : 15_000 },
+  // The same machines also compile the inbox's many API routes on first use for longer than 30 s.
+  expect: { timeout: process.env.CI ? 60_000 : 15_000 },
   forbidOnly: !!process.env.CI,
   reporter: process.env.CI
     ? [['list'], ['html', { open: 'never', outputFolder: path.join(E2E_RUN_DIR, 'report') }]]
