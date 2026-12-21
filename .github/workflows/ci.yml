@@ -1,8 +1,38 @@
 name: Bodhinox validation
+# A change that only touches planning documents, the top-level notes (README, CLAUDE.md, ...)
+# or the knowledge graph runs nothing; Railway ignores those files too (its watch paths).
 on:
   pull_request:
+    paths:
+      - '**'
+      - '!docs/**'
+      # Documents that tests or the app read still run everything.
+      - 'docs/*.md'
+      - 'docs/release/**'
+      - 'docs/product/**'
+      - 'docs/support-link/**'
+      - 'docs/testing/**'
+      - '!*.md'
+      - '!.github/*.md'
+      - '!graphify-out/**'
   push:
     branches: [main, 'codex/**']
+    paths:
+      - '**'
+      - '!docs/**'
+      # Documents that tests or the app read still run everything.
+      - 'docs/*.md'
+      - 'docs/release/**'
+      - 'docs/product/**'
+      - 'docs/support-link/**'
+      - 'docs/testing/**'
+      - '!*.md'
+      - '!.github/*.md'
+      - '!graphify-out/**'
+  # Nightly browser tests on main keep the shared Turbopack cache warm for new pull requests
+  # (a pull request can only restore main's cache, and pushes to main skip the browser tests).
+  schedule:
+    - cron: '30 20 * * *'
 permissions:
   contents: read
 concurrency:
@@ -14,6 +44,7 @@ concurrency:
 jobs:
   checks:
     name: typecheck, lint and build
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     env:
       DATABASE_ENV_FILE: .env.test
@@ -37,6 +68,7 @@ jobs:
 
   unit:
     name: unit tests
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     env:
       DATABASE_ENV_FILE: .env.test
@@ -53,6 +85,7 @@ jobs:
 
   db:
     name: database tests
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -84,6 +117,9 @@ jobs:
 
   e2e:
     name: browser tests (${{ matrix.shard }}/3)
+    # Pull requests and the nightly run. A push to main does not repeat them: the pull request
+    # already passed them on a branch kept up to date with main, and the deploy waits for CI.
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -159,7 +195,7 @@ jobs:
   # Railway waits for these checks, so a green push to main migrates the
   # production database before its code deploys.
   migrate:
-    needs: [checks, unit, db, e2e]
+    needs: [checks, unit, db]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     uses: ./.github/workflows/migrations.yml
     secrets: inherit
