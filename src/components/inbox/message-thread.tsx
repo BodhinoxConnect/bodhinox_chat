@@ -1554,8 +1554,9 @@ export function MessageThread({
         body: JSON.stringify({ conversation_id: conversation.id, action: pause ? 'pause' : 'resume', scope: 'conversation', ...(pause ? { minutes } : {}) }),
       });
       if (!res.ok) throw new Error('pause');
-      const json = (await res.json()) as { paused: boolean; until: string | null };
-      onConversationPatch?.(conversation.id, { bot_paused: json.paused, bot_paused_until: json.until } as Partial<Conversation>);
+      const json = (await res.json()) as { paused: boolean; until: string | null; assigned_agent_id: string | null };
+      onConversationPatch?.(conversation.id, { bot_paused: json.paused, bot_paused_until: json.until,
+        assigned_agent_id: json.assigned_agent_id, ...(pause ? {} : { ai_autoreply_disabled: false }) } as Partial<Conversation>);
       toast.success(!json.paused ? t('automationResumedToast') : json.until
         ? t('automationResumesToast', { time: format.dateTime(new Date(json.until), { dateStyle: 'medium', timeStyle: 'short' }) })
         : t('automationPausedToast'));

@@ -93,6 +93,19 @@ export async function resumeAutomations(accountId: string, input: ResumeInput, t
 }
 
 /**
+ * A member's Resume. Where the AI answers this channel it also hands the chat back to the AI, like "Resume AI":
+ * the AI never answers an assigned chat, so the assignment is released and its reply count starts again.
+ * Without AI on the channel the assignment stays. Flows use resumeAutomations and never unassign anyone.
+ */
+export async function resumeFromInbox(accountId: string, input: ResumeInput, tx: TenantTransaction): Promise<void> {
+  await resumeAutomations(accountId, input, tx);
+  await tx.$executeRaw(Prisma.sql`UPDATE conversations SET assigned_agent_id=NULL, ai_reply_count=0, ai_handoff_summary=NULL
+    WHERE ${targetSql(accountId, input)} AND EXISTS (SELECT 1 FROM ai_configs a WHERE a.account_id=${accountId}::uuid AND a.is_active
+      AND CASE conversations.channel WHEN 'instagram' THEN a.instagram_auto_reply_enabled
+        WHEN 'webchat' THEN a.webchat_auto_reply_enabled ELSE a.auto_reply_enabled END)`);
+}
+
+/**
  * Clears a pause whose time has passed, so code that reads bot_paused directly
  * sees it resumed. Idempotent; a pause that is still running, or one until
  * resumed, is untouched. Returns whether it cleared one.
