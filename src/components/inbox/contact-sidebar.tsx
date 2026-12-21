@@ -8,6 +8,7 @@ import { useFormatter } from '@/lib/format/use-formatter';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { ArrowUp, Clock, RefreshCw, Copy, Check, ChevronRight, IdCard, ListChecks, Pencil, Plus, StickyNote, Tag, UserRound, Workflow } from 'lucide-react';
 import { PanelIcon } from '@/components/inbox/panel-icon';
+import { NewTagForm, TAGS_CHANGED } from '@/components/inbox/new-tag-form';
 import { BotPauseControl } from '@/components/inbox/bot-pause-control';
 import { KhagaSection } from '@/components/inbox/khaga-section';
 import { useAssistAvailability } from '@/components/inbox/ai-assist/use-ai-assist';
@@ -100,6 +101,7 @@ export function ContactSidebar({
   lastMessageAt = null,
 }: ContactSidebarProps) {
   const t = useTranslations('Inbox.sidebar');
+  const tTags = useTranslations('Settings.tagsAndFields');
   const tThread = useTranslations('Inbox.messageThread');
   const tChannel = useTranslations('Inbox.channel');
   const { formatDate } = useWorkspaceTime();
@@ -221,6 +223,26 @@ export function ContactSidebar({
     } finally {
       setBusy(false);
     }
+  }
+  /** Makes a tag and puts it on the contact; a tag that already has this name is used instead of a second one. */
+  async function createTag(name: string, color: string) {
+    let made = false;
+    await mutate(async () => {
+      if (!contactId || !user || !accountId) return;
+      let id = lists?.availableTags.find((tag) => tag.name.trim().toLowerCase() === name.toLowerCase())?.id;
+      if (!id) {
+        // account_id is mandatory on every account-scoped insert (NOT NULL + row rules, no default).
+        const { data: row, error: failed } = await createClient()
+          .from('tags').insert({ user_id: user.id, account_id: accountId, name, color }).select('id').single();
+        if (failed || !row) throw new Error(tTags('failedToCreateTag'));
+        id = (row as { id: string }).id;
+        window.dispatchEvent(new Event(TAGS_CHANGED));
+        setLists(await loadWorkspaceLists(accountId, { fresh: true }));
+      }
+      made = true;
+      await addContactTag(contactId, id);
+    });
+    return made;
   }
   if (!contact) return null;
   const current = data?.contact ?? contact;
@@ -510,9 +532,9 @@ export function ContactSidebar({
                     )
                   )}
                   {canSendMessages && pickingTags && (
-                    <div className="border-border rounded-xl border p-2">
+                    <div className="border-border space-y-2 rounded-xl border p-2">
                       {lists && !lists.availableTags.length ? (
-                        <p className="text-muted-foreground text-xs">{t('noAvailableTags')}</p>
+                        !canEditSettings && <p className="text-muted-foreground text-xs">{t('noAvailableTags')}</p>
                       ) : (
                         <ul className="flex flex-wrap gap-1.5">
                           {(lists?.availableTags ?? []).map((tag) => {
@@ -542,6 +564,7 @@ export function ContactSidebar({
                           })}
                         </ul>
                       )}
+                      {canEditSettings && <NewTagForm key={contact.id} disabled={disabled} onCreate={createTag} />}
                     </div>
                   )}
                 </div>

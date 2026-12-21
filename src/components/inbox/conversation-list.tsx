@@ -53,6 +53,7 @@ import {
 } from 'react';
 import { createClient } from '@/lib/data/client';
 import { INBOX_FULL_RELOAD_MS, nextSyncCursor, type ListOrder } from '@/lib/inbox/conversations';
+import { TAG_COLOURS, TAG_NAME_MAX, TAGS_CHANGED } from '@/components/inbox/new-tag-form';
 import type { SessionFilter } from '@/lib/inbox/session';
 import {
   BulkRequestError,
@@ -263,18 +264,6 @@ const MAX_BULK = 5000;
 const TAB_VIEWS: readonly string[] = ['lifecycle-requesting', 'lifecycle-assigned'];
 /** Views the toolbar shows itself (Status menu and Unread), so they need no chip. */
 const TOOLBAR_VIEWS: readonly string[] = ['all', 'open', 'closed', 'unread', 'waiting', 'expiring-soon', 'favourites', 'failed', 'spam', ...TAB_VIEWS];
-
-// The tag colours Settings offers, so a tag made here looks like one made there (named by the label colour words).
-const TAG_COLOURS = [
-  { name: 'red', hex: '#ef4444' },
-  { name: 'orange', hex: '#f97316' },
-  { name: 'amber', hex: '#f59e0b' },
-  { name: 'green', hex: '#10b981' },
-  { name: 'teal', hex: '#06b6d4' },
-  { name: 'blue', hex: '#3b82f6' },
-  { name: 'violet', hex: '#8b5cf6' },
-  { name: 'pink', hex: '#ec4899' },
-];
 
 export function ConversationList({
   busyIds,
@@ -637,6 +626,11 @@ export function ConversationList({
       cancelled = true;
     };
   }, [tagsVersion]);
+  useEffect(() => {
+    const onChanged = () => setTagsVersion((v) => v + 1);
+    window.addEventListener(TAGS_CHANGED, onChanged);
+    return () => window.removeEventListener(TAGS_CHANGED, onChanged);
+  }, []);
 
   // Create and delete labels and tags from the rail. Labels: agents create, owners and admins
   // delete (D3), through /api/inbox/labels. Tags: admins and above (the tags resource's write role).
@@ -1949,7 +1943,7 @@ export function ConversationList({
             : LABEL_COLORS.map((c) => ({ value: c, label: tLabels(`colors.${c}`), className: LABEL_DOT_CLASS[c] }))
         }
         defaultColour={creating === 'tag' ? TAG_COLOURS[5].hex : 'blue'}
-        maxLength={creating === 'tag' ? 50 : 40}
+        maxLength={creating === 'tag' ? TAG_NAME_MAX : 40}
         onCreate={(name, colour) => (creating === 'tag' ? createTag(name, colour) : createLabel(name, colour))}
       />
       {listHead}
