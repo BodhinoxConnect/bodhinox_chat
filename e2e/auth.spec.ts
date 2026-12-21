@@ -24,6 +24,21 @@ test.describe('authentication', () => {
     await expect(page).toHaveURL(/\/dashboard/);
   });
 
+  test('a slow session answer keeps the member on the page they opened', async ({ page }) => {
+    await login(page, fixtures().users.agent);
+    // Longer than the 3 seconds after which the app used to take a member for signed out.
+    await page.route('**/api/auth/session', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 5_000));
+      await route.continue().catch(() => undefined);
+    });
+    const left: string[] = [];
+    page.on('framenavigated', (frame) => { if (frame === page.mainFrame() && !frame.url().includes('/contacts')) left.push(frame.url()); });
+    await page.goto('/contacts');
+    await expect(page.getByRole('heading', { level: 1, name: 'Contacts' })).toBeVisible();
+    expect(left).toEqual([]);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  });
+
   test('the code field appears only after the server asks for it, for a member with two-step sign-in', async ({ page }) => {
     const workspace = await seedWorkspace('mfa-login');
     try {
