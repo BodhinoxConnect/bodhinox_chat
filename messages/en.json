@@ -1396,6 +1396,8 @@
       "mine": "Mine",
       "unassigned": "Unassigned",
       "favourites": "Favourites",
+      "history": "History",
+      "historyHint": "The customer has not written for 24 hours. On WhatsApp, send a template to start the chat again.",
       "reminders": "Reminders",
       "labels": "Labels",
       "failed": "Failed",

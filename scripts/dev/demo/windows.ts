@@ -1,5 +1,6 @@
-// Demo data, open windows: moves the last customer message of every WhatsApp and Instagram chat, and
-// the replies after it, into the last 10 hours, so each 24-hour window is open for at least 14 more.
+// Demo data, open windows: moves the last customer message of every open WhatsApp and Instagram chat,
+// and the replies after it, into the last 10 hours, so each 24-hour window is open for at least 14 more.
+// Resolved chats stay as they are: they fill the Inbox's History.
 // Earlier messages keep their dates. The windows close again with time: run it again to reopen them.
 //
 //   npx tsx scripts/dev/seed-demo.ts <owner-email> windows
@@ -15,7 +16,7 @@ export async function seed(db: pg.Client, ctx: DemoCtx): Promise<void> {
       - interval '595 minutes' * (row_number() OVER (ORDER BY last_message_at DESC NULLS LAST, id) - 1) / count(*) OVER () AS target
     FROM (SELECT c.id, c.last_message_at, (SELECT max(m.created_at) FROM messages m
         WHERE m.account_id = c.account_id AND m.conversation_id = c.id AND m.sender_type = 'customer') AS last_at
-      FROM conversations c WHERE c.account_id = $1 AND c.channel IN ('whatsapp', 'instagram')) x
+      FROM conversations c WHERE c.account_id = $1 AND c.status <> 'closed' AND c.channel IN ('whatsapp', 'instagram')) x
     WHERE last_at IS NOT NULL`, [ctx.accountId, ctx.now]);
   // The replies follow within four minutes, in the order they had.
   await db.query(`WITH moved AS (
@@ -29,7 +30,6 @@ export async function seed(db: pg.Client, ctx: DemoCtx): Promise<void> {
   // A first reply still owed is due soon instead of weeks ago.
   await db.query(`UPDATE conversations c SET
       last_message_at = (SELECT max(m.created_at) FROM messages m WHERE m.account_id = c.account_id AND m.conversation_id = c.id),
-      first_response_due_at = CASE WHEN c.first_responded_at IS NULL AND c.first_response_due_at < $2 THEN $2::timestamptz + interval '3 hours' ELSE c.first_response_due_at END,
-      resolved_at = CASE WHEN c.resolved_at IS NOT NULL THEN greatest(c.resolved_at, w.target + interval '4 minutes') END
+      first_response_due_at = CASE WHEN c.first_responded_at IS NULL AND c.first_response_due_at < $2 THEN $2::timestamptz + interval '3 hours' ELSE c.first_response_due_at END
     FROM demo_windows w WHERE c.account_id = $1 AND c.id = w.id`, [ctx.accountId, ctx.now]);
 }

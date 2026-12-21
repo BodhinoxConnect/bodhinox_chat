@@ -1264,6 +1264,8 @@
       "mine": "Les miennes",
       "unassigned": "Non attribué",
       "favourites": "Favoris",
+      "history": "Historique",
+      "historyHint": "Le client n'a pas écrit depuis 24 heures. Sur WhatsApp, envoyez un modèle pour reprendre la conversation.",
       "reminders": "Rappels",
       "labels": "Libellés",
       "failed": "En échec",

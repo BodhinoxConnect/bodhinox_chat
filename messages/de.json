@@ -1264,6 +1264,8 @@
       "mine": "Meine",
       "unassigned": "Nicht zugewiesen",
       "favourites": "Favoriten",
+      "history": "Verlauf",
+      "historyHint": "Der Kunde hat seit 24 Stunden nicht geschrieben. Sende auf WhatsApp eine Vorlage, um den Chat wieder aufzunehmen.",
       "reminders": "Erinnerungen",
       "labels": "Labels",
       "failed": "Fehlgeschlagen",

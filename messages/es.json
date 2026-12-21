@@ -1396,6 +1396,8 @@
       "mine": "Mías",
       "unassigned": "Sin asignar",
       "favourites": "Favoritas",
+      "history": "Historial",
+      "historyHint": "El cliente no ha escrito en 24 horas. En WhatsApp, envía una plantilla para retomar la conversación.",
       "reminders": "Recordatorios",
       "labels": "Etiquetas",
       "failed": "Fallidos",

@@ -140,7 +140,8 @@ export interface AgentFilter {
 // the rows of the pages it loaded.
 
 export type ListConsent = 'any' | 'opted_in' | 'opted_out' | 'none';
-export type ListSession = 'all' | 'active' | 'expired';
+/** 'current': the open windows, newest message first ('active' puts the window that closes next first). */
+export type ListSession = 'all' | 'active' | 'current' | 'expired';
 /** A channel with an inbox page of its own. */
 export type ListScopeChannel = 'whatsapp' | 'instagram';
 /** A channel the All view can narrow to (website chat: v1.2-w3, only while WEBCHAT_ENABLED is on). */
@@ -174,7 +175,7 @@ const LIST_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
 const CHANNELS: readonly string[] = ['whatsapp', 'instagram'];
 const CHANNELS_WITH_WEBCHAT: readonly string[] = [...CHANNELS, 'webchat'];
 const CONSENTS: readonly string[] = ['any', 'opted_in', 'opted_out', 'none'];
-const SESSIONS: readonly string[] = ['all', 'active', 'expired'];
+const SESSIONS: readonly string[] = ['all', 'active', 'current', 'expired'];
 
 /** The query as URL parameters (defaults left out, so equal queries give equal strings). */
 export function listQueryParams(query: InboxListQuery): URLSearchParams {

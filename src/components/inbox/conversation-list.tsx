@@ -103,6 +103,7 @@ import {
   UserRound,
   Tag as TagIcon,
   Building2,
+  History,
   Phone,
   PhoneMissed,
   ShieldCheck,
@@ -505,7 +506,8 @@ export function ConversationList({
       company: selectedCompany,
       consent: consentFilter,
       search: debouncedSearch,
-      session: sessionFilter,
+      // All chats leaves out the old ones: they are in History. A search looks through both.
+      session: filter === 'all' && sessionFilter === 'all' && !debouncedSearch ? 'current' : sessionFilter,
     }),
     [scope, filter, activeChannelFilter, activeNumberFilter, activeAccountFilter, agentFilter.agent, selectedTagIds, selectedCompany, consentFilter, debouncedSearch, sessionFilter]
   );
@@ -727,7 +729,7 @@ export function ConversationList({
     return values.map((value) => ({
       value,
       label: (FILTER_OPTIONS.find((o) => o.value === value) ?? FOLDER_OPTIONS.find((o) => o.value === value))?.label ?? value,
-      count: counts?.views[value as keyof InboxListCounts['views']],
+      count: value === 'all' ? counts?.activeWindow : counts?.views[value as keyof InboxListCounts['views']],
     }));
   }, [counts, folders, FILTER_OPTIONS, FOLDER_OPTIONS]);
 
@@ -742,7 +744,8 @@ export function ConversationList({
           reminders: tFolders('reminders'),
           myTeam: t('filterMyTeam'),
         },
-        views: counts?.views,
+        // All counts the chats it lists: the open windows, without History.
+        views: counts ? { ...counts.views, all: counts.activeWindow } : undefined,
         hasFolders: Boolean(folders),
         reminders: folders?.reminders,
         labels: folders?.labels,
@@ -752,6 +755,9 @@ export function ConversationList({
     [tFolders, t, counts, folders, myTeam]
   );
 
+  // History: every chat whose customer has not written for 24 hours, resolved or not (AiSensy's History).
+  const inHistory = sessionFilter === 'expired' && filter === 'all';
+  const historyCount = counts ? Math.max(0, counts.views.all - counts.activeWindow) : undefined;
   const activeWindowCount = counts?.activeWindow ?? 0;
   const sessionCounts = { expired: counts?.windows.expired ?? 0 };
 
@@ -1069,7 +1075,7 @@ export function ConversationList({
   ];
   // A view picked in the builder (not a folder or a toolbar status, which show their own state) and an expired-window pick.
   const viewPicked = !TOOLBAR_VIEWS.includes(filter) && !isFolderValue(folderEntries, filter);
-  const expiredPicked = sessionFilter === 'expired';
+  const expiredPicked = sessionFilter === 'expired' && !inHistory;
   const pickedCount =
     (viewPicked ? 1 : 0) +
     (expiredPicked ? 1 : 0) +
@@ -1711,8 +1717,13 @@ export function ConversationList({
 
   // ---------------------------------------------------------------- folder rail (xl+)
   const pickFolder = (value: InboxFilter) => {
-    if (value === 'all') setSessionFilter('all');
+    // Leaving History for a folder shows the whole folder, not only its old chats.
+    if (value === 'all' || inHistory) setSessionFilter('all');
     selectFilter(value);
+  };
+  const pickHistory = () => {
+    setSessionFilter('expired');
+    selectFilter('all');
   };
   const folderItem = (value: InboxFilter, label: string, count?: number, icon?: RailItem['icon']): RailItem => ({
     key: value,
@@ -1727,7 +1738,7 @@ export function ConversationList({
     {
       key: 'folders',
       items: [
-        { ...folderItem('all', t('statusAll'), counts?.views.all, InboxIcon), selected: filter === 'all' && sessionFilter === 'all' },
+        { ...folderItem('all', t('statusAll'), counts?.activeWindow, InboxIcon), selected: filter === 'all' && sessionFilter === 'all' },
         { ...folderItem('unassigned', tFolders('unassigned'), counts?.views.unassigned, UserX), dot: (counts?.views.unassigned ?? 0) > 0 },
         ...(folders
           ? [
@@ -1735,6 +1746,7 @@ export function ConversationList({
               folderItem('reminders', tFolders('reminders'), folderEntries.find((entry) => entry.value === 'reminders')?.count, Bell),
             ]
           : []),
+        { key: 'history', label: tFolders('history'), count: historyCount, icon: History, title: tFolders('historyHint'), selected: inHistory, onPick: pickHistory },
         // Waiting, Expiring soon, Favourites and Failed have no count here: they are in the Status menu.
         ...(myTeam ? [folderItem('my-team', t('filterMyTeam'), undefined, Users)] : []),
       ],
@@ -1900,9 +1912,19 @@ export function ConversationList({
             active={filter}
             label={tFolders('title')}
             onPick={pickFolder}
+            history={railShown ? undefined : { label: tFolders('history'), count: historyCount, selected: inHistory, onPick: pickHistory }}
           />
         )}
         {!toolbarInSlot && chipRow}
+      </div>
+    </div>
+  );
+  const historyNote = inHistory && (
+    <div data-history-note className="flex gap-2.5 px-4 pt-3 pb-2">
+      <History className="text-muted-foreground mt-0.5 size-4 shrink-0" aria-hidden />
+      <div className="min-w-0">
+        <h2 className="text-[13px] leading-5 font-semibold">{tFolders('history')}</h2>
+        <p className="text-muted-foreground text-xs leading-4">{tFolders('historyHint')}</p>
       </div>
     </div>
   );
@@ -1931,6 +1953,7 @@ export function ConversationList({
         onCreate={(name, colour) => (creating === 'tag' ? createTag(name, colour) : createLabel(name, colour))}
       />
       {listHead}
+      {historyNote}
 
       {/* Conversation Items.
           `min-h-0` is load-bearing: a flex child defaults to

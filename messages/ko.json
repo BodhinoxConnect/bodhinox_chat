@@ -1396,6 +1396,8 @@
       "mine": "내 대화",
       "unassigned": "미배정",
       "favourites": "즐겨찾기",
+      "history": "지난 대화",
+      "historyHint": "고객이 24시간 동안 메시지를 보내지 않았습니다. WhatsApp에서는 템플릿을 보내 대화를 다시 시작하세요.",
       "reminders": "리마인더",
       "labels": "라벨",
       "failed": "실패",

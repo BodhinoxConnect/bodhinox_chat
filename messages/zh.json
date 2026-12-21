@@ -1264,6 +1264,8 @@
       "mine": "我的",
       "unassigned": "未分配",
       "favourites": "收藏",
+      "history": "历史",
+      "historyHint": "客户已超过 24 小时未发消息。在 WhatsApp 上发送模板即可重新开始对话。",
       "reminders": "提醒",
       "labels": "标记",
       "failed": "失败",
