@@ -1160,6 +1160,7 @@
     "scheduled": {
       "title": "定时回复",
       "schedule": "定时发送",
+      "message": "消息",
       "sendAt": "发送时间",
       "confirm": "安排",
       "scheduledFor": "已安排在 {when}",

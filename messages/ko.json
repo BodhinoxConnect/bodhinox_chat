@@ -1292,6 +1292,7 @@
     "scheduled": {
       "title": "예약 답장",
       "schedule": "예약 전송",
+      "message": "메시지",
       "sendAt": "전송 시간",
       "confirm": "예약",
       "scheduledFor": "{when}에 예약됨",

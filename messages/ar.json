@@ -1159,6 +1159,7 @@
     "scheduled": {
       "title": "الردود المجدولة",
       "schedule": "جدولة الإرسال",
+      "message": "الرسالة",
       "sendAt": "وقت الإرسال",
       "confirm": "جدولة",
       "scheduledFor": "مجدولة في {when}",

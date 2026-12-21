@@ -1292,6 +1292,7 @@
     "scheduled": {
       "title": "Scheduled replies",
       "schedule": "Schedule send",
+      "message": "Message",
       "sendAt": "Send at",
       "confirm": "Schedule",
       "scheduledFor": "Scheduled for {when}",

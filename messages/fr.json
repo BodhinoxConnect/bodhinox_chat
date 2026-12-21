@@ -1160,6 +1160,7 @@
     "scheduled": {
       "title": "Réponses planifiées",
       "schedule": "Planifier l’envoi",
+      "message": "Message",
       "sendAt": "Envoyer le",
       "confirm": "Planifier",
       "scheduledFor": "Planifiée pour {when}",

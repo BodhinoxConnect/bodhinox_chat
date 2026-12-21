@@ -1292,6 +1292,7 @@
     "scheduled": {
       "title": "Respuestas programadas",
       "schedule": "Programar envío",
+      "message": "Mensaje",
       "sendAt": "Enviar a las",
       "confirm": "Programar",
       "scheduledFor": "Programado para {when}",
