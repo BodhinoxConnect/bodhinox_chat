@@ -21680,6 +21680,7 @@
   },
   "AiAssist": {
     "summarize": "Pedir resumo ao Khaga",
+    "addAsNote": "Adicionar como nota",
     "summaryBelow": "O resumo está abaixo da conversa.",
     "summarizing": "Khaga está lendo o chat…",
     "summaryTitle": "Resumo do Khaga",

@@ -2365,7 +2365,7 @@ export function MessageThread({
       {!isInstagram && !isWebchat && <OptedOutBanner contact={contact} />}
 
       {/* Khaga's summary of this chat, asked for from the contact panel: full width, above the composer. */}
-      <AiSummaryDock conversationId={conversation.id} />
+      <AiSummaryDock conversationId={conversation.id} onAddNote={canSendMessages ? threadNotes.add : undefined} />
       {collision && <CollisionBanner others={collision.others} />}
 
       {/* Composer (a blocked contact gets none: the banner above offers Unblock). */}

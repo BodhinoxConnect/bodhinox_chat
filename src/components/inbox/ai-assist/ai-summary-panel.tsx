@@ -5,12 +5,13 @@
 // staff-facing text, rendered as plain text (never HTML or markdown), and is
 // never sent to the customer.
 
-import { useCallback, useSyncExternalStore } from "react";
-import { AlertTriangle, FileText, Loader2, X } from "lucide-react";
+import { useCallback, useState, useSyncExternalStore } from "react";
+import { AlertTriangle, FileText, Loader2, StickyNote, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { authFetch } from "@/lib/auth/client";
 import { Button } from "@/components/ui/button";
+import { NOTE_BODY_MAX } from "@/components/inbox/notes/notes-composer";
 import { reasonKey } from "./use-ai-assist";
 
 export interface SummaryView {
@@ -87,21 +88,39 @@ export function AiSummaryPanel({ conversationId, embedded = false }: { conversat
   return <AiSummaryPanelView state={state} onRun={run} onClose={() => setSummary(conversationId, IDLE)} embedded={embedded} />;
 }
 
-/** The finished summary, full width above the composer; nothing until one is asked for. */
-export function AiSummaryDock({ conversationId }: { conversationId: string }) {
+/** Saves a note on the chat; resolves true when saved. */
+type AddNote = (body: string) => Promise<boolean>;
+
+/** The finished summary, full width above the composer; nothing until one is asked for. Saved as a note, it closes: the note is in the thread. */
+export function AiSummaryDock({ conversationId, onAddNote }: { conversationId: string; /** Left out for members who cannot write notes. */ onAddNote?: AddNote }) {
   const state = useSummary(conversationId);
   if (state.kind !== "done") return null;
   return (
     <div className="max-h-[40dvh] shrink-0 overflow-y-auto">
-      <AiSummaryPanelView state={state} onRun={() => {}} onClose={() => setSummary(conversationId, IDLE)} />
+      <AiSummaryPanelView state={state} onRun={() => {}} onClose={() => setSummary(conversationId, IDLE)} onAddNote={onAddNote} />
     </div>
   );
 }
 
-export function AiSummaryPanelView({ state, onRun, onClose, embedded = false }: { state: PanelState; onRun: () => void; onClose: () => void; embedded?: boolean }) {
+export function AiSummaryPanelView({ state, onRun, onClose, onAddNote, embedded = false }: { state: PanelState; onRun: () => void; onClose: () => void; onAddNote?: AddNote; embedded?: boolean }) {
   const t = useTranslations("AiAssist");
   const tFallback = useTranslations("AiFallback");
   const { formatDate } = useWorkspaceTime();
+  const [saving, setSaving] = useState(false);
+  /** The summary as plain text, under the same headings it is read with. */
+  const noteText = (view: SummaryView) => [
+    t("summaryTitle"),
+    ...(view.sensitive.length > 0 ? [t("sensitiveBanner")] : []),
+    view.summary,
+    ...([["openQuestions", view.openQuestions], ["nextSteps", view.nextSteps]] as const)
+      .flatMap(([key, items]) => (items.length > 0 ? ["", t(key), ...items.map((item) => `• ${item}`)] : [])),
+  ].join("\n").slice(0, NOTE_BODY_MAX);
+  const addNote = async (view: SummaryView) => {
+    setSaving(true);
+    const saved = await onAddNote?.(noteText(view));
+    setSaving(false);
+    if (saved) onClose();
+  };
   const message = (reason: string | null) => {
     const k = reasonKey(reason);
     return k.ns === "AiFallback" ? tFallback(k.key) : t(k.key);
@@ -155,6 +174,12 @@ export function AiSummaryPanelView({ state, onRun, onClose, embedded = false }: 
             {t("reviewNote")}
             {state.view.dataAsOf && <> {t("dataAsOf", { time: formatDate(state.view.dataAsOf) })}</>}
           </p>
+          {onAddNote && (
+            <Button variant="outline" size="sm" className="mt-2 gap-1.5" disabled={saving} onClick={() => void addNote(state.view)}>
+              {saving ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <StickyNote className="size-3.5" aria-hidden />}
+              {t("addAsNote")}
+            </Button>
+          )}
         </section>
       )}
     </div>

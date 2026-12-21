@@ -17665,6 +17665,7 @@
   },
   "AiAssist": {
     "summarize": "Khaga से सारांश लें",
+    "addAsNote": "नोट के रूप में जोड़ें",
     "summaryBelow": "सारांश बातचीत के नीचे है।",
     "summarizing": "Khaga चैट पढ़ रहा है…",
     "summaryTitle": "Khaga का सारांश",
