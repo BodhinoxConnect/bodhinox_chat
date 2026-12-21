@@ -233,7 +233,7 @@ export function WindowStrip({
           </>
         )}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-64">
+      <DropdownMenuContent align={compact ? 'end' : 'start'} className="w-64">
         <DropdownMenuGroup>
           <DropdownMenuLabel>{t('windowStripMode')}</DropdownMenuLabel>
           <DropdownMenuRadioGroup value={mode} onValueChange={(value) => isStripMode(value) && value !== mode && onModeChange(value)}>
@@ -299,8 +299,10 @@ export function WindowStrip({
       data-compact={compact ? '' : undefined}
       className={cn('flex max-w-full min-w-0', compact ? 'items-center gap-1.5' : 'flex-col gap-1.5')}
     >
-      {modeMenu}
+      {/* In the header the button follows the avatars; on a phone the label is their title, above. */}
+      {!compact && modeMenu}
       {strip}
+      {compact && modeMenu}
       <span aria-live="polite" className="sr-only">
         {pages > 1 ? t('windowStripPage', { page: current + 1, count: pages }) : ''}
       </span>
