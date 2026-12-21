@@ -33,7 +33,7 @@ export interface DemoCtx {
 
 export const CONTACTS = 60;
 export const CONVERSATIONS = 40;
-export const MODULES = ['core', 'automation', 'campaigns', 'ads', 'commerce', 'sales', 'ai', 'instagram', 'workspace', 'features'] as const;
+export const MODULES = ['core', 'automation', 'campaigns', 'ads', 'commerce', 'sales', 'ai', 'instagram', 'workspace', 'features', 'windows'] as const;
 
 function localUrl(): string {
   const file = path.join(root, '.env.test.docker');
