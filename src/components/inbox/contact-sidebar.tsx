@@ -686,7 +686,7 @@ export function ContactSidebar({
               </details>
               <div aria-hidden className="studio-panel-gap" />
               {/* P4 UI preview: a support ticket on this chat. */}
-              <TicketSection summaryClass={summaryClass} />
+              <TicketSection key={`ticket-${conversationId ?? contact.id}`} chatKey={conversationId ?? contact.id} summaryClass={summaryClass} />
               <div aria-hidden className="studio-panel-gap" />
               {/* Notes: one field with a send arrow, then the notes newest first with how long ago. */}
               <details data-panel-section="notes" data-support-area="inbox.contact-sidebar.notes" open={notesOpen} onToggle={(event) => setNotesOpen(event.currentTarget.open)}>

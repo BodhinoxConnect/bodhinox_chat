@@ -179,6 +179,7 @@
     "shopReports": "쇼핑몰 리포트",
     "people": "모든 연락처",
     "segments": "세그먼트",
+    "callHistory": "통화 기록",
     "customFields": "사용자 지정 필드",
     "whatsappSync": "WhatsApp 동기화",
     "analyticsOverview": "개요",
@@ -27938,10 +27939,18 @@
         },
         "status": {
           "open": "Open",
+          "waiting": "Waiting for customer",
           "solved": "Solved"
         },
         "markSolved": "Mark solved",
-        "reopen": "Reopen"
+        "reopen": "Reopen",
+        "intro": "Keep track of a problem in this chat until it is solved.",
+        "subject": "Subject",
+        "subjectPlaceholder": "What is the problem?",
+        "statusLabel": "Status",
+        "solveBy": "Solve by",
+        "solvedOn": "Solved",
+        "notSaved": "This is a preview. Tickets are not saved yet and clear when you reload the page."
       }
     },
     "campaigns": {

@@ -3,6 +3,7 @@
 import { ALL_INBOXES_PATH, channelPath, type InstagramTool } from '@/lib/channels/routes';
 import type { Feature } from '@/lib/billing/entitlements-catalogue';
 import type { Channel } from '@/types';
+import { callingPublicEnabled } from '@/lib/whatsapp/calling/flag';
 
 export type SectionId =
   | 'home' | 'inbox' | 'contacts' | 'automation' | 'campaigns' | 'ai'
@@ -77,6 +78,7 @@ export function buildSections(enabled: readonly Channel[] | null | undefined, op
         { href: '/contacts/lists', labelKey: 'lists' },
         { href: '/contacts/tags', labelKey: 'tags' },
         { href: '/contacts/fields', labelKey: 'customFields', more: true },
+        ...(callingPublicEnabled() ? [{ href: '/contacts/calls', labelKey: 'callHistory', more: true }] : []),
         { href: '/contacts/companies', labelKey: 'companies', more: true, preview: true },
       ],
     },

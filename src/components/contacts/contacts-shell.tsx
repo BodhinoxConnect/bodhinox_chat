@@ -8,8 +8,9 @@ import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { Building2, ChevronsLeft, ChevronsRight, Hash, Layers, ListChecks, SlidersHorizontal, UsersRound, UserRound } from 'lucide-react';
+import { Building2, ChevronsLeft, ChevronsRight, Hash, Layers, ListChecks, Phone, SlidersHorizontal, UsersRound, UserRound } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { callingPublicEnabled } from '@/lib/whatsapp/calling/flag';
 import { useCan } from '@/hooks/use-can';
 import { PreviewPill } from '@/components/preview/preview-kit';
 import { RailTip } from '@/components/ui/rail-tip';
@@ -50,6 +51,7 @@ export function ContactsShell({ children }: { children: ReactNode }) {
     { href: '/contacts/lists', label: ts('lists'), icon: ListChecks },
     { href: '/contacts/tags', label: ts('tags'), icon: Hash },
     { href: '/contacts/fields', label: ts('customFields'), icon: SlidersHorizontal },
+    ...(callingPublicEnabled() ? [{ href: '/contacts/calls', label: ts('callHistory'), icon: Phone }] : []),
   ];
   const more = [
     { href: '/contacts/companies', label: tc('menu'), icon: Building2, preview: true },

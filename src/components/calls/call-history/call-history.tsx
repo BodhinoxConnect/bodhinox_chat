@@ -49,7 +49,8 @@ interface Option { id: string; label: string }
 /** What is loaded, and for which query: a result of other filters is never shown as this one's. */
 interface Loaded { query: string; calls: CallListItem[]; cursor: string | null; failed: boolean }
 
-export function CallHistory() {
+/** `inContacts`: shown inside the Contacts frame, whose own list leads back. */
+export function CallHistory({ inContacts = false }: { inContacts?: boolean }) {
   const { accountRole } = useAuth();
   const { timeZone } = useWorkspaceTime();
   const { data: channels } = useWorkspaceChannels();
@@ -98,7 +99,7 @@ export function CallHistory() {
   };
 
   return (
-    <CallHistoryView
+    <CallHistoryView inContacts={inContacts}
       filters={filters}
       onFilters={(change) => setFilters((now) => ({ ...now, ...change }))}
       numbers={numbers.map((n) => ({ id: n.id, label: numberLabel(n, tNumbers) }))}
@@ -153,8 +154,9 @@ function useDayGroups(calls: CallListItem[]): { day: string; label: string; call
 
 /** The page body. `calls: null` while loading; `onExport` only for admins. */
 export function CallHistoryView({
-  filters, onFilters, numbers, members, calls, failed, onRetry, hasMore, loadingMore, onMore, onExport, exporting, chatHref,
+  filters, onFilters, numbers, members, calls, failed, onRetry, hasMore, loadingMore, onMore, onExport, exporting, chatHref, inContacts = false,
 }: {
+  inContacts?: boolean;
   filters: CallFilters;
   onFilters: (change: Partial<CallFilters>) => void;
   numbers: Option[];
@@ -179,10 +181,12 @@ export function CallHistoryView({
     <div data-support-area="inbox.calls" className="studio-fill bg-card flex min-h-0 min-w-0 flex-1 flex-col">
       <h1 className="sr-only">{t('title')}</h1>
       <div className="border-border flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2.5 sm:px-4">
-        <Link href={ALL_INBOXES_PATH} data-calls-back aria-label={t('back')}
-          className={cn(buttonVariants({ variant: 'ghost', size: 'icon' }), 'size-11 sm:size-9')}>
-          <ChevronLeft aria-hidden />
-        </Link>
+        {!inContacts && (
+          <Link href={ALL_INBOXES_PATH} data-calls-back aria-label={t('back')}
+            className={cn(buttonVariants({ variant: 'ghost', size: 'icon' }), 'size-11 sm:size-9')}>
+            <ChevronLeft aria-hidden />
+          </Link>
+        )}
         <span aria-hidden className="text-foreground me-1 text-[15px] font-semibold">{t('title')}</span>
         <Tabs value={filters.tab} onValueChange={(tab) => onFilters({ tab: tab as CallTab })}>
           <TabsList aria-label={t('title')}>

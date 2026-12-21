@@ -179,6 +179,7 @@
     "shopReports": "Shop reports",
     "people": "All contacts",
     "segments": "Segments",
+    "callHistory": "Call history",
     "customFields": "Custom fields",
     "whatsappSync": "WhatsApp sync",
     "analyticsOverview": "Overview",
@@ -27938,10 +27939,18 @@
         },
         "status": {
           "open": "Open",
+          "waiting": "Waiting for customer",
           "solved": "Solved"
         },
         "markSolved": "Mark solved",
-        "reopen": "Reopen"
+        "reopen": "Reopen",
+        "intro": "Keep track of a problem in this chat until it is solved.",
+        "subject": "Subject",
+        "subjectPlaceholder": "What is the problem?",
+        "statusLabel": "Status",
+        "solveBy": "Solve by",
+        "solvedOn": "Solved",
+        "notSaved": "This is a preview. Tickets are not saved yet and clear when you reload the page."
       }
     },
     "campaigns": {

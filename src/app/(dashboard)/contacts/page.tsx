@@ -15,6 +15,7 @@ import { toast } from 'sonner';
 import type { Contact, Tag, ContactTag } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import {
@@ -57,6 +58,7 @@ import {
   PauseCircle,
   BellOff,
   ArrowUpDown,
+  Table2,
   ArrowUp,
   ArrowDown,
   UserRound,
@@ -956,11 +958,6 @@ function ContactsPeople() {
               {tr('view')}
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="bg-popover border-border w-52">
-              <DropdownMenuRadioGroup value={layout} onValueChange={(value) => setLayout(value === 'list' ? 'list' : 'table')}>
-                <DropdownMenuRadioItem value="table">{tr('layoutTable')}</DropdownMenuRadioItem>
-                <DropdownMenuRadioItem value="list">{tr('layoutList')}</DropdownMenuRadioItem>
-              </DropdownMenuRadioGroup>
-              <DropdownMenuSeparator className="bg-border" />
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger>{tr('sortBy')}</DropdownMenuSubTrigger>
                 <DropdownMenuSubContent className="bg-popover border-border">
@@ -994,6 +991,18 @@ function ContactsPeople() {
               )}
             </DropdownMenuContent>
           </DropdownMenu>
+
+          {/* Table or list, one press each. */}
+          <SegmentedControl
+            size="sm"
+            aria-label={tr('view')}
+            value={layout}
+            onValueChange={setLayout}
+            options={[
+              { value: 'table', label: <><Table2 className="size-4" aria-hidden /><span className="sr-only">{tr('layoutTable')}</span></> },
+              { value: 'list', label: <><List className="size-4" aria-hidden /><span className="sr-only">{tr('layoutList')}</span></> },
+            ]}
+          />
           <ContactsHeader
             primaryAction={
               <>
