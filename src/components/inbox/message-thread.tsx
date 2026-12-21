@@ -1696,7 +1696,7 @@ export function MessageThread({
           the room the thread actually has (the list and contact panel take their
           share), not on the window: the name and Resolve / assignee / ⋯ always fit;
           the handle row's extras appear as space allows. */}
-      <div className="studio-thread-header border-border bg-card flex min-h-14 items-center gap-2 border-b px-2 py-1.5 @md:gap-3 @md:px-4" data-support-area="inbox.thread.header">
+      <div className="studio-thread-header border-border bg-card flex min-h-14 flex-wrap items-center gap-x-2 gap-y-1.5 border-b px-2 py-1.5 @md:flex-nowrap @md:gap-3 @md:px-4" data-support-area="inbox.thread.header">
         <div className="flex min-w-0 flex-1 items-center gap-2 @md:gap-3">
           {/* Back to the list — below lg, where the list and thread take turns. */}
           {onBack && (
@@ -1825,7 +1825,8 @@ export function MessageThread({
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1 @md:gap-1.5">
+        {/* The window and lead chips. A narrow pane (phones) gives them their own line under the name, so the name keeps its room. */}
+        <div className="order-last flex w-full flex-wrap items-center gap-1.5 ps-[6.125rem] empty:hidden lg:ps-[3.375rem] @md:order-none @md:w-auto @md:shrink-0 @md:flex-nowrap @md:ps-0 lg:@md:ps-0" data-thread-chips>
           {/* Time left to reply for free (WhatsApp's 24-hour window); amber in the last hour. */}
           {headerWindow && (
             <Tooltip>
@@ -1844,9 +1845,7 @@ export function MessageThread({
               )}
             >
               <Clock className="size-3.5" aria-hidden />
-              {/* A narrow pane (phones) shows just the time so the contact's name keeps its room. */}
-              <span className="hidden @md:inline">{tChannel('expiresIn', { time: windowTimeLeft(headerWindow.remainingMs) })}</span>
-              <span aria-hidden className="@md:hidden">{windowTimeLeft(headerWindow.remainingMs)}</span>
+              <span>{tChannel('expiresIn', { time: windowTimeLeft(headerWindow.remainingMs) })}</span>
               <span className="sr-only">{headerWindowLabel}</span>
             </TooltipTrigger>
             {/* What the chip means: when the window closes and what happens then. */}
@@ -1871,8 +1870,7 @@ export function MessageThread({
               className="inline-flex h-7 shrink-0 cursor-default items-center gap-1 rounded-full bg-amber-500/15 px-2.5 text-[12px] font-semibold text-amber-700 focus-visible:outline-2 dark:text-amber-300"
             >
               <Clock className="size-3.5" aria-hidden />
-              <span className="hidden @md:inline">{tChannel('windowClosedChip')}</span>
-              <span className="sr-only @md:hidden">{tChannel('windowClosedChip')}</span>
+              <span>{tChannel('windowClosedChip')}</span>
             </TooltipTrigger>
             <TooltipContent side="bottom" className="block max-w-64 px-3 py-2 text-start leading-snug">
               <span className="block font-semibold">{tChannel('windowClosedChip')}</span>
@@ -1880,6 +1878,9 @@ export function MessageThread({
             </TooltipContent>
             </Tooltip>
           )}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1 @md:gap-1.5">
           {canSendMessages && <CallButton conversationId={conversation.id} channel={conversationChannel(conversation)} contact={contact} />}
           {canSendMessages && (
             <button
