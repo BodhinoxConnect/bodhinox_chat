@@ -244,6 +244,8 @@ html[data-mode="dark"] input:is([type="date"], [type="datetime-local"], [type="t
   .studio-sidebar-compact .studio-sidebar-link > span.flex-1 { display: none; }
   .studio-sidebar-compact .studio-sidebar-link > [data-nav-beta] { display: none; }
   .studio-sidebar-compact .studio-sidebar-link > span:not(.flex-1):not([data-nav-beta]) { position: absolute; top: 4px; inset-inline-end: 4px; font-size: 9px; }
+  /* The unread count sits on the icon's corner without covering it. */
+  .studio-sidebar-compact .studio-sidebar-link > [data-nav-unread] { top: 2px; inset-inline-end: 2px; height: 16px; min-width: 16px; padding-inline: 4px; font-size: 10px; box-shadow: 0 0 0 2px var(--sidebar); }
   .studio-sidebar-compact > div:last-child { padding: 6px; }
   .studio-sidebar-compact > div:last-child > div { display: none; }
   .studio-sidebar-compact > div:last-child button { justify-content: center; padding-inline: 4px; }

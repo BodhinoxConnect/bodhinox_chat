@@ -25,40 +25,40 @@ import { UpgradePill } from '@/components/ui/upgrade-badge';
 import { SupportLauncher } from '@/components/support/support-button';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import {
-  BarChart3,
+  Boxes,
+  ChartPie,
   House,
-  MessageSquare,
-  Megaphone,
-  Package,
+  MessageCircle,
+  Send,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
   Settings,
-  ShoppingBag,
+  ShoppingCart,
+  SquareKanban,
   Store,
-  Target,
-  Users,
-  Workflow,
+  UsersRound,
   X,
+  Zap,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 const brandSrcSet = (name: string) =>
   `/brand/${name}@1x.webp 1x, /brand/${name}@2x.webp 2x, /brand/${name}@3x.webp 3x`;
 
-const SECTION_ICONS: Record<SectionId, typeof MessageSquare> = {
+const SECTION_ICONS: Record<SectionId, typeof House> = {
   home: House,
-  inbox: MessageSquare,
-  contacts: Users,
-  automation: Workflow,
-  campaigns: Megaphone,
-  sales: Target,
-  orders: ShoppingBag,
-  products: Package,
+  inbox: MessageCircle,
+  contacts: UsersRound,
+  automation: Zap,
+  campaigns: Send,
+  sales: SquareKanban,
+  orders: ShoppingCart,
+  products: Boxes,
   store: Store,
   // Drawn with KhagaIcon instead.
-  ai: MessageSquare,
-  analytics: BarChart3,
+  ai: House,
+  analytics: ChartPie,
   settings: Settings,
 };
 
@@ -243,7 +243,8 @@ function SectionLink({ section, active, unread, attention = false, compact = fal
       >
         {section.id === 'ai'
           ? <KhagaIcon className={cn('-mx-1 h-6 w-6', active && 'text-primary')} />
-          : <Icon className={cn('h-[18px] w-[18px]', active && 'text-primary')} />}
+          // The open section's icon is softly filled, like the selected tab on iPhone.
+          : <Icon strokeWidth={1.75} className={cn('size-5', active && 'text-primary fill-primary/25')} />}
         <span className="flex-1">{label}</span>
         {locked && <UpgradePill />}
         {attention && (

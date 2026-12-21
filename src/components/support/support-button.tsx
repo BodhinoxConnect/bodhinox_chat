@@ -1,14 +1,14 @@
 "use client";
 
 // How members open Khaga Support (khaga-support.tsx): "Support" in the sidebar, just below Settings,
-// on every page. It is a sidebar row like the others: a plain headset icon (not the Khaga sun mark) and
+// on every page. It is a sidebar row like the others: a plain life-ring icon (not the Khaga sun mark) and
 // the label; in the collapsed rail the icon alone, with a tooltip. Opening it brings Khaga himself, the
 // 3D robot, beside the panel for 30 seconds (khaga-support.tsx). The panel opens beside the sidebar on desktop (full
 // screen on phones, where the drawer closes first). A red badge counts unseen replies; a blue one
 // counts saved page notes not sent yet. Hidden while Khaga Support is off for the workspace.
 
 import { useTranslations } from "next-intl";
-import { Headset } from "lucide-react";
+import { LifeBuoy } from "lucide-react";
 import { RailTip } from "@/components/ui/rail-tip";
 import { cn } from "@/lib/utils";
 import { toggleSupport, useSupport } from "./support-store";
@@ -36,7 +36,7 @@ export function SupportLauncher({ compact = false, onOpen }: { compact?: boolean
             : "text-muted-foreground hover:bg-sidebar-accent/70 hover:text-foreground",
         )}
       >
-        <Headset aria-hidden="true" className={cn("h-[18px] w-[18px] shrink-0", open && "text-primary")} />
+        <LifeBuoy aria-hidden="true" strokeWidth={1.75} className={cn("size-5 shrink-0", open && "text-primary fill-primary/25")} />
         <span className="flex-1">{t("button")}</span>
         {count > 0 && (
           <span
