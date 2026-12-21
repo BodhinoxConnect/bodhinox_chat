@@ -49,7 +49,8 @@ async function openChat(page: Page) {
 }
 
 test('two members on one chat see each other, typing shows, and Send warns once', async ({ browser }) => {
-  test.setTimeout(120_000);
+  // CI's 2-core machines can take 10 s to answer one beat, so there the config's longer limits apply.
+  if (!process.env.CI) test.setTimeout(120_000);
   const { users } = fixtures();
   const ownerContext = await browser.newContext();
   const agentContext = await browser.newContext();
@@ -62,15 +63,15 @@ test('two members on one chat see each other, typing shows, and Send warns once'
     await openChat(ownerPage);
 
     const banner = ownerPage.locator('[data-collision-banner]');
-    await expect(banner).toContainText(`${AGENT} is also here`, { timeout: 15_000 });
-    await expect(ownerPage.locator('[data-row-viewing]').first()).toBeVisible({ timeout: 15_000 });
+    await expect(banner).toContainText(`${AGENT} is also here`);
+    await expect(ownerPage.locator('[data-row-viewing]').first()).toBeVisible();
 
     // The agent types slowly over about one beat (a typing ping every 3 s): the owner sees it on
     // their next beat.
     const agentBox = agentPage.getByPlaceholder('Type a message');
     await agentBox.click();
     await agentBox.pressSequentially('Let me check that', { delay: 400 });
-    await expect(banner).toContainText(`${AGENT} is typing`, { timeout: 15_000 });
+    await expect(banner).toContainText(`${AGENT} is typing`);
 
     // The owner tries to send while the agent is still typing: a one-time warning, text kept.
     await agentBox.pressSequentially(' for you', { delay: 300 });
@@ -88,7 +89,7 @@ test('two members on one chat see each other, typing shows, and Send warns once'
 
     // The agent leaves: the banner goes once their row is gone or stale.
     await agentPage.goto('/whatsapp/inbox');
-    await expect(banner).toHaveCount(0, { timeout: 30_000 });
+    await expect(banner).toHaveCount(0, { timeout: process.env.CI ? 60_000 : 30_000 });
   } finally {
     await ownerContext.close();
     await agentContext.close();
