@@ -186,7 +186,8 @@ function SettingsPageInner() {
     params.set('tab', next);
     // A store section picked in one Shop group does not carry over to another page.
     params.delete('section');
-    router.replace(`/settings?${params.toString()}`, { scroll: false });
+    // From the list a pane is a step deeper (Back returns to the list); from pane to pane it takes its place.
+    router[rawTab ? 'replace' : 'push'](`/settings?${params.toString()}`, { scroll: false });
     return true;
   };
   const select = (next: SettingsSection | ExtraSection) => { void go(next); };
@@ -334,13 +335,14 @@ function SettingsPageInner() {
   }
 
   return (
-    <div>
+    // Phones, like the iPhone's Settings: first the list, then the chosen pane on its own (mobile.css).
+    <div data-settings-view={rawTab ? 'pane' : 'list'}>
       {/* macOS System Settings (27 Golden Gate): the window's name is not shown; the sidebar runs flush to the edge,
           with search at its top. */}
       <h1 className="sr-only">{t('pageTitle')}</h1>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[260px_minmax(0,1fr)] lg:items-start lg:gap-10">
-        <div className="settings-sidebar min-w-0 lg:-my-6 lg:-ms-6 lg:min-h-[calc(100dvh-5rem)] lg:self-stretch lg:border-e lg:border-separator">
+        <div data-title={t('pageTitle')} className="settings-sidebar min-w-0 lg:-my-6 lg:-ms-6 lg:min-h-[calc(100dvh-5rem)] lg:self-stretch lg:border-e lg:border-separator">
           <div className="settings-scroll space-y-3 lg:sticky lg:top-0 lg:max-h-[calc(100dvh-5rem)] lg:overflow-y-auto lg:px-3 lg:pt-4 lg:pb-6">
           <SettingsSearch entries={searchable} onOpen={openEntry} />
           <SettingsRail active={extra ?? railSection(section)} onSelect={select} hints={hints}

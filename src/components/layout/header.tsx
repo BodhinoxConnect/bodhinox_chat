@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { useUnreadNotifications } from '@/hooks/use-unread-notifications';
 import { ChevronLeft, ChevronRight, Menu } from 'lucide-react';
 import { NotificationsBell } from '@/components/notifications/notifications-panel';
@@ -29,6 +29,8 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
   const nav = useTranslations('Sidebar');
   const tSettings = useTranslations('Settings');
   const pathname = usePathname();
+  const settingsTab = useSearchParams().get('tab');
+  const settingsPane = pathname === '/settings' && !!settingsTab;
   const unreadNotifications = useUnreadNotifications();
   const { data: channels } = useWorkspaceChannels();
   // Where the page sits (Sales › Orders); the page itself shows the one large title.
@@ -57,7 +59,8 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
     return () => document.removeEventListener('scroll', onScroll, { capture: true });
   }, [pathname]);
   // A record's page (its last crumb is still a link): phones get a round back button.
-  const back = !showMenuToggle ? crumbs[crumbs.length - 1]?.href : undefined;
+  // A Settings pane goes back to the list of settings.
+  const back = settingsPane ? '/settings' : !showMenuToggle ? crumbs[crumbs.length - 1]?.href : undefined;
 
   return (
     <header data-scrolled={scrolledOn === pathname || undefined} className="studio-header material-chrome border-border flex h-[60px] shrink-0 items-center justify-between gap-3 border-b px-4 lg:px-6" data-support-area="shell.header">

@@ -57,7 +57,7 @@ export function MobileTabBar({ menuOpen, onOpenMenu }: { menuOpen: boolean; onOp
             <li key={section.id} data-selected={index === selected || undefined} className="min-w-0 flex-1">
               <Link href={section.href} aria-current={index === open ? 'page' : undefined} className={cn(ITEM, tint(index))}>
                 <span className="relative">
-                  <Icon aria-hidden strokeWidth={1.9} className={cn('size-6', index === selected && 'fill-current/20')} />
+                  <Icon aria-hidden strokeWidth={1.9} className={cn('size-6', index === selected && 'fill-current')} />
                   {count > 0 && (
                     <span aria-label={t('unreadConversations', { count })} className="absolute -top-1 start-3.5 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-(--ios-red) px-1 text-[11px] font-semibold text-white tabular-nums">
                       {count > 99 ? '99+' : count}

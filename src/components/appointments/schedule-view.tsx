@@ -10,7 +10,8 @@
  */
 import { OptionSelect } from '@/components/ui/option-select';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
+import { CalendarDays, Check, ChevronLeft, ChevronRight, UserX } from 'lucide-react';
+import { MoreMenu } from '@/components/ui/page-header';
 import { toast } from 'sonner';
 import { useLocale, useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
@@ -242,8 +243,15 @@ export function ScheduleView({
         <span className="flex items-center gap-1.5">
           {quick && abilities.manage && a.status === 'confirmed' && started(a) && (
             <>
-              <Button type="button" size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); void outcome(a, 'completed'); }}>{t('sheet.markCompleted')}</Button>
-              <Button type="button" size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); void outcome(a, 'no_show'); }}>{t('sheet.markNoShow')}</Button>
+              <Button type="button" size="sm" variant="outline" className="max-sm:hidden" onClick={(e) => { e.stopPropagation(); void outcome(a, 'completed'); }}>{t('sheet.markCompleted')}</Button>
+              <Button type="button" size="sm" variant="ghost" className="max-sm:hidden" onClick={(e) => { e.stopPropagation(); void outcome(a, 'no_show'); }}>{t('sheet.markNoShow')}</Button>
+              {/* Phones: the same two behind "...", so the row keeps its name and time. */}
+              <span className="order-last sm:hidden" onClick={(e) => e.stopPropagation()}>
+                <MoreMenu actions={[
+                  { label: t('sheet.markCompleted'), icon: Check, onSelect: () => void outcome(a, 'completed') },
+                  { label: t('sheet.markNoShow'), icon: UserX, onSelect: () => void outcome(a, 'no_show') },
+                ]} />
+              </span>
             </>
           )}
           <AppointmentStatusBadge status={a.status} />
@@ -267,6 +275,8 @@ export function ScheduleView({
       <div className="flex flex-wrap items-center gap-2">
         <SegmentedControl<ScheduleViewName> aria-label={t('screen.viewsLabel')} value={view} onValueChange={onViewChange}
           options={[{ value: 'today', label: t('screen.viewToday') }, { value: 'week', label: t('screen.viewWeek') }, { value: 'list', label: t('screen.viewList') }]} />
+        {/* Phones: the day on its own line, its name first and the arrows at the end. */}
+        <div className="flex min-w-0 items-center gap-2 max-sm:order-last max-sm:w-full">
         <Button type="button" variant="ghost" size="icon" aria-label={t('schedule.previous')} onClick={() => setAnchor((d) => addDays(d, -step))}>
           <ChevronLeft className="h-4 w-4" />
         </Button>
@@ -274,10 +284,11 @@ export function ScheduleView({
         <Button type="button" variant="ghost" size="icon" aria-label={t('schedule.next')} onClick={() => setAnchor((d) => addDays(d, step))}>
           <ChevronRight className="h-4 w-4" />
         </Button>
-        <span className="min-w-0 text-subhead font-semibold tabular-nums">
+        <span className="min-w-0 text-subhead font-semibold tabular-nums max-sm:order-first max-sm:flex-1 max-sm:text-lg">
           {formatDay(range.days[0], locale)}{view !== 'today' ? ` – ${formatDay(range.days[range.days.length - 1], locale)}` : ''}
         </span>
-        <div className="sm:ml-auto">
+        </div>
+        <div className="ms-auto">
           <FiltersPanel count={chips.length} onClear={clearFilters}>
             <FilterField label={t('schedule.filterStatus')}>
               <OptionSelect aria-label={t('schedule.filterStatus')} value={filters.status} onValueChange={set('status')}

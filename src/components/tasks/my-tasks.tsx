@@ -9,7 +9,7 @@
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Bell, ListChecks, Plus } from 'lucide-react';
+import { Bell, Check, ListChecks, Pencil, Plus, X } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
@@ -17,7 +17,7 @@ import { apiRequest, dueAtFromDay, formatDueDate, memberLabel, useMembers } from
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { InlineError } from '@/components/ui/inline-error';
-import { PageHeader } from '@/components/ui/page-header';
+import { MoreMenu, PageHeader } from '@/components/ui/page-header';
 import { PageLoading } from '@/components/ui/page-loading';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { useAuth } from '@/hooks/use-auth';
@@ -100,8 +100,17 @@ export function MyTasks() {
     return (
       <li key={task.id} data-testid="task-row" aria-current={linked || undefined}
         ref={linked ? (node) => node?.scrollIntoView?.({ block: 'nearest' }) : undefined}
-        className={cn('flex flex-wrap items-start gap-x-3 gap-y-2 p-3', linked && 'bg-primary/10')}>
-        <div className="min-w-0 flex-1 basis-60 space-y-1">
+        className={cn('flex items-start gap-3 p-3 max-sm:px-4', linked && 'bg-primary/10')}>
+        {/* Like Reminders: the circle marks it done. */}
+        {canWrite && task.status !== 'cancelled' && (
+          <button type="button" aria-label={t(task.status === 'open' ? 'markDone' : 'reopen')} title={t(task.status === 'open' ? 'markDone' : 'reopen')}
+            onClick={() => void changeStatus(task, task.status === 'open' ? 'done' : 'open')}
+            className={cn('relative mt-0.5 grid size-[22px] shrink-0 place-items-center rounded-full border-[1.5px] transition-colors outline-none after:absolute after:-inset-2.5 focus-visible:ring-3 focus-visible:ring-ring/50',
+              task.status === 'open' ? 'border-muted-foreground/60 text-transparent hover:border-primary hover:text-primary' : 'border-primary bg-primary text-primary-foreground')}>
+            <Check className="size-3.5" strokeWidth={3} aria-hidden />
+          </button>
+        )}
+        <div className="min-w-0 flex-1 space-y-1">
           <p className="text-sm font-medium break-words">
             {task.kind !== 'manual' && <span className="me-1.5 rounded bg-muted px-1.5 py-0.5 text-[10px] font-normal">{t(`kinds.${task.kind}`)}</span>}
             {task.title}
@@ -121,14 +130,13 @@ export function MyTasks() {
           </p>
         </div>
         {canWrite && (
-          <div className="flex flex-wrap gap-1">
+          <div className="-my-1 shrink-0">
             {task.status === 'open' ? (
-              <>
-                <Button type="button" size="sm" variant="outline" onClick={() => void changeStatus(task, 'done')}>{t('markDone')}</Button>
-                {!task.appointment_id && <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(task)}>{t('edit')}</Button>}
-                <Button type="button" size="sm" variant="ghost" onClick={() => void changeStatus(task, 'cancelled')}>{t('cancel')}</Button>
-              </>
-            ) : <Button type="button" size="sm" variant="ghost" onClick={() => void changeStatus(task, 'open')}>{t('reopen')}</Button>}
+              <MoreMenu actions={[
+                ...(task.appointment_id ? [] : [{ label: t('edit'), icon: Pencil, onSelect: () => setEditing(task) }]),
+                { label: t('cancel'), icon: X, destructive: true, onSelect: () => void changeStatus(task, 'cancelled') },
+              ]} />
+            ) : task.status === 'cancelled' && <Button type="button" size="sm" variant="ghost" onClick={() => void changeStatus(task, 'open')}>{t('reopen')}</Button>}
           </div>
         )}
       </li>

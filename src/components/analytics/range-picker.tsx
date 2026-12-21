@@ -24,7 +24,7 @@ const CALENDAR_PRESETS: Exclude<Preset, 'custom'>[] = ['this_week', 'last_week',
 /** Select value standing for "no option picked" (base-ui Select has no clean empty value). */
 export const NONE = '__none';
 /** A filter menu in a toolbar: a 44px row on phones, compact from 640px. */
-export const filterTrigger = 'min-h-11 w-full sm:min-h-9 sm:w-auto';
+export const filterTrigger = 'min-h-11 w-auto max-w-full sm:min-h-9';
 
 /** Range query values for a report request. */
 export function rangeParams(value: RangeValue) {

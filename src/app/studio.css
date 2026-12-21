@@ -257,6 +257,31 @@ html[data-mode="dark"] input:is([type="date"], [type="datetime-local"], [type="t
   .studio-sidebar { background-color: var(--sidebar); -webkit-backdrop-filter: none; backdrop-filter: none; }
   [data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"] { background-color: var(--material-popover); -webkit-backdrop-filter: var(--material-blur); backdrop-filter: var(--material-blur); }
 }
+/* ---- Apple's current shapes, on every screen (Human Interface Guidelines; Adopting Liquid Glass) ----
+   Controls are capsules; floating windows are glass with a bright rim and a big radius, and what sits inside them
+   follows that curve (concentric: outer radius less the gap). */
+.bg-muted.inline-flex.rounded-xl.p-\[3px\],
+.bg-muted.inline-flex.rounded-xl.p-\[3px\] :is(a, button, [data-slot="segmented-pill"]),
+[data-slot="tabs-list"][data-variant="default"],
+[data-slot="tabs-list"][data-variant="default"] > [data-slot="tabs-trigger"],
+.studio-main input[type="search"],
+.studio-main label.bg-muted:has(> input[type="search"]),
+[data-slot="button"]:is([data-size="xs"], [data-size="sm"], [data-size="icon-xs"], [data-size="icon-sm"]):not([data-slot="button-group"] *, .h-auto) { border-radius: 999px; }
+:has(> [data-slot="tabs"], > .bg-muted.inline-flex.rounded-xl.p-\[3px\]) > :is([data-slot="select-trigger"], [data-slot="combobox-trigger"]) { border-radius: 999px; }
+:root { --window-rim: inset 0 1px 0 #ffffffcc, inset 0 0 0 .5px #ffffff80, 0 0 0 .5px #0000001f; }
+:root[data-mode="dark"] { --window-rim: inset 0 1px 0 #ffffff30, inset 0 0 0 .5px #ffffff1a, 0 0 0 .5px #000000a6; }
+[data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"] { border-color: transparent; border-radius: 18px; box-shadow: var(--window-rim), 0 12px 40px -8px rgb(0 0 0 / .28); }
+:is([data-slot="dropdown-menu-item"], [data-slot="dropdown-menu-checkbox-item"], [data-slot="dropdown-menu-radio-item"], [data-slot="dropdown-menu-sub-trigger"], [data-slot="select-item"]) { border-radius: 12px; }
+[data-slot="dialog-content"] { border-color: transparent; border-radius: 26px; box-shadow: var(--window-rim), 0 28px 90px -12px rgb(0 0 0 / .38); }
+[data-slot="dialog-overlay"], [data-slot="sheet-overlay"] { background: rgb(0 0 0 / .24); backdrop-filter: none; -webkit-backdrop-filter: none; }
+:is([data-slot="dialog-close"], [data-slot="sheet-close"]) { border-radius: 999px; background: color-mix(in srgb, var(--foreground) 7%, transparent); }
+:is([data-slot="dialog-close"], [data-slot="sheet-close"]):hover { background: color-mix(in srgb, var(--foreground) 12%, transparent); }
+/* A side panel floats beside the page instead of touching the window's edges. */
+@media (min-width: 640px) {
+  [data-slot="sheet-content"]:is([data-side="left"], [data-side="right"]) { inset-block: 10px; height: auto; border: 0; border-radius: 26px; overflow: hidden; box-shadow: var(--window-rim), 0 24px 80px -12px rgb(0 0 0 / .34); }
+  [data-slot="sheet-content"][data-side="right"] { right: 10px; }
+  [data-slot="sheet-content"][data-side="left"] { left: 10px; }
+}
 /* Below lg an open inbox chat is full screen: its own header (back arrow) replaces the app bar, like a phone chat app. */
 @media (max-width: 1023px) {
   .studio-shell:has([data-mobile-thread]) .studio-header { display: none; }

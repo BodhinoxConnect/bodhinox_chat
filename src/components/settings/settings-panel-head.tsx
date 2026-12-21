@@ -45,7 +45,8 @@ export function SettingsPanelHead({
     >
       <div className="min-w-0 sm:flex-[1_1_16rem]">
         <div className="flex items-center gap-1">
-          <span className="me-2 inline-flex shrink-0 items-center rounded-full bg-foreground/[0.05] p-0.5">
+          {/* Phones go back with the round button in the top bar. */}
+          <span className="me-2 inline-flex shrink-0 items-center rounded-full bg-foreground/[0.05] p-0.5 max-lg:hidden">
             <button type="button" onClick={() => router.back()} aria-label={t('paneBack')} className={arrow}>
               <ChevronLeft className="size-4 rtl:-scale-x-100" aria-hidden />
             </button>
@@ -55,7 +56,7 @@ export function SettingsPanelHead({
             </button>
           </span>
           {icon ? <span className="me-1.5 flex size-6 shrink-0 items-center justify-center [&>*]:size-6 [&_svg]:size-6">{icon}</span> : null}
-          <h2 className="text-[17px] font-semibold text-foreground">
+          <h2 className="settings-title text-[17px] font-semibold text-foreground">
             {title}
           </h2>
         </div>

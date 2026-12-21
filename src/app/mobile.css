@@ -151,9 +151,53 @@
   :is([data-slot="dropdown-menu-item"], [data-slot="select-item"]) { min-height: 44px; border-radius: 16px; font-size: 16px; }
 }
 
+/* ---- Text: Apple's text styles at the default size (Human Interface Guidelines, Typography): Large Title 34/41,
+   Title 1 28/34, Title 2 22/28, Title 3 20/25, Headline and Body 17/22, Subhead 15/20, Footnote 13/18. ---- */
+@layer base {
+  @media (max-width: 639px) {
+    /* In the base layer, so a leading-* class on the element still wins. */
+    .text-\[12px\], .text-\[12\.5px\] { line-height: 18px; }
+    .text-\[13px\], .text-\[13\.5px\], .text-\[14px\] { line-height: 20px; }
+    .text-\[15px\], .text-\[16px\], .text-\[17px\] { line-height: 22px; }
+  }
+}
+
+@media (max-width: 639px) {
+  :root {
+    --text-xs: 13px; --text-xs--line-height: 18px;
+    --text-sm: 15px; --text-sm--line-height: 20px;
+    --text-base: 17px; --text-base--line-height: 22px;
+    --text-lg: 20px; --text-lg--line-height: 25px;
+    --text-xl: 22px; --text-xl--line-height: 28px;
+    --text-2xl: 28px; --text-2xl--line-height: 34px;
+    --text-3xl: 34px; --text-3xl--line-height: 41px;
+    --text-large-title: 34px; --text-large-title--line-height: 41px;
+    --text-body: 17px; --text-body--line-height: 22px;
+    --text-callout: 16px; --text-callout--line-height: 21px;
+    --text-subhead: 15px; --text-subhead--line-height: 20px;
+    --text-footnote: 13px; --text-footnote--line-height: 18px;
+  }
+  .studio-shell { letter-spacing: -.011em; }
+  .text-\[12px\], .text-\[12\.5px\] { font-size: 13px; }
+  .text-\[13px\], .text-\[13\.5px\], .text-\[14px\] { font-size: 15px; }
+  .text-\[15px\], .text-\[16px\] { font-size: 17px; }
+}
+/* San Francisco spaces its own letters at every size; extra spacing would be counted twice. */
+@supports (font: -apple-system-body) {
+  @media (max-width: 1023px) { .studio-shell, .studio-shell *, [data-slot$="-content"] * { letter-spacing: normal !important; } }
+}
+
 @media (max-width: 639px) {
   /* ---- Page title and its buttons on one line ---- */
-  .studio-main [data-slot="page-header"] > div:first-child { flex-wrap: nowrap; align-items: center; }
+  .studio-main [data-slot="page-header"] { gap: 14px; margin-bottom: 16px !important; }
+  /* The title never breaks: buttons that do not fit beside it take the next line. A line under it does not widen it. */
+  .studio-main [data-slot="page-header"] > div:first-child { align-items: center; row-gap: 10px; }
+  .studio-main [data-slot="page-header"] > div:first-child > div:first-child { flex: 1 1 auto; min-width: min-content; }
+  .studio-main [data-slot="page-header"] > div:first-child > div:first-child > div + div { width: 0; min-width: 100%; }
+  .studio-main [data-slot="page-header"] h1 { white-space: nowrap; }
+  /* Filters under the title: one line that scrolls to the screen's edges, as in the App Store and Mail. */
+  .studio-main [data-slot="page-header"] > div + div { flex-wrap: nowrap; margin-inline: -16px; padding-inline: 16px; overflow-x: auto; scrollbar-width: none; }
+  .studio-main [data-slot="page-header"] > div + div > * { flex-shrink: 0; width: auto; max-width: none; }
   .studio-main [data-slot="page-header"] h1 { font-size: 34px; line-height: 41px; letter-spacing: -.022em; }
   /* "+ Add ..." is a round + button, as in iPhone's bars; its name stays for screen readers. */
   :is([data-slot="page-header"], [data-mobile-bar]) :is(button, a)[data-variant]:has(> svg.lucide-plus:first-child) { width: 44px; height: 44px; min-width: 44px; padding: 0; gap: 0; border-radius: 999px; font-size: 0; background: var(--ios-blue); }
@@ -175,7 +219,15 @@
   .studio-inbox :is([data-list-search], [data-new-message], button.rounded-lg.border), [data-slot="select-trigger"] { border-radius: 999px; }
   /* Search on a plain page is a grey capsule with no outline. */
   :is(.studio-inbox, .studio-fill) input[type="search"].bg-muted { border-color: transparent; border-radius: 999px; background-color: var(--muted) !important; box-shadow: none !important; }
-  [data-slot="input"]:not([data-list-search]) { border-radius: 14px; }
+  [data-slot="input"]:not([data-list-search], [type="search"]) { border-radius: 14px; }
+  /* A pop-up choice in a form matches the fields round it. */
+  :is([data-slot="card"], .bg-card, [data-slot="grouped-list-group"], [data-slot$="-content"], form, .settings-mac) [data-slot="select-trigger"] { border-radius: 14px; }
+  /* Every search field is the same 44-high grey capsule. */
+  .studio-main input[type="search"] { min-height: 44px; border-color: transparent; border-radius: 999px; box-shadow: none; font-size: 17px; }
+  .studio-main input[type="search"]:not(.bg-muted):not(:is(.bg-card, [data-slot="card"]) *) { background-color: var(--card); }
+  /* Round cards, 26 like the iPhone's grouped lists; small figure tiles 20. */
+  .studio-main :is([data-slot="card"], .bg-card.rounded-2xl, .bg-card.border.rounded-xl, .bg-grouped-surface.rounded-group):not(button, a, dl *) { border-radius: 26px; }
+  .studio-main dl > .rounded-group { border-radius: 20px; }
   /* Every control of a toolbar's second line is 38 tall, so the line reads straight. */
   [data-slot="segmented-item"] { height: 32px; min-height: 32px; }
   [data-support-area="contacts.toolbar"] button.rounded-full.border { height: 38px; min-width: 38px; justify-content: center; }
@@ -201,6 +253,9 @@
 
   /* Grouped lists: rounder, and a row lights up under the finger. */
   .studio-main [data-slot="grouped-list-group"] { border-radius: 26px; }
+  .studio-main [data-slot="grouped-row"] { min-height: 52px; font-size: 17px; line-height: 22px; }
+  .studio-main [data-slot="grouped-row"] .text-footnote { font-size: 15px; line-height: 20px; }
+  [data-slot="grouped-list-header"] { font-size: 15px; }
   .studio-main li:has(> div > button):active { background: color-mix(in srgb, var(--foreground) 9%, transparent); transition-duration: 0ms; }
 
   /* ---- Windows: glass sheets that rise from the bottom and follow the finger down (sheet-grabber.tsx) ---- */
@@ -218,6 +273,26 @@
   [data-slot="sheet-content"][data-side="bottom"] { inset: auto 8px max(8px, env(safe-area-inset-bottom)); max-height: calc(100dvh - 24px); border-radius: 34px; }
   [data-slot="sheet-content"][data-side="bottom"]:is([data-starting-style], [data-ending-style]) { translate: 0 calc(100% + 16px); opacity: 1; }
   [data-slot="sheet-handle"] { visibility: hidden; }
+}
+
+/* ---- Settings on phones and tablets: the list first, then one pane with a round Back button (settings/page.tsx) ---- */
+@media (max-width: 1023px) {
+  [data-settings-view="list"] .settings-mac, [data-settings-view="pane"] .settings-sidebar { display: none; }
+  .settings-scroll { display: flex; flex-direction: column; gap: 20px; }
+  .settings-sidebar::before { content: attr(data-title); display: block; margin-bottom: 14px; font-size: 34px; line-height: 41px; font-weight: 700; letter-spacing: -.022em; }
+  .settings-sidebar .settings-group { overflow: hidden; border-radius: 26px; background: var(--card); }
+  .settings-sidebar .settings-group:not(:has(button)) { display: none; }
+  .settings-sidebar nav button { position: relative; min-height: 52px; gap: 14px; padding: 8px 16px; border-radius: 0; font-size: 17px; line-height: 22px; }
+  .settings-sidebar nav button:active { background: color-mix(in srgb, var(--foreground) 9%, transparent) !important; transform: none; }
+  /* A hairline between rows that starts at the name, not at the icon. */
+  .settings-sidebar nav button + button::before { content: ''; position: absolute; inset-block-start: 0; inset-inline: 60px 16px; height: .5px; background: var(--separator); }
+  .settings-sidebar nav button:has(.size-15) + button::before { inset-inline-start: 90px; }
+  .settings-sidebar nav button > span[aria-hidden]:first-child { width: 30px; height: 30px; border-radius: 8px; }
+  .settings-sidebar nav button > span[aria-hidden]:first-child svg { width: 18px; height: 18px; }
+  .settings-toolbar.settings-toolbar { position: static; margin: 0 0 16px; padding: 0; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .settings-toolbar .settings-title { font-size: 34px; line-height: 41px; font-weight: 700; letter-spacing: -.022em; }
+  /* The bar shows no second name above the pane's own title. */
+  .studio-shell:has(.settings-mac) .mobile-bar-title { display: none; }
 }
 
 /* The narrowest phones: iPhone's own 10pt tab names, so "Campaigns" fits. */

@@ -12,7 +12,7 @@
 
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { ArrowLeft, Clock, Settings2, Users } from 'lucide-react';
+import { ArrowLeft, Clock, Plus, Settings2, Users } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
@@ -123,7 +123,7 @@ function AppointmentsContent() {
         title={t('title')}
         subtitle={t('description')}
         primaryAction={config.state === 'ready' && abilities.manage && !locked
-          ? <Button type="button" onClick={newBooking}>{t('screen.newBooking')}</Button>
+          ? <Button type="button" onClick={newBooking}><Plus className="size-4" aria-hidden />{t('screen.newBooking')}</Button>
           : undefined}
         moreActions={config.state === 'ready' ? [
           { label: t('tabs.services'), icon: Clock, onSelect: () => navigate({ tab: 'services' }) },
