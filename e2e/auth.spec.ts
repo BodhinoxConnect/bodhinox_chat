@@ -26,15 +26,16 @@ test.describe('authentication', () => {
 
   test('a slow session answer keeps the member on the page they opened', async ({ page }) => {
     await login(page, fixtures().users.agent);
-    await page.waitForURL(/\/dashboard/); // login() returns before this navigation is over
     // Longer than the 3 seconds after which the app used to take a member for signed out.
     await page.route('**/api/auth/session', async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 5_000));
       await route.continue().catch(() => undefined);
     });
+    await page.goto('/contacts');
+    // Listen only from here: Home updates its own address once more while it settles after sign-in. A
+    // redirect before this line is caught too, because the Contacts heading would never show.
     const left: string[] = [];
     page.on('framenavigated', (frame) => { if (frame === page.mainFrame() && !frame.url().includes('/contacts')) left.push(frame.url()); });
-    await page.goto('/contacts');
     await expect(page.getByRole('heading', { level: 1, name: 'Contacts' })).toBeVisible();
     expect(left).toEqual([]);
     await page.unrouteAll({ behavior: 'ignoreErrors' });
