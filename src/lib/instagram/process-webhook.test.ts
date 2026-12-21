@@ -190,11 +190,19 @@ describe('parseMessagingEvent', () => {
     expect(parseMessagingEvent(ACCOUNT_IG, msg({ mid: 'm8', text: 'x' }, ACCOUNT_IG, '9001'), NOW).kind).toBe('echo');
   });
 
-  it('counts reactions, read receipts, deletions and unknown events as unsupported', () => {
+  it('counts reactions, read receipts and unknown events as unsupported', () => {
     const base = { sender: { id: '9001' }, recipient: { id: ACCOUNT_IG }, timestamp: 1 };
     expect(parseMessagingEvent(ACCOUNT_IG, { ...base, reaction: { mid: 'm1', action: 'react', reaction: 'love' } }).kind).toBe('unsupported');
     expect(parseMessagingEvent(ACCOUNT_IG, { ...base, read: { mid: 'm1' } }).kind).toBe('unsupported');
-    expect(parseMessagingEvent(ACCOUNT_IG, { ...base, message: { mid: 'm1', is_deleted: true } }).kind).toBe('unsupported');
+  });
+
+  it("reads a customer's unsent message, and never clears one the business unsent", () => {
+    const base = { sender: { id: '9001' }, recipient: { id: ACCOUNT_IG }, timestamp: 1 };
+    expect(parseMessagingEvent(ACCOUNT_IG, { ...base, message: { mid: 'm1', is_deleted: true } }))
+      .toMatchObject({ kind: 'unsend', igsid: '9001', mid: 'm1' });
+    expect(parseMessagingEvent(ACCOUNT_IG, { ...base, message: { mid: 'm1', is_deleted: true, is_echo: true } }).kind).toBe('unsupported');
+    expect(parseMessagingEvent(ACCOUNT_IG, { sender: { id: ACCOUNT_IG }, recipient: { id: '9001' }, timestamp: 1, message: { mid: 'm1', is_deleted: true } }).kind).toBe('unsupported');
+    expect(parseMessagingEvent(ACCOUNT_IG, { ...base, message: { is_deleted: true } }).kind).toBe('unsupported');
   });
 
   it('ignores malformed events', () => {

@@ -195,6 +195,14 @@ export function instagramBackupPublicReplyEnabled(env: Env = process.env): boole
 }
 
 /**
+ * A DM the customer unsends is cleared from the inbox and marked deleted (message-unsend.ts), which cannot be undone.
+ * Off by default (web and worker): it is only counted as unsupported, until INSTAGRAM_MESSAGE_UNSEND_ENABLED=true.
+ */
+export function instagramMessageUnsendEnabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.INSTAGRAM_MESSAGE_UNSEND_ENABLED?.trim() === 'true';
+}
+
+/**
  * v2.4-d: a comment trigger can wait for the first new post whose caption has its code (#bx....). Off by default (web
  * and worker): codes never bind or match, the poll job does nothing and the editor hides the choice, until
  * IG_CAPTION_CODE_ENABLED=true (and INSTAGRAM_ENABLED). Existing bindings are kept and work again when it is turned on.
