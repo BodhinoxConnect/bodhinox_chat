@@ -8,9 +8,10 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { LogOut, Settings, User } from 'lucide-react';
+import { LogOut, Moon, Settings, Sun, User } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useAuth } from '@/hooks/use-auth';
+import { useTheme } from '@/hooks/use-theme';
 import { setManualAway, useManualAway } from '@/lib/presence-manual';
 import { cn } from '@/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -32,6 +33,8 @@ export function AccountMenu() {
   const tHeader = useTranslations('Header');
   const { profile, account, accountRole, signOut } = useAuth();
   const away = useManualAway();
+  const tMode = useTranslations('ModeToggle');
+  const { mode, toggleMode } = useTheme();
   // The workspace list loads each time the menu opens.
   const workspaces = useWorkspaces({ auto: false });
   const switcher = useWorkspaceSwitch();
@@ -45,10 +48,10 @@ export function AccountMenu() {
           disabled={!!switcher.switching}
           data-testid="account-menu"
           aria-label={tHeader('openAccountMenu')}
-          className="hover:bg-muted/70 focus:bg-muted/70 data-popup-open:bg-muted/70 flex items-center gap-2 rounded-lg px-1 py-1 transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="hover:bg-muted/70 focus:bg-muted/70 data-popup-open:bg-muted/70 flex items-center gap-2 rounded-lg px-1 py-1 transition-colors outline-none mobile-bar-circle max-lg:rounded-full max-lg:p-0.5 focus-visible:ring-3 focus-visible:ring-ring/50"
         >
           <span className="relative shrink-0">
-            <Avatar className="size-8">
+            <Avatar className="size-8 max-lg:size-10">
               {profile?.avatar_url ? <AvatarImage src={profile.avatar_url} alt={profile.full_name ?? t('defaultAvatar')} /> : null}
               <AvatarFallback className="bg-primary/10 text-[color-mix(in_srgb,var(--primary)_70%,black)] dark:text-primary text-sm font-medium">{initial}</AvatarFallback>
             </Avatar>
@@ -115,6 +118,11 @@ export function AccountMenu() {
           <DropdownMenuItem render={<Link href="/settings" />}>
             <Settings className="size-4" />
             {t('menuSettings')}
+          </DropdownMenuItem>
+          {/* The top bar has this button on desktop. */}
+          <DropdownMenuItem className="lg:hidden" onClick={toggleMode}>
+            {mode === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
+            {tMode('switchMode', { mode: mode === 'dark' ? 'light' : 'dark' })}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onClick={signOut}>

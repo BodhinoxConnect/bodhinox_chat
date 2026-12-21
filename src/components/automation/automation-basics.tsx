@@ -123,7 +123,7 @@ export function AutomationBasics() {
       <div className="flex min-h-0 flex-1">
         {enabled.length > 0 && <AutomationRail entries={entries} />}
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="border-border bg-card flex min-h-12 shrink-0 items-center gap-3 border-b px-3 py-2 sm:px-4">
+          <div data-tuck="" className="border-border bg-card flex min-h-12 shrink-0 items-center gap-3 border-b px-4 py-2">
             {enabled.length > 1 && (
               <div role="radiogroup" aria-label={t('title')} className="inline-flex shrink-0 gap-0.5 rounded-xl bg-muted p-[3px] xl:hidden">
                 {enabled.map((c) => (

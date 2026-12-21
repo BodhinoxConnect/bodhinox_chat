@@ -733,9 +733,9 @@ function Group({ title, footer, children }: { title?: string; footer?: string; c
 function Row({ label, htmlFor, hint, children }: { label: string; htmlFor?: string; hint?: string; children: ReactNode }) {
   return (
     <div className="px-4 py-1.5">
-      <div className="flex min-h-8 items-center gap-3">
+      <div className="flex min-h-8 items-center gap-x-3 max-sm:flex-wrap">
         <Label htmlFor={htmlFor} className="shrink-0 text-[15px] font-normal">{label}</Label>
-        <div className="flex min-w-0 flex-1 justify-end">{children}</div>
+        <div className="flex min-w-0 flex-1 justify-end max-sm:basis-36">{children}</div>
       </div>
       {hint && <p className="pb-1 text-xs text-muted-foreground">{hint}</p>}
     </div>

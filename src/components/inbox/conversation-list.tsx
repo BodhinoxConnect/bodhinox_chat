@@ -1862,17 +1862,17 @@ export function ConversationList({
   // (desktop puts them in the app header) and, without an open rail, the folder chips.
   const showHead = !toolbarInSlot || !stripInHeader || !railOpen || listSearch;
   const listHead = showHead && (
-    <div data-inbox-list-head data-support-area="inbox.conversation-list.header" className="studio-chat-filters bg-card flex flex-col">
-      <div className="flex flex-col gap-2 px-3 pt-3 pb-2">
-        {!toolbarInSlot && selectBar && <div className="-mx-3 -mt-1.5">{selectBar}</div>}
+    <div data-inbox-list-head data-tuck="" data-support-area="inbox.conversation-list.header" className="studio-chat-filters bg-card flex flex-col">
+      <div className="flex flex-col gap-2 px-3 pt-3 pb-2 max-sm:px-4">
+        {!toolbarInSlot && selectBar && <div className="-mx-3 -mt-1.5 max-sm:-mx-4">{selectBar}</div>}
         {!toolbarInSlot && !selecting && (
           <>
             <div className="flex min-w-0 items-center gap-1.5">
               {searchField('flex-1')}
               {newMessageButton(false)}
             </div>
-            <div className="-mx-3 flex min-w-0 items-center">
-              <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto px-3 [scrollbar-width:none]">{pills(false)}</div>
+            <div className="-mx-3 flex min-w-0 items-center max-sm:-mx-4">
+              <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto px-3 [scrollbar-width:none] max-sm:px-4">{pills(false)}</div>
               {resetButton && <div className="border-border bg-card shrink-0 border-s pe-2 ps-1">{resetButton}</div>}
             </div>
           </>
@@ -2022,7 +2022,7 @@ export function ConversationList({
             </div>
           </div>
         ) : (
-          <div ref={listRef} className="flex flex-col gap-0.5 px-2 pt-1 pb-3" data-support-area="inbox.conversation-list.items">
+          <div ref={listRef} className="flex flex-col gap-0.5 px-2 pt-1 pb-3 max-sm:px-1.5" data-support-area="inbox.conversation-list.items">
             {filtered.map((conv) => (
               <ConversationItem
                 key={conv.id}

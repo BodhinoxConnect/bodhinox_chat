@@ -889,7 +889,7 @@ export function FlowList({ channel, kind, aside }: {
       )}
       <div className="flex min-w-0 flex-1 flex-col">
       {showRulesBanner && <RulesMovingBanner canAct={canCreate} />}
-      <div data-support-area="automation.list.toolbar" className="border-border bg-card flex shrink-0 items-center gap-2 border-b px-3 py-2 sm:px-4">
+      <div data-tuck="" data-support-area="automation.list.toolbar" className="border-border bg-card flex shrink-0 items-center gap-2 border-b px-4 py-2">
         {/* Only the filters scroll sideways on a phone; More and New stay in reach. */}
         <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto [scrollbar-width:none]">
         {!empty && (
@@ -1019,7 +1019,7 @@ export function FlowList({ channel, kind, aside }: {
       </div>
       {!empty && pickedChips.length > 0 && (
         // What the Filters panel picked, each one removable (a ?kind= link from a rule's Back button shows here too).
-        <div className={cn("border-border bg-card flex shrink-0 flex-wrap items-center gap-1.5 border-b px-3 py-2 sm:px-4", onlyRailChips && "xl:hidden")} data-testid="active-filters">
+        <div data-tuck="" className={cn("border-border bg-card flex shrink-0 flex-wrap items-center gap-1.5 border-b px-4 py-2", onlyRailChips && "xl:hidden")} data-testid="active-filters">
           {pickedChips.map((chip) => (
             <button key={chip.key} type="button" onClick={chip.clear} data-testid={chip.testId}
               aria-label={tList("clearKind", { kind: chip.label })}
@@ -1055,7 +1055,7 @@ export function FlowList({ channel, kind, aside }: {
           )}
 
           <div className="slim-scroll min-h-0 flex-1 overflow-y-auto">
-          {asideCard && <div className="px-3 pt-3 sm:px-4 sm:pt-4">{asideCard}</div>}
+          {asideCard && <div className="px-4 pt-3 sm:pt-4">{asideCard}</div>}
           {visibleItems.length === 0 && emptyFolder ? (
             <div className="p-4 sm:p-6" data-testid="empty-folder"><UiEmptyState
               icon={FolderOpen}

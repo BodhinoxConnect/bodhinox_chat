@@ -16,7 +16,7 @@ export function CallWatchList({ calls, canAnswer, error, onTakeOver }: {
   return (
     <ul
       data-testid="call-watch-list"
-      className="fixed right-4 bottom-4 z-40 flex w-[min(92vw,20rem)] flex-col gap-2 rounded-2xl border border-border/60 bg-popover/90 p-3 text-popover-foreground shadow-lg backdrop-blur-xl"
+      className="fixed right-4 bottom-4 max-lg:bottom-22 z-40 flex w-[min(92vw,20rem)] flex-col gap-2 rounded-2xl border border-border/60 bg-popover/90 p-3 text-popover-foreground shadow-lg backdrop-blur-xl"
     >
       {calls.map((call) => (
         <li key={call.id} className="flex items-center gap-2" data-call-watched={call.id}>

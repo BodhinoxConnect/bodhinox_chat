@@ -423,7 +423,7 @@ export default function BroadcastDetailPage() {
           size="sm"
           onClick={() => router.push('/broadcasts')}
           aria-label={t('backToBroadcasts')}
-          className="-ms-2 mb-2 gap-0.5 ps-1 text-[13px] text-primary"
+          className="-ms-2 mb-2 gap-0.5 ps-1 text-[13px] text-primary max-lg:hidden"
         >
           <ChevronLeft className="size-4 rtl:-scale-x-100" />
           {tSection('broadcasts')}

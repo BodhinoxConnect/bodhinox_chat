@@ -127,7 +127,7 @@ export function KeywordList() {
       <div className="flex min-h-0 flex-1">
         {!empty && <div data-support-area="automation.keywords.rail" className="contents"><AutomationRail entries={railEntries} /></div>}
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="border-border bg-card flex shrink-0 items-center gap-2 border-b px-3 py-2 sm:px-4">
+          <div data-tuck="" className="border-border bg-card flex shrink-0 items-center gap-2 border-b px-4 py-2">
             <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto [scrollbar-width:none]">
               {!empty && (
                 <>

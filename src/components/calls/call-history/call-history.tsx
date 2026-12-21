@@ -180,7 +180,7 @@ export function CallHistoryView({
     // Laid out like the Inbox and Contacts: one bar on top, then the list edge to edge, scrolling on its own.
     <div data-support-area="inbox.calls" className="studio-fill bg-card flex min-h-0 min-w-0 flex-1 flex-col">
       <h1 className="sr-only">{t('title')}</h1>
-      <div className="border-border flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2.5 sm:px-4">
+      <div data-tuck="" className="border-border flex shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2.5">
         {!inContacts && (
           <Link href={ALL_INBOXES_PATH} data-calls-back aria-label={t('back')}
             className={cn(buttonVariants({ variant: 'ghost', size: 'icon' }), 'size-11 sm:size-9')}>

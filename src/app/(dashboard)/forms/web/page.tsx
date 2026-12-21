@@ -3,6 +3,7 @@
 // v2.4-f: web forms list (/forms/web). Members browse; admins create, copy links and delete
 // (the API and RLS enforce the same rule). The API answers 404 while WEB_FORMS_ENABLED is off.
 
+import { cn } from "@/lib/utils";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -109,7 +110,7 @@ export default function WebFormsPage() {
 
   return (
     <div data-support-area="webforms.list" className="space-y-6">
-      <Link href="/forms" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+      <Link href="/forms" className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "max-lg:hidden")}>
         <ArrowLeft className="h-4 w-4" />
         {t("back")}
       </Link>

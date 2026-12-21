@@ -75,7 +75,7 @@ import {
   MessageSquare,
   ChevronDown,
   Check,
-  ArrowLeft,
+  ChevronLeft,
   PanelRight,
   Bell,
   StickyNote,
@@ -1704,9 +1704,9 @@ export function MessageThread({
               type="button"
               onClick={onBack}
               aria-label={t('backToConversations')}
-              className="text-muted-foreground hover:bg-muted hover:text-foreground flex size-9 shrink-0 items-center justify-center rounded-lg transition-colors duration-150 lg:hidden"
+              className="mobile-bar-circle glass text-foreground flex size-11 shrink-0 items-center justify-center rounded-full lg:hidden"
             >
-              <ArrowLeft className="h-5 w-5 rtl:-scale-x-100" />
+              <ChevronLeft className="size-6 rtl:-scale-x-100" />
             </button>
           )}
           {/* The contact: tapping the name (or avatar) opens their details, like the panel button

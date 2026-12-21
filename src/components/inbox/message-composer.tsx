@@ -1070,7 +1070,7 @@ export function MessageComposer({
           <Button
             size="sm"
             onClick={stopRecording}
-            className="size-8 shrink-0 rounded-full bg-primary p-0 hover:bg-primary/90"
+            className="size-8 pointer-coarse:size-11 shrink-0 rounded-full bg-primary p-0 hover:bg-primary/90"
             title={t("stopAndAttach")}
           >
             <Square className="h-4 w-4" />
@@ -1393,7 +1393,7 @@ export function MessageComposer({
               onClick={handleSend}
               aria-label={noteMode ? t("addNote") : t("send")}
               title={noteMode ? t("addNote") : t("send")}
-              className="size-8 shrink-0 rounded-full bg-primary p-0 hover:bg-primary/90 disabled:opacity-30"
+              className="size-8 pointer-coarse:size-11 shrink-0 rounded-full bg-primary p-0 hover:bg-primary/90 disabled:opacity-30"
             >
               <Send className="h-4 w-4 rtl:-scale-x-100" />
             </GatedButton>

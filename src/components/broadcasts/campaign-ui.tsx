@@ -68,7 +68,7 @@ export function PillTabs<T extends string>({
     onValueChange(options[target].value);
   };
   return (
-    <div ref={fadeRef} className={cn('edge-fade-x min-w-0 max-w-full overflow-x-auto [scrollbar-width:none]', className)}>
+    <div ref={fadeRef} className={cn('pill-tabs edge-fade-x min-w-0 max-w-full overflow-x-auto [scrollbar-width:none]', className)}>
       <div role="radiogroup" aria-label={ariaLabel} className="inline-flex min-w-max gap-0.5 rounded-xl bg-muted p-[3px]">
         {options.map((option, index) => {
           const checked = index === selected;

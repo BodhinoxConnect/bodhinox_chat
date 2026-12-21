@@ -674,13 +674,13 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
                                 setPickedId(template.id);
                                 if (!detailRef.current?.getClientRects().length) setSheetOpen(true);
                               }}
-                              className="text-start text-[15px] font-medium text-foreground outline-none [overflow-wrap:anywhere] after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+                              className="text-start text-[15px] font-medium text-foreground outline-none [overflow-wrap:anywhere] max-sm:truncate max-sm:text-[17px] after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
                             >
                               {/* A long name breaks after an underscore, not inside a word. */}
                               {template.name.split('_').map((part, i) => <Fragment key={i}>{i > 0 && <>_<wbr /></>}{part}</Fragment>)}
                             </button>
-                            <span className="mt-0.5 truncate text-[13px] text-muted-foreground">{[status, about].join(' · ')}</span>
-                            {issue && <span className="mt-0.5 truncate text-[13px] text-red-700 dark:text-red-400" title={issue}>{issue}</span>}
+                            <span className="mt-0.5 truncate text-[13px] text-muted-foreground max-sm:text-[15px]">{[status, about].join(' · ')}</span>
+                            {issue && <span className="mt-0.5 truncate text-[13px] text-red-700 max-sm:text-[15px] dark:text-red-400" title={issue}>{issue}</span>}
                           </div>
                           {health !== 'unknown' && (
                             <span className="hidden shrink-0 items-center gap-1.5 text-[13px] text-muted-foreground sm:inline-flex" title={t('qualityScoreTitle')}>

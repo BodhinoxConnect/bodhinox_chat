@@ -34,7 +34,7 @@ export function ContactsPageBar({ title, hint, primaryAction, moreActions }: { t
   return (
     <>
       <h1 className="sr-only">{title}</h1>
-      <div className={cn('border-border flex shrink-0 items-center gap-3 border-b px-3 py-2.5 sm:px-4', !primaryAction && 'lg:hidden')}>
+      <div data-tuck="" className={cn('border-border flex shrink-0 items-center gap-3 border-b px-4 py-2.5', !primaryAction && 'lg:hidden')}>
         {hint ? <p className="text-muted-foreground min-w-0 flex-1 text-[13px] leading-snug">{hint}</p> : null}
         <div className="ms-auto flex shrink-0 items-center gap-2">
           <div className="lg:hidden">

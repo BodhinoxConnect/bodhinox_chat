@@ -1,9 +1,10 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useUnreadNotifications } from '@/hooks/use-unread-notifications';
-import { ChevronRight, Menu } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Menu } from 'lucide-react';
 import { NotificationsBell } from '@/components/notifications/notifications-panel';
 import { AccountMenu } from '@/components/layout/account-menu';
 import { EditorSlot, HeaderActions, HeaderSlot, hasHeaderActions, hasHeaderSlot } from '@/components/layout/header-slot';
@@ -17,8 +18,7 @@ import { cn } from '@/lib/utils';
 interface HeaderProps {
   showMenuToggle?: boolean;
   menuExpanded?: boolean;
-  /** Wired to the shell's drawer state. Used only on mobile — the
-   *  hamburger button is hidden on lg+. */
+  /** Opens the sidebar over the full-screen flow editor; elsewhere phones use the tab bar's More. */
   onOpenSidebar?: () => void;
 }
 
@@ -27,6 +27,7 @@ import { useTranslations } from 'next-intl';
 export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: HeaderProps) {
   const t = useTranslations('Header');
   const nav = useTranslations('Sidebar');
+  const tSettings = useTranslations('Settings');
   const pathname = usePathname();
   const unreadNotifications = useUnreadNotifications();
   const { data: channels } = useWorkspaceChannels();
@@ -45,23 +46,41 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
   const showCrumbs = crumbs.length > 0
     && !(crumbs.length === 1 && !crumbs[0].href && !hasHeaderSlot(pathname) && crumbs[0].labelKey !== 'inbox' && crumbs[0].labelKey !== 'settings' && !tabsLeft);
 
+  // Phones: the page's name comes into the bar once the large title has scrolled under it (mobile.css).
+  const [scrolledOn, setScrolledOn] = useState<string | null>(null);
+  useEffect(() => {
+    const onScroll = (event: Event) => {
+      const main = event.target;
+      if (main instanceof HTMLElement && main.classList.contains('studio-main')) setScrolledOn(main.scrollTop > 72 ? pathname : null);
+    };
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    return () => document.removeEventListener('scroll', onScroll, { capture: true });
+  }, [pathname]);
+  // A record's page (its last crumb is still a link): phones get a round back button.
+  const back = !showMenuToggle ? crumbs[crumbs.length - 1]?.href : undefined;
+
   return (
-    <header className="studio-header material-chrome border-border flex h-[60px] shrink-0 items-center justify-between gap-3 border-b px-4 lg:px-6" data-support-area="shell.header">
+    <header data-scrolled={scrolledOn === pathname || undefined} className="studio-header material-chrome border-border flex h-[60px] shrink-0 items-center justify-between gap-3 border-b px-4 lg:px-6" data-support-area="shell.header">
       <div className={cn('group/left flex min-w-0 items-center gap-2', showMenuToggle && 'flex-1')}>
-        {/* Menu: phones only (and the full-screen flow editor). 44×44 hit target per Apple HIG. */}
-        <button
+        {back && (
+          <Link href={back} aria-label={tSettings('paneBack')} className="mobile-back mobile-bar-circle glass grid size-11 shrink-0 place-items-center rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50 lg:hidden">
+            <ChevronLeft className="size-6 rtl:-scale-x-100" aria-hidden />
+          </Link>
+        )}
+        {/* The full-screen flow editor only: everywhere else the sidebar, or the phone's tab bar, is on screen. */}
+        {showMenuToggle && <button
           type="button"
           onClick={onOpenSidebar}
           aria-label={t('openMenu')}
-          aria-expanded={showMenuToggle ? menuExpanded : undefined}
-          className={`text-muted-foreground hover:bg-muted hover:text-foreground flex h-10 w-10 pointer-coarse:size-11 items-center justify-center rounded-lg transition-colors${showMenuToggle ? '' : ' lg:hidden'}`}
+          aria-expanded={menuExpanded}
+          className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-10 w-10 pointer-coarse:size-11 items-center justify-center rounded-lg transition-colors"
         >
           <Menu className="h-5 w-5" />
-        </button>
+        </button>}
         {showCrumbs && (
           // Once the flow editor's bar fills the slot beside this (lg+), it names the flow and links back;
           // until then (loading, a load error) the breadcrumb stays.
-          <nav aria-label={nav('breadcrumb')} className={cn('min-w-0', tabsLeft && 'lg:max-xl:hidden', showMenuToggle && 'lg:group-has-[[data-header-editor]>*]/left:hidden')}>
+          <nav aria-label={nav('breadcrumb')} className={cn('mobile-bar-title min-w-0', tabsLeft && 'lg:max-xl:hidden', showMenuToggle && 'lg:group-has-[[data-header-editor]>*]/left:hidden')}>
             <ol className="flex min-w-0 items-center gap-1.5 text-[13px]">
               {crumbs.map((crumb, i) => {
                 const last = i === crumbs.length - 1;
@@ -93,13 +112,15 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
         {withActions && <HeaderActions />}
         {/* Search sits just left of the bell on every desktop page. On phones the Inbox and the Automation lists
             keep the room for their own search box; Cmd/Ctrl+K opens this one everywhere. */}
+        <div className="mobile-bar-group glass lg:contents">
         <PageSearch hideTrigger={showMenuToggle ? 'desktop' : hasHeaderSlot(pathname) || withActions ? 'mobile' : false} />
         <NotificationsBell
           ariaLabel={unreadNotifications ? t('notificationsUnread', { count: unreadNotifications }) : t('notifications')}
           title={t('notifications')}
         />
-        {/* Light / dark and the account menu sit in the top bar at every size. */}
-        <ModeToggle />
+        </div>
+        {/* Light / dark sits here on desktop; phones have it in the account menu. */}
+        <ModeToggle className="max-lg:hidden" />
 
         <AccountMenu />
       </div>

@@ -130,6 +130,7 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
         )}
         aria-label={t('primaryNav')}
         data-support-area="shell.sidebar"
+        data-open={open}
       >
         <div className="flex h-16 shrink-0 items-center justify-between gap-2 px-5">
           {/* Full logo (dark text in light mode, light text in dark mode); the collapsed rail shows only the mark.

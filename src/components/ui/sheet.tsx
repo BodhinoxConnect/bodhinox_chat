@@ -6,6 +6,7 @@ import { useDirection } from "@/components/app-direction"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+import { SheetGrabber } from "@/components/ui/sheet-grabber"
 import { XIcon } from "lucide-react"
 import { useTranslations } from "next-intl"
 
@@ -93,6 +94,7 @@ function SheetContent({
         )}
         {...props}
       >
+        {side !== "top" && <SheetGrabber />}
         {side === "bottom" && (
           <div
             aria-hidden

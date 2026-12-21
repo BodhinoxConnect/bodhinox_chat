@@ -949,9 +949,9 @@ function ContactsPeople() {
       <h1 className="sr-only">{t('title')}</h1>
       {/* One line: search, one Filters panel (segment, list, tags, owner, consent, channel) and one View menu,
           then the ... menu and Add contact. The filters in use show underneath as chips, each removable on its own. */}
-      <div data-support-area="contacts.toolbar" className="border-border shrink-0 space-y-2 border-b px-3 py-2.5 sm:px-4">
+      <div data-tuck="" data-support-area="contacts.toolbar" className="border-border shrink-0 space-y-2 border-b px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-full min-w-0 sm:w-auto sm:max-w-sm sm:flex-1">
+          <div className="relative min-w-0 flex-1 max-sm:-order-2 sm:max-w-sm">
             <Search className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               type="search"
@@ -991,7 +991,7 @@ function ContactsPeople() {
                 }
               >
                 <Flame className="size-3.5 shrink-0" aria-hidden />
-                <span className="truncate">{leadFilter ? tAssess(`temperature.${leadFilter}`) : tAssess('leadScore')}</span>
+                <span className="truncate max-[379px]:hidden">{leadFilter ? tAssess(`temperature.${leadFilter}`) : tAssess('leadScore')}</span>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="bg-popover border-border w-52">
                 <DropdownMenuRadioGroup value={leadFilter} onValueChange={(value) => resetPage(setLeadFilter)(value as '' | LeadTemperature)}>
@@ -1016,7 +1016,7 @@ function ContactsPeople() {
               render={<button type="button" className={cn(CHIP, 'inline-flex items-center gap-1.5')} aria-label={tr('view')} />}
             >
               <ArrowUpDown className="size-3.5" aria-hidden />
-              {tr('view')}
+              <span className="max-sm:hidden">{tr('view')}</span>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="bg-popover border-border w-52">
               <DropdownMenuSub>
@@ -1064,6 +1064,8 @@ function ContactsPeople() {
               { value: 'list', label: <><List className="size-4" aria-hidden /><span className="sr-only">{tr('layoutList')}</span></> },
             ]}
           />
+          {/* Phones: search, ... and + share the first line. */}
+          <div data-mobile-bar="" className="max-sm:-order-1 sm:contents">
           <ContactsHeader
             primaryAction={
               <>
@@ -1093,6 +1095,8 @@ function ContactsPeople() {
               ...(canEditSettings ? [{ label: tDup('findDuplicates'), icon: UsersRound, href: '/contacts/duplicates' }] : []),
             ]}
           />
+          </div>
+          <span aria-hidden className="-order-1 h-0 basis-full sm:hidden" />
         </div>
 
         {/* The filters in use, each removable on its own. A segment or list chip links to its own page, where it is edited. */}
@@ -1710,6 +1714,7 @@ function ContactsPeople() {
             )}
           </div>
           {!loading && !loadError && totalCount > 0 && (
+            <div data-tuck="bottom" className="shrink-0">
             <TablePagination
               className="shrink-0 border-t border-border"
               page={page}
@@ -1727,6 +1732,7 @@ function ContactsPeople() {
                 page: (n) => t('goToPage', { page: n }),
               }}
             />
+            </div>
           )}
         </section>
 
