@@ -1,22 +1,23 @@
 'use client';
 
 // AI page, Agents tab: the master switch line ("AI answers customers: On"),
-// then every AI agent as a card (role, tone, goal, where it answers as counts
-// such as "WhatsApp 1 of 2", hours, conversations handled, share solved,
-// on/off), with All/On/Off
+// then every AI agent as a row of one grouped list (role, tone, where it answers
+// as counts such as "WhatsApp 1 of 2", hours, conversations handled, share
+// solved, test, on/off; a press opens the editor), with All/On/Off
 // filters, search, a menu (test, edit, duplicate, move, delete), the editor
 // dialog and the docked test chat. Admins change agents; agents and above
 // test them; everyone sees the list (GET /api/ai/agents).
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { ArrowDown, ArrowUp, Clock, Copy, MessageSquare, MoreHorizontal, Pencil, Plus, Search, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronRight, Clock, Copy, MessageSquare, MoreHorizontal, Pencil, Plus, Search, Sparkles, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { authFetch } from '@/lib/auth/client';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
+import { GroupedList } from '@/components/ui/grouped-list';
 import { InfoHint } from '@/components/ui/info-hint';
 import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
@@ -30,6 +31,16 @@ import { AiMasterSwitch } from '@/components/ai/channels/ai-master-switch';
 import { useAiChannels } from '@/components/ai/channels/where-ai-answers';
 import { agentCounts, BINDING_CHANNELS } from '@/lib/ai/agent-accounts-view';
 import { filterAgents, solvedPct, type AgentFilter, type AgentView, type VoiceNotes } from './agent-view';
+
+/** One number of a row: the value over a small grey label, right-aligned; `hint` is the full wording. */
+function RowStat({ value, label, hint }: { value: string; label: string; hint: string }) {
+  return (
+    <span title={hint} className="flex min-w-0 flex-col text-end leading-tight">
+      <b className="text-sm font-semibold tabular-nums">{value}</b>
+      <small className="truncate text-xs text-muted-foreground">{label}</small>
+    </span>
+  );
+}
 
 export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
   /** Admins: create, edit, switch, duplicate, reorder and delete. */
@@ -58,7 +69,7 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
   const [testingId, setTestingId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<AgentView | null>(null);
   const [pending, setPending] = useState<string | null>(null);
-  // Where the AI answers: the master switch line and the per-channel counts on each card.
+  // Where the AI answers: the master switch line and the per-channel counts on each row.
   const channels = useAiChannels();
 
   const load = useCallback(async () => {
@@ -192,86 +203,106 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
             action={<Button type="button" variant="outline" onClick={() => { setFilter('all'); setQuery(''); }}>{t('agents.clearFilters')}</Button>}
           />
         ) : (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-3.5">
-            {list.map((a) => {
-              const pct = solvedPct(a.stats);
-              const index = ids.indexOf(a.id);
-              return (
-                <article key={a.id} className={cn('flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4 transition-[border-color,box-shadow] duration-150 hover:shadow-[0_6px_24px_rgb(0_0_0/0.08)]',
-                  testingId === a.id ? 'border-primary' : 'border-border')}>
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <span className={cn('flex size-9 shrink-0 items-center justify-center rounded-[11px]', a.enabled ? 'bg-primary-soft text-primary' : 'bg-muted text-muted-foreground')}>
-                        <Sparkles className="size-4" aria-hidden />
+          <GroupedList>
+            <ul data-support-area="khaga-ai.agents.list" className="@container">
+              {list.map((a) => {
+                const pct = solvedPct(a.stats);
+                const index = ids.indexOf(a.id);
+                const editable = canEdit && !a.synthetic;
+                const openEditor = () => setEditing({ agent: a, key: a.id });
+                const solvedValue = pct === null ? t('agents.newLabel') : `${pct}%`;
+                const solvedLabel = pct === null ? t('agents.noChats') : t('agents.rowSolved');
+                return (
+                  <li key={a.id}
+                    className={cn('flex items-center gap-2 border-t border-separator @md:gap-3 px-3 py-3 transition-colors duration-150 first:border-t-0 sm:px-4',
+                      editable && 'cursor-pointer hover:bg-foreground/[0.03]', testingId === a.id && 'bg-primary/5')}
+                    onClick={(e) => {
+                      // Only a press on the row itself: its own controls and the menu (drawn elsewhere on the page) act alone.
+                      const target = e.target as HTMLElement;
+                      if (!editable || !e.currentTarget.contains(target) || target.closest('button,a,input,[role="switch"]')) return;
+                      openEditor();
+                    }}>
+                    <span className={cn('hidden size-9 shrink-0 items-center justify-center self-start rounded-[10px] @md:flex', a.enabled ? 'bg-primary-soft text-primary' : 'bg-muted text-muted-foreground')}>
+                      <Sparkles className="size-4" aria-hidden />
+                    </span>
+                    <div className="flex min-w-0 flex-1 flex-col gap-0.5 leading-snug">
+                      <span className="flex min-w-0 flex-wrap items-center gap-x-2 @md:flex-nowrap">
+                        {editable ? (
+                          <button type="button" onClick={openEditor} title={a.instructions || undefined}
+                            className="-my-1 min-w-0 truncate rounded-sm py-1 text-start text-[15px] font-semibold outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring">
+                            {a.name}
+                          </button>
+                        ) : <strong title={a.instructions || undefined} className="min-w-0 truncate text-[15px] font-semibold">{a.name}</strong>}
+                        {a.is_default && <Badge variant="secondary" className="shrink-0 rounded-full">{t('agents.defaultBadge')}</Badge>}
                       </span>
-                      <div className="min-w-0 leading-tight">
-                        <strong className="block truncate text-[15px] font-semibold">{a.name}</strong>
-                        <small className="block truncate text-xs text-muted-foreground">
-                          {a.tone ? t('agents.roleTone', { role: roleLabel(a.role), tone: t(`agents.tones.${a.tone}`) }) : t('agents.roleOnly', { role: roleLabel(a.role) })}
-                        </small>
-                      </div>
+                      <span className="truncate text-xs text-muted-foreground">
+                        {a.tone ? t('agents.roleTone', { role: roleLabel(a.role), tone: t(`agents.tones.${a.tone}`) }) : t('agents.roleOnly', { role: roleLabel(a.role) })}
+                      </span>
+                      <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+                        {BINDING_CHANNELS.map((c) => {
+                          // Counts once the numbers and accounts are known: "WhatsApp 1 of 2"; a channel with none on is left out.
+                          const count = channels.view ? agentCounts(channels.view, a.id)[c] : null;
+                          if (count ? count.on === 0 : !a.channels.includes(c)) return null;
+                          return (
+                            <span key={c} className="inline-flex items-center gap-1.5" data-testid={`agent-count-${c}`}>
+                              <span aria-hidden className={cn('size-1.5 rounded-full', c === 'whatsapp' ? 'bg-emerald-500' : 'bg-pink-500')} />
+                              {count ? t('agents.count', { channel: t(`agents.channels.${c}`), on: count.on, total: count.total }) : t(`agents.channels.${c}`)}
+                            </span>
+                          );
+                        })}
+                        <span className="inline-flex items-center gap-1"><Clock className="size-3" aria-hidden />{hoursText(a)}</span>
+                      </span>
+                      {/* Narrow rows carry the two numbers as text; wide ones have them in columns. */}
+                      {a.stats && (
+                        <span className="text-xs text-muted-foreground @2xl:hidden">
+                          <b className="font-semibold text-foreground">{a.stats.handled.toLocaleString()}</b> {t('agents.rowHandled')}
+                          {' · '}
+                          <b className="font-semibold text-foreground">{solvedValue}</b> {solvedLabel}
+                        </span>
+                      )}
+                      {a.synthetic && <span className="text-xs text-muted-foreground">{t('agents.legacyHint')}</span>}
                     </div>
+                    {a.stats && (
+                      <div className="hidden shrink-0 grid-cols-[56px_92px] gap-3 @2xl:grid">
+                        <RowStat value={a.stats.handled.toLocaleString()} label={t('agents.rowHandled')} hint={t('agents.handled')} />
+                        <RowStat value={solvedValue} label={solvedLabel} hint={pct === null ? t('agents.noChats') : t('agents.solved')} />
+                      </div>
+                    )}
+                    {/* On narrow rows Test is in the menu; who has no menu keeps the button. */}
+                    {canTest && (
+                      <Button type="button" size="sm" variant="outline" className={cn('shrink-0', editable && 'hidden @2xl:inline-flex')} onClick={() => setTestingId(a.id)}>
+                        <MessageSquare aria-hidden />{t('agents.test')}
+                      </Button>
+                    )}
+                    {editable && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger aria-label={t('agents.more', { name: a.name })}
+                          className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground sm:size-8 transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 data-[popup-open]:bg-muted">
+                          <MoreHorizontal className="size-4" aria-hidden />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          {canTest && <DropdownMenuItem onClick={() => setTestingId(a.id)}><MessageSquare className="size-4" />{t('agents.test')}</DropdownMenuItem>}
+                          <DropdownMenuItem onClick={() => setEditing({ agent: a, key: a.id })}><Pencil className="size-4" />{t('agents.edit')}</DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => void duplicate(a)}><Copy className="size-4" />{t('agents.duplicate')}</DropdownMenuItem>
+                          <DropdownMenuItem disabled={index <= 0} onClick={() => void patch(a, { move: 'up' }, t('agents.toasts.moved'))}><ArrowUp className="size-4" />{t('agents.moveUp')}</DropdownMenuItem>
+                          <DropdownMenuItem disabled={index >= ids.length - 1} onClick={() => void patch(a, { move: 'down' }, t('agents.toasts.moved'))}><ArrowDown className="size-4" />{t('agents.moveDown')}</DropdownMenuItem>
+                          {!a.is_default && (
+                            <>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem variant="destructive" onClick={() => setDeleting(a)}><Trash2 className="size-4" />{t('agents.delete')}</DropdownMenuItem>
+                            </>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
                     <Switch checked={a.enabled} disabled={!canEdit || a.synthetic || pending === a.id} aria-label={t('agents.toggleLabel', { name: a.name })}
                       onCheckedChange={(v: boolean) => void patch(a, { enabled: v }, t(v ? 'agents.toasts.on' : 'agents.toasts.off', { name: a.name }))} />
-                  </div>
-                  <p title={a.instructions || undefined} className="line-clamp-3 min-h-[3.75rem] text-[13px] text-muted-foreground">{a.instructions || t('agents.noGoal')}</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {BINDING_CHANNELS.map((c) => {
-                      // Counts once the numbers and accounts are known: "WhatsApp 1 of 2"; a channel with none on shows no chip.
-                      const count = channels.view ? agentCounts(channels.view, a.id)[c] : null;
-                      if (count ? count.on === 0 : !a.channels.includes(c)) return null;
-                      return (
-                        <Badge key={c} variant="outline" className="rounded-full" data-testid={`agent-count-${c}`}>
-                          <span aria-hidden className={cn('size-1.5 rounded-full', c === 'whatsapp' ? 'bg-emerald-500' : 'bg-pink-500')} />
-                          {count ? t('agents.count', { channel: t(`agents.channels.${c}`), on: count.on, total: count.total }) : t(`agents.channels.${c}`)}
-                        </Badge>
-                      );
-                    })}
-                    <Badge variant="outline" className="rounded-full"><Clock aria-hidden />{hoursText(a)}</Badge>
-                    {a.is_default && <Badge variant="secondary" className="rounded-full">{t('agents.defaultBadge')}</Badge>}
-                  </div>
-                  {a.synthetic && <p className="text-xs text-muted-foreground">{t('agents.legacyHint')}</p>}
-                  {a.stats && (
-                    <div className="grid grid-cols-2 gap-2.5 rounded-lg bg-muted px-3 py-2.5 text-xs text-muted-foreground">
-                      <span><b className="block text-[17px] font-bold tabular-nums text-foreground">{a.stats.handled.toLocaleString()}</b>{t('agents.handled')}</span>
-                      <span><b className="block text-[17px] font-bold tabular-nums text-foreground">{pct === null ? t('agents.newLabel') : `${pct}%`}</b>{pct === null ? t('agents.noChats') : t('agents.solved')}</span>
-                    </div>
-                  )}
-                  <div className="mt-auto flex flex-wrap items-center justify-end gap-2">
-                    <div className="flex items-center gap-1.5">
-                      {canTest && (
-                        <Button type="button" size="sm" variant="outline" onClick={() => setTestingId(a.id)}>
-                          <MessageSquare aria-hidden />{t('agents.test')}
-                        </Button>
-                      )}
-                      {canEdit && !a.synthetic && <Button type="button" size="sm" variant="ghost" onClick={() => setEditing({ agent: a, key: a.id })}>{t('agents.edit')}</Button>}
-                      {canEdit && !a.synthetic && (
-                        <DropdownMenu>
-                          <DropdownMenuTrigger aria-label={t('agents.more', { name: a.name })}
-                            className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground sm:size-8 transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 data-[popup-open]:bg-muted">
-                            <MoreHorizontal className="size-4" aria-hidden />
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            {canTest && <DropdownMenuItem onClick={() => setTestingId(a.id)}><MessageSquare className="size-4" />{t('agents.test')}</DropdownMenuItem>}
-                            <DropdownMenuItem onClick={() => setEditing({ agent: a, key: a.id })}><Pencil className="size-4" />{t('agents.edit')}</DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => void duplicate(a)}><Copy className="size-4" />{t('agents.duplicate')}</DropdownMenuItem>
-                            <DropdownMenuItem disabled={index <= 0} onClick={() => void patch(a, { move: 'up' }, t('agents.toasts.moved'))}><ArrowUp className="size-4" />{t('agents.moveUp')}</DropdownMenuItem>
-                            <DropdownMenuItem disabled={index >= ids.length - 1} onClick={() => void patch(a, { move: 'down' }, t('agents.toasts.moved'))}><ArrowDown className="size-4" />{t('agents.moveDown')}</DropdownMenuItem>
-                            {!a.is_default && (
-                              <>
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem variant="destructive" onClick={() => setDeleting(a)}><Trash2 className="size-4" />{t('agents.delete')}</DropdownMenuItem>
-                              </>
-                            )}
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      )}
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+                    {editable && <ChevronRight aria-hidden className="hidden size-4 shrink-0 text-muted-foreground/60 @2xl:block rtl:-scale-x-100" />}
+                  </li>
+                );
+              })}
+            </ul>
+          </GroupedList>
         )}
         {!canEdit && <p className="text-xs text-muted-foreground">{t('agents.readOnly')}</p>}
       </div>

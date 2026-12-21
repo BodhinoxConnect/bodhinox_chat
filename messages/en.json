@@ -25679,6 +25679,8 @@
       "defaultBadge": "Default",
       "handled": "conversations handled",
       "solved": "solved without a person",
+      "rowHandled": "chats",
+      "rowSolved": "solved alone",
       "newLabel": "New",
       "noChats": "no chats yet",
       "test": "Test agent",

@@ -10,29 +10,40 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Brain, FileAudio, Languages, Loader2 } from "lucide-react";
+import { Brain, ChevronRight, FileAudio, Languages, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { PreviewCard, PreviewPill, ToggleRow } from "@/components/preview/preview-kit";
+import { PreviewPill, ToggleRow } from "@/components/preview/preview-kit";
 
 const SKILLS = ["fillDetails", "salesAgent", "voiceNotes", "richReplies"] as const;
 // P4 UI preview: sample actions in the customer's own systems.
 const ACTIONS = ["orderStatus", "createTicket", "checkStock", "bookSlot"] as const;
 
+/** One closed row under the agent list; a press opens the switches. */
 export function AiSkillsPreview() {
   const t = useTranslations("P4Preview.ai");
   const [on, setOn] = useState<Record<string, boolean>>({ fillDetails: true, salesAgent: false, voiceNotes: true, richReplies: true });
   const [actions, setActions] = useState<Record<string, boolean>>({ orderStatus: true, createTicket: false, checkStock: true, bookSlot: false });
   const [memory, setMemory] = useState(true);
   return (
-    <div className="space-y-4">
-      <PreviewCard icon={Brain} title={t("skillsTitle")} hint={t("skillsHint")}>
+    <details className="group overflow-hidden rounded-group border border-separator bg-grouped-surface">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 px-3 py-3 outline-none transition-colors duration-150 hover:bg-foreground/[0.03] focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset sm:px-4 [&::-webkit-details-marker]:hidden">
+        <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-primary-soft text-primary"><Brain className="size-4" /></span>
+        <span className="min-w-0 flex-1 leading-snug">
+          <span className="flex flex-wrap items-center gap-2 text-[15px] font-semibold">{t("skillsTitle")}<PreviewPill /></span>
+          <span className="block text-xs text-muted-foreground">{t("skillsHint")}</span>
+        </span>
+        <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground/60 transition-transform duration-150 group-open:rotate-90 rtl:-scale-x-100" />
+      </summary>
+      <div className="space-y-4 border-t border-separator p-4">
         <div className="space-y-4">
           {SKILLS.map((key) => (
             <ToggleRow key={key} title={t(`skill.${key}.title`)} hint={t(`skill.${key}.hint`)} checked={on[key]} onChange={(v) => setOn({ ...on, [key]: v })} />
           ))}
         </div>
-      </PreviewCard>
-      <PreviewCard icon={Brain} title={t("actionsTitle")} hint={t("actionsHint")}>
+        <div className="space-y-1 border-t border-separator pt-4">
+          <h3 className="text-sm font-semibold">{t("actionsTitle")}</h3>
+          <p className="text-xs text-muted-foreground">{t("actionsHint")}</p>
+        </div>
         <div className="flex flex-wrap gap-2">
           {ACTIONS.map((key) => (
             <button key={key} type="button" aria-pressed={actions[key]} onClick={() => setActions({ ...actions, [key]: !actions[key] })}
@@ -42,8 +53,8 @@ export function AiSkillsPreview() {
           ))}
         </div>
         <ToggleRow title={t("memoryTitle")} hint={t("memoryHint")} checked={memory} onChange={setMemory} />
-      </PreviewCard>
-    </div>
+      </div>
+    </details>
   );
 }
 

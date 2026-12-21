@@ -25679,6 +25679,8 @@
       "defaultBadge": "Padrão",
       "handled": "conversas atendidas",
       "solved": "resolvidas sem uma pessoa",
+      "rowHandled": "chats",
+      "rowSolved": "resolvidos pela IA",
       "newLabel": "Novo",
       "noChats": "ainda sem conversas",
       "test": "Testar agente",

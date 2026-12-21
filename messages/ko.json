@@ -25679,6 +25679,8 @@
       "defaultBadge": "기본",
       "handled": "처리한 대화",
       "solved": "사람 없이 해결",
+      "rowHandled": "채팅",
+      "rowSolved": "AI가 해결",
       "newLabel": "신규",
       "noChats": "아직 대화 없음",
       "test": "에이전트 테스트",
