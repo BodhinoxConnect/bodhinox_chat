@@ -22,6 +22,7 @@ import { canEditSettings, canSendMessages } from '@/lib/auth/roles';
 import {
   MAIN_AGENT_TABS, MORE_AGENT_TABS, requestedTab, visibleAgentTabs, type AgentTab,
 } from '@/components/agents/agent-tabs';
+import { KhagaMini } from '@/components/ai/alive/khaga-mini';
 import { AiSkillsPreview } from '@/components/agents/preview/ai-preview';
 
 type Tab = AgentTab;
@@ -43,6 +44,8 @@ export default function AgentsPage() {
   const [tab, setTab] = useState<Tab>('agents');
   const [decided, setDecided] = useState(false);
   const [configured, setConfigured] = useState(true);
+  // The AI is on: the small Khaga by the title is awake.
+  const [awake, setAwake] = useState(false);
   const [newAgent, setNewAgent] = useState<object | null>(null);
   const [addSource, setAddSource] = useState<{ preset?: string } | null>(null);
   const providerRef = useRef<HTMLDivElement>(null);
@@ -50,6 +53,7 @@ export default function AgentsPage() {
   const loadConfigured = useCallback(async () => {
     const res = await authFetch('/api/ai/config');
     const data = await res.json().catch(() => ({}));
+    setAwake(!!data?.configured && data.is_active === true);
     return !!data?.configured;
   }, []);
 
@@ -80,6 +84,8 @@ export default function AgentsPage() {
     setNewAgent(null);
     setAddSource(null);
     setTab(next);
+    // The main switch is on the Agents tab: ask again on the way out.
+    if (next !== 'agents') void loadConfigured().catch(() => undefined);
   };
   const addAgent = () => { setTab('agents'); setNewAgent({}); };
   const addKnowledge = (preset?: string) => { setTab('knowledge'); setAddSource(preset ? { preset } : {}); };
@@ -96,6 +102,8 @@ export default function AgentsPage() {
     <div className="mx-auto max-w-6xl min-w-0" data-support-area="khaga-ai.page">
       <PageHeader
         className="mb-0"
+        // On Agents the big Khaga is on the page itself; the other sections keep a small one by the title.
+        leading={decided && current !== 'agents' ? <KhagaMini state={awake ? 'idle' : 'asleep'} className="me-1" /> : undefined}
         title={t('title')}
         subtitle={t('description')}
         primaryAction={decided && canEdit ? (

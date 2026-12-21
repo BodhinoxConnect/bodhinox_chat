@@ -26385,6 +26385,23 @@
         "file_missing": "보내지 않음: 삭제된 파일입니다.",
         "unsupported_file": "보내지 않음: AI가 보낼 수 없는 파일 형식입니다."
       }
+    },
+    "alive": {
+      "label": "Khaga",
+      "poke": "Khaga. 더 들으려면 누르세요.",
+      "awake": "깨어 있어요. 고객에게 답하고 있어요.",
+      "asleep": "쉬고 있어요. 저를 켜면 고객에게 답할게요.",
+      "setup": "아직 설정되지 않았어요. 설정에서 모델을 추가하면 깨어날게요.",
+      "chats": "채팅 {handled}개를 처리했고 {solved}개는 사람 없이 해결했어요.",
+      "busiest": "가장 바쁜 에이전트는 {name}입니다. 채팅 {count}개를 맡았어요.",
+      "team": "지금 에이전트 {count}개가 켜져 있어요.",
+      "listening": "듣고 있어요.",
+      "thinking": "생각해 볼게요.",
+      "answered": "제 답변이에요.",
+      "handover": "이건 사람에게 넘길게요.",
+      "ask": "고객이 물어볼 만한 것을 물어보세요",
+      "askHint": "{name} 테스트입니다. 고객에게 전송되지 않아요.",
+      "send": "Khaga에게 묻기"
     }
   },
   "SettingsRedesign": {

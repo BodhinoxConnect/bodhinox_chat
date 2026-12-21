@@ -26385,6 +26385,23 @@
         "file_missing": "No se envía: este archivo se eliminó.",
         "unsupported_file": "No se envía: la IA no puede enviar este tipo de archivo."
       }
+    },
+    "alive": {
+      "label": "Khaga",
+      "poke": "Khaga. Pulsa para saber más.",
+      "awake": "Estoy despierto y respondo a tus clientes.",
+      "asleep": "Estoy descansando. Actívame y responderé a tus clientes.",
+      "setup": "Aún no estoy configurado. Añade un modelo en Configuración y me despertaré.",
+      "chats": "He atendido {handled, plural, one {# chat} other {# chats}} y resuelto {solved} sin ayuda de una persona.",
+      "busiest": "{name} es mi agente con más trabajo: {count, plural, one {# chat} other {# chats}}.",
+      "team": "{count, plural, one {# agente está activo} other {# agentes están activos}} ahora mismo.",
+      "listening": "Te escucho.",
+      "thinking": "Déjame pensar.",
+      "answered": "Esta es mi respuesta.",
+      "handover": "Esto se lo pasaría a una persona.",
+      "ask": "Pregúntame lo que preguntaría un cliente",
+      "askHint": "Prueba a {name}. No se envía nada a los clientes.",
+      "send": "Preguntar a Khaga"
     }
   },
   "SettingsRedesign": {

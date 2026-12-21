@@ -26385,6 +26385,23 @@
         "file_missing": "Not sent: this file was deleted.",
         "unsupported_file": "Not sent: the AI cannot send this type of file."
       }
+    },
+    "alive": {
+      "label": "Khaga",
+      "poke": "Khaga. Press to hear more.",
+      "awake": "I'm awake and answering your customers.",
+      "asleep": "I'm resting. Switch me on and I'll answer your customers.",
+      "setup": "I'm not set up yet. Add a model in Setup and I'll wake up.",
+      "chats": "{handled, plural, one {I've handled # chat} other {I've handled # chats}} and solved {solved} without a person.",
+      "busiest": "{name} is my busiest agent, with {count, plural, one {# chat} other {# chats}}.",
+      "team": "{count, plural, one {# agent is} other {# agents are}} on right now.",
+      "listening": "I'm listening.",
+      "thinking": "Let me think.",
+      "answered": "Here's my answer.",
+      "handover": "I'd hand this one to a person.",
+      "ask": "Ask me what a customer would ask",
+      "askHint": "Tests {name}. Nothing is sent to customers.",
+      "send": "Ask Khaga"
     }
   },
   "SettingsRedesign": {

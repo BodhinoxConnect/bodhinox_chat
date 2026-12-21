@@ -41,6 +41,8 @@ export type PageHeaderAction = {
 
 export type PageHeaderProps = {
   title: string
+  /** A small picture before the title. */
+  leading?: React.ReactNode
   subtitle?: React.ReactNode
   primaryAction?: React.ReactNode
   moreActions?: PageHeaderAction[]
@@ -86,6 +88,7 @@ export function MoreMenu({ actions }: { actions: PageHeaderAction[] }) {
 
 export function PageHeader({
   title,
+  leading,
   subtitle,
   primaryAction,
   moreActions,
@@ -99,6 +102,7 @@ export function PageHeader({
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div className="min-w-36 flex-1 basis-0 sm:min-w-0 sm:basis-auto">
           <div className="flex items-center gap-1.5">
+            {leading}
             <h1 className="text-large-title text-balance text-foreground">{title}</h1>
             {description ? <InfoHint slot="page-header-info" text={description} /> : null}
           </div>

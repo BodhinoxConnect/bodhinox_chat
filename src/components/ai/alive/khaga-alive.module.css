@@ -1,0 +1,95 @@
+/* Khaga, alive (khaga-orb.tsx, khaga-mini.tsx, khaga-stage.tsx). */
+@property --khaga-turn { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+
+.orb { position: relative; display: block; aspect-ratio: 1; }
+.glass { position: absolute; inset: 0; width: 100%; height: 100%; transform: scale(var(--khaga-breath, 1)); }
+/* No WebGL: a plain dark ball with the same line of light. */
+.orb[data-glass='off']::before {
+  content: ''; position: absolute; inset: 17%; border-radius: 50%;
+  background: radial-gradient(80% 9% at 50% 56%, #fff, #ff9a2e 45%, transparent), radial-gradient(70% 34% at 50% 68%, #2f7bff, transparent), #050508;
+}
+.eyes { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8.5%; padding-bottom: 14%; transform-origin: 50% 43%; }
+.eyes i { width: 4.4%; height: 13%; border-radius: 99px; background: #fff; box-shadow: 0 0 14px rgb(255 226 190 / .55); }
+
+/* The stage: no box round it; its light falls on the page. */
+.stage { position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.pool {
+  position: absolute; z-index: -1; pointer-events: none; top: 20px; left: 50%; width: min(1080px, 100%); height: 430px; translate: -50% 0;
+  background:
+    radial-gradient(34% 44% at 38% 50%, rgb(255 138 40 / .20), rgb(255 138 40 / .07) 50%, transparent),
+    radial-gradient(36% 46% at 62% 52%, rgb(40 120 255 / .24), rgb(40 120 255 / .08) 50%, transparent),
+    radial-gradient(30% 32% at 50% 66%, rgb(190 70 220 / .16), transparent);
+  opacity: .22; transition: opacity 1.4s cubic-bezier(.32, .72, 0, 1); animation: drift 14s ease-in-out infinite alternate;
+}
+.stage[data-awake] .pool { opacity: 1; }
+.poke { width: 288px; margin: -84px 0 -40px; border-radius: 50%; outline: none; cursor: pointer; transition: scale 420ms cubic-bezier(.34, 1.4, .5, 1); }
+.poke:active { scale: .94; }
+.poke:focus-visible { box-shadow: 0 0 0 3px var(--ring); }
+
+/* Its words arrive one after another, out of focus first. */
+.words { min-height: 2.5em; max-width: 24ch; font-size: 28px; line-height: 1.22; font-weight: 600; letter-spacing: -.02em; text-wrap: balance; }
+.words span { display: inline-block; white-space: pre; animation: word 520ms cubic-bezier(.2, .7, .2, 1) both; }
+
+/* The ask field: a capsule whose edge lights up while Khaga listens. */
+.ask { position: relative; width: 100%; max-width: 540px; border-radius: 999px; }
+.ask::before, .ask::after, .edge::after {
+  content: ''; position: absolute; inset: -1.5px; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity 420ms ease;
+  background: conic-gradient(from var(--khaga-turn), #ff8a1f, #ffd27a, #4fd8ff, #2f7bff, #9a4dff, #ff4f7b, #ff8a1f);
+}
+.ask::before { z-index: -1; filter: blur(16px); }
+.ask::after, .edge::after {
+  padding: 2px; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude;
+}
+.ask:focus-within::before { opacity: .42; }
+.ask:focus-within::after { opacity: 1; }
+.ask:focus-within::before, .ask:focus-within::after { animation: turn 5s linear infinite; }
+/* The test chat while an answer is on its way. */
+.edge::after { inset: 0; z-index: 2; }
+.edge[data-thinking]::after { opacity: 1; animation: turn 2.4s linear infinite; }
+
+/* ---- Small Khaga ---- */
+.mini { --light: #ffb35c; --glow: #ff7a1a; position: relative; display: inline-grid; flex-shrink: 0; width: 40px; height: 40px; place-items: center; }
+.mini[data-role='sales'] { --light: #ffb35c; --glow: #ff6a1a; }
+.mini[data-role='support'] { --light: #6fd6ff; --glow: #2277ff; }
+.mini[data-role='bookings'] { --light: #d6a4ff; --glow: #8b3dff; }
+.mini[data-role='orders'] { --light: #86f0b4; --glow: #12b76a; }
+.miniBall {
+  position: absolute; inset: 0; overflow: hidden; border-radius: 50%; background: #060609;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / .14), inset 0 1px 3px rgb(255 255 255 / .22), 0 2px 14px -2px color-mix(in srgb, var(--glow) 70%, transparent);
+  transition: box-shadow 700ms ease; animation: breathe 4.2s ease-in-out var(--khaga-offset) infinite;
+}
+.miniLight {
+  position: absolute; inset: 34% -20% -30%; border-radius: 50%; transition: translate 900ms cubic-bezier(.32, .72, 0, 1), opacity 700ms ease;
+  background: radial-gradient(52% 12% at 50% 26%, #fff, var(--light) 50%, transparent), radial-gradient(56% 52% at 50% 46%, var(--glow), transparent 78%);
+  animation: sway 6.5s ease-in-out var(--khaga-offset) infinite alternate;
+}
+.miniEyes { position: relative; display: flex; gap: 5px; margin-bottom: 7px; animation: look 11s ease-in-out var(--khaga-offset) infinite; }
+.miniEyes i { width: 3px; height: 8px; border-radius: 9px; background: #fff; animation: blink 5.3s linear var(--khaga-offset) infinite; }
+.mini[data-state='asleep'] .miniBall { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1); animation-duration: 7s; }
+.mini[data-state='asleep'] .miniLight { translate: 0 48%; opacity: .5; animation: none; }
+.mini[data-state='asleep'] .miniEyes { animation: none; opacity: .55; }
+.mini[data-state='asleep'] .miniEyes i { height: 1.5px; animation: none; }
+.mini[data-state='thinking'] .miniBall::after {
+  content: ''; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from var(--khaga-turn), transparent 40%, var(--light) 72%, #fff 78%, transparent 80%);
+  -webkit-mask: radial-gradient(closest-side, transparent 82%, #000 86%); mask: radial-gradient(closest-side, transparent 82%, #000 86%); animation: turn .95s linear infinite;
+}
+.mini[data-state='thinking'] .miniEyes { animation: think 2.2s ease-in-out infinite; }
+
+@keyframes turn { to { --khaga-turn: 360deg; } }
+@keyframes drift { from { transform: translateX(-3%) scale(.96); } to { transform: translateX(3%) scale(1.05); } }
+@keyframes word { from { opacity: 0; filter: blur(9px); transform: translateY(6px); } to { opacity: 1; filter: blur(0); transform: none; } }
+@keyframes breathe { 50% { transform: scale(1.045); } }
+@keyframes sway { from { transform: translateX(-7%) rotate(-5deg); } to { transform: translateX(7%) rotate(5deg); } }
+@keyframes look { 0%, 16%, 44%, 62%, 100% { transform: none; } 20%, 38% { transform: translate(4px, -1px); } 66%, 84% { transform: translate(-4px, 1px); } }
+@keyframes think { 0%, 100% { transform: translate(-3px, -2px); } 50% { transform: translate(3px, -2px); } }
+@keyframes blink { 0%, 46%, 49%, 100% { transform: scaleY(1); } 47.5% { transform: scaleY(.1); } }
+
+@media (max-width: 639px) {
+  .poke { width: 236px; margin-top: -26px; }
+  .words { font-size: 24px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pool, .words span, .ask::before, .ask::after, .edge::after, .mini, .mini * , .mini *::after { animation: none !important; }
+  .poke { transition: none; }
+}

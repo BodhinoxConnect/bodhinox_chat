@@ -11,12 +11,15 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { ArrowUp, Loader2, RotateCcw, Sparkles, X } from 'lucide-react';
+import { ArrowUp, RotateCcw, X } from 'lucide-react';
 import { authFetch } from '@/lib/auth/client';
 import { Button } from '@/components/ui/button';
 import { InfoHint } from '@/components/ui/info-hint';
 import { PhoneFrame } from '@/components/ui/phone-frame';
 import { cn } from '@/lib/utils';
+import { KhagaMini } from '@/components/ai/alive/khaga-mini';
+import type { AskPhase } from '@/components/ai/alive/khaga-stage';
+import alive from '@/components/ai/alive/khaga-alive.module.css';
 import { STARTER_KEYS, type AgentView } from './agent-view';
 
 interface Turn {
@@ -41,7 +44,14 @@ export function handoffKey(reason: unknown): HandoffOutcome {
   return typeof reason === 'string' && Object.hasOwn(OUTCOME_KEYS, reason) ? OUTCOME_KEYS[reason as keyof typeof OUTCOME_KEYS] : 'unsure';
 }
 
-export function AgentTestPanel({ agent, onClose }: { agent: AgentView; onClose: () => void }) {
+export function AgentTestPanel({ agent, asked = null, onPhase, onClose }: {
+  agent: AgentView;
+  /** A question typed on the page's stage: sent once, as if typed here. */
+  asked?: { text: string } | null;
+  /** Tells the stage what is happening, so Khaga can think and answer along. */
+  onPhase?: (phase: AskPhase) => void;
+  onClose: () => void;
+}) {
   const t = useTranslations('AiStudio.test');
   const tp = useTranslations('Agents.playground');
   const to = useTranslations('AiConfidence.outcome');
@@ -54,7 +64,8 @@ export function AgentTestPanel({ agent, onClose }: { agent: AgentView; onClose: 
   const field = useRef<HTMLInputElement>(null);
 
   useEffect(() => { box.current?.scrollTo({ top: box.current.scrollHeight }); }, [turns, sending]);
-  useEffect(() => { field.current?.focus(); }, [agent.id]);
+  // Without scrolling: Khaga above stays in view while it thinks.
+  useEffect(() => { field.current?.focus({ preventScroll: true }); }, [agent.id]);
   // Below xl the panel covers the page: Escape closes it like a sheet.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('[role="dialog"], [role="menu"]')) onClose(); };
@@ -62,7 +73,7 @@ export function AgentTestPanel({ agent, onClose }: { agent: AgentView; onClose: 
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const reset = () => { setTurns([]); setHanded(false); setError(''); setInput(''); requestAnimationFrame(() => field.current?.focus()); };
+  const reset = () => { onPhase?.(null); setTurns([]); setHanded(false); setError(''); setInput(''); requestAnimationFrame(() => field.current?.focus()); };
 
   const send = async (raw: string) => {
     const text = raw.trim();
@@ -71,6 +82,8 @@ export function AgentTestPanel({ agent, onClose }: { agent: AgentView; onClose: 
     setTurns(history);
     setInput('');
     setSending(true);
+    onPhase?.('thinking');
+    let phase: AskPhase = null;
     setError('');
     try {
       const res = await authFetch('/api/ai/playground', {
@@ -98,7 +111,9 @@ export function AgentTestPanel({ agent, onClose }: { agent: AgentView; onClose: 
         next.push({ kind: 'ai', text: t('handoverReply'), details });
         next.push({ kind: 'event', text: to(handoffKey(data.reason)) });
         setHanded(true);
+        phase = 'handover';
       } else {
+        phase = 'answered';
         const rich = data.rich as { kind: 'buttons' | 'saved_message' | 'template' | 'file'; name: string | null; text: string; options: string[] } | undefined;
         next.push({ kind: 'ai', text: rich ? rich.text : typeof data.reply === 'string' ? data.reply : '', options: rich?.options, sources: Array.isArray(data.sources) ? data.sources : [], details });
         // The outcome in words: what the live agent would do with this answer.
@@ -111,14 +126,24 @@ export function AgentTestPanel({ agent, onClose }: { agent: AgentView; onClose: 
       setInput(text);
     } finally {
       setSending(false);
+      onPhase?.(phase);
     }
   };
 
+  const handled = useRef<object | null>(null);
+  const sendNow = useRef(send);
+  useEffect(() => { sendNow.current = send; });
+  useEffect(() => {
+    if (!asked || handled.current === asked) return;
+    handled.current = asked;
+    void sendNow.current(asked.text);
+  }, [asked]);
+
   return (
-    <aside aria-label={t('panelLabel', { name: agent.name })}
-      className="fixed inset-y-0 right-0 z-40 flex w-full flex-col border-l border-border bg-card shadow-[-16px_0_48px_rgb(0_0_0/0.12)] sm:w-[380px] xl:sticky xl:top-4 xl:z-auto xl:h-[calc(100dvh-7rem)] xl:w-auto xl:rounded-xl xl:border xl:shadow-none">
+    <aside aria-label={t('panelLabel', { name: agent.name })} data-thinking={sending || undefined}
+      className={cn(alive.edge, "fixed inset-y-0 right-0 z-40 flex w-full flex-col border-l border-border bg-card shadow-[-16px_0_48px_rgb(0_0_0/0.12)] sm:w-[380px] xl:sticky xl:top-4 xl:z-auto xl:h-[calc(100dvh-7rem)] xl:w-auto xl:rounded-xl xl:border xl:shadow-none")}>
       <header className="flex items-center gap-2 py-2 pr-2 pl-4">
-        <Sparkles className="size-4 shrink-0 text-primary" aria-hidden />
+        <KhagaMini role={agent.role} state={sending ? 'thinking' : 'idle'} className="scale-80" />
         <strong className="min-w-0 flex-1 truncate text-[13px] font-semibold">{t('panelLabel', { name: agent.name })}</strong>
         <InfoHint text={t('subtitle')} />
         <Button type="button" variant="ghost" size="icon-sm" aria-label={t('reset')} title={t('reset')} onClick={reset} disabled={sending}>
@@ -191,7 +216,7 @@ export function AgentTestPanel({ agent, onClose }: { agent: AgentView; onClose: 
           ))}
           {sending && (
             <div className="inline-flex items-center gap-2 self-start rounded-2xl rounded-bl-sm bg-card px-3 py-2 text-xs text-muted-foreground" aria-label={t('typing')}>
-              <Loader2 className="size-3.5 animate-spin" aria-hidden /> {t('typing')}
+              <KhagaMini role={agent.role} state="thinking" className="-my-1.5 -ms-2 scale-65" /> {t('typing')}
             </div>
           )}
         </PhoneFrame>

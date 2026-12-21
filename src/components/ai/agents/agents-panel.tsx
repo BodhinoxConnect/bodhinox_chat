@@ -27,6 +27,8 @@ import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import { AgentDialog } from './agent-dialog';
 import { AgentTestPanel } from './agent-test-panel';
+import { KhagaMini } from '@/components/ai/alive/khaga-mini';
+import { KhagaStage, type AskPhase } from '@/components/ai/alive/khaga-stage';
 import { AiMasterSwitch } from '@/components/ai/channels/ai-master-switch';
 import { useAiChannels } from '@/components/ai/channels/where-ai-answers';
 import { agentCounts, BINDING_CHANNELS } from '@/lib/ai/agent-accounts-view';
@@ -67,6 +69,9 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<{ agent: AgentView | null; key: string } | null>(null);
   const [testingId, setTestingId] = useState<string | null>(null);
+  // A question asked on the stage (a new object per question), and what the test chat is doing with it.
+  const [asked, setAsked] = useState<{ text: string } | null>(null);
+  const [phase, setPhase] = useState<AskPhase>(null);
   const [deleting, setDeleting] = useState<AgentView | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   // Where the AI answers: the master switch line and the per-channel counts on each row.
@@ -97,6 +102,9 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
     setSeenRequest(newRequest);
     if (canEdit) setEditing({ agent: null, key: 'new' });
   }
+
+  const openTest = (id: string, text?: string) => { setPhase(null); setAsked(text ? { text } : null); setTestingId(id); };
+  const closeTest = useCallback(() => { setTestingId(null); setAsked(null); setPhase(null); }, []);
 
   const roleLabel = useCallback((role: AgentView['role']) => t(`agents.roles.${role}`), [t]);
   const list = useMemo(() => filterAgents(agents ?? [], filter, query, roleLabel), [agents, filter, query, roleLabel]);
@@ -144,7 +152,7 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { toast.error(data.error ?? t('agents.toasts.failed')); return; }
       setAgents((all) => (all ?? []).filter((a) => a.id !== agent.id));
-      if (testingId === agent.id) setTestingId(null);
+      if (testingId === agent.id) closeTest();
       setDeleting(null);
       toast.success(t('agents.toasts.deleted'));
     } catch {
@@ -168,11 +176,15 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
     ['all', t('agents.filterAll'), agents.length], ['on', t('agents.filterOn'), onCount], ['off', t('agents.filterOff'), agents.length - onCount],
   ];
   const ids = agents.map((a) => a.id);
+  // With the main switch off nobody answers, so every small Khaga sleeps too.
+  const paused = !!channels.view && !(channels.view.ai_active && channels.view.configured && channels.view.plan_ai);
 
   return (
     <div className={cn('min-w-0', testing && 'xl:grid xl:grid-cols-[minmax(0,1fr)_360px] xl:items-start xl:gap-4')}>
       <div className="min-w-0 space-y-4">
-        {channels.view && <AiMasterSwitch view={channels.view} onChange={channels.update} onOpenSetup={onOpenSetup} />}
+        <KhagaStage agents={agents} view={channels.view} phase={phase} onAsk={canTest ? (agent, text) => openTest(agent.id, text) : undefined}>
+          {channels.view && <AiMasterSwitch view={channels.view} onChange={channels.update} onOpenSetup={onOpenSetup} />}
+        </KhagaStage>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <SegmentedControl
             aria-label={t('agents.filterLabel')}
@@ -222,9 +234,8 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
                       if (!editable || !e.currentTarget.contains(target) || target.closest('button,a,input,[role="switch"]')) return;
                       openEditor();
                     }}>
-                    <span className={cn('hidden size-9 shrink-0 items-center justify-center self-start rounded-[10px] @md:flex', a.enabled ? 'bg-primary-soft text-primary' : 'bg-muted text-muted-foreground')}>
-                      <Sparkles className="size-4" aria-hidden />
-                    </span>
+                    <KhagaMini role={a.role} order={index} className="self-start"
+                      state={testingId === a.id && phase === 'thinking' ? 'thinking' : a.enabled && !paused ? 'idle' : 'asleep'} />
                     <div className="flex min-w-0 flex-1 flex-col gap-0.5 leading-snug">
                       <span className="flex min-w-0 flex-wrap items-center gap-x-2 @md:flex-nowrap">
                         {editable ? (
@@ -270,7 +281,7 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
                     )}
                     {/* On narrow rows Test is in the menu; who has no menu keeps the button. */}
                     {canTest && (
-                      <Button type="button" size="sm" variant="outline" className={cn('shrink-0', editable && 'hidden @2xl:inline-flex')} onClick={() => setTestingId(a.id)}>
+                      <Button type="button" size="sm" variant="outline" className={cn('shrink-0', editable && 'hidden @2xl:inline-flex')} onClick={() => openTest(a.id)}>
                         <MessageSquare aria-hidden />{t('agents.test')}
                       </Button>
                     )}
@@ -281,7 +292,7 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
                           <MoreHorizontal className="size-4" aria-hidden />
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
-                          {canTest && <DropdownMenuItem onClick={() => setTestingId(a.id)}><MessageSquare className="size-4" />{t('agents.test')}</DropdownMenuItem>}
+                          {canTest && <DropdownMenuItem onClick={() => openTest(a.id)}><MessageSquare className="size-4" />{t('agents.test')}</DropdownMenuItem>}
                           <DropdownMenuItem onClick={() => setEditing({ agent: a, key: a.id })}><Pencil className="size-4" />{t('agents.edit')}</DropdownMenuItem>
                           <DropdownMenuItem onClick={() => void duplicate(a)}><Copy className="size-4" />{t('agents.duplicate')}</DropdownMenuItem>
                           <DropdownMenuItem disabled={index <= 0} onClick={() => void patch(a, { move: 'up' }, t('agents.toasts.moved'))}><ArrowUp className="size-4" />{t('agents.moveUp')}</DropdownMenuItem>
@@ -307,7 +318,7 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
         {!canEdit && <p className="text-xs text-muted-foreground">{t('agents.readOnly')}</p>}
       </div>
 
-      {testing && <AgentTestPanel key={testing.id} agent={testing} onClose={() => setTestingId(null)} />}
+      {testing && <AgentTestPanel key={testing.id} agent={testing} asked={asked} onPhase={setPhase} onClose={closeTest} />}
 
       {editing && (
         <AgentDialog key={editing.key} open agent={editing.agent} takenNames={agents.map((a) => a.name)} fallbackAvailable={fallbackAvailable} voiceNotes={voiceNotes} richRepliesAvailable={richReplies} sellingAvailable={selling} orderTaking={orderTaking} webchatAvailable={webchatAvailable}
