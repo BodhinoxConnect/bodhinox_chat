@@ -83,7 +83,7 @@ import { ContactForm } from '@/components/contacts/contact-form';
 import { ImportModal } from '@/components/contacts/import-modal';
 import { NewListDialog } from '@/components/contacts/new-list-dialog';
 import { filtersAsSegmentConditions } from '@/components/contacts/filter-segment';
-import { LeadScoreCell, useLeadScores } from '@/components/contacts/lead-score-cell';
+import { LeadScoreCell, TEMPERATURE_STYLE, useLeadScores } from '@/components/contacts/lead-score-cell';
 import { LEAD_BOUNDS, LEAD_TEMPERATURES, type LeadTemperature } from '@/lib/ai/assess/temperature';
 import { ContactsHeader } from '@/components/contacts/contacts-header';
 import { useConfirm } from '@/components/ui/confirm-dialog';
@@ -976,6 +976,39 @@ function ContactsPeople() {
             doneLabel={tr('filters.done')}
             save={canEdit && segmentConditions ? { label: tr('filters.saveSegment'), onSave: () => void openSegmentBuilder(null, segmentConditions) } : null}
           />
+
+          {/* Lead score, one press away; the same choice is in the Filters panel. */}
+          {canEdit && (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                data-lead-filter
+                render={
+                  <button
+                    type="button"
+                    aria-label={leadFilter ? `${tAssess('leadScore')}: ${leadLabel(leadFilter)}` : tAssess('leadScore')}
+                    className={cn(CHIP, 'inline-flex items-center gap-1.5', leadFilter && 'bg-primary/10 text-primary hover:bg-primary/15 border-transparent font-medium')}
+                  />
+                }
+              >
+                <Flame className="size-3.5 shrink-0" aria-hidden />
+                <span className="truncate">{leadFilter ? tAssess(`temperature.${leadFilter}`) : tAssess('leadScore')}</span>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="bg-popover border-border w-52">
+                <DropdownMenuRadioGroup value={leadFilter} onValueChange={(value) => resetPage(setLeadFilter)(value as '' | LeadTemperature)}>
+                  <DropdownMenuRadioItem value="" closeOnClick>{tr('filters.anyScore')}</DropdownMenuRadioItem>
+                  {LEAD_TEMPERATURES.map((value) => {
+                    const { icon: Icon, chip } = TEMPERATURE_STYLE[value];
+                    return (
+                      <DropdownMenuRadioItem key={value} value={value} closeOnClick>
+                        <span aria-hidden className={cn('grid size-6 place-items-center rounded-full ring-1', chip)}><Icon className="size-3.5 text-inherit!" /></span>
+                        {leadLabel(value)}
+                      </DropdownMenuRadioItem>
+                    );
+                  })}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
 
           {/* One View menu: how the list is ordered. */}
           <DropdownMenu>
