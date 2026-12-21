@@ -5,6 +5,7 @@ import { Dialog as SheetPrimitive } from "@base-ui/react/dialog"
 import { useDirection } from "@/components/app-direction"
 
 import { cn } from "@/lib/utils"
+import { useExitGhost } from "@/components/ui/use-exit-ghost"
 import { Button } from "@/components/ui/button"
 import { SheetGrabber } from "@/components/ui/sheet-grabber"
 import { XIcon } from "lucide-react"
@@ -32,9 +33,10 @@ function SheetPortal({ ...props }: SheetPrimitive.Portal.Props) {
   return <SheetPrimitive.Portal data-slot="sheet-portal" {...props} />
 }
 
-function SheetOverlay({ className, ...props }: SheetPrimitive.Backdrop.Props) {
+function SheetOverlay({ className, ref, ...props }: SheetPrimitive.Backdrop.Props) {
   return (
     <SheetPrimitive.Backdrop
+      ref={useExitGhost(ref)}
       data-slot="sheet-overlay"
       className={cn(
         "fixed inset-0 z-50 bg-background/10 transition-opacity duration-(--motion-base) ease-(--motion-ease-out) data-ending-style:opacity-0 data-starting-style:opacity-0 supports-backdrop-filter:backdrop-blur-xs",
@@ -62,6 +64,7 @@ export const SHEET_SIZES = {
  */
 function SheetContent({
   className,
+  ref,
   children,
   side = "right",
   size = "sm",
@@ -72,12 +75,14 @@ function SheetContent({
   size?: keyof typeof SHEET_SIZES
   showCloseButton?: boolean
 }) {
+  const ghostRef = useExitGhost(ref)
   const rtl = useDirection() === "rtl"
   const physicalSide = rtl && side === "right" ? "left" : rtl && side === "left" ? "right" : side
   return (
     <SheetPortal>
       <SheetOverlay />
       <SheetPrimitive.Popup
+        ref={ghostRef}
         data-slot="sheet-content"
         data-side={physicalSide}
         data-size={size}

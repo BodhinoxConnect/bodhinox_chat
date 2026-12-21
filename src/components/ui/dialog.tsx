@@ -4,6 +4,7 @@ import * as React from "react"
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 
 import { cn } from "@/lib/utils"
+import { useExitGhost } from "@/components/ui/use-exit-ghost"
 import { Button } from "@/components/ui/button"
 import { SheetGrabber } from "@/components/ui/sheet-grabber"
 import { XIcon } from "lucide-react"
@@ -31,12 +32,10 @@ function DialogClose({ ...props }: DialogPrimitive.Close.Props) {
   return <DialogPrimitive.Close data-slot="dialog-close" {...props} />
 }
 
-function DialogOverlay({
-  className,
-  ...props
-}: DialogPrimitive.Backdrop.Props) {
+function DialogOverlay({ className, ref, ...props }: DialogPrimitive.Backdrop.Props) {
   return (
     <DialogPrimitive.Backdrop
+      ref={useExitGhost(ref)}
       data-slot="dialog-overlay"
       className={cn(
         "fixed inset-0 isolate z-50 bg-background/10 duration-(--motion-fast) supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
@@ -49,16 +48,19 @@ function DialogOverlay({
 
 function DialogContent({
   className,
+  ref,
   children,
   showCloseButton = true,
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean
 }) {
+  const ghostRef = useExitGhost(ref)
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Popup
+        ref={ghostRef}
         data-slot="dialog-content"
         className={cn(
           "material-sheet fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-sheet p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-(--motion-fast) ease-(--motion-ease-out) outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",

@@ -8,6 +8,7 @@
  */
 
 import Link from 'next/link';
+import { SlidingPill } from '@/components/ui/sliding-pill';
 import { KhagaIcon } from '@/components/agents/khaga-icon';
 import { usePathname } from 'next/navigation';
 import { useEffect } from 'react';
@@ -153,7 +154,8 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-3 pb-3">
+        <nav className="relative flex-1 overflow-y-auto px-3 pb-3">
+          <SlidingPill />
           {/* Group labels are direct <p> children of the nav: the icon rail hides them. */}
           {groups.map((group) => [
             group.labelKey && (

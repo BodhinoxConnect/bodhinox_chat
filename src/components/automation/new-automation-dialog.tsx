@@ -15,6 +15,7 @@ import { SlidingPill } from '@/components/ui/sliding-pill';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
+import { AiSparkles } from '@/components/ui/ai-sparkles';
 import { ArrowLeft, ArrowRight, CalendarCheck, CircleHelp, Clock, LayoutGrid, Loader2, MessageCircle, Package, PhoneCall, Plus, Search, Sparkles, UserPlus, Users, Wand2, Workflow, Zap } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -385,7 +386,7 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
   const startCards: StartCard[] = [
     // Khaga drafts for the channels the server offers (WhatsApp always; Instagram behind its switch).
     ...(aiChannels.includes(channel)
-      ? [{ key: 'ai', icon: Sparkles, title: t('describeIt'), hint: t('describeItHint'), tone: 'bg-violet-500/15 text-violet-600 dark:text-violet-300', onClick: () => setMode('ai'), data: { 'data-ai-banner': '' } }]
+      ? [{ key: 'ai', icon: AiSparkles, title: t('describeIt'), hint: t('describeItHint'), tone: 'bg-linear-to-br from-orange-500/14 via-pink-500/14 to-violet-500/18', onClick: () => setMode('ai'), data: { 'data-ai-banner': '' } }]
       : []),
     { key: 'templates', icon: LayoutGrid, title: t('useTemplate'), hint: t('useTemplateHint'), tone: 'bg-primary/10 text-primary', onClick: () => openTemplates() },
     { key: 'scratch', icon: Plus, title: t('scratch'), hint: t('scratchHint'), tone: 'bg-muted text-foreground', dashed: true, onClick: () => setMode('scratch') },

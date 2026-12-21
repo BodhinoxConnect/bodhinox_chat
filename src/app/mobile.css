@@ -61,8 +61,8 @@
     --glass: color-mix(in srgb, #fff 62%, transparent);
     --glass-rim: inset 0 1px 0 #ffffffe6, inset 0 0 0 .5px #ffffff99, inset 0 -6px 12px -8px #ffffffb3, 0 0 0 .5px #00000014, 0 8px 28px -6px #00000029;
     --mobile-tabs: calc(62px + max(12px, env(safe-area-inset-bottom)));
-    --ios: cubic-bezier(.32, .72, 0, 1);
-    --spring: cubic-bezier(.3, 1.35, .55, 1);
+    --ios: var(--spring-smooth);
+    --spring: var(--spring-bouncy);
   }
   :root[data-mode="dark"] {
     --glass: color-mix(in srgb, #2c2c30 58%, transparent);
@@ -208,9 +208,12 @@
 
   /* A switch at iPhone's size (51 x 31, a round 27 knob), sliding with a spring. */
   [data-slot="switch"] { width: 51px; height: 31px; }
-  [data-slot="switch"] > [data-slot="switch-thumb"] { width: 27px; height: 27px; background: #fff; box-shadow: 0 3px 8px #00000026, 0 1px 1px #00000029; transition: translate 380ms var(--spring); }
+  [data-slot="switch"] > [data-slot="switch-thumb"] { width: 27px; height: 27px; background: #fff; box-shadow: 0 3px 8px #00000026, 0 1px 1px #00000029; transition: translate 460ms var(--spring), width 260ms var(--ios); }
   [data-slot="switch"] > [data-slot="switch-thumb"][data-checked] { translate: 20px 0; }
   [dir="rtl"] [data-slot="switch"] > [data-slot="switch-thumb"][data-checked] { translate: -20px 0; }
+  [data-slot="switch"]:active:not([data-disabled]) > [data-slot="switch-thumb"] { width: 33px; }
+  [data-slot="switch"]:active:not([data-disabled]) > [data-slot="switch-thumb"][data-checked] { translate: 14px 0; }
+  [dir="rtl"] [data-slot="switch"]:active:not([data-disabled]) > [data-slot="switch-thumb"][data-checked] { translate: -14px 0; }
 
   /* The tab bar shrinks towards the side the reader starts from, as on iPhone. */
   .mobile-tab-bar { max-width: none; margin-inline: 0; }

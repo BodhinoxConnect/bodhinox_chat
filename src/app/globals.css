@@ -3,6 +3,7 @@
 @import "./shadcn.css";
 @import "./studio.css";
 @import "./pill-and-ai.css";
+@import "./motion.css";
 @import "./mobile.css";
 
 @custom-variant dark (&:is(.dark *, [data-mode="dark"] *));
@@ -536,7 +537,7 @@ html[data-theme="rose"] {
   transition: background-color 220ms ease;
 }
 .settings-mac [data-slot="switch-thumb"] {
-  transition: translate 380ms cubic-bezier(0.3, 1.4, 0.55, 1), width 180ms cubic-bezier(0.32, 0.72, 0, 1);
+  transition: translate 380ms var(--spring-bouncy), width 180ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 .settings-mac [data-slot="switch"]:active:not([data-disabled]) [data-slot="switch-thumb"] {
   width: 1.25rem;
@@ -549,7 +550,7 @@ html[data-theme="rose"] {
 }
 /* Buttons in Settings sink slightly while pressed and spring back. */
 .settings-mac [data-slot="button"] {
-  transition: transform 220ms cubic-bezier(0.3, 1.4, 0.55, 1), background-color 160ms ease, box-shadow 160ms ease, opacity 160ms ease;
+  transition: transform 220ms var(--spring-bouncy), background-color 160ms ease, box-shadow 160ms ease, opacity 160ms ease;
 }
 .settings-mac [data-slot="button"]:active:not(:disabled) {
   transform: scale(0.97);

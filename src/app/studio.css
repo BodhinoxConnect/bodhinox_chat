@@ -92,23 +92,21 @@ button:not(:disabled), a { touch-action: manipulation; }
 .settings-sidebar :is([data-slot="card"], [data-slot="grouped-list-group"], .bg-card.border, .bg-grouped-surface.border) { box-shadow: none !important; }
 /* The same for hand-built white boxes on a page; a box inside another box stays flat. */
 .studio-main :is(.bg-card, .bg-grouped-surface).border:not([data-slot="button"], :is(.bg-card, .bg-grouped-surface, [data-slot="card"], [data-slot="grouped-list-group"]) *) { border-color: color-mix(in srgb, var(--border) 60%, transparent); box-shadow: var(--depth); }
-.studio-main a:is(.bg-card, .bg-grouped-surface).border:not(:is(.bg-card, .bg-grouped-surface, [data-slot="card"]) *) { transition: box-shadow 220ms var(--studio-ease), transform 220ms var(--studio-ease), background-color 150ms; }
+.studio-main a:is(.bg-card, .bg-grouped-surface).border:not(:is(.bg-card, .bg-grouped-surface, [data-slot="card"]) *) { transition: box-shadow 220ms var(--studio-ease), transform 420ms var(--spring-snappy), background-color 150ms; }
 @media (hover: hover) {
   .studio-main a:is(.bg-card, .bg-grouped-surface).border:not(:is(.bg-card, .bg-grouped-surface, [data-slot="card"]) *):hover { box-shadow: var(--depth-hover); transform: translateY(-1px); }
 }
-.studio-main a:is(.bg-card, .bg-grouped-surface).border:not(:is(.bg-card, .bg-grouped-surface, [data-slot="card"]) *):active { transform: scale(.99); }
+.studio-main a:is(.bg-card, .bg-grouped-surface).border:not(:is(.bg-card, .bg-grouped-surface, [data-slot="card"]) *):active { transform: scale(.98); }
 [data-slot="card"] { border-width: 1px; border-style: solid; }
 /* A box you can click lifts a little under the pointer, and presses back down. */
-:is(a, button)[data-slot="card"], [data-slot="card"]:has(> a.absolute, > button.absolute) { transition: box-shadow 220ms var(--studio-ease), transform 220ms var(--studio-ease); }
+:is(a, button)[data-slot="card"], [data-slot="card"]:has(> a.absolute, > button.absolute) { transition: box-shadow 220ms var(--studio-ease), transform 420ms var(--spring-snappy); }
 @media (hover: hover) {
   :is(a, button)[data-slot="card"]:hover, [data-slot="card"]:has(> a.absolute, > button.absolute):hover { box-shadow: var(--depth-hover); transform: translateY(-1px); }
 }
-:is(a, button)[data-slot="card"]:active { transform: scale(.99); }
-/* A page eases in when it opens, the way macOS fades a new pane in. */
-@keyframes page-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-.studio-main > :not(.studio-inbox):not(.studio-fill):not(.flow-studio-page):not(.fixed) { animation: page-in 260ms var(--studio-ease) both; }
+:is(a, button)[data-slot="card"]:active { transform: scale(.98); }
+/* How a page comes in: motion.css. */
 @media (prefers-reduced-motion: reduce) {
-  .studio-main > * { animation: none !important; }
+  .studio-main > *, .studio-main > * > * { animation: none !important; }
   :is(a, button)[data-slot="card"], [data-slot="card"]:has(> a.absolute, > button.absolute), .studio-main a:is(.bg-card, .bg-grouped-surface).border { transition: none; transform: none !important; }
 }
 [data-slot="card-header"] { padding-top: .3rem; }
