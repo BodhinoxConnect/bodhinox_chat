@@ -19896,7 +19896,8 @@
         "payment_link": "Enlace de pago",
         "order": "Pedido",
         "form": "Formulario",
-        "flow": "Flujo"
+        "flow": "Flujo",
+        "deal": "Lead"
       },
       "reviewTitle": "Resultado desconocido",
       "reviewHelp": "Meta no confirmó estos eventos, así que nunca se reenvían automáticamente. Revisa el Administrador de eventos y registra lo que pasó.",

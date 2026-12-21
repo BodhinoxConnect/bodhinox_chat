@@ -97,7 +97,6 @@ const adsManagerUrl = (account: string) =>
 
 export default function AdsPage() {
   const t = useTranslations('Ads');
-  const tc = useTranslations('Campaigns');
   // The page is named after its own tab (Ads), not the section (Campaigns).
   const tSection = useTranslations('Sidebar');
   const { accountRole } = useAuth();
@@ -190,10 +189,10 @@ export default function AdsPage() {
   const tabLabel = (key: Tab) => ({ value: key, label: t(`tabs.${key}`) });
 
   return (
-    <div data-support-area="ads" className="space-y-6">
+    <div data-support-area="ads" className="flex flex-col gap-6">
       <PageHeader
+        className="mb-0!"
         title={tSection('ads')}
-        subtitle={tc('blurbs.ads')}
         primaryAction={canCreate ? (
           <Button type="button" onClick={() => setCreating(true)} data-testid="create-ad">
             <Plus className="size-4" /> {t('createAd')}
@@ -224,8 +223,9 @@ export default function AdsPage() {
               {isAdmin && <Link href="/settings?tab=ads" className="font-medium text-primary hover:underline">{t('openSettings')}</Link>}
             </div>
           )}
-          <AdsToolbar accounts={accounts} adAccountId={adAccountId} onAccount={setAdAccountId} range={range} onRange={setRange} />
-          <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-6">
+            {/* What to look at on the left, for which account and dates on the right. */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
             <PillTabs<Tab>
               aria-label={t('tabsLabel')}
               value={tab}
@@ -233,6 +233,8 @@ export default function AdsPage() {
               options={MAIN_TABS.map(tabLabel)}
               more={MORE_TABS.map(tabLabel)}
             />
+            <AdsToolbar accounts={accounts} adAccountId={adAccountId} onAccount={setAdAccountId} range={range} onRange={setRange} />
+            </div>
             {tab === 'ads' && (
               <div className="space-y-4">
                 <AdsTable canManage={isAdmin && active} canSegment={isAgent} range={range} adAccountId={adAccountId} />

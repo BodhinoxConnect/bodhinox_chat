@@ -19896,7 +19896,8 @@
         "payment_link": "Payment link",
         "order": "Order",
         "form": "Form",
-        "flow": "Flow"
+        "flow": "Flow",
+        "deal": "Lead"
       },
       "reviewTitle": "Outcome unknown",
       "reviewHelp": "Meta did not confirm these events, so they are never re-sent automatically. Check Events Manager, then record what happened.",

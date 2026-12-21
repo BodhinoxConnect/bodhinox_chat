@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { ClipboardList, Copy, Loader2, MoreHorizontal, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { Check, ChevronRight, ClipboardList, Copy, Loader2, MoreHorizontal, Pencil, PencilLine, Plus, Search, Trash2, TriangleAlert, X, type LucideIcon } from "lucide-react";
 
 import { useCan } from "@/hooks/use-can";
 import { Button } from "@/components/ui/button";
@@ -18,9 +19,8 @@ import { GroupedList } from "@/components/ui/grouped-list";
 import { PageLoading } from "@/components/ui/page-loading";
 import { InlineError } from "@/components/ui/inline-error";
 import { OptionSelect } from "@/components/ui/option-select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { FormStatusBadge } from "@/components/forms/form-status-badge";
-import { CampaignEmpty, SearchField } from "@/components/broadcasts/campaign-ui";
+import { cn } from "@/lib/utils";
+import { CampaignEmpty, PILL_TONES, SearchField, type PillTone } from "@/components/broadcasts/campaign-ui";
 import { PageHeader } from "@/components/ui/page-header";
 import {
   DropdownMenu,
@@ -37,8 +37,18 @@ import {
   type FormListItem,
 } from "@/components/forms/form-api";
 import { singleFlight } from "@/components/forms/form-editing";
-import { FORM_CATEGORIES, type FormCategory } from "@/lib/whatsapp/forms/types";
+import { FORM_CATEGORIES, type FormCategory, type FormStatus } from "@/lib/whatsapp/forms/types";
 import { webFormsUiEnabled } from "@/lib/web-forms/config";
+
+/** Each form's icon says where it stands; the line under its name says it in words. */
+const STATUS_LOOK: Record<FormStatus, { icon: LucideIcon; tone: PillTone }> = {
+  draft: { icon: PencilLine, tone: "neutral" },
+  published: { icon: Check, tone: "ok" },
+  deprecated: { icon: X, tone: "neutral" },
+  blocked: { icon: TriangleAlert, tone: "bad" },
+  throttled: { icon: TriangleAlert, tone: "warn" },
+  error: { icon: TriangleAlert, tone: "bad" },
+};
 
 /**
  * WhatsApp Forms list. Every member can browse forms and their responses;
@@ -52,6 +62,7 @@ export default function FormsPage() {
   // The page is named after its own tab (Forms), not the section (Campaigns).
   const tSection = useTranslations("Sidebar");
   const tCat = useTranslations("Forms.categories");
+  const tStatus = useTranslations("Forms.status");
   const tGate = useTranslations("GatedButton");
   const format = useFormatter();
   const canManage = useCan("edit-settings");
@@ -154,9 +165,8 @@ export default function FormsPage() {
 
   const header = (
     <PageHeader
-      className="mb-0"
+      className="mb-0!"
       title={tSection("forms")}
-      subtitle={tc("blurbs.forms")}
       primaryAction={
         <GatedButton canAct={canManage} gateReason={tGate("reasons.manageForms")} onClick={openCreate} className="h-9 px-4">
           <Plus className="h-4 w-4" />
@@ -171,7 +181,7 @@ export default function FormsPage() {
   if (loading) {
     // The page's own shape while it loads: its header, then list rows.
     return (
-      <div className="space-y-6">
+      <div className="flex flex-col gap-6">
         {header}
         <PageLoading />
       </div>
@@ -191,12 +201,12 @@ export default function FormsPage() {
   }
 
   return (
-    <div data-support-area="forms.list" className="space-y-6">
+    <div data-support-area="forms.list" className="flex flex-col gap-6">
       {header}
 
       {forms.length > 0 && (
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm text-muted-foreground">{tc("forms.summary", { count: forms.length, published })}</p>
+          <p className="text-[15px] font-semibold text-foreground">{tc("forms.summary", { count: forms.length, published })}</p>
           <SearchField ariaLabel={tc("forms.search")} placeholder={tc("forms.search")} value={query} onChange={setQuery} />
         </div>
       )}
@@ -222,100 +232,85 @@ export default function FormsPage() {
         />
       ) : (
         <GroupedList>
-          <Table data-support-area="forms.list.table">
-            <TableHeader className="bg-muted">
-              <TableRow className="border-border hover:bg-transparent">
-                <TableHead className="h-9 px-4 text-xs font-semibold text-muted-foreground">{t("colName")}</TableHead>
-                <TableHead className="hidden h-9 px-3 text-xs font-semibold text-muted-foreground md:table-cell">{t("colCategory")}</TableHead>
-                <TableHead className="hidden h-9 px-3 text-xs font-semibold text-muted-foreground sm:table-cell">{t("colStatus")}</TableHead>
-                <TableHead className="hidden h-9 px-3 text-right text-xs font-semibold text-muted-foreground sm:table-cell">{t("colResponses")}</TableHead>
-                <TableHead className="hidden h-9 px-3 text-xs font-semibold text-muted-foreground lg:table-cell">{t("colUpdated")}</TableHead>
-                <TableHead className="h-9 px-3 pr-4 text-right">
-                  <span className="sr-only">{t("colActions")}</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {visible.map((form) => (
-                <TableRow key={form.id} className="border-border/70 transition-colors duration-150 hover:bg-muted/60">
-                  {/* On a phone the name takes the room left by the hidden columns, with the status under it. */}
-                  <TableCell className="w-full max-w-0 px-4 py-3 sm:w-auto sm:max-w-[18rem]">
-                    <div className="flex min-w-0 items-center gap-3">
-                      <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-primary/10 text-primary" aria-hidden>
-                        <ClipboardList className="size-[18px]" />
-                      </span>
-                      <div className="flex min-w-0 flex-col items-start gap-1">
-                        <button
-                          type="button"
-                          title={form.name}
-                          onClick={() => router.push(`/forms/${form.id}`)}
-                          className="max-w-full truncate text-left font-semibold text-foreground transition-colors duration-150 hover:text-primary"
-                        >
-                          {form.name}
-                        </button>
-                        <span className="sm:hidden">
-                          <FormStatusBadge status={form.status} />
-                        </span>
-                      </div>
-                    </div>
-                  </TableCell>
-                  <TableCell className="hidden px-3 text-muted-foreground md:table-cell">{tCat(form.category)}</TableCell>
-                  <TableCell className="hidden px-3 sm:table-cell">
-                    <FormStatusBadge status={form.status} />
-                  </TableCell>
-                  <TableCell className="hidden px-3 text-right font-semibold tabular-nums sm:table-cell">
+          {/* The columns are named once, above the rows (as in Campaigns). */}
+          <div aria-hidden className="border-separator text-muted-foreground hidden items-center gap-3 border-b px-4 py-2 text-xs font-medium sm:flex">
+            <span className="min-w-0 flex-1 truncate">{t("colName")}</span>
+            <span className="w-24 shrink-0 text-end">{t("colResponses")}</span>
+            <span className="w-14 shrink-0" />
+          </div>
+          <ul data-support-area="forms.list.table" aria-label={tSection("forms")}>
+            {visible.map((form) => {
+              const { icon: StatusIcon, tone } = STATUS_LOOK[form.status];
+              return (
+                <li
+                  key={form.id}
+                  className="before:bg-separator relative flex cursor-pointer items-center gap-3 px-4 py-3 transition-colors duration-150 before:absolute before:start-16 before:end-0 before:top-0 before:h-px first:before:hidden hover:bg-foreground/[0.04]"
+                  onClick={(e) => {
+                    if ((e.target as HTMLElement).closest('a,button,[role="menu"]')) return;
+                    router.push(`/forms/${form.id}`);
+                  }}
+                >
+                  <span aria-hidden className={cn("grid size-9 shrink-0 place-items-center rounded-full", PILL_TONES[tone])}>
+                    <StatusIcon className="size-4" />
+                  </span>
+                  <div className="flex min-w-0 flex-1 flex-col leading-snug">
+                    <Link
+                      href={`/forms/${form.id}`}
+                      className="rounded-sm text-[15px] font-medium text-foreground outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring max-sm:line-clamp-2 sm:-my-1 sm:truncate sm:py-1"
+                    >
+                      {form.name}
+                    </Link>
+                    <span className="mt-0.5 truncate text-[13px] text-muted-foreground">
+                      {[tStatus(form.status), tCat(form.category), format.dateTime(new Date(form.updated_at), { dateStyle: "medium" })].join(" · ")}
+                    </span>
+                  </div>
+                  <span className="hidden w-24 shrink-0 text-end text-[15px] tabular-nums text-foreground sm:block">
+                    <span className="sr-only">{t("colResponses")} </span>
                     {form.response_count ?? 0}
-                  </TableCell>
-                  <TableCell className="hidden whitespace-nowrap px-3 text-muted-foreground lg:table-cell">
-                    {format.dateTime(new Date(form.updated_at), { dateStyle: "medium" })}
-                  </TableCell>
-                  <TableCell className="px-3 pr-4">
-                    {/* One "..." per row instead of a row of small buttons. */}
-                    <div className="flex justify-end">
-                      <DropdownMenu>
-                        <DropdownMenuTrigger
-                          render={
-                            <Button
-                              variant="ghost"
-                              size="icon-sm"
-                              aria-label={tc("actions.moreFor", { name: form.name })}
-                              disabled={busyId === form.id}
-                            />
-                          }
-                        >
-                          {busyId === form.id ? <Loader2 className="animate-spin" /> : <MoreHorizontal />}
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-52">
-                          <DropdownMenuItem onClick={() => router.push(`/forms/${form.id}`)}>
-                            <Pencil />
-                            {t("open")}
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            disabled={!canManage}
-                            title={canManage ? undefined : tGate("reasons.manageForms")}
-                            onClick={() => void handleDuplicate(form)}
-                          >
-                            <Copy />
-                            {t("duplicate")}
-                          </DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem
-                            variant="destructive"
-                            disabled={!canManage}
-                            title={canManage ? undefined : tGate("reasons.manageForms")}
-                            onClick={() => void handleDelete(form)}
-                          >
-                            <Trash2 />
-                            {t("delete")}
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+                  </span>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      render={
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={tc("actions.moreFor", { name: form.name })}
+                          disabled={busyId === form.id}
+                        />
+                      }
+                    >
+                      {busyId === form.id ? <Loader2 className="animate-spin" /> : <MoreHorizontal />}
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-52">
+                      <DropdownMenuItem onClick={() => router.push(`/forms/${form.id}`)}>
+                        <Pencil />
+                        {t("open")}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        disabled={!canManage}
+                        title={canManage ? undefined : tGate("reasons.manageForms")}
+                        onClick={() => void handleDuplicate(form)}
+                      >
+                        <Copy />
+                        {t("duplicate")}
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        variant="destructive"
+                        disabled={!canManage}
+                        title={canManage ? undefined : tGate("reasons.manageForms")}
+                        onClick={() => void handleDelete(form)}
+                      >
+                        <Trash2 />
+                        {t("delete")}
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                  <ChevronRight aria-hidden className="hidden size-4 shrink-0 text-muted-foreground/60 sm:block rtl:-scale-x-100" />
+                </li>
+              );
+            })}
+          </ul>
         </GroupedList>
       )}
 

@@ -13,7 +13,6 @@ import {
   RotateCcw,
   Copy,
   History,
-  Search,
   BookOpen,
   Sparkles,
   Clock,
@@ -27,7 +26,6 @@ import { useAuth } from '@/hooks/use-auth';
 import { useCan } from '@/hooks/use-can';
 import { Button } from '@/components/ui/button';
 import { PageLoading } from '@/components/ui/page-loading';
-import { Input } from '@/components/ui/input';
 import { OptionSelect } from '@/components/ui/option-select';
 import { MoreMenu, PageHeader, type PageHeaderAction } from '@/components/ui/page-header';
 import {
@@ -37,7 +35,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Badge } from '@/components/ui/badge';
+import { SearchField, StatusPill, type PillTone } from '@/components/broadcasts/campaign-ui';
+import { PHONE_SKIN } from '@/components/flows/phone-frame';
 import { useTranslations } from 'next-intl';
 import { Card, CardContent } from '@/components/ui/card';
 import { InlineError } from '@/components/ui/inline-error';
@@ -80,17 +79,14 @@ import {
   type TemplateTab,
 } from '@/components/templates/template-manager-helpers';
 
-const categoryColors: Record<string, string> = {
-  Marketing: 'bg-purple-600/15 text-purple-800 border-purple-600/30 dark:bg-purple-600/20 dark:text-purple-400',
-  Utility: 'bg-blue-600/15 text-blue-800 border-blue-600/30 dark:bg-blue-600/20 dark:text-blue-400',
-  Authentication: 'bg-amber-600/15 text-amber-800 border-amber-600/30 dark:bg-amber-600/20 dark:text-amber-400',
-};
-
-const healthClasses: Record<TemplateHealth, string> = {
-  green: 'bg-emerald-600/15 text-emerald-800 border-emerald-600/30 dark:text-emerald-500',
-  yellow: 'bg-yellow-600/15 text-yellow-800 border-yellow-600/30 dark:text-yellow-500',
-  red: 'bg-red-600/15 text-red-700 border-red-600/30 dark:text-red-500',
-  unknown: 'bg-muted text-foreground/80 border-border dark:text-muted-foreground',
+/** The status pill's colour; its words come from templateStatusConfig. */
+const STATUS_TONE: Record<string, PillTone> = {
+  APPROVED: 'ok',
+  PENDING: 'warn',
+  PAUSED: 'warn',
+  REJECTED: 'bad',
+  DISABLED: 'bad',
+  IN_APPEAL: 'accent',
 };
 
 const healthDot: Record<TemplateHealth, string> = {
@@ -115,10 +111,10 @@ interface EditorState {
  * Both have one filled button (Add template) and a "..." menu for everything else.
  */
 function HeaderFor({ variant, title, description, action, more }: {
-  variant: 'settings' | 'campaigns'; title: string; description: string; action?: React.ReactNode; more?: PageHeaderAction[];
+  variant: 'settings' | 'campaigns'; title: string; description?: string; action?: React.ReactNode; more?: PageHeaderAction[];
 }) {
   if (variant === 'campaigns') {
-    return <PageHeader className="mb-0" title={title} subtitle={description} primaryAction={action} moreActions={more} />;
+    return <PageHeader className="mb-0!" title={title} primaryAction={action} moreActions={more} />;
   }
   return (
     <SettingsPanelHead
@@ -385,17 +381,8 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
   const toolbar = (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-0 flex-1 basis-48 sm:max-w-xs">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            type="search"
-            aria-label={t('searchPlaceholder')}
-            placeholder={t('searchPlaceholder')}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="min-h-11 pl-8 sm:min-h-9"
-          />
-        </div>
+        <SearchField ariaLabel={t('searchPlaceholder')} placeholder={t('searchPlaceholder')} value={query} onChange={setQuery}
+          className="min-w-0 flex-1 basis-48 pointer-coarse:h-11 sm:max-w-xs" />
         <FiltersPanel count={filterChips.length} onClear={clearFilters}>
           <FilterField label={t('statusFilter')}>
             <OptionSelect aria-label={t('tabsLabel')} value={tab} onValueChange={(v) => setTab(v as TemplateTab)}
@@ -430,11 +417,11 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
   };
 
   return (
-    <section data-support-area="campaigns.templates" className="animate-in fade-in-50 space-y-4 duration-200">
+    <section data-support-area="campaigns.templates" className="animate-in fade-in-50 flex flex-col gap-6 duration-200">
       <HeaderFor
         variant={variant}
         title={variant === 'campaigns' ? tSection('templates') : t('title')}
-        description={variant === 'campaigns' ? tc('blurbs.templates') : t('description')}
+        description={t('description')}
         action={
           canEdit ? (
             <Button onClick={openCreate}>
@@ -500,13 +487,10 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
               </CardContent>
             </Card>
           ) : (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,280px),1fr))] gap-3">
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-4">
               {visible.map((template) => {
                 const statusKey = template.status || 'DRAFT';
-                const status = templateStatusConfig[statusKey] ?? {
-                  label: statusKey,
-                  classes: '',
-                };
+                const status = templateStatusConfig[statusKey] ?? { label: statusKey };
                 const health = templateHealth(template.quality_score);
                 const issue = template.rejection_reason || template.submission_error;
                 const local = isLocalDraft(template);
@@ -573,83 +557,67 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
                   </DropdownMenu>
                 );
                 return (
-                  <Card key={template.id} className="transition-shadow duration-150 hover:shadow-md">
-                    <CardContent className="flex h-full flex-col gap-3 pt-4">
-                      <h2 className="break-all font-mono text-sm font-medium text-foreground">{template.name}</h2>
-                      <div className="space-y-2 min-w-0 flex-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <Badge
-                            className={`text-xs border ${categoryColors[template.category] || ''}`}
-                          >
-                            {categoryLabel(template.category)}
-                          </Badge>
-                          <Badge className={`text-xs border ${status.classes}`}>
-                            {status.label}
-                          </Badge>
-                          {template.template_kind && template.template_kind !== 'standard' && (
-                            <Badge variant="outline" className="text-xs">
-                              {kindLabel[template.template_kind]}
-                            </Badge>
-                          )}
-                          {template.language && (
-                            <span className="text-xs text-muted-foreground uppercase">
-                              {template.language}
-                            </span>
-                          )}
+                  <article key={template.id} className="border-separator bg-grouped-surface flex min-w-0 flex-col overflow-hidden rounded-group border">
+                    <div className="flex items-start gap-2 px-4 pt-3.5 pb-3">
+                      <div className="min-w-0 flex-1">
+                        <h2 className="text-[15px] leading-snug font-semibold [overflow-wrap:anywhere] text-foreground">{template.name}</h2>
+                        <p className="mt-0.5 flex flex-wrap items-center gap-x-2.5 text-xs text-muted-foreground">
+                          <span>
+                            {[
+                              categoryLabel(template.category),
+                              template.template_kind && template.template_kind !== 'standard' ? kindLabel[template.template_kind] : null,
+                              template.language?.toUpperCase(),
+                            ].filter(Boolean).join(' · ')}
+                          </span>
                           {!local && (
-                            <Badge
-                              className={`text-xs border gap-1 ${healthClasses[health]}`}
-                              title={t('qualityScoreTitle')}
-                            >
-                              <span
-                                aria-hidden
-                                className={`size-1.5 rounded-full ${healthDot[health]}`}
-                              />
+                            <span className="inline-flex items-center gap-1.5" title={t('qualityScoreTitle')}>
+                              <span aria-hidden className={`size-1.5 rounded-full ${healthDot[health]}`} />
                               {t('health.label', { level: healthLabel[health] })}
-                            </Badge>
-                          )}
-                        </div>
-                        {/* The template as the customer sees it: header, body, footer and buttons in a chat bubble. */}
-                        <div className="max-h-72 overflow-hidden [&_p.whitespace-pre-wrap]:line-clamp-6">
-                          <TemplatePreview
-                            template={{ ...(template as unknown as TemplateDraftInput), language: template.language ?? 'en_US' }}
-                          />
-                        </div>
-                        {issue && (
-                          // Full text, wraps; also on hover.
-                          <div
-                            className="flex items-start gap-1.5 text-xs text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/40 rounded px-2 py-1.5"
-                            title={issue}
-                          >
-                            <AlertCircle className="size-3.5 mt-0.5 shrink-0" />
-                            <span className="break-words">
-                              <span className="sr-only">{t('issueLabel')}: </span>
-                              {issue}
                             </span>
-                          </div>
-                        )}
+                          )}
+                        </p>
                       </div>
-                      <div className="mt-auto flex items-center justify-end gap-2 border-t border-border pt-3">
-                        {statusKey === 'APPROVED' && canSend ? (
-                          <Button size="sm" variant="outline" render={<Link href={`/broadcasts/new?templateId=${template.id}`} />} nativeButton={false}>
-                            <Send />
-                            {tc('templates.use')}
-                          </Button>
-                        ) : statusKey === 'PENDING' && canSend && templateApprovalAutosendPublicEnabled() ? (
-                          <Button size="sm" variant="outline" render={<Link href={`/broadcasts/new?templateId=${template.id}`} />} nativeButton={false}>
-                            <Clock />
-                            {tc('templates.sendWhenApproved')}
-                          </Button>
-                        ) : canEdit && local ? (
-                          <Button size="sm" variant="outline" onClick={() => openRow(template)}>
-                            <Pencil />
-                            {t('editDraft')}
-                          </Button>
-                        ) : null}
-                        {rowMenu}
+                      <StatusPill tone={STATUS_TONE[statusKey] ?? 'neutral'} className="mt-0.5 shrink-0">{status.label}</StatusPill>
+                    </div>
+                    {/* The template as the customer sees it, on the phone's chat background. */}
+                    <div className={cn('flex max-h-80 min-h-48 flex-1 flex-col overflow-hidden px-4 py-4 [&_p.whitespace-pre-wrap]:line-clamp-6', PHONE_SKIN.whatsapp.wallpaper)}>
+                      <div className="my-auto">
+                        <TemplatePreview
+                          bare
+                          template={{ ...(template as unknown as TemplateDraftInput), language: template.language ?? 'en_US' }}
+                        />
                       </div>
-                    </CardContent>
-                  </Card>
+                    </div>
+                    {issue && (
+                      // Full text, wraps; also on hover.
+                      <div className="flex items-start gap-1.5 bg-red-500/10 px-4 py-2 text-xs text-red-700 dark:text-red-300" title={issue}>
+                        <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
+                        <span className="break-words">
+                          <span className="sr-only">{t('issueLabel')}: </span>
+                          {issue}
+                        </span>
+                      </div>
+                    )}
+                    <div className="border-separator flex items-center justify-between gap-2 border-t px-3 py-2">
+                      {statusKey === 'APPROVED' && canSend ? (
+                        <Button size="sm" variant="ghost" className="text-primary" render={<Link href={`/broadcasts/new?templateId=${template.id}`} />} nativeButton={false}>
+                          <Send />
+                          {tc('templates.use')}
+                        </Button>
+                      ) : statusKey === 'PENDING' && canSend && templateApprovalAutosendPublicEnabled() ? (
+                        <Button size="sm" variant="ghost" className="text-primary" render={<Link href={`/broadcasts/new?templateId=${template.id}`} />} nativeButton={false}>
+                          <Clock />
+                          {tc('templates.sendWhenApproved')}
+                        </Button>
+                      ) : canEdit && local ? (
+                        <Button size="sm" variant="ghost" className="text-primary" onClick={() => openRow(template)}>
+                          <Pencil />
+                          {t('editDraft')}
+                        </Button>
+                      ) : <span />}
+                      {rowMenu}
+                    </div>
+                  </article>
                 );
               })}
             </div>

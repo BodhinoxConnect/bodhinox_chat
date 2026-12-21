@@ -109,11 +109,12 @@ export function AdsOverview({ range, adAccountId }: { range: AdsRange; adAccount
     <div data-support-area="ads.overview" className="space-y-6" data-testid="ads-overview">
       {empty && <p className="rounded-xl border border-dashed border-border bg-card px-4 py-6 text-center text-sm text-muted-foreground">{t('empty')}</p>}
 
-      <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      {/* One panel; each cell draws its own top and start line, tucked under the panel's edge. */}
+      <dl className="border-separator bg-grouped-surface grid grid-cols-2 overflow-hidden rounded-group border max-[359px]:grid-cols-1 lg:grid-cols-4">
         {tiles.filter((tile) => moreTiles || HEADLINE_TILES.includes(tile.key)).map((tile) => (
-          <div key={tile.key} className="rounded-xl border border-border bg-card p-4">
-            <dt className="text-xs font-medium text-muted-foreground">{tile.label}</dt>
-            <dd className="mt-1 break-words text-xl font-bold tabular-nums text-foreground">{tile.value}</dd>
+          <div key={tile.key} className="border-separator -ms-px -mt-px min-w-0 border-s border-t px-4 py-4 sm:px-5">
+            <dt className="truncate text-[13px] font-medium text-muted-foreground">{tile.label}</dt>
+            <dd className="mt-1 text-xl leading-8 font-semibold tracking-tight [overflow-wrap:anywhere] tabular-nums text-foreground sm:text-[28px]">{tile.value}</dd>
             {tile.hint && <dd className="mt-0.5 text-xs text-muted-foreground">{tile.hint}</dd>}
             {tile.change && (
               <dd className={cn('mt-1 text-xs font-medium', tile.change.good === null ? 'text-muted-foreground' : tile.change.good ? 'text-emerald-700 dark:text-emerald-300' : 'text-destructive')} data-testid="ads-tile-change">
@@ -129,9 +130,9 @@ export function AdsOverview({ range, adAccountId }: { range: AdsRange; adAccount
         </Button>
       </div>
 
-      <section aria-labelledby="ads-trend-title" className="rounded-xl border border-border bg-card p-4">
+      <section aria-labelledby="ads-trend-title" className="rounded-group border border-separator bg-grouped-surface p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 id="ads-trend-title" className="text-sm font-semibold text-foreground">{t('trend')}</h2>
+          <h2 id="ads-trend-title" className="text-[15px] font-semibold text-foreground">{t('trend')}</h2>
           <div role="tablist" aria-label={t('metric')} className="flex flex-wrap gap-0.5 rounded-xl bg-muted p-[3px]">
             {TREND.map((m) => (
               <button key={m} type="button" role="tab" aria-selected={metric === m} onClick={() => setMetric(m)}
@@ -151,16 +152,16 @@ export function AdsOverview({ range, adAccountId }: { range: AdsRange; adAccount
               </div>
             ))}
           </div>
-          <figcaption className="flex justify-between text-[11px] tabular-nums text-muted-foreground">
-            <span>{data.daily[0]?.day}</span>
-            <span>{data.daily[data.daily.length - 1]?.day}</span>
+          <figcaption className="flex justify-between text-xs tabular-nums text-muted-foreground">
+            {/* Noon, so the day stays the same in the workspace's time zone. */}
+            {[data.daily[0], data.daily[data.daily.length - 1]].map((d, i) => d && <span key={i}>{formatWith(`${d.day}T12:00:00Z`, { month: 'short', day: 'numeric' })}</span>)}
           </figcaption>
         </figure>
       </section>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <section aria-labelledby="ads-platforms-title" className="rounded-xl border border-border bg-card p-4">
-          <h2 id="ads-platforms-title" className="text-sm font-semibold text-foreground">{t('platforms')}</h2>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <section aria-labelledby="ads-platforms-title" className="rounded-group border border-separator bg-grouped-surface p-5">
+          <h2 id="ads-platforms-title" className="text-[15px] font-semibold text-foreground">{t('platforms')}</h2>
           <p className="mt-0.5 text-xs text-muted-foreground">{t('platformsHint')}</p>
           {platforms.length === 0 ? (
             <p className="mt-4 text-sm text-muted-foreground">{t('noPlatforms')}</p>
@@ -171,7 +172,8 @@ export function AdsOverview({ range, adAccountId }: { range: AdsRange; adAccount
                   <div key={p.platform} className={PLATFORM_COLOR[p.platform as PlatformKey]} style={{ width: `${platformTotal ? (p.impressions / platformTotal) * 100 : 0}%` }} />
                 ))}
               </div>
-              <table className="mt-4 w-full text-sm">
+              <div className="mt-4 overflow-x-auto">
+              <table className="w-full text-sm [&_td:not(:first-child)]:ps-3 [&_th:not(:first-child)]:ps-3">
                 <thead className="text-left text-xs text-muted-foreground">
                   <tr>
                     <th className="pb-2 font-medium">{t('platform')}</th>
@@ -196,20 +198,21 @@ export function AdsOverview({ range, adAccountId }: { range: AdsRange; adAccount
                   ))}
                 </tbody>
               </table>
+              </div>
             </>
           )}
         </section>
 
-        <section aria-labelledby="ads-top-title" className="rounded-xl border border-border bg-card p-4">
-          <h2 id="ads-top-title" className="text-sm font-semibold text-foreground">{t('topCampaigns')}</h2>
+        <section aria-labelledby="ads-top-title" className="rounded-group border border-separator bg-grouped-surface p-5">
+          <h2 id="ads-top-title" className="text-[15px] font-semibold text-foreground">{t('topCampaigns')}</h2>
           {data.topCampaigns.length === 0 ? (
             <p className="mt-4 text-sm text-muted-foreground">{t('noCampaigns')}</p>
           ) : (
-            <ol className="mt-3 space-y-2">
+            <ol className="divide-separator mt-2 divide-y">
               {data.topCampaigns.map((c) => {
                 const results = c.conversationsStarted + c.leads;
                 return (
-                  <li key={c.id} className="flex items-center justify-between gap-3 rounded-lg border border-border/70 px-3 py-2">
+                  <li key={c.id} className="flex items-center justify-between gap-3 py-2.5">
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium text-foreground">{c.name ?? c.id}</p>
                       <p className="text-xs text-muted-foreground">

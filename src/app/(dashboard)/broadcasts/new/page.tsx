@@ -28,7 +28,7 @@ import type { CampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 import { csvValueColumns } from '@/lib/broadcast-csv';
 import { fetchSegments } from '@/lib/audience/client';
 import { presetSegmentAudience } from '@/components/broadcasts/preset-segment';
-import { PhoneFrame, TextBubble } from '@/components/broadcasts/broadcast-display';
+import { InstagramPhonePreview } from '@/components/broadcasts/instagram-phone-preview';
 import { useSampleContact } from '@/components/broadcasts/use-sample-contact';
 import { previewTemplate } from '@/components/broadcasts/wizard-preview';
 import { campaignSelectable } from '@/components/broadcasts/template-selectable';
@@ -37,7 +37,6 @@ import { TemplatePhonePreview } from '@/components/templates/template-phone-prev
 import { Check, Users } from 'lucide-react';
 import { PageHeader } from '@/components/ui/page-header';
 import { useLocale, useTranslations } from 'next-intl';
-import { useAuth } from '@/hooks/use-auth';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 
 // With its switch on, a template still in review can be used too: the campaign sends once Meta approves it.
@@ -73,7 +72,6 @@ function NewBroadcastWizard() {
   const editingDraft = params.get('draft') === '1';
   const t = useTranslations('Broadcasts.new');
   const tc = useTranslations('Campaigns');
-  const { account } = useAuth();
   const locale = useLocale();
   const { timeZone: workspaceZone } = useWorkspaceTime();
   const { data: channelState } = useWorkspaceChannels();
@@ -621,9 +619,7 @@ function NewBroadcastWizard() {
           </p>
         )}
         {channel === 'instagram' ? (
-          <PhoneFrame who={account?.name || tc('message.yourBusiness')}>
-            <TextBubble text={text} sampleName={sample.contact?.name || tc('wizard.sampleName')} emptyLabel={tc('wizard.previewEmpty')} />
-          </PhoneFrame>
+          <InstagramPhonePreview text={text} sampleName={sample.contact?.name || tc('wizard.sampleName')} emptyLabel={tc('wizard.previewEmpty')} />
         ) : (
           <TemplatePhonePreview
             template={preview}

@@ -22,10 +22,10 @@ export function AdsToolbar({ accounts, adAccountId, onAccount, range, onRange }:
 }) {
   const t = useTranslations('Ads.toolbar');
   return (
-    <div data-support-area="ads.toolbar" className="flex flex-wrap items-center gap-3" data-testid="ads-toolbar">
+    <div data-support-area="ads.toolbar" className="flex max-w-full flex-wrap items-center gap-3" data-testid="ads-toolbar">
       {accounts.length > 1 && (
         <div className="flex items-center gap-2 text-sm">
-          <span className="text-muted-foreground" aria-hidden>{t('account')}</span>
+          <span className="sr-only" aria-hidden>{t('account')}</span>
           <OptionSelect
             aria-label={t('account')}
             className="max-w-[16rem]"
@@ -38,12 +38,15 @@ export function AdsToolbar({ accounts, adAccountId, onAccount, range, onRange }:
           />
         </div>
       )}
+      {/* Wider than a small phone: it scrolls sideways on its own. */}
+      <div className="max-w-full overflow-x-auto [scrollbar-width:none]">
       <SegmentedControl
         aria-label={t('range')}
         value={range.preset}
         onValueChange={(preset) => onRange(preset === 'custom' ? customRange(range.from, range.to) : presetRange(preset))}
         options={[...PRESETS, 'custom' as const].map((preset) => ({ value: preset, label: t(`presets.${preset}`) }))}
       />
+      </div>
       {range.preset === 'custom' && (
         <div className="flex items-center gap-2">
           <Input type="date" aria-label={t('from')} value={range.from} max={range.to}
