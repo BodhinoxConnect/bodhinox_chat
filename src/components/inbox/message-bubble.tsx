@@ -200,6 +200,12 @@ function igExtras(message: Message): { url?: string; type?: string } | null {
   };
 }
 
+/** Titles of the quick replies sent under an AI answer on Instagram (flows store theirs as `buttons`). */
+function sentQuickReplies(message: Message): string[] {
+  const titles = (message.interactive_payload as { quick_replies?: unknown } | null | undefined)?.quick_replies;
+  return Array.isArray(titles) ? titles.filter((title): title is string => typeof title === 'string') : [];
+}
+
 /**
  * A customer's Instagram attachment, shown from Meta's CDN URL. Those URLs
  * expire (mirroring is deferred), so a failed load says the media is no longer
@@ -656,6 +662,7 @@ export function MessageBubble({
     // Instagram's own look: round bubbles, the time on hover (and for screen readers),
     // and Sent / Seen under the newest outgoing message instead of ticks.
     const state = isAgent && receipt ? instagramReceipt(message.status) : null;
+    const quickReplies = isAgent ? sentQuickReplies(message) : [];
     return (
       <div className={cn('flex flex-col', !wrapped && 'max-w-[85%] @xl:max-w-[min(65%,40rem)]', isAgent ? 'ms-auto items-end' : 'me-auto items-start')}>
         <div
@@ -666,6 +673,13 @@ export function MessageBubble({
           <MessageContent message={message} template={template} t={t} tc={tc} isAgent={isAgent} onOpenMedia={onOpenMedia} channel={channel} />
           <span className="sr-only">{time}</span>
         </div>
+        {quickReplies.length > 0 && (
+          <ul data-quick-replies className="mt-1 flex flex-wrap justify-end gap-1">
+            {quickReplies.map((title, index) => (
+              <li key={index} className="border-border text-muted-foreground rounded-full border px-2.5 py-1 text-xs leading-none">{title}</li>
+            ))}
+          </ul>
+        )}
         {(message.ai_generated || state) && (
           <div className="mt-0.5 flex items-center gap-1 px-2">
             {message.ai_generated && (
