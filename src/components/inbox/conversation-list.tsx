@@ -1939,7 +1939,7 @@ export function ConversationList({
       {toolbarInSlot && toolbarSlot && createPortal(combinedHeader ? underHeader : toolbar, toolbarSlot)}
       {railShown && railSlot && createPortal(rail, railSlot)}
       <RailCreateDialog
-        key={creating === 'view' ? 'view' : 'view-closed'}
+        key={creating === 'view' ? 'view-open' : 'view-closed'}
         open={creating === 'view'}
         onOpenChange={(open) => !open && setCreating(null)}
         title={tSaved('dialogTitle')}
