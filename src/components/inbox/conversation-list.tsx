@@ -1570,15 +1570,16 @@ export function ConversationList({
     </button>
   );
 
+  // Call history, as the iPhone's Phone button: a solid green handset in a soft grey circle.
   const callsLink = scope !== 'instagram' && callingPublicEnabled() && (
     <Link
       href="/inbox/calls"
       aria-label={tCalls('history.headerLink')}
       title={tCalls('history.headerLink')}
       data-calls-link
-      className={cn(pill, 'px-2')}
+      className="bg-muted hover:bg-accent focus-visible:ring-ring/50 inline-flex size-8 shrink-0 items-center justify-center rounded-full text-[#248a3d] transition-[background-color,scale] duration-150 outline-none focus-visible:ring-3 active:scale-95 motion-reduce:active:scale-100 dark:text-[#30d158] pointer-coarse:size-11"
     >
-      <Phone className="size-4" aria-hidden />
+      <Phone className="size-4 fill-current" strokeWidth={1} aria-hidden />
     </Link>
   );
 
