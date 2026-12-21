@@ -1,43 +1,17 @@
 'use client';
 
-// Khaga, alive: the logo's sun, with a sunrise inside its dark glass face (the light line is the look of Apple's
-// current Siri). The face is one small WebGL picture; the petals, the ring and the two eyes sit over it. Everything it does follows
+// Khaga, alive: a real burning sun with two dark eyes, like sunspots. The fire is one small WebGL picture;
+// the eyes sit over it. Everything it does follows
 // what is really happening: asleep while the AI is off, listening while someone types, thinking while an
 // answer is on its way, speaking while its words appear. It stops drawing when hidden or scrolled away and
 // stands still for people who ask for less motion.
 
 import { useEffect, useRef } from 'react';
 import { cn } from '@/lib/utils';
-import { KhagaSun, PETAL_BASE } from './khaga-sun';
-import { FRAGMENT, VERTEX } from './khaga-orb-shader';
+import { createGlass } from './khaga-fire';
 import styles from './khaga-alive.module.css';
 
 export type KhagaState = 'asleep' | 'idle' | 'listening' | 'thinking' | 'speaking';
-
-const UNIFORMS = ['uTime', 'uWake', 'uListen', 'uThink', 'uSpeak', 'uLevel', 'uGaze'] as const;
-
-function createGlass(canvas: HTMLCanvasElement) {
-  const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'low-power' });
-  if (!gl) return null;
-  const program = gl.createProgram();
-  for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]] as const) {
-    const shader = gl.createShader(type);
-    if (!shader) return null;
-    gl.shaderSource(shader, source);
-    gl.compileShader(shader);
-    gl.attachShader(program, shader);
-  }
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
-  gl.useProgram(program);
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  const at = gl.getAttribLocation(program, 'aPos');
-  gl.enableVertexAttribArray(at);
-  gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
-  const u = Object.fromEntries(UNIFORMS.map((name) => [name, gl.getUniformLocation(program, name)]));
-  return { gl, u };
-}
 
 export function KhagaOrb({ state, beat = 0, className }: {
   state: KhagaState;
@@ -61,7 +35,6 @@ export function KhagaOrb({ state, beat = 0, className }: {
     const canvas = canvasRef.current;
     const face = eyes.current;
     if (!box || !canvas || !face) return;
-    const petals = [...box.querySelectorAll<SVGPathElement>('svg path')];
     const glass = createGlass(canvas);
     box.dataset.glass = glass ? 'on' : 'off';
     const still = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -70,7 +43,6 @@ export function KhagaOrb({ state, beat = 0, className }: {
     const now = { wake: 0, listen: 0, think: 0, speak: 0, level: 0, x: 0, y: 0, open: 0 };
     const pointer = { x: 0, y: 0, at: -1e9 };
     const glance = { x: 0, y: 0, next: 0 };
-    let turn = 0;
     let blinkAt = 1.4;
     let lastBeat = live.current.beat;
     let wasAwake = false;
@@ -130,21 +102,8 @@ export function KhagaOrb({ state, beat = 0, className }: {
       const breath = settle ? 0 : Math.sin(time * (awake ? 1.5 : 0.8));
       const w = canvas.clientWidth;
       face.style.transform = `translate(${now.x * w * 0.04}px, ${now.y * w * 0.026 + breath * w * 0.004}px) scaleY(${now.open})`;
-      face.style.opacity = String(0.35 + now.wake * 0.65);
+      face.style.opacity = String(0.7 + now.wake * 0.3);
       box.style.setProperty('--khaga-breath', String(1 + breath * 0.012 + now.level * 0.025));
-
-      // The petals: they drift round slowly, fold in for sleep, flare with its voice, and while it thinks a
-      // wave of light runs round them.
-      if (!settle) turn = (turn + dt * (1 + now.wake * 3 + now.think * 34)) % 360;
-      petals.forEach((petal, i) => {
-        const at = (i / petals.length) * Math.PI * 2;
-        const sway = settle ? 0 : Math.sin(time * 1.5 + i * 2.4) * 0.05;
-        const flare = now.level * (0.10 + 0.16 * Math.abs(Math.sin(time * 6 + i * 1.9)));
-        const wave = settle ? 0 : now.think * Math.max(0, Math.cos(at - time * 5)) ** 3;
-        const tall = 0.5 + now.wake * (0.5 + sway) + flare + wave * 0.2;
-        petal.setAttribute('transform', `rotate(${turn + i * 45} 24 24) translate(24 ${PETAL_BASE}) scale(${0.8 + now.wake * 0.2 + wave * 0.08} ${tall}) translate(-24 ${-PETAL_BASE})`);
-        petal.style.opacity = String(Math.min(1, 0.4 + now.wake * (0.6 - now.think * 0.45) + wave * 0.6));
-      });
 
       if (glass) {
         const { gl, u } = glass;
@@ -199,7 +158,6 @@ export function KhagaOrb({ state, beat = 0, className }: {
   return (
     <span ref={root} aria-hidden data-state={state} className={cn(styles.orb, className)}>
       <canvas ref={canvasRef} className={styles.glass} />
-      <KhagaSun />
       <span ref={eyes} className={styles.eyes}><i /><i /></span>
     </span>
   );

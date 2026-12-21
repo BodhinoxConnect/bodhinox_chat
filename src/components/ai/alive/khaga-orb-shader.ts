@@ -1,6 +1,6 @@
-// The picture of Khaga's glass face (khaga-orb.tsx); the petals and ring over it are khaga-sun.tsx. The light is three waves, one red, one green, one blue,
-// moving slightly out of step: white where they meet, colour where they part (how Siri's light works since
-// iOS 27). Under it silk-like light, round it a bright rim, and a glow cast on the page.
+// The picture of Khaga (khaga-orb.tsx): a real sun. A ball of moving fire (noise folded into itself, hotter
+// parts whiter, the edge darker and redder as on photographs of the sun), eight restless flames round it
+// (the eight petals of the logo) and the glow of its corona.
 
 export const VERTEX = 'attribute vec2 aPos; varying vec2 vP; void main() { vP = aPos; gl_Position = vec4(aPos, 0.0, 1.0); }';
 
@@ -10,90 +10,72 @@ varying vec2 vP;
 uniform float uTime, uWake, uListen, uThink, uSpeak, uLevel;
 uniform vec2 uGaze;
 
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float noise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+float hash(vec3 p) {
+  p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+  p += dot(p, p.yxz + 33.33);
+  return fract((p.x + p.y) * p.z);
 }
-float bell(float x, float w) { return exp(-x * x / (w * w)); }
-/* 1 at or under lo, 0 at or over hi. */
-float fall(float hi, float lo, float x) { return 1.0 - smoothstep(lo, hi, x); }
-/* Khaga's own colours round the circle: sun orange, rose, violet, azure (no green). */
-vec3 spectrum(float a) {
-  float w = 0.5 + 0.5 * cos(6.28318 * a);
-  return mix(vec3(0.22, 0.48, 1.0), vec3(1.0, 0.46, 0.12), w) + vec3(0.45, 0.0, 0.30) * w * (1.0 - w);
+float noise(vec3 p) {
+  vec3 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
+    mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+float fbm(vec3 p) {
+  float v = 0.0, a = 0.5;
+  for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.03 + 11.7; a *= 0.5; }
+  return v;
+}
+/* Fire from ember to white. */
+vec3 fire(float h) {
+  vec3 c = mix(vec3(0.16, 0.012, 0.0), vec3(0.80, 0.13, 0.01), smoothstep(0.05, 0.34, h));
+  c = mix(c, vec3(1.0, 0.42, 0.05), smoothstep(0.28, 0.54, h));
+  c = mix(c, vec3(1.0, 0.76, 0.26), smoothstep(0.50, 0.80, h));
+  return mix(c, vec3(1.0, 0.97, 0.82), smoothstep(0.80, 1.12, h));
 }
 
 void main() {
-  // The face fills 0.468 of the picture, just under the ring; the rest is room for the petals and the glow.
-  vec2 p = vP / 0.468;
-  float r = length(p);
-  float ang = atan(p.y, p.x);
+  // The ball fills 0.5 of the picture; the rest is room for flames and glow.
+  vec2 p = vP / 0.5;
   float t = uTime;
-  float px = 0.012;
-  float inside = 1.0 - smoothstep(1.0 - px, 1.0 + px, r);
+  float r = length(p);
+  float inside = 1.0 - smoothstep(0.985, 1.01, r);
+  float heat = mix(0.34, 1.0, uWake);
+
+  // The surface: turns slowly like a globe, and a little with the look.
   float z = sqrt(max(0.0, 1.0 - r * r));
+  float a = t * 0.07 + uGaze.x * 0.12;
+  vec3 s = vec3(p.x * cos(a) + z * sin(a), p.y + uGaze.y * 0.08, z * cos(a) - p.x * sin(a));
+  float swirl = fbm(s * 2.1 + vec3(0.0, t * 0.10, t * 0.07));
+  float plasma = fbm(s * 3.2 + swirl * 2.6 - vec3(t * 0.09, 0.0, t * 0.12));
+  float veins = pow(1.0 - abs(noise(s * 4.2 + swirl * 3.4 + t * 0.16) * 2.0 - 1.0), 5.0) * smoothstep(0.12, 0.65, z);
+  float grain = noise(s * 17.0 + plasma * 5.0 + vec3(0.0, 0.0, t * 0.7));
+  float h = 0.18 + plasma * 0.82 + veins * 0.30 + (grain - 0.5) * 0.20;
+  // Typing and speech send rings of heat over it; thinking sends a bright band round.
+  h += uLevel * (0.16 + 0.16 * sin(r * 11.0 - t * 9.0)) + uThink * 0.24 * pow(max(0.0, sin(s.x * 2.4 + t * 3.4)), 3.0);
+  h = h * heat * mix(0.60, 1.05, pow(z, 0.55));
+  vec3 ball = fire(h);
+  // The thin hot air at its edge.
+  ball += pow(1.0 - z, 3.0) * vec3(1.0, 0.40, 0.08) * 0.75 * heat;
 
-  // The horizon: sinks when asleep, leans with the look, ripples with typing and speech.
-  float x = p.x * 1.1 - uGaze.x * 0.06;
-  float line = mix(-0.82, -0.46, uWake) - uGaze.y * 0.03;
-  float voice = (0.30 + uListen * 0.35 + uSpeak * 0.70) * uLevel;
-  float pace = t * 0.85 + uThink * sin(t * 2.2) * 0.8;
-  // Thick in the middle, a thread where it meets the glass.
-  float env = pow(max(0.0, 1.0 - x * x), 1.6);
-  float d = p.y - line;
-  float power = mix(0.22, 1.0, uWake) * (0.94 + 0.06 * sin(t * 1.5) + 0.35 * uLevel);
+  // The flames, at eight places that wander a little.
+  float d = max(0.0, r - 1.0);
+  vec2 dir = p / max(r, 0.001);
+  float lick = fbm(vec3(dir * 2.6, d * 1.5 - t * 0.42));
+  float fine = fbm(vec3(dir * 6.5, d * 2.6 - t * 0.95));
+  float ang = atan(p.y, p.x) + (lick - 0.47) * (0.7 + d * 1.6);
+  float lobe = pow(0.5 + 0.5 * cos(ang * 8.0 - t * 0.35), 1.6);
+  float wave = uThink * pow(max(0.0, cos(atan(p.y, p.x) + t * 4.2)), 4.0);
+  float tall = (0.05 + 0.92 * lobe * smoothstep(0.24, 0.66, lick) + 0.12 * fine) * mix(0.16, 1.0, uWake)
+             * (1.0 + 0.55 * uLevel + 0.12 * sin(t * 1.5)) + wave * 0.26;
+  float flame = pow(1.0 - smoothstep(0.0, max(tall, 0.01), d), 1.35) * (0.55 + 0.75 * fine);
+  float corona = (exp(-d * 9.0) * 0.55 + exp(-d * 3.0) * 0.30 * (0.6 + 0.8 * lick)) * mix(0.22, 1.0, uWake) * (1.0 + 0.45 * uLevel);
+  float fade = 1.0 - smoothstep(0.60, 0.96, d);
+  float af = clamp(flame * 1.15, 0.0, 1.0) * fade;
+  float ac = clamp(corona, 0.0, 1.0) * fade;
+  vec3 outer = fire(max(flame * 0.78 * heat + 0.12, 0.42 * uWake)) * af + vec3(1.0, 0.44, 0.10) * ac * (1.0 - af);
+  float alpha = af + ac * (1.0 - af);
 
-  vec3 light = vec3(0.0);
-  vec3 touch = vec3(0.0);
-  for (int i = 0; i < 3; i++) {
-    float k = float(i) - 1.0;
-    float ph = pace + k * (0.62 + 0.28 * sin(t * 0.23) + 0.5 * uLevel);
-    float mid = env * (0.100 * sin(x * 2.5 + ph) + 0.050 * sin(x * 4.1 - ph * 1.35 + k)
-              + voice * (0.150 * sin(x * 6.0 - t * 7.5 + k * 0.7) + 0.070 * sin(x * 10.0 + t * 9.0 + k)));
-    float thick = 0.007 + env * (0.062 + 0.030 * sin(ph * 0.8 + x * 1.7) + 0.085 * uLevel) * mix(0.35, 1.0, uWake);
-    float e = d - mid;
-    float body = fall(thick + 0.030, thick - 0.012, e) * smoothstep(-thick - 0.075, -thick + 0.020, e);
-    float haze = exp(-abs(e) * 6.5) * 0.20 * env + exp(-abs(e) * 2.6) * 0.055 * env;
-    float v = body * (0.22 + 0.95 * env) + haze;
-    float rimTouch = bell(e, 0.30);
-    if (i == 0) { light.r = v; touch.r = rimTouch; }
-    else if (i == 1) { light.g = v * 0.92; touch.g = rimTouch * 0.85; }
-    else { light.b = v; touch.b = rimTouch; }
-  }
-  // Pure red, green and blue are harsh: pull them to orange, mint and azure.
-  light = mat3(1.0, 0.30, 0.10, 0.10, 0.92, 0.28, 0.10, 0.34, 1.0) * light;
-
-  vec3 c = vec3(0.012, 0.012, 0.018);
-  // Clearer glass below the line, lit by it.
-  c += fall(0.02, -0.7, d) * vec3(0.060, 0.068, 0.095) * uWake;
-  float silk = noise(vec2(x * 2.4 + t * 0.16, d * 3.2 - t * 0.22) + noise(p * 2.0 - t * 0.12) * 1.8);
-  float threads = pow(1.0 - abs(silk * 2.0 - 1.0), 6.0);
-  float below = fall(0.0, -0.22, d) * exp(d * 1.9);
-  c += threads * below * mix(vec3(0.10, 0.36, 1.0), vec3(0.85, 0.28, 0.75), smoothstep(-0.7, 0.7, x + 0.4 * sin(t * 0.4))) * 0.42 * power;
-  c += light * power * 1.25;
-
-  // Thinking: two lights race round inside the rim.
-  float rim = pow(1.0 - z, 2.6);
-  float run = pow(max(0.0, cos(ang - t * 3.6)), 14.0) + 0.7 * pow(max(0.0, cos(ang - t * 3.6 + 3.14159)), 14.0);
-  c += rim * spectrum(ang / 6.28318 + t * 0.12) * (0.14 + 0.16 * uWake + 2.2 * uThink * run + 0.3 * uLevel);
-  // Where the waves touch the glass its edge takes their colours.
-  c += pow(1.0 - z, 1.8) * touch * (0.75 + 0.8 * uLevel) * power;
-  c += pow(rim, 3.0) * vec3(0.9, 0.95, 1.0) * 0.35;
-  // A soft window of light on the top of the glass.
-  c += bell(length((p - vec2(-0.30, 0.66)) * vec2(1.0, 2.6)), 0.36) * 0.10;
-
-  // Outside the ring: sunlight, strongest underneath, with a little rose in it.
-  float far = max(0.0, r - 1.18);
-  float edge = 1.0 - smoothstep(0.45, 0.93, far);
-  float under = 0.35 + 0.65 * fall(0.3, -1.0, p.y);
-  vec3 shed = mix(vec3(1.0, 0.56, 0.16), vec3(1.0, 0.30, 0.26), fall(0.35, -0.75, p.y + 0.35 * sin(ang * 2.0 + t * 0.5)));
-  shed = mix(shed, spectrum(ang / 6.28318 + t * 0.12), 0.25 * uThink);
-  float glow = exp(-far * 2.9) * edge * under * (0.10 + 0.42 * uWake) * (0.85 + 0.12 * sin(t * 1.5) + 0.9 * uLevel);
-
-  c = 1.0 - exp(-c * 1.35);
-  c += (hash(gl_FragCoord.xy + t) - 0.5) / 160.0;
-  float a = inside + (1.0 - inside) * glow;
-  gl_FragColor = vec4(max(c, 0.0) * inside + shed * glow * (1.0 - inside), clamp(a, 0.0, 1.0));
+  gl_FragColor = vec4(mix(outer, min(ball, 1.0), inside), mix(alpha, 1.0, inside));
 }`;

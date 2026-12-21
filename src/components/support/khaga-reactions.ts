@@ -29,7 +29,7 @@ export function useKhagaReactions(button: RefObject<HTMLElement | null>, active:
     const el = button.current;
     if (!active || !el || prefersReducedMotion()) return;
     const body = el.querySelector<HTMLElement>(".khaga-orb");
-    const petals = el.querySelector<SVGElement>(".khaga-sun-petals");
+    const sun = el.querySelector<HTMLElement>(".khaga-sun");
     if (!body) return;
 
     const s = {
@@ -96,8 +96,8 @@ export function useKhagaReactions(button: RefObject<HTMLElement | null>, active:
       for (const f of el.querySelectorAll<SVGElement>(".khaga-sun-eyes, .khaga-sun-look")) f.style.translate = look;
       const eyes = el.querySelector<SVGElement>(".khaga-sun-eyes");
       if (eyes) eyes.style.scale = `${s.eyeW.x.toFixed(3)} ${s.eyeH.x.toFixed(3)}`;
-      const turn = petals?.getAnimations()[0];
-      if (turn) turn.playbackRate = Math.max(0.2, s.spin.x);
+      // Nearer: his fire burns harder (khaga-fire.tsx reads it).
+      if (sun) sun.dataset.heat = clamp((s.spin.x - 1) / 5, 0, 1).toFixed(2);
       // Keep going while anything moves, or while he is in flight (he reacts once he lands).
       if (moving || flying()) frame = requestAnimationFrame(step);
     };
@@ -120,8 +120,7 @@ export function useKhagaReactions(button: RefObject<HTMLElement | null>, active:
       window.removeEventListener("pointerup", onUp);
       body.style.transform = "";
       for (const f of el.querySelectorAll<SVGElement>(".khaga-sun-eyes, .khaga-sun-look")) { f.style.translate = ""; f.style.scale = ""; }
-      const turn = petals?.getAnimations()[0];
-      if (turn) turn.playbackRate = 1;
+      if (sun) delete sun.dataset.heat;
     };
   }, [button, active]);
 }
