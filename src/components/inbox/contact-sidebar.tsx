@@ -442,11 +442,11 @@ export function ContactSidebar({
                 </section>
               )}
               {channel === 'instagram' && <InstagramFacts contactId={contact.id} refreshToken={panelToken} />}
-              {channel === 'webchat' && conversationId && <WebsiteVisitSection key={conversationId} conversationId={conversationId} refreshToken={panelToken} />}
+              {channel === 'webchat' && conversationId && <WebsiteVisitSection key={`visit-${conversationId}`} conversationId={conversationId} refreshToken={panelToken} />}
               <div aria-hidden className="studio-panel-gap" />
               {conversationId && (
                 <KhagaSection
-                  key={conversationId}
+                  key={`khaga-${conversationId}`}
                   conversationId={conversationId}
                   refreshToken={panelToken}
                   canSummarize={canSendMessages && !!assist?.summary.ok}
