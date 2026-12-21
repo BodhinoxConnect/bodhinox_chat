@@ -34,6 +34,8 @@
 //      keeps the comment's own Meta time as commented_at (the 7-day private-reply window is measured from it;
 //      received_at stays the insertion time) and names the run (catchup_run_id). A comment the webhook stored
 //      while nothing took it (no_rule) is claimed instead. A comment that automation does not take is left as it was;
+//   3e. a DM its sender unsent clears and marks the stored message (message-unsend.ts), behind
+//      INSTAGRAM_MESSAGE_UNSEND_ENABLED; off, it is counted as in 4;
 //   4. counts every other event type as "unsupported" on the account.
 // Identity (CRM-02): a sender is found ONLY by (instagram_account_id, IGSID). A
 // new IGSID always gets a new phone-less contact; no phone, name, username,
@@ -52,7 +54,7 @@ import { withJobScope } from '@/lib/jobs/scope';
 import { getEntitlements } from '@/lib/billing/entitlements';
 import { ingestInboundMessage } from '@/lib/whatsapp/ingest';
 import { autoHideReason, queueAutoHide, type AutoHideSettings } from './comment-auto-hide';
-import { igAdCommentsEnabled, igCaptionCodeEnabled, instagramCommentAutoHideEnabled, instagramConfig, instagramIgnoreThreadRepliesEnabled, instagramSharedPostTriggerEnabled, missingScopes } from './config';
+import { igAdCommentsEnabled, igCaptionCodeEnabled, instagramCommentAutoHideEnabled, instagramConfig, instagramIgnoreThreadRepliesEnabled, instagramMessageUnsendEnabled, instagramSharedPostTriggerEnabled, missingScopes } from './config';
 import { INSTAGRAM_PRIVATE_REPLY_JOB, INSTAGRAM_PROFILE_FETCH_JOB } from './jobs';
 import { lockInstagramSender } from '@/lib/contacts/identity-link';
 import { isOwnComment, ownCommentsKnown } from './own-comment';
@@ -63,6 +65,7 @@ import { effectiveTriggers } from '@/lib/flows/flow-triggers';
 import { normalizeInboundRef } from './ref-links';
 import { isEmojiOnly } from './ai-readable';
 import { queueEchoPauseCheck } from './echo-pause';
+import { applyCustomerUnsend } from './message-unsend';
 import type { FlowRow, IgCommentTriggerConfig, IgLiveCommentTriggerConfig } from '@/lib/flows/types';
 import { isAiQuickReplyPayload } from './postback-payloads';
 import { captionCodeBinding } from './caption-codes';
@@ -95,6 +98,8 @@ export type ParsedEvent =
   | { kind: 'echo'; igsid: string; createdAt: Date; items: IgItem[] }
   /** A referral with no message (Stage 3): the chat was opened from a ref link or ad. */
   | { kind: 'referral'; igsid: string; createdAt: Date; referral: Record<string, string> }
+  /** The customer unsent a message. */
+  | { kind: 'unsend'; igsid: string; createdAt: Date; mid: string }
   | { kind: 'unsupported' }
   | { kind: 'ignored' };
 
@@ -253,8 +258,12 @@ export function parseMessagingEvent(accountIgId: string, raw: unknown, now: Date
   const createdAt = eventDate(ev.timestamp, now);
   const message = obj(ev.message);
   if (message) {
-    if (message.is_deleted === true) return { kind: 'unsupported' };
     const id = mid(message.mid);
+    if (message.is_deleted === true) {
+      // Only the customer's own message is cleared; one the business unsent stays, as the team's record of what it sent.
+      const byCustomer = id && sender && sender !== accountIgId && message.is_echo !== true;
+      return byCustomer ? { kind: 'unsend', igsid: sender, createdAt, mid: id } : { kind: 'unsupported' };
+    }
     if (!id) return { kind: 'ignored' };
     if (message.is_echo === true || sender === accountIgId) {
       if (!recipient || recipient === accountIgId) return { kind: 'ignored' };
@@ -445,6 +454,10 @@ async function processEntry(owner: Owner, accountIgId: string, entry: Record<str
     else if (event.kind === 'message') await storeCustomerMessage(owner, state.auditUserId, event);
     else if (event.kind === 'echo') await storeEcho(owner, event);
     else if (event.kind === 'referral') await storeReferralOnly(owner, event);
+    else if (event.kind === 'unsend') {
+      if (instagramMessageUnsendEnabled()) await applyCustomerUnsend({ ...owner, igsid: event.igsid, mid: event.mid, at: event.createdAt });
+      else unsupported++;
+    }
   }
   // standby (handover protocol) is not used in this phase.
   if (Array.isArray(entry.standby)) unsupported += Math.min(entry.standby.length, MAX_ITEMS);
