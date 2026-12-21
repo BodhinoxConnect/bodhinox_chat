@@ -17,7 +17,9 @@ export default defineConfig({
   // seeded fixtures are shared across specs.
   workers: 1,
   retries: process.env.CI ? 1 : 0,
-  timeout: 60_000,
+  // CI runs on 2-core machines (private repository), where a page's first compile can take
+  // most of a minute; twice the local limit keeps one cold compile from failing a test.
+  timeout: process.env.CI ? 120_000 : 60_000,
   expect: { timeout: 15_000 },
   forbidOnly: !!process.env.CI,
   reporter: process.env.CI
