@@ -18,10 +18,12 @@ export function TemplateLanguageSelect({
   value,
   onChange,
   id,
+  className,
 }: {
   value: string;
   onChange: (code: string) => void;
   id?: string;
+  className?: string;
 }) {
   const t = useTranslations('Templates.studio.language');
   const [open, setOpen] = useState(false);
@@ -40,7 +42,7 @@ export function TemplateLanguageSelect({
       <PopoverTrigger
         id={id}
         aria-haspopup="listbox"
-        className="flex h-8 w-full items-center justify-between gap-1.5 rounded-lg border border-input bg-transparent px-2.5 text-left text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
+        className={cn('flex h-8 w-full items-center justify-between gap-1.5 rounded-lg border border-input bg-transparent px-2.5 text-left text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:h-11 dark:bg-input/30', className)}
       >
         <span className={cn('truncate', !value && 'text-muted-foreground')}>
           {current ? `${current.label} · ${current.code}` : value || t('placeholder')}

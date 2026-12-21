@@ -52,7 +52,7 @@ export function RulePhonePreview({ steps, channel, insights }: { steps: RulePrev
       ) : (
         <div data-testid="rule-phone" className="contents">
           <PhoneFrame channel={channel} title={account?.name || t('phoneBusiness')}
-            subtitle={channel === 'instagram' ? t('phoneSubtitleInstagram') : t('phoneSubtitleWhatsapp')} className="h-[560px]">
+            subtitle={channel === 'instagram' ? t('phoneSubtitleInstagram') : t('phoneSubtitleWhatsapp')} className="w-[280px]">
             {lines.length === 0 ? (
               <p className={'m-auto px-4 text-center text-xs ' + PHONE_SKIN[channel].muted}>{t('phoneNoMessages')}</p>
             ) : (

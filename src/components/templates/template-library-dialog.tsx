@@ -321,8 +321,7 @@ export function TemplateLibraryDialog({
           >
             <TemplatePhonePreview
               template={libraryDraft(previewed, data.language)}
-              className="max-w-[clamp(236px,calc(43vh-44px),280px)]"
-              bodyClassName="h-[clamp(14rem,calc(90vh-16rem),460px)]"
+              className="max-w-[clamp(228px,calc(43vh-56px),280px)]"
             />
             <div className="flex justify-center">
               <Button onClick={() => use(previewed)}>{t('use')}</Button>

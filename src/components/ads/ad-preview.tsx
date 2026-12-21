@@ -8,6 +8,7 @@
 import { useState } from 'react';
 import { ImageIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { Handset } from '@/components/flows/phone-frame';
 import { cn } from '@/lib/utils';
 
 export type PreviewShape = 'feed' | 'story' | 'status';
@@ -43,7 +44,7 @@ export function AdPreview({ pageName, primaryText, headline, description, imageU
         <div role="radiogroup" aria-label={t('shape')} className="flex gap-0.5 rounded-lg bg-muted p-0.5">
           {shapes.map((s) => (
             <button key={s} type="button" role="radio" aria-checked={current === s} onClick={() => setShape(s)}
-              className={cn('rounded-md px-2 py-0.5 text-[11px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              className={cn('rounded-md px-2 py-0.5 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 current === s ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>
               {t(`shapes.${s}`)}
             </button>
@@ -52,39 +53,43 @@ export function AdPreview({ pageName, primaryText, headline, description, imageU
       </div>
 
       {current === 'feed' ? (
-        <div className="mx-auto w-full max-w-[18rem] overflow-hidden rounded-xl border border-border bg-card text-[12px] shadow-sm">
-          <div className="flex items-center gap-2 px-3 py-2">
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/15 text-[11px] font-bold text-primary">{name.slice(0, 1).toUpperCase()}</span>
-            <span className="min-w-0">
-              <span className="block truncate font-semibold text-foreground">{name}</span>
-              <span className="block text-[10px] text-muted-foreground">{t('sponsored')}</span>
-            </span>
+        <Handset channel="instagram" bar="bg-card text-foreground" className="mx-auto w-[280px]">
+          <div className="slim-scroll flex min-h-0 flex-1 flex-col overflow-y-auto bg-card text-[13px]">
+            <div className="flex items-center gap-2 border-t border-border px-3 py-2">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary">{name.slice(0, 1).toUpperCase()}</span>
+              <span className="min-w-0 leading-tight">
+                <span className="block truncate font-semibold text-foreground">{name}</span>
+                <span className="block text-xs text-muted-foreground">{t('sponsored')}</span>
+              </span>
+            </div>
+            <p className="line-clamp-3 shrink-0 whitespace-pre-line px-3 pb-2 text-foreground">{primaryText || <span className="text-muted-foreground">{t('textPlaceholder')}</span>}</p>
+            <div className="aspect-square w-full shrink-0 bg-muted">{media}</div>
+            <div className="flex flex-wrap items-center gap-2 bg-muted/60 px-3 py-2.5">
+              <span className="min-w-0 flex-1 basis-28">
+                <span className="block truncate font-semibold text-foreground">{headline || t('headlinePlaceholder')}</span>
+                {description && <span className="block truncate text-xs text-muted-foreground">{description}</span>}
+              </span>
+              <span className="shrink-0 rounded-md bg-card px-2.5 py-1 text-xs font-semibold text-foreground">{ctaLabel}</span>
+            </div>
           </div>
-          <p className="line-clamp-3 whitespace-pre-line px-3 pb-2 text-foreground">{primaryText || <span className="text-muted-foreground">{t('textPlaceholder')}</span>}</p>
-          <div className="aspect-square bg-muted">{media}</div>
-          <div className="flex items-center gap-2 bg-muted/60 px-3 py-2">
-            <span className="min-w-0 flex-1">
-              <span className="block truncate font-semibold text-foreground">{headline || t('headlinePlaceholder')}</span>
-              {description && <span className="block truncate text-[11px] text-muted-foreground">{description}</span>}
-            </span>
-            <span className="shrink-0 rounded-md bg-card px-2.5 py-1 text-[11px] font-semibold text-foreground">{ctaLabel}</span>
-          </div>
-        </div>
+        </Handset>
       ) : (
-        <div className="relative mx-auto aspect-[9/16] w-full max-w-[11rem] overflow-hidden rounded-xl bg-neutral-900 text-[11px] text-white shadow-sm">
-          <div className="absolute inset-0 opacity-90">{media}</div>
-          <div className="absolute inset-x-0 top-0 flex items-center gap-1.5 bg-gradient-to-b from-black/60 to-transparent p-2">
-            <span className="flex size-5 items-center justify-center rounded-full bg-white/25 text-[10px] font-bold">{name.slice(0, 1).toUpperCase()}</span>
-            <span className="truncate font-semibold">{name}</span>
-            <span className="text-[9px] text-white/70">· {t('sponsored')}</span>
+        <Handset channel="instagram" bar="bg-black text-white" className="mx-auto w-[280px]">
+          <div className="relative min-h-0 flex-1 overflow-hidden rounded-xl bg-neutral-900 text-[13px] text-white">
+            <div className="absolute inset-0 opacity-90">{media}</div>
+            <div className="absolute inset-x-0 top-0 flex items-center gap-2 bg-gradient-to-b from-black/60 to-transparent p-3 pb-6">
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-white/25 text-xs font-bold">{name.slice(0, 1).toUpperCase()}</span>
+              <span className="truncate font-semibold">{name}</span>
+              <span className="shrink-0 text-xs text-white/80">· {t('sponsored')}</span>
+            </div>
+            <div className="absolute inset-x-0 bottom-0 space-y-2.5 bg-gradient-to-t from-black/75 to-transparent p-3 pt-10">
+              <p className="line-clamp-3">{primaryText || t('textPlaceholder')}</p>
+              <span className="block rounded-full bg-white py-2 text-center text-[13px] font-semibold text-neutral-900">{ctaLabel}</span>
+            </div>
           </div>
-          <div className="absolute inset-x-0 bottom-0 space-y-1.5 bg-gradient-to-t from-black/75 to-transparent p-2 pt-8">
-            <p className="line-clamp-2">{primaryText || t('textPlaceholder')}</p>
-            <span className="block rounded-full bg-white py-1 text-center text-[11px] font-semibold text-neutral-900">{ctaLabel}</span>
-          </div>
-        </div>
+        </Handset>
       )}
-      <p className="text-[11px] text-muted-foreground">{t('note')}</p>
+      <p className="text-xs text-muted-foreground">{t('note')}</p>
     </figure>
   );
 }

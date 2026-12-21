@@ -339,7 +339,7 @@ function TemplateDetail({ template, creating, onBack, onUse }: {
       {/* The phone on a drawing-board grid, as the customer would first see the flow. */}
       <div className="template-phone-stage flex justify-center rounded-xl p-5" data-testid="template-phone">
         <PhoneFrame channel={channel} title={tPreview("phoneBusiness")} subtitle={channel === "instagram" ? tPreview("phoneSubtitleInstagram") : tPreview("phoneSubtitleWhatsapp")}
-          className="h-[30rem] w-[264px]">
+          className="w-[252px]">
           {(template.preview ?? []).length === 0
             ? <p className="px-4 py-8 text-center text-xs opacity-60">{tPreview("phoneNoMessages")}</p>
             : <PhoneThread messages={template.preview!} channel={channel} t={tPreview} />}

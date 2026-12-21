@@ -34,8 +34,13 @@ export function CurrentThemeCard({ view, status }: { view: ThemeEditorView; stat
     <section id="template" aria-labelledby="current-theme" className="scroll-mt-4 overflow-hidden rounded-group border border-separator bg-grouped-surface">
       <div className="relative overflow-hidden bg-muted px-[5%] pt-[4%]">
         <ScaledShop device="desktop" className="aspect-[16/9] w-[88%] rounded-t-lg border border-b-0 shadow-sm">{() => preview.draw(view.draft, { small: true })}</ScaledShop>
-        <div className="absolute bottom-0 right-[5%] w-[19%] overflow-hidden rounded-t-[18px] border-[3px] border-b-0 border-neutral-900 shadow-lg sm:rounded-t-[28px] sm:border-[5px] dark:border-neutral-600">
-          <ScaledShop device="phone" className="aspect-[9/16]">{() => preview.draw(view.draft, { small: true })}</ScaledShop>
+        {/* The top of the app's iPhone (flows/phone-frame), its metal edge, bezel and corners measured from its width. */}
+        <div className="@container absolute bottom-0 right-[5%] w-[19%]">
+          <div className="rounded-t-[17.8cqw] bg-linear-to-br from-[#b9b9be] via-[#6e6e73] to-[#a1a1a6] px-[0.9cqw] pt-[0.9cqw] shadow-lg">
+            <div className="rounded-t-[16.9cqw] bg-black px-[2.5cqw] pt-[2.5cqw]">
+              <ScaledShop device="phone" className="aspect-[9/16] rounded-t-[14.4cqw]">{() => preview.draw(view.draft, { small: true })}</ScaledShop>
+            </div>
+          </div>
         </div>
       </div>
       <div className="flex items-start gap-4 border-t border-separator px-4 py-4 sm:px-6">

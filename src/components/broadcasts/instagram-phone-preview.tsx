@@ -15,7 +15,7 @@ export function InstagramPhonePreview({ text, sampleName, emptyLabel }: { text: 
   const who = account?.name || t('message.yourBusiness');
   return (
     // As large as the WhatsApp campaign phone (components/ui/phone-frame).
-    <PhoneFrame channel="instagram" title={who} subtitle={t('channels.instagram')} className="mx-auto h-[590px] w-[280px] rounded-[40px] border-[8px] shadow-xl">
+    <PhoneFrame channel="instagram" title={who} subtitle={t('channels.instagram')} className="mx-auto w-[280px]">
       <div className="flex max-w-[92%] items-end gap-1.5 self-start">
         <PhoneAvatar channel="instagram" initial={who} />
         <p className={cn('min-w-0 rounded-[18px] px-3 py-2 text-[13px] leading-snug whitespace-pre-wrap [overflow-wrap:anywhere]', PHONE_SKIN.instagram.incoming)}>

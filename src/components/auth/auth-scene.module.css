@@ -39,6 +39,8 @@
 .phone::before, .phone::after { content: ''; position: absolute; left: -2.5px; width: 3px; border-radius: 2px 0 0 2px; background: #8b8580; }
 .phone::before { top: 120px; height: 44px; }
 .phone::after { top: 174px; height: 44px; }
+/* The side button, on the other edge. */
+.glass::after { content: ''; position: absolute; top: 147px; right: -11.5px; width: 3px; height: 70px; border-radius: 0 2px 2px 0; background: #57514c; }
 @keyframes float { 0%, 100% { transform: translateY(0) rotate(-0.5deg); } 50% { transform: translateY(-7px) rotate(0.5deg); } }
 .screen { position: relative; display: flex; flex-direction: column; height: 100%; overflow: hidden; border-radius: 39px; isolation: isolate; }
 /* A window's reflection on the glass. */

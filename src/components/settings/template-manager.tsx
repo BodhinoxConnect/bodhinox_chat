@@ -551,8 +551,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
         <TemplatePhonePreview
           template={{ ...(template as unknown as TemplateDraftInput), language: template.language ?? 'en_US' }}
           // On a short screen the phone gets narrower with its height, so it keeps a phone's shape.
-          className={inSheet ? 'max-w-[clamp(236px,calc(47.5dvh-100px),280px)]' : undefined}
-          bodyClassName={inSheet ? 'h-[clamp(14rem,calc(100dvh-21.5rem),460px)]' : undefined}
+          className={inSheet ? 'max-w-[clamp(228px,calc(47.8dvh-110px),280px)]' : undefined}
         />
         <div className="flex justify-center empty:hidden">{mainAction(template)}</div>
         {!local && (

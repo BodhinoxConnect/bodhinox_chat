@@ -228,7 +228,7 @@ export function BusinessProfileDialog({
                 </div>
               ) : null}
               {/* The profile on the customer's phone, following the fields as they are typed. The handset keeps its own size; a short window scrolls. */}
-              <Handset channel="whatsapp" label={t("preview")} className="mx-auto shadow-none">
+              <Handset channel="whatsapp" label={t("preview")} className="mx-auto">
                 <div aria-hidden className={`flex shrink-0 items-center gap-2 border-b px-2 pb-2 ${phone.bar} ${phone.line}`}>
                   <ChevronLeft className={`size-5 ${phone.icon}`} />
                   <span className="min-w-0 flex-1 truncate text-sm font-semibold">{t("title")}</span>

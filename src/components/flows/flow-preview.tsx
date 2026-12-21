@@ -232,7 +232,7 @@ export function FlowPreview({ onClose, floating = true, startAt = null }: { onCl
 
 /** The handset's size (phone-frame.tsx); on the canvas it scales down as a whole to fit a short window. */
 export const PHONE_W = 304;
-export const PHONE_H = 632;
+export const PHONE_H = 636;
 /** Close and Restart beside the phone on the canvas. */
 const SIDE_TOOL = 'inline-flex size-10 items-center justify-center rounded-full border border-border/70 bg-card/95 text-muted-foreground shadow-sm backdrop-blur transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary';
 

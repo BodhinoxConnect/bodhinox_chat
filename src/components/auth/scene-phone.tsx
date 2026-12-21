@@ -1,10 +1,10 @@
 import { memo, type ReactNode } from 'react';
 import {
-  BatteryFull, Bookmark, Camera, Check, CheckCheck, ChevronLeft, Heart, LoaderCircle, MessageCircle, Mic, Paperclip, Phone, Send, Signal, Smile, Video, Wifi,
+  Bookmark, Camera, Check, CheckCheck, ChevronLeft, Heart, LoaderCircle, MessageCircle, Mic, Phone, Plus, Send, Sticker, Video,
 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { KhagaIcon } from '@/components/agents/khaga-icon';
-import { PHONE_SKIN } from '@/components/flows/phone-frame';
+import { PHONE_SKIN, PhoneHomeBar, PhoneStatusBar } from '@/components/flows/phone-frame';
 import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import { cn } from '@/lib/utils';
 import styles from './auth-scene.module.css';
@@ -109,18 +109,18 @@ const WhatsAppScreen = memo(function WhatsAppScreen({ now }: { now: number }) {
           </p>
         </Message>
       </div>
-      <div className={cn('flex shrink-0 items-center gap-1.5 px-2 pt-1.5 pb-1', wa.screen)}>
-        <span className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-full bg-white px-2.5 dark:bg-[#1f2c34]">
-          <Smile className={cn('size-4 shrink-0', wa.muted)} />
+      <div className={cn('flex shrink-0 items-center gap-2 px-2.5 pt-1.5 pb-1', wa.bar, wa.icon)}>
+        <Plus className="size-5 shrink-0" />
+        <span className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-full border border-black/15 pr-2 pl-3 dark:border-white/15 dark:bg-white/5">
           <span className={cn('min-w-0 flex-1 truncate text-[13px]', !typed.length && wa.muted)}>
             {typed.length ? typed.join('') : keyboard ? '' : placeholder}
             {keyboard && now < SCENE.send && <i className={styles.caret} />}
           </span>
-          <Paperclip className={cn('size-3.5 shrink-0 -rotate-45', wa.muted)} />
-          <Camera className={cn('size-4 shrink-0', wa.muted)} />
+          <Sticker className={cn('size-4 shrink-0', wa.muted)} />
         </span>
-        <span className="relative flex size-8 shrink-0 items-center justify-center rounded-full bg-[#00a884] text-white">
-          {typed.length ? <Send className="size-3.5" /> : <Mic className="size-4" />}
+        {!typed.length && <Camera className="size-5 shrink-0" />}
+        <span className={cn('relative flex shrink-0 items-center justify-center rounded-full', typed.length ? 'size-8 bg-[#00a884] text-white' : 'size-5')}>
+          {typed.length ? <Send className="size-3.5" /> : <Mic className="size-5" />}
           <Tap on={now >= SCENE.send - 250 && now < SCENE.send + 150} />
         </span>
       </div>
@@ -305,13 +305,11 @@ export function ScenePhone({ now }: { now: number }) {
   const page = now >= SCENE.sales ? 2 : now >= SCENE.instagram ? 1 : 0;
   const plain = 'bg-[#f5f5f7] dark:bg-[#0f0f10]';
   return (
+    // The shared iPhone's proportions (flows/phone-frame), measured from this 272px width.
+    <div className="@container w-[272px]">
     <div className={styles.phone}>
       <div className={cn(styles.screen, 'text-[#111] dark:text-white', [wa.screen, ig.bar, plain][page])}>
-        <div className={cn('relative z-10 flex h-8 shrink-0 items-center justify-between px-5 pt-1 text-[12px] font-semibold', [wa.bar, ig.bar, plain][page])}>
-          <span className="tabular-nums">9:41</span>
-          <span className="absolute top-2 left-1/2 h-5 w-[76px] -translate-x-1/2 rounded-full bg-black" />
-          <span className="flex items-center gap-1"><Signal className="size-3" strokeWidth={2.5} /><Wifi className="size-3" strokeWidth={2.5} /><BatteryFull className="size-4" /></span>
-        </div>
+        <PhoneStatusBar className={cn('z-10', [wa.bar, ig.bar, plain][page])} />
         <div className="relative min-h-0 flex-1 overflow-hidden">
           <div className={cn('flex h-full', now > 200 && 'transition-transform duration-700 ease-(--motion-ease-out) motion-reduce:transition-none')} style={{ transform: `translateX(-${page * 100}%)` }}>
             {/* Each screen's time stops outside its own part, so only the one on show draws again. */}
@@ -320,11 +318,12 @@ export function ScenePhone({ now }: { now: number }) {
             <SalesScreen now={Math.min(Math.max(now, SCENE.sales), SCENE.sales + 3500)} />
           </div>
         </div>
-        <span className={cn('flex h-4 shrink-0 items-center justify-center', [wa.screen, ig.bar, plain][page])}><i className="h-1 w-24 rounded-full bg-black/80 dark:bg-white/70" /></span>
+        <PhoneHomeBar className={[wa.screen, ig.bar, plain][page]} />
         {/* The film starts again behind a short fade. */}
         <span className={cn('pointer-events-none absolute inset-0 z-20 bg-black transition-opacity duration-500', now < SCENE.end - 600 && 'opacity-0')} />
       </div>
       <span className={styles.glass} />
+    </div>
     </div>
   );
 }
