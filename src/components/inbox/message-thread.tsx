@@ -2419,6 +2419,7 @@ export function MessageThread({
             canWrite={canSendMessages}
             members={noteMembers}
             revision={notesRevision}
+            onClose={() => setNotesOpen(false)}
           />
         </aside>
       )}
