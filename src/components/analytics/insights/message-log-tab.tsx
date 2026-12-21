@@ -244,7 +244,7 @@ function LogTable({ rows, timeZone }: { rows: MessageLogItem[]; timeZone?: strin
                     className="font-semibold text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50">
                     {m.contact.name ?? m.contact.phone ?? t('openChat')}
                   </Link>
-                  {m.contact.name && m.contact.phone && <small dir="ltr" className="block text-start text-xs text-muted-foreground tabular-nums">{m.contact.phone}</small>}
+                  {m.contact.name && m.contact.phone && <small dir="ltr" className="block text-start text-xs whitespace-nowrap text-muted-foreground tabular-nums">{m.contact.phone}</small>}
                 </td>
                 <td className={cell}>{tc(channel)}</td>
                 <td className={cell}>{m.number?.label || '–'}</td>

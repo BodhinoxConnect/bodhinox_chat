@@ -56,6 +56,8 @@ export type GroupedListRowProps = {
   chevron?: boolean
   destructive?: boolean
   selected?: boolean
+  /** Buttons at the row's end. They sit beside the row's own button, never inside it. */
+  actions?: React.ReactNode
   className?: string
 }
 
@@ -69,6 +71,7 @@ export function GroupedListRow({
   chevron = !!href,
   destructive = false,
   selected = false,
+  actions,
   className,
 }: GroupedListRowProps) {
   const interactive = !!href || !!onClick
@@ -107,10 +110,20 @@ export function GroupedListRow({
     )
   }
   if (onClick) {
-    return (
+    const button = (
       <button type="button" onClick={onClick} aria-pressed={selected || undefined} {...shared}>
         {content}
       </button>
+    )
+    if (!actions) return button
+    return (
+      <div className={cn(
+        "relative flex items-center not-first:before:absolute not-first:before:top-0 not-first:before:end-0 not-first:before:start-4 not-first:before:h-px not-first:before:bg-separator",
+        leading && "not-first:before:start-14"
+      )}>
+        <div className="min-w-0 flex-1">{button}</div>
+        <div className="flex shrink-0 items-center gap-1.5 pe-3">{actions}</div>
+      </div>
     )
   }
   return <div {...shared}>{content}</div>

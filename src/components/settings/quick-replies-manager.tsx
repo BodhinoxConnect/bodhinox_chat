@@ -183,9 +183,9 @@ export function QuickRepliesManager() {
               <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tSearch("search")} className="bg-card pl-8" />
             </label>
           )}
-          <Button className="ml-auto" onClick={openCreate}>
-            <Plus className="mr-1 h-4 w-4" />
-            {t("new")}
+          <Button className="ms-auto max-sm:w-11 max-sm:px-0" onClick={openCreate}>
+            <Plus className="h-4 w-4 sm:me-1" />
+            <span className="max-sm:sr-only">{t("new")}</span>
           </Button>
         </div>
         {loading ? (

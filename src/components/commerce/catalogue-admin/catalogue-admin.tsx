@@ -530,19 +530,20 @@ function ProductsTab({ canManage, onOpenCategories, head }: { canManage: boolean
             </label>
           )}
           {view === "grid" ? (
-            <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,150px),1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(210px,1fr))]">
+            // Phones: one row per product with its picture at the start, as in the App Store's lists.
+            <ul className="grid grid-cols-1 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(210px,1fr))]">
               {page.products.map((p) => (
-                <li key={p.id} className={`flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card transition-shadow duration-150 hover:shadow-md ${
+                <li key={p.id} className={`flex min-w-0 overflow-hidden rounded-xl border bg-card transition-shadow max-sm:items-start max-sm:gap-3 max-sm:p-3 sm:flex-col duration-150 hover:shadow-md ${
                   selected.includes(p.id) ? "border-primary" : "border-border"} ${p.status === "archived" ? "opacity-70" : ""}`}>
-                  <Link href={`/commerce/catalogue/${p.id}`} onClick={(e) => open(e, p)} className="block focus-visible:outline-2 focus-visible:outline-primary" aria-label={p.name}>
+                  <Link href={`/commerce/catalogue/${p.id}`} onClick={(e) => open(e, p)} className="block focus-visible:outline-2 focus-visible:outline-primary max-sm:w-20 max-sm:shrink-0 max-sm:overflow-hidden max-sm:rounded-2xl" aria-label={p.name}>
                     {p.image_url ? (
                       // eslint-disable-next-line @next/next/no-img-element -- seller-provided https or library images, not optimisable here
-                      <img src={p.image_url} alt="" className={`aspect-[16/10] w-full object-cover ${p.status === "published" ? "" : "grayscale-[0.6]"}`} loading="lazy" referrerPolicy="no-referrer" />
+                      <img src={p.image_url} alt="" className={`aspect-square w-full object-cover sm:aspect-[16/10] ${p.status === "published" ? "" : "grayscale-[0.6]"}`} loading="lazy" referrerPolicy="no-referrer" />
                     ) : (
-                      <span className="flex aspect-[16/10] w-full items-center justify-center bg-muted text-muted-foreground" aria-hidden><Package className="size-8" /></span>
+                      <span className="flex aspect-square w-full items-center justify-center bg-muted text-muted-foreground sm:aspect-[16/10]" aria-hidden><Package className="size-8" /></span>
                     )}
                   </Link>
-                  <div className="flex flex-1 flex-col gap-1.5 p-3">
+                  <div className="flex min-w-0 flex-1 flex-col gap-1.5 sm:p-3">
                     <div className="flex items-start justify-between gap-1">
                       <Link href={`/commerce/catalogue/${p.id}`} onClick={(e) => open(e, p)} className="min-w-0 font-semibold break-words text-foreground hover:underline">{p.name}</Link>
                       <span className="flex shrink-0 items-center gap-1.5">{pickBox(p)}{menu(p)}</span>

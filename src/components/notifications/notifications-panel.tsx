@@ -38,7 +38,7 @@ export function NotificationFilters({ notifications, value, onChange, className 
   const unread = notifications.filter((n) => !n.read_at).length;
   const shown = FILTERS.filter((f) => f === "all" || f === "unread" || f === value || notifications.some((n) => matchesFilter(n, f)));
   return (
-    <div role="group" aria-label={t("filters")} className={cn("bg-muted flex gap-0.5 rounded-[10px] p-0.5", className)} data-support-area="notifications.filters">
+    <div role="group" aria-label={t("filters")} className={cn("bg-muted flex gap-0.5 overflow-x-auto rounded-full p-0.5 [scrollbar-width:none]", className)} data-support-area="notifications.filters">
       {shown.map((f) => (
         <button
           key={f}
@@ -47,7 +47,7 @@ export function NotificationFilters({ notifications, value, onChange, className 
           onClick={() => onChange(f)}
           title={t(`filter.${f}`)}
           className={cn(
-            "relative inline-flex h-7 min-w-0 flex-auto items-center justify-center rounded-lg px-1.5 text-[12px] font-medium transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:h-9",
+            "relative inline-flex h-7 min-w-fit flex-auto items-center justify-center rounded-full px-2.5 text-[12px] font-medium transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:h-9",
             value === f ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
           )}
         >

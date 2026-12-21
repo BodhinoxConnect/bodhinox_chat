@@ -182,7 +182,8 @@ export default function NotificationsPage() {
         primaryAction={
           <Button
             variant="outline"
-            className="min-h-11 rounded-full sm:min-h-8"
+            aria-label={t("markAllRead")}
+            className="min-h-11 rounded-full max-sm:w-11 max-sm:px-0 sm:min-h-8"
             disabled={unreadIds.length === 0 || markingAll}
             onClick={markAllRead}
           >
@@ -191,7 +192,7 @@ export default function NotificationsPage() {
             ) : (
               <CheckCheck className="h-4 w-4" />
             )}
-            {t("markAllRead")}
+            <span className="max-sm:hidden">{t("markAllRead")}</span>
           </Button>
         }
       />

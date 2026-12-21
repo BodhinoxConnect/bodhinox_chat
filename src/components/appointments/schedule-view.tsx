@@ -230,32 +230,29 @@ export function ScheduleView({
   const started = (a: ScheduleItem) => new Date(a.start_at).getTime() <= loadedAt;
 
   const row = (a: ScheduleItem, quick: boolean) => (
-    <GroupedListRow key={a.id} onClick={() => onOpen(a.id)} chevron={!quick}
+    <GroupedListRow key={a.id} onClick={() => onOpen(a.id)} chevron={!quick} className="[&>[data-slot=grouped-row-leading]]:w-auto"
       leading={(
-        <span className="w-16 shrink-0 font-semibold tabular-nums">
+        <span className="w-20 shrink-0 font-semibold whitespace-nowrap tabular-nums">
           {formatTime(a.start_at, a.timezone, locale)}
           <span className="block text-xs font-normal text-muted-foreground">{zoneLabel(new Date(a.start_at), a.timezone, locale)}</span>
         </span>
       )}
       title={`${who(a)} · ${a.service_name}`}
       subtitle={where(a)}
-      trailing={(
-        <span className="flex items-center gap-1.5">
-          {quick && abilities.manage && a.status === 'confirmed' && started(a) && (
-            <>
-              <Button type="button" size="sm" variant="outline" className="max-sm:hidden" onClick={(e) => { e.stopPropagation(); void outcome(a, 'completed'); }}>{t('sheet.markCompleted')}</Button>
-              <Button type="button" size="sm" variant="ghost" className="max-sm:hidden" onClick={(e) => { e.stopPropagation(); void outcome(a, 'no_show'); }}>{t('sheet.markNoShow')}</Button>
-              {/* Phones: the same two behind "...", so the row keeps its name and time. */}
-              <span className="order-last sm:hidden" onClick={(e) => e.stopPropagation()}>
-                <MoreMenu actions={[
-                  { label: t('sheet.markCompleted'), icon: Check, onSelect: () => void outcome(a, 'completed') },
-                  { label: t('sheet.markNoShow'), icon: UserX, onSelect: () => void outcome(a, 'no_show') },
-                ]} />
-              </span>
-            </>
-          )}
-          <AppointmentStatusBadge status={a.status} />
-        </span>
+      // Rows that wait for an outcome are all confirmed: on a phone the name gets that room.
+      trailing={<span className={quick ? 'max-sm:hidden' : undefined}><AppointmentStatusBadge status={a.status} /></span>}
+      actions={quick && abilities.manage && a.status === 'confirmed' && started(a) && (
+        <>
+          <Button type="button" size="sm" variant="outline" className="max-sm:hidden" onClick={() => void outcome(a, 'completed')}>{t('sheet.markCompleted')}</Button>
+          <Button type="button" size="sm" variant="ghost" className="max-sm:hidden" onClick={() => void outcome(a, 'no_show')}>{t('sheet.markNoShow')}</Button>
+          {/* Phones: the same two behind "...", so the row keeps its name and time. */}
+          <span className="sm:hidden">
+            <MoreMenu actions={[
+              { label: t('sheet.markCompleted'), icon: Check, onSelect: () => void outcome(a, 'completed') },
+              { label: t('sheet.markNoShow'), icon: UserX, onSelect: () => void outcome(a, 'no_show') },
+            ]} />
+          </span>
+        </>
       )} />
   );
 
@@ -284,7 +281,7 @@ export function ScheduleView({
         <Button type="button" variant="ghost" size="icon" aria-label={t('schedule.next')} onClick={() => setAnchor((d) => addDays(d, step))}>
           <ChevronRight className="h-4 w-4" />
         </Button>
-        <span className="min-w-0 text-subhead font-semibold tabular-nums max-sm:order-first max-sm:flex-1 max-sm:text-lg">
+        <span className="min-w-0 text-subhead font-semibold tabular-nums max-sm:order-first max-sm:flex-1 max-sm:text-base">
           {formatDay(range.days[0], locale)}{view !== 'today' ? ` – ${formatDay(range.days[range.days.length - 1], locale)}` : ''}
         </span>
         </div>
