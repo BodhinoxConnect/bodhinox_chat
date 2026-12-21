@@ -3,7 +3,7 @@
 // Small presentational pieces shared by the Campaigns screens (broadcasts,
 // templates, ads, forms) so they read as one calm, consistent system: the
 // row of status or tab pills with "More", empty state (a thin wrapper over the
-// shared EmptyState), search box, soft status pill and icon tile. Markup only — no data, no handlers of their own.
+// shared EmptyState), search box, soft status pill. Markup only — no data, no handlers of their own.
 
 import { useRef, type ComponentType, type KeyboardEvent, type ReactNode } from 'react';
 import { ChevronDown, Search } from 'lucide-react';
@@ -186,14 +186,6 @@ export function StatusPill({
     >
       {pulse && <span className="size-1.5 animate-pulse rounded-full bg-current" aria-hidden />}
       {children}
-    </span>
-  );
-}
-
-export function IconTile({ icon: Icon, className }: { icon: ComponentType<{ className?: string }>; className?: string }) {
-  return (
-    <span className={cn('inline-flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-primary/10 text-primary', className)} aria-hidden>
-      <Icon className="size-[18px]" />
     </span>
   );
 }

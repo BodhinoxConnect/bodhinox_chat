@@ -253,7 +253,6 @@ export default function BroadcastsPage() {
       <PageHeader
         className="mb-0!"
         title={tSection('broadcasts')}
-        subtitle={tc('blurbs.broadcasts')}
         moreActions={showCombined ? [{ label: tc('combined.button'), icon: ChartColumn, onSelect: () => setCombinedOpen(true) }] : []}
         primaryAction={
           <>
