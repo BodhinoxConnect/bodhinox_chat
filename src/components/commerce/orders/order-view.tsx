@@ -35,6 +35,7 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Textarea } from "@/components/ui/textarea";
 import { OfflinePaymentDialog } from "@/components/commerce/payments/offline-payment-dialog";
 import { OrderPaymentsPanel } from "@/components/commerce/payments/customer-payments-table";
+import { paymentLinkAction } from "@/components/commerce/payments/payment-api";
 import { formatMoney } from "@/lib/format/money";
 import { ORDER_LIMITS, type OrderStatus } from "@/lib/commerce/order-format";
 import {
@@ -74,6 +75,15 @@ const STEP_ICON: Partial<Record<OrderAction, ReactNode>> = {
 };
 
 type SheetKind = "ship" | "update" | "refund" | null;
+
+/** What the page says about a pay-now offer that is not settled. "Sent" only when the offer itself says so. */
+export function prepaidOfferText(offer: { status: string; link_status: string | null }): string {
+  if (offer.link_status === "paid") return "prepaid.paidWaiting";
+  if (offer.link_status === "partially_paid") return "prepaid.partlyPaid";
+  if (offer.status === "sent") return "prepaid.open";
+  if (offer.status === "outcome_unknown") return "prepaid.unclear";
+  return offer.status === "failed" || offer.status === "skipped" ? "prepaid.notSent" : "prepaid.waiting";
+}
 
 export function OrderView({ orderId, onChanged, variant = "page", intent = null }: {
   orderId: string;
@@ -165,6 +175,8 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
 
   const errorText = (r: ApiResult<unknown>) => (r.ok ? "" : r.code === "conflict" ? tLife("conflict") : r.status === 403 ? tLife("forbidden")
     : r.code === "shipment_live" ? tLife("shipmentLive") : r.code === "order_refunded" ? tLife("refundedInFull")
+      : r.code === "prepaid_offer_open" ? tLife("prepaidOfferOpen")
+      : r.code === "prepaid_offer_paid" ? tLife("prepaidOfferPaid")
       : r.code === "bad_transition" ? tLife("notAllowed")
         : r.code === "external_readonly" && order ? tOrders("store.readOnly", { source: tSource(order.source) }) : tSales("stepFailed"));
 
@@ -220,6 +232,21 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
       }
     } catch {
       setSheetError(tSales("updateFailed", { reason: tSales("stepFailed") }));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  /** Ends the pay-now offer (ie-f): its link can no longer be paid, and the courier can be booked. */
+  async function cancelPrepaidOffer(linkId: string) {
+    if (!(await confirm({ title: t("prepaid.cancelConfirm"), confirmLabel: t("prepaid.cancel"), destructive: true }))) return;
+    setBusy("cancel_prepaid");
+    try {
+      await paymentLinkAction(linkId, "cancel", t("prepaid.cancelFailed"));
+      toast.success(t("prepaid.cancelled"));
+      await reload();
+    } catch (err) {
+      toast.error(err instanceof Error && err.message ? err.message : t("prepaid.cancelFailed"));
     } finally {
       setBusy(null);
     }
@@ -304,6 +331,7 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
   const ref = orderRef(order);
   const total = order.total_minor ?? order.subtotal_minor;
   const due = amountDue(order);
+  const prepaid = order.prepaid_offer ?? null;
   const refundable = amountRefundable(order);
   const allowed = allowedActions(order, { canAct, canAdmin });
   const step = nextStep(order);
@@ -312,6 +340,8 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
   const pay = paymentState(order);
   const address = order.shipping_address;
   const unpaidCod = isUnpaidCodOrder(order);
+  // Shown while its link can be cancelled, and for as long as it keeps the goods back (the server's rule).
+  const prepaidOpen = prepaid !== null && !prepaid.settled && (prepaid.link_status === "created" || (unpaidCod && Boolean(prepaid.holds))) ? prepaid : null;
   const units = order.items.reduce((n, i) => n + i.quantity, 0);
   const meta = `${tSource(order.source)} · ${tSales("placed", { date: format.dateTime(new Date(order.created_at), { dateStyle: "medium", timeStyle: "short" }), count: units })}`;
   const readOnly = order.read_only === true;
@@ -434,6 +464,7 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
       <Section title={t("payment")} sectionRef={paymentRef}>
         <dl className="space-y-1.5 text-sm">
           <Row label={tOrders("detail.total")} value={money(total, order.currency)} strong />
+          {prepaid?.settled && <Row label={t("prepaid.discount")} value={`−${money(prepaid.discount_minor, order.currency)}`} />}
           {order.amount_paid_minor > 0 && <Row label={t("paid")} value={money(order.amount_paid_minor, order.currency)} />}
           {order.amount_refunded_minor > 0 && <Row label={t("refunded")} value={money(order.amount_refunded_minor, order.currency)} />}
           {due > 0 && order.status !== "cancelled" && order.status !== "expired" && <Row label={t("due")} value={money(due, order.currency)} />}
@@ -441,6 +472,22 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
         </dl>
         {unpaidCod && order.status !== "cancelled" && order.status !== "expired" && (
           <p className="text-sm text-muted-foreground">{tOrders("cod.collect", { amount: money(due, order.currency) })}</p>
+        )}
+        {prepaid?.settled && <p className="text-sm text-muted-foreground">{t("prepaid.paidOnline")}</p>}
+        {prepaidOpen && (
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-sm text-muted-foreground">
+              {t(prepaidOfferText(prepaidOpen), {
+                amount: money(prepaidOpen.amount_minor, order.currency),
+                time: format.dateTime(new Date(prepaidOpen.expires_at), { dateStyle: "medium", timeStyle: "short" }),
+              })}
+            </p>
+            {canAct && prepaidOpen.link_id && prepaidOpen.link_status === "created" && (
+              <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => void cancelPrepaidOffer(prepaidOpen.link_id!)}>
+                {busy === "cancel_prepaid" && <Loader2 className="h-4 w-4 animate-spin" />} {t("prepaid.cancel")}
+              </Button>
+            )}
+          </div>
         )}
         {!readOnly && <OrderPaymentsPanel orderId={order.id} dispatched={order.status === "dispatched" || order.status === "fulfilled"} />}
       </Section>

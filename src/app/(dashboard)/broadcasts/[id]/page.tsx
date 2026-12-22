@@ -44,6 +44,7 @@ import { useSendGuard } from '@/hooks/use-send-guard';
 import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { resumeToast } from '@/components/broadcasts/resume-toast';
 import { CampaignCostCard } from '@/components/broadcasts/campaign-cost';
+import { CampaignSpendCard } from '@/components/broadcasts/campaign-spend';
 import { BROADCAST_STATUS_TONE as STATUS_TONE, SearchField, StatusPill } from '@/components/broadcasts/campaign-ui';
 import { BroadcastActionsMenu, primaryAction, useBroadcastActions } from '@/components/broadcasts/broadcast-actions';
 import { BroadcastMessageCard } from '@/components/broadcasts/broadcast-message-card';
@@ -404,6 +405,8 @@ export default function BroadcastDetailPage() {
   }
 
   const status = getBroadcastStatus(broadcast.status);
+  const linkTags = [['utm_source', broadcast.utm_source], ['utm_medium', broadcast.utm_medium], ['utm_campaign', broadcast.utm_campaign]]
+    .flatMap(([key, value]) => (value ? [`${key}=${value}`] : [])).join(', ');
   const lead = primaryAction(broadcast, actions.canSend);
 
   const notStarted = broadcast.status === 'scheduled' || broadcast.status === 'cancelled' || broadcast.status === 'draft';
@@ -542,7 +545,7 @@ export default function BroadcastDetailPage() {
           <div>
             {/* Paused by the system after a Meta refusal: why, and what to do before resuming. */}
             {broadcast.pause_reason && (
-              <p className="font-medium text-foreground">{t(`pauseReason.${pauseReasonKey(broadcast.pause_reason)}`)}</p>
+              <p className="font-medium text-foreground">{t(`pauseReason.${pauseReasonKey(broadcast)}`)}</p>
             )}
             {/* "Resume to keep sending" is wrong while its template is in review, or once Meta changed it. */}
             {broadcast.pause_reason !== 'awaiting_template' && broadcast.pause_reason !== 'template_changed' && (
@@ -720,6 +723,9 @@ export default function BroadcastDetailPage() {
           <span className="truncate text-xs text-muted-foreground" title={broadcast.tracked_url}>
             {t('trackedTo', { url: broadcast.tracked_url })}
           </span>
+          {linkTags && (
+            <span className="w-full truncate text-xs text-muted-foreground" title={linkTags}>{t('utmTags', { tags: linkTags })}</span>
+          )}
         </div>
       )}
 
@@ -734,6 +740,17 @@ export default function BroadcastDetailPage() {
         </div>
       )}
 
+      {/* Instagram campaigns have no Meta charge. The cap of an API campaign cannot be changed: only the monthly limit applies,
+          and an admin can allow its people without a price. */}
+      {broadcast.channel !== 'instagram' && (
+        <CampaignSpendCard
+          broadcastId={broadcast.id}
+          refreshKey={`${broadcast.status}:${broadcast.sent_count}`}
+          canSend={canSend && ['scheduled', 'sending', 'paused'].includes(broadcast.status)}
+          canCap={broadcast.kind !== 'api'}
+          isAdmin={canReconcile}
+        />
+      )}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_320px]">
         <CampaignCostCard broadcastId={broadcast.id} />
         <BroadcastMessageCard broadcast={broadcast} versions={ab?.versions} />

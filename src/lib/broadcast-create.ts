@@ -5,6 +5,8 @@ import type { CampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 export type VariableMapping = { type: 'static' | 'field' | 'custom_field' | 'csv_column'; value: string };
 /** percent 10 to 50, waitHours 1 to 72; lib/broadcasts/create-campaign checks them. */
 export interface AbHoldoutChoice { percent: number; metric: 'read' | 'click' | 'reply'; waitHours: number }
+/** Link tags added to the tracked link when someone clicks (ie-b). */
+export interface LinkTags { source?: string; medium?: string; campaign?: string }
 export interface BroadcastVersionB {
   templateId: string;
   variables: Record<string, VariableMapping>;
@@ -21,6 +23,7 @@ export interface BroadcastCreationInput {
   headerMediaUrl?: string;
   scheduledAt?: string;
   trackedUrl?: string;
+  utm?: LinkTags;
   /** Location, offer end and coupon code, the same for every recipient. */
   sendExtras?: CampaignSendExtras;
   /** The number to send from; the server uses the workspace default when omitted. */
@@ -31,6 +34,8 @@ export interface BroadcastCreationInput {
   sendWindow?: { start: number; end: number } | null;
   /** Tag contacts whose message fails (v1.3-p). */
   failedTag?: { tagId: string; onlyNotOnWhatsapp?: boolean } | null;
+  /** Pause the campaign before its estimated cost passes this many paise (ie-e). */
+  costCap?: { capMinor: number } | null;
   /** The template is still in review: send once Meta approves it. */
   whenApproved?: boolean;
   /** Version B of an A/B test (v1.4-l): half of the people get it instead. */

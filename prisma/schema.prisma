@@ -426,6 +426,10 @@ model broadcasts {
   delivery_locked_at DateTime? @db.Timestamptz(6)
   kind String @default("standard")
   tracked_url String?
+  /// 20270314100000: link tags added to tracked_url at click time (ie-b).
+  utm_source String?
+  utm_medium String?
+  utm_campaign String?
   click_count Int @default(0)
   whatsapp_config_id String? @db.Uuid
   retry_request_id String? @db.Uuid
@@ -460,6 +464,12 @@ model broadcasts {
   awaiting_header_type String?
   /// 20270221400010: 'marketing_api' once a message went through Meta's Marketing Messages endpoint; NULL otherwise.
   send_route String?
+  /// 20270314400000: the campaign's cost cap in paise of list prices (lib/broadcasts/cost-cap); NULL = none. pause_reason gains cost_cap.
+  cost_cap_minor BigInt?
+  /// 20270314400000: why the last cost pause happened (campaign, month, unpriced); read only while pause_reason is cost_cap.
+  cost_cap_hit String?
+  /// 20270314400000: an admin chose to send people without a price, uncounted.
+  cost_unpriced_allowed Boolean @default(false)
   @@unique([account_id, id])
   @@unique([account_id, client_request_id], map: "broadcasts_account_client_request_id_key")
 }
@@ -557,7 +567,31 @@ model broadcast_recipients {
   error_code Int?
   /// 20270222500020: the A/B version (broadcast_variants) this person gets; set at creation, never reassigned. NULL without a test.
   variant_id String? @db.Uuid
+  /// 20270314400200: the list price (paise) this person was counted at; NULL = not counted, 0 = counted without a price.
+  cost_claimed_minor Decimal? @db.Decimal(14, 4)
   @@unique([account_id, id])
+}
+
+/// 20270314400300: the workspace's monthly campaign cost limit; no row or NULL = none. Admin writes (forced RLS).
+model campaign_cost_settings {
+  account_id String @id @db.Uuid
+  monthly_cap_minor BigInt?
+  updated_by String? @db.Uuid
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+}
+
+/// 20270314400300: estimated campaign spend per campaign and calendar month (Asia/Kolkata). Worker-only writes (forced
+/// RLS); broadcast_id has no foreign key, so deleting a campaign never lowers the month's total.
+model campaign_cost_spend {
+  account_id String @db.Uuid
+  month DateTime @db.Date
+  broadcast_id String @db.Uuid
+  claimed_minor Decimal @default(0) @db.Decimal(16, 4)
+  messages Int @default(0)
+  unpriced Int @default(0)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@id([account_id, month, broadcast_id])
+  @@index([account_id, broadcast_id], map: "campaign_cost_spend_broadcast_idx")
 }
 
 model automations {
@@ -3972,6 +4006,63 @@ model consent_settings {
   policy_version String?
 }
 
+/// ie-f: "pay now instead of cash on delivery" and payment link reminders; no row = both off.
+model payment_nudge_settings {
+  account_id String @id @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  cod_prepaid_enabled Boolean @default(false)
+  cod_prepaid_percent_bps Int @default(500)
+  cod_prepaid_valid_hours Int @default(6) @db.SmallInt
+  cod_prepaid_template_name String?
+  cod_prepaid_template_language String?
+  reminders_enabled Boolean @default(false)
+  reminders_enabled_at DateTime? @db.Timestamptz(6)
+  reminder_gap1_minutes Int @default(180)
+  reminder_gap2_minutes Int?
+  reminder_template_name String?
+  reminder_template_language String?
+  updated_by String? @db.Uuid
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+}
+
+/// ie-f: the worker's proof that a cash-on-delivery order may be paid online for less; one per order, ever.
+model cod_prepaid_offers {
+  id String @id @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  order_id String @db.Uuid
+  reference_id String @unique
+  payment_link_id String? @db.Uuid
+  currency String
+  order_due_minor BigInt
+  percent_bps Int
+  discount_minor BigInt
+  amount_minor BigInt
+  expires_at DateTime @db.Timestamptz(6)
+  status String @default("pending")
+  reason String?
+  sent_at DateTime? @db.Timestamptz(6)
+  settled_at DateTime? @db.Timestamptz(6)
+  payment_id String? @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, id])
+  @@unique([account_id, order_id])
+}
+
+/// ie-f: one row per payment link and reminder (slot 1 or 2).
+model payment_link_reminders {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  payment_link_id String @db.Uuid
+  slot Int @db.SmallInt
+  due_at DateTime @db.Timestamptz(6)
+  status String @default("queued")
+  reason String?
+  sent_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, payment_link_id, slot])
+}
+
 /// ie-a: quiet hours and the weekly marketing limit for automated sends; no row = the defaults.
 model send_guard_settings {
   account_id String @id @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
@@ -6538,4 +6629,71 @@ model instagram_caption_code_bindings {
   permalink String?
   bound_at DateTime @default(now()) @db.Timestamptz(6)
   @@unique([account_id, flow_id, code], map: "instagram_caption_code_bindings_code_key")
+}
+
+/// ie-g: a workspace's IndiaMART Pull API key (encrypted), its pull state and the auto-reply rule. The app role cannot read
+/// credentials_enc or key_fingerprint and writes nothing. A CHECK refuses followup_enabled without the recorded consent.
+model indiamart_connections {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  /// active | key_invalid
+  status String @default("active")
+  credentials_enc String
+  key_fingerprint String
+  key_last4 String
+  pulled_until DateTime? @db.Timestamptz(6)
+  next_pull_at DateTime @db.Timestamptz(6) @default(now())
+  last_pull_at DateTime? @db.Timestamptz(6)
+  last_lead_at DateTime? @db.Timestamptz(6)
+  failure_count Int @default(0)
+  last_error_code String?
+  followup_enabled Boolean @default(false)
+  template_name String?
+  template_language String?
+  whatsapp_config_id String? @db.Uuid
+  variable_map Json @db.JsonB @default("{}")
+  consent_confirmed_at DateTime? @db.Timestamptz(6)
+  consent_confirmed_by String? @db.Uuid
+  followup_enabled_at DateTime? @db.Timestamptz(6)
+  connected_by String? @db.Uuid
+  connected_at DateTime @db.Timestamptz(6) @default(now())
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id])
+  @@unique([account_id, id])
+  @@unique([key_fingerprint])
+}
+
+/// ie-g: one IndiaMART enquiry, stored once for ever (rows outlive the connection; an erased one keeps only its id).
+/// 20270314200100: (account_id, contact_id) references contacts, ON DELETE SET NULL (contact_id).
+model indiamart_leads {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  connection_id String @db.Uuid
+  unique_query_id String
+  query_type String?
+  query_time DateTime? @db.Timestamptz(6)
+  /// stored | erased
+  status String @default("stored")
+  sender_name String?
+  sender_phone String?
+  sender_email String?
+  sender_company String?
+  sender_city String?
+  sender_state String?
+  country_iso String?
+  subject String?
+  product_name String?
+  message String?
+  contact_id String? @db.Uuid
+  /// queued | sent | skipped | failed | unclear
+  followup_status String?
+  followup_reason String?
+  followup_template String?
+  followup_settled_at DateTime? @db.Timestamptz(6)
+  received_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, unique_query_id])
+  @@unique([account_id, id])
+  @@index([account_id, received_at(sort: Desc)], map: "indiamart_leads_list")
+  @@index([account_id, contact_id], map: "indiamart_leads_contact")
 }

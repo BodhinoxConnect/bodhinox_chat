@@ -14,9 +14,14 @@ import { AuthError, ForbiddenError } from '@/lib/auth/errors';
 import { hasMinRole } from '@/lib/auth/roles';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { CAMPAIGN_SEND_EXTRAS_KEY } from '@/lib/whatsapp/template-send-params';
-import { abTestSchema, audienceBaseSchema, failedTagSchema, sendWindowSchema, variableMapping, CAMPAIGN_LIMITS } from './create-campaign';
+import { abTestSchema, audienceBaseSchema, costCapSchema, failedTagSchema, sendWindowSchema, variableMapping, CAMPAIGN_LIMITS } from './create-campaign';
 import { campaignFailureTagEnabled } from './failure-tag-flag';
 import { campaignAbTestEnabled } from './ab-test-flag';
+import { campaignListToolsEnabled } from './list-tools-flag';
+import { campaignCostCapEnabled } from './cost-cap-flag';
+import { UTM_MAX } from './tracking';
+
+const draftUtmTag = z.string().max(UTM_MAX).optional();
 
 const draftAudience = audienceBaseSchema.extend({
   /** The CSV file's name, shown again when the draft reopens. */
@@ -31,6 +36,8 @@ export const draftSchema = z.object({
   variables: z.record(z.string().max(16), variableMapping).refine((v) => Object.keys(v).length <= CAMPAIGN_LIMITS.variables, 'Too many variables').optional(),
   headerMediaUrl: z.string().trim().max(2048).optional(),
   trackedUrl: z.string().trim().max(2048).optional(),
+  /** Link tags as typed; checked when the campaign is created. */
+  utm: z.object({ source: draftUtmTag, medium: draftUtmTag, campaign: draftUtmTag }).strict().optional(),
   /** Location, offer end, coupon and card values; checked when the campaign is created. */
   sendExtras: z.record(z.string().max(64), z.unknown()).optional(),
   /** The wizard's schedule (ISO); checked when the campaign is created. */
@@ -39,6 +46,8 @@ export const draftSchema = z.object({
   sendWindow: sendWindowSchema.nullish(),
   /** The tag for contacts whose message fails; checked when the campaign is created. */
   failedTag: failedTagSchema.nullish(),
+  /** The cost cap; checked when the campaign is created. */
+  costCap: costCapSchema.nullish(),
   /** Version B of an A/B test, as far as it is filled in; checked when the campaign is created. */
   abTest: abTestSchema.extend({
     templateId: z.string().uuid().nullable(),
@@ -58,11 +67,13 @@ function stateOf(draft: CampaignDraft) {
     templateId: draft.templateId ?? null,
     headerMediaUrl: draft.headerMediaUrl ?? '',
     trackedUrl: draft.trackedUrl ?? '',
+    ...(draft.utm && campaignListToolsEnabled() ? { utm: draft.utm } : {}),
     sendExtras: draft.sendExtras ?? {},
     scheduledAt: draft.scheduledAt ?? '',
     whatsappConfigId: draft.whatsappConfigId ?? null,
     sendWindow: draft.sendWindow ?? null,
     ...(draft.failedTag && campaignFailureTagEnabled() ? { failedTag: draft.failedTag } : {}),
+    ...(draft.costCap && campaignCostCapEnabled() ? { costCap: draft.costCap } : {}),
     ...(draft.abTest && campaignAbTestEnabled() ? { abTest: draft.abTest } : {}),
     audience,
   };
@@ -149,11 +160,13 @@ export async function loadCampaignDraft(scope: TenantContext, draftId: string): 
       variables: Object.fromEntries(Object.entries((row.template_variables as Record<string, unknown> | null) ?? {}).filter(([key]) => key !== CAMPAIGN_SEND_EXTRAS_KEY)),
       headerMediaUrl: (state.headerMediaUrl as string | undefined) ?? '',
       trackedUrl: (state.trackedUrl as string | undefined) ?? '',
+      ...(state.utm && campaignListToolsEnabled() ? { utm: state.utm as CampaignDraft['utm'] } : {}),
       sendExtras: (state.sendExtras as Record<string, unknown> | undefined) ?? {},
       scheduledAt: (state.scheduledAt as string | undefined) ?? '',
       whatsappConfigId: (state.whatsappConfigId as string | null | undefined) ?? null,
       sendWindow: (state.sendWindow as { start: number; end: number } | null | undefined) ?? null,
       ...(state.failedTag && campaignFailureTagEnabled() ? { failedTag: state.failedTag as { tagId: string; onlyNotOnWhatsapp?: boolean } } : {}),
+      ...(state.costCap && campaignCostCapEnabled() ? { costCap: state.costCap as CampaignDraft['costCap'] } : {}),
       ...(state.abTest && campaignAbTestEnabled() ? { abTest: state.abTest as CampaignDraft['abTest'] } : {}),
       audience,
     };

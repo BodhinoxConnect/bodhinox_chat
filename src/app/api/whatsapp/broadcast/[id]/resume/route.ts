@@ -7,6 +7,8 @@ import { loadSenderConfig } from '@/lib/whatsapp/sender-config'
 import { flagLegacyUncertain, RESUME_MAX_PER_REQUEST, scopeStatuses } from '@/lib/whatsapp/broadcast-resume'
 import { randomUUID } from 'node:crypto'
 import { unpauseBroadcast } from '@/lib/broadcasts/pause'
+import { costCapStillReached } from '@/lib/broadcasts/cost-cap'
+import { campaignCostCapEnabled, type CostCapHit } from '@/lib/broadcasts/cost-cap-flag'
 import { releaseAwaitingCampaignNow } from '@/lib/broadcasts/awaiting-template'
 import { templateApprovalAutosendEnabled } from '@/lib/broadcasts/template-autosend-flag'
 import { lostVersionUnavailable, versionTemplateUnavailable } from '@/lib/broadcasts/ab-variants'
@@ -36,6 +38,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // pending rows stalled: resume it (scope 'pending') first, then retry its failed recipients.
     if (data.status === 'paused' && scope !== 'pending')
       return NextResponse.json({ error: 'Resume this paused campaign first, then retry its failed recipients', code: 'resume_paused_first' }, { status: 409 })
+    // Paused by a cost cap that still has no room: say so instead of resuming into an immediate pause.
+    if (data.status === 'paused' && data.pause_reason === 'cost_cap' && campaignCostCapEnabled()) {
+      const hit = await costCapStillReached({ accountId, userId, role }, id)
+      if (hit) return NextResponse.json({ error: COST_CAP_REACHED[hit], code: 'cost_cap', hit }, { status: 409 })
+    }
     const instagram = data.channel === 'instagram'
     // Its own number (the default when it has none) must be connected: a held
     // campaign stays held, never moved to another number. Instagram campaigns
@@ -93,6 +100,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const jobId = await enqueueJob('broadcast.dispatch', { broadcastId: id, scope, ...(retryId ? { retryId } : {}), ...(headerMediaUrl ? { headerMediaUrl } : {}) }, { tenantId: accountId, requeueCompleted: true, dedupeKey: retryId ? `broadcast:${id}:retry:${retryId}` : `broadcast:${id}:initial` })
     return NextResponse.json({ success: true, broadcast_id: id, scope, job_id: jobId, queued: true, resuming, remaining: inScope - resuming, unsendable: 0, ...(waits ? { waits_for_quiet_hours: true } : {}) }, { status: 202 })
   } catch (error) { return toErrorResponse(error) }
+}
+
+const COST_CAP_REACHED: Record<CostCapHit, string> = {
+  campaign: 'This campaign has reached its cost cap (an estimate). Raise or remove the cap first.',
+  month: 'This workspace has reached its monthly campaign cost limit (an estimate). An admin can raise it, or resume next month.',
+  unpriced: 'A cost cap is set, but some of the remaining people have no message price. An admin can allow sending to them uncounted, or remove the cap.',
 }
 
 const refused = (code: string, error: string) => NextResponse.json({ error, code }, { status: 409 })

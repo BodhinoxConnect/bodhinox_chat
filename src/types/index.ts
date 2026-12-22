@@ -786,6 +786,10 @@ export interface Broadcast {
   kind?: 'standard' | 'api';
   /** Destination of a click-tracked link button. */
   tracked_url?: string | null;
+  /** Link tags added to tracked_url when someone clicks (ie-b). */
+  utm_source?: string | null;
+  utm_medium?: string | null;
+  utm_campaign?: string | null;
   /** Recipients who clicked the tracked link at least once. */
   click_count?: number;
   /** 'whatsapp' (approved template) or 'instagram' (free text inside the 24-hour window). */
@@ -796,9 +800,15 @@ export interface Broadcast {
   paused_at?: string | null;
   /**
    * Why the system paused it: a Meta refusal (lib/whatsapp/send-refusals), or a template still in review or changed
-   * during it (lib/broadcasts/awaiting-template); null for a member's pause.
+   * during it (lib/broadcasts/awaiting-template), or a cost cap (lib/broadcasts/cost-cap); null for a member's pause.
    */
-  pause_reason?: 'spam_limit' | 'payment_issue' | 'template_unavailable' | 'token_invalid' | 'awaiting_template' | 'template_changed' | null;
+  pause_reason?: 'spam_limit' | 'payment_issue' | 'template_unavailable' | 'token_invalid' | 'awaiting_template' | 'template_changed' | 'cost_cap' | null;
+  /** ie-e: the campaign's cost cap in paise of Meta's list prices; null = none. */
+  cost_cap_minor?: number | string | null;
+  /** ie-e: why the last cost pause happened; read only while pause_reason is 'cost_cap'. */
+  cost_cap_hit?: 'campaign' | 'month' | 'unpriced' | null;
+  /** ie-e: an admin chose to send people without a price, uncounted. */
+  cost_unpriced_allowed?: boolean;
   /** v1.3-p: the tag for contacts whose message fails; null = none. `failed_tag_invalid_only`: only Meta's "cannot receive" failures. */
   failed_tag_id?: string | null;
   failed_tag_invalid_only?: boolean;

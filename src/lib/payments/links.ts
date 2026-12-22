@@ -25,6 +25,8 @@
  */
 
 import { conversationVisible } from '@/lib/inbox/visibility-sql';
+import { codShipmentExistsTx, matchingOfferTx } from './cod-prepaid-rules';
+import { codToPrepaidEnabled } from './nudge-flags';
 import { createHash, randomUUID } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import { getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
@@ -484,12 +486,21 @@ export const LIVE_LINK_STATUSES = ['creating', 'created', 'unknown', 'partially_
  * collect twice. Checked under the subject's row lock, so two concurrent
  * creates cannot both pass.
  */
-async function assertNoLiveLink(tx: TenantTransaction, accountId: string, target: { orderId: string | null; appointmentId: string | null }, referenceId: string): Promise<void> {
+async function assertNoLiveLink(tx: TenantTransaction, accountId: string, target: { orderId: string | null; appointmentId: string | null },
+  referenceId: string, amount: { minor: number; currency: string }): Promise<void> {
   if (target.orderId) {
-    const [order] = await tx.$queryRaw<{ cod: boolean }[]>`SELECT (payment_method='cod' AND paid_at IS NULL) AS cod FROM orders
+    const [order] = await tx.$queryRaw<{ cod: boolean; status: string; priced_at: Date | null; due_minor: bigint }[]>`
+      SELECT (payment_method='cod' AND paid_at IS NULL) AS cod, status, priced_at,
+        COALESCE(total_minor, subtotal_minor) - amount_paid_minor AS due_minor FROM orders
       WHERE account_id=${accountId}::uuid AND id=${target.orderId}::uuid FOR UPDATE`;
     // A cash-on-delivery order is paid to the courier or recorded as cash: an online link could collect twice.
-    if (order?.cod) throw new PaymentLinkError('cash_on_delivery');
+    // The one exception (ie-f) is the link of the worker's own pay-now offer, for exactly its amount, while no courier was booked.
+    if (order?.cod) {
+      const offer = codToPrepaidEnabled() ? await matchingOfferTx(tx, accountId, target.orderId, referenceId, false) : null;
+      if (!offer || offer.status !== 'pending' || offer.settledAt || offer.amountMinor !== amount.minor || offer.currency !== amount.currency
+        || order.status !== 'confirmed' || !order.priced_at || minorFromDb(order.due_minor) !== offer.orderDueMinor
+        || await codShipmentExistsTx(tx, accountId, target.orderId)) throw new PaymentLinkError('cash_on_delivery');
+    }
   } else if (target.appointmentId) {
     await tx.$queryRaw`SELECT id FROM appointments WHERE account_id=${accountId}::uuid AND id=${target.appointmentId}::uuid FOR UPDATE`;
   } else {
@@ -525,7 +536,7 @@ async function claimReference(input: CreateLinkInput, provider: LinkProviderName
     // A replay finds its own row before the one-live-link rule is checked.
     let existing = await selectLink(tx, input.accountId, { referenceId: input.referenceId });
     if (!existing) {
-      await assertNoLiveLink(tx, input.accountId, targets, input.referenceId);
+      await assertNoLiveLink(tx, input.accountId, targets, input.referenceId, { minor: input.amountMinor, currency: input.currency });
       const inserted = await tx.$queryRawUnsafe<LinkRow[]>(
         `INSERT INTO payment_links(account_id,provider,reference_id,amount_minor,currency,description,contact_id,conversation_id,order_id,appointment_id,flow_run_id,node_key,status,expires_at,created_by)
          VALUES($1::uuid,$14,$2,$3,$4,$5,$6::uuid,$7::uuid,$8::uuid,$9::uuid,$10::uuid,$11,'creating',$12,$13::uuid)

@@ -12,7 +12,7 @@ describe('worker lanes', () => {
       'payments.razorpay_event', 'payments.whatsapp_pay_event', 'payments.whatsapp_pay_order_status',
       'payments.whatsapp_pay_cancel', 'whatsapp.call_recording_notice', 'a.type_added_later']) expect(jobLane(type)).toBe('inbound');
     for (const type of ['flow.timer', 'flow.sweep', 'automation.schedule', 'automation.resume', 'inbox.sla_check', 'data.retention_sweep',
-      'ai.retention_sweep', 'ai.price_refresh', 'appointments.reminder', 'commerce.browse_reminder', 'sequences.due', 'payments.reconcile_sweep', 'inbox.handoff_reminder', 'broadcast.ab_decide'])
+      'ai.retention_sweep', 'ai.price_refresh', 'appointments.reminder', 'commerce.browse_reminder', 'sequences.due', 'payments.reconcile_sweep', 'payments.link_reminder', 'commerce.cod_prepaid_offer', 'inbox.handoff_reminder', 'broadcast.ab_decide'])
       expect(jobLane(type)).toBe('timers');
     for (const type of ['broadcast.dispatch', 'workspace.export', 'instagram.profile_fetch', 'instagram.token_sweep',
       'instagram.resubscribe', 'meta.insights_sync', 'commerce.meta_catalogue_sync', 'whatsapp.call_recording_finalize', 'whatsapp.call_transcribe',
@@ -62,6 +62,11 @@ describe('worker lanes', () => {
 
   it('runs the summary of failed automations on the timers lane (v1.3-d)', () => {
     expect(jobLane('automations.failure_summary')).toBe('timers');
+  });
+
+  it('pulls IndiaMART enquiries on the bulk lane and answers a buyer on the inbound lane (ie-g)', () => {
+    expect(jobLane('indiamart.pull')).toBe('bulk');
+    expect(jobLane('indiamart.lead_followup')).toBe('inbound');
   });
 
   it('runs the closing-date tasks on the timers lane (v1.3-i)', () => {

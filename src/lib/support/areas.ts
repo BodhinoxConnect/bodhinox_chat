@@ -249,6 +249,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "campaigns.broadcast-detail.clicks": { crumbs: ["Broadcast details", "Link clicks"], files: ["src/app/(dashboard)/broadcasts/[id]/page.tsx"] },
   "campaigns.broadcast-detail.api": { crumbs: ["Broadcast details", "API sending"], files: ["src/app/(dashboard)/broadcasts/[id]/page.tsx"] },
   "campaigns.broadcast-detail.cost": { crumbs: ["Broadcast details", "Cost"], files: ["src/components/broadcasts/campaign-cost.tsx", "src/app/(dashboard)/broadcasts/[id]/page.tsx"] },
+  "campaigns.broadcast-detail.spend": { crumbs: ["Broadcast details", "Estimated spend"], files: ["src/components/broadcasts/campaign-spend.tsx", "src/app/(dashboard)/broadcasts/[id]/page.tsx"] },
   "campaigns.broadcast-detail.message": { crumbs: ["Broadcast details", "Message"], files: ["src/components/broadcasts/broadcast-message-card.tsx", "src/app/(dashboard)/broadcasts/[id]/page.tsx"] },
   "campaigns.broadcast-detail.recipients": { crumbs: ["Broadcast details", "Recipients"], files: ["src/app/(dashboard)/broadcasts/[id]/page.tsx"] },
   "campaigns.templates": { crumbs: ["Templates"], files: ["src/components/settings/template-manager.tsx", "src/app/(dashboard)/templates/page.tsx"] },

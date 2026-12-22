@@ -30,6 +30,12 @@ describe('fixed CRM resource authorization', () => {
     expect(sql.text).toContain('session_message.account_id = t.account_id');
     expect(() => validateWrite('conversations', { last_customer_message_at: '2026-10-19T12:00:00Z' }, tenant, true, 'update')).toThrow(/cannot be changed/);
   });
+  it('reads the cost cap columns of a campaign, and lets nobody write them', () => {
+    const spec = validateQuery('broadcasts', { projection: 'id,cost_cap_minor,cost_cap_hit,cost_unpriced_allowed' }, tenant, true);
+    expect(compileSelect(spec, tenant, true).text).toContain('cost_cap_hit');
+    for (const values of [{ cost_cap_minor: 100 }, { cost_cap_hit: null }, { cost_unpriced_allowed: true }])
+      expect(() => validateWrite('broadcasts', values, tenant, true, 'update')).toThrow(/server-managed/);
+  });
   it('requires validated routes for every browser automation and step mutation', () => {
     for (const resource of ['automations', 'automation_steps', 'flows', 'flow_nodes']) {
       const values =

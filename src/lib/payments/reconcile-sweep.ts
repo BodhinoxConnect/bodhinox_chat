@@ -24,6 +24,8 @@
  */
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
+import { schedulePaymentReminders } from './link-reminders';
+import { paymentRemindersEnabled } from './nudge-flags';
 import { connectedLinkProviders } from './providers';
 import { reconcilePaymentLink, STALE_CREATING_MS } from './links';
 import { reconcileRefund, RefundError, STALE_SENDING_MS } from './refunds';
@@ -87,6 +89,8 @@ export async function runReconcileSweep(accountId: string): Promise<SweepSummary
   const summary: SweepSummary = { links: 0, refunds: 0, requests: 0, failures: 0 };
   const providers = await connectedLinkProviders(accountId);
   if (!providers.length) return summary;
+  // ie-f: reminders for unpaid links are found here, so they need no sweep of their own. A failure never stops the reconciling.
+  if (paymentRemindersEnabled()) await schedulePaymentReminders(accountId).catch(() => { summary.failures += 1; });
   const razorpay = providers.includes('razorpay');
   // Each class has its own limit, and rows are taken in random order within it: a row that keeps reconciling to
   // 'unchanged' (a refund still pending at Razorpay, a paid link skipped as merchant_changed) is never updated, so

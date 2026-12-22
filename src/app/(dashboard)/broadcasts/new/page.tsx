@@ -17,9 +17,10 @@ import { defaultCampaignName, otherVersion, prefillFromBroadcast, prefillVersion
 import { useBroadcastSending } from '@/hooks/use-broadcast-sending';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import type { AudienceConfig, CsvAudienceRow } from '@/lib/broadcast-audience';
-import type { AbHoldoutChoice, VariableMapping } from '@/lib/broadcast-create';
+import type { AbHoldoutChoice, LinkTags, VariableMapping } from '@/lib/broadcast-create';
 import { trackedButtonIndex } from '@/lib/broadcasts/tracking';
-import { createInstagramCampaign, deleteCampaignDraft, loadCampaignDraft, saveCampaignDraft } from '@/lib/broadcasts/campaign-client';
+import { createInstagramCampaign, deleteCampaignDraft, fetchCampaignListTools, fetchWorkspaceCost, loadCampaignDraft, saveCampaignDraft, type CampaignListTools } from '@/lib/broadcasts/campaign-client';
+import { costRateCategory, type WorkspaceCost } from '@/lib/broadcasts/cost-cap-flag';
 import { campaignAbTestPublicEnabled } from '@/lib/broadcasts/ab-test-flag';
 import type { AbResultsView } from '@/components/broadcasts/ab-results-card';
 import { usableHoldout, versionBRefusal, whatsappSteps } from '@/components/broadcasts/ab-test-ui';
@@ -94,6 +95,10 @@ function NewBroadcastWizard() {
   const [variables, setVariables] = useState<Record<string, VariableMapping>>({});
   const [headerMediaUrl, setHeaderMediaUrl] = useState('');
   const [trackedUrl, setTrackedUrl] = useState('');
+  // Check numbers, paste numbers and link tags (ie-b); null while the server has them switched off.
+  const [listTools, setListTools] = useState<CampaignListTools | null>(null);
+  useEffect(() => { void fetchCampaignListTools().then(setListTools); }, []);
+  const [utm, setUtm] = useState<LinkTags>({});
   const [sendExtras, setSendExtras] = useState<CampaignSendExtras>({});
   const [name, setName] = useState('');
   // Until the member types a name, it follows the template (or channel) and today's date.
@@ -108,6 +113,14 @@ function NewBroadcastWizard() {
   const [sendWindow, setSendWindow] = useState<{ start: number; end: number } | null>(null);
   // The tag for contacts whose message fails; on with no tag chosen yet is tagId ''.
   const [failedTag, setFailedTag] = useState<{ tagId: string; onlyNotOnWhatsapp?: boolean } | null>(null);
+  // The cost cap (ie-e); the workspace's figures are null while the server has it switched off.
+  const [workspaceCost, setWorkspaceCost] = useState<WorkspaceCost | null>(null);
+  useEffect(() => { void fetchWorkspaceCost().then(setWorkspaceCost); }, []);
+  const [costCap, setCostCap] = useState<{ capMinor: number } | null>(null);
+  // A reopened draft carries a cap only while the switch is on, so its cap is kept even when the figures could not be
+  // read: dropping it would send without the cap the member set.
+  const chosenCap = channel === 'whatsapp' && costCap && costCap.capMinor > 0
+    && (!workspaceCost || workspaceCost.rate_available[costRateCategory(template?.category)]) ? costCap : null;
   // Version B of an A/B test (v1.4-l); version A is the campaign's own template. The tracked link is shared.
   const [abOn, setAbOn] = useState(false);
   const [templateB, setTemplateB] = useState<MessageTemplate | null>(null);
@@ -212,12 +225,14 @@ function NewBroadcastWizard() {
       setVariables((draft.variables ?? {}) as Record<string, VariableMapping>);
       setHeaderMediaUrl(draft.headerMediaUrl ?? '');
       setTrackedUrl(draft.trackedUrl ?? '');
+      setUtm(draft.utm ?? {});
       setSendExtras((draft.sendExtras ?? {}) as CampaignSendExtras);
       setLater(!!draft.scheduledAt);
       setScheduleAt(draft.scheduledAt ?? '');
       setFromNumberId(draft.whatsappConfigId ?? null);
       setSendWindow(draft.sendWindow ?? null);
       setFailedTag(draft.failedTag ?? null);
+      setCostCap(draft.costCap ?? null);
       if (draft.channel === 'whatsapp' && draft.templateId) {
         const { data } = await createClient().from('message_templates').select('*').eq('id', draft.templateId).in('status', USABLE_STATUSES).maybeSingle();
         if (cancelled) return;
@@ -330,6 +345,7 @@ function NewBroadcastWizard() {
       return;
     }
 
+    const tags = Object.fromEntries(Object.entries(utm).map(([key, value]) => [key, value?.trim()]).filter(([, value]) => value)) as LinkTags;
     try {
       const broadcastId = await createAndSendBroadcast({
         name,
@@ -351,11 +367,14 @@ function NewBroadcastWizard() {
         headerMediaUrl,
         scheduledAt,
         trackedUrl: trackedUrl.trim() || undefined,
+        // Not gated on listTools: a failed read of it must not drop a draft's tags. The server refuses them while switched off.
+        ...(trackedUrl.trim() && Object.keys(tags).length ? { utm: tags } : {}),
         sendExtras,
         whatsappConfigId: options?.whatsappConfigId ?? null,
         clientRequestId,
         sendWindow,
         ...(campaignFailureTagPublicEnabled() && failedTag?.tagId ? { failedTag } : {}),
+        ...(chosenCap ? { costCap: chosenCap } : {}),
         ...(abTest && templateB ? { abTest: {
           templateId: templateB.id, variables: variablesB, headerMediaUrl: headerMediaUrlB,
           ...(Object.keys(sendExtrasB).length ? { sendExtras: sendExtrasB } : {}),
@@ -404,11 +423,13 @@ function NewBroadcastWizard() {
         variables,
         headerMediaUrl,
         trackedUrl,
+        ...(Object.values(utm).some(Boolean) ? { utm } : {}),
         sendExtras: sendExtras as Record<string, unknown>,
         scheduledAt: later && scheduleAt ? scheduleAt : undefined,
         whatsappConfigId: fromNumberId,
         sendWindow,
         ...(campaignFailureTagPublicEnabled() && failedTag?.tagId ? { failedTag } : {}),
+        ...(chosenCap ? { costCap: chosenCap } : {}),
         ...(abTest ? { abTest: {
           templateId: templateB?.id ?? null, variables: variablesB, headerMediaUrl: headerMediaUrlB, sendExtras: sendExtrasB as Record<string, unknown>,
           // As chosen: version B's template may still be missing here.
@@ -538,6 +559,7 @@ function NewBroadcastWizard() {
               audience={audience}
               onUpdate={setAudience}
               onCountChange={setAudienceCount}
+              listTools={listTools}
               onNext={() => go(channel === 'instagram' ? 'message' : 'personalize')}
               onBack={() => (channel === 'instagram' ? backToStart() : go('template'))}
             />
@@ -552,6 +574,9 @@ function NewBroadcastWizard() {
               csvColumns={audience.type === 'csv' ? csvValueColumns(audience.csvContacts ?? []) : []}
               trackedUrl={trackedUrl}
               onTrackedUrlChange={setTrackedUrl}
+              utmEnabled={listTools !== null}
+              utm={utm}
+              onUtmChange={setUtm}
               sendExtras={sendExtras}
               onSendExtrasChange={setSendExtras}
               onNext={() => go(abTest ? 'templateB' : 'send')}
@@ -581,6 +606,10 @@ function NewBroadcastWizard() {
               csvColumns={audience.type === 'csv' ? csvValueColumns(audience.csvContacts ?? []) : []}
               trackedUrl={trackedUrl}
               onTrackedUrlChange={setTrackedUrl}
+              // Shared tags are typed with version A; here only when version A has no tracked link.
+              utmEnabled={listTools !== null && !tracksClicks(template)}
+              utm={utm}
+              onUtmChange={setUtm}
               sendExtras={sendExtrasB}
               onSendExtrasChange={setSendExtrasB}
               onNext={() => go('send')}
@@ -612,6 +641,9 @@ function NewBroadcastWizard() {
               onSendWindowChange={setSendWindow}
               failedTag={failedTag}
               onFailedTagChange={setFailedTag}
+              costCapInfo={workspaceCost}
+              costCap={costCap}
+              onCostCapChange={setCostCap}
               onBack={() => go(abTest ? 'personalizeB' : 'personalize')}
               isProcessing={isProcessing}
             />

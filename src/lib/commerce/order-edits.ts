@@ -39,6 +39,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
 import { orderLinesShipped } from '@/lib/fulfilment/shipments';
+import { openPrepaidOfferTx } from '@/lib/payments/cod-prepaid-rules';
 import { orderEventTx, stableUuid } from '@/lib/payments/ledger';
 import { createPaymentLinkRecord, LIVE_LINK_STATUSES, PaymentLinkError, selectLink } from '@/lib/payments/links';
 import { applyRefundStateTx, requestEditRefundTx } from '@/lib/payments/refunds';
@@ -61,7 +62,7 @@ export const EDIT_REASON_MAX = 500;
 
 export type OrderEditErrorCode =
   | 'invalid' | 'not_found' | 'conflict' | 'not_editable' | 'no_change' | 'cart_empty' | 'below_shipped' | 'out_of_stock'
-  | 'payment_link_open' | 'refund_in_flight' | 'invoice_issued' | 'offline_payment' | 'amount_exceeds' | 'cod_shipment_live'
+  | 'payment_link_open' | 'payment_link_paid' | 'refund_in_flight' | 'invoice_issued' | 'offline_payment' | 'amount_exceeds' | 'cod_shipment_live'
   | 'store_not_configured' | 'store_changed' | PricingRefusal;
 
 const STATUS: Partial<Record<OrderEditErrorCode, number>> = { invalid: 400, not_found: 404 };
@@ -275,6 +276,13 @@ async function planEditTx(tx: TenantTransaction, ctx: StaffContext, orderId: str
   const [link] = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM payment_links
     WHERE account_id=${ctx.accountId}::uuid AND order_id=${orderId}::uuid AND status = ANY(${[...LIVE_LINK_STATUSES]}::text[]) LIMIT 1`;
   if (link) throw new OrderEditError('payment_link_open');
+  // ie-f: the buyer paid the pay-now offer and it is not recorded yet. An edit now would turn that payment into an exception, and the
+  // courier would collect the cash as well.
+  if (await openPrepaidOfferTx(tx, ctx.accountId, orderId) === 'paid') throw new OrderEditError('payment_link_paid');
+  // ie-f: paid online with a pay-now discount. The total still holds the full price, so a balance measured from it would be wrong.
+  const [prepaid] = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM cod_prepaid_offers
+    WHERE account_id=${ctx.accountId}::uuid AND order_id=${orderId}::uuid AND settled_at IS NOT NULL LIMIT 1`;
+  if (prepaid) throw new OrderEditError('not_editable');
 
   const items = (await orderLinesShipped(tx, ctx.accountId, orderId)) as ItemRow[];
   const diff = diffOrderLines(items.map((i) => ({ id: i.id, variantId: i.variant_id, quantity: i.quantity, shipped: i.shipped })), input.lines);
@@ -543,7 +551,7 @@ export async function ensureBalanceLink(ctx: StaffContext, orderId: string, edit
 export interface OrderEditState {
   version: number;
   /** Null when the order can be edited; otherwise why not (a code the UI translates). */
-  blocked: 'not_editable' | 'payment_link_open' | 'refund_in_flight' | null;
+  blocked: 'not_editable' | 'payment_link_open' | 'payment_link_paid' | 'refund_in_flight' | null;
   currency: string;
   lines: Array<{ id: string; variant_id: string | null; name: string | null; sku: string | null; quantity: number; shipped: number; unit_price_minor: number }>;
   /** What the customer still owes after an edit raised a paid order's total (0 when nothing). */
@@ -578,7 +586,8 @@ export async function getOrderEditState(ctx: TenantContext, orderId: string): Pr
     const asLines = (v: unknown): EditLineSnapshot[] => (Array.isArray(v) ? v as EditLineSnapshot[] : []);
     return {
       version: order.edit_version,
-      blocked: !editable ? 'not_editable' : flags?.link ? 'payment_link_open' : flags?.refund ? 'refund_in_flight' : null,
+      blocked: !editable ? 'not_editable' : flags?.link ? 'payment_link_open'
+        : await openPrepaidOfferTx(tx, ctx.accountId, orderId) === 'paid' ? 'payment_link_paid' : flags?.refund ? 'refund_in_flight' : null,
       currency: order.currency,
       lines: items.map((i) => ({ id: i.id, variant_id: i.variant_id, name: i.name, sku: i.sku, quantity: i.quantity, shipped: i.shipped,
         unit_price_minor: minorFromDb(i.unit_price_minor) ?? 0 })),

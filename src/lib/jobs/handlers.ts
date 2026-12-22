@@ -45,6 +45,8 @@ import { broadcastChannel, deliverInstagramBroadcast } from '@/lib/broadcasts/in
 import { NUMBER_DISCONNECTED_REASON } from '@/lib/whatsapp/number-admin';
 import { paceBulkSend } from '@/lib/whatsapp/send-pacing';
 import { haltCampaigns } from '@/lib/whatsapp/send-refusals';
+import { makeCostClaimer } from '@/lib/broadcasts/cost-cap';
+import { campaignCostCapEnabled } from '@/lib/broadcasts/cost-cap-flag';
 import { withJobScope } from './scope';
 import { enqueueJob, enqueueTenantJobs, type Job } from './queue';
 import { deliverQueuedWebhook } from '@/lib/webhooks/deliver';
@@ -153,6 +155,9 @@ export async function scheduleWork() {
   // Meta ads insights and lead backfill; nothing while META_ADS_ENABLED is off or unconfigured.
   await import('@/lib/meta-ads/schedule').then((m) => m.scheduleMetaAds())
     .catch(() => console.error('[worker] meta ads scheduling failed'));
+  // IndiaMART enquiries (ie-g): the workspaces whose next pull is due; nothing while INDIAMART_ENABLED is off.
+  await import('@/lib/integrations/indiamart/schedule').then((m) => m.scheduleIndiamartPulls())
+    .catch(() => console.error('[worker] indiamart scheduling failed'));
   // Customer payments: every 10 minutes per workspace, reconcile unknown links and refunds (never re-sends).
   await import('@/lib/payments/reconcile-sweep').then((m) => m.scheduleReconcileSweeps())
     .catch(() => console.error('[worker] payment reconcile scheduling failed'));
@@ -340,6 +345,11 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         );
         // Claimed only once the plan succeeded, so a planning error leaves the status as it was.
         if (!(await claimBroadcastStart(accountId, broadcastId))) return;
+        // ie-e: the estimated cost of each message is claimed before it is sent; at a cap the campaign pauses.
+        const claimCost = campaignCostCapEnabled()
+          ? await makeCostClaimer(accountId, broadcastId, (versionId) =>
+              (versionId ? plan.versions?.get(versionId)?.templateRow?.category : undefined) ?? plan.templateRow?.category)
+          : undefined;
         const result = await deliverBroadcast(db, plan, {
           accountId,
           assertLease,
@@ -355,6 +365,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           deadline,
           // One shared rate per sending number, whichever campaign, automation or worker sends.
           pace: () => paceBulkSend(accountId, plan.phoneNumberId),
+          ...(claimCost ? { claimCost } : {}),
         });
         // Meta's spam limit, a payment problem or an unavailable template: the campaign (and, for the
         // first two, the others on that number or WABA) pause with their reason; the rest stays pending.
@@ -369,7 +380,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           console.warn('[worker] broadcast paused by a Meta refusal', { broadcastId, reason });
           return;
         }
-        // Paused by a member: the rest stays pending until Resume queues the next pass.
+        // Paused by a member or a cost cap: the rest stays pending until Resume queues the next pass.
         if (result.stopped) {
           // A closed send window queues the rest for when it reopens; this request's retry is already applied.
           const { retryId: _retryApplied, ...rest } = job.payload;
@@ -745,6 +756,10 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       // The COD confirmation buttons for a placed order; an uncertain send is recorded for staff, never repeated.
       await (await import('@/lib/commerce/cart-followup-jobs')).handleCodConfirmJob(accountId,
         { orderId: uuid(job.payload.orderId) }, { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type === 'commerce.cod_prepaid_offer')
+      // ie-f: the pay-now offer for a cash-on-delivery order; its row, link and intent make a retry safe.
+      await (await import('@/lib/commerce/cod-prepaid-offer')).handleCodPrepaidOfferJob(accountId,
+        { orderId: uuid(job.payload.orderId) }, { jobId: job.id, attempts: job.attempts, maxAttempts: job.max_attempts });
     else if (job.type === 'commerce.store_cod_answer')
       // v1.4-d: the buyer's answer, written to their WooCommerce order through our plugin; safe to repeat, so a failure is tried again.
       await (await import('@/lib/integrations/woocommerce/cod-writeback')).handleStoreCodAnswerJob(accountId,
@@ -826,6 +841,10 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       // One refund send, claimed requested -> sending first; an ambiguous outcome is reconciled, never re-sent.
       await (await import('@/lib/payments/refunds')).handleRefundJob(accountId,
         { refundId: uuid(job.payload.refundId), attempt: counter(job.payload.attempt) });
+    else if (job.type === 'payments.link_reminder')
+      // ie-f: a reminder for an unpaid payment link; the link is read again directly before the send.
+      await (await import('@/lib/payments/link-reminders')).handleLinkReminderJob(accountId,
+        { reminderId: uuid(job.payload.reminderId) }, { jobId: job.id, attempts: job.attempts, maxAttempts: job.max_attempts });
     else if (job.type === 'payments.reconcile_sweep')
       await (await import('@/lib/payments/reconcile-sweep')).runReconcileSweep(accountId);
     else if (job.type === 'payments.whatsapp_pay_event')
@@ -936,6 +955,10 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type.startsWith('meta.'))
       // Click-to-WhatsApp ads: lead fetch/backfill, insights sync and Conversions API sends.
       await (await import('@/lib/meta-ads/jobs')).handleMetaAdsJob(accountId, job.type, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type.startsWith('indiamart.'))
+      // IndiaMART (ie-g): one pull of new enquiries, or the one auto-reply to an enquiry.
+      await (await import('@/lib/integrations/indiamart/jobs')).handleIndiamartJob(accountId, job.type, job.payload,
+        { attempts: job.attempts, maxAttempts: job.max_attempts });
     else throw new Error('Unsupported job type');
   });
 }

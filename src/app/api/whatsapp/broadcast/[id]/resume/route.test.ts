@@ -82,6 +82,9 @@ vi.mock('@/lib/broadcasts/awaiting-template', () => ({
   releaseAwaitingCampaignNow: async (...args: unknown[]) => { h.releases.push(args); return h.release; },
 }));
 
+const cap = vi.hoisted(() => ({ hit: null as string | null, checks: [] as unknown[][] }));
+vi.mock('@/lib/broadcasts/cost-cap', () => ({ costCapStillReached: async (...args: unknown[]) => { cap.checks.push(args); return cap.hit; } }));
+
 import { POST } from './route';
 import { UNCERTAIN_SEND_MESSAGE } from '@/lib/whatsapp/broadcast-core';
 import { RESUME_MAX_PER_REQUEST } from '@/lib/whatsapp/broadcast-resume';
@@ -365,5 +368,57 @@ describe('POST resume for a campaign set up on a template in review', () => {
     h.broadcast = null;
     expect((await resume()).status).toBe(404);
     expect(h.releases).toEqual([]);
+  });
+});
+
+describe('POST /api/whatsapp/broadcast/[id]/resume for a campaign paused by a cost cap (ie-e)', () => {
+  beforeEach(() => {
+    Object.assign(h, { enqueued: [], numbers: [connected], permissionDenied: false, permissionChecks: [], templates: [], unpaused: [], steps: [],
+      recipients: [{ id: 'r-1', broadcast_id: 'b-1', status: 'pending', outcome_uncertain_at: null }],
+      broadcast: { id: 'b-1', status: 'paused', pause_reason: 'cost_cap', scheduled_at: null, whatsapp_config_id: A } });
+    Object.assign(cap, { hit: null, checks: [] });
+    vi.stubEnv('CAMPAIGN_COST_CAP_ENABLED', 'true');
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each(['campaign', 'month', 'unpriced'])('answers 409 while the cap has no room (%s) and starts nothing', async (hit) => {
+    cap.hit = hit;
+    const res = await resume();
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: 'cost_cap', hit, error: expect.any(String) });
+    expect(cap.checks).toEqual([[{ accountId: 'acct', userId: 'u-1', role: 'agent' }, 'b-1']]);
+    expect(h.unpaused).toEqual([]);
+    expect(h.enqueued).toEqual([]);
+  });
+
+  it('resumes as before once there is room', async () => {
+    expect((await resume()).status).toBe(202);
+    expect(h.steps).toEqual(['unpause', 'enqueue']);
+  });
+
+  it('refuses at the cap before it looks at quiet hours, and says that the messages wait once there is room', async () => {
+    h.broadcast = { ...h.broadcast, template_name: 'promo', template_language: 'en' };
+    quiet.waits.mockClear();
+    quiet.waits.mockResolvedValueOnce(true);
+    cap.hit = 'campaign';
+    const refused = await (await resume()).json();
+    expect(refused).toMatchObject({ code: 'cost_cap', hit: 'campaign' });
+    expect(refused).not.toHaveProperty('waits_for_quiet_hours');
+    expect(quiet.waits).not.toHaveBeenCalled();
+    cap.hit = null;
+    const res = await resume();
+    expect(res.status).toBe(202);
+    expect(await res.json()).toMatchObject({ resuming: 1, waits_for_quiet_hours: true });
+    expect(h.steps).toEqual(['unpause', 'enqueue']);
+  });
+
+  it('checks no cap for another pause reason, or with the switch off', async () => {
+    cap.hit = 'campaign';
+    h.broadcast = { ...h.broadcast, pause_reason: null };
+    expect((await resume()).status).toBe(202);
+    h.broadcast = { ...h.broadcast, pause_reason: 'cost_cap' };
+    vi.stubEnv('CAMPAIGN_COST_CAP_ENABLED', '');
+    expect((await resume()).status).toBe(202);
+    expect(cap.checks).toEqual([]);
   });
 });

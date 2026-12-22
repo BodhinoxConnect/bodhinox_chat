@@ -35,6 +35,8 @@ export interface AudienceConfig {
   allowDuplicates?: boolean;
   /** Wizard only, never sent to the server: the picked CSV file's text. */
   csvText?: string;
+  /** Wizard only, never sent: the country code the CSV was checked with (ie-b); undefined = read without the check. */
+  csvCountryCode?: string;
   /** Leave out contacts sent a campaign or sequence message in the last N days (0/omitted = off). */
   skipRecentDays?: number;
   /** CSV only: "These people agreed to get WhatsApp messages from us" was ticked. */

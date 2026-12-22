@@ -28,6 +28,7 @@ import { codTemplateButtons, isWooOnHold, queueStoreCodAnswerTx, wooCodConfirmEn
 import { emitDomainEvent } from '@/lib/events/emit';
 import { createAdminClient } from '@/lib/data/admin';
 import { resolveAuditUserId } from '@/lib/api/v1/contacts';
+import { queueCodPrepaidOfferTx } from '@/lib/payments/cod-prepaid-rules';
 import { isSuspended } from '@/lib/billing/suspension';
 import { engineSendInteractive, engineSendTemplate, engineSendText } from '@/lib/automations/meta-send';
 import type { TenantTransaction } from '@/lib/db/tenant';
@@ -103,8 +104,8 @@ type CartPlan =
 export const abandonedCartIntentKey = (sessionId: string, step = 1) =>
   (step === 1 ? `session:${sessionId}:abandoned_cart` : `session:${sessionId}:abandoned_cart:${step}`);
 
-/** Who and where the reminder goes, or why it may not (consent, block, suspension, an agent's takeover, the number). */
-async function cartSendContext(tx: TenantTransaction, accountId: string,
+/** Who and where a marketing message goes, or why it may not (consent, block, suspension, an agent's takeover, the number). */
+export async function cartSendContext(tx: TenantTransaction, accountId: string,
   session: { contact_id: string; conversation_id: string | null; whatsapp_config_id: string | null }) {
   const [contact] = await tx.$queryRaw<ContactRow[]>`
     SELECT id::text AS id, name, phone, wa_user_id, blocked_at, opted_out_at FROM contacts
@@ -185,22 +186,23 @@ async function planAbandonedCart(accountId: string, sessionId: string, now: Date
   });
 }
 
-/** Send a planned reminder once. An unclear outcome throws UncertainDispatchError and the key is never sent again. */
-export async function dispatchCartMessage(accountId: string, key: string, p: CartSend): Promise<void> {
+/** Send a planned reminder once. An unclear outcome throws UncertainDispatchError and the key is never sent again. `watch` wraps the send itself (send-guard watchSend). */
+export async function dispatchCartMessage(accountId: string, key: string, p: CartSend,
+  watch: <T>(send: () => Promise<T>) => () => Promise<T> = (send) => send): Promise<void> {
   const db = createAdminClient({ accountId, role: 'owner' });
   const userId = await resolveAuditUserId(db, accountId);
   const base = { accountId, userId, conversationId: p.conversationId, contactId: p.contactId };
   if (p.text !== null) {
     const text = p.text;
-    await dispatchOnce(accountId, key, () => engineSendText({ ...base, text }));
+    await dispatchOnce(accountId, key, watch(() => engineSendText({ ...base, text })));
   } else {
     const template = p.template!;
     const body = followupBodyValues(template, p.values);
     const headerVar = template.header_type === 'text' && extractVariableIndices(template.header_content ?? '').length > 0;
-    await dispatchOnce(accountId, key, () => engineSendTemplate({
+    await dispatchOnce(accountId, key, watch(() => engineSendTemplate({
       ...base, templateName: template.name, language: template.language ?? undefined, params: body, bodyValuesOnly: false,
       messageParams: { body, ...(headerVar ? { headerText: (p.values[0] ?? '-').slice(0, 60) } : {}) },
-    }));
+    })));
   }
 }
 
@@ -661,6 +663,8 @@ export async function handleCodConfirmReply(
       await tx.$executeRaw`INSERT INTO order_events(account_id,order_id,kind,actor)
         VALUES(${accountId}::uuid,${order.id}::uuid,${next === 'confirmed' ? 'cod_customer_confirmed' : 'cod_customer_declined'},'customer')`;
       if (order.source === 'woocommerce' && wooCodConfirmEnabled()) await queueStoreCodAnswerTx(tx, accountId, order.id);
+      // ie-f: a confirmed shop order may now be offered a discount to pay online.
+      if (next === 'confirmed' && !isExternalOrderSource(order.source)) await queueCodPrepaidOfferTx(tx, accountId, order.id);
       return { kind: 'applied', state: next, ref: codReference(order) };
     }
     // Already answered: the same answer again is a replay (re-run the reply stage); the opposite one changes nothing.

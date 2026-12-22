@@ -32,6 +32,8 @@ describe('orderSettlementPlan (design E9)', () => {
     expect(orderSettlementPlan(order('dispatched', { payment_method: 'cod', paid_at: paidAt, amount_paid_minor: 10_000 }), pay())).toBe('duplicate_payment');
     expect(orderSettlementPlan(order('dispatched', { payment_method: 'online', paid_at: null }), pay())).toBe('duplicate_payment');
     expect(orderSettlementPlan(order('dispatched', { payment_method: 'cod', paid_at: null }), pay(9_000))).toBe('amount_mismatch');
+    // Less than the amount due is credited only against a pay-now offer (creditCodPrepaidTx), never by this plan.
+    expect(orderSettlementPlan(order('confirmed', { payment_method: 'cod', paid_at: null }), pay(9_500))).toBe('amount_mismatch');
   });
 
   it('never credits a closed, paid or foreign-currency order', () => {

@@ -3,14 +3,15 @@
 // Every route checks the session, role and campaigns.send on the server.
 import { authFetch } from '@/lib/auth/client';
 import type { AudienceConfig } from '@/lib/broadcast-audience';
-import type { AbHoldoutChoice } from '@/lib/broadcast-create';
+import type { AbHoldoutChoice, LinkTags } from '@/lib/broadcast-create';
+import type { CampaignCostStatus, WorkspaceCost } from './cost-cap-flag';
 
 export interface InstagramAudienceCount {
   onInstagram: number;
   eligible: number;
 }
 
-/** Only the audience fields the server accepts; wizard-only fields (csvText) never travel. */
+/** Only the audience fields the server accepts; wizard-only fields (csvText, csvCountryCode) never travel. */
 function audienceBody(audience: AudienceConfig) {
   return {
     type: audience.type,
@@ -90,8 +91,8 @@ export function cancelRemaining(id: string): Promise<{ cancelled: number; heldFo
 export function campaignReach(audience: AudienceConfig, whatsappConfigId?: string | null): Promise<{
   count: number; timeZone: string; dailyLimit?: { perDay: number; sentLast24h: number } | null;
 }> {
-  const { csvText: _text, csvFileName: _file, ...rest } = audience;
-  void _text; void _file;
+  const { csvText: _text, csvFileName: _file, csvCountryCode: _code, ...rest } = audience;
+  void _text; void _file; void _code;
   const body = {
     ...rest,
     // CSV rows need only their number to be counted.
@@ -104,6 +105,63 @@ export function campaignReach(audience: AudienceConfig, whatsappConfigId?: strin
   }, 'Could not count the audience');
 }
 
+/** The campaign list tools (ie-b): check numbers, paste numbers and link tags. */
+export interface CampaignListTools {
+  /** The default sending number's country code; null when no number is connected. */
+  defaultCountryCode: string | null;
+  pasteLimit: number;
+}
+
+/** null when the tools are off (404) or could not be read: the wizard then shows nothing new. */
+export async function fetchCampaignListTools(): Promise<CampaignListTools | null> {
+  const read = () => authFetch('/api/broadcasts/list-tools', { cache: 'no-store' });
+  try {
+    let response = await read().catch(() => null);
+    // Once more after a network or server error; 404 means switched off.
+    if (!response || response.status >= 500) response = await read();
+    if (!response.ok) return null;
+    const body = await response.json() as { default_country_code?: string | null; paste_limit?: number };
+    return typeof body.paste_limit === 'number' ? { defaultCountryCode: body.default_country_code ?? null, pasteLimit: body.paste_limit } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Save pasted numbers as contacts and one list. */
+export function createPastedList(input: { text: string; defaultCountryCode: string | null; consentConfirmed: boolean }): Promise<{
+  list: { id: string; name: string; member_count: number }; counts: { opted_out: number };
+}> {
+  return call('/api/lists/pasted', { method: 'POST', body: JSON.stringify(input) }, 'Could not save these numbers');
+}
+
+async function readOrNull<T>(url: string): Promise<T | null> {
+  try {
+    const response = await authFetch(url, { cache: 'no-store' });
+    return response.ok ? await response.json() as T : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The month's estimated campaign spend and limit (ie-e); null when cost caps are off (404) or it could not be read. */
+export function fetchWorkspaceCost(): Promise<WorkspaceCost | null> {
+  return readOrNull('/api/broadcasts/cost-cap');
+}
+
+/** Set (paise) or remove (null) the workspace's monthly limit; admins only. */
+export function saveMonthlyCap(monthlyCapMinor: number | null): Promise<WorkspaceCost> {
+  return call('/api/broadcasts/cost-cap', { method: 'PUT', body: JSON.stringify({ monthlyCapMinor }) }, 'Could not save the limit');
+}
+
+/** One campaign's estimated spend and cap (ie-e); null when cost caps are off or it could not be read. */
+export function fetchCampaignCost(id: string): Promise<CampaignCostStatus | null> {
+  return readOrNull(`/api/broadcasts/${encodeURIComponent(id)}/cost-cap`);
+}
+
+export function saveCampaignCap(id: string, body: { capMinor: number | null } | { allowUnpriced: true }): Promise<CampaignCostStatus> {
+  return call(`/api/broadcasts/${encodeURIComponent(id)}/cost-cap`, { method: 'PATCH', body: JSON.stringify(body) }, 'Could not save the cost cap');
+}
+
 /** A draft as the wizard saves and reopens it (lib/broadcasts/drafts). */
 export interface CampaignDraftPayload {
   name: string;
@@ -113,12 +171,16 @@ export interface CampaignDraftPayload {
   variables?: Record<string, { type: string; value: string }>;
   headerMediaUrl?: string;
   trackedUrl?: string;
+  /** Link tags for the tracked link (ie-b), as typed. */
+  utm?: LinkTags;
   sendExtras?: Record<string, unknown>;
   scheduledAt?: string;
   whatsappConfigId?: string | null;
   sendWindow?: { start: number; end: number } | null;
   /** Tag contacts whose message fails (v1.3-p). */
   failedTag?: { tagId: string; onlyNotOnWhatsapp?: boolean } | null;
+  /** The cost cap in paise (ie-e). */
+  costCap?: { capMinor: number } | null;
   /** Version B of an A/B test (v1.4-l), as far as it is filled in. */
   abTest?: {
     templateId: string | null; variables: Record<string, { type: string; value: string }>;
@@ -129,8 +191,8 @@ export interface CampaignDraftPayload {
 
 /** Save a draft (new, or replacing `id`); returns its id. */
 export async function saveCampaignDraft(draft: CampaignDraftPayload, id?: string | null): Promise<string> {
-  const { csvText: _text, ...audience } = draft.audience;
-  void _text;
+  const { csvText: _text, csvCountryCode: _code, ...audience } = draft.audience;
+  void _text; void _code;
   const result = await call<{ id?: unknown }>(id ? `/api/broadcasts/drafts/${encodeURIComponent(id)}` : '/api/broadcasts/drafts', {
     method: id ? 'PUT' : 'POST',
     body: JSON.stringify({ ...draft, audience }),
