@@ -18479,7 +18479,9 @@
     "source": {
       "staff": "Equipo",
       "public": "Página de reserva",
-      "flow": "Flujo de WhatsApp"
+      "flow": "Flujo de WhatsApp",
+      "calendly": "Calendly",
+      "zoho_bookings": "Zoho Bookings"
     },
     "schedule": {
       "day": "Día",
@@ -18535,7 +18537,8 @@
       "evidenceCustomerJoined": "Zoom: el cliente se unió a las {time} ({minutes} min)",
       "evidenceGuestJoined": "Zoom: un invitado se unió a las {time} ({minutes} min)",
       "evidenceNoJoin": "Zoom: no se registró ninguna conexión",
-      "evidenceNote": "La asistencia de Zoom es solo una evidencia. El personal sigue registrando el resultado."
+      "evidenceNote": "La asistencia de Zoom es solo una evidencia. El personal sigue registrando el resultado.",
+      "externalReadOnly": "Hecha en {app}. Reprográmela o cancélela allí y se actualizará aquí."
     },
     "cancelReasons": {
       "customer": "Lo pidió el cliente",
@@ -18801,7 +18804,8 @@
       "not_yet_supported": "Esta opción aún no está disponible.",
       "not_found": "No se encontró la cita.",
       "invalid": "Revisa los datos e inténtalo de nuevo.",
-      "feature_unavailable": "Las citas no están incluidas en tu plan."
+      "feature_unavailable": "Las citas no están incluidas en tu plan.",
+      "external_read_only": "Esta reserva se hizo en otra aplicación. Cámbiela o cancélela allí."
     },
     "fieldErrors": {
       "invalid": "Revisa este campo.",
@@ -18935,6 +18939,80 @@
       "move": "Move",
       "moved": "Booking moved",
       "hint": "Drag a booking to move it (press and hold on touch screens), or focus it and use the arrow keys, then Enter."
+    },
+    "externalBookings": {
+      "title": "Aplicaciones de reservas",
+      "description": "Las reservas hechas en Calendly o Zoho Bookings aparecen aquí como citas de solo lectura, con su confirmación y sus recordatorios.",
+      "add": "Conectar una aplicación de reservas",
+      "loadFailed": "No se pudieron cargar las aplicaciones de reservas.",
+      "empty": "No hay ninguna aplicación de reservas conectada.",
+      "provider": "Aplicación de reservas",
+      "name": "Nombre",
+      "service": "Servicio",
+      "location": "Ubicación",
+      "targetHelp": "Las reservas de esta aplicación se guardan en este servicio y esta ubicación.",
+      "needsTarget": "Primero agregue un servicio y una ubicación.",
+      "phoneField": "Pregunta del número de teléfono (opcional)",
+      "phoneFieldHelp": "El texto exacto de la pregunta que pide el número de teléfono. Déjelo en blanco para usar el campo de teléfono habitual.",
+      "country": "Código de país predeterminado",
+      "countryHelp": "Se agrega a los números escritos sin código de país.",
+      "token": "Token de acceso personal de Calendly",
+      "tokenHelp": "Créelo en Calendly con los permisos {scopes}. Se usa una sola vez para conectar y no se guarda.",
+      "connect": "Conectar",
+      "connected": "Aplicación de reservas conectada",
+      "enabledFor": "Recibir reservas de {name}",
+      "lastReceived": "Última reserva recibida: {time}",
+      "neverReceived": "Aún no se ha recibido ninguna reserva",
+      "scopeUser": "Solo se reciben las reservas del miembro que creó el token.",
+      "templateHint": "Los clientes que no han escrito en las últimas 24 horas reciben la plantilla de confirmación elegida arriba.",
+      "remove": "Quitar",
+      "removeFor": "Quitar {name}",
+      "removeConfirm": "¿Quitar {name}?",
+      "removeCalendly": "Dejarán de llegar reservas nuevas. Calendly deja de enviar por sí solo después de la próxima reserva. Las reservas ya guardadas se conservan y sus recordatorios se siguen enviando.",
+      "removeZoho": "Dejarán de llegar reservas nuevas. Elimine también los scripts en Zoho Bookings. Las reservas ya guardadas se conservan y sus recordatorios se siguen enviando.",
+      "addressTitle": "Termine en Zoho Bookings",
+      "addressDesc": "Agregue un script para cada evento, como función personalizada en Zoho Bookings.",
+      "urlShownOnce": "Esta dirección es secreta y se muestra una sola vez. Cópiela ahora.",
+      "copyAddress": "Copiar dirección",
+      "copyScript": "Copiar script",
+      "copied": "Copiado",
+      "copyFailed": "No se pudo copiar. Seleccione el texto y cópielo.",
+      "done": "Listo",
+      "snippetHelp": "En Zoho Bookings, cree tres funciones personalizadas y pegue un script en cada una.",
+      "providers": {
+        "calendly": "Calendly",
+        "zoho_bookings": "Zoho Bookings"
+      },
+      "snippets": {
+        "booked": "Cuando se hace una reserva",
+        "rescheduled": "Cuando se reprograma una reserva",
+        "cancelled": "Cuando se cancela una reserva"
+      },
+      "problems": {
+        "no_phone": "La reserva no tenía número de teléfono, así que se guardó sin cliente y no se envía ningún mensaje.",
+        "invalid_phone": "No se pudo leer el número de teléfono, así que la reserva se guardó sin cliente y no se envía ningún mensaje.",
+        "no_time": "Llegó una reserva sin hora de inicio exacta y no se guardó.",
+        "bad_time": "Una reserva duraba más de 8 horas o terminaba antes de empezar, y no se guardó.",
+        "no_id": "Llegó una reserva sin identificador y no se guardó.",
+        "unknown_event": "La aplicación envió un evento que no conocemos.",
+        "contact_limit": "Su plan no admite más contactos, así que la reserva se guardó sin cliente.",
+        "plan_locked": "Su plan no incluye citas, así que la reserva no se guardó.",
+        "target_missing": "El servicio o la ubicación elegidos ya no existen, así que la reserva no se guardó."
+      },
+      "errors": {
+        "invalid_name": "Escriba un nombre de hasta 80 caracteres.",
+        "invalid_provider": "Elija una aplicación de reservas.",
+        "service_not_found": "No se encontró ese servicio. Elija otro.",
+        "location_not_found": "No se encontró esa ubicación. Elija otra.",
+        "invalid_country_code": "Escriba un código de país, por ejemplo 91.",
+        "invalid_phone_field": "La pregunta puede tener hasta 120 caracteres.",
+        "connection_limit": "Puede conectar hasta 10 aplicaciones de reservas.",
+        "calendly_token_invalid": "Calendly no aceptó este token. Cree uno nuevo e inténtelo de nuevo.",
+        "calendly_not_allowed": "Este token no puede crear webhooks. Revise sus permisos y su rol en Calendly.",
+        "calendly_exists": "Calendly ya envía reservas a esta dirección. Inténtelo de nuevo.",
+        "calendly_url_refused": "Calendly rechazó nuestra dirección. Contacte con soporte.",
+        "calendly_unavailable": "Calendly no respondió. Inténtelo de nuevo en unos minutos."
+      }
     }
   },
   "AppointmentSettings": {
@@ -19029,7 +19107,8 @@
       "invalid": "Revisa tus opciones e inténtalo de nuevo.",
       "not_yet_supported": "Este servicio aún no se puede reservar en línea.",
       "forbidden": "Se bloqueó esta solicitud. Recarga la página e inténtalo de nuevo.",
-      "error": "Algo salió mal. Inténtalo de nuevo."
+      "error": "Algo salió mal. Inténtalo de nuevo.",
+      "external_read_only": "Esta reserva se hizo en otra aplicación. Cámbiela o cancélela allí."
     },
     "payInAdvance": "Pago por adelantado",
     "paymentNotice": "Este servicio se paga por adelantado. Después de enviar el código por WhatsApp, te enviamos un enlace de pago seguro; la reserva se confirma cuando se recibe el pago.",

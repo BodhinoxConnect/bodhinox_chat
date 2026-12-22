@@ -33,6 +33,7 @@ import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { loadSettings } from './availability';
 import { cancelAppointment, getAppointment } from './booking';
 import { deriveManageToken, manageUrl } from './tokens';
+import { isExternalBookingSource } from './types';
 import { decideReminderAction, parseReminderActionId, replyKey, type ReminderActionDecision } from './reminder-actions-id';
 
 export {
@@ -72,6 +73,8 @@ export async function handleReminderAction(
   const now = input.now ?? new Date();
   const claim = await withTenant({ accountId, role: 'owner' }, async (tx) => {
     const row = await getAppointment(tx, accountId, parsed.appointmentId, true);
+    // A booking made in another app never carries these buttons (v2.2-h).
+    if (row && isExternalBookingSource(row.source)) return { decision: 'not_ours' as const };
     const settings = await loadSettings(tx, accountId);
     const decision = decideReminderAction(row, { contactId: input.contactId, ...parsed }, settings.customer_cancel_cutoff_minutes, now);
     if (decision === 'not_ours' || !row) return { decision: 'not_ours' as const };

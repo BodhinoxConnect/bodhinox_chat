@@ -14,7 +14,7 @@ import type { TenantTransaction } from '@/lib/db/tenant';
 import { parseWorkingHours, type TimeRange, type WorkingHours } from '@/lib/inbox/working-hours';
 import { addDays, isCalendarDate, isoWeekday, isValidTimeZone, localParts, minutesOf, weekdayKey, zonedWallToUtc, hhmmOf } from './time';
 import {
-  AppointmentError, DEFAULT_APPOINTMENT_SETTINGS,
+  AppointmentError, DEFAULT_APPOINTMENT_SETTINGS, EXTERNAL_BOOKING_SOURCES,
   type AppointmentSettingsRow, type ExceptionRow, type LocationRow, type OfferingRow, type ServiceRow, type Slot, type StaffRow,
 } from './types';
 
@@ -308,6 +308,8 @@ export async function loadBusy(
     FROM appointments a JOIN appointment_services s ON s.account_id=a.account_id AND s.id=a.service_id
     WHERE a.account_id=${accountId}::uuid AND a.staff_id IS NULL AND a.service_id=${scope.pool.serviceId}::uuid
       AND a.location_id=${scope.pool.locationId}::uuid
+      -- Bookings made in another app do not take our slots (v2.2-h).
+      AND NOT (a.source = ANY(${[...EXTERNAL_BOOKING_SOURCES]}::text[]))
       AND (a.status='confirmed' OR (a.status='held' AND a.hold_expires_at > ${now}))
       AND a.start_at < ${to} AND a.end_at > ${from}`;
 }

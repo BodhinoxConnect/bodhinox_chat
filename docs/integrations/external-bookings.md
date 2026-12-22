@@ -1,0 +1,68 @@
+# Bookings from Calendly, Zoho Bookings and other booking apps
+
+> Off by default: `EXTERNAL_BOOKINGS_ENABLED` on Bodhinox-Web ([feature flags](../release/feature-flags.md)).
+
+A booking made in Calendly or Zoho Bookings is saved under **Appointments** with the confirmation, change, cancel and
+reminder messages set there. It is read-only here: reschedule or cancel it in the booking app and the change arrives on its
+own. Staff can still mark it completed or no-show.
+
+Before you start: add one service and one location under Appointments, choose the message templates in Appointments >
+Settings (customers who have not written in the last 24 hours only get an approved template), and ask for a phone number
+with country code in the booking form. Without a usable number the booking is saved, and nobody is messaged.
+
+## Calendly
+
+1. Calendly's plan must include webhooks. In Calendly open **Integrations & apps > API & webhooks** and create a personal
+   access token with the scopes `webhooks:write` and `scheduled_events:read`.
+2. In Bodhinox open **Appointments > Settings > Booking apps > Connect a booking app**, choose Calendly, the service and the
+   location, paste the token and connect. The token is used once and is not saved.
+3. A token of an organization owner or admin brings the bookings of the whole organization. Any other token brings only that
+   member's bookings; the card says so.
+
+The phone number is taken from Calendly's text reminder number, else from the first answered question that mentions a phone,
+mobile or WhatsApp number. To use one exact question, write its text in **Phone number question**.
+
+Removing the connection stops new bookings at once. Calendly deletes its side by itself after its next delivery.
+
+## Zoho Bookings
+
+**To confirm with a real account:** the exact Deluge syntax below and the format of the times. A time without an offset
+(such as `+05:30`) is not saved, so that no customer is told a wrong time.
+
+1. In **Booking apps** choose Zoho Bookings and connect. The address and three scripts are shown once: copy them.
+2. In Zoho Bookings create three custom functions, for a booked, a rescheduled and a cancelled appointment, and paste one
+   script into each:
+
+```
+payload = Map();
+payload.put("event","booked");
+payload.put("booking",bookingInfo);
+invokeurl
+[
+  url :"<the address>"
+  type :POST
+  parameters:payload.toString()
+  headers:{"Content-Type":"application/json"}
+];
+```
+
+The address is the only key: anyone who has it can add bookings. If it leaks, remove the connection and connect again. To
+use a custom field for the phone number, write its name in **Phone number question**.
+
+## DaySchedule and other booking apps
+
+There is no appointment for these, but a confirmation can be sent through an
+[incoming webhook link](../architecture/bodhinox-functionality.md): Settings > Integrations > Incoming webhook links, action
+**Send a template**, with the booking app's phone, name, date and time fields mapped to the template. Give the app that link
+as its webhook for new bookings.
+
+## What the card's problems mean
+
+| Shown | What to do |
+| --- | --- |
+| No phone number, or it could not be read | Ask for the number with country code, set the question, or set a default country code |
+| No exact start time | Zoho: check that the time carries an offset |
+| Longer than 8 hours | Such bookings are not saved |
+| Event we do not know | Zoho: the script's event must be `booked`, `rescheduled` or `cancelled` |
+| No room for more contacts, or appointments not in the plan | Change the plan |
+| Service or location no longer exists | Remove the connection and connect again with another service or location |

@@ -10,7 +10,7 @@ import { PlanLimitError, requireFeature } from '@/lib/billing/entitlements';
 import { paidBookingReady } from '@/lib/appointments/booking';
 import { sourceRefs } from '@/lib/appointments/keys';
 import { deriveManageToken, MANAGE_PATH, manageTokenHash } from '@/lib/appointments/tokens';
-import type { AppointmentStatus, LocationKind, ServiceMode } from '@/lib/appointments/types';
+import { isExternalBookingSource, type AppointmentStatus, type LocationKind, type ServiceMode } from '@/lib/appointments/types';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { verifyPhoneNumber } from '@/lib/whatsapp/meta-api';
 import { getNumberConfig } from '@/lib/whatsapp/numbers';
@@ -192,10 +192,10 @@ export async function loadManageView(tx: TenantTransaction, accountId: string, i
   const [row] = await tx.$queryRaw<{ status: AppointmentStatus; version: number; service_name: string; staff_name: string | null;
     location_name: string | null; location_address: string | null; location_kind: LocationKind | null; start_at: Date; end_at: Date;
     timezone: string; price_minor: bigint | null; currency: string | null; meeting_url: string | null; business_name: string;
-    service_mode: string | null }[]>`
+    service_mode: string | null; source: string }[]>`
     SELECT a.status, a.version, a.service_name, st.display_name AS staff_name, l.name AS location_name, l.address AS location_address,
       l.kind AS location_kind, a.start_at, a.end_at, a.timezone, a.price_minor, a.currency, a.meeting_url, acc.name AS business_name,
-      sv.mode AS service_mode
+      sv.mode AS service_mode, a.source
     FROM appointments a JOIN accounts acc ON acc.id=a.account_id
       LEFT JOIN appointment_services sv ON sv.account_id=a.account_id AND sv.id=a.service_id
       LEFT JOIN appointment_staff st ON st.account_id=a.account_id AND st.id=a.staff_id
@@ -208,7 +208,8 @@ export async function loadManageView(tx: TenantTransaction, accountId: string, i
   // Online by the service's mode (a Zoom link may not exist yet: the page then says it will appear), or a supplied link.
   const online = row.service_mode === 'online' || row.meeting_url !== null;
   const linkWindow = confirmed && online && start - now.getTime() <= DAY && now.getTime() < row.end_at.getTime();
-  const canChange = confirmed && now.getTime() <= start - settings.customer_cancel_cutoff_minutes * MINUTE;
+  // A booking made in another app is changed there; its page only shows it (v2.2-h).
+  const canChange = confirmed && !isExternalBookingSource(row.source) && now.getTime() <= start - settings.customer_cancel_cutoff_minutes * MINUTE;
   // The same plan check rescheduleAppointment makes; only the yes/no reaches the page.
   const canReschedule = canChange && await requireFeature(tx, accountId, 'appointments').then(() => true, (error: unknown) => {
     if (error instanceof PlanLimitError) return false;

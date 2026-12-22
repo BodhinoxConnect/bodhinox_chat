@@ -21,8 +21,9 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { Textarea } from '@/components/ui/textarea';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { OptionSelect } from '@/components/ui/option-select';
-import type {
-  AppointmentEventKind, AppointmentMessageKind, AppointmentMessageStatus, AppointmentStatus, Slot, TaskKind, TaskStatus,
+import {
+  isExternalBookingSource, type AppointmentEventKind, type AppointmentMessageKind, type AppointmentMessageStatus, type AppointmentSource,
+  type AppointmentStatus, type Slot, type TaskKind, type TaskStatus,
 } from '@/lib/appointments/types';
 import { zoneLabel } from '@/lib/appointments/time';
 import { MEETING_ERROR_CODES, type AppointmentMeetingView, type MeetingSyncState } from '@/lib/meetings/types';
@@ -36,7 +37,7 @@ export interface AppointmentDetailDto {
   appointment: {
     id: string; status: AppointmentStatus; version: number; start_at: string; end_at: string; timezone: string;
     service_id: string; service_name: string; staff_id: string | null; location_id: string; contact_id: string | null;
-    contact_name: string | null; conversation_id: string | null; source: 'staff' | 'public' | 'flow';
+    contact_name: string | null; conversation_id: string | null; source: AppointmentSource;
     price_minor: number | null; currency: string | null; meeting_url: string | null; cancel_reason: string | null;
     payment_status?: 'none' | 'pending' | 'paid' | 'refunded';
     deal_id?: string | null;
@@ -86,6 +87,31 @@ export function messageReasonKey(reason: string | null): string {
   if (MESSAGE_REASONS.has(reason)) return reason;
   return reason.startsWith('past_due') ? 'past_due' : 'other';
 }
+/** What staff can do with a confirmed booking. One made in another app is moved or cancelled there (v2.2-h). */
+export function SheetActions({ appointment: a, abilities, started, busy, onReschedule, onCancel, onOutcome }: {
+  appointment: Pick<AppointmentDetailDto['appointment'], 'status' | 'source'>; abilities: Abilities; started: boolean; busy: boolean;
+  onReschedule: () => void; onCancel: () => void; onOutcome: (outcome: 'completed' | 'no_show') => void;
+}) {
+  const t = useTranslations('Appointments');
+  if (a.status !== 'confirmed') return null;
+  const external = isExternalBookingSource(a.source);
+  return (
+    <>
+      {external && <p className="text-xs text-muted-foreground">{t('sheet.externalReadOnly', { app: t(`source.${a.source}`) })}</p>}
+      {abilities.manage && (!external || started) && (
+        <div className="flex flex-wrap gap-2">
+          {!external && !started && canBook(abilities) && <Button type="button" size="sm" variant="outline" onClick={onReschedule}>{t('sheet.reschedule')}</Button>}
+          {!external && <Button type="button" size="sm" variant="outline" onClick={onCancel}>{t('sheet.cancel')}</Button>}
+          {started && (<>
+            <Button type="button" size="sm" disabled={busy} onClick={() => onOutcome('completed')}>{t('sheet.markCompleted')}</Button>
+            <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => onOutcome('no_show')}>{t('sheet.markNoShow')}</Button>
+          </>)}
+        </div>
+      )}
+    </>
+  );
+}
+
 const RESOLVABLE: AppointmentMessageStatus[] = ['blocked', 'failed', 'outcome_unknown'];
 
 export function AppointmentSheet({
@@ -301,15 +327,11 @@ export function AppointmentSheet({
               <PaymentSection appointment={a} abilities={abilities} locale={locale} onChanged={changedHere} />
               <DealSection appointmentId={a.id} deal={links?.deal ?? null} canManage={abilities.manage} onChanged={changedHere} />
 
-              {abilities.manage && a.status === 'confirmed' && mode === 'view' && (
-                <div className="flex flex-wrap gap-2">
-                  {!started && canBook(abilities) && <Button type="button" size="sm" variant="outline" onClick={() => { setNewStaff(a.staff_id ?? ''); setMode('reschedule'); }}>{t('sheet.reschedule')}</Button>}
-                  <Button type="button" size="sm" variant="outline" onClick={() => setMode('cancel')}>{t('sheet.cancel')}</Button>
-                  {started && (<>
-                    <Button type="button" size="sm" disabled={busy} onClick={() => void act({ action: 'outcome', outcome: 'completed', expected_version: a.version, note: note || null })}>{t('sheet.markCompleted')}</Button>
-                    <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void act({ action: 'outcome', outcome: 'no_show', expected_version: a.version, note: note || null })}>{t('sheet.markNoShow')}</Button>
-                  </>)}
-                </div>
+              {mode === 'view' && (
+                <SheetActions appointment={a} abilities={abilities} started={started} busy={busy}
+                  onReschedule={() => { setNewStaff(a.staff_id ?? ''); setMode('reschedule'); }}
+                  onCancel={() => setMode('cancel')}
+                  onOutcome={(outcome) => void act({ action: 'outcome', outcome, expected_version: a.version, note: note || null })} />
               )}
 
               {mode === 'reschedule' && (
