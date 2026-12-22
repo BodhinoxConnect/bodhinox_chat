@@ -7,6 +7,8 @@ vi.mock('@/lib/flows/meta-send', () => ({ engineSendText: h.text, engineSendInte
 vi.mock('@/lib/automations/meta-send', () => ({ engineSendTemplate: h.template }))
 const c = vi.hoisted(() => ({ commerce: vi.fn(), log: vi.fn(), openCart: vi.fn(), activateCart: vi.fn(), closeOrder: vi.fn() }))
 vi.mock('./reply-commerce', () => ({ openAiCart: c.openCart, activateAiCart: c.activateCart, closeAiOrderOfPlan: c.closeOrder }))
+const g = vi.hoisted(() => ({ open: vi.fn() }))
+vi.mock('./goods-order', () => ({ openAiGoodsOrder: g.open }))
 vi.mock('@/lib/commerce/catalog-send', async (original) => ({ ...(await original<typeof import('@/lib/commerce/catalog-send')>()), sendCommerceMessage: c.commerce }))
 vi.mock('./log', () => ({ logAiEvent: c.log }))
 vi.mock('@/lib/jobs/dispatch', async (original) => {
@@ -49,6 +51,40 @@ beforeEach(() => {
   beforeSend.mockReset().mockResolvedValue(undefined)
   for (const fn of [h.text, h.buttons, h.list, h.template, h.media]) fn.mockReset().mockImplementation(ok)
   for (const level of ['info', 'warn', 'error'] as const) vi.spyOn(console, level).mockImplementation(() => {})
+})
+
+describe('the order summary with a confirm button (left-d)', () => {
+  const goodsOrder = { sessionId: 's1', fallbackText: 'Which?\nhttps://app.test/s/x/p/1' } as unknown as NonNullable<Extract<RichPlan, { kind: 'interactive' }>['goodsOrder']>
+  const summary: RichPlan = { ...buttons, goodsOrder } as RichPlan
+
+  it('stores the cart and address after the last check and before the provider call, once', async () => {
+    const calls: string[] = []
+    beforeSend.mockImplementation(async () => { calls.push('check') })
+    g.open.mockReset().mockImplementation(async () => { calls.push('open') })
+    h.buttons.mockImplementation(async (a: Hooks) => { await a.beforeSend(); calls.push('meta'); a.onSent(); return { whatsapp_message_id: 'out' } })
+    expect(await send(summary)).toBe(shown.visible)
+    expect(calls).toEqual(['check', 'open', 'meta'])
+    expect(g.open).toHaveBeenCalledWith('acct-1', goodsOrder)
+    await send(summary)
+    expect(g.open).toHaveBeenCalledTimes(1)
+  })
+
+  it('a shop refusal sends no buttons, and the product links go once as text', async () => {
+    g.open.mockReset().mockRejectedValue(new Error('checkout_disabled'))
+    const meta = vi.fn()
+    h.buttons.mockImplementation(async (a: Hooks) => { await a.beforeSend(); meta(); return {} })
+    expect(await send(summary)).toBe(goodsOrder.fallbackText)
+    expect(meta).not.toHaveBeenCalled()
+    expect(h.text).toHaveBeenCalledTimes(1)
+    expect(h.text.mock.calls[0][0]).toMatchObject({ text: goodsOrder.fallbackText })
+    expect(status()).toBe('failed')
+  })
+
+  it('other buttons never open one', async () => {
+    g.open.mockReset()
+    await send(buttons)
+    expect(g.open).not.toHaveBeenCalled()
+  })
 })
 
 describe('sendWhatsAppReply', () => {

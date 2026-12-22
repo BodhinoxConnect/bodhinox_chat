@@ -1,6 +1,7 @@
 // GET /api/inbox/settings (any member) — the workspace's inbox settings:
 //   200 { settings: { timezone, working_hours, away_message_enabled, away_message,
-//   auto_resolve_after_hours, sla_first_response_minutes, instagram_away_message_enabled }, read_receipts_available }
+//   auto_resolve_after_hours, sla_first_response_minutes, instagram_away_message_enabled }, read_receipts_available,
+//   message_delete_available }
 //   (defaults when never saved).
 // PUT /api/inbox/settings (admins and owners) — replaces them with the same shape;
 //   instagram_away_message_enabled is optional (absent keeps it; it needs the away text).
@@ -10,11 +11,13 @@
 //   minutes before one reminder about an AI handoff nobody took) is optional the same way.
 //   v1.3-q: send_read_receipts (boolean) is optional the same way, and ignored while READ_RECEIPTS_ENABLED
 //   is off; both answers carry read_receipts_available, that switch.
+//   left-c: keep_customer_deleted_messages (boolean) is optional the same way, and ignored while
+//   WHATSAPP_MESSAGE_DELETE_ENABLED is off; both answers carry message_delete_available, that switch.
 //   CSRF/mutation origin is enforced by src/proxy.ts.
-//   200 { settings, read_receipts_available }; 400 { error, code } with code invalid_timezone | invalid_working_hours |
+//   200 { settings, read_receipts_available, message_delete_available }; 400 { error, code } with code invalid_timezone | invalid_working_hours |
 //   invalid_away_message | invalid_auto_resolve | invalid_sla | invalid_pause |
 //   invalid_assignment | invalid_visibility | invalid_handoff_reminder |
-//   invalid_read_receipts.
+//   invalid_read_receipts | invalid_keep_deleted.
 
 import { NextResponse } from 'next/server';
 
@@ -22,6 +25,7 @@ import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { tenantOf } from '@/lib/audience/http';
 import { revalidateShop } from '@/lib/commerce/shop-cache';
 import { getT } from '@/lib/i18n/translate';
+import { messageDeleteEnabled } from '@/lib/inbox/deleted-message';
 import {
   InboxSettingsError,
   loadInboxSettings,
@@ -33,11 +37,12 @@ import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit
 
 const t = getT('Validation.inboxSettings');
 const headers = { 'Cache-Control': 'private, no-store' };
+const available = () => ({ read_receipts_available: readReceiptsEnabled(), message_delete_available: messageDeleteEnabled() });
 
 export async function GET() {
   try {
     const ctx = await requireRole('viewer');
-    return NextResponse.json({ settings: await loadInboxSettings(tenantOf(ctx)), read_receipts_available: readReceiptsEnabled() }, { headers });
+    return NextResponse.json({ settings: await loadInboxSettings(tenantOf(ctx)), ...available() }, { headers });
   } catch (error) {
     return toErrorResponse(error);
   }
@@ -50,10 +55,11 @@ export async function PUT(request: Request) {
     if (!limit.success) return rateLimitResponse(limit);
     const settings = parseInboxSettingsInput(await request.json().catch(() => null));
     if (!readReceiptsEnabled()) delete settings.send_read_receipts;
+    if (!messageDeleteEnabled()) delete settings.keep_customer_deleted_messages;
     const saved = await saveInboxSettings(tenantOf(ctx), settings);
     // The public shop shows its dates in the workspace time zone: drop its cached pages.
     revalidateShop(ctx.accountId);
-    return NextResponse.json({ settings: saved, read_receipts_available: readReceiptsEnabled() }, { headers });
+    return NextResponse.json({ settings: saved, ...available() }, { headers });
   } catch (error) {
     if (error instanceof InboxSettingsError)
       return NextResponse.json({ error: t(error.code), code: error.code }, { status: 400 });

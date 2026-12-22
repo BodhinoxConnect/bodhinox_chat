@@ -8,6 +8,7 @@
 
 import { useTranslations } from "next-intl";
 
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { FlowChannelScope, FlowTriggerType } from "@/lib/flows/types";
 import { AdClickTriggerFields, KeywordTriggerFields, OrderReceivedTriggerFields, TemplateReplyTriggerFields } from "../trigger-fields";
 import {
@@ -82,9 +83,11 @@ export const TRIGGER_TITLE_KEYS: Record<FlowTriggerType, string> = {
 
 /**
  * The title key of a trigger in a flow of `scope`: the ad trigger names the
- * ad it listens for (click-to-WhatsApp, or click-to-Instagram on Instagram).
+ * ad it listens for (click-to-WhatsApp, or click-to-Instagram on Instagram),
+ * and on the website chat the first message is "New website chat".
  */
 export function triggerTitleKey(type: FlowTriggerType, scope?: FlowChannelScope | null): string {
+  if (type === "first_inbound_message" && scope === "webchat") return "triggerNewWebchatTitle";
   return type === "ad_click" && scope === "instagram" ? "triggerAdClickInstagramTitle" : TRIGGER_TITLE_KEYS[type];
 }
 
@@ -114,18 +117,39 @@ export function TriggerForm(props: Parameters<typeof TriggerFields>[0]) {
   );
 }
 
-function TriggerFields({ type, config, onChange, instagramOnly, shareToStoryOn }: {
+/** left-e: "New website chat" starts for every new chat, or only once the visitor sent the pre-chat form. */
+function NewWebchatFields({ config, onChange }: { config: Config; onChange: (config: Config) => void }) {
+  const t = useTranslations("Flows.webchat");
+  const value = config.webchat_when === "prechat_submitted" ? "prechat_submitted" : "any";
+  return (
+    <div className="md:col-span-2">
+      <label htmlFor="trigger-webchat-when" className="mb-1 block text-xs text-muted-foreground">{t("whenLabel")}</label>
+      <Select value={value} onValueChange={(next) => onChange({ ...config, webchat_when: next === "prechat_submitted" ? next : undefined })}>
+        <SelectTrigger id="trigger-webchat-when" className="bg-muted"><SelectValue>{t(`when.${value}`)}</SelectValue></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="any">{t("when.any")}</SelectItem>
+          <SelectItem value="prechat_submitted">{t("when.prechat_submitted")}</SelectItem>
+        </SelectContent>
+      </Select>
+      <p className="mt-1 text-[10px] text-muted-foreground">{t("whenHelp")}</p>
+    </div>
+  );
+}
+
+function TriggerFields({ type, config, onChange, instagramOnly, webchat = false, shareToStoryOn }: {
   type: FlowTriggerType;
   config: Config;
   onChange: (config: Config) => void;
   /** The flow runs on Instagram only: the ad trigger describes click-to-Direct ads. */
   instagramOnly: boolean;
+  /** left-e: a website chat flow: no matching by meaning, and "New website chat" has its own option. */
+  webchat?: boolean;
   shareToStoryOn: boolean;
 }) {
   const t = useTranslations("Flows.builder");
   switch (type) {
     case "keyword":
-      return <KeywordTriggerFields config={config} t={t} onChange={onChange} />;
+      return <KeywordTriggerFields config={config} t={t} onChange={onChange} webchat={webchat} />;
     case "template_reply":
       return <TemplateReplyTriggerFields config={config} t={t} onChange={onChange} />;
     case "order_received":
@@ -169,6 +193,7 @@ function TriggerFields({ type, config, onChange, instagramOnly, shareToStoryOn }
     case "schedule":
       return <ScheduleTriggerFields config={config} onChange={onChange} instagram={instagramOnly} />;
     case "first_inbound_message":
+      return webchat ? <NewWebchatFields config={config} onChange={onChange} /> : null;
     case "manual":
       return null;
     default:

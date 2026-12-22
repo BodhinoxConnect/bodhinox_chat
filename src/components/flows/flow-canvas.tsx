@@ -1639,7 +1639,7 @@ function TriggerInspector({ index, onClose, onRemove, triggerTypes, readOnly, re
         {editing ? (
           <fieldset disabled={readOnly} inert={readOnly} data-invalid={(revealed && issues.some((i) => i.severity === 'error')) || undefined}
             className={cn('m-0 grid min-w-0 grid-cols-1 gap-3 border-0 p-0', revealed && issues.some((i) => i.severity === 'error') && 'rounded-xl outline-2 outline-offset-4 outline-red-500/60 outline-dashed')}>
-            <TriggerForm type={trigger.trigger_type} config={trigger.config} instagramOnly={channelScope === 'instagram'} shareToStoryOn={shareToStoryOn}
+            <TriggerForm type={trigger.trigger_type} config={trigger.config} instagramOnly={channelScope === 'instagram'} webchat={channelScope === 'webchat'} shareToStoryOn={shareToStoryOn}
               onChange={(config) => setState((s) => setTriggerConfig(s, index, config))} />
           </fieldset>
         ) : (

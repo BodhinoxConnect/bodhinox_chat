@@ -1688,6 +1688,8 @@ model woocommerce_stores {
   created_at DateTime @db.Timestamptz(6) @default(now())
   cod_confirm_enabled Boolean @default(false)
   cod_declined_status String?
+  /// left-c (20270311300100_woocommerce_cod_on_hold): also ask about orders the shop puts on hold.
+  cod_confirm_on_hold Boolean @default(false)
   @@unique([account_id, store_url])
   @@unique([account_id, id])
 }
@@ -1729,6 +1731,8 @@ model workspace_inbox_settings {
   push_preview_forbidden Boolean @default(false)
   /// v1.3-q (20270219400000_read_receipts_setting): opening an unread WhatsApp chat shows the customer blue ticks.
   send_read_receipts Boolean @default(false)
+  /// left-c (20270311300000_inbox_keep_deleted_messages): keep a customer-deleted WhatsApp message with a label instead of erasing it.
+  keep_customer_deleted_messages Boolean @default(false)
 }
 
 model routing_rules {
@@ -3551,6 +3555,8 @@ model ai_workspace_settings {
   rewrite_brand_tone String?
   /// 20270223400020_ai_settings_transcripts: write out customer voice notes (VOICE_TRANSCRIPTS_ENABLED).
   transcripts_enabled Boolean @default(false)
+  /// 20270311400000_ai_goods_orders_setting (left-d): the AI may take orders for goods that ship (AI_ORDER_TAKING_ENABLED).
+  goods_orders_enabled Boolean @default(false)
 }
 
 /// 20270218100020_ai_rewrite_prompts: saved Polish prompts, at most ten per workspace (position 0-9, unique).
@@ -3924,6 +3930,29 @@ model consent_settings {
   /// v1.1-i: marketing | marketing_and_utility | all_automated, and the label of the current privacy wording.
   opt_out_blocks String @default("marketing")
   policy_version String?
+}
+
+/// ie-a: quiet hours and the weekly marketing limit for automated sends; no row = the defaults.
+model send_guard_settings {
+  account_id String @id @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  quiet_hours_enabled Boolean @default(true)
+  quiet_start Int @default(1260) @db.SmallInt
+  quiet_end Int @default(540) @db.SmallInt
+  weekly_marketing_limit Int? @db.SmallInt
+  updated_by String? @db.Uuid
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+}
+
+/// ie-a: one row per automated marketing send counted for a person, kept 30 days. Worker only.
+model send_guard_ledger {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  contact_id String @db.Uuid
+  guard_key String
+  source String
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, guard_key], map: "send_guard_ledger_key")
+  @@index([account_id, contact_id, created_at], map: "send_guard_ledger_contact_idx")
 }
 
 /// v1.3-a: which urgent alerts are emailed at once, and the failure summary cadence (v1.3-d).
@@ -6359,6 +6388,18 @@ model flow_wording_cursors {
   next_index Int @default(0) @db.SmallInt
   updated_at DateTime @default(now()) @db.Timestamptz(6)
   @@id([account_id, flow_id, node_key])
+}
+
+/// left-c (20270311300200_flow_wording_stats): sends and first replies per wording of a DM step. Worker writes only.
+model flow_wording_stats {
+  account_id String @db.Uuid
+  flow_id String @db.Uuid
+  node_key String
+  variant_index Int @db.SmallInt
+  sends Int @default(0)
+  replies Int @default(0)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@id([account_id, flow_id, node_key, variant_index])
 }
 
 /// v2.4-g (20270305300000_email_tools): one connected Mailchimp account per workspace. credentials_enc (the encrypted API key) and dc are

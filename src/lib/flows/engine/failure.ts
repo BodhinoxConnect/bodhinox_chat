@@ -27,6 +27,7 @@ import { notifyFlowFailed } from '@/lib/notifications/failure-alerts';
 import { BotRepliesPausedError, isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
 import { automatedConsentRefusal } from '@/lib/contacts/send-suppression';
 import type { Channel } from '@/lib/channels/capabilities';
+import { webchatSessionOpen } from '@/lib/ai/webchat-send';
 import { flowSend } from '../channel-send';
 import { windowOpenUntil } from '../conditions/system';
 import { type AdminClient, logEvent } from './run';
@@ -51,7 +52,7 @@ interface ChatRun { accountId: string; runId: string; userId: string; conversati
 /** Send the holding message at most once for this run; never throws. */
 export async function sendHoldingOnce(run: ChatRun): Promise<HoldingOutcome> {
   const { accountId, runId, conversationId } = run;
-  let state: { channel: Channel; last: Date | null; ad: Date | null; uncertain: boolean; paused: boolean; suspended: boolean } | null;
+  let state: { channel: Channel; last: Date | null; ad: Date | null; webOpen: boolean | null; uncertain: boolean; paused: boolean; suspended: boolean } | null;
   try {
     state = await withTenant({ accountId, role: 'owner' }, async (tx) => {
       const [conversation] = await tx.$queryRaw<{ channel: string | null; bot_paused: boolean | null; bot_paused_until: Date | null; spam_at?: Date | null }[]>`
@@ -70,6 +71,8 @@ export async function sendHoldingOnce(run: ChatRun): Promise<HoldingOutcome> {
         channel: (conversation.channel === 'instagram' ? 'instagram' : 'whatsapp') as Channel,
         last: messages?.last_customer_at ? new Date(messages.last_customer_at) : null,
         ad: messages?.ad_referral_at ? new Date(messages.ad_referral_at) : null,
+        // left-e: a website chat is open while its visit lasts, not for 24 hours (null: not a website chat).
+        webOpen: conversation.channel === 'webchat' ? await webchatSessionOpen(tx, accountId, conversationId) : null,
         uncertain: uncertain.length > 0,
         // Checked here, before any intent is claimed: the WhatsApp sender checks both inside dispatchOnce,
         // where a refusal would leave a false 'unknown' intent for a message that was never sent.
@@ -83,7 +86,7 @@ export async function sendHoldingOnce(run: ChatRun): Promise<HoldingOutcome> {
   }
   if (!state) return 'no_conversation';
   // WhatsApp's 24-hour window (the WhatsApp sender does not check it); Instagram's sender checks again.
-  if (!windowOpenUntil(state.channel, state.last, state.ad, new Date())) return 'window_closed';
+  if (!(state.webOpen ?? windowOpenUntil(state.channel, state.last, state.ad, new Date()))) return 'window_closed';
   if (state.uncertain) return 'send_uncertain';
   if (state.suspended) return 'workspace_suspended';
   if (state.paused) return 'bot_paused';

@@ -113,15 +113,15 @@ export function moveItem<T>(list: readonly T[], i: number, dir: -1 | 1): T[] {
 
 /**
  * The actions an author may add on this channel, grouped for the picker. `recordConsent`: a WhatsApp flow with the v1.1-i switch on.
- * `emailTools`: v2.4-g's "Add to Mailchimp list" (NEXT_PUBLIC_EMAIL_TOOLS_ENABLED), not in Instagram-only flows (an Instagram quick reply
- * is not linked to the message it answers, so the step's tap proof never passes there); one already in the flow is shown either way.
+ * `emailTools`: v2.4-g's "Add to Mailchimp list" (NEXT_PUBLIC_EMAIL_TOOLS_ENABLED), since left-c in Instagram flows too (the tap is proved
+ * there by the button's id and title); one already in the flow is shown either way.
  */
 export function actionPickerGroups(instagram: boolean, recordConsent = false, emailTools = emailToolsUiEnabled()): Array<{ group: FlowActionGroup; types: FlowActionType[] }> {
   return ACTION_GROUP_ORDER.map((group) => ({
     group,
     types: FLOW_ACTION_TYPES.filter((type) => FLOW_ACTION_GROUPS[type] === group
       && (instagram || !INSTAGRAM_ONLY_ACTIONS.has(type)) && (type !== "set_channel_consent" || instagram || recordConsent)
-      && (type !== "add_to_email_list" || (emailTools && !instagram))),
+      && (type !== "add_to_email_list" || emailTools)),
   })).filter((g) => g.types.length > 0);
 }
 

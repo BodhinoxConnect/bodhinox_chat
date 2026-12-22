@@ -14,19 +14,19 @@ import { Switch } from '@/components/ui/switch';
 import { authFetch } from '@/lib/auth/client';
 
 export interface CodTemplate { name: string; yes_label: string | null; no_label: string | null; ready: boolean }
-export interface CodStore { id: string; cod_confirm_enabled: boolean; cod_declined_status: 'on-hold' | 'cancelled' | null }
+export interface CodStore { id: string; cod_confirm_enabled: boolean; cod_declined_status: 'on-hold' | 'cancelled' | null; cod_confirm_on_hold: boolean }
 
 /** What the card needs from the list response; null while the server says the feature is not available. */
 export const codOf = (payload: { cod_confirm_available?: boolean; cod_template?: CodTemplate | null }) =>
   (payload.cod_confirm_available === true ? { template: payload.cod_template ?? null } : null);
 
-/** Saves one change and keeps the other setting. Null when it was not saved. */
-export async function saveCod(store: CodStore, change: { enabled?: boolean; declinedStatus?: CodStore['cod_declined_status'] }): Promise<CodStore | null> {
+/** Saves one change and keeps the other settings. Null when it was not saved. */
+export async function saveCod(store: CodStore, change: { enabled?: boolean; declinedStatus?: CodStore['cod_declined_status']; onHold?: boolean }): Promise<CodStore | null> {
   try {
     const res = await authFetch('/api/integrations/woocommerce', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: store.id, cod: { enabled: store.cod_confirm_enabled, declinedStatus: store.cod_declined_status, ...change } }),
+      body: JSON.stringify({ id: store.id, cod: { enabled: store.cod_confirm_enabled, declinedStatus: store.cod_declined_status, onHold: store.cod_confirm_on_hold, ...change } }),
     });
     const payload = (await res.json().catch(() => ({}))) as { store?: CodStore };
     return res.ok && payload.store ? payload.store : null;
@@ -67,6 +67,13 @@ export function WooCodConfirm({ store, template, onSaved }: {
       </div>
       {store.cod_confirm_enabled && (
         <>
+          <div className="flex min-h-11 items-center justify-between gap-4 sm:min-h-9">
+            <div className="min-w-0">
+              <p className="text-foreground text-sm">{t('onHold')}</p>
+              <p className="text-muted-foreground text-xs">{t('onHoldHelp')}</p>
+            </div>
+            <Switch checked={store.cod_confirm_on_hold} disabled={busy} aria-label={t('onHold')} onCheckedChange={(onHold) => void save({ onHold })} />
+          </div>
           <div className="flex min-h-11 flex-wrap items-center justify-between gap-2 sm:min-h-9">
             <label htmlFor={declinedId} className="text-foreground text-sm">{t('declined')}</label>
             <OptionSelect

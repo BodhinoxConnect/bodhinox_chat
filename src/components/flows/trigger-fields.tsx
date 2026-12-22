@@ -116,7 +116,11 @@ function IntentFields({ config, onChange }: { config: Config; onChange: (c: Conf
   );
 }
 
-export function KeywordTriggerFields({ config, onChange, t }: { config: Config; onChange: (c: Config) => void; t: T }) {
+export function KeywordTriggerFields({ config, onChange, t, webchat = false }: {
+  config: Config; onChange: (c: Config) => void; t: T;
+  /** left-e: a website chat keyword matches words only, and WhatsApp's ice breakers do not apply. */
+  webchat?: boolean;
+}) {
   const iceBreakers = useIceBreakers();
   const keywords = Array.isArray(config.keywords) ? (config.keywords as string[]) : [];
   const matchType = typeof config.match_type === "string" ? config.match_type : "contains";
@@ -130,7 +134,7 @@ export function KeywordTriggerFields({ config, onChange, t }: { config: Config; 
   }
   return (
     <div className="space-y-3 md:col-span-2">
-      <KeywordModeSwitch config={config} onChange={onChange} />
+      {!webchat && <KeywordModeSwitch config={config} onChange={onChange} />}
       <div>
         <span className={label}>{t("matchTypeLabel")}</span>
         <MatchModeChips modes={KEYWORD_MATCH_MODES} common={COMMON_MATCH_MODES} value={keywordMatchMode(matchType)} label={t("matchTypeLabel")}
@@ -153,7 +157,7 @@ export function KeywordTriggerFields({ config, onChange, t }: { config: Config; 
           <KeywordChips keywords={keywords} onChange={(k) => onChange({ ...config, keywords: k })} t={t} />
         </div>
       )}
-      {iceBreakers.length > 0 && matchType !== "regex" && (
+      {!webchat && iceBreakers.length > 0 && matchType !== "regex" && (
         <div>
           <span className={label}>{t("iceBreakersLabel")}</span>
           <div className="flex flex-wrap gap-1.5">

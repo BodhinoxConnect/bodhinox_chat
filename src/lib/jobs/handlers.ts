@@ -400,7 +400,8 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           return;
         }
         // Out of time with recipients left in this plan, or more beyond the per-pass cap.
-        if (result.timedOut || remaining > 0)
+        // When everyone it reached is held for quiet hours, another pass now would only find the same people.
+        if ((result.timedOut || remaining > 0) && (!result.guardHeldUntil || result.progressed))
           await enqueueJob(
             'broadcast.dispatch',
             { ...job.payload, scope: 'pending', throttles: 0 },
@@ -411,6 +412,17 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
               dedupeKey: `broadcast:${broadcastId}:next:${job.id}`,
             }
           );
+        // ie-a: people held for quiet hours get one pass when the first of them may be sent to. One per scope, so
+        // a held "Retry failed" is not lost behind the pending people's pass. The retry itself is already applied.
+        if (result.guardHeldUntil) {
+          const { retryId: _done, ...held } = job.payload;
+          void _done;
+          await enqueueJob('broadcast.dispatch', { ...held, scope, throttles: 0 }, {
+            tenantId: accountId,
+            runAt: result.guardHeldUntil,
+            dedupeKey: `broadcast:${broadcastId}:guard:${scope}:${result.guardHeldUntil.getTime()}`,
+          });
+        }
       } catch (error) {
         if (
           error instanceof BroadcastError &&
