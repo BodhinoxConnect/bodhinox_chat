@@ -84,7 +84,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('failed-message report on Po
     const rec = (account: string, broadcast: string, status: string, code: number | null, id: string | null, sentAt: string | null, uncertain = false) =>
       q(`INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,error_code,error_message,whatsapp_message_id,sent_at,outcome_uncertain_at)
          VALUES($1,$2,$3,$4,$5,'SECRET-ERROR',$6,$7,$8)`, [account, broadcast, account === A ? k1 : kB, status, code, id, sentAt, uncertain ? '2026-10-06T00:00:00Z' : null]);
-    await rec(A, b1, 'failed', 131048, wamid('c1'), '2026-10-05T10:00:00Z'); // same Meta id as the messages row: counted once
+    await rec(A, b1, 'failed', 131048, wamid('c1'), '2026-10-06T10:00:00Z'); // same Meta id as the messages row, a day later: counted once, on the earlier day
     await rec(A, b1, 'failed', 131026, null, null); // refused before sending: dated by the campaign start
     await rec(A, b1, 'failed', 132015, wamid('u'), '2026-10-06T10:00:00Z', true); // uncertain: outcome_unclear
     await rec(A, b1, 'failed', 131049, wamid('late'), '2026-11-05T10:00:00Z'); // ignored: after the range
@@ -127,6 +127,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('failed-message report on Po
     expect(r.metaLimits.map((x) => x.reason).sort()).toEqual(['app_rate_limit', 'marketing_limit', 'spam_rate_limit']);
     expect(r.groups.find((g) => g.group === 'meta_limit')?.total).toBe(4);
     expect(r.reasons.find((x) => x.reason === 'outcome_unclear')?.retry).toBe('never');
+    // Per day: a campaign message counted once lands on the day it was sent.
+    expect(r.series).toHaveLength(31);
+    expect(r.series.find((p) => p.key === '2026-10-05')).toEqual({ key: '2026-10-05', chat: 0, campaign: 2 });
+    expect(r.series.reduce((n, p) => n + p.chat + p.campaign, 0)).toBe(r.total);
   });
 
   it('never returns Meta text, content or names', async () => {
@@ -161,6 +165,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('failed-message report on Po
     expect(counts(mine)).toEqual({
       '131048:spam_rate_limit': [0, 1], '131047:window_closed': [1, 0], '131026:cannot_receive': [0, 1], '132015:outcome_unclear': [0, 1],
     });
+    expect([mine.series.reduce((n, p) => n + p.chat, 0), mine.series.reduce((n, p) => n + p.campaign, 0)]).toEqual([mine.chat, mine.campaign]);
     expect((await report(noGrants, 'agent')).total).toBe(0);
     expect((await report(unscoped, 'agent')).total).toBe(8);
     expect((await report(admin, 'admin')).total).toBe(8);

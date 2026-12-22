@@ -216,10 +216,26 @@ export interface TrendReport {
   /** Resolved conversations by time taken: under 1h, 1-4h, 4-12h, 12-24h, over a day. */
   resolutionSpread: number[];
   totals: GroupRow;
+  /** New conversations and answered first replies by local weekday and hour. */
+  weekHours: WeekHours;
+  /** Answered first replies by time taken: under 1m, 1-5m, 5-15m, 15-60m, 1-4h, over 4h. */
+  firstReplySpread: number[];
+  /** The workspace's reply target today, and the answered waits in the range that met it. */
+  sla: { minutes: number | null; within: number };
+}
+
+/** [weekday 0=Monday .. 6][hour 0..23] in the workspace time zone. */
+export interface WeekHours {
+  newC: number[][];
+  frtCount: number[][];
+  /** Null for a cell without an answered wait. */
+  frtMedian: (number | null)[][];
 }
 
 /** Upper bounds (seconds) of the resolution-time buckets; the last is open. */
 export const RESOLUTION_BUCKETS = [3_600, 14_400, 43_200, 86_400];
+/** Upper bounds (seconds) of the first-reply buckets; the last is open. */
+export const FIRST_REPLY_BUCKETS = [60, 300, 900, 3_600, 14_400];
 
 /** Everything the Overview and Conversations tabs chart, in one statement. */
 export async function trendReport(tx: TenantTransaction, accountId: string, range: AnalyticsRange,
@@ -230,6 +246,8 @@ export async function trendReport(tx: TenantTransaction, accountId: string, rang
   const rows = await tx.$queryRaw<{ report: {
     points: GroupRow[]; hours: GroupRow[]; channels: GroupRow[]; labels: { key: string; newC: number }[];
     spread: { b: number; n: number }[]; totals: GroupRow[]; names: { id: string; name: string; color: string | null }[];
+    grid: { d: number; h: number; newC: number; frtCount: number; frtMedian: number | null }[];
+    frtSpread: { b: number; n: number }[]; sla: { minutes: number | null; within: number };
   } }[]>(Prisma.sql`
     WITH ${factsSql(accountId, range, filters, false)}
     SELECT json_build_object(
@@ -242,13 +260,37 @@ export async function trendReport(tx: TenantTransaction, accountId: string, rang
         FROM facts f WHERE f.f='res' AND f.secs IS NOT NULL ${where} GROUP BY 1) s),
       'totals', ${groupedJson(accountId, null, range, where)},
       'names', (SELECT COALESCE(json_agg(json_build_object('id', cl.id, 'name', cl.name, 'color', cl.color) ORDER BY cl.name, cl.id), '[]'::json)
-        FROM conversation_labels cl WHERE cl.account_id=${accountId}::uuid)
+        FROM conversation_labels cl WHERE cl.account_id=${accountId}::uuid),
+      -- GROUP BY ordinal: a time zone bound twice would be two different parameters.
+      'grid', (SELECT COALESCE(json_agg(g), '[]'::json) FROM (
+        SELECT extract(isodow FROM f.at AT TIME ZONE ${range.timezone})::int - 1 AS d,
+          extract(hour FROM f.at AT TIME ZONE ${range.timezone})::int AS h,
+          count(*) FILTER (WHERE f.f='new')::int AS "newC",
+          count(*) FILTER (WHERE f.f='frt')::int AS "frtCount",
+          ${pctOf(0.5, "f.f='frt'")} AS "frtMedian"
+        FROM facts f WHERE f.f IN ('new','frt') ${where} GROUP BY 1, 2) g),
+      'frtSpread', (SELECT COALESCE(json_agg(json_build_object('b', b, 'n', n)), '[]'::json) FROM (
+        SELECT width_bucket(f.secs, ${FIRST_REPLY_BUCKETS}::float8[]) AS b, count(*)::int AS n
+        FROM facts f WHERE f.f='frt' ${where} GROUP BY 1) s),
+      'sla', (SELECT json_build_object('minutes', w.m, 'within',
+          (SELECT count(*)::int FROM facts f WHERE f.f='frt' ${where} AND f.secs <= w.m * 60))
+        FROM (SELECT (SELECT s.sla_first_response_minutes FROM workspace_inbox_settings s
+          WHERE s.account_id=${accountId}::uuid) AS m) w)
     ) AS report`);
   const r = rows[0].report;
   const hours = Array.from({ length: 24 }, () => 0);
   for (const row of r.hours) hours[Number(row.key)] = row.newC;
   const spread = [0, 0, 0, 0, 0];
   for (const s of r.spread) spread[Math.min(4, Math.max(0, s.b))] += s.n;
+  const firstReplySpread = [0, 0, 0, 0, 0, 0];
+  for (const s of r.frtSpread) firstReplySpread[Math.min(5, Math.max(0, s.b))] += s.n;
+  const week = <T,>(value: T) => Array.from({ length: 7 }, () => Array<T>(24).fill(value));
+  const weekHours: WeekHours = { newC: week(0), frtCount: week(0), frtMedian: week<number | null>(null) };
+  for (const c of r.grid) {
+    weekHours.newC[c.d][c.h] = c.newC;
+    weekHours.frtCount[c.d][c.h] = c.frtCount;
+    weekHours.frtMedian[c.d][c.h] = c.frtMedian;
+  }
   const labelCounts = new Map(r.labels.map((l) => [l.key, l.newC]));
   const labels: LabelCount[] = r.names.map((n) => ({ id: n.id, name: n.name, color: n.color, newC: labelCounts.get(n.id) ?? 0 }));
   labels.push({ id: 'none', name: '', color: null, newC: labelCounts.get('none') ?? 0 });
@@ -260,7 +302,36 @@ export async function trendReport(tx: TenantTransaction, accountId: string, rang
     labels,
     resolutionSpread: spread,
     totals: r.totals[0] ?? emptyRow('all'),
+    weekHours,
+    firstReplySpread,
+    sla: r.sla,
   };
+}
+
+/**
+ * New and resolved conversations per bucket of `previous`, cut or padded to
+ * `length` points so they line up by index with the current series. The same
+ * conversations as trendReport's 'new' and 'res' facts (factsSql's scope).
+ */
+export async function previousPoints(tx: TenantTransaction, accountId: string, previous: AnalyticsRange,
+  filters: InsightFilters, length: number): Promise<{ key: string; newC: number; resolved: number }[]> {
+  assertFilters(filters);
+  const scope = Prisma.sql`c.account_id=${accountId}::uuid
+    ${filters.whatsappConfigId ? Prisma.sql`AND c.whatsapp_config_id=${filters.whatsappConfigId}::uuid` : Prisma.empty}
+    ${filters.channel ? Prisma.sql`AND COALESCE(c.channel, 'whatsapp')=${filters.channel}` : Prisma.empty}`;
+  const rows = await tx.$queryRaw<{ key: string; newC: number; resolved: number }[]>(Prisma.sql`
+    SELECT ${keyExpr(timeBucket(previous), previous)} AS key,
+      count(*) FILTER (WHERE f.f='new')::int AS "newC", count(*) FILTER (WHERE f.f='res')::int AS resolved
+    FROM (
+      SELECT 'new'::text AS f, c.created_at AS at FROM conversations c
+      WHERE ${scope} AND c.created_at >= ${from(previous)} AND c.created_at < ${to(previous)}
+      UNION ALL
+      SELECT 'res', c.resolved_at FROM conversations c
+      WHERE ${scope} AND c.resolved_at >= ${from(previous)} AND c.resolved_at < ${to(previous)}
+    ) f GROUP BY 1`);
+  const byKey = new Map(rows.map((r) => [r.key, r]));
+  const keys = timeKeys(previous);
+  return Array.from({ length }, (_, i) => byKey.get(keys[i]) ?? { key: keys[i] ?? '', newC: 0, resolved: 0 });
 }
 
 /** Outbound message totals for a range (the previous-period deltas of the trend tiles). */
@@ -387,6 +458,17 @@ export async function teamStats(tx: TenantTransaction, accountId: string, range:
     void _key;
     return { ...m, presence: m.presence === 'online' || m.presence === 'away' ? m.presence : 'offline', ...stats };
   });
+}
+
+/** The team's median first reply in seconds, over every wait a current member answered; null without one. */
+export async function teamFirstReply(tx: TenantTransaction, accountId: string, range: AnalyticsRange,
+  filters: InsightFilters = {}): Promise<number | null> {
+  assertFilters(filters);
+  const rows = await tx.$queryRaw<{ total: GroupRow[] }[]>(Prisma.sql`
+    WITH ${factsSql(accountId, range, filters, true)}
+    SELECT ${groupedJson(accountId, null, range, Prisma.sql`${channelWhere(filters)}
+      AND f.member IN (SELECT user_id FROM account_memberships WHERE account_id=${accountId}::uuid)`)} AS total`);
+  return rows[0]?.total[0]?.frtMedian ?? null;
 }
 
 export interface MemberDetail {

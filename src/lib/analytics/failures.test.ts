@@ -56,6 +56,26 @@ describe('failureReport', () => {
   });
 });
 
+describe('failure series', () => {
+  const rows = [
+    { code: 131047, uncertain: false, chat: 3, campaign: 0, day: '2026-10-01' },
+    { code: 131047, uncertain: false, chat: 0, campaign: 2, day: '2026-10-03' },
+    { code: null, uncertain: false, chat: 1, campaign: 1, day: '2026-10-03' },
+  ];
+
+  it('splits by day without changing the reasons, groups or totals', () => {
+    const merged = [{ code: 131047, uncertain: false, chat: 3, campaign: 2 }, { code: null, uncertain: false, chat: 1, campaign: 1 }];
+    const split = buildReport(rows, null, ['2026-10-01', '2026-10-02', '2026-10-03']);
+    const whole = buildReport(merged, null);
+    expect({ ...split, series: [] }).toEqual(whole);
+    expect(split.series).toEqual([
+      { key: '2026-10-01', chat: 3, campaign: 0 }, { key: '2026-10-02', chat: 0, campaign: 0 }, { key: '2026-10-03', chat: 1, campaign: 3 },
+    ]);
+    expect(split.series.reduce((n, p) => n + p.chat + p.campaign, 0)).toBe(split.total);
+    expect(whole.series).toEqual([]);
+  });
+});
+
 describe('failureReportCsv', () => {
   const report = buildReport([
     { code: 131047, uncertain: false, chat: 3, campaign: 1 },
