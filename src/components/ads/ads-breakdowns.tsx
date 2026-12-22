@@ -67,7 +67,7 @@ export function AdsBreakdowns({ range, adAccountId, objectId = null, compact = f
         <SlidingPill />
         {SPLITS.map((s) => (
           <button key={s} type="button" role="radio" aria-checked={split === s} onClick={() => setSplit(s)}
-            className={cn('h-7 rounded-[9px] px-2.5 text-xs font-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring',
+            className={cn('h-7 rounded-[9px] px-2.5 text-xs font-medium outline-none transition-colors duration-150 focus-visible:ring-3 focus-visible:ring-ring/50',
               split === s ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>
             {t(`splits.${s}`)}
           </button>
@@ -96,7 +96,7 @@ export function AdsBreakdowns({ range, adAccountId, objectId = null, compact = f
             <tbody>
               {data.rows.slice(0, compact ? 8 : 25).map((r) => (
                 <tr key={r.dims.join('|')} className="border-t border-separator">
-                  <td className="py-2 pe-3 capitalize text-foreground">{label(r)}</td>
+                  <td className={cn('py-2 pe-3 capitalize text-foreground', !compact && 'text-[15px]')}>{label(r)}</td>
                   <td className="w-[30%] py-2 pe-3">
                     <div className="flex items-center gap-2">
                       <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted" aria-hidden>
@@ -120,15 +120,16 @@ export function AdsBreakdowns({ range, adAccountId, objectId = null, compact = f
 
   if (compact) return <section aria-label={t('title')} className="space-y-2"><h3 className="text-sm font-semibold text-foreground">{t('title')}</h3>{body}</section>;
   return (
-    <details className="group rounded-group border border-separator bg-grouped-surface" open={open} onToggle={(e) => setOpen(e.currentTarget.open)} data-testid="ads-breakdowns">
-      <summary className="flex cursor-pointer items-center justify-between gap-2 list-none rounded-group px-5 py-4 outline-none hover:bg-muted/40 focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
-        <span>
-          <span className="block text-[15px] font-semibold text-foreground">{t('title')}</span>
-          <span className="block text-xs text-muted-foreground">{t('blurb')}</span>
-        </span>
-        <ChevronDown aria-hidden className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180" />
+    <details className="group" open={open} onToggle={(e) => setOpen(e.currentTarget.open)} data-testid="ads-breakdowns">
+      <summary className="flex cursor-pointer items-center justify-between gap-2 list-none rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
+        <div className="min-w-0">
+          <h2 className="text-xl font-semibold tracking-tight text-foreground">{t('title')}</h2>
+          <span className="mt-1 block text-sm text-muted-foreground">{t('blurb')}</span>
+        </div>
+        <ChevronDown aria-hidden className="size-5 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180" />
       </summary>
-      <div className="border-t border-separator p-5">{body}</div>
+      {/* The loading rows drop their own card here, so there is no box in a box. */}
+      <div className="mt-3 rounded-group border border-separator bg-grouped-surface p-5 [&_[data-testid=ads-loading]]:border-0 [&_[data-testid=ads-loading]]:bg-transparent [&_[data-testid=ads-loading]]:p-0">{body}</div>
     </details>
   );
 }

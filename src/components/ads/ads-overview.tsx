@@ -15,6 +15,7 @@ import { useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { Button } from '@/components/ui/button';
 import { InlineError } from '@/components/ui/inline-error';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { authFetch } from '@/lib/auth/client';
 import { cn } from '@/lib/utils';
 import type { AdsOverview as Overview } from '@/lib/meta-ads/overview';
@@ -149,6 +150,8 @@ export function AdsOverview({ range, adAccountId }: { range: AdsRange; adAccount
   const tPlatform = useTranslations('Ads.platforms');
   const { data, failed, load, more, setMore } = useOverview(range, adAccountId);
   const [metric, setMetric] = useState<TrendMetric>('spend');
+  // The trend is one tab stop; the arrow keys move between its days.
+  const [focusDay, setFocusDay] = useState(0);
 
   if (failed) {
     return (
@@ -165,115 +168,163 @@ export function AdsOverview({ range, adAccountId }: { range: AdsRange; adAccount
   const empty = totals.impressions === 0 && totals.spend === 0 && data.conversationsInBodhinox === 0;
 
   const values = data.daily.map((d) => d[metric]);
-  const max = Math.max(1, ...values);
+  const peak = Math.max(0, ...values);
+  const max = peak || 1;
   const fmt = (v: number) => (metric === 'spend' ? money(v) : v.toLocaleString());
+  const total = fmt(values.reduce((a, b) => a + b, 0));
   const platformTotal = data.platforms.reduce((sum, p) => sum + p.impressions, 0);
   const platforms = PLATFORM_ORDER.map((key) => data.platforms.find((p) => p.platform === key)).filter((p): p is Overview['platforms'][number] => !!p);
 
+  const topSpend = Math.max(0, ...data.topCampaigns.map((c) => c.spend));
+  const oneCurrency = data.topCampaigns.every((c) => c.currency === data.topCampaigns[0].currency);
+
   return (
-    <div data-support-area="ads.overview" className="space-y-6" data-testid="ads-overview">
+    <div data-support-area="ads.overview" className="space-y-8" data-testid="ads-overview">
       {empty && <p className="rounded-xl border border-dashed border-border bg-card px-4 py-6 text-center text-sm text-muted-foreground">{t('empty')}</p>}
 
       <OverviewTiles data={data} more={more} setMore={setMore} />
 
-      <section aria-labelledby="ads-trend-title" className="rounded-group border border-separator bg-grouped-surface p-5">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 id="ads-trend-title" className="text-[15px] font-semibold text-foreground">{t('trend')}</h2>
-          <div role="tablist" aria-label={t('metric')} className="relative flex flex-wrap gap-0.5 rounded-xl bg-muted p-[3px]">
-            <SlidingPill />
-            {TREND.map((m) => (
-              <button key={m} type="button" role="tab" aria-selected={metric === m} onClick={() => setMetric(m)}
-                className={cn('h-7 rounded-[9px] px-2.5 text-xs font-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring',
-                  metric === m ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>
-                {t(`metrics.${m}`)}
-              </button>
-            ))}
+      <section aria-labelledby="ads-trend-title" className="space-y-3">
+        <h2 id="ads-trend-title" className="text-xl font-semibold tracking-tight text-foreground">{t('trend')}</h2>
+        <div className="rounded-group border border-separator bg-grouped-surface p-5">
+          <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[13px] text-muted-foreground">{t(`metrics.${metric}`)}</p>
+              <p className="text-[28px] font-semibold tracking-tight [overflow-wrap:anywhere] tabular-nums text-foreground">{total}</p>
+            </div>
+            <div role="tablist" aria-label={t('metric')} className="relative flex flex-wrap gap-0.5 rounded-xl bg-muted p-[3px]">
+              <SlidingPill />
+              {TREND.map((m) => (
+                <button key={m} type="button" role="tab" aria-selected={metric === m} onClick={() => setMetric(m)}
+                  className={cn('h-7 rounded-[9px] px-2.5 text-xs font-medium outline-none transition-colors duration-150 focus-visible:ring-3 focus-visible:ring-ring/50',
+                    metric === m ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>
+                  {t(`metrics.${m}`)}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
-        <figure className="space-y-1.5">
-          <div className="flex h-40 items-end gap-[2px]" role="img"
-            aria-label={t('trendLabel', { metric: t(`metrics.${metric}`), total: fmt(values.reduce((a, b) => a + b, 0)) })}>
-            {data.daily.map((d) => (
-              <div key={d.day} className="flex h-full min-w-0 flex-1 flex-col justify-end" title={`${d.day}: ${fmt(d[metric])}`}>
-                <div className="rounded-t-[3px] bg-primary/80" style={{ height: `${Math.max(d[metric] > 0 ? 3 : 0, (d[metric] / max) * 100)}%` }} />
+          <figure className="space-y-1.5">
+            <p aria-hidden className="min-h-4 text-end text-xs tabular-nums text-muted-foreground">{peak > 0 && fmt(peak) !== '-' && fmt(peak)}</p>
+            <div className="relative h-40">
+              <div aria-hidden className="pointer-events-none absolute inset-0">
+                {['top-0', 'top-1/2', 'bottom-0'].map((at) => <div key={at} className={cn('absolute inset-x-0 border-t border-separator', at)} />)}
               </div>
-            ))}
-          </div>
-          <figcaption className="flex justify-between text-xs tabular-nums text-muted-foreground">
-            {/* Noon, so the day stays the same in the workspace's time zone. */}
-            {[data.daily[0], data.daily[data.daily.length - 1]].map((d, i) => d && <span key={i}>{formatWith(`${d.day}T12:00:00Z`, { month: 'short', day: 'numeric' })}</span>)}
-          </figcaption>
-        </figure>
-      </section>
-
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <section aria-labelledby="ads-platforms-title" className="rounded-group border border-separator bg-grouped-surface p-5">
-          <h2 id="ads-platforms-title" className="text-[15px] font-semibold text-foreground">{t('platforms')}</h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">{t('platformsHint')}</p>
-          {platforms.length === 0 ? (
-            <p className="mt-4 text-sm text-muted-foreground">{t('noPlatforms')}</p>
-          ) : (
-            <>
-              <div className="mt-4 flex h-3 overflow-hidden rounded-full bg-muted" aria-hidden>
-                {platforms.map((p) => (
-                  <div key={p.platform} className={PLATFORM_COLOR[p.platform as PlatformKey]} style={{ width: `${platformTotal ? (p.impressions / platformTotal) * 100 : 0}%` }} />
+              <div className="absolute inset-0 flex items-end gap-[2px]" role="img"
+                aria-label={t('trendLabel', { metric: t(`metrics.${metric}`), total })}>
+                {data.daily.map((d) => (
+                  <div key={d.day} className="flex h-full min-w-0 flex-1 flex-col justify-end">
+                    <div className="rounded-t-[4px] bg-primary" style={{ height: `${Math.max(d[metric] > 0 ? 3 : 0, (d[metric] / max) * 100)}%` }} />
+                  </div>
                 ))}
               </div>
-              <div className="mt-4 overflow-x-auto">
-              <table className="w-full text-sm [&_td:not(:first-child)]:ps-3 [&_th:not(:first-child)]:ps-3">
-                <thead className="text-start text-xs text-muted-foreground">
-                  <tr>
-                    <th className="pb-2 text-start font-medium">{t('platform')}</th>
-                    <th className="pb-2 text-end font-medium">{t('spend')}</th>
-                    <th className="pb-2 text-end font-medium">{t('impressions')}</th>
-                    <th className="pb-2 text-end font-medium">{t('results')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {platforms.map((p) => (
-                    <tr key={p.platform} className="border-t border-border/70">
-                      <td className="py-2">
-                        <span className="flex items-center gap-2">
-                          <span className={cn('size-2.5 rounded-full', PLATFORM_COLOR[p.platform as PlatformKey])} aria-hidden />
-                          {tPlatform(p.platform)}
-                        </span>
-                      </td>
-                      <td className="py-2 text-end tabular-nums">{money(p.spend)}</td>
-                      <td className="py-2 text-end tabular-nums">{formatNumber(p.impressions)}</td>
-                      <td className="py-2 text-end tabular-nums">{formatNumber(p.conversationsStarted + p.leads)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              {/* Over the picture, not inside it: an image role cannot hold buttons. */}
+              <div className="absolute inset-0 flex gap-[2px]">
+                {data.daily.map((d, i) => (
+                  <Tooltip key={d.day}>
+                    <TooltipTrigger delay={60} closeDelay={0} type="button" aria-label={`${d.day}: ${fmt(d[metric])}`}
+                      tabIndex={i === Math.min(focusDay, data.daily.length - 1) ? 0 : -1}
+                      onFocus={() => setFocusDay(i)}
+                      onKeyDown={(e) => {
+                        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+                        e.preventDefault();
+                        const forward = (e.key === 'ArrowRight') !== (getComputedStyle(e.currentTarget).direction === 'rtl');
+                        const next = forward ? e.currentTarget.nextElementSibling : e.currentTarget.previousElementSibling;
+                        (next as HTMLElement | null)?.focus();
+                      }}
+                      className="min-w-0 flex-1 rounded-sm outline-none hover:bg-foreground/5 focus-visible:ring-3 focus-visible:ring-ring/50" />
+                    <TooltipContent>{d.day}: {fmt(d[metric])}</TooltipContent>
+                  </Tooltip>
+                ))}
               </div>
-            </>
-          )}
+            </div>
+            <figcaption className="flex justify-between text-xs tabular-nums text-muted-foreground">
+              {/* Noon, so the day stays the same in the workspace's time zone. */}
+              {[data.daily[0], data.daily[data.daily.length - 1]].map((d, i) => d && <span key={i}>{formatWith(`${d.day}T12:00:00Z`, { month: 'short', day: 'numeric' })}</span>)}
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
+        <section aria-labelledby="ads-platforms-title" className="row-span-2 grid min-w-0 grid-cols-1 grid-rows-subgrid gap-y-3">
+          <div>
+            <h2 id="ads-platforms-title" className="text-xl font-semibold tracking-tight text-foreground">{t('platforms')}</h2>
+            <p className="mt-1 text-sm text-muted-foreground">{t('platformsHint')}</p>
+          </div>
+          <div className="rounded-group border border-separator bg-grouped-surface p-5">
+            {platforms.length === 0 ? (
+              <p className="text-sm text-muted-foreground">{t('noPlatforms')}</p>
+            ) : (
+              <>
+                <div className={cn('flex h-3 gap-0.5 overflow-hidden rounded-full', !platformTotal && 'bg-muted')} aria-hidden>
+                  {platforms.filter((p) => p.impressions > 0).map((p) => (
+                    <div key={p.platform} className={cn('basis-0', PLATFORM_COLOR[p.platform as PlatformKey])} style={{ flexGrow: p.impressions }} />
+                  ))}
+                </div>
+                <div className="mt-4 overflow-x-auto">
+                <table className="w-full text-sm [&_td:not(:first-child)]:ps-3 [&_th:not(:first-child)]:ps-3">
+                  <thead className="text-start text-xs text-muted-foreground">
+                    <tr>
+                      <th className="pb-2 text-start font-medium">{t('platform')}</th>
+                      <th className="pb-2 text-end font-medium">{t('spend')}</th>
+                      <th className="pb-2 text-end font-medium">{t('impressions')}</th>
+                      <th className="pb-2 text-end font-medium">{t('results')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {platforms.map((p) => (
+                      <tr key={p.platform} className="border-t border-separator">
+                        <td className="py-3 text-[15px]">
+                          <span className="flex items-center gap-2">
+                            <span className={cn('size-2.5 shrink-0 rounded-full', PLATFORM_COLOR[p.platform as PlatformKey])} aria-hidden />
+                            {tPlatform(p.platform)}
+                          </span>
+                        </td>
+                        <td className="py-3 text-end font-medium tabular-nums text-foreground">{money(p.spend)}</td>
+                        <td className="py-3 text-end font-medium tabular-nums text-foreground">{formatNumber(p.impressions)}</td>
+                        <td className="py-3 text-end font-medium tabular-nums text-foreground">{formatNumber(p.conversationsStarted + p.leads)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                </div>
+              </>
+            )}
+          </div>
         </section>
 
-        <section aria-labelledby="ads-top-title" className="rounded-group border border-separator bg-grouped-surface p-5">
-          <h2 id="ads-top-title" className="text-[15px] font-semibold text-foreground">{t('topCampaigns')}</h2>
-          {data.topCampaigns.length === 0 ? (
-            <p className="mt-4 text-sm text-muted-foreground">{t('noCampaigns')}</p>
-          ) : (
-            <ol className="divide-separator mt-2 divide-y">
-              {data.topCampaigns.map((c) => {
-                const results = c.conversationsStarted + c.leads;
-                return (
-                  <li key={c.id} className="flex items-center justify-between gap-3 py-2.5">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-foreground">{c.name ?? c.id}</p>
-                      {results > 0 && (
-                        <p className="text-xs text-muted-foreground">
-                          {t('campaignResults', { results, cost: formatMoneyValue(ratio(c.spend, results), c.currency) })}
-                        </p>
-                      )}
-                    </div>
-                    <span className="shrink-0 text-sm font-semibold tabular-nums">{formatMoneyValue(c.spend, c.currency)}</span>
-                  </li>
-                );
-              })}
-            </ol>
-          )}
+        <section aria-labelledby="ads-top-title" className="row-span-2 grid min-w-0 grid-cols-1 grid-rows-subgrid gap-y-3">
+          <h2 id="ads-top-title" className="text-xl font-semibold tracking-tight text-foreground">{t('topCampaigns')}</h2>
+          <div className="rounded-group border border-separator bg-grouped-surface px-5 py-2">
+            {data.topCampaigns.length === 0 ? (
+              <p className="py-3 text-sm text-muted-foreground">{t('noCampaigns')}</p>
+            ) : (
+              <ol className="divide-separator divide-y">
+                {data.topCampaigns.map((c, i) => {
+                  const results = c.conversationsStarted + c.leads;
+                  return (
+                    <li key={c.id} className="flex items-center gap-3 py-3">
+                      <span aria-hidden className="w-5 shrink-0 text-[13px] tabular-nums text-muted-foreground">{i + 1}</span>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[15px] font-medium text-foreground">{c.name ?? c.id}</p>
+                        {results > 0 && (
+                          <p className="text-xs text-muted-foreground">
+                            {t('campaignResults', { results, cost: formatMoneyValue(ratio(c.spend, results), c.currency) })}
+                          </p>
+                        )}
+                        {oneCurrency && topSpend > 0 && (
+                          <div aria-hidden className="mt-1.5 h-1 overflow-hidden rounded-full bg-muted">
+                            <div className="h-full rounded-full bg-primary" style={{ width: `${(c.spend / topSpend) * 100}%` }} />
+                          </div>
+                        )}
+                      </div>
+                      <span className="shrink-0 text-sm font-semibold tabular-nums">{formatMoneyValue(c.spend, c.currency)}</span>
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+          </div>
         </section>
       </div>
 
