@@ -470,6 +470,10 @@ model broadcasts {
   cost_cap_hit String?
   /// 20270314400000: an admin chose to send people without a price, uncounted.
   cost_unpriced_allowed Boolean @default(false)
+  /// 20270321200000: people with a missing value and no fallback text: skip or send_empty; NULL = sent empty (lib/broadcasts/create-campaign).
+  missing_value_mode String?
+  /// 20270321200000: each person gets their own header file of this kind (image, video, document); NULL = one header for everyone.
+  person_media_kind String?
   @@unique([account_id, id])
   @@unique([account_id, client_request_id], map: "broadcasts_account_client_request_id_key")
 }
@@ -569,6 +573,10 @@ model broadcast_recipients {
   variant_id String? @db.Uuid
   /// 20270314400200: the list price (paise) this person was counted at; NULL = not counted, 0 = counted without a price.
   cost_claimed_minor Decimal? @db.Decimal(14, 4)
+  /// 20270321200200: this person's own header picture or file (lib/broadcasts/person-media); fixed at creation.
+  header_media_url String?
+  /// 20270321200200: when the worker checked that link; NULL = not checked yet.
+  header_media_checked_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
 }
 

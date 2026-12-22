@@ -3037,7 +3037,17 @@
           "campaign": "캠페인",
           "hint": "누군가 클릭할 때 링크에 추가됩니다. 링크에 이미 있는 태그는 그대로 둡니다.",
           "preview": "{url} 열기"
-        }
+        },
+        "fallbackLabel": "대체 텍스트(선택 사항)",
+        "fallbackHint": "이 사람에게 값이 없을 때 사용됩니다.",
+        "missingTitle": "값이 없는 사람이 있을 때",
+        "missingSkip": "값이 없는 사람 건너뛰기",
+        "missingSendEmpty": "값을 비워 두고 보내기",
+        "missingHint": "WhatsApp은 보통 값이 비어 있는 메시지를 거부합니다.",
+        "mediaSame": "모두에게 동일",
+        "mediaPerPerson": "CSV 열에서 사람마다 하나씩",
+        "mediaColumnLabel": "링크가 있는 열",
+        "mediaColumnHint": "각 셀에는 파일로 바로 연결되는 공개 https 링크가 있어야 합니다: {formats}, 최대 {max}MB. 작동하는 링크가 없는 사람은 건너뜁니다."
       },
       "scheduleSend": {
         "title": "검토 및 전송",
@@ -25938,6 +25948,14 @@
       "unlisted_code": {
         "title": "기타 Meta 오류",
         "advice": "Meta가 아직 설명하지 않는 이유를 보냈습니다. Meta 문서에서 코드를 찾아보세요."
+      },
+      "campaign_missing_value": {
+        "title": "건너뜀: 값이 없음",
+        "advice": "이 사람에게 메시지 변수 중 하나의 값이 없었고 대체 텍스트도 설정되지 않았습니다. 연락처에 값을 추가하거나 새 캠페인에서 대체 텍스트를 설정하세요."
+      },
+      "campaign_media_link": {
+        "title": "건너뜀: 이미지 또는 파일을 사용할 수 없음",
+        "advice": "이 사람의 링크가 없거나, 공개되지 않았거나, WhatsApp이 허용하는 파일이 아닙니다. CSV에서 링크를 수정한 후 이 사람들에게 새 캠페인을 보내세요."
       }
     },
     "retry": {

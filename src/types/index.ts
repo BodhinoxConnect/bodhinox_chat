@@ -805,6 +805,10 @@ export interface Broadcast {
   pause_reason?: 'spam_limit' | 'payment_issue' | 'template_unavailable' | 'token_invalid' | 'awaiting_template' | 'template_changed' | 'cost_cap' | null;
   /** ie-e: the campaign's cost cap in paise of Meta's list prices; null = none. */
   cost_cap_minor?: number | string | null;
+  /** v3.1-a: people with a missing value were skipped or sent the value empty; null = sent empty, as before. */
+  missing_value_mode?: 'skip' | 'send_empty' | null;
+  /** v3.1-a: each person gets their own header file of this kind. */
+  person_media_kind?: 'image' | 'video' | 'document' | null;
   /** ie-e: why the last cost pause happened; read only while pause_reason is 'cost_cap'. */
   cost_cap_hit?: 'campaign' | 'month' | 'unpriced' | null;
   /** ie-e: an admin chose to send people without a price, uncounted. */
@@ -849,8 +853,10 @@ export interface BroadcastRecipient {
   read_at?: string;
   replied_at?: string;
   error_message?: string;
-  /** Meta's numeric error code for a failed send; 131049 and 131026 are final (never retried). */
+  /** Meta's numeric error code for a failed send; 131049 and 131026 are final (never retried). Negative: our own skip. */
   error_code?: number | null;
+  /** v3.1-a: this person's own header picture or file. */
+  header_media_url?: string | null;
   /** The A/B version this person gets (v1.4-l); null without a test, and while this person is held back (v1.4-m). */
   variant_id?: string | null;
   /**

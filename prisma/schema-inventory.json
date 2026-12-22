@@ -2514,6 +2514,22 @@
         "default": "false",
         "reference": null,
         "definition": "cost_unpriced_allowed boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "missing_value_mode",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "missing_value_mode text"
+      },
+      {
+        "name": "person_media_kind",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "person_media_kind text"
       }
     ],
     "broadcast_recipients": [
@@ -2692,6 +2708,22 @@
         "default": null,
         "reference": null,
         "definition": "variant_id uuid"
+      },
+      {
+        "name": "header_media_url",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "header_media_url text"
+      },
+      {
+        "name": "header_media_checked_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "header_media_checked_at timestamptz"
       }
     ],
     "automations": [

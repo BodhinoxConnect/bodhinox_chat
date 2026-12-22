@@ -591,6 +591,9 @@ export function validateWrite(
         'cost_cap_hit',
         'cost_unpriced_allowed',
         'cost_claimed_minor',
+        // Personalised campaigns (v3.1-a): set at creation, checked by the worker.
+        'missing_value_mode',
+        'person_media_kind',
         'click_count',
         'clicked_at',
         // Conversation lifecycle and SLA stamps belong to the conversation_lifecycle

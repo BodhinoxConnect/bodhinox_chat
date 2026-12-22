@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   finalRecipientMessage,
   FINAL_RECIPIENT_CODES,
+  MEDIA_LINK_SKIP_CODE,
+  MISSING_VALUE_SKIP_CODE,
+  RETRYABLE_RECIPIENT_FILTER,
   haltReasonForCode,
   templateUnavailable,
 } from './send-refusal-codes';
@@ -25,11 +28,20 @@ describe('Meta send refusals', () => {
   });
 
   it('marks 131049 and 131026 final for the person, with a clear reason, and nothing else', () => {
-    expect([...FINAL_RECIPIENT_CODES].sort()).toEqual([131026, 131049]);
+    expect([...FINAL_RECIPIENT_CODES].filter((code) => code > 0).sort()).toEqual([131026, 131049]);
     expect(finalRecipientMessage(131049)).toMatch(/marketing message limit/);
     expect(finalRecipientMessage(131026)).toMatch(/cannot receive WhatsApp messages/);
     expect(finalRecipientMessage(131048)).toBeNull();
     expect(finalRecipientMessage(null)).toBeNull();
+  });
+
+  it("keeps Bodhinox's own skips out of Retry failed too (v3.1-a)", () => {
+    expect([MISSING_VALUE_SKIP_CODE, MEDIA_LINK_SKIP_CODE]).toEqual([-4701, -4702]);
+    for (const code of [MISSING_VALUE_SKIP_CODE, MEDIA_LINK_SKIP_CODE]) {
+      expect(FINAL_RECIPIENT_CODES.has(code)).toBe(true);
+      expect(RETRYABLE_RECIPIENT_FILTER).toContain(`error_code.neq.${code}`);
+      expect(finalRecipientMessage(code)).toBeNull();
+    }
   });
 
   it('refuses paused, disabled and rejected templates, in any case', () => {

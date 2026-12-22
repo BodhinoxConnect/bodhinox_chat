@@ -3037,7 +3037,17 @@
           "campaign": "Campanha",
           "hint": "Adicionadas ao link quando alguém clica. Uma tag que já está no seu link é mantida.",
           "preview": "Abre {url}"
-        }
+        },
+        "fallbackLabel": "Texto alternativo (opcional)",
+        "fallbackHint": "Usado quando esta pessoa não tem valor.",
+        "missingTitle": "Quando alguém não tem um valor",
+        "missingSkip": "Pular pessoas com um valor ausente",
+        "missingSendEmpty": "Enviar com o valor vazio",
+        "missingHint": "O WhatsApp costuma recusar mensagens com um valor vazio.",
+        "mediaSame": "Igual para todos",
+        "mediaPerPerson": "Um por pessoa, de uma coluna do CSV",
+        "mediaColumnLabel": "Coluna com os links",
+        "mediaColumnHint": "Cada célula contém um link https público direto para o arquivo: {formats}, até {max} MB. Pessoas sem um link que funcione são puladas."
       },
       "scheduleSend": {
         "title": "Revisar e enviar",
@@ -25938,6 +25948,14 @@
       "unlisted_code": {
         "title": "Outro erro da Meta",
         "advice": "A Meta deu um motivo que ainda não explicamos. Procure o código na documentação da Meta."
+      },
+      "campaign_missing_value": {
+        "title": "Pulado: faltava um valor",
+        "advice": "Esta pessoa não tinha valor para uma das variáveis da mensagem e nenhum texto alternativo foi definido. Adicione o valor ao contato ou defina um texto alternativo em uma nova campanha."
+      },
+      "campaign_media_link": {
+        "title": "Pulado: não foi possível usar a imagem ou o arquivo",
+        "advice": "O link desta pessoa estava ausente, não era público ou não era um arquivo aceito pelo WhatsApp. Corrija o link no seu CSV e envie uma nova campanha para essas pessoas."
       }
     },
     "retry": {

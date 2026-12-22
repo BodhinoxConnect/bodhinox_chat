@@ -40,6 +40,7 @@ import {
   unlockBroadcastDelivery,
 } from '@/lib/broadcasts/schedule';
 import { broadcastHalted } from '@/lib/broadcasts/pause';
+import { checkCampaignMediaLinks } from '@/lib/broadcasts/person-media';
 import { requeueForSendWindow } from '@/lib/broadcasts/send-window';
 import { broadcastChannel, deliverInstagramBroadcast } from '@/lib/broadcasts/instagram';
 import { NUMBER_DISCONNECTED_REASON } from '@/lib/whatsapp/number-admin';
@@ -335,7 +336,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         // One "Retry failed" request: rows Meta failed after accepting them get a new send.
         if (scope !== 'pending' && job.payload.retryId !== undefined)
           await prepareFailedRetry(accountId, broadcastId, uuid(job.payload.retryId));
-        const { plan, remaining } = await planBroadcastResume(
+        let { plan, remaining } = await planBroadcastResume(
           db,
           accountId,
           broadcastId,
@@ -343,6 +344,22 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           // The wake-up of a held "Retry failed": only the people that pass held.
           scope === 'failed' ? heldRecipientIds(job.payload) : undefined
         );
+        // v3.1-a: a picture or file per person. Every link is checked before the first message goes out; people whose link
+        // cannot be used are failed with the reason, and the rest is planned again without them.
+        if (scope === 'pending' && plan.personMediaKind) {
+          const phase = await checkCampaignMediaLinks(accountId, broadcastId, plan.personMediaKind, { deadline: deadline!, assertLease, shouldStop });
+          if (phase.stopped) { await requeueForSendWindow(accountId, broadcastId, job.payload, job.id); return; }
+          if (!phase.done) {
+            await enqueueJob('broadcast.dispatch', { broadcastId, scope: 'pending' }, {
+              tenantId: accountId,
+              runAt: nextPassAt(),
+              requeueCompleted: true,
+              dedupeKey: `broadcast:${broadcastId}:media:${job.id}`,
+            });
+            return;
+          }
+          if (phase.worked) ({ plan, remaining } = await planBroadcastResume(db, accountId, broadcastId, scope));
+        }
         // Claimed only once the plan succeeded, so a planning error leaves the status as it was.
         if (!(await claimBroadcastStart(accountId, broadcastId))) return;
         // ie-e: the estimated cost of each message is claimed before it is sent; at a cap the campaign pauses.
