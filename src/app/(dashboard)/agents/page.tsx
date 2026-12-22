@@ -105,7 +105,6 @@ export default function AgentsPage() {
         // On Agents the big Khaga is on the page itself; the other sections keep a small one by the title.
         leading={decided && current !== 'agents' ? <KhagaMini state={awake ? 'idle' : 'asleep'} className="me-1" /> : undefined}
         title={t('title')}
-        subtitle={t('description')}
         primaryAction={decided && canEdit ? (
           <Button type="button" className="min-h-11 sm:min-h-8" onClick={addAgent}><Plus aria-hidden />{t('newAgent')}</Button>
         ) : undefined}
