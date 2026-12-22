@@ -54,6 +54,9 @@ import { TemplateTimeline } from '@/components/templates/template-timeline';
 import { TemplateAnalyticsAction } from '@/components/analytics/templates/template-analytics-dialog';
 import { TemplateLibraryDialog } from '@/components/templates/template-library-dialog';
 import { TemplateAiDialog } from '@/components/templates/template-ai-dialog';
+import {
+  ArchivedTemplates, TemplateArchivedButton, TemplateBulkBar, TemplateOrganiseBadges, TemplateSelect, useTemplateOrganise,
+} from '@/components/templates/template-organise';
 import type { TemplateDraftInput } from '@/components/templates/types';
 import {
   TEMPLATE_TABS,
@@ -209,6 +212,9 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
       setLoading(false);
     }
   }
+
+  // Bulk archive, delete and team limits (v3.1-d): renders nothing while the switch is off.
+  const organise = useTemplateOrganise(canEdit, fetchTemplates);
 
   function openEditor(next: Omit<EditorState, 'key'>) {
     setEditor((prev) => ({ ...next, key: (prev?.key ?? 0) + 1 }));
@@ -411,6 +417,8 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
           message={t('toastLoadFailed')}
           onRetry={() => { setLoading(true); void fetchTemplates(); }}
         />
+      ) : organise.enabled && organise.showArchived ? (
+        <ArchivedTemplates organise={organise} />
       ) : onNumber.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-12 text-center">
@@ -423,6 +431,11 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
                 <BookOpen className="size-4" />
                 {t('browseLibrary')}
               </Button>
+            )}
+            {organise.archived.length + organise.deleting.length > 0 && (
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                <TemplateArchivedButton organise={organise} />
+              </div>
             )}
           </CardContent>
         </Card>
@@ -452,6 +465,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
                   </span>
                 </Button>
               ))}
+              <TemplateArchivedButton organise={organise} />
             </div>
             <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
             <SegmentedControl<CategoryFilter>
@@ -473,6 +487,8 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
             </div>
             </div>
           </div>
+
+          <TemplateBulkBar organise={organise} shown={visible} rows={onNumber} />
 
           {visible.length === 0 ? (
             <Card>
@@ -581,7 +597,10 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
                 return (
                   <Card key={template.id} className="transition-shadow duration-150 hover:shadow-md">
                     <CardContent className="flex h-full flex-col gap-3 pt-4">
-                      <h3 className="break-all font-mono text-sm font-medium text-foreground">{template.name}</h3>
+                      <div className="flex items-start gap-2">
+                        <TemplateSelect organise={organise} template={template} />
+                        <h3 className="break-all font-mono text-sm font-medium text-foreground">{template.name}</h3>
+                      </div>
                       <div className="space-y-2 min-w-0 flex-1">
                         <div className="flex items-center gap-2 flex-wrap">
                           <Badge
@@ -614,6 +633,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
                               {t('health.label', { level: healthLabel[health] })}
                             </Badge>
                           )}
+                          <TemplateOrganiseBadges organise={organise} template={template} />
                         </div>
                         {/* The template as the customer sees it: header, body, footer and buttons in a chat bubble. */}
                         <div className="max-h-72 overflow-hidden [&_p.whitespace-pre-wrap]:line-clamp-6">
@@ -675,6 +695,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
           draftId={editor.draftId}
           editingStatus={editor.editingStatus}
           whatsappConfigId={numberId}
+          oneTapEnabled={organise.oneTap}
           onRefresh={fetchTemplates}
         />
       )}

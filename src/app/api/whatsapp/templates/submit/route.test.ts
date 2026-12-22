@@ -361,3 +361,20 @@ describe('WhatsApp call button (left-a)', () => {
     expect(JSON.stringify(meta.submit.mock.calls[0])).toContain('voice_call')
   })
 })
+
+describe('one-tap login codes (v3.1-d)', () => {
+  afterEach(() => vi.unstubAllEnvs())
+  const oneTap = {
+    name: 'otp', category: 'Authentication', language: 'en_US', template_kind: 'authentication', body_text: '',
+    auth_options: { otp_type: 'ONE_TAP', supported_apps: [{ package_name: 'com.example.app', signature_hash: 'K8a/AINcGX7' }] },
+  }
+
+  it('are refused before Meta while the switch is off, and submitted while it is on', async () => {
+    vi.stubEnv('TEMPLATE_ONE_TAP_ENABLED', '')
+    expect((await submit(oneTap)).status).toBe(400)
+    expect(meta.submit).not.toHaveBeenCalled()
+    vi.stubEnv('TEMPLATE_ONE_TAP_ENABLED', 'true')
+    expect((await submit(oneTap)).status).toBe(200)
+    expect(JSON.stringify(meta.submit.mock.calls[0])).toContain('com.example.app')
+  })
+})

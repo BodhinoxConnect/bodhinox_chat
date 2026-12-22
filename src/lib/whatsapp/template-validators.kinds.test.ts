@@ -258,6 +258,40 @@ describe('carousel', () => {
   });
 });
 
+describe('one-tap autofill codes (v3.1-d)', () => {
+  const app = (n = 1) => ({ package_name: `com.example.app${n}`, signature_hash: 'K8a/AINcGX7' });
+  const oneTap = (over: Record<string, unknown> = {}) =>
+    auth({ auth_options: { otp_type: 'ONE_TAP', supported_apps: [app()], ...over } as never });
+
+  it('accepts one to five Android apps, with or without autofill text', () => {
+    ok(() => validateTemplatePayload(oneTap()));
+    ok(() => validateTemplatePayload(oneTap({ autofill_text: 'Autofill', button_text: 'Copy', supported_apps: [1, 2, 3, 4, 5].map(app) })));
+  });
+
+  it.each([[undefined], [[]], [[1, 2, 3, 4, 5, 6].map(app)]])('needs one to five apps (%#)', (supported_apps) => {
+    expectError(() => validateTemplatePayload(oneTap({ supported_apps })), 'authOneTapApps', { max: 5 });
+  });
+
+  it.each(['example', 'com.1example.app', `com.${'a'.repeat(221)}`, 'com.example app', ''])('refuses the package name %s', (package_name) => {
+    expectError(() => validateTemplatePayload(oneTap({ supported_apps: [app(), { ...app(2), package_name }] })), 'authOneTapPackage', { n: 2, max: 224 });
+  });
+
+  it.each(['K8a/AINcGX', 'K8a/AINcGX77', 'K8a-AINcGX7', ''])('refuses the signature hash %s', (signature_hash) => {
+    expectError(() => validateTemplatePayload(oneTap({ supported_apps: [{ ...app(), signature_hash }] })), 'authOneTapHash', { n: 1, length: 11 });
+  });
+
+  it('refuses a repeated app and a blank or long button text', () => {
+    expectError(() => validateTemplatePayload(oneTap({ supported_apps: [app(), app()] })), 'authOneTapDuplicate', { n: 2 });
+    expectError(() => validateTemplatePayload(oneTap({ autofill_text: ' ' })), 'authOneTapTextEmpty');
+    expectError(() => validateTemplatePayload(oneTap({ autofill_text: 'x'.repeat(26) })), 'authOneTapTextTooLong', { max: 25, got: 26 });
+  });
+
+  it('refuses the one-tap settings on a copy code', () => {
+    for (const extra of [{ supported_apps: [app()] }, { autofill_text: 'Autofill' }])
+      expectError(() => validateTemplatePayload(auth({ auth_options: { otp_type: 'COPY_CODE', ...extra } })), 'authOneTapOnly');
+  });
+});
+
 describe('authentication', () => {
   it('accepts the minimal shape and reports the one code variable', () => {
     expect(validateTemplatePayload(auth())).toEqual({ bodyVarCount: 1, headerVarCount: 0 });
@@ -280,7 +314,7 @@ describe('authentication', () => {
   it('requires options with the COPY_CODE otp type', () => {
     expectError(() => validateTemplatePayload(auth({ auth_options: null })), 'authOptionsRequired');
     expectError(
-      () => validateTemplatePayload(auth({ auth_options: { otp_type: 'ONE_TAP' as never } })),
+      () => validateTemplatePayload(auth({ auth_options: { otp_type: 'ZERO_TAP' as never } })),
       'authOtpType',
     );
   });

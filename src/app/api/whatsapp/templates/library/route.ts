@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/data/server';
 import { getT } from '@/lib/i18n/translate';
-import { libraryIndustryLabel, listLibraryTemplates } from '@/lib/whatsapp/template-library';
+import { LIBRARY_WORDINGS, libraryIndustryLabel, listLibraryTemplates } from '@/lib/whatsapp/template-library';
 import { templateLanguageForAppLocale } from '@/lib/whatsapp/template-languages';
+import { templateOrganiseEnabled } from '@/lib/whatsapp/template-organise-flag';
 
 const t = getT('Api');
 
@@ -15,9 +16,12 @@ const t = getT('Api');
  * so the editor can prefill it. Copying an entry only fills the editor;
  * saving and submitting go through the existing template routes.
  *
+ * `?wording=hi` answers the messages in Hindi (language 'hi') while
+ * TEMPLATE_ORGANISE_ENABLED is on (v3.1-d); `wordings` then lists the choices.
+ *
  * Available to any signed-in user.
  */
-export async function GET() {
+export async function GET(request: Request) {
   const db = await createClient();
   const {
     data: { user },
@@ -28,9 +32,15 @@ export async function GET() {
       { status: 401 }
     );
   }
-  const templates = listLibraryTemplates().map((tpl) => ({
+  const organise = templateOrganiseEnabled();
+  const wording = organise && new URL(request.url).searchParams.get('wording') === 'hi' ? 'hi' : 'default';
+  const templates = listLibraryTemplates(wording).map((tpl) => ({
     ...tpl,
     industry_label: libraryIndustryLabel(tpl.industry),
   }));
-  return NextResponse.json({ language: templateLanguageForAppLocale(), templates });
+  return NextResponse.json({
+    language: wording === 'hi' ? 'hi' : templateLanguageForAppLocale(),
+    templates,
+    ...(organise ? { wordings: LIBRARY_WORDINGS } : {}),
+  });
 }

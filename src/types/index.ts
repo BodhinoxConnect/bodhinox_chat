@@ -676,8 +676,19 @@ export interface AuthTemplateOptions {
   /** 1-90 minutes; shown as a footer by Meta when set. */
   code_expiration_minutes?: number;
   add_security_recommendation?: boolean;
-  otp_type: 'COPY_CODE';
+  /** ONE_TAP: Android fills the code in the business's own app; other phones show the copy-code button (v3.1-d). */
+  otp_type: 'COPY_CODE' | 'ONE_TAP';
   button_text?: string;
+  /** ONE_TAP: the autofill button's text, at most 25 characters. */
+  autofill_text?: string;
+  /** ONE_TAP: one to five Android apps that may read the code. */
+  supported_apps?: AuthSupportedApp[];
+}
+
+/** An Android app a one-tap code may be filled into: its package name and 11-character signing hash. */
+export interface AuthSupportedApp {
+  package_name: string;
+  signature_hash: string;
 }
 
 export interface LimitedTimeOffer {
@@ -715,6 +726,12 @@ export interface MessageTemplate {
   submission_error?: string;
   last_submitted_at?: string;
   created_at: string;
+  /** v3.1-d: hidden from members' lists; what already uses the template keeps sending. */
+  archived_at?: string | null;
+  /** v3.1-d: waiting for the delete job. */
+  delete_requested_at?: string | null;
+  /** v3.1-d: why the last requested delete stopped (template-delete-job.ts TemplateDeleteError). */
+  delete_error?: string | null;
 }
 
 export interface Pipeline {

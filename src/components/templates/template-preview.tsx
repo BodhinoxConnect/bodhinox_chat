@@ -139,7 +139,7 @@ export function TemplatePreview({ template, bare = false }: {
           <ButtonRow
             button={{
               type: 'COPY_CODE',
-              text: auth?.button_text || t('copyCode'),
+              text: auth?.otp_type === 'ONE_TAP' ? auth.autofill_text || t('autofill') : auth?.button_text || t('copyCode'),
               example: SAMPLE_AUTH_CODE,
             }}
           />

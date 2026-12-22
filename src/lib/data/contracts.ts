@@ -613,6 +613,9 @@ export function validateWrite(
     // that raised it; a browser may only mark its own notifications read.
     if (browser && name === 'notifications' && ['link', 'dedupe_key', 'instagram_account_id'].includes(field))
       throw new ContractError(`Field ${field} is server-managed`);
+    // v3.1-d: a template is archived and marked for deletion only through POST /api/whatsapp/templates/organise (audited) and its job.
+    if (browser && name === 'message_templates' && ['archived_at', 'archived_by', 'delete_requested_at', 'delete_error'].includes(field))
+      throw new ContractError(`Field ${field} is server-managed`);
     // A conversation's channel, Instagram account and website chat widget are fixed by
     // the inbound pipeline that created it; every send route derives the channel from the row.
     if (browser && name === 'conversations' && ['channel', 'instagram_account_id', 'web_widget_id'].includes(field))

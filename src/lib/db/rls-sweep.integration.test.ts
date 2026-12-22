@@ -645,6 +645,19 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     expect(rows).toEqual([{ name: table, forced: true, policies: ["tenant_read", "worker_write"], app_reads: true, app_writes: false, worker_inserts: true }]);
   });
 
+  it("[TEN-01] covers the template team limits (v3.1-d): forced RLS, a tenant policy, admins write, the worker only reads", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid ORDER BY 1) AS policies,
+        (SELECT pg_get_expr(polwithcheck, polrelid) LIKE '%app_write_allowed(%admin%' FROM pg_policy WHERE polrelid = c.oid AND polname = 'tenant_write') AS admin_writes,
+        has_table_privilege('bodhinox_app', c.oid, 'SELECT') AND has_table_privilege('bodhinox_app', c.oid, 'INSERT') AS app,
+        has_table_privilege('bodhinox_worker', c.oid, 'SELECT') AS worker_reads,
+        has_table_privilege('bodhinox_worker', c.oid, 'INSERT') OR has_table_privilege('bodhinox_worker', c.oid, 'DELETE')
+          OR has_any_column_privilege('bodhinox_worker', c.oid, 'UPDATE') AS worker_writes
+      FROM pg_class c WHERE c.oid = 'template_team_limits'::regclass`);
+    expect(rows).toEqual([{ forced: true, policies: ["tenant_read", "tenant_write"], admin_writes: true, app: true, worker_reads: true, worker_writes: false }]);
+  });
+
   it("[OPS-01] worker_heartbeats is writable by the worker role only", async () => {
     const id = `rls-sweep-${process.pid}-${Date.now()}`;
     const client = await pool.connect();
