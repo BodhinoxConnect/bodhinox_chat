@@ -94,9 +94,10 @@ describe('daily limit of the auto-replies', () => {
     for (const value of ['', ' ', '0', '-1', '5001', '1.5', 'x']) expect(parseDailyLimit(value), value).toBeNull();
   });
 
-  it('is sent with the rule, and the next form starts from the saved one', () => {
+  it('is sent with the rule only when changed, and the next form starts from the saved one', () => {
     const draft = { ...toFollowupDraft(undefined), templateKey: 'hello|en', variableMap: { 1: 'email', 2: 'ad_name' } };
-    expect(followupRequest('111', draft, 1, 50)).toEqual({
+    expect(followupRequest('111', draft, 1, { shown: 200, typed: 200 })).not.toHaveProperty('dailyLimit');
+    expect(followupRequest('111', draft, 1, { shown: 200, typed: 50 })).toEqual({
       formId: '111', enabled: false, templateName: 'hello', templateLanguage: 'en', whatsappConfigId: null, variableMap: { 1: 'email' }, consentConfirmed: false, dailyLimit: 50,
     });
     const rule = { formId: '111', enabled: true, templateName: 'hello', templateLanguage: 'en', whatsappConfigId: null, variableMap: {}, consentConfirmedAt: null };

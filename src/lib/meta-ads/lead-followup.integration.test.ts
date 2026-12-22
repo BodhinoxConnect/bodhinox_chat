@@ -457,6 +457,12 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('lead form auto-reply on Pos
       }
       expect(over).toHaveLength(5);
 
+      // Once the limit is reached, a further lead does not open an empty conversation either.
+      const late = await arrive();
+      await run(late.id);
+      expect(await followup(late.id)).toEqual(skipped);
+      expect(await count('conversations WHERE account_id=$1 AND contact_id=$2', [accountA, late.contactId])).toBe(0);
+
       await setLimit(5000);
       await run(over[0]);
       await q(`INSERT INTO jobs(type,tenant_id,payload,dedupe_key) VALUES('meta.lead_followup',$1::uuid,$2::jsonb,$3)`,
@@ -504,6 +510,21 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('lead form auto-reply on Pos
       expect(await count('meta_lead_followups WHERE account_id=$1 AND send_claimed_at IS NOT NULL', [accountA])).toBe(1);
     });
 
+    it('never refuses an admin\'s "Send again", also for a lead from before the limit existed', async () => {
+      await setLimit(1);
+      const old = await arrive(), first = await arrive();
+      await run(first.id);
+      // Unclear, no intent (Needs review removed it) and no place in the limit.
+      await q("UPDATE meta_lead_followups SET status='unclear', reason='outcome_unknown', settled_at=now() WHERE lead_id=$1", [old.id]);
+      await run(old.id);
+      expect(await followup(old.id)).toEqual(sent);
+      expect(await claimed(old.id)).toBe(true);
+      expect(mocks.send).toHaveBeenCalledTimes(2);
+      const next = await arrive();
+      await run(next.id);
+      expect(await followup(next.id)).toEqual(skipped);
+    });
+
     it("starts again at midnight in the workspace's time zone (India time when none is set)", async () => {
       await setLimit(1);
       for (const stored of ['Asia/Kolkata', 'Pacific/Honolulu', null]) {
@@ -526,12 +547,18 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('lead form auto-reply on Pos
       }
     });
 
-    it('tells the admins once a day, with the number only', async () => {
+    it('tells the owner and the admins once a day each, with the number only', async () => {
       await setLimit(1);
-      for (let i = 0; i < 3; i++) await run((await arrive()).id);
+      await q("INSERT INTO account_memberships(account_id,user_id,role) VALUES($1,$2,'owner')", [accountA, ownerB]);
+      try {
+        for (let i = 0; i < 3; i++) await run((await arrive()).id);
+      } finally {
+        await q('DELETE FROM account_memberships WHERE account_id=$1 AND user_id=$2', [accountA, ownerB]);
+      }
       const rows = await alerts();
-      expect(rows).toEqual([{ user_id: admin, type: 'automation_notice', link: '/ads', body: expect.stringContaining('daily limit of 1 automatic'),
-        dedupe_key: `ad-lead-daily-limit:${localDay(new Date(), 'Asia/Kolkata')}` }]);
+      expect(rows.map((row) => row.user_id).sort()).toEqual([admin, ownerB].sort());
+      for (const row of rows) expect(row).toMatchObject({ type: 'automation_notice', link: '/ads', body: expect.stringContaining('daily limit of 1 automatic'),
+        dedupe_key: `ad-lead-daily-limit:${localDay(new Date(), 'Asia/Kolkata')}` });
       expect(rows[0].body).not.toMatch(/Asha|Spring|98\d/);
     });
 

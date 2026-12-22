@@ -180,10 +180,22 @@ export async function leadFollowupDailyLimitTx(tx: TenantTransaction, accountId:
   return row?.daily_limit ?? LEAD_FOLLOWUP_DAILY_LIMIT_DEFAULT;
 }
 
+/** Today's claims against the limit. The day comes from the database clock, the one that stamps the claims. */
+async function dailyUsageTx(tx: TenantTransaction, accountId: string): Promise<{ limit: number; used: number; day: string }> {
+  const zone = await workspaceTimezone(tx, accountId);
+  const limit = await leadFollowupDailyLimitTx(tx, accountId);
+  const [{ used, day }] = await tx.$queryRaw<{ used: number; day: string }[]>`
+    SELECT count(*)::int AS used, (now() AT TIME ZONE ${zone}::text)::date::text AS day FROM meta_lead_followups
+    WHERE account_id=${accountId}::uuid
+      AND send_claimed_at >= (date_trunc('day', now() AT TIME ZONE ${zone}::text) AT TIME ZONE ${zone}::text)`;
+  return { limit, used, day };
+}
+
 /**
  * Takes the lead's place in today's limit, right before the send. The lock makes the count and the claim one step for all
  * jobs of the workspace, so parallel jobs can not pass the limit. A claim counts whatever became of the send, and a lead
- * keeps its first one: a retried job or an admin's "Send again" is not counted or refused again. 'limit': settled here.
+ * keeps its first one, so a retried job is not counted or refused again. An admin's "Send again" (unclear) is never refused;
+ * without an earlier claim it takes a place now. 'limit': settled here.
  */
 async function claimDailySendTx(tx: TenantTransaction, accountId: string, leadId: string, templateName: string): Promise<'ok' | 'limit' | 'gone'> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`ad-lead-daily:${accountId}`}, 0))`;
@@ -192,14 +204,8 @@ async function claimDailySendTx(tx: TenantTransaction, accountId: string, leadId
     WHERE account_id=${accountId}::uuid AND lead_id=${leadId}::uuid FOR UPDATE`;
   if (!row || (row.status !== 'queued' && row.status !== 'unclear' && row.reason !== 'error')) return 'gone';
   if (row.send_claimed_at) return 'ok';
-  const zone = await workspaceTimezone(tx, accountId);
-  const limit = await leadFollowupDailyLimitTx(tx, accountId);
-  // The day comes from the database clock, the one that stamps the claims.
-  const [{ used, day }] = await tx.$queryRaw<{ used: number; day: string }[]>`
-    SELECT count(*)::int AS used, (now() AT TIME ZONE ${zone}::text)::date::text AS day FROM meta_lead_followups
-    WHERE account_id=${accountId}::uuid
-      AND send_claimed_at >= (date_trunc('day', now() AT TIME ZONE ${zone}::text) AT TIME ZONE ${zone}::text)`;
-  if (used >= limit) {
+  const { limit, used, day } = await dailyUsageTx(tx, accountId);
+  if (used >= limit && row.status !== 'unclear') {
     await settleTx(tx, accountId, leadId, 'skipped', 'daily_limit', templateName);
     await notifyAdsAlert(tx, accountId, {
       title: "Ad lead auto-replies reached today's limit",
@@ -256,11 +262,17 @@ async function sendLeadFollowup(accountId: string, leadId: string): Promise<void
   } catch {
     return settle('failed', 'template_refused');
   }
+  const claimPlace = () => withTenant({ accountId, role: 'owner' }, (tx) => claimDailySendTx(tx, accountId, leadId, rule.template_name), getWorkerPrisma());
+  // A first look without the lock: once the limit is reached, a flood of leads must not each open an empty conversation.
+  const full = await withTenant({ accountId, role: 'owner' }, async (tx) => {
+    const { limit, used } = await dailyUsageTx(tx, accountId);
+    return used >= limit;
+  }, getWorkerPrisma());
+  if (full && (await claimPlace()) !== 'ok') return;
   const { conversationId, contactId } = await resolveConversationByPhone(db, accountId, plan.contactPhone, null, { whatsappConfigId: plan.configId });
   if (await botRepliesPaused(accountId, conversationId)) return settle('skipped', 'bot_paused');
   const userId = await resolveAuditUserId(db, accountId);
-  const claim = await withTenant({ accountId, role: 'owner' }, (tx) => claimDailySendTx(tx, accountId, leadId, rule.template_name), getWorkerPrisma());
-  if (claim !== 'ok') return;
+  if ((await claimPlace()) !== 'ok') return;
   try {
     await dispatchOnce(accountId, leadFollowupIntentKey(leadId), () => engineSendTemplate({
       accountId, userId, conversationId, contactId,

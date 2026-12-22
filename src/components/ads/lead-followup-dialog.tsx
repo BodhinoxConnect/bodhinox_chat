@@ -51,7 +51,7 @@ export function parseDailyLimit(value: string): number | null {
   return Number.isInteger(limit) && limit >= LEAD_FOLLOWUP_DAILY_LIMIT_MIN && limit <= LEAD_FOLLOWUP_DAILY_LIMIT_MAX ? limit : null;
 }
 
-/** The settings after a form's rule was saved (or removed: null), with the workspace's daily limit when it was saved too. */
+/** The settings after a form's rule was saved (or removed: null), with the workspace's daily limit as the server answered it. */
 export function withSavedRule(settings: LeadFollowupSettings, formId: string, rule: LeadFollowupRuleDto | null, dailyLimit?: number): LeadFollowupSettings {
   return {
     ...settings, dailyLimit: dailyLimit ?? settings.dailyLimit,
@@ -118,16 +118,18 @@ export function LeadFollowupFields({ draft, templates, fields, numbers, disabled
   );
 }
 
-/** The PUT body of one form's rule. */
-export function followupRequest(formId: string, draft: FollowupDraft, variableCount: number, dailyLimit: number) {
+/** The PUT body of one form's rule. The daily limit goes along only when it was changed here, so saving a rule from a page
+ * opened earlier never puts back a limit another admin has changed since. */
+export function followupRequest(formId: string, draft: FollowupDraft, variableCount: number, dailyLimit: { shown: number; typed: number }) {
   const [templateName, templateLanguage] = draft.templateKey.split('|');
   return {
     formId, enabled: draft.enabled, templateName, templateLanguage: templateLanguage || null, whatsappConfigId: draft.whatsappConfigId,
-    variableMap: Object.fromEntries(indexes(variableCount).map((n) => [n, draft.variableMap[n]])), consentConfirmed: draft.consentConfirmed, dailyLimit,
+    variableMap: Object.fromEntries(indexes(variableCount).map((n) => [n, draft.variableMap[n]])), consentConfirmed: draft.consentConfirmed,
+    ...(dailyLimit.typed !== dailyLimit.shown && { dailyLimit: dailyLimit.typed }),
   };
 }
 
-/** One limit for every form of the workspace, saved with whichever form is open. */
+/** One limit for every form of the workspace, saved with whichever form is open when it was changed. */
 export function LeadFollowupDailyLimit({ value, disabled, onChange }: { value: string; disabled: boolean; onChange: (value: string) => void }) {
   const t = useTranslations('Ads.forms.followup');
   return (
@@ -147,7 +149,7 @@ export function LeadFollowupDialog({ form, settings, canManage, onClose, onChang
   settings: LeadFollowupSettings;
   canManage: boolean;
   onClose: () => void;
-  /** The saved rule, or null after it was removed, and the workspace's daily limit when it was saved. */
+  /** The saved rule, or null after it was removed, and the workspace's daily limit now in force. */
   onChanged: (formId: string, rule: LeadFollowupRuleDto | null, dailyLimit?: number) => void;
 }) {
   const t = useTranslations('Ads.forms.followup');
@@ -181,7 +183,7 @@ export function LeadFollowupDialog({ form, settings, canManage, onClose, onChang
     const body = await send('/api/meta-ads/leads/followup', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(followupRequest(form.id, draft, count, limit)),
+      body: JSON.stringify(followupRequest(form.id, draft, count, { shown: settings.dailyLimit, typed: limit })),
     });
     if (!body?.rule) return;
     toast.success(t('saved'));

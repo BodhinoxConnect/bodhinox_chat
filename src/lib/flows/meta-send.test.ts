@@ -6,7 +6,7 @@ import { assertOutboundAllowed } from '@/lib/billing/suspension'
 import { providerMediaUrl } from '@/lib/storage/server'
 import { sendInteractiveButtons, sendMediaMessage, sendTextMessage } from '@/lib/whatsapp/meta-api'
 
-const h = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[], active: true,
+const h = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[], active: true, flowScope: 'whatsapp',
   numbers: null as Record<string, unknown>[] | null, conversationNumber: null as string | null,
   insertError: null as { message: string } | null }))
 vi.mock('@/lib/whatsapp/bot-pause', () => ({ assertBotRepliesEnabled: vi.fn(async () => {}) }))
@@ -23,7 +23,7 @@ vi.mock('@/lib/whatsapp/meta-api', async importOriginal => ({
 vi.mock('./admin-client', () => ({ databaseAdmin: () => ({ from: (table: string) => {
   const filters: Record<string, unknown> = {}
   let inserting = false
-  const data = table === 'contacts' ? { id: 'contact', phone: '+15551234567' } : table === 'whatsapp_config' ? (h.numbers ?? { phone_number_id: 'phone', access_token: 'token' }) : table === 'flows' ? { id: 'flow', status: h.active ? 'active' : 'draft' } : { id: 'conversation', whatsapp_config_id: h.conversationNumber }
+  const data = table === 'contacts' ? { id: 'contact', phone: '+15551234567' } : table === 'whatsapp_config' ? (h.numbers ?? { phone_number_id: 'phone', access_token: 'token' }) : table === 'flows' ? { id: 'flow', status: h.active ? 'active' : 'draft', channel_scope: h.flowScope } : { id: 'conversation', whatsapp_config_id: h.conversationNumber }
   const one = () => table === 'whatsapp_config' && h.numbers ? h.numbers.find((n) => n.id === filters.id) ?? null : data
   const builder = { select: () => builder, eq: (field: string, value: unknown) => { filters[field] = value; return builder }, update: () => builder,
     insert: (row: Record<string, unknown>) => { h.rows.push(row); inserting = true; return builder },
@@ -33,7 +33,7 @@ vi.mock('./admin-client', () => ({ databaseAdmin: () => ({ from: (table: string)
 } }) }))
 describe('engine interactive delivery', () => {
   const base = { accountId: 'account', userId: 'user', conversationId: 'conversation', contactId: 'contact' }
-  beforeEach(() => { h.rows = []; h.active = true; h.numbers = null; h.conversationNumber = null; h.insertError = null; vi.clearAllMocks() })
+  beforeEach(() => { h.rows = []; h.active = true; h.flowScope = 'whatsapp'; h.numbers = null; h.conversationNumber = null; h.insertError = null; vi.clearAllMocks() })
   it('rechecks AI ownership immediately before the external text send', async () => {
     await expect(engineSendText({ ...base, text: 'Reply', beforeSend: async () => { throw new Error('Human takeover') } })).rejects.toThrow('Human takeover')
     expect(sendTextMessage).not.toHaveBeenCalled()
@@ -56,6 +56,11 @@ describe('engine interactive delivery', () => {
     expect(args.media).toEqual({ type: 'image', url: 'signed:https://cdn.test/image' })
     expect(args.buttons[0].id).toMatch(/^qr_/)
     expect(h.rows[0]).toMatchObject({ sender_type: 'bot', interactive_payload: { media: { url: 'https://cdn.test/image' }, buttons: args.buttons } })
+  })
+  it('still sends an automation message whose button points at a website chat flow', async () => {
+    h.flowScope = 'webchat'
+    await engineSendInteractive({ ...base, payload: { kind: 'buttons', body: 'Pick', buttons: [{ id: 'old', title: 'Start', action: { type: 'flow', targetId: '11111111-1111-4111-8111-111111111111' } }] } })
+    expect(sendInteractiveButtons).toHaveBeenCalledTimes(1)
   })
   it('retains flow edge IDs when no workflow action is configured', async () => {
     await engineSendInteractiveButtons({ ...base, bodyText: 'Pick', buttons: [{ id: 'edge-id', title: 'Next' }] })
@@ -112,7 +117,7 @@ describe('engine interactive delivery', () => {
 
 describe('an AI reply with buttons or a list (v1.5-d)', () => {
   const base = { accountId: 'account', userId: 'user', conversationId: 'conversation', contactId: 'contact', bodyText: 'Pick' }
-  beforeEach(() => { h.rows = []; h.active = true; h.numbers = null; h.insertError = null; vi.clearAllMocks() })
+  beforeEach(() => { h.rows = []; h.active = true; h.flowScope = 'whatsapp'; h.numbers = null; h.insertError = null; vi.clearAllMocks() })
   it('marks the message, checks right before the send and reports it before saving', async () => {
     const order: string[] = []
     const hooks = { aiGenerated: true, beforeSend: async () => { order.push('check') }, onSent: () => { order.push(`sent:${h.rows.length}`) } }
@@ -135,7 +140,7 @@ describe('an AI reply with buttons or a list (v1.5-d)', () => {
 
 describe('an AI reply with a picture or document (v1.5-e)', () => {
   const base = { accountId: 'account', userId: 'user', conversationId: 'conversation', contactId: 'contact', kind: 'document' as const, link: '/api/media/object?k', caption: 'Here', filename: 'a.pdf' }
-  beforeEach(() => { h.rows = []; h.active = true; h.numbers = null; h.insertError = null; vi.clearAllMocks() })
+  beforeEach(() => { h.rows = []; h.active = true; h.flowScope = 'whatsapp'; h.numbers = null; h.insertError = null; vi.clearAllMocks() })
   it('signs the link first, checks right before the send, and stores the file with the AI mark', async () => {
     const order: string[] = []
     vi.mocked(providerMediaUrl).mockImplementationOnce(async (_a, url) => { order.push('link'); return `signed:${url}` })
