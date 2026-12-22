@@ -20111,8 +20111,9 @@
       "roasHint": "Ingresos ÷ importe gastado",
       "changeUp": "▲ {value}% vs. periodo anterior",
       "changeDown": "▼ {value}% vs. periodo anterior",
-      "moreMetrics": "More metrics",
-      "fewerMetrics": "Fewer metrics"
+      "moreMetrics": "Más métricas",
+      "fewerMetrics": "Menos métricas",
+      "performance": "Rendimiento"
     },
     "platforms": {
       "facebook": "Facebook",

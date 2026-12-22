@@ -20111,8 +20111,9 @@
       "roasHint": "매출 ÷ 지출 금액",
       "changeUp": "이전 기간 대비 ▲ {value}%",
       "changeDown": "이전 기간 대비 ▼ {value}%",
-      "moreMetrics": "More metrics",
-      "fewerMetrics": "Fewer metrics"
+      "moreMetrics": "지표 더 보기",
+      "fewerMetrics": "지표 줄이기",
+      "performance": "광고 성과"
     },
     "platforms": {
       "facebook": "Facebook",

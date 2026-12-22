@@ -16159,7 +16159,8 @@
       "changeUp": "▲ पिछली अवधि से {value}%",
       "changeDown": "▼ पिछली अवधि से {value}%",
       "moreMetrics": "और मेट्रिक",
-      "fewerMetrics": "कम मेट्रिक"
+      "fewerMetrics": "कम मेट्रिक",
+      "performance": "प्रदर्शन"
     },
     "platforms": {
       "facebook": "Facebook",

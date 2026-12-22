@@ -20112,7 +20112,8 @@
       "changeUp": "▲ {value}% vs previous period",
       "changeDown": "▼ {value}% vs previous period",
       "moreMetrics": "More metrics",
-      "fewerMetrics": "Fewer metrics"
+      "fewerMetrics": "Fewer metrics",
+      "performance": "Performance"
     },
     "platforms": {
       "facebook": "Facebook",

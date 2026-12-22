@@ -31,7 +31,7 @@ import { AdsRail } from '@/components/ads/ads-rail';
 import { AdWriter, type AdStart } from '@/components/ads/ad-writer';
 import { PillTabs } from '@/components/broadcasts/campaign-ui';
 import { AdsReferralCount } from '@/components/ads/ads-referral-count';
-import { AdsOverview } from '@/components/ads/ads-overview';
+import { AdsOverview, AdsPerformance } from '@/components/ads/ads-overview';
 import { AdsTable } from '@/components/ads/ads-table';
 import { AdsToolbar } from '@/components/ads/ads-toolbar';
 import { AdDrafts } from '@/components/ads/ad-drafts';
@@ -231,6 +231,8 @@ function AdsPageContent() {
     : tab === 'rules' && canManage ? { label: t('rules.new'), testId: 'new-rule' }
     : tab === 'forms' && canBuild ? { label: t('forms.new'), testId: 'ads-new-form' }
     : null;
+  // For which account and dates, only where the view reads them.
+  const toolbar = <AdsToolbar accounts={accounts} adAccountId={adAccountId} onAccount={setAdAccountId} range={range} onRange={setRange} dates={tab !== 'campaigns'} />;
   const openManager = managerAccount
     ? () => { window.open(adsManagerUrl(managerAccount), '_blank', 'noopener,noreferrer'); }
     : null;
@@ -291,14 +293,12 @@ function AdsPageContent() {
                 <AdWriter onUse={(start) => { setAdStart(start); setCreating(true); }} />
               </div>
             )}
-            {/* For which account and dates, only where the view reads them. */}
-            {(tab === 'ads' || tab === 'results' || tab === 'campaigns') && (
-              <div className="flex justify-end empty:hidden max-sm:justify-start">
-                <AdsToolbar accounts={accounts} adAccountId={adAccountId} onAccount={setAdAccountId} range={range} onRange={setRange} dates={tab !== 'campaigns'} />
-              </div>
+            {(tab === 'results' || tab === 'campaigns') && (
+              <div className="flex justify-end empty:hidden max-sm:justify-start">{toolbar}</div>
             )}
             {tab === 'ads' && (
               <div className="space-y-8">
+                <AdsPerformance range={range} adAccountId={adAccountId} controls={toolbar} />
                 <AdsTable canManage={canManage} canSegment={isAgent} range={range} adAccountId={adAccountId} />
                 <AdDrafts canManage={canManage} refreshKey={draftsKey} />
               </div>

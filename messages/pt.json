@@ -20111,8 +20111,9 @@
       "roasHint": "Receita ÷ valor gasto",
       "changeUp": "▲ {value}% vs. período anterior",
       "changeDown": "▼ {value}% vs. período anterior",
-      "moreMetrics": "More metrics",
-      "fewerMetrics": "Fewer metrics"
+      "moreMetrics": "Mais métricas",
+      "fewerMetrics": "Menos métricas",
+      "performance": "Desempenho"
     },
     "platforms": {
       "facebook": "Facebook",

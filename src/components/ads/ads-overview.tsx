@@ -2,10 +2,11 @@
 
 // The Ads Overview tab: KPI tiles for the selected range and ad account, the
 // daily trend (switchable metric), the split by platform and the top
-// campaigns. Reads GET /api/meta-ads/overview (stored rows only).
+// campaigns. Reads GET /api/meta-ads/overview (stored rows only). The tiles also
+// show above the ads list (AdsPerformance).
 
 import { SlidingPill } from '@/components/ui/sliding-pill';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { LoadingRows } from '@/components/ads/ads-ui';
 import { AdsBreakdowns } from '@/components/ads/ads-breakdowns';
@@ -13,6 +14,7 @@ import { AdsQuality } from '@/components/ads/ads-quality';
 import { useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { Button } from '@/components/ui/button';
+import { InlineError } from '@/components/ui/inline-error';
 import { authFetch } from '@/lib/auth/client';
 import { cn } from '@/lib/utils';
 import type { AdsOverview as Overview } from '@/lib/meta-ads/overview';
@@ -35,52 +37,46 @@ export function changeOf(current: number | null, previous: number | null, higher
 /** Spend rising or falling is neither good nor bad on its own. */
 const neutral = (change: { pct: number } | null) => (change ? { pct: change.pct, good: null } : null);
 
-export function AdsOverview({ range, adAccountId }: { range: AdsRange; adAccountId: string | null }) {
-  const t = useTranslations('Ads.overview');
-  const { formatWith } = useWorkspaceTime();
-  const tAds = useTranslations('Ads');
-  const tPlatform = useTranslations('Ads.platforms');
+/** The numbers of the range and ad account. An answer to an earlier choice is dropped. */
+function useOverview(range: AdsRange, adAccountId: string | null) {
   const [data, setData] = useState<Overview | null>(null);
   const [failed, setFailed] = useState(false);
-  const [metric, setMetric] = useState<TrendMetric>('spend');
-  // UI simplification: four headline tiles; the rest open with "More metrics".
-  const [moreTiles, setMoreTiles] = useState(false);
-
+  // Kept here, so the extra numbers stay open while other dates load.
+  const [more, setMore] = useState(false);
+  const latest = useRef(0);
   const load = useCallback(async () => {
+    const mine = ++latest.current;
     setFailed(false);
     setData(null);
     try {
       const params = new URLSearchParams({ from: range.from, to: range.to, adAccountId: adAccountId ?? 'all' });
       const res = await authFetch(`/api/meta-ads/overview?${params.toString()}`, { cache: 'no-store' });
       if (!res.ok) throw new Error();
-      setData((await res.json()) as Overview);
+      const next = (await res.json()) as Overview;
+      if (mine === latest.current) setData(next);
     } catch {
-      setFailed(true);
+      if (mine === latest.current) setFailed(true);
     }
   }, [range.from, range.to, adAccountId]);
-
   useEffect(() => { void load(); }, [load]);
+  return { data, failed, load, more, setMore };
+}
 
-  if (failed) {
-    return (
-      <div className="flex items-center gap-2 text-sm text-destructive">
-        {tAds('loadFailed')}
-        <Button type="button" variant="outline" size="sm" onClick={() => void load()}>{tAds('retry')}</Button>
-      </div>
-    );
-  }
-  if (!data) return <LoadingRows rows={4} label={t('loading')} />;
-
-  const { totals } = data;
-  // One currency: show it; several (accounts billing differently): the spend tile lists each.
+/** One currency: show it; several (accounts billing differently): the spend tile lists each. */
+function moneyOf(data: Overview) {
   const currency = data.spendByCurrency.length === 1 ? data.spendByCurrency[0].currency : null;
   const mixed = data.spendByCurrency.length > 1;
-  const money = (v: number | null) => (mixed ? '-' : formatMoneyValue(v, currency));
+  return { currency, mixed, money: (v: number | null) => (mixed ? '-' : formatMoneyValue(v, currency)) };
+}
+
+/** Four headline numbers; the rest open with "More metrics". On Results and above the ads list. */
+function OverviewTiles({ data, more, setMore }: { data: Overview; more: boolean; setMore: (more: boolean) => void }) {
+  const t = useTranslations('Ads.overview');
+  const { totals } = data;
+  const { currency, mixed, money } = moneyOf(data);
   // Return on ad spend: revenue in the spend's own currency / spend (none across currencies).
   const sameCurrency = !mixed && currency ? data.revenueByCurrency.find((r) => r.currency === currency) : undefined;
   const roas = sameCurrency && totals.spend > 0 ? sameCurrency.revenue / totals.spend : null;
-  const empty = totals.impressions === 0 && totals.spend === 0 && data.conversationsInBodhinox === 0;
-
   const prev = data.previous?.totals ?? null;
   const tiles: { key: string; label: string; value: string; hint?: string; change?: { pct: number; good: boolean | null } | null }[] = [
     { key: 'spend', label: t('spend'), value: mixed ? data.spendByCurrency.map((c) => formatMoneyValue(c.spend, c.currency)).join(' · ') : money(totals.spend),
@@ -101,6 +97,73 @@ export function AdsOverview({ range, adAccountId }: { range: AdsRange; adAccount
     { key: 'roas', label: t('roas'), value: roas === null ? '-' : t('roasValue', { value: roas.toFixed(2) }), hint: t('roasHint') },
   ];
 
+  // One panel; each cell draws its own top and start line, tucked under the panel's edge.
+  return (
+    <div className="border-separator bg-grouped-surface overflow-hidden rounded-group border">
+    <dl className="grid grid-cols-2 max-[359px]:grid-cols-1 lg:grid-cols-4">
+      {tiles.filter((tile) => more || HEADLINE_TILES.includes(tile.key)).map((tile) => (
+        <div key={tile.key} className="border-separator -ms-px -mt-px min-w-0 border-s border-t px-4 py-4 sm:px-5">
+          <dt className="truncate text-[13px] font-medium text-muted-foreground">{tile.label}</dt>
+          <dd className="mt-1 text-xl leading-8 font-semibold tracking-tight [overflow-wrap:anywhere] tabular-nums text-foreground sm:text-[28px]">{tile.value}</dd>
+          {tile.hint && <dd className="mt-0.5 text-xs text-muted-foreground">{tile.hint}</dd>}
+          {tile.change && (
+            <dd className={cn('mt-1 text-xs font-medium', tile.change.good === null ? 'text-muted-foreground' : tile.change.good ? 'text-emerald-700 dark:text-emerald-300' : 'text-destructive')} data-testid="ads-tile-change">
+              {t(tile.change.pct > 0 ? 'changeUp' : 'changeDown', { value: Math.abs(tile.change.pct).toFixed(0) })}
+            </dd>
+          )}
+        </div>
+      ))}
+    </dl>
+    <button type="button" aria-expanded={more} onClick={() => setMore(!more)}
+      className="border-separator flex min-h-11 w-full cursor-pointer items-center justify-center gap-1 border-t text-[13px] font-medium text-primary outline-none transition-colors duration-150 hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset">
+      {more ? t('fewerMetrics') : t('moreMetrics')}
+      <ChevronDown aria-hidden className={cn('size-3.5 transition-transform duration-200', more && 'rotate-180')} />
+    </button>
+    </div>
+  );
+}
+
+/** "Performance" above the ads list: the same numbers as Results, with the account and dates beside the title. */
+export function AdsPerformance({ range, adAccountId, controls }: { range: AdsRange; adAccountId: string | null; controls: ReactNode }) {
+  const t = useTranslations('Ads.overview');
+  const tAds = useTranslations('Ads');
+  const { data, failed, load, more, setMore } = useOverview(range, adAccountId);
+  return (
+    <section data-support-area="ads.performance" data-testid="ads-performance" aria-labelledby="ads-performance-title" className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="ads-performance-title" className="text-xl font-semibold tracking-tight text-foreground">{t('performance')}</h2>
+        {controls}
+      </div>
+      {failed ? <InlineError message={tAds('loadFailed')} onRetry={() => void load()} />
+        : data ? <OverviewTiles data={data} more={more} setMore={setMore} />
+        // About the size of the tiles, so the list below stays put.
+        : <div role="status" aria-label={t('loading')} className="h-[170px] rounded-group border border-separator bg-grouped-surface motion-safe:animate-pulse max-lg:h-[285px]" />}
+    </section>
+  );
+}
+
+export function AdsOverview({ range, adAccountId }: { range: AdsRange; adAccountId: string | null }) {
+  const t = useTranslations('Ads.overview');
+  const { formatWith } = useWorkspaceTime();
+  const tAds = useTranslations('Ads');
+  const tPlatform = useTranslations('Ads.platforms');
+  const { data, failed, load, more, setMore } = useOverview(range, adAccountId);
+  const [metric, setMetric] = useState<TrendMetric>('spend');
+
+  if (failed) {
+    return (
+      <div className="flex items-center gap-2 text-sm text-destructive">
+        {tAds('loadFailed')}
+        <Button type="button" variant="outline" size="sm" onClick={() => void load()}>{tAds('retry')}</Button>
+      </div>
+    );
+  }
+  if (!data) return <LoadingRows rows={4} label={t('loading')} />;
+
+  const { totals } = data;
+  const { money } = moneyOf(data);
+  const empty = totals.impressions === 0 && totals.spend === 0 && data.conversationsInBodhinox === 0;
+
   const values = data.daily.map((d) => d[metric]);
   const max = Math.max(1, ...values);
   const fmt = (v: number) => (metric === 'spend' ? money(v) : v.toLocaleString());
@@ -111,28 +174,7 @@ export function AdsOverview({ range, adAccountId }: { range: AdsRange; adAccount
     <div data-support-area="ads.overview" className="space-y-6" data-testid="ads-overview">
       {empty && <p className="rounded-xl border border-dashed border-border bg-card px-4 py-6 text-center text-sm text-muted-foreground">{t('empty')}</p>}
 
-      {/* One panel; each cell draws its own top and start line, tucked under the panel's edge. */}
-      <div className="border-separator bg-grouped-surface overflow-hidden rounded-group border">
-      <dl className="grid grid-cols-2 max-[359px]:grid-cols-1 lg:grid-cols-4">
-        {tiles.filter((tile) => moreTiles || HEADLINE_TILES.includes(tile.key)).map((tile) => (
-          <div key={tile.key} className="border-separator -ms-px -mt-px min-w-0 border-s border-t px-4 py-4 sm:px-5">
-            <dt className="truncate text-[13px] font-medium text-muted-foreground">{tile.label}</dt>
-            <dd className="mt-1 text-xl leading-8 font-semibold tracking-tight [overflow-wrap:anywhere] tabular-nums text-foreground sm:text-[28px]">{tile.value}</dd>
-            {tile.hint && <dd className="mt-0.5 text-xs text-muted-foreground">{tile.hint}</dd>}
-            {tile.change && (
-              <dd className={cn('mt-1 text-xs font-medium', tile.change.good === null ? 'text-muted-foreground' : tile.change.good ? 'text-emerald-700 dark:text-emerald-300' : 'text-destructive')} data-testid="ads-tile-change">
-                {t(tile.change.pct > 0 ? 'changeUp' : 'changeDown', { value: Math.abs(tile.change.pct).toFixed(0) })}
-              </dd>
-            )}
-          </div>
-        ))}
-      </dl>
-      <button type="button" aria-expanded={moreTiles} onClick={() => setMoreTiles(!moreTiles)}
-        className="border-separator flex min-h-11 w-full cursor-pointer items-center justify-center gap-1 border-t text-[13px] font-medium text-primary outline-none transition-colors duration-150 hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset">
-        {moreTiles ? t('fewerMetrics') : t('moreMetrics')}
-        <ChevronDown aria-hidden className={cn('size-3.5 transition-transform duration-200', moreTiles && 'rotate-180')} />
-      </button>
-      </div>
+      <OverviewTiles data={data} more={more} setMore={setMore} />
 
       <section aria-labelledby="ads-trend-title" className="rounded-group border border-separator bg-grouped-surface p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

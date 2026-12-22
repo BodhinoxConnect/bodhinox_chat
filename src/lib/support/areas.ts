@@ -292,6 +292,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "ads.campaigns.structure": { crumbs: ["More", "Campaigns"], files: ["src/components/ads/campaigns-panel.tsx", "src/app/(dashboard)/ads/page.tsx"] },
   "ads.leads": { crumbs: ["Leads"], files: ["src/components/ads/leads-table.tsx", "src/app/(dashboard)/ads/page.tsx"] },
   "ads.writer": { crumbs: ["Ads", "Khaga ad writer"], files: ["src/components/ads/ad-writer.tsx", "src/app/(dashboard)/ads/page.tsx"] },
+  "ads.performance": { crumbs: ["Ads", "Performance"], files: ["src/components/ads/ads-overview.tsx", "src/app/(dashboard)/ads/page.tsx"] },
   "ads.conversions": { crumbs: ["Conversions"], files: ["src/app/(dashboard)/ads/page.tsx", "src/components/ads/conversions-panel.tsx"] },
   "ads.lead-forms": { crumbs: ["Forms"], files: ["src/components/ads/lead-forms-panel.tsx", "src/components/ads/lead-form-dialog.tsx", "src/app/(dashboard)/ads/page.tsx"] },
   "ads.audiences": { crumbs: ["Audiences"], files: ["src/components/ads/audiences-panel.tsx", "src/app/(dashboard)/ads/page.tsx"] },
