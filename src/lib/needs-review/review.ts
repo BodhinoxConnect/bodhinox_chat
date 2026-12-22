@@ -163,7 +163,7 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null): Prisma.Sql
     )
     SELECT r.id::text AS id, r.kind, r.status, r.created_at, r.k, r.job_id,
       c.id::text AS contact_id, c.name AS contact_name,
-      COALESCE(o.conversation_id, a.conversation_id, f.conversation_id, s.conversation_id, h.conversation_id, wc.conversation_id)::text AS conversation_id
+      COALESCE(o.conversation_id, a.conversation_id, f.conversation_id, s.conversation_id, h.conversation_id, wc.conversation_id, cc.id)::text AS conversation_id
     FROM r
     LEFT JOIN orders o ON r.kind = 'order' AND o.account_id = ${accountId}::uuid AND o.id = r.ref1
     LEFT JOIN appointments a ON r.kind = 'appointment' AND a.account_id = ${accountId}::uuid AND a.id = r.ref1
@@ -177,8 +177,11 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null): Prisma.Sql
         AND hm.sender_type = 'customer' LIMIT 1) h ON true
     -- v2.1-j: a CRM call activity's key holds the call id, not the contact id.
     LEFT JOIN whatsapp_calls wc ON r.head = 'crm' AND r.part4 = 'call_log' AND wc.account_id = ${accountId}::uuid AND wc.id = r.ref2
+    -- v2.1-i: a CRM chat note's or summary's key holds the message id.
+    LEFT JOIN messages cm ON r.head = 'crm' AND r.part4 IN ('chat_log','ai_summary') AND cm.account_id = ${accountId}::uuid AND cm.id = r.ref2
+    LEFT JOIN conversations cc ON cc.account_id = cm.account_id AND cc.id = cm.conversation_id
     LEFT JOIN contacts c ON c.account_id = ${accountId}::uuid AND c.id = COALESCE(o.contact_id, a.contact_id, e.contact_id,
-      f.contact_id, br.contact_id, h.contact_id, wc.contact_id, CASE WHEN r.head IN ('contact-event','crm') THEN r.ref2 END)
+      f.contact_id, br.contact_id, h.contact_id, wc.contact_id, cc.contact_id, CASE WHEN r.head IN ('contact-event','crm') THEN r.ref2 END)
     WHERE (${kind}::text IS NULL OR r.kind = ${kind}::text)
       AND NOT (r.kind = 'store_event' AND e.resolved_at IS NOT NULL)
       AND NOT (r.kind = 'order' AND EXISTS (SELECT 1 FROM order_messages m WHERE m.account_id = ${accountId}::uuid

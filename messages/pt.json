@@ -7652,6 +7652,7 @@
         "meetings": "Reuniões",
         "courier": "Transportadora",
         "razorpay": "Pagamentos Razorpay",
+        "payu": "Pagamentos PayU",
         "crm": "CRM"
       },
       "states": {
@@ -13939,11 +13940,12 @@
     },
     "checkoutLinkFailed": {
       "title": "Falha no link de pagamento do checkout",
-      "body": "O pedido {reference} foi fechado porque o Razorpay não conseguiu criar o link de pagamento ({reason}). O estoque e o cupom foram liberados, e o cliente foi avisado de que o pagamento não pôde ser preparado.",
-      "aiBody": "O pedido {reference}, feito pelo agente de IA, foi fechado porque o Razorpay não conseguiu criar o link de pagamento ({reason}). O estoque e o cupom foram liberados. A IA não enviou um link de pagamento; o cliente ainda pode pedir pela loja.",
+      "body": "O pedido {reference} foi fechado porque não foi possível criar o link de pagamento ({reason}). O estoque e o cupom foram liberados, e o cliente foi avisado de que o pagamento não pôde ser preparado.",
+      "aiBody": "O pedido {reference}, feito pelo agente de IA, foi fechado porque não foi possível criar o link de pagamento ({reason}). O estoque e o cupom foram liberados. A IA não enviou um link de pagamento; o cliente ainda pode pedir pela loja.",
       "reasons": {
         "not_connected": "O Razorpay não está conectado",
         "provider_auth": "O Razorpay não aceitou as chaves salvas",
+        "currency_unsupported": "nenhum provedor de pagamento conectado aceita esta moeda",
         "other": "O Razorpay recusou a solicitação"
       }
     },

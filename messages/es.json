@@ -7652,6 +7652,7 @@
         "meetings": "Reuniones",
         "courier": "Mensajería",
         "razorpay": "Pagos con Razorpay",
+        "payu": "Pagos con PayU",
         "crm": "CRM"
       },
       "states": {
@@ -13939,11 +13940,12 @@
     },
     "checkoutLinkFailed": {
       "title": "Falló el enlace de pago del checkout",
-      "body": "El pedido {reference} se cerró porque Razorpay no pudo crear su enlace de pago ({reason}). Se liberaron su stock y su cupón, y se informó al cliente de que no se pudo preparar el pago.",
-      "aiBody": "El pedido {reference}, tomado por el agente de IA, se cerró porque Razorpay no pudo crear su enlace de pago ({reason}). Se liberaron su stock y su cupón. La IA no envió ningún enlace de pago; el cliente aún puede pedir desde la tienda.",
+      "body": "El pedido {reference} se cerró porque no se pudo crear su enlace de pago ({reason}). Se liberaron su stock y su cupón, y se informó al cliente de que no se pudo preparar el pago.",
+      "aiBody": "El pedido {reference}, tomado por el agente de IA, se cerró porque no se pudo crear su enlace de pago ({reason}). Se liberaron su stock y su cupón. La IA no envió ningún enlace de pago; el cliente aún puede pedir desde la tienda.",
       "reasons": {
         "not_connected": "Razorpay no está conectado",
         "provider_auth": "Razorpay no aceptó las claves guardadas",
+        "currency_unsupported": "ningún proveedor de pago conectado acepta esta moneda",
         "other": "Razorpay rechazó la solicitud"
       }
     },

@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { authFetch } from '@/lib/auth/client';
 import { createClient } from '@/lib/data/client';
 import { toast } from 'sonner';
 import { MessageTemplate } from '@/types';
@@ -12,7 +13,7 @@ import { Step2SelectAudience } from '@/components/broadcasts/step2-select-audien
 import { Step3Personalize } from '@/components/broadcasts/step3-personalize';
 import { Step4ScheduleSend } from '@/components/broadcasts/step4-schedule-send';
 import { InstagramMessageStep, InstagramReviewStep } from '@/components/broadcasts/instagram-steps';
-import { defaultCampaignName, prefillFromBroadcast } from '@/components/broadcasts/wizard-prefill';
+import { defaultCampaignName, otherVersion, prefillFromBroadcast, prefillVersionB } from '@/components/broadcasts/wizard-prefill';
 import { useBroadcastSending } from '@/hooks/use-broadcast-sending';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import type { AudienceConfig, CsvAudienceRow } from '@/lib/broadcast-audience';
@@ -20,6 +21,7 @@ import type { AbHoldoutChoice, VariableMapping } from '@/lib/broadcast-create';
 import { trackedButtonIndex } from '@/lib/broadcasts/tracking';
 import { createInstagramCampaign, deleteCampaignDraft, loadCampaignDraft, saveCampaignDraft } from '@/lib/broadcasts/campaign-client';
 import { campaignAbTestPublicEnabled } from '@/lib/broadcasts/ab-test-flag';
+import type { AbResultsView } from '@/components/broadcasts/ab-results-card';
 import { usableHoldout, versionBRefusal, whatsappSteps } from '@/components/broadcasts/ab-test-ui';
 import { InfoHint } from '@/components/ui/info-hint';
 import { Switch } from '@/components/ui/switch';
@@ -262,6 +264,25 @@ function NewBroadcastWizard() {
         if (found) setTemplate(found);
         else toast.error(tc('wizard.templateGone'));
       }
+      if (!campaignAbTestPublicEnabled() || prefill.channel !== 'whatsapp') return;
+      // An A/B campaign keeps its test: version B and the hold-out. 404 = no test.
+      const res = await authFetch(`/api/broadcasts/${encodeURIComponent(fromId)}/ab-results`);
+      if (cancelled || res.status === 404) return;
+      if (!res.ok) throw new Error('ab-results');
+      const results = await res.json() as AbResultsView;
+      const version = otherVersion(row, results.versions);
+      if (cancelled || !version) return;
+      const b = prefillVersionB(row, version, results.holdout ?? null);
+      setAbOn(true);
+      setHoldout(b.holdout);
+      const { data: rowsB } = await db.from('message_templates').select('*')
+        .eq('name', b.templateName).eq('language', b.templateLanguage ?? 'en_US').eq('status', 'APPROVED').limit(1);
+      if (cancelled) return;
+      const foundB = (rowsB as MessageTemplate[] | null)?.[0];
+      if (!foundB || !campaignSelectable(foundB)) { toast.error(tc('wizard.templateGone')); return; }
+      setTemplateB(foundB);
+      setVariablesB(b.variables);
+      setSendExtrasB(b.sendExtras);
     })().catch(() => toast.error(tc('wizard.loadFailed')));
     return () => { cancelled = true; };
   }, [fromId, editingDraft, tc]);

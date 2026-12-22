@@ -116,8 +116,8 @@ async function describeFields(session: CrmSession, object: SalesforceObject): Pr
   if (!Array.isArray(json.fields)) throw new CrmError('unavailable', 'bad_answer');
   return json.fields.filter(isObject);
 }
-/** Values that are not one line of text: a file, or a compound address or place. */
-const NOT_SHOWN: readonly unknown[] = ['base64', 'address', 'location'];
+/** Not text an agent reads: a file, a compound address or place, a record id, or a lookup (which holds another record's id). */
+const NOT_SHOWN: readonly unknown[] = ['base64', 'address', 'location', 'id', 'reference'];
 
 // ---------------------------------------------------------------------------
 // Records
@@ -196,7 +196,7 @@ export const salesforceAdapter: CrmAdapter = {
       const fields: CrmField[] = [];
       for (const raw of leads) {
         const { name, label } = raw;
-        if (raw.deprecatedAndHidden === true || NOT_SHOWN.includes(raw.type) || !isFieldName(name) || !onContact.has(name)) continue;
+        if (raw.deprecatedAndHidden === true || NOT_SHOWN.includes(raw.type) || name === 'Id' || !isFieldName(name) || !onContact.has(name)) continue;
         fields.push({ name, label: typeof label === 'string' && label ? label.slice(0, 200) : name, type: 'text' });
       }
       return fields.sort((a, b) => a.label.localeCompare(b.label)).slice(0, 1000);

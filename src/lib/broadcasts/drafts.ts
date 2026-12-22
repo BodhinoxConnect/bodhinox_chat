@@ -162,8 +162,13 @@ export async function loadCampaignDraft(scope: TenantContext, draftId: string): 
     if (parsed.success) return parsed.data;
     const loose = {
       ...draft, variables: {}, sendExtras: {}, audience: { type: 'all' },
-      // The test stays on with version B to pick again; dropping it would send version A to everyone.
-      ...(draft.abTest ? { abTest: { templateId: null, variables: {} } } : {}),
+      // The test stays on (dropping it would send version A to everyone) and version B keeps its template and hold-out;
+      // its values are filled again, like version A's.
+      ...(draft.abTest ? { abTest: {
+        templateId: z.string().uuid().safeParse(draft.abTest.templateId).data ?? null,
+        variables: {},
+        holdout: abTestSchema.shape.holdout.safeParse(draft.abTest.holdout).data,
+      } } : {}),
     };
     const fallback = draftSchema.safeParse(loose);
     return fallback.success ? fallback.data : null;
