@@ -1,6 +1,6 @@
 # Bengali glossary
 
-Status: **pending native review** (machine translation, daily screens). **Money and tax wording needs the closest look:** `Billing`, `Payments`, `Commerce` and `Settings.plan`. `APP_EXTRA_LOCALES` does not include `bn` in production until the owner says so.
+Status: **pending native review** (machine translation, whole app). **Money and tax wording needs the closest look:** `Billing`, `Payments`, `Commerce` and `Settings.plan`. `APP_EXTRA_LOCALES` does not include `bn` in production until the owner says so.
 
 ## Rules
 
@@ -298,3 +298,116 @@ An AI agent is "AI এজেন্ট" where a team agent could be meant; on the
 | Active (on) | চালু |
 | Not set | সেট করা নেই |
 | Clear filters | ফিল্টার সরান |
+
+## Terms added for the whole app (catch-up 35)
+
+One word for one thing. Where a table above already has the term, that word stands: Customer is কাস্টমার (the shop's buyer; "buyer" is ক্রেতা), Contact কনট্যাক্ট, Reply রিপ্লাই (not উত্তর for a chat reply), Draft ড্রাফ্ট (a saved object; "draft a reply" is খসড়া বানান), Settings সেটিংস.
+
+### Campaigns, templates, numbers, social
+
+| English | Bengali |
+| --- | --- |
+| Template message / Sample | টেমপ্লেট মেসেজ / নমুনা |
+| Header / Quick reply button / Call-to-action | হেডার / কুইক রিপ্লাই বোতাম / অ্যাকশন বোতাম |
+| Submit (for review) | জমা দিন |
+| Approve / Reject | অনুমোদন করুন / বাতিল করুন |
+| Sent / Read / Replied / Skipped | পাঠানো হয়েছে / পড়া হয়েছে / রিপ্লাই করেছেন / বাদ গেছে |
+| Messaging limit / Messaging tier | মেসেজিং সীমা / মেসেজিং টিয়ার |
+| Quality / Quality rating | কোয়ালিটি / কোয়ালিটি রেটিং |
+| Sender / Number (phone) | প্রেরক / নম্বর |
+| 24-hour window | 24 ঘণ্টার উইন্ডো |
+| Post / Story / Reel / Follower | পোস্ট / স্টোরি / রিল / ফলোয়ার |
+| Comment reply / Auto-reply | কমেন্টের রিপ্লাই / অটো-রিপ্লাই |
+| Media / Image / Video / Audio / Voice note / Document / File / Folder | মিডিয়া / ছবি / ভিডিও / অডিও / ভয়েস নোট / ডকুমেন্ট / ফাইল / ফোল্ডার |
+
+### Flows and automations
+
+| English | Bengali |
+| --- | --- |
+| Flow builder / Block / Branch (of a flow) | ফ্লো বিল্ডার / ব্লক / শাখা |
+| Wait / Delay | অপেক্ষা / দেরি |
+| Pause / Resume / Stop | থামান / আবার চালু করুন / বন্ধ করুন |
+| Turn on / Turn off / On / Off | চালু করুন / বন্ধ করুন / চালু / বন্ধ |
+| Enabled / Disabled | চালু / বন্ধ |
+| Running / Paused / Stopped / Completed | চলছে / থামানো / বন্ধ / সম্পূর্ণ |
+| Keyword / Trigger word | কীওয়ার্ড / ট্রিগার শব্দ |
+| Answer (to a question) / Question | উত্তর / প্রশ্ন |
+
+### Shop, orders, stock, shipping
+
+| English | Bengali |
+| --- | --- |
+| Item / Category / Collection | জিনিস / ক্যাটাগরি / কালেকশন |
+| Cart / Abandoned cart / Checkout | কার্ট / ফেলে যাওয়া কার্ট / চেকআউট |
+| Price / Cost / Amount / Total / Subtotal | দাম / খরচ / টাকার অঙ্ক / মোট / উপমোট |
+| Quantity / Unit / Stock / Low stock / Out of stock | পরিমাণ / একক / স্টক / স্টক কম / স্টক নেই |
+| Inventory / Supplier / Branch / Staff | ইনভেন্টরি / সাপ্লায়ার / ব্রাঞ্চ / স্টাফ |
+| Offer / Reward / Redeem (coupon, points) | অফার / পুরস্কার / রিডিম করুন |
+| Shipping / Delivery / Dispatched / Delivered | শিপিং / ডেলিভারি / রওনা হয়েছে / ডেলিভার হয়েছে |
+| Delivery address / Pincode | ডেলিভারি ঠিকানা / পিন কোড |
+| Cash on delivery | ক্যাশ অন ডেলিভারি (COD stays COD) |
+| Tracking / Label (shipping) | ট্র্যাকিং / লেবেল |
+| Cancellation / Cancelled | বাতিল / বাতিল হয়েছে |
+
+### Payments, tax, billing
+
+| English | Bengali |
+| --- | --- |
+| Payment link / Pay / Paid / Unpaid | পেমেন্ট লিংক / পেমেন্ট করুন / পেমেন্ট হয়েছে / পেমেন্ট বাকি |
+| Due / Overdue / Balance | বাকি / দেরি / ব্যালেন্স |
+| Fee / Charge (noun) / Charge (verb) | ফি / চার্জ / টাকা কাটা |
+| Captured (money) / Settlement | আদায় হয়েছে / সেটেলমেন্ট |
+| Bank account / Commission | ব্যাংক অ্যাকাউন্ট / কমিশন |
+| Tax rate / Tax inclusive / Excluding tax | ট্যাক্সের হার / ট্যাক্স সহ / ট্যাক্স ছাড়া |
+| Billing / Subscription / Renew / Renewal | বিলিং / সাবস্ক্রিপশন / রিনিউ করুন / রিনিউয়াল |
+| Upgrade / Downgrade | আপগ্রেড / ডাউনগ্রেড |
+| Credit (AI or message credit) / Top up | ক্রেডিট / রিচার্জ করুন |
+| Usage / Limit / Quota | ব্যবহার / সীমা / কোটা |
+| Seat (team) | সিট |
+| Monthly / Yearly / Period | মাসিক / বার্ষিক / সময়কাল |
+| Currency | মুদ্রা |
+| Estimate / Estimated | আনুমানিক হিসাব / আনুমানিক |
+
+Tax is ট্যাক্স everywhere (never কর). GST, HSN, CGST, SGST, IGST stay in Latin letters.
+
+### Bookings, AI, calls
+
+| English | Bengali |
+| --- | --- |
+| Reschedule / Confirm / Confirmed | সময় বদলান / নিশ্চিত করুন / নিশ্চিত |
+| Availability / Calendar | খালি থাকার সময় / ক্যালেন্ডার |
+| AI Assistant | AI অ্যাসিস্ট্যান্ট |
+| Handoff (noun) | হস্তান্তর |
+| AI provider / Model / Token | AI প্রোভাইডার / মডেল / টোকেন |
+| Score / Lead score | স্কোর / লিড স্কোর |
+| Voice / Transcript | ভয়েস / ট্রান্সক্রিপ্ট |
+| Incoming / Outgoing / Answered (call) | ইনকামিং / আউটগোয়িং / ধরা হয়েছে |
+| Call back / Duration | কল ব্যাক করুন / কলের সময় |
+| Suggestion / Translate / Translation | পরামর্শ / অনুবাদ করুন / অনুবাদ |
+
+### Integrations, reports, security
+
+| English | Bengali |
+| --- | --- |
+| Connect / Disconnect / Reconnect | কানেক্ট করুন / ডিসকানেক্ট করুন / আবার কানেক্ট করুন |
+| Sync | সিঙ্ক |
+| Secret / Token / Password | সিক্রেট / টোকেন / পাসওয়ার্ড |
+| Event / Source / History / Activity | ইভেন্ট / উৎস / ইতিহাস / কাজকর্ম |
+| Audit log / Record (noun) / Record (verb) | অডিট লগ / রেকর্ড / রেকর্ড করুন |
+| Chart / Trend / Date range / Average / Rate (%) | চার্ট / ট্রেন্ড / তারিখের সীমা / গড় / হার |
+| Session / Device / Code | সেশন / ডিভাইস / কোড |
+| Privacy / Access / Security | প্রাইভেসি / অ্যাক্সেস / সুরক্ষা |
+| Member / Admins | মেম্বার / অ্যাডমিনরা |
+| Provider (outside service) | প্রোভাইডার |
+| Download / Upload / Preview / Test | ডাউনলোড করুন / আপলোড করুন / প্রিভিউ / টেস্ট |
+| Error / Warning / Optional / Required | সমস্যা (Unknown error: অজানা ত্রুটি) / সতর্কতা / ঐচ্ছিক / আবশ্যক |
+| Loading… / Saving… / Sending… | লোড হচ্ছে… / সেভ হচ্ছে… / পাঠানো হচ্ছে… |
+
+## Settled in the catch-up 35 final read
+
+| English | Bengali |
+| --- | --- |
+| Task | টাস্ক |
+| Median | মধ্যক |
+| Any | যেকোনো |
+| Page (of a list) | পেজ |

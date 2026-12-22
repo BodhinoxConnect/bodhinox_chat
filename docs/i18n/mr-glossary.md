@@ -1,6 +1,6 @@
 # Marathi glossary
 
-Status: **pending native review**. Daily screens first; the rest shows in English until a later step. **Money and tax wording needs the closest look:** `Billing`, `Payments` and `Commerce`. `APP_EXTRA_LOCALES` does not offer Marathi in production until the owner says go.
+Status: **pending native review**. Covers the whole app. **Money and tax wording needs the closest look:** `Billing`, `Payments` and `Commerce`. `APP_EXTRA_LOCALES` does not offer Marathi in production until the owner says go.
 
 ## Rules
 
@@ -294,3 +294,128 @@ An AI agent is "AI एजंट" where a team agent could be meant; on the Khaga
 | Error | त्रुटी |
 | Mark as read / unread / spam | … म्हणून खूण करा |
 | Conversation starters | संभाषण सुरू करणारे प्रश्न |
+
+## Whole app: common actions and states
+
+| English | Marathi |
+| --- | --- |
+| Choose / Select | निवडा |
+| Check | तपासा |
+| Confirm / Confirmation | पुष्टी करा / पुष्टी |
+| Add / Create | जोडा / तयार करा |
+| Update / Change | अपडेट करा / बदला |
+| Copy / Share | कॉपी करा / शेअर करा |
+| Upload / Download | अपलोड करा / डाउनलोड करा |
+| Preview | प्रीव्ह्यू |
+| Test (noun, adjective) | चाचणी |
+| Continue / Skip | सुरू ठेवा / वगळा |
+| Back / Next / Done | मागे / पुढील / झाले |
+| Submit | सबमिट करा |
+| Loading… | लोड होत आहे… |
+| Reload | पुन्हा लोड करा |
+| Reconnect | पुन्हा कनेक्ट करा |
+| Pause / Paused | थांबवा / थांबवले |
+| Resume | पुन्हा सुरू करा |
+| Turn on / Turn off | सुरू करा / बंद करा |
+| On / Off | सुरू / बंद |
+| Active / Inactive | सक्रिय / निष्क्रिय |
+| Required | आवश्यक |
+| Waiting | प्रतीक्षेत |
+| Ready | तयार |
+| Skipped | वगळले |
+| Completed | पूर्ण |
+| Cancelled | रद्द केले |
+| Unknown | अज्ञात |
+| Valid / Invalid | योग्य / अयोग्य |
+| Upload / Sign-in failed | अयशस्वी |
+| Couldn't … | … करता आले नाही |
+| Please … | कृपया … |
+
+## Whole app: campaigns, templates, flows, automations
+
+| English | Marathi |
+| --- | --- |
+| Template library | टेम्पलेट लायब्ररी |
+| Starter flow | तयार फ्लो |
+| Story / Story reply | स्टोरी / स्टोरीला उत्तर |
+| Post / Reel | पोस्ट / रील |
+| Followers / Follow | फॉलोअर्स / फॉलो करा |
+| Auto-reply | ऑटो-रिप्लाय |
+| Reply button / List message | रिप्लाय बटण / लिस्ट मेसेज |
+| Image / Video / Document / Media | फोटो / व्हिडिओ / डॉक्युमेंट / मीडिया |
+| Title / Description | शीर्षक / वर्णन |
+| Characters | अक्षरे |
+| Sample / Example | नमुना / उदाहरण |
+| Delivery | डिलिव्हरी |
+| Read (status) / Sent | वाचले / पाठवले |
+| Scheduled | शेड्युल केले |
+| Limit / Cap | मर्यादा |
+| Usage | वापर |
+| Sync | सिंक |
+
+## Whole app: shop, orders, payments, billing, tax
+
+| English | Marathi |
+| --- | --- |
+| Cart / Abandoned cart | कार्ट / सोडलेले कार्ट |
+| Checkout | चेकआउट |
+| Buyer | खरेदीदार |
+| Price / Cost | किंमत / खर्च |
+| Amount / Total | रक्कम / एकूण |
+| Subtotal | उप-एकूण |
+| Balance (money) | शिल्लक |
+| Currency | चलन |
+| Paid / Unpaid (status) | पेमेंट झाले / पेमेंट बाकी |
+| Payment link | पेमेंट लिंक |
+| Cash | रोख |
+| Cash on delivery | COD |
+| Payout / Settlement | पेआउट / सेटलमेंट |
+| Deposit (advance) | आगाऊ रक्कम |
+| Dispute | तक्रार |
+| Shipping / Shipped | शिपिंग / पाठवली |
+| Delivery charge | डिलिव्हरी शुल्क |
+| Fee / Charge | शुल्क |
+| Stock / Low stock | स्टॉक / स्टॉक कमी |
+| Inventory | स्टॉक |
+| Category | कॅटेगरी |
+| Quantity / Weight | संख्या / वजन |
+| Pincode / City / State / Country | पिनकोड / शहर / राज्य / देश |
+| Taxable value | करपात्र रक्कम |
+| Tax rate | टॅक्स दर |
+| Inclusive / Exclusive of tax | टॅक्ससह / टॅक्सशिवाय |
+| Place of supply | पुरवठ्याचे ठिकाण |
+| Billing | बिलिंग |
+| Subscription / Renew | सबस्क्रिप्शन / नूतनीकरण करा |
+| Upgrade | अपग्रेड करा |
+| Credits | क्रेडिट |
+| Monthly / Yearly | मासिक / वार्षिक |
+| Exception (payment or shipment to check) | अडचण |
+
+## Whole app: bookings, AI, calls, integrations, reports
+
+| English | Marathi |
+| --- | --- |
+| Reschedule | वेळ बदला |
+| Staff | कर्मचारी |
+| Calendar | कॅलेंडर |
+| AI assistant | AI असिस्टंट |
+| AI provider / Model | AI प्रोव्हायडर / मॉडेल |
+| Training / Train | ट्रेनिंग / ट्रेन करा |
+| Suggestion | सूचना |
+| Score (lead score) | स्कोअर |
+| Answer (from the AI or a form) | उत्तर |
+| Transcript | ट्रान्सक्रिप्ट |
+| Incoming / Outgoing (call) | इनकमिंग / आउटगोइंग |
+| Voice | व्हॉइस |
+| Provider | प्रोव्हायडर |
+| Connect / Connection | कनेक्ट करा / कनेक्शन |
+| Incoming webhook | इनकमिंग वेबहुक |
+| Setup | सेटअप |
+| Access | अ‍ॅक्सेस |
+| Website visitor | वेबसाइट व्हिजिटर |
+| Audit log | ऑडिट लॉग |
+| History / Activity | इतिहास / अ‍ॅक्टिव्हिटी |
+| Median / Average | मध्यक / सरासरी |
+| Response time | प्रतिसाद वेळ |
+| Date range | तारीख कालावधी |
+| Time zone | टाइम झोन |

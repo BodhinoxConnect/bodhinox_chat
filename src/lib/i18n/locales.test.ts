@@ -68,7 +68,7 @@ describe('interface languages', () => {
     expect(Object.keys(LOCALE_META)).toEqual([...ALL_LOCALES]);
     expect([...ALL_LOCALES]).toEqual([...APP_LOCALES, 'hi', ...FULL_INDIC, ...DAILY_INDIC, 'ar', 'de', 'fr', 'zh']);
     expect(ALL_LOCALES).toHaveLength(17);
-    expect(DAILY_ONLY_LOCALES).toEqual(['mr', 'bn', 'gu', 'pa', 'ar', 'de', 'fr', 'zh']);
+    expect(DAILY_ONLY_LOCALES).toEqual(['ar', 'de', 'fr', 'zh']);
     expect(ALL_LOCALES.filter((code) => LOCALE_META[code].dir === 'rtl')).toEqual(['ar']);
   });
 

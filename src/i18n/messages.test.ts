@@ -21,7 +21,7 @@ import { checkTranslation, isSentence } from '@/lib/i18n/script-check';
 //                            adds its Hindi text too
 //   partial extra (the rest) may miss keys, which show in English; only a floor
 //                            on the daily screens, or on the whole catalogue
-//                            for FULL_INDIC (te, ta, kn, ml)
+//                            for FULL_INDIC (the eight of i18n:fill)
 // No language may add a key or change the placeholders.
 
 const MESSAGES_DIR = join(process.cwd(), 'messages');
