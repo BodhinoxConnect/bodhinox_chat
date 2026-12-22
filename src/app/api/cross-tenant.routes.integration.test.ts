@@ -41,7 +41,7 @@ type Extra = Record<'task' | 'list' | 'segment' | 'team' | 'paymentLink' | 'medi
   | 'platformImport' | 'metaSyncVariant'
   | 'variant' | 'customerGroup' | 'priceList' | 'discountRule' | 'giftRule' | 'emailCampaign' | 'purchaseOrder' | 'purchaseOrderLine'
   | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent' | 'supportConversation' | 'supportDraft' | 'supportAttachment' | 'webWidget'
-  | 'webConversation' | 'whatsappPayRequest' | 'call' | 'recordedCall' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite' | 'incomingHook' | 'chatLink' | 'crmLog' | 'webForm' | 'emailToolPush' | 'emailToolLabel', string>;
+  | 'webConversation' | 'whatsappPayRequest' | 'call' | 'recordedCall' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite' | 'incomingHook' | 'chatLink' | 'crmLog' | 'webForm' | 'emailToolPush' | 'emailToolLabel' | 'indiamartLead', string>;
 type Ids = TenantFixture & { extra: Extra };
 
 type Case = {
@@ -688,7 +688,7 @@ const TABLES = ['contacts', 'conversations', 'messages', 'tags', 'contact_tags',
   'stock_locations', 'purchase_orders', 'purchase_order_lines', 'shop_bundle_parts', 'member_preferences',
   'support_conversations', 'support_messages', 'support_attachments', 'support_drafts', 'incoming_hooks', 'incoming_hook_receipts', 'chat_links',
   'crm_connections', 'crm_record_links', 'crm_sync_log', 'crm_backfill_runs', 'web_forms', 'web_form_drafts',
-  'email_tool_connections', 'email_tool_pushes'];
+  'email_tool_connections', 'email_tool_pushes', 'indiamart_connections', 'indiamart_leads'];
 
 async function existingTables(): Promise<string[]> {
   const rows = await fixtureOwnerPool().query<{ t: string }>(
@@ -830,6 +830,10 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
       VALUES($1,'mailchimp','test-only','us1','p15',$2) RETURNING id)
       INSERT INTO email_tool_pushes(account_id,connection_id,source,subject_id,dedupe_key,status,code) SELECT $1,c.id,'web_form',gen_random_uuid(),$3,'skipped','no_list' FROM c`,
       [a, emailToolLabel, `p15:${tag}:${randomUUID()}`]),
+    // ie-g: a connected IndiaMART account with one enquiry; the settings route must show only the caller's own.
+    indiamartLead: await one(`WITH c AS (INSERT INTO indiamart_connections(account_id,credentials_enc,key_fingerprint,key_last4)
+      VALUES($1,'test-only',encode(sha256(convert_to($2,'UTF8')),'hex'),'p15x') RETURNING id)
+      INSERT INTO indiamart_leads(account_id,connection_id,unique_query_id) SELECT $1,c.id,$2 FROM c`, [a, randomUUID()]),
     webForm: await one(`INSERT INTO web_forms(account_id,public_key,name,definition,status,created_by) VALUES($1,$2,$3,$4::jsonb,'live',$5)`,
       [a, randomUUID().replaceAll('-', '').slice(0, 12), `p15 form ${tag}`, JSON.stringify({ version: 1, screens: [{ id: 'ONE', title: 'One', button_label: 'Send',
         fields: [{ id: 'name', type: 'short_text', label: 'Name', required: true }] }] }), u]),
@@ -986,14 +990,16 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
       // v2.4-e2 and v2.4-h: the link page grid and click counts, and Instagram account insights (switches set below).
       ['commerce/link-page/grid', 'GET'], ['commerce/link-page/stats', 'GET', 'days=30'], ['analytics/instagram-account', 'GET', 'preset=30d'],
       // v2.4-g: the Mailchimp connection and its push log (EMAIL_TOOLS_ENABLED set below).
-      ['integrations/email-tools', 'GET'], ['integrations/email-tools/pushes', 'GET']];
+      ['integrations/email-tools', 'GET'], ['integrations/email-tools/pushes', 'GET'],
+      // ie-g: the IndiaMART connection and its newest enquiries (INDIAMART_ENABLED set below).
+      ['integrations/indiamart', 'GET']];
     const bIds = [...Object.values(b.ids), ...Object.values(b.extra),
       ...Object.values(b.users).map((u) => u.userId)];
     const leaks: string[] = [];
     const checked: string[] = [];
     const wrong: string[] = [];
     const bodies: string[] = [];
-    const listEnv: Record<string, string> = { KHAGA_SUPPORT_ENABLED: 'true', LINK_PAGE_V2_ENABLED: 'true', IG_INSIGHTS_ENABLED: 'true', EMAIL_TOOLS_ENABLED: 'true', ...INSTAGRAM_ON };
+    const listEnv: Record<string, string> = { KHAGA_SUPPORT_ENABLED: 'true', LINK_PAGE_V2_ENABLED: 'true', IG_INSIGHTS_ENABLED: 'true', EMAIL_TOOLS_ENABLED: 'true', INDIAMART_ENABLED: 'true', ...INSTAGRAM_ON };
     const savedEnv = Object.fromEntries(Object.keys(listEnv).map((key) => [key, process.env[key]]));
     Object.assign(process.env, listEnv);
     try {
@@ -1024,7 +1030,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     const ownIds = { list: a.extra.list, segment: a.extra.segment, team: a.extra.team, schedule: a.extra.schedule,
       savedFilter: a.extra.savedFilter, form: a.extra.form, flow: a.ids.flows, automation: a.ids.automations, appointment: a.appointmentId,
       supportConversation: a.extra.supportConversation, supportDraft: a.extra.supportDraft, supportAttachment: a.extra.supportAttachment,
-      emailToolLabel: a.extra.emailToolLabel, emailToolPush: a.extra.emailToolPush };
+      emailToolLabel: a.extra.emailToolLabel, emailToolPush: a.extra.emailToolPush, indiamartLead: a.extra.indiamartLead };
     expect(Object.entries(ownIds).filter(([, value]) => !all.includes(value)).map(([key]) => key)).toEqual([]);
   }, 120000);
 

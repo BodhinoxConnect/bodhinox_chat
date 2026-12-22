@@ -398,6 +398,9 @@ export interface Conversation {
   last_customer_message_at?: string | null;
   /** Latest successful non-template business reply, maintained by PostgreSQL. */
   last_reply_at?: string | null;
+  /** ie-d: the newest ad referral and the first answer to it; only in the inbox From ads view, while AD_LEAD_FOLLOWUP_ENABLED is on. */
+  ad_referral_at?: string | null;
+  ad_first_reply_at?: string | null;
   unread_count: number;
   created_at: string;
   updated_at: string;

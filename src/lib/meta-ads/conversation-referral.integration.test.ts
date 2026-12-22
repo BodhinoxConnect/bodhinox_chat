@@ -67,4 +67,20 @@ describe.skipIf(!ownerUrl || !appUrl)('conversation ad referral on PostgreSQL', 
     await expect(conversationAdReferral(asA, randomUUID())).rejects.toBeInstanceOf(ConversationNotFoundError);
     await expect(conversationAdReferral(asA, "x' OR 1=1")).rejects.toBeInstanceOf(ConversationNotFoundError);
   });
+
+  it('adds the free window of the newest referral only while AD_LEAD_FOLLOWUP_ENABLED is on', async () => {
+    expect(await conversationAdReferral(asA, fromAd)).not.toHaveProperty('freeWindow');
+    process.env.AD_LEAD_FOLLOWUP_ENABLED = 'true';
+    try {
+      const before = await conversationAdReferral(asA, fromAd);
+      expect(before).toMatchObject({ headline: 'First ad', freeWindow: { firstReplyAt: null } });
+      expect(Date.parse(before!.freeWindow!.referralAt)).toBeGreaterThan(Date.parse(before!.createdAt));
+      await owner.query("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,status,created_at) VALUES($1,$2,'agent','text','Hi','sent',now() + interval '1 minute')", [accountA, fromAd]);
+      expect((await conversationAdReferral(asA, fromAd))!.freeWindow!.firstReplyAt).toBeTruthy();
+      expect(await conversationAdReferral(asA, organic)).toBeNull();
+      await expect(conversationAdReferral(asB, fromAd)).rejects.toBeInstanceOf(ConversationNotFoundError);
+    } finally {
+      delete process.env.AD_LEAD_FOLLOWUP_ENABLED;
+    }
+  });
 });

@@ -21,6 +21,8 @@ import { loadPhoneMask, maskContactRow, maskedPhoneSearchSql } from './masking-a
 import { voiceTranscriptsEnabled } from '@/lib/ai/transcribe/flag';
 import { messageSearchVector, transcriptSearchVector } from './message-search';
 import { spamProtectionEnabled, whatsappBlockEnabled } from './spam/config';
+import { AD_WINDOW_COLUMNS } from '@/lib/meta-ads/free-window-sql';
+import { adLeadFollowupEnabled } from '@/lib/meta-ads/lead-followup-flag';
 import { webchatEnabled } from '@/lib/webchat/config';
 
 /** Rows per page. */
@@ -126,6 +128,10 @@ export function folderSql(filter: InboxFilter): Prisma.Sql {
     case 'spam':
       // spamSql picks the chats.
       return spamProtectionEnabled() ? TRUE : Prisma.sql`FALSE`;
+    case 'from-ads':
+      return adLeadFollowupEnabled()
+        ? Prisma.sql`EXISTS (SELECT 1 FROM ad_referrals r WHERE r.account_id = c.account_id AND r.conversation_id = c.id)`
+        : Prisma.sql`FALSE`;
     default:
       return Prisma.sql`FALSE`;
   }
@@ -256,13 +262,13 @@ function columns() {
 const pick = (row: Record<string, unknown>, keys: readonly string[]) =>
   Object.fromEntries(keys.filter((key) => Object.hasOwn(row, key)).map((key) => [key, row[key]]));
 
-/** The row columns: the conversation, its computed times, its contact with tags. */
-const ROW_SELECT = () => Prisma.sql`${columns().conversation},
+/** The row columns: the conversation, its computed times, its contact with tags; in the From ads view also the free window's times. */
+const ROW_SELECT = (filter: InboxFilter) => Prisma.sql`${columns().conversation},
   ${LAST_CUSTOMER} AS last_customer_message_at, ${LAST_REPLY} AS last_reply_at,
   CASE WHEN ct.id IS NULL THEN NULL ELSE to_jsonb(ct) END AS contact_json,
   (SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.name, t.id), '[]'::jsonb) FROM contact_tags x
     JOIN tags t ON t.account_id = x.account_id AND t.id = x.tag_id
-    WHERE x.account_id = c.account_id AND x.contact_id = c.contact_id) AS tags_json`;
+    WHERE x.account_id = c.account_id AND x.contact_id = c.contact_id) AS tags_json${filter === 'from-ads' && adLeadFollowupEnabled() ? Prisma.sql`, ${AD_WINDOW_COLUMNS}` : Prisma.empty}`;
 
 type RawRow = Record<string, unknown> & { contact_json: Record<string, unknown> | null; tags_json: Record<string, unknown>[] | null };
 
@@ -309,7 +315,7 @@ export interface InboxListPage {
   /** Companies of this inbox's contacts, for the company filter (first page only). */
   companies?: string[];
   /** First page: the optional inbox parts that are switched on (absent when none is). */
-  features?: { spam: boolean; whatsapp_block: boolean; voice_transcripts?: true };
+  features?: { spam: boolean; whatsapp_block: boolean; voice_transcripts?: true; ad_chats?: true };
 }
 
 async function countsFor(tx: TenantTransaction, accountId: string, query: InboxListQuery, maskPhones: boolean): Promise<InboxListCounts> {
@@ -407,7 +413,7 @@ export async function listInboxConversations(
     const order = sort === 'window' ? Prisma.sql`page.k ASC, page.id` : Prisma.sql`page.k DESC NULLS LAST, page.id`;
     const raw = await tx.$queryRaw<(RawRow & { cursor_at: string | null })[]>(Prisma.sql`
       WITH page AS MATERIALIZED (${pageIdsSql(where, sort, cursor, limit + 1)})
-      SELECT ${ROW_SELECT()}, to_char(page.k AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at
+      SELECT ${ROW_SELECT(query.filter)}, to_char(page.k AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at
       FROM page JOIN conversations c ON c.account_id = ${ctx.accountId}::uuid AND c.id = page.id
       LEFT JOIN contacts ct ON ct.account_id = c.account_id AND ct.id = c.contact_id
       ORDER BY ${order}`);
@@ -426,8 +432,9 @@ export async function listInboxConversations(
         ORDER BY 1 LIMIT 200`);
       result.companies = companies.map((row) => row.company);
       const features = { spam: spamProtectionEnabled(), whatsapp_block: whatsappBlockEnabled(),
-        ...(voiceTranscriptsEnabled() ? { voice_transcripts: true as const } : {}) };
-      if (features.spam || features.whatsapp_block || voiceTranscriptsEnabled()) result.features = features;
+        ...(voiceTranscriptsEnabled() ? { voice_transcripts: true as const } : {}),
+        ...(adLeadFollowupEnabled() ? { ad_chats: true as const } : {}) };
+      if (features.spam || features.whatsapp_block || voiceTranscriptsEnabled() || adLeadFollowupEnabled()) result.features = features;
     }
     return result;
   });
@@ -471,7 +478,7 @@ export async function matchInboxConversations(
     const matches = and([snoozeSql(query), folderSql(query.filter), narrowingSql(query, maskPhones), sessionSql(query),
       query.scope === 'all' ? TRUE : Prisma.sql`c.channel = ${query.scope}`, ...(spam ? [spam] : [])]);
     const raw = await tx.$queryRaw<(RawRow & { matches: boolean })[]>(Prisma.sql`
-      SELECT ${ROW_SELECT()}, (${matches}) AS matches FROM ${FROM}
+      SELECT ${ROW_SELECT(query.filter)}, (${matches}) AS matches FROM ${FROM}
       WHERE c.account_id = ${ctx.accountId}::uuid AND ${Prisma.raw(conversationVisibleSql('c'))} AND ${pickRows}
       ORDER BY c.updated_at DESC, c.id LIMIT ${limit + 1}`);
     const overflow = raw.length > limit;

@@ -1070,7 +1070,10 @@
       "startedFromAd": "Started from ad: {headline}",
       "startedFromAdNoHeadline": "Started from an ad",
       "startedFromPost": "Started from a Facebook or Instagram post",
-      "viewAd": "View ad"
+      "viewAd": "View ad",
+      "freeWindowOpen": "Free for {hours}h {minutes}m",
+      "freeWindowReplyBy": "Reply within {hours}h {minutes}m to open 72 free hours",
+      "freeWindowHint": "Estimate. When you answer somebody who came from an ad within 24 hours, Meta makes messages to them free for 72 hours. Chats started on a computer do not count."
     },
     "chatSource": {
       "cameFrom": "Came from: {name}"
@@ -1271,7 +1274,8 @@
       "labels": "Labels",
       "failed": "Failed",
       "title": "Folders",
-      "spam": "Spam"
+      "spam": "Spam",
+      "fromAds": "From ads"
     },
     "history": {
       "title": "Chat history",
@@ -10621,7 +10625,11 @@
       "changePending": "A change to this is already on its way to Meta. Wait for it to finish.",
       "overBudgetCap": "That would spend more per day than your workspace's daily budget cap allows.",
       "nameTaken": "An audience with this name already exists in this ad account.",
-      "limitReached": "This workspace has reached its audience limit. Remove one first."
+      "limitReached": "This workspace has reached its audience limit. Remove one first.",
+      "followupConsentRequired": "Confirm that the form tells people about WhatsApp messages before you switch this on",
+      "followupTemplateRefused": "Choose an approved template of this number that needs only text values",
+      "followupFormNotFound": "This lead form was not found",
+      "followupInvalid": "Check the auto-reply settings: every template variable needs a value and the number must be one of yours"
     },
     "instagram": {
       "instagram_not_enabled": "Instagram is not enabled",
@@ -17444,7 +17452,47 @@
       "notOptedIn": "Leads are not opted in to WhatsApp automatically. Broadcasts to them use templates and respect opt-outs.",
       "segmentName": "Leads: {form}",
       "segmentCreated": "Segment created for these leads",
-      "segmentFailed": "Could not create a segment for these leads."
+      "segmentFailed": "Could not create a segment for these leads.",
+      "byAd": {
+        "title": "Leads per ad",
+        "empty": "No leads from ads yet.",
+        "count": "{count, plural, one {# lead} other {# leads}}",
+        "last": "Last lead {when}",
+        "viewLeads": "View leads",
+        "viewLeadsNamed": "View leads from {ad}",
+        "export": "Export CSV",
+        "exportNamed": "Export leads from {ad} as CSV"
+      },
+      "followup": {
+        "queued": "Auto-reply waiting",
+        "sent": "Auto-reply sent",
+        "skipped": "Auto-reply not sent",
+        "failed": "Auto-reply failed",
+        "unclear": "Auto-reply unclear",
+        "reason": {
+          "lead_too_old": "the lead was more than 24 hours old",
+          "disabled": "auto-replies are switched off",
+          "lead_erased": "the lead was deleted",
+          "plan_locked": "your plan does not include Meta ads",
+          "connection_changed": "Meta ads were reconnected since",
+          "no_rule": "the auto-reply was removed",
+          "rule_disabled": "the auto-reply was switched off",
+          "no_consent": "the form wording was not confirmed",
+          "no_phone": "no usable phone number",
+          "contact_missing": "the contact was deleted",
+          "contact_blocked": "the contact is blocked",
+          "contact_opted_out": "the contact opted out",
+          "recent_followup": "they already got one in the last 24 hours",
+          "missing_value": "a template value was empty",
+          "bot_paused": "automatic messages are paused in this chat",
+          "number_unavailable": "the WhatsApp number is not connected",
+          "template_not_found": "the template was not found",
+          "template_refused": "this template cannot be sent automatically",
+          "provider_rejected": "WhatsApp refused the message",
+          "outcome_unknown": "it may have arrived; check Needs review in Settings",
+          "error": "something went wrong on our side; nothing was sent"
+        }
+      }
     },
     "conversions": {
       "empty": "No conversion events yet.",
@@ -18286,7 +18334,42 @@
       "empty": "No instant forms yet.",
       "unnamed": "Untitled form",
       "viewLeads": "View leads",
-      "viewLeadsNamed": "View leads from {form}"
+      "viewLeadsNamed": "View leads from {form}",
+      "followup": {
+        "on": "Auto-reply on",
+        "off": "Auto-reply off",
+        "button": "Auto-reply",
+        "buttonNamed": "Auto-reply for {form}",
+        "title": "Auto-reply: {form}",
+        "description": "When somebody fills in this form, send them one approved WhatsApp template. Each lead gets it once, at the usual template price.",
+        "loadFailed": "Could not load the auto-replies.",
+        "saveFailed": "Could not save the auto-reply.",
+        "saved": "Auto-reply saved",
+        "noTemplates": "No approved templates yet. Create and submit a template first.",
+        "template": "Template",
+        "chooseTemplate": "Choose a template",
+        "number": "Send from",
+        "defaultNumber": "Default number",
+        "variables": "Template variables",
+        "chooseField": "Choose what to show",
+        "emptyValueHint": "If a lead has no value for one of these, nothing is sent to that lead.",
+        "consent": "This form tells people they will get WhatsApp messages from us, and I have checked its wording",
+        "enable": "Send this auto-reply",
+        "enableHint": "Only leads that come in after you switch it on get it. Blocked and opted-out contacts never do.",
+        "remove": "Remove",
+        "removeTitle": "Remove this auto-reply?",
+        "removeBody": "New leads from this form no longer get a message. You can set it up again later.",
+        "cancel": "Cancel",
+        "save": "Save",
+        "fields": {
+          "full_name": "Full name",
+          "first_name": "First name",
+          "email": "Email",
+          "form_name": "Form name",
+          "ad_name": "Ad name",
+          "campaign_name": "Campaign name"
+        }
+      }
     }
   },
   "Appointments": {
@@ -27361,6 +27444,123 @@
       "unexpected_answer": "Unexpected answer from Mailchimp",
       "not_connected": "Not connected",
       "email_tools_off": "Switched off"
+    }
+  },
+  "Indiamart": {
+    "card": {
+      "active": "Active",
+      "keyRefused": "Key refused",
+      "description": "New enquiries from IndiaMART are fetched every 10 minutes. Each buyer becomes a contact with the tag IndiaMART.",
+      "keyEnding": "Key ending in {last4}",
+      "lastCheck": "Last check: {when}",
+      "lastLead": "Last new enquiry: {when}",
+      "never": "never",
+      "reconnectHint": "IndiaMART no longer accepts this key, so no enquiries are fetched. Generate a new key and paste it here.",
+      "where": "In the IndiaMART seller panel, open Lead Manager > Import/Export Leads > Pull API and generate a key. It is stored encrypted and never shown again.",
+      "onlyHere": "Do not use the same key in any other tool: IndiaMART answers a key only once every 5 minutes.",
+      "apiKey": "Pull API key",
+      "connect": "Connect",
+      "replace": "Save new key",
+      "connectedToast": "IndiaMART connected. The first enquiries arrive in a few minutes.",
+      "disconnect": "Disconnect",
+      "disconnectTitle": "Disconnect IndiaMART?",
+      "disconnectText": "The key and the auto-reply are deleted and no new enquiries are fetched. Contacts and enquiries already here stay.",
+      "disconnectedToast": "IndiaMART disconnected",
+      "autoReply": "Auto-reply on WhatsApp",
+      "autoReplyHint": "Direct enquiries, buy-leads and WhatsApp enquiries get one approved template, once each, at the usual template price. Phone calls and catalogue views get none.",
+      "emptyValueHint": "If an enquiry has no value for one of these, nothing is sent to that buyer.",
+      "consent": "People who send an enquiry on IndiaMART are told, or have agreed, that we may message them on WhatsApp, and I have checked this",
+      "enable": "Send this auto-reply",
+      "enableHint": "Only enquiries sent after you switch it on are answered. Blocked and opted-out contacts never get it.",
+      "save": "Save",
+      "recent": "Recent enquiries",
+      "noEnquiries": "No enquiries yet.",
+      "when": "When",
+      "type": "Type",
+      "buyer": "Buyer",
+      "product": "Product",
+      "reply": "Auto-reply",
+      "unknown": "Not given",
+      "noReply": "None",
+      "noTemplates": "No approved templates yet. Create and submit a template first.",
+      "template": "Template",
+      "chooseTemplate": "Choose a template",
+      "number": "Send from",
+      "defaultNumber": "Default number",
+      "variables": "Template variables",
+      "chooseField": "Choose what to show",
+      "savedToast": "Auto-reply saved"
+    },
+    "errors": {
+      "generic": "Something went wrong. Try again.",
+      "invalid_request": "Check what you entered",
+      "invalid_key": "IndiaMART does not accept this key. Copy the newest key from the Pull API page.",
+      "consent_required": "Confirm that buyers may be messaged on WhatsApp before you switch this on",
+      "template_not_found": "This template was not found or is not approved",
+      "template_not_on_number": "This template does not belong to the chosen WhatsApp number",
+      "template_refused": "Choose a template that needs only text values",
+      "number_not_found": "This WhatsApp number was not found",
+      "variables_invalid": "Every template variable needs a value",
+      "not_connected": "IndiaMART is not connected",
+      "key_in_use": "This key is already used by another workspace. Generate a new key for this one.",
+      "rate_limited": "IndiaMART allows one request every 5 minutes. Try again in a few minutes, and use this key in no other tool.",
+      "unreachable": "IndiaMART did not answer. Try again later."
+    },
+    "pullErrors": {
+      "key_invalid": "IndiaMART refused the key",
+      "key_unreadable": "The stored key cannot be read. Paste it again.",
+      "rate_limited": "IndiaMART asked us to wait. We try again by ourselves. Check that no other tool uses this key.",
+      "unreachable": "IndiaMART did not answer. We try again by ourselves.",
+      "unexpected_answer": "IndiaMART gave an unexpected answer. We try again by ourselves.",
+      "too_many_at_once": "IndiaMART sent too many enquiries at once. We ask for fewer at a time by ourselves.",
+      "not_stored": "Some enquiries could not be saved. We try again by ourselves."
+    },
+    "queryTypes": {
+      "W": "Direct enquiry",
+      "B": "Buy-lead",
+      "P": "Phone call",
+      "BIZ": "Catalogue view",
+      "WA": "WhatsApp enquiry",
+      "other": "Other"
+    },
+    "fields": {
+      "sender_name": "Buyer name",
+      "first_name": "First name",
+      "company": "Company",
+      "product": "Product",
+      "city": "City"
+    },
+    "followup": {
+      "status": {
+        "queued": "Auto-reply waiting",
+        "sent": "Auto-reply sent",
+        "skipped": "Auto-reply not sent",
+        "failed": "Auto-reply failed",
+        "unclear": "Auto-reply unclear"
+      },
+      "reason": {
+        "type_not_answered": "this type of enquiry gets no auto-reply",
+        "lead_too_old": "the enquiry was more than 24 hours old",
+        "disabled": "auto-replies are switched off",
+        "lead_erased": "the enquiry was deleted",
+        "not_connected": "IndiaMART is not connected",
+        "connection_changed": "IndiaMART was connected again since",
+        "rule_disabled": "the auto-reply was switched off",
+        "no_consent": "the consent of buyers was not confirmed",
+        "no_phone": "no usable phone number",
+        "contact_missing": "the contact was deleted",
+        "contact_blocked": "the contact is blocked",
+        "contact_opted_out": "the contact opted out",
+        "recent_followup": "they already got one in the last 24 hours",
+        "missing_value": "a template value was empty",
+        "bot_paused": "automatic messages are paused in this chat",
+        "number_unavailable": "the WhatsApp number is not connected",
+        "template_not_found": "the template was not found",
+        "template_refused": "this template cannot be sent automatically",
+        "provider_rejected": "WhatsApp refused the message",
+        "outcome_unknown": "it may have arrived; check Needs review in Settings",
+        "error": "something went wrong on our side; nothing was sent"
+      }
     }
   },
   "MoneyInput": {

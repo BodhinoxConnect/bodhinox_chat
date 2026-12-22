@@ -67,6 +67,8 @@ export const BULK_JOB_TYPES = [
   'crm.sync',
   // v2.4-g: one lead to Mailchimp: one call of up to 10 s to someone else's server, after a form or a flow step.
   'email_tools.push',
+  // ie-g: new IndiaMART enquiries of one workspace: one call of up to 10 s to someone else's server, then up to thousands of rows.
+  'indiamart.pull',
 ] as const;
 
 export const TIMER_JOB_TYPES = [

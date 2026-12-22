@@ -603,6 +603,36 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
       app_publishes: true, worker_writes: false, app_looks_up: false, auth_looks_up: false, worker_looks_up: true }]);
   });
 
+  it("[TEN-01] covers the IndiaMART tables (ie-g): forced RLS, the app role writes neither, the key is worker-only, only the worker lists due pulls", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid ORDER BY 1) AS policies,
+        (SELECT bool_and(pg_get_expr(p.polqual, p.polrelid) LIKE '%app_account_id()%') FROM pg_policy p
+          WHERE p.polrelid = c.oid AND p.polname <> 'indiamart_migration_owner') AS scoped,
+        has_table_privilege('bodhinox_app', c.oid, 'INSERT') OR has_table_privilege('bodhinox_app', c.oid, 'DELETE')
+          OR has_any_column_privilege('bodhinox_app', c.oid, 'UPDATE') AS app_writes,
+        has_table_privilege('bodhinox_worker', c.oid, 'INSERT') AS worker_inserts,
+        has_any_column_privilege('bodhinox_auth', c.oid, 'SELECT') OR has_any_column_privilege('bodhinox_platform', c.oid, 'SELECT') AS others_read
+      FROM pg_class c WHERE c.oid = ANY(ARRAY['indiamart_connections','indiamart_leads']::regclass[]) ORDER BY 1`);
+    const all = { forced: true, scoped: true, app_writes: false, worker_inserts: true, others_read: false };
+    expect(rows).toEqual([
+      { name: "indiamart_connections", ...all, policies: ["indiamart_migration_owner", "tenant_read", "worker_all"] },
+      { name: "indiamart_leads", ...all, policies: ["admin_read", "worker_all"] },
+    ]);
+    // The owner's policy (for the function below) reads only, and names no role a browser or the worker uses.
+    const own = await pool.query(`SELECT p.polroles = ARRAY[c.relowner] AND p.polcmd = 'r' AS ok FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid
+      WHERE p.polname = 'indiamart_migration_owner'`);
+    expect(own.rows).toEqual([{ ok: true }]);
+    const secrets = await pool.query(`SELECT column_name AS name, has_column_privilege('bodhinox_app', 'indiamart_connections', column_name, 'SELECT') AS app,
+        has_column_privilege('bodhinox_worker', 'indiamart_connections', column_name, 'SELECT') AS worker
+      FROM unnest(ARRAY['credentials_enc','key_fingerprint']) AS column_name ORDER BY 1`);
+    expect(secrets.rows).toEqual(["credentials_enc", "key_fingerprint"].map((name) => ({ name, app: false, worker: true })));
+    const due = await pool.query(`SELECT prosecdef AS definer, proconfig AS config, has_function_privilege('bodhinox_app', oid, 'EXECUTE') AS app,
+        has_function_privilege('bodhinox_auth', oid, 'EXECUTE') AS auth, has_function_privilege('bodhinox_worker', oid, 'EXECUTE') AS worker
+      FROM pg_proc WHERE oid = 'indiamart_connections_due()'::regprocedure`);
+    expect(due.rows).toEqual([{ definer: true, config: ["search_path=public, pg_temp"], app: false, auth: false, worker: true }]);
+  });
+
   it.each(["flow_wording_cursors", "flow_wording_stats"])("[TEN-01] covers %s (v2.4-i, left-c): forced RLS, members read, only the worker writes", async (table) => {
     const { rows } = await pool.query(`
       SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,

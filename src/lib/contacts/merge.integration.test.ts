@@ -207,6 +207,8 @@ describe.skipIf(!ownerUrl || !appUrl)('Contact duplicates and merge on PostgreSQ
         [accountA, keep, merged]);
       await q("INSERT INTO send_guard_ledger(account_id,contact_id,guard_key,source) VALUES($1,$2::uuid,'merge:' || $2::uuid::text,'flow'),($1,$3::uuid,'merge:' || $3::uuid::text,'flow')",
         [accountA, keep, merged]);
+      // ie-g: an IndiaMART enquiry of the merged contact.
+      await q("INSERT INTO indiamart_leads(account_id,connection_id,unique_query_id,contact_id) VALUES($1,gen_random_uuid(),'merge-1',$2)", [accountA, merged]);
       const [low, high] = [merged, third].sort();
       await q('INSERT INTO contact_duplicate_dismissals(account_id,contact_low_id,contact_high_id) VALUES($1,$2,$3)', [accountA, low, high]);
     });
@@ -283,7 +285,7 @@ describe.skipIf(!ownerUrl || !appUrl)('Contact duplicates and merge on PostgreSQ
         .map((r) => r.list_id)).toEqual([list1, list2].sort());
       expect(await one('SELECT value FROM contact_custom_values WHERE contact_id = $1 AND custom_field_id = $2', [keep, field]))
         .toEqual({ value: 'Gold' });
-      for (const table of ['contact_notes', 'orders', 'deals', 'appointments', 'whatsapp_form_responses', 'contact_activity', 'tasks']) {
+      for (const table of ['contact_notes', 'orders', 'deals', 'appointments', 'whatsapp_form_responses', 'contact_activity', 'tasks', 'indiamart_leads']) {
         expect({ table, n: (await one<{ n: number }>(`SELECT count(*)::int AS n FROM ${table} WHERE contact_id = $1`, [keep])).n })
           .toEqual({ table, n: 1 });
       }

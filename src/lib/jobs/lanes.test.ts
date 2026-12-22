@@ -64,6 +64,11 @@ describe('worker lanes', () => {
     expect(jobLane('automations.failure_summary')).toBe('timers');
   });
 
+  it('pulls IndiaMART enquiries on the bulk lane and answers a buyer on the inbound lane (ie-g)', () => {
+    expect(jobLane('indiamart.pull')).toBe('bulk');
+    expect(jobLane('indiamart.lead_followup')).toBe('inbound');
+  });
+
   it('runs the closing-date tasks on the timers lane (v1.3-i)', () => {
     expect(jobLane('deals.closing_reminders')).toBe('timers');
   });

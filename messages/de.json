@@ -1066,7 +1066,10 @@
       "startedFromAd": "Über eine Anzeige gestartet: {headline}",
       "startedFromAdNoHeadline": "Über eine Anzeige gestartet",
       "startedFromPost": "Über einen Facebook- oder Instagram-Beitrag gestartet",
-      "viewAd": "Anzeige ansehen"
+      "viewAd": "Anzeige ansehen",
+      "freeWindowOpen": "Noch {hours} Std. {minutes} Min. kostenlos",
+      "freeWindowReplyBy": "In {hours} Std. {minutes} Min. antworten für 72 kostenlose Stunden",
+      "freeWindowHint": "Schätzung. Wenn du jemandem, der über eine Anzeige kam, innerhalb von 24 Stunden antwortest, sind Nachrichten an diese Person bei Meta 72 Stunden lang kostenlos. Am Computer begonnene Chats zählen nicht."
     },
     "chatSource": {
       "cameFrom": "Kam über: {name}"
@@ -1267,7 +1270,8 @@
       "labels": "Labels",
       "failed": "Fehlgeschlagen",
       "title": "Ordner",
-      "spam": "Spam"
+      "spam": "Spam",
+      "fromAds": "Aus Anzeigen"
     },
     "history": {
       "title": "Chatverlauf",

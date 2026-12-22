@@ -36,6 +36,7 @@ import { AudiencesPanel } from '@/components/ads/audiences-panel';
 import { RulesPanel } from '@/components/ads/rules-panel';
 import { CampaignsPanel } from '@/components/ads/campaigns-panel';
 import { CreateAdDialog } from '@/components/ads/create-ad-dialog';
+import { LeadsByAd } from '@/components/ads/leads-by-ad';
 import { LeadsTable } from '@/components/ads/leads-table';
 import { LeadFormsPanel } from '@/components/ads/lead-forms-panel';
 import { ConversionsPanel } from '@/components/ads/conversions-panel';
@@ -49,7 +50,7 @@ import type { MetaAdConnectionDto } from '@/lib/meta-ads/connection';
 
 type Status =
   | { enabled: false; reason: 'flag_off' | 'not_configured' }
-  | { enabled: true; connection: MetaAdConnectionDto | null; manageEnabled?: boolean };
+  | { enabled: true; connection: MetaAdConnectionDto | null; manageEnabled?: boolean; leadFollowup?: true };
 
 const TABS = ['overview', 'campaigns', 'leads', 'forms', 'audiences', 'automation'] as const;
 type Tab = (typeof TABS)[number];
@@ -103,6 +104,8 @@ export default function AdsPage() {
   const [draftsKey, setDraftsKey] = useState(0);
   // Forms > View leads opens Leads filtered to that form (a fresh table per form).
   const [leadsForm, setLeadsForm] = useState<string | undefined>(undefined);
+  // Leads per ad > View leads does the same for one ad.
+  const [leadsAd, setLeadsAd] = useState<string | undefined>(undefined);
   const { numbers, loading: numbersLoading } = useWhatsAppNumbers();
 
   const load = useCallback(async () => {
@@ -123,6 +126,7 @@ export default function AdsPage() {
   const isAdmin = !!accountRole && hasMinRole(accountRole, 'admin');
   const isAgent = !!accountRole && hasMinRole(accountRole, 'agent');
   const connection = status?.enabled ? status.connection : null;
+  const leadFollowup = !!status?.enabled && !!status.leadFollowup;
   const active = connection?.status === 'active';
   const reporting = status?.enabled && (active || connection?.status === 'token_invalid');
 
@@ -233,7 +237,8 @@ export default function AdsPage() {
                 )}
             </TabsContent>
             <TabsContent value="leads" className="space-y-8 pt-4">
-              <LeadsTable key={leadsForm ?? ''} canManage={isAdmin} initialFormId={leadsForm} />
+              {leadFollowup && <LeadsByAd canManage={isAdmin} onViewLeads={(adId) => { setLeadsForm(undefined); setLeadsAd(adId); }} />}
+              <LeadsTable key={`${leadsForm ?? ''}|${leadsAd ?? ''}`} canManage={isAdmin} initialFormId={leadsForm} initialAdId={leadsAd} />
               <section data-support-area="ads.leads.conversions" className="space-y-3" aria-labelledby="ads-conversions-title">
                 <div className="flex items-center gap-0.5">
                   <h2 id="ads-conversions-title" className="text-sm font-semibold text-foreground">{t('conversionsTitle')}</h2>
@@ -245,7 +250,9 @@ export default function AdsPage() {
             <TabsContent value="forms" className="pt-4">
               <LeadFormsPanel
                 canCreate={isAdmin && active && !!create?.manageEnabled}
-                onViewLeads={(formId) => { setLeadsForm(formId); setTab('leads'); }}
+                followupEnabled={leadFollowup}
+                canManage={isAdmin}
+                onViewLeads={(formId) => { setLeadsForm(formId); setLeadsAd(undefined); setTab('leads'); }}
               />
             </TabsContent>
             <TabsContent value="audiences" className="pt-4">

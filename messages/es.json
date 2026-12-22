@@ -1070,7 +1070,10 @@
       "startedFromAd": "Iniciada desde el anuncio: {headline}",
       "startedFromAdNoHeadline": "Iniciada desde un anuncio",
       "startedFromPost": "Iniciada desde una publicación de Facebook o Instagram",
-      "viewAd": "Ver anuncio"
+      "viewAd": "Ver anuncio",
+      "freeWindowOpen": "Gratis durante {hours} h {minutes} min",
+      "freeWindowReplyBy": "Responde en {hours} h {minutes} min para abrir 72 horas gratis",
+      "freeWindowHint": "Estimación. Si respondes en 24 horas a alguien que llegó desde un anuncio, Meta no cobra los mensajes a esa persona durante 72 horas. Los chats iniciados en un ordenador no cuentan."
     },
     "chatSource": {
       "cameFrom": "Vino de: {name}"
@@ -1271,7 +1274,8 @@
       "labels": "Etiquetas",
       "failed": "Fallidos",
       "title": "Carpetas",
-      "spam": "Spam"
+      "spam": "Spam",
+      "fromAds": "Desde anuncios"
     },
     "history": {
       "title": "Historial del chat",
@@ -10621,7 +10625,11 @@
       "changePending": "Ya hay un cambio en camino a Meta. Espera a que termine.",
       "overBudgetCap": "Eso gastaría por día más de lo que permite el tope de presupuesto diario de tu espacio de trabajo.",
       "nameTaken": "Ya existe una audiencia con este nombre en esta cuenta publicitaria.",
-      "limitReached": "Este espacio llegó al límite de audiencias. Elimina una primero."
+      "limitReached": "Este espacio llegó al límite de audiencias. Elimina una primero.",
+      "followupConsentRequired": "Confirma que el formulario avisa de los mensajes de WhatsApp antes de activarla",
+      "followupTemplateRefused": "Elige una plantilla aprobada de este número que solo necesite valores de texto",
+      "followupFormNotFound": "No se encontró este formulario",
+      "followupInvalid": "Revisa la respuesta automática: cada variable de la plantilla necesita un valor y el número debe ser tuyo"
     },
     "instagram": {
       "instagram_not_enabled": "Instagram no está activado",
@@ -17444,7 +17452,47 @@
       "notOptedIn": "Los clientes potenciales no aceptan WhatsApp automáticamente. Las difusiones usan plantillas y respetan las bajas.",
       "segmentName": "Leads: {form}",
       "segmentCreated": "Segmento creado para estos leads",
-      "segmentFailed": "No se pudo crear un segmento para estos leads."
+      "segmentFailed": "No se pudo crear un segmento para estos leads.",
+      "byAd": {
+        "title": "Clientes potenciales por anuncio",
+        "empty": "Aún no hay clientes potenciales de anuncios.",
+        "count": "{count, plural, one {# cliente potencial} other {# clientes potenciales}}",
+        "last": "Último cliente potencial: {when}",
+        "viewLeads": "Ver clientes potenciales",
+        "viewLeadsNamed": "Ver clientes potenciales de {ad}",
+        "export": "Exportar CSV",
+        "exportNamed": "Exportar los clientes potenciales de {ad} como CSV"
+      },
+      "followup": {
+        "queued": "Respuesta automática en espera",
+        "sent": "Respuesta automática enviada",
+        "skipped": "Respuesta automática no enviada",
+        "failed": "La respuesta automática falló",
+        "unclear": "Respuesta automática sin confirmar",
+        "reason": {
+          "lead_too_old": "el cliente potencial tenía más de 24 horas",
+          "disabled": "las respuestas automáticas están desactivadas",
+          "lead_erased": "el cliente potencial se eliminó",
+          "plan_locked": "tu plan no incluye anuncios de Meta",
+          "connection_changed": "los anuncios de Meta se volvieron a conectar después",
+          "no_rule": "la respuesta automática se quitó",
+          "rule_disabled": "la respuesta automática se desactivó",
+          "no_consent": "no se confirmó el texto del formulario",
+          "no_phone": "no hay un número de teléfono válido",
+          "contact_missing": "el contacto se eliminó",
+          "contact_blocked": "el contacto está bloqueado",
+          "contact_opted_out": "el contacto se dio de baja",
+          "recent_followup": "ya recibió una en las últimas 24 horas",
+          "missing_value": "un valor de la plantilla estaba vacío",
+          "bot_paused": "los mensajes automáticos están en pausa en este chat",
+          "number_unavailable": "el número de WhatsApp no está conectado",
+          "template_not_found": "no se encontró la plantilla",
+          "template_refused": "esta plantilla no se puede enviar automáticamente",
+          "provider_rejected": "WhatsApp rechazó el mensaje",
+          "outcome_unknown": "puede que haya llegado; mira Por revisar en Ajustes",
+          "error": "hubo un error de nuestro lado; no se envió nada"
+        }
+      }
     },
     "conversions": {
       "empty": "Aún no hay eventos de conversión.",
@@ -18286,7 +18334,42 @@
       "empty": "Aún no hay formularios instantáneos.",
       "unnamed": "Formulario sin nombre",
       "viewLeads": "Ver clientes potenciales",
-      "viewLeadsNamed": "Ver clientes potenciales de {form}"
+      "viewLeadsNamed": "Ver clientes potenciales de {form}",
+      "followup": {
+        "on": "Respuesta automática activada",
+        "off": "Respuesta automática desactivada",
+        "button": "Respuesta automática",
+        "buttonNamed": "Respuesta automática de {form}",
+        "title": "Respuesta automática: {form}",
+        "description": "Cuando alguien rellena este formulario, se le envía una plantilla de WhatsApp aprobada. Cada cliente potencial la recibe una sola vez, al precio habitual de la plantilla.",
+        "loadFailed": "No se pudieron cargar las respuestas automáticas.",
+        "saveFailed": "No se pudo guardar la respuesta automática.",
+        "saved": "Respuesta automática guardada",
+        "noTemplates": "Aún no hay plantillas aprobadas. Primero crea y envía una plantilla.",
+        "template": "Plantilla",
+        "chooseTemplate": "Elige una plantilla",
+        "number": "Enviar desde",
+        "defaultNumber": "Número predeterminado",
+        "variables": "Variables de la plantilla",
+        "chooseField": "Elige qué mostrar",
+        "emptyValueHint": "Si a un cliente potencial le falta uno de estos valores, no se le envía nada.",
+        "consent": "Este formulario informa a las personas de que recibirán mensajes de WhatsApp nuestros, y he revisado su texto",
+        "enable": "Enviar esta respuesta automática",
+        "enableHint": "Solo la reciben los clientes potenciales que lleguen después de activarla. Los contactos bloqueados o dados de baja nunca la reciben.",
+        "remove": "Quitar",
+        "removeTitle": "¿Quitar esta respuesta automática?",
+        "removeBody": "Los nuevos clientes potenciales de este formulario dejarán de recibir un mensaje. Puedes volver a configurarla más tarde.",
+        "cancel": "Cancelar",
+        "save": "Guardar",
+        "fields": {
+          "full_name": "Nombre completo",
+          "first_name": "Nombre",
+          "email": "Correo electrónico",
+          "form_name": "Nombre del formulario",
+          "ad_name": "Nombre del anuncio",
+          "campaign_name": "Nombre de la campaña"
+        }
+      }
     }
   },
   "Appointments": {
@@ -27361,6 +27444,123 @@
       "unexpected_answer": "Respuesta inesperada de Mailchimp",
       "not_connected": "No conectado",
       "email_tools_off": "Desactivado"
+    }
+  },
+  "Indiamart": {
+    "card": {
+      "active": "Activo",
+      "keyRefused": "Clave rechazada",
+      "description": "Las consultas nuevas de IndiaMART se recogen cada 10 minutos. Cada comprador se convierte en un contacto con la etiqueta IndiaMART.",
+      "keyEnding": "Clave terminada en {last4}",
+      "lastCheck": "Última comprobación: {when}",
+      "lastLead": "Última consulta nueva: {when}",
+      "never": "nunca",
+      "reconnectHint": "IndiaMART ya no acepta esta clave, así que no se recogen consultas. Genera una clave nueva y pégala aquí.",
+      "where": "En el panel de vendedor de IndiaMART, abre Lead Manager > Import/Export Leads > Pull API y genera una clave. Se guarda cifrada y no se vuelve a mostrar.",
+      "onlyHere": "No uses la misma clave en otra herramienta: IndiaMART solo responde a una clave una vez cada 5 minutos.",
+      "apiKey": "Clave de Pull API",
+      "connect": "Conectar",
+      "replace": "Guardar clave nueva",
+      "connectedToast": "IndiaMART conectado. Las primeras consultas llegan en unos minutos.",
+      "disconnect": "Desconectar",
+      "disconnectTitle": "¿Desconectar IndiaMART?",
+      "disconnectText": "Se borran la clave y la respuesta automática, y no se recogen más consultas. Los contactos y las consultas que ya están aquí se quedan.",
+      "disconnectedToast": "IndiaMART desconectado",
+      "autoReply": "Respuesta automática por WhatsApp",
+      "autoReplyHint": "Las consultas directas, los buy-leads y las consultas de WhatsApp reciben una plantilla aprobada, una vez cada una, al precio normal de la plantilla. Las llamadas y las visitas al catálogo no reciben nada.",
+      "emptyValueHint": "Si a una consulta le falta alguno de estos valores, no se envía nada a ese comprador.",
+      "consent": "Las personas que envían una consulta en IndiaMART saben, o han aceptado, que podemos escribirles por WhatsApp, y lo he comprobado",
+      "enable": "Enviar esta respuesta automática",
+      "enableHint": "Solo se responden las consultas enviadas después de activarla. Los contactos bloqueados o dados de baja nunca la reciben.",
+      "save": "Guardar",
+      "recent": "Consultas recientes",
+      "noEnquiries": "Aún no hay consultas.",
+      "when": "Cuándo",
+      "type": "Tipo",
+      "buyer": "Comprador",
+      "product": "Producto",
+      "reply": "Respuesta automática",
+      "unknown": "Sin indicar",
+      "noReply": "Ninguna",
+      "noTemplates": "Aún no hay plantillas aprobadas. Primero crea y envía una plantilla.",
+      "template": "Plantilla",
+      "chooseTemplate": "Elige una plantilla",
+      "number": "Enviar desde",
+      "defaultNumber": "Número predeterminado",
+      "variables": "Variables de la plantilla",
+      "chooseField": "Elige qué mostrar",
+      "savedToast": "Respuesta automática guardada"
+    },
+    "errors": {
+      "generic": "Algo salió mal. Inténtalo de nuevo.",
+      "invalid_request": "Revisa los datos introducidos",
+      "invalid_key": "IndiaMART no acepta esta clave. Copia la clave más reciente de la página de Pull API.",
+      "consent_required": "Confirma que se puede escribir a los compradores por WhatsApp antes de activarla",
+      "template_not_found": "La plantilla no se encontró o no está aprobada",
+      "template_not_on_number": "Esta plantilla no pertenece al número de WhatsApp elegido",
+      "template_refused": "Elige una plantilla que solo necesite valores de texto",
+      "number_not_found": "No se encontró este número de WhatsApp",
+      "variables_invalid": "Cada variable de la plantilla necesita un valor",
+      "not_connected": "IndiaMART no está conectado",
+      "key_in_use": "Otro espacio de trabajo ya usa esta clave. Genera una clave nueva para este.",
+      "rate_limited": "IndiaMART permite una solicitud cada 5 minutos. Inténtalo de nuevo en unos minutos y no uses esta clave en otra herramienta.",
+      "unreachable": "IndiaMART no respondió. Inténtalo más tarde."
+    },
+    "pullErrors": {
+      "key_invalid": "IndiaMART rechazó la clave",
+      "key_unreadable": "No se puede leer la clave guardada. Pégala de nuevo.",
+      "rate_limited": "IndiaMART nos pidió esperar. Lo volvemos a intentar solos. Comprueba que ninguna otra herramienta use esta clave.",
+      "unreachable": "IndiaMART no respondió. Lo volvemos a intentar solos.",
+      "unexpected_answer": "IndiaMART dio una respuesta inesperada. Lo volvemos a intentar solos.",
+      "too_many_at_once": "IndiaMART envió demasiadas consultas a la vez. Las pedimos en partes más pequeñas de forma automática.",
+      "not_stored": "No se pudieron guardar algunas consultas. Lo volvemos a intentar solos."
+    },
+    "queryTypes": {
+      "W": "Consulta directa",
+      "B": "Buy-lead",
+      "P": "Llamada",
+      "BIZ": "Visita al catálogo",
+      "WA": "Consulta de WhatsApp",
+      "other": "Otro"
+    },
+    "fields": {
+      "sender_name": "Nombre del comprador",
+      "first_name": "Nombre de pila",
+      "company": "Empresa",
+      "product": "Producto",
+      "city": "Ciudad"
+    },
+    "followup": {
+      "status": {
+        "queued": "Respuesta automática en espera",
+        "sent": "Respuesta automática enviada",
+        "skipped": "Respuesta automática no enviada",
+        "failed": "La respuesta automática falló",
+        "unclear": "Respuesta automática sin confirmar"
+      },
+      "reason": {
+        "type_not_answered": "este tipo de consulta no recibe respuesta automática",
+        "lead_too_old": "la consulta tenía más de 24 horas",
+        "disabled": "las respuestas automáticas están desactivadas",
+        "lead_erased": "la consulta se eliminó",
+        "not_connected": "IndiaMART no está conectado",
+        "connection_changed": "IndiaMART se volvió a conectar después",
+        "rule_disabled": "la respuesta automática se desactivó",
+        "no_consent": "no se confirmó el consentimiento de los compradores",
+        "no_phone": "no hay un número de teléfono válido",
+        "contact_missing": "el contacto se eliminó",
+        "contact_blocked": "el contacto está bloqueado",
+        "contact_opted_out": "el contacto se dio de baja",
+        "recent_followup": "ya recibió una en las últimas 24 horas",
+        "missing_value": "un valor de la plantilla estaba vacío",
+        "bot_paused": "los mensajes automáticos están en pausa en este chat",
+        "number_unavailable": "el número de WhatsApp no está conectado",
+        "template_not_found": "no se encontró la plantilla",
+        "template_refused": "esta plantilla no se puede enviar automáticamente",
+        "provider_rejected": "WhatsApp rechazó el mensaje",
+        "outcome_unknown": "puede que haya llegado; mira Por revisar en Ajustes",
+        "error": "hubo un error de nuestro lado; no se envió nada"
+      }
     }
   },
   "MoneyInput": {
