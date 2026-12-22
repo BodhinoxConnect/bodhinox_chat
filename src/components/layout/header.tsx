@@ -38,7 +38,7 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
   const crumbs = breadcrumbFor(pathname, buildSections(channels?.enabled, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true }));
   // On desktop the toolbar's tabs already name the open tab, so the breadcrumb stops at the section.
   const tabInToolbar = !showMenuToggle && crumbs.length === 2 && !crumbs[1].href;
-  // Automation lists: one bar, with the list's New button at the right.
+  // Automation lists and Ads: one bar, with the page's New or Add button at the right.
   const withActions = !showMenuToggle && hasHeaderActions(pathname);
   // Every page has its tabs in the middle of the bar: both sides take the same room, whatever is in them.
   const tabsCentred = !showMenuToggle && !hasHeaderSlot(pathname);
@@ -124,7 +124,7 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
         {/* Search sits just left of the bell on every desktop page. On phones the Inbox and the Automation lists
             keep the room for their own search box; Cmd/Ctrl+K opens this one everywhere. */}
         <div className="mobile-bar-group glass lg:contents">
-        <PageSearch hideTrigger={showMenuToggle ? 'desktop' : hasHeaderSlot(pathname) || withActions ? 'mobile' : false} />
+        <PageSearch hideTrigger={showMenuToggle ? 'desktop' : hasHeaderSlot(pathname) || (inAutomation && withActions) ? 'mobile' : false} />
         <NotificationsBell
           ariaLabel={unreadNotifications ? t('notificationsUnread', { count: unreadNotifications }) : t('notifications')}
           title={t('notifications')}

@@ -105,11 +105,18 @@ export function AdWriter({ onUse }: { onUse: (start: AdStart) => void }) {
 
   return (
     <section data-support-area="ads.writer" data-testid="ad-writer" data-ai={busy ? 'busy' : ''} aria-labelledby="ad-writer-title" className="rounded-group p-5 sm:p-6">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <KhagaIcon className="size-11 shrink-0" activity={busy ? 'thinking' : 'idle'} />
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1 basis-44">
           <h2 id="ad-writer-title" className="text-xl font-semibold tracking-tight text-foreground">{t('title')}</h2>
           <p className="text-sm text-muted-foreground">{t('subtitle')}</p>
+        </div>
+        {/* What to write and how. */}
+        <div className="flex flex-wrap items-center gap-2">
+          <OptionSelect fit aria-label={tc('goal')} value={kind} onValueChange={(v) => setKind(v as WriterKind)}
+            options={KINDS.map((k) => ({ value: k, label: tc(`kinds.${k}.title`) }))} />
+          <OptionSelect fit aria-label={tc('ai.tone')} value={tone} onValueChange={(v) => setTone(v as AdTone)}
+            options={TONES.map((k) => ({ value: k, label: tc(`ai.tones.${k}`) }))} />
         </div>
       </div>
       <form noValidate onSubmit={(e) => void write(e)} className="mt-3 flex flex-col gap-3">
@@ -117,39 +124,31 @@ export function AdWriter({ onUse }: { onUse: (start: AdStart) => void }) {
           {t.rich('sentence', { business: blank('business'), offer: blank('offer'), people: blank('people') })}
           {kind === 'website' && <> {t.rich('sentenceWebsite', { website: blank('website') })}</>}
         </p>
-        {(!result || hasProducts) && (
-          <div className="flex flex-wrap items-center gap-2">
-            {!result && IDEAS.map((id) => (
-              <Button key={id} type="button" variant="outline" size="sm" className={CAPSULE}
-                onClick={() => setValues((v) => ({ ...v, offer: t(`ideas.${id}.text`) }))}>
-                {t(`ideas.${id}.label`)}
-              </Button>
-            ))}
-            {hasProducts && (
-              <Button ref={pickButton} type="button" variant="ghost" size="sm" className={CAPSULE} aria-expanded={picking}
-                onClick={() => setPicking(!picking)}>
-                {t('chooseProduct')}
-              </Button>
-            )}
-          </div>
-        )}
+        {/* The ideas, then the button at the end of the line. */}
+        <div className="flex flex-wrap items-center gap-2">
+          {!result && IDEAS.map((id) => (
+            <Button key={id} type="button" variant="outline" size="sm" className={CAPSULE}
+              onClick={() => setValues((v) => ({ ...v, offer: t(`ideas.${id}.text`) }))}>
+              {t(`ideas.${id}.label`)}
+            </Button>
+          ))}
+          {hasProducts && (
+            <Button ref={pickButton} type="button" variant="ghost" size="sm" className={CAPSULE} aria-expanded={picking}
+              onClick={() => setPicking(!picking)}>
+              {t('chooseProduct')}
+            </Button>
+          )}
+          <Button type="submit" className="ms-auto" disabled={!values.business.trim() || busy}>
+            <AiSparkles className="size-4" />
+            {result ? tc('ai.again') : t('write')}
+          </Button>
+        </div>
         {picking && (
           // Enter in the picker's search box must not send the form (that would spend an AI message).
           <div className="w-full max-w-md" onKeyDown={(e) => { if (e.key === 'Enter' && e.target instanceof HTMLInputElement) e.preventDefault(); }}>
             <ProductPicker selected={[]} keyOf={(p) => p.id} onToggle={pick} />
           </div>
         )}
-        {/* What to write and how, then the button at the end of the line. */}
-        <div className="flex flex-wrap items-center gap-3">
-          <OptionSelect fit aria-label={tc('goal')} value={kind} onValueChange={(v) => setKind(v as WriterKind)}
-            options={KINDS.map((k) => ({ value: k, label: tc(`kinds.${k}.title`) }))} />
-          <OptionSelect fit aria-label={tc('ai.tone')} value={tone} onValueChange={(v) => setTone(v as AdTone)}
-            options={TONES.map((k) => ({ value: k, label: tc(`ai.tones.${k}`) }))} />
-          <Button type="submit" className="ms-auto" disabled={!values.business.trim() || busy}>
-            <AiSparkles className="size-4" />
-            {result ? tc('ai.again') : t('write')}
-          </Button>
-        </div>
       </form>
       <div aria-live="polite">
         {result && (

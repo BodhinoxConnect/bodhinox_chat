@@ -67,8 +67,8 @@ describe('Header', () => {
     expect(render('/commerce/orders')).not.toContain('data-header-slot');
   });
 
-  it('gives the automation lists, and only them, the desktop actions slot, with the tabs in the middle as on every page', () => {
-    for (const path of ['/automation', '/automation/sequences', '/automation/rules', '/automation/keywords']) expect(hasHeaderActions(path)).toBe(true);
+  it('gives the automation lists and Ads, and only them, the desktop actions slot, with the tabs in the middle as on every page', () => {
+    for (const path of ['/automation', '/automation/sequences', '/automation/rules', '/automation/keywords', '/ads']) expect(hasHeaderActions(path)).toBe(true);
     for (const path of ['/automation/basic', '/automation/x/y', '/whatsapp/automations', '/flows/abc', '/inbox']) expect(hasHeaderActions(path)).toBe(false);
     const list = render('/automation/rules');
     expect(list).toMatch(/<div data-header-actions="true" class="hidden items-center gap-2 lg:flex"><\/div>/);
@@ -80,6 +80,7 @@ describe('Header', () => {
     expect(basic).not.toContain('data-header-actions');
     expect(basic).toContain('data-testid="section-tabs"');
     expect(render('/commerce/orders')).not.toContain('data-header-actions');
+    expect(render('/ads')).toContain('data-header-actions');
   });
 
   it('gives the full-screen flow editor, and only it, the slot its bar moves into', () => {

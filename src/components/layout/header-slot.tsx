@@ -40,8 +40,8 @@ export function useHeaderSlot(): HTMLElement | null {
 }
 
 /*
- * The header's actions slot: the automation lists put their search and New button at the
- * header's right (desktop), so the
+ * The header's actions slot: the automation lists put their search and New button, and Ads its
+ * Add button and more menu, at the header's right (desktop), so the
  * page has one bar of chrome above its filters instead of two.
  */
 let actions: HTMLElement | null = null;
@@ -60,9 +60,9 @@ function subscribeActions(listener: () => void) {
   };
 }
 
-/** The automation lists (all automations, sequences, rules) get the actions slot. */
+/** The automation lists (all automations, sequences, rules) and Ads get the actions slot. */
 export function hasHeaderActions(pathname: string): boolean {
-  return /^\/automation(\/(sequences|rules|keywords))?\/?$/.test(pathname);
+  return /^\/(automation(\/(sequences|rules|keywords))?|ads)\/?$/.test(pathname);
 }
 
 /** The actions slot element; rendered by the header from lg, where the page portals into it. */

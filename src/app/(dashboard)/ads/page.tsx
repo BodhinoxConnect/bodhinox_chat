@@ -12,11 +12,13 @@
 // admins also see the checklist above the other views. The ad account and date range
 // show on the views that read them. The last view, date range and ad account are
 // kept in this browser; /ads?tab=leads (the new lead alert) opens that tab. The page has one blue button, for the tab it is on
-// (Add ad, Add audience, Add rule, Add form). Admins create ads from "Add ad" once
+// (Add ad, Add audience, Add rule, Add form); from lg it sits in the app's top bar with the more menu, and Ads
+// itself has no large title there, because the bar already says Ads. Admins create ads from "Add ad" once
 // ad management is on and the grant has the permissions. No Facebook code
 // loads on this page.
 
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { ExternalLink, Plus } from 'lucide-react';
@@ -24,7 +26,7 @@ import { useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
 import { InlineError } from '@/components/ui/inline-error';
-import { PageHeader } from '@/components/ui/page-header';
+import { MoreMenu, PageHeader } from '@/components/ui/page-header';
 import { PageLoading } from '@/components/ui/page-loading';
 import { AdsSetupChecklist, setupSteps } from '@/components/ads/ads-setup-checklist';
 import { AdsRail } from '@/components/ads/ads-rail';
@@ -43,10 +45,12 @@ import { LeadsTable } from '@/components/ads/leads-table';
 import { LeadFormsPanel } from '@/components/ads/lead-forms-panel';
 import { ConversionsPanel } from '@/components/ads/conversions-panel';
 import { customRange, presetRange, type AdsRange } from '@/components/ads/ads-shared';
+import { useHeaderActions } from '@/components/layout/header-slot';
 import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { useAuth } from '@/hooks/use-auth';
 import { authFetch } from '@/lib/auth/client';
 import { hasMinRole } from '@/lib/auth/roles';
+import { cn } from '@/lib/utils';
 import type { LinkedAdAccount } from '@/lib/meta-ads/accounts';
 import type { MetaAdConnectionDto } from '@/lib/meta-ads/connection';
 
@@ -110,6 +114,8 @@ export default function AdsPage() {
 
 function AdsPageContent() {
   const t = useTranslations('Ads');
+  // Desktop: the page's buttons sit in the app's top bar (see header-slot.tsx).
+  const headerActions = useHeaderActions();
   // The page is named after its own tab (Ads), not the section (Campaigns).
   const tSection = useTranslations('Sidebar');
   const { accountRole } = useAuth();
@@ -236,6 +242,28 @@ function AdsPageContent() {
   const openManager = managerAccount
     ? () => { window.open(adsManagerUrl(managerAccount), '_blank', 'noopener,noreferrer'); }
     : null;
+  const primaryAction = add ? (
+    <Button type="button" onClick={() => setAdding(true)} data-testid={add.testId}>
+      <Plus className="size-4" /> {add.label}
+    </Button>
+  ) : canCreate ? (
+    <Button type="button" onClick={() => setCreating(true)} data-testid="create-ad">
+      <Plus className="size-4" /> {t('createAd')}
+    </Button>
+  // Not before it is known whether ads can be added here: the button would change in front of the user.
+  ) : active && managerAccount && (create || createFailed) ? (
+    <Button
+      render={<a href={adsManagerUrl(managerAccount)} target="_blank" rel="noopener noreferrer" />}
+      nativeButton={false}
+    >
+      {t('createInAdsManager')} <ExternalLink className="size-3.5" />
+    </Button>
+  ) : null;
+  const moreActions = active && openManager && (canCreate || add) ? [
+    ...(add && canCreate ? [{ label: t('createAd'), icon: Plus, onSelect: () => setCreating(true) }] : []),
+    { label: t('openAdsManager'), icon: ExternalLink, onSelect: openManager },
+  ] : null;
+  const actions = primaryAction && <>{moreActions && <MoreMenu actions={moreActions} />}{primaryAction}</>;
 
   return (
     <div data-support-area="ads" className="studio-fill flex min-h-0 min-w-0 flex-1">
@@ -243,29 +271,12 @@ function AdsPageContent() {
       <div ref={paneRef} className="slim-scroll min-h-0 min-w-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex max-w-[1440px] flex-col gap-6 p-4 sm:p-6 xl:px-9 xl:py-8">
       <PageHeader
-        className="mb-0!"
+        // On Ads the top bar already names the page: from lg the title is only read out.
+        className={cn('mb-0!', reporting && tab === 'ads' && 'lg:sr-only')}
         title={reporting ? t(`tabs.${tab}`) : tSection('ads')}
-        primaryAction={add ? (
-          <Button type="button" onClick={() => setAdding(true)} data-testid={add.testId}>
-            <Plus className="size-4" /> {add.label}
-          </Button>
-        ) : canCreate ? (
-          <Button type="button" onClick={() => setCreating(true)} data-testid="create-ad">
-            <Plus className="size-4" /> {t('createAd')}
-          </Button>
-        ) : active && managerAccount ? (
-          <Button
-            render={<a href={adsManagerUrl(managerAccount)} target="_blank" rel="noopener noreferrer" />}
-            nativeButton={false}
-          >
-            {t('createInAdsManager')} <ExternalLink className="size-3.5" />
-          </Button>
-        ) : undefined}
-        moreActions={active && openManager && (canCreate || add) ? [
-          ...(add && canCreate ? [{ label: t('createAd'), icon: Plus, onSelect: () => setCreating(true) }] : []),
-          { label: t('openAdsManager'), icon: ExternalLink, onSelect: openManager },
-        ] : undefined}
+        primaryAction={actions && <span className={cn('contents', headerActions && 'lg:hidden')}>{actions}</span>}
       />
+      {actions && headerActions && createPortal(actions, headerActions)}
       {checklist}
 
       {(!status || (settingUp && numbersLoading)) && !failed && <PageLoading />}
