@@ -1669,6 +1669,8 @@ model woocommerce_stores {
   created_at DateTime @db.Timestamptz(6) @default(now())
   cod_confirm_enabled Boolean @default(false)
   cod_declined_status String?
+  /// left-c (20270311300100_woocommerce_cod_on_hold): also ask about orders the shop puts on hold.
+  cod_confirm_on_hold Boolean @default(false)
   @@unique([account_id, store_url])
   @@unique([account_id, id])
 }
@@ -1710,6 +1712,8 @@ model workspace_inbox_settings {
   push_preview_forbidden Boolean @default(false)
   /// v1.3-q (20270219400000_read_receipts_setting): opening an unread WhatsApp chat shows the customer blue ticks.
   send_read_receipts Boolean @default(false)
+  /// left-c (20270311300000_inbox_keep_deleted_messages): keep a customer-deleted WhatsApp message with a label instead of erasing it.
+  keep_customer_deleted_messages Boolean @default(false)
 }
 
 model routing_rules {
@@ -6340,6 +6344,18 @@ model flow_wording_cursors {
   next_index Int @default(0) @db.SmallInt
   updated_at DateTime @default(now()) @db.Timestamptz(6)
   @@id([account_id, flow_id, node_key])
+}
+
+/// left-c (20270311300200_flow_wording_stats): sends and first replies per wording of a DM step. Worker writes only.
+model flow_wording_stats {
+  account_id String @db.Uuid
+  flow_id String @db.Uuid
+  node_key String
+  variant_index Int @db.SmallInt
+  sends Int @default(0)
+  replies Int @default(0)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@id([account_id, flow_id, node_key, variant_index])
 }
 
 /// v2.4-g (20270305300000_email_tools): one connected Mailchimp account per workspace. credentials_enc (the encrypted API key) and dc are

@@ -606,6 +606,15 @@ describe("Instagram Phase 1 engine (Stage 2C)", () => {
       await inbound({ kind: "text", text: "hi" });
       expect(runs().map((r) => r.row.flow_id)).toEqual(["flow-sp"]);
       expect(h.igText).toHaveBeenCalledTimes(1);
+      // left-c: with chosen posts, only one of them starts it.
+      for (const [id, started] of [["179", 1], ["180", 0], [undefined, 0]] as const) {
+        reset();
+        h.messages = [{ interactive_payload: { ig: { shared_post: true, ...(id ? { shared_media_id: id } : {}) } } }];
+        h.state.flows = [shared({ media_ids: ["178", "179"] })];
+        await inbound({ kind: "text", text: "" });
+        expect(runs(), String(id)).toHaveLength(started);
+      }
+      h.state.flows = [igFlow({ id: "flow-k", trigger_type: "keyword", trigger_config: { keywords: ["hi"] } }), shared()];
       // A plain message is not a share: the keyword flow answers it.
       reset();
       h.messages = [{ interactive_payload: null }];

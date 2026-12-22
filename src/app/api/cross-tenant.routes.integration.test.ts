@@ -619,6 +619,8 @@ export const KNOWN_UNMAPPED = [
   // Stage 5 (ManyChat parity). Each has a dedicated cross-workspace test:
   // node stats: stage5-engine.integration.test.ts (another workspace's flow reads as null).
   'flows/[id]/node-stats',
+  // left-c: 404 while DM_VARIATIONS_ENABLED is off (no positive control here); src/lib/flows/wordings.integration.test.ts.
+  'flows/[id]/wording-stats',
   // Labels and member capacity: inbox-organisation.integration.test.ts.
   'inbox/labels/[id]',
   'inbox/labels/[id]/conversations/[conversationId]',

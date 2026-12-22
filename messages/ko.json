@@ -780,7 +780,8 @@
         "sending": "보내는 중…",
         "sent": "보냄",
         "seen": "읽음"
-      }
+      },
+      "deletedByCustomerKept": "고객이 삭제한 메시지"
     },
     "mediaViewer": {
       "counter": "{total}개 중 {index}번째",
@@ -4112,7 +4113,9 @@
         "wordingsHint": "문구를 최대 4개 더 추가하세요. 보낼 때마다 다음 문구를 차례로 사용하므로 반복되는 DM이 덜 비슷해 보입니다. 첫 번째 텍스트와 같은 변수를 사용할 수 있습니다.",
         "wordingN": "문구 {n}",
         "addWording": "문구 추가",
-        "removeWording": "문구 삭제"
+        "removeWording": "문구 삭제",
+        "wordingStat": "문구 {n}: 발송 {sends, number}, 답장 {replies, number} ({rate})",
+        "wordingStatsHint": "답장은 24시간 안에 온 첫 답장입니다. 수치는 위치별로 집계되므로 문구를 수정하거나 삭제해도 이어집니다."
       },
       "categories": {
         "messaging": "메시징",
@@ -5151,7 +5154,8 @@
         "replyHelp": "탭하면 해당 버튼의 경로로 플로우가 계속됩니다.",
         "badLink": "각 링크 버튼에는 {max}자 이내의 텍스트와 https 링크가 필요합니다.",
         "textTooLong": "링크 버튼을 쓰면 메시지를 {max}자 이내로 작성하세요.",
-        "linkOnlyInstagram": "링크 버튼은 Instagram에서만 작동합니다."
+        "linkOnlyInstagram": "링크 버튼은 Instagram에서만 작동합니다.",
+        "insertWebForm": "웹 양식 넣기"
       },
       "igProfile": {
         "onlyInstagram": "Instagram 프로필 확인은 Instagram 플로우에서만 작동합니다.",
@@ -5221,7 +5225,8 @@
         "emailListButton": "동의 버튼",
         "emailListNeedsButton": "고객이 이메일 수신에 동의하는 버튼을 선택하세요",
         "emailListButtonNotUnique": "동의 버튼이 여러 단계에 있습니다. 이 플로우의 다른 버튼이나 목록 행이 쓰지 않는 응답 ID를 지정하세요",
-        "consentNeedsButton": "수신 동의 기록은 고객이 버튼이나 목록 옵션을 누른 직후에만 수신 동의를 저장합니다. 이 단계를 해당 버튼에 바로 연결하세요."
+        "consentNeedsButton": "수신 동의 기록은 고객이 버튼이나 목록 옵션을 누른 직후에만 수신 동의를 저장합니다. 이 단계를 해당 버튼에 바로 연결하세요.",
+        "emailListButtonPlainTitle": "Instagram에서는 동의 버튼에 변수가 없는 일반 텍스트가 필요합니다"
       },
       "randomizer": {
         "title": "트래픽 나누기",
@@ -9973,7 +9978,8 @@
       "invalid_assignment": "새 대화를 배정하는 방식을 선택하세요: 끄기, 균등 배분 또는 규칙 사용.",
       "invalid_visibility": "상담원이 볼 수 있는 대화를 선택하세요.",
       "invalid_handoff_reminder": "알림 시간은 0~1440분 사이의 정수여야 합니다.",
-      "invalid_read_receipts": "읽음 확인은 켜짐 또는 꺼짐이어야 합니다."
+      "invalid_read_receipts": "읽음 확인은 켜짐 또는 꺼짐이어야 합니다.",
+      "invalid_keep_deleted": "고객이 삭제한 메시지를 지울지 보관할지 선택하세요."
     },
     "routingRules": {
       "invalid_name": "규칙 이름을 120자 이내로 입력하세요.",
@@ -10689,6 +10695,14 @@
       "blockedWordsInvalid": "단어나 문구는 최대 {max}개, 각각 2~{length}자로 입력하세요.",
       "save": "저장",
       "saved": "스팸 방지 설정을 저장했습니다"
+    },
+    "deletedMessages": {
+      "title": "고객이 삭제한 메시지",
+      "description": "고객이 WhatsApp 메시지를 삭제할 때의 처리 방법입니다. 보관하면 고객이 지운 텍스트와 파일을 저장하게 됩니다. Instagram에서 전송 취소한 메시지는 항상 지워집니다.",
+      "erase": "메시지 지우기",
+      "keep": "메시지를 보관하고 삭제됨으로 표시",
+      "save": "저장",
+      "saved": "삭제된 메시지 설정을 저장했습니다"
     }
   },
   "Plan": {
@@ -15230,7 +15244,9 @@
         "pluginNote": "답변을 WooCommerce에 저장하려면 쇼핑몰에 최신 버전의 플러그인이 필요합니다.",
         "pluginLink": "플러그인 다운로드",
         "saved": "착불 설정을 저장했습니다",
-        "saveFailed": "착불 설정을 저장하지 못했습니다"
+        "saveFailed": "착불 설정을 저장하지 못했습니다",
+        "onHold": "매장이 주문을 보류로 둘 때도 묻기",
+        "onHoldHelp": "착불 주문이 보류 상태로 시작되는 매장용입니다. 확인된 주문도 WooCommerce에서는 보류로 남으며, 팀에서 다음 상태로 바꿉니다."
       }
     },
     "commerceRules": {
@@ -17136,7 +17152,8 @@
         "visits": "방문",
         "chats": "시작된 채팅",
         "leads": "잠재 고객"
-      }
+      },
+      "countryNote": "네트워크에서 국가를 알 수 없으면 방문자 기기의 시간대로 추정합니다."
     },
     "messageLog": {
       "title": "보낸 메시지",
@@ -21925,7 +21942,8 @@
     },
     "sharedPost": {
       "help": "누군가 다이렉트 메시지로 게시물이나 릴스를 보내면 시작됩니다. 한 사람당 매번 또는 하루에 한 번 시작할 수 있으며, 첫 답장 전에 최대 10분까지 기다릴 수 있습니다.",
-      "notAvailable": "아직 켜지지 않았습니다: Instagram이 공유된 게시물을 보내는 방식을 아직 확인하지 않았습니다. 플로우는 저장되지만 켜지기 전까지 시작되지 않습니다."
+      "notAvailable": "아직 켜지지 않았습니다: Instagram이 공유된 게시물을 보내는 방식을 아직 확인하지 않았습니다. 플로우는 저장되지만 켜지기 전까지 시작되지 않습니다.",
+      "reelsNote": "실제 계정에서 확인되기 전까지 릴스는 인식되지 않을 수 있습니다."
     },
     "shareToStory": {
       "help": "누군가 내 게시물이나 릴스를 스토리에 공유하면 시작됩니다. 한 사람이 매번 또는 하루에 한 번 시작할 수 있습니다.",

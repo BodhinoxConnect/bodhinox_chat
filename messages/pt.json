@@ -780,7 +780,8 @@
         "sending": "Enviando…",
         "sent": "Enviada",
         "seen": "Vista"
-      }
+      },
+      "deletedByCustomerKept": "Apagada pelo cliente"
     },
     "mediaViewer": {
       "counter": "{index} de {total}",
@@ -4112,7 +4113,9 @@
         "wordingsHint": "Adicione até mais 4 redações. Cada envio usa a próxima, em rodízio, para que DMs repetidas pareçam menos iguais. As mesmas variáveis do primeiro texto.",
         "wordingN": "Redação {n}",
         "addWording": "Adicionar redação",
-        "removeWording": "Remover redação"
+        "removeWording": "Remover redação",
+        "wordingStat": "Texto {n}: {sends, number} envios, {replies, number} respostas ({rate})",
+        "wordingStatsHint": "As respostas são as primeiras em até 24 horas. A contagem é da posição e continua quando você edita ou remove um texto."
       },
       "categories": {
         "messaging": "Mensagens",
@@ -5151,7 +5154,8 @@
         "replyHelp": "Um toque continua o fluxo pelo caminho desse botão.",
         "badLink": "Cada botão de link precisa de um texto com menos de {max} caracteres e de um link https.",
         "textTooLong": "Com botões de link, a mensagem deve ter menos de {max} caracteres.",
-        "linkOnlyInstagram": "Os botões de link funcionam só no Instagram."
+        "linkOnlyInstagram": "Os botões de link funcionam só no Instagram.",
+        "insertWebForm": "Inserir um formulário web"
       },
       "igProfile": {
         "onlyInstagram": "As verificações do perfil do Instagram só funcionam em fluxos do Instagram.",
@@ -5221,7 +5225,8 @@
         "emailListButton": "Botão de consentimento",
         "emailListNeedsButton": "Escolha o botão em que o cliente aceita receber emails",
         "emailListButtonNotUnique": "O botão de consentimento está em mais de um passo: dê a ele um id de resposta que nenhum outro botão ou linha de lista deste fluxo use",
-        "consentNeedsButton": "Registrar consentimento salva a aceitação somente logo após o cliente tocar em um botão ou opção de lista. Conecte este passo diretamente a esse botão."
+        "consentNeedsButton": "Registrar consentimento salva a aceitação somente logo após o cliente tocar em um botão ou opção de lista. Conecte este passo diretamente a esse botão.",
+        "emailListButtonPlainTitle": "No Instagram, o botão de consentimento precisa de texto simples, sem variáveis"
       },
       "randomizer": {
         "title": "Dividir o tráfego",
@@ -9973,7 +9978,8 @@
       "invalid_assignment": "Escolha como as novas conversas são atribuídas: desativado, de forma igual ou pelas suas regras.",
       "invalid_visibility": "Escolha quais conversas os agentes podem ver.",
       "invalid_handoff_reminder": "O lembrete deve ser um número inteiro de minutos entre 0 e 1440.",
-      "invalid_read_receipts": "As confirmações de leitura devem estar ativadas ou desativadas."
+      "invalid_read_receipts": "As confirmações de leitura devem estar ativadas ou desativadas.",
+      "invalid_keep_deleted": "Escolha se as mensagens que o cliente apaga são apagadas ou mantidas."
     },
     "routingRules": {
       "invalid_name": "Dê à regra um nome de até 120 caracteres.",
@@ -10689,6 +10695,14 @@
       "blockedWordsInvalid": "Use até {max} palavras ou frases, cada uma com 2 a {length} caracteres.",
       "save": "Salvar",
       "saved": "Proteção contra spam salva"
+    },
+    "deletedMessages": {
+      "title": "Mensagens que o cliente apaga",
+      "description": "O que acontece quando um cliente apaga uma mensagem do WhatsApp. Ao manter, você guarda textos e arquivos que o cliente removeu. Mensagens canceladas no Instagram são sempre apagadas.",
+      "erase": "Apagar a mensagem",
+      "keep": "Manter a mensagem e marcá-la como apagada",
+      "save": "Salvar",
+      "saved": "Configuração de mensagens apagadas salva"
     }
   },
   "Plan": {
@@ -15230,7 +15244,9 @@
         "pluginNote": "Para salvar a resposta no WooCommerce, a loja precisa da versão mais recente do nosso plugin.",
         "pluginLink": "Baixar plugin",
         "saved": "Configurações de pagamento na entrega salvas",
-        "saveFailed": "Não foi possível salvar as configurações de pagamento na entrega"
+        "saveFailed": "Não foi possível salvar as configurações de pagamento na entrega",
+        "onHold": "Perguntar também quando a loja deixa o pedido em espera",
+        "onHoldHelp": "Para lojas em que os pedidos com pagamento na entrega começam em espera. Um pedido confirmado continua em espera no WooCommerce; sua equipe dá andamento."
       }
     },
     "commerceRules": {
@@ -17136,7 +17152,8 @@
         "visits": "Visitas",
         "chats": "Conversas iniciadas",
         "leads": "Leads"
-      }
+      },
+      "countryNote": "Quando a rede não informa o país, ele é estimado pelo fuso horário do dispositivo do visitante."
     },
     "messageLog": {
       "title": "Mensagens enviadas",
@@ -21925,7 +21942,8 @@
     },
     "sharedPost": {
       "help": "Começa quando alguém envia uma publicação ou reel por mensagem direta. Cada pessoa pode iniciá-lo toda vez ou uma vez por dia, e você pode esperar até 10 minutos antes da primeira resposta.",
-      "notAvailable": "Ainda não ativado: o Instagram não confirmou como envia publicações compartilhadas. O fluxo fica salvo, mas não começa até ser ativado."
+      "notAvailable": "Ainda não ativado: o Instagram não confirmou como envia publicações compartilhadas. O fluxo fica salvo, mas não começa até ser ativado.",
+      "reelsNote": "Os reels podem não ser reconhecidos até que isso seja confirmado em uma conta real."
     },
     "shareToStory": {
       "help": "Começa quando alguém compartilha uma de suas publicações ou reels no story. Cada pessoa pode iniciar sempre ou uma vez por dia.",

@@ -105,6 +105,16 @@ describe('parseInboxSettingsInput', () => {
       expect(code({ ...base, send_read_receipts: value })).toBe('invalid_read_receipts');
     });
   });
+
+  describe('messages a customer deletes (left-c)', () => {
+    it('accepts true and false, and is left out when the body omits it', () => {
+      expect(parseInboxSettingsInput(base)).not.toHaveProperty('keep_customer_deleted_messages');
+      for (const on of [true, false]) expect(parseInboxSettingsInput({ ...base, keep_customer_deleted_messages: on })).toMatchObject({ keep_customer_deleted_messages: on });
+    });
+    it.each(['true', 1, null, {}])('rejects %j with invalid_keep_deleted', (value) => {
+      expect(code({ ...base, keep_customer_deleted_messages: value })).toBe('invalid_keep_deleted');
+    });
+  });
 });
 
 describe('readInboxSettings handoff reminder default', () => {

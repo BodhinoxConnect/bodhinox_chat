@@ -29,6 +29,7 @@ import { resolveInboundIdentity } from './wa-identity';
 import { buildConversationContext } from '@/lib/ai/context';
 import { readTranscript } from '@/lib/ai/context-providers/conversation';
 import { createAdminClient } from '@/lib/data/admin';
+import { saveInboxSettings } from '@/lib/inbox/inbox-settings';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -407,6 +408,81 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('deleted messages on Postgre
     expect(texts).toEqual(['older question', 'newer question']);
     const transcript = await withTenant({ accountId: A, role: 'owner' }, (tx) => readTranscript(tx, A, c.id, 2), getWorkerPrisma());
     expect(transcript?.messages.map((m) => m.text)).toEqual(['older question', 'newer question']);
+  });
+
+  describe('keeping what customers delete (left-c)', () => {
+    const keep = (accountId: string, on: boolean) => q(`INSERT INTO workspace_inbox_settings(account_id,keep_customer_deleted_messages) VALUES($1,$2)
+      ON CONFLICT(account_id) DO UPDATE SET keep_customer_deleted_messages=EXCLUDED.keep_customer_deleted_messages`, [accountId, on]);
+    afterEach(() => q('DELETE FROM workspace_inbox_settings WHERE account_id=ANY($1::uuid[])', [[A, B]]));
+    const photo = async (c: { id: string }) => {
+      const m = await message(A, c.id, 'customer', { content_type: 'image', media_type: 'image/jpeg', interactive_payload: JSON.stringify({ kind: 'order' }),
+        media_url: mediaObjectUrl('chat-media', `account-${A}/inbound/keep${serial}.jpg`) });
+      await q("INSERT INTO message_transcripts(account_id,message_id,status,text) VALUES($1,$2,'ready','spoken words')", [A, m.id]);
+      return m;
+    };
+    const transcripts = async (id: string) => (await all('SELECT 1 FROM message_transcripts WHERE message_id=$1', [id])).length;
+    const revoke = (c: { phone: string }, wamid: string) =>
+      applyCustomerRevoke({ accountId: A, whatsappConfigId: n.id, identity: person(c.phone), originalMessageId: wamid, at: null });
+
+    it('off (the default, also with another workspace keeping): the message, its transcript and its file go', async () => {
+      await keep(B, true);
+      const c = await chat(A, userA, n.id);
+      const m = await photo(c);
+      expect(await revoke(c, m.wamid)).toBe('tombstoned');
+      expect(await messageRow(m.id)).toMatchObject({ content_text: null, media_url: null, interactive_payload: null });
+      expect(await transcripts(m.id)).toBe(0);
+      expect((await jobs(A)).map((job) => job.type)).toEqual(['whatsapp.revoked_media_delete']);
+      expect((await chatRow(c.id)).last_message_text).toBe(DELETED_PREVIEW);
+    });
+
+    it('on: the message is only marked; a repeat changes nothing and erasing later does not reach back', async () => {
+      await keep(A, true);
+      const c = await chat(A, userA, n.id);
+      const m = await photo(c);
+      const before = await messageRow(m.id);
+      expect(await revoke(c, m.wamid)).toBe('tombstoned');
+      const marked = await messageRow(m.id);
+      expect(marked).toEqual({ ...before, deleted_by_customer_at: expect.any(Date) });
+      expect(await transcripts(m.id)).toBe(1);
+      expect(await jobs(A)).toEqual([]);
+      expect((await chatRow(c.id)).last_message_text).toBe('newest');
+      await keep(A, false);
+      expect(await revoke(c, m.wamid)).toBe('already');
+      expect(await messageRow(m.id)).toEqual(marked);
+    });
+
+    it('on: a kept message is still left out of what the AI reads', async () => {
+      await keep(A, true);
+      const c = await chat(A, userA, n.id);
+      await message(A, c.id, 'customer', { content_text: 'older question' });
+      const gone = await message(A, c.id, 'customer', { content_text: 'kept but deleted' });
+      await processWebhook(customerDelete(n.phoneNumberId, c.phone, gone.wamid));
+      expect(await messageRow(gone.id)).toMatchObject({ content_text: 'kept but deleted', deleted_by_customer_at: expect.any(Date) });
+      const texts = await withJobScope({ accountId: A, userId: userA, role: 'owner' }, async () =>
+        (await buildConversationContext(createAdminClient({ accountId: A, role: 'owner' }), c.id, 5)).map((m) => m.content));
+      expect(texts).toEqual(['older question']);
+      const transcript = await withTenant({ accountId: A, role: 'owner' }, (tx) => readTranscript(tx, A, c.id, 5), getWorkerPrisma());
+      expect(transcript?.messages.map((m) => m.text)).toEqual(['older question']);
+    });
+
+    it('on: a phone-app delete of our own message still erases it', async () => {
+      await keep(A, true);
+      const c = await chat(A, userA, n.id);
+      const m = await message(A, c.id, 'agent');
+      await phoneAppDelete(n.phoneNumberId, m.wamid, c.phone);
+      expect(await messageRow(m.id)).toMatchObject({ content_text: null, deleted_in_phone_app_at: expect.any(Date) });
+    });
+
+    it('is saved by an admin of the workspace only', async () => {
+      const input = { timezone: 'UTC', working_hours: {}, away_message_enabled: false, away_message: null, auto_resolve_after_hours: null,
+        sla_first_response_minutes: 30, keep_customer_deleted_messages: true };
+      expect((await saveInboxSettings({ accountId: A, userId: userA, role: 'owner' }, input)).keep_customer_deleted_messages).toBe(true);
+      // Left out, it stays as it is; the other workspace is untouched.
+      const { keep_customer_deleted_messages: _keep, ...without } = input;
+      void _keep;
+      expect((await saveInboxSettings({ accountId: A, userId: userA, role: 'owner' }, without)).keep_customer_deleted_messages).toBe(true);
+      expect(await all('SELECT 1 FROM workspace_inbox_settings WHERE account_id=$1', [B])).toEqual([]);
+    });
   });
 
   it('the database refuses a mark on the wrong side of the chat', async () => {

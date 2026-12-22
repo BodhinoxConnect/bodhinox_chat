@@ -224,6 +224,21 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram shared-post trigg
     expect(sends(fetchMock)).toHaveLength(1);
   });
 
+  it('left-c: a delayed reply whose 24 hours are over when it is due sends nothing', async () => {
+    vi.stubEnv('IG_SHARE_TRIGGER_ENABLED', 'true');
+    const fetchMock = graphStub();
+    vi.stubGlobal('fetch', fetchMock);
+    const { contactId } = await share(accountC, ownerC, igUserC);
+    const run = (await runsOf(delayFlowC)).find((r) => r.contact_id === contactId)!;
+    await owner.query("UPDATE messages SET created_at=now() - interval '25 hours' WHERE conversation_id=(SELECT id FROM conversations WHERE contact_id=$1)", [contactId]);
+    await owner.query("UPDATE conversations SET last_message_at=now() - interval '25 hours' WHERE contact_id=$1", [contactId]);
+    await owner.query("UPDATE flow_runs SET delay_until=now() - interval '1 second' WHERE id=$1", [run.id]);
+    const job = (await owner.query("SELECT payload FROM jobs WHERE type='flow.timer' AND payload->>'runId'=$1", [run.id])).rows[0].payload as
+      { runId: string; nodeKey: string; seq: number; kind: 'delay' | 'timeout' };
+    await withJobScope({ accountId: accountC, role: 'owner' }, () => handleFlowTimer({ accountId: accountC, ...job })).catch(() => undefined);
+    expect(sends(fetchMock)).toHaveLength(0);
+  });
+
   it('switch off: the shared-post flow never starts and the default reply answers as before', async () => {
     vi.stubGlobal('fetch', graphStub());
     const { contactId } = await share(accountA, ownerA, igUserA);

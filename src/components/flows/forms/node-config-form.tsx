@@ -55,7 +55,7 @@ import { INTERACTIVE_LIMITS } from "@/lib/whatsapp/interactive-limits";
 import { INSTAGRAM_LIMITS } from "@/lib/instagram/graph-limits";
 import { NextNodeRow, TextRow } from "./fields";
 import { AddRowButton, BubbleInput, MessageBubble, ReplyRow, SendWindowLine, WINDOW_STEPS } from "./message-bubble";
-import { WordingsField } from "./wordings-field";
+import { WordingsFieldWithStats } from "./wordings-field";
 import { ConditionForm, QuestionForm, SetAttributeForm, TimingFields } from "./question-forms";
 import { useUserTags } from "./use-pickers";
 import { ApiRequestForm, AssignAgentForm, ConnectFlowForm, SendTemplateForm } from "./integration-forms";
@@ -191,7 +191,7 @@ function StepFields({
               bytes={channelScope === "instagram"}
             />
           </MessageBubble>
-          <WordingsField value={(cfg as { alt_texts?: string[] }).alt_texts} onChange={(v) => onUpdateConfig({ alt_texts: v })}
+          <WordingsFieldWithStats nodeKey={node.node_key} value={(cfg as { alt_texts?: string[] }).alt_texts} onChange={(v) => onUpdateConfig({ alt_texts: v })}
             maxLength={channelScope === "instagram" ? INSTAGRAM_LIMITS.textBytes : 4096} bytes={channelScope === "instagram"}
             variables={{ nodes: allNodes, currentKey: node.node_key }} />
           <NextNodeRow
@@ -489,7 +489,9 @@ function SendButtonsForm({
       <p className="text-muted-foreground -mt-1 text-[11px]">{tc("buttonsHint")}</p>
       {instagram && (
         <IgLinkButtons value={cfg.link_buttons} replyButtons={buttons.length} removeLabel={t("removeButton")}
-          onChange={(link_buttons) => onUpdateConfig({ link_buttons })} />
+          onChange={(link_buttons) => onUpdateConfig({ link_buttons })}
+          // The form opens as this contact's own (a personal link) only through a tracked link.
+          onPickForm={() => onUpdateConfig({ track_clicks: true })} />
       )}
     </>
   );

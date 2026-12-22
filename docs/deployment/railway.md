@@ -2191,3 +2191,12 @@ Link page without a shop (fix-h, wave 30, `feat/fix-h`): two additive migrations
 - **Good to know:** pages without a shop are `noindex, nofollow`. A page saved while the shop is open stays public when the shop is unpublished; its card says so. The address cannot be changed from the link page card; that is in the Online store settings, which need the `storefront` plan feature.
 - **Watch:** nothing new is logged; `commerce.link_page_saved` gains `handle_claimed`.
 - **Rollback:** unset the variable on both services: pages without a shop are the plain 404 again. Claimed addresses and `published` stay stored; the migrations stay in.
+
+### Small gaps of earlier features (left-c)
+
+- **Migrations (additive):** `20270311300000_inbox_keep_deleted_messages` and `20270311300100_woocommerce_cod_on_hold` add one column each (default false); `20270311300200_flow_wording_stats` adds one counter table (forced row security). No new variable, no new job type, nothing to run by hand.
+- **What changes with today's switches:** nothing for a feature that is off. Where website chat is on, new visits get a country estimated from the device time zone when `GEO_COUNTRY_HEADER` gives none; older visits stay Unknown.
+- **When turning on `WHATSAPP_MESSAGE_DELETE_ENABLED`:** every workspace still erases what its customers delete. An admin who chooses to keep these messages stores content the customer removed; check that the workspace's privacy text covers it.
+- **When turning on `IG_SHARE_TRIGGER_ENABLED`:** in the live capture, compare `ig_post_media_id` and `reel_video_id` with the ids in the post picker. If a reel's id differs, a trigger with a chosen reel never starts (any post still works).
+- **When turning on `EMAIL_TOOLS_ENABLED`:** test one Instagram flow: tap the consent button and check that Mailchimp sends one confirmation email; typing the same words must send none.
+- **Rollback:** redeploy the previous release and leave the migrations in place. A shared-post trigger limited to chosen posts would then start on any post, so pause such flows first.

@@ -56,7 +56,11 @@ describe('assetProblem', () => {
     ['a named value in the header', template({ header_type: 'text', header_content: 'Hi {{customer_name}}' }), 'needs_values'],
     ['a named value in a link', template({ buttons: [{ type: 'URL', text: 'Open', url: 'https://x.test/{{order_id}}' }] }), 'needs_values'],
     ['a named value in a button label', template({ buttons: [{ type: 'QUICK_REPLY', text: 'For {{customer_name}}' }] }), 'needs_values'],
-    ['a saved message with a value', saved({ body: 'Hi {{first_name|there}}' }), 'needs_values'],
+    ['a saved message with a custom field', saved({ body: 'Plan {{custom.plan|none}}' }), 'needs_values'],
+    ['a saved message with the agent name', saved({ body: 'I am {{agent_name|Asha}}' }), 'needs_values'],
+    ['a saved message with an unknown value', saved({ body: 'Hi {{1}}' }), 'needs_values'],
+    ['a saved message with a broken value', saved({ body: 'Hi {{first_name' }), 'needs_values'],
+    ['a customer detail in a button', saved({ buttons: [{ id: 'a', title: 'For {{name|you}}' }] }), 'needs_values'],
     ['a template picture without a link', template({ header_type: 'image' }), 'needs_media'],
     ['a form button', template({ buttons: [{ type: 'FLOW', text: 'Open', flow_id: '1' }] }), 'unavailable'],
     ['no language', template({ language: null }), 'unavailable'],
@@ -64,6 +68,52 @@ describe('assetProblem', () => {
     ['a blocked claim in the footer', saved({ body: 'Thanks', footer: 'We have received your payment.' }), 'blocked_wording'],
     ['a deleted row', { ...template(), data: null }, 'unavailable'],
   ])('refuses %s', (_name, asset, problem) => { expect(assetProblem(asset)).toBe(problem) })
+})
+
+describe('customer details in a saved message (left-c)', () => {
+  const asset = saved({ header: '{{business_name}}', body: 'Hi {{ first_name | there }}, from {{contact.city|your city}}' })
+  const offered: RichContext = { channel: 'whatsapp', agentId: REF, assets: [{ ...asset, id: 'A1' }] }
+  const action: ReplyAction = { type: 'asset', id: 'A1' }
+  const fill = { contact: { name: 'Asha Rao', city: null }, businessName: 'Green Shop' }
+
+  it('may go, filled in the header, text and footer; the customer never sees braces', () => {
+    expect(assetProblem(asset)).toBeNull()
+    expect(plan(action, { asset, fill })).toMatchObject({ kind: 'interactive', payload: { header: 'Green Shop', body: 'Hi Asha, from your city', buttons: payload.buttons },
+      text: 'Hi Asha, from your city' })
+  })
+  it('does not go without the contact, with a detail that has no value and no fallback, too long, or with blocked wording', () => {
+    expect(plan(action, { asset })).toBeNull()
+    expect(plan(action, { asset, fill: { ...fill, businessName: ' ' } })).toBeNull()
+    expect(plan(action, { asset, fill: { ...fill, contact: { name: 'x'.repeat(1100) } } })).toBeNull()
+    expect(plan(action, { asset, fill: { ...fill, contact: { name: 'A', city: 'We have received your payment.' } } })).toBeNull()
+    // A message without details needs no contact.
+    expect(plan(action, { asset: saved() })).not.toBeNull()
+  })
+  it('a name that looks like a value is not filled again', () => {
+    const named = saved({ body: 'Hi {{name}}' })
+    expect(plan(action, { asset: named, fill: { contact: { name: '{{phone}}', phone: '+15550001' } } })).toMatchObject({ payload: { body: 'Hi {{phone}}' } })
+  })
+  it('reads as its fallbacks in the prompt and when it goes as text', () => {
+    expect(richPromptSection(offered)).toContain('Says: Hi there, from your city')
+    expect(assetText(action, offered)).toBe('Hi there, from your city')
+    expect(assetText(action, { ...offered, assets: [{ ...saved({ body: 'Hi {{first_name}}, welcome' }), id: 'A1' }] })).toBe('Hi, welcome')
+  })
+  it('reads the contact only for a live reply that needs it', async () => {
+    const reply = { conversationId: REF, contactId: REF, inboundMessageId: 'wamid.1' }
+    const queries: unknown[][] = []
+    const answers = (rows: unknown[][]) => h.withTenant.mockImplementation(async (_c: unknown, fn: (tx: unknown) => unknown) =>
+      fn({ $queryRaw: async (...args: unknown[]) => { queries.push(args); return rows.shift() ?? [] } }))
+    const send = (over: object = {}) => planReply(ctx, { action, context: offered, text: 'Here', allow, healthWorkspace: async () => false, ...over })
+    answers([[asset], [{ name: 'Asha', phone: null, email: null, company: null, city: 'Pune', business: 'Green Shop' }]])
+    expect(await send({ reply })).toMatchObject({ payload: { header: 'Green Shop', body: 'Hi Asha, from Pune' } })
+    expect(queries).toHaveLength(2)
+    queries.length = 0
+    answers([[asset]])
+    expect(await send()).toBeNull()
+    answers([[saved()]])
+    expect(await send({ reply })).not.toBeNull()
+    expect(queries).toHaveLength(2)
+  })
 })
 
 describe('loadRichContext', () => {

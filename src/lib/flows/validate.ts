@@ -232,7 +232,7 @@ export function validateFlowForActivation(
     if (n.node_type === "ai_reply") issues.push(...aiReplyIssues(n, keys, context.aiConfigured));
     if (n.node_type === "book_appointment") issues.push(...bookAppointmentPaidIssues(n, context.paidServices));
   }
-  issues.push(...emailConsentIssues(nodes));
+  issues.push(...emailConsentIssues(nodes, flow.channel_scope === "instagram"));
   issues.push(...consentStepIssues(nodes, outgoingEdges));
   issues.push(...channelScopeIssues(flow.channel_scope, flow.trigger_type, nodes));
   issues.push(...igFlowIssues(flow, nodes, outgoingEdges));
