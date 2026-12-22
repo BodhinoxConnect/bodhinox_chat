@@ -51,7 +51,7 @@ type Wire<T> = { [K in keyof T]: Exclude<T[K], Date> | (Date extends T[K] ? stri
 export type TicketDto = Wire<TicketRow>;
 export type TicketEventDto = Wire<TicketEventRow>;
 
-/** How long before the due time the "due soon" alert is made. */
+/** How long before the due time the "due soon" alert is made; a whole-day due date alerts that morning instead (due-alert.ts). */
 export const TICKET_DUE_ALERT_MINUTES = 60;
 export const MAX_TICKET_FIELDS = 20;
 export const MAX_TICKET_VIEWS = 20;
@@ -74,7 +74,7 @@ export interface TicketSettingsDto { solved_message_enabled: boolean; solved_mes
 export const TICKET_NOTICE_STATUSES = ['pending', 'sending', 'sent', 'skipped', 'failed', 'unknown'] as const;
 export type TicketNoticeStatus = (typeof TICKET_NOTICE_STATUSES)[number];
 export const TICKET_NOTICE_REASONS = ['switch_off', 'setting_off', 'reopened', 'no_chat', 'channel', 'contact', 'blocked', 'workspace', 'window_closed',
-  'provider_rejected'] as const;
+  'provider_rejected', 'not_sent'] as const;
 export type TicketNoticeReason = (typeof TICKET_NOTICE_REASONS)[number];
 export interface TicketNoticeRow { status: TicketNoticeStatus; reason: TicketNoticeReason | null; created_at: Date }
 export type TicketNoticeDto = Wire<TicketNoticeRow>;

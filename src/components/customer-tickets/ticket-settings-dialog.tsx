@@ -93,6 +93,33 @@ function SolvedMessage() {
   );
 }
 
+/** The choices the new list no longer has: their values go from every ticket. A change of capitals only is not one. */
+export function droppedChoices(before: readonly string[], after: readonly string[]): string[] {
+  const kept = new Set(after.map((choice) => choice.toLowerCase()));
+  return before.filter((choice) => !kept.has(choice.toLowerCase()));
+}
+
+/** A choice field's list: saved with its own button, and only after a yes when a choice in use may go. */
+function FieldChoices({ field, busy, onSave }: { field: TicketFieldDto; busy: boolean; onSave: (choices: string[]) => Promise<boolean> }) {
+  const t = useTranslations('CustomerTickets');
+  const confirm = useConfirm();
+  const stored = field.choices.join('\n');
+  const [text, setText] = useState(stored);
+  const choices = parseChoices(text);
+  async function save() {
+    const dropped = droppedChoices(field.choices, choices);
+    if (dropped.length && !(await confirm({ title: t('fields.dropChoices', { name: field.name }),
+      body: t('fields.dropChoicesConfirm', { choices: dropped.join(', ') }), confirmLabel: t('fields.saveChoices'), destructive: true }))) return setText(stored);
+    await onSave(choices);
+  }
+  return (
+    <div className="space-y-1.5">
+      <Textarea value={text} disabled={busy} aria-label={t('fields.choicesOf', { name: field.name })} onChange={(event) => setText(event.target.value)} />
+      {choices.join('\n') !== stored && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void save()}>{t('fields.saveChoices')}</Button>}
+    </div>
+  );
+}
+
 function TicketFields() {
   const t = useTranslations('CustomerTickets');
   const confirm = useConfirm();
@@ -161,11 +188,8 @@ function TicketFields() {
                     </Button>
                   </div>
                   {field.type === 'choice' && (
-                    <Textarea key={field.choices.join('\n')} defaultValue={field.choices.join('\n')} disabled={busy} aria-label={t('fields.choicesOf', { name: field.name })}
-                      onBlur={(event) => {
-                        const choices = parseChoices(event.target.value);
-                        if (choices.join('\n') !== field.choices.join('\n')) void change(`/api/tickets/fields/${field.id}`, 'PATCH', { choices });
-                      }} />
+                    <FieldChoices key={field.choices.join('\n')} field={field} busy={busy}
+                      onSave={(choices) => change(`/api/tickets/fields/${field.id}`, 'PATCH', { choices })} />
                   )}
                 </li>
               ))}

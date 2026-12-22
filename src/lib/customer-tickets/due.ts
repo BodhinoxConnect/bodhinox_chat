@@ -42,7 +42,7 @@ const RECIPIENTS = `SELECT id, user_id FROM (
 
 type Marked = { id: string; due_at: Date };
 
-/** Marks and tells one workspace's overdue tickets, then those due within TICKET_DUE_ALERT_MINUTES. */
+/** Marks and tells one workspace's overdue tickets, then those due soon: within TICKET_DUE_ALERT_MINUTES, or a whole-day due date from that morning on. */
 export async function runTicketDueSweep(accountId: string): Promise<{ overdue: number; dueSoon: number }> {
   if (!customerTicketsEnabled()) return { overdue: 0, dueSoon: 0 };
   return withTenant({ accountId, role: 'owner' }, async (tx) => {
@@ -59,7 +59,8 @@ export async function runTicketDueSweep(accountId: string): Promise<{ overdue: n
       WHERE account_id=${accountId}::uuid AND id IN (
         SELECT id FROM tickets
         WHERE account_id=${accountId}::uuid AND status IN ('open','pending') AND due_alert_sent_at IS NULL
-          AND due_at > now() AND due_at <= now() + ${TICKET_DUE_ALERT_MINUTES}::int * interval '1 minute'
+          AND due_at > now() AND due_at <= now() + interval '24 hours'
+          AND COALESCE(due_alert_at, due_at - ${TICKET_DUE_ALERT_MINUTES}::int * interval '1 minute') <= now()
         ORDER BY due_at, id LIMIT ${BATCH} FOR UPDATE SKIP LOCKED)
       RETURNING id::text AS id, due_at`;
     const marked = [...overdue.map((ticket) => ({ ...ticket, kind: 'overdue' as const })), ...dueSoon.map((ticket) => ({ ...ticket, kind: 'due_soon' as const }))];

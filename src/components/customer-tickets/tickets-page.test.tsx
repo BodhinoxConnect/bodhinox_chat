@@ -13,7 +13,7 @@ vi.mock('@/hooks/use-workspace-time', () => ({ useWorkspaceTime: () => ({ timeZo
 vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
 vi.mock('./use-ticket-list', async (original) => ({ ...(await original<typeof import('./use-ticket-list')>()), useTicketList: () => h.list }));
 
-import { fieldFailureKey } from './ticket-settings-dialog';
+import { droppedChoices, fieldFailureKey } from './ticket-settings-dialog';
 import { TicketsPage } from './tickets-page';
 import { appendPage, ticketListUrl } from './use-ticket-list';
 
@@ -60,6 +60,10 @@ describe('TicketsPage', () => {
     expect(page.map((t) => [t.id, t.status])).toEqual([['t1', 'open'], ['t2', 'solved'], ['t3', 'open']]);
   });
 
+  it('asks only before a choice really goes, not when its capitals change', () => {
+    expect(droppedChoices(['Small', 'Large'], ['small', 'Large', 'Huge'])).toEqual([]);
+    expect(droppedChoices(['Small', 'Large'], ['Smal', 'Large'])).toEqual(['Small']);
+  });
   it('names a refused field change', () => {
     expect(['limit', 'name_taken', 'too_few', 'name_required'].map((code) => fieldFailureKey({ ok: false, status: 400, code }))).toEqual(['limit', 'nameTaken', 'choicesInvalid', 'failed']);
   });

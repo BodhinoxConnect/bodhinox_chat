@@ -34,6 +34,11 @@ describe('proxy cookie protections', () => {
       expect(response.headers.get('location')).toContain('/login');
     }
   });
+  it('a signed-out visitor to a ticket comes back to the tickets page after signing in (v2.2-e)', async () => {
+    const response = await proxy(new NextRequest('https://crm.test/tickets?ticket=t1'));
+    expect(response.status).toBe(307);
+    expect(response.headers.get('location')).toBe('https://crm.test/login?next=%2Ftickets');
+  });
   it('allows a refresh-cookie shell without rotating tokens in a GET', async () => {
     const response = await proxy(
       new NextRequest('https://crm.test/dashboard', {

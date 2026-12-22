@@ -10,6 +10,7 @@ import type { TenantTransaction } from '@/lib/db/tenant';
 import { AppointmentFieldError, isUuid } from '@/lib/appointments/config';
 import { AppointmentError } from '@/lib/appointments/types';
 import { conversationIdVisibleSql, conversationVisibleSql, SESSION_ROLE_SQL, SESSION_USER_SQL } from '@/lib/inbox/inbox-scope';
+import { dueAlertAt } from './due-alert';
 import { saveTicketFieldValues, ticketFieldValues } from './fields';
 import { decodeCursor, encodeCursor, type TicketFilters } from './filters';
 import { queueTicketEvent, requestSolvedNotice } from './outbox';
@@ -175,15 +176,16 @@ async function nextNumber(tx: TenantTransaction, accountId: string): Promise<num
 
 export async function createTicket(tx: TenantTransaction, accountId: string, userId: string, raw: unknown): Promise<TicketRow> {
   const b = body(raw);
+  const due = b.due_at === undefined ? null : dueAt(b);
   const values = [subject(b), b.description === undefined ? null : description(b),
-    b.priority === undefined ? 'normal' : oneOf(b, 'priority', TICKET_PRIORITIES), b.due_at === undefined ? null : dueAt(b),
+    b.priority === undefined ? 'normal' : oneOf(b, 'priority', TICKET_PRIORITIES), due,
     optId(b, 'assigned_to'), optId(b, 'team_id')];
   const chat = await ticketChat(tx, accountId, b);
   const number = await nextNumber(tx, accountId);
   const [ticket] = await tx.$queryRawUnsafe<TicketRow[]>(`INSERT INTO tickets(number,subject,description,priority,due_at,assigned_to,team_id,
-      created_by,contact_id,conversation_id,message_id)
-    VALUES($1::int,$2,$3,$4,$5,$6::uuid,$7::uuid,$8::uuid,$9::uuid,$10::uuid,$11::uuid) RETURNING ${COLUMNS}`,
-    number, ...values, userId, chat.contactId, chat.conversationId, chat.messageId).catch(dbError);
+      created_by,contact_id,conversation_id,message_id,due_alert_at)
+    VALUES($1::int,$2,$3,$4,$5,$6::uuid,$7::uuid,$8::uuid,$9::uuid,$10::uuid,$11::uuid,$12) RETURNING ${COLUMNS}`,
+    number, ...values, userId, chat.contactId, chat.conversationId, chat.messageId, await dueAlertAt(tx, accountId, due)).catch(dbError);
   const added = await addEvents(tx, ticket.id, userId, [{ kind: 'created', from_value: null, to_value: null }]);
   await queueTicketEvent(tx, accountId, ticket.id, added.get('created') as string, 'created');
   return ticket;
@@ -223,16 +225,18 @@ export async function updateTicket(tx: TenantTransaction, accountId: string, use
   changed('subject', current.subject, next.subject, false);
   changed('description', current.description, next.description, false);
   if (!events.length && !valuesChanged) return current;
+  const dueChanged = events.some((event) => event.kind === 'due');
   const [ticket] = await tx.$queryRawUnsafe<TicketRow[]>(`UPDATE tickets SET subject=$3, description=$4, status=$5, priority=$6, due_at=$7,
       assigned_to=$8::uuid, team_id=$9::uuid,
       solved_at=CASE WHEN $5 IN ('solved','closed') THEN COALESCE(solved_at, now()) END,
       closed_at=CASE WHEN $5='closed' THEN now() END, updated_at=now(),
       due_alert_sent_at=CASE WHEN $10::boolean THEN NULL ELSE due_alert_sent_at END,
-      overdue_marked_at=CASE WHEN $10::boolean THEN NULL ELSE overdue_marked_at END
+      overdue_marked_at=CASE WHEN $10::boolean THEN NULL ELSE overdue_marked_at END,
+      due_alert_at=CASE WHEN $10::boolean THEN $11 ELSE due_alert_at END
     WHERE account_id=$1::uuid AND id=$2::uuid RETURNING ${COLUMNS}`, accountId, id,
     next.subject, next.description, next.status, next.priority, next.due_at, next.assigned_to, next.team_id,
     // A moved due date alerts again.
-    events.some((event) => event.kind === 'due')).catch(dbError);
+    dueChanged, dueChanged ? await dueAlertAt(tx, accountId, next.due_at) : null).catch(dbError);
   if (!events.length) return ticket;
   const statusEvent = (await addEvents(tx, id, userId, events)).get('status');
   if (statusEvent) {

@@ -6726,6 +6726,8 @@ model tickets {
   /// v2.2-e: when the worker told someone it is due soon, and when it marked it overdue; both cleared when due_at changes.
   due_alert_sent_at DateTime? @db.Timestamptz(6)
   overdue_marked_at DateTime? @db.Timestamptz(6)
+  /// v2.2-e: when the due-soon alert is made for a whole-day due date; null: an hour before due_at.
+  due_alert_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
   @@unique([account_id, number])
   @@index([due_at], map: "tickets_due_open_idx")

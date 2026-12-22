@@ -289,7 +289,7 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
       { name: "ticket_events", ...all, policies: ["tenant_insert", "tenant_read"], app: ["INSERT", "SELECT"], app_updates: null, worker: ["SELECT"] },
       // tickets_migration_owner: the owner of customer_tickets_due_accounts() only, so it is the one policy that is not tenant scoped.
       { name: "tickets", ...all, scoped: false, policies: ["tenant_read", "tenant_write", "tickets_migration_owner", "worker_due_marks", "worker_erase"], app: ["INSERT", "SELECT"],
-        app_updates: ["assigned_to", "closed_at", "description", "due_alert_sent_at", "due_at", "overdue_marked_at", "priority", "solved_at", "status", "subject", "team_id", "updated_at"],
+        app_updates: ["assigned_to", "closed_at", "description", "due_alert_at", "due_alert_sent_at", "due_at", "overdue_marked_at", "priority", "solved_at", "status", "subject", "team_id", "updated_at"],
         worker: ["DELETE", "SELECT"], worker_updates: ["due_alert_sent_at", "overdue_marked_at"] },
     ]);
   });
