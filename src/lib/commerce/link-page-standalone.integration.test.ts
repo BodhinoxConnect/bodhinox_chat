@@ -1,0 +1,274 @@
+import { randomUUID } from 'node:crypto';
+import { config } from 'dotenv';
+import pg from 'pg';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// fix-h on PostgreSQL: the link page without a shop. Claiming an address and a clash, when the page shows (plan, switch, shop,
+// suspension, a row saved before fix-h), its clicks and counts, and tenancy and roles.
+import { getEntitlements, PlanLimitError } from '@/lib/billing/entitlements';
+import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
+import { withTenant, type TenantContext } from '@/lib/db/tenant';
+import { getLinkPage, loadPublicLinkPage, loadStandaloneLinkPage, saveLinkPage } from './link-page';
+import { getLinkPageStats, resolveLinkPageClick } from './link-page-analytics';
+import { linkKey, productKey } from './link-page-keys';
+import type { LinkPageInput } from './link-page-rules';
+import { resolvePublicShop } from './public-shop';
+import { StoreError } from './store-settings';
+
+const configured = config({ path: '.env.test', quiet: true }).parsed;
+const ownerUrl = process.env.TEST_DATABASE_URL;
+const appUrl = process.env.TEST_APP_DATABASE_URL || configured?.DATABASE_URL;
+const workerUrl = process.env.TEST_WORKER_DATABASE_URL || configured?.WORKER_DATABASE_URL;
+const authUrl = process.env.TEST_AUTH_DATABASE_URL || configured?.AUTH_DATABASE_URL;
+if (appUrl) process.env.DATABASE_URL = appUrl;
+if (workerUrl) process.env.WORKER_DATABASE_URL = workerUrl;
+if (authUrl) process.env.AUTH_DATABASE_URL = authUrl;
+process.env.APP_URL ??= 'https://app.example.test';
+process.env.ENCRYPTION_KEY ??= 'a'.repeat(64);
+
+type Staff = TenantContext & { userId: string };
+const account = randomUUID(), other = randomUUID(), owner = randomUUID(), admin = randomUUID(), agent = randomUUID(), product = randomUUID();
+const all = [account, other];
+const handle = `lps-${account.slice(0, 8)}`, otherHandle = `lps-${other.slice(0, 8)}`;
+const asAdmin: Staff = { accountId: account, userId: admin, role: 'admin' };
+const asAgent: Staff = { accountId: account, userId: agent, role: 'agent' };
+const asOther: Staff = { accountId: other, userId: owner, role: 'owner' };
+const MENU = 'https://example.com/menu', OTHER_LINK = 'https://example.com/other';
+let db: pg.Client;
+
+const q = async <T = Record<string, unknown>>(sql: string, values: unknown[] = []) => (await db.query(sql, values)).rows as T[];
+const input = (extra: Partial<LinkPageInput> = {}): LinkPageInput =>
+  ({ enabled: true, bio: 'Hi', links: [{ label: 'Menu', url: MENU }], featuredProductIds: [], ...extra });
+const plan = (features: Record<string, boolean>, accountId = account) =>
+  q(`INSERT INTO account_entitlement_overrides(account_id, features, limits, reason, set_by_email) VALUES ($1, $2::jsonb, '{}', 'link page test', 'ops@bodhinox.test')
+    ON CONFLICT (account_id) DO UPDATE SET features = EXCLUDED.features`, [accountId, JSON.stringify(features)]);
+const switchOn = () => vi.stubEnv('LINK_PAGE_V2_ENABLED', 'true');
+const switchOff = () => vi.stubEnv('LINK_PAGE_V2_ENABLED', '');
+const site = async (accountId = account) =>
+  (await q<{ handle: string; published: boolean }>('SELECT handle, published FROM shop_storefronts WHERE account_id=$1', [accountId]))[0] ?? null;
+const row = async (accountId = account) =>
+  (await q<{ enabled: boolean; published: boolean }>('SELECT enabled, published FROM shop_link_page WHERE account_id=$1', [accountId]))[0] ?? null;
+const clicks = () => q<{ account_id: string; target_key: string; clicks: number }>(
+  'SELECT account_id, target_key, clicks FROM shop_link_page_clicks WHERE account_id=ANY($1::uuid[])', [all]);
+const refusal = async (p: Promise<unknown>) => p.then(() => { throw new Error('expected a refusal'); }, (error: unknown) => error);
+const storeRefusal = async (p: Promise<unknown>) => {
+  const error = await refusal(p);
+  expect(error).toBeInstanceOf(StoreError);
+  return { code: (error as StoreError).code, field: (error as StoreError).detail?.field };
+};
+
+describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl)('link page without a shop, on PostgreSQL (fix-h)', { timeout: 180_000 }, () => {
+  beforeAll(async () => {
+    db = new pg.Client({ connectionString: ownerUrl });
+    await db.connect();
+    if (!/test/i.test((await q<{ name: string }>('SELECT current_database() AS name'))[0].name)) throw new Error('Requires an isolated test database');
+    const role = await getPrisma().$queryRaw<{ role: string }[]>`SELECT current_user AS role`;
+    if (role[0].role !== 'bodhinox_app') throw new Error('Requires constrained test app credentials');
+    await q("INSERT INTO auth_users(id,email,full_name,password_hash) SELECT x, x::text || '@example.invalid', 'Link page', 'test-only-hash' FROM unnest($1::uuid[]) x", [[owner, admin, agent]]);
+    for (const id of all) {
+      await q("INSERT INTO accounts(id,name,owner_user_id) VALUES($1,'Veda Clinic',$2)", [id, owner]);
+      await q("INSERT INTO account_subscriptions(account_id,plan_id) VALUES($1,'basic')", [id]);
+      await q("INSERT INTO account_memberships(account_id,user_id,role) VALUES($1,$2,'owner')", [id, owner]);
+    }
+    await q("INSERT INTO account_memberships(account_id,user_id,role) VALUES($1,$2,'admin'),($1,$3,'agent')", [account, admin, agent]);
+    await q("INSERT INTO shop_products(id,account_id,name,status,slug,content_reviewed_at) VALUES($1,$2,'Tea','published','tea',now())", [product, account]);
+  });
+
+  beforeEach(async () => {
+    vi.unstubAllEnvs();
+    switchOn();
+    for (const table of ['shop_link_page_clicks', 'shop_link_page', 'shop_storefronts']) await q(`DELETE FROM ${table} WHERE account_id=ANY($1::uuid[])`, [all]);
+    await q("UPDATE account_subscriptions SET status='active' WHERE account_id=ANY($1::uuid[])", [all]);
+    for (const id of all) await plan({ storefront: false, link_page: true }, id);
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  afterAll(async () => {
+    if (db) {
+      await q('DELETE FROM accounts WHERE id=ANY($1::uuid[])', [all]);
+      await q('DELETE FROM auth_users WHERE id=ANY($1::uuid[])', [[owner, admin, agent]]);
+      await db.end();
+    }
+    await disconnectDatabases();
+  });
+
+  it('publishes a page without a shop and claims its address', async () => {
+    expect(await getLinkPage(asAdmin)).toMatchObject({ enabled: false, url: null, handle: null, handle_suggestion: 'veda-clinic', shop_published: false, standalone_allowed: true });
+    // Turned on without an address: refused, nothing written.
+    expect(await storeRefusal(saveLinkPage(asAdmin, input()))).toEqual({ code: 'invalid_handle', field: 'handle' });
+    expect([await site(), await row()]).toEqual([null, null]);
+
+    const saved = await saveLinkPage(asAdmin, input({ handle, featuredProductIds: [product] }));
+    expect(saved).toMatchObject({ enabled: true, handle, handle_suggestion: null, shop_published: false, standalone_allowed: true });
+    expect(saved.url).toMatch(new RegExp(`/s/${handle}/links$`));
+    expect(await site()).toEqual({ handle, published: false });
+    expect(await row()).toEqual({ enabled: true, published: true });
+    const [audit] = await q<{ metadata: Record<string, unknown> }>("SELECT metadata FROM audit_logs WHERE account_id=$1 AND action='commerce.link_page_saved' ORDER BY created_at DESC LIMIT 1", [account]);
+    expect(audit.metadata).toEqual({ enabled: true, links: 1, featured: 1, handle_claimed: true });
+
+    const page = await loadStandaloneLinkPage(handle);
+    expect(page).toMatchObject({ bio: 'Hi', links: [{ label: 'Menu', url: MENU }], products: [], standalone: true, shop: { name: 'Veda Clinic', handle, logoUrl: null } });
+    // The shop stays closed.
+    expect(await loadPublicLinkPage(handle)).toBeNull();
+    expect(await resolvePublicShop(handle)).toBeNull();
+
+    // Turned off again: gone, and the address is kept.
+    expect((await saveLinkPage(asAdmin, input({ enabled: false }))).url).toBeNull();
+    expect(await row()).toEqual({ enabled: false, published: false });
+    expect(await loadStandaloneLinkPage(handle)).toBeNull();
+    expect(await site()).toEqual({ handle, published: false });
+  });
+
+  it('shows only an https logo, and opens a product tile as its post', async () => {
+    await saveLinkPage(asAdmin, input({ handle }));
+    await q(`UPDATE shop_storefronts SET theme='{"logo":"https://cdn.example.com/logo.png"}'::jsonb WHERE account_id=$1`, [account]);
+    const page = await loadStandaloneLinkPage(handle, async () => ({
+      grid: [{ mediaId: '1', previewUrl: 'https://cdn.test/1.jpg', key: productKey(product), external: false }, { mediaId: '2', previewUrl: 'https://cdn.test/2.jpg', key: linkKey(MENU), external: true }],
+      formKey: 'abcdefabcdef',
+    }));
+    expect(page?.shop.logoUrl).toBe('https://cdn.example.com/logo.png');
+    expect(page?.extras).toEqual({ formKey: 'abcdefabcdef', grid: [
+      { mediaId: '1', previewUrl: 'https://cdn.test/1.jpg', key: 't-1', external: true }, { mediaId: '2', previewUrl: 'https://cdn.test/2.jpg', key: linkKey(MENU), external: true }] });
+  });
+
+  it('refuses an address another workspace has, and never renames one', async () => {
+    await saveLinkPage(asAdmin, input({ handle }));
+    expect(await storeRefusal(saveLinkPage(asOther, input({ handle })))).toEqual({ code: 'handle_taken', field: 'handle' });
+    expect([await site(other), await row(other)]).toEqual([null, null]);
+    expect(await site()).toEqual({ handle, published: false });
+
+    expect(await storeRefusal(saveLinkPage(asAdmin, input({ handle: `${handle}-2`, bio: 'New' })))).toEqual({ code: 'invalid', field: 'handle' });
+    expect(await site()).toEqual({ handle, published: false });
+    expect((await getLinkPage(asAgent)).bio).toBe('Hi');
+    // Sending the address it has is fine.
+    await saveLinkPage(asAdmin, input({ handle, bio: 'New' }));
+    expect((await getLinkPage(asAgent)).bio).toBe('New');
+  });
+
+  it('two saves at once claim one address', async () => {
+    const results = await Promise.allSettled([saveLinkPage(asAdmin, input({ handle })), saveLinkPage(asAdmin, input({ handle: `${handle}-b` }))]);
+    const failed = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
+    expect(failed).toHaveLength(1);
+    // 'conflict' when they overlap, 'invalid' (a rename) when one finished first.
+    expect(['conflict', 'invalid']).toContain((failed[0].reason as StoreError).code);
+    expect(await q('SELECT 1 FROM shop_storefronts WHERE account_id=$1', [account])).toHaveLength(1);
+  });
+
+  it('follows the plan and the shop', async () => {
+    await saveLinkPage(asAdmin, input({ handle }));
+    await q('UPDATE shop_storefronts SET published=true WHERE account_id=$1', [account]);
+    // A published shop on a plan without the online store: the page alone.
+    expect(await loadStandaloneLinkPage(handle)).toMatchObject({ standalone: true });
+    expect(await loadPublicLinkPage(handle)).toBeNull();
+    expect(await getLinkPage(asAdmin)).toMatchObject({ shop_published: false });
+    // Not on the plan.
+    await plan({ storefront: false, link_page: false });
+    expect(await loadStandaloneLinkPage(handle)).toBeNull();
+    expect(await getLinkPage(asAdmin)).toMatchObject({ url: null, standalone_allowed: false });
+    // The shop is open: it owns the page.
+    await plan({ storefront: true, link_page: true });
+    expect(await loadStandaloneLinkPage(handle)).toBeNull();
+    expect(await loadPublicLinkPage(handle)).toMatchObject({ links: [{ label: 'Menu', url: MENU }] });
+    expect((await loadPublicLinkPage(handle))?.standalone).toBeUndefined();
+    expect(await getLinkPage(asAdmin)).toMatchObject({ shop_published: true });
+    // A "coming soon" shop keeps its lock screen.
+    await q("UPDATE shop_storefronts SET access_mode='coming_soon' WHERE account_id=$1", [account]);
+    expect(await loadPublicLinkPage(handle)).toBeNull();
+    expect(await loadStandaloneLinkPage(handle)).toBeNull();
+    expect(await resolveLinkPageClick(handle, linkKey(MENU), true)).toBeNull();
+  });
+
+  it('switch off: nothing new is read, written or shown', async () => {
+    switchOff();
+    const view = await saveLinkPage(asAdmin, input({ handle }));
+    expect(Object.keys(view).sort()).toEqual(['bio', 'enabled', 'featured_product_ids', 'links', 'url']);
+    expect(view.url).toBeNull();
+    expect(await site()).toBeNull();
+    expect(await row()).toEqual({ enabled: true, published: false });
+    const [audit] = await q<{ metadata: Record<string, unknown> }>("SELECT metadata FROM audit_logs WHERE account_id=$1 AND action='commerce.link_page_saved' ORDER BY created_at DESC LIMIT 1", [account]);
+    expect(audit.metadata).toEqual({ enabled: true, links: 1, featured: 0 });
+
+    switchOn();
+    await saveLinkPage(asAdmin, input({ handle }));
+    switchOff();
+    await saveLinkPage(asAdmin, input({ enabled: false }));
+    expect(await row()).toEqual({ enabled: false, published: true });
+    await saveLinkPage(asAdmin, input());
+    expect(await loadStandaloneLinkPage(handle)).toBeNull();
+    expect(await resolveLinkPageClick(handle, linkKey(MENU), true)).toBeNull();
+    expect(await clicks()).toEqual([]);
+  });
+
+  it('a page turned on before fix-h stays private until it is saved again', async () => {
+    await q('INSERT INTO shop_storefronts(account_id,handle,published) VALUES($1,$2,false)', [account, handle]);
+    await q("INSERT INTO shop_link_page(account_id,enabled,links) VALUES($1,true,'[]')", [account]);
+    expect(await loadStandaloneLinkPage(handle)).toBeNull();
+    expect(await getLinkPage(asAdmin)).toMatchObject({ enabled: true, url: null, handle });
+    await saveLinkPage(asAdmin, input());
+    expect(await loadStandaloneLinkPage(handle)).not.toBeNull();
+    expect((await getLinkPage(asAdmin)).url).toMatch(new RegExp(`/s/${handle}/links$`));
+  });
+
+  it('hides the page of a suspended workspace', async () => {
+    await saveLinkPage(asAdmin, input({ handle }));
+    await q("UPDATE account_subscriptions SET status='suspended' WHERE account_id=$1", [account]);
+    expect(await loadStandaloneLinkPage(handle)).toBeNull();
+    expect(await resolveLinkPageClick(handle, linkKey(MENU), true)).toBeNull();
+    expect(await clicks()).toEqual([]);
+  });
+
+  it('sends a click to a saved link and counts it; shop, product and foreign keys lead nowhere', async () => {
+    await saveLinkPage(asAdmin, input({ handle, featuredProductIds: [product] }));
+    await saveLinkPage(asOther, input({ handle: otherHandle, links: [{ label: 'Other', url: OTHER_LINK }] }));
+    for (const key of ['shop', productKey(product), linkKey(OTHER_LINK)]) expect(await resolveLinkPageClick(handle, key, true), key).toBeNull();
+    expect(await clicks()).toEqual([]);
+    expect(await resolveLinkPageClick(handle, linkKey(MENU), true)).toEqual({ target: MENU, internal: false });
+    expect(await resolveLinkPageClick(handle, linkKey(MENU), async (id) => id !== account)).toEqual({ target: MENU, internal: false });
+    expect(await clicks()).toEqual([{ account_id: account, target_key: linkKey(MENU), clicks: 1 }]);
+  });
+
+  it('an open shop with an unknown key does not fall through to the page alone', async () => {
+    await saveLinkPage(asAdmin, input({ handle }));
+    await plan({ storefront: true, link_page: true });
+    await q('UPDATE shop_storefronts SET published=true WHERE account_id=$1', [account]);
+    expect(await resolveLinkPageClick(handle, linkKey(OTHER_LINK), true)).toBeNull();
+    expect(await resolveLinkPageClick(handle, 'shop', true)).toEqual({ target: `/s/${handle}`, internal: true });
+  });
+
+  it('counts for staff need the online store or link_page', async () => {
+    await saveLinkPage(asAdmin, input({ handle }));
+    await resolveLinkPageClick(handle, linkKey(MENU), true);
+    expect(await getLinkPageStats(asAgent, 7)).toMatchObject({ total: 1, targets: [{ key: linkKey(MENU), label: 'Menu', clicks: 1 }] });
+    await plan({ storefront: true, link_page: false });
+    expect(await getLinkPageStats(asAgent, 7)).toMatchObject({ total: 1 });
+    await plan({ storefront: false, link_page: false });
+    expect(await refusal(getLinkPageStats(asAgent, 7))).toBeInstanceOf(PlanLimitError);
+  });
+
+  it('keeps workspaces and roles apart', async () => {
+    await refusal(saveLinkPage(asAgent, input({ handle })));
+    expect([await site(), await row()]).toEqual([null, null]);
+    await saveLinkPage(asAdmin, input({ handle }));
+    await saveLinkPage(asOther, input({ handle: otherHandle }));
+
+    const worker = getWorkerPrisma();
+    await expect(withTenant({ accountId: account, role: 'owner' }, (tx) => tx.$executeRaw`UPDATE shop_link_page SET published=false WHERE account_id=${account}::uuid`, worker)).rejects.toThrow(/permission denied/i);
+    await expect(getPrisma().$queryRaw`SELECT account_id::text FROM resolve_public_link_page(${handle})`).rejects.toThrow(/permission denied/i);
+    expect(await worker.$queryRaw`SELECT account_id::text FROM resolve_public_link_page(${handle})`).toEqual([{ account_id: account }]);
+    expect(await worker.$queryRaw`SELECT account_id::text FROM resolve_public_link_page(${`${handle}-x`})`).toEqual([]);
+    for (const client of [getPrisma(), worker]) {
+      const seen = await withTenant({ accountId: other, role: 'owner' }, (tx) => tx.$queryRaw<{ id: string }[]>`SELECT account_id::text AS id FROM shop_link_page`, client);
+      expect(seen).toEqual([{ id: other }]);
+    }
+    // Agents read the page but cannot publish it (RLS: admins write).
+    expect(await withTenant(asAgent, (tx) => tx.$executeRaw`UPDATE shop_link_page SET published=false WHERE account_id=${account}::uuid`).catch(() => 0)).toBe(0);
+    expect(await row()).toEqual({ enabled: true, published: true });
+  });
+
+  it('is on for every plan and every earlier plan version (owner decision)', async () => {
+    expect(await q("SELECT id FROM plans WHERE (features->>'link_page')::boolean IS NOT TRUE")).toEqual([]);
+    expect(await q("SELECT plan_id, version FROM plan_versions WHERE (features->>'link_page')::boolean IS NOT TRUE")).toEqual([]);
+    await q('DELETE FROM account_entitlement_overrides WHERE account_id=$1', [account]);
+    expect((await withTenant({ accountId: account, role: 'owner' }, (tx) => getEntitlements(tx, account), getWorkerPrisma())).features.link_page).toBe(true);
+  });
+});

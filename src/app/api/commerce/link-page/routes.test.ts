@@ -1,7 +1,7 @@
-// v2.4-e2: who may read and save the link page grid and read its clicks, the switch, the write limit and the 400s.
+// v2.4-e2 and fix-h (the page itself): who may read and save the link page grid and read its clicks, the switch, the write limit and the 400s.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ role: 'agent', limited: false, get: vi.fn(), save: vi.fn(), stats: vi.fn() }));
+const h = vi.hoisted(() => ({ role: 'agent', limited: false, get: vi.fn(), save: vi.fn(), stats: vi.fn(), savePage: vi.fn() }));
 
 vi.mock('@/lib/auth/account', async (original) => ({
   ...(await original<typeof import('@/lib/auth/account')>()),
@@ -22,6 +22,11 @@ vi.mock('@/lib/commerce/link-page-analytics', async (original) => ({
   ...(await original<typeof import('@/lib/commerce/link-page-analytics')>()), getLinkPageStats: h.stats,
 }));
 
+vi.mock('@/lib/commerce/link-page', async (original) => ({
+  ...(await original<typeof import('@/lib/commerce/link-page')>()), saveLinkPage: h.savePage,
+}));
+
+import { PUT as putPage } from './route';
 import { GET as getGrid, PUT as putGrid } from './grid/route';
 import { GET as getStats } from './stats/route';
 
@@ -36,7 +41,44 @@ beforeEach(() => {
   h.role = 'agent'; h.limited = false;
   h.get.mockReset().mockResolvedValue({ enabled: false });
   h.save.mockReset().mockResolvedValue({ enabled: true });
+  h.savePage.mockReset().mockResolvedValue({ enabled: true });
   h.stats.mockReset().mockResolvedValue({ total: 0, days: [], targets: [] });
+});
+
+describe('PUT /api/commerce/link-page (fix-h)', () => {
+  const body = { enabled: true, bio: null, links: [], featured_product_ids: [] };
+  const save = (extra: Record<string, unknown> = {}) => putPage(new Request('https://app.test/api/commerce/link-page', {
+    method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, ...extra }),
+  }));
+  const saved = { enabled: true, bio: null, links: [], featuredProductIds: [] };
+
+  it('takes the address only while the switch is on', async () => {
+    h.role = 'admin';
+    expect((await save({ handle: ' Veda ' })).status).toBe(200);
+    expect(h.savePage).toHaveBeenLastCalledWith(expect.objectContaining({ accountId: 'a' }), { ...saved, handle: 'veda' });
+    const bad = await save({ handle: 'admin' });
+    expect(bad.status).toBe(400);
+    expect(await bad.json()).toMatchObject({ code: 'invalid_handle', field: 'handle' });
+    vi.stubEnv('LINK_PAGE_V2_ENABLED', '');
+    expect((await save({ handle: 'admin' })).status).toBe(200);
+    expect(h.savePage).toHaveBeenLastCalledWith(expect.anything(), saved);
+  });
+
+  it('answers a taken address with 409', async () => {
+    h.role = 'admin';
+    const { StoreError } = await import('@/lib/commerce/store-settings');
+    h.savePage.mockRejectedValue(new StoreError('handle_taken', { field: 'handle' }));
+    const res = await save({ handle: 'veda' });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: 'handle_taken' });
+  });
+
+  it('refuses an agent and holds the write limit', async () => {
+    expect((await save({ handle: 'veda' })).status).toBe(403);
+    h.role = 'admin'; h.limited = true;
+    expect((await save({ handle: 'veda' })).status).toBe(429);
+    expect(h.savePage).not.toHaveBeenCalled();
+  });
 });
 
 describe('/api/commerce/link-page/grid', () => {

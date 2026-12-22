@@ -4,6 +4,8 @@
  * Commerce → Settings → Marketing → Link page (store plan Phase 8, batch 6): the shop's link-in-bio page at /s/<handle>/links. A short
  * bio, up to 12 links (plain http or https addresses, in the order shown) and up to 6 featured products. Admins edit; agents read.
  * The page follows the shop's theme and its password or coming-soon lock.
+ * fix-h, only when the GET carries it (same switch): a workspace without an address claims one here with its first save (never renamed
+ * here), and a page public without a shop, or not yet, says so.
  * v2.4-e1, only when the GET carries it (LINK_PAGE_V2_ENABLED on): the workspace's own link cap (max_links: 100 with link_page_plus).
  */
 import { useEffect, useState } from "react";
@@ -26,9 +28,15 @@ export function LinkPageCard({ canEdit }: { canEdit: boolean }) {
   const [page, setPage] = useState<LinkPageView | null>(null);
   const [products, setProducts] = useState<{ id: string; name: string }[]>([]);
   const [busy, setBusy] = useState(false);
+  const [handle, setHandle] = useState("");
 
   useEffect(() => {
-    authFetch("/api/commerce/link-page", { cache: "no-store" }).then(async (res) => { if (res.ok) setPage(((await res.json()) as { page: LinkPageView }).page); }).catch(() => undefined);
+    authFetch("/api/commerce/link-page", { cache: "no-store" }).then(async (res) => {
+      if (!res.ok) return;
+      const loaded = ((await res.json()) as { page: LinkPageView }).page;
+      setPage(loaded);
+      setHandle(loaded.handle_suggestion ?? "");
+    }).catch(() => undefined);
     authFetch("/api/commerce/shop/products?status=published&limit=100", { cache: "no-store" })
       .then(async (res) => { if (res.ok) setProducts(((await res.json()) as { products: { id: string; name: string }[] }).products); }).catch(() => undefined);
   }, []);
@@ -42,7 +50,7 @@ export function LinkPageCard({ canEdit }: { canEdit: boolean }) {
     setBusy(true);
     const res = await authFetch("/api/commerce/link-page", {
       method: "PUT", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ enabled: page.enabled, bio: page.bio, links: page.links, featured_product_ids: page.featured_product_ids }),
+      body: JSON.stringify({ enabled: page.enabled, bio: page.bio, links: page.links, featured_product_ids: page.featured_product_ids, ...(page.handle === null ? { handle } : {}) }),
     }).catch(() => null);
     setBusy(false);
     const data = (await res?.json().catch(() => ({}))) as { page?: LinkPageView; code?: string };
@@ -62,6 +70,19 @@ export function LinkPageCard({ canEdit }: { canEdit: boolean }) {
           <Checkbox id="lp-enabled" checked={page.enabled} disabled={!canEdit} onCheckedChange={(v) => set({ enabled: v === true })} />
           <Label htmlFor="lp-enabled" className="text-sm font-medium leading-snug">{t("enabled")}</Label>
         </div>
+        {page.handle === null && (
+          <div className="space-y-1">
+            <Label htmlFor="lp-handle">{t("handle")}</Label>
+            <Input id="lp-handle" maxLength={40} autoCapitalize="none" spellCheck={false} disabled={!canEdit} value={handle}
+              aria-describedby="lp-handle-hint" onChange={(e) => setHandle(e.target.value.toLowerCase())} />
+            <p id="lp-handle-hint" className="break-words text-xs text-muted-foreground">
+              {t("handleHint", { example: `${window.location.origin}/s/${handle.trim() || page.handle_suggestion || "my-shop"}/links` })}
+            </p>
+          </div>
+        )}
+        {page.handle && page.shop_published === false && (page.standalone_allowed === false
+          ? <p className="text-xs text-muted-foreground">{t("standaloneLocked")}</p>
+          : page.enabled && <p className="text-xs text-muted-foreground">{t(page.url ? "standaloneHint" : "standaloneSave")}</p>)}
         {page.url && <p className="text-xs text-muted-foreground">{t("address")} <a className="underline" href={page.url} target="_blank" rel="noopener noreferrer">{page.url}</a></p>}
         <div className="space-y-1">
           <Label htmlFor="lp-bio">{t("bio")}</Label>

@@ -2,9 +2,9 @@
 // featured product goes through /links/go/<key>, the grid and the web form block show only when the loader returns them.
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import en from '../../../../../messages/en.json';
+import en from '../../../../../../messages/en.json';
 
-const h = vi.hoisted(() => ({ load: vi.fn(), host: vi.fn() }));
+const h = vi.hoisted(() => ({ load: vi.fn(), alone: vi.fn(), host: vi.fn() }));
 vi.mock('next/navigation', () => ({ notFound: () => { throw new Error('NOT_FOUND'); }, useRouter: () => ({}), usePathname: () => '/' }));
 vi.mock('next-intl/server', async () => {
   const { createTranslator } = await import('next-intl');
@@ -14,6 +14,7 @@ vi.mock('next-intl/server', async () => {
   };
 });
 vi.mock('@/lib/commerce/link-page', () => ({ loadPublicLinkPage: h.load }));
+vi.mock('@/components/shop-public/load', () => ({ getStandaloneLinkPage: h.alone }));
 vi.mock('@/lib/commerce/link-page-grid', () => ({ loadPublicExtrasTx: async () => ({ grid: [], formKey: null }) }));
 vi.mock('@/lib/commerce/shop-page-host', () => ({ foreignPageHost: h.host }));
 vi.mock('@/components/web-forms/public-web-form', () => ({ PublicWebForm: ({ formKey }: { formKey: string }) => <form data-form={formKey} /> }));
@@ -23,7 +24,7 @@ vi.mock('@/components/shop-public/product-card', () => ({
 }));
 
 import { linkKey } from '@/lib/commerce/link-page-keys';
-import ShopLinksPage from './page';
+import ShopLinksPage, { generateMetadata } from './page';
 
 const PRODUCT = '0b6f8a3e-1d2c-4b5a-9e8f-7a6b5c4d3e2f';
 const base = {
@@ -76,5 +77,37 @@ describe('/s/<handle>/links', () => {
     expect(html).not.toContain('grid-heading');
     expect(html).not.toContain('data-form');
     expect(html).toContain('href="https://app.example.test/f/abcdefabcdef"');
+  });
+
+  it('switch off: no shop is the plain 404 and the page without a shop is never asked for (fix-h)', async () => {
+    h.load.mockResolvedValue(null);
+    h.alone.mockResolvedValue({ ...base, standalone: true });
+    await expect(render()).rejects.toThrow('NOT_FOUND');
+    expect(await generateMetadata({ params: Promise.resolve({ handle: 'veda' }) })).toEqual({ title: 'Links', description: undefined });
+    expect(h.alone).not.toHaveBeenCalled();
+  });
+
+  it('switch on without a shop: the links through the redirect, no shop button, products or product link (fix-h)', async () => {
+    vi.stubEnv('LINK_PAGE_V2_ENABLED', 'true');
+    h.load.mockResolvedValue(null);
+    h.alone.mockResolvedValue({ ...base, bio: 'Hello', standalone: true, extras: { grid: [{ mediaId: '1', previewUrl: 'https://cdn.test/1.jpg', key: 't-1', external: true }], formKey: null } });
+    const html = await render();
+    expect(html).toContain(`href="/s/veda/links/go/${linkKey('https://example.com/menu')}"`);
+    expect(html).toContain('href="/s/veda/links/go/t-1"');
+    expect(html).not.toContain('Visit the shop');
+    expect(html).not.toContain('/links/go/shop');
+    expect(html).not.toContain('featured-heading');
+    expect(html).not.toContain('/s/veda/p/');
+    expect(await generateMetadata({ params: Promise.resolve({ handle: 'veda' }) })).toMatchObject({ description: 'Hello' });
+    h.alone.mockResolvedValue(null);
+    await expect(render()).rejects.toThrow('NOT_FOUND');
+  });
+
+  it('switch on: an open shop wins over the page without a shop (fix-h)', async () => {
+    vi.stubEnv('LINK_PAGE_V2_ENABLED', 'true');
+    h.load.mockResolvedValue(base);
+    h.alone.mockResolvedValue({ ...base, standalone: true });
+    expect(await render()).toContain('href="/s/veda/links/go/shop"');
+    expect(h.alone).not.toHaveBeenCalled();
   });
 });
