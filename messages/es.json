@@ -27660,7 +27660,7 @@
     "headline": "¿Cómo podemos ayudarte?",
     "recent": "Mensaje reciente",
     "ask": "Hacer una pregunta",
-    "askHint": "Soporte Khaga responde primero y el equipo puede ayudar",
+    "askHint": "Khaga Support responde al momento. El equipo suele responder en un día laborable.",
     "searchLabel": "Buscar ayuda",
     "searchPlaceholder": "Buscar ayuda",
     "searchFailed": "La búsqueda no funciona ahora. Inténtalo de nuevo.",
@@ -27889,6 +27889,12 @@
       "unavailable": "No se pudo comprobar el caso de prueba ahora.",
       "retry": "Reintentar",
       "sendWithout": "Enviar sin él"
+    },
+    "pageHelp": "Ayuda para esta página",
+    "replyTime": "El equipo suele responder en un día laborable.",
+    "solved": {
+      "ask": "¿Esto responde a tu pregunta?",
+      "yes": "Sí, gracias"
     }
   },
   "AutomationKeywords": {

@@ -46,18 +46,24 @@ function flattenInline(text: string): string {
 /** Markdown block text to plain text lines. */
 export function flattenMarkdown(markdown: string): string {
   const out: string[] = [];
+  // The docs wrap their lines; a wrapped line joins the one before it, so a paragraph reads as one.
+  let inText = false;
   for (const raw of markdown.split(/\r?\n/)) {
     const line = raw.trimEnd();
     if (/^\s*\|?\s*:?-{3,}/.test(line) && /^[\s|:-]+$/.test(line)) continue; // table separator
     if (/^\s*\|/.test(line)) {
       const cells = line.trim().replace(/^\||\|$/g, '').split('|').map((c) => flattenInline(c).trim()).filter(Boolean);
       if (cells.length) out.push(cells.join(' · '));
+      inText = false;
       continue;
     }
-    if (/^\s*```/.test(line)) continue;
-    out.push(flattenInline(line.replace(/^\s*>\s?/, '')));
+    if (/^\s*```/.test(line)) { inText = false; continue; }
+    const text = line.replace(/^\s*>\s?/, '');
+    if (inText && text.trim() && !/^\s*(?:[-*+]|\d+[.)])\s/.test(text)) out[out.length - 1] += ` ${text.trim()}`;
+    else out.push(text);
+    inText = !!text.trim();
   }
-  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  return out.map(flattenInline).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
 const clip = (text: string) => (text.length > HELP_BODY_MAX ? `${text.slice(0, HELP_BODY_MAX - 1).trimEnd()}…` : text);
@@ -112,5 +118,5 @@ export const HELP_SOURCES: readonly { file: string; skip?: readonly string[] }[]
   { file: 'docs/user-guide.md', skip: ['#', '1. What works today, and what is still required', '2. Start locally and create the first real account'] },
   { file: 'docs/agent-knowledge-base.md' },
   { file: 'docs/quick-reply-actions.md' },
-  { file: 'docs/whatsapp-connection-troubleshooting.md' },
+  { file: 'docs/whatsapp-connection-troubleshooting.md', skip: ['Where the mapping lives'] },
 ];

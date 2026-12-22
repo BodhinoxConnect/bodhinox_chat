@@ -42,7 +42,7 @@ export function SupportLauncher({ compact = false, onOpen }: { compact?: boolean
           <span
             data-testid="khaga-unread"
             className={cn(
-              "flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums",
+              "flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[12px] font-semibold tabular-nums",
               unread > 0 ? "bg-red-500 text-white" : "bg-primary text-primary-foreground",
             )}
           >

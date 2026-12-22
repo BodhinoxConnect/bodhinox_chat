@@ -27660,7 +27660,7 @@
     "headline": "How can we help?",
     "recent": "Recent message",
     "ask": "Ask a question",
-    "askHint": "Khaga Support answers first, and the team can help",
+    "askHint": "Khaga Support answers right away. The team usually replies within one business day.",
     "searchLabel": "Search for help",
     "searchPlaceholder": "Search for help",
     "searchFailed": "Search is not working right now. Try again.",
@@ -27889,6 +27889,12 @@
       "unavailable": "Could not check the test case right now.",
       "retry": "Try again",
       "sendWithout": "Send without it"
+    },
+    "pageHelp": "Help for this page",
+    "replyTime": "The team usually replies within one business day.",
+    "solved": {
+      "ask": "Did this answer your question?",
+      "yes": "Yes, thanks"
     }
   },
   "AutomationKeywords": {
