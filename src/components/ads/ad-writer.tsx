@@ -9,6 +9,7 @@ import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 
+import { KhagaIcon } from '@/components/agents/khaga-icon';
 import { AiSparkles } from '@/components/ui/ai-sparkles';
 import { Button } from '@/components/ui/button';
 import { OptionSelect } from '@/components/ui/option-select';
@@ -74,14 +75,20 @@ export function AdWriter({ onUse }: { onUse: (start: AdStart) => void }) {
 
   return (
     <section data-support-area="ads.writer" data-testid="ad-writer" data-ai={busy ? 'busy' : ''} aria-labelledby="ad-writer-title" className="rounded-group p-5 sm:p-6">
-      <h2 id="ad-writer-title" className="text-xl font-semibold tracking-tight text-foreground">{t('title')}</h2>
-      <p className="mt-0.5 text-sm text-muted-foreground">{t('subtitle')}</p>
-      <form noValidate onSubmit={(e) => void write(e)}>
-        <p className="mt-4 text-base leading-10 text-foreground">
+      <div className="flex items-center gap-3">
+        <KhagaIcon className="size-11 shrink-0" activity={busy ? 'thinking' : 'idle'} />
+        <div className="min-w-0">
+          <h2 id="ad-writer-title" className="text-xl font-semibold tracking-tight text-foreground">{t('title')}</h2>
+          <p className="text-sm text-muted-foreground">{t('subtitle')}</p>
+        </div>
+      </div>
+      {/* The type picker and the button share the sentence's last line where there is room. */}
+      <form noValidate onSubmit={(e) => void write(e)} className="mt-3 flex flex-col gap-3 xl:flex-row xl:items-end xl:gap-6">
+        <p className="min-w-0 flex-1 text-base leading-10 text-foreground">
           {t.rich('sentence', { business: blank('business'), offer: blank('offer'), people: blank('people') })}
           {kind === 'website' && <> {t.rich('sentenceWebsite', { website: blank('website') })}</>}
         </p>
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 xl:pb-1">
           <OptionSelect fit aria-label={tc('goal')} value={kind} onValueChange={(v) => setKind(v as WriterKind)}
             options={KINDS.map((k) => ({ value: k, label: tc(`kinds.${k}.title`) }))} />
           <Button type="submit" disabled={!values.business.trim() || busy}>
