@@ -14,10 +14,11 @@ import { AuthError, ForbiddenError } from '@/lib/auth/errors';
 import { hasMinRole } from '@/lib/auth/roles';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { CAMPAIGN_SEND_EXTRAS_KEY } from '@/lib/whatsapp/template-send-params';
-import { abTestSchema, audienceBaseSchema, failedTagSchema, sendWindowSchema, variableMapping, CAMPAIGN_LIMITS } from './create-campaign';
+import { abTestSchema, audienceBaseSchema, costCapSchema, failedTagSchema, sendWindowSchema, variableMapping, CAMPAIGN_LIMITS } from './create-campaign';
 import { campaignFailureTagEnabled } from './failure-tag-flag';
 import { campaignAbTestEnabled } from './ab-test-flag';
 import { campaignListToolsEnabled } from './list-tools-flag';
+import { campaignCostCapEnabled } from './cost-cap-flag';
 import { UTM_MAX } from './tracking';
 
 const draftUtmTag = z.string().max(UTM_MAX).optional();
@@ -45,6 +46,8 @@ export const draftSchema = z.object({
   sendWindow: sendWindowSchema.nullish(),
   /** The tag for contacts whose message fails; checked when the campaign is created. */
   failedTag: failedTagSchema.nullish(),
+  /** The cost cap; checked when the campaign is created. */
+  costCap: costCapSchema.nullish(),
   /** Version B of an A/B test, as far as it is filled in; checked when the campaign is created. */
   abTest: abTestSchema.extend({
     templateId: z.string().uuid().nullable(),
@@ -70,6 +73,7 @@ function stateOf(draft: CampaignDraft) {
     whatsappConfigId: draft.whatsappConfigId ?? null,
     sendWindow: draft.sendWindow ?? null,
     ...(draft.failedTag && campaignFailureTagEnabled() ? { failedTag: draft.failedTag } : {}),
+    ...(draft.costCap && campaignCostCapEnabled() ? { costCap: draft.costCap } : {}),
     ...(draft.abTest && campaignAbTestEnabled() ? { abTest: draft.abTest } : {}),
     audience,
   };
@@ -162,6 +166,7 @@ export async function loadCampaignDraft(scope: TenantContext, draftId: string): 
       whatsappConfigId: (state.whatsappConfigId as string | null | undefined) ?? null,
       sendWindow: (state.sendWindow as { start: number; end: number } | null | undefined) ?? null,
       ...(state.failedTag && campaignFailureTagEnabled() ? { failedTag: state.failedTag as { tagId: string; onlyNotOnWhatsapp?: boolean } } : {}),
+      ...(state.costCap && campaignCostCapEnabled() ? { costCap: state.costCap as CampaignDraft['costCap'] } : {}),
       ...(state.abTest && campaignAbTestEnabled() ? { abTest: state.abTest as CampaignDraft['abTest'] } : {}),
       audience,
     };

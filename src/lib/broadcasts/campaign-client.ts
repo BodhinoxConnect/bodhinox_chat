@@ -4,6 +4,7 @@
 import { authFetch } from '@/lib/auth/client';
 import type { AudienceConfig } from '@/lib/broadcast-audience';
 import type { AbHoldoutChoice, LinkTags } from '@/lib/broadcast-create';
+import type { CampaignCostStatus, WorkspaceCost } from './cost-cap-flag';
 
 export interface InstagramAudienceCount {
   onInstagram: number;
@@ -133,6 +134,34 @@ export function createPastedList(input: { text: string; defaultCountryCode: stri
   return call('/api/lists/pasted', { method: 'POST', body: JSON.stringify(input) }, 'Could not save these numbers');
 }
 
+async function readOrNull<T>(url: string): Promise<T | null> {
+  try {
+    const response = await authFetch(url, { cache: 'no-store' });
+    return response.ok ? await response.json() as T : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The month's estimated campaign spend and limit (ie-e); null when cost caps are off (404) or it could not be read. */
+export function fetchWorkspaceCost(): Promise<WorkspaceCost | null> {
+  return readOrNull('/api/broadcasts/cost-cap');
+}
+
+/** Set (paise) or remove (null) the workspace's monthly limit; admins only. */
+export function saveMonthlyCap(monthlyCapMinor: number | null): Promise<WorkspaceCost> {
+  return call('/api/broadcasts/cost-cap', { method: 'PUT', body: JSON.stringify({ monthlyCapMinor }) }, 'Could not save the limit');
+}
+
+/** One campaign's estimated spend and cap (ie-e); null when cost caps are off or it could not be read. */
+export function fetchCampaignCost(id: string): Promise<CampaignCostStatus | null> {
+  return readOrNull(`/api/broadcasts/${encodeURIComponent(id)}/cost-cap`);
+}
+
+export function saveCampaignCap(id: string, body: { capMinor: number | null } | { allowUnpriced: true }): Promise<CampaignCostStatus> {
+  return call(`/api/broadcasts/${encodeURIComponent(id)}/cost-cap`, { method: 'PATCH', body: JSON.stringify(body) }, 'Could not save the cost cap');
+}
+
 /** A draft as the wizard saves and reopens it (lib/broadcasts/drafts). */
 export interface CampaignDraftPayload {
   name: string;
@@ -150,6 +179,8 @@ export interface CampaignDraftPayload {
   sendWindow?: { start: number; end: number } | null;
   /** Tag contacts whose message fails (v1.3-p). */
   failedTag?: { tagId: string; onlyNotOnWhatsapp?: boolean } | null;
+  /** The cost cap in paise (ie-e). */
+  costCap?: { capMinor: number } | null;
   /** Version B of an A/B test (v1.4-l), as far as it is filled in. */
   abTest?: {
     templateId: string | null; variables: Record<string, { type: string; value: string }>;

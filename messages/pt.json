@@ -2843,7 +2843,10 @@
         "token_invalid": "Pausada porque a Meta recusou o token de acesso deste número (expirado ou revogado). Reconecte o número com o Facebook em Configurações, WhatsApp, e depois retome.",
         "awaiting_template": "Aguardando a Meta aprovar o modelo desta campanha. Ela começa a ser enviada sozinha assim que o modelo for aprovado. Se a Meta rejeitar o modelo, corrija e reenvie para análise, ou cancele esta campanha.",
         "awaiting_template_manual": "Aguardando a Meta aprovar o modelo desta campanha. Quando ele for aprovado, clique em Retomar para enviar. Se a Meta rejeitar o modelo, corrija e reenvie para análise, ou cancele esta campanha.",
-        "template_changed": "Não enviada: este modelo mudou durante a análise ou a oferta já terminou, então a campanha não corresponde mais a ele. Duplique a campanha para enviá-la com o modelo atual."
+        "template_changed": "Não enviada: este modelo mudou durante a análise ou a oferta já terminou, então a campanha não corresponde mais a ele. Duplique a campanha para enviá-la com o modelo atual.",
+        "cost_cap_campaign": "Pausada no teto de custo desta campanha (estimativa pelos preços de tabela da Meta). Aumente ou remova o teto abaixo e depois retome.",
+        "cost_cap_month": "Pausada no limite mensal de custo de campanhas do espaço de trabalho (estimativa pelos preços de tabela da Meta). Um administrador pode aumentar o limite na página Campanhas, ou retome no próximo mês.",
+        "cost_cap_unpriced": "Pausada porque não há preço de mensagem para o país da próxima pessoa, então o teto de custo não consegue contá-la. Um administrador pode permitir o envio sem contar, ou remover o teto, e depois retomar."
       },
       "failedTagNote": "Contatos com falha recebem a etiqueta {name}",
       "failedTagNoteInvalidOnly": "Contatos que não podem receber mensagens do WhatsApp recebem a etiqueta {name}",
@@ -22968,7 +22971,12 @@
       "failedTagPick": "Escolha uma etiqueta",
       "failedTagOnlyInvalid": "Somente números que não podem receber mensagens do WhatsApp",
       "failedTagAutomationNote": "Adicionar esta etiqueta pode iniciar automações e fluxos que começam com ela, e interrompe sequências configuradas para terminar com ela. A etiqueta é removida se uma nova tentativa for entregue, a menos que outra campanha com esta etiqueta também tenha falhado para essa pessoa.",
-      "confirmFailedTag": "Os contatos cuja mensagem falhar recebem a etiqueta {name}."
+      "confirmFailedTag": "Os contatos cuja mensagem falhar recebem a etiqueta {name}.",
+      "costCap": "Parar em um teto de custo",
+      "costCapHint": "Pausa a campanha antes que o custo estimado passe deste valor. É uma estimativa pelos preços de tabela da Meta; a fatura da Meta é o valor final.",
+      "costCapAmount": "Teto de custo em rupias",
+      "costCapUnavailable": "Não é possível estimar o custo deste modelo, então não dá para definir um teto",
+      "costCapMonth": "Limite do espaço de trabalho neste mês: {spent} de {cap} (estimativa)"
     },
     "combined": {
       "button": "Relatório combinado",
@@ -23065,6 +23073,30 @@
           "failed": "Não foi possível enviar esta versão. Tente de novo."
         }
       }
+    },
+    "costCap": {
+      "spentSoFar": "Gasto estimado até agora",
+      "cannotEstimate": "Não é possível estimar: não há preço de mensagem para estes países",
+      "ofCap": "de um teto de {cap}",
+      "unpriced": "{count, plural, one {+ # mensagem sem preço} other {+ # mensagens sem preço}}",
+      "note": "Estimativa: cada mensagem entregue à Meta pelo preço de tabela. A Meta cobra só as mensagens entregues e não informa um saldo ao vivo.",
+      "setCap": "Definir um teto",
+      "changeCap": "Alterar o teto",
+      "changeCapHint": "A campanha é pausada antes que o custo estimado passe deste valor. Alterar o teto não retoma uma campanha pausada.",
+      "noCap": "Sem teto",
+      "sendUnpriced": "Enviar para as pessoas sem preço",
+      "unpricedConfirmTitle": "Enviar sem contar?",
+      "unpricedConfirmBody": "As pessoas de países sem preço de mensagem receberão o envio e não contam em nenhum teto, então o custo real pode ser maior. Depois, toque em Retomar para continuar a campanha.",
+      "unpricedAllowed": "Permitido. Toque em Retomar para continuar a campanha.",
+      "monthlyRow": "Este mês (estimativa): {spent} de {cap}",
+      "setMonthly": "Definir um limite mensal de custo",
+      "monthlyTitle": "Limite mensal de custo de campanhas",
+      "monthlyHint": "As campanhas do WhatsApp são pausadas antes que o custo estimado deste mês passe deste valor. Fluxos e sequências não são contados.",
+      "noLimit": "Sem limite",
+      "edit": "Editar",
+      "amount": "Valor em rupias",
+      "save": "Salvar",
+      "saveFailed": "Não foi possível salvar. Tente de novo."
     }
   },
   "Sales": {

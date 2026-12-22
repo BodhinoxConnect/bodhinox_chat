@@ -45,6 +45,8 @@ import { broadcastChannel, deliverInstagramBroadcast } from '@/lib/broadcasts/in
 import { NUMBER_DISCONNECTED_REASON } from '@/lib/whatsapp/number-admin';
 import { paceBulkSend } from '@/lib/whatsapp/send-pacing';
 import { haltCampaigns } from '@/lib/whatsapp/send-refusals';
+import { makeCostClaimer } from '@/lib/broadcasts/cost-cap';
+import { campaignCostCapEnabled } from '@/lib/broadcasts/cost-cap-flag';
 import { withJobScope } from './scope';
 import { enqueueJob, enqueueTenantJobs, type Job } from './queue';
 import { deliverQueuedWebhook } from '@/lib/webhooks/deliver';
@@ -341,6 +343,11 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         );
         // Claimed only once the plan succeeded, so a planning error leaves the status as it was.
         if (!(await claimBroadcastStart(accountId, broadcastId))) return;
+        // ie-e: the estimated cost of each message is claimed before it is sent; at a cap the campaign pauses.
+        const claimCost = campaignCostCapEnabled()
+          ? await makeCostClaimer(accountId, broadcastId, (versionId) =>
+              (versionId ? plan.versions?.get(versionId)?.templateRow?.category : undefined) ?? plan.templateRow?.category)
+          : undefined;
         const result = await deliverBroadcast(db, plan, {
           accountId,
           assertLease,
@@ -356,6 +363,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           deadline,
           // One shared rate per sending number, whichever campaign, automation or worker sends.
           pace: () => paceBulkSend(accountId, plan.phoneNumberId),
+          ...(claimCost ? { claimCost } : {}),
         });
         // Meta's spam limit, a payment problem or an unavailable template: the campaign (and, for the
         // first two, the others on that number or WABA) pause with their reason; the rest stays pending.
@@ -370,7 +378,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           console.warn('[worker] broadcast paused by a Meta refusal', { broadcastId, reason });
           return;
         }
-        // Paused by a member: the rest stays pending until Resume queues the next pass.
+        // Paused by a member or a cost cap: the rest stays pending until Resume queues the next pass.
         if (result.stopped) {
           // A closed send window queues the rest for when it reopens; this request's retry is already applied.
           const { retryId: _retryApplied, ...rest } = job.payload;

@@ -30,6 +30,8 @@ interface BroadcastPayload {
   sendWindow?: { start: number; end: number } | null;
   /** Tag contacts whose message fails (v1.3-p). */
   failedTag?: { tagId: string; onlyNotOnWhatsapp?: boolean } | null;
+  /** The cost cap in paise (ie-e). */
+  costCap?: { capMinor: number } | null;
   /** Version B of an A/B test (v1.4-l). */
   abTest?: BroadcastVersionB;
 }
@@ -53,6 +55,7 @@ export function useBroadcastSending() {
         ...(payload.clientRequestId ? { clientRequestId: payload.clientRequestId } : {}),
         ...(payload.sendWindow ? { sendWindow: payload.sendWindow } : {}),
         ...(payload.failedTag ? { failedTag: payload.failedTag } : {}),
+        ...(payload.costCap ? { costCap: payload.costCap } : {}),
         ...(payload.abTest ? { abTest: payload.abTest } : {}),
         ...(payload.template.status === 'PENDING' ? { whenApproved: true } : {}),
       });

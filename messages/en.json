@@ -2843,7 +2843,10 @@
         "token_invalid": "Paused because Meta refused this number's access token (expired or revoked). Reconnect the number with Facebook in Settings, WhatsApp, then resume.",
         "awaiting_template": "Waiting for Meta to approve this campaign's template. It starts sending by itself as soon as the template is approved. If Meta rejects the template, fix and resubmit it, or cancel this campaign.",
         "awaiting_template_manual": "Waiting for Meta to approve this campaign's template. Once it is approved, press Resume to send. If Meta rejects the template, fix and resubmit it, or cancel this campaign.",
-        "template_changed": "Not sent: this template changed during review, or its offer has ended, so the campaign no longer matches it. Duplicate the campaign to send it with the template as it is now."
+        "template_changed": "Not sent: this template changed during review, or its offer has ended, so the campaign no longer matches it. Duplicate the campaign to send it with the template as it is now.",
+        "cost_cap_campaign": "Paused at this campaign's cost cap (an estimate from Meta's list prices). Raise or remove the cap below, then resume.",
+        "cost_cap_month": "Paused at the workspace's monthly campaign cost limit (an estimate from Meta's list prices). An admin can raise the limit on the Campaigns page, or resume next month.",
+        "cost_cap_unpriced": "Paused because there is no message price for the next person's country, so the cost cap cannot count them. An admin can allow sending them uncounted, or remove the cap, then resume."
       },
       "failedTagNote": "Failed contacts get the tag {name}",
       "failedTagNoteInvalidOnly": "Contacts who cannot receive WhatsApp messages get the tag {name}",
@@ -22968,7 +22971,12 @@
       "failedTagPick": "Choose a tag",
       "failedTagOnlyInvalid": "Only numbers that cannot receive WhatsApp messages",
       "failedTagAutomationNote": "Adding this tag can start automations and flows that begin on it, and stops sequences set to end on it. The tag is removed if a later retry is delivered, unless another campaign with this tag also failed for them.",
-      "confirmFailedTag": "Contacts whose message fails get the tag {name}."
+      "confirmFailedTag": "Contacts whose message fails get the tag {name}.",
+      "costCap": "Stop at a cost cap",
+      "costCapHint": "Pauses the campaign before the estimated cost would pass this amount. An estimate from Meta's list prices; Meta's invoice is the record.",
+      "costCapAmount": "Cost cap in rupees",
+      "costCapUnavailable": "Cannot estimate the cost of this template, so a cap cannot be set",
+      "costCapMonth": "Workspace limit this month: {spent} of {cap} (estimate)"
     },
     "combined": {
       "button": "Combined report",
@@ -23065,6 +23073,30 @@
           "failed": "Could not send this version. Try again."
         }
       }
+    },
+    "costCap": {
+      "spentSoFar": "Estimated spend so far",
+      "cannotEstimate": "Cannot estimate: no message price is set for these countries",
+      "ofCap": "of {cap} cap",
+      "unpriced": "{count, plural, one {+ # message that could not be priced} other {+ # messages that could not be priced}}",
+      "note": "Estimate: every message handed to Meta at list price. Meta bills delivered messages only and gives no live balance.",
+      "setCap": "Set a cap",
+      "changeCap": "Change cap",
+      "changeCapHint": "The campaign pauses before its estimated cost passes this amount. Changing the cap does not resume a paused campaign.",
+      "noCap": "No cap",
+      "sendUnpriced": "Send the people we cannot price",
+      "unpricedConfirmTitle": "Send without counting them?",
+      "unpricedConfirmBody": "People in countries without a message price will be sent to and are not counted in any cap, so the real cost can be higher. Press Resume afterwards to continue the campaign.",
+      "unpricedAllowed": "Allowed. Press Resume to continue the campaign.",
+      "monthlyRow": "This month (estimate): {spent} of {cap}",
+      "setMonthly": "Set a monthly cost limit",
+      "monthlyTitle": "Monthly campaign cost limit",
+      "monthlyHint": "WhatsApp campaigns pause before this month's estimated cost passes this amount. Flows and sequences are not counted.",
+      "noLimit": "No limit",
+      "edit": "Edit",
+      "amount": "Amount in rupees",
+      "save": "Save",
+      "saveFailed": "Could not save. Try again."
     }
   },
   "Sales": {

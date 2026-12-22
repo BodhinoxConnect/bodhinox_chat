@@ -194,6 +194,9 @@ const MAX_RECIPIENTS = 1000;
  */
 export const STOP_CHECK_EVERY = 1;
 
+/** ie-e: people whose estimated cost is claimed at a time (deliverBroadcast's claimCost). */
+export const COST_CLAIM_BATCH = 20;
+
 /**
  * Validate + persist a broadcast, resolving each recipient to a
  * contact. Returns a plan for {@link deliverBroadcast}. Throws
@@ -464,6 +467,12 @@ export async function deliverBroadcast(
      * and automation sending from it. Called before each recipient; omitted (tests), no pacing.
      */
     pace?: () => Promise<void>;
+    /**
+     * ie-e: claims the estimated cost of the next people (lib/broadcasts/cost-cap) and returns how many of them, from
+     * the first, may be sent to. 0 means a cap paused the campaign or it is no longer sending: the pass ends with the
+     * rest left pending. Omitted (switch off), nothing is counted.
+     */
+    claimCost?: (upcoming: PlannedRecipient[]) => Promise<number>;
   }
 ): Promise<{ throttled: boolean; sent: number; stopped?: boolean; timedOut?: boolean; halted?: CampaignHaltReason;
   /** The A/B version's template the halt is about; without it, the campaign's own. */
@@ -479,6 +488,9 @@ export async function deliverBroadcast(
       return { throttled: false, sent: 0, halted: 'template_unavailable', haltedTemplate: { name: version.templateName, language: version.templateLanguage } };
   let sent = 0;
   let index = 0;
+  // ie-e: the person's place in the plan (`index` counts only people sent to), and the place the claimed cost reaches.
+  let position = -1;
+  let costClaimedTo = 0;
   // Everything that depends on the template, worked out once per message version.
   const prepare = (content: BroadcastContent, chosenHeader: string | null | undefined) => ({
     ...content,
@@ -515,6 +527,7 @@ export async function deliverBroadcast(
     return { ...result, ...(guardHeldUntil ? { guardHeldUntil, progressed: index > 0 || guardSkipped } : {}) };
   };
   for (const recipient of plan.planned) {
+    position++;
     // Out of time: this recipient and the rest stay pending, untouched, for the next pass. Never
     // before the first recipient, so every pass makes progress.
     if ((index > 0 || guardSkipped) && options?.deadline !== undefined && Date.now() >= options.deadline) return done({ throttled: false, sent, timedOut: true });
@@ -556,6 +569,16 @@ export async function deliverBroadcast(
       // Only a slot taken just now: an older one may belong to an attempt whose outcome is unclear.
       if (guardTaken) await releaseSendGuard(options.accountId, guardKey);
       return done({ throttled: false, sent, stopped: true });
+    }
+    // The cost cap, a few people at a time. After the send guard's decision, so a person it skips never starts a claim;
+    // one claimed ahead and then skipped or held stays counted (a cap may pause early, never late).
+    if (options?.claimCost && position >= costClaimedTo) {
+      const granted = await options.claimCost(plan.planned.slice(position, position + COST_CLAIM_BATCH));
+      if (granted === 0) {
+        if (guardTaken) await releaseSendGuard(options.accountId, guardKey);
+        return done({ throttled: false, sent, stopped: true });
+      }
+      costClaimedTo = position + granted;
     }
     index++;
     const { templateName, templateLanguage, templateRow, headerMediaUrl, tracked, extras, carousel, flowButtons } = content;

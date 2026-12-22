@@ -464,6 +464,12 @@ model broadcasts {
   awaiting_header_type String?
   /// 20270221400010: 'marketing_api' once a message went through Meta's Marketing Messages endpoint; NULL otherwise.
   send_route String?
+  /// 20270314400000: the campaign's cost cap in paise of list prices (lib/broadcasts/cost-cap); NULL = none. pause_reason gains cost_cap.
+  cost_cap_minor BigInt?
+  /// 20270314400000: why the last cost pause happened (campaign, month, unpriced); read only while pause_reason is cost_cap.
+  cost_cap_hit String?
+  /// 20270314400000: an admin chose to send people without a price, uncounted.
+  cost_unpriced_allowed Boolean @default(false)
   @@unique([account_id, id])
   @@unique([account_id, client_request_id], map: "broadcasts_account_client_request_id_key")
 }
@@ -561,7 +567,31 @@ model broadcast_recipients {
   error_code Int?
   /// 20270222500020: the A/B version (broadcast_variants) this person gets; set at creation, never reassigned. NULL without a test.
   variant_id String? @db.Uuid
+  /// 20270314400200: the list price (paise) this person was counted at; NULL = not counted, 0 = counted without a price.
+  cost_claimed_minor Decimal? @db.Decimal(14, 4)
   @@unique([account_id, id])
+}
+
+/// 20270314400300: the workspace's monthly campaign cost limit; no row or NULL = none. Admin writes (forced RLS).
+model campaign_cost_settings {
+  account_id String @id @db.Uuid
+  monthly_cap_minor BigInt?
+  updated_by String? @db.Uuid
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+}
+
+/// 20270314400300: estimated campaign spend per campaign and calendar month (Asia/Kolkata). Worker-only writes (forced
+/// RLS); broadcast_id has no foreign key, so deleting a campaign never lowers the month's total.
+model campaign_cost_spend {
+  account_id String @db.Uuid
+  month DateTime @db.Date
+  broadcast_id String @db.Uuid
+  claimed_minor Decimal @default(0) @db.Decimal(16, 4)
+  messages Int @default(0)
+  unpriced Int @default(0)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@id([account_id, month, broadcast_id])
+  @@index([account_id, broadcast_id], map: "campaign_cost_spend_broadcast_idx")
 }
 
 model automations {

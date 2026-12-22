@@ -17,6 +17,7 @@ import {
 import { BroadcastActionsMenu, useBroadcastActions } from '@/components/broadcasts/broadcast-actions';
 import { ChannelDot, broadcastStarted, broadcastWhen, sentPercent, shouldRefreshCounts, statusSignature } from '@/components/broadcasts/broadcast-display';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
+import { MonthlyCostLimit } from '@/components/broadcasts/monthly-cost-limit';
 import { NumberHealthBar } from '@/components/broadcasts/number-health-bar';
 import { revenueText, useCampaignSales } from '@/components/broadcasts/campaign-sales';
 import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
@@ -79,6 +80,7 @@ export default function BroadcastsPage() {
     return n ? numberLabel(n, tn) : '—';
   };
   const canCreate = useCan('send-messages');
+  const isAdmin = useCan('edit-settings');
   const [broadcasts, setBroadcasts] = useState<Broadcast[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -231,6 +233,8 @@ export default function BroadcastsPage() {
           </>
         }
       />
+
+      <MonthlyCostLimit isAdmin={isAdmin} />
 
       <NumberHealthBar />
 
