@@ -4,7 +4,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import { PlanLimitError } from '@/lib/billing/entitlements';
 import { createScopedClient } from '@/lib/data/server';
+import type { QuerySpec } from '@/lib/data/types';
 import { disconnectDatabases } from '@/lib/db/prisma';
+import { executeQuery } from '@/lib/repositories/crm';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type FixtureRole, type TenantFixture, type TenantPair } from '@/test/tenancy/fixtures';
 import { contactForNewNumber, NewNumberError, newNumberAvailable } from './open-by-phone';
 
@@ -40,9 +42,50 @@ describe.skipIf(!fixtureDatabaseUrls())('a contact for a typed new number (real 
     const number = digits();
     const first = await add(pair.a, 'agent', `+${number.slice(0, 2)} ${number.slice(2)}`);
     expect(first.created).toBe(true);
-    expect(await q('SELECT account_id::text AS account, user_id::text AS "user", phone_normalized AS phone FROM contacts WHERE id=$1', [first.contactId]))
-      .toEqual([{ account: pair.a.accountId, user: pair.a.users.agent.userId, phone: number }]);
-    expect(await add(pair.a, 'agent', `+${number}`)).toEqual({ contactId: first.contactId, created: false });
+    // No name: a name is never masked, so the number must not be stored as one.
+    expect(await q('SELECT account_id::text AS account, user_id::text AS "user", phone_normalized AS phone, name FROM contacts WHERE id=$1', [first.contactId]))
+      .toEqual([{ account: pair.a.accountId, user: pair.a.users.agent.userId, phone: number, name: null }]);
+    expect(await add(pair.a, 'agent', `+${number}`)).toEqual({ contactId: first.contactId, created: false, phone: number });
+    await mask('agent');
+    // As the browser reads it (the last argument): the path that masks numbers.
+    const read = await executeQuery({ resource: 'contacts', operation: 'select', filters: [{ field: 'id', op: 'eq', value: first.contactId }] } as QuerySpec,
+      as(pair.a, 'agent'), true);
+    expect(read.error).toBeNull();
+    expect(JSON.stringify(read.data)).toContain(first.contactId);
+    expect(JSON.stringify(read.data)).not.toContain(number);
+  });
+
+  it('finds a contact saved with a trunk zero and says which number it has', async () => {
+    const tail = digits().slice(-8);
+    const id = await save(pair.a, `3700${tail}`);
+    expect(await add(pair.a, 'agent', `+370${tail}`)).toEqual({ contactId: id, created: false, phone: `3700${tail}` });
+  });
+
+  it('is not offered when the send would be refused: replies blocked, the demo, no number of theirs, none connected', async () => {
+    process.env.INBOX_NEW_NUMBER_ENABLED = 'true';
+    const { accountId, users } = pair.a;
+    const available = () => newNumberAvailable(as(pair.a, 'agent'));
+    expect(await available()).toBe(true);
+    try {
+      await q('INSERT INTO account_lifecycle(account_id,block_manual) VALUES($1,true) ON CONFLICT (account_id) DO UPDATE SET block_manual=true', [accountId]);
+      expect(await available()).toBe(false);
+      await q('UPDATE account_lifecycle SET block_manual=false WHERE account_id=$1', [accountId]);
+      await q('UPDATE accounts SET is_demo=true WHERE id=$1', [accountId]);
+      expect(await available()).toBe(false);
+      await q('UPDATE accounts SET is_demo=false WHERE id=$1', [accountId]);
+      await q('INSERT INTO member_channel_scopes(account_id,user_id) VALUES($1,$2)', [accountId, users.agent.userId]);
+      expect(await available()).toBe(false);
+      expect(await newNumberAvailable(as(pair.a, 'admin'))).toBe(true);
+      await q('DELETE FROM member_channel_scopes WHERE account_id=$1', [accountId]);
+      expect(await available()).toBe(true);
+      await q("UPDATE whatsapp_config SET status='disconnected', access_token='' WHERE account_id=$1", [accountId]);
+      expect(await available()).toBe(false);
+    } finally {
+      await q('UPDATE account_lifecycle SET block_manual=false WHERE account_id=$1', [accountId]);
+      await q('UPDATE accounts SET is_demo=false WHERE id=$1', [accountId]);
+      await q('DELETE FROM member_channel_scopes WHERE account_id=$1', [accountId]);
+      await q("UPDATE whatsapp_config SET status='connected', access_token='x' WHERE account_id=$1", [accountId]);
+    }
   });
 
   it('two requests at once make one contact', async () => {
@@ -102,6 +145,6 @@ describe.skipIf(!fixtureDatabaseUrls())('a contact for a typed new number (real 
       ON CONFLICT (account_id) DO UPDATE SET plan_id=EXCLUDED.plan_id,status='active'`, [pair.a.accountId, planId]);
     expect(await code(add(pair.a, 'agent', `+${digits()}`))).toBeInstanceOf(PlanLimitError);
     expect(await count(pair.a)).toBe(before);
-    expect(await add(pair.a, 'agent', `+${saved}`)).toEqual({ contactId: id, created: false });
+    expect(await add(pair.a, 'agent', `+${saved}`)).toEqual({ contactId: id, created: false, phone: saved });
   });
 });

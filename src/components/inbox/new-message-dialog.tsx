@@ -28,7 +28,9 @@ import { CONVERSATION_SELECT, normalizeConversation } from "@/lib/inbox/conversa
 import { renderTemplateBody } from "@/lib/whatsapp/template-body";
 import { cn } from "@/lib/utils";
 import type { Conversation, ConversationChannel, MessageTemplate } from "@/types";
-import { contactPhoneTerm, loadNewNumberAvailable, NEW_NUMBER_ID, newNumberTerm, newNumberToOffer, NewNumberRow, sendFirstTemplate } from "./new-number";
+import {
+  afterFailedTry, contactPhoneTerm, loadNewNumberAvailable, NEW_NUMBER_ID, newNumberTerm, newNumberToOffer, NewNumberRow, type NewNumberTry, sendFirstTemplate,
+} from "./new-number";
 import { TemplatePicker, type TemplateSendValues } from "./template-picker";
 
 export { contactPhoneTerm };
@@ -149,6 +151,8 @@ export function NewMessageDialog({
   // The search the listed contacts belong to: a new number is offered only once its own search has answered.
   const [listedFor, setListedFor] = useState<string | null>(null);
   const [newAllowed, setNewAllowed] = useState(false);
+  // The last first template to a typed number that failed: the next Start looks for its chat before anything else.
+  const [failedTry, setFailedTry] = useState<NewNumberTry | null>(null);
   const [contactId, setContactId] = useState("");
   const [channel, setChannel] = useState<ConversationChannel>(channels[0] ?? "whatsapp");
   const [error, setError] = useState("");
@@ -193,6 +197,7 @@ export function NewMessageDialog({
     setSearch("");
     setContactId("");
     setChosenNumber(null);
+    setFailedTry(null);
     setError("");
     setBusy(false);
   };
@@ -208,20 +213,44 @@ export function NewMessageDialog({
   const pickedNew = contactId === NEW_NUMBER_ID ? newDigits : null;
 
   const findConversation = async (id: string, on: ConversationChannel): Promise<Conversation | null> => {
-    const { data } = await createClient()
+    const { data, error: failure } = await createClient()
       .from("conversations")
       .select(CONVERSATION_SELECT)
       .eq("contact_id", id)
       .eq("channel", on)
       .order("last_message_at", { ascending: false, nullsFirst: false })
       .limit(on === "whatsapp" && fromNumber ? 50 : 1);
+    // A failed lookup must not read as "no chat yet": a template would then be sent into a chat nobody saw.
+    if (failure) throw new Error("conversation lookup failed");
     type Row = Parameters<typeof normalizeConversation>[0];
     const rows = (Array.isArray(data) ? data : data ? [data] : []) as Row[];
     const row = on === "whatsapp" ? pickWhatsAppConversation(rows, fromNumber, defaultNumberId) : rows[0];
     return row ? normalizeConversation(row) : null;
   };
 
+  const openExisting = (conversation: Conversation) => {
+    toast.success(t("openedExisting"));
+    close(false);
+    onOpen(conversation);
+  };
+
   const start = async () => {
+    const attempt = failedTry && (failedTry.digits === pickedNew || failedTry.contactId === picked?.id) ? failedTry : null;
+    if (attempt && activeChannel === "whatsapp") {
+      setBusy(true);
+      setError("");
+      try {
+        const next = await afterFailedTry(attempt, (id) => findConversation(id, "whatsapp"));
+        if (next === "unclear") setError(t("maybeSent"));
+        else if (next === "template") setTemplateOpen(true);
+        else openExisting(next.chat);
+      } catch {
+        setError(t("failed"));
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     if (pickedNew) {
       setTemplateOpen(true);
       return;
@@ -239,9 +268,7 @@ export function NewMessageDialog({
     try {
       const existing = await findConversation(picked.id, activeChannel);
       if (existing) {
-        toast.success(t("openedExisting"));
-        close(false);
-        onOpen(existing);
+        openExisting(existing);
         return;
       }
       if (activeChannel === "instagram") {
@@ -269,12 +296,25 @@ export function NewMessageDialog({
         template_params: values.body,
         content_text: renderTemplateBody(template.body_text, values.body),
         ...(fromNumber ? { whatsapp_config_id: fromNumber } : {}),
-      });
+      }, (id) => findConversation(id, "whatsapp"));
       if ("error" in sent) {
-        toast.error(t("sendFailed", { reason: sent.error }));
+        if (sent.attempt) setFailedTry(sent.attempt);
+        toast.error(sent.attempt?.unclear ? t("maybeSent") : t("sendFailed", { reason: sent.error }));
         return;
       }
-      const created = await findConversation(sent.contactId, "whatsapp");
+      if ("chat" in sent) {
+        openExisting(sent.chat);
+        return;
+      }
+      if ("savedAs" in sent) {
+        // Lists and chooses the saved contact; the member starts again knowing who it is.
+        setSearch(`+${sent.savedAs}`);
+        setContactId(sent.contactId);
+        toast.info(t("savedAs", { number: `+${sent.savedAs}` }));
+        return;
+      }
+      // Sent: a failed lookup only means the chat does not open by itself.
+      const created = await findConversation(sent.contactId, "whatsapp").catch(() => null);
       toast.success(t("started", { name: picked ? picked.name || whatsappLabel(picked) : `+${pickedNew}` }));
       close(false);
       if (created) onOpen(created);

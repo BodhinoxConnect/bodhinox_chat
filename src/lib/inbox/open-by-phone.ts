@@ -16,7 +16,9 @@ import { getWorkspaceChannels } from '@/lib/channels/workspace';
 import { hasMinRole } from '@/lib/auth/roles';
 import type { DataClient } from '@/lib/data/types';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
+import { manualReplyBlockIn } from '@/lib/platform/lifecycle';
 import { parseInternationalPhone } from '@/lib/whatsapp/phone-utils';
+import { allowsNumber, loadChannelAccess } from './channel-access';
 import { conversationInboxPath, conversationVisibleSql } from './inbox-scope';
 import { loadPhoneMask, resolvePhoneMask } from './masking-apply';
 import type { ConversationChannel } from '@/types';
@@ -68,23 +70,39 @@ export class NewNumberError extends Error {
   }
 }
 
-/** Whether New message may offer this member a number that is not a saved contact. */
+/**
+ * Whether New message may offer this member a number that is not a saved contact. Also false when /api/whatsapp/send would refuse them
+ * anyway (demo workspace, manual replies blocked, no connected number they may use), so no contact is saved for a chat that cannot start.
+ */
 export async function newNumberAvailable(tenant: Member): Promise<boolean> {
-  return inboxNewNumberEnabled() && hasMinRole(tenant.role, 'agent') && !(await resolvePhoneMask(tenant));
+  if (!inboxNewNumberEnabled() || !hasMinRole(tenant.role, 'agent') || (await resolvePhoneMask(tenant))) return false;
+  return withTenant(tenant, async (tx) => {
+    if (await manualReplyBlockIn(tx, tenant.accountId)) return false;
+    // Disconnected as isNumberDisconnected (numbers.ts) says it: the status and the cleared token.
+    const numbers = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM whatsapp_config
+      WHERE account_id = ${tenant.accountId}::uuid AND NOT (status = 'disconnected' AND access_token = '')`;
+    const access = await loadChannelAccess(tx, tenant);
+    return numbers.some(({ id }) => allowsNumber(access, id));
+  });
 }
 
-/** The contact for a typed number (leading + and country code), saved when it is new and the plan has room (PlanLimitError). */
-export async function contactForNewNumber(db: DataClient, tenant: Member, raw: unknown): Promise<{ contactId: string; created: boolean }> {
+/**
+ * The contact for a typed number (leading + and country code), saved when it is new and the plan has room (PlanLimitError). `phone` is
+ * the stored number: a contact saved with or without a trunk zero counts as the same person, so it can differ from the typed one.
+ */
+export async function contactForNewNumber(db: DataClient, tenant: Member, raw: unknown): Promise<{ contactId: string; created: boolean; phone: string }> {
   // First, before the input is read: a masked member must not learn anything about a number.
   if (await resolvePhoneMask(tenant)) throw new NewNumberError('phone_masked');
   const digits = typeof raw === 'string' && raw.length <= 64 ? parseInternationalPhone(raw) : null;
   if (!digits) throw new NewNumberError('invalid_phone');
-  const { id, created } = await findOrCreateContact(db, tenant.accountId, tenant.userId, { phone: `+${digits}` }, { enforceLimit: true });
+  const { id, created } = await findOrCreateContact(db, tenant.accountId, tenant.userId, { phone: `+${digits}` }, { enforceLimit: true, unnamed: true });
+  let phone = digits;
   if (!created) {
     // The dialog hides blocked contacts, so a blocked number would look new there.
-    const [row] = await withTenant(tenant, (tx) => tx.$queryRaw<{ blocked: boolean }[]>`
-      SELECT blocked_at IS NOT NULL AS blocked FROM contacts WHERE account_id = ${tenant.accountId}::uuid AND id = ${id}::uuid`);
+    const [row] = await withTenant(tenant, (tx) => tx.$queryRaw<{ blocked: boolean; phone: string | null }[]>`
+      SELECT blocked_at IS NOT NULL AS blocked, phone_normalized AS phone FROM contacts WHERE account_id = ${tenant.accountId}::uuid AND id = ${id}::uuid`);
     if (row?.blocked) throw new NewNumberError('contact_blocked');
+    phone = row?.phone || digits;
   }
-  return { contactId: id, created };
+  return { contactId: id, created, phone };
 }

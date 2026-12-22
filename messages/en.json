@@ -1501,7 +1501,9 @@
       "newNumberTitle": "Message {number}",
       "newNumberSub": "New number. The chat starts with an approved template.",
       "hintNewNumber": "Sends an approved template to {to} and saves the number as a contact.",
-      "newNumberNeedsPlus": "To message a new number, type it with + and the country code, for example +91 98765 43210."
+      "newNumberNeedsPlus": "To message a new number, type it with + and the country code, for example +91 98765 43210.",
+      "maybeSent": "The template may have been sent, but we could not confirm it. Check the inbox before you send another one.",
+      "savedAs": "This number is already saved as {number}. Start again to message that contact."
     },
     "whatsappPay": {
       "title": "WhatsApp Pay",

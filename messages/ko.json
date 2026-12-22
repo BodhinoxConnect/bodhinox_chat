@@ -1501,7 +1501,9 @@
       "newNumberTitle": "{number}에 메시지 보내기",
       "newNumberSub": "새 번호입니다. 채팅은 승인된 템플릿으로 시작합니다.",
       "hintNewNumber": "{to}(으)로 승인된 템플릿을 보내고 이 번호를 연락처로 저장합니다.",
-      "newNumberNeedsPlus": "새 번호로 메시지를 보내려면 +와 국가 코드를 포함해 입력하세요. 예: +91 98765 43210"
+      "newNumberNeedsPlus": "새 번호로 메시지를 보내려면 +와 국가 코드를 포함해 입력하세요. 예: +91 98765 43210",
+      "maybeSent": "템플릿이 전송되었을 수 있지만 확인하지 못했습니다. 다시 보내기 전에 인박스를 확인하세요.",
+      "savedAs": "이 번호는 이미 {number}(으)로 저장되어 있습니다. 해당 연락처에 메시지를 보내려면 다시 시작하세요."
     },
     "whatsappPay": {
       "title": "WhatsApp Pay",

@@ -158,6 +158,35 @@ describe.skipIf(!fixtureDatabaseUrls())('assignment by workload (real database)'
     expect(routed.map((r) => r.routedTo).sort()).toEqual([admin, agent].sort());
   });
 
+  it('waits for an assignment another rule or hand-off is making, and counts it', async () => {
+    const { id } = await rule([owner, admin, agent], { reassign: 5 });
+    await load({ [owner]: 5, [agent]: 1 });
+    /** Runs `work` while another transaction holds the workspace's lock and gives `to` two chats. */
+    const during = async <T,>(to: string, work: () => Promise<T>): Promise<T> => {
+      const spare = [await chat(null), await chat(null)].map((c) => c.conversationId);
+      const other = await fixtureOwnerPool().connect();
+      try {
+        await other.query('BEGIN');
+        await other.query("SELECT pg_advisory_xact_lock(hashtextextended('routing_workload:' || $1, 0))", [account()]);
+        await other.query('UPDATE conversations SET assigned_agent_id=$1 WHERE id=ANY($2::uuid[])', [to, spare]);
+        const pending = work();
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        await other.query('COMMIT');
+        return await pending;
+      } finally {
+        await other.query('ROLLBACK').catch(() => undefined);
+        other.release();
+      }
+    };
+    // Committed counts say admin (0); with the two chats on their way it is the agent (1).
+    expect(await during(admin, route)).toBe(agent);
+    // owner 5, admin 2, agent 2: with two more for admin the hand-off from the owner goes to the agent.
+    const { conversationId } = await chat(owner);
+    const payload = { conversationId, ruleId: id, assignee: owner, cycle: 0, attempt: 0, assignedAt: new Date(Date.now() - 60_000).toISOString() };
+    expect(await during(admin, () => runReassign(account(), payload))).toBe('reassigned');
+    expect(await q('SELECT assigned_agent_id::text AS id FROM conversations WHERE id=$1', [conversationId])).toEqual([{ id: agent }]);
+  });
+
   it("another workspace's chats and setting change nothing here", async () => {
     // The agent also works in B, with many open chats there.
     await q("INSERT INTO account_memberships(account_id,user_id,role) VALUES($1,$2,'agent') ON CONFLICT DO NOTHING", [pair.b.accountId, agent]);

@@ -31,7 +31,7 @@ beforeEach(() => {
   vi.stubEnv('INBOX_NEW_NUMBER_ENABLED', 'true');
   h.role = 'agent';
   h.available.mockResolvedValue(true);
-  h.contact.mockResolvedValue({ contactId: 'c1', created: true });
+  h.contact.mockResolvedValue({ contactId: 'c1', created: true, phone: '919876543210' });
   h.limit.mockResolvedValue({ success: true, limit: 20, remaining: 19, reset: Date.now() + 60_000 });
 });
 afterEach(() => {
@@ -86,7 +86,7 @@ describe('/api/inbox/new-number (ie-c)', () => {
     const res = await post();
     expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toBe('private, no-store');
-    expect(await res.json()).toEqual({ contact_id: 'c1', created: true });
+    expect(await res.json()).toEqual({ contact_id: 'c1', created: true, phone: '919876543210' });
     expect(h.contact).toHaveBeenCalledWith(h.db, { accountId: ACCOUNT, userId: USER, role: 'agent' }, PHONE);
     await POST(new Request('http://localhost/api/inbox/new-number', { method: 'POST', body: 'not json' }));
     expect(h.contact).toHaveBeenLastCalledWith(h.db, expect.anything(), undefined);

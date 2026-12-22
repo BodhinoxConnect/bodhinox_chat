@@ -1501,7 +1501,9 @@
       "newNumberTitle": "Escribir a {number}",
       "newNumberSub": "Número nuevo. El chat empieza con una plantilla aprobada.",
       "hintNewNumber": "Envía una plantilla aprobada a {to} y guarda el número como contacto.",
-      "newNumberNeedsPlus": "Para escribir a un número nuevo, escríbelo con + y el código de país, por ejemplo +91 98765 43210."
+      "newNumberNeedsPlus": "Para escribir a un número nuevo, escríbelo con + y el código de país, por ejemplo +91 98765 43210.",
+      "maybeSent": "Es posible que la plantilla se haya enviado, pero no pudimos confirmarlo. Revisa la bandeja de entrada antes de enviar otra.",
+      "savedAs": "Este número ya está guardado como {number}. Vuelve a iniciar para escribir a ese contacto."
     },
     "whatsappPay": {
       "title": "WhatsApp Pay",
