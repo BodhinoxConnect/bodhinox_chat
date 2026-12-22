@@ -86,7 +86,7 @@ export async function handleAutoLabelJob(accountId: string, payload: Record<stri
     if (!labels.length) return null
     const messages = await tx.$queryRaw<{ content_text: string }[]>`SELECT content_text FROM messages
       WHERE account_id=${accountId}::uuid AND conversation_id=${conversationId}::uuid AND sender_type='customer'
-        AND content_text IS NOT NULL AND btrim(content_text) <> ''
+        AND content_text IS NOT NULL AND btrim(content_text) <> '' AND deleted_by_customer_at IS NULL
       ORDER BY created_at, id LIMIT ${MESSAGES}`
     if (!messages.length) return null
     return { labels, text: messages.map((m) => m.content_text.replace(/\s+/g, ' ').trim().slice(0, MESSAGE_CHARS)).join('\n') }
