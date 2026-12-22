@@ -55,16 +55,15 @@ export function PostsPanel() {
   return (
     <div className="mx-auto w-full max-w-4xl space-y-5" data-support-area="commerce.store">
       <PageHeader className="mb-0" title={t("title")}
-        primaryAction={canEdit && <Button type="button" className="min-h-11 sm:min-h-9" disabled={state !== "ready"} onClick={() => setOpen("new")}>{t("add")}</Button>}>
-        <div className="flex w-full flex-wrap gap-2">
-          <div className="relative min-w-0 flex-1 basis-52">
-            <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-            <Input type="search" className="ps-8" aria-label={t("search")} placeholder={t("search")} value={query} onChange={(e) => setQuery(e.target.value)} />
-          </div>
-          <OptionSelect fit aria-label={t("statusLabel")} value={status} onValueChange={(v) => setStatus(v as "all" | PostStatus)}
-            options={STATUSES.map((s) => ({ value: s, label: t(`status.${s}`) }))} />
+        primaryAction={canEdit && <Button type="button" className="min-h-11 sm:min-h-9" disabled={state !== "ready"} onClick={() => setOpen("new")}>{t("add")}</Button>} />
+      <div className="flex w-full flex-wrap gap-2">
+        <div className="relative min-w-0 flex-1 basis-52">
+          <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+          <Input type="search" className="ps-8" aria-label={t("search")} placeholder={t("search")} value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
-      </PageHeader>
+        <OptionSelect fit aria-label={t("statusLabel")} value={status} onValueChange={(v) => setStatus(v as "all" | PostStatus)}
+          options={STATUSES.map((s) => ({ value: s, label: t(`status.${s}`) }))} />
+      </div>
       {!canEdit && <p className="text-sm text-muted-foreground">{t("readOnly")}</p>}
       {state === "failed" && <InlineError message={t("loadError")} onRetry={() => { setState("loading"); void load(); }} />}
       {state === "loading" && <PageLoading rows={3} />}

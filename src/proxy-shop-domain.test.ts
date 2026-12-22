@@ -62,8 +62,8 @@ describe('on a shop’s own address', () => {
     expect(named(await open(SHOP, '/no/such/page', { 'x-shop-handle': 'other' }))).toBe('ayur');
     expect(named(await open(APP, '/s/plain/all', { 'x-shop-handle': 'other' }))).toBe('plain');
     mocks.resolve.mockResolvedValue(null);
-    for (const path of ['/login', '/widget/frame/x', '/']) {
-      const response = await open(APP, path, { 'x-shop-handle': 'other' });
+    for (const path of ['/login', '/widget/frame/x', '/', '/dashboard']) {
+      const response = await open(APP, path, { 'x-shop-handle': 'other', ...(path === '/dashboard' ? { cookie: '__Host-bnx_refresh=opaque' } : {}) });
       expect(named(response), path).toBeNull();
       const kept = response.headers.get('x-middleware-override-headers')?.split(',');
       expect(kept, path).toContain('host');

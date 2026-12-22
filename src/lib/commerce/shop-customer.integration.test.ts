@@ -328,6 +328,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('shop customer accounts on P
     const calls: Array<[(r: Request, c: ReturnType<typeof at>) => Promise<Response>, unknown]> = [
       [signInStart, { phone: `+${PHONE_Y}` }], [signInVerify, { challengeId: randomUUID(), code: '123456' }], [signOutRoute, {}],
       [addressesRoute, { action: 'save', address: ADDRESS }], [reorderRoute, { orderId: orderY }], [checkoutRoute, { cart: [{ variantId: variant, qty: 1 }] }],
+      [savedRoute, { action: 'remove', variantId: variant }],
     ];
     const before = (await db.query('SELECT count(*)::int AS n FROM shop_customer_addresses WHERE account_id=$1', [A])).rows[0].n;
     for (const [route, body] of calls) {
