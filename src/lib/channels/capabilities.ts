@@ -4,25 +4,32 @@
 // Instagram composer all read this one registry: the per-channel trigger,
 // node, automation-trigger and automation-step palettes live only here.
 import type { FlowChannelScope, FlowNodeType, FlowTriggerConfig } from '@/lib/flows/types';
-import type { AutomationStepType, AutomationTriggerType, Channel } from '@/types';
+import type { AutomationStepType, AutomationTriggerType, Channel, ConversationChannel } from '@/types';
 import { INSTAGRAM_LIMITS, quickRepliesFit, utf8Bytes } from '@/lib/instagram/graph-limits';
+import { WEBCHAT_MAX_TEXT } from '@/lib/webchat/config';
 
-export type { Channel };
+export type { Channel, ConversationChannel };
+/** The app's channel sections. */
 export const CHANNELS: readonly Channel[] = ['whatsapp', 'instagram'];
+/** left-e: the channels a flow can run on. Website chat is not an app section, so it is not in CHANNELS. */
+export const FLOW_CHANNELS: readonly ConversationChannel[] = ['whatsapp', 'instagram', 'webchat'];
 
 export function isChannel(value: unknown): value is Channel {
   return typeof value === 'string' && (CHANNELS as readonly string[]).includes(value);
 }
 
-/** Does a flow with this scope run on this channel? Absent scope (pre-Phase 11 rows) is WhatsApp. */
-export function scopeIncludes(scope: FlowChannelScope | null | undefined, channel: Channel): boolean {
+/**
+ * Does a flow with this scope run on this channel? Absent scope (pre-Phase 11 rows) is WhatsApp. 'any' is
+ * WhatsApp and Instagram, never website chat: a legacy flow must not start talking to anonymous visitors.
+ */
+export function scopeIncludes(scope: FlowChannelScope | null | undefined, channel: ConversationChannel): boolean {
   const s = scope ?? 'whatsapp';
-  return s === 'any' || s === channel;
+  return s === channel || (s === 'any' && channel !== 'webchat');
 }
 
 /** The channels a scope covers. */
-export function scopeChannels(scope: FlowChannelScope | null | undefined): Channel[] {
-  return CHANNELS.filter((c) => scopeIncludes(scope, c));
+export function scopeChannels(scope: FlowChannelScope | null | undefined): ConversationChannel[] {
+  return FLOW_CHANNELS.filter((c) => scopeIncludes(scope, c));
 }
 
 /** 'yes': runs as on WhatsApp; 'conditional': runs only when its config fits; 'no': unavailable. */
@@ -120,13 +127,56 @@ export const WHATSAPP_NODE_SUPPORT: Record<FlowNodeType, NodeSupport> = {
   end: 'yes',
 };
 
-const NODE_SUPPORT: Record<Channel, Record<FlowNodeType, NodeSupport>> = {
+/**
+ * left-e: website chat support per flow node. The visitor is anonymous, so nothing here may write a phone
+ * number or consent to a contact, start another flow or automation, call out, or send on WhatsApp.
+ */
+export const WEBCHAT_NODE_SUPPORT: Record<FlowNodeType, NodeSupport> = {
+  start: 'yes',
+  send_message: 'yes',
+  send_media: 'conditional',
+  send_buttons: 'conditional',
+  collect_input: 'conditional',
+  ai_reply: 'conditional',
+  condition: 'yes',
+  set_tag: 'yes',
+  assign_agent: 'yes',
+  handoff: 'yes',
+  end: 'yes',
+  send_list: 'no',
+  ask_media: 'no',
+  ask_location: 'no',
+  ask_address: 'no',
+  send_template: 'no',
+  send_form: 'no',
+  send_product: 'no',
+  send_product_list: 'no',
+  send_catalog: 'no',
+  send_storefront_link: 'no',
+  payment_link: 'no',
+  book_appointment: 'no',
+  conversion_event: 'no',
+  set_attribute: 'no',
+  api_request: 'no',
+  connect_flow: 'no',
+  ig_comment_reply: 'no',
+  ig_private_reply: 'no',
+  send_card: 'no',
+  send_gallery: 'no',
+  actions: 'no',
+  randomizer: 'no',
+  smart_delay: 'no',
+  google_sheets: 'no',
+};
+
+const NODE_SUPPORT: Record<ConversationChannel, Record<FlowNodeType, NodeSupport>> = {
   whatsapp: WHATSAPP_NODE_SUPPORT,
   instagram: INSTAGRAM_NODE_SUPPORT,
+  webchat: WEBCHAT_NODE_SUPPORT,
 };
 
 /** The flow nodes a channel's builder offers ('conditional' ones too: their config decides at publish). */
-export function flowNodesFor(channel: Channel): FlowNodeType[] {
+export function flowNodesFor(channel: ConversationChannel): FlowNodeType[] {
   const support = NODE_SUPPORT[channel];
   return (Object.keys(support) as FlowNodeType[]).filter((node) => support[node] !== 'no');
 }
@@ -150,6 +200,10 @@ export const INSTAGRAM_AUDIO_FILE = /\.(aac|m4a|mp4|wav)(?:$|[?#])/i;
  */
 export const WHATSAPP_AUDIO_FILE = /\.(aac|amr|mp3|m4a|mp4|ogg)(?:$|[?#])/i;
 
+/** left-e: files the website chat widget carries, by file extension (the send checks the stored type again). */
+export const WEBCHAT_IMAGE_FILE = /\.(png|jpe?g|webp|gif)(?:$|[?#&])/i;
+export const WEBCHAT_DOCUMENT_FILE = /\.pdf(?:$|[?#&])/i;
+
 /** A send_media config's file name and URL, whichever are strings. */
 const mediaNames = (config: Record<string, unknown>): string[] =>
   [config.filename, config.media_url].filter((v): v is string => typeof v === 'string');
@@ -159,6 +213,29 @@ const textOf = (config: Record<string, unknown>): string | null => {
   return null;
 };
 
+const filled = (value: unknown): boolean => Array.isArray(value) && value.length > 0;
+
+/** left-e: the parts of a supported step that a website chat cannot run or an anonymous visitor may not trigger. */
+function webchatConfigFits(nodeType: FlowNodeType, config: Record<string, unknown>): boolean {
+  switch (nodeType) {
+    case 'send_media': {
+      const file = config.media_type === 'image' ? WEBCHAT_IMAGE_FILE : config.media_type === 'document' ? WEBCHAT_DOCUMENT_FILE : null;
+      return file !== null && mediaNames(config).some((name) => file.test(name));
+    }
+    case 'send_buttons':
+      return !filled(config.link_buttons);
+    case 'collect_input': {
+      const saveTo = config.save_to as { target?: unknown; key?: unknown } | null | undefined;
+      return !(saveTo?.target === 'contact_field' && saveTo.key === 'phone') && !filled(config.on_success_actions);
+    }
+    // Goals and saved tasks write what the visitor types to the contact (its phone too) and spend a second AI call per message.
+    case 'ai_reply':
+      return !filled(config.goals) && !(Array.isArray(config.tasks) && config.tasks.some((task) => Boolean((task as { save_to?: unknown } | null)?.save_to)));
+    default:
+      return true;
+  }
+}
+
 /**
  * Whether a node may run on a channel. For a conditional Instagram node the
  * config decides: media must be an image, a video, a PDF document or an
@@ -167,8 +244,13 @@ const textOf = (config: Record<string, unknown>): string | null => {
  * may shorten it), not a refusal; the send path refuses it. On WhatsApp only
  * an audio step is checked (WHATSAPP_AUDIO_FILE).
  */
-export function nodeAvailableOn(nodeType: FlowNodeType, channel: Channel,
+export function nodeAvailableOn(nodeType: FlowNodeType, channel: ConversationChannel,
   config: Record<string, unknown> = {}): NodeAvailability {
+  if (channel === 'webchat') {
+    if ((WEBCHAT_NODE_SUPPORT[nodeType] ?? 'no') === 'no' || !webchatConfigFits(nodeType, config)) return { ok: false, reason: 'unavailable_on_channel' };
+    const text = nodeType === 'collect_input' && typeof config.prompt_text === 'string' ? config.prompt_text : textOf(config);
+    return text && text.length > WEBCHAT_MAX_TEXT ? { ok: true, warning: 'text_over_limit' } : { ok: true };
+  }
   if (channel === 'whatsapp') {
     if (WHATSAPP_NODE_SUPPORT[nodeType] === 'no') return { ok: false, reason: 'unavailable_on_channel' };
     // Stage 3 audio: only a format WhatsApp sends. The other media types are unchanged.
@@ -217,8 +299,9 @@ type TriggerType = FlowTriggerConfig['trigger_type'];
  * ads) and adds the Instagram Live comment and ref link triggers.
  */
 const FLOW_TRIGGER_CHANNELS = {
-  keyword: ['whatsapp', 'instagram'],
-  first_inbound_message: ['whatsapp', 'instagram'],
+  // left-e: the only two on website chat (first_inbound_message there is "New website chat" or "Pre-chat form sent").
+  keyword: ['whatsapp', 'instagram', 'webchat'],
+  first_inbound_message: ['whatsapp', 'instagram', 'webchat'],
   manual: ['whatsapp', 'instagram'],
   template_reply: ['whatsapp'],
   order_received: ['whatsapp'],
@@ -263,23 +346,24 @@ const FLOW_TRIGGER_CHANNELS = {
   button_reply: ['whatsapp', 'instagram'],
   // On Instagram only while INSTAGRAM_SCHEDULED_AUTOMATIONS_ENABLED is on (checked at each occurrence, like the rules).
   schedule: ['whatsapp', 'instagram'],
-} as const satisfies Record<TriggerType, readonly Channel[]>;
+} as const satisfies Record<TriggerType, readonly ConversationChannel[]>;
 
-const triggersOn = (channel: Channel): readonly TriggerType[] =>
+const triggersOn = (channel: ConversationChannel): readonly TriggerType[] =>
   (Object.keys(FLOW_TRIGGER_CHANNELS) as TriggerType[])
-    .filter((trigger) => (FLOW_TRIGGER_CHANNELS[trigger] as readonly Channel[]).includes(channel));
+    .filter((trigger) => (FLOW_TRIGGER_CHANNELS[trigger] as readonly ConversationChannel[]).includes(channel));
 
 /** The flow triggers each channel offers (derived from the exhaustive map above). */
-export const FLOW_TRIGGERS_BY_CHANNEL: Record<Channel, readonly TriggerType[]> = {
+export const FLOW_TRIGGERS_BY_CHANNEL: Record<ConversationChannel, readonly TriggerType[]> = {
   whatsapp: triggersOn('whatsapp'),
   instagram: triggersOn('instagram'),
+  webchat: triggersOn('webchat'),
 };
 
-export function flowTriggersFor(channel: Channel): readonly TriggerType[] {
+export function flowTriggersFor(channel: ConversationChannel): readonly TriggerType[] {
   return FLOW_TRIGGERS_BY_CHANNEL[channel];
 }
 
-export function triggerAvailableOn(triggerType: TriggerType, channel: Channel): boolean {
+export function triggerAvailableOn(triggerType: TriggerType, channel: ConversationChannel): boolean {
   return FLOW_TRIGGERS_BY_CHANNEL[channel].includes(triggerType);
 }
 

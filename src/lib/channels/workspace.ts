@@ -19,7 +19,7 @@ import { igCommentCatchupEnabled, instagramEnabled } from '@/lib/instagram/confi
 import { automationDoctorEnabled } from '@/lib/automations/doctor/flag';
 import { tasksOnLeadsEnabled } from '@/lib/tasks/flag';
 import { hideMessagesEnabled } from '@/lib/inbox/hidden-message';
-import { webchatEnabled } from '@/lib/webchat/config';
+import { webchatEnabled, webchatFlowsEnabled } from '@/lib/webchat/config';
 import type { Channel } from '@/types';
 import { CHANNELS, isChannel } from './capabilities';
 
@@ -56,6 +56,8 @@ export interface WorkspaceChannels {
     unavailableReason: 'plan' | null;
     /** v1.2-w3: the workspace has (or had) a widget, so web chats are listed in the All view. */
     inUse: boolean;
+    /** left-e: present only while WEBCHAT_FLOWS_ENABLED is on; the Website chat settings then list its flows. */
+    flows?: true;
   };
   /** v1.3-h: present only while TASKS_ON_LEADS_ENABLED is on; Sales then has the Tasks tab. */
   tasks?: true;
@@ -172,7 +174,8 @@ export async function getWorkspaceChannels(tx: TenantTransaction, accountId: str
   // v1.2-w3: any widget ever made (deleted ones too, their chats stay) puts web chats in the All view.
   const [widgets] = await tx.$queryRaw<{ in_use: boolean }[]>(Prisma.sql`SELECT EXISTS(
     SELECT 1 FROM web_widgets WHERE account_id=${accountId}::uuid) AS in_use`);
-  return { ...state, webchat: { available, unavailableReason: available ? null : 'plan', inUse: widgets?.in_use === true } };
+  return { ...state, webchat: { available, unavailableReason: available ? null : 'plan', inUse: widgets?.in_use === true,
+    ...(webchatFlowsEnabled(env) ? { flows: true as const } : {}) } };
 }
 
 export type ChannelSettingsErrorCode = 'invalid_request' | 'channel_connected' | 'last_channel' | 'plan_required' | 'platform_off';

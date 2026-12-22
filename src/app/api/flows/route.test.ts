@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildQuery } from '@/lib/data/builder';
 import type { QuerySpec, Row } from '@/lib/data/types';
 
@@ -16,7 +16,10 @@ const h = vi.hoisted(() => ({
   session: true,
   tenants: [] as unknown[],
   statsIds: [] as string[][],
+  /** left-e: the workspace's website chat, as getWorkspaceChannels reports it. */
+  webchat: undefined as { available: boolean; flows?: true } | undefined,
 }));
+vi.mock('@/lib/channels/workspace', () => ({ getWorkspaceChannels: async () => ({ enabled: ['whatsapp', 'instagram'], webchat: h.webchat }) }));
 
 vi.mock('@/lib/auth/session', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/auth/session')>()),
@@ -61,7 +64,7 @@ function db() {
         const source = table === 'flows' ? h.flows : table === 'flow_nodes' ? h.nodes : [{ account_id: h.accountId, user_id: 'author' }];
         // RLS: the caller sees only its own account's rows.
         const matches = (row: Row) => row.account_id === h.accountId && spec.filters.every((f) =>
-          f.op === 'in' ? (f.value as unknown[]).includes(row[f.field]) : row[f.field] === f.value);
+          f.op === 'in' ? (f.value as unknown[]).includes(row[f.field]) : f.op === 'neq' ? row[f.field] !== f.value : row[f.field] === f.value);
         if (spec.operation === 'insert') {
           h.writes.push(spec);
           const values = (Array.isArray(spec.values) ? spec.values : [spec.values!]).map((row) => ({
@@ -93,6 +96,40 @@ beforeEach(() => {
   h.writes = [];
   h.nodes = [];
   h.flows = [flow('wa', 'whatsapp'), flow('ig', 'instagram'), flow('both', 'any'), flow('other', 'whatsapp', 'account-b')];
+});
+
+describe('[left-e] website chat flows', () => {
+  const webchatFlow = { name: 'Greeting', channel_scope: 'webchat', trigger_type: 'first_inbound_message', trigger_config: {} };
+  const on = () => { vi.stubEnv('WEBCHAT_ENABLED', 'true'); vi.stubEnv('WEBCHAT_FLOWS_ENABLED', 'true'); h.webchat = { available: true, flows: true }; };
+  beforeEach(() => { h.webchat = undefined; h.flows.push(flow('web', 'webchat'), flow('web-b', 'webchat', 'account-b')); });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it('off: neither listed by name nor created, and never in the default list', async () => {
+    expect((await list('?channel=webchat')).status).toBe(400);
+    expect((await create(webchatFlow)).status).toBe(400);
+    expect(h.writes).toEqual([]);
+    expect((await (await list()).json()).flows.map((f: Row) => f.id).sort()).toEqual(['both', 'ig', 'wa']);
+  });
+
+  it("on: ?channel=webchat lists only this workspace's website chat flows; the other lists stay without them", async () => {
+    on();
+    expect((await (await list('?channel=webchat')).json()).flows.map((f: Row) => f.id)).toEqual(['web']);
+    expect((await (await list()).json()).flows.map((f: Row) => f.id).sort()).toEqual(['both', 'ig', 'wa']);
+  });
+
+  it('on: creates a draft; refuses a trigger the website chat does not have, and a plan without web chat', async () => {
+    on();
+    const response = await create(webchatFlow);
+    expect(response.status).toBe(201);
+    expect((await response.json()).flow).toMatchObject({ channel_scope: 'webchat', trigger_type: 'first_inbound_message' });
+    h.writes = [];
+    expect((await create({ ...webchatFlow, trigger_type: 'manual' })).status).toBe(400);
+    h.webchat = { available: false, flows: true };
+    const refused = await create(webchatFlow);
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ code: 'channel_disabled' });
+    expect(h.writes).toEqual([]);
+  });
 });
 
 describe('GET /api/flows', () => {

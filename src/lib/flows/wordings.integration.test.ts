@@ -20,8 +20,9 @@ vi.mock('@/lib/flows/meta-send', async (load) => ({
 }));
 vi.mock('@/lib/webhooks/deliver', () => ({ dispatchWebhookEvent: vi.fn(async () => {}) }));
 
-import { handleFlowTimer } from './engine';
-import { pickWording } from './wordings';
+import { dispatchInboundToFlows, handleFlowTimer } from './engine';
+import { pickWording, readWordingStats, recordWordingReply, recordWordingSend } from './wordings';
+import { withTenant } from '@/lib/db/tenant';
 import { dispatchOnce } from '@/lib/jobs/dispatch';
 import { withIntentVariant } from '@/lib/jobs/intent-variant';
 import { resolveNeedsReview } from '@/lib/needs-review/review';
@@ -193,6 +194,81 @@ describe.skipIf(!ownerUrl || !workerUrl)('DM wordings (PostgreSQL)', { timeout: 
       for (const e of await sentEvents(run)) expect(e.payload).not.toHaveProperty('wording');
     }
     expect(await q('SELECT 1 FROM flow_wording_cursors WHERE flow_id=$1', [id])).toEqual([]);
+  });
+
+  describe('which wording works best (left-c)', () => {
+    const stats = (flowId: string, account = A) => withTenant({ accountId: account, role: 'viewer', userId: userOf(account) }, (tx) => readWordingStats(tx, account, flowId));
+    const people = async (run: string) => (await q('SELECT contact_id, conversation_id FROM flow_runs WHERE id=$1', [run]))[0] as { contact_id: string; conversation_id: string };
+    /** The run's customer writes now; the inbound job's own call follows. */
+    const answer = async (run: string, o: { account?: string; at?: string } = {}) => {
+      const account = o.account ?? A, who = await people(run), id = `in.${randomUUID()}`;
+      await q("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,message_id,created_at) VALUES($1,$2,'customer','text','ok',$3,clock_timestamp() + $4::interval)",
+        [account, who.conversation_id, id, o.at ?? '0 seconds']);
+      const count = () => recordWordingReply({ accountId: account, contactId: who.contact_id, conversationId: who.conversation_id, messageId: id });
+      await count();
+      return { id, count };
+    };
+
+    it('counts each send, and the first reply only, for the newest wording the customer got', async () => {
+      const id = await flow();
+      const one = await addRun(id), two = await addRun(id);
+      await fire(one);
+      await fire(two);
+      expect(await stats(id)).toEqual({ first: [{ index: 0, sends: 1, replies: 0 }, { index: 1, sends: 1, replies: 0 }],
+        second: [{ index: 0, sends: 1, replies: 0 }, { index: 1, sends: 1, replies: 0 }] });
+      await answer(one);
+      await answer(one, { at: '1 second' });
+      expect((await stats(id))?.second).toEqual([{ index: 0, sends: 1, replies: 1 }, { index: 1, sends: 1, replies: 0 }]);
+      expect((await stats(id))?.first.map((s) => s.replies)).toEqual([0, 0]);
+    });
+
+    it('counts through the inbound path, before the bots decide', async () => {
+      const id = await flow(), run = await addRun(id);
+      await fire(run);
+      const who = await people(run), message = `in.${randomUUID()}`;
+      await q("UPDATE conversations SET bot_paused=true WHERE id=$1", [who.conversation_id]);
+      await q("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,message_id,created_at) VALUES($1,$2,'customer','text','ok',$3,clock_timestamp())", [A, who.conversation_id, message]);
+      await withJobScope({ accountId: A, role: 'owner' }, () => dispatchInboundToFlows({ accountId: A, userId: userA, contactId: who.contact_id, conversationId: who.conversation_id,
+        message: { kind: 'text', text: 'ok', meta_message_id: message }, isFirstInboundMessage: false }));
+      expect((await stats(id))?.second).toEqual([{ index: 0, sends: 1, replies: 1 }]);
+    });
+
+    it('counts no reply after 24 hours, from another contact, from before the send, or to an unconfirmed private reply', async () => {
+      const id = await flow();
+      const late = await addRun(id), quiet = await addRun(id), unclear = await addRun(id);
+      for (const run of [late, quiet, unclear]) await fire(run);
+      await q("UPDATE flow_run_events SET created_at=now() - interval '25 hours' WHERE flow_run_id=$1", [late]);
+      await answer(late);
+      // The customer's message from before the send, counted again by a retried job.
+      const who = await people(quiet);
+      const [old] = await q("SELECT message_id FROM messages WHERE conversation_id=$1 AND sender_type='customer'", [who.conversation_id]);
+      await recordWordingReply({ accountId: A, contactId: who.contact_id, conversationId: who.conversation_id, messageId: old.message_id });
+      // Another contact with the same conversation id, and the other workspace.
+      const stranger = await people(late);
+      const mine = await answer(quiet, { account: A, at: '1 hour' }).then(() => null, () => null);
+      expect(mine).toBeNull();
+      await recordWordingReply({ accountId: A, contactId: stranger.contact_id, conversationId: who.conversation_id, messageId: old.message_id });
+      await recordWordingReply({ accountId: B, contactId: who.contact_id, conversationId: who.conversation_id, messageId: old.message_id });
+      await q(`UPDATE flow_run_events SET payload=payload || '{"outcome":"needs_check"}' WHERE flow_run_id=$1`, [unclear]);
+      await answer(unclear);
+      // Only the quiet contact's own later message counted, once.
+      expect(Object.values((await stats(id)) ?? {}).flat().reduce((sum, s) => sum + s.replies, 0)).toBe(1);
+    });
+
+    it('shows a flow of the own workspace only, and with the switch off counts nothing', async () => {
+      const id = await flow();
+      await recordWordingSend({ accountId: A, flowId: id, nodeKey: 'first', index: 2 });
+      expect(await stats(id)).toEqual({ first: [{ index: 2, sends: 1, replies: 0 }] });
+      expect(await stats(id, B)).toBeNull();
+      // Never throws: another workspace's flow id is refused by the foreign key.
+      await expect(recordWordingSend({ accountId: B, flowId: id, nodeKey: 'first', index: 2 })).resolves.toBeUndefined();
+      vi.stubEnv('DM_VARIATIONS_ENABLED', '');
+      const run = await addRun(id);
+      await fire(run);
+      await recordWordingSend({ accountId: A, flowId: id, nodeKey: 'first', index: 2 });
+      await answer(run);
+      expect(await stats(id)).toEqual({ first: [{ index: 2, sends: 1, replies: 0 }] });
+    });
   });
 
   it('other sends store no wording, even a nested send inside a tagged one', async () => {

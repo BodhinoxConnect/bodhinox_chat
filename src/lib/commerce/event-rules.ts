@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/data/admin';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { checkSendGuard, releaseUnsent } from '@/lib/send-guard/guard';
 import { engineSendTemplate } from '@/lib/automations/meta-send';
 import { automationTemplateRefusal } from '@/lib/automations/template-check';
 import { pickBestPhoneMatch } from '@/lib/contacts/dedupe';
@@ -68,7 +69,7 @@ export type CommerceEventReason =
   | 'no_rule' | 'rule_disabled' | 'no_phone' | 'contact_blocked' | 'contact_opted_out' | 'no_marketing_consent'
   | 'template_not_found' | 'template_refused' | 'number_unavailable' | 'bot_paused' | 'checkout_completed'
   | 'contact_missing' | 'provider_rejected' | 'outcome_unknown'
-  | 'cart_emptied' | 'newer_cart' | 'cart_limit' | 'disabled' | 'store_disconnected' | 'customer_redacted';
+  | 'cart_emptied' | 'newer_cart' | 'cart_limit' | 'disabled' | 'store_disconnected' | 'customer_redacted' | 'marketing_limit';
 
 /** Flat, minimised event fields a rule can map into template variables. */
 export type CommerceEventPayload = Record<string, string | number | boolean | null>;
@@ -500,8 +501,23 @@ export async function handleCommerceEventJob(accountId: string, payload: Record<
   }
   const { conversationId, contactId } = await resolveConversationByPhone(db, accountId, plan.contactPhone, null, { whatsappConfigId: plan.configId });
   // A notice about an order still goes to a chat in Spam; a reminder or a marketing template does not.
-  const orderNotice = !isMarketingSend(event.event, (template.row as { category?: string | null }).category);
+  const category = (template.row as { category?: string | null }).category;
+  const orderNotice = !isMarketingSend(event.event, category);
   if (await botRepliesPaused(accountId, conversationId, orderNotice)) return settle('skipped', 'bot_paused');
+  // ie-a: quiet hours and the weekly limit. A held message stays 'scheduled' with no intent; every check above runs again then.
+  const guard = await checkSendGuard({ accountId, contactId, phone: plan.contactPhone, category, key: intentKey, source: 'store_rule' });
+  if (guard.kind === 'hold') {
+    const until = guard.until;
+    await withTenant({ accountId, role: 'owner' }, async (tx) => {
+      await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,run_at)
+        VALUES(${COMMERCE_EVENT_JOB},${accountId}::uuid,${JSON.stringify({ eventId, ...(step > 1 ? { step } : {}) })}::jsonb,${`commerce:${eventId}:${step}:guard:${until.getTime()}`},${until})
+        ON CONFLICT(dedupe_key) DO NOTHING`;
+      if (step === 1) await tx.$executeRaw`UPDATE commerce_events SET scheduled_for=${until}
+        WHERE id=${eventId}::uuid AND account_id=${accountId}::uuid AND status='scheduled'`;
+    }, getWorkerPrisma());
+    return;
+  }
+  if (guard.kind === 'skip') return settle('skipped', guard.reason);
   const userId = await resolveAuditUserId(db, accountId);
 
   try {
@@ -522,6 +538,7 @@ export async function handleCommerceEventJob(accountId: string, payload: Record<
       await settle('scheduled', 'outcome_unknown');
       throw error;
     }
+    await releaseUnsent(accountId, intentKey, error);
     if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500)
       return settle('failed', 'provider_rejected');
     if (isConsentSuppressed(error)) return settle('skipped', 'contact_opted_out');

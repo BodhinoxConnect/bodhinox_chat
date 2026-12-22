@@ -57,6 +57,11 @@ describe('staff web form routes', () => {
     expect(h.requireRole).not.toHaveBeenCalled();
   });
 
+  it('left-c: the list carries the public address of each form', async () => {
+    h.list.mockResolvedValue([{ ...FORM, status: 'live' }]);
+    expect(await (await list()).json()).toEqual({ forms: [{ ...FORM, status: 'live', url: 'https://app.example.test/f/abcdefghijkl' }] });
+  });
+
   it('let a viewer read and refuse viewer writes with 403', async () => {
     h.role = 'viewer';
     expect((await list()).status).toBe(200);

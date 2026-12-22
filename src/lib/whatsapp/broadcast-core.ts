@@ -58,6 +58,7 @@ import { isBusinessScopedUserId } from '@/lib/whatsapp/wa-identity';
 import type { MessageTemplate } from '@/types';
 import { findOrCreateContact } from '@/lib/api/v1/contacts';
 import { recordFailedRecipient } from '@/lib/broadcasts/failed-tags';
+import { broadcastGuardKey, checkSendGuard, definitelyNotSent, loadActiveSendGuard, MARKETING_LIMIT_SKIP_MESSAGE, releaseSendGuard } from '@/lib/send-guard/guard';
 import { campaignFailureTagEnabled } from '@/lib/broadcasts/failure-tag-flag';
 import { trackedButtonIndex } from '@/lib/broadcasts/tracking';
 import { assertFeature, assertWithinLimit, getEntitlements, PlanLimitError } from '@/lib/billing/entitlements';
@@ -466,7 +467,11 @@ export async function deliverBroadcast(
   }
 ): Promise<{ throttled: boolean; sent: number; stopped?: boolean; timedOut?: boolean; halted?: CampaignHaltReason;
   /** The A/B version's template the halt is about; without it, the campaign's own. */
-  haltedTemplate?: { name: string; language: string } }> {
+  haltedTemplate?: { name: string; language: string };
+  /** ie-a: people held for quiet hours are still pending; the earliest time one of them may be sent to. */
+  guardHeldUntil?: Date;
+  /** With guardHeldUntil: whether anyone was handled this pass (sent, failed or skipped), not only held. */
+  progressed?: boolean }> {
   // Meta refuses every send of a paused, disabled or rejected template: halt before the first one.
   if (options && templateUnavailable(plan.templateRow)) return { throttled: false, sent: 0, halted: 'template_unavailable' };
   for (const version of plan.versions?.values() ?? [])
@@ -501,20 +506,51 @@ export async function deliverBroadcast(
     : sendTemplateMessage(args);
   // Thread records that failed this pass (a count only: never ids or content in logs).
   let unrecorded = 0;
-  const done = <T,>(result: T): T => {
+  // ie-a: quiet hours and the weekly limit; null (always, with the switch off) guards nothing.
+  const guard = options ? await loadActiveSendGuard(options.accountId) : null;
+  let guardHeldUntil: Date | undefined;
+  let guardSkipped = false;
+  const done = <T,>(result: T) => {
     if (unrecorded) console.error('[broadcast-core] sent messages not recorded in the inbox', { count: unrecorded });
-    return result;
+    return { ...result, ...(guardHeldUntil ? { guardHeldUntil, progressed: index > 0 || guardSkipped } : {}) };
   };
   for (const recipient of plan.planned) {
     // Out of time: this recipient and the rest stay pending, untouched, for the next pass. Never
     // before the first recipient, so every pass makes progress.
-    if (index > 0 && options?.deadline !== undefined && Date.now() >= options.deadline) return done({ throttled: false, sent, timedOut: true });
+    if ((index > 0 || guardSkipped) && options?.deadline !== undefined && Date.now() >= options.deadline) return done({ throttled: false, sent, timedOut: true });
+    const content = contentFor(recipient);
+    const guardKey = broadcastGuardKey(plan.broadcastId, recipient.recipientRowId);
+    let guardReserved = false;
+    if (options && guard) {
+      const verdict = await checkSendGuard({ accountId: options.accountId, contactId: recipient.contactId ?? null, phone: recipient.phone,
+        category: content.templateRow?.category, key: guardKey, source: 'campaign', guard });
+      if (verdict.kind === 'hold') {
+        // Left as it is, with no send intent; the caller queues one pass for the opening time.
+        // shortcut: a pass plans the oldest 1000 pending people, so when all of them are held (another time zone) later
+        // ones who could be sent to now wait for that pass too. Nothing is sent twice or at a wrong hour. Plan by zone if
+        // a workspace with large mixed-country campaigns needs it.
+        if (!guardHeldUntil || verdict.until < guardHeldUntil) guardHeldUntil = verdict.until;
+        continue;
+      }
+      if (verdict.kind === 'skip') {
+        options.assertLease();
+        guardSkipped = true;
+        // Not a delivery failure, so no failure tag. "Retry failed" tries the person again.
+        const skipped = await db.from('broadcast_recipients')
+          .update({ status: 'failed', error_message: MARKETING_LIMIT_SKIP_MESSAGE, error_code: null, outcome_uncertain_at: null })
+          .eq('id', recipient.recipientRowId)
+          .neq('status', 'sent');
+        if (skipped.error) throw new Error('Broadcast recipient persistence failed');
+        continue;
+      }
+      guardReserved = verdict.reserved;
+    }
     // One shared rate per sending number across every bulk sender and worker (lib/whatsapp/send-pacing).
     if (options?.pace) await options.pace();
     // Pause, cancel and the send window are read after the pacing wait, right before the send starts.
     if (options?.shouldStop && index % STOP_CHECK_EVERY === 0 && await options.shouldStop()) return done({ throttled: false, sent, stopped: true });
     index++;
-    const { templateName, templateLanguage, templateRow, headerMediaUrl, tracked, extras, carousel, flowButtons } = contentFor(recipient);
+    const { templateName, templateLanguage, templateRow, headerMediaUrl, tracked, extras, carousel, flowButtons } = content;
     // A BSUID is opaque and has one correct form: no trunk-prefix variants.
     const variants = isBusinessScopedUserId(recipient.phone) ? [recipient.phone] : phoneVariants(recipient.phone);
     let sentMessageId: string | null = null;
@@ -524,6 +560,8 @@ export async function deliverBroadcast(
     let throttled = false;
     let halted: CampaignHaltReason | null = null;
     let errorCode: number | null = null;
+    // A slot of the weekly limit was taken and the last attempt proved nothing went out (refused, or never started).
+    let notSent = false;
     // A FLOW button gets this recipient's own form session. Its key is the
     // recipient's (not the variant's), so every variant, retry and resumed
     // pass reuses the same sessions; they are made before the send intent.
@@ -533,6 +571,7 @@ export async function deliverBroadcast(
     for (const variant of variants) {
       // Outside the try: a lost lease aborts the pass and leaves recipients pending, not failed.
       options?.assertLease();
+      let started = false;
       try {
         // Carousels freeze each card's values after the top body values;
         // cut them apart and sign every card's media like the header's.
@@ -568,6 +607,7 @@ export async function deliverBroadcast(
               } }
             : {}),
         }, templateRow?.category);
+        started = true;
         const result = options
           ? await dispatchOnce(options.accountId, broadcastIntentKey(plan.broadcastId, recipient.recipientRowId, variant, recipient.retryGeneration), send, { retryRejected: options.retryRejected })
           : await send();
@@ -576,10 +616,12 @@ export async function deliverBroadcast(
         sendRoute = result?.route;
         lastError = sentMessageId ? null : 'Unknown error';
         uncertain = false;
+        notSent = false;
         break;
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Unknown error';
         uncertain = error instanceof UncertainDispatchError;
+        notSent = guardReserved && (!started || definitelyNotSent(error));
         lastError = uncertain ? UNCERTAIN_SEND_MESSAGE : message;
         errorCode = error instanceof MetaApiError ? error.code : null;
         // Meta refused for rate reasons: nothing was sent, so pause and retry the same recipient later.
@@ -595,6 +637,8 @@ export async function deliverBroadcast(
         if (!isRecipientNotAllowedError(message)) break;
       }
     }
+
+    if (options && notSent) await releaseSendGuard(options.accountId, guardKey);
 
     // The recipient stays pending; the dispatcher schedules the next pass with backoff.
     if (throttled) {

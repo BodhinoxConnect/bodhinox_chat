@@ -12,6 +12,9 @@
 // v1.5-g (AI_ORDER_TAKING_ENABLED and the agent's limit): a payment_link action takes the order at plan time and puts its
 // Razorpay link in the text (planPaymentLink); every refusal falls back to the cart link (planCartLink).
 //
+// left-d (the workspace setting goods_orders_enabled): a payment_link for goods that ship becomes a summary with the full
+// total and a confirm button instead of the cart link (goods-order.ts); only the customer's tap places that order.
+//
 // Never throws; logs reason codes only (never text, links or tokens). Nothing here sends (reply-send.ts does). The
 // catalogue and storefront modules load only when a reply sells, so agent-assets.ts stays light for every other reply.
 
@@ -50,7 +53,7 @@ function guarded(text: string, allow: UrlAllowlist, extraUrls: string[], healthW
   return result.ok && result.text === text && !result.flags.length ? text : null
 }
 
-const linkPlan = (text: string, fallbackText: string, visible = text): RichPlan & { kind: 'link' } =>
+export const linkPlan = (text: string, fallbackText: string, visible = text): RichPlan & { kind: 'link' } =>
   ({ kind: 'link', text, fallbackText, options: [], asset: null, visible })
 
 /**
@@ -174,7 +177,7 @@ async function planCartLink(ctx: TenantContext, args: CartLinkArgs, db?: PrismaC
 }
 
 /** The plan when the payment link of the order this reply took has an unclear outcome: a person takes the chat. */
-const HANDOFF_PLAN: RichPlan = { kind: 'handoff', reason: 'payment_unclear', text: '', options: [], asset: null, visible: '' }
+export const HANDOFF_PLAN: RichPlan = { kind: 'handoff', reason: 'payment_unclear', text: '', options: [], asset: null, visible: '' }
 
 /** PaymentLinkError codes after which a link may still exist or be made: unclear, never re-created blindly. */
 const UNCLEAR_LINK_ERRORS: ReadonlySet<string> = new Set(['busy', 'provider_unreachable'])
@@ -235,6 +238,10 @@ async function planPaymentLink(ctx: TenantContext, args: CartLinkArgs & { orderT
       }
     })
   } catch (error) {
+    if (error instanceof AiOrderRefusal && error.code === 'needs_checkout' && orderTaking.goods === true) {
+      const confirm = await (await import('./goods-order')).planGoodsConfirm(ctx, { lines, reply, orderTaking, fallbackText }, db)
+      if (confirm) return confirm
+    }
     const refused = error instanceof AiOrderRefusal || error instanceof StoreError
     logAiEvent({ feature: 'auto_reply', reason: refused ? `commerce_order_${error.code}` : 'commerce_order_failed', accountId, ...(refused ? {} : { error }) })
     return cartLink()

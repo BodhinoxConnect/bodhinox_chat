@@ -33,14 +33,17 @@ function numberOrUndefined(raw: string, parse: (n: number) => number): number | 
   return Number.isFinite(n) ? parse(n) : undefined;
 }
 
-export function AiReplyForm({ node, allNodes, onUpdateConfig, t, instagram = false }: {
+export function AiReplyForm({ node, allNodes, onUpdateConfig, t, instagram = false, webchat = false }: {
   node: BuilderNode;
   allNodes: BuilderNode[];
   onUpdateConfig: Patch;
   t: T;
   /** Instagram flows (Stage 5): tasks, context, goals and the "Goals finished" port. */
   instagram?: boolean;
+  /** left-e: a website chat flow: the step answers only while the widget's AI replies are on. */
+  webchat?: boolean;
 }) {
+  const tWebchat = useTranslations("Flows.webchat");
   const cfg = node.config as unknown as Partial<AiReplyNodeConfig> & NodeTiming;
   const id = (field: string) => `ai-reply-${node.node_key}-${field}`;
   const waits = aiReplyMaxTurns(node.config) > 1;
@@ -164,7 +167,7 @@ export function AiReplyForm({ node, allNodes, onUpdateConfig, t, instagram = fal
           )}
         </>
       )}
-      <p className={help}>{t("aiReplyWindowHelp")}</p>
+      <p className={help}>{webchat ? tWebchat("aiHint") : t("aiReplyWindowHelp")}</p>
       {instagram && <AiGoalsEditor node={node} allNodes={allNodes} onUpdateConfig={onUpdateConfig} />}
     </>
   );

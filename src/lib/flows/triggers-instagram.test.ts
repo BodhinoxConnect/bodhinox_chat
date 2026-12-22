@@ -81,6 +81,17 @@ describe("shared post in a DM (v2.4-b)", () => {
       .map((f: { trigger_type: string }) => f.trigger_type);
     expect(order).toEqual(["ig_share_to_story", "ig_shared_post", "ig_story_reply", "keyword"]);
   });
+  it("left-c: with chosen posts only one of them matches; a missing or unusable id never does", () => {
+    const facts = (id: unknown) => instagramFactsFrom({ ig: { shared_post: true, shared_media_id: id } });
+    expect(facts("179")).toEqual({ sharedPost: true, sharedMediaId: "179" });
+    for (const bad of [undefined, 179, "17a", "1".repeat(33), ""]) expect(facts(bad)).toEqual({ sharedPost: true });
+    const chosen = { frequency: "every_time" as const, media_ids: ["178", "179"] };
+    expect(sharedPostMatches(facts("179"), chosen, "acct-1")).toBe(true);
+    expect(sharedPostMatches(facts("180"), chosen, "acct-1")).toBe(false);
+    expect(sharedPostMatches(facts(undefined), chosen, "acct-1")).toBe(false);
+    expect(sharedPostMatches(facts("179"), { ...chosen, instagram_account_id: "acct-2" }, "acct-1")).toBe(false);
+    expect(sharedPostMatches(facts("180"), { frequency: "every_time" }, "acct-1")).toBe(true);
+  });
   it("matches only a shared post, on the trigger's account (or any); the default reply still answers it", () => {
     const every = "every_time" as const;
     expect(sharedPostMatches({ sharedPost: true }, { frequency: every }, "acct-1")).toBe(true);
