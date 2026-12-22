@@ -136,7 +136,8 @@ export function SendFormDialog({ open, onOpenChange, conversationId }: {
           </div>
         </DialogHeader>
 
-        <div className="@container -mx-1 max-h-[64vh] overflow-y-auto overscroll-contain px-1 slim-scroll">
+        {/* Beside the form the window grows until the whole phone shows. */}
+        <div className="@container -mx-1 max-h-[64vh] sm:max-h-[calc(100dvh-190px)] overflow-y-auto overscroll-contain px-1 slim-scroll">
           <div className="flex flex-col gap-4 @2xl:flex-row">
             <div className="flex min-w-0 flex-1 flex-col gap-3">
               <div className="space-y-1">

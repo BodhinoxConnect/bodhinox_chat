@@ -406,14 +406,24 @@ function NewBroadcastWizard() {
     : t(`steps.${key}`));
 
   return (
-    <div data-support-area="campaigns.new-broadcast" className="mx-auto max-w-6xl space-y-6">
-      {/* Header */}
-      <PageHeader className="mb-0" title={t('title')} subtitle={t('subtitle')} />
-
+    <div data-support-area="campaigns.new-broadcast" className="mx-auto max-w-6xl">
       {/* Steps down the left on a wide screen (like AiSensy), the step in the middle, the phone preview on the right;
-          on smaller screens the steps are an underlined row above. Finished steps can be revisited. */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_300px] min-[75rem]:grid-cols-[172px_minmax(0,1fr)_300px]">
-      <ol data-support-area="campaigns.new-broadcast.steps" className="flex gap-1 overflow-x-auto [scrollbar-width:none] lg:col-span-2 min-[75rem]:sticky min-[75rem]:top-4 min-[75rem]:col-span-1 min-[75rem]:flex-col min-[75rem]:gap-0.5 min-[75rem]:self-start min-[75rem]:overflow-visible">
+          on smaller screens the steps are an underlined row above. Finished steps can be revisited.
+          The phone starts beside the title, so the whole of it shows on a laptop screen. */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_300px] lg:grid-rows-[auto_auto_1fr] min-[75rem]:grid-cols-[172px_minmax(0,1fr)_300px] min-[75rem]:grid-rows-[auto_1fr]">
+      <PageHeader
+        className="mb-0 min-[75rem]:col-span-2"
+        title={t('title')}
+        subtitle={t('subtitle')}
+        primaryAction={audienceCount !== null && (
+          <p className="flex items-baseline gap-2" aria-live="polite">
+            <Users className="size-4 self-center text-primary" aria-hidden />
+            <strong className="text-2xl font-bold tracking-tight tabular-nums text-foreground">{audienceCount.toLocaleString()}</strong>
+            <span className="text-sm text-muted-foreground">{t('recipients', { count: audienceCount })}</span>
+          </p>
+        )}
+      />
+      <ol data-support-area="campaigns.new-broadcast.steps" className="flex gap-1 overflow-x-auto [scrollbar-width:none] min-[75rem]:sticky min-[75rem]:top-4 min-[75rem]:flex-col min-[75rem]:gap-0.5 min-[75rem]:self-start min-[75rem]:overflow-visible">
         {steps.map((key, index) => {
           const isActive = index === currentStep;
           const isCompleted = index < currentStep;
@@ -610,14 +620,7 @@ function NewBroadcastWizard() {
         </div>
       </div>
 
-      <aside data-support-area="campaigns.new-broadcast.preview" aria-label={tc('wizard.preview')} className="space-y-3 lg:sticky lg:top-4 lg:self-start">
-        {audienceCount !== null && (
-          <p className="flex items-baseline justify-center gap-2 rounded-2xl bg-card px-4 py-3 shadow-[var(--depth)]" aria-live="polite">
-            <Users className="size-4 self-center text-primary" aria-hidden />
-            <strong className="text-2xl font-bold tracking-tight tabular-nums text-foreground">{audienceCount.toLocaleString()}</strong>
-            <span className="text-sm text-muted-foreground">{t('recipients', { count: audienceCount })}</span>
-          </p>
-        )}
+      <aside data-support-area="campaigns.new-broadcast.preview" aria-label={tc('wizard.preview')} className="lg:sticky lg:-top-5 lg:-mt-5 lg:self-start lg:col-start-2 lg:row-start-1 lg:row-end-4 min-[75rem]:col-start-3 min-[75rem]:row-end-3">
         {channel === 'instagram' ? (
           <InstagramPhonePreview text={text} sampleName={sample.contact?.name || tc('wizard.sampleName')} emptyLabel={tc('wizard.previewEmpty')} />
         ) : (

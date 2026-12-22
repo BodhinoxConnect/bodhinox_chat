@@ -1412,7 +1412,8 @@ export function MessageComposer({
             </span>
             <DialogTitle className="text-[15px] font-semibold">{t("interactiveMessage")}</DialogTitle>
           </DialogHeader>
-          <div className="-mx-1 max-h-[64vh] overflow-y-auto overscroll-contain px-1">
+          {/* Beside the form the window grows until the whole phone shows. */}
+          <div className="-mx-1 max-h-[64vh] sm:max-h-[calc(100dvh-190px)] overflow-y-auto overscroll-contain px-1">
             <InteractiveBuilder
               value={interactivePayload}
               onChange={setInteractivePayload}

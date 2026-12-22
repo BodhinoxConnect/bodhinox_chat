@@ -305,7 +305,7 @@ export function WebFormBuilder({ initialForm, url, canManage, initialTab = "buil
               </section>
             </div>
 
-            <aside aria-label={tf("previewTitle")} className="space-y-2 lg:sticky lg:top-4 lg:self-start">
+            <aside aria-label={tf("previewTitle")} className="space-y-2 lg:sticky lg:-top-16 lg:self-start">
               <h2 className="text-sm font-semibold text-foreground">{tf("previewTitle")}</h2>
               <FormPreview definition={draft.definition} screenIndex={current} onScreenChange={setScreenIndex} formName={draft.name} />
             </aside>

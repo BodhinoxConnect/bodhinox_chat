@@ -695,7 +695,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
                   </ul>
                 </GroupedList>
                 {picked && (
-                  <aside ref={detailRef} aria-label={picked.name} className="sticky top-4 hidden flex-col gap-4 @3xl:flex">
+                  <aside ref={detailRef} aria-label={picked.name} className="sticky -top-5 hidden flex-col gap-4 @3xl:flex">
                     {detail(picked)}
                   </aside>
                 )}

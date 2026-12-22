@@ -592,7 +592,7 @@ export function FormBuilder({
               </section>
             </div>
 
-            <aside data-support-area="forms.builder.preview" aria-label={t("previewTitle")} className="space-y-2 lg:sticky lg:top-4 lg:self-start">
+            <aside data-support-area="forms.builder.preview" aria-label={t("previewTitle")} className="space-y-2 lg:sticky lg:-top-16 lg:self-start">
               <h2 className="text-sm font-semibold text-foreground">{t("previewTitle")}</h2>
               <FormPreview
                 definition={draft.definition}

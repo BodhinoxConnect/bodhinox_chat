@@ -28,6 +28,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useCan } from "@/hooks/use-can";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { cleanOptions } from "@/lib/commerce/catalogue/variant-matrix";
+import { cn } from "@/lib/utils";
 import {
   archiveShopProduct, fetchCategories, fetchShopProduct, publishShopProduct, saveProductForm, unpublishShopProduct,
   type ShopCategory, type ShopProduct,
@@ -59,6 +60,7 @@ export function ProductForm({ id, currency: listCurrency, onSaved, onDirtyChange
   const tEditor = useTranslations("Commerce.catalogue.editor");
   const errorText = useCatalogueError();
   const canManage = useCan("edit-settings");
+  const inSheet = useInSheet();
   const [product, setProduct] = useState<ShopProduct | null>(null);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "missing" | "failed">(id ? "loading" : "ready");
   const [categories, setCategories] = useState<ShopCategory[]>([]);
@@ -207,7 +209,7 @@ export function ProductForm({ id, currency: listCurrency, onSaved, onDirtyChange
       </header>
 
       {/* Form on the left; on a wide page or sheet, the chat preview stays in view on the right. */}
-      <div className="@container min-h-0 flex-1 overflow-y-auto">
+      <div className={cn("@container", inSheet && "min-h-0 flex-1 overflow-y-auto")}>
       <div className="grid grid-cols-1 gap-6 px-4 py-4 @3xl:grid-cols-[minmax(0,1fr)_280px]">
       <div className="min-w-0 space-y-6">
         <section className="space-y-2" aria-label={t("photos.title")}>
@@ -301,7 +303,8 @@ export function ProductForm({ id, currency: listCurrency, onSaved, onDirtyChange
         </Accordion>
       </div>
       <aside className="hidden @3xl:block" aria-label={t("previewTitle")}>
-        <div className="sticky top-0 space-y-2">
+        {/* On the page the heading slides away under the top bar, so the whole phone stays in view. */}
+        <div className={cn("sticky space-y-2", inSheet ? "top-0" : "-top-14")}>
           <h2 className="text-sm font-semibold text-foreground">{t("previewTitle")}</h2>
           <ProductMessagePreview form={form} currency={currency} />
         </div>

@@ -107,7 +107,7 @@ export function LinkPagePreview() {
         </PreviewCard>
       </div>
 
-      <div className="flex justify-center lg:sticky lg:top-4 lg:self-start">
+      <div className="flex justify-center lg:sticky lg:-top-7 lg:self-start">
         <AndroidPhone label={t('linkPage.phoneLabel')}>
           <div className="space-y-3 px-4 py-6 text-center">
             <div className="mx-auto size-16 rounded-full bg-gradient-to-br from-pink-500 via-orange-400 to-yellow-400" aria-hidden />

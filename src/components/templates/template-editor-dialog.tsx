@@ -644,9 +644,9 @@ export function TemplateEditorDialog({
           </div>
 
           {/* The shared phone preview, in view while the form scrolls. */}
-          <aside data-support-area="campaigns.templates.editor.preview" aria-label={t('preview')} className="border-separator flex shrink-0 items-center justify-center border-t bg-foreground/[0.03] p-6 lg:w-[328px] lg:border-s lg:border-t-0">
+          <aside data-support-area="campaigns.templates.editor.preview" aria-label={t('preview')} className="slim-scroll border-separator flex shrink-0 justify-center border-t bg-foreground/[0.03] p-6 lg:w-[328px] lg:overflow-y-auto lg:border-s lg:border-t-0">
             {/* The whole phone fits the window: it gets narrower with a short one, and its height follows. */}
-            <TemplatePhonePreview template={preview} className="lg:max-w-[clamp(228px,calc(45dvh-84px),280px)]" />
+            <TemplatePhonePreview template={preview} className="my-auto lg:max-w-[clamp(228px,calc(45dvh-84px),280px)]" />
           </aside>
         </div>
 
