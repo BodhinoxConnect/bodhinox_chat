@@ -164,6 +164,43 @@ test('a flow is built, connected, moved and set live on a phone', async ({ page 
     await noSideScroll(page);
   });
 
+  await test.step("a tap on an exit's dot changes where it leads", async () => {
+    const first = steps(page).filter({ hasText: 'Hello from a phone' });
+    const third = steps(page).filter({ hasText: 'Third message' });
+    const when = page.locator('.react-flow__node-when');
+    const [whenId, firstId, secondId, thirdId] = await Promise.all([when, first, second, third].map((card) => card.getAttribute('data-id')));
+    const before = await edges(page).count();
+    /** Taps a card's one dot, `up` canvas pixels above its centre, and picks a step that is there. */
+    const relink = async (card: Locator, to: string, up = 0) => {
+      await fit(page);
+      const dot = (await card.locator('.react-flow__handle.source').boundingBox())!;
+      await page.touchscreen.tap(dot.x + dot.width / 2, dot.y + dot.height / 2 - up * (await zoomOf(page)));
+      await expect(sheet(page)).toBeVisible();
+      await expect(page.getByTestId('step-panel')).toBeHidden();
+      await sheet(page).getByRole('tab', { name: 'Existing step' }).tap();
+      await sheet(page).getByTestId('connect-target').filter({ hasText: to }).tap();
+      await expect(sheet(page)).toBeHidden();
+      await expect(edges(page)).toHaveCount(before);
+    };
+    const linked = (from: string | null, to: string | null) =>
+      expect(page.locator(`.react-flow__edge[data-id="${from === whenId ? `${from}->${to}` : `${from}--next--${to}`}"]`)).toHaveCount(1);
+
+    await linked(secondId, thirdId);
+    await relink(second, 'Hello from a phone');
+    await linked(secondId, firstId);
+    // Beside the 12 px dot, inside its larger tap area.
+    await relink(second, 'Third message', 13);
+    await linked(secondId, thirdId);
+
+    await linked(whenId, firstId);
+    await relink(when, 'Second message');
+    await linked(whenId, secondId);
+    await relink(when, 'Hello from a phone');
+    await linked(whenId, firstId);
+    await saved(page);
+    await noSideScroll(page);
+  });
+
   await test.step('a tap opens a step, and its close button puts the sheet away', async () => {
     await fit(page);
     await steps(page).filter({ hasText: 'Hello from a phone' }).locator('[data-step-group]').tap();

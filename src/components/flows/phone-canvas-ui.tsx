@@ -169,7 +169,8 @@ export function useLongPressDrag(containerRef: RefObject<HTMLElement | null>, dr
     el.addEventListener('touchcancel', onEnd, options);
     el.addEventListener('contextmenu', onContextMenu, true);
     return () => {
-      clearTimeout(timer);
+      // Switched off mid-drag (the phone was turned): the lifted step is put down and saved.
+      end();
       el.removeEventListener('touchstart', onStart, options);
       el.removeEventListener('touchmove', onMove, options);
       el.removeEventListener('touchend', onEnd, options);

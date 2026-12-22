@@ -862,14 +862,31 @@ function FlowCanvasInner({ phone }: { phone: boolean }) {
     onDrop: commitNodePosition,
   });
 
+  /** Phone: the step's settings cover the lower part of the canvas, so the step is shown above them. Returns a cancel. */
+  const panAboveSheet = useCallback((key: string) => {
+    // Two frames: a step that was just added is on the canvas (and measured) by then.
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => {
+      const node = reactFlow.getNode(key);
+      const rect = containerRef.current?.getBoundingClientRect();
+      if (!node || !rect) return;
+      const from = reactFlow.flowToScreenPosition(node.position);
+      const to = reactFlow.flowToScreenPosition({ x: node.position.x + (node.measured?.width ?? NODE_WIDTH), y: node.position.y + (node.measured?.height ?? NODE_HEIGHT) });
+      const by = panForSheet({ left: from.x, top: from.y, right: to.x, bottom: to.y }, rect, SHEET_FRACTION);
+      if (!by) return;
+      const at = reactFlow.getViewport();
+      void reactFlow.setViewport({ ...at, x: at.x + by.dx, y: at.y + by.dy }, { duration: 300 });
+    }); });
+    return () => cancelAnimationFrame(frame);
+  }, [reactFlow]);
+
   // Pan to the flashed node when the validator panel requests one.
   // Animate over 400ms; landing zoom is whatever the user already has
   // (don't force a zoom reset — that would be jarring mid-edit).
   const flashInSheet = phone && selectedNodeKey === flashKey;
   useEffect(() => {
     if (!flashKey) return;
-    // On a phone the step's sheet is open too: the pan below shows the step above it, the centre would hide it.
-    if (flashInSheet) return;
+    // On a phone the step's sheet is open too: the centre would hide the step behind it.
+    if (flashInSheet) return panAboveSheet(flashKey);
     const node = builderNodes.find((n) => n.node_key === flashKey);
     if (!node) return;
     const x = (node.position_x ?? 0) + NODE_WIDTH / 2;
@@ -878,7 +895,7 @@ function FlowCanvasInner({ phone }: { phone: boolean }) {
       zoom: reactFlow.getZoom(),
       duration: 400,
     });
-  }, [flashKey, builderNodes, reactFlow, flashInSheet]);
+  }, [flashKey, builderNodes, reactFlow, flashInSheet, panAboveSheet]);
 
   const handleNodeClick = useCallback(
     (_event: React.MouseEvent, node: RfNode<NodeData>) => {
@@ -1205,21 +1222,12 @@ function FlowCanvasInner({ phone }: { phone: boolean }) {
   // A step opened near the right edge would sit under the floating panel: pan it into view.
   useEffect(() => {
     if (!selectedNodeKey) return;
+    if (phone) return panAboveSheet(selectedNodeKey);
     // Two frames: a step that was just added is on the canvas (and measured) by then.
     let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => {
       const node = reactFlow.getNode(selectedNodeKey);
       const rect = containerRef.current?.getBoundingClientRect();
       if (!node || !rect) return;
-      if (phone) {
-        // The step's settings cover the lower part of the canvas: show the step above them.
-        const from = reactFlow.flowToScreenPosition(node.position);
-        const to = reactFlow.flowToScreenPosition({ x: node.position.x + (node.measured?.width ?? NODE_WIDTH), y: node.position.y + (node.measured?.height ?? NODE_HEIGHT) });
-        const by = panForSheet({ left: from.x, top: from.y, right: to.x, bottom: to.y }, rect, SHEET_FRACTION);
-        if (!by) return;
-        const at = reactFlow.getViewport();
-        void reactFlow.setViewport({ ...at, x: at.x + by.dx, y: at.y + by.dy }, { duration: 300 });
-        return;
-      }
       // + 40: the output "+" stubs stand just right of the card.
       const right = reactFlow.flowToScreenPosition({ x: node.position.x + (node.measured?.width ?? NODE_WIDTH) + 40, y: node.position.y }).x;
       const limit = rect.right - PANEL_ROOM - 16;
@@ -1228,7 +1236,7 @@ function FlowCanvasInner({ phone }: { phone: boolean }) {
       void reactFlow.setViewport({ ...view, x: view.x - (right - limit) }, { duration: 300 });
     }); });
     return () => cancelAnimationFrame(frame);
-  }, [selectedNodeKey, reactFlow, phone]);
+  }, [selectedNodeKey, reactFlow, phone, panAboveSheet]);
   // Phone: a bottom sheet (settings or the step menu) is up, so the tools under it are put away.
   const sheetOpen = phone && (panelOpen || !!dropPicker || addMenuOpen);
   // The side panel is open and takes room from the canvas's right side.
