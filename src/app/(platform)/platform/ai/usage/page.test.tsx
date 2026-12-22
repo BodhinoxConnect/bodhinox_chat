@@ -26,7 +26,9 @@ const ALERT: AiCostAlert = { dailyMicroUsd: 1_000_000, updatedBy: 'ops@bodhinox.
   workspaces: [{ accountId: A, workspaceName: 'Acme Clinic', planId: 'pro', day: '2026-12-05', costMicroUsd: 2_500_000, calls: 4 }] };
 const PRICES = { prices: [{ id: 'p1', provider: 'openai', model: 'text-embedding-3-small', kind: 'embedding', inputMicroUsdPerMtok: 20_000,
   outputMicroUsdPerMtok: 0, effectiveFrom: '2026-11-03T00:00:00Z', source: 'manual' }],
-  missing: [{ provider: 'openrouter', model: 'vendor/model-x', kind: 'chat', calls: 4, totalTokens: 1000, lastSeen: '2026-12-05T00:00:00Z' }] };
+  missing: [{ provider: 'openrouter', model: 'vendor/model-x', kind: 'chat', calls: 4, totalTokens: 1000, lastSeen: '2026-12-05T00:00:00Z' }],
+  holds: [{ id: 'h1', provider: 'openrouter', model: 'vendor/model-y', kind: 'chat', currentInput: 125_000, currentOutput: 500_000, proposedInput: 50_000,
+    proposedOutput: 500_000, firstSeen: '2026-12-04T00:00:00Z', lastSeen: '2026-12-05T00:00:00Z' }] };
 
 vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
 vi.mock('../../../_components/platform-api', async (importOriginal) => {
@@ -38,6 +40,7 @@ vi.mock('../../../_components/platform-api', async (importOriginal) => {
 
 import en from '../../../../../../messages/en.json';
 import es from '../../../../../../messages/es.json';
+import hi from '../../../../../../messages/hi.json';
 import ko from '../../../../../../messages/ko.json';
 import pt from '../../../../../../messages/pt.json';
 import { PlatformRoleProvider } from '../../../_components/platform-role';
@@ -72,7 +75,7 @@ describe('AI usage and cost page', () => {
   });
 
   it('renders in Spanish, Korean and Portuguese with no missing strings', () => {
-    for (const [locale, messages] of [['es', es], ['ko', ko], ['pt', pt]] as const) {
+    for (const [locale, messages] of [['es', es], ['ko', ko], ['pt', pt], ['hi', hi]] as const) {
       expect(() => render(<UsagePage />, 'super_admin', locale, messages)).not.toThrow();
       expect(() => render(<PricesPage />, 'super_admin', locale, messages)).not.toThrow();
     }
@@ -90,5 +93,9 @@ describe('AI prices page', () => {
     expect(billing).toContain('text-embedding-3-small');
     expect(billing).not.toContain('data-testid="ai-price-editor"');
     expect(billing).not.toContain('Set price');
+    // The held change with its exact prices: everyone reads it, only a super admin can answer.
+    for (const html of [admin, billing]) expect(html).toContain('Now $0.125 in / $0.5 out. OpenRouter: $0.05 in / $0.5 out.');
+    expect(admin).toContain('Review');
+    expect(billing).not.toContain('Review');
   });
 });

@@ -6542,13 +6542,13 @@
     },
     "aiConfig": {
       "title": "Agent setup",
-      "description": "Choose OpenAI, Anthropic, an OpenAI-compatible API, or Google Gemini. Gemini uses the server-side GEMINI_API_KEY; other providers use your encrypted account key. This powers AI drafts, auto-replies, and the Playground.",
+      "description": "Choose how AI answers: Bodhinox AI, included in your plan, or your own provider with your own key. This powers AI drafts, auto-replies and the Playground.",
       "adminOnlyConfig": "Only admins and owners can change the AI configuration.",
       "loadFailed": "Failed to load AI configuration",
       "providerAndKey": "Provider & key",
       "encryptionNotice": "Your key is encrypted at rest (AES-256-GCM) and never shown again after saving.",
-      "geminiSecurityNotice": "Gemini uses the server's GEMINI_API_KEY; the key is never sent to this page or stored in the account database.",
-      "geminiEnvHint": "Set GEMINI_API_KEY in the server environment, then test the connection. The key is managed by the operator, not entered here.",
+      "geminiSecurityNotice": "Gemini runs on a key that Bodhinox keeps on its servers. It is never sent to this page or stored with your account.",
+      "geminiEnvHint": "There is no key to enter for Gemini. Choose a model, then test the connection.",
       "testConnection": "Test connection",
       "provider": "Provider",
       "model": "Model",
@@ -20739,6 +20739,18 @@
         "manual": "Set by hand",
         "openrouter": "From OpenRouter"
       },
+      "holds": {
+        "title": "Waiting for approval",
+        "help": "OpenRouter's price for these models moved by more than half. The old price stays in use until you approve the new one.",
+        "change": "Now {fromIn} in / {fromOut} out. OpenRouter: {toIn} in / {toOut} out.",
+        "review": "Review",
+        "reviewTitle": "Review price change",
+        "approve": "Use the new price",
+        "dismiss": "Keep the current price",
+        "approved": "New price in use.",
+        "dismissed": "Current price kept.",
+        "working": "Saving…"
+      },
       "missing": {
         "title": "Price missing",
         "help": "These models were used in the last 30 days without a price, so their cost was not recorded. Set a price so new calls are counted.",
@@ -20747,7 +20759,8 @@
       "setPrice": "Set price",
       "table": {
         "title": "Prices in effect",
-        "help": "Per million tokens."
+        "help": "Per million tokens.",
+        "followNote": "Prices of OpenRouter models are checked against OpenRouter's list once a day. Small changes are applied; big ones wait for approval."
       },
       "columns": {
         "model": "Model",
@@ -20780,7 +20793,9 @@
         "invalid": "Check the provider, model, prices and reason.",
         "invalid_ai_price": "Check the provider, model and prices.",
         "reason_required": "Write a reason of at least 10 characters.",
-        "rate_limited": "Too many changes. Try again shortly."
+        "rate_limited": "Too many changes. Try again shortly.",
+        "ai_price_hold_not_open": "This change was already handled. The list has been refreshed.",
+        "ai_price_hold_changed": "OpenRouter's price changed again. Check the new numbers."
       }
     },
     "nearLimits": {

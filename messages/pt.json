@@ -6542,13 +6542,13 @@
     },
     "aiConfig": {
       "title": "Configuração do agente",
-      "description": "Escolha OpenAI, Anthropic, uma API compatível com OpenAI ou Google Gemini. O Gemini usa GEMINI_API_KEY do servidor; os outros provedores usam a chave criptografada da conta. Isso alimenta rascunhos, respostas automáticas e o Playground.",
+      "description": "Escolha como a IA responde: Bodhinox AI, incluída no seu plano, ou seu próprio provedor com sua própria chave. Isso alimenta rascunhos, respostas automáticas e o Playground.",
       "adminOnlyConfig": "Somente administradores e proprietários podem alterar a configuração de IA.",
       "loadFailed": "Falha ao carregar a configuração de IA",
       "providerAndKey": "Provedor e chave",
       "encryptionNotice": "Sua chave é criptografada em repouso (AES-256-GCM) e nunca é exibida novamente depois de salva.",
-      "geminiSecurityNotice": "O Gemini usa GEMINI_API_KEY do servidor; a chave não é enviada a esta página nem salva no banco de dados da conta.",
-      "geminiEnvHint": "Configure GEMINI_API_KEY no servidor e teste a conexão. A chave é gerenciada lá, não neste formulário.",
+      "geminiSecurityNotice": "O Gemini funciona com uma chave que o Bodhinox guarda em seus servidores. Ela nunca é enviada a esta página nem salva com a sua conta.",
+      "geminiEnvHint": "Não há chave para informar no Gemini. Escolha um modelo e teste a conexão.",
       "testConnection": "Testar conexão",
       "provider": "Provedor",
       "model": "Modelo",
@@ -20739,6 +20739,18 @@
         "manual": "Definido manualmente",
         "openrouter": "Do OpenRouter"
       },
+      "holds": {
+        "title": "Aguardando aprovação",
+        "help": "O preço do OpenRouter para estes modelos mudou mais da metade. O preço antigo continua em uso até você aprovar o novo.",
+        "change": "Agora {fromIn} entrada / {fromOut} saída. OpenRouter: {toIn} entrada / {toOut} saída.",
+        "review": "Revisar",
+        "reviewTitle": "Revisar mudança de preço",
+        "approve": "Usar o novo preço",
+        "dismiss": "Manter o preço atual",
+        "approved": "Novo preço em uso.",
+        "dismissed": "Preço atual mantido.",
+        "working": "Salvando…"
+      },
       "missing": {
         "title": "Preço ausente",
         "help": "Estes modelos foram usados nos últimos 30 dias sem preço, então o custo não foi registrado. Defina um preço para contar as novas chamadas.",
@@ -20747,7 +20759,8 @@
       "setPrice": "Definir preço",
       "table": {
         "title": "Preços em vigor",
-        "help": "Por milhão de tokens."
+        "help": "Por milhão de tokens.",
+        "followNote": "Os preços dos modelos do OpenRouter são comparados com a lista do OpenRouter uma vez por dia. Mudanças pequenas são aplicadas; as grandes aguardam aprovação."
       },
       "columns": {
         "model": "Modelo",
@@ -20780,7 +20793,9 @@
         "invalid": "Confira o provedor, o modelo, os preços e o motivo.",
         "invalid_ai_price": "Confira o provedor, o modelo e os preços.",
         "reason_required": "Escreva um motivo com pelo menos 10 caracteres.",
-        "rate_limited": "Alterações demais. Tente de novo em instantes."
+        "rate_limited": "Alterações demais. Tente de novo em instantes.",
+        "ai_price_hold_not_open": "Esta mudança já foi tratada. A lista foi atualizada.",
+        "ai_price_hold_changed": "O preço do OpenRouter mudou de novo. Confira os novos números."
       }
     },
     "nearLimits": {

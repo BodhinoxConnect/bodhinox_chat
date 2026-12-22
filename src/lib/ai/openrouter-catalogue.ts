@@ -46,6 +46,14 @@ export async function getOpenRouterCatalogue(): Promise<{ models: OpenRouterMode
   return { models: parseOpenRouterCatalogue(null), available: false }
 }
 
+/**
+ * The catalogue as it is right now: no cache read, no cache write, never a stale copy. null when it could not be
+ * read. For the daily price refresh, which must not act on old prices.
+ */
+export async function fetchOpenRouterCatalogueFresh(): Promise<OpenRouterModel[] | null> {
+  return (await fetchCatalogue())?.models ?? null
+}
+
 /** Test hook: forget the cached catalogue. */
 export function __resetOpenRouterCatalogueForTests(): void {
   cached = null

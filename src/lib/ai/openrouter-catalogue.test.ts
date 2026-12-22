@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { __resetOpenRouterCatalogueForTests, CATALOGUE_TTL_MS, getOpenRouterCatalogue } from './openrouter-catalogue'
+import { __resetOpenRouterCatalogueForTests, CATALOGUE_TTL_MS, fetchOpenRouterCatalogueFresh, getOpenRouterCatalogue } from './openrouter-catalogue'
 
 const catalogue = (...ids: string[]) => Response.json({ data: ids.map((id) => ({
   id, name: id, pricing: { prompt: '0.000001', completion: '0.000002' }, architecture: { input_modalities: ['text'], output_modalities: ['text'] },
@@ -52,5 +52,27 @@ describe('getOpenRouterCatalogue', () => {
     __resetOpenRouterCatalogueForTests()
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('<html>')))
     expect((await getOpenRouterCatalogue()).available).toBe(false)
+  })
+})
+
+describe('fetchOpenRouterCatalogueFresh', () => {
+  it('asks again although a copy is cached, and leaves that copy as it was', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(catalogue('a/one')).mockResolvedValueOnce(catalogue('b/two')))
+    await getOpenRouterCatalogue()
+    expect((await fetchOpenRouterCatalogueFresh())?.map((m) => m.id)).toEqual(['openrouter/free', 'b/two'])
+    expect((await getOpenRouterCatalogue()).models.map((m) => m.id)).toEqual(['openrouter/free', 'a/one'])
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('returns null, never the cached copy, when the catalogue cannot be read', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(catalogue('a/one'))
+      .mockResolvedValueOnce(new Response('nope', { status: 500 }))
+      .mockResolvedValueOnce(new Response('x', { headers: { 'content-length': String(50 * 1024 * 1024) } }))
+      .mockResolvedValueOnce(new Response('<html>'))
+      .mockRejectedValueOnce(new Error('offline'))
+    vi.stubGlobal('fetch', fetchMock)
+    await getOpenRouterCatalogue()
+    for (let i = 0; i < 4; i++) expect(await fetchOpenRouterCatalogueFresh()).toBeNull()
+    expect(await getOpenRouterCatalogue()).toMatchObject({ available: true, models: [{ id: 'openrouter/free' }, { id: 'a/one' }] })
   })
 })
