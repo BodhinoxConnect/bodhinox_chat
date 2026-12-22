@@ -533,6 +533,8 @@ things happen in your account.
 | `conversation.assigned`   | A conversation was assigned to a team member                 |
 | `conversation.closed`     | A conversation was closed                                    |
 | `deal.created`            | A deal was created                                           |
+| `ticket.created`          | A customer ticket was created (ids only, never its text)     |
+| `ticket.status_changed`   | A customer ticket changed status (ids only, never its text)  |
 
 The `call.*` events need calling to be turned on for the installation,
 and go to endpoints that receive WhatsApp events. While calling is off,
@@ -546,7 +548,7 @@ outcome was not confirmed; if WhatsApp reports the result later, no second
 `GET /api/v1/calls/{id}`. A temporary permission that runs out sends no
 event; `expires_at` carries the time.
 
-The last seven events (contacts, tags, assignment, closing, new deals)
+The seven events before the ticket ones (contacts, tags, assignment, closing, new deals)
 need `WEBHOOK_CRM_EVENTS_ENABLED=true` on the installation; without it,
 subscribing to one answers `400`. Good to know:
 
@@ -568,6 +570,14 @@ subscribing to one answers `400`. Good to know:
 - Nothing is sent when the contact, conversation or deal is deleted
   before the event goes out.
 
+The `ticket.*` events need `CUSTOMER_TICKETS_ENABLED=true` on the
+installation; without it, creating an endpoint with one, or adding one to an
+existing endpoint, is refused with `400`, and events an endpoint already has
+are kept. One event is sent per new ticket and per status change. They never
+carry the subject, the description or a field value; tickets have no public
+API. `status` and `previous_status` describe the change itself, the other
+fields the ticket when the event is sent.
+
 ### Managing endpoints
 
 Admins can add, pause and delete endpoints in **Settings → API &
@@ -578,7 +588,7 @@ webhooks**. Through the API, all under scope `webhooks:manage`:
 - `GET /api/v1/webhooks/{id}` — read one.
 - `PATCH /api/v1/webhooks/{id}` — update `url`, `events`, `channels`, or `is_active` (re-enabling clears the failure counter).
 - `DELETE /api/v1/webhooks/{id}` — remove one.
-- `GET /api/v1/webhooks/samples/{event}`: an example delivery of that event under `data`, with fixed fake values and your account id. Nothing is sent. `404` for an unknown event, and for the contact, tag, assignment, closing and new-deal events while they cannot be subscribed to.
+- `GET /api/v1/webhooks/samples/{event}`: an example delivery of that event under `data`, with fixed fake values and your account id. Nothing is sent. `404` for an unknown event, and for the contact, tag, assignment, closing, new-deal and ticket events while they cannot be subscribed to.
 
 **Channels.** Each endpoint lists the channels whose events it receives:
 `"channels": ["whatsapp"]` (the default, and the value of every endpoint
@@ -587,7 +597,7 @@ created before Instagram), `["instagram"]`, or both. Conversation events
 `flow.completed`, `conversation.assigned`, `conversation.closed`) go only to endpoints that opted into the conversation's
 channel, so an existing endpoint never receives an Instagram event.
 `broadcast.completed` and `template.status_updated` are WhatsApp events.
-Order, payment-link, appointment, `contact.*` and `deal.created` events are workspace events and go to
+Order, payment-link, appointment, `contact.*`, `ticket.*` and `deal.created` events are workspace events and go to
 every subscribed endpoint.
 
 ```bash
@@ -660,6 +670,9 @@ absent on workspace events.
 // deal.created
 { "deal_id": "…", "pipeline_id": "…", "stage_id": "…", "stage_name": "New", "contact_id": "…", "conversation_id": null,
   "title": "Website order", "value": 1200.5, "currency": "INR", "status": "open", "assigned_to_user_id": null, "created_at": "…" }
+// ticket.created, ticket.status_changed (only the second has previous_status)
+{ "ticket_id": "…", "number": 12, "status": "solved", "previous_status": "open", "priority": "high", "contact_id": "…",
+  "conversation_id": "…", "assigned_to_user_id": "…", "team_id": null, "due_at": null, "created_at": "…", "solved_at": "…" }
 ```
 
 Headers: `X-Wacrm-Event`, `X-Wacrm-Webhook-Id`, and `X-Wacrm-Signature`.

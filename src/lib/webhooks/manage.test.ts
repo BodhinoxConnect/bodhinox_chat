@@ -143,3 +143,23 @@ describe('CRM events (v1.2-c)', () => {
     expect(writes.map((write) => write.values.events)).toEqual([['contact.created'], ['deal.created']]);
   });
 });
+
+describe('ticket events (v2.2-e)', () => {
+  const body = { url: 'https://hooks.example.com/x', events: ['message.received', 'ticket.created'] };
+  afterEach(() => vi.unstubAllEnvs());
+  it('switch off: cannot be added, but an endpoint keeps the ones it has', async () => {
+    vi.stubEnv('CUSTOMER_TICKETS_ENABLED', '');
+    storedEvents = ['ticket.created'];
+    await expect(createWebhook(db, 'acct', 'user', body)).rejects.toBeInstanceOf(WebhookInputError);
+    await expect(updateWebhook(db, 'acct', 'w1', { events: ['ticket.created', 'ticket.status_changed'] })).rejects.toBeInstanceOf(WebhookInputError);
+    expect(writes).toEqual([]);
+    await updateWebhook(db, 'acct', 'w1', { events: body.events });
+    expect(writes).toHaveLength(1);
+  });
+  it('switch on: both writes pass', async () => {
+    vi.stubEnv('CUSTOMER_TICKETS_ENABLED', 'true');
+    await createWebhook(db, 'acct', 'user', body);
+    await updateWebhook(db, 'acct', 'w1', { events: ['ticket.status_changed'] });
+    expect(writes).toHaveLength(2);
+  });
+});

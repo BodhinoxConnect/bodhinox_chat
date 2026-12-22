@@ -16,6 +16,7 @@ import {
 import { callingEnabled } from '@/lib/whatsapp/calling/flag';
 import { failureSummaryEnabled } from '@/lib/automations/failure-summary-flag';
 import { templateApprovalAutosendEnabled } from '@/lib/broadcasts/template-autosend-flag';
+import { customerTicketsEnabled } from '@/lib/customer-tickets/flag';
 import { tasksOnLeadsEnabled } from '@/lib/tasks/flag';
 import { notifyAllChatsEnabled } from './all-chats';
 
@@ -47,7 +48,8 @@ export function visibleNotificationEvents(env: Record<string, string | undefined
     ...(notifyAllChatsEnabled(env) ? [] : ALL_CHATS_NOTIFICATION_EVENTS),
     ...(templateApprovalAutosendEnabled(env) ? [] : ['template_approved']),
     ...(failureSummaryEnabled(env) ? [] : ['automation_summary']),
-    ...(tasksOnLeadsEnabled(env) ? [] : ['task_due']),
+    // Customer ticket alerts (v2.2-e) follow the task reminder setting.
+    ...(tasksOnLeadsEnabled(env) || customerTicketsEnabled(env) ? [] : ['task_due']),
   ];
   return NOTIFICATION_EVENTS.filter((event) => !hidden.includes(event));
 }

@@ -27,12 +27,12 @@ vi.mock('./use-tickets', async (original) => ({
 }));
 
 import { ContactTickets } from './contact-tickets';
-import { TicketDialog, TicketHistoryLine } from './ticket-dialog';
+import { changedFieldValues, offersSolvedMessage, TicketDialog, ticketDueAt, TicketHistoryLine, TicketNoticeLine } from './ticket-dialog';
 import { ticketCount, ticketFailureKey, ticketsUrl } from './use-tickets';
 
 const ticket = (over: Partial<TicketDto> = {}): TicketDto => ({
   id: 't1', number: 12, subject: 'Lamp <b>broken</b>', description: null, status: 'open', priority: 'normal', due_at: null, assigned_to: null, team_id: null,
-  contact_id: 'p1', conversation_id: 'c1', message_id: null, created_by: null, solved_at: null, closed_at: null, created_at: '', updated_at: '', ...over,
+  contact_id: 'p1', conversation_id: 'c1', message_id: null, created_by: null, solved_at: null, closed_at: null, overdue_at: null, created_at: '', updated_at: '', ...over,
 });
 const render = (node: React.ReactNode) => renderToStaticMarkup(
   <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">{node}</NextIntlClientProvider>);
@@ -112,5 +112,31 @@ describe('TicketDialog', () => {
     expect(line({ kind: 'assignee', to_value: 'u1' })).toContain('from none to assignee Asha');
     expect(line({ kind: 'team', from_value: 'gone' })).toContain('from ? to none');
     expect(line({ kind: 'subject' })).toContain('Subject edited');
+  });
+});
+
+describe('ticket dialog, part 2 (v2.2-e)', () => {
+  it('a picked day is due at its end in the workspace zone, and still reads as that day', () => {
+    expect(ticketDueAt('2027-03-05', 'Asia/Kolkata')).toBe('2027-03-05T18:29:00.000Z');
+    expect(ticketDueAt('2027-03-05', 'America/Los_Angeles')).toBe('2027-03-06T07:59:00.000Z');
+    expect(ticketDueAt('', 'UTC')).toBeNull();
+    h.tickets = [ticket({ due_at: '2027-03-05T18:29:00.000Z' })];
+    expect(list()).toMatch(/Mar 5|5 Mar/);
+  });
+  it('sends only the field values that changed; an emptied one is cleared', () => {
+    const field = (id: string, value: string | null) => ({ id, name: id, type: 'text' as const, choices: [], value });
+    expect(changedFieldValues([field('a', 'x'), field('b', 'y'), field('c', null), field('d', 'z')], { a: 'x ', b: ' ', c: 'new' })).toEqual({ b: null, c: 'new' });
+  });
+  it('offers to tell the customer only while solving a ticket with a chat, and only when it is turned on', () => {
+    expect(offersSolvedMessage(ticket(), 'solved', true)).toBe(true);
+    for (const [before, status, enabled] of [[ticket(), 'solved', false], [ticket(), 'closed', true], [ticket({ status: 'solved' }), 'solved', true], [ticket({ conversation_id: null }), 'solved', true], [null, 'solved', true]] as const)
+      expect(offersSolvedMessage(before, status, enabled)).toBe(false);
+  });
+  it('says what became of the message', () => {
+    const line = (status: 'sent' | 'skipped' | 'unknown' | 'pending', reason: 'window_closed' | null = null) => render(<TicketNoticeLine notice={{ status, reason, created_at: 'then' }} />);
+    expect(line('sent')).toContain('The customer was told on then.');
+    expect(line('skipped', 'window_closed')).toContain('not told: the customer has not written in the last 24 hours');
+    expect(line('unknown')).toContain('Check the chat before sending again');
+    expect(line('pending')).toContain('on its way');
   });
 });

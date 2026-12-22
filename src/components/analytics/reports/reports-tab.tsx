@@ -28,6 +28,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { authFetch } from "@/lib/auth/client";
 import { REPORT_FORMATS, REPORT_KINDS, requestableKinds, isShareableKind, type ReportFormat, type RunKind } from "@/lib/analytics/report-kinds";
 import { callingPublicEnabled } from "@/lib/whatsapp/calling/flag";
+import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
 import { SchedulesPanel } from "./schedules-panel";
 import { SharePanel } from "./share-panel";
 
@@ -67,6 +68,7 @@ const statusClass: Record<Status, string> = {
 
 export function ReportsTab({ canManage }: { canManage: boolean }) {
   const t = useTranslations("Analytics.reports");
+  const { data: channels } = useWorkspaceChannels();
   const format = useFormatter();
   const [kind, setKind] = useState<Kind>("campaign_summary");
   const [preset, setPreset] = useState<Preset>("30d");
@@ -153,7 +155,7 @@ export function ReportsTab({ canManage }: { canManage: boolean }) {
                   <SelectValue>{(v: string) => t(`kinds.${v as Kind}`)}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  {requestableKinds(callingPublicEnabled()).map((k) => <SelectItem key={k} value={k}>{t(`kinds.${k}`)}</SelectItem>)}
+                  {requestableKinds(callingPublicEnabled(), channels?.tickets === true).map((k) => <SelectItem key={k} value={k}>{t(`kinds.${k}`)}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>

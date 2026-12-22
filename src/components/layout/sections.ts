@@ -33,8 +33,8 @@ export const AUTOMATION_KEYWORDS_PATH = '/automation/keywords';
 export const AUTOMATION_SEQUENCES_PATH = '/automation/sequences';
 export const AUTOMATION_RULES_PATH = '/automation/rules';
 
-/** No section has more tabs than this: more would not fit one row of tabs. */
-export const MAX_TABS = 5;
+/** No section has more tabs than this; the row scrolls sideways where it does not fit (Sales with Tasks and Tickets on). */
+export const MAX_TABS = 6;
 
 /** The channels the nav shows. With none known (still loading, or a load failed) the no-row default: WhatsApp. */
 export function navChannels(enabled: readonly Channel[] | null | undefined): Channel[] {
@@ -50,9 +50,9 @@ const under = (pathname: string, href: string) =>
 /**
  * The sections for a workspace's enabled channels, in sidebar order (Settings last). `webchat`
  * (v1.2-w3, the workspace has a website chat widget): web chats are listed only in the All view, so
- * Inbox links there even with one channel enabled. `tasks` (v1.3-h, its switch is on): Sales has a Tasks tab.
+ * Inbox links there even with one channel enabled. `tasks` (v1.3-h, its switch is on): Sales has a Tasks tab. `tickets` (v2.2-e): and a Tickets tab.
  */
-export function buildSections(enabled: readonly Channel[] | null | undefined, opts?: { webchat?: boolean; tasks?: boolean }): Section[] {
+export function buildSections(enabled: readonly Channel[] | null | undefined, opts?: { webchat?: boolean; tasks?: boolean; tickets?: boolean }): Section[] {
   const channels = navChannels(enabled);
   const both = channels.length > 1 || opts?.webchat === true;
   const sections: Section[] = [
@@ -106,6 +106,7 @@ export function buildSections(enabled: readonly Channel[] | null | undefined, op
         { href: '/commerce/orders', labelKey: 'orders' },
         { href: '/commerce/payments', labelKey: 'payments' },
         ...(opts?.tasks ? [{ href: '/tasks', labelKey: 'tasks' }] : []),
+        ...(opts?.tickets ? [{ href: '/tickets', labelKey: 'tickets' }] : []),
       ],
     },
     {

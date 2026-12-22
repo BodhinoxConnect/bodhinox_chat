@@ -4,21 +4,24 @@
 /** Kinds a member can request or schedule by name (each has a fixed layout). */
 export const REPORT_KINDS = [
   'campaign_daily', 'campaign_summary', 'member_campaigns', 'agent_performance',
-  'product_summary', 'service_summary', 'commerce_daily', 'ads_summary', 'call_summary',
+  'product_summary', 'service_summary', 'commerce_daily', 'ads_summary', 'call_summary', 'ticket_summary',
 ] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
 
 /** WhatsApp call counts per day and number (v2.0-f); only while WHATSAPP_CALLING_ENABLED is on. */
 export const CALL_SUMMARY_KIND = 'call_summary' as const;
 
-/** False only for call_summary while calling is off (it is then refused like an unknown kind). */
-export function kindAvailable(kind: string, callsOn: boolean): boolean {
-  return kind !== CALL_SUMMARY_KIND || callsOn;
+/** Customer tickets opened, solved and gone overdue per day (v2.2-e); only while CUSTOMER_TICKETS_ENABLED is on. */
+export const TICKET_SUMMARY_KIND = 'ticket_summary' as const;
+
+/** False only for call_summary while calling is off and ticket_summary while tickets are off (then refused like an unknown kind). */
+export function kindAvailable(kind: string, callsOn: boolean, ticketsOn = false): boolean {
+  return (kind !== CALL_SUMMARY_KIND || callsOn) && (kind !== TICKET_SUMMARY_KIND || ticketsOn);
 }
 
 /** The kinds the request and schedule menus offer. */
-export function requestableKinds(callsOn: boolean): ReportKind[] {
-  return REPORT_KINDS.filter((kind) => kindAvailable(kind, callsOn));
+export function requestableKinds(callsOn: boolean, ticketsOn = false): ReportKind[] {
+  return REPORT_KINDS.filter((kind) => kindAvailable(kind, callsOn, ticketsOn));
 }
 
 /**
@@ -63,6 +66,8 @@ export const KIND_MIN_ROLE: Record<RunKind, ShareRole> = {
   saved_report: 'viewer',
   // Customers' phone numbers and, when the admin asked for it, message text.
   message_log: 'admin',
+  // Counts every ticket, also those on chats an agent or viewer may not see.
+  ticket_summary: 'admin',
 };
 
 /** False for a message log export: it holds customers' numbers, so every download is checked against contacts.export. */

@@ -9,6 +9,7 @@
  */
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { getT } from '@/lib/i18n/translate';
 import { PHONE_LIKE } from '@/lib/inbox/masking-apply';
 import { createNotification, MAX_NOTIFICATION_RECIPIENTS, type CreateNotificationResult, type NotificationEvent } from '@/lib/inbox/notify';
 import { notifyAllChatsEnabled } from './all-chats';
@@ -488,5 +489,26 @@ export async function notifyHandoffUnassigned(
     dedupeKey: `${input.reminder ? 'handoff-reminder' : 'handoff-unassigned'}:${input.conversationId}:${ms}`,
     conversationId: input.conversationId,
     contactId: input.contactId,
+  });
+}
+
+/**
+ * Tell a ticket's people that it is due soon or overdue (v2.2-e, src/lib/customer-tickets/due.ts), through the task reminder
+ * setting. Fixed text: no number, subject, contact or chat. The caller passes only members who can see the ticket. The
+ * dedupe key carries the due time, so a moved due date alerts again and a repeated call is a no-op.
+ */
+export async function notifyTicketDue(
+  tx: TenantTransaction,
+  accountId: string,
+  input: { ticketId: string; userIds: string[]; kind: 'due_soon' | 'overdue'; dueAt: Date },
+): Promise<CreateNotificationResult> {
+  if (!input.userIds.length) return EMPTY;
+  return createNotification(tx, {
+    accountId,
+    userIds: input.userIds,
+    event: 'task_due',
+    title: getT('CustomerTickets.notification')(input.kind === 'overdue' ? 'overdue' : 'dueSoon'),
+    link: `/tickets?ticket=${input.ticketId}`,
+    dedupeKey: `${input.kind === 'overdue' ? 'ticket-overdue' : 'ticket-due'}:${input.ticketId}:${input.dueAt.getTime()}`,
   });
 }

@@ -13,7 +13,7 @@ vi.mock('@/lib/auth/session', async () => {
 });
 vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_ctx: unknown, work: (tx: unknown) => unknown) => work({}) }));
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: () => ({ success: h.allowed }), rateLimitResponse: () => Response.json({}, { status: 429 }) }));
-vi.mock('@/lib/customer-tickets/core', () => ({ listTickets: h.list, getTicket: h.get, createTicket: h.create, updateTicket: h.update }));
+vi.mock('@/lib/customer-tickets/core', () => ({ listTicketPage: h.list, getTicket: h.get, createTicket: h.create, updateTicket: h.update }));
 
 import { AppointmentError } from '@/lib/appointments/types';
 import { GET, POST } from './route';
@@ -29,8 +29,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   Object.assign(h, { role: 'agent', csrf: true, allowed: true, sessions: 0 });
   vi.stubEnv('CUSTOMER_TICKETS_ENABLED', 'true');
-  h.list.mockResolvedValue([]);
-  h.get.mockResolvedValue({ ticket: { id: TICKET }, events: [{ id: 'e' }] });
+  h.list.mockResolvedValue({ tickets: [], nextCursor: 'more' });
+  h.get.mockResolvedValue({ ticket: { id: TICKET }, events: [{ id: 'e' }], fields: [{ id: 'f' }], notice: null });
   h.create.mockResolvedValue({ id: TICKET });
   h.update.mockResolvedValue({ id: TICKET });
 });
@@ -50,8 +50,9 @@ describe('/api/tickets (v2.2-d)', () => {
     const res = await get(`?contact_id=${TICKET}&status=open&limit=50`);
     expect(res.status).toBe(200);
     expect(res.headers.get('Cache-Control')).toBe('private, no-store');
-    expect(h.list.mock.calls[0].slice(1)).toEqual([ACCOUNT, { id: undefined, conversationId: undefined, contactId: TICKET, status: 'open', limit: 50 }]);
-    expect(await (await getOne()).json()).toEqual({ item: { id: TICKET }, events: [{ id: 'e' }] });
+    expect(h.list.mock.calls[0].slice(1)).toEqual([ACCOUNT, { id: undefined, conversationId: undefined, contactId: TICKET, status: 'open', limit: 50, filters: {}, cursor: undefined }]);
+    expect(await res.json()).toEqual({ tickets: [], next_cursor: 'more' });
+    expect(await (await getOne()).json()).toEqual({ item: { id: TICKET }, events: [{ id: 'e' }], fields: [{ id: 'f' }], customer_notice: null });
     expect((await post({ subject: 'x' })).status).toBe(403);
     expect((await patch({ status: 'solved' })).status).toBe(403);
     expect(h.create).not.toHaveBeenCalled();
@@ -84,5 +85,12 @@ describe('/api/tickets (v2.2-d)', () => {
     h.update.mockRejectedValue(new AppointmentError('conflict'));
     const res = await patch({ status: 'open' });
     expect([res.status, (await res.json()).code]).toEqual([409, 'conflict']);
+  });
+
+  it('reads the page\'s filters and cursor, 50 at a time (v2.2-e)', async () => {
+    await get(`?statuses=open,nope&priority=high&assigned_to=me&team_id=${TICKET}&overdue=1&q=%2312&cursor=abc`);
+    expect(h.list.mock.calls[0][2]).toMatchObject({
+      limit: 50, cursor: 'abc', filters: { statuses: ['open'], priority: 'high', assignedTo: 'me', teamId: TICKET, overdue: true, q: '#12' },
+    });
   });
 });

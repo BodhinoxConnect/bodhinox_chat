@@ -14,6 +14,7 @@ describe('[v1.1-b] client route template', () => {
     expect(clientRouteTemplate('/contacts/0b5d6f1e-5a43-4c55-9f5e-0e6f2d3a9a10')).toBe('/contacts/:id');
     expect(clientRouteTemplate('/settings/team')).toBe('/settings/team');
     expect(clientRouteTemplate('/whatsapp/inbox')).toBe('/whatsapp/inbox');
+    expect(DASHBOARD_ROOTS.has('tickets')).toBe(true);
     expect(DASHBOARD_ROOTS.has('platform')).toBe(true);
   });
   it('uppercase, digits and over-long segments become :id; at most 6 segments; no query or hash', () => {

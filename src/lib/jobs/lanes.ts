@@ -104,6 +104,8 @@ export const TIMER_JOB_TYPES = [
   'deals.closing_reminders',
   // v1.4-m: picks the better version of an A/B campaign once its wait is over.
   'broadcast.ab_decide',
+  // v2.2-e: customer tickets due soon or overdue (only queued while CUSTOMER_TICKETS_ENABLED is on).
+  'tickets.due_sweep',
 ] as const;
 
 /**
