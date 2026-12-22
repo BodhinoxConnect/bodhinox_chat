@@ -33,7 +33,7 @@ async function priced(input: number, output: number, over: { source?: string; ag
 const refresh = async (model: string, input: number, output: number) => {
   const result = await runAiPriceRefresh(undefined, { db: getWorkerPrisma(), fetch: async () => [
     { id: model.toUpperCase(), name: model, inputPerMillion: input / 1e6, outputPerMillion: output / 1e6, contextLength: null, free: false } as OpenRouterModel] })
-  return (['applied', 'held', 'unchanged'] as const).find((k) => result[k] === 1) ?? 'skipped'
+  return (['applied', 'held', 'unchanged', 'dismissed'] as const).find((k) => result[k] === 1) ?? 'skipped'
 }
 const prices = async (model: string) => (await pool().query<{ input: number; output: number; source: string }>(
   `SELECT input_micro_usd_per_mtok::float8 AS input, output_micro_usd_per_mtok::float8 AS output, source FROM platform_ai_model_prices
@@ -181,11 +181,46 @@ describe.skipIf(!databases || !platformUrl)('OpenRouter price refresh on Postgre
     expect(await answer((await open(m))!.id, 'dismiss', 3_000_000, 1_000_000)).toEqual({ approved: false })
     expect(await prices(m)).toHaveLength(1)
     expect((await audits(m)).map((a) => a.action)).toEqual(['ai_price.hold_dismissed'])
-    expect(await refresh(m, 3_000_000, 1_000_000)).toBe('held')
+    expect(await refresh(m, 3_000_000, 1_000_000)).toBe('dismissed')
     expect(await open(m)).toBeUndefined()
     await refresh(m, 3_500_000, 1_000_000)
     expect(await open(m)).toMatchObject({ proposedInput: 3_500_000 })
     expect((await holds(m)).map((h) => h.status)).toEqual(['dismissed', 'open'])
+  })
+
+  it('small moves cannot add up past half of the last price a person set or approved', async () => {
+    const m = await priced(1_000_000, 1_000_000)
+    // As if the last automatic change was more than a day ago, before the next run.
+    const age = () => pool().query("UPDATE platform_ai_model_prices SET effective_from = effective_from - interval '21 hours' WHERE model = $1 AND source = 'openrouter'", [m])
+    expect(await refresh(m, 600_000, 1_000_000)).toBe('applied')
+    await age()
+    // 25% below the price in effect, 55% below the one set by hand.
+    expect(await refresh(m, 450_000, 1_000_000)).toBe('held')
+    expect(await inEffect(m)).toEqual([600_000, 1_000_000])
+    expect(await answer((await open(m))!.id, 'approve', 450_000, 1_000_000)).toEqual({ approved: true })
+    await age()
+    await pool().query("UPDATE platform_ai_price_holds SET resolved_at = resolved_at - interval '21 hours' WHERE model = $1", [m])
+    // The approved price is the new reference.
+    expect(await refresh(m, 300_000, 1_000_000)).toBe('applied')
+    await age()
+    expect(await refresh(m, 200_000, 1_000_000)).toBe('held')
+  })
+
+  it('refuses to approve a proposal not seen for 48 hours, until it is seen again; dismissing still works', async () => {
+    const m = await priced(1_000_000, 1_000_000)
+    await refresh(m, 3_000_000, 1_000_000)
+    const { id } = (await open(m))!
+    const unseen = () => pool().query("UPDATE platform_ai_price_holds SET last_seen_at = now() - interval '49 hours' WHERE id = $1", [id])
+    await unseen()
+    await expect(answer(id, 'approve', 3_000_000, 1_000_000)).rejects.toMatchObject({ status: 409, code: 'ai_price_hold_stale' })
+    expect(await prices(m)).toHaveLength(1)
+    expect(await refresh(m, 3_000_000, 1_000_000)).toBe('held')
+    expect(await answer(id, 'approve', 3_000_000, 1_000_000)).toEqual({ approved: true })
+    const gone = await priced(1_000_000, 1_000_000)
+    await refresh(gone, 3_000_000, 1_000_000)
+    const other = (await open(gone))!.id
+    await pool().query("UPDATE platform_ai_price_holds SET last_seen_at = now() - interval '49 hours' WHERE id = $1", [other])
+    expect(await answer(other, 'dismiss', 3_000_000, 1_000_000)).toEqual({ approved: false })
   })
 
   it('an approval and a refresh of the same model at the same time both finish, with one price in effect', async () => {

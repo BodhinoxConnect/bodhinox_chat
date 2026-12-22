@@ -25,7 +25,8 @@ import {
 type Data = { prices: AiPriceRow[]; missing: AiMissingPriceRow[]; holds: AiPriceHoldRow[] };
 type Kind = 'chat' | 'embedding';
 type Draft = { provider: string; model: string; kind: Kind; input: string; output: string; reason: string };
-const ERRORS = ['invalid', 'invalid_ai_price', 'reason_required', 'rate_limited', 'ai_price_hold_not_open', 'ai_price_hold_changed'] as const;
+const ERRORS = ['invalid', 'invalid_ai_price', 'reason_required', 'rate_limited', 'ai_price_hold_not_open', 'ai_price_hold_changed',
+  'ai_price_hold_stale'] as const;
 const PRICE = /^\d{1,7}(\.\d{1,6})?$/;
 const EMPTY: Draft = { provider: '', model: '', kind: 'chat', input: '', output: '', reason: '' };
 
@@ -36,6 +37,12 @@ function useHoldChange() {
   const t = useTranslations('Platform.aiPrices');
   return (h: AiPriceHoldRow) => t('holds.change', { fromIn: exactUsd(h.currentInput), fromOut: exactUsd(h.currentOutput),
     toIn: exactUsd(h.proposedInput), toOut: exactUsd(h.proposedOutput) });
+}
+
+/** When OpenRouter last showed the proposed price: an old one may be out of date (and cannot be approved after 48 hours). */
+function LastChecked({ hold }: { hold: AiPriceHoldRow }) {
+  const t = useTranslations('Platform.aiPrices');
+  return <span className="text-footnote text-muted-foreground block">{t('holds.lastChecked')} <ConsoleDate value={hold.lastSeen} time /></span>;
 }
 
 /** Approve or dismiss one held change. The page shows the outcome: the list reloads after every answer. */
@@ -69,7 +76,7 @@ function HoldReview({ hold, onDone }: { hold: AiPriceHoldRow; onDone: (notice: N
   return (
     <ConsoleSection title={t('holds.reviewTitle')} description={<span className="break-all">{hold.model}</span>} testId="ai-price-hold-review">
       <div className="flex flex-col gap-4">
-        <p className="text-sm">{change(hold)}</p>
+        <p className="text-sm">{change(hold)}<LastChecked hold={hold} /></p>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="ai-price-hold-reason">{t('fields.reason')}</Label>
           <Textarea id="ai-price-hold-reason" minLength={10} maxLength={500} value={reason} onChange={(e) => { setReason(e.target.value); setNotice(null); }} />
@@ -187,9 +194,9 @@ function PricesContent() {
                 {data.holds.map((h) => (
                   <GroupedListRow key={h.id}
                     title={<span className="break-all">{h.model}</span>}
-                    subtitle={<span className="whitespace-normal">{`${h.provider} · ${t(`kinds.${h.kind}`)} · ${change(h)}`}</span>}
+                    subtitle={<span className="whitespace-normal">{`${h.provider} · ${t(`kinds.${h.kind}`)} · ${change(h)}`}<LastChecked hold={h} /></span>}
                     onClick={canEdit ? () => { setHoldId(h.id); setHoldNotice(null); } : undefined}
-                    trailing={canEdit ? <span className="text-primary text-sm font-medium">{t('holds.review')}</span> : <ConsoleDate value={h.lastSeen} />} />
+                    trailing={canEdit ? <span className="text-primary text-sm font-medium">{t('holds.review')}</span> : undefined} />
                 ))}
               </GroupedList>
             </div>

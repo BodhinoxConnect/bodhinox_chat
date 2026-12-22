@@ -80,7 +80,7 @@ describe('runAiPriceRefresh', () => {
   it('writes nothing and does not fail when the catalogue is unavailable', async () => {
     const { db, calls } = fakeDb(['a/one'])
     await expect(runAiPriceRefresh(undefined, { fetch: async () => null, db })).resolves
-      .toEqual({ checked: 0, applied: 0, held: 0, unchanged: 0, skipped: 0, available: false })
+      .toEqual({ checked: 0, applied: 0, held: 0, unchanged: 0, dismissed: 0, skipped: 0, available: false })
     expect(calls).toEqual([])
   })
 
@@ -89,7 +89,7 @@ describe('runAiPriceRefresh', () => {
     const result = await runAiPriceRefresh(undefined, { db, fetch: async () => [
       model('openrouter/free', 0, 0), model('A/One', 0.1, 0.5), model('not/priced', 1, 1), model('x/bad', Number.NaN, 1)] })
     expect(calls).toEqual([['a/one', 100_000, 500_000]])
-    expect(result).toEqual({ checked: 4, applied: 1, held: 0, unchanged: 0, skipped: 3, available: true })
+    expect(result).toEqual({ checked: 4, applied: 1, held: 0, unchanged: 0, dismissed: 0, skipped: 3, available: true })
   })
 
   it('checks the lease before every call and stops when it is lost', async () => {
@@ -107,11 +107,19 @@ describe('runAiPriceRefresh', () => {
     })
     const result = await runAiPriceRefresh(undefined, { db, fetch: async () => ['a/one', 'a/two', 'a/three', 'a/four'].map((id) => model(id, 0.123456, 1)) })
     expect(calls).toHaveLength(4)
-    expect(result).toEqual({ checked: 4, applied: 1, held: 1, unchanged: 0, skipped: 2, available: true })
+    expect(result).toEqual({ checked: 4, applied: 1, held: 1, unchanged: 0, dismissed: 0, skipped: 2, available: true })
     const text = JSON.stringify(logs)
     expect(text).toContain('57014')
     expect(text).toContain('"held":1')
     expect(text).not.toMatch(/a\/(one|two|three|four)|123456|secret/)
+    expect(text).toContain('waiting for approval')
+  })
+
+  it('counts a change an admin already dismissed apart, with no "waiting for approval" warning', async () => {
+    const { db } = fakeDb(['a/one'], () => 'dismissed')
+    expect(await runAiPriceRefresh(undefined, { db, fetch: async () => [model('a/one', 1, 1)] }))
+      .toEqual({ checked: 1, applied: 0, held: 0, unchanged: 0, dismissed: 1, skipped: 0, available: true })
+    expect(JSON.stringify(logs)).not.toContain('waiting for approval')
   })
 })
 

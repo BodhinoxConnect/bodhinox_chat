@@ -64,7 +64,7 @@ describe('held price changes', () => {
       expect(h.query).not.toHaveBeenCalled();
     });
 
-  it.each(['ai_price_hold_not_open', 'ai_price_hold_changed'])('maps %s to 409', async (code) => {
+  it.each(['ai_price_hold_not_open', 'ai_price_hold_changed', 'ai_price_hold_stale'])('maps %s to 409', async (code) => {
     h.query.mockRejectedValue(new Error(`Raw query failed. Code: 22023. Message: ERROR: ${code}`));
     const res = await post(body);
     expect(res.status).toBe(409);

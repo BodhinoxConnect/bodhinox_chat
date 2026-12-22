@@ -3,14 +3,16 @@
 -- The worker's daily job (ai.price_refresh, src/lib/ai/price-refresh.ts) offers the catalogue price of every
 -- OpenRouter chat model that already has a price. The rule is enforced HERE, so the worker role cannot apply a
 -- large move: a price component that moves by more than half (or from 0 to anything) holds the whole change in
--- platform_ai_price_holds until a super admin approves or dismisses it in the console. Held prices live in their
+-- platform_ai_price_holds until a super admin approves or dismisses it in the console. The move is measured from the
+-- price in effect AND from the last price a person set or approved, so small daily moves cannot add up unseen. Held prices live in their
 -- own table because every reader of platform_ai_model_prices treats each row there as a live price.
 -- Prices already stored on ai_usage_log rows are never touched.
 --
 --   platform_ai_price_refresh(model, input, output)   worker only; provider 'openrouter' and kind 'chat' are fixed.
---     'no_price' | 'unchanged' | 'held' | 'recent' | 'applied'
+--     'no_price' | 'unchanged' | 'held' | 'dismissed' (an admin already refused exactly this change) | 'recent' | 'applied'
 --   crm_platform_ai_price_holds()                     console: the open holds, with the price in effect now
---   crm_platform_ai_price_hold_resolve(...)           console: approve (writes the price) or dismiss, audited
+--   crm_platform_ai_price_hold_resolve(...)           console: approve (writes the price) or dismiss, audited; a proposal
+--                                                     not seen in the catalogue for 48 hours can only be dismissed
 --
 -- Additive: no existing table or function changes.
 
@@ -49,7 +51,7 @@ END $$;
 CREATE FUNCTION platform_ai_price_refresh(p_model text, p_input bigint, p_output bigint) RETURNS text
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=public,pg_temp AS $$
 DECLARE mdl text := lower(btrim(p_model)); cur platform_ai_model_prices%ROWTYPE; rec platform_ai_model_prices%ROWTYPE;
-  h platform_ai_price_holds%ROWTYPE; old_in bigint; old_out bigint;
+  h platform_ai_price_holds%ROWTYPE; old_in bigint; old_out bigint; ref_in bigint; ref_out bigint;
 BEGIN
   IF mdl IS NULL OR p_input IS NULL OR p_output IS NULL
     OR p_input NOT BETWEEN 0 AND 1000000000000 OR p_output NOT BETWEEN 0 AND 1000000000000 THEN
@@ -70,8 +72,20 @@ BEGIN
     RETURN 'unchanged';
   END IF;
 
+  -- The last price a person chose: set by hand, or approved here. Without one, only the price in effect counts.
+  SELECT r.i, r.o INTO ref_in, ref_out FROM (
+    SELECT x.input_micro_usd_per_mtok AS i, x.output_micro_usd_per_mtok AS o, x.effective_from AS at FROM platform_ai_model_prices x
+      WHERE x.provider = 'openrouter' AND x.model = mdl AND x.kind = 'chat' AND x.source = 'manual' AND x.effective_from <= now()
+    UNION ALL
+    SELECT x.proposed_input_micro_usd_per_mtok, x.proposed_output_micro_usd_per_mtok, x.resolved_at FROM platform_ai_price_holds x
+      WHERE x.provider = 'openrouter' AND x.model = mdl AND x.kind = 'chat' AND x.status = 'approved'
+  ) r ORDER BY r.at DESC LIMIT 1;
+  ref_in := COALESCE(ref_in, old_in);
+  ref_out := COALESCE(ref_out, old_out);
+
   -- More than half of the old price, either way; from 0 every move is large (abs * 2 > 0).
-  IF abs(p_input - old_in) * 2 > old_in OR abs(p_output - old_out) * 2 > old_out THEN
+  IF abs(p_input - old_in) * 2 > old_in OR abs(p_output - old_out) * 2 > old_out
+    OR abs(p_input - ref_in) * 2 > ref_in OR abs(p_output - ref_out) * 2 > ref_out THEN
     SELECT * INTO h FROM platform_ai_price_holds x WHERE x.provider = 'openrouter' AND x.model = mdl AND x.kind = 'chat'
       ORDER BY (x.status = 'open') DESC, x.last_seen_at DESC LIMIT 1;
     IF FOUND AND h.status = 'open' THEN
@@ -81,7 +95,7 @@ BEGIN
     ELSIF FOUND AND h.status = 'dismissed'
       AND h.proposed_input_micro_usd_per_mtok = p_input AND h.proposed_output_micro_usd_per_mtok = p_output
       AND h.current_input_micro_usd_per_mtok = old_in AND h.current_output_micro_usd_per_mtok = old_out THEN
-      NULL; -- An admin already said no to exactly this change: do not ask again every day.
+      RETURN 'dismissed'; -- An admin already said no to exactly this change: do not ask again every day.
     ELSE
       INSERT INTO platform_ai_price_holds(provider, model, kind, current_input_micro_usd_per_mtok, current_output_micro_usd_per_mtok,
         proposed_input_micro_usd_per_mtok, proposed_output_micro_usd_per_mtok)
@@ -134,8 +148,9 @@ REVOKE ALL ON FUNCTION crm_platform_ai_price_holds() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION crm_platform_ai_price_holds() TO bodhinox_platform;
 
 -- Approve (the proposal becomes the price from now on) or dismiss one open hold. p_input and p_output are the
--- numbers the admin was shown: if the proposal changed since, nothing is written.
--- Refusals: reason_required, ai_price_hold_not_open, ai_price_hold_changed, invalid_ai_price.
+-- numbers the admin was shown: if the proposal changed since, nothing is written. A proposal the daily job has not
+-- seen for 48 hours (model gone, or the catalogue unreadable) may be out of date: it can be dismissed, not approved.
+-- Refusals: reason_required, ai_price_hold_not_open, ai_price_hold_changed, ai_price_hold_stale, invalid_ai_price.
 CREATE FUNCTION crm_platform_ai_price_hold_resolve(p_admin_email text, p_reason text, p_id uuid, p_approve boolean, p_input bigint, p_output bigint)
 RETURNS jsonb
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=public,pg_temp AS $$
@@ -153,6 +168,9 @@ BEGIN
   IF NOT FOUND OR h.status <> 'open' THEN RAISE EXCEPTION 'ai_price_hold_not_open' USING ERRCODE = '22023'; END IF;
   IF p_input IS DISTINCT FROM h.proposed_input_micro_usd_per_mtok OR p_output IS DISTINCT FROM h.proposed_output_micro_usd_per_mtok THEN
     RAISE EXCEPTION 'ai_price_hold_changed' USING ERRCODE = '22023';
+  END IF;
+  IF p_approve AND h.last_seen_at < now() - interval '48 hours' THEN
+    RAISE EXCEPTION 'ai_price_hold_stale' USING ERRCODE = '22023';
   END IF;
   SELECT * INTO cur FROM platform_ai_model_prices x WHERE x.provider = h.provider AND x.model = h.model AND x.kind = h.kind
     AND x.effective_from <= now() ORDER BY x.effective_from DESC LIMIT 1;

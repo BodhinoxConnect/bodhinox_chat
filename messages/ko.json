@@ -6542,7 +6542,7 @@
     },
     "aiConfig": {
       "title": "에이전트 설정",
-      "description": "AI가 답변하는 방식을 선택하세요. 요금제에 포함된 Bodhinox AI 또는 직접 발급받은 키로 연결하는 자체 공급자를 사용할 수 있습니다. AI 초안, 자동 응답 및 Playground에 적용됩니다.",
+      "description": "AI가 답변하는 방식을 선택하세요. 요금제에 포함된 Bodhinox AI 또는 직접 선택한 공급자를 사용할 수 있습니다. AI 초안, 자동 응답 및 Playground에 적용됩니다.",
       "adminOnlyConfig": "관리자와 소유자만 AI 설정을 변경할 수 있습니다.",
       "loadFailed": "AI 설정을 불러오지 못했습니다",
       "providerAndKey": "공급자 & 키",
@@ -10183,6 +10183,8 @@
       "baseUrlInvalid": "base_url은 올바른 http(s) URL이어야 합니다",
       "modelRequired": "모델은 필수입니다",
       "handoffNotMember": "인계 담당자(handoff_agent_id)는 이 계정의 팀원이어야 합니다",
+      "geminiUnavailable": "지금은 Gemini를 사용할 수 없습니다. Bodhinox 지원팀에 문의하거나 다른 공급자를 선택하세요.",
+      "geminiNoKey": "Gemini에는 키를 입력하지 않습니다. 키를 지우고 다시 시도하세요.",
       "storedKeyReenter": "저장된 API 키를 복호화할 수 없습니다 — 키를 다시 입력하세요.",
       "apiKeyRequired": "API 키는 필수입니다",
       "validateWithProviderFailed": "제공자에서 API 키를 확인할 수 없습니다.",
@@ -20741,10 +20743,11 @@
       },
       "holds": {
         "title": "승인 대기 중",
-        "help": "이 모델들의 OpenRouter 가격이 절반 넘게 바뀌었습니다. 새 가격을 승인할 때까지 이전 가격이 계속 사용됩니다.",
+        "help": "이 모델들의 OpenRouter 가격이 현재 가격 또는 사람이 마지막으로 설정하거나 승인한 가격보다 절반 넘게 바뀌었습니다. 새 가격을 승인할 때까지 현재 가격이 계속 사용됩니다.",
         "change": "현재 입력 {fromIn} / 출력 {fromOut}. OpenRouter: 입력 {toIn} / 출력 {toOut}.",
         "review": "검토",
         "reviewTitle": "가격 변경 검토",
+        "lastChecked": "마지막 확인:",
         "approve": "새 가격 사용",
         "dismiss": "현재 가격 유지",
         "approved": "새 가격이 적용되었습니다.",
@@ -20772,7 +20775,7 @@
       "edit": "편집",
       "editor": {
         "title": "가격 설정",
-        "help": "사용량에 표시된 그대로 제공업체와 모델 이름을 입력하세요. 가격은 지금부터 적용됩니다."
+        "help": "사용량에 표시된 그대로 제공업체와 모델 이름을 입력하세요. 가격은 지금부터 적용됩니다. OpenRouter 채팅 모델은 다음 일일 확인 때 OpenRouter 가격으로 바뀝니다. 단, 차이가 절반을 넘으면 바뀌지 않습니다."
       },
       "fields": {
         "provider": "제공업체",
@@ -20795,7 +20798,8 @@
         "reason_required": "사유를 10자 이상 입력하세요.",
         "rate_limited": "변경이 너무 많습니다. 잠시 후 다시 시도하세요.",
         "ai_price_hold_not_open": "이미 처리된 변경입니다. 목록을 새로 고쳤습니다.",
-        "ai_price_hold_changed": "OpenRouter 가격이 다시 바뀌었습니다. 새 숫자를 확인하세요."
+        "ai_price_hold_changed": "OpenRouter 가격이 다시 바뀌었습니다. 새 숫자를 확인하세요.",
+        "ai_price_hold_stale": "이 모델의 OpenRouter 가격을 확인한 지 이틀이 넘어 최신 가격이 아닐 수 있습니다. 다음 일일 확인을 기다리거나 현재 가격을 유지하세요."
       }
     },
     "nearLimits": {

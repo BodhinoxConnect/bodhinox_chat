@@ -95,6 +95,7 @@ describe('AI prices page', () => {
     expect(billing).not.toContain('Set price');
     // The held change with its exact prices: everyone reads it, only a super admin can answer.
     for (const html of [admin, billing]) expect(html).toContain('Now $0.125 in / $0.5 out. OpenRouter: $0.05 in / $0.5 out.');
+    for (const html of [admin, billing]) expect(html).toMatch(/Last checked <time dateTime="2026-12-05/);
     expect(admin).toContain('Review');
     expect(billing).not.toContain('Review');
   });

@@ -2,7 +2,8 @@
 //   { id, action: 'approve' | 'dismiss', input, output (micro-USD per million tokens, as shown), reason }: answers one
 //   OpenRouter price change that moved by more than half. Approve makes it the price from now on; dismiss keeps the
 //   old one. Audited 'ai_price.hold_approved' / 'ai_price.hold_dismissed'. 200 { approved }; 400 invalid /
-//   reason_required; 409 ai_price_hold_not_open / ai_price_hold_changed. The open changes come with GET ../prices.
+//   reason_required; 409 ai_price_hold_not_open / ai_price_hold_changed / ai_price_hold_stale (approving a
+//   price last checked more than 48 hours ago). The open changes come with GET ../prices.
 
 import { NextResponse } from 'next/server';
 import { platformErrorResponse, requirePlatformAdmin } from '@/lib/platform/auth';

@@ -2,8 +2,8 @@
 //
 // Once per UTC day the worker reads OpenRouter's public catalogue and offers its price for every OpenRouter chat
 // model that already has one in platform_ai_model_prices. The database decides (platform_ai_price_refresh): a
-// small move becomes a new price row from now on; a move of more than half is held for a super admin on
-// Platform > AI prices. Costs already stored on past calls never change. Nothing is written when the catalogue
+// small move becomes a new price row from now on; a move of more than half, from the price in effect or from the last
+// one a person set or approved, is held for a super admin on Platform > AI prices. Costs already stored on past calls never change. Nothing is written when the catalogue
 // cannot be read, and models without a price stay on the console's "Price missing" list. Logs hold counts only.
 
 import { getWorkerPrisma } from '@/lib/db/prisma'
@@ -47,6 +47,8 @@ export interface AiPriceRefreshResult {
   applied: number
   held: number
   unchanged: number
+  /** Large moves an admin already refused with exactly these numbers: nothing is waiting. */
+  dismissed: number
   /** Not in the catalogue, no usable price, changed less than 20 hours ago, or a failed call. */
   skipped: number
   /** False when the catalogue could not be read (nothing was written). */
@@ -57,7 +59,7 @@ type Deps = { fetch: typeof fetchOpenRouterCatalogueFresh; db: Pick<ReturnType<t
 
 /** One refresh. Safe to run again: an applied price is then 'unchanged', a held one stays one open hold. */
 export async function runAiPriceRefresh(assertLease: () => void = () => {}, deps?: Deps): Promise<AiPriceRefreshResult> {
-  const counts: AiPriceRefreshResult = { checked: 0, applied: 0, held: 0, unchanged: 0, skipped: 0, available: false }
+  const counts: AiPriceRefreshResult = { checked: 0, applied: 0, held: 0, unchanged: 0, dismissed: 0, skipped: 0, available: false }
   if (!aiDeploymentEnabled()) return counts
   const { fetch, db } = deps ?? { fetch: fetchOpenRouterCatalogueFresh, db: getWorkerPrisma() }
   const models = await fetch()
@@ -82,7 +84,7 @@ export async function runAiPriceRefresh(assertLease: () => void = () => {}, deps
       // Also for an equal price: the database then closes a hold that is no longer needed.
       const [row] = await db.$queryRaw<{ result: string }[]>`
         SELECT platform_ai_price_refresh(${model}::text, ${input}::bigint, ${output}::bigint) AS result`
-      if (row.result === 'applied' || row.result === 'held' || row.result === 'unchanged') counts[row.result]++
+      if (row.result === 'applied' || row.result === 'held' || row.result === 'unchanged' || row.result === 'dismissed') counts[row.result]++
       else counts.skipped++
     } catch (error) {
       counts.skipped++

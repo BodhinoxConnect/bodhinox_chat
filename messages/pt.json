@@ -6542,7 +6542,7 @@
     },
     "aiConfig": {
       "title": "Configuração do agente",
-      "description": "Escolha como a IA responde: Bodhinox AI, incluída no seu plano, ou seu próprio provedor com sua própria chave. Isso alimenta rascunhos, respostas automáticas e o Playground.",
+      "description": "Escolha como a IA responde: Bodhinox AI, incluída no seu plano, ou um provedor que você escolher. Isso alimenta rascunhos, respostas automáticas e o Playground.",
       "adminOnlyConfig": "Somente administradores e proprietários podem alterar a configuração de IA.",
       "loadFailed": "Falha ao carregar a configuração de IA",
       "providerAndKey": "Provedor e chave",
@@ -10183,6 +10183,8 @@
       "baseUrlInvalid": "base_url deve ser uma URL http(s) válida",
       "modelRequired": "O modelo é obrigatório",
       "handoffNotMember": "O agente de transferência (handoff_agent_id) deve ser membro desta conta",
+      "geminiUnavailable": "O Gemini não está disponível no momento. Fale com o suporte do Bodhinox ou escolha outro provedor.",
+      "geminiNoKey": "O Gemini não usa chave. Remova a chave e tente de novo.",
       "storedKeyReenter": "Não foi possível descriptografar a chave de API salva — informe sua chave novamente.",
       "apiKeyRequired": "A chave de API é obrigatória",
       "validateWithProviderFailed": "Não foi possível validar a chave de API com o provedor.",
@@ -20741,10 +20743,11 @@
       },
       "holds": {
         "title": "Aguardando aprovação",
-        "help": "O preço do OpenRouter para estes modelos mudou mais da metade. O preço antigo continua em uso até você aprovar o novo.",
+        "help": "O preço do OpenRouter para estes modelos mudou mais da metade em relação ao preço atual ou ao último preço que uma pessoa definiu ou aprovou. O preço atual continua em uso até você aprovar o novo.",
         "change": "Agora {fromIn} entrada / {fromOut} saída. OpenRouter: {toIn} entrada / {toOut} saída.",
         "review": "Revisar",
         "reviewTitle": "Revisar mudança de preço",
+        "lastChecked": "Última verificação:",
         "approve": "Usar o novo preço",
         "dismiss": "Manter o preço atual",
         "approved": "Novo preço em uso.",
@@ -20772,7 +20775,7 @@
       "edit": "Editar",
       "editor": {
         "title": "Definir um preço",
-        "help": "Use o provedor e o nome do modelo exatamente como aparecem no uso. O preço vale a partir de agora."
+        "help": "Use o provedor e o nome do modelo exatamente como aparecem no uso. O preço vale a partir de agora. Em um modelo de chat do OpenRouter, a próxima verificação diária o substitui pelo preço do OpenRouter, a menos que a diferença seja de mais da metade."
       },
       "fields": {
         "provider": "Provedor",
@@ -20795,7 +20798,8 @@
         "reason_required": "Escreva um motivo com pelo menos 10 caracteres.",
         "rate_limited": "Alterações demais. Tente de novo em instantes.",
         "ai_price_hold_not_open": "Esta mudança já foi tratada. A lista foi atualizada.",
-        "ai_price_hold_changed": "O preço do OpenRouter mudou de novo. Confira os novos números."
+        "ai_price_hold_changed": "O preço do OpenRouter mudou de novo. Confira os novos números.",
+        "ai_price_hold_stale": "O preço do OpenRouter para este modelo foi verificado há mais de dois dias e pode estar desatualizado. Espere a próxima verificação diária ou mantenha o preço atual."
       }
     },
     "nearLimits": {

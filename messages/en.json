@@ -6542,7 +6542,7 @@
     },
     "aiConfig": {
       "title": "Agent setup",
-      "description": "Choose how AI answers: Bodhinox AI, included in your plan, or your own provider with your own key. This powers AI drafts, auto-replies and the Playground.",
+      "description": "Choose how AI answers: Bodhinox AI, included in your plan, or a provider you choose yourself. This powers AI drafts, auto-replies and the Playground.",
       "adminOnlyConfig": "Only admins and owners can change the AI configuration.",
       "loadFailed": "Failed to load AI configuration",
       "providerAndKey": "Provider & key",
@@ -10183,6 +10183,8 @@
       "baseUrlInvalid": "base_url must be a valid http(s) URL",
       "modelRequired": "model is required",
       "handoffNotMember": "handoff_agent_id must be a member of this account",
+      "geminiUnavailable": "Gemini is not available right now. Contact Bodhinox support, or choose another provider.",
+      "geminiNoKey": "Gemini does not take a key. Remove the key and try again.",
       "storedKeyReenter": "Stored API key could not be decrypted — re-enter your key.",
       "apiKeyRequired": "api_key is required",
       "validateWithProviderFailed": "Could not validate the API key with the provider.",
@@ -20741,10 +20743,11 @@
       },
       "holds": {
         "title": "Waiting for approval",
-        "help": "OpenRouter's price for these models moved by more than half. The old price stays in use until you approve the new one.",
+        "help": "OpenRouter's price for these models moved by more than half since the current price, or since the last price a person set or approved. The current price stays in use until you approve the new one.",
         "change": "Now {fromIn} in / {fromOut} out. OpenRouter: {toIn} in / {toOut} out.",
         "review": "Review",
         "reviewTitle": "Review price change",
+        "lastChecked": "Last checked",
         "approve": "Use the new price",
         "dismiss": "Keep the current price",
         "approved": "New price in use.",
@@ -20772,7 +20775,7 @@
       "edit": "Edit",
       "editor": {
         "title": "Set a price",
-        "help": "Use the provider and model name exactly as they appear in usage. The price applies from now on."
+        "help": "Use the provider and model name exactly as they appear in usage. The price applies from now on. For an OpenRouter chat model, the next daily check replaces it with OpenRouter's price unless that is more than half away."
       },
       "fields": {
         "provider": "Provider",
@@ -20795,7 +20798,8 @@
         "reason_required": "Write a reason of at least 10 characters.",
         "rate_limited": "Too many changes. Try again shortly.",
         "ai_price_hold_not_open": "This change was already handled. The list has been refreshed.",
-        "ai_price_hold_changed": "OpenRouter's price changed again. Check the new numbers."
+        "ai_price_hold_changed": "OpenRouter's price changed again. Check the new numbers.",
+        "ai_price_hold_stale": "OpenRouter's price for this model was last checked more than two days ago, so it may be out of date. Wait for the next daily check, or keep the current price."
       }
     },
     "nearLimits": {

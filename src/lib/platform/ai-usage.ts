@@ -139,7 +139,7 @@ export function parseUsageRange(params: URLSearchParams | { from?: unknown; to?:
 
 const OWN_ERRORS: Record<string, number> = {
   invalid_usage_range: 400, invalid_usage_group: 400, invalid_ai_price: 400, invalid_ai_cost_alert: 400,
-  ai_price_hold_not_open: 409, ai_price_hold_changed: 409,
+  ai_price_hold_not_open: 409, ai_price_hold_changed: 409, ai_price_hold_stale: 409,
 };
 
 async function call<T>(run: (db: ReturnType<typeof getPlatformPrisma>) => Promise<T>): Promise<T> {
