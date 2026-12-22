@@ -28,7 +28,7 @@ import { instagramAutomationAllowed } from "@/lib/contacts/channel-consent";
 import { databaseAdmin } from "./admin-client";
 import { flowSend, runChannel } from "./channel-send";
 import { webchatFlowsEnabled, WEBCHAT_FLOW_SESSION_MINUTES } from "@/lib/webchat/config";
-import { webchatSessionOpen } from "@/lib/ai/webchat-send";
+import { webchatSessionOpen, webchatWroteBefore } from "@/lib/ai/webchat-send";
 import { nodeAvailableOn, scopeIncludes } from "@/lib/channels/capabilities";
 import { decideFallback, resolveFallbackPolicy } from "./fallback";
 import { type AssignAgentNodeConfig, type SendTemplateNodeConfig, type SendFormNodeConfig, type SendStorefrontLinkNodeConfig, type AskMediaNodeConfig, type AskRetry, type CollectInputNodeConfig, type ConditionNodeConfig, type DispatchInboundInput, type SetAttributeNodeConfig, type DispatchInboundResult, type FlowNodeRow, type FlowRow, type FlowRunRow, type ParsedInbound, type SendMediaNodeConfig, type SendMessageNodeConfig, type SetTagNodeConfig, type StartNodeConfig, type IgCommentReplyNodeConfig, type IgPrivateReplyNodeConfig, type ActionsNodeConfig, type SmartDelayNodeConfig } from "./types";
@@ -1100,7 +1100,8 @@ export async function dispatchInboundToFlows(
       const testContact = runFlow?.status === "draft" && (isTestContact(runFlow, await contactDigits())
         || ((runFlow.test_usernames ?? []).length > 0 && isTestUsername(runFlow, await contactUsername())));
       const closure = closureForActiveRun({ run: activeRun, flow: runFlow, nodeKeys: nodes, now, testContact,
-        ...(runFlow?.channel_scope === "webchat" ? { sessionMinutes: WEBCHAT_FLOW_SESSION_MINUTES } : {}) });
+        ...(runFlow?.channel_scope === "webchat" ? { sessionMinutes: WEBCHAT_FLOW_SESSION_MINUTES,
+          lastWroteAt: await webchatWroteBefore(input.accountId, input.conversationId, input.message.meta_message_id) } : {}) });
       // Stage 5: unsubscribed on Instagram, the run sends nothing more (agents can still answer by hand).
       // A WhatsApp-only flow never asks (its runs are exactly as before Stage 5).
       if (!closure && scopeIncludes(runFlow?.channel_scope, "instagram") && (await runChannel(activeRun)) === "instagram"

@@ -215,24 +215,27 @@ const textOf = (config: Record<string, unknown>): string | null => {
 
 const filled = (value: unknown): boolean => Array.isArray(value) && value.length > 0;
 
-/** left-e: the parts of a supported step that a website chat cannot run or an anonymous visitor may not trigger. */
-function webchatConfigFits(nodeType: FlowNodeType, config: Record<string, unknown>): boolean {
+export type WebchatConfigProblem = 'media_type' | 'link_buttons' | 'save_phone' | 'on_success_actions' | 'ai_goals';
+
+/** left-e: the setting of a supported step that a website chat cannot run or an anonymous visitor may not trigger; null when none. */
+export function webchatConfigProblem(nodeType: FlowNodeType, config: Record<string, unknown>): WebchatConfigProblem | null {
   switch (nodeType) {
     case 'send_media': {
       const file = config.media_type === 'image' ? WEBCHAT_IMAGE_FILE : config.media_type === 'document' ? WEBCHAT_DOCUMENT_FILE : null;
-      return file !== null && mediaNames(config).some((name) => file.test(name));
+      return file !== null && mediaNames(config).some((name) => file.test(name)) ? null : 'media_type';
     }
     case 'send_buttons':
-      return !filled(config.link_buttons);
+      return filled(config.link_buttons) ? 'link_buttons' : null;
     case 'collect_input': {
       const saveTo = config.save_to as { target?: unknown; key?: unknown } | null | undefined;
-      return !(saveTo?.target === 'contact_field' && saveTo.key === 'phone') && !filled(config.on_success_actions);
+      if (saveTo?.target === 'contact_field' && saveTo.key === 'phone') return 'save_phone';
+      return filled(config.on_success_actions) ? 'on_success_actions' : null;
     }
     // Goals and saved tasks write what the visitor types to the contact (its phone too) and spend a second AI call per message.
     case 'ai_reply':
-      return !filled(config.goals) && !(Array.isArray(config.tasks) && config.tasks.some((task) => Boolean((task as { save_to?: unknown } | null)?.save_to)));
+      return filled(config.goals) || (Array.isArray(config.tasks) && config.tasks.some((task) => Boolean((task as { save_to?: unknown } | null)?.save_to))) ? 'ai_goals' : null;
     default:
-      return true;
+      return null;
   }
 }
 
@@ -247,9 +250,10 @@ function webchatConfigFits(nodeType: FlowNodeType, config: Record<string, unknow
 export function nodeAvailableOn(nodeType: FlowNodeType, channel: ConversationChannel,
   config: Record<string, unknown> = {}): NodeAvailability {
   if (channel === 'webchat') {
-    if ((WEBCHAT_NODE_SUPPORT[nodeType] ?? 'no') === 'no' || !webchatConfigFits(nodeType, config)) return { ok: false, reason: 'unavailable_on_channel' };
+    if ((WEBCHAT_NODE_SUPPORT[nodeType] ?? 'no') === 'no' || webchatConfigProblem(nodeType, config)) return { ok: false, reason: 'unavailable_on_channel' };
     const text = nodeType === 'collect_input' && typeof config.prompt_text === 'string' ? config.prompt_text : textOf(config);
-    return text && text.length > WEBCHAT_MAX_TEXT ? { ok: true, warning: 'text_over_limit' } : { ok: true };
+    const texts = [text, ...(Array.isArray(config.alt_texts) ? config.alt_texts : [])];
+    return texts.some((value) => typeof value === 'string' && value.length > WEBCHAT_MAX_TEXT) ? { ok: true, warning: 'text_over_limit' } : { ok: true };
   }
   if (channel === 'whatsapp') {
     if (WHATSAPP_NODE_SUPPORT[nodeType] === 'no') return { ok: false, reason: 'unavailable_on_channel' };

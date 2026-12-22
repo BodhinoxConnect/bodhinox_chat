@@ -1,4 +1,4 @@
--- left-e (wave 30): a published website chat flow's snapshot carries the same scope (flow_versions.channel_scope).
+-- left-e (wave 33): a published website chat flow's snapshot carries the same scope (flow_versions.channel_scope).
 --
 -- The check is a superset of the column check of 20261110100000_flow_versions, so every existing row still
 -- passes. It is re-added NOT VALID and validated by 20270312100300_flow_versions_scope_webchat_validate. Additive.

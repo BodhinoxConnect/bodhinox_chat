@@ -2,7 +2,9 @@
 // client-safe, like validate.ts: the builder shows the same issues the server refuses on publish. Which
 // triggers and steps a website chat has at all is channelScopeIssues' job (lib/channels/capabilities.ts).
 import { getT } from "@/lib/i18n/translate";
-import { WEBCHAT_WHEN, type FlowTriggerType } from "./types";
+import { webchatConfigProblem, type NodeAvailability, type WebchatConfigProblem } from "@/lib/channels/capabilities";
+import { WEBCHAT_MAX_TEXT } from "@/lib/webchat/config";
+import { WEBCHAT_WHEN, type FlowNodeType, type FlowTriggerType } from "./types";
 
 const t = getT("Flows.webchat");
 
@@ -12,6 +14,25 @@ export interface WebchatIssue {
   node_key?: string;
   field?: string;
   message: string;
+}
+
+const STEP_PROBLEMS: Record<WebchatConfigProblem, [field: string, message: string]> = {
+  media_type: ["media_url", "issueMediaType"],
+  link_buttons: ["link_buttons", "issueLinkButtons"],
+  save_phone: ["save_to", "issueSavePhone"],
+  on_success_actions: ["on_success_actions", "issueOnSuccess"],
+  ai_goals: ["goals", "issueAiGoals"],
+};
+
+/** What to change in a step a website chat has but cannot run as set up; null when the step fits or is not offered there at all. */
+export function webchatStepIssue(node: { node_key: string; node_type: string; config: Record<string, unknown> | null },
+  availability: NodeAvailability): WebchatIssue | null {
+  const at = (field: string, message: string): WebchatIssue => ({ severity: "error", scope: "node", node_key: node.node_key, field, message });
+  // An error, unlike Instagram's warning: the send refuses a longer message and the run would fail.
+  if (availability.ok) return availability.warning === "text_over_limit"
+    ? at(node.node_type === "collect_input" ? "prompt_text" : "text", t("issueTextTooLong", { max: WEBCHAT_MAX_TEXT })) : null;
+  const problem = webchatConfigProblem(node.node_type as FlowNodeType, node.config ?? {});
+  return problem ? at(STEP_PROBLEMS[problem][0], t(STEP_PROBLEMS[problem][1])) : null;
 }
 
 export function webchatIssues(
