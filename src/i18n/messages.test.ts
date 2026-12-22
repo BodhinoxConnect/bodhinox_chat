@@ -7,7 +7,8 @@ import enMessages from '../../messages/en.json';
 import { coverage, HI_KEEP_ENGLISH, keysUnder, leaves, PART1_HI } from '@/lib/i18n/coverage';
 import { mergeMessages } from '@/lib/i18n/fallback';
 import { nextIntlParses, rawSignature, tryIcuSignature } from '@/lib/i18n/icu-signature';
-import { APP_LOCALES } from '@/lib/i18n/locales';
+import { APP_LOCALES, DAILY_INDIC, FULL_INDIC } from '@/lib/i18n/locales';
+import { checkTranslation, isSentence } from '@/lib/i18n/script-check';
 
 // Locale dictionaries are hand-maintained. English is the source of
 // truth. The core languages are loaded as they are (src/i18n/request.ts
@@ -19,7 +20,8 @@ import { APP_LOCALES } from '@/lib/i18n/locales';
 //                            inside it: a pull request that adds an English key
 //                            adds its Hindi text too
 //   partial extra (the rest) may miss keys, which show in English; only a floor
-//                            on the daily screens
+//                            on the daily screens, or on the whole catalogue
+//                            for FULL_INDIC (te, ta, kn, ml)
 // No language may add a key or change the placeholders.
 
 const MESSAGES_DIR = join(process.cwd(), 'messages');
@@ -110,6 +112,45 @@ describe('message catalogue parity', () => {
   });
 });
 
+// The eight files that scripts/i18n-fill.ts writes. A pull request that adds English keys leaves them alone (the catch-up
+// after each wave fills them), so these are floors too; `i18n:coverage -- <locale> --check` is the exact check.
+describe('the eight Indian languages of i18n:fill', () => {
+  const en = loadCatalogue(SOURCE_LOCALE);
+  const source = loadLeaves(SOURCE_LOCALE);
+  const hindi = loadLeaves('hi');
+  const share = (locale: string, prefixes: readonly string[]) => {
+    const parts = coverage(en, loadCatalogue(locale), prefixes, HI_KEEP_ENGLISH);
+    return parts.reduce((n, part) => n + part.done, 0) / parts.reduce((n, part) => n + part.total, 0);
+  };
+
+  it.each(FULL_INDIC)('%s.json covers at least 90%% of the catalogue outside HI_KEEP_ENGLISH', (locale) => {
+    expect(share(locale, Object.keys(en))).toBeGreaterThanOrEqual(0.9);
+  });
+
+  it.each(DAILY_INDIC)('%s.json covers at least 95%% of the daily screens', (locale) => {
+    expect(share(locale, PART1_HI)).toBeGreaterThanOrEqual(0.95);
+  });
+
+  describe.each([...FULL_INDIC, ...DAILY_INDIC])('%s.json', (locale) => {
+    it('leaves text that is sent to customers or saved alone', () => {
+      expect(keysUnder(loadCatalogue(locale), HI_KEEP_ENGLISH)).toEqual([]);
+    });
+
+    it('passes every check of the pipeline, and keeps no English sentence', () => {
+      const bad: string[] = [];
+      for (const [key, text] of loadLeaves(locale)) {
+        const english = source.get(key);
+        if (english === undefined) continue; // reported by the orphan test
+        // The English itself is kept for a name or a code, never for a sentence (unless Hindi keeps the same one).
+        const reasons = text !== english ? checkTranslation(locale, english, text)
+          : isSentence(english) && hindi.get(key) !== english ? ['english-sentence'] : [];
+        if (reasons.length) bad.push(`${key}: ${reasons.join(' ')}`);
+      }
+      expect(bad).toEqual([]);
+    });
+  });
+});
+
 describe('message placeholder parity', () => {
   const sourceLeaves = loadLeaves(SOURCE_LOCALE);
 
@@ -187,7 +228,7 @@ describe('Hindi and text that customers receive', () => {
     const allowed = ['AiStudio.editor.keywordsPlaceholder', 'WebchatWidget.poweredBy'];
     const source = leaves(en);
     const copies = [...leaves(hi)].filter(([key, value]) => typeof value === 'string' && value === source.get(key)
-      && value.replace(/\{[^}]*\}/g, '').split(/\s+/).filter((word) => /[a-z]{2}/.test(word)).length > 3);
+      && isSentence(value));
     expect(copies.map(([key]) => key).filter((key) => !allowed.includes(key))).toEqual([]);
   });
 

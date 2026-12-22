@@ -36,6 +36,16 @@ describe('interface languages', () => {
     expect(enabledLocales('ar')).toEqual([...APP_LOCALES, 'ar']);
   });
 
+  it('offers the eight Indian languages when the setting lists them, in picker order', () => {
+    expect(enabledLocales('te,mr')).toEqual([...APP_LOCALES, 'te', 'mr']);
+    expect(enabledLocales('pa,ml,hi,bn,te,gu,ta,mr,kn')).toEqual([...APP_LOCALES, 'hi', ...FULL_INDIC, ...DAILY_INDIC]);
+    vi.stubEnv('APP_EXTRA_LOCALES', 'hi');
+    for (const code of [...FULL_INDIC, ...DAILY_INDIC]) expect(isAppLocale(code), code).toBe(false);
+    // The tag for Intl is never a stored or accepted language.
+    vi.stubEnv('APP_EXTRA_LOCALES', 'mr');
+    expect([isAppLocale('mr'), isAppLocale(intlLocale('mr'))]).toEqual([true, false]);
+  });
+
   it('reads right to left for Arabic only', () => {
     expect(localeDir('ar')).toBe('rtl');
     for (const code of [...ALL_LOCALES.filter((c) => c !== 'ar'), 'xx', '']) expect(localeDir(code), code).toBe('ltr');

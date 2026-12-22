@@ -8,6 +8,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
+import { baseLocale } from '@/lib/i18n/locales';
 import { syncPwaWorker } from '@/lib/notifications/push-client';
 import { dismissBanner, PROMPT_CAPTURE_SCRIPT, promptInstall, useBannerDismissed, useInstallState, watchInstall, type InstallState } from './install-state';
 import { IosInstallSheet } from './ios-install-sheet';
@@ -45,7 +46,7 @@ export function InstallBanner({ state, dismissed, onInstall, onDismiss }: {
 export function PwaClient({ enabled }: { enabled: boolean }) {
   const t = useTranslations('Pwa');
   const tr = useTranslations('SettingsRedesign.notifications');
-  const lang = useLocale();
+  const lang = baseLocale(useLocale());
   const state = useInstallState();
   const dismissed = useBannerDismissed();
   // Only over the chat list: on other phone screens it would cover the last row or a save button.

@@ -8,7 +8,7 @@
 //   npm run i18n:fill -- report <code>                                           short labels with more than one translation
 //   npm run i18n:fill -- prune                                                   drop texts English no longer has or changed the placeholders of
 // NNN.in.json is { code, chunk, items: [{ i, key, en }] }. The answer NNN.out.json is { "1": "...", "2": "..." }, keyed by `i`;
-// "=" keeps the English (a brand name, a code). docs/i18n/README.md explains the whole run.
+// "=" keeps the English (a brand name, a code): import writes the English text, so the string counts as done. docs/i18n/README.md explains the whole run.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -16,7 +16,7 @@ import { join } from 'node:path';
 
 import { HI_KEEP_ENGLISH, keysUnder, leaves, PART1_HI } from '../src/lib/i18n/coverage';
 import { DAILY_INDIC, FULL_INDIC } from '../src/lib/i18n/locales';
-import { checkTranslation, hasWord, maxLength, type IndicLocale } from '../src/lib/i18n/script-check';
+import { checkTranslation, hasWord, isSentence, maxLength, type IndicLocale } from '../src/lib/i18n/script-check';
 
 const CODES: readonly IndicLocale[] = [...FULL_INDIC, ...DAILY_INDIC];
 const MAX_ITEMS = 120;
@@ -179,8 +179,14 @@ function readAnswers(root: string, code: IndicLocale, chunk: Chunk, en: Texts, h
       if (!chunk.id.startsWith('C')) result.failed.set(item, ['missing']);
     } else if (typeof text !== 'string') result.failed.set(item, ['not-a-string']);
     else if (text.trim() === '=') {
+      // Hindi keeping the same English is proof enough that it is a name or a code.
+      const byChoice = hi.get(key) !== en.get(key);
+      if (byChoice && isSentence(en.get(key)!)) {
+        result.failed.set(item, ['english-sentence']);
+        continue;
+      }
       result.kept.push(item);
-      if (hasWord(en.get(key)!) && hi.get(key) !== en.get(key)) keptByChoice.push(item);
+      if (byChoice && hasWord(en.get(key)!)) keptByChoice.push(item);
     } else {
       const reasons = checkTranslation(code, en.get(key)!, text);
       if (reasons.length) result.failed.set(item, reasons.map((reason) => (reason === 'too-long' ? `too-long(max ${maxLength(en.get(key)!)})` : reason)));
@@ -238,8 +244,7 @@ function importChunks(root: string, code: IndicLocale): { lines: string[]; exit:
         strings++;
       }
     }
-    // A correction to "=" takes the old text out again.
-    for (const item of answers.kept) for (const key of current(item)) own.delete(key);
+    for (const item of answers.kept) for (const key of current(item)) own.set(key, en.get(key)!);
     kept += answers.kept.length;
     stale += answers.stale.length;
     for (const [item, why] of answers.failed) {

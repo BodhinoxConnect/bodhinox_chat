@@ -14,8 +14,8 @@ export type CoreLocale = (typeof APP_LOCALES)[number];
 export const ALL_LOCALES = [...APP_LOCALES, 'hi', 'te', 'ta', 'kn', 'ml', 'mr', 'bn', 'gu', 'pa', 'ar', 'de', 'fr', 'zh'] as const;
 export type AppLocale = (typeof ALL_LOCALES)[number];
 
-/** Extra languages with a catalogue file in messages/ (and an import in email-locale.ts). */
-const SHIPPED_EXTRA_LOCALES: readonly string[] = ['hi', 'ar', 'de', 'fr', 'zh'] satisfies AppLocale[];
+/** Extra languages with a catalogue file in messages/ (and a line in the table of email-locale.ts). */
+const SHIPPED_EXTRA_LOCALES: readonly string[] = ['hi', 'te', 'ta', 'kn', 'ml', 'mr', 'bn', 'gu', 'pa', 'ar', 'de', 'fr', 'zh'] satisfies AppLocale[];
 
 /** Indian languages filled by scripts/i18n-fill.ts: the whole catalogue (as Hindi), and the daily screens only. */
 export const FULL_INDIC = ['te', 'ta', 'kn', 'ml'] as const satisfies readonly AppLocale[];

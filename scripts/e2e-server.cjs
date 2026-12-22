@@ -53,8 +53,8 @@ delete process.env.KHAGA_SUPPORT_ACCOUNTS;
 process.env.INBOX_COLLISION_ENABLED = 'true';
 // v1.1-j installable web app is off by default; e2e/pwa.spec.ts needs it on.
 process.env.PWA_INSTALL_ENABLED = 'true';
-// v1.1-m extra interface languages are off by default; e2e/hindi.spec.ts, e2e/arabic.spec.ts and e2e/region-format.spec.ts need them offered.
-process.env.APP_EXTRA_LOCALES = 'hi,de,fr,zh,ar';
+// v1.1-m extra interface languages are off by default; e2e/hindi.spec.ts, e2e/indian-languages.spec.ts, e2e/arabic.spec.ts and e2e/region-format.spec.ts need them offered.
+process.env.APP_EXTRA_LOCALES = 'hi,te,ml,bn,de,fr,zh,ar';
 // v1.1-q region formats are off by default; e2e/region-format.spec.ts needs them on. Without a chosen region nothing changes.
 process.env.REGION_FORMAT_ENABLED = 'true';
 // v1.4-n: the public status page (e2e/status-page.spec.ts).

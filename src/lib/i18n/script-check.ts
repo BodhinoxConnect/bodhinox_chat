@@ -56,6 +56,11 @@ export function hasWord(en: string): boolean {
   return /[A-Za-z]{2}/.test(text);
 }
 
+/** More than three ordinary words: an English copy of such a text is an untranslated sentence, not a name or a code. */
+export function isSentence(en: string): boolean {
+  return en.replace(/\{[^}]*\}/g, '').split(/\s+/).filter((word) => /[a-z]{2}/.test(word)).length > 3;
+}
+
 /** The most characters a translation may have. Short labels sit on buttons and tabs, so they get less room. */
 export function maxLength(en: string): number {
   return size(en) <= 20 ? Math.floor(size(en) * 2.5 + 8) : size(en) * 4;

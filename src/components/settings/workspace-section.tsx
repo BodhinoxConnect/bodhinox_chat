@@ -28,7 +28,7 @@ import { authFetch } from '@/lib/auth/client';
 import { regionExample, regionLabel, type RegionFormat } from '@/lib/format/region';
 import { normalizeSlug, slugProblem, suggestWorkspaceSlug } from '@/lib/account/slug';
 import { syncLocale } from '@/lib/i18n/locale-client';
-import { APP_LOCALES, type AppLocale } from '@/lib/i18n/locales';
+import { APP_LOCALES, baseLocale, DAILY_ONLY_LOCALES, type AppLocale } from '@/lib/i18n/locales';
 import type { WorkspaceInboxSettings } from '@/lib/inbox/inbox-settings';
 import { MAX_RANGES_PER_DAY, WEEKDAYS, type TimeRange, type Weekday, type WorkingHours } from '@/lib/inbox/working-hours';
 import { workingHoursBody } from './inbox/working-hours-card';
@@ -86,6 +86,7 @@ export function WorkspaceSection() {
   const t = useTranslations('SettingsRedesign.workspace');
   const tHours = useTranslations('Settings.workingHours');
   const tDay = useTranslations('Weekdays');
+  const tSettings = useTranslations('SettingsRedesign');
   const tLang = useTranslations('SettingsRedesign.languages');
   const router = useRouter();
   const shownLocale = useLocale();
@@ -200,7 +201,7 @@ export function WorkspaceSection() {
       if (draft.default_language !== saved.default_language || regionChanged) {
         const locale = await syncLocale();
         if (locale?.region_changed) reloadWhenSaved();
-        else if (locale && locale.effective !== shownLocale) router.refresh();
+        else if (locale && locale.effective !== baseLocale(shownLocale)) router.refresh();
       }
       return true;
     } catch (error) {
@@ -292,19 +293,22 @@ export function WorkspaceSection() {
               />
             </SettingsRow>
             <SettingsRow label={t('language')} hint={t('languageHint')} htmlFor="workspace-language">
-              <Select
-                value={draft.default_language ?? UNSET}
-                disabled={!editable}
-                onValueChange={(v) => setDraft({ ...draft, default_language: (!v || v === UNSET ? null : v) as AppLocale | null })}
-              >
-                <SelectTrigger id="workspace-language" className="min-h-11 w-full bg-muted sm:min-h-9 sm:max-w-xs">
-                  <SelectValue>{(v: string) => (v === UNSET ? t('languageUnset') : tLang(v as AppLocale))}</SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={UNSET}>{t('languageUnset')}</SelectItem>
-                  {languages.map((code) => <SelectItem key={code} value={code}>{tLang(code)}</SelectItem>)}
-                </SelectContent>
-              </Select>
+              <div className="space-y-1.5 sm:max-w-xs">
+                <Select
+                  value={draft.default_language ?? UNSET}
+                  disabled={!editable}
+                  onValueChange={(v) => setDraft({ ...draft, default_language: (!v || v === UNSET ? null : v) as AppLocale | null })}
+                >
+                  <SelectTrigger id="workspace-language" className="min-h-11 w-full bg-muted sm:min-h-9">
+                    <SelectValue>{(v: string) => (v === UNSET ? t('languageUnset') : tLang(v as AppLocale))}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={UNSET}>{t('languageUnset')}</SelectItem>
+                    {languages.map((code) => <SelectItem key={code} value={code}>{tLang(code)}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+                {draft.default_language && DAILY_ONLY_LOCALES.includes(draft.default_language) && <p className="text-xs text-muted-foreground">{tSettings('languagePartialHint')}</p>}
+              </div>
             </SettingsRow>
             {regions.length > 0 && (
               <SettingsRow label={t('regionFormat')} hint={t('regionFormatHint')} htmlFor="workspace-region">

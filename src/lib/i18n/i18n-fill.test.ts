@@ -50,7 +50,7 @@ it('cuts chunks at 120 items and at 6,000 characters', () => {
   expect(read('.i18n-work/te/manifest.json').chunks.map((chunk: { items: unknown[] }) => chunk.items.length)).toEqual([120, 120, 11, 1]);
 });
 
-it('imports passing items to all their keys, in the order and layout of en.json, and leaves "=" out', () => {
+it('imports passing items to all their keys, in the order and layout of en.json, with the English for "="', () => {
   run('export te');
   expect(run('check te 001')).toEqual({ lines: ['no answer file yet'], exit: 1 });
   expect(run('status te').lines).toContain('not started (1): 001');
@@ -62,10 +62,11 @@ it('imports passing items to all their keys, in the order and layout of en.json,
   const expected = {
     Inbox: { title: GOOD[1], hello: GOOD[2], help: GOOD[3], hours: GOOD[4] },
     Billing: { again: GOOD[3], chats: GOOD[5], save: GOOD[6] },
+    Fonts: { lora: 'Lora' },
     Flows: { save: GOOD[8] },
   };
   expect(readFileSync(file('messages/te.json'), 'utf8')).toBe(`${JSON.stringify(expected, null, 2)}\n`);
-  expect(run('export te').lines[0]).toContain('1 strings'); // only the kept one is still missing
+  expect(run('export te').lines[0]).toContain('0 strings, 0 items');
 });
 
 it.each([
@@ -101,6 +102,8 @@ it('allows few "=", apart from texts Hindi keeps in English too', () => {
   expect(run('check te 001').exit).toBe(0);
   answer('001', { ...GOOD, 1: '=', 6: '=' });
   expect(run('check te 001').lines).toEqual(['1 too-many-kept', '6 too-many-kept']);
+  answer('001', { ...GOOD, 3: '=' });
+  expect(run('check te 001').lines).toEqual(['3 english-sentence']);
 });
 
 it('stops after two retries and counts what is left', () => {
@@ -146,7 +149,7 @@ it('exports again what changed in English since a commit', () => {
   git('add', 'messages/en.json');
   git('commit', '-qm', 'one');
   write('messages/en.json', { ...EN, Flows: { save: 'Keep' } });
-  expect(run('export te --since HEAD').lines[0]).toContain('2 strings'); // the changed one and the kept one
+  expect(run('export te --since HEAD').lines[0]).toContain('1 strings');
   expect(run('export te --since --output=x').exit).toBe(2);
 });
 

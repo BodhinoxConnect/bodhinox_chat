@@ -12,7 +12,7 @@ Queue background tasks before acknowledging them. Outbound intents and inbound s
 
 ## Translations
 
-Interface text lives in messages/*.json, never in components. A new English key needs its text in en, es, ko, pt and hi in the same pull request; src/i18n/messages.test.ts fails without them. A text that customers receive, or that is saved into something they receive, stays in English: add its key to HI_KEEP_ENGLISH in src/lib/i18n/coverage.ts instead of translating it into Hindi. Check with `npm run i18n:coverage -- hi --check` and use the words of docs/i18n/hi-glossary.md. More in docs/i18n/README.md.
+Interface text lives in messages/*.json, never in components. A new English key needs its text in en, es, ko, pt and hi in the same pull request; src/i18n/messages.test.ts fails without them. A text that customers receive, or that is saved into something they receive, stays in English: add its key to HI_KEEP_ENGLISH in src/lib/i18n/coverage.ts instead of translating it into Hindi. Check with `npm run i18n:coverage -- hi --check` and use the words of docs/i18n/hi-glossary.md. Leave the other eight Indian languages (te, ta, kn, ml, mr, bn, gu, pa) alone, except when you delete or rename an English key, change its placeholders or add it to HI_KEEP_ENGLISH: then run `npm run i18n:fill -- prune`. More in docs/i18n/README.md.
 
 Screens that mirror in Arabic (RTL_SCOPE in scripts/lint/physical-classes.mjs) use logical classes: ms/me, ps/pe, start/end, border-s/e, rounded-s/e, text-start/end. ESLint refuses ml-2, left-0, text-left and the like there. See "Right-to-left" in docs/i18n/README.md.
 

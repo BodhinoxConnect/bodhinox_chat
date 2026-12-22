@@ -13,7 +13,7 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { getT } from '@/lib/i18n/translate';
 import { getLocaleT, staffEmailLocale, workspaceEmailLocale } from '@/lib/i18n/email-locale';
-import type { AppLocale } from '@/lib/i18n/locales';
+import { intlLocale, type AppLocale } from '@/lib/i18n/locales';
 import type { BillingNotice } from './lifecycle';
 
 export const BILLING_EMAIL_JOB = 'billing.email';
@@ -32,7 +32,7 @@ export interface NoticeValues {
 }
 
 const dateText = (iso: string | null | undefined, locale?: AppLocale) =>
-  iso ? new Date(iso).toLocaleDateString(locale && locale !== 'en' ? locale : 'en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  iso ? new Date(iso).toLocaleDateString(locale && locale !== 'en' ? intlLocale(locale) : 'en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' }) : '';
 
 /** Title and body for a notice, in the app's locale (or the given one, for email). */
 export function noticeText(notice: BillingNotice, values: NoticeValues, locale?: AppLocale): { title: string; body: string } {

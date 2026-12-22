@@ -1,6 +1,6 @@
 import { getT } from '@/lib/i18n/translate';
 import { getLocaleT } from '@/lib/i18n/email-locale';
-import type { AppLocale } from '@/lib/i18n/locales';
+import { intlLocale, type AppLocale } from '@/lib/i18n/locales';
 import { countryName } from '@/lib/geo/country';
 import { parseUserAgent } from './user-agent';
 
@@ -70,7 +70,7 @@ export interface SignInDetails {
 }
 function signInValues(details: SignInDetails, locale: AppLocale | undefined, unknown: string): Record<string, string> {
   const { browser, os } = parseUserAgent(details.userAgent);
-  const time = new Intl.DateTimeFormat(locale ?? 'en', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(details.at);
+  const time = new Intl.DateTimeFormat(intlLocale(locale ?? 'en'), { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(details.at);
   return {
     device: [browser, os].filter(Boolean).join(' · ') || unknown,
     time: `${time} UTC`,
