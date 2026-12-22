@@ -35,7 +35,7 @@ export function insideOf(card: Pick<DashboardCard, 'measures' | 'group' | 'where
   return groupsFor(card.measures).filter((g) => !taken.has(g) && used.every((u) => filtersFor(card.measures, g).includes(u) && !used.some((v) => clash(u, v))));
 }
 
-const BROKEN_DOWN: readonly VizKind[] = ['number', 'gauge', 'calendar', 'waterfall'];
+const BROKEN_DOWN: readonly VizKind[] = ['number', 'gauge', 'calendar', 'waterfall', 'map'];
 
 /** The card as it is drawn after the steps. Nothing of it is saved. */
 export function drilled(card: DashboardCard, steps: readonly DrillStep[]): DashboardCard {

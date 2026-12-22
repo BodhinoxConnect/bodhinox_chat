@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { newCard } from './dashboard-ops';
 import { appliedTo, drilled, insideOf, markFilter, stepsOf } from './drill';
 
-const only = (group: 'channel' | 'product' | 'month' | 'hour', key: string, from?: string) => ({ group, values: [{ key, name: key }], ...(from && { from }) });
+const only = (group: 'channel' | 'product' | 'month' | 'hour' | 'state', key: string, from?: string) => ({ group, values: [{ key, name: key }], ...(from && { from }) });
 
 describe('looking inside a mark', () => {
   it('turns a point in time into the time it covers', () => {
@@ -32,6 +32,9 @@ describe('looking inside a mark', () => {
     expect(inside).toMatchObject({ group: 'day', outlook: false, kind: 'area', where: [{ group: 'month' }] });
     expect(card.where).toEqual([]);
     expect(drilled(card, [])).toBe(card);
+    // Inside a state there are no states to draw.
+    const map = newCard('m', { measures: ['sales.revenue'], group: 'state', kind: 'map' });
+    expect(drilled(map, [{ filter: only('state', 'goa'), to: 'product' }])).toMatchObject({ kind: 'columns', group: 'product' });
   });
 });
 
