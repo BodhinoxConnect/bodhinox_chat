@@ -5,7 +5,7 @@
  * scroll, never the window; its buttons stay in view.
  */
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslations } from 'next-intl';
 
 import { GROUP_SURFACE } from '@/components/ai/kit/page-kit';
@@ -17,29 +17,35 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { nextIndex, SegmentedControl } from '@/components/ui/segmented-control';
 import { useAuth } from '@/hooks/use-auth';
-import { MEASURES, SOURCES, type MeasureId } from '@/lib/analytics/explore/catalogue';
+import { filtersFor, MEASURES, SOURCES, type MeasureId } from '@/lib/analytics/explore/catalogue';
 import type { DashboardCard } from '@/lib/analytics/explore/dashboard';
 import { fitCard, shapeOf } from '@/lib/analytics/explore/dashboard-ops';
 import type { ExploreAnswer } from '@/lib/analytics/explore/types';
 import { misfit, VIZ_KINDS, type VizData, type VizKind, type VizShape } from '@/lib/analytics/viz';
 import { cn } from '@/lib/utils';
 import { drawnKind, isQuiet } from './card-view';
-import { EditorFields, Section } from './editor-fields';
+import { calcKey, EditorFields, Section, useLeaveGuard } from './editor-fields';
 import { KindIcon } from './kind-menu';
 import { MeasurePicker } from './measure-picker';
 import { toViz } from './to-viz';
-import { queryOf, useExplore } from './use-explore';
+import { queryOf, questionKey, useExplore } from './use-explore';
 import { useExploreWords, useVizFormat } from './words';
+
+/** The first figure drawn, which a goal is set for. */
+const goalOf = ({ measures, calc }: DashboardCard) => (calc?.only ? calcKey(calc) : measures[0]);
 
 /** The card after one change of the form, with whatever no longer fits taken out. */
 export function applyChange(card: DashboardCard, patch: Partial<DashboardCard>): DashboardCard {
   const next = { ...card, ...patch };
   // No figure is a moment on the way to another one; there is nothing to fit yet.
   if (!next.measures.length) return next;
-  // A goal belongs to the figure it was set for.
-  if (next.measures[0] !== card.measures[0]) next.target = null;
   if (!next.measures.every((m) => SOURCES[MEASURES[m].source].filtered)) next.channel = null;
-  return fitCard(next);
+  const fitted = fitCard(next);
+  // The server is not asked with a filter the figures do not know, so none may stay on show.
+  const known = filtersFor(fitted.measures, fitted.group);
+  const where = fitted.where.filter((f) => known.includes(f.group));
+  // A goal belongs to the figure it was set for.
+  return { ...fitted, where, target: goalOf(fitted) === goalOf(card) ? fitted.target : null };
 }
 
 export function sameCard(a: DashboardCard, b: DashboardCard): boolean {
@@ -77,23 +83,17 @@ function Editor({ card, isNew, onSave, onClose }: { card: DashboardCard; isNew: 
   // While a new question is on its way the old answer stays, drawn as the card it was asked for.
   const [asked, setAsked] = useState<{ card: DashboardCard; answer: ExploreAnswer } | null>(null);
   if (answer && asked?.answer !== answer) setAsked({ card: draft, answer });
-  const drawn = asked && has ? { ...draft, ...questionOf(asked.card) } : null;
-  const fresh = !!asked && JSON.stringify(questionOf(asked.card)) === JSON.stringify(questionOf(draft));
+  const old = asked && has ? questionOf(asked.card) : null;
+  // A calculation waits for the answer that has both of its figures.
+  const { calc } = draft;
+  const drawn = old && { ...draft, ...old, calc: calc && !old.split && old.measures.includes(calc.a) && old.measures.includes(calc.b) ? calc : null };
+  const fresh = !!asked && has && questionKey(queryOf(asked.card)) === questionKey(queryOf(draft));
   const view = asked && drawn && asked.answer.status === 'ok' ? toViz(drawn, asked.answer, words, state.range?.range.days) : null;
   const quiet = !!view && isQuiet(draft.kind, view.data);
   const shape = !has ? null : view && fresh && !quiet ? view.shape : shapeOf(draft);
   const shown = shape && drawnKind({ ...draft, kind: wanted }, shape);
 
-  // Leaving the page with unsaved changes asks the browser's own question.
-  useEffect(() => {
-    if (!dirty) return;
-    const handler = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = '';
-    };
-    window.addEventListener('beforeunload', handler);
-    return () => window.removeEventListener('beforeunload', handler);
-  }, [dirty]);
+  useLeaveGuard(dirty);
 
   const change = (patch: Partial<DashboardCard>) => {
     const next = applyChange({ ...draft, kind: wanted }, patch);
@@ -107,7 +107,7 @@ function Editor({ card, isNew, onSave, onClose }: { card: DashboardCard; isNew: 
   };
   const requestClose = () => (dirty ? setAsking(true) : onClose());
   const colorOf = (id: MeasureId) => {
-    const at = view && !drawn?.split ? (drawn?.measures.indexOf(id) ?? -1) : -1;
+    const at = view && !drawn?.split && !drawn?.calc?.only ? (drawn?.measures.indexOf(id) ?? -1) : -1;
     return at < 0 ? undefined : view?.data.columns[at]?.color;
   };
   const title = has ? draft.title || words.cardTitle(draft) : t('newTitle');
@@ -172,8 +172,8 @@ function Editor({ card, isNew, onSave, onClose }: { card: DashboardCard; isNew: 
   );
 }
 
-/** The parts of a card the server is asked about. */
-const questionOf = ({ measures, group, split, channel, outlook }: DashboardCard) => ({ measures, group, split, channel, outlook });
+/** The parts of a card the server is asked about. A calculation is worked out here, so it asks nothing. */
+const questionOf = ({ measures, group, split, channel, where, outlook }: DashboardCard) => ({ measures, group, split, channel, where, outlook });
 
 /** The chart, or the same words the page's cards say when there is none. */
 function Preview({ card, title, data, quiet, answer, failed, retry }: {
@@ -186,7 +186,8 @@ function Preview({ card, title, data, quiet, answer, failed, retry }: {
     <Loadable loading={!answer && !failed} error={failed || status === 'error'} onRetry={retry} height="h-55">
       {!data ? <Note text={t(status === 'role' ? 'role' : status === 'locked' ? 'locked' : 'off')} hint={status === 'role' ? t('roleHint') : status === 'off' ? t('offHint') : undefined} />
         : quiet ? <Note text={t('empty')} hint={t('emptyHint')} />
-          : <Viz kind={card.kind} label={title} data={data} format={format} height={220} values={card.values} legend={card.legend} target={card.target} />}
+          : <Viz kind={card.kind} label={title} data={data} format={format} height={220} values={card.values} legend={card.legend} target={card.target}
+              lines={card.lines} share={card.share} cells={card.cells} split={card.split !== null} />}
     </Loadable>
   );
 }
@@ -220,7 +221,7 @@ export function KindRow({ kind, shape, onPick }: { kind: VizKind; shape: VizShap
   };
   return (
     <div className="space-y-1.5">
-      <div role="radiogroup" aria-label={t('kind')} className="grid grid-cols-[repeat(auto-fill,minmax(5.25rem,1fr))] gap-1.5 lg:grid-cols-5" onBlur={() => setAt(null)}>
+      <div role="radiogroup" aria-label={t('kind')} className="grid grid-cols-[repeat(auto-fill,minmax(5.25rem,1fr))] gap-1.5 lg:grid-cols-7" onBlur={() => setAt(null)}>
         {VIZ_KINDS.map((k, i) => {
           const off = !!misfit(k, shape);
           const on = k === kind;

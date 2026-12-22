@@ -7,9 +7,11 @@ import en from '../../../../messages/en.json';
 import { MEASURE_IDS, type MeasureId } from '@/lib/analytics/explore/catalogue';
 import type { DashboardCard } from '@/lib/analytics/explore/dashboard';
 import { newCard, shapeOf } from '@/lib/analytics/explore/dashboard-ops';
+import { VIZ_KINDS } from '@/lib/analytics/viz';
 import { applyChange, KindRow, sameCard } from './card-editor';
 import { EditorFields, goalText, goalValue } from './editor-fields';
 import { clash, findMeasures, MeasurePicker } from './measure-picker';
+import { withWords } from './note-editor';
 
 let role = 'owner';
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ accountRole: role, defaultCurrency: 'INR' }) }));
@@ -50,6 +52,27 @@ describe('one change of the form', () => {
     const card = newCard('c', { measures: ['sales.revenue'], target: 5000 });
     expect(applyChange(card, { measures: ['chats.firstReply'] }).target).toBeNull();
     expect(applyChange(card, { measures: ['sales.revenue', 'ads.spend'] }).target).toBe(5000);
+  });
+
+  it('drops the goal when the calculation takes the place of the first figure, and when it leaves again', () => {
+    const calc = { op: 'divide', a: 'ads.spend', b: 'sales.orders', only: false } as const;
+    const card = newCard('c', { measures: ['ads.spend', 'sales.orders'], kind: 'number', target: 5000 });
+    const beside = applyChange(card, { calc });
+    expect(beside.target).toBe(5000);
+    expect(applyChange(beside, { calc: { ...calc, only: true } }).target).toBeNull();
+    const alone = newCard('c', { ...card, calc: { ...calc, only: true } });
+    expect(applyChange(alone, { title: 'x' }).target).toBe(5000);
+    expect(applyChange(alone, { calc: null }).target).toBeNull();
+    // Taking out one of its figures takes the calculation with it.
+    expect(applyChange(alone, { measures: ['ads.spend'] })).toMatchObject({ calc: null, target: null });
+  });
+
+  it('drops the filters its figures do not know, and keeps the others', () => {
+    const label = { group: 'label' as const, values: [{ key: 'a', name: 'A' }] };
+    const weekday = { group: 'weekday' as const, values: [{ key: '1', name: 'Monday' }] };
+    const card = newCard('c', { where: [label, weekday] });
+    expect(applyChange(card, { group: 'channel' }).where).toEqual([label, weekday]);
+    expect(applyChange(card, { measures: ['chats.new', 'sales.orders'] }).where).toEqual([weekday]);
   });
 
   it('drops the channel when a figure does not know channels', () => {
@@ -145,6 +168,37 @@ describe('form', () => {
     expect(fields({ kind: 'bars', group: 'label' })).not.toContain(`>${t.goal.label}<`);
   });
 
+  it('offers the calculations two figures allow, and says that a second figure is needed for one', () => {
+    const one = fields({ measures: ['ads.spend'] });
+    expect(one).toContain(t.calc.needsTwo);
+    expect(one).not.toContain(`aria-label="${t.calc.title}"`);
+    expect(fields({ measures: ['ads.return'] })).not.toContain(t.calc.needsTwo);
+    const two = fields({ measures: ['ads.spend', 'sales.orders'] });
+    expect(two).toContain(`aria-label="${t.calc.title}"`);
+    expect(two).toMatch(/Ad spend ÷ paid orders/i);
+    expect(two).not.toContain(t.calc.only);
+    expect(fields({ measures: ['ads.spend', 'sales.orders'], calc: { op: 'divide', a: 'ads.spend', b: 'sales.orders', only: false } })).toContain(t.calc.only);
+  });
+
+  it('sets the goal of a calculation shown alone in its own unit', () => {
+    const html = fields({ kind: 'number', measures: ['sales.revenue', 'ads.spend'], calc: { op: 'percent', a: 'ads.spend', b: 'sales.revenue', only: true }, target: 20 });
+    expect(html).toContain('value="20"');
+    expect(html).toContain('>%<');
+    expect(html).not.toContain('>INR<');
+  });
+
+  it('shows lines, shares and cell styles only on the types that draw them', () => {
+    const line = fields({ lines: ['average', 'trend'] });
+    expect(line).toContain(`aria-label="${t.lines.label}"`);
+    expect(count(line, 'type="checkbox" class="peer sr-only" checked=""')).toBe(2);
+    expect(line).not.toContain(t.share);
+    expect(fields({ split: 'channel' })).not.toContain(`aria-label="${t.lines.label}"`);
+    const stacked = fields({ kind: 'stacked', split: 'channel' });
+    expect(stacked).toContain(t.share);
+    expect(stacked).not.toContain(`aria-label="${t.cells.label}"`);
+    expect(fields({ kind: 'table' })).toContain(`aria-label="${t.cells.label}"`);
+  });
+
   it('names every colour', () => {
     const html = fields({ color: 3 });
     for (const name of Object.values(t.colours).slice(1)) expect(html).toContain(`aria-label="${name}"`);
@@ -154,10 +208,19 @@ describe('form', () => {
 describe('chart types', () => {
   it('keeps the ones that do not fit reachable, with one tab stop on the chosen one', () => {
     const html = render(<KindRow kind="line" shape={shapeOf(newCard('c'))} onPick={() => {}} />);
-    expect(count(html, 'role="radio"')).toBe(15);
+    expect(count(html, 'role="radio"')).toBe(VIZ_KINDS.length);
     expect(count(html, 'aria-checked="true"')).toBe(1);
     expect(count(html, 'tabindex="0"')).toBe(1);
     expect(count(html, 'aria-disabled="true"')).toBeGreaterThan(0);
     expect(html).not.toContain(' disabled=""');
+  });
+});
+
+describe('card of words', () => {
+  it('needs a heading or a text, and stays a card of words without one', () => {
+    const card = newCard('c', { note: '' });
+    expect(withWords(card, ' ', '\n')).toBeNull();
+    expect(withWords(card, ' Plan ', '')).toMatchObject({ title: 'Plan', note: '' });
+    expect(withWords(card, '', 'Call them ')).toMatchObject({ title: '', note: 'Call them' });
   });
 });

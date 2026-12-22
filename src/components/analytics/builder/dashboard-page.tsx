@@ -12,6 +12,7 @@ import { toast } from 'sonner';
 
 import { GROUP_SURFACE } from '@/components/ai/kit/page-kit';
 import { useAnalyticsFilters } from '@/components/analytics/insights/context';
+import { RangeCaption } from '@/components/analytics/insights/analytics-header';
 import { PointSheet } from '@/components/analytics/insights/point-sheet';
 import { Skeleton } from '@/components/dashboard/skeleton';
 import { Button } from '@/components/ui/button';
@@ -23,13 +24,20 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { CARD_HEIGHTS, MAX_DASHBOARD_CARDS, MAX_DASHBOARDS, type Dashboard, type DashboardCard } from '@/lib/analytics/explore/dashboard';
 import { newCard, setKind, TEMPLATES } from '@/lib/analytics/explore/dashboard-ops';
+import { filtersFor, GROUPS } from '@/lib/analytics/explore/catalogue';
+import { drilled, type DrillStep } from '@/lib/analytics/explore/drill';
 import { fillSides, gapFor, place, swap } from '@/lib/analytics/explore/layout';
 import { cn } from '@/lib/utils';
+import { readDashboardFile, saveDashboardFile } from './board-file';
+import { BoardMenu } from './board-menu';
 import { CardEditor } from './card-editor';
 import { CardGrid } from './card-grid';
 import { CardView, type PickedPoint } from './card-view';
 import { useDashboards } from './dashboard-store';
+import { FilterPicker } from './filter-picker';
 import { KindIcon } from './kind-menu';
+import { NoteEditor } from './note-editor';
+import { Present, usePrint } from './present';
 import { queryOf, useExplore, type ExploreState } from './use-explore';
 import { useExploreWords } from './words';
 
@@ -122,8 +130,14 @@ function Board({ store, board, onNew }: { store: Store; board: Dashboard; onNew:
   const [editor, setEditor] = useState<{ card: DashboardCard; isNew: boolean } | null>(null);
   const [point, setPoint] = useState<PickedPoint | null>(null);
   const [added, setAdded] = useState<string | null>(null);
-  const { cards } = board;
-  const queries = useMemo(() => cards.map(queryOf), [cards]);
+  const { cards, where, locked } = board;
+  const files = useTranslations('Analytics.builder.board');
+  const [presenting, setPresenting] = useState(false);
+  const paper = useRef<HTMLDivElement>(null);
+  const { printing, print } = usePrint();
+  /** The marks opened in each chart. Only looking, so nothing of it is saved. */
+  const [steps, setSteps] = useState<Record<string, DrillStep[]>>({});
+  const queries = useMemo(() => cards.filter((c) => c.note === null).map((c) => queryOf(drilled(c, steps[c.id] ?? []), where)), [cards, steps, where]);
   // The header's switch only hides the comparison, so it is asked for whenever a card shows one.
   const explore = useExplore(queries, { compare: cards.some((c) => c.compare) });
   // The undo of a toast outlives this render, so it reads the dashboards as they are then.
@@ -134,11 +148,22 @@ function Board({ store, board, onNew }: { store: Store; board: Dashboard; onNew:
   const full = cards.length >= MAX_DASHBOARD_CARDS;
   const put = (next: DashboardCard[]) => store.setCards(board.id, next);
   const add = () => setEditor({ card: newCard(freshId()), isNew: true });
+  const charts = cards.filter((c) => c.note === null);
+  // Whatever at least one chart can be filtered by.
+  const known = GROUPS.filter((g) => charts.some((c) => filtersFor(c.measures, c.group).includes(g)));
+  const openFile = async (file: File) => {
+    const read = await readDashboardFile(file);
+    const now = latest.current;
+    if (!read) toast.error(files('notAFile'));
+    else if (!now.open(read, freeName(read.name, now.dashboards.map((d) => d.name)))) toast.error(files('noRoom'));
+  };
   const save = (card: DashboardCard) => {
     const old = cards.find((c) => c.id === card.id);
     // A new chart takes the first gap; a number that became a chart gets the room for one.
     put(place(cards, old ? { ...card, h: setKind(old, card.kind).h }
-      : { ...card, ...gapFor(cards, { w: card.w, h: card.kind === 'number' ? CARD_HEIGHTS.number : card.h }) }));
+      : { ...card, ...gapFor(cards, { w: card.w, h: card.kind === 'number' || card.note !== null ? CARD_HEIGHTS.number : card.h }) }));
+    // Another question has other marks.
+    setSteps((all) => ({ ...all, [card.id]: [] }));
     if (editor?.isNew) setAdded(card.id);
     setEditor(null);
   };
@@ -154,45 +179,72 @@ function Board({ store, board, onNew }: { store: Store; board: Dashboard; onNew:
       },
     });
   };
+  const page = (
+    <div ref={paper} className="space-y-4">
+      {/* What the page above says on screen. */}
+      {printing && <h2 className="text-title-3">{board.name}</h2>}
+      {(printing || presenting) && <PeriodCaption />}
+      {charts.length > 0 && (
+        <FilterPicker label={t('filters')} value={where} groups={known} onChange={(next) => store.change(board.id, { where: next })}
+          measureFor={(group) => (charts.find((c) => filtersFor(c.measures, c.group).includes(group)) ?? charts[0]).measures[0]} />
+      )}
+      <CardGrid cards={cards} locked={locked || presenting} onChange={put}>
+        {(card, i) => (
+          <CardView
+            card={{ ...card, compare: compare && card.compare, color: card.color ?? board.color }} answer={explore.answers[card.id]} state={explore}
+            page={where} onPage={(next) => store.change(board.id, { where: next })}
+            steps={steps[card.id]} onSteps={(next) => setSteps((all) => ({ ...all, [card.id]: next }))} locked={locked || presenting}
+            first={i === 0} last={i === cards.length - 1}
+            // The switch above the page and the page's colour are not settings of the card.
+            onChange={(next) => put(place(cards, { ...next, compare: card.compare, color: card.color }))}
+            onEdit={() => setEditor({ card, isNew: false })}
+            onDuplicate={full ? undefined : () => { const id = freshId(); put(place(cards, { ...card, id, ...gapFor(cards, card) })); setAdded(id); }}
+            onRemove={() => remove(card)} onMove={(by) => put(swap(cards, card.id, by))} onFill={() => put(place(cards, fillSides(cards, card)))} onPick={setPoint}
+          />
+        )}
+      </CardGrid>
+    </div>
+  );
+  const sheet = <PointSheet point={point} onClose={() => setPoint(null)} />;
+  // The same charts, moved into the window, so nothing is drawn or asked for twice.
+  if (presenting) return <Present title={board.name} onClose={() => setPresenting(false)}>{page}{sheet}</Present>;
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
         <NameMenu store={store} board={board} onNew={onNew} />
-        <Button type="button" disabled={full} onClick={add}><Plus />{t('add')}</Button>
+        {!locked && <Button type="button" disabled={full} onClick={add}><Plus />{t('add')}</Button>}
         {store.undo && <Button type="button" variant="ghost" onClick={store.undo}><Undo2 className="rtl:-scale-x-100" />{t('undo')}</Button>}
         {cards.length > 0 && <Updated explore={explore} />}
+        <BoardMenu board={board} full={full || locked} onChange={(patch) => store.change(board.id, patch)} onPresent={() => setPresenting(true)}
+          onPrint={() => { if (paper.current) print(paper.current, board.name); }} onSaveFile={() => saveDashboardFile(board)} onOpenFile={(file) => void openFile(file)}
+          onAddNote={() => setEditor({ card: newCard(freshId(), { note: '' }), isNew: true })} />
       </div>
       {store.saveFailed && <Notice>{t('saveFailed')}</Notice>}
       {/* Cards without figures say so themselves; this is for old figures that could not be replaced. */}
       {explore.error && Object.keys(explore.answers).length > 0 && (
         <Notice action={<Button type="button" size="sm" variant="outline" onClick={explore.retry}>{t('retry')}</Button>}>{t('stale')}</Notice>
       )}
+      {locked && <Notice action={<Button type="button" size="sm" variant="outline" onClick={() => store.change(board.id, { locked: false })}>{t('unlock')}</Button>}>{t('locked')}</Notice>}
       {full && <Notice>{t('full', { count: MAX_DASHBOARD_CARDS })}</Notice>}
-      {cards.length > 0 ? (
-        <CardGrid cards={cards} onChange={put}>
-          {(card, i) => (
-            <CardView
-              card={compare ? card : { ...card, compare: false }} answer={explore.answers[card.id]} state={explore}
-              first={i === 0} last={i === cards.length - 1}
-              // The switch above the page is not a setting of the card.
-              onChange={(next) => put(place(cards, { ...next, compare: card.compare }))}
-              onEdit={() => setEditor({ card, isNew: false })}
-              onDuplicate={full ? undefined : () => { const id = freshId(); put(place(cards, { ...card, id, ...gapFor(cards, card) })); setAdded(id); }}
-              onRemove={() => remove(card)} onMove={(by) => put(swap(cards, card.id, by))} onFill={() => put(place(cards, fillSides(cards, card)))} onPick={setPoint}
-            />
-          )}
-        </CardGrid>
-      ) : (
+      {cards.length > 0 ? page : (
         <div className={GROUP_SURFACE}>
           <EmptyState title={t('emptyTitle')} body={t('emptyBody')} action={<Button type="button" onClick={add}><Plus />{t('add')}</Button>} />
         </div>
       )}
-      {cards.length > 0 && <p className="px-1 text-xs text-muted-foreground max-[999px]:hidden">{t('layout.hint')}</p>}
+      {cards.length > 0 && !locked && <p className="px-1 text-xs text-muted-foreground max-[999px]:hidden">{t('layout.hint')}</p>}
       <SavedHere />
-      <CardEditor card={editor?.card ?? null} isNew={editor?.isNew ?? false} onSave={save} onClose={() => setEditor(null)} />
-      <PointSheet point={point} onClose={() => setPoint(null)} />
+      <CardEditor card={editor?.card.note === null ? editor.card : null} isNew={editor?.isNew ?? false} onSave={save} onClose={() => setEditor(null)} />
+      <NoteEditor card={editor && editor.card.note !== null ? editor.card : null} isNew={editor?.isNew ?? false} onSave={save} onClose={() => setEditor(null)} />
+      {sheet}
     </>
   );
+}
+
+/** The days and the channel chosen above the page. */
+function PeriodCaption() {
+  const t = useTranslations('Analytics.channel');
+  const { channel } = useAnalyticsFilters();
+  return <RangeCaption channelName={t(channel ?? 'all')} />;
 }
 
 function Notice({ action, children }: { action?: ReactNode; children: ReactNode }) {

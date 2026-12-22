@@ -24,7 +24,7 @@ export function OutlookBlock() {
   const words = useExploreWords();
   const { channel } = useAnalyticsFilters();
   const queries = useMemo<ExploreQuery[]>(
-    () => [{ id: 'outlook-new', measures: ['chats.new'], group: 'day', split: null, channel: channel || null, outlook: true }],
+    () => [{ id: 'outlook-new', measures: ['chats.new'], group: 'day', split: null, channel: channel || null, where: [], outlook: true }],
     [channel],
   );
   const { answers, range, refreshing, error, retry } = useExplore(queries);

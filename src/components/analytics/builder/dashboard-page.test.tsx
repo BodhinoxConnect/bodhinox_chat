@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({
   asked: [] as { ids: string[]; compare?: boolean }[],
   picks: [] as { value: string; pick: (value: string) => void }[],
   viz: [] as { kind: string; compare?: boolean; onPick?: (key: string) => void }[],
+  marks: [] as { picked: boolean; onFilter?: () => void; onChats?: () => void; inside: string[]; onInside: (to: string) => void }[],
 }));
 
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ accountRole: h.role }) }));
@@ -23,7 +24,7 @@ vi.mock('@/components/ui/dropdown-menu', () => {
   const Plain = ({ children }: Props) => <div>{children}</div>;
   return {
     DropdownMenu: Plain, DropdownMenuContent: Plain, DropdownMenuSub: Plain, DropdownMenuSubContent: Plain, DropdownMenuSubTrigger: Plain,
-    DropdownMenuSeparator: () => null,
+    DropdownMenuSeparator: () => null, DropdownMenuCheckboxItem: Plain,
     DropdownMenuTrigger: ({ children, render }: Props & { render?: React.ReactElement }) => (render ? React.cloneElement(render, {}, children) : <button>{children}</button>),
     DropdownMenuItem: ({ children, disabled }: Props) => <span data-item="" data-off={disabled || undefined}>{children}</span>,
     DropdownMenuRadioGroup: ({ children, value, onValueChange }: Props) => {
@@ -38,6 +39,9 @@ vi.mock('@/components/analytics/insights/context', () => ({ useAnalyticsFilters:
 vi.mock('@/components/analytics/insights/point-sheet', () => ({ PointSheet: () => null }));
 vi.mock('@/components/analytics/viz/viz', () => ({ Viz: (props: { kind: string; onPick?: (key: string) => void }) => { h.viz.push(props); return <i data-viz={props.kind} />; } }));
 vi.mock('./card-editor', () => ({ CardEditor: () => null }));
+vi.mock('./filter-picker', () => ({ FilterPicker: ({ label, groups }: { label: string; groups: string[] }) => <i data-filters={groups.join(' ')} aria-label={label} /> }));
+vi.mock('./mark-menu', () => ({ useMarkMenu: () => ({ listen: {}, show: (mark: (typeof h.marks)[number]) => { h.marks.push(mark); }, menu: null }) }));
+vi.mock('@/components/analytics/insights/analytics-header', () => ({ RangeCaption: () => null }));
 vi.mock('./words', () => ({
   useExploreWords: () => ({ kind: (k: string) => `kind ${k}`, misfit: (m: string) => `why ${m}`, measure: (m: string) => m, group: (g: string) => g, cardTitle: (c: DashboardCard) => c.measures.join(' + ') }),
   useVizFormat: () => (v: number | null) => String(v),
@@ -61,7 +65,7 @@ vi.mock('./use-explore', () => ({
 vi.mock('./dashboard-store', () => ({
   useDashboards: () => ({
     ready: true, dashboards: h.dashboards, current: h.dashboards[0] ?? null, undo: h.undo, saveFailed: h.saveFailed,
-    select: () => {}, create: () => null, rename: () => {}, duplicate: () => {}, remove: () => {}, setCards: () => {},
+    select: () => {}, create: () => null, rename: () => {}, duplicate: () => {}, remove: () => {}, setCards: () => {}, change: () => {}, open: () => null,
   }),
 }));
 
@@ -85,9 +89,9 @@ const view = (props: Partial<CardViewProps> = {}) => render(
   <CardView card={channels} answer={answer()} state={{ range: null, loading: false, refreshing: false, error: false, retry: () => {} }} onFill={() => {}}
     onChange={() => {}} onEdit={() => {}} onDuplicate={() => {}} onRemove={() => {}} onMove={() => {}} onPick={() => {}} {...props} />,
 );
-const board = (cards: DashboardCard[]): Dashboard => ({ id: 'd', name: 'Shop week', cards, updatedAt: '2026-12-01T00:00:00.000Z' });
+const board = (cards: DashboardCard[]): Dashboard => ({ id: 'd', name: 'Shop week', cards, where: [], color: null, locked: false, updatedAt: '2026-12-01T00:00:00.000Z' });
 
-beforeEach(() => Object.assign(h, { role: 'admin', compare: true, dashboards: [], answers: {}, error: false, undo: null, saveFailed: false, asked: [], picks: [], viz: [] }));
+beforeEach(() => Object.assign(h, { role: 'admin', compare: true, dashboards: [], answers: {}, error: false, undo: null, saveFailed: false, asked: [], picks: [], viz: [], marks: [] }));
 
 describe('my dashboards page', () => {
   it('starts with every ready dashboard and a blank one, and asks for no figures yet', () => {
@@ -193,7 +197,52 @@ describe('a card', () => {
     expect(onPick).toHaveBeenCalledWith({ metric: 'new', group: 'channel', key: 'whatsapp', title: 'chats.new · whatsapp', channel: null, expected: 8 });
     h.viz = [];
     view({ card: newCard('b', { kind: 'bars', measures: ['sales.orders'], group: 'orderSource' }), onPick });
-    expect(h.viz[0].onPick).toBeUndefined();
+    h.viz[0].onPick!('whatsapp');
+    expect(onPick).toHaveBeenCalledTimes(1);
+    expect(h.marks).toEqual([]);
+  });
+
+  it('offers to filter the page by a mark, to break it down and to list its chats', () => {
+    const [onPick, onPage, onSteps] = [vi.fn(), vi.fn(), vi.fn()];
+    const other = { group: 'label' as const, values: [{ key: 'none', name: 'None' }] };
+    view({ onPick, onPage, onSteps, page: [other] });
+    h.viz[0].onPick!('whatsapp');
+    const [mark] = h.marks;
+    const filter = { group: 'channel', values: [{ key: 'whatsapp', name: 'whatsapp' }] };
+    mark.onFilter!();
+    expect(onPage).toHaveBeenCalledWith([other, { ...filter, from: 'b' }]);
+    expect(mark.inside).toContain('time');
+    expect(mark.inside).not.toContain('channel');
+    mark.onInside('time');
+    expect(onSteps).toHaveBeenCalledWith([{ filter, to: 'time' }]);
+    mark.onChats!();
+    expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ key: 'whatsapp', where: [{ group: 'label', keys: ['none'] }] }));
+  });
+
+  it('takes the filter away with a second click on the mark it came from', () => {
+    const onPage = vi.fn();
+    view({ onPage, page: [{ group: 'channel', values: [{ key: 'whatsapp', name: 'WhatsApp' }], from: 'b' }] });
+    h.viz[0].onPick!('whatsapp');
+    expect(h.marks[0].picked).toBe(true);
+    h.marks[0].onFilter!();
+    expect(onPage).toHaveBeenCalledWith([]);
+  });
+
+  it('says which filters of the page its figures do not know', () => {
+    const page = [{ group: 'product' as const, values: [{ key: 'p1', name: 'Saree' }] }];
+    expect(view({ page })).toContain(`${C}.notFiltered`);
+    expect(view()).not.toContain(`${C}.notFiltered`);
+  });
+
+  it('writes a text card without asking for figures, and cannot be changed while the layout is locked', () => {
+    const note = newCard('n', { title: 'Plan', note: 'First line' });
+    h.dashboards = [{ ...board([note, channels]), locked: true }];
+    const html = render(<DashboardPage />);
+    expect(h.asked[0].ids).toEqual(['b']);
+    expect(html).toContain('First line');
+    expect(html).toContain(`${P}.unlock`);
+    expect(html).not.toContain(`${P}.layout.hint`);
+    expect(html).not.toMatch(/<button[^>]*data-way=/);
   });
 
   it('has no point behind "Other", an empty mark or an unknown row, and expects no count of chats for times', () => {

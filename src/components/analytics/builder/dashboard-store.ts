@@ -55,21 +55,26 @@ function change(key: string, next: Saved, before: Saved | null) {
 
 // randomUUID is missing on plain http, such as a phone testing over the local network.
 const freshId = () => crypto.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-const freshCards = (cards: DashboardCard[]) => cards.map((card) => ({ ...card, id: freshId() }));
 const stamp = () => new Date().toISOString();
 
-/** Adds a dashboard and opens it. Null when the name is empty or there is no room. */
-function add(key: string, name: string, cards: DashboardCard[]): Dashboard | null {
+/** Adds a dashboard and opens it, unlocked. Null when the name is empty or there is no room. */
+function add(key: string, name: string, { cards, where = [], color = null }: Pick<Dashboard, 'cards'> & Partial<Pick<Dashboard, 'where' | 'color'>>): Dashboard | null {
   const { current, dashboards } = open(key);
   if (dashboards.length >= MAX_DASHBOARDS) return null;
-  const [made] = readDashboards([{ id: freshId(), name, cards: freshCards(cards).map(fitCard), updatedAt: stamp() }]);
+  const ids = new Map(cards.map((card) => [card.id, freshId()]));
+  const [made] = readDashboards([{
+    id: freshId(), name, color, updatedAt: stamp(),
+    cards: cards.map((card) => fitCard({ ...card, id: ids.get(card.id)! })),
+    // A filter that came from a click on a chart belongs to the copy of that chart.
+    where: where.map((filter) => (filter.from ? { ...filter, from: ids.get(filter.from) } : filter)),
+  }]);
   if (!made) return null;
   change(key, { current: made.id, dashboards: [...dashboards, made] }, { current, dashboards });
   return made;
 }
 
 /** Replaces one dashboard. A change that would not read back (an empty name) is ignored. */
-function update(key: string, id: string, patch: Partial<Pick<Dashboard, 'name' | 'cards'>>) {
+function update(key: string, id: string, patch: Partial<Omit<Dashboard, 'id' | 'updatedAt'>>) {
   const { current, dashboards } = open(key);
   const found = dashboards.find((d) => d.id === id);
   if (!found) return;
@@ -88,6 +93,9 @@ export function useDashboards(): {
   duplicate(id: string, name: string): void;
   remove(id: string): void;
   setCards(id: string, cards: DashboardCard[]): void;
+  change(id: string, patch: Partial<Pick<Dashboard, 'where' | 'color' | 'locked'>>): void;
+  /** Adds a dashboard read from a file. Null when there is no room. */
+  open(dashboard: Dashboard, name: string): Dashboard | null;
   undo: (() => void) | null;
   saveFailed: boolean;
 } {
@@ -126,13 +134,13 @@ export function useDashboards(): {
       const next = { ...now, current: id };
       publish({ ...next, saveFailed: !save(key, next) });
     },
-    create: (name, cards) => (key ? add(key, name, cards) : null),
+    create: (name, cards) => (key ? add(key, name, { cards }) : null),
     rename(id, name) {
       if (key) update(key, id, { name });
     },
     duplicate(id, name) {
       const source = key ? open(key).dashboards.find((d) => d.id === id) : null;
-      if (key && source) add(key, name, source.cards);
+      if (key && source) add(key, name, source);
     },
     remove(id) {
       if (!key) return;
@@ -146,6 +154,10 @@ export function useDashboards(): {
     setCards(id, cards) {
       if (key) update(key, id, { cards: cards.map(fitCard) });
     },
+    change(id, patch) {
+      if (key) update(key, id, patch);
+    },
+    open: (dashboard, name) => (key ? add(key, name, dashboard) : null),
     undo: key && before ? () => change(key, before, null) : null,
     saveFailed: snapshot?.saveFailed ?? false,
   };

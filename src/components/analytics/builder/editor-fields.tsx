@@ -1,8 +1,8 @@
 'use client';
 
-/** The form of the chart editor: what the chart counts (group by, split by, channel) and how it looks. */
+/** The form of the chart editor: what the chart counts (group by, split by, calculation, filters, channel) and how it looks. */
 
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { Check } from 'lucide-react';
 
@@ -10,16 +10,36 @@ import { GroupedList, GroupedListField } from '@/components/ui/grouped-list';
 import { Input } from '@/components/ui/input';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Switch } from '@/components/ui/switch';
-import { groupsFor, isTimeGroup, MEASURES, SLOT_GROUPS, SOURCES, splitsFor, TIME_GROUPS, type GroupId } from '@/lib/analytics/explore/catalogue';
-import { CARD_LIMITS, type DashboardCard } from '@/lib/analytics/explore/dashboard';
+import { calcsFor, calcUnit, LINE_KINDS, type Calc, type LineKind } from '@/lib/analytics/explore/calc';
+import { DAY_FILTERS, filtersFor, groupsFor, isTimeGroup, MEASURES, SLOT_GROUPS, SOURCES, splitsFor, TIME_GROUPS, type GroupId } from '@/lib/analytics/explore/catalogue';
+import { CARD_LIMITS, CELL_STYLES, type DashboardCard } from '@/lib/analytics/explore/dashboard';
 import { fitCard } from '@/lib/analytics/explore/dashboard-ops';
 import { VIZ_COLORS, type VizKind, type VizUnit } from '@/lib/analytics/viz';
 import { minorToDecimalString, parseMoney } from '@/lib/commerce/money';
+import { FilterPicker } from './filter-picker';
 import { useExploreWords } from './words';
 
 /** The types that draw a goal. */
-const GOAL_KINDS: VizKind[] = ['number', 'gauge', 'line', 'area', 'columns', 'stacked'];
-const MAX_TITLE = 80;
+const GOAL_KINDS: VizKind[] = ['number', 'gauge', 'line', 'area', 'columns', 'stacked', 'combo'];
+/** The types that draw lines over the first figure. */
+const LINED_KINDS: VizKind[] = ['line', 'area', 'columns'];
+export const MAX_TITLE = 80;
+
+/** One calculation as a word: of the pills, and to tell two apart. */
+export const calcKey = (calc: Pick<Calc, 'op' | 'a' | 'b'> | null) => (calc ? `${calc.op} ${calc.a} ${calc.b}` : '');
+
+/** Leaving the page with unsaved changes asks the browser's own question. */
+export function useLeaveGuard(dirty: boolean) {
+  useEffect(() => {
+    if (!dirty) return;
+    const handler = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [dirty]);
+}
 
 /** A saved goal as the number a person types: rupees, minutes, per cent. */
 export function goalText(target: number | null, unit: VizUnit, currency: string): string {
@@ -52,6 +72,7 @@ export function EditorFields({ part, draft, currency, onChange }: {
 }) {
   const t = useTranslations('Analytics.builder.editor');
   const tc = useTranslations('Analytics.channel');
+  const tf = useTranslations('Analytics.builder.filters');
   const format = useFormatter();
   const words = useExploreWords();
   const titleId = useId();
@@ -62,7 +83,11 @@ export function EditorFields({ part, draft, currency, onChange }: {
   const ranked = !time && !(SLOT_GROUPS as readonly GroupId[]).includes(draft.group);
   const first = draft.measures[0];
   const has = draft.measures.length > 0;
-  const canOutlook = has && fitCard({ ...draft, outlook: true }).outlook;
+  const canOutlook = has && !draft.where.some((f) => DAY_FILTERS.includes(f.group)) && fitCard({ ...draft, outlook: true }).outlook;
+  const calcs = draft.split ? [] : calcsFor(draft.measures);
+  // The first figure drawn: goals and lines belong to it.
+  const alone = draft.calc?.only ? draft.calc : null;
+  const subject = has ? { key: alone ? calcKey(alone) : first, name: alone ? words.calc(alone) : words.measure(first), unit: (alone && calcUnit(alone)) ?? MEASURES[first].unit } : null;
 
   if (part === 'data') return (
     <>
@@ -81,6 +106,31 @@ export function EditorFields({ part, draft, currency, onChange }: {
         <Section title={t('splitBy')}>
           <Pills label={t('splitBy')} value={draft.split ?? ''} onChange={(split) => onChange({ split: split || null })}
             options={[['', t('nothing')], ...splits.map((s): [GroupId, string] => [s, words.group(s)])]} />
+        </Section>
+      )}
+
+      {calcs.length > 0 && (
+        <Section title={t('calc.title')}>
+          <Pills label={t('calc.title')} value={calcKey(draft.calc)} options={[['', t('nothing')], ...calcs.map((c): [string, string] => [calcKey(c), words.calc(c)])]}
+            onChange={(key) => {
+              const calc = calcs.find((c) => calcKey(c) === key);
+              onChange({ calc: calc ? { ...calc, only: draft.calc?.only ?? false } : null });
+            }} />
+          {draft.calc && (
+            <GroupedList>
+              <Toggle label={t('calc.only')} on={draft.calc.only} onChange={(only) => onChange({ calc: draft.calc && { ...draft.calc, only } })} />
+            </GroupedList>
+          )}
+        </Section>
+      )}
+      {/* Rates and factors cannot be put together with anything. */}
+      {draft.measures.length === 1 && !draft.split && !['percent', 'ratio'].includes(MEASURES[first].unit) && (
+        <p className="px-1 text-footnote text-muted-foreground">{t('calc.needsTwo')}</p>
+      )}
+
+      {has && (
+        <Section title={tf('title')}>
+          <FilterPicker label={tf('title')} value={draft.where} groups={filtersFor(draft.measures, draft.group).filter((g) => g !== 'channel' || !draft.channel)} measureFor={() => first} onChange={(where) => onChange({ where })} />
         </Section>
       )}
 
@@ -105,6 +155,18 @@ export function EditorFields({ part, draft, currency, onChange }: {
         </GroupedListField>
         <Toggle label={t('values')} on={draft.values} onChange={(values) => onChange({ values })} />
         <Toggle label={t('legend')} on={draft.legend} onChange={(legend) => onChange({ legend })} />
+        {subject && !draft.split && LINED_KINDS.includes(draft.kind) && (
+          <GroupedListField label={t('lines.label')} hint={t('goal.hint', { figure: subject.name })} stacked>
+            <Lines time={isTimeGroup(draft.group)} value={draft.lines} onChange={(lines) => onChange({ lines })} />
+          </GroupedListField>
+        )}
+        {(draft.kind === 'stacked' || draft.kind === 'stackedBars') && <Toggle label={t('share')} on={draft.share} onChange={(share) => onChange({ share })} />}
+        {draft.kind === 'table' && (
+          <GroupedListField label={t('cells.label')} stacked>
+            <SegmentedControl aria-label={t('cells.label')} value={draft.cells} onValueChange={(cells) => onChange({ cells })}
+              options={CELL_STYLES.map((style) => ({ value: style, label: t(`cells.${style}`) }))} />
+          </GroupedListField>
+        )}
         {ranked && (
           <>
             <GroupedListField label={t('sort.label')} stacked>
@@ -118,8 +180,8 @@ export function EditorFields({ part, draft, currency, onChange }: {
             </GroupedListField>
           </>
         )}
-        {has && GOAL_KINDS.includes(draft.kind) && (
-          <Goal key={`${first}-${currency}`} target={draft.target} unit={MEASURES[first].unit} figure={words.measure(first)} currency={currency}
+        {subject && GOAL_KINDS.includes(draft.kind) && (
+          <Goal key={`${subject.key}-${currency}`} target={draft.target} unit={subject.unit} figure={subject.name} currency={currency}
             onChange={(target) => onChange({ target })} />
         )}
         <Toggle label={t('compare')} on={draft.compare} onChange={(compare) => onChange({ compare })} />
@@ -152,6 +214,25 @@ function Pills<T extends string>({ label, value, options, onChange }: { label: s
           <span className={PILL}>{text}</span>
         </label>
       ))}
+    </div>
+  );
+}
+
+/** Any number of lines as pills. Native checkboxes underneath; the tick tells them from pills of which only one holds. */
+function Lines({ time, value, onChange }: { time: boolean; value: LineKind[]; onChange: (value: LineKind[]) => void }) {
+  const t = useTranslations('Analytics.builder.editor.lines');
+  return (
+    <div role="group" aria-label={t('label')} className="flex flex-wrap gap-1.5">
+      {/* A trend needs an order that time gives; products or labels have none. */}
+      {LINE_KINDS.filter((kind) => time || kind !== 'trend').map((kind) => {
+        const on = value.includes(kind);
+        return (
+          <label key={kind} className="relative max-w-full cursor-pointer">
+            <input type="checkbox" checked={on} onChange={() => onChange(LINE_KINDS.filter((k) => (k === kind ? !on : value.includes(k))))} className="peer sr-only" />
+            <span className={PILL}>{on && <Check aria-hidden className="me-1 size-3.5 shrink-0" />}{t(kind)}</span>
+          </label>
+        );
+      })}
     </div>
   );
 }

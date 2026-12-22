@@ -13,6 +13,7 @@ import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEv
 import { useTranslations } from 'next-intl';
 
 import { cn } from '@/lib/utils';
+import { usePercent } from './format';
 
 export const CHART_COLORS = {
   primary: 'var(--primary)',
@@ -71,6 +72,34 @@ export function durationAxisMax(values: (number | null)[]): number {
   return niceDurationMax(known.length >= 8 && most > 0 && highest > most * 5 ? most * 1.25 : highest);
 }
 
+/** The values an axis names: four steps up from zero or, where a value is below it, round steps on both sides with zero as one of them. */
+export function axisTicks(low: number, high: number, nice: (value: number) => number): number[] {
+  if (low >= 0) {
+    const max = nice(high);
+    return [0, 1, 2, 3, 4].map((tick) => (max * tick) / 4);
+  }
+  const step = nice(high - low) / 4;
+  const under = Math.ceil(-low / step);
+  return Array.from({ length: under + Math.ceil(high / step) + 1 }, (_, i) => (i - under) * step);
+}
+
+/** Where a bar starts and how long it is, in percent of a row whose zero line has room for `low` before it. */
+export function barSpan(value: number, low: number, high: number): { start: number; width: number } {
+  const whole = high - low || 1;
+  return { start: ((Math.min(0, value) - low) / whole) * 100, width: (Math.abs(value) / whole) * 100 };
+}
+
+/** The zero line of a row of bars that go both ways. Its parent is positioned. */
+export function ZeroLine({ low, high }: { low: number; high: number }) {
+  return <b className="absolute inset-y-0 w-px bg-muted-foreground" style={{ insetInlineStart: `${barSpan(0, low, high).start.toFixed(1)}%` }} />;
+}
+
+/** Each part as a percent of all parts at its point. A point with nothing to share is empty. */
+export function sharesOf(parts: (number | null)[][]): (number | null)[][] {
+  const sums = (parts[0] ?? []).map((_, i) => parts.reduce((sum, values) => sum + Math.max(0, values[i] ?? 0), 0));
+  return parts.map((values) => values.map((v, i) => (v == null || !sums[i] ? null : (Math.max(0, v) / sums[i]) * 100)));
+}
+
 /** Runs of known points; a gap in the figures stays a gap in the line. */
 function runs(values: (number | null)[]): number[][] {
   const out: number[][] = [];
@@ -104,9 +133,10 @@ export function smoothPath(points: [number, number][]): string {
   return d;
 }
 
-/** A column standing on the axis, rounded only at its top. */
-function column(x: number, y: number, w: number, h: number, round: boolean): string {
+/** A column standing on the axis, rounded only at its top; `down` hangs it from the axis, rounded at its foot. */
+function column(x: number, y: number, w: number, h: number, round: boolean, down = false): string {
   const r = round ? Math.min(4, w / 2, h) : 0;
+  if (down) return `M${x} ${y}V${y + h - r}Q${x} ${y + h} ${x + r} ${y + h}H${x + w - r}Q${x + w} ${y + h} ${x + w} ${y + h - r}V${y}Z`;
   return `M${x} ${y + h}V${y + r}Q${x} ${y} ${x + r} ${y}H${x + w - r}Q${x + w} ${y} ${x + w} ${y + r}V${y + h}Z`;
 }
 
@@ -160,14 +190,32 @@ function bandPaths(low: (number | null)[], high: (number | null)[], n: number, X
 
 interface PointLabel { x: number; y: number; text: string; value: number; anchor: 'start' | 'middle' | 'end' }
 
+/** Whether two labels run into each other, at about 7px a character of the smallest text size. */
+function touches(a: PointLabel, b: PointLabel): boolean {
+  const left = (l: PointLabel) => l.x - l.text.length * 7 * ({ start: 0, middle: 0.5, end: 1 }[l.anchor]);
+  return Math.abs(a.y - b.y) < 14 && left(a) < left(b) + b.text.length * 7 + 4 && left(b) < left(a) + a.text.length * 7 + 4;
+}
+
+/** Moves each label up or down to the nearest place between `top` and `bottom` that is clear of `taken` and of the others. One with no place is left out. */
+export function placeLabels(wanted: PointLabel[], taken: PointLabel[], top: number, bottom: number): PointLabel[] {
+  const placed: PointLabel[] = [];
+  for (const label of wanted) {
+    const free = (y: number) => y >= top && y <= bottom && ![...taken, ...placed].some((other) => touches({ ...label, y }, other));
+    for (let by = 0; by <= bottom - top; by++) {
+      const y = [label.y - by, label.y + by].find(free);
+      if (y === undefined) continue;
+      placed.push({ ...label, y });
+      break;
+    }
+  }
+  return placed;
+}
+
 /** The labels that fit without touching each other. The highest and the last always stay. */
 function fitLabels(all: PointLabel[], last: PointLabel | undefined): PointLabel[] {
   const highest = all.reduce<PointLabel | undefined>((best, l) => (!best || l.value > best.value ? l : best), undefined);
-  // About 7px a character at the smallest text size.
-  const left = (l: PointLabel) => l.x - l.text.length * 7 * ({ start: 0, middle: 0.5, end: 1 }[l.anchor]);
-  const touch = (a: PointLabel, b: PointLabel) => Math.abs(a.y - b.y) < 14 && left(a) < left(b) + b.text.length * 7 + 4 && left(b) < left(a) + a.text.length * 7 + 4;
   const kept = [...new Set([highest, last])].filter((l) => l !== undefined);
-  for (const l of all) if (!kept.includes(l) && !kept.some((k) => touch(k, l))) kept.push(l);
+  for (const l of all) if (!kept.includes(l) && !kept.some((k) => touches(k, l))) kept.push(l);
   return kept;
 }
 
@@ -179,7 +227,7 @@ export function XYChart({
   label,
   labels,
   long,
-  series,
+  series: given,
   type = 'line',
   format,
   axisFormat,
@@ -187,8 +235,10 @@ export function XYChart({
   integer = true,
   durations = false,
   stacked = false,
+  share = false,
   previous,
   reference,
+  levels = [],
   band,
   ahead = 0,
   marks,
@@ -209,10 +259,14 @@ export function XYChart({
   durations?: boolean;
   /** Bars on top of each other: the series are parts of one total. */
   stacked?: boolean;
+  /** With `stacked`: every bar is 100% of its point. `format` still writes the real values, in the tooltip. */
+  share?: boolean;
   /** The same points one period earlier, by series key, drawn as a dashed line. */
   previous?: Record<string, (number | null)[]>;
   /** One earlier figure for the whole period, as a dashed level. */
   reference?: { value: number; label: string } | null;
+  /** Lines over the measured points (an average, a trend), each named at its end. */
+  levels?: { key: string; label: string; values: number[] }[];
   /** The usual range of each point, as a soft area behind the first series. */
   band?: { low: (number | null)[]; high: (number | null)[]; label: string };
   /** The last `ahead` points are an estimate: dashed, not filled, and they cannot be opened. */
@@ -226,6 +280,7 @@ export function XYChart({
 }) {
   const t = useTranslations('Analytics.insights.chart');
   const tk = useTranslations('Analytics.kit.chart');
+  const percent = usePercent();
   const [ref, width] = useWidth<HTMLDivElement>();
   const [active, setActive] = useState<number | null>(null);
   const [touch, setTouch] = useState(false);
@@ -237,33 +292,51 @@ export function XYChart({
   const real = n - Math.max(0, Math.min(ahead, n));
   if (!n) return <p className="py-6 text-center text-sm text-muted-foreground">{t('nothing')}</p>;
 
+  const parts = stacked && share ? sharesOf(given.map((s) => s.values)) : null;
+  const series = parts ? given.map((s, j) => ({ ...s, values: parts[j] })) : given;
   const before = series.flatMap((s) => (previous?.[s.key] ? [{ ...s, values: previous[s.key].slice(0, n) }] : []));
   const single = series.length === 1;
   // Few bars: each carries its number. A single line: its highest point does.
   const valued = write === undefined && bars && !stacked && n * series.length <= 12;
   const totals = labels.map((_, i) => series.reduce((sum, s) => sum + (s.values[i] ?? 0), 0));
   const all = [...(stacked ? totals : series.flatMap((s) => s.values)), ...before.flatMap((s) => s.values), ...(reference ? [reference.value] : []), ...(band ? band.high.slice(0, n) : [])];
-  const max = durations ? durationAxisMax(all) : niceMax(Math.max(0, ...all.map((v) => v ?? 0)), integer);
-  const pl = 56, pr = 10, pt = 22, pb = 24;
+  const known = all.map((v) => v ?? 0);
+  const levelTop = Math.max(0, ...levels.flatMap((l) => l.values));
+  // Only a measured value opens the axis below zero: a trend that would go there stops at the axis.
+  const low = stacked ? 0 : Math.min(0, ...known);
+  const ticks = axisTicks(low, Math.max(levelTop, ...known), (v) =>
+    parts ? 100 : !durations ? niceMax(v, integer) : low < 0 ? niceDurationMax(v) : Math.max(durationAxisMax(all), niceDurationMax(levelTop)));
+  const floor = ticks[0], max = ticks[ticks.length - 1], zeroTick = ticks.indexOf(0);
+  // Hanging bars write their values under them.
+  const pl = 56, pr = 10, pt = 22, pb = bars && floor < 0 ? 38 : 24;
   const iw = Math.max(40, width - pl - pr), ih = height - pt - pb, gw = iw / n, base = pt + ih;
   const X = (i: number) => (bars || n === 1 ? pl + (i + 0.5) * gw : pl + (i * iw) / (n - 1));
-  const Y = (v: number | null) => base - (Math.min(v ?? 0, max) / max) * ih;
+  const Y = (v: number | null) => base - ((Math.min(v ?? 0, max) - floor) / (max - floor)) * ih;
+  const zero = Y(0);
+  // Steps on both sides of zero can be one more than a low chart has room to name.
+  const named = (tick: number) => floor >= 0 || ih / (ticks.length - 1) >= 14 || (tick - zeroTick) % 2 === 0;
   const every = bars && n <= 6 ? 1 : Math.max(1, Math.ceil(n / Math.max(2, Math.floor(iw / 70))));
-  const axis = axisFormat ?? ((v: number) => format(v));
+  const axis = parts ? (v: number) => percent(v, 100) : axisFormat ?? ((v: number) => format(v));
   const point = (i: number) => Math.max(0, Math.min(n - 1, i));
   const line = (values: (number | null)[]) => runs(values).map((run) => smoothPath(run.map((i) => [X(i), Y(values[i])])));
   const alone = (values: (number | null)[]) => runs(values).filter((run) => run.length === 1).map(([i]) => i);
   const part = (values: (number | null)[], from: number, to: number) => values.map((v, i) => (i >= from && i < to ? v : null));
   const markAt = (i: number) => (stacked ? totals[i] : series[0]?.values[i] ?? null);
   const barWidth = stacked ? Math.min(36, gw * 0.68) : Math.min(44, (gw * 0.72) / series.length);
+  const under = (j: number, i: number) => series.slice(0, j).reduce((sum, s) => sum + (s.values[i] ?? 0), 0);
   const written = () => {
+    // Every whole is 100%, so each part says its own percent, where it has the room.
+    if (parts) return series.flatMap((s, j) => s.values.flatMap((v, i): PointLabel[] => {
+      const from = under(j, i), text = percent(v ?? 0, 100), y = Y(from + (v ?? 0)), h = Y(from) - y;
+      return h < 18 || text.length * 7 + 4 > barWidth ? [] : [{ x: X(i), y: y + h / 2 + 4, text, value: v ?? 0, anchor: 'middle' }];
+    }));
     let last: PointLabel | undefined;
     const rows = stacked ? [totals.map((v) => v || null)] : series.map((s) => s.values);
     const all = rows.flatMap((values, j) => values.flatMap((v, i): PointLabel[] => {
       if (v == null || v > max || (bars && !v)) return [];
       const x = bars && !stacked ? X(i) + (j - (rows.length - 1) / 2) * barWidth : X(i);
       const anchor = bars || n === 1 ? 'middle' : i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle';
-      const label: PointLabel = { x, y: Y(v) - (bars ? 6 : 9), text: format(v), value: v, anchor };
+      const label: PointLabel = { x, y: bars && v < 0 ? Y(v) + 14 : Y(v) - (bars ? 6 : 9), text: format(v), value: v, anchor };
       if (j === 0) last = label;
       return [label];
     }));
@@ -290,10 +363,10 @@ export function XYChart({
   };
 
   const tipRows = (i: number): TipRow[] => {
-    const rows = series.flatMap((s): TipRow[] => {
+    const rows = series.flatMap((s, j): TipRow[] => {
       const was = before.find((b) => b.key === s.key);
       return [
-        { color: s.color, name: s.name, value: format(s.values[i]) },
+        { color: s.color, name: s.name, value: `${parts && s.values[i] != null ? `${percent(s.values[i], 100)} · ` : ''}${format(given[j].values[i])}` },
         ...(was ? [{ color: 'var(--muted-foreground)', name: single ? tk('before') : `${s.name}, ${tk('before').toLowerCase()}`, value: format(was.values[i] ?? null), dash: true }] : []),
       ];
     });
@@ -308,6 +381,22 @@ export function XYChart({
   const announce = active == null ? '' : `${title(active)}: ${[...tipRows(active).map((row) => `${row.name} ${row.value}`), ...(unusual ? [unusual] : [])].join(', ')}`;
   const peak = write === undefined && !bars && single && n > 2 ? series[0].values.slice(0, real).reduce<number>((best, v, i, list) => ((v ?? -1) > (list[best] ?? -1) ? i : best), 0) : -1;
   const peakValue = peak < 0 ? null : series[0].values[peak];
+  const texts = write ? written() : [];
+  const rules = levels.flatMap(({ key, label: text, values }) => {
+    const points = values.slice(0, real).map((v, i): [number, number] => [X(i), Y(Math.max(floor, v))]);
+    if (!points.length) return [];
+    const [start, end] = [points[0], points[points.length - 1]];
+    // A level crosses the outer bars; a trend runs from the middle of the first to the middle of the last.
+    const out = bars && values.every((v) => v === values[0]) ? gw / 2 : 0;
+    const d = [[start[0] - out, start[1]], ...points, [end[0] + out, end[1]]].map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('');
+    return [{ key, d, name: { x: end[0] + out, y: end[1] - 6, text, value: 0, anchor: 'end' as const } }];
+  });
+  const ruleNames = !rules.length ? [] : placeLabels(rules.map((l) => l.name), [
+    ...(valued ? written() : texts),
+    ...(peakValue != null && peakValue > 0 ? [{ x: X(peak), y: Y(peakValue) - 9, text: format(peakValue), value: 0, anchor: peak === 0 ? 'start' as const : peak === n - 1 ? 'end' as const : 'middle' as const }] : []),
+    // Counted as standing at the lines' end, whatever its width.
+    ...(reference ? [{ x: rules[0].name.x, y: Y(reference.value) - 6, text: reference.label, value: 0, anchor: 'end' as const }] : []),
+  ], 12, base - 2);
   // New figures are new marks, so they draw in again.
   const drawing = `${type}${width > 0}${series.map((s) => `${s.key}:${s.values.join()}`).join('|')}`;
 
@@ -322,6 +411,7 @@ export function XYChart({
           role="group"
           aria-roledescription={t('roleDescription')}
           aria-label={`${t('lineLabel', { label, count: n })}${onPick ? ` ${tk('pick')}` : ''}`}
+          aria-describedby={levels.length ? `${fill}-levels` : undefined}
           className={cn('block touch-pan-y overflow-visible rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/50', onPick ? 'cursor-pointer' : 'cursor-crosshair')}
           style={{ direction: 'ltr' }}
           onPointerMove={fromPointer}
@@ -340,12 +430,12 @@ export function XYChart({
               </linearGradient>
             ))}
           </defs>
-          {[0, 1, 2, 3, 4].map((tick) => {
-            const y = Y((max * tick) / 4);
+          {ticks.map((value, tick) => {
+            const y = Y(value);
             return (
               <g key={tick}>
-                <line x1={pl} x2={width - pr} y1={y} y2={y} className="stroke-border" strokeWidth={1} strokeDasharray={tick ? '2 4' : undefined} />
-                <text x={pl - 8} y={y + 4} textAnchor="end" className="fill-muted-foreground text-xs tabular-nums">{axis((max * tick) / 4)}</text>
+                <line x1={pl} x2={width - pr} y1={y} y2={y} className="stroke-border" strokeWidth={1} strokeDasharray={value ? '2 4' : undefined} />
+                {named(tick) && <text x={pl - 8} y={y + 4} textAnchor="end" className="fill-muted-foreground text-xs tabular-nums">{axis(value)}</text>}
               </g>
             );
           })}
@@ -367,16 +457,17 @@ export function XYChart({
               if (bars) {
                 return s.values.map((v, i) => {
                   if (!v) return null;
-                  const under = stacked ? series.slice(0, j).reduce((sum, x) => sum + (x.values[i] ?? 0), 0) : 0;
+                  const from = stacked ? under(j, i) : 0;
+                  const hangs = !stacked && v < 0;
                   const last = !stacked || series.slice(j + 1).every((x) => !x.values[i]);
                   const x = stacked ? X(i) - barWidth / 2 : X(i) - (series.length * barWidth) / 2 + j * barWidth + 1;
                   const w = Math.max(1, stacked ? barWidth : barWidth - 2);
-                  const top = Y(under + v);
-                  const h = Math.max(1.5, Y(under) - top - (under ? 2 : 0));
+                  const top = hangs ? zero : Y(from + v);
+                  const h = Math.max(1.5, hangs ? Y(v) - zero : Y(from) - top - (from ? 2 : 0));
                   return (
-                    <g key={`${s.key}-${i}`} className="viz-grow-y" style={{ '--i': Math.min(i, 16) } as CSSProperties}>
-                      <path d={column(x, top, w, h, last)} style={{ fill: s.color }} fillOpacity={i < real ? undefined : 0.4} />
-                      {valued && <text x={x + w / 2} y={top - 6} textAnchor="middle" className="fill-foreground text-xs font-medium tabular-nums">{format(v)}</text>}
+                    <g key={`${s.key}-${i}`} className="viz-grow-y" style={{ '--i': Math.min(i, 16), transformOrigin: hangs ? 'top' : undefined } as CSSProperties}>
+                      <path d={column(x, top, w, h, last, hangs)} style={{ fill: s.color }} fillOpacity={i < real ? undefined : 0.4} />
+                      {valued && <text x={x + w / 2} y={hangs ? top + h + 14 : top - 6} textAnchor="middle" className="fill-foreground text-xs font-medium tabular-nums">{format(v)}</text>}
                     </g>
                   );
                 });
@@ -385,7 +476,7 @@ export function XYChart({
               return (
                 <g key={s.key}>
                   {s.area && runs(solid).filter((run) => run.length > 1).map((run) => (
-                    <path key={run[0]} d={`${smoothPath(run.map((i) => [X(i), Y(s.values[i])]))}L${X(run[run.length - 1])} ${base}L${X(run[0])} ${base}Z`} style={{ fill: `url(#${fill}-${s.key})` }} />
+                    <path key={run[0]} d={`${smoothPath(run.map((i) => [X(i), Y(s.values[i])]))}L${X(run[run.length - 1])} ${zero}L${X(run[0])} ${zero}Z`} style={{ fill: `url(#${fill}-${s.key})` }} />
                   ))}
                   {line(solid).map((d, k) => (
                     <path key={k} d={d} fill="none" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" style={{ stroke: s.color }} strokeDasharray={s.dash ? '5 5' : undefined} />
@@ -404,8 +495,12 @@ export function XYChart({
           {series.length > 0 && marks?.map((i) => (i < 0 || i >= n || markAt(i) == null ? null : (
             <circle key={i} data-mark cx={X(i)} cy={Y(markAt(i))} r={6} fill="none" strokeWidth={2} style={{ stroke: series[0].color }} />
           )))}
-          {write && written().map((l) => (
+          {rules.map((l) => <path key={l.key} data-level={l.key} d={l.d} fill="none" className="stroke-muted-foreground" strokeWidth={1} strokeDasharray="5 3" />)}
+          {texts.map((l) => (
             <text key={`${l.x}-${l.y}`} data-value x={l.x} y={l.y} textAnchor={l.anchor} className="fill-foreground stroke-grouped-surface text-xs font-medium tabular-nums" strokeWidth={3} paintOrder="stroke">{l.text}</text>
+          ))}
+          {ruleNames.map((l) => (
+            <text key={l.y} aria-hidden data-level-name x={l.x} y={l.y} textAnchor="end" className="fill-muted-foreground stroke-grouped-surface text-xs tabular-nums" strokeWidth={4} paintOrder="stroke">{l.text}</text>
           ))}
           {reference && reference.value <= max && (
             <g>
@@ -428,6 +523,7 @@ export function XYChart({
         <Tooltip x={X(active)} y={tipTop} width={width} title={title(active)} rows={tipRows(active)} foot={[unusual, hint].filter(Boolean).join(' · ') || undefined} pinned={touch} />
       )}
       <p className="sr-only" aria-live="polite">{announce}</p>
+      {levels.length > 0 && <p id={`${fill}-levels`} className="sr-only">{levels.map((l) => l.label).join(', ')}</p>}
     </div>
   );
 }
@@ -604,12 +700,13 @@ export interface BarRow {
   share?: string;
 }
 
-/** Horizontal bars with their values; rows can be buttons or links. `limit` folds a long list behind "Show all". */
-export function BarList({ rows, max, label, limit }: { rows: BarRow[]; max?: number; label: string; limit?: number }) {
+/** Horizontal bars with their values; rows can be buttons or links. `limit` folds a long list behind "Show all". `low`, the lowest value, makes room before a shared zero line when it is below zero. */
+export function BarList({ rows, max, low = 0, label, limit }: { rows: BarRow[]; max?: number; low?: number; label: string; limit?: number }) {
   const t = useTranslations('Analytics.kit.bars');
   const [all, setAll] = useState(false);
   const shown = limit && !all ? rows.slice(0, limit) : rows;
-  const top = max || Math.max(1, ...rows.map((r) => r.value));
+  const both = low < 0;
+  const top = both ? Math.max(0, ...rows.map((r) => r.value)) : max || Math.max(1, ...rows.map((r) => r.value));
   // On a phone the bar goes under its name, so the name has room to be read.
   const cls = 'grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-lg px-2 py-1.5 text-start text-[13px] pointer-coarse:min-h-11 sm:grid-cols-[minmax(96px,30%)_minmax(0,1fr)_auto]';
   const interactive = 'transition-colors duration-150 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50';
@@ -617,12 +714,14 @@ export function BarList({ rows, max, label, limit }: { rows: BarRow[]; max?: num
     <>
     <ul className="grid gap-0.5" aria-label={label}>
       {shown.map((r, i) => {
+        const span = both ? barSpan(r.value, low, top) : null;
         const inner = (
           <>
             <span className="flex min-w-0 items-center gap-2">{r.lead}<span className="truncate">{r.name}</span></span>
-            <span className="order-last col-span-2 h-2 overflow-hidden rounded-full bg-muted sm:order-none sm:col-span-1" aria-hidden>
-              <i className={cn('viz-grow-x block h-full rounded-full transition-[width] duration-300', r.value > 0 && 'min-w-[2px]')}
-                style={{ width: `${Math.max(0, Math.min(100, (r.value / top) * 100)).toFixed(1)}%`, background: r.color ?? CHART_COLORS.primary, '--i': Math.min(i, 16) } as CSSProperties} />
+            <span className={cn('order-last col-span-2 h-2 overflow-hidden rounded-full bg-muted sm:order-none sm:col-span-1', both && 'relative')} aria-hidden>
+              <i className={cn('viz-grow-x block h-full rounded-full transition-[width] duration-300', (both ? r.value !== 0 : r.value > 0) && 'min-w-[2px]')}
+                style={{ marginInlineStart: span ? `${span.start.toFixed(1)}%` : undefined, width: `${(span?.width ?? Math.max(0, Math.min(100, (r.value / top) * 100))).toFixed(1)}%`, background: r.color ?? CHART_COLORS.primary, '--i': Math.min(i, 16) } as CSSProperties} />
+              {both && <ZeroLine low={low} high={top} />}
             </span>
             <span className="flex items-baseline justify-end gap-2 whitespace-nowrap tabular-nums">
               <b className="min-w-[46px] text-end font-semibold">{r.text}</b>

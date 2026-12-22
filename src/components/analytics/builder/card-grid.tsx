@@ -37,8 +37,10 @@ function scrollerOf(node: HTMLElement): HTMLElement | null {
   return at;
 }
 
-export function CardGrid({ cards, onChange, children }: {
+export function CardGrid({ cards, locked = false, onChange, children }: {
   cards: DashboardCard[];
+  /** Nothing can be moved or stretched. */
+  locked?: boolean;
   onChange: (cards: DashboardCard[]) => void;
   children: (card: DashboardCard, index: number) => ReactNode;
 }) {
@@ -61,7 +63,7 @@ export function CardGrid({ cards, onChange, children }: {
     const target = e.target as HTMLElement;
     const way = target.closest<HTMLElement>('[data-way]')?.dataset.way as Way | undefined;
     // A finger on the title scrolls the page; the bar and the corner are for it.
-    if (!way || e.button !== 0 || (e.pointerType !== 'mouse' && !target.closest('button')) || !window.matchMedia('(min-width: 1000px)').matches) return;
+    if (locked || !way || e.button !== 0 || (e.pointerType !== 'mouse' && !target.closest('button')) || !window.matchMedia('(min-width: 1000px)').matches) return;
     const at = pointer(e);
     grab.current = way === 'move' ? { x: at.x - card.x * at.unit, y: at.y - card.y * ROW } : { x: at.x, y: at.y };
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -119,6 +121,7 @@ export function CardGrid({ cards, onChange, children }: {
                 active ? 'z-10' : 'min-[1000px]:motion-safe:transition-[top,inset-inline-start,width,height] min-[1000px]:motion-safe:duration-200 min-[1000px]:motion-safe:ease-out',
                 lifted && 'cursor-grabbing [&>section]:shadow-xl')}>
               {children(card, i)}
+              {!locked && <>
               <button type="button" data-way="move" aria-label={t('move', { name })}
                 className={cn(HANDLE, 'start-1/2 top-2 h-4 w-14 -translate-x-1/2 cursor-grab place-items-center active:cursor-grabbing rtl:translate-x-1/2')}>
                 <span className="h-1 w-9 rounded-full bg-muted-foreground/60" />
@@ -129,6 +132,7 @@ export function CardGrid({ cards, onChange, children }: {
                 className={cn(HANDLE, 'end-1 bottom-1 size-6 cursor-nwse-resize place-items-end p-1.5 rtl:cursor-nesw-resize')}>
                 <span className="size-3 rounded-ee-md border-e-2 border-b-2 border-muted-foreground/70" />
               </button>
+              </>}
             </li>
           );
         })}

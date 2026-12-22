@@ -7,6 +7,7 @@ import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import { useBucketLabels, useDayLabel, useHourLabel } from '@/components/analytics/insights/format';
 import { useDuration } from '@/components/analytics/shared';
 import { isTimeGroup, type GroupId, type MeasureId, type SourceId } from '@/lib/analytics/explore/catalogue';
+import { CALC_SIGNS } from '@/lib/analytics/explore/calc';
 import type { DashboardCard } from '@/lib/analytics/explore/dashboard';
 import type { VizKind, VizMisfit, VizUnit } from '@/lib/analytics/viz';
 import { formatMoney } from '@/lib/format/money';
@@ -46,10 +47,12 @@ export function useExploreWords(): VizWords & {
   const groupName = (id: GroupId) => t(`groups.${id}`);
   // Lower case inside a title, but not for short forms such as "AI".
   const inside = (text: string) => (text.charAt(1) === text.charAt(1).toLocaleLowerCase(locale) ? text.charAt(0).toLocaleLowerCase(locale) + text.slice(1) : text);
+  const calcName: VizWords['calc'] = ({ op, a, b }) => (op === 'percent' ? t('calcPercent', { a: measure(a), b: inside(measure(b)) }) : `${measure(a)} ${CALC_SIGNS[op]} ${inside(measure(b))}`);
 
   return {
     value,
     measure,
+    calc: calcName,
     part: (group, key) => value(group, { key }, null).label,
     other: t('other'),
     group: groupName,
@@ -58,7 +61,9 @@ export function useExploreWords(): VizWords & {
     misfit: (reason) => t(`misfit.${reason}`),
     cardTitle: (card) => {
       if (card.title) return card.title;
-      const figures = String(format.list(card.measures.map((m, i) => (i ? inside(measure(m)) : measure(m))), { type: 'conjunction' }));
+      if (card.note !== null) return card.note.trim().split('\n')[0].slice(0, 80);
+      const names = [...(card.calc?.only ? [] : card.measures.map(measure)), ...(card.calc && !card.split ? [calcName(card.calc)] : [])];
+      const figures = String(format.list(names.map((name, i) => (i ? inside(name) : name)), { type: 'conjunction' }));
       // One total has no grouping to name.
       if (card.kind === 'number' || card.kind === 'gauge') return figures;
       const split = card.split ? inside(groupName(card.split)) : '';
@@ -78,7 +83,7 @@ export function useVizFormat(currency: string | null): (value: number | null, un
     if (value == null) return '–';
     switch (unit) {
       case 'money': return formatMoney(value, currency, { locale, compact });
-      case 'duration': return duration(value);
+      case 'duration': return value < 0 ? `-${duration(-value)}` : duration(value);
       case 'percent': return format.number(value / 100, { style: 'percent', maximumFractionDigits: 1 });
       case 'ratio': return `${format.number(value, { maximumFractionDigits: 2 })}×`;
       default: return format.number(value);

@@ -19984,7 +19984,10 @@
           "placed": "{name} es el gráfico {place} de {count} y ocupa el {width} % del ancho de la página.",
           "hint": "Arrastra un gráfico por su título para moverlo. Tira de un borde o de una esquina para darle el tamaño que quieras.",
           "edge": "Arrastra para cambiar el tamaño. Haz doble clic para llenar el espacio vacío."
-        }
+        },
+        "filters": "Filtros para todos los gráficos",
+        "locked": "El diseño está bloqueado: los gráficos no se pueden mover ni cambiar.",
+        "unlock": "Desbloquear"
       },
       "card": {
         "menu": "Más opciones de {title}",
@@ -20014,7 +20017,11 @@
         "oddDays": "{count, plural, one {# día fuera de lo normal} other {# días fuera de lo normal}}",
         "otherCurrencies": "No se incluyen los importes en otras monedas.",
         "more": "Solo aparecen los {count} más grandes.",
-        "fill": "Llenar el espacio vacío"
+        "fill": "Llenar el espacio vacío",
+        "large": "Vista ampliada",
+        "back": "Atrás",
+        "chosen": "{count, plural, one {# elegido} other {# elegidos}}",
+        "notFiltered": "Sin filtrar por {groups}."
       },
       "kindMenu": {
         "open": "Tipo de gráfico de {title}: {kind}",
@@ -20133,6 +20140,26 @@
         "parts": {
           "label": "Qué cambiar",
           "data": "Datos"
+        },
+        "calc": {
+          "title": "Calcular",
+          "only": "Mostrar solo el resultado",
+          "needsTwo": "Añade una segunda cifra para calcular con las dos."
+        },
+        "lines": {
+          "label": "Líneas",
+          "average": "Promedio",
+          "median": "Mediana",
+          "highest": "Máximo",
+          "lowest": "Mínimo",
+          "trend": "Tendencia"
+        },
+        "share": "Mostrar como partes del 100 %",
+        "cells": {
+          "label": "Celdas",
+          "plain": "Sin adornos",
+          "bars": "Barras",
+          "heat": "Colores"
         }
       },
       "other": "Otros",
@@ -20260,7 +20287,11 @@
         "radar": "Radar",
         "scatter": "Dispersión",
         "calendar": "Calendario",
-        "table": "Tabla"
+        "table": "Tabla",
+        "combo": "Columnas y línea",
+        "stackedBars": "Barras apiladas",
+        "waterfall": "Cascada",
+        "ribbon": "Cintas"
       },
       "misfit": {
         "needsTime": "Necesita datos a lo largo del tiempo",
@@ -20270,7 +20301,9 @@
         "needsParts": "Necesita grupos que sumen un solo total",
         "needsThreeGroups": "Necesita al menos tres grupos",
         "needsDays": "Necesita datos por día",
-        "oneUnit": "Necesita métricas con la misma unidad"
+        "oneUnit": "Necesita métricas con la misma unidad",
+        "needsSplit": "Necesita cifras divididas por un segundo grupo",
+        "needsMoreFigures": "Necesita dos o tres cifras"
       },
       "values": {
         "channel": {
@@ -20394,6 +20427,56 @@
           "error": "Fallidos",
           "none": "Se desconoce"
         }
+      },
+      "filters": {
+        "title": "Filtros",
+        "add": "Añadir filtro",
+        "by": "Filtrar por",
+        "chip": "{group}: {value}",
+        "chosen": "{count, plural, one {# elegido} other {# elegidos}}",
+        "remove": "Quitar filtro: {filter}",
+        "full": "Caben hasta {count} filtros. Quita uno para añadir otro.",
+        "noneLeft": "No hay nada más por lo que filtrar.",
+        "search": "Buscar",
+        "empty": "No hay nada que elegir en este periodo.",
+        "noMatch": "Nada tiene ese nombre.",
+        "valuesFull": "Un filtro admite {count} valores. Desmarca uno para elegir otro.",
+        "clear": "Borrar",
+        "done": "Listo"
+      },
+      "note": {
+        "newTitle": "Nuevo texto",
+        "editTitle": "Cambiar el texto",
+        "description": "Un título y un texto sencillo para mostrar junto a tus gráficos.",
+        "heading": "Título",
+        "text": "Texto",
+        "add": "Añadir texto",
+        "discard": "Este texto tiene cambios sin guardar. Si lo cierras, se perderán."
+      },
+      "board": {
+        "menu": "Más opciones de este panel",
+        "note": "Añadir texto",
+        "present": "Presentar",
+        "print": "Imprimir o guardar como PDF",
+        "colour": "Color de los gráficos",
+        "lock": "Bloquear el diseño",
+        "saveFile": "Guardar como archivo",
+        "openFile": "Abrir un archivo",
+        "done": "Listo",
+        "view": {
+          "label": "Qué mostrar",
+          "chart": "Gráfico",
+          "table": "Tabla"
+        },
+        "notAFile": "Este archivo no es un panel.",
+        "noRoom": "No cabe otro panel. Elimina uno primero."
+      },
+      "calcPercent": "{a} como % de {b}",
+      "mark": {
+        "filter": "Mostrar solo esto en la página",
+        "clear": "Mostrar todo otra vez",
+        "inside": "Desglosar por",
+        "chats": "Ver los chats"
       }
     },
     "point": {
@@ -20441,7 +20524,20 @@
         "aria": "{label}. {count, plural, one {# fila} other {# filas}}. Usa las teclas de flecha para moverte entre ellas.",
         "scatter": "{label}. {x} frente a {y}, {count, plural, one {# punto} other {# puntos}}. Usa las teclas de flecha para moverte entre ellos.",
         "calendar": "{label}. {count, plural, one {# día} other {# días}} del {from} al {to}. Usa las teclas de flecha para moverte entre ellos.",
-        "usual": "Rango habitual"
+        "usual": "Rango habitual",
+        "lines": {
+          "average": "Promedio {value}",
+          "median": "Mediana {value}",
+          "highest": "Máximo {value}",
+          "lowest": "Mínimo {value}",
+          "trend": "Tendencia"
+        }
+      },
+      "flows": {
+        "aria": "{label}. {count, plural, one {# punto} other {# puntos}}. Usa las teclas de flecha para moverte entre ellos.",
+        "soFar": "Hasta aquí",
+        "increase": "Aumento",
+        "decrease": "Disminución"
       }
     }
   },

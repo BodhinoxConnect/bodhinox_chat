@@ -9,13 +9,14 @@ import { useState, type CSSProperties, type KeyboardEvent, type PointerEvent, ty
 import { useFormatter, useTranslations } from 'next-intl';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 
-import { BarList, ColorKey, niceDurationMax, niceMax, Tooltip, useWidth, XYChart, type TipRow } from '@/components/analytics/insights/charts';
+import { axisTicks, BarList, barSpan, ColorKey, niceDurationMax, niceMax, Tooltip, useWidth, XYChart, ZeroLine, type TipRow } from '@/components/analytics/insights/charts';
 import { useAxisDuration, useDayLabel, useDelta, usePercent } from '@/components/analytics/insights/format';
 import { DeltaText } from '@/components/analytics/kit/metric-strip';
 import { Sparkline } from '@/components/analytics/kit/sparkline';
 import { levels } from '@/components/analytics/kit/week-hour-grid';
 import { OptionSelect } from '@/components/ui/option-select';
-import type { VizUnit } from '@/lib/analytics/viz';
+import { linesOf } from '@/lib/analytics/explore/calc';
+import type { VizData, VizUnit } from '@/lib/analytics/viz';
 import { cn } from '@/lib/utils';
 import type { VizProps } from './props';
 
@@ -41,7 +42,7 @@ function useAxis(format: VizProps['format']) {
   const duration = useAxisDuration();
   const number = useFormatter();
   return (unit: VizUnit) => (v: number) =>
-    unit === 'duration' ? duration(v) : unit === 'percent' || unit === 'money' ? format(v, unit, true) : number.number(v, { notation: 'compact', maximumFractionDigits: 1 });
+    unit === 'duration' ? (v < 0 ? `-${duration(-v)}` : duration(v)) : unit === 'percent' || unit === 'money' ? format(v, unit, true) : number.number(v, { notation: 'compact', maximumFractionDigits: 1 });
 }
 
 /** One tab stop over `count` marks: arrows move, Enter opens, Escape clears. */
@@ -93,13 +94,21 @@ export function VizNumber({ data, format, height = 0, target }: VizProps) {
   );
 }
 
-export function VizTime({ kind, label, data, format, height = 220, values, legend, target, onPick }: VizProps & { kind: 'line' | 'area' | 'columns' | 'stacked' }) {
+/** The value of a line drawn over a chart, written no finer than the figures under it. */
+const rounded = (v: number, unit: VizUnit) =>
+  unit === 'percent' || unit === 'ratio' ? v : unit === 'count' && Math.abs(v) < 10 ? Math.round(v * 10) / 10 : Math.round(v);
+
+export function VizTime({ kind, label, data, format, height = 220, values, legend, target, lines, share, split, onPick }: VizProps & { kind: 'line' | 'area' | 'columns' | 'stacked' }) {
   const t = useTranslations('Analytics.viz.plots');
   const axis = useAxis(format);
   const [ref, width] = useWidth<HTMLDivElement>();
   const unit = data.columns[0]?.unit ?? 'count';
   const bars = kind === 'columns' || kind === 'stacked';
   const n = data.rows.length;
+  const whole = kind === 'stacked' && !!share;
+  const levels = kind === 'stacked' || split || !lines?.length ? undefined : linesOf(data, data.time ? lines : lines.filter((l) => l !== 'trend')).map((l) => ({
+    key: l.kind, values: l.values, label: l.kind === 'trend' ? t('lines.trend') : t(`lines.${l.kind}`, { value: format(rounded(l.values[0], unit), unit) }),
+  }));
   // The days ahead follow the last real point of a line; bars show only what happened.
   const outlook = !bars && data.columns.length === 1 ? data.outlook : undefined;
   const next = outlook?.next ?? [];
@@ -122,13 +131,16 @@ export function VizTime({ kind, label, data, format, height = 220, values, legen
         marks={outlook?.odd}
         type={bars ? 'bars' : 'line'}
         stacked={kind === 'stacked'}
+        share={whole}
+        levels={levels}
         height={height}
         integer={unit === 'count'}
         durations={unit === 'duration'}
         format={(v) => format(v, unit)}
         axisFormat={axis(unit)}
         previous={!bars && data.columns.length === 1 && data.previous ? { [data.columns[0].key]: data.previous.map((row) => row[0] ?? null) } : undefined}
-        reference={target != null ? { value: target, label: t('target', { value: format(target, unit) }) } : null}
+        // A target is an amount, which has no place on an axis of percents.
+        reference={target != null && !whole ? { value: target, label: t('target', { value: format(target, unit) }) } : null}
         onPick={onPick ? (i) => onPick(data.rows[i].key) : undefined}
       />
       </>}
@@ -145,16 +157,19 @@ function OneBar({ label, data, format, onPick }: VizProps) {
   const percent = usePercent();
   const first = data.columns[0];
   const total = data.totals[0] ?? data.rows.reduce((sum, r) => sum + (r.values[0] ?? 0), 0);
+  const low = Math.min(0, ...data.rows.map((r) => r.values[0] ?? 0));
   return (
     <BarList
       label={label}
       limit={8}
       max={Math.max(0, ...data.rows.map((r) => r.values[0] ?? 0)) || 1}
+      low={low}
       rows={data.rows.map((r) => {
         const v = r.values[0] ?? null;
         return {
           key: r.key, name: r.label, value: v ?? 0, text: format(v, first.unit), color: r.color ?? first.color,
-          share: first.additive ? (v == null ? '' : percent(v, total)) : undefined,
+          // Rows on both sides of zero are no parts of their sum.
+          share: first.additive && low >= 0 ? (v == null ? '' : percent(v, total)) : undefined,
           onClick: onPick ? () => onPick(r.key) : undefined,
         };
       })}
@@ -169,7 +184,8 @@ function GroupedBars({ label, data, format, legend, onPick }: VizProps) {
   const shown = all ? data.rows : data.rows.slice(0, 8);
   const { active, setActive, onKey } = useMarks(shown.length, onPick ? (i) => onPick(shown[i].key) : undefined);
   const [ref, width] = useWidth<HTMLDivElement>();
-  const max = Math.max(0, ...data.rows.flatMap((r) => r.values.map((v) => v ?? 0))) || 1;
+  const low = Math.min(0, ...data.rows.flatMap((r) => r.values.map((v) => v ?? 0)));
+  const max = Math.max(0, ...data.rows.flatMap((r) => r.values.map((v) => v ?? 0))) || (low < 0 ? 0 : 1);
   const tipRows = (i: number): TipRow[] => data.columns.map((c, j) => ({ color: c.color, name: c.name, value: format(shown[i].values[j] ?? null, c.unit) }));
   const title = (i: number) => shown[i].long ?? shown[i].label;
   return (
@@ -187,11 +203,13 @@ function GroupedBars({ label, data, format, legend, onPick }: VizProps) {
               <span className="truncate text-[13px]">{r.label}</span>
               {data.columns.map((c, j) => {
                 const v = r.values[j] ?? null;
+                const span = barSpan(v ?? 0, low, max);
                 return (
                   <span key={c.key} className="flex items-center gap-2">
-                    <span aria-hidden className="h-1.5 min-w-0 flex-1">
+                    <span aria-hidden className="relative h-1.5 min-w-0 flex-1">
                       <i className={cn('viz-grow-x block h-full rounded-full', !!v && 'min-w-[2px]')}
-                        style={{ width: `${(Math.max(0, v ?? 0) / max) * 100}%`, background: c.color, '--i': Math.min(i, 16) } as CSSProperties} />
+                        style={{ marginInlineStart: `${span.start}%`, width: `${span.width}%`, background: c.color, '--i': Math.min(i, 16) } as CSSProperties} />
+                      {low < 0 && <ZeroLine low={low} high={max} />}
                     </span>
                     <span className="min-w-12 text-end text-xs whitespace-nowrap text-muted-foreground tabular-nums">{format(v, c.unit)}</span>
                   </span>
@@ -226,15 +244,13 @@ function Scatter({ label, data, format, height = 260, onPick }: VizProps) {
   const points = data.rows.flatMap((r) => (r.values[0] == null || r.values[1] == null ? [] : [{ row: r, x: r.values[0], y: r.values[1] }])).sort((a, b) => a.x - b.x);
   const { active, setActive, onKey } = useMarks(points.length, onPick ? (i) => onPick(points[i].row.key) : undefined);
 
-  const top = (unit: VizUnit, values: number[]) => {
-    const highest = Math.max(0, ...values);
-    return unit === 'duration' ? niceDurationMax(highest) : niceMax(highest, unit === 'count');
-  };
-  const mx = top(cx.unit, points.map((p) => p.x)), my = top(cy.unit, points.map((p) => p.y));
+  const ticksOf = (unit: VizUnit, values: number[]) =>
+    axisTicks(Math.min(0, ...values), Math.max(0, ...values), (v) => (unit === 'duration' ? niceDurationMax(v) : niceMax(v, unit === 'count')));
+  const tx = ticksOf(cx.unit, points.map((p) => p.x)), ty = ticksOf(cy.unit, points.map((p) => p.y));
   const pl = 56, pr = 12, pt = 28, pb = 44;
   const iw = Math.max(40, width - pl - pr), ih = height - pt - pb, base = pt + ih;
-  const X = (v: number) => pl + (v / mx) * iw;
-  const Y = (v: number) => base - (v / my) * ih;
+  const X = (v: number) => pl + ((v - tx[0]) / (tx[tx.length - 1] - tx[0])) * iw;
+  const Y = (v: number) => base - ((v - ty[0]) / (ty[ty.length - 1] - ty[0])) * ih;
   const tipRows = (i: number): TipRow[] => [
     { color: cx.color, name: cx.name, value: format(points[i].x, cx.unit) },
     { color: cy.color, name: cy.name, value: format(points[i].y, cy.unit) },
@@ -260,14 +276,15 @@ function Scatter({ label, data, format, height = 260, onPick }: VizProps) {
           onBlur={() => setActive(null)}
           onKeyDown={(e) => onKey(e, { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 })}
           onClick={onPick && active != null ? () => onPick(points[active].row.key) : undefined}>
-          {[0, 1, 2, 3, 4].map((tick) => (
-            <g key={tick}>
-              <line x1={pl} x2={width - pr} y1={Y((my * tick) / 4)} y2={Y((my * tick) / 4)} className="stroke-border" strokeDasharray={tick ? '2 4' : undefined} />
-              <text x={pl - 8} y={Y((my * tick) / 4) + 4} textAnchor="end" className={text}>{axis(cy.unit)((my * tick) / 4)}</text>
-              {(iw >= 260 || tick % 2 === 0) && (
-                <text x={X((mx * tick) / 4)} y={base + 16} textAnchor={tick === 4 ? 'end' : 'middle'} className={text}>{axis(cx.unit)((mx * tick) / 4)}</text>
-              )}
+          {ty.map((v) => (
+            <g key={v}>
+              <line x1={pl} x2={width - pr} y1={Y(v)} y2={Y(v)} className="stroke-border" strokeDasharray={v ? '2 4' : undefined} />
+              <text x={pl - 8} y={Y(v) + 4} textAnchor="end" className={text}>{axis(cy.unit)(v)}</text>
             </g>
+          ))}
+          {tx[0] < 0 && <line x1={X(0)} x2={X(0)} y1={pt} y2={base} className="stroke-border" />}
+          {tx.map((v, i) => (iw >= 260 || (i - tx.indexOf(0)) % 2 === 0) && (
+            <text key={v} x={X(v)} y={base + 16} textAnchor={i === tx.length - 1 ? 'end' : 'middle'} className={text}>{axis(cx.unit)(v)}</text>
           ))}
           <text x={0} y={12} className={cn(text, 'font-medium')}>{clip(cy.name, width)}</text>
           <text x={width - pr} y={height - 6} textAnchor="end" className={cn(text, 'font-medium')}>{clip(cx.name, width - pr)}</text>
@@ -375,13 +392,49 @@ function Calendar({ label, data, format, legend, onPick }: VizProps) {
   );
 }
 
-export function VizTable({ label, data, format, onPick }: VizProps) {
+/** Adds the sum of the parts to every row and to the totals, as a last column. */
+export function withTotal(data: VizData, name: string): VizData {
+  const sum = (values: (number | null)[]) => (values.some((v) => v != null) ? values.reduce<number>((all, v) => all + (v ?? 0), 0) : null);
+  // A row may be shorter than the columns; the total has its place after all of them.
+  const add = (values: (number | null)[]) => { const all = data.columns.map((_, i) => values[i] ?? null); return [...all, sum(all)]; };
+  return {
+    ...data,
+    columns: [...data.columns, { ...data.columns[0], key: '__total', name }],
+    rows: data.rows.map((r) => ({ ...r, values: add(r.values) })),
+    totals: add(data.totals),
+  };
+}
+
+/** How each column marks its values: the part of the longest bar, and a shade from 0 to 5. The parts of one figure share a scale. */
+export function cellScales({ columns, rows }: Pick<VizData, 'columns' | 'rows'>, split = false): { part: (v: number) => number; level: (v: number) => number }[] {
+  const scale = (values: (number | null)[]) => {
+    const most = Math.max(0, ...values.map((v) => Math.abs(v ?? 0)));
+    return { part: (v: number) => (most ? Math.abs(v) / most : 0), level: levels([values]) };
+  };
+  const own = columns.map((_, j) => rows.map((r) => r.values[j] ?? null));
+  if (!split) return own.map(scale);
+  const shared = scale(own.flat());
+  return own.map(() => shared);
+}
+
+/** Room for one column of a table. */
+const COLUMN = 130;
+
+/** Whether the rows turn into blocks: by the card's own width, not the screen's. The parts of one figure scroll instead, as long as the name and two of them fit. */
+export const tableStacks = (width: number, heads: number, split = false) => width > 0 && width < (split ? Math.min(3, heads) : heads) * COLUMN;
+
+export function VizTable({ label, data: given, format, cells: look = 'plain', split, onPick }: VizProps) {
   const t = useTranslations('Analytics.viz.plots');
+  // Medians and rates of the parts have no sum.
+  const summed = !!split && given.columns.length > 1 && given.columns.every((c) => c.additive);
+  const data = summed ? withTotal(given, t('total')) : given;
+  // The column of totals is not marked: it would outweigh every part.
+  const scales = look === 'plain' ? [] : cellScales(given, split);
   const [ref, width] = useWidth<HTMLDivElement>();
   // Column -1 is the name; no sort keeps the order the rows came in.
   const [sort, setSort] = useState<{ col: number; dir: 1 | -1 } | null>(null);
-  // By the card's own width, not the screen's: a narrow card on a wide screen stacks too.
-  const stacked = width > 0 && width < (data.columns.length + 1) * 130;
+  const stacked = tableStacks(width, data.columns.length + 1, split);
+  const scrolls = !!split && !stacked;
   const heads = [data.time ? t('date') : t('name'), ...data.columns.map((c) => c.name)];
   const rows = sort ? [...data.rows].sort((a, b) => {
     if (sort.col < 0) return (data.time ? a.key.localeCompare(b.key) : a.label.localeCompare(b.label)) * sort.dir;
@@ -392,17 +445,31 @@ export function VizTable({ label, data, format, onPick }: VizProps) {
   const toggle = (col: number) => setSort((s) => ({ col, dir: s?.col === col ? (s.dir === 1 ? -1 : 1) : col < 0 ? 1 : -1 }));
 
   const tr = cn('border-t border-separator', stacked && 'block px-1 py-2');
+  // The names stay in view while the parts scroll under them.
+  const pinned = scrolls && 'sticky start-0 z-10 bg-grouped-surface';
   const td = (i: number) => cn(
+    look !== 'plain' && (i ? cn('relative isolate', stacked && 'px-1.5') : stacked && 'px-1.5'),
+    !i && pinned && cn(pinned, 'transition-colors duration-150 group-hover/row:bg-[color-mix(in_srgb,var(--muted)_50%,var(--grouped-surface))]'),
     !stacked ? cn('px-2 py-2', i ? 'text-end whitespace-nowrap tabular-nums' : 'truncate text-start')
       : i ? 'flex justify-between gap-4 py-0.5 text-end text-[13px] tabular-nums before:min-w-0 before:truncate before:text-muted-foreground before:content-[attr(data-label)]'
         : 'block pb-1 font-medium [overflow-wrap:anywhere]',
   );
-  const cells = (first: ReactNode, values: (number | null)[]) => [
+  // Behind the value. Shades stop at under half of the colour, so the text on them stays readable in light and dark.
+  const mark = (j: number, v: number | null) => {
+    if (!v || !scales[j]) return null;
+    const color = look === 'bars' && v < 0 ? 'var(--viz-4)' : data.columns[j].color;
+    const strength = look === 'bars' ? 24 : Math.round(SHADES[scales[j].level(v)] * 0.45);
+    return (
+      <i aria-hidden data-mark={look} className={cn('absolute -z-10 rounded-[4px]', look === 'bars' ? 'inset-y-1 start-1' : 'inset-px')}
+        style={{ background: `color-mix(in srgb, ${color} ${strength}%, transparent)`, width: look === 'bars' ? `calc((100% - 0.5rem) * ${scales[j].part(v).toFixed(3)})` : undefined }} />
+    );
+  };
+  const cells = (first: ReactNode, values: (number | null)[], marked = false) => [
     <td key="name" role="cell" className={td(0)}>{first}</td>,
-    ...data.columns.map((c, j) => <td key={c.key} role="cell" data-label={c.name} className={td(j + 1)}>{format(values[j] ?? null, c.unit)}</td>),
+    ...data.columns.map((c, j) => <td key={c.key} role="cell" data-label={c.name} className={td(j + 1)}>{marked && mark(j, values[j] ?? null)}{format(values[j] ?? null, c.unit)}</td>),
   ];
   return (
-    <div ref={ref} className="min-w-0">
+    <div ref={ref} className={cn('min-w-0', scrolls && 'slim-scroll overflow-x-auto [&::-webkit-scrollbar]:h-1')}>
       {stacked && (
         <div className="flex items-center gap-2 pb-2 text-[13px] text-muted-foreground">
           <span aria-hidden>{t('sortBy')}</span>
@@ -411,7 +478,7 @@ export function VizTable({ label, data, format, onPick }: VizProps) {
             options={heads.map((name, i) => ({ value: String(i - 1), label: name }))} />
         </div>
       )}
-      <table role="table" className={cn('w-full text-sm', stacked ? 'block' : 'table-fixed')}>
+      <table role="table" className={cn('w-full text-sm', stacked ? 'block' : 'table-fixed')} style={{ minWidth: scrolls ? heads.length * COLUMN : undefined }}>
         <caption className="sr-only">{label}</caption>
         <thead role="rowgroup" className={cn(stacked && 'sr-only')}>
           <tr role="row" className="text-xs text-muted-foreground">
@@ -420,7 +487,7 @@ export function VizTable({ label, data, format, onPick }: VizProps) {
               const Mark = on && sort.dir < 0 ? ChevronDown : ChevronUp;
               return (
                 <th key={i} role="columnheader" scope="col" aria-sort={on ? (sort.dir > 0 ? 'ascending' : 'descending') : 'none'}
-                  className={cn('px-2 py-2 font-medium', i ? 'text-end' : 'text-start')}>
+                  className={cn('px-2 py-2 font-medium', i ? 'text-end' : 'text-start', !i && pinned)}>
                   <button type="button" onClick={() => toggle(i - 1)}
                     className={cn('group/sort inline-flex min-h-6 max-w-full items-center gap-1 rounded hover:text-foreground', FOCUS, on && 'font-semibold text-foreground')}>
                     <span className="truncate">{name}</span>
@@ -434,10 +501,10 @@ export function VizTable({ label, data, format, onPick }: VizProps) {
         <tbody role="rowgroup" className={cn(stacked && 'block')}>
           {rows.map((r) => (
             <tr key={r.key} role="row" onClick={onPick ? () => onPick(r.key) : undefined}
-              className={cn(tr, 'transition-colors duration-150 hover:bg-muted/50', onPick && 'cursor-pointer')}>
+              className={cn(tr, 'group/row transition-colors duration-150 hover:bg-muted/50', onPick && 'cursor-pointer')}>
               {cells(onPick
                 ? <button type="button" title={r.long ?? r.label} className={cn('min-h-6 max-w-full truncate rounded text-start', FOCUS)}>{r.label}</button>
-                : <span title={r.long ?? r.label}>{r.label}</span>, r.values)}
+                : <span title={r.long ?? r.label}>{r.label}</span>, r.values, true)}
             </tr>
           ))}
         </tbody>

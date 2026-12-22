@@ -2,13 +2,15 @@
 // outlook. Pure: used by the browser and by tests.
 
 import { addsUp, MEASURES, isTimeGroup, type GroupId, type MeasureId } from '@/lib/analytics/explore/catalogue';
+import { calcAdds, calcUnit, calcValue, type Calc } from '@/lib/analytics/explore/calc';
 import type { DashboardCard } from '@/lib/analytics/explore/dashboard';
 import type { ExploreAnswer } from '@/lib/analytics/explore/types';
-import { foldRows, VIZ_COLORS, type VizData, type VizRow, type VizShape, type VizUnit } from '@/lib/analytics/viz';
+import { foldRows, VIZ_COLORS, type VizColumn, type VizData, type VizRow, type VizShape, type VizUnit } from '@/lib/analytics/viz';
 
 export interface VizWords {
   value(group: GroupId, row: { key: string; name?: string }, range: { days: number } | null): { label: string; long: string };
   measure(id: MeasureId): string;
+  calc(calc: Pick<Calc, 'op' | 'a' | 'b'>): string;
   part(group: GroupId, key: string): string;
   other: string;
 }
@@ -44,7 +46,8 @@ const PART_KINDS: readonly string[] = ['pie', 'donut', 'treemap'];
 const ownColor = (group: GroupId | null, key: string | null): string | null =>
   key === 'none' ? MUTED : group === 'channel' && key ? CHANNEL_COLORS[key] ?? null : null;
 
-export function toViz(card: DashboardCard, answer: ExploreAnswer, words: VizWords, days?: number): { data: VizData; shape: VizShape } {
+export function toViz(card: DashboardCard, answer: ExploreAnswer, words: VizWords, days?: number,
+  /** The marks that filter the page: the others step back. */ picked?: readonly string[]): { data: VizData; shape: VizShape } {
   const range = days === undefined ? null : { days };
   const time = isTimeGroup(card.group);
 
@@ -52,13 +55,21 @@ export function toViz(card: DashboardCard, answer: ExploreAnswer, words: VizWord
   const fixed = (card.split && FIXED_VALUES[card.split]) || [];
   const rank = (part: string | null) => part === null ? 0 : part === 'none' ? fixed.length + 1 : fixed.includes(part) ? fixed.indexOf(part) : fixed.length;
   const order = answer.columns.map((_, i) => i).sort((a, b) => rank(answer.columns[a].part) - rank(answer.columns[b].part));
-  const pick = (values: (number | null)[]) => order.map((i) => values[i] ?? null);
+  const calc = !card.split && card.calc && calcUnit(card.calc) ? card.calc : null;
+  const [first, second] = calc ? [calc.a, calc.b].map((m) => answer.columns.findIndex((c) => c.measure === m)) : [-1, -1];
+  // The worked out figure stands behind the ones it is made of, or in their place.
+  const pick = (values: (number | null)[]) => {
+    const own = order.map((i) => values[i] ?? null);
+    if (!calc) return own;
+    const result = calcValue(calc.op, values[first] ?? null, values[second] ?? null);
+    return calc.only ? [result] : [...own, result];
+  };
 
   // The first figure, or the first part of the list, takes the card's colour; the next ones walk on from there. A part
   // is coloured by its place in the list, not among the columns, so it keeps its colour when another is missing.
   const start = card.color ?? 1;
   const colorAt = (at: number) => at ? VIZ_COLORS[(start + at - 1) % VIZ_COLORS.length] : card.color ? `var(--viz-${card.color})` : 'var(--primary)';
-  const columns = order.map((i, at) => {
+  const columns: VizColumn[] = calc?.only ? [] : order.map((i, at) => {
     const { key, measure, part } = answer.columns[i];
     const def = MEASURES[measure];
     return {
@@ -69,6 +80,10 @@ export function toViz(card: DashboardCard, answer: ExploreAnswer, words: VizWord
       color: ownColor(card.split, part) ?? colorAt(part !== null && fixed.includes(part) ? fixed.indexOf(part) : at),
       ...(def.better === 'down' && { lowerIsBetter: true }),
     };
+  });
+  if (calc) columns.push({
+    key: 'calc', name: words.calc(calc), unit: calcUnit(calc)!, color: colorAt(columns.length),
+    additive: calcAdds(calc) && addsUp(calc.a, card.group) && addsUp(calc.b, card.group),
   });
 
   let rows: VizRow[] = answer.rows.map((row) => {
@@ -96,7 +111,10 @@ export function toViz(card: DashboardCard, answer: ExploreAnswer, words: VizWord
     // Bars of one figure share its colour; the parts of a whole need one each.
     if (columns.length === 1) {
       let next = start - 1;
-      rows = rows.map((r) => ({ ...r, color: r.color ?? ownColor(card.group, r.key) ?? (parts ? VIZ_COLORS[next++ % VIZ_COLORS.length] : undefined) }));
+      rows = rows.map((r) => {
+        const color = r.color ?? ownColor(card.group, r.key) ?? (parts ? VIZ_COLORS[next++ % VIZ_COLORS.length] : undefined);
+        return { ...r, color: picked && !picked.includes(r.key) ? `color-mix(in srgb, ${color ?? columns[0].color} 30%, transparent)` : color };
+      });
     }
   }
 

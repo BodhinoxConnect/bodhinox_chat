@@ -11,6 +11,7 @@ import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import { Skeleton } from '@/components/dashboard/skeleton';
 import { useReport } from '@/components/analytics/shared';
 import type { GroupId } from '@/lib/analytics/explore/catalogue';
+import type { ExploreFilter } from '@/lib/analytics/explore/types';
 import type { Channel } from '@/lib/analytics/insights';
 import { useFormatter } from '@/lib/format/use-formatter';
 import type { ConversationChannel } from '@/types';
@@ -22,6 +23,8 @@ export interface ChartPoint {
   key: string;
   title: string;
   channel?: Channel | null;
+  /** The filters of the chart. */
+  where?: ExploreFilter[];
 }
 
 interface PointRow {
@@ -43,6 +46,7 @@ export function PointChats({ point, expected }: { point: ChartPoint; expected?: 
   params.set('metric', point.metric);
   params.set('group', point.group);
   params.set('key', point.key);
+  if (point.where?.length) params.set('where', JSON.stringify(point.where));
   if (point.channel) {
     params.set('channel', point.channel);
     if (point.channel === 'instagram') params.delete('number');

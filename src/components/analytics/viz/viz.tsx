@@ -3,6 +3,7 @@
 import { useTranslations } from 'next-intl';
 
 import type { VizKind } from '@/lib/analytics/viz';
+import { VizCombo, VizRibbon, VizStackedBars, VizWaterfall } from './flows';
 import { VizFunnel, VizGauge, VizPie, VizRadar, VizTreemap } from './parts';
 import { VizBars, VizCalendar, VizNumber, VizScatter, VizTable, VizTime } from './plots';
 import type { VizProps } from './props';
@@ -21,7 +22,11 @@ export function Viz({ kind, ...props }: VizProps & { kind: VizKind }) {
     case 'area':
     case 'columns':
     case 'stacked': return <VizTime kind={kind} {...props} />;
+    case 'combo': return <VizCombo {...props} />;
     case 'bars': return <VizBars {...props} />;
+    case 'stackedBars': return <VizStackedBars {...props} />;
+    case 'waterfall': return <VizWaterfall {...props} />;
+    case 'ribbon': return <VizRibbon {...props} />;
     case 'pie': return <VizPie hole={false} {...props} />;
     case 'donut': return <VizPie hole {...props} />;
     case 'treemap': return <VizTreemap {...props} />;

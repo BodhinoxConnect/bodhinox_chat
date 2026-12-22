@@ -1,3 +1,4 @@
+import type { LineKind } from '@/lib/analytics/explore/calc';
 import type { VizData, VizUnit } from '@/lib/analytics/viz';
 
 /** What every chart type of a custom dashboard takes, so one can replace another in place. */
@@ -15,6 +16,14 @@ export interface VizProps {
   legend?: boolean;
   /** A goal: a level on time charts, the end of the arc on a gauge, "of 500" on a number. */
   target?: number | null;
+  /** Lines over the first figure of a line, area or column chart. */
+  lines?: readonly LineKind[];
+  /** Stacked types: every bar is a whole of 100%. */
+  share?: boolean;
+  /** Table: a bar or a shade behind each value, by its size within its column (within the whole table when the columns are parts). */
+  cells?: 'plain' | 'bars' | 'heat';
+  /** The columns are the parts of one figure, so a row has a total of its own. */
+  split?: boolean;
   /** Opens a row (click, tap or Enter). */
   onPick?: (rowKey: string) => void;
 }

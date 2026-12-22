@@ -12,8 +12,9 @@ import { useAnalyticsFilters, type ShownRange } from '@/components/analytics/ins
 import { rangeParams } from '@/components/analytics/range-picker';
 import { reportQuery } from '@/components/analytics/shared';
 import { authFetch } from '@/lib/auth/client';
-import { MAX_CARDS, MEASURES, SOURCES } from '@/lib/analytics/explore/catalogue';
-import type { DashboardCard } from '@/lib/analytics/explore/dashboard';
+import { DAY_FILTERS, MAX_CARDS, MEASURES, SOURCES } from '@/lib/analytics/explore/catalogue';
+import type { CardFilter, DashboardCard } from '@/lib/analytics/explore/dashboard';
+import { appliedTo } from '@/lib/analytics/explore/drill';
 import type { ExploreAnswer, ExploreQuery } from '@/lib/analytics/explore/types';
 
 export interface ExploreState {
@@ -30,13 +31,15 @@ export interface ExploreState {
   retry: () => void;
 }
 
-/** The server refuses an outlook that does not apply, and only chats have a channel. */
-export function queryOf(card: DashboardCard): ExploreQuery {
+/** The server refuses an outlook or a filter that does not apply, and only chats have a channel. */
+export function queryOf(card: DashboardCard, page: readonly CardFilter[] = []): ExploreQuery {
   const { id, measures, group, split, channel, outlook } = card;
+  const { where } = appliedTo(card, page);
   return {
     id, measures, group, split,
     channel: measures.every((m) => MEASURES[m].source === 'chats') ? channel : null,
-    outlook: outlook && measures.length === 1 && MEASURES[measures[0]].additive && !split && (group === 'time' || group === 'day'),
+    where,
+    outlook: outlook && !where.some((f) => DAY_FILTERS.includes(f.group)) && measures.length === 1 && MEASURES[measures[0]].additive && !split && (group === 'time' || group === 'day'),
   };
 }
 
@@ -47,7 +50,10 @@ export function withChannel(query: ExploreQuery, channel: string): ExploreQuery 
 }
 
 /** What a card asks, without who asks: two cards with the same question share one answer. */
-export const questionKey = (q: ExploreQuery) => JSON.stringify([q.measures, q.group, q.split, q.channel, q.outlook]);
+export const questionKey = (q: ExploreQuery) => JSON.stringify([q.measures, q.group, q.split, q.channel, q.where, q.outlook]);
+
+/** Room for the questions of one request in its address, as they are written there. */
+const MAX_LENGTH = 6000;
 
 /** The questions still to send, each once, in requests of up to MAX_CARDS. */
 export function batchesOf(queries: ExploreQuery[], skip: (key: string) => boolean): { key: string; query: ExploreQuery }[][] {
@@ -56,8 +62,18 @@ export function batchesOf(queries: ExploreQuery[], skip: (key: string) => boolea
     const key = questionKey(query);
     if (!skip(key)) missing.set(key, query);
   }
-  const all = [...missing].map(([key, query]) => ({ key, query }));
-  return Array.from({ length: Math.ceil(all.length / MAX_CARDS) }, (_, i) => all.slice(i * MAX_CARDS, (i + 1) * MAX_CARDS));
+  const batches: { key: string; query: ExploreQuery }[][] = [];
+  let length = Infinity;
+  for (const [key, query] of missing) {
+    const size = encodeURIComponent(JSON.stringify(query)).length;
+    if (length + size > MAX_LENGTH || batches[batches.length - 1].length >= MAX_CARDS) {
+      batches.push([]);
+      length = 0;
+    }
+    batches[batches.length - 1].push({ key, query });
+    length += size;
+  }
+  return batches;
 }
 
 /** How long the questions have to stand still before they are sent. The first ones go at once. */

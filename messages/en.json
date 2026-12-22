@@ -19984,7 +19984,10 @@
           "placed": "{name} is chart {place} of {count} and takes {width}% of the page width.",
           "hint": "Drag a chart by its title to move it. Pull an edge or a corner to make it any size.",
           "edge": "Drag to resize. Double-click to fill the empty space."
-        }
+        },
+        "filters": "Filters for every chart",
+        "locked": "The layout is locked, so charts cannot be moved or changed.",
+        "unlock": "Unlock"
       },
       "card": {
         "menu": "More for {title}",
@@ -20014,7 +20017,11 @@
         "oddDays": "{count, plural, one {# unusual day} other {# unusual days}}",
         "otherCurrencies": "Amounts in other currencies are not included.",
         "more": "Only the {count} largest are listed.",
-        "fill": "Fill empty space"
+        "fill": "Fill empty space",
+        "large": "Larger view",
+        "back": "Back",
+        "chosen": "{count, plural, one {# chosen} other {# chosen}}",
+        "notFiltered": "Not filtered by {groups}."
       },
       "kindMenu": {
         "open": "Chart type of {title}: {kind}",
@@ -20133,6 +20140,26 @@
         "parts": {
           "label": "What to change",
           "data": "Data"
+        },
+        "calc": {
+          "title": "Calculate",
+          "only": "Show only the result",
+          "needsTwo": "Add a second figure to calculate with the two."
+        },
+        "lines": {
+          "label": "Lines",
+          "average": "Average",
+          "median": "Median",
+          "highest": "Highest",
+          "lowest": "Lowest",
+          "trend": "Trend"
+        },
+        "share": "Show as shares of 100%",
+        "cells": {
+          "label": "Cells",
+          "plain": "Plain",
+          "bars": "Bars",
+          "heat": "Colors"
         }
       },
       "other": "Other",
@@ -20260,7 +20287,11 @@
         "radar": "Radar",
         "scatter": "Scatter",
         "calendar": "Calendar",
-        "table": "Table"
+        "table": "Table",
+        "combo": "Columns and line",
+        "stackedBars": "Stacked bars",
+        "waterfall": "Waterfall",
+        "ribbon": "Ribbon"
       },
       "misfit": {
         "needsTime": "Needs figures over time",
@@ -20270,7 +20301,9 @@
         "needsParts": "Needs groups that add up to one total",
         "needsThreeGroups": "Needs at least three groups",
         "needsDays": "Needs figures by day",
-        "oneUnit": "Needs figures in the same unit"
+        "oneUnit": "Needs figures in the same unit",
+        "needsSplit": "Needs figures split by a second grouping",
+        "needsMoreFigures": "Needs two or three figures"
       },
       "values": {
         "channel": {
@@ -20394,6 +20427,56 @@
           "error": "Failed",
           "none": "Not known"
         }
+      },
+      "filters": {
+        "title": "Filters",
+        "add": "Add filter",
+        "by": "Filter by",
+        "chip": "{group}: {value}",
+        "chosen": "{count, plural, one {# chosen} other {# chosen}}",
+        "remove": "Remove filter: {filter}",
+        "full": "Up to {count} filters fit. Remove one to add another.",
+        "noneLeft": "There is nothing more to filter by.",
+        "search": "Search",
+        "empty": "Nothing to choose in this period.",
+        "noMatch": "Nothing has that name.",
+        "valuesFull": "A filter holds {count} values. Untick one to choose another.",
+        "clear": "Clear",
+        "done": "Done"
+      },
+      "note": {
+        "newTitle": "New text",
+        "editTitle": "Change the text",
+        "description": "A heading and plain text to show beside your charts.",
+        "heading": "Heading",
+        "text": "Text",
+        "add": "Add text",
+        "discard": "This text has changes you have not saved. Closing it loses them."
+      },
+      "board": {
+        "menu": "More for this dashboard",
+        "note": "Add text",
+        "present": "Present",
+        "print": "Print or save as PDF",
+        "colour": "Color of the charts",
+        "lock": "Lock layout",
+        "saveFile": "Save as a file",
+        "openFile": "Open a file",
+        "done": "Done",
+        "view": {
+          "label": "What to show",
+          "chart": "Chart",
+          "table": "Table"
+        },
+        "notAFile": "This file is not a dashboard.",
+        "noRoom": "There is no room for another dashboard. Delete one first."
+      },
+      "calcPercent": "{a} as % of {b}",
+      "mark": {
+        "filter": "Show only this on the page",
+        "clear": "Show everything again",
+        "inside": "Break down by",
+        "chats": "See the chats"
       }
     },
     "point": {
@@ -20441,7 +20524,20 @@
         "aria": "{label}. {count, plural, one {# row} other {# rows}}. Use the arrow keys to move between them.",
         "scatter": "{label}. {x} against {y}, {count, plural, one {# point} other {# points}}. Use the arrow keys to move between them.",
         "calendar": "{label}. {count, plural, one {# day} other {# days}} from {from} to {to}. Use the arrow keys to move between them.",
-        "usual": "Usual range"
+        "usual": "Usual range",
+        "lines": {
+          "average": "Average {value}",
+          "median": "Median {value}",
+          "highest": "Highest {value}",
+          "lowest": "Lowest {value}",
+          "trend": "Trend"
+        }
+      },
+      "flows": {
+        "aria": "{label}. {count, plural, one {# point} other {# points}}. Use the arrow keys to move between them.",
+        "soFar": "So far",
+        "increase": "Increase",
+        "decrease": "Decrease"
       }
     }
   },

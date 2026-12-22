@@ -10,6 +10,7 @@ import { FIXED_VALUES, toCsvRows, toViz, type VizWords } from './to-viz';
 const words: VizWords = {
   value: (_group, row) => ({ label: row.name ?? row.key, long: row.name ?? row.key }),
   measure: (id) => id,
+  calc: ({ op, a, b }) => `${a} ${op} ${b}`,
   part: (_group, key) => key,
   other: 'Other',
 };
@@ -100,6 +101,17 @@ describe('toViz', () => {
     expect(shape.daily).toBe(false);
   });
 
+  it('adds a calculation as the last column, or shows only its result', () => {
+    const calc = { op: 'minus' as const, a: 'sales.revenue' as const, b: 'ads.spend' as const, only: false };
+    const given = answer({ columns: [column('sales.revenue'), column('ads.spend')], rows: [{ key: '2026-12-01', values: [500, 700] }], totals: [500, 700] });
+    const card = newCard('a', { measures: ['sales.revenue', 'ads.spend'], group: 'day', calc });
+    const { data } = toViz(card, given, words, 30);
+    expect(data.columns.map((c) => c.key)).toEqual(['sales.revenue', 'ads.spend', 'calc']);
+    expect([data.rows[0].values, data.totals]).toEqual([[500, 700, -200], [500, 700, -200]]);
+    const alone = toViz({ ...card, calc: { ...calc, only: true } }, given, words, 30);
+    expect([alone.data.columns.map((c) => c.name), alone.data.rows[0].values]).toEqual([['sales.revenue minus ads.spend'], [-200]]);
+  });
+
   it('writes the table for a download', () => {
     const { data } = toViz(newCard('a', { group: 'weekday' }), answer({ columns: [column('chats.new')], rows: [{ key: '1', values: [2] }] }), words);
     expect(toCsvRows(data, (v) => String(v))).toEqual({ columns: ['', 'chats.new'], rows: [['1', '2']] });
@@ -110,7 +122,7 @@ describe('words of the catalogue', () => {
   const has = (path: string) => typeof path.split('.').reduce<unknown>((node, key) => (node as Record<string, unknown> | undefined)?.[key], en.Analytics) === 'string';
   const misfits: Record<VizMisfit, true> = {
     needsTime: true, needsGroups: true, needsOneFigure: true, needsTwoFigures: true,
-    needsParts: true, needsThreeGroups: true, needsDays: true, oneUnit: true,
+    needsParts: true, needsThreeGroups: true, needsDays: true, oneUnit: true, needsSplit: true, needsMoreFigures: true,
   };
 
   it('has an English text for every id', () => {
