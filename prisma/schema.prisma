@@ -1652,6 +1652,8 @@ model shopify_stores {
   uninstalled_at DateTime? @db.Timestamptz(6)
   marketing_opt_in_only Boolean @default(true)
   created_at DateTime @db.Timestamptz(6) @default(now())
+  /// 20270309200000: the webhook topic list this store was last subscribed to (shopify/resubscribe.ts). Worker only.
+  webhook_topics_version Int @db.SmallInt @default(1)
   @@unique([account_id, id])
   @@unique([account_id, shop_domain], map: "shopify_stores_account_shop_key")
   @@index([shop_domain], map: "shopify_stores_domain_idx")

@@ -24,6 +24,9 @@ import type { WooOrder } from './woocommerce/mapping';
  *  - The row is never priced (priced_at stays NULL) and its lines never name a
  *    Bodhinox product, so no stock, coupon, tax or receipt logic applies.
  *  - No address, email, note or store customer id is stored on the order.
+ *  - A refund made in the store is recorded on the row (applyExternalRefundTx: amount_refunded_minor and refund_state),
+ *    so reports subtract it. Shopify's amount comes from an authenticated fetch (shopify/refunds.ts), WooCommerce's
+ *    from the refunds in its order payload. Nobody is told: no event, webhook or message.
  * Nothing here logs.
  */
 
@@ -83,6 +86,8 @@ export interface ExternalOrderInput {
   taxInclusive: boolean | null;
   createdAt: Date | null;
   updatedAt: Date | null;
+  /** All refunds of the order so far. Null or left out: this delivery says nothing about refunds. */
+  refundedMinor?: number | null;
   items: ExternalOrderItem[];
 }
 
@@ -101,7 +106,7 @@ const str = (v: unknown, max: number): string | null => {
 };
 
 /** An exact amount in minor units, or null when it cannot be read exactly. */
-function amount(value: unknown, currency: string): number | null {
+export function storeAmount(value: unknown, currency: string): number | null {
   const text = str(value, 40);
   if (!text || !/^\d+(\.\d*)?$/.test(text)) return null;
   // Trailing zeros past the currency's decimals ("1000.00" JPY) carry no value.
@@ -146,7 +151,7 @@ export function mapShopifyOrder(
   if (!id || !/^\d{1,40}$/.test(id)) return { skip: 'id' };
   const currency = str(body.currency, 10)?.toUpperCase();
   if (!isCurrencyCode(currency)) return { skip: 'currency' };
-  const totalMinor = amount(body.total_price, currency);
+  const totalMinor = storeAmount(body.total_price, currency);
   if (totalMinor === null) return { skip: 'total' };
 
   const financial = storeWord(body.financial_status);
@@ -172,17 +177,17 @@ export function mapShopifyOrder(
     paidAt: paid ? (topic === 'orders/paid' ? updatedAt : null) ?? date(body.processed_at) : null,
     paymentMethod: cod ? 'cod' : 'online',
     currency, totalMinor,
-    subtotalMinor: amount(body.subtotal_price, currency) ?? 0,
-    discountMinor: amount(body.total_discounts, currency) ?? 0,
-    shippingMinor: amount(obj(obj(body.total_shipping_price_set).shop_money).amount, currency) ?? 0,
-    taxMinor: amount(body.total_tax, currency) ?? 0,
+    subtotalMinor: storeAmount(body.subtotal_price, currency) ?? 0,
+    discountMinor: storeAmount(body.total_discounts, currency) ?? 0,
+    shippingMinor: storeAmount(obj(obj(body.total_shipping_price_set).shop_money).amount, currency) ?? 0,
+    taxMinor: storeAmount(body.total_tax, currency) ?? 0,
     taxInclusive: typeof body.taxes_included === 'boolean' ? body.taxes_included : null,
     createdAt: date(body.created_at), updatedAt,
     items: lines.flatMap((line): ExternalOrderItem[] => {
       const quantity = quantityOf(line.quantity);
       if (quantity === null || isNegative(line.price)) return [];
-      const unitPriceMinor = amount(line.price, currency) ?? 0;
-      const lineTotal = unitPriceMinor * quantity - (amount(line.total_discount, currency) ?? 0);
+      const unitPriceMinor = storeAmount(line.price, currency) ?? 0;
+      const lineTotal = unitPriceMinor * quantity - (storeAmount(line.total_discount, currency) ?? 0);
       return [{
         name: str(line.title, 500) ?? str(line.name, 500), sku: skuOf(line.sku), quantity, unitPriceMinor,
         lineTotalMinor: Number.isSafeInteger(lineTotal) && lineTotal >= 0 ? lineTotal : null,
@@ -206,17 +211,30 @@ function wooStatus(order: WooOrder): OrderStatus | null {
   }
 }
 
+/** What the store has refunded on this order so far; null when the payload does not say, or not exactly. */
+function wooRefunded(refunds: WooOrder['refunds'], currency: string): number | null {
+  if (!refunds) return null;
+  let sum = 0;
+  for (const total of new Map(refunds.map((r) => [r.id, r.total])).values()) {
+    // WooCommerce sends a refund as a negative total.
+    const minor = storeAmount(total.replace(/^-/, ''), currency);
+    if (minor === null) return null;
+    sum += minor;
+  }
+  return Number.isSafeInteger(sum) ? sum : null;
+}
+
 /** A WooCommerce order as an order, or why it is not saved. Two stores can share an order id, so the key carries the store id. */
 export function mapWooOrder(order: WooOrder, storeId: string): ExternalOrderInput | { skip: 'currency' | 'total' | 'draft' } {
   if (['checkout-draft', 'auto-draft', 'trash'].includes(order.status)) return { skip: 'draft' };
   const { currency } = order;
   if (!isCurrencyCode(currency)) return { skip: 'currency' };
-  const totalMinor = amount(order.total, currency);
+  const totalMinor = storeAmount(order.total, currency);
   if (totalMinor === null) return { skip: 'total' };
 
   const status = wooStatus(order);
   const paid = (status === 'paid' || status === 'fulfilled') && order.datePaid !== null;
-  const subtotal = order.lineItems.reduce((sum, line) => sum + (amount(line.subtotal, currency) ?? 0), 0);
+  const subtotal = order.lineItems.reduce((sum, line) => sum + (storeAmount(line.subtotal, currency) ?? 0), 0);
   return {
     source: 'woocommerce', externalId: `${storeId}:${order.id}`, storeId,
     number: str(order.number, 64), storeStatus: storeWord(order.status), status, paid,
@@ -224,18 +242,19 @@ export function mapWooOrder(order: WooOrder, storeId: string): ExternalOrderInpu
     paymentMethod: order.paymentMethod === 'cod' ? 'cod' : 'online',
     currency, totalMinor,
     subtotalMinor: Number.isSafeInteger(subtotal) ? subtotal : 0,
-    discountMinor: amount(order.discountTotal, currency) ?? 0,
-    shippingMinor: amount(order.shippingTotal, currency) ?? 0,
-    taxMinor: amount(order.totalTax, currency) ?? 0,
+    discountMinor: storeAmount(order.discountTotal, currency) ?? 0,
+    shippingMinor: storeAmount(order.shippingTotal, currency) ?? 0,
+    taxMinor: storeAmount(order.totalTax, currency) ?? 0,
     taxInclusive: order.pricesIncludeTax,
     createdAt: date(order.dateCreated, true), updatedAt: date(order.dateModified, true),
+    refundedMinor: wooRefunded(order.refunds, currency),
     items: order.lineItems.slice(0, MAX_ITEMS).flatMap((line): ExternalOrderItem[] => {
       const quantity = quantityOf(line.quantity);
       if (quantity === null || isNegative(line.subtotal)) return [];
       return [{
         name: str(line.name, 500), sku: skuOf(line.sku), quantity,
-        unitPriceMinor: Math.round((amount(line.subtotal, currency) ?? 0) / quantity),
-        lineTotalMinor: amount(line.total, currency),
+        unitPriceMinor: Math.round((storeAmount(line.subtotal, currency) ?? 0) / quantity),
+        lineTotalMinor: storeAmount(line.total, currency),
       }];
     }),
   };
@@ -256,6 +275,35 @@ async function insertItems(tx: TenantTransaction, accountId: string, orderId: st
     SELECT ${accountId}::uuid, ${orderId}::uuid, l.name, l.sku, l.quantity, l.unit_price_minor, l.line_total_minor, ${input.currency}
     FROM jsonb_to_recordset(${lines}::jsonb)
       AS l(name text, sku text, quantity integer, unit_price_minor bigint, line_total_minor bigint)`;
+}
+
+/**
+ * Sets the order's refunded total and refund state inside the caller's worker transaction. `refundedMinor` is the
+ * store's total for the whole order, never one refund, so the same refund seen twice changes nothing.
+ * `monotonic`: a lower total is an older answer and is ignored (Shopify); without it the total may go down, as a
+ * WooCommerce refund can be deleted. The order's status, payment fields and events are left alone.
+ */
+export async function applyExternalRefundTx(
+  tx: TenantTransaction, accountId: string,
+  input: { source: ExternalOrderSource; externalId: string; storeId: string; refundedMinor: number; full: boolean; monotonic: boolean },
+): Promise<'updated' | 'unchanged' | 'order_not_saved'> {
+  if (!Number.isSafeInteger(input.refundedMinor) || input.refundedMinor < 0) throw new Error('Invalid refunded amount');
+  const [order] = await tx.$queryRaw<{ id: string; total: bigint; refunded: bigint; refund_state: string }[]>`
+    SELECT id::text AS id, COALESCE(total_minor, subtotal_minor) AS total, amount_refunded_minor AS refunded, refund_state FROM orders
+    WHERE account_id=${accountId}::uuid AND source=${input.source} AND external_id=${input.externalId} AND external_store_id=${input.storeId}
+    FOR UPDATE`;
+  if (!order) return 'order_not_saved';
+  const cap = Number(order.total), stored = Number(order.refunded);
+  const next = Math.max(0, Math.min(input.monotonic ? Math.max(stored, input.refundedMinor) : input.refundedMinor, cap));
+  const state = input.monotonic && order.refund_state === 'full' ? 'full'
+    : next <= 0 ? 'none'
+      : input.full || next >= cap ? 'full' : 'partial';
+  // No write without a change: the orders trigger would queue a scoring job for nothing.
+  if (next === stored && state === order.refund_state) return 'unchanged';
+  await tx.$executeRaw`
+    UPDATE orders SET amount_refunded_minor=${BigInt(next)}, refund_state=${state}
+    WHERE account_id=${accountId}::uuid AND id=${order.id}::uuid`;
+  return 'updated';
 }
 
 /**
@@ -292,6 +340,7 @@ export async function upsertExternalOrder(
     RETURNING id::text AS id, status, contact_id::text AS contact_id, total_minor`;
   const created = Boolean(row);
   let before: OrderStatus | null = null;
+  let fresh = created;
   if (created) {
     await insertItems(tx, accountId, row.id, input);
   } else {
@@ -300,7 +349,7 @@ export async function upsertExternalOrder(
       WHERE account_id=${accountId}::uuid AND source=${input.source} AND external_id=${input.externalId} FOR UPDATE`;
     if (!stored) throw new Error('Store order disappeared during its update');
     before = stored.status;
-    const fresh = stored.external_updated_at === null || (input.updatedAt !== null && input.updatedAt >= stored.external_updated_at);
+    fresh = stored.external_updated_at === null || (input.updatedAt !== null && input.updatedAt >= stored.external_updated_at);
     if (fresh) {
       await tx.$executeRaw`
         UPDATE orders SET external_number=${input.number}, external_status=${input.storeStatus}, external_updated_at=${input.updatedAt}::timestamptz,
@@ -319,6 +368,12 @@ export async function upsertExternalOrder(
         amount_paid_minor=CASE WHEN ${input.paid}::boolean THEN total_minor ELSE amount_paid_minor END
       WHERE account_id=${accountId}::uuid AND id=${stored.id}::uuid
       RETURNING id::text AS id, status, contact_id::text AS contact_id, total_minor`;
+  }
+  if (input.refundedMinor != null && fresh) {
+    await applyExternalRefundTx(tx, accountId, {
+      source: input.source, externalId: input.externalId, storeId: input.storeId, refundedMinor: input.refundedMinor,
+      full: input.storeStatus === 'refunded', monotonic: false,
+    });
   }
   const emit = (kind: 'paid' | 'shipped' | 'delivered') => emitDomainEvent(tx, {
     accountId, type: `order.${kind}`, subject: { kind: 'order', id: row.id }, contactId: row.contact_id, dedupeKey: `order:${row.id}:${kind}`,

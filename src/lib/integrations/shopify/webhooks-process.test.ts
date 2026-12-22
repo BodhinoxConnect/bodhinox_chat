@@ -30,7 +30,7 @@ vi.mock('@/lib/commerce/event-rules', () => ({ recordCommerceEvent: h.recordComm
 vi.mock('@/lib/webhooks/commerce-events', () => ({ emitOrderCreated: h.emitOrderCreated, emitOrderPaid: h.emitOrderPaid }));
 vi.mock('../external-orders', async (actual) => ({ ...(await actual<object>()), upsertExternalOrder: h.upsertExternalOrder }));
 
-import { processShopifyWebhook } from './webhooks';
+import { mapTopic, processShopifyWebhook, SUPPORTED_TOPICS } from './webhooks';
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111';
 const shop = 'demo.myshopify.com';
@@ -131,5 +131,26 @@ describe('saving the order itself (EXTERNAL_ORDERS_ENABLED)', () => {
     h.upsertExternalOrder.mockRejectedValueOnce(new Error('database down'));
     await expect(deliver('orders/create')).rejects.toThrow('database down');
     expect(h.emitOrderCreated).not.toHaveBeenCalled();
+  });
+});
+
+describe('refunds/create (fix-g)', () => {
+  const refund = { id: 509562969, order_id: 450789469 };
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('is a supported topic but no commerce event, so no rule can message the buyer', () => {
+    expect(SUPPORTED_TOPICS).toContain('refunds/create');
+    expect(mapTopic('refunds/create')).toBeNull();
+  });
+
+  it('is ignored with the switch off, without a store and without a readable order id', async () => {
+    vi.stubEnv('EXTERNAL_ORDERS_ENABLED', '');
+    expect(await deliver('refunds/create', refund)).toBe('ignored');
+    vi.stubEnv('EXTERNAL_ORDERS_ENABLED', 'true');
+    for (const order_id of [undefined, null, 'abc', '1 2', { id: 1 }]) expect(await deliver('refunds/create', { ...refund, order_id })).toBe('ignored');
+    h.resolveShopifyStores.mockResolvedValueOnce([{ account_id: ACCOUNT, store_id: 's1', active: false }]);
+    expect(await deliver('refunds/create', refund)).toBe('ignored');
+    expect(tx.$queryRaw).not.toHaveBeenCalled();
+    expect(h.claimWebhookReceipt).not.toHaveBeenCalled();
   });
 });

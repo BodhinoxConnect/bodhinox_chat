@@ -61,6 +61,8 @@ export const BULK_JOB_TYPES = [
   'platform.demo_seed',
   // v1.4-n: one incident email per status page subscriber, about 30 s per pass.
   'status.notify',
+  // fix-g: a refunded store order fetched from Shopify, and one store's webhook topics: calls of up to 15 s each to Shopify.
+  'shopify.refund_sync', 'shopify.resubscribe',
   // v2.1-d: one contact to a CRM: a few calls of up to 10 s each to someone else's server, after every new contact.
   'crm.sync',
   // v2.4-g: one lead to Mailchimp: one call of up to 10 s to someone else's server, after a form or a flow step.

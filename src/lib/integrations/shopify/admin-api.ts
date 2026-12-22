@@ -1,3 +1,4 @@
+import { externalOrdersEnabled } from '../external-orders';
 import { SHOPIFY_API_VERSION } from './config';
 import { isShopDomain } from './oauth';
 
@@ -10,6 +11,9 @@ import { isShopDomain } from './oauth';
  * shop/redact) cannot be subscribed through the API: they are set once in the
  * app's configuration (Partner Dashboard / shopify.app.toml) and point at the
  * same webhooks route.
+ *
+ * refunds/create is subscribed only with EXTERNAL_ORDERS_ENABLED (fix-g). Its
+ * webhook is a hint: the refunded amount comes from fetchOrderRefundTotal.
  */
 
 export const SHOPIFY_EVENT_TOPICS = [
@@ -21,6 +25,12 @@ export const SHOPIFY_EVENT_TOPICS = [
   'checkouts/update',
   'app/uninstalled',
 ] as const;
+export const SHOPIFY_REFUND_TOPIC = 'refunds/create';
+
+/** The topics a store is subscribed to now. */
+export function shopifyWebhookTopics(): string[] {
+  return [...SHOPIFY_EVENT_TOPICS, ...(externalOrdersEnabled() ? [SHOPIFY_REFUND_TOPIC] : [])];
+}
 
 type Fetch = typeof fetch;
 
@@ -35,13 +45,13 @@ async function call(shop: string, accessToken: string, path: string, init: Reque
 }
 
 /**
- * Subscribes the store to every event topic, pointed at `address`. A topic that
+ * Subscribes the store to `topics` (shopifyWebhookTopics by default), pointed at `address`. A topic that
  * is already subscribed (422 "has already been taken") counts as done.
  * Returns the topics that could not be registered.
  */
-export async function registerWebhooks(input: { shop: string; accessToken: string; address: string; fetchImpl?: Fetch }): Promise<{ failed: string[] }> {
+export async function registerWebhooks(input: { shop: string; accessToken: string; address: string; topics?: readonly string[]; fetchImpl?: Fetch }): Promise<{ failed: string[] }> {
   const failed: string[] = [];
-  for (const topic of SHOPIFY_EVENT_TOPICS) {
+  for (const topic of input.topics ?? shopifyWebhookTopics()) {
     try {
       const response = await call(input.shop, input.accessToken, `/admin/api/${SHOPIFY_API_VERSION}/webhooks.json`, {
         method: 'POST',
@@ -71,4 +81,51 @@ export async function revokeAccess(input: { shop: string; accessToken: string; f
   } catch {
     return false;
   }
+}
+
+export const SHOPIFY_ORDER_REFUND_QUERY =
+  'query OrderRefund($id: ID!) { order(id: $id) { id currencyCode displayFinancialStatus totalRefundedSet { shopMoney { amount currencyCode } } } }';
+
+export type OrderRefundTotal =
+  | { kind: 'ok'; amount: string; currency: string; financialStatus: string | null }
+  /** Not an order this shop's token can read (another shop's, or older than the read_orders window), or no amount. */
+  | { kind: 'not_found' }
+  | { kind: 'denied' }
+  | { kind: 'retry' };
+
+type Json = Record<string, unknown>;
+const obj = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : {});
+
+/** The order's total refunded amount so far, in the shop's currency, as Shopify itself reports it. */
+export async function fetchOrderRefundTotal(input: { shop: string; accessToken: string; orderId: string; fetchImpl?: Fetch }): Promise<OrderRefundTotal> {
+  if (!/^\d{1,40}$/.test(input.orderId)) throw new Error('Invalid Shopify order id');
+  if (!isShopDomain(input.shop)) throw new Error('Invalid shop domain');
+  let body: Json;
+  try {
+    const response = await call(input.shop, input.accessToken, `/admin/api/${SHOPIFY_API_VERSION}/graphql.json`, {
+      method: 'POST',
+      body: JSON.stringify({ query: SHOPIFY_ORDER_REFUND_QUERY, variables: { id: `gid://shopify/Order/${input.orderId}` } }),
+    }, input.fetchImpl);
+    if (response.status === 401 || response.status === 403) return { kind: 'denied' };
+    if (!response.ok) return { kind: 'retry' };
+    body = obj(await response.json());
+  } catch {
+    return { kind: 'retry' };
+  }
+  const errors = Array.isArray(body.errors) ? body.errors : body.errors ? [body.errors] : [];
+  if (errors.length) {
+    const codes = errors.map((e) => obj(obj(e).extensions).code);
+    return { kind: !codes.includes('THROTTLED') && codes.includes('ACCESS_DENIED') ? 'denied' : 'retry' };
+  }
+  const data = obj(body.data);
+  // A reply without the field at all is not an answer.
+  if (data.order === undefined) return { kind: 'retry' };
+  const order = obj(data.order);
+  const money = obj(obj(order.totalRefundedSet).shopMoney);
+  if (typeof money.amount !== 'string' || !money.amount || money.amount.length > 40 || typeof money.currencyCode !== 'string' || !money.currencyCode)
+    return { kind: 'not_found' };
+  return {
+    kind: 'ok', amount: money.amount, currency: money.currencyCode.toUpperCase(),
+    financialStatus: typeof order.displayFinancialStatus === 'string' ? order.displayFinancialStatus : null,
+  };
 }
