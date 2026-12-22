@@ -7,6 +7,8 @@ from Settings > Website chat, keeps only its https origin and public key (option
 and prints the same `<script async … data-bodhinox-widget>` tag in `wp_footer` (front end only) while "Show the chat
 widget" is ticked. A pasted text that is not exactly that tag is refused. Disconnecting the store keeps the widget;
 deleting the plugin removes the option.
+Since 1.3.0 "Show pop-ups on this site" (option key `popups`, on when missing) can be unticked: the same tag then carries
+`data-bodhinox-popups="off"` and the loader adds no website pop-ups (v2.2-f).
 
 - **Build:** `npm run build:wordpress-plugin` writes `public/downloads/bodhinox-connect.zip`, the file the WooCommerce
   settings card offers. The zip is committed: run it after every change here (a unit test fails when it is out of date).

@@ -1369,7 +1369,8 @@
           "form": "Website form",
           "flow": "Flow",
           "bulk": "Bulk change",
-          "system": "System"
+          "system": "System",
+          "popup": "Website pop-up"
         },
         "policyVersion": "Privacy wording {version}",
         "loadFailed": "Could not load the consent history. Try again."
@@ -25460,7 +25461,8 @@
         "appearance": "Appearance",
         "rules": "Display rules",
         "form": "Pre-chat form",
-        "ai": "AI"
+        "ai": "AI",
+        "popups": "Pop-ups"
       },
       "enabledLabel": "Widget enabled",
       "enabledHint": "When off, the widget is not shown on any site.",
@@ -25716,6 +25718,78 @@
         "shopifySteps4": "Save.",
         "shopifyCheckout": "Shopify checkout pages do not load your theme, so the chat does not show there.",
         "domainsNote": "Add your site's domain to Allowed domains (on Shopify, both the myshopify.com domain and your own domain)."
+      },
+      "popups": {
+        "title": "Website pop-ups",
+        "hint": "A pop-up opens WhatsApp on the visitor’s own device. You get their number when they send the message, never before.",
+        "empty": "No pop-ups yet.",
+        "new": "New pop-up",
+        "edit": "Edit pop-up",
+        "editShort": "Edit",
+        "delete": "Delete",
+        "deleteConfirm": "Delete {name}?",
+        "deleteBody": "It stops showing on your site, and its unused codes stop working. Contacts it brought stay.",
+        "enabledFor": "Show {name}",
+        "codes": "{count, plural, one {# code} other {# codes}}",
+        "leadCount": "{count, plural, one {# lead} other {# leads}}",
+        "leads": "Leads",
+        "leadsTitle": "Leads from {name}",
+        "leadsHint": "The newest 50 clicks. A click becomes a lead when the visitor sends the WhatsApp message.",
+        "leadsEmpty": "Nobody has used this pop-up yet.",
+        "typedPhone": "Typed number (not verified): {phone}",
+        "openContact": "Open contact",
+        "loadFailed": "Couldn’t load the pop-ups. Try again.",
+        "noNumbers": "Connect a WhatsApp number first.",
+        "chooseNumber": "Choose a number",
+        "invalid": "Check the fields. A name, a number, a headline and both WhatsApp texts are needed.",
+        "preview": "Preview",
+        "badgeHint": "Shown in a dashed box, for example 10% OFF.",
+        "collectPhoneHint": "Optional for the visitor. We never message a typed number.",
+        "messageHint": "WhatsApp opens with this text and a code after it.",
+        "replyHint": "Sent once to each person, and only after they message you first.",
+        "kind": {
+          "welcome": "Welcome",
+          "timed": "Timed",
+          "exit_intent": "Leaving the page",
+          "coupon": "Coupon"
+        },
+        "kindHint": {
+          "welcome": "A small card in the corner, one second after the page opens.",
+          "timed": "A card in the middle, after some seconds or some scrolling.",
+          "exit_intent": "A card in the middle when the mouse leaves the page. Computers only.",
+          "coupon": "A card in the middle with a coupon badge."
+        },
+        "group": {
+          "basics": "Pop-up",
+          "card": "What the visitor sees",
+          "whatsapp": "On WhatsApp",
+          "rules": "When it shows"
+        },
+        "field": {
+          "name": "Name",
+          "kind": "Type",
+          "number": "WhatsApp number",
+          "headline": "Headline",
+          "body": "Text",
+          "button": "Button",
+          "badge": "Coupon badge",
+          "finePrint": "Fine print",
+          "collectPhone": "Ask for a phone number (not verified)",
+          "message": "Message the visitor sends",
+          "reply": "Reply with the coupon",
+          "mode": "Pages",
+          "patterns": "Pages, one per line",
+          "devices": "Devices",
+          "seconds": "Show after this many seconds",
+          "scroll": "Show after scrolling this much of the page (%)",
+          "repeatDays": "Days before a closed pop-up shows again"
+        },
+        "leadStatus": {
+          "waiting": "Waiting for the message",
+          "claimed": "Lead",
+          "duplicate": "Used again by the same person",
+          "expired": "Expired"
+        }
       }
     },
     "errors": {
@@ -25726,7 +25800,17 @@
       "plan_limit": "Your plan doesn’t allow this. Upgrade to add website chat widgets.",
       "loadFailed": "Couldn’t load your website chat widgets.",
       "saveFailed": "Couldn’t save. Try again.",
-      "invalid_image": "Choose a PNG, JPEG, WEBP or GIF picture from your media library, up to 1 MB."
+      "invalid_image": "Choose a PNG, JPEG, WEBP or GIF picture from your media library, up to 1 MB.",
+      "popup_limit": "A widget can have up to 10 pop-ups. Delete one first.",
+      "number_not_found": "This WhatsApp number is no longer available. Choose another one."
+    },
+    "popups": {
+      "defaults": {
+        "headline": "Get our offers on WhatsApp",
+        "button": "Get it on WhatsApp",
+        "message": "Hi! I would like to get your offers.",
+        "reply": "Thank you for messaging us! We will share our offers with you here."
+      }
     }
   },
   "AiHolding": {
@@ -26021,7 +26105,11 @@
     "teaser": "Questions? Chat with us.",
     "teaserDismiss": "Dismiss message",
     "chipsLabel": "Suggested replies",
-    "aiDefaultName": "Assistant"
+    "aiDefaultName": "Assistant",
+    "popupButton": "Get it on WhatsApp",
+    "popupClose": "Close",
+    "popupPhone": "Your phone number (optional)",
+    "popupRetry": "WhatsApp could not be opened. Please try again."
   },
   "Calls": {
     "incomingTitle": "Incoming WhatsApp call",
@@ -27700,5 +27788,58 @@
   },
   "MoneyInput": {
     "retype": "Type the amount again, for example {example}."
+  },
+  "CustomerTickets": {
+    "title": "Tickets",
+    "add": "New ticket",
+    "edit": "Ticket #{number}",
+    "createFromMessage": "Create ticket",
+    "created": "Ticket created",
+    "empty": "No tickets.",
+    "openCount": "{count, plural, one {# open ticket} other {# open tickets}}",
+    "statuses": {
+      "open": "Open",
+      "pending": "Pending",
+      "solved": "Solved",
+      "closed": "Closed"
+    },
+    "priorities": {
+      "low": "Low",
+      "normal": "Normal",
+      "high": "High",
+      "urgent": "Urgent"
+    },
+    "form": {
+      "subject": "Subject",
+      "description": "Description",
+      "priority": "Priority",
+      "status": "Status",
+      "due": "Due date",
+      "assignee": "Assigned to",
+      "unassigned": "Unassigned",
+      "team": "Team",
+      "noTeam": "No team",
+      "save": "Save"
+    },
+    "history": {
+      "title": "History",
+      "created": "Ticket created",
+      "status": "Status changed from {from} to {to}",
+      "priority": "Priority changed from {from} to {to}",
+      "assignee": "Assigned to changed from {from} to {to}",
+      "team": "Team changed from {from} to {to}",
+      "due": "Due date changed from {from} to {to}",
+      "subject": "Subject edited",
+      "description": "Description edited",
+      "none": "none"
+    },
+    "closedNote": "A closed ticket cannot be changed or reopened.",
+    "errors": {
+      "gone": "This ticket is no longer available.",
+      "readOnly": "You can view tickets but not change them.",
+      "tooMany": "Too many changes at once. Wait a moment and try again.",
+      "closed": "This ticket is closed and cannot be changed.",
+      "failed": "Could not save the ticket. Check the details and try again."
+    }
   }
 }

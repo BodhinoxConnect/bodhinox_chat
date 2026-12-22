@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Bodhinox Connect for WooCommerce
  * Description: WhatsApp order updates, abandoned cart reminders and the website chat widget for WooCommerce, through your Bodhinox Connect workspace.
- * Version: 1.2.0
+ * Version: 1.3.0
  * Requires at least: 6.4
  * Requires PHP: 7.4
  * Requires Plugins: woocommerce
@@ -17,7 +17,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'BODHINOX_CONNECT_VERSION', '1.2.0' );
+define( 'BODHINOX_CONNECT_VERSION', '1.3.0' );
 define( 'BODHINOX_CONNECT_FILE', __FILE__ );
 define( 'BODHINOX_CONNECT_MIN_WC', '9.2' );
 

@@ -32,6 +32,8 @@ export const HI_KEEP_ENGLISH = [
   'StarterFlows', 'StarterAutomations', 'TemplateLibrary', 'AppointmentNotices', 'OrderNotices', 'AiHolding',
   'Instagram.quickAutomations.flows',
   'Interactive.defaultListButton',
+  // Prefilled into a new website pop-up: the card, the visitor's message and the reply (saved as the workspace's own)
+  'Webchat.popups.defaults',
   'Flows.editorState.defaultYes', 'Flows.editorState.defaultListButton', 'Flows.editorState.defaultOptInLabel',
   'Flows.builder.form.defaultOptionTitle', 'Flows.builder.form.optionN',
   // Sent by the Book appointment step (src/lib/flows/engine/commerce.ts)

@@ -1369,7 +1369,8 @@
           "form": "Formulário do site",
           "flow": "Fluxo",
           "bulk": "Alteração em massa",
-          "system": "Sistema"
+          "system": "Sistema",
+          "popup": "Pop-up do site"
         },
         "policyVersion": "Texto de privacidade {version}",
         "loadFailed": "Não foi possível carregar o histórico de consentimento. Tente novamente."
@@ -25460,7 +25461,8 @@
         "appearance": "Aparência",
         "rules": "Regras de exibição",
         "form": "Formulário pré-chat",
-        "ai": "IA"
+        "ai": "IA",
+        "popups": "Pop-ups"
       },
       "enabledLabel": "Widget ativado",
       "enabledHint": "Quando desativado, o widget não aparece em nenhum site.",
@@ -25716,6 +25718,78 @@
         "shopifySteps4": "Salve.",
         "shopifyCheckout": "As páginas de checkout da Shopify não carregam o seu tema, então o chat não aparece nelas.",
         "domainsNote": "Adicione o domínio do seu site em Domínios permitidos (na Shopify, o domínio myshopify.com e o seu próprio domínio)."
+      },
+      "popups": {
+        "title": "Pop-ups do site",
+        "hint": "Um pop-up abre o WhatsApp no aparelho do visitante. Você recebe o número quando ele envia a mensagem, nunca antes.",
+        "empty": "Ainda não há pop-ups.",
+        "new": "Novo pop-up",
+        "edit": "Editar pop-up",
+        "editShort": "Editar",
+        "delete": "Excluir",
+        "deleteConfirm": "Excluir {name}?",
+        "deleteBody": "Ele deixa de aparecer no seu site e os códigos não usados param de funcionar. Os contatos que ele trouxe continuam.",
+        "enabledFor": "Mostrar {name}",
+        "codes": "{count, plural, one {# código} other {# códigos}}",
+        "leadCount": "{count, plural, one {# lead} other {# leads}}",
+        "leads": "Leads",
+        "leadsTitle": "Leads de {name}",
+        "leadsHint": "Os 50 cliques mais recentes. Um clique vira lead quando o visitante envia a mensagem no WhatsApp.",
+        "leadsEmpty": "Ninguém usou este pop-up ainda.",
+        "typedPhone": "Número digitado (não verificado): {phone}",
+        "openContact": "Abrir contato",
+        "loadFailed": "Não foi possível carregar os pop-ups. Tente novamente.",
+        "noNumbers": "Conecte primeiro um número do WhatsApp.",
+        "chooseNumber": "Escolha um número",
+        "invalid": "Confira os campos. São necessários um nome, um número, um título e os dois textos do WhatsApp.",
+        "preview": "Prévia",
+        "badgeHint": "Aparece em uma caixa tracejada, por exemplo 10% OFF.",
+        "collectPhoneHint": "Opcional para o visitante. Nunca enviamos mensagens a um número digitado.",
+        "messageHint": "O WhatsApp abre com este texto seguido de um código.",
+        "replyHint": "Enviada uma vez para cada pessoa, e só depois que ela escrever primeiro.",
+        "kind": {
+          "welcome": "Boas-vindas",
+          "timed": "Por tempo",
+          "exit_intent": "Ao sair da página",
+          "coupon": "Cupom"
+        },
+        "kindHint": {
+          "welcome": "Um cartão pequeno no canto, um segundo depois que a página abre.",
+          "timed": "Um cartão no centro, após alguns segundos ou alguma rolagem.",
+          "exit_intent": "Um cartão no centro quando o mouse sai da página. Somente em computadores.",
+          "coupon": "Um cartão no centro com um selo de cupom."
+        },
+        "group": {
+          "basics": "Pop-up",
+          "card": "O que o visitante vê",
+          "whatsapp": "No WhatsApp",
+          "rules": "Quando aparece"
+        },
+        "field": {
+          "name": "Nome",
+          "kind": "Tipo",
+          "number": "Número do WhatsApp",
+          "headline": "Título",
+          "body": "Texto",
+          "button": "Botão",
+          "badge": "Selo do cupom",
+          "finePrint": "Letras miúdas",
+          "collectPhone": "Pedir um número de telefone (não verificado)",
+          "message": "Mensagem que o visitante envia",
+          "reply": "Resposta com o cupom",
+          "mode": "Páginas",
+          "patterns": "Páginas, uma por linha",
+          "devices": "Dispositivos",
+          "seconds": "Mostrar após estes segundos",
+          "scroll": "Mostrar após rolar esta parte da página (%)",
+          "repeatDays": "Dias até um pop-up fechado aparecer de novo"
+        },
+        "leadStatus": {
+          "waiting": "Aguardando a mensagem",
+          "claimed": "Lead",
+          "duplicate": "Usado de novo pela mesma pessoa",
+          "expired": "Expirado"
+        }
       }
     },
     "errors": {
@@ -25726,7 +25800,17 @@
       "plan_limit": "Seu plano não permite isso. Faça upgrade para adicionar widgets de chat do site.",
       "loadFailed": "Não foi possível carregar seus widgets de chat do site.",
       "saveFailed": "Não foi possível salvar. Tente novamente.",
-      "invalid_image": "Escolha uma imagem PNG, JPEG, WEBP ou GIF da sua biblioteca de mídia, de até 1 MB."
+      "invalid_image": "Escolha uma imagem PNG, JPEG, WEBP ou GIF da sua biblioteca de mídia, de até 1 MB.",
+      "popup_limit": "Um widget pode ter até 10 pop-ups. Exclua um primeiro.",
+      "number_not_found": "Este número do WhatsApp não está mais disponível. Escolha outro."
+    },
+    "popups": {
+      "defaults": {
+        "headline": "Receba nossas ofertas no WhatsApp",
+        "button": "Receber no WhatsApp",
+        "message": "Olá! Gostaria de receber as ofertas de vocês.",
+        "reply": "Obrigado pela mensagem! Vamos enviar nossas ofertas por aqui."
+      }
     }
   },
   "AiHolding": {
@@ -26021,7 +26105,11 @@
     "teaser": "Dúvidas? Fale conosco pelo chat.",
     "teaserDismiss": "Fechar mensagem",
     "chipsLabel": "Respostas sugeridas",
-    "aiDefaultName": "Assistente"
+    "aiDefaultName": "Assistente",
+    "popupButton": "Receber no WhatsApp",
+    "popupClose": "Fechar",
+    "popupPhone": "Seu número de telefone (opcional)",
+    "popupRetry": "Não foi possível abrir o WhatsApp. Tente novamente."
   },
   "Calls": {
     "incomingTitle": "Chamada de WhatsApp recebida",
@@ -27700,5 +27788,58 @@
   },
   "MoneyInput": {
     "retype": "Digite o valor novamente, por exemplo {example}."
+  },
+  "CustomerTickets": {
+    "title": "Tickets",
+    "add": "Novo ticket",
+    "edit": "Ticket nº {number}",
+    "createFromMessage": "Criar ticket",
+    "created": "Ticket criado",
+    "empty": "Nenhum ticket.",
+    "openCount": "{count, plural, one {# ticket aberto} other {# tickets abertos}}",
+    "statuses": {
+      "open": "Aberto",
+      "pending": "Pendente",
+      "solved": "Resolvido",
+      "closed": "Fechado"
+    },
+    "priorities": {
+      "low": "Baixa",
+      "normal": "Normal",
+      "high": "Alta",
+      "urgent": "Urgente"
+    },
+    "form": {
+      "subject": "Assunto",
+      "description": "Descrição",
+      "priority": "Prioridade",
+      "status": "Status",
+      "due": "Prazo",
+      "assignee": "Responsável",
+      "unassigned": "Sem responsável",
+      "team": "Equipe",
+      "noTeam": "Sem equipe",
+      "save": "Salvar"
+    },
+    "history": {
+      "title": "Histórico",
+      "created": "Ticket criado",
+      "status": "Status alterado de {from} para {to}",
+      "priority": "Prioridade alterada de {from} para {to}",
+      "assignee": "Responsável alterado de {from} para {to}",
+      "team": "Equipe alterada de {from} para {to}",
+      "due": "Prazo alterado de {from} para {to}",
+      "subject": "Assunto editado",
+      "description": "Descrição editada",
+      "none": "nenhum"
+    },
+    "closedNote": "Um ticket fechado não pode ser alterado nem reaberto.",
+    "errors": {
+      "gone": "Este ticket não está mais disponível.",
+      "readOnly": "Você pode ver os tickets, mas não alterá-los.",
+      "tooMany": "Muitas alterações de uma vez. Aguarde um momento e tente de novo.",
+      "closed": "Este ticket está fechado e não pode ser alterado.",
+      "failed": "Não foi possível salvar o ticket. Verifique os dados e tente de novo."
+    }
   }
 }

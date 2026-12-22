@@ -16,9 +16,10 @@ import { parseAppearance, pickLocale, publicAppearance, type WidgetAppearance } 
 import { WEBCHAT_FILE_TYPES, WEBCHAT_VISITOR_MAX } from './capabilities';
 import { aiDisplayName, type AgentRule } from './agent-rules';
 import { loadAgentRulesTx } from './agent-rules-store';
-import { WEBCHAT_MAX_TEXT, webchatAiEnabled } from './config';
+import { WEBCHAT_MAX_TEXT, webchatAiEnabled, webchatPopupsEnabled } from './config';
 import { parseDisplayRules, publicDisplay, type DisplayRules } from './display-rules';
 import { hostAllowed } from './page-url';
+import { widgetHasPopups } from './popup-codes';
 import { parsePrechatForm, publicPrechat, type PublicPrechat } from './prechat';
 import { widgetStrings, widgetTranslator } from './widget-strings';
 
@@ -52,6 +53,8 @@ export interface WidgetGate {
   aiAvatar: string | null;
   /** v1.5-j: the page rules in order (server only: never sent to the browser as they are). */
   agentRules: AgentRule[];
+  /** v2.2-f: WEBCHAT_POPUPS_ENABLED is on and the widget has a pop-up a page may get (the loader then fetches the pop-up script). */
+  hasPopups: boolean;
 }
 
 export const isWidgetKey = (value: unknown): value is string => typeof value === 'string' && WIDGET_KEY.test(value);
@@ -101,7 +104,8 @@ async function loadGate(key: string): Promise<WidgetGate | null> {
         agentRules: aiReplies ? await loadAgentRulesTx(tx, widget.accountId, widget.widgetId) : [] };
       return { ...widget, allowedDomains: row.allowed_domains ?? [], visitorUploads: row.visitor_uploads === true, away,
         prechat: publicPrechat(parsePrechatForm(row.prechat_form)), appearance: parseAppearance(row.appearance),
-        unbranded: entitlements.features.web_chat_unbranded === true, displayRules: parseDisplayRules(row.display_rules), ...ai };
+        unbranded: entitlements.features.web_chat_unbranded === true, displayRules: parseDisplayRules(row.display_rules), ...ai,
+        hasPopups: webchatPopupsEnabled() && await widgetHasPopups(tx, widget.accountId, widget.widgetId) };
     }, getWorkerPrisma());
   } catch (error) {
     // No web_chat on the plan, or a suspended workspace (WorkspaceSuspendedError extends PlanLimitError).
@@ -130,9 +134,10 @@ export async function widgetGate(key: string, now: number = Date.now()): Promise
  * (from the gate) and the launcher labels; `unread` keeps a literal {count} for the loader to fill in.
  * v1.2-w6: the labels are in the widget's language (fixed, or the visitor's Accept-Language), the owner's
  * header text replaces the title, and `launcher` carries its colours, icon and picture path. v1.2-w7:
- * `display` is the display rules as the loader applies them (working hours already reduced to `off_hours`).
+ * `display` is the display rules as the loader applies them (working hours already reduced to `off_hours`). v2.2-f:
+ * `popups: true` only when the widget has a pop-up; the key is absent otherwise.
  */
-export async function publicConfig(key: string, gate: Pick<WidgetGate, 'away' | 'visitorUploads' | 'appearance' | 'unbranded' | 'displayRules'>,
+export async function publicConfig(key: string, gate: Pick<WidgetGate, 'away' | 'visitorUploads' | 'appearance' | 'unbranded' | 'displayRules'> & { hasPopups?: boolean },
   acceptLanguage: string | null) {
   const locale = pickLocale(acceptLanguage, gate.appearance.language);
   const look = publicAppearance(gate.appearance, { key, unbranded: gate.unbranded, locale });
@@ -148,6 +153,7 @@ export async function publicConfig(key: string, gate: Pick<WidgetGate, 'away' | 
     },
     launcher: { color: look.color, on_color: look.onColor, icon: look.launcher.icon, image: look.launcher.image },
     display: publicDisplay(gate.displayRules, { away: gate.away, teaserText: t('teaser') }),
+    ...(gate.hasPopups ? { popups: true } : {}),
   };
 }
 

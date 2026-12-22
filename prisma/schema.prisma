@@ -6411,6 +6411,55 @@ model widget_agent_rules {
   @@unique([account_id, web_widget_id, position], map: "widget_agent_rules_position_key")
 }
 
+/// 20270315200000_web_popups: website pop-ups (v2.2-f, WEBCHAT_POPUPS_ENABLED). SQL-owned: the composite FK to web_widgets (cascade),
+/// the kind/size/length checks, the partial index web_popups_widget_idx (account_id, web_widget_id) WHERE deleted_at IS NULL, forced RLS.
+model web_popups {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  web_widget_id String @db.Uuid
+  name String
+  /// welcome | timed | exit_intent | coupon
+  kind String
+  enabled Boolean @default(false)
+  position Int @default(0) @db.SmallInt
+  /// No foreign key: checked on save and again when a code is made.
+  whatsapp_config_id String @db.Uuid
+  content Json @default("{}") @db.JsonB
+  rules Json @default("{}") @db.JsonB
+  message_text String
+  reply_text String
+  created_by String? @db.Uuid
+  deleted_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, id])
+}
+
+/// 20270315200000_web_popups: one "Get it on WhatsApp" click (v2.2-f). Written by the worker only, read by admins only. SQL-owned: the
+/// composite FKs (web_popups cascade; contacts SET NULL contact_id, 20270315200100), the code/phone/path checks and the partial
+/// indexes web_popup_codes_contact_idx and web_popup_codes_expiry_idx.
+model web_popup_codes {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  popup_id String @db.Uuid
+  /// The number the wa.me link opened. No foreign key; stays when the pop-up moves to another number.
+  whatsapp_config_id String @db.Uuid
+  code String
+  /// What the visitor typed: never verified, never messaged, cleared on the claim.
+  typed_phone String?
+  page_path String?
+  expires_at DateTime @db.Timestamptz(6)
+  contact_id String? @db.Uuid
+  conversation_id String? @db.Uuid
+  /// The message that claimed the code; the same code in another message gets no reply.
+  claim_message_id String? @db.Uuid
+  claimed_at DateTime? @db.Timestamptz(6)
+  duplicate Boolean @default(false)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, code])
+  @@index([account_id, popup_id, created_at(sort: Desc)], map: "web_popup_codes_recent_idx")
+}
+
 /// v2.4-f: web forms (WEB_FORMS_ENABLED). Served at /f/<public_key> while status is 'live'.
 model web_forms {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -6707,4 +6756,61 @@ model indiamart_leads {
   @@unique([account_id, id])
   @@index([account_id, received_at(sort: Desc)], map: "indiamart_leads_list")
   @@index([account_id, contact_id], map: "indiamart_leads_contact")
+}
+
+// v2.2-d customer tickets (prisma/migrations/20270315100000_customer_tickets and the key files after it). Domain code uses
+// raw SQL inside withTenant (src/lib/customer-tickets/core.ts); these models document the shape.
+model tickets {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  /// Per workspace, from ticket_counters.
+  number Int
+  subject String
+  description String?
+  /// open | pending | solved | closed (closed is final)
+  status String @default("open")
+  /// low | normal | high | urgent
+  priority String @default("normal")
+  due_at DateTime? @db.Timestamptz(6)
+  assigned_to String? @db.Uuid
+  team_id String? @db.Uuid
+  /// What the ticket is about (composite keys in SQL); never changed by the app, cleared when that record is deleted.
+  contact_id String? @db.Uuid
+  conversation_id String? @db.Uuid
+  message_id String? @db.Uuid
+  created_by String? @db.Uuid
+  solved_at DateTime? @db.Timestamptz(6)
+  closed_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@unique([account_id, number])
+  @@index([account_id, status, due_at], map: "tickets_status_idx")
+  // Partial indexes (WHERE in SQL).
+  @@index([account_id, contact_id], map: "tickets_contact_idx")
+  @@index([account_id, conversation_id], map: "tickets_conversation_idx")
+  @@index([account_id, message_id], map: "tickets_message_idx")
+  @@index([account_id, assigned_to], map: "tickets_assignee_idx")
+  @@index([account_id, team_id], map: "tickets_team_idx")
+}
+
+/// Append-only history of a ticket; goes with it.
+model ticket_events {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  ticket_id String @db.Uuid
+  actor_id String? @db.Uuid
+  /// created | status | priority | assignee | team | due | subject | description
+  kind String
+  /// Enum words, ids or ISO times only; never the text of a subject or description.
+  from_value String?
+  to_value String?
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@index([account_id, ticket_id, created_at], map: "ticket_events_ticket_idx")
+}
+
+/// The next ticket number of each workspace.
+model ticket_counters {
+  account_id String @id @db.Uuid
+  next_number Int @default(1)
 }

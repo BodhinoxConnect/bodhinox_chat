@@ -12,7 +12,8 @@
 //      cancels its still-pending outbound webhook deliveries that name the contact's id;
 //   4. in one transaction: blanks campaign parameters and errors, flow run variables,
 //      automation step logs and pending-step context; tombstones ad leads; deletes
-//      unanswered AI questions, tasks on its chats, WhatsApp form sessions and answers and its notifications;
+//      unanswered AI questions, tasks and customer tickets on it or its chats, WhatsApp form sessions and answers and its notifications;
+//      clears the contact's number where it was typed in a website pop-up and the code was never sent (v2.2-f);
 //      deletes the contact (conversations, messages with their message_transcripts, notes, tags, identities cascade);
 //      the link to the person's CRM record goes with the contact, and the CRM fields copied into it (v2.1-h); the CRM itself is not touched;
 //      deletes the realtime outbox copies of those rows; writes an audit row (counts only);
@@ -184,6 +185,12 @@ export async function runContactErasure(accountId: string, payload: Record<strin
       conversation_id = ANY(${conversations.map((r) => r.id)}::uuid[])
       OR (appointment_id IS NULL AND (contact_id=${contactId}::uuid
         OR deal_id IN (SELECT id FROM deals WHERE ${where}))))`;
+    // v2.2-d: customer tickets of the contact or its chats, with their history (cascade); also ones made before the switch went off.
+    c.tickets = await tx.$executeRaw`DELETE FROM tickets WHERE account_id=${accountId}::uuid AND (contact_id=${contactId}::uuid
+      OR conversation_id = ANY(${conversations.map((r) => r.id)}::uuid[]))`;
+    // v2.2-f: an unclaimed pop-up code has no contact, only the number somebody typed ('+<digits>'); a claimed one holds no number.
+    c.popupPhones = found.contact.phone ? await tx.$executeRaw`UPDATE web_popup_codes SET typed_phone=NULL
+      WHERE account_id=${accountId}::uuid AND claimed_at IS NULL AND typed_phone=${`+${found.contact.phone}`}` : 0;
     c.taskNotes = await tx.$executeRaw`UPDATE tasks SET note=NULL WHERE ${where} AND note IS NOT NULL`;
     // v1.3-o: failed webhook payloads are encrypted and cannot be searched for one contact, so the workspace's all go.
     c.webhookFailedPayloads = await tx.$executeRaw`DELETE FROM webhook_failed_payloads WHERE account_id=${accountId}::uuid`;

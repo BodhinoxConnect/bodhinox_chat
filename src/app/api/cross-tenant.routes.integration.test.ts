@@ -36,11 +36,11 @@ vi.mock('@/lib/whatsapp/meta-api', async (original) => ({
 const routeModules = import.meta.glob('/src/app/api/**/route.ts');
 const databases = fixtureDatabaseUrls();
 
-type Extra = Record<'task' | 'list' | 'segment' | 'team' | 'paymentLink' | 'media' | 'note' | 'attribute' | 'schedule'
+type Extra = Record<'task' | 'ticket' | 'list' | 'segment' | 'team' | 'paymentLink' | 'media' | 'note' | 'attribute' | 'schedule'
   | 'savedFilter' | 'form' | 'mediaKey' | 'igTemplate' | 'igAccount' | 'customField' | 'dealNote' | 'shopProduct' | 'aiAgent' | 'rewritePrompt' | 'voiceMessage' | 'aiSource' | 'savedReport' | 'autoDiscount' | 'review' | 'collection'
   | 'platformImport' | 'metaSyncVariant'
   | 'variant' | 'customerGroup' | 'priceList' | 'discountRule' | 'giftRule' | 'emailCampaign' | 'purchaseOrder' | 'purchaseOrderLine'
-  | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent' | 'supportConversation' | 'supportDraft' | 'supportAttachment' | 'webWidget'
+  | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent' | 'supportConversation' | 'supportDraft' | 'supportAttachment' | 'webWidget' | 'webPopup'
   | 'webConversation' | 'whatsappPayRequest' | 'call' | 'recordedCall' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite' | 'incomingHook' | 'chatLink' | 'crmLog' | 'webForm' | 'emailToolPush' | 'emailToolLabel' | 'indiamartLead', string>;
 type Ids = TenantFixture & { extra: Extra };
 
@@ -69,6 +69,8 @@ const THREAD_REPLIES_ON = { ...INSTAGRAM_ON, INSTAGRAM_IGNORE_THREAD_REPLIES_ENA
 
 // Spam and Block on WhatsApp (spam-a): the routes answer 404 while their switch is off, before any lookup.
 const SPAM_ON = { WHATSAPP_SPAM_PROTECTION_ENABLED: 'true' }, BLOCK_ON = { WHATSAPP_BLOCK_USERS_ENABLED: 'true' };
+// Website pop-ups (v2.2-f) answer 404 while either switch is off, before any lookup.
+const POPUPS_ON = { WEBCHAT_ENABLED: 'true', WEBCHAT_POPUPS_ENABLED: 'true' };
 // Khaga Support routes answer 404 support_disabled while the switch is off, before any lookup.
 const SUPPORT_ON = { KHAGA_SUPPORT_ENABLED: 'true' };
 // WhatsApp Pay routes answer 404 whatsapp_pay_disabled while the switch is off, before any lookup.
@@ -104,6 +106,8 @@ const INCOMING_HOOKS_ON = { INCOMING_HOOKS_ENABLED: 'true' };
 const CHAT_LINKS_ON = { CHAT_SOURCE_TRACKING_ENABLED: 'true' };
 // Tasks on leads (v1.3-h): /api/tasks answers 404 while the switch is off, before any lookup.
 const TASKS_ON = { TASKS_ON_LEADS_ENABLED: 'true' };
+// Customer tickets (v2.2-d): likewise.
+const TICKETS_ON = { CUSTOMER_TICKETS_ENABLED: 'true' };
 // v2.4-f and v2.4-j: both answer 404 to everyone while their switch is off, so their cases run with it on.
 const WEB_FORMS_ON = { WEB_FORMS_ENABLED: 'true' };
 const HIDE_MESSAGE_ON = { HIDE_MESSAGE_ENABLED: 'true' };
@@ -114,6 +118,7 @@ const BRIDGE_SDP = 'v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\nm=audio 9 UDP/TLS/
 
 const id = (key: keyof TenantFixture) => (b: Ids) => ({ id: b[key] as string });
 const extra = (key: keyof Extra) => (b: Ids) => ({ id: b.extra[key] });
+const popupOf = (b: Ids) => ({ id: b.extra.webWidget, popupId: b.extra.webPopup });
 const rid = (resource: string) => (b: Ids) => ({ id: b.ids[resource] });
 
 export const CASES: Case[] = [
@@ -281,6 +286,8 @@ export const CASES: Case[] = [
   // Batch 3: another workspace's booking has no deal options; another workspace's contact has no bookings card.
   { route: 'appointments/[id]/deals', method: 'GET', params: id('appointmentId') },
   { route: 'tasks/[id]', method: 'PATCH', params: extra('task'), body: () => ({ title: 'p15 taken over', status: 'done' }), env: TASKS_ON },
+  { route: 'tickets/[id]', method: 'GET', params: extra('ticket'), env: TICKETS_ON },
+  { route: 'tickets/[id]', method: 'PATCH', params: extra('ticket'), body: () => ({ subject: 'p15 taken over', status: 'closed' }), env: TICKETS_ON },
   { route: 'appointments/contact/[contactId]', method: 'GET', params: (b) => ({ contactId: b.contactId }) },
   { route: 'appointments/[id]', method: 'PATCH', params: id('appointmentId'), body: () => ({ action: 'cancel', reason: 'staff', expected_version: 1 }) },
   { route: 'appointments/services/[id]', method: 'PATCH', params: rid('appointment_services'), body: () => ({ name: 'p15 tamper' }) },
@@ -435,6 +442,15 @@ export const CASES: Case[] = [
   // v1.5-j: a widget's page agents (admin), behind WEBCHAT_AI_ENABLED.
   { route: 'webchat/widgets/[id]/agent-rules', method: 'GET', params: extra('webWidget'), env: { ...WEBCHAT_ON, WEBCHAT_AI_ENABLED: 'true' } },
   { route: 'webchat/widgets/[id]/agent-rules', method: 'PUT', params: extra('webWidget'), body: () => ({ rules: [] }), env: { ...WEBCHAT_ON, WEBCHAT_AI_ENABLED: 'true' } },
+  // v2.2-f: a widget's pop-ups and their leads (admin), behind WEBCHAT_POPUPS_ENABLED.
+  { route: 'webchat/widgets/[id]/popups', method: 'GET', params: extra('webWidget'), env: POPUPS_ON },
+  { route: 'webchat/widgets/[id]/popups', method: 'POST', params: extra('webWidget'), env: POPUPS_ON, body: (a) => ({ name: 'p15 tamper', kind: 'timed', enabled: true,
+    whatsapp_config_id: a.whatsappConfigId, content: { headline: 'x', body: '', button_label: '', badge: '', fine_print: '', collect_phone: false },
+    rules: { pages: { mode: 'all', patterns: [] }, devices: 'all', after_seconds: 5, scroll_percent: null, repeat_days: 7 }, message_text: 'x', reply_text: 'x' }) },
+  { route: 'webchat/widgets/[id]/popups/[popupId]', method: 'GET', params: popupOf, env: POPUPS_ON },
+  { route: 'webchat/widgets/[id]/popups/[popupId]', method: 'PATCH', params: popupOf, body: () => ({ enabled: false }), env: POPUPS_ON },
+  { route: 'webchat/widgets/[id]/popups/[popupId]', method: 'DELETE', params: popupOf, env: POPUPS_ON },
+  { route: 'webchat/widgets/[id]/popups/[popupId]/leads', method: 'GET', params: popupOf, env: POPUPS_ON },
   { route: 'webchat/conversations/[id]/visit', method: 'GET', params: extra('webConversation'), env: WEBCHAT_ON, as: 'viewer' },
   // v2.0-b: claim (the only route that returns a call's SDP offer) and its release; no Meta call.
   { route: 'calls/[id]/claim', method: 'POST', params: extra('call'), env: CALLING_ON, as: 'agent' },
@@ -693,7 +709,7 @@ const TABLES = ['contacts', 'conversations', 'messages', 'tags', 'contact_tags',
   'stock_locations', 'purchase_orders', 'purchase_order_lines', 'shop_bundle_parts', 'member_preferences',
   'support_conversations', 'support_messages', 'support_attachments', 'support_drafts', 'incoming_hooks', 'incoming_hook_receipts', 'chat_links',
   'crm_connections', 'crm_record_links', 'crm_sync_log', 'crm_backfill_runs', 'web_forms', 'web_form_drafts',
-  'email_tool_connections', 'email_tool_pushes', 'indiamart_connections', 'indiamart_leads'];
+  'email_tool_connections', 'email_tool_pushes', 'indiamart_connections', 'indiamart_leads', 'tickets', 'ticket_events', 'ticket_counters'];
 
 async function existingTables(): Promise<string[]> {
   const rows = await fixtureOwnerPool().query<{ t: string }>(
@@ -728,6 +744,7 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
     [a, `p15 widget ${tag}`, `wk_${randomUUID().replace(/-/g, '').slice(0, 24)}`]);
   return {
     task: await one("INSERT INTO tasks(account_id,kind,title,conversation_id,about_chat,created_by) VALUES($1,'manual',$2,$3,true,$4)", [a, `p15 task ${tag}`, t.conversationId, u]),
+    ticket: await one('INSERT INTO tickets(account_id,number,subject,contact_id,conversation_id,created_by) VALUES($1,1,$2,$3,$4,$5)', [a, `p15 ticket ${tag}`, t.contactId, t.conversationId, u]),
     list: await one('INSERT INTO contact_lists(account_id,user_id,name) VALUES($1,$2,$3)', [a, u, `p15 list ${tag}`]),
     segment: await one('INSERT INTO segments(account_id,user_id,name,filter) VALUES($1,$2,$3,$4::jsonb)', [a, u, `p15 segment ${tag}`,
       JSON.stringify({ conditions: [{ field: 'tags', op: 'has_any', tagIds: [t.ids.tags] }] })]),
@@ -789,6 +806,8 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
     supportDraft: await one("INSERT INTO support_drafts(account_id,user_id,path,selector,element,note) VALUES($1,$2,'/inbox','main','{\"tag\":\"main\"}',$3)",
       [a, u, `p15 note ${tag}`]),
     webWidget,
+    webPopup: await one(`INSERT INTO web_popups(account_id,web_widget_id,name,kind,enabled,whatsapp_config_id,content,message_text,reply_text)
+      VALUES($1,$2,$3,'timed',true,$4,'{"headline":"p15"}','p15 message','p15 reply')`, [a, webWidget, `p15 popup ${tag}`, t.whatsappConfigId]),
     chatLink: await one("INSERT INTO chat_links(account_id,code,name) VALUES($1,$2,$3)",
       [a, randomUUID().replace(/[^2-9a-f]/g, 'Z').slice(0, 7).toUpperCase(), `p15 link ${tag}`]),
     crmLog: await one(`WITH c AS (INSERT INTO crm_connections(account_id,provider,credentials_enc,external_account_id,external_label) VALUES($1,'hubspot','test-only','1',$2) RETURNING id)
