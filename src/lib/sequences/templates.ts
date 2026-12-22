@@ -9,7 +9,7 @@ import type { TenantTransaction } from '@/lib/db/tenant';
 import type { MessageTemplate } from '@/types';
 
 export type StepTemplateRow = Pick<MessageTemplate,
-  'name' | 'body_text' | 'header_type' | 'header_content' | 'header_media_url' | 'buttons' | 'template_kind' | 'cards' | 'lto'> & {
+  'name' | 'body_text' | 'header_type' | 'header_content' | 'header_media_url' | 'buttons' | 'template_kind' | 'cards' | 'lto' | 'category'> & {
   language: string | null; status: string | null; waba_id: string | null;
 };
 
@@ -18,7 +18,7 @@ export async function loadStepTemplate(tx: TenantTransaction, accountId: string,
   Promise<StepTemplateRow | null> {
   const rows = await tx.$queryRaw<StepTemplateRow[]>(Prisma.sql`
     SELECT name, language, status, body_text, header_type, header_content, header_media_url, buttons, template_kind, cards, lto,
-      waba_id
+      waba_id, category
     FROM message_templates WHERE account_id = ${accountId}::uuid AND name = ${name}
       AND (${language}::text IS NULL OR lower(language) = lower(${language}::text))
     ORDER BY (upper(coalesce(status,'')) = 'APPROVED') DESC, language LIMIT 1`);

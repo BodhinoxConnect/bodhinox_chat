@@ -358,6 +358,17 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
       { name: "shop_product_views", forced: true, app_reads: false, app_writes: false }]);
   });
 
+  it("[TEN-01] covers the send guard tables (ie-a): forced RLS, admins write the settings, only the worker writes the ledger", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        has_table_privilege('bodhinox_app', c.oid, 'INSERT') OR has_table_privilege('bodhinox_app', c.oid, 'DELETE')
+          OR has_any_column_privilege('bodhinox_app', c.oid, 'UPDATE') AS app_writes,
+        has_table_privilege('bodhinox_worker', c.oid, 'INSERT') AS worker_inserts
+      FROM pg_class c WHERE c.oid = ANY(ARRAY['send_guard_ledger','send_guard_settings']::regclass[]) ORDER BY 1`);
+    expect(rows).toEqual([{ name: "send_guard_ledger", forced: true, app_writes: false, worker_inserts: true },
+      { name: "send_guard_settings", forced: true, app_writes: true, worker_inserts: false }]);
+  });
+
   it("[TEN-01] covers the automation health runs (v1.5-k): forced RLS, members read, only the worker writes", async () => {
     const { rows } = await pool.query(`
       SELECT c.relrowsecurity AND c.relforcerowsecurity AS forced,

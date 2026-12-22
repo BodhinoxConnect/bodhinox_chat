@@ -2791,6 +2791,8 @@
       "heldPlanHint": "Nada mais é enviado. Faça upgrade do plano e depois retome esta campanha para enviar o restante.",
       "resumeHint": "{count} destinatários falharam. Tentar novamente reenvia para eles a partir do servidor.",
       "resumeStalledHint": "{count} destinatários nunca receberam o envio — a aba do navegador que executava esta campanha foi fechada antes de terminar. Retomar conclui o envio a partir do servidor.",
+      "quietWaitTitle": "Aguardando o fim do horário de silêncio",
+      "quietWaitHint": "Cada pessoa recebe a mensagem quando o horário de silêncio termina no fuso horário dela.",
       "resumePending": "Retomar envio ({count})",
       "retryFailed": "Tentar novamente os que falharam ({count})",
       "autoRetrySummary": "{recovered} de {retried} envios limitados por volume foram enviados na nova tentativa automática",
@@ -2820,6 +2822,7 @@
       "scheduleFailed": "Não foi possível alterar o agendamento",
       "clicks": "{count, number} de {sent, number} destinatários clicaram no link",
       "trackedTo": "O link abre {url}",
+      "utmTags": "Tags do link: {tags}",
       "apiTitle": "Adicione destinatários pela API",
       "apiHint": "Use uma chave de API com o escopo broadcasts:send. Até 1.000 destinatários por requisição; params preenche as variáveis do modelo em ordem.",
       "sales": {
@@ -2933,7 +2936,30 @@
         "noLists": "Ainda não há listas. Crie uma na página Contatos.",
         "allowDuplicates": "Permitir números duplicados",
         "allowDuplicatesHint": "Envia uma vez por linha, cada uma com seus próprios valores, mesmo que um número se repita.",
-        "csvColumnsFound": "Colunas que você pode usar como variáveis: {columns}"
+        "csvColumnsFound": "Colunas que você pode usar como variáveis: {columns}",
+        "checkNumbers": {
+          "title": "Verificar números",
+          "hint": "Adiciona o código do país aos números escritos sem + e remove números repetidos e impossíveis.",
+          "uploadAgain": "Este rascunho guarda os números, mas não o arquivo. Envie o arquivo novamente para verificá-lo com um código do país.",
+          "countryCode": "Código do país para números sem +",
+          "ready": "Prontos para enviar: {count}",
+          "completed": "Escritos sem +, lidos como +{code}: {count}",
+          "duplicates": "Duplicados removidos: {count}",
+          "invalid": "Inválidos, removidos: {count}",
+          "none": "Nenhum número válido neste arquivo. Verifique o código do país."
+        },
+        "paste": {
+          "title": "Colar números",
+          "desc": "Cole números de telefone e salve-os como lista.",
+          "placeholder": "Um número por linha ou separados por vírgulas. Até {count}.",
+          "tooMany": "Mais de {count} números. Remova alguns ou envie um CSV.",
+          "consentHint": "Obrigatório. Sua confirmação fica no registro de auditoria.",
+          "save": "Verificar e salvar como lista",
+          "saved": "Salvo como a lista \"{name}\"",
+          "failed": "Não foi possível salvar estes números",
+          "members": "Pessoas nesta lista: {count}",
+          "optedOut": "Descadastrados ou bloqueados, não receberão esta campanha: {count}"
+        }
       },
       "personalize": {
         "title": "Personalizar variáveis",
@@ -2989,7 +3015,15 @@
         "offerEndsPast": "Escolha um horário no futuro.",
         "offerEndsRequired": "Escolha quando a oferta termina.",
         "couponCode": "Código para \"{text}\"",
-        "couponCodeDesc": "Todos os destinatários recebem este código. Deixe em branco para usar o código salvo no modelo."
+        "couponCodeDesc": "Todos os destinatários recebem este código. Deixe em branco para usar o código salvo no modelo.",
+        "utm": {
+          "title": "Tags do link (UTM)",
+          "source": "Origem",
+          "medium": "Meio",
+          "campaign": "Campanha",
+          "hint": "Adicionadas ao link quando alguém clica. Uma tag que já está no seu link é mantida.",
+          "preview": "Abre {url}"
+        }
       },
       "scheduleSend": {
         "title": "Revisar e enviar",
@@ -11914,6 +11948,7 @@
         "customer_redacted": "O cliente pediu à loja para apagar seus dados, então a mensagem não foi enviada.",
         "cart_emptied": "O cliente esvaziou o carrinho, então nenhum lembrete foi enviado.",
         "newer_cart": "O cliente começou um carrinho mais novo, então este lembrete não foi enviado.",
+        "marketing_limit": "Esta pessoa já recebeu a quantidade semanal de mensagens de marketing que você permite, então nada foi enviado.",
         "cart_limit": "Este cliente já teve vários carrinhos hoje, então nenhum lembrete foi enviado para este.",
         "disabled": "Este recurso está desativado, então a mensagem não foi enviada."
       }
@@ -22779,6 +22814,7 @@
       "windowUntil": "Enviar até",
       "windowSame": "Escolha horários de início e fim diferentes.",
       "windowZone": "Horários em {zone}.",
+      "quietHoursNote": "Modelos de marketing não são enviados entre {from} e {until}. O que restar aguarda e continua sozinho.",
       "confirmWindow": "Envia só entre {from} e {until} ({zone}).",
       "templateSearch": "Buscar modelos",
       "templateNoMatches": "Nenhum modelo corresponde à busca.",
@@ -24169,6 +24205,24 @@
       "zh": "Chinês (中文)"
     },
     "languagePartialHint": "Neste idioma, algumas telas ainda estão em inglês.",
+    "sendGuard": {
+      "title": "Horário de silêncio e limite de marketing",
+      "quietHours": "Reter mensagens automáticas de marketing à noite",
+      "zoneNote": "Usa o fuso horário do contato quando o país dele tem apenas um; caso contrário, o do espaço de trabalho ({zone}).",
+      "from": "De",
+      "until": "Até",
+      "weeklyLimit": "Mensagens de marketing por pessoa em 7 dias",
+      "noLimit": "Sem limite",
+      "scope": "Vale para modelos de marketing enviados por campanhas, sequências, fluxos, regras e mensagens de eventos da loja. Lembretes de carrinho, navegação, preço e estoque, pedidos de avaliação e outras mensagens integradas da loja ainda não estão incluídos.",
+      "neverHeld": "Nunca são retidos nem contados: respostas em uma conversa aberta (inclusive um fluxo ou uma regra que responde em até 15 minutos após a mensagem do cliente), modelos de utilidade e autenticação e mensagens que sua equipe envia manualmente.",
+      "alreadyWaiting": "Uma mensagem que já está aguardando mantém o horário previsto quando você altera estas configurações.",
+      "save": "Salvar",
+      "saved": "Configurações salvas",
+      "saveFailed": "Não foi possível salvar. Tente novamente.",
+      "invalidQuietHours": "Escolha horários de início e fim diferentes.",
+      "invalidLimit": "Digite um número inteiro de 1 a {max} ou deixe vazio para não ter limite.",
+      "adminOnly": "Somente administradores e proprietários podem alterar isto."
+    },
     "consentKeywords": {
       "title": "Palavras para cancelar e reativar",
       "optOut": "Cancelar (STOP)",
@@ -24715,7 +24769,8 @@
       "store-settings": "Configurações da loja",
       "booking-settings": "Configurações de agendamento",
       "needs-review": "Para revisar",
-      "consent-keywords": "Palavras de cancelamento"
+      "consent-keywords": "Palavras de cancelamento",
+      "send-guard": "Horário de silêncio e limite de marketing"
     }
   },
   "Workspaces": {

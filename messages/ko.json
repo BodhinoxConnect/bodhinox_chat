@@ -2791,6 +2791,8 @@
       "heldPlanHint": "더 이상 발송되지 않습니다. 요금제를 업그레이드한 후 이 캠페인을 재개하여 나머지를 발송하세요.",
       "resumeHint": "{count}명의 수신자에게 발송이 실패했습니다. 재시도하면 서버에서 다시 발송합니다.",
       "resumeStalledHint": "{count}명에게 아직 발송되지 않았습니다. 캠페인을 실행하던 브라우저 탭이 완료 전에 닫혔습니다. 이어서 발송하면 서버에서 나머지를 처리합니다.",
+      "quietWaitTitle": "방해 금지 시간이 끝나기를 기다리는 중",
+      "quietWaitHint": "각 연락처의 시간대에서 방해 금지 시간이 끝나면 메시지가 발송됩니다.",
       "resumePending": "이어서 발송 ({count})",
       "retryFailed": "실패 재시도 ({count})",
       "autoRetrySummary": "전송 한도에 걸린 {retried}건 중 {recovered}건이 자동 재시도로 전송됨",
@@ -2820,6 +2822,7 @@
       "scheduleFailed": "일정을 변경할 수 없습니다",
       "clicks": "{sent, number}명 중 {count, number}명이 링크를 클릭했습니다",
       "trackedTo": "링크 이동 위치: {url}",
+      "utmTags": "링크 태그: {tags}",
       "apiTitle": "API로 수신자 추가",
       "apiHint": "broadcasts:send 권한이 있는 API 키를 사용하세요. 요청당 최대 1,000명이며 params가 템플릿 변수를 순서대로 채웁니다.",
       "sales": {
@@ -2933,7 +2936,30 @@
         "noLists": "아직 목록이 없습니다. 연락처 페이지에서 만드세요.",
         "allowDuplicates": "중복 번호 허용",
         "allowDuplicatesHint": "번호가 여러 번 나와도 행마다 각자의 값으로 한 번씩 보냅니다.",
-        "csvColumnsFound": "변수로 쓸 수 있는 열: {columns}"
+        "csvColumnsFound": "변수로 쓸 수 있는 열: {columns}",
+        "checkNumbers": {
+          "title": "번호 확인",
+          "hint": "+ 없이 적힌 번호에 국가 코드를 붙이고, 중복되거나 있을 수 없는 번호를 제거합니다.",
+          "uploadAgain": "이 초안에는 번호만 저장되고 파일은 저장되지 않습니다. 국가 코드로 확인하려면 파일을 다시 업로드하세요.",
+          "countryCode": "+ 없는 번호의 국가 코드",
+          "ready": "발송 준비 완료: {count}",
+          "completed": "+ 없이 적혀 +{code}(으)로 읽음: {count}",
+          "duplicates": "중복 제거: {count}",
+          "invalid": "유효하지 않아 제거: {count}",
+          "none": "이 파일에 유효한 번호가 없습니다. 국가 코드를 확인하세요."
+        },
+        "paste": {
+          "title": "번호 붙여넣기",
+          "desc": "전화번호를 붙여넣고 목록으로 저장합니다.",
+          "placeholder": "한 줄에 번호 하나, 또는 쉼표로 구분. 최대 {count}개.",
+          "tooMany": "번호가 {count}개를 넘습니다. 일부를 지우거나 CSV를 업로드하세요.",
+          "consentHint": "필수입니다. 확인 내용은 감사 로그에 기록됩니다.",
+          "save": "확인 후 목록으로 저장",
+          "saved": "\"{name}\" 목록으로 저장했습니다",
+          "failed": "번호를 저장하지 못했습니다",
+          "members": "이 목록의 사람: {count}",
+          "optedOut": "수신 거부 또는 차단되어 이 캠페인을 받지 않음: {count}"
+        }
       },
       "personalize": {
         "title": "변수 개인화",
@@ -2989,7 +3015,15 @@
         "offerEndsPast": "미래 시간을 선택하세요.",
         "offerEndsRequired": "혜택 종료 시간을 선택하세요.",
         "couponCode": "\"{text}\" 코드",
-        "couponCodeDesc": "모든 수신자가 이 코드를 받습니다. 비워 두면 템플릿에 저장된 코드를 사용합니다."
+        "couponCodeDesc": "모든 수신자가 이 코드를 받습니다. 비워 두면 템플릿에 저장된 코드를 사용합니다.",
+        "utm": {
+          "title": "링크 태그(UTM)",
+          "source": "소스",
+          "medium": "매체",
+          "campaign": "캠페인",
+          "hint": "누군가 클릭할 때 링크에 추가됩니다. 링크에 이미 있는 태그는 그대로 둡니다.",
+          "preview": "{url} 열기"
+        }
       },
       "scheduleSend": {
         "title": "검토 및 전송",
@@ -11914,6 +11948,7 @@
         "customer_redacted": "고객이 스토어에 데이터 삭제를 요청하여 메시지를 보내지 않았습니다.",
         "cart_emptied": "고객이 장바구니를 비워 알림을 보내지 않았습니다.",
         "newer_cart": "고객이 새 장바구니를 시작하여 이 알림을 보내지 않았습니다.",
+        "marketing_limit": "이 사람은 허용된 주간 마케팅 메시지 수를 이미 받아서 아무것도 보내지 않았습니다.",
         "cart_limit": "이 고객은 오늘 이미 장바구니가 여러 개 있어 이 장바구니에 대한 알림을 보내지 않았습니다.",
         "disabled": "이 기능이 꺼져 있어 메시지를 보내지 않았습니다."
       }
@@ -22779,6 +22814,7 @@
       "windowUntil": "발송 종료",
       "windowSame": "시작과 종료 시간을 다르게 선택하세요.",
       "windowZone": "시간은 {zone} 기준입니다.",
+      "quietHoursNote": "마케팅 템플릿은 {from}부터 {until}까지 발송되지 않습니다. 남은 메시지는 기다렸다가 자동으로 이어서 발송됩니다.",
       "confirmWindow": "{from}~{until} ({zone}) 사이에만 보냅니다.",
       "templateSearch": "템플릿 검색",
       "templateNoMatches": "검색과 일치하는 템플릿이 없습니다.",
@@ -24169,6 +24205,24 @@
       "zh": "중국어 (中文)"
     },
     "languagePartialHint": "이 언어에서는 일부 화면이 아직 영어로 표시됩니다.",
+    "sendGuard": {
+      "title": "방해 금지 시간 및 마케팅 한도",
+      "quietHours": "밤에는 자동 마케팅 메시지 보류",
+      "zoneNote": "연락처의 국가가 하나의 시간대만 쓰면 그 시간대를, 아니면 워크스페이스 시간대({zone})를 사용합니다.",
+      "from": "시작",
+      "until": "종료",
+      "weeklyLimit": "7일 동안 1인당 마케팅 메시지 수",
+      "noLimit": "제한 없음",
+      "scope": "캠페인, 시퀀스, 플로우, 규칙, 스토어 이벤트 메시지가 보내는 마케팅 템플릿에 적용됩니다. 장바구니, 둘러보기, 가격 및 재고 알림, 리뷰 요청 등 기본 제공 스토어 메시지에는 아직 적용되지 않습니다.",
+      "neverHeld": "열린 채팅의 답장(고객 메시지 후 15분 이내에 응답하는 플로우 또는 규칙 포함), 유틸리티 및 인증 템플릿, 팀이 직접 보내는 메시지는 보류하거나 집계하지 않습니다.",
+      "alreadyWaiting": "이미 대기 중인 메시지는 이 설정을 변경해도 예정된 시간에 발송됩니다.",
+      "save": "저장",
+      "saved": "설정을 저장했습니다",
+      "saveFailed": "저장하지 못했습니다. 다시 시도하세요.",
+      "invalidQuietHours": "시작과 종료 시간을 다르게 선택하세요.",
+      "invalidLimit": "1에서 {max} 사이의 정수를 입력하거나, 제한이 없으면 비워 두세요.",
+      "adminOnly": "관리자와 소유자만 변경할 수 있습니다."
+    },
     "consentKeywords": {
       "title": "수신 거부 및 재수신 키워드",
       "optOut": "수신 거부 (STOP)",
@@ -24715,7 +24769,8 @@
       "store-settings": "스토어 설정",
       "booking-settings": "예약 설정",
       "needs-review": "검토 필요",
-      "consent-keywords": "수신 거부 키워드"
+      "consent-keywords": "수신 거부 키워드",
+      "send-guard": "방해 금지 시간 및 마케팅 한도"
     }
   },
   "Workspaces": {

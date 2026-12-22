@@ -2270,3 +2270,22 @@ Send existing contacts and later changes to the CRM (left-b, wave 32, `feat/left
 - **Check:** in an internal workspace, Settings > Channels > Website chat > Flows > New flow; add a message and two buttons, set it live, and write in the test site's widget from a private window. The greeting shows once, a tapped button takes its branch, and a team reply from the inbox stops the flow.
 - **Watch:** `outbound_intents` with status `unknown` for keys that contain `flow:`, and runs that ended `webchat_*`. Logs carry ids and reason codes only.
 - **Rollback:** unset the variable on both services. Stored website chat flows then do nothing, and a run that was waiting ends as `channel_off` at its next step. Leave the migrations in place. Before redeploying a release older than this one, unset the variable first.
+
+### Quiet hours and marketing limit (ie-a), off by default
+
+- **Migrations (additive):** `20270313400000_send_guard` adds two new tables with forced row security, `send_guard_settings` and `send_guard_ledger`; `20270313400100` and `20270313400200` re-add `sequence_message_sends_reason_check` NOT VALID as a superset with `marketing_limit`, then validate it. Each has `lock_timeout = '5s'`; if one aborts, `prisma migrate resolve --rolled-back <name>` and deploy again. No new job type, schedule entry, dependency, provider or Meta permission.
+- **One new switch:** `SEND_GUARD_ENABLED` (off; exactly `true`). With it off nothing is read, held or counted.
+- **Before turning it on:** the owner agrees the defaults, and that a flow or rule answering within 15 minutes of the customer's message is exempt. They apply to every workspace at once: no automated marketing template between 21:00 and 09:00 in the contact's time zone, and no weekly limit. A workspace that wants something else saves its own values on the card.
+- **Switch-on order:** Bodhinox-Worker first and restart, then Bodhinox-Web. The worker does the holding; the web only shows the card and the notes on campaigns.
+- **Check:** in an internal workspace set quiet hours to include now, send a small campaign with a marketing template: the people stay pending, the campaign page says it waits for quiet hours, and `SELECT run_at FROM jobs WHERE type='broadcast.dispatch' AND status='pending' AND dedupe_key LIKE 'broadcast:%:guard:%';` shows the end time. A utility template goes out at once. Then set the limit to 1 and send two marketing campaigns to one person by day: the second shows "Weekly marketing limit reached for this contact".
+- **Watch:** more jobs than usual start when quiet hours end (they still share the per-number send pace). The log line `[send-guard] slot not released` means one refused send stays counted for up to 7 days.
+- **Rollback:** unset the variable on both services. Sends already held go at their planned time without the guard; nothing is sent twice. Leave the migrations in place.
+
+### Campaign list tools (ie-b), off by default
+
+- **Migrations (additive):** `20270314100000_broadcast_utm_tags` adds three nullable text columns to `broadcasts` with NOT VALID length checks; `20270314100100` validates them. Each has `lock_timeout = '5s'`; if one aborts, `prisma migrate resolve --rolled-back <name>` and deploy again. No new table, job type, schedule entry, dependency, provider or Meta permission.
+- **One new switch:** `CAMPAIGN_LIST_TOOLS_ENABLED` (off; exactly `true`). With it off the wizard, campaign creation and tracked links work as before.
+- **Turn on:** set it on Bodhinox-Web, which is the only service that reads it, and on Bodhinox-Worker to keep them equal.
+- **Check:** in an internal workspace, New broadcast > Audience > **Paste numbers**: paste two team numbers, one written without +, tick the consent and save. The list is chosen and the count shows who will get the campaign. Then, with a click-tracked template, fill Source with `whatsapp`, send, tap the button and check that the page address ends with `utm_source=whatsapp`.
+- **Watch:** `lists.pasted` in Settings > Audit log (who, when and how many). Nothing new is logged.
+- **Rollback:** unset the variable. Tracked links then open without tags at once; pasted lists and their contacts stay as ordinary lists and contacts. Leave the migrations in place.

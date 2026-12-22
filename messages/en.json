@@ -2791,6 +2791,8 @@
       "heldPlanHint": "Nothing more is sent. Upgrade your plan, then resume this campaign to send the rest.",
       "resumeHint": "{count} recipients failed. Retrying sends them again from the server.",
       "resumeStalledHint": "{count} recipients were never sent — the browser tab running this campaign was closed before it finished. Resuming completes it from the server.",
+      "quietWaitTitle": "Waiting for quiet hours to end",
+      "quietWaitHint": "Each person gets the message when quiet hours end in their time zone.",
       "resumePending": "Resume sending ({count})",
       "retryFailed": "Retry failed ({count})",
       "autoRetrySummary": "{recovered} of {retried} rate-limited sends got through on automatic retry",
@@ -2820,6 +2822,7 @@
       "scheduleFailed": "Could not change the schedule",
       "clicks": "{count, number} of {sent, number} recipients clicked the link",
       "trackedTo": "Link opens {url}",
+      "utmTags": "Link tags: {tags}",
       "apiTitle": "Add recipients through the API",
       "apiHint": "Use an API key with the broadcasts:send scope. Up to 1,000 recipients per request; params fill the template variables in order.",
       "sales": {
@@ -2933,7 +2936,30 @@
         "noLists": "No lists yet. Create one on the Contacts page.",
         "allowDuplicates": "Allow duplicate numbers",
         "allowDuplicatesHint": "Send once per row, each with its own values, even when a number appears more than once.",
-        "csvColumnsFound": "Columns you can use as variables: {columns}"
+        "csvColumnsFound": "Columns you can use as variables: {columns}",
+        "checkNumbers": {
+          "title": "Check numbers",
+          "hint": "Adds the country code to numbers written without +, and removes repeated and impossible numbers.",
+          "uploadAgain": "This draft keeps the numbers but not the file. Upload the file again to check it with a country code.",
+          "countryCode": "Country code for numbers without +",
+          "ready": "Ready to send: {count}",
+          "completed": "Written without +, read as +{code}: {count}",
+          "duplicates": "Duplicates removed: {count}",
+          "invalid": "Not valid, removed: {count}",
+          "none": "No valid numbers in this file. Check the country code."
+        },
+        "paste": {
+          "title": "Paste numbers",
+          "desc": "Paste phone numbers and save them as a list.",
+          "placeholder": "One number per line, or separated by commas. Up to {count}.",
+          "tooMany": "More than {count} numbers. Remove some, or upload a CSV.",
+          "consentHint": "Required. Your confirmation is recorded in the audit log.",
+          "save": "Check and save as a list",
+          "saved": "Saved as the list \"{name}\"",
+          "failed": "Could not save these numbers",
+          "members": "People in this list: {count}",
+          "optedOut": "Opted out or blocked, will not get this campaign: {count}"
+        }
       },
       "personalize": {
         "title": "Personalize Variables",
@@ -2989,7 +3015,15 @@
         "offerEndsPast": "Pick a time in the future.",
         "offerEndsRequired": "Choose when the offer ends.",
         "couponCode": "Code for \"{text}\"",
-        "couponCodeDesc": "Every recipient gets this code. Leave empty to use the code saved with the template."
+        "couponCodeDesc": "Every recipient gets this code. Leave empty to use the code saved with the template.",
+        "utm": {
+          "title": "Link tags (UTM)",
+          "source": "Source",
+          "medium": "Medium",
+          "campaign": "Campaign",
+          "hint": "Added to the link when someone clicks. A tag already in your link is kept.",
+          "preview": "Opens {url}"
+        }
       },
       "scheduleSend": {
         "title": "Review & Send",
@@ -11914,6 +11948,7 @@
         "customer_redacted": "The customer asked the store to erase their data, so the message was not sent.",
         "cart_emptied": "The customer emptied the cart, so no reminder was sent.",
         "newer_cart": "The customer started a newer cart, so this reminder was not sent.",
+        "marketing_limit": "This person already received the weekly number of marketing messages you allow, so nothing was sent.",
         "cart_limit": "This customer already had several carts today, so no reminder was sent for this one.",
         "disabled": "This feature is turned off, so the message was not sent."
       }
@@ -22779,6 +22814,7 @@
       "windowUntil": "Send until",
       "windowSame": "Choose different start and end times.",
       "windowZone": "Times are in {zone}.",
+      "quietHoursNote": "Marketing templates are not sent between {from} and {until}. Anything left waits and continues by itself.",
       "confirmWindow": "Sends only between {from} and {until} ({zone}).",
       "templateSearch": "Search templates",
       "templateNoMatches": "No templates match your search.",
@@ -24169,6 +24205,24 @@
       "zh": "Chinese (中文)"
     },
     "languagePartialHint": "Some screens are still in English in this language.",
+    "sendGuard": {
+      "title": "Quiet hours and marketing limit",
+      "quietHours": "Hold automated marketing messages at night",
+      "zoneNote": "Uses the contact's own time zone when their country has one, otherwise the workspace's ({zone}).",
+      "from": "From",
+      "until": "Until",
+      "weeklyLimit": "Marketing messages per person in 7 days",
+      "noLimit": "No limit",
+      "scope": "Applies to marketing templates sent by campaigns, sequences, flows, rules and store event messages. Cart, browsing, price and stock reminders, review requests and other built-in store messages are not covered yet.",
+      "neverHeld": "Never held or counted: replies in an open chat (including a flow or rule that answers within 15 minutes of the customer's message), utility and authentication templates, and messages your team sends by hand.",
+      "alreadyWaiting": "A message that is already waiting keeps its planned time when you change these settings.",
+      "save": "Save",
+      "saved": "Settings saved",
+      "saveFailed": "Could not save. Try again.",
+      "invalidQuietHours": "Choose different start and end times.",
+      "invalidLimit": "Enter a whole number from 1 to {max}, or leave it empty for no limit.",
+      "adminOnly": "Only admins and owners can change this."
+    },
     "consentKeywords": {
       "title": "Opt-out and opt-in keywords",
       "optOut": "Opt out (STOP)",
@@ -24715,7 +24769,8 @@
       "store-settings": "Store settings",
       "booking-settings": "Booking settings",
       "needs-review": "Needs review",
-      "consent-keywords": "Opt-out keywords"
+      "consent-keywords": "Opt-out keywords",
+      "send-guard": "Quiet hours and marketing limit"
     }
   },
   "Workspaces": {

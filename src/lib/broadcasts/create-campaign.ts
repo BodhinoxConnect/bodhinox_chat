@@ -14,7 +14,7 @@ import { AudienceFilterError, assertFilterReferences, compileAudienceFilter } fr
 import { listFilter } from '@/lib/audience/lists';
 import { loadSegmentFilter } from '@/lib/audience/segments';
 import { assertCampaignSample } from './campaign-sample';
-import { trackedButtonIndex, validTrackedUrl } from './tracking';
+import { trackedButtonIndex, UTM_MAX, validTrackedUrl } from './tracking';
 import { requireFeature, requireWithinLimit } from '@/lib/billing/entitlements';
 import { requireSendingAllowed } from '@/lib/billing/suspension';
 import { requireCampaignSendRoom } from '@/lib/billing/limits';
@@ -22,6 +22,7 @@ import { campaignNumberId } from './api-campaign';
 import { templateApprovalAutosendEnabled } from './template-autosend-flag';
 import { campaignFailureTagEnabled } from './failure-tag-flag';
 import { campaignAbTestEnabled } from './ab-test-flag';
+import { campaignListToolsEnabled } from './list-tools-flag';
 import { workspaceTimezone } from '@/lib/analytics/range';
 import { templateUnavailable } from '@/lib/whatsapp/send-refusal-codes';
 import { parseMessagingLimit } from '@/lib/whatsapp/phone-health';
@@ -75,6 +76,10 @@ export const audienceSchema=audienceBaseSchema.superRefine((a,ctx)=>{
   if((a.type==='tags'&&!a.tagIds?.length)||(a.type==='custom_field'&&!a.customField)||(a.type==='csv'&&!a.csvContacts?.length)||(a.type==='segment'&&!a.segmentId)||(a.type==='list'&&!a.listId))
     ctx.addIssue({code:'custom',message:'Audience configuration is incomplete'});
 });
+const utmTag=z.string().trim().min(1).max(UTM_MAX).regex(/^[^\u0000-\u001f\u007f]+$/).optional();
+/** Link tags added to the tracked destination at click time (lib/broadcasts/tracking applyUtm). */
+export const utmSchema=z.object({source:utmTag,medium:utmTag,campaign:utmTag}).strict();
+
 const inputSchema=z.object({
   name:z.string().trim().min(1).max(200),templateId:z.string().uuid(),audience:audienceSchema,
   /** Body {{n}} as "n"; a carousel card's body {{n}} as "c<card>_n" (lib/whatsapp/template-send-params). */
@@ -83,6 +88,8 @@ const inputSchema=z.object({
   scheduledAt:z.string().datetime({offset:true}).optional(),
   /** Where a trackable template's link button finally leads (lib/broadcasts/tracking). */
   trackedUrl:z.string().trim().max(2048).optional(),
+  /** Link tags for the tracked link (CAMPAIGN_LIST_TOOLS_ENABLED); dropped when the template tracks no link. */
+  utm:utmSchema.nullish(),
   /** Location, offer end and coupon code: the same for every recipient. */
   sendExtras:z.unknown().optional(),
   /** The number to send from; the workspace default when omitted. */
@@ -355,6 +362,7 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
   const abTest=input.abTest??null;
   // Refused, never ignored: ignoring it would send version A to everyone.
   if(abTest&&!campaignAbTestEnabled())invalid('A/B tests are not available');
+  if(input.utm&&Object.values(input.utm).some(Boolean)&&!campaignListToolsEnabled())invalid('Link tags are not available');
   const mappings=[...Object.values(input.variables),...Object.values(abTest?.variables??{})];
   if(Object.keys(input.variables).length>CAMPAIGN_LIMITS.variables||Object.keys(abTest?.variables??{}).length>CAMPAIGN_LIMITS.variables)invalid('Too many template variables');
   if(input.audience.type!=='csv'&&mappings.some(v=>v.type==='csv_column'))invalid('CSV columns can only be used with a CSV audience');
@@ -443,6 +451,7 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     }
     const {csvContacts:_,...audienceFilter}=input.audience;void _;
     const trackedUrl=trackedA||versionB?.tracked?input.trackedUrl!:null;
+    const utm=trackedUrl&&campaignListToolsEnabled()?input.utm??null:null;
     // Quiet hours run in the workspace's time zone as it is now; the campaign keeps that zone.
     const window=input.sendWindow?{...input.sendWindow,timeZone:await workspaceTimezone(tx,scope.accountId)}:null;
     const csvConsent=input.audience.type==='csv';
@@ -457,11 +466,11 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     // A concurrent create with the same request id waits on the unique index; the loser returns the winner's campaign.
     const broadcasts=await tx.$queryRaw<{id:string}[]>`INSERT INTO broadcasts(account_id,user_id,name,template_name,template_language,template_variables,audience_filter,status,scheduled_at,total_recipients,tracked_url,whatsapp_config_id,client_request_id,
         skip_recent_days,send_window_start,send_window_end,send_window_time_zone,csv_consent_user_id,csv_consent_at,paused_at,pause_reason,awaiting_template_category,awaiting_header_media_url,awaiting_header_type,
-        failed_tag_id,failed_tag_invalid_only)
+        failed_tag_id,failed_tag_invalid_only,utm_source,utm_medium,utm_campaign)
       VALUES(${scope.accountId}::uuid,${scope.userId}::uuid,${input.name},${template.name},${template.language||'en_US'},${storedVariables(input.variables,extras.value)}::jsonb,${JSON.stringify(audienceFilter)}::jsonb,${awaiting?'paused':scheduledAt?'scheduled':'sending'},${scheduledAt},0,${trackedUrl},${numberId}::uuid,${input.clientRequestId??null}::uuid,
         ${input.audience.skipRecentDays??0}::smallint,${window?.start??null}::smallint,${window?.end??null}::smallint,${window?.timeZone??null},${csvConsent?scope.userId:null}::uuid,${csvConsent?now:null}::timestamptz,
         ${awaiting?now:null}::timestamptz,${awaiting?'awaiting_template':null},${awaiting?template.category??null:null},${chosenMedia},${awaiting?template.header_type||'none':null},
-        ${failedTag?.tagId??null}::uuid,${failedTag?.onlyNotOnWhatsapp===true})
+        ${failedTag?.tagId??null}::uuid,${failedTag?.onlyNotOnWhatsapp===true},${utm?.source??null},${utm?.medium??null},${utm?.campaign??null})
       ON CONFLICT (account_id,client_request_id) DO NOTHING RETURNING id`;
     if(!broadcasts[0]){
       const winner=await existingCampaign(tx,scope.accountId,input.clientRequestId);
