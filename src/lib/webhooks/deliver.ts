@@ -87,6 +87,7 @@ async function eventChannel(db: DataClient, accountId: string, event: WebhookEve
   const scope = WEBHOOK_EVENT_SCOPE[event];
   if (scope === 'workspace') return null;
   if (scope === 'whatsapp') return 'whatsapp';
+  if (scope === 'instagram') return 'instagram';
   if (given) return given;
   const conversationId = (data as { conversation_id?: unknown } | null)?.conversation_id;
   if (typeof conversationId !== 'string' || !UUID.test(conversationId)) return 'whatsapp';

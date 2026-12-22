@@ -53,6 +53,7 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { withJobScope } from '@/lib/jobs/scope';
 import { getEntitlements } from '@/lib/billing/entitlements';
 import { ingestInboundMessage } from '@/lib/whatsapp/ingest';
+import { queueCommentWebhookTx } from '@/lib/webhooks/comment-event';
 import { autoHideReason, queueAutoHide, type AutoHideSettings } from './comment-auto-hide';
 import { igAdCommentsEnabled, igCaptionCodeEnabled, instagramCommentAutoHideEnabled, instagramConfig, instagramIgnoreThreadRepliesEnabled, instagramMessageUnsendEnabled, instagramSharedPostTriggerEnabled, missingScopes } from './config';
 import { INSTAGRAM_PRIVATE_REPLY_JOB, INSTAGRAM_PROFILE_FETCH_JOB } from './jobs';
@@ -116,6 +117,8 @@ export interface ParsedComment {
   fromUsername?: string;
   /** v2.4-c: Meta's media.ad_id when the comment was on an ad (digits only). Stored, never logged. */
   adId?: string;
+  /** v3.2-d: the account's own comment, in memory only: it queues no webhook. */
+  own?: boolean;
 }
 
 const obj = (value: unknown): Record<string, unknown> | null =>
@@ -480,8 +483,9 @@ async function processEntry(owner: Owner, accountIgId: string, entry: Record<str
     // The account's own comments (replies made in the Instagram app) never trigger a private reply.
     if (isOwnComment(comment, accountIgId, state.username, threadReplySwitch)) continue;
     // With igp-a off an own comment named by another id gets this far: it is never hidden (our own replies may carry links).
-    const autoHide = isOwnComment(comment, accountIgId, state.username, true) ? null : state.autoHide;
-    await recordComment(owner, comment, state.automate, state.ignoreThreadReplies, autoHide);
+    const own = isOwnComment(comment, accountIgId, state.username, true);
+    const autoHide = own ? null : state.autoHide;
+    await recordComment(owner, own ? { ...comment, own } : comment, state.automate, state.ignoreThreadReplies, autoHide);
   }
   return { unsupported };
 }
@@ -811,6 +815,7 @@ async function liveCommentFlowChoices(tx: TenantTransaction, owner: Owner, comme
  * hourly limit (fix-d) it stays visible, is recorded as not hidden and starts nothing either. Not on a Live (Meta does not
  * support hiding comments on a Live), not without a post id (the action needs one) and not while an admin's action on it is
  * still queued: those go on as usual.
+ * v3.2-d: a live comment by someone else also queues the instagram.comment_received webhook here, whatever happens to it next.
  */
 async function recordComment(owner: Owner, comment: ParsedComment, automate = true, ignoreReplies = false,
   autoHide: AutoHideSettings | null = null, catchup?: CatchupTarget): Promise<RecordOutcome> {
@@ -825,6 +830,7 @@ async function recordComment(owner: Owner, comment: ParsedComment, automate = tr
       VALUES(${owner.accountId}::uuid,${owner.instagramAccountId}::uuid,${comment.commentId},${comment.mediaId},${comment.fromIgsid},${comment.parentCommentId},${comment.adId ?? null})
       ON CONFLICT DO NOTHING RETURNING id::text AS id`;
     if (!event) return 'exists';
+    if (!catchup && !comment.own) await queueCommentWebhookTx(tx, owner, comment);
     // Unified Login names a commenter by an id that differs from their DM IGSID; a
     // private reply taught us the IGSID once (adoptCommenterIgsid), so this
     // comment carries it and every identity lookup below uses it.
@@ -860,7 +866,7 @@ async function recordComment(owner: Owner, comment: ParsedComment, automate = tr
       private_reply_status=${ignored ? 'none' : wanted ? (blocked ? 'rejected' : 'queued') : 'no_rule'}
       WHERE account_id=${owner.accountId}::uuid AND id=${event.id}::uuid`;
     if (!wanted || blocked) return blocked ? 'blocked' : 'other';
-    // Ids only: the comment text never leaves this transaction.
+    // Ids only: this job never carries the comment text.
     const payload = flows.length
       ? { accountId: owner.accountId, eventId: event.id, flows, fallbackRuleId: rule?.id ?? null }
       : { accountId: owner.accountId, eventId: event.id };

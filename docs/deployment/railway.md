@@ -2392,3 +2392,14 @@ One additive migration, applied by the normal CI `migrate` job before the code d
 - **Tickets left without a link:** a ticket whose contact and chat were deleted the ordinary way (the note in part 1) is now listed on **Sales › Tickets** for owners, admins, its assignee and its creator. A later contact erasure still cannot find it.
 - **An outcome of "We could not confirm this was sent":** look in the chat; the message is never sent again by itself.
 - **Rollback:** unset the variable on web, then on the worker. Queued solved messages are closed as not sent, queued webhooks are dropped, and endpoints keep their ticket events without receiving any. Leave the migrations in place.
+
+### Richer webhooks (v3.2-d), off by default
+
+- **Migrations:** none. **New variable:** `WEBHOOK_SOURCE_ENABLED=true` (exactly), read at run time: a restart is enough.
+- **Turn on:** Bodhinox-Worker first, then Bodhinox-Web. With web alone, endpoints can subscribe to `instagram.comment_received` but nothing is sent.
+- **While it is off:** webhook payloads and public API answers are unchanged.
+- **Fields that need other switches:** `source.product_id` needs `PRODUCT_INQUIRY_ENABLED`, `source.chat_link_id` needs `CHAT_SOURCE_TRACKING_ENABLED`; without them those fields are null.
+- **Before turning it on:** a receiver that refuses unknown fields will see a new `source` key on two events it already gets.
+- **Check:** in an internal workspace, add an endpoint with the comment event and the Instagram channel, comment on a post from another account: one delivery. Write to the WhatsApp number through a tracked link: `message.received` has its `chat_link_id`.
+- **Watch:** nothing new is logged. An `inbound.actions` job that retries with `Webhook source lookup failed` means the database read failed; no webhook was sent without its source.
+- **Rollback:** unset it on web, then on the worker. Comment deliveries already queued still go out; endpoints keep the event without receiving any.

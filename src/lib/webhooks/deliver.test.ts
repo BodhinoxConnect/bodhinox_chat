@@ -591,3 +591,16 @@ describe('dispatchWebhookEvent channels (Stage 2)', () => {
     expect(enqueueJob).not.toHaveBeenCalled();
   });
 });
+
+describe('an Instagram-only event (v3.2-d)', () => {
+  it('reaches only endpoints with Instagram and reads no conversation', async () => {
+    const tables: string[] = [];
+    const rows = [['w1', ['whatsapp']], ['w2', ['instagram']], ['w3', ['whatsapp', 'instagram']]].map(([id, channels]) => ({ id, channels, url: 'https://a.test', secret: 's' }));
+    const base = makeDb(rows as unknown as Row[], emptyCalls()) as unknown as { from: (table: string) => unknown };
+    const db = { ...base, from: (table: string) => { tables.push(table); return base.from(table); } } as unknown as DataClient;
+    await dispatchWebhookEvent(db, 'acct', 'instagram.comment_received', { comment_id: '1' });
+    expect(vi.mocked(enqueueJob).mock.calls.map((call) => call[1].endpointId)).toEqual(['w2', 'w3']);
+    expect(JSON.parse(vi.mocked(enqueueJob).mock.calls[0][1].payload as string).channel).toBe('instagram');
+    expect(tables).toEqual(['webhook_endpoints']);
+  });
+});
