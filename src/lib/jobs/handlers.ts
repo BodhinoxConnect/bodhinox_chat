@@ -204,6 +204,9 @@ export async function scheduleWork() {
   // Daily analytics summary: one bulk-lane job per workspace per local day (yesterday and two days before re-rolled).
   await import('@/lib/analytics/rollup-job').then((m) => m.scheduleAnalyticsRollups())
     .catch(() => console.error('[worker] analytics rollup scheduling failed'));
+  // v3.0-e: business-hours reply times, every 15 minutes per workspace that measures them; nothing while the switch is off.
+  await import('@/lib/analytics/reply-open-times').then((m) => m.scheduleReplyOpenTimes())
+    .catch(() => console.error('[worker] reply open time scheduling failed'));
   // Workspace exports: expire ready files after 7 days and fail stuck exports.
   await import('@/lib/jobs/workspace-export').then((m) => m.scheduleWorkspaceExportSweeps())
     .catch(() => console.error('[worker] workspace export sweep scheduling failed'));
@@ -910,6 +913,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'analytics.rollup')
       // Idempotent upsert of the workspace's last three days into analytics_daily.
       await (await import('@/lib/analytics/rollup-job')).runAnalyticsRollup(accountId);
+    else if (job.type === 'analytics.reply_open_times')
+      // Open seconds of newly answered waits; each is stored once and never recomputed.
+      await (await import('@/lib/analytics/reply-open-times')).runReplyOpenTimes(accountId);
     else if (job.type === 'workspace.export' || job.type === 'workspace.export_sweep')
       // One streamed workspace export into private storage, or the 7-day expiry sweep.
       await (await import('@/lib/jobs/workspace-export')).handleWorkspaceExportJob(accountId, job.type, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });

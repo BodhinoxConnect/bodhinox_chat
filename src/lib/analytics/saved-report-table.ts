@@ -1,11 +1,12 @@
 // Builds a saved report's rows from the grouped metrics engine (insights.ts):
-// for the preview in the app (labelled rows), and as a CSV/PDF table for an
+// for the preview in the app (labelled rows), and as a CSV/PDF/Excel table for an
 // export or a scheduled run (English column headers, like the other report
 // kinds). Callers run it inside withTenant with a statement timeout.
 
 import { Prisma } from '@prisma/client';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { bucketKeys, type AnalyticsRange } from './range';
+import { replyOpenTimesEnabled } from './reply-time-config';
 import { fillRows, groupedMetrics, type GroupRow, type MetricGroup } from './insights';
 import type { SavedMetric, SavedReportSnapshot } from './saved-report-shape';
 
@@ -15,6 +16,8 @@ export interface SavedReportRow {
   /** Member or label name; null for days, weeks and channels (the UI names them). */
   name: string | null;
   values: Partial<Record<SavedMetric, number | null>>;
+  /** first_response in business hours, only while REPORT_BUSINESS_HOURS_ENABLED is on. */
+  firstResponseOpen?: number | null;
 }
 
 export interface SavedReportData {
@@ -79,6 +82,7 @@ export async function savedReportData(tx: TenantTransaction, accountId: string, 
       key: row.key,
       name,
       values: Object.fromEntries(report.metrics.map((m) => [m, METRIC_VALUE[m](row)])),
+      ...(replyOpenTimesEnabled() && report.metrics.includes('first_response') ? { firstResponseOpen: row.frtOpenMedian } : {}),
     })),
   };
 }
@@ -90,7 +94,7 @@ export interface SavedReportColumn {
 
 const CHANNEL_NAMES: Record<string, string> = { whatsapp: 'WhatsApp', instagram: 'Instagram' };
 
-/** CSV/PDF columns for a saved report's rows (English headers; times local to `timezone`). */
+/** CSV/PDF/Excel columns for a saved report's rows (English headers; times local to `timezone`). */
 export function savedReportColumns(data: SavedReportData, timezone: string): SavedReportColumn[] {
   const first: SavedReportColumn =
     data.group === 'day' ? { header: `day (${timezone})`, value: (r) => r.key }
@@ -98,5 +102,9 @@ export function savedReportColumns(data: SavedReportData, timezone: string): Sav
         : data.group === 'channel' ? { header: 'channel', value: (r) => CHANNEL_NAMES[r.key] ?? r.key }
           : data.group === 'agent' ? { header: 'agent', value: (r) => r.name ?? 'former member' }
             : { header: 'label', value: (r) => (r.key === 'none' ? 'no label' : r.name ?? r.key) };
-  return [first, ...data.metrics.map((m) => ({ header: METRIC_HEADERS[m], value: (r: SavedReportRow) => r.values[m] ?? '' }))];
+  return [first, ...data.metrics.flatMap((m): SavedReportColumn[] => [
+    { header: METRIC_HEADERS[m], value: (r) => r.values[m] ?? '' },
+    ...(m === 'first_response' && replyOpenTimesEnabled()
+      ? [{ header: 'median_first_response_business_seconds', value: (r: SavedReportRow) => r.firstResponseOpen ?? '' }] : []),
+  ])];
 }

@@ -40,7 +40,8 @@ describe('saved report migrations', () => {
     expect(quoted(line('group_by'))).toEqual([...SAVED_GROUPS]);
     expect(quoted(line('channel')).filter((v) => v !== 'all').concat('all').sort()).toEqual([...SAVED_CHANNELS].sort());
     expect(quoted(line('range_preset'))).toEqual([...SAVED_RANGES]);
-    expect(quoted(line('format')).filter((v, i, a) => a.indexOf(v) === i).sort()).toEqual([...SAVED_FORMATS].sort());
+    // 20270320300500 adds 'xlsx' (v3.0-e).
+    expect(quoted(line('format')).filter((v, i, a) => a.indexOf(v) === i).sort()).toEqual(SAVED_FORMATS.filter((f) => f !== 'xlsx').sort());
     // 20261126000000_ads_report_kind widens these again for 'ads_summary', 20270207500000 for 'call_summary',
     // 20270217500000 for 'message_log'.
     for (const check of create.match(/CHECK \(kind IN \([^)]*\)\)/g) ?? [])
@@ -105,5 +106,20 @@ describe('message log report kind migrations (v1.3-n)', () => {
     expect(statements[0]).toMatch(/^CREATE INDEX CONCURRENTLY messages_outbound_log_idx\s+ON messages/);
     for (const name of ['20270217500000_message_log_report_kind', '20270217500100_message_log_report_kind_validate', '20270217500200_messages_outbound_log_idx'])
       expect((checksums as Record<string, string>)[name], name).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+describe('Excel format migrations (v3.0-e)', () => {
+  it.each([
+    ['20270320300100_report_runs_xlsx', '20270320300200_report_runs_xlsx_validate'],
+    ['20270320300300_report_schedules_xlsx', '20270320300400_report_schedules_xlsx_validate'],
+    ['20270320300500_saved_reports_xlsx', '20270320300600_saved_reports_xlsx_validate'],
+  ])('%s widens its checks NOT VALID with every format of the app, and %s validates each', (add, check) => {
+    const added = [...sql(add).matchAll(/ADD CONSTRAINT (\w+)([\s\S]*?)NOT VALID/g)];
+    expect(added.length).toBeGreaterThan(0);
+    expect([...sql(check).matchAll(/VALIDATE CONSTRAINT (\w+)/g)].map((m) => m[1]).sort()).toEqual(added.map((m) => m[1]).sort());
+    const format = added.find((m) => m[1].endsWith('_format_check'))!;
+    expect(quoted(format[2]).sort()).toEqual([...SAVED_FORMATS].sort());
+    for (const name of [add, check]) expect((checksums as Record<string, string>)[name], name).toMatch(/^[0-9a-f]{64}$/);
   });
 });

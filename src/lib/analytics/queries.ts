@@ -45,6 +45,7 @@ import { Prisma } from '@prisma/client';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { workspaceTimezone, type AnalyticsRange } from './range';
 import { firstRepliesSql } from './first-reply';
+import { replyOpenTimesEnabled } from './reply-time-config';
 
 /** Bounds every analytics statement so a heavy report cannot hold a connection. */
 export const ANALYTICS_STATEMENT_TIMEOUT_MS = 15_000;
@@ -145,7 +146,8 @@ export interface ConversationStats {
   /** Current lifecycle state of conversations with activity in the range. */
   byLifecycle: { bot: number; requesting: number; assigned: number; resolved: number };
   /** First reply (first-reply.ts): every wait started in the range; unanswered = no reply yet. */
-  firstResponse: DurationStats & { unanswered: number };
+  /** open*: the same waits in business hours (v3.0-e), 0 and null while the switch is off or none was measured. */
+  firstResponse: DurationStats & { unanswered: number; openCount: number; openMedianSeconds: number | null; openP90Seconds: number | null };
   resolution: DurationStats & { resolved: number };
 }
 
@@ -192,7 +194,8 @@ export async function conversationStats(tx: TenantTransaction, accountId: string
     ), resolved AS (
       SELECT ${seconds('resolved_at', 'COALESCE(reopened_at, created_at)')} AS secs, reopened_count, reopened_at FROM scope
       WHERE resolved_at >= ${from(range)} AND resolved_at < ${to(range)}
-    ), ${firstRepliesSql(accountId, from(range), to(range), filtered ? Prisma.sql`AND m.conversation_id IN (SELECT id FROM scope)` : Prisma.empty)}
+    ), ${firstRepliesSql(accountId, from(range), to(range), filtered ? Prisma.sql`AND m.conversation_id IN (SELECT id FROM scope)` : Prisma.empty,
+      replyOpenTimesEnabled())}
     SELECT json_build_object(
       'started', (SELECT json_build_object('total', count(*),
         'inbound', count(*) FILTER (WHERE inbound AND c.id IS NULL AND a.id IS NULL),
@@ -204,7 +207,8 @@ export async function conversationStats(tx: TenantTransaction, accountId: string
         'assigned', count(*) FILTER (WHERE lifecycle_state='assigned'), 'resolved', count(*) FILTER (WHERE lifecycle_state='resolved')) FROM active),
       'firstResponse', (SELECT json_build_object('count', count(reply_at), 'unanswered', count(*) - count(reply_at),
         'medianSeconds', ${pct(0.5, seconds('reply_at', 'wait_at'))},
-        'p90Seconds', ${pct(0.9, seconds('reply_at', 'wait_at'))}) FROM first_replies),
+        'p90Seconds', ${pct(0.9, seconds('reply_at', 'wait_at'))}, 'openCount', count(open_secs),
+        'openMedianSeconds', ${pct(0.5, Prisma.sql`open_secs`)}, 'openP90Seconds', ${pct(0.9, Prisma.sql`open_secs`)}) FROM first_replies),
       'resolution', (SELECT json_build_object('resolved', count(*), 'count', count(*) ${TIMED_RESOLUTION},
         'medianSeconds', ${pct(0.5, Prisma.sql`secs`, TIMED_RESOLUTION)},
         'p90Seconds', ${pct(0.9, Prisma.sql`secs`, TIMED_RESOLUTION)}) FROM resolved)
@@ -222,13 +226,15 @@ export interface AgentLeaderboardRow {
   repliesSent: number;
   firstResponseCount: number;
   medianFirstResponseSeconds: number | null;
+  /** The same waits in business hours; null while the switch is off or none was measured. */
+  medianFirstResponseOpenSeconds: number | null;
   resolved: number;
 }
 
 /** Per member of the workspace, busiest first. Members without activity are listed with zeros. */
 export async function agentLeaderboard(tx: TenantTransaction, accountId: string, range: AnalyticsRange): Promise<AgentLeaderboardRow[]> {
   const rows = await tx.$queryRaw<{ board: AgentLeaderboardRow[] }[]>(Prisma.sql`
-    WITH ${firstRepliesSql(accountId, from(range), to(range))},
+    WITH ${firstRepliesSql(accountId, from(range), to(range), Prisma.empty, replyOpenTimesEnabled())},
     agent_replies AS (
       SELECT m.conversation_id, ${agentOf('m.sender_id', 'm.created_at', 'c.assigned_agent_id')} AS agent_id
       FROM messages m JOIN conversations c ON c.account_id=m.account_id AND c.id=m.conversation_id
@@ -238,11 +244,11 @@ export async function agentLeaderboard(tx: TenantTransaction, accountId: string,
       SELECT agent_id, count(*) AS replies, count(DISTINCT conversation_id) AS handled FROM agent_replies GROUP BY agent_id
     ), first_responses AS (
       -- The waits a member answered (first-reply.ts).
-      SELECT ${agentOf('f.replier_id', 'f.reply_at', 'c.assigned_agent_id')} AS agent_id, f.secs
+      SELECT ${agentOf('f.replier_id', 'f.reply_at', 'c.assigned_agent_id')} AS agent_id, f.secs, f.open_secs
       FROM first_replies f JOIN conversations c ON c.account_id=${accountId}::uuid AND c.id=f.conversation_id
       WHERE f.replier_type='agent'
     ), response_totals AS (
-      SELECT agent_id, count(*) AS n, ${pct(0.5, Prisma.sql`secs`)} AS median
+      SELECT agent_id, count(*) AS n, ${pct(0.5, Prisma.sql`secs`)} AS median, ${pct(0.5, Prisma.sql`open_secs`)} AS open_median
       FROM first_responses WHERE agent_id IS NOT NULL GROUP BY agent_id
     ), resolved_totals AS (
       SELECT assigned_agent_id AS agent_id, count(*) AS resolved FROM conversations
@@ -253,6 +259,7 @@ export async function agentLeaderboard(tx: TenantTransaction, accountId: string,
       'userId', am.user_id, 'name', p.full_name, 'role', am.role,
       'conversationsHandled', COALESCE(rt.handled, 0), 'repliesSent', COALESCE(rt.replies, 0),
       'firstResponseCount', COALESCE(fr.n, 0), 'medianFirstResponseSeconds', fr.median,
+      'medianFirstResponseOpenSeconds', fr.open_median,
       'resolved', COALESCE(rs.resolved, 0))
       ORDER BY COALESCE(rt.handled, 0) DESC, COALESCE(rt.replies, 0) DESC, p.full_name), '[]'::json) AS board
     FROM account_memberships am

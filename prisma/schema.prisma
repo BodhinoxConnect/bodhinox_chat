@@ -2165,7 +2165,7 @@ model report_runs {
   created_at DateTime @db.Timestamptz(6) @default(now())
   finished_at DateTime? @db.Timestamptz(6)
   expires_at DateTime @db.Timestamptz(6) @default(dbgenerated("(now() + '30 days'::interval)"))
-  /// Phase 12: 'csv' | 'pdf'.
+  /// Phase 12: 'csv' | 'pdf'; v3.0-e: 'xlsx'.
   format String @default("csv")
   /// Phase 12: the schedule that produced the run (worker only).
   schedule_id String? @db.Uuid
@@ -2180,6 +2180,7 @@ model report_schedules {
   id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
   kind String
+  /// 'csv' | 'pdf' | 'xlsx' (v3.0-e)
   format String @default("csv")
   /// 'daily' | 'weekly' | 'monthly'
   cadence String
@@ -2218,6 +2219,7 @@ model analytics_saved_reports {
   range_preset String
   from_day DateTime? @db.Date
   to_day DateTime? @db.Date
+  /// 'csv' | 'pdf' | 'xlsx' (v3.0-e)
   format String @default("csv")
   created_by String? @db.Uuid
   created_at DateTime @db.Timestamptz(6) @default(now())
@@ -6696,4 +6698,31 @@ model indiamart_leads {
   @@unique([account_id, id])
   @@index([account_id, received_at(sort: Desc)], map: "indiamart_leads_list")
   @@index([account_id, contact_id], map: "indiamart_leads_contact")
+}
+
+/// v3.0-e (20270320300000_reply_open_times): one row per workspace that measures first replies in business hours.
+model analytics_reply_time_settings {
+  account_id String @id @db.Uuid
+  /// 'clock' | 'open': what the reports show first.
+  default_measure String @default("clock")
+  /// The workspace-local day measuring started; earlier waits never get the measure.
+  open_since DateTime @db.Date
+  /// Worker cursor: replies before it are measured.
+  materialised_to DateTime @db.Timestamptz(6)
+  started_by String? @db.Uuid
+  updated_by String? @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+}
+
+/// v3.0-e: the open seconds of one answered wait, frozen when measured (worker writes, the app reads).
+model first_reply_open_times {
+  account_id String @db.Uuid
+  conversation_id String @db.Uuid
+  wait_at DateTime @db.Timestamptz(6)
+  reply_at DateTime @db.Timestamptz(6)
+  open_secs Int
+  measured_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([account_id, conversation_id, wait_at])
+  @@index([account_id, wait_at], map: "first_reply_open_times_wait_idx")
 }

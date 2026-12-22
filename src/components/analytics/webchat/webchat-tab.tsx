@@ -116,7 +116,7 @@ export function WebchatView({ report: r, range, widgets, widget, onWidget, loadi
   const source = (row: WebchatReport['sources'][number]) =>
     row.kind === 'direct' ? t('source.direct') : `${t(`source.${row.kind}`)}: ${row.key.replace(/^utm:/, '')}`;
   const bars = (title: string, rows: WebchatRow[], name: (key: string) => string, sub?: string) => (
-    <InsightCard span={6} title={title} sub={sub}>
+    <InsightCard picture span={6} title={title} sub={sub}>
       <Loadable loading={loading} error={error} onRetry={onRetry} height="h-40">
         <BarList label={title} max={Math.max(1, ...rows.map((x) => x.sessions))}
           rows={rows.map((x) => ({ key: x.key || '-', name: name(x.key), value: x.sessions, text: n(x.sessions) }))} />
@@ -149,7 +149,7 @@ export function WebchatView({ report: r, range, widgets, widget, onWidget, loadi
       <StatRow stats={stats} loading={loading} />
       {r && range && range.startDay < r.completeFromDay && <p className="text-xs text-muted-foreground">{t('retentionNote')}</p>}
       <Grid>
-        <InsightCard title={t('cards.trend')}
+        <InsightCard picture title={t('cards.trend')}
           tools={series.length > 0 && !none && <Legend series={series} hidden={hidden} onToggle={(k) => setHidden((h) => { const next = new Set(h); if (next.has(k)) next.delete(k); else next.add(k); return next; })} />}>
           <Loadable loading={loading} error={error} onRetry={onRetry} height="h-[220px]">
             {r && (none ? <Empty title={t('empty')} text={t('emptyHint')} /> : (

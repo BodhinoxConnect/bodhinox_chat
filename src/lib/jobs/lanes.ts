@@ -69,6 +69,8 @@ export const BULK_JOB_TYPES = [
   'email_tools.push',
   // ie-g: new IndiaMART enquiries of one workspace: one call of up to 10 s to someone else's server, then up to thousands of rows.
   'indiamart.pull',
+  // v3.0-e: open seconds of newly answered chats per workspace, every 15 minutes (nothing while the switch is off).
+  'analytics.reply_open_times',
 ] as const;
 
 export const TIMER_JOB_TYPES = [

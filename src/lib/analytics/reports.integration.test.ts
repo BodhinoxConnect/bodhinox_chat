@@ -174,6 +174,38 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('analytics CSV reports on Po
     expect(audits.rows.map((r) => r.action).sort()).toEqual(['analytics.report_downloaded', 'analytics.report_requested']);
   });
 
+  it('builds, stores and audits an Excel run, and fails one cleanly while the worker switch is off (v3.0-e)', async () => {
+    vi.stubEnv('REPORT_XLSX_ENABLED', '');
+    await expect(requestReport(ownerCtx, { kind: 'campaign_daily', range: custom, format: 'xlsx' })).rejects.toMatchObject({ code: 'invalid_format' });
+    vi.stubEnv('REPORT_XLSX_ENABLED', 'true');
+    try {
+      const run = await requestReport(ownerCtx, { kind: 'campaign_daily', range: custom, format: 'xlsx' });
+      const late = await requestReport(ownerCtx, { kind: 'campaign_daily', range: custom, format: 'xlsx' });
+      await runReportJob(A, { reportId: run.id });
+      const key = `${A}/reports/${run.id}.xlsx`;
+      const row = await q('SELECT status, format, object_key, row_count FROM report_runs WHERE id=$1', [run.id]);
+      expect(row.rows).toEqual([{ status: 'ready', format: 'xlsx', object_key: key, row_count: 2 }]);
+      expect([...files.puts.get(key)!.slice(0, 2)]).toEqual([0x50, 0x4b]);
+      expect(await openReportDownload(ownerCtx, run.id)).toEqual({ objectKey: key, filename: 'campaign_daily_2026-10-01_2026-10-07.xlsx', format: 'xlsx' });
+      const audits = await q('SELECT action FROM audit_logs WHERE account_id=$1 AND resource_id=$2', [A, run.id]);
+      expect(audits.rows.map((r) => r.action).sort()).toEqual(['analytics.report_downloaded', 'analytics.report_requested']);
+      // The database ties a key to its row's format, both ways.
+      await expect(q("UPDATE report_runs SET object_key=replace(object_key,'.xlsx','.csv') WHERE id=$1", [run.id])).rejects.toThrow(/report_runs_object_key_check/);
+      await expect(q("UPDATE report_runs SET format='csv' WHERE id=$1", [run.id])).rejects.toThrow(/report_runs_object_key_check/);
+      await expect(q("UPDATE report_runs SET format='xls' WHERE id=$1", [run.id])).rejects.toThrow(/report_runs_(format|object_key)_check/);
+
+      vi.stubEnv('REPORT_XLSX_ENABLED', '');
+      const puts = files.puts.size;
+      await runReportJob(A, { reportId: late.id });
+      expect((await q('SELECT status, error, object_key FROM report_runs WHERE id=$1', [late.id])).rows)
+        .toEqual([{ status: 'failed', error: 'format_unavailable', object_key: null }]);
+      expect(files.puts.size).toBe(puts);
+      await q('DELETE FROM report_runs WHERE id = ANY($1::uuid[])', [[run.id, late.id]]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('keeps reports to admins of the workspace, and writes to the worker', async () => {
     await expect(requestReport(agentCtx, { kind: 'agent_performance', range: custom })).rejects.toMatchObject({ code: 'not_found' });
     await expect(asApp(agentCtx, (tx) => tx.$executeRaw`INSERT INTO report_runs(account_id,kind,requested_by)

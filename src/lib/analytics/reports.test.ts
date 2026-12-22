@@ -1,3 +1,4 @@
+import JSZip from 'jszip';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Call = { sql: string; values: unknown[] };
@@ -41,6 +42,7 @@ vi.mock('@/lib/auth/email', () => ({
 }));
 
 import { parseRange } from './range';
+import { XLSX_MAX_ROWS } from '@/lib/reports/xlsx';
 import { PDF_MAX_ROWS } from './report-pdf';
 import {
   buildReport, handleReportJob, isReportKind, KIND_MIN_ROLE, listReports, openReportDownload, MAX_REPORT_ROWS, rate, REPORT_KINDS, ReportError, RUN_KINDS,
@@ -65,6 +67,7 @@ beforeEach(() => {
   delete process.env.SMTP_URL;
   delete process.env.AUTH_EMAIL_FROM;
   delete process.env.APP_URL;
+  vi.unstubAllEnvs();
 });
 
 describe('CSV', () => {
@@ -468,4 +471,54 @@ describe('call_summary behind WHATSAPP_CALLING_ENABLED (v2.0-f)', () => {
     expect((await PDFDocument.load(pdf.bytes)).getTitle()).toBe('WhatsApp calls by day');
     expect(reportFilename('call_summary', { from: '2026-10-01', to: '2026-10-07', timezone: 'UTC' }, 'pdf')).toBe('call_summary_2026-10-01_2026-10-07.pdf');
   }, 60_000);
+});
+
+describe('Excel files and business hours (v3.0-e)', () => {
+  const agentRow = { day: '2026-10-01', userId: U, name: '=Xia', role: 'agent', conversationsHandled: 1, repliesSent: 2,
+    firstResponses: 1, medianFirstResponseSeconds: 60, medianFirstResponseOpenSeconds: 20, resolved: 0 };
+  const header = async () => decode((await buildReport(tx as never, A, 'agent_performance', range)).bytes).slice(1).split('\r\n');
+
+  it('adds the business-hours column to the agent report only while it is on', async () => {
+    h.respond = () => [agentRow];
+    vi.stubEnv('REPORT_BUSINESS_HOURS_ENABLED', '');
+    const off = await header();
+    expect(off[0]).not.toContain('business');
+    expect(h.calls.map((c) => c.sql).join()).not.toContain('first_reply_open_times');
+    vi.stubEnv('REPORT_BUSINESS_HOURS_ENABLED', 'true');
+    const on = await header();
+    expect(on[0]).toBe(`${off[0]},"median_first_response_business_seconds"`);
+    expect(on[1]).toBe(`${off[1]},"20"`);
+  });
+
+  it('builds the same table as an .xlsx file, without formulas', async () => {
+    h.respond = () => [agentRow];
+    const built = await buildReport(tx as never, A, 'agent_performance', range, 'xlsx');
+    expect(built).toMatchObject({ rowCount: 1, truncated: false });
+    const zip = await JSZip.loadAsync(built.bytes);
+    const xml = (await Promise.all(Object.keys(zip.files).filter((f) => /sheet\d*\.xml$|sharedStrings/.test(f)).map((f) => zip.file(f)!.async('string')))).join();
+    expect(xml).toContain('median_first_response_seconds');
+    expect(xml).not.toMatch(/<f[ >]/);
+  });
+
+  it('cuts an Excel file at XLSX_MAX_ROWS and says so', async () => {
+    h.respond = () => Array.from({ length: XLSX_MAX_ROWS + 1 }, () => agentRow);
+    const built = await buildReport(tx as never, A, 'agent_performance', range, 'xlsx');
+    expect(built).toMatchObject({ rowCount: XLSX_MAX_ROWS, truncated: true });
+  }, 60_000);
+
+  it('queues Excel only while on, and fails a queued Excel run instead of building it while off', async () => {
+    const actor = { accountId: A, userId: U, role: 'owner' as const };
+    vi.stubEnv('REPORT_XLSX_ENABLED', '');
+    await expect(requestReport(actor, { kind: 'campaign_daily', range: {}, format: 'xlsx' })).rejects.toMatchObject({ code: 'invalid_format', status: 400 });
+    expect(h.calls).toEqual([]);
+    h.respond = (sql) => (sql.includes("SET status='running'") ? [{ kind: 'member_campaigns', format: 'xlsx', schedule_id: null, email_requested: false,
+      requested_by: U, params: { from: '2026-10-01', to: '2026-10-07', timezone: 'UTC' } }] : []);
+    await handleReportJob(A, 'analytics.report', { reportId: R });
+    expect(h.puts).toEqual([]);
+    expect(h.calls.some((c) => c.sql.includes("status='failed'") && c.values.includes('format_unavailable'))).toBe(true);
+    vi.stubEnv('REPORT_XLSX_ENABLED', 'true');
+    await handleReportJob(A, 'analytics.report', { reportId: R });
+    expect(h.puts.map((p) => p.key)).toEqual([`${A}/reports/${R}.xlsx`]);
+    expect([...h.puts[0].bytes.slice(0, 2)]).toEqual([0x50, 0x4b]);
+  });
 });

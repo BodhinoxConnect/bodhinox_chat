@@ -19,10 +19,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { authFetch } from "@/lib/auth/client";
 import { isReportFileResponse, needsSignIn } from "@/lib/analytics/report-download";
+import type { ReportFormat } from "@/lib/analytics/report-kinds";
 
 const FILENAME = /filename="([^"]+)"/;
 
-type ShareInfo = { kind: string; format: "csv" | "pdf"; expiresAt: string };
+type ShareInfo = { kind: string; format: ReportFormat; expiresAt: string };
 
 export default function SharedReportPage({ params }: { params: Promise<{ shareId: string }> }) {
   const { shareId } = use(params);

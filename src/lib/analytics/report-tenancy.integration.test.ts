@@ -18,7 +18,7 @@ vi.mock('@/lib/auth/email', () => ({
 
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
-import { requestReport, runReportJob } from './reports';
+import { openReportDownload, requestReport, runReportJob } from './reports';
 import { createSchedule, deleteSchedule, runReportSchedules, updateSchedule } from './report-schedules';
 import { createShare, openShare, peekShare, revokeShare } from './report-shares';
 
@@ -45,7 +45,7 @@ const asWorker = <T>(op: Parameters<typeof withTenant<T>>[1]) => withTenant({ ac
 const makeDue = (id: string) => asWorker((tx) => tx.$executeRaw`UPDATE report_schedules SET next_run_at=now() - interval '1 minute'
   WHERE account_id=${A}::uuid AND id=${id}::uuid`);
 
-async function readyReport(kind: string, format: 'csv' | 'pdf' = 'csv'): Promise<string> {
+async function readyReport(kind: string, format: 'csv' | 'pdf' | 'xlsx' = 'csv'): Promise<string> {
   const run = await requestReport(owner, { kind, range: custom, format });
   await runReportJob(A, { reportId: run.id });
   return run.id;
@@ -87,6 +87,47 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('report shares and schedules
     const row = (await q('SELECT status, format, object_key FROM report_runs WHERE id=$1', [id])).rows[0];
     expect(row).toEqual({ status: 'ready', format: 'pdf', object_key: `${A}/reports/${id}.pdf` });
     expect(new TextDecoder().decode(files.puts.get(row.object_key)!.slice(0, 5))).toBe('%PDF-');
+  });
+
+  it('keeps an Excel run and its share inside the workspace (v3.0-e)', async () => {
+    vi.stubEnv('REPORT_XLSX_ENABLED', 'true');
+    try {
+      const id = await readyReport('campaign_summary', 'xlsx');
+      const share = await createShare(owner, id, { minRole: 'admin', expiresInHours: 1 });
+      expect(await openShare(owner, share.id)).toMatchObject({ objectKey: `${A}/reports/${id}.xlsx`, format: 'xlsx' });
+      const outsider = ctx(B, ownerB, 'owner');
+      await expect(openShare(outsider, share.id)).rejects.toMatchObject({ code: 'not_found' });
+      await expect(createShare(outsider, id, { minRole: 'admin', expiresInHours: 1 })).rejects.toMatchObject({ code: 'not_found' });
+      await expect(openReportDownload(outsider, id)).rejects.toMatchObject({ code: 'not_found' });
+      expect((await openReportDownload(owner, id)).format).toBe('xlsx');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('sends one Excel report per scheduled period as a sign-in link, without an attachment (v3.0-e)', async () => {
+    vi.stubEnv('REPORT_XLSX_ENABLED', 'true');
+    try {
+      const schedule = await createSchedule(owner, { kind: 'campaign_summary', format: 'xlsx', cadence: 'daily', recipients: [ownerA] });
+      expect(schedule.format).toBe('xlsx');
+      for (const outcome of ['queued', 'repeat']) {
+        await makeDue(schedule.id);
+        expect(await runReportSchedules(A)).toContainEqual({ id: schedule.id, outcome });
+      }
+      const runs = await q('SELECT id::text AS id, format FROM report_runs WHERE schedule_id=$1', [schedule.id]);
+      expect(runs.rows).toEqual([{ id: runs.rows[0].id, format: 'xlsx' }]);
+      files.mails = [];
+      await runReportJob(A, { reportId: runs.rows[0].id });
+      await runReportJob(A, { reportId: runs.rows[0].id });
+      expect(files.puts.has(`${A}/reports/${runs.rows[0].id}.xlsx`)).toBe(true);
+      expect(files.mails).toHaveLength(1);
+      expect(files.mails[0].text).toContain(`/api/analytics/reports/${runs.rows[0].id}/download`);
+      expect(files.mails[0]).not.toHaveProperty('attachments');
+      await q('DELETE FROM report_schedules WHERE id=$1', [schedule.id]);
+    } finally {
+      files.mails = [];
+      vi.unstubAllEnvs();
+    }
   });
 
   it('opens a viewer share for a viewer, counts and audits it, and never across workspaces', async () => {

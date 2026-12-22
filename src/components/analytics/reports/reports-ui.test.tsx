@@ -1,12 +1,19 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// Menus render closed (no items) on the server, so their items are shown as plain markup.
+vi.mock('@/components/ui/dropdown-menu', () => {
+  const Plain = ({ children }: { children?: React.ReactNode }) => <div>{children}</div>;
+  return { DropdownMenu: Plain, DropdownMenuTrigger: Plain, DropdownMenuContent: Plain, DropdownMenuItem: Plain, DropdownMenuSeparator: () => null };
+});
 
 import { ConfirmProvider } from '@/components/ui/confirm-dialog';
 import { REPORT_KIND_OPTIONS } from './reports-tab';
 
 import { ReportsTab } from './reports-tab';
+import { ExportMenu } from './saved-reports';
 import { SchedulesPanel } from './schedules-panel';
 import { SharePanel } from './share-panel';
 
@@ -48,5 +55,14 @@ describe('reports UI', () => {
     const html = render(<SchedulesPanel />);
     for (const cadence of ['daily', 'weekly', 'monthly']) expect(html).toContain(`Analytics.reports.schedules.cadences.${cadence}`);
     expect(html).toContain('08:00');
+  });
+
+  it('offers Excel only when the server lists it (v3.0-e)', () => {
+    const menu = (formats: ('csv' | 'pdf' | 'xlsx')[]) => render(<ExportMenu report={{ id: 'r1', name: 'Weekly' }} formats={formats} />);
+    expect(menu(['csv', 'pdf'])).toContain('Analytics.insights.saved.exportPdf');
+    expect(menu(['csv', 'pdf'])).not.toContain('exportXlsx');
+    expect(menu(['csv', 'pdf', 'xlsx'])).toContain('Analytics.insights.saved.exportXlsx');
+    // Until the list has loaded, CSV and PDF only.
+    for (const html of [render(<ReportsTab canManage />), render(<SchedulesPanel />)]) expect(html).not.toContain('formats.xlsx');
   });
 });
