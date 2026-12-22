@@ -3913,6 +3913,29 @@ model consent_settings {
   policy_version String?
 }
 
+/// ie-a: quiet hours and the weekly marketing limit for automated sends; no row = the defaults.
+model send_guard_settings {
+  account_id String @id @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  quiet_hours_enabled Boolean @default(true)
+  quiet_start Int @default(1260) @db.SmallInt
+  quiet_end Int @default(540) @db.SmallInt
+  weekly_marketing_limit Int? @db.SmallInt
+  updated_by String? @db.Uuid
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+}
+
+/// ie-a: one row per automated marketing send counted for a person, kept 30 days. Worker only.
+model send_guard_ledger {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  contact_id String @db.Uuid
+  guard_key String
+  source String
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, guard_key], map: "send_guard_ledger_key")
+  @@index([account_id, contact_id, created_at], map: "send_guard_ledger_contact_idx")
+}
+
 /// v1.3-a: which urgent alerts are emailed at once, and the failure summary cadence (v1.3-d).
 model workspace_alert_settings {
   account_id String @id @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))

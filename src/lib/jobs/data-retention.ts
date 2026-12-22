@@ -27,6 +27,7 @@
 //   - files of messages the customer deleted (v1.1-r, WHATSAPP_MESSAGE_DELETE_ENABLED on), per workspace, that their own
 //     job did not remove (src/lib/whatsapp/message-revoke.ts);
 //   - shop product views (v1.4-b), per workspace: older than 30 days; contact nudges older than 400 days (never 'pending');
+//   - counted marketing sends (ie-a, send_guard_ledger), per workspace: older than 30 days (the limit looks back 7);
 //   - the log of what was sent to a CRM (v2.1-d), per workspace: older than 90 days, never 'unknown' (it waits for review);
 //   - web form drafts (v2.4-f), per workspace: open drafts past their expiry (a linked one that had its reminder only has
 //     its answers cleared, keeping the one-reminder history); finished ones with no contact after the workspace's own
@@ -76,6 +77,7 @@ export const DATA_RETENTION = {
   auditIpDays: 180,
   productViewDays: 30,
   contactNudgeDays: 400,
+  sendGuardLedgerDays: 30,
   statusUnconfirmedDays: 7,
   statusDeliveryDays: 90,
   automationHealthRunDays: 90,
@@ -141,7 +143,7 @@ export interface RetentionResult {
   authSessions: number; rateLimits: number; webchatOrphans: number; callRecordings: number; revokedMedia: number;
   incomingHookReceipts: number; instagramCommentActions: number; instagramCommentCatchupRuns: number;
   apiRequestLogs: number; webhookFailedPayloads: number; auditIps: number; chatLinkClicks: number;
-  productViews: number; contactNudges: number; automationHealthRuns: number; webFormDrafts: number; linkPageClicks: number;
+  productViews: number; contactNudges: number; sendGuardLedger: number; automationHealthRuns: number; webFormDrafts: number; linkPageClicks: number;
   instagramInsights: number; emailToolPushes: number;
 }
 
@@ -197,6 +199,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   let chatLinkClicks = 0;
   let productViews = 0;
   let contactNudges = 0;
+  let sendGuardLedger = 0;
   let automationHealthRuns = 0;
   let crmSyncLog = 0;
   let webFormDrafts = 0;
@@ -274,6 +277,9 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     contactNudges += await step('contact_nudges', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM contact_nudges WHERE id IN (
       SELECT id FROM contact_nudges WHERE account_id=${accountId}::uuid AND status IN ('sent','skipped','failed','outcome_unknown')
         AND created_at < now() - make_interval(days => ${DATA_RETENTION.contactNudgeDays}::int) LIMIT ${batchSize})`, db)));
+    sendGuardLedger += await step('send_guard_ledger', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM send_guard_ledger WHERE id IN (
+      SELECT id FROM send_guard_ledger WHERE account_id=${accountId}::uuid
+        AND created_at < now() - make_interval(days => ${DATA_RETENTION.sendGuardLedgerDays}::int) LIMIT ${batchSize})`, db)));
     automationHealthRuns += await step('automation_health_runs', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM automation_health_runs WHERE id IN (
       SELECT id FROM automation_health_runs WHERE account_id=${accountId}::uuid
         AND created_at < now() - make_interval(days => ${DATA_RETENTION.automationHealthRunDays}::int) LIMIT ${batchSize})`, db)));
@@ -327,7 +333,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     SELECT id FROM auth_mfa_challenges WHERE expires_at < now() - interval '1 day' LIMIT ${batchSize})`));
   const result = { doneJobs, scheduleJobs, failedJobs, webhookReceipts, outboxEvents, outboundIntents, domainEvents,
     supportFiles, supportDrafts, supportReceipts, authSessions, rateLimits, webchatOrphans, callRecordings, revokedMedia, incomingHookReceipts, instagramCommentActions, instagramCommentCatchupRuns,
-    apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks, productViews, contactNudges, automationHealthRuns, crmSyncLog, webFormDrafts, linkPageClicks, instagramInsights, emailToolPushes, knownDevices, mfaChallenges, statusSubscribers, statusDeliveries };
+    apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks, productViews, contactNudges, sendGuardLedger, automationHealthRuns, crmSyncLog, webFormDrafts, linkPageClicks, instagramInsights, emailToolPushes, knownDevices, mfaChallenges, statusSubscribers, statusDeliveries };
   console.info('[data-retention] sweep', JSON.stringify(result));
   if (failed.length) throw new RetentionStepsFailedError([...new Set(failed)]);
   return result;

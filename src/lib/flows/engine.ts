@@ -35,7 +35,7 @@ import { type AssignAgentNodeConfig, type SendTemplateNodeConfig, type SendFormN
 import { type ActiveRunClosure, SKIP_REPLY_ID, cardWaits, closureForActiveRun, isAskNode, matchReplyId, messageText, nodeDelaySeconds, templateWaits } from "./engine/helpers";
 import { type AdminClient, isDuplicateInbound, loadActiveRunForConversation, loadAllNodes, loadRunGraph, logEvent, storedInstagramUsername } from "./engine/run";
 import { findEntryFlow } from "./engine/entry";
-import { commentEventOf, runPrivateReplyStep, sendButtonsAndSuspend, sendCards, sendListAndSuspend, sendTemplateNode, templateSuppression } from "./engine/send";
+import { commentEventOf, flowTemplateGuard, runPrivateReplyStep, sendButtonsAndSuspend, sendCards, sendListAndSuspend, sendTemplateNode, templateSuppression } from "./engine/send";
 import { evaluateConditionNode, executeApiRequest, executeAssignAgent, executeConnectFlow, executeHandoff, formAnswerVars, sendAskPrompt, sendFormForNode } from "./engine/crm";
 import { catchUpPaymentStep, errorDetail, handleAppointmentReply, paymentEnd, resumeInterruptedBooking, sendPaymentLinkText, setRunVars, startAppointmentStep, startPaymentLinkNode } from "./engine/commerce";
 import { aiReplyTurn, channelFailurePort, continueAiReplyNode, endRun, goalTurn, handOffUnavailable, interpolateVars, planSmartDelayFor, runActionsNode, runConversionEvent, scheduleDelay, scheduleReplyTimeout, textValues } from "./engine/control";
@@ -522,6 +522,23 @@ export async function advanceFromNodeKey(
         });
         if (!cfg.next_node_key) {
           await endRun(db, run.id, "cancelled", "contact_opted_out");
+          return { outcome: "completed" };
+        }
+        currentKey = cfg.next_node_key;
+        continue;
+      }
+      // ie-a: before the step's outbound intent, so a held or skipped template never claims one.
+      const guard = await flowTemplateGuard(db, run, node);
+      if (guard.kind === "hold") {
+        await logEvent(db, run.id, "limit_reached", node.node_key, { reason: "quiet_hours" });
+        // The timer runs this same step again when quiet hours end.
+        const scheduled = await scheduleDelay(db, run, node, Math.max(1, Math.ceil((guard.until.getTime() - Date.now()) / 1000)));
+        return { outcome: scheduled === "failed" ? "completed" : "advanced" };
+      }
+      if (guard.kind === "skip") {
+        await logEvent(db, run.id, "limit_reached", node.node_key, { reason: guard.reason });
+        if (!cfg.next_node_key) {
+          await endRun(db, run.id, "completed", guard.reason);
           return { outcome: "completed" };
         }
         currentKey = cfg.next_node_key;

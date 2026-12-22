@@ -2791,6 +2791,8 @@
       "heldPlanHint": "Nada mais é enviado. Faça upgrade do plano e depois retome esta campanha para enviar o restante.",
       "resumeHint": "{count} destinatários falharam. Tentar novamente reenvia para eles a partir do servidor.",
       "resumeStalledHint": "{count} destinatários nunca receberam o envio — a aba do navegador que executava esta campanha foi fechada antes de terminar. Retomar conclui o envio a partir do servidor.",
+      "quietWaitTitle": "Aguardando o fim do horário de silêncio",
+      "quietWaitHint": "O envio continua às {until}.",
       "resumePending": "Retomar envio ({count})",
       "retryFailed": "Tentar novamente os que falharam ({count})",
       "autoRetrySummary": "{recovered} de {retried} envios limitados por volume foram enviados na nova tentativa automática",
@@ -11879,6 +11881,7 @@
         "customer_redacted": "O cliente pediu à loja para apagar seus dados, então a mensagem não foi enviada.",
         "cart_emptied": "O cliente esvaziou o carrinho, então nenhum lembrete foi enviado.",
         "newer_cart": "O cliente começou um carrinho mais novo, então este lembrete não foi enviado.",
+        "marketing_limit": "Esta pessoa já recebeu a quantidade semanal de mensagens de marketing que você permite, então nada foi enviado.",
         "cart_limit": "Este cliente já teve vários carrinhos hoje, então nenhum lembrete foi enviado para este.",
         "disabled": "Este recurso está desativado, então a mensagem não foi enviada."
       }
@@ -22725,6 +22728,7 @@
       "windowUntil": "Enviar até",
       "windowSame": "Escolha horários de início e fim diferentes.",
       "windowZone": "Horários em {zone}.",
+      "quietHoursNote": "Modelos de marketing não são enviados entre {from} e {until}. O que restar aguarda e continua sozinho.",
       "confirmWindow": "Envia só entre {from} e {until} ({zone}).",
       "templateSearch": "Buscar modelos",
       "templateNoMatches": "Nenhum modelo corresponde à busca.",
@@ -24115,6 +24119,22 @@
       "zh": "Chinês (中文)"
     },
     "languagePartialHint": "Neste idioma, algumas telas ainda estão em inglês.",
+    "sendGuard": {
+      "title": "Horário de silêncio e limite de marketing",
+      "quietHours": "Reter mensagens automáticas de marketing à noite",
+      "zoneNote": "Usa o fuso horário do contato quando o país dele tem apenas um; caso contrário, o do espaço de trabalho ({zone}).",
+      "from": "De",
+      "until": "Até",
+      "weeklyLimit": "Mensagens de marketing por pessoa em 7 dias",
+      "noLimit": "Sem limite",
+      "neverHeld": "Nunca são retidos nem contados: respostas em uma conversa aberta, modelos de utilidade e autenticação e mensagens que sua equipe envia manualmente.",
+      "save": "Salvar",
+      "saved": "Configurações salvas",
+      "saveFailed": "Não foi possível salvar. Tente novamente.",
+      "invalidQuietHours": "Escolha horários de início e fim diferentes.",
+      "invalidLimit": "Digite um número inteiro de 1 a {max} ou deixe vazio para não ter limite.",
+      "adminOnly": "Somente administradores e proprietários podem alterar isto."
+    },
     "consentKeywords": {
       "title": "Palavras para cancelar e reativar",
       "optOut": "Cancelar (STOP)",
@@ -24661,7 +24681,8 @@
       "store-settings": "Configurações da loja",
       "booking-settings": "Configurações de agendamento",
       "needs-review": "Para revisar",
-      "consent-keywords": "Palavras de cancelamento"
+      "consent-keywords": "Palavras de cancelamento",
+      "send-guard": "Horário de silêncio e limite de marketing"
     }
   },
   "Workspaces": {

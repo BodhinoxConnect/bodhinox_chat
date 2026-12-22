@@ -2791,6 +2791,8 @@
       "heldPlanHint": "Nothing more is sent. Upgrade your plan, then resume this campaign to send the rest.",
       "resumeHint": "{count} recipients failed. Retrying sends them again from the server.",
       "resumeStalledHint": "{count} recipients were never sent — the browser tab running this campaign was closed before it finished. Resuming completes it from the server.",
+      "quietWaitTitle": "Waiting for quiet hours to end",
+      "quietWaitHint": "Sending continues at {until}.",
       "resumePending": "Resume sending ({count})",
       "retryFailed": "Retry failed ({count})",
       "autoRetrySummary": "{recovered} of {retried} rate-limited sends got through on automatic retry",
@@ -11879,6 +11881,7 @@
         "customer_redacted": "The customer asked the store to erase their data, so the message was not sent.",
         "cart_emptied": "The customer emptied the cart, so no reminder was sent.",
         "newer_cart": "The customer started a newer cart, so this reminder was not sent.",
+        "marketing_limit": "This person already received the weekly number of marketing messages you allow, so nothing was sent.",
         "cart_limit": "This customer already had several carts today, so no reminder was sent for this one.",
         "disabled": "This feature is turned off, so the message was not sent."
       }
@@ -22725,6 +22728,7 @@
       "windowUntil": "Send until",
       "windowSame": "Choose different start and end times.",
       "windowZone": "Times are in {zone}.",
+      "quietHoursNote": "Marketing templates are not sent between {from} and {until}. Anything left waits and continues by itself.",
       "confirmWindow": "Sends only between {from} and {until} ({zone}).",
       "templateSearch": "Search templates",
       "templateNoMatches": "No templates match your search.",
@@ -24115,6 +24119,22 @@
       "zh": "Chinese (中文)"
     },
     "languagePartialHint": "Some screens are still in English in this language.",
+    "sendGuard": {
+      "title": "Quiet hours and marketing limit",
+      "quietHours": "Hold automated marketing messages at night",
+      "zoneNote": "Uses the contact's own time zone when their country has one, otherwise the workspace's ({zone}).",
+      "from": "From",
+      "until": "Until",
+      "weeklyLimit": "Marketing messages per person in 7 days",
+      "noLimit": "No limit",
+      "neverHeld": "Never held or counted: replies in an open chat, utility and authentication templates, and messages your team sends by hand.",
+      "save": "Save",
+      "saved": "Settings saved",
+      "saveFailed": "Could not save. Try again.",
+      "invalidQuietHours": "Choose different start and end times.",
+      "invalidLimit": "Enter a whole number from 1 to {max}, or leave it empty for no limit.",
+      "adminOnly": "Only admins and owners can change this."
+    },
     "consentKeywords": {
       "title": "Opt-out and opt-in keywords",
       "optOut": "Opt out (STOP)",
@@ -24661,7 +24681,8 @@
       "store-settings": "Store settings",
       "booking-settings": "Booking settings",
       "needs-review": "Needs review",
-      "consent-keywords": "Opt-out keywords"
+      "consent-keywords": "Opt-out keywords",
+      "send-guard": "Quiet hours and marketing limit"
     }
   },
   "Workspaces": {
