@@ -24,6 +24,9 @@ describe('sendFailureFields', () => {
     expect(sendFailureFields({ code: 'meta_error', error: 'x' }, 502)).toEqual({ failure_reason: 'outcome_unclear' });
     expect(sendFailureFields({ code: 'db_error', error: 'x' }, 500)).toEqual({ failure_reason: 'outcome_unclear' });
   });
+  it('treats a marketing template whose answer was lost (409) as unclear, never as not delivered', () => {
+    expect(sendFailureFields({ code: 'send_uncertain', error: 'x' }, 409)).toEqual({ failure_reason: 'outcome_unclear' });
+  });
   it.each([
     [500, { error: 'Internal server error' }], [504, {}], [502, null], [503, 'x'], [500, { error: 'x', code: 'constructor' }],
   ])('treats any other %i answer as unclear: %j', (status, body) => {

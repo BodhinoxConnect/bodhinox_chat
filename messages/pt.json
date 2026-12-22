@@ -6817,7 +6817,8 @@
         "web_chat": "Chat do site",
         "web_chat_unbranded": "Chat do site sem a marca Bodhinox",
         "shop_unbranded": "Loja sem a marca Bodhinox",
-        "link_page_plus": "Página de links: mais links"
+        "link_page_plus": "Página de links: mais links",
+        "link_page": "Página de links sem loja"
       },
       "limits": {
         "seats": "Membros e convites abertos",
@@ -9762,6 +9763,7 @@
       "footerTooLong": "O footerText interativo excede {max} caracteres."
     },
     "templateSend": {
+      "uncertain": "Não conseguimos confirmar se o modelo foi enviado. Confirme com o cliente, ou peça a um administrador para olhar em Para revisar, antes de enviar de novo.",
       "authOnlyInbox": "Modelos de autenticação só podem ser enviados pela caixa de entrada ou pela API, onde um código de uso único é digitado para uma pessoa. Campanhas, automações e fluxos não podem enviá-los.",
       "namedPlaceholders": "Este modelo usa marcadores com nome, como {example}. Campanhas, automações e fluxos só conseguem preencher marcadores numerados, como {numbered}.",
       "valueNotText": "{field} precisa ser texto.",
@@ -11649,7 +11651,7 @@
     },
     "marketingRoute": {
       "title": "Entrega de marketing otimizada",
-      "description": "Envie os modelos de marketing de campanhas, automações e fluxos pelo serviço Marketing Messages da Meta, que escolhe como entregá-los.",
+      "description": "Envie os modelos de marketing pelo serviço Marketing Messages da Meta, que escolhe como entregá-los.",
       "activitySharing": "Compartilhar a atividade das mensagens com a Meta",
       "activitySharingHelp": "Quando ativado, os eventos de entrega, leitura e clique destas mensagens são compartilhados com a Meta para melhorar a entrega. Quando desativado, não são compartilhados, mesmo que sua conta do WhatsApp os compartilhe por padrão.",
       "status": {
@@ -13541,7 +13543,13 @@
           "noProducts": "Ainda não há produtos publicados.",
           "save": "Salvar",
           "saved": "Página de links salva",
-          "linksMax": "Até {max} links."
+          "linksMax": "Até {max} links.",
+          "handle": "Endereço da página de links",
+          "handleHint": "Sua página ficará em {example}. Letras minúsculas, números e hífens. Depois você não poderá mudar isso aqui.",
+          "standaloneHint": "Esta página é pública mesmo sem uma loja publicada. Os produtos e o botão da loja aparecem quando você publica a loja.",
+          "standaloneSave": "Esta página ainda não é pública. Salve para torná-la pública, mesmo sem uma loja publicada.",
+          "standaloneStays": "Depois de salva, esta página continua pública mesmo se você despublicar a loja. Para ocultá-la, desative-a aqui.",
+          "standaloneLocked": "Seu plano não inclui uma página de links sem loja."
         },
         "cartSeries": {
           "title": "Série de carrinho abandonado",

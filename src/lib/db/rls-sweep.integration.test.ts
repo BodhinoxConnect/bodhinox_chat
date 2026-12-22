@@ -559,6 +559,21 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     expect(lookup.rows[0]).toEqual({ app: false, worker: true });
   });
 
+  it("[TEN-01] covers shop_link_page's published flag and its public lookup (fix-h): forced RLS, only admins' role publishes, only the worker looks up", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid ORDER BY 1) AS policies,
+        (SELECT p.polroles = ARRAY[c.relowner] AND p.polcmd = 'r' FROM pg_policy p WHERE p.polrelid = c.oid AND p.polname = 'shop_link_page_migration_owner') AS owner_reads_only,
+        has_column_privilege('bodhinox_app', c.oid, 'published', 'UPDATE') AS app_publishes,
+        has_any_column_privilege('bodhinox_worker', c.oid, 'UPDATE') OR has_table_privilege('bodhinox_worker', c.oid, 'INSERT') AS worker_writes,
+        has_function_privilege('bodhinox_app', 'resolve_public_link_page(text)', 'EXECUTE') AS app_looks_up,
+        has_function_privilege('bodhinox_auth', 'resolve_public_link_page(text)', 'EXECUTE') AS auth_looks_up,
+        has_function_privilege('bodhinox_worker', 'resolve_public_link_page(text)', 'EXECUTE') AS worker_looks_up
+      FROM pg_class c WHERE c.oid = 'shop_link_page'::regclass`);
+    expect(rows).toEqual([{ forced: true, policies: ["shop_link_page_migration_owner", "tenant_read", "tenant_write"], owner_reads_only: true,
+      app_publishes: true, worker_writes: false, app_looks_up: false, auth_looks_up: false, worker_looks_up: true }]);
+  });
+
   it("[TEN-01] covers flow_wording_cursors (v2.4-i): forced RLS, members read, only the worker writes", async () => {
     const { rows } = await pool.query(`
       SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,

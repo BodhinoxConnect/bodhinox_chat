@@ -4,7 +4,8 @@
  * the number's WhatsApp Business Account is onboarded. Same payload, same message ids, same status webhooks.
  *
  * One decision function (shouldUseMarketingRoute) and one sender (sendTemplateRouted), used by campaigns and by
- * automation and flow templates inside their existing outbound intent. A second request, on the normal route, is
+ * automation and flow templates inside their existing outbound intent, and by inbox, public API and campaign test sends
+ * (fix-f), which claim an intent of their own only when chooseTemplateRoute picks this route. A second request, on the normal route, is
  * made only after Meta definitely refused the endpoint itself, or this template on it (nothing was sent). A timeout,
  * a 5xx or any other unclear answer is never followed by another request: the intent stays unknown for review.
  *
@@ -113,6 +114,27 @@ export interface MarketingRouteCache {
   refusedTemplates?: Set<string>;
   /** The terms alert was already tried in this pass. */
   termsAlerted?: boolean;
+}
+
+/**
+ * The route of a send that has no intent of its own (inbox, public API, campaign test), decided once before anything is
+ * claimed or sent. False without a database read when the switch, the category or the recipient already rules it out;
+ * a failed read means the normal route. Never throws.
+ */
+export async function chooseTemplateRoute(ctx: {
+  accountId: string; phoneNumberId: string; category: string | null | undefined; recipient: string; cache?: MarketingRouteCache;
+}): Promise<{ marketing: boolean; cache: MarketingRouteCache }> {
+  const { category, recipient, cache = {} } = ctx;
+  if (!marketingApiEnabled() || !isMarketing(category) || isBusinessScopedUserId(recipient)) return { marketing: false, cache };
+  if (cache.state === undefined) {
+    try {
+      cache.state = await loadMarketingNumberState(ctx.accountId, ctx.phoneNumberId);
+    } catch {
+      console.warn('[marketing-route] number state not read');
+      cache.state = null;
+    }
+  }
+  return { marketing: shouldUseMarketingRoute({ switchOn: true, category, recipient, number: cache.state, now: new Date() }), cache };
 }
 
 /**
