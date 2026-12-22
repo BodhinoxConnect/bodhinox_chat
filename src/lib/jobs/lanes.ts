@@ -69,6 +69,8 @@ export const BULK_JOB_TYPES = [
   'email_tools.push',
   // ie-g: new IndiaMART enquiries of one workspace: one call of up to 10 s to someone else's server, then up to thousands of rows.
   'indiamart.pull',
+  // v3.1-d: one template deleted at Meta (a call of up to 15 s); a bulk delete queues up to 100.
+  'whatsapp.template_delete',
 ] as const;
 
 export const TIMER_JOB_TYPES = [

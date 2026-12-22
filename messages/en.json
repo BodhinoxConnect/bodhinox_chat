@@ -6099,7 +6099,18 @@
         "expiry": "Code expires after (minutes)",
         "expiryHint": "Optional, {min} to {max} minutes. Shown as a footer.",
         "buttonText": "Copy button text",
-        "buttonTextPlaceholder": "Copy code"
+        "buttonTextPlaceholder": "Copy code",
+        "typeLabel": "How the code is entered",
+        "typeCopyCode": "Copy code",
+        "typeOneTap": "One-tap autofill",
+        "oneTapNote": "Works only on Android, when your own app does the handshake with WhatsApp first. Other phones show the copy code button.",
+        "autofillText": "Autofill button text",
+        "autofillPlaceholder": "Autofill",
+        "packageName": "App {n}: package name",
+        "signatureHash": "App {n}: signature hash",
+        "signatureHashPlaceholder": "11-character hash",
+        "addApp": "Add an app",
+        "removeApp": "Remove app {n}"
       },
       "lto": {
         "text": "Offer headline",
@@ -6184,6 +6195,54 @@
         "title": "Edit an approved template?",
         "body": "The template goes back to Meta for review and can't be sent until it is approved again. Meta allows one edit of an approved template in 24 hours and ten in 30 days.",
         "confirm": "Save and resubmit"
+      },
+      "organise": {
+        "selectAll": "Select all shown",
+        "selectNamed": "Select {name}",
+        "barLabel": "Actions for the selected templates",
+        "selected": "{count, plural, one {# selected} other {# selected}}",
+        "selectedMax": "{count} selected (the most at once)",
+        "archive": "Archive",
+        "limitTeams": "Limit to teams",
+        "delete": "Delete",
+        "clear": "Clear",
+        "cancel": "Cancel",
+        "failed": "That did not work. Please try again.",
+        "archivedToast": "{count, plural, one {# template archived} other {# templates archived}}",
+        "unarchivedToast": "{name} is back in the list",
+        "archivedCount": "Archived ({count})",
+        "archivedHelp": "Archived templates are hidden from lists and pickers. Automations, flows, sequences and campaigns that already use them keep sending.",
+        "archivedEmpty": "No archived templates.",
+        "back": "Back to templates",
+        "unarchive": "Unarchive",
+        "unarchiveNamed": "Unarchive {name}",
+        "deleteNamed": "Delete {name}",
+        "beingDeleted": "Being deleted ({count})",
+        "deleteTitle": "{count, plural, one {Delete # template?} other {Delete # templates?}}",
+        "deleteBody": "They are deleted at Meta too. This cannot be undone. It runs in the background and can take a few minutes.",
+        "checkingUse": "Checking what uses them…",
+        "usedBy": "Used by {list}. It will stop sending there.",
+        "useFlows": "{count, plural, one {# flow} other {# flows}}",
+        "useAutomations": "{count, plural, one {# automation} other {# automations}}",
+        "useSequences": "{count, plural, one {# sequence} other {# sequences}}",
+        "cannotDelete": "Cannot delete: a scheduled, running or paused campaign uses it.",
+        "deleteConfirm": "{count, plural, one {Delete # template} other {Delete # templates}}",
+        "deleteQueued": "{count, plural, one {# template is being deleted} other {# templates are being deleted}}",
+        "deleteRefused": "{count, plural, one {# template was not deleted: a campaign uses it} other {# templates were not deleted: a campaign uses them}}",
+        "teamsTitle": "{count, plural, one {Limit # template to teams} other {Limit # templates to teams}}",
+        "teamsBody": "Agents and viewers outside the chosen teams cannot see or send them. Owners and admins always can. This replaces the current choice. Tick no team to open them to everyone.",
+        "noTeams": "There are no teams yet. Create one in Settings first.",
+        "openToEveryone": "Open to everyone",
+        "saveTeams": "Save teams",
+        "teamsSaved": "{count, plural, one {Teams saved for # template} other {Teams saved for # templates}}",
+        "teamsBadge": "Teams: {teams}",
+        "deleteErrors": {
+          "inUse": "Not deleted: a campaign uses it.",
+          "notConfigured": "Not deleted: the WhatsApp number it belongs to is not connected.",
+          "metaFailed": "Not deleted: Meta did not answer. Try again.",
+          "metaRefused": "Not deleted: Meta refused. Run Sync from Meta, then try again.",
+          "switchOff": "Not deleted: bulk delete was turned off."
+        }
       }
     },
     "roles": {
@@ -9834,7 +9893,15 @@
       "flowButtonBadAction": "Button {n}: this form button type isn't supported.",
       "ttlInvalid": "The delivery time limit must be a whole number of seconds.",
       "ttlRange": "The delivery time limit for this category must be between {min} and {max} seconds.",
-      "ttlMarketing": "Marketing templates use Meta's default delivery time limit. Remove the limit and try again."
+      "ttlMarketing": "Marketing templates use Meta's default delivery time limit. Remove the limit and try again.",
+      "authOneTapOff": "One-tap autofill codes are not available yet. Choose the copy code button.",
+      "authOneTapOnly": "Autofill text and Android apps are only for one-tap autofill codes.",
+      "authOneTapTextEmpty": "The autofill button text cannot be blank.",
+      "authOneTapTextTooLong": "The autofill button text exceeds {max} chars (got {got}).",
+      "authOneTapApps": "One-tap autofill needs 1 to {max} Android apps.",
+      "authOneTapPackage": "App {n}: enter a valid Android package name, like com.example.app (at most {max} characters).",
+      "authOneTapHash": "App {n}: the signature hash must be exactly {length} characters: letters, digits, +, / or =.",
+      "authOneTapDuplicate": "App {n} is listed twice."
     },
     "interactive": {
       "buttonCount": "Interactive button message requires 1-{max} buttons (got {got}).",
@@ -10479,7 +10546,14 @@
         "invalidDraft": "The AI could not produce a valid template: {reason}",
         "unreadable": "The AI reply could not be read as a template. Try again or rephrase the goal."
       },
-      "submitRaced": "Another submit already sent this template to Meta. Reload to see its current status."
+      "submitRaced": "Another submit already sent this template to Meta. Reload to see its current status.",
+      "organise": {
+        "team": "This template is limited to other teams.",
+        "deleting": "This template is being deleted.",
+        "adminOnly": "Only owners and admins can organise templates.",
+        "invalid": "Invalid request.",
+        "unknownTeam": "One of the teams no longer exists."
+      }
     },
     "formsEndpoint": {
       "required": "{label} is required.",
@@ -11227,7 +11301,8 @@
         "ltoExpires": "Offer ends soon",
         "emptyBody": "Your message text appears here.",
         "cards": "Carousel cards",
-        "cardN": "Card {n}"
+        "cardN": "Card {n}",
+        "autofill": "Autofill"
       },
       "language": {
         "label": "Template languages",
@@ -11279,7 +11354,10 @@
         },
         "preview": "Preview",
         "previewNamed": "Preview the {title} template",
-        "previewOf": "Preview of {title}"
+        "previewOf": "Preview of {title}",
+        "wordingLabel": "Message wording",
+        "wordingDefault": "Default",
+        "wordingHi": "Hindi (हिन्दी)"
       },
       "ai": {
         "title": "Write a template with Khaga AI",

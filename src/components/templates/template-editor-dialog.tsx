@@ -22,6 +22,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -94,6 +95,8 @@ export interface TemplateEditorDialogProps {
   onRefresh: () => Promise<MessageTemplate[]>;
   /** The number (and so the WABA) a new template is submitted to; absent or null is the default number. */
   whatsappConfigId?: string | null;
+  /** Offer the one-tap autofill code (v3.1-d); a stored one-tap template shows its settings either way. */
+  oneTapEnabled?: boolean;
 }
 
 /**
@@ -112,6 +115,7 @@ export function TemplateEditorDialog({
   editingStatus,
   onRefresh,
   whatsappConfigId = null,
+  oneTapEnabled = false,
 }: TemplateEditorDialogProps) {
   const t = useTranslations('Settings.templates');
   const categoryLabel = (category: string) =>
@@ -448,7 +452,7 @@ export function TemplateEditorDialog({
             )}
 
             {kind === 'authentication' ? (
-              <AuthFields form={form} patch={patch} />
+              <AuthFields form={form} patch={patch} oneTapEnabled={oneTapEnabled || initial.auth_otp_type === 'ONE_TAP'} />
             ) : (
               <>
                 {kind === 'limited_time_offer' && <LtoFields form={form} patch={patch} />}
@@ -947,14 +951,33 @@ function FlowButtonForm({ flowId, onPatch }: { flowId: string; onPatch: (patch: 
 function AuthFields({
   form,
   patch,
+  oneTapEnabled,
 }: {
   form: TemplateFormData;
   patch: (p: Partial<TemplateFormData>) => void;
+  oneTapEnabled: boolean;
 }) {
   const t = useTranslations('Settings.templates');
   return (
     <div className="space-y-4 rounded border border-border p-3">
       <p className="text-[11px] text-muted-foreground">{t('auth.bodyNote')}</p>
+      {oneTapEnabled && (
+        <SegmentedControl<TemplateFormData['auth_otp_type']>
+          aria-label={t('auth.typeLabel')}
+          value={form.auth_otp_type}
+          onValueChange={(auth_otp_type) =>
+            patch({
+              auth_otp_type,
+              ...(auth_otp_type === 'ONE_TAP' && form.auth_apps.length === 0 ? { auth_apps: [{ package_name: '', signature_hash: '' }] } : {}),
+            })
+          }
+          options={[
+            { value: 'COPY_CODE', label: t('auth.typeCopyCode') },
+            { value: 'ONE_TAP', label: t('auth.typeOneTap') },
+          ]}
+        />
+      )}
+      {oneTapEnabled && form.auth_otp_type === 'ONE_TAP' && <OneTapFields form={form} patch={patch} />}
       <div className="flex items-center justify-between gap-3">
         <Label htmlFor="template-auth-security" className="text-muted-foreground">
           {t('auth.security')}
@@ -999,6 +1022,81 @@ function AuthFields({
           className={inputCls}
         />
       </div>
+    </div>
+  );
+}
+
+/** The autofill button's text and the Android apps that may read the code (Meta: one to five). */
+function OneTapFields({
+  form,
+  patch,
+}: {
+  form: TemplateFormData;
+  patch: (p: Partial<TemplateFormData>) => void;
+}) {
+  const t = useTranslations('Settings.templates');
+  const setApp = (index: number, change: Partial<TemplateFormData['auth_apps'][number]>) =>
+    patch({ auth_apps: form.auth_apps.map((app, i) => (i === index ? { ...app, ...change } : app)) });
+  return (
+    <div className="space-y-3">
+      <p className="text-[11px] text-muted-foreground">{t('auth.oneTapNote')}</p>
+      <div className="space-y-2">
+        <Label htmlFor="template-auth-autofill" className="text-muted-foreground">
+          {t('auth.autofillText')}
+        </Label>
+        <Input
+          id="template-auth-autofill"
+          placeholder={t('auth.autofillPlaceholder')}
+          value={form.auth_autofill_text}
+          maxLength={TEMPLATE_LIMITS.authAutofillTextMaxLength}
+          onChange={(e) => patch({ auth_autofill_text: e.target.value })}
+          className={inputCls}
+        />
+      </div>
+      {form.auth_apps.map((app, i) => (
+        <div key={i} className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <Input
+            aria-label={t('auth.packageName', { n: i + 1 })}
+            placeholder="com.example.app"
+            value={app.package_name}
+            maxLength={TEMPLATE_LIMITS.authPackageNameMaxLength}
+            onChange={(e) => setApp(i, { package_name: e.target.value })}
+            className={inputCls}
+            dir="ltr"
+          />
+          <Input
+            aria-label={t('auth.signatureHash', { n: i + 1 })}
+            placeholder={t('auth.signatureHashPlaceholder')}
+            value={app.signature_hash}
+            maxLength={TEMPLATE_LIMITS.authSignatureHashLength}
+            onChange={(e) => setApp(i, { signature_hash: e.target.value })}
+            className={`${inputCls} sm:w-44`}
+            dir="ltr"
+          />
+          {form.auth_apps.length > 1 && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={t('auth.removeApp', { n: i + 1 })}
+              onClick={() => patch({ auth_apps: form.auth_apps.filter((_, j) => j !== i) })}
+            >
+              <X className="size-4" />
+            </Button>
+          )}
+        </div>
+      ))}
+      {form.auth_apps.length < TEMPLATE_LIMITS.authMaxSupportedApps && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => patch({ auth_apps: [...form.auth_apps, { package_name: '', signature_hash: '' }] })}
+        >
+          <Plus className="size-3.5" />
+          {t('auth.addApp')}
+        </Button>
+      )}
     </div>
   );
 }

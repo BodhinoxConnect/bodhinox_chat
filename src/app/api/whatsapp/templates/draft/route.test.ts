@@ -196,3 +196,18 @@ describe('delivery time limit (TEMPLATE_TTL_ENABLED)', () => {
     expect(stored()).not.toHaveProperty('message_send_ttl_seconds')
   })
 })
+
+describe('one-tap login codes (v3.1-d)', () => {
+  afterEach(() => vi.unstubAllEnvs())
+  const auth_options = { otp_type: 'ONE_TAP', supported_apps: [{ package_name: 'com.example.app', signature_hash: 'K8a/AINcGX7' }] }
+  const oneTap = { name: 'otp', language: 'en_US', category: 'Authentication', template_kind: 'authentication', body_text: '', auth_options }
+
+  it('are refused while the switch is off and saved while it is on', async () => {
+    vi.stubEnv('TEMPLATE_ONE_TAP_ENABLED', '')
+    expect((await save(oneTap)).status).toBe(400)
+    expect(ops.some((o) => o.kind === 'insert')).toBe(false)
+    vi.stubEnv('TEMPLATE_ONE_TAP_ENABLED', 'true')
+    expect((await save(oneTap)).status).toBe(200)
+    expect(ops.find((o) => o.kind === 'insert')!.values).toMatchObject({ auth_options })
+  })
+})

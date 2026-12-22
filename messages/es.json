@@ -6099,7 +6099,18 @@
         "expiry": "El código caduca después de (minutos)",
         "expiryHint": "Opcional, de {min} a {max} minutos. Se muestra como pie.",
         "buttonText": "Texto del botón de copiar",
-        "buttonTextPlaceholder": "Copiar código"
+        "buttonTextPlaceholder": "Copiar código",
+        "typeLabel": "Cómo se introduce el código",
+        "typeCopyCode": "Copiar código",
+        "typeOneTap": "Autocompletar con un toque",
+        "oneTapNote": "Solo funciona en Android y cuando tu propia app hace antes el intercambio inicial con WhatsApp. Los demás teléfonos muestran el botón de copiar código.",
+        "autofillText": "Texto del botón de autocompletar",
+        "autofillPlaceholder": "Autocompletar",
+        "packageName": "App {n}: nombre del paquete",
+        "signatureHash": "App {n}: hash de firma",
+        "signatureHashPlaceholder": "Hash de 11 caracteres",
+        "addApp": "Añadir una app",
+        "removeApp": "Quitar la app {n}"
       },
       "lto": {
         "text": "Título de la oferta",
@@ -6184,6 +6195,54 @@
         "title": "¿Editar una plantilla aprobada?",
         "body": "La plantilla vuelve a revisión de Meta y no se puede enviar hasta que se apruebe de nuevo. Meta permite una edición de una plantilla aprobada cada 24 horas y diez cada 30 días.",
         "confirm": "Guardar y reenviar"
+      },
+      "organise": {
+        "selectAll": "Seleccionar todas las visibles",
+        "selectNamed": "Seleccionar {name}",
+        "barLabel": "Acciones para las plantillas seleccionadas",
+        "selected": "{count, plural, one {# seleccionada} other {# seleccionadas}}",
+        "selectedMax": "{count} seleccionadas (el máximo a la vez)",
+        "archive": "Archivar",
+        "limitTeams": "Limitar a equipos",
+        "delete": "Eliminar",
+        "clear": "Quitar selección",
+        "cancel": "Cancelar",
+        "failed": "No se pudo completar. Inténtalo de nuevo.",
+        "archivedToast": "{count, plural, one {# plantilla archivada} other {# plantillas archivadas}}",
+        "unarchivedToast": "{name} vuelve a estar en la lista",
+        "archivedCount": "Archivadas ({count})",
+        "archivedHelp": "Las plantillas archivadas no aparecen en listas ni selectores. Las automatizaciones, los flujos, las secuencias y las campañas que ya las usan siguen enviando.",
+        "archivedEmpty": "No hay plantillas archivadas.",
+        "back": "Volver a las plantillas",
+        "unarchive": "Desarchivar",
+        "unarchiveNamed": "Desarchivar {name}",
+        "deleteNamed": "Eliminar {name}",
+        "beingDeleted": "Eliminándose ({count})",
+        "deleteTitle": "{count, plural, one {¿Eliminar # plantilla?} other {¿Eliminar # plantillas?}}",
+        "deleteBody": "También se eliminan en Meta. Esto no se puede deshacer. Se hace en segundo plano y puede tardar unos minutos.",
+        "checkingUse": "Comprobando qué las usa…",
+        "usedBy": "La usan {list}. Dejará de enviarse ahí.",
+        "useFlows": "{count, plural, one {# flujo} other {# flujos}}",
+        "useAutomations": "{count, plural, one {# automatización} other {# automatizaciones}}",
+        "useSequences": "{count, plural, one {# secuencia} other {# secuencias}}",
+        "cannotDelete": "No se puede eliminar: la usa una campaña programada, en curso o en pausa.",
+        "deleteConfirm": "{count, plural, one {Eliminar # plantilla} other {Eliminar # plantillas}}",
+        "deleteQueued": "{count, plural, one {# plantilla se está eliminando} other {# plantillas se están eliminando}}",
+        "deleteRefused": "{count, plural, one {# plantilla no se eliminó: la usa una campaña} other {# plantillas no se eliminaron: las usa una campaña}}",
+        "teamsTitle": "{count, plural, one {Limitar # plantilla a equipos} other {Limitar # plantillas a equipos}}",
+        "teamsBody": "Los agentes y lectores que no estén en los equipos elegidos no pueden verlas ni enviarlas. Los propietarios y administradores siempre pueden. Esto reemplaza la elección actual. No marques ningún equipo para abrirlas a todos.",
+        "noTeams": "Aún no hay equipos. Crea uno primero en Ajustes.",
+        "openToEveryone": "Abrir a todos",
+        "saveTeams": "Guardar equipos",
+        "teamsSaved": "{count, plural, one {Equipos guardados para # plantilla} other {Equipos guardados para # plantillas}}",
+        "teamsBadge": "Equipos: {teams}",
+        "deleteErrors": {
+          "inUse": "No se eliminó: la usa una campaña.",
+          "notConfigured": "No se eliminó: el número de WhatsApp al que pertenece no está conectado.",
+          "metaFailed": "No se eliminó: Meta no respondió. Inténtalo de nuevo.",
+          "metaRefused": "No se eliminó: Meta lo rechazó. Sincroniza desde Meta e inténtalo de nuevo.",
+          "switchOff": "No se eliminó: la eliminación múltiple se desactivó."
+        }
       }
     },
     "roles": {
@@ -9834,7 +9893,15 @@
       "flowButtonBadAction": "Botón {n}: este tipo de botón de formulario no es compatible.",
       "ttlInvalid": "El límite de tiempo de entrega debe ser un número entero de segundos.",
       "ttlRange": "El límite de tiempo de entrega para esta categoría debe estar entre {min} y {max} segundos.",
-      "ttlMarketing": "Las plantillas de marketing usan el límite de tiempo de entrega predeterminado de Meta. Quita el límite e inténtalo de nuevo."
+      "ttlMarketing": "Las plantillas de marketing usan el límite de tiempo de entrega predeterminado de Meta. Quita el límite e inténtalo de nuevo.",
+      "authOneTapOff": "Los códigos de autocompletar con un toque aún no están disponibles. Elige el botón de copiar código.",
+      "authOneTapOnly": "El texto de autocompletar y las apps de Android son solo para los códigos con un toque.",
+      "authOneTapTextEmpty": "El texto del botón de autocompletar no puede estar vacío.",
+      "authOneTapTextTooLong": "El texto del botón de autocompletar supera los {max} caracteres (tiene {got}).",
+      "authOneTapApps": "Autocompletar con un toque necesita de 1 a {max} apps de Android.",
+      "authOneTapPackage": "App {n}: escribe un nombre de paquete de Android válido, como com.example.app (máximo {max} caracteres).",
+      "authOneTapHash": "App {n}: el hash de firma debe tener exactamente {length} caracteres: letras, números, +, / o =.",
+      "authOneTapDuplicate": "La app {n} está repetida."
     },
     "interactive": {
       "buttonCount": "El mensaje interactivo con botones requiere de 1 a {max} botones (tiene {got}).",
@@ -10479,7 +10546,14 @@
         "invalidDraft": "La IA no pudo generar una plantilla válida: {reason}",
         "unreadable": "No se pudo interpretar la respuesta de la IA como plantilla. Inténtalo de nuevo o reformula el objetivo."
       },
-      "submitRaced": "Otro envío ya mandó esta plantilla a Meta. Recarga para ver su estado actual."
+      "submitRaced": "Otro envío ya mandó esta plantilla a Meta. Recarga para ver su estado actual.",
+      "organise": {
+        "team": "Esta plantilla está limitada a otros equipos.",
+        "deleting": "Esta plantilla se está eliminando.",
+        "adminOnly": "Solo los propietarios y administradores pueden organizar plantillas.",
+        "invalid": "Solicitud no válida.",
+        "unknownTeam": "Uno de los equipos ya no existe."
+      }
     },
     "formsEndpoint": {
       "required": "{label} es obligatorio.",
@@ -11227,7 +11301,8 @@
         "ltoExpires": "La oferta termina pronto",
         "emptyBody": "El texto de tu mensaje aparecerá aquí.",
         "cards": "Tarjetas del carrusel",
-        "cardN": "Tarjeta {n}"
+        "cardN": "Tarjeta {n}",
+        "autofill": "Autocompletar"
       },
       "language": {
         "label": "Idiomas de plantilla",
@@ -11279,7 +11354,10 @@
         },
         "preview": "Vista previa",
         "previewNamed": "Vista previa de la plantilla {title}",
-        "previewOf": "Vista previa de {title}"
+        "previewOf": "Vista previa de {title}",
+        "wordingLabel": "Idioma del mensaje",
+        "wordingDefault": "Predeterminado",
+        "wordingHi": "Hindi (हिन्दी)"
       },
       "ai": {
         "title": "Redactar una plantilla con Khaga AI",

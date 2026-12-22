@@ -470,3 +470,25 @@ describe('WhatsApp call button (left-a)', () => {
     expect(patchButton(emptyButton('VOICE_CALL'), { text: 'Call now', url: 'https://x.example' })).toEqual({ type: 'VOICE_CALL', text: 'Call now' });
   });
 });
+
+describe('one-tap login codes in the form (v3.1-d)', () => {
+  const apps = [
+    { package_name: 'com.example.app', signature_hash: 'K8a/AINcGX7' },
+    { package_name: 'com.example.two', signature_hash: 'ABCDEFGHIJ1' },
+  ];
+
+  it('round-trips two apps and the autofill text', () => {
+    const stored = {
+      name: 'otp', category: 'Authentication' as const, language: 'en_US', body_text: '', template_kind: 'authentication' as const,
+      auth_options: { otp_type: 'ONE_TAP' as const, add_security_recommendation: true, autofill_text: 'Autofill', supported_apps: apps },
+    };
+    const form = formFromTemplate(stored);
+    expect(form).toMatchObject({ auth_otp_type: 'ONE_TAP', auth_autofill_text: 'Autofill', auth_apps: apps });
+    expect(templatePayloadFromForm(form).auth_options).toEqual(stored.auth_options);
+  });
+
+  it('drops the one-tap fields when the code goes back to copy code', () => {
+    const form = { ...withTemplateKind(emptyTemplateForm(), 'authentication'), auth_autofill_text: 'Autofill', auth_apps: apps };
+    expect(templatePayloadFromForm(form).auth_options).toEqual({ otp_type: 'COPY_CODE', add_security_recommendation: true });
+  });
+});

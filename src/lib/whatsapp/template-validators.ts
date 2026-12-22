@@ -16,6 +16,7 @@
  */
 
 import type {
+  AuthSupportedApp,
   AuthTemplateOptions,
   CarouselCard,
   LimitedTimeOffer,
@@ -53,6 +54,11 @@ export const TEMPLATE_LIMITS = {
   cardMaxButtons: 2,
   authMinExpiryMinutes: 1,
   authMaxExpiryMinutes: 90,
+  /** One-tap autofill (v3.1-d): Meta's limits for the button and the Android apps it names. */
+  authAutofillTextMaxLength: 25,
+  authMaxSupportedApps: 5,
+  authPackageNameMaxLength: 224,
+  authSignatureHashLength: 11,
   ltoTextMaxLength: 16,
   ltoBodyMaxLength: 600,
   ltoMaxButtons: 2,
@@ -595,7 +601,9 @@ function validateAuthentication(payload: TemplatePayload) {
 
   const options = payload.auth_options;
   if (!options) throw new Error(t('authOptionsRequired'));
-  if (options.otp_type !== 'COPY_CODE') throw new Error(t('authOtpType'));
+  if (options.otp_type !== 'COPY_CODE' && options.otp_type !== 'ONE_TAP') throw new Error(t('authOtpType'));
+  if (options.otp_type === 'ONE_TAP') validateOneTap(options);
+  else if (options.autofill_text != null || options.supported_apps != null) throw new Error(t('authOneTapOnly'));
   const expiry = options.code_expiration_minutes;
   if (
     expiry != null &&
@@ -630,6 +638,43 @@ function validateAuthentication(payload: TemplatePayload) {
     }
   }
   return { bodyVarCount: 1, headerVarCount: 0 };
+}
+
+/** An Android package name: two or more dot-separated parts, each starting with a letter. */
+const PACKAGE_NAME = /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/;
+const SIGNATURE_HASH = /^[A-Za-z0-9+/=]+$/;
+
+/** An app Meta accepts in supported_apps; shared with the sync (template-sync.ts). */
+export function isAuthSupportedApp(app: unknown): app is AuthSupportedApp {
+  const { package_name: name, signature_hash: hash } = (app ?? {}) as Partial<AuthSupportedApp>;
+  return validPackageName(name) && validSignatureHash(hash);
+}
+const validPackageName = (name: unknown) =>
+  typeof name === 'string' && name.length <= TEMPLATE_LIMITS.authPackageNameMaxLength && PACKAGE_NAME.test(name);
+const validSignatureHash = (hash: unknown) =>
+  typeof hash === 'string' && hash.length === TEMPLATE_LIMITS.authSignatureHashLength && SIGNATURE_HASH.test(hash);
+
+/** The extra settings of a one-tap autofill code (Android only). */
+function validateOneTap(options: AuthTemplateOptions) {
+  const text: unknown = options.autofill_text;
+  if (text != null) {
+    if (typeof text !== 'string' || !text.trim()) throw new Error(t('authOneTapTextEmpty'));
+    if (text.length > TEMPLATE_LIMITS.authAutofillTextMaxLength)
+      throw new Error(t('authOneTapTextTooLong', { max: TEMPLATE_LIMITS.authAutofillTextMaxLength, got: text.length }));
+  }
+  const apps: unknown = options.supported_apps;
+  if (!Array.isArray(apps) || apps.length < 1 || apps.length > TEMPLATE_LIMITS.authMaxSupportedApps)
+    throw new Error(t('authOneTapApps', { max: TEMPLATE_LIMITS.authMaxSupportedApps }));
+  const seen = new Set<string>();
+  apps.forEach((app: Partial<AuthSupportedApp> | null, i) => {
+    if (!validPackageName(app?.package_name))
+      throw new Error(t('authOneTapPackage', { n: i + 1, max: TEMPLATE_LIMITS.authPackageNameMaxLength }));
+    if (!validSignatureHash(app?.signature_hash))
+      throw new Error(t('authOneTapHash', { n: i + 1, length: TEMPLATE_LIMITS.authSignatureHashLength }));
+    const key = `${app!.package_name} ${app!.signature_hash}`;
+    if (seen.has(key)) throw new Error(t('authOneTapDuplicate', { n: i + 1 }));
+    seen.add(key);
+  });
 }
 
 /**

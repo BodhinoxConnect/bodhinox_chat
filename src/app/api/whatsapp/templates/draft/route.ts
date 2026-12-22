@@ -8,6 +8,7 @@ import {
 import { tenantOf } from '@/lib/audience/http'
 import { recordTemplateEvents } from '@/lib/whatsapp/template-events'
 import { parseTemplateDraft } from '@/lib/whatsapp/template-draft'
+import { assertOneTapAllowed } from '@/lib/whatsapp/template-one-tap'
 import { templateTtlEnabled } from '@/lib/whatsapp/template-ttl'
 import { templateRowFields } from '@/lib/whatsapp/template-row'
 import { getT } from '@/lib/i18n/translate'
@@ -58,6 +59,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: parsed.error }, { status: 400 })
     }
     const { id, payload } = parsed
+    // v3.1-d: a one-tap login code is not saved while its switch is off.
+    try {
+      assertOneTapAllowed(payload)
+    } catch (e) {
+      return NextResponse.json({ error: e instanceof Error ? e.message : t('templates.validationFailed') }, { status: 400 })
+    }
     if (id !== null && !UUID_RE.test(id)) {
       return NextResponse.json({ error: t('templates.invalidId') }, { status: 400 })
     }
