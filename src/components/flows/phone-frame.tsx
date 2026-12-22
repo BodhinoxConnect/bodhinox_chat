@@ -132,7 +132,7 @@ export function Handset({ channel, children, className, label, fill = false, dir
   /** Take the parent's height instead (an interactive test chat), keeping the frame's own sizes. */
   fill?: boolean;
   dir?: 'ltr';
-  /** The status and home bars' colours, for a screen that is not a chat. */
+  /** The colours of the screen and its status and home bars, for a screen that is not a chat. */
   bar?: string;
 }) {
   const skin = PHONE_SKIN[channel];
@@ -151,7 +151,7 @@ export function Handset({ channel, children, className, label, fill = false, dir
       {/* The metal edge, the black bezel, then the screen, one inside the other so their corners stay parallel. */}
       <div className="relative size-full rounded-[17.8cqw] bg-linear-to-br from-[#b9b9be] via-[#6e6e73] to-[#a1a1a6] p-[0.9cqw] shadow-[0_18px_40px_-12px_rgb(0_0_0/0.35)] dark:from-[#8e8e93] dark:via-[#48484a] dark:to-[#7c7c80]">
         <div className="size-full rounded-[16.9cqw] bg-black p-[2.5cqw]">
-          <div className={cn('relative flex size-full flex-col overflow-hidden rounded-[14.4cqw]', skin.screen)}>
+          <div className={cn('relative flex size-full flex-col overflow-hidden rounded-[14.4cqw]', bar ?? skin.screen)}>
             <PhoneStatusBar className={bar ?? skin.bar} />
 
             {children}

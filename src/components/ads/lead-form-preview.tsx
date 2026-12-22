@@ -7,7 +7,7 @@
 import { Check } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Handset } from '@/components/flows/phone-frame';
-import { PANE_PHONE } from './step-panes';
+import { PANE_PHONE, PANE_PHONE_SPACE } from './step-panes';
 
 export type LeadFormStep = 'questions' | 'privacy' | 'thanks';
 /** Mirrors LEAD_FORM_BUTTONS in src/lib/meta-ads/graph.ts (server-only). */
@@ -39,8 +39,8 @@ export function LeadFormPreview({ step, pageName, questions, custom, intro, high
 
   return (
     <figure className="flex flex-col gap-3 lg:h-full" aria-label={tp('title')}>
-      <figcaption className="text-xs font-medium text-muted-foreground">{tp('title')}</figcaption>
-      <div className="lg:min-h-0 lg:flex-1">
+      <figcaption className="text-xs font-medium text-muted-foreground lg:flex lg:h-7 lg:items-center">{tp('title')}</figcaption>
+      <div className={PANE_PHONE_SPACE}>
         <Handset channel="instagram" bar="bg-card text-foreground" className={PANE_PHONE}>
           {/* tabIndex -1: a scroller would otherwise take keyboard focus. */}
           <div tabIndex={-1} className="slim-scroll flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto border-t border-border bg-card p-3 text-[13px] wrap-anywhere text-foreground">

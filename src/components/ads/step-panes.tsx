@@ -1,17 +1,21 @@
 'use client';
 
 /**
- * The body of a stepped ads window (Add ad, Add lead form): the step on the left, what people will see on
- * the right. From lg up they are two full-height panes and only the step scrolls; below that they follow
- * each other in one scroller.
+ * A stepped ads window (Add ad, Add lead form): the step on the left, what people will see on the right.
+ * From lg up the preview is a column as tall as the window, beside the header and footer too, so a whole
+ * phone fits, and only the step scrolls; below that the two follow each other in one scroller.
  */
 
 import type { ReactNode, RefObject } from 'react';
 
 import { cn } from '@/lib/utils';
 
-/** A phone drawn in the preview pane: as tall as the pane allows there, its own shape below lg. */
-export const PANE_PHONE = 'mx-auto w-[280px] lg:aspect-auto lg:h-full lg:max-h-[518px] lg:w-[248px]';
+/** The window's own width: wider than other sheets on a small laptop, so the steps keep their names beside the preview. */
+export const STEP_WINDOW = 'data-[side=left]:lg:w-[calc(100%-5rem)] data-[side=right]:lg:w-[calc(100%-5rem)]';
+/** The space a phone gets in the preview column: what the column has left, up to the whole phone. */
+export const PANE_PHONE_SPACE = 'lg:max-h-[519px] lg:min-h-0 lg:flex-1 lg:[container-type:size]';
+/** The phone in it. Only its width changes (narrower in a short window), so it always keeps an iPhone's shape. */
+export const PANE_PHONE = 'mx-auto w-[280px] lg:w-[min(248px,47.79cqh)]';
 
 /** Shows a new step from its top and moves the focus to it. */
 export function showStep(body: HTMLDivElement | null) {
@@ -19,7 +23,9 @@ export function showStep(body: HTMLDivElement | null) {
   body?.focus({ preventScroll: true });
 }
 
-export function StepPanes({ bodyRef, label, preview, supportArea, testId, previewOnPhone = true, children }: {
+export function StepPanes({ header, footer, bodyRef, label, preview, supportArea, testId, previewOnPhone = true, children }: {
+  header: ReactNode;
+  footer: ReactNode;
   bodyRef: RefObject<HTMLDivElement | null>;
   /** The step's name. */
   label: string;
@@ -32,15 +38,20 @@ export function StepPanes({ bodyRef, label, preview, supportArea, testId, previe
   children: ReactNode;
 }) {
   return (
-    <div className="min-h-0 flex-1 max-lg:overflow-x-hidden max-lg:overflow-y-auto lg:flex">
-      <div ref={bodyRef} tabIndex={-1} role="group" aria-label={label}
-        className="slim-scroll min-w-0 p-4 outline-none sm:p-5 lg:flex lg:flex-1 lg:flex-col lg:overflow-x-hidden lg:overflow-y-auto">
-        <div className="@container flex shrink-0 grow flex-col">{children}</div>
+    <div className="flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:grid-rows-[auto_minmax(0,1fr)_auto]">
+      {header}
+      <div className="min-h-0 flex-1 max-lg:overflow-x-hidden max-lg:overflow-y-auto lg:contents">
+        <div ref={bodyRef} tabIndex={-1} role="group" aria-label={label}
+          className="slim-scroll min-w-0 p-4 outline-none sm:p-5 lg:flex lg:flex-col lg:overflow-x-hidden lg:overflow-y-auto">
+          <div className="@container flex shrink-0 grow flex-col">{children}</div>
+        </div>
+        {/* Its first row stands beside the window's close button. */}
+        <aside data-support-area={supportArea} data-testid={testId}
+          className={cn('p-4 sm:p-5 lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:min-h-0 lg:rounded-e-sheet lg:border-s lg:border-separator lg:bg-muted/40 lg:pt-3', !previewOnPhone && 'max-lg:hidden')}>
+          {preview}
+        </aside>
       </div>
-      <aside data-support-area={supportArea} data-testid={testId}
-        className={cn('p-4 sm:p-5 lg:w-72 lg:shrink-0 lg:border-s lg:border-separator lg:bg-muted/40', !previewOnPhone && 'max-lg:hidden')}>
-        {preview}
-      </aside>
+      {footer}
     </div>
   );
 }

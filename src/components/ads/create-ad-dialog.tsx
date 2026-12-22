@@ -40,7 +40,7 @@ import type { AdDraftDto, AdDraftSetup } from '@/lib/meta-ads/create';
 import { MediaLibraryBrowser, type PickedMedia } from '@/components/inbox/media-library/media-picker';
 import type { AdStart } from './ad-writer';
 import { AdPreview } from './ad-preview';
-import { showStep, StepPanes } from './step-panes';
+import { showStep, STEP_WINDOW, StepPanes } from './step-panes';
 import { formatMoneyValue } from './ads-shared';
 import { LeadFormDialog } from './lead-form-dialog';
 import { TargetingPicker, type TargetingChoice } from './targeting-picker';
@@ -1129,36 +1129,58 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   );
   return (
     <Sheet open={open} onOpenChange={(next) => { if (!busy) onOpenChange(next); }}>
-      <SheetContent data-support-area="ads.create-ad" side="right" size="2xl" className="gap-0 p-0" data-testid="create-ad-dialog">
-        <SheetHeader className="gap-3 border-b border-border/50">
-          <div className="space-y-0.5 pe-10">
-            <SheetTitle>{t('title')}</SheetTitle>
-            <SheetDescription>{pageName ? t('descriptionPage', { page: pageName }) : t('description')}</SheetDescription>
-          </div>
-          <ol className="flex items-center gap-1 sm:gap-2" aria-label={t('stepsLabel')}>
-            {SECTIONS.map((key, i) => {
-              const current = key === step;
-              const done = i < 3 && i !== at && stepValid[i] && (i < at || ready);
-              return (
-                <li key={key} className="flex min-w-0 items-center gap-1 sm:gap-2">
-                  {i > 0 && <span aria-hidden className="h-px w-3 shrink-0 bg-border sm:w-6" />}
-                  <button type="button" aria-current={current ? 'step' : undefined} onClick={() => go(key)}
-                    // A step opens once every step before it is complete.
-                    disabled={!current && !stepValid.slice(0, i).every(Boolean)}
-                    className={cn('flex min-h-8 min-w-0 items-center gap-2 rounded-full py-1 ps-1 pe-1 text-[13px] outline-none transition-colors duration-150 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60 sm:pe-2.5 pointer-coarse:min-h-11',
-                      current ? 'pe-2.5 font-semibold text-foreground' : 'text-muted-foreground enabled:hover:text-foreground')}>
-                    <span className={cn('flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums',
-                      current ? 'bg-primary text-primary-foreground' : done ? 'bg-primary/15 text-primary' : 'bg-muted')}>
-                      {done ? <Check className="size-3.5" aria-label={t('sectionDone')} /> : i + 1}
-                    </span>
-                    <span className={cn('truncate', !current && 'max-sm:sr-only')}>{t(`steps.${key}`)}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
-        </SheetHeader>
-        <StepPanes bodyRef={bodyRef} label={t(`steps.${step}`)} supportArea="ads.create-ad.preview" testId="create-ad-live-preview"
+      <SheetContent data-support-area="ads.create-ad" side="right" size="2xl" className={cn('gap-0 p-0', STEP_WINDOW)} data-testid="create-ad-dialog">
+        <StepPanes
+          header={(
+            <SheetHeader className="gap-3 border-b border-border/50">
+              <div className="space-y-0.5 pe-10 lg:pe-0">
+                <SheetTitle>{t('title')}</SheetTitle>
+                <SheetDescription>{pageName ? t('descriptionPage', { page: pageName }) : t('description')}</SheetDescription>
+              </div>
+              <ol className="flex items-center gap-1 sm:gap-2" aria-label={t('stepsLabel')}>
+                {SECTIONS.map((key, i) => {
+                  const current = key === step;
+                  const done = i < 3 && i !== at && stepValid[i] && (i < at || ready);
+                  return (
+                    <li key={key} className="flex min-w-0 items-center gap-1 sm:gap-2">
+                      {i > 0 && <span aria-hidden className="h-px w-3 shrink-0 bg-border sm:w-6" />}
+                      <button type="button" aria-current={current ? 'step' : undefined} onClick={() => go(key)}
+                        // A step opens once every step before it is complete.
+                        disabled={!current && !stepValid.slice(0, i).every(Boolean)}
+                        className={cn('flex min-h-8 min-w-0 items-center gap-2 rounded-full py-1 ps-1 pe-1 text-[13px] outline-none transition-colors duration-150 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60 sm:pe-2.5 pointer-coarse:min-h-11',
+                          current ? 'pe-2.5 font-semibold text-foreground' : 'text-muted-foreground enabled:hover:text-foreground')}>
+                        <span className={cn('flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums',
+                          current ? 'bg-primary text-primary-foreground' : done ? 'bg-primary/15 text-primary' : 'bg-muted')}>
+                          {done ? <Check className="size-3.5" aria-label={t('sectionDone')} /> : i + 1}
+                        </span>
+                        <span className={cn('truncate', !current && 'max-sm:sr-only')}>{t(`steps.${key}`)}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+            </SheetHeader>
+          )}
+          footer={(
+            <SheetFooter className="flex-row flex-wrap items-center justify-end border-t border-border/50">
+              <span className="me-auto text-xs text-muted-foreground" aria-live="polite">{missing ? t(`missing.${missing}`) : ''}</span>
+              {at > 0 && <Button type="button" variant="ghost" onClick={() => go(SECTIONS[at - 1])} disabled={busy}>{t('back')}</Button>}
+              {step !== 'review' ? (
+                <Button type="button" onClick={() => go(SECTIONS[at + 1])} disabled={!stepValid[at] || filling}>{t('next')}</Button>
+              ) : (
+                // They stand where Next was: the second click of a double click on Next must not make or publish the ad.
+                <>
+                  <Button type="button" variant="outline" onClick={(e) => { if (e.detail < 2) void submit(false); }} disabled={busy || !ready}>
+                    {busy && <Loader2 className="size-3.5 animate-spin" />} {t('createPaused')}
+                  </Button>
+                  <Button type="button" onClick={(e) => { if (e.detail < 2) void submit(true); }} disabled={busy || !ready}>
+                    {busy && <Loader2 className="size-3.5 animate-spin" />} {t('publish')}
+                  </Button>
+                </>
+              )}
+            </SheetFooter>
+          )}
+          bodyRef={bodyRef} label={t(`steps.${step}`)} supportArea="ads.create-ad.preview" testId="create-ad-live-preview"
           previewOnPhone={step === 'ad' || step === 'review'}
           preview={(
             <AdPreview pageName={(pageId && pages.find((p) => p.id === pageId)?.name) || pageName} primaryText={primaryText} headline={format === 'carousel' ? (cards[0]?.headline ?? '') : headline}
@@ -1167,23 +1189,6 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
           )}>
           {step === 'goal' ? goalStep : step === 'audience' ? audienceStep : step === 'ad' ? adStep : reviewStep}
         </StepPanes>
-        <SheetFooter className="flex-row flex-wrap items-center justify-end border-t border-border/50">
-          <span className="me-auto text-xs text-muted-foreground" aria-live="polite">{missing ? t(`missing.${missing}`) : ''}</span>
-          {at > 0 && <Button type="button" variant="ghost" onClick={() => go(SECTIONS[at - 1])} disabled={busy}>{t('back')}</Button>}
-          {step !== 'review' ? (
-            <Button type="button" onClick={() => go(SECTIONS[at + 1])} disabled={!stepValid[at] || filling}>{t('next')}</Button>
-          ) : (
-            // They stand where Next was: the second click of a double click on Next must not make or publish the ad.
-            <>
-              <Button type="button" variant="outline" onClick={(e) => { if (e.detail < 2) void submit(false); }} disabled={busy || !ready}>
-                {busy && <Loader2 className="size-3.5 animate-spin" />} {t('createPaused')}
-              </Button>
-              <Button type="button" onClick={(e) => { if (e.detail < 2) void submit(true); }} disabled={busy || !ready}>
-                {busy && <Loader2 className="size-3.5 animate-spin" />} {t('publish')}
-              </Button>
-            </>
-          )}
-        </SheetFooter>
       </SheetContent>
       <LeadFormDialog open={leadFormOpen} onOpenChange={setLeadFormOpen} pageName={(pageId && pages.find((p) => p.id === pageId)?.name) || pageName} onCreated={(form) => {
         setForms([...(forms ?? []), { id: form.id, name: form.name }]);

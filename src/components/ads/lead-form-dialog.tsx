@@ -21,7 +21,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { authFetch } from '@/lib/auth/client';
 import { cn } from '@/lib/utils';
 import { LeadFormPreview, type LeadFormButton, type LeadFormQuestion, type LeadFormStep } from './lead-form-preview';
-import { showStep, StepPanes } from './step-panes';
+import { showStep, STEP_WINDOW, StepPanes } from './step-panes';
 
 /** Mirrors LEAD_QUESTION_TYPES in src/lib/meta-ads/graph.ts (server-only). */
 const QUESTIONS = ['FULL_NAME', 'PHONE', 'EMAIL', 'CITY', 'COMPANY_NAME', 'JOB_TITLE'] as const;
@@ -275,56 +275,61 @@ export function LeadFormDialog({ open, onOpenChange, onCreated, pageName = null 
 
   return (
     <Sheet open={open} onOpenChange={(next) => { if (busy) return; if (next) onOpenChange(true); else close(); }}>
-      <SheetContent side="right" size="2xl" className="gap-0 p-0" data-testid="lead-form-dialog">
-        <SheetHeader className="gap-3 border-b border-border/50">
-          <div className="space-y-0.5 pe-10">
-            <SheetTitle>{t('title')}</SheetTitle>
-            <SheetDescription>{t('description')}</SheetDescription>
-          </div>
-          <ol className="flex items-center gap-1 sm:gap-2" aria-label={tc('stepsLabel')}>
-            {STEPS.map((key, i) => {
-              const current = key === step;
-              const done = i < at && stepValid[i];
-              return (
-                <li key={key} className="flex min-w-0 items-center gap-1 sm:gap-2">
-                  {i > 0 && <span aria-hidden className="h-px w-3 shrink-0 bg-border sm:w-6" />}
-                  <button type="button" aria-current={current ? 'step' : undefined} onClick={() => go(key)}
-                    // A step opens once every step before it is complete.
-                    disabled={!current && !stepValid.slice(0, i).every(Boolean)}
-                    className={cn('flex min-h-8 min-w-0 items-center gap-2 rounded-full py-1 ps-1 pe-1 text-[13px] outline-none transition-colors duration-150 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60 sm:pe-2.5 pointer-coarse:min-h-11',
-                      current ? 'pe-2.5 font-semibold text-foreground' : 'text-muted-foreground enabled:hover:text-foreground')}>
-                    <span className={cn('flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums',
-                      current ? 'bg-primary text-primary-foreground' : done ? 'bg-primary/15 text-primary' : 'bg-muted')}>
-                      {done ? <Check className="size-3.5" aria-label={tc('sectionDone')} /> : i + 1}
-                    </span>
-                    <span className={cn('truncate', !current && 'max-sm:sr-only')}>{t(`steps.${key}`)}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
-        </SheetHeader>
-        <StepPanes bodyRef={bodyRef} label={t(`steps.${step}`)}
+      <SheetContent side="right" size="2xl" className={cn('gap-0 p-0', STEP_WINDOW)} data-testid="lead-form-dialog">
+        <StepPanes
+          header={(
+            <SheetHeader className="gap-3 border-b border-border/50">
+              <div className="space-y-0.5 pe-10 lg:pe-0">
+                <SheetTitle>{t('title')}</SheetTitle>
+                <SheetDescription>{t('description')}</SheetDescription>
+              </div>
+              <ol className="flex items-center gap-1 sm:gap-2" aria-label={tc('stepsLabel')}>
+                {STEPS.map((key, i) => {
+                  const current = key === step;
+                  const done = i < at && stepValid[i];
+                  return (
+                    <li key={key} className="flex min-w-0 items-center gap-1 sm:gap-2">
+                      {i > 0 && <span aria-hidden className="h-px w-3 shrink-0 bg-border sm:w-6" />}
+                      <button type="button" aria-current={current ? 'step' : undefined} onClick={() => go(key)}
+                        // A step opens once every step before it is complete.
+                        disabled={!current && !stepValid.slice(0, i).every(Boolean)}
+                        className={cn('flex min-h-8 min-w-0 items-center gap-2 rounded-full py-1 ps-1 pe-1 text-[13px] outline-none transition-colors duration-150 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60 sm:pe-2.5 pointer-coarse:min-h-11',
+                          current ? 'pe-2.5 font-semibold text-foreground' : 'text-muted-foreground enabled:hover:text-foreground')}>
+                        <span className={cn('flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums',
+                          current ? 'bg-primary text-primary-foreground' : done ? 'bg-primary/15 text-primary' : 'bg-muted')}>
+                          {done ? <Check className="size-3.5" aria-label={tc('sectionDone')} /> : i + 1}
+                        </span>
+                        <span className={cn('truncate', !current && 'max-sm:sr-only')}>{t(`steps.${key}`)}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+            </SheetHeader>
+          )}
+          footer={(
+            <SheetFooter className="flex-row flex-wrap items-center justify-end border-t border-border/50">
+              <span className="me-auto text-xs text-muted-foreground" aria-live="polite">{missing ? t(`missing.${missing}`) : ''}</span>
+              {at === 0
+                ? <Button type="button" variant="outline" onClick={close} disabled={busy}>{t('cancel')}</Button>
+                : <Button type="button" variant="ghost" onClick={() => go(STEPS[at - 1])} disabled={busy}>{tc('back')}</Button>}
+              {step !== 'thanks' ? (
+                <Button type="button" onClick={() => go(STEPS[at + 1])} disabled={!stepValid[at]}>{tc('next')}</Button>
+              ) : (
+                // The second click of a double click on Next must not add the form.
+                <Button type="button" onClick={(e) => { if (e.detail < 2) void save(); }} disabled={!valid || busy}>
+                  {busy && <Loader2 className="size-3.5 animate-spin" />} {t('create')}
+                </Button>
+              )}
+            </SheetFooter>
+          )}
+          bodyRef={bodyRef} label={t(`steps.${step}`)}
           preview={(
             <LeadFormPreview step={step} pageName={pageName} questions={questions} custom={custom} intro={intro} higherIntent={higherIntent} privacyText={privacyText}
               thankYouTitle={thankYouTitle} thankYou={thankYou} button={button} />
           )}>
           {step === 'questions' ? questionsStep : step === 'privacy' ? privacyStep : thanksStep}
         </StepPanes>
-        <SheetFooter className="flex-row flex-wrap items-center justify-end border-t border-border/50">
-          <span className="me-auto text-xs text-muted-foreground" aria-live="polite">{missing ? t(`missing.${missing}`) : ''}</span>
-          {at === 0
-            ? <Button type="button" variant="outline" onClick={close} disabled={busy}>{t('cancel')}</Button>
-            : <Button type="button" variant="ghost" onClick={() => go(STEPS[at - 1])} disabled={busy}>{tc('back')}</Button>}
-          {step !== 'thanks' ? (
-            <Button type="button" onClick={() => go(STEPS[at + 1])} disabled={!stepValid[at]}>{tc('next')}</Button>
-          ) : (
-            // The second click of a double click on Next must not add the form.
-            <Button type="button" onClick={(e) => { if (e.detail < 2) void save(); }} disabled={!valid || busy}>
-              {busy && <Loader2 className="size-3.5 animate-spin" />} {t('create')}
-            </Button>
-          )}
-        </SheetFooter>
       </SheetContent>
     </Sheet>
   );
