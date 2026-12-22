@@ -43,7 +43,7 @@ describe('GET /api/inbox/settings', () => {
     const res = await GET();
     expect(res.status).toBe(200);
     expect(res.headers.get('Cache-Control')).toBe('private, no-store');
-    expect(await res.json()).toEqual({ settings, read_receipts_available: false, message_delete_available: false, workload_routing_available: false });
+    expect(await res.json()).toEqual({ settings, read_receipts_available: false, message_delete_available: false, workload_routing_available: false, working_hours_v2_available: false });
     expect(h.load).toHaveBeenCalledWith({ accountId: ACCOUNT, userId: USER, role });
   });
 });
@@ -54,7 +54,7 @@ describe('read receipts (v1.3-q)', () => {
   it('tells a viewer whether the switch is on', async () => {
     vi.stubEnv('READ_RECEIPTS_ENABLED', 'true');
     h.role = 'viewer';
-    expect(await (await GET()).json()).toEqual({ settings, read_receipts_available: true, message_delete_available: false, workload_routing_available: false });
+    expect(await (await GET()).json()).toEqual({ settings, read_receipts_available: true, message_delete_available: false, workload_routing_available: false, working_hours_v2_available: false });
   });
   it('stores the setting for an admin only', async () => {
     vi.stubEnv('READ_RECEIPTS_ENABLED', 'true');
@@ -62,7 +62,7 @@ describe('read receipts (v1.3-q)', () => {
     expect((await put(body)).status).toBe(403);
     expect(h.save).not.toHaveBeenCalled();
     h.role = 'admin';
-    expect(await (await put(body)).json()).toEqual({ settings: body, read_receipts_available: true, message_delete_available: false, workload_routing_available: false });
+    expect(await (await put(body)).json()).toEqual({ settings: body, read_receipts_available: true, message_delete_available: false, workload_routing_available: false, working_hours_v2_available: false });
     const bad = await put({ ...settings, send_read_receipts: 'yes' });
     expect(bad.status).toBe(400);
     expect(await bad.json()).toMatchObject({ code: 'invalid_read_receipts' });
@@ -84,7 +84,7 @@ describe('messages a customer deletes (left-c)', () => {
     }
     expect(h.save).not.toHaveBeenCalled();
     h.role = 'admin';
-    expect(await (await put(body)).json()).toEqual({ settings: body, read_receipts_available: false, message_delete_available: true, workload_routing_available: false });
+    expect(await (await put(body)).json()).toEqual({ settings: body, read_receipts_available: false, message_delete_available: true, workload_routing_available: false, working_hours_v2_available: false });
     const bad = await put({ ...settings, keep_customer_deleted_messages: 'yes' });
     expect([bad.status, (await bad.json()).code]).toEqual([400, 'invalid_keep_deleted']);
   });
@@ -99,7 +99,7 @@ describe('assignment method (ie-c)', () => {
   const body = { ...settings, auto_assign_method: 'fewest_open' };
   it('ignores the method while the switch is off', async () => {
     const res = await put(body);
-    expect(await res.json()).toMatchObject({ workload_routing_available: false });
+    expect(await res.json()).toMatchObject({ workload_routing_available: false, working_hours_v2_available: false });
     expect(h.save).toHaveBeenCalledWith({ accountId: ACCOUNT, userId: USER, role: 'admin' }, settings);
   });
   it('stores it for an admin only while the switch is on', async () => {
@@ -113,6 +113,22 @@ describe('assignment method (ie-c)', () => {
     h.role = 'agent';
     expect((await put(body)).status).toBe(403);
     expect(h.save).not.toHaveBeenCalled();
+  });
+});
+
+describe('away reply mode (v3.0-c)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const body = { ...settings, away_reply_mode: 'note' };
+  it('drops the mode while the switch is off', async () => {
+    expect(await (await put(body)).json()).toMatchObject({ working_hours_v2_available: false });
+    expect(h.save).toHaveBeenCalledWith({ accountId: ACCOUNT, userId: USER, role: 'admin' }, settings);
+  });
+  it('stores it while the switch is on', async () => {
+    vi.stubEnv('WORKING_HOURS_V2_ENABLED', 'true');
+    expect(await (await GET()).json()).toMatchObject({ working_hours_v2_available: true });
+    expect(await (await put(body)).json()).toMatchObject({ settings: body, working_hours_v2_available: true });
+    const bad = await put({ ...settings, away_reply_mode: 'x' });
+    expect([bad.status, (await bad.json()).code]).toEqual([400, 'invalid_away_mode']);
   });
 });
 

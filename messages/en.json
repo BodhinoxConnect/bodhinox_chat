@@ -7225,7 +7225,11 @@
         "label": "Send the away message on Instagram",
         "help": "Uses the same away message. Sent only within 24 hours of the customer’s message.",
         "needsMessage": "Write an away message first."
-      }
+      },
+      "awayMode": "When you are closed",
+      "awayModeCustomer": "Send the away reply to the customer",
+      "awayModeNote": "Write it as a private note in the chat (the customer gets nothing)",
+      "awayModeHint": "For WhatsApp and Instagram chats, once per closed period."
     },
     "routingRules": {
       "title": "Routing rules",
@@ -8001,6 +8005,33 @@
       "copyFailed": "Could not copy the model ID.",
       "noMatches": "No models match.",
       "showing": "Showing {shown} of {total}. Search to narrow the list."
+    },
+    "hoursExceptions": {
+      "holidaysTitle": "Holidays",
+      "holidaysHelp": "Whole days on which the workspace is closed, in the workspace time zone. They close every number and team too.",
+      "noHolidays": "No holidays yet.",
+      "everyYear": "Every year",
+      "holidayName": "Holiday name",
+      "holidayDate": "Holiday date",
+      "removeHoliday": "Remove {name}",
+      "add": "Add",
+      "scopeTitle": "Hours for a number or a team",
+      "scopeHelp": "A chat follows the hours of its WhatsApp number if set, else those of its assignee’s team, else the workspace hours. Holidays close all of them.",
+      "scopePick": "Choose a number or a team",
+      "numbers": "WhatsApp numbers",
+      "teams": "Teams",
+      "hasOwnHours": "{name} · own hours",
+      "usesWorkspace": "Uses the workspace hours now. Set days here to give it its own.",
+      "useWorkspace": "Use workspace hours",
+      "shiftsTitle": "Shifts",
+      "shiftsHelp": "An end time earlier than the start means the shift ends the next day. A member with no shifts is always on shift.",
+      "memberPick": "Choose a member",
+      "hasShifts": "{name} · has shifts",
+      "alwaysOnShift": "No shifts: always on shift.",
+      "clearShifts": "Remove all shifts",
+      "save": "Save",
+      "saved": "Hours saved",
+      "saveFailed": "Could not save the hours"
     }
   },
   "SignupPage": {
@@ -10070,7 +10101,8 @@
       "invalid_handoff_reminder": "The reminder must be a whole number of minutes between 0 and 1440.",
       "invalid_read_receipts": "Read receipts must be on or off.",
       "invalid_assignment_method": "Choose how the next agent is picked.",
-      "invalid_keep_deleted": "Choose whether messages a customer deletes are erased or kept."
+      "invalid_keep_deleted": "Choose whether messages a customer deletes are erased or kept.",
+      "invalid_away_mode": "Choose whether the away reply goes to the customer or into a private note."
     },
     "routingRules": {
       "invalid_name": "Give the rule a name of up to 120 characters.",
@@ -10215,6 +10247,16 @@
     },
     "spam": {
       "invalid_settings": "Check the spam rules: up to 100 blocked words or phrases, each with 2 to 40 characters."
+    },
+    "inboxHours": {
+      "invalid_holiday": "Give the holiday a name of up to 80 characters and a valid date.",
+      "duplicate_holiday": "That date is already a holiday.",
+      "holiday_limit": "A workspace can have at most 100 holidays.",
+      "invalid_scope": "Choose a WhatsApp number or a team.",
+      "invalid_week": "Set at least one open day, with each closing time after its opening time.",
+      "invalid_shifts": "Check the shift times: up to 4 a day, each with a different start, and an end that differs from the start.",
+      "unknown_member": "That person is not a member of this workspace.",
+      "not_found": "That item no longer exists. Reload the page."
     }
   },
   "Api": {
@@ -27697,5 +27739,8 @@
   },
   "MoneyInput": {
     "retype": "Type the amount again, for example {example}."
+  },
+  "InboxAwayNote": {
+    "body": "Automatic note: the customer wrote outside working hours. Away reply (not sent to the customer): {text}"
   }
 }
