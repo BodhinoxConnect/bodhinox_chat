@@ -7,8 +7,11 @@ import {
 import {
   addCard,
   addCardButton,
+  BUTTON_TYPES_BY_KIND,
+  buttonTypesFor,
   canRemoveCard,
   countTemplateTabs,
+  emptyButton,
   emptyTemplateForm,
   filterTemplates,
   templateFormChanged,
@@ -452,5 +455,18 @@ describe('delivery time limit in the form', () => {
     expect(withTemplateKind(formFromTemplate(stored), 'authentication').ttl_seconds).toBeNull();
     const marketing = formFromTemplate({ ...stored, category: 'Marketing', message_send_ttl_seconds: 86_400 });
     expect(templatePayloadFromForm(marketing).message_send_ttl_seconds).toBeNull();
+  });
+});
+
+describe('WhatsApp call button (left-a)', () => {
+  it('is offered only on standard templates and only while it is switched on', () => {
+    expect(buttonTypesFor('standard', true)).toEqual([...BUTTON_TYPES_BY_KIND.standard, 'VOICE_CALL']);
+    expect(buttonTypesFor('standard', false)).toEqual(BUTTON_TYPES_BY_KIND.standard);
+    for (const kind of ['carousel', 'limited_time_offer', 'authentication'] as const) expect(buttonTypesFor(kind, true)).not.toContain('VOICE_CALL');
+  });
+
+  it('holds only its text', () => {
+    expect(emptyButton('VOICE_CALL')).toEqual({ type: 'VOICE_CALL', text: '' });
+    expect(patchButton(emptyButton('VOICE_CALL'), { text: 'Call now', url: 'https://x.example' })).toEqual({ type: 'VOICE_CALL', text: 'Call now' });
   });
 });

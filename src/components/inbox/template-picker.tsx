@@ -26,6 +26,7 @@ import {
   Loader2,
   MapPin,
   Phone,
+  PhoneCall,
   Reply,
   Search,
   Video,
@@ -70,7 +71,7 @@ function renderBodyPreview(body: string, params: string[]): string {
   });
 }
 
-const BUTTON_ICON = { QUICK_REPLY: Reply, URL: ExternalLink, PHONE_NUMBER: Phone, COPY_CODE: Copy, FLOW: ListChecks } as const;
+const BUTTON_ICON = { QUICK_REPLY: Reply, URL: ExternalLink, PHONE_NUMBER: Phone, COPY_CODE: Copy, FLOW: ListChecks, VOICE_CALL: PhoneCall } as const;
 const MEDIA_ICON = { image: ImageIcon, video: Video, document: FileText, location: MapPin } as const;
 
 /**

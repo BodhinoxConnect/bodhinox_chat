@@ -132,3 +132,8 @@ describe('buildMetaTemplatePayload delivery time limit', () => {
       expect(buildMetaTemplatePayload({ ...base, message_send_ttl_seconds: ttl })).not.toHaveProperty('message_send_ttl_seconds');
   });
 });
+
+it('builds a WhatsApp call button with the lowercase type Meta expects (left-a)', () => {
+  const payload = buildMetaTemplatePayload({ ...base, buttons: [{ type: 'VOICE_CALL', text: 'Call now' }] });
+  expect(payload.components.find((c) => c.type === 'BUTTONS')?.buttons).toEqual([{ type: 'voice_call', text: 'Call now' }]);
+});

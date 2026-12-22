@@ -40,7 +40,7 @@ export interface MetaComponent {
 }
 
 interface MetaButtonPayload {
-  type: 'QUICK_REPLY' | 'URL' | 'PHONE_NUMBER' | 'COPY_CODE' | 'OTP' | 'FLOW';
+  type: 'QUICK_REPLY' | 'URL' | 'PHONE_NUMBER' | 'COPY_CODE' | 'OTP' | 'FLOW' | 'voice_call';
   text?: string;
   flow_id?: string;
   navigate_screen?: string;
@@ -135,6 +135,9 @@ function buildButtonPayload(b: TemplateButton): MetaButtonPayload {
       return { type: 'PHONE_NUMBER', text: b.text, phone_number: b.phone_number };
     case 'COPY_CODE':
       return { type: 'COPY_CODE', text: b.text, example: [b.example] };
+    case 'VOICE_CALL':
+      // Meta spells this one type in lower case.
+      return { type: 'voice_call', text: b.text };
     case 'FLOW':
       return {
         type: 'FLOW',
