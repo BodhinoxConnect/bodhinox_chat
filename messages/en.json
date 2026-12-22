@@ -13544,6 +13544,7 @@
           "handleHint": "Your page will be at {example}. Lowercase letters, numbers and dashes. You cannot change it here later.",
           "standaloneHint": "This page is public even without a published shop. Products and the shop button appear once your shop is published.",
           "standaloneSave": "This page is not public yet. Save it to make it public, even without a published shop.",
+          "standaloneStays": "Once saved, this page stays public even if you unpublish your shop. To hide it, turn it off here.",
           "standaloneLocked": "Your plan does not include a link page without a shop."
         },
         "cartSeries": {

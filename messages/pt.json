@@ -13544,6 +13544,7 @@
           "handleHint": "Sua página ficará em {example}. Letras minúsculas, números e hífens. Depois você não poderá mudar isso aqui.",
           "standaloneHint": "Esta página é pública mesmo sem uma loja publicada. Os produtos e o botão da loja aparecem quando você publica a loja.",
           "standaloneSave": "Esta página ainda não é pública. Salve para torná-la pública, mesmo sem uma loja publicada.",
+          "standaloneStays": "Depois de salva, esta página continua pública mesmo se você despublicar a loja. Para ocultá-la, desative-a aqui.",
           "standaloneLocked": "Seu plano não inclui uma página de links sem loja."
         },
         "cartSeries": {

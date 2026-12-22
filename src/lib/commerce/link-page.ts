@@ -90,9 +90,11 @@ export function getLinkPage(ctx: TenantContext): Promise<LinkPageView> {
 }
 
 /**
- * fix-h: the workspace's address, claimed with this save when it has none (an unpublished shop_storefronts row). Never a rename:
- * an address the workspace already has is changed in the Online store settings. True when it was claimed now. A clash with
- * another workspace is a unique violation on the handle (handle_taken in saveLinkPage).
+ * fix-h: the workspace's address, claimed when it has none (an unpublished shop_storefronts row) and this save turns the page on
+ * under a plan with link_page. A draft, or a plan that cannot show the page, claims nothing: addresses are unique across all
+ * workspaces and are never given back. Never a rename: an address the workspace already has is changed in the Online store
+ * settings. True when it was claimed now. A clash with another workspace is a unique violation on the handle (handle_taken in
+ * saveLinkPage).
  */
 async function claimHandleTx(tx: TenantTransaction, accountId: string, input: LinkPageInput): Promise<boolean> {
   const [site] = await tx.$queryRaw<{ handle: string }[]>`SELECT handle FROM shop_storefronts WHERE account_id=${accountId}::uuid FOR UPDATE`;
@@ -100,10 +102,8 @@ async function claimHandleTx(tx: TenantTransaction, accountId: string, input: Li
     if (input.handle && input.handle !== site.handle) throw new StoreError('invalid', { field: 'handle' });
     return false;
   }
-  if (!input.handle) {
-    if (input.enabled) throw new StoreError('invalid_handle', { field: 'handle' });
-    return false;
-  }
+  if (!input.enabled || (await getEntitlements(tx, accountId)).features.link_page !== true) return false;
+  if (!input.handle) throw new StoreError('invalid_handle', { field: 'handle' });
   const claimed = await tx.$executeRaw`INSERT INTO shop_storefronts(account_id,handle,published) VALUES(${accountId}::uuid,${input.handle},false)
     ON CONFLICT (account_id) DO NOTHING`;
   // Another save of this workspace claimed an address meanwhile.
@@ -136,14 +136,16 @@ export async function saveLinkPage(ctx: TenantContext & { userId: string }, inpu
       }
     }
     const claimed = v2 && await claimHandleTx(tx, ctx.accountId, input);
-    // fix-h: with the switch on a save also decides whether the page is public by itself; with it off that choice is left alone.
+    // fix-h: with the switch on a save also decides whether the page is public by itself; with it off a save can
+    // only take that back (page turned off), so a page never becomes public by itself when the switch returns.
     if (v2) await tx.$executeRaw`INSERT INTO shop_link_page(account_id,enabled,bio,links,featured_product_ids,published)
       VALUES(${ctx.accountId}::uuid,${input.enabled},${input.bio},${JSON.stringify(links)}::jsonb,${JSON.stringify(input.featuredProductIds)}::jsonb,${input.enabled})
       ON CONFLICT (account_id) DO UPDATE SET enabled=EXCLUDED.enabled, bio=EXCLUDED.bio, links=EXCLUDED.links, featured_product_ids=EXCLUDED.featured_product_ids,
         published=EXCLUDED.published`;
     else await tx.$executeRaw`INSERT INTO shop_link_page(account_id,enabled,bio,links,featured_product_ids)
       VALUES(${ctx.accountId}::uuid,${input.enabled},${input.bio},${JSON.stringify(links)}::jsonb,${JSON.stringify(input.featuredProductIds)}::jsonb)
-      ON CONFLICT (account_id) DO UPDATE SET enabled=EXCLUDED.enabled, bio=EXCLUDED.bio, links=EXCLUDED.links, featured_product_ids=EXCLUDED.featured_product_ids`;
+      ON CONFLICT (account_id) DO UPDATE SET enabled=EXCLUDED.enabled, bio=EXCLUDED.bio, links=EXCLUDED.links, featured_product_ids=EXCLUDED.featured_product_ids,
+        published=shop_link_page.published AND EXCLUDED.enabled`;
     // Counts only: the labels and addresses are the seller's own words and stay out of the audit trail.
     await auditStoreChange(tx, ctx, 'commerce.link_page_saved', ctx.accountId, { enabled: input.enabled, links: input.links.length, featured: input.featuredProductIds.length,
       ...(v2 ? { handle_claimed: claimed } : {}) });

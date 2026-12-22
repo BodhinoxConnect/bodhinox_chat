@@ -145,6 +145,25 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl)('link page witho
     expect((await getLinkPage(asAgent)).bio).toBe('New');
   });
 
+  it('a draft claims no address, and a taken one does not refuse it', async () => {
+    await saveLinkPage(asOther, input({ handle: otherHandle }));
+    for (const wanted of [handle, otherHandle]) {
+      expect(await saveLinkPage(asAdmin, input({ enabled: false, handle: wanted, bio: wanted }))).toMatchObject({ enabled: false, bio: wanted, handle: null, url: null });
+      expect(await site()).toBeNull();
+      expect(await row()).toEqual({ enabled: false, published: false });
+    }
+  });
+
+  it('a plan without link_page claims no address, and saves as before', async () => {
+    for (const storefront of [false, true]) {
+      await plan({ storefront, link_page: false });
+      for (const extra of [{ handle }, {}]) {
+        expect(await saveLinkPage(asAdmin, input(extra))).toMatchObject({ enabled: true, handle: null, url: null, standalone_allowed: false });
+        expect(await site()).toBeNull();
+      }
+    }
+  });
+
   it('two saves at once claim one address', async () => {
     const results = await Promise.allSettled([saveLinkPage(asAdmin, input({ handle })), saveLinkPage(asAdmin, input({ handle: `${handle}-b` }))]);
     const failed = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
@@ -192,11 +211,20 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl)('link page witho
     await saveLinkPage(asAdmin, input({ handle }));
     switchOff();
     await saveLinkPage(asAdmin, input({ enabled: false }));
-    expect(await row()).toEqual({ enabled: false, published: true });
+    // Turning the page off takes the choice back; turning it on again does not make it public by itself when the switch returns.
+    expect(await row()).toEqual({ enabled: false, published: false });
     await saveLinkPage(asAdmin, input());
+    expect(await row()).toEqual({ enabled: true, published: false });
     expect(await loadStandaloneLinkPage(handle)).toBeNull();
     expect(await resolveLinkPageClick(handle, linkKey(MENU), true)).toBeNull();
     expect(await clicks()).toEqual([]);
+    switchOn();
+    expect(await loadStandaloneLinkPage(handle)).toBeNull();
+    // An edit that leaves the page on keeps the choice.
+    await saveLinkPage(asAdmin, input());
+    switchOff();
+    await saveLinkPage(asAdmin, input({ bio: 'Edited' }));
+    expect(await row()).toEqual({ enabled: true, published: true });
   });
 
   it('a page turned on before fix-h stays private until it is saved again', async () => {
