@@ -57,7 +57,8 @@ export function classifyIndiamartAnswer(httpStatus: number, body: string): 'lead
   const code = Number.isInteger(own) ? own : httpStatus;
   if (code === 200) return Array.isArray(json?.RESPONSE) ? 'leads' : 'retry';
   if (code === 204) return 'empty';
-  if (code === 401 || code === 403) return 'key_invalid';
+  // A bare HTTP 403 can come from a proxy or firewall in between: only IndiaMART's own 403 says the key is refused.
+  if (code === 401 || own === 403) return 'key_invalid';
   if (code === 429) {
     const message = typeof json?.MESSAGE === 'string' ? json.MESSAGE : '';
     return json?.APP_AUTH_FAILURE_CODE !== undefined || /too\s+many\s+requests/i.test(message) ? 'blocked' : 'throttled';

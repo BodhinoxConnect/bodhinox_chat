@@ -5,7 +5,8 @@ import { NextIntlClientProvider } from 'next-intl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Props = Record<string, unknown> & { children?: React.ReactNode };
-const h = vi.hoisted(() => ({ switches: [] as Props[], triggers: [] as Props[] }));
+const h = vi.hoisted(() => ({ switches: [] as Props[], triggers: [] as Props[], inputs: [] as Props[] }));
+vi.mock('@/components/ui/input', () => ({ Input: (p: Props) => { h.inputs.push(p); return <input {...p} />; } }));
 vi.mock('@/components/ui/switch', () => ({ Switch: (p: Props) => { h.switches.push(p); return null; } }));
 vi.mock('@/components/ui/confirm-dialog', () => ({ useConfirm: () => async () => true }));
 vi.mock('@/components/ui/dialog', () => {
@@ -17,7 +18,7 @@ vi.mock('@/components/ui/dialog', () => {
 import type { CampaignCostStatus, WorkspaceCost } from '@/lib/broadcasts/cost-cap-flag';
 import type { MessageTemplate } from '@/types';
 import { CampaignSpendCard, CampaignSpendView } from './campaign-spend';
-import { rupeesToMinor } from './cost-cap-dialog';
+import { CostCapDialog, RupeeInput, rupeesToMinor } from './cost-cap-dialog';
 import { MonthlyCostLimit, MonthlyCostRow } from './monthly-cost-limit';
 import { Step4ScheduleSend } from './step4-schedule-send';
 
@@ -99,8 +100,33 @@ describe('the monthly limit row', () => {
   });
 });
 
+describe('the reason Send is off', () => {
+  it('says why Send is off while the cap has no valid amount', () => {
+    const on = (capMinor: number) => step4({ costCapInfo: workspace(), costCap: { capMinor }, onCostCapChange: vi.fn() });
+    expect(on(0)).toMatch(/<p id="campaign-cost-cap-missing" role="status"[^>]*>Campaigns.sendControls.costCapMissing/);
+    expect(h.triggers.at(-1)).toMatchObject({ disabled: true, 'aria-describedby': 'campaign-cost-cap-missing' });
+    expect(on(50_000)).not.toContain('costCapMissing');
+    expect(h.triggers.at(-1)!['aria-describedby']).toBeUndefined();
+  });
+});
+
 it('reads whole rupees within the limits as paise', () => {
   expect(rupeesToMinor('1')).toBe(100);
   expect(rupeesToMinor(' 10000000 ')).toBe(1_000_000_000);
-  for (const text of ['', '0', '1.5', '-1', '10000001', 'abc']) expect(rupeesToMinor(text)).toBeNull();
+  for (const text of ['500.00', '500.', '500.0', '500']) expect(rupeesToMinor(text)).toBe(50_000);
+  for (const text of ['1,00,000', '100,000', '100000', '1,00,000.00']) expect(rupeesToMinor(text)).toBe(10_000_000);
+  for (const text of ['', '0', '1.5', '500.50', '-1', '10000001', 'abc', '500 rs', '1,00', '1,0000', ',500', '5.0.0', '.00']) expect(rupeesToMinor(text)).toBeNull();
+});
+
+it('keeps the text as typed, explains a wrong amount, and keeps Save off', () => {
+  const onChange = vi.fn();
+  html(<RupeeInput value="" onChange={onChange} label="Cap" />);
+  (h.inputs.at(-1)!.onChange as (event: unknown) => void)({ target: { value: '500.00' } });
+  expect(onChange).toHaveBeenLastCalledWith('500.00');
+  const input = (value: string) => html(<RupeeInput value={value} onChange={vi.fn()} label="Cap" />);
+  for (const value of ['500.50', 'abc', '0']) expect(input(value)).toMatch(/aria-invalid="true".*role="alert"[^>]*>Campaigns.costCap.amountInvalid/);
+  for (const value of ['', '500.00', '1,00,000']) expect(input(value)).not.toContain('amountInvalid');
+  const dialog = (currentMinor: number | null) => html(<CostCapDialog title="t" description="d" currentMinor={currentMinor} removeLabel="r" onSave={vi.fn()} onClose={vi.fn()} />);
+  expect(dialog(null)).toMatch(/<button[^>]* disabled=""[^>]*>Campaigns.costCap.save/);
+  expect(dialog(50_000)).not.toMatch(/ disabled=""/);
 });

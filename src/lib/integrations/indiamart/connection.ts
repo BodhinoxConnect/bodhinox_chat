@@ -115,6 +115,54 @@ export async function getIndiamartSettings(actor: IndiamartActor): Promise<India
   });
 }
 
+// ---------------------------------------------------------------- enquiries without a contact
+
+/** An enquiry no contact holds (no usable number, or the contact was deleted), so erasing a contact never reaches it. */
+export interface IndiamartUnlinkedLeadDto {
+  id: string;
+  receivedAt: string;
+  senderName: string | null;
+  senderPhone: string | null;
+  senderEmail: string | null;
+  senderCompany: string | null;
+  productName: string | null;
+}
+export interface IndiamartUnlinkedLeads { leads: IndiamartUnlinkedLeadDto[]; /** Ask with this id for older ones; null at the end. */ next: string | null }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UNLINKED_PAGE = 20;
+
+/** Read with the member's own rights: row-level security shows the enquiries to an admin only. `before` may have been erased since. */
+export async function listUnlinkedIndiamartLeads(actor: IndiamartActor, before: string | null): Promise<IndiamartUnlinkedLeads> {
+  if (before !== null && !UUID.test(before)) throw new IndiamartRequestError('invalid_request');
+  const { accountId, userId, role } = actor;
+  const rows = await withTenant({ accountId, userId, role }, (tx) => tx.$queryRaw<{ id: string; received_at: Date; sender_name: string | null;
+    sender_phone: string | null; sender_email: string | null; sender_company: string | null; product_name: string | null }[]>`
+    SELECT id::text AS id, received_at, sender_name, sender_phone, sender_email, sender_company, product_name FROM indiamart_leads
+    WHERE account_id=${accountId}::uuid AND status='stored' AND contact_id IS NULL
+      AND (${before}::uuid IS NULL OR (received_at, id) < (SELECT b.received_at, b.id FROM indiamart_leads b WHERE b.account_id=${accountId}::uuid AND b.id=${before}::uuid))
+    ORDER BY received_at DESC, id DESC LIMIT ${UNLINKED_PAGE + 1}`);
+  const page = rows.slice(0, UNLINKED_PAGE);
+  return {
+    leads: page.map((row) => ({ id: row.id, receivedAt: row.received_at.toISOString(), senderName: row.sender_name, senderPhone: row.sender_phone,
+      senderEmail: row.sender_email, senderCompany: row.sender_company, productName: row.product_name })),
+    next: rows.length > UNLINKED_PAGE ? page[page.length - 1].id : null,
+  };
+}
+
+/** Empties one enquiry and keeps its id, as erasing its contact does (privacy/contact-erasure.ts). False when there is none to empty. */
+export async function eraseIndiamartLead(actor: IndiamartActor, id: string): Promise<boolean> {
+  if (!UUID.test(id)) return false;
+  const { accountId, userId } = actor;
+  return indiamartWorkerTx(accountId, async (tx) => {
+    const erased = await tx.$executeRaw`UPDATE indiamart_leads SET status='erased', sender_name=NULL, sender_phone=NULL, sender_email=NULL,
+        sender_company=NULL, sender_city=NULL, sender_state=NULL, subject=NULL, product_name=NULL, message=NULL, contact_id=NULL
+      WHERE account_id=${accountId}::uuid AND id=${id}::uuid AND status='stored'`;
+    if (erased) await auditTx(tx, accountId, userId, 'integrations.indiamart_lead_delete', id);
+    return erased > 0;
+  });
+}
+
 // ---------------------------------------------------------------- connect and disconnect
 
 /** A Postgres unique violation, as Prisma wraps it from a raw query. */

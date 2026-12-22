@@ -39,7 +39,7 @@ import { handleCodConfirmReply } from '@/lib/commerce/cart-followup-jobs';
 import { placeOrder } from '@/lib/commerce/checkout';
 import { codPrepaidOfferIntentKey, handleCodPrepaidOfferJob } from '@/lib/commerce/cod-prepaid-offer';
 import { recordDelivery, recordDispatch } from '@/lib/commerce/order-lifecycle';
-import { previewOrderEdit } from '@/lib/commerce/order-edits';
+import { editOrder, getOrderEditState, previewOrderEdit } from '@/lib/commerce/order-edits';
 import { amountDue } from '@/lib/commerce/order-state';
 import { getOrder } from '@/lib/commerce/orders';
 import { issueSessionTx, loadSession, quoteSessionTx, setAddressTx, setPaymentMethodTx, updateCartTx } from '@/lib/commerce/storefront';
@@ -71,8 +71,8 @@ const asAgent = { accountId: A, userId: agent, role: 'agent' as const };
 const asB = { accountId: B, userId: admin, role: 'owner' as const };
 const product = randomUUID(), variant = randomUUID(), number = randomUUID();
 const seed = String(Date.now()).slice(-7);
-const meta = { attempts: 1, maxAttempts: 5 };
-const LAST = { attempts: 5, maxAttempts: 5 };
+const meta = { jobId: randomUUID(), attempts: 1, maxAttempts: 5 };
+const LAST = { ...meta, attempts: 5 };
 const DIMS = { length_cm: 20, breadth_cm: 15, height_cm: 10, weight_grams: 750 };
 const ADDRESS = { name: 'Test buyer', phone: '+919876543210', line1: '1 MG Road', city: 'Bengaluru', state: 'Karnataka', state_code: '29', postal_code: '560001', country: 'IN' };
 // Tomorrow in India: 22:00, inside the default quiet hours, and the 09:00 after it.
@@ -89,7 +89,7 @@ const setStore = (sql: string) => q(`UPDATE commerce_settings SET ${sql} WHERE a
 const offerOf = async (orderId: string) => (await q(`SELECT status, reason, order_due_minor::int AS due, discount_minor::int AS discount, amount_minor::int AS amount,
   percent_bps, settled_at, payment_id::text AS payment_id, payment_link_id::text AS link_id FROM cod_prepaid_offers WHERE order_id=$1`, [orderId]))[0];
 const linksOf = (orderId: string) => q('SELECT id::text AS id, status, provider_link_id FROM payment_links WHERE order_id=$1', [orderId]);
-const jobsOf = (type: string, orderId: string) => q("SELECT payload, dedupe_key, run_at FROM jobs WHERE type=$1 AND payload->>'orderId'=$2", [type, orderId]);
+const jobsOf = (type: string, orderId: string) => q("SELECT id::text AS id, payload, dedupe_key, run_at FROM jobs WHERE type=$1 AND payload->>'orderId'=$2", [type, orderId]);
 const cancelJobs = (linkId: string) => q("SELECT payload, run_at FROM jobs WHERE type='payments.cancel_link' AND payload->>'linkId'=$1", [linkId]);
 const orderRow = async (id: string) => (await q('SELECT status, payment_method, paid_at, amount_paid_minor::int AS paid, total_minor::int AS total, refund_state FROM orders WHERE id=$1', [id]))[0];
 const exceptions = async (id: string) => (await q('SELECT kind FROM payment_exceptions WHERE order_id=$1 ORDER BY created_at', [id])).map((r) => r.kind);
@@ -335,16 +335,36 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('pay now instead of cash on 
     const open = { code: 'prepaid_offer_open', status: 409 };
     await expect(recordDispatch(asAgent, orderId, { from: 'confirmed' })).rejects.toMatchObject(open);
     await expect(recordDelivery(asAgent, orderId, { from: 'confirmed' })).rejects.toMatchObject(open);
-    // Paid at the provider but not settled yet: still held.
+    expect((await getOrder(asAgent, orderId)).prepaid_offer).toMatchObject({ holds: 'open' });
+    // Paid at the provider but not settled yet: still held, however long, and the refusal says so.
     const [link] = await linksOf(orderId);
-    await q("UPDATE payment_links SET status='paid' WHERE id=$1", [link.id]);
-    await expect(recordDispatch(asAgent, orderId)).rejects.toMatchObject(open);
+    await q("UPDATE payment_links SET status='paid', expires_at=now()-interval '9 days' WHERE id=$1", [link.id]);
+    const paid = { code: 'prepaid_offer_paid', status: 409 };
+    await expect(recordDispatch(asAgent, orderId)).rejects.toMatchObject(paid);
+    await expect(recordDelivery(asAgent, orderId, { from: 'confirmed' })).rejects.toMatchObject(paid);
+    await q("INSERT INTO courier_connections(account_id,provider,api_email,pickup_location) SELECT $1,'shiprocket','api@example.invalid','Primary' WHERE NOT EXISTS (SELECT 1 FROM courier_connections WHERE account_id=$1)", [A]);
+    await expect(requestShipment(asAdmin, orderId, DIMS)).rejects.toMatchObject(paid);
+    expect((await getOrder(asAgent, orderId)).prepaid_offer).toMatchObject({ holds: 'paid' });
     await q("UPDATE payment_links SET status='created' WHERE id=$1", [link.id]);
     expect(await orderRow(orderId)).toMatchObject({ status: 'confirmed', paid: 0 });
     await withJobScope({ accountId: A, role: 'owner' }, () => cancelPaymentLinkRecord(A, link.id));
     await recordDispatch(asAgent, orderId, { from: 'confirmed' });
     await recordDelivery(asAgent, orderId, { from: 'dispatched' });
     expect((await orderRow(orderId)).status).toBe('fulfilled');
+  });
+
+  it('refuses an edit while the offer is paid but not recorded yet, and the payment then settles', async () => {
+    const orderId = await checkoutOrder(await person());
+    expect(await run(orderId)).toBe('sent');
+    const linkId = await pays(orderId);
+    await q("UPDATE payment_links SET status='paid' WHERE id=$1", [linkId]);
+    const edit = { expectedVersion: 0, lines: [{ variantId: variant, qty: 2 }] };
+    await expect(previewOrderEdit(asAdmin, orderId, edit)).rejects.toMatchObject({ code: 'payment_link_paid', status: 409 });
+    await expect(editOrder(asAdmin, orderId, { ...edit, reason: 'one more', clientRequestId: randomUUID(), refundedOutside: false })).rejects.toMatchObject({ code: 'payment_link_paid' });
+    expect((await getOrderEditState(asAdmin, orderId)).blocked).toBe('payment_link_paid');
+    expect(await verifyAndSettle(A, linkId)).toMatchObject([{ kind: 'settled' }]);
+    expect(await orderRow(orderId)).toMatchObject({ status: 'paid', paid: 52_155, total: 54_900 });
+    expect(await exceptions(orderId)).toEqual([]);
   });
 
   it('stops holding the order some hours after the link ended, even when nobody could read it again', async () => {
@@ -490,6 +510,19 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('pay now instead of cash on 
     expect(await run(orderId)).toBe('already_offered');
   });
 
+  it('records an unclear offer as sent after "It was sent", without sending again', async () => {
+    const orderId = await codOrder();
+    h.text.mockRejectedValueOnce(new Error('socket hang up'));
+    await expect(run(orderId)).rejects.toThrow();
+    const [intent] = await q('SELECT id::text AS id FROM outbound_intents WHERE idempotency_key=$1', [`${A}:${codPrepaidOfferIntentKey(orderId)}`]);
+    await resolveNeedsReview(asAdmin, intent.id, 'was_sent');
+    const [job] = (await jobsOf('commerce.cod_prepaid_offer', orderId)).filter((j) => j.dedupe_key === `needs-review:${intent.id}`);
+    vi.stubEnv('COD_TO_PREPAID_ENABLED', '');
+    expect(await run(job.payload.orderId, { ...meta, jobId: job.id })).toBe('sent');
+    expect(await offerOf(orderId)).toMatchObject({ status: 'sent', reason: null });
+    expect(h.text).toHaveBeenCalledTimes(1);
+  });
+
   it('waits for quiet hours to end, and sends at once with the guard off', async () => {
     vi.stubEnv('SEND_GUARD_ENABLED', 'true');
     const buyer = await person(new Date(NIGHT.getTime() - 60_000));
@@ -497,7 +530,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('pay now instead of cash on 
     expect(await run(orderId, meta, NIGHT)).toBe('held_quiet_hours');
     expect([await offerOf(orderId), await linksOf(orderId)]).toEqual([undefined, []]);
     const held = await jobsOf('commerce.cod_prepaid_offer', orderId);
-    expect(held).toEqual([expect.objectContaining({ dedupe_key: `cod_prepaid:${orderId}:guard:${OPEN.getTime()}`, run_at: OPEN })]);
+    expect(held).toEqual([expect.objectContaining({ dedupe_key: `cod_prepaid:${orderId}:guard:${OPEN.getTime()}:${meta.jobId}`, run_at: OPEN })]);
+    // A worker whose clock runs behind the database starts the wake-up a moment early: that job must be able to wait once more.
+    const woken = { ...meta, jobId: held[0].id };
+    expect(await run(orderId, woken, new Date(OPEN.getTime() - 1000))).toBe('held_quiet_hours');
+    expect((await jobsOf('commerce.cod_prepaid_offer', orderId)).map((j) => j.dedupe_key)).toContain(`cod_prepaid:${orderId}:guard:${OPEN.getTime()}:${woken.jobId}`);
+    expect(await jobsOf('commerce.cod_prepaid_offer', orderId)).toHaveLength(2);
+    expect(h.text).not.toHaveBeenCalled();
     expect(await run(orderId, meta, OPEN)).toBe('sent');
 
     vi.stubEnv('SEND_GUARD_ENABLED', '');

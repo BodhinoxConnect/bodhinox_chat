@@ -82,4 +82,22 @@ describe('OrderView', () => {
     const ended = render({ ...shop, status: 'confirmed', paid_at: null, amount_paid_minor: 0, prepaid_offer: { ...offer, link_status: 'expired' }, prepaid_discount_minor: 0 });
     expect(ended).not.toContain('Pay-now');
   });
+
+  it('shows the offer for as long as it keeps the goods back, says what its state is, and offers Cancel only where it works', () => {
+    const shop = { source: 'storefront', external_id: null, external_number: null, priced_at: '2026-12-16T10:00:00Z', read_only: false, store_url: null, payment_method: 'cod',
+      status: 'confirmed', paid_at: null, amount_paid_minor: 0, prepaid_discount_minor: 0 };
+    const offer = { discount_minor: 2500, amount_minor: 47500, expires_at: '2026-12-16T16:00:00Z', settled: false, link_id: 'l1' };
+    const show = (status: string, link_status: string, holds: 'open' | 'paid' | null = 'open') => render({ ...shop, prepaid_offer: { ...offer, status, link_status, holds } });
+    const cases: [string, string, 'open' | 'paid', string, boolean][] = [
+      ['sent', 'created', 'open', 'sent, ends', true], ['pending', 'creating', 'open', 'is waiting to be sent', false], ['pending', 'created', 'open', 'is waiting to be sent', true],
+      ['pending', 'unknown', 'open', 'is waiting to be sent', false], ['outcome_unknown', 'created', 'open', 'It is not confirmed whether', true],
+      ['failed', 'unknown', 'open', 'was not sent', false], ['sent', 'partially_paid', 'open', 'has paid a part', false], ['sent', 'paid', 'paid', 'is not recorded here yet', false],
+    ];
+    for (const [status, link, holds, text, cancel] of cases) {
+      const html = show(status, link, holds);
+      expect(html, `${status} ${link}`).toContain(text);
+      expect(html.includes('Cancel offer'), `${status} ${link}`).toBe(cancel);
+    }
+    expect(show('sent', 'paid', null)).not.toContain('ay-now offer');
+  });
 });

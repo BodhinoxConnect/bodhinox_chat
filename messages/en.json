@@ -10197,7 +10197,8 @@
       "pickup_order": "This order is collected at the store, so it has no courier shipment.",
       "over_shipped": "That is more than is left to ship for this item.",
       "external_readonly": "This order is managed in its Shopify or WooCommerce store. Change it there.",
-      "prepaid_offer_open": "A pay-now offer is still open for this order. Wait until it ends, or cancel it in the order."
+      "prepaid_offer_open": "A pay-now offer is still open for this order. Wait until it ends, or cancel it in the order.",
+      "prepaid_offer_paid": "The buyer has already paid this order online, and the payment is not recorded here yet. Wait a few minutes. If it stays like this, the payment provider was disconnected or changed: reconnect it, so that the payment can be recorded."
     },
     "demo": {
       "noConnect": "This is the demo workspace, so no WhatsApp number, Instagram account or Meta Ads account can be connected.",
@@ -12114,6 +12115,7 @@
         "codFee": "Cash on delivery fee",
         "refundedInFull": "This order was refunded in full, so it cannot be shipped. Use Cancel and refund to close it.",
         "prepaidOfferOpen": "A pay-now offer is still open for this order. Wait until it ends, or cancel it in the order first.",
+        "prepaidOfferPaid": "The buyer has already paid this order online, and the payment is not recorded here yet. Wait a few minutes. If it stays like this, the payment provider was disconnected or changed: reconnect it, so that the payment can be recorded.",
         "freeShipping": "{name} (free shipping)",
         "storeCreditPaid": "Paid with store credit",
         "pointsPaid": "Paid with {points} points",
@@ -12293,6 +12295,7 @@
         "open": "Edit order",
         "blocked": {
           "payment_link_open": "A payment link for this order is still open. Cancel it before editing the order.",
+          "payment_link_paid": "The buyer has paid this order online and the payment is still being recorded. Try again in a few minutes. If it stays like this, check that the payment provider is connected.",
           "refund_in_flight": "A refund for this order is still in progress. Edit the order once it is done.",
           "not_editable": "This order can no longer be edited."
         },
@@ -12372,6 +12375,7 @@
           "below_shipped": "You cannot go below the quantity that has already shipped.",
           "out_of_stock": "There is not enough stock for this change.",
           "payment_link_open": "A payment link for this order is still open. Cancel it first.",
+          "payment_link_paid": "The buyer has paid this order online and the payment is still being recorded. Try again in a few minutes. If it stays like this, check that the payment provider is connected.",
           "refund_in_flight": "A refund for this order is still in progress.",
           "invoice_issued": "A tax invoice was already issued for this order. Only a reduction that refunds the customer is allowed.",
           "offline_payment": "Confirm that the money was returned outside the app.",
@@ -12521,6 +12525,11 @@
           "discount": "Pay-now discount",
           "paidOnline": "Paid online (was cash on delivery)",
           "open": "Pay-now offer of {amount} sent, ends {time}. The courier cannot be booked until then.",
+          "waiting": "Pay-now offer of {amount} is waiting to be sent, ends {time}. The courier cannot be booked until then.",
+          "unclear": "It is not confirmed whether the pay-now offer of {amount} reached the buyer. It can be paid until {time}. The courier cannot be booked until then.",
+          "notSent": "The pay-now offer of {amount} was not sent, and its payment link is being closed. The courier cannot be booked until that is done.",
+          "partlyPaid": "The buyer has paid a part of the pay-now offer of {amount} online. The courier cannot be booked. Check the payment with your payment provider.",
+          "paidWaiting": "The buyer has paid {amount} online with the pay-now offer, and the payment is not recorded here yet. The courier cannot be booked until then. If it stays like this, the payment provider was disconnected or changed: reconnect it.",
           "cancel": "Cancel offer",
           "cancelConfirm": "Cancel this offer? The buyer can no longer pay online for less.",
           "cancelled": "Offer cancelled",
@@ -13823,7 +13832,7 @@
             "title": "Payment reminders",
             "help": "Remind a customer of a payment link you sent in WhatsApp that is still unpaid.",
             "gap1": "First reminder after (hours)",
-            "gap2": "Second reminder after (hours, empty = none)",
+            "gap2": "Second reminder, counted from the first (hours, empty = none)",
             "template": "Template when the chat window is closed (utility)",
             "variables": "Template variables: {name} customer name, {about} what the payment is for, {amount} amount, {link} payment link.",
             "stops": "Stops when the link is paid, cancelled or expired. Links sent before you turn this on get no reminder."
@@ -13834,8 +13843,10 @@
             "invalid": "Check the settings: every number must be in range.",
             "template": "This template does not exist in this workspace.",
             "wrongCategory": "Choose a marketing template for the offer and a utility template for the reminders.",
-            "unavailable": "This setting is not available."
-          }
+            "unavailable": "This setting is not available.",
+            "failed": "Could not save. Try again."
+          },
+          "range": "From {min} to {max}"
         }
       },
       "states": "States",
@@ -22975,6 +22986,7 @@
       "costCap": "Stop at a cost cap",
       "costCapHint": "Pauses the campaign before the estimated cost would pass this amount. An estimate from Meta's list prices; Meta's invoice is the record.",
       "costCapAmount": "Cost cap in rupees",
+      "costCapMissing": "Enter a valid cost cap amount, or turn the cost cap off, to send.",
       "costCapUnavailable": "Cannot estimate the cost of this template, so a cap cannot be set",
       "costCapMonth": "Workspace limit this month: {spent} of {cap} (estimate)"
     },
@@ -23095,6 +23107,7 @@
       "noLimit": "No limit",
       "edit": "Edit",
       "amount": "Amount in rupees",
+      "amountInvalid": "Enter a whole amount in rupees from {min, number} to {max, number}, without paise.",
       "save": "Save",
       "saveFailed": "Could not save. Try again."
     }
@@ -27553,6 +27566,14 @@
       "save": "Save",
       "recent": "Recent enquiries",
       "noEnquiries": "No enquiries yet.",
+      "unlinked": "Enquiries without a contact",
+      "unlinkedHint": "No contact holds these, so deleting a contact does not remove them. Delete them here, for example when a buyer asks for it.",
+      "deleteEnquiry": "Delete",
+      "deleteEnquiryOf": "Delete the enquiry of {buyer}",
+      "deleteEnquiryTitle": "Delete this enquiry?",
+      "deleteEnquiryText": "The name, number, email and message are erased for good. The enquiry is not imported again.",
+      "enquiryDeleted": "Enquiry deleted",
+      "olderEnquiries": "Show older",
       "when": "When",
       "type": "Type",
       "buyer": "Buyer",

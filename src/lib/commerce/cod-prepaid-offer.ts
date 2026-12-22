@@ -23,7 +23,7 @@ import { CANCEL_LINK_JOB, createPaymentLinkRecord, PaymentLinkError } from '@/li
 import { codToPrepaidEnabled } from '@/lib/payments/nudge-flags';
 import { workerPaymentNudgesTx } from '@/lib/payments/nudge-settings';
 import { orderDue } from '@/lib/payments/settle';
-import { checkSendGuard, loadActiveSendGuard, quietHoldUntil, releaseSendGuard, releaseUnsent, type ActiveSendGuard } from '@/lib/send-guard/guard';
+import { checkSendGuard, guardWakeAt, loadActiveSendGuard, quietHoldUntil, releaseSendGuard, releaseUnsent, type ActiveSendGuard } from '@/lib/send-guard/guard';
 import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
 import { cartSendContext, dispatchCartMessage, rejectedByProvider, windowOpen, type CartSend } from './cart-followup-jobs';
 import { minorFromDb } from './money';
@@ -52,9 +52,12 @@ async function enqueueTx(tx: TenantTransaction, accountId: string, type: string,
     VALUES(${type},${accountId}::uuid,${JSON.stringify(payload)}::jsonb,${dedupeKey},${runAt}) ON CONFLICT(dedupe_key) DO NOTHING`;
 }
 
-/** Wait for quiet hours to end: the same job again, at that time. Nothing else is written. */
-const holdTx = (tx: TenantTransaction, accountId: string, orderId: string, until: Date) =>
-  enqueueTx(tx, accountId, COD_PREPAID_OFFER_JOB, { orderId }, `cod_prepaid:${orderId}:guard:${until.getTime()}`, until);
+/**
+ * Wait for quiet hours to end: the same job again, at that time. Nothing else is written. Named after the job that waits, which may
+ * itself be the wake-up run early by a slow clock: its own key would queue nothing.
+ */
+const holdTx = (tx: TenantTransaction, accountId: string, orderId: string, until: Date, jobId: string) =>
+  enqueueTx(tx, accountId, COD_PREPAID_OFFER_JOB, { orderId }, `cod_prepaid:${orderId}:guard:${until.getTime()}:${jobId}`, guardWakeAt(until));
 
 /** Record the result once. An offer that did not reach the buyer also gets its link cancelled, in the same transaction. */
 async function settleOfferTx(tx: TenantTransaction, accountId: string, orderId: string, status: SettledStatus, reason: string | null, now: Date): Promise<void> {
@@ -76,7 +79,7 @@ const settleOffer = (accountId: string, orderId: string, status: SettledStatus, 
   });
 
 /** Decides everything under the order's row lock: whether the offer may be made, its fixed amounts, and where it goes. */
-async function planOffer(accountId: string, orderId: string, guard: ActiveSendGuard | null, now: Date): Promise<Plan> {
+async function planOffer(accountId: string, orderId: string, guard: ActiveSendGuard | null, jobId: string, now: Date): Promise<Plan> {
   return worker(accountId, async (tx): Promise<Plan> => {
     const [order] = await tx.$queryRaw<{ id: string; external_id: string | null; source: string; status: string; currency: string; priced_at: Date | null;
       payment_method: string; paid_at: Date | null; cod_confirmation: string | null; refund_state: string; contact_id: string | null;
@@ -151,7 +154,7 @@ async function planOffer(accountId: string, orderId: string, guard: ActiveSendGu
     const until = guard ? quietHoldUntil(guard, to.contact.phone, now) : null;
     if (until) {
       if (offer && offer.expires_at.getTime() - until.getTime() < MIN_LEFT_MS) return stop('quiet_hours');
-      await holdTx(tx, accountId, orderId, until);
+      await holdTx(tx, accountId, orderId, until, jobId);
       return { kind: 'done', code: 'held_quiet_hours' };
     }
 
@@ -190,17 +193,17 @@ async function offerLink(accountId: string, orderId: string, offer: OfferRow, re
 }
 
 /** Runs one offer job. Returns the code of what happened (tests and the log line). */
-export async function handleCodPrepaidOfferJob(accountId: string, payload: { orderId: string }, meta: { attempts: number; maxAttempts: number }, now = new Date()): Promise<string> {
+export async function handleCodPrepaidOfferJob(accountId: string, payload: { orderId: string }, meta: { jobId: string; attempts: number; maxAttempts: number }, now = new Date()): Promise<string> {
   const { orderId } = payload;
   const code = await runOffer(accountId, orderId, meta, now);
   if (code !== 'sent') console.info('[cod-prepaid] not sent', { orderId, code });
   return code;
 }
 
-async function runOffer(accountId: string, orderId: string, meta: { attempts: number; maxAttempts: number }, now: Date): Promise<string> {
+async function runOffer(accountId: string, orderId: string, meta: { jobId: string; attempts: number; maxAttempts: number }, now: Date): Promise<string> {
   const lastAttempt = meta.attempts >= meta.maxAttempts;
   const guard = await loadActiveSendGuard(accountId);
-  const plan = await planOffer(accountId, orderId, guard, now);
+  const plan = await planOffer(accountId, orderId, guard, meta.jobId, now);
   if (plan.kind === 'uncertain') {
     if (!lastAttempt) throw new UncertainDispatchError();
     return 'outcome_unknown';
@@ -234,7 +237,7 @@ async function runOffer(accountId: string, orderId: string, meta: { attempts: nu
         await settleOffer(accountId, orderId, 'skipped', 'quiet_hours', now);
         return 'quiet_hours';
       }
-      await worker(accountId, (tx) => holdTx(tx, accountId, orderId, verdict.until));
+      await worker(accountId, (tx) => holdTx(tx, accountId, orderId, verdict.until, meta.jobId));
       return 'held_quiet_hours';
     }
     reserved = verdict.reserved;

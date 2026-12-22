@@ -13,6 +13,7 @@ vi.mock('../numbers/use-whatsapp-numbers', () => ({ useWhatsAppNumbers: () => ({
 
 import type { IndiamartSettings } from '@/lib/integrations/indiamart/connection';
 import { AutoReplyFields, IndiamartCard, IndiamartCardView, keyAfter, loadIndiamartSettings, sendIndiamartChange, toRuleDraft, type RuleDraft } from './indiamart-card';
+import { deleteEnquiry, loadUnlinkedEnquiries, UnlinkedEnquiriesView } from './indiamart-unlinked';
 
 const messages = JSON.parse(readFileSync('messages/en.json', 'utf8'));
 const render = (node: React.ReactNode) => renderToStaticMarkup(
@@ -87,5 +88,21 @@ describe('IndiaMART card', () => {
       { id: '2', queryType: 'NEW', queryTime: null, senderName: null, productName: null, followupStatus: null, followupReason: null },
     ] }));
     for (const text of ['Buy-lead', 'Asha', 'Steel pipe', messages.Indiamart.followup.reason.no_phone, 'Not given', 'Other']) expect(html.toLowerCase()).toContain(text.toLowerCase());
+  });
+  it('lists the enquiries without a contact with a Delete button each, and nothing when there are none', async () => {
+    const lead = { id: 'l1', receivedAt: '2026-12-20T09:00:00.000Z', senderName: 'Asha', senderPhone: null, senderEmail: 'asha@example.invalid', senderCompany: null, productName: 'Steel pipe' };
+    const list = (page: React.ComponentProps<typeof UnlinkedEnquiriesView>['page']) => render(
+      <UnlinkedEnquiriesView page={page} busy={false} when={(iso) => iso} onDelete={vi.fn()} onOlder={vi.fn()} />);
+    expect(list({ leads: [], next: null })).toBe('');
+    const html = list({ leads: [lead], next: 'l1' });
+    for (const text of ['Enquiries without a contact', 'asha@example.invalid', 'aria-label="Delete the enquiry of Asha"', 'Show older']) expect(html).toContain(text);
+    expect(list({ leads: [lead], next: null })).not.toContain('Show older');
+    h.fetch.mockResolvedValueOnce(Response.json({ deleted: true }));
+    expect(await deleteEnquiry('l1')).toBe(true);
+    expect(h.fetch).toHaveBeenCalledWith('/api/integrations/indiamart/leads/l1', { method: 'DELETE' });
+    h.fetch.mockResolvedValueOnce(new Response('{}', { status: 500 }));
+    expect(await deleteEnquiry('l1')).toBe(false);
+    h.fetch.mockResolvedValueOnce(new Response('{}', { status: 403 }));
+    expect(await loadUnlinkedEnquiries('l1')).toBeNull();
   });
 });

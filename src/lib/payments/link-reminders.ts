@@ -22,28 +22,21 @@ import { consentRefusal, followupBodyValues, loadTemplate, orderReference, order
 import { formatMoney } from '@/lib/format/money';
 import { getT } from '@/lib/i18n/translate';
 import { dispatchOnce, NotDispatchedError, UncertainDispatchError } from '@/lib/jobs/dispatch';
-import { loadActiveSendGuard, quietHoldUntil, type ActiveSendGuard } from '@/lib/send-guard/guard';
+import { guardWakeAt, loadActiveSendGuard, quietHoldUntil, type ActiveSendGuard } from '@/lib/send-guard/guard';
 import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
 import { assertWhatsAppConversation, getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/whatsapp/numbers';
 import { extractVariableIndices } from '@/lib/whatsapp/template-validators';
 import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity';
+import { enqueueLinkReminderTx, linkReminderIntentKey } from './link-reminder-queue';
 import { paymentRemindersEnabled } from './nudge-flags';
 import { workerPaymentNudgesTx } from './nudge-settings';
 
-export const LINK_REMINDER_JOB = 'payments.link_reminder';
 /** Links found per workspace, slot and sweep; the rest follow in the next one. */
 const BATCH = 100;
 /** A link older than this is left alone, also right after a long outage. */
 const MAX_LINK_AGE_DAYS = 30;
 /** A link must still be payable for this long when its reminder goes out. */
 const MIN_LEFT_MS = 5 * 60_000;
-
-export const linkReminderIntentKey = (linkId: string, slot: number) => `payment_reminder:${linkId}:${slot}`;
-
-async function enqueueTx(tx: TenantTransaction, accountId: string, reminderId: string, dedupeKey: string, runAt: Date): Promise<void> {
-  await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,run_at)
-    VALUES(${LINK_REMINDER_JOB},${accountId}::uuid,${JSON.stringify({ reminderId })}::jsonb,${dedupeKey},${runAt}) ON CONFLICT(dedupe_key) DO NOTHING`;
-}
 
 /** Find this workspace's links that are due a reminder and queue one job each. Returns how many were queued. */
 export async function schedulePaymentReminders(accountId: string, now = new Date()): Promise<number> {
@@ -81,7 +74,7 @@ export async function schedulePaymentReminders(accountId: string, now = new Date
       ON CONFLICT (account_id,payment_link_id,slot) DO NOTHING
       RETURNING id::text AS id, payment_link_id::text AS payment_link_id, slot::int AS slot`;
     const due = [...first, ...second];
-    for (const row of due) await enqueueTx(tx, accountId, row.id, `payrem:${row.payment_link_id}:${row.slot}`, now);
+    for (const row of due) await enqueueLinkReminderTx(tx, accountId, row.id, `payrem:${row.payment_link_id}:${row.slot}`, now);
     return due.length;
   });
 }
@@ -124,7 +117,7 @@ async function settleTx(tx: TenantTransaction, accountId: string, reminderId: st
     WHERE account_id=${accountId}::uuid AND id=${reminderId}::uuid AND (status='queued' OR (status='outcome_unknown' AND ${status}='sent'))`;
 }
 
-async function planReminder(accountId: string, reminderId: string, guard: ActiveSendGuard | null, now: Date): Promise<Plan> {
+async function planReminder(accountId: string, reminderId: string, guard: ActiveSendGuard | null, jobId: string, now: Date): Promise<Plan> {
   return worker(accountId, async (tx): Promise<Plan> => {
     const [row] = await tx.$queryRaw<{ payment_link_id: string; slot: number; status: string }[]>`
       SELECT payment_link_id::text AS payment_link_id, slot::int AS slot, status FROM payment_link_reminders
@@ -191,7 +184,8 @@ async function planReminder(accountId: string, reminderId: string, guard: Active
     if (until) {
       if (link.expires_at && until.getTime() >= link.expires_at.getTime() - MIN_LEFT_MS) return settle('skipped', 'quiet_hours');
       await tx.$executeRaw`UPDATE payment_link_reminders SET due_at=${until} WHERE account_id=${accountId}::uuid AND id=${reminderId}::uuid`;
-      await enqueueTx(tx, accountId, reminderId, `payrem:${link.id}:${row.slot}:guard:${until.getTime()}`, until);
+      // Named after this job, which may itself be the wake-up run early by a slow clock: its own key would queue nothing.
+      await enqueueLinkReminderTx(tx, accountId, reminderId, `payrem:${link.id}:${row.slot}:guard:${until.getTime()}:${jobId}`, guardWakeAt(until));
       return { kind: 'done', code: 'held_quiet_hours' };
     }
     return { kind: 'send', link, slot: row.slot, contactId: contact.id, conversationId: conversation.id, name: contact.name || '-', template };
@@ -199,17 +193,17 @@ async function planReminder(accountId: string, reminderId: string, guard: Active
 }
 
 /** Runs one reminder job. Returns the code of what happened (tests and the log line). */
-export async function handleLinkReminderJob(accountId: string, payload: { reminderId: string }, meta: { attempts: number; maxAttempts: number }, now = new Date()): Promise<string> {
+export async function handleLinkReminderJob(accountId: string, payload: { reminderId: string }, meta: { jobId: string; attempts: number; maxAttempts: number }, now = new Date()): Promise<string> {
   const { reminderId } = payload;
   const code = await runReminder(accountId, reminderId, meta, now);
   if (code !== 'sent') console.info('[payment-reminder] not sent', { reminderId, code });
   return code;
 }
 
-async function runReminder(accountId: string, reminderId: string, meta: { attempts: number; maxAttempts: number }, now: Date): Promise<string> {
+async function runReminder(accountId: string, reminderId: string, meta: { jobId: string; attempts: number; maxAttempts: number }, now: Date): Promise<string> {
   const lastAttempt = meta.attempts >= meta.maxAttempts;
   const settle = (status: ReminderStatus, reason: string | null) => worker(accountId, (tx) => settleTx(tx, accountId, reminderId, status, reason, now));
-  const plan = await planReminder(accountId, reminderId, await loadActiveSendGuard(accountId), now);
+  const plan = await planReminder(accountId, reminderId, await loadActiveSendGuard(accountId), meta.jobId, now);
   if (plan.kind === 'uncertain') {
     if (!lastAttempt) throw new UncertainDispatchError();
     return 'outcome_unknown';

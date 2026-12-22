@@ -542,6 +542,7 @@ export function Step4ScheduleSend({
         </p>
       )}
 
+      {capInvalid && <p id="campaign-cost-cap-missing" role="status" className="text-sm text-destructive">{tc('costCapMissing')}</p>}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
         <Button
           variant="outline"
@@ -571,6 +572,7 @@ export function Step4ScheduleSend({
             render={
               <Button
                 disabled={!name.trim() || isProcessing || !scheduleValid || reachState !== 'ready' || (sendWindow !== null && sendWindow.start === sendWindow.end) || (showFailedTag && failedTag !== null && !failedTagName) || capInvalid}
+                aria-describedby={capInvalid ? 'campaign-cost-cap-missing' : undefined}
                 className="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
               />
             }

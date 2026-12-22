@@ -181,8 +181,9 @@ export async function transitionOrder(ctx: StaffContext, orderId: string, input:
 
 /** While a pay-now offer (ie-f) can still be paid online, the goods must not leave: the courier would collect the cash as well. */
 async function assertNoOpenOffer(tx: TenantTransaction, accountId: string, order: LockedOrder): Promise<void> {
-  if (order.unpaidCod && (await openPrepaidOfferTx(tx, accountId, order.id)))
-    throw new OrderError(409, 'prepaid_offer_open', 'A pay-now offer is still open for this order');
+  const hold = order.unpaidCod ? await openPrepaidOfferTx(tx, accountId, order.id) : null;
+  if (hold === 'paid') throw new OrderError(409, 'prepaid_offer_paid', 'The buyer paid online and the payment is not recorded yet');
+  if (hold) throw new OrderError(409, 'prepaid_offer_open', 'A pay-now offer is still open for this order');
 }
 
 /** Staff-recorded dispatch of a paid order, with an optional tracking note; queues the customer notice. */

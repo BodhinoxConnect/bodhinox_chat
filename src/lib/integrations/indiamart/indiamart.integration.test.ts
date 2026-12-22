@@ -7,6 +7,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 const h = vi.hoisted(() => ({ safeFetch: vi.fn() }));
 vi.mock('@/lib/webhooks/safe-fetch', async (original) => ({ ...(await original<typeof import('@/lib/webhooks/safe-fetch')>()), safeFetch: h.safeFetch }));
 
+import { DELETE as eraseLead } from '@/app/api/integrations/indiamart/leads/[id]/route';
+import { GET as listLeads } from '@/app/api/integrations/indiamart/leads/route';
 import { DELETE, GET, POST } from '@/app/api/integrations/indiamart/route';
 import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
@@ -14,6 +16,7 @@ import { decrypt } from '@/lib/whatsapp/encryption';
 import {
   cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureRole, type TenantFixture, type TenantPair,
 } from '@/test/tenancy/fixtures';
+import { eraseIndiamartLead, listUnlinkedIndiamartLeads } from './connection';
 import { handleIndiamartPullJob } from './leads';
 import { scheduleIndiamartPulls } from './schedule';
 
@@ -164,6 +167,57 @@ describe.skipIf(!fixtureDatabaseUrls())('IndiaMART connection and pulls (ie-g, r
     expect(await n('contacts WHERE account_id=$1', [a.accountId])).toBe(contacts);
     expect((await stored(a, gone.UNIQUE_QUERY_ID))[0].contact_id).toBeNull();
     expect((await stored(a, erased.UNIQUE_QUERY_ID))[0]).toMatchObject({ status: 'erased', message: null, contact_id: null });
+  });
+
+  it('lets an admin empty an enquiry no contact holds, for good', async () => {
+    await connect(a);
+    await connect(b, OTHER_KEY);
+    const loose = enquiry(), kept = enquiry();
+    await pull(a, leads(loose, kept));
+    await pull(b, leads(loose));
+    // Its contact was deleted, so erasing a contact can never reach it.
+    const [row] = await stored(a, loose.UNIQUE_QUERY_ID);
+    const [theirs] = await stored(b);
+    await q('DELETE FROM contacts WHERE id=$1', [row.contact_id]);
+    await q('DELETE FROM contacts WHERE id=$1', [theirs.contact_id]);
+    const list = async (t: TenantFixture, role: FixtureRole = 'admin') => listLeads(await signedRequest(t.users[role], 'GET', `${PATH}/leads`));
+    const erase = async (t: TenantFixture, role: FixtureRole, id: string) =>
+      eraseLead(await signedRequest(t.users[role], 'DELETE', `${PATH}/leads/${id}`), { params: Promise.resolve({ id }) });
+    const page = await (await list(a)).json();
+    expect(page).toEqual({ next: null, leads: [expect.objectContaining({ id: row.id })] });
+    expect((await list(a, 'agent')).status).toBe(403);
+    expect((await erase(a, 'agent', row.id)).status).toBe(403);
+    expect((await erase(a, 'admin', theirs.id)).status).toBe(404);
+    expect((await erase(a, 'admin', 'nope')).status).toBe(404);
+    vi.stubEnv('INDIAMART_ENABLED', '');
+    expect((await list(a)).status).toBe(404);
+    expect((await erase(a, 'admin', row.id)).status).toBe(200); // also while the switch is off
+    vi.stubEnv('INDIAMART_ENABLED', 'true');
+    expect((await erase(a, 'admin', row.id)).status).toBe(404);
+    expect(await q(`SELECT status, sender_name, sender_phone, sender_email, sender_company, sender_city, sender_state, subject, product_name, message, contact_id
+      FROM indiamart_leads WHERE id=$1`, [row.id])).toEqual([{ status: 'erased', sender_name: null, sender_phone: null, sender_email: null, sender_company: null,
+      sender_city: null, sender_state: null, subject: null, product_name: null, message: null, contact_id: null }]);
+    expect(await q("SELECT user_id::text AS user_id, metadata FROM audit_logs WHERE account_id=$1 AND action='integrations.indiamart_lead_delete' AND resource_id=$2", [a.accountId, row.id]))
+      .toEqual([{ user_id: a.users.admin.userId, metadata: expect.anything() }]);
+    await pull(a, leads(loose, kept));
+    expect((await stored(a, loose.UNIQUE_QUERY_ID))[0]).toMatchObject({ status: 'erased', message: null, contact_id: null });
+    expect((await stored(a, kept.UNIQUE_QUERY_ID))[0].status).toBe('stored');
+    expect((await stored(b))[0]).toMatchObject({ id: theirs.id, status: 'stored' });
+  });
+
+  it('lists every enquiry without a contact, a page at a time, also after the last one shown was deleted', async () => {
+    await q(`INSERT INTO indiamart_leads(account_id,connection_id,unique_query_id,received_at) SELECT $1, gen_random_uuid(), 'p' || n, now() - (n/2) * interval '1 minute' FROM generate_series(1,45) n`, [a.accountId]);
+    const actor = { accountId: a.accountId, userId: a.users.admin.userId, role: 'admin' as const };
+    const seen: string[] = [];
+    let before: string | null = null;
+    do {
+      const page = await listUnlinkedIndiamartLeads(actor, before);
+      seen.push(...page.leads.map((lead) => lead.id));
+      before = page.next;
+      if (before) expect(await eraseIndiamartLead(actor, before)).toBe(true);
+    } while (before);
+    expect([seen.length, new Set(seen).size]).toEqual([45, 45]);
+    await expect(listUnlinkedIndiamartLeads(actor, 'x')).rejects.toMatchObject({ status: 400 });
   });
 
   it('waits longer each time IndiaMART says too soon, and the next good pull covers the gap', async () => {

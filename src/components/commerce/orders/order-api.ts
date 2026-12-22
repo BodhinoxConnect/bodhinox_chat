@@ -72,7 +72,9 @@ export interface OrderDetail extends OrderListItem {
   paid_at: string | null;
   amount_paid_minor: number;
   /** The offer to pay online instead of cash on delivery, and its discount once paid that way; absent from older responses. */
-  prepaid_offer?: { status: string; discount_minor: number; amount_minor: number; expires_at: string; settled: boolean; link_id: string | null; link_status: string | null } | null;
+  prepaid_offer?: { status: string; discount_minor: number; amount_minor: number; expires_at: string; settled: boolean; link_id: string | null; link_status: string | null;
+    /** Why the goods wait for it; null or absent when it holds nothing. */
+    holds?: "open" | "paid" | null } | null;
   prepaid_discount_minor?: number;
   amount_refunded_minor: number;
   refund_state: RefundState;
@@ -368,7 +370,7 @@ export interface OrderEditRecord {
 
 export interface OrderEditState {
   version: number;
-  blocked: "not_editable" | "payment_link_open" | "refund_in_flight" | null;
+  blocked: "not_editable" | "payment_link_open" | "payment_link_paid" | "refund_in_flight" | null;
   currency: string;
   lines: Array<{ id: string; variant_id: string | null; name: string | null; sku: string | null; quantity: number; shipped: number; unit_price_minor: number }>;
   balance_due_minor: number;

@@ -408,7 +408,8 @@ export async function requestShipment(
       if (!readyToShip(order)) throw new ShipmentError('order_not_paid');
       if (order.refunded_full) throw new ShipmentError('order_refunded');
       // ie-f: a pay-now link that can still be paid would collect the money twice with the courier's cash; it ends or is cancelled first.
-      if (order.unpaid_cod && await openPrepaidOfferTx(tx, ctx.accountId, orderId)) throw new ShipmentError('prepaid_offer_open');
+      const hold = order.unpaid_cod ? await openPrepaidOfferTx(tx, ctx.accountId, orderId) : null;
+      if (hold) throw new ShipmentError(hold === 'paid' ? 'prepaid_offer_paid' : 'prepaid_offer_open');
       // Under the order lock: what every live shipment already carries, then what this one may take.
       const lines = await orderLinesShipped(tx, ctx.accountId, orderId);
       const plan = planShipmentItems(lines, items);

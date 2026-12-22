@@ -45,7 +45,7 @@ describe('classifyIndiamartAnswer', () => {
     [200, { CODE: 429, MESSAGE: 'Too Many  Requests' }, 'blocked'], [429, { APP_AUTH_FAILURE_CODE: 429 }, 'blocked'],
     [200, { CODE: 400 }, 'bad_request'], [200, { CODE: 500 }, 'retry'], [200, { CODE: 'odd', RESPONSE: [] }, 'leads'],
   ])('HTTP %i %j is %s', (status, body, kind) => expect(classifyIndiamartAnswer(status, JSON.stringify(body))).toBe(kind));
-  it.each([[200, '<html>', 'retry'], [429, '', 'throttled'], [401, '', 'key_invalid'], [503, 'down', 'retry'], [204, '', 'empty'], [302, '', 'retry']])(
+  it.each([[200, '<html>', 'retry'], [429, '', 'throttled'], [401, '', 'key_invalid'], [403, '', 'retry'], [403, '<html>Forbidden', 'retry'], [403, '{"CODE":403}', 'key_invalid'], [503, 'down', 'retry'], [204, '', 'empty'], [302, '', 'retry']])(
     'HTTP %i with %j is %s', (status, body, kind) => expect(classifyIndiamartAnswer(status, body)).toBe(kind));
 });
 

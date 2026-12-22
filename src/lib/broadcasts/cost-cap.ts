@@ -280,42 +280,40 @@ export async function setCampaignCostCap(scope: TenantContext, broadcastId: stri
 }
 
 /**
- * Whether resuming a campaign that a cap paused would only pause it again, and why. Reads the people not counted yet
- * (at most a few groups of country and category): the caps must leave room for the cheapest of them, because a cap is
- * rarely an exact multiple of a price. With nobody pending, a "Retry failed" pass was paused: then its failed people
- * count instead. Takes no lock; the claim decides for real.
+ * Whether resuming a campaign that a cap paused would only pause it again, and why. The caps must leave room for the
+ * person who is really next, in the order of planBroadcastResume (whatsapp/broadcast-resume.ts), leaving out those it
+ * skips: with room only for a cheaper person further down, Resume would pause at once and alert every admin again. With
+ * nobody pending, a "Retry failed" pass was paused: then its failed people count instead. Takes no lock; the claim
+ * decides for real.
  */
 export async function costCapStillReached(scope: TenantContext, broadcastId: string): Promise<CostCapHit | null> {
   return withTenant(scope, async (tx) => {
-    const [row] = await tx.$queryRaw<{ cap: string | null; hit: CostCapHit | null; allowed: boolean; spent: string }[]>`
-      SELECT b.cost_cap_minor::text AS cap, b.cost_cap_hit AS hit, b.cost_unpriced_allowed AS allowed,
+    const [row] = await tx.$queryRaw<{ cap: string | null; allowed: boolean; spent: string }[]>`
+      SELECT b.cost_cap_minor::text AS cap, b.cost_unpriced_allowed AS allowed,
         (SELECT coalesce(sum(s.claimed_minor),0)::text FROM campaign_cost_spend s WHERE s.account_id=b.account_id AND s.broadcast_id=b.id) AS spent
       FROM broadcasts b WHERE b.account_id=${scope.accountId}::uuid AND b.id=${broadcastId}::uuid`;
     if (!row) return null;
     const month = await readWorkspaceCost(tx, scope.accountId);
     if (row.cap === null && month.monthly_cap_minor === null) return null;
-    const groups = await tx.$queryRaw<{ prefix: string; category: string | null }[]>(Prisma.sql`
+    const [next] = await tx.$queryRaw<{ claimed: boolean; prefix: string; category: string | null }[]>(Prisma.sql`
       WITH own AS (SELECT ${CAMPAIGN_CATEGORY} AS category FROM broadcasts b WHERE b.account_id=${scope.accountId}::uuid AND b.id=${broadcastId}::uuid),
       versions AS (SELECT b.id, ${CAMPAIGN_CATEGORY} AS category FROM broadcast_variants b WHERE b.account_id=${scope.accountId}::uuid AND b.broadcast_id=${broadcastId}::uuid)
-      SELECT DISTINCT CASE WHEN c.phone_normalized ~ '^[0-9]{8,15}$' THEN left(c.phone_normalized,4) ELSE '' END AS prefix,
+      SELECT r.cost_claimed_minor IS NOT NULL AS claimed, CASE WHEN c.phone_normalized ~ '^[0-9]{8,15}$' THEN left(c.phone_normalized,4) ELSE '' END AS prefix,
         coalesce(v.category, own.category) AS category
       FROM broadcast_recipients r CROSS JOIN own
-      LEFT JOIN contacts c ON c.account_id=r.account_id AND c.id=r.contact_id
+      JOIN contacts c ON c.account_id=r.account_id AND c.id=r.contact_id
       LEFT JOIN versions v ON v.id=r.variant_id
-      WHERE r.account_id=${scope.accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid AND r.cost_claimed_minor IS NULL
-        AND (r.status='pending' OR (r.status='failed' AND r.outcome_uncertain_at IS NULL
-          AND (r.error_code IS NULL OR r.error_code NOT IN (${Prisma.join([...FINAL_RECIPIENT_CODES])}))
-          AND NOT EXISTS (SELECT 1 FROM broadcast_recipients p
-            WHERE p.account_id=r.account_id AND p.broadcast_id=r.broadcast_id AND p.status='pending')))`);
-    if (!groups.length) return null;
+      WHERE r.account_id=${scope.accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid AND r.outcome_uncertain_at IS NULL
+        AND (r.error_code IS NULL OR r.error_code NOT IN (${Prisma.join([...FINAL_RECIPIENT_CODES])}))
+        AND c.blocked_at IS NULL AND c.opted_out_at IS NULL AND (c.phone_normalized ~ '^[1-9][0-9]{7,14}$' OR c.wa_user_id IS NOT NULL)
+        AND (r.status='pending' OR (r.status='failed' AND NOT EXISTS (SELECT 1 FROM broadcast_recipients p
+          WHERE p.account_id=r.account_id AND p.broadcast_id=r.broadcast_id AND p.status='pending')))
+      ORDER BY r.created_at, r.id LIMIT 1`);
+    if (!next || next.claimed) return null;
     const cards = await listRateCards({ currency: COST_CAP_CURRENCY }, tx);
-    const units = groups.map((g) => priceUnits(cards, g.category, g.prefix.padEnd(8, '0')));
-    const missing = units.includes(null);
-    if (missing && row.hit === 'unpriced' && !row.allowed) return 'unpriced';
-    // People without a price are free to go only when an admin allowed it.
-    const cheapest = Math.min(...units.map((u) => u ?? (row.allowed ? 0 : Infinity)));
-    if (cheapest === Infinity) return 'unpriced';
-    const over = (spentMinor: number | string, capMinor: number | string | null) => capMinor !== null && toUnits(spentMinor) + cheapest > toUnits(capMinor);
+    const units = priceUnits(cards, next.category, next.prefix.padEnd(8, '0'));
+    if (units === null) return row.allowed ? null : 'unpriced';
+    const over = (spentMinor: number | string, capMinor: number | string | null) => capMinor !== null && toUnits(spentMinor) + units > toUnits(capMinor);
     if (over(row.spent, row.cap)) return 'campaign';
     return over(month.month_spent_minor, month.monthly_cap_minor) ? 'month' : null;
   });

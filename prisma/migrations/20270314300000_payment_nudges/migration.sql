@@ -1,11 +1,14 @@
 -- ie-f: "pay now instead of cash on delivery" offers and reminders for unpaid payment links.
 --
--- Additive: three new empty tables, nothing existing is changed or locked. They are written only while
--- COD_TO_PREPAID_ENABLED or PAYMENT_REMINDERS_ENABLED is on (both default off).
+-- Additive: three new empty tables; nothing existing is changed. Their foreign key to accounts briefly blocks writes to accounts. The
+-- keys to orders and payment_links follow in files of their own (20270314300100 to 20270314300400), because one transaction must never
+-- hold locks on two tables in use. The tables are written only while COD_TO_PREPAID_ENABLED or PAYMENT_REMINDERS_ENABLED is on (both
+-- default off).
 --   payment_nudge_settings  what an admin chose, per workspace; no row = both off.
 --   cod_prepaid_offers      the proof that a cash-on-delivery order may be paid online for less. Only the worker writes
 --                           it: a payment below the amount due is credited only against such a row (payments/settle.ts).
 --   payment_link_reminders  one row per link and reminder.
+-- If this fails (lock timeout), nothing is applied: prisma migrate resolve --rolled-back 20270314300000_payment_nudges, then deploy again.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 
@@ -61,8 +64,7 @@ CREATE TABLE cod_prepaid_offers (
   updated_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT cod_prepaid_offers_amounts CHECK (amount_minor = order_due_minor - discount_minor),
   UNIQUE (account_id, id),
-  UNIQUE (account_id, order_id),
-  FOREIGN KEY (account_id, order_id) REFERENCES orders(account_id, id) ON DELETE CASCADE
+  UNIQUE (account_id, order_id) -- the foreign key to orders: 20270314300100
 );
 
 ALTER TABLE cod_prepaid_offers ENABLE ROW LEVEL SECURITY;
@@ -86,8 +88,7 @@ CREATE TABLE payment_link_reminders (
   sent_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (account_id, payment_link_id, slot),
-  FOREIGN KEY (account_id, payment_link_id) REFERENCES payment_links(account_id, id) ON DELETE CASCADE
+  UNIQUE (account_id, payment_link_id, slot) -- the foreign key to payment_links: 20270314300300
 );
 
 ALTER TABLE payment_link_reminders ENABLE ROW LEVEL SECURITY;

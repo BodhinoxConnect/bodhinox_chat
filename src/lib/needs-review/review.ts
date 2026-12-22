@@ -45,6 +45,8 @@ import { COMMERCE_EVENT_JOB } from '@/lib/commerce/event-rules';
 import { queueConfirmedWinbackTx } from '@/lib/commerce/winback';
 import { queueConfirmedIndiamartFollowupTx } from '@/lib/integrations/indiamart/followup-queue';
 import { queueConfirmedLeadFollowupTx } from '@/lib/meta-ads/lead-followup-queue';
+import { queueConfirmedCodPrepaidOfferTx } from '@/lib/payments/cod-prepaid-rules';
+import { queueConfirmedLinkReminderTx } from '@/lib/payments/link-reminder-queue';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { crmBackfillEnabled } from '@/lib/integrations/crm/config';
 import { queueCrmSyncTx } from '@/lib/integrations/crm/sync-queue';
@@ -339,6 +341,8 @@ export async function resolveNeedsReview(ctx: TenantContext & { userId: string }
       await queueConfirmedBrowseReminderTx(tx, accountId, row.k, row.id);
       await queueConfirmedLeadFollowupTx(tx, accountId, row.k, row.id);
       await queueConfirmedIndiamartFollowupTx(tx, accountId, row.k, row.id);
+      await queueConfirmedCodPrepaidOfferTx(tx, accountId, row.k, row.id);
+      await queueConfirmedLinkReminderTx(tx, accountId, row.k, row.id);
       // The results report (v1.4-k) reads the ledgers of these two as well, so there their rows must be settled too.
       if (shopAutomationResultsEnabled()) {
         await queueConfirmedCartReminderTx(tx, accountId, row.k, row.id);

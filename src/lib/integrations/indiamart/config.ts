@@ -1,7 +1,7 @@
 // ie-g: IndiaMART leads (the switch, the fixed codes and the intervals; no node imports, the browser reads this too).
 // INDIAMART_ENABLED (exactly "true"; Bodhinox-Worker first, then Bodhinox-Web; default off). Off: no pull is queued, a queued job ends
 // before any query or call, an auto-reply already queued settles 'disabled', every /api/integrations/indiamart route answers 404 except
-// DELETE (disconnect still works) and the settings card hides itself.
+// DELETE (disconnecting and deleting an enquiry still work) and the settings card hides itself.
 
 type Env = Record<string, string | undefined>;
 

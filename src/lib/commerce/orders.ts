@@ -15,6 +15,7 @@ import { isCodConfirmation, type CodConfirmation } from './cart-followups';
 import { isVariableMap } from './event-rules';
 import { parseDiscountDetails, type StoredDiscountDetail } from './auto-discounts';
 import { minorFromDb } from './money';
+import { openPrepaidOfferTx, type PrepaidOfferHold } from '@/lib/payments/cod-prepaid-rules';
 import { classifyMaskedPhoneSearch, loadPhoneMask } from '@/lib/inbox/masking-apply';
 import { transitionOrder } from './order-lifecycle';
 import { loadOrderRisks, type OrderRisk } from './order-risk';
@@ -39,7 +40,9 @@ export type OrderErrorCode = 'invalid' | 'not_found' | 'bad_transition' | 'confl
   /** An order of a connected Shopify or WooCommerce store: only its internal note and tags change here. */
   | 'external_readonly'
   /** A pay-now offer of a cash-on-delivery order can still be paid online (ie-f). */
-  | 'prepaid_offer_open';
+  | 'prepaid_offer_open'
+  /** The offer was paid online and that payment is not recorded here yet: the order waits for it. */
+  | 'prepaid_offer_paid';
 export class OrderError extends Error {
   constructor(readonly status: number, readonly code: OrderErrorCode, message: string) {
     super(message);
@@ -205,6 +208,8 @@ export interface OrderDetail extends OrderListItem {
 /** `link_status` null: its payment link was not made. */
 export interface PrepaidOfferView {
   status: string; discount_minor: number; amount_minor: number; expires_at: string; settled: boolean; link_id: string | null; link_status: string | null;
+  /** Why the goods must wait for this offer, or null when it holds nothing (cod-prepaid-rules.ts decides). */
+  holds: PrepaidOfferHold | null;
 }
 
 export interface OrderFilters {
@@ -454,7 +459,8 @@ async function readPrepaidOffer(tx: TenantTransaction, accountId: string, orderI
     SELECT f.status, f.discount_minor, f.amount_minor, f.expires_at, (f.settled_at IS NOT NULL) AS settled, l.id::text AS link_id, l.status AS link_status
     FROM cod_prepaid_offers f LEFT JOIN payment_links l ON l.account_id=f.account_id AND l.reference_id=f.reference_id
     WHERE f.account_id=${accountId}::uuid AND f.order_id=${orderId}::uuid`;
-  return row ? { ...row, discount_minor: minorFromDb(row.discount_minor)!, amount_minor: minorFromDb(row.amount_minor)!, expires_at: row.expires_at.toISOString() } : null;
+  return row ? { ...row, discount_minor: minorFromDb(row.discount_minor)!, amount_minor: minorFromDb(row.amount_minor)!, expires_at: row.expires_at.toISOString(),
+    holds: await openPrepaidOfferTx(tx, accountId, orderId) } : null;
 }
 
 async function readOrder(tx: TenantTransaction, accountId: string, id: string): Promise<OrderDetail> {

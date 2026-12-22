@@ -22,7 +22,10 @@ import { useReportDirty } from "./section-dirty";
 
 const URL = "/api/commerce/marketing-settings/payment-nudges";
 const NO_TEMPLATE = "none";
-const SAVE_ERRORS: Record<string, string> = { template_not_found: "errors.template", wrong_category: "errors.wrongCategory", unavailable: "errors.unavailable" };
+const SAVE_ERRORS: Record<string, string> = { invalid: "errors.invalid", template_not_found: "errors.template", wrong_category: "errors.wrongCategory", unavailable: "errors.unavailable" };
+
+/** The text for a refused save. Only the server's own codes explain it; no answer, 403, 429 or 500 is "try again". */
+export const saveErrorKey = (code: string | undefined): string => SAVE_ERRORS[code ?? ""] ?? "errors.failed";
 
 /** As typed: numbers are text until they are saved. A template is "name|language", or "none"; an empty `gap2` = one reminder. */
 export interface NudgesDraft {
@@ -93,7 +96,7 @@ export function PaymentNudgesCard({ canEdit }: { canEdit: boolean }) {
     const res = await authFetch(URL, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
     setBusy(false);
     const data = (await res?.json().catch(() => null)) as (PaymentNudgeView & { code?: string }) | null;
-    if (!res?.ok || !data) return void toast.error(t(SAVE_ERRORS[data?.code ?? ""] ?? "errors.invalid"));
+    if (!res?.ok || !data) return void toast.error(t(saveErrorKey(data?.code)));
     show(data);
     toast.success(t("saved"));
   };
@@ -133,11 +136,13 @@ export function PaymentNudgesForm({ view, draft, canEdit, busy, onChange, onSave
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
                 <Label htmlFor="pn-percent">{t("offer.percent")}</Label>
-                <Input id="pn-percent" inputMode="decimal" value={draft.percent} disabled={!canEdit} onChange={(e) => set({ percent: e.target.value })} />
+                <Input id="pn-percent" aria-describedby="pn-percent-range" inputMode="decimal" value={draft.percent} disabled={!canEdit} onChange={(e) => set({ percent: e.target.value })} />
+                <p id="pn-percent-range" className="text-xs text-muted-foreground">{t("range", { min: OFFER.bpsMin / 100, max: OFFER.bpsMax / 100 })}</p>
               </div>
               <div className="space-y-1">
                 <Label htmlFor="pn-hours">{t("offer.validHours")}</Label>
-                <Input id="pn-hours" inputMode="numeric" value={draft.validHours} disabled={!canEdit} onChange={(e) => set({ validHours: e.target.value })} />
+                <Input id="pn-hours" aria-describedby="pn-hours-range" inputMode="numeric" value={draft.validHours} disabled={!canEdit} onChange={(e) => set({ validHours: e.target.value })} />
+                <p id="pn-hours-range" className="text-xs text-muted-foreground">{t("range", { min: OFFER.hoursMin, max: OFFER.hoursMax })}</p>
               </div>
             </div>
             <div className="space-y-1">
@@ -161,11 +166,13 @@ export function PaymentNudgesForm({ view, draft, canEdit, busy, onChange, onSave
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
                 <Label htmlFor="pn-gap1">{t("reminders.gap1")}</Label>
-                <Input id="pn-gap1" inputMode="decimal" value={draft.gap1} disabled={!canEdit} onChange={(e) => set({ gap1: e.target.value })} />
+                <Input id="pn-gap1" aria-describedby="pn-gap1-range" inputMode="decimal" value={draft.gap1} disabled={!canEdit} onChange={(e) => set({ gap1: e.target.value })} />
+                <p id="pn-gap1-range" className="text-xs text-muted-foreground">{t("range", { min: REMIND.gapMinMinutes / 60, max: REMIND.gapMaxMinutes / 60 })}</p>
               </div>
               <div className="space-y-1">
                 <Label htmlFor="pn-gap2">{t("reminders.gap2")}</Label>
-                <Input id="pn-gap2" inputMode="decimal" value={draft.gap2} disabled={!canEdit} onChange={(e) => set({ gap2: e.target.value })} />
+                <Input id="pn-gap2" aria-describedby="pn-gap2-range" inputMode="decimal" value={draft.gap2} disabled={!canEdit} onChange={(e) => set({ gap2: e.target.value })} />
+                <p id="pn-gap2-range" className="text-xs text-muted-foreground">{t("range", { min: REMIND.gapMinMinutes / 60, max: REMIND.gapMaxMinutes / 60 })}</p>
               </div>
             </div>
             <div className="space-y-1">

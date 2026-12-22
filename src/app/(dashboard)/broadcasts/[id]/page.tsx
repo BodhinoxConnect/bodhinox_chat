@@ -553,8 +553,7 @@ export default function BroadcastDetailPage() {
           <div>
             {/* Paused by the system after a Meta refusal: why, and what to do before resuming. */}
             {broadcast.pause_reason && (
-              <p className="font-medium text-foreground">{t(`pauseReason.${broadcast.pause_reason === 'cost_cap'
-                ? `cost_cap_${broadcast.cost_cap_hit ?? 'campaign'}` : pauseReasonKey(broadcast.pause_reason)}`)}</p>
+              <p className="font-medium text-foreground">{t(`pauseReason.${pauseReasonKey(broadcast)}`)}</p>
             )}
             {/* "Resume to keep sending" is wrong while its template is in review, or once Meta changed it. */}
             {broadcast.pause_reason !== 'awaiting_template' && broadcast.pause_reason !== 'template_changed' && (

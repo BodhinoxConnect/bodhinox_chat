@@ -10197,7 +10197,8 @@
       "pickup_order": "Este pedido se recoge en la tienda, así que no tiene envío por mensajería.",
       "over_shipped": "Es más de lo que queda por enviar de este artículo.",
       "external_readonly": "Este pedido se gestiona en su tienda Shopify o WooCommerce. Cámbialo allí.",
-      "prepaid_offer_open": "Todavía hay una oferta de pago inmediato abierta para este pedido. Espera a que termine o cancélala en el pedido."
+      "prepaid_offer_open": "Todavía hay una oferta de pago inmediato abierta para este pedido. Espera a que termine o cancélala en el pedido.",
+      "prepaid_offer_paid": "El comprador ya pagó este pedido en línea y el pago aún no está registrado aquí. Espera unos minutos. Si sigue igual, el proveedor de pagos se desconectó o se cambió: vuelve a conectarlo para que el pago se pueda registrar."
     },
     "demo": {
       "noConnect": "Este es el espacio de demostración, así que no se puede conectar ningún número de WhatsApp, cuenta de Instagram ni cuenta de Meta Ads.",
@@ -12114,6 +12115,7 @@
         "codFee": "Cargo por pago contra entrega",
         "refundedInFull": "Este pedido se reembolsó por completo, así que no se puede enviar. Usa Cancelar y reembolsar para cerrarlo.",
         "prepaidOfferOpen": "Todavía hay una oferta de pago inmediato abierta para este pedido. Espera a que termine o cancélala primero en el pedido.",
+        "prepaidOfferPaid": "El comprador ya pagó este pedido en línea y el pago aún no está registrado aquí. Espera unos minutos. Si sigue igual, el proveedor de pagos se desconectó o se cambió: vuelve a conectarlo para que el pago se pueda registrar.",
         "freeShipping": "{name} (envío gratis)",
         "storeCreditPaid": "Pagado con crédito de tienda",
         "pointsPaid": "Pagado con {points} puntos",
@@ -12293,6 +12295,7 @@
         "open": "Editar pedido",
         "blocked": {
           "payment_link_open": "Este pedido todavía tiene un enlace de pago abierto. Cancélalo antes de editar el pedido.",
+          "payment_link_paid": "El comprador ya pagó este pedido en línea y el pago todavía se está registrando. Inténtalo de nuevo en unos minutos. Si sigue igual, comprueba que el proveedor de pagos esté conectado.",
           "refund_in_flight": "Hay un reembolso de este pedido en curso. Edita el pedido cuando termine.",
           "not_editable": "Este pedido ya no se puede editar."
         },
@@ -12372,6 +12375,7 @@
           "below_shipped": "No puedes bajar de la cantidad que ya se envió.",
           "out_of_stock": "No hay stock suficiente para este cambio.",
           "payment_link_open": "Este pedido todavía tiene un enlace de pago abierto. Cancélalo primero.",
+          "payment_link_paid": "El comprador ya pagó este pedido en línea y el pago todavía se está registrando. Inténtalo de nuevo en unos minutos. Si sigue igual, comprueba que el proveedor de pagos esté conectado.",
           "refund_in_flight": "Hay un reembolso de este pedido en curso.",
           "invoice_issued": "Ya se emitió una factura fiscal de este pedido. Solo se permite una reducción que reembolse al cliente.",
           "offline_payment": "Confirma que el dinero se devolvió fuera de la aplicación.",
@@ -12521,6 +12525,11 @@
           "discount": "Descuento por pagar ahora",
           "paidOnline": "Pagado en línea (era contra reembolso)",
           "open": "Oferta de pago inmediato de {amount} enviada, termina {time}. Hasta entonces no se puede reservar el mensajero.",
+          "waiting": "La oferta de pago inmediato de {amount} está pendiente de envío, termina {time}. Hasta entonces no se puede reservar el mensajero.",
+          "unclear": "No está confirmado que la oferta de pago inmediato de {amount} haya llegado al comprador. Se puede pagar hasta {time}. Hasta entonces no se puede reservar el mensajero.",
+          "notSent": "La oferta de pago inmediato de {amount} no se envió y su enlace de pago se está cerrando. Hasta que termine no se puede reservar el mensajero.",
+          "partlyPaid": "El comprador pagó en línea una parte de la oferta de pago inmediato de {amount}. No se puede reservar el mensajero. Revisa el pago con tu proveedor de pagos.",
+          "paidWaiting": "El comprador pagó {amount} en línea con la oferta de pago inmediato y el pago aún no está registrado aquí. Hasta entonces no se puede reservar el mensajero. Si sigue igual, el proveedor de pagos se desconectó o se cambió: vuelve a conectarlo.",
           "cancel": "Cancelar oferta",
           "cancelConfirm": "¿Cancelar esta oferta? El comprador ya no podrá pagar menos en línea.",
           "cancelled": "Oferta cancelada",
@@ -13823,7 +13832,7 @@
             "title": "Recordatorios de pago",
             "help": "Recuerda a un cliente un enlace de pago que enviaste por WhatsApp y que sigue sin pagarse.",
             "gap1": "Primer recordatorio después de (horas)",
-            "gap2": "Segundo recordatorio después de (horas, vacío = ninguno)",
+            "gap2": "Segundo recordatorio, contado desde el primero (horas, vacío = ninguno)",
             "template": "Plantilla cuando la ventana de chat está cerrada (utilidad)",
             "variables": "Variables de la plantilla: {name} nombre del cliente, {about} concepto del pago, {amount} importe, {link} enlace de pago.",
             "stops": "Se detiene cuando el enlace se paga, se cancela o vence. Los enlaces enviados antes de activarlo no reciben recordatorio."
@@ -13834,8 +13843,10 @@
             "invalid": "Revisa los ajustes: todos los números deben estar dentro del rango.",
             "template": "Esta plantilla no existe en este espacio de trabajo.",
             "wrongCategory": "Elige una plantilla de marketing para la oferta y una de utilidad para los recordatorios.",
-            "unavailable": "Este ajuste no está disponible."
-          }
+            "unavailable": "Este ajuste no está disponible.",
+            "failed": "No se pudo guardar. Inténtalo de nuevo."
+          },
+          "range": "De {min} a {max}"
         }
       },
       "states": "Estados",
@@ -22975,6 +22986,7 @@
       "costCap": "Detener en un tope de costo",
       "costCapHint": "Pausa la campaña antes de que el costo estimado supere este importe. Es una estimación con los precios de lista de Meta; la factura de Meta es el importe final.",
       "costCapAmount": "Tope de costo en rupias",
+      "costCapMissing": "Escribe un importe válido para el tope de costo, o desactívalo, para enviar.",
       "costCapUnavailable": "No se puede estimar el costo de esta plantilla, así que no se puede fijar un tope",
       "costCapMonth": "Límite del espacio de trabajo este mes: {spent} de {cap} (estimación)"
     },
@@ -23095,6 +23107,7 @@
       "noLimit": "Sin límite",
       "edit": "Editar",
       "amount": "Importe en rupias",
+      "amountInvalid": "Escribe un importe entero en rupias de {min, number} a {max, number}, sin paise.",
       "save": "Guardar",
       "saveFailed": "No se pudo guardar. Inténtalo de nuevo."
     }
@@ -27553,6 +27566,14 @@
       "save": "Guardar",
       "recent": "Consultas recientes",
       "noEnquiries": "Aún no hay consultas.",
+      "unlinked": "Consultas sin contacto",
+      "unlinkedHint": "Ningún contacto las tiene, así que borrar un contacto no las elimina. Bórralas aquí, por ejemplo cuando un comprador lo pida.",
+      "deleteEnquiry": "Borrar",
+      "deleteEnquiryOf": "Borrar la consulta de {buyer}",
+      "deleteEnquiryTitle": "¿Borrar esta consulta?",
+      "deleteEnquiryText": "El nombre, el número, el correo y el mensaje se borran para siempre. La consulta no se vuelve a importar.",
+      "enquiryDeleted": "Consulta borrada",
+      "olderEnquiries": "Ver anteriores",
       "when": "Cuándo",
       "type": "Tipo",
       "buyer": "Comprador",

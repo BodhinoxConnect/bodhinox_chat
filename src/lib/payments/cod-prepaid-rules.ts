@@ -34,6 +34,22 @@ export async function queueCodPrepaidOfferTx(tx: TenantTransaction, accountId: s
     ON CONFLICT(dedupe_key) DO NOTHING`;
 }
 
+const INTENT_KEY = /^order:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):cod_prepaid_offer$/i;
+
+/**
+ * An admin confirmed that an unclear offer did go out (Settings > Needs review): run its job once more, so the worker records it as sent.
+ * It sends nothing itself: the intent is accepted in the same transaction. A no-op for any other key.
+ */
+export async function queueConfirmedCodPrepaidOfferTx(tx: TenantTransaction, accountId: string, intentKey: string, intentId: string): Promise<void> {
+  const orderId = INTENT_KEY.exec(intentKey)?.[1];
+  if (!orderId) return;
+  // 'pending' too: a worker that died while sending never recorded the send as unclear.
+  await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key)
+    SELECT ${COD_PREPAID_OFFER_JOB},account_id,${JSON.stringify({ orderId })}::jsonb,${`needs-review:${intentId}`} FROM cod_prepaid_offers
+    WHERE account_id=${accountId}::uuid AND order_id=${orderId}::uuid AND status IN ('pending','outcome_unknown')
+    ON CONFLICT(dedupe_key) DO NOTHING`;
+}
+
 /**
  * A courier shipment of the order that was not cancelled or refused: the courier may collect the cash, so the order takes no online
  * payment. Wider than liveCodShipment in offline.ts: a shipment still without an AWB counts too, because one can be assigned later.
@@ -66,12 +82,16 @@ export async function matchingOfferTx(tx: TenantTransaction, accountId: string, 
 /** How long after its end an unpaid link still counts as open: time for the payment sweep to read a last-minute payment. */
 const ENDED_LINK_GRACE_HOURS = 6;
 
+/** How an offer holds its order: its link can still take money, or was paid and that payment is not recorded here yet. */
+export type PrepaidOfferHold = 'open' | 'paid';
+
 /**
  * An offer of the order that can still take money, or took it and is not settled yet: nobody may collect cash as well. An unpaid link
  * stops counting some hours after its end even when nobody could read it again (payment provider disconnected), so the order can ship.
+ * A paid one never stops by itself: the buyer's money is there, and staff reconnect the provider so that it can be recorded.
  */
-export async function openPrepaidOfferTx(tx: TenantTransaction, accountId: string, orderId: string): Promise<boolean> {
-  const rows = await tx.$queryRaw<{ id: string }[]>`SELECT o.id::text AS id FROM cod_prepaid_offers o
+export async function openPrepaidOfferTx(tx: TenantTransaction, accountId: string, orderId: string): Promise<PrepaidOfferHold | null> {
+  const rows = await tx.$queryRaw<{ paid: boolean }[]>`SELECT l.status='paid' AS paid FROM cod_prepaid_offers o
     JOIN payment_links l ON l.account_id=o.account_id AND l.reference_id=o.reference_id
     WHERE o.account_id=${accountId}::uuid AND o.order_id=${orderId}::uuid
       AND (l.status='partially_paid'
@@ -80,5 +100,5 @@ export async function openPrepaidOfferTx(tx: TenantTransaction, accountId: strin
         OR (l.status='paid' AND NOT EXISTS (SELECT 1 FROM customer_payments p WHERE p.account_id=l.account_id AND p.payment_link_id=l.id
           AND p.status='captured' AND p.settlement<>'pending')))
     LIMIT 1`;
-  return rows.length > 0;
+  return rows[0] ? (rows[0].paid ? 'paid' : 'open') : null;
 }

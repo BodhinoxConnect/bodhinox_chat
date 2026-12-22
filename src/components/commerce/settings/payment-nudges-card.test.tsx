@@ -10,7 +10,7 @@ vi.mock("@/lib/auth/client", () => ({ authFetch: vi.fn() }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
 import type { PaymentNudgeView } from "@/lib/payments/nudge-settings";
-import { PaymentNudgesCard, PaymentNudgesForm, toNudgesDraft, toNudgesInput } from "./payment-nudges-card";
+import { PaymentNudgesCard, PaymentNudgesForm, saveErrorKey, toNudgesDraft, toNudgesInput } from "./payment-nudges-card";
 
 const messages = (locale: string) => JSON.parse(readFileSync(`messages/${locale}.json`, "utf8"));
 const render = (node: React.ReactNode, locale = "en") => renderToStaticMarkup(
@@ -61,11 +61,23 @@ describe("payment nudges card", () => {
       expect(toNudgesInput({ ...draft, ...patch }, view)).toBeNull();
   });
 
+  it("blames the numbers only when the server does, and shows the ranges", () => {
+    expect(saveErrorKey("invalid")).toBe("errors.invalid");
+    expect(saveErrorKey("wrong_category")).toBe("errors.wrongCategory");
+    for (const code of [undefined, "forbidden", "rate_limited", "internal"]) expect(saveErrorKey(code)).toBe("errors.failed");
+    const html = form();
+    for (const [id, range] of [["pn-percent", "From 0.01 to 50"], ["pn-hours", "From 1 to 48"], ["pn-gap1", "From 0.5 to 168"], ["pn-gap2", "From 0.5 to 168"]]) {
+      expect(html).toContain(`aria-describedby="${id}-range"`);
+      expect(html).toMatch(new RegExp(`<p id="${id}-range"[^>]*>${range}</p>`));
+    }
+    expect(html).toContain("Second reminder, counted from the first");
+  });
+
   it.each(["en", "es", "ko", "pt", "hi"])("has every text (%s)", (locale) => {
     const html = form({ provider_connected: false }, { locale });
     expect(html).not.toContain("paymentNudges.");
     const texts = messages(locale).Commerce.settings.marketing.paymentNudges;
     for (const text of [texts.title, texts.noProvider, texts.offer.title, texts.offer.courier, texts.reminders.title, texts.reminders.stops]) expect(html).toContain(text);
-    for (const key of ["invalid", "template", "wrongCategory", "unavailable"]) expect(texts.errors[key]).toBeTruthy();
+    for (const key of ["invalid", "template", "wrongCategory", "unavailable", "failed"]) expect(texts.errors[key]).toBeTruthy();
   });
 });

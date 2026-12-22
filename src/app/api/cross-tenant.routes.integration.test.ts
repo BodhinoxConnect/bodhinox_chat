@@ -285,6 +285,8 @@ export const CASES: Case[] = [
   { route: 'appointments/[id]', method: 'PATCH', params: id('appointmentId'), body: () => ({ action: 'cancel', reason: 'staff', expected_version: 1 }) },
   { route: 'appointments/services/[id]', method: 'PATCH', params: rid('appointment_services'), body: () => ({ name: 'p15 tamper' }) },
   { route: 'appointments/locations/[id]', method: 'PATCH', params: rid('appointment_locations'), body: () => ({ name: 'p15 tamper' }) },
+  // ie-g: another workspace's IndiaMART enquiry is not found, and stays as it is (it needs no switch).
+  { route: 'integrations/indiamart/leads/[id]', method: 'DELETE', params: extra('indiamartLead') },
   // Broadcasts
   { route: 'broadcasts/[id]/schedule', method: 'PATCH', params: id('broadcastId'), body: () => ({ scheduledAt: new Date(Date.now() + 86400000).toISOString() }) },
   { route: 'broadcasts/[id]/schedule', method: 'DELETE', params: id('broadcastId') },
@@ -995,7 +997,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
       // v2.4-g: the Mailchimp connection and its push log (EMAIL_TOOLS_ENABLED set below).
       ['integrations/email-tools', 'GET'], ['integrations/email-tools/pushes', 'GET'],
       // ie-g: the IndiaMART connection and its newest enquiries (INDIAMART_ENABLED set below).
-      ['integrations/indiamart', 'GET']];
+      ['integrations/indiamart', 'GET'], ['integrations/indiamart/leads', 'GET']];
     const bIds = [...Object.values(b.ids), ...Object.values(b.extra),
       ...Object.values(b.users).map((u) => u.userId)];
     const leaks: string[] = [];

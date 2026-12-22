@@ -14,7 +14,8 @@ import { withJobScope } from '@/lib/jobs/scope';
 import { listNeedsReview, resolveNeedsReview } from '@/lib/needs-review/review';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { codPrepaidReference } from './cod-prepaid-rules';
-import { handleLinkReminderJob, linkReminderIntentKey, schedulePaymentReminders } from './link-reminders';
+import { linkReminderIntentKey } from './link-reminder-queue';
+import { handleLinkReminderJob, schedulePaymentReminders } from './link-reminders';
 import { getPaymentNudges, savePaymentNudges } from './nudge-settings';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
@@ -30,8 +31,8 @@ const asAdmin = { accountId: A, userId: admin, role: 'admin' as const };
 const asAgent = { accountId: A, userId: agent, role: 'agent' as const };
 const asB = { accountId: B, userId: admin, role: 'owner' as const };
 const seed = String(Date.now()).slice(-7);
-const meta = { attempts: 1, maxAttempts: 5 };
-const LAST = { attempts: 5, maxAttempts: 5 };
+const meta = { jobId: randomUUID(), attempts: 1, maxAttempts: 5 };
+const LAST = { ...meta, attempts: 5 };
 const HOUR = 3_600_000;
 const NIGHT = new Date(`${new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)}T16:30:00.000Z`);
 const OPEN = new Date(NIGHT.getTime() + 11 * HOUR);
@@ -43,7 +44,7 @@ const worker = <T,>(fn: (tx: TenantTransaction) => Promise<T>, accountId = A) =>
 const run = (reminderId: string, m = meta, now?: Date) => withJobScope({ accountId: A, role: 'owner' }, () => handleLinkReminderJob(A, { reminderId }, m, now));
 const settings = (sql: string) => q(`UPDATE payment_nudge_settings SET ${sql} WHERE account_id=$1`, [A]);
 const remindersOf = (linkId: string) => q('SELECT id::text AS id, slot::int AS slot, status, reason, sent_at, due_at FROM payment_link_reminders WHERE payment_link_id=$1 ORDER BY slot', [linkId]);
-const jobsOf = (reminderId: string) => q("SELECT dedupe_key, run_at FROM jobs WHERE type='payments.link_reminder' AND payload->>'reminderId'=$1", [reminderId]);
+const jobsOf = (reminderId: string) => q("SELECT id::text AS id, dedupe_key, run_at FROM jobs WHERE type='payments.link_reminder' AND payload->>'reminderId'=$1", [reminderId]);
 const intent = async (linkId: string, slot = 1) => (await q('SELECT status FROM outbound_intents WHERE idempotency_key=$1', [`${A}:${linkReminderIntentKey(linkId, slot)}`]))[0]?.status;
 
 interface Sent { id: string; url: string; contact: string; conversation: string }
@@ -289,12 +290,31 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('payment link reminders (ie-
     expect((await remindersOf(refused.id))[0].status).toBe('failed');
   });
 
+  it('records an unclear reminder as sent after "It was sent", and the second one follows', async () => {
+    const link = await queued();
+    h.text.mockRejectedValueOnce(new Error('socket hang up'));
+    await expect(run(link.reminderId)).rejects.toThrow();
+    const [row] = await q('SELECT id::text AS id FROM outbound_intents WHERE idempotency_key=$1', [`${A}:${linkReminderIntentKey(link.id, 1)}`]);
+    await resolveNeedsReview(asAdmin, row.id, 'was_sent');
+    const job = (await jobsOf(link.reminderId)).find((j) => j.dedupe_key === `needs-review:${row.id}`);
+    expect(await run(link.reminderId, { ...meta, jobId: job.id })).toBe('sent');
+    expect((await remindersOf(link.id))[0]).toMatchObject({ status: 'sent', reason: null, sent_at: expect.any(Date) });
+    expect(h.text).toHaveBeenCalledTimes(1);
+    await q("UPDATE payment_link_reminders SET sent_at=now()-interval '25 hours' WHERE id=$1", [link.reminderId]);
+    expect(await schedulePaymentReminders(A)).toBe(1);
+    expect((await remindersOf(link.id))[1]).toMatchObject({ slot: 2, status: 'queued' });
+  });
+
   it('waits for quiet hours to end, unless the link ends first', async () => {
     vi.stubEnv('SEND_GUARD_ENABLED', 'true');
     const link = await queued({ now: NIGHT });
     expect(await run(link.reminderId, meta, NIGHT)).toBe('held_quiet_hours');
     expect((await remindersOf(link.id))[0]).toMatchObject({ status: 'queued', due_at: OPEN });
-    expect(await jobsOf(link.reminderId)).toContainEqual({ dedupe_key: `payrem:${link.id}:1:guard:${OPEN.getTime()}`, run_at: OPEN });
+    expect(await jobsOf(link.reminderId)).toContainEqual({ id: expect.any(String), dedupe_key: `payrem:${link.id}:1:guard:${OPEN.getTime()}:${meta.jobId}`, run_at: OPEN });
+    // A worker whose clock runs behind the database starts the wake-up a moment early: that job must be able to wait once more.
+    const jobId = (await jobsOf(link.reminderId)).find((j) => j.dedupe_key.endsWith(meta.jobId)).id;
+    expect(await run(link.reminderId, { ...meta, jobId }, new Date(OPEN.getTime() - 1000))).toBe('held_quiet_hours');
+    expect((await jobsOf(link.reminderId)).map((j) => j.dedupe_key)).toContain(`payrem:${link.id}:1:guard:${OPEN.getTime()}:${jobId}`);
     expect(h.accepted).toEqual([]);
     expect(await run(link.reminderId, meta, OPEN)).toBe('sent');
 

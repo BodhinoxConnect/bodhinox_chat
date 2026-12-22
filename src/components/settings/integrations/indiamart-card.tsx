@@ -27,6 +27,7 @@ import type { IndiamartRecentLeadDto, IndiamartRuleDto, IndiamartSettings } from
 import { NumberSelect } from '../numbers/number-select';
 import { useWhatsAppNumbers } from '../numbers/use-whatsapp-numbers';
 import { SettingsBlock, SettingsGroup, SettingsRow } from '../settings-row';
+import { UnlinkedEnquiries } from './indiamart-unlinked';
 
 const BASE = '/api/integrations/indiamart';
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
@@ -128,6 +129,7 @@ export function IndiamartCardView({ settings, busy, onConnect, onSave, onDisconn
       {/* The key: after a save the fields show what was stored. */}
       {connection && <AutoReply key={`${connection.connectedAt}|${JSON.stringify(settings.rule)}`} settings={settings} busy={busy} onSave={onSave} />}
       {(connection || settings.recent.length > 0) && <RecentEnquiries leads={settings.recent} when={when} />}
+      <UnlinkedEnquiries when={when} />
     </SettingsGroup>
   );
 }

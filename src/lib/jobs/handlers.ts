@@ -765,7 +765,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'commerce.cod_prepaid_offer')
       // ie-f: the pay-now offer for a cash-on-delivery order; its row, link and intent make a retry safe.
       await (await import('@/lib/commerce/cod-prepaid-offer')).handleCodPrepaidOfferJob(accountId,
-        { orderId: uuid(job.payload.orderId) }, { attempts: job.attempts, maxAttempts: job.max_attempts });
+        { orderId: uuid(job.payload.orderId) }, { jobId: job.id, attempts: job.attempts, maxAttempts: job.max_attempts });
     else if (job.type === 'commerce.store_cod_answer')
       // v1.4-d: the buyer's answer, written to their WooCommerce order through our plugin; safe to repeat, so a failure is tried again.
       await (await import('@/lib/integrations/woocommerce/cod-writeback')).handleStoreCodAnswerJob(accountId,
@@ -850,7 +850,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'payments.link_reminder')
       // ie-f: a reminder for an unpaid payment link; the link is read again directly before the send.
       await (await import('@/lib/payments/link-reminders')).handleLinkReminderJob(accountId,
-        { reminderId: uuid(job.payload.reminderId) }, { attempts: job.attempts, maxAttempts: job.max_attempts });
+        { reminderId: uuid(job.payload.reminderId) }, { jobId: job.id, attempts: job.attempts, maxAttempts: job.max_attempts });
     else if (job.type === 'payments.reconcile_sweep')
       await (await import('@/lib/payments/reconcile-sweep')).runReconcileSweep(accountId);
     else if (job.type === 'payments.whatsapp_pay_event')

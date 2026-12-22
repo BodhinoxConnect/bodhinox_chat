@@ -9,6 +9,7 @@ vi.mock('@/lib/whatsapp/meta-api', async (original) => ({
   ...(await original<typeof import('@/lib/whatsapp/meta-api')>()), sendTemplateMessage: meta.send,
 }));
 
+import { pauseReasonKey } from '@/components/broadcasts/broadcast-display';
 import { createAdminClient } from '@/lib/data/admin';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
@@ -226,10 +227,38 @@ describe.skipIf(!ownerUrl || !workerUrl)('campaign cost cap on PostgreSQL (ie-e)
     expect(await costCapStillReached(agent, id)).toBeNull();
     // While someone is pending only they count: a failed person without a price does not refuse them.
     await q("UPDATE broadcasts SET cost_cap_minor=500, cost_cap_hit='unpriced' WHERE id=$1", [id]);
-    await q('UPDATE broadcast_recipients SET error_code=NULL, contact_id=NULL WHERE id=$1', [skipped.id]);
+    await q('UPDATE broadcast_recipients SET error_code=NULL WHERE id=$1', [skipped.id]);
+    await q('UPDATE contacts SET phone=$2 WHERE id=(SELECT contact_id FROM broadcast_recipients WHERE id=$1)', [skipped.id, dubai()]);
     expect(await costCapStillReached(agent, id)).toBe('unpriced');
     await q("UPDATE broadcast_recipients SET status='pending', cost_claimed_minor=NULL WHERE broadcast_id=$1 AND id<>$2", [id, skipped.id]);
     expect(await costCapStillReached(agent, id)).toBeNull();
+  });
+
+  it('asks about the person who is really next, not a cheaper one further down', async () => {
+    await q("INSERT INTO rate_cards(category,country_code,currency,price_minor) VALUES('marketing','AE','INR',400)");
+    // Rs 4.80: one Indian message (86.31 paise) leaves room for four more of them, but not for the Rs 4 one that is next.
+    const to = [india(), dubai(), india()];
+    const id = await campaign(to, 480);
+    for (const [n, phone] of to.entries()) // rows of one insert share created_at, and ids are random
+      await q("UPDATE broadcast_recipients SET created_at=created_at + $3 * interval '1 second' WHERE broadcast_id=$1 AND contact_id=(SELECT id FROM contacts WHERE account_id=$4 AND phone_normalized=$2)",
+        [id, phone.slice(1), n, A]);
+    await pass(id);
+    expect(meta.send).toHaveBeenCalledTimes(1);
+    expect(await row(id)).toMatchObject({ status: 'paused', cost_cap_hit: 'campaign' });
+    expect(await costCapStillReached(agent, id)).toBe('campaign');
+    // Someone the send leaves out does not count: the next one after them fits.
+    await q("UPDATE contacts SET opted_out_at=now() WHERE id IN (SELECT contact_id FROM broadcast_recipients WHERE broadcast_id=$1) AND phone LIKE '%97150%'", [id]);
+    expect(await costCapStillReached(agent, id)).toBeNull();
+  });
+
+  it('gives the campaign page the reason of the pause, which no member can write', async () => {
+    const id = await campaign(many(1), 500);
+    const client = createAdminClient({ accountId: A, role: 'owner' });
+    for (const hit of ['campaign', 'month', 'unpriced'] as const) {
+      await q("UPDATE broadcasts SET status='paused', pause_reason='cost_cap', cost_cap_hit=$2 WHERE id=$1", [id, hit]);
+      const { data } = await client.from('broadcasts').select('*').eq('id', id).single();
+      expect(pauseReasonKey(data)).toBe(`cost_cap_${hit}`);
+    }
   });
 
   it('lets an admin allow people without a price on an API campaign, which has no cap of its own', async () => {

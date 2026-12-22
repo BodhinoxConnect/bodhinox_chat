@@ -2490,6 +2490,30 @@
         "default": null,
         "reference": null,
         "definition": "utm_campaign text"
+      },
+      {
+        "name": "cost_cap_minor",
+        "type": "bigint",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "cost_cap_minor bigint"
+      },
+      {
+        "name": "cost_cap_hit",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "cost_cap_hit text"
+      },
+      {
+        "name": "cost_unpriced_allowed",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "cost_unpriced_allowed boolean NOT NULL DEFAULT false"
       }
     ],
     "broadcast_recipients": [
