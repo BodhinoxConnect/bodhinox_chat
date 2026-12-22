@@ -66,7 +66,7 @@ describe('createTicket', () => {
   it('trims, defaults the priority and writes one created event', async () => {
     const { tx, run, events, jobs } = fake([{ id: C, contact_id: null }]);
     await createTicket(tx, A, U, { subject: ' Lamp ', description: '  ', conversation_id: C, status: 'closed', number: 99 });
-    expect(run.mock.calls[1].slice(1)).toEqual([7, 'Lamp', null, 'normal', null, null, null, U, null, C, null]);
+    expect(run.mock.calls[1].slice(1)).toEqual([7, 'Lamp', null, 'normal', null, null, null, U, null, C, null, null]);
     expect(events()).toEqual([{ kind: 'created', from_value: null, to_value: null }]);
     expect(jobs()).toEqual([['tickets.event', { ticketId: expect.any(String), eventId: 'event-created', kind: 'created' }]]);
   });

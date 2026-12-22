@@ -111,7 +111,7 @@ CREATE TABLE ticket_customer_notices (
   status text NOT NULL DEFAULT 'pending' CONSTRAINT ticket_customer_notices_status_check
     CHECK (status IN ('pending','sending','sent','skipped','failed','unknown')),
   reason text CONSTRAINT ticket_customer_notices_reason_check CHECK (reason IS NULL OR reason IN
-    ('switch_off','setting_off','reopened','no_chat','channel','contact','blocked','workspace','window_closed','provider_rejected')),
+    ('switch_off','setting_off','reopened','no_chat','channel','contact','blocked','workspace','window_closed','provider_rejected','not_sent')),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (account_id, id),

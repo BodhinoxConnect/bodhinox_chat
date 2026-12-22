@@ -27805,6 +27805,9 @@
       "deleteConfirm": "Its values are removed from every ticket. This cannot be undone.",
       "limit": "You can add up to {max} fields.",
       "nameTaken": "A field with this name already exists.",
+      "saveChoices": "Save choices",
+      "dropChoices": "Remove choices from {name}?",
+      "dropChoicesConfirm": "{choices} will be removed from every ticket that uses it, closed tickets too. This cannot be undone.",
       "choicesInvalid": "Add between 2 and 50 choices, each a short text.",
       "failed": "Could not save the field. Check the details and try again."
     },
@@ -27837,7 +27840,8 @@
         "blocked": "the contact opted out or is blocked.",
         "workspace": "this workspace cannot send messages now.",
         "window_closed": "the customer has not written in the last 24 hours.",
-        "provider_rejected": "WhatsApp did not accept the message."
+        "provider_rejected": "WhatsApp did not accept the message.",
+        "not_sent": "it could not be sent. Check the WhatsApp number and the contact."
       }
     },
     "notification": {

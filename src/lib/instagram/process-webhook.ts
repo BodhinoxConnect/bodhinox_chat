@@ -117,7 +117,7 @@ export interface ParsedComment {
   fromUsername?: string;
   /** v2.4-c: Meta's media.ad_id when the comment was on an ad (digits only). Stored, never logged. */
   adId?: string;
-  /** v3.2-d: the account's own comment, or one that may be (ownCommentsKnown), in memory only: it queues no webhook. */
+  /** v3.2-d: the account's own comment, or one that may be (AccountState.ownKnown), in memory only: it queues no webhook. */
   noWebhook?: boolean;
 }
 
@@ -359,7 +359,7 @@ export interface Owner { accountId: string; instagramAccountId: string }
 interface AccountState {
   scopes: string[]; auditUserId: string | null; automate: boolean; username: string | null; ignoreThreadReplies: boolean;
   autoHide: AutoHideSettings | null;
-  /** Whether the account's own comments can be told apart (ownCommentsKnown). */
+  /** v3.2-d: the account's own comments can be told apart; if not, no comment queues a webhook. */
   ownKnown: boolean;
 }
 
@@ -449,8 +449,9 @@ async function processEntry(owner: Owner, accountIgId: string, entry: Record<str
       WHERE a.account_id=${owner.accountId}::uuid AND a.id=${owner.instagramAccountId}::uuid`;
     await tx.$executeRaw`UPDATE instagram_accounts SET last_webhook_at=now()
       WHERE account_id=${owner.accountId}::uuid AND id=${owner.instagramAccountId}::uuid`;
-    const ownKnown = ownCommentsKnown(row?.connection_kind, row?.username);
-    const autoHide = automate && row && ownKnown && instagramCommentAutoHideEnabled() && (row.auto_hide_links || row.auto_hide_words.length > 0)
+    // Only Instagram Login always names the account by its own id; any other connection needs the username (own-comment.ts).
+    const ownKnown = row?.connection_kind === 'instagram_login' || Boolean(row?.username?.trim());
+    const autoHide = automate && row && ownCommentsKnown(row.connection_kind, row.username) && instagramCommentAutoHideEnabled() && (row.auto_hide_links || row.auto_hide_words.length > 0)
       ? { links: row.auto_hide_links, words: row.auto_hide_words } : null;
     return { scopes: row?.scopes ?? [], auditUserId: row?.connected_by_user_id ?? row?.owner_user_id ?? null, automate,
       username: row?.username ?? null, ignoreThreadReplies: threadReplySwitch && row?.ignore_thread_replies === true, autoHide, ownKnown };

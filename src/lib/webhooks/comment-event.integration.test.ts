@@ -147,8 +147,8 @@ describe.skipIf(!databases)('the Instagram comment webhook on PostgreSQL', { tim
     }
   });
 
-  it('queues nothing while own comments cannot be told apart: Unified Login without a stored username', async () => {
-    await pool().query("UPDATE instagram_accounts SET connection_kind='facebook_page', facebook_page_id='123', username=NULL WHERE id=$1", [igA]);
+  it.each(['facebook_page', 'unified'])('queues nothing while own comments cannot be told apart: %s without a stored username', async (kind) => {
+    await pool().query("UPDATE instagram_accounts SET connection_kind=$2, facebook_page_id='123', username=NULL WHERE id=$1", [igA, kind]);
     try {
       const value = comment();
       await deliver(value);

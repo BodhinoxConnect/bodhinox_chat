@@ -37,3 +37,18 @@ export async function requestSolvedNotice(tx: TenantTransaction, accountId: stri
   await insertJob(tx, accountId, TICKET_SOLVED_JOB, { noticeId: notice.id }, `ticket-solved:${input.eventId}`);
   return notice.id;
 }
+
+const SOLVED_INTENT_KEY = /^ticket-solved:([0-9a-f-]{36}):([0-9a-f-]{36})$/i;
+
+/**
+ * An admin confirmed that an unclear solved message did go out (Settings > Needs review): run its job once more, so the
+ * worker records it as sent. It sends nothing itself: the intent is accepted in the same transaction. A no-op for any other key.
+ */
+export async function queueConfirmedSolvedNoticeTx(tx: TenantTransaction, accountId: string, intentKey: string, intentId: string): Promise<void> {
+  const [, ticketId, eventId] = SOLVED_INTENT_KEY.exec(intentKey) ?? [];
+  if (!eventId) return;
+  // 'pending' and 'sending' too: a worker that died while sending never recorded the send as unclear.
+  const [notice] = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM ticket_customer_notices
+    WHERE account_id=${accountId}::uuid AND ticket_id=${ticketId}::uuid AND event_id=${eventId}::uuid AND status IN ('pending','sending','unknown')`;
+  if (notice) await insertJob(tx, accountId, TICKET_SOLVED_JOB, { noticeId: notice.id }, `needs-review:${intentId}`);
+}

@@ -27805,6 +27805,9 @@
       "deleteConfirm": "Os valores são removidos de todos os tickets. Não é possível desfazer.",
       "limit": "Você pode adicionar até {max} campos.",
       "nameTaken": "Já existe um campo com este nome.",
+      "saveChoices": "Salvar opções",
+      "dropChoices": "Remover opções de {name}?",
+      "dropChoicesConfirm": "{choices} será removido de todos os tickets que o usam, inclusive os fechados. Não é possível desfazer.",
       "choicesInvalid": "Adicione entre 2 e 50 opções, cada uma com um texto curto.",
       "failed": "Não foi possível salvar o campo. Verifique os dados e tente novamente."
     },
@@ -27837,7 +27840,8 @@
         "blocked": "o contato cancelou o recebimento ou está bloqueado.",
         "workspace": "este espaço de trabalho não pode enviar mensagens agora.",
         "window_closed": "o cliente não escreveu nas últimas 24 horas.",
-        "provider_rejected": "o WhatsApp não aceitou a mensagem."
+        "provider_rejected": "o WhatsApp não aceitou a mensagem.",
+        "not_sent": "não foi possível enviar. Verifique o número do WhatsApp e o contato."
       }
     },
     "notification": {

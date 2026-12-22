@@ -63,7 +63,10 @@ export async function createTicketField(tx: TenantTransaction, accountId: string
   return field;
 }
 
-/** { name?, choices?, position? }. Values that are no longer a choice are removed from the tickets. */
+/**
+ * { name?, choices?, position? }. A choice whose capitals changed keeps its tickets' values under the new spelling; values
+ * that are no longer a choice are removed from the tickets (the settings dialog asks first).
+ */
 export async function updateTicketField(tx: TenantTransaction, accountId: string, id: string, raw: unknown): Promise<TicketFieldDto> {
   const b = body(raw);
   if ('type' in b) throw new TicketConfigError('invalid_type');
@@ -81,8 +84,11 @@ export async function updateTicketField(tx: TenantTransaction, accountId: string
       position=COALESCE($5::int, position) WHERE account_id=$1::uuid AND id=$2::uuid RETURNING ${COLUMNS}`,
     accountId, id, name, choices && JSON.stringify(choices), position);
   if (!field) throw new TicketConfigError('not_found');
-  if (choices)
+  if (choices) {
+    await tx.$executeRaw`UPDATE ticket_field_values v SET value=c.choice, updated_at=now() FROM unnest(${choices}::text[]) AS c(choice)
+      WHERE v.account_id=${accountId}::uuid AND v.field_id=${id}::uuid AND lower(v.value)=lower(c.choice) AND v.value<>c.choice`;
     await tx.$executeRaw`DELETE FROM ticket_field_values WHERE account_id=${accountId}::uuid AND field_id=${id}::uuid AND NOT (value = ANY(${choices}::text[]))`;
+  }
   return field;
 }
 

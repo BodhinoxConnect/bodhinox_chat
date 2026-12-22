@@ -3,7 +3,8 @@
  * row, which a member asked for while solving the ticket. At most one message per ticket and status change:
  *  - the notice is claimed in one transaction, and the send runs under the intent ticket-solved:<ticket>:<change>;
  *  - only free text inside the open 24-hour window, only WhatsApp, never to a contact who opted out or is blocked;
- *  - an unclear outcome leaves the notice 'unknown' for a person to check and is never sent again by itself.
+ *  - an unclear outcome leaves the notice 'unknown' and is never sent again by itself. An admin settles it in Settings > Needs
+ *    review: "was sent" accepts the intent, "send again" retires it, and either queues this job once more.
  * The message text is the workspace's own. Text, subject, number and phone are never logged.
  */
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -94,9 +95,10 @@ export async function runTicketSolvedMessage(accountId: string, payload: Record<
   const claimed = await withTenant(owner, async (tx): Promise<{ notice: Notice; send: Send } | TicketNoticeStatus | null> => {
     const [notice] = await tx.$queryRaw<Notice[]>`SELECT id::text AS id, ticket_id::text AS ticket_id, event_id::text AS event_id,
         conversation_id::text AS conversation_id, requested_by::text AS requested_by, status FROM ticket_customer_notices
-      WHERE account_id=${accountId}::uuid AND id=${noticeId}::uuid AND status IN ('pending','sending') FOR UPDATE SKIP LOCKED`;
+      WHERE account_id=${accountId}::uuid AND id=${noticeId}::uuid AND status IN ('pending','sending','unknown') FOR UPDATE SKIP LOCKED`;
     if (!notice) return null;
-    // An earlier run already claimed the send: its intent decides, never a fresh decision.
+    // An earlier run already claimed the send: its intent decides, never a fresh decision. An 'unknown' notice without an
+    // intent is one an admin cleared for another send.
     const [intent] = await tx.$queryRaw<{ status: string }[]>`SELECT status FROM outbound_intents
       WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:${ticketSolvedIntentKey(notice.ticket_id, notice.event_id)}`}`;
     if (intent) {
@@ -132,13 +134,21 @@ export async function runTicketSolvedMessage(accountId: string, payload: Record<
     stoodDown = typeof again === 'string' ? again : 'contact';
     throw new NotDispatchedError('The ticket message is no longer due');
   };
+  // Until beforeSend has passed nothing can have reached WhatsApp (no connected number, no address, a failed read).
+  let mayHaveLeft = false, notSent = false;
   try {
     await dispatchOnce(accountId, ticketSolvedIntentKey(notice.ticket_id, notice.event_id), () => engineSendText({
-      accountId, userId, conversationId: send.conversationId, contactId: send.contactId, text: send.text, serviceMessage: true, beforeSend,
+      accountId, userId, conversationId: send.conversationId, contactId: send.contactId, text: send.text, serviceMessage: true,
+      beforeSend: async () => { await beforeSend(); mayHaveLeft = true; },
+    }).catch((error: unknown) => {
+      if (mayHaveLeft || refusedBeforeProvider(error)) throw error;
+      notSent = true;
+      throw new NotDispatchedError('The ticket message could not be sent');
     }));
   } catch (error) {
     if (stoodDown) return done('skipped', stoodDown);
-    // Kept for review, never sent again.
+    if (notSent) return done('failed', 'not_sent');
+    // Kept for review, never sent again by itself.
     if (error instanceof UncertainDispatchError) return done('unknown', null, true);
     if (refusedBeforeProvider(error) || isConsentSuppressed(error) || (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500))
       return done('failed', 'provider_rejected');

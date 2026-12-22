@@ -18,12 +18,15 @@ import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { runContactErasure } from '@/lib/privacy/contact-erasure';
 import { deliverQueuedWebhook } from '@/lib/webhooks/deliver';
+import { withLeaseScope } from '@/lib/jobs/lease';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { createTicket, getTicket, listTicketPage, updateTicket } from './core';
 import { runTicketDueSweep, scheduleTicketDueSweeps } from './due';
 import { createTicketField, deleteTicketField, listTicketFields, updateTicketField } from './fields';
 import type { TicketFilters } from './filters';
+import { addDays, localDay, localMidnight } from '@/lib/analytics/range';
+import { listNeedsReview, resolveNeedsReview } from '@/lib/needs-review/review';
 import { getTicketSettings, saveTicketSettings } from './settings';
 import { runTicketSolvedMessage } from './solved-message';
 import { createTicketView, deleteTicketView, listTicketViews, updateTicketView } from './views';
@@ -86,6 +89,8 @@ const solveAndNotify = async (options: Parameters<typeof chat>[0] = {}) => {
   const [notice] = await notices(ticket.id);
   return { c, ticket, notice };
 };
+/** The provider call itself fails: beforeSend has passed. */
+const failing = (error: Error) => async (args: { beforeSend: () => Promise<void> }) => { await args.beforeSend(); throw error; };
 const TEXT = 'Ticket {{ticket_number}} is solved.';
 const setting = (enabled: boolean, text: string | null = TEXT) => run(admin, (tx) => saveTicketSettings(tx, A, adminA, { solved_message_enabled: enabled, solved_message_text: text }));
 
@@ -154,6 +159,29 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('customer tickets part 2 on 
       await patch(boss, solved.id, { status: 'open' });
       expect((await runTicketDueSweep(A)).overdue).toBe(1);
       expect((await read(boss, late.id)).ticket.overdue_at).not.toBeNull();
+    });
+
+    it('a picked due day is alerted from that morning, not an hour before midnight', async () => {
+      const zone = 'Asia/Kolkata', today = localDay(new Date(), zone);
+      const endOf = (day: string) => new Date(localMidnight(addDays(day, 1), zone).getTime() - MINUTE).toISOString();
+      const c = await chat();
+      const ticket = await create(boss, { conversation_id: c.id, assigned_to: agentA, due_at: endOf(addDays(today, 3)) });
+      const stored = async () => (await rows<{ at: Date | null }>('SELECT due_alert_at AS at FROM tickets WHERE id=$1', [ticket.id]))[0].at;
+      expect(await stored()).toEqual(new Date(`${addDays(today, 3)}T03:30:00Z`)); // 09:00 in India
+      expect((await runTicketDueSweep(A)).dueSoon).toBe(0);
+      // The morning has come while the end of the day is hours away.
+      await owner.query("UPDATE tickets SET due_at=now() + interval '14 hours', due_alert_at=now() - interval '1 minute' WHERE id=$1", [ticket.id]);
+      await scheduleTicketDueSweeps();
+      expect(await jobs('tickets.due_sweep')).toHaveLength(1);
+      expect(await runTicketDueSweep(A)).toEqual({ overdue: 0, dueSoon: 1 });
+      expect(await alerts(ticket.id)).toEqual([{ user_id: agentA, kind: 'ticket-due' }]);
+      // An exact time, and no due date, go back to the hour before.
+      await patch(boss, ticket.id, { due_at: new Date(Date.now() + 30 * HOUR + 1).toISOString() });
+      expect(await stored()).toBeNull();
+      await patch(boss, ticket.id, { due_at: endOf(addDays(today, 5)) });
+      expect(await stored()).not.toBeNull();
+      await patch(boss, ticket.id, { due_at: null });
+      expect(await stored()).toBeNull();
     });
 
     it('goes only to someone who can see the ticket, and says nothing about it', async () => {
@@ -234,6 +262,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('customer tickets part 2 on 
       expect(await values()).toEqual({ Serial: 'SN-1' });
       await patch(agent, ticket.id, { fields: { [size.id]: 'Small', [text.id]: null } });
       expect(await values()).toEqual({ Size: 'Small' });
+      // Only the capitals changed: the value stays, under the new spelling.
+      await run(admin, (tx) => updateTicketField(tx, A, size.id, { choices: ['small', 'Medium'] }));
+      expect(await values()).toEqual({ Size: 'small' });
       await run(admin, (tx) => deleteTicketField(tx, A, size.id));
       expect(await rows('SELECT 1 FROM ticket_field_values WHERE ticket_id=$1', [ticket.id])).toEqual([]);
       await patch(agent, ticket.id, { status: 'closed' });
@@ -413,16 +444,58 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('customer tickets part 2 on 
 
     it('an unclear send is kept for a person and never repeated; a refusal is failed', async () => {
       const unclear = await solveAndNotify();
-      h.text.mockRejectedValue(new Error('socket hang up'));
+      h.text.mockImplementation(failing(new Error('socket hang up')));
       expect(await runTicketSolvedMessage(A, { noticeId: unclear.notice.id })).toBe('unknown');
-      expect(await runTicketSolvedMessage(A, { noticeId: unclear.notice.id })).toBeNull();
+      expect(await runTicketSolvedMessage(A, { noticeId: unclear.notice.id })).toBe('unknown');
       expect(h.text).toHaveBeenCalledTimes(1);
       expect((await intents(unclear.ticket.id))[0].status).toBe('unknown');
       expect((await read(agent, unclear.ticket.id)).notice).toMatchObject({ status: 'unknown' });
       const refused = await solveAndNotify();
-      h.text.mockRejectedValue(new MetaApiError('no', { httpStatus: 400 } as ConstructorParameters<typeof MetaApiError>[1]));
+      h.text.mockImplementation(failing(new MetaApiError('no', { httpStatus: 400 } as ConstructorParameters<typeof MetaApiError>[1])));
       expect(await runTicketSolvedMessage(A, { noticeId: refused.notice.id })).toBe('failed');
       expect((await notices(refused.ticket.id))[0]).toMatchObject({ status: 'failed', reason: 'provider_rejected' });
+    });
+
+    it('a send that never left is failed, not unclear, and asks nobody to review it', async () => {
+      const { ticket, notice } = await solveAndNotify();
+      h.text.mockRejectedValue(new Error('WhatsApp is not configured'));
+      expect(await runTicketSolvedMessage(A, { noticeId: notice.id })).toBe('failed');
+      expect((await notices(ticket.id))[0]).toMatchObject({ status: 'failed', reason: 'not_sent' });
+      expect((await intents(ticket.id))[0].status).toBe('failed');
+      expect((await listNeedsReview(boss, { pageSize: 50 })).items.some((item) => item.conversation_id === ticket.conversation_id)).toBe(false);
+    });
+
+    it('Needs review names the customer; "send again" sends once more, "was sent" only marks it', async () => {
+      const unclearSend = async () => {
+        const made = await solveAndNotify();
+        const [job] = (await jobs('tickets.solved_message')).filter((j) => j.payload.noticeId === made.notice.id);
+        h.text.mockImplementation(failing(new Error('socket hang up')));
+        // As the worker runs it, so the intent knows its job.
+        expect(await withLeaseScope(() => {}, () => runTicketSolvedMessage(A, job.payload), job.id)).toBe('unknown');
+        await owner.query("UPDATE jobs SET status='done' WHERE id=$1", [job.id]);
+        h.text.mockReset();
+        h.text.mockImplementation(async (args: { beforeSend: () => Promise<void> }) => { await args.beforeSend(); return { whatsapp_message_id: 'wamid.y' }; });
+        const item = (await listNeedsReview(boss, { pageSize: 50 })).items.find((i) => i.conversation_id === made.c.id);
+        expect(item).toMatchObject({ kind: 'other', contact: { id: made.c.contactId, name: 'Asha' }, can_send_again: true });
+        return { ...made, itemId: item!.id };
+      };
+      const copyOf = async (itemId: string) => (await jobs('tickets.solved_message')).filter((j) => j.dedupe_key === `needs-review:${itemId}`);
+
+      const again = await unclearSend();
+      expect(await resolveNeedsReview(boss, again.itemId, 'send_again')).toMatchObject({ requeued: true });
+      const [copy] = await copyOf(again.itemId);
+      expect(copy.payload).toEqual({ noticeId: again.notice.id });
+      await Promise.all([runTicketSolvedMessage(A, copy.payload), runTicketSolvedMessage(A, copy.payload)]);
+      expect(await runTicketSolvedMessage(A, copy.payload)).toBeNull();
+      expect(h.text).toHaveBeenCalledTimes(1);
+      expect((await notices(again.ticket.id))[0]).toMatchObject({ status: 'sent', reason: null });
+
+      const sent = await unclearSend();
+      await resolveNeedsReview(boss, sent.itemId, 'was_sent');
+      const [settle] = await copyOf(sent.itemId);
+      expect(await runTicketSolvedMessage(A, settle.payload)).toBe('sent');
+      expect(h.text).not.toHaveBeenCalled();
+      expect((await notices(sent.ticket.id))[0]).toMatchObject({ status: 'sent' });
     });
 
     it('is not asked for without the box, without a change to solved, or while the setting is off', async () => {
