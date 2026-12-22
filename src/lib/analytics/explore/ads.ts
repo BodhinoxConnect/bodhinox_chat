@@ -13,7 +13,7 @@ import { countsAsRevenueSql } from '@/lib/commerce/revenue-cohort';
 import { metaAdsConfig } from '@/lib/meta-ads/config';
 import { REVENUE_WINDOW_DAYS } from '@/lib/meta-ads/insights';
 import { MAX_ROWS, type MeasureId } from './catalogue';
-import { fromSql, localKey, toSql, type ExploreSource, type SourceQuery, type SourceRow } from './source';
+import { fromSql, localKey, toSql, whereSql, type ExploreSource, type SourceQuery, type SourceRow } from './source';
 
 type AdsMeasure = Extract<MeasureId, `ads.${string}`>;
 
@@ -44,21 +44,21 @@ export function attributedPaymentsAtSql(accountId: string, start: Prisma.Sql, en
 }
 
 /** The key of a local time, or of an ad id (`none` when the ad or its campaign is not known here). */
-function keyOf(q: SourceQuery, local: Prisma.Sql, adId: Prisma.Sql): Prisma.Sql {
+function keyOf(q: SourceQuery, local: Prisma.Sql, adId: Prisma.Sql, group = q.group): Prisma.Sql {
   const ad = (column: Prisma.Sql) => Prisma.sql`coalesce(
     (SELECT k.${column} FROM meta_ad_objects k WHERE k.account_id=${q.accountId}::uuid AND k.level='ad' AND k.object_id=${adId}),
     (SELECT k.${column} FROM meta_ad_insights k WHERE k.account_id=${q.accountId}::uuid AND k.level='ad' AND k.object_id=${adId}
       AND k.${column} IS NOT NULL ORDER BY k.day DESC LIMIT 1), 'none')`;
-  switch (q.group) {
+  switch (group) {
     case 'adCampaign': return ad(Prisma.sql`campaign_id`);
     case 'ad': return ad(Prisma.sql`object_id`);
     case 'clock': return localKey('clock', Prisma.sql`date_trunc('day', ${local})`)!;
-    case 'day': case 'week': case 'month': case 'weekday': return localKey(q.group, local)!;
-    default: throw new Error(`Ads cannot be grouped by ${q.group}`);
+    case 'day': case 'week': case 'month': case 'weekday': return localKey(group, local)!;
+    default: throw new Error(`Ads cannot be grouped by ${group}`);
   }
 }
 
-const levelOf = (q: SourceQuery) => (q.group === 'ad' ? 'ad' : 'campaign');
+const levelOf = (q: SourceQuery) => (q.group === 'ad' || q.where.some((f) => f.group === 'ad') ? 'ad' : 'campaign');
 
 interface MoneyRow { currency: string | null; kind: 'spend' | 'revenue'; amount: number; store: boolean }
 
@@ -124,19 +124,22 @@ export const adsSource: ExploreSource = {
         i.currency IS DISTINCT FROM ${currency}::text AS other, i.impressions, i.clicks, i.leads,
         CASE WHEN i.currency=${currency}::text THEN i.leads END AS paid_leads, NULL::text AS chat
       FROM meta_ad_insights i
-      WHERE i.account_id=${accountId}::uuid AND i.level=${level} AND i.day BETWEEN ${range.startDay}::date AND ${range.endDay}::date`);
+      WHERE i.account_id=${accountId}::uuid AND i.level=${level} AND i.day BETWEEN ${range.startDay}::date AND ${range.endDay}::date
+        ${whereSql(q.where, (g) => (g === 'ad' || g === 'adCampaign' ? Prisma.sql`i.object_id` : keyOf(q, Prisma.sql`i.day::timestamp`, Prisma.sql`i.object_id`, g)))}`);
     if (revenue) parts.push(Prisma.sql`
       SELECT ${keyOf(q, Prisma.sql`(a.at AT TIME ZONE ${range.timezone})`, Prisma.sql`a.source_id`)} AS key,
         NULL::numeric AS spend, CASE WHEN a.currency=${currency}::text THEN a.minor END::numeric AS revenue,
         a.currency IS DISTINCT FROM ${currency}::text AS other, NULL::bigint AS impressions, NULL::bigint AS clicks, NULL::bigint AS leads,
         NULL::bigint AS paid_leads, NULL::text AS chat
-      FROM (${attributedPaymentsAtSql(accountId, fromSql(range), toSql(range))}) a`);
+      FROM (${attributedPaymentsAtSql(accountId, fromSql(range), toSql(range))}) a
+      WHERE true${whereSql(q.where, (g) => keyOf(q, Prisma.sql`(a.at AT TIME ZONE ${range.timezone})`, Prisma.sql`a.source_id`, g))}`);
     if (asks('ads.chats')) parts.push(Prisma.sql`
       SELECT ${keyOf(q, Prisma.sql`(r.created_at AT TIME ZONE ${range.timezone})`, Prisma.sql`r.source_id`)} AS key,
         NULL::numeric AS spend, NULL::numeric AS revenue, false AS other, NULL::bigint AS impressions, NULL::bigint AS clicks,
         NULL::bigint AS leads, NULL::bigint AS paid_leads, coalesce(r.conversation_id::text, r.id::text) AS chat
       FROM ad_referrals r
-      WHERE r.account_id=${accountId}::uuid AND r.source_type='ad' AND r.created_at >= ${fromSql(range)} AND r.created_at < ${toSql(range)}`);
+      WHERE r.account_id=${accountId}::uuid AND r.source_type='ad' AND r.created_at >= ${fromSql(range)} AND r.created_at < ${toSql(range)}
+        ${whereSql(q.where, (g) => keyOf(q, Prisma.sql`(r.created_at AT TIME ZONE ${range.timezone})`, Prisma.sql`r.source_id`, g))}`);
 
     // The row without a key is the whole period; it sorts first, so the limit never drops it.
     const found = await q.tx.$queryRaw<Row[]>(Prisma.sql`

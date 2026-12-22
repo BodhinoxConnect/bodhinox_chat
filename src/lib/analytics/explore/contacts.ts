@@ -3,7 +3,7 @@
 import { Prisma } from '@prisma/client';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { MAX_ROWS, type MeasureId } from './catalogue';
-import { fromSql, toSql, whenKey, type ExploreSource, type SourceQuery, type SourceRow } from './source';
+import { fromSql, toSql, whenKey, whereSql, type ExploreSource, type SourceQuery, type SourceRow } from './source';
 
 type Fact = { key: string | null; name: string | null; part: string | null; total: boolean } & Record<`m${number}`, number | bigint | null>;
 
@@ -49,12 +49,26 @@ function dimension(group: SourceQuery['group'], range: SourceQuery['range'], acc
   }
 }
 
+/** A contact can have several tags, so a tag filter looks for one of them instead of joining them all. */
+function taggedSql(accountId: string, keys: string[]): Prisma.Sql {
+  const links = (which: Prisma.Sql) => Prisma.sql`EXISTS (SELECT 1 FROM contact_tags x JOIN tags y ON y.account_id=${accountId}::uuid AND y.id=x.tag_id
+    AND y.archived_at IS NULL WHERE x.account_id=${accountId}::uuid AND x.contact_id=c.id ${which})`;
+  const ids = keys.filter((key) => key !== 'none');
+  const any = [
+    ...(ids.length ? [links(Prisma.sql`AND x.tag_id::text IN (${Prisma.join(ids)})`)] : []),
+    ...(ids.length < keys.length ? [Prisma.sql`NOT ${links(Prisma.empty)}`] : []),
+  ];
+  return Prisma.sql` AND (${Prisma.join(any, ' OR ')})`;
+}
+
 export const contactsSource: ExploreSource = {
-  async run({ tx, accountId, range, group, measures }) {
+  async run({ tx, accountId, range, group, measures, where }) {
+    const tags = where.find((f) => f.group === 'tag');
     const { key, name, join } = dimension(group, range, accountId);
     const facts = Prisma.sql`SELECT ${key} AS key, ${name} AS name, NULL::text AS part, c.id
       FROM contacts c ${join}
-      WHERE c.account_id=${accountId}::uuid AND c.created_at >= ${fromSql(range)} AND c.created_at < ${toSql(range)}`;
+      WHERE c.account_id=${accountId}::uuid AND c.created_at >= ${fromSql(range)} AND c.created_at < ${toSql(range)}
+        ${tags ? taggedSql(accountId, tags.keys) : Prisma.empty}${whereSql(where.filter((f) => f !== tags), (g) => dimension(g, range, accountId).key)}`;
     // Distinct: a contact with two tags is one contact in the total.
     return groupedRows(tx, facts, measures, measures.map(() => Prisma.sql`count(DISTINCT id)::int`), group === 'tag');
   },

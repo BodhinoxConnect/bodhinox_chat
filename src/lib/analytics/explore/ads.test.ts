@@ -22,7 +22,7 @@ const tx = {
 const squash = (s: string) => s.replace(/\s+/g, ' ').trim();
 const last = () => calls[calls.length - 1];
 const run = (measures: MeasureId[], group: SourceQuery['group'] = 'day') =>
-  adsSource.run({ tx, accountId: ACCOUNT, role: 'agent', range: week, filters: {}, group, split: null, measures });
+  adsSource.run({ tx, accountId: ACCOUNT, role: 'agent', range: week, filters: {}, group, split: null, where: [], measures });
 const row = (over: object) => ({
   key: null, total: false, name: null, spend: null, revenue: null, other: false,
   impressions: null, clicks: null, leads: null, paid_leads: null, chats: BigInt(0), ...over,
@@ -93,7 +93,7 @@ describe('ads source', () => {
     }
     await expect(run(['ads.spend'], 'hour')).rejects.toThrow('cannot be grouped');
     await expect(run(['sales.revenue'])).rejects.toThrow('Not an ads figure');
-    await expect(adsSource.run({ tx, accountId: ACCOUNT, role: 'agent', range: week, filters: {}, group: 'day', split: 'channel', measures: ['ads.spend'] }))
+    await expect(adsSource.run({ tx, accountId: ACCOUNT, role: 'agent', range: week, filters: {}, group: 'day', where: [], split: 'channel', measures: ['ads.spend'] }))
       .rejects.toThrow('split');
   });
 

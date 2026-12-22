@@ -122,6 +122,21 @@ export function splitsFor(measures: readonly MeasureId[], group: GroupId): Group
   return SOURCES[MEASURES[measures[0]].source].splits.filter((s) => s !== group);
 }
 
+/** Filters one question may have, and values each may keep. */
+export const MAX_FILTERS = 4;
+export const MAX_FILTER_KEYS = 12;
+
+/** Groupings these figures can be filtered by. Meta counts campaigns and ads apart, so a list of one cannot be filtered by the other. */
+export function filtersFor(measures: readonly MeasureId[], group: GroupId): GroupId[] {
+  return groupsFor(measures).filter((g) => g !== 'time' && !(group === 'ad' && g === 'adCampaign') && !(group === 'adCampaign' && g === 'ad'));
+}
+
+/** Two filters that cannot hold together, for the same reason. */
+export const clash = (a: GroupId, b: GroupId) => (a === 'ad' && b === 'adCampaign') || (a === 'adCampaign' && b === 'ad');
+
+/** Filters that pick days: what they leave out never happened as far as a chart is concerned. */
+export const DAY_FILTERS: readonly GroupId[] = ['day', 'week', 'month', 'weekday'];
+
 /** Groupings where one thing can sit in several groups (an order with two products, a chat with two labels or two ad clicks). */
 const OVERLAPS: Partial<Record<GroupId, readonly MeasureId[]>> = {
   product: ['sales.orders'],

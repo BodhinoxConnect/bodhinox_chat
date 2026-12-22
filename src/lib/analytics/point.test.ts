@@ -56,6 +56,15 @@ describe('the chats behind a chart point', () => {
     expect(calls.at(-1)!.sql).toContain("CASE WHEN fr.replier_type='agent' THEN COALESCE(fr.replier_id");
   });
 
+  it('keeps the filters of the chart, and refuses others', async () => {
+    await point({ where: [{ group: 'label', keys: [USER] }, { group: 'member', keys: ['none'] }] });
+    const { sql, values } = calls.at(-1)!;
+    expect(sql).toMatch(/AND \(EXISTS \(SELECT 1 FROM conversation_label_links x WHERE .* AND x\.label_id::text IN \(\$\d+\)\)\)/);
+    expect(values).toContain(USER);
+    await expect(point({ where: [{ group: 'product', keys: ['x'] }] })).rejects.toThrow('Invalid filters');
+    await expect(point({ where: 'channel' })).rejects.toThrow('Invalid filters');
+  });
+
   it('masks names and phones for a masked member, and when the membership is missing', async () => {
     for (const rows of [[{ role: 'agent', mask_phone_numbers: true }], []]) {
       membership = rows;

@@ -3,7 +3,7 @@
 import { Prisma } from '@prisma/client';
 import { currencyExponent, isCurrencyCode } from '@/lib/commerce/money';
 import { groupedRows } from './contacts';
-import { fromSql, toSql, whenKey, type ExploreSource, type SourceQuery } from './source';
+import { fromSql, toSql, whenKey, whereSql, type ExploreSource, type SourceQuery } from './source';
 
 // The same fallbacks as the pipeline board (pipelines/board.ts).
 const STATUS = Prisma.sql`COALESCE(d.status,'open')`;
@@ -32,10 +32,11 @@ function partOf(split: SourceQuery['split']) {
 }
 
 export const dealsSource: ExploreSource = {
-  async run({ tx, accountId, range, group, split, measures }) {
+  async run({ tx, accountId, range, group, split, measures, where }) {
     const { key, name, join } = dimension(group, range, accountId);
     const part = partOf(split);
-    const scope = Prisma.sql`d.account_id=${accountId}::uuid AND d.created_at >= ${fromSql(range)} AND d.created_at < ${toSql(range)}`;
+    const scope = Prisma.sql`d.account_id=${accountId}::uuid AND d.created_at >= ${fromSql(range)} AND d.created_at < ${toSql(range)}
+      ${whereSql(where, (g) => dimension(g, range, accountId).key)}`;
 
     let currency: string | null = null;
     let otherCurrencies = false;

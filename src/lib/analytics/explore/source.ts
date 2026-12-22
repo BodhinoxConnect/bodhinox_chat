@@ -9,6 +9,7 @@ import type { TenantTransaction } from '@/lib/db/tenant';
 import type { InsightFilters } from '@/lib/analytics/insights';
 import type { AnalyticsRange } from '@/lib/analytics/range';
 import type { GroupId, MeasureId } from './catalogue';
+import type { ExploreFilter } from './types';
 
 export interface SourceQuery {
   tx: TenantTransaction;
@@ -20,6 +21,8 @@ export interface SourceQuery {
   group: Exclude<GroupId, 'time'> | 'clock';
   split: GroupId | null;
   measures: MeasureId[];
+  /** Keep only these keys; every filter has to hold, in the rows and in the totals. Checked by where.ts. */
+  where: ExploreFilter[];
 }
 
 export interface SourceRow {
@@ -49,6 +52,12 @@ export interface ExploreSource {
 
 export const fromSql = (range: AnalyticsRange) => Prisma.sql`${range.from.toISOString()}::timestamptz`;
 export const toSql = (range: AnalyticsRange) => Prisma.sql`${range.to.toISOString()}::timestamptz`;
+
+/** ` AND ...` for the filters, or nothing. `key` is the source's own key expression of a grouping; a row without one is 'none'. */
+export function whereSql(where: readonly ExploreFilter[], key: (group: SourceQuery['group']) => Prisma.Sql): Prisma.Sql {
+  if (!where.length) return Prisma.empty;
+  return Prisma.join(where.map((f) => Prisma.sql` AND COALESCE(${key(f.group as SourceQuery['group'])}, 'none') IN (${Prisma.join(f.keys)})`), '');
+}
 
 /** The key of a time or slot group for a timestamptz expression, in the workspace's time zone. Null for any other group. */
 export function whenKey(group: SourceQuery['group'], at: Prisma.Sql, range: AnalyticsRange): Prisma.Sql | null {

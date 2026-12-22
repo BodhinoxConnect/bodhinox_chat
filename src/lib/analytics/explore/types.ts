@@ -3,6 +3,11 @@
 import type { Channel } from '@/lib/analytics/insights';
 import type { GroupId, MeasureId } from './catalogue';
 
+export interface ExploreFilter {
+  group: GroupId;
+  keys: string[];
+}
+
 export interface ExploreQuery {
   /** The card's id, echoed back. */
   id: string;
@@ -10,6 +15,8 @@ export interface ExploreQuery {
   group: GroupId;
   split: GroupId | null;
   channel: Channel | null;
+  /** Keep only these values. Every filter has to hold. */
+  where: ExploreFilter[];
   /** Add the usual range and the days ahead (one additive figure by day, no split). */
   outlook: boolean;
 }

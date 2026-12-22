@@ -32,7 +32,24 @@ const SOURCE: Partial<Record<SourceId, ExploreSource>> = {
 const ids = Object.keys(SOURCE) as SourceId[];
 const measuresOf = (id: SourceId) => MEASURE_IDS.filter((m) => MEASURES[m].source === id);
 const run = (id: SourceId, over: Partial<SourceQuery> = {}) => SOURCE[id]!.run({
-  tx, accountId: ACCOUNT, role: 'admin', range: week, filters: {} as never, group: 'day', split: null, measures: measuresOf(id), ...over,
+  tx, accountId: ACCOUNT, role: 'admin', range: week, filters: {} as never, group: 'day', split: null, where: [], measures: measuresOf(id), ...over,
+});
+
+describe('filters', () => {
+  it('bind every key, for every grouping of every source', async () => {
+    for (const id of ids) for (const group of SOURCES[id].groups) {
+      if (group === 'time') continue;
+      await run(id, { where: [{ group, keys: ['none', 'secret-key'] }] });
+      const { text, values } = last();
+      expect(text, `${id} ${group}`).not.toContain('secret-key');
+      expect(values, `${id} ${group}`).toContain('secret-key');
+    }
+  });
+
+  it('look for one of the tags without joining them, so nobody counts twice', async () => {
+    await run('contacts', { where: [{ group: 'tag', keys: ['t1'] }] });
+    expect(squash(last().text)).toMatch(/AND \(EXISTS \(SELECT 1 FROM contact_tags x .* AND x\.tag_id::text IN \(\$\d+\)\)\)/);
+  });
 });
 
 beforeEach(() => {

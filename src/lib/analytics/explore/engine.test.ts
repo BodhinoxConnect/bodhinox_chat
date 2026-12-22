@@ -48,7 +48,7 @@ const tx = {
 const runs = () => h.runs as Run[];
 const reply = (fn: (run: Run) => SourceResult) => { h.answer = fn as never; };
 const card = (patch: Partial<ExploreQuery> = {}): ExploreQuery =>
-  ({ id: 'a', measures: ['chats.new'], group: 'time', split: null, channel: null, outlook: false, ...patch });
+  ({ id: 'a', measures: ['chats.new'], group: 'time', split: null, channel: null, where: [], outlook: false, ...patch });
 const run = (queries: ExploreQuery[], range = week, options = {}, role: 'viewer' | 'agent' | 'admin' = 'admin') =>
   runExplore({ tx, accountId: ACCOUNT, role, range, filters: { whatsappConfigId: NUMBER } }, queries, options);
 
@@ -75,7 +75,7 @@ describe('parseQueries', () => {
 
   it.each<[string, string | null]>([
     ['nothing', null], ['empty', ''], ['broken JSON', '[{'], ['not a list', '{}'], ['no cards', '[]'], ['null card', '[null]'],
-    ['too long', JSON.stringify([card()]) + ' '.repeat(5000)],
+    ['too long', JSON.stringify([card()]) + ' '.repeat(9000)],
     ['too many cards', JSON.stringify(Array.from({ length: 7 }, (_, i) => card({ id: `c${i}` })))],
   ])('refuses %s', (_, raw) => {
     expect(() => parseQueries(raw)).toThrow(AnalyticsInputError);
@@ -98,6 +98,27 @@ describe('parseQueries', () => {
     try { parseQueries(raw); } catch (error) { expect((error as Error).message).toMatch(/^Invalid [a-z ]+$/); }
   });
 
+  it('keeps filters, and refuses what a figure cannot be filtered by', () => {
+    const where = [{ group: 'channel' as const, keys: ['whatsapp', 'webchat'] }, { group: 'label' as const, keys: ['none'] }];
+    expect(parse(card({ where }))[0].where).toEqual(where);
+    expect(parse({ ...card(), where: undefined })[0].where).toEqual([]);
+    const id = '22222222-2222-4222-8222-222222222222';
+    const refused: [Record<string, unknown>, unknown][] = [
+      [{}, 'channel'], [{}, [null]], [{}, [{ group: 'time', keys: ['2026-11-01'] }]], [{}, [{ group: 'product', keys: [id] }]],
+      [{}, [{ group: 'channel', keys: [] }]], [{}, [{ group: 'channel', keys: ['sms'] }]], [{}, [{ group: 'channel', keys: [1] }]],
+      [{}, [{ group: 'channel', keys: ['whatsapp', 'whatsapp'] }]], [{}, [where[0], where[0]]], [{}, [{ group: 'label', keys: ["x' OR 1=1"] }]],
+      [{}, [{ group: 'hour', keys: Array.from({ length: 13 }, (_, i) => String(i).padStart(2, '0')) }]],
+      [{ outlook: true }, [{ group: 'weekday', keys: ['1'] }]],
+      [{ measures: ['sales.revenue'] }, [{ group: 'product', keys: ['n:a\u0000b'] }]], [{ measures: ['sales.revenue'] }, [{ group: 'state', keys: ['x'.repeat(211)] }]],
+      [{ measures: ['ads.spend'], group: 'ad' }, [{ group: 'adCampaign', keys: ['1'] }]],
+      [{ measures: ['ads.spend'] }, [{ group: 'ad', keys: ['1'] }, { group: 'adCampaign', keys: ['1'] }]],
+    ];
+    for (const [patch, filter] of refused) {
+      expect(() => parse({ ...card(), ...patch, where: filter }), JSON.stringify(filter)).toThrow(/^Invalid [a-z ]+$/);
+    }
+    expect(parse(card({ measures: ['sales.revenue'], where: [{ group: 'product', keys: ['n:Kurta, blue'] }] }))[0].where).toHaveLength(1);
+  });
+
   it('refuses two cards with one id', () => {
     expect(() => parse(card(), card())).toThrow(AnalyticsInputError);
   });
@@ -117,6 +138,13 @@ describe('who may see a card', () => {
     expect(runs().map((r) => r.source)).toEqual(['webchat']);
     expect(cards[0]).toMatchObject({ columns: [], rows: [], totals: [], previous: null });
     expect(h.planReads).toBe(1);
+  });
+
+  it('asks for the Team report when a card is filtered by member', async () => {
+    h.features = { advanced_reports: false };
+    const [c] = await run([card({ where: [{ group: 'member', keys: ['none'] }] })]);
+    expect(c.status).toBe('locked');
+    expect(runs()).toEqual([]);
   });
 
   it('reads the plan only when a card needs a feature', async () => {
@@ -299,7 +327,7 @@ describe('the period before', () => {
   });
 
   it('does not compare a cut week with a whole one', async () => {
-    // Sunday to Tuesday after: weeks of 1, 7 and 2 days; the ten days before: 5 and 5.
+    // Sunday to Tuesday after: weeks of 1, 7 and 2 days; the ten days before: 4 and 6.
     reply(() => ({ rows: [], totals: {} }));
     const [a] = await run([card({ group: 'week' })], custom('2026-11-01', '2026-11-10'), { compare: true });
     expect(a.rows).toHaveLength(3);
@@ -340,6 +368,42 @@ describe('money of two sources', () => {
     expect(a).toMatchObject({ currency: 'INR', otherCurrencies: true, totals: [100, null, 100] });
     expect(a.rows.at(-1)!.values).toEqual([100, null, 100]);
     expect(a.rows[0].values).toEqual([0, null, 0]);
+  });
+});
+
+describe('filters', () => {
+  const only = (group: 'channel' | 'weekday' | 'month' | 'day', ...keys: string[]) => [{ group, keys }];
+
+  it('reach every question of a card, and keep it apart from the same card without them', async () => {
+    const where = only('channel', 'whatsapp');
+    await run([card({ id: 'a', where, outlook: true }), card({ id: 'b' })], week, { compare: true });
+    expect(runs().filter((r) => r.where.length).map((r) => r.where)).toEqual([where, where, where]);
+    expect(runs().filter((r) => !r.where.length)).toHaveLength(2);
+    h.runs = [];
+    reply(({ split, group }) => ({ rows: [{ key: 'whatsapp', part: split ? 'open' : undefined, values: { 'deals.created': 1 } }], totals: { 'deals.created': group ? 1 : 1 } }) as never);
+    await run([card({ measures: ['deals.created'], group: 'pipeline', split: 'dealStatus', where: [{ group: 'dealStatus', keys: ['open'] }] })]);
+    expect(runs().every((r) => r.where.length === 1)).toBe(true);
+  });
+
+  it('leave out the days that were not chosen instead of showing them as zero', async () => {
+    const [monday, november] = await run([
+      card({ id: 'a', group: 'day', where: only('weekday', '1') }), card({ id: 'b', group: 'day', where: only('day', '2026-11-10', '2026-11-12') }),
+    ]);
+    expect(monday.rows.map((r) => r.key)).toEqual(['2026-11-09']);
+    expect(november.rows.map((r) => r.key)).toEqual(['2026-11-10', '2026-11-12']);
+  });
+
+  it('compare with nothing when a date was chosen, but still when a weekday was', async () => {
+    const [date, weekday] = await run([card({ id: 'a', where: only('day', '2026-11-10') }), card({ id: 'b', where: only('weekday', '1') })], week, { compare: true });
+    expect(date.previous).toBeNull();
+    expect(weekday.previous).not.toBeNull();
+  });
+
+  it('list only the chosen labels, though a chat has others too', async () => {
+    const [a, b] = ['22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333'];
+    reply(() => ({ rows: [{ key: a, values: { 'chats.new': 2 } }, { key: b, values: { 'chats.new': 1 } }], totals: { 'chats.new': 2 } }));
+    const [labels] = await run([card({ group: 'label', where: [{ group: 'label', keys: [a] }] })]);
+    expect(labels.rows.map((r) => r.key)).toEqual([a]);
   });
 });
 

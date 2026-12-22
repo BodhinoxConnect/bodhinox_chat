@@ -44,12 +44,13 @@ export interface VizData {
 }
 
 export const VIZ_KINDS = [
-  'number', 'gauge', 'line', 'area', 'columns', 'stacked', 'bars', 'pie', 'donut', 'treemap', 'funnel', 'radar', 'scatter', 'calendar', 'table',
+  'number', 'gauge', 'line', 'area', 'columns', 'stacked', 'combo', 'bars', 'stackedBars', 'pie', 'donut', 'treemap', 'funnel', 'waterfall', 'ribbon', 'radar', 'scatter',
+  'calendar', 'table',
 ] as const;
 export type VizKind = (typeof VIZ_KINDS)[number];
 
 /** Why a type cannot show this data; null = it fits. Each value is a message key under Analytics.builder.misfit. */
-export type VizMisfit = 'needsTime' | 'needsGroups' | 'needsOneFigure' | 'needsTwoFigures' | 'needsParts' | 'needsThreeGroups' | 'needsDays' | 'oneUnit';
+export type VizMisfit = 'needsTime' | 'needsGroups' | 'needsOneFigure' | 'needsTwoFigures' | 'needsParts' | 'needsThreeGroups' | 'needsDays' | 'oneUnit' | 'needsSplit' | 'needsMoreFigures';
 
 export interface VizShape {
   time: boolean;
@@ -72,7 +73,13 @@ export function misfit(kind: VizKind, s: VizShape): VizMisfit | null {
     case 'area': return !s.time ? 'needsTime' : sameUnit ? null : 'oneUnit';
     case 'columns':
     case 'bars': return sameUnit ? null : 'oneUnit';
-    case 'stacked': return s.columns.length < 2 ? 'needsTwoFigures' : s.split && s.columns.every((c) => c.additive) ? null : 'needsParts';
+    case 'stackedBars':
+    // One part is enough: a filter may leave a split with a single one.
+    case 'stacked': return s.split ? (s.columns.every((c) => c.additive) ? null : 'needsParts') : one ? 'needsTwoFigures' : 'needsParts';
+    // Columns for the first figure, lines for the others. Two units get a plot each: a chart never has two scales.
+    case 'combo': return s.split || s.columns.length < 2 ? 'needsMoreFigures' : null;
+    case 'waterfall': return !one ? 'needsOneFigure' : s.columns[0].additive ? null : 'needsParts';
+    case 'ribbon': return !s.time ? 'needsTime' : !s.split ? 'needsSplit' : null;
     case 'pie':
     case 'donut':
     case 'treemap': return !one ? 'needsOneFigure' : s.time ? 'needsGroups' : s.columns[0].additive ? null : 'needsParts';
@@ -85,7 +92,7 @@ export function misfit(kind: VizKind, s: VizShape): VizMisfit | null {
 
 /** The type to show when the chosen one no longer fits. */
 export function bestKind(s: VizShape): VizKind {
-  const order: VizKind[] = s.time ? ['line', 'columns', 'scatter', 'table'] : ['bars', 'scatter', 'table'];
+  const order: VizKind[] = s.time ? ['line', 'columns', 'combo', 'table'] : ['bars', 'scatter', 'combo', 'table'];
   return order.find((k) => !misfit(k, s)) ?? 'table';
 }
 

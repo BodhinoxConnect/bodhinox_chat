@@ -20,7 +20,7 @@ const tx = {
   },
 } as never;
 const run = (query: Partial<SourceQuery> = {}) => chatsSource.run({
-  tx, accountId: ACCOUNT, role: 'viewer', range, filters: {}, group: 'day', split: null, measures: ['chats.new'], ...query,
+  tx, accountId: ACCOUNT, role: 'viewer', range, filters: {}, group: 'day', split: null, where: [], measures: ['chats.new'], ...query,
 });
 
 beforeEach(() => {

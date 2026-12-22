@@ -13,7 +13,7 @@ import type { TenantTransaction } from '@/lib/db/tenant';
 import { previousRange } from '../http';
 import { timeKeys, type Channel, type InsightFilters } from '../insights';
 import { ANALYTICS_STATEMENT_TIMEOUT_MS, AnalyticsInputError } from '../queries';
-import { addDays, bucketKeys, dayCount, localDay, localMidnight, weekStart, type AnalyticsRange } from '../range';
+import { addDays, bucketKeys, dayCount, localDay, localMidnight, type AnalyticsRange } from '../range';
 import {
   CARD_ID, groupsFor, isGroup, isMeasure, MAX_CARDS, MAX_MEASURES, MAX_ROWS, MEASURES, SOURCES, splitsFor,
   type GroupId, type MeasureId, type SourceId,
@@ -21,10 +21,11 @@ import {
 import { outlookOf } from './outlook';
 import type { SourceQuery, SourceResult } from './source';
 import { EXPLORE_SOURCES } from './sources';
-import type { ExploreAnswer, ExploreColumn, ExploreQuery, ExploreRow, Outlook } from './types';
+import { dayKey, daysLeft, parseWhere, picksDates, picksDays } from './where';
+import type { ExploreAnswer, ExploreColumn, ExploreFilter, ExploreQuery, ExploreRow, Outlook } from './types';
 
-/** Six cards of three figures fit several times over. */
-const MAX_JSON = 4096;
+/** Six cards of three figures fit several times over, with room for filters. */
+const MAX_JSON = 8192;
 
 /** Days of history behind the usual range, and days estimated after the period. */
 const HISTORY_DAYS = 56;
@@ -55,7 +56,7 @@ const isChannel = (value: unknown): value is Channel => value === 'whatsapp' || 
 
 function parseQuery(value: unknown): ExploreQuery {
   if (typeof value !== 'object' || value === null) throw new AnalyticsInputError('Invalid card');
-  const { id, measures, group, split = null, channel = null, outlook = false } = value as Record<string, unknown>;
+  const { id, measures, group, split = null, channel = null, outlook = false, where = [] } = value as Record<string, unknown>;
   if (typeof id !== 'string' || !CARD_ID.test(id)) throw new AnalyticsInputError('Invalid card id');
   if (!Array.isArray(measures) || measures.length < 1 || measures.length > MAX_MEASURES || !measures.every(isMeasure)
     || new Set(measures).size !== measures.length) throw new AnalyticsInputError('Invalid figures');
@@ -65,7 +66,9 @@ function parseQuery(value: unknown): ExploreQuery {
   if (typeof outlook !== 'boolean') throw new AnalyticsInputError('Invalid outlook');
   if (outlook && (measures.length !== 1 || !MEASURES[measures[0]].additive || split !== null || (group !== 'time' && group !== 'day')))
     throw new AnalyticsInputError('Invalid outlook');
-  return { id, measures, group, split, channel, outlook };
+  const filters = parseWhere(where, measures, group);
+  if (outlook && picksDays(filters)) throw new AnalyticsInputError('Invalid outlook');
+  return { id, measures, group, split, channel, where: filters, outlook };
 }
 
 // ------------------------------------------------------------ groups and keys
@@ -78,8 +81,17 @@ const groupOf = (group: GroupId, range: AnalyticsRange, measures: readonly Measu
 
 const HOURS = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, '0'));
 
-/** Every key of a time or slot group, in order; null for the groups that are ranked instead. */
-function keysOf(group: SourceGroup, range: AnalyticsRange, measures: readonly MeasureId[]): string[] | null {
+/** Every key of a time or slot group that the filters leave, in order; null for the groups that are ranked instead. */
+function keysOf(group: SourceGroup, range: AnalyticsRange, measures: readonly MeasureId[], where: readonly ExploreFilter[] = []): string[] | null {
+  const keys = everyKey(group, range, measures);
+  if (!keys || !where.length) return keys;
+  const own = where.find((f) => f.group === group)?.keys;
+  const days = picksDays(where) ? new Set(daysLeft(range, where)) : null;
+  const buckets = days && group !== 'hour' ? new Set([...days].map((day) => dayKey(group, day))) : null;
+  return keys.filter((key) => (!own || own.includes(key)) && (!buckets || buckets.has(group === 'clock' ? key.slice(0, 10) : key)));
+}
+
+function everyKey(group: SourceGroup, range: AnalyticsRange, measures: readonly MeasureId[]): string[] | null {
   switch (group) {
     // Bookings are counted when they take place, also later today.
     case 'clock': return measures.some((m) => MEASURES[m].source === 'bookings') ? HOURS.map((h) => `${range.startDay}T${h}`) : timeKeys(range);
@@ -100,10 +112,10 @@ function keysOf(group: SourceGroup, range: AnalyticsRange, measures: readonly Me
 const byPosition = (group: SourceGroup) => group === 'clock' || group === 'day' || group === 'week' || group === 'month';
 
 /** How many days of the period are in each week or month of it. */
-function daysPerKey(group: SourceGroup, range: AnalyticsRange): number[] {
+function daysPerKey(group: SourceGroup, range: AnalyticsRange, where: readonly ExploreFilter[]): number[] {
   const days = new Map<string, number>();
-  for (let day = range.startDay; day <= range.endDay; day = addDays(day, 1)) {
-    const key = group === 'week' ? weekStart(day) : day.slice(0, 7);
+  for (const day of daysLeft(range, where)) {
+    const key = dayKey(group, day);
     days.set(key, (days.get(key) ?? 0) + 1);
   }
   return [...days.values()];
@@ -139,6 +151,7 @@ interface Job {
   split: GroupId | null;
   range: AnalyticsRange;
   filters: InsightFilters;
+  where: ExploreFilter[];
   measures: Set<MeasureId>;
   /** Null when the run failed. */
   result: SourceResult | null;
@@ -169,24 +182,24 @@ export async function runExplore(ctx: ExploreContext, queries: ExploreQuery[], {
   const jobs = new Map<string, Job>();
 
   const ask = (source: SourceId, group: SourceGroup, split: GroupId | null, channel: Channel | null, period: AnalyticsRange,
-    measures: MeasureId[]): Job => {
+    measures: MeasureId[], where: ExploreFilter[]): Job => {
     const filters: InsightFilters = SOURCES[source].filtered
       ? { channel, whatsappConfigId: channel === 'instagram' ? null : ctx.filters.whatsappConfigId ?? null } : {};
     // The other figures of a run can change what it answers: a ranked group is cut by the first one, a split keeps the parts
     // of its own, ads pick their currency by them. Such runs are shared only for the very same figures. Beside money a count
     // covers one currency, alone it covers all of them, so those runs stay apart too.
     const lead = keysOf(group, period, measures) && !split && source !== 'ads' ? '' : measures.join();
-    const id = [source, group, split, filters.channel, period.from.getTime(), period.to.getTime(), lead, measures.some(isMoney)].join('|');
+    const id = [source, group, split, filters.channel, period.from.getTime(), period.to.getTime(), lead, measures.some(isMoney), JSON.stringify(where)].join('|');
     let job = jobs.get(id);
-    if (!job) jobs.set(id, job = { source, group, split, range: period, filters, measures: new Set(), result: null });
+    if (!job) jobs.set(id, job = { source, group, split, range: period, filters, where, measures: new Set(), result: null });
     for (const measure of measures) job.measures.add(measure);
     return job;
   };
   const askPeriod = ({ query, group }: Plan, period: AnalyticsRange): Runs => ({
     jobs: sourcesOf(query.measures).map((source) =>
-      ask(source, group, query.split, query.channel, period, query.measures.filter((m) => MEASURES[m].source === source))),
+      ask(source, group, query.split, query.channel, period, query.measures.filter((m) => MEASURES[m].source === source), query.where)),
     parts: query.split && !keysOf(group, period, query.measures)
-      ? ask(MEASURES[query.measures[0]].source, groupOf(query.split, period, query.measures), null, query.channel, period, query.measures) : null,
+      ? ask(MEASURES[query.measures[0]].source, groupOf(query.split, period, query.measures), null, query.channel, period, query.measures, query.where) : null,
   });
 
   const plans: Plan[] = [];
@@ -194,15 +207,15 @@ export async function runExplore(ctx: ExploreContext, queries: ExploreQuery[], {
   const open = plans.filter((plan) => plan.status === 'ok');
   // The figures themselves come first: when time runs out, only comparisons and outlooks are missing.
   for (const plan of open) plan.now = askPeriod(plan, range);
-  if (compare) for (const plan of open) plan.before = askPeriod(plan, previousRange(range));
+  if (compare) for (const plan of open) if (!picksDates(plan.query.where)) plan.before = askPeriod(plan, previousRange(range));
   for (const plan of open)
     if (plan.query.outlook && plan.group === 'day' && range.days >= OUTLOOK_DAYS.min && range.days <= OUTLOOK_DAYS.max)
-      plan.history = ask(MEASURES[plan.query.measures[0]].source, 'day', null, plan.query.channel, historyRange(range), plan.query.measures);
+      plan.history = ask(MEASURES[plan.query.measures[0]].source, 'day', null, plan.query.channel, historyRange(range), plan.query.measures, plan.query.where);
 
   for (const job of jobs.values())
     job.result = await attempt(ctx.tx, job.source, deadline, () => EXPLORE_SOURCES[job.source].run({
       tx: ctx.tx, accountId: ctx.accountId, role: ctx.role, range: job.range, filters: job.filters,
-      group: job.group, split: job.split, measures: [...job.measures],
+      group: job.group, split: job.split, measures: [...job.measures], where: job.where,
     }));
 
   return plans.map((plan) => answer(plan, range));
@@ -217,7 +230,7 @@ function statusReader(ctx: ExploreContext, deadline: number): (query: ExploreQue
     if (!sources.every((s) => hasMinRole(ctx.role, SOURCES[s].minRole))) return 'role';
     const features = sources.flatMap((s): Feature | Feature[] => SOURCES[s].feature ?? []);
     // Figures per member are part of the Team report.
-    if (query.group === 'member') features.push('advanced_reports');
+    if (query.group === 'member' || query.where.some((f) => f.group === 'member')) features.push('advanced_reports');
     if (features.length) {
       const plan = entitlements ??= await getEntitlements(ctx.tx, ctx.accountId);
       if (!features.every((f) => plan.features[f])) return 'locked';
@@ -342,10 +355,11 @@ function answer({ query, status, group, now, before, history }: Plan, range: Ana
   const table = tableOf(query, now);
   if (!table) return { ...empty, status: 'error' };
 
-  const parts: (string | null)[] = query.split ? table.parts : [null];
+  const kept = query.where.find((f) => f.group === query.split)?.keys;
+  const parts: (string | null)[] = query.split ? table.parts.filter((part) => !kept || kept.includes(part)) : [null];
   const columns: ExploreColumn[] = parts.flatMap((part) =>
     query.measures.map((measure) => ({ key: columnKey(measure, part), measure, part })));
-  const fixed = keysOf(group, range, query.measures);
+  const fixed = keysOf(group, range, query.measures, query.where);
   // Split into parts, but nothing happened: no columns, so no empty rows either.
   let rows: ExploreRow[] = !columns.length ? [] : (fixed ?? table.keys).map((key) => {
     const name = table.names.get(key);
@@ -355,16 +369,18 @@ function answer({ query, status, group, now, before, history }: Plan, range: Ana
     // The first figure over all its parts; groups with nothing to rank by come last.
     const lead = (values: (number | null)[]) => (query.split ? values.reduce<number>((sum, v) => sum + (v ?? 0), 0) : values[0] ?? -Infinity);
     // A rate or a median of 0 is a figure; a count of 0 is nothing.
-    rows = rows.filter((row) => row.values.some((v, i) => v !== null && (v !== 0 || !MEASURES[columns[i].measure].additive)))
+    // A chat with two labels is found by one and would list the other as well.
+    const only = query.where.find((f) => f.group === query.group)?.keys;
+    rows = rows.filter((row) => (!only || only.includes(row.key)) && row.values.some((v, i) => v !== null && (v !== 0 || !MEASURES[columns[i].measure].additive)))
       .sort((a, b) => { const x = lead(a.values), y = lead(b.values); return x === y ? 0 : y > x ? 1 : -1; })
       .slice(0, MAX_ROWS);
   }
 
   const past = before ? tableOf(query, before, table.currency) : null;
   const pastRange = before?.jobs[0].range;
-  const pastKeys = byPosition(group) && pastRange ? keysOf(group, pastRange, query.measures) : null;
+  const pastKeys = byPosition(group) && pastRange ? keysOf(group, pastRange, query.measures, query.where) : null;
   // Weeks and months are cut by the ends of a period: three days of one are not compared with seven of another.
-  const lengths = pastRange && (group === 'week' || group === 'month') ? [daysPerKey(group, range), daysPerKey(group, pastRange)] : null;
+  const lengths = pastRange && (group === 'week' || group === 'month') ? [daysPerKey(group, range, query.where), daysPerKey(group, pastRange, query.where)] : null;
   const uneven = (i: number) => !!lengths && Math.abs(lengths[0][i] - lengths[1][i]) > Math.max(lengths[0][i], lengths[1][i]) / 10;
   // A period without money still names the currency its neighbours are in.
   const currency = table.currency ?? past?.currency ?? history?.result?.currency ?? null;

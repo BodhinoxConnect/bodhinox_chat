@@ -8,8 +8,10 @@ import {
   type FactKind, type GroupRow, type MetricGroup,
 } from '../insights';
 import { AnalyticsInputError } from '../queries';
-import { isTimeGroup, MAX_ROWS, type MeasureId } from './catalogue';
-import type { ExploreSource, SourceQuery, SourceRow } from './source';
+import type { AnalyticsRange } from '../range';
+import { isTimeGroup, MAX_ROWS, type GroupId, type MeasureId } from './catalogue';
+import { whereSql, type ExploreSource, type SourceQuery, type SourceRow } from './source';
+import type { ExploreFilter } from './types';
 
 /** Each figure: the facts it is made of and its column in AGGREGATES. */
 const FIGURES: Partial<Record<MeasureId, { kind: FactKind; column: Exclude<keyof GroupRow, 'key'> }>> = {
@@ -37,6 +39,23 @@ export function chatGroup(group: SourceQuery['group']): MetricGroup {
   }
 }
 
+/** The filters over `facts f`. Read beside each fact and never joined, so a chat with two labels still counts once. */
+export function chatWhere(accountId: string, range: AnalyticsRange, where: readonly ExploreFilter[]): Prisma.Sql {
+  const labels = where.find((f) => f.group === 'label');
+  const ids = labels?.keys.filter((key) => key !== 'none') ?? [];
+  const links = (which: Prisma.Sql) => Prisma.sql`EXISTS (SELECT 1 FROM conversation_label_links x WHERE x.account_id=${accountId}::uuid AND x.conversation_id=f.cid ${which})`;
+  const any = [
+    ...(ids.length ? [links(Prisma.sql`AND x.label_id::text IN (${Prisma.join(ids)})`)] : []),
+    ...(labels && ids.length < labels.keys.length ? [Prisma.sql`NOT ${links(Prisma.empty)}`] : []),
+  ];
+  return Prisma.sql`${any.length ? Prisma.sql` AND (${Prisma.join(any, ' OR ')})` : Prisma.empty}${whereSql(where.filter((f) => f !== labels), (group) =>
+    group === 'member' ? Prisma.sql`(SELECT x.user_id::text FROM account_memberships x WHERE x.account_id=${accountId}::uuid AND x.user_id=f.member)`
+      : keyExpr(chatGroup(group), range))}`;
+}
+
+/** Facts carry a member only when somebody asks for one. */
+export const byMember = (group: GroupId | 'clock', where: readonly ExploreFilter[]) => group === 'member' || where.some((f) => f.group === 'member');
+
 /** The name of the member or label a row's key (alias r) stands for. */
 function nameSql(accountId: string, group: MetricGroup): Prisma.Sql {
   if (group === 'member') return Prisma.sql`(SELECT p.full_name FROM profiles p WHERE p.user_id=NULLIF(r.key, 'none')::uuid)`;
@@ -46,7 +65,7 @@ function nameSql(accountId: string, group: MetricGroup): Prisma.Sql {
 }
 
 export const chatsSource: ExploreSource = {
-  async run({ tx, accountId, range, filters, group: asked, split, measures }) {
+  async run({ tx, accountId, range, filters, group: asked, split, measures, where: kept }) {
     assertFilters(filters);
     const group = chatGroup(asked);
     if (split !== null && split !== 'channel') throw new AnalyticsInputError('Invalid split');
@@ -57,14 +76,14 @@ export const chatsSource: ExploreSource = {
     });
     if (!figures.length) throw new AnalyticsInputError('Invalid figure');
     const kinds = [...new Set(figures.map((f) => f.kind))];
-    const where = Prisma.sql`AND f.f IN (${Prisma.join(kinds)}) ${channelWhere(filters)}`;
+    const where = Prisma.sql`AND f.f IN (${Prisma.join(kinds)}) ${channelWhere(filters)}${chatWhere(accountId, range, kept)}`;
     // A column name from the list above, never from the request.
     const first = Prisma.raw(`"${figures[0].column}"`);
     const limit = asked === 'clock' || isTimeGroup(asked) ? Prisma.empty : Prisma.sql`WHERE r.place <= ${MAX_ROWS + 1}`;
     // `place` ranks whole groups: every part of a group shares the group's sum. A chat counts once under each of
     // its labels, so the totals are read from the facts and never added up from the rows.
     const result = await tx.$queryRaw<{ rows: (GroupRow & { part: string | null; name: string | null })[]; totals: GroupRow[] }[]>(Prisma.sql`
-      WITH ${factsSql(accountId, range, filters, group === 'member', kinds)},
+      WITH ${factsSql(accountId, range, filters, byMember(asked, kept), kinds)},
       grouped AS (
         SELECT ${keyExpr(group, range)} AS key, ${split ? Prisma.sql`f.channel` : Prisma.sql`NULL::text`} AS part, ${AGGREGATES}
         FROM facts f ${groupJoin(accountId, group)} WHERE true ${where} GROUP BY 1, 2

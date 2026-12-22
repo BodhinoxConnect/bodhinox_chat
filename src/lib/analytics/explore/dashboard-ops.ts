@@ -1,8 +1,11 @@
 /** Rules for a member's own dashboards: safe defaults, strict reading of saved ones, and the ready made ones. Pure. */
 
 import { bestKind, misfit, VIZ_KINDS, type VizKind, type VizShape } from '@/lib/analytics/viz';
-import { addsUp, CARD_ID, groupsFor, isGroup, isMeasure, isTimeGroup, MAX_MEASURES, MEASURES, splitsFor, type MeasureId } from './catalogue';
-import { CARD_HEIGHTS, CARD_LIMITS, CARD_WIDTHS, MAX_DASHBOARDS, MAX_DASHBOARD_CARDS, type CardSize, type Dashboard, type DashboardCard } from './dashboard';
+import { CALC_OPS, calcAdds, calcUnit, LINE_KINDS, type Calc } from './calc';
+import { addsUp, CARD_ID, clash, groupsFor, isGroup, isMeasure, isTimeGroup, MAX_FILTER_KEYS, MAX_FILTERS, MAX_MEASURES, MEASURES, splitsFor, type GroupId, type MeasureId } from './catalogue';
+import {
+  CARD_HEIGHTS, CARD_LIMITS, CARD_WIDTHS, CELL_STYLES, MAX_DASHBOARDS, MAX_DASHBOARD_CARDS, MAX_NOTE, type CardFilter, type CardSize, type Dashboard, type DashboardCard,
+} from './dashboard';
 import { gapFor, inside, tidy, type Place } from './layout';
 
 export type TemplateKey = 'overview' | 'sales' | 'team' | 'campaigns' | 'ads' | 'blank';
@@ -16,6 +19,7 @@ export function newCard(id: string, patch: Partial<DashboardCard> = {}): Dashboa
   return fitCard({
     title: '', kind: 'line', measures: ['chats.new'], group: 'time', split: null, values: false,
     legend: true, target: null, sort: 'value', limit: 8, compare: false, outlook: false, channel: null, color: null,
+    calc: null, lines: [], share: false, cells: 'plain', where: [], note: null,
     x: 0, y: 0, w: CARD_WIDTHS.m, h: patch.kind === 'number' ? CARD_HEIGHTS.number : CARD_HEIGHTS.chart,
     ...patch, id,
   });
@@ -24,7 +28,10 @@ export function newCard(id: string, patch: Partial<DashboardCard> = {}): Dashboa
 /** Before the answer is known, the rows and days are assumed to be enough, so no type is ruled out too early. */
 export function shapeOf(card: DashboardCard, rows = 8): VizShape {
   const split = card.split !== null;
-  const columns = card.measures.map((m) => ({ unit: MEASURES[m].unit, additive: addsUp(m, card.group) }));
+  const { calc } = card;
+  const columns = calc?.only ? [] : card.measures.map((m) => ({ unit: MEASURES[m].unit, additive: addsUp(m, card.group) }));
+  const unit = calc && calcUnit(calc);
+  if (calc && unit) columns.push({ unit, additive: calcAdds(calc) && addsUp(calc.a, card.group) && addsUp(calc.b, card.group) });
   return {
     time: isTimeGroup(card.group),
     daily: card.group === 'time' || card.group === 'day',
@@ -47,9 +54,10 @@ export function fitCard(card: DashboardCard): DashboardCard {
   // Every source knows 'time', which is first in the list.
   const group = groups.includes(card.group) ? card.group : groups[0];
   const split = card.split && splitsFor(measures, group).includes(card.split) ? card.split : null;
+  const calc = card.calc && !split && measures.includes(card.calc.a) && measures.includes(card.calc.b) && calcUnit(card.calc) ? card.calc : null;
   const outlook = card.outlook && measures.length === 1 && MEASURES[measures[0]].additive && !split && (group === 'time' || group === 'day');
   const target = card.target !== null && Number.isFinite(card.target) && card.target >= 0 ? card.target : null;
-  const next = { ...card, measures, group, split, outlook, target };
+  const next = { ...card, measures, group, split, outlook, target, calc };
   const shape = shapeOf(next);
   return misfit(next.kind, shape) ? { ...next, kind: bestKind(shape) } : next;
 }
@@ -58,6 +66,32 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 const isId = (v: unknown): v is string => typeof v === 'string' && CARD_ID.test(v);
 const oneOf = <T>(list: readonly T[], v: unknown): v is T => (list as readonly unknown[]).includes(v);
 const clamp = (v: string, max: number) => Array.from(v.trim()).slice(0, max).join('').trim();
+
+function readCalc(v: unknown): Calc | null {
+  if (!isObject(v)) return null;
+  const { op, a, b, only } = v;
+  return oneOf(CALC_OPS, op) && isMeasure(a) && isMeasure(b) ? { op, a, b, only: only === true } : null;
+}
+
+/** One filter per grouping, each with at least one value. */
+export function readFilters(v: unknown): CardFilter[] {
+  if (!Array.isArray(v)) return [];
+  const seen = new Set<string>();
+  return v.flatMap((f): CardFilter[] => {
+    if (!isObject(f) || !isGroup(f.group) || f.group === 'time' || seen.has(f.group) || [...seen].some((g) => clash(g as GroupId, f.group as GroupId)) || !Array.isArray(f.values)) return [];
+    const keys = new Set<string>();
+    const values = f.values.flatMap((x) => {
+      if (!isObject(x) || typeof x.key !== 'string' || !x.key || x.key.length > 210 || keys.has(x.key)) return [];
+      keys.add(x.key);
+      return [{ key: x.key, name: typeof x.name === 'string' && x.name.trim() ? x.name.slice(0, 200) : x.key }];
+    }).slice(0, MAX_FILTER_KEYS);
+    if (!values.length) return [];
+    seen.add(f.group);
+    return [{ group: f.group, values, ...(isId(f.from) && { from: f.from }) }];
+  }).slice(0, MAX_FILTERS);
+}
+
+const readColor = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 8 ? v : null);
 
 function readCard(v: unknown): DashboardCard | null {
   if (!isObject(v)) return null;
@@ -75,7 +109,12 @@ function readCard(v: unknown): DashboardCard | null {
   ) return null;
   // Only known fields are copied. A card that no longer fits the catalogue is healed, not lost.
   const box = inside({ x, y, w, h } as Place);
-  return fitCard({ id, title: clamp(title, MAX_TITLE), kind, measures, group, split, ...box, values, legend, target, sort, limit, compare, outlook, channel, color });
+  return fitCard({ id, title: clamp(title, MAX_TITLE), kind, measures, group, split, ...box, values, legend, target, sort, limit, compare, outlook, channel, color,
+    // Settings added later: a card saved before them reads as one that does not use them.
+    calc: readCalc(v.calc), lines: LINE_KINDS.filter((k) => Array.isArray(v.lines) && v.lines.includes(k)), share: v.share === true,
+    cells: oneOf(CELL_STYLES, v.cells) ? v.cells : 'plain', where: readFilters(v.where),
+    note: typeof v.note === 'string' ? Array.from(v.note).slice(0, MAX_NOTE).join('') : null,
+  });
 }
 
 /** The first of each id. */
@@ -94,6 +133,9 @@ function readDashboard(v: unknown): Dashboard | null {
     id,
     name: clean,
     cards: tidy(unique(cards.map(readCard), MAX_DASHBOARD_CARDS)),
+    where: readFilters(v.where),
+    color: readColor(v.color),
+    locked: v.locked === true,
     updatedAt: typeof updatedAt === 'string' && !Number.isNaN(Date.parse(updatedAt)) ? updatedAt : new Date(0).toISOString(),
   };
 }

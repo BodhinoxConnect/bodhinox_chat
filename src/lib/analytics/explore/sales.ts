@@ -10,7 +10,7 @@ import { minorFromDb } from '@/lib/commerce/money';
 import { countsAsRevenueSql } from '@/lib/commerce/revenue-cohort';
 import { REVENUE_WINDOW_DAYS } from '@/lib/meta-ads/insights';
 import { MAX_ROWS, MEASURES, type MeasureId } from './catalogue';
-import { fromSql, toSql, whenKey, type ExploreSource, type SourceQuery, type SourceRow } from './source';
+import { fromSql, toSql, whenKey, whereSql, type ExploreSource, type SourceQuery, type SourceRow } from './source';
 
 type Group = SourceQuery['group'];
 
@@ -76,10 +76,19 @@ function lookups({ accountId, range }: SourceQuery, uses: (group: Group) => bool
 const join = (parts: Prisma.Sql[]) => (parts.length ? Prisma.join(parts, ' ') : Prisma.empty);
 
 /** `facts`: key, name, part, id, contact_id and net, one row per order (per line for products). */
-function factsSql({ accountId, range, group }: SourceQuery, part: Prisma.Sql, joins: Prisma.Sql): Prisma.Sql {
-  if (group === 'product') {
+function factsSql({ accountId, range, group, where }: SourceQuery, part: Prisma.Sql, joins: Prisma.Sql): Prisma.Sql {
+  const byLine = group === 'product' || where.some((f) => f.group === 'product');
+  const product = Prisma.sql`COALESCE(p.product_id::text, 'r:' || p.retailer_id, 'n:' || COALESCE(p.line_name, p.sku), 'none')`;
+  const state = Prisma.sql`NULLIF(btrim(p.state), '')`;
+  const keyOf = (g: Group) => (g === 'product' ? product : g === 'state' ? Prisma.sql`COALESCE(lower(${state}), 'none')`
+    : whenKey(g, Prisma.sql`p.paid_at`, range) ?? wordSql(g));
+  const name = group === 'product' ? Prisma.sql`COALESCE(p.product_name, p.line_name, p.sku, p.retailer_id)` : group === 'state' ? state : Prisma.sql`NULL::text`;
+  const facts = (from: string) => Prisma.sql`, facts AS (SELECT ${keyOf(group)} AS key, ${name} AS name, ${part} AS part, p.id, p.contact_id, p.net
+      FROM ${Prisma.raw(from)} p ${joins} WHERE true${whereSql(where, keyOf)})`;
+  if (byLine) {
     // The order's net is shared over its lines by their value after discount and inclusive tax (the shares of products.ts),
     // so products add up to the orders, give or take the rounding of each product.
+    // The shares are worked out over the whole order, before a filter takes lines away.
     return Prisma.sql`, lines AS (
       SELECT p.*, i.id AS line_id, i.variant_id, NULLIF(i.retailer_id, '') AS retailer_id, NULLIF(i.sku, '') AS sku, NULLIF(i.name, '') AS line_name,
         i.quantity::numeric * i.unit_price_minor AS gross, CASE WHEN p.tax_inclusive THEN COALESCE(i.tax_minor, 0) ELSE 0 END AS line_tax
@@ -87,21 +96,16 @@ function factsSql({ accountId, range, group }: SourceQuery, part: Prisma.Sql, jo
     ), weighed AS (
       SELECT l.*, GREATEST(l.gross - l.discount_minor * l.gross / NULLIF(sum(l.gross) OVER (PARTITION BY l.id), 0) - l.line_tax, 0) AS weight
       FROM lines l
-    ), facts AS (
-      SELECT COALESCE(s.id::text, 'r:' || p.retailer_id, 'n:' || COALESCE(p.line_name, p.sku), 'none') AS key,
-        COALESCE(s.name, p.line_name, p.sku, p.retailer_id) AS name, ${part} AS part, p.id, p.contact_id,
-        COALESCE(p.net * p.weight / NULLIF(sum(p.weight) OVER (PARTITION BY p.id), 0), p.net::numeric / count(*) OVER (PARTITION BY p.id)) AS net
-      FROM weighed p
-      LEFT JOIN shop_variants v ON v.account_id=${accountId}::uuid AND v.id=p.variant_id
+    ), shared AS (
+      SELECT w.id, w.contact_id, w.source, w.payment_method, w.created_at, w.paid_at, w.state, w.retailer_id, w.sku, w.line_name,
+        s.id AS product_id, s.name AS product_name,
+        COALESCE(w.net * w.weight / NULLIF(sum(w.weight) OVER (PARTITION BY w.id), 0), w.net::numeric / count(*) OVER (PARTITION BY w.id)) AS net
+      FROM weighed w
+      LEFT JOIN shop_variants v ON v.account_id=${accountId}::uuid AND v.id=w.variant_id
       LEFT JOIN shop_products s ON s.account_id=${accountId}::uuid AND s.id=v.product_id
-      ${joins}
-    )`;
+    )${facts('shared')}`;
   }
-  const state = Prisma.sql`NULLIF(btrim(p.state), '')`;
-  const [key, name] = group === 'state'
-    ? [Prisma.sql`COALESCE(lower(${state}), 'none')`, state]
-    : [whenKey(group, Prisma.sql`p.paid_at`, range) ?? wordSql(group), Prisma.sql`NULL::text`];
-  return Prisma.sql`, facts AS (SELECT ${key} AS key, ${name} AS name, ${part} AS part, p.id, p.contact_id, p.net FROM paid p ${joins})`;
+  return facts('paid');
 }
 
 interface Row {
@@ -119,10 +123,10 @@ function valuesOf(measures: MeasureId[], net: bigint | null, orders: number | nu
 
 export const salesSource: ExploreSource = {
   async run(query) {
-    const { tx, accountId, range, group, split, measures } = query;
+    const { tx, accountId, range, group, split, measures, where } = query;
     // Counts alone need no currency: they cover every order.
     const money = measures.some((m) => MEASURES[m].unit === 'money');
-    const { ctes, joins } = lookups(query, (g) => g === group || g === split);
+    const { ctes, joins } = lookups(query, (g) => g === group || g === split || where.some((f) => f.group === g));
     const timed = whenKey(group, Prisma.sql`p.paid_at`, range) !== null;
     const named = group === 'product' || group === 'state';
 
@@ -150,7 +154,7 @@ export const salesSource: ExploreSource = {
         ${split
           ? Prisma.sql`SELECT g.key, g.name, f.part, ${FIGURES}, g.size FROM groups g JOIN facts f ON f.key=g.key GROUP BY g.key, g.name, f.part, g.size`
           : Prisma.sql`SELECT * FROM groups`}
-      ), totals AS (SELECT ${FIGURES} FROM paid f)
+      ), totals AS (SELECT ${FIGURES} FROM ${where.length ? Prisma.sql`facts` : Prisma.sql`paid`} f)
       SELECT s.key, s.part, s.name, s.net, s.orders, s.buyers, t.net AS total_net, t.orders AS total_orders, t.buyers AS total_buyers,
         (SELECT currency FROM chosen) AS currency, (SELECT count(DISTINCT currency) > 1 FROM cohort) AS others
       FROM totals t LEFT JOIN shown s ON true ORDER BY s.size DESC, s.key, s.part`);

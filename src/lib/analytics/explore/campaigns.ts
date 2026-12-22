@@ -6,7 +6,7 @@
 
 import { Prisma } from '@prisma/client';
 import { MAX_ROWS, type MeasureId } from './catalogue';
-import { fromSql, toSql, whenKey, type ExploreSource, type SourceQuery, type SourceRow } from './source';
+import { fromSql, toSql, whenKey, whereSql, type ExploreSource, type SourceQuery, type SourceRow } from './source';
 
 type CampaignMeasure = Extract<MeasureId, `campaigns.${string}`>;
 
@@ -39,9 +39,9 @@ const replied = (accountId: string) => Prisma.sql`r.contact_id IS NOT NULL AND C
             AND m.created_at >= COALESCE(r.sent_at, r.delivered_at)
             AND m.created_at <= COALESCE(r.delivered_at, r.sent_at) + interval '72 hours') AS replied`;
 
-function keyOf(q: SourceQuery): Prisma.Sql {
-  const key = q.group === 'campaign' ? Prisma.sql`r.broadcast_id::text` : whenKey(q.group, Prisma.sql`r.at`, q.range);
-  if (!key) throw new Error(`Campaigns cannot be grouped by ${q.group}`);
+function keyOf(q: SourceQuery, group = q.group): Prisma.Sql {
+  const key = group === 'campaign' ? Prisma.sql`r.broadcast_id::text` : whenKey(group, Prisma.sql`r.at`, q.range);
+  if (!key) throw new Error(`Campaigns cannot be grouped by ${group}`);
   return key;
 }
 
@@ -67,7 +67,7 @@ export const campaignsSource: ExploreSource = {
       ), marked AS (
         SELECT ${keyOf(q)} AS key, r.status, r.sent_at, r.delivered_at, r.read_at,
           ${measures.includes('campaigns.replied') ? replied(accountId) : Prisma.sql`false AS replied`}
-        FROM r JOIN b ON b.id=r.broadcast_id
+        FROM r JOIN b ON b.id=r.broadcast_id WHERE true${whereSql(q.where, (g) => keyOf(q, g))}
       ), g AS (
         SELECT key, GROUPING(key)=1 AS total,
           (count(*) FILTER (WHERE sent_at IS NOT NULL OR status IN ('sent','delivered','read','replied')))::int AS sent,

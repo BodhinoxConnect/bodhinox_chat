@@ -20,7 +20,7 @@ const tx = {
 } as never;
 const last = () => calls[calls.length - 1];
 const run = (measures: MeasureId[], group: SourceQuery['group'] = 'day', split: SourceQuery['split'] = null) =>
-  campaignsSource.run({ tx, accountId: ACCOUNT, role: 'viewer', range: week, filters: {}, group, split, measures });
+  campaignsSource.run({ tx, accountId: ACCOUNT, role: 'viewer', range: week, filters: {}, group, split, where: [], measures });
 const row = (over: object) => ({ key: null, total: false, name: null, sent: 0, delivered: 0, read: 0, replied: 0, failed: 0, ...over });
 
 beforeEach(() => { calls.length = 0; rows = [row({ total: true })]; });

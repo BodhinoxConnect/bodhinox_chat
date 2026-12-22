@@ -21,7 +21,7 @@ const NO_ROW = { key: null, part: null, name: null, net: null, orders: null, buy
 const ALL: MeasureId[] = ['sales.revenue', 'sales.orders', 'sales.average', 'sales.buyers'];
 
 const run = (query: Partial<SourceQuery>) => salesSource.run({
-  tx, accountId: ACCOUNT, role: 'agent', range: week, filters: {}, group: 'day', split: null, measures: ['sales.revenue'], ...query,
+  tx, accountId: ACCOUNT, role: 'agent', range: week, filters: {}, group: 'day', split: null, where: [], measures: ['sales.revenue'], ...query,
 });
 const last = () => calls[calls.length - 1];
 
