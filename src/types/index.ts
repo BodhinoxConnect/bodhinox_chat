@@ -300,6 +300,10 @@ export interface InboxBehaviourSettings {
   keep_customer_deleted_messages: boolean;
   /** ie-c: in turn, or the member with the fewest open chats (acts only while ROUTING_WORKLOAD_ENABLED is on). */
   auto_assign_method: AutoAssignMethod;
+  /** v3.0-a: a member's resolve gives the chat back to the bot (acts only while RESOLVE_HANDBACK_ENABLED is on). */
+  resolve_handback_enabled: boolean;
+  /** v3.0-a: a member's resolve writes an AI summary note (acts only while RESOLVE_SUMMARY_ENABLED is on). */
+  resolve_summary_enabled: boolean;
 }
 
 export const DEFAULT_INBOX_BEHAVIOUR: InboxBehaviourSettings = {
@@ -310,6 +314,8 @@ export const DEFAULT_INBOX_BEHAVIOUR: InboxBehaviourSettings = {
   send_read_receipts: false,
   keep_customer_deleted_messages: false,
   auto_assign_method: 'round_robin',
+  resolve_handback_enabled: true,
+  resolve_summary_enabled: false,
 };
 
 /** The Stage 5 inbox setting keys; a PUT that leaves one out keeps the stored value. */
@@ -317,6 +323,8 @@ export const INBOX_BEHAVIOUR_KEYS = [
   'agent_reply_pause_minutes', 'auto_assign_mode', 'agent_visibility', 'handoff_reminder_minutes', 'send_read_receipts',
   'keep_customer_deleted_messages',
   'auto_assign_method',
+  'resolve_handback_enabled',
+  'resolve_summary_enabled',
 ] as const satisfies readonly (keyof InboxBehaviourSettings)[];
 
 /** v1.1-d: the handoff reminder delay the database check allows (0 = off). */
@@ -385,6 +393,8 @@ export interface Conversation {
   phone_app_paused_until?: string | null;
   /** spam-a: set while the chat is in Spam (server-managed; read only while the switch is on). */
   spam_at?: string | null;
+  /** v3.0-a: when it was archived (server-managed; read only while the switch is on; see isArchived in inbox-filters.ts). */
+  archived_at?: string | null;
   /** spam-a: why it is in Spam: a fixed code, never the text. */
   spam_reason?: 'manual' | 'link' | 'blocked_word' | 'repeated' | 'ai' | null;
   /** spam-a: a person chose "Not spam"; the rules never move the chat again. */

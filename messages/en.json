@@ -10070,7 +10070,9 @@
       "invalid_handoff_reminder": "The reminder must be a whole number of minutes between 0 and 1440.",
       "invalid_read_receipts": "Read receipts must be on or off.",
       "invalid_assignment_method": "Choose how the next agent is picked.",
-      "invalid_keep_deleted": "Choose whether messages a customer deletes are erased or kept."
+      "invalid_keep_deleted": "Choose whether messages a customer deletes are erased or kept.",
+      "invalid_resolve_handback": "Choose whether a resolved chat goes back to the bot.",
+      "invalid_resolve_summary": "Choose whether a summary note is written when a chat is resolved."
     },
     "routingRules": {
       "invalid_name": "Give the rule a name of up to 120 characters.",
@@ -27697,5 +27699,82 @@
   },
   "MoneyInput": {
     "retype": "Type the amount again, for example {example}."
+  },
+  "CustomerTickets": {
+    "title": "Tickets",
+    "add": "New ticket",
+    "edit": "Ticket #{number}",
+    "createFromMessage": "Create ticket",
+    "created": "Ticket created",
+    "empty": "No tickets.",
+    "openCount": "{count, plural, one {# open ticket} other {# open tickets}}",
+    "statuses": {
+      "open": "Open",
+      "pending": "Pending",
+      "solved": "Solved",
+      "closed": "Closed"
+    },
+    "priorities": {
+      "low": "Low",
+      "normal": "Normal",
+      "high": "High",
+      "urgent": "Urgent"
+    },
+    "form": {
+      "subject": "Subject",
+      "description": "Description",
+      "priority": "Priority",
+      "status": "Status",
+      "due": "Due date",
+      "assignee": "Assigned to",
+      "unassigned": "Unassigned",
+      "team": "Team",
+      "noTeam": "No team",
+      "save": "Save"
+    },
+    "history": {
+      "title": "History",
+      "created": "Ticket created",
+      "status": "Status changed from {from} to {to}",
+      "priority": "Priority changed from {from} to {to}",
+      "assignee": "Assigned to changed from {from} to {to}",
+      "team": "Team changed from {from} to {to}",
+      "due": "Due date changed from {from} to {to}",
+      "subject": "Subject edited",
+      "description": "Description edited",
+      "none": "none"
+    },
+    "closedNote": "A closed ticket cannot be changed or reopened.",
+    "errors": {
+      "gone": "This ticket is no longer available.",
+      "readOnly": "You can view tickets but not change them.",
+      "tooMany": "Too many changes at once. Wait a moment and try again.",
+      "closed": "This ticket is closed and cannot be changed.",
+      "failed": "Could not save the ticket. Check the details and try again."
+    }
+  },
+  "InboxResolve": {
+    "view": "Archived",
+    "archive": "Archive",
+    "unarchive": "Unarchive",
+    "archived": "Conversation archived",
+    "unarchived": "Conversation taken out of the archive",
+    "archiveFailed": "That did not work. Try again.",
+    "notResolved": "Only resolved conversations can be archived. Resolve it first.",
+    "bulkArchive": "Archive",
+    "bulkUnarchive": "Unarchive",
+    "bulkArchiveConfirm": "Only resolved conversations are archived; open ones stay where they are. A new message from the customer brings an archived conversation back.",
+    "handedBack": "Resolved. The bot answers the customer's next message.",
+    "summaryNote": {
+      "heading": "AI summary (written when the chat was resolved)"
+    },
+    "settings": {
+      "title": "After a chat is resolved",
+      "handback": "Hand the chat back to the bot when it is resolved",
+      "handbackHint": "Automatic replies start again and, where the AI answers this channel, the chat is no longer assigned to anyone. Nothing is sent: the bot answers only the customer's next message.",
+      "summary": "Write an AI summary note when a chat is resolved",
+      "summaryHint": "A private note for your team, only for chats with 6 or more messages. Each summary uses AI credits, and AI summaries must be on in the AI settings.",
+      "saved": "Saved"
+    }
   }
 }

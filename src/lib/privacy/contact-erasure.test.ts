@@ -120,6 +120,8 @@ describe('[SEC-01] contact erasure', () => {
     expect(order.indexOf('DELETE FROM outbox_events')).toBeGreaterThan(order.indexOf('DELETE FROM contacts'));
     expect(order.indexOf('DELETE FROM tasks')).toBeLessThan(order.indexOf('DELETE FROM contacts'));
     expect(order).toContain('UPDATE tasks SET');
+    expect(order.indexOf('DELETE FROM tickets')).toBeGreaterThan(-1);
+    expect(order.indexOf('DELETE FROM tickets')).toBeLessThan(order.indexOf('DELETE FROM contacts'));
     expect(order.at(-1)).toBe('UPDATE report_runs SET');
     expect(order.at(-2)).toBe('INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)');
     expect(counts).toMatchObject({ mediaFiles: 1, webhookReceipts: 1, consentEvents: 2, contacts: 1 });

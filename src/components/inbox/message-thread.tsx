@@ -18,6 +18,7 @@ import {
   templateNamesInMessages,
 } from '@/lib/whatsapp/template-message-view';
 import { authFetch } from '@/lib/auth/client';
+import { resolveWithFollowUps } from './resolve-api';
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { createClient } from '@/lib/data/client';
@@ -117,6 +118,7 @@ import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { ChatTasksChip } from '@/components/tasks/chat-tasks-chip';
 import { TaskDialog } from '@/components/tasks/task-dialog';
+import { TicketDialog } from '@/components/customer-tickets/ticket-dialog';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { HiddenMessageRow } from './hidden-message-row';
 import { isHiddenMessage } from '@/lib/inbox/hidden-message';
@@ -391,6 +393,7 @@ export function MessageThread({
   );
   const router = useRouter();
   const tPause = useTranslations('Inbox.pause');
+  const tResolve = useTranslations('InboxResolve');
   const t = useTranslations('Inbox.messageThread');
   const tFailure = useTranslations('FailureReasons.reasons');
   const { timeZone: workspaceZone } = useWorkspaceTime();
@@ -423,6 +426,10 @@ export function MessageThread({
   const [revealed, setRevealed] = useState<ReadonlySet<string>>(() => new Set());
   const tTasks = useTranslations('Tasks');
   const [taskFor, setTaskFor] = useState<string | null>(null);
+  // v2.2-d: customer tickets, and the message a new ticket is opened from.
+  const ticketsOn = workspaceChannels?.tickets === true;
+  const tTickets = useTranslations('CustomerTickets');
+  const [ticketFor, setTicketFor] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState(false);
   const { getPresence, getRow, now } = usePresence();
   const [loading, setLoading] = useState(false);
@@ -1163,6 +1170,20 @@ export function MessageThread({
       conversation.status === 'closed' ? 'open' : 'closed';
     setResolving(true);
     try {
+      // v3.0-a: with a resolve switch on, the server closes the chat and runs what follows (handback, summary note).
+      if (next === 'closed' && features?.resolve_actions) {
+        const patch = await resolveWithFollowUps(conversation.id);
+        if (!patch) {
+          toast.error(t('resolveFailed'));
+          return;
+        }
+        onStatusChange(conversation.id, next);
+        if (patch.handedBack) {
+          onConversationPatch?.(conversation.id, patch.conversation);
+          toast.success(tResolve('handedBack'));
+        }
+        return;
+      }
       const { error } = await createClient()
         .from('conversations')
         .update({ status: next })
@@ -1175,7 +1196,7 @@ export function MessageThread({
     } finally {
       setResolving(false);
     }
-  }, [conversation, resolving, onStatusChange, t]);
+  }, [conversation, resolving, onStatusChange, t, tResolve, features?.resolve_actions, onConversationPatch]);
 
   // WhatsApp opens Meta-approved templates; Instagram (which has none) opens the
   // workspace's saved card and button messages.
@@ -2321,6 +2342,7 @@ export function MessageThread({
                         }}
                         emojis={isInstagram ? INSTAGRAM_EMOJIS : undefined}
                         onCreateTask={tasksOn && canSendMessages && !msg.id.startsWith('temp-') ? () => setTaskFor(msg.id) : undefined}
+                        onCreateTicket={ticketsOn && canSendMessages && !msg.id.startsWith('temp-') ? () => setTicketFor(msg.id) : undefined}
                         onHide={hideOn && canSendMessages && !msg.id.startsWith('temp-') && !hidden ? () => setHideFor(msg) : undefined}
                       >
                         {isInstagram ? (
@@ -2451,6 +2473,9 @@ export function MessageThread({
       />
       {taskFor && (
         <TaskDialog task={null} link={{ message_id: taskFor }} onClose={() => setTaskFor(null)} onSaved={() => toast.success(tTasks('created'))} />
+      )}
+      {ticketFor && (
+        <TicketDialog ticket={null} link={{ message_id: ticketFor }} onClose={() => setTicketFor(null)} onSaved={() => toast.success(tTickets('created'))} />
       )}
       <ReminderDialog conversationId={conversation.id} open={reminderOpen} onOpenChange={setReminderOpen} />
       <ConfirmDialog

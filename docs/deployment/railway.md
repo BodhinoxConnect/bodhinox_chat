@@ -2356,3 +2356,23 @@ IndiaMART leads (ie-g, wave 35, `feat/ie-g`): three additive migrations (`202703
 - **Check:** in an internal workspace, send a campaign to two team numbers with a cap of Rs 1 (list price of one Indian marketing message is under Rs 1, of two above it). One message goes out, the campaign shows **Paused at this campaign's cost cap**, Resume is refused; raise the cap, press Resume, and the second one goes out once.
 - **Watch:** `[worker] broadcast paused by its cost cap` (campaign id and reason only), and `campaigns.paused_by_cost_cap`, `campaigns.cost_cap_changed` and `campaigns.monthly_cost_cap_changed` in Settings > Audit log.
 - **Rollback:** unset the variable on web and worker. Campaigns already paused by a cap stay paused until someone presses Resume, and then send without a cap. Leave the migrations in place.
+
+### Customer tickets, part 1 (v2.2-d), off by default
+
+- **Migrations (additive, seven):** `20270315100000_customer_tickets` creates the empty tables `ticket_counters`, `tickets` and `ticket_events` with forced row security. `20270315100100` to `20270315100500` each add one key of `tickets` (to `contacts`, `conversations`, `messages`, `account_memberships` and `teams`), NOT VALID. `20270315100600_tickets_keys_validate` validates them.
+- **Locks:** adding a key briefly blocks writes to the table it points at, one table per file, with `lock_timeout = '5s'`. If a table is busy the file fails with nothing applied: run `prisma migrate resolve --rolled-back <name>`, then deploy again at a quieter moment.
+- **Deploy order:** the migrations must be in before web **and** worker: contact erasure (worker) deletes from `tickets` even while the variable is unset.
+- **One new variable:** `CUSTOMER_TICKETS_ENABLED=true` (exactly) on Bodhinox-Web. Read at run time: a restart is enough. The worker does not read it. No new job, dependency or Meta permission.
+- **While it is off:** `/api/tickets` answers 404 and nothing shows in the inbox.
+- **Check after turning it on:** open a chat, use **Create ticket** on a message, save; the contact panel's **Tickets** shows #1. Change its status: the history in the ticket shows the change. The customer receives nothing.
+- **Rollback:** unset the variable; stored tickets wait. Leave the migrations in place. A release older than this one does not delete tickets when a contact is erased, so before redeploying one with tickets stored, hold back erasure requests.
+
+### Resolve hands back to the bot, AI summary note, and archive (v3.0-a), off by default
+
+- **Migrations (additive, three):** `20270319100000_conversations_archived_at` adds the empty column `conversations.archived_at`; `20270319100100_inbox_resolve_settings` adds `resolve_handback_enabled` (default true) and `resolve_summary_enabled` (default false) to `workspace_inbox_settings`; `20270319100200_conversations_archived_idx` builds a partial index with `CREATE INDEX CONCURRENTLY` (if it is interrupted, follow the note in its file). One new job type, `inbox.resolve_summary` (bulk lane). No dependency, provider permission or schedule entry.
+- **Deploy order:** the migrations must be in before web **and** worker.
+- **Three new variables**, each exactly `true`, read at run time (a restart is enough), independent of each other: `RESOLVE_HANDBACK_ENABLED` on Bodhinox-Web; `RESOLVE_SUMMARY_ENABLED` on Bodhinox-Worker first, then Bodhinox-Web; `INBOX_ARCHIVE_ENABLED` on Bodhinox-Web.
+- **Before turning on the handback:** it is on for every workspace at once, unless an admin turned it off in Settings > Inbox. Tell customers whose AI answers chats that a resolved chat is no longer assigned to anyone.
+- **Check:** (1) handback: in a workspace whose AI answers WhatsApp, take over a chat, resolve it: nothing is sent, the chat is unassigned and not paused; write from that phone: the bot answers that message once. (2) Summary: turn it on in Settings > Inbox, resolve a chat with 6 or more messages: one private note appears within a minute; resolve several in bulk: no notes. (3) Archive: archive a resolved chat: it is only under **Archived**; write from that phone: it is back under Open.
+- **Watch:** failed jobs of type `inbox.resolve_summary`, and `inbox.bulk_archive` in Settings > Audit log. Logs carry ids and codes only.
+- **Rollback:** unset the variables. Chats already handed back stay with the bot, notes stay, and archived chats are back among the resolved ones. Leave the migrations in place.
