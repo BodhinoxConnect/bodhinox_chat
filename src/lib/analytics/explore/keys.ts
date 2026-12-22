@@ -18,6 +18,6 @@ export const KEY_FORMS: Record<Exclude<GroupId, 'time'> | 'clock', RegExp> = {
   adCampaign: META_ID, ad: META_ID,
   orderSource: WORD, marketing: WORD, buyer: WORD, payment: WORD, dealStatus: WORD, callDirection: WORD, callStatus: WORD,
   bookingStatus: WORD, bookingSource: WORD, runStatus: WORD, aiOutcome: WORD,
-  // 'n:' and the name of an order line, as long as the database allows.
+  // 'n:' and the name of an order line, as long as the database allows. Any character it lists has to be accepted back.
   product: /^[^\u0000]{1,502}$/u, state: TEXT, utmSource: TEXT,
 };
