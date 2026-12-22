@@ -10,10 +10,12 @@
  *   member, client_request_id): a replay returns the edit it already made and
  *   never moves stock, refunds or links twice.
  * - Only a priced order that is confirmed, paid or partially shipped, with no
- *   open payment link and no refund in flight. An edit that changes the total is
- *   also refused while a payment link of the order is paid and not booked yet
- *   (payment_link_paid), for at most 24 hours or until it is listed as a payment
- *   exception. A line never goes below what a live shipment already carries.
+ *   open payment link and no refund in flight. While a payment link of the order
+ *   is paid and not booked yet (payment_link_paid), an order not paid yet refuses
+ *   an edit that changes the total, and a paid order refuses every edit (a balance
+ *   link is credited only against the latest edit); for at most 24 hours, or until
+ *   the link is listed as an open payment exception. A line never goes below what
+ *   a live shipment already carries.
  * - The server reprices with the same pipeline as checkout (priceCart: automatic
  *   discounts, the order's coupon, zone and weight shipping, tax). Lines already
  *   on the order keep the unit price and tax rate the customer agreed to; added
@@ -340,8 +342,10 @@ async function planEditTx(tx: TenantTransaction, ctx: StaffContext, orderId: str
   });
   if (!priced.ok) throw new OrderEditError(priced.code, priced.variantId);
   const quote = priced.quote;
-  // fix-m: paid at the provider and not booked yet. Changing the amount now would turn that payment into an exception.
-  if (quote.totalMinor !== (minorFromDb(order.total_minor) ?? 0) && await paidUnbookedLinkTx(tx, ctx.accountId, orderId))
+  // fix-m: paid at the provider and not booked yet. Changing the amount now would turn that payment into an exception. On a paid order
+  // so would any edit: the balance link of an earlier edit is credited only while that edit is the latest one (creditEditBalanceTx).
+  const amountChanges = quote.totalMinor !== (minorFromDb(order.total_minor) ?? 0);
+  if ((amountChanges || order.paid_at !== null) && await paidUnbookedLinkTx(tx, ctx.accountId, orderId))
     throw new OrderEditError('payment_link_paid');
 
   const paidNet = settled.reduce((n, p) => n + Math.max(0, minorFromDb(p.refundable) ?? 0), 0);
@@ -598,7 +602,8 @@ export async function getOrderEditState(ctx: TenantContext, orderId: string): Pr
     return {
       version: order.edit_version,
       blocked: !editable ? 'not_editable' : flags?.link ? 'payment_link_open'
-        : await openPrepaidOfferTx(tx, ctx.accountId, orderId) === 'paid' ? 'payment_link_paid' : flags?.refund ? 'refund_in_flight' : null,
+        : await openPrepaidOfferTx(tx, ctx.accountId, orderId) === 'paid'
+          || (order.paid_at !== null && await paidUnbookedLinkTx(tx, ctx.accountId, orderId)) ? 'payment_link_paid' : flags?.refund ? 'refund_in_flight' : null,
       currency: order.currency,
       lines: items.map((i) => ({ id: i.id, variant_id: i.variant_id, name: i.name, sku: i.sku, quantity: i.quantity, shipped: i.shipped,
         unit_price_minor: minorFromDb(i.unit_price_minor) ?? 0 })),

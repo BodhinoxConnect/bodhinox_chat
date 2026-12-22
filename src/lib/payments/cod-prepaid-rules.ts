@@ -111,20 +111,22 @@ export async function openPrepaidOfferTx(tx: TenantTransaction, accountId: strin
   return rows[0] ? (rows[0].paid ? 'paid' : 'open') : null;
 }
 
-/** How long a paid link whose payment is not booked holds its order against an edit of the amount. */
+/** How long a paid link whose payment is not booked holds its order against an edit. */
 export const PAID_UNBOOKED_HOLD_HOURS = 24;
 
 /**
  * Any payment link of the order (ordinary, balance or offer) that is paid at the provider and not booked here yet. It ends when the
- * payment is booked, when the link has a payment exception (it is listed for review), or PAID_UNBOOKED_HOLD_HOURS after it was paid:
- * a disconnected provider opens no exception, and that must not hold the order for ever. The caller holds the order row lock, which
- * every settlement takes, so the answer cannot change under it.
+ * payment is booked, when the link has an open payment exception (it is listed for review) and no recorded payment still pending, or
+ * PAID_UNBOOKED_HOLD_HOURS after it was paid: a disconnected provider opens no exception, and that must not hold the order for ever.
+ * A paid link without paid_at counts from its creation, because updated_at moves with every fetch. An edit holds the order row lock,
+ * which every settlement takes, so the answer cannot change under it.
  */
 export async function paidUnbookedLinkTx(tx: TenantTransaction, accountId: string, orderId: string): Promise<boolean> {
   const rows = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT l.id::text AS id FROM payment_links l
     WHERE l.account_id=${accountId}::uuid AND l.order_id=${orderId}::uuid AND ${LINK_PAID_UNBOOKED}
-      AND COALESCE(l.paid_at,l.updated_at) > now() - (${PAID_UNBOOKED_HOLD_HOURS}::int * interval '1 hour')
-      AND NOT EXISTS (SELECT 1 FROM payment_exceptions e WHERE e.account_id=l.account_id AND e.payment_link_id=l.id)
+      AND COALESCE(l.paid_at,l.created_at) > now() - (${PAID_UNBOOKED_HOLD_HOURS}::int * interval '1 hour')
+      AND (NOT EXISTS (SELECT 1 FROM payment_exceptions e WHERE e.account_id=l.account_id AND e.payment_link_id=l.id AND e.status='open')
+        OR EXISTS (SELECT 1 FROM customer_payments p WHERE p.account_id=l.account_id AND p.payment_link_id=l.id AND p.settlement='pending'))
     LIMIT 1`);
   return rows.length > 0;
 }

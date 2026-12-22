@@ -555,14 +555,28 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('order edits and split shipm
       const old = await newOrder([[V1, 1]]);
       await paidLink(old, { paidHoursAgo: 25 });
       expect(await code(edit(old))).toBe('ok');
-      for (const status of ['open', 'resolved']) {
+      // A resolved exception no longer releases the order (the merchant keys were restored and the payment is being booked).
+      for (const [status, result] of [['open', 'ok'], ['resolved', 'payment_link_paid']]) {
         const listed = await newOrder([[V1, 1]]);
         const linkId = await paidLink(listed);
         expect(await code(edit(listed))).toBe('payment_link_paid');
         await db.query(`INSERT INTO payment_exceptions(account_id,kind,subject_key,payment_link_id,status,resolution,resolved_at)
           VALUES($1,'merchant_changed',$2,$3,$4,CASE WHEN $4='resolved' THEN 'dismissed' END,CASE WHEN $4='resolved' THEN now() END)`, [A, `link:${linkId}`, linkId, status]);
-        expect([status, await code(edit(listed))]).toEqual([status, 'ok']);
+        expect([status, await code(edit(listed))]).toEqual([status, result]);
       }
+      // Nor does an open one while a payment of the link is recorded and pending.
+      const pending = await newOrder([[V1, 1]]);
+      const pendingLink = await paidLink(pending);
+      await db.query(`INSERT INTO payment_exceptions(account_id,kind,subject_key,payment_link_id) VALUES($1,'merchant_changed',$2,$3)`, [A, `link:${pendingLink}`, pendingLink]);
+      expect(await settleIt(verifiedFor(pendingLink, 100000, 'authorized'))).toMatchObject({ kind: 'not_captured' });
+      expect(await code(edit(pending))).toBe('payment_link_paid');
+      // A paid link without a paid time counts from its creation, whatever touched it since.
+      const undated = await newOrder([[V1, 1]]);
+      const undatedLink = await paidLink(undated);
+      await db.query('UPDATE payment_links SET paid_at=NULL WHERE id=$1', [undatedLink]);
+      expect(await code(edit(undated))).toBe('payment_link_paid');
+      await db.query("UPDATE payment_links SET created_at=now()-interval '25 hours' WHERE id=$1", [undatedLink]);
+      expect(await code(edit(undated))).toBe('ok');
     });
 
     it('allows an edit that keeps the total, and the payment still settles', async () => {
@@ -577,6 +591,32 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('order edits and split shipm
       expect(await orderRow(orderId)).toMatchObject({ status: 'paid', paid: 100000 });
       expect(await exceptionCount(orderId)).toBe(0);
       expect(await level(V3)).toEqual({ on_hand: before.on_hand - 1, reserved: before.reserved });
+    });
+
+    it('refuses every edit while the balance link of an earlier edit is paid and not booked, also one that keeps the total', async () => {
+      const orderId = await newOrder([[V1, 1]]);
+      await pay(orderId, true);
+      const first = await edit(orderId);
+      expect(first).toMatchObject({ payment_action: 'collect' });
+      const links = async () => (await db.query('SELECT id::text AS id FROM payment_links WHERE order_id=$1', [orderId])).rows;
+      const [link] = await links();
+      await db.query("UPDATE payment_links SET status='paid', paid_at=now() WHERE id=$1", [link.id]);
+
+      const swap: Array<[string, number]> = [[V3, 1], [V1, 1]];
+      expect(await code(edits.previewOrderEdit(agent, orderId, input(1, swap)))).toBe('payment_link_paid');
+      expect(await code(edit(orderId, swap, 1))).toBe('payment_link_paid');
+      expect((await edits.getOrderEditState(agent, orderId)).blocked).toBe('payment_link_paid');
+      expect(await editCount(orderId)).toBe(1);
+      expect(await links()).toHaveLength(1);
+
+      expect(await settleIt(verifiedFor(link.id, 100000))).toMatchObject({ kind: 'settled' });
+      expect(await exceptionCount(orderId)).toBe(0);
+      expect(await one('SELECT payment_state FROM order_edits WHERE id=$1', [first.editId])).toEqual({ payment_state: 'link_paid' });
+      expect(await orderRow(orderId)).toMatchObject({ total: 200000, paid: 200000, version: 1 });
+      // Booked: the swap is an ordinary edit again and asks for nothing more.
+      expect((await edits.getOrderEditState(agent, orderId)).blocked).toBeNull();
+      expect(await edit(orderId, swap, 1)).toMatchObject({ created: true, payment_action: 'none' });
+      expect(await links()).toHaveLength(1);
     });
 
     it('keeps the payment whole when the settlement and an edit run at the same moment', async () => {
