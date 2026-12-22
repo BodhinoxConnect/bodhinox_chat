@@ -61,9 +61,12 @@ export async function queueAutoHide(tx: TenantTransaction, args: {
       WHERE account_id=${accountId}::uuid AND instagram_account_id=${instagramAccountId}::uuid AND ${autoHideSlotTaken}) AS used
     FROM instagram_accounts a WHERE a.account_id=${accountId}::uuid AND a.id=${instagramAccountId}::uuid`;
   if (!limit || limit.used >= effectiveAutoHideHourlyLimit(limit.cap)) {
+    // A failed row does not clash with a queued action (instagram_comment_actions_one_queued_idx), so that is checked here.
     const stored = await tx.$executeRaw`
       INSERT INTO instagram_comment_actions(account_id, instagram_account_id, media_id, comment_id, action, source, reason, status, error_code)
-      VALUES(${accountId}::uuid, ${instagramAccountId}::uuid, ${mediaId}, ${commentId}, 'hide', 'auto', ${reason}, 'failed', ${AUTO_HIDE_CAPPED_CODE})
+      SELECT ${accountId}::uuid, ${instagramAccountId}::uuid, ${mediaId}::text, ${commentId}::text, 'hide', 'auto', ${reason}::text, 'failed', ${AUTO_HIDE_CAPPED_CODE}::text
+      WHERE NOT EXISTS (SELECT 1 FROM instagram_comment_actions WHERE account_id=${accountId}::uuid
+        AND instagram_account_id=${instagramAccountId}::uuid AND comment_id=${commentId} AND status='queued')
       ON CONFLICT DO NOTHING`;
     return stored ? 'capped' : 'skipped';
   }

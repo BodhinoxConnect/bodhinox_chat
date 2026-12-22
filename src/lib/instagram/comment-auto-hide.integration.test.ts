@@ -379,6 +379,17 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Hiding Instagram comments a
       expect(await hide(id())).toBe('capped');
     });
 
+    it('over the limit a comment with an admin action still queued goes on as usual: nothing is recorded and its automation runs', async () => {
+      await limit(1);
+      expect(await hide(id())).toBe('queued');
+      const value = comment('bit.ly/x');
+      await requestCommentAction(asA, igA, { action: 'reply', mediaId: value.media.id, commentId: value.id, text: 'Thanks' });
+      await deliver(value);
+      expect((await actionsOf(value.id)).map((row) => [row.source, row.action, row.status])).toEqual([['manual', 'reply', 'queued']]);
+      expect((await eventsOf(value.id))[0].status).toBe('queued');
+      expect(await dmJob(value.id)).toBeDefined();
+    });
+
     it('parallel workers never go over the limit', async () => {
       const run = async () => {
         const ids = Array.from({ length: 8 }, () => id());
