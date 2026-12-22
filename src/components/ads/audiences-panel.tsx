@@ -152,7 +152,7 @@ export function AudiencesPanel({ canManage, accounts, refreshKey = 0, adding, on
       }
       if (a.status === 'ready') list.push({ label: t('makeLookalike'), icon: <Users className="size-4" aria-hidden />, onSelect: () => setLookalikeOf(a) });
     }
-    list.push({ label: t('removeAction'), icon: <Trash2 className="size-4" aria-hidden />, destructive: true, disabled, onSelect: () => void remove(a) });
+    if (a.status !== 'unknown') list.push({ label: t('removeAction'), icon: <Trash2 className="size-4" aria-hidden />, destructive: true, disabled, onSelect: () => void remove(a) });
     return list;
   };
 
@@ -186,7 +186,11 @@ export function AudiencesPanel({ canManage, accounts, refreshKey = 0, adding, on
                 note={problem(a)}
                 value={matched === '—' ? undefined : <><span className="font-medium text-foreground">{matched}</span> {t('matched')}</>}
                 action={canManage && a.status === 'unknown' ? (
-                  <Button type="button" size="sm" variant="outline" disabled={busy === a.id} onClick={() => void act(a, { action: 'recheck' })}>{t('recheck')}</Button>
+                  // An unclear outcome keeps both ways out in sight.
+                  <>
+                    <Button type="button" size="sm" variant="outline" disabled={busy === a.id} onClick={() => void act(a, { action: 'recheck' })}>{t('recheck')}</Button>
+                    <Button type="button" size="sm" variant="ghost" disabled={busy === a.id} onClick={() => void remove(a)}>{t('removeAction')}</Button>
+                  </>
                 ) : undefined}
                 actions={canManage ? menu(a) : undefined}
                 actionsLabel={tAds('actionsFor', { name: a.name })}

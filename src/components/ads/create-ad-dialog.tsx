@@ -149,7 +149,9 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   const [videoUploading, setVideoUploading] = useState(false);
   const [cards, setCards] = useState<Card[]>([{ key: 1, image: null, headline: '', description: '', link: '' }, { key: 2, image: null, headline: '', description: '', link: '' }]);
   const [cardUploading, setCardUploading] = useState<number | null>(null);
-  const [placements, setPlacements] = useState<PlacementOption[]>([]);
+  const [chosenPlacements, setPlacements] = useState<PlacementOption[]>([]);
+  // Status only fits some goals; the choice is kept, so it is back when the goal is.
+  const placements = STATUS_KINDS.includes(kind) ? chosenPlacements : chosenPlacements.filter((p) => p !== 'whatsapp_status');
   const [interests, setInterests] = useState<TargetingChoice[]>([]);
   const [places, setPlaces] = useState<TargetingChoice[]>([]);
   const [languages, setLanguages] = useState<TargetingChoice[]>([]);
@@ -385,7 +387,6 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
 
   // Choices that no longer fit the goal fall away.
   useEffect(() => {
-    if (!STATUS_KINDS.includes(kind)) setPlacements((list) => list.filter((p) => p !== 'whatsapp_status'));
     if (!CAROUSEL_KINDS.includes(kind)) setFormat((current) => (current === 'carousel' ? 'image' : current));
   }, [kind]);
   // Uploads belong to one ad account's library.
@@ -633,8 +634,8 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
                   <div className="flex flex-wrap gap-1.5">
                     {PLACEMENT_OPTIONS.filter((p) => p !== 'whatsapp_status' || STATUS_KINDS.includes(kind)).map((p) => (
                       <button key={p} type="button" aria-pressed={placements.includes(p)}
-                        // The last one stays: with none chosen Meta would decide (Automatic).
-                        disabled={placements.length === 1 && placements.includes(p)}
+                        // One place besides Status stays: with none Meta would decide, and Status alone is the choice above.
+                        disabled={placements.includes(p) && !placements.some((x) => x !== p && x !== 'whatsapp_status')}
                         onClick={() => setPlacements(placements.includes(p) ? placements.filter((x) => x !== p) : [...placements, p])}
                         className={cn('rounded-full border px-2.5 py-1 text-xs', placements.includes(p) ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground hover:bg-muted')}>
                         {t(`placements.${p}`)}

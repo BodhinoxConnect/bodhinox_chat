@@ -15843,7 +15843,8 @@
       "audiences": "ऑडियंस",
       "rules": "नियम",
       "automation": "ऑटोमेशन",
-      "forms": "फ़ॉर्म"
+      "forms": "फ़ॉर्म",
+      "results": "नतीजे"
     },
     "table": {
       "level": "दिखाएँ",
@@ -16134,7 +16135,9 @@
       "roasValue": "{value}×",
       "roasHint": "आय ÷ खर्च की गई रकम",
       "changeUp": "▲ पिछली अवधि से {value}%",
-      "changeDown": "▼ पिछली अवधि से {value}%"
+      "changeDown": "▼ पिछली अवधि से {value}%",
+      "moreMetrics": "और मेट्रिक",
+      "fewerMetrics": "कम मेट्रिक"
     },
     "platforms": {
       "facebook": "Facebook",
@@ -16371,7 +16374,8 @@
         "whatsapp": "WhatsApp चैट",
         "instagram_direct": "Instagram मैसेज",
         "lead_form": "लीड",
-        "website": "वेबसाइट विज़िट"
+        "website": "वेबसाइट विज़िट",
+        "messenger": "Messenger चैट"
       },
       "perDay": "{amount} प्रति दिन",
       "making": "बनाया जा रहा है: {step}",
@@ -16792,7 +16796,8 @@
       "viewLeads": "लीड देखें",
       "viewLeadsNamed": "{form} की लीड देखें"
     },
-    "actionsFor": "{name} के लिए कार्रवाइयाँ"
+    "actionsFor": "{name} के लिए कार्रवाइयाँ",
+    "tabsLabel": "विज्ञापन व्यू"
   },
   "Appointments": {
     "title": "अपॉइंटमेंट",

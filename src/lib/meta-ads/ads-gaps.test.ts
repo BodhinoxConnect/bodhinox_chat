@@ -42,6 +42,7 @@ describe('placements', () => {
     expect(statusIdentity({ ...base, kind: 'website' })).toEqual({ wamo_whatsapp_identity_id: '2' });
     expect(statusIdentity({ ...base, placements: ['instagram'] })).toBeNull();
     expect(adSet({ placements: ['whatsapp_status'] }).user_age_unknown).toBe(true);
+    expect(adSet({ placements: ['whatsapp_status'], ageMin: 25, ageMax: 40 }).user_age_unknown).toBe(false);
     expect(adSet({}).user_age_unknown).toBeUndefined();
   });
 });

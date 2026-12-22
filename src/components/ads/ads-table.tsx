@@ -268,7 +268,9 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
               {rows.map((row) => {
                 const result = resultOf(row);
                 return (
-                  <tr key={row.id} className="relative transition-colors duration-150 not-first:border-t not-first:border-separator hover:bg-muted/60">
+                  // The name is the button for the keyboard; a click anywhere else on the row opens it too.
+                  <tr key={row.id} onClick={(e) => { if (!(e.target as Element).closest('button, a')) setOpened(row); }}
+                    className="cursor-pointer transition-colors duration-150 not-first:border-t not-first:border-separator hover:bg-muted/60">
                     <td className="min-w-44 px-4 py-3">
                       <div className="flex items-center gap-3">
                         {level === 'ad' && <AdThumb url={row.thumbnailUrl} className="size-10" />}
@@ -278,7 +280,7 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
                             type="button"
                             onClick={() => setOpened(row)}
                             aria-label={t('openDetails', { name: row.name ?? row.id })}
-                            className="cursor-pointer rounded-sm text-start text-[15px] font-semibold text-foreground outline-none after:absolute after:inset-0 focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
+                            className="cursor-pointer rounded-sm text-start text-[15px] font-semibold text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
                           >
                             {row.name ?? row.id}
                           </button>
@@ -305,7 +307,6 @@ export function AdsTable({ canManage, canSegment, range, adAccountId }: AdsTable
                     {level === 'ad' && canSegment && (
                       <td className="px-4 py-3 text-end">
                         <Button
-                          className="relative z-1"
                           type="button"
                           variant="ghost"
                           size="sm"

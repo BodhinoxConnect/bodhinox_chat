@@ -804,8 +804,9 @@ export function adSetForm(input: AdSetInput): Record<string, string> {
   if (input.interests?.length) targeting.flexible_spec = [{ interests: input.interests.map((i) => ({ id: assertId(i.id), name: i.name })) }];
   if (input.locales?.length) targeting.locales = input.locales.filter((l) => Number.isInteger(l) && l > 0);
   Object.assign(targeting, placementTargeting(input.placements ?? []));
-  // WhatsApp often does not know a person's age. Meta counts them in for Status ads and asks for it to be said.
-  if (input.placements?.includes('whatsapp_status')) targeting.user_age_unknown = true;
+  // WhatsApp often does not know a person's age, and Meta asks for it to be said for Status ads: counted in
+  // while the ad is for every age, left out once the admin narrowed the ages.
+  if (input.placements?.includes('whatsapp_status')) targeting.user_age_unknown = input.ageMin <= 18 && input.ageMax >= 65;
   const promoted: Record<string, string> | null = input.kind === 'website' ? null
     : { page_id: assertId(input.pageId), ...(input.kind === 'whatsapp' && input.whatsappNumber ? { whatsapp_phone_number: input.whatsappNumber } : {}) };
   return {
