@@ -1,7 +1,9 @@
 'use client';
 
-// Leads tab of the Ads page: Meta lead-ad leads with filters by form, ad and
-// date, keyset paging, CSV export and per-lead erasure (admins), and
+// Leads tab of the Ads page: "From chats" shows the people who came from chat
+// ads (chat-leads-list.tsx); "From forms", the default, shows Meta lead-ad
+// leads with filters by form, ad and date, keyset paging, CSV export and
+// per-lead erasure (admins), and
 // "Broadcast to these leads", which saves a lead-form segment and opens a new
 // broadcast (agents and above, as POST /api/segments requires). Leads are
 // never opted in to WhatsApp automatically.
@@ -27,6 +29,8 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sh
 import { GROUP_SURFACE } from '@/components/ai/kit/page-kit';
 import { AdsList, AdsRow } from './ads-ui';
 import { PageLoading } from '@/components/ui/page-loading';
+import { SegmentedControl } from '@/components/ui/segmented-control';
+import { ChatLeadsList } from './chat-leads-list';
 import { useAuth } from '@/hooks/use-auth';
 import { authFetch } from '@/lib/auth/client';
 import { hasMinRole } from '@/lib/auth/roles';
@@ -119,6 +123,7 @@ export function LeadsTable({ canManage, initialFormId }: LeadsTableProps) {
   const confirm = useConfirm();
   const { accountRole } = useAuth();
   const canSegment = !!accountRole && hasMinRole(accountRole, 'agent');
+  const [source, setSource] = useState<'forms' | 'chats'>('forms');
   const [filters, setFilters] = useState<Filters>(() => ({ ...EMPTY, formId: initialFormId ?? '' }));
   const [forms, setForms] = useState<{ id: string; name: string | null }[]>([]);
   const [leads, setLeads] = useState<LeadDto[]>([]);
@@ -250,88 +255,95 @@ export function LeadsTable({ canManage, initialFormId }: LeadsTableProps) {
 
   return (
     <div data-support-area="ads.leads" className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <FiltersPanel count={chips.length} onClear={clearFilters}>
-          <FilterField label={t('leads.form')}>
-            <OptionSelect aria-label={t('leads.form')} value={filters.formId} onValueChange={set('formId')}
-              options={[{ value: '', label: t('leads.allForms') }, ...forms.map((f) => ({ value: f.id, label: f.name || f.id }))]} />
-          </FilterField>
-          <FilterField label={t('leads.ad')}>
-            <Input aria-label={t('leads.ad')} inputMode="numeric" maxLength={32} placeholder={t('leads.allAds')}
-              value={filters.adId} onChange={(e) => set('adId')(e.target.value.replace(/\D/g, ''))} />
-          </FilterField>
-          <div className="grid gap-2 min-[360px]:grid-cols-2">
-            <FilterField label={t('leads.from')}>
-              <DatePicker label={t('leads.from')} value={filters.from} onChange={(v) => set('from')(v)} variant="field" />
+      <SegmentedControl aria-label={t('chatLeads.sourceLabel')} value={source} onValueChange={setSource}
+        options={[{ value: 'forms', label: t('chatLeads.fromForms') }, { value: 'chats', label: t('chatLeads.fromChats') }]} />
+
+      {source === 'chats' ? <ChatLeadsList canSegment={canSegment} /> : (
+      <>
+        <div className="flex flex-wrap items-center gap-2">
+          <FiltersPanel count={chips.length} onClear={clearFilters}>
+            <FilterField label={t('leads.form')}>
+              <OptionSelect aria-label={t('leads.form')} value={filters.formId} onValueChange={set('formId')}
+                options={[{ value: '', label: t('leads.allForms') }, ...forms.map((f) => ({ value: f.id, label: f.name || f.id }))]} />
             </FilterField>
-            <FilterField label={t('leads.to')}>
-              <DatePicker label={t('leads.to')} value={filters.to} onChange={(v) => set('to')(v)} variant="field" />
+            <FilterField label={t('leads.ad')}>
+              <Input aria-label={t('leads.ad')} inputMode="numeric" maxLength={32} placeholder={t('leads.allAds')}
+                value={filters.adId} onChange={(e) => set('adId')(e.target.value.replace(/\D/g, ''))} />
             </FilterField>
+            <div className="grid gap-2 min-[360px]:grid-cols-2">
+              <FilterField label={t('leads.from')}>
+                <DatePicker label={t('leads.from')} value={filters.from} onChange={(v) => set('from')(v)} variant="field" />
+              </FilterField>
+              <FilterField label={t('leads.to')}>
+                <DatePicker label={t('leads.to')} value={filters.to} onChange={(v) => set('to')(v)} variant="field" />
+              </FilterField>
+            </div>
+          </FiltersPanel>
+          <div className="ms-auto flex flex-wrap gap-2">
+            {canSegment && (
+              <Button type="button" variant="outline" size="sm" disabled={busy !== null} onClick={broadcastToLeads}>
+                {busy === 'broadcast' ? <Loader2 className="size-4 animate-spin" /> : <Megaphone className="size-4" />}
+                {t('broadcastLeads')}
+              </Button>
+            )}
+            {canManage && (
+              <Button type="button" variant="outline" size="sm" disabled={busy !== null} onClick={exportCsv}>
+                {busy === 'export' ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
+                {t('exportCsv')}
+              </Button>
+            )}
           </div>
-        </FiltersPanel>
-        <div className="ms-auto flex flex-wrap gap-2">
-          {canSegment && (
-            <Button type="button" variant="outline" size="sm" disabled={busy !== null} onClick={broadcastToLeads}>
-              {busy === 'broadcast' ? <Loader2 className="size-4 animate-spin" /> : <Megaphone className="size-4" />}
-              {t('broadcastLeads')}
-            </Button>
-          )}
-          {canManage && (
-            <Button type="button" variant="outline" size="sm" disabled={busy !== null} onClick={exportCsv}>
-              {busy === 'export' ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
-              {t('exportCsv')}
-            </Button>
-          )}
         </div>
-      </div>
 
-      <FilterChips chips={chips} onClearAll={clearFilters} />
+        <FilterChips chips={chips} onClearAll={clearFilters} />
 
-      {failed ? (
-        <InlineError message={t('loadFailed')} onRetry={() => void load(filters, null)} />
-      ) : !loading && leads.length === 0 ? (
-        <div data-testid="leads-empty" className="rounded-group border border-separator bg-grouped-surface">
-          <EmptyState icon={Inbox} title={t('leads.empty')} />
-        </div>
-      ) : (
-        leads.length > 0 && (
-          <AdsList data-testid="leads-list">
-            {leads.map((lead) => {
-              const { name, rest } = describeLead(lead, t('leads.noContact'));
-              return (
-                <AdsRow
-                  key={lead.id}
-                  data-testid="lead-row"
-                  leading={<AppIcon icon={LEAD_TILES[lead.status].icon} tone={LEAD_TILES[lead.status].tone} className="size-10 rounded-[11px] [&_svg]:size-5" />}
-                  name={name}
-                  detail={lead.status !== 'fetched' ? t(`leads.status.${lead.status}`) : rest}
-                  value={
-                    <>
-                      <span className="block wrap-anywhere sm:max-w-56">{lead.formName || lead.formId || '-'}</span>
-                      <span className="block">{receivedWhen(lead.receivedAt)}</span>
-                    </>
-                  }
-                  onOpen={() => setOpenId(lead.id)}
-                  action={busy === lead.id ? <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden /> : undefined}
-                  actions={canManage ? [{
-                    label: t('leads.deleteLead'), icon: <Trash2 className="size-4" />, destructive: true,
-                    disabled: busy !== null, onSelect: () => void remove(lead),
-                  }] : undefined}
-                  actionsLabel={t('actionsFor', { name })}
-                />
-              );
-            })}
-          </AdsList>
-        )
+        {failed ? (
+          <InlineError message={t('loadFailed')} onRetry={() => void load(filters, null)} />
+        ) : !loading && leads.length === 0 ? (
+          <div data-testid="leads-empty" className="rounded-group border border-separator bg-grouped-surface">
+            <EmptyState icon={Inbox} title={t('leads.empty')} />
+          </div>
+        ) : (
+          leads.length > 0 && (
+            <AdsList data-testid="leads-list">
+              {leads.map((lead) => {
+                const { name, rest } = describeLead(lead, t('leads.noContact'));
+                return (
+                  <AdsRow
+                    key={lead.id}
+                    data-testid="lead-row"
+                    leading={<AppIcon icon={LEAD_TILES[lead.status].icon} tone={LEAD_TILES[lead.status].tone} className="size-10 rounded-[11px] [&_svg]:size-5" />}
+                    name={name}
+                    detail={lead.status !== 'fetched' ? t(`leads.status.${lead.status}`) : rest}
+                    value={
+                      <>
+                        <span className="block wrap-anywhere sm:max-w-56">{lead.formName || lead.formId || '-'}</span>
+                        <span className="block">{receivedWhen(lead.receivedAt)}</span>
+                      </>
+                    }
+                    onOpen={() => setOpenId(lead.id)}
+                    action={busy === lead.id ? <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden /> : undefined}
+                    actions={canManage ? [{
+                      label: t('leads.deleteLead'), icon: <Trash2 className="size-4" />, destructive: true,
+                      disabled: busy !== null, onSelect: () => void remove(lead),
+                    }] : undefined}
+                    actionsLabel={t('actionsFor', { name })}
+                  />
+                );
+              })}
+            </AdsList>
+          )
+        )}
+
+        {/* First load: placeholders shaped like the list; loading more: a small spinner by the button. */}
+        {loading && (leads.length === 0 ? <PageLoading rows={4} /> : <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden />)}
+        {cursor && !loading && (
+          <Button type="button" variant="outline" size="sm" onClick={() => load(filters, cursor)}>{t('leads.loadMore')}</Button>
+        )}
+
+        <p className="text-xs text-muted-foreground">{t('leads.notOptedIn')}</p>
+      </>
       )}
-
-      {/* First load: placeholders shaped like the list; loading more: a small spinner by the button. */}
-      {loading && (leads.length === 0 ? <PageLoading rows={4} /> : <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden />)}
-      {cursor && !loading && (
-        <Button type="button" variant="outline" size="sm" onClick={() => load(filters, cursor)}>{t('leads.loadMore')}</Button>
-      )}
-
-      <p className="text-xs text-muted-foreground">{t('leads.notOptedIn')}</p>
 
       <Sheet open={open !== null} onOpenChange={(next) => { if (!next) setOpenId(null); }}>
         <SheetContent size="md" className="w-full overflow-y-auto" data-support-area="ads.leads">

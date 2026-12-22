@@ -19862,7 +19862,9 @@
         "results": "What the ad was bought for: chats, leads, link clicks or purchases.",
         "costPerResult": "Spend divided by results. Lower is better.",
         "roas": "Return on ad spend: revenue from ad clicks divided by spend. 2.0x means 2 earned for every 1 spent.",
-        "costPerClick": "Spend divided by clicks. Lower is better."
+        "costPerClick": "Spend divided by clicks. Lower is better.",
+        "cpm": "What you pay for your ad to be shown 1,000 times.",
+        "frequency": "How many times each person saw the ad, on average."
       },
       "search": "Search by name",
       "searchEmpty": "Nothing matches this search.",
@@ -19870,7 +19872,12 @@
       "autoReply": "WhatsApp reply",
       "autoReplyName": "Reply to ad: {ad}",
       "autoReplyFailed": "Could not create the WhatsApp reply. Try again.",
-      "retargetName": "Clicked {name}"
+      "retargetName": "Clicked {name}",
+      "cpm": "Cost per 1,000 views",
+      "frequency": "Frequency",
+      "linkClicks": "Link clicks",
+      "statusAll": "All statuses",
+      "statusOther": "Ended or other"
     },
     "leads": {
       "empty": "No leads yet.",
@@ -20155,11 +20162,15 @@
         "messenger": {
           "title": "Messenger chats",
           "body": "People tap the ad to message your Facebook Page on Messenger."
+        },
+        "status": {
+          "title": "WhatsApp Status",
+          "body": "A full-screen ad between people’s Status updates. A tap starts a WhatsApp chat with you."
         }
       },
       "adAccount": "Ad account",
       "instagramNote": "Your Facebook Page needs an Instagram professional account linked to it.",
-      "whatsappNote": "Your Facebook Page needs your WhatsApp Business number linked to it (Page settings > Linked accounts).",
+      "whatsappNote": "First link your WhatsApp Business number to your Facebook Page (Page settings > Linked accounts).",
       "name": "Name",
       "dailyBudget": "Daily budget ({currency})",
       "budgetInvalid": "Enter an amount above 0.",
@@ -20310,7 +20321,7 @@
         "imagePrompt": "Image description",
         "imagePromptPlaceholder": "e.g. Brass diya lamps on a festive table with marigolds",
         "generateImage": "Generate image",
-        "imageHelp": "Square, no text in the image. Uses your AI plan.",
+        "imageHelp": "No text in the image. Uses your AI plan. Tall is best for Status and Stories.",
         "errors": {
           "ai_not_configured": "Set up an AI provider in AI → Setup first.",
           "image_not_supported": "Your AI provider cannot make images. Use Gemini or OpenAI.",
@@ -20319,6 +20330,18 @@
           "invalid_key": "The AI provider key was refused.",
           "manage_not_enabled": "Ad management is not turned on.",
           "generic": "That did not work. Try again."
+        },
+        "shape": "Image shape",
+        "shapes": {
+          "square": "Square",
+          "portrait": "Portrait",
+          "tall": "Tall"
+        },
+        "tone": "Tone",
+        "tones": {
+          "direct": "Direct",
+          "warm": "Warm",
+          "urgent": "Urgent"
         }
       },
       "moreTargetingCount": "{count, plural, one {# choice} other {# choices}}",
@@ -20336,7 +20359,6 @@
       "totalSpend": "About {total} in total over {days, plural, one {# day} other {# days}}.",
       "reach": {
         "title": "Audience size",
-        "help": "Ask Meta how many people this audience has.",
         "check": "Check size",
         "range": "About {low} to {high} people.",
         "none": "Meta has no size for this audience. The ad can still run."
@@ -20369,7 +20391,8 @@
       "moreAudienceHint": "Cities, interests, languages, cost cap",
       "moreAdHint": "Description, phone number, first message",
       "moreAdHintShort": "Description",
-      "nameHelp": "Only your team sees this name."
+      "nameHelp": "Only your team sees this name.",
+      "fromLibrary": "Media library"
     },
     "drafts": {
       "title": "Ads created in Bodhinox",
@@ -20739,9 +20762,9 @@
       }
     },
     "setups": {
-      "startFrom": "Start from a saved setup",
+      "startFrom": "Start from a setup or an earlier ad",
       "choose": "Choose…",
-      "applied": "Setup filled in. Add the image and check the rest.",
+      "applied": "Filled in. Check each step before you publish.",
       "name": "Setup name",
       "namePlaceholder": "Save this setup as…",
       "save": "Save setup",
@@ -20750,7 +20773,14 @@
         "name_taken": "A setup with that name already exists.",
         "limit_reached": "You have 50 saved setups. Delete one first.",
         "generic": "Could not save the setup."
-      }
+      },
+      "groupSaved": "Saved setups",
+      "groupEarlier": "Earlier ads",
+      "audiencesGone": "Filled in, but some audiences are gone or belong to another ad account. Check who sees the ad.",
+      "earlierFailed": "Could not open that ad. Try again.",
+      "language": "Language {id}",
+      "sameVideo": "Video from the earlier ad",
+      "otherCurrency": "Filled in without the budget, because it was in another currency. Type the daily budget again."
     },
     "leadForm": {
       "title": "Add lead form",
@@ -20805,11 +20835,33 @@
         "contact": "Choose Phone or Email to continue.",
         "custom": "Fill in or remove the empty question.",
         "privacy": "Add a privacy link that starts with https://.",
-        "website": "Check the website link."
+        "website": "Check the website link.",
+        "intro": "Fill in or remove the intro.",
+        "options": "Give each question at least two different choices."
       },
       "submit": "Submit",
       "visitWebsite": "Visit website",
-      "privacyLine": "Your details are used as described in the <link>{text}</link>."
+      "privacyLine": "Your details are used as described in the <link>{text}</link>.",
+      "goal": "What matters more",
+      "goalMore": "More leads",
+      "goalBetter": "Better leads",
+      "goalMoreHelp": "People send the form right away.",
+      "goalBetterHelp": "People check their answers before sending.",
+      "addIntro": "Add an intro",
+      "removeIntro": "Remove intro",
+      "introTitle": "Intro headline",
+      "introTitlePlaceholder": "Our festival offer",
+      "introText": "Intro text",
+      "introTextPlaceholder": "Tell us what you need and we will call you.",
+      "answerType": "Answer type",
+      "shortAnswer": "Short answer",
+      "multipleChoice": "Multiple choice",
+      "optionLabel": "Choice {n}",
+      "addOption": "Add a choice",
+      "removeOption": "Remove choice",
+      "terms": "Your Page admin needs to accept Meta's lead ad terms once.",
+      "termsLink": "Read the terms",
+      "checkNote": "You check your answers before sending."
     },
     "forms": {
       "new": "Add form",
@@ -20838,7 +20890,37 @@
         "offer": "e.g. 20% off this week",
         "people": "e.g. young parents in Pune",
         "website": "https://"
+      },
+      "chooseProduct": "Choose a product",
+      "ideas": {
+        "festival": {
+          "label": "Festival offer",
+          "text": "a special festival offer"
+        },
+        "newProduct": {
+          "label": "New product",
+          "text": "our new product, just arrived"
+        },
+        "freeDelivery": {
+          "label": "Free delivery",
+          "text": "free delivery on orders"
+        },
+        "visit": {
+          "label": "Book a visit",
+          "text": "book a visit with us"
+        }
       }
+    },
+    "chatLeads": {
+      "sourceLabel": "Where leads came from",
+      "fromForms": "From forms",
+      "fromChats": "From chats",
+      "message": "Message these people",
+      "segmentName": "People from chat ads",
+      "empty": "No one has messaged you from an ad yet.",
+      "noName": "No name",
+      "new": "New",
+      "clicks": "{count, plural, one {# ad click} other {# ad clicks}}"
     }
   },
   "Appointments": {

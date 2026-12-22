@@ -19862,7 +19862,9 @@
         "results": "Para qué se compró el anuncio: chats, leads, clics o compras.",
         "costPerResult": "Gasto dividido por resultados. Menos es mejor.",
         "roas": "Retorno de la inversión publicitaria: ingresos de clics en anuncios divididos por el gasto. 2.0x significa 2 ganados por cada 1 gastado.",
-        "costPerClick": "Gasto dividido por clics. Menos es mejor."
+        "costPerClick": "Gasto dividido por clics. Menos es mejor.",
+        "cpm": "Lo que pagas para que tu anuncio se muestre 1.000 veces.",
+        "frequency": "Cuántas veces vio cada persona el anuncio, de media."
       },
       "search": "Buscar por nombre",
       "searchEmpty": "Nada coincide con esta búsqueda.",
@@ -19870,7 +19872,12 @@
       "autoReply": "Respuesta por WhatsApp",
       "autoReplyName": "Respuesta al anuncio: {ad}",
       "autoReplyFailed": "No se pudo crear la respuesta por WhatsApp. Inténtalo de nuevo.",
-      "retargetName": "Hizo clic en {name}"
+      "retargetName": "Hizo clic en {name}",
+      "cpm": "Coste por 1.000 vistas",
+      "frequency": "Frecuencia",
+      "linkClicks": "Clics en el enlace",
+      "statusAll": "Todos los estados",
+      "statusOther": "Finalizados u otros"
     },
     "leads": {
       "empty": "Aún no hay clientes potenciales.",
@@ -20155,11 +20162,15 @@
         "messenger": {
           "title": "Chats de Messenger",
           "body": "Las personas tocan el anuncio para escribir a tu página en Messenger."
+        },
+        "status": {
+          "title": "Estados de WhatsApp",
+          "body": "Un anuncio a pantalla completa entre los estados de la gente. Al tocarlo se abre un chat de WhatsApp contigo."
         }
       },
       "adAccount": "Cuenta publicitaria",
       "instagramNote": "Tu página de Facebook necesita una cuenta profesional de Instagram vinculada.",
-      "whatsappNote": "Tu página de Facebook necesita tu número de WhatsApp Business vinculado (Configuración de la página > Cuentas vinculadas).",
+      "whatsappNote": "Primero vincula tu número de WhatsApp Business a tu página de Facebook (Configuración > Cuentas vinculadas).",
       "name": "Nombre",
       "dailyBudget": "Presupuesto diario ({currency})",
       "budgetInvalid": "Introduce un importe mayor que 0.",
@@ -20310,7 +20321,7 @@
         "imagePrompt": "Descripción de la imagen",
         "imagePromptPlaceholder": "p. ej. Lámparas diya de latón en una mesa festiva con caléndulas",
         "generateImage": "Generar imagen",
-        "imageHelp": "Cuadrada, sin texto en la imagen. Usa tu plan de IA.",
+        "imageHelp": "Sin texto en la imagen. Usa tu plan de IA. La forma alta es mejor para Estados e Historias.",
         "errors": {
           "ai_not_configured": "Configura primero un proveedor de IA en IA → Configuración.",
           "image_not_supported": "Tu proveedor de IA no crea imágenes. Usa Gemini u OpenAI.",
@@ -20319,6 +20330,18 @@
           "invalid_key": "El proveedor de IA rechazó la clave.",
           "manage_not_enabled": "La gestión de anuncios no está activada.",
           "generic": "No funcionó. Inténtalo de nuevo."
+        },
+        "shape": "Forma de la imagen",
+        "shapes": {
+          "square": "Cuadrada",
+          "portrait": "Retrato",
+          "tall": "Alta"
+        },
+        "tone": "Tono",
+        "tones": {
+          "direct": "Directo",
+          "warm": "Cercano",
+          "urgent": "Urgente"
         }
       },
       "moreTargetingCount": "{count, plural, one {# opción} other {# opciones}}",
@@ -20336,7 +20359,6 @@
       "totalSpend": "Unos {total} en total durante {days, plural, one {# día} other {# días}}.",
       "reach": {
         "title": "Tamaño de la audiencia",
-        "help": "Pregunta a Meta cuántas personas tiene esta audiencia.",
         "check": "Ver tamaño",
         "range": "Entre {low} y {high} personas aproximadamente.",
         "none": "Meta no da un tamaño para esta audiencia. El anuncio puede publicarse igual."
@@ -20369,7 +20391,8 @@
       "moreAudienceHint": "Ciudades, intereses, idiomas, límite de costo",
       "moreAdHint": "Descripción, número de teléfono, primer mensaje",
       "moreAdHintShort": "Descripción",
-      "nameHelp": "Solo tu equipo ve este nombre."
+      "nameHelp": "Solo tu equipo ve este nombre.",
+      "fromLibrary": "Biblioteca multimedia"
     },
     "drafts": {
       "title": "Anuncios creados en Bodhinox",
@@ -20739,9 +20762,9 @@
       }
     },
     "setups": {
-      "startFrom": "Empezar con una configuración guardada",
+      "startFrom": "Empezar desde una configuración o un anuncio anterior",
       "choose": "Elegir…",
-      "applied": "Configuración aplicada. Agrega la imagen y revisa el resto.",
+      "applied": "Datos completados. Revisa cada paso antes de publicar.",
       "name": "Nombre de la configuración",
       "namePlaceholder": "Guardar esta configuración como…",
       "save": "Guardar configuración",
@@ -20750,7 +20773,14 @@
         "name_taken": "Ya existe una configuración con ese nombre.",
         "limit_reached": "Tienes 50 configuraciones. Borra una primero.",
         "generic": "No se pudo guardar la configuración."
-      }
+      },
+      "groupSaved": "Configuraciones guardadas",
+      "groupEarlier": "Anuncios anteriores",
+      "audiencesGone": "Datos completados, pero algunas audiencias ya no existen o son de otra cuenta publicitaria. Revisa quién verá el anuncio.",
+      "earlierFailed": "No se pudo abrir ese anuncio. Inténtalo de nuevo.",
+      "language": "Idioma {id}",
+      "sameVideo": "Video del anuncio anterior",
+      "otherCurrency": "Rellenado sin el presupuesto, porque estaba en otra moneda. Vuelve a escribir el presupuesto diario."
     },
     "leadForm": {
       "title": "Añadir formulario de leads",
@@ -20805,11 +20835,33 @@
         "contact": "Elige Teléfono o Correo para continuar.",
         "custom": "Completa o quita la pregunta vacía.",
         "privacy": "Agrega un enlace de privacidad que empiece con https://.",
-        "website": "Revisa el enlace del sitio web."
+        "website": "Revisa el enlace del sitio web.",
+        "intro": "Completa o quita la introducción.",
+        "options": "Pon al menos dos opciones distintas en cada pregunta."
       },
       "submit": "Enviar",
       "visitWebsite": "Visitar sitio web",
-      "privacyLine": "Tus datos se usan como se indica en <link>{text}</link>."
+      "privacyLine": "Tus datos se usan como se indica en <link>{text}</link>.",
+      "goal": "Qué importa más",
+      "goalMore": "Más contactos",
+      "goalBetter": "Mejores contactos",
+      "goalMoreHelp": "La gente envía el formulario al momento.",
+      "goalBetterHelp": "La gente revisa sus respuestas antes de enviar.",
+      "addIntro": "Añadir una introducción",
+      "removeIntro": "Quitar introducción",
+      "introTitle": "Título de la introducción",
+      "introTitlePlaceholder": "Nuestra oferta de fiestas",
+      "introText": "Texto de la introducción",
+      "introTextPlaceholder": "Dinos qué necesitas y te llamaremos.",
+      "answerType": "Tipo de respuesta",
+      "shortAnswer": "Respuesta corta",
+      "multipleChoice": "Opción múltiple",
+      "optionLabel": "Opción {n}",
+      "addOption": "Añadir una opción",
+      "removeOption": "Quitar opción",
+      "terms": "El administrador de tu página debe aceptar una vez las condiciones de Meta para anuncios de clientes potenciales.",
+      "termsLink": "Leer las condiciones",
+      "checkNote": "Revisas tus respuestas antes de enviar."
     },
     "forms": {
       "new": "Añadir formulario",
@@ -20838,7 +20890,37 @@
         "offer": "p. ej. 20 % menos esta semana",
         "people": "p. ej. padres jóvenes en Pune",
         "website": "https://"
+      },
+      "chooseProduct": "Elegir un producto",
+      "ideas": {
+        "festival": {
+          "label": "Oferta de fiesta",
+          "text": "una oferta especial por las fiestas"
+        },
+        "newProduct": {
+          "label": "Producto nuevo",
+          "text": "nuestro nuevo producto, recién llegado"
+        },
+        "freeDelivery": {
+          "label": "Envío gratis",
+          "text": "envío gratis en los pedidos"
+        },
+        "visit": {
+          "label": "Reservar visita",
+          "text": "reserva una visita con nosotros"
+        }
       }
+    },
+    "chatLeads": {
+      "sourceLabel": "De dónde vinieron los contactos",
+      "fromForms": "De formularios",
+      "fromChats": "De chats",
+      "message": "Enviar mensaje a estas personas",
+      "segmentName": "Personas de anuncios de chat",
+      "empty": "Todavía nadie te ha escrito desde un anuncio.",
+      "noName": "Sin nombre",
+      "new": "Nuevo",
+      "clicks": "{count, plural, one {# clic en anuncios} other {# clics en anuncios}}"
     }
   },
   "Appointments": {
