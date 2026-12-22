@@ -101,7 +101,8 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
                     ) : (
                       <>
                         {crumb.labelKey === 'ads' && <KhagaIcon className="size-6" />}
-                        <span aria-current="page" className="text-foreground truncate font-semibold">{nav(crumb.labelKey)}</span>
+                        {/* The sidebar calls the section by its agent, Khaga Ads Manager; the bar says plainly Ads. */}
+                        <span aria-current="page" className="text-foreground truncate font-semibold">{nav(crumb.labelKey === 'ads' ? 'adsBar' : crumb.labelKey)}</span>
                       </>
                     )}
                   </li>
