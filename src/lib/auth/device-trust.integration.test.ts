@@ -14,6 +14,7 @@ vi.mock('./email', async (original) => ({
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { loadApproveNewDevices, saveApproveNewDevices } from '@/lib/account/security-settings';
 import { leaveAccount } from '@/lib/repositories/memberships';
+import { StagingSendRefusedError } from '@/lib/runtime/staging-guard';
 import { cleanupTenants, closeFixture, createTenantPair, ensureFixtureAuthEnv, fixtureDatabaseUrls, fixtureOwnerPool, type TenantPair } from '@/test/tenancy/fixtures';
 import { deleteMyAccount } from './account-deletion';
 import { hashToken, randomToken } from './csrf';
@@ -127,7 +128,7 @@ describe.skipIf(!fixtureDatabaseUrls())('[v1.4-p] device trust on a real databas
     expect(await jobs(p.id)).toHaveLength(1);
   });
 
-  it('claims before sending: a provably failed send is retried with a new link, an unclear one never', async () => {
+  it('claims before sending: a provably refused send is retried with a new link, an unclear one never', async () => {
     const p = await person();
     const { sessionId } = await signIn(p);
     const [device] = await devices(p.id);
@@ -137,17 +138,66 @@ describe.skipIf(!fixtureDatabaseUrls())('[v1.4-p] device trust on a real databas
     await expect(sendDeviceAlertEmail(t.a.accountId, payload, { send: async ({ text }) => {
       claimedDuringSend = (await devices(p.id))[0].alert_claimed_at;
       firstLink = link(text, 'device_block');
-      throw Object.assign(new Error(`connect refused for ${p.email}`), { code: 'ECONNECTION' });
+      throw Object.assign(new Error(`login refused for ${p.email}`), { code: 'EAUTH' });
     } })).rejects.toMatchObject({ name: 'DeviceAlertDeferredError' });
     expect(claimedDuringSend).toBeInstanceOf(Date);
-    expect((await devices(p.id))[0].alert_claimed_at).toBeNull();
+    expect((await devices(p.id))[0]).toMatchObject({ alert_claimed_at: null, alert_unclear_at: null });
     expect(await deviceLinkStatus(firstLink)).toEqual({ valid: false });
 
-    expect(await sendDeviceAlertEmail(t.a.accountId, payload, { send: async () => { throw new Error('connection reset after DATA'); } })).toBe('unclear');
+    // The line was lost, maybe after the whole email was handed over (fix-c): marked, its link works, never sent again.
+    let unclearLink = '';
+    expect(await sendDeviceAlertEmail(t.a.accountId, payload, { send: async ({ text }) => {
+      unclearLink = link(text, 'device_block');
+      throw Object.assign(new Error(`closed for ${p.email}`), { code: 'ECONNECTION' });
+    } })).toBe('unclear');
+    expect((await devices(p.id))[0]).toMatchObject({ alert_claimed_at: expect.any(Date), alert_unclear_at: expect.any(Date) });
+    expect(await deviceLinkStatus(unclearLink)).toMatchObject({ valid: true, action: 'block' });
     const send = vi.fn<AlertSender>(async () => undefined);
     expect(await sendDeviceAlertEmail(t.a.accountId, payload, { send })).toBe('skipped');
     expect(send).not.toHaveBeenCalled();
     expect(JSON.stringify(errors.mock.calls)).not.toMatch(/example\.invalid|203\.0\.113/);
+  });
+
+  it('claims nothing and makes no link while the mail server does not answer (fix-c)', async () => {
+    const p = await person();
+    const { sessionId } = await signIn(p);
+    const [device] = await devices(p.id);
+    const payload = { deviceId: device.id, sessionId };
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const send = vi.fn<AlertSender>(async () => undefined);
+    const check = async () => { throw Object.assign(new Error(`no answer for ${p.email}`), { code: 'ECONNECTION' }); };
+    await expect(sendDeviceAlertEmail(t.a.accountId, payload, { send, check })).rejects.toMatchObject({ name: 'DeviceAlertDeferredError' });
+    expect(send).not.toHaveBeenCalled();
+    expect((await devices(p.id))[0]).toMatchObject({ alert_claimed_at: null, alert_unclear_at: null });
+    expect(await query("SELECT 1 FROM auth_verifications WHERE user_id=$1 AND purpose='device_block'", [p.id])).toEqual([]);
+    expect(JSON.stringify(errors.mock.calls)).not.toMatch(/example\.invalid|203\.0\.113/);
+    expect(await sendDeviceAlertEmail(t.a.accountId, payload, { send })).toBe('sent');
+  });
+
+  it('checks the real mail server by default: nothing listening means nothing claimed (fix-c)', async () => {
+    const p = await person();
+    const { sessionId } = await signIn(p);
+    const [device] = await devices(p.id);
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.stubEnv('SMTP_URL', 'smtp://127.0.0.1:1');
+    await expect(sendDeviceAlertEmail(t.a.accountId, { deviceId: device.id, sessionId })).rejects.toMatchObject({ name: 'DeviceAlertDeferredError' });
+    // The check failed, not a send: a refused send would log 'device alert email failed'.
+    expect(errors.mock.calls).toEqual([['[auth] device alert mail server check failed', { code: 'ESOCKET' }]]);
+    expect((await devices(p.id))[0]).toMatchObject({ alert_claimed_at: null, alert_unclear_at: null });
+    expect(await query("SELECT 1 FROM auth_verifications WHERE user_id=$1 AND purpose='device_block'", [p.id])).toEqual([]);
+  });
+
+  it('a staging refusal is neither unclear nor sent again (fix-c)', async () => {
+    const p = await person();
+    const { sessionId } = await signIn(p);
+    const [device] = await devices(p.id);
+    const payload = { deviceId: device.id, sessionId };
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(await sendDeviceAlertEmail(t.a.accountId, payload, { send: async () => { throw new StagingSendRefusedError('email'); } })).toBe('skipped');
+    expect((await devices(p.id))[0]).toMatchObject({ alert_claimed_at: expect.any(Date), alert_unclear_at: null });
+    const send = vi.fn<AlertSender>(async () => undefined);
+    expect(await sendDeviceAlertEmail(t.a.accountId, payload, { send })).toBe('skipped');
+    expect(send).not.toHaveBeenCalled();
   });
 
   it('sends at most five alerts a day to one person; the next one stays owed', async () => {
@@ -160,7 +210,7 @@ describe.skipIf(!fixtureDatabaseUrls())('[v1.4-p] device trust on a real databas
     // A send that provably failed does not use up the limit.
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const first = await signIn(p);
-    send.mockRejectedValueOnce(Object.assign(new Error('refused'), { code: 'ECONNECTION' }));
+    send.mockRejectedValueOnce(Object.assign(new Error('refused'), { code: 'EAUTH' }));
     await expect(alertFor(first)).rejects.toMatchObject({ name: 'DeviceAlertDeferredError' });
     expect(await alertFor(first)).toBe('sent');
     for (let i = 0; i < 4; i++) expect(await alertFor(await signIn(p))).toBe('sent');

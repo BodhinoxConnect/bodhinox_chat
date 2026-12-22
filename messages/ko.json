@@ -11602,10 +11602,6 @@
       "noActivity": "이 번호를 연결한 시점({days, plural, =0 {오늘} other {#일 전}}) 이후 휴대폰 앱의 활동이 확인되지 않았습니다",
       "activityNote": "WhatsApp Business 앱에서 보낸 메시지와 변경한 연락처만 확인할 수 있습니다. 앱을 열기만 한 경우는 확인할 수 없으므로 Meta가 계산하는 일수보다 많게 표시될 수 있습니다."
     },
-    "phoneAppInactivity": {
-      "emailSubject": "{label}: 휴대폰에서 WhatsApp Business 앱을 열어 주세요",
-      "emailBody": "{label}의 WhatsApp Business 앱에서 {days}일 동안 활동이 확인되지 않았습니다. Meta는 앱을 14일 동안 열지 않으면 번호 연결을 해제하므로 {daysLeft, plural, other {#일}} 이내에 해당 휴대폰에서 앱을 열어 주세요. 앱에서 보낸 메시지와 변경한 연락처만 확인할 수 있으므로, 최근에 앱을 열었다면 이 이메일을 무시해도 됩니다."
-    },
     "link": {
       "title": "채팅 링크와 QR 코드",
       "description": "내 번호로 WhatsApp 채팅을 여는 링크, QR 코드 또는 웹사이트 버튼을 공유하세요.",

@@ -602,9 +602,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'automations.health_scan')
       // v1.5-k: reads only, and writes the day's one result row.
       await (await import('@/lib/automations/doctor/scan')).runHealthScan(accountId);
-    else if (job.type === 'whatsapp.phone_app_email')
-      // v1.1-e: sent once through an outbound intent; an unclear result is never sent again.
-      await (await import('@/lib/whatsapp/phone-app-inactivity')).sendPhoneAppInactivityEmail(accountId, job.payload);
+    else if (job.type === 'whatsapp.phone_app_email') {
+      // fix-c: retired; the instant alert email replaced it. A job left by an older release ends here and sends nothing.
+    }
     else if (job.type === COMMERCE_EVENT_JOB)
       // One template send per store event; an ambiguous outcome waits for reconciliation.
       await handleCommerceEventJob(accountId, job.payload);

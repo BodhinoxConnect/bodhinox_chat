@@ -36,13 +36,21 @@ async function workspace(): Promise<string> {
   await all("INSERT INTO notification_preferences(account_id,user_id,event,in_app,email,push) VALUES($1,$2,'flow_failed',true,true,false)", [id, ada]);
   return id;
 }
+/** Quiet hours for Ada from half an hour ago until in an hour. */
+async function quietNow(accountId: string) {
+  const minute = new Date().getUTCHours() * 60 + new Date().getUTCMinutes();
+  await all(`INSERT INTO member_preferences(account_id,user_id,quiet_enabled,quiet_start,quiet_end,quiet_time_zone) VALUES($1,$2,true,$3,$4,'UTC')
+    ON CONFLICT (account_id,user_id) DO UPDATE SET quiet_enabled=true, quiet_start=$3, quiet_end=$4, quiet_time_zone='UTC'`,
+    [accountId, ada, (minute + 1410) % 1440, (minute + 60) % 1440]);
+}
+const fail = (code: string) => async () => { throw Object.assign(new Error(`smtp ${ada}@example.invalid`), { code }); };
 let alerts = 0;
 const raise = (accountId: string, over: Partial<Parameters<typeof createNotification>[1]> = {}) =>
   withTenant({ accountId, role: 'owner' }, (tx) => createNotification(tx, {
     accountId, userIds: [ada, ben], event: 'flow_failed', title: `Flow ${++alerts} failed`, body: 'Never emailed', link: '/flows', ...over,
   }), getWorkerPrisma());
 const entries = (accountId: string) =>
-  all('SELECT id, user_id, instant, sent_at, instant_sent_at FROM notification_email_queue WHERE account_id=$1 ORDER BY created_at', [accountId]);
+  all('SELECT id, user_id, instant, forced, sent_at, instant_sent_at, send_unclear_at FROM notification_email_queue WHERE account_id=$1 ORDER BY created_at', [accountId]);
 const jobs = (accountId: string) => all("SELECT payload, max_attempts FROM jobs WHERE tenant_id=$1 AND type='inbox.notification_instant_email'", [accountId]);
 const age = (accountId: string, minutes: number) =>
   all('UPDATE notification_email_queue SET created_at=now()-make_interval(mins => $2) WHERE account_id=$1 AND sent_at IS NULL', [accountId, minutes]);
@@ -128,19 +136,63 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('instant alert email on Post
     expect(mails).toHaveLength(1);
   });
 
-  it('releases a provably undelivered email for the next try; an unclear one is never sent again', async () => {
+  it.each(['ECONNECTION', 'ETIMEDOUT'])('releases a provably undelivered email for the next try; an unclear one (%s) is marked and never sent again', async (code) => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const acc = await workspace();
     await raise(acc);
-    const fail = (code: string) => async () => { throw Object.assign(new Error('smtp'), { code }); };
     await expect(sendInstantAlertEmails(acc, { send: fail('EAUTH') })).rejects.toThrow('deferred');
-    expect(await entries(acc)).toMatchObject([{ sent_at: null, instant_sent_at: null }]);
-    await sendInstantAlertEmails(acc, { send: fail('ETIMEDOUT') });
+    expect(await entries(acc)).toMatchObject([{ sent_at: null, instant_sent_at: null, send_unclear_at: null }]);
+    await sendInstantAlertEmails(acc, { send: fail(code) });
+    const [entry] = await entries(acc);
+    expect(entry.send_unclear_at).toEqual(entry.sent_at);
+    expect(entry.instant_sent_at).toEqual(entry.sent_at);
+    expect(entry.sent_at).not.toBeNull();
     await sendInstantAlertEmails(acc, { send });
     await sendNotificationDigest(acc, { send, now: new Date(Date.now() + 20 * MINUTE) });
     expect(mails).toEqual([]);
     expect(JSON.stringify(error.mock.calls)).not.toMatch(/example\.invalid|Flow/);
     error.mockRestore();
+  });
+
+  it('claims nothing while the mail server does not answer (fix-c)', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const acc = await workspace();
+    await raise(acc);
+    await expect(sendInstantAlertEmails(acc, { send, check: fail('ECONNECTION') })).rejects.toThrow('deferred');
+    expect(await entries(acc)).toMatchObject([{ sent_at: null, instant_sent_at: null, send_unclear_at: null }]);
+    // The real transport, with nothing listening.
+    await expect(sendInstantAlertEmails(acc)).rejects.toThrow('deferred');
+    expect(await entries(acc)).toMatchObject([{ sent_at: null }]);
+    expect(JSON.stringify(error.mock.calls)).not.toContain('example.invalid');
+    error.mockRestore();
+    await sendInstantAlertEmails(acc, { send });
+    expect(mails).toHaveLength(1);
+  });
+
+  it.each(['at once', 'in the digest'])('an alert held by quiet hours is not emailed %s after the member turned its email off (fix-c)', async (path) => {
+    const acc = await workspace();
+    await quietNow(acc);
+    await raise(acc);
+    await sendInstantAlertEmails(acc, { send });
+    expect(await entries(acc)).toMatchObject([{ instant: true, forced: false, sent_at: null }]);
+    await all('UPDATE notification_preferences SET email=false WHERE account_id=$1 AND user_id=$2', [acc, ada]);
+    await all('UPDATE member_preferences SET quiet_enabled=false WHERE account_id=$1 AND user_id=$2', [acc, ada]);
+    if (path === 'at once') await sendInstantAlertEmails(acc, { send });
+    else {
+      await age(acc, 11);
+      await sendNotificationDigest(acc, { send });
+    }
+    expect(mails).toEqual([]);
+    expect(await entries(acc)).toMatchObject([{ sent_at: expect.any(Date), instant_sent_at: null, send_unclear_at: null }]);
+  });
+
+  it('a forced entry is emailed at once whatever the email choice is by then (fix-c)', async () => {
+    const acc = await workspace();
+    await raise(acc, { userIds: [ben], forceEmail: true });
+    expect(await entries(acc)).toMatchObject([{ user_id: ben, instant: true, forced: true }]);
+    await all("INSERT INTO notification_preferences(account_id,user_id,event,in_app,email,push) VALUES($1,$2,'flow_failed',true,false,false)", [acc, ben]);
+    await sendInstantAlertEmails(acc, { send });
+    expect(mails.map((m) => m.to)).toEqual([`${ben}@example.invalid`]);
   });
 
   it('the digest leaves a fresh instant entry alone and takes it after ten minutes, a forced one included', async () => {
@@ -183,10 +235,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('instant alert email on Post
 
   it('quiet hours hold the entry until they end', async () => {
     const acc = await workspace();
-    const minute = new Date().getUTCHours() * 60 + new Date().getUTCMinutes();
-    await all(`INSERT INTO member_preferences(account_id,user_id,quiet_enabled,quiet_start,quiet_end,quiet_time_zone) VALUES($1,$2,true,$3,$4,'UTC')
-      ON CONFLICT (account_id,user_id) DO UPDATE SET quiet_enabled=true, quiet_start=$3, quiet_end=$4, quiet_time_zone='UTC'`,
-      [acc, ada, (minute + 1410) % 1440, (minute + 60) % 1440]);
+    await quietNow(acc);
     await raise(acc);
     await sendInstantAlertEmails(acc, { send });
     expect(mails).toEqual([]);
@@ -209,7 +258,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('instant alert email on Post
     vi.stubEnv('INSTANT_ALERT_EMAIL_ENABLED', '');
     const acc = await workspace();
     await raise(acc, { forceEmail: true });
-    expect(await entries(acc)).toMatchObject([{ user_id: ada, instant: false }]);
+    expect(await entries(acc)).toMatchObject([{ user_id: ada, instant: false, forced: false }]);
     expect(await jobs(acc)).toEqual([]);
     expect((await sendInstantAlertEmails(acc, { send })).status).toBe('unconfigured');
     await sendNotificationDigest(acc, { send });
@@ -224,8 +273,16 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('instant alert email on Post
     expect(await sendInstantAlertEmails(b, { send })).toMatchObject({ claimed: 0, sent: 0 });
     expect(mails).toEqual([]);
     expect(await entries(a)).toMatchObject([{ sent_at: null }]);
-    const seen = await withTenant({ accountId: b, role: 'owner' }, (tx) => tx.$queryRaw<unknown[]>`SELECT 1 FROM notification_email_queue WHERE instant`, getWorkerPrisma());
-    expect(seen).toEqual([]);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await raise(b, { forceEmail: true });
+    const before = await entries(b);
+    await sendInstantAlertEmails(a, { send: fail('ECONNECTION') });
+    error.mockRestore();
+    expect(await entries(a)).toMatchObject([{ forced: false, send_unclear_at: expect.any(Date) }]);
+    expect(await entries(b)).toEqual(before);
+    const seen = await withTenant({ accountId: b, role: 'owner' }, (tx) => tx.$queryRaw<{ account_id: string; forced: boolean; send_unclear_at: Date | null }[]>`
+      SELECT account_id::text AS account_id, forced, send_unclear_at FROM notification_email_queue`, getWorkerPrisma());
+    expect(seen).toEqual(before.map(() => ({ account_id: b, forced: true, send_unclear_at: null })));
     const job = await withTenant({ accountId: b, userId: ada, role: 'owner' }, (tx) => tx.$queryRaw<unknown[]>`SELECT 1 FROM jobs WHERE tenant_id=${a}::uuid`);
     expect(job).toEqual([]);
   });

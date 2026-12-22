@@ -55,7 +55,9 @@ vi.mock('@/lib/instagram/page-login', async (original) => ({
   },
 }));
 
+import { cookieNames } from '@/lib/auth/cookies';
 import { InstagramError } from '@/lib/instagram/errors';
+import { signPageLoginState } from '@/lib/instagram/page-login';
 import { __resetRateLimitForTests } from '@/lib/rate-limit';
 import { GET as callback } from './callback/route';
 import { POST as connect } from './connect/route';
@@ -64,6 +66,17 @@ import { POST as start } from './start/route';
 
 const req = (path: string, method = 'POST', body?: unknown) =>
   new Request(`https://app.example.test${path}`, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+
+const NONCE = 'n'.repeat(43);
+/** Written cookies; never a session one. */
+function cookiesOf(res: Response): string[] {
+  const cookies = res.headers.getSetCookie();
+  for (const name of Object.values(cookieNames())) expect(cookies.join()).not.toContain(name);
+  return cookies;
+}
+const pending = (over = {}) => signPageLoginState('test-only-fb-secret', {
+  nonce: NONCE, accountId: ACCOUNT, userId: USER, expiresAt: Date.now() + 60_000, ...over,
+});
 
 function enable() {
   vi.stubEnv('INSTAGRAM_ENABLED', 'true');
@@ -139,21 +152,44 @@ describe('when enabled', () => {
   });
 
   it('callback passes the state, the cookie and the code on, seals the pick cookie, and keeps secrets out of the URL', async () => {
-    h.cookies.bx_ig_pl_state = 'state-cookie';
-    const res = await callback(req('/api/instagram/page-login/callback?code=abc&state=nonce', 'GET'));
+    const cookieState = pending();
+    h.cookies.bx_ig_pl_state = cookieState;
+    const res = await callback(req(`/api/instagram/page-login/callback?code=abc&state=${NONCE}`, 'GET'));
     expect(res.status).toBe(303);
     const target = new URL(res.headers.get('location')!);
     expect(target.pathname).toBe('/settings');
     expect(target.searchParams.get('instagram_pl')).toBe('select');
     expect(target.search).not.toContain('sealed-pick');
     expect(target.search).not.toContain('abc');
-    expect(h.calls[0]).toEqual(['complete', { state: 'nonce', cookieState: 'state-cookie', code: 'abc' }]);
+    expect(h.calls[0]).toEqual(['complete', { state: NONCE, cookieState, code: 'abc' }]);
     const cookies = res.headers.getSetCookie();
     const pick = cookies.find((c) => c.startsWith('bx_ig_pl_pick='))!;
     expect(pick).toContain('sealed-pick');
     expect(pick).toMatch(/HttpOnly/i);
     expect(pick).toContain('Path=/api/instagram/page-login');
     expect(cookies.find((c) => c.startsWith('bx_ig_pl_state='))).toMatch(/Max-Age=0/i);
+  });
+
+  it('callback ends only the sign-in this admin started (fix-c)', async () => {
+    const visit = async (query: string) => cookiesOf(await callback(req(`/api/instagram/page-login/callback?${query}`, 'GET')));
+    h.cookies.bx_ig_pl_state = pending();
+    // Opened by any other site: the sign-in under way stays.
+    expect(await visit('error=access_denied')).toEqual([]);
+    expect(await visit('error=access_denied&state=made-up')).toEqual([]);
+    h.fail = new InstagramError('state_mismatch');
+    expect(await visit('code=abc&state=made-up')).toEqual([]);
+    const ended = [expect.stringMatching(/^bx_ig_pl_state=;.*Max-Age=0/i)];
+    expect(await visit(`code=abc&state=${NONCE}`)).toEqual(ended);
+    expect(await visit(`error=access_denied&state=${NONCE}`)).toEqual(ended);
+    h.cookies.bx_ig_pl_state = pending({ accountId: USER });
+    expect(await visit(`error=access_denied&state=${NONCE}`)).toEqual([]);
+    h.cookies.bx_ig_pl_state = pending();
+    h.role = 'agent';
+    expect(await visit(`code=abc&state=${NONCE}`)).toEqual([]);
+    h.signedIn = false;
+    expect(await visit(`code=abc&state=${NONCE}`)).toEqual([]);
+    vi.stubEnv('INSTAGRAM_ENABLED', '');
+    expect(await visit(`code=abc&state=${NONCE}`)).toEqual([]);
   });
 
   it('callback redirects with fixed codes for sign-out, role, decline and failures', async () => {

@@ -17,6 +17,7 @@ vi.mock('@/lib/db/tenant', () => ({
   },
 }));
 
+import { StagingSendRefusedError } from '@/lib/runtime/staging-guard';
 import { DigestDeferredError, type DigestMessage } from './digest';
 import { sendInstantAlertEmails } from './instant-email';
 
@@ -104,7 +105,7 @@ describe('sendInstantAlertEmails (v1.3-a)', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const alice = row();
     h.rows = [alice, row(bob)];
-    const { send, sent } = sender((to) => to.startsWith('alice') && Object.assign(new Error('alice@example.test refused'), { code: 'ECONNECTION' }));
+    const { send, sent } = sender((to) => to.startsWith('alice') && Object.assign(new Error('alice@example.test refused'), { code: 'EAUTH' }));
     await expect(sendInstantAlertEmails(ACCOUNT, { send, now })).rejects.toThrow(DigestDeferredError);
     expect(sent.map((m) => m.to)).toEqual(['bob@example.test']);
     const release = updates('sent_at=NULL, instant_sent_at=NULL');
@@ -113,12 +114,42 @@ describe('sendInstantAlertEmails (v1.3-a)', () => {
     expect(error.mock.calls).toEqual([['[notifications] instant email failed', { userId: ALICE, retry: true }]]);
   });
 
-  it('keeps an unclear result claimed and does not fail the job', async () => {
+  it.each(['ETIMEDOUT', 'ECONNECTION'])('keeps an unclear result (%s) claimed and marked, and does not fail the job', async (code) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const alice = row();
+    h.rows = [alice];
+    const { send } = sender(() => Object.assign(new Error('lost'), { code }));
+    expect(await sendInstantAlertEmails(ACCOUNT, { send, now })).toMatchObject({ status: 'done', claimed: 1, sent: 0 });
+    expect(h.statements.some((s) => /sent_at=NULL/.test(s.sql))).toBe(false);
+    expect(ids('send_unclear_at')).toEqual([alice.id]);
+  });
+
+  it('keeps a staging refusal claimed without calling it unclear (fix-c)', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     h.rows = [row()];
-    const { send } = sender(() => Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' }));
+    const { send } = sender(() => new StagingSendRefusedError('email'));
     expect(await sendInstantAlertEmails(ACCOUNT, { send, now })).toMatchObject({ status: 'done', claimed: 1, sent: 0 });
-    expect(updates('sent_at=NULL')).toEqual([]);
+    expect(h.statements.some((s) => /send_unclear_at|sent_at=NULL/.test(s.sql))).toBe(false);
+  });
+
+  it('claims nothing while the mail server does not answer, and fails the job (fix-c)', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    h.rows = [row()];
+    const { send, sent } = sender();
+    await expect(sendInstantAlertEmails(ACCOUNT, { send, now, check: async () => { throw Object.assign(new Error('alice@example.test'), { code: 'EAUTH' }); } })).rejects.toThrow(DigestDeferredError);
+    expect(sent).toEqual([]);
+    expect(h.statements).toEqual([]);
+    expect(error.mock.calls).toEqual([['[notifications] instant mail server check failed', { code: 'EAUTH' }]]);
+  });
+
+  it('claims an alert whose email was switched off since, without an email or a cap count (fix-c)', async () => {
+    const off = row({ wants_email: false });
+    h.rows = [off];
+    const { send, sent } = sender();
+    await sendInstantAlertEmails(ACCOUNT, { send, now });
+    expect(sent).toEqual([]);
+    expect(ids('sent_at')).toEqual([off.id]);
+    expect(updates('instant_sent_at')).toEqual([]);
   });
 
   it('refuses a malformed account', async () => {

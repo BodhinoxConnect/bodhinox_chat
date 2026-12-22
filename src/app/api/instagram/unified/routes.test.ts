@@ -58,7 +58,9 @@ vi.mock('@/lib/instagram/unified-login', async (original) => ({
   },
 }));
 
+import { cookieNames } from '@/lib/auth/cookies';
 import { InstagramError } from '@/lib/instagram/errors';
+import { signUnifiedState } from '@/lib/instagram/unified-login';
 import { __resetRateLimitForTests } from '@/lib/rate-limit';
 import { POST as accounts } from './accounts/route';
 import { GET as callback } from './callback/route';
@@ -68,6 +70,17 @@ import { POST as start } from './start/route';
 const req = (path: string, method = 'POST', body?: unknown) =>
   new Request(`https://app.example.test${path}`, { method, body: body === undefined ? undefined : JSON.stringify(body) });
 const codeFor = (r: Response) => new URL(r.headers.get('location')!).searchParams.get('code');
+
+const NONCE = 'n'.repeat(43);
+/** Written cookies; never a session one. */
+function cookiesOf(res: Response): string[] {
+  const cookies = res.headers.getSetCookie();
+  for (const name of Object.values(cookieNames())) expect(cookies.join()).not.toContain(name);
+  return cookies;
+}
+const pending = (over = {}) => signUnifiedState('test-only-meta-secret', {
+  nonce: NONCE, accountId: ACCOUNT, userId: USER, expiresAt: Date.now() + 60_000, configId: '111222333', ...over,
+});
 
 function enable() {
   vi.stubEnv('INSTAGRAM_ENABLED', 'true');
@@ -150,15 +163,16 @@ describe('when configured', () => {
   });
 
   it('callback connects one shared account, or seals the choice for several, with secrets kept out of the URL', async () => {
-    h.cookies.bx_ig_un_state = 'state-cookie';
-    const res = await callback(req('/api/instagram/unified/callback?code=abc&state=nonce', 'GET'));
+    const cookieState = pending();
+    h.cookies.bx_ig_un_state = cookieState;
+    const res = await callback(req(`/api/instagram/unified/callback?code=abc&state=${NONCE}`, 'GET'));
     expect(res.status).toBe(303);
     const target = new URL(res.headers.get('location')!);
     expect(target.pathname).toBe('/settings');
     expect(target.searchParams.get('instagram_unified')).toBe('select');
     expect(target.search).not.toContain('sealed-pick');
     expect(target.search).not.toContain('abc');
-    expect(h.calls[0]).toEqual(['complete', { state: 'nonce', cookieState: 'state-cookie', code: 'abc' }]);
+    expect(h.calls[0]).toEqual(['complete', { state: NONCE, cookieState, code: 'abc' }]);
     const cookies = res.headers.getSetCookie();
     const pick = cookies.find((c) => c.startsWith('bx_ig_un_pick='))!;
     expect(pick).toContain('sealed-pick');
@@ -171,6 +185,28 @@ describe('when configured', () => {
     const one = await callback(req('/api/instagram/unified/callback?code=abc&state=nonce', 'GET'));
     expect(new URL(one.headers.get('location')!).searchParams.get('instagram')).toBe('connected');
     expect(one.headers.getSetCookie().some((c) => c.startsWith('bx_ig_un_pick='))).toBe(false);
+  });
+
+  it('callback ends only the sign-in this admin started (fix-c)', async () => {
+    const visit = async (query: string) => cookiesOf(await callback(req(`/api/instagram/unified/callback?${query}`, 'GET')));
+    h.cookies.bx_ig_un_state = pending();
+    // Opened by any other site: the sign-in under way stays.
+    expect(await visit('error=access_denied')).toEqual([]);
+    expect(await visit('error=access_denied&state=made-up')).toEqual([]);
+    h.fail = new InstagramError('state_mismatch');
+    expect(await visit('code=abc&state=made-up')).toEqual([]);
+    const ended = [expect.stringMatching(/^bx_ig_un_state=;.*Max-Age=0/i)];
+    expect(await visit(`code=abc&state=${NONCE}`)).toEqual(ended);
+    expect(await visit(`error=access_denied&state=${NONCE}`)).toEqual(ended);
+    h.cookies.bx_ig_un_state = pending({ accountId: USER });
+    expect(await visit(`error=access_denied&state=${NONCE}`)).toEqual([]);
+    h.cookies.bx_ig_un_state = pending();
+    h.role = 'agent';
+    expect(await visit(`code=abc&state=${NONCE}`)).toEqual([]);
+    h.signedIn = false;
+    expect(await visit(`code=abc&state=${NONCE}`)).toEqual([]);
+    vi.stubEnv('INSTAGRAM_ENABLED', '');
+    expect(await visit(`code=abc&state=${NONCE}`)).toEqual([]);
   });
 
   it('callback redirects with fixed codes for sign-out, role, decline and failures, and logs no token', async () => {

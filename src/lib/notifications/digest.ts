@@ -5,10 +5,12 @@
  * workspace with unsent entries per 30-minute window, so a member gets at most
  * one digest email per window. The job claims the workspace's unsent entries
  * (sets sent_at) and commits before any email goes out, so a crash or retry
- * never sends the same entries twice. A send that failed before the SMTP
- * server accepted anything (bad credentials, no connection) releases that
- * member's entries and fails the job, which retries them; any other failure
- * is ambiguous and the entries stay claimed.
+ * never sends the same entries twice. The mail server is checked before the
+ * claim, so an outage claims nothing and the job retries. A send the server
+ * provably refused (bad credentials, refused address) releases that member's
+ * entries and fails the job, which retries them; any other failure, a lost
+ * connection included, is unclear: the entries stay claimed, are marked
+ * send_unclear_at for review and are never sent again.
  *
  * Each email lists titles and links only, never notification bodies or
  * customer message content. Entries already read in the app, entries for an
@@ -43,8 +45,11 @@ export const DIGEST_CLAIM_LIMIT = 2000;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ADDRESS = /^[^\s@<>",;]{1,64}@[^\s@<>",;]{1,255}$/;
-/** nodemailer codes raised before the server accepted the message: nothing was delivered. */
-const NOT_DELIVERED = new Set(['EAUTH', 'ECONNECTION', 'EDNS', 'ETLS', 'EENVELOPE', 'ECONFIG', 'EOAUTH2']);
+/**
+ * nodemailer codes raised only before the message text leaves: nothing was delivered. Not here on purpose: ECONNECTION,
+ * ESOCKET and ETIMEDOUT, which also come when the line drops after the whole message was handed over.
+ */
+const NOT_DELIVERED = new Set(['EAUTH', 'EDNS', 'ETLS', 'EENVELOPE', 'ECONFIG', 'EOAUTH2']);
 
 export interface DigestEntry {
   id: string;
@@ -56,7 +61,7 @@ export interface DigestEntry {
   address: string | null;
   /** The linked in-app notification was already read. */
   read: boolean;
-  /** The member's current email preference for the entry's event. */
+  /** The member's current email choice for the entry's event, or the entry is forced. */
   wants_email: boolean;
   /** The member's numbers are masked (mask_phone_numbers, or no membership any more). */
   mask_phones?: boolean;
@@ -154,13 +159,27 @@ export function buildDigestEmails(entries: DigestEntry[], options: { origin: str
   return emails;
 }
 
-/** A nodemailer error code that proves the message was not delivered. */
+/** Proves the message was not delivered: its nodemailer code, or a connection that never opened (refused, unreachable, no greeting). */
 export function isUndelivered(error: unknown): boolean {
+  const { code, syscall, timeoutType } = (error ?? {}) as { code?: unknown; syscall?: unknown; timeoutType?: unknown };
+  return (typeof code === 'string' && NOT_DELIVERED.has(code))
+    || syscall === 'connect' || timeoutType === 'CONNECT_TIMEOUT' || timeoutType === 'GREETING_TIMEOUT';
+}
+
+/** The staging guard refused the recipient: nothing left the process, so the send is neither unclear nor worth a retry. */
+export function isStagingRefusal(error: unknown): boolean {
+  return error instanceof Error && error.name === 'StagingSendRefusedError';
+}
+
+/** The nodemailer code only (EAUTH: wrong sign-in; ETIMEDOUT: outage). Its message can hold an address or a server reply. */
+export function mailErrorCode(error: unknown): string {
   const code = (error as { code?: unknown } | null)?.code;
-  return typeof code === 'string' && NOT_DELIVERED.has(code);
+  return typeof code === 'string' && /^[A-Z_0-9]{2,30}$/.test(code) ? code : 'unknown';
 }
 
 export type DigestSender = (message: DigestMessage) => Promise<void>;
+/** Throws when the mail server does not answer or refuses the sign-in. */
+export type MailCheck = () => Promise<void>;
 
 export interface DigestResult {
   status: 'unconfigured' | 'done';
@@ -177,26 +196,55 @@ export class DigestDeferredError extends Error {
 }
 
 /**
+ * One mail transport for a whole digest or instant run, checked before `work` claims anything: without an
+ * answer from the mail server the job fails and is retried. A sender given by a test is checked only by its own `check`.
+ */
+export async function withDigestMailer<T>(
+  options: { send?: DigestSender; check?: MailCheck },
+  prefix: string,
+  work: (send: DigestSender) => Promise<T>,
+): Promise<T> {
+  const transport = options.send ? null : authEmailTransport();
+  const from = process.env.AUTH_EMAIL_FROM;
+  const send: DigestSender = options.send ?? (async (message) => { await transport!.sendMail({ from, ...message }); });
+  const check: MailCheck | undefined = options.check ?? (transport ? async () => { await transport.verify(); } : undefined);
+  try {
+    try {
+      await check?.();
+    } catch (error) {
+      console.error(`${prefix} mail server check failed`, { code: mailErrorCode(error) });
+      throw new DigestDeferredError();
+    }
+    return await work(send);
+  } finally {
+    transport?.close();
+  }
+}
+
+/**
  * Send one workspace's pending digest emails. Throws DigestDeferredError when
- * some member's email could not be handed to SMTP, after releasing only those
- * entries, so the job retries them.
+ * the mail server did not answer (nothing claimed) or provably refused some
+ * member's email (only those entries released), so the job retries them.
  */
 export async function sendNotificationDigest(
   accountId: string,
-  options: { send?: DigestSender; now?: Date } = {},
+  options: { send?: DigestSender; check?: MailCheck; now?: Date } = {},
 ): Promise<DigestResult> {
   if (!UUID.test(accountId)) throw new Error('Invalid digest account');
   const origin = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL;
   if (!emailDigestAvailable() || !origin) return { status: 'unconfigured', claimed: 0, sent: 0, deferred: 0 };
-  const now = options.now ?? new Date();
+  return withDigestMailer(options, '[notifications] digest', (send) => deliverDigest(accountId, origin, options.now ?? new Date(), send));
+}
+
+async function deliverDigest(accountId: string, origin: string, now: Date, send: DigestSender): Promise<DigestResult> {
   const tenant = { accountId, role: 'owner' as const };
 
   const entries = await withTenant(tenant, async (tx) => {
     const locked = await tx.$queryRaw<(DigestEntry & QuietColumns)[]>`
       SELECT q.id::text AS id, q.user_id::text AS user_id, q.event, q.title, q.link, q.created_at,
         pr.email AS address, (n.read_at IS NOT NULL) AS read,
-        -- An instant entry was checked (or forced) when it was created; a former member gets nothing from it.
-        (COALESCE(p.email, false) OR (q.instant AND m.user_id IS NOT NULL)) AS wants_email,
+        -- Only a forced entry ignores the member's email choice as it is now; a former member gets nothing from it.
+        (COALESCE(p.email, false) OR (q.forced AND m.user_id IS NOT NULL)) AS wants_email,
         COALESCE(m.role::text NOT IN ('owner','admin') AND m.mask_phone_numbers, true) AS mask_phones,
         mp.quiet_enabled, mp.quiet_start, mp.quiet_end, mp.quiet_time_zone, mp.quiet_allow_mentions,
         mp.language, a.default_language AS workspace_language
@@ -223,36 +271,30 @@ export async function sendNotificationDigest(
   if (!entries.length) return { status: 'done', claimed: 0, sent: 0, deferred: 0 };
 
   const emails = buildDigestEmails(entries, { origin, now });
-  let send = options.send;
-  let transport: ReturnType<typeof authEmailTransport> | null = null;
-  if (!send) {
-    const from = process.env.AUTH_EMAIL_FROM;
-    send = async (message) => {
-      transport ??= authEmailTransport();
-      await transport.sendMail({ from, ...message });
-    };
-  }
   const released: string[] = [];
+  const unclear: string[] = [];
   let sent = 0;
-  try {
-    for (const email of emails) {
-      try {
-        await send({ to: email.to, subject: email.subject, text: email.text });
-        sent++;
-      } catch (error) {
-        const undelivered = isUndelivered(error);
-        console.error('[notifications] digest email failed', { userId: email.userId, retry: undelivered });
-        if (undelivered) released.push(...email.entryIds);
-      }
+  for (const email of emails) {
+    try {
+      await send({ to: email.to, subject: email.subject, text: email.text });
+      sent++;
+    } catch (error) {
+      const undelivered = isUndelivered(error);
+      console.error('[notifications] digest email failed', { userId: email.userId, retry: undelivered });
+      if (undelivered) released.push(...email.entryIds);
+      else if (!isStagingRefusal(error)) unclear.push(...email.entryIds);
     }
-  } finally {
-    (transport as ReturnType<typeof authEmailTransport> | null)?.close();
   }
-  if (released.length) {
-    await withTenant(tenant, (tx) => tx.$executeRaw`UPDATE notification_email_queue SET sent_at=NULL
-      WHERE account_id=${accountId}::uuid AND id = ANY(${released}::uuid[]) AND sent_at=${now}`, getWorkerPrisma());
-    throw new DigestDeferredError();
-  }
+  if (released.length || unclear.length)
+    await withTenant(tenant, async (tx) => {
+      if (unclear.length)
+        await tx.$executeRaw`UPDATE notification_email_queue SET send_unclear_at=${now}
+          WHERE account_id=${accountId}::uuid AND id = ANY(${unclear}::uuid[]) AND sent_at=${now}`;
+      if (released.length)
+        await tx.$executeRaw`UPDATE notification_email_queue SET sent_at=NULL
+          WHERE account_id=${accountId}::uuid AND id = ANY(${released}::uuid[]) AND sent_at=${now}`;
+    }, getWorkerPrisma());
+  if (released.length) throw new DigestDeferredError();
   return { status: 'done', claimed: entries.length, sent, deferred: 0 };
 }
 

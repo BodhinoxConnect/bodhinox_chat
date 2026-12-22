@@ -1758,6 +1758,9 @@ model notification_email_queue {
   /// v1.3-a: sent at once instead of in the digest, and when it was.
   instant Boolean @default(false)
   instant_sent_at DateTime? @db.Timestamptz(6)
+  /// fix-c: queued whatever the member's email choice; and when a send ended without a clear answer (never sent again).
+  forced Boolean @default(false)
+  send_unclear_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
 }
 
@@ -5929,6 +5932,8 @@ model auth_known_devices {
   last_seen_at DateTime @default(now()) @db.Timestamptz(6)
   approved_at DateTime? @db.Timestamptz(6)
   alert_claimed_at DateTime? @db.Timestamptz(6)
+  /// fix-c: the alert's send ended without a clear answer; it is never sent again.
+  alert_unclear_at DateTime? @db.Timestamptz(6)
   blocked_at DateTime? @db.Timestamptz(6)
   @@unique([user_id, device_hash])
   @@index([last_seen_at], map: "auth_known_devices_last_seen_idx")

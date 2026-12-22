@@ -11602,10 +11602,6 @@
       "noActivity": "Nenhuma atividade do app no celular foi vista desde que este número foi conectado {days, plural, =0 {hoje} one {há # dia} other {há # dias}}",
       "activityNote": "Só conseguimos ver as mensagens que você envia e os contatos que você altera no app WhatsApp Business. Não conseguimos ver quando o app é apenas aberto, por isso aqui podem aparecer mais dias do que a Meta conta."
     },
-    "phoneAppInactivity": {
-      "emailSubject": "{label}: abra o app WhatsApp Business no seu celular",
-      "emailBody": "Não vimos atividade do app WhatsApp Business em {label} por {days} dias. A Meta desconecta um número quando o app dele não é aberto por 14 dias, então abra o app nesse celular em até {daysLeft, plural, one {# dia} other {# dias}}. Só conseguimos ver as mensagens enviadas e os contatos alterados no app; se você o abriu recentemente, pode ignorar este e-mail."
-    },
     "link": {
       "title": "Link de chat e código QR",
       "description": "Compartilhe um link, um código QR ou um botão para o site que abre uma conversa no WhatsApp com o seu número.",
