@@ -27674,6 +27674,7 @@
         "lead_too_old": "문의한 지 24시간이 지났습니다",
         "disabled": "자동 답장 기능이 꺼져 있습니다",
         "lead_erased": "문의가 삭제되었습니다",
+        "workspace_suspended": "워크스페이스가 정지되었거나 종료 중이어서 아무것도 보내지 않았습니다",
         "not_connected": "IndiaMART가 연결되어 있지 않습니다",
         "connection_changed": "그 뒤 IndiaMART를 다시 연결했습니다",
         "rule_disabled": "자동 답장이 꺼졌습니다",

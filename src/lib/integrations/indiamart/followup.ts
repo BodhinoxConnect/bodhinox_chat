@@ -8,6 +8,7 @@
 import { resolveAuditUserId } from '@/lib/api/v1/contacts';
 import { engineSendTemplate } from '@/lib/automations/meta-send';
 import { automationTemplateRefusal } from '@/lib/automations/template-check';
+import { isSuspended } from '@/lib/billing/suspension';
 import { isVariableMap } from '@/lib/commerce/variable-map';
 import { createAdminClient } from '@/lib/data/admin';
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -100,6 +101,8 @@ async function planTx(tx: TenantTransaction, accountId: string, leadId: string):
 
   if (!indiamartEnabled()) return skip('disabled');
   if (lead.status === 'erased') return skip('lead_erased');
+  // Checked before the send is claimed: the sender would refuse it inside the intent, which then reads as unclear.
+  if (await isSuspended(tx, accountId)) return skip('workspace_suspended');
   const [rule] = await tx.$queryRaw<RuleRow[]>`
     SELECT id::text AS id, followup_enabled, template_name, template_language, whatsapp_config_id::text AS whatsapp_config_id, variable_map,
       consent_confirmed_at

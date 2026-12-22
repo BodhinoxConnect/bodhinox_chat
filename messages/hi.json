@@ -25972,6 +25972,7 @@
         "lead_too_old": "पूछताछ 24 घंटे से ज़्यादा पुरानी थी",
         "disabled": "ऑटो-रिप्लाई की सुविधा बंद है",
         "lead_erased": "पूछताछ हटा दी गई",
+        "workspace_suspended": "वर्कस्पेस निलंबित है या बंद हो रहा है; कुछ नहीं भेजा गया",
         "not_connected": "IndiaMART जुड़ा नहीं है",
         "connection_changed": "इसके बाद IndiaMART दोबारा जोड़ा गया",
         "rule_disabled": "ऑटो-रिप्लाई बंद कर दिया गया",

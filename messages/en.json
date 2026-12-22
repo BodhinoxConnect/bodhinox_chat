@@ -27674,6 +27674,7 @@
         "lead_too_old": "the enquiry was more than 24 hours old",
         "disabled": "auto-replies are switched off",
         "lead_erased": "the enquiry was deleted",
+        "workspace_suspended": "the workspace is suspended or closing; nothing was sent",
         "not_connected": "IndiaMART is not connected",
         "connection_changed": "IndiaMART was connected again since",
         "rule_disabled": "the auto-reply was switched off",

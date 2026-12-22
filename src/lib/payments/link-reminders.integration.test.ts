@@ -12,6 +12,7 @@ import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { withJobScope } from '@/lib/jobs/scope';
 import { listNeedsReview, resolveNeedsReview } from '@/lib/needs-review/review';
+import { BotRepliesPausedError } from '@/lib/whatsapp/bot-pause-error';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { codPrepaidReference } from './cod-prepaid-rules';
 import { linkReminderIntentKey } from './link-reminder-queue';
@@ -303,6 +304,25 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('payment link reminders (ie-
     await q("UPDATE payment_link_reminders SET sent_at=now()-interval '25 hours' WHERE id=$1", [link.reminderId]);
     expect(await schedulePaymentReminders(A)).toBe(1);
     expect((await remindersOf(link.id))[1]).toMatchObject({ slot: 2, status: 'queued' });
+  });
+
+  it('never takes a slot of the weekly marketing limit, whether it is sent, stopped or unclear', async () => {
+    vi.stubEnv('SEND_GUARD_ENABLED', 'true');
+    await settings("reminder_template_name='pay_reminder', reminder_template_language='en'");
+    await q('INSERT INTO send_guard_settings(account_id,weekly_marketing_limit) VALUES($1,1)', [A]);
+    try {
+      for (const error of [null, new BotRepliesPausedError(), new Error('socket hang up')]) {
+        const link = await queued({ now: OPEN });
+        await q('UPDATE messages SET created_at=$2 WHERE conversation_id=$1 AND sender_type=\'customer\'', [link.conversation, new Date(OPEN.getTime() - 3 * 86_400_000)]);
+        if (error) h.template.mockRejectedValueOnce(error);
+        const done = run(link.reminderId, meta, OPEN);
+        await (error ? expect(done).rejects.toThrow() : expect(done).resolves.toBe('sent'));
+      }
+      expect(h.template).toHaveBeenCalledTimes(3);
+      expect(await q('SELECT 1 FROM send_guard_ledger WHERE account_id=$1', [A])).toEqual([]);
+    } finally {
+      await q('DELETE FROM send_guard_settings WHERE account_id=$1', [A]);
+    }
   });
 
   it('waits for quiet hours to end, unless the link ends first', async () => {

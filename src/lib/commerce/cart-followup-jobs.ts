@@ -186,22 +186,23 @@ async function planAbandonedCart(accountId: string, sessionId: string, now: Date
   });
 }
 
-/** Send a planned reminder once. An unclear outcome throws UncertainDispatchError and the key is never sent again. */
-export async function dispatchCartMessage(accountId: string, key: string, p: CartSend): Promise<void> {
+/** Send a planned reminder once. An unclear outcome throws UncertainDispatchError and the key is never sent again. `watch` wraps the send itself (send-guard watchSend). */
+export async function dispatchCartMessage(accountId: string, key: string, p: CartSend,
+  watch: <T>(send: () => Promise<T>) => () => Promise<T> = (send) => send): Promise<void> {
   const db = createAdminClient({ accountId, role: 'owner' });
   const userId = await resolveAuditUserId(db, accountId);
   const base = { accountId, userId, conversationId: p.conversationId, contactId: p.contactId };
   if (p.text !== null) {
     const text = p.text;
-    await dispatchOnce(accountId, key, () => engineSendText({ ...base, text }));
+    await dispatchOnce(accountId, key, watch(() => engineSendText({ ...base, text })));
   } else {
     const template = p.template!;
     const body = followupBodyValues(template, p.values);
     const headerVar = template.header_type === 'text' && extractVariableIndices(template.header_content ?? '').length > 0;
-    await dispatchOnce(accountId, key, () => engineSendTemplate({
+    await dispatchOnce(accountId, key, watch(() => engineSendTemplate({
       ...base, templateName: template.name, language: template.language ?? undefined, params: body, bodyValuesOnly: false,
       messageParams: { body, ...(headerVar ? { headerText: (p.values[0] ?? '-').slice(0, 60) } : {}) },
-    }));
+    })));
   }
 }
 

@@ -396,6 +396,22 @@ describe('POST /api/whatsapp/broadcast/[id]/resume for a campaign paused by a co
     expect(h.steps).toEqual(['unpause', 'enqueue']);
   });
 
+  it('refuses at the cap before it looks at quiet hours, and says that the messages wait once there is room', async () => {
+    h.broadcast = { ...h.broadcast, template_name: 'promo', template_language: 'en' };
+    quiet.waits.mockClear();
+    quiet.waits.mockResolvedValueOnce(true);
+    cap.hit = 'campaign';
+    const refused = await (await resume()).json();
+    expect(refused).toMatchObject({ code: 'cost_cap', hit: 'campaign' });
+    expect(refused).not.toHaveProperty('waits_for_quiet_hours');
+    expect(quiet.waits).not.toHaveBeenCalled();
+    cap.hit = null;
+    const res = await resume();
+    expect(res.status).toBe(202);
+    expect(await res.json()).toMatchObject({ resuming: 1, waits_for_quiet_hours: true });
+    expect(h.steps).toEqual(['unpause', 'enqueue']);
+  });
+
   it('checks no cap for another pause reason, or with the switch off', async () => {
     cap.hit = 'campaign';
     h.broadcast = { ...h.broadcast, pause_reason: null };

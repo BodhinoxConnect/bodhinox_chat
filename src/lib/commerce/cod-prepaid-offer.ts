@@ -23,7 +23,7 @@ import { CANCEL_LINK_JOB, createPaymentLinkRecord, PaymentLinkError } from '@/li
 import { codToPrepaidEnabled } from '@/lib/payments/nudge-flags';
 import { workerPaymentNudgesTx } from '@/lib/payments/nudge-settings';
 import { orderDue } from '@/lib/payments/settle';
-import { checkSendGuard, guardWakeAt, loadActiveSendGuard, quietHoldUntil, releaseSendGuard, releaseUnsent, type ActiveSendGuard } from '@/lib/send-guard/guard';
+import { checkSendGuard, guardWakeAt, loadActiveSendGuard, quietHoldUntil, releaseUnsent, releaseUntried, watchSend, type ActiveSendGuard } from '@/lib/send-guard/guard';
 import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
 import { cartSendContext, dispatchCartMessage, rejectedByProvider, windowOpen, type CartSend } from './cart-followup-jobs';
 import { minorFromDb } from './money';
@@ -245,26 +245,32 @@ async function runOffer(accountId: string, orderId: string, meta: { jobId: strin
 
   const money = (minor: bigint) => formatMoney(minor, offer.currency);
   const [save, amount, total] = [money(offer.discount_minor), money(offer.amount_minor), money(offer.order_due_minor)];
+  let stopped = () => false;
   try {
     await dispatchCartMessage(accountId, key, {
       contactId, conversationId: plan.conversationId, template,
       text: template ? null : getT('OrderNotices')('codPrepaidOffer', { ref, save, amount, total, url: link.url }),
       // {{1}} customer name, {{2}} order, {{3}} what they save, {{4}} what they pay now, {{5}} the payment link.
       values: [plan.name, ref, save, amount, link.url],
+    }, (send) => {
+      const watched = watchSend(send);
+      stopped = watched.stopped;
+      return watched.send;
     });
   } catch (error) {
+    if (reserved) {
+      // The slot of the weekly limit goes back when nothing left: refused, stopped by the sender's own checks (a person took the
+      // chat over, the workspace is suspended), or ended before the send was claimed. After an unclear send it stays taken.
+      await releaseUnsent(accountId, key, error, stopped());
+      await releaseUntried(accountId, key);
+    }
     if (error instanceof UncertainDispatchError) {
-      // It may have arrived, so the link stays payable and the slot of the weekly limit stays taken.
+      // It may have arrived, so the link stays payable.
       await settleOffer(accountId, orderId, 'outcome_unknown', 'uncertain', now);
       if (!lastAttempt) throw error;
       return 'outcome_unknown';
     }
-    if (!rejectedByProvider(error)) {
-      // Refused before WhatsApp was called (number removed, chat taken over): the slot goes back. The intent decides on the next attempt.
-      if (reserved) await releaseUnsent(accountId, key, error);
-      throw error;
-    }
-    if (reserved) await releaseSendGuard(accountId, key);
+    if (!rejectedByProvider(error)) throw error; // the intent decides on the next attempt
     const [status, reason] = isConsentSuppressed(error) ? ['skipped', 'opted_out'] as const : ['failed', 'provider_rejected'] as const;
     await settleOffer(accountId, orderId, status, reason, now);
     return reason;

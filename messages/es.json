@@ -27674,6 +27674,7 @@
         "lead_too_old": "la consulta tenía más de 24 horas",
         "disabled": "las respuestas automáticas están desactivadas",
         "lead_erased": "la consulta se eliminó",
+        "workspace_suspended": "el espacio de trabajo está suspendido o en cierre; no se envió nada",
         "not_connected": "IndiaMART no está conectado",
         "connection_changed": "IndiaMART se volvió a conectar después",
         "rule_disabled": "la respuesta automática se desactivó",

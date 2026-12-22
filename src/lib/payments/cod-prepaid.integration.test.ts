@@ -13,7 +13,7 @@ const h = vi.hoisted(() => {
   const links = new Map<string, Link>();
   const payments = new Map<string, Payment>();
   return {
-    links, payments, next: () => ++n, text: vi.fn(), template: vi.fn(), create: vi.fn(),
+    links, payments, next: () => ++n, auditFails: false, text: vi.fn(), template: vi.fn(), create: vi.fn(),
     make: async (args: { referenceId: string; amountMinor: number; currency: string }) => {
       const id = `plink_C${++n}x${Date.now() % 100000}`;
       const link: Link = { id, shortUrl: `https://rzp.io/l/c${n}`, status: 'created', amountMinor: args.amountMinor, amountPaidMinor: 0, currency: args.currency,
@@ -35,6 +35,14 @@ vi.mock('@/lib/payments/razorpay', async (orig) => ({
 }));
 vi.mock('@/lib/automations/meta-send', () => ({ engineSendText: h.text, engineSendTemplate: h.template, engineSendInteractive: vi.fn(async () => ({ whatsapp_message_id: 'w' })) }));
 
+vi.mock('@/lib/api/v1/contacts', async (orig) => {
+  const real = await orig<typeof import('@/lib/api/v1/contacts')>();
+  return { ...real, resolveAuditUserId: async (...args: Parameters<typeof real.resolveAuditUserId>) => {
+    if (h.auditFails) throw new Error('database away');
+    return real.resolveAuditUserId(...args);
+  } };
+});
+
 import { handleCodConfirmReply } from '@/lib/commerce/cart-followup-jobs';
 import { placeOrder } from '@/lib/commerce/checkout';
 import { codPrepaidOfferIntentKey, handleCodPrepaidOfferJob } from '@/lib/commerce/cod-prepaid-offer';
@@ -44,11 +52,13 @@ import { amountDue } from '@/lib/commerce/order-state';
 import { getOrder } from '@/lib/commerce/orders';
 import { issueSessionTx, loadSession, quoteSessionTx, setAddressTx, setPaymentMethodTx, updateCartTx } from '@/lib/commerce/storefront';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
+import { WorkspaceSuspendedError } from '@/lib/billing/suspension';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { requestShipment } from '@/lib/fulfilment/shipments';
 import { withJobScope } from '@/lib/jobs/scope';
 import { NotDispatchedError } from '@/lib/jobs/dispatch';
 import { listNeedsReview, resolveNeedsReview } from '@/lib/needs-review/review';
+import { BotRepliesPausedError } from '@/lib/whatsapp/bot-pause-error';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { codPrepaidReference } from './cod-prepaid-rules';
 import { cancelPaymentLinkRecord, createPaymentLinkRecord, handleCancelLinkJob } from './links';
@@ -475,6 +485,38 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('pay now instead of cash on 
     expect(await run(orderId, meta, OPEN)).toBe('provider_rejected');
     expect(h.template).toHaveBeenCalledTimes(1);
     await q('DELETE FROM send_guard_settings WHERE account_id=$1', [A]);
+  });
+
+  it('gives the weekly slot back when the offer certainly never left, and keeps it when that is unclear', async () => {
+    vi.stubEnv('SEND_GUARD_ENABLED', 'true');
+    await settings("cod_prepaid_template_name='pay_now', cod_prepaid_template_language='en'");
+    await q('INSERT INTO send_guard_settings(account_id,weekly_marketing_limit) VALUES($1,2)', [A]);
+    const wrote = new Date(OPEN.getTime() - 3 * 86_400_000);
+    const slots = async (orderId: string) => (await q('SELECT count(*)::int AS n FROM send_guard_ledger WHERE account_id=$1 AND guard_key=$2', [A, codPrepaidOfferIntentKey(orderId)]))[0].n;
+    try {
+      const after = async (error: Error) => {
+        const orderId = await codOrder({}, await person(wrote));
+        let during = -1;
+        h.template.mockImplementationOnce(async () => { during = await slots(orderId); throw error; });
+        await expect(run(orderId, meta, OPEN)).rejects.toThrow();
+        return [during, await slots(orderId)];
+      };
+      // The sender's own checks, before WhatsApp is called: a person took the chat over, or the workspace was suspended meanwhile.
+      expect(await after(new BotRepliesPausedError())).toEqual([1, 0]);
+      expect(await after(new WorkspaceSuspendedError('admin'))).toEqual([1, 0]);
+      expect(await after(new Error('socket hang up'))).toEqual([1, 1]);
+      // The job ended before its send was claimed; the next attempt takes a slot again and sends.
+      const early = await codOrder({}, await person(wrote));
+      h.auditFails = true;
+      await expect(run(early, meta, OPEN)).rejects.toThrow('database away');
+      h.auditFails = false;
+      expect([await intents(early), await slots(early)]).toEqual([[], 0]);
+      expect(await run(early, meta, OPEN)).toBe('sent');
+      expect(await slots(early)).toBe(1);
+    } finally {
+      h.auditFails = false;
+      await q('DELETE FROM send_guard_settings WHERE account_id=$1', [A]);
+    }
   });
 
   it('cancels the link of an offer WhatsApp refused', async () => {

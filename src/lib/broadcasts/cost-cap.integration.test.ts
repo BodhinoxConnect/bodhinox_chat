@@ -251,6 +251,77 @@ describe.skipIf(!ownerUrl || !workerUrl)('campaign cost cap on PostgreSQL (ie-e)
     expect(await costCapStillReached(agent, id)).toBeNull();
   });
 
+  describe('with quiet hours on (ie-a)', () => {
+    // 22:00 in India, where people are held, and the 09:00 after it. In Dubai it is 20:30, still allowed.
+    const NIGHT = new Date(`${new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)}T16:30:00.000Z`);
+    const OPEN = new Date(NIGHT.getTime() + 11 * 3_600_000);
+    const at = (time: Date) => { vi.useFakeTimers({ toFake: ['Date'], now: time }); };
+    const wakeUps = async (id: string) => (await q('SELECT payload FROM jobs WHERE dedupe_key LIKE $1', [`broadcast:${id}:guard:%`])).map((r) => r.payload);
+    /** A campaign whose people are planned in the order given; returns their row ids in that order. */
+    const inOrder = async (to: string[], cap: number) => {
+      const id = await campaign(to, cap);
+      for (const [n, phone] of to.entries())
+        await q("UPDATE broadcast_recipients SET created_at=created_at + $3 * interval '1 second' WHERE broadcast_id=$1 AND contact_id=(SELECT id FROM contacts WHERE account_id=$4 AND phone_normalized=$2)",
+          [id, phone.slice(1), n, A]);
+      return { id, rows: (await people(id)).map((r) => r.id as string) };
+    };
+    beforeEach(async () => {
+      vi.stubEnv('SEND_GUARD_ENABLED', 'true');
+      await q("INSERT INTO rate_cards(category,country_code,currency,price_minor) VALUES('marketing','AE','INR',200)");
+    });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('the wake-up of a held "Retry failed" claims only for the people it tries, and nobody twice', async () => {
+      const { id, rows } = await inOrder([india(), india(), dubai(), india()], 1000);
+      await q("UPDATE broadcast_recipients SET status='failed', error_message='x' WHERE broadcast_id=$1", [id]);
+      // The last person was sent to before, so this retry does not cover them.
+      await q("UPDATE broadcast_recipients SET status='sent', error_message=NULL WHERE id=$1", [rows[3]]);
+      at(NIGHT);
+      meta.send.mockRejectedValueOnce(new MetaApiError('Refused', { code: 131000, httpStatus: 400 }));
+      await pass(id, { scope: 'failed', retryId: randomUUID() });
+      expect(await spend(id)).toEqual({ claimed: 200, messages: 1, unpriced: 0 });
+      const [wakeUp, ...others] = await wakeUps(id);
+      expect(others).toEqual([]);
+      expect(wakeUp.recipientIds).toEqual(rows.slice(0, 2).sort());
+      // Meta reports the last person as failed meanwhile: not one of the held people either.
+      await q("UPDATE broadcast_recipients SET status='failed', error_message='Undelivered' WHERE id=$1", [rows[3]]);
+      at(OPEN);
+      await pass(id, wakeUp);
+      await pass(id, wakeUp);
+      expect(meta.send).toHaveBeenCalledTimes(3);
+      expect((await people(id)).map((r) => [r.status, r.cost])).toEqual([['sent', PRICE], ['sent', PRICE], ['failed', 200], ['failed', null]]);
+      expect(await spend(id)).toEqual({ claimed: 372.62, messages: 3, unpriced: 0 });
+    });
+
+    it('a waiting wake-up never resumes a campaign its cap paused; Resume then sends to everybody once', async () => {
+      const { id, rows } = await inOrder([india(), dubai()], 100);
+      await q("UPDATE broadcast_recipients SET status='failed', error_message='x' WHERE id=$1", [rows[1]]);
+      at(NIGHT);
+      await pass(id);
+      const [wakeUp] = await wakeUps(id);
+      expect(wakeUp).toMatchObject({ scope: 'pending' });
+      // Another pass holds the first person again and stops at the cap (Rs 1) with the second.
+      await q("UPDATE broadcast_recipients SET status='pending', error_message=NULL WHERE id=$1", [rows[1]]);
+      await pass(id);
+      const paused = { status: 'paused', pause_reason: 'cost_cap', cost_cap_hit: 'campaign' };
+      expect(await row(id)).toEqual(paused);
+      const jobs = (await laterJobs(id)).length;
+      at(OPEN);
+      await pass(id, wakeUp);
+      expect(meta.send).not.toHaveBeenCalled();
+      expect(await row(id)).toEqual(paused);
+      expect(await laterJobs(id)).toHaveLength(jobs);
+      expect(await spend(id)).toBeUndefined();
+      await setCampaignCostCap(agent, id, { capMinor: 1000 });
+      await unpauseBroadcast(agent, id);
+      at(new Date(OPEN.getTime() + 4 * 3_600_000)); // by then it is day in Dubai too
+      await pass(id);
+      await pass(id, wakeUp);
+      expect(meta.send).toHaveBeenCalledTimes(2);
+      expect(await spend(id)).toEqual({ claimed: 286.31, messages: 2, unpriced: 0 });
+    });
+  });
+
   it('gives the campaign page the reason of the pause, which no member can write', async () => {
     const id = await campaign(many(1), 500);
     const client = createAdminClient({ accountId: A, role: 'owner' });

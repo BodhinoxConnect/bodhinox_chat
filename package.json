@@ -137,6 +137,6 @@
     "undici": "^7.29.1",
     "source-map-js": "^1.2.2",
     "deepmerge-ts": "8.0.2",
-    "mysql2": "3.24.6"
+    "mysql2": "3.25.0"
   }
 }

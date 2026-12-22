@@ -284,6 +284,23 @@ describe.skipIf(!fixtureDatabaseUrls())('IndiaMART auto-reply (ie-g, real databa
     expect(mocks.send).toHaveBeenCalledTimes(1);
   });
 
+  it('sends nothing from a suspended or closing workspace, and says so instead of "unclear"', async () => {
+    for (const status of ['admin_suspended', 'closing']) {
+      const { id } = await arrive();
+      await q(status === 'closing'
+        ? "INSERT INTO account_lifecycle(account_id,status,deletion_requested_at,purge_after) VALUES($1,'closing',now(),now() + interval '30 days')"
+        : "INSERT INTO account_lifecycle(account_id,status,suspended_at,suspend_reason,suspended_by_email) VALUES($1,'admin_suspended',now(),'integration test','ops@example.invalid')", [a.accountId]);
+      try {
+        await run(id);
+      } finally {
+        await q('DELETE FROM account_lifecycle WHERE account_id=$1', [a.accountId]);
+      }
+      expect(await followup(id), status).toEqual({ status: 'skipped', reason: 'workspace_suspended' });
+      expect(await intents(id)).toEqual([]);
+    }
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
   it('stops when the rule, the switch or the connection changed between queue and run', async () => {
     const changes: [string, () => Promise<unknown>][] = [
       ['rule_disabled', () => saveIndiamartRule(admin(a), { ...rule, enabled: false })],
