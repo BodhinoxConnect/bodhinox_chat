@@ -1,0 +1,53 @@
+/*
+ * The picture on each feature card (skill-art.tsx): a little scene of real chat things floating in 3D. While the
+ * feature is off the scene lies flat and grey; switching it on lifts it into place and plays it once.
+ */
+.art {
+  position: relative; display: grid; place-items: center; height: 188px; overflow: hidden; perspective: 900px; isolation: isolate;
+  background:
+    radial-gradient(75% 90% at 78% 0%, color-mix(in srgb, var(--hue) 30%, transparent), transparent 70%),
+    radial-gradient(70% 80% at 10% 100%, color-mix(in srgb, var(--hue-2) 26%, transparent), transparent 72%),
+    color-mix(in srgb, var(--hue) 7%, var(--grouped-surface));
+  transition: filter 500ms ease;
+}
+.art:not([data-on]) { filter: grayscale(1) opacity(.62); }
+.stage { position: relative; width: 264px; height: 150px; transform-style: preserve-3d; transform: rotateX(0) rotateY(0); transition: transform 1000ms var(--spring-smooth); }
+[data-on] > .stage { transform: rotateX(10deg) rotateY(-15deg) rotateZ(1.5deg); }
+.wide { height: 100%; min-height: 188px; }
+.wide .stage { width: 400px; height: 150px; }
+[data-on].wide > .stage { transform: rotateX(16deg) rotateY(-9deg); }
+@container (width < 26rem) { [class].wide > .stage { zoom: .68; } }
+@media (hover: hover) { .art[data-on]:hover > .stage { transform: rotateX(5deg) rotateY(-5deg); } }
+
+/* One floating thing. --z lifts it off the scene; --d is its turn in the play. */
+.float {
+  position: absolute; color: var(--foreground); background: color-mix(in srgb, var(--card) 94%, white); border-radius: var(--r, 16px);
+  box-shadow: 0 0 0 .5px rgb(0 0 0 / .07), 0 1px 1px rgb(0 0 0 / .05);
+  transition: transform 900ms var(--spring-smooth) var(--d, 0ms), opacity 400ms ease var(--d, 0ms), box-shadow 600ms ease var(--d, 0ms);
+}
+:is(.art)[data-on] .float { transform: translateZ(var(--z, 0)); box-shadow: 0 0 0 .5px rgb(0 0 0 / .06), 0 2px 4px rgb(0 0 0 / .05), 0 14px 30px -8px color-mix(in srgb, var(--hue) 34%, rgb(0 0 0 / .32)); }
+/* Things that arrive with the switch. */
+.enter { opacity: 0; transform: translateY(16px) scale(.9); }
+.art[data-on] .enter { opacity: 1; }
+.fill { display: inline-block; clip-path: inset(0 100% 0 0); transition: clip-path 600ms cubic-bezier(.3, .7, .2, 1) var(--d, 0ms); }
+.art[data-on] .fill { clip-path: inset(0 0 0 0); }
+.bar { display: block; height: 6px; border-radius: 3px; background: color-mix(in srgb, currentColor 14%, transparent); }
+.hot { color: #fff; background: linear-gradient(to bottom, color-mix(in srgb, var(--hue) 78%, white), var(--hue)); }
+
+/* Voice: the bars stand up one after the other. */
+.wave { display: flex; align-items: center; gap: 3px; height: 34px; }
+.wave i { width: 3px; height: 4px; border-radius: 2px; background: currentColor; transition: height 700ms var(--spring-bouncy) var(--d, 0ms); }
+.art[data-on] .wave i { height: var(--h); }
+
+/* Memory: what is known circles the customer. */
+.orbit { position: absolute; inset: 0; margin: auto; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--hue) 42%, transparent); }
+.fact { --r: 50%; left: 50%; top: 50%; display: grid; place-items: center; opacity: 0; transform: translate(-50%, -50%) scale(.4); }
+.art[data-on] .fact { opacity: 1; transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) translateZ(var(--z)); }
+
+/* Actions: a wire per system, lit while that action is on. */
+.wire { fill: none; stroke: color-mix(in srgb, var(--foreground) 16%, transparent); stroke-width: 2; stroke-linecap: round; transition: stroke 400ms ease; }
+.wire[data-lit] { stroke: var(--hue); }
+.node { --r: 50%; display: grid; place-items: center; width: 44px; height: 44px; color: var(--muted-foreground); transition: color 400ms ease, transform 900ms var(--spring-smooth), box-shadow 600ms ease; }
+.node[data-lit] { color: var(--hue); }
+
+@media (prefers-reduced-motion: reduce) { .art, .art * { transition-duration: 1ms !important; transition-delay: 0ms !important; } }
