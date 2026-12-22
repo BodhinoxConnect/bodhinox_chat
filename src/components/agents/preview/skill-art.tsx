@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import Image from "next/image";
 import { Boxes, CalendarCheck, Check, FileText, Heart, MapPin, Package, PackageSearch, Play, Ruler, Ticket, Truck, Wallet } from "lucide-react";
+import { KhagaPortrait } from "@/components/ai/alive/khaga-portrait";
 import { cn } from "@/lib/utils";
 import styles from "./skill-art.module.css";
 
@@ -119,8 +120,9 @@ const SYSTEMS = [["orderStatus", PackageSearch, 28], ["createTicket", Ticket, 12
 
 /** Khaga in the middle, wired to the other systems; a wire lights while its action is on. */
 export function ActionsArt({ actions }: { actions: Record<string, boolean> }) {
+  const on = Object.values(actions).some(Boolean);
   return (
-    <Art on={Object.values(actions).some(Boolean)} light={["indigo", "blue"]} wide>
+    <Art on={on} light={["indigo", "blue"]} wide>
       <svg viewBox="0 0 400 150" className="absolute inset-0 size-full overflow-visible">
         {SYSTEMS.map(([key, , y], i) => {
           const x = i < 2 ? 40 : 360;
@@ -130,7 +132,7 @@ export function ActionsArt({ actions }: { actions: Record<string, boolean> }) {
       {SYSTEMS.map(([key, Icon, y], i) => (
         <div key={key} className={cn(styles.float, styles.node)} data-lit={actions[key] || undefined} style={{ ...vars({ "--z": actions[key] ? "46px" : "0px" }), left: (i < 2 ? 40 : 360) - 22, top: y - 22 }}><Icon className="size-5" /></div>
       ))}
-      <Float z={30} className="start-1/2 top-1/2 -ms-9 -mt-9 grid size-[72px] place-items-center [--r:999px]"><Image src="/brand/khaga-mark-sun-orange.webp" alt="" width={56} height={56} unoptimized className="size-14 object-contain" /></Float>
+      <div className={styles.khaga}><KhagaPortrait state={on ? "idle" : "asleep"} /></div>
     </Art>
   );
 }

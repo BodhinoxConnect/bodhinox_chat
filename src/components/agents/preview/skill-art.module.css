@@ -44,6 +44,11 @@
 .fact { --r: 50%; left: 50%; top: 50%; display: grid; place-items: center; opacity: 0; transform: translate(-50%, -50%) scale(.4); }
 .art[data-on] .fact { opacity: 1; transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) translateZ(var(--z)); }
 
+/* Khaga stands free in front of the wires, in its own warm light; no disc behind it. */
+.khaga { position: absolute; left: 50%; top: 50%; width: 132px; height: 132px; margin: -66px 0 0 -66px; transition: transform 900ms var(--spring-smooth); }
+.art .khaga > span { width: 100%; height: 100%; }
+.art[data-on] .khaga { transform: translateZ(54px); }
+
 /* Actions: a wire per system, lit while that action is on. */
 .wire { fill: none; stroke: color-mix(in srgb, var(--foreground) 16%, transparent); stroke-width: 2; stroke-linecap: round; transition: stroke 400ms ease; }
 .wire[data-lit] { stroke: var(--hue); }
