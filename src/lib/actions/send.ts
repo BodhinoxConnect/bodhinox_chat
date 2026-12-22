@@ -10,6 +10,7 @@ import { databaseAdmin } from '@/lib/flows/admin-client';
 import { sendSuppression } from '@/lib/contacts/consent';
 import { automatedSendStopReason } from '@/lib/whatsapp/bot-pause';
 import { engineSendTemplate } from '@/lib/automations/meta-send';
+import { releaseUnsent } from '@/lib/send-guard/guard';
 import type { FlowSend, FlowSendResult } from '@/lib/flows/channel-send';
 
 /**
@@ -29,8 +30,18 @@ export async function templateConsentRefusal(db: DataClient, accountId: string, 
  * A flow's template (`flow:` key) that Meta refuses with a throughput limit is retried at most twice in
  * process, re-checking bot pause, suspension and consent after each wait (lib/jobs/dispatch-retry.ts). Rules (`automation:`) can run
  * in bulk, where a wait would stall the run: they keep a single dispatchOnce.
+ * The key also names the send's weekly-limit slot (lib/send-guard), given back when Meta was never reached or refused it.
  */
-export function sendTemplateOnce(key: string, args: Parameters<typeof engineSendTemplate>[0]): Promise<{ whatsapp_message_id: string }> {
+export async function sendTemplateOnce(key: string, args: Parameters<typeof engineSendTemplate>[0]): Promise<{ whatsapp_message_id: string }> {
+  try {
+    return await dispatchTemplate(key, args);
+  } catch (error) {
+    await releaseUnsent(args.accountId, key, error);
+    throw error;
+  }
+}
+
+function dispatchTemplate(key: string, args: Parameters<typeof engineSendTemplate>[0]): Promise<{ whatsapp_message_id: string }> {
   if (key.startsWith('flow:') && args.conversationId) {
     const conversationId = args.conversationId;
     return dispatchWithTransientRetry(args.accountId, key, () => engineSendTemplate(args), {

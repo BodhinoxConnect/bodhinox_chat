@@ -318,4 +318,18 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('[SEC-01][BIL-03] Data reten
       expect(left.sort()).toEqual([...kept[table]].sort());
     }
   });
+
+  it('deletes counted marketing sends after 30 days, never one the weekly limit still counts (ie-a)', async () => {
+    const old: string[] = [], kept: string[] = [];
+    for (const [workspaceId, user] of [[A, ownerA], [B, ownerB]]) {
+      const contact = (await q("INSERT INTO contacts(account_id,user_id,name,phone) VALUES($1,$2,'Guard',$3) RETURNING id", [workspaceId, user, `9192${randomInt(10_000_000, 99_999_999)}`])).rows[0].id;
+      const slot = async (days: number) => (await q(`INSERT INTO send_guard_ledger(account_id,contact_id,guard_key,source,created_at)
+        VALUES($1,$2,$3,'campaign',now()-make_interval(days=>$4)) RETURNING id::text AS id`, [workspaceId, contact, randomUUID(), days])).rows[0].id as string;
+      old.push(await slot(31));
+      kept.push(await slot(29), await slot(1));
+    }
+    expect((await runDataRetentionSweep()).sendGuardLedger).toBeGreaterThanOrEqual(2);
+    const left = (await q('SELECT id::text AS id FROM send_guard_ledger WHERE id = ANY($1::uuid[])', [[...old, ...kept]])).rows.map((r) => r.id);
+    expect(left.sort()).toEqual([...kept].sort());
+  });
 });

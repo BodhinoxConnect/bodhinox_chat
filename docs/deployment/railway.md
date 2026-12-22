@@ -2273,6 +2273,15 @@ Send existing contacts and later changes to the CRM (left-b, wave 32, `feat/left
 - **When turning on `EMAIL_TOOLS_ENABLED`:** test one Instagram flow: tap the consent button and check that Mailchimp sends one confirmation email; typing the same words must send none.
 - **Rollback:** redeploy the previous release and leave the migrations in place. A shared-post trigger limited to chosen posts would then start on any post, so pause such flows first.
 
+### Flows on website chat (left-e), off by default
+
+- **Migrations (additive):** `20270312100000` and `20270312100100` re-add `flows_channel_scope_check` NOT VALID as a superset with `webchat`, then validate it; `20270312100200` and `20270312100300` do the same for `flow_versions_channel_scope_check`. No new table, column, job type, schedule entry, dependency, provider or Meta permission.
+- **One new switch:** `WEBCHAT_FLOWS_ENABLED` (off; exactly `true`). It needs `WEBCHAT_ENABLED`.
+- **Switch-on order:** set it on Bodhinox-Worker first and restart, then on Bodhinox-Web. The worker runs the flows, so a flow set live on the web first would answer nobody.
+- **Check:** in an internal workspace, Settings > Channels > Website chat > Flows > New flow; add a message and two buttons, set it live, and write in the test site's widget from a private window. The greeting shows once, a tapped button takes its branch, and a team reply from the inbox stops the flow.
+- **Watch:** `outbound_intents` with status `unknown` for keys that contain `flow:`, and runs that ended `webchat_*`. Logs carry ids and reason codes only.
+- **Rollback:** unset the variable on both services. Stored website chat flows then do nothing, and a run that was waiting ends as `channel_off` at its next step. Leave the migrations in place. Before redeploying a release older than this one, unset the variable first.
+
 Message a new number, and assignment by workload (ie-c, wave 34, `feat/ie-c`): two additive migrations, applied by the normal CI `migrate` job before the code deploys. Two new variables, both off and independent: `INBOX_NEW_NUMBER_ENABLED` and `ROUTING_WORKLOAD_ENABLED`. No table, job type, dependency or Meta permission.
 - **Migrations:** `20270313100000_auto_assign_method` adds `workspace_inbox_settings.auto_assign_method text NOT NULL DEFAULT 'round_robin'` (constant default, no rewrite; the table's policies and grants cover it) with a check NOT VALID; `20270313100100_auto_assign_method_validate` validates the check. Each runs in one transaction with `lock_timeout = '5s'`; if the table is busy it fails with nothing applied: run `prisma migrate resolve --rolled-back <name>` first, then the job again.
 - **Deploy order:** the migrations must be in before web **and** worker (both read the new column with the other inbox settings, even with the switch off).
@@ -2295,3 +2304,13 @@ Lead form auto-reply, "From ads" view and leads per ad (ie-d, wave 34, `feat/ie-
 - **No daily limit yet:** every distinct number typed into the form gets one paid template (at most one per contact in 24 hours), so watch the counts above on a form that attracts fake leads.
 - **The free 72 hours are an estimate:** counted from the first reply we stored within 24 hours of the ad chat, not from Meta's delivery time; chats started on a computer do not qualify at Meta. A lead form is not such a chat: its template is charged as usual.
 - **Rollback:** unset the variable on both services. Queued jobs settle as `disabled` and send nothing; rules and results stay stored. A rule that was on is on again when the variable returns, but only for leads less than 24 hours old. Leave the migrations in place.
+
+### Quiet hours and marketing limit (ie-a), off by default
+
+- **Migrations (additive):** `20270313400000_send_guard` adds two new tables with forced row security, `send_guard_settings` and `send_guard_ledger`; `20270313400100` and `20270313400200` re-add `sequence_message_sends_reason_check` NOT VALID as a superset with `marketing_limit`, then validate it. Each has `lock_timeout = '5s'`; if one aborts, `prisma migrate resolve --rolled-back <name>` and deploy again. No new job type, schedule entry, dependency, provider or Meta permission.
+- **One new switch:** `SEND_GUARD_ENABLED` (off; exactly `true`). With it off nothing is read, held or counted.
+- **Before turning it on:** the owner agrees the defaults, and that a flow or rule answering within 15 minutes of the customer's message is exempt. They apply to every workspace at once: no automated marketing template between 21:00 and 09:00 in the contact's time zone, and no weekly limit. A workspace that wants something else saves its own values on the card.
+- **Switch-on order:** Bodhinox-Worker first and restart, then Bodhinox-Web. The worker does the holding; the web only shows the card and the notes on campaigns.
+- **Check:** in an internal workspace set quiet hours to include now, send a small campaign with a marketing template: the people stay pending, the campaign page says it waits for quiet hours, and `SELECT run_at FROM jobs WHERE type='broadcast.dispatch' AND status='pending' AND dedupe_key LIKE 'broadcast:%:guard:%';` shows the end time. A utility template goes out at once. Then set the limit to 1 and send two marketing campaigns to one person by day: the second shows "Weekly marketing limit reached for this contact".
+- **Watch:** more jobs than usual start when quiet hours end (they still share the per-number send pace). The log line `[send-guard] slot not released` means one refused send stays counted for up to 7 days.
+- **Rollback:** unset the variable on both services. Sends already held go at their planned time without the guard; nothing is sent twice. Leave the migrations in place.

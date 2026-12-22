@@ -31,6 +31,7 @@ import { dispatchInboundToFlows } from './engine';
 import {
   archiveFlow, cancelRuns, FlowVersionError, migrateRuns, moveToDraft, pauseFlow, publishFlow, readPublishState, readVersion, saveDraft,
 } from './versions';
+import { assertFlowChannelOpen } from './channel-section';
 import { ALL_CAPABILITIES } from './node-registry';
 import { findMediaReferences } from '@/lib/inbox/media-library';
 
@@ -322,6 +323,26 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('flow versions on PostgreSQL
       VALUES($1,$2,$3,$4,$5,$6,'active','ask')`, [run, A, flow, user, c.contact, c.conversation]);
     const v1 = await publish(flow);
     expect((await runsOf(flow))[0]).toMatchObject({ id: run, status: 'active', flow_version_id: v1.version.id });
+  });
+
+  it('[left-e] publishes a website chat flow as a webchat version, only while the switch and the plan are on', async () => {
+    const id = await addFlow('Web greeting', 'web-greeting', [START('thanks'), THANKS('Welcome'), END]);
+    await q("UPDATE flows SET channel_scope='webchat' WHERE id=$1", [id]);
+    await q(`INSERT INTO account_entitlement_overrides(account_id, features, limits, reason, set_by_email)
+      VALUES ($1, '{"web_chat":true}'::jsonb, '{}'::jsonb, 'web flows', 'ops@bodhinox.test') ON CONFLICT (account_id) DO UPDATE SET features = EXCLUDED.features`, [A]);
+    try {
+      await expect(withTenant(member, (tx) => assertFlowChannelOpen(tx, A, id))).rejects.toMatchObject({ code: 'channel_disabled', channel: 'webchat' });
+      vi.stubEnv('WEBCHAT_ENABLED', 'true');
+      vi.stubEnv('WEBCHAT_FLOWS_ENABLED', 'true');
+      await withTenant(member, async (tx) => {
+        await assertFlowChannelOpen(tx, A, id);
+        await publishFlow(tx, { accountId: A, flowId: id, userId: user, caps: ALL_CAPABILITIES });
+      });
+      expect((await q('SELECT channel_scope FROM flow_versions WHERE flow_id=$1', [id])).rows).toEqual([{ channel_scope: 'webchat' }]);
+    } finally {
+      vi.unstubAllEnvs();
+      await q('DELETE FROM account_entitlement_overrides WHERE account_id=$1', [A]);
+    }
   });
 
   it('takes a flow out of the plan archive when a member publishes or pauses it, so a later user archive stays archived', async () => {

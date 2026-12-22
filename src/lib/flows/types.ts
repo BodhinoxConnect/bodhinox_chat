@@ -1018,7 +1018,15 @@ export interface TemplateReplyTriggerConfig {
 // No knobs in v1 — the trigger has a single semantic. Kept as a type
 // alias (not an empty interface) for forward compat without tripping
 // the no-empty-object-type lint rule.
-export type FirstInboundTriggerConfig = Record<string, never>;
+export interface FirstInboundTriggerConfig {
+  /**
+   * left-e, website chat flows only (ignored on other channels): 'prechat_submitted' starts the flow only
+   * when the visitor sent the pre-chat form; absent or 'any' starts it for every new chat.
+   */
+  webchat_when?: WebchatWhen;
+}
+export const WEBCHAT_WHEN = ["any", "prechat_submitted"] as const;
+export type WebchatWhen = (typeof WEBCHAT_WHEN)[number];
 
 /** Starts the flow when a customer sends a WhatsApp cart. No knobs yet. */
 export type OrderReceivedTriggerConfig = Record<string, never>;
@@ -1466,15 +1474,19 @@ export interface FlowTemplateMeta {
 // DB-row shapes (read by the engine via databaseAdmin)
 // ============================================================
 
-/** Which channels a flow runs on (flows.channel_scope, Phase 11). Existing flows are 'whatsapp'. */
-export type FlowChannelScope = "whatsapp" | "instagram" | "any";
-export const FLOW_CHANNEL_SCOPES: readonly FlowChannelScope[] = ["whatsapp", "instagram", "any"];
+/**
+ * Which channels a flow runs on (flows.channel_scope, Phase 11). Existing flows are 'whatsapp'. left-e: 'webchat'
+ * is the website chat (WEBCHAT_FLOWS_ENABLED); 'any' never covers it.
+ */
+export type FlowChannelScope = "whatsapp" | "instagram" | "any" | "webchat";
+export const FLOW_CHANNEL_SCOPES: readonly FlowChannelScope[] = ["whatsapp", "instagram", "any", "webchat"];
 /**
  * Scopes a new flow may get (Stage 1): each flow belongs to one channel's
  * section. 'any' stays legal in the database for legacy flows, which keep
- * running on both channels until the user splits them.
+ * running on both channels until the user splits them. A 'webchat' flow is
+ * created from Settings > Channels > Website chat, behind its own switch.
  */
-export const CREATABLE_CHANNEL_SCOPES: readonly Exclude<FlowChannelScope, "any">[] = ["whatsapp", "instagram"];
+export const CREATABLE_CHANNEL_SCOPES: readonly Exclude<FlowChannelScope, "any" | "webchat">[] = ["whatsapp", "instagram"];
 
 export interface FlowRow {
   id: string;

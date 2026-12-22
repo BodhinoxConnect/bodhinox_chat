@@ -191,6 +191,13 @@ describe("closureForActiveRun", () => {
     });
   });
 
+  it("[left-e] ends a website chat run that last moved longer ago than the visit lasts", () => {
+    const at = (minutes: number) => ({ ...fresh, last_advanced_at: new Date(now.getTime() - minutes * 60_000).toISOString() });
+    expect(closureForActiveRun({ run: at(29), flow, nodeKeys: keys, now, sessionMinutes: 30 })).toBeNull();
+    expect(closureForActiveRun({ run: at(31), flow, nodeKeys: keys, now, sessionMinutes: 30 })).toEqual({ kind: "cancel", reason: "session_ended" });
+    expect(closureForActiveRun({ run: at(31), flow, nodeKeys: keys, now })).toBeNull();
+  });
+
   it("cancels a run whose current node was removed by an edit", () => {
     expect(
       closureForActiveRun({ run: fresh, flow, nodeKeys: new Set(["other"]), now }),

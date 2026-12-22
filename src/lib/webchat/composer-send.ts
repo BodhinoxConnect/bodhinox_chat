@@ -14,7 +14,7 @@ import { authorizeObject } from '@/lib/storage/policy';
 import { mediaObjectUrl } from '@/lib/storage/client';
 import { cleanUploadName, webchatFileAllowed, type WebchatFileMime } from './capabilities';
 import { pauseForAgentReply } from '@/lib/inbox/automation-pause';
-import { cleanChatText, webchatAiEnabled } from './config';
+import { cleanChatText, webchatAiEnabled, webchatFlowsEnabled } from './config';
 
 export type WebchatSendCode = 'not_found' | 'widget_off' | 'invalid_request' | 'unsupported_media' | 'channel_not_supported';
 
@@ -58,11 +58,11 @@ export function webchatCaption(input: unknown): string | null {
 }
 
 /**
- * The chat-media object key a composer media URL names, when it is this app's media link to an
- * object of this workspace (relative `/api/media/object?bucket=chat-media&key=account-<id>/...`, or
- * the same on this app's origin); else unsupported_media.
+ * The object key a media URL names, when it is this app's media link to an object of this workspace in
+ * `bucket` (relative `/api/media/object?bucket=chat-media&key=account-<id>/...`, or the same on this
+ * app's origin); else unsupported_media. The composer sends chat-media, a flow step (left-e) flow-media.
  */
-export function webchatMediaKey(mediaUrl: unknown, accountId: string, origin: string): string {
+export function webchatMediaKey(mediaUrl: unknown, accountId: string, origin: string, bucket: 'chat-media' | 'flow-media' = CHAT_MEDIA): string {
   if (typeof mediaUrl !== 'string' || !mediaUrl || mediaUrl.length > 2048) throw new WebchatSendError('unsupported_media', 400);
   let url: URL;
   try {
@@ -72,10 +72,10 @@ export function webchatMediaKey(mediaUrl: unknown, accountId: string, origin: st
   }
   const key = url.searchParams.get('key') ?? '';
   if (url.origin !== new URL(origin).origin || url.pathname !== '/api/media/object' || url.hash
-    || url.searchParams.get('bucket') !== CHAT_MEDIA || url.searchParams.getAll('key').length !== 1
+    || url.searchParams.get('bucket') !== bucket || url.searchParams.getAll('key').length !== 1
     || !key.startsWith(`account-${accountId.toLowerCase()}/`)) throw new WebchatSendError('unsupported_media', 400);
   try {
-    authorizeObject(CHAT_MEDIA, key, { accountId, role: 'owner' }, 'read');
+    authorizeObject(bucket, key, { accountId, role: 'owner' }, 'read');
   } catch {
     throw new WebchatSendError('unsupported_media', 400);
   }
@@ -147,9 +147,9 @@ export async function sendWebchatFromComposer(input: WebchatComposerInput, origi
       VALUES(${input.accountId}::uuid,${input.conversationId}::uuid,'agent',${input.userId}::uuid,${row.contentType},
         ${row.text},${row.mediaUrl},${row.mediaType},'sent',now(),${replyTo}::uuid)
       RETURNING id::text AS id`;
-    // v1.5-i: with the website chat AI on, a team reply makes the AI stand down in this chat (as on WhatsApp). Off: no bot,
-    // flow or AI runs on a web chat, so nothing is paused.
-    if (webchatAiEnabled()) await pauseForAgentReply(tx, input.accountId, input.conversationId, input.userId);
+    // v1.5-i, left-e: with the website chat AI or flows on, a team reply makes the bot stand down in this chat (as on
+    // WhatsApp). Both off: nothing automatic runs on a web chat, so nothing is paused.
+    if (webchatAiEnabled() || webchatFlowsEnabled()) await pauseForAgentReply(tx, input.accountId, input.conversationId, input.userId);
     await tx.$executeRaw`UPDATE conversations SET last_message_text=${row.preview}, last_message_at=now(), updated_at=now()
       WHERE account_id=${input.accountId}::uuid AND id=${input.conversationId}::uuid`;
     return { messageId: stored.id };

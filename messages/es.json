@@ -2801,6 +2801,8 @@
       "heldPlanHint": "No se envía nada más. Mejora tu plan y luego reanuda esta campaña para enviar el resto.",
       "resumeHint": "{count} destinatarios fallaron. Reintentar les vuelve a enviar desde el servidor.",
       "resumeStalledHint": "{count} destinatarios nunca recibieron el envío: la pestaña del navegador que ejecutaba esta campaña se cerró antes de terminar. Reanudar la completa desde el servidor.",
+      "quietWaitTitle": "Esperando a que terminen las horas de silencio",
+      "quietWaitHint": "Cada persona recibe el mensaje cuando terminan las horas de silencio en su zona horaria.",
       "resumePending": "Reanudar envío ({count})",
       "retryFailed": "Reintentar fallidos ({count})",
       "autoRetrySummary": "{recovered} de {retried} envíos limitados por volumen se enviaron con el reintento automático",
@@ -4388,7 +4390,8 @@
         "otherDate": "Otra fecha",
         "today": "Hoy",
         "tomorrow": "Mañana",
-        "calendarLabel": "Elige un día"
+        "calendarLabel": "Elige un día",
+        "phoneSubtitleWebchat": "Chat del sitio web"
       },
       "studioLockedHint": "El lienzo está bloqueado. Desbloquéalo para editar este paso.",
       "triggerOrderReceivedTitle": "Un cliente envía un carrito desde el catálogo",
@@ -4532,7 +4535,8 @@
       "triggerContactDateTitle": "Fecha en un campo del contacto",
       "triggerMessageReceivedTitle": "Llega cualquier mensaje",
       "triggerButtonReplyTitle": "Se toca un botón u opción de lista",
-      "triggerScheduleTitle": "Según un horario"
+      "triggerScheduleTitle": "Según un horario",
+      "triggerNewWebchatTitle": "Nuevo chat del sitio web"
     },
     "validation": {
       "noIssues": "Sin problemas. Listo para activar.",
@@ -4675,7 +4679,8 @@
       "triggerUnavailable": "Este disparador solo funciona en WhatsApp",
       "textOverLimit": "Los mensajes de Instagram tienen un límite de 1000 bytes",
       "runsOnHelp": "Los flujos de Instagram solo pueden usar los pasos y disparadores que Instagram admite. El cambio se guarda al instante.",
-      "scopeSaveFailed": "No se pudo cambiar dónde se ejecuta este flujo. Corrige los problemas del flujo e inténtalo de nuevo."
+      "scopeSaveFailed": "No se pudo cambiar dónde se ejecuta este flujo. Corrige los problemas del flujo e inténtalo de nuevo.",
+      "webchat": "Chat del sitio web"
     },
     "liveTest": {
       "label": "Prueba en vivo (envía mensajes reales)",
@@ -4842,7 +4847,8 @@
       "channelInvalid": "Elige WhatsApp o Instagram.",
       "templateUnavailable": "Esta plantilla no funciona en {channel}.",
       "previewSubtitleInstagram": "Lo que ve un cliente en los mensajes directos de Instagram. No se envía nada.",
-      "moveTo": "Mover este borrador a"
+      "moveTo": "Mover este borrador a",
+      "chipWebchat": "Flujo del chat del sitio web"
     },
     "triggers": {
       "frequency": {
@@ -5331,7 +5337,8 @@
         "contact": "Contactos",
         "orders": "Pedidos y pagos",
         "leads": "Formularios y clientes potenciales",
-        "appointments": "Citas"
+        "appointments": "Citas",
+        "webchat": "Chat del sitio web"
       },
       "chooseFirstStep": "Elige el primer paso",
       "chooseFirstStepHint": "Un mensaje, una pregunta, un paso de IA o una acción.",
@@ -5618,7 +5625,8 @@
       "summaryChannels": {
         "whatsapp": "WhatsApp",
         "instagram": "Instagram",
-        "any": "Ambos canales"
+        "any": "Ambos canales",
+        "webchat": "Chat del sitio web"
       },
       "summaryStatus": "Estado",
       "summaryTriggers": "Disparadores",
@@ -5691,6 +5699,35 @@
       "back": "Atrás",
       "close": "Cerrar",
       "failed": "Algo salió mal. Inténtalo de nuevo."
+    },
+    "webchat": {
+      "title": "Flujos",
+      "footer": "Los flujos responden a los visitantes en el chat del sitio web antes que la IA. Un flujo se detiene cuando el visitante lleva 30 minutos ausente.",
+      "newFlow": "Nuevo flujo",
+      "empty": "Aún no hay flujos. Crea uno para saludar a los visitantes o responder preguntas frecuentes.",
+      "name": "Nombre",
+      "namePlaceholder": "Dar la bienvenida",
+      "create": "Crear flujo",
+      "cancel": "Cancelar",
+      "createFailed": "No se pudo crear el flujo. Inténtalo de nuevo.",
+      "loadFailed": "No se pudieron cargar los flujos.",
+      "prechatTrigger": "Formulario previo enviado",
+      "whenLabel": "Iniciar para",
+      "when": {
+        "any": "Cada chat nuevo",
+        "prechat_submitted": "Solo después de enviar el formulario previo"
+      },
+      "whenHelp": "El flujo empieza con el primer mensaje del visitante.",
+      "aiHint": "La IA responde solo si las respuestas con IA están activadas en este widget y no se ha alcanzado el límite diario.",
+      "issueIntent": "La coincidencia por significado no está disponible en el chat del sitio web. Usa palabras.",
+      "issueWhen": "Elige qué chats nuevos inician este flujo.",
+      "issueCaption": "En el chat del sitio web, un PDF se muestra con el nombre del archivo, así que este texto no se ve. Envíalo como un mensaje aparte.",
+      "issueTextTooLong": "Los mensajes del chat del sitio web tienen un límite de {max} caracteres. Acorta este.",
+      "issueMediaType": "El chat del sitio web solo puede enviar una imagen (PNG, JPEG, WebP o GIF) o un PDF. Elige otro archivo.",
+      "issueLinkButtons": "El chat del sitio web no tiene botones de enlace. Quítalos y pon el enlace en el texto.",
+      "issueSavePhone": "La respuesta de un visitante no se puede guardar como teléfono del contacto. Guárdala en otro campo o no la guardes.",
+      "issueOnSuccess": "Las acciones tras una respuesta válida no se ejecutan en el chat del sitio web. Quítalas de esta pregunta.",
+      "issueAiGoals": "Los objetivos de IA y las tareas que guardan respuestas no funcionan en el chat del sitio web. Quítalos de este paso."
     }
   },
   "Settings": {
@@ -11904,6 +11941,7 @@
         "customer_redacted": "El cliente pidió a la tienda borrar sus datos, así que el mensaje no se envió.",
         "cart_emptied": "El cliente vació el carrito, así que no se envió ningún recordatorio.",
         "newer_cart": "El cliente empezó un carrito más nuevo, así que no se envió este recordatorio.",
+        "marketing_limit": "Esta persona ya recibió la cantidad semanal de mensajes de marketing que permites, así que no se envió nada.",
         "cart_limit": "Este cliente ya tuvo varios carritos hoy, así que no se envió ningún recordatorio para este.",
         "disabled": "Esta función está desactivada, así que no se envió el mensaje."
       }
@@ -21447,7 +21485,8 @@
   "Channels": {
     "names": {
       "whatsapp": "WhatsApp",
-      "instagram": "Instagram"
+      "instagram": "Instagram",
+      "webchat": "Chat del sitio web"
     },
     "states": {
       "off": "Desactivado",
@@ -22843,6 +22882,7 @@
       "windowUntil": "Enviar hasta",
       "windowSame": "Elige horas de inicio y fin distintas.",
       "windowZone": "Las horas están en {zone}.",
+      "quietHoursNote": "Las plantillas de marketing no se envían entre las {from} y las {until}. Lo que quede pendiente espera y continúa solo.",
       "confirmWindow": "Se envía solo entre {from} y {until} ({zone}).",
       "templateSearch": "Buscar plantillas",
       "templateNoMatches": "Ninguna plantilla coincide con tu búsqueda.",
@@ -24244,6 +24284,24 @@
       "zh": "Chino (中文)"
     },
     "languagePartialHint": "En este idioma, algunas pantallas siguen en inglés.",
+    "sendGuard": {
+      "title": "Horas de silencio y límite de marketing",
+      "quietHours": "Retener los mensajes de marketing automáticos por la noche",
+      "zoneNote": "Usa la zona horaria del contacto cuando su país tiene una sola; si no, la del espacio de trabajo ({zone}).",
+      "from": "Desde",
+      "until": "Hasta",
+      "weeklyLimit": "Mensajes de marketing por persona en 7 días",
+      "noLimit": "Sin límite",
+      "scope": "Se aplica a las plantillas de marketing que envían las campañas, las secuencias, los flujos, las reglas y los mensajes por eventos de la tienda. Los recordatorios de carrito, navegación, precio y stock, las solicitudes de reseñas y otros mensajes integrados de la tienda aún no están incluidos.",
+      "neverHeld": "Nunca se retienen ni se cuentan: las respuestas en un chat abierto (incluido un flujo o una regla que responde en los 15 minutos siguientes al mensaje del cliente), las plantillas de utilidad y autenticación, y los mensajes que tu equipo envía a mano.",
+      "alreadyWaiting": "Un mensaje que ya está en espera conserva su hora prevista aunque cambies estos ajustes.",
+      "save": "Guardar",
+      "saved": "Ajustes guardados",
+      "saveFailed": "No se pudo guardar. Inténtalo de nuevo.",
+      "invalidQuietHours": "Elige horas de inicio y fin distintas.",
+      "invalidLimit": "Escribe un número entero del 1 al {max}, o déjalo vacío para no poner límite.",
+      "adminOnly": "Solo los administradores y propietarios pueden cambiar esto."
+    },
     "consentKeywords": {
       "title": "Palabras para darse de baja y de alta",
       "optOut": "Baja (STOP)",
@@ -24790,7 +24848,8 @@
       "store-settings": "Ajustes de la tienda",
       "booking-settings": "Ajustes de reservas",
       "needs-review": "Por revisar",
-      "consent-keywords": "Palabras de baja"
+      "consent-keywords": "Palabras de baja",
+      "send-guard": "Horas de silencio y límite de marketing"
     }
   },
   "Workspaces": {

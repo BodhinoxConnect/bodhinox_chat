@@ -35,15 +35,30 @@ describe('scopeChangeAllowed', () => {
     // A row read before Phase 11 is WhatsApp.
     expect(scopeChangeAllowed(undefined, 'whatsapp', 'v1')).toBe(true);
   });
+
+  it('[left-e] never moves a flow into or out of the website chat, published or not', () => {
+    expect(scopeChangeAllowed('webchat', 'whatsapp', null)).toBe(false);
+    expect(scopeChangeAllowed('instagram', 'webchat', null)).toBe(false);
+    expect(scopeChangeAllowed('any', 'webchat', null)).toBe(false);
+    expect(scopeChangeAllowed('webchat', 'webchat', 'v1')).toBe(true);
+  });
 });
 
 describe('scopeOpen', () => {
   it("needs the flow's channel on; a legacy 'any' flow needs one of its two", () => {
-    expect(scopeOpen('whatsapp', ['whatsapp'])).toBe(true);
-    expect(scopeOpen('instagram', ['whatsapp'])).toBe(false);
-    expect(scopeOpen('any', ['instagram'])).toBe(true);
-    expect(scopeOpen('any', [])).toBe(false);
-    expect(scopeOpen(null, ['whatsapp'])).toBe(true);
+    expect(scopeOpen('whatsapp', { enabled: ['whatsapp'] })).toBe(true);
+    expect(scopeOpen('instagram', { enabled: ['whatsapp'] })).toBe(false);
+    expect(scopeOpen('any', { enabled: ['instagram'] })).toBe(true);
+    expect(scopeOpen('any', { enabled: [] })).toBe(false);
+    expect(scopeOpen(null, { enabled: ['whatsapp'] })).toBe(true);
+  });
+
+  it('[left-e] a website chat flow needs the flows switch and the plan, whatever the other channels are', () => {
+    expect(scopeOpen('webchat', { enabled: ['whatsapp', 'instagram'] })).toBe(false);
+    expect(scopeOpen('webchat', { enabled: [], webchat: { available: true, unavailableReason: null, inUse: false } })).toBe(false);
+    expect(scopeOpen('webchat', { enabled: [], webchat: { available: false, unavailableReason: null, inUse: false, flows: true } })).toBe(false);
+    expect(scopeOpen('webchat', { enabled: [], webchat: { available: true, unavailableReason: null, inUse: false, flows: true } })).toBe(true);
+    expect(scopeOpen('any', { enabled: [], webchat: { available: true, unavailableReason: null, inUse: false, flows: true } })).toBe(false);
   });
 });
 

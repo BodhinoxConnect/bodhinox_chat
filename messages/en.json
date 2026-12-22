@@ -2801,6 +2801,8 @@
       "heldPlanHint": "Nothing more is sent. Upgrade your plan, then resume this campaign to send the rest.",
       "resumeHint": "{count} recipients failed. Retrying sends them again from the server.",
       "resumeStalledHint": "{count} recipients were never sent — the browser tab running this campaign was closed before it finished. Resuming completes it from the server.",
+      "quietWaitTitle": "Waiting for quiet hours to end",
+      "quietWaitHint": "Each person gets the message when quiet hours end in their time zone.",
       "resumePending": "Resume sending ({count})",
       "retryFailed": "Retry failed ({count})",
       "autoRetrySummary": "{recovered} of {retried} rate-limited sends got through on automatic retry",
@@ -4388,7 +4390,8 @@
         "otherDate": "Other date",
         "today": "Today",
         "tomorrow": "Tomorrow",
-        "calendarLabel": "Choose a day"
+        "calendarLabel": "Choose a day",
+        "phoneSubtitleWebchat": "Website chat"
       },
       "studioLockedHint": "Canvas is locked. Unlock it to edit this step.",
       "triggerOrderReceivedTitle": "A customer sends a cart from the catalogue",
@@ -4532,7 +4535,8 @@
       "triggerContactDateTitle": "Date in a contact field",
       "triggerMessageReceivedTitle": "Any message is received",
       "triggerButtonReplyTitle": "Button or list option is tapped",
-      "triggerScheduleTitle": "On a schedule"
+      "triggerScheduleTitle": "On a schedule",
+      "triggerNewWebchatTitle": "New website chat"
     },
     "validation": {
       "noIssues": "No issues. Ready to activate.",
@@ -4675,7 +4679,8 @@
       "triggerUnavailable": "This trigger works on WhatsApp only",
       "textOverLimit": "Instagram messages are limited to 1000 bytes",
       "runsOnHelp": "Instagram flows can use only the steps and triggers Instagram supports. Changing this is saved at once.",
-      "scopeSaveFailed": "Could not change where this flow runs. Fix the flow's issues and try again."
+      "scopeSaveFailed": "Could not change where this flow runs. Fix the flow's issues and try again.",
+      "webchat": "Website chat"
     },
     "liveTest": {
       "label": "Live test (sends real messages)",
@@ -4842,7 +4847,8 @@
       "channelInvalid": "Choose WhatsApp or Instagram.",
       "templateUnavailable": "This template doesn't work on {channel}.",
       "previewSubtitleInstagram": "What a customer sees in Instagram Direct. Nothing is sent.",
-      "moveTo": "Move this draft to"
+      "moveTo": "Move this draft to",
+      "chipWebchat": "Website chat flow"
     },
     "triggers": {
       "frequency": {
@@ -5331,7 +5337,8 @@
         "contact": "Contacts",
         "orders": "Orders and payments",
         "leads": "Forms and leads",
-        "appointments": "Appointments"
+        "appointments": "Appointments",
+        "webchat": "Website chat"
       },
       "chooseFirstStep": "Choose first step",
       "chooseFirstStepHint": "A message, a question, an AI step or an action.",
@@ -5618,7 +5625,8 @@
       "summaryChannels": {
         "whatsapp": "WhatsApp",
         "instagram": "Instagram",
-        "any": "Both channels"
+        "any": "Both channels",
+        "webchat": "Website chat"
       },
       "summaryStatus": "Status",
       "summaryTriggers": "Triggers",
@@ -5691,6 +5699,35 @@
       "back": "Back",
       "close": "Close",
       "failed": "Something went wrong. Try again."
+    },
+    "webchat": {
+      "title": "Flows",
+      "footer": "Flows answer visitors in the website chat before the AI does. A flow stops when the visitor has been away for 30 minutes.",
+      "newFlow": "New flow",
+      "empty": "No flows yet. Create one to greet visitors or answer common questions.",
+      "name": "Name",
+      "namePlaceholder": "Welcome visitors",
+      "create": "Create flow",
+      "cancel": "Cancel",
+      "createFailed": "Couldn’t create the flow. Try again.",
+      "loadFailed": "Couldn’t load the flows.",
+      "prechatTrigger": "Pre-chat form sent",
+      "whenLabel": "Start for",
+      "when": {
+        "any": "Every new chat",
+        "prechat_submitted": "Only after the pre-chat form is sent"
+      },
+      "whenHelp": "The flow starts with the visitor’s first message.",
+      "aiHint": "The AI answers only while AI replies are on for this widget and the daily limit is not reached.",
+      "issueIntent": "Matching by meaning isn’t available on website chat. Match words instead.",
+      "issueWhen": "Choose which new chats start this flow.",
+      "issueCaption": "A PDF shows as its file name on website chat, so this caption is not shown. Send the text as its own message.",
+      "issueTextTooLong": "Website chat messages are limited to {max} characters. Shorten this one.",
+      "issueMediaType": "Website chat can send only a picture (PNG, JPEG, WebP or GIF) or a PDF. Choose another file.",
+      "issueLinkButtons": "Website chat has no link buttons. Remove them and put the link in the text.",
+      "issueSavePhone": "A visitor's answer can't be saved as the contact's phone number. Save it to another field, or don't save it.",
+      "issueOnSuccess": "Actions after a valid answer don't run on website chat. Remove them from this question.",
+      "issueAiGoals": "AI goals and tasks that save replies don't run on website chat. Remove them from this step."
     }
   },
   "Settings": {
@@ -11904,6 +11941,7 @@
         "customer_redacted": "The customer asked the store to erase their data, so the message was not sent.",
         "cart_emptied": "The customer emptied the cart, so no reminder was sent.",
         "newer_cart": "The customer started a newer cart, so this reminder was not sent.",
+        "marketing_limit": "This person already received the weekly number of marketing messages you allow, so nothing was sent.",
         "cart_limit": "This customer already had several carts today, so no reminder was sent for this one.",
         "disabled": "This feature is turned off, so the message was not sent."
       }
@@ -21447,7 +21485,8 @@
   "Channels": {
     "names": {
       "whatsapp": "WhatsApp",
-      "instagram": "Instagram"
+      "instagram": "Instagram",
+      "webchat": "Website chat"
     },
     "states": {
       "off": "Off",
@@ -22843,6 +22882,7 @@
       "windowUntil": "Send until",
       "windowSame": "Choose different start and end times.",
       "windowZone": "Times are in {zone}.",
+      "quietHoursNote": "Marketing templates are not sent between {from} and {until}. Anything left waits and continues by itself.",
       "confirmWindow": "Sends only between {from} and {until} ({zone}).",
       "templateSearch": "Search templates",
       "templateNoMatches": "No templates match your search.",
@@ -24244,6 +24284,24 @@
       "zh": "Chinese (中文)"
     },
     "languagePartialHint": "Some screens are still in English in this language.",
+    "sendGuard": {
+      "title": "Quiet hours and marketing limit",
+      "quietHours": "Hold automated marketing messages at night",
+      "zoneNote": "Uses the contact's own time zone when their country has one, otherwise the workspace's ({zone}).",
+      "from": "From",
+      "until": "Until",
+      "weeklyLimit": "Marketing messages per person in 7 days",
+      "noLimit": "No limit",
+      "scope": "Applies to marketing templates sent by campaigns, sequences, flows, rules and store event messages. Cart, browsing, price and stock reminders, review requests and other built-in store messages are not covered yet.",
+      "neverHeld": "Never held or counted: replies in an open chat (including a flow or rule that answers within 15 minutes of the customer's message), utility and authentication templates, and messages your team sends by hand.",
+      "alreadyWaiting": "A message that is already waiting keeps its planned time when you change these settings.",
+      "save": "Save",
+      "saved": "Settings saved",
+      "saveFailed": "Could not save. Try again.",
+      "invalidQuietHours": "Choose different start and end times.",
+      "invalidLimit": "Enter a whole number from 1 to {max}, or leave it empty for no limit.",
+      "adminOnly": "Only admins and owners can change this."
+    },
     "consentKeywords": {
       "title": "Opt-out and opt-in keywords",
       "optOut": "Opt out (STOP)",
@@ -24790,7 +24848,8 @@
       "store-settings": "Store settings",
       "booking-settings": "Booking settings",
       "needs-review": "Needs review",
-      "consent-keywords": "Opt-out keywords"
+      "consent-keywords": "Opt-out keywords",
+      "send-guard": "Quiet hours and marketing limit"
     }
   },
   "Workspaces": {

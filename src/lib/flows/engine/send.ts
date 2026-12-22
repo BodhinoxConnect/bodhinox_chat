@@ -7,6 +7,9 @@ import { PRIVATE_REPLY_RETRY_MS, postCommentPublicReply, sendCommentPrivateReply
 import { validCommentReply, type IgGenericCard, type IgTemplateButton, type QuickReply } from "@/lib/instagram/graph-limits";
 import { instagramAutomatedWindowOpen } from "@/lib/channels/sender";
 import { sendTemplateOnce, templateConsentRefusal } from "@/lib/actions/send";
+import { sendGuardEnabled } from "@/lib/send-guard/flag";
+import { checkSendGuard, type SendGuardVerdict } from "@/lib/send-guard/guard";
+import { resolveTemplateRow } from "@/lib/whatsapp/template-body";
 import { templateFlowTokens } from "@/lib/whatsapp/forms/send";
 import { getWorkerPrisma } from "@/lib/db/prisma";
 import { withTenant } from "@/lib/db/tenant";
@@ -388,13 +391,33 @@ export function commentEventOf(run: Pick<FlowRunRow, "vars">): string | null {
  * a value that interpolates to nothing is sent as "-".
  */
 /**
- * WhatsApp-only sends (templates, appointment lists) refuse an Instagram run
+ * WhatsApp-only sends (templates, appointment lists) refuse an Instagram or website chat run
  * BEFORE dispatchOnce, so no outbound intent is ever claimed for them. The main
  * loop already routes these node types away on Instagram; this also covers the
  * resume paths (a waiting appointment step answered later) that skip it.
  */
 export async function assertWhatsAppRun(run: FlowRunRow): Promise<void> {
-  if ((await runChannel(run)) === "instagram") throw new NoNumberError("other_channel");
+  if ((await runChannel(run)) !== "whatsapp") throw new NoNumberError("other_channel");
+}
+
+/** The outbound intent of a send_template step; also the name of its weekly-limit slot. */
+const flowTemplateIntentKey = (run: FlowRunRow, node: FlowNodeRow) =>
+  `flow:${run.id}:${node.node_key}:${run.transition_seq ?? 0}:${run.reprompt_count}`;
+
+/** ie-a: whether the step's template may go out now (quiet hours, weekly limit; lib/send-guard). */
+export async function flowTemplateGuard(db: AdminClient, run: FlowRunRow, node: FlowNodeRow): Promise<SendGuardVerdict> {
+  const allow: SendGuardVerdict = { kind: "allow", reserved: false };
+  if (!sendGuardEnabled() || !run.contact_id || (await runChannel(run)) !== "whatsapp") return allow;
+  const cfg = node.config as unknown as SendTemplateNodeConfig;
+  const { row } = await resolveTemplateRow(db, run.account_id, cfg.template_name, cfg.language);
+  const key = flowTemplateIntentKey(run, node);
+  const verdict = await checkSendGuard({ accountId: run.account_id, contactId: run.contact_id, category: row?.category, key, source: "flow" });
+  if (verdict.kind === "allow") return verdict;
+  // A worker that died after the send runs this step again. Waiting (or skipping) would move the run on and give the step
+  // a new intent, so the person would get it twice: an attempt already made is always answered by its own intent.
+  const tried = await withTenant({ accountId: run.account_id, role: "owner" }, (tx) => tx.$queryRaw<unknown[]>`
+    SELECT 1 FROM outbound_intents WHERE account_id=${run.account_id}::uuid AND idempotency_key=${`${run.account_id}:${key}`}`, getWorkerPrisma());
+  return tried.length ? allow : verdict;
 }
 
 export async function sendTemplateNode(db: AdminClient, run: FlowRunRow, node: FlowNodeRow): Promise<void> {
@@ -404,7 +427,7 @@ export async function sendTemplateNode(db: AdminClient, run: FlowRunRow, node: F
   const ws = await textValues(run, JSON.stringify([raw, cfg.card_params ?? [], cfg.coupon_code ?? ""]));
   const params = raw.map((p) => interpolateVars(p, run.vars, ws).trim() || "-");
   const buttonParams = Object.fromEntries((cfg.buttons ?? []).map((b) => [b.index, b.reply_id]));
-  const { whatsapp_message_id } = await sendTemplateOnce(`flow:${run.id}:${node.node_key}:${run.transition_seq ?? 0}:${run.reprompt_count}`, {
+  const { whatsapp_message_id } = await sendTemplateOnce(flowTemplateIntentKey(run, node), {
     accountId: run.account_id,
     userId: run.user_id,
     conversationId: run.conversation_id!,
