@@ -37,6 +37,11 @@ export function BridgeInviteBanner({ invites, below, now: fixedNow }: {
     >
       <audio key={invite.bridge_id} autoPlay src={RINGTONE_SRC} className="hidden" aria-hidden="true" />
       <p className="font-medium">{title}</p>
+      {invite.recording ? (
+        <p role="status" data-testid="bridge-recording-notice" className="flex items-center gap-1.5 text-xs">
+          <span aria-hidden="true" className="size-2 rounded-full bg-red-600" />{t('bridge.recordingNotice')}
+        </p>
+      ) : null}
       {error ? <p role="alert" className="text-xs text-destructive">{t(error === 'micDenied' ? 'bridge.micDenied' : 'micMissing')}</p> : null}
       <div className="flex items-center justify-end gap-2">
         <span className="flex-1 text-xs tabular-nums text-muted-foreground">

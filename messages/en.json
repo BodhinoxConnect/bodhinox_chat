@@ -25876,7 +25876,11 @@
       "loadFailed": "Teammates could not be loaded. Try again.",
       "ringingFor": "Ringing for {name}",
       "takeOver": "Take over",
-      "targetUnavailable": "That teammate cannot take this call right now"
+      "targetUnavailable": "That teammate cannot take this call right now",
+      "close": "Close",
+      "watchingCount": "{count, plural, one {# call is ringing for a teammate} other {# calls are ringing for teammates}}",
+      "show": "Show calls",
+      "hide": "Hide calls"
     },
     "bridge": {
       "addTeammate": "Add teammate",
@@ -25901,7 +25905,8 @@
       "declined": "Your teammate declined",
       "failed": "The teammate could not be connected. The call goes on.",
       "micDenied": "Allow microphone access in your browser to join the call",
-      "busy": "One of you is already on another call"
+      "busy": "One of you is already on another call",
+      "recordingNotice": "This call is being recorded"
     }
   },
   "Pwa": {

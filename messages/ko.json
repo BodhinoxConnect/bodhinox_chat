@@ -25876,7 +25876,11 @@
       "loadFailed": "팀원을 불러오지 못했습니다. 다시 시도하세요.",
       "ringingFor": "{name}에게 벨이 울리는 중",
       "takeOver": "대신 받기",
-      "targetUnavailable": "해당 팀원은 지금 이 전화를 받을 수 없습니다"
+      "targetUnavailable": "해당 팀원은 지금 이 전화를 받을 수 없습니다",
+      "close": "닫기",
+      "watchingCount": "{count, plural, other {팀원에게 울리는 통화 #건}}",
+      "show": "통화 보기",
+      "hide": "통화 숨기기"
     },
     "bridge": {
       "addTeammate": "팀원 추가",
@@ -25901,7 +25905,8 @@
       "declined": "팀원이 초대를 거절했습니다",
       "failed": "팀원을 연결하지 못했습니다. 통화는 계속됩니다.",
       "micDenied": "통화에 참여하려면 브라우저에서 마이크 접근을 허용하세요",
-      "busy": "두 사람 중 한 명이 이미 다른 통화 중입니다"
+      "busy": "두 사람 중 한 명이 이미 다른 통화 중입니다",
+      "recordingNotice": "이 통화는 녹음되고 있습니다"
     }
   },
   "Pwa": {

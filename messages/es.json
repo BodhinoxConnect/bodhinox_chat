@@ -25876,7 +25876,11 @@
       "loadFailed": "No se pudieron cargar los compañeros. Inténtalo de nuevo.",
       "ringingFor": "Sonando para {name}",
       "takeOver": "Tomar la llamada",
-      "targetUnavailable": "Ese compañero no puede atender esta llamada ahora"
+      "targetUnavailable": "Ese compañero no puede atender esta llamada ahora",
+      "close": "Cerrar",
+      "watchingCount": "{count, plural, one {# llamada suena para un compañero} other {# llamadas suenan para compañeros}}",
+      "show": "Ver llamadas",
+      "hide": "Ocultar llamadas"
     },
     "bridge": {
       "addTeammate": "Añadir compañero",
@@ -25901,7 +25905,8 @@
       "declined": "Tu compañero ha rechazado la invitación",
       "failed": "No se pudo conectar al compañero. La llamada continúa.",
       "micDenied": "Permite el acceso al micrófono en tu navegador para unirte a la llamada",
-      "busy": "Uno de los dos ya está en otra llamada"
+      "busy": "Uno de los dos ya está en otra llamada",
+      "recordingNotice": "Esta llamada se está grabando"
     }
   },
   "Pwa": {
