@@ -16,11 +16,12 @@ import { commerceStats } from '@/lib/analytics/commerce';
 import { runRfmRefresh } from '@/lib/commerce/rfm';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
+import { handleJob } from '@/lib/jobs/handlers';
+import type { Job } from '@/lib/jobs/queue';
 import { applyExternalRefundTx } from '../external-orders';
-import { SHOPIFY_EVENT_TOPICS } from './admin-api';
 import { runShopifyRefundSync } from './refunds';
 import { resetShopifyResubscribeForTests, runShopifyResubscribe, scheduleShopifyResubscribe } from './resubscribe';
-import { saveShopifyStore, stopShopifyStore } from './store';
+import { saveShopifyStore, setMarketingOptInOnly, stopShopifyStore } from './store';
 import { processShopifyWebhook } from './webhooks';
 
 const accountA = randomUUID(), accountB = randomUUID(), ownerA = randomUUID(), ownerB = randomUUID();
@@ -61,6 +62,13 @@ const refundOf = async (orderId: string) => one(
   'SELECT amount_refunded_minor::int AS amount, refund_state AS state, status FROM orders WHERE account_id=$1 AND external_id=$2', [accountA, orderId]);
 const jobsFor = async (orderId: string) => (await owner.query(
   "SELECT tenant_id::text AS tenant, payload FROM jobs WHERE type='shopify.refund_sync' AND payload->>'orderId'=$1", [orderId])).rows;
+/** Runs a queued job the way the worker does, with `f` answering for Shopify. */
+const work = async (where: string, args: unknown[], f: ReturnType<typeof fixtureFetch>) => {
+  const { rows } = await owner.query(`SELECT id::text, type, tenant_id::text, payload, 1 AS attempts, max_attempts FROM jobs WHERE ${where}`, args);
+  expect(rows).toHaveLength(1);
+  vi.stubGlobal('fetch', f);
+  try { await handleJob({ ...rows[0], lease_token: randomUUID() } as Job); } finally { vi.unstubAllGlobals(); }
+};
 const storeOf = (accountId: string) => one('SELECT id::text AS id, webhook_topics_version AS version FROM shopify_stores WHERE account_id=$1 AND uninstalled_at IS NULL', [accountId]);
 
 describe.skipIf(!db)('Shopify refunds on PostgreSQL', { timeout: 180_000 }, () => {
@@ -102,6 +110,28 @@ describe.skipIf(!db)('Shopify refunds on PostgreSQL', { timeout: 180_000 }, () =
     expect(await sync(id, f)).toBe('updated');
     expect(f.calls[0]).toMatchObject({ url: `https://${shopA}/admin/api/2025-10/graphql.json`, headers: { 'x-shopify-access-token': 'test-only-a' } });
     expect(await refundOf(id)).toEqual({ amount: 12050, state: 'partial', status: 'paid' });
+  });
+
+  it('the worker runs the queued job by its type', async () => {
+    const id = await paidOrder();
+    await deliver('refunds/create', refundBody(id));
+    await work("type='shopify.refund_sync' AND payload->>'orderId'=$1", [id], total('120.50'));
+    expect(await refundOf(id)).toMatchObject({ amount: 12050, state: 'partial' });
+  });
+
+  it('a refund that arrives before its order is looked for once more, hours later', async () => {
+    const id = String(nextId()), f = total('120.50');
+    await deliver('refunds/create', refundBody(id));
+    expect(await sync(id, f)).toBe('order_not_saved');
+    const recheck = "type='shopify.refund_sync' AND payload->>'orderId'=$1 AND payload->>'recheck'='true'";
+    expect(await count(`FROM jobs WHERE ${recheck} AND tenant_id=$2 AND run_at > now() + interval '5 hours'`, [id, accountA])).toBe(1);
+    // Still missing then: it ends there.
+    expect(await runShopifyRefundSync(accountA, { shop: shopA, orderId: id, recheck: true }, { fetchImpl: f as unknown as typeof fetch })).toBe('order_not_saved');
+    expect(await count(`FROM jobs WHERE ${recheck}`, [id])).toBe(1);
+    expect(f.calls).toEqual([]);
+    await paidOrder({ id: Number(id) });
+    await work(recheck, [id], f);
+    expect(await refundOf(id)).toMatchObject({ amount: 12050, state: 'partial' });
   });
 
   it('a full refund, by amount or by the store saying so, never above the total, leaves the status alone', async () => {
@@ -246,7 +276,7 @@ describe.skipIf(!db)('Shopify refunds on PostgreSQL', { timeout: 180_000 }, () =
       expect(await resubJobs()).toBe(2);
     });
 
-    it('are marked only once every topic is registered, one workspace at a time', async () => {
+    it('are marked only once the refund topic is registered, the only one asked for, one workspace at a time', async () => {
       const a = await storeOf(accountA), b = await storeOf(accountB);
       await expect(run(accountA, a.id, fixtureFetch([loadProviderFixture('shopify', 'admin-unauthorized')]))).rejects.toThrow('incomplete');
       expect((await storeOf(accountA)).version).toBe(1);
@@ -255,11 +285,38 @@ describe.skipIf(!db)('Shopify refunds on PostgreSQL', { timeout: 180_000 }, () =
       expect(await run(accountA, b.id, f)).toBe('skipped');
       expect(f.calls).toEqual([]);
       expect(await run(accountA, a.id, f)).toBe('subscribed');
-      expect(f.calls.map((c) => (c.body as { webhook: { topic: string } }).webhook.topic)).toEqual([...SHOPIFY_EVENT_TOPICS, 'refunds/create']);
+      expect(f.calls.map((c) => (c.body as { webhook: { topic: string } }).webhook.topic)).toEqual(['refunds/create']);
       expect([(await storeOf(accountA)).version, (await storeOf(accountB)).version]).toEqual([2, 1]);
       expect(await listed()).not.toContain(accountA);
       expect(await listed()).toContain(accountB);
       expect(await run(accountA, a.id, f)).toBe('skipped');
+    });
+
+    it('are subscribed again after an uninstall and a reinstall, and after a reinstall whose uninstall never reached us', async () => {
+      const reinstall = () => withTenant(asA, (tx) => saveShopifyStore(tx, accountA, { shop: shopA, accessToken: 'test-only-a', scopes: ['read_orders'] }));
+      const { id } = await storeOf(accountA);
+      const version = async () => (await one('SELECT webhook_topics_version AS v FROM shopify_stores WHERE id=$1', [id])).v;
+      const newest = `id = (SELECT id FROM jobs WHERE type='shopify.resubscribe' AND tenant_id=$1 ORDER BY split_part(dedupe_key, ':', 4)::bigint DESC LIMIT 1)`;
+      expect(await version()).toBe(2);
+      // An ordinary settings change keeps it.
+      await withTenant(asA, (tx) => setMarketingOptInOnly(tx, accountA, true));
+      expect(await version()).toBe(2);
+
+      await withTenant({ accountId: accountA, role: 'owner' }, (tx) => stopShopifyStore(tx, accountA), getWorkerPrisma());
+      expect(await version()).toBe(1);
+      for (const uninstallSeen of [true, false]) {
+        await reinstall();
+        expect(await storeOf(accountA), String(uninstallSeen)).toEqual({ id, version: 1 });
+        expect(await listed()).toContain(accountA);
+        const before = await count("FROM jobs WHERE type='shopify.resubscribe' AND tenant_id=$1", [accountA]);
+        await scheduleShopifyResubscribe(Date.now(), true);
+        expect(await count("FROM jobs WHERE type='shopify.resubscribe' AND tenant_id=$1", [accountA])).toBe(before + 1);
+        const f = ok();
+        await work(newest, [accountA], f);
+        expect(f.calls).toHaveLength(1);
+        expect(await version()).toBe(2);
+        expect(await listed()).not.toContain(accountA);
+      }
     });
   });
 

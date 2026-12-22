@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixtureFetch, loadProviderFixture } from '@/test/fixtures/providers';
 
-const h = vi.hoisted(() => ({ loadShopifyToken: vi.fn(), apply: vi.fn(async () => 'updated'), orders: [] as unknown[] }));
+const h = vi.hoisted(() => ({ loadShopifyToken: vi.fn(), apply: vi.fn(async () => 'updated'), orders: [] as unknown[], queue: vi.fn(async () => 1) }));
 vi.mock('./store', () => ({ loadShopifyToken: h.loadShopifyToken }));
-vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => 'worker' }));
+vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({ $executeRaw: h.queue }) }));
 vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_ctx: unknown, op: (tx: unknown) => unknown) => op({ $queryRaw: async () => h.orders }) }));
 vi.mock('../external-orders', async (actual) => ({ ...(await actual<object>()), applyExternalRefundTx: h.apply }));
 
@@ -38,6 +38,9 @@ describe('runShopifyRefundSync', () => {
     expect(await run(f)).toBe('store_gone');
     h.orders = [];
     expect(await run(f)).toBe('order_not_saved');
+    expect(h.queue).toHaveBeenCalledTimes(1);
+    expect(await run(f, { shop, orderId, recheck: true })).toBe('order_not_saved');
+    expect(h.queue).toHaveBeenCalledTimes(1);
     expect(f).not.toHaveBeenCalled();
     expect(h.apply).not.toHaveBeenCalled();
   });

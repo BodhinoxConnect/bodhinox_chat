@@ -20,14 +20,14 @@ vi.mock('@/lib/db/tenant', () => ({
   withTenant: async (_ctx: unknown, op: (tx: unknown) => unknown) => op({ $queryRaw: async () => h.row, $executeRaw: h.saved }),
 }));
 vi.mock('@/lib/whatsapp/encryption', () => ({ decrypt: (v: string) => `plain-${v}` }));
-vi.mock('./admin-api', () => ({ registerWebhooks: h.register }));
+vi.mock('./admin-api', () => ({ registerWebhooks: h.register, SHOPIFY_REFUND_TOPIC: 'refunds/create' }));
 
 import { resetShopifyResubscribeForTests, runShopifyResubscribe, scheduleShopifyResubscribe, SHOPIFY_RESUBSCRIBE_JOB } from './resubscribe';
 
 const env = { SHOPIFY_API_KEY: 'key', SHOPIFY_API_SECRET: 'test-only', EXTERNAL_ORDERS_ENABLED: 'true', APP_URL: 'https://app.example.test' };
 beforeEach(() => {
   for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
-  Object.assign(h, { stores: [{ account_id: ACCOUNT, store_id: STORE }], row: [{ shop_domain: 'demo.myshopify.com', access_token_enc: 'enc' }],
+  Object.assign(h, { stores: [{ account_id: ACCOUNT, store_id: STORE, install: '1700' }], row: [{ shop_domain: 'demo.myshopify.com', access_token_enc: 'enc' }],
     queued: [], listed: 0, listingError: '' });
   h.saved.mockClear();
   h.register.mockReset();
@@ -49,10 +49,14 @@ describe('scheduleShopifyResubscribe', () => {
   it('queues one job per listed store, at most once an hour', async () => {
     expect(await scheduleShopifyResubscribe(1_000)).toBe(1);
     expect(h.queued).toHaveLength(1);
-    expect(h.queued[0].slice(1)).toEqual([SHOPIFY_RESUBSCRIBE_JOB, ACCOUNT, JSON.stringify({ storeId: STORE }), `shopify-resub:v2:${STORE}`]);
+    expect(h.queued[0].slice(1)).toEqual([SHOPIFY_RESUBSCRIBE_JOB, ACCOUNT, JSON.stringify({ storeId: STORE }), `shopify-resub:v2:${STORE}:1700:1970-01-01`]);
     expect(await scheduleShopifyResubscribe(2_000)).toBe(0);
     expect(h.listed).toBe(1);
     expect(await scheduleShopifyResubscribe(1_000 + 60 * 60_000)).toBe(1);
+    expect(h.queued[1][4]).toBe(h.queued[0][4]);
+    // A store still not subscribed the next day gets a new job, whatever became of the first.
+    expect(await scheduleShopifyResubscribe(1_000 + 24 * 60 * 60_000)).toBe(1);
+    expect(h.queued[2][4]).toBe(`shopify-resub:v2:${STORE}:1700:1970-01-02`);
   });
 
   it('waits for the migration, and passes on any other error', async () => {
@@ -64,12 +68,17 @@ describe('scheduleShopifyResubscribe', () => {
 });
 
 describe('runShopifyResubscribe', () => {
-  it('registers the topics at our address and then saves the version', async () => {
+  it('registers only the new topic at our address and then saves the version', async () => {
     expect(await runShopifyResubscribe(ACCOUNT, { storeId: STORE })).toBe('subscribed');
     expect(h.register).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      shop: 'demo.myshopify.com', accessToken: 'plain-enc', address: 'https://app.example.test/api/integrations/shopify/webhooks',
+      shop: 'demo.myshopify.com', accessToken: 'plain-enc', address: 'https://app.example.test/api/integrations/shopify/webhooks', topics: ['refunds/create'],
     }));
     expect(h.saved).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not count when the store was reinstalled meanwhile', async () => {
+    h.saved.mockResolvedValueOnce(0);
+    expect(await runShopifyResubscribe(ACCOUNT, { storeId: STORE })).toBe('skipped');
   });
 
   it('fails the job without saving the version when one topic was not registered', async () => {
