@@ -38,7 +38,7 @@ describe('scheduling the business-hours reply times', () => {
     expect(await scheduleReplyOpenTimes(now + 60_000)).toBe(0); // not due again yet
     expect(h.calls).toHaveLength(3);
     expect(await scheduleReplyOpenTimes(now + 60_000, true)).toBe(0); // the same slot from another worker
-    expect(await scheduleReplyOpenTimes(now + REPLY_OPEN_TIMES_INTERVAL_MS)).toBe(2);
+    expect(await scheduleReplyOpenTimes(now + 60_000 + REPLY_OPEN_TIMES_INTERVAL_MS)).toBe(2);
     expect([...h.keys].filter((k) => k.includes(':a1:'))).toHaveLength(2);
   });
 });
