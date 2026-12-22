@@ -150,6 +150,21 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('inbox templates on the mark
     expect((await listNeedsReview(asB)).items).toEqual([]);
   });
 
+  it.each([['INSERT', 0], ['UPDATE', 1]])('a database error on the intent %s is an unclear send, without the database text', async (operation, requests) => {
+    const { id } = await chat();
+    await owner.query(`CREATE OR REPLACE FUNCTION test_inbox_intent_fails() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'database text'; END $$;
+      CREATE TRIGGER test_inbox_intent_fails BEFORE ${operation} ON outbound_intents FOR EACH ROW WHEN (NEW.account_id='${A}') EXECUTE FUNCTION test_inbox_intent_fails()`);
+    try {
+      const error = await send(id).catch((e: unknown) => e);
+      expect(error).toMatchObject({ name: 'SendMessageError', code: 'send_uncertain', status: 409 });
+      expect(String(error)).not.toContain('database text');
+      expect(paths()).toEqual(Array(requests).fill('marketing_messages'));
+      for (const level of ['warn', 'error', 'log'] as const) expect(JSON.stringify(vi.mocked(console[level]).mock.calls)).not.toContain('database text');
+    } finally {
+      await owner.query('DROP TRIGGER test_inbox_intent_fails ON outbound_intents; DROP FUNCTION test_inbox_intent_fails()');
+    }
+  });
+
   it('a refused endpoint is sent once the normal way in the same intent', async () => {
     fetchMock.mockImplementationOnce(async () => refused(404));
     const { id } = await chat();

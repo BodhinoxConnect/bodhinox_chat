@@ -60,3 +60,17 @@ export async function dispatchOnce<T>(accountId: string, key: string, send: () =
     throw error;
   }
 }
+
+/**
+ * dispatchOnce for a caller that shows the error to a person (an inbox, public API or campaign test send). Recording the
+ * intent can fail after the message was sent, and that database error would read as "not sent, try again": anything but
+ * the provider's own refusal or a refusal before the provider is an unclear send. The database text is dropped, never logged.
+ */
+export async function dispatchOnceOrUncertain<T>(accountId: string, key: string, send: () => Promise<T>): Promise<T> {
+  try {
+    return await dispatchOnce(accountId, key, send);
+  } catch (error) {
+    if (error instanceof UncertainDispatchError || error instanceof MetaApiError || refusedBeforeProvider(error)) throw error;
+    throw new UncertainDispatchError();
+  }
+}

@@ -17,7 +17,7 @@ import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { requireFeature } from '@/lib/billing/entitlements';
 import { databaseAdmin } from '@/lib/flows/admin-client';
 import { getT } from '@/lib/i18n/translate';
-import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { dispatchOnceOrUncertain, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { loadSenderConfig } from '@/lib/whatsapp/sender-config';
 import { providerMediaUrl } from '@/lib/storage/server';
@@ -50,7 +50,8 @@ const inputSchema = z.object({
   whatsappConfigId: z.string().uuid().nullish(),
 }).strict();
 
-export interface TestSendResult { phone: string; ok: boolean; error?: string }
+/** uncertain: the message may have been sent; `error` says so and is shown as it is, never as "not sent". */
+export interface TestSendResult { phone: string; ok: boolean; error?: string; uncertain?: true }
 type ContactRow = { id: string; name: string | null; phone: string; email: string | null; company: string | null; opted_out_at: string | null; blocked_at: string | null };
 
 type Target = { phone: string; error: string } | { phone: string; to: string; params: string[] };
@@ -169,14 +170,16 @@ export async function sendCampaignTest(scope: TenantContext, raw: unknown): Prom
       if (route.marketing) {
         // Before the intent: a missing value is an input error, not an unclear send.
         buildSendComponents(prepared.template, { ...args.messageParams, body: args.params });
-        await dispatchOnce(accountId, `campaign-test:${input.templateId}:${randomUUID()}:${MARKETING_ROUTE}`,
+        await dispatchOnceOrUncertain(accountId, `campaign-test:${input.templateId}:${randomUUID()}:${MARKETING_ROUTE}`,
           () => sendTemplateRouted(args, { accountId, category: prepared.template.category, cache: routeCache }));
       } else {
         await sendTemplateMessage(args);
       }
       results.push({ phone: target.phone, ok: true });
     } catch (error) {
-      results.push({ phone: target.phone, ok: false, error: error instanceof UncertainDispatchError ? tSend('uncertain') : error instanceof Error ? error.message : 'Send failed' });
+      results.push(error instanceof UncertainDispatchError
+        ? { phone: target.phone, ok: false, error: tSend('uncertain'), uncertain: true }
+        : { phone: target.phone, ok: false, error: error instanceof Error ? error.message : 'Send failed' });
     }
   }
   return results;
