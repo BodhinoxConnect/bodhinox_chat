@@ -2043,7 +2043,6 @@
       "or": "oder",
       "addAnother": "Weitere hinzufügen",
       "typeId": "ID eingeben",
-      "chooseFromList": "Aus der Liste wählen",
       "removeItem": "{name} entfernen",
       "nameHint": "Gib einen Namen ein, um zu speichern."
     },
@@ -2088,7 +2087,6 @@
       "instagramSubscriptionField": "Instagram-Abonnement",
       "hasNoWhatsApp": "Hat keine WhatsApp-Nummer",
       "matchLabel": "Verknüpfung der Bedingungen",
-      "anyMustMatch": "Ein Kontakt passt, wenn mindestens eine Bedingung zutrifft.",
       "consentField": "Erfasste Einwilligung",
       "consentKind": {
         "whatsapp_opt_in": "WhatsApp-Einwilligung",

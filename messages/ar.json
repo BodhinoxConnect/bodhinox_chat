@@ -2042,7 +2042,6 @@
       "or": "أو",
       "addAnother": "إضافة آخر",
       "typeId": "إدخال معرّف",
-      "chooseFromList": "الاختيار من القائمة",
       "removeItem": "إزالة {name}",
       "nameHint": "أضف اسمًا للحفظ."
     },
@@ -2087,7 +2086,6 @@
       "instagramSubscriptionField": "اشتراك Instagram",
       "hasNoWhatsApp": "ليس لديه رقم WhatsApp",
       "matchLabel": "كيفية جمع الشروط",
-      "anyMustMatch": "تتطابق جهة الاتصال عند تحقق شرط واحد على الأقل.",
       "consentField": "الموافقة المسجلة",
       "consentKind": {
         "whatsapp_opt_in": "الموافقة على WhatsApp",

@@ -2208,7 +2208,6 @@
       "or": "또는",
       "addAnother": "더 추가",
       "typeId": "ID 입력",
-      "chooseFromList": "목록에서 선택",
       "removeItem": "{name} 제거",
       "nameHint": "저장하려면 이름을 입력하세요."
     },
@@ -2253,7 +2252,6 @@
       "instagramSubscriptionField": "Instagram 구독",
       "hasNoWhatsApp": "WhatsApp 번호 없음",
       "matchLabel": "조건 결합 방식",
-      "anyMustMatch": "조건 중 하나라도 맞으면 해당 연락처가 포함됩니다.",
       "consentField": "기록된 동의",
       "consentKind": {
         "whatsapp_opt_in": "WhatsApp 수신 동의",

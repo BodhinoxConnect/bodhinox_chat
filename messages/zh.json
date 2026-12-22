@@ -2043,7 +2043,6 @@
       "or": "或",
       "addAnother": "再添加一个",
       "typeId": "输入 ID",
-      "chooseFromList": "从列表中选择",
       "removeItem": "移除{name}",
       "nameHint": "填写名称后即可保存。"
     },
@@ -2088,7 +2087,6 @@
       "instagramSubscriptionField": "Instagram 订阅状态",
       "hasNoWhatsApp": "没有 WhatsApp 号码",
       "matchLabel": "条件组合方式",
-      "anyMustMatch": "至少满足一个条件时，联系人即匹配。",
       "consentField": "已记录的同意",
       "consentKind": {
         "whatsapp_opt_in": "WhatsApp 接收授权",

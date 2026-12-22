@@ -2208,7 +2208,6 @@
       "or": "ou",
       "addAnother": "Adicionar outro",
       "typeId": "Digitar um ID",
-      "chooseFromList": "Escolher da lista",
       "removeItem": "Remover {name}",
       "nameHint": "Dê um nome para salvar."
     },
@@ -2253,7 +2252,6 @@
       "instagramSubscriptionField": "Inscrição no Instagram",
       "hasNoWhatsApp": "Sem número de WhatsApp",
       "matchLabel": "Como as condições se combinam",
-      "anyMustMatch": "Um contato corresponde quando pelo menos uma condição é verdadeira.",
       "consentField": "Consentimento registrado",
       "consentKind": {
         "whatsapp_opt_in": "Opt-in do WhatsApp",

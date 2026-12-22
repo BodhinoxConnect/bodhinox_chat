@@ -7,7 +7,7 @@
 // marketable contacts beside the buttons. Ads and lead forms are chosen by name.
 // ============================================================
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Check, Loader2, Plus, Trash2, Users, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -153,44 +153,50 @@ function NamedIds({ ids, names, onChange, label, placeholder, any }: {
 }) {
   const t = useTranslations('Contacts.segments');
   const [typing, setTyping] = useState(false);
-  if (typing || names?.length === 0) {
+  const pickerId = useId();
+  const labels = useMemo(() => {
+    const count = new Map<string, number>();
+    for (const n of names ?? []) if (n.name) count.set(n.name, (count.get(n.name) ?? 0) + 1);
+    // Two ads can share a name: the end of the id, in front so it is never cut off, tells them apart.
+    return new Map((names ?? []).map((n) => [n.id, !n.name ? n.id : count.get(n.name)! > 1 ? `…${n.id.slice(-4)} · ${n.name}` : n.name]));
+  }, [names]);
+  if (names?.length === 0) {
     return (
       <>
         <IdListInput ids={ids} label={label} placeholder={placeholder} onChange={onChange} />
-        {typing && <Button type="button" variant="ghost" size="sm" onClick={() => setTyping(false)}>{t('chooseFromList')}</Button>}
         {ids.length === 0 && <span className="text-xs text-muted-foreground">{any}</span>}
       </>
     );
   }
   const known = names ?? [];
-  // Two ads can share a name: the end of the id tells them apart.
-  const nameOf = (id: string) => {
-    const name = known.find((n) => n.id === id)?.name;
-    return !name ? id : known.some((n) => n.name === name && n.id !== id) ? `${name} (…${id.slice(-4)})` : name;
-  };
+  const nameOf = (id: string) => labels.get(id) ?? id;
   return (
     <>
-      {ids.map((id) => (
+      {!typing && ids.map((id) => (
         <span key={id} className={cn(CHIP, CHIP_ON, 'pe-1')}>
           <span className="truncate">{nameOf(id)}</span>
-          <button type="button" aria-label={t('removeItem', { name: nameOf(id) })} onClick={() => onChange(ids.filter((other) => other !== id))}
+          <button type="button" aria-label={t('removeItem', { name: nameOf(id) })}
+            // The button goes away with its chip, so the keyboard moves to the picker first.
+            onClick={() => { document.getElementById(pickerId)?.focus(); onChange(ids.filter((other) => other !== id)); }}
             className="grid size-6 shrink-0 place-items-center rounded-full outline-none hover:bg-primary/15 focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:size-9">
             <X className="size-3.5" aria-hidden />
           </button>
         </span>
       ))}
       <OptionSelect
+        id={pickerId}
         aria-label={label}
         className={OPTION_SELECT}
         value=""
         placeholder={ids.length ? t('addAnother') : any}
         disabled={names === null || ids.length >= 50}
-        onValueChange={(v) => (v === TYPE_ID ? setTyping(true) : onChange([...ids, v]))}
+        onValueChange={(v) => { setTyping(v === TYPE_ID); if (v !== TYPE_ID) onChange([...ids, v]); }}
         options={[
           ...known.filter((n) => !ids.includes(n.id)).map((n) => ({ value: n.id, label: nameOf(n.id) })),
           { value: TYPE_ID, label: t('typeId') },
         ]}
       />
+      {typing && <IdListInput ids={ids} label={label} placeholder={placeholder} onChange={onChange} />}
     </>
   );
 }
