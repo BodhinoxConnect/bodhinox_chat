@@ -500,6 +500,7 @@ export const EXEMPT: Record<string, string> = {
   'integrations/crm/[provider]/connect': 'fixed CRM name, not an id; the workspace comes from the session: crm.integration.test.ts',
   'integrations/crm/[provider]/callback': 'fixed CRM name, not an id; the workspace comes from the session: crm.integration.test.ts',
   'integrations/crm/[provider]/fields': 'fixed CRM name, not an id; the workspace comes from the session: crm.integration.test.ts',
+  'integrations/crm/[provider]/backfill': 'fixed CRM name, not an id; the workspace comes from the session: crm-backfill.integration.test.ts',
   'integrations/crm/[provider]/log': 'fixed CRM name, not an id; the workspace comes from the session: crm.integration.test.ts',
   'integrations/couriers/[provider]': 'fixed courier name (delhivery or shipway), not an id; the workspace comes from the session: couriers.integration.test.ts',
   'integrations/couriers/[provider]/test': 'fixed courier name (delhivery or shipway), not an id; the workspace comes from the session: couriers.integration.test.ts',
@@ -679,7 +680,7 @@ const TABLES = ['contacts', 'conversations', 'messages', 'tags', 'contact_tags',
   'shop_price_list_prices', 'shop_discount_rules', 'shop_gift_rules', 'shop_email_campaigns', 'shop_referral_codes', 'shop_redirects',
   'stock_locations', 'purchase_orders', 'purchase_order_lines', 'shop_bundle_parts', 'member_preferences',
   'support_conversations', 'support_messages', 'support_attachments', 'support_drafts', 'incoming_hooks', 'incoming_hook_receipts', 'chat_links',
-  'crm_connections', 'crm_record_links', 'crm_sync_log', 'web_forms', 'web_form_drafts',
+  'crm_connections', 'crm_record_links', 'crm_sync_log', 'crm_backfill_runs', 'web_forms', 'web_form_drafts',
   'email_tool_connections', 'email_tool_pushes'];
 
 async function existingTables(): Promise<string[]> {

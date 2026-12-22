@@ -16,3 +16,8 @@ export function crmSwitchOn(provider: CrmProvider, env: CrmEnv = process.env): b
 export function crmChatLogEnabled(env: CrmEnv = process.env): boolean {
   return env.CRM_CHAT_LOG_ENABLED === 'true';
 }
+
+/** left-b: "Send existing contacts" and "Send later changes". Platform-wide, off unless exactly `true`, on web and worker. */
+export function crmBackfillEnabled(env: CrmEnv = process.env): boolean {
+  return env.CRM_BACKFILL_ENABLED === 'true';
+}

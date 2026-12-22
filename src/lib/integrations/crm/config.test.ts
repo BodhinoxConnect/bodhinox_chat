@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hubspotConfig, hubspotStatus } from './hubspot/config';
-import { crmChatLogEnabled } from './config';
+import { crmBackfillEnabled, crmChatLogEnabled } from './config';
 import { CRM_PROVIDERS } from './providers';
 import { crmAdapter } from './registry';
 
@@ -28,4 +28,11 @@ describe('CRM chat log switch (v2.1-i)', () => {
     expect(crmChatLogEnabled({ CRM_CHAT_LOG_ENABLED: value })).toBe(false);
   });
   it('is on only with exactly true', () => expect(crmChatLogEnabled({ CRM_CHAT_LOG_ENABLED: 'true' })).toBe(true));
+});
+
+describe('CRM backfill switch (left-b)', () => {
+  it.each(['TRUE', '1', 'yes', ' true', 'true ', '', undefined])('%j keeps it off', (value) => {
+    expect(crmBackfillEnabled({ CRM_BACKFILL_ENABLED: value })).toBe(false);
+  });
+  it('is on only with exactly true', () => expect(crmBackfillEnabled({ CRM_BACKFILL_ENABLED: 'true' })).toBe(true));
 });

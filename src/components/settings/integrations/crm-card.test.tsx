@@ -252,3 +252,41 @@ describe('Connect choices (v2.1-k)', () => {
       .toEqual({ environment: 'production', create_as: 'lead' });
   });
 });
+
+describe('CRM card later changes and existing contacts (left-b)', () => {
+  const backfill = { push_contact_changes: false, changes_ready: true };
+  const find = () => h.switches.find((s) => s['aria-label'] === 'Send later changes') as { disabled?: boolean; onCheckedChange: (on: boolean) => void };
+  const show = (over = {}) => { h.switches = []; return card(entry({ settings: { ...SETTINGS, backfill: { ...backfill, ...over } } })); };
+
+  it('shows nothing new without settings.backfill, or while the connection needs attention', () => {
+    const texts = /Send later changes|Send existing contacts/;
+    expect(card(entry({}))).not.toMatch(texts);
+    expect(card(entry({ status: 'token_invalid', settings: { ...SETTINGS, backfill } }))).not.toMatch(texts);
+    const html = show();
+    for (const text of ['Send later changes', 'Send existing contacts']) expect(html).toContain(text);
+  });
+
+  it('asks before turning later changes on, and not before turning them off', async () => {
+    show();
+    h.confirm.mockResolvedValueOnce(false);
+    find().onCheckedChange(true);
+    await vi.waitFor(() => expect(h.confirm).toHaveBeenCalledTimes(1));
+    expect(h.confirm.mock.calls[0][0].title).toBe('Send later changes to HubSpot?');
+    expect(h.confirm.mock.calls[0][0].body).toContain('name, phone, email, company or city');
+    await Promise.resolve();
+    expect(h.fetch).not.toHaveBeenCalled();
+    show({ push_contact_changes: true });
+    h.fetch.mockResolvedValueOnce(Response.json({}));
+    find().onCheckedChange(false);
+    await vi.waitFor(() => expect(h.fetch).toHaveBeenCalledTimes(1));
+    expect(h.confirm).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(h.fetch.mock.calls[0][1].body)).toEqual({ push_contact_changes: false });
+  });
+
+  it('cannot be turned on without the change access, but can be turned off', () => {
+    expect(show({ changes_ready: false })).toContain('without the access to change a record');
+    expect(find().disabled).toBe(true);
+    show({ changes_ready: false, push_contact_changes: true });
+    expect(find().disabled).toBe(false);
+  });
+});

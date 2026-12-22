@@ -52,3 +52,7 @@ sending from Zoho CRM.
 - **Disconnect** deletes the sign-in, the links and the log in Bodhinox. To remove our access in Zoho too, open **Connected Apps** in the security settings of the Zoho account that connected.
 - Deleting a person's data in Bodhinox removes their link and log rows. It does **not** delete the person in Zoho. Delete them there too.
 - Deleting the workspace removes everything above. Workspace exports do not include the connection.
+
+## Existing contacts and later changes (left-b)
+
+As for [HubSpot](hubspot.md#existing-contacts-and-later-changes-left-b), off by default. **Send existing contacts** works with an ordinary sign-in. **Send later changes** writes to records, so it needs the same access as the chat link: an admin first uses **Choose fields > Sign in to allow the chat link**. Until then the switch cannot be turned on. On a Zoho Contact the city is written to `Mailing_City` and the company is left out (field names to confirm on a live account).

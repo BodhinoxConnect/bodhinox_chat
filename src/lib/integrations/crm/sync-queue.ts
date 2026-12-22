@@ -1,7 +1,7 @@
 // The one way to queue work for a CRM (v2.1-d; v2.1-h, i and j use it too). Ids only, never text.
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { assertLiveEffects } from '@/lib/runtime/dry-run-guard';
-import type { CrmSyncKind } from './providers';
+import type { CRM_BACKFILL_KIND, CrmSyncKind } from './providers';
 
 export const CRM_SYNC_JOB = 'crm.sync';
 /** Which attempt of the job this is. */
@@ -9,7 +9,7 @@ export interface JobTurn { attempts: number; maxAttempts: number }
 
 /** One lane per connection: its jobs run one at a time, which also keeps us under the CRM's request limits. False: already queued. */
 export async function queueCrmSyncTx(tx: TenantTransaction, input: {
-  accountId: string; connectionId: string; kind: CrmSyncKind; subjectId: string; dedupeKey: string; runAt?: Date;
+  accountId: string; connectionId: string; kind: CrmSyncKind | typeof CRM_BACKFILL_KIND; subjectId: string; dedupeKey: string; runAt?: Date;
   /** v2.1-h: a person asked for this contact, so "Send new contacts" being off does not stop it. */
   manual?: true;
   maxAttempts?: number;

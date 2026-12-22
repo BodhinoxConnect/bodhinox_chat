@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildCrmValues, cleanEmail, splitName, validateFieldMap } from './field-map';
+import { buildCrmValues, cleanEmail, diffCrmValues, hashCrmValues, splitName, validateFieldMap } from './field-map';
 import { hubspotAdapter } from './hubspot/adapter';
 
 const CORE = hubspotAdapter.coreFields;
@@ -27,6 +27,16 @@ describe('CRM field map', () => {
     expect(buildCrmValues(CORE, contact, map, new Map([[ids[0], 'XL'], [ids[1], ' hello '], [ids[2], '123']]))).toMatchObject({ note: 'hello', phone: '+919876543210' });
     expect(buildCrmValues(CORE, contact, map, new Map([[ids[0], 'XL']]))).not.toHaveProperty('size');
     expect(buildCrmValues(CORE, contact, map, new Map([[ids[0], '42']]))).toHaveProperty('size', '42');
+  });
+  it('remembers what was sent as salted hashes and finds what changed', () => {
+    const values = { email: 'asha@shop.example', city: 'Pune' }, hashes = hashCrmValues('link-1', values);
+    expect(hashCrmValues('link-1', { ...values })).toEqual(hashes);
+    for (const hash of Object.values(hashes)) expect(hash).toMatch(/^[0-9a-f]{16}$/);
+    expect(hashCrmValues('link-2', values).email).not.toBe(hashes.email);
+    expect(diffCrmValues(values, hashes, hashes)).toEqual({});
+    expect(diffCrmValues(values, hashes, null)).toEqual(values);
+    const next = { ...values, city: 'Goa' };
+    expect(diffCrmValues(next, hashCrmValues('link-1', next), hashes)).toEqual({ city: 'Goa' });
   });
   it('validates what an admin saves', () => {
     const known = new Set(ids), pair = (i: number, target: string) => ({ custom_field_id: ids[i], target });

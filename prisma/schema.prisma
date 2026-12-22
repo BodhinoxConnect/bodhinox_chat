@@ -6123,6 +6123,8 @@ model crm_connections {
   connected_at DateTime @db.Timestamptz(6) @default(now())
   created_at DateTime @db.Timestamptz(6) @default(now())
   updated_at DateTime @db.Timestamptz(6) @default(now())
+  /// 20270311200100_crm_push_contact_changes: "Send later changes" (left-b).
+  push_contact_changes Boolean @default(false)
   @@unique([account_id, provider])
   @@unique([account_id, id])
 }
@@ -6138,10 +6140,33 @@ model crm_record_links {
   origin String
   cached_fields Json? @db.JsonB
   fields_synced_at DateTime? @db.Timestamptz(6)
+  /// 20270311200200_crm_record_links_push_state (left-b): CRM field -> salted hash of the value last sent, and the number of the next update.
+  pushed_hashes Json? @db.JsonB
+  push_seq Int @default(0)
   created_at DateTime @db.Timestamptz(6) @default(now())
   updated_at DateTime @db.Timestamptz(6) @default(now())
   @@unique([account_id, id])
   @@unique([connection_id, contact_id])
+}
+
+/// 20270311200000_crm_backfill_runs: one run of "Send existing contacts" (left-b). Counts and ids only. One running run per connection
+/// (partial unique index), the FK to crm_connections (cascade), the checks and forced RLS are owned by the SQL.
+model crm_backfill_runs {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  connection_id String @db.Uuid
+  status String @default("running")
+  cap Int
+  walked Int @default(0)
+  queued Int @default(0)
+  cursor_contact_id String? @db.Uuid
+  stop_code String?
+  started_by String? @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  finished_at DateTime? @db.Timestamptz(6)
+  @@unique([account_id, id])
+  @@index([account_id, connection_id, created_at(sort: Desc)], map: "crm_backfill_runs_connection_idx")
 }
 
 /// v2.1-d: what was sent to a CRM and how it ended (ids and codes only).

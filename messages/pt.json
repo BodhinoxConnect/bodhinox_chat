@@ -26736,7 +26736,13 @@
       "logCalls": "Registrar chamadas do WhatsApp",
       "logCallsText": "Cada chamada atendida ou perdida é adicionada à pessoa vinculada no CRM: direção, resultado, horário e duração. Sem áudio nem transcrição.",
       "callRecordingLinks": "Adicionar um link da gravação",
-      "callRecordingLinksText": "Adiciona um link para a conversa no Bodhinox, onde membros da equipe conectados podem ouvir a gravação."
+      "callRecordingLinksText": "Adiciona um link para a conversa no Bodhinox, onde membros da equipe conectados podem ouvir a gravação.",
+      "backfill": "Enviar contatos existentes",
+      "pushChanges": "Enviar alterações posteriores",
+      "pushChangesText": "Quando um contato vinculado muda aqui, a alteração é enviada ao {provider}.",
+      "pushChangesConfirmTitle": "Enviar alterações posteriores ao {provider}?",
+      "pushChangesConfirmText": "Quando o nome, o telefone, o e-mail, a empresa ou a cidade de um contato vinculado muda aqui, o Bodhinox grava o que mudou, e os campos escolhidos que mudaram, sobre os mesmos campos no {provider}. Apagar um valor aqui não muda nada lá.",
+      "pushChangesReconnect": "O {provider} foi conectado sem acesso para alterar registros. Permita primeiro em Escolher campos."
     },
     "errors": {
       "not_enabled": "Este CRM não está disponível neste servidor.",
@@ -26767,7 +26773,8 @@
       "not_linked": "Este contato ainda não está vinculado a um registro no CRM.",
       "no_phone": "Este contato não tem número de telefone, então não pode ser adicionado.",
       "needs_review": "Uma tentativa anterior pode ter chegado. Um administrador precisa verificar primeiro em Para revisar.",
-      "generic": "Algo deu errado. Tente novamente."
+      "generic": "Algo deu errado. Tente novamente.",
+      "backfill_running": "Já há um envio em andamento. Espere terminar ou pare-o primeiro."
     },
     "leadsquared": {
       "where": "No LeadSquared, abra My Account > Settings > API and Webhooks. Use as chaves de um usuário administrador: elas param de funcionar quando esse usuário é desativado.",
@@ -26819,7 +26826,8 @@
       "chat_log": "Conversa",
       "ai_summary": "Resumo da conversa",
       "call_log": "Chamada",
-      "chat_link": "Link da conversa"
+      "chat_link": "Link da conversa",
+      "contact_update": "Alteração de contato"
     },
     "statuses": {
       "working": "Enviando",
@@ -26856,7 +26864,8 @@
       "nothing_new": "Nada novo para enviar",
       "opted_out": "O contato cancelou o recebimento",
       "link_written": "Link do chat gravado",
-      "other": "Motivo desconhecido"
+      "other": "Motivo desconhecido",
+      "updated": "Alterações enviadas"
     },
     "alert": {
       "title": "Reconecte o {provider}",
@@ -26900,6 +26909,34 @@
       "save": "Salvar",
       "saved": "Campos salvos.",
       "choiceNote": "Campos de escolha mostram o valor salvo no {provider}, que pode ser diferente do texto exibido lá."
+    },
+    "backfill": {
+      "title": "Enviar contatos existentes ao {provider}",
+      "text": "Adiciona os contatos que o {provider} ainda não tem e vincula os que ele já tem.",
+      "count": "{count, plural, =0 {Nenhum contato para enviar} one {# contato para enviar} other {# contatos para enviar}}",
+      "cap": "Até {cap, number} por envio. Inicie outro para o restante.",
+      "fieldsTitle": "O que é enviado",
+      "fieldsCore": "Nome, telefone, e-mail, empresa e cidade",
+      "fieldRow": "{name} para {target}",
+      "notes": "Pessoas que já estão no {provider} são vinculadas, não adicionadas duas vezes. Contatos sem número de telefone ficam de fora. Cada contato usa cerca de 2 a 3 chamadas à API do {provider}.",
+      "send": "{count, plural, one {Enviar # contato} other {Enviar # contatos}}",
+      "confirmTitle": "Enviar contatos ao {provider}?",
+      "confirmText": "{count, plural, one {# contato sai} other {# contatos saem}} do Bodhinox para o {provider}, com: {fields}.",
+      "started": "O envio começou. Você pode fechar isto.",
+      "progress": "Na fila {queued, number} de até {cap, number}",
+      "stop": "Parar",
+      "stopped": "Parado.",
+      "stopNote": "Depois de parar, até 100 contatos que já estão na fila ainda são enviados.",
+      "done": "O último envio terminou. {queued, plural, one {# contato foi colocado na fila} other {# contatos foram colocados na fila}}.",
+      "empty": "Todos os contatos com número de telefone já estão vinculados ou já foram tentados.",
+      "viewLog": "O registro mostra como cada contato terminou. Tente de novo ali os que falharam.",
+      "stopCodes": {
+        "cap_reached": "O último envio atingiu o limite. Inicie outro para enviar o restante.",
+        "reconnect_needed": "O último envio parou porque o {provider} precisa de um novo login.",
+        "workspace_paused": "O último envio parou porque o espaço de trabalho está pausado.",
+        "stopped_by_admin": "Um administrador parou o último envio.",
+        "stalled": "O último envio parou inesperadamente. Inicie outro para continuar."
+      }
     }
   },
   "InboxOpen": {
