@@ -12,7 +12,7 @@ import { NextResponse } from 'next/server';
 
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { tenantOf } from '@/lib/audience/http';
-import { MoneyError, parseMoney } from '@/lib/commerce/money';
+import { MoneyError, parseAmountField } from '@/lib/commerce/money';
 import { withTenant } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
 import {
@@ -94,7 +94,7 @@ export async function POST(request: Request) {
       if (input.amount_minor !== undefined) {
         amountMinor = typeof input.amount_minor === 'number' ? input.amount_minor : NaN;
       } else if (typeof input.amount === 'string' || typeof input.amount === 'number') {
-        amountMinor = parseMoney(input.amount, currency);
+        amountMinor = parseAmountField(input.amount, currency);
       } else {
         amountMinor = NaN;
       }

@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { minorToDecimalString, parseMoney } from "@/lib/commerce/money";
+import { moneyInputText, parseMoneyInput } from "@/lib/format/money-input";
 import { useReportDirty } from "./section-dirty";
 import { storeApi, type DeliveryOptions } from "./settings-api";
 
@@ -30,7 +30,7 @@ export function DeliveryOptionsCard({ currency, canEdit }: { currency: string; c
   useReportDirty("delivery-options", saved !== null && JSON.stringify({ o, fee, prefixes }) !== saved);
 
   const load = useCallback((v: DeliveryOptions) => {
-    const f = v.local_fee_minor ? minorToDecimalString(v.local_fee_minor, currency) : "";
+    const f = v.local_fee_minor ? moneyInputText(v.local_fee_minor, currency) : "";
     const p = v.local_postal_prefixes.join(", ");
     setO(v);
     setFee(f);
@@ -48,7 +48,7 @@ export function DeliveryOptionsCard({ currency, canEdit }: { currency: string; c
     if (!o) return;
     let feeMinor = 0;
     try {
-      feeMinor = fee.trim() ? parseMoney(fee, currency) : 0;
+      feeMinor = fee.trim() ? parseMoneyInput(fee, currency) : 0;
     } catch {
       return void toast.error(te("invalid"));
     }

@@ -17,8 +17,9 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { minorToDecimalString } from "@/lib/commerce/money";
+import { MoneyError } from "@/lib/commerce/money";
 import { formatMoney } from "@/lib/format/money";
+import { canonicalAmount, moneyInputExample, moneyInputText } from "@/lib/format/money-input";
 import { OFFLINE_METHODS, recordOfflinePayment, type OfflineMethod } from "./customer-payments-api";
 
 export function OfflinePaymentDialog({ orderId, currency, dueMinor, open, onOpenChange, onRecorded }: {
@@ -31,6 +32,7 @@ export function OfflinePaymentDialog({ orderId, currency, dueMinor, open, onOpen
   onRecorded?: (paymentId: string) => void;
 }) {
   const t = useTranslations("Payments.offline");
+  const tm = useTranslations("MoneyInput");
   const locale = useLocale();
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState<OfflineMethod>("cash");
@@ -41,15 +43,22 @@ export function OfflinePaymentDialog({ orderId, currency, dueMinor, open, onOpen
   useEffect(() => {
     if (!open) return;
     setRequestId(crypto.randomUUID());
-    setAmount(minorToDecimalString(Math.max(dueMinor, 0), currency));
+    setAmount(moneyInputText(Math.max(dueMinor, 0), currency));
     setMethod("cash");
     setReference("");
   }, [open, dueMinor, currency]);
 
   const submit = async () => {
+    let canonical: string;
+    try {
+      canonical = canonicalAmount(amount, currency);
+    } catch (err) {
+      if (!(err instanceof MoneyError)) throw err;
+      return void toast.error(tm("retype", { example: moneyInputExample(currency) }));
+    }
     setBusy(true);
     try {
-      const paymentId = await recordOfflinePayment(orderId, { amount: amount.trim(), method, reference: reference.trim() || undefined, client_request_id: requestId }, t("failed"));
+      const paymentId = await recordOfflinePayment(orderId, { amount: canonical, method, reference: reference.trim() || undefined, client_request_id: requestId }, t("failed"));
       toast.success(t("recorded"));
       onRecorded?.(paymentId);
       onOpenChange(false);

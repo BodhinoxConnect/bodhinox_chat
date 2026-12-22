@@ -25,7 +25,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { requirePermission } from '@/lib/auth/permissions';
 import { getT } from '@/lib/i18n/translate';
-import { minorFromDb, parseMoney } from '@/lib/commerce/money';
+import { minorFromDb, parseAmountField } from '@/lib/commerce/money';
 import { reverseEarnTx } from '@/lib/commerce/customer-ledger';
 import { restockTx, type StockLine } from '@/lib/commerce/stock';
 import { isStoreOrderSource } from '@/lib/commerce/store-order';
@@ -146,7 +146,7 @@ async function refundableTx(tx: TenantTransaction, accountId: string, payment: L
 /** Amount entered as decimal text in the payment's currency (e.g. "120.50"). */
 export function refundAmountFrom(input: string | number, currency: string): number {
   try {
-    return parseMoney(input, currency);
+    return parseAmountField(input, currency);
   } catch {
     throw new RefundError('invalid_amount');
   }

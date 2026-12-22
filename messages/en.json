@@ -27123,5 +27123,8 @@
       "not_connected": "Not connected",
       "email_tools_off": "Switched off"
     }
+  },
+  "MoneyInput": {
+    "retype": "Type the amount again, for example {example}."
   }
 }

@@ -7,6 +7,7 @@
  * and only the signed-in app in the browser reads it (enableRegionFormats), so emails, PDFs, invoices, tax
  * exports, API output and the public shop, booking and sign-in pages never change.
  * Relative times ("5 min ago") stay in the interface language.
+ * Typed amounts follow the same region through money-input.ts.
  */
 
 export const REGION_FORMATS = [

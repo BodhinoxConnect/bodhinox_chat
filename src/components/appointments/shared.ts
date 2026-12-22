@@ -17,7 +17,8 @@ import type {
 } from '@/lib/appointments/types';
 import { APPOINTMENT_ERROR_CODES } from '@/lib/appointments/types';
 import { APPOINTMENT_TEMPLATE_REFUSALS } from '@/lib/appointments/template-check';
-import { currencyExponent } from '@/lib/commerce/money';
+import { isCurrencyCode, MoneyError } from '@/lib/commerce/money';
+import { moneyInputText, parseMoneyInput } from '@/lib/format/money-input';
 
 // ------------------------------------------------------------ JSON over the wire
 
@@ -204,33 +205,30 @@ export function groupByLocalDate<T extends { local_date: string | Date; start_at
 }
 
 /**
- * Decimal places of a currency (2 when unknown): the ISO 4217 table every other reader uses
- * (src/lib/commerce/money.ts: the public booking page, payment links, messages). Not the browser's
- * Intl digits, which say 0 for PKR, IDR, HUF, COP and 13 more, and stored those prices 100x small.
+ * The code a price is typed and shown in; an unknown one counts 2 decimals. Decimals come from the ISO 4217
+ * table every other reader uses (src/lib/commerce/money.ts: the public booking page, payment links, messages),
+ * not the browser's Intl digits, which say 0 for PKR, IDR, HUF, COP and 13 more, and stored those prices 100x small.
  */
-export function currencyDigits(currency: string | null | undefined): number {
-  if (!currency) return 2;
-  try {
-    return currencyExponent(currency);
-  } catch {
-    return 2;
-  }
+function inputCurrency(currency: string | null): string {
+  const code = currency?.toUpperCase();
+  return isCurrencyCode(code) ? code : 'USD';
 }
 
-/** "499.50" -> 49950 minor units; '' -> null; NaN -> undefined (invalid). */
+/** "499.50" -> 49950 minor units; '' -> null; undefined when it is not clearly one amount. */
 export function toMinor(value: string, currency: string | null): number | null | undefined {
   const trimmed = value.trim();
   if (!trimmed) return null;
-  if (!/^\d+(\.\d+)?$/.test(trimmed)) return undefined;
-  const digits = currencyDigits(currency);
-  const minor = Math.round(Number(trimmed) * 10 ** digits);
-  return Number.isSafeInteger(minor) ? minor : undefined;
+  try {
+    return parseMoneyInput(trimmed, inputCurrency(currency));
+  } catch (error) {
+    if (error instanceof MoneyError) return undefined;
+    throw error;
+  }
 }
 
 export function fromMinor(minor: number | null | undefined, currency: string | null): string {
   if (minor == null) return '';
-  const digits = currencyDigits(currency);
-  return (minor / 10 ** digits).toFixed(digits);
+  return moneyInputText(minor, inputCurrency(currency));
 }
 
 /** Time of an instant in the appointment's zone (never the viewer's). */

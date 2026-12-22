@@ -20,7 +20,27 @@ import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/hooks/use-auth";
+import { isCurrencyCode, MoneyError, parseMoney } from "@/lib/commerce/money";
+import { canonicalAmount, moneyInputExample, moneyInputText, parseMoneyInput } from "@/lib/format/money-input";
 import { createPaymentLinkWithSend, type PaymentLinkItem } from "./payment-api";
+
+/**
+ * The dot-decimal `initialAmount` as the amount field shows it. Text that is not an amount of this currency
+ * stays for staff to fix, unless the region would read it as another amount ("499.999" is 499,999 in Germany).
+ */
+export function initialAmountText(machine: string, currency: string): string {
+  try {
+    return moneyInputText(parseMoney(machine, currency), currency);
+  } catch (err) {
+    if (!(err instanceof MoneyError)) throw err;
+  }
+  try {
+    parseMoneyInput(machine, currency);
+    return "";
+  } catch {
+    return machine;
+  }
+}
 
 export function CreatePaymentLinkDialog({
   open, onOpenChange, onCreated, orderId, initialAmount, initialCurrency, initialDescription, contactId, conversationId,
@@ -30,6 +50,7 @@ export function CreatePaymentLinkDialog({
   onCreated?: (link: PaymentLinkItem) => void;
   /** Ties the link to an order; the order turns 'paid' when it is paid. */
   orderId?: string;
+  /** A dot decimal the app built ("1234.50"), never typed text. */
   initialAmount?: string;
   initialCurrency?: string;
   initialDescription?: string;
@@ -39,6 +60,7 @@ export function CreatePaymentLinkDialog({
   conversationId?: string;
 }) {
   const t = useTranslations("Payments.create");
+  const tm = useTranslations("MoneyInput");
   const ts = useTranslations("Sales.paymentLink");
   const { defaultCurrency } = useAuth();
   const [amount, setAmount] = useState("");
@@ -55,8 +77,9 @@ export function CreatePaymentLinkDialog({
      
     setRequestId(crypto.randomUUID());
     setCreated(null);
-    setAmount(initialAmount ?? "");
-    setCurrency(initialCurrency || defaultCurrency || "INR");
+    const openCurrency = initialCurrency || defaultCurrency || "INR";
+    setAmount(initialAmount ? initialAmountText(initialAmount, openCurrency) : "");
+    setCurrency(openCurrency);
     setDescription(initialDescription ?? "");
     setSendNow(true);
      
@@ -65,10 +88,17 @@ export function CreatePaymentLinkDialog({
   const willSend = Boolean(conversationId) && sendNow;
 
   const submit = async () => {
+    let canonical: string;
+    try {
+      canonical = canonicalAmount(amount, currency);
+    } catch (err) {
+      if (!(err instanceof MoneyError)) throw err;
+      return void toast.error(tm("retype", { example: moneyInputExample(currency) }));
+    }
     setBusy(true);
     try {
       const { link, send } = await createPaymentLinkWithSend({
-        amount: amount.trim(),
+        amount: canonical,
         currency,
         description: description.trim() || undefined,
         order_id: orderId,
@@ -127,7 +157,7 @@ export function CreatePaymentLinkDialog({
             <div className="grid grid-cols-[minmax(0,1fr)_96px] gap-2">
               <div>
                 <Label htmlFor="new-link-amount" className="mb-1 block text-xs text-muted-foreground">{t("amount")}</Label>
-                <Input id="new-link-amount" inputMode="decimal" value={amount} maxLength={20} placeholder="499.00" onChange={(e) => setAmount(e.target.value)} />
+                <Input id="new-link-amount" inputMode="decimal" value={amount} maxLength={20} placeholder={isCurrencyCode(currency) ? moneyInputExample(currency) : "499.00"} onChange={(e) => setAmount(e.target.value)} />
               </div>
               <div>
                 <Label htmlFor="new-link-currency" className="mb-1 block text-xs text-muted-foreground">{t("currency")}</Label>

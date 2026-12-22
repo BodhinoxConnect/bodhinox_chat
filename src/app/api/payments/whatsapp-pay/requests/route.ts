@@ -13,7 +13,7 @@ import { NextResponse } from 'next/server';
 
 import { requireRole } from '@/lib/auth/account';
 import { tenantOf } from '@/lib/audience/http';
-import { MoneyError, parseMoney } from '@/lib/commerce/money';
+import { MoneyError, parseAmountField } from '@/lib/commerce/money';
 import { withTenant } from '@/lib/db/tenant';
 import { whatsappPayEnabled } from '@/lib/payments/whatsapp-pay/enabled';
 import { payErrorResponse, WhatsAppPayError } from '@/lib/payments/whatsapp-pay/errors';
@@ -91,7 +91,7 @@ export async function POST(request: Request) {
       if (input.amount_minor !== undefined && input.amount_minor !== null) {
         amountMinor = typeof input.amount_minor === 'number' ? input.amount_minor : NaN;
       } else if (typeof input.amount === 'string' || typeof input.amount === 'number') {
-        amountMinor = parseMoney(input.amount, 'INR');
+        amountMinor = parseAmountField(input.amount, 'INR');
       }
     } catch (error) {
       if (error instanceof MoneyError) throw new WhatsAppPayError('invalid_amount');
