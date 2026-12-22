@@ -1912,6 +1912,16 @@ What happens when the AI does not know (v1.5-c, `feat/v1-5-c`): no migration, jo
 - **Rollback:** unset the variable on both services. Saved choices stay and do nothing.
 - **WARNING, before redeploying a release older than this one:** older code reads `handoff_rules` strictly, so one unknown key makes it ignore all of an agent's hand-over rules (keywords and limits too). Remove the keys first, as the database owner: `UPDATE ai_agents SET handoff_rules = handoff_rules - ARRAY['handoff_message_mode','handoff_message','handoff_message_on_sensitive','handoff_to','handoff_user_id'];` and the same for `ai_agent_profiles`. This deletes the saved choices.
 
+Exact answers (ie-h, `feat/ie-h`): two additive migrations, applied by the normal CI `migrate` job before the code deploys. One new switch, `AI_EXACT_ANSWERS_ENABLED` (off). No job type, schedule entry, dependency, build variable or Meta permission.
+- **Migrations:** `20270313300000_ai_exact_answers` (two columns with constant defaults and two NOT VALID checks on `ai_knowledge_sources`, with a `lock_timeout`; no table rewrite) and `20270313300100_ai_exact_answers_validate` (validates the checks). If one times out nothing of it is applied: `prisma migrate resolve --rolled-back <name>`, then deploy again.
+- **Deploy order:** the migrations must be in before web **and** worker (knowledge sources read the new columns with the switch off too).
+- **Behaviour change with the variable unset:** none.
+- **Turn on:** `AI_EXACT_ANSWERS_ENABLED=true` (exactly) on Bodhinox-Worker first, then on Bodhinox-Web (read at run time, no build). Nothing changes until an admin marks a Q&A pair.
+- **Credits:** an exact answer uses no AI credit and no tokens, but it still needs credits left (a workspace out of credits hands over as before) and counts toward the per-chat reply cap.
+- **Check after turning it on:** in AI > Knowledge add a question and answer with **Send this answer word for word**, then ask that question from your own phone: one message arrives with exactly that text, and AI > Activity shows "Sent a saved exact answer". Ask something close to it: a normal AI answer arrives.
+- **Watch:** worker log lines with `exact_answer_lookup_failed` (the pairs could not be read; the AI answered instead).
+- **Rollback:** unset the variable on both services: stored pairs are ordinary Q&A knowledge again. Leave the migrations in place.
+
 Public status page with outage subscriptions (v1.4-n, `feat/v1-4-n`): two additive migrations (`20270224100000_status_page_tables`: four tables with forced RLS; `20270224100010_status_page_functions`), applied by the normal CI `migrate` job before the code deploys. One new switch, `STATUS_PAGE_ENABLED` (off), and one optional variable, `STATUS_PAGE_URL`. Two new job types, `status.confirm_email` and `status.notify`; no schedule entry, dependency, build variable or Meta permission.
 - **Deploy order:** the migrations must be in before web **and** worker (the hourly clean-up reads two of the tables with the switch off too).
 - **Behaviour change with the variables unset:** none. `/status` answers 404 and the footer has no link.

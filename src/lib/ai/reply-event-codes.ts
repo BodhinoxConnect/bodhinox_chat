@@ -7,7 +7,8 @@ export type ReplyEventOutcome = (typeof REPLY_EVENT_OUTCOMES)[number]
 
 /** Every reason the auto-reply agent records, by outcome. */
 export const REPLY_EVENT_REASONS = {
-  replied: ['answered', 'answered_low_confidence'],
+  // ie-h: 'exact_answer', a saved answer sent word for word (AI_EXACT_ANSWERS_ENABLED).
+  replied: ['answered', 'answered_low_confidence', 'exact_answer'],
   handed_off: [
     'handoff_keyword', 'max_turns', 'sensitive_topic', 'guard_blocked',
     'low_confidence', 'model_handoff', 'no_answer', 'empty_reply', 'no_knowledge',

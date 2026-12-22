@@ -1,0 +1,160 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+// The database, the credit meter and the three senders are mocks; matching and the checks before a send are real.
+const h = vi.hoisted(() => ({
+  query: vi.fn(), releaseAi: vi.fn(), sendWhatsApp: vi.fn(), sendWebchat: vi.fn(), rpc: vi.fn(),
+  prepare: vi.fn(), sendInstagram: vi.fn(), order: [] as string[],
+}))
+vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }))
+vi.mock('@/lib/db/tenant', () => ({ withTenant: (_c: unknown, fn: (tx: unknown) => unknown) => fn({ $queryRaw: h.query }) }))
+vi.mock('./budget', () => ({ releaseAi: h.releaseAi }))
+vi.mock('./reply-send', () => ({ sendWhatsAppReply: h.sendWhatsApp }))
+vi.mock('./webchat-send', () => {
+  class WebchatAiRefusal extends Error { constructor(readonly code: string) { super(code) } }
+  return { sendWebchatAiReply: h.sendWebchat, WebchatAiRefusal }
+})
+
+import { deliverExactAnswer, findExactAnswers, withExactContext } from './exact-answers'
+import type { ExactPair } from './exact-match'
+import type { ScoredKnowledge } from './knowledge'
+import { WebchatAiRefusal } from './webchat-send'
+
+const row = { source_id: 's1', document_id: 'd1', alt_questions: ['When do you open'], content: 'Question: Your timings?\nAnswer: *9 to 5*\n\nDaily.' }
+const logged = () => JSON.stringify([...vi.mocked(console.error).mock.calls, ...vi.mocked(console.info).mock.calls])
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  h.order.length = 0
+  vi.stubEnv('AI_EXACT_ANSWERS_ENABLED', 'true')
+  for (const level of ['info', 'error'] as const) vi.spyOn(console, level).mockImplementation(() => {})
+  h.query.mockResolvedValue([row])
+  h.releaseAi.mockImplementation(async () => { h.order.push('release') })
+  h.rpc.mockImplementation(async () => { h.order.push('claim'); return { data: true, error: null } })
+  h.prepare.mockResolvedValue({ prepared: true })
+})
+afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks() })
+
+describe('findExactAnswers', () => {
+  it.each(['', 'TRUE', '1'])('switch %j: null without a database call', async (value) => {
+    vi.stubEnv('AI_EXACT_ANSWERS_ENABLED', value)
+    expect(await findExactAnswers('acct', 'when do you open')).toBeNull()
+    expect(h.query).not.toHaveBeenCalled()
+  })
+  it('finds the stored answer by another wording and skips a document that is not a pair', async () => {
+    h.query.mockResolvedValue([{ ...row, content: 'plain text' }, row])
+    expect((await findExactAnswers('acct', 'When do you open?'))?.match).toEqual({
+      score: 1, pair: { sourceId: 's1', documentId: 'd1', question: 'Your timings?', alternates: ['When do you open'], answer: '*9 to 5*\n\nDaily.' },
+    })
+  })
+  it('does not read the pairs for a blank or long message, and finds nothing without pairs', async () => {
+    expect(await findExactAnswers('acct', '  ')).toBeNull()
+    expect(await findExactAnswers('acct', 'x'.repeat(401))).toBeNull()
+    expect(h.query).not.toHaveBeenCalled()
+    h.query.mockResolvedValue([])
+    expect(await findExactAnswers('acct', 'hi')).toEqual({ match: null, near: [] })
+  })
+  it('a failed read is null and logs a code only', async () => {
+    h.query.mockRejectedValue(new Error('secret row value'))
+    expect(await findExactAnswers('acct', 'when do you open')).toBeNull()
+    expect(logged()).toContain('exact_answer_lookup_failed')
+    expect(logged()).not.toMatch(/secret row value|when do you open/)
+  })
+})
+
+describe('withExactContext', () => {
+  const pair = (n: number): ExactPair => ({ sourceId: `s${n}`, documentId: `d${n}`, question: `Q${n}`, alternates: [], answer: `A${n}` })
+  const chunk = { id: 'c', content: 'Found', document_id: 'd1', source_id: 's1', title: 'T', source_url: null, distance: 0.2 }
+  const scored = { chunks: [chunk], retrieval: { semanticDistances: [0.2] }, citations: [{ chunk_id: 'c' }] } as unknown as ScoredKnowledge
+  it('puts at most two pairs first, skips one already found and keeps the match evidence', () => {
+    const out = withExactContext(scored, [pair(1), pair(2), pair(3), pair(4)])
+    expect(out.chunks.map((c) => c.id)).toEqual(['exact:s2', 'exact:s3', 'c'])
+    expect(out.chunks[0].content).toBe('Question: Q2\nAnswer: A2')
+    expect(out.citations.map((c) => c.chunk_id)).toEqual(['exact:s2', 'exact:s3', 'c'])
+    expect(out.citations[0]).toMatchObject({ document_id: 'd2', source_id: 's2', title: 'Q2' })
+    expect(out.retrieval).toBe(scored.retrieval)
+    expect(withExactContext(scored, [pair(1)])).toBe(scored)
+  })
+})
+
+describe('deliverExactAnswer', () => {
+  const ANSWER = '**9 to 5**\n\n# Daily  '
+  const eligible = vi.fn()
+  const onStale = vi.fn()
+  const onSent = vi.fn()
+  const instagram = {
+    prepareInstagramAiReply: h.prepare, sendInstagramAiReply: h.sendInstagram,
+    instagramRefusalCode: (e: unknown) => (e as { code?: string }).code ?? null,
+  }
+  const deliver = (channel: 'whatsapp' | 'instagram' | 'webchat' = 'whatsapp', answer = ANSWER) => deliverExactAnswer({
+    accountId: 'acct', userId: 'u', conversationId: 'conv', contactId: 'c', inboundMessageId: 'wamid.1', answer, channel, maxReplies: 5,
+    db: { rpc: h.rpc } as never, instagramSend: (channel === 'instagram' ? instagram : null) as never, reservation: {} as never, eligible, onStale, onSent,
+  })
+  beforeEach(() => { eligible.mockResolvedValue({}) })
+  const nothingSent = () => { for (const send of [h.sendWhatsApp, h.sendWebchat, h.sendInstagram]) expect(send).not.toHaveBeenCalled() }
+
+  it('WhatsApp: the hold is given back, one slot claimed and the text sent as written', async () => {
+    expect(await deliver()).toEqual({ kind: 'sent', text: ANSWER })
+    expect(h.order).toEqual(['release', 'claim'])
+    expect(h.rpc).toHaveBeenCalledWith('claim_ai_reply_slot', { conversation_id: 'conv', max_replies: 5 })
+    expect(h.sendWhatsApp).toHaveBeenCalledOnce()
+    expect(h.sendWhatsApp.mock.calls[0][0]).toMatchObject({ text: ANSWER, plan: null, inboundMessageId: 'wamid.1', onSent })
+  })
+  it('website chat and Instagram use their own senders, without buttons', async () => {
+    expect(await deliver('webchat')).toMatchObject({ kind: 'sent' })
+    expect(h.sendWebchat).toHaveBeenCalledWith(expect.objectContaining({ text: ANSWER, key: 'ai:wamid.1' }))
+    expect(onSent).toHaveBeenCalledWith(ANSWER)
+    expect(await deliver('instagram')).toMatchObject({ kind: 'sent' })
+    expect(h.prepare).toHaveBeenCalledWith('acct', 'conv', ANSWER)
+    expect(h.sendInstagram).toHaveBeenCalledWith({ prepared: true }, expect.anything())
+    expect(h.sendWhatsApp).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['instagram', ANSWER, () => h.prepare.mockRejectedValue({ code: 'invalid_request' })],
+    ['webchat', 'x'.repeat(4001), () => {}],
+    ['whatsapp', 'x'.repeat(4097), () => {}],
+  ] as const)('%s cannot carry it as written: falls through with nothing released or claimed', async (channel, answer, arrange) => {
+    arrange()
+    expect(await deliver(channel, answer)).toEqual({ kind: 'fallthrough' })
+    expect(h.order).toEqual([])
+    nothingSent()
+  })
+  it.each([['instagram_window_closed', 'stale'], ['not_connected', 'number_disconnected']])('Instagram %s: skipped as %s and the hold is given back', async (code, reason) => {
+    h.prepare.mockRejectedValue({ code })
+    expect(await deliver('instagram')).toEqual({ kind: 'skipped', reason, unavailable: false, staleCheck: false })
+    expect(h.order).toEqual(['release'])
+    nothingSent()
+  })
+  it('an unknown Instagram failure is thrown, with the hold given back', async () => {
+    h.prepare.mockRejectedValue(new Error('db'))
+    await expect(deliver('instagram')).rejects.toThrow('db')
+    expect(h.order).toEqual(['release'])
+  })
+
+  it.each([
+    ['claim_failed', { data: null, error: { code: '42501' } }],
+    ['slot_lost', { data: false, error: null }],
+  ])('%s sends nothing', async (reason, result) => {
+    h.rpc.mockResolvedValue(result)
+    expect(await deliver()).toEqual({ kind: 'skipped', reason, unavailable: true, staleCheck: false })
+    nothingSent()
+  })
+  it('a person took the chat after the claim: stale, nothing sent', async () => {
+    eligible.mockResolvedValue(null)
+    expect(await deliver()).toEqual({ kind: 'skipped', reason: 'stale', unavailable: false, staleCheck: true })
+    nothingSent()
+  })
+  it("the sender's last check stops it", async () => {
+    h.sendWhatsApp.mockImplementation(async (a: { beforeSend: () => Promise<void> }) => { eligible.mockResolvedValue(null); await a.beforeSend() })
+    await expect(deliver()).rejects.toThrow('eligibility changed')
+    expect(onStale).toHaveBeenCalledOnce()
+    expect(onSent).not.toHaveBeenCalled()
+  })
+  it('a website chat refusal is stale; an unclear send is thrown, never retried here', async () => {
+    h.sendWebchat.mockRejectedValue(new WebchatAiRefusal('widget_off'))
+    expect(await deliver('webchat')).toMatchObject({ kind: 'skipped', reason: 'stale' })
+    h.sendWhatsApp.mockRejectedValue(new Error('timeout'))
+    await expect(deliver()).rejects.toThrow('timeout')
+    expect(h.sendWhatsApp).toHaveBeenCalledOnce()
+  })
+})

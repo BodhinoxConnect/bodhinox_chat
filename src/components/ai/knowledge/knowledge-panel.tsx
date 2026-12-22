@@ -76,13 +76,14 @@ export function KnowledgePanel({ canEdit, onChange, canManageAccess = canEdit, c
   const [deleting, setDeleting] = useState<KnowledgeSourceView | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [reindexing, setReindexing] = useState(false);
+  const [exactAvailable, setExactAvailable] = useState(false);
 
   const load = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true);
     try {
       const res = await authFetch('/api/ai/knowledge/sources');
       const data = await res.json().catch(() => ({}));
-      if (res.ok) { setSources(data.sources ?? []); setLoadError(false); }
+      if (res.ok) { setSources(data.sources ?? []); setExactAvailable(data.exact_answers_available === true); setLoadError(false); }
       else if (!quiet) setLoadError(true);
     } catch {
       if (!quiet) setLoadError(true);
@@ -309,11 +310,11 @@ export function KnowledgePanel({ canEdit, onChange, canManageAccess = canEdit, c
                   <button type="button" className="min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 rounded-md" onClick={() => setViewing(s)}>
                     <strong className="block truncate text-sm font-semibold">{s.title}</strong>
                     <small className="block truncate text-xs text-muted-foreground">
-                      {s.url ?? t(`kind.${kindKey(s)}`)}{s.min_role === 'admin' ? ` · ${ta('roles.admin')}` : ''}
+                      {s.url ?? t(`kind.${kindKey(s, exactAvailable)}`)}{s.min_role === 'admin' ? ` · ${ta('roles.admin')}` : ''}
                     </small>
                   </button>
                 </div>
-                <span role="cell" className="hidden xl:block"><Badge variant="outline" className="rounded-full">{t(`kind.${kindKey(s)}`)}</Badge></span>
+                <span role="cell" className="hidden xl:block"><Badge variant="outline" className="rounded-full">{t(`kind.${kindKey(s, exactAvailable)}`)}</Badge></span>
                 <div role="cell" className="min-w-0 [grid-area:status] md:[grid-area:auto]">{status(s)}</div>
                 <span role="cell" className="hidden text-[13px] whitespace-nowrap text-muted-foreground tabular-nums md:block">{size(s)}</span>
                 <span role="cell" className="hidden text-[13px] whitespace-nowrap text-muted-foreground xl:block">
@@ -367,7 +368,7 @@ export function KnowledgePanel({ canEdit, onChange, canManageAccess = canEdit, c
       )}
 
       {dialog && (
-        <SourceDialog state={dialog} onClose={() => setDialog(null)}
+        <SourceDialog state={dialog} exactAvailable={exactAvailable} onClose={() => setDialog(null)}
           onSaved={(source, message) => {
             toast.success(message);
             setGroup('all'); setQuery('');
@@ -377,7 +378,7 @@ export function KnowledgePanel({ canEdit, onChange, canManageAccess = canEdit, c
           }} />
       )}
       {viewing && (
-        <SourceDetailDialog source={viewing} canEdit={canEdit} onClose={() => setViewing(null)}
+        <SourceDetailDialog source={viewing} canEdit={canEdit} exactAvailable={exactAvailable} onClose={() => setViewing(null)}
           onEdit={(state) => { setViewing(null); setDialog(state); }} />
       )}
       <ConfirmDialog

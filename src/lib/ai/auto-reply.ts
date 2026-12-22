@@ -12,6 +12,7 @@ import { assessConfidence, noKnowledgeHandoff, type RetrievalScores } from './co
 import { recordUnanswered } from './unanswered'
 import { buildHandoffSummary, HANDOFF_INTERRUPTED_SUMMARY, pauseConversationForStaff, type HandoffGuardReason } from './handoff'
 import { logAiEvent } from './log'
+import { deliverExactAnswer, findExactAnswers, withExactContext } from './exact-answers'
 import { aiFallbackMessageEnabled } from './fallback-flag'
 import { resolveHoldingMessage } from './holding-message'
 import { classifySensitive, hasUncoveredScript } from './safety/sensitive'
@@ -540,6 +541,28 @@ export async function dispatchInboundToAiReply(
       return
     }
 
+    // ie-h (AI_EXACT_ANSWERS_ENABLED; off: null, without a query): a saved question gets its stored answer word for word,
+    // after every gate above and in place of the AI reply. An answer the channel cannot carry falls through to the AI below.
+    const exact = await findExactAnswers(accountId, recent)
+    if (exact?.match) {
+      const { pair, score } = exact.match
+      const result = await deliverExactAnswer({
+        accountId, userId: configOwnerUserId, conversationId, contactId, inboundMessageId, answer: pair.answer, channel,
+        maxReplies: config.autoReplyMaxPerConversation, db, instagramSend, reservation, eligible,
+        onStale: () => { staleBeforeSend = true },
+        onSent: (sent) => { sentReply = { text: sent, reason: 'exact_answer' } },
+      })
+      if (result.kind === 'sent') {
+        await record('replied', 'exact_answer', { replyText: result.text, confidence: score, sources: [{ document_id: pair.documentId, title: pair.question }] })
+        return
+      }
+      if (result.kind === 'skipped') {
+        if (result.unavailable) await unavailable()
+        await record('skipped', result.staleCheck ? await staleReason() : result.reason)
+        return
+      }
+    }
+
     // Every gate has passed — we're committed to attempting a reply, so
     // show the customer "typing…" (and mark their message read) while the
     // retrieval + LLM round trips run. Meta clears the indicator after
@@ -619,7 +642,8 @@ export async function dispatchInboundToAiReply(
     const contextTokens = await loadReplyContextTokens({ accountId, role: 'owner' }, getWorkerPrisma())
     const context = contextTokens === null ? null : { tokens: contextTokens, history: messages }
     // Sources and confidence evidence cover only the excerpts the prompt quotes.
-    const { knowledge, retrieval, citations } = quotedKnowledge(scored, context)
+    const { knowledge, retrieval, citations } = quotedKnowledge(
+      exact ? withExactContext(scored, [...(exact.match ? [exact.match.pair] : []), ...exact.near.map((n) => n.pair)]) : scored, context)
     const systemPrompt = buildAgentSystemPrompt(promptProfile, {
       mode: 'auto_reply',
       knowledge,

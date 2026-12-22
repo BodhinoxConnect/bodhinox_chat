@@ -8186,6 +8186,7 @@
       "reasons": {
         "answered": "응답함",
         "answered_low_confidence": "지식 근거가 약한 상태로 응답함",
+        "exact_answer": "저장된 정확한 답변을 보냄",
         "handoff_keyword": "메시지에 상담원 연결 키워드 포함",
         "max_turns": "상담원 연결 전 응답 한도 도달",
         "sensitive_topic": "건강 또는 민감한 주제",
@@ -23330,6 +23331,7 @@
         "file": "문서",
         "text": "텍스트",
         "qa": "질문과 답변",
+        "exact": "정확한 답변",
         "learning": "학습한 답변"
       },
       "status": {
@@ -23401,6 +23403,12 @@
         "questionPlaceholder": "일요일에도 배송하나요?",
         "answer": "답변",
         "answerPlaceholder": "AI가 해야 할 답변입니다.",
+        "exactLabel": "이 답변을 그대로 보내기",
+        "exactHint": "고객 메시지가 질문이나 아래 표현 중 하나와 일치하면 AI가 이 텍스트를 그대로 보냅니다. 다른 메시지에는 이 내용을 참고할 수 있는 일반 AI 답변이 나갑니다.",
+        "altLabel": "고객이 묻는 다른 표현",
+        "altPlaceholder": "일요일에도 배송되나요?",
+        "altAdd": "다른 표현 추가",
+        "altRemove": "표현 삭제",
         "textTitle": "제목",
         "textContent": "텍스트",
         "submit": "소스 추가",
@@ -23423,6 +23431,8 @@
         "truncated": "텍스트의 앞부분만 보여 줍니다.",
         "pages": "{count, plural, other {#페이지}}",
         "noPreview": "이 소스는 텍스트 미리보기가 없습니다. 동기화되면 검색에 사용됩니다.",
+        "exactNote": "메시지가 일치하면 그대로 보냅니다.",
+        "altTitle": "다른 표현",
         "close": "닫기"
       },
       "moreActions": "더 보기",

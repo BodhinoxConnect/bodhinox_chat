@@ -8186,6 +8186,7 @@
       "reasons": {
         "answered": "Respondido",
         "answered_low_confidence": "Respondido con poco respaldo de conocimiento",
+        "exact_answer": "Envió una respuesta exacta guardada",
         "handoff_keyword": "Palabra clave de transferencia en el mensaje",
         "max_turns": "Límite de respuestas antes de transferir alcanzado",
         "sensitive_topic": "Tema de salud o sensible",
@@ -23330,6 +23331,7 @@
         "file": "Documento",
         "text": "Texto",
         "qa": "Pregunta y respuesta",
+        "exact": "Respuesta exacta",
         "learning": "Respuestas aprendidas"
       },
       "status": {
@@ -23401,6 +23403,12 @@
         "questionPlaceholder": "¿Hacen entregas los domingos?",
         "answer": "Respuesta",
         "answerPlaceholder": "La respuesta que debe dar la IA.",
+        "exactLabel": "Enviar esta respuesta palabra por palabra",
+        "exactHint": "Cuando el mensaje de un cliente coincide con la pregunta o con una de las formas de abajo, la IA envía exactamente este texto. Los demás mensajes reciben una respuesta normal de la IA, que puede usarlo.",
+        "altLabel": "Otras formas en que preguntan los clientes",
+        "altPlaceholder": "¿Hay entregas los domingos?",
+        "altAdd": "Añadir otra forma",
+        "altRemove": "Quitar forma",
         "textTitle": "Título",
         "textContent": "Texto",
         "submit": "Añadir fuente",
@@ -23423,6 +23431,8 @@
         "truncated": "Se muestra la primera parte del texto.",
         "pages": "{count, plural, one {# página} other {# páginas}}",
         "noPreview": "Esta fuente no tiene vista previa de texto. Se busca en ella cuando está sincronizada.",
+        "exactNote": "Se envía palabra por palabra cuando un mensaje coincide.",
+        "altTitle": "Otras formas",
         "close": "Cerrar"
       },
       "moreActions": "Más acciones",

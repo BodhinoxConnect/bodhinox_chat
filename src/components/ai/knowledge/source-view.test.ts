@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isCrawled, nextAccess, shouldPoll, sourceReason, statusVariant } from './source-view'
+import { isCrawled, kindKey, nextAccess, shouldPoll, sourceReason, statusVariant } from './source-view'
 
 describe('source view helpers', () => {
   it('maps stored reason codes and hides unknown text', () => {
@@ -22,6 +22,16 @@ describe('source view helpers', () => {
     expect(statusVariant('crawling')).toBe('secondary')
     expect(isCrawled('website')).toBe(true)
     expect(isCrawled('file')).toBe(false)
+  })
+})
+
+describe('kindKey', () => {
+  it("names an exact answer only while the feature is on", () => {
+    const exact = { kind: 'text' as const, qa: true, exact_answer: true }
+    expect(kindKey(exact, true)).toBe('exact')
+    expect(kindKey(exact)).toBe('qa')
+    expect(kindKey({ kind: 'text', qa: true }, true)).toBe('qa')
+    expect(kindKey({ kind: 'website' }, true)).toBe('website')
   })
 })
 

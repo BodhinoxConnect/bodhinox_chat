@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // A fake tenant transaction: enough SQL routing to drive the job handler without a database.
 // Every plan feature is on here; the plan gates themselves are covered by plan-feature-locks.integration.test.ts.
@@ -96,7 +96,7 @@ vi.mock('@/lib/billing/entitlements', async (original) => ({
 import type { CrawlFetcher } from './crawler'
 import { PlanLimitError } from '@/lib/billing/entitlements'
 import {
-  createSource, deleteSource, handleCrawlSourceJob, KnowledgeSourceError, listSources, parseSourceInput, queueReindexAllSources,
+  createSource, deleteSource, exactFieldsOf, handleCrawlSourceJob, KnowledgeSourceError, listSources, parseContentInput, parseSourceInput, queueReindexAllSources,
   recrawlSource, REINDEX_BATCH,
 } from './knowledge-sources'
 
@@ -155,6 +155,37 @@ describe('parseSourceInput', () => {
     [null, 'invalid_input'],
   ])('refuses %j', (body, code) => {
     expect(() => parseSourceInput(body)).toThrow(expect.objectContaining({ code }))
+  })
+})
+
+describe('exact answers (ie-h)', () => {
+  afterEach(() => { vi.unstubAllEnvs() })
+  const qa = { question: 'Your timings?', answer: '9 to 5' }
+  const five = ['a', 'b', 'c', 'd', 'x'.repeat(300)]
+
+  it('takes the two optional keys on create and edit', () => {
+    const extra = { exact: true, alt_questions: five }
+    expect(parseSourceInput({ kind: 'qa', ...qa, ...extra })).toEqual({ kind: 'qa', ...qa, ...extra })
+    expect(parseContentInput({ ...qa, ...extra })).toEqual({ ...qa, ...extra })
+    expect(parseContentInput(qa)).toEqual(qa)
+  })
+  it.each([
+    [{ alt_questions: [...five, 'f'] }], [{ alt_questions: [' '] }], [{ alt_questions: ['x'.repeat(301)] }], [{ exact: 'yes' }], [{ exact_answer: true }],
+  ])('refuses %j', (extra) => {
+    expect(() => parseSourceInput({ kind: 'qa', ...qa, ...extra })).toThrow(expect.objectContaining({ code: 'invalid_input' }))
+    expect(() => parseContentInput({ ...qa, ...extra })).toThrow(expect.objectContaining({ code: 'invalid_input' }))
+  })
+  it('stores nothing while the switch is off or the choice is left out', () => {
+    vi.stubEnv('AI_EXACT_ANSWERS_ENABLED', '')
+    expect(exactFieldsOf({ ...qa, exact: true, alt_questions: ['a'] })).toBeNull()
+    vi.stubEnv('AI_EXACT_ANSWERS_ENABLED', 'true')
+    expect(exactFieldsOf({ ...qa, alt_questions: ['a'] })).toBeNull()
+  })
+  it('drops wordings that say the same, and all of them when the pair is not exact', () => {
+    vi.stubEnv('AI_EXACT_ANSWERS_ENABLED', 'true')
+    const alt_questions = ['Hi, YOUR timings', 'Open when?', 'when open', '???', 'Opening hours']
+    expect(exactFieldsOf({ ...qa, exact: true, alt_questions })).toEqual({ exact: true, alts: ['Open when?', 'Opening hours'] })
+    expect(exactFieldsOf({ ...qa, exact: false, alt_questions })).toEqual({ exact: false, alts: [] })
   })
 })
 

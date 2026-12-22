@@ -12,6 +12,10 @@ export interface KnowledgeSourceView {
   kind: SourceKind
   /** A text source written as one question and its answer. */
   qa?: boolean
+  /** ie-h: its answer is sent word for word when a message matches. */
+  exact_answer?: boolean
+  /** Other wordings of an exact answer's question. */
+  alt_questions?: string[]
   url: string | null
   title: string
   status: SourceStatus
@@ -97,5 +101,6 @@ export function syncProgress(source: Pick<KnowledgeSourceView, 'kind' | 'status'
   return Math.max(4, Math.min(99, Math.round((source.pages_indexed / source.page_limit) * 100)))
 }
 
-/** The kind label key of a source (Q&A text sources have their own). */
-export const kindKey = (source: Pick<KnowledgeSourceView, 'kind' | 'qa'>): string => (source.qa ? 'qa' : source.kind)
+/** The kind label key of a source (Q&A text sources have their own, and exact answers theirs while the feature is on). */
+export const kindKey = (source: Pick<KnowledgeSourceView, 'kind' | 'qa' | 'exact_answer'>, exactOn = false): string =>
+  exactOn && source.exact_answer ? 'exact' : source.qa ? 'qa' : source.kind
