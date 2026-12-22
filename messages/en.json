@@ -6243,6 +6243,34 @@
           "metaRefused": "Not deleted: Meta refused. Run Sync from Meta, then try again.",
           "switchOff": "Not deleted: bulk delete was turned off."
         }
+      },
+      "aiTools": {
+        "rewrite": "Rewrite",
+        "shorter": "Shorter",
+        "longer": "Longer",
+        "working": "AI is rewriting the text…",
+        "undo": "Undo",
+        "rewriteHint": "AI changes only the text in this box. You still press Submit.",
+        "failed": "The AI help did not answer. Try again.",
+        "suggestCategory": "Suggest category",
+        "suggested": "Suggested: {category}. {reason}",
+        "useCategory": "Use this",
+        "authNote": "Login-code messages use the Authentication template type.",
+        "structureTitle": "Meta is likely to reject this:",
+        "issues": {
+          "variable_at_start": "The text starts with a variable. Put a word before it.",
+          "variable_at_end": "The text ends with a variable. Put a word or a full stop after it.",
+          "variables_not_in_order": "The variables must be numbered in order from {first}, with no gaps.",
+          "missing_sample": "Add a sample value for {var}.",
+          "missing_header_sample": "Add a sample value for {var} in the header.",
+          "too_many_variables": "There are many variables for so little text. Add more words around them.",
+          "card": "Card {card}: {text}"
+        },
+        "confirm": {
+          "title": "Meta is likely to reject this template",
+          "cancel": "Fix it first",
+          "submit": "Submit anyway"
+        }
       }
     },
     "roles": {
@@ -10553,6 +10581,19 @@
         "adminOnly": "Only owners and admins can organise templates.",
         "invalid": "Invalid request.",
         "unknownTeam": "One of the teams no longer exists."
+      },
+      "aiTools": {
+        "toolInvalid": "Choose what the AI should do.",
+        "actionInvalid": "Choose Rewrite, Shorter or Longer.",
+        "textRequired": "Write the text first.",
+        "textTooLong": "The text is too long.",
+        "textInvalid": "The text has characters the AI help can't use.",
+        "languageInvalid": "Choose a valid template language.",
+        "invalid_text": "The text has a placeholder or marker the AI can't keep. Use only numbered variables.",
+        "unreadable": "The AI reply could not be read. Try again.",
+        "variables_changed": "The AI changed your variables, so your text was kept. Try again.",
+        "facts_changed": "The AI changed a link, a number or the order of the variables, so your text was kept. Try again.",
+        "too_long": "The AI text was too long for a template, so your text was kept. Try Shorter."
       }
     },
     "formsEndpoint": {

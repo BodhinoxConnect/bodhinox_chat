@@ -2367,3 +2367,11 @@ IndiaMART leads (ie-g, wave 35, `feat/ie-g`): three additive migrations (`202703
 - **Check:** in an internal workspace limit a template to a team and open the inbox as an agent outside it (the template is gone), then delete a test template: it leaves the list, and WhatsApp Manager no longer shows it within a few minutes.
 - **Watch:** `[template-delete] stopped: <reason>` (no names) and `templates.archived`, `templates.unarchived`, `templates.teams_set`, `templates.delete_requested` in Settings > Audit log. A template already gone at Meta may answer 400 instead of 404 and show "Meta refused"; Sync from Meta clears it.
 - **Rollback:** unset the variables on web first, then worker. Team limits stop applying and archived templates are listed again; deletes still queued stop, and one-tap templates already approved keep sending. Leave the migrations in place.
+
+### AI help for templates (v3.1-e, feat/v3-1-e), off by default
+
+- **No migration, no job, no worker part, no build variable.**
+- **One new switch:** `TEMPLATE_AI_TOOLS_ENABLED` (off; exactly `true`) on Bodhinox-Web only. It is read at run time, so a restart is enough.
+- **Before turning on:** the workspace needs a working AI key (its own or the platform's); without one the buttons answer "The AI assistant is not set up".
+- **Check:** as an admin, open Templates > New template, type a body with `{{1}}` and a link, press **Shorter**: the variable and the link are still there and **Undo** brings the old text back. The month's AI credits go up by a quarter. Then end the body with `{{1}}` and press Submit: the question "Meta is likely to reject this template" comes first.
+- **Rollback:** unset the variable. Nothing is stored.

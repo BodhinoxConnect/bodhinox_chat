@@ -45,6 +45,13 @@ import type { MessageTemplate, TemplateButton, TemplateKind } from '@/types';
 import { callHoursPublicEnabled } from '@/lib/whatsapp/calling/flag';
 import { TEMPLATE_TTL_PRESETS, templateTtlUiEnabled } from '@/lib/whatsapp/template-ttl';
 import { formatTtl } from './template-ttl-note';
+import { checkTemplateStructure, type TemplateToolAction } from '@/lib/whatsapp/template-ai';
+import {
+  TemplateCategoryHint,
+  TemplateRewriteBar,
+  TemplateStructureList,
+  useTemplateAiTools,
+} from './template-ai-tools';
 import { TemplateLanguageSelect } from './template-language-select';
 import { TemplatePhonePreview } from './template-phone-preview';
 import { usePublishedForms } from '@/components/flows/forms/use-pickers';
@@ -146,6 +153,27 @@ export function TemplateEditorDialog({
   const bodySamples = resizeSamples(form.body_samples, bodyVarCount);
 
   const preview = useMemo(() => previewFromForm(form), [form]);
+
+  // AI help (v3.1-e): nothing below shows or runs while the deployment switch is off.
+  const aiTools = useTemplateAiTools(open);
+  const [rewriting, setRewriting] = useState<TemplateToolAction | null>(null);
+  const [undoBody, setUndoBody] = useState<string | null>(null);
+  const [confirmStructure, setConfirmStructure] = useState(false);
+  // The form (as JSON) whose issues the user chose to submit anyway; any edit asks again.
+  const [structureAckFor, setStructureAckFor] = useState<string | null>(null);
+  const structureIssues = useMemo(() => {
+    if (!aiTools) return [];
+    const samples = (text: string, values: string[]) => resizeSamples(values, extractVariableIndices(text).length);
+    return checkTemplateStructure({
+      kind: form.template_kind,
+      body_text: form.body_text,
+      body_samples: samples(form.body_text, form.body_samples),
+      ...(form.header_format === 'text'
+        ? { header_text: form.header_content, header_sample: form.header_sample }
+        : {}),
+      cards: form.cards.map((c) => ({ body_text: c.body_text, body_samples: samples(c.body_text, c.body_samples) })),
+    });
+  }, [aiTools, form]);
 
   // Leaving the page (reload, closing the tab) with unsaved changes asks the browser's own question.
   useEffect(() => {
@@ -312,6 +340,12 @@ export function TemplateEditorDialog({
     }
   }
 
+  /** Submit, or first the question about an approved template. */
+  async function submitOrAsk() {
+    if (isEdit && editingStatus === 'APPROVED' && templateTtlUiEnabled()) setConfirmApproved(true);
+    else await submit();
+  }
+
   const headerMediaKind: MediaHeaderKind | null = isMediaHeaderKind(form.header_format)
     ? form.header_format
     : null;
@@ -418,6 +452,21 @@ export function TemplateEditorDialog({
                     ))}
                   </SelectContent>
                 </Select>
+                {aiTools && kind === 'standard' && (
+                  <TemplateCategoryHint
+                    body={{
+                      body_text: form.body_text,
+                      ...(form.header_format === 'text' ? { header_text: form.header_content } : {}),
+                      footer_text: form.footer_text,
+                      buttons: form.buttons.map((b) => b.text),
+                    }}
+                    category={form.category}
+                    categories={categories}
+                    categoryLabel={categoryLabel}
+                    disabled={busy !== null || rewriting !== null}
+                    onUse={(category) => patch({ category, ttl_seconds: null })}
+                  />
+                )}
               </div>
 
               <div className="space-y-2">
@@ -575,7 +624,11 @@ export function TemplateEditorDialog({
                     id="template-body"
                     placeholder={t.raw('bodyPlaceholder')}
                     value={form.body_text}
-                    onChange={(e) => patch({ body_text: e.target.value })}
+                    onChange={(e) => {
+                      patch({ body_text: e.target.value });
+                      setUndoBody(null);
+                    }}
+                    readOnly={rewriting !== null}
                     rows={4}
                     maxLength={
                       kind === 'limited_time_offer'
@@ -584,12 +637,35 @@ export function TemplateEditorDialog({
                     }
                     className={`${inputCls} resize-none`}
                   />
+                  {aiTools && (kind === 'standard' || kind === 'limited_time_offer') && (
+                    <TemplateRewriteBar
+                      text={form.body_text}
+                      language={form.language}
+                      kind={kind}
+                      disabled={busy !== null}
+                      busy={rewriting}
+                      onBusy={setRewriting}
+                      onRewritten={(text) => {
+                        setUndoBody(form.body_text);
+                        patch({ body_text: text });
+                      }}
+                      onUndo={
+                        undoBody === null
+                          ? undefined
+                          : () => {
+                              patch({ body_text: undoBody });
+                              setUndoBody(null);
+                            }
+                      }
+                    />
+                  )}
                   <p className="text-[11px] text-muted-foreground">{t.raw('bodyHint')}</p>
                   <SampleInputs
                     idPrefix="template-body-sample"
                     samples={bodySamples}
                     onChange={(next) => patch({ body_samples: next })}
                   />
+                  <TemplateStructureList issues={structureIssues} />
                 </div>
 
                 {kind === 'standard' && (
@@ -703,7 +779,7 @@ export function TemplateEditorDialog({
             <Button
               variant="outline"
               onClick={saveDraft}
-              disabled={busy !== null || uploading !== null}
+              disabled={busy !== null || uploading !== null || rewriting !== null}
             >
               {busy === 'draft' && <Loader2 className="size-4 animate-spin" />}
               {busy === 'draft' ? t('savingDraft') : t('saveDraft')}
@@ -711,11 +787,11 @@ export function TemplateEditorDialog({
           )}
           <Button
             onClick={() =>
-              isEdit && editingStatus === 'APPROVED' && templateTtlUiEnabled()
-                ? setConfirmApproved(true)
-                : submit()
+              structureIssues.length > 0 && structureAckFor !== JSON.stringify(form)
+                ? setConfirmStructure(true)
+                : submitOrAsk()
             }
-            disabled={busy !== null || uploading !== null}
+            disabled={busy !== null || uploading !== null || rewriting !== null}
             className="bg-primary hover:bg-primary/90 text-primary-foreground"
           >
             {busy === 'submit' ? (
@@ -732,6 +808,22 @@ export function TemplateEditorDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+
+    {aiTools && (
+      <ConfirmDialog
+        open={confirmStructure}
+        onOpenChange={setConfirmStructure}
+        title={t('aiTools.confirm.title')}
+        body={<TemplateStructureList issues={structureIssues} plain />}
+        cancelLabel={t('aiTools.confirm.cancel')}
+        confirmLabel={t('aiTools.confirm.submit')}
+        destructive
+        onConfirm={() => {
+          setStructureAckFor(JSON.stringify(form));
+          return submitOrAsk();
+        }}
+      />
+    )}
 
     <ConfirmDialog
       open={confirmApproved}
