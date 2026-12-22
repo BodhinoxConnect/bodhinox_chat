@@ -130,6 +130,8 @@ export interface ReportRun {
 export interface CsvColumn<R> {
   header: string;
   value: (row: R) => unknown;
+  /** A decimal amount or rate held as text: Excel gets it as a number. CSV and PDF print the text. */
+  numeric?: true;
 }
 
 /** UTF-8 BOM, CRLF lines, every cell quoted and formula-neutralised. */
