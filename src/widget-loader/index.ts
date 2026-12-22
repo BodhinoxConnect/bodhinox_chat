@@ -284,6 +284,15 @@ const write = (name: string, value: string): boolean => {
         win.addEventListener('popstate', check);
         recheck = setInterval(() => { if (location.pathname !== path || dom?.isMobile() !== small) check(); }, RECHECK_MS);
       }
+      // v2.2-f: the pop-ups are a script of their own, so a site without one loads nothing more.
+      if (loaded.popups && script.getAttribute('data-bodhinox-popups') !== 'off') {
+        const tag = doc.createElement('script');
+        tag.async = true;
+        tag.src = `${appOrigin}/widget/popups-v1.js`;
+        tag.setAttribute('data-bodhinox-widget', key);
+        if (script.nonce) tag.nonce = script.nonce;
+        doc.head.appendChild(tag);
+      }
       const intent = pending;
       pending = null;
       if (location.hash === OPEN_HASH) apply('open');

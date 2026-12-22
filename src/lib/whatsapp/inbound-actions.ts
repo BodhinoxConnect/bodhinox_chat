@@ -51,7 +51,9 @@ import { spamProtectionEnabled } from "@/lib/inbox/spam/config";
 import { NotDispatchedError } from "@/lib/jobs/dispatch";
 import { addContactTagAndDispatch } from "@/lib/contacts/tag-events";
 import { ContactTagWriteError } from "@/lib/contacts/tag-write";
-import { webchatAiEnabled, webchatFlowsEnabled } from "@/lib/webchat/config";
+import { webchatAiEnabled, webchatFlowsEnabled, webchatPopupsEnabled } from "@/lib/webchat/config";
+import { handlePopupCode } from "@/lib/webchat/popup-claim";
+import { parsePopupCodeMessage } from "@/lib/webchat/popups";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function validatePayload(input: InboundActionsPayload): void {
@@ -202,6 +204,14 @@ export async function processInboundActions(input: InboundActionsPayload, assert
       const stockAlert=alertCode ? await handleStockAlertCode({accountId:input.accountId,contactId:input.contactId,
         conversationId:input.conversationId,whatsappConfigId:input.whatsappConfigId??null,code:alertCode},
         send=>stage("stock_alert_ack",send)) : {handled:false};
+      // "... CODE <8 characters>" from a website pop-up's "Get it on WhatsApp" button (v2.2-f): the sender claims the code (first sender
+      // wins, replay-safe, outside the stage), their opt-in is recorded and the owner's reply is one send inside a stage checkpoint.
+      // An unknown, expired, foreign or second code is ordinary text for the bots.
+      const popupCode=webchatPopupsEnabled()&&!holdCode&&!cartCode&&!alertCode&&input.contentType==="text"&&!input.interactiveReplyId&&!form&&!order
+        ? parsePopupCodeMessage(text) : null;
+      const popup=popupCode ? await handlePopupCode({accountId:input.accountId,contactId:input.contactId,
+        conversationId:input.conversationId,whatsappConfigId:input.whatsappConfigId??null,code:popupCode},
+        send=>stage("web_popup_reply",send)) : {handled:false};
       // A tap on the COD confirmation buttons (codc:<order>:yes|no) from the order's own contact: the answer is stored
       // (replay-safe, outside the stage) and the one thank-you reply is a stage checkpoint. Any other id is ordinary.
       const codConfirm=!holdCode&&input.interactiveReplyId&&parseCodConfirmReply(input.interactiveReplyId)
@@ -214,7 +224,7 @@ export async function processInboundActions(input: InboundActionsPayload, assert
           messageId:input.messageId,replyId:input.interactiveReplyId},send=>stage("review_rating_ack",send)) : {handled:false};
       // A plain 1 to 5 after a template review request, or the words after a rating (next message within 30 minutes). Shop
       // commands and STOP are never taken. A thank-you after a typed rating is a stage checkpoint.
-      const reviewText=!holdCode&&!cartCode&&!alertCode&&!reviewTap.handled&&input.contentType==="text"&&!input.interactiveReplyId&&!form&&!order
+      const reviewText=!holdCode&&!cartCode&&!alertCode&&!popupCode&&!reviewTap.handled&&input.contentType==="text"&&!input.interactiveReplyId&&!form&&!order
         ? await handleReviewText({accountId:input.accountId,contactId:input.contactId,conversationId:input.conversationId,
           messageId:input.messageId,text},send=>stage("review_text_ack",send)) : {handled:false};
       const review=reviewTap.handled||reviewText.handled;
@@ -223,7 +233,7 @@ export async function processInboundActions(input: InboundActionsPayload, assert
       const reminderTap=!holdCode&&input.interactiveReplyId&&parseReminderActionId(input.interactiveReplyId)
         ? await handleReminderAction({accountId:input.accountId,contactId:input.contactId,conversationId:input.conversationId,
           messageId:input.messageId,replyId:input.interactiveReplyId},send=>stage("appointment_reminder_reply",send)) : {handled:false};
-      const aiDeferred=!booking.handled&&!reminderTap.handled&&!shopOrder.handled&&!stockAlert.handled&&!codConfirm.handled&&!review
+      const aiDeferred=!booking.handled&&!reminderTap.handled&&!shopOrder.handled&&!stockAlert.handled&&!popup.handled&&!codConfirm.handled&&!review
         ? await respondAutomatically(db,input,text,stage,Boolean(form)||Boolean(order)) : false;
       // After the flow and automations, so an unresolved confirmation never holds them back.
       if(order) await stage("order_confirmation",()=>sendOrderConfirmation({accountId:input.accountId,userId:input.userId,
@@ -234,7 +244,7 @@ export async function processInboundActions(input: InboundActionsPayload, assert
         contactId:input.contactId,messageId:input.messageId,text,...(aiDeferred ? {aiTurn:aiDeferred} : {})});
       await alertTeam(input);
       // Out of hours and nobody automatic answered: the away message, once per window.
-      if(!aiDeferred&&!booking.handled&&!reminderTap.handled&&!shopOrder.handled&&!stockAlert.handled&&!codConfirm.handled&&!review&&!lifecycle.botOwned&&!lifecycle.botReplied) await stage("away_message",()=>sendAwayMessage({accountId:input.accountId,
+      if(!aiDeferred&&!booking.handled&&!reminderTap.handled&&!shopOrder.handled&&!stockAlert.handled&&!popup.handled&&!codConfirm.handled&&!review&&!lifecycle.botOwned&&!lifecycle.botReplied) await stage("away_message",()=>sendAwayMessage({accountId:input.accountId,
         userId:input.userId,conversationId:input.conversationId,contactId:input.contactId,messageId:input.messageId}));
     }
     const tagId=chatLink?.tagId, linkContact=chatLink?.contactId;

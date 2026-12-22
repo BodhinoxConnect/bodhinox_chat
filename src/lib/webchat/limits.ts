@@ -126,6 +126,24 @@ export function limitDetailsVisitor(widgetId: string, tokenHash: string): Promis
   ]);
 }
 
+/** v2.2-f GET popups: 120/min per IP, per process. */
+export function limitPopups(request: Request, widgetId: string): RateLimitResult | null {
+  return firstLocal([[key('popups', widgetId, requestIpKey(request)), RATE_LIMITS.webchatPopupsIp]]);
+}
+
+/** v2.2-f POST popup code, in the route before any transaction: 10/min and 40/day per IP. */
+export function limitPopupCodeIp(request: Request, widgetId: string): Promise<RateLimitResult | null> {
+  return firstShared([
+    [key('popup-code-ip', widgetId, requestIpKey(request)), RATE_LIMITS.webchatPopupCodeIp],
+    [key('popup-code-ip-day', widgetId, requestIpKey(request)), RATE_LIMITS.webchatPopupCodeIpDay],
+  ]);
+}
+
+/** v2.2-f POST popup code, only once the pop-up was found: 2,000/hour per widget. */
+export function limitPopupCodeWidget(widgetId: string): Promise<RateLimitResult | null> {
+  return firstShared([[key('popup-code-widget', widgetId, 'widget'), RATE_LIMITS.webchatPopupCodeWidget]]);
+}
+
 /**
  * v1.5-i: an AI reply in a website chat, checked in the AI job before any credit or model call: 20/hour
  * per visitor chat, 60/min per widget, and the widget's own daily cap per 24-hour fixed window.

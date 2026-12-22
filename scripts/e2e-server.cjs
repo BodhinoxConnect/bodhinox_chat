@@ -74,6 +74,8 @@ process.env.AI_TRANSCRIBE_API_KEY = 'e2e-only-speech-key';
 // loader, the frame and the visitor API answer 404 while it is off). A workspace without a widget keeps
 // its inbox as before.
 process.env.WEBCHAT_ENABLED = 'true';
+// v2.2-f website pop-ups are off by default; e2e/webchat-popups.spec.ts needs them on. A widget without a pop-up is as before.
+process.env.WEBCHAT_POPUPS_ENABLED = 'true';
 // v2.0-b WhatsApp calling is off by default; e2e/calls.spec.ts needs it on. Meta is never called: the spec
 // intercepts the browser's answer and hang-up requests and never declines.
 process.env.WHATSAPP_CALLING_ENABLED = 'true';

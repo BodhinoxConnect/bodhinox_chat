@@ -5,7 +5,7 @@ Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
 WC requires at least: 9.2
-Stable tag: 1.2.0
+Stable tag: 1.3.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -44,6 +44,9 @@ If you added the two order webhooks by hand before, delete them under WooCommerc
 WooCommerce disables an order webhook after repeated failed deliveries. Saving the settings of this plugin switches it on again.
 
 == Changelog ==
+
+= 1.3.0 =
+* Website chat: untick "Show pop-ups on this site" to keep the pop-ups you made in Bodhinox Connect off this shop.
 
 = 1.2.0 =
 * Website chat: paste the widget's install code under WooCommerce > Bodhinox Connect and tick "Show the chat widget" to show it on every shop page.

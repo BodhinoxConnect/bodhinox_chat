@@ -15,7 +15,7 @@ vi.mock('@/lib/rate-limit', async (importOriginal) => {
 
 import { __resetRateLimitForTests, RATE_LIMITS } from '@/lib/rate-limit';
 import {
-  limitBurst, limitConfig, limitDetailsIp, limitDetailsVisitor, limitMessageIp, limitMessageVisitor, limitPoll, limitRead, limitSessionIp, limitSessionVisitor,
+  limitBurst, limitConfig, limitDetailsIp, limitDetailsVisitor, limitMessageIp, limitMessageVisitor, limitPoll, limitPopupCodeIp, limitPopupCodeWidget, limitPopups, limitRead, limitSessionIp, limitSessionVisitor,
   limitWebchatAi,
 } from './limits';
 
@@ -43,6 +43,23 @@ describe('website chat rate limits', () => {
     await trips(() => limitMessageIp(req('10.0.0.4'), W), RATE_LIMITS.webchatMessageIp.limit);
     await trips(() => limitPoll(req('10.0.0.5'), W, TOKEN_HASH), RATE_LIMITS.webchatPollVisitor.limit);
     await trips(() => limitRead(W, TOKEN_HASH), RATE_LIMITS.webchatPollVisitor.limit);
+  });
+
+  it('[v2.2-f] pop-ups: the list per IP, codes per IP a minute and a day, and per widget an hour', async () => {
+    expect([RATE_LIMITS.webchatPopupCodeIp, RATE_LIMITS.webchatPopupCodeIpDay, RATE_LIMITS.webchatPopupCodeWidget])
+      .toEqual([{ limit: 10, windowMs: 60_000 }, { limit: 40, windowMs: 86_400_000 }, { limit: 2_000, windowMs: 3_600_000 }]);
+    await trips(() => limitPopups(req('10.2.0.1'), W), RATE_LIMITS.webchatPopupsIp.limit);
+    await trips(() => limitPopupCodeIp(req('10.2.0.2'), W), RATE_LIMITS.webchatPopupCodeIp.limit);
+    await trips(() => limitPopupCodeWidget(W), RATE_LIMITS.webchatPopupCodeWidget.limit);
+    vi.useFakeTimers();
+    try {
+      for (let minute = 0; minute < 4; minute++) {
+        vi.advanceTimersByTime(61_000);
+        for (let i = 0; i < 10; i++) expect(await limitPopupCodeIp(req('10.2.0.3'), W)).toBeNull();
+      }
+      vi.advanceTimersByTime(61_000);
+      expect((await limitPopupCodeIp(req('10.2.0.3'), W))?.success).toBe(false);
+    } finally { vi.useRealTimers(); }
   });
 
   it('limits new visitors per IP and the session route per IP', async () => {

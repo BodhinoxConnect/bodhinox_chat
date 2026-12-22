@@ -367,6 +367,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "settings.workspace": { crumbs: ["Workspace"], files: ["src/components/settings/workspace-section.tsx", "src/app/(dashboard)/settings/page.tsx"] },
   "settings.channels": { crumbs: ["Channels"], files: ["src/components/settings/channels-section.tsx", "src/components/settings/whatsapp-config.tsx", "src/components/settings/instagram-card.tsx", "src/app/(dashboard)/settings/page.tsx"] },
   "settings.webchat": { crumbs: ["Channels", "Website chat"], files: ["src/components/settings/webchat/webchat-section.tsx", "src/app/(dashboard)/settings/page.tsx"] },
+  "settings.webchat.popups": { crumbs: ["Channels", "Website chat", "Pop-ups"], files: ["src/components/settings/webchat/popups-tab.tsx", "src/app/(dashboard)/settings/page.tsx"] },
   "settings.quick-replies": { crumbs: ["Quick replies"], files: ["src/components/settings/quick-replies-manager.tsx", "src/app/(dashboard)/settings/page.tsx"] },
   "settings.fields": { crumbs: ["Fields and tags"], files: ["src/components/settings/fields-and-tags-panel.tsx", "src/app/(dashboard)/settings/page.tsx"] },
   "settings.deals": { crumbs: ["Deals"], files: ["src/components/settings/deals-settings.tsx", "src/app/(dashboard)/settings/page.tsx"] },

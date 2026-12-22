@@ -1369,7 +1369,8 @@
           "form": "Formulario web",
           "flow": "Flujo",
           "bulk": "Cambio masivo",
-          "system": "Sistema"
+          "system": "Sistema",
+          "popup": "Ventana emergente del sitio web"
         },
         "policyVersion": "Texto de privacidad {version}",
         "loadFailed": "No se pudo cargar el historial de consentimiento. Inténtalo de nuevo."
@@ -25457,7 +25458,8 @@
         "appearance": "Apariencia",
         "rules": "Reglas de visualización",
         "form": "Formulario previo al chat",
-        "ai": "IA"
+        "ai": "IA",
+        "popups": "Ventanas emergentes"
       },
       "enabledLabel": "Widget activado",
       "enabledHint": "Si está desactivado, el widget no se muestra en ningún sitio.",
@@ -25713,6 +25715,78 @@
         "shopifySteps4": "Guarda.",
         "shopifyCheckout": "Las páginas de pago de Shopify no cargan tu tema, así que el chat no aparece allí.",
         "domainsNote": "Añade el dominio de tu sitio a Dominios permitidos (en Shopify, el dominio myshopify.com y tu propio dominio)."
+      },
+      "popups": {
+        "title": "Ventanas emergentes del sitio web",
+        "hint": "Una ventana emergente abre WhatsApp en el dispositivo del visitante. Recibes su número cuando envía el mensaje, nunca antes.",
+        "empty": "Todavía no hay ventanas emergentes.",
+        "new": "Nueva ventana emergente",
+        "edit": "Editar ventana emergente",
+        "editShort": "Editar",
+        "delete": "Eliminar",
+        "deleteConfirm": "¿Eliminar {name}?",
+        "deleteBody": "Dejará de mostrarse en tu sitio y sus códigos sin usar dejarán de funcionar. Los contactos que trajo se conservan.",
+        "enabledFor": "Mostrar {name}",
+        "codes": "{count, plural, one {# código} other {# códigos}}",
+        "leadCount": "{count, plural, one {# lead} other {# leads}}",
+        "leads": "Leads",
+        "leadsTitle": "Leads de {name}",
+        "leadsHint": "Los 50 clics más recientes. Un clic se convierte en lead cuando el visitante envía el mensaje de WhatsApp.",
+        "leadsEmpty": "Nadie ha usado esta ventana emergente todavía.",
+        "typedPhone": "Número escrito (sin verificar): {phone}",
+        "openContact": "Abrir contacto",
+        "loadFailed": "No se pudieron cargar las ventanas emergentes. Inténtalo de nuevo.",
+        "noNumbers": "Primero conecta un número de WhatsApp.",
+        "chooseNumber": "Elige un número",
+        "invalid": "Revisa los campos. Se necesitan un nombre, un número, un título y los dos textos de WhatsApp.",
+        "preview": "Vista previa",
+        "badgeHint": "Se muestra en un recuadro discontinuo, por ejemplo 10% DTO.",
+        "collectPhoneHint": "Opcional para el visitante. Nunca enviamos mensajes a un número escrito.",
+        "messageHint": "WhatsApp se abre con este texto seguido de un código.",
+        "replyHint": "Se envía una vez a cada persona, y solo después de que te escriba primero.",
+        "kind": {
+          "welcome": "Bienvenida",
+          "timed": "Programada",
+          "exit_intent": "Al salir de la página",
+          "coupon": "Cupón"
+        },
+        "kindHint": {
+          "welcome": "Una tarjeta pequeña en la esquina, un segundo después de abrir la página.",
+          "timed": "Una tarjeta en el centro, tras unos segundos o cierto desplazamiento.",
+          "exit_intent": "Una tarjeta en el centro cuando el ratón sale de la página. Solo en ordenadores.",
+          "coupon": "Una tarjeta en el centro con la etiqueta de un cupón."
+        },
+        "group": {
+          "basics": "Ventana emergente",
+          "card": "Lo que ve el visitante",
+          "whatsapp": "En WhatsApp",
+          "rules": "Cuándo se muestra"
+        },
+        "field": {
+          "name": "Nombre",
+          "kind": "Tipo",
+          "number": "Número de WhatsApp",
+          "headline": "Título",
+          "body": "Texto",
+          "button": "Botón",
+          "badge": "Etiqueta del cupón",
+          "finePrint": "Letra pequeña",
+          "collectPhone": "Pedir un número de teléfono (sin verificar)",
+          "message": "Mensaje que envía el visitante",
+          "reply": "Respuesta con el cupón",
+          "mode": "Páginas",
+          "patterns": "Páginas, una por línea",
+          "devices": "Dispositivos",
+          "seconds": "Mostrar después de estos segundos",
+          "scroll": "Mostrar después de desplazarse este porcentaje de la página (%)",
+          "repeatDays": "Días antes de volver a mostrar una ventana cerrada"
+        },
+        "leadStatus": {
+          "waiting": "Esperando el mensaje",
+          "claimed": "Lead",
+          "duplicate": "Usado otra vez por la misma persona",
+          "expired": "Caducado"
+        }
       }
     },
     "errors": {
@@ -25723,7 +25797,17 @@
       "plan_limit": "Tu plan no lo permite. Mejora tu plan para añadir widgets de chat web.",
       "loadFailed": "No se pudieron cargar tus widgets de chat web.",
       "saveFailed": "No se pudo guardar. Inténtalo de nuevo.",
-      "invalid_image": "Elige una imagen PNG, JPEG, WEBP o GIF de tu biblioteca de medios, de hasta 1 MB."
+      "invalid_image": "Elige una imagen PNG, JPEG, WEBP o GIF de tu biblioteca de medios, de hasta 1 MB.",
+      "popup_limit": "Un widget puede tener hasta 10 ventanas emergentes. Elimina una primero.",
+      "number_not_found": "Este número de WhatsApp ya no está disponible. Elige otro."
+    },
+    "popups": {
+      "defaults": {
+        "headline": "Recibe nuestras ofertas por WhatsApp",
+        "button": "Recibirlo por WhatsApp",
+        "message": "¡Hola! Me gustaría recibir sus ofertas.",
+        "reply": "¡Gracias por escribirnos! Te enviaremos nuestras ofertas por aquí."
+      }
     }
   },
   "AiHolding": {
@@ -26018,7 +26102,11 @@
     "teaser": "¿Tienes preguntas? Chatea con nosotros.",
     "teaserDismiss": "Cerrar mensaje",
     "chipsLabel": "Respuestas sugeridas",
-    "aiDefaultName": "Asistente"
+    "aiDefaultName": "Asistente",
+    "popupButton": "Recibirlo por WhatsApp",
+    "popupClose": "Cerrar",
+    "popupPhone": "Tu número de teléfono (opcional)",
+    "popupRetry": "No se pudo abrir WhatsApp. Inténtalo de nuevo."
   },
   "Calls": {
     "incomingTitle": "Llamada de WhatsApp entrante",

@@ -13,6 +13,7 @@ import { AppearanceTab } from './appearance-tab';
 import { FormTab } from './form-tab';
 import { RulesTab } from './rules-tab';
 import { AiTab } from './ai-tab';
+import { PopupsTab } from './popups-tab';
 
 export interface WidgetTabProps {
   widget: WebWidgetDetail;
@@ -28,7 +29,7 @@ export interface WidgetTabProps {
   canUnbrand?: boolean;
 }
 
-export type WidgetTabId = 'general' | 'appearance' | 'rules' | 'form' | 'ai';
+export type WidgetTabId = 'general' | 'appearance' | 'rules' | 'form' | 'ai' | 'popups';
 
 export const WIDGET_TABS: { id: WidgetTabId; Component: ComponentType<WidgetTabProps> }[] = [
   { id: 'general', Component: GeneralTab },
@@ -37,11 +38,13 @@ export const WIDGET_TABS: { id: WidgetTabId; Component: ComponentType<WidgetTabP
   { id: 'form', Component: FormTab },
   // v1.5-j: the AI's name, avatar and page rules; listed only while WEBCHAT_AI_ENABLED is on (widget.ai_available).
   { id: 'ai', Component: AiTab },
+  // v2.2-f: website pop-ups; listed only while WEBCHAT_POPUPS_ENABLED is on (widget.popups_available).
+  { id: 'popups', Component: PopupsTab },
 ];
 
 export function WidgetTabs(props: WidgetTabProps) {
   const t = useTranslations('Webchat.settings');
-  const tabs = WIDGET_TABS.filter((tab) => tab.id !== 'ai' || props.widget.ai_available === true);
+  const tabs = WIDGET_TABS.filter((tab) => (tab.id !== 'ai' || props.widget.ai_available === true) && (tab.id !== 'popups' || props.widget.popups_available === true));
   const [active, setActive] = useState<WidgetTabId>(tabs[0].id);
   const current = tabs.find((tab) => tab.id === active) ?? tabs[0];
   const { Component } = current;
