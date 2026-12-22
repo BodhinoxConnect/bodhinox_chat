@@ -23,7 +23,7 @@ const db = (() => {
   const chain = {
     update: (row: Record<string, unknown>) => ((pending = row), chain),
     eq: (field: string, value: unknown) => { if (pending && field === 'id') updates.push({ id: value, status: pending.status }); pending = null; return chain; },
-    select: () => chain, neq: () => chain,
+    select: () => chain, neq: () => chain, in: () => chain,
     then: (resolve: (value: unknown) => unknown) => Promise.resolve({ error: null, count: 0, data: [] }).then(resolve),
   };
   return { from: () => chain } as unknown as DataClient;
