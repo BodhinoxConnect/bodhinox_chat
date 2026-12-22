@@ -74,7 +74,7 @@ export function gaugeEnd(value: number | null, previous: number | null, target: 
 /* ---- Shared behaviour ---- */
 
 /** The current mark of a chart and the keys that move it. */
-function useMarks(count: number, pick?: (index: number) => void) {
+export function useMarks(count: number, pick?: (index: number) => void) {
   const [active, setActive] = useState<number | null>(null);
   const [rtl, setRtl] = useState(false);
   const at = active != null && active < count ? active : null;
@@ -95,7 +95,7 @@ function useMarks(count: number, pick?: (index: number) => void) {
   return { at, setActive, rtl, read, onKeyDown };
 }
 
-function Frame({ marks, summary, announce, boxRef, children }: {
+export function Frame({ marks, summary, announce, boxRef, children }: {
   marks: ReturnType<typeof useMarks>;
   summary: string;
   announce: string;
@@ -122,7 +122,7 @@ function Empty() {
   return <p className="py-6 text-center text-sm text-muted-foreground">{t('empty')}</p>;
 }
 
-const spoken = (title: string, rows: TipRow[]) => `${title}: ${rows.map((r) => `${r.name} ${r.value}`).join(', ')}`;
+export const spoken = (title: string, rows: TipRow[]) => `${title}: ${rows.map((r) => `${r.name} ${r.value}`).join(', ')}`;
 const hasParts = (rows: VizRow[]) => rows.some((r) => (r.values[0] ?? 0) > 0);
 
 /* ---- Pie and donut ---- */

@@ -101,7 +101,8 @@ export function toViz(card: DashboardCard, answer: ExploreAnswer, words: VizWord
     if (!slots || parts) {
       // Split columns are ranked by their sum, so it goes in front for folding and comes off again.
       const score = (row: VizRow) => (card.split ? row.values.reduce<number>((sum, v) => sum + (v ?? 0), 0) : row.values[0]) ?? -Infinity;
-      const keep = parts ? Math.min(card.limit, VIZ_COLORS.length) : card.limit;
+      // The map has room for every state.
+      const keep = card.kind === 'map' && card.group === 'state' ? Infinity : parts ? Math.min(card.limit, VIZ_COLORS.length) : card.limit;
       const ranked = [...rows].sort((a, b) => score(b) - score(a));
       rows = columns.every((c) => c.additive)
         ? foldRows(ranked.map((r) => ({ ...r, values: [score(r), ...r.values] })), keep, words.other).map((r) => ({ ...r, values: r.values.slice(1) }))
@@ -148,6 +149,7 @@ export function toViz(card: DashboardCard, answer: ExploreAnswer, words: VizWord
       // A split with one part left still counts as several, as it does when the card is saved (shapeOf).
       columns: (card.split && columns.length === 1 ? [columns[0], columns[0]] : columns).map(({ unit, additive }) => ({ unit, additive })),
       split: card.split !== null,
+      states: card.group === 'state',
       ...(negative && { negative }),
     },
   };

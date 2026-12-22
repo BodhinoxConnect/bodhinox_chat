@@ -20286,6 +20286,7 @@
         "pie": "Circular",
         "donut": "Anillo",
         "treemap": "Mapa de árbol",
+        "map": "Mapa",
         "funnel": "Embudo",
         "radar": "Radar",
         "scatter": "Dispersión",
@@ -20307,6 +20308,7 @@
         "oneUnit": "Necesita métricas con la misma unidad",
         "needsSplit": "Necesita cifras divididas por un segundo grupo",
         "needsMoreFigures": "Necesita dos o tres cifras",
+        "needsStates": "Necesita cifras por estado",
         "needsPositive": "Necesita cifras por encima de cero"
       },
       "values": {
@@ -20546,6 +20548,13 @@
           "lowest": "Mínimo {value}",
           "trend": "Tendencia"
         }
+      },
+      "map": {
+        "nothing": "Ninguna de estas cifras pertenece a un estado de la India. Elige otro tipo de gráfico.",
+        "moreStates": "{count, plural, one {y # estado más} other {y # estados más}}",
+        "off": "No se muestran en el mapa: {items}",
+        "moreOff": "{count, plural, one {y # más} other {y # más}}",
+        "credit": "Mapa: <source>DataMeet</source>, <license>CC BY 4.0</license>"
       },
       "flows": {
         "aria": "{label}. {count, plural, one {# punto} other {# puntos}}. Usa las teclas de flecha para moverte entre ellos.",

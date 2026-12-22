@@ -20286,6 +20286,7 @@
         "pie": "Pie",
         "donut": "Donut",
         "treemap": "Treemap",
+        "map": "Map",
         "funnel": "Funnel",
         "radar": "Radar",
         "scatter": "Scatter",
@@ -20307,6 +20308,7 @@
         "oneUnit": "Needs figures in the same unit",
         "needsSplit": "Needs figures split by a second grouping",
         "needsMoreFigures": "Needs two or three figures",
+        "needsStates": "Needs figures by state",
         "needsPositive": "Needs figures above zero"
       },
       "values": {
@@ -20546,6 +20548,13 @@
           "lowest": "Lowest {value}",
           "trend": "Trend"
         }
+      },
+      "map": {
+        "nothing": "None of these figures belong to a state of India. Choose another chart type.",
+        "moreStates": "{count, plural, one {and # more state} other {and # more states}}",
+        "off": "Not shown on the map: {items}",
+        "moreOff": "{count, plural, one {and # more} other {and # more}}",
+        "credit": "Map: <source>DataMeet</source>, <license>CC BY 4.0</license>"
       },
       "flows": {
         "aria": "{label}. {count, plural, one {# point} other {# points}}. Use the arrow keys to move between them.",

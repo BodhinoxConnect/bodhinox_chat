@@ -80,7 +80,8 @@ export function EditorFields({ part, draft, currency, onChange }: {
   const groups = groupsFor(draft.measures);
   const time = isTimeGroup(draft.group);
   const splits = splitsFor(draft.measures, draft.group);
-  const ranked = !time && !(SLOT_GROUPS as readonly GroupId[]).includes(draft.group);
+  // The map shows every state in its own place.
+  const ranked = !time && !(SLOT_GROUPS as readonly GroupId[]).includes(draft.group) && draft.kind !== 'map';
   const first = draft.measures[0];
   const has = draft.measures.length > 0;
   const canOutlook = has && !draft.where.some((f) => DAY_FILTERS.includes(f.group)) && fitCard({ ...draft, outlook: true }).outlook;

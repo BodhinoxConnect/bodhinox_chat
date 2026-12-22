@@ -381,7 +381,7 @@ Analytics → **My dashboards** lets you build your own charts.
 
 1. Start from a ready-made dashboard (overview, sales, team, campaigns or ads) or a blank one.
 2. Add a chart: choose what to measure (up to three figures) and how to group it, for example by day, channel, product or member.
-3. Change the chart type whenever you like: number, gauge, line, area, columns, stacked, columns with lines, bars, stacked bars, pie, donut, treemap, funnel, waterfall, ribbon, radar, scatter, calendar or table. A type that cannot show your figures says why.
+3. Change the chart type whenever you like: number, gauge, line, area, columns, stacked, columns with lines, bars, stacked bars, pie, donut, treemap, map, funnel, waterfall, ribbon, radar, scatter, calendar or table. A type that cannot show your figures says why. The **map** shows India only, for one figure grouped by state: the darker a state, the more it has. Spellings and codes such as TN or Orissa count for the same state (an average is not added up: the full name is drawn and the others are listed), and whatever has no place on the map is listed under it.
 4. Drag a chart by its title to move it, and pull an edge or a corner to make it any size. Double-click an edge to fill the empty space beside it. From a chart's menu you can also open a larger view, copy, resize, move, download it as CSV, save it as a picture (PNG) or remove it. The picture shows the whole chart, also the rows you would scroll to, with a line for its period and filters.
 
 **Look closer**

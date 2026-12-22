@@ -20,7 +20,7 @@ import {
   DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useAuth } from '@/hooks/use-auth';
-import { MAX_FILTERS, MAX_ROWS, MEASURES, SOURCES, type MeasureId } from '@/lib/analytics/explore/catalogue';
+import { MAX_FILTER_KEYS, MAX_FILTERS, MAX_ROWS, MEASURES, SOURCES, type MeasureId } from '@/lib/analytics/explore/catalogue';
 import { CARD_WIDTHS, type CardFilter, type CardSize, type DashboardCard } from '@/lib/analytics/explore/dashboard';
 import { setKind, shapeOf } from '@/lib/analytics/explore/dashboard-ops';
 import { appliedTo, drilled, insideOf, markFilter, type DrillStep } from '@/lib/analytics/explore/drill';
@@ -194,12 +194,14 @@ function ChartCard({ card: saved, answer, state, page = NONE, onPage, steps = NO
   } : undefined;
 
   /** A click on a mark: the menu, or the one thing there is to do. */
-  const onMark = (key: string) => {
+  const onMark = (key: string, also: string[] = []) => {
     const row = view?.data.rows.find((r) => r.key === key);
     // Figures that are being replaced belong to another question.
     if (!view || !row || !asked || asked.asking !== asking) return;
     const name = row.long ?? row.label;
     const mark = markFilter(drawn.group, key, name, bucketOf(drawn.group, key, days));
+    // Other spellings of the same state.
+    for (const r of view.data.rows) if (mark && also.includes(r.key) && mark.values.length < MAX_FILTER_KEYS) mark.values.push({ key: r.key, name: r.long ?? r.label });
     const point = pointOf(drawn, view.data, key, words.measure(drawn.measures[0]), asked.where);
     const others = mark ? page.filter((f) => f.group !== mark.group) : [];
     const on = !!mark && applied.picked?.group === mark.group && applied.picked.values.some((v) => v.key === mark.values[0].key);
@@ -209,7 +211,7 @@ function ChartCard({ card: saved, answer, state, page = NONE, onPage, steps = NO
     const onChats = point ? () => onPick(point) : undefined;
     if (!onFilter && !inside.length) return onChats?.();
     marks.show({
-      title: name, picked: on, onFilter, onChats, inside,
+      title: mark?.values.map((v) => v.name).join(', ') ?? name, picked: on, onFilter, onChats, inside,
       onInside: (to) => mark && onSteps?.([...steps, { filter: mark, to }]),
     });
   };

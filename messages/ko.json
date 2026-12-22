@@ -20286,6 +20286,7 @@
         "pie": "원형",
         "donut": "도넛",
         "treemap": "트리맵",
+        "map": "지도",
         "funnel": "깔때기",
         "radar": "방사형",
         "scatter": "분산형",
@@ -20307,6 +20308,7 @@
         "oneUnit": "단위가 같은 수치가 필요합니다",
         "needsSplit": "두 번째 기준으로 나눈 수치가 필요합니다",
         "needsMoreFigures": "수치가 두세 개 필요합니다",
+        "needsStates": "지역별 수치가 필요합니다",
         "needsPositive": "0보다 큰 수치가 필요합니다"
       },
       "values": {
@@ -20546,6 +20548,13 @@
           "lowest": "최저 {value}",
           "trend": "추세"
         }
+      },
+      "map": {
+        "nothing": "이 수치 중 인도의 주에 해당하는 것이 없습니다. 다른 차트 유형을 선택하세요.",
+        "moreStates": "{count, plural, other {외 #개 주}}",
+        "off": "지도에 표시되지 않음: {items}",
+        "moreOff": "{count, plural, other {외 #개}}",
+        "credit": "지도: <source>DataMeet</source>, <license>CC BY 4.0</license>"
       },
       "flows": {
         "aria": "{label}. {count, plural, other {점 #개}}. 화살표 키로 이동하세요.",

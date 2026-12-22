@@ -20286,6 +20286,7 @@
         "pie": "Pizza",
         "donut": "Rosca",
         "treemap": "Mapa de árvore",
+        "map": "Mapa",
         "funnel": "Funil",
         "radar": "Radar",
         "scatter": "Dispersão",
@@ -20307,6 +20308,7 @@
         "oneUnit": "Precisa de métricas na mesma unidade",
         "needsSplit": "Precisa de números divididos por um segundo grupo",
         "needsMoreFigures": "Precisa de dois ou três números",
+        "needsStates": "Precisa de números por estado",
         "needsPositive": "Precisa de números acima de zero"
       },
       "values": {
@@ -20546,6 +20548,13 @@
           "lowest": "Mínimo {value}",
           "trend": "Tendência"
         }
+      },
+      "map": {
+        "nothing": "Nenhum destes números pertence a um estado da Índia. Escolha outro tipo de gráfico.",
+        "moreStates": "{count, plural, one {e mais # estado} other {e mais # estados}}",
+        "off": "Não aparecem no mapa: {items}",
+        "moreOff": "{count, plural, one {e mais #} other {e mais #}}",
+        "credit": "Mapa: <source>DataMeet</source>, <license>CC BY 4.0</license>"
       },
       "flows": {
         "aria": "{label}. {count, plural, one {# ponto} other {# pontos}}. Use as setas para navegar entre eles.",

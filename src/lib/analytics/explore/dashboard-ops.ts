@@ -43,6 +43,7 @@ export function shapeOf(card: DashboardCard, rows = 8): VizShape {
     // A split has one column per part; two stand for "several".
     columns: split ? [columns[0], columns[0]] : columns,
     split,
+    states: card.group === 'state',
   };
 }
 

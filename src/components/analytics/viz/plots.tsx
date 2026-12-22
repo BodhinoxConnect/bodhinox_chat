@@ -302,7 +302,7 @@ function Scatter({ label, data, format, height = 260, onPick }: VizProps) {
 
 // The same five steps as the week grid, in the column's own colour.
 const SHADES = [0, 14, 32, 54, 76, 98];
-const shade = (color: string, level: number) => `color-mix(in srgb, ${color} ${SHADES[level]}%, var(--muted))`;
+export const shade = (color: string, level: number) => `color-mix(in srgb, ${color} ${SHADES[level]}%, var(--muted))`;
 
 const dayOf = (key: string) => Date.parse(`${key}T00:00:00Z`);
 

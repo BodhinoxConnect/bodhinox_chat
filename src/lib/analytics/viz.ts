@@ -44,13 +44,13 @@ export interface VizData {
 }
 
 export const VIZ_KINDS = [
-  'number', 'gauge', 'line', 'area', 'columns', 'stacked', 'combo', 'bars', 'stackedBars', 'pie', 'donut', 'treemap', 'funnel', 'waterfall', 'ribbon', 'radar', 'scatter',
+  'number', 'gauge', 'line', 'area', 'columns', 'stacked', 'combo', 'bars', 'stackedBars', 'pie', 'donut', 'treemap', 'map', 'funnel', 'waterfall', 'ribbon', 'radar', 'scatter',
   'calendar', 'table',
 ] as const;
 export type VizKind = (typeof VIZ_KINDS)[number];
 
 /** Why a type cannot show this data; null = it fits. Each value is a message key under Analytics.builder.misfit. */
-export type VizMisfit = 'needsTime' | 'needsGroups' | 'needsOneFigure' | 'needsTwoFigures' | 'needsParts' | 'needsThreeGroups' | 'needsDays' | 'oneUnit' | 'needsSplit' | 'needsMoreFigures' | 'needsPositive';
+export type VizMisfit = 'needsTime' | 'needsGroups' | 'needsOneFigure' | 'needsTwoFigures' | 'needsParts' | 'needsThreeGroups' | 'needsDays' | 'oneUnit' | 'needsSplit' | 'needsMoreFigures' | 'needsPositive' | 'needsStates';
 
 export interface VizShape {
   time: boolean;
@@ -62,6 +62,8 @@ export interface VizShape {
   split: boolean;
   /** Some figure is below zero. */
   negative?: boolean;
+  /** Rows are states of a country. */
+  states?: boolean;
 }
 
 export function misfit(kind: VizKind, s: VizShape): VizMisfit | null {
@@ -85,6 +87,7 @@ export function misfit(kind: VizKind, s: VizShape): VizMisfit | null {
     case 'pie':
     case 'donut':
     case 'treemap': return !one ? 'needsOneFigure' : s.time ? 'needsGroups' : !s.columns[0].additive ? 'needsParts' : s.negative ? 'needsPositive' : null;
+    case 'map': return !s.states ? 'needsStates' : !one ? 'needsOneFigure' : s.negative ? 'needsPositive' : null;
     case 'funnel': return !one ? 'needsOneFigure' : s.time ? 'needsGroups' : s.negative ? 'needsPositive' : null;
     case 'radar': return s.time ? 'needsGroups' : !sameUnit ? 'oneUnit' : s.rows >= 3 ? null : 'needsThreeGroups';
     case 'scatter': return s.split || s.columns.length !== 2 ? 'needsTwoFigures' : null;

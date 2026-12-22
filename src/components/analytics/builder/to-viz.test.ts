@@ -134,6 +134,13 @@ describe('toViz', () => {
     expect(last(false)).toMatchObject({ key: 'other', values: [7] });
   });
 
+  it('keeps every state for the map', () => {
+    const given = answer({ columns: [column('sales.revenue')], rows: rows(9, 8, 7, 6, 5, 4, 3), totals: [42] });
+    const { data, shape } = toViz(newCard('a', { measures: ['sales.revenue'], group: 'state', kind: 'map', limit: 5 }), given, words);
+    expect([data.rows.length, misfit('map', shape)]).toEqual([7, null]);
+    expect(misfit('map', toViz(newCard('a', { measures: ['sales.revenue'], group: 'product' }), given, words).shape)).toBe('needsStates');
+  });
+
   it('writes the table for a download', () => {
     const { data } = toViz(newCard('a', { group: 'weekday' }), answer({ columns: [column('chats.new')], rows: [{ key: '1', values: [2] }] }), words);
     expect(toCsvRows(data, (v) => String(v))).toEqual({ columns: ['', 'chats.new'], rows: [['1', '2']] });
@@ -144,7 +151,7 @@ describe('words of the catalogue', () => {
   const has = (path: string) => typeof path.split('.').reduce<unknown>((node, key) => (node as Record<string, unknown> | undefined)?.[key], en.Analytics) === 'string';
   const misfits: Record<VizMisfit, true> = {
     needsTime: true, needsGroups: true, needsOneFigure: true, needsTwoFigures: true,
-    needsParts: true, needsThreeGroups: true, needsDays: true, oneUnit: true, needsSplit: true, needsMoreFigures: true, needsPositive: true,
+    needsParts: true, needsThreeGroups: true, needsDays: true, oneUnit: true, needsSplit: true, needsMoreFigures: true, needsPositive: true, needsStates: true,
   };
 
   it('has an English text for every id', () => {

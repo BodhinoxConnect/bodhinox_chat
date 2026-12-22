@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
 
 import type { VizKind } from '@/lib/analytics/viz';
@@ -7,6 +8,9 @@ import { VizCombo, VizRibbon, VizStackedBars, VizWaterfall } from './flows';
 import { VizFunnel, VizGauge, VizPie, VizRadar, VizTreemap } from './parts';
 import { VizBars, VizCalendar, VizNumber, VizScatter, VizTable, VizTime } from './plots';
 import type { VizProps } from './props';
+
+/** The shapes of the states are only loaded by a page that has a map. */
+const IndiaMap = dynamic(() => import('./map'));
 
 /** Draws one dashboard chart as the chosen type. */
 export function Viz({ kind, ...props }: VizProps & { kind: VizKind }) {
@@ -30,6 +34,7 @@ export function Viz({ kind, ...props }: VizProps & { kind: VizKind }) {
     case 'pie': return <VizPie hole={false} {...props} />;
     case 'donut': return <VizPie hole {...props} />;
     case 'treemap': return <VizTreemap {...props} />;
+    case 'map': return <IndiaMap {...props} />;
     case 'funnel': return <VizFunnel {...props} />;
     case 'radar': return <VizRadar {...props} />;
     case 'scatter': return <VizScatter {...props} />;

@@ -16337,6 +16337,7 @@
         "pie": "पाई",
         "donut": "डोनट",
         "treemap": "ट्रीमैप",
+        "map": "नक्शा",
         "funnel": "फ़नल",
         "radar": "रडार",
         "scatter": "स्कैटर",
@@ -16358,6 +16359,7 @@
         "oneUnit": "इसके लिए एक ही इकाई वाले आँकड़े चाहिए",
         "needsSplit": "दूसरे समूह से बँटे आँकड़े चाहिए",
         "needsMoreFigures": "दो या तीन आँकड़े चाहिए",
+        "needsStates": "राज्य के अनुसार आँकड़े चाहिए",
         "needsPositive": "इसके लिए शून्य से ऊपर के आँकड़े चाहिए"
       },
       "values": {
@@ -16597,6 +16599,13 @@
           "lowest": "सबसे कम {value}",
           "trend": "रुझान"
         }
+      },
+      "map": {
+        "nothing": "इनमें से कोई आँकड़ा भारत के किसी राज्य का नहीं है। दूसरा चार्ट प्रकार चुनें।",
+        "moreStates": "{count, plural, one {और # राज्य} other {और # राज्य}}",
+        "off": "नक्शे पर नहीं दिखाए गए: {items}",
+        "moreOff": "{count, plural, one {और #} other {और #}}",
+        "credit": "नक्शा: <source>DataMeet</source>, <license>CC BY 4.0</license>"
       },
       "flows": {
         "aria": "{label}. {count, plural, one {# बिंदु} other {# बिंदु}}. इनके बीच जाने के लिए तीर कुंजियों का उपयोग करें।",

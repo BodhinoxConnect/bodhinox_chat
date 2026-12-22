@@ -24,6 +24,6 @@ export interface VizProps {
   cells?: 'plain' | 'bars' | 'heat';
   /** The columns are the parts of one figure, so a row has a total of its own. */
   split?: boolean;
-  /** Opens a row (click, tap or Enter). */
-  onPick?: (rowKey: string) => void;
+  /** Opens a row (click, tap or Enter). A mark that stands for several rows names the others too. */
+  onPick?: (rowKey: string, also?: string[]) => void;
 }
