@@ -23,7 +23,7 @@ import { POST } from './route';
 
 const URL_PATH = '/api/whatsapp/templates/ai-tools';
 const BODY = { tool: 'rewrite', action: 'shorter', text: 'Hi {{1}}, your order {{2}} is ready today', language: 'en_US', kind: 'standard' };
-const PLAN = 'test-tpl-ai-tools';
+const PLAN = 'test_tpl_ai_tools';
 const reply = (text: string) => ({ text: JSON.stringify({ text }), handoff: false, usage: { promptTokens: 40, completionTokens: 10, totalTokens: 50 } });
 
 describe.skipIf(!fixtureDatabaseUrls())('AI help for templates (real database)', () => {
