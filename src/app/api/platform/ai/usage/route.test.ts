@@ -19,6 +19,8 @@ const h = vi.hoisted(() => ({
   prices: vi.fn(async (): Promise<unknown[]> => []),
   missing: vi.fn(async (): Promise<unknown[]> => []),
   setPrice: vi.fn(async () => ({ changed: true })),
+  holds: vi.fn(async (): Promise<unknown[]> => []),
+  resolveHold: vi.fn(async () => ({ approved: true })),
   alert: vi.fn(async (): Promise<unknown> => ({ dailyMicroUsd: null, workspaces: [] })),
   setAlert: vi.fn(async () => ({ changed: true })),
   audit: vi.fn(async () => 'audit-id'),
@@ -44,20 +46,23 @@ vi.mock('@/lib/platform/audit', () => ({ recordPlatformAudit: h.audit, hashReque
 vi.mock('@/lib/platform/ai-usage', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/platform/ai-usage')>();
   return { ...actual, listPlatformAiPrices: h.prices, listMissingAiPrices: h.missing, setPlatformAiPrice: h.setPrice,
+    listAiPriceHolds: h.holds, resolveAiPriceHold: h.resolveHold,
     getAiCostAlert: h.alert, setAiCostAlert: h.setAlert };
 });
 
 import { GET as USAGE } from './route';
 import { POST as EXPORT } from './export/route';
 import { GET as PRICES, PUT as SET_PRICE } from './prices/route';
+import { POST as ANSWER_HOLD } from './prices/holds/route';
 import { GET as ALERT, PUT as SET_ALERT } from './alert/route';
 
 const base = 'https://crm.test/api/platform/ai/usage';
 const json = (method: string, path: string, body: unknown) => new Request(`${base}${path}`, { method, body: JSON.stringify(body) });
 const price = { provider: 'openai', model: 'gpt-4o-mini', kind: 'chat', input: '0.15', output: '0.6', reason: 'New list price from OpenAI' };
 const alertBody = { daily: '25', reason: 'Watch for runaway AI spend' };
-const reachedData = () => h.usage.mock.calls.length + h.prices.mock.calls.length + h.missing.mock.calls.length + h.alert.mock.calls.length;
-const reachedWrites = () => h.setPrice.mock.calls.length + h.setAlert.mock.calls.length + h.audit.mock.calls.length;
+const holdBody = { id: '11111111-1111-4111-8111-111111111111', action: 'approve', input: 1, output: 1, reason: 'Checked on the OpenRouter site' };
+const reachedData = () => h.holds.mock.calls.length + h.usage.mock.calls.length + h.prices.mock.calls.length + h.missing.mock.calls.length + h.alert.mock.calls.length;
+const reachedWrites = () => h.resolveHold.mock.calls.length + h.setPrice.mock.calls.length + h.setAlert.mock.calls.length + h.audit.mock.calls.length;
 
 const reads = () => [
   USAGE(new Request(`${base}?from=2026-12-01&to=2026-12-02`)),
@@ -66,6 +71,7 @@ const reads = () => [
 ];
 const writes = () => [
   SET_PRICE(json('PUT', '/prices', price)),
+  ANSWER_HOLD(json('POST', '/prices/holds', holdBody)),
   SET_ALERT(json('PUT', '/alert', alertBody)),
 ];
 
@@ -94,7 +100,7 @@ describe('platform AI usage routes', () => {
       expect.objectContaining({ inputMicroUsdPerMtok: 150_000, outputMicroUsdPerMtok: 600_000 }));
     expect(h.setAlert).toHaveBeenCalledWith(expect.anything(), { dailyMicroUsd: 25_000_000, reason: 'Watch for runaway AI spend' });
     // Every write passed the origin/CSRF check.
-    expect(h.assertMutation).toHaveBeenCalledTimes(2);
+    expect(h.assertMutation).toHaveBeenCalledTimes(3);
   });
 
   it('gives billing read-only access: reads and exports work, price and alert changes are refused before anything runs', async () => {
@@ -109,6 +115,7 @@ describe('platform AI usage routes', () => {
     }
     expect(h.setPrice).not.toHaveBeenCalled();
     expect(h.setAlert).not.toHaveBeenCalled();
+    expect(h.resolveHold).not.toHaveBeenCalled();
     expect(h.audit.mock.calls.length).toBe(before);
   });
 

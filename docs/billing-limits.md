@@ -83,7 +83,7 @@ headline counts (`HEADLINE_LIMITS`) from the live plan rows.
 | `active_flows` | hard | Active flows plus draft flows testing with WhatsApp test numbers or Instagram test usernames. |
 | `active_automations` | hard | Active automations. Already-active automations are never deactivated. |
 | `ai_messages` | hard_addon | AI credits this month (India time): an AI reply is 1 credit, a helper action a quarter (see Metering). Past the plan's credits, unspent AI pack credits are used. |
-| `ai_tokens_monthly` | hard_addon | AI tokens this month across every AI feature; a workspace's own monthly token cap also applies (the lower one wins). |
+| `ai_tokens_monthly` | hard_addon | AI tokens this month across every AI feature; a workspace's own monthly token cap also applies (the lower one wins). Unlimited on every plan until the owner sets a number per plan in Platform > Plans; subscribers get it when they are moved to the new version. |
 | `monthly_active_contacts` | hard_campaign | Distinct contacts with any message this month. |
 | `messages_monthly` | hard_campaign | Outbound messages (agent and bot) this month, plus campaign recipients still queued. |
 | `storage_bytes` | hard | Member uploads; mirrored inbound customer media never counts. |

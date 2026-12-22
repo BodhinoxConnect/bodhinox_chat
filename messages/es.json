@@ -6542,13 +6542,13 @@
     },
     "aiConfig": {
       "title": "Configuración del agente",
-      "description": "Elige OpenAI, Anthropic, una API compatible con OpenAI o Google Gemini. Gemini usa GEMINI_API_KEY del servidor; los otros proveedores usan la clave cifrada de la cuenta. Esto impulsa los borradores, las respuestas automáticas y el Playground.",
+      "description": "Elige cómo responde la IA: Bodhinox AI, incluida en tu plan, o un proveedor que elijas tú. Esto impulsa los borradores, las respuestas automáticas y el Playground.",
       "adminOnlyConfig": "Solo los administradores y propietarios pueden cambiar la configuración de IA.",
       "loadFailed": "Error al cargar la configuración de IA",
       "providerAndKey": "Proveedor y clave",
       "encryptionNotice": "Tu clave se cifra en reposo (AES-256-GCM) y no se vuelve a mostrar después de guardarla.",
-      "geminiSecurityNotice": "Gemini usa GEMINI_API_KEY del servidor; la clave no se envía a esta página ni se guarda en la base de datos de la cuenta.",
-      "geminiEnvHint": "Configura GEMINI_API_KEY en el servidor y prueba la conexión. La clave se administra allí, no en este formulario.",
+      "geminiSecurityNotice": "Gemini funciona con una clave que Bodhinox guarda en sus servidores. Nunca se envía a esta página ni se guarda con tu cuenta.",
+      "geminiEnvHint": "Para Gemini no hay que introducir ninguna clave. Elige un modelo y prueba la conexión.",
       "testConnection": "Probar conexión",
       "provider": "Proveedor",
       "model": "Modelo",
@@ -10184,6 +10184,8 @@
       "baseUrlInvalid": "base_url debe ser una URL http(s) válida",
       "modelRequired": "El modelo es obligatorio",
       "handoffNotMember": "El agente de transferencia (handoff_agent_id) debe ser miembro de esta cuenta",
+      "geminiUnavailable": "Gemini no está disponible en este momento. Contacta con el soporte de Bodhinox o elige otro proveedor.",
+      "geminiNoKey": "Gemini no necesita ninguna clave. Quita la clave e inténtalo de nuevo.",
       "storedKeyReenter": "No se pudo descifrar la clave de API guardada; vuelve a ingresar tu clave.",
       "apiKeyRequired": "La clave de API es obligatoria",
       "validateWithProviderFailed": "No se pudo validar la clave de API con el proveedor.",
@@ -20741,6 +20743,19 @@
         "manual": "Fijado a mano",
         "openrouter": "De OpenRouter"
       },
+      "holds": {
+        "title": "Pendientes de aprobación",
+        "help": "El precio de OpenRouter para estos modelos ha cambiado más de la mitad respecto al precio actual o al último precio que fijó o aprobó una persona. El precio actual sigue en uso hasta que apruebes el nuevo.",
+        "change": "Ahora {fromIn} entrada / {fromOut} salida. OpenRouter: {toIn} entrada / {toOut} salida.",
+        "review": "Revisar",
+        "reviewTitle": "Revisar el cambio de precio",
+        "lastChecked": "Última comprobación:",
+        "approve": "Usar el precio nuevo",
+        "dismiss": "Mantener el precio actual",
+        "approved": "El precio nuevo ya está en uso.",
+        "dismissed": "Se mantiene el precio actual.",
+        "working": "Guardando…"
+      },
       "missing": {
         "title": "Falta el precio",
         "help": "Estos modelos se usaron en los últimos 30 días sin precio, así que su coste no se registró. Fija un precio para contar las llamadas nuevas.",
@@ -20749,7 +20764,8 @@
       "setPrice": "Fijar precio",
       "table": {
         "title": "Precios vigentes",
-        "help": "Por millón de tokens."
+        "help": "Por millón de tokens.",
+        "followNote": "Los precios de los modelos de OpenRouter se comparan con la lista de OpenRouter una vez al día. Los cambios pequeños se aplican; los grandes esperan aprobación."
       },
       "columns": {
         "model": "Modelo",
@@ -20761,7 +20777,7 @@
       "edit": "Editar",
       "editor": {
         "title": "Fijar un precio",
-        "help": "Usa el proveedor y el nombre del modelo tal como aparecen en el uso. El precio se aplica desde ahora."
+        "help": "Usa el proveedor y el nombre del modelo tal como aparecen en el uso. El precio se aplica desde ahora. En un modelo de chat de OpenRouter, la siguiente comprobación diaria lo sustituye por el precio de OpenRouter, salvo que la diferencia sea de más de la mitad."
       },
       "fields": {
         "provider": "Proveedor",
@@ -20782,7 +20798,10 @@
         "invalid": "Revisa el proveedor, el modelo, los precios y el motivo.",
         "invalid_ai_price": "Revisa el proveedor, el modelo y los precios.",
         "reason_required": "Escribe un motivo de al menos 10 caracteres.",
-        "rate_limited": "Demasiados cambios. Inténtalo de nuevo en un momento."
+        "rate_limited": "Demasiados cambios. Inténtalo de nuevo en un momento.",
+        "ai_price_hold_not_open": "Este cambio ya se había resuelto. La lista se ha actualizado.",
+        "ai_price_hold_changed": "El precio de OpenRouter ha vuelto a cambiar. Revisa los números nuevos.",
+        "ai_price_hold_stale": "El precio de OpenRouter para este modelo se comprobó hace más de dos días y puede estar desactualizado. Espera a la próxima comprobación diaria o mantén el precio actual."
       }
     },
     "nearLimits": {

@@ -238,7 +238,7 @@ export async function POST(request: Request) {
     const requestedBaseUrl = typeof body.base_url === 'string' ? body.base_url.trim() : ''
 
     const rawKey = typeof body.api_key === 'string' ? body.api_key.trim() : ''
-    if (provider === 'gemini' && rawKey) return bad('Gemini uses the server-side GEMINI_API_KEY.')
+    if (provider === 'gemini' && rawKey) return bad(t('ai.geminiNoKey'))
 
     // Knowledge embeddings use the platform's key (managed AI PR 4): a
     // workspace embeddings key is no longer accepted here. A key stored
@@ -267,7 +267,7 @@ export async function POST(request: Request) {
     }
     if (provider === 'gemini') {
       apiKeyPlain = geminiApiKey()
-      if (!apiKeyPlain) return bad('Set GEMINI_API_KEY on the server before selecting Gemini.')
+      if (!apiKeyPlain) return bad(t('ai.geminiUnavailable'))
     } else if (rawKey) {
       apiKeyPlain = rawKey
     } else if (existing?.provider === provider && existing.api_key) {
