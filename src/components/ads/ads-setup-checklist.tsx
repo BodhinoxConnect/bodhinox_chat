@@ -89,7 +89,7 @@ export function AdsSetupChecklist({ steps, canFix, dismissible = true, disabledR
     <section data-support-area="ads.setup" className="rounded-group border border-separator bg-grouped-surface" aria-labelledby="ads-setup-title" data-testid="ads-setup">
       <div className="flex items-start justify-between gap-3 px-4 pt-4">
         <div className="min-w-0">
-          <h2 id="ads-setup-title" className="text-sm font-semibold text-foreground">{t('title')}</h2>
+          <h2 id="ads-setup-title" className="text-sm font-semibold text-foreground">{t(done === steps.length ? 'allDone' : 'title')}</h2>
           <p className="mt-0.5 text-xs text-muted-foreground">{t('progress', { done, total: steps.length })}</p>
         </div>
         {dismissible && (

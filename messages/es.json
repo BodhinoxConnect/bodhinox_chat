@@ -19809,7 +19809,8 @@
       "rules": "Reglas",
       "automation": "Automatización",
       "forms": "Formularios",
-      "results": "Resultados"
+      "results": "Resultados",
+      "setup": "Configuración"
     },
     "table": {
       "level": "Mostrar",
@@ -20634,6 +20635,7 @@
     "conversionsBlurb": "Leads y compras de tus chats, informados a Meta para que encuentre personas como tus clientes.",
     "setup": {
       "title": "Termina de configurar los anuncios",
+      "allDone": "Los anuncios están configurados",
       "progress": "{done} de {total} listos",
       "hide": "Ocultar configuración",
       "done": "Listo",
@@ -20801,7 +20803,26 @@
       "viewLeadsNamed": "Ver clientes potenciales de {form}"
     },
     "tabsLabel": "Vistas de anuncios",
-    "actionsFor": "Acciones de {name}"
+    "actionsFor": "Acciones de {name}",
+    "writer": {
+      "title": "Ten un anuncio listo en minutos",
+      "subtitle": "Rellena los espacios. Khaga escribe tres versiones y tú eliges una.",
+      "sentence": "Escribe un anuncio para <business></business>. La oferta es <offer></offer>. Quiero llegar a <people></people>.",
+      "sentenceWebsite": "Abre <website></website>.",
+      "write": "Escribir 3 anuncios",
+      "labels": {
+        "business": "De qué trata el anuncio",
+        "offer": "Oferta",
+        "people": "Personas a las que llegar",
+        "website": "Dirección del sitio web"
+      },
+      "hints": {
+        "business": "tu producto o negocio",
+        "offer": "p. ej. 20 % menos esta semana",
+        "people": "p. ej. padres jóvenes en Pune",
+        "website": "https://"
+      }
+    }
   },
   "Appointments": {
     "title": "Citas",

@@ -17,12 +17,14 @@ import { RailTip } from '@/components/ui/rail-tip';
 
 // Folded or open, remembered in this browser like the Inbox's folder list.
 const COLLAPSED_KEY = 'wacrm:contacts:rail-collapsed';
-const SHEET = 'border-separator hidden h-full shrink-0 flex-col border-e bg-[color-mix(in_srgb,var(--foreground)_3%,var(--card))] lg:flex';
-const TOGGLE = 'text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground inline-flex size-8 items-center justify-center rounded-lg transition-colors duration-150 outline-none focus-visible:ring-3 focus-visible:ring-ring/50';
+// The list's look, shared with the Ads page's list (ads-rail.tsx).
+export const RAIL_SHEET = 'border-separator hidden h-full shrink-0 flex-col border-e bg-[color-mix(in_srgb,var(--foreground)_3%,var(--card))] lg:flex';
+export const RAIL_TOGGLE = 'text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground inline-flex size-8 items-center justify-center rounded-lg transition-colors duration-150 outline-none focus-visible:ring-3 focus-visible:ring-ring/50';
 
 // Apple's sidebar (Mail, Finder): icons in the accent blue, text in the text colour, a soft grey pill on the
 // open view, no boxes. The list sits on a sheet a step darker than the page beside it.
-const ROW = 'flex h-8 w-full min-w-0 items-center gap-2 rounded-[8px] px-2 text-start text-[13px] text-foreground transition-colors duration-150 outline-none focus-visible:ring-3 focus-visible:ring-ring/50';
+export const RAIL_ROW = 'flex h-8 w-full min-w-0 items-center gap-2 rounded-[8px] px-2 text-start text-[13px] text-foreground transition-colors duration-150 outline-none focus-visible:ring-3 focus-visible:ring-ring/50';
+export const RAIL_ICON_ROW = 'text-primary inline-flex size-8 items-center justify-center rounded-lg transition-colors duration-150 outline-none focus-visible:ring-3 focus-visible:ring-ring/50';
 
 export function ContactsShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -69,7 +71,7 @@ export function ContactsShell({ children }: { children: ReactNode }) {
             href={item.href}
             aria-label={item.label}
             aria-current={active ? 'page' : undefined}
-            className={cn('text-primary inline-flex size-8 items-center justify-center rounded-lg transition-colors duration-150 outline-none focus-visible:ring-3 focus-visible:ring-ring/50', active ? 'bg-foreground/[0.08] dark:bg-foreground/[0.12]' : 'hover:bg-foreground/[0.05]')}
+            className={cn(RAIL_ICON_ROW, active ? 'bg-foreground/[0.08] dark:bg-foreground/[0.12]' : 'hover:bg-foreground/[0.05]')}
           >
             <item.icon className="size-4" aria-hidden />
           </Link>
@@ -84,7 +86,7 @@ export function ContactsShell({ children }: { children: ReactNode }) {
         <Link
           href={item.href}
           aria-current={active ? 'page' : undefined}
-          className={cn(ROW, item.preview && 'gap-1.5', active ? 'bg-foreground/[0.08] font-medium dark:bg-foreground/[0.12]' : 'hover:bg-foreground/[0.04] dark:hover:bg-foreground/[0.06]')}
+          className={cn(RAIL_ROW, item.preview && 'gap-1.5', active ? 'bg-foreground/[0.08] font-medium dark:bg-foreground/[0.12]' : 'hover:bg-foreground/[0.04] dark:hover:bg-foreground/[0.06]')}
         >
           <item.icon className="text-primary size-4 shrink-0" aria-hidden />
           <span className="truncate">{item.label}</span>
@@ -97,25 +99,25 @@ export function ContactsShell({ children }: { children: ReactNode }) {
   return (
     <div className="studio-fill bg-card flex min-h-0 min-w-0 flex-1" data-testid="contacts-shell">
       {collapsed ? (
-        <nav aria-label={ts('contacts')} data-contacts-rail="collapsed" className={cn(SHEET, 'w-11 items-center py-2')}>
+        <nav aria-label={ts('contacts')} data-contacts-rail="collapsed" className={cn(RAIL_SHEET, 'w-11 items-center py-2')}>
           <ul className="flex w-full flex-col items-center gap-1">{items.map(iconRow)}</ul>
           <ul className="border-separator mt-2 flex w-full flex-col items-center gap-1 border-t pt-2">{more.map(iconRow)}</ul>
           <div className="min-h-0 flex-1" />
           <RailTip label={ts('expandSidebar')}>
-            <button type="button" onClick={() => collapse(false)} aria-label={ts('expandSidebar')} className={TOGGLE}>
+            <button type="button" onClick={() => collapse(false)} aria-label={ts('expandSidebar')} className={RAIL_TOGGLE}>
               <ChevronsRight className="size-4 rtl:-scale-x-100" aria-hidden />
             </button>
           </RailTip>
         </nav>
       ) : (
-        <nav aria-label={ts('contacts')} data-contacts-rail className={cn(SHEET, 'w-[200px]')}>
+        <nav aria-label={ts('contacts')} data-contacts-rail className={cn(RAIL_SHEET, 'w-[200px]')}>
           <div className="slim-scroll min-h-0 flex-1 overflow-y-auto px-2 py-2">
             <ul className="space-y-px">{items.map(row)}</ul>
             <p aria-hidden className="text-muted-foreground mt-4 px-2 pb-1 text-xs font-semibold">{ts('more')}</p>
             <ul className="space-y-px">{more.map(row)}</ul>
           </div>
           <div className="border-separator flex shrink-0 justify-end border-t px-2 py-1.5">
-            <button type="button" onClick={() => collapse(true)} aria-label={ts('collapseSidebar')} title={ts('collapseSidebar')} className={TOGGLE}>
+            <button type="button" onClick={() => collapse(true)} aria-label={ts('collapseSidebar')} title={ts('collapseSidebar')} className={RAIL_TOGGLE}>
               <ChevronsLeft className="size-4 rtl:-scale-x-100" aria-hidden />
             </button>
           </div>

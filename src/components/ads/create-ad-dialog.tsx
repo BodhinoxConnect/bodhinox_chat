@@ -35,6 +35,7 @@ import { countryName } from '@/lib/geo/country';
 import { cn } from '@/lib/utils';
 import type { LinkedAdAccount } from '@/lib/meta-ads/accounts';
 import { ChoiceList, ChoiceRow } from '@/components/ui/choice-list';
+import type { AdStart } from './ad-writer';
 import { AdPreview } from './ad-preview';
 import { formatMoneyValue } from './ads-shared';
 import { LeadFormDialog } from './lead-form-dialog';
@@ -125,10 +126,12 @@ export interface CreateAdDialogProps {
   /** Preselected ad account (the page's selection), else the primary one. */
   adAccountId: string | null;
   pageName: string | null;
+  /** A version Khaga wrote on the Ads tab: opens on step 2 with its type and text filled in. A new object each time. */
+  start?: AdStart | null;
   onCreated: () => void;
 }
 
-export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, pageName, onCreated }: CreateAdDialogProps) {
+export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, pageName, start: startFrom = null, onCreated }: CreateAdDialogProps) {
   const t = useTranslations('Ads.create');
   const { formatWith, timeZone } = useWorkspaceTime();
   const locale = useLocale();
@@ -261,6 +264,20 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
       return at && at.getTime() > Date.now() ? current : toZonedInput(new Date(), timeZone);
     });
   }, [open, adAccountId, accounts, timeZone]);
+
+  // After the reset above, so it opens on step 2. The image and name of an earlier ad do not carry over.
+  useEffect(() => {
+    if (!startFrom) return;
+    setKind(startFrom.kind);
+    setPrimaryText(startFrom.primaryText);
+    setHeadline(startFrom.headline);
+    setDescription(startFrom.kind === 'instagram_direct' ? '' : startFrom.description);
+    if (startFrom.linkUrl) setLinkUrl(startFrom.linkUrl);
+    setImagePrompt(startFrom.about);
+    setImage(null);
+    setName('');
+    setStep('audience');
+  }, [startFrom]);
 
   useEffect(() => {
     if (!open || kind !== 'lead_form' || forms) return;

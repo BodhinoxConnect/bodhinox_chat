@@ -19809,7 +19809,8 @@
       "rules": "규칙",
       "automation": "자동화",
       "forms": "양식",
-      "results": "성과"
+      "results": "성과",
+      "setup": "설정"
     },
     "table": {
       "level": "표시",
@@ -20634,6 +20635,7 @@
     "conversionsBlurb": "채팅에서 나온 리드와 구매를 Meta에 알려 고객과 비슷한 사람을 찾게 합니다.",
     "setup": {
       "title": "광고 설정 마치기",
+      "allDone": "광고 설정이 끝났습니다",
       "progress": "{total}단계 중 {done}단계 완료",
       "hide": "설정 숨기기",
       "done": "완료",
@@ -20801,7 +20803,26 @@
       "viewLeadsNamed": "{form}의 잠재 고객 보기"
     },
     "tabsLabel": "광고 보기",
-    "actionsFor": "{name} 작업"
+    "actionsFor": "{name} 작업",
+    "writer": {
+      "title": "몇 분 만에 광고 준비하기",
+      "subtitle": "빈칸을 채우면 Khaga가 세 가지 광고를 써 드려요. 하나를 고르세요.",
+      "sentence": "<business></business> 광고를 써 주세요. 혜택은 <offer></offer>입니다. 알리고 싶은 사람은 <people></people>입니다.",
+      "sentenceWebsite": "광고를 누르면 <website></website> 페이지가 열립니다.",
+      "write": "광고 3개 쓰기",
+      "labels": {
+        "business": "광고할 내용",
+        "offer": "혜택",
+        "people": "알리고 싶은 사람",
+        "website": "웹사이트 주소"
+      },
+      "hints": {
+        "business": "제품 또는 비즈니스",
+        "offer": "예: 이번 주 20% 할인",
+        "people": "예: 푸네의 젊은 부모",
+        "website": "https://"
+      }
+    }
   },
   "Appointments": {
     "title": "예약",

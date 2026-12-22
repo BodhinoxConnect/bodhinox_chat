@@ -19809,7 +19809,8 @@
       "rules": "Rules",
       "automation": "Automation",
       "forms": "Forms",
-      "results": "Results"
+      "results": "Results",
+      "setup": "Setup"
     },
     "table": {
       "level": "Show",
@@ -20634,6 +20635,7 @@
     "conversionsBlurb": "Leads and purchases from your chats, reported back to Meta so it finds people like your customers.",
     "setup": {
       "title": "Finish setting up ads",
+      "allDone": "Ads are set up",
       "progress": "{done} of {total} done",
       "hide": "Hide setup",
       "done": "Done",
@@ -20801,7 +20803,26 @@
       "viewLeadsNamed": "View leads from {form}"
     },
     "tabsLabel": "Ads views",
-    "actionsFor": "Actions for {name}"
+    "actionsFor": "Actions for {name}",
+    "writer": {
+      "title": "Get an ad ready in minutes",
+      "subtitle": "Fill in the blanks. Khaga writes three versions and you pick one.",
+      "sentence": "Write an ad for <business></business>. The offer is <offer></offer>. I want to reach <people></people>.",
+      "sentenceWebsite": "It opens <website></website>.",
+      "write": "Write 3 ads",
+      "labels": {
+        "business": "What the ad is for",
+        "offer": "Offer",
+        "people": "People to reach",
+        "website": "Website address"
+      },
+      "hints": {
+        "business": "your product or business",
+        "offer": "e.g. 20% off this week",
+        "people": "e.g. young parents in Pune",
+        "website": "https://"
+      }
+    }
   },
   "Appointments": {
     "title": "Appointments",
