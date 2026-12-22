@@ -1,6 +1,6 @@
 import { assertBotRepliesEnabled } from '@/lib/whatsapp/bot-pause'
 import { ConsentSuppressedError } from '@/lib/whatsapp/bot-pause-error'
-import { automatedConsentRefusal } from '@/lib/contacts/send-suppression'
+import { automatedConsentRefusal, marketingOptedOut } from '@/lib/contacts/send-suppression'
 import { assertOutboundAllowed } from '@/lib/billing/suspension'
 import { markMessageRoute, sendTemplateRouted } from '@/lib/whatsapp/marketing-route'
 import { sendTextMessage, type MetaSendResult } from '@/lib/whatsapp/meta-api'
@@ -162,6 +162,7 @@ type SendInput =
  * Bot sends stop while an agent has taken over; service messages skip only
  * that pause. Both still refuse a suspended workspace. A template, service or
  * not, is also refused when the workspace's opt-out covers utility messages (v1.1-i).
+ * A MARKETING template to an opted-out contact is refused in `attempt`, once its category is known.
  */
 async function assertMaySend(input: SendInput): Promise<void> {
   if (input.serviceMessage) await assertOutboundAllowed(input.accountId)
@@ -261,6 +262,9 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
       // A business-initiated template from a rule or flow can run for a whole audience: it shares the
       // number's bulk rate with campaigns (lib/whatsapp/send-pacing). Free-text replies are not paced.
       await paceBulkSend(input.accountId, config.phone_number_id)
+      // Read last, after any pacing wait. A template we have no row for has no known category and goes as before.
+      if ((templateRow?.category ?? '').toUpperCase() === 'MARKETING' && await marketingOptedOut(input.accountId, input.contactId))
+        throw new ConsentSuppressedError()
       await input.beforeSend?.()
       return sendTemplateRouted({
         phoneNumberId: config.phone_number_id,

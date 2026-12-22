@@ -122,6 +122,13 @@ describe.skipIf(!ownerUrl||!workerUrl)('atomic authenticated campaign creation',
     expect((await owner.query('SELECT count(*)::int AS count FROM broadcasts WHERE account_id=$1 AND name=$2',[accountId,input.name])).rows[0].count).toBe(0);
   });
 
+  it('refuses a template with a named placeholder, which a campaign cannot fill, and writes nothing',async()=>{
+    const named=randomUUID(),input={...payload(),templateId:named,variables:{}};
+    await owner.query("INSERT INTO message_templates(id,account_id,user_id,name,body_text,status) VALUES($1,$2,$3,'named_template','Hi {{first_name}}','APPROVED')",[named,accountId,userId]);
+    await expect(createCampaign(scope,input)).rejects.toMatchObject({status:400,message:expect.stringContaining('{{first_name}}')});
+    expect((await owner.query('SELECT count(*)::int AS count FROM broadcasts WHERE account_id=$1 AND name=$2',[accountId,input.name])).rows[0].count).toBe(0);
+  });
+
   it('returns the campaign already created for a repeated client request id, once per workspace',async()=>{
     const clientRequestId=randomUUID(),input={...payload(),clientRequestId,audience:{type:'tags' as const,tagIds:[tagId]}};
     const first=await createCampaign(scope,input);

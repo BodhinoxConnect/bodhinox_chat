@@ -5220,7 +5220,8 @@
         "addToEmailListHelp": "Choose the button where the customer agrees to emails. Only a tap on that button in this run sends their email. Mailchimp emails them to confirm first.",
         "emailListButton": "Consent button",
         "emailListNeedsButton": "Choose the button where the customer agrees to emails",
-        "emailListButtonNotUnique": "The consent button is on more than one step: give it a reply id no other button or list row in this flow uses"
+        "emailListButtonNotUnique": "The consent button is on more than one step: give it a reply id no other button or list row in this flow uses",
+        "consentNeedsButton": "Record consent saves an opt-in only right after the customer taps a button or list option. Connect this step directly to that button."
       },
       "randomizer": {
         "title": "Split the traffic",
@@ -9761,6 +9762,7 @@
     },
     "templateSend": {
       "authOnlyInbox": "Authentication templates can only be sent from the inbox or the API, where a one-time code is entered for one person. Campaigns, automations and flows cannot send them.",
+      "namedPlaceholders": "This template uses named placeholders such as {example}. Campaigns, automations and flows can only fill numbered placeholders like {numbered}.",
       "valueNotText": "{field} must be text.",
       "valueTooLong": "{field} can be at most {max} characters.",
       "valueNotList": "{field} must be a list of values.",

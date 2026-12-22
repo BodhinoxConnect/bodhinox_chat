@@ -5220,7 +5220,8 @@
         "addToEmailListHelp": "고객이 이메일 수신에 동의하는 버튼을 선택하세요. 이번 실행에서 그 버튼을 눌렀을 때만 이메일이 전송됩니다. Mailchimp가 먼저 확인 이메일을 보냅니다.",
         "emailListButton": "동의 버튼",
         "emailListNeedsButton": "고객이 이메일 수신에 동의하는 버튼을 선택하세요",
-        "emailListButtonNotUnique": "동의 버튼이 여러 단계에 있습니다. 이 플로우의 다른 버튼이나 목록 행이 쓰지 않는 응답 ID를 지정하세요"
+        "emailListButtonNotUnique": "동의 버튼이 여러 단계에 있습니다. 이 플로우의 다른 버튼이나 목록 행이 쓰지 않는 응답 ID를 지정하세요",
+        "consentNeedsButton": "수신 동의 기록은 고객이 버튼이나 목록 옵션을 누른 직후에만 수신 동의를 저장합니다. 이 단계를 해당 버튼에 바로 연결하세요."
       },
       "randomizer": {
         "title": "트래픽 나누기",
@@ -9761,6 +9762,7 @@
     },
     "templateSend": {
       "authOnlyInbox": "인증 템플릿은 한 사람에게 일회용 코드를 입력하는 받은편지함이나 API에서만 보낼 수 있습니다. 캠페인, 자동화, 플로우에서는 보낼 수 없습니다.",
+      "namedPlaceholders": "이 템플릿은 {example}처럼 이름이 있는 자리표시자를 사용합니다. 캠페인, 자동화, 플로우는 {numbered} 같은 번호 자리표시자만 채울 수 있습니다.",
       "valueNotText": "{field}은(는) 텍스트여야 합니다.",
       "valueTooLong": "{field}은(는) 최대 {max}자까지 입력할 수 있습니다.",
       "valueNotList": "{field}은(는) 값 목록이어야 합니다.",

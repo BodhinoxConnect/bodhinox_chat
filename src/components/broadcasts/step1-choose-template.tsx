@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { FileText, ArrowRight, Search, Plus, RotateCw, Clock } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { templateSendRefusal } from '@/lib/whatsapp/template-send-params';
+import { templateKindOf } from '@/lib/whatsapp/template-validators';
 import { campaignSelectable } from '@/components/broadcasts/template-selectable';
 import { templateApprovalAutosendPublicEnabled } from '@/lib/broadcasts/template-autosend-flag';
 import { useCan } from '@/hooks/use-can';
@@ -221,8 +222,8 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
           {shown.map((template) => {
             const isSelected = selectedTemplate?.id === template.id;
             const catColor = categoryColors[template.category] ?? categoryColors.Utility;
-            // Authentication templates carry a code typed for one person; the server refuses them too.
-            const refused = templateSendRefusal(template, 'campaign') !== null;
+            // Authentication templates carry a code typed for one person, and named placeholders cannot be filled; the server refuses both too.
+            const refused = templateSendRefusal(template, 'campaign');
             const selectable = sendable(template);
 
             return (
@@ -250,7 +251,7 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
                 <p className="line-clamp-3 text-xs text-muted-foreground">{template.body_text}</p>
                 {refused && (
                   <p id={`tpl-refused-${template.id}`} className="text-[11px] text-amber-700 dark:text-amber-400">
-                    {t('chooseTemplate.authNotForCampaigns')}
+                    {templateKindOf(template) === 'authentication' ? t('chooseTemplate.authNotForCampaigns') : refused}
                   </p>
                 )}
                 <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
