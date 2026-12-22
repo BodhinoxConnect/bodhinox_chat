@@ -17967,7 +17967,7 @@
     },
     "automation_notice": {
       "label": "Avisos de automatizaciones",
-      "description": "El paso Avisar al equipo de una automatización te avisa sobre una conversación."
+      "description": "El paso Avisar al equipo de una automatización te avisa sobre una conversación. Los propietarios y administradores también reciben aquí los avisos de anuncios: un nuevo lead, un anuncio rechazado o una regla de anuncios."
     },
     "webhook_disabled": {
       "label": "Webhooks desactivados",

@@ -26,6 +26,7 @@ import { metaAdsConfig, missingScopes } from './config';
 import { LEADS_SYNC_JOB } from './schedule';
 import { loadActiveConnectionTx, type ActiveConnectionSecrets } from './connection';
 import { getLead, isMetaThrottle, isMetaTokenInvalid, listFormLeads, listLeadForms, metaErrorCode, type MetaLead, type MetaLeadField } from './graph';
+import { notifyNewAdLead } from '@/lib/notifications/emit';
 import { workspaceTimezone } from '@/lib/analytics/range';
 import { toZonedIso } from '@/lib/time/workspace-time';
 
@@ -56,6 +57,8 @@ const CLOSED_FORM = new Set(['ARCHIVED', 'DELETED']);
 const GRAPH_CURSOR = /^[\w=+/-]{1,2048}$/;
 /** Statuses that are final for the fetch and backfill paths: an erased lead is a tombstone. */
 const FINAL_STATUSES = ['fetched', 'erased'];
+/** A lead only the backfill found (its webhook was missed) alerts while it is this new, so a first sync of old leads stays quiet. */
+const LEAD_ALERT_MAX_AGE_MS = 60 * 60_000;
 
 // ---------------------------------------------------------------- webhook intake
 
@@ -225,7 +228,10 @@ function leadTime(value: string | null): Date | null {
  * Stores fetched answers and the matched contact; creates the row when the
  * backfill found it first. A lead already fetched, or erased (a tombstone), is
  * left alone before any contact is matched or created, so a re-read never
- * re-imports erased answers or re-creates a deleted contact.
+ * re-imports erased answers or re-creates a deleted contact. Owners and admins
+ * are alerted in the same transaction when the lead is new: its webhook
+ * recorded it (still pending, or its fetch had failed), or the backfill found
+ * it within LEAD_ALERT_MAX_AGE_MS.
  */
 export async function storeFetchedLeadTx(tx: TenantTransaction, accountId: string, connectionId: string, pageId: string | null, lead: MetaLead): Promise<void> {
   const current = await tx.$queryRaw<{ status: string }[]>`
@@ -233,17 +239,20 @@ export async function storeFetchedLeadTx(tx: TenantTransaction, accountId: strin
   if (current[0] && FINAL_STATUSES.includes(current[0].status)) return;
   const fields = boundFieldData(lead.fieldData);
   const contactId = await matchLeadContactTx(tx, accountId, leadIdentity(fields));
-  await tx.$executeRaw`
+  const createdAt = leadTime(lead.createdTime);
+  const stored = await tx.$executeRaw`
     INSERT INTO meta_leads(account_id,connection_id,leadgen_id,form_id,ad_id,adset_id,campaign_id,page_id,ad_name,campaign_name,
       status,field_data,contact_id,lead_created_at,fetched_at,fetch_error_code)
     VALUES(${accountId}::uuid,${connectionId}::uuid,${lead.id},${lead.formId},${lead.adId},${lead.adsetId},${lead.campaignId},${pageId},
-      ${lead.adName},${lead.campaignName},'fetched',${JSON.stringify(fields)}::jsonb,${contactId}::uuid,${leadTime(lead.createdTime)},now(),NULL)
+      ${lead.adName},${lead.campaignName},'fetched',${JSON.stringify(fields)}::jsonb,${contactId}::uuid,${createdAt},now(),NULL)
     ON CONFLICT(account_id,leadgen_id) DO UPDATE SET
       form_id=COALESCE(EXCLUDED.form_id,meta_leads.form_id), ad_id=COALESCE(EXCLUDED.ad_id,meta_leads.ad_id),
       adset_id=EXCLUDED.adset_id, campaign_id=EXCLUDED.campaign_id, ad_name=EXCLUDED.ad_name, campaign_name=EXCLUDED.campaign_name,
       status='fetched', field_data=EXCLUDED.field_data, contact_id=COALESCE(EXCLUDED.contact_id,meta_leads.contact_id),
       lead_created_at=COALESCE(EXCLUDED.lead_created_at,meta_leads.lead_created_at), fetched_at=now(), fetch_error_code=NULL
     WHERE meta_leads.status NOT IN ('fetched','erased')`;
+  const isNew = current.length > 0 || (createdAt !== null && Date.now() - createdAt.getTime() < LEAD_ALERT_MAX_AGE_MS);
+  if (stored && isNew) await notifyNewAdLead(tx, accountId, { leadgenId: lead.id, adName: lead.adName });
 }
 
 /** Records a revoked or expired token so the settings card asks for a reconnect. */

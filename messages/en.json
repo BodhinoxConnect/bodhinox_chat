@@ -17967,7 +17967,7 @@
     },
     "automation_notice": {
       "label": "Automation notices",
-      "description": "An automation's Notify team step tells you about a conversation."
+      "description": "An automation's Notify team step tells you about a conversation. Owners and admins also get ads alerts here: a new lead, a rejected ad or an ad rule."
     },
     "webhook_disabled": {
       "label": "Webhooks switched off",

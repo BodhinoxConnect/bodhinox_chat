@@ -26,6 +26,7 @@ vi.mock('@/lib/db/tenant', () => ({
 }));
 
 import {
+  AD_LEAD_ALERT_HOURLY_CAP,
   ASSIGNED_MESSAGE_DEBOUNCE_MINUTES,
   describeFinishedCampaign,
   handoffBodyName,
@@ -33,6 +34,7 @@ import {
   notifyCampaignFinished,
   notifyInboundAlerts,
   notifyInboundAlertsTx,
+  notifyNewAdLead,
   notifyTemplateRejected,
 } from './emit';
 
@@ -181,6 +183,29 @@ describe('notifyTemplateRejected', () => {
     h.failTenant = true;
     vi.spyOn(console, 'error').mockImplementation(() => {});
     await expect(notifyTemplateRejected(row)).resolves.toEqual({ inApp: [], emailQueued: [] });
+  });
+});
+
+describe('notifyNewAdLead', () => {
+  const lead = { leadgenId: '999', adName: 'Diwali' };
+
+  it('tells owners and admins once per lead, naming the ad and opening Leads', async () => {
+    h.answers = [[{ user_id: 'admin-1' }], [{ used: 0 }]];
+    await notifyNewAdLead(tx as never, ACCOUNT, lead);
+    expect(h.queries[0].sql).toContain("role IN ('owner','admin')");
+    expect(h.create).toHaveBeenCalledWith(tx, {
+      accountId: ACCOUNT, userIds: ['admin-1'], event: 'automation_notice', title: 'New lead from the ad "Diwali"',
+      body: 'Open Leads to see the answers.', link: '/ads?tab=leads', dedupeKey: 'ad-lead:999',
+    });
+    h.answers = [[{ user_id: 'admin-1' }], [{ used: 0 }]];
+    await notifyNewAdLead(tx as never, ACCOUNT, { ...lead, adName: null });
+    expect(h.create).toHaveBeenLastCalledWith(tx, expect.objectContaining({ title: 'New lead from your lead form' }));
+  });
+
+  it('stops at the hourly cap', async () => {
+    h.answers = [[{ user_id: 'admin-1' }], [{ used: AD_LEAD_ALERT_HOURLY_CAP }]];
+    await notifyNewAdLead(tx as never, ACCOUNT, lead);
+    expect(h.create).not.toHaveBeenCalled();
   });
 });
 

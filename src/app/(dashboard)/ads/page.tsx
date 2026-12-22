@@ -10,13 +10,14 @@
 // ads created here), Leads (with the conversions sent to Meta), Audiences and
 // Results; under More: Campaigns (the campaign tree), Rules and Forms (instant
 // forms, each opening its leads). The last tab, date range and ad account are
-// kept in this browser. The page has one blue button, for the tab it is on
+// kept in this browser; /ads?tab=leads (the new lead alert) opens that tab. The page has one blue button, for the tab it is on
 // (Add ad, Add audience, Add rule, Add form). Admins create ads from "Add ad" once
 // ad management is on and the grant has the permissions. No Facebook code
 // loads on this page.
 
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { ExternalLink, Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
@@ -96,7 +97,16 @@ interface CreateState { manageEnabled: boolean; createMissingScopes: string[]; p
 const adsManagerUrl = (account: string) =>
   `https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=${encodeURIComponent(account)}`;
 
+// useSearchParams (the ?tab= link) needs a Suspense boundary for the production build.
 export default function AdsPage() {
+  return (
+    <Suspense fallback={<PageLoading />}>
+      <AdsPageContent />
+    </Suspense>
+  );
+}
+
+function AdsPageContent() {
   const t = useTranslations('Ads');
   // The page is named after its own tab (Ads), not the section (Campaigns).
   const tSection = useTranslations('Sidebar');
@@ -116,6 +126,18 @@ export default function AdsPage() {
   // Forms > View leads opens Leads filtered to that form (a fresh table per form).
   const [leadsForm, setLeadsForm] = useState<string | undefined>(undefined);
   const { numbers, loading: numbersLoading } = useWhatsAppNumbers();
+
+  // A link to a tab wins over the saved one. It is taken out of the address, so the same alert works again later.
+  const linkedTab = useSearchParams().get('tab');
+  useEffect(() => {
+    if (!linkedTab) return;
+    if (TABS.includes(linkedTab as Tab)) {
+      setAdding(false);
+      setLeadsForm(undefined);
+      setTab(linkedTab as Tab);
+    }
+    window.history.replaceState(null, '', '/ads');
+  }, [linkedTab]);
 
   const load = useCallback(async () => {
     setFailed(false);

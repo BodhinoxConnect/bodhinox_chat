@@ -3210,7 +3210,7 @@
     },
     "automation_notice": {
       "label": "自动化通知",
-      "description": "自动化的“通知团队”步骤告知您某个对话。"
+      "description": "自动化的“通知团队”步骤告知您某个对话。所有者和管理员还会在此收到广告提醒：新线索、被拒的广告或广告规则。"
     },
     "webhook_disabled": {
       "label": "Webhook 已关闭",

@@ -3210,7 +3210,7 @@
     },
     "automation_notice": {
       "label": "Automatisierungshinweise",
-      "description": "Der Schritt „Team benachrichtigen“ einer Automatisierung informiert Sie über eine Unterhaltung."
+      "description": "Der Schritt „Team benachrichtigen“ einer Automatisierung informiert Sie über eine Unterhaltung. Inhaber und Administratoren erhalten hier auch Anzeigenhinweise: ein neuer Lead, eine abgelehnte Anzeige oder eine Anzeigenregel."
     },
     "webhook_disabled": {
       "label": "Ausgeschaltete Webhooks",

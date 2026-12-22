@@ -3210,7 +3210,7 @@
     },
     "automation_notice": {
       "label": "Avis d’automatisation",
-      "description": "L’étape Prévenir l’équipe d’une automatisation vous signale une conversation."
+      "description": "L’étape Prévenir l’équipe d’une automatisation vous signale une conversation. Les propriétaires et administrateurs reçoivent aussi ici les alertes publicitaires : un nouveau lead, une publicité refusée ou une règle publicitaire."
     },
     "webhook_disabled": {
       "label": "Webhooks désactivés",

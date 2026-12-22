@@ -17967,7 +17967,7 @@
     },
     "automation_notice": {
       "label": "Avisos de automações",
-      "description": "A etapa Avisar a equipe de uma automação avisa você sobre uma conversa."
+      "description": "A etapa Avisar a equipe de uma automação avisa você sobre uma conversa. Proprietários e administradores também recebem aqui os avisos de anúncios: um novo lead, um anúncio rejeitado ou uma regra de anúncios."
     },
     "webhook_disabled": {
       "label": "Webhooks desativados",
