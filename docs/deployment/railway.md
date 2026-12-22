@@ -2400,3 +2400,10 @@ No order edit while a payment is still being booked (fix-m, wave 35.1, `feat/fix
 - **Tickets left without a link:** a ticket whose contact and chat were deleted the ordinary way (the note in part 1) is now listed on **Sales › Tickets** for owners, admins, its assignee and its creator. A later contact erasure still cannot find it.
 - **An outcome of "We could not confirm this was sent":** look in the chat, then settle it in **Settings › Needs review** (**Was sent** or **Send again**); the message is never sent again by itself.
 - **Rollback:** unset the variable on web, then on the worker. Queued solved messages are closed as not sent, queued webhooks are dropped, and endpoints keep their ticket events without receiving any. Leave the migrations in place.
+
+### Flow canvas on a phone (v2.2-c), off by default
+
+- **Migrations:** none. No job type, table, dependency, provider call or Meta permission.
+- **One new switch:** `FLOW_PHONE_CANVAS_ENABLED=true` (exactly) on Bodhinox-Web only; read at run time, so a restart is enough. With it off phones (below 768 px) get the Simple builder only, as before.
+- **Check (done when this passes):** on a real phone, create a blank flow, add two steps with **+**, move one by pressing and holding it, link an exit to an existing step, edit a text with the keyboard open, and set the flow live. Reload: the steps are where you left them.
+- **Rollback:** unset the variable. Flows made on a phone are ordinary drafts and stay as they are.

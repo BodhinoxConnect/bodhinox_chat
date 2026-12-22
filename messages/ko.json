@@ -5684,7 +5684,17 @@
       "messageTileHint": "{count}가지: 텍스트, 버튼, 미디어, 질문, 상점…",
       "insertStep": "여기에 단계 추가",
       "resetZoom": "100%로 확대/축소",
-      "showDetailsShort": "세부 정보"
+      "showDetailsShort": "세부 정보",
+      "phoneNewStep": "새 단계",
+      "phoneExistingStep": "기존 단계",
+      "phoneConnectHint": "이 출력을 캔버스에 이미 있는 단계에 연결하세요.",
+      "helpPanTouch": "캔버스나 단계 위를 한 손가락으로 끄세요.",
+      "helpZoomTouch": "두 손가락으로 벌리거나 오므리세요.",
+      "helpMove": "단계 옮기기",
+      "helpMoveTouch": "단계를 길게 누른 다음 끄세요.",
+      "helpConnect": "다음 단계 추가 또는 연결",
+      "helpConnectTouch": "단계 출력의 +를 누르세요. 출력의 점을 누르면 이어지는 곳을 바꿀 수 있습니다.",
+      "helpSelectTouch": "단계를 누르면 설정이 열립니다."
     },
     "goLive": {
       "progress": "문제 {index}/{total}. 다음 문제를 보려면 운영 시작을 다시 누르세요.",

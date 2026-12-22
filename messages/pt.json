@@ -5684,7 +5684,17 @@
       "messageTileHint": "{count} tipos: texto, botões, mídia, perguntas, loja…",
       "insertStep": "Adicionar um passo aqui",
       "resetZoom": "Zoom em 100%",
-      "showDetailsShort": "Detalhes"
+      "showDetailsShort": "Detalhes",
+      "phoneNewStep": "Nova etapa",
+      "phoneExistingStep": "Etapa existente",
+      "phoneConnectHint": "Conecte esta saída a uma etapa que já está na tela.",
+      "helpPanTouch": "Arraste com um dedo, na tela ou sobre uma etapa.",
+      "helpZoomTouch": "Faça o gesto de pinça com dois dedos.",
+      "helpMove": "Mover uma etapa",
+      "helpMoveTouch": "Toque e segure uma etapa e depois arraste.",
+      "helpConnect": "Adicionar ou conectar a próxima etapa",
+      "helpConnectTouch": "Toque em + na saída de uma etapa. Toque no ponto da saída para mudar aonde ela leva.",
+      "helpSelectTouch": "Toque em uma etapa para abrir as configurações dela."
     },
     "goLive": {
       "progress": "Problema {index} de {total}. Toque em Ativar de novo para ver o próximo.",

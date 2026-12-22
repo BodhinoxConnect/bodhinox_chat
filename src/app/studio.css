@@ -239,6 +239,14 @@ button:not(:disabled), a { touch-action: manipulation; }
 .flow-studio .react-flow__node:focus-visible { outline: none; }
 .flow-studio .react-flow__node:focus-visible .flow-studio-card { border-color: var(--primary); box-shadow: 0 0 0 4px color-mix(in oklab, var(--primary) 25%, transparent), 0 10px 28px -14px rgb(15 23 42 / 0.2); }
 
+/* The canvas on a phone (v2.2-c): holding a step lifts it instead of selecting its text, and the 12px output dots
+   and the tools on a line are large enough for a finger. */
+[data-phone-canvas] .react-flow__node { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+/* React Flow turns taps off on a dot that cannot start a line (isConnectableStart is off here); a locked canvas has no .connectable. */
+[data-phone-canvas] .react-flow__handle.source.connectable { pointer-events: all; cursor: pointer; }
+[data-phone-canvas] .react-flow__handle.source::after { content: ''; position: absolute; inset: -16px; }
+[data-phone-canvas] [data-edge-tools] button { min-width: 36px; min-height: 36px; }
+
 /* Khaga beside the Support panel: the Khaga sun in 3D (khaga-sun-3d.tsx) with a warm glow that breathes
    behind it. The petals turn slowly; the eyes blink, and look around on hover;
    it rises in once. Motion stops for reduced-motion users. */
