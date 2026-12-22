@@ -89,6 +89,18 @@ describe('analytics redesign helpers', () => {
     expect(overview).toContain('aria-label="Analytics.channel.label"');
     expect(overview).toContain('data-number-filter');
   });
+
+  it('offers the comparison, on by default, except where no earlier period is loaded', () => {
+    const header = (path: string) => {
+      nav.path = path;
+      return render(<AnalyticsFiltersProvider><AnalyticsHeader /></AnalyticsFiltersProvider>);
+    };
+    for (const path of ['/analytics', '/analytics/calls', '/analytics/webchat']) {
+      expect(header(path)).toMatch(/aria-pressed="true"[^>]*>(?:(?!<\/button>).)*Analytics\.kit\.compare/);
+    }
+    expect(header('/analytics/failures')).not.toContain('Analytics.kit.compare');
+    expect(header('/analytics/message-log')).not.toContain('Analytics.kit.compare');
+  });
 });
 
 describe('workspace widgets', () => {

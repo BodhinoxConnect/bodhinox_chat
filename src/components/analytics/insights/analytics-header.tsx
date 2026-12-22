@@ -8,9 +8,10 @@
  * is compared with.
  */
 
-import { useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { usePathname } from 'next/navigation';
 import { useFormatter, useTranslations } from 'next-intl';
+import { Check } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/ui/page-header';
@@ -21,6 +22,7 @@ import { NONE, NumberFilter, filterTrigger, type Preset } from '@/components/ana
 import { customRangeIssue } from '@/lib/analytics/saved-report-shape';
 import { useAnalyticsFilters } from './context';
 import { DatePicker } from '@/components/ui/date-picker';
+import { cn } from '@/lib/utils';
 
 const QUICK: Exclude<Preset, 'custom'>[] = ['today', '7d', '30d', '90d'];
 const CALENDAR: Exclude<Preset, 'custom'>[] = ['this_week', 'last_week', 'this_month', 'last_month'];
@@ -96,31 +98,42 @@ export function CustomRangePopover({ anchor, open, onOpenChange, initial, today,
   );
 }
 
-export function AnalyticsHeader() {
+type Hidden = 'channel' | 'number' | 'compare';
+
+/** The filters in one row; from lg up it stays at the top while the page scrolls. `hide` leaves out what a screen cannot filter by. */
+export function FilterBar({ hide = [], children }: { hide?: Hidden[]; children?: ReactNode }) {
   const t = useTranslations('Analytics.insights');
+  const tk = useTranslations('Analytics.kit');
   const tr = useTranslations('Analytics.range');
   const tc = useTranslations('Analytics.channel');
-  const format = useFormatter();
-  const tab = tabOf(usePathname());
-  const { range, setRange, channel, setChannel, number, setNumber, numbers, shown } = useAnalyticsFilters();
+  const day = useDay();
+  const { range, setRange, channel, setChannel, number, setNumber, numbers, compare, setCompare, shown } = useAnalyticsFilters();
   const [customOpen, setCustomOpen] = useState(false);
+  const [stuck, setStuck] = useState(false);
   const periodRef = useRef<HTMLButtonElement>(null);
+  const topRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!topRef.current) return;
+    const observer = new IntersectionObserver(([entry]) => setStuck(!entry.isIntersecting));
+    observer.observe(topRef.current);
+    return () => observer.disconnect();
+  }, []);
   const custom = range.preset === 'custom';
-  const day = (d: string) => format.dateTime(new Date(`${d}T00:00:00Z`), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
   const customLabel = custom && range.from && range.to ? (range.from === range.to ? day(range.from) : `${day(range.from)} – ${day(range.to)}`) : tr('custom');
   const today = shown?.range.endDay && ENDS_TODAY.has(shown.range.preset ?? '') ? shown.range.endDay : browserToday();
 
   // One menu for the longer periods: a calendar period, or custom dates (the popover). Custom dates show as the
   // menu's value; "Custom dates" stays in the list so they can be changed again.
   const periodPick = custom ? 'custom' : CALENDAR.includes(range.preset as (typeof CALENDAR)[number]) ? range.preset : NONE;
-  // Calls are WhatsApp only (v2.0-f): no channel menu, the number filter always, WhatsApp in the caption.
-  const callsTab = tab === 'calls';
-  // Website chat (v1.2-w8): neither the channel menu nor the number filter applies.
-  const webchatTab = tab === 'webchat';
 
   return (
-    <div className="space-y-3" data-support-area="analytics.header">
-      <PageHeader title={t(`tabs.${tab}.title`)} subtitle={t(`tabs.${tab}.description`)} className="mb-0">
+    <>
+      <div ref={topRef} aria-hidden className="h-px" />
+      {/* The scroll area keeps its padding above a sticking bar, so the bar moves up by that much and spans the full width. */}
+      <div className={cn(
+        'z-20 flex flex-wrap items-center gap-2 lg:sticky lg:-top-6 lg:-mx-6 lg:border-b lg:px-6 lg:py-2.5 xl:-top-8 xl:-mx-9 xl:px-9',
+        stuck ? 'material-chrome lg:border-border' : 'lg:border-transparent',
+      )} data-support-area="analytics.header">
         <SegmentedControl
           aria-label={tr('label')}
           value={range.preset}
@@ -143,7 +156,7 @@ export function AnalyticsHeader() {
             <SelectItem value={PICK_DATES}>{t('custom.title')}</SelectItem>
           </SelectContent>
         </Select>
-        {!callsTab && !webchatTab && <Select value={channel || NONE} onValueChange={(v) => setChannel(!v || v === NONE ? '' : (v as typeof channel))}>
+        {!hide.includes('channel') && <Select value={channel || NONE} onValueChange={(v) => setChannel(!v || v === NONE ? '' : (v as typeof channel))}>
           <SelectTrigger aria-label={tc('label')} className={filterTrigger}>
             <SelectValue>{(v: string) => (v === NONE ? tc('all') : tc(v as 'whatsapp' | 'instagram'))}</SelectValue>
           </SelectTrigger>
@@ -153,18 +166,14 @@ export function AnalyticsHeader() {
             <SelectItem value="instagram">{tc('instagram')}</SelectItem>
           </SelectContent>
         </Select>}
-        {!webchatTab && (callsTab || channel !== 'instagram') && <NumberFilter numbers={numbers} value={number} onChange={setNumber} />}
-      </PageHeader>
-      {shown && (
-        <p className="text-[13px] text-muted-foreground" aria-live="polite">
-          {t('caption', {
-            from: day(shown.range.startDay),
-            to: day(shown.range.endDay),
-            channel: webchatTab ? tc('webchat') : callsTab ? tc('whatsapp') : channel ? tc(channel) : tc('all'),
-          })}
-          {shown.previousRange ? ` ${t('comparedWith', { from: day(shown.previousRange.startDay), to: day(shown.previousRange.endDay) })}` : ''}
-        </p>
-      )}
+        {!hide.includes('number') && <NumberFilter numbers={numbers} value={number} onChange={setNumber} />}
+        {!hide.includes('compare') && <Button type="button" variant="outline" aria-pressed={compare} onClick={() => setCompare(!compare)}
+          className="min-h-11 font-normal sm:min-h-9">
+          <Check aria-hidden className={cn('size-4 text-primary', !compare && 'opacity-0')} />
+          {tk('compare')}
+        </Button>}
+        {children}
+      </div>
       {customOpen && (
         <CustomRangePopover
           anchor={periodRef}
@@ -175,6 +184,43 @@ export function AnalyticsHeader() {
           onApply={(from, to) => setRange({ preset: 'custom', from, to })}
         />
       )}
-    </div>
+    </>
+  );
+}
+
+function useDay() {
+  const format = useFormatter();
+  return (d: string) => format.dateTime(new Date(`${d}T00:00:00Z`), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+
+/** The days shown, the channel, and the days they are compared with. */
+export function RangeCaption({ channelName }: { channelName: string }) {
+  const t = useTranslations('Analytics.insights');
+  const day = useDay();
+  const { shown, compare } = useAnalyticsFilters();
+  if (!shown) return null;
+  return (
+    <p className="text-[13px] text-muted-foreground" aria-live="polite">
+      {t('caption', { from: day(shown.range.startDay), to: day(shown.range.endDay), channel: channelName })}
+      {compare && shown.previousRange ? ` ${t('comparedWith', { from: day(shown.previousRange.startDay), to: day(shown.previousRange.endDay) })}` : ''}
+    </p>
+  );
+}
+
+export function AnalyticsHeader() {
+  const t = useTranslations('Analytics.insights');
+  const tc = useTranslations('Analytics.channel');
+  const tab = tabOf(usePathname());
+  const { channel } = useAnalyticsFilters();
+  // Calls are WhatsApp only (v2.0-f): no channel menu, the number filter always, WhatsApp in the caption.
+  // Website chat (v1.2-w8): neither the channel menu nor the number filter applies. Failures and the log have no period before.
+  const hide: Hidden[] = tab === 'webchat' ? ['channel', 'number'] : tab === 'calls' ? ['channel']
+    : tab === 'failures' || tab === 'messageLog' ? (channel === 'instagram' ? ['compare', 'number'] : ['compare']) : channel === 'instagram' ? ['number'] : [];
+  return (
+    <>
+      <PageHeader title={t(`tabs.${tab}.title`)} subtitle={t(`tabs.${tab}.description`)} className="mb-0" />
+      <FilterBar hide={hide} />
+      <RangeCaption channelName={tab === 'webchat' ? tc('webchat') : tab === 'calls' ? tc('whatsapp') : channel ? tc(channel) : tc('all')} />
+    </>
   );
 }

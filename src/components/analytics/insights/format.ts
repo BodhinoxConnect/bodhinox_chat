@@ -6,6 +6,8 @@ import { useFormatter, useTranslations } from 'next-intl';
 export interface Delta {
   text: string;
   tone: 'good' | 'bad' | 'neutral';
+  /** Set for a real change only: it draws the arrow. */
+  dir?: 'up' | 'down';
 }
 
 /**
@@ -31,7 +33,7 @@ export function useDelta() {
     if (d.kind === 'same') return { text: t('same'), tone: 'neutral' };
     const abs = Math.abs(d.percent);
     const value = format.number(abs < 10 ? Math.round(abs * 10) / 10 : Math.round(abs));
-    return { text: d.percent > 0 ? t('up', { value }) : t('down', { value }), tone: d.good ? 'good' : 'bad' };
+    return { text: d.percent > 0 ? t('up', { value }) : t('down', { value }), tone: d.good ? 'good' : 'bad', dir: d.percent > 0 ? 'up' : 'down' };
   };
 }
 

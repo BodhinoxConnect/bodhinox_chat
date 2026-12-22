@@ -16913,7 +16913,12 @@
         "refunds": "Reembolsos",
         "day": "Día",
         "truncated": "Solo se muestran los 100 productos más vendidos.",
-        "note": "Los reembolsos se reparten entre los productos de un pedido en proporción a su valor. Los totales por día y por canal coinciden con la tarjeta de ingresos de la página de analítica."
+        "note": "Los reembolsos se reparten entre los productos de un pedido en proporción a su valor. Los totales por día y por canal coinciden con la tarjeta de ingresos de la página de analítica.",
+        "trendTitle": "Ventas netas por día",
+        "channelTitle": "Ventas por canal",
+        "productsTitle": "Productos más vendidos",
+        "exportCsv": "Exportar CSV",
+        "fileName": "ventas-tienda"
       },
       "tax": {
         "title": "Informe de GST",
@@ -16946,7 +16951,8 @@
         "unitCost": "Costo unitario",
         "value": "Valor",
         "truncated": "Las listas están recortadas; los totales cubren los primeros 5000 artículos.",
-        "basis": "El costo es el costo unitario de la línea de orden de compra más reciente que recibió este artículo."
+        "basis": "El costo es el costo unitario de la línea de orden de compra más reciente que recibió este artículo.",
+        "liveNote": "El inventario es el actual. No sigue el periodo."
       },
       "automations": {
         "title": "Automatizaciones",
@@ -16989,6 +16995,11 @@
           "cost": "El costo de los mensajes es una estimación: se relacionan por cliente y hora, y se calculan con tu propio precio medio en Meta de los últimos 30 días.",
           "campaigns": "Las ventas que se ven en Difusiones son otro informe. El mismo pedido puede aparecer también allí, así que no sumes los dos."
         }
+      },
+      "kpi": {
+        "average": "Pedido medio",
+        "orders": "Pedidos pagados",
+        "bestDay": "Mejor día"
       }
     },
     "counter": {
@@ -19217,7 +19228,39 @@
         "busiestTitle": "Horas de más actividad",
         "busiestSub": "La mayoría de las conversaciones nuevas empiezan hacia las {hour}.",
         "busiestNone": "No hay conversaciones nuevas en este rango.",
-        "busiestCell": "De {from} a {to}: {count, plural, one {# conversación nueva} other {# conversaciones nuevas}}"
+        "busiestCell": "De {from} a {to}: {count, plural, one {# conversación nueva} other {# conversaciones nuevas}}",
+        "seeDetails": "Ver detalles",
+        "metricPicker": "Elige qué muestra el gráfico",
+        "hero": {
+          "new": "Conversaciones nuevas",
+          "resolved": "Conversaciones resueltas",
+          "firstResponse": "Mediana de la primera respuesta",
+          "resolution": "Mediana del tiempo de resolución",
+          "mostNew": "Más conversaciones nuevas el {day}",
+          "mostResolved": "Más resueltas el {day}"
+        },
+        "previousMedian": "Periodo anterior: {value}",
+        "gridTitle": "Horas de más actividad",
+        "gridFinding": "Más actividad: {day} a las {hour}",
+        "gridMode": "Mostrar",
+        "gridNew": "Conversaciones nuevas",
+        "gridReply": "Tiempo de respuesta",
+        "highlights": {
+          "title": "Qué cambió",
+          "up": "Las conversaciones nuevas subieron un {percent} respecto al periodo anterior.",
+          "down": "Las conversaciones nuevas bajaron un {percent} respecto al periodo anterior.",
+          "faster": "Las primeras respuestas son un {percent} más rápidas que en el periodo anterior.",
+          "slower": "Las primeras respuestas son un {percent} más lentas que en el periodo anterior.",
+          "busiestDay": "{day} fue el día con más actividad, con {count} conversaciones nuevas.",
+          "unanswered": "{count, plural, one {# cliente aún no tiene} other {# clientes aún no tienen}} una primera respuesta.",
+          "channelLead": "{channel} trajo el {percent} de las conversaciones nuevas."
+        },
+        "sales": {
+          "title": "Ventas",
+          "trendTitle": "Dinero cobrado por día",
+          "collected": "Cobrado",
+          "none": "No hay pedidos pagados en este periodo"
+        }
       },
       "attention": {
         "allClear": "Todo en orden. Nada espera a tu equipo.",
@@ -19254,7 +19297,12 @@
           "firstResponse": "Mediana de primera respuesta",
           "p90": "Respuesta en el percentil 90",
           "resolution": "Mediana de tiempo de resolución",
-          "rate": "Tasa de resolución"
+          "rate": "Tasa de resolución",
+          "withinTarget": "Respondidas dentro del objetivo",
+          "target": "Objetivo: {minutes} min, de las respondidas",
+          "noTarget": "Sin objetivo de respuesta",
+          "unanswered": "Sin respuesta aún",
+          "slowest": "El 10 % más lento"
         },
         "median": "Mediana",
         "p90": "Percentil 90",
@@ -19296,7 +19344,27 @@
         "breakdownSub": "Elige una columna para ordenar",
         "exportCsv": "Exportar CSV",
         "showFewer": "Mostrar menos filas",
-        "showAll": "Mostrar las {count} filas"
+        "showAll": "Mostrar las {count} filas",
+        "heroMode": "Mostrar",
+        "heroTimes": "Tiempos de respuesta",
+        "heroCounts": "Nuevas y resueltas",
+        "frtTitle": "Qué tan rápidas fueron las primeras respuestas",
+        "frtFinding": "La mitad recibió respuesta en {value}",
+        "frtSub": "Primeras respuestas de este periodo, por tiempo tardado",
+        "frt": {
+          "under1m": "Menos de 1 min",
+          "1to5m": "1 a 5 min",
+          "5to15m": "5 a 15 min",
+          "15to60m": "15 a 60 min",
+          "1to4h": "1 a 4 horas",
+          "over4h": "Más de 4 horas"
+        },
+        "slowTitle": "Cuándo se tarda en responder",
+        "slowSub": "Mediana de la primera respuesta, según el día y la hora en que escribió el cliente",
+        "slowNeedsDays": "Elige 14 días o más para ver días y horas juntos.",
+        "startedTitle": "Cómo empezaron los chats",
+        "stateTitle": "Abiertas ahora, por estado",
+        "stateSub": "En vivo. Abre la bandeja de entrada."
       },
       "team": {
         "unnamed": "Miembro sin nombre",
@@ -19340,7 +19408,17 @@
         "byChannel": "Por canal",
         "medianResolution": "Mediana de tiempo de resolución",
         "resolutionRate": "Tasa de resolución",
-        "openChats": "Abrir sus chats"
+        "openChats": "Abrir sus chats",
+        "rankTitle": "Quién hizo más",
+        "rankMode": "Mostrar",
+        "rank": {
+          "resolved": "Resueltas",
+          "handled": "Chats atendidos",
+          "msgs": "Mensajes enviados"
+        },
+        "speedTitle": "Velocidad de respuesta",
+        "speedSub": "Mediana de la primera respuesta. No se incluye a quien tiene menos de 5 respuestas.",
+        "speedNone": "Aún no hay suficientes respuestas"
       },
       "campaigns": {
         "stats": {
@@ -19365,7 +19443,9 @@
           "template": "Plantilla",
           "step": "Paso",
           "people": "Personas",
-          "shareOfSent": "Parte de los enviados"
+          "shareOfSent": "Parte de los enviados",
+          "orders": "Pedidos",
+          "revenue": "Ingresos"
         },
         "openBroadcast": "Abrir el embudo de {name}",
         "fileName": "difusiones",
@@ -19395,7 +19475,15 @@
         "kindsTitle": "Ejecuciones por tipo",
         "kindsSub": "Flujos, reglas y secuencias",
         "runsWord": "ejecuciones",
-        "sentOn": "enviada el {date}"
+        "sentOn": "enviada el {date}",
+        "funnelHero": "Del envío al pedido",
+        "ordered": "Pidieron",
+        "ofDelivered": "{percent} de los entregados",
+        "ofSent": "{percent} de los enviados",
+        "salesLine": "{amount} de {count, plural, one {# pedido} other {# pedidos}} en los 7 días posteriores a un mensaje de campaña",
+        "salesNone": "No hay pedidos en los 7 días posteriores a estas campañas",
+        "salesCap": "Las ventas cubren las 50 campañas más recientes.",
+        "moreCurrencies": "+{count} más"
       },
       "saved": {
         "pageTitle": "Informes",
@@ -19509,7 +19597,8 @@
         "unnamed": "Miembro sin nombre",
         "adminsOnly": "Solo propietarios y administradores pueden recibir informes. Cada uno se vuelve a comprobar al enviar el informe.",
         "stopSending": "Dejar de enviar",
-        "saveSchedule": "Guardar programación"
+        "saveSchedule": "Guardar programación",
+        "previewMetric": "Mostrar"
       },
       "empty": {
         "title": "No hay conversaciones en este periodo",
@@ -19576,7 +19665,8 @@
       "csvFailed": "No se pudo descargar el CSV. Inténtalo de nuevo.",
       "openFailed": "Abrir chats fallidos",
       "footnote": "Solo recuentos, hasta 92 días. Un mensaje de campaña se cuenta una vez, como campaña.",
-      "rangeTooLong": "Este informe abarca hasta 92 días. Elige un periodo más corto."
+      "rangeTooLong": "Este informe abarca hasta 92 días. Elige un periodo más corto.",
+      "trendTitle": "Mensajes con error a lo largo del tiempo"
     },
     "calls": {
       "stats": {
@@ -19627,7 +19717,11 @@
       },
       "empty": "No hay llamadas en este periodo",
       "emptyHint": "Las llamadas de WhatsApp aparecen aquí cuando los clientes llaman a tus números.",
-      "footnote": "La tasa de respuesta cuenta las llamadas entrantes atendidas, perdidas y rechazadas; las que aún suenan no se cuentan. Una llamada perdida se considera devuelta cuando tu equipo llama al mismo cliente desde el mismo número en menos de 60 minutos. Las horas usan la zona horaria del espacio de trabajo."
+      "footnote": "La tasa de respuesta cuenta las llamadas entrantes atendidas, perdidas y rechazadas; las que aún suenan no se cuentan. Una llamada perdida se considera devuelta cuando tu equipo llama al mismo cliente desde el mismo número en menos de 60 minutos. Las horas usan la zona horaria del espacio de trabajo.",
+      "gridTitle": "Cuándo entran las llamadas",
+      "gridSub": "Llamadas entrantes por día y hora",
+      "gridSubMissed": "Llamadas perdidas por día y hora",
+      "gridCell": "{day}, {hour}: {count, plural, one {# llamada} other {# llamadas}}"
     },
     "webchat": {
       "stats": {
@@ -19697,6 +19791,13 @@
         "visits": "Visitas",
         "chats": "Chats iniciados",
         "leads": "Clientes potenciales"
+      },
+      "funnelTitle": "De la visita al lead",
+      "funnel": {
+        "visits": "Visitas",
+        "chats": "Iniciaron un chat",
+        "leads": "Se convirtieron en leads",
+        "ofVisits": "{percent} de las visitas"
       }
     },
     "messageLog": {
@@ -19785,6 +19886,52 @@
         "truncated": "no cupieron todos los mensajes",
         "withText": "con el texto de los mensajes",
         "expires": "Disponible hasta el {date}"
+      },
+      "loadedSplit": "De los {count} mensajes mostrados",
+      "otherStatus": "Otros"
+    },
+    "kit": {
+      "hideTable": "Ocultar tabla",
+      "compare": "Comparar: periodo anterior",
+      "refreshing": "Actualizando",
+      "delta": {
+        "higher": "más que en el periodo anterior",
+        "lower": "menos que en el periodo anterior"
+      },
+      "chart": {
+        "before": "Antes",
+        "change": "Cambio",
+        "pick": "Pulsa Intro para ver los detalles."
+      },
+      "grid": {
+        "less": "Menos",
+        "more": "Más",
+        "cell": "{day}, {hour}: {value}",
+        "band": "{from} a {to}",
+        "tooFew": "Muy pocas respuestas",
+        "label": "{label}. Usa las teclas de flecha para moverte entre días y horas."
+      },
+      "funnel": {
+        "continued": "{percent} siguieron, {count} se perdieron",
+        "biggestDrop": "Mayor caída",
+        "step": "Paso",
+        "count": "Cantidad",
+        "share": "Porcentaje"
+      },
+      "bars": {
+        "showAll": "Ver los {count}",
+        "showFewer": "Ver menos"
+      },
+      "table": {
+        "sortBy": "Ordenar por"
+      },
+      "liveTitle": "Ahora mismo",
+      "liveSub": "Cifras en vivo. No siguen el periodo de arriba.",
+      "currency": "Moneda",
+      "sheet": {
+        "before": "Mismo punto del periodo anterior",
+        "openConversations": "Abrir Conversaciones",
+        "openFailed": "Abrir chats con errores"
       }
     }
   },

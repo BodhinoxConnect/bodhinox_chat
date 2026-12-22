@@ -16913,7 +16913,12 @@
         "refunds": "Reembolsos",
         "day": "Dia",
         "truncated": "Apenas os 100 produtos mais vendidos são mostrados.",
-        "note": "Os reembolsos são distribuídos entre os produtos de um pedido em proporção ao valor. Os totais por dia e por canal batem com o cartão de receita da página de análises."
+        "note": "Os reembolsos são distribuídos entre os produtos de um pedido em proporção ao valor. Os totais por dia e por canal batem com o cartão de receita da página de análises.",
+        "trendTitle": "Vendas líquidas por dia",
+        "channelTitle": "Vendas por canal",
+        "productsTitle": "Produtos mais vendidos",
+        "exportCsv": "Exportar CSV",
+        "fileName": "vendas-loja"
       },
       "tax": {
         "title": "Relatório de GST",
@@ -16946,7 +16951,8 @@
         "unitCost": "Custo unitário",
         "value": "Valor",
         "truncated": "As listas estão cortadas; os totais cobrem os primeiros 5000 itens.",
-        "basis": "O custo é o custo unitário da linha de pedido de compra mais recente que recebeu este item."
+        "basis": "O custo é o custo unitário da linha de pedido de compra mais recente que recebeu este item.",
+        "liveNote": "O estoque é o atual. Não segue o período."
       },
       "automations": {
         "title": "Automações",
@@ -16989,6 +16995,11 @@
           "cost": "O custo das mensagens é uma estimativa: elas são associadas por cliente e horário e calculadas pelo seu próprio preço médio na Meta nos últimos 30 dias.",
           "campaigns": "As vendas mostradas em Disparos são outro relatório. O mesmo pedido pode aparecer lá também, então não some os dois."
         }
+      },
+      "kpi": {
+        "average": "Pedido médio",
+        "orders": "Pedidos pagos",
+        "bestDay": "Melhor dia"
       }
     },
     "counter": {
@@ -19217,7 +19228,39 @@
         "busiestTitle": "Horários de maior movimento",
         "busiestSub": "A maioria das novas conversas começa por volta das {hour}.",
         "busiestNone": "Nenhuma conversa nova neste período.",
-        "busiestCell": "Das {from} às {to}: {count, plural, one {# conversa nova} other {# conversas novas}}"
+        "busiestCell": "Das {from} às {to}: {count, plural, one {# conversa nova} other {# conversas novas}}",
+        "seeDetails": "Ver detalhes",
+        "metricPicker": "Escolha o que o gráfico mostra",
+        "hero": {
+          "new": "Novas conversas",
+          "resolved": "Conversas resolvidas",
+          "firstResponse": "Mediana da primeira resposta",
+          "resolution": "Mediana do tempo de resolução",
+          "mostNew": "Mais conversas novas em {day}",
+          "mostResolved": "Mais resolvidas em {day}"
+        },
+        "previousMedian": "Período anterior: {value}",
+        "gridTitle": "Horários mais movimentados",
+        "gridFinding": "Mais movimento: {day} às {hour}",
+        "gridMode": "Mostrar",
+        "gridNew": "Novas conversas",
+        "gridReply": "Tempo de resposta",
+        "highlights": {
+          "title": "O que mudou",
+          "up": "As novas conversas subiram {percent} em relação ao período anterior.",
+          "down": "As novas conversas caíram {percent} em relação ao período anterior.",
+          "faster": "As primeiras respostas estão {percent} mais rápidas que no período anterior.",
+          "slower": "As primeiras respostas estão {percent} mais lentas que no período anterior.",
+          "busiestDay": "{day} foi o dia mais movimentado, com {count} novas conversas.",
+          "unanswered": "{count, plural, one {# cliente ainda não recebeu} other {# clientes ainda não receberam}} a primeira resposta.",
+          "channelLead": "{channel} trouxe {percent} das novas conversas."
+        },
+        "sales": {
+          "title": "Vendas",
+          "trendTitle": "Valor recebido por dia",
+          "collected": "Recebido",
+          "none": "Nenhum pedido pago neste período"
+        }
       },
       "attention": {
         "allClear": "Tudo certo. Nada está esperando sua equipe.",
@@ -19254,7 +19297,12 @@
           "firstResponse": "Mediana da primeira resposta",
           "p90": "Resposta no percentil 90",
           "resolution": "Mediana do tempo de resolução",
-          "rate": "Taxa de resolução"
+          "rate": "Taxa de resolução",
+          "withinTarget": "Respondidas dentro da meta",
+          "target": "Meta: {minutes} min, das respondidas",
+          "noTarget": "Sem meta de resposta",
+          "unanswered": "Ainda sem resposta",
+          "slowest": "10% mais lentas"
         },
         "median": "Mediana",
         "p90": "Percentil 90",
@@ -19296,7 +19344,27 @@
         "breakdownSub": "Escolha uma coluna para ordenar",
         "exportCsv": "Exportar CSV",
         "showFewer": "Mostrar menos linhas",
-        "showAll": "Mostrar todas as {count} linhas"
+        "showAll": "Mostrar todas as {count} linhas",
+        "heroMode": "Mostrar",
+        "heroTimes": "Tempos de resposta",
+        "heroCounts": "Novas e resolvidas",
+        "frtTitle": "Rapidez das primeiras respostas",
+        "frtFinding": "Metade recebeu resposta em até {value}",
+        "frtSub": "Primeiras respostas deste período, por tempo gasto",
+        "frt": {
+          "under1m": "Menos de 1 min",
+          "1to5m": "1 a 5 min",
+          "5to15m": "5 a 15 min",
+          "15to60m": "15 a 60 min",
+          "1to4h": "1 a 4 horas",
+          "over4h": "Mais de 4 horas"
+        },
+        "slowTitle": "Quando as respostas demoram",
+        "slowSub": "Mediana da primeira resposta, por dia e hora em que o cliente escreveu",
+        "slowNeedsDays": "Escolha 14 dias ou mais para ver dias e horas juntos.",
+        "startedTitle": "Como as conversas começaram",
+        "stateTitle": "Abertas agora, por estado",
+        "stateSub": "Ao vivo. Abre a caixa de entrada."
       },
       "team": {
         "unnamed": "Membro sem nome",
@@ -19340,7 +19408,17 @@
         "byChannel": "Por canal",
         "medianResolution": "Mediana do tempo de resolução",
         "resolutionRate": "Taxa de resolução",
-        "openChats": "Abrir as conversas"
+        "openChats": "Abrir as conversas",
+        "rankTitle": "Quem fez mais",
+        "rankMode": "Mostrar",
+        "rank": {
+          "resolved": "Resolvidas",
+          "handled": "Conversas atendidas",
+          "msgs": "Mensagens enviadas"
+        },
+        "speedTitle": "Velocidade de resposta",
+        "speedSub": "Mediana da primeira resposta. Quem tem menos de 5 respostas fica de fora.",
+        "speedNone": "Ainda não há respostas suficientes"
       },
       "campaigns": {
         "stats": {
@@ -19365,7 +19443,9 @@
           "template": "Modelo",
           "step": "Etapa",
           "people": "Pessoas",
-          "shareOfSent": "Parcela dos enviados"
+          "shareOfSent": "Parcela dos enviados",
+          "orders": "Pedidos",
+          "revenue": "Receita"
         },
         "openBroadcast": "Abrir o funil de {name}",
         "fileName": "disparos",
@@ -19395,7 +19475,15 @@
         "kindsTitle": "Execuções por tipo",
         "kindsSub": "Fluxos, regras e sequências",
         "runsWord": "execuções",
-        "sentOn": "enviado em {date}"
+        "sentOn": "enviado em {date}",
+        "funnelHero": "Do envio ao pedido",
+        "ordered": "Fizeram pedido",
+        "ofDelivered": "{percent} dos entregues",
+        "ofSent": "{percent} dos enviados",
+        "salesLine": "{amount} de {count, plural, one {# pedido} other {# pedidos}} em até 7 dias após uma mensagem de campanha",
+        "salesNone": "Nenhum pedido em até 7 dias após estas campanhas",
+        "salesCap": "As vendas cobrem as 50 campanhas mais recentes.",
+        "moreCurrencies": "+{count} mais"
       },
       "saved": {
         "pageTitle": "Relatórios",
@@ -19509,7 +19597,8 @@
         "unnamed": "Membro sem nome",
         "adminsOnly": "Somente proprietários e administradores podem receber relatórios. Cada um é verificado de novo no envio.",
         "stopSending": "Parar de enviar",
-        "saveSchedule": "Salvar agendamento"
+        "saveSchedule": "Salvar agendamento",
+        "previewMetric": "Mostrar"
       },
       "empty": {
         "title": "Nenhuma conversa neste período",
@@ -19576,7 +19665,8 @@
       "csvFailed": "Não foi possível baixar o CSV. Tente de novo.",
       "openFailed": "Abrir conversas com falha",
       "footnote": "Apenas contagens, até 92 dias. Uma mensagem de campanha é contada uma vez, como campanha.",
-      "rangeTooLong": "Este relatório cobre até 92 dias. Escolha um período mais curto."
+      "rangeTooLong": "Este relatório cobre até 92 dias. Escolha um período mais curto.",
+      "trendTitle": "Mensagens com falha ao longo do tempo"
     },
     "calls": {
       "stats": {
@@ -19627,7 +19717,11 @@
       },
       "empty": "Nenhuma chamada neste período",
       "emptyHint": "As chamadas do WhatsApp aparecem aqui quando os clientes ligam para seus números.",
-      "footnote": "A taxa de atendimento considera as chamadas recebidas atendidas, perdidas e recusadas; as que ainda estão tocando ficam de fora. Uma chamada perdida é retornada quando sua equipe liga de volta para o mesmo cliente pelo mesmo número em até 60 minutos. Os horários usam o fuso horário do espaço de trabalho."
+      "footnote": "A taxa de atendimento considera as chamadas recebidas atendidas, perdidas e recusadas; as que ainda estão tocando ficam de fora. Uma chamada perdida é retornada quando sua equipe liga de volta para o mesmo cliente pelo mesmo número em até 60 minutos. Os horários usam o fuso horário do espaço de trabalho.",
+      "gridTitle": "Quando as chamadas chegam",
+      "gridSub": "Chamadas recebidas por dia e hora",
+      "gridSubMissed": "Chamadas perdidas por dia e hora",
+      "gridCell": "{day}, {hour}: {count, plural, one {# chamada} other {# chamadas}}"
     },
     "webchat": {
       "stats": {
@@ -19697,6 +19791,13 @@
         "visits": "Visitas",
         "chats": "Conversas iniciadas",
         "leads": "Leads"
+      },
+      "funnelTitle": "Da visita ao lead",
+      "funnel": {
+        "visits": "Visitas",
+        "chats": "Iniciaram uma conversa",
+        "leads": "Viraram leads",
+        "ofVisits": "{percent} das visitas"
       }
     },
     "messageLog": {
@@ -19785,6 +19886,52 @@
         "truncated": "nem todas as mensagens couberam",
         "withText": "com o texto das mensagens",
         "expires": "Disponível até {date}"
+      },
+      "loadedSplit": "Das {count} mensagens mostradas",
+      "otherStatus": "Outros"
+    },
+    "kit": {
+      "hideTable": "Ocultar tabela",
+      "compare": "Comparar: período anterior",
+      "refreshing": "Atualizando",
+      "delta": {
+        "higher": "maior que no período anterior",
+        "lower": "menor que no período anterior"
+      },
+      "chart": {
+        "before": "Antes",
+        "change": "Variação",
+        "pick": "Pressione Enter para ver os detalhes."
+      },
+      "grid": {
+        "less": "Menos",
+        "more": "Mais",
+        "cell": "{day}, {hour}: {value}",
+        "band": "{from} às {to}",
+        "tooFew": "Poucas respostas",
+        "label": "{label}. Use as setas para mover entre dias e horas."
+      },
+      "funnel": {
+        "continued": "{percent} continuaram, {count} saíram",
+        "biggestDrop": "Maior queda",
+        "step": "Etapa",
+        "count": "Quantidade",
+        "share": "Parcela"
+      },
+      "bars": {
+        "showAll": "Mostrar todos os {count}",
+        "showFewer": "Mostrar menos"
+      },
+      "table": {
+        "sortBy": "Ordenar por"
+      },
+      "liveTitle": "Agora",
+      "liveSub": "Números ao vivo. Eles não seguem o período acima.",
+      "currency": "Moeda",
+      "sheet": {
+        "before": "Mesmo ponto do período anterior",
+        "openConversations": "Abrir Conversas",
+        "openFailed": "Abrir conversas com falha"
       }
     }
   },

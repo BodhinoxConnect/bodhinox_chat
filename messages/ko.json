@@ -16913,7 +16913,12 @@
         "refunds": "환불",
         "day": "일",
         "truncated": "가장 많이 팔린 상품 100개만 표시합니다.",
-        "note": "환불은 주문 상품의 금액 비율에 따라 나뉩니다. 일별·채널별 합계는 분석 페이지의 매출 카드와 일치합니다."
+        "note": "환불은 주문 상품의 금액 비율에 따라 나뉩니다. 일별·채널별 합계는 분석 페이지의 매출 카드와 일치합니다.",
+        "trendTitle": "일별 순매출",
+        "channelTitle": "채널별 매출",
+        "productsTitle": "인기 상품",
+        "exportCsv": "CSV 내보내기",
+        "fileName": "store-sales-ko"
       },
       "tax": {
         "title": "GST 리포트",
@@ -16946,7 +16951,8 @@
         "unitCost": "단위 원가",
         "value": "가치",
         "truncated": "목록은 잘렸으며 합계는 처음 5,000개 상품을 기준으로 합니다.",
-        "basis": "원가는 이 상품을 입고한 가장 최근 발주서 줄의 단위 원가입니다."
+        "basis": "원가는 이 상품을 입고한 가장 최근 발주서 줄의 단위 원가입니다.",
+        "liveNote": "재고는 현재 기준입니다. 기간을 따르지 않습니다."
       },
       "automations": {
         "title": "자동화",
@@ -16989,6 +16995,11 @@
           "cost": "메시지 비용은 추정치입니다. 고객과 시간으로 메시지를 찾고, 최근 30일 동안 Meta에서 낸 평균 단가로 계산합니다.",
           "campaigns": "브로드캐스트에 표시되는 매출은 별도 보고서입니다. 같은 주문이 그곳에도 나올 수 있으니 두 값을 더하지 마세요."
         }
+      },
+      "kpi": {
+        "average": "평균 주문",
+        "orders": "결제된 주문",
+        "bestDay": "최고의 날"
       }
     },
     "counter": {
@@ -19217,7 +19228,39 @@
         "busiestTitle": "가장 바쁜 시간대",
         "busiestSub": "새 대화는 주로 {hour}쯤 시작됩니다.",
         "busiestNone": "이 기간에 새 대화가 없습니다.",
-        "busiestCell": "{from}~{to}: {count, plural, other {새 대화 #건}}"
+        "busiestCell": "{from}~{to}: {count, plural, other {새 대화 #건}}",
+        "seeDetails": "자세히 보기",
+        "metricPicker": "차트에 표시할 항목 선택",
+        "hero": {
+          "new": "새 대화",
+          "resolved": "해결된 대화",
+          "firstResponse": "첫 답장 중앙값",
+          "resolution": "해결 시간 중앙값",
+          "mostNew": "새 대화가 가장 많은 날: {day}",
+          "mostResolved": "가장 많이 해결된 날: {day}"
+        },
+        "previousMedian": "이전 기간: {value}",
+        "gridTitle": "가장 바쁜 시간",
+        "gridFinding": "가장 바쁜 때: {day} {hour}",
+        "gridMode": "표시",
+        "gridNew": "새 대화",
+        "gridReply": "답장 시간",
+        "highlights": {
+          "title": "달라진 점",
+          "up": "새 대화가 이전 기간보다 {percent} 늘었습니다.",
+          "down": "새 대화가 이전 기간보다 {percent} 줄었습니다.",
+          "faster": "첫 답장이 이전 기간보다 {percent} 빨라졌습니다.",
+          "slower": "첫 답장이 이전 기간보다 {percent} 느려졌습니다.",
+          "busiestDay": "{day}이 새 대화 {count}건으로 가장 바빴습니다.",
+          "unanswered": "고객 {count, plural, other {#명}}이 아직 첫 답장을 받지 못했습니다.",
+          "channelLead": "새 대화의 {percent}가 {channel}에서 왔습니다."
+        },
+        "sales": {
+          "title": "매출",
+          "trendTitle": "일별 수금액",
+          "collected": "수금",
+          "none": "이 기간에 결제된 주문이 없습니다"
+        }
       },
       "attention": {
         "allClear": "모두 처리되었습니다. 팀을 기다리는 항목이 없습니다.",
@@ -19254,7 +19297,12 @@
           "firstResponse": "첫 응답 중앙값",
           "p90": "90번째 백분위 응답",
           "resolution": "해결 시간 중앙값",
-          "rate": "해결률"
+          "rate": "해결률",
+          "withinTarget": "목표 시간 내 답장",
+          "target": "목표: {minutes}분, 답장한 대화 기준",
+          "noTarget": "답장 목표가 없습니다",
+          "unanswered": "아직 답장 없음",
+          "slowest": "가장 느린 10%"
         },
         "median": "중앙값",
         "p90": "90번째 백분위",
@@ -19296,7 +19344,27 @@
         "breakdownSub": "열을 선택해 정렬하세요",
         "exportCsv": "CSV 내보내기",
         "showFewer": "행 줄여 보기",
-        "showAll": "{count}개 행 모두 보기"
+        "showAll": "{count}개 행 모두 보기",
+        "heroMode": "표시",
+        "heroTimes": "답장 시간",
+        "heroCounts": "신규 및 해결",
+        "frtTitle": "첫 답장 속도",
+        "frtFinding": "절반이 {value} 안에 답장을 받음",
+        "frtSub": "이 기간의 첫 답장, 걸린 시간별",
+        "frt": {
+          "under1m": "1분 미만",
+          "1to5m": "1~5분",
+          "5to15m": "5~15분",
+          "15to60m": "15~60분",
+          "1to4h": "1~4시간",
+          "over4h": "4시간 초과"
+        },
+        "slowTitle": "답장이 느린 시간",
+        "slowSub": "고객이 보낸 요일과 시간별 첫 답장 중앙값",
+        "slowNeedsDays": "요일과 시간을 함께 보려면 14일 이상을 선택하세요.",
+        "startedTitle": "채팅이 시작된 방법",
+        "stateTitle": "현재 열린 대화, 상태별",
+        "stateSub": "실시간. 받은편지함이 열립니다."
       },
       "team": {
         "unnamed": "이름 없는 구성원",
@@ -19340,7 +19408,17 @@
         "byChannel": "채널별",
         "medianResolution": "해결 시간 중앙값",
         "resolutionRate": "해결률",
-        "openChats": "이 구성원의 대화 열기"
+        "openChats": "이 구성원의 대화 열기",
+        "rankTitle": "가장 많이 처리한 팀원",
+        "rankMode": "표시",
+        "rank": {
+          "resolved": "해결",
+          "handled": "처리한 채팅",
+          "msgs": "보낸 메시지"
+        },
+        "speedTitle": "답장 속도",
+        "speedSub": "첫 답장 중앙값입니다. 답장이 5건 미만인 팀원은 제외됩니다.",
+        "speedNone": "아직 답장이 충분하지 않습니다"
       },
       "campaigns": {
         "stats": {
@@ -19365,7 +19443,9 @@
           "template": "템플릿",
           "step": "단계",
           "people": "인원",
-          "shareOfSent": "보낸 수 대비 비율"
+          "shareOfSent": "보낸 수 대비 비율",
+          "orders": "주문",
+          "revenue": "수익"
         },
         "openBroadcast": "{name}의 퍼널 열기",
         "fileName": "broadcasts",
@@ -19395,7 +19475,15 @@
         "kindsTitle": "유형별 실행",
         "kindsSub": "플로우, 규칙, 시퀀스",
         "runsWord": "실행",
-        "sentOn": "{date}에 보냄"
+        "sentOn": "{date}에 보냄",
+        "funnelHero": "발송에서 주문까지",
+        "ordered": "주문",
+        "ofDelivered": "전달된 메시지의 {percent}",
+        "ofSent": "발송된 메시지의 {percent}",
+        "salesLine": "캠페인 메시지 후 7일 이내 {count, plural, other {주문 #건}}에서 {amount}",
+        "salesNone": "이 캠페인 후 7일 이내 주문이 없습니다",
+        "salesCap": "매출은 최근 캠페인 50개를 기준으로 합니다.",
+        "moreCurrencies": "외 {count}개"
       },
       "saved": {
         "pageTitle": "보고서",
@@ -19509,7 +19597,8 @@
         "unnamed": "이름 없는 구성원",
         "adminsOnly": "소유자와 관리자만 보고서를 받을 수 있습니다. 보고서를 보낼 때 다시 확인합니다.",
         "stopSending": "발송 중지",
-        "saveSchedule": "일정 저장"
+        "saveSchedule": "일정 저장",
+        "previewMetric": "표시"
       },
       "empty": {
         "title": "이 기간에 대화가 없습니다",
@@ -19576,7 +19665,8 @@
       "csvFailed": "CSV를 다운로드하지 못했습니다. 다시 시도하세요.",
       "openFailed": "실패한 채팅 열기",
       "footnote": "건수만 표시하며 최대 92일입니다. 캠페인 메시지는 캠페인으로 한 번만 셉니다.",
-      "rangeTooLong": "이 보고서는 최대 92일까지 다룹니다. 더 짧은 기간을 선택하세요."
+      "rangeTooLong": "이 보고서는 최대 92일까지 다룹니다. 더 짧은 기간을 선택하세요.",
+      "trendTitle": "시간별 실패한 메시지"
     },
     "calls": {
       "stats": {
@@ -19627,7 +19717,11 @@
       },
       "empty": "이 기간에 통화가 없습니다",
       "emptyHint": "고객이 번호로 전화하면 WhatsApp 통화가 여기에 표시됩니다.",
-      "footnote": "응답률은 받은 통화, 부재중 통화, 거절한 수신 통화로 계산하며 아직 울리는 통화는 제외합니다. 팀이 같은 번호에서 60분 안에 같은 고객에게 다시 전화하면 부재중 통화를 회신한 것으로 봅니다. 시간은 워크스페이스 시간대를 따릅니다."
+      "footnote": "응답률은 받은 통화, 부재중 통화, 거절한 수신 통화로 계산하며 아직 울리는 통화는 제외합니다. 팀이 같은 번호에서 60분 안에 같은 고객에게 다시 전화하면 부재중 통화를 회신한 것으로 봅니다. 시간은 워크스페이스 시간대를 따릅니다.",
+      "gridTitle": "전화가 오는 시간",
+      "gridSub": "요일 및 시간별 수신 전화",
+      "gridSubMissed": "요일 및 시간별 부재중 전화",
+      "gridCell": "{day} {hour}: {count, plural, other {전화 #건}}"
     },
     "webchat": {
       "stats": {
@@ -19697,6 +19791,13 @@
         "visits": "방문",
         "chats": "시작된 채팅",
         "leads": "잠재 고객"
+      },
+      "funnelTitle": "방문에서 리드까지",
+      "funnel": {
+        "visits": "방문",
+        "chats": "채팅 시작",
+        "leads": "리드 전환",
+        "ofVisits": "방문의 {percent}"
       }
     },
     "messageLog": {
@@ -19785,6 +19886,52 @@
         "truncated": "일부 메시지는 포함되지 않음",
         "withText": "메시지 내용 포함",
         "expires": "{date}까지 이용 가능"
+      },
+      "loadedSplit": "표시된 메시지 {count}개 중",
+      "otherStatus": "기타"
+    },
+    "kit": {
+      "hideTable": "표 숨기기",
+      "compare": "비교: 이전 기간",
+      "refreshing": "업데이트 중",
+      "delta": {
+        "higher": "이전 기간보다 높음",
+        "lower": "이전 기간보다 낮음"
+      },
+      "chart": {
+        "before": "이전",
+        "change": "변화",
+        "pick": "자세히 보려면 Enter 키를 누르세요."
+      },
+      "grid": {
+        "less": "적음",
+        "more": "많음",
+        "cell": "{day} {hour}: {value}",
+        "band": "{from}~{to}",
+        "tooFew": "답장이 너무 적음",
+        "label": "{label}. 화살표 키로 요일과 시간을 이동하세요."
+      },
+      "funnel": {
+        "continued": "{percent} 계속, {count} 이탈",
+        "biggestDrop": "가장 큰 이탈",
+        "step": "단계",
+        "count": "개수",
+        "share": "비율"
+      },
+      "bars": {
+        "showAll": "{count}개 모두 보기",
+        "showFewer": "간략히 보기"
+      },
+      "table": {
+        "sortBy": "정렬 기준"
+      },
+      "liveTitle": "지금",
+      "liveSub": "실시간 수치입니다. 위 기간을 따르지 않습니다.",
+      "currency": "통화",
+      "sheet": {
+        "before": "이전 기간의 같은 시점",
+        "openConversations": "대화 열기",
+        "openFailed": "실패한 채팅 열기"
       }
     }
   },

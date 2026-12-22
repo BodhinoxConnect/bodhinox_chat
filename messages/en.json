@@ -16913,7 +16913,12 @@
         "refunds": "Refunds",
         "day": "Day",
         "truncated": "Only the 100 best-selling products are shown.",
-        "note": "Refunds are spread over an order's products in proportion to their value. By-day and by-channel totals match the Revenue card on the Analytics page."
+        "note": "Refunds are spread over an order's products in proportion to their value. By-day and by-channel totals match the Revenue card on the Analytics page.",
+        "trendTitle": "Net sales per day",
+        "channelTitle": "Sales by channel",
+        "productsTitle": "Top products",
+        "exportCsv": "Export CSV",
+        "fileName": "store-sales"
       },
       "tax": {
         "title": "GST report",
@@ -16946,7 +16951,8 @@
         "unitCost": "Unit cost",
         "value": "Value",
         "truncated": "The lists are cut; the totals cover the first 5,000 items.",
-        "basis": "Cost is the unit cost of the newest purchase order line that received this item."
+        "basis": "Cost is the unit cost of the newest purchase order line that received this item.",
+        "liveNote": "Stock is as of now. It does not follow the period."
       },
       "automations": {
         "title": "Automations",
@@ -16989,6 +16995,11 @@
           "cost": "The message cost is an estimate: messages are matched by customer and time, and priced at your own average price at Meta in the last 30 days.",
           "campaigns": "Sales shown on Broadcasts are a separate report. The same order can appear there too, so do not add the two."
         }
+      },
+      "kpi": {
+        "average": "Average order",
+        "orders": "Paid orders",
+        "bestDay": "Best day"
       }
     },
     "counter": {
@@ -19217,7 +19228,39 @@
         "busiestTitle": "Busiest hours",
         "busiestSub": "Most new conversations start around {hour}.",
         "busiestNone": "No new conversations in this range.",
-        "busiestCell": "{from} to {to}: {count, plural, one {# new conversation} other {# new conversations}}"
+        "busiestCell": "{from} to {to}: {count, plural, one {# new conversation} other {# new conversations}}",
+        "seeDetails": "See details",
+        "metricPicker": "Choose what the chart shows",
+        "hero": {
+          "new": "New conversations",
+          "resolved": "Resolved conversations",
+          "firstResponse": "Median first reply",
+          "resolution": "Median resolution time",
+          "mostNew": "Most new conversations on {day}",
+          "mostResolved": "Most resolved on {day}"
+        },
+        "previousMedian": "Period before: {value}",
+        "gridTitle": "Busiest times",
+        "gridFinding": "Busiest on {day} at {hour}",
+        "gridMode": "Show",
+        "gridNew": "New conversations",
+        "gridReply": "Reply time",
+        "highlights": {
+          "title": "What changed",
+          "up": "New conversations are up {percent} on the period before.",
+          "down": "New conversations are down {percent} on the period before.",
+          "faster": "First replies are {percent} faster than the period before.",
+          "slower": "First replies are {percent} slower than the period before.",
+          "busiestDay": "{day} was the busiest day, with {count} new conversations.",
+          "unanswered": "{count, plural, one {# customer has} other {# customers have}} no first reply yet.",
+          "channelLead": "{channel} brought {percent} of new conversations."
+        },
+        "sales": {
+          "title": "Sales",
+          "trendTitle": "Money collected per day",
+          "collected": "Collected",
+          "none": "No paid orders in this period"
+        }
       },
       "attention": {
         "allClear": "All clear. Nothing is waiting on your team.",
@@ -19254,7 +19297,12 @@
           "firstResponse": "Median first reply",
           "p90": "90th percentile response",
           "resolution": "Median resolution time",
-          "rate": "Resolution rate"
+          "rate": "Resolution rate",
+          "withinTarget": "Replied within target",
+          "target": "Target: {minutes} min, of answered replies",
+          "noTarget": "No reply target set",
+          "unanswered": "No reply yet",
+          "slowest": "Slowest 10%"
         },
         "median": "Median",
         "p90": "90th percentile",
@@ -19296,7 +19344,27 @@
         "breakdownSub": "Select a column to sort",
         "exportCsv": "Export CSV",
         "showFewer": "Show fewer rows",
-        "showAll": "Show all {count} rows"
+        "showAll": "Show all {count} rows",
+        "heroMode": "Show",
+        "heroTimes": "Reply times",
+        "heroCounts": "New and resolved",
+        "frtTitle": "How fast first replies were",
+        "frtFinding": "Half got a reply within {value}",
+        "frtSub": "Answered first replies in this period, by time taken",
+        "frt": {
+          "under1m": "Under 1 min",
+          "1to5m": "1 to 5 min",
+          "5to15m": "5 to 15 min",
+          "15to60m": "15 to 60 min",
+          "1to4h": "1 to 4 hours",
+          "over4h": "Over 4 hours"
+        },
+        "slowTitle": "When replies are slow",
+        "slowSub": "Median first reply, by the day and hour the customer wrote",
+        "slowNeedsDays": "Pick 14 days or more to see days and hours together.",
+        "startedTitle": "How chats started",
+        "stateTitle": "Open now, by state",
+        "stateSub": "Live. Opens the Inbox."
       },
       "team": {
         "unnamed": "Unnamed member",
@@ -19340,7 +19408,17 @@
         "byChannel": "By channel",
         "medianResolution": "Median resolution time",
         "resolutionRate": "Resolution rate",
-        "openChats": "Open their chats"
+        "openChats": "Open their chats",
+        "rankTitle": "Who did the most",
+        "rankMode": "Show",
+        "rank": {
+          "resolved": "Resolved",
+          "handled": "Chats handled",
+          "msgs": "Messages sent"
+        },
+        "speedTitle": "Reply speed",
+        "speedSub": "Median first reply. Teammates with fewer than 5 answered waits are left out.",
+        "speedNone": "Not enough replies yet"
       },
       "campaigns": {
         "stats": {
@@ -19365,7 +19443,9 @@
           "template": "Template",
           "step": "Step",
           "people": "People",
-          "shareOfSent": "Share of sent"
+          "shareOfSent": "Share of sent",
+          "orders": "Orders",
+          "revenue": "Revenue"
         },
         "openBroadcast": "Open the funnel for {name}",
         "fileName": "campaigns",
@@ -19395,7 +19475,15 @@
         "kindsTitle": "Runs by type",
         "kindsSub": "Flows, rules and sequences",
         "runsWord": "runs",
-        "sentOn": "sent {date}"
+        "sentOn": "sent {date}",
+        "funnelHero": "From sent to order",
+        "ordered": "Ordered",
+        "ofDelivered": "{percent} of delivered",
+        "ofSent": "{percent} of sent",
+        "salesLine": "{amount} from {count, plural, one {# order} other {# orders}} within 7 days of a campaign message",
+        "salesNone": "No orders within 7 days of these campaigns",
+        "salesCap": "Sales cover the 50 latest campaigns.",
+        "moreCurrencies": "+{count} more"
       },
       "saved": {
         "pageTitle": "Reports",
@@ -19509,7 +19597,8 @@
         "unnamed": "Unnamed member",
         "adminsOnly": "Only owners and admins can receive reports. Each one is checked again when the report is sent.",
         "stopSending": "Stop sending",
-        "saveSchedule": "Save schedule"
+        "saveSchedule": "Save schedule",
+        "previewMetric": "Show"
       },
       "empty": {
         "title": "No conversations in this period",
@@ -19576,7 +19665,8 @@
       "csvFailed": "The CSV could not be downloaded. Try again.",
       "openFailed": "Open failed chats",
       "footnote": "Counts only, for up to 92 days. A campaign message is counted once, as a campaign.",
-      "rangeTooLong": "This report covers up to 92 days. Pick a shorter range."
+      "rangeTooLong": "This report covers up to 92 days. Pick a shorter range.",
+      "trendTitle": "Failed messages over time"
     },
     "calls": {
       "stats": {
@@ -19627,7 +19717,11 @@
       },
       "empty": "No calls in this period",
       "emptyHint": "WhatsApp calls show here once customers call your numbers.",
-      "footnote": "Answer rate counts answered, missed and declined incoming calls; calls still ringing are left out. A missed call is returned when your team calls the same customer back from the same number within 60 minutes. Times use the workspace time zone."
+      "footnote": "Answer rate counts answered, missed and declined incoming calls; calls still ringing are left out. A missed call is returned when your team calls the same customer back from the same number within 60 minutes. Times use the workspace time zone.",
+      "gridTitle": "When calls come in",
+      "gridSub": "Incoming calls by day and hour",
+      "gridSubMissed": "Missed calls by day and hour",
+      "gridCell": "{day}, {hour}: {count, plural, one {# call} other {# calls}}"
     },
     "webchat": {
       "stats": {
@@ -19697,6 +19791,13 @@
         "visits": "Visits",
         "chats": "Chats started",
         "leads": "Leads"
+      },
+      "funnelTitle": "From visit to lead",
+      "funnel": {
+        "visits": "Visits",
+        "chats": "Started a chat",
+        "leads": "Became a lead",
+        "ofVisits": "{percent} of visits"
       }
     },
     "messageLog": {
@@ -19785,6 +19886,52 @@
         "truncated": "not every message fitted",
         "withText": "with message text",
         "expires": "Available until {date}"
+      },
+      "loadedSplit": "Of the {count} messages shown",
+      "otherStatus": "Other"
+    },
+    "kit": {
+      "hideTable": "Hide table",
+      "compare": "Compare: previous period",
+      "refreshing": "Updating",
+      "delta": {
+        "higher": "higher than the period before",
+        "lower": "lower than the period before"
+      },
+      "chart": {
+        "before": "Before",
+        "change": "Change",
+        "pick": "Press Enter for details."
+      },
+      "grid": {
+        "less": "Less",
+        "more": "More",
+        "cell": "{day}, {hour}: {value}",
+        "band": "{from} to {to}",
+        "tooFew": "Too few replies",
+        "label": "{label}. Use the arrow keys to move between days and hours."
+      },
+      "funnel": {
+        "continued": "{percent} continued, {count} dropped",
+        "biggestDrop": "Biggest drop",
+        "step": "Step",
+        "count": "Count",
+        "share": "Share"
+      },
+      "bars": {
+        "showAll": "Show all {count}",
+        "showFewer": "Show fewer"
+      },
+      "table": {
+        "sortBy": "Sort by"
+      },
+      "liveTitle": "Right now",
+      "liveSub": "Live figures. They do not follow the period above.",
+      "currency": "Currency",
+      "sheet": {
+        "before": "Same point in the period before",
+        "openConversations": "Open Conversations",
+        "openFailed": "Open failed chats"
       }
     }
   },

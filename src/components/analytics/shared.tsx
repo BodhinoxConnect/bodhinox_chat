@@ -20,8 +20,9 @@ export function reportQuery(values: Record<string, string | null | undefined>): 
 /**
  * Loads one report. The result is keyed by its URL so a stale response for an
  * earlier range is never shown, and nothing is set synchronously in the effect.
+ * With `keep`, the last good figures stay (`refreshing`) while a new range loads.
  */
-export function useReport<T>(path: string, query: string, enabled = true) {
+export function useReport<T>(path: string, query: string, enabled = true, keep = false) {
   const url = `/api/analytics/${path}?${query}`;
   const [result, setResult] = useState<{ url: string; data: T | null; error: boolean; status?: number } | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -43,12 +44,14 @@ export function useReport<T>(path: string, query: string, enabled = true) {
     return () => controller.abort();
   }, [url, enabled, attempt]);
   const current = result?.url === url ? result : null;
+  const kept = keep && enabled && !current ? (result?.data ?? null) : null;
   return {
-    data: current?.data ?? null,
+    data: current?.data ?? kept,
     error: current?.error ?? false,
     /** The HTTP status of a refused response (for example 400 for a range a report does not allow). */
     status: current?.status ?? null,
-    loading: enabled && !current,
+    loading: enabled && !current && !kept,
+    refreshing: kept !== null,
     retry: () => {
       setResult(null);
       setAttempt((n) => n + 1);

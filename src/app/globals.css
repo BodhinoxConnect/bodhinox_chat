@@ -4,6 +4,7 @@
 @import "./studio.css";
 @import "./pill-and-ai.css";
 @import "./motion.css";
+@import "./analytics.css";
 @import "./mobile.css";
 
 @custom-variant dark (&:is(.dark *, [data-mode="dark"] *));
@@ -205,6 +206,9 @@ html[data-mode="dark"] {
   --chart-3: #30d158;
   --chart-4: #ffd60a;
   --chart-5: #bf5af2;
+  /* Channels in charts keep one colour in every accent theme. */
+  --viz-whatsapp: #26a84a;
+  --viz-instagram: #bf5af2;
   --radius: 0.75rem;
   --sidebar: #000000;
   --sidebar-foreground: #f5f5f7;
@@ -245,6 +249,8 @@ html[data-mode="light"] {
   --chart-3: #34c759;
   --chart-4: #ff9f0a;
   --chart-5: #af52de;
+  --viz-whatsapp: #1e9e4a;
+  --viz-instagram: #af52de;
   --radius: 0.75rem;
   --sidebar: #ffffff;
   --sidebar-foreground: #1d1d1f;
