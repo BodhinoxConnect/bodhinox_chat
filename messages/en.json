@@ -8203,6 +8203,7 @@
       "reasons": {
         "answered": "Answered",
         "answered_low_confidence": "Answered with weak knowledge support",
+        "exact_answer": "Sent a saved exact answer",
         "handoff_keyword": "Handoff keyword in the message",
         "max_turns": "Reply limit before handoff reached",
         "sensitive_topic": "Health or sensitive topic",
@@ -23512,6 +23513,7 @@
         "file": "Document",
         "text": "Text",
         "qa": "Q&A",
+        "exact": "Exact answer",
         "learning": "Learned answers"
       },
       "status": {
@@ -23583,6 +23585,13 @@
         "questionPlaceholder": "Do you deliver on Sundays?",
         "answer": "Answer",
         "answerPlaceholder": "The answer the AI should give.",
+        "exactLabel": "Send this answer word for word",
+        "exactHint": "When a customer's message matches the question or one of the wordings below, the AI sends exactly this text. Other messages get a normal AI answer that can use it.",
+        "exactInstagramHint": "This answer is too long to go word for word on Instagram. There, the AI writes the reply.",
+        "altLabel": "Other ways customers ask",
+        "altPlaceholder": "Is delivery available on Sunday?",
+        "altAdd": "Add another wording",
+        "altRemove": "Remove wording",
         "textTitle": "Title",
         "textContent": "Text",
         "submit": "Add source",
@@ -23605,6 +23614,9 @@
         "truncated": "Showing the first part of the text.",
         "pages": "{count, plural, one {# page} other {# pages}}",
         "noPreview": "There is no text preview for this source. It is still searched once it is synced.",
+        "exactNote": "Sent word for word when a message matches.",
+        "exactUnused": "Not used in customer replies, so it is never sent word for word.",
+        "altTitle": "Other wordings",
         "close": "Close"
       },
       "moreActions": "More actions",

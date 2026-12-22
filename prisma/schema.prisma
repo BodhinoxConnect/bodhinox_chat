@@ -2065,6 +2065,10 @@ model ai_knowledge_sources {
   @@unique([account_id, id])
   /// 20261114006100: a question-and-answer text source (title = the question).
   qa Boolean @default(false)
+  /// ie-h (20270313300000): the answer is sent word for word when a message matches (AI_EXACT_ANSWERS_ENABLED); only with qa, CHECK-enforced.
+  exact_answer Boolean @default(false)
+  /// ie-h (20270313300000): up to five other wordings of the question (AI_EXACT_ANSWERS_ENABLED).
+  alt_questions String[] @default([])
 }
 
 model ai_agent_profiles {
