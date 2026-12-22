@@ -26776,7 +26776,13 @@
       "logCalls": "Log WhatsApp calls",
       "logCallsText": "Each answered or missed call is added to the linked person in the CRM: direction, outcome, time and length. No audio or transcript.",
       "callRecordingLinks": "Add a recording link",
-      "callRecordingLinksText": "Adds a link to the chat in Bodhinox, where signed-in team members can play the recording."
+      "callRecordingLinksText": "Adds a link to the chat in Bodhinox, where signed-in team members can play the recording.",
+      "backfill": "Send existing contacts",
+      "pushChanges": "Send later changes",
+      "pushChangesText": "When a linked contact changes here, the change is sent to {provider}.",
+      "pushChangesConfirmTitle": "Send later changes to {provider}?",
+      "pushChangesConfirmText": "When the name, phone, email, company or city of a linked contact changes here, Bodhinox writes what changed, and any changed fields you chose, over the same fields in {provider}. The name is written only on records Bodhinox added. Clearing a value here changes nothing there.",
+      "pushChangesReconnect": "{provider} was connected without the access to change a record. Allow it first under Choose fields."
     },
     "errors": {
       "not_enabled": "This CRM is not available on this server.",
@@ -26807,7 +26813,8 @@
       "not_linked": "This contact is not linked to a record in the CRM yet.",
       "no_phone": "This contact has no phone number, so it cannot be added.",
       "needs_review": "An earlier try may have arrived. An admin must check it under Needs review first.",
-      "generic": "Something went wrong. Try again."
+      "generic": "Something went wrong. Try again.",
+      "backfill_running": "A run is already going. Wait for it to finish or stop it first."
     },
     "leadsquared": {
       "where": "In LeadSquared, open My Account > Settings > API and Webhooks. Use an admin user's keys: they stop working when that user is deactivated.",
@@ -26859,7 +26866,8 @@
       "chat_log": "Chat",
       "ai_summary": "Chat summary",
       "call_log": "Call",
-      "chat_link": "Chat link"
+      "chat_link": "Chat link",
+      "contact_update": "Contact change"
     },
     "statuses": {
       "working": "Sending",
@@ -26896,7 +26904,8 @@
       "nothing_new": "Nothing new to send",
       "opted_out": "Contact opted out",
       "link_written": "Chat link written",
-      "other": "Unknown reason"
+      "other": "Unknown reason",
+      "updated": "Changes sent"
     },
     "alert": {
       "title": "Reconnect {provider}",
@@ -26940,6 +26949,34 @@
       "save": "Save",
       "saved": "Fields saved.",
       "choiceNote": "Choice fields show the value stored in {provider}, which can differ from the text people see there."
+    },
+    "backfill": {
+      "title": "Send existing contacts to {provider}",
+      "text": "Adds the contacts {provider} does not have yet and links the ones it has.",
+      "count": "{count, plural, =0 {No contacts to send} one {# contact to send} other {# contacts to send}}",
+      "cap": "Up to {cap, number} per run. Start again for the rest.",
+      "fieldsTitle": "What is sent",
+      "fieldsCore": "Name, phone, email, company and city",
+      "fieldRow": "{name} to {target}",
+      "notes": "People already in {provider} are linked, not added twice. Contacts without a phone number are left out. Each contact uses about 2 to 3 of your {provider} API calls.",
+      "send": "{count, plural, one {Send # contact} other {Send # contacts}}",
+      "confirmTitle": "Send contacts to {provider}?",
+      "confirmText": "{count, plural, one {# contact leaves} other {# contacts leave}} Bodhinox for {provider}, with: {fields}.",
+      "started": "Sending started. You can close this.",
+      "progress": "Queued {queued, number} of up to {cap, number}",
+      "stop": "Stop",
+      "stopped": "Stopped.",
+      "stopNote": "After you stop, up to 100 contacts that are already queued still go out.",
+      "done": "The last run finished. {queued, plural, one {# contact was queued} other {# contacts were queued}}.",
+      "empty": "Every contact with a phone number is already linked or was tried before.",
+      "viewLog": "The log shows how each contact ended. Try failed ones again there.",
+      "stopCodes": {
+        "cap_reached": "The last run reached its limit. Start again to send the rest.",
+        "reconnect_needed": "The last run stopped because {provider} needs a new sign-in.",
+        "workspace_paused": "The last run stopped because the workspace is paused.",
+        "stopped_by_admin": "An admin stopped the last run.",
+        "stalled": "The last run stopped unexpectedly. Start again to continue."
+      }
     }
   },
   "InboxOpen": {

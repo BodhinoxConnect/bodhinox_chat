@@ -1,4 +1,5 @@
 // What is sent about a contact (v2.1-d): six core details, plus up to 20 custom fields an admin chose.
+import { createHash } from 'node:crypto';
 import { CRM_FIELD_MAP_MAX, type CrmCoreSource, type CrmField, type CrmFieldMapEntry } from './providers';
 
 export interface CrmContact { name: string | null; phone: string; email: string | null; company: string | null; city: string | null }
@@ -32,6 +33,17 @@ export function buildCrmValues(core: Record<CrmCoreSource, string>, contact: Crm
   for (const [source, value] of Object.entries(sources) as [CrmCoreSource, string | null][]) if (value) values[core[source]] = value;
   return values;
 }
+
+/**
+ * left-b: what was last sent, per CRM field, without the values themselves. The salt is the id of the record link: once the link is erased, a
+ * hash left in an old send record can no longer be matched to a number or an address.
+ */
+export const hashCrmValues = (salt: string, values: Record<string, string>): Record<string, string> => Object.fromEntries(Object.entries(values)
+  .map(([target, value]) => [target, createHash('sha256').update(`${salt}\n${target}\n${value}`).digest('hex').slice(0, 16)]));
+
+/** The values whose hash is not the one last sent. */
+export const diffCrmValues = (values: Record<string, string>, hashes: Record<string, string>, pushed: Record<string, string> | null): Record<string, string> =>
+  Object.fromEntries(Object.entries(values).filter(([target]) => pushed?.[target] !== hashes[target]));
 
 /** The map as it is stored, or null when anything is wrong. `fields` must already be without the core ones. */
 export function validateFieldMap(input: unknown, customFieldIds: ReadonlySet<string>, fields: readonly CrmField[]): CrmFieldMapEntry[] | null {

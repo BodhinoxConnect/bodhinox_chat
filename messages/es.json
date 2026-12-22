@@ -26776,7 +26776,13 @@
       "logCalls": "Registrar llamadas de WhatsApp",
       "logCallsText": "Cada llamada contestada o perdida se añade a la persona vinculada en el CRM: dirección, resultado, hora y duración. Sin audio ni transcripción.",
       "callRecordingLinks": "Añadir un enlace a la grabación",
-      "callRecordingLinksText": "Añade un enlace al chat en Bodhinox, donde los miembros del equipo con sesión iniciada pueden reproducir la grabación."
+      "callRecordingLinksText": "Añade un enlace al chat en Bodhinox, donde los miembros del equipo con sesión iniciada pueden reproducir la grabación.",
+      "backfill": "Enviar contactos existentes",
+      "pushChanges": "Enviar cambios posteriores",
+      "pushChangesText": "Cuando un contacto vinculado cambia aquí, el cambio se envía a {provider}.",
+      "pushChangesConfirmTitle": "¿Enviar los cambios posteriores a {provider}?",
+      "pushChangesConfirmText": "Cuando cambian aquí el nombre, el teléfono, el correo, la empresa o la ciudad de un contacto vinculado, Bodhinox escribe lo que cambió, y los campos elegidos que hayan cambiado, sobre los mismos campos de {provider}. El nombre solo se escribe en los registros que añadió Bodhinox. Borrar un valor aquí no cambia nada allí.",
+      "pushChangesReconnect": "{provider} se conectó sin acceso para cambiar registros. Permítelo primero en Elegir campos."
     },
     "errors": {
       "not_enabled": "Este CRM no está disponible en este servidor.",
@@ -26807,7 +26813,8 @@
       "not_linked": "Este contacto aún no está vinculado a un registro del CRM.",
       "no_phone": "Este contacto no tiene número de teléfono, así que no se puede añadir.",
       "needs_review": "Puede que un intento anterior haya llegado. Un administrador debe revisarlo primero en Por revisar.",
-      "generic": "Algo salió mal. Inténtalo de nuevo."
+      "generic": "Algo salió mal. Inténtalo de nuevo.",
+      "backfill_running": "Ya hay un envío en curso. Espera a que termine o detenlo primero."
     },
     "leadsquared": {
       "where": "En LeadSquared, abre My Account > Settings > API and Webhooks. Usa las claves de un usuario administrador: dejan de funcionar cuando se desactiva ese usuario.",
@@ -26859,7 +26866,8 @@
       "chat_log": "Chat",
       "ai_summary": "Resumen del chat",
       "call_log": "Llamada",
-      "chat_link": "Enlace al chat"
+      "chat_link": "Enlace al chat",
+      "contact_update": "Cambio de contacto"
     },
     "statuses": {
       "working": "Enviando",
@@ -26896,7 +26904,8 @@
       "nothing_new": "Nada nuevo que enviar",
       "opted_out": "El contacto se dio de baja",
       "link_written": "Enlace al chat escrito",
-      "other": "Motivo desconocido"
+      "other": "Motivo desconocido",
+      "updated": "Cambios enviados"
     },
     "alert": {
       "title": "Vuelve a conectar {provider}",
@@ -26940,6 +26949,34 @@
       "save": "Guardar",
       "saved": "Campos guardados.",
       "choiceNote": "Los campos de opción muestran el valor guardado en {provider}, que puede diferir del texto que se ve allí."
+    },
+    "backfill": {
+      "title": "Enviar contactos existentes a {provider}",
+      "text": "Añade los contactos que {provider} aún no tiene y vincula los que ya tiene.",
+      "count": "{count, plural, =0 {Ningún contacto por enviar} one {# contacto por enviar} other {# contactos por enviar}}",
+      "cap": "Hasta {cap, number} por envío. Inicia otro para el resto.",
+      "fieldsTitle": "Qué se envía",
+      "fieldsCore": "Nombre, teléfono, correo, empresa y ciudad",
+      "fieldRow": "{name} a {target}",
+      "notes": "Las personas que ya están en {provider} se vinculan y no se añaden dos veces. Los contactos sin número de teléfono se omiten. Cada contacto usa unas 2 o 3 llamadas a la API de {provider}.",
+      "send": "{count, plural, one {Enviar # contacto} other {Enviar # contactos}}",
+      "confirmTitle": "¿Enviar contactos a {provider}?",
+      "confirmText": "{count, plural, one {# contacto sale} other {# contactos salen}} de Bodhinox hacia {provider}, con: {fields}.",
+      "started": "El envío ha empezado. Puedes cerrar esto.",
+      "progress": "En cola {queued, number} de un máximo de {cap, number}",
+      "stop": "Detener",
+      "stopped": "Detenido.",
+      "stopNote": "Después de detenerlo, aún salen hasta 100 contactos que ya están en cola.",
+      "done": "El último envío terminó. {queued, plural, one {Se puso en cola # contacto} other {Se pusieron en cola # contactos}}.",
+      "empty": "Todos los contactos con número de teléfono ya están vinculados o ya se intentaron.",
+      "viewLog": "El registro muestra cómo terminó cada contacto. Vuelve a intentar allí los que fallaron.",
+      "stopCodes": {
+        "cap_reached": "El último envío llegó a su límite. Inicia otro para enviar el resto.",
+        "reconnect_needed": "El último envío se detuvo porque {provider} necesita que inicies sesión de nuevo.",
+        "workspace_paused": "El último envío se detuvo porque el espacio de trabajo está en pausa.",
+        "stopped_by_admin": "Un administrador detuvo el último envío.",
+        "stalled": "El último envío se detuvo de forma inesperada. Inicia otro para continuar."
+      }
     }
   },
   "InboxOpen": {

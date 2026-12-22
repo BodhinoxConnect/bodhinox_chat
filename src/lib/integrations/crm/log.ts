@@ -2,7 +2,7 @@
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { NeedsReviewError, resolveNeedsReview } from '@/lib/needs-review/review';
 import { callingEnabled } from '@/lib/whatsapp/calling/flag';
-import { crmChatLogEnabled } from './config';
+import { crmBackfillEnabled, crmChatLogEnabled } from './config';
 import { crmConnectionRow, CrmRequestError, crmWorkerTx, type CrmActor } from './connection';
 import type { CrmLogCode, CrmLogPage, CrmLogStatus, CrmProvider, CrmSyncKind } from './providers';
 import { crmAdapter, crmAvailable } from './registry';
@@ -91,7 +91,10 @@ async function lockRow(tx: TenantTransaction, actor: CrmActor, connectionId: str
     SELECT g.id::text AS id, g.connection_id::text AS connection_id, g.kind, g.dedupe_key, g.subject_id::text AS subject_id, g.status, g.code, g.updated_at, g.updated_at::text AS stamp,
       g.updated_at < now() - make_interval(hours => ${STUCK_HOURS}::int) AS stuck,
       (SELECT i.id::text FROM outbound_intents i WHERE i.account_id=g.account_id
-        AND i.idempotency_key = g.account_id::text || ':crm:' || g.connection_id::text || ':' || g.subject_id::text || ':' || g.kind) AS intent_id
+        AND i.idempotency_key = g.account_id::text || ':crm:' || g.connection_id::text || ':' || g.subject_id::text || ':' || g.kind
+          -- left-b: every update has a number; an unclear one keeps the link's current number until it is settled.
+          || CASE WHEN g.kind = 'contact_update' THEN ':' || (SELECT l.push_seq::text FROM crm_record_links l WHERE l.account_id=g.account_id
+            AND l.connection_id=g.connection_id AND l.contact_id=g.subject_id) ELSE '' END) AS intent_id
     FROM crm_sync_log g
     WHERE g.account_id=${actor.accountId}::uuid AND g.connection_id=${connectionId}::uuid AND g.id=${id}::uuid FOR UPDATE OF g`;
   return row ?? null;
@@ -112,6 +115,8 @@ export async function retryCrmLog(actor: CrmActor, provider: CrmProvider, id: st
     if ((found.kind === 'chat_log' || found.kind === 'ai_summary') && !crmChatLogEnabled()) throw new CrmRequestError('not_enabled');
     // v2.1-j: the same for a call while WhatsApp calling is off.
     if (found.kind === 'call_log' && !callingEnabled()) throw new CrmRequestError('not_enabled');
+    // left-b: the same for a later change while its switch is off.
+    if (found.kind === 'contact_update' && !crmBackfillEnabled()) throw new CrmRequestError('not_enabled');
     if (connection.status !== 'active') throw new CrmRequestError('reconnect_needed');
     if (!canRetry(found)) throw new CrmRequestError('not_retryable');
     return found;

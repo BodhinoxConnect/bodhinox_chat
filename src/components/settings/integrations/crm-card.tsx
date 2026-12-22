@@ -21,6 +21,7 @@ import {
   CRM_ERROR_CODES, CRM_PROVIDER_AUTH, CRM_PROVIDER_NAMES, isCrmProvider, type CrmErrorCode, type CrmProvider, type CrmProviderDto,
 } from '@/lib/integrations/crm/providers';
 import { SettingsGroup, SettingsSwitchRow } from '../settings-row';
+import { CrmBackfillSheet } from './crm-backfill';
 import { CrmDisplayFieldsSheet } from './crm-display-fields';
 import { CrmFieldMapSheet } from './crm-field-map';
 import { CrmKeyForm } from './crm-key-form';
@@ -88,7 +89,7 @@ function CrmProviderGroup({ entry, canEdit, onChanged }: { entry: CrmProviderDto
   const confirm = useConfirm();
   const errorText = useCrmErrorText();
   const [busy, setBusy] = useState(false);
-  const [sheet, setSheet] = useState<'fields' | 'display' | 'log' | null>(null);
+  const [sheet, setSheet] = useState<'fields' | 'display' | 'log' | 'backfill' | null>(null);
   const { connection, available } = entry;
   const provider = CRM_PROVIDER_NAMES[entry.provider];
   const url = `/api/integrations/crm/${entry.provider}`;
@@ -131,7 +132,7 @@ function CrmProviderGroup({ entry, canEdit, onChanged }: { entry: CrmProviderDto
     onChanged();
   };
   /** A plain on/off connection setting (no confirmation). */
-  const setSwitch = async (field: 'push_new_contacts' | 'log_calls' | 'call_recording_links', on: boolean) => {
+  const setSwitch = async (field: 'push_new_contacts' | 'push_contact_changes' | 'log_calls' | 'call_recording_links', on: boolean) => {
     const answer = await send(url, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [field]: on }) });
     if (answer) onChanged();
   };
@@ -140,6 +141,11 @@ function CrmProviderGroup({ entry, canEdit, onChanged }: { entry: CrmProviderDto
     if (on && !(await confirm({ title: t('logConfirmTitle', { provider }), body: t('logConfirmText', { provider }) }))) return;
     const answer = await send(url, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [field]: on }) });
     if (answer) onChanged();
+  };
+  /** left-b: turning it on lets Bodhinox write over fields of the CRM, so it is confirmed first; turning it off is not. */
+  const setChanges = async (on: boolean) => {
+    if (on && !(await confirm({ title: t('pushChangesConfirmTitle', { provider }), body: t('pushChangesConfirmText', { provider }) }))) return;
+    await setSwitch('push_contact_changes', on);
   };
 
   return (
@@ -174,6 +180,13 @@ function CrmProviderGroup({ entry, canEdit, onChanged }: { entry: CrmProviderDto
         <>
           <SettingsSwitchRow title={t('push')} description={t('pushText')}
             control={<Switch checked={settings.push_new_contacts} disabled={busy} onCheckedChange={(on) => void setSwitch('push_new_contacts', on)} aria-label={t('push')} />} />
+          {available && !invalid && settings.backfill && <>
+            <SettingsSwitchRow title={t('pushChanges')} description={t(settings.backfill.changes_ready ? 'pushChangesText' : 'pushChangesReconnect', { provider })}
+              control={<Switch checked={settings.backfill.push_contact_changes} disabled={busy || (!settings.backfill.changes_ready && !settings.backfill.push_contact_changes)}
+                onCheckedChange={(on) => void setChanges(on)} aria-label={t('pushChanges')} />} />
+            <GroupedListRow title={t('backfill')} chevron onClick={() => setSheet('backfill')} />
+            <CrmBackfillSheet provider={entry.provider} open={sheet === 'backfill'} onClose={() => setSheet(null)} />
+          </>}
           {available && !invalid && settings.chat_log && <>
             <SettingsSwitchRow title={t('logChats')} description={t('logChatsText', { provider })}
               control={<Switch checked={settings.chat_log.log_chats} disabled={busy} onCheckedChange={(on) => void setChatLog('log_chats', on)} aria-label={t('logChats')} />} />
