@@ -29,7 +29,7 @@ const MINUTE = 60_000;
 export function PlansPanel() {
   const t = useTranslations("Commerce.storeDrafts");
   const te = useTranslations("Commerce.storeEditor");
-  const { canEdit, view, dirty, busy: working, settle, setWorkspace } = useBuilder();
+  const { canEdit, view, dirty, busy: working, settle, reopen, setWorkspace } = useBuilder();
   const { formatDate: format, timeZone, zoneShort } = useWorkspaceTime();
   const confirm = useConfirm();
   const { data, failed, busy, reload, send } = useStoreList<{ plans: PublishPlan[] }>("/api/commerce/store-site/plans");
@@ -64,7 +64,12 @@ export function PlansPanel() {
       title: t(action === "cancel" ? "cancelTitle" : "endTitle", { name: plan.name }), body: t(action === "cancel" ? "cancelBody" : "endBody"),
       confirmLabel: t(action === "cancel" ? "cancelPlan" : "endNow"), destructive: true,
     }))) return;
-    if (await send({ action, id: plan.id })) toast.success(t(action === "end" ? "planEnded" : action === "cancel" ? "planCancelled" : "planRemoved"));
+    // Ending a plan changes the live shop under the open draft, so the draft is saved first and read again after.
+    if (action === "end") {
+      if ((await settle()) !== null && await send({ action, id: plan.id })) await reopen(t("planEnded"));
+      return;
+    }
+    if (await send({ action, id: plan.id })) toast.success(t(action === "cancel" ? "planCancelled" : "planRemoved"));
   };
   const detail = (p: PublishPlan) => {
     if (p.status === "waiting") return p.revertAt ? t("fromTo", { from: format(p.publishAt), to: format(p.revertAt) }) : t("goesLive", { date: format(p.publishAt) });

@@ -61,6 +61,14 @@ describe('on a shop’s own address', () => {
     const named = (response: Response) => response.headers.get('x-middleware-request-x-shop-handle');
     expect(named(await open(SHOP, '/no/such/page', { 'x-shop-handle': 'other' }))).toBe('ayur');
     expect(named(await open(APP, '/s/plain/all', { 'x-shop-handle': 'other' }))).toBe('plain');
+    mocks.resolve.mockResolvedValue(null);
+    for (const path of ['/login', '/widget/frame/x', '/']) {
+      const response = await open(APP, path, { 'x-shop-handle': 'other' });
+      expect(named(response), path).toBeNull();
+      const kept = response.headers.get('x-middleware-override-headers')?.split(',');
+      expect(kept, path).toContain('host');
+      expect(kept, path).not.toContain('x-shop-handle');
+    }
   });
 
   it('leaves /f to the seller\'s redirects, except a web form address while WEB_FORMS_ENABLED is on (v2.4-f)', async () => {

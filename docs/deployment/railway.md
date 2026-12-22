@@ -2133,3 +2133,13 @@ Set up a comment automation before the post exists (v2.4-d, `feat/v2-4-d`): one 
 - **Check:** publish a comment automation with **A post with my code**, post on Instagram with the code in the caption; within about 2 minutes the trigger form says "Linked to a post on …". Jobs carry dedupe key `igcc:<workspace>:<2-minute bucket>`.
 - **Watch:** the worker logs only `[instagram] caption codes { waiting, bound }`, `[instagram] caption code function missing` or `[worker] instagram caption code scheduling failed`; no caption or token. A Meta 4xx skips that account (the token sweep owns its health); a throttle or 5xx retries (max 3 attempts).
 - **Rollback:** unset the variable on both services. Bindings stay and work again when it is turned back on. The table and function stay (additive).
+
+Store builder release (2026-12-23, branch `ui/overhaul-shell-cleanup`, not merged yet):
+
+- **Migrations:** 18 additive files, `20270401100000_shop_drafts_plans` to `20270401101100_shop_storefronts_worker_draft_version`. New tables `shop_theme_drafts`, `shop_preview_links`, `shop_publish_plans` and `shop_posts` with forced RLS; new columns on `shop_theme_versions`, `shop_collections`, `shop_categories`, `shop_products`, `shop_product_images`, `shop_variants` and `shop_reviews`, one table per file, checks added `NOT VALID` and validated in the `...101000` to `...101006` files. The worker role gets column rights on `shop_storefronts` and rights on `shop_theme_versions`, which planned publishing needs. **Take a Railway DB backup first.** If main has a later timestamp when this is merged, rename these and run `node scripts/release/migration-checksums.cjs`.
+- **Order matters:** the shop's pages and the catalogue read the new columns on every request. The `migrate` job must finish before the web and worker deploys.
+- **No new variable.** Drafts, plans, languages and the blog are there as soon as the code runs, for workspaces whose plan has the online store. "Change with AI" uses the workspace's own AI provider.
+- **Behaviour change:** an automation that starts on "Form submitted" without naming a form now also starts for web forms filled in by a known contact.
+- **Worker:** the job `shop.theme_plan` publishes planned designs. With the worker down a plan waits; one whose end has passed by then is marked failed and never goes live.
+- **Check:** open a shop, an article, a collection with a filter and a preview link; schedule a design a few minutes ahead and see it go live and come back.
+- **Rollback:** redeploy the previous image. Old code ignores the new tables and columns; planned designs stop until the new code is back. Cancel open plans first if the rollback is to last. No migration rollback.

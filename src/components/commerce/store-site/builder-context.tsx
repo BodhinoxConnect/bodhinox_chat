@@ -163,7 +163,8 @@ export interface Builder {
   setTheme: (patch: Partial<ShopThemeSettings>, key?: string) => void;
   setSection: (id: string, patch: Partial<ShopSection> | ((now: ShopSection) => Partial<ShopSection>), key?: string) => boolean;
   /** `above`: over the page's main part, where "at" alone does not tell. */
-  insertSection: (section: ShopSection, at: number, above?: boolean) => void;
+  /** Sections put in with the same `key` are one step to undo. */
+  insertSection: (section: ShopSection, at: number, above?: boolean, key?: string) => void;
   /** A section, or the page's main part (MAIN), before another one or at the end. */
   placeSection: (id: string, before: string | null) => void;
   stepSection: (id: string, by: 1 | -1) => void;
@@ -321,12 +322,19 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
     return !!why;
   }, [t]);
 
+  const [pending, drawPending] = useState<{ after: ShopDocument; changes: ShopChange[] } | null>(null);
+  // Read by the quiet save, which runs from timers and page events.
+  const proposed = useRef(pending);
+  const setPending = useCallback((next: { after: ShopDocument; changes: ShopChange[] } | null) => { proposed.current = next; drawPending(next); }, []);
+
   /** False when the change was not made. */
   const commit = useCallback((wanted: ShopDocument, key?: string): boolean => {
     if (!canEdit) return false;
     const before = latest.current;
     const next = syncLinks(before, wanted);
     if (next !== wanted && refusesLink(before, next)) return false;
+    // Working on over a proposal keeps it, so going back to it later does not ask again.
+    setPending(null);
     latest.current = next;
     const now = Date.now();
     const s = history.current;
@@ -338,14 +346,10 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
     keeper.current.editedAt = now;
     mark(true);
     return true;
-  }, [canEdit, mark, refusesLink, setSteps]);
+  }, [canEdit, mark, refusesLink, setPending, setSteps]);
 
   const update = useCallback((patch: Partial<ShopDocument>, key?: string) => commit({ ...latest.current, ...patch }, key), [commit]);
   const [aiIdea, setAiIdea] = useState("");
-  const [pending, drawPending] = useState<{ after: ShopDocument; changes: ShopChange[] } | null>(null);
-  // Read by the quiet save, which runs from timers and page events.
-  const proposed = useRef(pending);
-  const setPending = useCallback((next: { after: ShopDocument; changes: ShopChange[] } | null) => { proposed.current = next; drawPending(next); }, []);
   const propose = useCallback((patch: Partial<ShopDocument>, changes: ShopChange[]): boolean => {
     if (!update(patch)) return false;
     setPending({ after: latest.current, changes });
@@ -364,9 +368,9 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
     toast.error(t("tooManyHere", { max: sectionLimit(sectionPage) }));
     return true;
   }, [sectionPage, t]);
-  const insertSection = useCallback((section: ShopSection, at: number, above?: boolean) => {
+  const insertSection = useCallback((section: ShopSection, at: number, above?: boolean, key?: string) => {
     if (full()) return;
-    setSections(putSection(latest.current, sectionPage, withOwnAnchor(unlinked(section), sectionsOf(latest.current, sectionPage)), at, above));
+    setSections(putSection(latest.current, sectionPage, withOwnAnchor(unlinked(section), sectionsOf(latest.current, sectionPage)), at, above), key);
     setPage(sectionPage);
     select({ kind: "section", id: section.id });
   }, [full, sectionPage, setSections]);

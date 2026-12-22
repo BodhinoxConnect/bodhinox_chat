@@ -49,9 +49,9 @@ The sidebar has three groups. Each section shows up to four tabs; the rest sit u
 | Grow | Automation `/automation` | Automations, Always-on replies, Keywords (Sequences, Rules) | **Add automation**; filter the list with **Filters** |
 | Grow | Khaga AI `/agents` | Agents, Knowledge, Activity, Quality, Learnings (Activity and Quality for admins) | Follow the setup card, then **Add agent** |
 | Sell | Leads `/pipelines` | Pipelines, Appointments, Tasks *Preview* | Add a lead to a pipeline |
-| Sell | Orders `/commerce/orders` | Orders (switch: Orders, Returns, Quotes), Payments (switch: Payment links, Received payments; Exceptions and Reconciliation in the "..." menu) | Add an order |
+| Sell | Orders `/commerce/orders` | Orders (switch: Orders, Returns, Quotes), Payments (switch: Payment links, Received payments; Exceptions and Reconciliation in the "..." menu), More (Customers, Abandoned carts) | Add an order |
 | Sell | Products `/commerce/catalogue` | Products, Categories, Collections, Stock (WhatsApp sync) | Add a product; Meta catalogue is in the "..." menu |
-| Sell | Online store `/commerce/store` | Store, Reviews (Store settings) | Open the store builder |
+| Sell | Online store `/commerce/store` | Store, Discounts, Blog, Reviews, More (Files, Store settings) | Open the store builder |
 | | Analytics `/analytics` | Overview, My dashboards, Conversations, Store (under More: Campaign results, Team, Reports) | Pick a period |
 | | Settings `/settings` | You, Workspace, Channels, Inbox, Khaga AI (AI setup, AI behaviour, AI channels, AI usage), Shop, Connections | Configure owner security and WhatsApp |
 
@@ -246,6 +246,30 @@ then see "Pay online now" or "Cash on delivery" at checkout; COD appears only wh
 (untick **Cash on delivery available** on a product to keep it prepaid). A COD order is confirmed at once and its stock
 is held; it shows a **COD** badge in Orders. Ship it as usual. When the cash arrives, open the order and press **Record
 cash received**. If the parcel comes back, cancel the order: its stock is returned.
+
+### Online store: design and publish
+
+Open **Online store** and choose **Edit theme**. Changes are saved to a draft; buyers see them only after **Publish**. The **More** menu holds:
+
+- **Saved drafts:** keep up to 10 designs under a name, for example one for Diwali, and open one when you need it. Opening one takes the place of the draft you are working on, so save that first if you want to keep it.
+- **Share a preview:** a link that shows a draft to someone without an account for 1, 7 or 30 days. They cannot order. **Turn off** ends it at once.
+- **Publish later:** choose when a design goes live and, if you like, when your usual shop comes back. The plan keeps its own copy, so later changes to the draft are not in it. If you publish something else in between, that stays.
+- **Version history:** give a version a name and bring it back into the draft.
+
+**Change with AI** (in the section list) takes a request in plain words, such as "make the banner shorter and add questions about delivery". It changes the open page of your draft only. Read the list of changes, then press **Keep** or **Undo**. It uses one AI message, and it does not invent prices, links or customers' words.
+
+**Languages** (Modules) sets the language of buttons and messages: English, Hindi, Spanish, Portuguese or Korean. With more than one, buyers choose in the footer. Your own texts and product names stay as you wrote them.
+
+**Add section** also has ready-made festival looks, a web form, blog posts, a quick order table, tabs and your branches. Press Ctrl+K (Command+K on a Mac) to find a page, a section or a setting, and right-click a section for its actions.
+
+### Online store: blog, discounts and files
+
+- **Blog:** write an article with a picture, author, tags and products. Keep it as a draft, publish it now, or choose a time. It appears in the shop at `/blog`.
+- **Discounts:** coupons, automatic discounts, discount rules and free gifts in one list, to pause, resume and see how often each was used.
+- **Files:** the pictures of your shop and where each is used. A file that is in use leaves the library but stays in the shop.
+- **Orders → Customers** lists buyers with what they ordered and paid; **Abandoned carts** lists carts without an order. Select orders to print **packing slips**.
+- **Catalogue:** select products to change prices or tags together; you see the result before it is saved. A percentage applied twice counts twice. A product can also have a video and related products you pick.
+- **Wish list:** buyers see what they saved from the heart at the top of the shop. Signed in, they also see what is kept with their account.
 
 ### Storefront links
 

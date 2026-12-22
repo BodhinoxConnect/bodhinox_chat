@@ -3445,7 +3445,7 @@
         },
         "form_submitted": {
           "label": "Formulario enviado",
-          "hint": "Un cliente envía un formulario de WhatsApp"
+          "hint": "Un cliente envía un formulario de WhatsApp o web"
         },
         "deal_stage_changed": {
           "label": "Etapa del lead cambiada",

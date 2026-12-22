@@ -165,7 +165,7 @@ export function RichTools({ target, className, plainLink = false }: { target: Re
       {link && (
         <div className={cn("mt-1.5 min-w-52 border-t border-border px-1 pb-1 pt-2", plainLink ? "flex flex-wrap items-center gap-1.5" : "space-y-1.5")}>
           {plainLink ? (
-            <Input className="min-w-0 flex-1" aria-label={t("fields.link")} type="url" inputMode="url" placeholder="https://" value={link.value ?? ""} autoFocus onChange={(e) => setLink({ value: e.target.value || null })}
+            <Input className="min-w-0 flex-1" aria-label={t("fields.link")} type="text" inputMode="url" placeholder="https://" value={link.value ?? ""} autoFocus onChange={(e) => setLink({ value: e.target.value || null })}
               onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); applyLink(); } }} />
           ) : <LinkInput id="rich-link" label={t("fields.link")} value={link.value} onChange={(value) => setLink({ value })} />}
           {link.refused && <p role="alert" className={cn("text-xs text-destructive", plainLink && "order-last w-full")}>{t("linkRefused")}</p>}
@@ -214,7 +214,7 @@ export function RichField({ id, label, value, max, rows = 4, onChange, canEdit, 
   return (
     <div className="rounded-lg border border-input bg-transparent transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30">
       {canEdit && <RichTools target={el} plainLink={plainLink} className="border-b border-border p-1" />}
-      <div ref={el} id={id} role="textbox" aria-multiline aria-label={label} contentEditable={canEdit} suppressContentEditableWarning onInput={read} onBlur={read} onPaste={pastePlain}
+      <div ref={el} id={id} role="textbox" aria-multiline aria-label={label} contentEditable={canEdit} suppressContentEditableWarning onInput={read} onPaste={pastePlain}
         onDrop={(e) => e.preventDefault()} style={{ minHeight: `${rows * 1.45 + 1}rem` }}
         className={cn("max-h-80 overflow-y-auto px-2.5 py-2 text-base outline-none md:text-sm [&_a]:underline [&_a]:underline-offset-2 [&_ol]:list-decimal [&_ol]:ps-5 [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:ps-5 [&>*+*]:mt-2", className)} />
     </div>

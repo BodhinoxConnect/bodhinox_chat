@@ -1,5 +1,7 @@
 # Missing features of the store builder
 
+**Status 2026-12-23: many rows below are built now.** What is done, left out and left for later is at the top of [the server work](store-builder-server-work.md); the details are in the two rows dated 2026-12-23 of the [feature inventory](../architecture/bodhinox-functionality.md). The lists here are as they were on 2026-12-16.
+
 Made 2026-12-16. First what is fully missing, then what is there only partly. Compared with all 470 settings of Shopify's Horizon theme, its sections, blocks, pages and editor tools, and with Wix, Squarespace, Webflow, Framer and Elementor. The build order is in [the plan](store-builder-full-customization-plan.md); every setting, also the ones we have, is in [the full list](shopify-horizon-checklist.md).
 
 | | Missing | Partly |

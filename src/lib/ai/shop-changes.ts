@@ -74,6 +74,7 @@ function edit(section: ShopSection, raw: Record<string, unknown>): { section: Sh
       const own = fieldsOf(spec.items, mine ?? values)
       checkValues(mine ? own.filter((f) => f.key !== 'kind' && f.key !== 'col') : own, values, section.type)
     } else checkValues(spec.items.fields, values, section.type)
+    if (Object.keys(items[index] ?? {}).length) refuse(`${section.type}: "at" ${index} is used twice.`)
     items[index] = values
     Object.keys(values).filter((key) => key !== 'kind').forEach((key) => fields.add(key))
   }
@@ -183,6 +184,9 @@ function apply(page: ChangePage, operations: unknown[]): ShopProposal {
     }
   }
   if (sections.length > pageLimit(page.hasMain)) refuse(`A page holds at most ${pageLimit(page.hasMain)} sections.`)
+  // As the draft is checked when it is saved.
+  const lists = sections.flatMap((s) => (s.type === 'blocks' ? s.items : [])).filter((item) => item.kind === 'products' || item.kind === 'reviews').length
+  if (lists > SHOP_CONTENT_LIMITS.productBlocks) refuse(`A page holds at most ${SHOP_CONTENT_LIMITS.productBlocks} blocks with products or reviews.`)
   // Words stay readable on the page.
   const readable = (choices: ThemeChoices) => { const { colors } = resolveTheme(page.template, parseThemeSettings(choices)); return contrastRatio(colors.text, colors.background) }
   if (changes.some((c) => c.op === 'color') && readable(theme) < Math.min(3, readable(page.theme))) refuse('The text color would be hard to read on the background.')

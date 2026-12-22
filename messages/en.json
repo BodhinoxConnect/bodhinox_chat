@@ -3445,7 +3445,7 @@
         },
         "form_submitted": {
           "label": "Form submitted",
-          "hint": "A customer submits a WhatsApp form"
+          "hint": "A customer sends a WhatsApp or web form"
         },
         "deal_stage_changed": {
           "label": "Lead stage changed",

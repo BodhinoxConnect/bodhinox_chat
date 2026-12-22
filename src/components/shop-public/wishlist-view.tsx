@@ -1,27 +1,32 @@
 'use client';
 
 /**
- * The saved products of the wish list page. The browser holds variant ids (wishlist-store.ts); names, prices and pictures
+ * The saved products of the wish list page. The browser holds variant ids (wishlist-store.ts), and `kept` are those saved
+ * with the account of a signed-in buyer; names, prices and pictures
  * come from the cart's pricing route, one of each. The list is one for every shop of this address, so what this shop does not
  * sell is left alone, never removed: only the button takes something out.
  */
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Trash2 } from 'lucide-react';
 import Link from '@/components/shop-public/shop-nav';
 import type { CartPreview } from '@/lib/commerce/public-shop';
+import { accountApiPath } from '@/lib/commerce/shop-customer-cookie';
 import { imageSrcSet } from '@/lib/commerce/shop-images';
 import { useDesignExtras } from './design-context';
 import { priceText } from './price-text';
 import { shopErrorKey, shopPostJson } from './shop-post';
-import { subscribeWishlist, toggleWishlist, wishlistSnapshot } from './wishlist-store';
+import { subscribeWishlist, toggleWishlist, WISHLIST_LIMIT, wishlistSnapshot } from './wishlist-store';
 
-export function WishlistView({ handle }: { handle: string }) {
+export function WishlistView({ handle, kept = [] }: { handle: string; kept?: string[] }) {
   const t = useTranslations('ShopPublic');
   const locale = useLocale();
   const { prices = {} } = useDesignExtras();
   // null until the browser's list is read (the server has none).
-  const ids = useSyncExternalStore<string | null>(subscribeWishlist, wishlistSnapshot, () => null);
+  const own = useSyncExternalStore<string | null>(subscribeWishlist, wishlistSnapshot, () => null);
+  const [account, setAccount] = useState(kept);
+  // Priced in one request, which takes as many as one list holds.
+  const ids = useMemo(() => (own === null ? null : [...new Set([...own.split(',').filter(Boolean), ...account])].slice(0, WISHLIST_LIMIT).join(',')), [own, account]);
   const [loaded, setLoaded] = useState<CartPreview | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -44,6 +49,16 @@ export function WishlistView({ handle }: { handle: string }) {
   // What was taken out leaves at once, before the server answers again.
   const saved = new Set(ids?.split(','));
   const lines = loaded?.lines.filter((line) => saved.has(line.variantId)) ?? [];
+  const [notRemoved, setNotRemoved] = useState<string | null>(null);
+  const remove = async (id: string) => {
+    if (own?.split(',').includes(id)) toggleWishlist(id);
+    if (!account.includes(id)) return;
+    setNotRemoved(null);
+    setAccount((now) => now.filter((v) => v !== id));
+    const result = await shopPostJson(`${accountApiPath(handle)}/saved`, { action: 'remove', variantId: id });
+    // Still kept with the account, so it is shown again.
+    if (!result.ok) { setAccount((now) => [...now, id]); setNotRemoved(result.code); }
+  };
 
   if (failed && ids) {
     return (
@@ -64,6 +79,8 @@ export function WishlistView({ handle }: { handle: string }) {
     );
   }
   return (
+    <>
+    {notRemoved && <p role="alert" className="text-sm">{t(shopErrorKey(notRemoved))}</p>}
     <ul className="flex flex-col gap-3">
       {lines.map((line) => (
         <li key={line.variantId} className="flex items-center gap-3 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-3 ring-1 ring-black/5">
@@ -77,10 +94,11 @@ export function WishlistView({ handle }: { handle: string }) {
             <p className="text-sm">{priceText(line.unitPriceMinor, loaded?.currency ?? null, locale, prices.code)}</p>
             {line.available !== null && line.available <= 0 && <p className="text-xs text-red-700">{t('soldOut')}</p>}
           </div>
-          <button type="button" aria-label={`${t('remove')}: ${line.name}`} onClick={() => toggleWishlist(line.variantId)}
+          <button type="button" aria-label={`${t('remove')}: ${line.name}`} onClick={() => void remove(line.variantId)}
             className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-black/5"><Trash2 className="size-4" aria-hidden /></button>
         </li>
       ))}
     </ul>
+    </>
   );
 }

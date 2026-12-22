@@ -3445,7 +3445,7 @@
         },
         "form_submitted": {
           "label": "양식 제출",
-          "hint": "고객이 WhatsApp 양식을 제출할 때"
+          "hint": "고객이 WhatsApp 또는 웹 양식을 제출할 때"
         },
         "deal_stage_changed": {
           "label": "리드 단계 변경",

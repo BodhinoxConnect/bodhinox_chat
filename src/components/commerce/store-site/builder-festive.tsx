@@ -37,7 +37,7 @@ export function FestiveLooks({ looks, preview, at, above, onClose }: {
             const made = festiveSections(id, tr, newId);
             // All of a look or none of it.
             if (sections.length + made.length > sectionLimit(sectionPage)) { toast.error(t("tooManyHere", { max: sectionLimit(sectionPage) })); return; }
-            made.forEach((section, i) => insertSection({ ...section, name: name.slice(0, 40).trim() }, at + i, above));
+            made.forEach((section, i) => insertSection({ ...section, name: name.slice(0, 40).trim() }, at + i, above, `festive-${made[0].id}`));
             onClose();
           };
           return (

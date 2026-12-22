@@ -98,6 +98,15 @@ describe('applying the operations', () => {
     expect(run([{ at: 0, quote: 'Great!' }])).toBeNull();
     expect(run([{ at: 2, kind: 'quote', quote: 'Made up' }])).toBeNull();
     expect(run([{ at: 9, kind: 'text', text: 'x' }])).toBeNull();
+    // One block named twice would lose the first change while the list still names it.
+    expect(run([{ at: 1, text: 'New' }, { at: 1, text: 'Newer' }])).toBeNull();
+  });
+
+  it('refuses more product lists than a page can be saved with', () => {
+    const full = (n: number): ChangePage => ({ ...page, sections: [{ ...newSection('blocks', 'abcd1'), items: Array.from({ length: n }, () => ({ kind: 'products' })) }, { ...newSection('blocks', 'abcd2'), items: [{ kind: 'heading', text: 'Old' }] }] });
+    const run = (n: number) => parseShopChanges(JSON.stringify({ changes: [{ op: 'edit', id: 'abcd2', items: [{ at: 1, kind: 'products' }] }] }), full(n), 'change').value;
+    expect(run(11)).not.toBeNull();
+    expect(run(12)).toBeNull();
   });
 });
 

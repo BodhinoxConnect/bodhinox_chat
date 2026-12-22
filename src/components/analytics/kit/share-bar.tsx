@@ -41,7 +41,7 @@ export function ShareBar({ label, parts, format, onPick, picked }: {
           </div>
         )}
       </div>
-      <ul aria-label={label} className="-mx-2 grid">
+      <ul aria-label={label} className="-mx-2 grid grid-cols-1">
         {parts.map((p) => {
           const body = (
             <>

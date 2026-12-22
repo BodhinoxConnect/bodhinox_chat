@@ -26,6 +26,7 @@ import { AiChangeDialog } from "./builder-ai-change";
 import { STEADY_MS } from "./builder-blocks";
 import { AddRow, BlockOutline, Draggable, Row, ROW_TOOL, SectionNameInput, useDragWords, useSectionBlocks } from "./builder-block-list";
 import { partText } from "./builder-block-menu";
+import { CanvasMenu, type CanvasMenuAt } from "./builder-canvas-menu";
 import { useBuilder, usePageName, useSectionName } from "./builder-context";
 import { VersionName } from "./builder-drafts";
 import { MODULE_ICON, SECTION_ICON } from "./builder-icons";
@@ -101,9 +102,17 @@ function SectionRow({ section, dates, open, held, onPick, onOpen }: {
   const expanded = !!blocks && (inside || (open ?? (!!here || held)));
   const name = useSectionName()(section);
   const [naming, setNaming] = useState(false);
+  const [menu, setMenu] = useState<CanvasMenuAt | null>(null);
   const pick = () => { onPick(); select({ kind: "section", id: section.id }); setPage(sectionPage); };
+  // A block's line inside the section has a menu of its own, and a field keeps the browser's.
+  const openMenu = (e: React.MouseEvent) => {
+    if (e.defaultPrevented || (e.target instanceof HTMLElement && e.target.closest("input, textarea"))) return;
+    e.preventDefault();
+    pick();
+    setMenu({ x: e.clientX, y: e.clientY, id: section.id });
+  };
   return (
-    <Draggable id={section.id} name={name}>{(handle) => (<>
+    <Draggable id={section.id} name={name} onContextMenu={canEdit ? openMenu : undefined}>{(handle) => (<>
       <Row icon={SECTION_ICON[section.type]} label={name} detail={dates ?? partText(section.settings, ...(section.type === "blocks" ? section.items : section.items.slice(0, 1)))} active={!!here && !inside} muted={section.hidden || !!dates} onClick={pick}
         naming={naming ? <SectionNameInput section={section} onDone={() => setNaming(false)} /> : undefined} onDoubleClick={canEdit ? () => setNaming(true) : undefined}
         lead={blocks ? (
@@ -123,6 +132,7 @@ function SectionRow({ section, dates, open, held, onPick, onOpen }: {
         )}
       </Row>
       {expanded && <div className="pb-1 pl-11 pointer-coarse:pl-14"><BlockOutline blocks={blocks} /></div>}
+      {menu && <CanvasMenu at={menu} onClose={() => setMenu(null)} />}
     </>)}</Draggable>
   );
 }
@@ -155,7 +165,7 @@ function MainRow({ page }: { page: DesignedPage }) {
 
 export function SectionsPanel({ onAdd, onWrite, open, onOpen }: { onAdd: (at: number) => void; onWrite: () => void; open: OpenSections; onOpen: (open: OpenSections) => void }) {
   const t = useTranslations("Commerce.storeEditor");
-  const { doc, sections, sectionPage, selection, select, placeSection, setPage, copied, pasteSection, canEdit } = useBuilder();
+  const { doc, sections, sectionPage, selection, select, placeSection, setPage, copied, pasteSection, canEdit, proposal } = useBuilder();
   const own = ownPageOf(doc, sectionPage), design = designOf(doc, sectionPage), main = mainPageOf(doc, sectionPage);
   const places = placesOf(doc, sectionPage);
   const datesOf = useDates();
@@ -198,7 +208,8 @@ export function SectionsPanel({ onAdd, onWrite, open, onOpen }: { onAdd: (at: nu
             <AddRow onClick={() => { setPage(sectionPage); onAdd(sections.length); }}>{t("addSection")}</AddRow>
             {copied && <AddRow icon={ClipboardPaste} onClick={() => pasteSection(sections.length)}>{t("pasteSection")}</AddRow>}
             {sectionPage === "home" && <AddRow icon={AiSparkles} onClick={onWrite}>{t("writer.open")}</AddRow>}
-            <AddRow icon={AiSparkles} onClick={() => setChanging(true)}>{t("aiChange.open")}</AddRow>
+            {/* One answer at a time: Undo takes back only the last one. */}
+            {!proposal && <AddRow icon={AiSparkles} onClick={() => setChanging(true)}>{t("aiChange.open")}</AddRow>}
             <AiChangeDialog open={changing} onOpenChange={setChanging} />
           </div>
         )}
@@ -389,7 +400,7 @@ export function HistoryPanel() {
               <li key={v.number} className="flex items-center gap-3 py-3">
                 <div className="min-w-0 flex-1">
                   <p className="text-[13px] font-medium [overflow-wrap:anywhere]">{v.name ?? t("versionN", { number: v.number })}{i === 0 && <span className="ml-1.5 font-normal text-muted-foreground">{t("liveNow")}</span>}</p>
-                  <p className="truncate text-xs text-muted-foreground">{v.name && `${t("versionN", { number: v.number })}, `}{formatWith(v.createdAt, { dateStyle: "medium", timeStyle: "short" })}{v.publishedBy ? `, ${v.publishedBy}` : ""}</p>
+                  <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{v.name && `${t("versionN", { number: v.number })}, `}{formatWith(v.createdAt, { dateStyle: "medium", timeStyle: "short" })}{v.publishedBy ? `, ${v.publishedBy}` : ""}</p>
                 </div>
                 {canEdit && <VersionName number={v.number} name={v.name} onNamed={(name) => versionNamed(v.number, name)} />}
                 {canEdit && <Button type="button" size="sm" variant="outline" disabled={!!busy || dirty} onClick={() => void goBack(v.number)}>{t("restore")}</Button>}

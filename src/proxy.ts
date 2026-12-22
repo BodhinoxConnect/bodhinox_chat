@@ -80,7 +80,10 @@ export async function proxy(request: NextRequest) {
     if (shop) return shop;
   }
   const pathname = request.nextUrl.pathname;
-  const response = NextResponse.next();
+  // Which shop a page belongs to is said only below and in shop-host-proxy.ts, never by the visitor.
+  const claimed = request.headers.has('x-shop-handle');
+  if (claimed) request.headers.delete('x-shop-handle');
+  const response = claimed ? NextResponse.next({ request: { headers: new Headers(request.headers) } }) : NextResponse.next();
   response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   // Staging (APP_ENV) is never indexed, including shop pages that set `index: true` themselves.
   if (isStaging()) {

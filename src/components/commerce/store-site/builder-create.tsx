@@ -85,7 +85,8 @@ export function CreateDialog({ kind, onMade, onClose }: { kind: "product" | "col
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
-      <DialogContent>
+      {/* Opened from the typing tools too: a click in here must not end the typing. */}
+      <DialogContent data-rich-tools>
         <DialogHeader><DialogTitle>{t(kind === "product" ? "create.product" : "create.collection")}</DialogTitle></DialogHeader>
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (name.trim() && !busy && !noCurrency) void submit(); }}>
           <div className="space-y-1.5">

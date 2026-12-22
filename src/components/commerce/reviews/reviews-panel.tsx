@@ -116,7 +116,7 @@ export function ReviewsPanel() {
   return (
     <div className="mx-auto w-full max-w-4xl space-y-5" data-support-area="commerce.reviews">
       <PageHeader className="mb-0" title={t("title")} subtitle={t("subtitle")}>
-        <Input type="search" value={search} maxLength={100} aria-label={t("search")} placeholder={t("search")} className="w-full sm:w-56"
+        <Input type="search" value={search} maxLength={100} aria-label={t("search")} placeholder={t("search")} className="min-w-0 flex-1 sm:w-56 sm:flex-none"
           onChange={(e) => setSearch(e.target.value)} />
         <FiltersPanel count={[filter !== "all", narrow.rating, narrow.product].filter(Boolean).length} onClear={clear}>
           <FilterField label={t("filter")}>
