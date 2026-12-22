@@ -51,7 +51,7 @@ import { spamProtectionEnabled } from "@/lib/inbox/spam/config";
 import { NotDispatchedError } from "@/lib/jobs/dispatch";
 import { addContactTagAndDispatch } from "@/lib/contacts/tag-events";
 import { ContactTagWriteError } from "@/lib/contacts/tag-write";
-import { webchatAiEnabled } from "@/lib/webchat/config";
+import { webchatAiEnabled, webchatFlowsEnabled } from "@/lib/webchat/config";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function validatePayload(input: InboundActionsPayload): void {
@@ -327,8 +327,10 @@ async function storedConversation(db:Db,input:MessageInput): Promise<{channel:"i
  * SLA, alerts) unless the contact is blocked, and the message.received webhook, each webhook behind its
  * own stage checkpoint and sent only to endpoints that opted into 'webchat'. v1.5-i: with WEBCHAT_AI_ENABLED
  * on, the AI auto-reply runs for a visitor's text (its own stage, before lifecycle, as on Instagram; it reads
- * the workspace and widget switches itself), and an image or document is recorded as unreadable. Nothing else
- * runs on a web chat: no consent keywords, flows, automations, AI assessment, labels or routing to staff, away
+ * the workspace and widget switches itself), and an image or document is recorded as unreadable. left-e: with
+ * WEBCHAT_FLOWS_ENABLED on, flows come first (their own stage); the AI runs only when no flow took the message,
+ * so one visitor message never gets two answers. Nothing else
+ * runs on a web chat: no consent keywords, automation rules, AI assessment, labels or routing to staff, away
  * message, campaign reply credit, forms, orders or booking codes.
  */
 async function processWebchatActions(db:Db,input:MessageInput,stage:Stage): Promise<void> {
@@ -339,11 +341,23 @@ async function processWebchatActions(db:Db,input:MessageInput,stage:Stage): Prom
     .eq("id",input.contactId).eq("account_id",input.accountId).maybeSingle();
   if(error) throw new Error("Contact lookup failed");
   if(!(contact as {blocked_at?:string|null}|null)?.blocked_at) {
-    if(webchatAiEnabled()) {
+    let consumed=false,aiFallback=false;
+    if(webchatFlowsEnabled()) {
+      // Read before the stage claims its checkpoint: a failed read is then retried with nothing decided.
+      const message=await webchatFlowMessage(db,input,input.contentText??"");
+      const flow=await stage("flow",()=>dispatchInboundToFlows({
+        accountId:input.accountId,userId:input.userId,contactId:input.contactId,conversationId:input.conversationId,
+        message,isFirstInboundMessage:input.isFirstInboundMessage,isNewContact:input.wasContactCreated===true,
+      })) as Awaited<ReturnType<typeof dispatchInboundToFlows>>|null|undefined;
+      // A stage without a stored decision counts as taken: never a second responder on a replay.
+      consumed=!flow||flow.consumed;
+      aiFallback=flow?.outcome==="ai_fallback";
+    }
+    if(!consumed&&webchatAiEnabled()) {
       const ai={accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
         configOwnerUserId:input.userId,inboundMessageId:input.metaMessageId};
       if(input.contentType==="text"&&(input.contentText??"").trim()) await stage("ai_reply",()=>dispatchInboundToAiReply({
-        ...ai,inboundRowId:input.messageId,routingChecked:true,requireHandoffOnUnavailable:false,waitForBurst:true,
+        ...ai,inboundRowId:input.messageId,routingChecked:true,requireHandoffOnUnavailable:aiFallback,waitForBurst:true,
       }));
       else if(input.contentType==="image"||input.contentType==="document") await stage("ai_media_skip",()=>recordUnreadableInbound(ai));
     }
@@ -634,6 +648,28 @@ async function flowMessageBody(db:ReturnType<typeof createAdminClient>,input:Mes
       flow_run_id:f.flow_run_id??null,node_key:f.node_key??null,meta_message_id};
   }
   return {kind:"text",text,meta_message_id};
+}
+
+const sameTitle=(a:string,b:string):boolean=>a.normalize("NFC").trim().toLowerCase()===b.normalize("NFC").trim().toLowerCase();
+
+/**
+ * left-e: a website chat message as the flow engine sees it. A tapped chip arrives as ordinary visitor text; when
+ * the newest team or bot message before it is a flow's buttons and one title is that text, it becomes that button's
+ * reply. The id always comes from our stored row, never from the visitor.
+ */
+async function webchatFlowMessage(db:ReturnType<typeof createAdminClient>,input:MessageInput,text:string): Promise<ParsedInbound> {
+  const message=await flowMessage(db,input,text);
+  if(message.kind!=="text"||!text.trim()) return message;
+  const [last]=await withTenant({accountId:input.accountId,role:"owner"},(tx)=>tx.$queryRaw<{sender_type:string;interactive_payload:unknown}[]>`
+    SELECT m.sender_type,m.interactive_payload FROM messages m
+      JOIN messages i ON i.account_id=m.account_id AND i.id=${input.messageId}::uuid AND i.conversation_id=m.conversation_id
+    WHERE m.account_id=${input.accountId}::uuid AND m.conversation_id=${input.conversationId}::uuid
+      AND m.sender_type IN ('agent','bot') AND m.created_at<i.created_at
+    ORDER BY m.created_at DESC,m.id DESC LIMIT 1`,getWorkerPrisma());
+  const payload=last?.sender_type==="bot" ? last.interactive_payload as {wc?:{flow?:unknown};buttons?:unknown}|null : null;
+  if(payload?.wc?.flow!==true||!Array.isArray(payload.buttons)) return message;
+  const button=(payload.buttons as {id?:unknown;title?:unknown}[]).find((b)=>typeof b?.id==="string"&&typeof b.title==="string"&&sameTitle(b.title,text));
+  return button ? {kind:"interactive_reply",reply_id:button.id as string,reply_title:text,meta_message_id:input.metaMessageId} : message;
 }
 
 /** The template a quick-reply tap answers: Meta sends the tap as a reply to that template message. */

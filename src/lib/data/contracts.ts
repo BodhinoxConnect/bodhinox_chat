@@ -583,6 +583,9 @@ export function validateWrite(
         'delivery_locked_at',
         // Tracked destination and click stats are set only by server routes.
         'tracked_url',
+        'utm_source',
+        'utm_medium',
+        'utm_campaign',
         'click_count',
         'clicked_at',
         // Conversation lifecycle and SLA stamps belong to the conversation_lifecycle

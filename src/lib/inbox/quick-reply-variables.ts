@@ -88,6 +88,14 @@ function builtIn(key: QuickReplyVariable, ctx: QuickReplyVariableContext): strin
   }
 }
 
+/** Every `{{key|fallback}}` of a saved text, in order: `key` is the built-in name (aliases resolved) or the lower-cased token as written. */
+export function quickReplyTokens(text: string): { key: string; fallback: string }[] {
+  return [...text.matchAll(TOKEN)].map((match) => {
+    const key = match[1].trim().toLowerCase();
+    return { key: ALIASES[key] ?? key, fallback: match[2]?.trim() ?? '' };
+  });
+}
+
 type CustomFieldRef = { id: string; field_name: string };
 
 /** `key` is the lower-cased token name, e.g. `custom.plan`. */

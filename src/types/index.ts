@@ -187,6 +187,7 @@ export type Channel = 'whatsapp' | 'instagram';
 /**
  * The channel a conversation is on (Phase 11). Read-only for the browser. 'webchat' (V1.2 website chat)
  * is a conversation channel only, not an app section: no webchat row exists before v1.2-w2.
+ * left-e: also the channel a flow runs on (flow scope 'webchat', WEBCHAT_FLOWS_ENABLED).
  */
 export type ConversationChannel = Channel | 'webchat';
 
@@ -291,6 +292,8 @@ export interface InboxBehaviourSettings {
   handoff_reminder_minutes: number;
   /** v1.3-q: opening an unread WhatsApp chat shows the customer blue ticks (acts only while READ_RECEIPTS_ENABLED is on). */
   send_read_receipts: boolean;
+  /** left-c: a WhatsApp message the customer deleted keeps its content, with a label (acts only while WHATSAPP_MESSAGE_DELETE_ENABLED is on). */
+  keep_customer_deleted_messages: boolean;
 }
 
 export const DEFAULT_INBOX_BEHAVIOUR: InboxBehaviourSettings = {
@@ -299,11 +302,13 @@ export const DEFAULT_INBOX_BEHAVIOUR: InboxBehaviourSettings = {
   agent_visibility: 'all',
   handoff_reminder_minutes: 15,
   send_read_receipts: false,
+  keep_customer_deleted_messages: false,
 };
 
 /** The Stage 5 inbox setting keys; a PUT that leaves one out keeps the stored value. */
 export const INBOX_BEHAVIOUR_KEYS = [
   'agent_reply_pause_minutes', 'auto_assign_mode', 'agent_visibility', 'handoff_reminder_minutes', 'send_read_receipts',
+  'keep_customer_deleted_messages',
 ] as const satisfies readonly (keyof InboxBehaviourSettings)[];
 
 /** v1.1-d: the handoff reminder delay the database check allows (0 = off). */
@@ -768,6 +773,10 @@ export interface Broadcast {
   kind?: 'standard' | 'api';
   /** Destination of a click-tracked link button. */
   tracked_url?: string | null;
+  /** Link tags added to tracked_url when someone clicks (ie-b). */
+  utm_source?: string | null;
+  utm_medium?: string | null;
+  utm_campaign?: string | null;
   /** Recipients who clicked the tracked link at least once. */
   click_count?: number;
   /** 'whatsapp' (approved template) or 'instagram' (free text inside the 24-hour window). */

@@ -12,7 +12,7 @@
  * - (Stage 3) a comment on a Live broadcast (`ig_live_comment`): account and
  *   keywords; a ref link (`ig_ref`): account, ref keys and the links to share.
  * - (v2.4-b) a post or reel shared into the DM (`ig_shared_post`): account,
- *   how often per person and a wait before the first reply.
+ *   any post or (left-c) chosen posts, how often per person and a wait before the first reply.
  * Every list is capped as the author types (ig-trigger-config.ts).
  */
 
@@ -147,13 +147,18 @@ export function IgShareToStoryTriggerFields({ config, onChange, enabled }: Props
 }
 
 /**
- * v2.4-b: someone shares any post or reel into a DM. Meta's payload is not yet confirmed on a live
+ * v2.4-b: someone shares a post or reel into a DM (any one, or left-c: chosen ones). Meta's payload is not yet confirmed on a live
  * account, so while IG_SHARE_TRIGGER_ENABLED is off the editor says it cannot start yet.
  */
 export function IgSharedPostTriggerFields({ config, onChange }: Props) {
   const t = useTranslations("Instagram.sharedPost");
+  const tc = useTranslations("Flows.triggers.igComment");
   const enabled = useSharedPostTriggerEnabled();
   const accounts = useInstagramAccounts();
+  const chosen = Array.isArray(config.media_ids);
+  const mediaIds = readStrings(config.media_ids);
+  const chosenAccount = typeof config.instagram_account_id === "string" ? config.instagram_account_id : null;
+  const postsAccount = chosenAccount ?? (accounts.length === 1 ? accounts[0].id : null);
   return (
     <div className="space-y-3 md:col-span-2">
       <p className="text-muted-foreground text-xs">{t("help")}</p>
@@ -161,7 +166,36 @@ export function IgSharedPostTriggerFields({ config, onChange }: Props) {
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <AccountSelect id="trigger-ig-account" config={config} onChange={onChange} accounts={accounts} />
         <FrequencyField id="trigger-frequency" config={config} onChange={onChange} />
+        <div>
+          <label htmlFor="trigger-shared-posts" className={label}>{tc("postScope")}</label>
+          <Select value={chosen ? "chosen" : "any"} onValueChange={(v) => onChange(v === "chosen" ? { ...config, media_ids: mediaIds } : withoutKey(config, "media_ids"))}>
+            <SelectTrigger id="trigger-shared-posts" className="bg-muted"><SelectValue>{(v: string) => tc(v === "chosen" ? "postSpecific" : "postAny")}</SelectValue></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="any">{tc("postAny")}</SelectItem>
+              <SelectItem value="chosen">{tc("postSpecific")}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
       </div>
+      {chosen && (
+        <div>
+          <div className="mb-1 flex items-center justify-between">
+            <span className={label}>{tc("choosePosts")}</span>
+            <span className="text-muted-foreground text-[10px]">{tc("postsChosen", { count: mediaIds.length })}</span>
+          </div>
+          {postsAccount ? (
+            <IgPostPicker key={postsAccount} accountId={postsAccount} selected={mediaIds}
+              onToggle={(id) => {
+                const next = toggleMedia(config, id);
+                // A chosen post pins the trigger to its account.
+                onChange(chosenAccount || next === config ? next : { ...next, instagram_account_id: postsAccount });
+              }} />
+          ) : (
+            <p className="text-muted-foreground text-xs">{tc("chooseAccountFirst")}</p>
+          )}
+          <p className={help}>{t("reelsNote")}</p>
+        </div>
+      )}
       <ReplyDelayField id="trigger-shared-reply-delay" config={config} onChange={onChange} />
       <MessageAccessNote />
     </div>

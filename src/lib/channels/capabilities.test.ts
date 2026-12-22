@@ -194,3 +194,48 @@ describe('channel capabilities', () => {
     expect(instagramMediaAllowed('audio/webm', 1000)).toEqual({ ok: false });
   });
 });
+
+describe('[left-e] website chat', () => {
+  const ok = (type: Parameters<typeof nodeAvailableOn>[0], config: Record<string, unknown> = {}) => nodeAvailableOn(type, 'webchat', config).ok;
+
+  it("runs only its own flows, never a legacy 'any' flow", () => {
+    expect(scopeIncludes('any', 'webchat')).toBe(false);
+    expect(scopeIncludes(undefined, 'webchat')).toBe(false);
+    expect(scopeIncludes('whatsapp', 'webchat')).toBe(false);
+    expect(scopeIncludes('webchat', 'webchat')).toBe(true);
+    expect(scopeIncludes('webchat', 'whatsapp')).toBe(false);
+    expect(scopeChannels('webchat')).toEqual(['webchat']);
+    expect(scopeChannels('any')).toEqual(['whatsapp', 'instagram']);
+    // Not an app section.
+    expect(CHANNELS).toEqual(['whatsapp', 'instagram']);
+  });
+
+  it('offers exactly the steps a website chat can run, and two triggers', () => {
+    expect([...flowNodesFor('webchat')].sort()).toEqual(['ai_reply', 'assign_agent', 'collect_input', 'condition', 'end', 'handoff',
+      'send_buttons', 'send_media', 'send_message', 'set_tag', 'start']);
+    expect([...flowTriggersFor('webchat')].sort()).toEqual(['first_inbound_message', 'keyword']);
+  });
+
+  it('refuses every step that sends on WhatsApp, writes contact data, waits or calls out', () => {
+    for (const type of ['send_template', 'send_form', 'send_catalog', 'set_attribute', 'actions', 'connect_flow', 'api_request', 'smart_delay',
+      'send_list', 'payment_link', 'google_sheets'] as const)
+      expect(nodeAvailableOn(type, 'webchat', {}), type).toEqual({ ok: false, reason: 'unavailable_on_channel' });
+  });
+
+  it('refuses the parts of a supported step an anonymous visitor may not use', () => {
+    const file = (name: string) => `https://app.example.test/api/storage/flow-media/account-x/${name}`;
+    expect(ok('send_media', { media_type: 'image', media_url: file('a.png') })).toBe(true);
+    expect(ok('send_media', { media_type: 'document', media_url: file('a.pdf') })).toBe(true);
+    expect(ok('send_media', { media_type: 'video', media_url: file('a.mp4') })).toBe(false);
+    expect(ok('send_media', { media_type: 'audio', media_url: file('a.mp3') })).toBe(false);
+    expect(ok('send_media', { media_type: 'document', media_url: file('a.docx') })).toBe(false);
+    expect(ok('collect_input', { prompt_text: 'Phone?', save_to: { target: 'contact_field', key: 'phone' } })).toBe(false);
+    expect(ok('collect_input', { prompt_text: 'Name?', save_to: { target: 'contact_field', key: 'name' } })).toBe(true);
+    expect(ok('collect_input', { prompt_text: 'Name?', on_success_actions: [{ type: 'add_tag' }] })).toBe(false);
+    expect(ok('send_buttons', { text: 'Pick', link_buttons: [{ title: 'Shop', url: 'https://x.test' }] })).toBe(false);
+    expect(ok('send_buttons', { text: 'Pick' })).toBe(true);
+    expect(ok('ai_reply', {})).toBe(true);
+    expect(ok('ai_reply', { goals: [{ id: 'g' }] })).toBe(false);
+    expect(ok('ai_reply', { tasks: [{ id: 't', save_to: { target: 'contact_field', key: 'phone' } }] })).toBe(false);
+  });
+});

@@ -38,7 +38,7 @@ import { FlowPreview } from "./flow-preview";
 import { PreviewFromContext } from "./preview-context";
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import type { FlowRow, FlowNodeRow } from "@/lib/flows/types";
-import type { Channel } from "@/types";
+import type { ConversationChannel } from "@/types";
 import { useTranslations } from "next-intl";
 
 /**
@@ -62,7 +62,7 @@ interface Props {
   initialNodes: FlowNodeRow[];
   initialDraftHash?: string | null;
   /** The channel section the editor is open in (Stage 1). */
-  section?: Channel;
+  section?: ConversationChannel;
   /** v1.3-f: the server's FLOW_SEND_FAILURE_PATH_ENABLED. */
   sendFailurePath?: boolean;
 }

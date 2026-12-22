@@ -40,6 +40,8 @@ import {
 import { useTranslations } from 'next-intl';
 import { useCan } from '@/hooks/use-can';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
+import { timeZoneShortLabel } from '@/lib/time/workspace-time';
+import { useSendGuard } from '@/hooks/use-send-guard';
 import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { CampaignCostCard } from '@/components/broadcasts/campaign-cost';
 import { BROADCAST_STATUS_TONE as STATUS_TONE, SearchField, StatusPill } from '@/components/broadcasts/campaign-ui';
@@ -150,6 +152,9 @@ export default function BroadcastDetailPage() {
   // Recipients Meta rate-limited at least once, and how many were sent on a later automatic pass.
   const [autoRetry, setAutoRetry] = useState<{ retried: number; recovered: number }>({ retried: 0, recovered: 0 });
   const [selectedUncertain, setSelectedUncertain] = useState<Set<string>>(new Set());
+  // ie-a: marketing sends wait for the workspace's quiet hours to end.
+  const sendGuard = useSendGuard();
+  const [marketing, setMarketing] = useState(false);
   const confirm = useConfirm();
   const [reconciling, setReconciling] = useState(false);
   const [newTime, setNewTime] = useState('');
@@ -231,6 +236,16 @@ export default function BroadcastDetailPage() {
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  // Only a marketing template waits, so the template's category is read while quiet hours are on now.
+  const guardedTemplate = sendGuard?.quiet_now && broadcast?.status === 'sending' && broadcast.channel !== 'instagram' ? broadcast.template_name : null;
+  useEffect(() => {
+    if (!guardedTemplate) return;
+    let live = true;
+    void createClient().from('message_templates').select('category').eq('name', guardedTemplate).limit(1)
+      .then(({ data }) => { if (live) setMarketing(String(data?.[0]?.category ?? '').toUpperCase() === 'MARKETING'); });
+    return () => { live = false; };
+  }, [guardedTemplate]);
 
   const filteredRecipients = useMemo(() => {
     const q = recipientQuery.trim().toLowerCase();
@@ -398,6 +413,8 @@ export default function BroadcastDetailPage() {
   }
 
   const status = getBroadcastStatus(broadcast.status);
+  const linkTags = [['utm_source', broadcast.utm_source], ['utm_medium', broadcast.utm_medium], ['utm_campaign', broadcast.utm_campaign]]
+    .flatMap(([key, value]) => (value ? [`${key}=${value}`] : [])).join(', ');
   const lead = primaryAction(broadcast, actions.canSend);
 
   const notStarted = broadcast.status === 'scheduled' || broadcast.status === 'cancelled' || broadcast.status === 'draft';
@@ -405,6 +422,7 @@ export default function BroadcastDetailPage() {
   // still pending and nothing left to move them. Name that state rather
   // than leaving a permanently pulsing "sending" badge.
   const isStalled = broadcast.status === 'sending' && pendingCount > 0;
+  const waitsForQuietHours = isStalled && marketing && sendGuard?.quiet_now === true;
   // Held back people are not sent to yet either (v1.4-m); they wait on purpose, so they never read as stalled.
   const unsentCount = pendingCount + (statusCounts.held ?? 0);
   const isPaused = broadcast.status === 'paused';
@@ -547,10 +565,12 @@ export default function BroadcastDetailPage() {
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
           <div className="text-sm">
             <p className="font-medium text-foreground">
-              {isStalled ? t('resumeStalledTitle') : t('resumeTitle')}
+              {waitsForQuietHours ? t('quietWaitTitle') : isStalled ? t('resumeStalledTitle') : t('resumeTitle')}
             </p>
             <p className="mt-0.5 text-muted-foreground">
-              {isStalled
+              {waitsForQuietHours
+                ? t('quietWaitHint', { until: `${sendGuard.settings.quiet_end} (${timeZoneShortLabel(sendGuard.time_zone)})` })
+                : isStalled
                 ? t('resumeStalledHint', { count: pendingCount })
                 : t('resumeHint', { count: retryableCount })}
             </p>
@@ -708,6 +728,9 @@ export default function BroadcastDetailPage() {
           <span className="truncate text-xs text-muted-foreground" title={broadcast.tracked_url}>
             {t('trackedTo', { url: broadcast.tracked_url })}
           </span>
+          {linkTags && (
+            <span className="w-full truncate text-xs text-muted-foreground" title={linkTags}>{t('utmTags', { tags: linkTags })}</span>
+          )}
         </div>
       )}
 

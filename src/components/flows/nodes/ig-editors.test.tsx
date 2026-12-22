@@ -24,7 +24,7 @@ vi.mock("../triggers/ig-post-picker", async (original) => ({
 
 import { IgCardForm } from "./ig-card-form";
 import { IgCommentReplyForm } from "./ig-comment-reply-form";
-import { IgLinkButtons } from "./ig-link-buttons";
+import { IgLinkButtons, pickableForms, WebFormPicker, withWebForm } from "./ig-link-buttons";
 import { IgPrivateReplyForm } from "./ig-private-reply-form";
 import { IgCommentTriggerFields } from "../triggers/ig-trigger-fields";
 import type { BuilderNode } from "../shared";
@@ -62,6 +62,24 @@ describe("card and gallery editors", () => {
       allNodes={[]} onUpdateConfig={noop} t={t} />);
     expect(html).toContain("Flows.nodes.card.titleRequired");
     expect(html).toContain("Flows.nodes.card.urlInvalid");
+  });
+});
+
+describe("a web form in a link button (left-c)", () => {
+  const form = (over: Record<string, unknown>) => ({ id: "f1", name: "Bridal booking request form", status: "live", url: "https://app.test/f/abcdefghijkl", ...over }) as never;
+  it("offers live forms only, and nothing at all without one", () => {
+    const forms = pickableForms([form({}), form({ id: "f2", status: "draft" }), form({ id: "f3", url: undefined })]);
+    expect(forms.map((f) => f.id)).toEqual(["f1"]);
+    expect(renderToStaticMarkup(<WebFormPicker forms={forms} onPick={noop} />)).toContain("Flows.nodes.buttons.insertWebForm");
+    expect(renderToStaticMarkup(<WebFormPicker forms={[]} onPick={noop} />)).toBe("");
+    // Before the forms are read (or with the switch off, or a failed read) the row is as it was.
+    expect(renderToStaticMarkup(<IgLinkButtons value={[{ title: "Site", url: "https://a.test" }]} replyButtons={0} onChange={noop} removeLabel="x" />)).not.toContain("insertWebForm");
+  });
+  it("sets that row's address, and its title only when it has none", () => {
+    const [f] = pickableForms([form({})]);
+    const links = [{ title: "Site", url: "https://a.test" }, { title: " ", url: "" }];
+    expect(withWebForm(links, 0, f)).toEqual([{ title: "Site", url: f.url }, links[1]]);
+    expect(withWebForm(links, 1, f)).toEqual([links[0], { title: "Bridal booking reque", url: f.url }]);
   });
 });
 

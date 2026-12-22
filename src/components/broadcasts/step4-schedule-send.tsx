@@ -44,6 +44,7 @@ import { createClient } from '@/lib/data/client';
 import { Checkbox } from '@/components/ui/checkbox';
 import { OptionSelect } from '@/components/ui/option-select';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
+import { useSendGuard } from '@/hooks/use-send-guard';
 
 const TEST_NUMBERS_KEY = 'bodhinox.campaignTestNumbers';
 
@@ -120,6 +121,8 @@ export function Step4ScheduleSend({
   const t = useTranslations('Broadcasts.wizard');
   const tUi = useTranslations('UiPrimitives');
   const tc = useTranslations('Campaigns.sendControls');
+  // ie-a: the workspace's own quiet hours, which hold marketing templates whatever is chosen here.
+  const guard = useSendGuard()?.settings;
   const tAb = useTranslations('Campaigns.abTest');
   const tn = useTranslations('whatsappNumbers');
   const tt = useTranslations('Settings.templates');
@@ -456,6 +459,9 @@ export function Step4ScheduleSend({
               {sendWindow.start === sendWindow.end ? tc('windowSame') : tc('windowZone', { zone: timeZone ?? 'UTC' })}
             </p>
           </div>
+        )}
+        {guard?.quiet_hours_enabled && template.category?.toUpperCase() === 'MARKETING' && (
+          <p className="text-xs text-muted-foreground">{tc('quietHoursNote', { from: guard.quiet_start, until: guard.quiet_end })}</p>
         )}
       </div>
       {showFailedTag && onFailedTagChange && (

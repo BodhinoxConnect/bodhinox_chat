@@ -400,6 +400,11 @@ describe('fixed CRM resource authorization', () => {
       expect(() => getResource(table, true)).toThrow();
       expect(() => getResource(table)).toThrow();
     }
+    // ie-a: read and saved through /api/account/send-guard only; the counted sends are the worker's.
+    for (const table of ['send_guard_settings', 'send_guard_ledger']) {
+      expect(() => getResource(table, true)).toThrow();
+      expect(() => getResource(table)).toThrow();
+    }
     // v1.4-c: only the worker and the settings route touch the store reminder rows.
     expect(() => getResource('commerce_event_followups', true)).toThrow();
     expect(() => getResource('commerce_event_followups')).toThrow();

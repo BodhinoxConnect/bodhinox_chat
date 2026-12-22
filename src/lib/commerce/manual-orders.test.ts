@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ManualOrderError, manualOrderId, parseManualOrder } from './manual-orders';
+import { DEFAULT_BUYER_SETTINGS } from './buyer-settings';
+import { extrasNotRequired, ManualOrderError, manualOrderId, parseManualOrder } from './manual-orders';
 import { copyName, copySku } from './catalogue/products';
 
 const CONTACT = '33333333-3333-4333-8333-333333333333';
@@ -15,6 +16,17 @@ const refuses = (body: unknown) => {
   }
   return false;
 };
+
+describe('extrasNotRequired', () => {
+  it('a delivery date is asked only of a cart that ships; a required field of every cart', () => {
+    const now = new Date('2026-12-01T10:00:00Z');
+    const dated = { ...DEFAULT_BUYER_SETTINGS, delivery_date_enabled: true };
+    expect([extrasNotRequired(dated, now), extrasNotRequired(dated, now, true)]).toEqual([true, false]);
+    const field = { ...DEFAULT_BUYER_SETTINGS, custom_fields: [{ id: 'f1', label: 'Gate code', type: 'text' as const, required: true, options: [] }] };
+    expect([extrasNotRequired(field, now), extrasNotRequired(field, now, true)]).toEqual([false, false]);
+    expect(extrasNotRequired(DEFAULT_BUYER_SETTINGS, now, true)).toBe(true);
+  });
+});
 
 describe('parseManualOrder', () => {
   it('accepts ids and quantities only, merging repeated variants', () => {

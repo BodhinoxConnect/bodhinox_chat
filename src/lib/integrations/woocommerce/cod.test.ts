@@ -12,7 +12,9 @@ describe('WooCommerce cash on delivery confirmation (v1.4-d)', () => {
   });
 
   it('reads only complete, known settings', () => {
-    for (const declinedStatus of [null, 'on-hold', 'cancelled']) expect(parseWooCodSettings({ enabled: true, declinedStatus })).toEqual({ enabled: true, declinedStatus });
+    for (const declinedStatus of [null, 'on-hold', 'cancelled']) expect(parseWooCodSettings({ enabled: true, declinedStatus })).toEqual({ enabled: true, declinedStatus, onHold: false });
+    expect(parseWooCodSettings({ enabled: true, declinedStatus: null, onHold: true })).toEqual({ enabled: true, declinedStatus: null, onHold: true });
+    for (const onHold of [null, 'true', 1]) expect(parseWooCodSettings({ enabled: true, declinedStatus: null, onHold })).toBeNull();
     for (const bad of [null, [], 'x', {}, { enabled: 'true', declinedStatus: null }, { enabled: true }, { enabled: true, declinedStatus: 'completed' }, { enabled: true, declinedStatus: '' }])
       expect(parseWooCodSettings(bad)).toBeNull();
   });

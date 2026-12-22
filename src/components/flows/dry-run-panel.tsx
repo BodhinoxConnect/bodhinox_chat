@@ -27,7 +27,7 @@ import type { DryRunInput, DryRunResult } from '@/lib/flows/dry-run';
 import { sendFailureNext } from '@/lib/flows/send-failure-port';
 import { cn } from '@/lib/utils';
 import { PHONE_H, PHONE_W, PhoneThread, branchLabel, useFitScale } from './flow-preview';
-import { PHONE_SKIN, PhoneFrame, type PhoneChannel } from './phone-frame';
+import { PHONE_SKIN, PhoneFrame, phoneSubtitleKey, type PhoneChannel } from './phone-frame';
 import { useAuth } from '@/hooks/use-auth';
 import { useFlowEditor } from './flow-editor-state';
 
@@ -287,7 +287,7 @@ export function DryRunPanel() {
             <PhoneFrame
               channel={phone}
               title={account?.name || tPreview('phoneBusiness')}
-              subtitle={phone === 'instagram' ? tPreview('phoneSubtitleInstagram') : tPreview('phoneSubtitleWhatsapp')}
+              subtitle={tPreview(phoneSubtitleKey(channelScope))}
               live
               footer={answerBar ? (
                 <div className="flex flex-col gap-2">

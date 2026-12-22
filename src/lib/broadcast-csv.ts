@@ -21,7 +21,7 @@
 
 import { dedupeByPhone } from '@/lib/contacts/dedupe';
 import { parseContactCsv } from '@/lib/contacts/parse-contact-csv';
-import { parseInternationalPhone } from '@/lib/whatsapp/phone-utils';
+import { checkCampaignNumber, parseInternationalPhone } from '@/lib/whatsapp/phone-utils';
 
 /** The shape the wizard hands to `createAndSendBroadcast`. */
 export interface BroadcastCsvContact {
@@ -52,6 +52,8 @@ export type ParseBroadcastCsvResult =
        * a CSV of national-format numbers doesn't silently shrink.
        */
       invalid: number;
+      /** With `check` only: kept rows whose number was read with the default country code. */
+      completed?: number;
     }
   | { ok: false; error: BroadcastCsvError };
 
@@ -59,19 +61,22 @@ export type ParseBroadcastCsvResult =
  * `withValues` keeps every other column (as `values`) for CSV-column
  * template variables; `keepDuplicates` keeps repeated numbers as their
  * own rows (the server then sends once per row). Both default off.
+ * `check` (the campaign list tools) reads numbers without '+' in the default country, drops impossible ones,
+ * and writes every kept number as '+' and digits.
  */
 export function parseBroadcastCsv(
   text: string,
-  options: { withValues?: boolean; keepDuplicates?: boolean } = {},
+  options: { withValues?: boolean; keepDuplicates?: boolean; check?: { defaultCountryCode: string | null } } = {},
 ): ParseBroadcastCsvResult {
   const { rows, hasPhoneColumn, phoneColumn } = parseContactCsv(text);
 
   if (!hasPhoneColumn) return { ok: false, error: 'missing_phone_column' };
 
-  const { unique, duplicates, invalid } = dedupeByPhone(rows);
+  const checked = options.check ? checkRows(rows, options.check.defaultCountryCode) : null;
+  const { unique, duplicates, invalid } = checked ?? dedupeByPhone(rows);
   if (unique.length === 0) return { ok: false, error: 'no_valid_rows' };
   // Same validity rule as dedupe, without collapsing repeats.
-  const kept = options.keepDuplicates ? rows.filter((row) => parseInternationalPhone(row.phone)) : unique;
+  const kept = !options.keepDuplicates ? unique : checked ? checked.accepted : rows.filter((row) => parseInternationalPhone(row.phone));
 
   return {
     ok: true,
@@ -89,7 +94,41 @@ export function parseBroadcastCsv(
     }),
     duplicates: options.keepDuplicates ? 0 : duplicates,
     invalid,
+    ...(checked ? { completed: (options.keepDuplicates ? checked.accepted : checked.unique).filter((row) => row.completed).length } : {}),
   };
+}
+
+/** dedupeByPhone with the campaign check: the kept rows carry the checked number. */
+function checkRows<T extends { phone: string }>(rows: T[], defaultCountryCode: string | null) {
+  const accepted = rows.flatMap((row) => {
+    const number = checkCampaignNumber(row.phone, defaultCountryCode);
+    return number ? [{ ...row, phone: `+${number.digits}`, completed: number.completed }] : [];
+  });
+  const seen = new Set<string>();
+  const unique = accepted.filter((row) => !seen.has(row.phone) && seen.add(row.phone));
+  return { accepted, unique, duplicates: accepted.length - unique.length, invalid: rows.length - accepted.length };
+}
+
+/** "Paste numbers": the most entries and characters one paste may hold. */
+export const PASTE_LIMITS = { numbers: 500, chars: 20_000 } as const;
+
+export interface PastedNumbers {
+  /** Digits, country code first, in the order pasted. */
+  numbers: string[];
+  /** Kept numbers read with the default country code. */
+  completed: number;
+  duplicates: number;
+  invalid: number;
+  /** More than PASTE_LIMITS.numbers entries: nothing is read. */
+  tooMany: boolean;
+}
+
+/** Reads pasted text: one number per line, or separated by commas, semicolons or tabs (never spaces, which numbers contain). */
+export function checkPastedNumbers(text: string, defaultCountryCode: string | null): PastedNumbers {
+  const entries = text.split(/[\n\r,;\t]+/).map((entry) => entry.trim()).filter(Boolean);
+  if (entries.length > PASTE_LIMITS.numbers) return { numbers: [], completed: 0, duplicates: 0, invalid: 0, tooMany: true };
+  const { unique, duplicates, invalid } = checkRows(entries.map((phone) => ({ phone })), defaultCountryCode);
+  return { numbers: unique.map((row) => row.phone.slice(1)), completed: unique.filter((row) => row.completed).length, duplicates, invalid, tooMany: false };
 }
 
 /** Column names usable as CSV-column variables, from the first parsed row. */

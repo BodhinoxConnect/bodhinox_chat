@@ -780,7 +780,8 @@
         "sending": "Enviando…",
         "sent": "Enviada",
         "seen": "Vista"
-      }
+      },
+      "deletedByCustomerKept": "Apagada pelo cliente"
     },
     "mediaViewer": {
       "counter": "{index} de {total}",
@@ -2790,6 +2791,8 @@
       "heldPlanHint": "Nada mais é enviado. Faça upgrade do plano e depois retome esta campanha para enviar o restante.",
       "resumeHint": "{count} destinatários falharam. Tentar novamente reenvia para eles a partir do servidor.",
       "resumeStalledHint": "{count} destinatários nunca receberam o envio — a aba do navegador que executava esta campanha foi fechada antes de terminar. Retomar conclui o envio a partir do servidor.",
+      "quietWaitTitle": "Aguardando o fim do horário de silêncio",
+      "quietWaitHint": "O envio continua às {until}.",
       "resumePending": "Retomar envio ({count})",
       "retryFailed": "Tentar novamente os que falharam ({count})",
       "autoRetrySummary": "{recovered} de {retried} envios limitados por volume foram enviados na nova tentativa automática",
@@ -2819,6 +2822,7 @@
       "scheduleFailed": "Não foi possível alterar o agendamento",
       "clicks": "{count, number} de {sent, number} destinatários clicaram no link",
       "trackedTo": "O link abre {url}",
+      "utmTags": "Tags do link: {tags}",
       "apiTitle": "Adicione destinatários pela API",
       "apiHint": "Use uma chave de API com o escopo broadcasts:send. Até 1.000 destinatários por requisição; params preenche as variáveis do modelo em ordem.",
       "sales": {
@@ -2932,7 +2936,29 @@
         "noLists": "Ainda não há listas. Crie uma na página Contatos.",
         "allowDuplicates": "Permitir números duplicados",
         "allowDuplicatesHint": "Envia uma vez por linha, cada uma com seus próprios valores, mesmo que um número se repita.",
-        "csvColumnsFound": "Colunas que você pode usar como variáveis: {columns}"
+        "csvColumnsFound": "Colunas que você pode usar como variáveis: {columns}",
+        "checkNumbers": {
+          "title": "Verificar números",
+          "hint": "Adiciona o código do país aos números escritos sem + e remove números repetidos e impossíveis.",
+          "countryCode": "Código do país para números sem +",
+          "ready": "Prontos para enviar: {count}",
+          "completed": "Escritos sem +, lidos como +{code}: {count}",
+          "duplicates": "Duplicados removidos: {count}",
+          "invalid": "Inválidos, removidos: {count}",
+          "none": "Nenhum número válido neste arquivo. Verifique o código do país."
+        },
+        "paste": {
+          "title": "Colar números",
+          "desc": "Cole números de telefone e salve-os como lista.",
+          "placeholder": "Um número por linha ou separados por vírgulas. Até {count}.",
+          "tooMany": "Mais de {count} números. Remova alguns ou envie um CSV.",
+          "consentHint": "Obrigatório. Sua confirmação fica no registro de auditoria.",
+          "save": "Verificar e salvar como lista",
+          "saved": "Salvo como a lista \"{name}\"",
+          "failed": "Não foi possível salvar estes números",
+          "members": "Pessoas nesta lista: {count}",
+          "optedOut": "Descadastrados ou bloqueados, não receberão esta campanha: {count}"
+        }
       },
       "personalize": {
         "title": "Personalizar variáveis",
@@ -2988,7 +3014,15 @@
         "offerEndsPast": "Escolha um horário no futuro.",
         "offerEndsRequired": "Escolha quando a oferta termina.",
         "couponCode": "Código para \"{text}\"",
-        "couponCodeDesc": "Todos os destinatários recebem este código. Deixe em branco para usar o código salvo no modelo."
+        "couponCodeDesc": "Todos os destinatários recebem este código. Deixe em branco para usar o código salvo no modelo.",
+        "utm": {
+          "title": "Tags do link (UTM)",
+          "source": "Origem",
+          "medium": "Meio",
+          "campaign": "Campanha",
+          "hint": "Adicionadas ao link quando alguém clica. Uma tag que já está no seu link é mantida.",
+          "preview": "Abre {url}"
+        }
       },
       "scheduleSend": {
         "title": "Revisar e enviar",
@@ -4112,7 +4146,9 @@
         "wordingsHint": "Adicione até mais 4 redações. Cada envio usa a próxima, em rodízio, para que DMs repetidas pareçam menos iguais. As mesmas variáveis do primeiro texto.",
         "wordingN": "Redação {n}",
         "addWording": "Adicionar redação",
-        "removeWording": "Remover redação"
+        "removeWording": "Remover redação",
+        "wordingStat": "Texto {n}: {sends, number} envios, {replies, number} respostas ({rate})",
+        "wordingStatsHint": "As respostas são as primeiras em até 24 horas. A contagem é da posição e continua quando você edita ou remove um texto."
       },
       "categories": {
         "messaging": "Mensagens",
@@ -4375,7 +4411,8 @@
         "otherDate": "Outra data",
         "today": "Hoje",
         "tomorrow": "Amanhã",
-        "calendarLabel": "Escolha um dia"
+        "calendarLabel": "Escolha um dia",
+        "phoneSubtitleWebchat": "Chat do site"
       },
       "studioLockedHint": "A tela está bloqueada. Desbloqueie-a para editar esta etapa.",
       "triggerOrderReceivedTitle": "Um cliente envia um carrinho pelo catálogo",
@@ -4519,7 +4556,8 @@
       "triggerContactDateTitle": "Data em um campo do contato",
       "triggerMessageReceivedTitle": "Qualquer mensagem é recebida",
       "triggerButtonReplyTitle": "Um botão ou opção de lista é tocado",
-      "triggerScheduleTitle": "Em um horário"
+      "triggerScheduleTitle": "Em um horário",
+      "triggerNewWebchatTitle": "Novo chat do site"
     },
     "validation": {
       "noIssues": "Nenhum problema. Pronto para ativar.",
@@ -4662,7 +4700,8 @@
       "triggerUnavailable": "Este gatilho funciona apenas no WhatsApp",
       "textOverLimit": "As mensagens do Instagram são limitadas a 1000 bytes",
       "runsOnHelp": "Fluxos do Instagram só podem usar as etapas e os gatilhos que o Instagram suporta. A alteração é salva na hora.",
-      "scopeSaveFailed": "Não foi possível alterar onde este fluxo é executado. Corrija os problemas do fluxo e tente novamente."
+      "scopeSaveFailed": "Não foi possível alterar onde este fluxo é executado. Corrija os problemas do fluxo e tente novamente.",
+      "webchat": "Chat do site"
     },
     "liveTest": {
       "label": "Teste ao vivo (envia mensagens reais)",
@@ -4829,7 +4868,8 @@
       "channelInvalid": "Escolha WhatsApp ou Instagram.",
       "templateUnavailable": "Este modelo não funciona no {channel}.",
       "previewSubtitleInstagram": "O que um cliente vê no Direct do Instagram. Nada é enviado.",
-      "moveTo": "Mover este rascunho para"
+      "moveTo": "Mover este rascunho para",
+      "chipWebchat": "Fluxo do chat do site"
     },
     "triggers": {
       "frequency": {
@@ -5151,7 +5191,8 @@
         "replyHelp": "Um toque continua o fluxo pelo caminho desse botão.",
         "badLink": "Cada botão de link precisa de um texto com menos de {max} caracteres e de um link https.",
         "textTooLong": "Com botões de link, a mensagem deve ter menos de {max} caracteres.",
-        "linkOnlyInstagram": "Os botões de link funcionam só no Instagram."
+        "linkOnlyInstagram": "Os botões de link funcionam só no Instagram.",
+        "insertWebForm": "Inserir um formulário web"
       },
       "igProfile": {
         "onlyInstagram": "As verificações do perfil do Instagram só funcionam em fluxos do Instagram.",
@@ -5221,7 +5262,8 @@
         "emailListButton": "Botão de consentimento",
         "emailListNeedsButton": "Escolha o botão em que o cliente aceita receber emails",
         "emailListButtonNotUnique": "O botão de consentimento está em mais de um passo: dê a ele um id de resposta que nenhum outro botão ou linha de lista deste fluxo use",
-        "consentNeedsButton": "Registrar consentimento salva a aceitação somente logo após o cliente tocar em um botão ou opção de lista. Conecte este passo diretamente a esse botão."
+        "consentNeedsButton": "Registrar consentimento salva a aceitação somente logo após o cliente tocar em um botão ou opção de lista. Conecte este passo diretamente a esse botão.",
+        "emailListButtonPlainTitle": "No Instagram, o botão de consentimento precisa de texto simples, sem variáveis"
       },
       "randomizer": {
         "title": "Dividir o tráfego",
@@ -5316,7 +5358,8 @@
         "contact": "Contatos",
         "orders": "Pedidos e pagamentos",
         "leads": "Formulários e leads",
-        "appointments": "Agendamentos"
+        "appointments": "Agendamentos",
+        "webchat": "Chat do site"
       },
       "chooseFirstStep": "Escolha a primeira etapa",
       "chooseFirstStepHint": "Uma mensagem, uma pergunta, uma etapa de IA ou uma ação.",
@@ -5603,7 +5646,8 @@
       "summaryChannels": {
         "whatsapp": "WhatsApp",
         "instagram": "Instagram",
-        "any": "Ambos os canais"
+        "any": "Ambos os canais",
+        "webchat": "Chat do site"
       },
       "summaryStatus": "Status",
       "summaryTriggers": "Gatilhos",
@@ -5676,6 +5720,29 @@
       "back": "Voltar",
       "close": "Fechar",
       "failed": "Algo deu errado. Tente de novo."
+    },
+    "webchat": {
+      "title": "Fluxos",
+      "footer": "Os fluxos respondem aos visitantes no chat do site antes da IA. Um fluxo para quando o visitante fica ausente por 30 minutos.",
+      "newFlow": "Novo fluxo",
+      "empty": "Ainda não há fluxos. Crie um para receber visitantes ou responder perguntas comuns.",
+      "name": "Nome",
+      "namePlaceholder": "Dar boas-vindas",
+      "create": "Criar fluxo",
+      "cancel": "Cancelar",
+      "createFailed": "Não foi possível criar o fluxo. Tente novamente.",
+      "loadFailed": "Não foi possível carregar os fluxos.",
+      "prechatTrigger": "Formulário pré-chat enviado",
+      "whenLabel": "Iniciar para",
+      "when": {
+        "any": "Todo novo chat",
+        "prechat_submitted": "Somente após o envio do formulário pré-chat"
+      },
+      "whenHelp": "O fluxo começa com a primeira mensagem do visitante.",
+      "aiHint": "A IA responde somente enquanto as respostas com IA estiverem ativadas neste widget e o limite diário não for atingido.",
+      "issueIntent": "A correspondência por significado não está disponível no chat do site. Use palavras.",
+      "issueWhen": "Escolha quais novos chats iniciam este fluxo.",
+      "issueCaption": "No chat do site, um PDF aparece só com o nome do arquivo, então esta legenda não é exibida. Envie o texto em uma mensagem separada."
     }
   },
   "Settings": {
@@ -9974,7 +10041,8 @@
       "invalid_assignment": "Escolha como as novas conversas são atribuídas: desativado, de forma igual ou pelas suas regras.",
       "invalid_visibility": "Escolha quais conversas os agentes podem ver.",
       "invalid_handoff_reminder": "O lembrete deve ser um número inteiro de minutos entre 0 e 1440.",
-      "invalid_read_receipts": "As confirmações de leitura devem estar ativadas ou desativadas."
+      "invalid_read_receipts": "As confirmações de leitura devem estar ativadas ou desativadas.",
+      "invalid_keep_deleted": "Escolha se as mensagens que o cliente apaga são apagadas ou mantidas."
     },
     "routingRules": {
       "invalid_name": "Dê à regra um nome de até 120 caracteres.",
@@ -10692,6 +10760,14 @@
       "blockedWordsInvalid": "Use até {max} palavras ou frases, cada uma com 2 a {length} caracteres.",
       "save": "Salvar",
       "saved": "Proteção contra spam salva"
+    },
+    "deletedMessages": {
+      "title": "Mensagens que o cliente apaga",
+      "description": "O que acontece quando um cliente apaga uma mensagem do WhatsApp. Ao manter, você guarda textos e arquivos que o cliente removeu. Mensagens canceladas no Instagram são sempre apagadas.",
+      "erase": "Apagar a mensagem",
+      "keep": "Manter a mensagem e marcá-la como apagada",
+      "save": "Salvar",
+      "saved": "Configuração de mensagens apagadas salva"
     }
   },
   "Plan": {
@@ -11839,6 +11915,7 @@
         "customer_redacted": "O cliente pediu à loja para apagar seus dados, então a mensagem não foi enviada.",
         "cart_emptied": "O cliente esvaziou o carrinho, então nenhum lembrete foi enviado.",
         "newer_cart": "O cliente começou um carrinho mais novo, então este lembrete não foi enviado.",
+        "marketing_limit": "Esta pessoa já recebeu a quantidade semanal de mensagens de marketing que você permite, então nada foi enviado.",
         "cart_limit": "Este cliente já teve vários carrinhos hoje, então nenhum lembrete foi enviado para este.",
         "disabled": "Este recurso está desativado, então a mensagem não foi enviada."
       }
@@ -15234,7 +15311,9 @@
         "pluginNote": "Para salvar a resposta no WooCommerce, a loja precisa da versão mais recente do nosso plugin.",
         "pluginLink": "Baixar plugin",
         "saved": "Configurações de pagamento na entrega salvas",
-        "saveFailed": "Não foi possível salvar as configurações de pagamento na entrega"
+        "saveFailed": "Não foi possível salvar as configurações de pagamento na entrega",
+        "onHold": "Perguntar também quando a loja deixa o pedido em espera",
+        "onHoldHelp": "Para lojas em que os pedidos com pagamento na entrega começam em espera. Um pedido confirmado continua em espera no WooCommerce; sua equipe dá andamento."
       }
     },
     "commerceRules": {
@@ -17140,7 +17219,8 @@
         "visits": "Visitas",
         "chats": "Conversas iniciadas",
         "leads": "Leads"
-      }
+      },
+      "countryNote": "Quando a rede não informa o país, ele é estimado pelo fuso horário do dispositivo do visitante."
     },
     "messageLog": {
       "title": "Mensagens enviadas",
@@ -18890,7 +18970,24 @@
       "linkDescription": "Pedido {reference}",
       "checkoutMessage": "Obrigado pelo pedido {reference}. Adicione seu endereço e pague com segurança aqui:",
       "payInChatMessage": "Obrigado pelo pedido {reference}. Revise e pague aqui no chat:",
-      "payInChatReplaced": "Obrigado pelo pedido {reference}. Você também pode pagar com segurança por este link:"
+      "payInChatReplaced": "Obrigado pelo pedido {reference}. Você também pode pagar com segurança por este link:",
+      "aiConfirmIntro": "Confira seu pedido:",
+      "aiConfirmLine": "{qty} × {name}",
+      "aiConfirmGift": "(brinde)",
+      "aiConfirmShipping": "Frete: {amount}",
+      "aiConfirmShippingFree": "Frete: grátis",
+      "aiConfirmTotal": "Total a pagar, com frete e impostos: {amount}",
+      "aiConfirmAddress": "Entregar para: {name}, {city} {postalCode}",
+      "aiConfirmAsk": "Toque no botão para fazer este pedido. Depois você recebe um link para pagar.",
+      "aiConfirmYes": "Sim, confirmar",
+      "aiConfirmChange": "Mudar algo",
+      "aiOrderPlaced": "Seu pedido {reference} está reservado. Pague com segurança aqui para concluir:",
+      "aiOrderAlready": "Seu pedido {reference} já está aguardando pagamento. Pague com segurança aqui:",
+      "aiOrderDone": "Seu pedido {reference} já foi feito. Obrigado.",
+      "aiOrderExpired": "Este resumo do pedido não é mais válido. Diga o que você gostaria e faremos um novo.",
+      "aiOrderOther": "Você já tem um pedido aguardando pagamento neste chat. Conclua esse primeiro ou diga o que quer mudar.",
+      "aiOrderFinishHere": "Algo no seu pedido mudou. Confira e conclua aqui:",
+      "aiOrderNotSent": "Não conseguimos mandar o link do seu pedido. Responda aqui e vamos ajudar."
     },
     "orderStatus": {
       "new": "Recebido",
@@ -21286,7 +21383,8 @@
   "Channels": {
     "names": {
       "whatsapp": "WhatsApp",
-      "instagram": "Instagram"
+      "instagram": "Instagram",
+      "webchat": "Chat do site"
     },
     "states": {
       "off": "Desativado",
@@ -21946,7 +22044,8 @@
     },
     "sharedPost": {
       "help": "Começa quando alguém envia uma publicação ou reel por mensagem direta. Cada pessoa pode iniciá-lo toda vez ou uma vez por dia, e você pode esperar até 10 minutos antes da primeira resposta.",
-      "notAvailable": "Ainda não ativado: o Instagram não confirmou como envia publicações compartilhadas. O fluxo fica salvo, mas não começa até ser ativado."
+      "notAvailable": "Ainda não ativado: o Instagram não confirmou como envia publicações compartilhadas. O fluxo fica salvo, mas não começa até ser ativado.",
+      "reelsNote": "Os reels podem não ser reconhecidos até que isso seja confirmado em uma conta real."
     },
     "shareToStory": {
       "help": "Começa quando alguém compartilha uma de suas publicações ou reels no story. Cada pessoa pode iniciar sempre ou uma vez por dia.",
@@ -22681,6 +22780,7 @@
       "windowUntil": "Enviar até",
       "windowSame": "Escolha horários de início e fim diferentes.",
       "windowZone": "Horários em {zone}.",
+      "quietHoursNote": "Modelos de marketing não são enviados entre {from} e {until}. O que restar aguarda e continua sozinho.",
       "confirmWindow": "Envia só entre {from} e {until} ({zone}).",
       "templateSearch": "Buscar modelos",
       "templateNoMatches": "Nenhum modelo corresponde à busca.",
@@ -23492,6 +23592,10 @@
           "name": "Encaminhar para a equipe",
           "desc": "Envia perguntas de saúde e outros assuntos delicados para uma pessoa em vez de respondê-las, em todas as conversas."
         },
+        "goodsOrders": {
+          "name": "Pedidos da IA com entrega",
+          "desc": "Permite que o agente de IA faça um pedido de produtos que precisam de entrega, depois que o cliente confirma o total com frete tocando em um botão. Precisa de um endereço de entrega salvo ou compartilhado e de uma tarifa de frete para ele; caso contrário, o cliente recebe o link do carrinho."
+        },
         "insights": {
           "name": "Insights do negócio",
           "desc": "Escreve um resumo curto dos seus números de análise quando alguém pede."
@@ -24067,6 +24171,22 @@
       "zh": "Chinês (中文)"
     },
     "languagePartialHint": "Neste idioma, algumas telas ainda estão em inglês.",
+    "sendGuard": {
+      "title": "Horário de silêncio e limite de marketing",
+      "quietHours": "Reter mensagens automáticas de marketing à noite",
+      "zoneNote": "Usa o fuso horário do contato quando o país dele tem apenas um; caso contrário, o do espaço de trabalho ({zone}).",
+      "from": "De",
+      "until": "Até",
+      "weeklyLimit": "Mensagens de marketing por pessoa em 7 dias",
+      "noLimit": "Sem limite",
+      "neverHeld": "Nunca são retidos nem contados: respostas em uma conversa aberta, modelos de utilidade e autenticação e mensagens que sua equipe envia manualmente.",
+      "save": "Salvar",
+      "saved": "Configurações salvas",
+      "saveFailed": "Não foi possível salvar. Tente novamente.",
+      "invalidQuietHours": "Escolha horários de início e fim diferentes.",
+      "invalidLimit": "Digite um número inteiro de 1 a {max} ou deixe vazio para não ter limite.",
+      "adminOnly": "Somente administradores e proprietários podem alterar isto."
+    },
     "consentKeywords": {
       "title": "Palavras para cancelar e reativar",
       "optOut": "Cancelar (STOP)",
@@ -24613,7 +24733,8 @@
       "store-settings": "Configurações da loja",
       "booking-settings": "Configurações de agendamento",
       "needs-review": "Para revisar",
-      "consent-keywords": "Palavras de cancelamento"
+      "consent-keywords": "Palavras de cancelamento",
+      "send-guard": "Horário de silêncio e limite de marketing"
     }
   },
   "Workspaces": {
