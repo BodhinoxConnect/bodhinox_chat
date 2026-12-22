@@ -52,7 +52,7 @@ The sidebar has three groups. Each section shows up to four tabs; the rest sit u
 | Sell | Orders `/commerce/orders` | Orders (switch: Orders, Returns, Quotes), Payments (switch: Payment links, Received payments; Exceptions and Reconciliation in the "..." menu) | Add an order |
 | Sell | Products `/commerce/catalogue` | Products, Categories, Collections, Stock (WhatsApp sync) | Add a product; Meta catalogue is in the "..." menu |
 | Sell | Online store `/commerce/store` | Store, Reviews (Store settings) | Open the store builder |
-| | Analytics `/analytics` | Overview, Conversations, Campaign results, Store (Team, Reports) | Pick a period |
+| | Analytics `/analytics` | Overview, My dashboards, Conversations, Store (under More: Campaign results, Team, Reports) | Pick a period |
 | | Settings `/settings` | You, Workspace, Channels, Inbox, Khaga AI (AI setup, AI behaviour, AI channels, AI usage), Shop, Connections | Configure owner security and WhatsApp |
 
 Old links still work: `/commerce/settings?section=…` opens Settings › Shop, `/settings?tab=tags` and `?tab=custom-fields` open the Contacts pages, `/settings?tab=ads` opens the Meta card inside Settings › Integrations, and `/agents?tab=setup|features|channels|usage` open the AI pages now in Settings.
@@ -374,6 +374,22 @@ Broadcasts, automations, AI auto-replies, away messages and chat order or appoin
 - **Choose a format.** In Analytics → Reports, pick CSV or PDF. PDF is for reading and printing: it shows up to 2,000 rows, and characters its font cannot show (for example Korean) appear as "?". Use CSV for the complete data. New report kinds: product sales, appointments by service and collections by day.
 - **Schedule a report (admins).** Under **Scheduled reports**, choose the report, format, how often (daily, weekly on Monday, monthly on the 1st) and the hour, then pick up to 10 admins or owners. Each report covers the previous complete day, week or month. Recipients get an email with a sign-in link. A recipient who is no longer an admin is skipped. If the person who created the schedule is no longer an admin, the schedule pauses.
 - **Share a report (admins).** Next to a ready report, choose **Share**, pick who can open it (viewers, agents, or admins and above) and for how long (up to 7 days), then copy the link. Only people signed in to this workspace with that role can open it; the page shows the report and until when it opens. You can see how often it was opened and revoke it at any time. Someone signed in to a different workspace sees "not available" and should switch workspace first.
+
+### My dashboards
+
+Analytics → **My dashboards** lets you build your own charts.
+
+1. Start from a ready-made dashboard (overview, sales, team, campaigns or ads) or a blank one.
+2. Add a chart: choose what to measure (up to three figures) and how to group it, for example by day, channel, product or member.
+3. Change the chart type whenever you like: number, gauge, line, area, columns, stacked, bars, pie, donut, treemap, funnel, radar, scatter, calendar or table. A type that cannot show your figures says why.
+4. From a chart's menu you can edit, copy, resize, move, download it as CSV or remove it. **Arrange** lets you drag charts into a new order.
+
+- The period, the WhatsApp number and **Compare** above the page apply to your charts. Each chart can also be limited to one channel.
+- On some chat charts you can click a point to see the chats behind it. You only see chats you are allowed to open, so the list can be shorter than the number on the chart.
+- Some figures depend on your role (sales and ads need Agent or above, AI needs Admin) or your plan. The chart tells you.
+- On a chart by day you can turn on the usual range and an estimate of the next days. Both come from your own past weeks. Treat the estimate as a guide, not a promise.
+- **Sales by source** counts each order once: a referral code first, then an ad click, then a campaign message. **Ad return on spend** is Bodhinox's own figure, so it can differ from Meta's.
+- Dashboards are saved in this browser only, for you. Other members do not see them, and they do not follow you to another device. Clearing the browser's data removes them.
 
 ## 9g. AI business assistant
 

@@ -203,7 +203,8 @@
     "allCampaigns": "모든 캠페인",
     "allProducts": "모든 상품",
     "alwaysOn": "상시 응답",
-    "companies": "회사"
+    "companies": "회사",
+    "analyticsCustom": "내 대시보드"
   },
   "Header": {
     "notificationsUnread": "알림, 읽지 않음 {count}개",
@@ -16989,6 +16990,28 @@
         "average": "평균 주문",
         "orders": "결제된 주문",
         "bestDay": "최고의 날"
+      },
+      "growth": {
+        "withOrders": "{name}, 주문 {count, plural, other {#건}}",
+        "otherCurrencies": "{currency} 기준입니다. 다른 통화는 제외됩니다.",
+        "buyers": {
+          "title": "신규 및 재구매 고객",
+          "finding": "재구매 고객이 매출의 {share}를 차지합니다",
+          "sub": "이전 구매 여부에 따른 매출과 주문입니다."
+        },
+        "sources": {
+          "title": "매출이 발생한 경로",
+          "credit": "각 매출은 한 번만 집계되며 먼저 일치하는 항목이 적용됩니다: 추천 코드, 결제 전 28일 이내 광고 클릭, 주문 전 7일 이내 캠페인 순서입니다. 그래서 합계가 광고 및 캠페인 페이지와 다를 수 있습니다."
+        },
+        "earned": {
+          "title": "광고로 거둔 성과",
+          "sub": "결제 전 28일 이내에 광고를 클릭한 고객의 매출입니다.",
+          "none": "이 기간에는 광고비 지출이 없습니다.",
+          "open": "광고 열기",
+          "campaigns": "수익률순 캠페인",
+          "row": "{ratio}, {spend} 지출",
+          "unnamed": "이름 없는 캠페인"
+        }
       }
     },
     "counter": {
@@ -19192,6 +19215,10 @@
         "messageLog": {
           "title": "메시지 기록",
           "description": "고객에게 보낸 모든 메시지를 하나씩 확인합니다."
+        },
+        "custom": {
+          "title": "내 대시보드",
+          "description": "내 수치로 원하는 차트를 직접 만드세요."
         }
       },
       "overview": {
@@ -19890,7 +19917,10 @@
       "chart": {
         "before": "이전",
         "change": "변화",
-        "pick": "자세히 보려면 클릭하거나 Enter 키를 누르세요."
+        "pick": "자세히 보려면 클릭하거나 Enter 키를 누르세요.",
+        "estimate": "추정치",
+        "unusual": "평소 범위를 벗어남",
+        "range": "{from}~{to}"
       },
       "grid": {
         "less": "적음",
@@ -19921,6 +19951,497 @@
         "before": "이전 기간의 같은 시점",
         "openConversations": "대화 열기",
         "openFailed": "실패한 채팅 열기"
+      }
+    },
+    "builder": {
+      "page": {
+        "name": "대시보드 이름",
+        "menu": "대시보드: {name}",
+        "new": "새 대시보드",
+        "rename": "이름 변경",
+        "duplicate": "복제",
+        "copyOf": "{name} 사본",
+        "delete": "삭제",
+        "deleteTitle": "“{name}” 대시보드를 삭제할까요?",
+        "deleteBody": "대시보드와 차트가 이 브라우저에서 삭제됩니다. 수치는 그대로 유지됩니다.",
+        "add": "차트 추가",
+        "undo": "실행 취소",
+        "removed": "“{title}” 차트를 제거했습니다",
+        "updating": "업데이트 중",
+        "updated": "{when} 업데이트됨",
+        "updatedNow": "방금 업데이트됨",
+        "refresh": "수치 새로고침",
+        "retry": "다시 시도",
+        "stale": "일부 차트를 업데이트하지 못해 이전 수치가 표시됩니다.",
+        "full": "이 대시보드에는 최대치인 차트 {count}개가 있습니다.",
+        "saveFailed": "변경 사항을 이 브라우저에 저장하지 못했습니다. 페이지를 닫기 전까지는 유지됩니다.",
+        "savedHere": "대시보드는 이 브라우저에 저장되며 본인에게만 보입니다.",
+        "emptyTitle": "아직 차트가 없습니다",
+        "emptyBody": "수치와 묶는 기준을 고르세요. 나중에 모두 바꿀 수 있습니다.",
+        "layout": {
+          "move": "{name} 이동. 끌거나 화살표 키를 사용하세요.",
+          "resize": "{name} 크기 조절. 끌거나 화살표 키를 사용하세요.",
+          "placed": "{name}: 차트 {count}개 중 {place}번째, 페이지 너비의 {width}%를 차지합니다.",
+          "hint": "제목을 끌어 차트를 옮기세요. 가장자리나 모서리를 당기면 원하는 크기로 바꿀 수 있습니다.",
+          "edge": "끌어서 크기를 조절하세요. 두 번 클릭하면 빈 공간을 채웁니다."
+        }
+      },
+      "card": {
+        "menu": "{title} 추가 옵션",
+        "edit": "편집",
+        "duplicate": "복제",
+        "size": "크기",
+        "sizes": {
+          "s": "작게",
+          "m": "보통",
+          "l": "크게",
+          "xl": "전체 너비"
+        },
+        "taller": "높게",
+        "shorter": "낮게",
+        "earlier": "앞으로 이동",
+        "later": "뒤로 이동",
+        "csv": "CSV 다운로드",
+        "remove": "제거",
+        "empty": "이 기간에는 없습니다",
+        "emptyHint": "위에서 기간을 늘리거나 필터를 줄여 보세요.",
+        "role": "내 역할로는 이 수치를 볼 수 없습니다",
+        "roleHint": "필요하면 워크스페이스 관리자에게 문의하세요.",
+        "off": "이 기능이 켜져 있지 않습니다",
+        "offHint": "기능을 사용하기 시작하면 차트가 채워집니다.",
+        "locked": "이 수치는 현재 요금제에 없습니다",
+        "shownAs": "표시 형식: {kind}. {reason}",
+        "oddDays": "{count, plural, other {평소와 다른 날 #일}}",
+        "otherCurrencies": "다른 통화의 금액은 포함되지 않습니다.",
+        "more": "가장 큰 {count}개만 표시합니다.",
+        "fill": "빈 공간 채우기"
+      },
+      "kindMenu": {
+        "open": "{title} 차트 종류: {kind}",
+        "hint": "차트 종류 변경"
+      },
+      "templates": {
+        "intro": "중요한 수치를 한 페이지에 모아 보세요. 준비된 대시보드로 시작해 무엇이든 바꾸거나 직접 만들 수 있습니다.",
+        "cancel": "취소",
+        "overview": {
+          "name": "개요",
+          "choice": "개요",
+          "text": "새 채팅과 해결된 채팅, 응답 시간, 매출을 한눈에 봅니다."
+        },
+        "sales": {
+          "name": "매출",
+          "choice": "매출",
+          "text": "무엇이 팔렸고, 구매자가 어디서 왔으며, 언제 주문하는지 봅니다."
+        },
+        "team": {
+          "name": "팀",
+          "choice": "팀",
+          "text": "누가 채팅을 해결하는지, 고객이 얼마나 빨리 답을 받는지 봅니다."
+        },
+        "campaigns": {
+          "name": "캠페인",
+          "choice": "캠페인",
+          "text": "캠페인별로 보낸 메시지, 읽은 메시지, 답장을 봅니다."
+        },
+        "ads": {
+          "name": "광고",
+          "choice": "광고",
+          "text": "광고 비용과 광고로 얻은 리드와 매출을 봅니다."
+        },
+        "blank": {
+          "name": "내 대시보드",
+          "choice": "빈 대시보드로 시작",
+          "text": "빈 페이지에 원하는 차트를 하나씩 추가하세요."
+        }
+      },
+      "editor": {
+        "newTitle": "새 차트",
+        "editTitle": "차트 바꾸기",
+        "description": "수치와 표시 방법을 고르세요. 바꿀 때마다 차트에 바로 반영됩니다.",
+        "preview": "미리보기",
+        "noFigure": "시작하려면 수치를 고르세요.",
+        "kind": "차트 종류",
+        "kindChanged": "지금 표시되는 종류: {kind}. {wanted}: 쓸 수 없음. {reason}",
+        "groupChanged": "이제 이 수치를 묶는 기준: {group}",
+        "splitDropped": "이 수치에는 나누기를 쓸 수 없어 뺐습니다.",
+        "cancel": "취소",
+        "add": "차트 추가",
+        "save": "변경 사항 저장",
+        "discard": {
+          "title": "저장하지 않고 나갈까요?",
+          "body": "이 차트에 저장하지 않은 변경 사항이 있습니다. 닫으면 사라집니다.",
+          "keep": "계속 편집",
+          "confirm": "저장 안 함"
+        },
+        "figures": {
+          "title": "수치",
+          "chosen": "고른 수치",
+          "remove": "{figure} 빼기",
+          "add": "수치 추가",
+          "done": "목록 숨기기",
+          "search": "수치 검색",
+          "list": "모든 수치",
+          "none": "그 이름의 수치가 없습니다.",
+          "full": "차트 하나에 수치 {count}개까지 넣을 수 있습니다. 다른 수치를 넣으려면 하나를 빼세요.",
+          "noAccess": "{source} (내 역할로는 볼 수 없음)",
+          "nothingShared": "{figure}: 함께 묶을 기준이 없음"
+        },
+        "groupBy": "묶는 기준",
+        "overTime": "시간 흐름",
+        "step": {
+          "label": "시간 간격",
+          "time": "자동",
+          "day": "일",
+          "week": "주",
+          "month": "월"
+        },
+        "splitBy": "나누는 기준",
+        "nothing": "없음",
+        "look": "모양",
+        "colour": "색",
+        "colours": {
+          "app": "앱 색",
+          "c1": "파랑",
+          "c2": "주황",
+          "c3": "청록",
+          "c4": "분홍",
+          "c5": "보라",
+          "c6": "겨자색",
+          "c7": "남색",
+          "c8": "초록"
+        },
+        "values": "값 표시",
+        "legend": "색 이름 표시",
+        "sort": {
+          "label": "정렬",
+          "value": "큰 순서",
+          "name": "이름"
+        },
+        "limit": "표시 개수",
+        "limitHint": "나머지는 따로 표시하지 않습니다.",
+        "goal": {
+          "label": "목표",
+          "hint": "대상: {figure}",
+          "minutes": "분",
+          "none": "목표 없음",
+          "bad": "0보다 큰 숫자를 입력하세요."
+        },
+        "compare": "이전 기간과 비교",
+        "outlook": "평소 범위와 앞으로 7일",
+        "outlookHint": "지난 몇 주로 계산한 추정치입니다.",
+        "title": "제목",
+        "parts": {
+          "label": "변경할 항목",
+          "data": "데이터"
+        }
+      },
+      "other": "기타",
+      "title": {
+        "by": "{group}별 {figures}",
+        "bySplit": "{group}별 {figures}({split}별 구분)",
+        "overTime": "시간에 따른 {figures}",
+        "overTimeSplit": "시간에 따른 {figures}({split}별 구분)"
+      },
+      "measures": {
+        "chats": {
+          "new": "새 채팅",
+          "resolved": "해결된 채팅",
+          "messages": "메시지",
+          "failed": "실패한 메시지",
+          "firstReply": "첫 답변 시간",
+          "resolution": "해결 시간"
+        },
+        "sales": {
+          "revenue": "매출",
+          "orders": "결제 주문",
+          "average": "평균 주문 금액",
+          "buyers": "구매자"
+        },
+        "ads": {
+          "spend": "광고비",
+          "revenue": "광고 매출",
+          "return": "광고비 대비 매출",
+          "impressions": "노출 수",
+          "clicks": "광고 클릭",
+          "leads": "잠재 고객",
+          "chats": "광고에서 온 채팅",
+          "costPerLead": "잠재 고객당 비용"
+        },
+        "campaigns": {
+          "sent": "보낸 캠페인 메시지",
+          "delivered": "전달됨",
+          "read": "읽음",
+          "replied": "답장 받음",
+          "failed": "전송 실패",
+          "readRate": "읽음 비율"
+        },
+        "contacts": {
+          "new": "새 연락처"
+        },
+        "deals": {
+          "created": "새 거래",
+          "value": "거래 금액"
+        },
+        "calls": {
+          "total": "통화",
+          "minutes": "통화 시간"
+        },
+        "bookings": {
+          "total": "예약"
+        },
+        "webchat": {
+          "sessions": "웹 채팅 방문",
+          "leads": "웹 채팅 잠재 고객"
+        },
+        "flows": {
+          "runs": "플로 실행"
+        },
+        "ai": {
+          "replies": "AI 답변"
+        }
+      },
+      "groups": {
+        "time": "시간 흐름",
+        "day": "일",
+        "week": "주",
+        "month": "월",
+        "hour": "시간대",
+        "weekday": "요일",
+        "channel": "채널",
+        "member": "팀원",
+        "label": "라벨",
+        "orderSource": "주문 경로",
+        "marketing": "마케팅 경로",
+        "buyer": "구매자 유형",
+        "product": "상품",
+        "state": "지역",
+        "payment": "결제 방법",
+        "adCampaign": "광고 캠페인",
+        "ad": "광고",
+        "campaign": "캠페인",
+        "tag": "태그",
+        "pipeline": "파이프라인",
+        "dealStatus": "거래 상태",
+        "callDirection": "통화 방향",
+        "callStatus": "통화 결과",
+        "service": "서비스",
+        "bookingStatus": "예약 상태",
+        "bookingSource": "예약 경로",
+        "utmSource": "UTM 소스",
+        "flow": "플로",
+        "runStatus": "실행 상태",
+        "aiOutcome": "AI 결과"
+      },
+      "sources": {
+        "chats": "채팅",
+        "sales": "판매",
+        "ads": "광고",
+        "campaigns": "캠페인",
+        "contacts": "연락처",
+        "deals": "거래",
+        "calls": "통화",
+        "bookings": "예약",
+        "webchat": "웹 채팅",
+        "flows": "플로",
+        "ai": "AI 에이전트"
+      },
+      "kinds": {
+        "number": "숫자",
+        "gauge": "게이지",
+        "line": "선",
+        "area": "영역",
+        "columns": "세로 막대",
+        "stacked": "누적 막대",
+        "bars": "가로 막대",
+        "pie": "원형",
+        "donut": "도넛",
+        "treemap": "트리맵",
+        "funnel": "깔때기",
+        "radar": "방사형",
+        "scatter": "분산형",
+        "calendar": "캘린더",
+        "table": "표"
+      },
+      "misfit": {
+        "needsTime": "시간에 따른 수치가 필요합니다",
+        "needsGroups": "날짜가 아닌 그룹이 필요합니다",
+        "needsOneFigure": "수치가 하나여야 합니다",
+        "needsTwoFigures": "수치 두 개 또는 구분이 필요합니다",
+        "needsParts": "합치면 하나의 합계가 되는 그룹이 필요합니다",
+        "needsThreeGroups": "그룹이 세 개 이상 필요합니다",
+        "needsDays": "일별 수치가 필요합니다",
+        "oneUnit": "단위가 같은 수치가 필요합니다"
+      },
+      "values": {
+        "channel": {
+          "whatsapp": "WhatsApp",
+          "instagram": "Instagram",
+          "webchat": "웹 채팅",
+          "none": "알 수 없음"
+        },
+        "member": {
+          "none": "미배정"
+        },
+        "label": {
+          "none": "라벨 없음"
+        },
+        "orderSource": {
+          "whatsapp": "WhatsApp",
+          "storefront": "온라인 스토어",
+          "ai": "AI 에이전트",
+          "shopify": "Shopify",
+          "woocommerce": "WooCommerce",
+          "manual": "직접 등록",
+          "none": "알 수 없음"
+        },
+        "marketing": {
+          "referral": "추천",
+          "ad": "광고",
+          "campaign": "캠페인",
+          "none": "직접 또는 기타"
+        },
+        "buyer": {
+          "new": "신규 구매자",
+          "returning": "재구매자",
+          "none": "알 수 없음"
+        },
+        "product": {
+          "none": "알 수 없음"
+        },
+        "state": {
+          "none": "알 수 없음"
+        },
+        "payment": {
+          "online": "온라인 결제",
+          "cod": "착불 결제",
+          "none": "알 수 없음"
+        },
+        "adCampaign": {
+          "none": "캠페인 없음"
+        },
+        "ad": {
+          "none": "알 수 없음"
+        },
+        "campaign": {
+          "none": "캠페인 없음"
+        },
+        "tag": {
+          "none": "태그 없음"
+        },
+        "pipeline": {
+          "none": "파이프라인 없음"
+        },
+        "dealStatus": {
+          "open": "진행 중",
+          "won": "성사",
+          "lost": "실패",
+          "none": "알 수 없음"
+        },
+        "callDirection": {
+          "inbound": "수신",
+          "outbound": "발신",
+          "none": "알 수 없음"
+        },
+        "callStatus": {
+          "completed": "완료",
+          "accepted": "통화 중",
+          "ringing": "벨 울림",
+          "dialing": "연결 중",
+          "missed": "부재중",
+          "rejected": "거절",
+          "failed": "실패",
+          "unknown": "결과 알 수 없음",
+          "none": "알 수 없음"
+        },
+        "service": {
+          "none": "서비스 없음"
+        },
+        "bookingStatus": {
+          "confirmed": "확정",
+          "completed": "완료",
+          "held": "임시 예약",
+          "no_show": "노쇼",
+          "cancelled": "취소",
+          "expired": "만료",
+          "none": "알 수 없음"
+        },
+        "bookingSource": {
+          "staff": "팀",
+          "public": "예약 페이지",
+          "flow": "플로",
+          "none": "알 수 없음"
+        },
+        "utmSource": {
+          "none": "직접 또는 없음"
+        },
+        "flow": {
+          "none": "알 수 없음"
+        },
+        "runStatus": {
+          "active": "실행 중",
+          "completed": "완료",
+          "handed_off": "팀에 전달",
+          "paused_by_agent": "팀이 일시 중지",
+          "timed_out": "시간 초과",
+          "failed": "실패",
+          "cancelled": "취소",
+          "none": "알 수 없음"
+        },
+        "aiOutcome": {
+          "replied": "답변함",
+          "handed_off": "팀에 전달",
+          "skipped": "건너뜀",
+          "error": "실패",
+          "none": "알 수 없음"
+        }
+      }
+    },
+    "point": {
+      "chats": "채팅",
+      "empty": "열 수 있는 채팅이 여기에 없습니다.",
+      "newest": "최신 50개를 표시합니다.",
+      "hidden": "열 수 없는 채팅은 목록에 없을 수 있습니다.",
+      "noName": "이름 없음",
+      "status": {
+        "open": "열림",
+        "pending": "대기 중",
+        "closed": "해결됨"
+      },
+      "failed": "실패"
+    },
+    "outlook": {
+      "title": "예상",
+      "sub": "평소 범위와 점선으로 표시된 날은 추정치입니다.",
+      "notYet": "4주 분량의 채팅이 쌓이고 채팅이 있는 날이 10일 이상이면 추정치가 표시됩니다.",
+      "next": "앞으로 {days, plural, other {#일}} 동안 새 채팅 약 {count, plural, other {#건}} ({low, number}~{high, number}건).",
+      "usual": "평소 범위",
+      "oddTitle": "평소와 다른 날",
+      "odd": "{day}: 채팅 {count, plural, other {#건}}, 평소 {low, number}~{high, number}건"
+    },
+    "viz": {
+      "empty": "아직 표시할 내용이 없습니다",
+      "parts": {
+        "roleDescription": "차트",
+        "summary": "{label} — {items}",
+        "total": "합계",
+        "target": "목표",
+        "ofTarget": "목표의 {percent}",
+        "pick": "열려면 Enter를 누르거나 클릭하세요"
+      },
+      "plots": {
+        "of": "목표 {target} 중",
+        "target": "목표 {value}",
+        "name": "이름",
+        "date": "날짜",
+        "total": "합계",
+        "sortBy": "정렬 기준",
+        "less": "적음",
+        "more": "많음",
+        "recentWeeks": "{count, plural, other {최근 #주를 표시합니다}}",
+        "aria": "{label}. {count, plural, other {행 #개}}. 화살표 키로 이동하세요.",
+        "scatter": "{label}. {x} 대 {y}, {count, plural, other {점 #개}}. 화살표 키로 이동하세요.",
+        "calendar": "{label}. {from}부터 {to}까지 {count, plural, other {#일}}. 화살표 키로 이동하세요.",
+        "usual": "평소 범위"
       }
     }
   },

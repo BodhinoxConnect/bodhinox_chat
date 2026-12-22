@@ -203,7 +203,8 @@
     "allCampaigns": "Todas as campanhas",
     "allProducts": "Todos os produtos",
     "alwaysOn": "Respostas sempre ativas",
-    "companies": "Empresas"
+    "companies": "Empresas",
+    "analyticsCustom": "Meus painéis"
   },
   "Header": {
     "notificationsUnread": "{count, plural, =1 {Notificações, 1 não lida} other {Notificações, # não lidas}}",
@@ -16989,6 +16990,28 @@
         "average": "Pedido médio",
         "orders": "Pedidos pagos",
         "bestDay": "Melhor dia"
+      },
+      "growth": {
+        "withOrders": "{name}, {count, plural, one {# pedido} other {# pedidos}}",
+        "otherCurrencies": "Somente em {currency}. Outras moedas ficam de fora.",
+        "buyers": {
+          "title": "Compradores novos e recorrentes",
+          "finding": "Compradores recorrentes trazem {share} das vendas",
+          "sub": "Vendas e pedidos conforme o comprador já tivesse comprado antes."
+        },
+        "sources": {
+          "title": "De onde vêm as vendas",
+          "credit": "Cada venda conta uma vez e vale a primeira correspondência: um código de indicação, um clique em anúncio até 28 dias antes e depois uma campanha até 7 dias antes. Por isso os totais podem diferir das páginas de Anúncios e Campanhas."
+        },
+        "earned": {
+          "title": "O que seus anúncios trouxeram de volta",
+          "sub": "Vendas de pessoas que clicaram em um anúncio nos 28 dias antes de pagar.",
+          "none": "Sem gasto com anúncios neste período.",
+          "open": "Abrir Anúncios",
+          "campaigns": "Campanhas por retorno",
+          "row": "{ratio}, {spend} gasto",
+          "unnamed": "Campanha sem nome"
+        }
       }
     },
     "counter": {
@@ -19192,6 +19215,10 @@
         "messageLog": {
           "title": "Registro de mensagens",
           "description": "Cada mensagem enviada aos seus clientes, uma a uma."
+        },
+        "custom": {
+          "title": "Meus painéis",
+          "description": "Crie seus próprios gráficos com os seus números."
         }
       },
       "overview": {
@@ -19890,7 +19917,10 @@
       "chart": {
         "before": "Antes",
         "change": "Variação",
-        "pick": "Clique ou pressione Enter para ver os detalhes."
+        "pick": "Clique ou pressione Enter para ver os detalhes.",
+        "estimate": "estimativa",
+        "unusual": "Fora da faixa habitual",
+        "range": "{from} a {to}"
       },
       "grid": {
         "less": "Menos",
@@ -19921,6 +19951,497 @@
         "before": "Mesmo ponto do período anterior",
         "openConversations": "Abrir Conversas",
         "openFailed": "Abrir conversas com falha"
+      }
+    },
+    "builder": {
+      "page": {
+        "name": "Nome do painel",
+        "menu": "Painel: {name}",
+        "new": "Novo painel",
+        "rename": "Renomear",
+        "duplicate": "Duplicar",
+        "copyOf": "{name} (cópia)",
+        "delete": "Excluir",
+        "deleteTitle": "Excluir “{name}”?",
+        "deleteBody": "O painel e os gráficos dele são removidos deste navegador. Seus números não mudam.",
+        "add": "Adicionar gráfico",
+        "undo": "Desfazer",
+        "removed": "“{title}” foi removido",
+        "updating": "Atualizando",
+        "updated": "Atualizado {when}",
+        "updatedNow": "Atualizado agora mesmo",
+        "refresh": "Atualizar os números",
+        "retry": "Tentar de novo",
+        "stale": "Alguns gráficos não puderam ser atualizados e ainda mostram números antigos.",
+        "full": "Este painel tem {count} gráficos, que é o máximo.",
+        "saveFailed": "Não foi possível salvar as alterações neste navegador. Elas ficam até você fechar a página.",
+        "savedHere": "Os painéis ficam salvos neste navegador, só para você.",
+        "emptyTitle": "Ainda não há gráficos",
+        "emptyBody": "Escolha um número e como agrupá-lo. Você pode mudar tudo depois.",
+        "layout": {
+          "move": "Mover {name}. Arraste ou use as teclas de seta.",
+          "resize": "Redimensionar {name}. Arraste ou use as teclas de seta.",
+          "placed": "{name} é o gráfico {place} de {count} e ocupa {width}% da largura da página.",
+          "hint": "Arraste um gráfico pelo título para movê-lo. Puxe uma borda ou um canto para deixá-lo do tamanho que quiser.",
+          "edge": "Arraste para redimensionar. Clique duas vezes para preencher o espaço vazio."
+        }
+      },
+      "card": {
+        "menu": "Mais opções de {title}",
+        "edit": "Editar",
+        "duplicate": "Duplicar",
+        "size": "Tamanho",
+        "sizes": {
+          "s": "Pequeno",
+          "m": "Médio",
+          "l": "Grande",
+          "xl": "Largura total"
+        },
+        "taller": "Mais alto",
+        "shorter": "Mais baixo",
+        "earlier": "Mover para antes",
+        "later": "Mover para depois",
+        "csv": "Baixar CSV",
+        "remove": "Remover",
+        "empty": "Nada neste período",
+        "emptyHint": "Tente um período maior ou menos filtros acima.",
+        "role": "Sua função não pode ver este número",
+        "roleHint": "Peça a um administrador se precisar.",
+        "off": "Este recurso não está ativado",
+        "offHint": "O gráfico será preenchido quando o recurso estiver em uso.",
+        "locked": "Este número não está no seu plano",
+        "shownAs": "Mostrado como: {kind}. {reason}",
+        "oddDays": "{count, plural, one {# dia fora do normal} other {# dias fora do normal}}",
+        "otherCurrencies": "Valores em outras moedas não estão incluídos.",
+        "more": "Só aparecem os {count} maiores.",
+        "fill": "Preencher o espaço vazio"
+      },
+      "kindMenu": {
+        "open": "Tipo de gráfico de {title}: {kind}",
+        "hint": "Mudar o tipo de gráfico"
+      },
+      "templates": {
+        "intro": "Reúna em uma página os números que importam para você. Comece com um painel pronto e mude o que quiser, ou crie o seu.",
+        "cancel": "Cancelar",
+        "overview": {
+          "name": "Visão geral",
+          "choice": "Visão geral",
+          "text": "Chats novos e resolvidos, tempo de resposta e vendas em um só lugar."
+        },
+        "sales": {
+          "name": "Vendas",
+          "choice": "Vendas",
+          "text": "O que você vendeu, de onde vieram os compradores e quando eles pedem."
+        },
+        "team": {
+          "name": "Equipe",
+          "choice": "Equipe",
+          "text": "Quem resolve os chats e com que rapidez os clientes recebem resposta."
+        },
+        "campaigns": {
+          "name": "Campanhas",
+          "choice": "Campanhas",
+          "text": "Mensagens enviadas, lidas e respondidas, campanha por campanha."
+        },
+        "ads": {
+          "name": "Anúncios",
+          "choice": "Anúncios",
+          "text": "Quanto custam seus anúncios e os leads e vendas que eles trazem."
+        },
+        "blank": {
+          "name": "Meu painel",
+          "choice": "Começar do zero",
+          "text": "Uma página vazia. Adicione os gráficos que quiser, um por um."
+        }
+      },
+      "editor": {
+        "newTitle": "Novo gráfico",
+        "editTitle": "Mudar o gráfico",
+        "description": "Escolha os números e como mostrá-los. O gráfico acompanha cada mudança.",
+        "preview": "Prévia",
+        "noFigure": "Escolha um número para começar.",
+        "kind": "Tipo de gráfico",
+        "kindChanged": "Agora mostrado como: {kind}. {wanted} não serve: {reason}",
+        "groupChanged": "Estes números agora são agrupados por: {group}",
+        "splitDropped": "A divisão foi retirada porque não serve para estes números.",
+        "cancel": "Cancelar",
+        "add": "Adicionar gráfico",
+        "save": "Salvar alterações",
+        "discard": {
+          "title": "Sair sem salvar?",
+          "body": "Este gráfico tem alterações não salvas. Ao fechar, elas serão perdidas.",
+          "keep": "Continuar editando",
+          "confirm": "Não salvar"
+        },
+        "figures": {
+          "title": "Números",
+          "chosen": "Números escolhidos",
+          "remove": "Remover {figure}",
+          "add": "Adicionar um número",
+          "done": "Ocultar a lista",
+          "search": "Buscar números",
+          "list": "Todos os números",
+          "none": "Nenhum número tem esse nome.",
+          "full": "Um gráfico comporta {count} números. Remova um para adicionar outro.",
+          "noAccess": "{source} (sua função não pode ver estes números)",
+          "nothingShared": "Não tem agrupamento em comum com {figure}"
+        },
+        "groupBy": "Agrupar por",
+        "overTime": "Ao longo do tempo",
+        "step": {
+          "label": "Intervalo de tempo",
+          "time": "Automático",
+          "day": "Dia",
+          "week": "Semana",
+          "month": "Mês"
+        },
+        "splitBy": "Dividir por",
+        "nothing": "Nada",
+        "look": "Aparência",
+        "colour": "Cor",
+        "colours": {
+          "app": "Cor do app",
+          "c1": "Azul",
+          "c2": "Laranja",
+          "c3": "Verde-azulado",
+          "c4": "Rosa",
+          "c5": "Roxo",
+          "c6": "Mostarda",
+          "c7": "Índigo",
+          "c8": "Verde"
+        },
+        "values": "Mostrar valores",
+        "legend": "Mostrar os nomes das cores",
+        "sort": {
+          "label": "Ordenar por",
+          "value": "Maior primeiro",
+          "name": "Nome"
+        },
+        "limit": "Quantos mostrar",
+        "limitHint": "Os demais não são mostrados um a um.",
+        "goal": {
+          "label": "Meta",
+          "hint": "Para: {figure}",
+          "minutes": "minutos",
+          "none": "Sem meta",
+          "bad": "Digite um número maior que zero."
+        },
+        "compare": "Comparar com o período anterior",
+        "outlook": "Faixa habitual e próximos 7 dias",
+        "outlookHint": "Uma estimativa com base nas semanas anteriores.",
+        "title": "Título",
+        "parts": {
+          "label": "O que mudar",
+          "data": "Dados"
+        }
+      },
+      "other": "Outros",
+      "title": {
+        "by": "{figures} por {group}",
+        "bySplit": "{figures} por {group}, divididos por {split}",
+        "overTime": "{figures} ao longo do tempo",
+        "overTimeSplit": "{figures} ao longo do tempo, divididos por {split}"
+      },
+      "measures": {
+        "chats": {
+          "new": "Novas conversas",
+          "resolved": "Conversas resolvidas",
+          "messages": "Mensagens",
+          "failed": "Mensagens com falha",
+          "firstReply": "Tempo da primeira resposta",
+          "resolution": "Tempo de resolução"
+        },
+        "sales": {
+          "revenue": "Receita",
+          "orders": "Pedidos pagos",
+          "average": "Valor médio do pedido",
+          "buyers": "Compradores"
+        },
+        "ads": {
+          "spend": "Gasto com anúncios",
+          "revenue": "Receita de anúncios",
+          "return": "Retorno sobre o gasto com anúncios",
+          "impressions": "Impressões",
+          "clicks": "Cliques em anúncios",
+          "leads": "Leads",
+          "chats": "Conversas vindas de anúncios",
+          "costPerLead": "Custo por lead"
+        },
+        "campaigns": {
+          "sent": "Mensagens de campanha enviadas",
+          "delivered": "Entregues",
+          "read": "Lidas",
+          "replied": "Respondidas",
+          "failed": "Envios com falha",
+          "readRate": "Taxa de leitura"
+        },
+        "contacts": {
+          "new": "Novos contatos"
+        },
+        "deals": {
+          "created": "Novos negócios",
+          "value": "Valor dos negócios"
+        },
+        "calls": {
+          "total": "Chamadas",
+          "minutes": "Tempo de conversa"
+        },
+        "bookings": {
+          "total": "Agendamentos"
+        },
+        "webchat": {
+          "sessions": "Visitas ao chat do site",
+          "leads": "Leads do chat do site"
+        },
+        "flows": {
+          "runs": "Execuções de fluxos"
+        },
+        "ai": {
+          "replies": "Respostas de IA"
+        }
+      },
+      "groups": {
+        "time": "Ao longo do tempo",
+        "day": "Dia",
+        "week": "Semana",
+        "month": "Mês",
+        "hour": "Hora do dia",
+        "weekday": "Dia da semana",
+        "channel": "Canal",
+        "member": "Membro da equipe",
+        "label": "Etiqueta",
+        "orderSource": "Origem do pedido",
+        "marketing": "Fonte de marketing",
+        "buyer": "Tipo de comprador",
+        "product": "Produto",
+        "state": "Estado",
+        "payment": "Forma de pagamento",
+        "adCampaign": "Campanha de anúncios",
+        "ad": "Anúncio",
+        "campaign": "Campanha",
+        "tag": "Tag",
+        "pipeline": "Funil",
+        "dealStatus": "Status do negócio",
+        "callDirection": "Direção da chamada",
+        "callStatus": "Resultado da chamada",
+        "service": "Serviço",
+        "bookingStatus": "Status do agendamento",
+        "bookingSource": "Origem do agendamento",
+        "utmSource": "Origem UTM",
+        "flow": "Fluxo",
+        "runStatus": "Status da execução",
+        "aiOutcome": "Resultado da IA"
+      },
+      "sources": {
+        "chats": "Conversas",
+        "sales": "Vendas",
+        "ads": "Anúncios",
+        "campaigns": "Campanhas",
+        "contacts": "Contatos",
+        "deals": "Negócios",
+        "calls": "Chamadas",
+        "bookings": "Agendamentos",
+        "webchat": "Chat do site",
+        "flows": "Fluxos",
+        "ai": "Agente de IA"
+      },
+      "kinds": {
+        "number": "Número",
+        "gauge": "Medidor",
+        "line": "Linhas",
+        "area": "Área",
+        "columns": "Colunas",
+        "stacked": "Colunas empilhadas",
+        "bars": "Barras",
+        "pie": "Pizza",
+        "donut": "Rosca",
+        "treemap": "Mapa de árvore",
+        "funnel": "Funil",
+        "radar": "Radar",
+        "scatter": "Dispersão",
+        "calendar": "Calendário",
+        "table": "Tabela"
+      },
+      "misfit": {
+        "needsTime": "Precisa de dados ao longo do tempo",
+        "needsGroups": "Precisa de grupos, não de datas",
+        "needsOneFigure": "Precisa de uma única métrica",
+        "needsTwoFigures": "Precisa de duas métricas ou de uma divisão",
+        "needsParts": "Precisa de grupos que somem um único total",
+        "needsThreeGroups": "Precisa de pelo menos três grupos",
+        "needsDays": "Precisa de dados por dia",
+        "oneUnit": "Precisa de métricas na mesma unidade"
+      },
+      "values": {
+        "channel": {
+          "whatsapp": "WhatsApp",
+          "instagram": "Instagram",
+          "webchat": "Chat do site",
+          "none": "Não informado"
+        },
+        "member": {
+          "none": "Não atribuído"
+        },
+        "label": {
+          "none": "Sem etiqueta"
+        },
+        "orderSource": {
+          "whatsapp": "WhatsApp",
+          "storefront": "Loja on-line",
+          "ai": "Agente de IA",
+          "shopify": "Shopify",
+          "woocommerce": "WooCommerce",
+          "manual": "Adicionados manualmente",
+          "none": "Não informado"
+        },
+        "marketing": {
+          "referral": "Indicação",
+          "ad": "Anúncios",
+          "campaign": "Campanhas",
+          "none": "Direto ou outro"
+        },
+        "buyer": {
+          "new": "Novos compradores",
+          "returning": "Compradores recorrentes",
+          "none": "Não informado"
+        },
+        "product": {
+          "none": "Não informado"
+        },
+        "state": {
+          "none": "Não informado"
+        },
+        "payment": {
+          "online": "Pagamento on-line",
+          "cod": "Pagamento na entrega",
+          "none": "Não informado"
+        },
+        "adCampaign": {
+          "none": "Sem campanha"
+        },
+        "ad": {
+          "none": "Não informado"
+        },
+        "campaign": {
+          "none": "Sem campanha"
+        },
+        "tag": {
+          "none": "Sem tag"
+        },
+        "pipeline": {
+          "none": "Sem funil"
+        },
+        "dealStatus": {
+          "open": "Abertos",
+          "won": "Ganhos",
+          "lost": "Perdidos",
+          "none": "Não informado"
+        },
+        "callDirection": {
+          "inbound": "Recebidas",
+          "outbound": "Efetuadas",
+          "none": "Não informado"
+        },
+        "callStatus": {
+          "completed": "Concluídas",
+          "accepted": "Em andamento",
+          "ringing": "Tocando",
+          "dialing": "Discando",
+          "missed": "Perdidas",
+          "rejected": "Recusadas",
+          "failed": "Com falha",
+          "unknown": "Resultado desconhecido",
+          "none": "Não informado"
+        },
+        "service": {
+          "none": "Sem serviço"
+        },
+        "bookingStatus": {
+          "confirmed": "Confirmados",
+          "completed": "Concluídos",
+          "held": "Reservados",
+          "no_show": "Não compareceu",
+          "cancelled": "Cancelados",
+          "expired": "Expirados",
+          "none": "Não informado"
+        },
+        "bookingSource": {
+          "staff": "Equipe",
+          "public": "Página de agendamento",
+          "flow": "Fluxo",
+          "none": "Não informado"
+        },
+        "utmSource": {
+          "none": "Direto ou nenhuma"
+        },
+        "flow": {
+          "none": "Não informado"
+        },
+        "runStatus": {
+          "active": "Em execução",
+          "completed": "Concluídas",
+          "handed_off": "Passadas para a equipe",
+          "paused_by_agent": "Pausadas pela equipe",
+          "timed_out": "Tempo esgotado",
+          "failed": "Com falha",
+          "cancelled": "Canceladas",
+          "none": "Não informado"
+        },
+        "aiOutcome": {
+          "replied": "Respondidas",
+          "handed_off": "Passadas para a equipe",
+          "skipped": "Ignoradas",
+          "error": "Com falha",
+          "none": "Não informado"
+        }
+      }
+    },
+    "point": {
+      "chats": "Conversas",
+      "empty": "Não há conversas aqui que você possa abrir.",
+      "newest": "Mostrando as 50 mais recentes.",
+      "hidden": "Algumas conversas podem não aparecer porque você não pode abri-las.",
+      "noName": "Sem nome",
+      "status": {
+        "open": "Aberta",
+        "pending": "Pendente",
+        "closed": "Resolvida"
+      },
+      "failed": "Falhas"
+    },
+    "outlook": {
+      "title": "O que esperar",
+      "sub": "A faixa habitual e os dias tracejados são estimativas.",
+      "notYet": "A estimativa aparece quando houver quatro semanas de conversas, com conversas em pelo menos 10 dias.",
+      "next": "Cerca de {count, plural, one {# nova conversa} other {# novas conversas}} {days, plural, one {no próximo # dia} other {nos próximos # dias}} (de {low, number} a {high, number}).",
+      "usual": "Faixa habitual",
+      "oddTitle": "Dias fora do comum",
+      "odd": "{day}: {count, plural, one {# conversa} other {# conversas}}, o habitual é de {low, number} a {high, number}"
+    },
+    "viz": {
+      "empty": "Ainda não há nada para mostrar",
+      "parts": {
+        "roleDescription": "gráfico",
+        "summary": "{label}: {items}",
+        "total": "Total",
+        "target": "Meta",
+        "ofTarget": "{percent} da meta",
+        "pick": "Pressione Enter ou clique para abrir"
+      },
+      "plots": {
+        "of": "de {target}",
+        "target": "Meta {value}",
+        "name": "Nome",
+        "date": "Data",
+        "total": "Total",
+        "sortBy": "Ordenar por",
+        "less": "Menos",
+        "more": "Mais",
+        "recentWeeks": "{count, plural, one {Mostrando a última # semana} other {Mostrando as últimas # semanas}}",
+        "aria": "{label}. {count, plural, one {# linha} other {# linhas}}. Use as setas para navegar entre elas.",
+        "scatter": "{label}. {x} em relação a {y}, {count, plural, one {# ponto} other {# pontos}}. Use as setas para navegar entre eles.",
+        "calendar": "{label}. {count, plural, one {# dia} other {# dias}} de {from} a {to}. Use as setas para navegar entre eles.",
+        "usual": "Faixa habitual"
       }
     }
   },

@@ -35,6 +35,7 @@ import { CHART_COLORS, Heatmap, XYChart, type ChannelKey } from './charts';
 import { useAnalyticsFilters } from './context';
 import { useAxisDuration, useBucketLabels, useDayLabel, useDelta, useHourLabel, usePercent } from './format';
 import { buildHighlights, type Highlight } from './highlights';
+import { OutlookBlock } from './outlook-block';
 import { Empty, MiniToggle } from './parts';
 import { LiveHead, MoreMetrics, PipelineAndActivity } from './workspace-widgets';
 
@@ -154,6 +155,7 @@ export function OverviewTab() {
               onPick={setPicked} />
           )}
         </Block>
+        <OutlookBlock />
         <Block span={5} title={t('attentionTitle')} sub={t('attentionSub')} height="h-40"
           loading={attention.loading} refreshing={attention.refreshing} error={attention.error} onRetry={attention.retry}
           tools={<ReportLinks failures={attention.data?.failureReport === true} calls={attention.data?.callReport === true}
@@ -184,7 +186,7 @@ export function OverviewTab() {
       {canSeeAi && channel !== 'instagram' && <CommerceCard query={rangeQuery} />}
       {canSeeAi && <AiSection stats={ai.data?.stats ?? null} cost={ai.data?.cost ?? null} loading={ai.loading} refreshing={ai.refreshing} error={ai.error} onRetry={ai.retry} />}
       {canSeeAi && <AiInsightsPanel range={range} />}
-      <BucketSheet row={picked == null ? null : points[picked] ?? null} label={picked != null && points[picked] ? labels.long(points[picked].key, bucket) : ''}
+      <BucketSheet row={picked == null ? null : points[picked] ?? null} label={picked != null && points[picked] ? labels.long(points[picked].key, bucket) : ''} bucket={bucket}
         before={compare && picked != null && tr?.previousTrend?.points[picked]?.key ? tr.previousTrend.points[picked] : null} onClose={() => setPicked(null)} />
     </div>
   );

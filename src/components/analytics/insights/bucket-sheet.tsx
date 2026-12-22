@@ -1,19 +1,23 @@
 'use client';
 
-/** One hour, day or week of a trend chart in numbers, beside the same point of the period before. No request of its own. */
+/** One hour, day or week of a trend chart in numbers, beside the same point of the period before, then the chats behind it. */
 
+import { useState } from 'react';
 import Link from 'next/link';
 import { useFormatter, useTranslations } from 'next-intl';
 
 import { useDuration } from '@/components/analytics/shared';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import type { GroupRow } from '@/lib/analytics/insights';
+import type { GroupRow, TrendReport } from '@/lib/analytics/insights';
+import { MiniToggle } from './parts';
+import { PointChats } from './point-sheet';
 
-export function BucketSheet({ row, label, before, onClose }: {
+export function BucketSheet({ row, label, bucket, before, onClose }: {
   /** Null closes the sheet. */
   row: GroupRow | null;
   label: string;
+  bucket: TrendReport['bucket'];
   before?: { newC: number; resolved: number } | null;
   onClose: () => void;
 }) {
@@ -23,6 +27,11 @@ export function BucketSheet({ row, label, before, onClose }: {
   const title = useTranslations('Analytics.insights.tabs.conversations')('title');
   const format = useFormatter();
   const duration = useDuration();
+  const tp = useTranslations('Analytics.point');
+  const [picked, setPicked] = useState<'new' | 'resolved' | 'failed'>('new');
+  // Only the figures this point has any chats for.
+  const metrics = row ? ([['new', row.newC], ['resolved', row.resolved], ['failed', row.failed]] as const).filter(([, v]) => v > 0) : [];
+  const [metric, count] = metrics.find(([m]) => m === picked) ?? metrics[0] ?? [];
   const n = (v: number) => format.number(v);
   const lines = (rows: [string, string][]) => (
     <dl className="divide-y divide-separator rounded-group border border-separator bg-grouped-surface">
@@ -57,6 +66,17 @@ export function BucketSheet({ row, label, before, onClose }: {
                 <section className="space-y-2">
                   <h3 className="px-1 text-[13px] font-medium text-muted-foreground">{t('before')}</h3>
                   {lines([[tc('cols.new'), n(before.newC)], [tc('cols.resolved'), n(before.resolved)]])}
+                </section>
+              )}
+              {metric && (
+                <section className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="px-1 text-[13px] font-medium text-muted-foreground">{tp('chats')}</h3>
+                    <MiniToggle label={tp('chats')} value={metric} onChange={setPicked} options={metrics.map(([m]) => [m, m === 'failed' ? tp('failed') : tc(`cols.${m}`)])} />
+                  </div>
+                  {/* An hour key is one time slot of the period, not the hour of day. Failed counts messages and first reply counts waits, not chats, so no expected rows. */}
+                  <PointChats point={{ metric, group: bucket === 'hour' ? 'time' : bucket, key: row.key, title: label }}
+                    expected={metric === 'new' || metric === 'resolved' ? count : undefined} />
                 </section>
               )}
               <div className="flex flex-wrap gap-2">

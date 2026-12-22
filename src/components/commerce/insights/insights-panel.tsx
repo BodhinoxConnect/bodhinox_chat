@@ -30,6 +30,7 @@ import type { LiveView } from "@/lib/commerce/shop-live";
 import type { SalesDayRow, SalesReport, StockValueReport, TaxReport } from "@/lib/commerce/shop-reports";
 import { LIVE_WINDOW_MINUTES } from "@/lib/commerce/shop-insights-rules";
 import { AutomationsPanel } from "./automations-panel";
+import { GrowthBlocks } from "./growth-blocks";
 
 const LIVE_POLL_MS = 15_000;
 const TOP_PRODUCTS = 8;
@@ -95,6 +96,7 @@ function StoreInsights({ automations }: { automations: boolean }) {
       <div className="space-y-7">
         <LivePanel />
         <SalesFigures data={data} currency={currency} loading={report.loading} refreshing={report.refreshing} error={report.error} onRetry={report.retry} />
+        <GrowthBlocks />
         {automations && <AutomationsPanel query={query} />}
         <TaxPanel query={query} />
         <StockPanel />

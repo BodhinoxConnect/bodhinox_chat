@@ -42,8 +42,8 @@ export const AUTOMATION_KEYWORDS_PATH = '/automation/keywords';
 export const AUTOMATION_SEQUENCES_PATH = '/automation/sequences';
 export const AUTOMATION_RULES_PATH = '/automation/rules';
 
-/** No section has more tabs than this: more would not fit one row of tabs. */
-export const MAX_TABS = 6;
+/** No section has more tabs than this. The row shows four; the rest sit under More. */
+export const MAX_TABS = 7;
 
 /** The channels the nav shows. With none known (still loading, or a load failed) the no-row default: WhatsApp. */
 export function navChannels(enabled: readonly Channel[] | null | undefined): Channel[] {
@@ -148,9 +148,10 @@ export function buildSections(enabled: readonly Channel[] | null | undefined, op
       id: 'analytics', href: '/analytics', labelKey: 'analytics',
       tabs: [
         { href: '/analytics', labelKey: 'analyticsOverview' },
+        { href: '/analytics/custom', labelKey: 'analyticsCustom' },
         { href: '/analytics/conversations', labelKey: 'analyticsConversations' },
-        { href: '/analytics/campaigns', labelKey: 'campaignResults' },
         { href: '/commerce/insights', labelKey: 'store' },
+        { href: '/analytics/campaigns', labelKey: 'campaignResults', more: true },
         { href: '/analytics/team', labelKey: 'analyticsTeam', more: true },
         { href: '/reports', labelKey: 'reports', more: true },
       ],

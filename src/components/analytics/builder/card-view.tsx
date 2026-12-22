@@ -1,0 +1,251 @@
+'use client';
+
+/** One chart of a member's dashboard: its name, the chart-type button, the menu, the chart and what a reader has to know about it. */
+
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import Link from 'next/link';
+import { useTranslations } from 'next-intl';
+import { ArrowLeft, ArrowRight, Copy, Download, Ellipsis, Pencil, Trash2, UnfoldVertical, FoldVertical, StretchHorizontal, UnfoldHorizontal } from 'lucide-react';
+
+import { GROUP_SURFACE } from '@/components/ai/kit/page-kit';
+import { downloadCsv } from '@/components/analytics/insights/csv';
+import { Loadable } from '@/components/analytics/insights/parts';
+import type { ChartPoint } from '@/components/analytics/insights/point-sheet';
+import { Viz } from '@/components/analytics/viz/viz';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub,
+  DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { useAuth } from '@/hooks/use-auth';
+import { MAX_ROWS, MEASURES, SOURCES, type MeasureId } from '@/lib/analytics/explore/catalogue';
+import { CARD_WIDTHS, type CardSize, type DashboardCard } from '@/lib/analytics/explore/dashboard';
+import { setKind, shapeOf } from '@/lib/analytics/explore/dashboard-ops';
+import { MAX_HEIGHT, MIN_HEIGHT, ROW } from '@/lib/analytics/explore/layout';
+import type { ExploreAnswer } from '@/lib/analytics/explore/types';
+import { bestKind, misfit, type VizData, type VizKind } from '@/lib/analytics/viz';
+import { hasMinRole } from '@/lib/auth/roles';
+import { cn } from '@/lib/utils';
+import { KindMenu } from './kind-menu';
+import { toCsvRows, toViz } from './to-viz';
+import { queryOf, questionKey, type ExploreState } from './use-explore';
+import { useExploreWords, useVizFormat } from './words';
+
+export type PickedPoint = ChartPoint & { expected?: number };
+
+export interface CardViewProps {
+  card: DashboardCard;
+  answer: ExploreAnswer | undefined;
+  state: Pick<ExploreState, 'range' | 'loading' | 'refreshing' | 'error' | 'retry'>;
+  first?: boolean;
+  last?: boolean;
+  onChange: (card: DashboardCard) => void;
+  onEdit: () => void;
+  /** Missing when the dashboard is full. */
+  onDuplicate?: () => void;
+  onRemove: () => void;
+  onMove: (by: -1 | 1) => void;
+  /** Widens the card over the empty space beside it. */
+  onFill: () => void;
+  onPick: (point: PickedPoint) => void;
+}
+
+/** The chat figures whose chats can be listed. */
+const POINTS: Partial<Record<MeasureId, ChartPoint['metric']>> = {
+  'chats.new': 'new', 'chats.resolved': 'resolved', 'chats.firstReply': 'firstReply', 'chats.failed': 'failed',
+};
+
+/** What a click on a row opens, or null when there is nothing behind it that can be listed. */
+export function pointOf(card: DashboardCard, data: VizData, key: string, figure: string): PickedPoint | null {
+  const metric = POINTS[card.measures[0]];
+  const row = data.rows.find((r) => r.key === key);
+  if (!metric || !row || key === 'other') return null;
+  // Split parts add up to the figure; other columns are figures of their own.
+  const value = card.split ? row.values.reduce<number>((sum, v) => sum + (v ?? 0), 0) : row.values[0];
+  if (!value) return null;
+  return {
+    metric, group: card.group, key, title: `${figure} · ${row.long ?? row.label}`, channel: card.channel,
+    // A first reply is a time and a failure is a message, so neither says how many chats to expect.
+    expected: metric === 'new' || metric === 'resolved' ? value : undefined,
+  };
+}
+
+/** Nothing happened in the period. A number, a gauge and a table still say "0", which is an answer. */
+export function isQuiet(kind: VizKind, data: VizData): boolean {
+  const values = data.rows.flatMap((r) => r.values);
+  if (kind === 'number' || kind === 'gauge') return [...values, ...data.totals].every((v) => v == null);
+  return kind === 'table' ? values.every((v) => v == null) : !values.some(Boolean);
+}
+
+/** The type a card is drawn as: its own, or the nearest that fits what came back. */
+export function drawnKind(card: DashboardCard, shape: Parameters<typeof misfit>[1]) {
+  const why = misfit(card.kind, shape);
+  return { kind: why ? bestKind(shape) : card.kind, why };
+}
+
+export function CardView({ card, answer, state, onChange, onPick, ...menu }: CardViewProps) {
+  const t = useTranslations('Analytics.builder.card');
+  const channel = useTranslations('Analytics.channel');
+  const words = useExploreWords();
+  const format = useVizFormat(answer?.currency ?? null);
+  const title = card.title || words.cardTitle(card);
+  // After an edit the old answer stays until the new one is here, drawn as the question it was given to.
+  const [asked, setAsked] = useState<{ card: DashboardCard; answer: ExploreAnswer } | null>(null);
+  if (answer && asked?.answer !== answer) setAsked({ card, answer });
+  const drawn = asked ? { ...card, measures: asked.card.measures, group: asked.card.group, split: asked.card.split, channel: asked.card.channel, outlook: asked.card.outlook && card.outlook } : card;
+  // A new question that failed must not leave the figures of another one under its name.
+  const failed = state.error && !state.refreshing && questionKey(queryOf(drawn)) !== questionKey(queryOf(card));
+  // Another card's failure says nothing about one that is still on its way.
+  const waiting = !answer && (state.loading || !state.error);
+  const view = answer?.status === 'ok' ? toViz(drawn, answer, words, state.range?.range.days) : null;
+  const quiet = !!view && isQuiet(card.kind, view.data);
+  // An empty answer has no rows, which says nothing about the types that fit.
+  const shape = view && !quiet ? view.shape : shapeOf(drawn);
+  const { kind, why } = drawnKind(drawn, shape);
+  const odd = view?.data.outlook?.odd.length ?? 0;
+  const notes = !view || quiet || failed ? [] : [
+    why && t('shownAs', { kind: words.kind(kind), reason: words.misfit(why) }),
+    // A split with one part looks like no split at all.
+    drawn.split && view.data.columns.length === 1 && `${words.group(drawn.split)}: ${view.data.columns[0].name}`,
+    odd > 0 && t('oddDays', { count: odd }),
+    answer?.otherCurrencies && t('otherCurrencies'),
+    answer?.more && t('more', { count: MAX_ROWS }),
+  ].filter((note) => typeof note === 'string');
+  const saveCsv = view && !quiet ? () => {
+    const { columns, rows } = toCsvRows(view.data, format);
+    // The export leaves the first heading open: the grouping is the card's.
+    downloadCsv([title, state.range?.range.startDay, state.range?.range.endDay].filter(Boolean).join(' '), [words.group(drawn.group), ...columns.slice(1)], rows);
+  } : undefined;
+  const { box, inner, plot, over } = useFit(card.h);
+  return (
+    <section aria-label={title} className={cn(GROUP_SURFACE, 'flex h-full flex-col gap-3 p-4')}>
+      <header className="flex items-start gap-1">
+        <div data-way="move" className="min-w-0 flex-1 py-1 min-[1000px]:cursor-grab min-[1000px]:select-none">
+          <h2 title={title} className="line-clamp-2 text-[15px] leading-5 font-semibold [overflow-wrap:anywhere]">{title}</h2>
+          {card.channel && <p className="text-[13px] text-muted-foreground">{channel(card.channel)}</p>}
+        </div>
+        <div className="-me-1.5 flex shrink-0">
+          <KindMenu kind={kind} shape={shape} title={title} onPick={(next) => onChange(setKind(card, next))} />
+          <CardMenu card={card} title={title} onChange={onChange} onCsv={saveCsv} {...menu} />
+        </div>
+      </header>
+      <div data-refreshing={(state.refreshing && !!answer) || undefined} aria-busy={state.refreshing || waiting || undefined}
+        ref={box} className={cn('-mx-1 min-h-0 min-w-0 flex-1 px-1', over && 'min-[1000px]:slim-scroll min-[1000px]:overflow-y-auto')}>
+        <div ref={inner} style={{ '--plot': `${plot}px` } as CSSProperties}>
+        <Loadable loading={waiting} error={failed || !answer || answer.status === 'error'} onRetry={state.retry} height="h-(--plot)">
+          {!view ? <Closed card={card} status={answer?.status} />
+            : quiet ? <Note text={t('empty')} hint={t('emptyHint')} />
+              : (
+                <Viz kind={kind} label={title} data={view.data} format={format} height={plot} values={card.values} legend={card.legend} target={card.target}
+                  onPick={POINTS[drawn.measures[0]] ? (key) => {
+                    const point = pointOf(drawn, view.data, key, words.measure(drawn.measures[0]));
+                    if (point) onPick(point);
+                  } : undefined} />
+              )}
+        </Loadable>
+        </div>
+      </div>
+      {notes.length > 0 && <div className="space-y-0.5 text-xs text-muted-foreground">{notes.map((note) => <p key={note}>{note}</p>)}</div>}
+    </section>
+  );
+}
+
+/** Rows of a card that are not the plot: its title, edges and the gap around it. */
+const AROUND = 13;
+
+/**
+ * The height left for the plot. A card has a fixed height on a wide page, so the plot gives way to names and notes; what still
+ * does not fit scrolls. Where the card is as high as its content, the plot follows the card's own rows.
+ */
+function useFit(rows: number) {
+  const box = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement>(null);
+  const start = Math.max(96, (rows - AROUND) * ROW);
+  const [fit, setFit] = useState({ rows, plot: start, over: false });
+  if (fit.rows !== rows) setFit({ rows, plot: start, over: false });
+  const { plot, over } = fit;
+  useEffect(() => {
+    const [outside, content] = [box.current, inner.current];
+    if (!outside || !content) return;
+    const update = () => {
+      const room = outside.clientHeight, used = content.offsetHeight;
+      const next = Math.max(96, Math.floor(room - Math.max(0, used - plot)));
+      const settled = Math.abs(next - plot) <= 1;
+      const more = settled && used > room + 2;
+      if (!settled || more !== over) setFit({ rows, plot: settled ? plot : next, over: more });
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(outside);
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [rows, plot, over]);
+  return { box, inner, plot, over };
+}
+
+function Note({ text, hint, children }: { text: string; hint?: string; children?: ReactNode }) {
+  return (
+    <div role="status" className="space-y-1 py-4 text-sm">
+      <p className="font-medium">{text}</p>
+      {hint && <p className="text-muted-foreground">{hint}</p>}
+      {children}
+    </div>
+  );
+}
+
+/** Why a card has no figures: the plan, the member's role, or a feature that is switched off. */
+function Closed({ card, status }: { card: DashboardCard; status: ExploreAnswer['status'] | undefined }) {
+  const t = useTranslations('Analytics.builder.card');
+  const plan = useTranslations('Plan');
+  const names = useTranslations('Settings.plan.features');
+  const { accountRole } = useAuth();
+  if (status === 'role') return <Note text={t('role')} hint={t('roleHint')} />;
+  if (status !== 'locked') return <Note text={t('off')} hint={t('offHint')} />;
+  const feature = card.measures.map((m) => SOURCES[MEASURES[m].source].feature).find(Boolean);
+  const canUpgrade = !!accountRole && hasMinRole(accountRole, 'admin');
+  return (
+    <Note text={feature ? plan('lockedTitle', { feature: names(feature) }) : t('locked')} hint={canUpgrade ? undefined : plan('lockedAskAdmin')}>
+      {canUpgrade && (
+        <Link href="/settings?tab=plan" className="inline-flex items-center rounded-md font-medium text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:min-h-11">
+          {plan('lockedCta')}
+        </Link>
+      )}
+    </Note>
+  );
+}
+
+const SIZES = Object.keys(CARD_WIDTHS) as CardSize[];
+
+function CardMenu({ card, title, first, last, onChange, onEdit, onDuplicate, onRemove, onMove, onFill, onCsv }: Pick<CardViewProps, 'card' | 'first' | 'last' | 'onChange' | 'onEdit' | 'onDuplicate' | 'onRemove' | 'onMove' | 'onFill'> & {
+  title: string;
+  /** Missing when there are no figures to save. */
+  onCsv?: () => void;
+}) {
+  const t = useTranslations('Analytics.builder.card');
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon-sm" aria-label={t('menu', { title })} />}><Ellipsis /></DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-52">
+        <DropdownMenuItem onClick={onEdit}><Pencil />{t('edit')}</DropdownMenuItem>
+        <DropdownMenuItem disabled={!onDuplicate} onClick={onDuplicate}><Copy />{t('duplicate')}</DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger><StretchHorizontal />{t('size')}</DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className="min-w-40">
+            <DropdownMenuRadioGroup value={SIZES.find((size) => CARD_WIDTHS[size] === card.w) ?? ''} onValueChange={(size: CardSize) => onChange({ ...card, w: CARD_WIDTHS[size] })}>
+              {SIZES.map((size) => <DropdownMenuRadioItem key={size} value={size} closeOnClick>{t(`sizes.${size}`)}</DropdownMenuRadioItem>)}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+        <DropdownMenuItem className="max-[999px]:hidden" onClick={onFill}><UnfoldHorizontal />{t('fill')}</DropdownMenuItem>
+        {/* The menu stays open, so the height can be stepped. */}
+        <DropdownMenuItem closeOnClick={false} disabled={card.h >= MAX_HEIGHT} onClick={() => onChange({ ...card, h: card.h + 6 })}><UnfoldVertical />{t('taller')}</DropdownMenuItem>
+        <DropdownMenuItem closeOnClick={false} disabled={card.h <= MIN_HEIGHT} onClick={() => onChange({ ...card, h: card.h - 6 })}><FoldVertical />{t('shorter')}</DropdownMenuItem>
+        <DropdownMenuItem disabled={first} onClick={() => onMove(-1)}><ArrowLeft className="rtl:-scale-x-100" />{t('earlier')}</DropdownMenuItem>
+        <DropdownMenuItem disabled={last} onClick={() => onMove(1)}><ArrowRight className="rtl:-scale-x-100" />{t('later')}</DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem disabled={!onCsv} onClick={onCsv}><Download />{t('csv')}</DropdownMenuItem>
+        <DropdownMenuItem variant="destructive" onClick={onRemove}><Trash2 />{t('remove')}</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}

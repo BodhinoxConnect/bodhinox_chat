@@ -203,7 +203,8 @@
     "allCampaigns": "All campaigns",
     "allProducts": "All products",
     "alwaysOn": "Always-on replies",
-    "companies": "Companies"
+    "companies": "Companies",
+    "analyticsCustom": "My dashboards"
   },
   "Header": {
     "notificationsUnread": "{count, plural, =1 {Notifications, 1 unread} other {Notifications, # unread}}",
@@ -16989,6 +16990,28 @@
         "average": "Average order",
         "orders": "Paid orders",
         "bestDay": "Best day"
+      },
+      "growth": {
+        "withOrders": "{name}, {count, plural, one {# order} other {# orders}}",
+        "otherCurrencies": "In {currency} only. Other currencies are left out.",
+        "buyers": {
+          "title": "New and returning buyers",
+          "finding": "Returning buyers bring {share} of sales",
+          "sub": "Sales and orders by whether the buyer had bought before."
+        },
+        "sources": {
+          "title": "Where sales come from",
+          "credit": "Each sale counts once, and the first match wins: a referral code, an ad click up to 28 days before, then a campaign up to 7 days before. So totals can differ from the Ads and Campaign pages."
+        },
+        "earned": {
+          "title": "What your ads earned back",
+          "sub": "Sales from people who clicked an ad in the 28 days before paying.",
+          "none": "No ad spend in this period.",
+          "open": "Open Ads",
+          "campaigns": "Campaigns by return",
+          "row": "{ratio}, {spend} spent",
+          "unnamed": "Unnamed campaign"
+        }
       }
     },
     "counter": {
@@ -19192,6 +19215,10 @@
         "messageLog": {
           "title": "Message log",
           "description": "Every message sent to your customers, one by one."
+        },
+        "custom": {
+          "title": "My dashboards",
+          "description": "Build your own charts from your figures."
         }
       },
       "overview": {
@@ -19890,7 +19917,10 @@
       "chart": {
         "before": "Before",
         "change": "Change",
-        "pick": "Click or press Enter for details."
+        "pick": "Click or press Enter for details.",
+        "estimate": "estimate",
+        "unusual": "Outside the usual range",
+        "range": "{from} to {to}"
       },
       "grid": {
         "less": "Less",
@@ -19921,6 +19951,497 @@
         "before": "Same point in the period before",
         "openConversations": "Open Conversations",
         "openFailed": "Open failed chats"
+      }
+    },
+    "builder": {
+      "page": {
+        "name": "Dashboard name",
+        "menu": "Dashboard: {name}",
+        "new": "New dashboard",
+        "rename": "Rename",
+        "duplicate": "Duplicate",
+        "copyOf": "{name} copy",
+        "delete": "Delete",
+        "deleteTitle": "Delete “{name}”?",
+        "deleteBody": "The dashboard and its charts are removed from this browser. Your figures stay as they are.",
+        "add": "Add chart",
+        "undo": "Undo",
+        "removed": "“{title}” removed",
+        "updating": "Updating",
+        "updated": "Updated {when}",
+        "updatedNow": "Updated just now",
+        "refresh": "Refresh the figures",
+        "retry": "Try again",
+        "stale": "Some charts could not be updated and still show older figures.",
+        "full": "This dashboard has {count} charts, which is the most it can hold.",
+        "saveFailed": "Your changes could not be saved in this browser. They stay until you close this page.",
+        "savedHere": "Dashboards are saved in this browser, for you only.",
+        "emptyTitle": "No charts yet",
+        "emptyBody": "Pick a figure and how to group it. You can change everything later.",
+        "layout": {
+          "move": "Move {name}. Drag it, or use the arrow keys.",
+          "resize": "Resize {name}. Drag it, or use the arrow keys.",
+          "placed": "{name} is chart {place} of {count} and takes {width}% of the page width.",
+          "hint": "Drag a chart by its title to move it. Pull an edge or a corner to make it any size.",
+          "edge": "Drag to resize. Double-click to fill the empty space."
+        }
+      },
+      "card": {
+        "menu": "More for {title}",
+        "edit": "Edit",
+        "duplicate": "Duplicate",
+        "size": "Size",
+        "sizes": {
+          "s": "Small",
+          "m": "Medium",
+          "l": "Large",
+          "xl": "Full width"
+        },
+        "taller": "Taller",
+        "shorter": "Shorter",
+        "earlier": "Move earlier",
+        "later": "Move later",
+        "csv": "Download CSV",
+        "remove": "Remove",
+        "empty": "Nothing in this period",
+        "emptyHint": "Try a longer period or fewer filters above.",
+        "role": "Your role cannot see this figure",
+        "roleHint": "Ask a workspace admin if you need it.",
+        "off": "This feature is not switched on",
+        "offHint": "The chart fills in once the feature is in use.",
+        "locked": "This figure is not in your plan",
+        "shownAs": "Shown as: {kind}. {reason}",
+        "oddDays": "{count, plural, one {# unusual day} other {# unusual days}}",
+        "otherCurrencies": "Amounts in other currencies are not included.",
+        "more": "Only the {count} largest are listed.",
+        "fill": "Fill empty space"
+      },
+      "kindMenu": {
+        "open": "Chart type of {title}: {kind}",
+        "hint": "Change chart type"
+      },
+      "templates": {
+        "intro": "Put the figures you care about on one page. Start from a ready dashboard and change anything in it, or build your own.",
+        "cancel": "Cancel",
+        "overview": {
+          "name": "Overview",
+          "choice": "Overview",
+          "text": "New and resolved chats, reply time and sales at a glance."
+        },
+        "sales": {
+          "name": "Sales",
+          "choice": "Sales",
+          "text": "What you sold, where buyers came from and when they order."
+        },
+        "team": {
+          "name": "Team",
+          "choice": "Team",
+          "text": "Who resolves chats, and how fast customers get a reply."
+        },
+        "campaigns": {
+          "name": "Campaigns",
+          "choice": "Campaigns",
+          "text": "Messages sent, read and answered, campaign by campaign."
+        },
+        "ads": {
+          "name": "Ads",
+          "choice": "Ads",
+          "text": "What your ads cost, and the leads and sales they bring."
+        },
+        "blank": {
+          "name": "My dashboard",
+          "choice": "Start from blank",
+          "text": "An empty page. Add the charts you want, one by one."
+        }
+      },
+      "editor": {
+        "newTitle": "New chart",
+        "editTitle": "Change the chart",
+        "description": "Choose the figures and how they are shown. The chart follows every change.",
+        "preview": "Preview",
+        "noFigure": "Choose a figure to start.",
+        "kind": "Chart type",
+        "kindChanged": "Now shown as: {kind}. {wanted} does not fit: {reason}",
+        "groupChanged": "These figures are now grouped by: {group}",
+        "splitDropped": "The split was taken away, as it does not fit these figures.",
+        "cancel": "Cancel",
+        "add": "Add chart",
+        "save": "Save changes",
+        "discard": {
+          "title": "Leave without saving?",
+          "body": "This chart has changes you have not saved. Closing it loses them.",
+          "keep": "Keep editing",
+          "confirm": "Don't save"
+        },
+        "figures": {
+          "title": "Figures",
+          "chosen": "Chosen figures",
+          "remove": "Remove {figure}",
+          "add": "Add a figure",
+          "done": "Hide the list",
+          "search": "Search figures",
+          "list": "All figures",
+          "none": "No figure has that name.",
+          "full": "A chart holds {count} figures. Remove one to add another.",
+          "noAccess": "{source} (your role cannot see these)",
+          "nothingShared": "Shares no grouping with {figure}"
+        },
+        "groupBy": "Group by",
+        "overTime": "Over time",
+        "step": {
+          "label": "Time step",
+          "time": "Automatic",
+          "day": "Day",
+          "week": "Week",
+          "month": "Month"
+        },
+        "splitBy": "Split by",
+        "nothing": "Nothing",
+        "look": "Look",
+        "colour": "Color",
+        "colours": {
+          "app": "App color",
+          "c1": "Blue",
+          "c2": "Orange",
+          "c3": "Teal",
+          "c4": "Pink",
+          "c5": "Purple",
+          "c6": "Mustard",
+          "c7": "Indigo",
+          "c8": "Green"
+        },
+        "values": "Show values",
+        "legend": "Show color names",
+        "sort": {
+          "label": "Sort by",
+          "value": "Largest first",
+          "name": "Name"
+        },
+        "limit": "How many to show",
+        "limitHint": "The rest are not shown one by one.",
+        "goal": {
+          "label": "Goal",
+          "hint": "For: {figure}",
+          "minutes": "minutes",
+          "none": "No goal",
+          "bad": "Type a number above zero."
+        },
+        "compare": "Compare with the period before",
+        "outlook": "Usual range and next 7 days",
+        "outlookHint": "An estimate from the weeks before.",
+        "title": "Title",
+        "parts": {
+          "label": "What to change",
+          "data": "Data"
+        }
+      },
+      "other": "Other",
+      "title": {
+        "by": "{figures} by {group}",
+        "bySplit": "{figures} by {group}, split by {split}",
+        "overTime": "{figures} over time",
+        "overTimeSplit": "{figures} over time, split by {split}"
+      },
+      "measures": {
+        "chats": {
+          "new": "New chats",
+          "resolved": "Resolved chats",
+          "messages": "Messages",
+          "failed": "Failed messages",
+          "firstReply": "First reply time",
+          "resolution": "Resolution time"
+        },
+        "sales": {
+          "revenue": "Revenue",
+          "orders": "Paid orders",
+          "average": "Average order value",
+          "buyers": "Buyers"
+        },
+        "ads": {
+          "spend": "Ad spend",
+          "revenue": "Ad revenue",
+          "return": "Return on ad spend",
+          "impressions": "Impressions",
+          "clicks": "Ad clicks",
+          "leads": "Leads",
+          "chats": "Chats from ads",
+          "costPerLead": "Cost per lead"
+        },
+        "campaigns": {
+          "sent": "Campaign messages sent",
+          "delivered": "Delivered",
+          "read": "Read",
+          "replied": "Replied",
+          "failed": "Failed sends",
+          "readRate": "Read rate"
+        },
+        "contacts": {
+          "new": "New contacts"
+        },
+        "deals": {
+          "created": "New deals",
+          "value": "Deal value"
+        },
+        "calls": {
+          "total": "Calls",
+          "minutes": "Talk time"
+        },
+        "bookings": {
+          "total": "Bookings"
+        },
+        "webchat": {
+          "sessions": "Web chat visits",
+          "leads": "Web chat leads"
+        },
+        "flows": {
+          "runs": "Flow runs"
+        },
+        "ai": {
+          "replies": "AI replies"
+        }
+      },
+      "groups": {
+        "time": "Over time",
+        "day": "Day",
+        "week": "Week",
+        "month": "Month",
+        "hour": "Hour of day",
+        "weekday": "Day of week",
+        "channel": "Channel",
+        "member": "Team member",
+        "label": "Label",
+        "orderSource": "Order source",
+        "marketing": "Marketing source",
+        "buyer": "Buyer type",
+        "product": "Product",
+        "state": "State",
+        "payment": "Payment method",
+        "adCampaign": "Ad campaign",
+        "ad": "Ad",
+        "campaign": "Campaign",
+        "tag": "Tag",
+        "pipeline": "Pipeline",
+        "dealStatus": "Deal status",
+        "callDirection": "Call direction",
+        "callStatus": "Call result",
+        "service": "Service",
+        "bookingStatus": "Booking status",
+        "bookingSource": "Booked by",
+        "utmSource": "UTM source",
+        "flow": "Flow",
+        "runStatus": "Run status",
+        "aiOutcome": "AI result"
+      },
+      "sources": {
+        "chats": "Chats",
+        "sales": "Sales",
+        "ads": "Ads",
+        "campaigns": "Campaigns",
+        "contacts": "Contacts",
+        "deals": "Deals",
+        "calls": "Calls",
+        "bookings": "Bookings",
+        "webchat": "Web chat",
+        "flows": "Flows",
+        "ai": "AI agent"
+      },
+      "kinds": {
+        "number": "Number",
+        "gauge": "Gauge",
+        "line": "Line",
+        "area": "Area",
+        "columns": "Columns",
+        "stacked": "Stacked columns",
+        "bars": "Bars",
+        "pie": "Pie",
+        "donut": "Donut",
+        "treemap": "Treemap",
+        "funnel": "Funnel",
+        "radar": "Radar",
+        "scatter": "Scatter",
+        "calendar": "Calendar",
+        "table": "Table"
+      },
+      "misfit": {
+        "needsTime": "Needs figures over time",
+        "needsGroups": "Needs groups, not dates",
+        "needsOneFigure": "Needs a single figure",
+        "needsTwoFigures": "Needs two figures or a split",
+        "needsParts": "Needs groups that add up to one total",
+        "needsThreeGroups": "Needs at least three groups",
+        "needsDays": "Needs figures by day",
+        "oneUnit": "Needs figures in the same unit"
+      },
+      "values": {
+        "channel": {
+          "whatsapp": "WhatsApp",
+          "instagram": "Instagram",
+          "webchat": "Web chat",
+          "none": "Not known"
+        },
+        "member": {
+          "none": "Unassigned"
+        },
+        "label": {
+          "none": "No label"
+        },
+        "orderSource": {
+          "whatsapp": "WhatsApp",
+          "storefront": "Online store",
+          "ai": "AI agent",
+          "shopify": "Shopify",
+          "woocommerce": "WooCommerce",
+          "manual": "Added by hand",
+          "none": "Not known"
+        },
+        "marketing": {
+          "referral": "Referral",
+          "ad": "Ads",
+          "campaign": "Campaigns",
+          "none": "Direct or other"
+        },
+        "buyer": {
+          "new": "New buyers",
+          "returning": "Returning buyers",
+          "none": "Not known"
+        },
+        "product": {
+          "none": "Not known"
+        },
+        "state": {
+          "none": "Not known"
+        },
+        "payment": {
+          "online": "Paid online",
+          "cod": "Cash on delivery",
+          "none": "Not known"
+        },
+        "adCampaign": {
+          "none": "No campaign"
+        },
+        "ad": {
+          "none": "Not known"
+        },
+        "campaign": {
+          "none": "No campaign"
+        },
+        "tag": {
+          "none": "No tag"
+        },
+        "pipeline": {
+          "none": "No pipeline"
+        },
+        "dealStatus": {
+          "open": "Open",
+          "won": "Won",
+          "lost": "Lost",
+          "none": "Not known"
+        },
+        "callDirection": {
+          "inbound": "Incoming",
+          "outbound": "Outgoing",
+          "none": "Not known"
+        },
+        "callStatus": {
+          "completed": "Completed",
+          "accepted": "In progress",
+          "ringing": "Ringing",
+          "dialing": "Dialing",
+          "missed": "Missed",
+          "rejected": "Declined",
+          "failed": "Failed",
+          "unknown": "Result unknown",
+          "none": "Not known"
+        },
+        "service": {
+          "none": "No service"
+        },
+        "bookingStatus": {
+          "confirmed": "Confirmed",
+          "completed": "Completed",
+          "held": "Held",
+          "no_show": "No-show",
+          "cancelled": "Cancelled",
+          "expired": "Expired",
+          "none": "Not known"
+        },
+        "bookingSource": {
+          "staff": "Team",
+          "public": "Booking page",
+          "flow": "Flow",
+          "none": "Not known"
+        },
+        "utmSource": {
+          "none": "Direct or none"
+        },
+        "flow": {
+          "none": "Not known"
+        },
+        "runStatus": {
+          "active": "Running",
+          "completed": "Completed",
+          "handed_off": "Handed to the team",
+          "paused_by_agent": "Paused by the team",
+          "timed_out": "Timed out",
+          "failed": "Failed",
+          "cancelled": "Cancelled",
+          "none": "Not known"
+        },
+        "aiOutcome": {
+          "replied": "Replied",
+          "handed_off": "Handed to the team",
+          "skipped": "Skipped",
+          "error": "Failed",
+          "none": "Not known"
+        }
+      }
+    },
+    "point": {
+      "chats": "Chats",
+      "empty": "No chats here that you can open.",
+      "newest": "Showing the newest 50.",
+      "hidden": "Some chats may not be listed because you cannot open them.",
+      "noName": "No name",
+      "status": {
+        "open": "Open",
+        "pending": "Pending",
+        "closed": "Resolved"
+      },
+      "failed": "Failed"
+    },
+    "outlook": {
+      "title": "What to expect",
+      "sub": "The usual range and the dashed days are estimates.",
+      "notYet": "An estimate appears once there are four weeks of chats, with chats on at least 10 days.",
+      "next": "About {count, plural, one {# new chat} other {# new chats}} in the next {days, plural, one {# day} other {# days}} ({low, number} to {high, number}).",
+      "usual": "Usual range",
+      "oddTitle": "Unusual days",
+      "odd": "{day}: {count, plural, one {# chat} other {# chats}}, usually {low, number} to {high, number}"
+    },
+    "viz": {
+      "empty": "Nothing to show yet",
+      "parts": {
+        "roleDescription": "chart",
+        "summary": "{label}: {items}",
+        "total": "Total",
+        "target": "Target",
+        "ofTarget": "{percent} of target",
+        "pick": "Press Enter or click to open"
+      },
+      "plots": {
+        "of": "of {target}",
+        "target": "Target {value}",
+        "name": "Name",
+        "date": "Date",
+        "total": "Total",
+        "sortBy": "Sort by",
+        "less": "Less",
+        "more": "More",
+        "recentWeeks": "{count, plural, one {Showing the latest # week} other {Showing the latest # weeks}}",
+        "aria": "{label}. {count, plural, one {# row} other {# rows}}. Use the arrow keys to move between them.",
+        "scatter": "{label}. {x} against {y}, {count, plural, one {# point} other {# points}}. Use the arrow keys to move between them.",
+        "calendar": "{label}. {count, plural, one {# day} other {# days}} from {from} to {to}. Use the arrow keys to move between them.",
+        "usual": "Usual range"
       }
     }
   },

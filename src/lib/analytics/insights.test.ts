@@ -4,7 +4,7 @@ import type { Prisma } from '@prisma/client';
 import { parseRange } from './range';
 import { AnalyticsInputError } from './queries';
 import {
-  attentionCounts, automationStats, emptyRow, fillRows, groupedMetrics, memberDetail, previousPoints, teamStats, timeBucket, timeKeys,
+  attentionCounts, automationStats, emptyRow, factsSql, fillRows, groupedMetrics, memberDetail, previousPoints, teamStats, timeBucket, timeKeys,
   trendReport,
 } from './insights';
 
@@ -218,5 +218,37 @@ describe('automations', () => {
       expect(sql).toContain(`FROM ${table}`);
     expect(sql).toContain("WHERE x.channel IN ($");
     expect(sql).not.toContain('token');
+  });
+});
+
+describe('groupings of the custom charts', () => {
+  it('groups by month and weekday in the workspace time zone', async () => {
+    await groupedMetrics(tx, ACCOUNT, week, 'month');
+    expect(last().values).toEqual(expect.arrayContaining(['month', 'YYYY-MM-DD', 'Asia/Kolkata']));
+    await groupedMetrics(tx, ACCOUNT, week, 'weekday');
+    expect(last().values).toEqual(expect.arrayContaining(['ID', 'Asia/Kolkata']));
+    expectScoped(last().text, last().values);
+  });
+
+  it('keeps figures of nobody and of people who left under none when grouping by member', async () => {
+    await groupedMetrics(tx, ACCOUNT, week, 'member');
+    const sql = squash(last().text);
+    expect(sql).toContain("COALESCE(am.user_id::text, 'none')");
+    expect(sql).toContain('LEFT JOIN account_memberships am ON am.account_id=$');
+    expect(sql).toContain("CASE WHEN fr.replier_type='agent' THEN COALESCE(fr.replier_id");
+    expectScoped(last().text, last().values);
+    // The Team tab's own grouping still drops them.
+    await groupedMetrics(tx, ACCOUNT, week, 'agent');
+    expect(squash(last().text)).toContain('SELECT f.member::text AS key');
+    expect(squash(last().text)).not.toContain('account_memberships');
+  });
+
+  it('skips only the scans nobody asked for, and none by default', () => {
+    const skipped = (kinds?: Parameters<typeof factsSql>[4]) =>
+      squash(factsSql(ACCOUNT, week, {}, false, kinds).text).split('AND false').length - 1;
+    expect(skipped()).toBe(0);
+    expect(skipped(['new', 'res', 'frt', 'msg'])).toBe(0);
+    expect(skipped(['fail'])).toBe(3);
+    expect(squash(factsSql(ACCOUNT, week, {}, false, ['new']).text)).toMatch(/content_type <> 'system' AND false/);
   });
 });

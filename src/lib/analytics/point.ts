@@ -1,0 +1,100 @@
+// The chats behind one point of a chat chart, newest first. The point is found
+// with the engine that drew it (insights.ts factsSql and keyExpr), then only the
+// chats this member may open are listed: conversationVisibleSql, the Inbox's own
+// rule, so a restricted member can get fewer chats than the chart counts.
+//
+// Unlike the other analytics figures this returns names and phone numbers, masked
+// for members whose numbers are masked. Keep it out of saved reports, shares and
+// PDFs. Never message text.
+
+import { Prisma } from '@prisma/client';
+import type { AccountRole } from '@/lib/auth/roles';
+import type { TenantTransaction } from '@/lib/db/tenant';
+import { conversationVisible } from '@/lib/inbox/visibility-sql';
+import { maskPhonesInText } from '@/lib/inbox/masking';
+import { loadPhoneMask, maskContactIdentifier } from '@/lib/inbox/masking-apply';
+import { chatGroup } from './explore/chats';
+import {
+  assertFilters, channelWhere, factsSql, groupJoin, keyExpr, timeBucket, type FactKind, type InsightFilters,
+} from './insights';
+import { AnalyticsInputError } from './queries';
+import type { AnalyticsRange } from './range';
+
+export const POINT_LIMIT = 50;
+
+const KINDS = { new: 'new', resolved: 'res', firstReply: 'frt', failed: 'fail' } as const satisfies Record<string, FactKind>;
+export type PointMetric = keyof typeof KINDS;
+
+const DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+const ID = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|none)$/;
+/** What a key of each grouping looks like (ExploreRow.key). */
+const KEYS = {
+  clock: /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3])$/,
+  day: DAY,
+  week: DAY,
+  month: /^\d{4}-(0[1-9]|1[0-2])-01$/,
+  hour: /^([01]\d|2[0-3])$/,
+  weekday: /^[1-7]$/,
+  channel: /^(whatsapp|instagram|webchat)$/,
+  member: ID,
+  label: ID,
+} as const;
+
+export interface PointQuery {
+  metric: string;
+  /** A grouping of the chats figures; 'time' is the range's own bucket, 'clock' an hour of one day. */
+  group: string;
+  key: string;
+  filters?: InsightFilters;
+}
+
+export interface PointChat {
+  id: string;
+  channel: string;
+  status: string;
+  name: string | null;
+  phone: string | null;
+  /** When it last counted in this point. */
+  at: string;
+}
+
+export async function pointChats(tx: TenantTransaction, member: { accountId: string; userId: string; role: AccountRole },
+  range: AnalyticsRange, query: PointQuery): Promise<{ rows: PointChat[]; more: boolean }> {
+  const { accountId } = member;
+  const filters = query.filters ?? {};
+  assertFilters(filters);
+  if (!Object.hasOwn(KINDS, query.metric)) throw new AnalyticsInputError('Invalid metric');
+  const kind = KINDS[query.metric as PointMetric];
+  const bucket = timeBucket(range);
+  // One day is drawn by the hour, but as a single point beside ad figures.
+  const asked = query.group === 'time' ? (bucket !== 'hour' ? bucket : DAY.test(query.key) ? 'day' : 'clock') : query.group;
+  if (!Object.hasOwn(KEYS, asked)) throw new AnalyticsInputError('Invalid group');
+  const name = asked as keyof typeof KEYS;
+  if (!KEYS[name].test(query.key)) throw new AnalyticsInputError('Invalid key');
+  const group = chatGroup(name);
+
+  const mask = await loadPhoneMask(tx, member);
+  const found = await tx.$queryRaw<(Omit<PointChat, 'at'> & { at: Date })[]>(Prisma.sql`
+    WITH ${factsSql(accountId, range, filters, group === 'member', [kind])},
+    hit AS (
+      SELECT f.cid, max(f.at) AS at FROM facts f ${groupJoin(accountId, group)}
+      WHERE f.f=${kind} ${channelWhere(filters)} AND ${keyExpr(group, range)}=${query.key} GROUP BY f.cid
+    )
+    SELECT c.id::text AS id, COALESCE(c.channel, 'whatsapp') AS channel, c.status, ct.name, ct.phone, hit.at
+    FROM hit JOIN conversations c ON c.account_id=${accountId}::uuid AND c.id=hit.cid
+    LEFT JOIN contacts ct ON ct.account_id=c.account_id AND ct.id=c.contact_id
+    WHERE ${conversationVisible('c')}
+    ORDER BY hit.at DESC, c.id LIMIT ${POINT_LIMIT + 1}`);
+  return {
+    rows: found.slice(0, POINT_LIMIT).map((row) => ({
+      id: row.id,
+      channel: row.channel,
+      status: row.status,
+      // A name can be a phone number.
+      name: mask && row.name ? maskPhonesInText(row.name) : row.name,
+      phone: mask && row.phone ? String(maskContactIdentifier(row.phone)) : row.phone,
+      at: row.at.toISOString(),
+    })),
+    more: found.length > POINT_LIMIT,
+  };
+}

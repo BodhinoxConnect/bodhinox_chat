@@ -346,6 +346,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "analytics.page": { crumbs: [], files: ["src/app/(dashboard)/analytics/layout.tsx"] },
   "analytics.header": { crumbs: ["Filters and tabs"], files: ["src/components/analytics/insights/analytics-header.tsx", "src/app/(dashboard)/analytics/layout.tsx"] },
   "analytics.overview": { crumbs: ["Overview"], files: ["src/components/analytics/insights/overview-tab.tsx", "src/app/(dashboard)/analytics/page.tsx"] },
+  "analytics.custom": { crumbs: ["My dashboards"], files: ["src/components/analytics/builder/dashboard-page.tsx", "src/app/(dashboard)/analytics/custom/page.tsx"] },
   "analytics.today": { crumbs: ["Overview", "Today"], files: ["src/components/dashboard/metric-card.tsx", "src/components/analytics/insights/workspace-widgets.tsx"] },
   "analytics.business-cards": { crumbs: ["Overview", "Business cards"], files: ["src/components/dashboard/business-cards.tsx", "src/components/analytics/insights/workspace-widgets.tsx"] },
   "analytics.pipeline": { crumbs: ["Overview", "Pipeline"], files: ["src/components/dashboard/pipeline-donut.tsx", "src/components/analytics/insights/workspace-widgets.tsx"] },

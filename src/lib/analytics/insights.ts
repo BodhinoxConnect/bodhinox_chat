@@ -68,21 +68,26 @@ function localHour(instant: Date, timezone: string): number {
   return Number(new Intl.DateTimeFormat('en-US', { timeZone: timezone, hour: '2-digit', hourCycle: 'h23' }).format(instant)) % 24;
 }
 
-const KEY_FORMAT: Record<TimeBucket | 'hour_of_day', string> = {
-  hour: 'YYYY-MM-DD"T"HH24', day: 'YYYY-MM-DD', week: 'YYYY-MM-DD', hour_of_day: 'HH24',
+const KEY_FORMAT: Record<TimeBucket | 'month' | 'hour_of_day' | 'weekday', string> = {
+  hour: 'YYYY-MM-DD"T"HH24', day: 'YYYY-MM-DD', week: 'YYYY-MM-DD', month: 'YYYY-MM-DD', hour_of_day: 'HH24', weekday: 'ID',
 };
-const TRUNC: Record<TimeBucket, string> = { hour: 'hour', day: 'day', week: 'week' };
+const TRUNC: Record<TimeBucket | 'month', string> = { hour: 'hour', day: 'day', week: 'week', month: 'month' };
 
-export type MetricGroup = TimeBucket | 'hour_of_day' | 'channel' | 'agent' | 'label';
+/** 'agent' drops facts credited to nobody; 'member' keeps them, and those of people who left, under 'none'. */
+export type MetricGroup = TimeBucket | 'month' | 'hour_of_day' | 'weekday' | 'channel' | 'agent' | 'member' | 'label';
 
-/** The group key of a fact row in `keyed` (alias f; labels joined as l). */
-function keyExpr(group: MetricGroup, range: AnalyticsRange): Prisma.Sql {
+/** The group key of a fact row in `keyed` (alias f; labels joined as l, current members as am: groupJoin). */
+export function keyExpr(group: MetricGroup, range: AnalyticsRange): Prisma.Sql {
   if (group === 'channel') return Prisma.sql`f.channel`;
   if (group === 'agent') return Prisma.sql`f.member::text`;
+  if (group === 'member') return Prisma.sql`COALESCE(am.user_id::text, 'none')`;
   if (group === 'label') return Prisma.sql`COALESCE(l.label_id::text, 'none')`;
-  if (group === 'hour_of_day') return Prisma.sql`to_char(f.at AT TIME ZONE ${range.timezone}, ${KEY_FORMAT.hour_of_day})`;
+  if (group === 'hour_of_day' || group === 'weekday')
+    return Prisma.sql`to_char(f.at AT TIME ZONE ${range.timezone}, ${KEY_FORMAT[group]})`;
   return Prisma.sql`to_char(date_trunc(${TRUNC[group]}, f.at AT TIME ZONE ${range.timezone}), ${KEY_FORMAT[group]})`;
 }
+
+export type FactKind = 'new' | 'res' | 'frt' | 'msg' | 'fail';
 
 /**
  * CTEs `scope` (the workspace's conversations, on one number when asked) and
@@ -90,12 +95,16 @@ function keyExpr(group: MetricGroup, range: AnalyticsRange): Prisma.Sql {
  * range: f, cid, channel, at, secs, member, closed). `byMember` credits first
  * responses and messages to members (see the header). The channel filter is
  * applied by the caller (channelWhere), so a channel split can ignore it.
+ * `kinds` leaves out the scans of facts nobody asked for ('msg' and 'fail'
+ * share one, so the caller still filters on f).
  */
-function factsSql(accountId: string, range: AnalyticsRange, filters: InsightFilters, byMember: boolean): Prisma.Sql {
+export function factsSql(accountId: string, range: AnalyticsRange, filters: InsightFilters, byMember: boolean,
+  kinds?: readonly FactKind[]): Prisma.Sql {
   const numbered = Boolean(filters.whatsappConfigId);
+  const only = (...of: FactKind[]) => (!kinds || of.some((k) => kinds.includes(k)) ? Prisma.empty : Prisma.sql`AND false`);
   const firstResponses = Prisma.sql`SELECT 'frt'::text, fr.conversation_id, s.channel, fr.wait_at, fr.secs,
       ${byMember ? Prisma.sql`CASE WHEN fr.replier_type='agent' THEN ${agentOf('fr.replier_id', 'fr.reply_at', 's.assigned_agent_id')} END` : Prisma.sql`NULL::uuid`}, false
-    FROM first_replies fr JOIN scope s ON s.id=fr.conversation_id WHERE fr.reply_at IS NOT NULL`;
+    FROM first_replies fr JOIN scope s ON s.id=fr.conversation_id WHERE fr.reply_at IS NOT NULL ${only('frt')}`;
   return Prisma.sql`
     scope AS (
       SELECT c.id, COALESCE(c.channel, 'whatsapp') AS channel, c.assigned_agent_id, c.created_at, c.resolved_at,
@@ -107,10 +116,10 @@ function factsSql(accountId: string, range: AnalyticsRange, filters: InsightFilt
     ), ${firstRepliesSql(accountId, from(range), to(range), numbered ? Prisma.sql`AND m.conversation_id IN (SELECT id FROM scope)` : Prisma.empty)},
     facts AS MATERIALIZED (
       SELECT 'new'::text AS f, s.id AS cid, s.channel, s.created_at AS at, NULL::float8 AS secs, s.assigned_agent_id AS member, s.closed
-      FROM scope s WHERE s.created_at >= ${from(range)} AND s.created_at < ${to(range)}
+      FROM scope s WHERE s.created_at >= ${from(range)} AND s.created_at < ${to(range)} ${only('new')}
       UNION ALL
       SELECT 'res', s.id, s.channel, s.resolved_at, s.res_secs, s.assigned_agent_id, true
-      FROM scope s WHERE s.resolved_at >= ${from(range)} AND s.resolved_at < ${to(range)}
+      FROM scope s WHERE s.resolved_at >= ${from(range)} AND s.resolved_at < ${to(range)} ${only('res')}
       UNION ALL
       ${firstResponses}
       UNION ALL
@@ -118,21 +127,26 @@ function factsSql(accountId: string, range: AnalyticsRange, filters: InsightFilt
         CASE WHEN m.sender_type='agent' THEN ${agentOf('m.sender_id', 'm.created_at', 's.assigned_agent_id')} END, false
       FROM messages m JOIN scope s ON s.id=m.conversation_id
       WHERE m.account_id=${accountId}::uuid AND m.created_at >= ${from(range)} AND m.created_at < ${to(range)}
-        AND m.sender_type IN ('agent','bot') AND m.content_type <> 'system'
+        AND m.sender_type IN ('agent','bot') AND m.content_type <> 'system' ${only('msg', 'fail')}
     )`;
 }
 
-const channelWhere = (filters: InsightFilters) =>
+export const channelWhere = (filters: InsightFilters) =>
   filters.channel ? Prisma.sql`AND f.channel=${filters.channel}` : Prisma.empty;
 const memberWhere = (memberId: string | null | undefined) =>
   memberId ? Prisma.sql`AND f.member=${memberId}::uuid` : Prisma.empty;
 const labelJoin = (accountId: string) =>
   Prisma.sql`LEFT JOIN conversation_label_links l ON l.account_id=${accountId}::uuid AND l.conversation_id=f.cid`;
+const memberJoin = (accountId: string) =>
+  Prisma.sql`LEFT JOIN account_memberships am ON am.account_id=${accountId}::uuid AND am.user_id=f.member`;
+/** The join keyExpr needs for a group. */
+export const groupJoin = (accountId: string, group: MetricGroup | null) =>
+  group === 'label' ? labelJoin(accountId) : group === 'member' ? memberJoin(accountId) : Prisma.empty;
 const pctOf = (p: number, filter: string) =>
   Prisma.raw(`round((percentile_cont(${p}) WITHIN GROUP (ORDER BY f.secs) FILTER (WHERE ${filter}))::numeric)`);
 
 /** The aggregate columns of one group (as JSON fields). */
-const AGGREGATES = Prisma.sql`
+export const AGGREGATES = Prisma.sql`
   count(*) FILTER (WHERE f.f='new')::int AS "newC",
   count(*) FILTER (WHERE f.f='new' AND f.closed)::int AS closed,
   count(*) FILTER (WHERE f.f='res')::int AS resolved,
@@ -160,11 +174,11 @@ export interface GroupRow {
 }
 
 /** One grouped aggregate over `facts`, as a JSON array ordered by key. */
-function groupedJson(accountId: string, group: MetricGroup | null, range: AnalyticsRange, where: Prisma.Sql): Prisma.Sql {
+export function groupedJson(accountId: string, group: MetricGroup | null, range: AnalyticsRange, where: Prisma.Sql): Prisma.Sql {
   const key = group ? keyExpr(group, range) : Prisma.sql`'all'`;
   return Prisma.sql`(SELECT COALESCE(json_agg(g ORDER BY g.key), '[]'::json) FROM (
     SELECT ${key} AS key, ${AGGREGATES}
-    FROM facts f ${group === 'label' ? labelJoin(accountId) : Prisma.empty}
+    FROM facts f ${groupJoin(accountId, group)}
     WHERE true ${where} GROUP BY 1) g WHERE g.key IS NOT NULL)`;
 }
 
@@ -192,7 +206,7 @@ export async function groupedMetrics(tx: TenantTransaction, accountId: string, r
   group: MetricGroup, filters: InsightFilters = {}, memberId?: string | null): Promise<GroupRow[]> {
   assertFilters(filters);
   if (memberId != null && !UUID.test(memberId)) throw new AnalyticsInputError('Invalid member');
-  const byMember = group === 'agent' || Boolean(memberId);
+  const byMember = group === 'agent' || group === 'member' || Boolean(memberId);
   const rows = await tx.$queryRaw<{ rows: GroupRow[] }[]>(Prisma.sql`
     WITH ${factsSql(accountId, range, filters, byMember)}
     SELECT ${groupedJson(accountId, group, range, Prisma.sql`${channelWhere(filters)} ${memberWhere(memberId)}`)} AS rows`);

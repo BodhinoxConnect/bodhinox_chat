@@ -44,7 +44,8 @@ button:not(:disabled), a { touch-action: manipulation; }
 /* studio-fill: a page laid out like the Inbox (its own bar and scrolling list, edge to edge). */
 .studio-main > .studio-inbox, .studio-main > .studio-fill { flex: 1; height: auto; min-height: 0; margin: 0; }
 /* Pages are capped at 1440px and centred; full-screen overlays (fixed, e.g. the automation editor) are left edge to edge. */
-.studio-main > :not(.studio-inbox):not(.studio-fill):not(.fixed) { margin-inline: auto; max-width: 1440px; }
+/* A page with [data-wide], such as a member's own dashboard, keeps its margins and takes the whole width. */
+.studio-main > :not(.studio-inbox):not(.studio-fill):not(.fixed):not(:where(:has([data-wide]))) { margin-inline: auto; max-width: 1440px; }
 /* In the flex column above, auto margins shrink the phone tab strip to its content and it pushes the page sideways;
    keep it the page's width so it scrolls inside itself. */
 /* Step and trigger editors (soft-fields): soft grey fields, as the Inbox's; a field marked invalid keeps its red edge. */

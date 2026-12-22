@@ -27,6 +27,7 @@ import { downloadCsv } from './csv';
 import { useAxisDuration, useBucketLabels, useDayLabel, useDelta, useHourLabel, usePercent } from './format';
 import { useConversationReports } from './overview-tab';
 import { Empty, MiniToggle, SortableTable, type Column } from './parts';
+import { PointSheet, type ChartPoint } from './point-sheet';
 import { LiveOperations } from './workspace-widgets';
 
 const LABEL_COLORS: Record<string, string> = {
@@ -59,6 +60,7 @@ export function ConversationsTab() {
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [all, setAll] = useState(false);
   const [picked, setPicked] = useState<number | null>(null);
+  const [point, setPoint] = useState<(ChartPoint & { expected?: number }) | null>(null);
   const o = overview.data, tr = trends.data;
   const n = (v: number | null) => format.number(v ?? 0);
   const change = (now: number | null, before: number | null, lowerIsBetter = false) => (compare ? delta(now, before, lowerIsBetter) : null);
@@ -96,6 +98,7 @@ export function ConversationsTab() {
   const labelRows = (tr?.trend.labels ?? []).filter((l) => l.newC > 0).sort((a, b) => b.newC - a.newC).map((l) => ({
     key: l.id, name: l.id === 'none' ? t('noLabel') : l.name, value: l.newC, text: n(l.newC), share: percent(l.newC, started),
     color: l.id === 'none' ? CHART_COLORS.secondary : LABEL_COLORS[l.color ?? ''] ?? CHART_COLORS.primary,
+    onClick: () => setPoint({ metric: 'new', group: 'label', key: l.id, title: l.id === 'none' ? t('noLabel') : l.name, expected: l.newC }),
   }));
 
   type Row = GroupRow & { label: string; index: number };
@@ -113,6 +116,13 @@ export function ConversationsTab() {
     { key: 'res', label: t('cols.resolution'), numeric: true, sort: (r) => r.resMedian ?? -1, cell: (r) => duration(r.resMedian) },
     { key: 'failed', label: t('cols.failed'), numeric: true, sort: (r) => r.failed, cell: (r) => n(r.failed) },
   ];
+  // A channel's bars open its new chats, or its resolved ones when it has no new chat.
+  const openChannel = (index: number) => {
+    const c = perChannel[index];
+    const metric = c?.newC ? 'new' : 'resolved';
+    const expected = metric === 'new' ? c?.newC : c?.resolved;
+    if (expected) setPoint({ metric, group: 'channel', key: c.key, title: `${tc(c.key as ChannelKey)} · ${t(`cols.${metric}`)}`, expected });
+  };
   const exportRows = () => downloadCsv(`${t('fileName')} ${o?.range.startDay ?? ''} ${o?.range.endDay ?? ''}`,
     [word, t('cols.new'), t('cols.resolved'), t('cols.firstResponseSeconds'), t('cols.resolutionSeconds'), t('cols.failed')],
     rows.map((r) => [r.label, r.newC, r.resolved, r.frtMedian ?? '', r.resMedian ?? '', r.failed]));
@@ -173,7 +183,7 @@ export function ConversationsTab() {
         <Block span={6} title={t('channelTitle')} sub={t('channelSub')} height="h-[200px]" {...trendState}
           tools={!quiet && <ColorKey items={[[t('cols.new'), CHART_COLORS.primary], [t('cols.resolved'), CHART_COLORS.secondary]]} />}>
           {quiet ? empty : tr && (
-            <XYChart type="bars" height={200} label={t('channelTitle')} labels={perChannel.map((c) => tc(c.key as ChannelKey))} format={n}
+            <XYChart type="bars" height={200} label={t('channelTitle')} labels={perChannel.map((c) => tc(c.key as ChannelKey))} format={n} onPick={openChannel}
               series={[
                 { key: 'new', name: t('cols.new'), color: CHART_COLORS.primary, values: perChannel.map((c) => c.newC) },
                 { key: 'resolved', name: t('cols.resolved'), color: CHART_COLORS.secondary, values: perChannel.map((c) => c.resolved) },
@@ -207,8 +217,9 @@ export function ConversationsTab() {
         </Block>
       </PageGrid>
       <LiveOperations />
-      <BucketSheet row={picked == null ? null : points[picked] ?? null} label={picked == null ? '' : rows[picked]?.label ?? ''}
+      <BucketSheet row={picked == null ? null : points[picked] ?? null} label={picked == null ? '' : rows[picked]?.label ?? ''} bucket={bucket}
         before={picked != null && earlier?.[picked]?.key ? earlier[picked] : null} onClose={() => setPicked(null)} />
+      <PointSheet point={point} onClose={() => setPoint(null)} />
     </div>
   );
 }

@@ -209,6 +209,15 @@ html[data-mode="dark"] {
   /* Channels in charts keep one colour in every accent theme. */
   --viz-whatsapp: #26a84a;
   --viz-instagram: #bf5af2;
+  /* Parts of a custom chart, in this order (checked for colour blindness next to each other, light and dark). */
+  --viz-1: #3a94ff;
+  --viz-2: #d97a0f;
+  --viz-3: #1fa3b0;
+  --viz-4: #ea4c7d;
+  --viz-5: #bf5af2;
+  --viz-6: #a8862c;
+  --viz-7: #7d7aff;
+  --viz-8: #26a84a;
   --radius: 0.75rem;
   --sidebar: #000000;
   --sidebar-foreground: #f5f5f7;
@@ -251,6 +260,14 @@ html[data-mode="light"] {
   --chart-5: #af52de;
   --viz-whatsapp: #1e9e4a;
   --viz-instagram: #af52de;
+  --viz-1: #007aff;
+  --viz-2: #d97400;
+  --viz-3: #0a8f9c;
+  --viz-4: #d6336c;
+  --viz-5: #af52de;
+  --viz-6: #8a6d1b;
+  --viz-7: #5856d6;
+  --viz-8: #1e9e4a;
   --radius: 0.75rem;
   --sidebar: #ffffff;
   --sidebar-foreground: #1d1d1f;
