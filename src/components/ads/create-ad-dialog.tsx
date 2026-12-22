@@ -922,7 +922,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
             )}
           </MediaPick>
         )}
-        {placeMode === 'status' && format === 'video' && <p className="text-xs text-muted-foreground">{t('placements.statusTips.video')}</p>}
+        {placeMode === 'status' && format !== 'image' && <p className="text-xs text-muted-foreground">{t(`placements.statusTips.${format === 'video' ? 'video' : 'shape'}`)}</p>}
         {format !== 'carousel' && libraryOpen && (
           <div className="flex max-h-96 flex-col rounded-2xl border border-separator p-3" data-testid="create-ad-library">
             <MediaLibraryBrowser key={format} mode="pick" initialKind={format} onPick={(media) => void pickFromLibrary(media)} />
