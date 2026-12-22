@@ -5,6 +5,7 @@ import { authFetch } from '@/lib/auth/client';
 import type { AudienceConfig } from '@/lib/broadcast-audience';
 import type { AbHoldoutChoice, LinkTags } from '@/lib/broadcast-create';
 import type { CampaignCostStatus, WorkspaceCost } from './cost-cap-flag';
+import type { MissingValueMode } from './personalise-flag';
 
 export interface InstagramAudienceCount {
   onInstagram: number;
@@ -127,6 +128,29 @@ export async function fetchCampaignListTools(): Promise<CampaignListTools | null
   }
 }
 
+/** What the wizard may offer to personalise safely (v3.1-a). */
+export interface CampaignPersonalise {
+  /** A fallback text per variable, and what happens to people with a missing value. */
+  fallbackValues: boolean;
+  /** A picture or file per person, from a CSV column. */
+  mediaPerPerson: boolean;
+}
+
+/** null when both are off (404) or it could not be read: the wizard then shows nothing new. */
+export async function fetchCampaignPersonalise(): Promise<CampaignPersonalise | null> {
+  const read = () => authFetch('/api/broadcasts/personalise', { cache: 'no-store' });
+  try {
+    let response = await read().catch(() => null);
+    // Once more after a network or server error; 404 means switched off.
+    if (!response || response.status >= 500) response = await read();
+    if (!response.ok) return null;
+    const body = await response.json() as { fallback_values?: boolean; media_per_person?: boolean };
+    return { fallbackValues: body.fallback_values === true, mediaPerPerson: body.media_per_person === true };
+  } catch {
+    return null;
+  }
+}
+
 /** Save pasted numbers as contacts and one list. */
 export function createPastedList(input: { text: string; defaultCountryCode: string | null; consentConfirmed: boolean }): Promise<{
   list: { id: string; name: string; member_count: number }; counts: { opted_out: number };
@@ -168,7 +192,7 @@ export interface CampaignDraftPayload {
   channel: 'whatsapp' | 'instagram';
   text?: string;
   templateId?: string | null;
-  variables?: Record<string, { type: string; value: string }>;
+  variables?: Record<string, { type: string; value: string; fallback?: string }>;
   headerMediaUrl?: string;
   trackedUrl?: string;
   /** Link tags for the tracked link (ie-b), as typed. */
@@ -183,10 +207,14 @@ export interface CampaignDraftPayload {
   costCap?: { capMinor: number } | null;
   /** Version B of an A/B test (v1.4-l), as far as it is filled in. */
   abTest?: {
-    templateId: string | null; variables: Record<string, { type: string; value: string }>;
+    templateId: string | null; variables: Record<string, { type: string; value: string; fallback?: string }>;
     headerMediaUrl?: string; sendExtras?: Record<string, unknown>; holdout?: AbHoldoutChoice;
   } | null;
   audience: AudienceConfig;
+  /** People with a missing value: skipped or sent empty (v3.1-a). */
+  missingValues?: MissingValueMode;
+  /** The CSV column with each person's own header file (v3.1-a). */
+  headerMediaColumn?: string;
 }
 
 /** Save a draft (new, or replacing `id`); returns its id. */

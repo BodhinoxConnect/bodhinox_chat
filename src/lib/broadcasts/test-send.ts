@@ -34,6 +34,7 @@ import { resolveTemplateMediaParams } from '@/lib/whatsapp/template-media';
 import { sendSuppression } from '@/lib/contacts/consent';
 import { assertMedia, variableMapping } from './create-campaign';
 import { campaignNumberId } from './api-campaign';
+import { campaignFallbackValuesEnabled } from './personalise-flag';
 import { TEST_CLICK_TOKEN, trackedButtonIndex } from './tracking';
 
 const tSend = getT('Validation.templateSend');
@@ -68,9 +69,10 @@ export function testParams(
   return keys.map((key) => {
     const v = variables[key];
     if (v.type === 'static') return v.value;
-    if (v.type === 'field') return contact?.[v.value] || `[${v.value}]`;
-    if (v.type === 'custom_field') return custom.get(v.value) || `[${key}]`;
-    return `[${v.value}]`;
+    // The campaign's fallback text (v3.1-a), as a person without a value would get it.
+    const fallback = campaignFallbackValuesEnabled() ? v.fallback : undefined;
+    const own = v.type === 'field' ? contact?.[v.value] : v.type === 'custom_field' ? custom.get(v.value) : undefined;
+    return (own?.trim() ? own : fallback || own) || `[${v.type === 'custom_field' ? key : v.value}]`;
   });
 }
 

@@ -25,8 +25,11 @@ import { campaignAbTestEnabled } from './ab-test-flag';
 import { campaignListToolsEnabled } from './list-tools-flag';
 import { campaignCostCapEnabled, COST_CAP_LIMITS } from './cost-cap-flag';
 import { inrPriceExists } from './cost-cap';
+import { campaignFallbackValuesEnabled, campaignMediaPerPersonEnabled, MISSING_VALUE_SKIP_MESSAGE, type MissingValueMode } from './personalise-flag';
+import { PERSON_MEDIA_MESSAGES, personMediaLinkProblem } from './person-media';
+import { isMediaHeaderKind } from '@/lib/whatsapp/media-header-types';
 import { workspaceTimezone } from '@/lib/analytics/range';
-import { templateUnavailable } from '@/lib/whatsapp/send-refusal-codes';
+import { MEDIA_LINK_SKIP_CODE, MISSING_VALUE_SKIP_CODE, templateUnavailable } from '@/lib/whatsapp/send-refusal-codes';
 import { parseMessagingLimit } from '@/lib/whatsapp/phone-health';
 
 // Recipients and their frozen parameters are built in SQL, so the cap bounds one insert, not request memory.
@@ -41,12 +44,14 @@ export const costCapSchema=z.object({capMinor:z.number().int().min(COST_CAP_LIMI
 export const failedTagSchema=z.object({tagId:z.string().uuid(),onlyNotOnWhatsapp:z.boolean().optional()}).strict();
 export const sendWindowSchema=z.object({start:z.number().int().min(0).max(1439),end:z.number().int().min(0).max(1439)}).strict()
   .refine(w=>w.start!==w.end,'The send window must start and end at different times');
+/** Used when a person has no value of their own (CAMPAIGN_FALLBACK_VALUES_ENABLED); refused while it is off. */
+const fallback=z.string().trim().min(1).max(1024).optional();
 export const variableMapping=z.discriminatedUnion('type',[
   z.object({type:z.literal('static'),value:z.string().max(1024)}).strict(),
-  z.object({type:z.literal('field'),value:z.enum(['name','phone','email','company'])}).strict(),
-  z.object({type:z.literal('custom_field'),value:z.string().uuid()}).strict(),
+  z.object({type:z.literal('field'),value:z.enum(['name','phone','email','company']),fallback}).strict(),
+  z.object({type:z.literal('custom_field'),value:z.string().uuid(),fallback}).strict(),
   /** A column of the uploaded CSV (CSV audiences only); each row supplies its own value. */
-  z.object({type:z.literal('csv_column'),value:z.string().trim().min(1).max(64)}).strict(),
+  z.object({type:z.literal('csv_column'),value:z.string().trim().min(1).max(64),fallback}).strict(),
 ]);
 const mapping=variableMapping;
 /** Version B of an A/B test (CAMPAIGN_AB_TEST_ENABLED); version A is the campaign's own template and values. */
@@ -110,6 +115,10 @@ const inputSchema=z.object({
   whenApproved:z.boolean().optional(),
   /** A second message version: half of the people get it instead (lib/broadcasts/ab-test-flag). */
   abTest:abTestSchema.nullish(),
+  /** People with a missing value and no fallback text (CAMPAIGN_FALLBACK_VALUES_ENABLED): skipped unless said otherwise. */
+  missingValues:z.enum(['skip','send_empty']).optional(),
+  /** The CSV column with each person's own header picture or file (CAMPAIGN_MEDIA_PER_PERSON_ENABLED, lib/broadcasts/person-media). */
+  headerMediaColumn:z.string().trim().min(1).max(64).optional(),
 }).strict();
 export type CampaignInput=z.infer<typeof inputSchema>;
 const FIELD_COLUMNS={name:Prisma.sql`c.name`,phone:Prisma.sql`c.phone`,email:Prisma.sql`c.email`,company:Prisma.sql`c.company`};
@@ -152,12 +161,14 @@ export async function assertMedia(tx:TenantTransaction,accountId:string,value:st
  * contacts, then joins its rows as `x` (one recipient per row, so a row can carry its own values).
  * Read-only callers must not pass a CSV audience (it writes contacts).
  */
-export async function audienceSource(tx:TenantTransaction,scope:TenantContext,input:Pick<CampaignInput,'audience'>,channel:'whatsapp'|'instagram'='whatsapp'):Promise<{from:Prisma.Sql;where:Prisma.Sql;order:Prisma.Sql}>{
+export async function audienceSource(tx:TenantTransaction,scope:TenantContext,input:Pick<CampaignInput,'audience'>,channel:'whatsapp'|'instagram'='whatsapp',
+  /** Adds each CSV row's own header link as x.media, or why it cannot be used as x.media_err. */
+  {mediaColumn}:{mediaColumn?:string}={}):Promise<{from:Prisma.Sql;where:Prisma.Sql;order:Prisma.Sql}>{
   const {audience}=input;const accountId=scope.accountId;
   const conditions:Prisma.Sql[]=[Prisma.sql`c.account_id=${accountId}::uuid`];
   let from=Prisma.sql`contacts c`,order=Prisma.sql`c.id`;
   if(audience.type==='csv'){
-    const {byPhone,sendRows}=csvSendRows(audience);
+    const {byPhone,sendRows}=csvSendRows(audience,mediaColumn);
     // Canonical sorting gives concurrent overlapping imports the same unique-index lock order.
     const rows=[...byPhone.values()].sort((a,b)=>a.phone.localeCompare(b.phone));
     // v1.2-c: uploaded campaign contacts send no contact webhooks.
@@ -166,7 +177,7 @@ export async function audienceSource(tx:TenantTransaction,scope:TenantContext,in
       SELECT ${accountId}::uuid,${scope.userId}::uuid,x.phone,x.name
       FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) AS x(phone text,name text) ORDER BY x.phone
       ON CONFLICT(account_id,phone_normalized) WHERE phone_normalized<>'' DO NOTHING`;
-    from=Prisma.sql`jsonb_to_recordset(${JSON.stringify(sendRows)}::jsonb) AS x(ord int,phone text,vals jsonb)
+    from=Prisma.sql`jsonb_to_recordset(${JSON.stringify(sendRows)}::jsonb) AS x(ord int,phone text,vals jsonb${mediaColumn?Prisma.sql`,media text,media_err text`:Prisma.empty})
       JOIN contacts c ON c.account_id=${accountId}::uuid AND c.phone_normalized=x.phone`;
     order=Prisma.sql`x.ord`;
   }else if(audience.type==='segment'){
@@ -225,16 +236,27 @@ export function sendableConditions(accountId:string,audience:Pick<CampaignInput[
   return conditions;
 }
 
-/** Normalised CSV send rows (one per row, or one per number unless duplicates are allowed); refuses a bad number. */
-export function csvSendRows(audience:CampaignInput['audience']):{byPhone:Map<string,{phone:string;name:string|null}>;sendRows:{ord:number;phone:string;vals:Record<string,string>}[]}{
+interface CsvSendRow{ord:number;phone:string;vals:Record<string,string>;media?:string|null;media_err?:string|null}
+/**
+ * Normalised CSV send rows (one per row, or one per number unless duplicates are allowed); refuses a bad number.
+ * With `mediaColumn` each row also carries its own header link, or the reason it has none that can be used.
+ */
+export function csvSendRows(audience:CampaignInput['audience'],mediaColumn?:string):{byPhone:Map<string,{phone:string;name:string|null}>;sendRows:CsvSendRow[]}{
+  const appOrigin=mediaColumn?new URL(process.env.APP_URL||process.env.NEXT_PUBLIC_SITE_URL||'http://localhost:3000').origin:'';
+  const mediaOf=(values:Record<string,string>|undefined)=>{
+    if(!mediaColumn)return {};
+    const link=values&&Object.hasOwn(values,mediaColumn)?values[mediaColumn].trim():'';
+    const problem=personMediaLinkProblem(link,appOrigin);
+    return problem?{media:null,media_err:PERSON_MEDIA_MESSAGES[problem]}:{media:link,media_err:null};
+  };
   const byPhone=new Map<string,{phone:string;name:string|null}>();
-  const sendRows:{ord:number;phone:string;vals:Record<string,string>}[]=[];
+  const sendRows:CsvSendRow[]=[];
   for(const row of audience.csvContacts??[]){
     if(!/^\+?[\d\s().-]+$/.test(row.phone))invalid('CSV phones must contain international numbers');
     const phone=normalizePhone(row.phone);if(!isValidE164(phone))invalid('CSV phones must contain 8–15 international digits');
     const repeat=byPhone.has(phone);
     if(!repeat)byPhone.set(phone,{phone,name:row.name?.trim()||null});
-    if(!repeat||audience.allowDuplicates)sendRows.push({ord:sendRows.length,phone,vals:row.values??{}});
+    if(!repeat||audience.allowDuplicates)sendRows.push({ord:sendRows.length,phone,vals:row.values??{},...mediaOf(row.values)});
   }
   return {byPhone,sendRows};
 }
@@ -289,16 +311,35 @@ export async function numberDailyLimit(tx:TenantTransaction,accountId:string,con
   return {perDay:limit.perDay,sentLast24h:n};
 }
 
+type PersonMapping=Exclude<CampaignInput['variables'][string],{type:'static'}>;
+/** One person's own value for a mapping, as stored: NULL or blank when they have none. */
+function personValueSql(accountId:string,v:PersonMapping):Prisma.Sql{
+  if(v.type==='field')return FIELD_COLUMNS[v.value];
+  if(v.type==='csv_column')return Prisma.sql`x.vals->>${v.value}`;
+  return Prisma.sql`(SELECT v.value FROM contact_custom_values v WHERE v.account_id=${accountId}::uuid AND v.contact_id=c.id AND v.custom_field_id=${v.value}::uuid)`;
+}
+/** A missing value: none at all, or only spaces. */
+const isMissingSql=(value:Prisma.Sql)=>Prisma.sql`COALESCE(${value},'') ~ '^\\s*$'`;
+
+/** People with a missing value that has no fallback text; null when no variable can be missing. */
+function missingSql(accountId:string,input:Pick<CampaignInput,'variables'>,keys:string[]):Prisma.Sql|null{
+  const parts=keys.flatMap(key=>{
+    const v=input.variables[key];
+    return v.type==='static'||v.fallback?[]:[isMissingSql(personValueSql(accountId,v))];
+  });
+  return parts.length?Prisma.sql`(${Prisma.join(parts,' OR ')})`:null;
+}
+
 /** Each recipient's frozen template parameters as a SQL jsonb array, resolved per contact row. */
-function paramsSql(accountId:string,input:Pick<CampaignInput,'variables'>,keys:string[]):Prisma.Sql{
+function paramsSql(accountId:string,input:Pick<CampaignInput,'variables'>,keys:string[],fallbackOn:boolean):Prisma.Sql{
   if(!keys.length)return Prisma.sql`'[]'::jsonb`;
   // left(…,1025) bounds each stored value; anything over 1,024 characters is rejected after the insert.
   return Prisma.sql`jsonb_build_array(${Prisma.join(keys.map(key=>{
     const v=input.variables[key];
     if(v.type==='static')return Prisma.sql`${v.value}::text`;
-    if(v.type==='field')return Prisma.sql`left(COALESCE(${FIELD_COLUMNS[v.value]},''),1025)`;
-    if(v.type==='csv_column')return Prisma.sql`left(COALESCE(x.vals->>${v.value},''),1025)`;
-    return Prisma.sql`left(COALESCE((SELECT v.value FROM contact_custom_values v WHERE v.account_id=${accountId}::uuid AND v.contact_id=c.id AND v.custom_field_id=${v.value}::uuid),''),1025)`;
+    const value=personValueSql(accountId,v);
+    if(fallbackOn&&v.fallback)return Prisma.sql`left(CASE WHEN ${isMissingSql(value)} THEN ${v.fallback}::text ELSE ${value} END,1025)`;
+    return Prisma.sql`left(COALESCE(${value},''),1025)`;
   }))})`;
 }
 
@@ -360,6 +401,8 @@ async function checkVersionB(tx:TenantTransaction,accountId:string,b:NonNullable
  * With `abTest` (CAMPAIGN_AB_TEST_ENABLED) half of the contacts get a second message version; each recipient's is
  * fixed here (broadcast_recipients.variant_id). With `abTest.holdout` a share of them is 'held' with both versions'
  * values frozen, until lib/broadcasts/ab-winner gives them the better version.
+ * A person skipped for a missing value or an unusable link of their own (v3.1-a) is stored as failed with our own reason code,
+ * so the campaign's counts still add up.
  */
 export async function createCampaign(scope:TenantContext,raw:unknown,now=new Date()):Promise<{id:string;duplicate?:true}>{
   if(!scope.userId||!scope.role||!hasMinRole(scope.role,'agent'))throw new ForbiddenError('Campaign creation requires an agent role');
@@ -372,6 +415,17 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
   // Refused, never ignored: ignoring it would send without the cap the member set.
   if(input.costCap&&!campaignCostCapEnabled())invalid('Cost caps are not available');
   const mappings=[...Object.values(input.variables),...Object.values(abTest?.variables??{})];
+  // Refused, never ignored: ignoring them would send people an empty value or everyone the same file.
+  const fallbackOn=campaignFallbackValuesEnabled();
+  if(!fallbackOn&&(input.missingValues==='skip'||mappings.some(v=>v.type!=='static'&&v.fallback)))invalid('Fallback values are not available');
+  if(abTest&&input.missingValues==='skip')invalid('Skipping people with a missing value cannot be combined with an A/B test; add fallback texts or send with the value left empty');
+  const missingMode:MissingValueMode|null=fallbackOn?input.missingValues??(abTest?'send_empty':'skip'):null;
+  const mediaColumn=input.headerMediaColumn;
+  if(mediaColumn){
+    if(!campaignMediaPerPersonEnabled())invalid('A picture or file per person is not available');
+    if(input.audience.type!=='csv')invalid('A picture or file per person needs a CSV audience');
+    if(abTest)invalid('A picture or file per person cannot be combined with an A/B test');
+  }
   if(Object.keys(input.variables).length>CAMPAIGN_LIMITS.variables||Object.keys(abTest?.variables??{}).length>CAMPAIGN_LIMITS.variables)invalid('Too many template variables');
   if(input.audience.type!=='csv'&&mappings.some(v=>v.type==='csv_column'))invalid('CSV columns can only be used with a CSV audience');
   if(input.audience.type!=='csv'&&input.audience.allowDuplicates)invalid('Duplicates can only be allowed for a CSV audience');
@@ -382,6 +436,7 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     const columns=new Set(input.audience.csvContacts!.flatMap(row=>Object.keys(row.values??{})));
     const missing=mappings.find(v=>v.type==='csv_column'&&!columns.has(v.value));
     if(missing)invalid(`The CSV has no "${missing.value}" column; map that variable again`);
+    if(mediaColumn&&!columns.has(mediaColumn))invalid(`The CSV has no "${mediaColumn}" column; choose the column with the pictures or files again`);
   }
   const scheduledAt=parseSchedule(input.scheduledAt,now);
   return withTenant(scope,async tx=>{
@@ -414,7 +469,16 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     const fieldIds=[...keys.flatMap(key=>input.variables[key].type==='custom_field'?[input.variables[key].value]:[]),...(input.audience.customField?[input.audience.customField.fieldId]:[])];
     await assertOwnedIds(tx,scope.accountId,'tags',[...(input.audience.tagIds??[]),...(input.audience.excludeTagIds??[])]);
     await assertOwnedIds(tx,scope.accountId,'custom_fields',fieldIds);
-    const headerMediaUrl=input.headerMediaUrl??(template.header_media_url?.trim()||undefined);
+    // Each person's own file: the campaign itself has no header link, so nobody can get a shared one instead of theirs.
+    const personMediaKind=mediaColumn&&templateKindOf(template)==='standard'&&isMediaHeaderKind(template.header_type)?template.header_type:null;
+    let sampleMedia:string|undefined;
+    if(mediaColumn){
+      if(!personMediaKind)invalid('This template has no picture, video or document header');
+      if(awaiting)invalid('A picture or file per person needs an approved template');
+      sampleMedia=csvSendRows(input.audience,mediaColumn).sendRows.find(row=>row.media)?.media??undefined;
+      if(!sampleMedia)invalid(`No row has a usable https link in column "${mediaColumn}"`);
+    }
+    const headerMediaUrl=personMediaKind?undefined:input.headerMediaUrl??(template.header_media_url?.trim()||undefined);
     await assertMedia(tx,scope.accountId,headerMediaUrl);
     // A card's own image link (new-arrivals campaigns) is held to the same rule as the header.
     for(const card of extras.value.cards??[])await assertMedia(tx,scope.accountId,card.headerMediaUrl);
@@ -426,7 +490,7 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     };
     if(trackedA)await requireTracking();
     // Header media, body count and the tracking button are the same for every recipient, so one sample validates the campaign.
-    try{assertCampaignSample(template,extras.value,headerMediaUrl);}
+    try{assertCampaignSample(template,extras.value,sampleMedia??headerMediaUrl);}
     catch(error){
       // Standard templates keep the general hint; the new kinds name the missing value (location, offer end, card).
       invalid(templateKindOf(template)==='standard'||!(error instanceof Error)?'Template send parameters are incomplete; check header media, body variables and link buttons':error.message);
@@ -442,7 +506,7 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
       if(!parseCampaignSendExtras(input.sendExtras,releaseAt).ok||!parseCampaignSendExtras(abTest!.sendExtras,releaseAt).ok)
         invalid('The offer ends before the held back people get their message; choose a later end or a shorter wait');
     }
-    const {from,where,order}=await audienceSource(tx,scope,input);
+    const {from,where,order}=await audienceSource(tx,scope,input,'whatsapp',{mediaColumn});
     const [{matched}]=await tx.$queryRaw<{matched:number}[]>(Prisma.sql`SELECT count(*)::int AS matched FROM (SELECT 1 FROM ${from} WHERE ${where} LIMIT ${CAMPAIGN_LIMITS.recipients+1}) m`);
     if(!matched)invalid('No contacts match this audience');
     if(matched>CAMPAIGN_LIMITS.recipients)invalid(`Campaigns support at most ${CAMPAIGN_LIMITS.recipients.toLocaleString('en')} recipients`);
@@ -475,11 +539,11 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     // A concurrent create with the same request id waits on the unique index; the loser returns the winner's campaign.
     const broadcasts=await tx.$queryRaw<{id:string}[]>`INSERT INTO broadcasts(account_id,user_id,name,template_name,template_language,template_variables,audience_filter,status,scheduled_at,total_recipients,tracked_url,whatsapp_config_id,client_request_id,
         skip_recent_days,send_window_start,send_window_end,send_window_time_zone,csv_consent_user_id,csv_consent_at,paused_at,pause_reason,awaiting_template_category,awaiting_header_media_url,awaiting_header_type,
-        failed_tag_id,failed_tag_invalid_only,utm_source,utm_medium,utm_campaign,cost_cap_minor)
+        failed_tag_id,failed_tag_invalid_only,utm_source,utm_medium,utm_campaign,cost_cap_minor,missing_value_mode,person_media_kind)
       VALUES(${scope.accountId}::uuid,${scope.userId}::uuid,${input.name},${template.name},${template.language||'en_US'},${storedVariables(input.variables,extras.value)}::jsonb,${JSON.stringify(audienceFilter)}::jsonb,${awaiting?'paused':scheduledAt?'scheduled':'sending'},${scheduledAt},0,${trackedUrl},${numberId}::uuid,${input.clientRequestId??null}::uuid,
         ${input.audience.skipRecentDays??0}::smallint,${window?.start??null}::smallint,${window?.end??null}::smallint,${window?.timeZone??null},${csvConsent?scope.userId:null}::uuid,${csvConsent?now:null}::timestamptz,
         ${awaiting?now:null}::timestamptz,${awaiting?'awaiting_template':null},${awaiting?template.category??null:null},${chosenMedia},${awaiting?template.header_type||'none':null},
-        ${failedTag?.tagId??null}::uuid,${failedTag?.onlyNotOnWhatsapp===true},${utm?.source??null},${utm?.medium??null},${utm?.campaign??null},${input.costCap?.capMinor??null}::bigint)
+        ${failedTag?.tagId??null}::uuid,${failedTag?.onlyNotOnWhatsapp===true},${utm?.source??null},${utm?.medium??null},${utm?.campaign??null},${input.costCap?.capMinor??null}::bigint,${missingMode},${personMediaKind})
       ON CONFLICT (account_id,client_request_id) DO NOTHING RETURNING id`;
     if(!broadcasts[0]){
       const winner=await existingCampaign(tx,scope.accountId,input.clientRequestId);
@@ -505,7 +569,7 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
       const idA=await version(0,{template,variables:input.variables,extras:extras.value,headerMediaUrl,tracked:trackedA});
       const idB=await version(1,b);
       const isA=Prisma.sql`(dense_rank() OVER ab - 1) % 2 = 0`;
-      const paramsA=paramsSql(scope.accountId,input,keys),paramsB=paramsSql(scope.accountId,b,b.keys);
+      const paramsA=paramsSql(scope.accountId,input,keys,fallbackOn),paramsB=paramsSql(scope.accountId,b,b.keys,fallbackOn);
       const whenHeld=(value:Prisma.Sql)=>heldCount?Prisma.sql`WHEN dense_rank() OVER ab <= ${heldCount}::int THEN ${value} `:Prisma.empty;
       if(holdout)await tx.$executeRaw`INSERT INTO broadcast_ab_holdouts(account_id,broadcast_id,hold_percent,metric,wait_hours,split_at)
         VALUES(${scope.accountId}::uuid,${id}::uuid,${holdout.percent}::smallint,${holdout.metric},${holdout.waitHours}::smallint,${keys.length}::smallint)`;
@@ -519,12 +583,31 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     };
     // 122 random bits per recipient when tracking; the token is the button's {{1}}.
     const token=trackedUrl?Prisma.sql`replace(gen_random_uuid()::text,'-','')`:Prisma.sql`NULL`;
-    const total=versionB?await insertVersionedRecipients():await tx.$executeRaw(Prisma.sql`INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,template_params,click_token)
-      SELECT ${scope.accountId}::uuid,${id}::uuid,c.id,'pending',${paramsSql(scope.accountId,input,keys)},${token}
+    /** v3.1-a: a person with a missing value or an unusable link of their own is stored failed with the reason, never sent. */
+    const missing=missingMode==='skip'?missingSql(scope.accountId,input,keys):null;
+    const insertPersonalisedRecipients=()=>{
+      const mediaBad=personMediaKind?Prisma.sql`x.media IS NULL`:Prisma.sql`false`;
+      const missingValue=missing??Prisma.sql`false`;
+      return tx.$executeRaw(Prisma.sql`INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,template_params,click_token,error_message,error_code,header_media_url)
+        SELECT ${scope.accountId}::uuid,${id}::uuid,c.id,CASE WHEN ${mediaBad} OR ${missingValue} THEN 'failed' ELSE 'pending' END,
+          ${paramsSql(scope.accountId,input,keys,fallbackOn)},${token},
+          CASE WHEN ${mediaBad} THEN ${personMediaKind?Prisma.sql`x.media_err`:Prisma.sql`NULL::text`} WHEN ${missingValue} THEN ${MISSING_VALUE_SKIP_MESSAGE}::text END,
+          CASE WHEN ${mediaBad} THEN ${MEDIA_LINK_SKIP_CODE}::int WHEN ${missingValue} THEN ${MISSING_VALUE_SKIP_CODE}::int END,
+          ${personMediaKind?Prisma.sql`x.media`:Prisma.sql`NULL::text`}
+        FROM ${from} WHERE ${where} ORDER BY ${order} LIMIT ${CAMPAIGN_LIMITS.recipients+1}`);
+    };
+    const maySkip=missing!==null||personMediaKind!==null;
+    const total=versionB?await insertVersionedRecipients():maySkip?await insertPersonalisedRecipients():await tx.$executeRaw(Prisma.sql`INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,template_params,click_token)
+      SELECT ${scope.accountId}::uuid,${id}::uuid,c.id,'pending',${paramsSql(scope.accountId,input,keys,fallbackOn)},${token}
       FROM ${from} WHERE ${where} ORDER BY ${order} LIMIT ${CAMPAIGN_LIMITS.recipients+1}`);
     // The pre-count ran in this transaction, but rows can change between the two statements.
     if(!total)invalid('No contacts match this audience');
     if(total>CAMPAIGN_LIMITS.recipients)invalid(`Campaigns support at most ${CAMPAIGN_LIMITS.recipients.toLocaleString('en')} recipients`);
+    if(maySkip){
+      const [{pending}]=await tx.$queryRaw<{pending:number}[]>`SELECT count(*) FILTER (WHERE status='pending')::int AS pending FROM broadcast_recipients
+        WHERE account_id=${scope.accountId}::uuid AND broadcast_id=${id}::uuid`;
+      if(!pending)invalid('Every person would be skipped: add a fallback text, choose to send with the value left empty, or fix the links');
+    }
     if(versionB){
       const [{versions}]=await tx.$queryRaw<{versions:number}[]>`SELECT count(DISTINCT variant_id)::int AS versions FROM broadcast_recipients
         WHERE account_id=${scope.accountId}::uuid AND broadcast_id=${id}::uuid`;

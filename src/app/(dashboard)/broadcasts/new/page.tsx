@@ -17,9 +17,10 @@ import { defaultCampaignName, otherVersion, prefillFromBroadcast, prefillVersion
 import { useBroadcastSending } from '@/hooks/use-broadcast-sending';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import type { AudienceConfig, CsvAudienceRow } from '@/lib/broadcast-audience';
-import type { AbHoldoutChoice, LinkTags, VariableMapping } from '@/lib/broadcast-create';
+import { sentMappings, type AbHoldoutChoice, type LinkTags, type VariableMapping } from '@/lib/broadcast-create';
+import type { MissingValueMode } from '@/lib/broadcasts/personalise-flag';
 import { trackedButtonIndex } from '@/lib/broadcasts/tracking';
-import { createInstagramCampaign, deleteCampaignDraft, fetchCampaignListTools, fetchWorkspaceCost, loadCampaignDraft, saveCampaignDraft, type CampaignListTools } from '@/lib/broadcasts/campaign-client';
+import { createInstagramCampaign, deleteCampaignDraft, fetchCampaignListTools, fetchCampaignPersonalise, fetchWorkspaceCost, loadCampaignDraft, saveCampaignDraft, type CampaignListTools, type CampaignPersonalise } from '@/lib/broadcasts/campaign-client';
 import { costRateCategory, type WorkspaceCost } from '@/lib/broadcasts/cost-cap-flag';
 import { campaignAbTestPublicEnabled } from '@/lib/broadcasts/ab-test-flag';
 import type { AbResultsView } from '@/components/broadcasts/ab-results-card';
@@ -28,6 +29,8 @@ import { InfoHint } from '@/components/ui/info-hint';
 import { Switch } from '@/components/ui/switch';
 import { campaignFailureTagPublicEnabled } from '@/lib/broadcasts/failure-tag-flag';
 import type { CampaignSendExtras } from '@/lib/whatsapp/template-send-params';
+import { isMediaHeaderKind } from '@/lib/whatsapp/media-header-types';
+import { templateKindOf } from '@/lib/whatsapp/template-validators';
 import { csvValueColumns } from '@/lib/broadcast-csv';
 import { fetchSegments } from '@/lib/audience/client';
 import { presetSegmentAudience } from '@/components/broadcasts/preset-segment';
@@ -53,6 +56,9 @@ type StepKey = 'details' | 'template' | 'audience' | 'personalize' | 'templateB'
 // their 24-hour window. The name is asked once, on the last step, already filled in.
 const INSTAGRAM_STEPS: StepKey[] = ['audience', 'message', 'review'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Only a standard template with a picture, video or document header can carry a file per person. */
+const ownMediaHeader = (template: MessageTemplate | null) => !!template && templateKindOf(template) === 'standard' && isMediaHeaderKind(template.header_type);
 
 // `useSearchParams` requires a Suspense boundary or the production build
 // bails out of prerendering this page.
@@ -99,6 +105,12 @@ function NewBroadcastWizard() {
   const [listTools, setListTools] = useState<CampaignListTools | null>(null);
   useEffect(() => { void fetchCampaignListTools().then(setListTools); }, []);
   const [utm, setUtm] = useState<LinkTags>({});
+  // Fallback texts and a picture or file per person (v3.1-a); null while the server has both switched off.
+  const [personalise, setPersonalise] = useState<CampaignPersonalise | null>(null);
+  useEffect(() => { void fetchCampaignPersonalise().then(setPersonalise); }, []);
+  const fallbackEnabled = personalise?.fallbackValues === true;
+  const [missingValues, setMissingValues] = useState<MissingValueMode>('skip');
+  const [headerMediaColumn, setHeaderMediaColumn] = useState('');
   const [sendExtras, setSendExtras] = useState<CampaignSendExtras>({});
   const [name, setName] = useState('');
   // Until the member types a name, it follows the template (or channel) and today's date.
@@ -135,6 +147,9 @@ function NewBroadcastWizard() {
   const abOffered = campaignAbTestPublicEnabled() && channel === 'whatsapp';
   // A campaign that waits for its template's approval cannot run a test.
   const abTest = abOffered && abOn && template?.status !== 'PENDING';
+  const csvColumns = audience.type === 'csv' ? csvValueColumns(audience.csvContacts ?? []) : [];
+  // The chosen column counts only while the audience is a CSV that has it, the template has a media header and no test runs.
+  const personMedia = channel === 'whatsapp' && !abTest && csvColumns.includes(headerMediaColumn) && ownMediaHeader(template) ? headerMediaColumn : '';
   const pickTemplateB = (picked: MessageTemplate | null) => {
     setTemplateB(picked);
     if (picked && picked.id === templateB?.id) return;
@@ -233,6 +248,8 @@ function NewBroadcastWizard() {
       setSendWindow(draft.sendWindow ?? null);
       setFailedTag(draft.failedTag ?? null);
       setCostCap(draft.costCap ?? null);
+      setMissingValues(draft.missingValues ?? 'skip');
+      setHeaderMediaColumn(draft.headerMediaColumn ?? '');
       if (draft.channel === 'whatsapp' && draft.templateId) {
         const { data } = await createClient().from('message_templates').select('*').eq('id', draft.templateId).in('status', USABLE_STATUSES).maybeSingle();
         if (cancelled) return;
@@ -336,6 +353,7 @@ function NewBroadcastWizard() {
     if (!template || (abTest && !templateB)) return;
     // Only the CSV columns a variable uses travel to the server, so unused columns cannot block the campaign.
     const used = new Set([...Object.values(variables), ...(abTest ? Object.values(variablesB) : [])].flatMap((v) => (v.type === 'csv_column' ? [v.value] : [])));
+    if (personMedia) used.add(personMedia);
     const csvContacts = audience.csvContacts?.map(({ values, ...row }): CsvAudienceRow => {
       const kept = Object.fromEntries(Object.entries(values ?? {}).filter(([column]) => used.has(column)));
       return Object.keys(kept).length ? { ...row, values: kept } : row;
@@ -363,8 +381,11 @@ function NewBroadcastWizard() {
           // The CSV consent tick (Step 2 requires it; the server refuses a CSV audience without it).
           ...(audience.type === 'csv' ? { consentConfirmed: audience.consentConfirmed === true } : {}),
         },
-        variables,
-        headerMediaUrl,
+        variables: sentMappings(variables, fallbackEnabled),
+        // One per person: no shared link travels, so nobody can get it instead of theirs.
+        ...(personMedia ? { headerMediaColumn: personMedia } : { headerMediaUrl }),
+        // "Send empty" from a reopened draft travels even when the switch could not be read; it is what happens while it is off.
+        ...(!abTest && (fallbackEnabled || missingValues === 'send_empty') ? { missingValues } : {}),
         scheduledAt,
         trackedUrl: trackedUrl.trim() || undefined,
         // Not gated on listTools: a failed read of it must not drop a draft's tags. The server refuses them while switched off.
@@ -376,7 +397,7 @@ function NewBroadcastWizard() {
         ...(campaignFailureTagPublicEnabled() && failedTag?.tagId ? { failedTag } : {}),
         ...(chosenCap ? { costCap: chosenCap } : {}),
         ...(abTest && templateB ? { abTest: {
-          templateId: templateB.id, variables: variablesB, headerMediaUrl: headerMediaUrlB,
+          templateId: templateB.id, variables: sentMappings(variablesB, fallbackEnabled), headerMediaUrl: headerMediaUrlB,
           ...(Object.keys(sendExtrasB).length ? { sendExtras: sendExtrasB } : {}),
           ...(holdout ? { holdout } : {}),
         } } : {}),
@@ -420,8 +441,10 @@ function NewBroadcastWizard() {
         channel,
         ...(channel === 'instagram' ? { text: text.slice(0, 1000) } : {}),
         templateId: channel === 'whatsapp' ? template?.id ?? null : null,
-        variables,
+        variables: sentMappings(variables, true),
         headerMediaUrl,
+        ...(personMedia ? { headerMediaColumn: personMedia } : {}),
+        ...(fallbackEnabled || missingValues === 'send_empty' ? { missingValues } : {}),
         trackedUrl,
         ...(Object.values(utm).some(Boolean) ? { utm } : {}),
         sendExtras: sendExtras as Record<string, unknown>,
@@ -431,7 +454,7 @@ function NewBroadcastWizard() {
         ...(campaignFailureTagPublicEnabled() && failedTag?.tagId ? { failedTag } : {}),
         ...(chosenCap ? { costCap: chosenCap } : {}),
         ...(abTest ? { abTest: {
-          templateId: templateB?.id ?? null, variables: variablesB, headerMediaUrl: headerMediaUrlB, sendExtras: sendExtrasB as Record<string, unknown>,
+          templateId: templateB?.id ?? null, variables: sentMappings(variablesB, true), headerMediaUrl: headerMediaUrlB, sendExtras: sendExtrasB as Record<string, unknown>,
           // As chosen: version B's template may still be missing here.
           ...(holdoutChoice ? { holdout: holdoutChoice } : {}),
         } } : {}),
@@ -571,7 +594,7 @@ function NewBroadcastWizard() {
               onUpdate={setVariables}
               headerMediaUrl={headerMediaUrl}
               onHeaderMediaUrlChange={setHeaderMediaUrl}
-              csvColumns={audience.type === 'csv' ? csvValueColumns(audience.csvContacts ?? []) : []}
+              csvColumns={csvColumns}
               trackedUrl={trackedUrl}
               onTrackedUrlChange={setTrackedUrl}
               utmEnabled={listTools !== null}
@@ -579,6 +602,14 @@ function NewBroadcastWizard() {
               onUtmChange={setUtm}
               sendExtras={sendExtras}
               onSendExtrasChange={setSendExtras}
+              fallbackEnabled={fallbackEnabled}
+              missingValues={missingValues}
+              onMissingValuesChange={setMissingValues}
+              hideMissingChoice={abTest}
+              // A reopened draft names a column only while the switch is on, so it is shown even when the read failed.
+              mediaPerPersonEnabled={!abTest && (personalise?.mediaPerPerson === true || !!personMedia)}
+              headerMediaColumn={personMedia}
+              onHeaderMediaColumnChange={setHeaderMediaColumn}
               onNext={() => go(abTest ? 'templateB' : 'send')}
               onBack={() => go('audience')}
             />
@@ -603,7 +634,7 @@ function NewBroadcastWizard() {
               onUpdate={setVariablesB}
               headerMediaUrl={headerMediaUrlB}
               onHeaderMediaUrlChange={setHeaderMediaUrlB}
-              csvColumns={audience.type === 'csv' ? csvValueColumns(audience.csvContacts ?? []) : []}
+              csvColumns={csvColumns}
               trackedUrl={trackedUrl}
               onTrackedUrlChange={setTrackedUrl}
               // Shared tags are typed with version A; here only when version A has no tracked link.
@@ -612,6 +643,8 @@ function NewBroadcastWizard() {
               onUtmChange={setUtm}
               sendExtras={sendExtrasB}
               onSendExtrasChange={setSendExtrasB}
+              fallbackEnabled={fallbackEnabled}
+              hideMissingChoice
               onNext={() => go('send')}
               onBack={() => go('templateB')}
             />
@@ -623,10 +656,11 @@ function NewBroadcastWizard() {
               template={template}
               audience={audience}
               onSend={handleSend}
-              variables={variables}
-              headerMediaUrl={headerMediaUrl}
+              variables={sentMappings(variables, fallbackEnabled)}
+              // For the test send: with one file per person, the first person's.
+              headerMediaUrl={personMedia ? audience.csvContacts?.find((row) => row.values?.[personMedia]?.trim())?.values?.[personMedia] : headerMediaUrl}
               sendExtras={sendExtras}
-              versionB={abTest && templateB ? { template: templateB, variables: variablesB, headerMediaUrl: headerMediaUrlB, sendExtras: sendExtrasB } : undefined}
+              versionB={abTest && templateB ? { template: templateB, variables: sentMappings(variablesB, fallbackEnabled), headerMediaUrl: headerMediaUrlB, sendExtras: sendExtrasB } : undefined}
               holdout={holdout}
               onHoldoutChange={setHoldout}
               clicksTracked={clicksTracked}

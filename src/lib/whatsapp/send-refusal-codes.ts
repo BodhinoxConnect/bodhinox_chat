@@ -17,8 +17,14 @@ export const CANNOT_RECEIVE_CODE = 131026;
 export const TRANSIENT_REFUSAL_CODES: ReadonlySet<number> = new Set([4, 80007, 130429, 131056]);
 /** Meta's "template is paused" and "template is disabled" send errors. */
 export const TEMPLATE_UNAVAILABLE_CODES: ReadonlySet<number> = new Set([132015, 132016]);
-/** Failed for good in this campaign: never picked up by "Retry failed". */
-export const FINAL_RECIPIENT_CODES: ReadonlySet<number> = new Set([MARKETING_LIMIT_CODE, CANNOT_RECEIVE_CODE]);
+/**
+ * Bodhinox's own skips (v3.1-a), never sent to Meta: negative, because Meta's codes are positive. A value was missing with
+ * no fallback text; the person's own picture or file link cannot be used.
+ */
+export const MISSING_VALUE_SKIP_CODE = -4701;
+export const MEDIA_LINK_SKIP_CODE = -4702;
+/** Failed for good in this campaign: never picked up by "Retry failed". Bodhinox's own skips are final here too. */
+export const FINAL_RECIPIENT_CODES: ReadonlySet<number> = new Set([MARKETING_LIMIT_CODE, CANNOT_RECEIVE_CODE, MISSING_VALUE_SKIP_CODE, MEDIA_LINK_SKIP_CODE]);
 /** Data-client `.or()` filter keeping recipient rows that are not a final refusal (resume and retry). */
 export const RETRYABLE_RECIPIENT_FILTER = `error_code.is.null,and(${[...FINAL_RECIPIENT_CODES].map((code) => `error_code.neq.${code}`).join(',')})`;
 /** Template statuses a campaign must not start or go on sending with. */

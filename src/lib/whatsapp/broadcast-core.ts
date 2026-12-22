@@ -1,5 +1,5 @@
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
-import { TRANSIENT_REFUSAL_CODES, UNCERTAIN_SEND_MESSAGE } from '@/lib/whatsapp/send-refusal-codes';
+import { MEDIA_LINK_SKIP_CODE, TRANSIENT_REFUSAL_CODES, UNCERTAIN_SEND_MESSAGE } from '@/lib/whatsapp/send-refusal-codes';
 import { recordSendRetry } from '@/lib/whatsapp/send-retry-log';
 import { retryReasonCode } from '@/lib/whatsapp/send-retry-policy';
 import { providerMediaUrl } from '@/lib/storage/server';
@@ -63,6 +63,8 @@ import { campaignFailureTagEnabled } from '@/lib/broadcasts/failure-tag-flag';
 import { trackedButtonIndex } from '@/lib/broadcasts/tracking';
 import { assertFeature, assertWithinLimit, getEntitlements, PlanLimitError } from '@/lib/billing/entitlements';
 import { requireCampaignSendRoom } from '@/lib/billing/limits';
+import { checkPersonMediaLink, PERSON_MEDIA_MESSAGES, type PersonMediaCheck } from '@/lib/broadcasts/person-media';
+import type { MediaHeaderKind } from '@/lib/whatsapp/media-header-types';
 import { templateFlowTokens } from '@/lib/whatsapp/forms/send';
 import { recordBroadcastThreadMessage } from '@/lib/broadcasts/thread-message';
 import { notifyCampaignFinished, type FinishedCampaign } from '@/lib/notifications/emit';
@@ -143,6 +145,10 @@ interface PlannedRecipient {
   previousMessageId?: string | null;
   /** The A/B version this person gets (broadcast_recipients.variant_id, a key of BroadcastPlan.versions); none without a test. */
   versionId?: string | null;
+  /** v3.1-a: this person's own header file, only with BroadcastPlan.personMediaKind; null = none, so they are not sent to. */
+  headerMediaUrl?: string | null;
+  /** Whether that link was already checked (broadcast_recipients.header_media_checked_at). */
+  mediaChecked?: boolean;
 }
 
 /** The outbound-intent key of one recipient variant; generation 0 keeps the original key. */
@@ -180,6 +186,8 @@ export interface BroadcastPlan {
   broadcastName?: string | null;
   /** The versions of an A/B campaign by id (lib/broadcasts/ab-variants); absent without a test. */
   versions?: Map<string, BroadcastContent>;
+  /** v3.1-a: each person gets their own header file of this kind (lib/broadcasts/person-media); absent = one header for everyone. */
+  personMediaKind?: MediaHeaderKind | null;
   /** Phones rejected up front (invalid E.164) — counted as failed. */
   rejected: number;
 }
@@ -525,6 +533,8 @@ export async function deliverBroadcast(
   let guardHeldUntil: Date | undefined;
   const guardHeld: string[] = [];
   let guardSkipped = false;
+  // v3.1-a: links checked in this pass, so one shared by several people is opened once.
+  const linkChecks = new Map<string, PersonMediaCheck>();
   const done = <T,>(result: T) => {
     if (unrecorded) console.error('[broadcast-core] sent messages not recorded in the inbox', { count: unrecorded });
     return { ...result, ...(guardHeldUntil ? { guardHeldUntil, guardHeld, progressed: index > 0 || guardSkipped } : {}) };
@@ -535,6 +545,35 @@ export async function deliverBroadcast(
     // before the first recipient, so every pass makes progress.
     if ((index > 0 || guardSkipped) && options?.deadline !== undefined && Date.now() >= options.deadline) return done({ throttled: false, sent, timedOut: true });
     const content = contentFor(recipient);
+    // v3.1-a: a person whose own file cannot be used is failed with the reason, before they take a weekly-limit slot or a
+    // cost claim. Links are normally checked before the pass (checkCampaignMediaLinks); here for "Retry failed".
+    if (options && plan.personMediaKind) {
+      const link = recipient.headerMediaUrl;
+      let check: PersonMediaCheck = { ok: true };
+      if (!link) check = { ok: false, final: true, message: PERSON_MEDIA_MESSAGES.missing };
+      else if (!recipient.mediaChecked) {
+        check = linkChecks.get(link) ?? await checkPersonMediaLink(link, plan.personMediaKind);
+        linkChecks.set(link, check);
+      }
+      if (!check.ok) {
+        // Paused or cancelled meanwhile: this person and the rest stay as they are.
+        if (await options.shouldStop?.()) return done({ throttled: false, sent, stopped: true });
+        options.assertLease();
+        guardSkipped = true;
+        // Not a delivery failure, so no failure tag.
+        const refused = await db.from('broadcast_recipients')
+          .update({ status: 'failed', error_message: check.message, error_code: check.final ? MEDIA_LINK_SKIP_CODE : null, outcome_uncertain_at: null })
+          .eq('id', recipient.recipientRowId)
+          .in('status', ['pending', 'failed']);
+        if (refused.error) throw new Error('Broadcast recipient persistence failed');
+        continue;
+      }
+      if (!recipient.mediaChecked) {
+        const stamped = await db.from('broadcast_recipients')
+          .update({ header_media_checked_at: new Date().toISOString() }).eq('id', recipient.recipientRowId);
+        if (stamped.error) throw new Error('Broadcast recipient persistence failed');
+      }
+    }
     const guardKey = broadcastGuardKey(plan.broadcastId, recipient.recipientRowId);
     let guardReserved = false;
     let guardTaken = false;
@@ -586,6 +625,8 @@ export async function deliverBroadcast(
     }
     index++;
     const { templateName, templateLanguage, templateRow, headerMediaUrl, tracked, extras, carousel, flowButtons } = content;
+    // Their own file or nothing: with one per person the campaign's or template's header is never used.
+    const header = plan.personMediaKind ? recipient.headerMediaUrl : headerMediaUrl;
     // A BSUID is opaque and has one correct form: no trunk-prefix variants.
     const variants = isBusinessScopedUserId(recipient.phone) ? [recipient.phone] : phoneVariants(recipient.phone);
     let sentMessageId: string | null = null;
@@ -630,14 +671,15 @@ export async function deliverBroadcast(
           language: templateLanguage,
           template: templateRow ?? undefined,
           params: frozen?.body ?? recipient.params,
-          ...((options && (headerMediaUrl || (tracked >= 0 && recipient.clickToken))) || cards || flowTokens || Object.keys(extras).length
+          ...((options && (header || (tracked >= 0 && recipient.clickToken))) || cards || flowTokens || Object.keys(extras).length
             ? { messageParams: {
                 ...extras,
                 // Card extras are merged into `cards` above, never sent as such.
                 cards: undefined,
                 ...(cards ? { cards } : {}),
                 ...(flowTokens ? { flowTokens } : {}),
-                ...(options && headerMediaUrl && !carousel ? { headerMediaUrl: await providerMediaUrl(options.accountId, headerMediaUrl) } : {}),
+                // A person's own link is public and goes out as it is; it is never one of our private media links.
+                ...(options && header && !carousel ? { headerMediaUrl: plan.personMediaKind ? header : await providerMediaUrl(options.accountId, header) } : {}),
                 ...(options && tracked >= 0 && recipient.clickToken ? { buttonParams: { [tracked]: recipient.clickToken } } : {}),
               } }
             : {}),
@@ -713,7 +755,7 @@ export async function deliverBroadcast(
             templateName,
             contentText: templateContentText(templateRow,
               (carousel ? splitFrozenParams(templateRow!, recipient.params).body : undefined) ?? recipient.params),
-            mediaUrl: carousel ? null : (headerMediaUrl || null),
+            mediaUrl: carousel ? null : (header || null),
             sendRoute,
           });
         } catch {
