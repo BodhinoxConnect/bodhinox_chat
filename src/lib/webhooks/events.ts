@@ -49,6 +49,9 @@ export const WEBHOOK_EVENTS = [
   'conversation.assigned', // a conversation was assigned to a team member
   'conversation.closed', // a conversation was closed
   'deal.created', // a deal was created
+  // Customer tickets (v2.2-e): queued with the change, delivered by tickets.event while CUSTOMER_TICKETS_ENABLED is on.
+  'ticket.created', // a customer ticket was created (ids only)
+  'ticket.status_changed', // a customer ticket changed status (ids only)
 ] as const;
 
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
@@ -70,6 +73,13 @@ export type CrmWebhookEvent = (typeof CRM_WEBHOOK_EVENTS)[number];
 
 export function isCrmWebhookEvent(value: unknown): value is CrmWebhookEvent {
   return typeof value === 'string' && (CRM_WEBHOOK_EVENTS as readonly string[]).includes(value);
+}
+
+/** The customer ticket events (v2.2-e), selectable only while CUSTOMER_TICKETS_ENABLED is on. */
+export const TICKET_WEBHOOK_EVENTS = ['ticket.created', 'ticket.status_changed'] as const satisfies readonly WebhookEvent[];
+
+export function isTicketWebhookEvent(value: unknown): value is (typeof TICKET_WEBHOOK_EVENTS)[number] {
+  return typeof value === 'string' && (TICKET_WEBHOOK_EVENTS as readonly string[]).includes(value);
 }
 
 /** Server only (web and worker), off unless exactly "true". The browser reads it from GET /api/account/webhooks. */
@@ -116,6 +126,8 @@ export const WEBHOOK_EVENT_DESCRIPTIONS: Record<WebhookEvent, string> = {
   'conversation.assigned': 'A conversation was assigned to a team member',
   'conversation.closed': 'A conversation was closed',
   'deal.created': 'A deal was created',
+  'ticket.created': 'A customer ticket was created (ids only, never its text)',
+  'ticket.status_changed': 'A customer ticket changed status (ids only, never its text)',
 };
 
 /** Type-narrow an unknown value into a valid `WebhookEvent`. */
@@ -207,6 +219,8 @@ export const WEBHOOK_EVENT_SCOPE: Record<WebhookEvent, WebhookEventScope> = {
   'conversation.assigned': 'conversation',
   'conversation.closed': 'conversation',
   'deal.created': 'workspace',
+  'ticket.created': 'workspace',
+  'ticket.status_changed': 'workspace',
 };
 
 export function isWebhookChannel(value: unknown): value is WebhookChannel {

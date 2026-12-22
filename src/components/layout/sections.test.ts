@@ -208,3 +208,14 @@ describe('Tasks tab (v1.3-h)', () => {
     expect(breadcrumbFor('/tasks', buildSections(['whatsapp'], { tasks: true })).map((c) => c.labelKey)).toEqual(['sales', 'tasks']);
   });
 });
+
+describe('Tickets tab (v2.2-e)', () => {
+  it('is in Sales after Tasks only while the switch is on, within the tab limit', () => {
+    const sales = (opts?: { tasks?: boolean; tickets?: boolean }) => buildSections(['whatsapp'], opts).find((s) => s.id === 'sales')!.tabs.map((tab) => tab.href);
+    expect(sales({ tickets: false })).toEqual(sales());
+    expect(sales({ tickets: true })).toEqual([...sales(), '/tickets']);
+    expect(sales({ tasks: true, tickets: true })).toEqual([...sales(), '/tasks', '/tickets']);
+    expect(sales({ tasks: true, tickets: true }).length).toBeLessThanOrEqual(MAX_TABS);
+    expect(breadcrumbFor('/tickets', buildSections(['whatsapp'], { tickets: true })).map((c) => c.labelKey)).toEqual(['sales', 'tickets']);
+  });
+});

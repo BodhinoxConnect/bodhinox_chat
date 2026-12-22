@@ -36,7 +36,7 @@ vi.mock('@/lib/whatsapp/meta-api', async (original) => ({
 const routeModules = import.meta.glob('/src/app/api/**/route.ts');
 const databases = fixtureDatabaseUrls();
 
-type Extra = Record<'task' | 'list' | 'segment' | 'team' | 'paymentLink' | 'media' | 'note' | 'attribute' | 'schedule'
+type Extra = Record<'task' | 'ticket' | 'ticketView' | 'ticketField' | 'list' | 'segment' | 'team' | 'paymentLink' | 'media' | 'note' | 'attribute' | 'schedule'
   | 'savedFilter' | 'form' | 'mediaKey' | 'igTemplate' | 'igAccount' | 'customField' | 'dealNote' | 'shopProduct' | 'aiAgent' | 'rewritePrompt' | 'voiceMessage' | 'aiSource' | 'savedReport' | 'autoDiscount' | 'review' | 'collection'
   | 'platformImport' | 'metaSyncVariant'
   | 'variant' | 'customerGroup' | 'priceList' | 'discountRule' | 'giftRule' | 'emailCampaign' | 'purchaseOrder' | 'purchaseOrderLine'
@@ -104,6 +104,8 @@ const INCOMING_HOOKS_ON = { INCOMING_HOOKS_ENABLED: 'true' };
 const CHAT_LINKS_ON = { CHAT_SOURCE_TRACKING_ENABLED: 'true' };
 // Tasks on leads (v1.3-h): /api/tasks answers 404 while the switch is off, before any lookup.
 const TASKS_ON = { TASKS_ON_LEADS_ENABLED: 'true' };
+// Customer tickets (v2.2-d): likewise.
+const TICKETS_ON = { CUSTOMER_TICKETS_ENABLED: 'true' };
 // v2.4-f and v2.4-j: both answer 404 to everyone while their switch is off, so their cases run with it on.
 const WEB_FORMS_ON = { WEB_FORMS_ENABLED: 'true' };
 const HIDE_MESSAGE_ON = { HIDE_MESSAGE_ENABLED: 'true' };
@@ -285,6 +287,12 @@ export const CASES: Case[] = [
   // Batch 3: another workspace's booking has no deal options; another workspace's contact has no bookings card.
   { route: 'appointments/[id]/deals', method: 'GET', params: id('appointmentId') },
   { route: 'tasks/[id]', method: 'PATCH', params: extra('task'), body: () => ({ title: 'p15 taken over', status: 'done' }), env: TASKS_ON },
+  { route: 'tickets/[id]', method: 'GET', params: extra('ticket'), env: TICKETS_ON },
+  { route: 'tickets/[id]', method: 'PATCH', params: extra('ticket'), body: () => ({ subject: 'p15 taken over', status: 'closed' }), env: TICKETS_ON },
+  { route: 'tickets/views/[id]', method: 'PATCH', params: extra('ticketView'), body: () => ({ name: 'p15 taken over' }), env: TICKETS_ON },
+  { route: 'tickets/views/[id]', method: 'DELETE', params: extra('ticketView'), env: TICKETS_ON },
+  { route: 'tickets/fields/[id]', method: 'PATCH', params: extra('ticketField'), body: () => ({ name: 'p15 taken over' }), env: TICKETS_ON },
+  { route: 'tickets/fields/[id]', method: 'DELETE', params: extra('ticketField'), env: TICKETS_ON },
   { route: 'appointments/contact/[contactId]', method: 'GET', params: (b) => ({ contactId: b.contactId }) },
   { route: 'appointments/[id]', method: 'PATCH', params: id('appointmentId'), body: () => ({ action: 'cancel', reason: 'staff', expected_version: 1 }) },
   { route: 'appointments/services/[id]', method: 'PATCH', params: rid('appointment_services'), body: () => ({ name: 'p15 tamper' }) },
@@ -697,7 +705,8 @@ const TABLES = ['contacts', 'conversations', 'messages', 'tags', 'contact_tags',
   'stock_locations', 'purchase_orders', 'purchase_order_lines', 'shop_bundle_parts', 'member_preferences',
   'support_conversations', 'support_messages', 'support_attachments', 'support_drafts', 'incoming_hooks', 'incoming_hook_receipts', 'chat_links',
   'crm_connections', 'crm_record_links', 'crm_sync_log', 'crm_backfill_runs', 'web_forms', 'web_form_drafts',
-  'email_tool_connections', 'email_tool_pushes', 'indiamart_connections', 'indiamart_leads'];
+  'email_tool_connections', 'email_tool_pushes', 'indiamart_connections', 'indiamart_leads', 'tickets', 'ticket_events', 'ticket_counters',
+  'ticket_fields', 'ticket_field_values', 'ticket_views', 'ticket_settings', 'ticket_customer_notices'];
 
 async function existingTables(): Promise<string[]> {
   const rows = await fixtureOwnerPool().query<{ t: string }>(
@@ -732,6 +741,9 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
     [a, `p15 widget ${tag}`, `wk_${randomUUID().replace(/-/g, '').slice(0, 24)}`]);
   return {
     task: await one("INSERT INTO tasks(account_id,kind,title,conversation_id,about_chat,created_by) VALUES($1,'manual',$2,$3,true,$4)", [a, `p15 task ${tag}`, t.conversationId, u]),
+    ticket: await one('INSERT INTO tickets(account_id,number,subject,contact_id,conversation_id,created_by) VALUES($1,1,$2,$3,$4,$5)', [a, `p15 ticket ${tag}`, t.contactId, t.conversationId, u]),
+    ticketView: await one("INSERT INTO ticket_views(account_id,user_id,name,filters) VALUES($1,$2,$3,'{\"overdue\":true}')", [a, u, `p15 view ${tag}`]),
+    ticketField: await one("INSERT INTO ticket_fields(account_id,name,field_type) VALUES($1,$2,'text')", [a, `p15 field ${tag}`]),
     list: await one('INSERT INTO contact_lists(account_id,user_id,name) VALUES($1,$2,$3)', [a, u, `p15 list ${tag}`]),
     segment: await one('INSERT INTO segments(account_id,user_id,name,filter) VALUES($1,$2,$3,$4::jsonb)', [a, u, `p15 segment ${tag}`,
       JSON.stringify({ conditions: [{ field: 'tags', op: 'has_any', tagIds: [t.ids.tags] }] })]),

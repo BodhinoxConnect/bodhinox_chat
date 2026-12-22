@@ -116,6 +116,17 @@ describe.skipIf(!ownerUrl || !appUrl)('analytics report routes on PostgreSQL', {
       vi.unstubAllEnvs();
     });
 
+    it('takes a ticket_summary run and schedule, and refuses the request while the switch is off (v2.2-e)', async () => {
+      h.session = { accountId: B, userId: userB, role: 'owner' };
+      vi.stubEnv('CUSTOMER_TICKETS_ENABLED', '');
+      expect(await post('ticket_summary')).toBe(400);
+      vi.stubEnv('CUSTOMER_TICKETS_ENABLED', 'true');
+      expect(await post('ticket_summary')).toBe(202);
+      await q(`INSERT INTO report_schedules(account_id,kind,cadence,hour_local,recipients,created_by,next_run_at)
+        VALUES($1,'ticket_summary','weekly',8,ARRAY[$2]::uuid[],$2,now() + interval '1 day')`, [B, userB]);
+      vi.unstubAllEnvs();
+    });
+
     it('serves the Calls page to a viewer only while the switch is on', async () => {
       h.session = { accountId: A, userId: userA, role: 'viewer' };
       vi.stubEnv('WHATSAPP_CALLING_ENABLED', '');

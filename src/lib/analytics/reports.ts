@@ -32,7 +32,8 @@
 // are not credited to anyone. A member's first responses are the customer
 // waits they answered ("Median first reply", first-reply.ts, as on the
 // leaderboard). The call summary (call_summary, calls.ts) exists only while
-// WHATSAPP_CALLING_ENABLED is on: counts and durations per day and number.
+// WHATSAPP_CALLING_ENABLED is on: counts and durations per day and number. The ticket
+// summary (ticket_summary, tickets.ts) exists only while CUSTOMER_TICKETS_ENABLED is on.
 
 import { Prisma } from '@prisma/client';
 import { authEmailTransport } from '@/lib/auth/email';
@@ -49,6 +50,7 @@ import { appointmentStats, bookingRevenue } from '@/lib/appointments/stats';
 import { buildMessageLogExport, parseMessageLogExportParams, type MessageLogExportParams } from '@/lib/reports/message-log-export';
 import { minorToDecimalString } from '@/lib/commerce/money';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { customerTicketsEnabled } from '@/lib/customer-tickets/flag';
 import { callingEnabled } from '@/lib/whatsapp/calling/flag';
 import { callSummaryRows, type CallSummaryRow } from './calls';
 import { commerceStats, type CommerceDay } from './commerce';
@@ -58,6 +60,7 @@ import { AGENT_ATTRIBUTION_CUTOFF } from './queries';
 import { firstRepliesSql } from './first-reply';
 import { parseRange, workspaceTimezone, type AnalyticsRange, type RangeInput } from './range';
 import { PDF_MAX_ROWS, toPdf } from './report-pdf';
+import { ticketSummaryRows, type TicketSummaryRow } from './tickets';
 import { deleteReportFile, putReportFile, reportObjectKey } from './report-storage';
 
 import { isReportFormat, isReportKind, isRunKind, kindAvailable, MESSAGE_LOG_KIND, SAVED_REPORT_KIND, type ReportFormat, type ReportKind, type RunKind } from './report-kinds';
@@ -463,6 +466,14 @@ export async function reportTable(tx: TenantTransaction, accountId: string, kind
       { header: 'avg_ring_seconds', value: (r) => r.avgRingSeconds },
       { header: 'missed_returned_within_1h', value: (r) => r.missedReturned },
     ], await callSummaryRows(tx, accountId, range, MAX_REPORT_ROWS + 1));
+  if (kind === 'ticket_summary')
+    return finish<TicketSummaryRow>([
+      { header: `day (${tz})`, value: (r) => r.day },
+      { header: 'opened', value: (r) => r.opened },
+      { header: 'solved', value: (r) => r.solved },
+      { header: 'became_overdue', value: (r) => r.becameOverdue },
+      { header: 'avg_hours_to_solve', value: (r) => r.avgHoursToSolve },
+    ], await ticketSummaryRows(tx, accountId, range, MAX_REPORT_ROWS + 1));
   if (kind === 'commerce_daily')
     return finish<CommerceDay>([
       { header: `day (${tz})`, value: (r) => r.day },
@@ -592,8 +603,8 @@ const audit = (tx: TenantTransaction, actor: ReportActor, action: string, report
 export async function requestReport(actor: ReportActor,
   input: { kind: unknown; range: RangeInput; email?: boolean; format?: unknown }): Promise<ReportRun> {
   assertAdmin(actor);
-  // call_summary exists only while WHATSAPP_CALLING_ENABLED is on; off, it is refused like an unknown kind.
-  if (!isReportKind(input.kind) || !kindAvailable(input.kind, callingEnabled())) throw new ReportError('invalid_kind', 400);
+  // call_summary exists only while WHATSAPP_CALLING_ENABLED is on, ticket_summary while CUSTOMER_TICKETS_ENABLED is; off, it is refused like an unknown kind.
+  if (!isReportKind(input.kind) || !kindAvailable(input.kind, callingEnabled(), customerTicketsEnabled())) throw new ReportError('invalid_kind', 400);
   if (input.format !== undefined && !isReportFormat(input.format)) throw new ReportError('invalid_format', 400);
   const kind = input.kind;
   const format: ReportFormat = input.format === 'pdf' ? 'pdf' : 'csv';
@@ -716,7 +727,7 @@ export async function runReportJob(accountId: string, payload: Record<string, un
   if (!run) return; // Already finished, failed, expired or gone.
   const params = validParams(run.params);
   const format: ReportFormat | null = run.format == null ? 'csv' : isReportFormat(run.format) ? run.format : null;
-  // A call_summary or message_log run queued before its switch was turned off is failed, not built.
+  // A call_summary, ticket_summary or message_log run queued before its switch was turned off is failed, not built.
   if (!isRunKind(run.kind) || !params || !format || (run.kind === SAVED_REPORT_KIND) !== Boolean(params.report)
     || (run.kind === MESSAGE_LOG_KIND) !== Boolean(params.log) || !runKindAvailable(run.kind))
     return markFailed(accountId, reportId, 'invalid_request');

@@ -31,7 +31,7 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
   const unreadNotifications = useUnreadNotifications();
   const { data: channels } = useWorkspaceChannels();
   // Where the page sits (Sales › Orders); the page itself shows the one large title.
-  const crumbs = breadcrumbFor(pathname, buildSections(channels?.enabled, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true }));
+  const crumbs = breadcrumbFor(pathname, buildSections(channels?.enabled, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true, tickets: channels?.tickets === true }));
   // On desktop the toolbar's tabs already name the open tab, so the breadcrumb stops at the section.
   const tabInToolbar = !showMenuToggle && crumbs.length === 2 && !crumbs[1].href;
   // Automation lists: one bar — tabs beside the title, the list's search and New at the right.

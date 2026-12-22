@@ -6699,3 +6699,133 @@ model indiamart_leads {
   @@index([account_id, received_at(sort: Desc)], map: "indiamart_leads_list")
   @@index([account_id, contact_id], map: "indiamart_leads_contact")
 }
+
+// v2.2-d customer tickets (prisma/migrations/20270315100000_customer_tickets and the key files after it). Domain code uses
+// raw SQL inside withTenant (src/lib/customer-tickets/core.ts); these models document the shape.
+model tickets {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  /// Per workspace, from ticket_counters.
+  number Int
+  subject String
+  description String?
+  /// open | pending | solved | closed (closed is final)
+  status String @default("open")
+  /// low | normal | high | urgent
+  priority String @default("normal")
+  due_at DateTime? @db.Timestamptz(6)
+  assigned_to String? @db.Uuid
+  team_id String? @db.Uuid
+  /// What the ticket is about (composite keys in SQL); never changed by the app, cleared when that record is deleted.
+  contact_id String? @db.Uuid
+  conversation_id String? @db.Uuid
+  message_id String? @db.Uuid
+  created_by String? @db.Uuid
+  solved_at DateTime? @db.Timestamptz(6)
+  closed_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  /// v2.2-e: when the worker told someone it is due soon, and when it marked it overdue; both cleared when due_at changes.
+  due_alert_sent_at DateTime? @db.Timestamptz(6)
+  overdue_marked_at DateTime? @db.Timestamptz(6)
+  @@unique([account_id, id])
+  @@unique([account_id, number])
+  @@index([due_at], map: "tickets_due_open_idx")
+  @@index([account_id, status, due_at], map: "tickets_status_idx")
+  // Partial indexes (WHERE in SQL).
+  @@index([account_id, contact_id], map: "tickets_contact_idx")
+  @@index([account_id, conversation_id], map: "tickets_conversation_idx")
+  @@index([account_id, message_id], map: "tickets_message_idx")
+  @@index([account_id, assigned_to], map: "tickets_assignee_idx")
+  @@index([account_id, team_id], map: "tickets_team_idx")
+}
+
+/// Append-only history of a ticket; goes with it.
+model ticket_events {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  ticket_id String @db.Uuid
+  actor_id String? @db.Uuid
+  /// created | status | priority | assignee | team | due | subject | description
+  kind String
+  /// Enum words, ids or ISO times only; never the text of a subject or description.
+  from_value String?
+  to_value String?
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@index([account_id, ticket_id, created_at], map: "ticket_events_ticket_idx")
+}
+
+/// The next ticket number of each workspace.
+model ticket_counters {
+  account_id String @id @db.Uuid
+  next_number Int @default(1)
+}
+
+// v2.2-e customer tickets, part 2 (prisma/migrations/20270316100200_ticket_part2_tables and the key files after it).
+/// The workspace's own ticket fields; apart from custom_fields, which are the contact's.
+model ticket_fields {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  name String
+  /// text | number | date | choice; fixed once made
+  field_type String
+  choices Json?
+  position Int @default(0)
+  created_by String? @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+}
+
+/// One ticket's value for one field, as checked text; goes with the ticket or the field.
+model ticket_field_values {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  ticket_id String @db.Uuid
+  field_id String @db.Uuid
+  value String
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@unique([account_id, ticket_id, field_id])
+  @@index([account_id, field_id], map: "ticket_field_values_field_idx")
+}
+
+/// A member's private saved views of the Tickets page; never the search text.
+model ticket_views {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  user_id String @db.Uuid
+  name String
+  filters Json @default("{}")
+  position Int @default(0)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@index([account_id, user_id, position], map: "ticket_views_user_idx")
+}
+
+/// The "your ticket is solved" message, off by default; the text is the admin's own.
+model ticket_settings {
+  account_id String @id @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  solved_message_enabled Boolean @default(false)
+  solved_message_text String?
+  updated_by String? @db.Uuid
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+}
+
+/// One requested solved message per ticket and status change; the worker writes the outcome.
+model ticket_customer_notices {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  ticket_id String @db.Uuid
+  /// The ticket_events row of the change to solved.
+  event_id String @db.Uuid
+  conversation_id String @db.Uuid
+  requested_by String? @db.Uuid
+  /// pending | sending | sent | skipped | failed | unknown (may have been sent: a person checks, nothing re-sends)
+  status String @default("pending")
+  reason String?
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@unique([account_id, event_id])
+  @@index([account_id, ticket_id, created_at], map: "ticket_customer_notices_ticket_idx")
+}

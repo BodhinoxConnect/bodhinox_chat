@@ -4,10 +4,12 @@ import {
   CALL_WEBHOOK_EVENTS,
   CRM_WEBHOOK_EVENTS,
   WEBHOOK_CHANNELS,
+  TICKET_WEBHOOK_EVENTS,
   WEBHOOK_EVENTS,
   WEBHOOK_EVENT_DESCRIPTIONS,
   WEBHOOK_EVENT_SCOPE,
   endpointChannels,
+  isTicketWebhookEvent,
   isWebhookEvent,
   normalizeEvents,
   normalizeWebhookChannels,
@@ -36,6 +38,15 @@ describe('call events (v2.0-g)', () => {
     ]);
     expect(normalizeEvents([...CALL_EVENT_TYPES])).toEqual(CALL_WEBHOOK_EVENTS);
     for (const event of CALL_WEBHOOK_EVENTS) expect(WEBHOOK_EVENT_SCOPE[event]).toBe('whatsapp');
+  });
+});
+
+describe('ticket events (v2.2-e)', () => {
+  it('are known events about the workspace', () => {
+    expect(TICKET_WEBHOOK_EVENTS).toEqual(['ticket.created', 'ticket.status_changed']);
+    expect(normalizeEvents([...TICKET_WEBHOOK_EVENTS])).toEqual(TICKET_WEBHOOK_EVENTS);
+    for (const event of TICKET_WEBHOOK_EVENTS) expect(WEBHOOK_EVENT_SCOPE[event]).toBe('workspace');
+    expect(WEBHOOK_EVENTS.filter(isTicketWebhookEvent)).toEqual(TICKET_WEBHOOK_EVENTS);
   });
 });
 
