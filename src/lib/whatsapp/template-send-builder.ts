@@ -263,6 +263,8 @@ function buttonNeedsSendParam(
     case 'PHONE_NUMBER':
     case 'FLOW':
       return override !== undefined;
+    case 'VOICE_CALL':
+      return false;
   }
 }
 
@@ -311,6 +313,9 @@ function buildButtonComponent(
     case 'PHONE_NUMBER':
       // PHONE_NUMBER buttons never accept send-time params per Meta —
       // return null even if an override snuck through.
+      return null;
+    case 'VOICE_CALL':
+      // Meta needs no send-time value for a call button.
       return null;
     case 'FLOW':
       // The override is this send's flow token (see SendTimeParams.flowTokens).

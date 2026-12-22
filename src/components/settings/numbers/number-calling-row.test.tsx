@@ -7,7 +7,9 @@ import messages from '../../../../messages/en.json';
 vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
 vi.mock('@/components/ui/confirm-dialog', () => ({ useConfirm: () => async () => true }));
 
-import { CallingRowView, NumberCallingRow, PermissionSettings, showPermissionSettings, type CallingView } from './number-calling-row';
+import {
+  CallHoursSettings, CallingRowView, NumberCallingRow, PermissionSettings, showCallHoursSettings, showPermissionSettings, type CallingView,
+} from './number-calling-row';
 
 const render = (node: React.ReactNode) =>
   renderToStaticMarkup(<NextIntlClientProvider locale="en" messages={messages}>{node}</NextIntlClientProvider>);
@@ -84,6 +86,46 @@ describe('call permission settings (v2.0-c)', () => {
     expect(html).toContain('value="en_US"');
     expect(html).toContain('>Save<');
     const locked = render(<PermissionSettings url="/x" view={on} canEdit={false} onSaved={noop} />);
+    expect(locked).not.toContain('>Save<');
+    expect(switchDisabled(locked)).toBe(true);
+  });
+});
+
+describe('calling hours settings (left-a)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const hours = (mode: 'always' | 'workspace' | 'custom', missed: Partial<NonNullable<CallingView['missed_call']>> = {}) => view({
+    enabled: true, call_hours: { mode, week: mode === 'custom' ? { mon: [{ start: '09:00', end: '18:00' }] } : {} },
+    missed_call: { enabled: false, text: null, template_name: null, template_language: null, template_usable: false, ...missed },
+  });
+
+  it('show only with the build switch on and calling on for the number', () => {
+    vi.stubEnv('NEXT_PUBLIC_WHATSAPP_CALLING_ENABLED', 'true');
+    vi.stubEnv('NEXT_PUBLIC_WHATSAPP_CALL_HOURS_ENABLED', '');
+    expect(showCallHoursSettings(hours('always'))).toBe(false);
+    vi.stubEnv('NEXT_PUBLIC_WHATSAPP_CALL_HOURS_ENABLED', 'true');
+    expect(showCallHoursSettings(hours('always'))).toBe(true);
+    expect(showCallHoursSettings({ ...hours('always'), enabled: false })).toBe(false);
+    expect(showCallHoursSettings(view({ enabled: true }))).toBe(false);
+  });
+
+  it('show the week only for own hours', () => {
+    const week = messages.Settings.workingHours.closed;
+    expect(render(<CallHoursSettings url="/x" view={hours('custom')} canEdit onSaved={noop} />)).toContain(week);
+    for (const mode of ['always', 'workspace'] as const) {
+      expect(render(<CallHoursSettings url="/x" view={hours(mode)} canEdit onSaved={noop} />)).not.toContain(week);
+    }
+  });
+
+  it('hold the saved message and warn about a template that cannot be sent', () => {
+    const t = messages.whatsappNumbers.callHours;
+    const saved = { enabled: true, text: 'Sorry we missed you', template_name: 'call_back', template_language: 'en_US' };
+    const html = render(<CallHoursSettings url="/x" view={hours('always', saved)} canEdit onSaved={noop} />);
+    for (const text of ['Sorry we missed you', 'value="call_back"', '19/1024', t.templateUnusable]) expect(html).toContain(text);
+    expect(render(<CallHoursSettings url="/x" view={hours('always', { ...saved, template_usable: true })} canEdit onSaved={noop} />)).not.toContain(t.templateUnusable);
+  });
+
+  it('are locked for a non-editor', () => {
+    const locked = render(<CallHoursSettings url="/x" view={hours('always')} canEdit={false} onSaved={noop} />);
     expect(locked).not.toContain('>Save<');
     expect(switchDisabled(locked)).toBe(true);
   });

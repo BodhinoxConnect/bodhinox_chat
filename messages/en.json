@@ -6065,6 +6065,7 @@
       "placeholderUrlWarning": "This is still the sample link (example.com). Replace it with your own URL before submitting.",
       "placeholderPhoneWarning": "This is still the sample number (+10000000000). Replace it with your business phone number before submitting.",
       "btnFlow": "Form",
+      "btnVoiceCall": "WhatsApp call",
       "flowFormLabel": "Form opened by this button",
       "flowFormPick": "Pick a published form",
       "flowFormPicked": "Form selected. Pick again to change it.",
@@ -9734,6 +9735,9 @@
       "buttonPlaceholderUrl": "Button #{n} still uses the sample link {url}. Replace it with your own link before submitting.",
       "buttonPlaceholderPhone": "Button #{n} still uses the sample number {phone}. Replace it with your business phone number before submitting.",
       "tooManyFlowButtons": "Templates can have at most {max} form button (found {got}).",
+      "tooManyVoiceCallButtons": "Templates can have at most {max} WhatsApp call button (found {got}).",
+      "voiceCallButtonTextTooLong": "Button #{n}: the text of a WhatsApp call button can have at most {max} characters.",
+      "voiceCallButtonOff": "WhatsApp call buttons are not turned on here. Remove the button to submit this template.",
       "flowButtonMissingForm": "Button {n}: pick a published form.",
       "flowButtonBadScreen": "Button {n}: the form's first screen isn't valid. Pick the form again.",
       "flowButtonBadAction": "Button {n}: this form button type isn't supported.",
@@ -11645,6 +11649,27 @@
         "checkFailed": "Could not reach Meta to check this number. Try again in a minute.",
         "invalid": "Choose whether calling is on or off."
       }
+    },
+    "callHours": {
+      "title": "Calling hours",
+      "modeAlways": "Always",
+      "modeWorkspace": "Same as working hours",
+      "modeCustom": "Own hours",
+      "declineHint": "Outside these hours a call is declined and recorded as missed. With no open day, calls ring at any time. Times use the workspace time zone.",
+      "missedSwitch": "Send a message after a missed call",
+      "messageLabel": "Message",
+      "messagePlaceholder": "Sorry we missed your call. How can we help?",
+      "messageHint": "Sent only when the customer wrote to you in the last 24 hours. Otherwise the template below is sent, or nothing. Never sent to contacts who opted out.",
+      "templateName": "Template name",
+      "templateLanguage": "Language",
+      "templateHint": "An approved utility template without variables, used when the 24-hour window is closed.",
+      "templateUnusable": "This template cannot be sent now. Check that it is an approved utility template without variables.",
+      "save": "Save",
+      "saved": "Calling hours updated",
+      "saveFailed": "Could not update the calling hours.",
+      "invalidHours": "Add at least one open day with valid times.",
+      "invalidTemplate": "Choose an approved utility template of this number without variables, or leave the name and language empty.",
+      "missedCallEmpty": "Write a message or choose a template first."
     },
     "marketingRoute": {
       "title": "Optimised marketing delivery",
@@ -25697,6 +25722,7 @@
         "noAnswer": "No answer"
       },
       "notReturned": "Not returned",
+      "outsideHours": "Outside calling hours",
       "formerMember": "Former teammate",
       "openChat": "Open chat",
       "export": "Export CSV",
@@ -25884,7 +25910,11 @@
       "loadFailed": "Teammates could not be loaded. Try again.",
       "ringingFor": "Ringing for {name}",
       "takeOver": "Take over",
-      "targetUnavailable": "That teammate cannot take this call right now"
+      "targetUnavailable": "That teammate cannot take this call right now",
+      "close": "Close",
+      "watchingCount": "{count, plural, one {# call is ringing for a teammate} other {# calls are ringing for teammates}}",
+      "show": "Show calls",
+      "hide": "Hide calls"
     },
     "bridge": {
       "addTeammate": "Add teammate",
@@ -25909,7 +25939,8 @@
       "declined": "Your teammate declined",
       "failed": "The teammate could not be connected. The call goes on.",
       "micDenied": "Allow microphone access in your browser to join the call",
-      "busy": "One of you is already on another call"
+      "busy": "One of you is already on another call",
+      "recordingNotice": "This call is being recorded"
     }
   },
   "Pwa": {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACCEPTED_CAP_SECONDS, DIAL_TIMEOUT_SECONDS, nextCallState, RING_TIMEOUT_SECONDS, type CallEvent, type CallStateRow, type CallStatus } from './state';
+import { ACCEPTED_CAP_SECONDS, DIAL_TIMEOUT_SECONDS, nextCallState, outsideHoursTransition, RING_TIMEOUT_SECONDS, type CallEvent, type CallStateRow, type CallStatus } from './state';
 
 const t0 = new Date('2027-01-29T10:00:00Z');
 const at = (s: number) => new Date(t0.getTime() + s * 1000);
@@ -246,5 +246,23 @@ describe('nextCallState for a call we placed (v2.0-c)', () => {
 
   it('a webhook never creates an outbound row', () => {
     expect(nextCallState(null, answerSdp())).toBeNull();
+  });
+});
+
+describe('a call outside calling hours (left-a)', () => {
+  it('is missed the moment it came in, without SDP and without ringing', () => {
+    expect(outsideHoursTransition(t0)).toEqual({
+      patch: {
+        status: 'missed', started_at: t0, ended_at: t0, ended_by: 'webhook', sdp_offer: null, sdp_answer: null, answered_by: null, last_event_at: t0,
+      },
+      becameRinging: false, becameMissed: true,
+    });
+  });
+
+  it('stays as it is when Meta then reports its end, the decline, or the sweep runs', () => {
+    const stored = row(outsideHoursTransition(t0).patch.status);
+    for (const event of [unanswered(), terminate(), { type: 'rejected', at: at(3) }, { type: 'sweep_timeout', at: at(200) }] as CallEvent[]) {
+      expect(nextCallState(stored, event)).toBeNull();
+    }
   });
 });

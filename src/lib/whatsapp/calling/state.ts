@@ -20,6 +20,9 @@
  * webhook. It stores Meta's SDP answer once while open (the ACCEPTED status may be delivered first), is never 'missed' (unanswered or cancelled = 'failed',
  * declined = 'rejected') and keeps answered_by, the member who placed it. A dial with no outcome after
  * DIAL_TIMEOUT_SECONDS is closed as 'unknown'.
+ *
+ * left-a (calling hours): a call first seen outside the number's hours is written straight as missed by
+ * outsideHoursTransition, never ringing and never with SDP. nextCallState does not know about hours.
  */
 export type CallStatus = 'ringing' | 'accepted' | 'completed' | 'missed' | 'rejected' | 'failed' | 'dialing' | 'unknown';
 
@@ -142,6 +145,14 @@ function nextOutboundState(current: CallStateRow, event: CallEvent): CallTransit
       break;
   }
   return patch && { patch, becameRinging: false, becameMissed: false };
+}
+
+/** left-a: a new inbound call outside the number's calling hours: missed the moment it came in. */
+export function outsideHoursTransition(at: Date): CallTransition {
+  return result({
+    status: 'missed', started_at: at, ended_at: at, ended_by: 'webhook', sdp_offer: null, sdp_answer: null,
+    answered_by: null, last_event_at: at,
+  }, false, false);
 }
 
 /**

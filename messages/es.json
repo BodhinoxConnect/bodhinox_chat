@@ -6065,6 +6065,7 @@
       "placeholderUrlWarning": "Este sigue siendo el enlace de ejemplo (example.com). Reemplázalo por tu propia URL antes de enviar.",
       "placeholderPhoneWarning": "Este sigue siendo el número de ejemplo (+10000000000). Reemplázalo por el teléfono de tu empresa antes de enviar.",
       "btnFlow": "Formulario",
+      "btnVoiceCall": "Llamada de WhatsApp",
       "flowFormLabel": "Formulario que abre este botón",
       "flowFormPick": "Elige un formulario publicado",
       "flowFormPicked": "Formulario elegido. Vuelve a elegir para cambiarlo.",
@@ -9734,6 +9735,9 @@
       "buttonPlaceholderUrl": "El botón #{n} todavía usa el enlace de ejemplo {url}. Sustitúyelo por tu propio enlace antes de enviar la plantilla.",
       "buttonPlaceholderPhone": "El botón #{n} todavía usa el número de ejemplo {phone}. Sustitúyelo por el teléfono de tu empresa antes de enviar la plantilla.",
       "tooManyFlowButtons": "Las plantillas pueden tener como máximo {max} botón de formulario (hay {got}).",
+      "tooManyVoiceCallButtons": "Las plantillas pueden tener como máximo {max} botón de llamada de WhatsApp (hay {got}).",
+      "voiceCallButtonTextTooLong": "Botón #{n}: el texto de un botón de llamada de WhatsApp puede tener como máximo {max} caracteres.",
+      "voiceCallButtonOff": "Los botones de llamada de WhatsApp no están activados aquí. Quita el botón para enviar esta plantilla.",
       "flowButtonMissingForm": "Botón {n}: elige un formulario publicado.",
       "flowButtonBadScreen": "Botón {n}: la primera pantalla del formulario no es válida. Vuelve a elegir el formulario.",
       "flowButtonBadAction": "Botón {n}: este tipo de botón de formulario no es compatible.",
@@ -11645,6 +11649,27 @@
         "checkFailed": "No se pudo contactar con Meta para comprobar este número. Inténtalo de nuevo en un minuto.",
         "invalid": "Elige si las llamadas están activadas o desactivadas."
       }
+    },
+    "callHours": {
+      "title": "Horario de llamadas",
+      "modeAlways": "Siempre",
+      "modeWorkspace": "Igual que el horario de atención",
+      "modeCustom": "Horario propio",
+      "declineHint": "Fuera de este horario la llamada se rechaza y se registra como perdida. Si no hay ningún día abierto, las llamadas suenan a cualquier hora. Se usa la zona horaria del espacio de trabajo.",
+      "missedSwitch": "Enviar un mensaje después de una llamada perdida",
+      "messageLabel": "Mensaje",
+      "messagePlaceholder": "Sentimos no haber atendido tu llamada. ¿En qué podemos ayudarte?",
+      "messageHint": "Solo se envía si el cliente te escribió en las últimas 24 horas. Si no, se envía la plantilla de abajo, o nada. Nunca se envía a contactos que se dieron de baja.",
+      "templateName": "Nombre de la plantilla",
+      "templateLanguage": "Idioma",
+      "templateHint": "Una plantilla de utilidad aprobada y sin variables, para cuando la ventana de 24 horas está cerrada.",
+      "templateUnusable": "Esta plantilla no se puede enviar ahora. Comprueba que sea una plantilla de utilidad aprobada y sin variables.",
+      "save": "Guardar",
+      "saved": "Horario de llamadas actualizado",
+      "saveFailed": "No se pudo actualizar el horario de llamadas.",
+      "invalidHours": "Añade al menos un día abierto con horas válidas.",
+      "invalidTemplate": "Elige una plantilla de utilidad aprobada de este número y sin variables, o deja vacíos el nombre y el idioma.",
+      "missedCallEmpty": "Primero escribe un mensaje o elige una plantilla."
     },
     "marketingRoute": {
       "title": "Entrega de marketing optimizada",
@@ -25697,6 +25722,7 @@
         "noAnswer": "Sin respuesta"
       },
       "notReturned": "Sin devolver",
+      "outsideHours": "Fuera del horario de llamadas",
       "formerMember": "Antiguo miembro del equipo",
       "openChat": "Abrir chat",
       "export": "Exportar CSV",
@@ -25884,7 +25910,11 @@
       "loadFailed": "No se pudieron cargar los compañeros. Inténtalo de nuevo.",
       "ringingFor": "Sonando para {name}",
       "takeOver": "Tomar la llamada",
-      "targetUnavailable": "Ese compañero no puede atender esta llamada ahora"
+      "targetUnavailable": "Ese compañero no puede atender esta llamada ahora",
+      "close": "Cerrar",
+      "watchingCount": "{count, plural, one {# llamada suena para un compañero} other {# llamadas suenan para compañeros}}",
+      "show": "Ver llamadas",
+      "hide": "Ocultar llamadas"
     },
     "bridge": {
       "addTeammate": "Añadir compañero",
@@ -25909,7 +25939,8 @@
       "declined": "Tu compañero ha rechazado la invitación",
       "failed": "No se pudo conectar al compañero. La llamada continúa.",
       "micDenied": "Permite el acceso al micrófono en tu navegador para unirte a la llamada",
-      "busy": "Uno de los dos ya está en otra llamada"
+      "busy": "Uno de los dos ya está en otra llamada",
+      "recordingNotice": "Esta llamada se está grabando"
     }
   },
   "Pwa": {

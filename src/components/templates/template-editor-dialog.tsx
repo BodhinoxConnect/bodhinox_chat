@@ -41,6 +41,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import type { MessageTemplate, TemplateButton, TemplateKind } from '@/types';
+import { callHoursPublicEnabled } from '@/lib/whatsapp/calling/flag';
 import { TEMPLATE_TTL_PRESETS, templateTtlUiEnabled } from '@/lib/whatsapp/template-ttl';
 import { formatTtl } from './template-ttl-note';
 import { TemplateLanguageSelect } from './template-language-select';
@@ -49,6 +50,7 @@ import { usePublishedForms } from '@/components/flows/forms/use-pickers';
 import { metaScreenId } from '@/lib/whatsapp/forms/definition';
 import {
   BUTTON_TYPES_BY_KIND,
+  buttonTypesFor,
   CARD_BUTTON_TYPES,
   CATEGORIES_BY_KIND,
   HEADER_FORMATS_BY_KIND,
@@ -636,7 +638,7 @@ export function TemplateEditorDialog({
                           <ButtonFields
                             key={i}
                             button={btn}
-                            types={BUTTON_TYPES_BY_KIND[kind]}
+                            types={buttonTypesFor(kind, callHoursPublicEnabled())}
                             onType={(type) =>
                               setForm((prev) => ({
                                 ...prev,
@@ -807,6 +809,7 @@ function ButtonFields({
     PHONE_NUMBER: t('btnPhone'),
     COPY_CODE: t('btnCopyCode'),
     FLOW: t('btnFlow'),
+    VOICE_CALL: t('btnVoiceCall'),
   };
   const small = `${inputCls} h-8 text-xs`;
   return (
@@ -835,7 +838,7 @@ function ButtonFields({
           aria-label={t('btnLabelPlaceholder')}
           placeholder={t('btnLabelPlaceholder')}
           value={button.text}
-          maxLength={TEMPLATE_LIMITS.buttonTextMaxLength}
+          maxLength={button.type === 'VOICE_CALL' ? TEMPLATE_LIMITS.voiceCallTextMaxLength : TEMPLATE_LIMITS.buttonTextMaxLength}
           onChange={(e) => onPatch({ text: e.target.value })}
           className={`flex-1 ${small}`}
         />

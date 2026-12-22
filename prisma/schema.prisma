@@ -5352,6 +5352,13 @@ model whatsapp_call_settings {
   auto_permission_request Boolean @default(false)
   permission_template_name String?
   permission_template_language String?
+  /// left-a (20270311100000): calling hours ('always', 'workspace' or 'custom' with call_hours) and the missed-call message.
+  call_hours_mode String @default("always")
+  call_hours Json?
+  missed_call_message_enabled Boolean @default(false)
+  missed_call_message String?
+  missed_call_template_name String?
+  missed_call_template_language String?
   @@id([account_id, whatsapp_config_id])
 }
 
@@ -5381,6 +5388,8 @@ model whatsapp_calls {
   updated_at DateTime @db.Timestamptz(6) @default(now())
   /// v2.0-h (20270211800000): the members a ringing call was sent to; empty = the normal ring rule. Worker only.
   ring_user_ids String[] @db.Uuid
+  /// left-a (20270311100100): came in outside the number's calling hours; always a missed inbound call (CHECK).
+  outside_hours Boolean @default(false)
   /// 20270228200000 (v2.1-j): the AFTER INSERT OR UPDATE OF status trigger whatsapp_calls_crm_call_log (queue_crm_call_log) queues crm.sync call_log jobs; owned by the SQL.
   @@unique([account_id, id])
   @@unique([account_id, meta_call_id])

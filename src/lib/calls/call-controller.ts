@@ -43,11 +43,11 @@ export interface MineInfo extends CallInfo {
 /** v2.0-h, owner and admin: a call that rings for someone else. */
 export interface WatchedInfo extends CallInfo { ringing_for: string | null }
 /** v2.0-h: a teammate asks this member to join a live call. */
-export interface BridgeInviteInfo { bridge_id: string; expires_at: string; from: { name: string | null }; call: CallInfo }
+export interface BridgeInviteInfo { bridge_id: string; expires_at: string; from: { name: string | null }; call: CallInfo; recording?: boolean }
 /** v2.0-h: a live call with a teammate on it, seen by either of the two. */
 export interface BridgeInfo {
   bridge_id: string; call_id: string; role: 'host' | 'guest'; status: string; handed_over: boolean;
-  peer: { id: string; name: string | null }; call?: CallInfo;
+  peer: { id: string; name: string | null }; call?: CallInfo; recording?: boolean;
 }
 
 export interface SessionLike {

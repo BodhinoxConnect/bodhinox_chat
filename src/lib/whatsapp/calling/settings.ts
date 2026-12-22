@@ -9,11 +9,13 @@
 import { Prisma } from '@prisma/client';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
+import { parseWorkingHours, type WorkingHours } from '@/lib/inbox/working-hours';
 import { decrypt } from '../encryption';
 import { getPhoneNumberCoexistence, MetaApiError } from '../meta-api';
 import { explainMetaError } from '../meta-error-explain';
 import { assertNumberConnected, getNumberConfig, isNumberDisconnected } from '../numbers';
-import { callingOutboundEnabled } from './flag';
+import { loadMissedCallTemplate, missedCallTemplateRefusal, templateApproved, type CallHoursMode } from './call-hours';
+import { callHoursEnabled, callingOutboundEnabled } from './flag';
 import { getCallSettings, metaOutcome, updateCallSettings } from './meta-calls';
 
 export type CallingSyncState = 'idle' | 'dispatching' | 'applied' | 'failed' | 'uncertain';
@@ -30,6 +32,12 @@ export interface CallingState {
   auto_permission_request?: boolean;
   permission_template_name?: string | null;
   permission_template_language?: string | null;
+  /** left-a: only while calling hours are on. */
+  call_hours?: { mode: CallHoursMode; week: WorkingHours };
+  /** left-a: template_usable = approved, utility and sendable without values right now. */
+  missed_call?: {
+    enabled: boolean; text: string | null; template_name: string | null; template_language: string | null; template_usable: boolean;
+  };
 }
 
 /** A claim older than this is no longer "in progress": GET shows it as uncertain and a new change may claim. */
@@ -54,9 +62,27 @@ type SettingsRow = {
   calling_enabled: boolean; sync_state: string; sync_started_at: Date | null; meta_status: string | null;
   last_error_code: number | null; last_synced_at: Date | null;
   auto_permission_request: boolean; permission_template_name: string | null; permission_template_language: string | null;
+  call_hours_mode: string; call_hours: Prisma.JsonValue; missed_call_message_enabled: boolean; missed_call_message: string | null;
+  missed_call_template_name: string | null; missed_call_template_language: string | null;
 };
 
 const t = getT('whatsappNumbers.calling');
+
+/** left-a: the hours and missed-call message part of the state. */
+async function callHoursState(
+  tx: TenantTransaction, accountId: string, wabaId: string | null, row: SettingsRow | null,
+): Promise<Pick<CallingState, 'call_hours' | 'missed_call'>> {
+  const name = row?.missed_call_template_name ?? null, language = row?.missed_call_template_language ?? null;
+  const template = name && language ? await loadMissedCallTemplate(tx, accountId, name, language) : null;
+  return {
+    call_hours: { mode: (row?.call_hours_mode ?? 'always') as CallHoursMode, week: parseWorkingHours(row?.call_hours) ?? {} },
+    missed_call: {
+      enabled: row?.missed_call_message_enabled ?? false, text: row?.missed_call_message ?? null,
+      template_name: name, template_language: language,
+      template_usable: templateApproved(template) && !missedCallTemplateRefusal(template, wabaId),
+    },
+  };
+}
 
 export async function getCallingState(tx: TenantTransaction, accountId: string, configId: string, now = new Date()): Promise<CallingState> {
   const number = await getNumberConfig(tx, accountId, configId);
@@ -65,6 +91,8 @@ export async function getCallingState(tx: TenantTransaction, accountId: string, 
     select: {
       calling_enabled: true, sync_state: true, sync_started_at: true, meta_status: true, last_error_code: true, last_synced_at: true,
       auto_permission_request: true, permission_template_name: true, permission_template_language: true,
+      call_hours_mode: true, call_hours: true, missed_call_message_enabled: true, missed_call_message: true,
+      missed_call_template_name: true, missed_call_template_language: true,
     },
   });
   const reason = isNumberDisconnected(number) ? 'disconnected' : number.coexistence_onboarded_at ? 'coexistence' : null;
@@ -85,6 +113,7 @@ export async function getCallingState(tx: TenantTransaction, accountId: string, 
       permission_template_name: row?.permission_template_name ?? null,
       permission_template_language: row?.permission_template_language ?? null,
     } : {}),
+    ...(callHoursEnabled() ? await callHoursState(tx, accountId, number.waba_id, row) : {}),
   };
 }
 

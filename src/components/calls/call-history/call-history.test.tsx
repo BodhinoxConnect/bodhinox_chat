@@ -41,6 +41,14 @@ describe('call history', () => {
     expect(view({ calls: [call({ contact: null, conversation_id: null })] })).not.toContain('/whatsapp/inbox');
   });
 
+  it('marks a call that came in outside calling hours (left-a)', () => {
+    expect(view()).not.toContain('data-call-outside-hours');
+    const html = view({ calls: [call({ outside_hours: true })] });
+    expect(html).toContain('data-call-outside-hours');
+    expect(html).toContain(h.outsideHours);
+    expect(html).toContain(h.statuses.missed);
+  });
+
   it('shows Export only when it is offered (admins) and Load more only when there is a next page', () => {
     expect(view()).not.toContain('data-calls-export');
     expect(view({ onExport: () => {} })).toContain('data-calls-export');

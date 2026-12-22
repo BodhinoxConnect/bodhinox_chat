@@ -55,6 +55,9 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   'whatsapp.call_permission_request',
   // v2.0-c: ends a call we placed that nobody is on (lib/whatsapp/calling/orphan-call).
   'whatsapp.call_orphan_terminate',
+  // left-a: declines a call that came in outside the number's hours, and the one message after a missed call
+  // (lib/whatsapp/calling/hours-reject, missed-call-message; payloads hold the call id only).
+  'whatsapp.call_hours_reject', 'whatsapp.missed_call_message',
   // v2.0-e: joins a call recording's chunks, and the optional "this call is recorded" text (payloads hold ids only).
   'whatsapp.call_recording_finalize', 'whatsapp.call_recording_notice',
   // v2.0-e2: writes out one call recording (inserted directly with its row by lib/calls/transcripts.ts).

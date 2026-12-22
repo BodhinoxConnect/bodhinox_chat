@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { callingEnabled, callingOutboundEnabled, callingOutboundPublicEnabled, callingPublicEnabled } from './flag';
+import { callHoursEnabled, callHoursPublicEnabled, callingEnabled, callingOutboundEnabled, callingOutboundPublicEnabled, callingPublicEnabled } from './flag';
 
 describe('calling switch', () => {
   afterEach(() => vi.unstubAllEnvs());
@@ -37,5 +37,28 @@ describe('outbound calling switch', () => {
     expect(callingOutboundPublicEnabled()).toBe(false);
     vi.stubEnv('NEXT_PUBLIC_WHATSAPP_CALLING_ENABLED', 'true');
     expect(callingOutboundPublicEnabled()).toBe(true);
+  });
+});
+
+describe('calling hours switch (left-a)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('needs the base switch and its own, each exactly "true"', () => {
+    const base = { WHATSAPP_CALLING_ENABLED: 'true' };
+    expect(callHoursEnabled({})).toBe(false);
+    expect(callHoursEnabled(base)).toBe(false);
+    expect(callHoursEnabled({ WHATSAPP_CALL_HOURS_ENABLED: 'true' })).toBe(false);
+    expect(callHoursEnabled({ ...base, WHATSAPP_CALL_HOURS_ENABLED: 'TRUE' })).toBe(false);
+    expect(callHoursEnabled({ ...base, WHATSAPP_CALL_HOURS_ENABLED: 'true' })).toBe(true);
+  });
+
+  it('the browser mirror needs both build variables', () => {
+    vi.stubEnv('NEXT_PUBLIC_WHATSAPP_CALLING_ENABLED', '');
+    vi.stubEnv('NEXT_PUBLIC_WHATSAPP_CALL_HOURS_ENABLED', 'true');
+    expect(callHoursPublicEnabled()).toBe(false);
+    vi.stubEnv('NEXT_PUBLIC_WHATSAPP_CALLING_ENABLED', 'true');
+    expect(callHoursPublicEnabled()).toBe(true);
+    vi.stubEnv('NEXT_PUBLIC_WHATSAPP_CALL_HOURS_ENABLED', '1');
+    expect(callHoursPublicEnabled()).toBe(false);
   });
 });

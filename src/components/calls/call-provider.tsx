@@ -135,7 +135,7 @@ function CallProviderOn({ children, createDeps }: { children: React.ReactNode; c
       <BridgeContext.Provider value={bridge}>
         <CallBar sessions={snapshot.sessions} lost={snapshot.lost} ending={snapshot.ending} onEnd={api.end} onMute={api.toggleMute} onHold={api.toggleHold} />
         <BridgeInviteBanner invites={snapshot.invites} below={snapshot.ringing.length > 0} />
-        <BridgeBar />
+        <BridgeBar bridges={snapshot.bridges} invites={snapshot.invites} />
       </BridgeContext.Provider>
     </CallsContext.Provider>
   );
