@@ -146,6 +146,33 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('needs review on PostgreSQL'
     expect(await audits(item.id)).toMatchObject([{ action: 'needs_review.send_again', metadata: { requeued: false } }]);
   });
 
+  it('an unclear inbox template on the marketing route names its chat, and is settled by its own workspace only (fix-f)', async () => {
+    await db.query('DELETE FROM conversations WHERE contact_id=$1', [contactA]);
+    const chat = (await db.query('INSERT INTO conversations(account_id,user_id,contact_id) VALUES($1,$2,$3) RETURNING id::text AS id', [accountA, ownerA, contactA])).rows[0].id;
+    const key = () => `inbox-template:${chat}:${randomUUID()}:marketing_api`;
+    const again = await intent(accountA, key()), sent = await intent(accountA, key());
+    // Another workspace's intent that names A's chat shows neither the chat nor its contact.
+    const foreign = await intent(accountB, key());
+    const listed = (await listNeedsReview(asA)).items;
+    for (const { id } of [again, sent]) {
+      expect(listed.find((i) => i.id === id)).toMatchObject({
+        kind: 'other', reason: 'outcome_unknown', contact: { id: contactA, name: 'Asha' }, conversation_id: chat, can_send_again: false,
+      });
+    }
+    const listedB = (await listNeedsReview(asB)).items;
+    expect(listedB.map((i) => i.id)).not.toContain(again.id);
+    expect(listedB.find((i) => i.id === foreign.id)).toMatchObject({ contact: null, conversation_id: null });
+    await expect(resolveNeedsReview(asB, again.id, 'send_again')).rejects.toMatchObject({ code: 'not_found' });
+
+    expect(await resolveNeedsReview(asA, again.id, 'send_again')).toMatchObject({ requeued: false });
+    expect((await db.query('SELECT 1 FROM jobs WHERE dedupe_key=$1', [`needs-review:${again.id}`])).rows).toEqual([]);
+    expect(await resolveNeedsReview(asA, sent.id, 'was_sent')).toMatchObject({ requeued: false });
+    const status = async (id: string) => (await db.query('SELECT status FROM outbound_intents WHERE id=$1', [id])).rows[0].status;
+    expect(await status(again.id)).toBe('failed');
+    expect(await status(sent.id)).toBe('accepted');
+    expect(await audits(sent.id)).toMatchObject([{ action: 'needs_review.was_sent', user_id: ownerA }]);
+  });
+
   it('send_again clicked twice at once queues its job once, and the job then sends exactly once', async () => {
     const orderA = await order(accountA, contactA);
     const key = `order:${orderA}:delivered`;

@@ -9761,6 +9761,7 @@
       "footerTooLong": "Interactive footerText exceeds {max} chars."
     },
     "templateSend": {
+      "uncertain": "We could not confirm whether the template was sent. Check with the customer, or ask an admin to look under Needs review, before sending again.",
       "authOnlyInbox": "Authentication templates can only be sent from the inbox or the API, where a one-time code is entered for one person. Campaigns, automations and flows cannot send them.",
       "namedPlaceholders": "This template uses named placeholders such as {example}. Campaigns, automations and flows can only fill numbered placeholders like {numbered}.",
       "valueNotText": "{field} must be text.",
@@ -11646,7 +11647,7 @@
     },
     "marketingRoute": {
       "title": "Optimised marketing delivery",
-      "description": "Send marketing templates from campaigns, automations and flows through Meta's Marketing Messages service, which chooses how to deliver them.",
+      "description": "Send marketing templates through Meta's Marketing Messages service, which chooses how to deliver them.",
       "activitySharing": "Share message activity with Meta",
       "activitySharingHelp": "When this is on, delivered, read and click events of these messages are shared with Meta to improve delivery. When it is off, they are not shared, even if your WhatsApp account shares them by default.",
       "status": {

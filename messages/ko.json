@@ -9761,6 +9761,7 @@
       "footerTooLong": "인터랙티브 footerText가 {max}자를 초과합니다."
     },
     "templateSend": {
+      "uncertain": "템플릿이 전송되었는지 확인할 수 없습니다. 다시 보내기 전에 고객에게 확인하거나 관리자에게 검토 필요를 확인해 달라고 요청하세요.",
       "authOnlyInbox": "인증 템플릿은 한 사람에게 일회용 코드를 입력하는 받은편지함이나 API에서만 보낼 수 있습니다. 캠페인, 자동화, 플로우에서는 보낼 수 없습니다.",
       "namedPlaceholders": "이 템플릿은 {example}처럼 이름이 있는 자리표시자를 사용합니다. 캠페인, 자동화, 플로우는 {numbered} 같은 번호 자리표시자만 채울 수 있습니다.",
       "valueNotText": "{field}은(는) 텍스트여야 합니다.",
@@ -11646,7 +11647,7 @@
     },
     "marketingRoute": {
       "title": "최적화된 마케팅 전송",
-      "description": "캠페인, 자동화, 플로우의 마케팅 템플릿을 전송 방식을 알아서 선택하는 Meta의 Marketing Messages 서비스로 보냅니다.",
+      "description": "마케팅 템플릿을 전송 방식을 알아서 선택하는 Meta의 Marketing Messages 서비스로 보냅니다.",
       "activitySharing": "메시지 활동을 Meta와 공유",
       "activitySharingHelp": "켜면 이 메시지의 전달, 읽음, 클릭 이벤트가 전송 개선을 위해 Meta와 공유됩니다. 끄면 WhatsApp 계정이 기본으로 공유하더라도 공유되지 않습니다.",
       "status": {
