@@ -18,6 +18,10 @@ vi.mock('@/lib/auth/permissions', () => ({
 vi.mock('@/lib/rate-limit', async (original) => ({ ...(await original<typeof import('@/lib/rate-limit')>()), checkRateLimit: () => ({ success: true }) }));
 vi.mock('@/lib/commerce/new-arrivals', () => ({ createNewArrivalsCampaign: h.create }));
 
+// v3.1-d: the team limit; its own rules are in template-team-gate.test.ts.
+const gate = vi.hoisted(() => vi.fn<(...args: unknown[]) => Promise<'team' | 'deleting' | null>>(async () => null));
+vi.mock('@/lib/whatsapp/template-team-gate', async (original) => ({ ...(await original<typeof import('@/lib/whatsapp/template-team-gate')>()), templateSendRefusalFor: gate }));
+
 import { POST } from './route';
 
 const post = (body: unknown = { name: 'x' }) => POST(new Request('https://app.test/api/commerce/new-arrivals', {
@@ -40,6 +44,18 @@ describe('POST /api/commerce/new-arrivals', () => {
     expect((await post()).status).toBe(403);
     expect(h.create).not.toHaveBeenCalled();
   });
+
+  it.each([['team', 403, 'template_team_restricted'], ['deleting', 409, 'template_being_deleted']] as const)(
+    'creates nothing from a template refused as %s', async (refusal, status, code) => {
+      gate.mockResolvedValueOnce(refusal);
+      const res = await post({ name: 'x', templateId: 'tpl' });
+      expect(res.status).toBe(status);
+      expect((await res.json()).code).toBe(code);
+      expect(gate).toHaveBeenLastCalledWith(expect.objectContaining({ accountId: 'a', userId: 'u', role: 'agent' }), { id: 'tpl' });
+      expect(h.create).not.toHaveBeenCalled();
+      expect((await post({ name: 'x', templateId: 'tpl' })).status).toBe(202);
+      expect(h.create).toHaveBeenCalledTimes(1);
+    });
 
   it('requires a JSON body', async () => {
     const res = await POST(new Request('https://app.test/x', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: 'x' }));

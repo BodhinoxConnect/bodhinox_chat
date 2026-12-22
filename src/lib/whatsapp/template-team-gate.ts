@@ -1,6 +1,6 @@
 /**
  * The team limit and the delete mark at send time (v3.1-d), checked on the server by the routes where a member sends a
- * template themselves: the inbox and contact send, a new campaign and a campaign test. Hiding a template in the screens is
+ * template themselves: the inbox and contact send, a new campaign (API and new-arrivals ones too) and a campaign test. Hiding a template in the screens is
  * not enough on its own. Automated sends never come here.
  */
 import { Prisma } from '@prisma/client';

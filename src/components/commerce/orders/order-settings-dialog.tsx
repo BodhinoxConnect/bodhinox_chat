@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
@@ -50,7 +50,12 @@ export function OrderSettingsDialog({ open, onOpenChange }: { open: boolean; onO
 
   const templateKey = settings.template_name ? `${settings.template_name}|${settings.template_language ?? ""}` : "";
   const chosen = templates.find((x) => `${x.name}|${x.language ?? ""}` === templateKey);
-  const variables = useMemo(() => (chosen ? templateVariableCount(chosen.body_text) : 0), [chosen]);
+  // The saved template can be missing from the list (archived, v3.1-d): keep it as a choice, with the values saved for it.
+  const options = [
+    ...(templateKey && !chosen ? [{ value: templateKey, label: templateKey.replaceAll("|", " · ") }] : []),
+    ...templates.map((x) => ({ value: `${x.name}|${x.language ?? ""}`, label: `${x.name} (${x.language})` })),
+  ];
+  const variables = chosen ? templateVariableCount(chosen.body_text) : Math.max(0, ...Object.keys(settings.variable_map).map(Number));
   const textInvalid = settings.confirmation_mode === "text" && !settings.confirmation_text?.trim();
   const templateInvalid = settings.confirmation_mode === "template" && !settings.template_name;
 
@@ -123,7 +128,7 @@ export function OrderSettingsDialog({ open, onOpenChange }: { open: boolean; onO
                 <div className="space-y-1.5">
                   <Label htmlFor="order-confirm-template">{t("templateLabel")}</Label>
                   <Select value={templateKey || null}
-                    items={templates.map((x) => ({ value: `${x.name}|${x.language ?? ""}`, label: `${x.name} (${x.language})` }))}
+                    items={options}
                     onValueChange={(v) => {
                       if (!v) return;
                       const [name, language] = v.split("|");
@@ -131,9 +136,7 @@ export function OrderSettingsDialog({ open, onOpenChange }: { open: boolean; onO
                     }}>
                     <SelectTrigger id="order-confirm-template"><SelectValue placeholder={t("templatePlaceholder")} /></SelectTrigger>
                     <SelectContent>
-                      {templates.map((x) => (
-                        <SelectItem key={x.id} value={`${x.name}|${x.language ?? ""}`}>{x.name} ({x.language})</SelectItem>
-                      ))}
+                      {options.map((x) => <SelectItem key={x.value} value={x.value}>{x.label}</SelectItem>)}
                     </SelectContent>
                   </Select>
                   <p className="text-xs text-muted-foreground">{t("templateHelp")}</p>

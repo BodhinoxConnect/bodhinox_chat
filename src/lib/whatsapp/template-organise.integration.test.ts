@@ -25,6 +25,7 @@ import {
   archiveTemplates, listHiddenTemplates, listTeamLimits, readTemplateUsage, requestTemplateDeletes, setTemplateTeams, unarchiveTemplates, UnknownTeamError,
 } from './template-organise';
 import { runTemplateDelete } from './template-delete-job';
+import { readSentTemplates } from './sent-templates';
 import { templateSendRefusalFor } from './template-team-gate';
 
 const A = randomUUID(), B = randomUUID();
@@ -37,14 +38,14 @@ const asB = { accountId: B, userId: outsider, role: 'owner' } as const;
 let owner: pg.Client;
 let one: string, two: string, foreign: string;
 
-const template = async (accountId: string, userId: string, name: string) => {
+const template = async (accountId: string, userId: string, name: string, language = 'en_US') => {
   const id = randomUUID();
-  await owner.query("INSERT INTO message_templates(id,account_id,user_id,name,language,body_text,status,meta_template_id) VALUES($1,$2,$3,$4,'en_US','Hi','APPROVED',$5)", [id, accountId, userId, name, `meta-${id}`]);
+  await owner.query("INSERT INTO message_templates(id,account_id,user_id,name,language,body_text,status,meta_template_id) VALUES($1,$2,$3,$4,$6,'Hi','APPROVED',$5)", [id, accountId, userId, name, `meta-${id}`, language]);
   return id;
 };
-const campaign = async (name: string, status: string) => {
+const campaign = async (name: string, status: string, language = 'en_US', kind = 'standard') => {
   const id = randomUUID();
-  await owner.query("INSERT INTO broadcasts(id,account_id,user_id,name,template_name,template_language,status) VALUES($1,$2,$3,'C',$4,'en_US',$5)", [id, A, admin, name, status]);
+  await owner.query("INSERT INTO broadcasts(id,account_id,user_id,name,template_name,template_language,status,kind) VALUES($1,$2,$3,'C',$4,$6,$5,$7)", [id, A, admin, name, status, language, kind]);
   return id;
 };
 /** The ids a member's screens (browser) or the server's own code list. */
@@ -154,9 +155,73 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('tidied templates on Postgre
     const id = await campaign('tidy_one', status);
     await owner.query("INSERT INTO broadcast_variants(account_id,broadcast_id,position,template_name,template_language) VALUES($1,$2,1,'tidy_two','en_US')", [A, id]);
     expect(await requestTemplateDeletes(asAdmin, [one, two])).toEqual([{ id: one, result: 'refused_in_use' }, { id: two, result: 'refused_in_use' }]);
-    expect((await readTemplateUsage(asAdmin, [one, foreign]))).toEqual({ [one]: { flows: 0, automations: 0, sequences: 0, blocking: 1 } });
+    expect((await readTemplateUsage(asAdmin, [one, foreign]))).toEqual({ [one]: { flows: 0, automations: 0, sequences: 0, apiCampaigns: 0, blocking: 1, places: [] } });
     expect((await row(one)).delete_requested_at).toBeNull();
     expect(await jobs()).toEqual([]);
+  });
+
+  it("refuses the 'en_US' copy an API broadcast sends as 'en', and only that copy", async () => {
+    const spanish = await template(A, admin, 'tidy_one', 'es');
+    await campaign('tidy_one', 'sending', 'en');
+    expect(await requestTemplateDeletes(asAdmin, [one, spanish])).toEqual([{ id: one, result: 'refused_in_use' }, { id: spanish, result: 'queued' }]);
+    // A language no copy answers to counts against every copy.
+    const french = await campaign('tidy_two', 'sending', 'fr');
+    expect(await requestTemplateDeletes(asAdmin, [two])).toEqual([{ id: two, result: 'refused_in_use' }]);
+    await owner.query('DELETE FROM broadcasts WHERE id=$1', [french]);
+    expect(await requestTemplateDeletes(asAdmin, [two])).toEqual([{ id: two, result: 'queued' }]);
+  });
+
+  it('names API campaigns and the settings that use a template, without refusing', async () => {
+    await campaign('tidy_one', 'sent', 'en_US', 'api');
+    await campaign('tidy_one', 'sent');
+    await owner.query("INSERT INTO appointment_settings(account_id,reminder_template_name,reminder_template_language) VALUES($1,'tidy_one','en') ON CONFLICT (account_id) DO UPDATE SET reminder_template_name='tidy_one', reminder_template_language='en'", [A]);
+    await owner.query("INSERT INTO order_notice_templates(account_id,kind,template_name,language) VALUES($1,'dispatched','tidy_one','en_US')", [A]);
+    const usage = await readTemplateUsage(asAdmin, [one, two]);
+    expect(usage[one]).toEqual({ flows: 0, automations: 0, sequences: 0, apiCampaigns: 1, blocking: 0, places: expect.arrayContaining(['appointments', 'store']) });
+    expect(usage[one].places).toHaveLength(2);
+    expect(usage[two].places).toEqual([]);
+    expect(await requestTemplateDeletes(asAdmin, [one])).toEqual([{ id: one, result: 'queued' }]);
+    await owner.query('DELETE FROM appointment_settings WHERE account_id=$1', [A]);
+    await owner.query('DELETE FROM order_notice_templates WHERE account_id=$1', [A]);
+  });
+
+  it('says when a delete died with its worker, and lists the template again if a campaign needs it by then', async () => {
+    await requestTemplateDeletes(asAdmin, [one]);
+    expect((await listHiddenTemplates(asAdmin))[0]).not.toHaveProperty('delete_stalled');
+    await owner.query("UPDATE jobs SET status='failed' WHERE type='whatsapp.template_delete' AND tenant_id=$1", [A]);
+    expect(await listHiddenTemplates(asAdmin)).toMatchObject([{ id: one, delete_stalled: true }]);
+    await campaign('tidy_one', 'paused');
+    expect(await requestTemplateDeletes(asAdmin, [one])).toEqual([{ id: one, result: 'refused_in_use' }]);
+    expect(await row(one)).toMatchObject({ delete_requested_at: null, delete_error: 'in_use' });
+    expect(await listed(asAdmin, true)).toContain(one);
+  });
+
+  it('still draws a hidden template in the chat and campaign that used it, for members who can see them', async () => {
+    const contact = randomUUID(), chat = randomUUID(), otherChat = randomUUID();
+    await owner.query("INSERT INTO contacts(id,account_id,user_id,name,phone) VALUES($1,$2,$3,'Tidy','15550001234')", [contact, A, admin]);
+    await owner.query('INSERT INTO conversations(id,account_id,user_id,contact_id,assigned_agent_id) VALUES($1,$2,$3,$4,$5)', [chat, A, admin, contact, agentX]);
+    await owner.query("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,template_name) VALUES($1,$2,'agent','template','Hi','tidy_one')", [A, chat]);
+    await owner.query("UPDATE message_templates SET footer_text='Bye' WHERE id=$1", [one]);
+    const sent = await campaign('tidy_one', 'sent');
+    await archiveTemplates(asAdmin, [one]);
+    await setTemplateTeams(asAdmin, [two], [teamX]);
+    const names = ['tidy_one', 'tidy_two', 'tidy_b'];
+    const ids = async (...args: Parameters<typeof readSentTemplates>) => (await readSentTemplates(...args)).map((t) => t.id);
+
+    expect(await readSentTemplates(asX, { conversation: chat }, ['tidy_one'])).toMatchObject([{ id: one, footer_text: 'Bye' }]);
+    expect(await ids(asAdmin, { conversation: chat }, names)).toEqual([one, two]);
+    // Outside the team, and never used in this chat.
+    expect(await ids(asY, { conversation: chat }, names)).toEqual([one]);
+    expect(await ids(asAdmin, { conversation: otherChat }, names)).toEqual([two]);
+    expect(await ids(asY, { broadcast: sent }, names)).toEqual([one]);
+    expect(await ids(asB, { conversation: chat }, names)).toEqual([foreign]);
+    // A chat the agent may not open gives nothing away.
+    await owner.query("INSERT INTO workspace_inbox_settings(account_id,agent_visibility) VALUES($1,'assigned_or_team') ON CONFLICT (account_id) DO UPDATE SET agent_visibility='assigned_or_team'", [A]);
+    expect(await ids(asY, { conversation: chat }, names)).toEqual([]);
+    expect(await ids(asX, { conversation: chat }, names)).toEqual([one, two]);
+    await owner.query('DELETE FROM workspace_inbox_settings WHERE account_id=$1', [A]);
+    vi.stubEnv('TEMPLATE_ORGANISE_ENABLED', '');
+    expect(await ids(asY, { conversation: otherChat }, names)).toEqual([one, two]);
   });
 
   it('queues one job per template however often it is asked, and none for another workspace', async () => {

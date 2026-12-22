@@ -3,13 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // The delete job's own decisions, with Meta, the number lookup and the database faked. The statements run on PostgreSQL in
 // template-organise.integration.test.ts.
 const h = vi.hoisted(() => ({
-  row: null as Record<string, unknown> | null, blocking: 0, statements: [] as { text: string; values: unknown[] }[],
+  row: null as Record<string, unknown> | null, blocking: 0, numbers: 1, statements: [] as { text: string; values: unknown[] }[],
   remove: vi.fn(), number: vi.fn(), decrypt: vi.fn(),
 }));
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
 vi.mock('@/lib/db/tenant', () => ({
   withTenant: async (_ctx: unknown, run: (tx: unknown) => unknown) => run({
-    $queryRaw: async () => (h.row ? [h.row] : []),
+    $queryRaw: async (query: TemplateStringsArray) => (query.join('?').includes('FROM whatsapp_config') ? Array(h.numbers).fill({}) : h.row ? [h.row] : []),
     $executeRaw: async (query: TemplateStringsArray | { sql: string; values: unknown[] }) => {
       const text = 'sql' in query ? query.sql : query.join('?');
       h.statements.push({ text, values: 'sql' in query ? query.values : [] });
@@ -31,6 +31,7 @@ vi.mock('./meta-api', async (importOriginal) => ({
   deleteMessageTemplate: h.remove,
 }));
 import { MetaApiError } from './meta-api';
+import { NoNumberError } from './numbers';
 import { runTemplateDelete } from './template-delete-job';
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111', ID = '22222222-2222-4222-8222-222222222222';
@@ -45,6 +46,7 @@ beforeEach(() => {
   vi.stubEnv('WHATSAPP_TEMPLATES_DRY_RUN', '');
   h.row = { id: ID, name: 'secret_promo', language: 'en_US', meta_template_id: 'meta-1', waba_id: 'WABA-1', delete_requested_at: new Date() };
   h.blocking = 0;
+  h.numbers = 1;
   h.statements = [];
   h.remove.mockReset().mockResolvedValue(undefined);
   h.number.mockReset().mockResolvedValue({ waba_id: 'WABA-1', access_token: 'enc' });
@@ -106,6 +108,24 @@ describe('runTemplateDelete', () => {
     expect(reason()).toBe('not_configured');
     h.statements = [];
     h.decrypt.mockImplementationOnce(() => { throw new Error('bad key'); });
+    await run();
+    expect(reason()).toBe('not_configured');
+    expect(h.remove).not.toHaveBeenCalled();
+  });
+
+  it('tries again when the number could not be read, and stops only when there is none', async () => {
+    h.number.mockRejectedValue(new NoNumberError('none'));
+    await expect(run()).rejects.toThrow(/^Template number could not be read/);
+    expect(reason()).toBeUndefined();
+    await run(true);
+    expect(reason()).toBe('meta_failed');
+    h.statements = [];
+    h.numbers = 0;
+    await run();
+    expect(reason()).toBe('not_configured');
+    h.statements = [];
+    h.numbers = 1;
+    h.number.mockRejectedValue(new NoNumberError('not_found'));
     await run();
     expect(reason()).toBe('not_configured');
     expect(h.remove).not.toHaveBeenCalled();
