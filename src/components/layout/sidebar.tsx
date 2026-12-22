@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * The sidebar: Home, Inbox and Contacts on top, then quiet groups (Grow: Campaigns, Automation,
+ * The sidebar: Home, Inbox and Contacts on top, then quiet groups (Grow: Campaigns, Ads, Automation,
  * Khaga AI; Sell: Leads, Orders, Products, Online store; Insights: Analytics), Support and Settings at the bottom. Each section's
  * pages appear as tabs above the page (SectionTabs), so the sidebar stays short. See-through,
  * Apple-style; collapses to an icon rail on desktop and is a drawer on phones.
@@ -11,9 +11,10 @@ import Link from 'next/link';
 import { SlidingPill } from '@/components/ui/sliding-pill';
 import { KhagaIcon } from '@/components/agents/khaga-icon';
 import { usePathname } from 'next/navigation';
-import { useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { cn } from '@/lib/utils';
 import { RailTip } from '@/components/ui/rail-tip';
+import { useEdgeFade } from '@/components/ui/use-edge-fade';
 import { useCan } from '@/hooks/use-can';
 import { useAppBadge } from '@/components/pwa/use-app-badge';
 import { useTotalUnread } from '@/hooks/use-total-unread';
@@ -29,6 +30,7 @@ import {
   Boxes,
   ChartPie,
   House,
+  Megaphone,
   MessageCircle,
   Send,
   PanelLeftClose,
@@ -53,6 +55,7 @@ const SECTION_ICONS: Record<SectionId, typeof House> = {
   contacts: UsersRound,
   automation: Zap,
   campaigns: Send,
+  ads: Megaphone,
   sales: SquareKanban,
   orders: ShoppingCart,
   products: Boxes,
@@ -86,6 +89,29 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
   const addChannel = addChannelPrompt(channels, isAdmin);
   const groups = sidebarGroups(sections);
   const settings = sections.find((s) => s.id === 'settings')!;
+
+  // On a short window the list scrolls: a faded edge shows there is more, and the open section is brought into view.
+  const fade = useEdgeFade<HTMLElement>('y');
+  const navRef = useRef<HTMLElement | null>(null);
+  const setNav = useCallback((el: HTMLElement | null) => { navRef.current = el; return fade(el); }, [fade]);
+  const currentId = current?.id;
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const show = () => {
+      const link = nav.querySelector('[aria-current="page"]');
+      if (!link) return;
+      const [a, b] = [link.getBoundingClientRect(), nav.getBoundingClientRect()];
+      // 28px: the height of the fade.
+      if (a.top < b.top + 28) nav.scrollTop += a.top - b.top - 28;
+      else if (a.bottom > b.bottom - 28) nav.scrollTop += a.bottom - b.bottom + 28;
+    };
+    show();
+    // The list gets shorter when the rows below it load, or the window does.
+    const sizes = new ResizeObserver(show);
+    sizes.observe(nav);
+    return () => sizes.disconnect();
+  }, [currentId]);
 
   // Close the drawer when the route changes: the user opened it to navigate.
   useEffect(() => {
@@ -154,7 +180,7 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
           </button>
         </div>
 
-        <nav className="relative flex-1 overflow-y-auto px-3 pb-3">
+        <nav ref={setNav} className="edge-fade-y relative flex-1 overflow-y-auto px-3 pb-3">
           <SlidingPill />
           {/* Group labels are direct <p> children of the nav: the icon rail hides them. */}
           {groups.map((group) => [

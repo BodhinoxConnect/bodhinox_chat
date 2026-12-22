@@ -9,7 +9,7 @@ const crumbs = (path: string, sections = both) => breadcrumbFor(path, sections);
 describe('sections', () => {
   it('has Home first and Settings last, in sidebar order', () => {
     expect(both.map((s) => s.id)).toEqual(
-      ['home', 'inbox', 'contacts', 'automation', 'campaigns', 'ai', 'sales', 'orders', 'products', 'store', 'analytics', 'settings']);
+      ['home', 'inbox', 'contacts', 'automation', 'campaigns', 'ads', 'ai', 'sales', 'orders', 'products', 'store', 'analytics', 'settings']);
     expect(both[0]).toMatchObject({ id: 'home', href: '/dashboard', tabs: [] });
   });
 
@@ -50,7 +50,7 @@ describe('sections', () => {
     const groups = sidebarGroups(both);
     expect(groups.map((g) => [g.labelKey, g.sections.map((s) => s.id)])).toEqual([
       [null, ['home', 'inbox', 'contacts']],
-      ['groupGrow', ['campaigns', 'automation', 'ai']],
+      ['groupGrow', ['campaigns', 'ads', 'automation', 'ai']],
       ['groupSell', ['sales', 'orders', 'products', 'store']],
       ['groupInsights', ['analytics']],
     ]);
@@ -67,7 +67,7 @@ describe('sections', () => {
     expect(section('/flows/abc')).toBe('automation');
     expect(section('/instagram/comments')).toBe('automation');
     expect(section('/broadcasts/42')).toBe('campaigns');
-    expect(section('/ads')).toBe('campaigns');
+    expect(section('/ads')).toBe('ads');
     expect(section('/commerce/orders')).toBe('orders');
     expect(section('/commerce/orders/counter')).toBe('orders');
     expect(section('/commerce/payments')).toBe('orders');

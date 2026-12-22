@@ -45,9 +45,10 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
   const inAutomation = !showMenuToggle && (/^\/automation(\/|$)/.test(pathname) || crumbs[0]?.labelKey === 'automation');
   // A lone current-page crumb (Home, Settings, AI, Notifications, Workspaces) only repeats the page's own
   // large title, so it is left out. Inbox and Automation keep theirs (ui-pattern.md: not changed). Settings keeps its
-  // too: like macOS System Settings it has no large title of its own, so the header names it.
+  // too: like macOS System Settings it has no large title of its own, so the header names it. Ads keeps its too: the
+  // page's title is the open view (Leads, Results).
   const showCrumbs = crumbs.length > 0
-    && !(crumbs.length === 1 && !crumbs[0].href && !hasHeaderSlot(pathname) && crumbs[0].labelKey !== 'inbox' && crumbs[0].labelKey !== 'settings' && !inAutomation);
+    && !(crumbs.length === 1 && !crumbs[0].href && !hasHeaderSlot(pathname) && crumbs[0].labelKey !== 'inbox' && crumbs[0].labelKey !== 'settings' && crumbs[0].labelKey !== 'ads' && !inAutomation);
 
   // Phones: the page's name comes into the bar once the large title has scrolled under it (mobile.css).
   const [scrolledOn, setScrolledOn] = useState<string | null>(null);

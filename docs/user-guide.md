@@ -44,7 +44,8 @@ The sidebar has three groups. Each section shows up to four tabs; the rest sit u
 | Work | Home `/dashboard` | Shortcuts, banners, channel health, setup checklist | Follow the setup checklist |
 | Work | Inbox `/inbox` | One list for WhatsApp and Instagram; one warning banner at a time ("N more" shows the rest) | Open an incoming conversation; assign it to a teammate |
 | Work | Contacts `/contacts` | All contacts, Segments, Lists, Tags (Custom fields, Companies *Preview*) | Add one test contact; narrow the list with **Filters** |
-| Grow | Campaigns `/broadcasts` | All campaigns, Templates, Ads, Forms | Add a template and send it for review |
+| Grow | Campaigns `/broadcasts` | All campaigns, Templates, Forms | Add a template and send it for review |
+| Grow | Ads `/ads` | Side menu: Ads, Results, Leads, Forms, Audiences, Conversions, Setup (Campaigns, Rules) | Open **Setup** and follow the steps |
 | Grow | Automation `/automation` | Automations, Always-on replies, Keywords (Sequences, Rules) | **Add automation**; filter the list with **Filters** |
 | Grow | Khaga AI `/agents` | Agents, Knowledge, Activity, Quality, Learnings (Activity and Quality for admins) | Follow the setup card, then **Add agent** |
 | Sell | Leads `/pipelines` | Pipelines, Appointments, Tasks *Preview* | Add a lead to a pipeline |

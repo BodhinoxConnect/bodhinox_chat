@@ -6,7 +6,7 @@ import type { Channel } from '@/types';
 import { callingPublicEnabled } from '@/lib/whatsapp/calling/flag';
 
 export type SectionId =
-  | 'home' | 'inbox' | 'contacts' | 'automation' | 'campaigns' | 'ai'
+  | 'home' | 'inbox' | 'contacts' | 'automation' | 'campaigns' | 'ads' | 'ai'
   | 'sales' | 'orders' | 'products' | 'store' | 'analytics' | 'settings';
 
 export interface SectionTab {
@@ -101,11 +101,11 @@ export function buildSections(enabled: readonly Channel[] | null | undefined, op
       tabs: [
         { href: channelPath('whatsapp', 'broadcasts'), labelKey: 'allCampaigns' },
         { href: channelPath('whatsapp', 'templates'), labelKey: 'templates' },
-        // The prototype's order: Broadcasts, Templates, Ads, Forms.
-        { href: channelPath('whatsapp', 'ads'), labelKey: 'ads' },
         { href: channelPath('whatsapp', 'forms'), labelKey: 'forms' },
       ],
     });
+    // Its views are the page's own side menu (ads-rail.tsx), so no tabs here.
+    sections.push({ id: 'ads', href: channelPath('whatsapp', 'ads'), labelKey: 'ads', tabs: [] });
   }
   sections.push(
     { id: 'ai', href: '/agents', labelKey: 'ai', tabs: [] },
@@ -163,7 +163,7 @@ export function buildSections(enabled: readonly Channel[] | null | undefined, op
 /** The sidebar's quiet groups (Settings sits apart at the bottom). A null label is the unlabelled top group. */
 const SIDEBAR_GROUPS: { labelKey: string | null; ids: SectionId[] }[] = [
   { labelKey: null, ids: ['home', 'inbox', 'contacts'] },
-  { labelKey: 'groupGrow', ids: ['campaigns', 'automation', 'ai'] },
+  { labelKey: 'groupGrow', ids: ['campaigns', 'ads', 'automation', 'ai'] },
   { labelKey: 'groupSell', ids: ['sales', 'orders', 'products', 'store'] },
   { labelKey: 'groupInsights', ids: ['analytics'] },
 ];

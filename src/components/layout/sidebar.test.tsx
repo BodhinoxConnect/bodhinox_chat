@@ -78,7 +78,7 @@ describe('Sidebar per channel set', () => {
   it('only WhatsApp: every section, the WhatsApp inbox as the one Inbox, Campaigns on, no Instagram', () => {
     h.data = workspace({}, off);
     const html = render();
-    expect(sectionsIn(html)).toEqual(['home', 'inbox', 'contacts', 'automation', 'campaigns', 'ai', 'sales', 'products', 'store', 'analytics', 'settings']);
+    expect(sectionsIn(html)).toEqual(['home', 'inbox', 'contacts', 'automation', 'campaigns', 'ads', 'ai', 'sales', 'products', 'store', 'analytics', 'settings']);
     for (const href of ['/dashboard', '/whatsapp/inbox', '/contacts', '/automation', '/broadcasts', '/agents', '/pipelines',
       '/commerce/catalogue', '/commerce/store', '/analytics', '/settings'])
       expect(html).toContain(`href="${href}"`);
@@ -148,7 +148,7 @@ describe('Sidebar per channel set', () => {
     for (const [path, id] of [['/dashboard', 'home'], ['/commerce/orders/abc', 'sales'], ['/commerce/catalogue/9', 'products'],
       ['/commerce/products', 'products'], ['/commerce/reviews', 'store'], ['/analytics/team', 'analytics'], ['/automation', 'automation'], ['/whatsapp/flows/abc', 'automation'], ['/instagram/flows/abc', 'automation'],
       ['/instagram/comments', 'automation'], ['/commerce/orders', 'sales'], ['/appointments', 'sales'], ['/reports', 'analytics'],
-      ['/ads', 'campaigns'], ['/settings', 'settings']] as const) {
+      ['/ads', 'ads'], ['/settings', 'settings']] as const) {
       h.pathname = path;
       expect(activeSection()).toBe(id);
     }

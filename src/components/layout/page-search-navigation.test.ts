@@ -7,7 +7,7 @@ const BOTH = ['whatsapp', 'instagram'] as const;
 const hrefs = (enabled: Parameters<typeof navigationPages>[0]) => navigationPages(enabled).map((page) => page.href);
 
 const CONTACTS = ['/contacts', '/contacts/segments', '/contacts/lists', '/contacts/tags', '/contacts/fields'];
-const CAMPAIGNS = ['/broadcasts', '/templates', '/ads', '/forms'];
+const CAMPAIGNS = ['/broadcasts', '/templates', '/forms', '/ads'];
 const SELLING = [
   '/agents',
   '/pipelines', '/appointments', '/tasks', '/commerce/orders', '/commerce/payments',
