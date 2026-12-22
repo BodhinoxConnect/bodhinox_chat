@@ -67,11 +67,12 @@ describe('campaign row display', () => {
   });
 
   it('says a waiting campaign starts by itself only with the approval switch on', () => {
-    expect(pauseReasonKey('awaiting_template')).toBe('awaiting_template_manual');
+    expect(pauseReasonKey({ pause_reason: 'awaiting_template' })).toBe('awaiting_template_manual');
     vi.stubEnv('NEXT_PUBLIC_TEMPLATE_APPROVAL_AUTOSEND_ENABLED', 'true');
-    expect(pauseReasonKey('awaiting_template')).toBe('awaiting_template');
+    expect(pauseReasonKey({ pause_reason: 'awaiting_template' })).toBe('awaiting_template');
     vi.unstubAllEnvs();
-    expect(pauseReasonKey('spam_limit')).toBe('spam_limit');
+    expect(pauseReasonKey({ pause_reason: 'spam_limit' })).toBe('spam_limit');
+    for (const hit of ['campaign', 'month', 'unpriced'] as const) expect(pauseReasonKey({ pause_reason: 'cost_cap', cost_cap_hit: hit })).toBe(`cost_cap_${hit}`);
   });
 
   it('dates sending and finished campaigns by the send, not by when the row was made', () => {

@@ -8,7 +8,7 @@
 //           difference_minor, needs_outside_confirmation } } } and nothing is saved.
 //        otherwise -> 200 { edit_id, created, payment_action } (created false for a replayed client_request_id).
 //        400 invalid; 409 { code } conflict (stale expected_version) | not_editable | no_change | below_shipped |
-//        out_of_stock | payment_link_open | refund_in_flight | invoice_issued | offline_payment | cod_shipment_live |
+//        out_of_stock | payment_link_open | payment_link_paid (paid online, not recorded yet) | refund_in_flight | invoice_issued | offline_payment | cod_shipment_live |
 //        a pricing refusal; 403 without the permission.
 // CSRF: session mutations pass the proxy's assertMutation.
 

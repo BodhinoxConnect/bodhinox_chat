@@ -1070,7 +1070,10 @@
       "startedFromAd": "Started from ad: {headline}",
       "startedFromAdNoHeadline": "Started from an ad",
       "startedFromPost": "Started from a Facebook or Instagram post",
-      "viewAd": "View ad"
+      "viewAd": "View ad",
+      "freeWindowOpen": "Free for {hours}h {minutes}m",
+      "freeWindowReplyBy": "Reply within {hours}h {minutes}m to open 72 free hours",
+      "freeWindowHint": "Estimate. When you answer somebody who came from an ad within 24 hours, Meta makes messages to them free for 72 hours. Chats started on a computer do not count."
     },
     "chatSource": {
       "cameFrom": "Came from: {name}"
@@ -1271,7 +1274,8 @@
       "labels": "Labels",
       "failed": "Failed",
       "title": "Folders",
-      "spam": "Spam"
+      "spam": "Spam",
+      "fromAds": "From ads"
     },
     "history": {
       "title": "Chat history",
@@ -1498,7 +1502,13 @@
       "cancel": "Cancel",
       "start": "Start conversation",
       "whatsappUser": "WhatsApp user",
-      "noChatYet": "No chat yet with this number."
+      "noChatYet": "No chat yet with this number.",
+      "newNumberTitle": "Message {number}",
+      "newNumberSub": "New number. The chat starts with an approved template.",
+      "hintNewNumber": "Sends an approved template to {to} and saves the number as a contact.",
+      "newNumberNeedsPlus": "To message a new number, type it with + and the country code, for example +91 98765 43210.",
+      "maybeSent": "The template may have been sent, but we could not confirm it. Check the inbox before you send another one.",
+      "savedAs": "This number is already saved as {number}. Start again to message that contact."
     },
     "whatsappPay": {
       "title": "WhatsApp Pay",
@@ -2791,6 +2801,8 @@
       "heldPlanHint": "Nothing more is sent. Upgrade your plan, then resume this campaign to send the rest.",
       "resumeHint": "{count} recipients failed. Retrying sends them again from the server.",
       "resumeStalledHint": "{count} recipients were never sent — the browser tab running this campaign was closed before it finished. Resuming completes it from the server.",
+      "quietWaitTitle": "Waiting for quiet hours to end",
+      "quietWaitHint": "Each person gets the message when quiet hours end in their time zone.",
       "resumePending": "Resume sending ({count})",
       "retryFailed": "Retry failed ({count})",
       "autoRetrySummary": "{recovered} of {retried} rate-limited sends got through on automatic retry",
@@ -2798,6 +2810,7 @@
       "toastResumeStartedCapped": "Sending {count} recipients in the background. {remaining} more will need another run.",
       "toastResumeFailed": "Could not resume: {error}",
       "toastResumeNothing": "Nothing to send right now.",
+      "toastResumeQuietHours": "It is quiet hours for all {count} recipients, so nothing is sent yet. Their messages go out when quiet hours end.",
       "uncertainTitle": "{count, plural, one {# send needs checking} other {# sends need checking}}",
       "uncertainHint": "Meta did not confirm whether these messages went out (a timeout or a Meta error), so Retry failed skips them. Check in WhatsApp Manager or with the customer, then mark each one.",
       "uncertainShowing": "Showing the oldest {shown} of {total}.",
@@ -2820,6 +2833,7 @@
       "scheduleFailed": "Could not change the schedule",
       "clicks": "{count, number} of {sent, number} recipients clicked the link",
       "trackedTo": "Link opens {url}",
+      "utmTags": "Link tags: {tags}",
       "apiTitle": "Add recipients through the API",
       "apiHint": "Use an API key with the broadcasts:send scope. Up to 1,000 recipients per request; params fill the template variables in order.",
       "sales": {
@@ -2836,7 +2850,10 @@
         "token_invalid": "Paused because Meta refused this number's access token (expired or revoked). Reconnect the number with Facebook in Settings, WhatsApp, then resume.",
         "awaiting_template": "Waiting for Meta to approve this campaign's template. It starts sending by itself as soon as the template is approved. If Meta rejects the template, fix and resubmit it, or cancel this campaign.",
         "awaiting_template_manual": "Waiting for Meta to approve this campaign's template. Once it is approved, press Resume to send. If Meta rejects the template, fix and resubmit it, or cancel this campaign.",
-        "template_changed": "Not sent: this template changed during review, or its offer has ended, so the campaign no longer matches it. Duplicate the campaign to send it with the template as it is now."
+        "template_changed": "Not sent: this template changed during review, or its offer has ended, so the campaign no longer matches it. Duplicate the campaign to send it with the template as it is now.",
+        "cost_cap_campaign": "Paused at this campaign's cost cap (an estimate from Meta's list prices). Raise or remove the cap below, then resume.",
+        "cost_cap_month": "Paused at the workspace's monthly campaign cost limit (an estimate from Meta's list prices). An admin can raise the limit on the Campaigns page, or resume next month.",
+        "cost_cap_unpriced": "Paused because there is no message price for the next person's country, so the cost cap cannot count them. An admin can allow sending them uncounted, or remove the cap, then resume."
       },
       "failedTagNote": "Failed contacts get the tag {name}",
       "failedTagNoteInvalidOnly": "Contacts who cannot receive WhatsApp messages get the tag {name}",
@@ -2933,7 +2950,30 @@
         "noLists": "No lists yet. Create one on the Contacts page.",
         "allowDuplicates": "Allow duplicate numbers",
         "allowDuplicatesHint": "Send once per row, each with its own values, even when a number appears more than once.",
-        "csvColumnsFound": "Columns you can use as variables: {columns}"
+        "csvColumnsFound": "Columns you can use as variables: {columns}",
+        "checkNumbers": {
+          "title": "Check numbers",
+          "hint": "Adds the country code to numbers written without +, and removes repeated and impossible numbers.",
+          "uploadAgain": "This draft keeps the numbers but not the file. Upload the file again to check it with a country code.",
+          "countryCode": "Country code for numbers without +",
+          "ready": "Ready to send: {count}",
+          "completed": "Written without +, read as +{code}: {count}",
+          "duplicates": "Duplicates removed: {count}",
+          "invalid": "Not valid, removed: {count}",
+          "none": "No valid numbers in this file. Check the country code."
+        },
+        "paste": {
+          "title": "Paste numbers",
+          "desc": "Paste phone numbers and save them as a list.",
+          "placeholder": "One number per line, or separated by commas. Up to {count}.",
+          "tooMany": "More than {count} numbers. Remove some, or upload a CSV.",
+          "consentHint": "Required. Your confirmation is recorded in the audit log.",
+          "save": "Check and save as a list",
+          "saved": "Saved as the list \"{name}\"",
+          "failed": "Could not save these numbers",
+          "members": "People in this list: {count}",
+          "optedOut": "Opted out or blocked, will not get this campaign: {count}"
+        }
       },
       "personalize": {
         "title": "Personalize Variables",
@@ -2989,7 +3029,15 @@
         "offerEndsPast": "Pick a time in the future.",
         "offerEndsRequired": "Choose when the offer ends.",
         "couponCode": "Code for \"{text}\"",
-        "couponCodeDesc": "Every recipient gets this code. Leave empty to use the code saved with the template."
+        "couponCodeDesc": "Every recipient gets this code. Leave empty to use the code saved with the template.",
+        "utm": {
+          "title": "Link tags (UTM)",
+          "source": "Source",
+          "medium": "Medium",
+          "campaign": "Campaign",
+          "hint": "Added to the link when someone clicks. A tag already in your link is kept.",
+          "preview": "Opens {url}"
+        }
       },
       "scheduleSend": {
         "title": "Review & Send",
@@ -8230,6 +8278,7 @@
       "reasons": {
         "answered": "Answered",
         "answered_low_confidence": "Answered with weak knowledge support",
+        "exact_answer": "Sent a saved exact answer",
         "handoff_keyword": "Handoff keyword in the message",
         "max_turns": "Reply limit before handoff reached",
         "sensitive_topic": "Health or sensitive topic",
@@ -10021,6 +10070,7 @@
       "invalid_visibility": "Choose which conversations agents can see.",
       "invalid_handoff_reminder": "The reminder must be a whole number of minutes between 0 and 1440.",
       "invalid_read_receipts": "Read receipts must be on or off.",
+      "invalid_assignment_method": "Choose how the next agent is picked.",
       "invalid_keep_deleted": "Choose whether messages a customer deletes are erased or kept."
     },
     "routingRules": {
@@ -10156,7 +10206,9 @@
       "order_refunded": "This order was refunded in full, so it cannot be shipped.",
       "pickup_order": "This order is collected at the store, so it has no courier shipment.",
       "over_shipped": "That is more than is left to ship for this item.",
-      "external_readonly": "This order is managed in its Shopify or WooCommerce store. Change it there."
+      "external_readonly": "This order is managed in its Shopify or WooCommerce store. Change it there.",
+      "prepaid_offer_open": "A pay-now offer is still open for this order. Wait until it ends, or cancel it in the order.",
+      "prepaid_offer_paid": "The buyer has already paid this order online, and the payment is not recorded here yet. Wait a few minutes. If it stays like this, the payment provider was disconnected or changed: reconnect it, so that the payment can be recorded."
     },
     "demo": {
       "noConnect": "This is the demo workspace, so no WhatsApp number, Instagram account or Meta Ads account can be connected.",
@@ -10588,7 +10640,11 @@
       "changePending": "A change to this is already on its way to Meta. Wait for it to finish.",
       "overBudgetCap": "That would spend more per day than your workspace's daily budget cap allows.",
       "nameTaken": "An audience with this name already exists in this ad account.",
-      "limitReached": "This workspace has reached its audience limit. Remove one first."
+      "limitReached": "This workspace has reached its audience limit. Remove one first.",
+      "followupConsentRequired": "Confirm that the form tells people about WhatsApp messages before you switch this on",
+      "followupTemplateRefused": "Choose an approved template of this number that needs only text values",
+      "followupFormNotFound": "This lead form was not found",
+      "followupInvalid": "Check the auto-reply settings: every template variable needs a value and the number must be one of yours"
     },
     "instagram": {
       "instagram_not_enabled": "Instagram is not enabled",
@@ -10627,6 +10683,12 @@
       "unsupported_media": "Website chat takes photos (PNG, JPEG, WEBP, GIF up to 5 MB) and PDFs (up to 16 MB) from this workspace.",
       "channel_not_supported": "This kind of message cannot be sent in a website chat.",
       "invalid_request": "Check the message: text must be 1 to 4,000 characters and a caption at most 1,024."
+    },
+    "newNumber": {
+      "phone_masked": "Your role cannot message a number that is not saved.",
+      "invalid_phone": "Type the full number with + and the country code.",
+      "contact_blocked": "This number is blocked.",
+      "not_available": "This is not available."
     }
   },
   "PageSearch": {
@@ -10707,7 +10769,11 @@
       "saveFailed": "Could not save. Try again.",
       "loadFailed": "Could not load the assignment settings.",
       "openNow": "{count, plural, =1 {# open now} other {# open now}}",
-      "noLimit": "No limit"
+      "noLimit": "No limit",
+      "methodTitle": "Who gets the next chat",
+      "methodHelp": "Used when chats are spread evenly, and by rules that share chats among several agents or a team.",
+      "method_round_robin": "In turn",
+      "method_fewest_open": "The agent with the fewest open chats"
     },
     "visibility": {
       "title": "What agents can see",
@@ -11915,6 +11981,7 @@
         "customer_redacted": "The customer asked the store to erase their data, so the message was not sent.",
         "cart_emptied": "The customer emptied the cart, so no reminder was sent.",
         "newer_cart": "The customer started a newer cart, so this reminder was not sent.",
+        "marketing_limit": "This person already received the weekly number of marketing messages you allow, so nothing was sent.",
         "cart_limit": "This customer already had several carts today, so no reminder was sent for this one.",
         "disabled": "This feature is turned off, so the message was not sent."
       }
@@ -12067,6 +12134,8 @@
         "shipmentLive": "Cancel the courier shipment before cancelling this order, or use Returns once it was picked up.",
         "codFee": "Cash on delivery fee",
         "refundedInFull": "This order was refunded in full, so it cannot be shipped. Use Cancel and refund to close it.",
+        "prepaidOfferOpen": "A pay-now offer is still open for this order. Wait until it ends, or cancel it in the order first.",
+        "prepaidOfferPaid": "The buyer has already paid this order online, and the payment is not recorded here yet. Wait a few minutes. If it stays like this, the payment provider was disconnected or changed: reconnect it, so that the payment can be recorded.",
         "freeShipping": "{name} (free shipping)",
         "storeCreditPaid": "Paid with store credit",
         "pointsPaid": "Paid with {points} points",
@@ -12109,7 +12178,8 @@
           "buyer_tax_updated": "Buyer GST details changed",
           "order_edited": "Order edited",
           "store_answer_saved": "Answer saved in WooCommerce",
-          "store_answer_failed": "Answer could not be saved in WooCommerce. Update the order there."
+          "store_answer_failed": "Answer could not be saved in WooCommerce. Update the order there.",
+          "cod_prepaid_paid": "Paid online with the pay-now discount"
         },
         "documents": "Documents",
         "documentKinds": {
@@ -12245,6 +12315,7 @@
         "open": "Edit order",
         "blocked": {
           "payment_link_open": "A payment link for this order is still open. Cancel it before editing the order.",
+          "payment_link_paid": "The buyer has paid this order online and the payment is still being recorded. Try again in a few minutes. If it stays like this, check that the payment provider is connected.",
           "refund_in_flight": "A refund for this order is still in progress. Edit the order once it is done.",
           "not_editable": "This order can no longer be edited."
         },
@@ -12324,6 +12395,7 @@
           "below_shipped": "You cannot go below the quantity that has already shipped.",
           "out_of_stock": "There is not enough stock for this change.",
           "payment_link_open": "A payment link for this order is still open. Cancel it first.",
+          "payment_link_paid": "The buyer has paid this order online and the payment is still being recorded. Try again in a few minutes. If it stays like this, check that the payment provider is connected.",
           "refund_in_flight": "A refund for this order is still in progress.",
           "invoice_issued": "A tax invoice was already issued for this order. Only a reduction that refunds the customer is allowed.",
           "offline_payment": "Confirm that the money was returned outside the app.",
@@ -12468,7 +12540,21 @@
         "waitingForPayment": "Waiting for payment",
         "cancelAmount": "Order total: {amount}. Nothing has been paid.",
         "refundTitle": "Cancel and refund {ref}?",
-        "refundAmount": "{amount} goes back to the customer, then the order is cancelled. Stock returns when the refund is processed."
+        "refundAmount": "{amount} goes back to the customer, then the order is cancelled. Stock returns when the refund is processed.",
+        "prepaid": {
+          "discount": "Pay-now discount",
+          "paidOnline": "Paid online (was cash on delivery)",
+          "open": "Pay-now offer of {amount} sent, ends {time}. The courier cannot be booked until then.",
+          "waiting": "Pay-now offer of {amount} is waiting to be sent, ends {time}. The courier cannot be booked until then.",
+          "unclear": "It is not confirmed whether the pay-now offer of {amount} reached the buyer. It can be paid until {time}. The courier cannot be booked until then.",
+          "notSent": "The pay-now offer of {amount} was not sent, and its payment link is being closed. The courier cannot be booked until that is done.",
+          "partlyPaid": "The buyer has paid a part of the pay-now offer of {amount} online. The courier cannot be booked. Check the payment with your payment provider.",
+          "paidWaiting": "The buyer has paid {amount} online with the pay-now offer, and the payment is not recorded here yet. The courier cannot be booked until then. If it stays like this, the payment provider was disconnected or changed: reconnect it.",
+          "cancel": "Cancel offer",
+          "cancelConfirm": "Cancel this offer? The buyer can no longer pay online for less.",
+          "cancelled": "Offer cancelled",
+          "cancelFailed": "The offer could not be cancelled. Try again."
+        }
       },
       "store": {
         "readOnly": "This order comes from {source}. Change, ship or refund it in {source}.",
@@ -13747,6 +13833,40 @@
           "postLabel": "Instagram post",
           "removed": "Removed link or product",
           "empty": "No clicks in this period yet."
+        },
+        "paymentNudges": {
+          "title": "Payment offers and reminders",
+          "help": "Both go out as WhatsApp messages. They need Razorpay or PayU connected.",
+          "noProvider": "No payment provider is connected, so no payment link can be made and nothing is sent.",
+          "noTemplate": "No template",
+          "offer": {
+            "title": "Pay now instead of cash on delivery",
+            "help": "After a cash on delivery order, offer the buyer a small discount to pay online now. Each order gets one offer.",
+            "percent": "Discount (%)",
+            "validHours": "Offer valid for (hours)",
+            "template": "Template when the chat window is closed (marketing)",
+            "variables": "Template variables: {name} customer name, {order} order number, {save} what they save, {amount} what they pay now, {link} payment link.",
+            "courier": "The courier cannot be booked while an offer is open. Buyers who opted out get no offer."
+          },
+          "reminders": {
+            "title": "Payment reminders",
+            "help": "Remind a customer of a payment link you sent in WhatsApp that is still unpaid.",
+            "gap1": "First reminder after (hours)",
+            "gap2": "Second reminder, counted from the first (hours, empty = none)",
+            "template": "Template when the chat window is closed (utility)",
+            "variables": "Template variables: {name} customer name, {about} what the payment is for, {amount} amount, {link} payment link.",
+            "stops": "Stops when the link is paid, cancelled or expired. Links sent before you turn this on get no reminder."
+          },
+          "save": "Save",
+          "saved": "Payment settings saved",
+          "errors": {
+            "invalid": "Check the settings: every number must be in range.",
+            "template": "This template does not exist in this workspace.",
+            "wrongCategory": "Choose a marketing template for the offer and a utility template for the reminders.",
+            "unavailable": "This setting is not available.",
+            "failed": "Could not save. Try again."
+          },
+          "range": "From {min} to {max}"
         }
       },
       "states": "States",
@@ -17410,7 +17530,48 @@
       "notOptedIn": "Leads are not opted in to WhatsApp automatically. Broadcasts to them use templates and respect opt-outs.",
       "segmentName": "Leads: {form}",
       "segmentCreated": "Segment created for these leads",
-      "segmentFailed": "Could not create a segment for these leads."
+      "segmentFailed": "Could not create a segment for these leads.",
+      "byAd": {
+        "title": "Leads per ad",
+        "empty": "No leads from ads yet.",
+        "count": "{count, plural, one {# lead} other {# leads}}",
+        "last": "Last lead {when}",
+        "viewLeads": "View leads",
+        "viewLeadsNamed": "View leads from {ad}",
+        "export": "Export CSV",
+        "exportNamed": "Export leads from {ad} as CSV"
+      },
+      "followup": {
+        "queued": "Auto-reply waiting",
+        "sent": "Auto-reply sent",
+        "skipped": "Auto-reply not sent",
+        "failed": "Auto-reply failed",
+        "unclear": "Auto-reply unclear",
+        "reason": {
+          "lead_too_old": "the lead was more than 24 hours old",
+          "disabled": "auto-replies are switched off",
+          "lead_erased": "the lead was deleted",
+          "workspace_suspended": "the workspace is suspended or closing; nothing was sent",
+          "plan_locked": "your plan does not include Meta ads",
+          "connection_changed": "Meta ads were reconnected since",
+          "no_rule": "the auto-reply was removed",
+          "rule_disabled": "the auto-reply was switched off",
+          "no_consent": "the form wording was not confirmed",
+          "no_phone": "no usable phone number",
+          "contact_missing": "the contact was deleted",
+          "contact_blocked": "the contact is blocked",
+          "contact_opted_out": "the contact opted out",
+          "recent_followup": "they already got one in the last 24 hours",
+          "missing_value": "a template value was empty",
+          "bot_paused": "automatic messages are paused in this chat",
+          "number_unavailable": "the WhatsApp number is not connected",
+          "template_not_found": "the template was not found",
+          "template_refused": "this template cannot be sent automatically",
+          "provider_rejected": "WhatsApp refused the message",
+          "outcome_unknown": "it may have arrived; check Needs review in Settings",
+          "error": "something went wrong on our side; nothing was sent"
+        }
+      }
     },
     "conversions": {
       "empty": "No conversion events yet.",
@@ -18252,7 +18413,42 @@
       "empty": "No instant forms yet.",
       "unnamed": "Untitled form",
       "viewLeads": "View leads",
-      "viewLeadsNamed": "View leads from {form}"
+      "viewLeadsNamed": "View leads from {form}",
+      "followup": {
+        "on": "Auto-reply on",
+        "off": "Auto-reply off",
+        "button": "Auto-reply",
+        "buttonNamed": "Auto-reply for {form}",
+        "title": "Auto-reply: {form}",
+        "description": "When somebody fills in this form, send them one approved WhatsApp template. Each lead gets it once, at the usual template price.",
+        "loadFailed": "Could not load the auto-replies.",
+        "saveFailed": "Could not save the auto-reply.",
+        "saved": "Auto-reply saved",
+        "noTemplates": "No approved templates yet. Create and submit a template first.",
+        "template": "Template",
+        "chooseTemplate": "Choose a template",
+        "number": "Send from",
+        "defaultNumber": "Default number",
+        "variables": "Template variables",
+        "chooseField": "Choose what to show",
+        "emptyValueHint": "If a lead has no value for one of these, nothing is sent to that lead.",
+        "consent": "This form tells people they will get WhatsApp messages from us, and I have checked its wording",
+        "enable": "Send this auto-reply",
+        "enableHint": "Only leads that come in after you switch it on get it. Blocked and opted-out contacts never do.",
+        "remove": "Remove",
+        "removeTitle": "Remove this auto-reply?",
+        "removeBody": "New leads from this form no longer get a message. You can set it up again later.",
+        "cancel": "Cancel",
+        "save": "Save",
+        "fields": {
+          "full_name": "Full name",
+          "first_name": "First name",
+          "email": "Email",
+          "form_name": "Form name",
+          "ad_name": "Ad name",
+          "campaign_name": "Campaign name"
+        }
+      }
     }
   },
   "Appointments": {
@@ -19170,7 +19366,9 @@
     "reviewLabel1": "Very poor",
     "reviewThanks": "Thanks! Add a few words about it, or just skip.",
     "digitalDelivery": "Thank you for your order {ref}. Your download is ready: {url}",
-    "abandonedCartCoupon": "Use code {code} for {percent}% off. Valid for {hours} hours."
+    "abandonedCartCoupon": "Use code {code} for {percent}% off. Valid for {hours} hours.",
+    "codPrepaidOffer": "Your order {ref} is set for cash on delivery. Pay now and save {save}: {amount} instead of {total}. Pay here: {url}\nTo pay on delivery you do not need to do anything.",
+    "paymentReminder": "A friendly reminder: your payment of {amount} is still open. You can pay here: {url}"
   },
   "AiSettings": {
     "features": {
@@ -22780,6 +22978,7 @@
       "windowUntil": "Send until",
       "windowSame": "Choose different start and end times.",
       "windowZone": "Times are in {zone}.",
+      "quietHoursNote": "Marketing templates are not sent between {from} and {until}. Anything left waits and continues by itself.",
       "confirmWindow": "Sends only between {from} and {until} ({zone}).",
       "templateSearch": "Search templates",
       "templateNoMatches": "No templates match your search.",
@@ -22804,7 +23003,13 @@
       "failedTagPick": "Choose a tag",
       "failedTagOnlyInvalid": "Only numbers that cannot receive WhatsApp messages",
       "failedTagAutomationNote": "Adding this tag can start automations and flows that begin on it, and stops sequences set to end on it. The tag is removed if a later retry is delivered, unless another campaign with this tag also failed for them.",
-      "confirmFailedTag": "Contacts whose message fails get the tag {name}."
+      "confirmFailedTag": "Contacts whose message fails get the tag {name}.",
+      "costCap": "Stop at a cost cap",
+      "costCapHint": "Pauses the campaign before the estimated cost would pass this amount. An estimate from Meta's list prices; Meta's invoice is the record.",
+      "costCapAmount": "Cost cap in rupees",
+      "costCapMissing": "Enter a valid cost cap amount, or turn the cost cap off, to send.",
+      "costCapUnavailable": "Cannot estimate the cost of this template, so a cap cannot be set",
+      "costCapMonth": "Workspace limit this month: {spent} of {cap} (estimate)"
     },
     "combined": {
       "button": "Combined report",
@@ -22901,6 +23106,31 @@
           "failed": "Could not send this version. Try again."
         }
       }
+    },
+    "costCap": {
+      "spentSoFar": "Estimated spend so far",
+      "cannotEstimate": "Cannot estimate: no message price is set for these countries",
+      "ofCap": "of {cap} cap",
+      "unpriced": "{count, plural, one {+ # message that could not be priced} other {+ # messages that could not be priced}}",
+      "note": "Estimate: every message handed to Meta at list price. Meta bills delivered messages only and gives no live balance.",
+      "setCap": "Set a cap",
+      "changeCap": "Change cap",
+      "changeCapHint": "The campaign pauses before its estimated cost passes this amount. Changing the cap does not resume a paused campaign.",
+      "noCap": "No cap",
+      "sendUnpriced": "Send the people we cannot price",
+      "unpricedConfirmTitle": "Send without counting them?",
+      "unpricedConfirmBody": "People in countries without a message price will be sent to and are not counted in any cap, so the real cost can be higher. Press Resume afterwards to continue the campaign.",
+      "unpricedAllowed": "Allowed. Press Resume to continue the campaign.",
+      "monthlyRow": "This month (estimate): {spent} of {cap}",
+      "setMonthly": "Set a monthly cost limit",
+      "monthlyTitle": "Monthly campaign cost limit",
+      "monthlyHint": "WhatsApp campaigns pause before this month's estimated cost passes this amount. Flows and sequences are not counted.",
+      "noLimit": "No limit",
+      "edit": "Edit",
+      "amount": "Amount in rupees",
+      "amountInvalid": "Enter a whole amount in rupees from {min, number} to {max, number}, without paise.",
+      "save": "Save",
+      "saveFailed": "Could not save. Try again."
     }
   },
   "Sales": {
@@ -23450,6 +23680,7 @@
         "file": "Document",
         "text": "Text",
         "qa": "Q&A",
+        "exact": "Exact answer",
         "learning": "Learned answers"
       },
       "status": {
@@ -23521,6 +23752,13 @@
         "questionPlaceholder": "Do you deliver on Sundays?",
         "answer": "Answer",
         "answerPlaceholder": "The answer the AI should give.",
+        "exactLabel": "Send this answer word for word",
+        "exactHint": "When a customer's message matches the question or one of the wordings below, the AI sends exactly this text. Other messages get a normal AI answer that can use it.",
+        "exactInstagramHint": "This answer is too long to go word for word on Instagram. There, the AI writes the reply.",
+        "altLabel": "Other ways customers ask",
+        "altPlaceholder": "Is delivery available on Sunday?",
+        "altAdd": "Add another wording",
+        "altRemove": "Remove wording",
         "textTitle": "Title",
         "textContent": "Text",
         "submit": "Add source",
@@ -23543,6 +23781,9 @@
         "truncated": "Showing the first part of the text.",
         "pages": "{count, plural, one {# page} other {# pages}}",
         "noPreview": "There is no text preview for this source. It is still searched once it is synced.",
+        "exactNote": "Sent word for word when a message matches.",
+        "exactUnused": "Not used in customer replies, so it is never sent word for word.",
+        "altTitle": "Other wordings",
         "close": "Close"
       },
       "moreActions": "More actions",
@@ -24170,6 +24411,25 @@
       "zh": "Chinese (中文)"
     },
     "languagePartialHint": "Some screens are still in English in this language.",
+    "sendGuard": {
+      "title": "Quiet hours and marketing limit",
+      "quietHours": "Hold automated marketing messages at night",
+      "zoneNote": "Uses the contact's own time zone when their country has one, otherwise the workspace's ({zone}).",
+      "from": "From",
+      "until": "Until",
+      "weeklyLimit": "Marketing messages per person in 7 days",
+      "noLimit": "No limit",
+      "scope": "Applies to marketing templates sent by campaigns, sequences, flows, rules and store event messages. Cart, browsing, price and stock reminders, review requests and other built-in store messages are not covered yet.",
+      "neverHeld": "Never held or counted: replies in an open chat (including a flow or rule that answers within 15 minutes of the customer's message), utility and authentication templates, and messages your team sends by hand.",
+      "alreadyWaiting": "A message that is already waiting keeps its planned time when you change these settings.",
+      "save": "Save",
+      "saved": "Settings saved",
+      "saveFailed": "Could not save. Try again.",
+      "invalidQuietHours": "Choose different start and end times.",
+      "missingTime": "Enter a time for “{field}”.",
+      "invalidLimit": "Enter a whole number from 1 to {max}, or leave it empty for no limit.",
+      "adminOnly": "Only admins and owners can change this."
+    },
     "consentKeywords": {
       "title": "Opt-out and opt-in keywords",
       "optOut": "Opt out (STOP)",
@@ -24716,7 +24976,8 @@
       "store-settings": "Store settings",
       "booking-settings": "Booking settings",
       "needs-review": "Needs review",
-      "consent-keywords": "Opt-out keywords"
+      "consent-keywords": "Opt-out keywords",
+      "send-guard": "Quiet hours and marketing limit"
     }
   },
   "Workspaces": {
@@ -27307,6 +27568,132 @@
       "unexpected_answer": "Unexpected answer from Mailchimp",
       "not_connected": "Not connected",
       "email_tools_off": "Switched off"
+    }
+  },
+  "Indiamart": {
+    "card": {
+      "active": "Active",
+      "keyRefused": "Key refused",
+      "description": "New enquiries from IndiaMART are fetched every 10 minutes. Each buyer becomes a contact with the tag IndiaMART.",
+      "keyEnding": "Key ending in {last4}",
+      "lastCheck": "Last check: {when}",
+      "lastLead": "Last new enquiry: {when}",
+      "never": "never",
+      "reconnectHint": "IndiaMART no longer accepts this key, so no enquiries are fetched. Generate a new key and paste it here.",
+      "where": "In the IndiaMART seller panel, open Lead Manager > Import/Export Leads > Pull API and generate a key. It is stored encrypted and never shown again.",
+      "onlyHere": "Do not use the same key in any other tool: IndiaMART answers a key only once every 5 minutes.",
+      "apiKey": "Pull API key",
+      "connect": "Connect",
+      "replace": "Save new key",
+      "connectedToast": "IndiaMART connected. The first enquiries arrive in a few minutes.",
+      "disconnect": "Disconnect",
+      "disconnectTitle": "Disconnect IndiaMART?",
+      "disconnectText": "The key and the auto-reply are deleted and no new enquiries are fetched. Contacts and enquiries already here stay.",
+      "disconnectedToast": "IndiaMART disconnected",
+      "autoReply": "Auto-reply on WhatsApp",
+      "autoReplyHint": "Direct enquiries, buy-leads and WhatsApp enquiries get one approved template, once each, at the usual template price. Phone calls and catalogue views get none.",
+      "emptyValueHint": "If an enquiry has no value for one of these, nothing is sent to that buyer.",
+      "consent": "People who send an enquiry on IndiaMART are told, or have agreed, that we may message them on WhatsApp, and I have checked this",
+      "enable": "Send this auto-reply",
+      "enableHint": "Only enquiries sent after you switch it on are answered. Blocked and opted-out contacts never get it.",
+      "save": "Save",
+      "recent": "Recent enquiries",
+      "noEnquiries": "No enquiries yet.",
+      "unlinked": "Enquiries without a contact",
+      "unlinkedHint": "No contact holds these, so deleting a contact does not remove them. Delete them here, for example when a buyer asks for it.",
+      "deleteEnquiry": "Delete",
+      "deleteEnquiryOf": "Delete the enquiry of {buyer}",
+      "deleteEnquiryTitle": "Delete this enquiry?",
+      "deleteEnquiryText": "The name, number, email and message are erased for good. The enquiry is not imported again.",
+      "enquiryDeleted": "Enquiry deleted",
+      "olderEnquiries": "Show older",
+      "when": "When",
+      "type": "Type",
+      "buyer": "Buyer",
+      "product": "Product",
+      "reply": "Auto-reply",
+      "unknown": "Not given",
+      "noReply": "None",
+      "noTemplates": "No approved templates yet. Create and submit a template first.",
+      "template": "Template",
+      "chooseTemplate": "Choose a template",
+      "number": "Send from",
+      "defaultNumber": "Default number",
+      "variables": "Template variables",
+      "chooseField": "Choose what to show",
+      "savedToast": "Auto-reply saved"
+    },
+    "errors": {
+      "generic": "Something went wrong. Try again.",
+      "invalid_request": "Check what you entered",
+      "invalid_key": "IndiaMART does not accept this key. Copy the newest key from the Pull API page.",
+      "consent_required": "Confirm that buyers may be messaged on WhatsApp before you switch this on",
+      "template_not_found": "This template was not found or is not approved",
+      "template_not_on_number": "This template does not belong to the chosen WhatsApp number",
+      "template_refused": "Choose a template that needs only text values",
+      "number_not_found": "This WhatsApp number was not found",
+      "variables_invalid": "Every template variable needs a value",
+      "not_connected": "IndiaMART is not connected",
+      "key_in_use": "This key is already used by another workspace. Generate a new key for this one.",
+      "rate_limited": "IndiaMART allows one request every 5 minutes. Try again in a few minutes, and use this key in no other tool.",
+      "unreachable": "IndiaMART did not answer. Try again later."
+    },
+    "pullErrors": {
+      "key_invalid": "IndiaMART refused the key",
+      "key_unreadable": "The stored key cannot be read. Paste it again.",
+      "rate_limited": "IndiaMART asked us to wait. We try again by ourselves. Check that no other tool uses this key.",
+      "unreachable": "IndiaMART did not answer. We try again by ourselves.",
+      "unexpected_answer": "IndiaMART gave an unexpected answer. We try again by ourselves.",
+      "too_many_at_once": "IndiaMART sent too many enquiries at once. We ask for fewer at a time by ourselves.",
+      "not_stored": "Some enquiries could not be saved. We try again by ourselves."
+    },
+    "queryTypes": {
+      "W": "Direct enquiry",
+      "B": "Buy-lead",
+      "P": "Phone call",
+      "BIZ": "Catalogue view",
+      "WA": "WhatsApp enquiry",
+      "other": "Other"
+    },
+    "fields": {
+      "sender_name": "Buyer name",
+      "first_name": "First name",
+      "company": "Company",
+      "product": "Product",
+      "city": "City"
+    },
+    "followup": {
+      "status": {
+        "queued": "Auto-reply waiting",
+        "sent": "Auto-reply sent",
+        "skipped": "Auto-reply not sent",
+        "failed": "Auto-reply failed",
+        "unclear": "Auto-reply unclear"
+      },
+      "reason": {
+        "type_not_answered": "this type of enquiry gets no auto-reply",
+        "lead_too_old": "the enquiry was more than 24 hours old",
+        "disabled": "auto-replies are switched off",
+        "lead_erased": "the enquiry was deleted",
+        "workspace_suspended": "the workspace is suspended or closing; nothing was sent",
+        "not_connected": "IndiaMART is not connected",
+        "connection_changed": "IndiaMART was connected again since",
+        "rule_disabled": "the auto-reply was switched off",
+        "no_consent": "the consent of buyers was not confirmed",
+        "no_phone": "no usable phone number",
+        "contact_missing": "the contact was deleted",
+        "contact_blocked": "the contact is blocked",
+        "contact_opted_out": "the contact opted out",
+        "recent_followup": "they already got one in the last 24 hours",
+        "missing_value": "a template value was empty",
+        "bot_paused": "automatic messages are paused in this chat",
+        "number_unavailable": "the WhatsApp number is not connected",
+        "template_not_found": "the template was not found",
+        "template_refused": "this template cannot be sent automatically",
+        "provider_rejected": "WhatsApp refused the message",
+        "outcome_unknown": "it may have arrived; check Needs review in Settings",
+        "error": "something went wrong on our side; nothing was sent"
+      }
     }
   },
   "MoneyInput": {

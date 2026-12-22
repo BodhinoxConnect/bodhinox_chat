@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   planError: null as unknown,
@@ -21,6 +21,7 @@ const h = vi.hoisted(() => ({
   haltedTemplate: undefined as undefined | { name: string; language: string },
   halts: [] as unknown[][],
   paced: [] as unknown[][],
+  claimers: [] as unknown[][],
 }));
 
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
@@ -46,6 +47,8 @@ vi.mock('@/lib/broadcasts/pause', () => ({ broadcastHalted: async () => false })
 vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_scope: unknown, fn: (tx: unknown) => unknown) => fn({ tx: true }) }));
 vi.mock('@/lib/whatsapp/send-refusals', () => ({ haltCampaigns: async (...args: unknown[]) => { h.halts.push(args); return []; } }));
 vi.mock('@/lib/whatsapp/send-pacing', () => ({ paceBulkSend: async (...args: unknown[]) => { h.paced.push(args); } }));
+const claim = async () => 1;
+vi.mock('@/lib/broadcasts/cost-cap', () => ({ makeCostClaimer: async (...args: unknown[]) => { h.claimers.push(args); return claim; } }));
 vi.mock('@/lib/broadcasts/send-window', () => ({
   requeueForSendWindow: async (...args: unknown[]) => { h.windowWaits.push(args); return h.outsideWindow; },
 }));
@@ -91,7 +94,7 @@ function reset() {
   Object.assign(h, {
     planError: null, claimed: 0, delivered: 0, finalized: 0, unlocked: 0, enqueued: [], steps: [], throttled: false, stopped: false,
     channel: 'whatsapp', igPass: { sent: 1, failed: 0, remaining: 0, stopped: false }, igCalls: [], timedOut: false, deliverOptions: null,
-    windowWaits: [], outsideWindow: false, halted: null, haltedTemplate: undefined, halts: [], paced: [],
+    windowWaits: [], outsideWindow: false, halted: null, haltedTemplate: undefined, halts: [], paced: [], claimers: [],
   });
 }
 const job = { id: 'job-1', type: 'broadcast.dispatch', tenant_id: ACCOUNT, payload: { broadcastId: BROADCAST, scope: 'pending' } } as unknown as Job;
@@ -289,5 +292,39 @@ describe('broadcast.dispatch after a Meta refusal (batch 5)', () => {
     expect(h.unlocked).toBe(1);
     expect(warn).toHaveBeenCalledWith('[worker] broadcast paused by a Meta refusal', { broadcastId: BROADCAST, reason: 'spam_limit' });
     warn.mockRestore();
+  });
+});
+
+describe('broadcast.dispatch with cost caps (ie-e)', () => {
+  beforeEach(reset);
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('counts nothing while the switch is off', async () => {
+    for (const value of [undefined, 'TRUE', '1']) {
+      vi.stubEnv('CAMPAIGN_COST_CAP_ENABLED', value);
+      await handleJob(job);
+      expect(h.deliverOptions).not.toHaveProperty('claimCost');
+    }
+    expect(h.claimers).toEqual([]);
+  });
+
+  it('claims the cost of a WhatsApp campaign, never of an Instagram one', async () => {
+    vi.stubEnv('CAMPAIGN_COST_CAP_ENABLED', 'true');
+    await handleJob(job);
+    expect(h.deliverOptions!.claimCost).toBe(claim);
+    expect(h.claimers).toEqual([[ACCOUNT, BROADCAST, expect.any(Function)]]);
+    h.channel = 'instagram';
+    await handleJob(job);
+    expect(h.igCalls).toHaveLength(1);
+    expect(h.claimers).toHaveLength(1);
+  });
+
+  it('queues no follow-up pass and settles nothing after a cap paused the campaign', async () => {
+    vi.stubEnv('CAMPAIGN_COST_CAP_ENABLED', 'true');
+    h.stopped = true;
+    await handleJob(job);
+    expect(h.enqueued).toEqual([]);
+    expect(h.finalized).toBe(0);
+    expect(h.unlocked).toBe(1);
   });
 });

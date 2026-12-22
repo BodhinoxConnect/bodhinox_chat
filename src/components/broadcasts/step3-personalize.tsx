@@ -16,7 +16,8 @@ import { ArrowLeft, ArrowRight, ImageIcon, MapPin, TicketPercent } from 'lucide-
 import { useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { fromZonedInput, toZonedInput } from '@/lib/time/workspace-time';
-import { trackedButtonIndex, validTrackedUrl } from '@/lib/broadcasts/tracking';
+import { applyUtm, trackedButtonIndex, UTM_MAX, validTrackedUrl } from '@/lib/broadcasts/tracking';
+import type { LinkTags } from '@/lib/broadcast-create';
 import { BookingPageLinkPicker } from '@/components/appointments/booking-page-link-picker';
 import {
   COUPON_CODE_MAX_LENGTH,
@@ -45,6 +46,10 @@ interface Step3Props {
   /** Destination for a click-tracked link button (only asked for trackable templates). */
   trackedUrl?: string;
   onTrackedUrlChange?: (url: string) => void;
+  /** Link tags for the tracked link (ie-b); the fields show only with utmEnabled. */
+  utmEnabled?: boolean;
+  utm?: LinkTags;
+  onUtmChange?: (utm: LinkTags) => void;
   /** Location, offer end and coupon code: one value for every recipient. */
   sendExtras?: CampaignSendExtras;
   onSendExtrasChange?: (extras: CampaignSendExtras) => void;
@@ -74,6 +79,12 @@ const contactFields = [
   { value: 'email', labelKey: 'email' },
 ];
 
+const UTM_FIELDS = [
+  { key: 'source', placeholder: 'whatsapp' },
+  { key: 'medium', placeholder: 'campaign' },
+  { key: 'campaign', placeholder: 'diwali_sale' },
+] as const;
+
 export function Step3Personalize({
   template,
   variables,
@@ -83,6 +94,9 @@ export function Step3Personalize({
   csvColumns = [],
   trackedUrl = '',
   onTrackedUrlChange,
+  utmEnabled = false,
+  utm = {},
+  onUtmChange,
   sendExtras = {},
   onSendExtrasChange,
   onNext,
@@ -93,6 +107,8 @@ export function Step3Personalize({
   useEffect(() => setOrigin(window.location.origin), []);
   const tracked = origin ? trackedButtonIndex(template, origin) >= 0 : false;
   const trackedInvalid = tracked && !validTrackedUrl(trackedUrl.trim());
+  const trimmedUtm: LinkTags = { source: utm.source?.trim(), medium: utm.medium?.trim(), campaign: utm.campaign?.trim() };
+  const taggedUrl = utmEnabled ? applyUtm(trackedUrl.trim(), trimmedUtm) : '';
   const t = useTranslations('Broadcasts.wizard');
   const [customFields, setCustomFields] = useState<CustomField[]>([]);
   const [loadingFields, setLoadingFields] = useState(true);
@@ -476,6 +492,29 @@ export function Step3Personalize({
             {trackedUrl.trim() && trackedInvalid ? t('personalize.trackedUrlInvalid') : t('personalize.trackedUrlHint')}
           </p>
           <BookingPageLinkPicker value={trackedUrl} onPick={(url) => onTrackedUrlChange?.(url)} />
+          {utmEnabled && (
+            <div className="space-y-1.5 pt-2">
+              <p className="text-sm font-medium text-foreground">{t('personalize.utm.title')}</p>
+              <div className="grid gap-2 sm:grid-cols-3">
+                {UTM_FIELDS.map(({ key, placeholder }) => (
+                  <label key={key} className="block space-y-1 text-xs text-muted-foreground">
+                    {t(`personalize.utm.${key}`)}
+                    <Input
+                      maxLength={UTM_MAX}
+                      value={utm[key] ?? ''}
+                      onChange={(e) => onUtmChange?.({ ...utm, [key]: e.target.value })}
+                      placeholder={placeholder}
+                      className="border-border bg-muted text-foreground placeholder:text-muted-foreground"
+                    />
+                  </label>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">{t('personalize.utm.hint')}</p>
+              {!trackedInvalid && UTM_FIELDS.some(({ key }) => trimmedUtm[key]) && (
+                <p className="truncate text-xs text-muted-foreground" title={taggedUrl}>{t('personalize.utm.preview', { url: taggedUrl })}</p>
+              )}
+            </div>
+          )}
         </div>
       )}
 

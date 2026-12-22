@@ -59,6 +59,7 @@ describe('settings index', () => {
     const page = [
       join(process.cwd(), 'src', 'app', '(dashboard)', 'settings', 'page.tsx'),
       join(process.cwd(), 'src', 'components', 'settings', 'consent-keywords-card.tsx'),
+      join(process.cwd(), 'src', 'components', 'settings', 'send-guard-card.tsx'),
       join(process.cwd(), 'src', 'components', 'settings', 'inbox', 'working-hours-card.tsx'),
     ].map((file) => readFileSync(file, 'utf8')).join('\n');
     for (const entry of SETTINGS_INDEX) if (entry.anchor) expect(page, entry.anchor).toContain(`id="${entry.anchor}"`);

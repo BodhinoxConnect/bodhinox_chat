@@ -26,6 +26,8 @@ const KNOWN_EVENTS = new Set([
   "ai_created", "ai_reply_not_sent",
   // A team member edited the order's lines before dispatch (Store Phase 5).
   "order_edited",
+  // ie-f: a cash-on-delivery order paid online with the pay-now discount.
+  "cod_prepaid_paid",
 ]);
 
 /** The order's history, its documents and how each customer notice went. */

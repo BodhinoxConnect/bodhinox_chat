@@ -6,6 +6,9 @@
 // PUT    /api/ai/knowledge/sources/:id — edit a text source { title, content } or a Q&A source
 //   { question, answer } and queue its re-indexing in the same transaction (admin, rate limited,
 //   audited 'ai.knowledge_content_updated'). 202 { source }; 400 wrong shape for the source; 404.
+//   A Q&A edit may add exact?: boolean and alt_questions?: string[] (≤ 5, each ≤ 300 chars); while
+//   AI_EXACT_ANSWERS_ENABLED is off, or without exact, the stored settings stay as they are.
+//   exact: true without alt_questions keeps the stored wordings; exact: false removes them.
 // POST   /api/ai/knowledge/sources/:id — re-crawl a website or sitemap, or re-index a file, text or
 //   learned source (admin, rate limited). 202 { source }; 404; 409 a run is already in progress.
 // PATCH  /api/ai/knowledge/sources/:id — change who may see the source and whether it grounds customer

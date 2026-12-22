@@ -40,8 +40,11 @@ import {
 import { useTranslations } from 'next-intl';
 import { useCan } from '@/hooks/use-can';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
+import { useSendGuard } from '@/hooks/use-send-guard';
 import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
+import { resumeToast } from '@/components/broadcasts/resume-toast';
 import { CampaignCostCard } from '@/components/broadcasts/campaign-cost';
+import { CampaignSpendCard } from '@/components/broadcasts/campaign-spend';
 import { BROADCAST_STATUS_TONE as STATUS_TONE, SearchField, StatusPill } from '@/components/broadcasts/campaign-ui';
 import { BroadcastActionsMenu, primaryAction, useBroadcastActions } from '@/components/broadcasts/broadcast-actions';
 import { BroadcastMessageCard } from '@/components/broadcasts/broadcast-message-card';
@@ -150,6 +153,9 @@ export default function BroadcastDetailPage() {
   // Recipients Meta rate-limited at least once, and how many were sent on a later automatic pass.
   const [autoRetry, setAutoRetry] = useState<{ retried: number; recovered: number }>({ retried: 0, recovered: 0 });
   const [selectedUncertain, setSelectedUncertain] = useState<Set<string>>(new Set());
+  // ie-a: marketing sends wait for the workspace's quiet hours to end.
+  const sendGuard = useSendGuard();
+  const [marketing, setMarketing] = useState(false);
   const confirm = useConfirm();
   const [reconciling, setReconciling] = useState(false);
   const [newTime, setNewTime] = useState('');
@@ -232,6 +238,16 @@ export default function BroadcastDetailPage() {
     fetchData();
   }, [fetchData]);
 
+  // Only a marketing template waits, so the template's category is read while quiet hours are switched on.
+  const guardedTemplate = sendGuard?.settings.quiet_hours_enabled && broadcast?.status === 'sending' && broadcast.channel !== 'instagram' ? broadcast.template_name : null;
+  useEffect(() => {
+    if (!guardedTemplate) return;
+    let live = true;
+    void createClient().from('message_templates').select('category').eq('name', guardedTemplate).limit(1)
+      .then(({ data }) => { if (live) setMarketing(String(data?.[0]?.category ?? '').toUpperCase() === 'MARKETING'); });
+    return () => { live = false; };
+  }, [guardedTemplate]);
+
   const filteredRecipients = useMemo(() => {
     const q = recipientQuery.trim().toLowerCase();
     return recipients.filter((r) => (statusFilter === 'all' || r.status === statusFilter) &&
@@ -297,16 +313,7 @@ export default function BroadcastDetailPage() {
         return;
       }
 
-      toast.success(
-        !payload.resuming
-          ? t('toastResumeNothing')
-          : payload.remaining > 0
-          ? t('toastResumeStartedCapped', {
-              count: payload.resuming,
-              remaining: payload.remaining,
-            })
-          : t('toastResumeStarted', { count: payload.resuming }),
-      );
+      toast.success(t(...resumeToast(payload)));
       // The worker sends after the 202, so the counts here are a
       // snapshot; reload to pick up the first of it.
       await fetchData();
@@ -398,6 +405,8 @@ export default function BroadcastDetailPage() {
   }
 
   const status = getBroadcastStatus(broadcast.status);
+  const linkTags = [['utm_source', broadcast.utm_source], ['utm_medium', broadcast.utm_medium], ['utm_campaign', broadcast.utm_campaign]]
+    .flatMap(([key, value]) => (value ? [`${key}=${value}`] : [])).join(', ');
   const lead = primaryAction(broadcast, actions.canSend);
 
   const notStarted = broadcast.status === 'scheduled' || broadcast.status === 'cancelled' || broadcast.status === 'draft';
@@ -405,6 +414,9 @@ export default function BroadcastDetailPage() {
   // still pending and nothing left to move them. Name that state rather
   // than leaving a permanently pulsing "sending" badge.
   const isStalled = broadcast.status === 'sending' && pendingCount > 0;
+  // People wait by their own number's time zone, so the hint names no time and also follows the stalled text by day.
+  const mayWaitForQuietHours = isStalled && marketing && sendGuard?.settings.quiet_hours_enabled === true;
+  const waitsForQuietHours = isStalled && marketing && sendGuard?.quiet_now === true;
   // Held back people are not sent to yet either (v1.4-m); they wait on purpose, so they never read as stalled.
   const unsentCount = pendingCount + (statusCounts.held ?? 0);
   const isPaused = broadcast.status === 'paused';
@@ -533,7 +545,7 @@ export default function BroadcastDetailPage() {
           <div>
             {/* Paused by the system after a Meta refusal: why, and what to do before resuming. */}
             {broadcast.pause_reason && (
-              <p className="font-medium text-foreground">{t(`pauseReason.${pauseReasonKey(broadcast.pause_reason)}`)}</p>
+              <p className="font-medium text-foreground">{t(`pauseReason.${pauseReasonKey(broadcast)}`)}</p>
             )}
             {/* "Resume to keep sending" is wrong while its template is in review, or once Meta changed it. */}
             {broadcast.pause_reason !== 'awaiting_template' && broadcast.pause_reason !== 'template_changed' && (
@@ -547,12 +559,15 @@ export default function BroadcastDetailPage() {
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
           <div className="text-sm">
             <p className="font-medium text-foreground">
-              {isStalled ? t('resumeStalledTitle') : t('resumeTitle')}
+              {waitsForQuietHours ? t('quietWaitTitle') : isStalled ? t('resumeStalledTitle') : t('resumeTitle')}
             </p>
             <p className="mt-0.5 text-muted-foreground">
-              {isStalled
+              {waitsForQuietHours
+                ? t('quietWaitHint')
+                : isStalled
                 ? t('resumeStalledHint', { count: pendingCount })
                 : t('resumeHint', { count: retryableCount })}
+              {mayWaitForQuietHours && !waitsForQuietHours && ` ${t('quietWaitHint')}`}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -708,6 +723,9 @@ export default function BroadcastDetailPage() {
           <span className="truncate text-xs text-muted-foreground" title={broadcast.tracked_url}>
             {t('trackedTo', { url: broadcast.tracked_url })}
           </span>
+          {linkTags && (
+            <span className="w-full truncate text-xs text-muted-foreground" title={linkTags}>{t('utmTags', { tags: linkTags })}</span>
+          )}
         </div>
       )}
 
@@ -722,6 +740,17 @@ export default function BroadcastDetailPage() {
         </div>
       )}
 
+      {/* Instagram campaigns have no Meta charge. The cap of an API campaign cannot be changed: only the monthly limit applies,
+          and an admin can allow its people without a price. */}
+      {broadcast.channel !== 'instagram' && (
+        <CampaignSpendCard
+          broadcastId={broadcast.id}
+          refreshKey={`${broadcast.status}:${broadcast.sent_count}`}
+          canSend={canSend && ['scheduled', 'sending', 'paused'].includes(broadcast.status)}
+          canCap={broadcast.kind !== 'api'}
+          isAdmin={canReconcile}
+        />
+      )}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_320px]">
         <CampaignCostCard broadcastId={broadcast.id} />
         <BroadcastMessageCard broadcast={broadcast} versions={ab?.versions} />

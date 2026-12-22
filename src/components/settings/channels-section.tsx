@@ -15,6 +15,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { ChannelShortcuts } from './channel-shortcuts';
 import { ChannelsCard } from './channels-card';
 import { ConsentKeywordsCard } from './consent-keywords-card';
+import { SendGuardCard } from './send-guard-card';
 import { InstagramCard } from './instagram-card';
 import { SectionTabsBar } from './section-tabs-bar';
 import { WhatsAppConfig } from './whatsapp-config';
@@ -44,6 +45,7 @@ export function ChannelsSection({ active, hidden, onSelect }: {
         {active === 'whatsapp' ? <WhatsAppConfig /> : active === 'instagram' ? <InstagramCard key={accountId} />
           : active === 'webchat' ? <WebchatSection key={accountId} /> : <ChannelsCard key={accountId} />}
         {(active === 'whatsapp' || active === 'instagram') && <ConsentKeywordsCard key={`${accountId}-${active}`} channel={active} />}
+        {active === 'whatsapp' && <SendGuardCard key={accountId} />}
         {(active === 'whatsapp' || active === 'instagram') && <ChannelShortcuts channel={active} />}
       </div>
     </div>

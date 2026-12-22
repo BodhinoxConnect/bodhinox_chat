@@ -33,6 +33,7 @@ import { ForbiddenError } from '@/lib/auth/errors';
 import { hasMinRole } from '@/lib/auth/roles';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { openPrepaidOfferTx } from '@/lib/payments/cod-prepaid-rules';
 import { orderEventTx } from '@/lib/payments/ledger';
 import { applyRefundStateTx, RefundError, requestRefund, restockSoldUnitsTx } from '@/lib/payments/refunds';
 import { queueCancelLivePayRequestsTx } from '@/lib/payments/whatsapp-pay/requests';
@@ -178,6 +179,13 @@ export async function transitionOrder(ctx: StaffContext, orderId: string, input:
   });
 }
 
+/** While a pay-now offer (ie-f) can still be paid online, the goods must not leave: the courier would collect the cash as well. */
+async function assertNoOpenOffer(tx: TenantTransaction, accountId: string, order: LockedOrder): Promise<void> {
+  const hold = order.unpaidCod ? await openPrepaidOfferTx(tx, accountId, order.id) : null;
+  if (hold === 'paid') throw new OrderError(409, 'prepaid_offer_paid', 'The buyer paid online and the payment is not recorded yet');
+  if (hold) throw new OrderError(409, 'prepaid_offer_open', 'A pay-now offer is still open for this order');
+}
+
 /** Staff-recorded dispatch of a paid order, with an optional tracking note; queues the customer notice. */
 export async function recordDispatch(
   ctx: StaffContext, orderId: string, input: { from?: OrderStatus; trackingNote?: string | null } = {},
@@ -190,6 +198,7 @@ export async function recordDispatch(
     expectStatus(order, input.from);
     if (!canTransition(order.status, 'dispatched', { priced: order.priced, unpaidCod: order.unpaidCod }))
       throw new OrderError(409, 'bad_transition', `An order cannot move from ${order.status} to dispatched`);
+    await assertNoOpenOffer(tx, ctx.accountId, order);
     // Cancel and refund (or a restocking refund) is under way: shipping now would refund goods that leave.
     if (await restockRefundInFlight(tx, ctx.accountId, orderId))
       throw new OrderError(409, 'bad_transition', 'A refund that restocks this order is in progress');
@@ -213,6 +222,7 @@ export async function recordDelivery(ctx: StaffContext, orderId: string, input: 
     expectStatus(order, input.from);
     if (!canTransition(order.status, 'fulfilled', { priced: order.priced, unpaidCod: order.unpaidCod }))
       throw new OrderError(409, 'bad_transition', `An order cannot move from ${order.status} to fulfilled`);
+    await assertNoOpenOffer(tx, ctx.accountId, order);
     // Straight from paid to delivered is a dispatch too: refused once everything was refunded (as recordDispatch).
     if (order.status !== 'dispatched' && (await fullyRefunded(tx, ctx.accountId, orderId)))
       throw new OrderError(409, 'order_refunded', 'This order was refunded in full and cannot be delivered');

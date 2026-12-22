@@ -75,9 +75,15 @@ vi.mock('@/lib/broadcasts/pause', () => ({
   unpauseBroadcast: async (...args: unknown[]) => { h.unpaused.push(args); h.steps.push('unpause'); return true; },
 }));
 
+// ie-a: the check itself runs on PostgreSQL in broadcast-core.send-guard.integration.test.ts.
+const quiet = vi.hoisted(() => ({ waits: vi.fn(async () => false) }));
+vi.mock('@/lib/send-guard/campaign', () => ({ campaignWaitsForQuietHours: quiet.waits }));
 vi.mock('@/lib/broadcasts/awaiting-template', () => ({
   releaseAwaitingCampaignNow: async (...args: unknown[]) => { h.releases.push(args); return h.release; },
 }));
+
+const cap = vi.hoisted(() => ({ hit: null as string | null, checks: [] as unknown[][] }));
+vi.mock('@/lib/broadcasts/cost-cap', () => ({ costCapStillReached: async (...args: unknown[]) => { cap.checks.push(args); return cap.hit; } }));
 
 import { POST } from './route';
 import { UNCERTAIN_SEND_MESSAGE } from '@/lib/whatsapp/broadcast-core';
@@ -107,6 +113,18 @@ describe('POST /api/whatsapp/broadcast/[id]/resume for a held campaign', () => {
     h.broadcast = { id: 'b-1', status: 'draft', scheduled_at: null, whatsapp_config_id: A };
     for (const scope of ['pending', 'failed', 'all']) expect((await resume(scope)).status).toBe(409);
     expect(h.enqueued).toEqual([]);
+  });
+
+  it('says when everybody it would send to is in quiet hours, and still queues the pass', async () => {
+    h.broadcast = { id: 'b-1', status: 'sent', scheduled_at: null, whatsapp_config_id: A, template_name: 'promo', template_language: 'en' };
+    h.recipients = [{ id: 'r-1', broadcast_id: 'b-1', status: 'failed', outcome_uncertain_at: null, error_code: null }];
+    expect(await (await resume('failed')).json()).not.toHaveProperty('waits_for_quiet_hours');
+    quiet.waits.mockResolvedValueOnce(true);
+    expect(await (await resume('failed')).json()).toMatchObject({ resuming: 1, waits_for_quiet_hours: true });
+    // The check is only a wording: when it fails, the retry still goes.
+    quiet.waits.mockRejectedValueOnce(new Error('lookup failed'));
+    expect(await (await resume('failed')).json()).not.toHaveProperty('waits_for_quiet_hours');
+    expect(h.enqueued).toHaveLength(3);
   });
 
   it('refuses while its number is still disconnected, with the clear message and nothing queued', async () => {
@@ -350,5 +368,57 @@ describe('POST resume for a campaign set up on a template in review', () => {
     h.broadcast = null;
     expect((await resume()).status).toBe(404);
     expect(h.releases).toEqual([]);
+  });
+});
+
+describe('POST /api/whatsapp/broadcast/[id]/resume for a campaign paused by a cost cap (ie-e)', () => {
+  beforeEach(() => {
+    Object.assign(h, { enqueued: [], numbers: [connected], permissionDenied: false, permissionChecks: [], templates: [], unpaused: [], steps: [],
+      recipients: [{ id: 'r-1', broadcast_id: 'b-1', status: 'pending', outcome_uncertain_at: null }],
+      broadcast: { id: 'b-1', status: 'paused', pause_reason: 'cost_cap', scheduled_at: null, whatsapp_config_id: A } });
+    Object.assign(cap, { hit: null, checks: [] });
+    vi.stubEnv('CAMPAIGN_COST_CAP_ENABLED', 'true');
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each(['campaign', 'month', 'unpriced'])('answers 409 while the cap has no room (%s) and starts nothing', async (hit) => {
+    cap.hit = hit;
+    const res = await resume();
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: 'cost_cap', hit, error: expect.any(String) });
+    expect(cap.checks).toEqual([[{ accountId: 'acct', userId: 'u-1', role: 'agent' }, 'b-1']]);
+    expect(h.unpaused).toEqual([]);
+    expect(h.enqueued).toEqual([]);
+  });
+
+  it('resumes as before once there is room', async () => {
+    expect((await resume()).status).toBe(202);
+    expect(h.steps).toEqual(['unpause', 'enqueue']);
+  });
+
+  it('refuses at the cap before it looks at quiet hours, and says that the messages wait once there is room', async () => {
+    h.broadcast = { ...h.broadcast, template_name: 'promo', template_language: 'en' };
+    quiet.waits.mockClear();
+    quiet.waits.mockResolvedValueOnce(true);
+    cap.hit = 'campaign';
+    const refused = await (await resume()).json();
+    expect(refused).toMatchObject({ code: 'cost_cap', hit: 'campaign' });
+    expect(refused).not.toHaveProperty('waits_for_quiet_hours');
+    expect(quiet.waits).not.toHaveBeenCalled();
+    cap.hit = null;
+    const res = await resume();
+    expect(res.status).toBe(202);
+    expect(await res.json()).toMatchObject({ resuming: 1, waits_for_quiet_hours: true });
+    expect(h.steps).toEqual(['unpause', 'enqueue']);
+  });
+
+  it('checks no cap for another pause reason, or with the switch off', async () => {
+    cap.hit = 'campaign';
+    h.broadcast = { ...h.broadcast, pause_reason: null };
+    expect((await resume()).status).toBe(202);
+    h.broadcast = { ...h.broadcast, pause_reason: 'cost_cap' };
+    vi.stubEnv('CAMPAIGN_COST_CAP_ENABLED', '');
+    expect((await resume()).status).toBe(202);
+    expect(cap.checks).toEqual([]);
   });
 });

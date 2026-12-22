@@ -179,7 +179,7 @@ describe('handleLeadgenFetchJob', () => {
     expect(h.getLead).toHaveBeenCalledWith('999', 'PAGE-TOKEN');
     const contactInsert = h.queryRaw.mock.calls.find(([sql]) => (sql as string).includes('INSERT INTO contacts'));
     expect(contactInsert?.[0]).not.toMatch(/opt/i);
-    const store = h.executeRaw.mock.calls.find(([sql]) => (sql as string).includes('INSERT INTO meta_leads'));
+    const store = h.queryRaw.mock.calls.find(([sql]) => (sql as string).includes('INSERT INTO meta_leads'));
     expect(store?.[1]).toEqual(expect.arrayContaining(['contact-1', JSON.stringify(lead.fieldData)]));
   });
 
@@ -230,7 +230,7 @@ describe('handleLeadsSyncJob', () => {
     expect(h.listFormLeads.mock.calls[1][2]).toMatchObject({ after: 'c2' });
     const sqls = h.executeRaw.mock.calls.map(([sql]) => sql as string);
     expect(sqls.some((s) => s.includes('INSERT INTO meta_lead_forms'))).toBe(true);
-    expect(sqls.some((s) => s.includes('INSERT INTO meta_leads'))).toBe(true);
+    expect(h.queryRaw.mock.calls.some(([sql]) => (sql as string).includes('INSERT INTO meta_leads('))).toBe(true);
     expect(sqls.at(-1)).toContain('SET leads_synced_at=');
   });
 
@@ -316,7 +316,7 @@ describe('review fixes', () => {
     h.executeRaw.mockResolvedValue(1);
     h.queryRaw.mockImplementation(async (sql: string) => (sql.includes('INSERT INTO contacts') ? [{ id: 'c1' }] : []));
     await storeFetchedLeadTx(client as never, ACCOUNT, CONNECTION, '111', lead);
-    expect(h.executeRaw.mock.calls[0][0]).toContain("status NOT IN ('fetched','erased')");
+    expect(sqls().find((q) => q.includes('INSERT INTO meta_leads('))).toContain("status NOT IN ('fetched','erased')");
   });
 
   it('R10: the fetch job skips an erased lead without a network call', async () => {

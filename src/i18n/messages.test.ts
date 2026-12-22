@@ -255,3 +255,8 @@ describe('Hindi and text that customers receive', () => {
     expect(createTranslator({ locale: 'hi', messages: merged, namespace: 'AiStudio' })('editor.sentence.name', { role: 'sales' })).toBe('Sales assistant');
   });
 });
+
+it('ko uses the particles that follow a final consonant after 고객', () => {
+  const wrong = [...leaves(loadCatalogue('ko'))].map((leaf) => JSON.stringify(leaf)).filter((text) => /고객(로|를|가|는|와)(?![가-힣])/.test(text));
+  expect(wrong).toEqual([]);
+});

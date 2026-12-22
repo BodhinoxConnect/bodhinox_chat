@@ -33,6 +33,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { minorToDecimalString } from "@/lib/commerce/money";
+import { amountDue } from "@/lib/commerce/order-state";
 import { formatMoney } from "@/lib/format/money";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CreatePaymentLinkDialog } from "./create-payment-link-dialog";
@@ -238,7 +239,7 @@ export function PaymentLinksList() {
     if (!r) { toast.error(t("actionFailed")); return; }
     if (!r.ok) { toast.error(t("actionFailed")); return; }
     const o = r.value;
-    setPaying({ orderId: o.id, currency: o.currency, due: (o.total_minor ?? o.subtotal_minor) - o.amount_paid_minor });
+    setPaying({ orderId: o.id, currency: o.currency, due: amountDue(o) });
   };
 
   const copy = async (url: string) => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countryForPhone, estimateCampaignCost, parseRateCard, RateCardInputError, recipientsByCountry, type RateCard } from './rate-card';
+import { callingCodeForPhone, countryForPhone, estimateCampaignCost, parseRateCard, RateCardInputError, recipientsByCountry, type RateCard } from './rate-card';
 
 describe('rate card', () => {
   it('maps E.164 calling codes to countries by longest prefix', () => {
@@ -14,6 +14,16 @@ describe('rate card', () => {
     expect(countryForPhone('not a phone')).toBe('ZZ');
     expect(countryForPhone('+999123456789')).toBe('ZZ');
     expect(recipientsByCountry(['919876543210', '919876543211', '14155550100', 'x'])).toEqual({ IN: 2, US: 1, ZZ: 1 });
+  });
+
+  it('suggests a default country code from a number', () => {
+    expect(callingCodeForPhone('+91 98765 43210')).toBe('91');
+    expect(callingCodeForPhone('+1 415-555-0100')).toBe('1');
+    expect(callingCodeForPhone('12425550100')).toBe('1');
+    expect(callingCodeForPhone('77011234567')).toBe('7');
+    expect(callingCodeForPhone('+971501234567')).toBe('971');
+    expect(callingCodeForPhone('+999123456789')).toBeNull();
+    expect(callingCodeForPhone('')).toBeNull();
   });
 
   it('estimates cost per country and lists unpriced countries', () => {

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { requestBroadcastCreation, type BroadcastVersionB, type VariableMapping } from '@/lib/broadcast-create';
+import { requestBroadcastCreation, type BroadcastVersionB, type LinkTags, type VariableMapping } from '@/lib/broadcast-create';
 import type { AudienceConfig } from '@/lib/broadcast-audience';
 import type { MessageTemplate } from '@/types';
 import type { CampaignSendExtras } from '@/lib/whatsapp/template-send-params';
@@ -18,6 +18,8 @@ interface BroadcastPayload {
   scheduledAt?: string;
   /** Destination of a click-tracked link button. */
   trackedUrl?: string;
+  /** Link tags for that destination (ie-b). */
+  utm?: LinkTags;
   /** Location, offer end and coupon code for templates that need them. */
   sendExtras?: CampaignSendExtras;
   /** The number to send from; omitted uses the workspace default. */
@@ -28,6 +30,8 @@ interface BroadcastPayload {
   sendWindow?: { start: number; end: number } | null;
   /** Tag contacts whose message fails (v1.3-p). */
   failedTag?: { tagId: string; onlyNotOnWhatsapp?: boolean } | null;
+  /** The cost cap in paise (ie-e). */
+  costCap?: { capMinor: number } | null;
   /** Version B of an A/B test (v1.4-l). */
   abTest?: BroadcastVersionB;
 }
@@ -45,11 +49,13 @@ export function useBroadcastSending() {
         headerMediaUrl: payload.headerMediaUrl,
         scheduledAt: payload.scheduledAt,
         trackedUrl: payload.trackedUrl,
+        ...(payload.utm ? { utm: payload.utm } : {}),
         ...(payload.sendExtras && Object.keys(payload.sendExtras).length ? { sendExtras: payload.sendExtras } : {}),
         ...(payload.whatsappConfigId ? { whatsappConfigId: payload.whatsappConfigId } : {}),
         ...(payload.clientRequestId ? { clientRequestId: payload.clientRequestId } : {}),
         ...(payload.sendWindow ? { sendWindow: payload.sendWindow } : {}),
         ...(payload.failedTag ? { failedTag: payload.failedTag } : {}),
+        ...(payload.costCap ? { costCap: payload.costCap } : {}),
         ...(payload.abTest ? { abTest: payload.abTest } : {}),
         ...(payload.template.status === 'PENDING' ? { whenApproved: true } : {}),
       });

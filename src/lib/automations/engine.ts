@@ -32,6 +32,9 @@ import { createDeal, dealThatStartedRun, moveDealStage } from '@/lib/actions/dea
 import { noticeAudience, notifyTeam } from '@/lib/actions/notify'
 import { automatedConsentRefusal } from '@/lib/contacts/send-suppression'
 import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error'
+import { sendGuardEnabled } from '@/lib/send-guard/flag'
+import { checkSendGuard, releaseUntried, type SendGuardVerdict } from '@/lib/send-guard/guard'
+import { resolveTemplateRow } from '@/lib/whatsapp/template-body'
 import { sendOnChannel as sendCustomerMessage, sendTemplateOnce, templateConsentRefusal } from '@/lib/actions/send'
 import { ApiCallOutcomeUnknown, callApiOnce, type ApiCallOutcome } from '@/lib/actions/webhook'
 import { buildApiRequest, type RequestValues } from '@/lib/flows/api-request'
@@ -715,6 +718,43 @@ async function instagramWindowClosed(step: AutomationStep, args: ExecuteArgs): P
   return !open
 }
 
+/** The outbound intent of a send_template step; also the name of its weekly-limit slot. */
+const templateIntentKey = (step: AutomationStep, args: ExecuteArgs) => `automation:${args.logId}:${step.id}`
+
+/** ie-a: whether a template step waits for quiet hours to end, is over the weekly limit, or runs (lib/send-guard); null when it is not guarded. */
+async function templateGuard(step: AutomationStep, args: ExecuteArgs): Promise<SendGuardVerdict | null> {
+  if (!sendGuardEnabled() || step.step_type !== 'send_template' || !args.contactId || automationChannel(args.automation) !== 'whatsapp') return null
+  const db = databaseAdmin()
+  const accountId = args.automation.account_id
+  const cfg = step.step_config as SendTemplateStepConfig
+  // Nothing is sent to an opted-out contact, so the step neither waits nor takes a slot (runStep records why).
+  if (!cfg.template_name || (await templateConsentRefusal(db, accountId, args.contactId))) return null
+  const { row } = await resolveTemplateRow(db, accountId, cfg.template_name, cfg.language)
+  return checkSendGuard({
+    accountId, contactId: args.contactId, category: row?.category, key: templateIntentKey(step, args), source: 'automation',
+  })
+}
+
+/** Parks the run until `runAt`, to continue in this scope from `position`. Returns the insert's error. */
+async function parkUntil(args: ExecuteArgs, position: number, parkedStepId: string | null, runAt: Date): Promise<{ message: string } | null> {
+  const { error } = await databaseAdmin().from('automation_pending_executions').insert({
+    automation_id: args.automation.id,
+    // Tenancy: account_id required NOT NULL post-017.
+    account_id: args.automation.account_id,
+    user_id: args.automation.user_id,
+    contact_id: args.contactId,
+    log_id: args.logId,
+    parent_step_id: args.parentStepId,
+    branch: args.branch,
+    next_step_position: position,
+    parked_step_id: parkedStepId,
+    context: args.context,
+    run_at: runAt.toISOString(),
+    status: 'pending',
+  })
+  return error
+}
+
 async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
   const db = databaseAdmin()
 
@@ -754,21 +794,7 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
     if (step.step_type === 'wait') {
       const cfg = step.step_config as WaitStepConfig
       const ms = waitMs(cfg)
-      const { error: waitErr } = await db.from('automation_pending_executions').insert({
-        automation_id: args.automation.id,
-        // Tenancy: account_id required NOT NULL post-017.
-        account_id: args.automation.account_id,
-        user_id: args.automation.user_id,
-        contact_id: args.contactId,
-        log_id: args.logId,
-        parent_step_id: args.parentStepId,
-        branch: args.branch,
-        next_step_position: step.position + 1,
-          parked_step_id: step.id,
-          context: args.context,
-        run_at: new Date(Date.now() + ms).toISOString(),
-        status: 'pending',
-      })
+      const waitErr = await parkUntil(args, step.position + 1, step.id, new Date(Date.now() + ms))
       if (waitErr) {
         errorMessage = tErr('scheduleWaitFailed', { message: waitErr.message })
         results.push({
@@ -847,7 +873,26 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
         break
       }
 
-      const detail = await runStep(step, args)
+      const guard = await templateGuard(step, args)
+      if (guard?.kind === 'hold') {
+        // The run continues at this same step, so it sends for the first time then, under the same intent.
+        const parkErr = await parkUntil(args, step.position, null, guard.until)
+        if (parkErr) throw new Error(tErr('scheduleWaitFailed', { message: parkErr.message }))
+        results.push({ step_id: step.id, step_type: step.step_type, status: 'success', detail: 'waiting for quiet hours to end' })
+        return suspend(args, results, errorMessage)
+      }
+      if (guard?.kind === 'skip') {
+        results.push({ step_id: step.id, step_type: step.step_type, status: 'skipped', detail: 'template skipped: weekly marketing limit' })
+        continue
+      }
+
+      let detail: string
+      try {
+        detail = await runStep(step, args)
+      } finally {
+        // A step that ended before its send (it failed, or a STOP came in between) gives its weekly slot back.
+        if (guard?.reserved) await releaseUntried(args.automation.account_id, templateIntentKey(step, args))
+      }
       if (waitsForReply(step)) {
         await parkForReply(step, args)
         results.push({
@@ -1098,7 +1143,7 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
             })
             .map((k) => String(cfg.variables![k]))
         : []
-      const { whatsapp_message_id } = await sendTemplateOnce(`automation:${args.logId}:${step.id}`, {
+      const { whatsapp_message_id } = await sendTemplateOnce(templateIntentKey(step, args), {
         accountId: args.automation.account_id,
         userId: args.automation.user_id,
         conversationId,

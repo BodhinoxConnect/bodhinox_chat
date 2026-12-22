@@ -127,3 +127,13 @@ describe('Spam view (spam-a)', () => {
     expect(matchesInboxFilter(spam, 'spam', now)).toBe(false);
   });
 });
+
+describe('From ads view (ie-d)', () => {
+  it('is a known filter and holds only chats with an ad referral, never a spam chat', () => {
+    expect(parseInboxFilter('from-ads')).toBe('from-ads');
+    const ad = { ...conversation, ad_referral_at: '2026-10-24T11:00:00Z' };
+    expect(matchesInboxFilter(ad, 'from-ads', now)).toBe(true);
+    expect(matchesInboxFilter(conversation, 'from-ads', now)).toBe(false);
+    expect(matchesInboxFilter({ ...ad, spam_at: '2026-10-24T11:00:00Z' }, 'from-ads', now, undefined, { spamOn: true })).toBe(false);
+  });
+});
