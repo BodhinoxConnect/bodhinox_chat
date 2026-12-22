@@ -10,6 +10,7 @@ import { ClipboardList } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { AdsList, AdsRow } from '@/components/ads/ads-ui';
+import { AppIcon } from '@/components/ai/kit/app-icon';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { InlineError } from '@/components/ui/inline-error';
@@ -38,6 +39,7 @@ export function LeadFormsList({ forms, newForm, onViewLeads }: {
       {forms.map((form) => (
         <AdsRow
           key={form.id}
+          leading={<AppIcon icon={ClipboardList} tone="indigo" className="size-10 rounded-[11px] [&_svg]:size-5" />}
           name={form.name || t('unnamed')}
           detail={form.name ? undefined : form.id}
           action={(
@@ -52,12 +54,14 @@ export function LeadFormsList({ forms, newForm, onViewLeads }: {
   );
 }
 
-export function LeadFormsPanel({ canCreate, adding, onAddingChange, onViewLeads }: {
+export function LeadFormsPanel({ canCreate, adding, onAddingChange, onViewLeads, pageName }: {
   /** Admin, Meta connected and ad creation on. */
   canCreate: boolean;
   adding: boolean;
   onAddingChange: (open: boolean) => void;
   onViewLeads: (formId: string) => void;
+  /** For the new form's preview. */
+  pageName?: string | null;
 }) {
   const t = useTranslations('Ads.forms');
   const [forms, setForms] = useState<LeadFormOption[] | null>(null);
@@ -91,7 +95,7 @@ export function LeadFormsPanel({ canCreate, adding, onAddingChange, onViewLeads 
       ) : (
         <LeadFormsList forms={forms} newForm={newForm} onViewLeads={onViewLeads} />
       )}
-      <LeadFormDialog open={canCreate && adding} onOpenChange={onAddingChange} onCreated={(form) => {
+      <LeadFormDialog open={canCreate && adding} onOpenChange={onAddingChange} pageName={pageName} onCreated={(form) => {
         setForms((list) => [...(list ?? []).filter((f) => f.id !== form.id), { id: form.id, name: form.name }]);
       }} />
     </div>

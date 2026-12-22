@@ -1033,7 +1033,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
           )}
         </SheetFooter>
       </SheetContent>
-      <LeadFormDialog open={leadFormOpen} onOpenChange={setLeadFormOpen} onCreated={(form) => {
+      <LeadFormDialog open={leadFormOpen} onOpenChange={setLeadFormOpen} pageName={(pageId && pages.find((p) => p.id === pageId)?.name) || pageName} onCreated={(form) => {
         setForms([...(forms ?? []), { id: form.id, name: form.name }]);
         setLeadFormId(form.id);
       }} />

@@ -20794,7 +20794,22 @@
       "thankYouTitlePlaceholder": "Obrigado, entraremos em contato",
       "websiteUrl": "Link do botão para o site (opcional)",
       "websiteHelp": "Adiciona um botão \"Visit website\" que abre esta página.",
-      "websiteInvalid": "Use um link que comece com https://"
+      "websiteInvalid": "Use um link que comece com https://",
+      "steps": {
+        "questions": "Perguntas",
+        "privacy": "Privacidade",
+        "thanks": "Agradecimento"
+      },
+      "missing": {
+        "name": "Dê um nome ao formulário para continuar.",
+        "contact": "Escolha Telefone ou E-mail para continuar.",
+        "custom": "Preencha ou remova a pergunta vazia.",
+        "privacy": "Adicione um link de privacidade que comece com https://.",
+        "website": "Verifique o link do site."
+      },
+      "submit": "Enviar",
+      "visitWebsite": "Visitar site",
+      "privacyLine": "Seus dados são usados conforme <link>{text}</link>."
     },
     "forms": {
       "new": "Adicionar formulário",

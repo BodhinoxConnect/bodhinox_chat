@@ -20794,7 +20794,22 @@
       "thankYouTitlePlaceholder": "Thanks, we will be in touch",
       "websiteUrl": "Website button link (optional)",
       "websiteHelp": "Adds a \"Visit website\" button that opens this page.",
-      "websiteInvalid": "Use a link that starts with https://"
+      "websiteInvalid": "Use a link that starts with https://",
+      "steps": {
+        "questions": "Questions",
+        "privacy": "Privacy",
+        "thanks": "Thank-you"
+      },
+      "missing": {
+        "name": "Add a form name to continue.",
+        "contact": "Choose Phone or Email to continue.",
+        "custom": "Fill in or remove the empty question.",
+        "privacy": "Add a privacy link that starts with https://.",
+        "website": "Check the website link."
+      },
+      "submit": "Submit",
+      "visitWebsite": "Visit website",
+      "privacyLine": "Your details are used as described in the <link>{text}</link>."
     },
     "forms": {
       "new": "Add form",

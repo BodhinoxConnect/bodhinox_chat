@@ -321,6 +321,7 @@ function AdsPageContent() {
             {tab === 'forms' && (
               <LeadFormsPanel
                 canCreate={canBuild}
+                pageName={create?.pageName}
                 adding={adding}
                 onAddingChange={setAdding}
                 onViewLeads={(formId) => { setLeadsForm(formId); openTab('leads'); }}
