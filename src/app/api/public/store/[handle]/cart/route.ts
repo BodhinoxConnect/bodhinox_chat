@@ -20,12 +20,12 @@ export function POST(request: Request, context: HandleParams) {
     const accountId = await resolvePublicShop(handle);
     if (!accountId) return null;
     return inShopTenant(accountId, async (tx) => {
-      const preview = await previewCartTx(tx, accountId, lines);
+      const preview = await previewCartTx(tx, accountId, lines, handle);
       const seeds = [...new Set(preview.lines.map((l) => l.productId))];
       const sellable = preview.lines.map((l) => ({ variantId: l.variantId, qty: l.qty }));
       return {
         ...preview,
-        suggestions: await loadBoughtTogether(tx, accountId, handle, seeds),
+        suggestions: (await loadBoughtTogether(tx, accountId, handle, seeds)).slice(0, 4),
         estimate: await estimateCartTx(tx, accountId, sellable, estimateInput),
       };
     });

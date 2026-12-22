@@ -38,7 +38,7 @@ export function TogetherBlock({ products, related, handle, currency, layout, loc
   const own = layout.look?.together;
   const title = own?.title && own.title !== 'like' ? `together.${own.title}` : own?.title || related ? 'related' : 'boughtTogether';
   const slides = own?.view === 'slider', columns = own?.columns ? Number(own.columns) as 2 | 3 | 4 : layout.columns;
-  const cards = (own?.count ? products.slice(0, Number(own.count)) : products).map((p) => <ProductCard key={p.id} handle={handle} product={p} currency={currency} layout={slides ? inSlider(layout) : layout} locale={locale} labels={{ soldOut: t('soldOut'), from: t('from'), ...buttonLabels(t, layout) }} />);
+  const cards = products.slice(0, Number(own?.count ?? 4)).map((p) => <ProductCard key={p.id} handle={handle} product={p} currency={currency} layout={slides ? inSlider(layout) : layout} locale={locale} labels={{ soldOut: t('soldOut'), from: t('from'), ...buttonLabels(t, layout) }} />);
   return (
     <section data-module="bought_together" className="flex flex-col gap-4">
       <h2 className={`text-xl font-semibold ${css.heading}`}>{t(title)}</h2>

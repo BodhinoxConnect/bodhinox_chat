@@ -438,7 +438,7 @@ function PreviewPage() {
         <div data-main={kind} data-main-settings={hasMainSettings(kind) ? "" : undefined} className="flex flex-col gap-10">
           {main}
           {on("reviews") && <ReviewsBlock reviews={null} locale={locale} timeZone="UTC" t={tShop} preview />}
-          {on("bought_together") && <TogetherBlock products={preview.products.filter((p) => p !== product).slice(0, 4)} related={false} handle={preview.handle} currency={preview.currency} layout={theme.layout} locale={locale} t={tShop} />}
+          {on("bought_together") && <TogetherBlock products={preview.products.filter((p) => p !== product).slice(0, 8)} related={false} handle={preview.handle} currency={preview.currency} layout={theme.layout} locale={locale} t={tShop} />}
         </div>
         {under.length > 0 && <div className="[--shop-lead:0px]"><ShopSectionsView sections={under} ctx={ctx} under /></div>}
       </div>

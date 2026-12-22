@@ -182,7 +182,7 @@ export const SHOP_DESIGN = {
   /** The bar with the price and the button that stays in view on the product page: on phones unless it is hidden, on computers when asked for. */
   buyBar: { phone: pick('hide'), wide: on },
   /** The products under the product (TogetherBlock). At most 4 are loaded, so there can be fewer but not more. The heading is one of our own phrases. */
-  together: { count: pick('1', '2', '3'), columns: pick('2', '3', '4'), title: pick('like', 'with', 'more'), /** One row that is swiped. */ view: pick('slider') },
+  together: { /** Without one: four. */ count: pick('1', '2', '3', '6', '8'), columns: pick('2', '3', '4'), title: pick('like', 'with', 'more'), /** One row that is swiped. */ view: pick('slider') },
   /** The stars of reviews, and whether the number of reviews stands beside them. "single" is one star with the rating in numbers. */
   stars: { color, count: pick('hide'), look: pick('outline', 'single') },
   /** The link of a list of products in a section to all of them: its words, as one of the shop's buttons, and under the products instead of above them. */

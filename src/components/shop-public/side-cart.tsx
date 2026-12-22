@@ -19,7 +19,7 @@ import { shopErrorKey } from './shop-post';
 import css from './shop.module.css';
 
 /** The sample lines have no currency: the frame does not know the shop's. */
-const SAMPLES = ['1', '2'].map((id) => ({ variantId: id, productId: id, options: {}, qty: 1, unitPriceMinor: 10000, lineTotalMinor: 10000, available: null, shipsBy: null, digital: false }));
+const SAMPLES = ['1', '2'].map((id) => ({ variantId: id, productId: id, options: {}, qty: 1, unitPriceMinor: 10000, lineTotalMinor: 10000, available: null, shipsBy: null, digital: false, image: null }));
 const onCartPage = (handle: string) => /^\/(cart|checkout)(\/|$)/.test(window.location.pathname.slice(`/s/${handle}`.length));
 
 export function SideCart({ handle, note, preview = false }: { handle: string; note: string | null; preview?: boolean }) {

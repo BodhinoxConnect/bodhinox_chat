@@ -52,7 +52,7 @@ import { STOCK_ALERT_CODE_HOURS, stockAlertMessage } from './stock-alerts';
 import { currencyExponent, minorFromDb } from './money';
 import { loadProductReviews, loadShopReviews, type ProductReviews, type ShopReviews } from './review-data';
 import { CART_LIMITS, normaliseCart, type CartLine } from './pricing';
-import { pickSuggestions } from './bought-together';
+import { pickSuggestions, SUGGESTION_LIMIT } from './bought-together';
 import { loadAutoDiscountsTx } from './auto-discount-rules';
 import { offerRules, offersFor, type OfferRule, type ShopCod, type ShopOffer } from './shop-offers';
 import { readShopKey } from './shop-paths';
@@ -423,15 +423,17 @@ export interface ShopPolicyFacts {
 }
 
 export async function loadPolicyFacts(tx: TenantTransaction, accountId: string): Promise<ShopPolicyFacts> {
-  const [settings] = await tx.$queryRaw<{ legal_name: string | null; address: string | null; currency: string; return_window_days: number;
-    cod_enabled: boolean; cod_fee_minor: bigint }[]>`SELECT legal_name, address, currency, return_window_days, cod_enabled, cod_fee_minor
+  const [settings] = await tx.$queryRaw<{ legal_name: string | null; address: string | null; currency: string; return_window_days: number }[]>`
+    SELECT legal_name, address, currency, return_window_days
     FROM commerce_settings WHERE account_id=${accountId}::uuid`;
   const rates = await tx.$queryRaw<{ name: string; country: string | null; fee_minor: bigint; min_subtotal_minor: bigint }[]>`SELECT name, country, fee_minor, min_subtotal_minor
     FROM shipping_rates WHERE account_id=${accountId}::uuid AND active ORDER BY fee_minor, name LIMIT 20`;
+  // As the checkout decides it: the switch alone promises nothing when no delivery price allows it.
+  const cod = await loadShopCod(tx, accountId);
   return {
     legalName: settings?.legal_name ?? null, address: settings?.address ?? null, currency: settings?.currency ?? null,
     returnWindowDays: settings?.return_window_days ?? 7,
-    cod: { enabled: !!settings?.cod_enabled, feeMinor: minorFromDb(settings?.cod_fee_minor ?? null) ?? 0 },
+    cod: { enabled: cod.available, feeMinor: cod.feeMinor },
     shippingRates: rates.map((r) => ({ name: r.name, country: r.country, feeMinor: minorFromDb(r.fee_minor) ?? 0, minSubtotalMinor: minorFromDb(r.min_subtotal_minor) ?? 0 })),
   };
 }
@@ -480,10 +482,10 @@ export interface ShopProductPage {
 }
 
 /** Candidates fetched before unsellable ones are dropped; the page shows at most SUGGESTION_LIMIT. */
-const SUGGESTION_CANDIDATES = 12;
+const SUGGESTION_CANDIDATES = 20;
 
 /**
- * Up to four other published, sellable products that most often share a real
+ * Up to eight other published, sellable products that most often share a real
  * sale (paid, confirmed cash on delivery, dispatched or fulfilled; the last
  * 365 days) with any of `seedIds`, ranked by shared orders then name. One SQL
  * ranking, then the ordinary public product load, so nothing but the public
@@ -526,7 +528,7 @@ async function productTx(tx: TenantTransaction, accountId: string, handle: strin
     updatedAt: (meta?.updated_at ?? new Date()).toISOString(),
   };
   const related = product.categoryId
-    ? (await loadProducts(tx, accountId, handle, { categoryId: product.categoryId, limit: 5 })).filter((p) => p.id !== product.id).slice(0, 4)
+    ? (await loadProducts(tx, accountId, handle, { categoryId: product.categoryId, limit: SUGGESTION_LIMIT + 1 })).filter((p) => p.id !== product.id).slice(0, SUGGESTION_LIMIT)
     : [];
   const together = await loadBoughtTogether(tx, accountId, handle, [product.id]);
   const { designs, productPage } = loaded.content;
@@ -768,6 +770,8 @@ export interface CartPreviewLine {
   shipsBy: string | null;
   /** A digital download. */
   digital: boolean;
+  /** The variant's own picture, else the product's first. Only where the shop's handle is known. */
+  image?: string | null;
 }
 export interface CartPreview {
   lines: CartPreviewLine[];
@@ -794,8 +798,18 @@ export function parseCartLines(input: unknown): CartLine[] {
   return lines;
 }
 
-/** Current names and prices for the browser cart. Unsellable lines are reported, not priced. */
-export async function previewCartTx(tx: TenantTransaction, accountId: string, lines: CartLine[]): Promise<CartPreview> {
+/** variant id -> image row id: the variant's own picture, else the first one of its product. */
+async function cartImageIds(tx: TenantTransaction, accountId: string, variantIds: string[]): Promise<Map<string, string>> {
+  if (!variantIds.length) return new Map();
+  const rows = await tx.$queryRaw<{ id: string; image: string }[]>`
+    SELECT v.id::text AS id, COALESCE(v.image_id, first.id)::text AS image FROM shop_variants v
+    LEFT JOIN LATERAL (SELECT i.id FROM shop_product_images i WHERE i.account_id=v.account_id AND i.product_id=v.product_id ORDER BY i.position LIMIT 1) first ON true
+    WHERE v.account_id=${accountId}::uuid AND v.id = ANY(${variantIds}::uuid[]) AND COALESCE(v.image_id, first.id) IS NOT NULL`;
+  return new Map(rows.map((r) => [r.id, r.image]));
+}
+
+/** Current names and prices for the browser cart. Unsellable lines are reported, not priced. With `handle`, each line carries its picture. */
+export async function previewCartTx(tx: TenantTransaction, accountId: string, lines: CartLine[], handle?: string): Promise<CartPreview> {
   const settings = await loadPricingSettings(tx, accountId);
   const variants = await loadVariants(tx, accountId, lines.map((l) => l.variantId));
   const out: CartPreviewLine[] = [];
@@ -811,6 +825,10 @@ export async function previewCartTx(tx: TenantTransaction, accountId: string, li
       unitPriceMinor: v.priceMinor, lineTotalMinor: v.priceMinor * line.qty, available: v.available,
       shipsBy: v.preorderShipDate ?? null, digital: v.digital === true,
     });
+  }
+  if (handle) {
+    const images = await cartImageIds(tx, accountId, out.map((l) => l.variantId));
+    for (const line of out) line.image = images.has(line.variantId) ? shopImageUrl(handle, images.get(line.variantId)!) : null;
   }
   return { lines: out, removed, subtotalMinor: out.reduce((s, l) => s + l.lineTotalMinor, 0), currency: settings?.currency ?? null };
 }

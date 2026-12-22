@@ -411,7 +411,7 @@ export function BuyBarDesign() {
   );
 }
 
-/** The products under the product, in the settings of the product page's main part. The shop loads up to 4 of them. */
+/** The products under the product, in the settings of the product page's main part. The shop loads up to 8 of them. */
 export function TogetherDesign() {
   const t = useTranslations("Commerce.storeEditor");
   const { doc, theme, setTheme } = useBuilder();
@@ -423,7 +423,7 @@ export function TogetherDesign() {
       <ChoiceField label={t("together.title")} value={own?.title ?? "auto"} onChange={(v) => set({ title: v === "auto" ? undefined : v })}
         options={(["auto", ...SHOP_DESIGN.together.title.options] as const).map((v) => ({ value: v, label: t(`together.titles.${v}`) }))} />
       <ChoiceField label={t("together.count")} value={own?.count ?? "4"} onChange={(v) => set({ count: v === "4" ? undefined : v })}
-        options={([...SHOP_DESIGN.together.count.options, "4"] as const).map((v) => ({ value: v, label: v }))} />
+        options={(["1", "2", "3", "4", "6", "8"] as const).map((v) => ({ value: v, label: v }))} />
       {/* Cards with the picture on the side have their own number in a row. */}
       {theme.layout.card !== "row" && (
         <ChoiceField label={t("together.columns")} value={own?.columns ?? "auto"} onChange={(v) => set({ columns: v === "auto" ? undefined : v })}

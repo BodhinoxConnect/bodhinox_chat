@@ -10,6 +10,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { Minus, Plus, Trash2 } from 'lucide-react';
 import type { CartPreview, CartPreviewLine } from '@/lib/commerce/public-shop';
 import { formatShipDate } from '@/lib/commerce/selling-rules';
+import { imageSrcSet } from '@/lib/commerce/shop-images';
 import { CART_EVENT, cleanCart, MAX_QTY, readCart, setLineQty, writeCart, type BrowserCartLine } from './cart-store';
 import { shopPostJson } from './shop-post';
 
@@ -99,7 +100,13 @@ export function CartLines({ handle, lines, money, onQty, preview = false }: {
     <ul className="flex flex-col gap-3">
       {lines.map((line) => (
         <li key={line.variantId} className="flex gap-3 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-3 ring-1 ring-black/5">
-          <div className="flex min-w-0 flex-1 flex-col gap-1 [overflow-wrap:anywhere]">
+          {line.image
+            // eslint-disable-next-line @next/next/no-img-element -- shop images come from our own route or the shop's https URL
+            ? <img src={imageSrcSet(line.image) ? `${line.image}?w=320` : line.image} alt="" loading="lazy" className="size-14 shrink-0 rounded-[var(--shop-radius)] object-cover" />
+            : line.image === null && <div className="grid size-14 shrink-0 place-items-center rounded-[var(--shop-radius)] bg-black/5 opacity-40" aria-hidden>{line.name.slice(0, 1)}</div>}
+          {/* On a narrow phone the total and the buttons go under the name. */}
+          <div className="flex min-w-0 flex-1 flex-wrap justify-between gap-x-3 gap-y-2">
+          <div className="flex min-w-32 flex-1 flex-col gap-1 [overflow-wrap:anywhere]">
             <Link href={`/s/${handle}/p/${line.productId}`} prefetch={preview ? false : undefined} className="font-medium hover:underline">{line.name}</Link>
             {Object.keys(line.options).length > 0 && <p className="text-xs opacity-70">{Object.values(line.options).join(' · ')}</p>}
             <p className="text-sm">{money(line.unitPriceMinor)}</p>
@@ -107,7 +114,7 @@ export function CartLines({ handle, lines, money, onQty, preview = false }: {
             {line.digital && <p className="text-xs opacity-70">{t('digitalNote')}</p>}
             {line.available !== null && line.available < line.qty && <p className="text-xs text-red-700">{t('onlyLeft', { count: Math.max(0, line.available) })}</p>}
           </div>
-          <div className="flex flex-col items-end justify-between gap-2">
+          <div className="ml-auto flex flex-col items-end justify-between gap-2">
             <p className="font-semibold">{line.lineTotalMinor === null ? '…' : money(line.lineTotalMinor)}</p>
             <div className="flex items-center gap-1">
               <button type="button" className="grid size-11 place-items-center rounded-full hover:bg-black/5" aria-label={t('decrease')}
@@ -119,6 +126,7 @@ export function CartLines({ handle, lines, money, onQty, preview = false }: {
               <button type="button" className="grid size-11 place-items-center rounded-full hover:bg-black/5" aria-label={t('remove')}
                 onClick={() => onQty(line.variantId, 0)}><Trash2 className="size-4" aria-hidden /></button>
             </div>
+          </div>
           </div>
         </li>
       ))}
