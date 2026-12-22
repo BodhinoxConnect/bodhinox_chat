@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111';
 const USER = '22222222-2222-4222-8222-222222222222';
-const h = vi.hoisted(() => ({ role: 'agent', session: vi.fn(), limit: vi.fn(), settings: vi.fn(), save: vi.fn(), remove: vi.fn(), tenant: vi.fn() }));
+const h = vi.hoisted(() => ({ role: 'agent', session: vi.fn(), limit: vi.fn(), settings: vi.fn(), save: vi.fn(), remove: vi.fn(), limitOf: vi.fn(), tenant: vi.fn() }));
 
 vi.mock('@/lib/auth/session', () => ({ requireSession: h.session }));
 vi.mock('@/lib/data/server', () => ({
@@ -23,7 +23,7 @@ vi.mock('@/lib/db/tenant', async (orig) => ({
 vi.mock('@/lib/rate-limit', async (orig) => ({ ...(await orig<typeof import('@/lib/rate-limit')>()), checkRateLimit: h.limit }));
 vi.mock('@/lib/meta-ads/lead-followup', async (orig) => ({
   ...(await orig<typeof import('@/lib/meta-ads/lead-followup')>()),
-  leadFollowupSettings: h.settings, saveLeadFollowupRule: h.save, deleteLeadFollowupRule: h.remove,
+  leadFollowupSettings: h.settings, saveLeadFollowupRule: h.save, deleteLeadFollowupRule: h.remove, leadFollowupDailyLimitTx: h.limitOf,
 }));
 
 import { LeadFollowupRuleError } from '@/lib/meta-ads/lead-followup';
@@ -42,7 +42,8 @@ beforeEach(() => {
   h.session.mockImplementation(async () => ({ userId: USER, accountId: ACCOUNT, role: h.role, sessionId: 's' }));
   h.tenant.mockImplementation(async (_ctx: unknown, work: (tx: unknown) => unknown) => work({}));
   h.limit.mockResolvedValue({ success: true, remaining: 1, reset: 0 });
-  h.settings.mockResolvedValue({ rules: [], templates: [], fields: [] });
+  h.settings.mockResolvedValue({ rules: [], templates: [], fields: [], dailyLimit: 200 });
+  h.limitOf.mockResolvedValue(50);
   h.save.mockResolvedValue({ formId: '555' });
   h.remove.mockResolvedValue(true);
   vi.stubEnv('AD_LEAD_FOLLOWUP_ENABLED', 'true');
@@ -67,6 +68,7 @@ describe('/api/meta-ads/leads/followup', () => {
     const res = await GET();
     expect(res.status).toBe(200);
     expect(res.headers.get('Cache-Control')).toBe('private, no-store');
+    expect((await res.json()).dailyLimit).toBe(200);
     expect((await put()).status).toBe(403);
     expect((await del()).status).toBe(403);
     expect(h.save).not.toHaveBeenCalled();
@@ -82,6 +84,16 @@ describe('/api/meta-ads/leads/followup', () => {
     expect((await del('abc')).status).toBe(400);
     h.remove.mockResolvedValueOnce(false);
     expect((await del()).status).toBe(404);
+  });
+
+  it('passes the daily limit on and answers the one in force', async () => {
+    stub(META);
+    h.role = 'admin';
+    const res = await put({ dailyLimit: 50 });
+    expect(await res.json()).toEqual({ rule: { formId: '555' }, dailyLimit: 50 });
+    expect(h.save.mock.calls[0][2]).toMatchObject({ dailyLimit: 50 });
+    expect((await put({ dailyLimit: 0 })).status).toBe(400);
+    expect(h.save).toHaveBeenCalledTimes(1);
   });
 
   it('refuses a live rule without the consent confirmation, and too many requests', async () => {

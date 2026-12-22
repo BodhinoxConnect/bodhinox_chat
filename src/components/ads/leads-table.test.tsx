@@ -84,5 +84,6 @@ describe('leadSummary (phone rows)', () => {
     expect(text({ ...base, followup: null })).not.toContain('followup');
     expect(text({ ...base, followup: { status: 'sent', reason: null } })).toMatch(/leads\.followup\.sent$/);
     expect(text({ ...base, followup: { status: 'skipped', reason: 'no_phone' } })).toContain('leads.followup.skipped: leads.followup.reason.no_phone');
+    expect(text({ ...base, followup: { status: 'skipped', reason: 'daily_limit' } })).toContain('leads.followup.skipped: leads.followup.reason.daily_limit');
   });
 });

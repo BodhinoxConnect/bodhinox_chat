@@ -14,12 +14,14 @@ import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-n
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useConfirm } from '@/components/ui/confirm-dialog';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { OptionSelect } from '@/components/ui/option-select';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Switch } from '@/components/ui/switch';
 import { authFetch } from '@/lib/auth/client';
 import type { LeadFollowupRuleDto, LeadFollowupSettings } from '@/lib/meta-ads/lead-followup';
+import { LEAD_FOLLOWUP_DAILY_LIMIT_MAX, LEAD_FOLLOWUP_DAILY_LIMIT_MIN } from '@/lib/meta-ads/lead-followup-queue';
 
 export interface FollowupDraft {
   enabled: boolean;
@@ -40,6 +42,20 @@ export function toFollowupDraft(rule: LeadFollowupRuleDto | undefined): Followup
     whatsappConfigId: rule?.whatsappConfigId ?? null,
     variableMap: rule?.variableMap ?? {},
     consentConfirmed: !!rule?.consentConfirmedAt,
+  };
+}
+
+/** The typed daily limit, or null when it is not a whole number in range. */
+export function parseDailyLimit(value: string): number | null {
+  const limit = value.trim() ? Number(value) : NaN;
+  return Number.isInteger(limit) && limit >= LEAD_FOLLOWUP_DAILY_LIMIT_MIN && limit <= LEAD_FOLLOWUP_DAILY_LIMIT_MAX ? limit : null;
+}
+
+/** The settings after a form's rule was saved (or removed: null), with the workspace's daily limit when it was saved too. */
+export function withSavedRule(settings: LeadFollowupSettings, formId: string, rule: LeadFollowupRuleDto | null, dailyLimit?: number): LeadFollowupSettings {
+  return {
+    ...settings, dailyLimit: dailyLimit ?? settings.dailyLimit,
+    rules: [...settings.rules.filter((r) => r.formId !== formId), ...(rule ? [rule] : [])],
   };
 }
 
@@ -102,29 +118,54 @@ export function LeadFollowupFields({ draft, templates, fields, numbers, disabled
   );
 }
 
+/** The PUT body of one form's rule. */
+export function followupRequest(formId: string, draft: FollowupDraft, variableCount: number, dailyLimit: number) {
+  const [templateName, templateLanguage] = draft.templateKey.split('|');
+  return {
+    formId, enabled: draft.enabled, templateName, templateLanguage: templateLanguage || null, whatsappConfigId: draft.whatsappConfigId,
+    variableMap: Object.fromEntries(indexes(variableCount).map((n) => [n, draft.variableMap[n]])), consentConfirmed: draft.consentConfirmed, dailyLimit,
+  };
+}
+
+/** One limit for every form of the workspace, saved with whichever form is open. */
+export function LeadFollowupDailyLimit({ value, disabled, onChange }: { value: string; disabled: boolean; onChange: (value: string) => void }) {
+  const t = useTranslations('Ads.forms.followup');
+  return (
+    <div className="mt-4 space-y-1.5">
+      <Label htmlFor="lead-followup-daily-limit">{t('dailyLimit')}</Label>
+      <Input id="lead-followup-daily-limit" type="number" inputMode="numeric" min={LEAD_FOLLOWUP_DAILY_LIMIT_MIN} max={LEAD_FOLLOWUP_DAILY_LIMIT_MAX}
+        step={1} className="w-32" value={value} disabled={disabled} aria-invalid={parseDailyLimit(value) === null}
+        aria-describedby="lead-followup-daily-limit-hint" data-testid="lead-followup-daily-limit" onChange={(e) => onChange(e.target.value)} />
+      <p id="lead-followup-daily-limit-hint" className="text-xs text-muted-foreground">{t('dailyLimitHint')}</p>
+    </div>
+  );
+}
+
 /** Mounted per form (keyed by its id), so the draft starts from that form's saved rule. */
 export function LeadFollowupDialog({ form, settings, canManage, onClose, onChanged }: {
   form: { id: string; name: string | null };
   settings: LeadFollowupSettings;
   canManage: boolean;
   onClose: () => void;
-  /** The saved rule, or null after it was removed. */
-  onChanged: (formId: string, rule: LeadFollowupRuleDto | null) => void;
+  /** The saved rule, or null after it was removed, and the workspace's daily limit when it was saved. */
+  onChanged: (formId: string, rule: LeadFollowupRuleDto | null, dailyLimit?: number) => void;
 }) {
   const t = useTranslations('Ads.forms.followup');
   const confirm = useConfirm();
   const { numbers } = useWhatsAppNumbers();
   const saved = settings.rules.find((rule) => rule.formId === form.id);
   const [draft, setDraft] = useState(() => toFollowupDraft(saved));
+  const [dailyLimit, setDailyLimit] = useState(String(settings.dailyLimit));
   const [busy, setBusy] = useState(false);
   const count = settings.templates.find((tpl) => keyOf(tpl.name, tpl.language) === draft.templateKey)?.variable_count ?? 0;
-  const ready = !!draft.templateKey && indexes(count).every((n) => draft.variableMap[n]);
+  const limit = parseDailyLimit(dailyLimit);
+  const ready = !!draft.templateKey && indexes(count).every((n) => draft.variableMap[n]) && limit !== null;
 
-  async function send(url: string, init: RequestInit): Promise<{ rule?: LeadFollowupRuleDto } | null> {
+  async function send(url: string, init: RequestInit): Promise<{ rule?: LeadFollowupRuleDto; dailyLimit?: number } | null> {
     setBusy(true);
     try {
       const res = await authFetch(url, init);
-      const body = (await res.json().catch(() => ({}))) as { rule?: LeadFollowupRuleDto; message?: string };
+      const body = (await res.json().catch(() => ({}))) as { rule?: LeadFollowupRuleDto; dailyLimit?: number; message?: string };
       if (res.ok) return body;
       toast.error(body.message || t('saveFailed'));
     } catch {
@@ -136,18 +177,15 @@ export function LeadFollowupDialog({ form, settings, canManage, onClose, onChang
   }
 
   async function save() {
-    const [templateName, templateLanguage] = draft.templateKey.split('|');
+    if (limit === null) return;
     const body = await send('/api/meta-ads/leads/followup', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        formId: form.id, enabled: draft.enabled, templateName, templateLanguage: templateLanguage || null, whatsappConfigId: draft.whatsappConfigId,
-        variableMap: Object.fromEntries(indexes(count).map((n) => [n, draft.variableMap[n]])), consentConfirmed: draft.consentConfirmed,
-      }),
+      body: JSON.stringify(followupRequest(form.id, draft, count, limit)),
     });
     if (!body?.rule) return;
     toast.success(t('saved'));
-    onChanged(form.id, body.rule);
+    onChanged(form.id, body.rule, body.dailyLimit);
     onClose();
   }
 
@@ -168,6 +206,7 @@ export function LeadFollowupDialog({ form, settings, canManage, onClose, onChang
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
           <LeadFollowupFields draft={draft} templates={settings.templates} fields={settings.fields} numbers={numbers} disabled={!canManage || busy}
             onChange={(change) => setDraft((prev) => ({ ...prev, ...change }))} />
+          <LeadFollowupDailyLimit value={dailyLimit} disabled={!canManage || busy} onChange={setDailyLimit} />
         </div>
         {canManage && (
           <SheetFooter className="flex-row justify-end border-t border-border/50">

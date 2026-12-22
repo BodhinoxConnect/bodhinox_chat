@@ -14,9 +14,10 @@ export async function assertInteractiveTargets(db: DataClient, accountId: string
       if (checked.has(key)) continue;
       const automation = action.type === 'automation';
       const { data, error } = await db.from(automation ? 'automations' : 'flows')
-        .select(automation ? 'id,is_active' : 'id,status')
+        .select(automation ? 'id,is_active' : 'id,status,channel_scope')
         .eq('account_id', accountId).eq('id', action.targetId).maybeSingle();
-      if (error || !data || (automation ? !data.is_active : data.status !== 'active'))
+      // A button can not start a website chat flow, so one counts as unavailable here.
+      if (error || !data || (automation ? !data.is_active : data.status !== 'active' || data.channel_scope === 'webchat'))
         throw new Error(`The selected ${action.type} is unavailable or inactive in this workspace.`);
       checked.add(key);
     }

@@ -30,6 +30,12 @@ describe('interactive action authorization and sent-message bindings', () => {
     expect(providerMediaUrl).toHaveBeenCalledWith('account-a', flow.media && flow.media.type !== 'location' ? flow.media.url : '');
     await expect(assertInteractiveTargets(client([{ table: 'flows', account_id: 'account-a', id, status: 'draft' }]), 'account-a', flow)).rejects.toThrow();
   });
+  it('refuses a website chat flow, which a button can not start, and accepts every other channel', async () => {
+    const flow: InteractiveButtonsPayload = { ...base, buttons: [{ id: 'flow', title: 'Start', action: { type: 'flow', targetId: id } }] };
+    const scoped = (channel_scope: string) => client([{ table: 'flows', account_id: 'account-a', id, status: 'active', channel_scope }]);
+    await expect(assertInteractiveTargets(scoped('webchat'), 'account-a', flow)).rejects.toThrow('The selected flow is unavailable or inactive in this workspace.');
+    for (const scope of ['whatsapp', 'instagram', 'any']) await expect(assertInteractiveTargets(scoped(scope), 'account-a', flow), scope).resolves.toBeUndefined();
+  });
   it('gives workflow buttons fresh opaque IDs without altering saved quick replies or legacy flow IDs', () => {
     const first = bindInteractiveActions(base) as InteractiveButtonsPayload;
     const second = bindInteractiveActions(base) as InteractiveButtonsPayload;
