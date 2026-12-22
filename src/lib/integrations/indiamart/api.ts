@@ -12,7 +12,9 @@
 // query string (IndiaMART offers no other way), so nothing here logs and nothing returned or thrown carries the address or their text.
 import { createHash } from 'node:crypto';
 import { crmFetch, parseObject, type CrmAnswer } from '@/lib/integrations/crm/http';
+import { CrmError } from '@/lib/integrations/crm/types';
 import { parseInternationalPhone } from '@/lib/whatsapp/phone-utils';
+import { MIN_CALL_GAP_MS } from './config';
 
 export const INDIAMART_HOST = 'mapi.indiamart.com';
 const ADAPTER = { hostAllowed: (host: string) => host === INDIAMART_HOST };
@@ -46,7 +48,7 @@ export function indiamartUrl(key: string, start: Date, end: Date): string {
   return `${BASE}?glusr_crm_key=${encodeURIComponent(key)}&start_time=${formatIstStamp(start)}&end_time=${formatIstStamp(end)}`;
 }
 
-export type IndiamartFailure = 'key_invalid' | 'throttled' | 'blocked' | 'bad_request' | 'retry';
+export type IndiamartFailure = 'key_invalid' | 'throttled' | 'blocked' | 'bad_request' | 'too_large' | 'retry';
 
 /** What an answer means. Their CODE wins over the HTTP status; their MESSAGE is read here and goes no further. */
 export function classifyIndiamartAnswer(httpStatus: number, body: string): 'leads' | 'empty' | IndiamartFailure {
@@ -115,7 +117,7 @@ export function parseIndiamartLead(raw: unknown): IndiamartLead | null {
     name: name && name.toLowerCase() !== 'indiamart buyer' ? name : null,
     // A number without its country code counts only when IndiaMART itself says the buyer is in India.
     phone: parseInternationalPhone(mobile) ?? (iso === 'IN' && /^[6-9]\d{9}$/.test(digits) ? `91${digits}` : null),
-    email: /^[^\s@]{1,64}@[^\s@]{1,255}$/.test(email) ? email : null,
+    email: /^[^\s@\u0000-\u001f\u007f]{1,64}@[^\s@\u0000-\u001f\u007f]{1,255}$/.test(email) ? email : null,
     company: line(r.SENDER_COMPANY, 200),
     city: line(r.SENDER_CITY, 100),
     state: line(r.SENDER_STATE, 100),
@@ -128,18 +130,20 @@ export function parseIndiamartLead(raw: unknown): IndiamartLead | null {
 
 export type IndiamartAnswer = { kind: 'leads'; leads: IndiamartLead[] } | { kind: 'empty' } | { kind: IndiamartFailure };
 
-/** The enquiries between two times. A provider or network problem is an answer too, never an exception. */
+/** The enquiries between two times: all of them, or 'too_large' (ask for a shorter time). A provider or network problem is an answer too, never an exception. */
 export async function fetchIndiamartLeads(key: string, start: Date, end: Date): Promise<IndiamartAnswer> {
   let answer: CrmAnswer;
   try {
     answer = await crmFetch(ADAPTER, indiamartUrl(key, start, end), { method: 'GET' }, MAX_ANSWER_BYTES);
-  } catch {
-    return { kind: 'retry' };
+  } catch (error) {
+    return { kind: error instanceof CrmError && error.code === 'bad_answer' ? 'too_large' : 'retry' };
   }
   const kind = classifyIndiamartAnswer(answer.status, answer.body);
   if (kind !== 'leads') return { kind };
   const rows = parseObject(answer.body)?.RESPONSE as unknown[];
-  return { kind, leads: rows.slice(0, MAX_LEADS).map(parseIndiamartLead).filter((lead): lead is IndiamartLead => lead !== null) };
+  // Never cut off: the caller would move on past the rest.
+  if (rows.length > MAX_LEADS) return { kind: 'too_large' };
+  return { kind, leads: rows.map(parseIndiamartLead).filter((lead): lead is IndiamartLead => lead !== null) };
 }
 
 /** How long to leave the key alone after an answer. `failureCount`: the failures in a row before this one. */
@@ -150,6 +154,7 @@ export function nextPullDelayMs(kind: IndiamartAnswer['kind'], failureCount: num
     case 'blocked': return 20 * MINUTE;
     case 'retry': return Math.min(10 * 2 ** Math.min(n, 3), 60) * MINUTE;
     case 'bad_request': return 60 * MINUTE;
+    case 'too_large': return MIN_CALL_GAP_MS;
     default: return 10 * MINUTE;
   }
 }

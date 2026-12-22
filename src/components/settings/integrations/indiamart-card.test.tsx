@@ -67,8 +67,8 @@ describe('IndiaMART card', () => {
     expect(view(settings({ connection: { ...settings().connection!, lastErrorCode: 'rate_limited' } }))).toContain('IndiaMART asked us to wait');
   });
   it('keeps the auto-reply switch off until buyers may be messaged, and Save until every value is chosen', () => {
-    const fields = (draft: Partial<RuleDraft>) => render(<AutoReplyFields draft={{ ...toRuleDraft(null), templateKey: 'hello|en', ...draft }}
-      settings={{ templates: [template] }} busy={false} onChange={vi.fn()} onSave={vi.fn()} />);
+    const fields = (draft: Partial<RuleDraft>, rule: IndiamartSettings['rule'] = null) => render(<AutoReplyFields draft={{ ...toRuleDraft(null), templateKey: 'hello|en', ...draft }}
+      settings={{ templates: [template], rule }} busy={false} onChange={vi.fn()} onSave={vi.fn()} />);
     const enable = (html: string) => html.match(/<[^>]*data-testid="indiamart-enable"[^>]*>/)![0];
     const save = (html: string) => html.match(/<button[^>]*>(?:(?!<button).)*Save<\/button>/)![0].match(/^<button[^>]*>/)![0];
     expect(enable(fields({}))).toMatch(/disabled/);
@@ -76,6 +76,10 @@ describe('IndiaMART card', () => {
     expect(fields({})).toContain('People who send an enquiry on IndiaMART are told');
     expect(save(fields({ variableMap: { 1: 'first_name' } }))).toMatch(/ disabled=/);
     expect(save(fields({ variableMap: { 1: 'first_name', 2: 'product' } }))).not.toMatch(/ disabled=/);
+    // Switching off can be saved although the template now has more variables than were filled in.
+    const on = { enabled: true, templateName: 'hello', templateLanguage: 'en', whatsappConfigId: null, variableMap: { 1: 'first_name' }, consentConfirmedAt: '2026-12-20T10:00:00.000Z' };
+    expect(save(fields({ ...toRuleDraft(on) }, on))).toMatch(/ disabled=/);
+    expect(save(fields({ ...toRuleDraft(on), enabled: false }, on))).not.toMatch(/ disabled=/);
   });
   it('lists the newest enquiries with their type and what the auto-reply did', () => {
     const html = view(settings({ recent: [

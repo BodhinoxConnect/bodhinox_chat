@@ -140,7 +140,8 @@ export async function connectIndiamart(actor: IndiamartActor, body: unknown): Pr
   const { kind } = await fetchIndiamartLeads(key, new Date(now - PULL_INTERVAL_MS), new Date(now));
   if (kind === 'key_invalid') throw new IndiamartRequestError('invalid_key');
   if (kind === 'throttled' || kind === 'blocked') throw new IndiamartRequestError('rate_limited');
-  if (kind !== 'leads' && kind !== 'empty') throw new IndiamartRequestError('unreachable');
+  // 'too_large': the key works, and the pulls ask for less at a time.
+  if (kind !== 'leads' && kind !== 'empty' && kind !== 'too_large') throw new IndiamartRequestError('unreachable');
 
   const sealed = encrypt(key), fingerprint = indiamartKeyFingerprint(key), last4 = key.slice(-4);
   try {
@@ -193,7 +194,42 @@ export const IndiamartRuleBody = z.object({
 
 type TemplateRow = NonNullable<Parameters<typeof automationTemplateRefusal>[0]> & { waba_id: string | null };
 
-/** Saves the rule of the connected account. It cannot be on without the admin's confirmation (a database check refuses it too). */
+interface StoredRule {
+  id: string; followup_enabled: boolean; consent_confirmed_at: Date | null; template_name: string | null; template_language: string | null;
+  whatsapp_config_id: string | null; variable_map: unknown;
+}
+type RuleInput = z.infer<typeof IndiamartRuleBody>;
+
+/** Refuses a template, number or variables the auto-reply could not send with. */
+async function checkRuleTx(tx: TenantTransaction, accountId: string, input: RuleInput): Promise<void> {
+  // shortcut: same steps as meta-ads/lead-followup.ts; merge the two once both are live
+  const language = input.templateLanguage || null;
+  const configId = input.whatsappConfigId || null;
+  let templates = await tx.$queryRaw<TemplateRow[]>`
+    SELECT waba_id, body_text, header_type, header_content, buttons, template_kind, cards, lto FROM message_templates
+    WHERE account_id=${accountId}::uuid AND name=${input.templateName} AND upper(status)='APPROVED'
+      AND (${language}::text IS NULL OR lower(language)=lower(${language}::text))`;
+  if (!templates.length) throw new IndiamartRequestError('template_not_found');
+  if (configId) {
+    const [number] = await tx.$queryRaw<{ waba_id: string | null }[]>`
+      SELECT waba_id FROM whatsapp_config WHERE account_id=${accountId}::uuid AND id=${configId}::uuid`;
+    if (!number) throw new IndiamartRequestError('number_not_found');
+    if (number.waba_id) templates = templates.filter((t) => !t.waba_id || t.waba_id === number.waba_id);
+    if (!templates.length) throw new IndiamartRequestError('template_not_on_number');
+  }
+  // Every stored version the send could pick must be sendable with these values.
+  if (templates.some((t) => automationTemplateRefusal(t))) throw new IndiamartRequestError('template_refused');
+  const mapped = Object.keys(input.variableMap).length;
+  for (const { body_text } of templates) {
+    const count = Math.max(0, ...[...(body_text ?? '').matchAll(/\{\{\s*(\d{1,2})\s*\}\}/g)].map((m) => Number(m[1])));
+    if (mapped !== count || Array.from({ length: count }, (_, i) => String(i + 1)).some((n) => !input.variableMap[n]))
+      throw new IndiamartRequestError('variables_invalid');
+  }
+}
+
+/** Saves the rule of the connected account. It cannot be on without the admin's confirmation (a database check refuses it too).
+ * Switching it off or withdrawing the confirmation always works: when the template, number or variables can no longer be used, the stored
+ * ones stay. */
 export async function saveIndiamartRule(actor: IndiamartActor, body: unknown): Promise<void> {
   const parsed = IndiamartRuleBody.safeParse(body);
   if (!parsed.success)
@@ -202,38 +238,25 @@ export async function saveIndiamartRule(actor: IndiamartActor, body: unknown): P
   const { accountId, userId } = actor;
   await indiamartWorkerTx(accountId, async (tx) => {
     await lock(tx, accountId);
-    const [connection] = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM indiamart_connections WHERE account_id=${accountId}::uuid`;
+    const [connection] = await tx.$queryRaw<StoredRule[]>`
+      SELECT id::text AS id, followup_enabled, consent_confirmed_at, template_name, template_language, whatsapp_config_id::text AS whatsapp_config_id,
+        variable_map FROM indiamart_connections WHERE account_id=${accountId}::uuid`;
     if (!connection) throw new IndiamartRequestError('not_connected');
-
-    // shortcut: same steps as meta-ads/lead-followup.ts; merge the two once both are live
-    const language = input.templateLanguage || null;
-    const configId = input.whatsappConfigId || null;
-    let templates = await tx.$queryRaw<TemplateRow[]>`
-      SELECT waba_id, body_text, header_type, header_content, buttons, template_kind, cards, lto FROM message_templates
-      WHERE account_id=${accountId}::uuid AND name=${input.templateName} AND upper(status)='APPROVED'
-        AND (${language}::text IS NULL OR lower(language)=lower(${language}::text))`;
-    if (!templates.length) throw new IndiamartRequestError('template_not_found');
-    if (configId) {
-      const [number] = await tx.$queryRaw<{ waba_id: string | null }[]>`
-        SELECT waba_id FROM whatsapp_config WHERE account_id=${accountId}::uuid AND id=${configId}::uuid`;
-      if (!number) throw new IndiamartRequestError('number_not_found');
-      if (number.waba_id) templates = templates.filter((t) => !t.waba_id || t.waba_id === number.waba_id);
-      if (!templates.length) throw new IndiamartRequestError('template_not_on_number');
-    }
-    // Every stored version the send could pick must be sendable with these values.
-    if (templates.some((t) => automationTemplateRefusal(t))) throw new IndiamartRequestError('template_refused');
-    const mapped = Object.keys(input.variableMap).length;
-    for (const { body_text } of templates) {
-      const count = Math.max(0, ...[...(body_text ?? '').matchAll(/\{\{\s*(\d{1,2})\s*\}\}/g)].map((m) => Number(m[1])));
-      if (mapped !== count || Array.from({ length: count }, (_, i) => String(i + 1)).some((n) => !input.variableMap[n]))
-        throw new IndiamartRequestError('variables_invalid');
-    }
 
     const consent = input.consentConfirmed;
     const enabled = input.enabled && consent;
+    let rule = { name: input.templateName as string | null, language: input.templateLanguage || null, configId: input.whatsappConfigId || null,
+      variables: input.variableMap as unknown };
+    try {
+      await checkRuleTx(tx, accountId, input);
+    } catch (error) {
+      const stops = !enabled && (connection.followup_enabled || (!consent && !!connection.consent_confirmed_at));
+      if (!stops || !(error instanceof IndiamartRequestError)) throw error;
+      rule = { name: connection.template_name, language: connection.template_language, configId: connection.whatsapp_config_id, variables: connection.variable_map };
+    }
     await tx.$executeRaw`UPDATE indiamart_connections SET
-        followup_enabled=${enabled}, template_name=${input.templateName}, template_language=${language}, whatsapp_config_id=${configId}::uuid,
-        variable_map=${JSON.stringify(input.variableMap)}::jsonb,
+        followup_enabled=${enabled}, template_name=${rule.name}, template_language=${rule.language}, whatsapp_config_id=${rule.configId}::uuid,
+        variable_map=${JSON.stringify(rule.variables)}::jsonb,
         -- The first confirmation stands (who and when) until the box is unticked.
         consent_confirmed_at=CASE WHEN ${consent} THEN COALESCE(consent_confirmed_at, now()) END,
         consent_confirmed_by=CASE WHEN ${consent} THEN CASE WHEN consent_confirmed_at IS NULL THEN ${userId}::uuid ELSE consent_confirmed_by END END,

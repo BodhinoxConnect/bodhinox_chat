@@ -12,7 +12,7 @@ import { isVariableMap } from '@/lib/commerce/variable-map';
 import { createAdminClient } from '@/lib/data/admin';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
-import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { dispatchOnce, refusedBeforeProvider, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { botRepliesPaused } from '@/lib/whatsapp/bot-pause';
 import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
@@ -54,6 +54,7 @@ export function resolveIndiamartVariables(variableMap: unknown, lead: IndiamartL
 
 type LeadRow = IndiamartLeadValues & {
   status: string; connection_id: string; contact_id: string | null; query_time: Date | null; followup_status: IndiamartFollowupStatus | null;
+  followup_reason: string | null;
 };
 type RuleRow = {
   id: string; followup_enabled: boolean; template_name: string | null; template_language: string | null; whatsapp_config_id: string | null;
@@ -63,12 +64,23 @@ type Settled = { kind: 'settle'; status: Exclude<IndiamartFollowupStatus, 'queue
 type Plan = Settled | { kind: 'noop' }
   | { kind: 'send'; templateName: string; templateLanguage: string | null; params: string[]; contactPhone: string; configId: string; wabaId: string | null };
 
-/** Records the result. 'sent', 'skipped' and 'failed' are final: a slower second worker never overwrites them. */
+/** Records the result. 'sent', 'skipped' and 'failed' are final: a slower second worker never overwrites them. Only our own
+ * 'error' stays open, so the job can be queued again once the cause is fixed. */
 async function settleTx(tx: TenantTransaction, accountId: string, leadId: string, status: Settled['status'], reason: IndiamartFollowupReason | null,
   templateName: string | null): Promise<void> {
   await tx.$executeRaw`UPDATE indiamart_leads
     SET followup_status=${status}, followup_reason=${reason}, followup_template=COALESCE(${templateName}::text, followup_template), followup_settled_at=now()
-    WHERE account_id=${accountId}::uuid AND id=${leadId}::uuid AND followup_status IN ('queued','unclear')`;
+    WHERE account_id=${accountId}::uuid AND id=${leadId}::uuid AND (followup_status IN ('queued','unclear') OR followup_reason='error')`;
+}
+
+/** What an earlier attempt's outbound intent says happened; null when no send was ever claimed. */
+async function intentOutcomeTx(tx: TenantTransaction, accountId: string, leadId: string): Promise<Settled | null> {
+  const [intent] = await tx.$queryRaw<{ status: string }[]>`
+    SELECT status FROM outbound_intents WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:${indiamartIntentKey(leadId)}`}`;
+  if (!intent) return null;
+  if (intent.status === 'accepted') return { kind: 'settle', status: 'sent', reason: null };
+  if (intent.status === 'failed') return { kind: 'settle', status: 'failed', reason: 'provider_rejected' };
+  return { kind: 'settle', status: 'unclear', reason: 'outcome_unknown' };
 }
 
 // shortcut: same steps as meta-ads/lead-followup.ts; merge the two once both are live
@@ -76,16 +88,15 @@ async function planTx(tx: TenantTransaction, accountId: string, leadId: string):
   const skip = (reason: IndiamartFollowupReason): Settled => ({ kind: 'settle', status: 'skipped', reason });
   const fail = (reason: IndiamartFollowupReason): Settled => ({ kind: 'settle', status: 'failed', reason });
   const [lead] = await tx.$queryRaw<LeadRow[]>`
-    SELECT status, connection_id::text AS connection_id, contact_id::text AS contact_id, query_time, followup_status,
+    SELECT status, connection_id::text AS connection_id, contact_id::text AS contact_id, query_time, followup_status, followup_reason,
       sender_name, sender_company, product_name, sender_city
     FROM indiamart_leads WHERE account_id=${accountId}::uuid AND id=${leadId}::uuid`;
-  if (!lead || (lead.followup_status !== 'queued' && lead.followup_status !== 'unclear')) return { kind: 'noop' };
+  if (!lead || (lead.followup_status !== 'queued' && lead.followup_status !== 'unclear' && lead.followup_reason !== 'error')) return { kind: 'noop' };
   // An earlier attempt already claimed the send: its intent decides the outcome, never a fresh plan.
-  const [intent] = await tx.$queryRaw<{ status: string }[]>`
-    SELECT status FROM outbound_intents WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:${indiamartIntentKey(leadId)}`}`;
-  if (intent?.status === 'accepted') return { kind: 'settle', status: 'sent', reason: null };
-  if (intent?.status === 'failed') return fail('provider_rejected');
-  if (intent) return { kind: 'settle', status: 'unclear', reason: 'outcome_unknown' };
+  const outcome = await intentOutcomeTx(tx, accountId, leadId);
+  if (outcome) return outcome;
+  // Unclear without an intent: an admin chose "Send again" in Needs review, however old the enquiry is by now.
+  const sendAgain = lead.followup_status === 'unclear';
 
   if (!indiamartEnabled()) return skip('disabled');
   if (lead.status === 'erased') return skip('lead_erased');
@@ -98,14 +109,14 @@ async function planTx(tx: TenantTransaction, accountId: string, leadId: string):
   if (rule.id !== lead.connection_id) return skip('connection_changed');
   if (!rule.followup_enabled || !rule.template_name) return skip('rule_disabled');
   if (!rule.consent_confirmed_at) return skip('no_consent');
-  if (!lead.query_time || Date.now() - lead.query_time.getTime() > FOLLOWUP_MAX_AGE_MS) return skip('lead_too_old');
+  if (!sendAgain && (!lead.query_time || Date.now() - lead.query_time.getTime() > FOLLOWUP_MAX_AGE_MS)) return skip('lead_too_old');
   if (!lead.contact_id) return skip('no_phone');
   const [contact] = await tx.$queryRaw<{ phone: string | null; blocked_at: Date | null; opted_out_at: Date | null }[]>`
     SELECT phone, blocked_at, opted_out_at FROM contacts WHERE account_id=${accountId}::uuid AND id=${lead.contact_id}::uuid`;
   if (!contact) return skip('contact_missing');
   if (contact.blocked_at) return skip('contact_blocked');
   if (contact.opted_out_at) return skip('contact_opted_out');
-  // Best effort (no lock): a buyer who sends several enquiries hears from us once a day.
+  // A buyer who sends several enquiries hears from us once a day. No lock here: the jobs of one buyer run one at a time (lane_key).
   const recent = await tx.$queryRaw<unknown[]>`
     SELECT 1 FROM indiamart_leads
     WHERE account_id=${accountId}::uuid AND contact_id=${lead.contact_id}::uuid AND id<>${leadId}::uuid
@@ -128,9 +139,25 @@ async function planTx(tx: TenantTransaction, accountId: string, leadId: string):
 }
 
 /** Handler for indiamart.lead_followup, payload { accountId, leadId }. Runs inside the job's tenant scope; a repeat never sends twice. */
-export async function handleIndiamartFollowupJob(accountId: string, payload: Record<string, unknown>): Promise<void> {
+export async function handleIndiamartFollowupJob(accountId: string, payload: Record<string, unknown>,
+  attempt?: { attempts: number; maxAttempts: number }): Promise<void> {
   const leadId = typeof payload.leadId === 'string' && UUID.test(payload.leadId) ? payload.leadId.toLowerCase() : null;
   if (!leadId) throw new Error('Invalid job identifier');
+  try {
+    await sendIndiamartFollowup(accountId, leadId);
+  } catch (error) {
+    // No attempt left: the enquiry must not show "waiting" for ever. The error may have come after the send, so an intent decides.
+    if (attempt && attempt.attempts >= attempt.maxAttempts && !(error instanceof UncertainDispatchError)) {
+      await withTenant({ accountId, role: 'owner' }, async (tx) => {
+        const { status, reason } = await intentOutcomeTx(tx, accountId, leadId) ?? { status: 'failed' as const, reason: 'error' as const };
+        await settleTx(tx, accountId, leadId, status, reason, null);
+      }, getWorkerPrisma()).catch(() => undefined); // the first error is the one to report
+    }
+    throw error;
+  }
+}
+
+async function sendIndiamartFollowup(accountId: string, leadId: string): Promise<void> {
   const plan = await withTenant({ accountId, role: 'owner' }, (tx) => planTx(tx, accountId, leadId), getWorkerPrisma());
   if (plan.kind === 'noop') return;
   const usedTemplate = plan.kind === 'send' ? plan.templateName : null;
@@ -171,6 +198,8 @@ export async function handleIndiamartFollowupJob(accountId: string, payload: Rec
     }
     if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) return settle('failed', 'provider_rejected');
     if (isConsentSuppressed(error)) return settle('skipped', 'contact_opted_out');
+    // Meta was never called, and the intent is already 'failed': a retry could only blame Meta.
+    if (refusedBeforeProvider(error)) return settle('failed', error instanceof NoNumberError ? 'number_unavailable' : 'error');
     throw error;
   }
   await settle('sent', null);

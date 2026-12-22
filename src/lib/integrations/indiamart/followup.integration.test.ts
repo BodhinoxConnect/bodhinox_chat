@@ -6,12 +6,15 @@ vi.mock('@/lib/automations/meta-send', async (orig) => ({ ...(await orig<typeof 
 
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
-import { UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { NotDispatchedError, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { withLeaseScope } from '@/lib/jobs/lease';
+import { claimJob, finishJob } from '@/lib/jobs/queue';
 import { listNeedsReview, resolveNeedsReview } from '@/lib/needs-review/review';
 import { runContactErasure } from '@/lib/privacy/contact-erasure';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
+import { NoNumberError } from '@/lib/whatsapp/numbers';
+import * as resolver from '@/lib/whatsapp/resolve-conversation';
 import {
   cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantFixture, type TenantPair,
 } from '@/test/tenancy/fixtures';
@@ -51,9 +54,9 @@ describe.skipIf(!fixtureDatabaseUrls())('IndiaMART auto-reply (ie-g, real databa
   const jobsOf = (leadId: string) => q<{ id: string; dedupe_key: string; max_attempts: number }>(
     "SELECT id::text, dedupe_key, max_attempts FROM jobs WHERE type='indiamart.lead_followup' AND payload->>'leadId'=$1 ORDER BY created_at", [leadId]);
   /** Runs the enquiry's job the way the worker does (dispatchOnce records the job id). */
-  const run = async (leadId: string) => {
+  const run = async (leadId: string, attempt?: { attempts: number; maxAttempts: number }) => {
     const [job] = await jobsOf(leadId);
-    return withLeaseScope(() => {}, () => handleIndiamartFollowupJob(a.accountId, { accountId: a.accountId, leadId }), job?.id);
+    return withLeaseScope(() => {}, () => handleIndiamartFollowupJob(a.accountId, { accountId: a.accountId, leadId }, attempt), job?.id);
   };
 
   beforeAll(async () => {
@@ -125,6 +128,28 @@ describe.skipIf(!fixtureDatabaseUrls())('IndiaMART auto-reply (ie-g, real databa
     expect((await getIndiamartSettings(admin(a))).rule).toMatchObject({ enabled: false, templateName: 'im_hello', consentConfirmedAt: null });
   });
 
+  it('can always be switched off, also when the template, its variables or the number are no longer valid', async () => {
+    const state = async () => (await q(`SELECT followup_enabled AS on, consent_confirmed_at IS NOT NULL AS consent, consent_confirmed_by::text AS by,
+      template_name, variable_map FROM indiamart_connections WHERE account_id=$1`, [a.accountId]))[0];
+    const kept = { template_name: 'im_hello', variable_map: rule.variableMap };
+    const off = { ...rule, enabled: false, consentConfirmed: false };
+    try {
+      await q("UPDATE message_templates SET status='PAUSED' WHERE account_id=$1 AND name='im_hello'", [a.accountId]);
+      // The card no longer knows the paused template's variables and sends none.
+      await saveIndiamartRule(admin(a), { ...off, variableMap: {} });
+      expect(await state()).toEqual({ on: false, consent: false, by: null, ...kept });
+      // Nothing left to stop: the problem is reported again, and it can not be switched on.
+      for (const body of [off, rule]) await expect(saveIndiamartRule(admin(a), body)).rejects.toMatchObject({ code: 'template_not_found' });
+    } finally {
+      await q("UPDATE message_templates SET status='APPROVED' WHERE account_id=$1 AND name='im_hello'", [a.accountId]);
+    }
+    for (const patch of [{ whatsappConfigId: b.whatsappConfigId }, { variableMap: { 1: 'first_name' } }]) {
+      await saveRule();
+      await saveIndiamartRule(admin(a), { ...rule, ...patch, enabled: false });
+      expect(await state()).toEqual({ on: false, consent: true, by: a.users.admin.userId, ...kept });
+    }
+  });
+
   it('answers only enquiries from after the rule was on, in time, and of a type where the buyer wrote to us', async () => {
     const at = (ago: number) => ({ queryTime: new Date(Date.now() - ago) });
     for (const patch of [at(2 * HOUR), { queryTime: null }]) expect(await followup((await arrive(patch)).id)).toEqual({ status: null, reason: null });
@@ -168,6 +193,56 @@ describe.skipIf(!fixtureDatabaseUrls())('IndiaMART auto-reply (ie-g, real databa
     expect(mocks.send).toHaveBeenCalledTimes(1);
   });
 
+  it('sends one template for two enquiries of one buyer in the same pull, however many workers there are', async () => {
+    await q("DELETE FROM jobs WHERE type='indiamart.lead_followup' AND tenant_id=$1", [a.accountId]);
+    const phone = `9197${String(next++).padStart(8, '0')}`;
+    const first = await arrive({ phone }), second = await arrive({ phone }), other = await arrive();
+    // Ahead of any due job another test file left behind.
+    await q("UPDATE jobs SET run_at=to_timestamp(0) + (run_at - now()) + interval '1 day' WHERE type='indiamart.lead_followup' AND tenant_id=$1", [a.accountId]);
+    const work = (job: NonNullable<Awaited<ReturnType<typeof claimJob>>>) =>
+      withLeaseScope(() => {}, () => handleIndiamartFollowupJob(a.accountId, job.payload), job.id).then(() => finishJob(job));
+    const one = (await claimJob('inbound'))!;
+    expect(one.payload.leadId).toBe(first.id);
+    // The buyer's second enquiry waits; another buyer's does not.
+    const next2 = (await claimJob('inbound'))!;
+    expect(next2.payload.leadId).toBe(other.id);
+    expect(await q("SELECT payload->>'leadId' AS lead FROM jobs WHERE type='indiamart.lead_followup' AND tenant_id=$1 AND status='pending'", [a.accountId])).toEqual([{ lead: second.id }]);
+    await Promise.all([work(one), work(next2)]);
+    const last = (await claimJob('inbound'))!;
+    expect(last.payload.leadId).toBe(second.id);
+    await work(last);
+    expect(mocks.send.mock.calls.filter(([args]) => args.contactId === first.contact_id)).toHaveLength(1);
+    expect(await followup(first.id)).toEqual({ status: 'sent', reason: null });
+    expect(await followup(second.id)).toEqual({ status: 'skipped', reason: 'recent_followup' });
+  });
+
+  it('says so when the send was refused before Meta was called', async () => {
+    for (const [error, reason] of [[new NoNumberError('disconnected'), 'number_unavailable'], [new NotDispatchedError('refused'), 'error']] as const) {
+      const { id } = await arrive();
+      mocks.send.mockRejectedValueOnce(error);
+      await run(id);
+      expect(await followup(id)).toEqual({ status: 'failed', reason });
+      expect(await intents(id)).toEqual([{ status: 'failed' }]);
+    }
+  });
+
+  it('never leaves an enquiry waiting after the last attempt, and a job queued again can still send', async () => {
+    const { id } = await arrive();
+    const broken = vi.spyOn(resolver, 'resolveConversationByPhone').mockRejectedValue(new Error('database gone'));
+    try {
+      await expect(run(id, { attempts: 2, maxAttempts: 3 })).rejects.toThrow('database gone');
+      expect(await followup(id)).toEqual({ status: 'queued', reason: null });
+      await expect(run(id, { attempts: 3, maxAttempts: 3 })).rejects.toThrow('database gone');
+    } finally {
+      broken.mockRestore();
+    }
+    expect(await followup(id)).toEqual({ status: 'failed', reason: 'error' });
+    expect(mocks.send).not.toHaveBeenCalled();
+    await run(id);
+    expect(await followup(id)).toEqual({ status: 'sent', reason: null });
+    expect(mocks.send).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps an unclear send for review: marked sent never sends again, send again sends exactly once', async () => {
     const lost = () => mocks.send.mockRejectedValueOnce(new TypeError('fetch failed'));
     const one = await arrive();
@@ -181,6 +256,7 @@ describe.skipIf(!fixtureDatabaseUrls())('IndiaMART auto-reply (ie-g, real databa
     expect((await listNeedsReview(admin(b))).items).toEqual([]);
     await resolveNeedsReview(admin(a), listed[0].id, 'was_sent');
     expect((await jobsOf(one.id)).map((j) => j.dedupe_key)).toContain(`needs-review:${listed[0].id}`);
+    expect(await q("SELECT DISTINCT lane_key FROM jobs WHERE payload->>'leadId'=$1", [one.id])).toEqual([{ lane_key: `indiamart-followup:${a.accountId}:${one.contact_id}` }]);
     await run(one.id);
     expect(await followup(one.id)).toEqual({ status: 'sent', reason: null });
     expect(mocks.send).toHaveBeenCalledTimes(1);
@@ -191,6 +267,8 @@ describe.skipIf(!fixtureDatabaseUrls())('IndiaMART auto-reply (ie-g, real databa
     await q("UPDATE jobs SET status='failed' WHERE tenant_id=$1 AND payload->>'leadId'=$2", [a.accountId, two.id]);
     const [item] = (await listNeedsReview(admin(a))).items;
     expect(await resolveNeedsReview(admin(a), item.id, 'send_again')).toMatchObject({ requeued: true });
+    // Reviewed days later: the admin's "send again" still sends.
+    await q("UPDATE indiamart_leads SET query_time=now() - interval '3 days' WHERE id=$1", [two.id]);
     await run(two.id);
     await run(two.id);
     expect(mocks.send).toHaveBeenCalledTimes(3); // one, two (lost), two again

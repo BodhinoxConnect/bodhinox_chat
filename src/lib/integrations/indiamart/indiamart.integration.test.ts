@@ -239,6 +239,41 @@ describe.skipIf(!fixtureDatabaseUrls())('IndiaMART connection and pulls (ie-g, r
     expect(Date.now() - range(0)[0]).toBeLessThan(7 * DAY);
   });
 
+  it('asks for half the time after an answer that was too large, and moves on only with what it stored', async () => {
+    await connect(a);
+    await q("UPDATE indiamart_connections SET pulled_until=now() - interval '3 days' WHERE account_id=$1", [a.accountId]);
+    const before = (await conn(a)).pulled_until!;
+    const hours = () => (range(0)[1] - range(0)[0] - 5 * MINUTE) / (60 * MINUTE);
+    for (const [i, expected] of [24, 12, 6].entries()) {
+      await pull(a, { ok: false, error: 'too_large' });
+      expect(hours()).toBeCloseTo(expected, 2);
+      expect(await conn(a)).toMatchObject({ status: 'active', last_error_code: 'too_many_at_once', failure_count: i + 1, wait: 6, pulled_until: before });
+    }
+    await q('UPDATE indiamart_connections SET failure_count=50 WHERE account_id=$1', [a.accountId]);
+    await pull(a, leads(enquiry()));
+    expect(hours()).toBeCloseTo(0.25, 2);
+    expect(await conn(a)).toMatchObject({ last_error_code: null, failure_count: 0, wait: 6 });
+    expect(Math.abs((await conn(a)).pulled_until!.getTime() - range(0)[1])).toBeLessThan(1000);
+    expect(await stored(a)).toHaveLength(1);
+  });
+
+  it('stores the other enquiries when the database refuses one, shows the problem and reads the same time again', async () => {
+    await connect(a);
+    const before = (await conn(a)).pulled_until!;
+    const bad = enquiry(), good = enquiry();
+    await q(`ALTER TABLE indiamart_leads ADD CONSTRAINT ieg_test_refuse CHECK (unique_query_id <> '${bad.UNIQUE_QUERY_ID}') NOT VALID`);
+    try {
+      await expect(pull(a, leads(bad, good))).rejects.toThrow(/ieg_test_refuse/);
+    } finally {
+      await q('ALTER TABLE indiamart_leads DROP CONSTRAINT ieg_test_refuse');
+    }
+    expect((await stored(a)).map((r) => r.unique_query_id)).toEqual([good.UNIQUE_QUERY_ID]);
+    expect(await conn(a)).toMatchObject({ status: 'active', last_error_code: 'not_stored', failure_count: 1, pulled_until: before });
+    await pull(a, leads(bad, good));
+    expect(await stored(a)).toHaveLength(2);
+    expect(await conn(a)).toMatchObject({ last_error_code: null, failure_count: 0 });
+  });
+
   it('does nothing while the switch is off, and a queued pull ends without a call', async () => {
     await connect(a);
     vi.stubEnv('INDIAMART_ENABLED', '');

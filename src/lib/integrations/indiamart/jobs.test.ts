@@ -11,8 +11,8 @@ beforeEach(() => vi.clearAllMocks());
 it('runs each job for its own workspace and refuses another one or an unknown type', async () => {
   await handleIndiamartJob(A, 'indiamart.pull', {});
   expect(h.pull).toHaveBeenCalledWith(A);
-  await handleIndiamartJob(A, 'indiamart.lead_followup', { accountId: A, leadId: 'x' });
-  expect(h.followup).toHaveBeenCalledWith(A, { accountId: A, leadId: 'x' });
+  await handleIndiamartJob(A, 'indiamart.lead_followup', { accountId: A, leadId: 'x' }, { attempts: 3, maxAttempts: 3 });
+  expect(h.followup).toHaveBeenCalledWith(A, { accountId: A, leadId: 'x' }, { attempts: 3, maxAttempts: 3 });
   await expect(handleIndiamartJob(A, 'indiamart.lead_followup', { accountId: B, leadId: 'x' })).rejects.toThrow('tenant mismatch');
   await expect(handleIndiamartJob(A, 'indiamart.other', {})).rejects.toThrow('Unsupported job type');
   expect(h.followup).toHaveBeenCalledTimes(1);

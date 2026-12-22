@@ -11,7 +11,7 @@ import { exitSequencesFor } from '@/lib/sequences/subscriptions';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { fetchIndiamartLeads, nextPullDelayMs, type IndiamartFailure, type IndiamartLead } from './api';
 import {
-  FIRST_LOOKBACK_MS, indiamartEnabled, MAX_LOOKBACK_MS, MAX_WINDOW_MS, MIN_CALL_GAP_MS, OVERLAP_MS, PULL_INTERVAL_MS, type IndiamartPullErrorCode,
+  FIRST_LOOKBACK_MS, indiamartEnabled, MAX_LOOKBACK_MS, MAX_WINDOW_MS, MIN_CALL_GAP_MS, MIN_WINDOW_MS, OVERLAP_MS, PULL_INTERVAL_MS, type IndiamartPullErrorCode,
 } from './config';
 import { queueIndiamartFollowupTx } from './followup-queue';
 
@@ -53,24 +53,24 @@ export async function storeIndiamartLeadTx(tx: TenantTransaction, accountId: str
     }
     await ensureIndiamartTagTx(tx, accountId, contactId);
   }
-  const [stored] = await tx.$queryRaw<{ id: string; query_time: Date | null; query_type: string | null }[]>`
+  const [stored] = await tx.$queryRaw<{ id: string; query_time: Date | null; query_type: string | null; contact_id: string | null }[]>`
     INSERT INTO indiamart_leads(account_id,connection_id,unique_query_id,query_type,query_time,sender_name,sender_phone,sender_email,
       sender_company,sender_city,sender_state,country_iso,subject,product_name,message,contact_id)
     VALUES(${accountId}::uuid,${connectionId}::uuid,${lead.uniqueQueryId},${lead.queryType},${lead.queryTime},${lead.name},${lead.phone},
       ${lead.email},${lead.company},${lead.city},${lead.state},${lead.countryIso},${lead.subject},${lead.product},${lead.message},${contactId}::uuid)
     ON CONFLICT (account_id, unique_query_id) DO NOTHING
-    RETURNING id::text AS id, query_time, query_type`;
+    RETURNING id::text AS id, query_time, query_type, contact_id::text AS contact_id`;
   if (!stored) return false;
   await queueIndiamartFollowupTx(tx, accountId, stored);
   return true;
 }
 
-interface Claim { id: string; credentials_enc: string; pulled_until: Date | null; failure_count: number }
+interface Claim { id: string; credentials_enc: string; pulled_until: Date | null; failure_count: number; last_error_code: string | null }
 
 /** Claims the next 10 minutes of this workspace's key, or null when no pull is due. */
 const claimTx = async (tx: TenantTransaction, accountId: string): Promise<Claim | null> => {
   const [row] = await tx.$queryRaw<(Claim & { status: string; due: boolean })[]>`
-    SELECT id::text AS id, credentials_enc, pulled_until, failure_count, status, next_pull_at <= now() AS due
+    SELECT id::text AS id, credentials_enc, pulled_until, failure_count, last_error_code, status, next_pull_at <= now() AS due
     FROM indiamart_connections WHERE account_id=${accountId}::uuid FOR UPDATE`;
   if (!row || row.status !== 'active' || !row.due) return null;
   await tx.$executeRaw`UPDATE indiamart_connections
@@ -81,7 +81,10 @@ const claimTx = async (tx: TenantTransaction, accountId: string): Promise<Claim 
 
 const ERROR_CODE: Record<IndiamartFailure, IndiamartPullErrorCode> = {
   key_invalid: 'key_invalid', throttled: 'rate_limited', blocked: 'rate_limited', retry: 'unreachable', bad_request: 'unexpected_answer',
+  too_large: 'too_many_at_once',
 };
+/** This many enquiries refused in a row is the database being away, not a bad row. */
+const MAX_STORE_FAILURES = 10;
 
 /** Handler for indiamart.pull. A refusal is recorded on the connection and the job ends normally: the back-off is not a job retry. */
 export async function handleIndiamartPullJob(accountId: string): Promise<void> {
@@ -103,8 +106,10 @@ export async function handleIndiamartPullJob(accountId: string): Promise<void> {
   const now = Date.now();
   const from = Math.min(claim.pulled_until?.getTime() ?? now - FIRST_LOOKBACK_MS, now) - OVERLAP_MS;
   const start = Math.max(from, now - MAX_LOOKBACK_MS);
-  // A long gap is caught up a day (and the overlap) at a time, so an answer stays small.
-  const end = Math.min(now, start + MAX_WINDOW_MS + OVERLAP_MS);
+  // A long gap is caught up a day (and the overlap) at a time, so an answer stays small; after one that was still
+  // too large, for half the time (then a quarter, and so on).
+  const window = claim.last_error_code === ERROR_CODE.too_large ? Math.max(MAX_WINDOW_MS / 2 ** claim.failure_count, MIN_WINDOW_MS) : MAX_WINDOW_MS;
+  const end = Math.min(now, start + window + OVERLAP_MS);
   const answer = await fetchIndiamartLeads(key, new Date(start), new Date(end));
 
   if (answer.kind === 'key_invalid') {
@@ -120,15 +125,34 @@ export async function handleIndiamartPullJob(accountId: string): Promise<void> {
     return;
   }
 
-  let added = 0;
+  let added = 0, failed = 0, inARow = 0;
+  let failure: unknown;
   for (const lead of answer.kind === 'leads' ? answer.leads : []) {
-    // A database error throws: pulled_until stays, and the next pull reads the same time again.
-    const stored = await inTenant(accountId, async (tx) => {
-      const live = await tx.$queryRaw<unknown[]>`SELECT 1 FROM indiamart_connections WHERE account_id=${accountId}::uuid AND id=${claim.id}::uuid`;
-      return live.length ? storeIndiamartLeadTx(tx, accountId, claim.id, lead) : null;
-    });
+    let stored: boolean | null;
+    try {
+      stored = await inTenant(accountId, async (tx) => {
+        const live = await tx.$queryRaw<unknown[]>`SELECT 1 FROM indiamart_connections WHERE account_id=${accountId}::uuid AND id=${claim.id}::uuid`;
+        return live.length ? storeIndiamartLeadTx(tx, accountId, claim.id, lead) : null;
+      });
+      inARow = 0;
+    } catch (error) {
+      // One enquiry the database refuses does not hold up the others.
+      failure = error;
+      failed += 1;
+      inARow += 1;
+      if (inARow >= MAX_STORE_FAILURES) break;
+      continue;
+    }
     if (stored === null) return; // disconnected meanwhile
     if (stored) added += 1;
+  }
+  if (failed) {
+    // pulled_until stays, so the next pull reads the same time again; the card says so, and the job fails with the database's error.
+    await inTenant(accountId, (tx) => tx.$executeRaw`
+      UPDATE indiamart_connections SET failure_count=LEAST(failure_count + 1, 1000), last_error_code='not_stored',
+        last_lead_at=CASE WHEN ${added > 0} THEN now() ELSE last_lead_at END
+      WHERE account_id=${accountId}::uuid AND id=${claim.id}::uuid AND credentials_enc=${claim.credentials_enc}`).catch(() => undefined);
+    throw failure;
   }
   const behind = end < now;
   await inTenant(accountId, (tx) => tx.$executeRaw`

@@ -27315,7 +27315,9 @@
       "key_unreadable": "No se puede leer la clave guardada. Pégala de nuevo.",
       "rate_limited": "IndiaMART nos pidió esperar. Lo volvemos a intentar solos. Comprueba que ninguna otra herramienta use esta clave.",
       "unreachable": "IndiaMART no respondió. Lo volvemos a intentar solos.",
-      "unexpected_answer": "IndiaMART dio una respuesta inesperada. Lo volvemos a intentar solos."
+      "unexpected_answer": "IndiaMART dio una respuesta inesperada. Lo volvemos a intentar solos.",
+      "too_many_at_once": "IndiaMART envió demasiadas consultas a la vez. Las pedimos en partes más pequeñas de forma automática.",
+      "not_stored": "No se pudieron guardar algunas consultas. Lo volvemos a intentar solos."
     },
     "queryTypes": {
       "W": "Consulta directa",
@@ -27360,7 +27362,8 @@
         "template_not_found": "no se encontró la plantilla",
         "template_refused": "esta plantilla no se puede enviar automáticamente",
         "provider_rejected": "WhatsApp rechazó el mensaje",
-        "outcome_unknown": "puede que haya llegado; mira Por revisar en Ajustes"
+        "outcome_unknown": "puede que haya llegado; mira Por revisar en Ajustes",
+        "error": "hubo un error de nuestro lado; no se envió nada"
       }
     }
   },

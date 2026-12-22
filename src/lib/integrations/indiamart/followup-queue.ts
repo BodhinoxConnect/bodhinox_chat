@@ -4,9 +4,11 @@ import { ANSWERED_QUERY_TYPES, FOLLOWUP_MAX_AGE_MS, INDIAMART_FOLLOWUP_JOB, indi
 
 export const indiamartIntentKey = (leadId: string): string => `indiamart-lead:${leadId}`;
 
-async function insertJobTx(tx: TenantTransaction, accountId: string, leadId: string, dedupeKey: string): Promise<void> {
-  await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts)
-    VALUES(${INDIAMART_FOLLOWUP_JOB},${accountId}::uuid,${JSON.stringify({ accountId, leadId })}::jsonb,${dedupeKey},3)
+/** One buyer's replies run one at a time (lane_key), so the second enquiry of a pull sees that the first was answered and is skipped. */
+async function insertJobTx(tx: TenantTransaction, accountId: string, leadId: string, contactId: string | null, dedupeKey: string): Promise<void> {
+  await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts,lane_key)
+    VALUES(${INDIAMART_FOLLOWUP_JOB},${accountId}::uuid,${JSON.stringify({ accountId, leadId })}::jsonb,${dedupeKey},3,
+      ${contactId ? `indiamart-followup:${accountId}:${contactId}` : null})
     ON CONFLICT(dedupe_key) DO NOTHING`;
 }
 
@@ -15,7 +17,7 @@ async function insertJobTx(tx: TenantTransaction, accountId: string, leadId: str
  * switched on counts, so a first pull or a catch-up never messages older buyers.
  */
 export async function queueIndiamartFollowupTx(tx: TenantTransaction, accountId: string,
-  lead: { id: string; query_time: Date | null; query_type: string | null }): Promise<void> {
+  lead: { id: string; query_time: Date | null; query_type: string | null; contact_id: string | null }): Promise<void> {
   if (!indiamartEnabled()) return;
   const [rule] = await tx.$queryRaw<{ followup_enabled_at: Date | null }[]>`
     SELECT followup_enabled_at FROM indiamart_connections
@@ -29,7 +31,7 @@ export async function queueIndiamartFollowupTx(tx: TenantTransaction, accountId:
     return;
   }
   await tx.$executeRaw`UPDATE indiamart_leads SET followup_status='queued' WHERE account_id=${accountId}::uuid AND id=${lead.id}::uuid`;
-  await insertJobTx(tx, accountId, lead.id, `indiamart-followup:${accountId}:${lead.id}`);
+  await insertJobTx(tx, accountId, lead.id, lead.contact_id, `indiamart-followup:${accountId}:${lead.id}`);
 }
 
 const INTENT_KEY = /^indiamart-lead:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
@@ -42,7 +44,7 @@ export async function queueConfirmedIndiamartFollowupTx(tx: TenantTransaction, a
   const leadId = INTENT_KEY.exec(intentKey)?.[1];
   if (!leadId) return;
   // 'queued' too: a worker that died while sending never recorded the send as unclear.
-  const open = await tx.$queryRaw<unknown[]>`SELECT 1 FROM indiamart_leads
+  const [open] = await tx.$queryRaw<{ contact_id: string | null }[]>`SELECT contact_id::text AS contact_id FROM indiamart_leads
     WHERE account_id=${accountId}::uuid AND id=${leadId}::uuid AND followup_status IN ('queued','unclear')`;
-  if (open.length) await insertJobTx(tx, accountId, leadId, `needs-review:${intentId}`);
+  if (open) await insertJobTx(tx, accountId, leadId, open.contact_id, `needs-review:${intentId}`);
 }

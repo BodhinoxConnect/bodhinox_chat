@@ -27315,7 +27315,9 @@
       "key_unreadable": "The stored key cannot be read. Paste it again.",
       "rate_limited": "IndiaMART asked us to wait. We try again by ourselves. Check that no other tool uses this key.",
       "unreachable": "IndiaMART did not answer. We try again by ourselves.",
-      "unexpected_answer": "IndiaMART gave an unexpected answer. We try again by ourselves."
+      "unexpected_answer": "IndiaMART gave an unexpected answer. We try again by ourselves.",
+      "too_many_at_once": "IndiaMART sent too many enquiries at once. We ask for fewer at a time by ourselves.",
+      "not_stored": "Some enquiries could not be saved. We try again by ourselves."
     },
     "queryTypes": {
       "W": "Direct enquiry",
@@ -27360,7 +27362,8 @@
         "template_not_found": "the template was not found",
         "template_refused": "this template cannot be sent automatically",
         "provider_rejected": "WhatsApp refused the message",
-        "outcome_unknown": "it may have arrived; check Needs review in Settings"
+        "outcome_unknown": "it may have arrived; check Needs review in Settings",
+        "error": "something went wrong on our side; nothing was sent"
       }
     }
   },

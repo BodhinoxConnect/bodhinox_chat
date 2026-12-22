@@ -22,6 +22,8 @@ export const MIN_CALL_GAP_MS = 6 * MINUTE;
 export const OVERLAP_MS = 5 * MINUTE;
 export const FIRST_LOOKBACK_MS = 24 * 60 * MINUTE;
 export const MAX_WINDOW_MS = 24 * 60 * MINUTE;
+/** The shortest time asked for after answers that were too large to read. */
+export const MIN_WINDOW_MS = 15 * MINUTE;
 /** IndiaMART refuses a window longer than 7 days. */
 export const MAX_LOOKBACK_MS = 7 * 24 * 60 * MINUTE - MINUTE;
 /** An answer later than this is no longer an answer: nothing is sent. */
@@ -44,7 +46,9 @@ export const INDIAMART_ERROR_CODES = [
 export type IndiamartErrorCode = (typeof INDIAMART_ERROR_CODES)[number];
 
 /** Why the last pull brought nothing (indiamart_connections.last_error_code). */
-export const INDIAMART_PULL_ERROR_CODES = ['key_invalid', 'key_unreadable', 'rate_limited', 'unreachable', 'unexpected_answer'] as const;
+export const INDIAMART_PULL_ERROR_CODES = [
+  'key_invalid', 'key_unreadable', 'rate_limited', 'unreachable', 'unexpected_answer', 'too_many_at_once', 'not_stored',
+] as const;
 export type IndiamartPullErrorCode = (typeof INDIAMART_PULL_ERROR_CODES)[number];
 
 export const INDIAMART_FOLLOWUP_STATUSES = ['queued', 'sent', 'skipped', 'failed', 'unclear'] as const;
@@ -54,6 +58,6 @@ export type IndiamartFollowupStatus = (typeof INDIAMART_FOLLOWUP_STATUSES)[numbe
 export const INDIAMART_FOLLOWUP_REASONS = [
   'type_not_answered', 'lead_too_old', 'disabled', 'lead_erased', 'not_connected', 'connection_changed', 'rule_disabled', 'no_consent',
   'no_phone', 'contact_missing', 'contact_blocked', 'contact_opted_out', 'recent_followup', 'missing_value', 'bot_paused',
-  'number_unavailable', 'template_not_found', 'template_refused', 'provider_rejected', 'outcome_unknown',
+  'number_unavailable', 'template_not_found', 'template_refused', 'provider_rejected', 'outcome_unknown', 'error',
 ] as const;
 export type IndiamartFollowupReason = (typeof INDIAMART_FOLLOWUP_REASONS)[number];

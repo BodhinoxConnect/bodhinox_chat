@@ -125,7 +125,8 @@ export function IndiamartCardView({ settings, busy, onConnect, onSave, onDisconn
           </>} />
       )}
       {(!connection || refused) && <KeyForm reconnect={refused} busy={busy} onConnect={onConnect} />}
-      {connection && <AutoReply key={connection.connectedAt} settings={settings} busy={busy} onSave={onSave} />}
+      {/* The key: after a save the fields show what was stored. */}
+      {connection && <AutoReply key={`${connection.connectedAt}|${JSON.stringify(settings.rule)}`} settings={settings} busy={busy} onSave={onSave} />}
       {(connection || settings.recent.length > 0) && <RecentEnquiries leads={settings.recent} when={when} />}
     </SettingsGroup>
   );
@@ -186,22 +187,24 @@ function AutoReply({ settings, busy, onSave }: { settings: IndiamartSettings; bu
 
 // shortcut: same fields as components/ads/lead-followup-dialog.tsx with IndiaMART's own texts; merge the two once both are live
 export function AutoReplyFields({ draft, settings, busy, onChange, onSave }: {
-  draft: RuleDraft; settings: Pick<IndiamartSettings, 'templates'>; busy: boolean;
+  draft: RuleDraft; settings: Pick<IndiamartSettings, 'templates' | 'rule'>; busy: boolean;
   onChange: (change: Partial<RuleDraft>) => void; onSave: (rule: RuleChange) => Promise<void>;
 }) {
   const t = useTranslations('Indiamart.card');
   const tf = useTranslations('Indiamart.fields');
   const { numbers } = useWhatsAppNumbers();
-  const { templates } = settings;
+  const { templates, rule } = settings;
   // The same template can be stored for several WhatsApp Business accounts; it is one choice here.
   const options = [...new Set([...(draft.templateKey ? [draft.templateKey] : []), ...templates.map((tpl) => keyOf(tpl.name, tpl.language))])];
   const count = templates.find((tpl) => keyOf(tpl.name, tpl.language) === draft.templateKey)?.variable_count ?? 0;
-  const ready = !!draft.templateKey && indexes(count).every((n) => draft.variableMap[n]);
+  // Switching off or withdrawing the confirmation can always be saved, even when the template changed since.
+  const stops = (!!rule?.enabled && !draft.enabled) || (!!rule?.consentConfirmedAt && !draft.consentConfirmed);
+  const ready = !!draft.templateKey && (stops || indexes(count).every((n) => draft.variableMap[n]));
   const save = () => {
     const [templateName, templateLanguage] = draft.templateKey.split('|');
     void onSave({
       enabled: draft.enabled, templateName, templateLanguage: templateLanguage || null, whatsappConfigId: draft.whatsappConfigId,
-      variableMap: Object.fromEntries(indexes(count).map((n) => [n, draft.variableMap[n]])), consentConfirmed: draft.consentConfirmed,
+      variableMap: Object.fromEntries(indexes(count).filter((n) => draft.variableMap[n]).map((n) => [n, draft.variableMap[n]])), consentConfirmed: draft.consentConfirmed,
     });
   };
   return (

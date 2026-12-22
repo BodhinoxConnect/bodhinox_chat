@@ -72,6 +72,9 @@ describe('parseIndiamartLead', () => {
     expect(parseIndiamartLead(raw({ SENDER_MOBILE: '9876543210', SENDER_COUNTRY_ISO: 'AE' }))?.phone).toBeNull();
     expect(parseIndiamartLead(raw({ SENDER_MOBILE: '12345' }))?.phone).toBeNull();
   });
+  it('drops an email with a control character, which the database would refuse', () => {
+    for (const SENDER_EMAIL of ['a\u0000b@c.in', 'a@c\u0007.in']) expect(parseIndiamartLead(raw({ SENDER_EMAIL }))?.email).toBeNull();
+  });
   it('never makes up a time: another format or the future is empty', () => {
     for (const QUERY_TIME of ['01-Dec-2026 15:50:00', '', null, '2026-13-41 10:00:00', '2026-12-01 18:00:00'])
       expect(parseIndiamartLead(raw({ QUERY_TIME }))?.queryTime).toBeNull();
@@ -87,9 +90,14 @@ describe('parseIndiamartLead', () => {
 
 describe('fetchIndiamartLeads', () => {
   const range = [new Date('2026-12-01T11:00:00Z'), new Date('2026-12-01T12:00:00Z')] as const;
-  it('asks the one host without following redirects elsewhere, and keeps at most 5,000 enquiries', async () => {
+  it('asks the one host without following redirects elsewhere, and never cuts off an answer: too much is its own kind', async () => {
     const rows = Array.from({ length: 5001 }, (_, i) => ({ UNIQUE_QUERY_ID: String(i + 1) }));
-    h.safeFetch.mockResolvedValue({ ok: true, status: 200, body: JSON.stringify({ CODE: 200, RESPONSE: rows }) });
+    const body = (count: number) => ({ ok: true, status: 200, body: JSON.stringify({ CODE: 200, RESPONSE: rows.slice(0, count) }) });
+    h.safeFetch.mockResolvedValueOnce(body(5001)).mockResolvedValueOnce({ ok: false, error: 'too_large' });
+    expect(await fetchIndiamartLeads(KEY, ...range)).toEqual({ kind: 'too_large' });
+    expect(await fetchIndiamartLeads(KEY, ...range)).toEqual({ kind: 'too_large' });
+    h.safeFetch.mockClear();
+    h.safeFetch.mockResolvedValue(body(5000));
     const answer = await fetchIndiamartLeads(KEY, ...range);
     expect(answer.kind === 'leads' && answer.leads.length).toBe(5000);
     expect(h.safeFetch).toHaveBeenCalledTimes(1);
@@ -97,7 +105,7 @@ describe('fetchIndiamartLeads', () => {
   });
   it('answers retry for a network problem, and logs and returns neither the key nor the address', async () => {
     const spies = (['log', 'info', 'warn', 'error'] as const).map((level) => vi.spyOn(console, level).mockImplementation(() => {}));
-    for (const error of ['timeout', 'blocked', 'too_large']) {
+    for (const error of ['timeout', 'blocked']) {
       h.safeFetch.mockResolvedValueOnce({ ok: false, error });
       expect(await fetchIndiamartLeads(KEY, ...range)).toEqual({ kind: 'retry' });
     }
@@ -115,6 +123,7 @@ it('backs off longer after each refusal', () => {
   expect(minutes('retry', [0, 1, 2, 3, 9])).toEqual([10, 20, 40, 60, 60]);
   expect(minutes('blocked', [0, 5])).toEqual([20, 20]);
   expect(minutes('bad_request', [0, 5])).toEqual([60, 60]);
+  expect(minutes('too_large', [0, 5])).toEqual([6, 6]);
   expect(minutes('leads', [4])).toEqual([10]);
   expect(minutes('empty', [0])).toEqual([10]);
 });
