@@ -83,7 +83,7 @@ const within = (n: number, min: number, max: number) => Number.isInteger(n) && n
  */
 export function prefillVersionB(
   row: SourceRow,
-  version: { template_name: string; template_language: string; template_variables: Record<string, unknown> | null },
+  version: StoredVersion,
   holdout: { percent: number; metric: string; wait_hours: number } | null,
 ): Pick<WizardPrefill, 'templateName' | 'templateLanguage' | 'variables' | 'sendExtras'> & { holdout: AbHoldoutChoice | null } {
   const { templateName, templateLanguage, variables, sendExtras } = prefillFromBroadcast({
@@ -94,6 +94,20 @@ export function prefillVersionB(
     templateName, templateLanguage, variables, sendExtras,
     holdout: usable ? { percent: holdout.percent, metric: holdout.metric as AbHoldoutChoice['metric'], waitHours: holdout.wait_hours } : null,
   };
+}
+
+interface StoredVersion { template_name: string; template_language: string; template_variables: Record<string, unknown> | null }
+
+/**
+ * The version a duplicated A/B campaign starts with beside its own message (`row`): B, or A when the row already holds B's message (the
+ * held-back people were released to B, which rewrites the row). Compared by content, not by the winner: the row and the versions are
+ * read one after the other, so the winner can be newer than the row. Both values come from jsonb, which has one key order.
+ */
+export function otherVersion<T extends StoredVersion & { label: string }>(row: SourceRow, versions: T[]): T | undefined {
+  const b = versions.find((v) => v.label === 'B');
+  const same = b && b.template_name === row.template_name && b.template_language === row.template_language
+    && JSON.stringify(b.template_variables ?? {}) === JSON.stringify(row.template_variables ?? {});
+  return same ? versions.find((v) => v.label === 'A') : b;
 }
 
 /**

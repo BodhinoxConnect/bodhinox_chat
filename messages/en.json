@@ -13940,8 +13940,8 @@
     },
     "checkoutLinkFailed": {
       "title": "Checkout payment link failed",
-      "body": "Order {reference} was closed because Razorpay could not create its payment link ({reason}). Its stock and coupon were released, and the customer was told payment could not be set up.",
-      "aiBody": "Order {reference}, taken by the AI agent, was closed because Razorpay could not create its payment link ({reason}). Its stock and coupon were released. The AI did not send a payment link; the customer can still order through the shop.",
+      "body": "Order {reference} was closed because its payment link could not be created ({reason}). Its stock and coupon were released, and the customer was told payment could not be set up.",
+      "aiBody": "Order {reference}, taken by the AI agent, was closed because its payment link could not be created ({reason}). Its stock and coupon were released. The AI did not send a payment link; the customer can still order through the shop.",
       "reasons": {
         "not_connected": "Razorpay is not connected",
         "provider_auth": "Razorpay did not accept the saved keys",

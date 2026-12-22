@@ -13,7 +13,7 @@ import { Step2SelectAudience } from '@/components/broadcasts/step2-select-audien
 import { Step3Personalize } from '@/components/broadcasts/step3-personalize';
 import { Step4ScheduleSend } from '@/components/broadcasts/step4-schedule-send';
 import { InstagramMessageStep, InstagramReviewStep } from '@/components/broadcasts/instagram-steps';
-import { defaultCampaignName, prefillFromBroadcast, prefillVersionB } from '@/components/broadcasts/wizard-prefill';
+import { defaultCampaignName, otherVersion, prefillFromBroadcast, prefillVersionB } from '@/components/broadcasts/wizard-prefill';
 import { useBroadcastSending } from '@/hooks/use-broadcast-sending';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import type { AudienceConfig, CsvAudienceRow } from '@/lib/broadcast-audience';
@@ -270,8 +270,7 @@ function NewBroadcastWizard() {
       if (cancelled || res.status === 404) return;
       if (!res.ok) throw new Error('ab-results');
       const results = await res.json() as AbResultsView;
-      // Once B has won, the campaign's own message (read above) is B's, so the other version is A.
-      const version = results.versions.find((v) => v.label === (results.holdout?.winner === 'B' ? 'A' : 'B'));
+      const version = otherVersion(row, results.versions);
       if (cancelled || !version) return;
       const b = prefillVersionB(row, version, results.holdout ?? null);
       setAbOn(true);

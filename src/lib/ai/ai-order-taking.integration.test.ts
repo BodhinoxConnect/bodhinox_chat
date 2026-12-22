@@ -418,6 +418,15 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI order taking on PostgreS
     expect(await closeAiOrder(account, randomUUID(), 'reply_not_sent')).toBe(false);
     expect(await closeAiOrder(account, aiOrderId(account, 'wamid.r2'), 'reply_not_sent')).toBe(true);
     expect(await reserved()).toBe(before);
+    // No connected provider takes the order's currency: closed at once, one time, and the owner is told why.
+    expect(await order('wamid.r3', { conversationId: conv6, qty: 1 })).toMatchObject({ created: true });
+    const refused = aiOrderId(account, 'wamid.r3');
+    expect(await closeAiOrder(account, refused, 'currency_unsupported')).toBe(true);
+    expect(await closeAiOrder(account, refused, 'currency_unsupported')).toBe(false);
+    expect(await orderState(refused)).toEqual({ status: 'expired', holds: ['released'] });
+    expect(await reserved()).toBe(before);
+    expect((await db.query('SELECT body FROM notifications WHERE account_id=$1 AND link=$2', [account, `/commerce/orders/${refused}`])).rows)
+      .toEqual([{ body: expect.stringContaining('no connected payment provider accepts this currency') }]);
   });
 
   it('a cart that needs shipping, an address or buyer details gets the cart link and no order', async () => {

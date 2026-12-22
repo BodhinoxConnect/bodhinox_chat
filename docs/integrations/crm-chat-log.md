@@ -19,6 +19,8 @@ connected CRM card in Settings > Integrations. Both start off for every connecti
   - Text only. Photos, files, voice notes and other media appear as a `[type]` marker, never as a link.
   - Staff replies all show as "Team". Internal notes are never read.
   - At most 200 messages and 12,000 characters; the oldest lines go first, and the note then starts with "(earlier messages left out)".
+    A shortened note never starts between messages of the same second: the rest of that second is left out too, so Try again on an
+    earlier failed note sends exactly the lines that are missing.
   - Labels in the note are fixed English.
 - **Send AI hand-over summaries:** when the AI hands a chat to the team, one note with its summary (at most 12,000 characters) and the link.
   The chat keeps only its newest summary and jobs hold ids only, so when the chat was handed over again before an older summary job ran,

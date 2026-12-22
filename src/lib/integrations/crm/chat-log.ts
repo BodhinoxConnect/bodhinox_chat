@@ -53,23 +53,37 @@ export function chatLink(conversationId: string): string | null {
  * One note for a run of messages, oldest first: a header, a line per message and the link. At most 200 messages and 12,000 characters; the
  * oldest lines go first, and the note says so. Null when no message has visible text. Labels are fixed English. `firstIndex` is the place in
  * `messages` of the oldest line kept.
+ *
+ * A shortened note never starts between messages of the same time (WhatsApp gives customer messages whole seconds, so ties are common): the
+ * rest of that group is left out too, so "before through_at" is exactly what this note left out. Only a note whose lines all share one time
+ * keeps its cut. `messages` holds one message more than the cap when there are older ones, so a tie at the cap itself is seen.
  */
 export function chatTranscript(messages: ChatLogMessage[], options: { channel: string | null; chatUrl: string | null }): { text: string; firstIndex: number } | null {
+  const start = Math.max(0, messages.length - CHAT_LOG_MAX_MESSAGES);
   const all = messages.flatMap((m, index) => {
-    const text = oneLine(visibleMessageText(m));
+    const text = index < start ? '' : oneLine(visibleMessageText(m));
     return text ? [{ index, at: m.created_at, line: `[${stamp(m.created_at)}] ${label(m)}: ${text}` }] : [];
   });
   if (!all.length) return null;
-  let kept = all.slice(-CHAT_LOG_MAX_MESSAGES);
+  let kept = all;
+  const shortened = () => start > 0 || kept.length < all.length;
   const compose = () => {
     const header = `${CHANNELS[options.channel ?? 'whatsapp'] ?? 'WhatsApp'} chat, ${stamp(kept[0].at)} to ${stamp(kept[kept.length - 1].at)} UTC`;
-    return [header, ...(kept.length < all.length ? [LEFT_OUT] : []), ...kept.map((k) => k.line),
+    return [header, ...(shortened() ? [LEFT_OUT] : []), ...kept.map((k) => k.line),
       ...(options.chatUrl ? [`Open the chat: ${options.chatUrl}`] : [])].join('\n');
   };
   let text = compose();
   while (text.length > CHAT_LOG_MAX_CHARS && kept.length > 1) {
     kept = kept.slice(1);
     text = compose();
+  }
+  const first = kept[0];
+  if (shortened() && messages[first.index - 1]?.created_at.getTime() === first.at.getTime()) {
+    const later = kept.findIndex((k) => k.at.getTime() > first.at.getTime());
+    if (later > 0) {
+      kept = kept.slice(later);
+      text = compose();
+    }
   }
   return { text: text.length > CHAT_LOG_MAX_CHARS ? text.slice(0, CHAT_LOG_MAX_CHARS) : text, firstIndex: kept[0].index };
 }
@@ -152,8 +166,9 @@ export async function logChatToCrm(input: {
       // before writing 'done'): only the lines after it, up to the subject, are sent. A note still working (a retry pending) or unknown
       // whose intent is not accepted is never a bound: once this later note is done it covers that one (hi), so when that one is retried or
       // sent again its lines are neither lost nor repeated.
-      // hi is the oldest line any later note the CRM took carried: only lines before it are sent. A line of that very microsecond is left out
-      // rather than repeated. A note already accepted keeps its text: nothing is sent again, its row is only settled.
+      // hi is the oldest line any later note the CRM took carried: only lines before it are sent. A shortened note never starts between
+      // lines of the same time (chatTranscript), so the strict bound loses and repeats nothing; only when all of that note's lines share one
+      // time are the others of that time left out rather than repeated. A note already accepted keeps its text: nothing is sent again, its row is only settled.
       // Replies that were never delivered are left out: the CRM must not show a conversation that did not happen.
       const rows = await tx.$queryRaw<ChatLogMessage[]>`WITH s AS (
           SELECT created_at, arrival_sequence, conversation_id FROM messages WHERE account_id=${accountId}::uuid AND id=${messageId}::uuid
@@ -182,7 +197,7 @@ export async function logChatToCrm(input: {
           AND (m.created_at, m.arrival_sequence) <= (s.created_at, s.arrival_sequence)
           AND NOT EXISTS (SELECT 1 FROM lo WHERE (m.created_at, m.arrival_sequence) <= (lo.created_at, lo.arrival_sequence))
           AND (${intent?.status === 'accepted'}::boolean OR NOT EXISTS (SELECT 1 FROM hi WHERE hi.at IS NOT NULL AND m.created_at >= hi.at))
-        ORDER BY m.created_at DESC, m.arrival_sequence DESC LIMIT ${CHAT_LOG_MAX_MESSAGES}`;
+        ORDER BY m.created_at DESC, m.arrival_sequence DESC LIMIT ${CHAT_LOG_MAX_MESSAGES + 1}`;
       messages = rows.reverse();
     }
     return { subject, link, intent, paused, superseded, messages };

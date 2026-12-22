@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
-import { expireReservation, failCheckoutLink, placeOrder } from './checkout';
+import { createCheckoutLinkJob, expireReservation, failCheckoutLink, placeOrder } from './checkout';
 import { adjustTx, commitTx, StockError } from './stock';
 import { issueSessionTx, loadOrderView, loadSession, quoteSessionTx, setAddressTx, setPaymentMethodTx, updateCartTx } from './storefront';
 import { StoreError } from './store-settings';
@@ -183,19 +183,37 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('phase 8 stock and checkout 
     expect(await worker((tx) => loadOrderView(tx, account, expired.orderId))).toMatchObject({ status: 'expired', paymentFailed: false, returnWindowDays: null });
   });
 
-  it('closes the order once when no connected provider takes its currency, and says so to the admins', async () => {
-    const s = await readySession(contacts[25], [{ variantId: right, qty: 2 }]);
-    const { orderId } = await place(s);
-    const before = await level(right);
-    expect(await failCheckoutLink(account, { orderId, attempt: 1 }, 'currency_unsupported')).toBe(true);
-    expect((await db.query('SELECT status FROM orders WHERE id=$1', [orderId])).rows[0].status).toBe('expired');
-    expect(await level(right)).toEqual({ on_hand: before.on_hand, reserved: before.reserved - 2 });
-    expect((await db.query(`SELECT detail FROM order_events WHERE order_id=$1 AND kind='payment_link_failed'`, [orderId])).rows)
-      .toEqual([{ detail: 'currency_unsupported' }]);
-    expect(await failCheckoutLink(account, { orderId, attempt: 1 }, 'currency_unsupported')).toBe(false);
-    const notes = (await db.query(`SELECT user_id::text AS user_id, body FROM notifications WHERE account_id=$1 AND dedupe_key=$2`,
-      [account, `checkout-link-failed:${orderId}:1`])).rows;
-    expect(notes).toEqual([{ user_id: owner, body: expect.stringContaining('no connected payment provider accepts this currency') }]);
+  it('the link job closes the order once when no connected provider takes its currency, and says so to the admins', async () => {
+    const stockBefore = await level(right);
+    // Placed in USD while Razorpay is connected; then only PayU (INR only) is left when the link job runs.
+    await db.query(`UPDATE commerce_settings SET currency='USD' WHERE account_id=$1`, [account]);
+    const razorpay = (await db.query(`SELECT provider, mode, key_id, key_secret_enc FROM payment_providers WHERE account_id=$1`, [account])).rows[0];
+    vi.stubEnv('PAYU_ENABLED', 'true');
+    try {
+      const { orderId } = await place(await readySession(contacts[25], [{ variantId: right, qty: 2 }]));
+      await db.query('DELETE FROM payment_providers WHERE account_id=$1', [account]);
+      await db.query(`INSERT INTO payment_providers(account_id,provider,mode,key_id,key_secret_enc,merchant_id,client_id,client_secret_enc)
+        VALUES($1,'payu','test','PayuKeyStock','enc','8000001','test-client','enc')`, [account]);
+      expect((await db.query('SELECT status, currency FROM orders WHERE id=$1', [orderId])).rows[0]).toEqual({ status: 'awaiting_payment', currency: 'USD' });
+      await createCheckoutLinkJob(account, { orderId, attempt: 1 });
+      // A replay of the job changes nothing.
+      await createCheckoutLinkJob(account, { orderId, attempt: 1 });
+      expect((await db.query('SELECT status FROM orders WHERE id=$1', [orderId])).rows[0].status).toBe('expired');
+      expect(await level(right)).toEqual(stockBefore);
+      expect((await db.query(`SELECT detail FROM order_events WHERE order_id=$1 AND kind='payment_link_failed'`, [orderId])).rows)
+        .toEqual([{ detail: 'currency_unsupported' }]);
+      expect((await db.query('SELECT count(*)::int AS n FROM payment_links WHERE account_id=$1 AND order_id=$2', [account, orderId])).rows[0].n).toBe(0);
+      const notes = (await db.query(`SELECT user_id::text AS user_id, body FROM notifications WHERE account_id=$1 AND link=$2`,
+        [account, `/commerce/orders/${orderId}`])).rows;
+      expect(notes).toEqual([{ user_id: owner, body: expect.stringContaining('no connected payment provider accepts this currency') }]);
+      expect(notes[0].body).not.toContain('Razorpay');
+    } finally {
+      vi.unstubAllEnvs();
+      await db.query(`UPDATE commerce_settings SET currency='INR' WHERE account_id=$1`, [account]);
+      await db.query('DELETE FROM payment_providers WHERE account_id=$1', [account]);
+      await db.query(`INSERT INTO payment_providers(account_id,provider,mode,key_id,key_secret_enc) VALUES($1,$2,$3,$4,$5)`,
+        [account, razorpay.provider, razorpay.mode, razorpay.key_id, razorpay.key_secret_enc]);
+    }
   });
 
   // ------------------------------------------------------------------ audit 22: the customer sees the return window

@@ -13940,8 +13940,8 @@
     },
     "checkoutLinkFailed": {
       "title": "결제 링크 생성 실패",
-      "body": "Razorpay가 결제 링크를 만들지 못해 주문 {reference}이(가) 종료되었습니다({reason}). 재고와 쿠폰은 해제되었고, 고객에게 결제를 준비할 수 없다고 안내했습니다.",
-      "aiBody": "AI 에이전트가 받은 주문 {reference}은(는) Razorpay가 결제 링크를 만들지 못해 종료되었습니다({reason}). 재고와 쿠폰은 해제되었습니다. AI는 결제 링크를 보내지 않았으며, 고객은 여전히 스토어에서 주문할 수 있습니다.",
+      "body": "결제 링크를 만들지 못해 주문 {reference}이(가) 종료되었습니다({reason}). 재고와 쿠폰은 해제되었고, 고객에게 결제를 준비할 수 없다고 안내했습니다.",
+      "aiBody": "AI 에이전트가 받은 주문 {reference}은(는) 결제 링크를 만들지 못해 종료되었습니다({reason}). 재고와 쿠폰은 해제되었습니다. AI는 결제 링크를 보내지 않았으며, 고객은 여전히 스토어에서 주문할 수 있습니다.",
       "reasons": {
         "not_connected": "Razorpay가 연결되어 있지 않음",
         "provider_auth": "Razorpay가 저장된 키를 거부함",

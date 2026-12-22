@@ -403,6 +403,41 @@ describe.skipIf(!fixtureDatabaseUrls())('CRM chat notes (real database)', { time
         WHERE g.account_id=$1 AND g.subject_id=$4`, [pair.a.accountId, c.id, `${carried[0]} %`, second.payload.subjectId])).toEqual([{ exact: true }]);
     });
 
+    it.each([
+      // Like WhatsApp: customer messages have whole-second times. The cap of the next note cuts inside a group of one second.
+      { name: 'the character cap', early: Array<number>(6).fill(900), late: Array<number>(10).fill(900), group: [3, 4, 5], carried: ['early6'] },
+      { name: 'the 200-message cap', early: Array<number>(6).fill(1), late: Array<number>(197).fill(1), group: [3, 4, 5], carried: ['early6'] },
+    ])('messages of the same second on both sides of $name are each sent exactly once', async ({ early, late, group, carried }) => {
+      const conn = await connection(pair.a);
+      const line = (prefix: string) => (size: number, i: number) => `${prefix}${i + 1} ${'x'.repeat(size)}`;
+      const linesOf = (body: string): string[] => body.match(/(early|late)\d+/g) ?? [];
+      const c = await chat(pair.a, conn, early.map(line('early')));
+      await q(`UPDATE messages SET created_at=(SELECT date_trunc('second', min(created_at)) FROM messages WHERE conversation_id=$1 AND split_part(content_text,' ',1)=ANY($2))
+        WHERE conversation_id=$1 AND split_part(content_text,' ',1)=ANY($2)`, [c.id, group.map((n) => `early${n}`)]);
+      await resolve(pair.a, c.id);
+      const [first] = await jobs(pair.a);
+      hub.onNote = () => reply(400, { category: 'VALIDATION_ERROR' });
+      await run(pair.a, first);
+      const row = (await logRows(pair.a))[0];
+      expect(row.status).toBe('failed');
+      hub.onNote = null;
+
+      await setState(pair.a, c.id, 'requesting');
+      for (const text of late.map(line('late'))) await message(pair.a, c.id, text);
+      await resolve(pair.a, c.id);
+      await run(pair.a, (await jobs(pair.a))[1]);
+      const lateNames = late.map((_, i) => `late${i + 1}`);
+      expect(linesOf(hub.notes[0].body)).toEqual([...carried, ...lateNames]);
+
+      expect((await retry(pair.a, row.id)).status).toBe(200);
+      await run(pair.a, (await jobs(pair.a)).at(-1)!);
+      expect(hub.notes).toHaveLength(2);
+      const all = hub.notes.flatMap((n) => linesOf(n.body));
+      expect(all).toHaveLength(early.length + late.length);
+      expect(new Set(all)).toEqual(new Set([...early.map((_, i) => `early${i + 1}`), ...lateNames]));
+      expect((await logRows(pair.a)).find((r) => r.id === row.id)).toMatchObject({ status: 'done' });
+    });
+
     it('the newer-summary check finds jobs by key (an index), never by scanning job payloads', async () => {
       const conn = await connection(pair.a, { logChats: false, logSummaries: true });
       const c = await chat(pair.a, conn, [`${MARKER} one`, 'two']);
