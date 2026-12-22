@@ -21,7 +21,7 @@ import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/use-auth';
 import { choose, PREVIEW_STEP_LIMIT, startPreview, type PreviewMessage, type PreviewState } from '@/lib/flows/preview';
 import { useFlowEditor } from './flow-editor-state';
-import { PHONE_SKIN, PhoneAvatar, PhoneFrame, type PhoneChannel } from './phone-frame';
+import { PHONE_SKIN, PhoneAvatar, PhoneFrame, phoneSubtitleKey, type PhoneChannel } from './phone-frame';
 
 const VAR_PLACEHOLDER = /\{\{\s*vars\.([a-z0-9_]+)\s*(?:\|([^}]*))?\}\}/gi;
 
@@ -163,7 +163,7 @@ export function FlowPreview({ onClose, floating = true, startAt = null }: { onCl
       <PhoneFrame
         channel={phone}
         title={account?.name || t('phoneBusiness')}
-        subtitle={instagram ? t('phoneSubtitleInstagram') : t('phoneSubtitleWhatsapp')}
+        subtitle={t(phoneSubtitleKey(channelScope))}
         footer={footer}
         live
       >

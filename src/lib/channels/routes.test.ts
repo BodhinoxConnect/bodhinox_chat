@@ -6,6 +6,8 @@ import {
   channelPath,
   channelSettingsPath,
   firstEnabledChannel,
+  flowEditorPath, isFlowEditorPath,
+  flowListPath,
   sectionForFlowScope,
 } from './routes';
 
@@ -72,5 +74,21 @@ describe('channel routes', () => {
     expect(sectionForFlowScope('any', ['whatsapp', 'instagram'])).toBe('whatsapp');
     expect(sectionForFlowScope('any', ['instagram'])).toBe('instagram');
     expect(sectionForFlowScope(undefined, ['instagram'])).toBe('whatsapp');
+  });
+});
+
+describe('[left-e] flow links', () => {
+  it('keeps website chat flows under Settings, the other channels in their section', () => {
+    expect(flowEditorPath('webchat', 'f1')).toBe('/flows/webchat/f1');
+    expect(flowEditorPath('instagram', 'f1')).toBe('/instagram/flows/f1');
+    expect(flowListPath('whatsapp')).toBe('/whatsapp/flows');
+    expect(flowListPath('webchat')).toBe('/settings?tab=webchat');
+  });
+
+  it('knows every flow editor path (the full-screen layout), and no other page', () => {
+    for (const channel of ['whatsapp', 'instagram', 'webchat'] as const) expect(isFlowEditorPath(flowEditorPath(channel, 'f1'))).toBe(true);
+    expect(isFlowEditorPath('/flows/f1')).toBe(true);
+    for (const path of ['/flows', '/whatsapp/flows', '/flows/f1/runs', '/flows/webchat/f1/runs', '/whatsapp/flows/webchat/f1', '/settings'])
+      expect(isFlowEditorPath(path)).toBe(false);
   });
 });

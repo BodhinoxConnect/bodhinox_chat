@@ -4,7 +4,7 @@ import { getWorkerPrisma } from "@/lib/db/prisma";
 import { withTenant } from "@/lib/db/tenant";
 import { effectiveFlow, loadVersion, versionNodeMap, type EffectiveFlow } from "../versions";
 import { databaseAdmin } from "../admin-client";
-import { scopeIncludes, triggerAvailableOn, type Channel } from "@/lib/channels/capabilities";
+import { scopeIncludes, triggerAvailableOn, type ConversationChannel } from "@/lib/channels/capabilities";
 import { type FlowNodeRow, type FlowRow, type FlowRunRow, type TriggerFrequency } from "../types";
 
 export type AdminClient = ReturnType<typeof databaseAdmin>;
@@ -228,15 +228,15 @@ export function flowListensOnNumber(
 /**
  * Whether a flow may start on a conversation (Phase 11). The flow's
  * channel_scope must include the conversation's channel. On WhatsApp the
- * number tie applies as before; on Instagram the number tie is ignored and
- * only the triggers Instagram supports can start a run.
+ * number tie applies as before; on Instagram and website chat the number tie is
+ * ignored and only the triggers that channel supports can start a run.
  */
 export function flowListensOnConversation(
   flow: Pick<FlowRow, "channel_scope" | "whatsapp_config_id" | "trigger_type">,
-  conversation: { channel: Channel; whatsappConfigId: string | null },
+  conversation: { channel: ConversationChannel; whatsappConfigId: string | null },
 ): boolean {
   if (!scopeIncludes(flow.channel_scope, conversation.channel)) return false;
-  if (conversation.channel === "instagram") return triggerAvailableOn(flow.trigger_type, "instagram");
+  if (conversation.channel !== "whatsapp") return triggerAvailableOn(flow.trigger_type, conversation.channel);
   return flowListensOnNumber(flow, conversation.whatsappConfigId);
 }
 

@@ -2261,3 +2261,12 @@ Send existing contacts and later changes to the CRM (left-b, wave 32, `feat/left
 - **When turning on `IG_SHARE_TRIGGER_ENABLED`:** in the live capture, compare `ig_post_media_id` and `reel_video_id` with the ids in the post picker. If a reel's id differs, a trigger with a chosen reel never starts (any post still works).
 - **When turning on `EMAIL_TOOLS_ENABLED`:** test one Instagram flow: tap the consent button and check that Mailchimp sends one confirmation email; typing the same words must send none.
 - **Rollback:** redeploy the previous release and leave the migrations in place. A shared-post trigger limited to chosen posts would then start on any post, so pause such flows first.
+
+### Flows on website chat (left-e), off by default
+
+- **Migrations (additive):** `20270312100000` and `20270312100100` re-add `flows_channel_scope_check` NOT VALID as a superset with `webchat`, then validate it; `20270312100200` and `20270312100300` do the same for `flow_versions_channel_scope_check`. No new table, column, job type, schedule entry, dependency, provider or Meta permission.
+- **One new switch:** `WEBCHAT_FLOWS_ENABLED` (off; exactly `true`). It needs `WEBCHAT_ENABLED`.
+- **Switch-on order:** set it on Bodhinox-Worker first and restart, then on Bodhinox-Web. The worker runs the flows, so a flow set live on the web first would answer nobody.
+- **Check:** in an internal workspace, Settings > Channels > Website chat > Flows > New flow; add a message and two buttons, set it live, and write in the test site's widget from a private window. The greeting shows once, a tapped button takes its branch, and a team reply from the inbox stops the flow.
+- **Watch:** `outbound_intents` with status `unknown` for keys that contain `flow:`, and runs that ended `webchat_*`. Logs carry ids and reason codes only.
+- **Rollback:** unset the variable on both services. Stored website chat flows then do nothing, and a run that was waiting ends as `channel_off` at its next step. Leave the migrations in place. Before redeploying a release older than this one, unset the variable first.

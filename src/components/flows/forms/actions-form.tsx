@@ -33,7 +33,7 @@ import { emailToolsUiEnabled } from "@/lib/integrations/email-tools/config";
 import { useFlowEditor } from "../flow-editor-state";
 import type { BuilderNode } from "../shared";
 import { NextNodeRow, TextRow } from "./fields";
-import { useConversionEventTypes, useCustomFields, useFlowList, usePipelines, usePipelineStages, useSequences, useUserTags } from "./use-pickers";
+import { useConversionEventTypes, useCustomFields, useFlowList, usePipelines, usePipelineStages, useSequences, useUserTags, startableFlows } from "./use-pickers";
 import { useWorkspaceFields } from "./variable-picker";
 
 type Patch = (patch: Record<string, unknown>) => void;
@@ -218,7 +218,7 @@ function ActionFields({ id, action, onChange, allNodes, currentKey }: {
   const workspaceFields = useWorkspaceFields();
   const pipelines = usePipelines();
   const stages = usePipelineStages();
-  const { flow } = useFlowEditor();
+  const { flow, channelScope } = useFlowEditor();
   const picker = (value: string, options: Array<{ id: string; name: string }>, onPick: (v: string) => void, placeholder: string) => (
     <Select value={value} onValueChange={(v) => onPick(v ?? "")}>
       <SelectTrigger id={`${id}-pick`} aria-label={placeholder} className="bg-muted"><SelectValue placeholder={placeholder}>{(v: string) => (v ? options.find((o) => o.id === v)?.name ?? v : placeholder)}</SelectValue></SelectTrigger>
@@ -296,7 +296,7 @@ function ActionFields({ id, action, onChange, allNodes, currentKey }: {
     case "stop_flow":
       return (
         <div>
-          {picker(action.flow_id, flows.filter((f) => f.id !== flow.id).map((f) => ({ id: f.id, name: f.name })),
+          {picker(action.flow_id, startableFlows(flows, channelScope, action.flow_id).filter((f) => f.id !== flow.id).map((f) => ({ id: f.id, name: f.name })),
             (flow_id) => onChange({ ...action, flow_id }), t(`types.${action.type}`))}
           {action.flow_id === flow.id ? <p className="mt-1 text-[10px] text-amber-500">{t("selfFlow")}</p> : <p className={help}>{t("selfFlow")}</p>}
         </div>
