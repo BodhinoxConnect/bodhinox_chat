@@ -12,11 +12,13 @@ vi.mock('@/lib/automations/meta-send', async (orig) => ({ ...(await orig<typeof 
 
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
-import { UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { NotDispatchedError, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { withLeaseScope } from '@/lib/jobs/lease';
 import { listNeedsReview, resolveNeedsReview } from '@/lib/needs-review/review';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
+import { NoNumberError } from '@/lib/whatsapp/numbers';
+import * as resolver from '@/lib/whatsapp/resolve-conversation';
 import {
   deleteLeadFollowupRule, handleLeadFollowupJob, LeadFollowupRuleError, leadFollowupSettings, listLeadFollowupRules, saveLeadFollowupRule,
   type LeadFollowupRuleInput,
@@ -74,9 +76,9 @@ const intents = (leadId: string) => q<{ status: string }>('SELECT status FROM ou
 const jobsOf = (leadId: string) => q<{ id: string; dedupe_key: string; max_attempts: number }>(
   "SELECT id::text, dedupe_key, max_attempts FROM jobs WHERE type='meta.lead_followup' AND tenant_id=$1 AND payload->>'leadId'=$2 ORDER BY created_at", [accountA, leadId]);
 /** Runs the lead's queued job the way the worker does (dispatchOnce records the job id). */
-const run = async (leadId: string) => {
+const run = async (leadId: string, attempt?: { attempts: number; maxAttempts: number }) => {
   const [job] = await jobsOf(leadId);
-  return withLeaseScope(() => {}, () => handleLeadFollowupJob(accountA, { accountId: accountA, leadId }), job?.id);
+  return withLeaseScope(() => {}, () => handleLeadFollowupJob(accountA, { accountId: accountA, leadId }, attempt), job?.id);
 };
 
 describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('lead form auto-reply on PostgreSQL', { timeout: 120_000 }, () => {
@@ -241,6 +243,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('lead form auto-reply on Pos
     lost();
     await expect(run(two.id)).rejects.toBeInstanceOf(UncertainDispatchError);
     await q("UPDATE jobs SET status='failed' WHERE tenant_id=$1 AND payload->>'leadId'=$2", [accountA, two.id]);
+    // Reviewed days later: the admin's "send again" still sends.
+    await q("UPDATE meta_leads SET lead_created_at = now() - interval '3 days' WHERE id=$1", [two.id]);
     const [item] = (await listNeedsReview(asAdmin)).items;
     expect(await resolveNeedsReview(asAdmin, item.id, 'send_again')).toMatchObject({ requeued: true });
     expect(await jobsOf(two.id)).toHaveLength(2);
@@ -256,6 +260,34 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('lead form auto-reply on Pos
     await run(id);
     expect(await followup(id)).toEqual({ status: 'failed', reason: 'provider_rejected' });
     await run(id);
+    expect(mocks.send).toHaveBeenCalledTimes(1);
+  });
+
+  it('says so when the send was refused before Meta was called', async () => {
+    for (const [error, reason] of [[new NoNumberError('disconnected'), 'number_unavailable'], [new NotDispatchedError('refused'), 'error']] as const) {
+      const { id } = await arrive();
+      mocks.send.mockRejectedValueOnce(error);
+      await run(id);
+      expect(await followup(id)).toEqual({ status: 'failed', reason });
+      expect(await intents(id)).toEqual([{ status: 'failed' }]);
+    }
+  });
+
+  it('never leaves a lead queued after the last attempt, and a job queued again can still send', async () => {
+    const { id } = await arrive();
+    const broken = vi.spyOn(resolver, 'resolveConversationByPhone').mockRejectedValue(new Error('database gone'));
+    try {
+      await expect(run(id, { attempts: 2, maxAttempts: 3 })).rejects.toThrow('database gone');
+      expect(await followup(id)).toEqual({ status: 'queued', reason: null });
+      await expect(run(id, { attempts: 3, maxAttempts: 3 })).rejects.toThrow('database gone');
+    } finally {
+      broken.mockRestore();
+    }
+    expect(await followup(id)).toEqual({ status: 'failed', reason: 'error' });
+    expect(await intents(id)).toEqual([]);
+    expect(mocks.send).not.toHaveBeenCalled();
+    await run(id);
+    expect(await followup(id)).toEqual({ status: 'sent', reason: null });
     expect(mocks.send).toHaveBeenCalledTimes(1);
   });
 

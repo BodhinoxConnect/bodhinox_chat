@@ -17371,7 +17371,8 @@
           "template_not_found": "o modelo não foi encontrado",
           "template_refused": "este modelo não pode ser enviado automaticamente",
           "provider_rejected": "o WhatsApp recusou a mensagem",
-          "outcome_unknown": "pode ter chegado; veja Para revisar em Configurações"
+          "outcome_unknown": "pode ter chegado; veja Para revisar em Configurações",
+          "error": "houve um erro do nosso lado; nada foi enviado"
         }
       }
     },

@@ -58,8 +58,8 @@ describe('meta ads job router', () => {
 
   it('routes the lead auto-reply, on any plan (its handler settles the row itself), and refuses another workspace', async () => {
     plan.metaAds = false;
-    await handleMetaAdsJob(ACCOUNT, 'meta.lead_followup', { accountId: ACCOUNT, leadId: 'x' });
-    expect(handlers.followup).toHaveBeenCalledWith(ACCOUNT, { accountId: ACCOUNT, leadId: 'x' });
+    await handleMetaAdsJob(ACCOUNT, 'meta.lead_followup', { accountId: ACCOUNT, leadId: 'x' }, { attempts: 3, maxAttempts: 3 });
+    expect(handlers.followup).toHaveBeenCalledWith(ACCOUNT, { accountId: ACCOUNT, leadId: 'x' }, { attempts: 3, maxAttempts: 3 });
     await expect(handleMetaAdsJob(ACCOUNT, 'meta.lead_followup', { accountId: RECEIPT, leadId: 'x' })).rejects.toThrow('tenant mismatch');
     expect(handlers.followup).toHaveBeenCalledTimes(1);
   });

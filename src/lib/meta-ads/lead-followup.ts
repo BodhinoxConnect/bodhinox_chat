@@ -17,7 +17,7 @@ import { createAdminClient } from '@/lib/data/admin';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { listRuleTemplates, type RuleTemplateDto } from '@/lib/integrations/shopify/rules';
-import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { dispatchOnce, refusedBeforeProvider, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { botRepliesPaused } from '@/lib/whatsapp/bot-pause';
 import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
@@ -41,7 +41,7 @@ const FIELDS = new Set<string>(LEAD_TEMPLATE_FIELDS);
 export type LeadFollowupReason =
   | 'lead_too_old' | 'disabled' | 'lead_erased' | 'plan_locked' | 'connection_changed' | 'no_rule' | 'rule_disabled' | 'no_consent'
   | 'no_phone' | 'contact_missing' | 'contact_blocked' | 'contact_opted_out' | 'recent_followup' | 'missing_value' | 'bot_paused'
-  | 'number_unavailable' | 'template_not_found' | 'template_refused' | 'provider_rejected' | 'outcome_unknown';
+  | 'number_unavailable' | 'template_not_found' | 'template_refused' | 'provider_rejected' | 'outcome_unknown' | 'error';
 
 export interface LeadValues {
   fields: MetaLeadField[];
@@ -86,26 +86,36 @@ type Settled = { kind: 'settle'; status: Exclude<LeadFollowupStatus, 'queued'>; 
 type Plan = Settled | { kind: 'noop' }
   | { kind: 'send'; rule: RuleRow; params: string[]; contactPhone: string; configId: string; wabaId: string | null };
 
-/** Records the result. 'sent', 'skipped' and 'failed' are final: a slower second worker never overwrites them. */
+/** Records the result. 'sent', 'skipped' and 'failed' are final: a slower second worker never overwrites them. Only our own
+ * 'error' stays open, so the job can be queued again once the cause is fixed. */
 async function settleTx(tx: TenantTransaction, accountId: string, leadId: string, status: Settled['status'], reason: LeadFollowupReason | null,
   templateName: string | null): Promise<void> {
   await tx.$executeRaw`UPDATE meta_lead_followups
     SET status=${status}, reason=${reason}, template_name=COALESCE(${templateName}::text, template_name), settled_at=now()
-    WHERE account_id=${accountId}::uuid AND lead_id=${leadId}::uuid AND status IN ('queued','unclear')`;
+    WHERE account_id=${accountId}::uuid AND lead_id=${leadId}::uuid AND (status IN ('queued','unclear') OR reason='error')`;
+}
+
+/** What an earlier attempt's outbound intent says happened; null when no send was ever claimed. */
+async function intentOutcomeTx(tx: TenantTransaction, accountId: string, leadId: string): Promise<Settled | null> {
+  const [intent] = await tx.$queryRaw<{ status: string }[]>`
+    SELECT status FROM outbound_intents WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:${leadFollowupIntentKey(leadId)}`}`;
+  if (!intent) return null;
+  if (intent.status === 'accepted') return { kind: 'settle', status: 'sent', reason: null };
+  if (intent.status === 'failed') return { kind: 'settle', status: 'failed', reason: 'provider_rejected' };
+  return { kind: 'settle', status: 'unclear', reason: 'outcome_unknown' };
 }
 
 async function planTx(tx: TenantTransaction, accountId: string, leadId: string, planAllows: boolean): Promise<Plan> {
   const skip = (reason: LeadFollowupReason): Settled => ({ kind: 'settle', status: 'skipped', reason });
   const fail = (reason: LeadFollowupReason): Settled => ({ kind: 'settle', status: 'failed', reason });
-  const [followup] = await tx.$queryRaw<{ status: LeadFollowupStatus }[]>`
-    SELECT status FROM meta_lead_followups WHERE account_id=${accountId}::uuid AND lead_id=${leadId}::uuid`;
-  if (!followup || (followup.status !== 'queued' && followup.status !== 'unclear')) return { kind: 'noop' };
+  const [followup] = await tx.$queryRaw<{ status: LeadFollowupStatus; reason: string | null }[]>`
+    SELECT status, reason FROM meta_lead_followups WHERE account_id=${accountId}::uuid AND lead_id=${leadId}::uuid`;
+  if (!followup || (followup.status !== 'queued' && followup.status !== 'unclear' && followup.reason !== 'error')) return { kind: 'noop' };
   // An earlier attempt already claimed the send: its intent decides the outcome, never a fresh plan.
-  const [intent] = await tx.$queryRaw<{ status: string }[]>`
-    SELECT status FROM outbound_intents WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:${leadFollowupIntentKey(leadId)}`}`;
-  if (intent?.status === 'accepted') return { kind: 'settle', status: 'sent', reason: null };
-  if (intent?.status === 'failed') return fail('provider_rejected');
-  if (intent) return { kind: 'settle', status: 'unclear', reason: 'outcome_unknown' };
+  const outcome = await intentOutcomeTx(tx, accountId, leadId);
+  if (outcome) return outcome;
+  // Unclear without an intent: an admin chose "Send again" in Needs review, however old the lead is by now.
+  const sendAgain = followup.status === 'unclear';
 
   if (!adLeadFollowupEnabled() || !metaAdsConfig()) return skip('disabled');
   const [lead] = await tx.$queryRaw<LeadRow[]>`
@@ -123,7 +133,7 @@ async function planTx(tx: TenantTransaction, accountId: string, leadId: string, 
   if (!rule) return skip('no_rule');
   if (!rule.enabled) return skip('rule_disabled');
   if (!rule.consent_confirmed_at) return skip('no_consent');
-  if (!lead.lead_created_at || Date.now() - lead.lead_created_at.getTime() > LEAD_FOLLOWUP_MAX_AGE_MS) return skip('lead_too_old');
+  if (!sendAgain && (!lead.lead_created_at || Date.now() - lead.lead_created_at.getTime() > LEAD_FOLLOWUP_MAX_AGE_MS)) return skip('lead_too_old');
   if (!lead.contact_id) return skip('no_phone');
   const [contact] = await tx.$queryRaw<{ phone: string | null; blocked_at: Date | null; opted_out_at: Date | null }[]>`
     SELECT phone, blocked_at, opted_out_at FROM contacts WHERE account_id=${accountId}::uuid AND id=${lead.contact_id}::uuid`;
@@ -153,9 +163,25 @@ async function planTx(tx: TenantTransaction, accountId: string, leadId: string, 
 }
 
 /** Handler for meta.lead_followup, payload { leadId }. Runs inside the job's tenant scope; a repeat never sends twice. */
-export async function handleLeadFollowupJob(accountId: string, payload: Record<string, unknown>): Promise<void> {
+export async function handleLeadFollowupJob(accountId: string, payload: Record<string, unknown>,
+  attempt?: { attempts: number; maxAttempts: number }): Promise<void> {
   const leadId = typeof payload.leadId === 'string' && UUID.test(payload.leadId) ? payload.leadId.toLowerCase() : null;
   if (!leadId) throw new Error('Invalid job identifier');
+  try {
+    await sendLeadFollowup(accountId, leadId);
+  } catch (error) {
+    // No attempt left: the lead must not show "queued" for ever. The error may have come after the send, so an intent decides.
+    if (attempt && attempt.attempts >= attempt.maxAttempts && !(error instanceof UncertainDispatchError)) {
+      await withTenant({ accountId, role: 'owner' }, async (tx) => {
+        const { status, reason } = await intentOutcomeTx(tx, accountId, leadId) ?? { status: 'failed' as const, reason: 'error' as const };
+        await settleTx(tx, accountId, leadId, status, reason, null);
+      }, getWorkerPrisma()).catch(() => undefined); // the first error is the one to report
+    }
+    throw error;
+  }
+}
+
+async function sendLeadFollowup(accountId: string, leadId: string): Promise<void> {
   const planAllows = await planIncludes(accountId, 'meta_ads');
   const plan = await withTenant({ accountId, role: 'owner' }, (tx) => planTx(tx, accountId, leadId, planAllows), getWorkerPrisma());
   if (plan.kind === 'noop') return;
@@ -198,6 +224,8 @@ export async function handleLeadFollowupJob(accountId: string, payload: Record<s
     }
     if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) return settle('failed', 'provider_rejected');
     if (isConsentSuppressed(error)) return settle('skipped', 'contact_opted_out');
+    // Meta was never called, and the intent is already 'failed': a retry could only blame Meta.
+    if (refusedBeforeProvider(error)) return settle('failed', error instanceof NoNumberError ? 'number_unavailable' : 'error');
     throw error;
   }
   await settle('sent', null);

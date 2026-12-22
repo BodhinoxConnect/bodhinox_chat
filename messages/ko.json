@@ -17371,7 +17371,8 @@
           "template_not_found": "템플릿을 찾을 수 없습니다",
           "template_refused": "이 템플릿은 자동으로 보낼 수 없습니다",
           "provider_rejected": "WhatsApp이 메시지를 거부했습니다",
-          "outcome_unknown": "도착했을 수 있습니다. 설정의 검토 필요 목록을 확인하세요"
+          "outcome_unknown": "도착했을 수 있습니다. 설정의 검토 필요 목록을 확인하세요",
+          "error": "저희 쪽에서 문제가 발생해 아무것도 보내지 않았습니다"
         }
       }
     },
