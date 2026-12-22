@@ -115,8 +115,8 @@ export function WebchatView({ report: r, range, widgets, widget, onWidget, loadi
   const country = (code: string) => code ? countryName(locale, code) : t('unknownCountry');
   const source = (row: WebchatReport['sources'][number]) =>
     row.kind === 'direct' ? t('source.direct') : `${t(`source.${row.kind}`)}: ${row.key.replace(/^utm:/, '')}`;
-  const bars = (title: string, rows: WebchatRow[], name: (key: string) => string) => (
-    <InsightCard span={6} title={title}>
+  const bars = (title: string, rows: WebchatRow[], name: (key: string) => string, sub?: string) => (
+    <InsightCard span={6} title={title} sub={sub}>
       <Loadable loading={loading} error={error} onRetry={onRetry} height="h-40">
         <BarList label={title} max={Math.max(1, ...rows.map((x) => x.sessions))}
           rows={rows.map((x) => ({ key: x.key || '-', name: name(x.key), value: x.sessions, text: n(x.sessions) }))} />
@@ -162,7 +162,7 @@ export function WebchatView({ report: r, range, widgets, widget, onWidget, loadi
         {!none && !error && (
           <>
             {bars(t('cards.source'), r?.sources ?? [], (key) => sourceNames.get(key) ?? key)}
-            {bars(t('cards.country'), r?.countries ?? [], country)}
+            {bars(t('cards.country'), r?.countries ?? [], country, t('countryNote'))}
             {bars(t('cards.device'), r?.devices ?? [], (key) => t(`device.${(key || 'unknown') as 'desktop'}`))}
             {bars(t('cards.browser'), r?.browsers ?? [], (key) => t(`browser.${(key || 'unknown') as 'chrome'}`))}
             <InsightCard title={t('cards.pages')}>

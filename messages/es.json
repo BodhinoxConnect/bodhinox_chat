@@ -780,7 +780,8 @@
         "sending": "Enviando…",
         "sent": "Enviado",
         "seen": "Visto"
-      }
+      },
+      "deletedByCustomerKept": "Eliminado por el cliente"
     },
     "mediaViewer": {
       "counter": "{index} de {total}",
@@ -4112,7 +4113,9 @@
         "wordingsHint": "Añade hasta 4 redacciones más. Cada envío usa la siguiente por turno, para que los DM repetidos se parezcan menos. Las mismas variables que el primer texto.",
         "wordingN": "Redacción {n}",
         "addWording": "Añadir una redacción",
-        "removeWording": "Quitar redacción"
+        "removeWording": "Quitar redacción",
+        "wordingStat": "Texto {n}: {sends, number} envíos, {replies, number} respuestas ({rate})",
+        "wordingStatsHint": "Las respuestas son las primeras en llegar en 24 horas. El recuento es de la posición, así que continúa si editas o quitas un texto."
       },
       "categories": {
         "messaging": "Mensajería",
@@ -5151,7 +5154,8 @@
         "replyHelp": "Un toque continúa el flujo por el camino de ese botón.",
         "badLink": "Cada botón de enlace necesita un texto de menos de {max} caracteres y un enlace https.",
         "textTooLong": "Con botones de enlace, el mensaje debe tener menos de {max} caracteres.",
-        "linkOnlyInstagram": "Los botones de enlace solo funcionan en Instagram."
+        "linkOnlyInstagram": "Los botones de enlace solo funcionan en Instagram.",
+        "insertWebForm": "Insertar un formulario web"
       },
       "igProfile": {
         "onlyInstagram": "Las comprobaciones del perfil de Instagram solo funcionan en flujos de Instagram.",
@@ -5221,7 +5225,8 @@
         "emailListButton": "Botón de consentimiento",
         "emailListNeedsButton": "Elige el botón con el que el cliente acepta recibir emails",
         "emailListButtonNotUnique": "El botón de consentimiento está en más de un paso: dale un id de respuesta que ningún otro botón o fila de lista de este flujo use",
-        "consentNeedsButton": "Registrar consentimiento guarda la aceptación solo justo después de que el cliente toque un botón o una opción de lista. Conecta este paso directamente a ese botón."
+        "consentNeedsButton": "Registrar consentimiento guarda la aceptación solo justo después de que el cliente toque un botón o una opción de lista. Conecta este paso directamente a ese botón.",
+        "emailListButtonPlainTitle": "En Instagram, el botón de consentimiento necesita texto simple, sin variables"
       },
       "randomizer": {
         "title": "Repartir el tráfico",
@@ -6065,6 +6070,7 @@
       "placeholderUrlWarning": "Este sigue siendo el enlace de ejemplo (example.com). Reemplázalo por tu propia URL antes de enviar.",
       "placeholderPhoneWarning": "Este sigue siendo el número de ejemplo (+10000000000). Reemplázalo por el teléfono de tu empresa antes de enviar.",
       "btnFlow": "Formulario",
+      "btnVoiceCall": "Llamada de WhatsApp",
       "flowFormLabel": "Formulario que abre este botón",
       "flowFormPick": "Elige un formulario publicado",
       "flowFormPicked": "Formulario elegido. Vuelve a elegir para cambiarlo.",
@@ -9735,6 +9741,9 @@
       "buttonPlaceholderUrl": "El botón #{n} todavía usa el enlace de ejemplo {url}. Sustitúyelo por tu propio enlace antes de enviar la plantilla.",
       "buttonPlaceholderPhone": "El botón #{n} todavía usa el número de ejemplo {phone}. Sustitúyelo por el teléfono de tu empresa antes de enviar la plantilla.",
       "tooManyFlowButtons": "Las plantillas pueden tener como máximo {max} botón de formulario (hay {got}).",
+      "tooManyVoiceCallButtons": "Las plantillas pueden tener como máximo {max} botón de llamada de WhatsApp (hay {got}).",
+      "voiceCallButtonTextTooLong": "Botón #{n}: el texto de un botón de llamada de WhatsApp puede tener como máximo {max} caracteres.",
+      "voiceCallButtonOff": "Los botones de llamada de WhatsApp no están activados aquí. Quita el botón para enviar esta plantilla.",
       "flowButtonMissingForm": "Botón {n}: elige un formulario publicado.",
       "flowButtonBadScreen": "Botón {n}: la primera pantalla del formulario no es válida. Vuelve a elegir el formulario.",
       "flowButtonBadAction": "Botón {n}: este tipo de botón de formulario no es compatible.",
@@ -9974,7 +9983,8 @@
       "invalid_assignment": "Elige cómo se asignan las conversaciones nuevas: desactivado, de forma equitativa o según tus reglas.",
       "invalid_visibility": "Elige qué conversaciones pueden ver los agentes.",
       "invalid_handoff_reminder": "El recordatorio debe ser un número entero de minutos entre 0 y 1440.",
-      "invalid_read_receipts": "Las confirmaciones de lectura deben estar activadas o desactivadas."
+      "invalid_read_receipts": "Las confirmaciones de lectura deben estar activadas o desactivadas.",
+      "invalid_keep_deleted": "Elige si los mensajes que elimina un cliente se borran o se conservan."
     },
     "routingRules": {
       "invalid_name": "Ponle a la regla un nombre de hasta 120 caracteres.",
@@ -10692,6 +10702,14 @@
       "blockedWordsInvalid": "Usa hasta {max} palabras o frases, cada una de 2 a {length} caracteres.",
       "save": "Guardar",
       "saved": "Protección contra spam guardada"
+    },
+    "deletedMessages": {
+      "title": "Mensajes que elimina un cliente",
+      "description": "Qué ocurre cuando un cliente elimina un mensaje de WhatsApp. Si lo conservas, guardas texto y archivos que el cliente quitó. Los mensajes anulados en Instagram siempre se borran.",
+      "erase": "Borrar el mensaje",
+      "keep": "Conservar el mensaje y marcarlo como eliminado",
+      "save": "Guardar",
+      "saved": "Ajuste de mensajes eliminados guardado"
     }
   },
   "Plan": {
@@ -11648,6 +11666,27 @@
         "checkFailed": "No se pudo contactar con Meta para comprobar este número. Inténtalo de nuevo en un minuto.",
         "invalid": "Elige si las llamadas están activadas o desactivadas."
       }
+    },
+    "callHours": {
+      "title": "Horario de llamadas",
+      "modeAlways": "Siempre",
+      "modeWorkspace": "Igual que el horario de atención",
+      "modeCustom": "Horario propio",
+      "declineHint": "Fuera de este horario la llamada se rechaza y se registra como perdida. Si no hay ningún día abierto, las llamadas suenan a cualquier hora. Se usa la zona horaria del espacio de trabajo.",
+      "missedSwitch": "Enviar un mensaje después de una llamada perdida",
+      "messageLabel": "Mensaje",
+      "messagePlaceholder": "Sentimos no haber atendido tu llamada. ¿En qué podemos ayudarte?",
+      "messageHint": "Solo se envía si el cliente te escribió en las últimas 24 horas. Si no, se envía la plantilla de abajo, o nada. Nunca se envía a contactos que se dieron de baja.",
+      "templateName": "Nombre de la plantilla",
+      "templateLanguage": "Idioma",
+      "templateHint": "Una plantilla de utilidad aprobada y sin variables, para cuando la ventana de 24 horas está cerrada.",
+      "templateUnusable": "Esta plantilla no se puede enviar ahora. Comprueba que sea una plantilla de utilidad aprobada y sin variables.",
+      "save": "Guardar",
+      "saved": "Horario de llamadas actualizado",
+      "saveFailed": "No se pudo actualizar el horario de llamadas.",
+      "invalidHours": "Añade al menos un día abierto con horas válidas.",
+      "invalidTemplate": "Elige una plantilla de utilidad aprobada de este número y sin variables, o deja vacíos el nombre y el idioma.",
+      "missedCallEmpty": "Primero escribe un mensaje o elige una plantilla."
     },
     "marketingRoute": {
       "title": "Entrega de marketing optimizada",
@@ -13549,6 +13588,7 @@
           "standaloneHint": "Esta página es pública aunque no tengas una tienda publicada. Los productos y el botón de la tienda aparecen cuando publicas tu tienda.",
           "standaloneSave": "Esta página aún no es pública. Guárdala para hacerla pública, incluso sin una tienda publicada.",
           "standaloneStays": "Una vez guardada, esta página seguirá siendo pública aunque dejes de publicar tu tienda. Para ocultarla, desactívala aquí.",
+          "standaloneClosed": "Esta página permanece cerrada mientras tu tienda esté bloqueada con contraseña o marcada como próximamente.",
           "standaloneLocked": "Tu plan no incluye una página de enlaces sin tienda."
         },
         "cartSeries": {
@@ -15234,7 +15274,9 @@
         "pluginNote": "Para guardar la respuesta en WooCommerce, la tienda necesita la última versión de nuestro plugin.",
         "pluginLink": "Descargar plugin",
         "saved": "Ajustes de contra reembolso guardados",
-        "saveFailed": "No se pudieron guardar los ajustes de contra reembolso"
+        "saveFailed": "No se pudieron guardar los ajustes de contra reembolso",
+        "onHold": "Preguntar también cuando la tienda deja el pedido en espera",
+        "onHoldHelp": "Para tiendas donde los pedidos contra reembolso empiezan en espera. Un pedido confirmado sigue en espera en WooCommerce; tu equipo lo avanza."
       }
     },
     "commerceRules": {
@@ -17140,7 +17182,8 @@
         "visits": "Visitas",
         "chats": "Chats iniciados",
         "leads": "Clientes potenciales"
-      }
+      },
+      "countryNote": "Cuando la red no indica el país, se estima por la zona horaria del dispositivo del visitante."
     },
     "messageLog": {
       "title": "Mensajes enviados",
@@ -18890,7 +18933,24 @@
       "linkDescription": "Pedido {reference}",
       "checkoutMessage": "Gracias por tu pedido {reference}. Añade tu dirección y paga de forma segura aquí:",
       "payInChatMessage": "Gracias por tu pedido {reference}. Revísalo y paga aquí, en el chat:",
-      "payInChatReplaced": "Gracias por tu pedido {reference}. También puedes pagar de forma segura con este enlace:"
+      "payInChatReplaced": "Gracias por tu pedido {reference}. También puedes pagar de forma segura con este enlace:",
+      "aiConfirmIntro": "Revisa tu pedido:",
+      "aiConfirmLine": "{qty} × {name}",
+      "aiConfirmGift": "(regalo)",
+      "aiConfirmShipping": "Envío: {amount}",
+      "aiConfirmShippingFree": "Envío: gratis",
+      "aiConfirmTotal": "Total a pagar, con envío e impuestos: {amount}",
+      "aiConfirmAddress": "Entregar a: {name}, {city} {postalCode}",
+      "aiConfirmAsk": "Toca el botón para hacer este pedido. Después recibirás un enlace para pagar.",
+      "aiConfirmYes": "Sí, confirmar",
+      "aiConfirmChange": "Cambiar algo",
+      "aiOrderPlaced": "Tu pedido {reference} está reservado. Paga de forma segura aquí para completarlo:",
+      "aiOrderAlready": "Tu pedido {reference} ya está pendiente de pago. Paga de forma segura aquí:",
+      "aiOrderDone": "Tu pedido {reference} ya está hecho. Gracias.",
+      "aiOrderExpired": "Este resumen del pedido ya no es válido. Dinos qué te gustaría y prepararemos uno nuevo.",
+      "aiOrderOther": "Ya tienes un pedido pendiente de pago en este chat. Termina ese primero o dinos qué quieres cambiar.",
+      "aiOrderFinishHere": "Algo de tu pedido ha cambiado. Revísalo y termina aquí:",
+      "aiOrderNotSent": "No pudimos mandarte el enlace de tu pedido. Responde aquí y te ayudaremos."
     },
     "orderStatus": {
       "new": "Recibido",
@@ -21946,7 +22006,8 @@
     },
     "sharedPost": {
       "help": "Empieza cuando alguien te envía una publicación o un reel por mensaje directo. Cada persona puede iniciarlo cada vez o una vez al día, y puedes esperar hasta 10 minutos antes de la primera respuesta.",
-      "notAvailable": "Aún no está activado: Instagram no ha confirmado cómo envía las publicaciones compartidas. El flujo se guarda, pero no empezará hasta que se active."
+      "notAvailable": "Aún no está activado: Instagram no ha confirmado cómo envía las publicaciones compartidas. El flujo se guarda, pero no empezará hasta que se active.",
+      "reelsNote": "Es posible que los reels no se reconozcan hasta que esto se confirme en una cuenta real."
     },
     "shareToStory": {
       "help": "Se inicia cuando alguien comparte una de tus publicaciones o reels en su historia. Cada persona puede iniciarlo siempre o una vez al día.",
@@ -23491,6 +23552,10 @@
         "route": {
           "name": "Pasar al personal",
           "desc": "Envía las preguntas de salud y otros temas delicados a una persona en lugar de responderlas, en todas las conversaciones."
+        },
+        "goodsOrders": {
+          "name": "Pedidos de la IA con envío",
+          "desc": "Permite que el agente de IA haga un pedido de productos que se envían, después de que el cliente confirme el total completo con envío tocando un botón. Necesita una dirección de entrega guardada o compartida y una tarifa de envío para ella; si no, el cliente recibe el enlace del carrito."
         },
         "insights": {
           "name": "Información del negocio",
@@ -25718,6 +25783,7 @@
         "noAnswer": "Sin respuesta"
       },
       "notReturned": "Sin devolver",
+      "outsideHours": "Fuera del horario de llamadas",
       "formerMember": "Antiguo miembro del equipo",
       "openChat": "Abrir chat",
       "export": "Exportar CSV",
@@ -26779,7 +26845,13 @@
       "logCalls": "Registrar llamadas de WhatsApp",
       "logCallsText": "Cada llamada contestada o perdida se añade a la persona vinculada en el CRM: dirección, resultado, hora y duración. Sin audio ni transcripción.",
       "callRecordingLinks": "Añadir un enlace a la grabación",
-      "callRecordingLinksText": "Añade un enlace al chat en Bodhinox, donde los miembros del equipo con sesión iniciada pueden reproducir la grabación."
+      "callRecordingLinksText": "Añade un enlace al chat en Bodhinox, donde los miembros del equipo con sesión iniciada pueden reproducir la grabación.",
+      "backfill": "Enviar contactos existentes",
+      "pushChanges": "Enviar cambios posteriores",
+      "pushChangesText": "Cuando un contacto vinculado cambia aquí, el cambio se envía a {provider}.",
+      "pushChangesConfirmTitle": "¿Enviar los cambios posteriores a {provider}?",
+      "pushChangesConfirmText": "Cuando cambian aquí el nombre, el teléfono, el correo, la empresa o la ciudad de un contacto vinculado, Bodhinox escribe lo que cambió, y los campos elegidos que hayan cambiado, sobre los mismos campos de {provider}. El nombre solo se escribe en los registros que añadió Bodhinox. Borrar un valor aquí no cambia nada allí. En un contacto vinculado antes a un registro que {provider} ya tenía, el primer cambio se guarda como punto de partida y no se envía.",
+      "pushChangesReconnect": "{provider} se conectó sin acceso para cambiar registros. Permítelo primero en Elegir campos."
     },
     "errors": {
       "not_enabled": "Este CRM no está disponible en este servidor.",
@@ -26810,7 +26882,8 @@
       "not_linked": "Este contacto aún no está vinculado a un registro del CRM.",
       "no_phone": "Este contacto no tiene número de teléfono, así que no se puede añadir.",
       "needs_review": "Puede que un intento anterior haya llegado. Un administrador debe revisarlo primero en Por revisar.",
-      "generic": "Algo salió mal. Inténtalo de nuevo."
+      "generic": "Algo salió mal. Inténtalo de nuevo.",
+      "backfill_running": "Ya hay un envío en curso. Espera a que termine o detenlo primero."
     },
     "leadsquared": {
       "where": "En LeadSquared, abre My Account > Settings > API and Webhooks. Usa las claves de un usuario administrador: dejan de funcionar cuando se desactiva ese usuario.",
@@ -26862,7 +26935,8 @@
       "chat_log": "Chat",
       "ai_summary": "Resumen del chat",
       "call_log": "Llamada",
-      "chat_link": "Enlace al chat"
+      "chat_link": "Enlace al chat",
+      "contact_update": "Cambio de contacto"
     },
     "statuses": {
       "working": "Enviando",
@@ -26897,9 +26971,11 @@
       "field_not_found": "El CRM no tiene uno de los campos elegidos o lo oculta. Revisa Elegir campos",
       "not_linked": "Sin vincular a un registro",
       "nothing_new": "Nada nuevo que enviar",
+      "starting_point": "Primer cambio guardado como punto de partida, no enviado",
       "opted_out": "El contacto se dio de baja",
       "link_written": "Enlace al chat escrito",
-      "other": "Motivo desconocido"
+      "other": "Motivo desconocido",
+      "updated": "Cambios enviados"
     },
     "alert": {
       "title": "Vuelve a conectar {provider}",
@@ -26943,6 +27019,34 @@
       "save": "Guardar",
       "saved": "Campos guardados.",
       "choiceNote": "Los campos de opción muestran el valor guardado en {provider}, que puede diferir del texto que se ve allí."
+    },
+    "backfill": {
+      "title": "Enviar contactos existentes a {provider}",
+      "text": "Añade los contactos que {provider} aún no tiene y vincula los que ya tiene.",
+      "count": "{count, plural, =0 {Ningún contacto por enviar} one {# contacto por enviar} other {# contactos por enviar}}",
+      "cap": "Hasta {cap, number} por envío. Inicia otro para el resto.",
+      "fieldsTitle": "Qué se envía",
+      "fieldsCore": "Nombre, teléfono, correo, empresa y ciudad",
+      "fieldRow": "{name} a {target}",
+      "notes": "Las personas que ya están en {provider} se vinculan y no se añaden dos veces. Los contactos sin número de teléfono se omiten. Cada contacto usa unas 2 o 3 llamadas a la API de {provider}.",
+      "send": "{count, plural, one {Enviar # contacto} other {Enviar # contactos}}",
+      "confirmTitle": "¿Enviar contactos a {provider}?",
+      "confirmText": "{count, plural, one {# contacto sale} other {# contactos salen}} de Bodhinox hacia {provider}, con: {fields}.",
+      "started": "El envío ha empezado. Puedes cerrar esto.",
+      "progress": "En cola {queued, number} de un máximo de {cap, number}",
+      "stop": "Detener",
+      "stopped": "Detenido.",
+      "stopNote": "Después de detenerlo, aún salen hasta 100 contactos que ya están en cola.",
+      "done": "El último envío terminó. {queued, plural, one {Se puso en cola # contacto} other {Se pusieron en cola # contactos}}.",
+      "empty": "Todos los contactos con número de teléfono ya están vinculados o ya se intentaron.",
+      "viewLog": "El registro muestra cómo terminó cada contacto. Vuelve a intentar allí los que fallaron.",
+      "stopCodes": {
+        "cap_reached": "El último envío llegó a su límite. Inicia otro para enviar el resto.",
+        "reconnect_needed": "El último envío se detuvo porque {provider} necesita que inicies sesión de nuevo.",
+        "workspace_paused": "El último envío se detuvo porque el espacio de trabajo está en pausa.",
+        "stopped_by_admin": "Un administrador detuvo el último envío.",
+        "stalled": "El último envío se detuvo de forma inesperada. Inicia otro para continuar."
+      }
     }
   },
   "InboxOpen": {

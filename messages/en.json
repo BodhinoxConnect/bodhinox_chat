@@ -780,7 +780,8 @@
         "sending": "Sending…",
         "sent": "Sent",
         "seen": "Seen"
-      }
+      },
+      "deletedByCustomerKept": "Deleted by the customer"
     },
     "mediaViewer": {
       "counter": "{index} of {total}",
@@ -4112,7 +4113,9 @@
         "wordingsHint": "Add up to 4 more wordings. Each send uses the next one in turn, so repeated DMs look less alike. Same variables as the first text.",
         "wordingN": "Wording {n}",
         "addWording": "Add a wording",
-        "removeWording": "Remove wording"
+        "removeWording": "Remove wording",
+        "wordingStat": "Wording {n}: sent {sends, number}, replies {replies, number} ({rate})",
+        "wordingStatsHint": "Replies are first answers within 24 hours. Counts belong to the position, so they carry on when you edit or remove a wording."
       },
       "categories": {
         "messaging": "Messaging",
@@ -5151,7 +5154,8 @@
         "replyHelp": "A tap continues the flow on that button’s path.",
         "badLink": "Each link button needs text under {max} characters and an https link.",
         "textTooLong": "With link buttons, keep the message under {max} characters.",
-        "linkOnlyInstagram": "Link buttons work on Instagram only."
+        "linkOnlyInstagram": "Link buttons work on Instagram only.",
+        "insertWebForm": "Insert a web form"
       },
       "igProfile": {
         "onlyInstagram": "Instagram profile checks work only in Instagram flows.",
@@ -5221,7 +5225,8 @@
         "emailListButton": "Consent button",
         "emailListNeedsButton": "Choose the button where the customer agrees to emails",
         "emailListButtonNotUnique": "The consent button is on more than one step: give it a reply id no other button or list row in this flow uses",
-        "consentNeedsButton": "Record consent saves an opt-in only right after the customer taps a button or list option. Connect this step directly to that button."
+        "consentNeedsButton": "Record consent saves an opt-in only right after the customer taps a button or list option. Connect this step directly to that button.",
+        "emailListButtonPlainTitle": "On Instagram the consent button needs plain text, without variables"
       },
       "randomizer": {
         "title": "Split the traffic",
@@ -6065,6 +6070,7 @@
       "placeholderUrlWarning": "This is still the sample link (example.com). Replace it with your own URL before submitting.",
       "placeholderPhoneWarning": "This is still the sample number (+10000000000). Replace it with your business phone number before submitting.",
       "btnFlow": "Form",
+      "btnVoiceCall": "WhatsApp call",
       "flowFormLabel": "Form opened by this button",
       "flowFormPick": "Pick a published form",
       "flowFormPicked": "Form selected. Pick again to change it.",
@@ -9735,6 +9741,9 @@
       "buttonPlaceholderUrl": "Button #{n} still uses the sample link {url}. Replace it with your own link before submitting.",
       "buttonPlaceholderPhone": "Button #{n} still uses the sample number {phone}. Replace it with your business phone number before submitting.",
       "tooManyFlowButtons": "Templates can have at most {max} form button (found {got}).",
+      "tooManyVoiceCallButtons": "Templates can have at most {max} WhatsApp call button (found {got}).",
+      "voiceCallButtonTextTooLong": "Button #{n}: the text of a WhatsApp call button can have at most {max} characters.",
+      "voiceCallButtonOff": "WhatsApp call buttons are not turned on here. Remove the button to submit this template.",
       "flowButtonMissingForm": "Button {n}: pick a published form.",
       "flowButtonBadScreen": "Button {n}: the form's first screen isn't valid. Pick the form again.",
       "flowButtonBadAction": "Button {n}: this form button type isn't supported.",
@@ -9974,7 +9983,8 @@
       "invalid_assignment": "Choose how new conversations are assigned: off, evenly or by your rules.",
       "invalid_visibility": "Choose which conversations agents can see.",
       "invalid_handoff_reminder": "The reminder must be a whole number of minutes between 0 and 1440.",
-      "invalid_read_receipts": "Read receipts must be on or off."
+      "invalid_read_receipts": "Read receipts must be on or off.",
+      "invalid_keep_deleted": "Choose whether messages a customer deletes are erased or kept."
     },
     "routingRules": {
       "invalid_name": "Give the rule a name of up to 120 characters.",
@@ -10692,6 +10702,14 @@
       "blockedWordsInvalid": "Use up to {max} words or phrases, each with 2 to {length} characters.",
       "save": "Save",
       "saved": "Spam protection saved"
+    },
+    "deletedMessages": {
+      "title": "Messages a customer deletes",
+      "description": "What happens when a customer deletes a WhatsApp message. Keeping it means you store text and files the customer removed. Messages unsent on Instagram are always erased.",
+      "erase": "Erase the message",
+      "keep": "Keep the message and mark it as deleted",
+      "save": "Save",
+      "saved": "Deleted messages setting saved"
     }
   },
   "Plan": {
@@ -11648,6 +11666,27 @@
         "checkFailed": "Could not reach Meta to check this number. Try again in a minute.",
         "invalid": "Choose whether calling is on or off."
       }
+    },
+    "callHours": {
+      "title": "Calling hours",
+      "modeAlways": "Always",
+      "modeWorkspace": "Same as working hours",
+      "modeCustom": "Own hours",
+      "declineHint": "Outside these hours a call is declined and recorded as missed. With no open day, calls ring at any time. Times use the workspace time zone.",
+      "missedSwitch": "Send a message after a missed call",
+      "messageLabel": "Message",
+      "messagePlaceholder": "Sorry we missed your call. How can we help?",
+      "messageHint": "Sent only when the customer wrote to you in the last 24 hours. Otherwise the template below is sent, or nothing. Never sent to contacts who opted out.",
+      "templateName": "Template name",
+      "templateLanguage": "Language",
+      "templateHint": "An approved utility template without variables, used when the 24-hour window is closed.",
+      "templateUnusable": "This template cannot be sent now. Check that it is an approved utility template without variables.",
+      "save": "Save",
+      "saved": "Calling hours updated",
+      "saveFailed": "Could not update the calling hours.",
+      "invalidHours": "Add at least one open day with valid times.",
+      "invalidTemplate": "Choose an approved utility template of this number without variables, or leave the name and language empty.",
+      "missedCallEmpty": "Write a message or choose a template first."
     },
     "marketingRoute": {
       "title": "Optimised marketing delivery",
@@ -13549,6 +13588,7 @@
           "standaloneHint": "This page is public even without a published shop. Products and the shop button appear once your shop is published.",
           "standaloneSave": "This page is not public yet. Save it to make it public, even without a published shop.",
           "standaloneStays": "Once saved, this page stays public even if you unpublish your shop. To hide it, turn it off here.",
+          "standaloneClosed": "This page stays closed while your shop is locked with a password or marked coming soon.",
           "standaloneLocked": "Your plan does not include a link page without a shop."
         },
         "cartSeries": {
@@ -15234,7 +15274,9 @@
         "pluginNote": "Saving the answer in WooCommerce needs the latest version of our plugin in the shop.",
         "pluginLink": "Download plugin",
         "saved": "Cash on delivery settings saved",
-        "saveFailed": "Could not save the cash on delivery settings"
+        "saveFailed": "Could not save the cash on delivery settings",
+        "onHold": "Also ask when the shop puts the order on hold",
+        "onHoldHelp": "For shops where new cash on delivery orders start on hold. A confirmed order stays on hold in WooCommerce; your team moves it on."
       }
     },
     "commerceRules": {
@@ -17140,7 +17182,8 @@
         "visits": "Visits",
         "chats": "Chats started",
         "leads": "Leads"
-      }
+      },
+      "countryNote": "Where the network gives no country, this is estimated from the time zone of the visitor’s device."
     },
     "messageLog": {
       "title": "Messages sent",
@@ -18890,7 +18933,24 @@
       "linkDescription": "Order {reference}",
       "checkoutMessage": "Thanks for your order {reference}. Add your address and pay securely here:",
       "payInChatMessage": "Thanks for your order {reference}. Review it and pay here in the chat:",
-      "payInChatReplaced": "Thanks for your order {reference}. You can pay securely with this link instead:"
+      "payInChatReplaced": "Thanks for your order {reference}. You can pay securely with this link instead:",
+      "aiConfirmIntro": "Please check your order:",
+      "aiConfirmLine": "{qty} × {name}",
+      "aiConfirmGift": "(free gift)",
+      "aiConfirmShipping": "Shipping: {amount}",
+      "aiConfirmShippingFree": "Shipping: free",
+      "aiConfirmTotal": "Total to pay, with shipping and taxes: {amount}",
+      "aiConfirmAddress": "Deliver to: {name}, {city} {postalCode}",
+      "aiConfirmAsk": "Tap the button to place this order. You then get a link to pay.",
+      "aiConfirmYes": "Yes, confirm",
+      "aiConfirmChange": "Change something",
+      "aiOrderPlaced": "Your order {reference} is reserved. Pay securely here to complete it:",
+      "aiOrderAlready": "Your order {reference} is already waiting for payment. Pay securely here:",
+      "aiOrderDone": "Your order {reference} is already placed. Thank you.",
+      "aiOrderExpired": "This order summary is no longer valid. Tell us what you would like and we will make a new one.",
+      "aiOrderOther": "You already have an order waiting for payment in this chat. Please finish that one first, or tell us what to change.",
+      "aiOrderFinishHere": "Something about your order has changed. Please check it and finish here:",
+      "aiOrderNotSent": "We could not send the link for your order. Reply here and we will help you."
     },
     "orderStatus": {
       "new": "Received",
@@ -21946,7 +22006,8 @@
     },
     "sharedPost": {
       "help": "Starts when someone sends you a post or reel in a direct message. Each person can start it every time or once a day, and you can wait up to 10 minutes before the first reply.",
-      "notAvailable": "Not switched on yet: Instagram has not confirmed how it sends shared posts. The flow is saved but will not start until this is turned on."
+      "notAvailable": "Not switched on yet: Instagram has not confirmed how it sends shared posts. The flow is saved but will not start until this is turned on.",
+      "reelsNote": "Reels may not be recognised until this is confirmed on a live account."
     },
     "shareToStory": {
       "help": "Starts when someone shares one of your posts or reels to their story. Each person can start it every time or once a day.",
@@ -23491,6 +23552,10 @@
         "route": {
           "name": "Route to staff",
           "desc": "Sends health and other sensitive questions to a person instead of answering, in every conversation."
+        },
+        "goodsOrders": {
+          "name": "AI orders for goods that ship",
+          "desc": "Lets the AI agent place an order for products that need delivery, after the customer confirms the full total with shipping by tapping a button. Needs a saved or shared delivery address and a shipping rate for it; otherwise the customer gets the cart link."
         },
         "insights": {
           "name": "Business insights",
@@ -25718,6 +25783,7 @@
         "noAnswer": "No answer"
       },
       "notReturned": "Not returned",
+      "outsideHours": "Outside calling hours",
       "formerMember": "Former teammate",
       "openChat": "Open chat",
       "export": "Export CSV",
@@ -26779,7 +26845,13 @@
       "logCalls": "Log WhatsApp calls",
       "logCallsText": "Each answered or missed call is added to the linked person in the CRM: direction, outcome, time and length. No audio or transcript.",
       "callRecordingLinks": "Add a recording link",
-      "callRecordingLinksText": "Adds a link to the chat in Bodhinox, where signed-in team members can play the recording."
+      "callRecordingLinksText": "Adds a link to the chat in Bodhinox, where signed-in team members can play the recording.",
+      "backfill": "Send existing contacts",
+      "pushChanges": "Send later changes",
+      "pushChangesText": "When a linked contact changes here, the change is sent to {provider}.",
+      "pushChangesConfirmTitle": "Send later changes to {provider}?",
+      "pushChangesConfirmText": "When the name, phone, email, company or city of a linked contact changes here, Bodhinox writes what changed, and any changed fields you chose, over the same fields in {provider}. The name is written only on records Bodhinox added. Clearing a value here changes nothing there. For a contact linked earlier to a record {provider} already had, the first change is kept as the starting point and is not sent.",
+      "pushChangesReconnect": "{provider} was connected without the access to change a record. Allow it first under Choose fields."
     },
     "errors": {
       "not_enabled": "This CRM is not available on this server.",
@@ -26810,7 +26882,8 @@
       "not_linked": "This contact is not linked to a record in the CRM yet.",
       "no_phone": "This contact has no phone number, so it cannot be added.",
       "needs_review": "An earlier try may have arrived. An admin must check it under Needs review first.",
-      "generic": "Something went wrong. Try again."
+      "generic": "Something went wrong. Try again.",
+      "backfill_running": "A run is already going. Wait for it to finish or stop it first."
     },
     "leadsquared": {
       "where": "In LeadSquared, open My Account > Settings > API and Webhooks. Use an admin user's keys: they stop working when that user is deactivated.",
@@ -26862,7 +26935,8 @@
       "chat_log": "Chat",
       "ai_summary": "Chat summary",
       "call_log": "Call",
-      "chat_link": "Chat link"
+      "chat_link": "Chat link",
+      "contact_update": "Contact change"
     },
     "statuses": {
       "working": "Sending",
@@ -26897,9 +26971,11 @@
       "field_not_found": "The CRM does not have one of the chosen fields, or hides it. Check Choose fields",
       "not_linked": "Not linked to a record",
       "nothing_new": "Nothing new to send",
+      "starting_point": "First change kept as the starting point, not sent",
       "opted_out": "Contact opted out",
       "link_written": "Chat link written",
-      "other": "Unknown reason"
+      "other": "Unknown reason",
+      "updated": "Changes sent"
     },
     "alert": {
       "title": "Reconnect {provider}",
@@ -26943,6 +27019,34 @@
       "save": "Save",
       "saved": "Fields saved.",
       "choiceNote": "Choice fields show the value stored in {provider}, which can differ from the text people see there."
+    },
+    "backfill": {
+      "title": "Send existing contacts to {provider}",
+      "text": "Adds the contacts {provider} does not have yet and links the ones it has.",
+      "count": "{count, plural, =0 {No contacts to send} one {# contact to send} other {# contacts to send}}",
+      "cap": "Up to {cap, number} per run. Start again for the rest.",
+      "fieldsTitle": "What is sent",
+      "fieldsCore": "Name, phone, email, company and city",
+      "fieldRow": "{name} to {target}",
+      "notes": "People already in {provider} are linked, not added twice. Contacts without a phone number are left out. Each contact uses about 2 to 3 of your {provider} API calls.",
+      "send": "{count, plural, one {Send # contact} other {Send # contacts}}",
+      "confirmTitle": "Send contacts to {provider}?",
+      "confirmText": "{count, plural, one {# contact leaves} other {# contacts leave}} Bodhinox for {provider}, with: {fields}.",
+      "started": "Sending started. You can close this.",
+      "progress": "Queued {queued, number} of up to {cap, number}",
+      "stop": "Stop",
+      "stopped": "Stopped.",
+      "stopNote": "After you stop, up to 100 contacts that are already queued still go out.",
+      "done": "The last run finished. {queued, plural, one {# contact was queued} other {# contacts were queued}}.",
+      "empty": "Every contact with a phone number is already linked or was tried before.",
+      "viewLog": "The log shows how each contact ended. Try failed ones again there.",
+      "stopCodes": {
+        "cap_reached": "The last run reached its limit. Start again to send the rest.",
+        "reconnect_needed": "The last run stopped because {provider} needs a new sign-in.",
+        "workspace_paused": "The last run stopped because the workspace is paused.",
+        "stopped_by_admin": "An admin stopped the last run.",
+        "stalled": "The last run stopped unexpectedly. Start again to continue."
+      }
     }
   },
   "InboxOpen": {

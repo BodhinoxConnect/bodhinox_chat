@@ -11,6 +11,8 @@
  * v2.0-c: while outbound calling is on, our own calls (BUSINESS_INITIATED) advance the row placeCall wrote. Their first
  * event may arrive before Meta's call id was stored, so the row is also found by our id in biz_opaque_callback_data.
  * An unknown one creates nothing.
+ * left-a: while calling hours are on, a new call outside the number's hours is stored straight as missed (outside_hours,
+ * no SDP, no incoming alert) and a job asks Meta once to decline it. Hours that cannot be read count as open: it rings.
  * Logs carry ids and enums only: never the payload, SDP, phone number or name.
  */
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -19,11 +21,13 @@ import { recordUnroutableWebhook } from '@/lib/repositories/routing';
 import { isNumberDisconnected } from '../numbers';
 import { hasUsableIdentity } from '../wa-identity';
 import type { CoexistenceContactResolver } from '../coexistence-webhooks';
-import { callingOutboundEnabled, CALLS_WEBHOOK_FIELD } from './flag';
+import { callOpenAt, loadCallHours, type CallHoursConfig } from './call-hours';
+import { callHoursEnabled, callingOutboundEnabled, CALLS_WEBHOOK_FIELD } from './flag';
+import { queueHoursReject } from './hours-reject';
 import { notifyCall, type CallForNotice } from './notify-call';
 import { queueOrphanTerminate } from './orphan-call';
 import { parseCallsChange, type ParsedCall, type ParsedCallStatus } from './parse';
-import { nextCallState, type CallEvent, type CallPatch, type CallStateRow, type CallStatus } from './state';
+import { nextCallState, outsideHoursTransition, type CallEvent, type CallPatch, type CallStateRow, type CallStatus } from './state';
 
 export interface CallsChange {
   accountId: string;
@@ -39,11 +43,24 @@ export interface CallsOutcome {
 interface CallingNumber {
   id: string;
   user_id: string;
+  /** left-a: null = takes calls at any time (also while the switch is off). */
+  hours: CallHoursConfig | null;
+}
+
+/** left-a: the number's hours in a read of its own, so a failure here cannot stop the call from ringing. */
+async function numberHours(accountId: string, configId: string): Promise<CallHoursConfig | null> {
+  if (!callHoursEnabled()) return null;
+  try {
+    return await withTenant({ accountId, role: 'owner' }, (tx) => loadCallHours(tx, accountId, configId), getWorkerPrisma());
+  } catch (error) {
+    console.error('[calls] calling hours not read', { number: configId, error: error instanceof Error ? error.name : 'unknown' });
+    return null;
+  }
 }
 
 /** The number, when calls for it may be stored: connected, not coexistence, calling turned on. */
 async function callingNumber(accountId: string, phoneNumberId: string): Promise<CallingNumber | null> {
-  return withTenant({ accountId, role: 'owner' }, async (tx) => {
+  const number = await withTenant({ accountId, role: 'owner' }, async (tx) => {
     const row = await tx.whatsapp_config.findFirst({
       where: { account_id: accountId, phone_number_id: phoneNumberId },
       select: { id: true, user_id: true, status: true, access_token: true, coexistence_onboarded_at: true },
@@ -55,6 +72,7 @@ async function callingNumber(accountId: string, phoneNumberId: string): Promise<
     });
     return settings?.calling_enabled ? { id: row.id, user_id: row.user_id } : null;
   }, getWorkerPrisma());
+  return number && { ...number, hours: await numberHours(accountId, number.id) };
 }
 
 function callEvent(call: ParsedCall): CallEvent {
@@ -143,20 +161,23 @@ async function ingestCall(accountId: string, number: CallingNumber, call: Parsed
     // A connect older than the ring window comes back from nextCallState as missed: no SDP, no incoming alert.
     const first = nextCallState(null, event, new Date());
     if (first) {
+      const declined = first.becameRinging && !!number.hours && !callOpenAt(number.hours, call.at);
+      const applied = declined ? outsideHoursTransition(call.at) : first;
       const conversationId = contactId ? await existingConversation(tx, accountId, contactId, number.id) : null;
-      const p = first.patch;
+      const p = applied.patch;
       const inserted = await tx.$queryRaw<{ id: string }[]>`
         INSERT INTO whatsapp_calls (account_id, whatsapp_config_id, meta_call_id, direction, status, contact_id, conversation_id,
-          started_at, ended_at, duration_seconds, meta_status, error_code, ended_by, sdp_offer, last_event_at)
+          started_at, ended_at, duration_seconds, meta_status, error_code, ended_by, sdp_offer, last_event_at, outside_hours)
         VALUES (${accountId}::uuid, ${number.id}::uuid, ${call.id}, 'inbound', ${p.status}, ${contactId}::uuid, ${conversationId}::uuid,
           ${p.started_at ?? call.at}, ${p.ended_at ?? null}, ${p.duration_seconds ?? null}, ${p.meta_status ?? null},
-          ${p.error_code ?? null}, ${p.ended_by ?? null}, ${p.sdp_offer ?? null}, ${p.last_event_at})
+          ${p.error_code ?? null}, ${p.ended_by ?? null}, ${p.sdp_offer ?? null}, ${p.last_event_at}, ${declined})
         ON CONFLICT (account_id, meta_call_id) DO NOTHING
         RETURNING id::text AS id`;
       if (inserted[0]) {
         const notice: CallForNotice = { id: inserted[0].id, accountId, whatsappConfigId: number.id, contactId, conversationId };
-        if (first.becameRinging) await notifyCall(tx, { kind: 'incoming', call: notice });
-        if (first.becameMissed) await notifyCall(tx, { kind: 'missed', call: notice });
+        if (declined) await queueHoursReject(tx, accountId, notice.id);
+        if (applied.becameRinging) await notifyCall(tx, { kind: 'incoming', call: notice });
+        if (applied.becameMissed) await notifyCall(tx, { kind: 'missed', call: notice });
         return;
       }
     }

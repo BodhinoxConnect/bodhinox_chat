@@ -54,6 +54,8 @@ export interface CallListItem {
   contact: { id: string; name: string | null; phone: string | null } | null;
   number: { id: string; label: string };
   answered_by: { id: string; name: string | null } | null;
+  /** left-a: only on a call that came in outside the number's calling hours. */
+  outside_hours?: true;
   /**
    * v2.0-e: the call's recording once it is being prepared or ready. Absent while recording is switched off.
    * v2.0-e2: `transcript` is set when there is one or one can be asked for; the text itself is never in the list.
@@ -179,6 +181,7 @@ interface CallRow {
   duration_seconds: number | null; ring_seconds: number | null; returned: boolean | null;
   conversation_id: string | null; contact_id: string | null; contact_name: string | null; contact_phone: string | null;
   number_id: string; number_label: string | null; answered_by: string | null; answered_by_name: string | null;
+  outside_hours: boolean;
   // Only while call recording is on (callSelect).
   recording_status?: 'processing' | 'ready' | null; recording_seconds?: number | null; recording_partial?: boolean | null;
   transcript?: (TranscriptStateRow & { enabled: boolean }) | null;
@@ -194,7 +197,7 @@ const callSelect = (recording = callRecordingEnabled()) => Prisma.sql`
     CASE WHEN ${MISSED} THEN ${RETURNED} END AS returned,
     c.conversation_id::text AS conversation_id, ct.id::text AS contact_id, ct.name AS contact_name, ct.phone AS contact_phone,
     w.id::text AS number_id, COALESCE(NULLIF(w.display_name, ''), w.display_phone_number, w.phone_number_id) AS number_label,
-    c.answered_by::text AS answered_by,
+    c.outside_hours, c.answered_by::text AS answered_by,
     (SELECT p.full_name FROM profiles p WHERE p.user_id = c.answered_by LIMIT 1) AS answered_by_name
     ${recording ? Prisma.sql`, rec.status AS recording_status, rec.duration_seconds AS recording_seconds, rec.partial AS recording_partial,
       json_build_object('status', tr.status, 'error_code', tr.error_code, 'requests', tr.requests, 'enabled', COALESCE(trs.transcripts_enabled, false),
@@ -237,6 +240,7 @@ function toItem(row: CallRow, mask: boolean, mayAsk: boolean): CallListItem {
     } : null,
     number: { id: row.number_id, label: row.number_label ?? '' },
     answered_by: row.answered_by ? { id: row.answered_by, name: row.answered_by_name?.trim() || null } : null,
+    ...(row.outside_hours ? { outside_hours: true as const } : {}),
     ...(row.recording_status === undefined ? {} : {
       recording: row.recording_status
         ? { status: row.recording_status, duration_seconds: row.recording_seconds ?? null, partial: row.recording_partial ?? false, ...transcriptOf(row, mayAsk) } : null,

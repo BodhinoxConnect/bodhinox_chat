@@ -12,7 +12,7 @@ import { createNotification } from '@/lib/inbox/notify';
 import { workspaceAdmins } from '@/lib/notifications/emit';
 import { auditTx } from '@/lib/payments/ledger';
 import { validateFieldMap } from './field-map';
-import { crmChatLogEnabled } from './config';
+import { crmBackfillEnabled, crmChatLogEnabled } from './config';
 import { callingEnabled } from '@/lib/whatsapp/calling/flag';
 import { crmUrlAllowed } from './http';
 import { checkCrmState, claimCrmState, newCrmState, pkceChallenge, signCrmState } from './oauth-state';
@@ -26,7 +26,7 @@ import { CrmError, TOKEN_UNAVAILABLE, type CrmAdapter, type CrmGrant, type CrmSe
 
 const STATUS: Partial<Record<CrmErrorCode, number>> = {
   not_enabled: 503, provider_unreachable: 502, unexpected_answer: 502, not_connected: 404, reconnect_needed: 409, not_retryable: 409,
-  not_linked: 409, no_phone: 409, needs_review: 409,
+  not_linked: 409, no_phone: 409, needs_review: 409, backfill_running: 409,
 };
 /** A refusal a route answers with (a fixed code). */
 export class CrmRequestError extends Error {
@@ -54,7 +54,7 @@ interface PublicRow {
   id: string; provider: CrmProvider; status: CrmConnectionStatus; external_account_id: string; external_label: string;
   push_new_contacts: boolean; field_map: CrmFieldMapEntry[]; display_fields: CrmDisplayField[]; last_error_code: string | null; last_synced_at: Date | null;
   connected_at: Date; provider_options: Record<string, string>; log_chats: boolean; log_ai_summaries: boolean; chat_link_field: string | null; scopes: string[];
-  log_calls: boolean; call_recording_links: boolean;
+  log_calls: boolean; call_recording_links: boolean; push_contact_changes: boolean;
 }
 
 /** v2.1-k: whether this connection holds the access the chat-link field needs (Zoho: a sign-in for it). */
@@ -72,6 +72,8 @@ function toDto(row: PublicRow, admin: boolean): CrmConnectionDto {
       ...(crmChatLogEnabled() ? { chat_log: { log_chats: row.log_chats, log_ai_summaries: row.log_ai_summaries } } : {}),
       // v2.1-j: the call-log switches, only while WhatsApp calling is on.
       ...(callingEnabled() ? { call_log: { log_calls: row.log_calls, call_recording_links: row.call_recording_links } } : {}),
+      // left-b: a change needs the same access as the chat link.
+      ...(crmBackfillEnabled() ? { backfill: { push_contact_changes: row.push_contact_changes, changes_ready: chatLinkReady(row) } } : {}),
     } : null,
   };
 }
@@ -79,7 +81,7 @@ function toDto(row: PublicRow, admin: boolean): CrmConnectionDto {
 const publicRows = (tx: TenantTransaction, accountId: string) => tx.$queryRaw<PublicRow[]>`
   SELECT id::text AS id, provider, status, external_account_id, external_label, push_new_contacts, field_map, display_fields, last_error_code,
     last_synced_at, connected_at, provider_options, log_chats, log_ai_summaries, chat_link_field, scopes,
-    log_calls, call_recording_links
+    log_calls, call_recording_links, push_contact_changes
   FROM crm_connections WHERE account_id=${accountId}::uuid`;
 
 export async function crmConnectionRow(tx: TenantTransaction, accountId: string, provider: CrmProvider): Promise<PublicRow | null> {
@@ -282,14 +284,17 @@ export async function updateCrmSettings(actor: CrmActor, provider: CrmProvider, 
   // v2.1-j: the two call-log switches, only while WhatsApp calling is on.
   const logCalls = input.log_calls, recordingLinks = input.call_recording_links;
   const callLogGiven = logCalls !== undefined || recordingLinks !== undefined;
-  if ((push === undefined && input.field_map === undefined && input.display_fields === undefined && !chatLogGiven && !linkGiven && !callLogGiven)
-    || (push !== undefined && typeof push !== 'boolean')) throw new CrmRequestError('invalid_request');
+  // left-b: "Send later changes", only while CRM_BACKFILL_ENABLED is on.
+  const changes = input.push_contact_changes;
+  if ((push === undefined && changes === undefined && input.field_map === undefined && input.display_fields === undefined && !chatLogGiven && !linkGiven && !callLogGiven)
+    || (push !== undefined && typeof push !== 'boolean') || (changes !== undefined && typeof changes !== 'boolean')) throw new CrmRequestError('invalid_request');
   if ((logChats !== undefined && typeof logChats !== 'boolean') || (logSummaries !== undefined && typeof logSummaries !== 'boolean')) throw new CrmRequestError('invalid_request');
   if (linkGiven && input.chat_link_field !== null && (typeof input.chat_link_field !== 'string' || !input.chat_link_field || input.chat_link_field.length > 200))
     throw new CrmRequestError('invalid_request');
   if (chatLogGiven && !crmChatLogEnabled()) throw new CrmRequestError('not_enabled');
   if ((logCalls !== undefined && typeof logCalls !== 'boolean') || (recordingLinks !== undefined && typeof recordingLinks !== 'boolean')) throw new CrmRequestError('invalid_request');
   if (callLogGiven && !callingEnabled()) throw new CrmRequestError('not_enabled');
+  if (changes !== undefined && !crmBackfillEnabled()) throw new CrmRequestError('not_enabled');
   let map: CrmFieldMapEntry[] | null = null;
   if (input.field_map !== undefined) {
     const custom = await withTenant(tenantOf(actor), (tx) => tx.$queryRaw<{ id: string }[]>`
@@ -304,9 +309,10 @@ export async function updateCrmSettings(actor: CrmActor, provider: CrmProvider, 
   // The app role: its policy asks for an admin again, and it may change these columns only.
   return withTenant(tenantOf(actor), async (tx) => {
     // Checked again on the locked row: two admins saving at once (one the map, one the link field) cannot leave the link on a mapped field.
-    const [locked] = await tx.$queryRaw<{ field_map: CrmFieldMapEntry[]; chat_link_field: string | null }[]>`SELECT field_map, chat_link_field
+    const [locked] = await tx.$queryRaw<Pick<PublicRow, 'provider' | 'scopes' | 'field_map' | 'chat_link_field'>[]>`SELECT provider, scopes, field_map, chat_link_field
       FROM crm_connections WHERE account_id=${actor.accountId}::uuid AND provider=${provider} FOR UPDATE`;
     if (!locked) throw new CrmRequestError('not_connected');
+    if (changes === true && !chatLinkReady(locked)) throw new CrmRequestError('missing_scopes');
     const finalLink = linkGiven ? link ?? null : locked.chat_link_field;
     if (finalLink && (map ?? locked.field_map).some((entry) => entry.target === finalLink)) throw new CrmRequestError('invalid_request');
     const [row] = await tx.$queryRaw<{ id: string }[]>`UPDATE crm_connections
@@ -316,6 +322,7 @@ export async function updateCrmSettings(actor: CrmActor, provider: CrmProvider, 
         , log_ai_summaries=COALESCE(${typeof logSummaries === 'boolean' ? logSummaries : null}::boolean, log_ai_summaries)
         , log_calls=COALESCE(${typeof logCalls === 'boolean' ? logCalls : null}::boolean, log_calls)
         , call_recording_links=COALESCE(${typeof recordingLinks === 'boolean' ? recordingLinks : null}::boolean, call_recording_links)
+        , push_contact_changes=COALESCE(${typeof changes === 'boolean' ? changes : null}::boolean, push_contact_changes)
         , chat_link_field=CASE WHEN ${linkGiven}::boolean THEN ${link ?? null}::text ELSE chat_link_field END
       WHERE account_id=${actor.accountId}::uuid AND provider=${provider} RETURNING id::text AS id`;
     const saved = row ? await crmConnectionRow(tx, actor.accountId, provider) : null;
@@ -324,6 +331,7 @@ export async function updateCrmSettings(actor: CrmActor, provider: CrmProvider, 
       { provider, ...(typeof push === 'boolean' ? { push_new_contacts: push } : {}), ...(map ? { fields: map.length } : {}), ...(shown ? { display_fields: shown.length } : {}),
         ...(typeof logChats === 'boolean' ? { log_chats: logChats } : {}), ...(typeof logSummaries === 'boolean' ? { log_ai_summaries: logSummaries } : {}),
         ...(typeof logCalls === 'boolean' ? { log_calls: logCalls } : {}), ...(typeof recordingLinks === 'boolean' ? { call_recording_links: recordingLinks } : {}),
+        ...(typeof changes === 'boolean' ? { push_contact_changes: changes } : {}),
         ...(linkGiven ? { chat_link: !!link } : {}) });
     return toDto(saved, true);
   });

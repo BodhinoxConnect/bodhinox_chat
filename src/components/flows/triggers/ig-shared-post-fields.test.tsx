@@ -41,6 +41,17 @@ describe("IgSharedPostTriggerFields", () => {
     expect(html).toContain('id="trigger-shared-reply-delay"');
   });
 
+  it("left-c: offers any post or chosen posts; chosen ones need an account and carry the reels note", () => {
+    const posts = en.Flows.triggers.igComment, note = en.Instagram.sharedPost.reelsNote;
+    const any = render();
+    expect(any).toContain(posts.postAny);
+    expect(any).not.toContain(note);
+    const chosen = render({ frequency: "every_time", media_ids: ["179"] });
+    expect(chosen).toContain(posts.postSpecific);
+    expect(chosen).toContain(posts.chooseAccountFirst);
+    expect(chosen).toContain(note);
+  });
+
   it("starts a new trigger as every time", () => {
     expect(defaultTriggerConfig("ig_shared_post")).toEqual({ frequency: "every_time" });
   });

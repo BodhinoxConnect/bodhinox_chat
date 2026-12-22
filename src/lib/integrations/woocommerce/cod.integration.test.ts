@@ -126,7 +126,7 @@ describe.skipIf(!db)('cash on delivery confirmation for WooCommerce on PostgreSQ
     h.bots.mockClear();
     h.storeGone = false;
     await buttons(TWO);
-    await withTenant(asA, (tx) => updateWooStoreCod(tx, A, stores[A].id, { enabled: true, declinedStatus: 'cancelled' }));
+    await withTenant(asA, (tx) => updateWooStoreCod(tx, A, stores[A].id, { enabled: true, declinedStatus: 'cancelled', onHold: false }));
   });
   afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
   afterAll(async () => {
@@ -169,8 +169,60 @@ describe.skipIf(!db)('cash on delivery confirmation for WooCommerce on PostgreSQ
         expect(order.cod_confirmation, JSON.stringify(over)).toBeNull();
         expect(await jobs('commerce.cod_confirm', order.id)).toHaveLength(0);
       }
-      await withTenant(asA, (tx) => updateWooStoreCod(tx, A, stores[A].id, { enabled: false, declinedStatus: null }));
+      await withTenant(asA, (tx) => updateWooStoreCod(tx, A, stores[A].id, { enabled: false, declinedStatus: null, onHold: true }));
       expect((await placed()).order.cod_confirmation).toBeNull();
+    });
+
+    describe('orders the shop puts on hold (left-c)', () => {
+      const onHold = (on: boolean) => withTenant(asA, (tx) => updateWooStoreCod(tx, A, stores[A].id, { enabled: true, declinedStatus: 'cancelled', onHold: on }));
+      it('asks once when the shop chose it, not again when the order moves to processing', async () => {
+        await onHold(true);
+        const n = nextId(), first = `${seed}${++hook}`;
+        await deliver('order.created', n, { status: 'on-hold' }, first);
+        const order = await orderOf(n);
+        expect(order).toMatchObject({ status: 'awaiting_payment', external_status: 'on-hold', cod_confirmation: 'pending' });
+        await deliver('order.created', n, { status: 'on-hold' }, first);
+        await deliver('order.updated', n, { status: 'on-hold', date_modified_gmt: utc(-1000) });
+        await deliver('order.updated', n, { status: 'processing', date_modified_gmt: utc(-2000) });
+        expect(await jobs('commerce.cod_confirm', order.id)).toHaveLength(1);
+        expect((await orderOf(n)).cod_confirmation).toBe('pending');
+      });
+
+      it('sends the question while the order is on hold, and sends nothing after the shop turned it off', async () => {
+        await onHold(true);
+        const { order } = await placed({ status: 'on-hold' });
+        const later = (await placed({ status: 'on-hold' })).order;
+        await ask(order.id);
+        await ask(order.id);
+        expect(sent()).toHaveLength(1);
+        await onHold(false);
+        await ask(later.id);
+        expect(sent()).toHaveLength(1);
+        expect(await ledger(later.id)).toMatchObject({ status: 'skipped', reason: 'disabled' });
+      });
+
+      it('stores the answer of the buyer alone and queues it for the store', async () => {
+        await onHold(true);
+        const { order: other } = await placed();
+        const { order: asked } = await placed({ status: 'on-hold' });
+        const strangerChat = await openChat(other.contact_id);
+        expect(await reply({ accountId: A, contactId: other.contact_id, conversationId: strangerChat, replyId: `codc:${asked.id}:yes` })).not.toMatchObject({ outcome: 'confirmed' });
+        expect(await reply({ accountId: B, contactId: asked.contact_id, conversationId: strangerChat, replyId: `codc:${asked.id}:yes` })).not.toMatchObject({ outcome: 'confirmed' });
+        expect((await orderOfId(asked.id)).cod_confirmation).toBe('pending');
+        for (const [choice, stored] of [['yes', 'confirmed'], ['no', 'declined']] as const) {
+          const { order } = await answered(choice, { status: 'on-hold' });
+          expect(await orderOfId(order.id)).toMatchObject({ cod_confirmation: stored, external_status: 'on-hold' });
+          expect(await jobs('commerce.store_cod_answer', order.id)).toHaveLength(1);
+        }
+      });
+
+      it('asks nothing while WOOCOMMERCE_COD_CONFIRM_ENABLED is off', async () => {
+        await onHold(true);
+        vi.stubEnv('WOOCOMMERCE_COD_CONFIRM_ENABLED', '');
+        const { order } = await placed({ status: 'on-hold' });
+        expect(order.cod_confirmation).toBeNull();
+        expect(await jobs('commerce.cod_confirm', order.id)).toHaveLength(0);
+      });
     });
 
     it('rolls back with the delivery when the store was disconnected meanwhile', async () => {
@@ -254,8 +306,8 @@ describe.skipIf(!db)('cash on delivery confirmation for WooCommerce on PostgreSQ
       await refused('blocked', 'bot_paused', async (o) => q('UPDATE conversations SET bot_paused=true WHERE id=$1', [await openChat(o.contact_id)]));
       await refused('blocked', 'workspace_suspended', () => q("INSERT INTO account_lifecycle(account_id,status,suspended_at,suspend_reason,suspended_by_email) VALUES($1,'admin_suspended',now(),'integration test','ops@example.invalid')", [A]));
       await q('DELETE FROM account_lifecycle WHERE account_id=$1', [A]);
-      await refused('skipped', 'disabled', () => withTenant(asA, (tx) => updateWooStoreCod(tx, A, stores[A].id, { enabled: false, declinedStatus: null })));
-      await withTenant(asA, (tx) => updateWooStoreCod(tx, A, stores[A].id, { enabled: true, declinedStatus: null }));
+      await refused('skipped', 'disabled', () => withTenant(asA, (tx) => updateWooStoreCod(tx, A, stores[A].id, { enabled: false, declinedStatus: null, onHold: false })));
+      await withTenant(asA, (tx) => updateWooStoreCod(tx, A, stores[A].id, { enabled: true, declinedStatus: null, onHold: false }));
       await refused('skipped', 'store_disconnected', (o) => q('UPDATE orders SET external_store_id=$2 WHERE id=$1', [o.id, randomUUID()]));
       await refused('failed', 'number_unavailable', () => q("UPDATE whatsapp_config SET status='disconnected', access_token='' WHERE id=$1", [numbers[A]]));
       await q("UPDATE whatsapp_config SET status='connected', access_token=$2 WHERE id=$1", [numbers[A], encrypt('test-only-token')]);
@@ -412,13 +464,13 @@ describe.skipIf(!db)('cash on delivery confirmation for WooCommerce on PostgreSQ
   });
 
   it('lets only an admin of the workspace change the settings, and never shows the secret', async () => {
-    const change = (ctx: TenantContext, account = A) => withTenant(ctx, (tx) => updateWooStoreCod(tx, account, stores[A].id, { enabled: false, declinedStatus: null }));
+    const change = (ctx: TenantContext, account = A) => withTenant(ctx, (tx) => updateWooStoreCod(tx, account, stores[A].id, { enabled: false, declinedStatus: null, onHold: true }));
     expect(await change({ accountId: A, userId: agentA, role: 'agent' })).toBeNull();
     expect(await change({ accountId: A, userId: viewerA, role: 'viewer' })).toBeNull();
     expect(await change(asB, B)).toBeNull();
     expect(await change(asB, A)).toBeNull();
     expect((await withTenant(asB, (tx) => listWooStores(tx, A)))).toEqual([]);
-    expect((await withTenant(asA, (tx) => listWooStores(tx, A)))[0]).toMatchObject({ cod_confirm_enabled: true, cod_declined_status: 'cancelled' });
+    expect((await withTenant(asA, (tx) => listWooStores(tx, A)))[0]).toMatchObject({ cod_confirm_enabled: true, cod_declined_status: 'cancelled', cod_confirm_on_hold: false });
     await expect(withTenant(asA, (tx) => tx.$queryRaw`SELECT webhook_secret_enc FROM woocommerce_stores`)).rejects.toThrow();
     await expect(q("UPDATE woocommerce_stores SET cod_declined_status='completed' WHERE id=$1", [stores[A].id])).rejects.toThrow(/cod_declined_status_check/);
   });

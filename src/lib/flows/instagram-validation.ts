@@ -169,6 +169,11 @@ export function igTriggerIssues(triggerType: FlowTriggerType, config: Record<str
       at("instagram_account_id", tTriggers("igComment.badAccount"));
     if (!FREQUENCIES.includes(config.frequency as string)) at("frequency", tTriggers("igStoryMention.badFrequency"));
   } else if (triggerType === "ig_shared_post") {
+    // left-c: absent = any post. An empty list is "chosen posts" with none chosen yet, which would start on every post.
+    const ids = config.media_ids;
+    if (Array.isArray(ids) && ids.length === 0) at("media_ids", tTriggers("igComment.needsPosts"));
+    else if (ids !== undefined && (!Array.isArray(ids) || ids.length > IG_TRIGGER_LIMITS.mediaIds || ids.some((id) => typeof id !== "string" || !IG_ID.test(id))))
+      at("media_ids", tTriggers("igComment.badPostIds", { max: IG_TRIGGER_LIMITS.mediaIds }));
     if (config.instagram_account_id !== undefined && (typeof config.instagram_account_id !== "string" || !UUID.test(config.instagram_account_id)))
       at("instagram_account_id", tTriggers("igComment.badAccount"));
     if (!FREQUENCIES.includes(config.frequency as string)) at("frequency", tTriggers("igStoryMention.badFrequency"));

@@ -156,6 +156,11 @@ export const BUTTON_TYPES_BY_KIND: Record<TemplateKind, readonly TemplateButton[
   authentication: [],
 };
 
+/** The button types the editor offers; the call button (left-a) only on standard templates and only while it is switched on. */
+export function buttonTypesFor(kind: TemplateKind, voiceCall: boolean): readonly TemplateButton['type'][] {
+  return kind === 'standard' && voiceCall ? [...BUTTON_TYPES_BY_KIND.standard, 'VOICE_CALL'] : BUTTON_TYPES_BY_KIND[kind];
+}
+
 export const CARD_BUTTON_TYPES: readonly TemplateButton['type'][] = [
   'QUICK_REPLY',
   'URL',
@@ -240,6 +245,8 @@ export function emptyButton(type: TemplateButton['type']): TemplateButton {
       return { type: 'COPY_CODE', text: '', example: '' };
     case 'FLOW':
       return { type: 'FLOW', text: '', flow_id: '', flow_action: 'navigate' };
+    case 'VOICE_CALL':
+      return { type: 'VOICE_CALL', text: '' };
   }
 }
 
@@ -537,6 +544,7 @@ export function patchButton(button: TemplateButton, patch: ButtonPatch): Templat
   const text = patch.text !== undefined ? { text: patch.text } : {};
   switch (button.type) {
     case 'QUICK_REPLY':
+    case 'VOICE_CALL':
       return { ...button, ...text };
     case 'URL':
       return {

@@ -44,7 +44,7 @@ import { queueFlowMessageEvent } from "./contact-event-start";
 import { aiReplyHasGoals } from "./ai-reply-node";
 import { divertSendFailure, recordedFailurePath, takeSendFailurePath, windowClosedFailurePath } from "./engine/send-failure";
 import { dateReplyFor, isOwnCalendarSubmission, sendDatePicker } from "./engine/date-step";
-import { nodeWordings, pickWording } from "./wordings";
+import { nodeWordings, pickWording, recordWordingReply, recordWordingSend } from "./wordings";
 import { withIntentVariant } from "@/lib/jobs/intent-variant";
 
 // ============================================================
@@ -248,6 +248,7 @@ export async function advanceFromNodeKey(
           whatsapp_message_id,
           ...(pick.index !== null ? { wording: pick.index } : {}),
         });
+        await recordWordingSend({ accountId: run.account_id, flowId: run.flow_id, nodeKey: node.node_key, index: pick.index });
       } catch (err) {
         const failure = await divertSendFailure(db, run, node, err);
         if (failure) {
@@ -1008,6 +1009,9 @@ export async function dispatchInboundToFlows(
   // Stage 5: the Instagram username, for drafts tested by username; read at most once.
   let username: Promise<string> | undefined;
   const contactUsername = () => (username ??= storedInstagramUsername(input.accountId, input.contactId, input.conversationId));
+  // left-c: the first reply to a worded DM, whoever answers it next. Never throws; nothing with the switch off.
+  if (!input.spoken) await recordWordingReply({ accountId: input.accountId, contactId: input.contactId, conversationId: input.conversationId,
+    messageId: input.message.meta_message_id });
   try {
     if (await botRepliesPaused(input.accountId, input.conversationId)) return { consumed: true, outcome: 'no_match' };
     // v1.1-i: opted out of every automated message. A run still waiting here ends; nothing new starts.

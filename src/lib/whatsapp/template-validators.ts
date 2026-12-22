@@ -41,6 +41,9 @@ export const TEMPLATE_LIMITS = {
   maxCopyCodeButtons: 1,
   /** One button may open a WhatsApp form. */
   maxFlowButtons: 1,
+  /** left-a: one WhatsApp call button, with Meta's own shorter text limit. */
+  maxVoiceCallButtons: 1,
+  voiceCallTextMaxLength: 20,
   /** Meta: lowercase a-z, digits, underscore. Up to 512 chars. */
   nameRegex: /^[a-z0-9_]{1,512}$/,
   carouselMinCards: 2,
@@ -237,6 +240,7 @@ function countButtonsByType(
     PHONE_NUMBER: 0,
     COPY_CODE: 0,
     FLOW: 0,
+    VOICE_CALL: 0,
   };
   for (const b of buttons) counts[b.type]++;
   return counts;
@@ -300,6 +304,9 @@ export function validateButtons(buttons: TemplateButton[] | undefined): void {
 
   if (counts.FLOW > TEMPLATE_LIMITS.maxFlowButtons) {
     throw new Error(t('tooManyFlowButtons', { max: TEMPLATE_LIMITS.maxFlowButtons, got: counts.FLOW }));
+  }
+  if (counts.VOICE_CALL > TEMPLATE_LIMITS.maxVoiceCallButtons) {
+    throw new Error(t('tooManyVoiceCallButtons', { max: TEMPLATE_LIMITS.maxVoiceCallButtons, got: counts.VOICE_CALL }));
   }
 
   // Meta rule: QUICK_REPLY buttons must be contiguous — they can't be
@@ -392,6 +399,11 @@ export function validateButtons(buttons: TemplateButton[] | undefined): void {
         }
         if (b.flow_action !== undefined && b.flow_action !== 'navigate' && b.flow_action !== 'data_exchange') {
           throw new Error(t('flowButtonBadAction', { n: i + 1 }));
+        }
+        break;
+      case 'VOICE_CALL':
+        if (b.text.length > TEMPLATE_LIMITS.voiceCallTextMaxLength) {
+          throw new Error(t('voiceCallButtonTextTooLong', { n: i + 1, max: TEMPLATE_LIMITS.voiceCallTextMaxLength }));
         }
         break;
     }

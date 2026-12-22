@@ -344,3 +344,20 @@ describe('delivery time limit (TEMPLATE_TTL_ENABLED)', () => {
     expect(stored().message_send_ttl_seconds).toBeNull()
   })
 })
+
+describe('WhatsApp call button (left-a)', () => {
+  afterEach(() => vi.unstubAllEnvs())
+  const withCall = {
+    name: 'call_us', category: 'Utility', language: 'en_US', body_text: 'Questions about your order?', buttons: [{ type: 'VOICE_CALL', text: 'Call now' }],
+  }
+
+  it('is refused before Meta while its switch is off, and submitted while it is on', async () => {
+    vi.stubEnv('WHATSAPP_CALLING_ENABLED', 'true')
+    vi.stubEnv('WHATSAPP_CALL_HOURS_ENABLED', '')
+    expect((await submit(withCall)).status).toBe(400)
+    expect(meta.submit).not.toHaveBeenCalled()
+    vi.stubEnv('WHATSAPP_CALL_HOURS_ENABLED', 'true')
+    expect((await submit(withCall)).status).toBe(200)
+    expect(JSON.stringify(meta.submit.mock.calls[0])).toContain('voice_call')
+  })
+})

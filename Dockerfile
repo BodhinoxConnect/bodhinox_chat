@@ -30,6 +30,9 @@ ARG NEXT_PUBLIC_WHATSAPP_CALLING_ENABLED
 # "true" (with the line above) shows the Call button and call permissions; the server switch
 # WHATSAPP_CALLING_OUTBOUND_ENABLED must be "true" too (web and worker). Unset: off, as before.
 ARG NEXT_PUBLIC_WHATSAPP_CALLING_OUTBOUND_ENABLED
+# "true" (with calling) shows calling hours, the missed-call message and the call button in templates; the server switch
+# WHATSAPP_CALL_HOURS_ENABLED must be "true" too (worker first, then web). Unset: off, as before.
+ARG NEXT_PUBLIC_WHATSAPP_CALL_HOURS_ENABLED
 # "true" shows call recording (settings, the Recording dot, the player); the server switch
 # WHATSAPP_CALL_RECORDING_ENABLED must be "true" too (web and worker). Unset: off, as before.
 ARG NEXT_PUBLIC_WHATSAPP_CALL_RECORDING_ENABLED

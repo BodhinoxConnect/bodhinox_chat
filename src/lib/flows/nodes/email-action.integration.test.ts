@@ -137,6 +137,98 @@ describe.skipIf(!fixtureDatabaseUrls())('Add to Mailchimp list flow action (v2.4
     expect(await jobs(rightRun.id)).toHaveLength(1);
   });
 
+  describe('in an Instagram flow (left-c)', () => {
+    const IG_NODES = graph({ node_key: 'ask', node_type: 'send_buttons', config: { text: 'Q', buttons: [{ reply_id: 'yes', title: ' Yes, email me the news ', next_node_key: 'act' }] } });
+    const TITLE = 'Yes, email me the ne'; // Instagram cuts a button to 20 characters.
+    /** The bot asks `asked` ago (a message no reply can name), then the customer's message arrives `ago`. */
+    const said = async (o: { text?: string; replyId?: string | null; ago?: string; asked?: string; askNode?: string } = {}) => {
+      const c = await chat();
+      const run = await newRun(c);
+      await q(`INSERT INTO flow_run_events(account_id,flow_run_id,event_type,node_key,payload,created_at)
+        VALUES($1,$2,'message_sent',$3,'{"node_type":"send_buttons"}',now()-$4::interval)`, [a.accountId, run.id, o.askNode ?? 'ask', o.asked ?? '5 minutes']);
+      await q(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,message_id,interactive_reply_id,created_at)
+        VALUES($1,$2,'customer','interactive',$3,$4,$5,now()-$6::interval)`, [a.accountId, c.conversationId, o.text ?? TITLE, `mid.${randomUUID()}`, o.replyId === undefined ? 'yes' : o.replyId, o.ago ?? '1 minute']);
+      return { c, run };
+    };
+    const igStep = async (run: Record<string, unknown>, channel: 'instagram' | 'whatsapp' = 'instagram', nodes = IG_NODES) => (await runActions({
+      db: databaseAdmin({ accountId: a.accountId, role: 'owner' }), run: { ...run } as unknown as FlowRunRow, nodeKey: 'act', channel, flowName: 'Leads', interpolate: async (t) => t, nodes },
+    [{ type: 'add_to_email_list', consent_reply_id: 'yes' } as FlowAction])).skipped.map((s) => s.reason);
+
+    it('a fresh tap on the consent button queues one push, also when the step is replayed', async () => {
+      vi.stubEnv('EMAIL_TOOLS_ENABLED', 'true');
+      const { run } = await said();
+      expect(await igStep(run)).toEqual([]);
+      expect(await igStep(run)).toEqual([]);
+      expect(await jobs(run.id)).toHaveLength(1);
+    });
+
+    it.each([
+      ['the same words typed', { replyId: null }],
+      ['another button', { replyId: 'no' }],
+      ['the same id under another title', { text: 'Yes' }],
+      ['a tap from before the question', { ago: '6 minutes' }],
+      ['a tap older than 15 minutes', { ago: '16 minutes', asked: '20 minutes' }],
+      ['a question sent by another step', { askNode: 'other' }],
+    ])('%s proves nothing', async (_name, o) => {
+      vi.stubEnv('EMAIL_TOOLS_ENABLED', 'true');
+      const { run } = await said(o);
+      expect(await igStep(run)).toEqual(['email_consent_needs_button_tap']);
+      expect(await jobs(run.id)).toEqual([]);
+    });
+
+    it('nor do a later message, another chat, a title with a variable or the WhatsApp rule on the same tap', async () => {
+      vi.stubEnv('EMAIL_TOOLS_ENABLED', 'true');
+      const later = await said();
+      await message(later.c.conversationId, 'customer', '0 seconds');
+      const { run } = await said();
+      const variable = graph({ node_key: 'ask', node_type: 'send_buttons', config: { text: 'Q', buttons: [{ reply_id: 'yes', title: 'Yes {{contact.name}}', next_node_key: 'act' }] } });
+      expect(await igStep(later.run)).toEqual(['email_consent_needs_button_tap']);
+      expect(await igStep({ ...run, conversation_id: (await chat()).conversationId })).toEqual(['email_consent_needs_button_tap']);
+      expect(await igStep(run, 'instagram', variable)).toEqual(['email_consent_needs_button_tap']);
+      expect(await igStep(run, 'whatsapp')).toEqual(['email_consent_needs_button_tap']);
+      expect(await jobs(run.id)).toEqual([]);
+    });
+
+    it('another question with the same button in the day before the tap proves nothing; the same question, an older one or another button does not matter', async () => {
+      vi.stubEnv('EMAIL_TOOLS_ENABLED', 'true');
+      const asked = async (conversationId: string, text: string, o: { id?: string; title?: string; ago?: string; kind?: 'cards' } = {}) => {
+        const list = [{ id: o.id ?? 'yes', title: o.title ?? ' Yes, email me the news ' }], mid = `mid.${randomUUID()}`;
+        await q(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,message_id,interactive_payload,created_at)
+          VALUES($1,$2,'bot','interactive',$3,$4,$5::jsonb,now()-$6::interval)`, [a.accountId, conversationId, text, mid,
+          JSON.stringify(o.kind ? { kind: 'cards', cards: [{ title: text, buttons: list }] } : { kind: 'buttons', body: text, buttons: list }), o.ago ?? '2 hours']);
+        return mid;
+      };
+      const own = async (s: Awaited<ReturnType<typeof said>>) => q(`UPDATE flow_run_events SET payload=payload || jsonb_build_object('whatsapp_message_id',$2::text)
+        WHERE flow_run_id=$1`, [s.run.id, await asked(s.c.conversationId, 'Get our news by email?', { ago: '5 minutes' })]);
+      for (const o of [{}, { kind: 'cards' as const }, { ago: '4 minutes' }]) {
+        const s = await said();
+        await own(s);
+        await asked(s.c.conversationId, 'Is your order fine?', o);
+        expect(await igStep(s.run)).toEqual(['email_consent_needs_button_tap']);
+        expect(await jobs(s.run.id)).toEqual([]);
+      }
+      const s = await said();
+      await own(s);
+      await asked(s.c.conversationId, 'Get our news by email?');
+      await asked(s.c.conversationId, 'Is your order fine?', { ago: '25 hours' });
+      await asked(s.c.conversationId, 'Is your order fine?', { id: 'btn_1' });
+      await asked(s.c.conversationId, 'Is your order fine?', { title: 'Yes' });
+      expect(await igStep(s.run)).toEqual([]);
+      expect(await jobs(s.run.id)).toHaveLength(1);
+    });
+
+    it('another workspace cannot use the tap, and switched off it skips email_tools_off', async () => {
+      vi.stubEnv('EMAIL_TOOLS_ENABLED', 'true');
+      const { run } = await said();
+      const foreign = await runActions({ db: databaseAdmin({ accountId: b.accountId, role: 'owner' }), run: { ...run, account_id: b.accountId } as unknown as FlowRunRow,
+        nodeKey: 'act', channel: 'instagram', flowName: 'Leads', interpolate: async (t) => t, nodes: IG_NODES }, [{ type: 'add_to_email_list', consent_reply_id: 'yes' } as FlowAction]);
+      expect(foreign.skipped.map((s) => s.reason)).toEqual(['email_consent_needs_button_tap']);
+      vi.stubEnv('EMAIL_TOOLS_ENABLED', '');
+      expect(await igStep(run)).toEqual(['email_tools_off']);
+      expect(await q("SELECT 1 FROM jobs WHERE type='email_tools.push' AND payload->>'subjectId'=$1", [run.id])).toEqual([]);
+    });
+  });
+
   it('through the engine, without a fresh tap the run skips the step, goes on to the next one and completes; nothing is queued', async () => {
     vi.stubEnv('EMAIL_TOOLS_ENABLED', 'true');
     const c = await chat();

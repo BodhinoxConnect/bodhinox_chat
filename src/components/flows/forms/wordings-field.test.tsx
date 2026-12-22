@@ -3,9 +3,14 @@
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }));
+vi.mock('next-intl', () => ({
+  useTranslations: () => (key: string, values?: Record<string, unknown>) => (values ? `${key}:${JSON.stringify(values)}` : key),
+  useFormatter: () => ({ number: (value: number) => `${Math.round(value * 100)}%` }),
+}));
+vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
 
-import { WordingsField } from './wordings-field';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { WordingsField, WordingStatsList } from './wordings-field';
 import { AddRowButton } from './message-bubble';
 import { TextRow } from './fields';
 
@@ -45,6 +50,21 @@ describe('WordingsField', () => {
     expect(add.props.disabled).toBe(true);
     (add.props.onClick as () => void)();
     expect(onChange).toHaveBeenCalledTimes(4);
+  });
+
+  it('left-c: shows the counts of the wordings the step has now, and nothing without counts', () => {
+    vi.stubEnv('NEXT_PUBLIC_DM_VARIATIONS_ENABLED', 'true');
+    const lists = (stats?: { index: number; sends: number; replies: number }[], value: string[] = ['B']) =>
+      find(WordingsField({ value, onChange: vi.fn(), maxLength: 4096, stats }) as unknown, (el) => el.type === WordingStatsList);
+    expect(lists()).toEqual([]);
+    expect(lists([])).toEqual([]);
+    expect(lists([{ index: 0, sends: 1, replies: 0 }], [])).toEqual([]);
+    const [list] = lists([{ index: 0, sends: 8, replies: 2 }, { index: 3, sends: 5, replies: 5 }]);
+    const html = renderToStaticMarkup(list).replaceAll('&quot;', '"');
+    expect(html).toContain('wordingStat:{"n":1,"sends":8,"replies":2,"rate":"25%"}');
+    expect(html).toContain('wordingStat:{"n":2,"sends":0,"replies":0,"rate":"0%"}');
+    expect(html).not.toContain('"n":4');
+    expect(html).toContain('wordingStatsHint');
   });
 
   it('removing calls onChange with the shorter array, and [] after the last one', () => {

@@ -9,6 +9,7 @@ import {
   ImageIcon,
   MapPin,
   Phone,
+  PhoneCall,
   Reply,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -94,7 +95,9 @@ function ButtonRow({ button }: { button: TemplateButton }) {
         ? Phone
         : button.type === 'COPY_CODE'
           ? Copy
-          : Reply;
+          : button.type === 'VOICE_CALL'
+            ? PhoneCall
+            : Reply;
   return (
     <div className="flex items-center justify-center gap-1.5 border-t border-border/60 py-1.5 text-xs font-semibold text-primary">
       <Icon className="size-3.5" aria-hidden />

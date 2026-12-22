@@ -205,7 +205,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl)('link page witho
     const hidden = async () => {
       expect(await loadStandaloneLinkPage(handle)).toBeNull();
       expect(await resolveLinkPageClick(handle, linkKey(MENU), true)).toBeNull();
-      expect(await getLinkPage(asAdmin)).toMatchObject({ url: null });
+      expect(await getLinkPage(asAdmin)).toMatchObject({ url: null, shop_locked: true });
     };
     await plan({ storefront: false, link_page: true });
     await hidden();

@@ -461,3 +461,26 @@ describe('library placeholders at submit time', () => {
     ok(() => validateTemplatePayload(withButtons([{ type: 'PHONE_NUMBER', text: 'Call', phone_number: '+14155550100' }])));
   });
 });
+
+describe('WhatsApp call button (left-a)', () => {
+  const callButton = (text = 'Call now'): TemplateButton => ({ type: 'VOICE_CALL', text });
+  const standard = (buttons: TemplateButton[]): TemplatePayload => ({
+    name: 'call_us', category: 'Utility', language: 'en_US', body_text: 'Questions about your order?', buttons,
+  });
+
+  it('allows one, with at most 20 characters', () => {
+    ok(() => validateTemplatePayload(standard([callButton('x'.repeat(20)), urlButton()])));
+    expectError(() => validateTemplatePayload(standard([callButton(), callButton()])), 'tooManyVoiceCallButtons', { max: 1, got: 2 });
+    expectError(() => validateTemplatePayload(standard([callButton('x'.repeat(21))])), 'voiceCallButtonTextTooLong', { n: 1, max: 20 });
+  });
+
+  it('is refused on a carousel card and a limited-time offer', () => {
+    expect(() => validateTemplatePayload({
+      ...standard([]), category: 'Marketing', template_kind: 'carousel', buttons: undefined,
+      cards: [card({ buttons: [callButton()] }), card({ buttons: [callButton()] })],
+    })).toThrow();
+    expect(() => validateTemplatePayload({
+      ...standard([callButton(), urlButton()]), category: 'Marketing', template_kind: 'limited_time_offer', lto: { text: 'Sale', has_expiration: false },
+    })).toThrow(t('ltoButtonTypes'));
+  });
+});
