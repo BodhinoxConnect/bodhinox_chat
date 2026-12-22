@@ -3,7 +3,7 @@
 **Status 2026-12-23.** System B built most of this itself, with additive migrations, on `ui/overhaul-shell-cleanup` (not pushed). The text below is the list as it was written on 2026-12-16.
 
 - **Done:** 5.1 to 5.3 (several drafts, publishing later, preview links); a video on a product by address; 7.1 (changes in plain words); 8.1 to 8.3 (filters, search words, collection and category pictures); shop languages for the shop's own words; web forms with a notice to the team; the blog; festival looks.
-- **Left out, because it needs money or checkout code that also changed on main:** gift cards, coupons for free shipping or chosen products, a note in the cart, sections on the thank-you page, the wish list of a buyer who came by a checkout link and did not sign in (`checkout-panel.tsx` empties the browser's list), and discount counts that survive a new name.
+- **Left out, because it needs money or checkout code that also changed on main:** gift cards, coupons for free shipping or chosen products, a note in the cart, sections on the thank-you page, and discount counts that survive a new name.
 - **Left for later:** upload of a video, results per section, Instagram posts, questions from chats, campaign pages, AI picture editing, typing mistakes in search, Meta and Google measuring by a fixed id with consent, own font files and fonts for Indian scripts, own texts per language, A/B tests, own data fields.
 
 Written 2026-12-16 for System A. The screens of steps 1 to 4 of [the final plan](store-builder-final-plan.md) are built on the branch `ui/overhaul-shell-cleanup`, which is not pushed yet. This is what they still need from the server, then steps 5 to 9.
