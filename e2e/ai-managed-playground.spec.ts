@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fixtures, login } from './fixtures';
 
-// Managed AI PR 5: a workspace that never entered a key saves Agents → Setup and gets Bodhinox AI,
+// Managed AI PR 5: a workspace that never entered a key saves Settings › AI setup and gets Bodhinox AI,
 // which answers in the playground on the platform chat settings (here a local stub started by
 // scripts/e2e-server.cjs). The browser never sees the platform key.
 

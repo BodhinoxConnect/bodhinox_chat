@@ -809,7 +809,7 @@
       "createQuote": "Quote",
       "createDeal": "Lead",
       "createBooking": "Booking",
-      "aiNotConfigured": "AI isn't set up yet — enable it in Settings → AI Assistant.",
+      "aiNotConfigured": "AI isn't set up yet. Turn it on in Settings › AI setup.",
       "draftFailed": "Couldn't draft a reply.",
       "draftEmpty": "The assistant didn't return a reply.",
       "aiUnreachable": "Couldn't reach Khaga. Try again in a moment.",
@@ -6375,7 +6375,11 @@
       "shop-store": "Store",
       "shop-selling": "Selling",
       "shop-customers": "Customers",
-      "shop-other": "Other"
+      "shop-other": "Other",
+      "ai-setup": "AI setup",
+      "ai": "AI behaviour",
+      "ai-channels": "AI channels",
+      "ai-usage": "AI usage"
     },
     "groups": {
       "account": "Account",
@@ -6387,7 +6391,8 @@
       "automation": "Automation",
       "extensions": "Extensions",
       "shop": "Shop",
-      "connections": "Connections"
+      "connections": "Connections",
+      "khaga": "Khaga AI"
     },
     "profile": {
       "title": "Your profile",
@@ -8341,7 +8346,7 @@
       "reset": "Reset",
       "emptyTitle": "Send a message to see how your agent would reply.",
       "emptyDesc": "It uses your knowledge base and behaves exactly like the auto-reply bot — including handoff.",
-      "goToSetup": "Not set up yet? Go to Setup",
+      "goToSetup": "Not set up yet? Go to AI setup",
       "handoff": "Would hand off to a human here",
       "thinking": "Thinking…",
       "thinkingElapsed": "Preparing a reply… {seconds}s",
@@ -9746,7 +9751,7 @@
       "aiReplyInvalidMaxTurns": "Answers in this step must be a whole number from 1 to {max}.",
       "aiReplyInvalidThreshold": "The confidence threshold must be a number from 0 to 1.",
       "aiReplyNeedsHandoffNext": "Choose the step that runs when the AI hands off.",
-      "aiReplyNotConfigured": "AI is not set up or is switched off, so this step will always hand off. Set it up in Settings › AI.",
+      "aiReplyNotConfigured": "AI is not set up or is switched off, so this step will always hand off. Set it up in Settings › AI setup.",
       "adClickIds": "Ad IDs must be digits only, up to {max} of them.",
       "conversionInvalidEvent": "Choose a conversion event.",
       "conversionInvalidValueVar": "The value variable must be a valid variable name.",
@@ -10400,11 +10405,11 @@
       "deleteConfigFailed": "Failed to delete AI configuration",
       "conversationIdRequired": "conversation_id is required",
       "storedKeyUndecryptable": "Stored API key could not be decrypted.",
-      "notConfigured": "AI assistant is not set up. Enable it in Settings → AI Assistant.",
+      "notConfigured": "AI is not set up. Turn it on in Settings › AI setup.",
       "noMessages": "No messages to draft from yet.",
       "messagesRequired": "messages is required",
       "sendMessageToTest": "Send a message to test the agent.",
-      "noAgentConfigured": "No agent configured yet. Add your provider key in Setup.",
+      "noAgentConfigured": "No agent configured yet. Add your provider key in Settings › AI setup.",
       "enterApiKey": "Enter an API key to test.",
       "validateFailed": "Could not validate the API key.",
       "loadUsageFailed": "Failed to load usage",
@@ -10582,7 +10587,7 @@
         "categoryInvalid": "AI drafts support the Marketing and Utility categories.",
         "languageInvalid": "Choose a valid template language.",
         "businessTooLong": "Keep the business description to 200 characters or fewer.",
-        "notConfigured": "The AI assistant is not set up. Add a provider in Settings → AI Assistant to write templates with AI.",
+        "notConfigured": "AI is not set up. Add a provider in Settings › AI setup to write templates with AI.",
         "invalidDraft": "The AI could not produce a valid template: {reason}",
         "unreadable": "The AI reply could not be read as a template. Try again or rephrase the goal."
       },
@@ -21916,37 +21921,6 @@
       "not_found": "Insight not found."
     }
   },
-  "AiAssistantSettings": {
-    "railLabel": "Khaga AI",
-    "title": "Khaga AI assistant",
-    "description": "Choose which AI assistant features your team can use. Every feature is off until you turn it on here.",
-    "loading": "Loading AI assistant settings",
-    "loadFailed": "Could not load the AI assistant settings.",
-    "retry": "Try again",
-    "badge": {
-      "deploymentOff": "Off on this deployment",
-      "notConfigured": "No AI key"
-    },
-    "deploymentOffHelp": "AI has been switched off for the whole deployment, so no feature calls an AI provider.",
-    "openAgents": "Set up a provider key",
-    "help": {
-      "summary": "Staff can summarise a conversation in the inbox. Only staff see the summary.",
-      "suggest": "Staff get up to three suggested replies to review, edit and send themselves.",
-      "assess": "New customer messages get an advisory intent and lead score in the contact panel.",
-      "insights": "Agents and above can ask for a short write-up of the analytics numbers."
-    },
-    "capPlaceholder": "No cap",
-    "saveCap": "Save cap",
-    "capInvalid": "Enter a whole number above zero, or leave the box empty.",
-    "autonomousLink": "Review auto-reply settings",
-    "updatedAt": "Last changed {date}",
-    "saved": "AI assistant settings saved.",
-    "saveFailed": "Could not save the AI assistant settings.",
-    "featuresTitle": "Features",
-    "autoRepliesLabel": "Auto-replies",
-    "autoRepliesOpen": "Open",
-    "save": "Save"
-  },
   "AiQuality": {
     "title": "Khaga quality",
     "description": "How your team used the AI suggestions over the last {days} days.",
@@ -24348,7 +24322,7 @@
       "autoApproveWarning": "AI replies will be posted in public without anyone checking them first.",
       "dailyCap": "Replies per day",
       "dailyCapHelp": "Between 1 and {max}. Comments past the limit are skipped until tomorrow.",
-      "needsAi": "Set up an AI provider in Settings › AI first.",
+      "needsAi": "Set up an AI provider in Settings › AI setup first.",
       "settingsSaved": "AI reply settings saved.",
       "settingsFailed": "Couldn’t save the settings. Try again.",
       "adminOnly": "Only admins can change these settings or approve replies.",
@@ -25690,7 +25664,7 @@
       "roleTone": "{role} agent · {tone} tone",
       "roleOnly": "{role} agent",
       "toggleLabel": "{name} replies to customers",
-      "noGoal": "Uses the instructions from Setup.",
+      "noGoal": "Uses the instructions from Settings › AI setup.",
       "defaultBadge": "Default",
       "handled": "conversations handled",
       "solved": "solved without a person",
@@ -25706,7 +25680,7 @@
       "moveDown": "Move down",
       "delete": "Delete",
       "readOnly": "Only admins can change agents.",
-      "defaultHint": "This is your original agent. Its instructions, tone and handover rules are the ones in Setup.",
+      "defaultHint": "This is your original agent. Its instructions, tone and handover rules are the ones in Settings › AI setup.",
       "deleteTitle": "Delete {name}?",
       "deleteOn": "This agent is on. It will stop replying to customers straight away.",
       "deleteOff": "This agent and its settings will be removed.",
@@ -25723,7 +25697,7 @@
         "loadFailed": "The agents could not be loaded."
       },
       "errors": {
-        "not_configured": "Add a model in Setup first.",
+        "not_configured": "Add a model in Settings › AI setup first.",
         "account_disconnected": "This number or account is disconnected. Reconnect it first.",
         "forbidden": "Only admins can change agents.",
         "invalid_input": "Check the agent's details and try again.",
@@ -26248,7 +26222,7 @@
       "newAgentHint": "After you add the agent, choose the exact numbers and accounts it answers.",
       "blocked": {
         "read_only": "Only admins can change where the AI answers.",
-        "not_set_up": "Not set up: add a model in Setup first.",
+        "not_set_up": "Not set up: add a model in Settings › AI setup first.",
         "plan": "Your plan does not include AI replies.",
         "paused": "AI is paused for the whole workspace."
       },
@@ -26257,7 +26231,7 @@
         "onMore": "AI answers here with {agent}, and {count} more by hours",
         "off": "Off: messages go to your team",
         "noAgent": "On, but its agent is switched off in Agents",
-        "notSetUp": "Not set up: add a model in Setup",
+        "notSetUp": "Not set up: add a model in Settings › AI setup",
         "plan": "Your plan does not include AI replies",
         "paused": "Paused: the AI is off for the whole workspace",
         "instagramPlan": "Instagram is not in your plan",
@@ -26278,9 +26252,9 @@
       "line": "AI answers customers: {state}",
       "on": "On",
       "off": "Off",
-      "hintOn": "The AI answers on the numbers and accounts switched on in Channels.",
+      "hintOn": "The AI answers on the numbers and accounts switched on in Settings › AI channels.",
       "hintOff": "Paused: messages go to your team.",
-      "notSetUp": "Not set up: add a model in Setup.",
+      "notSetUp": "Not set up: add a model in Settings › AI setup.",
       "plan": "Your plan does not include AI replies.",
       "openSetup": "Open Setup",
       "toastOn": "The AI is answering customers.",
@@ -26399,7 +26373,7 @@
       "poke": "Khaga. Press to hear more.",
       "awake": "I'm awake and answering your customers.",
       "asleep": "I'm resting. Switch me on and I'll answer your customers.",
-      "setup": "I'm not set up yet. Add a model in Setup and I'll wake up.",
+      "setup": "I'm not set up yet. Add a model in Settings › AI setup and I'll wake up.",
       "chats": "{handled, plural, one {I've handled # chat} other {I've handled # chats}} and solved {solved} without a person.",
       "busiest": "{name} is my busiest agent, with {count, plural, one {# chat} other {# chats}}.",
       "team": "{count, plural, one {# agent is} other {# agents are}} on right now.",
@@ -27472,10 +27446,10 @@
       "fields": "Tags",
       "conversion-events": "Conversion events",
       "deals": "Currency",
-      "ai": "AI assistant",
-      "ai-setup": "AI provider and model",
+      "ai": "AI behaviour",
+      "ai-setup": "AI setup",
       "ai-knowledge": "AI knowledge",
-      "ai-channels": "Where the AI answers",
+      "ai-channels": "AI channels",
       "ai-activity": "AI activity",
       "ai-usage": "AI usage",
       "integrations": "Integrations",
@@ -27596,7 +27570,7 @@
     "keyHint": {
       "platform": "Replies are written on Bodhinox's AI account.",
       "workspace": "Replies are written on your own provider account. Your provider bills you for them.",
-      "none": "Set up AI in Setup to start answering customers."
+      "none": "Set up AI in Settings › AI setup to start answering customers."
     },
     "credits": "AI credits",
     "tokens": "AI tokens",

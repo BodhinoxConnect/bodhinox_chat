@@ -1,6 +1,6 @@
 'use client';
 
-// AI page, Assistant features tab (admins with 'ai.settings'): the feature
+// Settings › AI behaviour (admins with 'ai.settings'): the feature
 // switches (suggested replies, summaries, lead scoring, auto-labelling,
 // translation with the team language, Polish with its brand tone and saved
 // prompts while the deployment offers it, voice note transcripts likewise, route to
@@ -12,7 +12,6 @@
 // when the workspace uses Instagram.
 
 import { Fragment, useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useFormatter, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import {
@@ -74,8 +73,7 @@ const MODE_SETTING: Record<string, SettingKey> = {
 };
 const NO_GOALS: AiGoal[] = [];
 
-/** onOpenSetup: on the Khaga AI page, switch to the Setup tab in place (a same-page link would not change the tab). */
-export function FeaturesPanel({ onOpenSetup }: { onOpenSetup?: () => void } = {}) {
+export function FeaturesPanel({ onOpenSetup }: { onOpenSetup: () => void }) {
   const t = useTranslations('AiStudio');
   const ts = useTranslations('AiSettings');
   const format = useFormatter();
@@ -167,7 +165,7 @@ export function FeaturesPanel({ onOpenSetup }: { onOpenSetup?: () => void } = {}
       )}
       <SectionHead id="ai-features-title" title={t('features.title')} body={t('features.body')}
         action={<span className="text-subhead text-muted-foreground tabular-nums">{t('features.onCount', { on: onCount, total: features.length })}</span>} />
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)] lg:items-start">
+      <div className="grid grid-cols-1 gap-6">
         <div className={cn(GROUP_SURFACE, 'overflow-hidden')}>
           {features.map(({ key, setting }) => {
             const name = t(`features.items.${key}.name`);
@@ -310,11 +308,7 @@ export function FeaturesPanel({ onOpenSetup }: { onOpenSetup?: () => void } = {}
       )}
       <p className="px-4 text-footnote text-muted-foreground">
         {ts('staffReviewNote')} {ts('autonomousNote')}{' '}
-        {onOpenSetup ? (
-          <button type="button" onClick={onOpenSetup} className={linkClass}>{t('features.setupLink')}</button>
-        ) : (
-          <Link href="/agents?tab=setup" className={linkClass}>{t('features.setupLink')}</Link>
-        )}
+        <button type="button" onClick={onOpenSetup} className={linkClass}>{t('features.setupLink')}</button>
       </p>
     </section>
   );

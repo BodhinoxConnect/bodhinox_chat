@@ -809,7 +809,7 @@
       "createQuote": "Orçamento",
       "createDeal": "Lead",
       "createBooking": "Agendamento",
-      "aiNotConfigured": "A IA ainda não está configurada — ative-a em Configurações → Assistente de IA.",
+      "aiNotConfigured": "A IA ainda não está configurada. Ative-a em Configurações › Configuração da IA.",
       "draftFailed": "Não foi possível redigir uma resposta.",
       "draftEmpty": "O assistente não retornou uma resposta.",
       "aiUnreachable": "Não foi possível falar com o Khaga. Tente daqui a pouco.",
@@ -6375,7 +6375,11 @@
       "shop-store": "Loja",
       "shop-selling": "Vendas",
       "shop-customers": "Clientes",
-      "shop-other": "Outros"
+      "shop-other": "Outros",
+      "ai-setup": "Configuração da IA",
+      "ai": "Comportamento da IA",
+      "ai-channels": "Canais da IA",
+      "ai-usage": "Uso da IA"
     },
     "groups": {
       "account": "Conta",
@@ -6387,7 +6391,8 @@
       "automation": "Automação",
       "extensions": "Extensões",
       "shop": "Loja",
-      "connections": "Conexões"
+      "connections": "Conexões",
+      "khaga": "Khaga AI"
     },
     "profile": {
       "title": "Seu perfil",
@@ -8341,7 +8346,7 @@
       "reset": "Reiniciar",
       "emptyTitle": "Envie uma mensagem para ver como seu agente responderia.",
       "emptyDesc": "Ele usa sua base de conhecimento e se comporta exatamente como o bot de resposta automática — inclusive na transferência.",
-      "goToSetup": "Ainda não configurou? Vá para Configuração",
+      "goToSetup": "Ainda não configurou? Vá para Configuração da IA",
       "handoff": "Aqui a conversa seria transferida para um humano",
       "thinking": "Pensando…",
       "thinkingElapsed": "Preparando resposta… {seconds}s",
@@ -9746,7 +9751,7 @@
       "aiReplyInvalidMaxTurns": "As respostas nesta etapa devem ser um número inteiro de 1 a {max}.",
       "aiReplyInvalidThreshold": "O limite de confiança deve ser um número de 0 a 1.",
       "aiReplyNeedsHandoffNext": "Escolha a etapa que é executada quando a IA transfere a conversa.",
-      "aiReplyNotConfigured": "A IA não está configurada ou está desativada, então esta etapa sempre vai transferir a conversa. Configure-a em Configurações › IA.",
+      "aiReplyNotConfigured": "A IA não está configurada ou está desativada, então esta etapa sempre vai transferir a conversa. Configure-a em Configurações › Configuração da IA.",
       "adClickIds": "Os IDs de anúncios devem conter apenas dígitos, até {max}.",
       "conversionInvalidEvent": "Escolha um evento de conversão.",
       "conversionInvalidValueVar": "A variável do valor deve ser um nome de variável válido.",
@@ -10400,11 +10405,11 @@
       "deleteConfigFailed": "Falha ao excluir a configuração de IA",
       "conversationIdRequired": "conversation_id é obrigatório",
       "storedKeyUndecryptable": "Não foi possível descriptografar a chave de API salva.",
-      "notConfigured": "O assistente de IA não está configurado. Ative-o em Configurações → Assistente de IA.",
+      "notConfigured": "A IA não está configurada. Ative-a em Configurações › Configuração da IA.",
       "noMessages": "Ainda não há mensagens para gerar um rascunho.",
       "messagesRequired": "messages é obrigatório",
       "sendMessageToTest": "Envie uma mensagem para testar o agente.",
-      "noAgentConfigured": "Nenhum agente configurado ainda. Adicione a chave do seu provedor em Configuração.",
+      "noAgentConfigured": "Nenhum agente configurado ainda. Adicione a chave do seu provedor em Configurações › Configuração da IA.",
       "enterApiKey": "Informe uma chave de API para testar.",
       "validateFailed": "Não foi possível validar a chave de API.",
       "loadUsageFailed": "Falha ao carregar o uso",
@@ -10582,7 +10587,7 @@
         "categoryInvalid": "Os rascunhos com IA aceitam as categorias Marketing e Utilidade.",
         "languageInvalid": "Escolha um idioma de modelo válido.",
         "businessTooLong": "A descrição do negócio deve ter no máximo 200 caracteres.",
-        "notConfigured": "O assistente de IA não está configurado. Adicione um provedor em Configurações → Assistente de IA para escrever modelos com IA.",
+        "notConfigured": "A IA não está configurada. Adicione um provedor em Configurações › Configuração da IA para escrever modelos com IA.",
         "invalidDraft": "A IA não conseguiu gerar um modelo válido: {reason}",
         "unreadable": "Não foi possível interpretar a resposta da IA como modelo. Tente novamente ou reformule o objetivo."
       },
@@ -21916,37 +21921,6 @@
       "not_found": "Insight não encontrado."
     }
   },
-  "AiAssistantSettings": {
-    "railLabel": "Khaga AI",
-    "title": "Assistente Khaga AI",
-    "description": "Escolha quais recursos do assistente de IA sua equipe pode usar. Todos ficam desativados até você ativá-los aqui.",
-    "loading": "Carregando as configurações do assistente de IA",
-    "loadFailed": "Não foi possível carregar as configurações do assistente de IA.",
-    "retry": "Tentar novamente",
-    "badge": {
-      "deploymentOff": "Desativada nesta instalação",
-      "notConfigured": "Sem chave de IA"
-    },
-    "deploymentOffHelp": "A IA está desativada em toda a instalação, então nenhum recurso chama um provedor de IA.",
-    "openAgents": "Configure uma chave de provedor",
-    "help": {
-      "summary": "A equipe pode resumir uma conversa na caixa de entrada. Só a equipe vê o resumo.",
-      "suggest": "A equipe recebe até três respostas sugeridas para revisar, editar e enviar ela mesma.",
-      "assess": "Novas mensagens de clientes recebem uma intenção e uma pontuação de lead indicativas no painel do contato.",
-      "insights": "Agentes e funções acima podem pedir um breve resumo dos números de análise."
-    },
-    "capPlaceholder": "Sem limite",
-    "saveCap": "Salvar limite",
-    "capInvalid": "Digite um número inteiro maior que zero ou deixe o campo vazio.",
-    "autonomousLink": "Revisar a resposta automática",
-    "updatedAt": "Última alteração: {date}",
-    "saved": "Configurações do assistente de IA salvas.",
-    "saveFailed": "Não foi possível salvar as configurações do assistente de IA.",
-    "featuresTitle": "Recursos",
-    "autoRepliesLabel": "Respostas automáticas",
-    "autoRepliesOpen": "Abrir",
-    "save": "Salvar"
-  },
   "AiQuality": {
     "title": "Qualidade do Khaga",
     "description": "Como sua equipe usou as sugestões da IA nos últimos {days} dias.",
@@ -24348,7 +24322,7 @@
       "autoApproveWarning": "As respostas da IA serão publicadas sem que ninguém as revise antes.",
       "dailyCap": "Respostas por dia",
       "dailyCapHelp": "Entre 1 e {max}. Comentários além do limite são ignorados até amanhã.",
-      "needsAi": "Configure primeiro um provedor de IA em Configurações › IA.",
+      "needsAi": "Configure primeiro um provedor de IA em Configurações › Configuração da IA.",
       "settingsSaved": "Configurações de respostas com IA salvas.",
       "settingsFailed": "Não foi possível salvar as configurações. Tente novamente.",
       "adminOnly": "Só administradores podem alterar estas configurações ou aprovar respostas.",
@@ -25690,7 +25664,7 @@
       "roleTone": "Agente de {role} · tom {tone}",
       "roleOnly": "Agente de {role}",
       "toggleLabel": "{name} responde aos clientes",
-      "noGoal": "Usa as instruções da Configuração.",
+      "noGoal": "Usa as instruções de Configurações › Configuração da IA.",
       "defaultBadge": "Padrão",
       "handled": "conversas atendidas",
       "solved": "resolvidas sem uma pessoa",
@@ -25706,7 +25680,7 @@
       "moveDown": "Mover para baixo",
       "delete": "Excluir",
       "readOnly": "Somente administradores podem alterar os agentes.",
-      "defaultHint": "Este é o seu agente original. As instruções, o tom e as regras de transferência dele são os da Configuração.",
+      "defaultHint": "Este é o seu agente original. As instruções, o tom e as regras de transferência dele são os de Configurações › Configuração da IA.",
       "deleteTitle": "Excluir {name}?",
       "deleteOn": "Este agente está ligado. Ele vai parar de responder aos clientes imediatamente.",
       "deleteOff": "Este agente e as configurações dele serão removidos.",
@@ -25723,7 +25697,7 @@
         "loadFailed": "Não foi possível carregar os agentes."
       },
       "errors": {
-        "not_configured": "Adicione um modelo em Configuração primeiro.",
+        "not_configured": "Adicione um modelo em Configurações › Configuração da IA primeiro.",
         "account_disconnected": "Este número ou conta está desconectado. Reconecte primeiro.",
         "forbidden": "Somente administradores podem alterar os agentes.",
         "invalid_input": "Confira os dados do agente e tente novamente.",
@@ -26248,7 +26222,7 @@
       "newAgentHint": "Depois de adicionar o agente, escolha exatamente os números e contas em que ele responde.",
       "blocked": {
         "read_only": "Somente administradores podem mudar onde a IA responde.",
-        "not_set_up": "Não configurado: adicione um modelo em Configuração primeiro.",
+        "not_set_up": "Não configurado: adicione um modelo em Configurações › Configuração da IA primeiro.",
         "plan": "Seu plano não inclui respostas de IA.",
         "paused": "A IA está pausada para todo o espaço de trabalho."
       },
@@ -26257,7 +26231,7 @@
         "onMore": "A IA responde aqui com {agent} e mais {count} por horário",
         "off": "Desativada: as mensagens vão para sua equipe",
         "noAgent": "Ativada, mas o agente está desativado em Agentes",
-        "notSetUp": "Não configurado: adicione um modelo em Configuração",
+        "notSetUp": "Não configurado: adicione um modelo em Configurações › Configuração da IA",
         "plan": "Seu plano não inclui respostas de IA",
         "paused": "Pausada: a IA está desativada em todo o espaço de trabalho",
         "instagramPlan": "O Instagram não está no seu plano",
@@ -26278,9 +26252,9 @@
       "line": "A IA responde aos clientes: {state}",
       "on": "Ativada",
       "off": "Desativada",
-      "hintOn": "A IA responde nos números e contas ativados em Canais.",
+      "hintOn": "A IA responde nos números e contas ativados em Configurações › Canais da IA.",
       "hintOff": "Pausada: as mensagens vão para sua equipe.",
-      "notSetUp": "Não configurado: adicione um modelo em Configuração.",
+      "notSetUp": "Não configurado: adicione um modelo em Configurações › Configuração da IA.",
       "plan": "Seu plano não inclui respostas de IA.",
       "openSetup": "Abrir Configuração",
       "toastOn": "A IA está respondendo aos clientes.",
@@ -26399,7 +26373,7 @@
       "poke": "Khaga. Pressione para ouvir mais.",
       "awake": "Estou acordado e respondendo aos seus clientes.",
       "asleep": "Estou descansando. Ative-me e responderei aos seus clientes.",
-      "setup": "Ainda não estou configurado. Adicione um modelo em Configuração e eu acordo.",
+      "setup": "Ainda não estou configurado. Adicione um modelo em Configurações › Configuração da IA e eu acordo.",
       "chats": "Atendi {handled, plural, one {# conversa} other {# conversas}} e resolvi {solved} sem uma pessoa.",
       "busiest": "{name} é meu agente mais ocupado, com {count, plural, one {# conversa} other {# conversas}}.",
       "team": "{count, plural, one {# agente está ativo} other {# agentes estão ativos}} agora.",
@@ -27472,10 +27446,10 @@
       "fields": "Tags",
       "conversion-events": "Eventos de conversão",
       "deals": "Moeda",
-      "ai": "Assistente de IA",
-      "ai-setup": "Provedor e modelo de IA",
+      "ai": "Comportamento da IA",
+      "ai-setup": "Configuração da IA",
       "ai-knowledge": "Conhecimento da IA",
-      "ai-channels": "Onde a IA responde",
+      "ai-channels": "Canais da IA",
       "ai-activity": "Atividade da IA",
       "ai-usage": "Uso da IA",
       "integrations": "Integrações",
@@ -27596,7 +27570,7 @@
     "keyHint": {
       "platform": "As respostas são escritas na conta de IA da Bodhinox.",
       "workspace": "As respostas são escritas na sua própria conta do provedor. Seu provedor cobra por elas.",
-      "none": "Configure a IA em Configuração para começar a responder aos clientes."
+      "none": "Configure a IA em Configurações › Configuração da IA para começar a responder aos clientes."
     },
     "credits": "Créditos de IA",
     "tokens": "Tokens de IA",

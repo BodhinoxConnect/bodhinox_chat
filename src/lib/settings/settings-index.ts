@@ -5,16 +5,15 @@
  * app-wide search can reuse it. On-screen titles come from the
  * SettingsSearch.entries.<id> messages (the `title` here is the English one).
  *
- * `section` is the settings `?tab=` the entry opens ('ai' is the admin-only AI
- * assistant section); `anchor` is the element id scrolled to inside it. An
+ * `section` is the settings `?tab=` the entry opens; `anchor` is the element id scrolled to inside it. An
  * entry with no section links to a settings screen outside Settings (`href`):
- * the AI page's setup, booking settings, custom fields. A section that lives
+ * AI knowledge, booking settings, custom fields. A section that lives
  * on its own page (Templates, Fields & tags) links there.
  */
 import { SECTION_META, type SettingsSection } from '@/components/settings/settings-sections';
 
-/** A settings `?tab=`: the shared sections plus the admin-only AI assistant and Needs review. */
-export type SettingsIndexSection = SettingsSection | 'ai' | 'needs-review';
+/** A settings `?tab=`: the shared sections plus the admin-only Needs review. */
+export type SettingsIndexSection = SettingsSection | 'needs-review';
 
 export interface SettingsIndexEntry {
   id: string;
@@ -89,11 +88,11 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   section('conversion-events', 'Conversion events', ['goals', 'tracking', 'flows', 'purchase']),
   section('deals', 'Currency', ['pipeline', 'currency', 'money', 'leads', 'deals']),
   screen('contact-fields', 'Contact fields', '/contacts/fields', ['custom fields', 'contacts', 'attributes', 'properties']),
-  section('ai', 'AI assistant', ['ai', 'bot', 'gpt', 'claude', 'gemini', 'auto reply', 'provider', 'api key'], 'edit-settings'),
-  screen('ai-setup', 'AI provider and model', '/agents?tab=setup', ['openai', 'anthropic', 'gemini', 'api key', 'model', 'test connection'], 'edit-settings'),
+  section('ai-setup', 'AI setup', ['khaga', 'ai provider', 'openai', 'anthropic', 'gpt', 'claude', 'gemini', 'api key', 'model', 'test connection', 'business', 'greeting', 'handoff']),
+  section('ai', 'AI behaviour', ['khaga', 'ai assistant', 'bot', 'features', 'suggested replies', 'summaries', 'translate', 'token limit', 'holding message', 'instagram goals'], 'edit-settings'),
   screen('ai-knowledge', 'AI knowledge', '/agents?tab=knowledge', ['knowledge base', 'faq', 'documents', 'website', 'sources'], 'edit-settings'),
-  screen('ai-channels', 'Where the AI answers', '/agents?tab=channels', ['auto reply', 'whatsapp numbers', 'instagram accounts', 'agents', 'channels'], 'edit-settings'),
-  screen('ai-usage', 'AI usage', '/agents?tab=usage', ['tokens', 'credits', 'budget', 'usage', 'csv'], 'edit-settings'),
+  section('ai-channels', 'AI channels', ['khaga', 'where the ai answers', 'auto reply', 'whatsapp numbers', 'instagram accounts', 'agents']),
+  section('ai-usage', 'AI usage', ['khaga', 'tokens', 'credits', 'budget', 'csv'], 'edit-settings'),
   screen('ai-activity', 'AI activity', '/agents?tab=activity', ['activity', 'learnings', 'quality', 'log'], 'edit-settings'),
   screen('store-settings', 'Store settings', tab('shop-store'), ['shop', 'store', 'checkout', 'shipping', 'delivery', 'tax', 'commerce']),
   section('shop-store', 'Store', ['shop', 'store name', 'currency', 'tax', 'invoices', 'gst']),
@@ -139,6 +138,9 @@ export const RELATED_SETTINGS: Partial<Record<SettingsIndexSection, readonly str
   templates: ['whatsapp', 'quick-replies', 'media'],
   'quick-replies': ['inbox', 'templates', 'media'],
   ai: ['ai-channels', 'ai-knowledge', 'ai-usage', 'ai-setup'],
+  'ai-setup': ['ai-knowledge', 'ai-channels', 'ai'],
+  'ai-channels': ['ai-setup', 'whatsapp', 'instagram'],
+  'ai-usage': ['ai', 'plan', 'ai-activity'],
   members: ['inbox', 'audit-log', 'notifications'],
   notifications: ['quiet-hours', 'profile', 'members'],
   profile: ['language', 'accent-color', 'security'],

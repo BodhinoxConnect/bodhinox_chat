@@ -22,8 +22,8 @@ import {
 } from './settings-sections';
 
 /**
- * A rail entry the page adds on its own (e.g. the admin-only AI assistant
- * section), shown after the group's built-in sections with a ready label.
+ * A rail entry the page adds on its own (e.g. the admin-only Needs
+ * review), shown after the group's built-in sections with a ready label.
  */
 export interface RailExtraItem {
   id: string;

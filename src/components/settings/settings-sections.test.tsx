@@ -54,13 +54,14 @@ describe('settings sections per channel', () => {
 describe('SettingsRail', () => {
   it('lists the groups and one entry per channel (ManyChat\'s rail), with no Overview entry', () => {
     const html = render();
-    for (const group of ['you', 'workspace', 'channels', 'inbox', 'shop', 'connections']) expect(html).toContain(`Settings.groups.${group}`);
+    for (const group of ['you', 'workspace', 'channels', 'inbox', 'khaga', 'shop', 'connections']) expect(html).toContain(`Settings.groups.${group}`);
     for (const group of ['billing', 'automation', 'extensions']) expect(html).not.toContain(`Settings.groups.${group}`);
     // Templates is one screen under Campaigns; Settings no longer lists a copy.
     expect(html).not.toContain('Settings.sections.templates');
     expect(html).not.toContain('Settings.sections.overview');
     for (const section of ['whatsapp', 'instagram', 'workspace', 'integrations', 'payments', 'audit-log', 'inbox', 'assignment', 'quick-replies', 'media', 'deals',
-      'conversion-events', 'shop-store', 'shop-selling', 'shop-customers', 'shop-other']) expect(html).toContain(`Settings.sections.${section}`);
+      'conversion-events', 'shop-store', 'shop-selling', 'shop-customers', 'shop-other', 'ai-setup', 'ai-channels', 'ai-usage']) expect(html).toContain(`Settings.sections.${section}`);
+    expect(html).toContain('Settings.sections.ai<');
     // No Appearance or "All channels" page any more.
     expect(html).not.toContain('Settings.sections.appearance');
     expect(html).not.toContain('Settings.sections.channels');
@@ -130,6 +131,10 @@ describe('redesign sections', () => {
 
   it('sends a hidden audit log link to General, not to Channels', () => {
     expect(visibleSection('audit-log', new Set(['audit-log']))).toBe('workspace');
+  });
+
+  it('sends a hidden AI behaviour or AI usage link to General', () => {
+    for (const s of ['ai', 'ai-usage'] as const) expect(visibleSection(resolveSection(s), new Set([s]))).toBe('workspace');
   });
 
   it('sends a hidden invoices or billing details link to Plan & usage', () => {

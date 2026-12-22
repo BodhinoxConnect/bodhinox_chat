@@ -1,41 +1,35 @@
 'use client';
 import { authFetch } from "@/lib/auth/client";
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { BookOpen, Plus, Settings2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/ui/page-header';
 import { PillTabs } from '@/components/broadcasts/campaign-ui';
-import { AiUsageCard } from '@/components/agents/ai-usage';
 import { AiActivity } from '@/components/agents/ai-activity';
-import { AiConfig } from '@/components/settings/ai-config';
 import { KnowledgePanel } from '@/components/ai/knowledge';
-import { AgentSetupWizard } from '@/components/ai/setup-wizard';
 import { AgentLearnings } from '@/components/ai/learnings';
 import { AgentsPanel } from '@/components/ai/agents/agents-panel';
-import { WhereAiAnswers } from '@/components/ai/channels/where-ai-answers';
-import { FeaturesPanel } from '@/components/ai/features/features-panel';
 import { QualityPanel } from '@/components/ai/quality/quality-panel';
 import { useAuth } from '@/hooks/use-auth';
 import { canEditSettings, canSendMessages } from '@/lib/auth/roles';
-import {
-  MAIN_AGENT_TABS, MORE_AGENT_TABS, requestedTab, visibleAgentTabs, type AgentTab,
-} from '@/components/agents/agent-tabs';
+import { movedTabHref, requestedTab, visibleAgentTabs, type AgentTab } from '@/components/agents/agent-tabs';
 import { KhagaMini } from '@/components/ai/alive/khaga-mini';
 import { AiSkillsPreview } from '@/components/agents/preview/ai-preview';
 
 type Tab = AgentTab;
 
 /**
- * The Khaga AI page: Agents, Knowledge and Activity in the row; More holds
- * Behaviour (the assistant helpers), Quality, Learnings, Usage, Channels and
- * Setup (the provider, then the business profile wizard). Tabs a role cannot
- * use are left out. ?tab= links open their tab; first-time admins land on
- * Agents with a short card that leads to Setup. "Add agent" is the one main
- * button on every tab.
+ * The Khaga AI page: the daily work. Agents, Knowledge, Activity, Quality and
+ * Learnings, each only for the roles that can use it. The set-once pages (AI
+ * setup, behaviour, channels, usage) live in Settings; an old ?tab= link to one
+ * goes there. First-time admins land on Agents with a short card that leads to
+ * AI setup. "Add agent" is the one main button on every tab.
  */
 export default function AgentsPage() {
+  const router = useRouter();
   const t = useTranslations('AiStudio');
   const { accountRole } = useAuth();
   const canEdit = accountRole ? canEditSettings(accountRole) : false;
@@ -48,7 +42,6 @@ export default function AgentsPage() {
   const [awake, setAwake] = useState(false);
   const [newAgent, setNewAgent] = useState<object | null>(null);
   const [addSource, setAddSource] = useState<{ preset?: string } | null>(null);
-  const providerRef = useRef<HTMLDivElement>(null);
 
   const loadConfigured = useCallback(async () => {
     const res = await authFetch('/api/ai/config');
@@ -57,9 +50,11 @@ export default function AgentsPage() {
     return !!data?.configured;
   }, []);
 
-  // A link can open a tab directly (/agents?tab=features); otherwise land on Agents,
+  // A link can open a tab directly (/agents?tab=quality); otherwise land on Agents,
   // which shows the setup card until the AI is set up.
   useEffect(() => {
+    const moved = movedTabHref(new URLSearchParams(window.location.search).get('tab'));
+    if (moved) { router.replace(moved); return; }
     let cancelled = false;
     (async () => {
       try {
@@ -77,7 +72,7 @@ export default function AgentsPage() {
     return () => {
       cancelled = true;
     };
-  }, [loadConfigured]);
+  }, [loadConfigured, router]);
 
   // A pill clears any pending "add" request, so a panel opened later does not reopen its dialog.
   const openTab = (next: Tab) => {
@@ -87,13 +82,9 @@ export default function AgentsPage() {
     // The main switch is on the Agents tab: ask again on the way out.
     if (next !== 'agents') void loadConfigured().catch(() => undefined);
   };
+  const openSetup = () => router.push('/settings?tab=ai-setup');
   const addAgent = () => { setTab('agents'); setNewAgent({}); };
   const addKnowledge = (preset?: string) => { setTab('knowledge'); setAddSource(preset ? { preset } : {}); };
-  const finishSetup = () => {
-    openTab('agents');
-    loadConfigured().then(setConfigured, () => undefined);
-  };
-
   // A tab this role cannot see (an old link) falls back to the agent list.
   const current = visible.includes(tab) ? tab : 'agents';
   const pill = (value: Tab) => ({ value, label: t(`tabs.${value}`) });
@@ -117,8 +108,7 @@ export default function AgentsPage() {
             aria-label={t('sectionsLabel')}
             value={current}
             onValueChange={openTab}
-            options={MAIN_AGENT_TABS.filter((value) => visible.includes(value)).map(pill)}
-            more={MORE_AGENT_TABS.filter((value) => visible.includes(value)).map(pill)}
+            options={visible.map(pill)}
           />
 
           {current === 'agents' && (
@@ -131,10 +121,11 @@ export default function AgentsPage() {
                     <h2 id="ai-setup-card-title" className="text-headline font-semibold">{t('setupCard.title')}</h2>
                     <p className="text-subhead text-muted-foreground">{t('setupCard.body')}</p>
                   </div>
-                  <Button type="button" variant="outline" className="min-h-11 sm:min-h-8" onClick={() => openTab('setup')}>{t('setupCard.action')}</Button>
+                  <Button type="button" variant="outline" className="min-h-11 sm:min-h-8" onClick={openSetup}>{t('setupCard.action')}</Button>
                 </section>
               )}
-              <AgentsPanel canEdit={canEdit} canTest={canSend} newRequest={newAgent} onOpenSetup={() => openTab('setup')} onOpenTab={openTab} />
+              <AgentsPanel canEdit={canEdit} canTest={canSend} newRequest={newAgent} onOpenSetup={openSetup}
+                onOpenChannels={() => router.push('/settings?tab=ai-channels')} />
               {/* P4 UI preview: more things the agent can do (not saved yet); each card carries the Preview pill. */}
               <div className="mt-6"><AiSkillsPreview /></div>
             </div>
@@ -155,13 +146,6 @@ export default function AgentsPage() {
             </section>
           )}
 
-          {/* Behaviour: the assistant switches, the token budget and the Instagram goals (admins). */}
-          {current === 'features' && (
-            <section aria-label={t('tabs.features')} data-support-area="khaga-ai.setup.helpers">
-              <FeaturesPanel onOpenSetup={() => openTab('setup')} />
-            </section>
-          )}
-
           {current === 'quality' && (
             <section aria-label={t('tabs.quality')} data-support-area="khaga-ai.quality">
               <QualityPanel onWriteAnswer={canEdit ? (question) => addKnowledge(question) : undefined} />
@@ -174,40 +158,6 @@ export default function AgentsPage() {
             </section>
           )}
 
-          {/* What the AI used this month (admins: the usage log's read policy). */}
-          {current === 'usage' && (
-            <div data-support-area="khaga-ai.usage">
-              <AiUsageCard />
-            </div>
-          )}
-
-          {/* Where the AI answers: one row per number and Instagram account (the agent editor shows the same list). */}
-          {current === 'channels' && (
-            <div className="space-y-3" data-support-area="khaga-ai.channels">
-              <div className="px-4">
-                <h2 className="text-headline font-semibold">{t('where.title')}</h2>
-                <p className="text-subhead text-muted-foreground">{t('where.intro')}</p>
-              </div>
-              <WhereAiAnswers onOpenSetup={() => openTab('setup')} />
-            </div>
-          )}
-
-          {current === 'setup' && (
-            <div className="space-y-6" data-support-area="khaga-ai.setup">
-              {/* Step 1: connect the provider (provider, key, Test connection), then replies; model ids, base URL,
-                  embeddings key and limits are under Advanced. */}
-              <div ref={providerRef} className="scroll-mt-4" data-support-area="khaga-ai.setup.provider">
-                <AiConfig />
-              </div>
-              <AgentSetupWizard
-                canEdit={canEdit}
-                knowledgeSlot={<KnowledgePanel canEdit={canEdit} />}
-                onOpenKnowledge={() => openTab('knowledge')}
-                onOpenProvider={() => providerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                onFinished={finishSetup}
-              />
-            </div>
-          )}
         </div>
       )}
     </div>

@@ -29,17 +29,17 @@ import { AiMasterSwitch } from '@/components/ai/channels/ai-master-switch';
 import { useAiChannels } from '@/components/ai/channels/where-ai-answers';
 import { filterAgents, type AgentFilter, type AgentView, type VoiceNotes } from './agent-view';
 
-export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup, onOpenTab }: {
+export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup, onOpenChannels }: {
   /** Admins: create, edit, switch, duplicate, reorder and delete. */
   canEdit: boolean;
   /** Agents and above: open the test chat. */
   canTest: boolean;
   /** A new object each time the page header's "New agent" button is pressed. */
   newRequest: object | null;
-  /** Opens AI → Setup (master switch line when no provider is saved). */
+  /** Opens Settings › AI setup (master switch line when no provider is saved). */
   onOpenSetup?: () => void;
-  /** Opens another AI tab (Khaga's "Choose an agent"). */
-  onOpenTab?: (tab: 'channels') => void;
+  /** Opens Settings › AI channels (Khaga's "Choose an agent"). */
+  onOpenChannels?: () => void;
 }) {
   const t = useTranslations('AiStudio');
   const [agents, setAgents] = useState<AgentView[] | null>(null);
@@ -175,7 +175,7 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup, onOpenT
     <div className={cn('min-w-0', testing && docked && 'grid grid-cols-[minmax(0,1fr)_364px] items-start gap-4')}>
       <div className="min-w-0 space-y-4">
         <KhagaStage agents={agents} view={channels.view} phase={phase} canEdit={canEdit} canTest={canTest}
-          onViewChange={channels.update} onOpenSetup={onOpenSetup} onOpenChannels={onOpenTab && (() => onOpenTab('channels'))}
+          onViewChange={channels.update} onOpenSetup={onOpenSetup} onOpenChannels={onOpenChannels}
           onAsk={canTest ? (agent, text) => openTest(agent.id, text) : undefined}>
           {channels.view && <AiMasterSwitch view={channels.view} onChange={channels.update} onOpenSetup={onOpenSetup} />}
         </KhagaStage>

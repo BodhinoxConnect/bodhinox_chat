@@ -7,7 +7,7 @@ import { useTranslations } from 'next-intl';
 import { useAuth } from '@/hooks/use-auth';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { useConfirm } from '@/components/ui/confirm-dialog';
-import { CircleAlert, Sparkles } from 'lucide-react';
+import { CircleAlert } from 'lucide-react';
 import { SettingsPanelHead } from '@/components/settings/settings-panel-head';
 import { SettingsRail, type RailExtraItem } from '@/components/settings/settings-rail';
 import { SettingsOverview } from '@/components/settings/settings-overview';
@@ -35,8 +35,7 @@ import { BillingSection } from '@/components/settings/billing/billing-section';
 import { FeatureLocked } from '@/components/billing/feature-locked';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { RateCardEditor } from '@/components/settings/rate-card-editor';
-import { AiAssistantSettings } from '@/components/settings/ai-assistant-settings';
-import { AiQuality } from '@/components/settings/ai-quality';
+import { AiBehaviourSection, AiChannelsSection, AiSetupSection, AiUsageSection } from '@/components/settings/ai-sections';
 import { PrivacySection } from '@/components/settings/privacy/privacy-section';
 import { PaymentsCard } from '@/components/settings/payments-card';
 import { WorkspaceAttributesSettings } from '@/components/settings/workspace-attributes-settings';
@@ -58,11 +57,9 @@ import {
   type SettingsSection,
 } from '@/components/settings/settings-sections';
 
-/** The admin-only AI assistant section (`?tab=ai`). */
-const AI_SECTION = 'ai';
 /** Admins' and owners' list of sends whose outcome is uncertain (`?tab=needs-review`). */
 const REVIEW_SECTION = 'needs-review';
-type ExtraSection = typeof AI_SECTION | typeof REVIEW_SECTION;
+type ExtraSection = typeof REVIEW_SECTION;
 /** Cards that moved from the old Inbox page to Chat assignment (their element ids). */
 const ASSIGNMENT_ANCHORS = ['assignment', 'routing', 'visibility', 'automation-pause'];
 
@@ -93,7 +90,6 @@ function SettingsPageInner() {
   const tLeave = useTranslations('SettingsRedesign.saveBar');
   const confirm = useConfirm();
   const t = useTranslations('Settings');
-  const tAi = useTranslations('AiAssistantSettings');
   const tBilling = useTranslations('Billing');
   const tReview = useTranslations('NeedsReview');
   const tMedia = useTranslations('MediaLibrary');
@@ -102,10 +98,9 @@ function SettingsPageInner() {
   // section — deep-linkable, and it keeps the existing links in the
   // app sidebar/header working. Legacy tab values (tags, custom-fields)
   // resolve onto their new home; unknown/empty → the Overview landing.
-  // `?tab=ai` (the AI assistant, admins only) is handled here, outside
-  // the shared section list.
+  // `?tab=needs-review` (admins only) is handled here, outside the shared
+  // section list.
   const rawTab = searchParams.get('tab');
-  const showAi = rawTab === AI_SECTION && canEditSettings;
   const showReview = rawTab === REVIEW_SECTION && canManageMembers;
   // The rail's count of sends to review: read once here, then kept current by the panel.
   const [reviewCount, setReviewCount] = useState<number | null>(null);
@@ -132,11 +127,16 @@ function SettingsPageInner() {
       set.add('invoices');
       set.add('billing-details');
     }
+    // AI behaviour and AI usage are for admins and owners; everyone may read AI setup and AI channels.
+    if (!canEditSettings) {
+      set.add('ai');
+      set.add('ai-usage');
+    }
     // Website chat (WEBCHAT_ENABLED): shown only when the channel state carries it, so it stays
     // hidden while the switch is off and while the state is unknown (fail closed).
     if (webchatHidden({ webchat: webchatState })) set.add('webchat');
     return set as ReadonlySet<SettingsSection>;
-  }, [channels?.enabled, webchatState, canManageMembers]);
+  }, [channels?.enabled, webchatState, canManageMembers, canEditSettings]);
   const section = visibleSection(resolveSection(rawTab), hidden);
   // Sections that moved out of Settings (Templates, Fields & tags) open their own page; an old
   // ?tab=custom-fields link opens Contacts › Custom fields.
@@ -161,11 +161,10 @@ function SettingsPageInner() {
   // state; reload it when leaving a section so the nav and banners agree.
   useEffect(() => () => { void refreshChannels(); }, [section, refreshChannels]);
   const extraItems: RailExtraItem[] = [
-    ...(canEditSettings ? [{ id: AI_SECTION, label: tAi('railLabel'), group: 'connections' as const, icon: Sparkles, tone: 'purple' as const }] : []),
     ...(canManageMembers ? [{ id: REVIEW_SECTION, label: tReview('railLabel'), group: 'inbox' as const, icon: CircleAlert, tone: 'orange' as const,
       badge: reviewCount ? reviewCount : undefined }] : []),
   ];
-  const extra: ExtraSection | null = showAi ? AI_SECTION : showReview ? REVIEW_SECTION : null;
+  const extra: ExtraSection | null = showReview ? REVIEW_SECTION : null;
   const paneKey = extra ?? section;
   // Each pane opens at its top, like System Settings (a link to a card scrolls to it a moment later).
   const paneRef = useRef<HTMLDivElement>(null);
@@ -180,7 +179,7 @@ function SettingsPageInner() {
     if (next !== current && (unsaved.size > 0 || shopDirty)
       && !(await confirm({ title: tLeave('leaveConfirm'), confirmLabel: tLeave('leave'), destructive: true }))) return false;
     // A section that lives on its own page (Templates) opens that page.
-    const href = next === AI_SECTION || next === REVIEW_SECTION ? undefined : SECTION_META[next].href;
+    const href = next === REVIEW_SECTION ? undefined : SECTION_META[next].href;
     if (href) { router.push(href); return true; }
     const params = new URLSearchParams(searchParams.toString());
     params.set('tab', next);
@@ -199,7 +198,7 @@ function SettingsPageInner() {
   const canOpen = (entry: SettingsIndexEntry) => {
     if (entry.requires === 'edit-settings' && !canEditSettings) return false;
     if (entry.requires === 'manage-members' && !canManageMembers) return false;
-    if (!entry.section || entry.section === AI_SECTION || entry.section === REVIEW_SECTION) return true;
+    if (!entry.section || entry.section === REVIEW_SECTION) return true;
     return !hidden.has(entry.section);
   };
   const searchable = useMemo(
@@ -242,6 +241,7 @@ function SettingsPageInner() {
     [defaultCurrency]
   );
 
+  const withAi = (pane: ReactNode) => (planAllows(plan, 'ai_assistant') ? pane : <FeatureLocked feature="ai_assistant" />);
   const panel: Record<SettingsSection, ReactNode> = {
     overview: <SettingsOverview onSelect={select} hidden={hidden} />,
     profile: <ProfileForm />,
@@ -262,6 +262,12 @@ function SettingsPageInner() {
     inbox: <InboxHoursPanel key={accountId} />,
     // Inbox › Chat assignment: assignment mode, routing, agent visibility and the automation pause.
     assignment: <InboxAssignmentPanel key={accountId} />,
+    // Settings › Khaga AI: the set-once pages that used to be under More on the Khaga AI page.
+    // Locked with the Khaga AI page itself when the plan has no AI (dashboard-shell.tsx).
+    'ai-setup': withAi(<AiSetupSection key={accountId} canEdit={canEditSettings} />),
+    ai: withAi(<AiBehaviourSection key={accountId} onOpenSetup={() => select('ai-setup')} />),
+    'ai-channels': withAi(<AiChannelsSection key={accountId} onOpenSetup={() => select('ai-setup')} />),
+    'ai-usage': withAi(<AiUsageSection key={accountId} />),
     'conversion-events': <ConversionEventsSettings key={accountId} canEdit={canEditSettings} />,
     media: <div key={accountId}><SettingsPanelHead title={t('sections.media')} description={tMedia('settingsDescription')} /><MediaLibraryCard /></div>,
     members: <TeamSection key={accountId} />,
@@ -346,7 +352,7 @@ function SettingsPageInner() {
           <div className="settings-scroll space-y-3 lg:sticky lg:top-0 lg:max-h-[calc(100dvh-5rem)] lg:overflow-y-auto lg:px-3 lg:pt-4 lg:pb-6">
           <SettingsSearch entries={searchable} onOpen={openEntry} />
           <SettingsRail active={extra ?? railSection(section)} onSelect={select} hints={hints}
-            extraItems={extraItems} onSelectExtra={(id) => select(id === REVIEW_SECTION ? REVIEW_SECTION : AI_SECTION)}
+            extraItems={extraItems} onSelectExtra={() => select(REVIEW_SECTION)}
             hidden={hidden} unsaved={unsaved} />
           </div>
         </div>
@@ -354,12 +360,7 @@ function SettingsPageInner() {
           <SettingsSectionProvider section={paneKey}>
           {/* Keyed by section so each new pane fades up into place. */}
           <div key={paneKey} ref={paneRef} className="settings-pane">
-          {showAi ? (
-            <div key={accountId} className="space-y-10" data-support-area="settings.ai">
-              <AiAssistantSettings />
-              <AiQuality />
-            </div>
-          ) : showReview ? (
+          {showReview ? (
             <NeedsReviewPanel key={accountId} onCountChange={setReviewCount} />
           ) : panel[section]}
           </div>

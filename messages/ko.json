@@ -809,7 +809,7 @@
       "createQuote": "견적",
       "createDeal": "리드",
       "createBooking": "예약",
-      "aiNotConfigured": "AI가 아직 설정되지 않았습니다 — 설정 → AI 어시스턴트에서 활성화하세요.",
+      "aiNotConfigured": "AI가 아직 설정되지 않았습니다. 설정 › AI 설정에서 켜세요.",
       "draftFailed": "답장 초안을 작성하지 못했습니다.",
       "draftEmpty": "어시스턴트가 답장을 반환하지 않았습니다.",
       "aiUnreachable": "Khaga에 연결할 수 없어요. 잠시 후 다시 시도하세요.",
@@ -6375,7 +6375,11 @@
       "shop-store": "스토어",
       "shop-selling": "판매",
       "shop-customers": "고객",
-      "shop-other": "기타"
+      "shop-other": "기타",
+      "ai-setup": "AI 설정",
+      "ai": "AI 동작 방식",
+      "ai-channels": "AI 채널",
+      "ai-usage": "AI 사용량"
     },
     "groups": {
       "account": "계정",
@@ -6387,7 +6391,8 @@
       "automation": "자동화",
       "extensions": "확장",
       "shop": "쇼핑몰",
-      "connections": "연결"
+      "connections": "연결",
+      "khaga": "Khaga AI"
     },
     "profile": {
       "title": "내 프로필",
@@ -8341,7 +8346,7 @@
       "reset": "초기화",
       "emptyTitle": "메시지를 보내 에이전트가 어떻게 답하는지 확인하세요.",
       "emptyDesc": "지식베이스를 사용하며 자동 응답 봇과 똑같이 동작합니다 — 인계까지 포함해서요.",
-      "goToSetup": "아직 설정하지 않았나요? 설정으로 이동",
+      "goToSetup": "아직 설정하지 않았나요? AI 설정으로 이동",
       "handoff": "여기서 사람에게 인계합니다",
       "thinking": "생각 중…",
       "thinkingElapsed": "답변 준비 중… {seconds}초",
@@ -9746,7 +9751,7 @@
       "aiReplyInvalidMaxTurns": "이 단계의 답변 수는 1~{max} 사이의 정수여야 합니다.",
       "aiReplyInvalidThreshold": "신뢰도 기준은 0~1 사이의 숫자여야 합니다.",
       "aiReplyNeedsHandoffNext": "AI가 상담원에게 넘길 때 실행할 단계를 선택하세요.",
-      "aiReplyNotConfigured": "AI가 설정되지 않았거나 꺼져 있어 이 단계는 항상 상담원에게 넘깁니다. 설정 › AI에서 설정하세요.",
+      "aiReplyNotConfigured": "AI가 설정되지 않았거나 꺼져 있어 이 단계는 항상 상담원에게 넘깁니다. 설정 › AI 설정에서 설정하세요.",
       "adClickIds": "광고 ID는 숫자만 사용할 수 있으며 최대 {max}개입니다.",
       "conversionInvalidEvent": "전환 이벤트를 선택하세요.",
       "conversionInvalidValueVar": "값 변수는 올바른 변수 이름이어야 합니다.",
@@ -10400,11 +10405,11 @@
       "deleteConfigFailed": "AI 설정을 삭제하지 못했습니다",
       "conversationIdRequired": "conversation_id는 필수입니다",
       "storedKeyUndecryptable": "저장된 API 키를 복호화할 수 없습니다.",
-      "notConfigured": "AI 어시스턴트가 설정되지 않았습니다. 설정 → AI 어시스턴트에서 활성화하세요.",
+      "notConfigured": "AI가 설정되지 않았습니다. 설정 › AI 설정에서 켜세요.",
       "noMessages": "아직 초안을 작성할 메시지가 없습니다.",
       "messagesRequired": "messages는 필수입니다",
       "sendMessageToTest": "에이전트를 테스트하려면 메시지를 보내세요.",
-      "noAgentConfigured": "아직 설정된 에이전트가 없습니다. 설정에서 제공자 키를 추가하세요.",
+      "noAgentConfigured": "아직 설정된 에이전트가 없습니다. 설정 › AI 설정에서 제공자 키를 추가하세요.",
       "enterApiKey": "테스트할 API 키를 입력하세요.",
       "validateFailed": "API 키를 확인할 수 없습니다.",
       "loadUsageFailed": "사용량을 불러오지 못했습니다",
@@ -10582,7 +10587,7 @@
         "categoryInvalid": "AI 초안은 마케팅 및 유틸리티 카테고리만 지원합니다.",
         "languageInvalid": "올바른 템플릿 언어를 선택하세요.",
         "businessTooLong": "비즈니스 설명은 200자 이하로 입력해 주세요.",
-        "notConfigured": "AI 어시스턴트가 설정되지 않았습니다. 설정 → AI 어시스턴트에서 제공자를 추가하면 AI로 템플릿을 작성할 수 있습니다.",
+        "notConfigured": "AI가 설정되지 않았습니다. 설정 › AI 설정에서 제공자를 추가하면 AI로 템플릿을 작성할 수 있습니다.",
         "invalidDraft": "AI가 유효한 템플릿을 만들지 못했습니다: {reason}",
         "unreadable": "AI 응답을 템플릿으로 읽을 수 없습니다. 다시 시도하거나 목적을 바꿔 표현해 보세요."
       },
@@ -21916,37 +21921,6 @@
       "not_found": "인사이트를 찾을 수 없습니다."
     }
   },
-  "AiAssistantSettings": {
-    "railLabel": "Khaga AI",
-    "title": "Khaga AI 어시스턴트",
-    "description": "팀이 사용할 AI 어시스턴트 기능을 선택하세요. 여기서 켜기 전까지 모든 기능은 꺼져 있습니다.",
-    "loading": "AI 어시스턴트 설정을 불러오는 중",
-    "loadFailed": "AI 어시스턴트 설정을 불러오지 못했습니다.",
-    "retry": "다시 시도",
-    "badge": {
-      "deploymentOff": "이 배포에서 꺼짐",
-      "notConfigured": "AI 키 없음"
-    },
-    "deploymentOffHelp": "전체 배포에서 AI가 꺼져 있어 어떤 기능도 AI 제공업체를 호출하지 않습니다.",
-    "openAgents": "제공업체 키 설정",
-    "help": {
-      "summary": "직원이 받은편지함에서 대화를 요약할 수 있습니다. 요약은 직원만 봅니다.",
-      "suggest": "직원이 검토하고 수정한 뒤 직접 보낼 수 있는 답장 제안을 최대 3개 받습니다.",
-      "assess": "새 고객 메시지에 참고용 의도와 리드 점수가 연락처 패널에 표시됩니다.",
-      "insights": "상담원 이상은 분석 수치에 대한 짧은 설명을 요청할 수 있습니다."
-    },
-    "capPlaceholder": "한도 없음",
-    "saveCap": "한도 저장",
-    "capInvalid": "0보다 큰 정수를 입력하거나 비워 두세요.",
-    "autonomousLink": "자동 응답 설정 검토",
-    "updatedAt": "마지막 변경: {date}",
-    "saved": "AI 어시스턴트 설정을 저장했습니다.",
-    "saveFailed": "AI 어시스턴트 설정을 저장하지 못했습니다.",
-    "featuresTitle": "기능",
-    "autoRepliesLabel": "자동 답장",
-    "autoRepliesOpen": "열기",
-    "save": "저장"
-  },
   "AiQuality": {
     "title": "Khaga 품질",
     "description": "최근 {days}일 동안 팀이 AI 제안을 사용한 방식입니다.",
@@ -24348,7 +24322,7 @@
       "autoApproveWarning": "AI 답글이 아무도 확인하지 않은 채 공개로 게시됩니다.",
       "dailyCap": "하루 답글 수",
       "dailyCapHelp": "1~{max}개. 한도를 넘은 댓글은 다음 날까지 건너뜁니다.",
-      "needsAi": "먼저 설정 › AI에서 AI 제공자를 설정하세요.",
+      "needsAi": "먼저 설정 › AI 설정에서 AI 제공자를 설정하세요.",
       "settingsSaved": "AI 답글 설정을 저장했습니다.",
       "settingsFailed": "설정을 저장하지 못했습니다. 다시 시도하세요.",
       "adminOnly": "관리자만 이 설정을 변경하거나 답글을 승인할 수 있습니다.",
@@ -25690,7 +25664,7 @@
       "roleTone": "{role} 에이전트 · {tone} 어조",
       "roleOnly": "{role} 에이전트",
       "toggleLabel": "{name}이(가) 고객에게 답장",
-      "noGoal": "설정의 지침을 사용합니다.",
+      "noGoal": "설정 › AI 설정의 지침을 사용합니다.",
       "defaultBadge": "기본",
       "handled": "처리한 대화",
       "solved": "사람 없이 해결",
@@ -25706,7 +25680,7 @@
       "moveDown": "아래로 이동",
       "delete": "삭제",
       "readOnly": "관리자만 에이전트를 변경할 수 있습니다.",
-      "defaultHint": "처음부터 있던 에이전트입니다. 지침, 어조, 인계 규칙은 설정에 있는 내용을 사용합니다.",
+      "defaultHint": "처음부터 있던 에이전트입니다. 지침, 어조, 인계 규칙은 설정 › AI 설정에 있는 내용을 사용합니다.",
       "deleteTitle": "{name}을(를) 삭제할까요?",
       "deleteOn": "이 에이전트는 켜져 있습니다. 즉시 고객 응답을 멈춥니다.",
       "deleteOff": "이 에이전트와 설정이 삭제됩니다.",
@@ -25723,7 +25697,7 @@
         "loadFailed": "에이전트를 불러오지 못했습니다."
       },
       "errors": {
-        "not_configured": "먼저 설정에서 모델을 추가하세요.",
+        "not_configured": "먼저 설정 › AI 설정에서 모델을 추가하세요.",
         "account_disconnected": "이 번호 또는 계정은 연결이 끊겼습니다. 먼저 다시 연결하세요.",
         "forbidden": "관리자만 에이전트를 변경할 수 있습니다.",
         "invalid_input": "에이전트 정보를 확인하고 다시 시도하세요.",
@@ -26248,7 +26222,7 @@
       "newAgentHint": "에이전트를 추가한 뒤 답변할 번호와 계정을 정확히 고르세요.",
       "blocked": {
         "read_only": "관리자만 AI가 답변하는 곳을 바꿀 수 있습니다.",
-        "not_set_up": "설정 안 됨: 먼저 설정에서 모델을 추가하세요.",
+        "not_set_up": "설정 안 됨: 먼저 설정 › AI 설정에서 모델을 추가하세요.",
         "plan": "요금제에 AI 답변이 포함되어 있지 않습니다.",
         "paused": "워크스페이스 전체에서 AI가 일시 중지되었습니다."
       },
@@ -26257,7 +26231,7 @@
         "onMore": "{agent}이(가) 여기서 답변하며, 시간대별로 {count}개 더 있습니다",
         "off": "꺼짐: 메시지는 팀에게 갑니다",
         "noAgent": "켜져 있지만 에이전트가 에이전트 탭에서 꺼져 있습니다",
-        "notSetUp": "설정 안 됨: 설정에서 모델을 추가하세요",
+        "notSetUp": "설정 안 됨: 설정 › AI 설정에서 모델을 추가하세요",
         "plan": "요금제에 AI 답변이 포함되어 있지 않습니다",
         "paused": "일시 중지: 워크스페이스 전체에서 AI가 꺼져 있습니다",
         "instagramPlan": "요금제에 Instagram이 포함되어 있지 않습니다",
@@ -26278,9 +26252,9 @@
       "line": "고객에게 AI 답변: {state}",
       "on": "켜짐",
       "off": "꺼짐",
-      "hintOn": "채널 탭에서 켜 둔 번호와 계정에서 AI가 답변합니다.",
+      "hintOn": "설정 › AI 채널에서 켜 둔 번호와 계정에서 AI가 답변합니다.",
       "hintOff": "일시 중지: 메시지는 팀에게 갑니다.",
-      "notSetUp": "설정 안 됨: 설정에서 모델을 추가하세요.",
+      "notSetUp": "설정 안 됨: 설정 › AI 설정에서 모델을 추가하세요.",
       "plan": "요금제에 AI 답변이 포함되어 있지 않습니다.",
       "openSetup": "설정 열기",
       "toastOn": "AI가 고객에게 답변하고 있습니다.",
@@ -26399,7 +26373,7 @@
       "poke": "Khaga. 더 들으려면 누르세요.",
       "awake": "깨어 있어요. 고객에게 답하고 있어요.",
       "asleep": "쉬고 있어요. 저를 켜면 고객에게 답할게요.",
-      "setup": "아직 설정되지 않았어요. 설정에서 모델을 추가하면 깨어날게요.",
+      "setup": "아직 설정되지 않았어요. 설정 › AI 설정에서 모델을 추가하면 깨어날게요.",
       "chats": "채팅 {handled}개를 처리했고 {solved}개는 사람 없이 해결했어요.",
       "busiest": "가장 바쁜 에이전트는 {name}입니다. 채팅 {count}개를 맡았어요.",
       "team": "지금 에이전트 {count}개가 켜져 있어요.",
@@ -27472,10 +27446,10 @@
       "fields": "태그",
       "conversion-events": "전환 이벤트",
       "deals": "통화",
-      "ai": "AI 어시스턴트",
-      "ai-setup": "AI 제공업체 및 모델",
+      "ai": "AI 동작 방식",
+      "ai-setup": "AI 설정",
       "ai-knowledge": "AI 지식",
-      "ai-channels": "AI가 답변하는 곳",
+      "ai-channels": "AI 채널",
       "ai-activity": "AI 활동",
       "ai-usage": "AI 사용량",
       "integrations": "연동",
@@ -27596,7 +27570,7 @@
     "keyHint": {
       "platform": "답장은 Bodhinox의 AI 계정으로 작성됩니다.",
       "workspace": "답장은 내 제공업체 계정으로 작성되며, 비용은 제공업체가 청구합니다.",
-      "none": "고객에게 답하려면 설정에서 AI를 설정하세요."
+      "none": "고객에게 답하려면 설정 › AI 설정에서 AI를 설정하세요."
     },
     "credits": "AI 크레딧",
     "tokens": "AI 토큰",

@@ -1,7 +1,7 @@
 'use client';
 import { AiSparkles } from '@/components/ui/ai-sparkles';
 import { AppIcon } from '@/components/ai/kit/app-icon';
-import { GROUP_SURFACE, SectionHead } from '@/components/ai/kit/page-kit';
+import { GROUP_SURFACE } from '@/components/ai/kit/page-kit';
 import type { TileTone } from '@/components/settings/settings-sections';
 import { authFetch } from "@/lib/auth/client";
 
@@ -397,8 +397,6 @@ export function AiConfig() {
   return (
     <div>
       <div className="space-y-6">
-        <SectionHead title={t('title')} />
-
         {!canEdit && (
           <p className={cn(GROUP_SURFACE, 'px-4 py-3 text-[15px] text-muted-foreground')}>
             {t('adminOnlyConfig')}

@@ -30,6 +30,10 @@ import {
   Users,
   SlidersHorizontal,
   MessagesSquare,
+  Bot,
+  ChartColumn,
+  MessageSquareReply,
+  Sparkles,
 } from 'lucide-react';
 import type { Channel } from '@/types';
 
@@ -60,6 +64,11 @@ export const SETTINGS_SECTIONS = [
   'media',
   'templates',
   'quick-replies',
+  // Settings › Khaga AI: the set-once pages from the Khaga AI page. 'ai' is AI behaviour (the old ?tab=ai link).
+  'ai-setup',
+  'ai',
+  'ai-channels',
+  'ai-usage',
   'fields',
   // Stage 5: named conversion events for flows (5F builds the panel).
   'conversion-events',
@@ -90,7 +99,8 @@ export const DEFAULT_SECTION: SettingsSection = 'workspace';
 /**
  * Rail grouping (redesign plan, section 9): `you` is the signed-in member's own settings, `workspace` the
  * shared setup (General, Team, Notifications, Currency, billing, Audit log, Media library), then Channels
- * (one entry per channel), Inbox (Working hours, Chat assignment, Quick replies), Shop (the store settings
+ * (one entry per channel), Inbox (Working hours, Chat assignment, Quick replies), Khaga AI (setup, behaviour,
+ * channels, usage), Shop (the store settings
  * groups) and Connections (Integrations, Payment providers, API and webhooks, Conversion events). `top` is
  * the Overview, which the rail no longer lists.
  */
@@ -114,6 +124,10 @@ export const SECTION_TONE: Record<SettingsSection, TileTone> = {
   media: 'pink',
   templates: 'teal',
   'quick-replies': 'orange',
+  'ai-setup': 'purple',
+  ai: 'pink',
+  'ai-channels': 'teal',
+  'ai-usage': 'blue',
   fields: 'purple',
   'conversion-events': 'red',
   deals: 'green',
@@ -136,7 +150,7 @@ export interface SectionMeta {
   id: SettingsSection;
   label: string;
   icon: LucideIcon;
-  group: 'top' | 'you' | 'workspace' | 'channels' | 'inbox' | 'shop' | 'connections';
+  group: 'top' | 'you' | 'workspace' | 'channels' | 'inbox' | 'khaga' | 'shop' | 'connections';
   /**
    * Shown inside another section rather than as its own rail entry (the
    * redesign's one Channels and one Integrations section). Its `?tab=` still
@@ -202,6 +216,10 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
     icon: Zap,
     group: 'inbox',
   },
+  'ai-setup': { id: 'ai-setup', label: 'AI setup', icon: Sparkles, group: 'khaga' },
+  ai: { id: 'ai', label: 'AI behaviour', icon: Bot, group: 'khaga' },
+  'ai-channels': { id: 'ai-channels', label: 'AI channels', icon: MessageSquareReply, group: 'khaga' },
+  'ai-usage': { id: 'ai-usage', label: 'AI usage', icon: ChartColumn, group: 'khaga' },
   // Tags and custom fields live in Contacts; an old ?tab=fields (or tags) link opens Contacts › Tags.
   fields: {
     id: 'fields',
@@ -261,6 +279,7 @@ export const RAIL_GROUPS: {
   { group: 'workspace', sections: ['workspace', 'members', 'notifications', 'deals', 'plan', 'invoices', 'billing-details', 'audit-log', 'media'] },
   { group: 'channels', sections: ['whatsapp', 'instagram', 'webchat'] },
   { group: 'inbox', sections: ['inbox', 'assignment', 'quick-replies'] },
+  { group: 'khaga', sections: ['ai-setup', 'ai', 'ai-channels', 'ai-usage'] },
   { group: 'shop', sections: ['shop-store', 'shop-selling', 'shop-customers', 'shop-other'] },
   { group: 'connections', sections: ['integrations', 'payments', 'api', 'conversion-events'] },
 ];
@@ -335,8 +354,8 @@ export function hiddenSections(enabled: readonly Channel[] | null): ReadonlySet<
  */
 export function visibleSection(section: SettingsSection, hidden: ReadonlySet<SettingsSection>): SettingsSection {
   if (!hidden.has(section)) return section;
-  // The audit log is hidden from members who may not read it; they land on General.
-  if (section === 'audit-log') return DEFAULT_SECTION;
+  // The audit log and the admin-only AI pages are hidden from members who may not read them; they land on General.
+  if (section === 'audit-log' || section === 'ai' || section === 'ai-usage') return DEFAULT_SECTION;
   // Invoices and billing details are hidden from members; they land on Plan & usage.
   if (section === 'invoices' || section === 'billing-details') return 'plan';
   return 'whatsapp';

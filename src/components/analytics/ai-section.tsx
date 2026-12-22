@@ -54,7 +54,7 @@ export function AiSection({
                 subtitle={cost.unpricedTokens > 0
                   ? t('estimatedCostUnpriced', { tokens: format.number(cost.unpricedTokens) })
                   : t('estimatedCostNote', { tokens: format.number(cost.promptTokens + cost.completionTokens) })}
-                href="/agents?tab=usage"
+                href="/settings?tab=ai-usage"
               />
             )}
           </div>

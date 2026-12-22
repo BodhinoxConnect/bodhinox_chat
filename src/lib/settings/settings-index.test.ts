@@ -25,14 +25,14 @@ describe('settings index', () => {
   it('has one entry per settings section, unique ids, and links into Settings or the AI page', () => {
     const all = SETTINGS_INDEX.map((e) => e.id);
     expect(new Set(all).size).toBe(all.length);
-    for (const section of [...SETTINGS_SECTIONS, 'ai', 'needs-review']) expect(all).toContain(section);
+    for (const section of [...SETTINGS_SECTIONS, 'needs-review']) expect(all).toContain(section);
   });
 
   it('links every entry to a page that exists in src/app, with a tab that page knows', () => {
     const routes = appRoutes();
     expect(routes).toContain('/settings');
     const tabs: Record<string, readonly string[]> = {
-      '/settings': [...SETTINGS_SECTIONS, 'ai', 'needs-review'],
+      '/settings': [...SETTINGS_SECTIONS, 'needs-review'],
       '/agents': AGENT_TABS,
       '/appointments': APPOINTMENT_SCREEN_TABS,
     };
@@ -74,13 +74,15 @@ describe('settings index', () => {
   });
 
   it('gives every settings screen shown on the page its Related links', () => {
-    const shown = [...SETTINGS_SECTIONS.filter((s) => !SECTION_META[s].href), 'ai', 'needs-review'] as const;
+    const shown = [...SETTINGS_SECTIONS.filter((s) => !SECTION_META[s].href), 'needs-review'] as const;
     for (const section of shown) expect(relatedSettings(section).length, section).toBeGreaterThan(0);
   });
 
   it('lists admin screens only for the roles that may open them', () => {
     const byId = new Map(SETTINGS_INDEX.map((e) => [e.id, e]));
-    for (const id of ['ai', 'ai-setup', 'ai-knowledge', 'ai-usage']) expect(byId.get(id)?.requires).toBe('edit-settings');
+    for (const id of ['ai', 'ai-knowledge', 'ai-usage']) expect(byId.get(id)?.requires).toBe('edit-settings');
+    // Every member may read AI setup and AI channels.
+    for (const id of ['ai-setup', 'ai-channels']) expect(byId.get(id)?.requires, id).toBeUndefined();
     for (const id of ['audit-log', 'needs-review', 'invoices', 'billing-details']) expect(byId.get(id)?.requires).toBe('manage-members');
   });
 

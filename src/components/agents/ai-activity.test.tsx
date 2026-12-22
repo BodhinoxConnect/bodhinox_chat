@@ -11,7 +11,7 @@ import {
   ActivityDetailBody, ActivityResults, AiActivity, INITIAL_ACTIVITY_STATE, createActivityLoader,
   type ActivityDetail, type ActivityEvent, type ActivityState, type Filters,
 } from './ai-activity';
-import { requestedTab, visibleAgentTabs } from './agent-tabs';
+import { movedTabHref, requestedTab, visibleAgentTabs } from './agent-tabs';
 import { ALL_REPLY_EVENT_REASONS, REPLY_EVENT_OUTCOMES } from '@/lib/ai/reply-event-codes';
 
 type Catalogue = Record<string, Record<string, unknown>>;
@@ -149,35 +149,40 @@ describe('AI activity loader', () => {
 });
 
 describe('AI Agents tabs', () => {
-  it('has Agents, Knowledge and Activity in the row, then the More tabs, in order', () => {
-    expect(visibleAgentTabs('owner')).toEqual(['agents', 'knowledge', 'activity', 'features', 'quality', 'learnings', 'usage', 'channels', 'setup']);
+  it('has Agents, Knowledge, Activity, Quality and Learnings, in order', () => {
+    expect(visibleAgentTabs('owner')).toEqual(['agents', 'knowledge', 'activity', 'quality', 'learnings']);
   });
 
-  it('shows an agent Learnings and Channels (read-only), never Activity, Behaviour, Quality or Usage', () => {
-    expect(visibleAgentTabs('agent')).toEqual(['agents', 'knowledge', 'learnings', 'channels', 'setup']);
+  it('shows an agent Learnings, never Activity or Quality', () => {
+    expect(visibleAgentTabs('agent')).toEqual(['agents', 'knowledge', 'learnings']);
   });
 
-  it('hides Activity, Behaviour, Quality, Learnings and Usage from a viewer', () => {
-    expect(visibleAgentTabs('viewer')).toEqual(['agents', 'knowledge', 'channels', 'setup']);
+  it('hides Activity, Quality and Learnings from a viewer', () => {
+    expect(visibleAgentTabs('viewer')).toEqual(['agents', 'knowledge']);
   });
 
-  it.each(['owner', 'admin'] as const)('shows Activity and Usage to an %s', (role) => {
-    expect(visibleAgentTabs(role)).toEqual(expect.arrayContaining(['activity', 'features', 'quality', 'learnings', 'usage', 'channels']));
+  it.each(['owner', 'admin'] as const)('shows Activity and Quality to an %s', (role) => {
+    expect(visibleAgentTabs(role)).toEqual(expect.arrayContaining(['activity', 'quality', 'learnings']));
   });
 
   it('shows no admin tab before the role is known', () => {
     expect(visibleAgentTabs(null)).not.toContain('activity');
-    expect(visibleAgentTabs(null)).not.toContain('usage');
+    expect(visibleAgentTabs(null)).not.toContain('quality');
   });
 
   it('opens every link on its own tab, and the old playground link on Agents', () => {
-    expect(requestedTab('usage')).toBe('usage');
-    expect(requestedTab('channels')).toBe('channels');
-    expect(requestedTab('features')).toBe('features');
     expect(requestedTab('learnings')).toBe('learnings');
     expect(requestedTab('quality')).toBe('quality');
     expect(requestedTab('activity')).toBe('activity');
     expect(requestedTab('playground')).toBe('agents');
     expect(requestedTab('nope')).toBeNull();
+  });
+
+  it('sends an old link to a moved page to its Settings section', () => {
+    expect(movedTabHref('setup')).toBe('/settings?tab=ai-setup');
+    expect(movedTabHref('features')).toBe('/settings?tab=ai');
+    expect(movedTabHref('channels')).toBe('/settings?tab=ai-channels');
+    expect(movedTabHref('usage')).toBe('/settings?tab=ai-usage');
+    for (const value of ['activity', 'nope', 'toString', null]) expect(movedTabHref(value)).toBeNull();
   });
 });

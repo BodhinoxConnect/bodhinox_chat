@@ -59,10 +59,10 @@ export function useAiChannels(onChange?: (view: AiChannelsView) => void) {
 }
 
 export function WhereAiAnswers({ agentId, onChange, onOpenSetup }: {
-  /** Set inside the agent editor: the switches are this agent's. Unset: the whole workspace (Channels tab). */
+  /** Set inside the agent editor: the switches are this agent's. Unset: the whole workspace (Settings › AI channels). */
   agentId?: string;
   onChange?: (view: AiChannelsView) => void;
-  /** Opens AI → Setup (the "Not set up" action). */
+  /** Opens Settings › AI setup (the "Not set up" action). */
   onOpenSetup?: () => void;
 }) {
   const t = useTranslations('AiStudio.where');

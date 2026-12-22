@@ -57,9 +57,9 @@ describe('Where the AI answers (Channels tab)', () => {
 
   it('says what to do when nothing is set up, and disables every switch', () => {
     const html = render(<WhereAiAnswersList view={view({ configured: false })} onSave={noop} onOpenSetup={noop} />);
-    expect(html).toContain('Not set up: add a model in Setup first.');
+    expect(html).toContain('Not set up: add a model in Settings › AI setup first.');
     expect(html).toContain('Open Setup');
-    expect(html).toContain('Not set up: add a model in Setup');
+    expect(html).toContain('Not set up: add a model in Settings › AI setup');
     expect(switches(html).every((s) => s.includes('disabled'))).toBe(true);
   });
 
