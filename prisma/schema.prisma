@@ -2435,9 +2435,20 @@ model meta_lead_followups {
   template_name String?
   created_at DateTime @db.Timestamptz(6) @default(now())
   settled_at DateTime? @db.Timestamptz(6)
+  /// 20270314520000: when the reply took a place in the daily limit; set once, worker only. Partial index
+  /// meta_lead_followups_claimed_idx (account_id, send_claimed_at) WHERE send_claimed_at IS NOT NULL.
+  send_claimed_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, lead_id])
   @@unique([account_id, id])
   @@index([account_id, status, settled_at(sort: Desc)], map: "meta_lead_followups_status_idx")
+}
+
+/// 20270314520000: the workspace's daily limit for automatic replies to ad leads; no row = 200. Admin writes (forced RLS).
+model meta_lead_followup_settings {
+  account_id String @id @db.Uuid
+  daily_limit Int @default(200)
+  updated_by String? @db.Uuid
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
 }
 
 model meta_ad_insights {

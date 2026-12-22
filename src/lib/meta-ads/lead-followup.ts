@@ -6,7 +6,11 @@
 // gets nothing. This is a normal paid template: a lead form is not a click-to-WhatsApp ad, so no free window applies.
 // The send goes through dispatchOnce, so an unclear outcome is listed under Settings > Needs review and never sent again
 // by itself. Rows and logs hold ids and codes only.
+//
+// A workspace sends at most its daily limit (default 200, its own time zone, all forms together). A lead over the limit is
+// 'skipped' with 'daily_limit' and is never messaged later by itself: staff answer it by hand.
 import { z } from 'zod';
+import { workspaceTimezone } from '@/lib/analytics/range';
 import { resolveAuditUserId } from '@/lib/api/v1/contacts';
 import { engineSendTemplate } from '@/lib/automations/meta-send';
 import { automationTemplateRefusal } from '@/lib/automations/template-check';
@@ -19,6 +23,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { listRuleTemplates, type RuleTemplateDto } from '@/lib/integrations/shopify/rules';
 import { dispatchOnce, refusedBeforeProvider, UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { notifyAdsAlert } from '@/lib/notifications/emit';
 import { botRepliesPaused } from '@/lib/whatsapp/bot-pause';
 import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
@@ -32,7 +37,10 @@ import { metaAdsConfig } from './config';
 import { loadActiveConnectionTx } from './connection';
 import type { MetaLeadField } from './graph';
 import { adLeadFollowupEnabled } from './lead-followup-flag';
-import { LEAD_FOLLOWUP_MAX_AGE_MS, LEAD_TEMPLATE_FIELDS, leadFollowupIntentKey, type LeadTemplateField } from './lead-followup-queue';
+import {
+  LEAD_FOLLOWUP_DAILY_LIMIT_DEFAULT, LEAD_FOLLOWUP_DAILY_LIMIT_MAX, LEAD_FOLLOWUP_DAILY_LIMIT_MIN, LEAD_FOLLOWUP_MAX_AGE_MS, LEAD_TEMPLATE_FIELDS,
+  leadFollowupIntentKey, type LeadTemplateField,
+} from './lead-followup-queue';
 import { leadIdentity, type LeadFollowupStatus } from './leads';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -42,7 +50,7 @@ const FIELDS = new Set<string>(LEAD_TEMPLATE_FIELDS);
 export type LeadFollowupReason =
   | 'lead_too_old' | 'disabled' | 'lead_erased' | 'workspace_suspended' | 'plan_locked' | 'connection_changed' | 'no_rule' | 'rule_disabled' | 'no_consent'
   | 'no_phone' | 'contact_missing' | 'contact_blocked' | 'contact_opted_out' | 'recent_followup' | 'missing_value' | 'bot_paused'
-  | 'number_unavailable' | 'template_not_found' | 'template_refused' | 'provider_rejected' | 'outcome_unknown' | 'error';
+  | 'number_unavailable' | 'template_not_found' | 'template_refused' | 'provider_rejected' | 'outcome_unknown' | 'daily_limit' | 'error';
 
 export interface LeadValues {
   fields: MetaLeadField[];
@@ -165,6 +173,52 @@ async function planTx(tx: TenantTransaction, accountId: string, leadId: string, 
   return { kind: 'send', rule, params, contactPhone: `+${digits}`, configId: config.id, wabaId: config.waba_id ?? null };
 }
 
+/** The workspace's daily limit; the default when nobody changed it. */
+export async function leadFollowupDailyLimitTx(tx: TenantTransaction, accountId: string): Promise<number> {
+  const [row] = await tx.$queryRaw<{ daily_limit: number }[]>`
+    SELECT daily_limit FROM meta_lead_followup_settings WHERE account_id=${accountId}::uuid`;
+  return row?.daily_limit ?? LEAD_FOLLOWUP_DAILY_LIMIT_DEFAULT;
+}
+
+/** Today's claims against the limit. The day comes from the database clock, the one that stamps the claims. */
+async function dailyUsageTx(tx: TenantTransaction, accountId: string): Promise<{ limit: number; used: number; day: string }> {
+  const zone = await workspaceTimezone(tx, accountId);
+  const limit = await leadFollowupDailyLimitTx(tx, accountId);
+  const [{ used, day }] = await tx.$queryRaw<{ used: number; day: string }[]>`
+    SELECT count(*)::int AS used, (now() AT TIME ZONE ${zone}::text)::date::text AS day FROM meta_lead_followups
+    WHERE account_id=${accountId}::uuid
+      AND send_claimed_at >= (date_trunc('day', now() AT TIME ZONE ${zone}::text) AT TIME ZONE ${zone}::text)`;
+  return { limit, used, day };
+}
+
+/**
+ * Takes the lead's place in today's limit, right before the send. The lock makes the count and the claim one step for all
+ * jobs of the workspace, so parallel jobs can not pass the limit. A claim counts whatever became of the send, and a lead
+ * keeps its first one, so a retried job is not counted or refused again. An admin's "Send again" (unclear) is never refused;
+ * without an earlier claim it takes a place now. 'limit': settled here.
+ */
+async function claimDailySendTx(tx: TenantTransaction, accountId: string, leadId: string, templateName: string): Promise<'ok' | 'limit' | 'gone'> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`ad-lead-daily:${accountId}`}, 0))`;
+  const [row] = await tx.$queryRaw<{ status: LeadFollowupStatus; reason: string | null; send_claimed_at: Date | null }[]>`
+    SELECT status, reason, send_claimed_at FROM meta_lead_followups
+    WHERE account_id=${accountId}::uuid AND lead_id=${leadId}::uuid FOR UPDATE`;
+  if (!row || (row.status !== 'queued' && row.status !== 'unclear' && row.reason !== 'error')) return 'gone';
+  if (row.send_claimed_at) return 'ok';
+  const { limit, used, day } = await dailyUsageTx(tx, accountId);
+  if (used >= limit && row.status !== 'unclear') {
+    await settleTx(tx, accountId, leadId, 'skipped', 'daily_limit', templateName);
+    await notifyAdsAlert(tx, accountId, {
+      title: "Ad lead auto-replies reached today's limit",
+      body: `The daily limit of ${limit} automatic replies to ad leads was reached. Leads that come in for the rest of today are not messaged automatically and will not be messaged later. Answer them from Ads > Leads, or raise the limit in a form's auto-reply settings.`,
+      // With the limit: a raised limit that is reached again the same day is told again.
+      dedupeKey: `ad-lead-daily-limit:${day}:${limit}`,
+    });
+    return 'limit';
+  }
+  await tx.$executeRaw`UPDATE meta_lead_followups SET send_claimed_at=now() WHERE account_id=${accountId}::uuid AND lead_id=${leadId}::uuid`;
+  return 'ok';
+}
+
 /** Handler for meta.lead_followup, payload { leadId }. Runs inside the job's tenant scope; a repeat never sends twice. */
 export async function handleLeadFollowupJob(accountId: string, payload: Record<string, unknown>,
   attempt?: { attempts: number; maxAttempts: number }): Promise<void> {
@@ -209,9 +263,17 @@ async function sendLeadFollowup(accountId: string, leadId: string): Promise<void
   } catch {
     return settle('failed', 'template_refused');
   }
+  const claimPlace = () => withTenant({ accountId, role: 'owner' }, (tx) => claimDailySendTx(tx, accountId, leadId, rule.template_name), getWorkerPrisma());
+  // A first look without the lock: once the limit is reached, a flood of leads must not each open an empty conversation.
+  const full = await withTenant({ accountId, role: 'owner' }, async (tx) => {
+    const { limit, used } = await dailyUsageTx(tx, accountId);
+    return used >= limit;
+  }, getWorkerPrisma());
+  if (full && (await claimPlace()) !== 'ok') return;
   const { conversationId, contactId } = await resolveConversationByPhone(db, accountId, plan.contactPhone, null, { whatsappConfigId: plan.configId });
   if (await botRepliesPaused(accountId, conversationId)) return settle('skipped', 'bot_paused');
   const userId = await resolveAuditUserId(db, accountId);
+  if ((await claimPlace()) !== 'ok') return;
   try {
     await dispatchOnce(accountId, leadFollowupIntentKey(leadId), () => engineSendTemplate({
       accountId, userId, conversationId, contactId,
@@ -250,6 +312,8 @@ export interface LeadFollowupSettings {
   rules: LeadFollowupRuleDto[];
   templates: RuleTemplateDto[];
   fields: readonly string[];
+  /** For all forms of the workspace together. */
+  dailyLimit: number;
 }
 
 export const LeadFollowupRuleBody = z.object({
@@ -260,6 +324,7 @@ export const LeadFollowupRuleBody = z.object({
   whatsappConfigId: z.string().uuid().nullable().optional(),
   variableMap: z.record(z.string(), z.string()).refine((m) => isVariableMap(m) && Object.values(m).every((f) => FIELDS.has(f))),
   consentConfirmed: z.boolean(),
+  dailyLimit: z.number().int().min(LEAD_FOLLOWUP_DAILY_LIMIT_MIN).max(LEAD_FOLLOWUP_DAILY_LIMIT_MAX).optional(),
 }).refine((rule) => !rule.enabled || rule.consentConfirmed, { message: 'consent_required', path: ['consentConfirmed'] });
 export type LeadFollowupRuleInput = z.infer<typeof LeadFollowupRuleBody>;
 
@@ -288,13 +353,16 @@ export async function listLeadFollowupRules(tx: TenantTransaction, accountId: st
 }
 
 export async function leadFollowupSettings(tx: TenantTransaction, accountId: string): Promise<LeadFollowupSettings> {
-  return { rules: await listLeadFollowupRules(tx, accountId), templates: await listRuleTemplates(tx, accountId), fields: LEAD_TEMPLATE_FIELDS };
+  return {
+    rules: await listLeadFollowupRules(tx, accountId), templates: await listRuleTemplates(tx, accountId), fields: LEAD_TEMPLATE_FIELDS,
+    dailyLimit: await leadFollowupDailyLimitTx(tx, accountId),
+  };
 }
 
 type Actor = { accountId: string; userId: string };
 type TemplateRow = NonNullable<Parameters<typeof automationTemplateRefusal>[0]> & { waba_id: string | null };
 
-/** Creates or replaces one form's rule. Admin only (RLS). */
+/** Creates or replaces one form's rule, and the workspace's daily limit when given. Admin only (RLS). */
 export async function saveLeadFollowupRule(tx: TenantTransaction, { accountId, userId }: Actor, input: LeadFollowupRuleInput): Promise<LeadFollowupRuleDto> {
   await requireFeature(tx, accountId, 'meta_ads');
   const form = await tx.$queryRaw<unknown[]>`
@@ -340,8 +408,12 @@ export async function saveLeadFollowupRule(tx: TenantTransaction, { accountId, u
       -- Leads from before the rule was (last) switched on are never messaged.
       enabled_at=CASE WHEN EXCLUDED.enabled AND NOT r.enabled THEN now() ELSE r.enabled_at END,
       updated_at=now()`;
+  const { dailyLimit } = input;
+  if (dailyLimit !== undefined) await tx.$executeRaw`
+    INSERT INTO meta_lead_followup_settings(account_id,daily_limit,updated_by) VALUES(${accountId}::uuid,${dailyLimit},${userId}::uuid)
+    ON CONFLICT(account_id) DO UPDATE SET daily_limit=EXCLUDED.daily_limit, updated_by=EXCLUDED.updated_by, updated_at=now()`;
   await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
-    VALUES(${accountId}::uuid,${userId}::uuid,'meta_leads.followup_rule',${input.formId},${JSON.stringify({ formId: input.formId, enabled, consent })}::jsonb)`;
+    VALUES(${accountId}::uuid,${userId}::uuid,'meta_leads.followup_rule',${input.formId},${JSON.stringify({ formId: input.formId, enabled, consent, dailyLimit })}::jsonb)`;
   const saved = (await listLeadFollowupRules(tx, accountId)).find((rule) => rule.formId === input.formId);
   if (!saved) throw new Error('Rule was not saved');
   return saved;

@@ -193,6 +193,19 @@ describe('sendMessageToConversation — enriched interactive persistence', () =>
     expect(captured.message?.interactive_payload).toEqual(payload);
   });
 
+  it('refuses a button that points at a website chat flow, before anything is sent or stored', async () => {
+    const { sendInteractiveButtons } = await import('./meta-api');
+    vi.mocked(sendInteractiveButtons).mockClear();
+    const send = (targetId: string, captured: CapturedWrites) => sendMessageToConversation(sendPathDb([], captured), 'acct-1', { conversationId: 'cv-1', messageType: 'interactive',
+      interactivePayload: { kind: 'buttons', body: 'Pick', buttons: [{ id: 'a', title: 'Start', action: { type: 'flow', targetId } }] } });
+    const refused: CapturedWrites = {};
+    await expect(send(WEBCHAT_FLOW, refused)).rejects.toMatchObject({ code: 'bad_request', message: 'The selected flow is unavailable or inactive in this workspace.' });
+    expect(sendInteractiveButtons).not.toHaveBeenCalled();
+    expect(refused.message).toBeUndefined();
+    await send('22222222-2222-4222-8222-222222222222', {});
+    expect(sendInteractiveButtons).toHaveBeenCalledTimes(1);
+  });
+
   it("marks an API send with sent_via in the stored row only, while the message log is on; every other send is stored as before", async () => {
     vi.stubEnv('MESSAGE_LOG_ENABLED', 'true');
     const meta = await import('./meta-api');
@@ -336,6 +349,7 @@ function sendPathDb(
             const lastAt = customerWindow.lastAt === null ? anHourAgo() : customerWindow.lastAt;
             return { data: { last_customer_message_at: lastAt === 'none' ? null : lastAt }, error: null };
           }
+          if (table === 'flows') return { data: { id: filters.id, status: 'active', channel_scope: filters.id === WEBCHAT_FLOW ? 'webchat' : 'whatsapp' }, error: null };
           return { data: null, error: null };
         },
         single: async () => {
@@ -358,6 +372,9 @@ function sendPathDb(
     },
   } as unknown as DataClient;
 }
+
+/** The stub's one website chat flow. */
+const WEBCHAT_FLOW = '11111111-1111-4111-8111-111111111111';
 
 const TEMPLATE_ROW = {
   id: 'tpl-1',

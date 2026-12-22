@@ -19,7 +19,7 @@ import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
 import { authFetch } from '@/lib/auth/client';
 import type { LeadFollowupSettings } from '@/lib/meta-ads/lead-followup';
-import { LeadFollowupDialog } from './lead-followup-dialog';
+import { LeadFollowupDialog, withSavedRule } from './lead-followup-dialog';
 import { LeadFormDialog } from './lead-form-dialog';
 
 /** Below sm a row's button is a 44px square with an icon. */
@@ -148,9 +148,7 @@ export function LeadFormsPanel({ canCreate, followupEnabled = false, canManage =
       )}
       {editing && followup && (
         <LeadFollowupDialog key={editing.id} form={editing} settings={followup} canManage={canManage} onClose={() => setEditing(null)}
-          onChanged={(formId, rule) => setFollowup((prev) => prev && {
-            ...prev, rules: [...prev.rules.filter((r) => r.formId !== formId), ...(rule ? [rule] : [])],
-          })} />
+          onChanged={(formId, rule, dailyLimit) => setFollowup((prev) => prev && withSavedRule(prev, formId, rule, dailyLimit))} />
       )}
       <LeadFormDialog open={creating} onOpenChange={setCreating} onCreated={(form) => {
         setForms((list) => [...(list ?? []).filter((f) => f.id !== form.id), { id: form.id, name: form.name }]);

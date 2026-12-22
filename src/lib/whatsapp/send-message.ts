@@ -399,7 +399,7 @@ export async function sendMessageToConversation(
 
   if (messageType === 'interactive') {
     try {
-      await assertInteractiveTargets(db, accountId, interactivePayload!);
+      await assertInteractiveTargets(db, accountId, interactivePayload!, { refuseWebchat: true });
       interactivePayload = bindInteractiveActions(interactivePayload!);
     } catch (error) {
       throw new SendMessageError('bad_request', error instanceof Error ? error.message : 'Invalid interactive action', 400);
