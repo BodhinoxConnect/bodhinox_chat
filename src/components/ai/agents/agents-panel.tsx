@@ -1,51 +1,35 @@
 'use client';
 
-// AI page, Agents tab: the master switch line ("AI answers customers: On"),
-// then every AI agent as a row of one grouped list (role, tone, where it answers
-// as counts such as "WhatsApp 1 of 2", hours, conversations handled, share
-// solved, test, on/off; a press opens the editor), with All/On/Off
-// filters, search, a menu (test, edit, duplicate, move, delete), the editor
-// dialog and the docked test chat. Admins change agents; agents and above
+// AI page, Agents tab: Khaga with the main switch, then every AI agent as a
+// card (agent-card.tsx; a press opens the editor) with a menu (edit,
+// duplicate, move, delete), All/On/Off filters and search once the team is
+// big, the editor dialog and the docked test chat. Admins change agents; agents and above
 // test them; everyone sees the list (GET /api/ai/agents).
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { ArrowDown, ArrowUp, ChevronRight, Clock, Copy, MessageSquare, MoreHorizontal, Pencil, Plus, Search, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, MoreHorizontal, Pencil, Plus, Search, Sparkles, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { authFetch } from '@/lib/auth/client';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
-import { GroupedList } from '@/components/ui/grouped-list';
 import { InfoHint } from '@/components/ui/info-hint';
 import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Switch } from '@/components/ui/switch';
 import { useMatchMedia } from '@/hooks/use-match-media';
 import { cn } from '@/lib/utils';
+import { AgentCard } from './agent-card';
 import { AgentDialog } from './agent-dialog';
 import { AgentTestPanel } from './agent-test-panel';
-import { KhagaMini } from '@/components/ai/alive/khaga-mini';
 import { KhagaStage, type AskPhase } from '@/components/ai/alive/khaga-stage';
 import { AiMasterSwitch } from '@/components/ai/channels/ai-master-switch';
 import { useAiChannels } from '@/components/ai/channels/where-ai-answers';
-import { agentCounts, BINDING_CHANNELS } from '@/lib/ai/agent-accounts-view';
-import { filterAgents, solvedPct, type AgentFilter, type AgentView, type VoiceNotes } from './agent-view';
+import { filterAgents, type AgentFilter, type AgentView, type VoiceNotes } from './agent-view';
 
-/** One number of a row: the value over a small grey label, right-aligned; `hint` is the full wording. */
-function RowStat({ value, label, hint }: { value: string; label: string; hint: string }) {
-  return (
-    <span title={hint} className="flex min-w-0 flex-col text-end leading-tight">
-      <b className="text-sm font-semibold tabular-nums">{value}</b>
-      <small className="truncate text-xs text-muted-foreground">{label}</small>
-    </span>
-  );
-}
-
-export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
+export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup, onOpenTab }: {
   /** Admins: create, edit, switch, duplicate, reorder and delete. */
   canEdit: boolean;
   /** Agents and above: open the test chat. */
@@ -54,6 +38,8 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
   newRequest: object | null;
   /** Opens AI → Setup (master switch line when no provider is saved). */
   onOpenSetup?: () => void;
+  /** Opens another AI tab (Khaga's "Choose an agent"). */
+  onOpenTab?: (tab: 'channels') => void;
 }) {
   const t = useTranslations('AiStudio');
   const [agents, setAgents] = useState<AgentView[] | null>(null);
@@ -124,6 +110,8 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
       if (!res.ok) { toast.error(data.error ?? t('agents.toasts.failed')); return; }
       if (body.move) await load();
       else setAgents((all) => (all ?? []).map((a) => (a.id === agent.id ? { ...data.agent, stats: a.stats } : a)));
+      // Who answers where may have changed: Khaga and the counts read it again.
+      if ('enabled' in body) void channels.load();
       if (success) toast.success(success);
     } catch {
       toast.error(t('agents.toasts.failed'));
@@ -156,6 +144,7 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
       if (!res.ok) { toast.error(data.error ?? t('agents.toasts.failed')); return; }
       setAgents((all) => (all ?? []).filter((a) => a.id !== agent.id));
       if (testingId === agent.id) closeTest();
+      void channels.load();
       setDeleting(null);
       toast.success(t('agents.toasts.deleted'));
     } catch {
@@ -185,23 +174,29 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
   return (
     <div className={cn('min-w-0', testing && docked && 'grid grid-cols-[minmax(0,1fr)_364px] items-start gap-4')}>
       <div className="min-w-0 space-y-4">
-        <KhagaStage agents={agents} view={channels.view} phase={phase} onAsk={canTest ? (agent, text) => openTest(agent.id, text) : undefined}>
+        <KhagaStage agents={agents} view={channels.view} phase={phase} canEdit={canEdit} canTest={canTest}
+          onViewChange={channels.update} onOpenSetup={onOpenSetup} onOpenChannels={onOpenTab && (() => onOpenTab('channels'))}
+          onAsk={canTest ? (agent, text) => openTest(agent.id, text) : undefined}>
           {channels.view && <AiMasterSwitch view={channels.view} onChange={channels.update} onOpenSetup={onOpenSetup} />}
         </KhagaStage>
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2 px-1 pt-4">
+          <h2 className="text-[22px] leading-tight font-semibold tracking-tight">{t('agents.title')}</h2>
+          {agents.length > 1 && <InfoHint text={t('agents.orderHint')} />}
+        </div>
+        {/* A small team is all on screen: filters and search come with a bigger one. */}
+        {agents.length > 6 && <div className="flex flex-wrap items-center justify-between gap-3">
           <SegmentedControl
             aria-label={t('agents.filterLabel')}
             value={filter}
             onValueChange={setFilter}
             options={filters.map(([id, label, n]) => ({ value: id, label, count: n }))}
           />
-          {agents.length > 1 && <InfoHint text={t('agents.orderHint')} className="mr-auto -ml-1" />}
           <label className="relative flex min-h-11 w-full min-w-0 items-center sm:w-64">
             <Search className="pointer-events-none absolute left-3 size-4 text-muted-foreground" aria-hidden />
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('agents.search')} aria-label={t('agents.search')}
               className="h-11 w-full rounded-full border border-border bg-card pr-3 pl-9 sm:h-9 text-sm outline-none transition-colors duration-150 placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30" />
           </label>
-        </div>
+        </div>}
 
         {agents.length === 0 ? (
           <EmptyState
@@ -218,105 +213,42 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
             action={<Button type="button" variant="outline" onClick={() => { setFilter('all'); setQuery(''); }}>{t('agents.clearFilters')}</Button>}
           />
         ) : (
-          <GroupedList>
-            <ul data-support-area="khaga-ai.agents.list" className="@container">
+          <div className="@container">
+            <ul data-support-area="khaga-ai.agents.list" className="grid grid-cols-1 gap-3 @xl:grid-cols-2 @4xl:grid-cols-3">
               {list.map((a) => {
-                const pct = solvedPct(a.stats);
                 const index = ids.indexOf(a.id);
                 const editable = canEdit && !a.synthetic;
-                const openEditor = () => setEditing({ agent: a, key: a.id });
-                const solvedValue = pct === null ? t('agents.newLabel') : `${pct}%`;
-                const solvedLabel = pct === null ? t('agents.noChats') : t('agents.rowSolved');
                 return (
-                  <li key={a.id}
-                    className={cn('flex items-center gap-2 border-t border-separator @md:gap-3 px-3 py-3 transition-colors duration-150 first:border-t-0 sm:px-4',
-                      editable && 'cursor-pointer hover:bg-foreground/[0.03]', testingId === a.id && 'bg-primary/5')}
-                    onClick={(e) => {
-                      // Only a press on the row itself: its own controls and the menu (drawn elsewhere on the page) act alone.
-                      const target = e.target as HTMLElement;
-                      if (!editable || !e.currentTarget.contains(target) || target.closest('button,a,input,[role="switch"]')) return;
-                      openEditor();
-                    }}>
-                    <KhagaMini order={index} className="self-start"
-                      state={testingId === a.id && phase === 'thinking' ? 'thinking' : a.enabled && !paused ? 'idle' : 'asleep'} />
-                    <div className="flex min-w-0 flex-1 flex-col gap-0.5 leading-snug">
-                      <span className="flex min-w-0 flex-wrap items-center gap-x-2 @md:flex-nowrap">
-                        {editable ? (
-                          <button type="button" onClick={openEditor} title={a.instructions || undefined}
-                            className="-my-1 min-w-0 truncate rounded-sm py-1 text-start text-[15px] font-semibold outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring">
-                            {a.name}
-                          </button>
-                        ) : <strong title={a.instructions || undefined} className="min-w-0 truncate text-[15px] font-semibold">{a.name}</strong>}
-                        {a.is_default && <Badge variant="secondary" className="shrink-0 rounded-full">{t('agents.defaultBadge')}</Badge>}
-                      </span>
-                      <span className="truncate text-xs text-muted-foreground">
-                        {a.tone ? t('agents.roleTone', { role: roleLabel(a.role), tone: t(`agents.tones.${a.tone}`) }) : t('agents.roleOnly', { role: roleLabel(a.role) })}
-                      </span>
-                      <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
-                        {BINDING_CHANNELS.map((c) => {
-                          // Counts once the numbers and accounts are known: "WhatsApp 1 of 2"; a channel with none on is left out.
-                          const count = channels.view ? agentCounts(channels.view, a.id)[c] : null;
-                          if (count ? count.on === 0 : !a.channels.includes(c)) return null;
-                          return (
-                            <span key={c} className="inline-flex items-center gap-1.5" data-testid={`agent-count-${c}`}>
-                              <span aria-hidden className={cn('size-1.5 rounded-full', c === 'whatsapp' ? 'bg-emerald-500' : 'bg-pink-500')} />
-                              {count ? t('agents.count', { channel: t(`agents.channels.${c}`), on: count.on, total: count.total }) : t(`agents.channels.${c}`)}
-                            </span>
-                          );
-                        })}
-                        <span className="inline-flex items-center gap-1"><Clock className="size-3" aria-hidden />{hoursText(a)}</span>
-                      </span>
-                      {/* Narrow rows carry the two numbers as text; wide ones have them in columns. */}
-                      {a.stats && (
-                        <span className="text-xs text-muted-foreground @2xl:hidden">
-                          <b className="font-semibold text-foreground">{a.stats.handled.toLocaleString()}</b> {t('agents.rowHandled')}
-                          {' · '}
-                          <b className="font-semibold text-foreground">{solvedValue}</b> {solvedLabel}
-                        </span>
+                  <AgentCard key={a.id} agent={a} order={index} view={channels.view} hours={hoursText(a)} testing={testingId === a.id}
+                    mood={testingId === a.id && phase === 'thinking' ? 'thinking' : a.enabled && !paused ? 'idle' : 'asleep'}
+                    switchDisabled={!canEdit || !!a.synthetic || pending === a.id}
+                    onEdit={editable ? () => setEditing({ agent: a, key: a.id }) : undefined}
+                    onTest={canTest ? () => openTest(a.id) : undefined}
+                    onToggle={(v) => void patch(a, { enabled: v }, t(v ? 'agents.toasts.on' : 'agents.toasts.off', { name: a.name }))}
+                    menu={editable && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger aria-label={t('agents.more', { name: a.name })}
+                      className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground sm:size-9 transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 data-[popup-open]:bg-muted">
+                      <MoreHorizontal className="size-4" aria-hidden />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onClick={() => setEditing({ agent: a, key: a.id })}><Pencil className="size-4" />{t('agents.edit')}</DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => void duplicate(a)}><Copy className="size-4" />{t('agents.duplicate')}</DropdownMenuItem>
+                      <DropdownMenuItem disabled={index <= 0} onClick={() => void patch(a, { move: 'up' }, t('agents.toasts.moved'))}><ArrowUp className="size-4" />{t('agents.moveUp')}</DropdownMenuItem>
+                      <DropdownMenuItem disabled={index >= ids.length - 1} onClick={() => void patch(a, { move: 'down' }, t('agents.toasts.moved'))}><ArrowDown className="size-4" />{t('agents.moveDown')}</DropdownMenuItem>
+                      {!a.is_default && (
+                        <>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem variant="destructive" onClick={() => setDeleting(a)}><Trash2 className="size-4" />{t('agents.delete')}</DropdownMenuItem>
+                        </>
                       )}
-                      {a.synthetic && <span className="text-xs text-muted-foreground">{t('agents.legacyHint')}</span>}
-                    </div>
-                    {a.stats && (
-                      <div className="hidden shrink-0 grid-cols-[56px_92px] gap-3 @2xl:grid">
-                        <RowStat value={a.stats.handled.toLocaleString()} label={t('agents.rowHandled')} hint={t('agents.handled')} />
-                        <RowStat value={solvedValue} label={solvedLabel} hint={pct === null ? t('agents.noChats') : t('agents.solved')} />
-                      </div>
-                    )}
-                    {/* On narrow rows Test is in the menu; who has no menu keeps the button. */}
-                    {canTest && (
-                      <Button type="button" size="sm" variant="outline" className={cn('shrink-0', editable && 'hidden @2xl:inline-flex')} onClick={() => openTest(a.id)}>
-                        <MessageSquare aria-hidden />{t('agents.test')}
-                      </Button>
-                    )}
-                    {editable && (
-                      <DropdownMenu>
-                        <DropdownMenuTrigger aria-label={t('agents.more', { name: a.name })}
-                          className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground sm:size-8 transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 data-[popup-open]:bg-muted">
-                          <MoreHorizontal className="size-4" aria-hidden />
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          {canTest && <DropdownMenuItem onClick={() => openTest(a.id)}><MessageSquare className="size-4" />{t('agents.test')}</DropdownMenuItem>}
-                          <DropdownMenuItem onClick={() => setEditing({ agent: a, key: a.id })}><Pencil className="size-4" />{t('agents.edit')}</DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => void duplicate(a)}><Copy className="size-4" />{t('agents.duplicate')}</DropdownMenuItem>
-                          <DropdownMenuItem disabled={index <= 0} onClick={() => void patch(a, { move: 'up' }, t('agents.toasts.moved'))}><ArrowUp className="size-4" />{t('agents.moveUp')}</DropdownMenuItem>
-                          <DropdownMenuItem disabled={index >= ids.length - 1} onClick={() => void patch(a, { move: 'down' }, t('agents.toasts.moved'))}><ArrowDown className="size-4" />{t('agents.moveDown')}</DropdownMenuItem>
-                          {!a.is_default && (
-                            <>
-                              <DropdownMenuSeparator />
-                              <DropdownMenuItem variant="destructive" onClick={() => setDeleting(a)}><Trash2 className="size-4" />{t('agents.delete')}</DropdownMenuItem>
-                            </>
-                          )}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    )}
-                    <Switch checked={a.enabled} disabled={!canEdit || a.synthetic || pending === a.id} aria-label={t('agents.toggleLabel', { name: a.name })}
-                      onCheckedChange={(v: boolean) => void patch(a, { enabled: v }, t(v ? 'agents.toasts.on' : 'agents.toasts.off', { name: a.name }))} />
-                    {editable && <ChevronRight aria-hidden className="hidden size-4 shrink-0 text-muted-foreground/60 @2xl:block rtl:-scale-x-100" />}
-                  </li>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                    )} />
                 );
               })}
             </ul>
-          </GroupedList>
+          </div>
         )}
         {!canEdit && <p className="text-xs text-muted-foreground">{t('agents.readOnly')}</p>}
       </div>
@@ -328,6 +260,7 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
           onChannelsChange={channels.update} onOpenSetup={onOpenSetup}
           onOpenChange={(open) => { if (!open) setEditing(null); }}
           onSaved={(agent, created) => {
+            void channels.load();
             if (created) { setFilter('all'); setQuery(''); void load(); toast.success(t('agents.toasts.created')); }
             else { setAgents((all) => (all ?? []).map((a) => (a.id === agent.id ? agent : a))); toast.success(t('agents.toasts.saved')); }
           }} />

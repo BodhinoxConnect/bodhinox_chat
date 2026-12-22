@@ -25652,6 +25652,7 @@
       "failed": "Não deu certo. Tente novamente."
     },
     "agents": {
+      "title": "Seus agentes",
       "filterAll": "Todos",
       "filterOn": "Ativados",
       "filterOff": "Desativados",
@@ -26408,7 +26409,22 @@
       "handover": "Eu passaria esta para uma pessoa.",
       "ask": "Pergunte o que um cliente perguntaria",
       "askHint": "Testa {name}. Nada é enviado aos clientes.",
-      "send": "Perguntar ao Khaga"
+      "send": "Perguntar ao Khaga",
+      "openSetup": "Abrir Configuração",
+      "wake": "Acordar o Khaga",
+      "reconnectLine": "{name} precisa ser conectado novamente.",
+      "reconnect": "Reconectar",
+      "noAgentLine": "Ninguém está respondendo em {name} agora.",
+      "chooseAgent": "Escolher um agente",
+      "unansweredLine": "Não consegui responder a este cliente.",
+      "askedCount": "{count, plural, one {Perguntado # vez} other {Perguntado # vezes}}",
+      "teach": "Ensine-me a resposta",
+      "teachSave": "Ensinar ao Khaga",
+      "cancel": "Cancelar",
+      "thanksAdmin": "Obrigado. Vou me lembrar disso.",
+      "thanksAgent": "Obrigado. Agora um administrador pode adicionar isso ao que eu sei.",
+      "next": "Próximo",
+      "count": "{n} de {total}"
     }
   },
   "SettingsRedesign": {

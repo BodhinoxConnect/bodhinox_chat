@@ -1,0 +1,14 @@
+/* A skill's icon in a small dark window, lit from below in Khaga's orange while the skill is on (ai-preview.tsx). */
+.lamp {
+  position: relative; isolation: isolate; overflow: hidden; flex: none; display: grid; place-items: center; width: 60px; height: 60px; border-radius: 18px;
+  background: radial-gradient(120% 90% at 50% -20%, #2b2b33, #101014 65%); color: rgb(255 255 255 / .5); transition: color 400ms ease;
+}
+.lamp svg { width: 25px; height: 25px; transition: filter 400ms ease, translate 500ms var(--spring-smooth); }
+.lamp::before {
+  content: ''; position: absolute; z-index: -1; inset: 0; opacity: 0; translate: 0 40%; transition: opacity 400ms ease, translate 700ms var(--spring-smooth);
+  background: radial-gradient(75% 60% at 50% 104%, #ff9a2e, rgb(255 122 18 / .55) 45%, transparent 100%);
+}
+.lamp[data-lit] { color: #fff; }
+.lamp[data-lit]::before { opacity: 1; translate: 0 0; }
+.lamp[data-lit] svg { translate: 0 -2px; filter: drop-shadow(0 0 7px rgb(255 176 84 / .9)); }
+@media (prefers-reduced-motion: reduce) { .lamp, .lamp svg, .lamp::before { transition: none; } }

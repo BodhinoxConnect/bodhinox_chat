@@ -25652,6 +25652,7 @@
       "failed": "That did not work. Try again."
     },
     "agents": {
+      "title": "Your agents",
       "filterAll": "All",
       "filterOn": "On",
       "filterOff": "Off",
@@ -26408,7 +26409,22 @@
       "handover": "I'd hand this one to a person.",
       "ask": "Ask me what a customer would ask",
       "askHint": "Tests {name}. Nothing is sent to customers.",
-      "send": "Ask Khaga"
+      "send": "Ask Khaga",
+      "openSetup": "Open Setup",
+      "wake": "Wake Khaga",
+      "reconnectLine": "{name} needs to be connected again.",
+      "reconnect": "Reconnect",
+      "noAgentLine": "Nobody is answering {name} right now.",
+      "chooseAgent": "Choose an agent",
+      "unansweredLine": "I couldn't answer this customer.",
+      "askedCount": "{count, plural, one {Asked # time} other {Asked # times}}",
+      "teach": "Teach me the answer",
+      "teachSave": "Teach Khaga",
+      "cancel": "Cancel",
+      "thanksAdmin": "Thank you. I'll remember that.",
+      "thanksAgent": "Thank you. An admin can now add it to what I know.",
+      "next": "Next",
+      "count": "{n} of {total}"
     }
   },
   "SettingsRedesign": {

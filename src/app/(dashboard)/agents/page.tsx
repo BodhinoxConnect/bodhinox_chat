@@ -135,7 +135,7 @@ export default function AgentsPage() {
                   <Button type="button" variant="outline" className="min-h-11 sm:min-h-8" onClick={() => openTab('setup')}>{t('setupCard.action')}</Button>
                 </section>
               )}
-              <AgentsPanel canEdit={canEdit} canTest={canSend} newRequest={newAgent} onOpenSetup={() => openTab('setup')} />
+              <AgentsPanel canEdit={canEdit} canTest={canSend} newRequest={newAgent} onOpenSetup={() => openTab('setup')} onOpenTab={openTab} />
               {/* P4 UI preview: more things the agent can do (not saved yet); each card carries the Preview pill. */}
               <div className="mt-6"><AiSkillsPreview /></div>
             </div>

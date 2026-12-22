@@ -25652,6 +25652,7 @@
       "failed": "실패했습니다. 다시 시도하세요."
     },
     "agents": {
+      "title": "내 에이전트",
       "filterAll": "전체",
       "filterOn": "켜짐",
       "filterOff": "꺼짐",
@@ -26408,7 +26409,22 @@
       "handover": "이건 사람에게 넘길게요.",
       "ask": "고객이 물어볼 만한 것을 물어보세요",
       "askHint": "{name} 테스트입니다. 고객에게 전송되지 않아요.",
-      "send": "Khaga에게 묻기"
+      "send": "Khaga에게 묻기",
+      "openSetup": "설정 열기",
+      "wake": "Khaga 깨우기",
+      "reconnectLine": "{name}을(를) 다시 연결해야 해요.",
+      "reconnect": "다시 연결",
+      "noAgentLine": "지금 {name}에는 답하는 에이전트가 없어요.",
+      "chooseAgent": "에이전트 선택",
+      "unansweredLine": "이 고객에게는 답하지 못했어요.",
+      "askedCount": "{count}번 물어봤어요",
+      "teach": "답을 알려 주세요",
+      "teachSave": "Khaga에게 알려 주기",
+      "cancel": "취소",
+      "thanksAdmin": "고마워요. 기억해 둘게요.",
+      "thanksAgent": "고마워요. 이제 관리자가 제 지식에 추가할 수 있어요.",
+      "next": "다음",
+      "count": "{n}/{total}"
     }
   },
   "SettingsRedesign": {
