@@ -22,6 +22,7 @@ export const PERSON_MEDIA_MESSAGES = {
   not_public: 'The link is not a public https address',
   redirect: 'The link redirects; use the direct link to the file',
   not_found: 'The link did not open',
+  refused: 'The website refused to open the link; "Retry failed" checks it again',
   wrong_type: 'The link is not a file type this template accepts',
   too_large: 'The file is larger than WhatsApp allows',
   unreachable: 'The link could not be reached; "Retry failed" checks it again',
@@ -32,6 +33,11 @@ const CHECK_TIMEOUT_MS = 5_000;
 /** Distinct links per transaction, and how many are opened at a time. */
 const CHECK_BATCH = 40;
 const CHECK_PARALLEL = 4;
+/** Some file hosts answer 403 to a request that does not say what it is, although Meta would get the file. */
+const CHECK_HEADERS = { 'User-Agent': 'BodhinoxConnect-LinkCheck/1.0', Accept: '*/*' };
+/** Links that did not answer are opened again this many times, a minute apart, before those people are failed. */
+export const MAX_LINK_RECHECKS = 3;
+export const LINK_RECHECK_DELAY_MS = 60_000;
 
 /**
  * What is wrong with a link by its text alone, or null. The app's own address is refused too: a per-person link is never one
@@ -56,10 +62,12 @@ export type PersonMediaCheck = { ok: true } | { ok: false; final: boolean; messa
 export async function checkPersonMediaLink(url: string, kind: MediaHeaderKind): Promise<PersonMediaCheck> {
   const refuse = (problem: keyof typeof PERSON_MEDIA_MESSAGES, final = true): PersonMediaCheck =>
     ({ ok: false, final, message: PERSON_MEDIA_MESSAGES[problem] });
-  const res = await safeFetch(url, { method: 'GET', headers: {} }, { timeoutMs: CHECK_TIMEOUT_MS, discardBody: true });
+  const res = await safeFetch(url, { method: 'GET', headers: CHECK_HEADERS }, { timeoutMs: CHECK_TIMEOUT_MS, discardBody: true });
   if (!res.ok) return res.error === 'invalid_url' || res.error === 'blocked' ? refuse('not_public') : refuse('unreachable', false);
   if (res.status >= 300 && res.status < 400) return refuse('redirect');
   if (res.status === 429 || res.status >= 500) return refuse('unreachable', false);
+  // Only our own check may be turned away here, so this is not final.
+  if (res.status === 401 || res.status === 403) return refuse('refused', false);
   if (res.status < 200 || res.status >= 300) return refuse('not_found');
   const spec = MEDIA_HEADER_SPECS[kind];
   // No type or length declared passes (the rule of template-header-handle): Meta applies its own limits and reports the person as failed.
@@ -73,18 +81,22 @@ export async function checkPersonMediaLink(url: string, kind: MediaHeaderKind): 
  * Checks every link the campaign's pending people have that was not checked yet, each distinct link once, and fails the people
  * whose link cannot be used. Run by the dispatch pass before it sends anything. `done` is false when the pass ran out of time
  * or the campaign was stopped; the next pass goes on where this one ended, because every handled row leaves the selection.
+ * Links that did not answer (their host, or our own network, may be down for a moment) stay pending and give `waiting`, so
+ * the caller tries again later; with `lastTry` those people are failed too.
  */
 export async function checkCampaignMediaLinks(
   accountId: string,
   broadcastId: string,
   kind: MediaHeaderKind,
-  { deadline, assertLease, shouldStop }: { deadline: number; assertLease: () => void; shouldStop: () => Promise<boolean> },
-): Promise<{ done: boolean; worked: boolean; stopped?: boolean }> {
+  { deadline, assertLease, shouldStop, lastTry }:
+    { deadline: number; assertLease: () => void; shouldStop: () => Promise<boolean>; lastTry: boolean },
+): Promise<{ done: boolean; worked: boolean; stopped?: boolean; waiting?: boolean }> {
   const run = <T>(work: (tx: TenantTransaction) => Promise<T>) => withTenant({ accountId, role: 'owner' }, work, getWorkerPrisma());
   let checked = 0;
   let refused = 0;
-  const finish = (result: { done: boolean; stopped?: boolean }) => {
-    if (checked) console.info('[person-media] campaign links checked', { broadcastId, checked, refused });
+  const held: string[] = [];
+  const finish = (result: { done: boolean; stopped?: boolean; waiting?: boolean }) => {
+    if (checked || held.length) console.info('[person-media] campaign links checked', { broadcastId, checked, refused, unanswered: held.length });
     return { ...result, worked: checked > 0 };
   };
   for (;;) {
@@ -92,16 +104,19 @@ export async function checkCampaignMediaLinks(
       SELECT DISTINCT header_media_url AS url FROM broadcast_recipients
       WHERE account_id=${accountId}::uuid AND broadcast_id=${broadcastId}::uuid AND status='pending'
         AND header_media_url IS NOT NULL AND header_media_checked_at IS NULL
+        AND header_media_url <> ALL(${held}::text[])
       LIMIT ${CHECK_BATCH}`)).map((row) => row.url);
-    if (!links.length) return finish({ done: true });
+    if (!links.length) return finish(held.length ? { done: false, waiting: true } : { done: true });
 
     const passed: string[] = [];
+    const heldBefore = held.length;
     const failed = new Map<string, { final: boolean; message: string; urls: string[] }>();
     for (let i = 0; i < links.length; i += CHECK_PARALLEL) {
       const slice = links.slice(i, i + CHECK_PARALLEL);
       const results = await Promise.all(slice.map((url) => checkPersonMediaLink(url, kind)));
       results.forEach((result, n) => {
         if (result.ok) { passed.push(slice[n]); return; }
+        if (!lastTry && result.message === PERSON_MEDIA_MESSAGES.unreachable) { held.push(slice[n]); return; }
         const group = failed.get(result.message) ?? { final: result.final, message: result.message, urls: [] };
         group.urls.push(slice[n]);
         failed.set(result.message, group);
@@ -119,9 +134,12 @@ export async function checkCampaignMediaLinks(
         WHERE account_id=${accountId}::uuid AND broadcast_id=${broadcastId}::uuid AND status='pending'
           AND header_media_checked_at IS NULL AND header_media_url = ANY(${group.urls}::text[])`;
     });
-    checked += links.length;
-    refused += links.length - passed.length;
+    const handled = links.length - (held.length - heldBefore);
+    checked += handled;
+    refused += handled - passed.length;
     if (await shouldStop()) return finish({ done: false, stopped: true });
+    // So many without an answer: more likely an outage than bad links, so the rest waits as well.
+    if (held.length >= CHECK_BATCH || (held.length && Date.now() >= deadline)) return finish({ done: false, waiting: true });
     if (Date.now() >= deadline) return finish({ done: false });
   }
 }

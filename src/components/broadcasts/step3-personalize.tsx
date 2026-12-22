@@ -221,7 +221,8 @@ export function Step3Personalize({
   }, [mediaHeaderType, template.header_media_url]);
 
   // A picture or file per person (v3.1-a): "one per person" stays open until its column is picked.
-  const canPickColumn = mediaPerPersonEnabled && csvColumns.length > 0 && !!mediaHeaderType && templateKindOf(template) === 'standard';
+  const canPickColumn = mediaPerPersonEnabled && csvColumns.length > 0 && !!mediaHeaderType && templateKindOf(template) === 'standard'
+    && template.status === 'APPROVED';
   const [perPersonOpen, setPerPersonOpen] = useState(false);
   const perPerson = canPickColumn && (perPersonOpen || !!headerMediaColumn);
 

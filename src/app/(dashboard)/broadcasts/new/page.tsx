@@ -58,7 +58,7 @@ const INSTAGRAM_STEPS: StepKey[] = ['audience', 'message', 'review'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Only a standard template with a picture, video or document header can carry a file per person. */
-const ownMediaHeader = (template: MessageTemplate | null) => !!template && templateKindOf(template) === 'standard' && isMediaHeaderKind(template.header_type);
+const ownMediaHeader = (template: MessageTemplate | null) => template?.status === 'APPROVED' && templateKindOf(template) === 'standard' && isMediaHeaderKind(template.header_type);
 
 // `useSearchParams` requires a Suspense boundary or the production build
 // bails out of prerendering this page.

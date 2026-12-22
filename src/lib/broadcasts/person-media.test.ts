@@ -42,7 +42,8 @@ describe('checkPersonMediaLink', () => {
   });
 
   it('reads the status', async () => {
-    for (const [status, expected] of [[302, refused('redirect')], [404, refused('not_found')], [403, refused('not_found')],
+    for (const [status, expected] of [[302, refused('redirect')], [404, refused('not_found')], [410, refused('not_found')],
+      [401, refused('refused', false)], [403, refused('refused', false)],
       [429, refused('unreachable', false)], [503, refused('unreachable', false)]] as const) {
       answer({ status });
       expect(await checkPersonMediaLink(LINK, 'image'), String(status)).toEqual(expected);
@@ -64,9 +65,9 @@ describe('checkPersonMediaLink', () => {
     }
   });
 
-  it('never reads the file', async () => {
+  it('says what it is, and never reads the file', async () => {
     answer({});
     await checkPersonMediaLink(LINK, 'image');
-    expect(h.fetch.mock.calls).toEqual([[LINK, { method: 'GET', headers: {} }, { timeoutMs: 5000, discardBody: true }]]);
+    expect(h.fetch.mock.calls).toEqual([[LINK, { method: 'GET', headers: { 'User-Agent': 'BodhinoxConnect-LinkCheck/1.0', Accept: '*/*' } }, { timeoutMs: 5000, discardBody: true }]]);
   });
 });

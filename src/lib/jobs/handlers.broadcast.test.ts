@@ -23,7 +23,7 @@ const h = vi.hoisted(() => ({
   paced: [] as unknown[][],
   claimers: [] as unknown[][],
   mediaKind: null as null | string,
-  mediaPhase: { done: true, worked: false } as { done: boolean; worked: boolean; stopped?: boolean },
+  mediaPhase: { done: true, worked: false } as { done: boolean; worked: boolean; stopped?: boolean; waiting?: boolean },
   mediaCalls: [] as unknown[][],
 }));
 
@@ -53,6 +53,7 @@ vi.mock('@/lib/whatsapp/send-pacing', () => ({ paceBulkSend: async (...args: unk
 const claim = async () => 1;
 vi.mock('@/lib/broadcasts/cost-cap', () => ({ makeCostClaimer: async (...args: unknown[]) => { h.claimers.push(args); return claim; } }));
 vi.mock('@/lib/broadcasts/person-media', () => ({
+  MAX_LINK_RECHECKS: 3, LINK_RECHECK_DELAY_MS: 60_000,
   checkCampaignMediaLinks: async (...args: unknown[]) => { h.steps.push('links'); h.mediaCalls.push(args); return h.mediaPhase; },
 }));
 vi.mock('@/lib/broadcasts/send-window', () => ({
@@ -358,6 +359,25 @@ describe('broadcast.dispatch of a campaign with a file per person (v3.1-a)', () 
     expect([h.claimed, h.delivered, h.unlocked]).toEqual([0, 0, 1]);
     expect(h.enqueued).toEqual([['broadcast.dispatch', { broadcastId: BROADCAST, scope: 'pending' },
       expect.objectContaining({ tenantId: ACCOUNT, requeueCompleted: true, dedupeKey: `broadcast:${BROADCAST}:media:job-1` })]]);
+  });
+
+  it('waits a minute for links that did not answer, a bounded number of times', async () => {
+    const lastTry = () => (h.mediaCalls.at(-1)![3] as { lastTry: boolean }).lastTry;
+    const run = (linkRechecks?: number) => handleJob({ ...job, payload: { ...job.payload, ...(linkRechecks ? { linkRechecks } : {}) } } as unknown as Job);
+    h.mediaPhase = { done: false, worked: false, waiting: true };
+    const before = Date.now();
+    await run();
+    expect(lastTry()).toBe(false);
+    await run(2);
+    expect(lastTry()).toBe(false);
+    expect(h.delivered).toBe(0);
+    expect(h.enqueued.map((call) => (call as unknown[])[1])).toEqual([1, 3].map((linkRechecks) => ({ broadcastId: BROADCAST, scope: 'pending', linkRechecks })));
+    expect(((h.enqueued[0] as unknown[])[2] as { runAt: Date }).runAt.getTime()).toBeGreaterThanOrEqual(before + 60_000);
+    // The last try may still run out of time: the next pass stays the last try.
+    h.mediaPhase = { done: false, worked: true };
+    await run(3);
+    expect(lastTry()).toBe(true);
+    expect((h.enqueued[2] as unknown[])[1]).toEqual({ broadcastId: BROADCAST, scope: 'pending', linkRechecks: 3 });
   });
 
   it('sends nothing once stopped; a closed send window gets its own wait', async () => {

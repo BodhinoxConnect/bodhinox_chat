@@ -61,8 +61,8 @@ const byContact = async (id: string) => Object.fromEntries((await rows(id)).map(
 const jobs = (id: string) => q('SELECT payload FROM jobs WHERE dedupe_key=$1', [`broadcast:${id}:initial`]);
 const pass = (broadcastId: string, payload: Raw = {}) => handleJob({ id: randomUUID(), type: 'broadcast.dispatch', tenant_id: A,
   payload: { broadcastId, ...payload }, attempts: 1, max_attempts: 5, lease_token: randomUUID() });
-const check = (id: string, accountId = A) => checkCampaignMediaLinks(accountId, id, 'image',
-  { deadline: Date.now() + 30_000, assertLease: () => {}, shouldStop: async () => false });
+const check = (id: string, accountId = A, lastTry = true) => checkCampaignMediaLinks(accountId, id, 'image',
+  { deadline: Date.now() + 30_000, assertLease: () => {}, shouldStop: async () => false, lastTry });
 const file = (values: object = {}) => ({ ok: true, status: 200, contentType: 'image/png', body: '', ...values });
 const on = () => { vi.stubEnv('CAMPAIGN_FALLBACK_VALUES_ENABLED', 'true'); vi.stubEnv('CAMPAIGN_MEDIA_PER_PERSON_ENABLED', 'true'); };
 
@@ -243,6 +243,7 @@ describe.skipIf(!ownerUrl || !workerUrl)('safer personalised campaigns on Postgr
         [photos([link('a')], { templateId: textId, variables: { '1': { type: 'static', value: 'x' } } }), /no picture, video or document header/],
         [photos([link('a')], { templateId: carouselId }), /no picture, video or document header/],
         [photos([link('a')], { templateId: pendingId, whenApproved: true }), /needs an approved template/],
+        [photos([link('a')], { headerMediaUrl: link('shared') }), /not both/],
         [photos([link('a')], { headerMediaColumn: 'nope' }), /no "nope" column/],
         [photos(['http://cdn.example.org/a.png', '']), /No row has a usable https link in column "photo"/],
         [photos([link('a'), link('b')], { abTest: { templateId: imageId, variables: {} } }), /cannot be combined with an A\/B test/],
@@ -284,12 +285,36 @@ describe.skipIf(!ownerUrl || !workerUrl)('safer personalised campaigns on Postgr
     it('stops between batches when the campaign is stopped or time is up', async () => {
       const id = await create(photos(Array.from({ length: 41 }, (_, i) => link(`n${i}`))));
       const run = (values: { deadline: number; stop: boolean }) => checkCampaignMediaLinks(A, id, 'image',
-        { deadline: values.deadline, assertLease: () => {}, shouldStop: async () => values.stop });
+        { deadline: values.deadline, assertLease: () => {}, shouldStop: async () => values.stop, lastTry: true });
       expect(await run({ deadline: Date.now() + 30_000, stop: true })).toEqual({ done: false, worked: true, stopped: true });
       expect(h.fetch).toHaveBeenCalledTimes(40);
       expect(await run({ deadline: 0, stop: false })).toEqual({ done: false, worked: true });
       expect(await run({ deadline: 0, stop: false })).toEqual({ done: true, worked: false });
       expect(h.fetch).toHaveBeenCalledTimes(41);
+    });
+
+    it('keeps people whose link did not answer waiting, and sends nothing until it is settled', async () => {
+      const id = await create(photos([link('ok'), link('late'), link('page')]));
+      h.fetch.mockImplementation(async (url: string) => url === link('late') ? { ok: false, error: 'network' } : file(url === link('page') ? { status: 404 } : {}));
+      await pass(id);
+      expect(h.send).not.toHaveBeenCalled();
+      const of = async (url: string) => { const r = (await rows(id)).find((row) => row.header_media_url === url)!; return [r.status, r.checked]; };
+      expect([await of(link('ok')), await of(link('late')), await of(link('page'))]).toEqual([['pending', true], ['pending', false], ['failed', false]]);
+      expect((await q('SELECT payload FROM jobs WHERE dedupe_key LIKE $1', [`broadcast:${id}:media:%`]))).toEqual([{ payload: { broadcastId: id, scope: 'pending', linkRechecks: 1 } }]);
+      // The host is back: only the open link is asked again, and both people get their own file.
+      h.fetch.mockReset();
+      h.fetch.mockResolvedValue(file());
+      await pass(id, { scope: 'pending', linkRechecks: 1 });
+      expect(h.fetch.mock.calls.map(([url]) => url)).toEqual([link('late')]);
+      expect(h.send.mock.calls.map(([args]) => args.messageParams.headerMediaUrl).sort()).toEqual([link('late'), link('ok')]);
+    });
+
+    it('stops asking after a batch without an answer', async () => {
+      const id = await create(photos(Array.from({ length: 41 }, (_, i) => link(`n${i}`))));
+      h.fetch.mockResolvedValue({ ok: false, error: 'network' });
+      expect(await check(id, A, false)).toEqual({ done: false, worked: false, waiting: true });
+      expect(h.fetch).toHaveBeenCalledTimes(40);
+      expect((await rows(id)).every((r) => r.status === 'pending' && !r.checked)).toBe(true);
     });
 
     it('leaves our own skips out of "Retry failed", and takes a link that did not answer', async () => {
@@ -337,7 +362,7 @@ describe.skipIf(!ownerUrl || !workerUrl)('safer personalised campaigns on Postgr
     it('checks an unreachable link again on "Retry failed" and then sends that person their file', async () => {
       const id = await create(photos([link('late')]));
       h.fetch.mockResolvedValueOnce({ ok: false, error: 'timeout' });
-      await pass(id);
+      await pass(id, { linkRechecks: 3 });
       expect(h.send).not.toHaveBeenCalled();
       expect(await broadcast(id)).toMatchObject({ status: 'failed', failed_count: 1 });
       await pass(id, { scope: 'failed', retryId: randomUUID() });
