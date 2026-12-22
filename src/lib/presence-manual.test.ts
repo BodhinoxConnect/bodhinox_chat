@@ -9,6 +9,10 @@ let doc: EventTarget & { visibilityState: string };
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
+/** Answers /api/presence/away while the status route is 404, as with AGENT_STATUS_V2_ENABLED off. */
+const awayOnly = (answer: () => Response | Promise<Response>) =>
+  authFetch.mockImplementation(async (url: string) => (url === '/api/presence/status' ? json({ error: 'Not found' }, 404) : answer()));
+
 beforeEach(async () => {
   vi.resetModules();
   authFetch.mockReset();
@@ -21,8 +25,9 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('the Away switch (saved per member on the server)', () => {
   it('starts available and reads the saved value from the server', async () => {
-    authFetch.mockResolvedValue(json({ away: true }));
+    awayOnly(() => json({ away: true }));
     expect(mod.isManualAway()).toBe(false);
+    expect(mod.isStatusV2Available()).toBe(false);
     await mod.refreshManualAway();
     expect(authFetch).toHaveBeenCalledWith('/api/presence/away', { cache: 'no-store' });
     expect(mod.isManualAway()).toBe(true);
@@ -51,12 +56,12 @@ describe('the Away switch (saved per member on the server)', () => {
   });
 
   it('keeps the last known value when the read fails, and ignores a malformed answer', async () => {
-    authFetch.mockResolvedValueOnce(json({ away: true }));
+    awayOnly(() => json({ away: true }));
     await mod.refreshManualAway();
-    authFetch.mockRejectedValueOnce(new Error('offline'));
+    awayOnly(() => { throw new Error('offline'); });
     await mod.refreshManualAway();
     expect(mod.isManualAway()).toBe(true);
-    authFetch.mockResolvedValueOnce(json({ away: 'no' }));
+    awayOnly(() => json({ away: 'no' }));
     await mod.refreshManualAway();
     expect(mod.isManualAway()).toBe(true);
   });
@@ -69,5 +74,38 @@ describe('the Away switch (saved per member on the server)', () => {
     await mod.refreshManualAway();
     expect(storage.getItem).not.toHaveBeenCalled();
     expect(storage.setItem).not.toHaveBeenCalled();
+  });
+});
+
+describe('available, busy, away (v3.0-d, while the server has the status route)', () => {
+  it('reads the status, and saves both ways through the new route', async () => {
+    authFetch.mockImplementation(async () => json({ status: 'busy', on_shift: false }));
+    await mod.refreshManualAway();
+    expect(authFetch).toHaveBeenCalledTimes(1);
+    expect([mod.isStatusV2Available(), mod.isManualAway()]).toEqual([true, false]);
+    authFetch.mockImplementation(async () => json({ status: 'away', on_shift: true }));
+    expect(await mod.setManualAway(true)).toBe(true);
+    const [url, init] = authFetch.mock.calls[1];
+    expect([url, init.method, JSON.parse(init.body)]).toEqual(['/api/presence/status', 'PUT', { status: 'away' }]);
+    expect(mod.isManualAway()).toBe(true);
+  });
+
+  it('a read that began before a save does not put the old status back', async () => {
+    let answerRead!: (value: Response) => void;
+    authFetch.mockImplementationOnce(() => new Promise<Response>((resolve) => { answerRead = resolve; }));
+    const reading = mod.refreshManualAway();
+    authFetch.mockImplementationOnce(async () => json({ status: 'away', on_shift: true }));
+    await mod.setManualStatus('away');
+    answerRead(json({ status: 'available', on_shift: true }));
+    await reading;
+    expect(mod.isManualAway()).toBe(true);
+  });
+
+  it('keeps what it knows when the status route fails for another reason than 404', async () => {
+    authFetch.mockImplementationOnce(async () => json({ status: 'away', on_shift: true }));
+    await mod.refreshManualAway();
+    authFetch.mockImplementationOnce(async () => json({}, 500));
+    await mod.refreshManualAway();
+    expect([mod.isStatusV2Available(), mod.isManualAway()]).toEqual([true, true]);
   });
 });
