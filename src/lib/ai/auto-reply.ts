@@ -916,7 +916,8 @@ export async function recordUnreadableInbound(args: Pick<DispatchArgs, 'accountI
 
 /**
  * Queue the delayed retry of a rate-limited inbound, run just after the
- * limiter's window resets. True when queued; false when there is nothing to
+ * limiter's window resets. The job key uses our own message row id: on the
+ * website chat the message id is chosen by the visitor's browser. True when queued; false when there is nothing to
  * retry against (no inbound ids), the retries are used up, or the enqueue
  * failed (logged as a reason code only).
  */
@@ -936,7 +937,7 @@ async function deferRateLimited(args: DispatchArgs, attempt: number, resetAt: nu
     }, {
       tenantId: args.accountId,
       runAt: new Date(Date.now() + delayMs),
-      dedupeKey: `ai-autoreply-retry:${args.inboundMessageId}:${next}`,
+      dedupeKey: `ai-autoreply-retry:${args.inboundRowId}:${next}`,
       maxAttempts: 3,
     })
     return true
@@ -947,7 +948,8 @@ async function deferRateLimited(args: DispatchArgs, attempt: number, resetAt: nu
 }
 
 /**
- * Queue the burst wait: the same dispatch, AI_BURST_WAIT_MS from now. True when
+ * Queue the burst wait: the same dispatch, AI_BURST_WAIT_MS from now, keyed by
+ * our own message row id (as deferRateLimited). True when
  * queued; false without inbound ids or when the enqueue failed (logged as a
  * reason code only), and the caller answers straight away.
  */
@@ -964,7 +966,7 @@ async function deferForBurst(args: DispatchArgs): Promise<boolean> {
     }, {
       tenantId: args.accountId,
       runAt: new Date(Date.now() + AI_BURST_WAIT_MS),
-      dedupeKey: `ai-autoreply-burst:${args.inboundMessageId}`,
+      dedupeKey: `ai-autoreply-burst:${args.inboundRowId}`,
       maxAttempts: 3,
     })
     return true

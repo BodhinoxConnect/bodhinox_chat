@@ -24,7 +24,10 @@ import { InlineError } from "@/components/ui/inline-error";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { CampaignHeader } from "@/components/broadcasts/campaign-ui";
 import { WebFormStatusBadge } from "@/components/web-forms/web-form-builder";
-import { createWebForm, deleteWebForm, listWebForms, type WebFormSummary } from "@/components/web-forms/web-form-api";
+import {
+  createWebForm, deleteWebForm, getWebFormSettings, listWebForms, saveWebFormSettings, type WebFormSummary,
+} from "@/components/web-forms/web-form-api";
+import { ANSWER_RETENTION_DAYS } from "@/lib/web-forms/config";
 
 export default function WebFormsPage() {
   const router = useRouter();
@@ -165,6 +168,8 @@ export default function WebFormsPage() {
         </GroupedList>
       )}
 
+      <AnswerRetention canManage={canManage} />
+
       <Sheet open={createOpen} onOpenChange={setCreateOpen}>
         <SheetContent>
           <SheetHeader>
@@ -186,5 +191,65 @@ export default function WebFormsPage() {
         </SheetContent>
       </Sheet>
     </div>
+  );
+}
+
+/** Days finished answers with no contact are kept. Everyone sees it, admins change it; hidden when it cannot be read. */
+function AnswerRetention({ canManage }: { canManage: boolean }) {
+  const t = useTranslations("WebForms.list");
+  const [days, setDays] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { min, max } = ANSWER_RETENTION_DAYS;
+
+  useEffect(() => {
+    let cancelled = false;
+    getWebFormSettings().then((value) => { if (!cancelled) setDays(String(value)); }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
+
+  async function save() {
+    if (days === null || saving) return;
+    const value = Number(days);
+    setSaved(false);
+    if (!days.trim() || !Number.isInteger(value) || value < min || value > max) { setError(t("retentionInvalid")); return; }
+    setError(null);
+    setSaving(true);
+    try {
+      const result = await saveWebFormSettings(value);
+      if (result === "saved") setSaved(true);
+      else setError(result === "invalid" ? t("retentionInvalid") : t("retentionError"));
+    } catch {
+      setError(t("retentionError"));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (days === null) return null;
+  return (
+    <form className="space-y-3 rounded-xl border border-border p-4" noValidate onSubmit={(e) => { e.preventDefault(); void save(); }}>
+      <div className="space-y-0.5">
+        <h2 className="text-sm font-medium">{t("retentionTitle")}</h2>
+        <p className="text-xs text-muted-foreground">{t("retentionHelp")}</p>
+      </div>
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="space-y-1.5">
+          <Label htmlFor="web-form-retention">{t("retentionDays")}</Label>
+          <Input id="web-form-retention" type="number" inputMode="numeric" min={min} max={max} step={1} className="w-28" value={days}
+            disabled={!canManage || saving} aria-invalid={error !== null}
+            onChange={(e) => { setDays(e.target.value); setSaved(false); setError(null); }} />
+        </div>
+        {canManage && (
+          <Button type="submit" variant="outline" disabled={saving}>
+            {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+            {t("retentionSave")}
+          </Button>
+        )}
+        {saved && <p role="status" className="pb-2 text-xs text-muted-foreground">{t("retentionSaved")}</p>}
+      </div>
+      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+    </form>
   );
 }

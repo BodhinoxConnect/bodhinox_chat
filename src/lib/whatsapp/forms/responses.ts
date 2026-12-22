@@ -9,7 +9,7 @@
 
 import type { TenantTransaction } from '@/lib/db/tenant';
 import type { DataClient } from '@/lib/data/types';
-import { writeContactField } from '@/lib/contacts/field-write';
+import { fillEmptyContactField, writeContactField } from '@/lib/contacts/field-write';
 import { getT } from '@/lib/i18n/translate';
 import { normaliseFormDefinition } from './definition';
 import { formInputFields } from './flow-json';
@@ -150,6 +150,17 @@ function saveValue(field: FormField, value: FormAnswer): string {
   return displayAnswer(field, value).trim().slice(0, 255);
 }
 
+/** The answered `save_to` fields: form field id, contact field key and the text to store. */
+function saveTargets(definition: FormDefinition, answers: FormAnswers): { id: string; key: string; text: string }[] {
+  return formInputFields(definition).flatMap((field) => {
+    const target = field.save_to;
+    const value = answers[field.id];
+    if (!target || value === undefined) return [];
+    const text = saveValue(field, value);
+    return text ? [{ id: field.id, key: target.kind === 'contact_field' ? target.field : `custom:${target.field_id}`, text }] : [];
+  });
+}
+
 /**
  * Applies the form's `save_to` mappings for a trusted submission through
  * the shared contact field writer. Returns how many fields were written;
@@ -163,16 +174,31 @@ export async function applyFormSaveTo(
   answers: FormAnswers,
 ): Promise<number> {
   let written = 0;
-  for (const field of formInputFields(definition)) {
-    const target = field.save_to;
-    const value = answers[field.id];
-    if (!target || value === undefined) continue;
-    const text = saveValue(field, value);
-    if (!text) continue;
-    const key = target.kind === 'contact_field' ? target.field : `custom:${target.field_id}`;
+  for (const { key, text } of saveTargets(definition, answers)) {
     if (await writeContactField(db, accountId, contactId, key, text)) written += 1;
   }
   return written;
+}
+
+/**
+ * applyFormSaveTo for a web form opened from a personal link: fills empty contact fields only (the link may have been
+ * forwarded). `different` holds the ids of the form fields whose answer is not what the contact already has.
+ */
+export async function fillFormSaveTo(
+  db: DataClient,
+  accountId: string,
+  contactId: string,
+  definition: FormDefinition,
+  answers: FormAnswers,
+): Promise<{ written: number; different: string[] }> {
+  let written = 0;
+  const different: string[] = [];
+  for (const { id, key, text } of saveTargets(definition, answers)) {
+    const result = await fillEmptyContactField(db, accountId, contactId, key, text);
+    if (result === 'written') written += 1;
+    else if (result === 'different') different.push(id);
+  }
+  return { written, different };
 }
 
 /** A form's current definition, or null when it no longer exists. */

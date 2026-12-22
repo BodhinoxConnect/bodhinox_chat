@@ -434,6 +434,12 @@ function WebFormResponses({ formId, definition }: { formId: string; definition: 
                   {inputs.map((f) => (
                     <TableCell key={f.id} className="max-w-[16rem] truncate text-sm">
                       {formatAnswer(row.answers?.[f.id], t("yes"), t("no"), titles.get(f.id))}
+                      {(row.conflict_fields ?? []).includes(f.id) && (
+                        <Badge variant="outline" title={t("differentValueHint")}
+                          className="mt-1 flex w-fit rounded-full border-transparent bg-amber-500/12 px-2.5 text-xs font-medium text-amber-700 dark:text-amber-400">
+                          {t("differentValue")}
+                        </Badge>
+                      )}
                     </TableCell>
                   ))}
                 </TableRow>

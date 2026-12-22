@@ -257,7 +257,7 @@ describe('Instagram reliability (Phase 1)', () => {
     expect(h.enqueueJob).toHaveBeenCalledTimes(1)
     const [type, , options] = h.enqueueJob.mock.calls[0]
     expect(type).toBe(AI_AUTO_REPLY_BURST_JOB)
-    expect(options).toMatchObject({ tenantId: 'acct-1', dedupeKey: 'ai-autoreply-burst:mid.in-1' })
+    expect(options).toMatchObject({ tenantId: 'acct-1', dedupeKey: 'ai-autoreply-burst:row-1' })
     expect(h.generateReply).not.toHaveBeenCalled()
     expect(h.send).not.toHaveBeenCalled()
   })
