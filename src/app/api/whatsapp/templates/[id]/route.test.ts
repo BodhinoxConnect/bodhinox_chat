@@ -231,6 +231,20 @@ describe('template edit — kinds and status history', () => {
     )
   }
 
+  it('refuses a WhatsApp call button before Meta while its switch is off (left-a)', async () => {
+    const buttons = [{ type: 'VOICE_CALL', text: 'Call now' }]
+    vi.stubEnv('WHATSAPP_CALLING_ENABLED', 'true')
+    try {
+      expect((await patchWith({ buttons })).status).toBe(400)
+      expect(meta.editMessageTemplate).not.toHaveBeenCalled()
+      vi.stubEnv('WHATSAPP_CALL_HOURS_ENABLED', 'true')
+      expect((await patchWith({ buttons })).status).toBe(200)
+      expect(meta.editMessageTemplate).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('records one edit event as PENDING after Meta accepts the edit', async () => {
     const res = await patchWith({})
     expect(res.status).toBe(200)

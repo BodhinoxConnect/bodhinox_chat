@@ -642,5 +642,9 @@
   "20270308300100_device_alert_unclear": "1eaed1aa3c18cb5a545942858a270503eb2640c06204d0e1f9ab62a627c75b5c",
   "20270308400000_instagram_auto_hide_hourly_limit": "d6b93fe6397c779f61bc2c89c84156d50ae549649ccd578d16ba5d6a6101e74c",
   "20270308400100_instagram_auto_hide_hourly_limit_validate": "e75c5c94bbf3a8bc24db5240e18149629eab7f7367c6ea556febd26e3b27dcce",
-  "20270308400200_instagram_comment_actions_auto_hour_idx": "a82e4402325871f7356515f7feec0641ed2bf1e68d2bec03b50c3c72749738e9"
+  "20270308400200_instagram_comment_actions_auto_hour_idx": "a82e4402325871f7356515f7feec0641ed2bf1e68d2bec03b50c3c72749738e9",
+  "20270311100000_whatsapp_call_hours": "c83be05e3217a4716056047b7ed9f13204d3432fb9691c7a860d333fc964da9a",
+  "20270311100100_whatsapp_calls_outside_hours": "9ca0940d5cbfb60e63d55ea2e3e57400c7894ea353b1ebbb0e755c4a67e1b56f",
+  "20270311100200_whatsapp_call_hours_validate": "c759e787fa25520f03809c68dc1b5b6abe76b33d65b84b4a00169468f37b73d0",
+  "20270311100300_whatsapp_calls_outside_hours_validate": "cfd2d8ec47b084623a76ac504c8ba732ec3f082da841d1e4b9cd1d9b8e860c32"
 }

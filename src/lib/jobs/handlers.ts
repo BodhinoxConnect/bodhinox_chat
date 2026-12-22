@@ -571,6 +571,12 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'whatsapp.call_orphan_terminate')
       // v2.0-c: asks Meta once; an unclear result is never sent again.
       await (await import('@/lib/whatsapp/calling/orphan-call')).runOrphanTerminate(accountId, uuid(job.payload.callId));
+    else if (job.type === 'whatsapp.call_hours_reject')
+      // left-a: asks Meta once to decline; an unclear result is never sent again.
+      await (await import('@/lib/whatsapp/calling/hours-reject')).runHoursReject(accountId, uuid(job.payload.callId));
+    else if (job.type === 'whatsapp.missed_call_message')
+      // left-a: sent at most once per call; an unclear result waits in Needs review.
+      await (await import('@/lib/whatsapp/calling/missed-call-message')).runMissedCallMessage(accountId, uuid(job.payload.callId));
     else if (job.type === 'whatsapp.call_recording_finalize')
       // v2.0-e: safe to run again; runs whatever the switch says, so stored chunks always settle.
       await (await import('@/lib/calls/recordings')).finalizeRecording(accountId, uuid(job.payload.recordingId));

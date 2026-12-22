@@ -4,12 +4,13 @@
 import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
 import pg from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { MetaApiError } from '../meta-api';
-import { CallingError, recheckCalling, setCalling, type CallingMetaClient } from './settings';
+import { setCallHoursSettings } from './call-hours-settings';
+import { CallingError, getCallingState, recheckCalling, setCalling, type CallingMetaClient } from './settings';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -133,5 +134,64 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp calling switch on 
       tx.$executeRaw`UPDATE whatsapp_call_settings SET calling_enabled=false WHERE whatsapp_config_id=${cfg}::uuid`)).resolves.toBe(0);
     await expect(setCalling({ accountId: A, userId: agentA, role: 'agent' }, cfg, true, client)).rejects.toThrow();
     expect(client.updateCallSettings).not.toHaveBeenCalled();
+  });
+
+  describe('calling hours and the missed-call message (left-a)', () => {
+    const week = { mon: [{ start: '09:00', end: '18:00' }] };
+    const input = (missed: Partial<Parameters<typeof setCallHoursSettings>[2]['missed_call']> = {}) => ({
+      mode: 'custom' as const, week, missed_call: { enabled: true, text: 'Private wording', template_name: 'call_back', template_language: 'en_US', ...missed },
+    });
+    beforeAll(async () => {
+      await owner.query(`INSERT INTO message_templates(account_id,user_id,name,category,language,body_text,status,waba_id) VALUES
+        ($1,$2,'call_back','Utility','en_US','We missed your call.','APPROVED',$3), ($1,$2,'call_offer','Marketing','en_US','We missed your call.','APPROVED',$3),
+        ($1,$2,'call_name','Utility','en_US','Hi {{1}}','APPROVED',$3), ($1,$2,'call_other','Utility','en_US','We missed your call.','APPROVED','another-waba')`, [A, ownerA, `52${seed}`]);
+    });
+    beforeEach(() => {
+      vi.stubEnv('WHATSAPP_CALLING_ENABLED', 'true');
+      vi.stubEnv('WHATSAPP_CALL_HOURS_ENABLED', 'true');
+    });
+    afterEach(() => vi.unstubAllEnvs());
+
+    it('an admin saves the six columns only; the audit row has no message text', async () => {
+      await owner.query("UPDATE whatsapp_call_settings SET calling_enabled=true, auto_permission_request=true WHERE account_id=$1", [A]);
+      const before = await settings();
+      const state = await setCallHoursSettings(asAdmin, cfg, input());
+      expect(state).toMatchObject({
+        enabled: true, call_hours: { mode: 'custom', week },
+        missed_call: { enabled: true, text: 'Private wording', template_name: 'call_back', template_language: 'en_US', template_usable: true },
+      });
+      expect(await settings()).toEqual({
+        ...before, updated_at: expect.any(Date), updated_by: adminA, call_hours_mode: 'custom', call_hours: week, missed_call_message_enabled: true, missed_call_message: 'Private wording',
+        missed_call_template_name: 'call_back', missed_call_template_language: 'en_US',
+      });
+      const audits = await all("SELECT resource_id, metadata FROM audit_logs WHERE account_id=$1 AND action='calls.hours_settings'", [A]);
+      expect(audits).toEqual([{ resource_id: cfg, metadata: { mode: 'custom', missed_call: true, template: 'call_back' } }]);
+    });
+
+    it('says when the saved template can no longer be sent, and hides both blocks while the switch is off', async () => {
+      const read = () => withTenant(asAdmin, (tx) => getCallingState(tx, A, cfg));
+      await owner.query("UPDATE message_templates SET status='PAUSED' WHERE account_id=$1 AND name='call_back'", [A]);
+      expect((await read()).missed_call?.template_usable).toBe(false);
+      await owner.query("UPDATE message_templates SET status='APPROVED' WHERE account_id=$1 AND name='call_back'", [A]);
+      vi.stubEnv('WHATSAPP_CALL_HOURS_ENABLED', '');
+      const state = await read();
+      expect(state).not.toHaveProperty('call_hours');
+      expect(state).not.toHaveProperty('missed_call');
+    });
+
+    it('refuses a template that is marketing, needs a value, belongs to another WhatsApp account or does not exist', async () => {
+      const before = await settings();
+      for (const template_name of ['call_offer', 'call_name', 'call_other', 'call_gone']) {
+        await expect(setCallHoursSettings(asAdmin, cfg, input({ template_name }))).rejects.toMatchObject({ code: 'invalid_template' });
+      }
+      expect(await settings()).toEqual(before);
+    });
+
+    it('keeps an agent (RLS) and another workspace out', async () => {
+      const before = await settings();
+      await expect(setCallHoursSettings({ accountId: A, userId: agentA, role: 'agent' }, cfg, { ...input(), mode: 'always' })).rejects.toThrow();
+      await expect(setCallHoursSettings({ accountId: randomUUID(), userId: adminA, role: 'admin' }, cfg, input())).rejects.toMatchObject({ reason: 'not_found' });
+      expect(await settings()).toEqual(before);
+    });
   });
 });

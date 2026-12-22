@@ -38,6 +38,7 @@ export function CallRow({ call, chatHref }: { call: CallListItem; chatHref: stri
       <TableCell>
         <span className="flex flex-wrap items-center gap-1.5">
           <Badge variant="secondary">{t(`statuses.${kind === 'incoming' || kind === 'outgoing' ? 'answered' : kind}`)}</Badge>
+          {call.outside_hours && <Badge variant="secondary" data-call-outside-hours>{t('outsideHours')}</Badge>}
           {call.returned === false && <Badge variant="destructive" data-call-not-returned>{t('notReturned')}</Badge>}
         </span>
       </TableCell>

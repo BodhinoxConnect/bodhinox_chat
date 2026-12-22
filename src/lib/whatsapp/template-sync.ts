@@ -17,6 +17,7 @@
  */
 import type { DataClient } from '@/lib/data/types'
 import type { TenantContext } from '@/lib/db/tenant'
+import { callHoursEnabled } from '@/lib/whatsapp/calling/flag'
 import { decrypt } from '@/lib/whatsapp/encryption'
 import { WHATSAPP_GRAPH_BASE } from '@/lib/whatsapp/graph-version'
 import { templateTtlEnabled, ttlFromMeta } from '@/lib/whatsapp/template-ttl'
@@ -122,7 +123,7 @@ function normalizeQualityScore(
     : null
 }
 
-function parseButtons(metaButtons: MetaButton[] | undefined): TemplateButton[] {
+export function parseButtons(metaButtons: MetaButton[] | undefined): TemplateButton[] {
   if (!metaButtons?.length) return []
   const out: TemplateButton[] = []
   for (const b of metaButtons) {
@@ -151,6 +152,10 @@ function parseButtons(metaButtons: MetaButton[] | undefined): TemplateButton[] {
           text: b.text,
           example: Array.isArray(b.example) ? b.example[0] ?? '' : b.example ?? '',
         })
+        break
+      case 'VOICE_CALL':
+        // left-a: kept only while the call button is switched on, dropped as before otherwise.
+        if (callHoursEnabled()) out.push({ type: 'VOICE_CALL', text: b.text ?? '' })
         break
       // OTP, FLOW, etc — out of scope for v1; drop silently.
     }

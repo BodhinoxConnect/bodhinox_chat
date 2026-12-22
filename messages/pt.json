@@ -6065,6 +6065,7 @@
       "placeholderUrlWarning": "Este ainda é o link de exemplo (example.com). Substitua pela sua própria URL antes de enviar.",
       "placeholderPhoneWarning": "Este ainda é o número de exemplo (+10000000000). Substitua pelo telefone da sua empresa antes de enviar.",
       "btnFlow": "Formulário",
+      "btnVoiceCall": "Chamada do WhatsApp",
       "flowFormLabel": "Formulário aberto por este botão",
       "flowFormPick": "Escolha um formulário publicado",
       "flowFormPicked": "Formulário escolhido. Escolha de novo para trocar.",
@@ -9733,6 +9734,9 @@
       "buttonPlaceholderUrl": "O botão #{n} ainda usa o link de exemplo {url}. Substitua-o pelo seu próprio link antes de enviar o modelo.",
       "buttonPlaceholderPhone": "O botão #{n} ainda usa o número de exemplo {phone}. Substitua-o pelo telefone da sua empresa antes de enviar o modelo.",
       "tooManyFlowButtons": "Os modelos podem ter no máximo {max} botão de formulário (encontrados {got}).",
+      "tooManyVoiceCallButtons": "Os modelos podem ter no máximo {max} botão de chamada do WhatsApp (encontrados {got}).",
+      "voiceCallButtonTextTooLong": "Botão #{n}: o texto de um botão de chamada do WhatsApp pode ter no máximo {max} caracteres.",
+      "voiceCallButtonOff": "Os botões de chamada do WhatsApp não estão ativados aqui. Remova o botão para enviar este modelo.",
       "flowButtonMissingForm": "Botão {n}: escolha um formulário publicado.",
       "flowButtonBadScreen": "Botão {n}: a primeira tela do formulário não é válida. Escolha o formulário de novo.",
       "flowButtonBadAction": "Botão {n}: este tipo de botão de formulário não é compatível.",
@@ -11643,6 +11647,27 @@
         "checkFailed": "Não foi possível falar com a Meta para verificar este número. Tente novamente em um minuto.",
         "invalid": "Escolha se as chamadas ficam ativadas ou desativadas."
       }
+    },
+    "callHours": {
+      "title": "Horário de chamadas",
+      "modeAlways": "Sempre",
+      "modeWorkspace": "Igual ao horário de atendimento",
+      "modeCustom": "Horário próprio",
+      "declineHint": "Fora desse horário a chamada é recusada e registrada como perdida. Sem nenhum dia aberto, as chamadas tocam a qualquer hora. Vale o fuso horário do espaço de trabalho.",
+      "missedSwitch": "Enviar uma mensagem após uma chamada perdida",
+      "messageLabel": "Mensagem",
+      "messagePlaceholder": "Desculpe, não conseguimos atender sua chamada. Como podemos ajudar?",
+      "messageHint": "Só é enviada se o cliente escreveu para você nas últimas 24 horas. Caso contrário, é enviado o modelo abaixo, ou nada. Nunca é enviada a contatos que cancelaram o recebimento.",
+      "templateName": "Nome do modelo",
+      "templateLanguage": "Idioma",
+      "templateHint": "Um modelo de utilidade aprovado e sem variáveis, usado quando a janela de 24 horas está fechada.",
+      "templateUnusable": "Este modelo não pode ser enviado agora. Verifique se é um modelo de utilidade aprovado e sem variáveis.",
+      "save": "Salvar",
+      "saved": "Horário de chamadas atualizado",
+      "saveFailed": "Não foi possível atualizar o horário de chamadas.",
+      "invalidHours": "Adicione pelo menos um dia aberto com horários válidos.",
+      "invalidTemplate": "Escolha um modelo de utilidade aprovado deste número e sem variáveis, ou deixe o nome e o idioma vazios.",
+      "missedCallEmpty": "Primeiro escreva uma mensagem ou escolha um modelo."
     },
     "marketingRoute": {
       "title": "Entrega de marketing otimizada",
@@ -25680,6 +25705,7 @@
         "noAnswer": "Sem resposta"
       },
       "notReturned": "Sem retorno",
+      "outsideHours": "Fora do horário de chamadas",
       "formerMember": "Ex-membro da equipe",
       "openChat": "Abrir conversa",
       "export": "Exportar CSV",

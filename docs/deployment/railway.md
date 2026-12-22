@@ -791,6 +791,17 @@ Inbox AiSensy-style layout, contacts filters and logo: no migration, no new rout
 - **Watch:** `whatsapp_calls` with `direction='outbound' AND status='unknown'` (an unclear dial or no closing webhook; never dialled again), the log line `[calls] orphan terminate` (the worker ended a call that WhatsApp placed although the dial looked unclear; `refused` or `uncertain` means it may have run until the customer hung up), permission events with `outcome='uncertain'`, and unroutable webhooks with the event `CALL_OUTBOUND_UNKNOWN`. Logs carry no SDP, phone numbers or message text.
 - **Rollback:** unset both variables and redeploy. First let live calls end, or run `UPDATE whatsapp_calls SET status='unknown', ended_by='sweep', ended_at=now(), sdp_answer=NULL, updated_at=now() WHERE direction='outbound' AND status IN ('dialing','accepted');`. Leave the migrations in place; older code ignores the new tables and columns.
 
+### Calling hours, missed-call message and template call button (left-a), off by default
+
+- **Migrations:** `20270311100000_whatsapp_call_hours` (six columns on `whatsapp_call_settings` and one check, NOT VALID), `20270311100100_whatsapp_calls_outside_hours` (`whatsapp_calls.outside_hours`, its check NOT VALID, and a column grant for the app role), then `20270311100200` and `20270311100300` validate the two checks. Each runs in one transaction with `lock_timeout = '5s'`. Additive; every existing row keeps its behaviour (`always`, message off).
+- **Before switching on:** calling itself (v2.0-a, with the fix-j corrections) must be live, that is `WHATSAPP_CALLING_ENABLED` and its build variable.
+- **Switch (off until set), in this order:** `WHATSAPP_CALL_HOURS_ENABLED=true` on Bodhinox-Worker first, then on Bodhinox-Web together with the build variable `NEXT_PUBLIC_WHATSAPP_CALL_HOURS_ENABLED=true` (a Dockerfile `ARG`; redeploy so the image is rebuilt). With only the web on, an admin can save hours that the worker does not apply yet.
+- **Jobs (worker, one per call):** `whatsapp.call_hours_reject` declines a call outside hours; `whatsapp.missed_call_message` sends the message 5 seconds after a missed call. Neither repeats an unclear request.
+- **Owner steps:** in Settings → WhatsApp choose the number's calling hours; to reach customers outside the 24-hour window, name an approved utility template without variables. To use the call button, create a template with it and wait for Meta's approval; Meta decides whether the number must have calling on.
+- **Done when:** a real test call outside hours, from a phone that wrote to the number in the last 24 hours, is declined, shows in Inbox → Calls as missed with **Outside calling hours**, and one message arrives.
+- **Watch:** the log lines `[calls] hours reject` and `[calls] missed-call message` (call id and outcome only; many `refused` or `uncertain` rejects mean customers hear the phone ring out), `[calls] calling hours not read` (the call rang as if open), and Needs review for unclear sends.
+- **Rollback:** unset both variables and redeploy. Calls ring at any time again and queued jobs do nothing. Leave the migrations in place; older code ignores the columns.
+
 ### Call recording (v2.0-e), off by default
 
 - **Migration:** `20270210500000_call_recordings` (in one transaction with `lock_timeout = '5s'`) adds `whatsapp_call_recording_settings` (one row per workspace, admins write) and `whatsapp_call_recordings` (one row per recorded call, worker writes), both with forced RLS. Additive only; nothing to backfill and no existing check is replaced.

@@ -626,6 +626,8 @@ export type TemplateButton =
   | { type: 'URL'; text: string; url: string; example?: string }
   | { type: 'PHONE_NUMBER'; text: string; phone_number: string }
   | { type: 'COPY_CODE'; text: string; example: string }
+  /** left-a: starts a WhatsApp call to the number that sent the template. */
+  | { type: 'VOICE_CALL'; text: string }
   /**
    * Opens a WhatsApp form (Meta Flow). `flow_id` is the form's Meta flow
    * id; each send carries a fresh flow token so the submission maps back.
