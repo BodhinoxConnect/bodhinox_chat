@@ -4,6 +4,7 @@
 //     started_at, conversation_id, contact: { id, name, phone } | null, number: { id, label } }], mine: [{ ...same,
 //     status: 'connecting' | 'live', accepted_at }] }. Phone numbers are masked for members who see masked numbers.
 //     Never returns SDP or Meta's call id. Polled by the shell every poll_ms (no realtime event for call rows).
+//     fix-j: the poll of a member a call rings for as its target is also their ring acknowledgement (renews their presence).
 import { getCurrentAccount } from '@/lib/auth/account';
 import { hasMinRole } from '@/lib/auth/roles';
 import { listActiveCalls } from '@/lib/calls/call-actions';

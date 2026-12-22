@@ -109,6 +109,20 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Sending a ringing call to a
     expect(await lists(asAdmin)).toEqual({ rings: [id], watches: [] });
   });
 
+  it('a teammate whose tab is gone loses the call after 15 seconds without an acknowledgement (fix-j)', async () => {
+    const id = await addCall('ringing');
+    await owner.query("UPDATE member_presence SET last_seen_at=now() - interval '40 seconds' WHERE account_id=$1 AND user_id=$2", [A, ravi]);
+    await redirectCall(asAgent, id, { userIds: [ravi] });
+    expect(await lists(asAgent)).toEqual({ rings: [], watches: [] });
+    await owner.query("UPDATE whatsapp_calls SET updated_at=now() - interval '20 seconds' WHERE id=$1", [id]);
+    expect(await lists(asAgent)).toEqual({ rings: [id], watches: [] });
+    expect(await lists(asAdmin)).toEqual({ rings: [id], watches: [] });
+    // Their browser is there after all: its poll acknowledges, and only they ring again.
+    expect((await lists(asRavi)).rings).toEqual([id]);
+    expect(await lists(asAgent)).toEqual({ rings: [], watches: [] });
+    expect(await lists(asAdmin)).toEqual({ rings: [], watches: [[id, 'Ravi']] });
+  });
+
   it('an assigned call rings for the assignee; only they and admins may send it; admins may take it', async () => {
     const id = await addCall('ringing', null, A, conversation);
     expect(await lists(asOwner)).toEqual({ rings: [], watches: [[id, 'Asha Agent']] });

@@ -12,6 +12,12 @@ export const CLAIM_TTL_SECONDS = 15;
  */
 export const ACCEPT_SETTLE_SECONDS = 30;
 
+/** fix-j: a call rings only for its target while their browser has asked for calls within this many seconds. */
+export const RING_ACK_SECONDS = 15;
+
+/** fix-j: a target's calls poll renews their presence when it is older than this, so not on every poll. */
+export const RING_ACK_TOUCH_SECONDS = 5;
+
 /** How often a signed-in tab asks GET /api/calls/active while calling is on. */
 export const ACTIVE_POLL_MS = 4_000;
 

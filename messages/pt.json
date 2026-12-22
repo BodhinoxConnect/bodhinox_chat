@@ -25867,7 +25867,11 @@
       "loadFailed": "Não foi possível carregar os colegas. Tente de novo.",
       "ringingFor": "Tocando para {name}",
       "takeOver": "Assumir",
-      "targetUnavailable": "Esse colega não pode atender esta chamada agora"
+      "targetUnavailable": "Esse colega não pode atender esta chamada agora",
+      "close": "Fechar",
+      "watchingCount": "{count, plural, one {# chamada tocando para um colega} other {# chamadas tocando para colegas}}",
+      "show": "Ver chamadas",
+      "hide": "Ocultar chamadas"
     },
     "bridge": {
       "addTeammate": "Adicionar colega",
@@ -25892,7 +25896,8 @@
       "declined": "Seu colega recusou o convite",
       "failed": "Não foi possível conectar o colega. A chamada continua.",
       "micDenied": "Permita o acesso ao microfone no navegador para entrar na chamada",
-      "busy": "Um de vocês já está em outra chamada"
+      "busy": "Um de vocês já está em outra chamada",
+      "recordingNotice": "Esta chamada está sendo gravada"
     }
   },
   "Pwa": {
