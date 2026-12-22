@@ -1070,7 +1070,10 @@
       "startedFromAd": "Iniciada pelo anúncio: {headline}",
       "startedFromAdNoHeadline": "Iniciada por um anúncio",
       "startedFromPost": "Iniciada por uma publicação do Facebook ou Instagram",
-      "viewAd": "Ver anúncio"
+      "viewAd": "Ver anúncio",
+      "freeWindowOpen": "Grátis por {hours}h {minutes}min",
+      "freeWindowReplyBy": "Responda em {hours}h {minutes}min para abrir 72 horas grátis",
+      "freeWindowHint": "Estimativa. Quando você responde em até 24 horas a alguém que veio de um anúncio, a Meta não cobra as mensagens para essa pessoa por 72 horas. Conversas iniciadas no computador não contam."
     },
     "chatSource": {
       "cameFrom": "Veio de: {name}"
@@ -1271,7 +1274,8 @@
       "labels": "Etiquetas",
       "failed": "Com falha",
       "title": "Pastas",
-      "spam": "Spam"
+      "spam": "Spam",
+      "fromAds": "De anúncios"
     },
     "history": {
       "title": "Histórico do chat",
@@ -10558,7 +10562,11 @@
       "changePending": "Já há uma alteração a caminho da Meta. Aguarde até terminar.",
       "overBudgetCap": "Isso gastaria por dia mais do que o limite de orçamento diário do seu espaço de trabalho permite.",
       "nameTaken": "Já existe um público com esse nome nesta conta de anúncios.",
-      "limitReached": "Este espaço atingiu o limite de públicos. Remova um primeiro."
+      "limitReached": "Este espaço atingiu o limite de públicos. Remova um primeiro.",
+      "followupConsentRequired": "Confirme que o formulário avisa sobre as mensagens do WhatsApp antes de ligar",
+      "followupTemplateRefused": "Escolha um modelo aprovado deste número que precise só de valores de texto",
+      "followupFormNotFound": "Este formulário não foi encontrado",
+      "followupInvalid": "Confira a resposta automática: cada variável do modelo precisa de um valor e o número deve ser seu"
     },
     "instagram": {
       "instagram_not_enabled": "O Instagram não está ativado",
@@ -17390,7 +17398,47 @@
       "notOptedIn": "Os leads não recebem consentimento de WhatsApp automaticamente. As transmissões usam modelos e respeitam os descadastros.",
       "segmentName": "Leads: {form}",
       "segmentCreated": "Segmento criado para estes leads",
-      "segmentFailed": "Não foi possível criar um segmento para estes leads."
+      "segmentFailed": "Não foi possível criar um segmento para estes leads.",
+      "byAd": {
+        "title": "Leads por anúncio",
+        "empty": "Ainda não há leads de anúncios.",
+        "count": "{count, plural, one {# lead} other {# leads}}",
+        "last": "Último lead: {when}",
+        "viewLeads": "Ver leads",
+        "viewLeadsNamed": "Ver leads de {ad}",
+        "export": "Exportar CSV",
+        "exportNamed": "Exportar os leads de {ad} em CSV"
+      },
+      "followup": {
+        "queued": "Resposta automática aguardando",
+        "sent": "Resposta automática enviada",
+        "skipped": "Resposta automática não enviada",
+        "failed": "A resposta automática falhou",
+        "unclear": "Resposta automática sem confirmação",
+        "reason": {
+          "lead_too_old": "o lead tinha mais de 24 horas",
+          "disabled": "as respostas automáticas estão desligadas",
+          "lead_erased": "o lead foi excluído",
+          "plan_locked": "seu plano não inclui anúncios da Meta",
+          "connection_changed": "os anúncios da Meta foram reconectados depois",
+          "no_rule": "a resposta automática foi removida",
+          "rule_disabled": "a resposta automática foi desligada",
+          "no_consent": "o texto do formulário não foi confirmado",
+          "no_phone": "não há um número de telefone válido",
+          "contact_missing": "o contato foi excluído",
+          "contact_blocked": "o contato está bloqueado",
+          "contact_opted_out": "o contato se descadastrou",
+          "recent_followup": "já recebeu uma nas últimas 24 horas",
+          "missing_value": "um valor do modelo estava vazio",
+          "bot_paused": "as mensagens automáticas estão pausadas nesta conversa",
+          "number_unavailable": "o número do WhatsApp não está conectado",
+          "template_not_found": "o modelo não foi encontrado",
+          "template_refused": "este modelo não pode ser enviado automaticamente",
+          "provider_rejected": "o WhatsApp recusou a mensagem",
+          "outcome_unknown": "pode ter chegado; veja Para revisar em Configurações",
+          "error": "houve um erro do nosso lado; nada foi enviado"
+        }
+      }
     },
     "conversions": {
       "empty": "Ainda não há eventos de conversão.",
@@ -18232,7 +18280,42 @@
       "empty": "Ainda não há formulários instantâneos.",
       "unnamed": "Formulário sem nome",
       "viewLeads": "Ver leads",
-      "viewLeadsNamed": "Ver leads de {form}"
+      "viewLeadsNamed": "Ver leads de {form}",
+      "followup": {
+        "on": "Resposta automática ligada",
+        "off": "Resposta automática desligada",
+        "button": "Resposta automática",
+        "buttonNamed": "Resposta automática de {form}",
+        "title": "Resposta automática: {form}",
+        "description": "Quando alguém preenche este formulário, enviamos um modelo aprovado do WhatsApp. Cada lead recebe uma única vez, pelo preço normal do modelo.",
+        "loadFailed": "Não foi possível carregar as respostas automáticas.",
+        "saveFailed": "Não foi possível salvar a resposta automática.",
+        "saved": "Resposta automática salva",
+        "noTemplates": "Ainda não há modelos aprovados. Primeiro crie e envie um modelo.",
+        "template": "Modelo",
+        "chooseTemplate": "Escolha um modelo",
+        "number": "Enviar de",
+        "defaultNumber": "Número padrão",
+        "variables": "Variáveis do modelo",
+        "chooseField": "Escolha o que mostrar",
+        "emptyValueHint": "Se um lead não tiver um destes valores, nada é enviado a ele.",
+        "consent": "Este formulário avisa as pessoas de que receberão mensagens nossas no WhatsApp, e eu conferi o texto",
+        "enable": "Enviar esta resposta automática",
+        "enableHint": "Só recebem os leads que chegarem depois de você ligar. Contatos bloqueados ou descadastrados nunca recebem.",
+        "remove": "Remover",
+        "removeTitle": "Remover esta resposta automática?",
+        "removeBody": "Novos leads deste formulário deixam de receber a mensagem. Você pode configurar de novo depois.",
+        "cancel": "Cancelar",
+        "save": "Salvar",
+        "fields": {
+          "full_name": "Nome completo",
+          "first_name": "Primeiro nome",
+          "email": "E-mail",
+          "form_name": "Nome do formulário",
+          "ad_name": "Nome do anúncio",
+          "campaign_name": "Nome da campanha"
+        }
+      }
     }
   },
   "Appointments": {

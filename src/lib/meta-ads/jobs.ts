@@ -35,7 +35,7 @@ export async function handleMetaPageWebhookJob(payload: Record<string, unknown>,
  * without doing anything (no throw, so no retries). Lead fetching and syncing, the ad object
  * mirror and already-queued ad changes and creations keep running (inbound is never dropped;
  * a change already sent must settle). Conversion events settle their own row as skipped
- * (handleCapiEventJob), so nothing is left queued.
+ * (handleCapiEventJob), and so do lead form auto-replies (handleLeadFollowupJob), so nothing is left queued.
  */
 export const PLAN_GATED_META_JOBS: ReadonlySet<string> = new Set([
   'meta.ad_rules', 'meta.audience_sync', 'meta.deal_events', 'meta.insights_sync',
@@ -49,6 +49,8 @@ export async function handleMetaAdsJob(accountId: string, type: string, payload:
   switch (type) {
     case 'meta.leadgen_fetch':
       return (await import('./leads')).handleLeadgenFetchJob(accountId, payload);
+    case 'meta.lead_followup':
+      return (await import('./lead-followup')).handleLeadFollowupJob(accountId, payload, attempt);
     case 'meta.leads_sync':
       return (await import('./leads')).handleLeadsSyncJob(accountId, payload);
     case 'meta.insights_sync':

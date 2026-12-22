@@ -32,6 +32,7 @@ import {
 import { useMyTeamMembers } from '@/components/inbox/use-my-team';
 import { useAgentFilter } from '@/components/inbox/use-agent-filter';
 import type { InboxFolders } from '@/components/inbox/use-inbox-folders';
+import { AdFreeWindowChip } from '@/components/inbox/ad-referral-badge';
 import { LabelDot, LABEL_DOT_CLASS } from '@/components/inbox/label-picker';
 import { RailCreateDialog } from '@/components/inbox/rail-create-dialog';
 import { useConfirm } from '@/components/ui/confirm-dialog';
@@ -94,6 +95,7 @@ import {
   Bot,
   Clock,
   AlertTriangle,
+  Megaphone,
   ShieldAlert,
   Star,
   Pin,
@@ -259,7 +261,7 @@ const MAX_BULK = 5000;
 /** Stages offered in the toolbar's Status menu. */
 const TAB_VIEWS: readonly string[] = ['lifecycle-requesting', 'lifecycle-assigned'];
 /** Views the toolbar shows itself (Status menu and Unread), so they need no chip. */
-const TOOLBAR_VIEWS: readonly string[] = ['all', 'open', 'closed', 'unread', 'waiting', 'expiring-soon', 'favourites', 'failed', 'spam', ...TAB_VIEWS];
+const TOOLBAR_VIEWS: readonly string[] = ['all', 'open', 'closed', 'unread', 'waiting', 'expiring-soon', 'favourites', 'failed', 'spam', 'from-ads', ...TAB_VIEWS];
 
 // The tag colours Settings offers, so a tag made here looks like one made there (named by the label colour words).
 const TAG_COLOURS = [
@@ -1288,7 +1290,9 @@ export function ConversationList({
   const favouriteViews = folders ? [{ value: 'favourites' as const, label: tFolders('favourites') }] : [];
   // spam-a: WhatsApp chats only, and only while the switch is on.
   const spamViews = features?.spam && scope !== 'instagram' ? [{ value: 'spam' as const, label: tFolders('spam') }] : [];
-  const moreViews = [...attentionViews, ...favouriteViews, ...spamViews];
+  // ie-d: chats that came from an ad; WhatsApp only, and only while the switch is on.
+  const adViews = features?.ad_chats && scope !== 'instagram' ? [{ value: 'from-ads' as const, label: tFolders('fromAds') }] : [];
+  const moreViews = [...attentionViews, ...favouriteViews, ...adViews, ...spamViews];
   const moreViewOn = moreViews.find((view) => view.value === filter);
   const statusPicked = statusChoices.find((choice) => choice.on && choice.value !== 'all');
   // Nothing narrowed: the button names what it picks ("Status"), never the rail's "All chats".
@@ -1355,7 +1359,7 @@ export function ConversationList({
               <Check className={cn('size-3.5', stage.on ? 'text-primary' : 'invisible')} strokeWidth={2.5} aria-hidden />
             </DropdownMenuItem>
           ))}
-          {[...favouriteViews, ...spamViews].map((view) => (
+          {[...favouriteViews, ...adViews, ...spamViews].map((view) => (
             <DropdownMenuItem
               key={view.value}
               data-status-choice={view.value}
@@ -1364,7 +1368,7 @@ export function ConversationList({
                 selectFilter(filter === view.value ? 'all' : view.value);
               }}
             >
-              {view.value === 'spam' ? <ShieldAlert /> : <Star />}
+              {view.value === 'spam' ? <ShieldAlert /> : view.value === 'from-ads' ? <Megaphone /> : <Star />}
               <span className="flex-1">{view.label}</span>
               {view.value === 'spam' && <StatusCount value={counts?.spam ?? 0} />}
               <Check className={cn('size-3.5', filter === view.value ? 'text-primary' : 'invisible')} strokeWidth={2.5} aria-hidden />
@@ -2519,6 +2523,9 @@ export function ConversationItem({
               {t('reminderDue', { when: format.dateTime(new Date(reminderAt), { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) })}
             </span>
           </p>
+        )}
+        {conversation.ad_referral_at && (
+          <AdFreeWindowChip className="mt-0.5" referralAt={conversation.ad_referral_at} firstReplyAt={conversation.ad_first_reply_at} now={now} />
         )}
         {/* Labels first (ManyChat), then the state chips the row already had. */}
         <div className="mt-1 flex h-5 min-w-0 flex-wrap content-start items-center gap-x-1.5 overflow-hidden">

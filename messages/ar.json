@@ -1065,7 +1065,10 @@
       "startedFromAd": "بدأت من إعلان: {headline}",
       "startedFromAdNoHeadline": "بدأت من إعلان",
       "startedFromPost": "بدأت من منشور على Facebook أو Instagram",
-      "viewAd": "عرض الإعلان"
+      "viewAd": "عرض الإعلان",
+      "freeWindowOpen": "مجاني لمدة {hours} س {minutes} د",
+      "freeWindowReplyBy": "ردّ خلال {hours} س {minutes} د لفتح 72 ساعة مجانية",
+      "freeWindowHint": "تقدير. عندما ترد خلال 24 ساعة على شخص جاء من إعلان، تجعل Meta الرسائل المرسلة إليه مجانية لمدة 72 ساعة. لا تُحتسب المحادثات التي بدأت من الكمبيوتر."
     },
     "chatSource": {
       "cameFrom": "جاء من: {name}"
@@ -1266,7 +1269,8 @@
       "labels": "التصنيفات",
       "failed": "فشلت",
       "title": "المجلدات",
-      "spam": "الرسائل المزعجة"
+      "spam": "الرسائل المزعجة",
+      "fromAds": "من الإعلانات"
     },
     "history": {
       "title": "سجل المحادثة",

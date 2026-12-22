@@ -1070,7 +1070,10 @@
       "startedFromAd": "광고에서 시작: {headline}",
       "startedFromAdNoHeadline": "광고에서 시작",
       "startedFromPost": "Facebook 또는 Instagram 게시물에서 시작",
-      "viewAd": "광고 보기"
+      "viewAd": "광고 보기",
+      "freeWindowOpen": "{hours}시간 {minutes}분 동안 무료",
+      "freeWindowReplyBy": "{hours}시간 {minutes}분 안에 답장하면 72시간 무료",
+      "freeWindowHint": "예상치입니다. 광고를 보고 온 사람에게 24시간 안에 답장하면 Meta는 72시간 동안 그 사람에게 보내는 메시지를 무료로 처리합니다. 컴퓨터에서 시작한 채팅은 해당되지 않습니다."
     },
     "chatSource": {
       "cameFrom": "유입 경로: {name}"
@@ -1271,7 +1274,8 @@
       "labels": "라벨",
       "failed": "실패",
       "title": "폴더",
-      "spam": "스팸"
+      "spam": "스팸",
+      "fromAds": "광고에서 온 채팅"
     },
     "history": {
       "title": "채팅 기록",
@@ -10558,7 +10562,11 @@
       "changePending": "이 항목에 대한 변경이 이미 Meta로 전송 중입니다. 완료될 때까지 기다려 주세요.",
       "overBudgetCap": "워크스페이스의 일일 예산 한도보다 하루에 더 많이 지출하게 됩니다.",
       "nameTaken": "이 광고 계정에 같은 이름의 타겟이 이미 있습니다.",
-      "limitReached": "이 워크스페이스의 타겟 수가 한도에 도달했습니다. 먼저 하나를 삭제하세요."
+      "limitReached": "이 워크스페이스의 타겟 수가 한도에 도달했습니다. 먼저 하나를 삭제하세요.",
+      "followupConsentRequired": "켜기 전에 양식이 WhatsApp 메시지를 안내하는지 확인해 주세요",
+      "followupTemplateRefused": "텍스트 값만 필요한 이 번호의 승인된 템플릿을 선택하세요",
+      "followupFormNotFound": "이 잠재 고객 양식을 찾을 수 없습니다",
+      "followupInvalid": "자동 답장 설정을 확인하세요. 모든 템플릿 변수에 값이 필요하며 번호는 이 워크스페이스의 번호여야 합니다"
     },
     "instagram": {
       "instagram_not_enabled": "Instagram이 활성화되지 않았습니다",
@@ -17390,7 +17398,47 @@
       "notOptedIn": "잠재 고객은 WhatsApp 수신에 자동으로 동의되지 않습니다. 브로드캐스트는 템플릿을 사용하며 수신 거부를 존중합니다.",
       "segmentName": "리드: {form}",
       "segmentCreated": "이 리드로 세그먼트를 만들었습니다",
-      "segmentFailed": "이 리드로 세그먼트를 만들지 못했습니다."
+      "segmentFailed": "이 잠재 고객로 세그먼트를 만들지 못했습니다.",
+      "byAd": {
+        "title": "광고별 잠재 고객",
+        "empty": "아직 광고에서 들어온 잠재 고객이 없습니다.",
+        "count": "{count, plural, other {잠재 고객 #명}}",
+        "last": "마지막 잠재 고객 {when}",
+        "viewLeads": "잠재 고객 보기",
+        "viewLeadsNamed": "{ad}의 잠재 고객 보기",
+        "export": "CSV 내보내기",
+        "exportNamed": "{ad}의 잠재 고객을 CSV로 내보내기"
+      },
+      "followup": {
+        "queued": "자동 답장 대기 중",
+        "sent": "자동 답장 보냄",
+        "skipped": "자동 답장 보내지 않음",
+        "failed": "자동 답장 실패",
+        "unclear": "자동 답장 결과 불명확",
+        "reason": {
+          "lead_too_old": "잠재 고객이 등록된 지 24시간이 지났습니다",
+          "disabled": "자동 답장 기능이 꺼져 있습니다",
+          "lead_erased": "잠재 고객이 삭제되었습니다",
+          "plan_locked": "요금제에 Meta 광고가 포함되어 있지 않습니다",
+          "connection_changed": "그 뒤 Meta 광고를 다시 연결했습니다",
+          "no_rule": "자동 답장이 제거되었습니다",
+          "rule_disabled": "자동 답장이 꺼졌습니다",
+          "no_consent": "양식 문구가 확인되지 않았습니다",
+          "no_phone": "사용할 수 있는 전화번호가 없습니다",
+          "contact_missing": "연락처가 삭제되었습니다",
+          "contact_blocked": "차단된 연락처입니다",
+          "contact_opted_out": "수신 거부한 연락처입니다",
+          "recent_followup": "최근 24시간 안에 이미 받았습니다",
+          "missing_value": "템플릿 값이 비어 있었습니다",
+          "bot_paused": "이 채팅의 자동 메시지가 일시중지되었습니다",
+          "number_unavailable": "WhatsApp 번호가 연결되어 있지 않습니다",
+          "template_not_found": "템플릿을 찾을 수 없습니다",
+          "template_refused": "이 템플릿은 자동으로 보낼 수 없습니다",
+          "provider_rejected": "WhatsApp이 메시지를 거부했습니다",
+          "outcome_unknown": "도착했을 수 있습니다. 설정의 검토 필요 목록을 확인하세요",
+          "error": "저희 쪽에서 문제가 발생해 아무것도 보내지 않았습니다"
+        }
+      }
     },
     "conversions": {
       "empty": "아직 전환 이벤트가 없습니다.",
@@ -18232,7 +18280,42 @@
       "empty": "아직 인스턴트 양식이 없습니다.",
       "unnamed": "이름 없는 양식",
       "viewLeads": "잠재 고객 보기",
-      "viewLeadsNamed": "{form}의 잠재 고객 보기"
+      "viewLeadsNamed": "{form}의 잠재 고객 보기",
+      "followup": {
+        "on": "자동 답장 켜짐",
+        "off": "자동 답장 꺼짐",
+        "button": "자동 답장",
+        "buttonNamed": "{form} 자동 답장",
+        "title": "자동 답장: {form}",
+        "description": "누군가 이 양식을 작성하면 승인된 WhatsApp 템플릿 하나를 보냅니다. 잠재 고객마다 한 번만 보내며 일반 템플릿 요금이 적용됩니다.",
+        "loadFailed": "자동 답장을 불러오지 못했습니다.",
+        "saveFailed": "자동 답장을 저장하지 못했습니다.",
+        "saved": "자동 답장을 저장했습니다",
+        "noTemplates": "아직 승인된 템플릿이 없습니다. 먼저 템플릿을 만들어 제출하세요.",
+        "template": "템플릿",
+        "chooseTemplate": "템플릿 선택",
+        "number": "발신 번호",
+        "defaultNumber": "기본 번호",
+        "variables": "템플릿 변수",
+        "chooseField": "표시할 내용 선택",
+        "emptyValueHint": "이 중 값이 없는 잠재 고객에게는 아무것도 보내지 않습니다.",
+        "consent": "이 양식은 WhatsApp 메시지를 받게 된다고 안내하며, 제가 그 문구를 확인했습니다",
+        "enable": "이 자동 답장 보내기",
+        "enableHint": "켠 뒤에 들어온 잠재 고객만 받습니다. 차단했거나 수신 거부한 연락처에는 보내지 않습니다.",
+        "remove": "제거",
+        "removeTitle": "이 자동 답장을 제거할까요?",
+        "removeBody": "이 양식의 새 잠재 고객은 더 이상 메시지를 받지 않습니다. 나중에 다시 설정할 수 있습니다.",
+        "cancel": "취소",
+        "save": "저장",
+        "fields": {
+          "full_name": "전체 이름",
+          "first_name": "이름",
+          "email": "이메일",
+          "form_name": "양식 이름",
+          "ad_name": "광고 이름",
+          "campaign_name": "캠페인 이름"
+        }
+      }
     }
   },
   "Appointments": {
