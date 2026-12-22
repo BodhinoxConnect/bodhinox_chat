@@ -2,6 +2,7 @@
 // workspace's pairs never reach another. Meta is stubbed and the model is the in-process fake.
 import { randomUUID } from 'node:crypto'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LIMIT_CEILINGS } from '@/lib/billing/entitlements-catalogue'
 import { disconnectDatabases, getPrisma } from '@/lib/db/prisma'
 import { withTenant } from '@/lib/db/tenant'
 import { withJobScope } from '@/lib/jobs/scope'
@@ -157,7 +158,9 @@ describe.skipIf(!fixtureDatabaseUrls())('exact answers on PostgreSQL', { timeout
     expect((await listSources(admin())).find((s) => s.id === source.id)).toMatchObject({ exact_answer: true, alt_questions: ['Delivery hours'] })
     await runJob(await inbound('delivery hours?'))
     expect(sentTexts()).toEqual(['Now exact'])
-    // Left out: kept.
+    // Left out: kept, also when only the wordings are left out.
+    await updateSourceContent(admin(), source.id, { question: QUESTION, answer: 'Now exact', exact: true })
+    expect(await stored(source.id)).toEqual({ exact_answer: true, alt_questions: ['Delivery hours'] })
     await updateSourceContent(admin(), source.id, { question: QUESTION, answer: 'Again' })
     expect(await stored(source.id)).toEqual({ exact_answer: true, alt_questions: ['Delivery hours'] })
     await updateSourceContent(admin(), source.id, { question: QUESTION, answer: 'Again', exact: false, alt_questions: ['Delivery hours'] })
@@ -172,6 +175,18 @@ describe.skipIf(!fixtureDatabaseUrls())('exact answers on PostgreSQL', { timeout
     expect(await loadExactPairs(t.a.accountId)).toEqual([])
     await runJob(await inbound(QUESTION))
     expect(sentTexts()).not.toContain(ANSWER)
+  })
+
+  it('a workspace at the source ceiling: the newest pair is still used', async () => {
+    // First, because the plan's own source limit is checked on a save; the others are dated a day earlier.
+    await save()
+    await sql(`WITH s AS (INSERT INTO ai_knowledge_sources(account_id, kind, title, status, qa, exact_answer, created_at)
+        SELECT $1::uuid, 'text', 'Q'||n, 'ready', true, true, now() - interval '1 day' FROM generate_series(1,$2::int) n RETURNING id, title)
+      INSERT INTO ai_knowledge_documents(account_id, title, content, source_id) SELECT $1::uuid, title, 'Question: '||title||E'\\nAnswer: old', id FROM s`,
+    [t.a.accountId, LIMIT_CEILINGS.knowledge_sources - 1])
+    expect(await loadExactPairs(t.a.accountId)).toHaveLength(LIMIT_CEILINGS.knowledge_sources)
+    await runJob(await inbound(QUESTION))
+    expect(sentTexts()).toEqual([ANSWER])
   })
 
   it('the reply cap, a person in the chat and a health question come before a match', async () => {

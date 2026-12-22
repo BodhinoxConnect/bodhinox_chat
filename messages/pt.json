@@ -23405,6 +23405,7 @@
         "answerPlaceholder": "A resposta que a IA deve dar.",
         "exactLabel": "Enviar esta resposta palavra por palavra",
         "exactHint": "Quando a mensagem de um cliente corresponde à pergunta ou a uma das formas abaixo, a IA envia exatamente este texto. As outras mensagens recebem uma resposta normal da IA, que pode usá-lo.",
+        "exactInstagramHint": "Esta resposta é longa demais para ser enviada palavra por palavra no Instagram. Lá, a IA escreve a resposta.",
         "altLabel": "Outras formas de os clientes perguntarem",
         "altPlaceholder": "Há entrega aos domingos?",
         "altAdd": "Adicionar outra forma",
@@ -23432,6 +23433,7 @@
         "pages": "{count, plural, one {# página} other {# páginas}}",
         "noPreview": "Esta fonte não tem prévia de texto. Ela é pesquisada depois de sincronizada.",
         "exactNote": "Enviada palavra por palavra quando uma mensagem corresponde.",
+        "exactUnused": "Não é usada nas respostas aos clientes, por isso nunca é enviada palavra por palavra.",
         "altTitle": "Outras formas",
         "close": "Fechar"
       },

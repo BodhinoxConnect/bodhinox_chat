@@ -14,8 +14,10 @@ vi.mock('./webchat-send', () => {
   return { sendWebchatAiReply: h.sendWebchat, WebchatAiRefusal }
 })
 
-import { deliverExactAnswer, findExactAnswers, withExactContext } from './exact-answers'
-import type { ExactPair } from './exact-match'
+import { quotedKnowledge } from './agent-profile'
+import { assessConfidence } from './confidence'
+import { deliverExactAnswer, findExactAnswers, quotedWithExact } from './exact-answers'
+import type { ScoredPair } from './exact-match'
 import type { ScoredKnowledge } from './knowledge'
 import { WebchatAiRefusal } from './webchat-send'
 
@@ -61,18 +63,35 @@ describe('findExactAnswers', () => {
   })
 })
 
-describe('withExactContext', () => {
-  const pair = (n: number): ExactPair => ({ sourceId: `s${n}`, documentId: `d${n}`, question: `Q${n}`, alternates: [], answer: `A${n}` })
-  const chunk = { id: 'c', content: 'Found', document_id: 'd1', source_id: 's1', title: 'T', source_url: null, distance: 0.2 }
-  const scored = { chunks: [chunk], retrieval: { semanticDistances: [0.2] }, citations: [{ chunk_id: 'c' }] } as unknown as ScoredKnowledge
-  it('puts at most two pairs first, skips one already found and keeps the match evidence', () => {
-    const out = withExactContext(scored, [pair(1), pair(2), pair(3), pair(4)])
-    expect(out.chunks.map((c) => c.id)).toEqual(['exact:s2', 'exact:s3', 'c'])
-    expect(out.chunks[0].content).toBe('Question: Q2\nAnswer: A2')
-    expect(out.citations.map((c) => c.chunk_id)).toEqual(['exact:s2', 'exact:s3', 'c'])
+describe('quotedWithExact', () => {
+  const scoredPair = (n: number, answer = `A${n}`): ScoredPair =>
+    ({ score: 0.6, pair: { sourceId: `s${n}`, documentId: `d${n}`, question: `Q${n}`, alternates: [], answer } })
+  const chunk = (id: string, sourceId: string, content: string, distance: number) => ({ id, content, document_id: `d-${id}`, source_id: sourceId, title: 'T', source_url: null, distance })
+  const chunks = [chunk('best', 's1', 'fact '.repeat(80), 0.2), chunk('weak', 's9', 'other '.repeat(80), 0.7)]
+  const scored = {
+    chunks, retrieval: { semanticDistances: [0.2, 0.7], lexicalRanks: [], agreed: [] }, citations: chunks.map((c) => ({ chunk_id: c.id })),
+  } as unknown as ScoredKnowledge
+
+  it('a matched pair first, near pairs last, one already found left out, the match evidence unchanged', () => {
+    const out = quotedWithExact(scored, { match: scoredPair(2), near: [scoredPair(1), scoredPair(3)] }, null)
+    expect(out.chunks.map((c) => c.id)).toEqual(['exact:s2', 'best', 'weak', 'exact:s3'])
+    expect(out.knowledge[0]).toBe('Question: Q2\nAnswer: A2')
+    expect(out.citations.map((c) => c.chunk_id)).toEqual(['exact:s2', 'best', 'weak', 'exact:s3'])
     expect(out.citations[0]).toMatchObject({ document_id: 'd2', source_id: 's2', title: 'Q2' })
-    expect(out.retrieval).toBe(scored.retrieval)
-    expect(withExactContext(scored, [pair(1)])).toBe(scored)
+    expect(out.retrieval).toEqual(scored.retrieval)
+  })
+  it('without pairs it is what the prompt quoted before', () => {
+    expect(quotedWithExact(scored, null, null)).toEqual(quotedKnowledge(scored, null))
+    expect(quotedWithExact(scored, { match: null, near: [] }, null)).toEqual(quotedKnowledge(scored, null))
+  })
+  it('on a tight budget near pairs push no retrieved text out and the confidence stays the same', () => {
+    const near = [scoredPair(2, 'x '.repeat(300)), scoredPair(3, 'y '.repeat(300))]
+    for (const tokens of [0, 150, 250, 400, 100_000]) {
+      const [plain, out] = [quotedKnowledge(scored, { tokens }), quotedWithExact(scored, { match: null, near }, { tokens })]
+      expect(out.chunks.filter((c) => !c.id.startsWith('exact:'))).toEqual(plain.chunks)
+      expect(assessConfidence({ reply: 'ok', retrieval: out.retrieval })).toEqual(assessConfidence({ reply: 'ok', retrieval: plain.retrieval }))
+    }
+    expect(quotedWithExact(scored, { match: null, near }, { tokens: 250 }).chunks[0].id).toBe('best')
   })
 })
 

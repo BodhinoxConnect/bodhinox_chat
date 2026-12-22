@@ -19,7 +19,7 @@ import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from '@/com
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import { ACCEPTED_UPLOADS, kindKey, UPLOAD_MAX_BYTES, type KnowledgeSourceView } from './source-view';
+import { ACCEPTED_UPLOADS, kindKey, qaBody, sendsExact, tooLongForInstagram, UPLOAD_MAX_BYTES, type KnowledgeSourceView } from './source-view';
 
 export type AddMode = 'website' | 'sitemap' | 'file' | 'qa' | 'text';
 const MODES: AddMode[] = ['website', 'sitemap', 'file', 'qa', 'text'];
@@ -80,10 +80,7 @@ export function SourceDialog({ state, exactAvailable, onClose, onSaved }: {
     } else if (mode === 'qa') {
       if (!question.trim()) return fail('question');
       if (!answer.trim()) return fail('answer');
-      const body = {
-        question: question.trim(), answer: answer.trim(),
-        ...(exactAvailable ? { exact, alt_questions: exact ? alts.map((a) => a.trim()).filter(Boolean) : [] } : {}),
-      };
+      const body = qaBody({ question, answer, exact, alts }, exactAvailable);
       req = editing
         ? { path: `/api/ai/knowledge/sources/${editing.source.id}`, method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
         : { path: '/api/ai/knowledge/sources', method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'qa', ...body }) };
@@ -186,6 +183,7 @@ export function SourceDialog({ state, exactAvailable, onClose, onSaved }: {
                     <Switch id="src-exact" checked={exact} onCheckedChange={setExact} aria-describedby="src-exact-hint" />
                   </div>
                   <p id="src-exact-hint" className="text-xs text-muted-foreground">{t('add.exactHint')}</p>
+                  {exact && tooLongForInstagram(answer) && <p className="text-xs text-muted-foreground" role="status">{t('add.exactInstagramHint')}</p>}
                 </div>
               )}
               {exactAvailable && exact && (
@@ -291,7 +289,7 @@ export function SourceDetailDialog({ source, canEdit, exactAvailable, onClose, o
         )}
         {exactAvailable && source.exact_answer && (
           <div className="space-y-1.5 text-[13px]">
-            <p className="text-xs text-muted-foreground">{t('detail.exactNote')}</p>
+            <p className="text-xs text-muted-foreground">{t(sendsExact(source) ? 'detail.exactNote' : 'detail.exactUnused')}</p>
             {!!source.alt_questions?.length && (
               <>
                 <h3 className="text-sm font-medium">{t('detail.altTitle')}</h3>

@@ -1,6 +1,7 @@
 // Pure helpers for the knowledge sources panel (kept out of the component so they are unit-tested).
 
 import { LIMIT_CEILINGS } from '@/lib/billing/entitlements-catalogue'
+import { INSTAGRAM_LIMITS, utf8Bytes } from '@/lib/instagram/graph-limits'
 
 export type SourceKind = 'website' | 'sitemap' | 'file' | 'text' | 'learning'
 export type SourceStatus = 'queued' | 'crawling' | 'ready' | 'failed' | 'disabled'
@@ -101,6 +102,20 @@ export function syncProgress(source: Pick<KnowledgeSourceView, 'kind' | 'status'
   return Math.max(4, Math.min(99, Math.round((source.pages_indexed / source.page_limit) * 100)))
 }
 
+type ExactAccess = Partial<Pick<KnowledgeSourceView, 'exact_answer' | 'customer_facing' | 'min_role'>>
+/** The answer goes out word for word: marked so, and the source may answer customers. */
+export const sendsExact = (source: ExactAccess): boolean =>
+  source.exact_answer === true && source.customer_facing === true && source.min_role === 'agent'
+
+/** What the Q&A form saves; the exact answer keys only when the server offers them. */
+export const qaBody = (f: { question: string; answer: string; exact: boolean; alts: string[] }, exactAvailable: boolean) => ({
+  question: f.question.trim(), answer: f.answer.trim(),
+  ...(exactAvailable ? { exact: f.exact, alt_questions: f.exact ? f.alts.map((a) => a.trim()).filter(Boolean) : [] } : {}),
+})
+
+/** Too long for one Instagram message (counted in UTF-8 bytes), so the AI answers there instead. */
+export const tooLongForInstagram = (answer: string): boolean => utf8Bytes(answer.trim()) > INSTAGRAM_LIMITS.textBytes
+
 /** The kind label key of a source (Q&A text sources have their own, and exact answers theirs while the feature is on). */
-export const kindKey = (source: Pick<KnowledgeSourceView, 'kind' | 'qa' | 'exact_answer'>, exactOn = false): string =>
-  exactOn && source.exact_answer ? 'exact' : source.qa ? 'qa' : source.kind
+export const kindKey = (source: Pick<KnowledgeSourceView, 'kind' | 'qa'> & ExactAccess, exactOn = false): string =>
+  exactOn && sendsExact(source) ? 'exact' : source.qa ? 'qa' : source.kind

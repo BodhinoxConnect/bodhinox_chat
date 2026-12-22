@@ -23405,6 +23405,7 @@
         "answerPlaceholder": "AI가 해야 할 답변입니다.",
         "exactLabel": "이 답변을 그대로 보내기",
         "exactHint": "고객 메시지가 질문이나 아래 표현 중 하나와 일치하면 AI가 이 텍스트를 그대로 보냅니다. 다른 메시지에는 이 내용을 참고할 수 있는 일반 AI 답변이 나갑니다.",
+        "exactInstagramHint": "이 답변은 너무 길어 Instagram에서는 그대로 보낼 수 없습니다. Instagram에서는 AI가 답변을 작성합니다.",
         "altLabel": "고객이 묻는 다른 표현",
         "altPlaceholder": "일요일에도 배송되나요?",
         "altAdd": "다른 표현 추가",
@@ -23432,6 +23433,7 @@
         "pages": "{count, plural, other {#페이지}}",
         "noPreview": "이 소스는 텍스트 미리보기가 없습니다. 동기화되면 검색에 사용됩니다.",
         "exactNote": "메시지가 일치하면 그대로 보냅니다.",
+        "exactUnused": "고객 답변에 사용되지 않으므로 그대로 보내지 않습니다.",
         "altTitle": "다른 표현",
         "close": "닫기"
       },

@@ -188,14 +188,16 @@ export const sourceInputSchema = z.discriminatedUnion('kind', [
 ])
 export type SourceInput = z.infer<typeof sourceInputSchema>
 
-export interface ExactFields { exact: boolean; alts: string[] }
+/** `alts` null: the wordings were left out, so the stored ones stay. */
+export interface ExactFields { exact: boolean; alts: string[] | null }
 
 /**
  * What a save stores for the exact answer keys: null (nothing is changed) while the switch is off or the input leaves
- * `exact` out. Wordings that say the same as the question or as each other are dropped; without `exact` none are kept.
+ * `exact` out. Wordings that say the same as the question or as each other are dropped; with `exact` false none are kept.
  */
 export function exactFieldsOf(input: { question: string; exact?: boolean; alt_questions?: string[] }): ExactFields | null {
   if (!aiExactAnswersEnabled() || input.exact === undefined) return null
+  if (input.exact && !input.alt_questions) return { exact: true, alts: null }
   const seen = new Set(['', wordingKey(input.question)])
   const alts = (input.exact ? input.alt_questions ?? [] : []).filter((alt) => {
     const key = wordingKey(alt)

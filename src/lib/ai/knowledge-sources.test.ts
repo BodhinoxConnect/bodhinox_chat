@@ -183,9 +183,11 @@ describe('exact answers (ie-h)', () => {
   })
   it('drops wordings that say the same, and all of them when the pair is not exact', () => {
     vi.stubEnv('AI_EXACT_ANSWERS_ENABLED', 'true')
-    const alt_questions = ['Hi, YOUR timings', 'Open when?', 'when open', '???', 'Opening hours']
+    const alt_questions = ['Hi, YOUR timings', 'Open when?', 'open WHEN', '???', 'Opening hours']
     expect(exactFieldsOf({ ...qa, exact: true, alt_questions })).toEqual({ exact: true, alts: ['Open when?', 'Opening hours'] })
     expect(exactFieldsOf({ ...qa, exact: false, alt_questions })).toEqual({ exact: false, alts: [] })
+    // Wordings left out: the stored ones stay.
+    expect(exactFieldsOf({ ...qa, exact: true })).toEqual({ exact: true, alts: null })
   })
 })
 

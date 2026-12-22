@@ -6,7 +6,7 @@ import { DEFAULT_HANDOFF_RULES, emptyAgentProfile, type HandoffRules } from './a
 const h = vi.hoisted(() => ({
   profile: vi.fn(), context: vi.fn(), knowledge: vi.fn(), generateReply: vi.fn(), engineSendText: vi.fn(), recordReplyEvent: vi.fn(),
   reserveAi: vi.fn(), releaseAi: vi.fn(), settleAi: vi.fn(), pairs: vi.fn(), rpc: vi.fn(),
-  order: [] as string[],
+  typing: vi.fn(), order: [] as string[],
   state: { conv: {} as Record<string, unknown>, newest: 'wamid.1', update: null as Record<string, unknown> | null },
 }))
 vi.mock('@/lib/inbox/handoff-reminder', () => ({ alertHandoffUnassigned: vi.fn(async () => 'skipped') }))
@@ -32,11 +32,11 @@ vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }))
 vi.mock('@/lib/jobs/queue', () => ({ enqueueJob: vi.fn() }))
 vi.mock('@/lib/flows/meta-send', () => ({
   engineSendText: h.engineSendText,
-  loadAccountMetaCredentials: async () => { throw new Error('none') },
+  loadAccountMetaCredentials: async () => ({ phoneNumberId: 'p', accessToken: 't' }),
   conversationNumberDisconnected: async () => false,
   conversationNumberOnPhoneApp: async () => false,
 }))
-vi.mock('@/lib/whatsapp/meta-api', () => ({ sendTypingIndicator: vi.fn(), MetaApiError: class MetaApiError extends Error { httpStatus = 400 } }))
+vi.mock('@/lib/whatsapp/meta-api', () => ({ sendTypingIndicator: h.typing, MetaApiError: class MetaApiError extends Error { httpStatus = 400 } }))
 vi.mock('./admin-client', () => ({
   databaseAdmin: () => ({
     from: (table: string) => {
@@ -117,6 +117,17 @@ describe('a message that matches', () => {
     expect(last().provider).toBeUndefined()
   })
 
+  it("marks the customer's message as read once, also when the model answers after all", async () => {
+    h.typing.mockImplementation(async () => { expect(h.engineSendText).not.toHaveBeenCalled() })
+    await run()
+    expect(h.typing).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ messageId: 'wamid.1' }))
+    h.typing.mockReset().mockRejectedValue(new Error('meta'))
+    h.pairs.mockResolvedValue([{ ...PAIR, content: `Question: What are your timings\nAnswer: ${'x'.repeat(4097)}` }])
+    await run()
+    expect(h.typing).toHaveBeenCalledOnce()
+    expect(sent()).toEqual([ANSWER, 'A model answer.'])
+  })
+
   it('switch off: the pairs are never read and the model answers', async () => {
     vi.stubEnv('AI_EXACT_ANSWERS_ENABLED', '')
     await run()
@@ -179,6 +190,32 @@ describe('the limits of an AI reply come first', () => {
     await run()
     expect(last()).toMatchObject({ outcome: 'skipped', reason: 'rate_limited' })
     expect(sent()).toEqual([])
+  })
+})
+
+describe('several messages since the last reply', () => {
+  it('an older question outside the newest three still counts: the model answers everything', async () => {
+    ask('my order arrived broken', 'hi', 'please', 'what are your timings')
+    await run()
+    expect(sent()).toEqual(['A model answer.'])
+    ask('hello', 'hi', 'please', 'what are your timings')
+    await run()
+    expect(sent()).toEqual(['A model answer.', ANSWER])
+  })
+})
+
+describe('"hand off when nothing in knowledge matched"', () => {
+  beforeEach(() => setRules({ on_no_knowledge: true }))
+  it('a matched pair that cannot be sent as written counts as knowledge', async () => {
+    h.pairs.mockResolvedValue([{ ...PAIR, content: `Question: What are your timings\nAnswer: ${'x'.repeat(4097)}` }])
+    await run()
+    expect(sent()).toEqual(['A model answer.'])
+  })
+  it('a near pair does not', async () => {
+    ask('What are your prices?')
+    await run()
+    expect(sent()).toEqual([])
+    expect(last()).toMatchObject({ outcome: 'handed_off', reason: 'no_knowledge' })
   })
 })
 

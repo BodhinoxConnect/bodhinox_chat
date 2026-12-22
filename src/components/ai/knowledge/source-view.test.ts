@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isCrawled, kindKey, nextAccess, shouldPoll, sourceReason, statusVariant } from './source-view'
+import { isCrawled, kindKey, nextAccess, sendsExact, shouldPoll, sourceReason, statusVariant, tooLongForInstagram } from './source-view'
 
 describe('source view helpers', () => {
   it('maps stored reason codes and hides unknown text', () => {
@@ -27,11 +27,23 @@ describe('source view helpers', () => {
 
 describe('kindKey', () => {
   it("names an exact answer only while the feature is on", () => {
-    const exact = { kind: 'text' as const, qa: true, exact_answer: true }
+    const open = { customer_facing: true, min_role: 'agent' as const }
+    const exact = { kind: 'text' as const, qa: true, exact_answer: true, ...open }
     expect(kindKey(exact, true)).toBe('exact')
     expect(kindKey(exact)).toBe('qa')
-    expect(kindKey({ kind: 'text', qa: true }, true)).toBe('qa')
-    expect(kindKey({ kind: 'website' }, true)).toBe('website')
+    expect(kindKey({ kind: 'text', qa: true, ...open }, true)).toBe('qa')
+    expect(kindKey({ kind: 'website', ...open }, true)).toBe('website')
+  })
+  it('does not promise a source that is kept from customer replies', () => {
+    for (const closed of [{ customer_facing: false, min_role: 'agent' as const }, { customer_facing: false, min_role: 'admin' as const }]) {
+      expect(sendsExact({ exact_answer: true, ...closed })).toBe(false)
+      expect(kindKey({ kind: 'text', qa: true, exact_answer: true, ...closed }, true)).toBe('qa')
+    }
+  })
+  it("measures Instagram's limit in bytes, not characters", () => {
+    expect(tooLongForInstagram('a'.repeat(1000))).toBe(false)
+    expect(tooLongForInstagram('क'.repeat(333))).toBe(false)
+    expect(tooLongForInstagram('क'.repeat(334))).toBe(true)
   })
 })
 

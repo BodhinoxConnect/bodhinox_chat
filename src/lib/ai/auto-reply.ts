@@ -6,13 +6,13 @@ import { KNOWLEDGE_REPLY_CANDIDATES } from './defaults'
 import { earlierProductText, loadCustomerContext, loadCustomerContextForReply, loadPublicCatalogueContext } from './customer-context'
 import { generateReply } from './generate'
 import { toInstagramText, toWhatsAppText } from './whatsapp-format'
-import { buildAgentSystemPrompt, loadAgentProfileTx, loadReplyContextTokens, matchHandoffKeyword, quotedKnowledge, type AgentProfile } from './agent-profile'
+import { buildAgentSystemPrompt, loadAgentProfileTx, loadReplyContextTokens, matchHandoffKeyword, type AgentProfile } from './agent-profile'
 import { agentProfileFor, pickAgent, type AgentChannel } from './agents'
 import { assessConfidence, noKnowledgeHandoff, type RetrievalScores } from './confidence'
 import { recordUnanswered } from './unanswered'
 import { buildHandoffSummary, HANDOFF_INTERRUPTED_SUMMARY, pauseConversationForStaff, type HandoffGuardReason } from './handoff'
 import { logAiEvent } from './log'
-import { deliverExactAnswer, findExactAnswers, withExactContext } from './exact-answers'
+import { deliverExactAnswer, findExactAnswers, quotedWithExact } from './exact-answers'
 import { aiFallbackMessageEnabled } from './fallback-flag'
 import { resolveHoldingMessage } from './holding-message'
 import { classifySensitive, hasUncoveredScript } from './safety/sensitive'
@@ -543,9 +543,16 @@ export async function dispatchInboundToAiReply(
 
     // ie-h (AI_EXACT_ANSWERS_ENABLED; off: null, without a query): a saved question gets its stored answer word for word,
     // after every gate above and in place of the AI reply. An answer the channel cannot carry falls through to the AI below.
-    const exact = await findExactAnswers(accountId, recent)
+    // It must answer everything since the last reply, so every such turn is compared, not only the newest few in `recent`.
+    const exact = await findExactAnswers(accountId, recentCustomerText(messages, messages.length))
+    let typingShown = false
     if (exact?.match) {
       const { pair, score } = exact.match
+      // As before an AI reply: this also marks the customer's message as read.
+      if (inboundMessageId && whatsapp) {
+        await showTypingIndicator(db, accountId, conversationId, inboundMessageId)
+        typingShown = true
+      }
       const result = await deliverExactAnswer({
         accountId, userId: configOwnerUserId, conversationId, contactId, inboundMessageId, answer: pair.answer, channel,
         maxReplies: config.autoReplyMaxPerConversation, db, instagramSend, reservation, eligible,
@@ -570,7 +577,7 @@ export async function dispatchInboundToAiReply(
     // nothing to undo on the handoff / no-text path. Strictly
     // best-effort: a failed indicator must never cost us the reply.
     // WhatsApp only: the indicator is a WhatsApp Cloud API call.
-    if (inboundMessageId && whatsapp) {
+    if (inboundMessageId && whatsapp && !typingShown) {
       await showTypingIndicator(db, accountId, conversationId, inboundMessageId)
     }
     // Instagram: "typing..." once, fire and forget (short timeout, no retry, never fails the reply).
@@ -608,7 +615,8 @@ export async function dispatchInboundToAiReply(
       'customer',
     )
     // "Hand off when nothing in knowledge matched": no model call, so the hold is released.
-    if (noKnowledgeHandoff(rules, scored.chunks.length)) {
+    // A saved question that matched but could not be sent as written counts as knowledge; a merely near one does not.
+    if (noKnowledgeHandoff(rules, scored.chunks.length + (exact?.match ? 1 : 0))) {
       await releaseAi(reservation)
       await noteUnanswered(accountId, question, conversationId, contactId)
       await handOff(undefined, { unknown: true })
@@ -642,8 +650,7 @@ export async function dispatchInboundToAiReply(
     const contextTokens = await loadReplyContextTokens({ accountId, role: 'owner' }, getWorkerPrisma())
     const context = contextTokens === null ? null : { tokens: contextTokens, history: messages }
     // Sources and confidence evidence cover only the excerpts the prompt quotes.
-    const { knowledge, retrieval, citations } = quotedKnowledge(
-      exact ? withExactContext(scored, [...(exact.match ? [exact.match.pair] : []), ...exact.near.map((n) => n.pair)]) : scored, context)
+    const { knowledge, retrieval, citations } = quotedWithExact(scored, exact, context)
     const systemPrompt = buildAgentSystemPrompt(promptProfile, {
       mode: 'auto_reply',
       knowledge,

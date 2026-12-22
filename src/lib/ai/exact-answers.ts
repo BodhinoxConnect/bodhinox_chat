@@ -4,12 +4,14 @@
 // under the same reply slot and ownership checks, and no model is called. Server only. Nothing here logs content.
 import { getWorkerPrisma } from '@/lib/db/prisma'
 import { withTenant } from '@/lib/db/tenant'
+import { LIMIT_CEILINGS } from '@/lib/billing/entitlements-catalogue'
 import { cleanChatText } from '@/lib/webchat/config'
 import type { databaseAdmin } from './admin-client'
 import type { AgentChannel } from './agents'
 import { releaseAi, type AiReservation } from './budget'
+import { quotedKnowledge, type ReplyContext } from './agent-profile'
 import { aiExactAnswersEnabled } from './exact-answers-flag'
-import { EXACT_ANSWER_CONTEXT_PAIRS, EXACT_ANSWER_MAX_TEXT, matchExactAnswers, type ExactPair, type ScoredPair } from './exact-match'
+import { EXACT_ANSWER_MAX_TEXT, matchExactAnswers, type ExactPair, type ScoredPair } from './exact-match'
 import type { PreparedInstagramAiReply } from './instagram-send'
 import { citationOf, type ScoredKnowledge, type ScoredKnowledgeChunk } from './knowledge'
 import { parseQaDocument, qaDocument } from './knowledge-sources'
@@ -17,8 +19,8 @@ import { logAiEvent } from './log'
 import { sendWhatsAppReply } from './reply-send'
 import { sendWebchatAiReply, WebchatAiRefusal } from './webchat-send'
 
-/** Pairs read per message (oldest first). */
-const MAX_PAIRS = 200
+/** Pairs read per message: as many as a workspace can hold, so none is silently left out. */
+const MAX_PAIRS = LIMIT_CEILINGS.knowledge_sources
 /** WhatsApp's text limit; a longer answer cannot go as written. */
 const WHATSAPP_MAX_TEXT = 4096
 
@@ -53,15 +55,27 @@ export async function findExactAnswers(accountId: string, text: string): Promise
   }
 }
 
-/** The retrieved knowledge with the near pairs first. The match evidence is unchanged, so the confidence score is not lifted. */
-export function withExactContext(scored: ScoredKnowledge, pairs: readonly ExactPair[]): ScoredKnowledge {
+/**
+ * What the prompt quotes: a matched pair that could not be sent as written first, then the retrieved knowledge, then
+ * the near pairs in whatever room is left, so a pair that only shares filler words pushes nothing out. The match
+ * evidence is that of the retrieved knowledge alone: pairs neither raise nor lower the confidence score.
+ */
+export function quotedWithExact(scored: ScoredKnowledge, exact: { match: ScoredPair | null; near: ScoredPair[] } | null, context: ReplyContext | null) {
+  const plain = quotedKnowledge(scored, context)
+  if (!exact) return plain
   const found = new Set(scored.chunks.map((c) => c.source_id))
-  const added: ScoredKnowledgeChunk[] = pairs.filter((p) => !found.has(p.sourceId)).slice(0, EXACT_ANSWER_CONTEXT_PAIRS).map((p) => ({
+  const chunksOf = (pairs: ScoredPair[]): ScoredKnowledgeChunk[] => pairs.filter(({ pair }) => !found.has(pair.sourceId)).map(({ pair: p }) => ({
     id: `exact:${p.sourceId}`, content: qaDocument(p.question, p.answer), document_id: p.documentId, source_id: p.sourceId,
     title: p.question.slice(0, 200), source_url: null,
   }))
-  if (!added.length) return scored
-  return { ...scored, chunks: [...added, ...scored.chunks], citations: [...added.map(citationOf), ...(scored.citations ?? [])] }
+  const [first, last] = [chunksOf(exact.match ? [exact.match] : []), chunksOf(exact.near)]
+  if (!first.length && !last.length) return plain
+  const quoted = quotedKnowledge({
+    ...scored,
+    chunks: [...first, ...scored.chunks, ...last],
+    citations: [...first.map(citationOf), ...(scored.citations ?? []), ...last.map(citationOf)],
+  }, context)
+  return { ...quoted, retrieval: plain.retrieval }
 }
 
 export type ExactDelivery =
