@@ -159,10 +159,22 @@ export function buildDigestEmails(entries: DigestEntry[], options: { origin: str
   return emails;
 }
 
-/** A nodemailer error code that proves the message was not delivered. */
+/** Proves the message was not delivered: its nodemailer code, or a connection that never opened (refused, unreachable, no greeting). */
 export function isUndelivered(error: unknown): boolean {
+  const { code, syscall, timeoutType } = (error ?? {}) as { code?: unknown; syscall?: unknown; timeoutType?: unknown };
+  return (typeof code === 'string' && NOT_DELIVERED.has(code))
+    || syscall === 'connect' || timeoutType === 'CONNECT_TIMEOUT' || timeoutType === 'GREETING_TIMEOUT';
+}
+
+/** The staging guard refused the recipient: nothing left the process, so the send is neither unclear nor worth a retry. */
+export function isStagingRefusal(error: unknown): boolean {
+  return error instanceof Error && error.name === 'StagingSendRefusedError';
+}
+
+/** The nodemailer code only (EAUTH: wrong sign-in; ETIMEDOUT: outage). Its message can hold an address or a server reply. */
+export function mailErrorCode(error: unknown): string {
   const code = (error as { code?: unknown } | null)?.code;
-  return typeof code === 'string' && NOT_DELIVERED.has(code);
+  return typeof code === 'string' && /^[A-Z_0-9]{2,30}$/.test(code) ? code : 'unknown';
 }
 
 export type DigestSender = (message: DigestMessage) => Promise<void>;
@@ -200,7 +212,7 @@ export async function withDigestMailer<T>(
     try {
       await check?.();
     } catch (error) {
-      console.error(`${prefix} mail server check failed`, { error: error instanceof Error ? error.name : 'unknown' });
+      console.error(`${prefix} mail server check failed`, { code: mailErrorCode(error) });
       throw new DigestDeferredError();
     }
     return await work(send);
@@ -269,7 +281,8 @@ async function deliverDigest(accountId: string, origin: string, now: Date, send:
     } catch (error) {
       const undelivered = isUndelivered(error);
       console.error('[notifications] digest email failed', { userId: email.userId, retry: undelivered });
-      (undelivered ? released : unclear).push(...email.entryIds);
+      if (undelivered) released.push(...email.entryIds);
+      else if (!isStagingRefusal(error)) unclear.push(...email.entryIds);
     }
   }
   if (released.length || unclear.length)

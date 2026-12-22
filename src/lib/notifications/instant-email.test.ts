@@ -17,6 +17,7 @@ vi.mock('@/lib/db/tenant', () => ({
   },
 }));
 
+import { StagingSendRefusedError } from '@/lib/runtime/staging-guard';
 import { DigestDeferredError, type DigestMessage } from './digest';
 import { sendInstantAlertEmails } from './instant-email';
 
@@ -123,14 +124,22 @@ describe('sendInstantAlertEmails (v1.3-a)', () => {
     expect(ids('send_unclear_at')).toEqual([alice.id]);
   });
 
+  it('keeps a staging refusal claimed without calling it unclear (fix-c)', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    h.rows = [row()];
+    const { send } = sender(() => new StagingSendRefusedError('email'));
+    expect(await sendInstantAlertEmails(ACCOUNT, { send, now })).toMatchObject({ status: 'done', claimed: 1, sent: 0 });
+    expect(h.statements.some((s) => /send_unclear_at|sent_at=NULL/.test(s.sql))).toBe(false);
+  });
+
   it('claims nothing while the mail server does not answer, and fails the job (fix-c)', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     h.rows = [row()];
     const { send, sent } = sender();
-    await expect(sendInstantAlertEmails(ACCOUNT, { send, now, check: async () => { throw new Error('alice@example.test'); } })).rejects.toThrow(DigestDeferredError);
+    await expect(sendInstantAlertEmails(ACCOUNT, { send, now, check: async () => { throw Object.assign(new Error('alice@example.test'), { code: 'EAUTH' }); } })).rejects.toThrow(DigestDeferredError);
     expect(sent).toEqual([]);
     expect(h.statements).toEqual([]);
-    expect(error.mock.calls).toEqual([['[notifications] instant mail server check failed', { error: 'Error' }]]);
+    expect(error.mock.calls).toEqual([['[notifications] instant mail server check failed', { code: 'EAUTH' }]]);
   });
 
   it('claims an alert whose email was switched off since, without an email or a cap count (fix-c)', async () => {

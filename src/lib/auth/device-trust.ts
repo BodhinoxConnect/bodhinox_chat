@@ -262,7 +262,8 @@ export async function sendDeviceAlertEmail(
   try {
     await check?.();
   } catch (error) {
-    console.error('[auth] device alert mail server check failed', { error: error instanceof Error ? error.name : 'unknown' });
+    const { mailErrorCode } = await import('@/lib/notifications/digest');
+    console.error('[auth] device alert mail server check failed', { code: mailErrorCode(error) });
     throw new DeviceAlertDeferredError();
   }
   const claimedAt = new Date();
@@ -304,9 +305,10 @@ export async function sendDeviceAlertEmail(
     await send(message);
     return 'sent';
   } catch (error) {
-    const { isUndelivered } = await import('@/lib/notifications/digest');
+    const { isStagingRefusal, isUndelivered } = await import('@/lib/notifications/digest');
     const retry = isUndelivered(error);
     console.error('[auth] device alert email failed', { error: error instanceof Error ? error.name : 'unknown', retry });
+    if (isStagingRefusal(error)) return 'skipped';
     if (!retry) {
       await getAuthPrisma().$executeRaw`UPDATE auth_known_devices SET alert_unclear_at=NOW() WHERE id=${deviceId}::uuid AND alert_claimed_at=${claimedAt}`;
       return 'unclear';

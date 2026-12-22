@@ -14,6 +14,7 @@ vi.mock('./email', async (original) => ({
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { loadApproveNewDevices, saveApproveNewDevices } from '@/lib/account/security-settings';
 import { leaveAccount } from '@/lib/repositories/memberships';
+import { StagingSendRefusedError } from '@/lib/runtime/staging-guard';
 import { cleanupTenants, closeFixture, createTenantPair, ensureFixtureAuthEnv, fixtureDatabaseUrls, fixtureOwnerPool, type TenantPair } from '@/test/tenancy/fixtures';
 import { deleteMyAccount } from './account-deletion';
 import { hashToken, randomToken } from './csrf';
@@ -171,6 +172,32 @@ describe.skipIf(!fixtureDatabaseUrls())('[v1.4-p] device trust on a real databas
     expect(await query("SELECT 1 FROM auth_verifications WHERE user_id=$1 AND purpose='device_block'", [p.id])).toEqual([]);
     expect(JSON.stringify(errors.mock.calls)).not.toMatch(/example\.invalid|203\.0\.113/);
     expect(await sendDeviceAlertEmail(t.a.accountId, payload, { send })).toBe('sent');
+  });
+
+  it('checks the real mail server by default: nothing listening means nothing claimed (fix-c)', async () => {
+    const p = await person();
+    const { sessionId } = await signIn(p);
+    const [device] = await devices(p.id);
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.stubEnv('SMTP_URL', 'smtp://127.0.0.1:1');
+    await expect(sendDeviceAlertEmail(t.a.accountId, { deviceId: device.id, sessionId })).rejects.toMatchObject({ name: 'DeviceAlertDeferredError' });
+    // The check failed, not a send: a refused send would log 'device alert email failed'.
+    expect(errors.mock.calls).toEqual([['[auth] device alert mail server check failed', { code: 'ESOCKET' }]]);
+    expect((await devices(p.id))[0]).toMatchObject({ alert_claimed_at: null, alert_unclear_at: null });
+    expect(await query("SELECT 1 FROM auth_verifications WHERE user_id=$1 AND purpose='device_block'", [p.id])).toEqual([]);
+  });
+
+  it('a staging refusal is neither unclear nor sent again (fix-c)', async () => {
+    const p = await person();
+    const { sessionId } = await signIn(p);
+    const [device] = await devices(p.id);
+    const payload = { deviceId: device.id, sessionId };
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(await sendDeviceAlertEmail(t.a.accountId, payload, { send: async () => { throw new StagingSendRefusedError('email'); } })).toBe('skipped');
+    expect((await devices(p.id))[0]).toMatchObject({ alert_claimed_at: expect.any(Date), alert_unclear_at: null });
+    const send = vi.fn<AlertSender>(async () => undefined);
+    expect(await sendDeviceAlertEmail(t.a.accountId, payload, { send })).toBe('skipped');
+    expect(send).not.toHaveBeenCalled();
   });
 
   it('sends at most five alerts a day to one person; the next one stays owed', async () => {

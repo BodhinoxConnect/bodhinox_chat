@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { StagingSendRefusedError } from '@/lib/runtime/staging-guard';
 
 const h = vi.hoisted(() => ({
   enqueue: vi.fn(async () => 'job-id'),
@@ -215,7 +216,8 @@ describe('sendNotificationDigest', () => {
       .rejects.toBeInstanceOf(DigestDeferredError);
     expect(send).not.toHaveBeenCalled();
     expect(h.statements).toEqual([]);
-    expect(errors.mock.calls).toEqual(Array(2).fill(['[notifications] digest mail server check failed', { error: 'Error' }]));
+    expect(errors.mock.calls).toEqual([['[notifications] digest mail server check failed', { code: 'ECONNECTION' }],
+      ['[notifications] digest mail server check failed', { code: 'unknown' }]]);
     errors.mockRestore();
   });
 
@@ -257,6 +259,14 @@ describe('sendNotificationDigest', () => {
     errors.mockRestore();
   });
 
+  it('keeps a staging refusal claimed without calling it unclear (fix-c)', async () => {
+    h.rows = [entry()];
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await sendNotificationDigest(ACCOUNT, { send: async () => { throw new StagingSendRefusedError('email'); }, now }))
+      .toMatchObject({ status: 'done', claimed: 1, sent: 0 });
+    expect(h.statements.some((s) => /send_unclear_at|SET sent_at=NULL/.test(s.sql))).toBe(false);
+  });
+
   it('with one refused and one unclear member marks the unclear first and releases only the refused (fix-c)', async () => {
     const mine = entry(), admin = entry({ user_id: ADMIN, address: 'admin@example.test' });
     h.rows = [mine, admin];
@@ -272,10 +282,25 @@ describe('sendNotificationDigest', () => {
     expect(release.values).toContainEqual([admin.id]);
   });
 
+  it('retries when the real transport cannot connect any more (fix-c)', async () => {
+    const { createTransport } = await vi.importActual<typeof import('nodemailer')>('nodemailer');
+    const transport = createTransport({ url: 'smtp://127.0.0.1:1' });
+    const error = await transport.sendMail({ from: 'a@example.test', to: 'b@example.test', text: 'x' }).catch((e: unknown) => e);
+    transport.close();
+    expect(error).toMatchObject({ code: 'ESOCKET' });
+    expect(isUndelivered(error)).toBe(true);
+  });
+
   it('classifies only errors raised before the message leaves as undelivered', () => {
     for (const code of ['EAUTH', 'EDNS', 'ETLS', 'EENVELOPE', 'ECONFIG', 'EOAUTH2']) expect(isUndelivered({ code }), code).toBe(true);
     for (const code of ['ECONNECTION', 'ESOCKET', 'ETIMEDOUT', 'EMESSAGE']) expect(isUndelivered({ code }), code).toBe(false);
     expect(isUndelivered(new Error('x'))).toBe(false);
+    expect(isUndelivered(null)).toBe(false);
+    // The connection never opened, so no message left; a line that dropped later proves nothing.
+    expect(isUndelivered({ code: 'ESOCKET', originalCode: 'ECONNREFUSED', syscall: 'connect' })).toBe(true);
+    for (const timeoutType of ['CONNECT_TIMEOUT', 'GREETING_TIMEOUT']) expect(isUndelivered({ code: 'ETIMEDOUT', timeoutType }), timeoutType).toBe(true);
+    expect(isUndelivered({ code: 'ESOCKET', originalCode: 'ECONNRESET', syscall: 'read' })).toBe(false);
+    expect(isUndelivered({ code: 'ETIMEDOUT', timeoutType: 'SOCKET_TIMEOUT' })).toBe(false);
   });
 });
 

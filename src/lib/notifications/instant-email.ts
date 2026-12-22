@@ -19,7 +19,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { INSTANT_EMAIL_HOURLY_CAP, INSTANT_FRESH_MS, instantAlertEmailEnabled } from './alert-settings';
 import {
-  buildDigestEmails, DigestDeferredError, heldByQuietHours, isUndelivered, withDigestMailer,
+  buildDigestEmails, DigestDeferredError, heldByQuietHours, isStagingRefusal, isUndelivered, withDigestMailer,
   type DigestEntry, type DigestResult, type DigestSender, type MailCheck,
 } from './digest';
 import { emailDigestAvailable } from './preferences';
@@ -91,7 +91,8 @@ async function deliverInstant(accountId: string, origin: string, now: Date, send
     } catch (error) {
       const undelivered = isUndelivered(error);
       console.error('[notifications] instant email failed', { userId: email.userId, retry: undelivered });
-      (undelivered ? released : unclear).push(...email.entryIds);
+      if (undelivered) released.push(...email.entryIds);
+      else if (!isStagingRefusal(error)) unclear.push(...email.entryIds);
     }
   }
   if (released.length || unclear.length)
