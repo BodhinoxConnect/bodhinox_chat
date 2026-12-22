@@ -111,6 +111,8 @@ export type FlowAiUnavailableReason =
   | 'turn_uncertain'
   /** v1.1-c: the owner answered this chat from the phone app; the step waits (AI_ON_PHONE_APP_NUMBERS_ENABLED). */
   | 'phone_app_reply'
+  /** left-e: a person is assigned to this website chat, so its AI answer would be refused: none is generated. */
+  | 'person_assigned'
 
 export type FlowAiHandoffReason =
   | Exclude<ConfidenceReason, 'answered'>
@@ -154,6 +156,7 @@ interface ConversationRow {
   ai_autoreply_disabled: boolean
   ai_reply_count: number
   channel?: string | null
+  assigned_agent_id?: string | null
   last_customer_message_at: string | null
 }
 
@@ -174,7 +177,7 @@ export async function runFlowAiReply(args: RunFlowAiReplyArgs): Promise<FlowAiOu
   }
 
   const readConversation = async (): Promise<ConversationRow | FlowAiUnavailableReason> => {
-    const columns = 'bot_paused, ai_autoreply_disabled, ai_reply_count, last_customer_message_at, channel'
+    const columns = 'bot_paused, ai_autoreply_disabled, ai_reply_count, last_customer_message_at, channel, assigned_agent_id'
     const { data, error } = await db.from('conversations')
       .select(spamProtectionEnabled() ? `${columns}, spam_at` : columns)
       .eq('id', conversationId).eq('account_id', accountId).eq('contact_id', contactId).maybeSingle()
@@ -267,6 +270,8 @@ export async function runFlowAiReply(args: RunFlowAiReplyArgs): Promise<FlowAiOu
         return { kind: 'handoff', reason: 'sensitive_topic', score: 0, citations: [] }
       }
 
+      // The website chat send refuses once a person is assigned: leave by the hand-over port before anything is counted or paid.
+      if (webchat && conversation.assigned_agent_id) return unavailable('person_assigned')
       // An anonymous visitor cannot spend the workspace's AI: the same visitor, widget and daily limits as the inbox AI.
       if (webchat && await limitWebchatAi(webchat.widgetId, conversationId, webchat.dailyCap)) return unavailable('rate_limited')
       // Shared with the inbox auto-reply: bounds a burst on the account's key.

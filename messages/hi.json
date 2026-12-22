@@ -5628,7 +5628,8 @@
     },
     "goLive": {
       "progress": "{total} में से समस्या {index}। अगली देखने के लिए \"लाइव करें\" दोबारा दबाएँ।",
-      "connectsToWhatsapp": "“{name}” पर जाता है, जो WhatsApp ऑटोमेशन है। Instagram से आए संपर्कों का WhatsApp नंबर न भी हो, तब यह वहीं रुक जाता है।"
+      "connectsToWhatsapp": "“{name}” पर जाता है, जो WhatsApp ऑटोमेशन है। Instagram से आए संपर्कों का WhatsApp नंबर न भी हो, तब यह वहीं रुक जाता है।",
+      "connectsToWebchat": "“{name}” पर जाता है, जो वेबसाइट चैट ऑटोमेशन है। यह Instagram से आए संपर्कों के लिए नहीं चल सकता, इसलिए वहीं रुक जाता है।"
     },
     "testMode": {
       "menu": "टेस्ट मोड",

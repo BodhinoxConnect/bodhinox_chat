@@ -4,7 +4,7 @@
  * flow is not ready.
  *
  * - connectChannelIssues: an Instagram flow whose "Start another automation"
- *   step goes to a WhatsApp-only automation. The engine stops such a run
+ *   step goes to a WhatsApp-only (or website chat) automation. The engine stops such a run
  *   (unavailable_on_channel): the contact came from Instagram and may have no
  *   WhatsApp number. A warning, so it never blocks publishing.
  * - nextIssueToReveal: "Set live" on a flow with errors jumps to one error at
@@ -23,12 +23,12 @@ export interface ConnectTarget {
   channel_scope?: FlowChannelScope | null;
 }
 
-/** Warnings for Start-another-automation steps of an Instagram flow that go to a WhatsApp-only flow. */
+/** Warnings for Start-another-automation steps of an Instagram flow that go to a WhatsApp-only or website chat flow. */
 export function connectChannelIssues(
   nodes: readonly BuilderNode[],
   scope: FlowChannelScope | null | undefined,
   targets: readonly ConnectTarget[],
-  message: (target: string) => string,
+  message: (target: string, scope: FlowChannelScope) => string,
 ): ValidationIssue[] {
   if (scope !== "instagram") return [];
   const byId = new Map(targets.map((f) => [f.id, f]));
@@ -38,7 +38,7 @@ export function connectChannelIssues(
     const target = typeof node.config.flow_id === "string" ? byId.get(node.config.flow_id) : undefined;
     // Unknown channel (not loaded yet, or an old row): say nothing rather than guess.
     if (!target?.channel_scope || scopeIncludes(target.channel_scope, "instagram")) continue;
-    issues.push({ severity: "warning", scope: "node", node_key: node.node_key, field: "flow_id", message: message(target.name) });
+    issues.push({ severity: "warning", scope: "node", node_key: node.node_key, field: "flow_id", message: message(target.name, target.channel_scope) });
   }
   return issues;
 }

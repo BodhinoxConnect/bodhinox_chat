@@ -712,7 +712,7 @@ export function FlowEditorProvider({
         },
         state.nodes,
         { consentV2, sendFailurePath },
-      ).concat(connectChannelIssues(state.nodes, channelScope, connectTargets, (name) => tGoLive("connectsToWhatsapp", { name }))),
+      ).concat(connectChannelIssues(state.nodes, channelScope, connectTargets, (name, target) => tGoLive(target === "webchat" ? "connectsToWebchat" : "connectsToWhatsapp", { name }))),
     [state, channelScope, initialFlow.id, connectTargets, tGoLive, consentV2, sendFailurePath],
   );
   const canActivate = useMemo(

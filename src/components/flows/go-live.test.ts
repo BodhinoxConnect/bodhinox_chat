@@ -11,14 +11,19 @@ const targets = [
   { id: "wa", name: "WA follow-up", channel_scope: "whatsapp" as const },
   { id: "ig", name: "IG follow-up", channel_scope: "instagram" as const },
   { id: "both", name: "Legacy", channel_scope: "any" as const },
+  { id: "web", name: "Site greeting", channel_scope: "webchat" as const },
   { id: "unknown", name: "Old row" },
 ];
-const message = (name: string) => `to ${name}`;
+const message = (name: string, scope: string) => `to ${name} (${scope})`;
 
 describe("connectChannelIssues", () => {
   it("warns when an Instagram flow hands over to a WhatsApp-only automation", () => {
     const issues = connectChannelIssues([connect("next", "wa")], "instagram", targets, message);
-    expect(issues).toEqual([{ severity: "warning", scope: "node", node_key: "next", field: "flow_id", message: "to WA follow-up" }]);
+    expect(issues).toEqual([{ severity: "warning", scope: "node", node_key: "next", field: "flow_id", message: "to WA follow-up (whatsapp)" }]);
+  });
+
+  it("names a website chat target as website chat, not WhatsApp", () => {
+    expect(connectChannelIssues([connect("next", "web")], "instagram", targets, message).map((i) => i.message)).toEqual(["to Site greeting (webchat)"]);
   });
 
   it("says nothing for Instagram or both-channel targets, unknown channels, or a WhatsApp flow", () => {
