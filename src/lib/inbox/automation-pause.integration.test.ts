@@ -49,10 +49,10 @@ const state = async (id: string) => (await q(
   'SELECT bot_paused, bot_paused_until, bot_paused_by::text AS bot_paused_by FROM conversations WHERE id=$1', [id])).rows[0] as
   { bot_paused: boolean; bot_paused_until: Date | null; bot_paused_by: string | null };
 /** An explicit timed pause written as the 5D writers do (the trigger keeps the time). */
-async function pausedUntil(id: string, until: string): Promise<void> {
+async function pausedUntil(id: string, until: string, by: string | null = ownerA): Promise<void> {
   await q('BEGIN');
   await q("SELECT set_config('app.pause_explicit', 'on', true)");
-  await q('UPDATE conversations SET bot_paused=true, bot_paused_until=$2::timestamptz, bot_paused_by=$3 WHERE id=$1', [id, until, ownerA]);
+  await q('UPDATE conversations SET bot_paused=true, bot_paused_until=$2::timestamptz, bot_paused_by=$3 WHERE id=$1', [id, until, by]);
   await q('COMMIT');
 }
 const minutesFromNow = (date: Date | null) => (date ? Math.round((date.getTime() - Date.now()) / 60_000) : null);
@@ -180,6 +180,14 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('timed pause of automated re
       await ai(A, ownerA, ['whatsapp']);
       const c = await held();
       await agentMessage(c.id, 0.5);
+      expect(await clearExpiredPause(A, c.id)).toBe(true);
+      expect(await row(c.id)).toEqual(kept);
+    });
+
+    it('keeps the person when no member started the pause (a flow, or the phone app)', async () => {
+      await ai(A, ownerA, ['whatsapp']);
+      const c = await held();
+      await pausedUntil(c.id, past(), null);
       expect(await clearExpiredPause(A, c.id)).toBe(true);
       expect(await row(c.id)).toEqual(kept);
     });

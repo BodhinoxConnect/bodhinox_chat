@@ -7,7 +7,8 @@
 //                                   reads as not paused (pauseActive) and is
 //                                   cleared on the next write (clearExpiredPause),
 //                                   which also hands an assigned chat back to the
-//                                   AI unless a teammate has written since
+//                                   AI when a member started the pause and no
+//                                   teammate has written since
 //   conversations.bot_paused_by     the member who paused (null: a flow, an
 //                                   automation, or a path that predates Stage 5)
 //
@@ -114,12 +115,14 @@ export async function resumeFromInbox(accountId: string, input: ResumeInput, tx:
  * resumed, is untouched. Returns whether it cleared one.
  *
  * It also releases the assignment as resumeFromInbox does (the AI never answers
- * an assigned chat), when the AI answers this channel and no teammate has
- * written since the pause ended. A chat with the AI switched off (an AI handoff,
+ * an assigned chat), when a member started the pause (their reply, or the pause
+ * control), the AI answers this channel and no teammate has written since the
+ * pause ended. A pause with no author (a flow, an automation, the phone app)
+ * says nothing about the assignment, so the person keeps the chat. A chat with the AI switched off (an AI handoff,
  * a flow's Assign step) keeps its person: the AI would stay silent there.
  */
 export async function clearExpiredPause(accountId: string, conversationId: string, tx?: TenantTransaction): Promise<boolean> {
-  const release = Prisma.sql`(NOT c.ai_autoreply_disabled
+  const release = Prisma.sql`(c.bot_paused_by IS NOT NULL AND NOT c.ai_autoreply_disabled
     AND EXISTS (SELECT 1 FROM ai_configs a WHERE a.account_id=${accountId}::uuid AND a.is_active
       AND CASE c.channel WHEN 'instagram' THEN a.instagram_auto_reply_enabled
         WHEN 'webchat' THEN a.webchat_auto_reply_enabled ELSE a.auto_reply_enabled END)

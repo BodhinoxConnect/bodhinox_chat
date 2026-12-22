@@ -13,7 +13,7 @@ import {
   parseSendTimeParams,
   splitFrozenParams,
   storedCampaignSendExtras,
-  templatePlaceholders,
+  templateNamedPlaceholders,
   templateSendNeeds,
   templateSendRefusal,
   TemplateSendRefusedError,
@@ -82,14 +82,14 @@ describe('named placeholders', () => {
     expect(extractNamedPlaceholders('{{1}} {{vars.x}} {{workspace.y}}')).toEqual([]);
   });
 
-  it('counts the body, a text header, URL buttons and carousel cards', () => {
-    expect(templatePlaceholders(row({
+  it('reads the body, a text header, URL buttons and carousel cards', () => {
+    expect(templateNamedPlaceholders(row({
       body_text: '{{1}} {{2}} {{a}}',
       header_type: 'text', header_content: '{{1}} {{b}}',
       buttons: [{ type: 'URL', text: 'Open', url: 'https://x.test/{{1}}?q={{c}}' }, { type: 'QUICK_REPLY', text: '{{no}}' }],
       cards: [{ header_type: 'image', header_media_url: 'https://x.test/a.png', body_text: '{{1}} {{d}} {{a}}', buttons: [{ type: 'URL', text: 'Go', url: 'https://x.test/{{e}}' }] }],
-    }))).toEqual({ positional: 5, named: ['a', 'b', 'c', 'd', 'e'] });
-    expect(templatePlaceholders(row({ body_text: 'Hi', header_type: 'image', header_content: '{{x}}' }))).toEqual({ positional: 0, named: [] });
+    }))).toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect(templateNamedPlaceholders(row({ body_text: 'Hi', header_type: 'image', header_content: '{{x}}' }))).toEqual([]);
   });
 
   it.each(['campaign', 'automation', 'flow'] as const)('refuses a named placeholder for %s', (surface) => {

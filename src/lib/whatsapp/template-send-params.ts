@@ -60,8 +60,8 @@ type CheckedTemplate = {
   cards?: readonly { body_text?: string | null; buttons?: readonly { type: string; url?: string }[] | null }[] | null;
 };
 
-/** How many numbered placeholders a template has, and the names of its named ones: body, text header, URL buttons and cards. */
-export function templatePlaceholders(template: CheckedTemplate): { positional: number; named: string[] } {
+/** The names of a template's named placeholders, each once: body, text header, URL buttons and cards. */
+export function templateNamedPlaceholders(template: CheckedTemplate): string[] {
   const urls = (buttons: CheckedTemplate['buttons']) => (buttons ?? []).map((b) => (b.type === 'URL' ? b.url : null));
   const texts = [
     template.body_text,
@@ -69,10 +69,7 @@ export function templatePlaceholders(template: CheckedTemplate): { positional: n
     ...urls(template.buttons),
     ...(template.cards ?? []).flatMap((card) => [card.body_text, ...urls(card.buttons)]),
   ].filter((text): text is string => typeof text === 'string');
-  return {
-    positional: texts.reduce((sum, text) => sum + extractVariableIndices(text).length, 0),
-    named: [...new Set(texts.flatMap(extractNamedPlaceholders))],
-  };
+  return [...new Set(texts.flatMap(extractNamedPlaceholders))];
 }
 
 /**
@@ -89,7 +86,7 @@ export function templateSendRefusal(
     return t('authOnlyInbox');
   }
   if (surface === 'campaign' || surface === 'automation' || surface === 'flow') {
-    const [name] = templatePlaceholders(template).named;
+    const [name] = templateNamedPlaceholders(template);
     if (name) return t('namedPlaceholders', { example: `{{${name}}}`, numbered: '{{1}}' });
   }
   return null;
