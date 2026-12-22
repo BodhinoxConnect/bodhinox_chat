@@ -2841,7 +2841,20 @@
         "orders": "{count, plural, =1 {# pedido} other {# pedidos}}",
         "revenue": "Receita",
         "hint": "Pedidos pagos de pessoas que receberam esta campanha nos 7 dias antes da compra, quando foi a última campanha que receberam. Os reembolsos são descontados.",
-        "none": "Ainda não há pedidos"
+        "none": "Ainda não há pedidos",
+        "ordersLink": "{count, plural, =1 {# pedido} other {# pedidos}}, ver a lista",
+        "ordersTitle": "Pedidos desta campanha",
+        "ordersEmpty": "Nenhum pedido para mostrar",
+        "ordersCapped": "Mostrando os 1.000 pedidos mais recentes.",
+        "loadMore": "Carregar mais",
+        "loadFailed": "Não foi possível carregar os pedidos.",
+        "columns": {
+          "order": "Pedido",
+          "customer": "Cliente",
+          "date": "Data",
+          "status": "Status",
+          "total": "Total"
+        }
       },
       "pauseReason": {
         "spam_limit": "Pausada pelo limite de spam da Meta (131048): muitas mensagens recentes deste número não tiveram interação. Aguarde a qualidade se recuperar antes de retomar e envie para menos pessoas por dia.",
@@ -22840,8 +22853,15 @@
         "already_starting": "Esta campanha já está sendo iniciada.",
         "workspace_held": "As campanhas ficam em espera enquanto este espaço de trabalho estiver suspenso. Ela será enviada quando o espaço voltar a ficar ativo.",
         "job_missing": "Esta campanha não pode mais ser iniciada pelo agendamento. Duplique-a para enviá-la agora.",
-        "resume_paused_first": "Primeiro retome esta campanha pausada e depois tente novamente os destinatários que falharam."
-      }
+        "resume_paused_first": "Primeiro retome esta campanha pausada e depois tente novamente os destinatários que falharam.",
+        "campaign_live": "Pare ou conclua esta campanha antes de arquivá-la.",
+        "needs_review": "Algumas mensagens desta campanha ainda precisam de verificação. Revise-as antes de arquivar."
+      },
+      "labels": "Etiquetas",
+      "archive": "Arquivar",
+      "unarchive": "Tirar do arquivo",
+      "toastArchived": "Movida para o arquivo",
+      "toastUnarchived": "De volta à lista"
     },
     "recipients": {
       "search": "Buscar destinatários",
@@ -23130,6 +23150,21 @@
       "amountInvalid": "Digite um valor inteiro em rupias de {min, number} a {max, number}, sem paise.",
       "save": "Salvar",
       "saveFailed": "Não foi possível salvar. Tente de novo."
+    },
+    "organise": {
+      "archivedTab": "Arquivadas",
+      "archivedPill": "Arquivada",
+      "allLabels": "Todas as etiquetas",
+      "labelsTitle": "Etiquetas da campanha",
+      "labelsHint": "Escolha etiquetas para \"{name}\". Só a sua equipe as vê.",
+      "newLabelPlaceholder": "Nova etiqueta",
+      "addLabel": "Adicionar",
+      "perCampaignLimit": "{count} de {max} etiquetas",
+      "workspaceLimit": "Seu espaço de trabalho já usa {max} etiquetas diferentes. Use uma delas ou tire antes alguma das campanhas.",
+      "save": "Salvar",
+      "saved": "Etiquetas salvas",
+      "saveFailed": "Não foi possível salvar as etiquetas. Tente novamente.",
+      "moreLabels": "+{count}"
     }
   },
   "Sales": {

@@ -2841,7 +2841,20 @@
         "orders": "주문 {count, number}건",
         "revenue": "매출",
         "hint": "구매 전 7일 안에 이 캠페인을 받은 사람의 결제된 주문으로, 마지막으로 받은 캠페인이 이 캠페인인 경우입니다. 환불 금액은 제외됩니다.",
-        "none": "아직 주문이 없습니다"
+        "none": "아직 주문이 없습니다",
+        "ordersLink": "주문 {count, number}건, 목록 보기",
+        "ordersTitle": "이 캠페인의 주문",
+        "ordersEmpty": "표시할 주문이 없습니다",
+        "ordersCapped": "최근 주문 1,000건을 표시합니다.",
+        "loadMore": "더 보기",
+        "loadFailed": "주문을 불러오지 못했습니다.",
+        "columns": {
+          "order": "주문",
+          "customer": "고객",
+          "date": "날짜",
+          "status": "상태",
+          "total": "합계"
+        }
       },
       "pauseReason": {
         "spam_limit": "Meta 스팸 한도(131048)로 일시중지됨: 이 번호의 최근 메시지 중 반응이 없는 메시지가 너무 많습니다. 품질이 회복된 뒤 재개하고 하루에 보내는 사람 수를 줄이세요.",
@@ -22840,8 +22853,15 @@
         "already_starting": "이 캠페인은 이미 시작되는 중입니다.",
         "workspace_held": "워크스페이스가 정지된 동안에는 캠페인이 보류됩니다. 워크스페이스가 다시 활성화되면 발송됩니다.",
         "job_missing": "이 캠페인은 더 이상 예약에서 시작할 수 없습니다. 지금 보내려면 복제하세요.",
-        "resume_paused_first": "먼저 일시 중지된 이 캠페인을 재개한 다음 실패한 수신자에게 다시 시도하세요."
-      }
+        "resume_paused_first": "먼저 일시 중지된 이 캠페인을 재개한 다음 실패한 수신자에게 다시 시도하세요.",
+        "campaign_live": "보관하기 전에 이 캠페인을 중지하거나 완료하세요.",
+        "needs_review": "이 캠페인에 아직 확인이 필요한 메시지가 있습니다. 보관하기 전에 확인하세요."
+      },
+      "labels": "라벨",
+      "archive": "보관",
+      "unarchive": "보관 해제",
+      "toastArchived": "보관함으로 옮겼습니다",
+      "toastUnarchived": "목록으로 되돌렸습니다"
     },
     "recipients": {
       "search": "수신자 검색",
@@ -23130,6 +23150,21 @@
       "amountInvalid": "{min, number}에서 {max, number} 사이의 루피 금액을 파이사 없이 정수로 입력하세요.",
       "save": "저장",
       "saveFailed": "저장하지 못했습니다. 다시 시도하세요."
+    },
+    "organise": {
+      "archivedTab": "보관됨",
+      "archivedPill": "보관됨",
+      "allLabels": "모든 라벨",
+      "labelsTitle": "캠페인 라벨",
+      "labelsHint": "\"{name}\"에 붙일 라벨을 선택하세요. 팀원만 볼 수 있습니다.",
+      "newLabelPlaceholder": "새 라벨",
+      "addLabel": "추가",
+      "perCampaignLimit": "라벨 {max}개 중 {count}개",
+      "workspaceLimit": "워크스페이스에서 이미 서로 다른 라벨 {max}개를 사용 중입니다. 그중 하나를 사용하거나 먼저 캠페인에서 라벨을 빼세요.",
+      "save": "저장",
+      "saved": "라벨이 저장되었습니다",
+      "saveFailed": "라벨을 저장하지 못했습니다. 다시 시도하세요.",
+      "moreLabels": "+{count}"
     }
   },
   "Sales": {

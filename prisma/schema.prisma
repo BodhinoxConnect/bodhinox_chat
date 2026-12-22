@@ -470,6 +470,8 @@ model broadcasts {
   cost_cap_hit String?
   /// 20270314400000: an admin chose to send people without a price, uncounted.
   cost_unpriced_allowed Boolean @default(false)
+  /// 20270322200000: archived by a member (lib/broadcasts/organise); NULL = in the normal list. Cleared by a trigger when the campaign becomes scheduled, sending or paused.
+  archived_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
   @@unique([account_id, client_request_id], map: "broadcasts_account_client_request_id_key")
 }
@@ -6696,4 +6698,15 @@ model indiamart_leads {
   @@unique([account_id, id])
   @@index([account_id, received_at(sort: Desc)], map: "indiamart_leads_list")
   @@index([account_id, contact_id], map: "indiamart_leads_contact")
+}
+
+/// v3.1-c: a label on a campaign (lib/broadcasts/organise). No catalogue: the name is the label.
+/// 20270322200100 also has the unique index broadcast_labels_campaign_name_key and broadcast_labels_name_idx, both on lower(name).
+/// 20270322200200: (account_id, broadcast_id) references broadcasts, ON DELETE CASCADE.
+model broadcast_labels {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  broadcast_id String @db.Uuid
+  name String
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([account_id, broadcast_id, name])
 }

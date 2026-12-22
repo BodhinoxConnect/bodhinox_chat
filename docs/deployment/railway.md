@@ -2356,3 +2356,11 @@ IndiaMART leads (ie-g, wave 35, `feat/ie-g`): three additive migrations (`202703
 - **Check:** in an internal workspace, send a campaign to two team numbers with a cap of Rs 1 (list price of one Indian marketing message is under Rs 1, of two above it). One message goes out, the campaign shows **Paused at this campaign's cost cap**, Resume is refused; raise the cap, press Resume, and the second one goes out once.
 - **Watch:** `[worker] broadcast paused by its cost cap` (campaign id and reason only), and `campaigns.paused_by_cost_cap`, `campaigns.cost_cap_changed` and `campaigns.monthly_cost_cap_changed` in Settings > Audit log.
 - **Rollback:** unset the variable on web and worker. Campaigns already paused by a cap stay paused until someone presses Resume, and then send without a cap. Leave the migrations in place.
+
+### Campaign labels, archive and the orders behind the number (v3.1-c), off by default
+
+- **Migrations (additive, four):** `20270322200000_campaign_archive` adds `broadcasts.archived_at` (NULL for every campaign) and the row trigger `broadcasts_unarchive_live`, which clears it when a campaign becomes scheduled, sending or paused. `20270322200100_broadcast_labels` creates the empty table `broadcast_labels` with forced row-level security (agents write, the worker only reads). `20270322200200` adds its foreign key to `broadcasts` NOT VALID and `20270322200300` validates it. Each has `lock_timeout = '5s'`; if one aborts, `prisma migrate resolve --rolled-back <name>` and deploy again. No job type, schedule entry, dependency, provider call or Meta permission.
+- **One new switch:** `CAMPAIGN_ORGANISE_ENABLED` (off; exactly `true`), on Bodhinox-Web only. The worker does not read it. There is no build variable.
+- **Check:** as an agent, open the menu of a sent campaign: **Labels** and **Archive** are there. Add a label, filter the list by it, archive the campaign and find it under More statuses > Archived. A sending or scheduled campaign has no Archive action. On a campaign with sales, the order count opens the list of its orders.
+- **Watch:** `broadcast.archived` and `broadcast.unarchived` in Settings > Audit log (ids only).
+- **Rollback:** unset the variable on web. Archived campaigns are in the normal list again; labels and archive marks stay stored for when it is turned back on. Leave the migrations in place.
